@@ -416,17 +416,17 @@ jobs:
           fetch-depth: 0
           ref: ${{ github.sha }}
       - id: source
-        name: "Attest exact appearance, Forge and literal companion IPC scope"
+        name: "Attest exact declarative lifecycle mixed scope"
         shell: bash
         env:
           PROFILE: ${{ inputs.profile }}
         run: |
           set -euo pipefail
-          node scripts/plugin-appearance-forge-companion-scope.mjs
+          node scripts/plugin-declarative-lifecycle-scope.mjs
           echo "sha=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
           echo "tree=$(git rev-parse HEAD^{tree})" >> "$GITHUB_OUTPUT"
-          echo "scope=appearance-forge-companion-frontend" >> "$GITHUB_OUTPUT"
-          echo 'Exact appearance, Forge and companion frontend scope; SDK and native source unchanged, historic proof separate. No fresh SDK/native execution or packaging.' >> "$GITHUB_STEP_SUMMARY"
+          echo "scope=declarative-lifecycle-mixed" >> "$GITHUB_OUTPUT"
+          echo 'Exact declarative lifecycle scoped component and native libtests; SDK unchanged, prior evidence historical only, no provider or packaging.' >> "$GITHUB_STEP_SUMMARY"
 
   # Host Agent Lifecycle is frontend-only. Historical native roster retained below.
   plugin-platform-forward-frontend:
@@ -2189,7 +2189,7 @@ jobs:
 
   plugin-platform-forward-appearance-forge-companion-frontend:
     needs: plugin-platform-compile-gate
-    if: needs.plugin-platform-compile-gate.outputs.validation_scope == 'appearance-forge-companion-frontend'
+    if: ${{ false }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -2259,13 +2259,172 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  plugin-platform-forward-declarative-lifecycle-frontend:
+    needs: plugin-platform-compile-gate
+    if: needs.plugin-platform-compile-gate.outputs.validation_scope == 'declarative-lifecycle-mixed'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ needs.plugin-platform-compile-gate.outputs.source_sha }}
+      - name: Verify exact declarative lifecycle scope and retained SDK
+        shell: bash
+        env:
+          EXPECTED_SHA: ${{ needs.plugin-platform-compile-gate.outputs.source_sha }}
+          EXPECTED_TREE: ${{ needs.plugin-platform-compile-gate.outputs.source_tree }}
+          PROFILE: ${{ inputs.profile }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          test "$(git rev-parse HEAD^{tree})" = "$EXPECTED_TREE"
+          proof="$RUNNER_TEMP/plugin-declarative-lifecycle-frontend-proof"
+          mkdir -p "$proof"
+          printf '%s\n%s\n' "$EXPECTED_SHA" "$EXPECTED_TREE" > "$proof/source.txt"
+          node scripts/plugin-declarative-lifecycle-scope.mjs > "$proof/source-scope.json"
+      - uses: pnpm/action-setup@v6.1.1
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Exact lifecycle renderer transport and contribution-host regressions
+        shell: bash
+        run: |
+          set -euo pipefail
+          proof="$RUNNER_TEMP/plugin-declarative-lifecycle-frontend-proof"
+          NO_COLOR=1 FORCE_COLOR=0 node --test --test-reporter=spec scripts/plugin-declarative-lifecycle-scope.test.mjs 2>&1 | tee "$proof/scope-guard.log"
+          grep -Fx 'ℹ tests 6' "$proof/scope-guard.log"
+          grep -Fx 'ℹ pass 6' "$proof/scope-guard.log"
+          grep -Fx 'ℹ fail 0' "$proof/scope-guard.log"
+          NO_COLOR=1 FORCE_COLOR=0 pnpm exec vitest run src/test/extension-snapshot-lifecycle.test.tsx src/test/extensions-settings.test.tsx src/test/extension-contribution-host.test.tsx --maxWorkers=1 --reporter=default --reporter=json --outputFile="$proof/component-tests.json" 2>&1 | tee "$proof/component-tests.log"
+          node scripts/check-dead-surface.mjs 2>&1 | tee "$proof/dead-surface.log"
+          node --input-type=module -e 'import {readFileSync} from "node:fs"; import {validateFrontend} from "./scripts/plugin-declarative-lifecycle-scope.mjs"; console.log(JSON.stringify(validateFrontend(JSON.parse(readFileSync(process.argv[1],"utf8")),readFileSync(process.argv[2],"utf8"))));' "$proof/component-tests.json" "$proof/dead-surface.log" > "$proof/receipt.json"
+      - name: Application and test TypeScript and existing safety/static guards
+        shell: bash
+        run: |
+          set -euo pipefail
+          proof="$RUNNER_TEMP/plugin-declarative-lifecycle-frontend-proof"
+          { pnpm exec tsc -p tsconfig.app.json --noEmit --incremental false && echo 'Application TypeScript: PASS'; } 2>&1 | tee "$proof/tsc-app.log"
+          { pnpm exec tsc -p tsconfig.test.json --noEmit --incremental false && echo 'Test TypeScript: PASS'; } 2>&1 | tee "$proof/tsc-test.log"
+          pnpm exec biome check src/features/extensions/ExtensionsSection.tsx src/features/extensions/api.ts src/test/extension-snapshot-lifecycle.test.tsx src/test/extensions-settings.test.tsx 2>&1 | tee "$proof/biome.log"
+          node scripts/check-rust-invariants.mjs 2>&1 | tee "$proof/rust-static-guard.log"
+          node scripts/check-banned-patterns.mjs 2>&1 | tee "$proof/banned-patterns.log"
+      - name: Recheck tracked source and retain exact scoped evidence
+        shell: bash
+        env:
+          PROFILE: ${{ inputs.profile }}
+        run: |
+          set -euo pipefail
+          proof="$RUNNER_TEMP/plugin-declarative-lifecycle-frontend-proof"
+          node scripts/plugin-declarative-lifecycle-scope.mjs > "$proof/source-scope-after.json"
+          cmp "$proof/source-scope.json" "$proof/source-scope-after.json"
+          (cd "$proof" && sha256sum *.log *.json source.txt > SHA256SUMS)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: plugin-declarative-lifecycle-frontend-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/plugin-declarative-lifecycle-frontend-proof/
+          if-no-files-found: error
+          retention-days: 14
+
+  plugin-platform-forward-declarative-lifecycle-native:
+    needs: plugin-platform-compile-gate
+    if: needs.plugin-platform-compile-gate.outputs.validation_scope == 'declarative-lifecycle-mixed'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-24.04, platform: linux}
+          - {os: windows-2025, platform: windows}
+          - {os: macos-26-intel, platform: macos-intel}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    env:
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_INCREMENTAL: '0'
+      GITDESKTOP_REFACTOR_PREVIEW: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ needs.plugin-platform-compile-gate.outputs.source_sha }}
+      - name: Verify exact lifecycle scope and install pinned Rust
+        shell: bash
+        env:
+          EXPECTED_SHA: ${{ needs.plugin-platform-compile-gate.outputs.source_sha }}
+          EXPECTED_TREE: ${{ needs.plugin-platform-compile-gate.outputs.source_tree }}
+          PROFILE: ${{ inputs.profile }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          test "$(git rev-parse HEAD^{tree})" = "$EXPECTED_TREE"
+          proof="$RUNNER_TEMP/plugin-declarative-lifecycle-native-proof"
+          mkdir -p "$proof"
+          printf '%s\n%s\n' "$EXPECTED_SHA" "$EXPECTED_TREE" > "$proof/source.txt"
+          node scripts/plugin-declarative-lifecycle-scope.mjs > "$proof/source-scope.json"
+          rustup toolchain install 1.98.0 --profile minimal
+          rustc +1.98.0 -vV | tee "$proof/rust-version.txt"
+          cargo +1.98.0 --version
+      - name: Existing private retry native Rust dependency cache
+        uses: Swatinem/rust-cache@v2
+        env:
+          RUSTUP_TOOLCHAIN: '1.98.0'
+        with:
+          workspaces: './src-tauri -> target'
+          shared-key: plugin-platform-compile-retry-native-v1
+          key: ${{ matrix.platform }}
+          cache-targets: true
+          cache-bin: false
+      - name: Linux WebKit native library dependencies (no app bundle)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev build-essential libssl-dev file libgles2
+      - name: Single scoped native libtest exact registry/acquisition/IPC lifecycle contracts
+        shell: bash
+        env:
+          PLATFORM: ${{ matrix.platform }}
+          PROFILE: ${{ inputs.profile }}
+        run: |
+          set -euo pipefail
+          test -z "${GE_NATIVE_HARNESS_SYNTHETIC_CHILD+x}"
+          test -z "${GE_INTERNAL_CONFINEMENT_FIXTURE_MODE+x}"
+          test -z "${GE_INTERNAL_CONFINEMENT_PROBE_CHILD+x}"
+          test -z "${TAURI_CONFIG+x}"
+          test "$GITDESKTOP_REFACTOR_PREVIEW" = 1
+          mkdir -p dist
+          printf '<!doctype html><title>Declarative lifecycle native tests only</title>\n' > dist/index.html
+          proof="$RUNNER_TEMP/plugin-declarative-lifecycle-native-proof"
+          node --input-type=module -e 'import {nativeRoster} from "./scripts/plugin-declarative-lifecycle-scope.mjs"; console.log(nativeRoster(process.argv[1]).join("\n"));' "$PLATFORM" | tr -d '\r' > "$proof/expected-tests.txt"
+          tests=()
+          while IFS= read -r name; do tests+=("$name"); done < "$proof/expected-tests.txt"
+          if [ "$PLATFORM" = windows ]; then test "${#tests[@]}" -eq 30; else test "${#tests[@]}" -eq 32; fi
+          cargo +1.98.0 test --locked --manifest-path src-tauri/Cargo.toml --lib --jobs 2 -- --exact "${tests[@]}" 2>&1 | tee "$proof/native-tests.log"
+          node --input-type=module -e 'import {readFileSync} from "node:fs"; import {validateNative} from "./scripts/plugin-declarative-lifecycle-scope.mjs"; console.log(JSON.stringify(validateNative(process.argv[1],readFileSync(process.argv[2],"utf8"))));' "$PLATFORM" "$proof/native-tests.log" > "$proof/receipt.json"
+          node scripts/plugin-declarative-lifecycle-scope.mjs > "$proof/source-scope-after.json"
+          cmp "$proof/source-scope.json" "$proof/source-scope-after.json"
+          git diff --exit-code -- src-tauri/Cargo.lock
+          (cd "$proof" && sha256sum *.log source.txt source-scope.json source-scope-after.json receipt.json rust-version.txt expected-tests.txt > SHA256SUMS)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: plugin-declarative-lifecycle-native-${{ matrix.platform }}-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/plugin-declarative-lifecycle-native-proof/
+          if-no-files-found: error
+          retention-days: 14
+
   plugin-platform-forward-result:
-    needs: [plugin-platform-compile-gate, plugin-platform-forward-frontend, plugin-platform-forward-native, plugin-platform-forward-worker-activation, plugin-platform-forward-curated-frontend, plugin-platform-forward-curated-native, plugin-platform-forward-curated-profile, plugin-platform-forward-harness-descriptor-frontend, plugin-platform-forward-harness-descriptor-native, plugin-platform-forward-harness-descriptor-fixture, plugin-platform-forward-external-trust-sdk, plugin-platform-forward-external-trust-native, plugin-platform-forward-companion-peer, plugin-platform-forward-native-companion-sealed-build, plugin-platform-forward-native-companion-fixture, plugin-platform-forward-native-companion-python-repair, plugin-platform-forward-companion-context-dossier-frontend, plugin-platform-forward-companion-context-dossier-native, plugin-platform-forward-next-surface-frontend-sdk, plugin-platform-forward-research-jira-frontend, plugin-platform-forward-desktop-mywork-frontend, plugin-platform-forward-appearance-forge-companion-frontend]
+    needs: [plugin-platform-compile-gate, plugin-platform-forward-frontend, plugin-platform-forward-native, plugin-platform-forward-worker-activation, plugin-platform-forward-curated-frontend, plugin-platform-forward-curated-native, plugin-platform-forward-curated-profile, plugin-platform-forward-harness-descriptor-frontend, plugin-platform-forward-harness-descriptor-native, plugin-platform-forward-harness-descriptor-fixture, plugin-platform-forward-external-trust-sdk, plugin-platform-forward-external-trust-native, plugin-platform-forward-companion-peer, plugin-platform-forward-native-companion-sealed-build, plugin-platform-forward-native-companion-fixture, plugin-platform-forward-native-companion-python-repair, plugin-platform-forward-companion-context-dossier-frontend, plugin-platform-forward-companion-context-dossier-native, plugin-platform-forward-next-surface-frontend-sdk, plugin-platform-forward-research-jira-frontend, plugin-platform-forward-desktop-mywork-frontend, plugin-platform-forward-appearance-forge-companion-frontend, plugin-platform-forward-declarative-lifecycle-frontend, plugin-platform-forward-declarative-lifecycle-native]
     if: always() && github.ref == 'refs/heads/test/plugin-platform-v1.1-compile'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - name: Require exact appearance, Forge and companion scope without SDK/native rerun
+      - name: Require exact lifecycle mixed scope, all unrelated jobs skipped
         shell: bash
         env:
           GATE: ${{ needs.plugin-platform-compile-gate.result }}
@@ -2290,11 +2449,13 @@ jobs:
           RESEARCH_JIRA: ${{ needs.plugin-platform-forward-research-jira-frontend.result }}
           DESKTOP_MYWORK: ${{ needs.plugin-platform-forward-desktop-mywork-frontend.result }}
           APPEARANCE_FORGE_COMPANION: ${{ needs.plugin-platform-forward-appearance-forge-companion-frontend.result }}
+          LIFECYCLE_FRONTEND: ${{ needs.plugin-platform-forward-declarative-lifecycle-frontend.result }}
+          LIFECYCLE_NATIVE: ${{ needs.plugin-platform-forward-declarative-lifecycle-native.result }}
           SCOPE: ${{ needs.plugin-platform-compile-gate.outputs.validation_scope }}
         run: |
           set -euo pipefail
           test "$GATE" = success
-          test "$SCOPE" = appearance-forge-companion-frontend
+          test "$SCOPE" = declarative-lifecycle-mixed
           test "$FRONTEND" = skipped
           test "$NATIVE" = skipped
           test "$ACTIVATION" = skipped
@@ -2315,6 +2476,8 @@ jobs:
           test "$NEXT_SURFACE" = skipped
           test "$RESEARCH_JIRA" = skipped
           test "$DESKTOP_MYWORK" = skipped
-          test "$APPEARANCE_FORGE_COMPANION" = success
-          echo 'Appearance, Forge and companion 12 suites190, settings schema23 and native IPC static738=738. Prior SDK/native and earlier component runs historical only, no fresh SDK/native credit, real provider, GUI/browser, or package.' >> "$GITHUB_STEP_SUMMARY"
+          test "$APPEARANCE_FORGE_COMPANION" = skipped
+          test "$LIFECYCLE_FRONTEND" = success
+          test "$LIFECYCLE_NATIVE" = success
+          echo 'Declarative lifecycle: 40 component/transport tests; native libtest registry/acquisition/IPC exact Linux32/Windows30/macOS-Intel32; IPC static 738=738. No SDK rerun, GUI/browser, real provider or package.' >> "$GITHUB_STEP_SUMMARY"
           echo 'No installed worker launch, external provider, real sandbox, app/worker bundle or formal E2E admission.' >> "$GITHUB_STEP_SUMMARY"

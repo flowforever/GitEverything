@@ -69,6 +69,12 @@ const fixture: ExtensionSummary = {
     ],
   },
 };
+const fixtureIdentity = {
+  id: fixture.id,
+  version: fixture.version,
+  expectedDigest: fixture.digest,
+  expectedLockDigest: null,
+};
 
 function setup(onOpenAiSettings?: () => void) {
   const client = new QueryClient({
@@ -307,7 +313,7 @@ describe("Extensions Settings native transport contract", () => {
     await user.click(screen.getByRole("button", { name: "Enable" }));
     await screen.findByRole("button", { name: "Disable" });
     expect(invoke).toHaveBeenCalledWith("extension_set_enabled", {
-      id: fixture.id,
+      identity: fixtureIdentity,
       enabled: true,
     });
     invoke.mockResolvedValueOnce({ developerMode: false, plugins: [fixture] });
@@ -331,7 +337,7 @@ describe("Extensions Settings native transport contract", () => {
     );
     await screen.findByText("No extensions installed");
     expect(invoke).toHaveBeenCalledWith("extension_uninstall", {
-      id: fixture.id,
+      identity: fixtureIdentity,
     });
   });
 
@@ -375,7 +381,9 @@ describe("Extensions Settings native transport contract", () => {
       invoke.mock.calls.filter(
         ([command]) => command === "extension_set_enabled",
       ),
-    ).toEqual([["extension_set_enabled", { id: fixture.id, enabled: true }]]);
+    ).toEqual([
+      ["extension_set_enabled", { identity: fixtureIdentity, enabled: true }],
+    ]);
     complete(enabled);
     await screen.findByRole("button", { name: "Disable" });
     await waitFor(() =>
@@ -410,8 +418,8 @@ describe("Extensions Settings native transport contract", () => {
     expect(client.isMutating({ mutationKey: key, exact: true })).toBe(0);
     expect(invoke.mock.calls).toEqual([
       ["extension_list"],
-      ["extension_set_enabled", { id: fixture.id, enabled: true }],
-      ["extension_set_enabled", { id: fixture.id, enabled: false }],
+      ["extension_set_enabled", { identity: fixtureIdentity, enabled: true }],
+      ["extension_set_enabled", { identity: fixtureIdentity, enabled: false }],
       ["extension_list"],
     ]);
   });

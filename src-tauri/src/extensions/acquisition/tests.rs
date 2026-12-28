@@ -99,6 +99,64 @@ async fn github_exact_tree_blob_framing_and_source_lock_consent(){
     assert!(restarted.list().is_err(),"tampered provenance must fail closed");
 }
 #[tokio::test]
+async fn remote_declarative_lifecycle_requires_exact_source_lock_not_local_or_other_origin(){
+    use crate::extensions::registry::{DeclarativeSnapshotIdentity,Store};
+    let tmp=tempfile::tempdir().unwrap();
+    let root=std::fs::canonicalize(tmp.path()).unwrap().join("app-data");
+    let store=Store::new(root.clone(),"0.14.0".into(),"1.0.0-preview".into());
+    store.set_dev_mode(true).unwrap();
+    let candidate=github_preview().await.approve(true,LOCK_DIGEST,PACKAGE_DIGEST).unwrap();
+    let state=serde_json::to_value(store.install_acquired(candidate).unwrap()).unwrap();
+    let installed=&state["plugins"][0];
+    let exact=|lock:Value|serde_json::from_value::<DeclarativeSnapshotIdentity>(json!({
+        "id":installed["id"],"version":installed["version"],"expectedDigest":installed["digest"],"expectedLockDigest":lock
+    })).unwrap();
+    let valid=exact(json!(LOCK_DIGEST));
+    let local=exact(Value::Null);
+    let wrong=exact(json!("f".repeat(64)));
+    let path=root.join("extensions-v1").join("registry.json");
+    let baseline=std::fs::read(&path).unwrap();
+    for stale in [&local,&wrong]{
+        assert!(store.set_enabled_exact(stale,true).is_err());
+        assert!(store.set_enabled_exact(stale,false).is_err());
+        assert!(store.uninstall_exact(stale).is_err());
+    }
+    assert_eq!(std::fs::read(&path).unwrap(),baseline);
+    let enabled=serde_json::to_value(store.set_enabled_exact(&valid,true).unwrap()).unwrap();
+    assert_eq!(enabled["plugins"][0]["enabled"],true);
+    let after=std::fs::read(&path).unwrap();
+    assert!(store.uninstall_exact(&local).is_err());
+    assert!(store.set_enabled_exact(&wrong,false).is_err());
+    assert_eq!(std::fs::read(&path).unwrap(),after);
+    assert_eq!(serde_json::to_value(store.set_enabled_exact(&valid,false).unwrap()).unwrap()["plugins"][0]["enabled"],false);
+    assert_eq!(serde_json::to_value(store.uninstall_exact(&valid).unwrap()).unwrap()["plugins"],json!([]));
+    // The same package bytes and version from a different immutable commit
+    // carry a different source lock. Acquire and approve that synthetic source
+    // normally instead of fabricating registry contents.
+    let mut replies=github_replies();
+    replies[1]=json_reply(gh("/commits/main"),json!({"sha":"b".repeat(40),"commit":{"tree":{"sha":TREE}}}));
+    let transport=Synthetic::new(replies);
+    let new_preview=acquire_with("https://github.com/example/plugin","0.14.0",&transport).await.unwrap();
+    transport.done();
+    let new_receipt=new_preview.receipt().unwrap();
+    assert_eq!(new_receipt.source_lock.package_digest,PACKAGE_DIGEST);
+    assert_ne!(new_receipt.lock_digest,LOCK_DIGEST);
+    let replacement_lock=new_receipt.lock_digest.clone();
+    let replacement=new_preview.approve(true,&replacement_lock,PACKAGE_DIGEST).unwrap();
+    let other=Store::new(root.clone(),"0.14.0".into(),"1.0.0-preview".into());
+    let replacement_state=serde_json::to_value(other.install_acquired(replacement).unwrap()).unwrap();
+    assert_eq!(replacement_state["plugins"][0]["version"],installed["version"]);
+    assert_eq!(replacement_state["plugins"][0]["digest"],installed["digest"]);
+    assert_eq!(replacement_state["plugins"][0]["lockDigest"],replacement_lock);
+    let fresh=exact(json!(replacement_lock));
+    let unchanged=std::fs::read(&path).unwrap();
+    for enabled in [true,false]{assert!(store.set_enabled_exact(&valid,enabled).is_err());}
+    assert!(store.uninstall_exact(&valid).is_err());
+    assert_eq!(std::fs::read(&path).unwrap(),unchanged);
+    assert_eq!(serde_json::to_value(other.set_enabled_exact(&fresh,true).unwrap()).unwrap()["plugins"][0]["enabled"],true);
+    assert_eq!(serde_json::to_value(other.uninstall_exact(&fresh).unwrap()).unwrap()["plugins"],json!([]));
+}
+#[tokio::test]
 async fn github_bad_tree_blob_and_unapproved_network_fail_before_install(){
     assert!(acquire("https://github.com/example/plugin",false,"0.14.0").await.is_err());
     let mut replies=github_replies();

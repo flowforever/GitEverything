@@ -42,6 +42,35 @@ pub struct ExtensionSummary {
     permissions: Vec<manifest::Permission>,
     contributes: manifest::Contributions,
 }
+/// Exact immutable installed identity shown in a declarative lifecycle action.
+// A missing nullable lock field is rejected by the explicit deserializer;
+// null means an exact *local* snapshot, not a wildcard over source origins.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DeclarativeSnapshotIdentity {
+    id: String,
+    version: String,
+    expected_digest: String,
+    #[serde(deserialize_with="required_lock_digest")]
+    expected_lock_digest: Option<String>,
+}
+fn required_lock_digest<'de,D:serde::Deserializer<'de>>(deserializer:D)->std::result::Result<Option<String>,D::Error>{
+    Option::<String>::deserialize(deserializer)
+}
+impl DeclarativeSnapshotIdentity{
+    fn find(&self,registry:&Registry)->Result<usize>{
+        let i=registry.find(&self.id)?;
+        let installed=&registry.packages[i];
+        let manifest=installed.snapshot.validate()?;
+        if manifest.is_harness_descriptor()||manifest.version!=self.version||
+            installed.snapshot.digest!=self.expected_digest||
+            installed.remote_origin.as_ref().map(|r|r.lock_digest.as_str())!=self.expected_lock_digest.as_deref(){
+            return Err(invalid("Installed extension changed; refresh before continuing."));
+        }
+        Ok(i)
+    }
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RegistryState {
@@ -842,10 +871,26 @@ impl Store {
             Ok(())
         })
     }
-    pub fn set_enabled(&self,id:&str,enabled:bool)->Result<RegistryState> {
+    pub fn set_enabled_exact(&self,identity:&DeclarativeSnapshotIdentity,enabled:bool)->Result<RegistryState>{
+        self.set_enabled_with(|registry|identity.find(registry),enabled)
+    }
+    pub fn uninstall_exact(&self,identity:&DeclarativeSnapshotIdentity)->Result<RegistryState>{
+        self.uninstall_with(|registry|identity.find(registry))
+    }
+    // Existing isolated broker lifecycle fixtures use ID-only helpers; these
+    // are never compiled into production and cannot be called through IPC.
+    #[cfg(test)]
+    pub fn set_enabled(&self,id:&str,enabled:bool)->Result<RegistryState>{
+        self.set_enabled_with(|registry|registry.find(id),enabled)
+    }
+    #[cfg(test)]
+    pub fn uninstall(&self,id:&str)->Result<RegistryState>{
+        self.uninstall_with(|registry|registry.find(id))
+    }
+    fn set_enabled_with(&self,find:impl FnOnce(&Registry)->Result<usize>,enabled:bool)->Result<RegistryState> {
         if self.namespace!=Namespace::Declarative{return Err(invalid("Harness descriptors cannot be enabled."));}
         self.mutate(|registry|{
-            let index=registry.find(id)?;
+            let index=find(registry)?;
             if enabled {
                 registry.require_dev()?;
                 let m=registry.packages[index].snapshot.validate()?;
@@ -858,10 +903,10 @@ impl Store {
             Ok(())
         })
     }
-    pub fn uninstall(&self,id:&str)->Result<RegistryState> {
+    fn uninstall_with(&self,find:impl FnOnce(&Registry)->Result<usize>)->Result<RegistryState> {
         if self.namespace!=Namespace::Declarative{return Err(invalid("Use exact descriptor identity to uninstall."));}
         self.mutate(|registry|{
-            let index=registry.find(id)?;
+            let index=find(registry)?;
             registry.packages.remove(index);
             Ok(())
         })
@@ -1125,6 +1170,77 @@ mod tests {
         assert_eq!(serde_json::to_value(store.uninstall("example.preview").unwrap()).unwrap()["curatedHarnesses"],curated);
     }
 
+    fn exact_identity(summary:&ExtensionSummary)->DeclarativeSnapshotIdentity{
+        DeclarativeSnapshotIdentity{id:summary.id.clone(),version:summary.version.clone(),
+            expected_digest:summary.digest.clone(),expected_lock_digest:summary.lock_digest.clone()}
+    }
+    #[test]
+    fn declarative_lifecycle_requires_explicit_nullable_source_lock_and_complete_identity(){
+        let valid=json!({"id":"example.preview","version":"1.0.0","expectedDigest":"a".repeat(64),"expectedLockDigest":Value::Null});
+        let decoded:DeclarativeSnapshotIdentity=serde_json::from_value(valid.clone()).unwrap();
+        assert!(decoded.expected_lock_digest.is_none());
+        for field in ["id","version","expectedDigest","expectedLockDigest"]{
+            let mut missing=valid.clone();missing.as_object_mut().unwrap().remove(field);
+            assert!(serde_json::from_value::<DeclarativeSnapshotIdentity>(missing).is_err(),"{field} is mandatory");
+        }
+        // Parse the actual JSON wire shape rather than Value, which would collapse duplicate keys.
+        let wire=valid.to_string();
+        for field in ["id","version","expectedDigest","expectedLockDigest"]{
+            let duplicate=format!("{},{}:{}}}",wire.strip_suffix('}').unwrap(),
+                serde_json::to_string(field).unwrap(),valid[field]);
+            assert!(serde_json::from_str::<DeclarativeSnapshotIdentity>(&duplicate).is_err(),"{field} must not be duplicated");
+        }
+        let mut malformed=valid.clone();malformed["expectedLockDigest"]=json!(false);
+        assert!(serde_json::from_value::<DeclarativeSnapshotIdentity>(malformed).is_err());
+        let mut extra=valid;extra["enabled"]=json!(true);
+        assert!(serde_json::from_value::<DeclarativeSnapshotIdentity>(extra).is_err());
+    }
+    #[test]
+    fn declarative_lifecycle_stale_identity_cannot_mutate_replacement_in_other_store(){
+        let (_temp,source,store)=fixture();
+        store.set_dev_mode(true).unwrap();
+        let preview=store.preview(&source).unwrap();
+        store.install(&source,Some(&preview.digest)).unwrap();
+        let old=exact_identity(&preview);
+        let other=Store::new(store.app_data.clone(),store.compatibility_version.clone(),store.app_version.clone());
+        assert!(store.set_enabled_exact(&old,true).unwrap().plugins[0].enabled);
+        epoch_stamp(&store,&old.expected_digest,PassiveEpochMode::CreateIfAbsent).unwrap();
+        assert!(!other.set_enabled_exact(&old,false).unwrap().plugins[0].enabled);
+        other.uninstall_exact(&old).unwrap();
+        // Same ID and version, distinct content digest (not just version comparison).
+        let mut next=manifest();next["contributes"]["reviewProfiles"][0]["prompt"]=json!("Different snapshot.");
+        fs::write(source.join("manifest.json"),next.to_string()).unwrap();
+        let replacement=other.preview(&source).unwrap();
+        assert_eq!(replacement.version,old.version);
+        assert_ne!(replacement.digest,old.expected_digest);
+        other.install(&source,Some(&replacement.digest)).unwrap();
+        let fresh=exact_identity(&replacement);
+        let unchanged=fs::read(store.path()).unwrap();
+        let unchanged_epoch=fs::read(store.epoch_path()).unwrap();
+        for enabled in [true,false]{assert!(store.set_enabled_exact(&old,enabled).is_err());}
+        assert!(store.uninstall_exact(&old).is_err());
+        let mut wrong_version=fresh.clone();wrong_version.version="9.0.0".into();
+        assert!(store.set_enabled_exact(&wrong_version,true).is_err());
+        assert!(store.uninstall_exact(&wrong_version).is_err());
+        let mut wrong_source=fresh.clone();wrong_source.expected_lock_digest=Some("b".repeat(64));
+        assert!(store.set_enabled_exact(&wrong_source,true).is_err());
+        assert!(store.uninstall_exact(&wrong_source).is_err());
+        assert_eq!(fs::read(store.path()).unwrap(),unchanged);
+        assert_eq!(fs::read(store.epoch_path()).unwrap(),unchanged_epoch);
+        assert!(!store.list().unwrap().plugins[0].enabled);
+        assert!(other.set_enabled_exact(&fresh,true).unwrap().plugins[0].enabled);
+        let enabled_bytes=fs::read(store.path()).unwrap();
+        let enabled_epoch=fs::read(store.epoch_path()).unwrap();
+        let enabled_stamp=epoch_stamp(&store,&fresh.expected_digest,PassiveEpochMode::RequireExisting).unwrap();
+        assert!(store.set_enabled_exact(&old,false).is_err());
+        assert!(store.uninstall_exact(&old).is_err());
+        assert_eq!(fs::read(store.path()).unwrap(),enabled_bytes);
+        assert_eq!(fs::read(store.epoch_path()).unwrap(),enabled_epoch);
+        assert!(enabled_stamp.matches(&epoch_stamp(&store,&fresh.expected_digest,PassiveEpochMode::RequireExisting).unwrap()));
+        assert!(!other.set_enabled_exact(&fresh,false).unwrap().plugins[0].enabled);
+        assert!(other.uninstall_exact(&fresh).unwrap().plugins.is_empty());
+        assert_eq!(fs::read_to_string(source.join("manifest.json")).unwrap(),next.to_string());
+    }
     #[test]
     fn dev_directory_snapshot_enable_revoke_uninstall() {
         let (_temp,source,store)=fixture();

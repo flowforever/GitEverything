@@ -306,6 +306,61 @@ export interface ExtensionState {
 
 export const extensionKey = ["extensions", "registry"] as const;
 
+/** Exact displayed declarative snapshot; null is the local origin, never a
+ * wildcard for a remote package. Native compares this under its store lock. */
+export interface DeclarativeSnapshotIdentity {
+  id: string;
+  version: string;
+  expectedDigest: string;
+  expectedLockDigest: string | null;
+}
+
+export function declarativeSnapshotIdentity(
+  plugin: ExtensionSummary,
+): DeclarativeSnapshotIdentity | null {
+  if (
+    plugin.builtIn !== false ||
+    plugin.runtimeKind !== "declarative" ||
+    extensionKind(plugin) !== "declarative" ||
+    !validExtensionSource(plugin) ||
+    typeof plugin.id !== "string" ||
+    !plugin.id ||
+    !stableVersion(plugin.version)
+  )
+    return null;
+  return {
+    id: plugin.id,
+    version: plugin.version,
+    expectedDigest: plugin.digest,
+    expectedLockDigest: plugin.lockDigest ?? null,
+  };
+}
+
+export function matchesDeclarativeSnapshot(
+  plugin: ExtensionSummary,
+  expected: DeclarativeSnapshotIdentity,
+): boolean {
+  const actual = declarativeSnapshotIdentity(plugin);
+  return (
+    actual !== null &&
+    actual.id === expected.id &&
+    actual.version === expected.version &&
+    actual.expectedDigest === expected.expectedDigest &&
+    actual.expectedLockDigest === expected.expectedLockDigest
+  );
+}
+
+function validDeclarativeIdentity(identity: DeclarativeSnapshotIdentity) {
+  return (
+    identity &&
+    typeof identity.id === "string" &&
+    Boolean(identity.id) &&
+    stableVersion(identity.version) &&
+    sha256(identity.expectedDigest) &&
+    (identity.expectedLockDigest === null ||
+      sha256(identity.expectedLockDigest))
+  );
+}
 export type ExtensionAction =
   | { kind: "developerMode"; enabled: boolean }
   | { kind: "install"; path: string; expectedDigest: string }
@@ -315,8 +370,8 @@ export type ExtensionAction =
       expectedDigest: string;
       expectedLockDigest: string;
     }
-  | { kind: "enabled"; id: string; enabled: boolean }
-  | { kind: "uninstall"; id: string }
+  | { kind: "enabled"; identity: DeclarativeSnapshotIdentity; enabled: boolean }
+  | { kind: "uninstall"; identity: DeclarativeSnapshotIdentity }
   | {
       kind: "uninstallHarness";
       id: string;
@@ -388,12 +443,18 @@ export function changeExtensions(
           expectedLockDigest: action.expectedLockDigest,
         });
       case "enabled":
+        if (!validDeclarativeIdentity(action.identity))
+          throw new Error("Extension preview is no longer valid.");
         return invoke<ExtensionState>("extension_set_enabled", {
-          id: action.id,
+          identity: action.identity,
           enabled: action.enabled,
         });
       case "uninstall":
-        return invoke<ExtensionState>("extension_uninstall", { id: action.id });
+        if (!validDeclarativeIdentity(action.identity))
+          throw new Error("Extension preview is no longer valid.");
+        return invoke<ExtensionState>("extension_uninstall", {
+          identity: action.identity,
+        });
       case "uninstallHarness":
         if (!sha256(action.expectedDigest))
           throw new Error("Extension preview is no longer valid.");

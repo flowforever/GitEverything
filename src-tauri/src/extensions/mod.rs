@@ -26,7 +26,7 @@ pub(crate) mod source_ipc;
 
 use std::path::Path;
 use tauri::{AppHandle, Emitter, Manager};
-use registry::{ExtensionSummary,RegistryState,Store};
+use registry::{DeclarativeSnapshotIdentity,ExtensionSummary,RegistryState,Store};
 
 pub(crate) type Result<T> = std::result::Result<T,String>;
 fn invalid(message:&str)->String {message.to_owned()}
@@ -75,12 +75,12 @@ pub async fn extension_install_directory(app:AppHandle,path:String,expected_dige
     mutation(app,move |store|store.install(Path::new(&path),expected_digest.as_deref())).await
 }
 #[tauri::command]
-pub async fn extension_set_enabled(app:AppHandle,id:String,enabled:bool)->Result<RegistryState>{
-    mutation(app,move |store|store.set_enabled(&id,enabled)).await
+pub async fn extension_set_enabled(app:AppHandle,identity:DeclarativeSnapshotIdentity,enabled:bool)->Result<RegistryState>{
+    mutation(app,move |store|store.set_enabled_exact(&identity,enabled)).await
 }
 #[tauri::command]
-pub async fn extension_uninstall(app:AppHandle,id:String)->Result<RegistryState>{
-    mutation(app,move |store|store.uninstall(&id)).await
+pub async fn extension_uninstall(app:AppHandle,identity:DeclarativeSnapshotIdentity)->Result<RegistryState>{
+    mutation(app,move |store|store.uninstall_exact(&identity)).await
 }
 
 #[tauri::command]

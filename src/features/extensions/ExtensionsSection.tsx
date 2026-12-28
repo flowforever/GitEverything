@@ -27,11 +27,13 @@ import {
   agentAdapterDescriptor,
   cancelExtensionSource,
   changeExtensions,
+  declarativeSnapshotIdentity,
   type ExtensionAction,
   type ExtensionState,
   type ExtensionSummary,
   extensionKey,
   extensionKind,
+  matchesDeclarativeSnapshot,
   previewExtensionDirectory,
   previewExtensionSource,
   validExtensionSource,
@@ -629,6 +631,27 @@ export function ExtensionsSection({
         return;
       }
     }
+    if (action.kind === "enabled" || action.kind === "uninstall") {
+      // A previously opened confirmation must never target a replacement
+      // with the same ID. Even if an external write races this check, the
+      // native registry repeats the exact identity comparison under lock.
+      const current = queryClient.getQueryState<ExtensionState>(extensionKey);
+      if (
+        current?.status !== "success" ||
+        current.fetchStatus !== "idle" ||
+        current.isInvalidated ||
+        !Array.isArray(current.data?.plugins) ||
+        current.data.plugins.filter(
+          (plugin) => plugin.id === action.identity.id,
+        ).length !== 1 ||
+        current.data.plugins.filter((plugin) =>
+          matchesDeclarativeSnapshot(plugin, action.identity),
+        ).length !== 1
+      ) {
+        setError(t("Extension preview is no longer valid."));
+        return;
+      }
+    }
     if (action.kind === "uninstallHarness") {
       const current = queryClient.getQueryState<ExtensionState>(extensionKey);
       if (
@@ -918,27 +941,29 @@ export function ExtensionsSection({
                       size="sm"
                       disabled={
                         busy ||
-                        selected.builtIn ||
+                        !declarativeSnapshotIdentity(selected) ||
                         (!selected.enabled &&
                           (!state.developerMode ||
                             selected.permissions.length > 0 ||
                             !validExtensionSource(selected)))
                       }
                       variant={selected.enabled ? "outline" : "default"}
-                      onClick={() =>
-                        void apply({
-                          kind: "enabled",
-                          id: selected.id,
-                          enabled: !selected.enabled,
-                        })
-                      }
+                      onClick={() => {
+                        const identity = declarativeSnapshotIdentity(selected);
+                        if (identity)
+                          void apply({
+                            kind: "enabled",
+                            identity,
+                            enabled: !selected.enabled,
+                          });
+                      }}
                     >
                       {selected.enabled ? t("Disable") : t("Enable")}
                     </Button>
                     <Button
                       size="sm"
                       variant="outline"
-                      disabled={busy || selected.builtIn}
+                      disabled={busy || !declarativeSnapshotIdentity(selected)}
                       onClick={() => setUninstall(selected)}
                     >
                       {t("Uninstall")}
@@ -1222,18 +1247,19 @@ export function ExtensionsSection({
               <Button
                 variant="destructive"
                 disabled={busy}
-                onClick={() =>
-                  void apply(
-                    extensionKind(uninstall) === "harness-descriptor"
-                      ? {
-                          kind: "uninstallHarness",
-                          id: uninstall.id,
-                          version: uninstall.version,
-                          expectedDigest: uninstall.digest,
-                        }
-                      : { kind: "uninstall", id: uninstall.id },
-                  )
-                }
+                onClick={() => {
+                  if (extensionKind(uninstall) === "harness-descriptor") {
+                    void apply({
+                      kind: "uninstallHarness",
+                      id: uninstall.id,
+                      version: uninstall.version,
+                      expectedDigest: uninstall.digest,
+                    });
+                  } else {
+                    const identity = declarativeSnapshotIdentity(uninstall);
+                    if (identity) void apply({ kind: "uninstall", identity });
+                  }
+                }}
               >
                 {mutation.isPending && <Spinner data-icon="inline-start" />}
                 {t("Uninstall")}
