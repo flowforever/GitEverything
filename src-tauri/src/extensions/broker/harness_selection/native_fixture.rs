@@ -158,13 +158,48 @@ impl Plan{
         Ok(())
     }
 }
-pub(crate) fn run(pin:&str)->Result<()>{
-    if !crate::app_identity::REFACTOR_PREVIEW||std::env::args_os().len()!=1{return Err("dedicated fixture scope required".into())}
-    let plan=Plan::new(pin)?;
-    let mut context=tauri::generate_context!("tauri.native-companion-fixture.conf.json");
+fn fixture_context()->Result<tauri::Context<tauri::Wry>>{
+    // Locked Tauri codegen 2.7.1 loads conventional tauri.conf.json
+    // from the passed parent directory, not a custom sibling filename.
+    // Keep the actual fixture config separate from the shipping config.
+    use tauri::utils::config::{CapabilityEntry,FrontendDist};
+    let mut context=tauri::generate_context!("native-companion-fixture/tauri.conf.json");
     let config=context.config_mut();
     if config.identifier!="io.github.flowforever.giteverything.refactor-preview.native-fixture"{return Err("fixture config identity mismatch".into())}
-    config.app.app_directories_override=Some(AppDirectoriesOverride::Root(plan.root.join("app-data")));
+    // A nonempty explicit zero-permission capability prevents fallback
+    // to generated application capability files. No frontend IPC authority.
+    let caps=&config.app.security.capabilities;
+    let no_permissions=matches!(caps.as_slice(),[CapabilityEntry::Inlined(cap)]
+        if cap.identifier=="fixture-no-webview-permissions"&&cap.local&&cap.remote.is_none()
+        &&cap.windows.iter().map(String::as_str).eq(["main"])&&cap.webviews.is_empty()&&cap.permissions.is_empty()
+        &&cap.platforms.is_none());
+    let csp=serde_json::to_value(&config.app.security.csp).map_err(|_|"fixture CSP unavailable")?;
+    if !no_permissions||!config.app.windows.is_empty()||config.app.with_global_tauri||
+        config.app.app_directories_override.is_some()||config.app.tray_icon.is_some()||
+        config.bundle.active||!config.plugins.0.is_empty()||config.build.dev_url.is_some()||
+        !matches!(config.build.frontend_dist.as_ref(),Some(FrontendDist::Directory(path)) if path==Path::new("../native-companion-fixture-assets"))||
+        csp!=serde_json::json!("default-src 'none'; style-src 'unsafe-inline'; img-src 'none'; connect-src 'none'"){
+        return Err("fixture config isolation mismatch".into())
+    }
+    Ok(context)
+}
+pub(crate) fn run(pin:&str)->Result<()>{
+    if !crate::app_identity::REFACTOR_PREVIEW{return Err("dedicated fixture scope required".into())}
+    let mut args=std::env::args_os().skip(1);
+    let verify_only=match (args.next(),args.next()){
+        (None,None)=>false,
+        (Some(arg),None) if arg=="--verify-fixture-context"=>true,
+        _=>return Err("dedicated fixture scope required".into())
+    };
+    // Validate the actual compiled context before allocating any fixture
+    // root, signing keys, registry state, window, or peer endpoint.
+    let mut context=fixture_context()?;
+    if verify_only{
+        println!("GE_NATIVE_COMPANION_FIXTURE_CONTEXT_VERIFIED synthetic-only");
+        return Ok(())
+    }
+    let plan=Plan::new(pin)?;
+    context.config_mut().app.app_directories_override=Some(AppDirectoriesOverride::Root(plan.root.join("app-data")));
     tauri::Builder::default().plugin(tauri_plugin_dialog::init()).setup(move|app|{
         let window=WebviewWindowBuilder::new(&*app,"main",WebviewUrl::App("index.html".into()))
             .title("GitEverything Synthetic Companion Fixture").inner_size(800.0,500.0).build()?;

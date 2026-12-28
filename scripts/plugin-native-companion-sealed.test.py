@@ -44,4 +44,12 @@ class Sealed(unittest.TestCase):
             raw=json.dumps({**self.manifest,k:v}).encode();p,d,m=self.archive([(s.HOST,self.host),(s.PEER,self.peer),(s.MANIFEST,raw)])
             with self.assertRaises(ValueError):self.read(p,d,m,raw)
         with self.assertRaises(ValueError):s.build_manifest(self.built,self.identity,"a"*64)
+    def test_retained_peer_producer_and_exact_old_peer_cannot_be_substituted(self):
+        identity=s.stamp("a"*40,"b"*40,7,1,True)
+        self.assertEqual(identity["retainedPeerProducer"],s.ORIGINAL)
+        self.assertEqual(identity["nativeSourceTree"],s.HOST_NATIVE_TREE)
+        with self.assertRaises(ValueError):s.build_manifest(self.built,identity,s.sha(self.peer))
+        raw=json.dumps({**self.manifest,**identity}).encode()
+        p,d,m=self.archive([(s.HOST,self.host),(s.PEER,self.peer),(s.MANIFEST,raw)])
+        with self.assertRaises(ValueError):s.read_archive(p,d,s.sha(raw),identity,m,13)
 if __name__=="__main__":unittest.main()

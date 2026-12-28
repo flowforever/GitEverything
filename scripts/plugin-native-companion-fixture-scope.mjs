@@ -4,18 +4,21 @@ import {readFileSync} from "node:fs";
 import {join} from "node:path";
 import {createHash} from "node:crypto";
 import {assertUniqueKeys} from "../packages/plugin-sdk/index.mjs";
-export const PARENT="056d92222cbb1447a6fc2474c8466d9dda6dfa8c";
-export const PARENT_TREE="a66a4a78d9f7d7a5c3fdc7d035af03b1e89bfb3c";
+export const PARENT="70603e6685b007b6848632b298de60fa1344a500";
+export const PARENT_TREE="af0628a40c59866d235c785930416cc1971ef815";
 export const MODE="native-companion-fixture-linux";
 export const SOURCE_BLOBS={
-  "scripts/e2e-native-companion-fixture-run-linux.sh": "6b63aff012a29260ecef27bfc6ac86c4e23d289a",
-  "scripts/plugin-native-companion-sealed.py": "f7b4a26c381c94d79f5898a2448ff526e858d47e",
-  "scripts/plugin-native-companion-sealed.test.py": "6626c86b8f4d3d6c6059a224aed4f284c2905b4a",
+  "src-tauri/native-companion-fixture/tauri.conf.json": "734fc68c812ecbcdbee77544d324c08e3d362f13",
+  "src-tauri/src/extensions/broker/harness_selection/native_fixture.rs": "4a21c59cc13239cc88d97d0b8d3fec342dce29b2",
+  "scripts/plugin-native-companion-sealed.py": "e91fd6677c0957538fb84b4edfe093e980090495",
+  "scripts/plugin-native-companion-sealed.test.py": "c34a98b19e2754308a8e5e0249d853e63161fd83",
 };
+export const DELETED=["src-tauri/tauri.native-companion-fixture.conf.json"];
 export const UNCHANGED={
+  "scripts/e2e-native-companion-fixture-run-linux.sh": "6b63aff012a29260ecef27bfc6ac86c4e23d289a",
   "scripts/plugin-linux-companion-identity.test.py": "ee538b65a9599a45e38a4637949a808e05409ab0",
   "src-tauri/src/extensions/broker/harness_selection/host_context.rs": "376a3ba4155055034dfd161eb29ab869ea723b25",
-  "src-tauri": "68a81be99aa5024d55f9fee63f56d4e9d6b05800",
+  "src-tauri": "fccc585deeb9dc498f6b9b21de23fa41ccc39d4b",
   "scripts/e2e-native-companion-fixture-driver.py": "28656d27fe796294016b78689063884a56f48f27",
   "scripts/e2e-native-companion-fixture-driver.test.py": "b77ea7be10731274da785fa6eff0518508a7f095",
   "src-tauri/Cargo.toml": "7de104ddd7931bacb7498cfa389fe3c99333a016",
@@ -32,12 +35,10 @@ export const UNCHANGED={
   "src-tauri/src/extensions/broker/harness_selection/external_trust/native_fixture_profile.rs": "446c8fc4c0d9cf424eeea93c54727abb50ec8fe8",
   "src-tauri/src/extensions/broker/harness_selection/native-host-context-enrollment.md": "f08956d5ae8009ea058da8d2d6bfafc4182fa91c",
   "src-tauri/src/extensions/broker/harness_selection/native_approval/external_slot.rs": "d9b4ef3c77f86edab0dd927caae6debcb4d11a8f",
-  "src-tauri/src/extensions/broker/harness_selection/native_fixture.rs": "eeab28d7f53b2c34d83856fd97db47448e937976",
   "src-tauri/src/extensions/broker/linux_companion_identity.rs": "7e5f1891e3ac78e9780057843f194ce6874ca801",
   "src-tauri/src/extensions/registry.rs": "b42a2fd7861752d31e598865f76b24f0c4a5efd1",
   "src-tauri/src/lib.rs": "0f9c3283efe2f76a5c62e97e8751ac61e67273f4",
   "src-tauri/src/main.rs": "54e92f4d5faf4dd8c2a023f219a95050c026ba1e",
-  "src-tauri/tauri.native-companion-fixture.conf.json": "881104d67e5934d5d5e2a86b9edcd9ad6cc95000",
   "src": "61aed0f0e35f859548de19d2d5925d19a828024c",
   "browser-extension": "f8d330cc0e6d5b1915e01ad573487cd28a7e826e",
   "plugin-host": "386705869b77915fc1f83554c2b70c4b3bee9d6c",
@@ -83,18 +84,19 @@ export function validateScope(o,e){
   requireExact(o.parent,PARENT,"direct parent");
   requireExact(o.parentTree,PARENT_TREE,"parent tree");
   requireExact(o.dirty,"","tracked clean");
-  const paths=[...Object.keys(SOURCE_BLOBS),...CI_PATHS].sort();
+  const paths=[...Object.keys(SOURCE_BLOBS),...DELETED,...CI_PATHS].sort();
   requireExact(JSON.stringify([...o.paths].sort()),JSON.stringify(paths),"changed paths");
   for(const [p,v] of Object.entries(SOURCE_BLOBS))requireExact(o.entries[p],"100644 blob "+v+"\t"+p,"reviewed source blob/mode");
+  for(const p of DELETED)requireExact(o.entries[p],"","old sibling config must be deleted");
   for(const p of CI_PATHS)if(!/^100644 blob [a-f0-9]{40}$/.test(o.entries[p]?.split("\t")[0]??"")||o.entries[p].split("\t").length!==2||o.entries[p].split("\t")[1]!==p)throw new Error("Native companion fixture scope: CI file mode");
   for(const [p,v] of Object.entries(UNCHANGED))requireExact(o.unchanged[p],v,"unchanged "+p);
-  return {scope:MODE,sourceSha:o.head,sourceTree:o.tree,priorRun:52211008698,priorSource:PARENT,priorTree:PARENT_TREE,changedPaths:paths,sourceBlobs:SOURCE_BLOBS,nativeFixtureUnits:0,actualNativeModalCases:2,linuxPythonExitTests:0,driverGuardTests:0,sealedArchiveGuardTests:4,fixtureBinaryBuilds:2,sdkTests:0,frontendTests:0,productionPeerAuthorityAvailable:false,syntheticFixtureOnly:true,priorProofReusedAsCurrent:false,packageByteHashUnchanged:true,productionBuildRequested:false,descriptorPairingAvailable:false,nativeConsentActivationAvailable:false,externalExecutionAuthorized:false};
+  return {scope:MODE,sourceSha:o.head,sourceTree:o.tree,priorRun:52213306426,priorSource:PARENT,priorTree:PARENT_TREE,changedPaths:paths,sourceBlobs:SOURCE_BLOBS,nativeFixtureUnits:0,actualNativeModalCases:2,linuxPythonExitTests:0,driverGuardTests:0,sealedArchiveGuardTests:5,fixtureBinaryBuilds:1,retainedPeerArtifact:18017027079,compiledContextPreflight:1,sdkTests:0,frontendTests:0,productionPeerAuthorityAvailable:false,syntheticFixtureOnly:true,priorProofReusedAsCurrent:false,packageByteHashUnchanged:true,productionBuildRequested:false,descriptorPairingAvailable:false,nativeConsentActivationAvailable:false,externalExecutionAuthorized:false};
 }
 export function readScope(e=process.env,cwd=process.cwd()){
   const g=(...a)=>execFileSync("git",a,{cwd,encoding:"utf8"}).trim();
   const paths=execFileSync("git",["diff","--name-only","--no-renames","-z",PARENT,"HEAD"],{cwd,encoding:"utf8"}).split("\0").filter(Boolean);
   g("diff","--check",PARENT,"HEAD");
-  return validateScope({head:g("rev-parse","HEAD"),tree:g("rev-parse","HEAD^{tree}"),parent:g("show","-s","--format=%P","HEAD"),parentTree:g("rev-parse",PARENT+"^{tree}"),dirty:g("status","--porcelain","--untracked-files=no"),paths,entries:Object.fromEntries([...Object.keys(SOURCE_BLOBS),...CI_PATHS].map(p=>[p,g("ls-tree","HEAD","--",p)])),unchanged:Object.fromEntries(Object.keys(UNCHANGED).map(p=>[p,g("rev-parse","HEAD:"+p)]))},e);
+  return validateScope({head:g("rev-parse","HEAD"),tree:g("rev-parse","HEAD^{tree}"),parent:g("show","-s","--format=%P","HEAD"),parentTree:g("rev-parse",PARENT+"^{tree}"),dirty:g("status","--porcelain","--untracked-files=no"),paths,entries:Object.fromEntries([...Object.keys(SOURCE_BLOBS),...DELETED,...CI_PATHS].map(p=>[p,g("ls-tree","HEAD","--",p)])),unchanged:Object.fromEntries(Object.keys(UNCHANGED).map(p=>[p,g("rev-parse","HEAD:"+p)]))},e);
 }
 const lineList=raw=>raw.replaceAll("\r","").split("\n");
 export function validateUnits(raw){
