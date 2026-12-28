@@ -28,6 +28,33 @@ class Scope(unittest.TestCase):
             self.assertFalse(m.classify(ROOT,{'GITHUB_EVENT_NAME':'push'},m.BASE,m.BASE,changed,True,True))
         self.assertFalse(m.classify(ROOT,{'GITHUB_EVENT_NAME':'workflow_dispatch'},m.BASE,m.BASE,m.PATHS,True,True))
         with self.assertRaisesRegex(ValueError,'base/source'):m.verify_scope(ROOT,'0'*40,m.BASE,m.PATHS,True,True)
+    def test_windows_checkout_preserves_exact_pinned_lf_without_changing_ordinary_checkout(self):
+        reg=(ROOT/REG).read_text();block=reg.split('  packaged-windows:\n',1)[1].split('  packaged-macos:\n',1)[0]
+        condition=f"github.event_name == 'pull_request' && github.event.pull_request.head.ref == '{m.BRANCH}' && github.event.pull_request.base.sha == '{m.BASE}'"
+        self.assertIn("Checkout exact diagnostics restart evidence source with canonical LF\n        if: "+condition+"\n        uses: actions/checkout@v7\n        env:\n          GIT_CONFIG_COUNT: '1'\n          GIT_CONFIG_KEY_0: core.autocrlf\n          GIT_CONFIG_VALUE_0: 'false'",block)
+        self.assertIn("- uses: actions/checkout@v7\n        if: ${{ !("+condition+") }}",block)
+        self.assertIn("Verify exact canonical proof helper bytes after Windows checkout\n        if: "+condition,block)
+        self.assertIn('git show "HEAD:$file" > "$RUNNER_TEMP/canonical-e2e-proof.py"',block)
+        self.assertIn('cmp -s "$RUNNER_TEMP/canonical-e2e-proof.py" "$file"',block)
+        self.assertEqual(reg.count('GIT_CONFIG_KEY_0: core.autocrlf'),1)
+        # Reproduce Git for Windows autocrlf checkout against the exact real
+        # committed helper/dispatcher bytes, not a normalization of the pin.
+        with tempfile.TemporaryDirectory(prefix='ge-post363-windows-lf-') as td:
+            root=pathlib.Path(td)
+            def git(*args,env=None):return subprocess.check_output(['git','-C',str(root),*args],env=env,stderr=subprocess.DEVNULL)
+            git('init','-q');git('config','core.autocrlf','true')
+            expected={p:m.git(ROOT,'show','HEAD:'+p) for p in (m.HELPER,m.DISPATCHER)}
+            for p,raw in expected.items():
+                self.assertNotIn(b'\r',raw);file=root/p;file.parent.mkdir(parents=True,exist_ok=True);file.write_bytes(raw)
+            git('add','--',*expected);git('-c','user.name=Fixture','-c','user.email=fixture@example.test','commit','-qm','fixture')
+            for p in expected:(root/p).unlink()
+            git('checkout','--',*expected)
+            for p,raw in expected.items():self.assertEqual((root/p).read_bytes(),raw.replace(b'\n',b'\r\n'));(root/p).unlink()
+            env={**os.environ,'GIT_CONFIG_COUNT':'1','GIT_CONFIG_KEY_0':'core.autocrlf','GIT_CONFIG_VALUE_0':'false'}
+            self.assertEqual(git('config','--get','core.autocrlf',env=env),b'false\n')
+            git('checkout','--',*expected,env=env)
+            for p,raw in expected.items():self.assertEqual((root/p).read_bytes(),raw)
+            self.assertEqual(git('config','--get','core.autocrlf'),b'true\n')
     def test_workflow_denies_app_build_for_old_and_new_branches(self):
         reg=(ROOT/REG).read_text();preview=(ROOT/PREVIEW).read_text()
         other=f"github.head_ref != '{m.BRANCH}' && github.ref_name != '{m.BRANCH}'"

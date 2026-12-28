@@ -544,10 +544,29 @@ jobs:
     runs-on: windows-2025
     timeout-minutes: 80
     steps:
-      - uses: actions/checkout@v7
+      - name: Checkout exact diagnostics restart evidence source with canonical LF
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'test/e2e-historical-diagnostics-restart-maintenance' && github.event.pull_request.base.sha == 'fbfb7e081b4f180fd20bb7cbbcc634606b1d193e'
+        uses: actions/checkout@v7
+        env:
+          GIT_CONFIG_COUNT: '1'
+          GIT_CONFIG_KEY_0: core.autocrlf
+          GIT_CONFIG_VALUE_0: 'false'
         with:
           persist-credentials: false
           fetch-depth: 0
+      - uses: actions/checkout@v7
+        if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'test/e2e-historical-diagnostics-restart-maintenance' && github.event.pull_request.base.sha == 'fbfb7e081b4f180fd20bb7cbbcc634606b1d193e') }}
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify exact canonical proof helper bytes after Windows checkout
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'test/e2e-historical-diagnostics-restart-maintenance' && github.event.pull_request.base.sha == 'fbfb7e081b4f180fd20bb7cbbcc634606b1d193e'
+        shell: bash
+        run: |
+          for file in scripts/e2e-post363-scope.py scripts/e2e-historical-proof-scope.py; do
+            git show "HEAD:$file" > "$RUNNER_TEMP/canonical-e2e-proof.py"
+            cmp -s "$RUNNER_TEMP/canonical-e2e-proof.py" "$file"
+          done
       - uses: actions/setup-node@v7.1.0
         with:
           node-version-file: .node-version
