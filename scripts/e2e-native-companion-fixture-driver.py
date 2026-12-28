@@ -87,15 +87,29 @@ def command(args, timeout=7):
     return subprocess.check_output(args, text=True, stderr=subprocess.STDOUT, timeout=timeout).strip()
 
 
-def walk(node, depth=0):
-    assert depth <= 16, "unexpected AX depth"
-    yield node
+DIALOG_TITLE = "Connect local companion"
+FIXTURE_MAIN_TITLE = "GitEverything Synthetic Companion Fixture"
+
+
+def direct_children(node, limit):
     count = node.get_child_count()
-    assert 0 <= count <= 250, "unexpected AX tree width"
+    assert 0 <= count <= limit, "unexpected direct AX child count"
     for i in range(count):
         child = node.get_child_at_index(i)
         if child is not None:
-            yield from walk(child, depth + 1)
+            yield child
+
+
+def walk(node, depth=0, remaining=None):
+    # Only called on the already identified genuine target modal. Never
+    # recurse into the app's unrelated WebKit document/main window.
+    if remaining is None:
+        remaining = [250]
+    assert depth <= 16 and remaining[0] > 0, "unexpected target modal AX bounds"
+    remaining[0] -= 1
+    yield node
+    for child in direct_children(node, 250):
+        yield from walk(child, depth + 1, remaining)
 
 
 def active(node, Atspi):
@@ -103,53 +117,164 @@ def active(node, Atspi):
     return states.contains(Atspi.StateType.SHOWING) and states.contains(Atspi.StateType.ENABLED)
 
 
-def dialog(pid, button_name, peer_sha, Atspi):
+def owned_x11_window(pid, title):
+    # Inspect X11 ownership BEFORE reading the AX tree. No fuzzy title,
+    # filtering away duplicate matches, or accepting an unowned window.
+    assert title in (DIALOG_TITLE, FIXTURE_MAIN_TITLE), "unsupported diagnostic native title"
+    try:
+        raw = command(["xdotool", "search", "--onlyvisible", "--name", "^" + title + "$"])
+    except subprocess.CalledProcessError as exc:
+        if exc.returncode == 1 and not (exc.output or "").strip():
+            return None
+        raise
+    matches = raw.splitlines()
+    if not matches:
+        return None
+    assert len(matches) == 1, "native X11 title is ambiguous"
+    xid = matches[0]
+    assert xid.isascii() and xid.isdecimal(), "invalid native X11 window identity"
+    assert command(["xdotool", "getwindowname", xid]) == title, "native X11 title changed"
+    assert command(["xdotool", "getwindowpid", xid]) == str(pid), "foreign native dialog"
+    return xid
+
+
+def owned_modal(pid, activate):
+    xid = owned_x11_window(pid, DIALOG_TITLE)
+    if xid is None:
+        return None
+    if activate:
+        command(["xdotool", "windowactivate", "--sync", xid])
+    assert command(["xdotool", "getactivewindow"]) == xid, "native dialog not focused"
+    return xid
+
+
+def find_top_level_dialog(pid, Atspi, report):
     candidates = []
-    # Inspect exact kernel-associated AT-SPI application only.
+    roles = (Atspi.Role.DIALOG, Atspi.Role.FRAME, Atspi.Role.WINDOW)
+    report["hostTopLevel"] = []
+    report["skippedKnownMain"] = 0
+    report["exactHostApplications"] = 0
+    # Enumerate ONLY desktop applications and their direct windows. Do
+    # not dereference stale WebKit descendant objects under the known
+    # fixture main window. An unclassified/stale top-level object or any
+    # error in the target modal remains fail-closed (retried by wait).
     desktop = Atspi.get_desktop(0)
-    for i in range(desktop.get_child_count()):
-        app = desktop.get_child_at_index(i)
-        if app is None or app.get_process_id() != pid:
+    for app in direct_children(desktop, 32):
+        if app.get_process_id() != pid:
             continue
-        for node in walk(app):
-            if (node.get_role() in (Atspi.Role.DIALOG, Atspi.Role.FRAME, Atspi.Role.WINDOW)
-                    and node.get_name() == "Connect local companion" and active(node, Atspi)
-                    and node.get_process_id() == pid):
+        report["exactHostApplications"] += 1
+        for node in direct_children(app, 64):
+            role = node.get_role()
+            name = node.get_name() or ""
+            owner = node.get_process_id()
+            assert len(report["hostTopLevel"]) < 128, "too many host top-level objects"
+            report["hostTopLevel"].append({"role": str(role)[:100], "name": name[:160], "pid": owner})
+            if name == DIALOG_TITLE:
+                # A conflicting exact-title role, PID or extra candidate
+                # cannot be ignored merely because another match exists.
+                assert role in roles and owner == pid, "foreign or invalid exact-title AX modal"
                 candidates.append(node)
-    if len(candidates) != 1:
+            elif name == FIXTURE_MAIN_TITLE and role in roles and owner == pid:
+                report["skippedKnownMain"] += 1
+                # Known unrelated fixture main/WebKit branch; never walk it.
+                continue
+            # Other direct top-level windows are observed by title/role/PID
+            # only. They are not candidates and no descendants are queried.
+    report["exactModalCandidates"] = len(candidates)
+    assert len(candidates) <= 1, "native AX modal title is ambiguous"
+    if not candidates:
         return None
     target = candidates[0]
-    dialogs = command(["xdotool", "search", "--onlyvisible", "--name", "^Connect local companion$"]).splitlines()
-    assert len(dialogs) == 1 and command(["xdotool", "getwindowpid", dialogs[0]]) == str(pid), "foreign native dialog"
-    xid = dialogs[0]
-    command(["xdotool", "windowactivate", "--sync", xid])
-    assert command(["xdotool", "getactivewindow"]) == xid, "native dialog not focused"
-    nodes = list(walk(target))
-    visible = []
-    buttons = []
-    for n in nodes:
-        if n.get_process_id() != pid or not active(n, Atspi):
-            continue
-        name = n.get_name() or ""
-        visible.append(name)
-        text = n.get_text_iface()
-        if text is not None:
-            length = text.get_character_count()
-            assert 0 <= length <= 8192
-            visible.append(text.get_text(0, length))
-        if n.get_role() == Atspi.Role.PUSH_BUTTON and name == button_name:
-            buttons.append(n)
-    text = "\n".join(visible)
-    assert peer_sha in text and "fixture.companion" in text and "synthetic fixture account only" in text, "native consent exact synthetic identity text unavailable"
-    assert len(buttons) == 1, "native decision button not unique"
-    button = buttons[0]
-    action = button.get_action_iface()
-    assert action is not None
-    actions = [action.get_action_name(i) for i in range(action.get_n_actions())]
-    assert actions.count("click") == 1, "native action unavailable"
-    # Only the exact active owned dialog and exact semantic button.
-    assert button.get_process_id() == pid and active(button, Atspi)
-    return action, actions.index("click"), xid
+    assert active(target, Atspi), "exact native AX modal is not active"
+    return target
+
+
+def dialog(pid, button_name, peer_sha, Atspi, diagnostics):
+    report = {"stage": "owned-x11", "button": button_name}
+    try:
+        xid = owned_modal(pid, True)
+        if xid is None:
+            return None
+        report["xid"] = xid
+        report["stage"] = "direct-host-windows"
+        target = find_top_level_dialog(pid, Atspi, report)
+        if target is None:
+            return None
+        report["stage"] = "exact-target-modal-tree"
+        nodes = list(walk(target))
+        visible = []
+        buttons = []
+        report["visibleTargetNodes"] = []
+        for n in nodes:
+            if n.get_process_id() != pid or not active(n, Atspi):
+                continue
+            name = n.get_name() or ""
+            role = n.get_role()
+            visible.append(name)
+            if len(report["visibleTargetNodes"]) < 80:
+                report["visibleTargetNodes"].append({"role": str(role)[:100], "name": name[:160]})
+            text = n.get_text_iface()
+            if text is not None:
+                length = text.get_character_count()
+                assert 0 <= length <= 8192
+                visible.append(text.get_text(0, length))
+            if role == Atspi.Role.PUSH_BUTTON and name == button_name:
+                buttons.append(n)
+        text = "\n".join(visible)
+        report["stage"] = "exact-visible-consent-identity"
+        report["identityChecks"] = {
+            "peerSha256": peer_sha in text, "fixturePackage": "fixture.companion" in text,
+            "fixtureAccount": "synthetic fixture account only" in text,
+        }
+        assert all(report["identityChecks"].values()), "native consent exact synthetic identity text unavailable"
+        report["stage"] = "exact-native-button"
+        report["buttonCandidates"] = len(buttons)
+        assert len(buttons) == 1, "native decision button not unique"
+        button = buttons[0]
+        action = button.get_action_iface()
+        assert action is not None
+        n_actions = action.get_n_actions()
+        assert 0 <= n_actions <= 16, "unexpected native action count"
+        actions = [action.get_action_name(i) for i in range(n_actions)]
+        report["actions"] = [str(a)[:80] for a in actions]
+        assert actions.count("click") == 1, "native action unavailable"
+        assert button.get_process_id() == pid and active(button, Atspi)
+        assert owned_modal(pid, False) == xid, "native modal changed before semantic action"
+        report["stage"] = "exact-owned-native-action-ready"
+        return action, actions.index("click"), xid
+    except Exception as exc:
+        report["error"] = str(exc)[:512]
+        raise
+    finally:
+        diagnostics.append(report)
+        del diagnostics[:-8]  # bounded last attempts, synthetic target only
+
+
+def capture_modal_failure(root, name, host, diagnostics, original, env):
+    # Diagnostics are best effort only and never turn failure into success.
+    # Screenshot only an independently owned exact target or known main
+    # window; never capture an arbitrary desktop or unknown X11 window.
+    report = {"scope": "synthetic-fixture-only", "hostPid": host.pid, "attempts": diagnostics,
+              "failure": str(original)[:512]}
+    screenshot = root / (name + "-native-modal-failure.png")
+    try:
+        if host.poll() is None:
+            xid = owned_x11_window(host.pid, DIALOG_TITLE)
+            title = DIALOG_TITLE
+            if xid is None:
+                xid = owned_x11_window(host.pid, FIXTURE_MAIN_TITLE)
+                title = FIXTURE_MAIN_TITLE
+            if xid is not None:
+                subprocess.run(["import", "-window", xid, str(screenshot)], check=True, timeout=10, env=env)
+                assert screenshot.stat().st_size > 0
+                report["screenshot"] = {"title": title, "xid": xid,
+                    "sha256": hashlib.sha256(screenshot.read_bytes()).hexdigest()}
+    except Exception as exc:
+        report["screenshotFailure"] = str(exc)[:512]
+    try:
+        (root / (name + "-native-modal-diagnostics.json")).write_text(json.dumps(report, indent=2) + "\n")
+    except Exception as exc:
+        print("GE_NATIVE_COMPANION_FIXTURE_DIAGNOSTIC_WRITE_FAILED", type(exc).__name__, file=__import__("sys").stderr)
 
 
 def wait(fn, timeout, label):
@@ -238,21 +363,25 @@ def run_lane(args, root, env, Atspi, allow):
     peer_err = root / (name + "-peer.stderr.log")
     host = peer = None
     plan = None
+    plan_validated = False
+    diagnostics = []
     try:
         with out.open("xb") as stdout, err.open("xb") as stderr:
             host = subprocess.Popen([str(args.host)], env=env, stdout=stdout, stderr=stderr, start_new_session=True)
         plan = wait(lambda: log_plan(out) if host.poll() is None else None, 35, "owned fixture plan")
         peer_path, endpoint = validate_plan(plan, args.host, args.host_sha, args.peer_sha, host.pid)
+        plan_validated = True
         # Verify exact visible native consent before starting any companion.
         button_name = "Allow once" if allow else "Cancel"
-        action, index, xid = wait(lambda: dialog(host.pid, button_name, args.peer_sha, Atspi), 25, "owned native modal")
+        action, index, xid = wait(lambda: dialog(host.pid, button_name, args.peer_sha, Atspi, diagnostics), 25, "owned native modal")
         screenshot = root / (name + "-native-consent.png")
         subprocess.run(["import", "-window", xid, str(screenshot)], check=True, timeout=10, env=env)
         assert screenshot.stat().st_size > 0
         # Genuine native semantic decision first, then independent
         # user-started fixed fixture peer. No connection/bootstrap on Cancel.
-        action, index, xid = wait(lambda: dialog(host.pid, button_name, args.peer_sha, Atspi), 5, "owned native decision")
+        action, index, xid = wait(lambda: dialog(host.pid, button_name, args.peer_sha, Atspi, diagnostics), 5, "owned native decision")
         assert not any(x.startswith(RECEIPT_PREFIX) or x == HOST_DONE for x in bounded_log(out).splitlines())
+        assert owned_modal(host.pid, False) == xid, "native modal changed before exact action"
         assert action.do_action(index), "actual native AT-SPI action rejected"
         if allow:
             with peer_out.open("xb") as stdout, peer_err.open("xb") as stderr:
@@ -274,6 +403,10 @@ def run_lane(args, root, env, Atspi, allow):
             "hostPid": host.pid, "nativeWindowId": xid, "hostExit": host_code, "peerExit": peer_code,
             "hostSha256": args.host_sha, "peerSha256": args.peer_sha, "bindingSha256": plan["bindingSha256"],
             "screenshotSha256": hashlib.sha256(screenshot.read_bytes()).hexdigest(), "protocolReceipt": receipt}
+    except Exception as exc:
+        if plan_validated and host is not None:
+            capture_modal_failure(root, name, host, diagnostics, exc, env)
+        raise
     finally:
         stop_owned(peer)
         stop_owned(host)

@@ -2,10 +2,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {execFileSync} from "node:child_process";
 import {createHash} from "node:crypto";
-import {PARENT,PARENT_TREE,MODE,SOURCE_BLOBS,UNCHANGED,DELETED,CI_PATHS,UNIT_ROSTER,PYTHON_EXIT_ROSTER,validateScope,validateUnits,validatePythonExit,validateRuntimeData} from "./plugin-native-companion-fixture-scope.mjs";
+import {PARENT,PARENT_TREE,MODE,SOURCE_BLOBS,UNCHANGED,DELETED,CI_PATHS,UNIT_ROSTER,PYTHON_EXIT_ROSTER,validateScope,validateUnits,validatePythonExit,validateRuntimeData,validateRestoredSeal,RETAINED_SEAL} from "./plugin-native-companion-fixture-scope.mjs";
 const env={GITHUB_REPOSITORY:"flowforever/GitEverything",GITHUB_REPOSITORY_ID:"1460836179",GITHUB_EVENT_NAME:"workflow_dispatch",GITHUB_REF:"refs/heads/test/plugin-platform-v1.1-compile",PROFILE:"refactor-baseline",GITHUB_SHA:"a".repeat(40)};
 const f=()=>({head:env.GITHUB_SHA,tree:"b".repeat(40),parent:PARENT,parentTree:PARENT_TREE,dirty:"",paths:[...Object.keys(SOURCE_BLOBS),...DELETED,...CI_PATHS],entries:{...Object.fromEntries(Object.entries(SOURCE_BLOBS).map(([p,v])=>[p,"100644 blob "+v+"\t"+p])),...Object.fromEntries(DELETED.map(p=>[p,""])),...Object.fromEntries(CI_PATHS.map(p=>[p,"100644 blob "+"c".repeat(40)+"\t"+p]))},unchanged:{...UNCHANGED}});
-test("exact isolated Linux fixture scope, no prior native peer or production authority claim",()=>{const r=validateScope(f(),env);assert.equal(r.scope,MODE);assert.equal(r.nativeFixtureUnits,0);assert.equal(r.actualNativeModalCases,2);assert.equal(r.linuxPythonExitTests,0);assert.equal(r.driverGuardTests,0);assert.equal(r.sdkTests,0);assert.equal(r.sealedArchiveGuardTests,5);assert.equal(r.fixtureBinaryBuilds,1);assert.equal(r.productionPeerAuthorityAvailable,false);assert.equal(r.externalExecutionAuthorized,false);assert.equal(r.priorProofReusedAsCurrent,false);});
+test("exact isolated Linux fixture scope, no prior native peer or production authority claim",()=>{const r=validateScope(f(),env);assert.equal(r.scope,MODE);assert.equal(r.nativeFixtureUnits,0);assert.equal(r.actualNativeModalCases,2);assert.equal(r.linuxPythonExitTests,0);assert.equal(r.driverGuardTests,7);assert.equal(r.sdkTests,0);assert.equal(r.sealedArchiveGuardTests,0);assert.equal(r.fixtureBinaryBuilds,0);assert.equal(r.productionPeerAuthorityAvailable,false);assert.equal(r.externalExecutionAuthorized,false);assert.equal(r.priorProofReusedAsCurrent,false);});
 test("foreign owner/ref/event/profile/SHA and direct parent/tree dirty denied",()=>{for(const k of Object.keys(env))assert.throws(()=>validateScope(f(),{...env,[k]:"bad"}));for(const k of ["head","tree","parent","parentTree","dirty"])assert.throws(()=>validateScope({...f(),[k]:"bad"},env));});
 test("missing duplicate extra paths and source mode or byte swaps denied",()=>{for(const paths of [f().paths.slice(1),[...f().paths,f().paths[0]],[...f().paths,"src-tauri/src/agent.rs"]])assert.throws(()=>validateScope({...f(),paths},env));for(const p of f().paths.filter(p=>!DELETED.includes(p))){const x=f();x.entries[p]=x.entries[p].replace("100644","120000");assert.throws(()=>validateScope(x,env));}for(const p of DELETED){const x=f();x.entries[p]="100644 blob "+"d".repeat(40)+"\t"+p;assert.throws(()=>validateScope(x,env));}for(const [p,v] of Object.entries(SOURCE_BLOBS)){const x=f();x.entries[p]=x.entries[p].replace(v,"d".repeat(40));assert.throws(()=>validateScope(x,env));}});
 test("unchanged prior user UI, platform peers, SDK, lock and exact legacy signer paths",()=>{for(const p of Object.keys(UNCHANGED)){const x=f();x.unchanged[p]="d".repeat(40);assert.throws(()=>validateScope(x,env));}});
@@ -32,6 +32,11 @@ function runtime(){
 }
 test("native modal validator rejects forged peer, absent EOF/receipt, cancel grant, screenshot hash and privilege mismatch",()=>{
  assert.equal(validateRuntimeData(runtime()).actualNativeModalCases,2);
+ const build={hostSha256:"6dac38555000c4117008b646a4efc307670eddc2a03175a9fe731792f0ebc006",hostBytes:37373296,peerSha256:"fbd1977ec51260845cd0ce6c3f28aef3e6d53567774faf92cd6e8c3b93c9758c",peerBytes:11688792,pinnedPeerSha256:"fbd1977ec51260845cd0ce6c3f28aef3e6d53567774faf92cd6e8c3b93c9758c",privateCopies:true};
+ assert.equal(validateRestoredSeal(build,RETAINED_SEAL),true);
+ for(const k of Object.keys(RETAINED_SEAL))assert.throws(()=>validateRestoredSeal(build,{...RETAINED_SEAL,[k]:"wrong"}));
+ for(const k of Object.keys(build))assert.throws(()=>validateRestoredSeal({...build,[k]:"wrong"},RETAINED_SEAL));
+
  for(const mutate of [x=>x.lanes.allow.peerOut="",x=>x.lanes.allow.hostOut=x.lanes.allow.hostOut.replace("GE_NATIVE_COMPANION_FIXTURE_RECEIPT","other"),x=>x.lanes.cancel.peerOut="foreign",x=>x.receipt.lanes[1].protocolReceipt.productionAuthority=true,x=>x.receipt.lanes[1].hostExit=1,x=>x.lanes.allow.screenshot=Buffer.from("other"),x=>x.netAfter.capabilitySetsZero=false,x=>x.netBefore.interfaces=["lo","eth0"],x=>x.netBefore.procNetInterfaces=["lo","eth0"],x=>delete x.netAfter.procNetInterfaces,x=>x.runnerLog="",x=>x.build.pinnedPeerSha256="f".repeat(64),x=>x.receipt.lanes[0].protocolReceipt=x.receipt.lanes[1].protocolReceipt]){
   const x=runtime();mutate(x);assert.throws(()=>validateRuntimeData(x));
  }
@@ -42,35 +47,22 @@ test("historical workflow immutable blob parity and CRLF checkout independence, 
  const blocks=s=>Object.fromEntries([...s.matchAll(/^  ([a-z][a-z0-9-]+):\n([\s\S]*?)(?=^  [a-z][a-z0-9-]+:\n|$(?![\s\S]))/gm)].map(m=>[m[1],m[2]]));
  const a=blocks(old),b=blocks(now);
  for(const [k,v] of Object.entries(a)){
-  if(["plugin-platform-compile-gate","plugin-platform-forward-result","plugin-platform-forward-native-companion-fixture","plugin-platform-forward-native-companion-sealed-build"].includes(k))continue;
-  assert.equal(b[k],v,k);
+  if(["plugin-platform-compile-gate","plugin-platform-forward-result","plugin-platform-forward-native-companion-fixture"].includes(k))continue;
+  if(k==="plugin-platform-forward-native-companion-sealed-build")assert.equal(b[k],"    if: ${{ false }}\n"+v);
+  else assert.equal(b[k],v,k);
  }
  const build=b["plugin-platform-forward-native-companion-sealed-build"],consumer=b["plugin-platform-forward-native-companion-fixture"];
- assert.equal((build.match(/cargo \+1\.98\.0 build --locked/g)||[]).length,1);
- assert.doesNotMatch(build,/--bin ge-native-companion-fixture-peer/);
- assert.ok(build.includes("--bin ge-native-companion-fixture"));assert.ok(build.includes("GE_FIXTURE_PEER_SHA256"));
- assert.ok(build.includes('test -z "${TAURI_CONFIG+x}"'));assert.ok(build.includes("--verify-fixture-context"));
- assert.ok(build.includes("GE_NATIVE_COMPANION_FIXTURE_CONTEXT_VERIFIED synthetic-only"));assert.ok(build.includes("--verify-fixture-endpoint"));assert.ok(build.includes("GE_NATIVE_COMPANION_FIXTURE_ENDPOINT_VERIFIED owner-only-0600 synthetic-only"));
- assert.ok(build.includes("18017027079"));assert.ok(build.includes("plugin-native-companion-sealed.py seal --retained-peer"));assert.ok(build.includes("plugin-native-companion-sealed.test.py"));assert.ok(build.includes("artifact-digest"));
- assert.doesNotMatch(build,/cargo \+1\.98\.0 test|tauri build|tauri bundle|git push/);
- assert.ok(consumer.includes("plugin-native-companion-sealed.py consume --retained-peer"));assert.ok(consumer.includes("artifact_digest"));assert.ok(consumer.includes("manifest_digest"));
+ assert.ok(build.startsWith("    if: ${{ false }}\n"));
+ assert.ok(consumer.includes("    needs: plugin-platform-compile-gate"));
+ assert.ok(consumer.includes('ARTIFACT_ID: "18017977951"'));
+ assert.ok(consumer.includes('ARTIFACT_DIGEST: "6108cc44319fbb02e9907673d85caa4d4ac0206526a0a03d695e38f2463cb917"'));
+ assert.ok(consumer.includes('MANIFEST_DIGEST: "aa0a5d0481ef92a5576f4616ea791496a69c7db82c8a5401e31647712014bbdc"'));
+ assert.ok(consumer.includes("--source b213b6d664ce459681364287be1264e01acda73f --tree df2bedfdf1709c49f3f5184fb2c02b323d29126a --run 52216610683 --attempt 1"));
+ assert.ok(consumer.includes("plugin-native-companion-sealed.py consume --retained-peer"));
+ assert.ok(consumer.includes("e2e-native-companion-fixture-driver.test.py"));
  assert.ok(consumer.includes("fixture-run-linux.sh"));assert.ok(consumer.includes("validateRuntime"));
- assert.doesNotMatch(consumer,/cargo |rustup |driver.test.py|tauri build|tauri bundle|git push/);
- const config=JSON.parse(execFileSync("git",["show","HEAD:src-tauri/native-companion-fixture/tauri.conf.json"],{encoding:"utf8"}));
- assert.equal(config.identifier,"io.github.flowforever.giteverything.refactor-preview.native-fixture");
- assert.deepEqual(config.app.windows,[]);assert.equal(config.bundle.active,false);assert.equal(config.build.frontendDist,"../native-companion-fixture-assets");assert.deepEqual(config.bundle.icon,["../icons/32x32.png"]);
- assert.deepEqual(config.app.security.capabilities,[{identifier:"fixture-no-webview-permissions",windows:["main"],permissions:[]}]);
- assert.ok(!config.plugins&&!config.build.devUrl&&!config.app.withGlobalTauri);
- const host=execFileSync("git",["show","HEAD:src-tauri/src/extensions/broker/harness_selection/native_fixture.rs"],{encoding:"utf8"});
- assert.ok(host.includes('tauri::generate_context!("native-companion-fixture/tauri.conf.json")'));assert.ok(!host.includes('tauri::generate_context!("tauri.native-companion-fixture.conf.json")'));
- assert.ok(host.indexOf("let mut context=fixture_context()?;")<host.indexOf("let plan=Plan::new(pin)?;"));
- const linuxPath="src-tauri/src/extensions/broker/linux_companion_identity.rs";
- const priorLinux=execFileSync("git",["show",PARENT+":"+linuxPath],{encoding:"utf8"}),fixedLinux=execFileSync("git",["show","HEAD:"+linuxPath],{encoding:"utf8"});
- const segment=(s,start,end)=>{const i=s.indexOf(start),j=end?s.indexOf(end,i):s.length;assert.ok(i>=0&&j>i);return s.slice(i,j)};
- assert.equal(segment(priorLinux,"struct PeerChannel{","#[cfg(test)]"),segment(fixedLinux,"struct PeerChannel{","#[cfg(test)]"));
- assert.equal(segment(priorLinux,"pub(in crate::extensions::broker) fn connect(",null),segment(fixedLinux,"pub(in crate::extensions::broker) fn connect(",null));
-
- assert.ok(b["plugin-platform-forward-result"].includes('test "$SEALED_BUILD" = success'));
+ assert.doesNotMatch(consumer,/cargo |rustup |tauri build|tauri bundle|git push|needs.plugin-platform-forward-native-companion-sealed-build.outputs/);
+ assert.ok(b["plugin-platform-forward-result"].includes('test "$SEALED_BUILD" = skipped'));
  assert.ok(b["plugin-platform-forward-result"].includes('test "$FIXTURE_NATIVE" = success'));
  assert.ok(b["plugin-platform-forward-result"].includes('test "$FIXTURE_PYTHON" = skipped'));
 });

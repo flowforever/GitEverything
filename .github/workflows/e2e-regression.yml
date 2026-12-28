@@ -426,7 +426,7 @@ jobs:
           echo "sha=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
           echo "tree=$(git rev-parse HEAD^{tree})" >> "$GITHUB_OUTPUT"
           echo "scope=native-companion-fixture-linux" >> "$GITHUB_OUTPUT"
-          echo 'Exact dedicated Linux synthetic companion socket ownership correction, retained original peer, consumer-only modal. No prior green test repeated. No stable app or package.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Exact consumer-only native modal evidence from immutable previously authenticated host and peer seal. No prior green test repeated. No stable app or package.' >> "$GITHUB_STEP_SUMMARY"
 
   # Host Agent Lifecycle is frontend-only. Historical native roster retained below.
   plugin-platform-forward-frontend:
@@ -1511,6 +1511,7 @@ jobs:
           retention-days: 14
 
   plugin-platform-forward-native-companion-sealed-build:
+    if: ${{ false }}
     needs: plugin-platform-compile-gate
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -1654,7 +1655,7 @@ jobs:
           retention-days: 14
 
   plugin-platform-forward-native-companion-fixture:
-    needs: [plugin-platform-compile-gate, plugin-platform-forward-native-companion-sealed-build]
+    needs: plugin-platform-compile-gate
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -1682,15 +1683,19 @@ jobs:
           mkdir -m 700 "$proof"
           printf '%s\n%s\n' "$EXPECTED_SHA" "$EXPECTED_TREE" > "$proof/source.txt"
           node scripts/plugin-native-companion-fixture-scope.mjs > "$proof/source-scope.json"
+          NO_COLOR=1 FORCE_COLOR=0 node --test --test-reporter=spec scripts/plugin-native-companion-fixture-scope.test.mjs 2>&1 | tee "$proof/scope-guard.log"
+          grep -Fx 'ℹ tests 8' "$proof/scope-guard.log"
+          grep -Fx 'ℹ pass 8' "$proof/scope-guard.log"
+          grep -Fx 'ℹ fail 0' "$proof/scope-guard.log"
           test "$(git rev-parse HEAD:src-tauri)" = bf56713e3a1bca50d5356728ee47eb1ab848347c
           test "$(git rev-parse HEAD:src)" = 61aed0f0e35f859548de19d2d5925d19a828024c
       - name: Fetch exact producer sealed archive and verify before restoring bytes
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          ARTIFACT_ID: ${{ needs.plugin-platform-forward-native-companion-sealed-build.outputs.artifact_id }}
-          ARTIFACT_DIGEST: ${{ needs.plugin-platform-forward-native-companion-sealed-build.outputs.artifact_digest }}
-          MANIFEST_DIGEST: ${{ needs.plugin-platform-forward-native-companion-sealed-build.outputs.manifest_digest }}
+          ARTIFACT_ID: "18017977951"
+          ARTIFACT_DIGEST: "6108cc44319fbb02e9907673d85caa4d4ac0206526a0a03d695e38f2463cb917"
+          MANIFEST_DIGEST: "aa0a5d0481ef92a5576f4616ea791496a69c7db82c8a5401e31647712014bbdc"
         run: |
           set -euo pipefail
           [[ "$ARTIFACT_ID" =~ ^[1-9][0-9]*$ && "$ARTIFACT_DIGEST" =~ ^[a-f0-9]{64}$ && "$MANIFEST_DIGEST" =~ ^[a-f0-9]{64}$ ]]
@@ -1700,7 +1705,7 @@ jobs:
           endpoint="https://api.github.com/repos/flowforever/GitEverything/actions/artifacts/$ARTIFACT_ID"
           curl --fail --silent --show-error --proto '=https' -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' "$endpoint" -o "$proof/producer-artifact.json"
           curl --fail --silent --show-error --location --max-redirs 3 --max-filesize 536936448 --proto '=https' --proto-redir '=https' -H "Authorization: Bearer $GH_TOKEN" "$endpoint/zip" -o "$RUNNER_TEMP/plugin-native-companion-sealed.zip"
-          python3 scripts/plugin-native-companion-sealed.py consume --retained-peer --root "$private" --source "$GITHUB_SHA" --tree "$(git rev-parse HEAD^{tree})" --run "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT" --archive "$RUNNER_TEMP/plugin-native-companion-sealed.zip" --digest "$ARTIFACT_DIGEST" --manifest-digest "$MANIFEST_DIGEST" --artifact-id "$ARTIFACT_ID" --metadata "$proof/producer-artifact.json" > "$proof/build-identities.json"
+          python3 scripts/plugin-native-companion-sealed.py consume --retained-peer --root "$private" --source b213b6d664ce459681364287be1264e01acda73f --tree df2bedfdf1709c49f3f5184fb2c02b323d29126a --run 52216610683 --attempt 1 --archive "$RUNNER_TEMP/plugin-native-companion-sealed.zip" --digest "$ARTIFACT_DIGEST" --manifest-digest "$MANIFEST_DIGEST" --artifact-id "$ARTIFACT_ID" --metadata "$proof/producer-artifact.json" > "$proof/build-identities.json"
           node -e 'console.log(JSON.stringify({artifactId:Number(process.env.ARTIFACT_ID),archiveSha256:process.env.ARTIFACT_DIGEST,manifestSha256:process.env.MANIFEST_DIGEST,restoredExactBytes:true}))' > "$proof/sealed-consumer.json"
       - name: Native UI runtime prerequisites only
         shell: bash
@@ -1719,6 +1724,9 @@ jobs:
           peer="$private/ge-native-companion-fixture-peer"
           host_sha=$(node -p "require('$proof/build-identities.json').hostSha256")
           peer_sha=$(node -p "require('$proof/build-identities.json').peerSha256")
+          PYTHONDONTWRITEBYTECODE=1 /usr/bin/python3 scripts/e2e-native-companion-fixture-driver.test.py 2>&1 | tee "$proof/driver-guard.log"
+          grep -E '^Ran 7 tests in [0-9.]+s$' "$proof/driver-guard.log"
+          grep -Fx 'OK' "$proof/driver-guard.log"
           set +e
           /bin/bash scripts/e2e-native-companion-fixture-run-linux.sh "$host" "$peer" "$host_sha" "$peer_sha" "$runtime" 2>&1 | tee "$proof/fixture-run.log"
           result=$?
@@ -1726,7 +1734,7 @@ jobs:
           # Retain only fixed synthetic screenshots/logs/receipts. Never
           # upload isolated HOME, Xauthority, D-Bus/runtime, raw peer keys,
           # selected executables, or any arbitrary file from fixture output.
-          for name in network-before.json network-after.json native-consent-receipt.json cancel-native-consent.png allow-native-consent.png cancel-host.stdout.log cancel-host.stderr.log allow-host.stdout.log allow-host.stderr.log allow-peer.stdout.log allow-peer.stderr.log window-manager.log; do
+          for name in network-before.json network-after.json native-consent-receipt.json cancel-native-consent.png allow-native-consent.png cancel-host.stdout.log cancel-host.stderr.log allow-host.stdout.log allow-host.stderr.log allow-peer.stdout.log allow-peer.stderr.log window-manager.log cancel-native-modal-diagnostics.json allow-native-modal-diagnostics.json cancel-native-modal-failure.png allow-native-modal-failure.png; do
             if test -f "$runtime/$name" && test ! -L "$runtime/$name"; then
               test "$(stat -c %s "$runtime/$name")" -le 16777216
               cp -- "$runtime/$name" "$proof/$name"
@@ -1808,7 +1816,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - name: Require sealed fixture producer and consumer-only native modal
+      - name: Require consumer-only modal with exact previously authenticated sealed fixture
         shell: bash
         env:
           GATE: ${{ needs.plugin-platform-compile-gate.result }}
@@ -1844,8 +1852,8 @@ jobs:
           test "$TRUST_SDK" = skipped
           test "$TRUST_NATIVE" = skipped
           test "$PEER" = skipped
-          test "$SEALED_BUILD" = success
+          test "$SEALED_BUILD" = skipped
           test "$FIXTURE_NATIVE" = success
           test "$FIXTURE_PYTHON" = skipped
-          echo 'One corrected host build reseals the authenticated original peer; independently verified consumer-only native Cancel/Allow and EOF. Previously passing native units, driver and Python checks not repeated. No production app/package/provider or grant. Historical jobs skipped; no prior proof relabel.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Immutable previously authenticated #193 host and peer seal restored; current consumer-only native Cancel/Allow and EOF. No compilation. Previously passing native units, driver and Python checks not repeated. No production app/package/provider or grant. Historical jobs skipped; no prior proof relabel.' >> "$GITHUB_STEP_SUMMARY"
           echo 'No installed worker launch, external provider, real sandbox, app/worker bundle or formal E2E admission.' >> "$GITHUB_STEP_SUMMARY"

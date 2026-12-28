@@ -66,5 +66,125 @@ class GuardTests(unittest.TestCase):
             with self.assertRaises(AssertionError):
                 m.private_root(path)
 
+class FakeAtspi:
+    class Role:
+        DIALOG = "dialog"
+        FRAME = "frame"
+        WINDOW = "window"
+        PUSH_BUTTON = "button"
+    class StateType:
+        SHOWING = "showing"
+        ENABLED = "enabled"
+    desktop = None
+    @classmethod
+    def get_desktop(cls, index):
+        assert index == 0
+        return cls.desktop
+
+
+class FakeNode:
+    def __init__(self, pid=42, name="", role="app", children=(), stale_children=False,
+                 stale_identity=False, shown=True):
+        self.pid, self.name, self.role = pid, name, role
+        self.children = list(children)
+        self.stale_children = stale_children
+        self.stale_identity = stale_identity
+        self.shown = shown
+    def get_process_id(self):
+        if self.stale_identity:
+            raise RuntimeError("No such interface org.a11y.atspi.Accessible")
+        return self.pid
+    def get_name(self):
+        return self.name
+    def get_role(self):
+        if self.stale_identity:
+            raise RuntimeError("No such interface org.a11y.atspi.Accessible")
+        return self.role
+    def get_child_count(self):
+        if self.stale_children:
+            raise RuntimeError("No such interface org.a11y.atspi.Accessible")
+        return len(self.children)
+    def get_child_at_index(self, i):
+        return self.children[i]
+    def get_state_set(self):
+        return {FakeAtspi.StateType.SHOWING, FakeAtspi.StateType.ENABLED} if self.shown else set()
+
+
+# GI state sets expose contains; keep fake behavior equivalent.
+class FakeStates(set):
+    def contains(self, value):
+        return value in self
+FakeNode.get_state_set = lambda self: FakeStates(
+    [FakeAtspi.StateType.SHOWING, FakeAtspi.StateType.ENABLED] if self.shown else [])
+
+
+class NativeModalDiscoveryTests(unittest.TestCase):
+    def desktop(self, *windows, foreign=()):
+        FakeAtspi.desktop = FakeNode(children=[*foreign, FakeNode(children=windows)])
+    def test_top_level_exact_modal_skips_known_main_webkit_descendants(self):
+        target = FakeNode(name=m.DIALOG_TITLE, role="dialog")
+        main = FakeNode(name=m.FIXTURE_MAIN_TITLE, role="frame", stale_children=True)
+        foreign = FakeNode(pid=77, stale_children=True)
+        self.desktop(main, target, foreign=[foreign])
+        report = {}
+        self.assertIs(m.find_top_level_dialog(42, FakeAtspi, report), target)
+        self.assertEqual(report["skippedKnownMain"], 1)
+        self.assertEqual(report["exactModalCandidates"], 1)
+        self.assertEqual(report["exactHostApplications"], 1)
+
+    def test_top_level_missing_ambiguous_foreign_and_stale_fail_closed(self):
+        main = FakeNode(name=m.FIXTURE_MAIN_TITLE, role="frame", stale_children=True)
+        target = FakeNode(name=m.DIALOG_TITLE, role="dialog")
+        self.desktop(main)
+        self.assertIsNone(m.find_top_level_dialog(42, FakeAtspi, {}))
+        for other in (FakeNode(name=m.DIALOG_TITLE, role="dialog", shown=False),
+                      FakeNode(name=m.DIALOG_TITLE, role="document"),
+                      FakeNode(pid=77, name=m.DIALOG_TITLE, role="dialog")):
+            self.desktop(main, target, other)
+            with self.assertRaises(AssertionError):
+                m.find_top_level_dialog(42, FakeAtspi, {})
+        self.desktop(main, target, FakeNode(stale_identity=True))
+        with self.assertRaisesRegex(RuntimeError, "No such interface"):
+            m.find_top_level_dialog(42, FakeAtspi, {})
+        self.desktop(main, target, foreign=[FakeNode(stale_identity=True)])
+        with self.assertRaisesRegex(RuntimeError, "No such interface"):
+            m.find_top_level_dialog(42, FakeAtspi, {})
+        # Staleness in the actual selected modal must not be ignored.
+        self.desktop(main, FakeNode(name=m.DIALOG_TITLE, role="dialog", stale_identity=True))
+        with self.assertRaisesRegex(RuntimeError, "No such interface"):
+            m.find_top_level_dialog(42, FakeAtspi, {})
+        with self.assertRaisesRegex(RuntimeError, "No such interface"):
+            list(m.walk(FakeNode(name=m.DIALOG_TITLE, role="dialog", stale_children=True)))
+
+    def test_owned_x11_modal_exact_title_pid_focus_and_ambiguity(self):
+        from unittest.mock import patch
+        def commands(matches="123", pid="42", title=m.DIALOG_TITLE, focus="123"):
+            def run(args, timeout=7):
+                op = args[1]
+                if op == "search":
+                    self.assertEqual(args[-1], "^Connect local companion$")
+                    return matches
+                if op == "getwindowname":
+                    return title
+                if op == "getwindowpid":
+                    return pid
+                if op == "windowactivate":
+                    self.assertEqual(args, ["xdotool", "windowactivate", "--sync", "123"])
+                    return ""
+                if op == "getactivewindow":
+                    return focus
+                raise AssertionError("unexpected X11 action")
+            return run
+        with patch.object(m, "command", side_effect=commands()):
+            self.assertEqual(m.owned_modal(42, True), "123")
+            self.assertEqual(m.owned_modal(42, False), "123")
+        with patch.object(m, "command", side_effect=commands(matches="")):
+            self.assertIsNone(m.owned_modal(42, True))
+        for kwargs in ({"matches": "123\n456"}, {"pid": "77"},
+                       {"title": "Other"}, {"focus": "456"}):
+            with patch.object(m, "command", side_effect=commands(**kwargs)):
+                with self.assertRaises(AssertionError):
+                    m.owned_modal(42, True)
+
 if __name__ == "__main__":
     unittest.main()
