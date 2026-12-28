@@ -55,6 +55,10 @@ NEXT_SUPPLEMENTAL_BASE='204600a4a746b5ecba14f99c3cd3947d9ed7399b'
 NEXT_SUPPLEMENTAL_HELPER='scripts/e2e-historical-next-proof-scope.py'
 NEXT_SUPPLEMENTAL_HELPER_SHA='0117edb6c6330039428c31f27ae5474d911cd08fbe4c77516d97535ada7d3a75'
 
+GIT_DIFF_BASE='910d21fa1992e80c6c3b5dcaa28d9b84814e8175'
+GIT_DIFF_HELPER='scripts/e2e-historical-git-diff-proof-scope.py'
+GIT_DIFF_HELPER_SHA='c4f94079e43fd52dbd05a8a0b478d9cf5405511f1c9cf6b1bdfaf00fbd828461'
+
 NEXT_REVIEWED_TEST='src/test/repo-window-lifecycle.test.tsx'
 def supplemental_product_equal(root,base,head):
     # Generic product equality, and all older exceptions, stay unchanged.
@@ -67,6 +71,7 @@ def supplemental_product_equal(root,base,head):
 def supplemental_skip(root,changed,base,tree,same,tied,product,event):
     if base==SUPPLEMENTAL_BASE:name,digest=SUPPLEMENTAL_HELPER,SUPPLEMENTAL_HELPER_SHA
     elif base==NEXT_SUPPLEMENTAL_BASE:name,digest=NEXT_SUPPLEMENTAL_HELPER,NEXT_SUPPLEMENTAL_HELPER_SHA
+    elif base==GIT_DIFF_BASE:name,digest=GIT_DIFF_HELPER,GIT_DIFF_HELPER_SHA
     else:return False
     file=root/name
     if not file.is_file() or hashlib.sha256(file.read_bytes()).hexdigest()!=digest:return False
@@ -100,13 +105,13 @@ def classify_preview(root,env):
         tied=subprocess.run(['git','-C',str(root),'merge-base','--is-ancestor',base,head],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL).returncode==0
         if not tied:return False
         changed=paths(root,base,head)
-    if base not in (BOOTSTRAP_BASE,SUPPLEMENTAL_BASE,NEXT_SUPPLEMENTAL_BASE):return False
+    if base not in (BOOTSTRAP_BASE,SUPPLEMENTAL_BASE,NEXT_SUPPLEMENTAL_BASE,GIT_DIFF_BASE):return False
     tree=git(root,'rev-parse',base+'^{tree}').decode().strip()
     if supplemental_skip(root,changed,base,tree,same,tied,supplemental_product_equal(root,base,head),event_name):return True
     return should_skip_preview(changed,base,tree,bootstrap_hashes_match(root),same,tied,product_equal(root,base,head),event_name)
 def verify_catalog(root,env):
     base,head,changed,same,tied=exact_context(root,env)
-    if base in (SUPPLEMENTAL_BASE,NEXT_SUPPLEMENTAL_BASE) and {CATALOG,REGRESSION}<=changed and supplemental_product_equal(root,base,head):
+    if base in (SUPPLEMENTAL_BASE,NEXT_SUPPLEMENTAL_BASE,GIT_DIFF_BASE) and {CATALOG,REGRESSION}<=changed and supplemental_product_equal(root,base,head):
         tree=git(root,'rev-parse',base+'^{tree}').decode().strip()
         if supplemental_skip(root,changed,base,tree,same,tied,True,"pull_request"):return
         # Wrong exact scope is not eligible for exemption; ordinary mixed/test

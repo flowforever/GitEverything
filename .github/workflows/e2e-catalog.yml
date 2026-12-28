@@ -46,6 +46,9 @@ jobs:
       - run: python3 -B scripts/e2e-signed-portable-delivery-historical.test.py
       - run: python3 -B scripts/e2e-scheduled-business-it-audit.test.py
       - run: python3 -B scripts/e2e-historical-next-proof-scope.test.py
+      - run: python3 -B scripts/e2e-historical-native-git-worktree-v3.test.py
+      - run: python3 -B scripts/e2e-historical-diff-layers-audit.test.py
+      - run: python3 -B scripts/e2e-historical-git-diff-proof-scope.test.py
       - run: node scripts/e2e-signed-core-readiness.mjs
       - run: node scripts/e2e-historical-admissions.mjs
       - name: Verify exact historical proof-only topology
@@ -64,18 +67,23 @@ jobs:
           GE_E2E_PR_BASE: ${{ github.event.pull_request.base.sha }}
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/e2e-audit-admissions.py
+      - name: Prepare exact immutable historical source objects
+        if: github.event_name == 'pull_request'
+        env:
+          GE_E2E_PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: python3 -B scripts/e2e-historical-git-diff-proof-scope.py prepare
       - name: Independently verify new historical native and signed delivery admissions
         if: github.event_name == 'pull_request'
         env:
           GE_E2E_PR_BASE: ${{ github.event.pull_request.base.sha }}
           GH_TOKEN: ${{ github.token }}
         run: python3 -B scripts/e2e-historical-ledger-audit.py
-      - name: Independently replay new historical business contract IT candidates (not admission)
+      - name: Independently replay changed historical business IT and Diff layer candidates (not admission)
         if: github.event_name == 'pull_request'
         env:
           GE_E2E_PR_BASE: ${{ github.event.pull_request.base.sha }}
           GH_TOKEN: ${{ github.token }}
-        run: python3 -B scripts/e2e-historical-next-proof-scope.py audit-business-it
+        run: python3 -B scripts/e2e-historical-git-diff-proof-scope.py audit-candidates
       - name: Coverage inventory (not a readiness verdict)
         run: |
           node scripts/check-e2e-catalog.mjs --json > coverage-inventory.json

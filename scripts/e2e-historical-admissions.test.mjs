@@ -68,7 +68,7 @@ test("exact Linux MR local and clipboard union add only two separate historical 
  const ledger=JSON.parse(readFileSync(path.join(ROOT,"test/e2e/catalog/historical-native.json")));
  const rows=ledger.verifiedResults.filter(r=>["native-frozen-historical-mr-local-v1","historical-clipboard-union-v1"].includes(r.policy));assert.equal(rows.length,2);
  for(const r of rows){assert.deepEqual(r,expectedRecord("native",r.id,"linux"));for(const p of ["windows","macos"])assert.throws(()=>expectedRecord("native",r.id,p));}
- const all=verifyHistoricalNative(ledger);assert.equal(all.verifiedHistorical,20);assert.equal(all.canonicalNativeDenominator,96);assert.equal(all.canonicalBaselineGateChanged,false);
+ const all=verifyHistoricalNative(ledger);assert.equal(all.verifiedHistorical,25);assert.equal(all.canonicalNativeDenominator,96);assert.equal(all.canonicalBaselineGateChanged,false);
  const bad=structuredClone(ledger);bad.verifiedResults.find(r=>r.id==="GE-MY-006").runId=1;assert.throws(()=>verifyHistoricalNative(bad));
 });
 
@@ -87,4 +87,12 @@ test("one additional signed Linux portable row preserves exact Windows install a
  assert.equal(signedAdmissionPolicy(id,[c.verifiedResults[0]]),"signed-prior-delivery-v1");
  assert.equal(signedAdmissionPolicy(id,[c.verifiedResults[1]]),"signed-portable-linux-delivery-historical-v1");
  assert.throws(()=>signedProof(id,path.join(ROOT,"missing-proof-test-only")));
+});
+
+test("five v3 historical native cells require the exact whole source union",()=>{
+ const ledger=JSON.parse(readFileSync(path.join(ROOT,"test/e2e/catalog/historical-native.json")));
+ const rows=ledger.verifiedResults.filter(r=>r.policy==="native-frozen-git-worktree-v3");assert.equal(rows.length,5);
+ for(const r of rows){assert.deepEqual(r,expectedRecord("native",r.id,r.platform));assert.ok(r.sourceRuns.length>0);}
+ for(const mutate of [r=>r.sourceRuns.pop(),r=>r.runId=2,r=>r.proofSha256="0".repeat(64),r=>r.platform="unknown"]){const q=structuredClone(ledger);mutate(q.verifiedResults.find(r=>r.policy==="native-frozen-git-worktree-v3"));assert.throws(()=>verifyHistoricalNative(q));}
+ assert.equal(verifyHistoricalNative(ledger).verifiedHistorical,25);assert.throws(()=>expectedRecord("native","GE-REP-002","macos"));
 });

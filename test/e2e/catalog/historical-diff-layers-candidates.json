@@ -1,0 +1,220 @@
+{
+  "attempt": 1,
+  "candidateCount": 25,
+  "candidateOnly": true,
+  "canonicalAdmissionChanged": false,
+  "caseAdmitted": false,
+  "eligibleLayers": [
+    {
+      "assertionCount": 21,
+      "case": "GE-DIF-001",
+      "caseAdmitted": false,
+      "level": "contract",
+      "platform": "linux"
+    },
+    {
+      "assertionCount": 4,
+      "case": "GE-DIF-001",
+      "caseAdmitted": false,
+      "level": "renderer-e2e",
+      "platform": "linux"
+    },
+    {
+      "assertionCount": 13,
+      "case": "GE-DIF-002",
+      "caseAdmitted": false,
+      "level": "contract",
+      "platform": "linux"
+    },
+    {
+      "assertionCount": 5,
+      "case": "GE-DIF-002",
+      "caseAdmitted": false,
+      "level": "renderer-e2e",
+      "platform": "linux"
+    },
+    {
+      "assertionCount": 9,
+      "case": "GE-DIF-003",
+      "caseAdmitted": false,
+      "level": "renderer-e2e",
+      "platform": "linux"
+    },
+    {
+      "assertionCount": 9,
+      "case": "GE-DIF-004",
+      "caseAdmitted": false,
+      "level": "contract",
+      "platform": "linux"
+    },
+    {
+      "assertionCount": 6,
+      "case": "GE-DIF-004",
+      "caseAdmitted": false,
+      "level": "renderer-e2e",
+      "platform": "linux"
+    },
+    {
+      "assertionCount": 11,
+      "case": "GE-DIF-005",
+      "caseAdmitted": false,
+      "level": "contract",
+      "platform": "linux"
+    },
+    {
+      "assertionCount": 4,
+      "case": "GE-DIF-005",
+      "caseAdmitted": false,
+      "level": "renderer-e2e",
+      "platform": "linux"
+    },
+    {
+      "assertionCount": 16,
+      "case": "GE-DIF-006",
+      "caseAdmitted": false,
+      "level": "contract",
+      "platform": "linux"
+    },
+    {
+      "assertionCount": 4,
+      "case": "GE-DIF-006",
+      "caseAdmitted": false,
+      "level": "renderer-e2e",
+      "platform": "linux"
+    },
+    {
+      "assertionCount": 10,
+      "case": "GE-DIF-008",
+      "caseAdmitted": false,
+      "level": "contract",
+      "platform": "linux"
+    },
+    {
+      "assertionCount": 11,
+      "case": "GE-DIF-008",
+      "caseAdmitted": false,
+      "level": "renderer-e2e",
+      "platform": "linux"
+    },
+    {
+      "assertionCount": 18,
+      "case": "GE-DIF-010",
+      "caseAdmitted": false,
+      "level": "contract",
+      "platform": "linux"
+    },
+    {
+      "assertionCount": 7,
+      "case": "GE-DIF-010",
+      "caseAdmitted": false,
+      "level": "renderer-e2e",
+      "platform": "linux"
+    },
+    {
+      "assertionCount": 17,
+      "case": "GE-DIF-011",
+      "caseAdmitted": false,
+      "level": "contract",
+      "platform": "linux"
+    },
+    {
+      "assertionCount": 6,
+      "case": "GE-DIF-011",
+      "caseAdmitted": false,
+      "level": "renderer-e2e",
+      "platform": "linux"
+    },
+    {
+      "assertionCount": 18,
+      "case": "GE-DIF-012",
+      "caseAdmitted": false,
+      "level": "contract",
+      "platform": "linux"
+    },
+    {
+      "assertionCount": 3,
+      "case": "GE-DIF-012",
+      "caseAdmitted": false,
+      "level": "renderer-e2e",
+      "platform": "linux"
+    },
+    {
+      "assertionCount": 14,
+      "case": "GE-DIF-013",
+      "caseAdmitted": false,
+      "level": "contract",
+      "platform": "linux"
+    },
+    {
+      "assertionCount": 3,
+      "case": "GE-DIF-013",
+      "caseAdmitted": false,
+      "level": "renderer-e2e",
+      "platform": "linux"
+    },
+    {
+      "assertionCount": 21,
+      "case": "GE-DIF-014",
+      "caseAdmitted": false,
+      "level": "contract",
+      "platform": "linux"
+    },
+    {
+      "assertionCount": 3,
+      "case": "GE-DIF-014",
+      "caseAdmitted": false,
+      "level": "renderer-e2e",
+      "platform": "linux"
+    },
+    {
+      "assertionCount": 8,
+      "case": "GE-DIF-015",
+      "caseAdmitted": false,
+      "level": "contract",
+      "platform": "linux"
+    },
+    {
+      "assertionCount": 4,
+      "case": "GE-DIF-015",
+      "caseAdmitted": false,
+      "level": "renderer-e2e",
+      "platform": "linux"
+    }
+  ],
+  "excluded": [
+    "GE-DIF-007",
+    "GE-DIF-009"
+  ],
+  "nativeCredit": false,
+  "partialOnly": [
+    "GE-DIF-013"
+  ],
+  "physicalCredit": false,
+  "potentialWholeTwoLayerCases": [
+    "GE-DIF-001",
+    "GE-DIF-002",
+    "GE-DIF-003",
+    "GE-DIF-004",
+    "GE-DIF-005",
+    "GE-DIF-006",
+    "GE-DIF-008",
+    "GE-DIF-010",
+    "GE-DIF-011",
+    "GE-DIF-012",
+    "GE-DIF-014",
+    "GE-DIF-015"
+  ],
+  "priorOverlap": {
+    "case": "GE-DIF-003",
+    "level": "contract",
+    "newCandidateCount": 0,
+    "platform": "linux"
+  },
+  "proofSha256": "47cd55b4fbfaa91f1ea3480f1751341d36f911ddc11f44601005012ff28f6a68",
+  "run": 52089505285,
+  "schemaVersion": 1,
+  "signedCredit": false,
+  "sourceSha": "d0ae9725ba0f52e87448aaf6f60fdad9a0ff572a",
+  "sourceTree": "090214a979472d9041f135bff4e88ebe3e944c11",
+  "wholeWorkflowConclusion": "failure"
+}

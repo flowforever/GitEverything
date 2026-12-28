@@ -1,0 +1,205 @@
+{
+  "schemaVersion": 1,
+  "repository": "flowforever/GitEverything",
+  "repositoryId": 1460836179,
+  "baseline": {
+    "sha": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+    "tree": "bdaa0a50a89c8b4f76e02c0655bef056438c1043"
+  },
+  "policy": "native-frozen-git-worktree-v3",
+  "canonicalNativeDenominator": 96,
+  "canonicalAdmissionChanged": false,
+  "caseAdmitted": false,
+  "eligible": [
+    {
+      "caseId": "GE-REP-002",
+      "platform": "linux",
+      "layer": "native",
+      "scenarios": [
+        "linux/repo-auto-scan"
+      ]
+    },
+    {
+      "caseId": "GE-WT-002",
+      "platform": "windows",
+      "layer": "native",
+      "scenarios": [
+        "windows/core",
+        "windows/desktop-global-worktrees"
+      ]
+    },
+    {
+      "caseId": "GE-WT-001",
+      "platform": "macos",
+      "layer": "native",
+      "scenarios": [
+        "macos/core",
+        "macos/desktop-worktree-cross-repo"
+      ]
+    },
+    {
+      "caseId": "GE-WT-003",
+      "platform": "windows",
+      "layer": "native",
+      "scenarios": [
+        "windows/desktop-worktree-follow"
+      ]
+    },
+    {
+      "caseId": "GE-WT-003",
+      "platform": "macos",
+      "layer": "native",
+      "scenarios": [
+        "macos/desktop-worktree-follow"
+      ]
+    }
+  ],
+  "rawScenarios": {
+    "linux/repo-auto-scan": {
+      "runId": 52118199801,
+      "runAttempt": 1,
+      "jobId": 161156815307,
+      "artifactId": 17980255261,
+      "size": 413311,
+      "sha256": "78b1b32d5d17e0add479ef4f16357f67bf98dc7a8fc3f3893e196778a4717777",
+      "sourceSha": "8ab71402c47edbb9b2a54f38a72a17c11c1f4aa8",
+      "sourceTree": "227020fdbfca6435cb91516d941225949c0f8713"
+    },
+    "windows/desktop-global-worktrees": {
+      "runId": 52122602546,
+      "runAttempt": 1,
+      "jobId": 161170892954,
+      "artifactId": 17981557727,
+      "size": 844046,
+      "sha256": "8ae59e645fca83feaabbbaacae77b8f0cfa172aa3a54b31233d55e304ef741bc",
+      "sourceSha": "de53714946111ceece23a90a1f57717b8056c591",
+      "sourceTree": "752d5b051db01ec236a969cfaa879649d6ce3c41"
+    },
+    "macos/desktop-worktree-cross-repo": {
+      "runId": 52122602546,
+      "runAttempt": 1,
+      "jobId": 161170892831,
+      "artifactId": 17981662120,
+      "size": 959114,
+      "sha256": "938eec7e75a9998c4e3772c3d50ffc7031050caed61e240641600d35ff389db4",
+      "sourceSha": "de53714946111ceece23a90a1f57717b8056c591",
+      "sourceTree": "752d5b051db01ec236a969cfaa879649d6ce3c41"
+    },
+    "windows/desktop-worktree-follow": {
+      "runId": 52171803419,
+      "runAttempt": 1,
+      "jobId": 161328558467,
+      "artifactId": 18000838064,
+      "size": 477198,
+      "sha256": "d7bbde228e774b350051014b45572e2037bdd3afe52e57e2ea47a4781ef8e4cb",
+      "sourceSha": "1897c418e46d8590e41d777689b236af75410c27",
+      "sourceTree": "79bea8aad772a281e0b901c6fb94909b539ef815"
+    },
+    "macos/desktop-worktree-follow": {
+      "runId": 52171803419,
+      "runAttempt": 1,
+      "jobId": 161328558375,
+      "artifactId": 18000931093,
+      "size": 682145,
+      "sha256": "ec35bb4d5743efc65c1b123d969f493a7df05afbeab9e8b476f72dc2ad1f8b45",
+      "sourceSha": "1897c418e46d8590e41d777689b236af75410c27",
+      "sourceTree": "79bea8aad772a281e0b901c6fb94909b539ef815"
+    },
+    "windows/core": {
+      "runId": 52118199801,
+      "runAttempt": 1,
+      "jobId": 161156816095,
+      "artifactId": 17979707416,
+      "size": 1251189,
+      "sha256": "fe95c2196b9818aae104cdb0f29dbd2392c70568852c95f4ba05803346a5851c",
+      "sourceSha": "8ab71402c47edbb9b2a54f38a72a17c11c1f4aa8",
+      "sourceTree": "227020fdbfca6435cb91516d941225949c0f8713"
+    },
+    "macos/core": {
+      "runId": 52118199801,
+      "runAttempt": 1,
+      "jobId": 161156815857,
+      "artifactId": 17979854289,
+      "size": 1854906,
+      "sha256": "ce9e79102992b4b900d7c03dfb7b89673232fdf37973f93a88449b6315d96acc",
+      "sourceSha": "8ab71402c47edbb9b2a54f38a72a17c11c1f4aa8",
+      "sourceTree": "227020fdbfca6435cb91516d941225949c0f8713"
+    }
+  },
+  "rawProducers": {
+    "windows": {
+      "runId": 52113413746,
+      "runAttempt": 1,
+      "jobId": 161141641911,
+      "artifactId": 17978790862,
+      "size": 30897227,
+      "sha256": "1871653bbc9e05e03fc8a0ece8bb063d632bbb9f9b5e71e0e58d70b79fcca7c0",
+      "sourceSha": "edf4e6300d27e44cb114235b9b1c8c244c596a01",
+      "sourceTree": "6241a5b773eac06eed6c8af057de7a0e91a7e32b",
+      "manifestSha256": "3d3ec8165feb5b5262e88021cb7a57db834a63724ddf5ba5c18d74e1de50f1af",
+      "binarySha256": "cf056fa4bb7f0815376585847ff4e2e02315fc60af6494b797da86d5739dcfb0"
+    },
+    "macos": {
+      "runId": 52113413746,
+      "runAttempt": 1,
+      "jobId": 161141641899,
+      "artifactId": 17978399962,
+      "size": 29110035,
+      "sha256": "7f3015d77816b2872a819448faf13715481924f0f9d6e50742e14e4bce25c6c7",
+      "sourceSha": "edf4e6300d27e44cb114235b9b1c8c244c596a01",
+      "sourceTree": "6241a5b773eac06eed6c8af057de7a0e91a7e32b",
+      "manifestSha256": "084b93e1b95b6148e9e4dd645822cf8e19323d3c68d7fbbc64a40377ee817040",
+      "binarySha256": "363ac82c61cd18391d78126a4ca773cfb1eea8ed397bb25a391906a9a0770497"
+    },
+    "linux": {
+      "runId": 52089505285,
+      "runAttempt": 1,
+      "jobId": 161064704460,
+      "artifactId": 17968088513,
+      "size": 31388175,
+      "sha256": "c40f2b440d369fcffeba85e34cc214976c5f8345c9eaff2916678048671d74b9",
+      "sourceSha": "d0ae9725ba0f52e87448aaf6f60fdad9a0ff572a",
+      "sourceTree": "090214a979472d9041f135bff4e88ebe3e944c11",
+      "manifestSha256": "060de4ed80b72c3a0c4474f5f3d48e0087d02aa04975cb8bffb522aae4a45131",
+      "binarySha256": "70541d7ff8c40bed9642b51774f4081c245ade5788bb10bb95daddcec2853779",
+      "driverSha256": "1a8a17d58e5bfa6652a234ec1e16e0f7f2e7031e6b6285daa589e5c733f743c5"
+    }
+  },
+  "verifiedRaw": {
+    "linux/repo-auto-scan": {
+      "artifactId": 17980255261,
+      "archiveSha256": "78b1b32d5d17e0add479ef4f16357f67bf98dc7a8fc3f3893e196778a4717777",
+      "rawVerified": true
+    },
+    "windows/desktop-global-worktrees": {
+      "artifactId": 17981557727,
+      "archiveSha256": "8ae59e645fca83feaabbbaacae77b8f0cfa172aa3a54b31233d55e304ef741bc",
+      "rawVerified": true
+    },
+    "macos/desktop-worktree-cross-repo": {
+      "artifactId": 17981662120,
+      "archiveSha256": "938eec7e75a9998c4e3772c3d50ffc7031050caed61e240641600d35ff389db4",
+      "rawVerified": true
+    },
+    "windows/desktop-worktree-follow": {
+      "artifactId": 18000838064,
+      "archiveSha256": "d7bbde228e774b350051014b45572e2037bdd3afe52e57e2ea47a4781ef8e4cb",
+      "rawVerified": true
+    },
+    "macos/desktop-worktree-follow": {
+      "artifactId": 18000931093,
+      "archiveSha256": "ec35bb4d5743efc65c1b123d969f493a7df05afbeab9e8b476f72dc2ad1f8b45",
+      "rawVerified": true
+    },
+    "windows/core": {
+      "artifactId": 17979707416,
+      "archiveSha256": "fe95c2196b9818aae104cdb0f29dbd2392c70568852c95f4ba05803346a5851c",
+      "rawVerified": true
+    },
+    "macos/core": {
+      "artifactId": 17979854289,
+      "archiveSha256": "ce9e79102992b4b900d7c03dfb7b89673232fdf37973f93a88449b6315d96acc",
+      "rawVerified": true
+    }
+  }
+}

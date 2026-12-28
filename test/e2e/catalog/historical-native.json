@@ -447,6 +447,161 @@
       "testedTree": "45e224c4cc148d7901fc6129950eb285bcdbcae5",
       "proofFile": "test/e2e/catalog/historical-clipboard-proof.json",
       "proofSha256": "518af0592387407154504202178448290c5bc58dece36d0a380c4db8142279f2"
+    },
+    {
+      "id": "GE-REP-002",
+      "platform": "linux",
+      "conclusion": "passed",
+      "scope": "historical-native-instrumented-functional",
+      "baselineSha": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+      "baselineTree": "bdaa0a50a89c8b4f76e02c0655bef056438c1043",
+      "policy": "native-frozen-git-worktree-v3",
+      "runId": 52118199801,
+      "runAttempt": 1,
+      "testedSourceSha": "8ab71402c47edbb9b2a54f38a72a17c11c1f4aa8",
+      "testedTree": "227020fdbfca6435cb91516d941225949c0f8713",
+      "proofFile": "test/e2e/catalog/historical-native-git-worktree-v3-proof.json",
+      "proofSha256": "1c63e84d057a36663d5e2cb5fd9b32c8efac5a6a9d447cfdc5e6ad5ecc641d4c",
+      "sourceRuns": [
+        {
+          "runId": 52118199801,
+          "runAttempt": 1,
+          "jobId": 161156815307,
+          "artifactId": 17980255261,
+          "size": 413311,
+          "sha256": "78b1b32d5d17e0add479ef4f16357f67bf98dc7a8fc3f3893e196778a4717777",
+          "sourceSha": "8ab71402c47edbb9b2a54f38a72a17c11c1f4aa8",
+          "sourceTree": "227020fdbfca6435cb91516d941225949c0f8713"
+        }
+      ]
+    },
+    {
+      "id": "GE-WT-002",
+      "platform": "windows",
+      "conclusion": "passed",
+      "scope": "historical-native-instrumented-functional",
+      "baselineSha": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+      "baselineTree": "bdaa0a50a89c8b4f76e02c0655bef056438c1043",
+      "policy": "native-frozen-git-worktree-v3",
+      "runId": 52122602546,
+      "runAttempt": 1,
+      "testedSourceSha": "de53714946111ceece23a90a1f57717b8056c591",
+      "testedTree": "752d5b051db01ec236a969cfaa879649d6ce3c41",
+      "proofFile": "test/e2e/catalog/historical-native-git-worktree-v3-proof.json",
+      "proofSha256": "1c63e84d057a36663d5e2cb5fd9b32c8efac5a6a9d447cfdc5e6ad5ecc641d4c",
+      "sourceRuns": [
+        {
+          "runId": 52118199801,
+          "runAttempt": 1,
+          "jobId": 161156816095,
+          "artifactId": 17979707416,
+          "size": 1251189,
+          "sha256": "fe95c2196b9818aae104cdb0f29dbd2392c70568852c95f4ba05803346a5851c",
+          "sourceSha": "8ab71402c47edbb9b2a54f38a72a17c11c1f4aa8",
+          "sourceTree": "227020fdbfca6435cb91516d941225949c0f8713"
+        },
+        {
+          "runId": 52122602546,
+          "runAttempt": 1,
+          "jobId": 161170892954,
+          "artifactId": 17981557727,
+          "size": 844046,
+          "sha256": "8ae59e645fca83feaabbbaacae77b8f0cfa172aa3a54b31233d55e304ef741bc",
+          "sourceSha": "de53714946111ceece23a90a1f57717b8056c591",
+          "sourceTree": "752d5b051db01ec236a969cfaa879649d6ce3c41"
+        }
+      ]
+    },
+    {
+      "id": "GE-WT-001",
+      "platform": "macos",
+      "conclusion": "passed",
+      "scope": "historical-native-instrumented-functional",
+      "baselineSha": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+      "baselineTree": "bdaa0a50a89c8b4f76e02c0655bef056438c1043",
+      "policy": "native-frozen-git-worktree-v3",
+      "runId": 52122602546,
+      "runAttempt": 1,
+      "testedSourceSha": "de53714946111ceece23a90a1f57717b8056c591",
+      "testedTree": "752d5b051db01ec236a969cfaa879649d6ce3c41",
+      "proofFile": "test/e2e/catalog/historical-native-git-worktree-v3-proof.json",
+      "proofSha256": "1c63e84d057a36663d5e2cb5fd9b32c8efac5a6a9d447cfdc5e6ad5ecc641d4c",
+      "sourceRuns": [
+        {
+          "runId": 52118199801,
+          "runAttempt": 1,
+          "jobId": 161156815857,
+          "artifactId": 17979854289,
+          "size": 1854906,
+          "sha256": "ce9e79102992b4b900d7c03dfb7b89673232fdf37973f93a88449b6315d96acc",
+          "sourceSha": "8ab71402c47edbb9b2a54f38a72a17c11c1f4aa8",
+          "sourceTree": "227020fdbfca6435cb91516d941225949c0f8713"
+        },
+        {
+          "runId": 52122602546,
+          "runAttempt": 1,
+          "jobId": 161170892831,
+          "artifactId": 17981662120,
+          "size": 959114,
+          "sha256": "938eec7e75a9998c4e3772c3d50ffc7031050caed61e240641600d35ff389db4",
+          "sourceSha": "de53714946111ceece23a90a1f57717b8056c591",
+          "sourceTree": "752d5b051db01ec236a969cfaa879649d6ce3c41"
+        }
+      ]
+    },
+    {
+      "id": "GE-WT-003",
+      "platform": "windows",
+      "conclusion": "passed",
+      "scope": "historical-native-instrumented-functional",
+      "baselineSha": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+      "baselineTree": "bdaa0a50a89c8b4f76e02c0655bef056438c1043",
+      "policy": "native-frozen-git-worktree-v3",
+      "runId": 52171803419,
+      "runAttempt": 1,
+      "testedSourceSha": "1897c418e46d8590e41d777689b236af75410c27",
+      "testedTree": "79bea8aad772a281e0b901c6fb94909b539ef815",
+      "proofFile": "test/e2e/catalog/historical-native-git-worktree-v3-proof.json",
+      "proofSha256": "1c63e84d057a36663d5e2cb5fd9b32c8efac5a6a9d447cfdc5e6ad5ecc641d4c",
+      "sourceRuns": [
+        {
+          "runId": 52171803419,
+          "runAttempt": 1,
+          "jobId": 161328558467,
+          "artifactId": 18000838064,
+          "size": 477198,
+          "sha256": "d7bbde228e774b350051014b45572e2037bdd3afe52e57e2ea47a4781ef8e4cb",
+          "sourceSha": "1897c418e46d8590e41d777689b236af75410c27",
+          "sourceTree": "79bea8aad772a281e0b901c6fb94909b539ef815"
+        }
+      ]
+    },
+    {
+      "id": "GE-WT-003",
+      "platform": "macos",
+      "conclusion": "passed",
+      "scope": "historical-native-instrumented-functional",
+      "baselineSha": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+      "baselineTree": "bdaa0a50a89c8b4f76e02c0655bef056438c1043",
+      "policy": "native-frozen-git-worktree-v3",
+      "runId": 52171803419,
+      "runAttempt": 1,
+      "testedSourceSha": "1897c418e46d8590e41d777689b236af75410c27",
+      "testedTree": "79bea8aad772a281e0b901c6fb94909b539ef815",
+      "proofFile": "test/e2e/catalog/historical-native-git-worktree-v3-proof.json",
+      "proofSha256": "1c63e84d057a36663d5e2cb5fd9b32c8efac5a6a9d447cfdc5e6ad5ecc641d4c",
+      "sourceRuns": [
+        {
+          "runId": 52171803419,
+          "runAttempt": 1,
+          "jobId": 161328558375,
+          "artifactId": 18000931093,
+          "size": 682145,
+          "sha256": "ec35bb4d5743efc65c1b123d969f493a7df05afbeab9e8b476f72dc2ad1f8b45",
+          "sourceSha": "1897c418e46d8590e41d777689b236af75410c27",
+          "sourceTree": "79bea8aad772a281e0b901c6fb94909b539ef815"
+        }
+      ]
     }
   ]
 }

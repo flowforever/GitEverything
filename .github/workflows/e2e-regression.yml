@@ -108,18 +108,23 @@ jobs:
         env:
           GE_E2E_PR_BASE: ${{ github.event.pull_request.base.sha }}
         run: python3 -B scripts/e2e-historical-proof-scope.py classify
+      - name: Prepare exact immutable historical source objects
+        if: steps.scope.outputs.skip_native_build == 'true'
+        env:
+          GE_E2E_PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: python3 -B scripts/e2e-historical-git-diff-proof-scope.py prepare
       - name: Independently verify staged historical admissions before any native-build exemption
         if: steps.scope.outputs.skip_native_build == 'true'
         env:
           GE_E2E_PR_BASE: ${{ github.event.pull_request.base.sha }}
           GH_TOKEN: ${{ github.token }}
         run: python3 -B scripts/e2e-historical-ledger-audit.py
-      - name: Independently verify staged business IT candidates before any native-build exemption
+      - name: Independently verify changed historical business IT and Diff candidates before any native-build exemption
         if: steps.scope.outputs.skip_native_build == 'true'
         env:
           GE_E2E_PR_BASE: ${{ github.event.pull_request.base.sha }}
           GH_TOKEN: ${{ github.token }}
-        run: python3 -B scripts/e2e-historical-next-proof-scope.py audit-business-it
+        run: python3 -B scripts/e2e-historical-git-diff-proof-scope.py audit-candidates
   contract:
     runs-on: ubuntu-26.04
     timeout-minutes: 60

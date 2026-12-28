@@ -1,0 +1,1638 @@
+{
+  "artifacts": {
+    "canonical": {
+      "artifactId": 17968762462,
+      "jobId": 161070567130,
+      "metadataSize": 46222009,
+      "sha256": "5abffb6c0894abb02b4ae16172a7937386097d522a10375188638154b8dd0919"
+    },
+    "contract": {
+      "artifactId": 17968343465,
+      "jobId": 161064703886,
+      "metadataSize": 299770,
+      "sha256": "06217d28fc6b5516f46c93adace869b15691a12f01952aa4b166e135f9fb3644"
+    },
+    "core": {
+      "artifactId": 17968179173,
+      "conclusion": "success",
+      "durationSeconds": 523.0,
+      "end": "2026-12-27T09:54:53Z",
+      "jobId": 161064704375,
+      "metadataSize": 21959113,
+      "name": "e2e-renderer-shadow-52089505285-attempt-1-core",
+      "sha256": "e1b571d2e52b5416846b7c24d66e41c50ea8f7a02b5963e406a22a9a4515bc1a",
+      "start": "2026-12-27T09:46:10Z"
+    },
+    "diff": {
+      "artifactId": 17969045752,
+      "conclusion": "success",
+      "durationSeconds": 285.0,
+      "end": "2026-12-27T09:56:46Z",
+      "jobId": 161064704547,
+      "metadataSize": 236710,
+      "name": "e2e-renderer-shadow-52089505285-attempt-1-diff",
+      "sha256": "95e4d1d954ad675b95cbb75f9da26604b233a7c46a7dab90ca15bfea4eb14c31",
+      "start": "2026-12-27T09:52:01Z"
+    },
+    "lifecycle": {
+      "artifactId": 17968696623,
+      "conclusion": "success",
+      "durationSeconds": 335.0,
+      "end": "2026-12-27T09:51:43Z",
+      "jobId": 161064704319,
+      "metadataSize": 2504719,
+      "name": "e2e-renderer-shadow-52089505285-attempt-1-lifecycle",
+      "sha256": "25b91a62a702617ac43dd34341b86d38339ac0770fe1f910d0707e5dab81dc39",
+      "start": "2026-12-27T09:46:08Z"
+    },
+    "review": {
+      "artifactId": 17968930050,
+      "conclusion": "success",
+      "durationSeconds": 435.0,
+      "end": "2026-12-27T09:48:51Z",
+      "jobId": 161064704303,
+      "metadataSize": 5906773,
+      "name": "e2e-renderer-shadow-52089505285-attempt-1-review",
+      "sha256": "d8cf2475fdd6594a55e5b67d85533c5d0463316b425014c3845adf5f02ac84e3",
+      "start": "2026-12-27T09:41:36Z"
+    },
+    "work": {
+      "artifactId": 17968523346,
+      "conclusion": "success",
+      "durationSeconds": 283.0,
+      "end": "2026-12-27T09:55:20Z",
+      "jobId": 161064704413,
+      "metadataSize": 25710,
+      "name": "e2e-renderer-shadow-52089505285-attempt-1-work",
+      "sha256": "053b9fc0a78f4f2a85089bbc0d9b3804c86a30bc0c80bcaeed2447bbdbccf710",
+      "start": "2026-12-27T09:50:37Z"
+    }
+  },
+  "attempt": 1,
+  "contract": {
+    "GE-DIF-001": [
+      [
+        "src/test/diff-file-versions.test.tsx",
+        "marks both authoritative revisions for a added full comparison"
+      ],
+      [
+        "src/test/diff-file-versions.test.tsx",
+        "marks both authoritative revisions for a deleted full comparison"
+      ],
+      [
+        "src/test/diff-file-versions.test.tsx",
+        "marks both authoritative revisions for a modified full comparison"
+      ],
+      [
+        "src/test/diff-file-versions.test.tsx",
+        "marks both authoritative revisions for a renamed full comparison"
+      ],
+      [
+        "src/test/diff-file-versions.test.tsx",
+        "preserves the exact before/after paths and commits in normal Diff context"
+      ],
+      [
+        "src/test/diff-file-versions.test.tsx",
+        "retains version metadata with the verified model while a line composer is open"
+      ],
+      [
+        "src/test/diff-file-versions.test.tsx",
+        "verifies the null side and exact commits of a added file in normal Diff"
+      ],
+      [
+        "src/test/diff-file-versions.test.tsx",
+        "verifies the null side and exact commits of a deleted file in normal Diff"
+      ],
+      [
+        "src/test/pr-full-file-view.test.tsx",
+        "does not guess a patch when comparison belongs to an older revision"
+      ],
+      [
+        "src/test/pr-full-file-view.test.tsx",
+        "navigates separate real change blocks inside one complete split hunk"
+      ],
+      [
+        "src/test/pr-full-file-view.test.tsx",
+        "navigates separate real change blocks inside one complete unified hunk"
+      ],
+      [
+        "src/test/pr-full-file-view.test.tsx",
+        "prepares the exact MR head before opening Full file and reuses its selected pair"
+      ],
+      [
+        "src/test/pr-full-file-view.test.tsx",
+        "shows the complete real before version for a deleted file with an absent after side"
+      ],
+      [
+        "src/test/repo-commit-diff-exact.test.tsx",
+        "paints added Commit Detail with exact parent and commit path counts hunk rows"
+      ],
+      [
+        "src/test/repo-commit-diff-exact.test.tsx",
+        "paints added Repo index/worktree with exact path counts hunk rows and revision reads"
+      ],
+      [
+        "src/test/repo-commit-diff-exact.test.tsx",
+        "paints deleted Commit Detail with exact parent and commit path counts hunk rows"
+      ],
+      [
+        "src/test/repo-commit-diff-exact.test.tsx",
+        "paints deleted Repo index/worktree with exact path counts hunk rows and revision reads"
+      ],
+      [
+        "src/test/repo-commit-diff-exact.test.tsx",
+        "paints modified Commit Detail with exact parent and commit path counts hunk rows"
+      ],
+      [
+        "src/test/repo-commit-diff-exact.test.tsx",
+        "paints modified Repo index/worktree with exact path counts hunk rows and revision reads"
+      ],
+      [
+        "src/test/repo-commit-diff-exact.test.tsx",
+        "paints renamed Commit Detail with exact parent and commit path counts hunk rows"
+      ],
+      [
+        "src/test/repo-commit-diff-exact.test.tsx",
+        "paints renamed Repo index/worktree with exact path counts hunk rows and revision reads"
+      ]
+    ],
+    "GE-DIF-002": [
+      [
+        "src/test/diff-mode-line-anchor.test.tsx",
+        "layouts whose rows differ in height don't walk the line"
+      ],
+      [
+        "src/test/diff-mode-line-anchor.test.tsx",
+        "restores the top line when the new layout's rows are in the same commit"
+      ],
+      [
+        "src/test/diff-mode-line-anchor.test.tsx",
+        "unified to split to unified with no input returns the original line"
+      ],
+      [
+        "src/test/diff-viewer-typechange.test.tsx",
+        "uses shared file paging and shares Full file across index and worktree"
+      ],
+      [
+        "src/test/hide-whitespace.test.tsx",
+        "a narrow pane holds Split with its reason and writes nothing"
+      ],
+      [
+        "src/test/hide-whitespace.test.tsx",
+        "the layout radios follow the preference and write the pick"
+      ],
+      [
+        "src/test/hide-whitespace.test.tsx",
+        "the palette flips the layout on the read-only host, never while narrow"
+      ],
+      [
+        "src/test/hide-whitespace.test.tsx",
+        "the palette flips the layout on the staging host, never while narrow"
+      ],
+      [
+        "src/test/pr-full-file-view.test.tsx",
+        "applies shared mode through continuous scroll and lazy remount"
+      ],
+      [
+        "src/test/pr-full-file-view.test.tsx",
+        "labels the readable side when the other is too large and offers one-click return to Diff"
+      ],
+      [
+        "src/test/pr-full-file-view.test.tsx",
+        "offers retry when head preparation fails and leaves Diff reachable"
+      ],
+      [
+        "src/test/pr-full-file-view.test.tsx",
+        "restores the global mode when reopening, without reading every offscreen file"
+      ],
+      [
+        "src/test/view-preferences.test.tsx",
+        "restores independent modes across mounted viewers and a fresh mount"
+      ]
+    ],
+    "GE-DIF-003": [
+      [
+        "src/test/all-files-context-menus.test.tsx",
+        "defaults All files to collapsed folders except the selected path; retains expansion across scope changes and filtering"
+      ],
+      [
+        "src/test/all-files-context-menus.test.tsx",
+        "marks collapsed All Files ancestor folders with unique local changed-file counts"
+      ],
+      [
+        "src/test/all-files-context-menus.test.tsx",
+        "reveals an externally opened unchanged file without expanding unrelated folders"
+      ],
+      [
+        "src/test/all-files-context-menus.test.tsx",
+        "reveals only the selected unchanged commit file after the inventory arrives"
+      ],
+      [
+        "src/test/all-files-context-menus.test.tsx",
+        "shares compact icons, directory order, collapse/expand and reveal controls with MR files"
+      ],
+      [
+        "src/test/path-tree-changed-counts.test.ts",
+        "counts unique paths recursively, not source-only or unrelated prefix paths"
+      ],
+      [
+        "src/test/pr-files-tree.test.tsx",
+        "filters all-file paths without replacing the current file or losing folder state, and reveal clears the filter"
+      ],
+      [
+        "src/test/pr-files-tree.test.tsx",
+        "marks every changed ancestor in All files while leaving source-only branches plain"
+      ],
+      [
+        "src/test/pr-files-tree.test.tsx",
+        "reveals a requested file through only its closed ancestors without taking header focus"
+      ],
+      [
+        "src/test/pr-files-tree.test.tsx",
+        "starts All files closed and expands one directory level without selecting files"
+      ]
+    ],
+    "GE-DIF-004": [
+      [
+        "src/test/detail-rail-resize.test.tsx",
+        "captures a drag and releases it on cancellation without changing a draft"
+      ],
+      [
+        "src/test/detail-rail-resize.test.tsx",
+        "ignores secondary-button drags and ends a drag on capture loss or unmount"
+      ],
+      [
+        "src/test/detail-rail-resize.test.tsx",
+        "resizes with the keyboard, clamps both edges, and retains the width on file switches"
+      ],
+      [
+        "src/test/detail-rail-resize.test.tsx",
+        "restores the chosen width after collapsing and after the container narrows"
+      ],
+      [
+        "src/test/pr-file-history.test.tsx",
+        "keeps unchanged opened files across a section remount and exposes them in the single collapsed-sidebar popover"
+      ],
+      [
+        "src/test/pr-file-rail-retention.test.tsx",
+        "retains the exact filtered rows selection and modeled scroll offset through hover Pin and shared rail resize"
+      ],
+      [
+        "src/test/pr-files-tree.test.tsx",
+        "filters all-file paths without replacing the current file or losing folder state, and reveal clears the filter"
+      ],
+      [
+        "src/test/pr-files-tree.test.tsx",
+        "keeps the actual filter and rows attached when collapsed; the hover flyout exposes the real toolbar and Escape closes it"
+      ],
+      [
+        "src/test/pr-files-tree.test.tsx",
+        "preserves directory collapse when the file sidebar closes and reopens"
+      ]
+    ],
+    "GE-DIF-005": [
+      [
+        "src/test/all-files-context-menus.test.tsx",
+        "lists the exact commit and uses the shared tree and context menu"
+      ],
+      [
+        "src/test/all-files-context-menus.test.tsx",
+        "refuses ambiguous local paths rather than opening a different file"
+      ],
+      [
+        "src/test/all-files-context-menus.test.tsx",
+        "reveals an externally opened unchanged file without expanding unrelated folders"
+      ],
+      [
+        "src/test/all-files-context-menus.test.tsx",
+        "reveals only the selected unchanged commit file after the inventory arrives"
+      ],
+      [
+        "src/test/pr-full-file-loading.test.tsx",
+        "renders both complete identical nonempty versions with an empty native patch in split"
+      ],
+      [
+        "src/test/pr-full-file-loading.test.tsx",
+        "renders both complete identical nonempty versions with an empty native patch in unified"
+      ],
+      [
+        "src/test/pr-full-file-loading.test.tsx",
+        "renders the last line of a locale-sized identical file beyond the preview cap"
+      ],
+      [
+        "src/test/pr-source-file.test.tsx",
+        "never shows another head's cached source while the next head is loading"
+      ],
+      [
+        "src/test/pr-source-file.test.tsx",
+        "reads the exact MR head snapshot and settles after source arrives"
+      ],
+      [
+        "src/test/pr-source-file.test.tsx",
+        "shows source line numbers without polluting the selected source or find text"
+      ],
+      [
+        "src/test/review-definition-navigation.test.tsx",
+        "opens a unique verified new-side source through the file browser while old-side stays in Peek"
+      ]
+    ],
+    "GE-DIF-006": [
+      [
+        "src/test/diff-mode-line-anchor.test.tsx",
+        "a build replacing the one a restore waits on disarms it"
+      ],
+      [
+        "src/test/diff-mode-line-anchor.test.tsx",
+        "keeps the anchor through a scroll during an armed wait"
+      ],
+      [
+        "src/test/pr-continuous-files.test.tsx",
+        "defaults to a viewport per file and remembers the content-height choice"
+      ],
+      [
+        "src/test/pr-continuous-files.test.tsx",
+        "in continuous mode draws only the active file until a near-viewport card is observed"
+      ],
+      [
+        "src/test/pr-continuous-files.test.tsx",
+        "selects a short final card at the bottom and returns to the sticky threshold when scrolling up"
+      ],
+      [
+        "src/test/pr-diff-context-warmup.test.tsx",
+        "keeps a late earlier selection out of the next selected file"
+      ],
+      [
+        "src/test/pr-diff-context-warmup.test.tsx",
+        "starts before the diff consumer mounts and shares the pending read"
+      ],
+      [
+        "src/test/pr-diff-context-warmup.test.tsx",
+        "waits for the MR panel to become active before preparing its selection"
+      ],
+      [
+        "src/test/pr-diff-context.test.tsx",
+        "does not attach an old selection's late context to the next selected file"
+      ],
+      [
+        "src/test/pr-diff-context.test.tsx",
+        "refuses context from another head instead of pairing it with the shown patch"
+      ],
+      [
+        "src/test/pr-full-file-view.test.tsx",
+        "applies shared mode through continuous scroll and lazy remount"
+      ],
+      [
+        "src/test/pr-full-file-view.test.tsx",
+        "automatically recovers only the current file in continuous Changes"
+      ],
+      [
+        "src/test/pr-full-file-view.test.tsx",
+        "does not guess a patch when comparison belongs to an older revision"
+      ],
+      [
+        "src/test/pr-full-file-view.test.tsx",
+        "recovers a late patch beyond the aggregate cap without loading other files"
+      ],
+      [
+        "src/test/pr-full-file-view.test.tsx",
+        "restores the global mode when reopening, without reading every offscreen file"
+      ],
+      [
+        "src/test/pr-full-file-view.test.tsx",
+        "switches back to Diff without changing selection and reuses the prepared source cache"
+      ]
+    ],
+    "GE-DIF-008": [
+      [
+        "src/test/rendered-text-caret.test.tsx",
+        "copies only the chosen Markdown column across interleaved rows"
+      ],
+      [
+        "src/test/rendered-text-caret.test.tsx",
+        "keeps Unicode selections and normalized Markdown copy isolated to both immutable columns"
+      ],
+      [
+        "src/test/rendered-text-caret.test.tsx",
+        "moves and selects full Unicode scalars on either read-only split code column"
+      ],
+      [
+        "src/test/rendered-text-caret.test.tsx",
+        "places an immutable rendered caret on each split code side and keeps vertical movement on that side"
+      ],
+      [
+        "src/test/rendered-text-caret.test.tsx",
+        "uses real rendered text nodes and never makes Markdown editable"
+      ],
+      [
+        "src/test/source-caret.test.tsx",
+        "places the caret at a glyph hit, moves and selects inside the immutable highlighted source"
+      ],
+      [
+        "src/test/source-caret.test.tsx",
+        "preserves CRLF ordinary source and selects Unicode without edit or copy interception"
+      ],
+      [
+        "src/test/source-caret.test.tsx",
+        "retains a preferred column across shorter lines and respects Unicode pairs"
+      ],
+      [
+        "src/test/source-caret.test.tsx",
+        "selects a complete non-BMP character after vertical movement"
+      ],
+      [
+        "src/test/split-text-selection.test.ts",
+        "copies exact Unicode scalars and CRLF normalized rows on both split code sides in wrapped and separate tables"
+      ]
+    ],
+    "GE-DIF-010": [
+      [
+        "src/test/binary-file-summary.test.tsx",
+        "keeps the line blank on a failed read, with no notice"
+      ],
+      [
+        "src/test/binary-file-summary.test.tsx",
+        "reserves a blank line with no sentence while sizes load"
+      ],
+      [
+        "src/test/binary-file-summary.test.tsx",
+        "shows a size change with an exact-bytes sentence"
+      ],
+      [
+        "src/test/image-diff-captions.test.tsx",
+        "adds the byte size to a measured side's dimensions"
+      ],
+      [
+        "src/test/image-diff-captions.test.tsx",
+        "names a byte-cap refusal's size"
+      ],
+      [
+        "src/test/mr-painted-file-context.test.tsx",
+        "shows the verified added image directly in GitLab Diff"
+      ],
+      [
+        "src/test/mr-painted-file-context.test.tsx",
+        "shows the verified deleted image directly in GitLab Diff"
+      ],
+      [
+        "src/test/mr-painted-file-context.test.tsx",
+        "shows the verified modified image directly in GitLab Diff"
+      ],
+      [
+        "src/test/mr-painted-file-context.test.tsx",
+        "switches SVG between its source diff and verified image without eager reads"
+      ],
+      [
+        "src/test/pr-full-file-view.test.tsx",
+        "labels the readable side when the other is too large and offers one-click return to Diff"
+      ],
+      [
+        "src/test/pr-source-file.test.tsx",
+        "previews only a vetted raster MIME and waits for image decode before settling"
+      ],
+      [
+        "src/test/pr-source-file.test.tsx",
+        "renders SVG and HTML as escaped source rather than active documents"
+      ],
+      [
+        "src/test/pr-source-file.test.tsx",
+        "settles a failed image decode with an explicit refusal"
+      ],
+      [
+        "src/test/pr-source-file.test.tsx",
+        "settles an oversized refusal without decoding its withheld bytes"
+      ],
+      [
+        "src/test/pr-source-file.test.tsx",
+        "treats NUL bytes as binary despite a null MIME"
+      ],
+      [
+        "src/test/pr-source-file.test.tsx",
+        "treats invalid UTF-8 bytes as binary despite a null MIME"
+      ],
+      [
+        "src/test/pr-source-file.test.tsx",
+        "uses a read-only virtualized plain editor for large source"
+      ],
+      [
+        "src/test/source-language-preview.test.tsx",
+        "keeps unknown languages readable, with no embedded active markup"
+      ]
+    ],
+    "GE-DIF-011": [
+      [
+        "src/test/review-definition-navigation.test.tsx",
+        "joins split syntax spans and removes the highlight when navigation is disabled"
+      ],
+      [
+        "src/test/review-definition-navigation.test.tsx",
+        "keeps a known workspace package (duplicate) in the same snapshot without a source picker"
+      ],
+      [
+        "src/test/review-definition-navigation.test.tsx",
+        "keeps a known workspace package (missing) in the same snapshot without a source picker"
+      ],
+      [
+        "src/test/review-definition-navigation.test.tsx",
+        "keeps a known workspace package (tracked) in the same snapshot without a source picker"
+      ],
+      [
+        "src/test/review-definition-navigation.test.tsx",
+        "keeps punctuation, comments, strings and keywords out of hover affordances"
+      ],
+      [
+        "src/test/review-definition-navigation.test.tsx",
+        "opens a provable new-side same-file definition despite a full dependency budget"
+      ],
+      [
+        "src/test/review-definition-navigation.test.tsx",
+        "opens a provable old-side same-file definition despite a full dependency budget"
+      ],
+      [
+        "src/test/review-definition-navigation.test.tsx",
+        "opens an unbuilt workspace package with a private registry config from a matching local version tag"
+      ],
+      [
+        "src/test/review-definition-navigation.test.tsx",
+        "underlines only the hovered identifier, with no request until click"
+      ],
+      [
+        "src/test/review-definition.test.ts",
+        "does not pick an arbitrary duplicate package"
+      ],
+      [
+        "src/test/review-definition.test.ts",
+        "does not reuse text or line positions from a different commit"
+      ],
+      [
+        "src/test/review-definition.test.ts",
+        "finds same-file functions for JavaScript"
+      ],
+      [
+        "src/test/review-definition.test.ts",
+        "opens unchanged subpath exports at the selected revision"
+      ],
+      [
+        "src/test/review-definition.test.ts",
+        "resolves a member explicitly declared in the same class"
+      ],
+      [
+        "src/test/review-definition.test.ts",
+        "resolves a shadowed lexical variable immediately at either revision"
+      ],
+      [
+        "src/test/review-definition.test.ts",
+        "still requests dependencies for imported and inherited definitions"
+      ],
+      [
+        "src/test/review-definition.test.ts",
+        "walks TSX through a re-export and the tracked alias config"
+      ]
+    ],
+    "GE-DIF-012": [
+      [
+        "src/test/load-package-source.test.ts",
+        "reads only lazy tracked imports from the chosen immutable package"
+      ],
+      [
+        "src/test/review-definition-navigation.test.tsx",
+        "finds literal text in the pinned cross-repository source tab"
+      ],
+      [
+        "src/test/review-definition-navigation.test.tsx",
+        "finds new-side references in unchanged files and restores the review"
+      ],
+      [
+        "src/test/review-definition-navigation.test.tsx",
+        "finds old-side references in unchanged files and restores the review"
+      ],
+      [
+        "src/test/review-definition-navigation.test.tsx",
+        "opens a unique verified new-side source through the file browser while old-side stays in Peek"
+      ],
+      [
+        "src/test/review-definition-navigation.test.tsx",
+        "records the reference snapshot API failure without its private error payload"
+      ],
+      [
+        "src/test/review-definition-navigation.test.tsx",
+        "separates failed snapshot reads from the API diagnostics"
+      ],
+      [
+        "src/test/review-definition-navigation.test.tsx",
+        "separates missing snapshot reads from the API diagnostics"
+      ],
+      [
+        "src/test/review-definition-navigation.test.tsx",
+        "separates unsupported snapshot reads from the API diagnostics"
+      ],
+      [
+        "src/test/review-definition-navigation.test.tsx",
+        "uses automatic to open the exact external definition without replacing the diff"
+      ],
+      [
+        "src/test/review-definition-navigation.test.tsx",
+        "uses commit to open the exact external definition without replacing the diff"
+      ],
+      [
+        "src/test/review-definition-navigation.test.tsx",
+        "uses private-unbuilt to open the exact external definition without replacing the diff"
+      ],
+      [
+        "src/test/review-definition-navigation.test.tsx",
+        "uses version-tag to open the exact external definition without replacing the diff"
+      ],
+      [
+        "src/test/review-reference-engine.test.ts",
+        "does not use a result from a different revision or an incomplete snapshot silently"
+      ],
+      [
+        "src/test/review-reference-engine.test.ts",
+        "finds cross-package references with a missing shared declaration config, reporting partial coverage"
+      ],
+      [
+        "src/test/review-reference-engine.test.ts",
+        "follows aliases and workspace packages across projects but excludes namesakes"
+      ],
+      [
+        "src/test/review-reference-engine.test.ts",
+        "reports incomplete coverage rather than guessing a declaration without output configuration"
+      ],
+      [
+        "src/test/review-reference-engine.test.ts",
+        "resolves only verified tracked stale output identity"
+      ]
+    ],
+    "GE-DIF-013": [
+      [
+        "src/test/pr-continuous-files.test.tsx",
+        "stops a fling, previews a fresh push and switches only after release; reversals cancel"
+      ],
+      [
+        "src/test/pr-file-edge-gesture.test.ts",
+        "cancels even an armed gesture on reversal or entering another scroll range (-1)"
+      ],
+      [
+        "src/test/pr-file-edge-gesture.test.ts",
+        "cancels even an armed gesture on reversal or entering another scroll range (1)"
+      ],
+      [
+        "src/test/pr-file-edge-gesture.test.ts",
+        "discrete wheel switches when three notches span 180ms and consumes the rest of the burst (-1)"
+      ],
+      [
+        "src/test/pr-file-edge-gesture.test.ts",
+        "discrete wheel switches when three notches span 180ms and consumes the rest of the burst (1)"
+      ],
+      [
+        "src/test/pr-file-edge-gesture.test.ts",
+        "does not arm for distance alone or duration alone"
+      ],
+      [
+        "src/test/pr-file-edge-gesture.test.ts",
+        "does not page a discrete fast burst from inside or a three-notch burst under 180ms"
+      ],
+      [
+        "src/test/pr-file-edge-gesture.test.ts",
+        "ignores a decelerating fling beginning at the boundary"
+      ],
+      [
+        "src/test/pr-file-edge-gesture.test.ts",
+        "keeps a release arm through harmless decay and subpixel sign noise"
+      ],
+      [
+        "src/test/pr-file-edge-gesture.test.ts",
+        "locks a fling inside the same file, including a long noisy acceleration (-1)"
+      ],
+      [
+        "src/test/pr-file-edge-gesture.test.ts",
+        "locks a fling inside the same file, including a long noisy acceleration (1)"
+      ],
+      [
+        "src/test/pr-file-edge-gesture.test.ts",
+        "pulls down at the top, lifts the bottom, and caps movement at 36 pixels"
+      ],
+      [
+        "src/test/pr-file-edge-gesture.test.ts",
+        "requires fresh 120px held for at least 180ms and commits on release, not while fingers push (-1)"
+      ],
+      [
+        "src/test/pr-file-edge-gesture.test.ts",
+        "requires fresh 120px held for at least 180ms and commits on release, not while fingers push (1)"
+      ]
+    ],
+    "GE-DIF-014": [
+      [
+        "src/test/compact-diff-toolbar.test.tsx",
+        "copies the complete relative path without activating the parent"
+      ],
+      [
+        "src/test/compact-diff-toolbar.test.tsx",
+        "exposes named icon-only file modes and preserves disabled reasons"
+      ],
+      [
+        "src/test/hide-whitespace.test.tsx",
+        "a narrow pane holds Split with its reason and writes nothing"
+      ],
+      [
+        "src/test/hide-whitespace.test.tsx",
+        "the layout radios follow the preference and write the pick"
+      ],
+      [
+        "src/test/hide-whitespace.test.tsx",
+        "writes each flip at once and stays open; Escape returns to the gear"
+      ],
+      [
+        "src/test/persistent-review-search-highlights.test.tsx",
+        "keeps minimized terms highlighted across Review pages and removes only the closed instance"
+      ],
+      [
+        "src/test/persistent-review-search-highlights.test.tsx",
+        "repaints lazy source changes and paints registered virtual source without revealing matches"
+      ],
+      [
+        "src/test/pr-diff-search.test.tsx",
+        "discloses an incomplete diff instead of claiming complete MR coverage"
+      ],
+      [
+        "src/test/pr-diff-search.test.tsx",
+        "does not intercept the shortcut when this MR is inactive"
+      ],
+      [
+        "src/test/pr-diff-search.test.tsx",
+        "does not read unchanged files until opted in, then navigates the exact head line"
+      ],
+      [
+        "src/test/pr-diff-search.test.tsx",
+        "matches punctuation literally and supports result navigation with the keyboard"
+      ],
+      [
+        "src/test/pr-diff-search.test.tsx",
+        "retiring the exact head cancels old selection and clears minimized results"
+      ],
+      [
+        "src/test/pr-diff-search.test.tsx",
+        "uses the MR shortcut and searches removed, added and context lines across files"
+      ],
+      [
+        "src/test/pr-file-history.test.tsx",
+        "drops the forward branch after a new file and coalesces repeated picks"
+      ],
+      [
+        "src/test/pr-file-history.test.tsx",
+        "keeps source selection, scope and history when the Files section remounts"
+      ],
+      [
+        "src/test/pr-file-history.test.tsx",
+        "prepares only the restored source when its file-list cache is cold"
+      ],
+      [
+        "src/test/pr-file-history.test.tsx",
+        "restores import source scope and reveals only its parents across back and forward"
+      ],
+      [
+        "src/test/pr-file-history.test.tsx",
+        "walks A → B → C backward and forward without adding history entries"
+      ],
+      [
+        "src/test/review-quick-open-toolbar-contract.test.tsx",
+        "Quick Open exposes snapshot failure and retries the same identity instead of selecting an unverified target"
+      ],
+      [
+        "src/test/review-quick-open-toolbar-contract.test.tsx",
+        "Quick Open uses exact MR snapshot and line, excludes undecodable files, scopes changed files, and never reads a blob before selecting"
+      ],
+      [
+        "src/test/review-quick-open-toolbar-contract.test.tsx",
+        "live syntax picker persists only the selected extension mapping, synchronizes another file, and restores automatic detection"
+      ]
+    ],
+    "GE-DIF-015": [
+      [
+        "src/test/pr-continuous-files.test.tsx",
+        "in continuous mode draws only the active file until a near-viewport card is observed"
+      ],
+      [
+        "src/test/pr-files-tree.test.tsx",
+        "bounds mounted rows for a large tree and focuses an unmounted keyboard target"
+      ],
+      [
+        "src/test/pr-full-file-loading.test.tsx",
+        "opens either pinned source for a +1/-1 patch over the full comparison row budget"
+      ],
+      [
+        "src/test/pr-full-file-view.test.tsx",
+        "applies shared mode through continuous scroll and lazy remount"
+      ],
+      [
+        "src/test/pr-full-file-view.test.tsx",
+        "bounds active Full file and reads among 112 files with 1800 real source lines"
+      ],
+      [
+        "src/test/pr-full-file-view.test.tsx",
+        "bounds active Full file and reads among 112 files with 6000 real source lines"
+      ],
+      [
+        "src/test/pr-full-file-view.test.tsx",
+        "recovers a late patch beyond the aggregate cap without loading other files"
+      ],
+      [
+        "src/test/pr-full-file-view.test.tsx",
+        "restores the global mode when reopening, without reading every offscreen file"
+      ]
+    ]
+  },
+  "headSha": "b2a6be1cf1b495a7c156af8b8f8893f53fba989b",
+  "planSha256": "07f37b6c7289391720f5c1bed3ac277fbf316d62412be373d853070a5ba67288",
+  "renderer": {
+    "GE-DIF-001": [
+      [
+        "diff-media",
+        "GE-DIF-001",
+        "added-deleted-full-file-absent-side-exact-base-head-provenance-persisted",
+        "split/light"
+      ],
+      [
+        "diff-media",
+        "GE-DIF-001",
+        "added-deleted-modified-renamed-mr-diff-exact-comparison-lines-path-and-counts",
+        "split/light"
+      ],
+      [
+        "repo",
+        "GE-DIF-001",
+        "commit-added-deleted-modified-renamed-exact-parent-head-lines-counts-hunk",
+        "vertical/light"
+      ],
+      [
+        "repo",
+        "GE-DIF-001",
+        "repo-added-deleted-modified-renamed-exact-index-worktree-lines-counts-hunk",
+        "vertical/light"
+      ]
+    ],
+    "GE-DIF-002": [
+      [
+        "diff-media",
+        "GE-DIF-002",
+        "actual-split-unified-global-file-and-reload-persistence-narrow-safe-fallback",
+        "light/1440"
+      ],
+      [
+        "diff-media",
+        "GE-DIF-002",
+        "full-comparison-overbudget-safe-readonly-side-and-next-file-still-full",
+        "light/1440"
+      ],
+      [
+        "preferences",
+        "GE-DIF-002",
+        "full-file-global-preference-reload-and-restore",
+        "compact/dark"
+      ],
+      [
+        "preferences",
+        "GE-DIF-002",
+        "full-file-global-preference-reload-and-restore",
+        "horizontal/light"
+      ],
+      [
+        "preferences",
+        "GE-DIF-002",
+        "full-file-global-preference-reload-and-restore",
+        "vertical/light"
+      ]
+    ],
+    "GE-DIF-003": [
+      [
+        "preferences",
+        "GE-DIF-003",
+        "exact-tree-target-visible-after-distant-wheel",
+        "compact/dark"
+      ],
+      [
+        "preferences",
+        "GE-DIF-003",
+        "exact-tree-target-visible-after-distant-wheel",
+        "horizontal/light"
+      ],
+      [
+        "preferences",
+        "GE-DIF-003",
+        "exact-tree-target-visible-after-distant-wheel",
+        "vertical/light"
+      ],
+      [
+        "review",
+        "GE-DIF-003",
+        "actual-recursive-count-default-collapse-filter-and-exact-source-ancestor-reveal",
+        "compact"
+      ],
+      [
+        "review",
+        "GE-DIF-003",
+        "actual-recursive-count-default-collapse-filter-and-exact-source-ancestor-reveal",
+        "horizontal"
+      ],
+      [
+        "review",
+        "GE-DIF-003",
+        "actual-recursive-count-default-collapse-filter-and-exact-source-ancestor-reveal",
+        "vertical"
+      ],
+      [
+        "review",
+        "GE-DIF-003",
+        "all-files-folder-count-and-flat-tree-navigation",
+        "compact"
+      ],
+      [
+        "review",
+        "GE-DIF-003",
+        "all-files-folder-count-and-flat-tree-navigation",
+        "horizontal"
+      ],
+      [
+        "review",
+        "GE-DIF-003",
+        "all-files-folder-count-and-flat-tree-navigation",
+        "vertical"
+      ]
+    ],
+    "GE-DIF-004": [
+      [
+        "review",
+        "GE-DIF-004",
+        "actual-filter-selection-scroll-and-pointer-width-retained-across-hover-pin",
+        "compact"
+      ],
+      [
+        "review",
+        "GE-DIF-004",
+        "actual-filter-selection-scroll-and-pointer-width-retained-across-hover-pin",
+        "horizontal"
+      ],
+      [
+        "review",
+        "GE-DIF-004",
+        "actual-filter-selection-scroll-and-pointer-width-retained-across-hover-pin",
+        "vertical"
+      ],
+      [
+        "review",
+        "GE-DIF-004",
+        "retained-file-tree-hover-pin-opened-files-no-resting-line",
+        "compact"
+      ],
+      [
+        "review",
+        "GE-DIF-004",
+        "retained-file-tree-hover-pin-opened-files-no-resting-line",
+        "horizontal"
+      ],
+      [
+        "review",
+        "GE-DIF-004",
+        "retained-file-tree-hover-pin-opened-files-no-resting-line",
+        "vertical"
+      ]
+    ],
+    "GE-DIF-005": [
+      [
+        "diff-media",
+        "GE-DIF-005",
+        "exact-unchanged-head-source-line-gutter-ancestor-only-no-blank-rows",
+        "split/light"
+      ],
+      [
+        "review",
+        "GE-DIF-005",
+        "unchanged-file-open-preview-and-independent-close",
+        "compact"
+      ],
+      [
+        "review",
+        "GE-DIF-005",
+        "unchanged-file-open-preview-and-independent-close",
+        "horizontal"
+      ],
+      [
+        "review",
+        "GE-DIF-005",
+        "unchanged-file-open-preview-and-independent-close",
+        "vertical"
+      ]
+    ],
+    "GE-DIF-006": [
+      [
+        "diff-concurrency",
+        "GE-DIF-006",
+        "single-file-late-immutable-snapshot-cannot-replace-selected-file-and-cache-isolated",
+        "light/1440"
+      ],
+      [
+        "preferences",
+        "GE-DIF-006",
+        "distant-real-wheel-hydration-anchor-and-exact-tree-jump",
+        "compact/dark"
+      ],
+      [
+        "preferences",
+        "GE-DIF-006",
+        "distant-real-wheel-hydration-anchor-and-exact-tree-jump",
+        "horizontal/light"
+      ],
+      [
+        "preferences",
+        "GE-DIF-006",
+        "distant-real-wheel-hydration-anchor-and-exact-tree-jump",
+        "vertical/light"
+      ]
+    ],
+    "GE-DIF-008": [
+      [
+        "diff-caret",
+        "GE-DIF-008",
+        "unicode-crlf-ordinary-immutable-source-exact-native-copy-no-edit",
+        "split/dark"
+      ],
+      [
+        "diff-caret",
+        "GE-DIF-008",
+        "unicode-crlf-ordinary-immutable-source-exact-native-copy-no-edit",
+        "split/light"
+      ],
+      [
+        "diff-caret",
+        "GE-DIF-008",
+        "unicode-crlf-rendered-markdown-both-side-exact-scalar-and-column-copy-no-edit",
+        "split/dark"
+      ],
+      [
+        "diff-caret",
+        "GE-DIF-008",
+        "unicode-crlf-rendered-markdown-both-side-exact-scalar-and-column-copy-no-edit",
+        "split/light"
+      ],
+      [
+        "diff-caret",
+        "GE-DIF-008",
+        "unicode-crlf-split-code-both-side-exact-scalar-and-column-copy-no-edit",
+        "split/dark"
+      ],
+      [
+        "diff-caret",
+        "GE-DIF-008",
+        "unicode-crlf-split-code-both-side-exact-scalar-and-column-copy-no-edit",
+        "split/light"
+      ],
+      [
+        "preferences",
+        "GE-DIF-008",
+        "full-code-both-side-changed-unchanged-caret-and-selection",
+        "horizontal/light"
+      ],
+      [
+        "preferences",
+        "GE-DIF-008",
+        "full-code-both-side-changed-unchanged-caret-and-selection",
+        "vertical/light"
+      ],
+      [
+        "preferences",
+        "GE-DIF-008",
+        "rendered-markdown-both-side-caret-and-selection",
+        "compact/dark"
+      ],
+      [
+        "preferences",
+        "GE-DIF-008",
+        "rendered-markdown-both-side-caret-and-selection",
+        "horizontal/light"
+      ],
+      [
+        "preferences",
+        "GE-DIF-008",
+        "rendered-markdown-both-side-caret-and-selection",
+        "vertical/light"
+      ]
+    ],
+    "GE-DIF-010": [
+      [
+        "diff-media",
+        "GE-DIF-010",
+        "invalid-utf8-nul-oversize-text-and-unknown-extension-safe-source-refusals",
+        "split/light"
+      ],
+      [
+        "diff-media",
+        "GE-DIF-010",
+        "large-text-source-virtualized-readonly-exact-last-line",
+        "split/light"
+      ],
+      [
+        "diff-media",
+        "GE-DIF-010",
+        "markdown-rendered-comparison-and-raw-exact-immutable-head",
+        "split/light"
+      ],
+      [
+        "diff-media",
+        "GE-DIF-010",
+        "unknown-binary-mr-no-text-diff-safe-placeholder",
+        "split/light"
+      ],
+      [
+        "diff-media",
+        "GE-DIF-010",
+        "verified-mr-image-oversize-and-html-masquerade-refused-safe-old-side",
+        "split/light"
+      ],
+      [
+        "diff-media",
+        "GE-DIF-010",
+        "verified-mr-png-actual-decoded-old-new-pixels-and-fullscreen",
+        "split/light"
+      ],
+      [
+        "diff-media",
+        "GE-DIF-010",
+        "verified-mr-svg-text-image-switch-decodes-exact-both-sides",
+        "split/light"
+      ]
+    ],
+    "GE-DIF-011": [
+      [
+        "navigation",
+        "GE-DIF-011",
+        "duplicate-workspace-package-refuses-arbitrary-or-external-source",
+        "split/light/duplicate-workspace"
+      ],
+      [
+        "navigation",
+        "GE-DIF-011",
+        "exact-token-ctrl-hover-no-snapshot-read-release",
+        "split/light"
+      ],
+      [
+        "navigation",
+        "GE-DIF-011",
+        "old-new-same-file-local-symbol-exact-immutable-line",
+        "split/light"
+      ],
+      [
+        "navigation",
+        "GE-DIF-011",
+        "old-new-this-member-exact-class-declaration",
+        "split/light/member"
+      ],
+      [
+        "navigation",
+        "GE-DIF-011",
+        "tracked-nested-tsconfig-alias-and-reexport-head-source",
+        "split/light/workspace"
+      ],
+      [
+        "navigation",
+        "GE-DIF-011",
+        "unbuilt-monorepo-workspace-export-base-peek-and-head-source",
+        "split/light/workspace"
+      ]
+    ],
+    "GE-DIF-012": [
+      [
+        "navigation",
+        "GE-DIF-012",
+        "cross-repo-manual-tag-pins-selected-checkout-immutable-source-tab",
+        "split/light/cross-repo"
+      ],
+      [
+        "navigation",
+        "GE-DIF-012",
+        "partial-unsupported-reference-old-new-exact-peek-no-guessed-target",
+        "split/light/partial-references"
+      ],
+      [
+        "navigation",
+        "GE-DIF-012",
+        "reference-drawer-changed-unchanged-exact-peek-excludes-namesake",
+        "split/light"
+      ]
+    ],
+    "GE-DIF-013": [
+      [
+        "review",
+        "GE-DIF-013",
+        "browser-synthetic-wheel-fling-armed-release-and-reverse",
+        "compact/dark"
+      ],
+      [
+        "review",
+        "GE-DIF-013",
+        "browser-synthetic-wheel-fling-armed-release-and-reverse",
+        "horizontal/light"
+      ],
+      [
+        "review",
+        "GE-DIF-013",
+        "browser-synthetic-wheel-fling-armed-release-and-reverse",
+        "vertical/light"
+      ]
+    ],
+    "GE-DIF-014": [
+      [
+        "navigation",
+        "GE-DIF-014",
+        "actual-copy-path-syntax-options-exact-source-no-unintended-write",
+        "split/light/toolbar"
+      ],
+      [
+        "navigation",
+        "GE-DIF-014",
+        "mr-search-explicit-unchanged-head-and-file-history",
+        "split/light"
+      ],
+      [
+        "navigation",
+        "GE-DIF-014",
+        "quick-open-unchanged-exact-file-line-and-back",
+        "split/light"
+      ]
+    ],
+    "GE-DIF-015": [
+      [
+        "diff-media",
+        "GE-DIF-015",
+        "112-files-full-1800-row-wheel-6000-row-fallback-and-bounded-reads-dom",
+        "light/1440"
+      ],
+      [
+        "preferences",
+        "GE-DIF-015",
+        "over100-files-bounded-mount-and-comparison-reads",
+        "compact/dark"
+      ],
+      [
+        "preferences",
+        "GE-DIF-015",
+        "over100-files-bounded-mount-and-comparison-reads",
+        "horizontal/light"
+      ],
+      [
+        "preferences",
+        "GE-DIF-015",
+        "over100-files-bounded-mount-and-comparison-reads",
+        "vertical/light"
+      ]
+    ]
+  },
+  "run": 52089505285,
+  "scope": {
+    "GE-DIF-001": {
+      "journey": "MR/Repo/Commit Diff 的 add/delete/rename/modify、+/−/hunk/行号 exact revision",
+      "required_matrix": [
+        {
+          "level": "contract",
+          "platform": "linux"
+        },
+        {
+          "level": "renderer-e2e",
+          "platform": "linux"
+        }
+      ],
+      "scope": "existing-product"
+    },
+    "GE-DIF-002": {
+      "journey": "Split/Inline、Diff/Full File、跨所有文件和重启记忆、不可用时合理 fallback",
+      "required_matrix": [
+        {
+          "level": "contract",
+          "platform": "linux"
+        },
+        {
+          "level": "renderer-e2e",
+          "platform": "linux"
+        }
+      ],
+      "scope": "existing-product"
+    },
+    "GE-DIF-003": {
+      "journey": "All Files、递归改动目录计数、默认折叠、筛选、打开定位只展开祖先",
+      "required_matrix": [
+        {
+          "level": "contract",
+          "platform": "linux"
+        },
+        {
+          "level": "renderer-e2e",
+          "platform": "linux"
+        }
+      ],
+      "scope": "existing-product"
+    },
+    "GE-DIF-004": {
+      "journey": "Files button、Popover、Opened Files、Pin、Resize：filter/selection/scroll 保留，无多余竖线",
+      "required_matrix": [
+        {
+          "level": "contract",
+          "platform": "linux"
+        },
+        {
+          "level": "renderer-e2e",
+          "platform": "linux"
+        }
+      ],
+      "scope": "existing-product"
+    },
+    "GE-DIF-005": {
+      "journey": "Unchanged file 精确 snapshot 预览、目录定位、无冗余空行",
+      "required_matrix": [
+        {
+          "level": "contract",
+          "platform": "linux"
+        },
+        {
+          "level": "renderer-e2e",
+          "platform": "linux"
+        }
+      ],
+      "scope": "existing-product"
+    },
+    "GE-DIF-006": {
+      "journey": "Continuous/Single File、多文件慢加载、lazy rendering：视区优先，取消 stale，保持 anchor",
+      "required_matrix": [
+        {
+          "level": "contract",
+          "platform": "linux"
+        },
+        {
+          "level": "renderer-e2e",
+          "platform": "linux"
+        }
+      ],
+      "scope": "existing-product"
+    },
+    "GE-DIF-008": {
+      "journey": "Split Diff 左/右与普通代码、Markdown 只读 caret、选择/Copy、Unicode/CRLF（不能编辑）",
+      "required_matrix": [
+        {
+          "level": "contract",
+          "platform": "linux"
+        },
+        {
+          "level": "renderer-e2e",
+          "platform": "linux"
+        }
+      ],
+      "scope": "existing-product"
+    },
+    "GE-DIF-010": {
+      "journey": "PNG/SVG/其它类型/大文件/编码异常，安全 preview、Raw fallback、提示",
+      "required_matrix": [
+        {
+          "level": "contract",
+          "platform": "linux"
+        },
+        {
+          "level": "renderer-e2e",
+          "platform": "linux"
+        }
+      ],
+      "scope": "existing-product"
+    },
+    "GE-DIF-011": {
+      "journey": "Cmd/Ctrl hover 下划线、same-file/local-var/this/Monorepo Definition：精确 symbol/位置，松键消失",
+      "required_matrix": [
+        {
+          "level": "contract",
+          "platform": "linux"
+        },
+        {
+          "level": "renderer-e2e",
+          "platform": "linux"
+        }
+      ],
+      "scope": "existing-product"
+    },
+    "GE-DIF-012": {
+      "journey": "Find References/Peek、unchanged/cross-repo 版本：准确 commit 或明确 partial/unsupported",
+      "required_matrix": [
+        {
+          "level": "contract",
+          "platform": "linux"
+        },
+        {
+          "level": "renderer-e2e",
+          "platform": "linux"
+        }
+      ],
+      "scope": "existing-product"
+    },
+    "GE-DIF-013": {
+      "journey": "file edge gesture：惯性/coasting 不切；重新推动仅一次、反向取消；物理 Mac 另验",
+      "required_matrix": [
+        {
+          "level": "contract",
+          "platform": "linux"
+        },
+        {
+          "level": "renderer-e2e",
+          "platform": "linux"
+        },
+        {
+          "level": "native",
+          "platform": "linux"
+        },
+        {
+          "level": "native",
+          "platform": "windows"
+        },
+        {
+          "level": "native",
+          "platform": "macos"
+        },
+        {
+          "level": "physical",
+          "platform": "macos"
+        }
+      ],
+      "scope": "existing-product"
+    },
+    "GE-DIF-014": {
+      "journey": "Quick Open、全 MR 搜索、Copy path、syntax/options、跳转/回退：目标正确",
+      "required_matrix": [
+        {
+          "level": "contract",
+          "platform": "linux"
+        },
+        {
+          "level": "renderer-e2e",
+          "platform": "linux"
+        }
+      ],
+      "scope": "existing-product"
+    },
+    "GE-DIF-015": {
+      "journey": "100+ 文件、大 Full File 连续滚动：bounded DOM/read 请求、不全量 render",
+      "required_matrix": [
+        {
+          "level": "contract",
+          "platform": "linux"
+        },
+        {
+          "level": "renderer-e2e",
+          "platform": "linux"
+        }
+      ],
+      "scope": "existing-product"
+    }
+  },
+  "semanticReview": {
+    "GE-DIF-001": "MR, Repo and Commit true rendered add/delete/rename/modify, exact immutable before/after path, commit, count, gutter and hunk.",
+    "GE-DIF-002": "Global split/inline and full-file preference across files and reload; explicit narrow/overbudget fallback.",
+    "GE-DIF-003": "Recursive changed counts, collapsed tree, filter, exact selected path and ancestor-only reveal.",
+    "GE-DIF-004": "Actual browser pointer and rail width controls retain real row/filter/selection/scroll state across hover, pin and resize.",
+    "GE-DIF-005": "Unchanged exact immutable source/gutter, ancestor-only reveal and exact no blank-row or excess read oracle.",
+    "GE-DIF-006": "Continuous/single-file near viewport hydration, exact anchor/tree jump, late immutable response cannot replace selection.",
+    "GE-DIF-008": "Actual read-only split/Markdown/ordinary caret and selected Unicode/CRLF clipboard bytes; no edit.",
+    "GE-DIF-010": "Actual decoded PNG/SVG both sides, raw switch, unsupported/invalid/oversize/binary refusal, bounded large-text fallback.",
+    "GE-DIF-011": "Actual symbol hover modifier release, lexical/this, nested alias/reexport, workspace/duplicate source refusal with exact version.",
+    "GE-DIF-012": "Actual changed/unchanged references and exact peek, cross-repo manual tag immutable snapshot and partial unsupported path.",
+    "GE-DIF-013": "Browser synthetic wheel only (not native or physical); exact threshold/release, coasting/reversal and file boundary.",
+    "GE-DIF-014": "Actual Quick Open exact line, whole-MR search including unchanged scope, copy path, syntax/options and back/forward.",
+    "GE-DIF-015": "Actual 112 files, 1800 line full source and 6000-row fallback, bounded DOM/read requests; not physical performance."
+  },
+  "shards": {
+    "core": [
+      "modal",
+      "desktop",
+      "repo-performance",
+      "repo",
+      "review",
+      "preferences"
+    ],
+    "diff": [
+      "security-privacy",
+      "navigation",
+      "diff-concurrency",
+      "repo-window",
+      "diff-media",
+      "diff-caret",
+      "ai-review-post",
+      "browser-handoff"
+    ],
+    "lifecycle": [
+      "stable-updater",
+      "updater-wake",
+      "tray-popover",
+      "global-workspace",
+      "accessibility",
+      "profile-startup",
+      "profile-relocate"
+    ],
+    "review": [
+      "ai-review",
+      "mr-chat",
+      "mr-actions",
+      "mr-sections",
+      "accessibility-mr-search",
+      "mr-refresh",
+      "mr-entry",
+      "mr-metadata"
+    ],
+    "work": [
+      "repo-forge",
+      "mywork",
+      "agent-activity",
+      "tools-integrations",
+      "clipboard-mr",
+      "jira-review",
+      "session-cost"
+    ]
+  },
+  "sourcePins": {
+    "scripts/e2e-diff-layer-policy.py": "8efddeef5dd65037ec8b49f57b30375528b6483cd203d071898df9efde1ebb97",
+    "scripts/e2e-diff-renderer-policy.py": "a28ed60760cd778211a9f51cbc4629916e57a8a22e2de29277a71971e46e55ce",
+    "scripts/e2e-native-desktop-diff.mjs": "d9b1efa389d97bfcf1d2e8950edd5ec9cc28854153646ba6bd931fec9008a485",
+    "scripts/e2e-native-diff.mjs": "b219b4af017f9ce955e18056c4afe7a2dd8590a29986999cb45933df3a4aed07",
+    "scripts/run-e2e-browser.mjs": "52ee0751bd5ef60165d84a8e2c04de4cc14270546f5924303f640994d97dd0d2",
+    "src/test/all-files-context-menus.test.tsx": "f79e6e840b1bd849d74a168eea3ab9938953d54dd1f0ec89b3e3201fc0d1a2c4",
+    "src/test/binary-file-summary.test.tsx": "575695d3c9c95ca38edeb2c51304937e32d3b6709953b89d583b42dcdbecda24",
+    "src/test/compact-diff-toolbar.test.tsx": "686ede61604dd9c6dde42f3e4dcf240ff78150055b0e1bf07d91fa1b4a942792",
+    "src/test/detail-rail-resize.test.tsx": "0fe21c1265cebc3c08ad5eb7024a03f13244ecb97acbda756912a13b40e2521b",
+    "src/test/diff-file-versions.test.tsx": "d9d28005a7a5a05a2a715a8f3b4f180a0cba90ff8732c7fea6d46493e4b17f15",
+    "src/test/diff-mode-line-anchor.test.tsx": "10670adcbf56fc6e495f06aa7e3999fdc2440c3c381c6e30a36fd18d57c37457",
+    "src/test/diff-viewer-typechange.test.tsx": "198b5c2b97c61785e79f656117b70a37b24773fc63e46b94e951833da6d6a80d",
+    "src/test/hide-whitespace.test.tsx": "f3edbaa28fc054c8ffbdd11c174aeb05e312c41b2c5f0c3bb790990287811cb4",
+    "src/test/image-diff-captions.test.tsx": "693315888f51c59f4251626d82cc6b1d2703f3cf38d45bbd6bee52edbf503833",
+    "src/test/load-package-source.test.ts": "6d239a016dfb54d85529ffb95cbd10ea19eceb19edebe79c1b7da51a0ea1f496",
+    "src/test/mr-painted-file-context.test.tsx": "9ab3ffa03a1609f758917fee4a2a195d453be75d3859de3c696d1b4eaa0d1124",
+    "src/test/path-tree-changed-counts.test.ts": "f16da1b9e1bf996ccb4a779a45012afd38b51151b981747891b438a4f6c37ec7",
+    "src/test/persistent-review-search-highlights.test.tsx": "5a5d38f98dfe66793107c6613d82f79f20cfe00539080d5023b2350c74760f71",
+    "src/test/pr-continuous-files.test.tsx": "c25295cfbf99d53a6c31b2ffb04ece98eed5c569493f6cfcd0fba8929262b706",
+    "src/test/pr-diff-context-warmup.test.tsx": "6d5b2ad43e28458c5b7854856d56b956c62d9d68f4afcd0214b70ba4144a1e39",
+    "src/test/pr-diff-context.test.tsx": "c759bbb40059e20a6892217abb55e63d4944f39c39dbc3e9e340cdaa58429b57",
+    "src/test/pr-diff-search.test.tsx": "25524c59d18ca2c5f5ae032f07f068fe5877ecf3f491a96d7759b922e44dd552",
+    "src/test/pr-file-edge-gesture.test.ts": "3cc688a9a319dd83788103199aea3408d5ab611e33ad13e7be1c1a599e570e95",
+    "src/test/pr-file-history.test.tsx": "7f443a0b655a1dc588cbd7bc2dd770509a92362a7e9c5fdf8d68077f3b3858dd",
+    "src/test/pr-file-rail-retention.test.tsx": "6e5d65a2f957f9d5607648440073bc4aa313c124d2ca8a044ca5252a2f6e141a",
+    "src/test/pr-files-tree.test.tsx": "afe765a93bb74f70b97614193beec99f4472ec63a321daa352d9000941d69673",
+    "src/test/pr-full-file-loading.test.tsx": "bdff05390ae87e26125c1b4f4d37c0bb0b0b154f485e72d8f80fd09723cecdd6",
+    "src/test/pr-full-file-view.test.tsx": "13652c5ba4c26bcc85a3243898c90a0e60cfa84746133ab05b4fbfb35239dbc6",
+    "src/test/pr-source-file.test.tsx": "f4e1e1d6036acf17edaa1ae28bab9d7ae0b4be8ebf76c00076d74a3dc809b210",
+    "src/test/rendered-text-caret.test.tsx": "219af0340ae0a2fea2020be0d4f80b61faa42e26aa4385c4772f8c1c43cf64fb",
+    "src/test/repo-commit-diff-exact.test.tsx": "82ab842b4507e9d90942edc6abdf5dc62867dbee64ce42c7c7d71fd22293057a",
+    "src/test/review-definition-navigation.test.tsx": "a9b696e506661a4b574030eab5c24cf7bb530f07ed7182ac778dfb53213b9cdf",
+    "src/test/review-definition.test.ts": "a7231f543e6c7243676e590486c159be09c253fbe36d3f222466c31504558ecb",
+    "src/test/review-quick-open-toolbar-contract.test.tsx": "e76f92d3693bf559a4c608c2c2d0e013e2cc40553776a84843d1938ebae86fdc",
+    "src/test/review-reference-engine.test.ts": "4fce212bb36682b8aa44214ca77670841a30c70b0dd764a0dec39fc696bd7d54",
+    "src/test/source-caret.test.tsx": "b27cf031788744227563d16022f4c253ec5c7e5c72cd53ea16f11c032a492f5f",
+    "src/test/source-language-preview.test.tsx": "8de470194ffbc64645b4d4d7de88a709de961cf2ab79da9eebc543a030ee651c",
+    "src/test/split-text-selection.test.ts": "80cac19c57e10d50f2b9ed71aa34e2587a7765c279ce07fbbd0afb59b94704d6",
+    "src/test/view-preferences.test.tsx": "70045c4412785f46919aed7ad9c9770e0126e87b4301a6d53683e30179e07ef8",
+    "test/apple-repo-browser/agent-activity-journey-check.mjs": "68fbe262749ed10719bad698e36c1c7bca1b4832c9c4078e016bf7d516136284",
+    "test/apple-repo-browser/check.mjs": "59be5e57279aeffc7b5709238f1d80867b55cc2e3aee23f81f1fbad18d50c7b1",
+    "test/apple-repo-browser/exact-diff-journey.mjs": "b2f7537aa41bbba0f8fc0c825ca56232761306e2f895f47fd1d67fb653c3378f",
+    "test/apple-repo-browser/session-cost-journey-check.mjs": "abf485aef8b580a2cba0ac9d30a00d2518aee3613be2b390c1a8ebfaa7477550",
+    "test/apple-repo-browser/tools-integrations-journey-check.mjs": "7096de6ad1144b5da366024414db4ba7182147a6ce28e15912626805fe2b6316",
+    "test/apple-review-browser/ai-journey-check.mjs": "e00675d21529331f755fc474f82b96aa2b15c5fe6be717923302d741ca8c7bde",
+    "test/apple-review-browser/ai-post-journey-check.mjs": "e296ab77e34c4668d205014bf9c2a7cabdc0cb7103c7e2a345b50df874600557",
+    "test/apple-review-browser/chat-journey-check.mjs": "d98148f51b500248950b88846c28bbaef07485ba34e001fd65246a8b6d64f107",
+    "test/apple-review-browser/check-preferences.mjs": "60e13f97ac9c23335c58e1c53ea1c60e1567f91c6a0304b4a4256f20b1ff91ce",
+    "test/apple-review-browser/check.mjs": "139eac70c27662d4982c78c87a5432b3b6829a21ce4d0763cfd631ea70957085",
+    "test/apple-review-browser/diff-caret/check.mjs": "3beee687bf6e8ef7c4b2cec34d3f9877c2e3efd35c5855dedf3c5a608c925baa",
+    "test/apple-review-browser/diff-concurrency/check.mjs": "37516cb4c1a7432cc9ef3dd14ec9f0b7857dc30f3b804ca2fc3f84601ae31c1c",
+    "test/apple-review-browser/diff-media/check.mjs": "2317c7c538222423e0e8545f5e3c2b8a5696cfc2d514683219c54aa5d651a8fa",
+    "test/apple-review-browser/inventory-reveal-journey.mjs": "e47b22fe0befb7f4f0f7f9fdd5f5f0acdccb40f36816159fac6162f4347b5834",
+    "test/apple-review-browser/jira-journey-check.mjs": "97fb51ef2352382487987d4684e55d7b8946a585b29d67b61b7b9b4154dade64",
+    "test/apple-review-browser/mr-actions/check.mjs": "d7e6d97be4e57cbe2b5aff4b845e3696ab94628a6cd3f3fc0066ed5903cc6491",
+    "test/apple-review-browser/mr-metadata/check.mjs": "779cba0a72ac7fd0111b73edf3b4ffbaece888aea466251bd78119012a677d0a",
+    "test/apple-review-browser/mr-refresh/check.mjs": "5e96a73b87f476b31ac2c2bc7ccc921814ed51494e5718ea0da77f7d2c83a0d5",
+    "test/apple-review-browser/mr-sections/check.mjs": "be3b85be3c7e759812ed8697b2b9ca77b73df8e8a28b0fdbb8f633c497119f3a",
+    "test/apple-review-browser/navigation/check.mjs": "6d3881bfadb159002b8f2d96e94f2b32fba81a96784501c8607e026be8b55295",
+    "test/apple-review-browser/rail-retention-journey.mjs": "51bb2baffcfc69a0672060ec3e77b61ffbfd487b898587c9cc2d880a585642ae",
+    "test/apple-review-browser/repo-forge/check.mjs": "e649e415b83ac22a277d9acbb060231e1ead3c7f14631d253aca637f8bc5277e",
+    "test/desktop-layout-browser/check.mjs": "7dd14699f07286506d6e1830180fa198737a292f20037f8d32ea22da000fabaf",
+    "test/desktop-layout-browser/repo-performance-check.mjs": "57dd06e0382640e011669800e283789b37fd622b3ce43b458f26151a50f644f4",
+    "test/e2e/accessibility-browser/check-mr-search.mjs": "279347d05cfd5759bdfc76b17e0cf84a4203789fe9689a32fb37f5c800c3df5f",
+    "test/e2e/accessibility-browser/check.mjs": "c7dfec47044871a2b917f5ab611127456fd0ff4e76b5292cff8d2490fce4f478",
+    "test/e2e/browser-handoff-browser/check.mjs": "7d650b598eb6827d7abcac6d1c722ee48c5d82a5f43c955bc61602a31697bf00",
+    "test/e2e/catalog/assertions.json": "7076158e3f933988de3f73a53833220db581d9cf0d1a02437d2f9dccc18a4e87",
+    "test/e2e/catalog/cases.json": "0d4197c56256f4ff57ab670add1c2a8eb63e88be93eca5e9fe87901c7c24351a",
+    "test/e2e/catalog/renderer-assertions.json": "506ecd49a5835c3ce6f3f9c9003304716cbc6341bbe79bfff3ee037f8f4c3dfe",
+    "test/e2e/clipboard-mr-browser/check.mjs": "dd998dc9988703b912462645b7d3de43bd21a54fbb411b808a2e29b0e91c3b14",
+    "test/e2e/global-workspace-browser/check.mjs": "b7c230406dd7629dc1c4505146ae93944905aaafa780d9fc6550ddf60540f8a9",
+    "test/e2e/mr-entry-browser/check.mjs": "0bbc81e4d8466bb766a8a88d3dcf0bf36c87e9ff2f6735893ad3ec143b8c0dd2",
+    "test/e2e/mywork-browser/check.mjs": "5f1bc7777b8c6a98979c4aa87102791a465c2062522c17ac947335376b3b6930",
+    "test/e2e/profile-relocate-browser/check.mjs": "ee2fb67d2d5a351b40f67ce284b8b826531d9c91f3d9b40a68e79c4a7697bc71",
+    "test/e2e/profile-startup-browser/check.mjs": "bc6c03f266dbf250c8e3ab4025e5f4e467a60f2d94c043637637000ba84faca1",
+    "test/e2e/repo-window-browser/check.mjs": "57ec1a97bc5de89c11f77ddcb70ea8390e0384f3802e5eed53f73401db992070",
+    "test/e2e/security-privacy-browser/check.mjs": "004931a3b76f259fcc8d452918b8d7bea0848d7cd511aca88e565ced5b0094a5",
+    "test/e2e/stable-updater-browser/check.mjs": "8bd7a9266b22c4d4b93015f1c41703e9559f0aedbd3b4ed526544ba7926bf140",
+    "test/e2e/tray-popover-browser/check.mjs": "0800599db75251279319c1cf106c5fb13e7fc5df25d05bd1b3e7dbb7feb2ce58",
+    "test/e2e/updater-wake-browser/check.mjs": "214bfb70ecedee4a8ce8bae27e9dd97e04e6fb3d8fe0be74811ee562c05bf023",
+    "test/modal-layout-browser/check.mjs": "a42cbfc70977ac7474d1af4f07ffce295edbd5b51e6a3e048e3b3984409f145e"
+  },
+  "sourceSha": "d0ae9725ba0f52e87448aaf6f60fdad9a0ff572a",
+  "sourceTree": "090214a979472d9041f135bff4e88ebe3e944c11",
+  "wholeWorkflowConclusion": "failure"
+}
