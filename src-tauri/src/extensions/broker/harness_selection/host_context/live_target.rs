@@ -1,0 +1,356 @@
+//! Preview-only native local context preparation. Native user folder picker
+//! and separate confirmation, no caller paths/accounts or provider authority.
+//! Reuse a cached fixed Git read executable; no network or user commands.
+//! Nothing persists across app restart or window destruction.
+use super::{HostContexts,WindowGeneration};
+use crate::extensions::broker::{
+    git_identity::{canonical_directory,ExactDirectory},git_read::verify_object,VerifiedContext,
+};
+use crate::git::runner::{run_git_broker_read,BrokerGitRead};
+use serde::Serialize;
+use std::{path::{Path,PathBuf},sync::Arc,time::{Duration,Instant}};
+use tauri::{Manager,WebviewWindow};
+use tauri_plugin_dialog::{DialogExt,MessageDialogButtons,MessageDialogKind};
+use uuid::Uuid;
+
+const PICK_TTL:Duration=Duration::from_secs(120);
+const TARGET_TTL:Duration=Duration::from_secs(600);
+const IO_TTL:Duration=Duration::from_secs(8);
+const MAX_COMMIT:usize=64*1024;
+type Result<T>=std::result::Result<T,&'static str>;
+
+#[derive(Clone,PartialEq,Eq)]
+enum LocalAccount{
+    #[cfg(unix)] Unix{uid:u32,gid:u32},
+    #[cfg(windows)] Windows{user:String,logon:String,session:u32},
+}
+impl LocalAccount{
+    fn current()->Result<Self>{
+        #[cfg(unix)]{
+            // SAFETY: query actual process credentials; no environment/user lookup.
+            let (uid,gid,euid,egid)=unsafe{(libc::getuid(),libc::getgid(),libc::geteuid(),libc::getegid())};
+            if uid==0||uid!=euid||gid!=egid{return Err("native local account unavailable")}
+            Ok(Self::Unix{uid,gid})
+        }
+        #[cfg(windows)]{
+            let (user,logon,session)=crate::extensions::broker::windows_companion_identity::current_host_principal()?;
+            Ok(Self::Windows{user,logon,session})
+        }
+    }
+    fn display(&self)->String{
+        match self{
+            #[cfg(unix)] Self::Unix{uid,gid}=>format!("Local OS account UID {uid}, GID {gid}"),
+            #[cfg(windows)] Self::Windows{user,session,..}=>format!("Local Windows account {user} (session {session})"),
+        }
+    }
+}
+fn local_path(raw:Vec<u8>)->Result<PathBuf>{
+    let s=std::str::from_utf8(&raw).map_err(|_|"native Git path invalid")?.trim_end_matches(['\r','\n']);
+    if s.is_empty()||s.chars().any(char::is_control){return Err("native Git path invalid")}
+    canonical_directory(Path::new(s)).map_err(|_|"native Git path changed")
+}
+fn head_reply(raw:Vec<u8>,len:usize)->Result<String>{
+    let s=std::str::from_utf8(&raw).map_err(|_|"native revision invalid")?.trim_end_matches(['\r','\n']);
+    if !matches!(len,40|64)||s.len()!=len||!s.bytes().all(|b|b.is_ascii_digit()||(b'a'..=b'f').contains(&b)){
+        return Err("native revision invalid")
+    }
+    Ok(s.to_owned())
+}
+async fn read(dir:&ExactDirectory,op:BrokerGitRead<'_>,limit:usize)->Result<Vec<u8>>{
+    dir.verify().map_err(|_|"native checkout replaced")?;
+    let raw=run_git_broker_read(dir.path(),op,limit,IO_TTL).await.map_err(|_|"native local Git proof unavailable")?;
+    dir.verify().map_err(|_|"native checkout replaced")?;
+    Ok(raw)
+}
+struct LocalTarget{
+    account:LocalAccount,checkout:ExactDirectory,common:ExactDirectory,gitdir:ExactDirectory,
+    head:String,repository:Uuid,worktree:Uuid,
+}
+impl LocalTarget{
+    async fn capture(path:&Path)->Result<Self>{
+        let account=LocalAccount::current()?;
+        let checkout=ExactDirectory::capture(path).map_err(|_|"native checkout invalid")?;
+        let top=local_path(read(&checkout,BrokerGitRead::TopLevel,4096).await?)?;
+        if top!=checkout.path(){return Err("select the exact Git checkout root")}
+        let common=ExactDirectory::capture(&local_path(read(&checkout,BrokerGitRead::CommonDir,4096).await?)?)
+            .map_err(|_|"native common directory invalid")?;
+        let gitdir=ExactDirectory::capture(&local_path(read(&checkout,BrokerGitRead::GitDir,4096).await?)?)
+            .map_err(|_|"native worktree Git directory invalid")?;
+        let format=read(&checkout,BrokerGitRead::ObjectFormat,64).await?;
+        let len=match format.as_slice(){b"sha1\n"|b"sha1\r\n"=>40,b"sha256\n"|b"sha256\r\n"=>64,_=>return Err("native object format unavailable")};
+        let head=head_reply(read(&checkout,BrokerGitRead::HeadCommit,128).await?,len)?;
+        let t=Self{account,checkout,common,gitdir,head,repository:Uuid::new_v4(),worktree:Uuid::new_v4()};
+        t.verify().await?;Ok(t)
+    }
+    async fn verify(&self)->Result<()>{
+        let check=||{
+            if LocalAccount::current()?!=self.account{return Err("native local account changed")}
+            for dir in [&self.checkout,&self.common,&self.gitdir]{dir.verify().map_err(|_|"native Git directory replaced")?;}
+            Ok(())
+        };
+        check()?;
+        let top=local_path(read(&self.checkout,BrokerGitRead::TopLevel,4096).await?)?;
+        let common=local_path(read(&self.checkout,BrokerGitRead::CommonDir,4096).await?)?;
+        let gitdir=local_path(read(&self.checkout,BrokerGitRead::GitDir,4096).await?)?;
+        if top!=self.checkout.path()||common!=self.common.path()||gitdir!=self.gitdir.path(){return Err("native checkout mapping changed")}
+        let format=read(&self.checkout,BrokerGitRead::ObjectFormat,64).await?;
+        let len=match format.as_slice(){b"sha1\n"|b"sha1\r\n"=>40,b"sha256\n"|b"sha256\r\n"=>64,_=>return Err("native object format unavailable")};
+        if head_reply(read(&self.checkout,BrokerGitRead::HeadCommit,128).await?,len)?!=self.head{return Err("native checkout HEAD changed")}
+        let raw=read(&self.checkout,BrokerGitRead::Object(&self.head),MAX_COMMIT+130).await?;
+        verify_object(raw,&self.head,"commit",MAX_COMMIT).map_err(|_|"native commit proof invalid")?;
+        if head_reply(read(&self.checkout,BrokerGitRead::HeadCommit,128).await?,len)?!=self.head{return Err("native checkout HEAD changed")}
+        // Repeat the mapping after object proof too. Retained native handles
+        // make replacement observable at boundaries; this is not an atomic
+        // filesystem snapshot or a process sandbox.
+        if local_path(read(&self.checkout,BrokerGitRead::TopLevel,4096).await?)?!=self.checkout.path()||
+            local_path(read(&self.checkout,BrokerGitRead::CommonDir,4096).await?)?!=self.common.path()||
+            local_path(read(&self.checkout,BrokerGitRead::GitDir,4096).await?)?!=self.gitdir.path(){return Err("native checkout mapping changed")}
+        check()
+    }
+    fn summary(&self)->Result<String>{
+        fn display_path(path:&Path)->Result<&str>{
+            path.to_str().filter(|s|!s.is_empty()&&s.len()<=1024&&!s.chars().any(char::is_control))
+                .ok_or("native checkout display unavailable")
+        }
+        Ok(format!("Prepare this exact local checkout for a future user-started companion?\n\nAccount: {}\nCheckout: {}\nGit common directory: {}\nWorktree Git directory: {}\nRevision: {}\n\nThis is local context selection only. No provider account is verified, no connection or data access is granted, and no process is launched. The selection expires in 10 minutes or when this window closes.",
+            self.account.display(),display_path(self.checkout.path())?,display_path(self.common.path())?,display_path(self.gitdir.path())?,self.head))
+    }
+}
+#[derive(Clone,Copy,PartialEq,Eq)]
+struct Request{window:WindowGeneration,nonce:Uuid,expires:Instant}
+struct Active{window:WindowGeneration,generation:u64,session:Uuid,context:VerifiedContext,target:Arc<LocalTarget>,expires:Instant}
+#[derive(Default)]
+pub(super) struct LiveState{pending:Option<Request>,active:Option<Active>}
+#[derive(Serialize)]
+#[serde(rename_all="camelCase")]
+pub(crate) struct ContextStatus{
+    prepared:bool,expires_in_seconds:u64,provider_account_verified:bool,connection_authorized:bool,production_authority:bool,
+}
+impl ContextStatus{
+    fn none()->Self{Self{prepared:false,expires_in_seconds:0,provider_account_verified:false,connection_authorized:false,production_authority:false}}
+    fn prepared(expiry:Instant,now:Instant)->Self{Self{prepared:true,expires_in_seconds:expiry.saturating_duration_since(now).as_secs(),
+        provider_account_verified:false,connection_authorized:false,production_authority:false}}
+}
+impl HostContexts{
+    fn start_live(&self,window:WindowGeneration,now:Instant)->Result<Request>{
+        let mut s=self.state.lock().map_err(|_|"native context unavailable")?;
+        if s.window!=Some(window){return Err("native window stale")}
+        if s.live.pending.is_some_and(|p|p.expires<=now){s.live.pending=None;}
+        if s.live.active.as_ref().is_some_and(|p|p.expires<=now){s.live.active=None;}
+        if s.live.pending.is_some()||s.live.active.is_some(){return Err("revoke the current native context first")}
+        let request=Request{window,nonce:Uuid::new_v4(),expires:now.checked_add(PICK_TTL).ok_or("native context deadline unavailable")?};
+        s.live.pending=Some(request);Ok(request)
+    }
+    fn require_live_request(&self,r:Request,now:Instant)->Result<()>{
+        let s=self.state.lock().map_err(|_|"native context unavailable")?;
+        if s.window!=Some(r.window)||s.live.pending!=Some(r)||r.expires<=now{return Err("native context request stale")}
+        Ok(())
+    }
+    fn abandon_live(&self,r:Request){
+        if let Ok(mut s)=self.state.lock(){if s.live.pending==Some(r){s.live.pending=None;}}
+    }
+    fn approve_live(&self,r:Request,target:LocalTarget,now:Instant)->Result<ContextStatus>{
+        let mut s=self.state.lock().map_err(|_|"native context unavailable")?;
+        if s.window!=Some(r.window)||s.live.pending!=Some(r)||r.expires<=now||s.live.active.is_some(){return Err("native context request stale")}
+        let generation=Self::next(&mut s).map_err(|_|"native context generation exhausted")?;
+        let expiry=now.checked_add(TARGET_TTL).ok_or("native context deadline unavailable")?;
+        // Native opaque repo/worktree IDs only; the selected immutable HEAD
+        // is both sides of this local snapshot, not an inferred MR/base.
+        let context=VerifiedContext::verified(target.repository.to_string(),Some(target.worktree.to_string()),None,
+            target.head.clone(),target.head.clone(),generation).map_err(|_|"native immutable context unavailable")?;
+        s.live.pending=None;
+        s.live.active=Some(Active{window:r.window,generation,session:Uuid::new_v4(),context,target:Arc::new(target),expires:expiry});
+        Ok(ContextStatus::prepared(expiry,now))
+    }
+    fn revoke_live(&self,window:WindowGeneration)->Result<()>{
+        let mut s=self.state.lock().map_err(|_|"native context unavailable")?;
+        if s.window!=Some(window){return Err("native window stale")}
+        s.live=LiveState::default();Ok(())
+    }
+    async fn live_status(&self,window:WindowGeneration)->Result<ContextStatus>{
+        let (target,generation,session,context,expiry)={
+            let mut s=self.state.lock().map_err(|_|"native context unavailable")?;
+            if s.window!=Some(window){return Err("native window stale")}
+            let Some(a)=s.live.active.as_ref()else{return Ok(ContextStatus::none())};
+            if a.expires<=Instant::now(){s.live.active=None;return Ok(ContextStatus::none())}
+            if a.window!=window{return Err("native window stale")}
+            (Arc::clone(&a.target),a.generation,a.session,a.context.clone(),a.expires)
+        };
+        let proved=target.verify().await.is_ok();
+        let mut s=self.state.lock().map_err(|_|"native context unavailable")?;
+        if s.window!=Some(window){return Err("native window stale")}
+        let Some(a)=s.live.active.as_ref().filter(|a|a.generation==generation&&a.session==session&&a.context==context&&Arc::ptr_eq(&a.target,&target))
+            else{return Ok(ContextStatus::none())};
+        if !proved||a.expires<=Instant::now(){s.live.active=None;return Ok(ContextStatus::none())}
+        Ok(ContextStatus::prepared(expiry,Instant::now()))
+    }
+}
+struct Reservation{host:HostContexts,request:Request}
+impl Drop for Reservation{fn drop(&mut self){self.host.abandon_live(self.request)}}
+fn packaged_origin(url:&tauri::Url,http_form:bool,https:bool)->bool{
+    if !url.username().is_empty()||url.password().is_some(){return false}
+    if http_form{
+        url.scheme()==(if https{"https"}else{"http"})&&url.host_str()==Some("tauri.localhost")&&
+            url.port_or_known_default()==Some(if https{443}else{80})
+    }else{
+        url.scheme()=="tauri"&&url.host_str()==Some("localhost")&&url.port().is_none()
+    }
+}
+fn owner(window:&WebviewWindow,focus:bool)->Result<(HostContexts,WindowGeneration)>{
+    if !crate::app_identity::REFACTOR_PREVIEW||window.label()!="main"||
+        !window.is_visible().unwrap_or(false)||(focus&&!window.is_focused().unwrap_or(false)){
+        return Err("native companion context is preview main-window only")
+    }
+    let config=window.app_handle().config();
+    let https=config.app.windows.iter().find(|w|w.label=="main").is_some_and(|w|w.use_https_scheme);
+    let url=window.url().map_err(|_|"native window origin unavailable")?;
+    if !packaged_origin(&url,cfg!(any(windows,target_os="android")),https){return Err("native context requires packaged local app origin")}
+    let state=window.app_handle().try_state::<HostContexts>().ok_or("native context unavailable")?;
+    let host=(*state).clone();
+    let generation=host.current_window().ok_or("native window unavailable")?;
+    Ok((host,generation))
+}
+fn same_owner(window:&WebviewWindow,host:&HostContexts,request:Request)->Result<()>{
+    let (current,w)=owner(window,false)?;
+    if current.owner!=host.owner||w!=request.window{return Err("native window changed")}
+    host.require_live_request(request,Instant::now())
+}
+#[tauri::command]
+pub(crate) async fn preview_prepare_companion_context(window:WebviewWindow)->std::result::Result<ContextStatus,String>{
+    let (host,w)=owner(&window,true)?;
+    let request=host.start_live(w,Instant::now())?;
+    let _reservation=Reservation{host:host.clone(),request};
+    let (tx,rx)=tokio::sync::oneshot::channel();
+    let picker=window.dialog().file().set_title("Select exact local companion checkout").set_can_create_directories(false);
+    #[cfg(any(windows,target_os="macos"))]
+    let picker=picker.set_parent(&window);
+    picker.pick_folder(move|path|{let _=tx.send(path);});
+    let picked=tokio::time::timeout_at(tokio::time::Instant::from_std(request.expires),rx).await
+        .map_err(|_|"native checkout selection expired")?.map_err(|_|"native checkout selection closed")?;
+    let Some(file)=picked else{return Ok(ContextStatus::none())};
+    same_owner(&window,&host,request)?;
+    let path=file.into_path().map_err(|_|"native checkout path unavailable")?;
+    let target=LocalTarget::capture(&path).await?;
+    same_owner(&window,&host,request)?;
+    let text=target.summary()?;
+    let (tx,rx)=tokio::sync::oneshot::channel();
+    window.dialog().message(text).title("Prepare local companion context").kind(MessageDialogKind::Warning)
+        .buttons(MessageDialogButtons::OkCancelCustom("Prepare only".into(),"Cancel".into())).parent(&window)
+        .show(move|approved|{let _=tx.send(approved);});
+    let approved=tokio::time::timeout_at(tokio::time::Instant::from_std(request.expires),rx).await
+        .map_err(|_|"native context confirmation expired")?.map_err(|_|"native context confirmation closed")?;
+    if !approved{return Ok(ContextStatus::none())}
+    same_owner(&window,&host,request)?;
+    target.verify().await?;
+    same_owner(&window,&host,request)?;
+    host.approve_live(request,target,Instant::now()).map_err(str::to_owned)
+}
+#[tauri::command]
+pub(crate) async fn preview_companion_context_status(window:WebviewWindow)->std::result::Result<ContextStatus,String>{
+    let (host,w)=owner(&window,false)?;
+    let status=host.live_status(w).await?;
+    let (current,generation)=owner(&window,false)?;
+    if current.owner!=host.owner||generation!=w{return Err("native window changed".into())}
+    Ok(status)
+}
+#[tauri::command]
+pub(crate) async fn preview_revoke_companion_context(window:WebviewWindow)->std::result::Result<ContextStatus,String>{
+    let (host,w)=owner(&window,false)?;
+    host.revoke_live(w)?;Ok(ContextStatus::none())
+}
+
+#[cfg(test)]
+mod tests{
+    use super::*;
+    use crate::git::runner::{run_git,TEST_GIT_HANG_GUARD};
+    use std::fs;
+    async fn git(path:&Path,args:&[&str])->String{
+        run_git(Some(path.to_str().unwrap()),args,TEST_GIT_HANG_GUARD).await.unwrap()
+            .stdout_lossy().trim_end().into()
+    }
+    async fn fixture()->(tempfile::TempDir,PathBuf,PathBuf,String){
+        let tmp=tempfile::tempdir().unwrap();let root=fs::canonicalize(tmp.path()).unwrap();
+        let repo=root.join("repo");fs::create_dir(&repo).unwrap();
+        git(&repo,&["init","-q","-b","main"]).await;
+        git(&repo,&["config","user.name","Synthetic fixture"]).await;
+        git(&repo,&["config","user.email","fixture@example.test"]).await;
+        git(&repo,&["config","commit.gpgSign","false"]).await;
+        git(&repo,&["commit","--allow-empty","-qm","initial"]).await;
+        let head=git(&repo,&["rev-parse","HEAD"]).await;
+        git(&repo,&["worktree","add","--detach","../linked",&head]).await;
+        let linked=root.join("linked");
+        (tmp,repo,linked,head)
+    }
+    #[tokio::test]
+    async fn live_target_native_exact_linked_checkout_commit_and_generation_revocation(){
+        let (_tmp,repo,linked,head)=fixture().await;
+        let main=LocalTarget::capture(&repo).await.unwrap();
+        let target=LocalTarget::capture(&linked).await.unwrap();
+        assert_eq!(target.head,head);
+        assert_eq!(main.common.path(),target.common.path());
+        assert_ne!(main.gitdir.path(),target.gitdir.path());
+        assert_ne!(main.checkout.path(),target.checkout.path());
+        let host=HostContexts::default();let w=host.open_window().unwrap();
+        let r=host.start_live(w,Instant::now()).unwrap();
+        let status=host.approve_live(r,target,Instant::now()).unwrap();
+        assert!(status.prepared&&!status.provider_account_verified&&!status.connection_authorized&&!status.production_authority);
+        assert!(host.live_status(w).await.unwrap().prepared);
+        let raw=serde_json::to_value(status).unwrap();
+        assert_eq!(raw.as_object().unwrap().len(),5);assert_eq!(raw["connectionAuthorized"],false);
+        assert!(!raw.to_string().contains(linked.to_str().unwrap()));
+        assert!(host.start_live(w,Instant::now()).is_err());
+        // A different immutable HEAD in the exact same linked checkout
+        // invalidates context, not just a path change.
+        git(&linked,&["commit","--allow-empty","-qm","changed"]).await;
+        assert!(!host.live_status(w).await.unwrap().prepared);
+        let r2=host.start_live(w,Instant::now()).unwrap();
+        host.revoke_live(w).unwrap();
+        assert!(host.approve_live(r2,LocalTarget::capture(&linked).await.unwrap(),Instant::now()).is_err());
+        let r3=host.start_live(w,Instant::now()).unwrap();
+        host.approve_live(r3,LocalTarget::capture(&linked).await.unwrap(),Instant::now()).unwrap();
+        host.retire_window(w).unwrap();let w2=host.open_window().unwrap();
+        assert!(host.live_status(w).await.is_err());
+        assert!(!host.live_status(w2).await.unwrap().prepared);
+    }
+    #[tokio::test]
+    async fn live_target_nonroot_path_and_same_path_replacement_denied(){
+        let (_tmp,repo,linked,_)=fixture().await;
+        let nested=repo.join("nested");fs::create_dir(&nested).unwrap();
+        assert!(LocalTarget::capture(&nested).await.is_err());
+        let target=LocalTarget::capture(&linked).await.unwrap();
+        let renamed=linked.with_file_name("renamed");
+        fs::rename(&linked,&renamed).unwrap();fs::create_dir(&linked).unwrap();
+        assert!(target.verify().await.is_err());
+        #[cfg(unix)]{
+            let alias=linked.with_file_name("alias");
+            std::os::unix::fs::symlink(&repo,&alias).unwrap();
+            assert!(LocalTarget::capture(&alias).await.is_err());
+        }
+    }
+    #[test]
+    fn live_target_native_window_expiry_replay_and_packaged_origin_guards(){
+        let host=HostContexts::default();let w=host.open_window().unwrap();
+        let now=Instant::now();let r=host.start_live(w,now).unwrap();
+        assert!(host.require_live_request(r,now).is_ok());
+        assert!(host.require_live_request(r,now+PICK_TTL).is_err());
+        let next=host.start_live(w,now+PICK_TTL).unwrap();
+        assert!(host.require_live_request(r,now+PICK_TTL).is_err());
+        host.abandon_live(r);
+        assert!(host.require_live_request(next,now+PICK_TTL).is_ok());
+        let foreign=HostContexts::default().open_window().unwrap();
+        assert!(host.revoke_live(foreign).is_err());
+        host.retire_window(w).unwrap();
+        assert!(host.require_live_request(next,now+PICK_TTL).is_err());
+        let origin=|url:&str,http,https|packaged_origin(&tauri::Url::parse(url).unwrap(),http,https);
+        assert!(origin("tauri://localhost/index.html",false,false));
+        assert!(origin("https://tauri.localhost/index.html",true,true));
+        assert!(origin("http://tauri.localhost/index.html",true,false));
+        for url in ["http://localhost:1420/","http://tauri.localhost.evil/","http://tauri.localhost:8080/","http://user@tauri.localhost/","https://tauri.localhost/"]{
+            assert!(!origin(url,true,false),"{url}");
+        }
+        assert!(!origin("tauri://evil/",false,false));
+        for invalid in [b"deadbeef".as_slice(),b"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nother".as_slice()]{
+            assert!(head_reply(invalid.to_vec(),40).is_err());
+        }
+    }
+}

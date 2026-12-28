@@ -18,6 +18,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
+import { isRefactorPreview } from "@/lib/app-display-name";
 import { recordDiagnostic } from "@/lib/diagnostics";
 import { useT } from "@/lib/i18n/runtime";
 import { useMutation } from "@/lib/started-mutation";
@@ -38,6 +39,7 @@ import {
 } from "./api";
 import { CuratedHarnessPanel } from "./CuratedHarnessPanel";
 import { installPreviewDisposition } from "./install-preview";
+import { LocalCompanionContextPanel } from "./LocalCompanionContextPanel";
 import { useExtensionRegistry } from "./registry";
 
 type PickedExtension =
@@ -795,6 +797,8 @@ export function ExtensionsSection({
         }
         onOpenAiSettings={onOpenAiSettings}
       />
+
+      {isRefactorPreview && <LocalCompanionContextPanel />}
 
       {(registry.error || error) && (
         <div

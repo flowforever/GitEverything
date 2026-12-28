@@ -99,6 +99,19 @@ export const zhCN = {
   "Uninstall descriptor": "卸载描述符",
   "Host-managed Harness integrations": "宿主管理的 Harness 集成",
   "OpenCode (Core adapter)": "OpenCode（Core Adapter）",
+  "Local companion context": "本地 Companion 上下文",
+  "Choose a checkout in the native folder picker and confirm the exact local account and revision. This prepares local context only.":
+    "通过原生文件夹选择器选择 Checkout，并确认具体本地账号和版本。此操作仅准备本地上下文。",
+  "Checking native context…": "正在检查原生上下文…",
+  "Local checkout prepared": "本地 Checkout 已准备",
+  "No local checkout prepared": "尚未准备本地 Checkout",
+  "Local context status unavailable": "无法确认本地上下文状态",
+  "Connection unavailable. Provider account is not verified; no process or data access is authorized.":
+    "暂不可连接。Provider 账号尚未验证，未授权进程或数据访问。",
+  "Prepare local context": "准备本地上下文",
+  "Revoke local context": "撤销本地上下文",
+  "The prepared selection expires after 10 minutes or when the main window closes. Refresh checks the current checkout.":
+    "准备的选择将在 10 分钟后或主窗口关闭时失效。刷新将检查当前 Checkout。",
   "Host catalog": "宿主目录",
   "Plugin activation unavailable": "插件激活暂不可用",
   "Activation status unavailable.": "无法确认激活状态。",

@@ -89,6 +89,13 @@ fn principal(process:HANDLE)->Result<Principal>{
     let session=unsafe{*(session.as_ptr().cast::<u32>())};
     Ok(Principal{user,logon,session})
 }
+// Current host process only, not a renderer-selected account or PID.
+pub(super) fn current_host_principal()->std::result::Result<(String,String,u32),&'static str>{
+    // SAFETY: current-process pseudo handle, never closed by principal().
+    let p=principal(unsafe{GetCurrentProcess()}).map_err(|_|"native local account unavailable")?;
+    if p.session==0{return Err("native interactive account unavailable")}
+    Ok((p.user,p.logon,p.session))
+}
 fn private_sd(p:&Principal)->Result<Local>{
     // Explicit owner + protected single logon-session ACE. No default,
     // Everyone, network users, Administrators-group owner or inherited ACE.

@@ -88,7 +88,7 @@ async fn verify_checkout(dirs:&CheckoutDirectories,cancel:Option<&Cancellation>)
     dirs.verify()?;
     match format.as_slice(){b"sha1\n"|b"sha1\r\n"=>Ok(40),b"sha256\n"|b"sha256\r\n"=>Ok(64),_=>Err(invalid())}
 }
-fn verify_object(raw:Vec<u8>,oid:&str,kind:&str,limit:usize)->BrokerResult<Vec<u8>>{
+pub(super) fn verify_object(raw:Vec<u8>,oid:&str,kind:&str,limit:usize)->BrokerResult<Vec<u8>>{
     let newline=raw.iter().position(|b|*b==b'\n').ok_or_else(absent)?;
     if newline>MAX_HEADER{return Err(invalid());}
     let header=std::str::from_utf8(&raw[..newline]).map_err(|_|invalid())?;

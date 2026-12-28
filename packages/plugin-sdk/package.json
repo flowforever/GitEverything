@@ -20,6 +20,13 @@
     "./harness-trust": {
       "types": "./harness-trust.d.mts",
       "default": "./harness-trust.mjs"
+    },
+    "./harness-release": {
+      "types": "./harness-release.d.mts",
+      "default": "./harness-release.mjs"
     }
+  },
+  "bin": {
+    "ge-harness-release": "./harness-release-cli.mjs"
   }
 }

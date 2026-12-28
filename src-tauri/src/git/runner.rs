@@ -487,6 +487,8 @@ mod broker_cache_tests {
 pub(crate) enum BrokerGitRead<'a> {
     TopLevel,
     CommonDir,
+    GitDir,
+    HeadCommit,
     ObjectFormat,
     Object(&'a str),
 }
@@ -506,6 +508,8 @@ pub(crate) async fn run_git_broker_read(
     let args: &[&str] = match operation {
         BrokerGitRead::TopLevel => &["rev-parse", "--show-toplevel"],
         BrokerGitRead::CommonDir => &["rev-parse", "--path-format=absolute", "--git-common-dir"],
+        BrokerGitRead::GitDir => &["rev-parse", "--absolute-git-dir"],
+        BrokerGitRead::HeadCommit => &["rev-parse", "--verify", "HEAD^{commit}"],
         BrokerGitRead::ObjectFormat => &["rev-parse", "--show-object-format"],
         BrokerGitRead::Object(oid) => {
             if !matches!(oid.len(), 40 | 64) || !oid.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)) {
