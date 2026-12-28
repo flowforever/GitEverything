@@ -311,3 +311,52 @@ package binding V1 format, independent role signatures, publisher-side exact
 digest preparation, strict schema and metadata-only consistency verifier.
 No production root, pairing, native consent grant or external launch is made
 available through this SDK.
+
+## Reproducible private SDK distribution
+
+From this checkout, build the private, deterministic npm-compatible developer
+artifacts (Node 24; no registry access, credentials, install or publish):
+
+```sh
+node packages/plugin-sdk/distribution.mjs --out /absolute/new/ge-sdk-dist
+```
+
+The output contains the self-contained `giteverything-plugin-sdk-1.0.0-preview.1.tgz`,
+two inert example tarballs and a SHA-256/SHA-512/member receipt. The SDK pack
+preserves the exact public export names and declarations; implementation and
+shared API files are byte copies arranged as sibling `sdk/` and `plugin-api/`
+directories so relative imports also resolve outside the monorepo. Only the
+reviewed API/code/declarations, offline CLI, schemas, documentation and license
+are included. Tests, fixtures, provider probes, source maps, credentials and
+unrelated files are not included. `private: true` remains enforced for every
+artifact. This is not a registry release.
+
+To develop against the SDK from a separate disposable project:
+
+```sh
+npm install --offline --ignore-scripts --no-audit --no-fund /absolute/new/ge-sdk-dist/giteverything-plugin-sdk-1.0.0-preview.1.tgz
+```
+
+```ts
+import { validateManifestText } from "@giteverything/plugin-sdk";
+import type { PluginManifest } from "@giteverything/plugin-sdk";
+import { acquirePluginPreview } from "@giteverything/plugin-sdk/source-resolver";
+```
+
+The SDK tarball is **not an app plugin**. It contains developer code; never pass
+it to GitEverything's declarative plugin installer. For app installation see
+[`examples/plugins/README.md`](../../examples/plugins/README.md). The example
+archives contain only inert manifest/documentation and npm metadata. Their
+synthetic GitHub and npm resolution tests use the actual produced tarball bytes;
+no real repository or registry package is published or accessed. Native Preview
+installation, runtime grants and marketplace publication require separate
+verification and approval. The metadata-only Harness example cannot execute.
+
+```sh
+node --test packages/plugin-sdk/distribution.test.mjs
+```
+
+This validates reproducible bytes, offline npm installation in a disposable
+consumer, every existing SDK export, exact source/member digests, and synthetic
+GitHub/npm/local package identity and tamper/consent rejection. It does not run
+an AI Provider, build the app or admit release evidence.

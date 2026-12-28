@@ -93,6 +93,7 @@ describe("Native Pi executable observation", () => {
             productionAuthority: false,
           };
         case "preview_pi_executable_status":
+        case "preview_opencode_executable_status":
           return empty;
         default:
           throw new Error("unexpected native command");
@@ -179,5 +180,97 @@ describe("Native Pi executable observation", () => {
       ["preview_pi_executable_status"],
       ["preview_revoke_pi_executable"],
     ]);
+  });
+});
+
+describe("Native OpenCode executable observation", () => {
+  it("keeps separate closed Preview controls and Core OpenCode settings unchanged", async () => {
+    const roster = ["opencode", "pi"].map((provider) => ({
+      id: `giteverything.${provider}`,
+      provider,
+      source: "host-catalog",
+      existingIntegration: provider === "pi" ? "not-integrated" : "unchanged",
+      readiness: "native-selection-unavailable",
+      grant: "unavailable",
+      executionAuthorized: false,
+    }));
+    const openAi = vi.fn();
+    let open = false;
+    invoke.mockImplementation(async (command: string) => {
+      switch (command) {
+        case "extension_list":
+          return {
+            developerMode: false,
+            plugins: [],
+            curatedHarnesses: roster,
+          };
+        case "preview_companion_context_status":
+          return {
+            prepared: true,
+            expiresInSeconds: 599,
+            providerAccountVerified: false,
+            connectionAuthorized: false,
+            productionAuthority: false,
+          };
+        case "preview_pi_executable_status":
+          return empty;
+        case "preview_opencode_executable_status":
+          return open ? observed : empty;
+        case "preview_observe_opencode_executable":
+          open = true;
+          return observed;
+        case "preview_revoke_opencode_executable":
+          open = false;
+          return empty;
+        default:
+          throw new Error("unexpected command");
+      }
+    });
+    const stable = render(
+      <CuratedHarnessPanel status={roster} onOpenAiSettings={openAi} />,
+    );
+    expect(
+      screen.queryByRole("button", { name: "Select OpenCode executable" }),
+    ).toBeNull();
+    expect(invoke).not.toHaveBeenCalled();
+    stable.unmount();
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false, gcTime: 0 } },
+    });
+    render(
+      <QueryClientProvider client={client}>
+        <ExtensionsSection onOpenAiSettings={openAi} />
+      </QueryClientProvider>,
+    );
+    await screen.findByText("No OpenCode candidate executable observed");
+    await screen.findByText("No candidate executable observed");
+    const user = userEvent.setup();
+    const openSelect = screen.getByRole("button", {
+      name: "Select OpenCode executable",
+    });
+    const piSelect = screen.getByRole("button", { name: "Select executable" });
+    expect(openSelect).toBeEnabled();
+    expect(piSelect).toBeEnabled();
+    await user.click(openSelect);
+    await screen.findByText("OpenCode candidate executable observed");
+    expect(openSelect).toBeDisabled();
+    expect(piSelect).toBeEnabled();
+    await user.click(
+      screen.getByRole("button", { name: "Revoke OpenCode observation" }),
+    );
+    await screen.findByText("No OpenCode candidate executable observed");
+    expect(piSelect).toBeEnabled();
+    await user.click(screen.getByRole("button", { name: "Open AI settings" }));
+    expect(openAi).toHaveBeenCalledOnce();
+    expect(
+      invoke.mock.calls.filter(([name]) => name.includes("opencode")),
+    ).toEqual([
+      ["preview_opencode_executable_status"],
+      ["preview_observe_opencode_executable"],
+      ["preview_revoke_opencode_executable"],
+    ]);
+    expect(
+      invoke.mock.calls.filter(([name]) => name.includes("pi_executable")),
+    ).toEqual([["preview_pi_executable_status"]]);
   });
 });

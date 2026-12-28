@@ -48,7 +48,21 @@ export function parsePiObservationStatus(raw: unknown): Status | null {
 }
 
 type Action = "observe" | "status" | "revoke";
-function invokeAction(action: Action): Promise<unknown> {
+type ObservationProvider = "pi" | "opencode";
+function invokeAction(
+  provider: ObservationProvider,
+  action: Action,
+): Promise<unknown> {
+  if (provider === "opencode") {
+    switch (action) {
+      case "observe":
+        return invoke<unknown>("preview_observe_opencode_executable");
+      case "status":
+        return invoke<unknown>("preview_opencode_executable_status");
+      case "revoke":
+        return invoke<unknown>("preview_revoke_opencode_executable");
+    }
+  }
   switch (action) {
     case "observe":
       return invoke<unknown>("preview_observe_pi_executable");
@@ -59,30 +73,59 @@ function invokeAction(action: Action): Promise<unknown> {
   }
 }
 
-export function PiObservationPanel() {
+const labels = {
+  pi: {
+    checking: "Checking Pi observation…",
+    unavailable: "Pi observation unavailable",
+    observed: "Candidate executable observed",
+    empty: "No candidate executable observed",
+    prepare: "Prepare local context, then refresh Pi observation",
+    help: "Observe a candidate in the native picker only. This does not verify Pi, connect a provider, or authorize execution.",
+    select: "Select executable",
+    revoke: "Revoke Pi observation",
+    refresh: "Refresh Pi observation",
+  },
+  opencode: {
+    checking: "Checking OpenCode observation…",
+    unavailable: "OpenCode observation unavailable",
+    observed: "OpenCode candidate executable observed",
+    empty: "No OpenCode candidate executable observed",
+    prepare: "Prepare local context, then refresh OpenCode observation",
+    help: "Observe an OpenCode candidate in the native picker only. This does not verify OpenCode, connect a provider, authorize execution, or change the existing Core adapter.",
+    select: "Select OpenCode executable",
+    revoke: "Revoke OpenCode observation",
+    refresh: "Refresh OpenCode observation",
+  },
+} as const;
+
+function ObservationPanel({ provider }: { provider: ObservationProvider }) {
+  const label = labels[provider];
   const t = useT();
   const [status, setStatus] = useState<Status | null>(null);
   const [busy, setBusy] = useState(false);
   const request = useRef({ generation: 0, busy: false });
-  const run = useCallback(async (action: Action) => {
-    if (request.current.busy) return;
-    request.current.busy = true;
-    const generation = ++request.current.generation;
-    setBusy(true);
-    setStatus(null);
-    try {
-      const result = await invokeAction(action);
-      if (request.current.generation === generation)
-        setStatus(parsePiObservationStatus(result));
-    } catch {
-      if (request.current.generation === generation) setStatus(null);
-    } finally {
-      if (request.current.generation === generation) {
-        request.current.busy = false;
-        setBusy(false);
+  const run = useCallback(
+    async (action: Action) => {
+      if (request.current.busy) return;
+      request.current.busy = true;
+      const generation = ++request.current.generation;
+      setBusy(true);
+      setStatus(null);
+      try {
+        const result = await invokeAction(provider, action);
+        if (request.current.generation === generation)
+          setStatus(parsePiObservationStatus(result));
+      } catch {
+        if (request.current.generation === generation) setStatus(null);
+      } finally {
+        if (request.current.generation === generation) {
+          request.current.busy = false;
+          setBusy(false);
+        }
       }
-    }
-  }, []);
+    },
+    [provider],
+  );
   useEffect(() => {
     void run("status");
     const refresh = () => {
@@ -109,27 +152,23 @@ export function PiObservationPanel() {
     <div className="space-y-2 rounded-lg border p-3">
       <p className="text-xs font-medium" role="status">
         {busy
-          ? t("Checking Pi observation…")
+          ? t(label.checking)
           : !status
-            ? t("Pi observation unavailable")
+            ? t(label.unavailable)
             : status.observed
-              ? t("Candidate executable observed")
+              ? t(label.observed)
               : status.contextPrepared
-                ? t("No candidate executable observed")
-                : t("Prepare local context, then refresh Pi observation")}
+                ? t(label.empty)
+                : t(label.prepare)}
       </p>
-      <p className="text-xs text-muted-foreground">
-        {t(
-          "Observe a candidate in the native picker only. This does not verify Pi, connect a provider, or authorize execution.",
-        )}
-      </p>
+      <p className="text-xs text-muted-foreground">{t(label.help)}</p>
       <div className="flex flex-wrap gap-2">
         <Button
           size="sm"
           disabled={busy || !status?.contextPrepared || status.observed}
           onClick={() => void run("observe")}
         >
-          {t("Select executable")}
+          {t(label.select)}
         </Button>
         <Button
           size="sm"
@@ -137,7 +176,7 @@ export function PiObservationPanel() {
           disabled={busy}
           onClick={() => void run("revoke")}
         >
-          {t("Revoke Pi observation")}
+          {t(label.revoke)}
         </Button>
         <Button
           size="sm"
@@ -145,9 +184,16 @@ export function PiObservationPanel() {
           disabled={busy}
           onClick={() => void run("status")}
         >
-          {t("Refresh Pi observation")}
+          {t(label.refresh)}
         </Button>
       </div>
     </div>
   );
+}
+
+export function PiObservationPanel() {
+  return <ObservationPanel provider="pi" />;
+}
+export function OpenCodeObservationPanel() {
+  return <ObservationPanel provider="opencode" />;
 }

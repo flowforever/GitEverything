@@ -1,6 +1,9 @@
 import { Button } from "@/components/ui/button";
 import { useT } from "@/lib/i18n/runtime";
-import { PiObservationPanel } from "./PiObservationPanel";
+import {
+  OpenCodeObservationPanel,
+  PiObservationPanel,
+} from "./PiObservationPanel";
 
 // Only currently representable native statuses are accepted. An unknown
 // host revision, duplicate row, extra field, cached failure or apparent
@@ -109,6 +112,7 @@ export function CuratedHarnessPanel({
               "Existing OpenCode integration remains available from AI settings when configured.",
             )}
           </p>
+          {previewObservation && opencode && <OpenCodeObservationPanel />}
         </div>
         {onOpenAiSettings && (
           <Button

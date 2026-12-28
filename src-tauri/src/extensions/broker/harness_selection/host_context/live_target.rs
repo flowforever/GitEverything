@@ -178,7 +178,7 @@ impl HostContexts{
         let mut s=self.state.lock().map_err(|_|"native context unavailable")?;
         if s.window!=Some(window){return Err("native window stale")}
         if s.live.pending.is_some_and(|p|p.expires<=now){s.live.pending=None;}
-        if s.live.active.as_ref().is_some_and(|p|p.expires<=now){s.live.active=None;s.pi=super::pi_selection::PiState::default();}
+        if s.live.active.as_ref().is_some_and(|p|p.expires<=now){s.live.active=None;s.observations=super::pi_selection::ObservationSlots::default();}
         if s.live.pending.is_some()||s.live.active.is_some(){return Err("revoke the current native context first")}
         let request=Request{window,nonce:Uuid::new_v4(),expires:now.checked_add(PICK_TTL).ok_or("native context deadline unavailable")?};
         s.live.pending=Some(request);Ok(request)
@@ -201,7 +201,7 @@ impl HostContexts{
         let context=VerifiedContext::verified(target.repository.to_string(),Some(target.worktree.to_string()),None,
             target.head.clone(),target.head.clone(),generation).map_err(|_|"native immutable context unavailable")?;
         s.live.pending=None;
-        s.pi=super::pi_selection::PiState::default();
+        s.observations=super::pi_selection::ObservationSlots::default();
         s.live.active=Some(Active{window:r.window,generation,session:Uuid::new_v4(),context,target:Arc::new(target),expires:expiry,
             retired:Arc::new(AtomicBool::new(false))});
         Ok(ContextStatus::prepared(expiry,now))
@@ -209,7 +209,7 @@ impl HostContexts{
     pub(super) fn revoke_live(&self,window:WindowGeneration)->Result<()>{
         let mut s=self.state.lock().map_err(|_|"native context unavailable")?;
         if s.window!=Some(window){return Err("native window stale")}
-        s.live=LiveState::default();s.pi=super::pi_selection::PiState::default();Ok(())
+        s.live=LiveState::default();s.observations=super::pi_selection::ObservationSlots::default();Ok(())
     }
     // The native window owns this one-generation observation, not an IPC
     // argument, a provider account or a path from renderer. The actual
@@ -218,7 +218,7 @@ impl HostContexts{
         let mut s=self.state.lock().map_err(|_|"native context unavailable")?;
         if s.window!=Some(window){return Err("native window stale")}
         let Some(a)=s.live.active.as_ref()else{return Ok(None)};
-        if a.expires<=now{s.live.active=None;s.pi=super::pi_selection::PiState::default();return Ok(None)}
+        if a.expires<=now{s.live.active=None;s.observations=super::pi_selection::ObservationSlots::default();return Ok(None)}
         if a.window!=window{return Err("native window stale")}
         Ok(Some(PreparedObservation{window,generation:a.generation,session:a.session,context:a.context.clone(),
             target:Arc::clone(&a.target),expires:a.expires,retired:Arc::clone(&a.retired)}))
@@ -232,7 +232,7 @@ impl HostContexts{
         if s.window!=Some(observation.window){return Err("native window stale")}
         let Some(a)=s.live.active.as_ref().filter(|a|observation.matches(a))else{return Ok(ContextStatus::none())};
         if !proved||!observation.live(now)||a.expires.saturating_duration_since(now).as_secs()==0{
-            s.live.active=None;s.pi=super::pi_selection::PiState::default();return Ok(ContextStatus::none())
+            s.live.active=None;s.observations=super::pi_selection::ObservationSlots::default();return Ok(ContextStatus::none())
         }
         Ok(ContextStatus::prepared(a.expires,now))
     }
@@ -245,7 +245,7 @@ impl HostContexts{
         if s.window!=Some(w){return Err("native window stale")}
         let Some(a)=s.live.active.as_ref().filter(|a|observed.matches(a))else{return Ok(false)};
         if !proved||!observed.live(now)||a.expires.saturating_duration_since(now).as_secs()==0{
-            s.live.active=None;s.pi=super::pi_selection::PiState::default();return Ok(false)
+            s.live.active=None;s.observations=super::pi_selection::ObservationSlots::default();return Ok(false)
         }
         Ok(true)
     }

@@ -1,7 +1,20 @@
-//! Metadata-only native observation of a candidate for the reserved Pi row.
-//! It is not a PackageIdentity, verified Pi installation, Node closure or grant.
+//! Metadata-only native observation of a candidate in a reserved Harness row.
+//! It is not a PackageIdentity, verified provider installation, closure or grant.
 use super::*;
 
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+pub(super) enum ObservationProvider{Pi,OpenCode}
+impl ObservationProvider{
+    pub(super) fn picker_title(self)->&'static str{match self{Self::Pi=>"Select candidate Pi executable",Self::OpenCode=>"Select candidate OpenCode executable"}}
+    fn name(self)->&'static str{match self{Self::Pi=>"Pi",Self::OpenCode=>"OpenCode"}}
+}
+// Private typed provider slots; providers are chosen by native command, not IPC input.
+#[derive(Default)]
+pub(super) struct ProviderSlots<T>{pi:T,opencode:T}
+impl<T> ProviderSlots<T>{
+    pub(super) fn get(&self,p:ObservationProvider)->&T{match p{ObservationProvider::Pi=>&self.pi,ObservationProvider::OpenCode=>&self.opencode}}
+    pub(super) fn get_mut(&mut self,p:ObservationProvider)->&mut T{match p{ObservationProvider::Pi=>&mut self.pi,ObservationProvider::OpenCode=>&mut self.opencode}}
+}
 #[derive(Clone,Copy,PartialEq,Eq)]
 pub(super) struct ObservedIdentity{id:Uuid,sha:[u8;32],stamp:Stamp}
 impl ObservedIdentity{
@@ -48,13 +61,15 @@ impl ObservedExecutable{
     }
     // Display only in the native second confirmation; never returned as a
     // renderer status or logged. Refuse control/bidi/ambiguous path spelling.
-    pub(super) fn native_confirmation(&self)->Result<String>{
+    pub(super) fn native_confirmation(&self,provider:ObservationProvider)->Result<String>{
         let path=self.parent.path().join(&self.name);
         let path=path.to_str().filter(|s|!s.is_empty()&&s.len()<=1024&&s.chars().all(|c|
             !c.is_control()&&!matches!(c,'\u{061c}'|'\u{200e}'|'\u{200f}'|'\u{202a}'..='\u{202e}'|'\u{2066}'..='\u{2069}')))
             .ok_or(Error::InvalidSelection)?;
         let hash=self.identity.sha.iter().map(|b|format!("{b:02x}")).collect::<String>();
-        Ok(format!("Observe this candidate for Pi Agent preview?\n\nSelected file: {path}\nBytes: {}\nSHA-256: {hash}\n\nThis reads local executable metadata only. It does not verify that this file is Pi, its interpreter or Node dependencies, or a provider account. No process will be launched, no connection or data access granted, and no permission persists.",self.identity.stamp.bytes))
+        let name=provider.name();
+        let (title,dependencies)=match provider{ObservationProvider::Pi=>("Pi Agent","Node dependencies"),ObservationProvider::OpenCode=>("OpenCode","runtime dependencies")};
+        Ok(format!("Observe this candidate for {title} preview?\n\nSelected file: {path}\nBytes: {}\nSHA-256: {hash}\n\nThis reads local executable metadata only. It does not verify that this file is {name}, its interpreter or {dependencies}, or a provider account. No process will be launched, no connection or data access granted, and no permission persists.",self.identity.stamp.bytes))
     }
 }
 
@@ -70,9 +85,20 @@ mod tests{
     fn pi_observation_exact_held_bytes_no_package_or_provider_identity(){
         let (_tmp,path)=fixture();let mut observed=ObservedExecutable::capture(&path).unwrap();
         assert!(observed.identity().valid());assert!(observed.recheck().is_ok());
-        let text=observed.native_confirmation().unwrap();assert!(text.contains("does not verify that this file is Pi"));
+        let text=observed.native_confirmation(ObservationProvider::Pi).unwrap();assert!(text.contains("does not verify that this file is Pi"));
         assert!(text.contains("No process will be launched"));
+        let open=observed.native_confirmation(ObservationProvider::OpenCode).unwrap();assert!(open.contains("does not verify that this file is OpenCode")&&!open.contains("file is Pi"));
+        assert_eq!(ObservationProvider::OpenCode.picker_title(),"Select candidate OpenCode executable");
+        assert_eq!(external_adapter_readiness(Provider::OpenCode),ExternalReadiness::NativeSelectionUnavailable);
         assert_eq!(external_adapter_readiness(Provider::Pi),ExternalReadiness::NativeSelectionUnavailable);
+    }
+    #[test]
+    fn opencode_observation_provider_slots_never_alias(){
+        let mut slots=ProviderSlots::<Option<ObservedIdentity>>::default();
+        let (_tmp,path)=fixture();let pi=ObservedExecutable::capture(&path).unwrap().identity();let open=ObservedExecutable::capture(&path).unwrap().identity();
+        assert!(pi!=open);*slots.get_mut(ObservationProvider::Pi)=Some(pi);assert!(slots.get(ObservationProvider::OpenCode).is_none());
+        *slots.get_mut(ObservationProvider::OpenCode)=Some(open);assert!(slots.get(ObservationProvider::Pi)==&Some(pi));
+        *slots.get_mut(ObservationProvider::OpenCode)=None;assert!(slots.get(ObservationProvider::Pi)==&Some(pi));
     }
     #[test]
     fn pi_observation_same_bytes_replacement_and_tamper_retire_permanently(){

@@ -107,6 +107,13 @@ rechecks the exact candidate and checkout. **Revoke Pi observation** removes
 that observation. No process, provider or permission is enabled. This section
 applies to the isolated Preview, not to the stable version.
 
+In the OpenCode row, **Refresh OpenCode observation**, **Select OpenCode executable**
+and **Revoke OpenCode observation** provide the same metadata-only Preview
+flow. The native **Observe only** confirmation is independent of Pi; revoking
+one does not revoke the other. No Provider verification, connection or run
+is authorized, and the existing Core OpenCode integration and AI Settings
+remain unchanged.
+
 ## Browser Integration
 
 On macOS and Windows, choose **Settings → Browser Integration → Install** for

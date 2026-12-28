@@ -103,6 +103,11 @@ Pi 或其 Node 依赖。刷新会重新验证候选文件和 Checkout，**撤销
 本次观察，不会启动进程、连接 Provider 或开启任何权限。
 此说明仅适用于独立 Preview，不代表正式版本。
 
+OpenCode 行同样提供 **刷新 OpenCode 观察状态**、**选择 OpenCode 可执行文件** 和
+**撤销 OpenCode 观察**。两者的原生确认和观察状态彼此独立，撤销一个不影响另一个。
+仅观察候选文件元数据，不验证 Provider、建立连接或授权执行；现有 OpenCode Core
+集成和 AI 设置不变。
+
 ## 浏览器集成
 
 macOS 和 Windows 用户可在 **设置 → 浏览器集成** 为 Chrome 或 Edge 点击
