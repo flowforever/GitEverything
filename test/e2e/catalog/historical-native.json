@@ -666,6 +666,43 @@
           "sourceTree": "8431d3e801c27ca3b58012f08c8cfb894942245a"
         }
       ]
+    },
+    {
+      "id": "GE-NAT-007",
+      "platform": "linux",
+      "conclusion": "passed",
+      "scope": "historical-native-instrumented-functional",
+      "baselineSha": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+      "baselineTree": "bdaa0a50a89c8b4f76e02c0655bef056438c1043",
+      "policy": "native-frozen-linux-diagnostics-v1",
+      "runId": 52158014488,
+      "runAttempt": 1,
+      "testedSourceSha": "afb33733617b4882c2f7e4a56e6ad11776d0f712",
+      "testedTree": "0832e014f262a0bb16b4804b9485216242bfce6d",
+      "proofFile": "test/e2e/catalog/historical-native-diagnostics-proof.json",
+      "proofSha256": "1162944ebf01686c661c47b02a93e57ecca27ee83b416f8b0b0b307a9573d1f6",
+      "sourceRuns": [
+        {
+          "runId": 52113413746,
+          "runAttempt": 1,
+          "jobId": 161141643071,
+          "artifactId": 17978365468,
+          "size": 180538,
+          "sha256": "be5acaa7773b129355cf30fc2704a369efd91bd045337c8da25a1234d669d779",
+          "sourceSha": "edf4e6300d27e44cb114235b9b1c8c244c596a01",
+          "sourceTree": "6241a5b773eac06eed6c8af057de7a0e91a7e32b"
+        },
+        {
+          "runId": 52158014488,
+          "runAttempt": 1,
+          "jobId": 161284294598,
+          "artifactId": 17995780226,
+          "size": 182408,
+          "sha256": "f7e77ba925896f4848f65208b36cd1c270107cb0fb1a4bc58c0a4fea347346ef",
+          "sourceSha": "afb33733617b4882c2f7e4a56e6ad11776d0f712",
+          "sourceTree": "0832e014f262a0bb16b4804b9485216242bfce6d"
+        }
+      ]
     }
   ]
 }

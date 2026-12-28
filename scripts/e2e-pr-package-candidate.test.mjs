@@ -131,3 +131,13 @@ test("post362 evidence route selects only exact branch/base and same repository 
  const other=structuredClone(e);other.pull_request.head.repo.id=123;assert.throws(()=>reuseSelected(ctx,other));
  const old=structuredClone(e);old.pull_request.head.ref="test/other";assert.equal(reuseSelected(ctx,old),false);
 });
+
+
+test("post363 maintenance route requires exact branch/base and same repository PR event",()=>{
+ const base="fbfb7e081b4f180fd20bb7cbbcc634606b1d193e",branch="test/e2e-historical-diagnostics-restart-maintenance",ctx={...context(),prNumber:999,baseSha:base};
+ const e={number:999,pull_request:{base:{sha:base,ref:"master",repo},head:{sha:ctx.headSha,ref:branch,repo}}};
+ for(const slot of ["linux","windows","macos"])assert.equal(reuseSelected({...ctx,job:`packaged-${slot}`},e),true);
+ assert.throws(()=>reuseSelected({...ctx,baseSha:a},e));assert.throws(()=>reuseSelected({...ctx,prNumber:998},e));assert.throws(()=>reuseSelected({...ctx,job:"packaged-other"},e));
+ const other=structuredClone(e);other.pull_request.head.repo.id=123;assert.throws(()=>reuseSelected(ctx,other));
+ const old=structuredClone(e);old.pull_request.head.ref="test/other";assert.equal(reuseSelected(ctx,old),false);
+});

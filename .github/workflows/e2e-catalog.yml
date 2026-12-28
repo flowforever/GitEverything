@@ -56,6 +56,10 @@ jobs:
       - run: python3 -B scripts/e2e-historical-359-additional-layers-audit.test.py
       - run: python3 -B scripts/e2e-historical-agent-progress-contract-audit.test.py
       - run: python3 -B scripts/e2e-post362-preview-no-build.test.py
+      - run: python3 -B scripts/e2e-historical-native-diagnostics-audit.test.py
+      - run: python3 -B scripts/e2e-signed-open-restart-historical.test.py
+      - run: python3 -B scripts/e2e-post363-scope.test.py
+      - run: node --test scripts/e2e-renderer-evidence.test.mjs
       - run: python3 -B scripts/e2e-signed-macos-delivery-historical.test.py
       - run: node scripts/e2e-signed-core-readiness.mjs
       - run: node scripts/e2e-historical-admissions.mjs

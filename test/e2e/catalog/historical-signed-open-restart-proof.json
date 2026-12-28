@@ -1,0 +1,30 @@
+{
+  "attempt": 1,
+  "caseAdmitted": false,
+  "eligible": [
+    {
+      "actualNativeQuits": 2,
+      "actualOpenUserEntry": true,
+      "actualRepositorySelections": 2,
+      "automaticTabRestoreClaim": false,
+      "axObservations": 30,
+      "coreId": "core-open-restart-identity",
+      "duplicateRejected": true,
+      "exactGitUnchanged": true,
+      "markers": [
+        "actual signed package GUI creates and opens exact previously unregistered checkout",
+        "actual signed package clean restart reopens exact persisted checkout in new owned process"
+      ],
+      "platform": "linux",
+      "renderedAXObservations": 29,
+      "startupPrepaintAXOnly": 1
+    }
+  ],
+  "functionalCoverageSeparate": true,
+  "policy": "signed-open-restart-linux-historical-v1",
+  "run": 52250931343,
+  "scope": "exact signed Linux core-open-restart-identity candidate only",
+  "signedCoreDenominator": 27,
+  "source": "8b16d732dda3f451af3515d6e32c820e8d59bbe7",
+  "tree": "3042f31d938a3ebc3e2cd6f439d394413d88dc58"
+}

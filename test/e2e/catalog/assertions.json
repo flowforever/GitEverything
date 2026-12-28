@@ -1015,6 +1015,14 @@
         {
           "path": "src/test/watch-pr-heads.test.tsx",
           "title": "a first tips read that rejects fires nothing and reads once per poll"
+        },
+        {
+          "path": "src/test/diff-prebuilt-rows.test.tsx",
+          "title": "keeps the multi-select table mounted but removes every add-widget affordance during a held comparison"
+        },
+        {
+          "path": "src/test/pr-continuous-widget.test.tsx",
+          "title": "gives a simultaneously mounted second file its own patch and old-side composer"
         }
       ]
     },
@@ -1058,7 +1066,7 @@
         },
         {
           "path": "src/test/issue-picker-status.test.tsx",
-          "title": "pending reads say Loading…, never No matching issues."
+          "title": "pending reads say Loading\u2026, never No matching issues."
         },
         {
           "path": "src/test/issue-picker-status.test.tsx",

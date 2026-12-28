@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import path from "node:path";
-import {ROOT,BASELINE,NATIVE_IDS,NATIVE_TWO_CELLS,DESKTOP_CELLS,SIGNED_CORE_PLATFORMS,SIGNED_CELL_PROOFS,signedAdmissionPolicy,signedProof,proof,expectedRecord,verifyHistoricalNative,verifyHistoricalSigned} from "./e2e-historical-admissions.mjs";
+import {ROOT,BASELINE,NATIVE_IDS,NATIVE_TWO_CELLS,NATIVE_DIAGNOSTICS_CELL,SIGNED_RESTART,signedRestartProof,expectedDiagnostics,DESKTOP_CELLS,SIGNED_CORE_PLATFORMS,SIGNED_CELL_PROOFS,signedAdmissionPolicy,signedProof,proof,expectedRecord,verifyHistoricalNative,verifyHistoricalSigned} from "./e2e-historical-admissions.mjs";
 import {blankCatalog,validate} from "./e2e-signed-core-readiness.mjs";
 const blank=()=>({schemaVersion:1,scope:"historical-native-instrumented-functional",baseline:BASELINE,canonicalNativeDenominator:96,canonicalBaselineGateChanged:false,verifiedResults:[]});
 test("fixed manifests are candidate receipts, not admissions",()=>{
@@ -68,13 +68,13 @@ test("exact Linux MR local and clipboard union add only two separate historical 
  const ledger=JSON.parse(readFileSync(path.join(ROOT,"test/e2e/catalog/historical-native.json")));
  const rows=ledger.verifiedResults.filter(r=>["native-frozen-historical-mr-local-v1","historical-clipboard-union-v1"].includes(r.policy));assert.equal(rows.length,2);
  for(const r of rows){assert.deepEqual(r,expectedRecord("native",r.id,"linux"));for(const p of ["windows","macos"])assert.throws(()=>expectedRecord("native",r.id,p));}
- const all=verifyHistoricalNative(ledger);assert.equal(all.verifiedHistorical,27);assert.equal(all.canonicalNativeDenominator,96);assert.equal(all.canonicalBaselineGateChanged,false);
+ const all=verifyHistoricalNative(ledger);assert.equal(all.verifiedHistorical,28);assert.equal(all.canonicalNativeDenominator,96);assert.equal(all.canonicalBaselineGateChanged,false);
  const bad=structuredClone(ledger);bad.verifiedResults.find(r=>r.id==="GE-MY-006").runId=1;assert.throws(()=>verifyHistoricalNative(bad));
 });
 
 test("one additional signed Linux portable row preserves exact Windows install and rejects cross-platform scope",()=>{
  const id="delivery-install-launch-remove",b=JSON.parse(readFileSync(path.join(ROOT,"test/e2e/catalog/signed-core.json")));
- const c=b.cells.find(x=>x.id===id);assert.equal(validate(b).verified,12);assert.equal(validate(b).required,27);assert.equal(validate(b).complete,false);
+ const c=b.cells.find(x=>x.id===id);assert.equal(validate(b).verified,13);assert.equal(validate(b).required,27);assert.equal(validate(b).complete,false);
  assert.equal(signedProof(id).caseAdmitted,false);assert.equal(c.admissionPolicy,"signed-portable-linux-macos-and-prior-windows-v1");
  assert.deepEqual(c.verifiedResults,[expectedRecord("signed",id,"windows"),expectedRecord("signed",id,"linux"),expectedRecord("signed",id,"macos")]);
  assert.equal(c.verifiedResults[0].policy,"signed-prior-delivery-v1");
@@ -98,18 +98,35 @@ test("five v3 historical native cells require the exact whole source union",()=>
  const rows=ledger.verifiedResults.filter(r=>r.policy==="native-frozen-git-worktree-v3");assert.equal(rows.length,5);
  for(const r of rows){assert.deepEqual(r,expectedRecord("native",r.id,r.platform));assert.ok(r.sourceRuns.length>0);}
  for(const mutate of [r=>r.sourceRuns.pop(),r=>r.runId=2,r=>r.proofSha256="0".repeat(64),r=>r.platform="unknown"]){const q=structuredClone(ledger);mutate(q.verifiedResults.find(r=>r.policy==="native-frozen-git-worktree-v3"));assert.throws(()=>verifyHistoricalNative(q));}
- assert.equal(verifyHistoricalNative(ledger).verifiedHistorical,27);assert.throws(()=>expectedRecord("native","GE-REP-002","macos"));
+ assert.equal(verifyHistoricalNative(ledger).verifiedHistorical,28);assert.throws(()=>expectedRecord("native","GE-REP-002","macos"));
 });
 
 
 test("two exact live-reviewed historical native rows only; no cross-platform or physical admission",()=>{
  const ledger=JSON.parse(readFileSync(path.join(ROOT,"test/e2e/catalog/historical-native.json")));
- const added=ledger.verifiedResults.slice(-2);
+ const added=ledger.verifiedResults.slice(-3,-1);
  assert.deepEqual(added.map(x=>[x.id,x.platform]),NATIVE_TWO_CELLS);
  for(const r of added){assert.deepEqual(r,expectedRecord("native",r.id,r.platform));assert.throws(()=>expectedRecord("native",r.id,r.platform==="macos"?"windows":"macos"));assert.throws(()=>expectedRecord("native",r.id,r.platform,path.join(ROOT,"missing-proof-test-only")));}
- assert.equal(verifyHistoricalNative(ledger).verifiedHistorical,27);assert.equal(verifyHistoricalNative(ledger).canonicalBaselineGateChanged,false);
+ assert.equal(verifyHistoricalNative(ledger).verifiedHistorical,28);assert.equal(verifyHistoricalNative(ledger).canonicalBaselineGateChanged,false);
  for(const mut of [r=>r.sourceRuns.pop(),r=>r.platform="linux",r=>r.proofSha256="0".repeat(64),r=>r.testedSourceSha="0".repeat(40),r=>r.runId=1,r=>r.physicalTrackpadVerified=true,r=>r.conclusion="failed"]){
-   const q=structuredClone(ledger);mut(q.verifiedResults.at(-2));assert.throws(()=>verifyHistoricalNative(q));
+   const q=structuredClone(ledger);mut(q.verifiedResults.at(-3));assert.throws(()=>verifyHistoricalNative(q));
  }
  assert.throws(()=>expectedRecord("native","GE-DIF-013","linux"));
+});
+
+test("separate exact NAT007 diagnostic union and signed Linux restart; no canonical or foreign-platform promotion",()=>{
+ const native=JSON.parse(readFileSync(path.join(ROOT,"test/e2e/catalog/historical-native.json"))),signed=JSON.parse(readFileSync(path.join(ROOT,"test/e2e/catalog/signed-core.json")));
+ const row=native.verifiedResults.at(-1),cell=signed.cells.find(x=>x.id===SIGNED_RESTART.id);
+ assert.deepEqual([row.id,row.platform],NATIVE_DIAGNOSTICS_CELL);assert.deepEqual(row,expectedDiagnostics());
+ assert.equal(row.sourceRuns.length,2);assert.equal(row.proofSha256,"1162944ebf01686c661c47b02a93e57ecca27ee83b416f8b0b0b307a9573d1f6");
+ assert.deepEqual(cell.verifiedResults,[expectedRecord("signed",SIGNED_RESTART.id,"linux")]);assert.equal(cell.admissionPolicy,SIGNED_RESTART.policy);
+ assert.equal(signedRestartProof().caseAdmitted,false);assert.equal(signedRestartProof().eligible[0].automaticTabRestoreClaim,false);
+ assert.equal(verifyHistoricalNative(native).verifiedHistorical,28);assert.equal(validate(signed).verified,13);
+ for(const p of ["windows","macos"]){assert.throws(()=>expectedRecord("native","GE-NAT-007",p));assert.throws(()=>expectedRecord("signed",SIGNED_RESTART.id,p));}
+ for(const mut of [r=>r.sourceRuns.pop(),r=>r.sourceRuns.reverse(),r=>r.sourceRuns[0].artifactId=1,r=>r.physicalHardware=true,r=>r.proofSha256="0".repeat(64)]){
+  const x=structuredClone(native);mut(x.verifiedResults.at(-1));assert.throws(()=>verifyHistoricalNative(x));
+ }
+ for(const mut of [r=>r.platform="windows",r=>r.runAttempt=2,r=>r.proofSha256="0".repeat(64),r=>r.canonicalNative=true]){
+  const x=structuredClone(signed);mut(x.cells.find(c=>c.id===SIGNED_RESTART.id).verifiedResults[0]);assert.throws(()=>validate(x));
+ }
 });

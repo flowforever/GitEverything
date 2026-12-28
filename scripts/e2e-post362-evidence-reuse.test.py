@@ -1,5 +1,12 @@
 import copy,importlib.util,json,os,pathlib,re,subprocess,tempfile,unittest
 spec=importlib.util.spec_from_file_location('post362',pathlib.Path(__file__).with_name('e2e-post362-evidence-reuse.py'));m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
+# The prior scope is immutable; test its actual historical reviewed workflow
+# even when a later independently pinned evidence branch adds another guard.
+MERGED='fbfb7e081b4f180fd20bb7cbbcc634606b1d193e'
+MERGED_TREE='dc64ebc7c64ddebf52e99417c72a8111e4c700fc'
+def historical_workflow():
+    if m.text('rev-parse',MERGED+'^{tree}')!=MERGED_TREE:raise ValueError('wrong exact post362 historical tree')
+    return m.git('show',MERGED+':'+m.WORKFLOW).decode()
 class StrictPost362(unittest.TestCase):
     def test_exact_twenty_four_paths_and_eleven_historical_blobs(self):
         paths=m.REUSE_PATHS|set(m.PROOF_PINS);self.assertEqual(len(paths),27);m.verify_scope_delta(paths,m.PROOF_PINS)
@@ -20,7 +27,7 @@ class StrictPost362(unittest.TestCase):
             with self.assertRaises(ValueError):m.check_current({**now,key:val},'proof_scope')
         m.validate_pinfile()
     def test_actual_native_recipe_unchanged_except_narrow_gate(self):
-        base=m.git('show',m.BASE+':'+m.WORKFLOW).decode();current=pathlib.Path(m.WORKFLOW).read_text();pins=m.old.pins()
+        base=m.git('show',m.BASE+':'+m.WORKFLOW).decode();current=historical_workflow();pins=m.old.pins()
         for slot in m.old.SLOTS:
             before=m.m.native_job_section(base,slot);after=m.m.native_job_section(current,slot)
             self.assertEqual(before.count(m.old.NATIVE_GATE_362),1);self.assertEqual(after.count(m.NATIVE_GATE),1)
@@ -29,7 +36,7 @@ class StrictPost362(unittest.TestCase):
             for broken in (after.replace(m.NATIVE_DENY_STEP,b''),after.replace(m.NATIVE_GATE,m.old.NATIVE_GATE_362),after.replace(b'run: exit 1',b'run: exit 0')):
                 with self.assertRaises(ValueError):m.normalize_native_recipe(before,broken)
     def test_historical_branch_never_reaches_installer_builder_even_if_route_wrong(self):
-        workflow=pathlib.Path(m.WORKFLOW).read_text()
+        workflow=historical_workflow()
         # Each package fallback has both a route-independent exact branch
         # denial in its condition and a second shell refusal immediately
         # before the application installer command. Normal branches retain

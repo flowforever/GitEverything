@@ -218,8 +218,24 @@
         "real-user-entry-exact-checkout",
         "restart-restores-exact-checkout-no-duplicate-instance"
       ],
-      "admissionPolicy": "not-implemented",
-      "verifiedResults": []
+      "admissionPolicy": "signed-open-restart-linux-historical-v1",
+      "verifiedResults": [
+        {
+          "id": "core-open-restart-identity",
+          "platform": "linux",
+          "conclusion": "passed",
+          "scope": "signed-production-critical-delivery",
+          "baselineSha": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+          "baselineTree": "bdaa0a50a89c8b4f76e02c0655bef056438c1043",
+          "policy": "signed-open-restart-linux-historical-v1",
+          "runId": 52250931343,
+          "runAttempt": 1,
+          "testedSourceSha": "8b16d732dda3f451af3515d6e32c820e8d59bbe7",
+          "testedTree": "3042f31d938a3ebc3e2cd6f439d394413d88dc58",
+          "proofFile": "test/e2e/catalog/historical-signed-open-restart-proof.json",
+          "proofSha256": "e8eabb8e6d2e5e054e39566961baa382bd369281a4ed63cca0e6eda5ad487f9d"
+        }
+      ]
     },
     {
       "id": "core-git-index-commit",
