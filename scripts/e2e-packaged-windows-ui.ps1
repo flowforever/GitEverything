@@ -1,21 +1,21 @@
 # External UI Automation against exact published signed NSIS install ONLY.
 # Test profile and registry are preflight absent on disposable hosted runner.
 $ErrorActionPreference='Stop'
-if ($env:GITHUB_ACTIONS -cne 'true' -or $env:RUNNER_ENVIRONMENT -cne 'github-hosted' -or $env:RUNNER_OS -cne 'Windows' -or $env:GE_SIGNED_NATIVE_UI -cne 'global-app') { throw 'Hosted signed external Windows fixture only' }
+if ($env:GITHUB_ACTIONS -cne 'true' -or $env:RUNNER_ENVIRONMENT -cne 'github-hosted' -or $env:RUNNER_OS -cne 'Windows' -or ($env:GE_SIGNED_NATIVE_UI -cne 'global-app' -and $env:GE_SIGNED_NATIVE_UI -cne 'core-open-restart')) { throw 'Hosted signed external Windows fixture only' }
 python -B scripts/e2e-packaged-external-native-proof.py windows
 if ($LASTEXITCODE -ne 0) { throw 'Exact signed input proof failed' }
 $out=[IO.Path]::GetFullPath($env:GE_E2E_OUTPUT_DIR)
 $temp=[IO.Path]::GetFullPath($env:RUNNER_TEMP)
 $root=Join-Path $temp ('ge-signed-win-ui-'+[Guid]::NewGuid().ToString('n'))
-if ($root.Contains(' ') -or (Test-Path -LiteralPath $root)) { throw 'NSIS needs fresh no-space fixture path' }
+if ($root.Contains(' ') -or (Test-Path -LiteralPath $root) -or (Get-Item -LiteralPath $root -Force -ErrorAction SilentlyContinue)) { throw 'NSIS needs fresh no-space fixture path' }
 $install=Join-Path $root 'installed'
 $binary=Join-Path $install 'gitdesktop-flowforever.exe'
 $uninstaller=Join-Path $install 'uninstall.exe'
 $repo=Join-Path $root 'FixtureRepo'
 $profile=Join-Path ([Environment]::GetFolderPath('ApplicationData')) 'io.github.flowforever.gitdesktop'
 $verbs=@('Registry::HKEY_CURRENT_USER\Software\Classes\Directory\shell\GitEverything.OpenFolder','Registry::HKEY_LOCAL_MACHINE\Software\Classes\Directory\shell\GitEverything.OpenFolder')
-if ((Test-Path -LiteralPath $profile) -or @($verbs | Where-Object { Test-Path -LiteralPath $_ }).Count -ne 0 -or (Get-Process -Name gitdesktop-flowforever -ErrorAction SilentlyContinue)) { throw 'Existing profile/installation; refuse access' }
-foreach ($name in @('GH_TOKEN','GITHUB_TOKEN','GITLAB_TOKEN','GLAB_TOKEN','GH_HOST','GL_HOST','GIT_DIR','GIT_WORK_TREE','GIT_COMMON_DIR','GIT_INDEX_FILE','GIT_OBJECT_DIRECTORY','GIT_ALTERNATE_OBJECT_DIRECTORIES')) { Remove-Item -LiteralPath ('Env:'+$name) -ErrorAction SilentlyContinue }
+if ((Test-Path -LiteralPath $profile) -or (Get-Item -LiteralPath $profile -Force -ErrorAction SilentlyContinue) -or @($verbs | Where-Object { Test-Path -LiteralPath $_ }).Count -ne 0 -or (Get-Process -Name gitdesktop-flowforever -ErrorAction SilentlyContinue)) { throw 'Existing profile/installation; refuse access' }
+foreach ($name in @('GH_TOKEN','GITHUB_TOKEN','GITLAB_TOKEN','GLAB_TOKEN','GH_HOST','GL_HOST','OPENAI_API_KEY','ANTHROPIC_API_KEY','SSH_AUTH_SOCK','GIT_ASKPASS','GIT_SSH_COMMAND','GIT_DIR','GIT_WORK_TREE','GIT_COMMON_DIR','GIT_INDEX_FILE','GIT_OBJECT_DIRECTORY','GIT_ALTERNATE_OBJECT_DIRECTORIES')) { Remove-Item -LiteralPath ('Env:'+$name) -ErrorAction SilentlyContinue }
 $env:GD_SETTINGS_DIR=$profile
 $env:WEBVIEW2_USER_DATA_FOLDER=Join-Path $root 'webview2'
 $env:GIT_CONFIG_NOSYSTEM='1'; $env:GIT_ALLOW_PROTOCOL='file'; $env:GIT_CONFIG_GLOBAL=Join-Path $root 'gitconfig'
@@ -23,6 +23,21 @@ $env:GIT_TERMINAL_PROMPT='0'; $env:GH_PROMPT_DISABLED='1'
 $env:GH_CONFIG_DIR=Join-Path $root 'gh-config';$env:GLAB_CONFIG_DIR=Join-Path $root 'glab-config'
 $env:HTTP_PROXY='http://127.0.0.1:1';$env:HTTPS_PROXY=$env:HTTP_PROXY;$env:ALL_PROXY=$env:HTTP_PROXY;$env:NO_PROXY='127.0.0.1,localhost'
 $checks=@();$app=$null;$ownsProfile=$false
+$restartMode=$env:GE_SIGNED_NATIVE_UI -ceq 'core-open-restart'
+$restartProof=Join-Path $PSScriptRoot 'e2e-signed-winmac-open-restart-proof.py'
+$restartSuccess=$false;$restartGitUnchanged=$false;$restartAssetUnchanged=$false
+if ($restartMode) {
+  foreach ($parent in @($temp, [IO.Path]::GetDirectoryName($profile))) {
+    $item=Get-Item -LiteralPath $parent -Force
+    if (!$item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {throw 'Non-owning fixture parent refused'}
+  }
+}
+function Assert-RestartOwned([string]$path) {
+  if (!$restartMode) {return}
+  if (($path -cne $root -and $path -cne $profile)) {throw 'Nonowned cleanup path refused'}
+  $item=Get-Item -LiteralPath $path -Force
+  if (!$item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -or $item.FullName -ine $path) {throw 'Reparse or foreign cleanup path refused'}
+}
 Add-Type -AssemblyName UIAutomationClient
 Add-Type -AssemblyName UIAutomationTypes
 Add-Type -AssemblyName System.Windows.Forms
@@ -35,6 +50,15 @@ public static class OwnedSignedWindow {
   [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
   [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr h);
+  private delegate bool EnumProc(IntPtr h,IntPtr value);
+  [DllImport("user32.dll")] private static extern bool EnumWindows(EnumProc cb,IntPtr val);
+  public static long[] VisibleOwned(uint pid) {
+    var result=new System.Collections.Generic.List<long>();
+    bool ok=EnumWindows((h,v)=>{if(Owner(h)==pid && IsWindowVisible(h))result.Add(h.ToInt64());return true;},IntPtr.Zero);
+    if(!ok)throw new InvalidOperationException("native window roster unavailable");
+    return result.ToArray();
+  }
   [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out Rect r);
   [DllImport("dwmapi.dll")] private static extern int DwmGetWindowAttribute(IntPtr h,int attr,out Rect r,int size);
   [DllImport("user32.dll")] public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr value);
@@ -74,7 +98,7 @@ function Frame-Contained($r,$bounds) {
   return $r.Left -ge $bounds.Left -and $r.Top -ge $bounds.Top -and $r.Right -le $bounds.Right -and $r.Bottom -le $bounds.Bottom
 }
 function Frame-Record($r) { return @{left=$r.Left;top=$r.Top;right=$r.Right;bottom=$r.Bottom} }
-function Prepare-VisibleFrame {
+function Prepare-VisibleFrame([string]$prefix="") {
   # GetWindowRect may include invisible resize borders and may be DPI
   # virtualized; DWM extended visible bounds + explicit per-monitor-v2 thread
   # context capture actual physical pixels. If the real default window is
@@ -84,7 +108,7 @@ function Prepare-VisibleFrame {
   $old=New-Object OwnedSignedWindow+Rect
   if (![OwnedSignedWindow]::GetWindowRect($app.MainWindowHandle,[ref]$old)) {throw 'Actual initial native window rect unavailable'}
   $proof=@{beforeVisible=(Frame-Record $before);beforeFull=(Frame-Record $old);desktop=$desktop;pid=$app.Id;hwnd=$app.MainWindowHandle.ToInt64();resizedForHarness=$false}
-  $proof|ConvertTo-Json -Depth 5|Set-Content -LiteralPath (Join-Path $out 'window-frame-before.json') -Encoding utf8NoBOM
+  $proof|ConvertTo-Json -Depth 5|Set-Content -LiteralPath (Join-Path $out ($prefix+'window-frame-before.json')) -Encoding utf8NoBOM
   if (!(Frame-Contained $before $desktop)) {
     $work=New-Object OwnedSignedWindow+Rect
     if (![OwnedSignedWindow]::MonitorWork($app.MainWindowHandle,[ref]$work)) {throw 'Owned window monitor work area missing'}
@@ -98,7 +122,7 @@ function Prepare-VisibleFrame {
   }
   $after=Verify-Window
   $proof.afterVisible=Frame-Record $after
-  $proof|ConvertTo-Json -Depth 5|Set-Content -LiteralPath (Join-Path $out 'window-frame-after.json') -Encoding utf8NoBOM
+  $proof|ConvertTo-Json -Depth 5|Set-Content -LiteralPath (Join-Path $out ($prefix+'window-frame-after.json')) -Encoding utf8NoBOM
   if (!(Frame-Contained $after (ActualDesktop))) {throw 'Actual owned visible frame remains outside physical desktop'}
 }
 function Snapshot([string]$label){
@@ -269,11 +293,195 @@ function Write-Report([string]$outcome,[string]$failure=''){
   if ($failure) {$record.error=$failure}
   $record|ConvertTo-Json -Depth 12|Set-Content -LiteralPath (Join-Path $out 'external-ui-report.json') -Encoding utf8NoBOM
 }
+
+# Exact restart-only methods. The existing global-app lane remains unchanged.
+# Accessibility selectors derive from release source's injective repo-grid and
+# work-tab IDs; never substitute a fuzzy title or OCR target.
+function Restart-Emit([string]$name,$data){
+  $path=Join-Path $out $name
+  if (Test-Path -LiteralPath $path) {throw 'Restart receipt overwrite refused'}
+  $data|ConvertTo-Json -Depth 12|Set-Content -LiteralPath $path -Encoding utf8NoBOM
+}
+function Restart-Registration([bool]$registered){
+  $deadline=(Get-Date).AddSeconds(35)
+  do {
+    try {
+      $s=(Get-Content -Raw -LiteralPath (Join-Path $profile 'settings.json')|ConvertFrom-Json).settings
+      if ($s.analyticsEnabled -ne $false -or $s.recordReplay -ne $false -or $s.autoFetch -ne $false -or $s.autoCheckUpdates -ne $false -or $s.closeToTray -ne $false) {throw 'Private profile preference changed'}
+      $rows=@($s.recentRepos)
+      if (!$registered) {if ($rows.Count -ne 0) {throw 'Pre-registered checkout refused'};return ''}
+      if ($rows.Count -eq 1 -and $rows[0].name -ceq 'FixtureRepo' -and [IO.Path]::GetFullPath($rows[0].path) -ieq $repo) {return [string]$rows[0].path}
+    } catch [System.IO.IOException] {}
+    Start-Sleep -Milliseconds 200
+  } while ((Get-Date)-lt$deadline)
+  throw 'Exact single actual checkout registration unavailable'
+}
+function Restart-Ids([string]$path) {
+  $json=python -B $restartProof ids windows $path
+  if ($LASTEXITCODE -ne 0) {throw 'Cannot derive exact release source IDs'}
+  return ($json|ConvertFrom-Json)
+}
+function Restart-Git {
+  $json=python -B $restartProof snapshot windows $repo
+  if ($LASTEXITCODE -ne 0) {throw 'Independent actual Git oracle failed'}
+  return ($json|ConvertFrom-Json)
+}
+function Restart-GitKey($g){return ($g|ConvertTo-Json -Depth 6 -Compress)}
+function Restart-Exact([string]$id,[string[]]$roles,[bool]$selected){
+  $deadline=(Get-Date).AddSeconds(30)
+  do {
+    $rect=Verify-Window;$owners=Own-ProcessIds
+    $top=[Windows.Automation.AutomationElement]::FromHandle($app.MainWindowHandle)
+    $condition=New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::AutomationIdProperty),$id
+    $result=@()
+    foreach ($e in $top.FindAll([Windows.Automation.TreeScope]::Descendants,$condition)){
+      try {
+        $c=$e.Current;$b=$c.BoundingRectangle
+        if ($c.AutomationId -cne $id -or [Array]::IndexOf($roles,$c.ControlType.ProgrammaticName) -lt 0 -or $c.ProcessId -notin $owners -or !$c.IsEnabled -or $c.IsOffscreen -or $b.Width -le 0 -or $b.Height -le 0 -or $b.Left -lt $rect.Left -or $b.Top -lt $rect.Top -or $b.Right -gt $rect.Right -or $b.Bottom -gt $rect.Bottom) {continue}
+        if ($selected) {
+          $pattern=$null
+          if (!$e.TryGetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern,[ref]$pattern) -or !([Windows.Automation.SelectionItemPattern]$pattern).Current.IsSelected){continue}
+        }
+        $result+=,$e
+      } catch [Windows.Automation.ElementNotAvailableException] {continue}
+    }
+    if ($result.Count -eq 1) {return $result[0]}
+    Start-Sleep -Milliseconds 200
+  } while ((Get-Date)-lt$deadline)
+  throw "Exact visible native accessibility ID/selection missing or ambiguous: $id"
+}
+function Restart-Grid([string]$id){
+  $e=Restart-Exact $id @('ControlType.ListItem','ControlType.DataItem') $false
+  $rid=@($e.GetRuntimeId());if (!$rid.Count) {throw 'Repository grid runtime ID missing'}
+  $again=Restart-Exact $id @('ControlType.ListItem','ControlType.DataItem') $false
+  if ((@($again.GetRuntimeId()) -join ',') -cne ($rid -join ',')) {throw 'Grid node replaced before activation'}
+  $null=Verify-Window
+  $pattern=$null
+  if ($again.TryGetCurrentPattern([Windows.Automation.InvokePattern]::Pattern,[ref]$pattern)) {
+    ([Windows.Automation.InvokePattern]$pattern).Invoke()
+  } elseif ($again.TryGetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern,[ref]$pattern)) {
+    ([Windows.Automation.SelectionItemPattern]$pattern).Select()
+  } else {throw 'Actual grid native action unavailable'}
+}
+function Restart-Selected([string]$phase,[string]$id){
+  $e=Restart-Exact $id @('ControlType.TabItem') $true
+  $c=$e.Current;$rid=@($e.GetRuntimeId());$b=$c.BoundingRectangle
+  if (!$rid.Count) {throw 'Exact selected tab runtime ID missing'}
+  $s=Snapshot ($phase+'-selected')
+  $after=Restart-Exact $id @('ControlType.TabItem') $true
+  if ((@($after.GetRuntimeId()) -join ',') -cne ($rid -join ',') -or !$after.Current.BoundingRectangle.Equals($b)) {throw 'Selected native tab identity changed during screenshot'}
+  return @{pid=$app.Id;window=$app.MainWindowHandle.ToInt64();id=$c.AutomationId;role=$c.ControlType.ProgrammaticName;uiaPid=$c.ProcessId;runtimeId=$rid;bounds=@($b.Left,$b.Top,$b.Right,$b.Bottom);selected=$true;foregroundOwned=$true;nativeAccessibility=$true;screenshot=$s.file;screenshotSha256=$s.sha256}
+}
+function Restart-Launch([string]$phase){
+  if (Get-Process -Name gitdesktop-flowforever -ErrorAction SilentlyContinue) {throw 'Unexpected prior app'}
+  if ($phase -ceq 'first') {$script:app=Start-Process -FilePath $binary -ArgumentList @('--open-folder',($repo+'\.')) -PassThru}
+  elseif ($phase -ceq 'restored') {$script:app=Start-Process -FilePath $binary -PassThru}
+  else {throw 'Nonapproved lifecycle phase'}
+  $deadline=(Get-Date).AddSeconds(45)
+  do {$app.Refresh();if ($app.HasExited) {throw 'Actual installed package exited before UI'};if ($app.MainWindowHandle -ne 0) {break};Start-Sleep -Milliseconds 250} while ((Get-Date)-lt$deadline)
+  if ($app.MainWindowHandle -eq 0 -or [OwnedSignedWindow]::Owner($app.MainWindowHandle) -ne $app.Id -or $app.Path -ine $binary) {throw 'Actual exact window missing'}
+  $null=[OwnedSignedWindow]::SetForegroundWindow($app.MainWindowHandle);Start-Sleep -Milliseconds 200
+  $null=Verify-Window;Prepare-VisibleFrame ($phase+'-')
+  $deadline=(Get-Date).AddSeconds(25);$owners=$null
+  do {try {$owners=Own-ProcessIds;break}catch{Start-Sleep -Milliseconds 200}}while((Get-Date)-lt$deadline)
+  if (!$owners) {throw 'Exact owned WebView2 not ready'}
+  $assetHash=(Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash.ToLowerInvariant()
+  if ($assetHash -cne $proof.asset.digest.Substring(7)) {throw 'Signed release installer changed'}
+  return @{platform='windows';pid=$app.Id;window=$app.MainWindowHandle.ToInt64();start=$app.StartTime.ToUniversalTime().ToString('o');exe=$app.Path;exeSha256=(Get-FileHash -LiteralPath $binary -Algorithm SHA256).Hash.ToLowerInvariant();version='0.15.111';profile=$profile;webviewDescendantIds=$owners;sourceAssetSha256=$assetHash;packageUnchanged=$true}
+}
+function Restart-OnlyPrimary($r){
+  $app.Refresh()
+  if ($app.HasExited -or $app.Id -ne $r.pid -or $app.Path -ine $r.exe -or $app.MainWindowHandle.ToInt64() -ne $r.window -or $app.StartTime.ToUniversalTime().ToString('o') -cne $r.start) {throw 'Primary app identity changed'}
+  $windows=@([OwnedSignedWindow]::VisibleOwned($app.Id))
+  if ($windows.Count -ne 1 -or $windows[0] -ne $r.window) {throw 'Additional visible primary window'}
+}
+function Restart-Duplicate($r,[string]$tabId){
+  Restart-OnlyPrimary $r
+  $second=Start-Process -FilePath $binary -PassThru
+  $observations=0
+  try {
+    $deadline=(Get-Date).AddSeconds(25)
+    do {
+      Restart-OnlyPrimary $r
+      $second.Refresh()
+      if (@([OwnedSignedWindow]::VisibleOwned($second.Id)).Count -ne 0) {throw 'Duplicate created a visible window'}
+      if (@(Get-Process -Name gitdesktop-flowforever | Where-Object {$_.Id -notin @($r.pid,$second.Id)}).Count) {throw 'Unexpected additional app process'}
+      $observations++
+      if ($second.HasExited) {break}
+      Start-Sleep -Milliseconds 50
+    } while ((Get-Date)-lt$deadline)
+    if (!$second.HasExited -or $second.ExitCode -ne 0 -or (Get-Process -Id $second.Id -ErrorAction SilentlyContinue)) {throw 'Duplicate did not retire normally'}
+    Restart-OnlyPrimary $r
+    if (@(Get-Process -Name gitdesktop-flowforever).Count -ne 1) {throw 'Duplicate retained an actual app instance'}
+    $null=Verify-Window
+    $same=Restart-Exact $tabId @('ControlType.TabItem') $true
+    Restart-Emit 'restart-duplicate.json' @{primaryPid=$r.pid;duplicatePid=$second.Id;exitCode=0;observations=$observations;sameProfile=$true;onlyPrimaryWindow=$true;primaryIdentityUnchanged=$true;duplicateAbsent=$true;selectedAfterDuplicate=$same.Current.AutomationId}
+  } finally {
+    if (!$second.HasExited) {
+      # Failure-only, exact direct owned child; never creates success receipt.
+      if ($second.Path -ieq $binary) {Stop-Process -Id $second.Id -Force;$second.WaitForExit(10000)|Out-Null}
+      else {throw 'Refuse unrelated duplicate process cleanup'}
+    }
+  }
+}
+function Restart-NormalClose($r){
+  $null=Verify-Window
+  Restart-OnlyPrimary $r
+  if (!$app.CloseMainWindow() -or !$app.WaitForExit(30000) -or $app.ExitCode -ne 0) {throw 'Exact actual app did not quit normally'}
+  $h=[IntPtr]$r.window
+  if ((Get-Process -Id $r.pid -ErrorAction SilentlyContinue) -or [OwnedSignedWindow]::IsWindow($h) -or (Get-Process -Name gitdesktop-flowforever -ErrorAction SilentlyContinue)) {throw 'Old app/window still present'}
+  $script:app=$null
+  Wait-OwnWebViewExit
+  return @{pid=$r.pid;window=$r.window;normalRequest='CloseMainWindow';exitCode=0;exactPidAbsent=$true;exactWindowAbsent=$true;ownedInstanceAbsent=$true;forcedTermination=$false}
+}
+function Run-RestartScenario {
+  $null=Restart-Registration $false
+  $before=Restart-Git
+  # Registry target is independently observed, never fabricated or changed.
+  $present=@($verbs|Where-Object {Test-Path -LiteralPath $_})
+  if ($present.Count -ne 1) {throw 'Actual NSIS shell verb absent/ambiguous'}
+  $verb=Get-Item -LiteralPath $present[0]
+  $command=Get-Item -LiteralPath (Join-Path $present[0] 'command')
+  if ($verb.GetValue('MUIVerb') -cne 'Open in GitEverything' -or $command.GetValue('') -ine ('"'+$binary+'" --open-folder "%1\."')) {throw 'Wrong actual native shell target'}
+  Restart-Emit 'restart-initial.json' @{repo=$repo;profile=$profile;registration=@();profileAbsentBefore=$true;nativeEntry='shell-open-folder';noAccount=$true;nativeShellVerb=$command.GetValue('');git=$before}
+  $first=Restart-Launch 'first';$reg=Restart-Registration $true
+  $ids=Restart-Ids $reg
+  $selected=Restart-Selected 'first' $ids.tab
+  Restart-Duplicate $first $ids.tab
+  $null=Restart-Registration $true
+  if ((Restart-GitKey (Restart-Git)) -cne (Restart-GitKey $before)) {throw 'First launch or duplicate changed Git'}
+  $ex=Restart-NormalClose $first
+  $reg=Restart-Registration $true
+  if ((Restart-GitKey (Restart-Git)) -cne (Restart-GitKey $before)) {throw 'First normal exit changed Git'}
+  Restart-Emit 'restart-first.json' @{phase='first';repo=$repo;registered=$reg;runtime=$first;selected=$selected;exit=$ex;git=$before;exactOneRegistration=$true}
+  $restored=Restart-Launch 'restored'
+  if ($first.pid -eq $restored.pid -or $first.start -ceq $restored.start -or $first.exeSha256 -cne $restored.exeSha256) {throw 'Restart actual process or binary identity mismatch'}
+  $reg=Restart-Registration $true;$ids=Restart-Ids $reg
+  Invoke-Exact 'Repositories'
+  $null=Find-VisibleExact 'Open repository' @('ControlType.Button')
+  Restart-Grid $ids.grid
+  $selected=Restart-Selected 'restored' $ids.tab
+  $ex=Restart-NormalClose $restored
+  $reg=Restart-Registration $true;$after=Restart-Git
+  if ((Restart-GitKey $after) -cne (Restart-GitKey $before)) {throw 'Restored checkout Git changed'}
+  Restart-Emit 'restart-restored.json' @{phase='restored';repo=$repo;registered=$reg;runtime=$restored;selected=$selected;exit=$ex;git=$after;exactOneRegistration=$true;gridId=$ids.grid;reopenedFromPersistedGrid=$true;noArgumentLaunch=$true}
+  $script:restartGitUnchanged=$true
+  if ((Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash.ToLowerInvariant() -cne $proof.asset.digest.Substring(7)) {throw 'Signed original installer changed'}
+  $script:restartAssetUnchanged=$true
+}
+
 try {
   New-Item -ItemType Directory -Path $root,$repo,$profile,$env:GH_CONFIG_DIR,$env:GLAB_CONFIG_DIR | Out-Null;$ownsProfile=$true
   New-Item -ItemType File -Path $env:GIT_CONFIG_GLOBAL|Out-Null
   git -C $repo init -b main
   if ($LASTEXITCODE -ne 0) {throw 'Fixture Git init failed'}
+  if ($restartMode) {
+    [IO.File]::WriteAllText((Join-Path $repo 'fixture.txt'),"synthetic signed restart fixture`n",[Text.UTF8Encoding]::new($false))
+    git -C $repo config core.autocrlf false
+    if ($LASTEXITCODE -ne 0) {throw 'Exact synthetic Git config failed'}
+    git -C $repo add fixture.txt
+    if ($LASTEXITCODE -ne 0) {throw 'Exact synthetic Git index setup failed'}
+  }
   git -C $repo -c 'user.name=GitEverything Test' -c 'user.email=test@example.invalid' -c commit.gpgsign=false commit --allow-empty -m 'fixture baseline'
   if ($LASTEXITCODE -ne 0) {throw 'Fixture Git commit failed'}
   @{settings=@{recentRepos=@();analyticsEnabled=$false;recordReplay=$false;seenAnalyticsNotice=$true;autoCheckUpdates=$false;autoFetch=$false;closeToTray=$false;theme='light';uiLanguage='en'}}|ConvertTo-Json -Depth 8|Set-Content -LiteralPath (Join-Path $profile 'settings.json') -Encoding utf8NoBOM
@@ -284,6 +492,10 @@ try {
   if (!(Test-Path -LiteralPath $binary) -or !(Test-Path -LiteralPath $uninstaller)) {throw 'Exact installed binary or uninstaller missing'}
   $v=(Get-Item -LiteralPath $binary).VersionInfo
   if ($v.ProductVersion -notmatch '^0\.15\.111(?:\.0)?$' -and $v.FileVersion -notmatch '^0\.15\.111(?:\.0)?$') {throw 'Installed version differs'}
+  if ($restartMode) {
+    Run-RestartScenario
+    $restartSuccess=$true
+  } else {
   $app=Start-Process -FilePath $binary -ArgumentList @('--open-folder',$repo) -PassThru
   $deadline=(Get-Date).AddSeconds(45)
   do {$app.Refresh();if ($app.HasExited){throw 'Actual package exited before UI'}; if ($app.MainWindowHandle -ne 0){break};Start-Sleep -Milliseconds 250} while ((Get-Date)-lt$deadline)
@@ -320,6 +532,7 @@ try {
   if (!$app.CloseMainWindow() -or !$app.WaitForExit(20000)) {throw 'Exact installed fixture app failed normal close'}
   $app=$null
   Wait-OwnWebViewExit
+  }
   Run-Installer $uninstaller @('/S')
   $deadline=(Get-Date).AddSeconds(60)
   do {if (!(Test-Path -LiteralPath $binary) -and @($verbs|Where-Object {Test-Path -LiteralPath $_}).Count -eq 0) {break};Start-Sleep -Milliseconds 250} while ((Get-Date)-lt$deadline)
@@ -331,10 +544,17 @@ try {
   if ($null -ne $app -and !$app.HasExited) {if ((Get-Process -Id $app.Id).Path -ieq $binary) {Stop-Process -Id $app.Id -Force;$app.WaitForExit(10000)|Out-Null} else {throw 'Refuse stopping foreign PID'}}
   if ($ownsProfile) {Wait-OwnWebViewExit}
   if (Test-Path -LiteralPath $uninstaller) {Run-Installer $uninstaller @('/S')}
-  if ($ownsProfile) {Remove-Item -LiteralPath $profile -Recurse -Force -ErrorAction Stop}
-  if (Test-Path -LiteralPath $root) {Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction Stop}
+  if ($ownsProfile) {Assert-RestartOwned $profile;Remove-Item -LiteralPath $profile -Recurse -Force -ErrorAction Stop}
+  if (Test-Path -LiteralPath $root) {Assert-RestartOwned $root;Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction Stop}
   $null=[OwnedSignedWindow]::SetThreadDpiAwarenessContext($previousDpi)
 }
 # A successful external report is emitted only once real UI, normal close,
 # actual uninstall and owned cleanup have all succeeded.
+if ($restartMode) {
+  if (!$restartSuccess -or !$restartGitUnchanged -or !$restartAssetUnchanged -or (Test-Path -LiteralPath $root) -or (Test-Path -LiteralPath $profile) -or (Test-Path -LiteralPath $binary) -or (Get-Process -Name gitdesktop-flowforever -ErrorAction SilentlyContinue) -or @($verbs|Where-Object {Test-Path -LiteralPath $_}).Count -ne 0) {throw 'Actual normal restart cleanup not proved'}
+  Restart-Emit 'restart-cleanup.json' @{fixtureRemoved=$true;profileRemoved=$true;bundleOrInstallRemoved=$true;signedAssetUnchanged=$true;gitUnchanged=$true;noFixtureAppRunning=$true;forcedCleanup=$false}
+  python -B $restartProof verify $out
+  if ($LASTEXITCODE -ne 0) {throw 'Independent raw native lifecycle receipt verification failed'}
+  $checks+=@{caseId='GE-APP-001';check='actual signed native shell ingress and clean restart exact persisted checkout';result='observed-passed-subcheck'}
+}
 Write-Report 'subchecks-passed'

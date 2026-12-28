@@ -1,7 +1,7 @@
 # BRANCH-LOCAL ONLY. NEVER MERGE INTO master OR #351.
-# Existing default-registered workflow path, unchanged dispatch input schema.
+# Existing default-registered manual dispatch, no production builds or reruns.
 name: NON-ADMISSION signed production package pilot
-run-name: NON-ADMISSION signed production package pilot (${{ inputs.profile }})
+run-name: NON-ADMISSION signed WinMac open restart (${{ inputs.profile }})
 on:
   workflow_dispatch:
     inputs:
@@ -18,7 +18,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   signed-pilot-scope:
-    name: NON-ADMISSION exact signed-package pilot scope
+    name: NON-ADMISSION exact signed WinMac restart scope
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -30,20 +30,20 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
-      - name: Refuse any wrong branch event or readiness profile
-        run: python -B -c "import importlib.util,json,os; s=importlib.util.spec_from_file_location('dispatch','scripts/e2e-packaged-pilot-dispatch.py'); m=importlib.util.module_from_spec(s); s.loader.exec_module(m); m.exact_dispatch(json.load(open(os.environ['GITHUB_EVENT_PATH'],encoding='utf-8')),os.environ)"
-      - name: Local signed Linux lifecycle guard (UT only)
-        run: python -B scripts/e2e-packaged-linux-open-restart.test.py
-      - name: Exact reviewed Linux-only scenario scope
-        run: python -B scripts/e2e-packaged-linux-open-restart-scope.py
-  signed-package-consumer-linux:
-    name: NON-ADMISSION released package (${{ matrix.platform }} / ${{ matrix.scenario }})
+      - name: Exact reviewed source and two-platform non-build scope
+        run: python -B scripts/e2e-signed-winmac-open-restart-scope.py
+      - name: Local offline receipt validation only
+        run: python -B scripts/e2e-signed-winmac-open-restart-proof.test.py
+  signed-package-consumer:
+    name: NON-ADMISSION released package (${{ matrix.platform }} / core-open-restart)
     needs: [signed-pilot-scope]
     strategy:
       fail-fast: false
+      max-parallel: 2
       matrix:
         include:
-          - {platform: linux, runner: ubuntu-24.04, scenario: core-open-restart, caseFile: e2e-packaged-linux-open-restart.py, axScenario: core-open-restart}
+          - {platform: windows, runner: windows-2025, cryptography: '50.0.0'}
+          - {platform: macos, runner: macos-26-intel, cryptography: '48.0.1'}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 35
     permissions:
@@ -61,238 +61,42 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
-      - name: Prepare exact isolated package evidence paths (Unix)
-        if: runner.os != 'Windows'
+      - name: Exact reviewed source and two-platform non-build scope
+        run: python -B scripts/e2e-signed-winmac-open-restart-scope.py
+      - name: Prepare fresh isolated package and evidence paths (Unix)
+        if: runner.os == 'macOS'
         run: |
           echo "GE_PACKAGED_DIR=$RUNNER_TEMP/ge-packaged-input" >> "$GITHUB_ENV"
           echo "GE_E2E_OUTPUT_DIR=$RUNNER_TEMP/ge-packaged-${{ matrix.platform }}-evidence" >> "$GITHUB_ENV"
-      - name: Prepare exact isolated package evidence paths (Windows)
+          mkdir "$RUNNER_TEMP/ge-packaged-${{ matrix.platform }}-evidence"
+      - name: Prepare fresh isolated package and evidence paths (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
           "GE_PACKAGED_DIR=$env:RUNNER_TEMP/ge-packaged-input" >> $env:GITHUB_ENV
           "GE_E2E_OUTPUT_DIR=$env:RUNNER_TEMP/ge-packaged-${{ matrix.platform }}-evidence" >> $env:GITHUB_ENV
-      - name: Install offline signature verifier dependency (Linux/Windows)
-        if: runner.os != 'macOS'
-        run: "python -m pip install --no-cache-dir --only-binary=:all: cryptography==50.0.0"
-      - name: Install offline signature verifier dependency (Intel Mac)
-        if: runner.os == 'macOS'
-        run: "python -m pip install --no-cache-dir --only-binary=:all: cryptography==48.0.1"
-      - name: Fresh output directory (Unix)
-        if: runner.os != 'Windows'
-        run: mkdir "$GE_E2E_OUTPUT_DIR"
-      - name: Fresh output directory (Windows)
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: New-Item -ItemType Directory -Path $env:GE_E2E_OUTPUT_DIR | Out-Null
-      - name: Authenticate pinned prior producer raw ZIP and independently verify signed payloads again
+          New-Item -ItemType Directory -Path "$env:RUNNER_TEMP/ge-packaged-${{ matrix.platform }}-evidence" | Out-Null
+      - name: Pinned offline signature verifier only
+        run: "python -m pip install --no-cache-dir --only-binary=:all: cryptography==${{ matrix.cryptography }}"
+      - name: Authenticate exact prior producer ZIP and current released signatures
         env:
           GH_TOKEN: ${{ github.token }}
         run: python -B scripts/e2e-packaged-pilot-artifacts.py download-prior ${{ matrix.platform }}
-      - name: Prepare only Linux runtime dependencies (not the application)
-        if: runner.os == 'Linux'
-        run: |
-          docker build --build-arg GE_AX_DEPS=${{ matrix.axScenario && '1' || '0' }} -t ge-e2e-package-linux -f test/e2e/packaged/Dockerfile test/e2e/packaged
-          docker image inspect ge-e2e-package-linux --format '{{.Id}}' > "$GE_E2E_OUTPUT_DIR/container-image.txt"
-      - name: Actual released Linux package upgrade and rollback
-        if: runner.os == 'Linux' && matrix.scenario == 'upgrade-rollback'
-        run: |
-          docker run --rm --network none \
-            -e GE_PACKAGED_CONTAINER=offline-fixture -e GITHUB_SHA -e GITHUB_RUN_ID \
-            -v "$GE_PACKAGED_DIR:/packages:ro" -v "$GE_E2E_OUTPUT_DIR:/evidence" \
-            -v "$GITHUB_WORKSPACE/scripts/e2e-packaged-linux.sh:/test.sh:ro" \
-            -v "$GITHUB_WORKSPACE/scripts/e2e-packaged-profile.py:/profile-fixture.py:ro" \
-            -v "$GITHUB_WORKSPACE/scripts/e2e-packaged-performance.py:/performance.py:ro" \
-            ge-e2e-package-linux bash /test.sh
-      - name: Actual released Windows NSIS upgrade and rollback
-        if: runner.os == 'Windows' && matrix.scenario == 'upgrade-rollback'
-        shell: pwsh
-        run: scripts/e2e-packaged-windows.ps1
-      - name: Actual released macOS DMG bundle upgrade and rollback
-        if: runner.os == 'macOS' && matrix.scenario == 'upgrade-rollback'
-        run: bash scripts/e2e-packaged-macos.sh
-      - name: Actual released Linux GUI with owned external AT-SPI and real pointer
-        if: runner.os == 'Linux' && matrix.scenario != 'upgrade-rollback'
-        env:
-          GE_UI_CASE: ${{ matrix.scenario }}
-          GE_UI_DIFF_FLAVOR: ${{ matrix.diffFlavor || 'core' }}
-          GE_UI_REPO_NAME: ${{ matrix.repoName || 'FixtureRepo' }}
-          GE_UI_AX_SCENARIO: ${{ matrix.axScenario || '' }}
-        run: |
-          docker run --rm --network none \
-            -e GE_PACKAGED_CONTAINER=offline-fixture -e GE_UI_CASE -e GE_UI_DIFF_FLAVOR -e GE_UI_REPO_NAME -e GE_UI_AX_SCENARIO -e GITHUB_SHA -e GITHUB_RUN_ID -e GITHUB_RUN_ATTEMPT \
-            -v "$GE_PACKAGED_DIR:/packages:ro" -v "$GE_E2E_OUTPUT_DIR:/evidence" \
-            -v "$GITHUB_WORKSPACE/scripts/e2e-packaged-linux-ui.sh:/test.sh:ro" \
-            -v "$GITHUB_WORKSPACE/scripts/e2e-packaged-ui-driver.py:/ui-driver.py:ro" \
-            -v "$GITHUB_WORKSPACE/scripts/${{ matrix.caseFile }}:/case.py:ro" \
-            -v "$GITHUB_WORKSPACE/scripts/e2e-packaged-ai-provider.py:/ai-provider.py:ro" \
-            -v "$GITHUB_WORKSPACE/scripts/e2e-packaged-diff-ax.py:/diff-ax.py:ro" \
-            -v "$GITHUB_WORKSPACE/scripts/e2e-packaged-ax-core.py:/core-ax.py:ro" \
-            -v "$GITHUB_WORKSPACE/scripts/e2e-packaged-diff-external.py:/diff-fixture.py:ro" \
-            -v "$GITHUB_WORKSPACE/scripts/e2e-packaged-linux-git-case.py:/git-case.py:ro" \
-            ge-e2e-package-linux bash /test.sh
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: always()
-        with:
-          name: nonadmission-signed-package-ui-${{ github.run_id }}-attempt-${{ github.run_attempt }}-${{ matrix.platform }}-${{ matrix.scenario }}
-          path: ${{ env.GE_E2E_OUTPUT_DIR }}
-          if-no-files-found: error
-          retention-days: 14
-  signed-package-consumer-windows:
-    if: ${{ false }} # Actual #81 Win external passed; do not repeat.
-    name: NON-ADMISSION released package (${{ matrix.platform }} / ${{ matrix.scenario }})
-    needs: [signed-pilot-scope]
-    strategy:
-      fail-fast: false
-      max-parallel: 8
-      matrix:
-        include:
-          - {platform: windows, runner: windows-2025, scenario: global-app-external}
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 35
-    permissions:
-      contents: read
-      actions: read
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-          fetch-depth: 0
-      - uses: actions/setup-node@v7.1.0
-        with:
-          node-version-file: .node-version
-      - uses: actions/setup-python@v6
-        with:
-          python-version: '3.12'
-      - name: Prepare exact isolated package evidence paths (Unix)
-        if: runner.os != 'Windows'
-        run: |
-          echo "GE_PACKAGED_DIR=$RUNNER_TEMP/ge-packaged-input" >> "$GITHUB_ENV"
-          echo "GE_E2E_OUTPUT_DIR=$RUNNER_TEMP/ge-packaged-${{ matrix.platform }}-evidence" >> "$GITHUB_ENV"
-      - name: Prepare exact isolated package evidence paths (Windows)
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          "GE_PACKAGED_DIR=$env:RUNNER_TEMP/ge-packaged-input" >> $env:GITHUB_ENV
-          "GE_E2E_OUTPUT_DIR=$env:RUNNER_TEMP/ge-packaged-${{ matrix.platform }}-evidence" >> $env:GITHUB_ENV
-      - name: Install offline signature verifier dependency (Linux/Windows)
-        if: runner.os != 'macOS'
-        run: "python -m pip install --no-cache-dir --only-binary=:all: cryptography==50.0.0"
-      - name: Install offline signature verifier dependency (Intel Mac)
-        if: runner.os == 'macOS'
-        run: "python -m pip install --no-cache-dir --only-binary=:all: cryptography==48.0.1"
-      - name: Fresh output directory (Unix)
-        if: runner.os != 'Windows'
-        run: mkdir "$GE_E2E_OUTPUT_DIR"
-      - name: Fresh output directory (Windows)
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: New-Item -ItemType Directory -Path $env:GE_E2E_OUTPUT_DIR | Out-Null
-      - name: Authenticate pinned prior producer raw ZIP and independently verify signed payloads again
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python -B scripts/e2e-packaged-pilot-artifacts.py download-prior ${{ matrix.platform }}
-      - name: Prepare only Linux runtime dependencies (not the application)
-        if: runner.os == 'Linux'
-        run: |
-          docker build -t ge-e2e-package-linux -f test/e2e/packaged/Dockerfile test/e2e/packaged
-          docker image inspect ge-e2e-package-linux --format '{{.Id}}' > "$GE_E2E_OUTPUT_DIR/container-image.txt"
-      - name: Actual released Linux package upgrade and rollback
-        if: runner.os == 'Linux' && matrix.scenario == 'upgrade-rollback'
-        run: |
-          docker run --rm --network none \
-            -e GE_PACKAGED_CONTAINER=offline-fixture -e GITHUB_SHA -e GITHUB_RUN_ID \
-            -v "$GE_PACKAGED_DIR:/packages:ro" -v "$GE_E2E_OUTPUT_DIR:/evidence" \
-            -v "$GITHUB_WORKSPACE/scripts/e2e-packaged-linux.sh:/test.sh:ro" \
-            -v "$GITHUB_WORKSPACE/scripts/e2e-packaged-profile.py:/profile-fixture.py:ro" \
-            -v "$GITHUB_WORKSPACE/scripts/e2e-packaged-performance.py:/performance.py:ro" \
-            ge-e2e-package-linux bash /test.sh
-      - name: Actual released Windows NSIS upgrade and rollback
-        if: runner.os == 'Windows' && matrix.scenario == 'upgrade-rollback'
-        shell: pwsh
-        run: scripts/e2e-packaged-windows.ps1
-      - name: Actual released macOS DMG bundle upgrade and rollback
-        if: runner.os == 'macOS' && matrix.scenario == 'upgrade-rollback'
-        run: bash scripts/e2e-packaged-macos.sh
-      - name: Actual released Linux GUI with external X11 and pixel OCR
-        if: runner.os == 'Linux' && matrix.scenario != 'upgrade-rollback'
-        env:
-          GE_UI_CASE: ${{ matrix.scenario }}
-          GE_UI_DIFF_FLAVOR: ${{ matrix.diffFlavor || 'core' }}
-          GE_UI_REPO_NAME: ${{ matrix.repoName || 'FixtureRepo' }}
-        run: |
-          docker run --rm --network none \
-            -e GE_PACKAGED_CONTAINER=offline-fixture -e GE_UI_CASE -e GE_UI_DIFF_FLAVOR -e GE_UI_REPO_NAME -e GITHUB_SHA -e GITHUB_RUN_ID -e GITHUB_RUN_ATTEMPT \
-            -v "$GE_PACKAGED_DIR:/packages:ro" -v "$GE_E2E_OUTPUT_DIR:/evidence" \
-            -v "$GITHUB_WORKSPACE/scripts/e2e-packaged-linux-ui.sh:/test.sh:ro" \
-            -v "$GITHUB_WORKSPACE/scripts/e2e-packaged-ui-driver.py:/ui-driver.py:ro" \
-            -v "$GITHUB_WORKSPACE/scripts/${{ matrix.caseFile }}:/case.py:ro" \
-            ge-e2e-package-linux bash /test.sh
-      - name: Actual released windows external global UI (existing native permission only)
-        if: matrix.scenario == 'global-app-external'
+      - name: Actual released Windows native shell ingress and restart on exact installed app
+        if: matrix.platform == 'windows' && runner.os == 'Windows'
         shell: pwsh
         env:
-          GE_SIGNED_NATIVE_UI: global-app
+          GE_SIGNED_NATIVE_UI: core-open-restart
         run: scripts/e2e-packaged-windows-ui.ps1
+      - name: Actual released macOS native create and restart on exact copied bundle
+        if: matrix.platform == 'macos' && runner.os == 'macOS'
+        env:
+          GE_SIGNED_NATIVE_UI: core-open-restart
+        run: python -B scripts/e2e-packaged-macos-open-restart.py
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
-          name: nonadmission-signed-package-ui-${{ github.run_id }}-attempt-${{ github.run_attempt }}-${{ matrix.platform }}-${{ matrix.scenario }}
-          path: ${{ env.GE_E2E_OUTPUT_DIR }}
-          if-no-files-found: error
-          retention-days: 14
-  signed-package-consumer-macos:
-    if: ${{ false }} # Previously verified signed Mac delivery; do not repeat.
-    name: NON-ADMISSION released package (${{ matrix.platform }} / ${{ matrix.scenario }})
-    needs: [signed-pilot-scope]
-    strategy:
-      fail-fast: false
-      max-parallel: 8
-      matrix:
-        include:
-          - {platform: macos, runner: macos-26-intel, scenario: portable-delivery}
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 35
-    permissions:
-      contents: read
-      actions: read
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-          fetch-depth: 0
-      - uses: actions/setup-node@v7.1.0
-        with:
-          node-version-file: .node-version
-      - uses: actions/setup-python@v6
-        with:
-          python-version: '3.12'
-      - name: Prepare exact isolated package evidence paths (Unix)
-        if: runner.os != 'Windows'
-        run: |
-          echo "GE_PACKAGED_DIR=$RUNNER_TEMP/ge-packaged-input" >> "$GITHUB_ENV"
-          echo "GE_E2E_OUTPUT_DIR=$RUNNER_TEMP/ge-packaged-${{ matrix.platform }}-evidence" >> "$GITHUB_ENV"
-      - name: Install offline signature verifier dependency (Intel Mac)
-        if: runner.os == 'macOS'
-        run: "python -m pip install --no-cache-dir --only-binary=:all: cryptography==48.0.1"
-      - name: Fresh output directory (Unix)
-        if: runner.os != 'Windows'
-        run: mkdir "$GE_E2E_OUTPUT_DIR"
-      - name: Authenticate pinned prior producer raw ZIP and independently verify signed payloads again
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python -B scripts/e2e-packaged-pilot-artifacts.py download-prior ${{ matrix.platform }}
-      - name: Actual released macOS DMG private delivery and native normal Quit
-        if: runner.os == 'macOS' && matrix.scenario == 'portable-delivery'
-        env:
-          GE_SIGNED_NATIVE_UI: macos-portable-delivery
-        run: python -B scripts/e2e-packaged-macos-portable-delivery.py
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: always()
-        with:
-          name: nonadmission-signed-package-ui-${{ github.run_id }}-attempt-${{ github.run_attempt }}-${{ matrix.platform }}-${{ matrix.scenario }}
+          name: nonadmission-signed-package-ui-${{ github.run_id }}-attempt-${{ github.run_attempt }}-${{ matrix.platform }}-core-open-restart
           path: ${{ env.GE_E2E_OUTPUT_DIR }}
           if-no-files-found: error
           retention-days: 14

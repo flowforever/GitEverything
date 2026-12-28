@@ -53,9 +53,9 @@ def exact_absent(path):
     return not os.path.lexists(path)
 
 
-def environment(env):
+def environment(env, scenario=SCENARIO):
     require(env.get("GITHUB_ACTIONS") == "true" and env.get("RUNNER_ENVIRONMENT") == "github-hosted" and
-            env.get("RUNNER_OS") == "macOS" and env.get("GE_SIGNED_NATIVE_UI") == SCENARIO,
+            env.get("RUNNER_OS") == "macOS" and env.get("GE_SIGNED_NATIVE_UI") == scenario and scenario in (SCENARIO,"core-open-restart"),
             "controlled macOS delivery consumer only")
     require(env.get("GITHUB_REF") == "refs/heads/test/e2e-signed-package-pilot" and
             env.get("GITHUB_EVENT_NAME") == "workflow_dispatch" and
