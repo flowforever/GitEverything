@@ -1,6 +1,6 @@
 # Windows hosted synthetic fixture: create private DACL atomically. Never alter
 # a pre-existing path, account/token privilege, parent ACL or OS security.
-param([Parameter(Mandatory=$true)][ValidateSet('Create','Verify')][string]$Phase)
+param([Parameter(Mandatory=$true)][ValidateSet('Create','Verify')][string]$Phase,[ValidateSet('Producer','ConsumerInput','ConsumerProof')][string]$Purpose='Producer')
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 if ($env:GITHUB_ACTIONS -cne 'true' -or $env:RUNNER_ENVIRONMENT -cne 'github-hosted' -or
@@ -27,7 +27,7 @@ while ($null -ne $node) {
     Assert-PlainDirectory $node
     $node = $node.Parent
 }
-$name = 'ge-worktree-reference-producer-proof'
+$name = switch ($Purpose) { 'Producer' { 'ge-worktree-reference-producer-proof' } 'ConsumerInput' { 'ge-worktree-reference-input' } 'ConsumerProof' { 'ge-worktree-reference-proof' } default { throw 'wrong exact purpose' } }
 $path = [IO.Path]::Combine($root,$name)
 $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
 $sid = $identity.User

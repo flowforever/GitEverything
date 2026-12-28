@@ -8,7 +8,8 @@ spec=importlib.util.spec_from_file_location('proof',Path(__file__).with_name('re
 need=proof.need
 # Populated only in a reviewed exact later consumer after actual producer
 # run/job/attempt/artifact digest verification; renderer/user env is NOT trust.
-REVIEWED_PRODUCERS={}
+REVIEWED_PRODUCER_PARENT="74572e4b63f7620c4315b087ec7f85f652f8ab52"
+REVIEWED_PRODUCER_TREE="9e535389c85af6347d9014e06cd482c79b6eca87"
 
 def checked_file(root,name,digest,limit,target=None):
     f=root/name
@@ -55,28 +56,37 @@ def main():
     git=lambda *a:subprocess.check_output(['git','-C',str(repo),*a],text=True,timeout=15).strip()
     source=git('rev-parse','HEAD');tree=git('rev-parse','HEAD^{tree}')
     need(source==e.get('GITHUB_SHA')==e.get('GE_WORKTREE_REFERENCE_EXPECTED_SOURCE') and tree==e.get('GE_WORKTREE_REFERENCE_EXPECTED_TREE') and not git('diff','--name-only','HEAD'),'wrong actual immutable reference source')
-    approved=REVIEWED_PRODUCERS.get((source,tree))
-    need(approved is not None,'no independently reviewed actual reference producer pins yet')
+    need(git('rev-parse','HEAD^')==REVIEWED_PRODUCER_PARENT and git('rev-parse','HEAD^^{tree}')==REVIEWED_PRODUCER_TREE,'wrong exact reviewed producer parent')
+    need('GH_TOKEN' not in e and 'GITHUB_TOKEN' not in e,'download credentials must not reach fixed child runtime')
+    pins=json.loads((repo/'scripts/plugin-worktree-consumer-pins.json').read_bytes())
+    need(pins['reviewedProducerParent']==REVIEWED_PRODUCER_PARENT and pins['reviewedProducerParentTree']==REVIEWED_PRODUCER_TREE,'foreign reviewed producer pins')
     root=Path(e['RUNNER_TEMP']).resolve(strict=True)/'ge-worktree-reference-input'
     need(root.is_dir() and not root.is_symlink() and root.resolve()==root,'wrong exact fixture root')
     raw_arch=platform.machine().lower();arch={'amd64':'x86_64','x86_64':'x86_64','aarch64':'aarch64','arm64':'aarch64'}.get(raw_arch)
     suffix={'linux':'unknown-linux-gnu','win32':'pc-windows-msvc','darwin':'apple-darwin'}.get(sys.platform)
-    target=f'{arch}-{suffix}';need(target in proof.TARGETS and target==e.get('GE_WORKTREE_REFERENCE_EXPECTED_TARGET'),'wrong real sidecar architecture')
-    need(approved.get(target)=={key:e.get('GE_WORKTREE_REFERENCE_EXPECTED_'+key.upper()+'_SHA256') for key in ('component','sidecar','worker','exporter')},'foreign or unreviewed actual artifact pins')
+    target=f'{arch}-{suffix}';lane={'linux':'linux','win32':'windows','darwin':'macos-intel'}.get(sys.platform)
+    need(lane==e.get('PLATFORM') and lane in pins['producers'] and target==pins['producers'][lane]['receipt']['nativeTarget'],'wrong real sidecar architecture')
+    native=pins['producers'][lane]['receipt']['nativeBinaries'];shared=pins['producers']['linux']['receipt']['sharedGuest']['component']
+    approved={'component':shared['sha256'],'sidecar':native['ge-worktree-status-sidecar']['sha256'],'worker':native['ge-plugin-host']['sha256'],'exporter':native['export_fixture']['sha256']}
     binary_suffix='.exe' if sys.platform=='win32' else ''
-    _,component=checked_file(root,'guest.component.wasm',e['GE_WORKTREE_REFERENCE_EXPECTED_COMPONENT_SHA256'],1024*1024)
-    sidecar,sidecar_raw=checked_file(root,'ge-worktree-status-sidecar'+binary_suffix,e['GE_WORKTREE_REFERENCE_EXPECTED_SIDECAR_SHA256'],128*1024*1024,target)
-    worker,worker_raw=checked_file(root,'ge-plugin-host'+binary_suffix,e['GE_WORKTREE_REFERENCE_EXPECTED_WORKER_SHA256'],512*1024*1024,target)
-    exporter,exporter_raw=checked_file(root,'export_fixture'+binary_suffix,e['GE_WORKTREE_REFERENCE_EXPECTED_EXPORTER_SHA256'],128*1024*1024,target)
+    need({p.name for p in root.iterdir()}=={'guest.component.wasm',*[n+binary_suffix for n in ('ge-worktree-status-sidecar','ge-plugin-host','export_fixture')]},'unexpected restored fixture files')
+    _,component=checked_file(root,'guest.component.wasm',approved['component'],1024*1024)
+    sidecar,sidecar_raw=checked_file(root,'ge-worktree-status-sidecar'+binary_suffix,approved['sidecar'],128*1024*1024,target)
+    worker,worker_raw=checked_file(root,'ge-plugin-host'+binary_suffix,approved['worker'],512*1024*1024,target)
+    exporter,exporter_raw=checked_file(root,'export_fixture'+binary_suffix,approved['exporter'],128*1024*1024,target)
+    out=Path(e['RUNNER_TEMP']).resolve(strict=True)/'ge-worktree-reference-proof'
+    need(out.is_dir() and not out.is_symlink() and out.resolve()==out,'wrong exact reference evidence root')
+    identities=json.loads((out/'producer-identities.json').read_bytes())
+    roles=['linux'] if lane=='linux' else ['linux',lane]
+    expected=[{x:pins['producers'][k][x] for x in ('artifactId','runId','runAttempt','jobId','sourceSha','sourceTree','archiveSha256','runConclusion')}|{'jobConclusion':'success'} for k in roles]
+    need(identities=={'producerIdentities':expected,'restoredExactBytes':True,'actualParity':False,'productionAuthority':False,'sharedComponentSha256':shared['sha256']},'missing exact reviewed restored producer receipt')
     export=run_fixed(exporter,None,b'',2048,root);q,r=proof.verify_fixture_export(export)
     actual_sidecar=run_fixed(sidecar,'--worktree-status-v1',q,proof.RESPONSE_SIZE,root)
     actual_worker=run_fixed(worker,'--worker-v1',proof.worker_request(component,q),proof.MAX_FRAME,root)
     result=proof.verify_parity(component,export,actual_worker,actual_sidecar)
     for f,raw in [(sidecar,sidecar_raw),(worker,worker_raw),(exporter,exporter_raw)]:need(proof.sha(f.read_bytes())==proof.sha(raw),'fixture binary changed')
-    lock=proof.sha((Path(__file__).parent/'Cargo.lock').read_bytes())
-    result.update(proof.artifact_pins(source,tree,component,sidecar_raw,target,lock));result['actualFixedSyntheticChildParity']=True;result['installedSandboxVerified']=False
-    out=Path(e['RUNNER_TEMP']).resolve(strict=True)/'ge-worktree-reference-proof'
-    need(out.is_dir() and not out.is_symlink() and out.resolve()==out,'wrong exact reference evidence root')
+    lock=proof.sha(subprocess.check_output(['git','-C',str(repo),'show','HEAD:examples/plugins/rust-worktree-status-reference/Cargo.lock'],timeout=15))
+    result.update(proof.artifact_pins(source,tree,component,sidecar_raw,target,lock));result['actualFixedSyntheticChildParity']=True;result['installedSandboxVerified']=False;result['providerExecution']=False;result['appPackage']=False;result['producerSources']={k:{x:pins['producers'][k][x] for x in ('artifactId','runId','runAttempt','jobId','sourceSha','sourceTree','archiveSha256')} for k in ({'linux'} if lane=='linux' else {'linux',lane})}
     for n,b in [('fixture-export.txt',export),('sidecar-response.bin',actual_sidecar),('worker-response.bin',actual_worker)]:
         with (out/n).open('xb') as f:f.write(b)
     print(json.dumps(result,sort_keys=True))

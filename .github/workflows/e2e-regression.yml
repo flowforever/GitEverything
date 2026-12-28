@@ -416,18 +416,18 @@ jobs:
           fetch-depth: 0
           ref: ${{ github.sha }}
       - id: source
-        name: "Attest exact Windows producer-only ACL repair"
+        name: "Attest exact split-run Worktree parity consumers"
         shell: bash
         env:
           PROFILE: ${{ inputs.profile }}
         run: |
           set -euo pipefail
-          node scripts/plugin-worktree-windows-producer-scope.mjs
-          node --test scripts/plugin-worktree-windows-producer-scope.test.mjs
+          node scripts/plugin-worktree-consumer-scope.mjs
+          node --test scripts/plugin-worktree-consumer-scope.test.mjs
           echo "sha=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
           echo "tree=$(git rev-parse HEAD^{tree})" >> "$GITHUB_OUTPUT"
-          echo "scope=worktree-windows-producer-repair" >> "$GITHUB_OUTPUT"
-          echo 'Only Windows fixed producer repair; Linux/Mac and native/frontend jobs not rerun. No consumer parity, package, provider or production authority.' >> "$GITHUB_STEP_SUMMARY"
+          echo "scope=worktree-reference-consumer" >> "$GITHUB_OUTPUT"
+          echo 'Only immutable split-run first-party Worktree parity consumers, no producer, app native/frontend jobs, package, provider or production authority.' >> "$GITHUB_STEP_SUMMARY"
 
   # Host Agent Lifecycle is frontend-only. Historical native roster retained below.
   plugin-platform-forward-frontend:
@@ -3147,13 +3147,108 @@ jobs:
           compression-level: 0
           retention-days: 14
 
+  plugin-platform-forward-worktree-reference-consumer:
+    needs: plugin-platform-compile-gate
+    if: needs.plugin-platform-compile-gate.outputs.validation_scope == 'worktree-reference-consumer'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-24.04, platform: linux, target: x86_64-unknown-linux-gnu}
+          - {os: windows-2025, platform: windows, target: x86_64-pc-windows-msvc}
+          - {os: macos-26-intel, platform: macos-intel, target: x86_64-apple-darwin}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+    env:
+      PROFILE: ${{ inputs.profile }}
+      PLATFORM: ${{ matrix.platform }}
+      TARGET: ${{ matrix.target }}
+      EXPECTED_SHA: ${{ needs.plugin-platform-compile-gate.outputs.source_sha }}
+      EXPECTED_TREE: ${{ needs.plugin-platform-compile-gate.outputs.source_tree }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ needs.plugin-platform-compile-gate.outputs.source_sha }}
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version-file: .node-version
+      - name: Exact consumer identity and private fixture roots
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          test "$(git rev-parse HEAD^{tree})" = "$EXPECTED_TREE"
+          proof="$RUNNER_TEMP/ge-worktree-reference-proof"
+          input="$RUNNER_TEMP/ge-worktree-reference-input"
+          test ! -e "$proof"; test ! -e "$input"
+          if test "$PLATFORM" = windows; then
+            pa="$(powershell.exe -NoLogo -NoProfile -NonInteractive -File scripts/plugin-worktree-reference-windows-private.ps1 -Phase Create -Purpose ConsumerProof | tr -d '\r')"
+            ia="$(powershell.exe -NoLogo -NoProfile -NonInteractive -File scripts/plugin-worktree-reference-windows-private.ps1 -Phase Create -Purpose ConsumerInput | tr -d '\r')"
+            printf '%s\n' "$pa" > "$proof/proof-acl-before.json"
+            printf '%s\n' "$ia" > "$proof/input-acl-before.json"
+          else
+            mkdir -m 700 "$proof" "$input"
+          fi
+          node scripts/plugin-worktree-consumer-scope.mjs > "$proof/source-scope.json"
+          printf '%s\n%s\n' "$EXPECTED_SHA" "$EXPECTED_TREE" > "$proof/source.txt"
+          py=python3; if test "$PLATFORM" = windows; then py=python; fi
+          "$py" -B scripts/plugin-worktree-reference-consumer.test.py 2>&1 | tee "$proof/consumer-guards.log"
+          grep -E '^Ran 3 tests in ' "$proof/consumer-guards.log"
+          grep -Fx OK "$proof/consumer-guards.log"
+      - name: Independently authenticate exact split-run producer archives and restore immutable bytes
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          proof="$RUNNER_TEMP/ge-worktree-reference-proof"
+          py=python3; if test "$PLATFORM" = windows; then py=python; fi
+          "$py" -B scripts/plugin-worktree-reference-consumer.py > "$proof/producer-identities.json"
+      - name: Real same Linux-produced Component and native target sidecar typed fixture parity, no rebuild
+        shell: bash
+        env:
+          GE_WORKTREE_REFERENCE_EXPECTED_SOURCE: ${{ needs.plugin-platform-compile-gate.outputs.source_sha }}
+          GE_WORKTREE_REFERENCE_EXPECTED_TREE: ${{ needs.plugin-platform-compile-gate.outputs.source_tree }}
+        run: |
+          set -euo pipefail
+          test -z "${GH_TOKEN+x}"; test -z "${GITHUB_TOKEN+x}"
+          proof="$RUNNER_TEMP/ge-worktree-reference-proof"
+          py=python3; if test "$PLATFORM" = windows; then py=python; fi
+          "$py" -B examples/plugins/rust-worktree-status-reference/reference-runner.py > "$proof/parity-receipt.json"
+          if test "$PLATFORM" = windows; then
+            powershell.exe -NoLogo -NoProfile -NonInteractive -File scripts/plugin-worktree-reference-windows-private.ps1 -Phase Verify -Purpose ConsumerProof | tr -d '\r' > "$proof/proof-acl-after.json"
+            powershell.exe -NoLogo -NoProfile -NonInteractive -File scripts/plugin-worktree-reference-windows-private.ps1 -Phase Verify -Purpose ConsumerInput | tr -d '\r' > "$proof/input-acl-after.json"
+            cmp "$proof/proof-acl-before.json" "$proof/proof-acl-after.json"
+            cmp "$proof/input-acl-before.json" "$proof/input-acl-after.json"
+          fi
+          node scripts/plugin-worktree-consumer-scope.mjs > "$proof/source-scope-after.json"
+          cmp "$proof/source-scope.json" "$proof/source-scope-after.json"
+          (cd "$proof" && sha256sum *.json *.txt *.log *.bin > SHA256SUMS)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: plugin-worktree-reference-consumer-${{ matrix.platform }}-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/ge-worktree-reference-proof/*.json
+            ${{ runner.temp }}/ge-worktree-reference-proof/*.txt
+            ${{ runner.temp }}/ge-worktree-reference-proof/*.log
+            ${{ runner.temp }}/ge-worktree-reference-proof/*.bin
+            ${{ runner.temp }}/ge-worktree-reference-proof/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 14
+
   plugin-platform-forward-result:
-    needs: [plugin-platform-compile-gate, plugin-platform-forward-frontend, plugin-platform-forward-native, plugin-platform-forward-worker-activation, plugin-platform-forward-curated-frontend, plugin-platform-forward-curated-native, plugin-platform-forward-curated-profile, plugin-platform-forward-harness-descriptor-frontend, plugin-platform-forward-harness-descriptor-native, plugin-platform-forward-harness-descriptor-fixture, plugin-platform-forward-external-trust-sdk, plugin-platform-forward-external-trust-native, plugin-platform-forward-companion-peer, plugin-platform-forward-native-companion-sealed-build, plugin-platform-forward-native-companion-fixture, plugin-platform-forward-native-companion-python-repair, plugin-platform-forward-companion-context-dossier-frontend, plugin-platform-forward-companion-context-dossier-native, plugin-platform-forward-next-surface-frontend-sdk, plugin-platform-forward-research-jira-frontend, plugin-platform-forward-desktop-mywork-frontend, plugin-platform-forward-appearance-forge-companion-frontend, plugin-platform-forward-declarative-lifecycle-frontend, plugin-platform-forward-declarative-lifecycle-native, plugin-platform-forward-declarative-provenance-frontend, plugin-platform-forward-dashboard-palette-frontend, plugin-platform-forward-mywork-dashboard-frontend-sdk, plugin-platform-forward-mywork-dashboard-native, plugin-platform-forward-structured-worker-python-frontend-sdk, plugin-platform-forward-structured-worker-python-native, plugin-platform-forward-rust-confined-worker, plugin-platform-forward-dynamic-worktree-adapters-frontend-sdk, plugin-platform-forward-dynamic-worktree-adapters-native, plugin-platform-forward-worktree-reference-producer]
+    needs: [plugin-platform-compile-gate, plugin-platform-forward-frontend, plugin-platform-forward-native, plugin-platform-forward-worker-activation, plugin-platform-forward-curated-frontend, plugin-platform-forward-curated-native, plugin-platform-forward-curated-profile, plugin-platform-forward-harness-descriptor-frontend, plugin-platform-forward-harness-descriptor-native, plugin-platform-forward-harness-descriptor-fixture, plugin-platform-forward-external-trust-sdk, plugin-platform-forward-external-trust-native, plugin-platform-forward-companion-peer, plugin-platform-forward-native-companion-sealed-build, plugin-platform-forward-native-companion-fixture, plugin-platform-forward-native-companion-python-repair, plugin-platform-forward-companion-context-dossier-frontend, plugin-platform-forward-companion-context-dossier-native, plugin-platform-forward-next-surface-frontend-sdk, plugin-platform-forward-research-jira-frontend, plugin-platform-forward-desktop-mywork-frontend, plugin-platform-forward-appearance-forge-companion-frontend, plugin-platform-forward-declarative-lifecycle-frontend, plugin-platform-forward-declarative-lifecycle-native, plugin-platform-forward-declarative-provenance-frontend, plugin-platform-forward-dashboard-palette-frontend, plugin-platform-forward-mywork-dashboard-frontend-sdk, plugin-platform-forward-mywork-dashboard-native, plugin-platform-forward-structured-worker-python-frontend-sdk, plugin-platform-forward-structured-worker-python-native, plugin-platform-forward-rust-confined-worker, plugin-platform-forward-dynamic-worktree-adapters-frontend-sdk, plugin-platform-forward-dynamic-worktree-adapters-native, plugin-platform-forward-worktree-reference-producer, plugin-platform-forward-worktree-reference-consumer]
     if: always() && github.ref == 'refs/heads/test/plugin-platform-v1.1-compile'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - name: Require exact Windows producer-only repair, all historical jobs skipped
+      - name: Require exact three parity consumers, all producer and historical jobs skipped
         shell: bash
         env:
           GATE: ${{ needs.plugin-platform-compile-gate.result }}
@@ -3190,11 +3285,12 @@ jobs:
           DYNAMIC_FRONTEND: ${{ needs.plugin-platform-forward-dynamic-worktree-adapters-frontend-sdk.result }}
           DYNAMIC_NATIVE: ${{ needs.plugin-platform-forward-dynamic-worktree-adapters-native.result }}
           WORKTREE_PRODUCER: ${{ needs.plugin-platform-forward-worktree-reference-producer.result }}
+          WORKTREE_CONSUMER: ${{ needs.plugin-platform-forward-worktree-reference-consumer.result }}
           SCOPE: ${{ needs.plugin-platform-compile-gate.outputs.validation_scope }}
         run: |
           set -euo pipefail
           test "$GATE" = success
-          test "$SCOPE" = worktree-windows-producer-repair
+          test "$SCOPE" = worktree-reference-consumer
           test "$FRONTEND" = skipped
           test "$NATIVE" = skipped
           test "$ACTIVATION" = skipped
@@ -3227,6 +3323,7 @@ jobs:
           test "$RUST_CONFINED_WORKER" = skipped
           test "$DYNAMIC_FRONTEND" = skipped
           test "$DYNAMIC_NATIVE" = skipped
-          test "$WORKTREE_PRODUCER" = success
-          echo 'Windows-only producer repair: 8 exact standalone Rust tests, native Windows sidecar/worker/exporter, exclusive current-user private proof directory. Linux/Mac producer and prior frontend/native #223 evidence are historical, not rerun. No shared Component rebuild, consumer parity or production authority.' >> "$GITHUB_STEP_SUMMARY"
+          test "$WORKTREE_PRODUCER" = skipped
+          test "$WORKTREE_CONSUMER" = success
+          echo 'Three fresh fixed typed synthetic parity consumers on Linux, Windows, macOS Intel using exact shared Component bytes and independently authenticated platform-native producer binaries from #223/#225. No new producer compile, installed sandbox or production authority.' >> "$GITHUB_STEP_SUMMARY"
           echo 'No actual installed provider, new native modal, app package, new app libtest or formal E2E admission.' >> "$GITHUB_STEP_SUMMARY"
