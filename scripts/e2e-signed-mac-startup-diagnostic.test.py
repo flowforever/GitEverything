@@ -65,6 +65,8 @@ class Tests(unittest.TestCase):
         self.assertIn('download-prior',source)
         gate=source.split('  signed-pilot-scope:',1)[1].split('  signed-package-consumer:',1)[0]
         self.assertEqual(gate.count('python -m pip install --no-cache-dir --only-binary=:all: cryptography==50.0.0'),1)
+        self.assertIn("run: 'python -m pip install --no-cache-dir --only-binary=:all: cryptography==50.0.0'\n",gate)
+        self.assertNotIn("run: python -m pip install --no-cache-dir --only-binary=:all: cryptography==50.0.0\n",gate)
         self.assertLess(gate.index('cryptography==50.0.0'),gate.index('scripts/e2e-packaged-external-native-proof.test.py'))
         self.assertIn('e2e-signed-macos-core-kernel-proof.test.py',source)
         self.assertNotIn('cargo',source)
