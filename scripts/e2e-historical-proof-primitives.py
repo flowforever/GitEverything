@@ -30,7 +30,8 @@ def stamp(value):
 
 def metadata_get(endpoint):
     # All endpoint components come from validated numeric ID or exact SHA.
-    require(re.fullmatch(r"(?:actions/(?:runs/\d+(?:/attempts/\d+/jobs|/artifacts)?|artifacts/\d+(?:/zip)?)|git/commits/[0-9a-f]{40})(?:\?per_page=100&page=\d+)?", endpoint), "unexpected API endpoint")
+    # Exact reviewed #359 attempt-1 metadata only. Never generalize attempt history.
+    require(endpoint == "actions/runs/52215109820/attempts/1" or re.fullmatch(r"(?:actions/(?:runs/\d+(?:/attempts/\d+/jobs|/artifacts)?|artifacts/\d+(?:/zip)?)|git/commits/[0-9a-f]{40})(?:\?per_page=100&page=\d+)?", endpoint), "unexpected API endpoint")
     env = {k: v for k, v in os.environ.items() if k not in ("GH_DEBUG", "DEBUG")}
     env.update(GH_HOST="github.com", GH_PROMPT_DISABLED="1")
     result = subprocess.run(

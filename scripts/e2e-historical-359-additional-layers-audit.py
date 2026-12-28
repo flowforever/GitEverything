@@ -16,7 +16,7 @@ AGENT_PATHS={"docs/quality/E2E-HISTORICAL-AGENT-PROGRESS-CONTRACT.md","scripts/e
 # #362 sealed receipts; the historical Catalog still runs both live proofs.
 REUSE_PATHS={".github/workflows/e2e-regression.yml","scripts/e2e-post362-evidence-reuse.py","scripts/e2e-post362-evidence-reuse.test.py","test/e2e/packaged/post362-evidence-reuse.json","scripts/e2e-pr-package-candidate-reuse.py","scripts/e2e-pr-package-candidate.mjs","scripts/e2e-pr-package-candidate.test.mjs","scripts/e2e-packaged-pair.py","scripts/e2e-packaged-pair.test.py"}
 PREVIEW_PATHS={".github/workflows/push-preview.yml","scripts/e2e-historical-proof-scope.py","scripts/e2e-post362-preview-no-build.py","scripts/e2e-post362-preview-no-build.test.py"}
-INTEGRATION_PATHS=OWN_PATHS|AGENT_PATHS|REUSE_PATHS|PREVIEW_PATHS|{".github/workflows/e2e-catalog.yml"}
+INTEGRATION_PATHS=OWN_PATHS|AGENT_PATHS|REUSE_PATHS|PREVIEW_PATHS|{".github/workflows/e2e-catalog.yml","scripts/e2e-historical-proof-primitives.py","scripts/e2e-historical-git-diff-proof-scope.test.py","scripts/e2e-historical-frozen-batch-proof-scope.test.py"}
 FLAGS={'candidateOnly':True,'caseAdmitted':False,'canonicalAdmissionChanged':False,'nativeCredit':False,'signedCredit':False,'physicalCredit':False}
 KEYS=sorted(['GE-GIT-002/contract/linux','GE-GIT-002/renderer-e2e/linux','GE-GIT-003/renderer-e2e/linux','GE-GIT-004/contract/linux','GE-GIT-004/renderer-e2e/linux','GE-INT-004/contract/linux','GE-INT-004/renderer-e2e/linux','GE-WT-001/renderer-e2e/linux','GE-WT-002/renderer-e2e/linux'])
 def read_fixed(path,digest):

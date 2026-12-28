@@ -2,7 +2,7 @@ import importlib.util,json,os,pathlib,re,subprocess,tempfile,unittest
 H=pathlib.Path(__file__).resolve().parent;s=importlib.util.spec_from_file_location('preview',H/'e2e-post362-preview-no-build.py');m=importlib.util.module_from_spec(s);s.loader.exec_module(m)
 class StrictPreview(unittest.TestCase):
  def test_literal_complete_roster_and_exact_mode_blob_pins(self):
-  self.assertEqual(len(m.PATHS),24);self.assertEqual(set(m.PINS),m.PATHS-{m.HELPER,m.DISPATCHER});self.assertEqual(len(m.PINS),22)
+  self.assertEqual(len(m.PATHS),27);self.assertEqual(set(m.PINS),m.PATHS-{m.HELPER,m.DISPATCHER});self.assertEqual(len(m.PINS),25)
   m.verify_roster(m.PATHS,m.PINS)
   for changed in (m.PATHS|{'src/App.tsx'},m.PATHS|{'package.json'},m.PATHS-{m.HELPER}):
    with self.assertRaises(ValueError):m.verify_roster(changed,m.PINS)

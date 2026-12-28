@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import copy,importlib.util,io,json,os,pathlib,unittest,zipfile
+from unittest import mock
 HERE=pathlib.Path(__file__).resolve().parent
 s=importlib.util.spec_from_file_location('candidate',HERE/'e2e-historical-359-additional-layers-audit.py');a=importlib.util.module_from_spec(s);s.loader.exec_module(a)
 RAW=pathlib.Path(os.environ.get('GE_359_ADDITIONAL_RAW_DIRECTORY','/nonexistent'))
@@ -31,6 +32,21 @@ class Policy(unittest.TestCase):
         with self.assertRaises(ValueError):a.combined_receipt(nine,dict(one,nativeCredit=True))
     def test_wrong_manifest_digest_fails(self):
         with self.assertRaises(ValueError):a.read_fixed(a.C,'0'*64)
+    def test_literal_attempt_metadata_read_only_transport(self):
+        p=a.h.frozen
+        exact='actions/runs/52215109820/attempts/1'
+        wrong=['actions/runs/52215109821/attempts/1','actions/runs/52215109820/attempts/2',exact+'/',exact+'?per_page=100&page=1',exact.replace('/1','/%31'),'https://evil.invalid/'+exact,'../'+exact,exact+'/../2']
+        with mock.patch.object(p.subprocess,'run',return_value=mock.Mock(returncode=0,stdout=b'{}')) as call:
+            for endpoint in wrong:
+                with self.assertRaisesRegex(ValueError,'unexpected API endpoint'):p.metadata_get(endpoint)
+            call.assert_not_called()
+            with mock.patch.dict(os.environ,{'GH_HOST':'evil.invalid','GH_DEBUG':'api','DEBUG':'1'}):
+                self.assertEqual(p.metadata_get(exact),b'{}')
+            call.assert_called_once()
+            args,kwargs=call.call_args
+            self.assertEqual(args[0],['gh','api','--method','GET','repos/flowforever/GitEverything/'+exact])
+            self.assertEqual(kwargs['env']['GH_HOST'],'github.com');self.assertEqual(kwargs['env']['GH_PROMPT_DISABLED'],'1')
+            self.assertNotIn('GH_DEBUG',kwargs['env']);self.assertNotIn('DEBUG',kwargs['env'])
     def test_wrong_attempt_rejected_even_if_other_attempt_green(self):
         p=a.proof();q=p['newSource'];rows={}
         for suffix,t,conclusion in [('/attempts/1',1,'success'),('',2,'success')]:rows[f"actions/runs/{q['run']}{suffix}"]={'id':q['run'],'run_attempt':t,'event':'pull_request','head_sha':q['head'],'head_branch':q['branch'],'path':a.h.WF,'repository':{'id':a.h.REPO_ID},'head_repository':{'id':a.h.REPO_ID},'status':'completed','conclusion':conclusion}

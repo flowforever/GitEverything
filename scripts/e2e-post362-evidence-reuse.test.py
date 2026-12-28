@@ -2,7 +2,7 @@ import copy,importlib.util,json,os,pathlib,re,subprocess,tempfile,unittest
 spec=importlib.util.spec_from_file_location('post362',pathlib.Path(__file__).with_name('e2e-post362-evidence-reuse.py'));m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
 class StrictPost362(unittest.TestCase):
     def test_exact_twenty_four_paths_and_eleven_historical_blobs(self):
-        paths=m.REUSE_PATHS|set(m.PROOF_PINS);self.assertEqual(len(paths),24);m.verify_scope_delta(paths,m.PROOF_PINS)
+        paths=m.REUSE_PATHS|set(m.PROOF_PINS);self.assertEqual(len(paths),27);m.verify_scope_delta(paths,m.PROOF_PINS)
         for wrong in (paths|{'src/App.tsx'},paths|{'pnpm-lock.yaml'},paths-{next(iter(m.PROOF_PINS))}):
             with self.assertRaisesRegex(ValueError,'roster'):m.verify_scope_delta(wrong,m.PROOF_PINS)
         with self.assertRaisesRegex(ValueError,'blob'):m.verify_scope_delta(paths,{**m.PROOF_PINS,next(iter(m.PROOF_PINS)):'100644 blob '+'0'*40})
