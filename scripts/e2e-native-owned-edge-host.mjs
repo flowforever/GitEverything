@@ -57,13 +57,14 @@ function verifySeed(f){
 }
 export async function runEdgeUI({api,dom,until,click,record,repo,out}){
  const f=scope();assert.equal(repo,f.repo);assert.equal(out,f.out);
+ const coastOnly=process.env.GE_OWNED_EDGE_COAST_ONLY==="1";if(coastOnly)assert.ok(f.win,"declining native amplitude is Windows-only");
  if(f.linux)assertSupplementalIsolation();
  const seed=verifySeed(f),guard=()=>{scope();if(f.linux)assertSupplementalIsolation();assert.deepEqual(verifySeed(f),seed)};
  await until(()=>dom('const tab=arguments[0];const v=n=>n.getClientRects().length>0&&!n.closest("[inert],[hidden],[aria-hidden=true]");const active=[...document.querySelectorAll("[data-work-tab][aria-selected=true]")].filter(v).map(n=>n.dataset.workTab);const rows=[...document.querySelectorAll("[data-row]")].filter(n=>v(n)&&n.dataset.row.startsWith("unstaged:")).map(n=>n.dataset.row).sort();return active.length===1&&active[0]===tab&&JSON.stringify(rows)===JSON.stringify(arguments[1]);',[JSON.stringify(["repository",norm(repo)]),EDGE_FILES.map(x=>"unstaged:"+x)]),"exact active checkout and all three ordered fixture changed files");
  await click("css selector",'[data-row="unstaged:a-edge.txt"]');
  await click("css selector",'button[role="radio"][aria-label="Single file"]');
  await until(()=>dom('return document.querySelector(\'button[role="radio"][aria-label="Single file"]\')?.getAttribute("aria-checked")==="true"'),"actual Single file mode");
- await runOwnedEdgeJourney({dom,until,guard,record,burst:x=>sendOwnedNativeWheel({api,...x,pid:f.linux?null:Number(process.env.GE_NATIVE_PID)}),
+ await runOwnedEdgeJourney({dom,until,guard,record,coastOnly,burst:x=>sendOwnedNativeWheel({api,...x,pid:f.linux?null:Number(process.env.GE_NATIVE_PID)}),
  screenshot:async label=>writeFileSync(path.join(out,"owned-edge-"+label+".png"),decodeScreenshot(await api("GET","/screenshot")),{flag:"wx"}),
  traceFile:e=>write(path.join(out,"owned-edge-"+e.phase+".json"),e)});
  guard();write(path.join(out,"owned-edge-final-git.json"),{before:seed.before,after:snapshot(repo)});

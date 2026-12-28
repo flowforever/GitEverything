@@ -12,7 +12,11 @@ $app=Get-Process -Id $ownerId
 if($app.Path -ine $binary -or $app.MainWindowHandle -eq [IntPtr]::Zero){throw 'Owned exact application unavailable'}
 $v=$env:GE_OWNED_EDGE_VIEWPORT_JSON | ConvertFrom-Json
 . (Join-Path $PSScriptRoot 'e2e-native-owned-edge-windows-plan.ps1')
-$plan=Read-OwnedEdgePlan $env:GE_OWNED_EDGE_PLAN_JSON
+$coast=$env:GE_OWNED_EDGE_PHASE -ceq "boundary-coast"
+if ($coast) {
+ if ($env:GE_OWNED_EDGE_COAST_ONLY -cne "1") {throw "Exact Windows only coast scenario required"}
+ $plan=Read-OwnedEdgeCoastPlan $env:GE_OWNED_EDGE_PLAN_JSON
+} else { $plan=Read-OwnedEdgePlan $env:GE_OWNED_EDGE_PLAN_JSON }
 if($v.nativeWindow.label -cne 'main' -or $v.nativeWindow.scale -ne 1 -or $v.devicePixelRatio -ne 1 -or $v.innerWidth -ne $v.nativeWindow.innerWidth -or $v.innerHeight -ne $v.nativeWindow.innerHeight -or $v.innerWidth -lt 320 -or $v.innerHeight -lt 240 -or $v.innerWidth -gt 4096 -or $v.innerHeight -gt 4096 -or $v.x -lt 0 -or $v.y -lt 0 -or $v.x -ge $v.innerWidth -or $v.y -ge $v.innerHeight){throw 'Exact native viewport refused'}
 Add-Type -Language CSharp -TypeDefinition @'
 using System;
@@ -39,7 +43,7 @@ public static class OwnedNativeWheel {
    POINT t=new POINT{X=ox+x,Y=oy+y};if(GetAncestor(WindowFromPoint(t),2)!=hwnd)throw new Exception("Native point occluded or not owned");return t;
  }
  public static void Move(POINT t){if(!SetCursorPos(t.X,t.Y))throw new Exception("Native pointer move failed");}
- public static void Pulse(POINT t,int sign){POINT p;if(!GetCursorPos(out p)||p.X!=t.X||p.Y!=t.Y)throw new Exception("Native pointer moved");if(sign!=1&&sign!=-1)throw new Exception("Invalid pulse");var i=new INPUT{type=0,mi=new MOUSEINPUT{data=unchecked((uint)(-120*sign)),flags=0x0800}};if(SendInput(1,new[]{i},Marshal.SizeOf(typeof(INPUT)))!=1)throw new Exception("SendInput failed");}
+ public static void Pulse(POINT t,int sign,int magnitude){POINT p;if(!GetCursorPos(out p)||p.X!=t.X||p.Y!=t.Y)throw new Exception("Native pointer moved");if((sign!=1&&sign!=-1)||(magnitude!=120&&magnitude!=240&&magnitude!=360&&magnitude!=480))throw new Exception("Invalid pulse");var i=new INPUT{type=0,mi=new MOUSEINPUT{data=unchecked((uint)(-magnitude*sign)),flags=0x0800}};if(SendInput(1,new[]{i},Marshal.SizeOf(typeof(INPUT)))!=1)throw new Exception("SendInput failed");}
 }
 '@
 [OwnedNativeWheel]::Init()
@@ -55,7 +59,11 @@ $clock=[Diagnostics.Stopwatch]::StartNew()
 for($i=0;$i -lt $plan.Count;$i++){
  $now=Confirm-Target
  if($now.X -ne $point.X -or $now.Y -ne $point.Y){throw 'Target changed'}
- [OwnedNativeWheel]::Pulse($now,[int]$plan[$i].sign)
- @{index=$i;sign=[int]$plan[$i].sign;pause=[int]$plan[$i].pause;pid=$ownerId;windowID=$h.ToInt64().ToString();x=$now.X;y=$now.Y;uptime=$clock.Elapsed.TotalSeconds;existingGrant=$true;permissionsChanged=$false;globalInputPosted=$true}|ConvertTo-Json -Compress
+ $magnitude=120
+ if ($coast) {$magnitude=[int]$plan[$i].wheelData}
+ [OwnedNativeWheel]::Pulse($now,[int]$plan[$i].sign,$magnitude)
+ $receipt=@{index=$i;sign=[int]$plan[$i].sign;pause=[int]$plan[$i].pause;pid=$ownerId;windowID=$h.ToInt64().ToString();x=$now.X;y=$now.Y;uptime=$clock.Elapsed.TotalSeconds;existingGrant=$true;permissionsChanged=$false;globalInputPosted=$true}
+ if ($coast) {$receipt.wheelData=$magnitude}
+ $receipt|ConvertTo-Json -Compress
  if($i+1 -lt $plan.Count){Start-Sleep -Milliseconds ([int]$plan[$i].pause)}
 }

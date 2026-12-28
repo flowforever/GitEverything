@@ -4,11 +4,11 @@ from pathlib import Path
 def req(v,msg):
     if not v:raise ValueError(msg)
 def viewport(v,pid):
-    req(set(v)=={"pid","cssWidth","cssHeight","devicePixelRatio","nativeWindow"} and type(v["pid"]) is int and v["pid"]==pid and v["devicePixelRatio"]==1,"wrong native viewport identity")
+    req(set(v)=={"pid","geometryRelation","cssWidth","cssHeight","devicePixelRatio","nativeWindow"} and type(v["pid"]) is int and v["pid"]==pid and v["geometryRelation"]=="whole-native-window-capture-css-size-contained-no-pointer-origin" and v["devicePixelRatio"]==1,"wrong native viewport identity")
     n=v["nativeWindow"];req(set(n)=={"label","scale","innerX","innerY","innerWidth","innerHeight","outerX","outerY","outerWidth","outerHeight"} and n["label"]=="main" and n["scale"]==1,"wrong native main window")
     nums=[v["cssWidth"],v["cssHeight"]]+[n[k] for k in ("innerX","innerY","innerWidth","innerHeight","outerX","outerY","outerWidth","outerHeight")]
     req(all(type(x) in (int,float) and math.isfinite(x) and x==int(x) for x in nums),"invalid exact native geometry")
-    req(320<=v["cssWidth"]<=4096 and 240<=v["cssHeight"]<=4096 and n["innerWidth"]==v["cssWidth"] and n["innerHeight"]==v["cssHeight"] and n["outerWidth"]<=4096 and n["outerHeight"]<=4096 and n["innerX"]>=n["outerX"] and n["innerY"]>=n["outerY"] and n["innerX"]+n["innerWidth"]<=n["outerX"]+n["outerWidth"] and n["innerY"]+n["innerHeight"]<=n["outerY"]+n["outerHeight"],"native viewport mismatch")
+    req(320<=v["cssWidth"]<=4096 and 240<=v["cssHeight"]<=4096 and n["innerWidth"]>=v["cssWidth"] and n["innerHeight"]>=v["cssHeight"] and n["outerWidth"]<=4096 and n["outerHeight"]<=4096 and n["innerX"]>=n["outerX"] and n["innerY"]>=n["outerY"] and n["innerX"]+n["innerWidth"]<=n["outerX"]+n["outerWidth"] and n["innerY"]+n["innerHeight"]<=n["outerY"]+n["outerHeight"],"native viewport mismatch")
     return [n[k] for k in ("outerX","outerY","outerWidth","outerHeight")]
 def samebox(a,b):
     return isinstance(a,list) and isinstance(b,list) and len(a)==len(b)==4 and all(type(x) in (int,float) and type(y) in (int,float) and math.isfinite(x) and math.isfinite(y) and abs(x-y)<=1 for x,y in zip(a,b))
@@ -24,7 +24,7 @@ def validate(rows,pin,natives):
         q=c["ready"]
         req(q=={"layout":"horizontal","active":["repositories"],"rows":[row["repo"]],"repoTabs":1,"documentFocused":True},"wrong actual pre-Quit Repositories context")
         viewport(c["viewport"],row["pid"])
-        req(c["screenshot"]=={"width":c["viewport"]["cssWidth"],"height":c["viewport"]["cssHeight"]},"wrong screenshot dimensions")
+        req(c["screenshot"]=={"width":c["viewport"]["nativeWindow"]["outerWidth"],"height":c["viewport"]["nativeWindow"]["outerHeight"]},"wrong screenshot dimensions")
         req(e["exit"]==0 and e["noListener"] is True and e["forced"] is False and rt["sha256"]==pin["binarySha256"] and rt["webview"]==row["webview"],"not actual clean exit or exact binary")
     for row,n,c in zip((f,r),natives,(c1,c2)):
         window,ready,quit,retired=n
@@ -32,7 +32,7 @@ def validate(rows,pin,natives):
         req(type(window["window"]) is int and window["window"]>0 and all(x["window"]==window["window"] and x["binary"]==row["root"]+"/gitdesktop" for x in n),"wrong native window/executable")
         req(window["observedBundleId"] in ("","io.github.flowforever.giteverything.e2e.mac") and ready["observedBundleId"]==window["observedBundleId"] and ready["foregroundVerified"] is True,"actual exact foreground native window absent")
         v=c["viewport"];outer=viewport(v,row["pid"]);p=ready["ready"]
-        req(set(p)=={"role","pid","axBounds","quartzBounds","nativeOuterBounds","cssWidth","cssHeight","nativeLabel","existingGrant","focusedAttributeObserved"} and p["role"]=="AXWindow" and p["pid"]==row["pid"] and p["nativeLabel"]=="main" and p["existingGrant"] is True and type(p["focusedAttributeObserved"]) is bool and p["cssWidth"]==v["cssWidth"] and p["cssHeight"]==v["cssHeight"],"wrong actual native AXWindow identity")
+        req(set(p)=={"role","pid","axBounds","quartzBounds","nativeOuterBounds","cssWidth","cssHeight","nativeLabel","geometryRelation","existingGrant","focusedAttributeObserved"} and p["role"]=="AXWindow" and p["pid"]==row["pid"] and p["nativeLabel"]=="main" and p["geometryRelation"]==v["geometryRelation"] and p["existingGrant"] is True and type(p["focusedAttributeObserved"]) is bool and p["cssWidth"]==v["cssWidth"] and p["cssHeight"]==v["cssHeight"],"wrong actual native AXWindow identity")
         req(p["nativeOuterBounds"]==outer and samebox(p["axBounds"],p["quartzBounds"]) and samebox(p["quartzBounds"],outer) and samebox(window["bounds"],p["quartzBounds"]) and quit["nativeWindowProof"]==p,"native AX/Quartz/Tauri window changed or mismatch before Quit")
         req(quit["operation"]=="targeted native Cmd+Q" and all(quit[x] is True for x in ("foregroundVerified","accessibilityExistingGrant","eventExistingGrant")) and all(quit[x] is False for x in ("permissionsChanged","globalInputPosted","signalSent")),"native targeted Quit not proven")
         req(all(retired[x] is True for x in ("pidAbsent","runningApplicationAbsent","exactExecutableNotRunning","windowAbsent","windowServerAvailable")),"owned window not retired")

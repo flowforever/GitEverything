@@ -9,6 +9,7 @@ export function validateReceipt(receipt,plan,state,viewport,platform,pid){
  assert.ok(/^[1-9]\d*$/.test(String(first.windowID)));
  for(const [i,r] of receipt.entries()){
   assert.equal(r.index,i);assert.equal(r.sign,plan[i].sign);assert.equal(r.pause,plan[i].pause);
+  if(plan[i].wheelData!==undefined){assert.equal(platform,"win32");assert.equal(r.wheelData,plan[i].wheelData);}
   assert.equal(r.pid,first.pid);assert.equal(r.windowID,first.windowID);assert.equal(r.x,first.x);assert.equal(r.y,first.y);
   assert.ok(Number.isFinite(r.x)&&Number.isFinite(r.y)&&Number.isFinite(r.uptime));
   assert.equal(r.existingGrant,true);assert.equal(r.permissionsChanged,false);assert.equal(r.globalInputPosted,platform!=="darwin");
@@ -46,6 +47,7 @@ export async function sendOwnedNativeWheel({api,phase,plan,state,pid=null}){
  validatePlan(phase,plan);
  const platform=process.platform, e=process.env;
  assert.ok(["linux","win32","darwin"].includes(platform));
+ if(phase==="boundary-coast"){assert.equal(platform,"win32");assert.equal(e.GE_OWNED_EDGE_COAST_ONLY,"1");}
  assert.equal(e.GITHUB_ACTIONS,"true");assert.equal(e.RUNNER_ENVIRONMENT,"github-hosted");
  if(platform!=="linux"){assert.equal(e.GITHUB_REF,"refs/heads/test/e2e-native-functional-frozen");assert.equal(e.GITHUB_EVENT_NAME,"workflow_dispatch")}
  assert.equal(e.RUNNER_OS,{linux:"Linux",win32:"Windows",darwin:"macOS"}[platform]);
@@ -66,7 +68,7 @@ export async function sendOwnedNativeWheel({api,phase,plan,state,pid=null}){
  const cmd=platform==="linux"?"/usr/bin/python3":platform==="darwin"?path.join(e.GE_NATIVE_DIR,"owned-edge-macos"):path.win32.join(e.WINDIR,"System32","WindowsPowerShell","v1.0","powershell.exe");
  const args=platform==="linux"?["-I","scripts/e2e-native-owned-edge-linux.py"]:platform==="darwin"?[]:["-NoProfile","-NonInteractive","-File","scripts/e2e-native-owned-edge-windows.ps1"];
  const result=await new Promise(resolve=>{
-  const p=spawn(cmd,args,{env:{...e,GE_OWNED_EDGE_PLAN_JSON:JSON.stringify(plan),GE_OWNED_EDGE_VIEWPORT_JSON:JSON.stringify(viewport)},windowsHide:true,stdio:["ignore","pipe","pipe"]});let out="",err="",failure=null;
+  const p=spawn(cmd,args,{env:{...e,GE_OWNED_EDGE_PHASE:phase,GE_OWNED_EDGE_PLAN_JSON:JSON.stringify(plan),GE_OWNED_EDGE_VIEWPORT_JSON:JSON.stringify(viewport)},windowsHide:true,stdio:["ignore","pipe","pipe"]});let out="",err="",failure=null;
   const timer=setTimeout(()=>{failure="bounded native helper timeout";p.kill()},20000);
   p.stdout.on("data",v=>{out+=String(v);if(out.length>65536){failure="native receipt overflow";p.kill()}});
   p.stderr.on("data",v=>{err+=String(v);if(err.length>8192){failure="native error overflow";p.kill()}});

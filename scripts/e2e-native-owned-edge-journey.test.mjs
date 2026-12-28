@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {steps,validatePlan,validateTrace,verifyTransition} from "./e2e-native-owned-edge-journey.mjs";
+import {steps,validatePlan,validateTrace,verifyTransition,verifyBoundaryCoast,WINDOWS_COAST_PLAN} from "./e2e-native-owned-edge-journey.mjs";
 import {validateReceipt,nativeViewport} from "./e2e-native-owned-edge-transport.mjs";
 const plan=steps(1,6),point={x:100,y:120},from="a-edge.txt",to="b-edge.txt";
 function fixture(){
@@ -30,4 +30,22 @@ test("native viewport rejection preserves exact queried values and no input inst
  for(const row of [{...valid,nativeWindow:{...n,innerHeight:800}}, {...valid,nativeWindow:{...n,scale:2}}, {...valid,nativeQueries:{...valid.nativeQueries,inner_size:{status:"rejected",error:"unavailable"}},nativeWindow:{...n,innerHeight:undefined}}, {...valid,nativeQueries:{...valid.nativeQueries,outer_size:{status:"rejected",error:"unavailable"}}}]){
   await assert.rejects(()=>nativeViewport(async()=>row,state),e=>e.message==="exact native CSS viewport unavailable"&&e.raw.viewport===row&&e.raw.nativeInputPosted===false&&e.raw.receipt===null&&e.raw.expected.height===768)
  }
+});
+
+test("exact sustained declining native tail from existing edge never arms and keeps exact file; refuse any incomplete/coalesced/synthetic evidence",()=>{
+  const plan=WINDOWS_COAST_PLAN,point={x:682,y:426},from="a-edge.txt";
+  const trace={started:0,
+    events:plan.map((p,i)=>({time:20+i*40,eventTime:20+i*40,trusted:true,mode:0,dx:0,dy:100*p.wheelData/120,...point,onPane:true})),
+    samples:Array.from({length:42},(_,i)=>({time:i*12,path:from,cue:false,armed:false,top:2518,max:2518,focused:true,mounted:true,...point}))};
+  assert.equal(validatePlan("boundary-coast",plan),plan);
+  verifyBoundaryCoast(trace,from,{mode:0,step:100});
+  for(const mutate of [
+    t=>t.events[1].dy=400,t=>t.events[0].dy=100,t=>t.events[0].trusted=false,t=>t.events.pop(),
+    t=>t.events[3].time=202,t=>t.samples[0].top=2000,t=>t.samples[10].armed=true,t=>t.samples[12].path="b-edge.txt",
+    t=>t.samples.splice(3,20),t=>t.samples.splice(-25),t=>t.samples.at(-1).cue=true,
+  ]){const bad=structuredClone(trace);mutate(bad);assert.throws(()=>verifyBoundaryCoast(bad,from,{mode:0,step:100}))}
+  for(const bad of [plan.slice(0,4),plan.map(p=>({...p,wheelData:120})),plan.map(p=>({...p,pause:55})),plan.map(p=>({...p,sign:-1}))])assert.throws(()=>validatePlan("boundary-coast",bad));
+  const viewport={nativeWindow:{innerX:8,innerY:31}},receipt=plan.map((p,i)=>({index:i,...p,pid:2548,windowID:"655798",x:690,y:457,uptime:i/10,existingGrant:true,permissionsChanged:false,globalInputPosted:true}));
+  assert.equal(validateReceipt(receipt,plan,point,viewport,"win32",2548),receipt);
+  const bad=structuredClone(receipt);bad[2].wheelData=120;assert.throws(()=>validateReceipt(bad,plan,point,viewport,"win32",2548));
 });

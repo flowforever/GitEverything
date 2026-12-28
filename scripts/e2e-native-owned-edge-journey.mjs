@@ -13,6 +13,8 @@ export const EDGE_DISTANCE = 120;
 export const EDGE_MAX_PACKETS = 40;
 export const EDGE_PHASES = ["calibration", "in-file-approach-1", "in-file-approach-2", "in-file-approach-3",
  "short-release", "next", "reverse", "top-restore", "previous"];
+export const COAST_PHASES=["calibration","in-file-approach-1","in-file-approach-2","in-file-approach-3","boundary-coast","next"];
+export const WINDOWS_COAST_PLAN=Object.freeze([480,360,240,120,120,120,120].map(wheelData=>Object.freeze({sign:1,pause:40,wheelData})));
 export function steps(sign, count, pause = 55) {
   assert.ok(sign === 1 || sign === -1);
   assert.ok(Number.isSafeInteger(count) && count > 0 && count <= EDGE_MAX_PACKETS);
@@ -20,8 +22,9 @@ export function steps(sign, count, pause = 55) {
   return Array.from({ length: count }, () => ({ sign, pause }));
 }
 export function validatePlan(phase, plan) {
-  assert.ok(EDGE_PHASES.includes(phase), "unapproved native wheel phase");
+  assert.ok(phase==="boundary-coast"||EDGE_PHASES.includes(phase), "unapproved native wheel phase");
   assert.ok(Array.isArray(plan) && plan.length > 0 && plan.length <= EDGE_MAX_PACKETS);
+  if(phase==="boundary-coast"){assert.deepEqual(plan,WINDOWS_COAST_PLAN,"exact declining Windows pulse plan only");return plan;}
   for (const p of plan) {
     assert.deepEqual(Object.keys(p).sort(), ["pause", "sign"]);
     assert.ok(p.sign === -1 || p.sign === 1);
@@ -63,7 +66,7 @@ export function validateTrace(trace, plan, point, calibration = null) {
     assert.ok([0,1,2].includes(e.mode) && Number.isFinite(e.dy) && Math.sign(e.dy)===plan[i].sign && Math.abs(e.dy)>=(e.mode===0?2:1) && e.dx===0);
     assert.ok(Math.abs(e.x-point.x)<=2 && Math.abs(e.y-point.y)<=2, "native packet hit wrong point");
     assert.ok(Number.isFinite(e.time)&&Number.isFinite(e.eventTime)&&e.time>=trace.started);
-    if(calibration)assert.ok(e.mode===calibration.mode&&Math.abs(e.dy)===calibration.step,"native packet changed calibrated mode/magnitude");
+    if(calibration)assert.ok(e.mode===calibration.mode&&Math.abs(e.dy)===calibration.step*(plan[i].wheelData===undefined?1:plan[i].wheelData/120),"native packet changed calibrated mode/magnitude");
     if(i)assert.ok(e.time>=trace.events[i-1].time&&e.time-trace.events[i-1].time<EDGE_IDLE_MS,
       "actual WebView delivery stalled at/above 160ms; no gesture claim");
   }
@@ -94,7 +97,19 @@ export function verifyTransition(trace,{from,to,mode,reverse=false,armed=false})
     if(mode===0)assert.ok(changed.time-lastEvent.time>=EDGE_IDLE_MS-1,"pixel file changed before actual quiet release");
   }
 }
-export async function runOwnedEdgeJourney({dom,until,guard,burst,screenshot,traceFile,record}) {
+export function verifyBoundaryCoast(trace,from,calibration){
+ assert.equal(calibration.mode,0,"native declining amplitude requires actual pixel-mode wheel delivery");
+ validateTrace(trace,WINDOWS_COAST_PLAN,{x:trace.samples[0].x,y:trace.samples[0].y},calibration);
+ const e=trace.events,s=trace.samples;
+ assert.ok(s[0].time<=e[0].time&&s.at(-1).time-e.at(-1).time>=EDGE_IDLE_MS,"must start at already-reached boundary and observe the entire quiet release");
+ assert.ok(s.every(x=>x.path===from&&atBottom(x)&&!x.armed&&x.focused&&x.mounted),"declining native tail armed, switched or moved off boundary");
+ assert.ok(s.every((x,i)=>i===0||(x.time>=s[i-1].time&&x.time-s[i-1].time<EDGE_IDLE_MS)),"passive sample gap hides possible arm or change");
+ for(let i=1;i<=3;i++)assert.ok(e[i].dy<e[i-1].dy&&e[i-1].dy-e[i].dy>0.5,"actual native amplitudes did not strictly decline");
+ assert.ok(e[3].time-e[0].time<EDGE_MIN_PUSH_MS,"decline did not precede arm threshold");
+ assert.ok(e.at(-1).time-e[0].time>=EDGE_MIN_PUSH_MS&&e.reduce((sum,x)=>sum+x.dy,0)>=EDGE_DISTANCE,"tail too short/small to distinguish deliberate push");
+ verifyTransition(trace,{from,to:from,mode:0});
+}
+export async function runOwnedEdgeJourney({dom,until,guard,burst,screenshot,traceFile,record,coastOnly=false}) {
   assert.ok([dom,until,guard,burst,screenshot,traceFile,record].every(v=>typeof v==="function"));
   const [first,second]=EDGE_FILES;
   const state=()=>dom(EDGE_OBSERVER.state);
@@ -125,6 +140,7 @@ export async function runOwnedEdgeJourney({dom,until,guard,burst,screenshot,trac
     const delivered=validateTrace(raw,plan,point,calibration);
     return {raw,delivered};
   }
+  assert.equal(typeof coastOnly,"boolean");
   let before=await stable(first);assert.ok(atTop(before),"exact first file starts at top");
   let r=await wheel("calibration",steps(1,1),first);calibration=r.delivered;
   let after=await stable(first);
@@ -138,6 +154,23 @@ export async function runOwnedEdgeJourney({dom,until,guard,burst,screenshot,trac
     after=await stable(first);assert.ok(after.top>before.top,"no actual native in-file scroll progress");
   }
   assert.ok(atBottom(after),"actual inside-file burst did not reach exact bottom");
+  if(coastOnly){
+    assert.equal(calibration.mode,0,"Windows coast fixture must deliver native pixel-mode packets");
+    await screenshot("coast-before");
+    r=await wheel("boundary-coast",WINDOWS_COAST_PLAN,first);
+    verifyBoundaryCoast(r.raw,first,calibration);
+    assert.ok(atBottom(await stable(first)));await screenshot("coast-after");
+    const sustained=Math.max(6,Math.ceil(EDGE_DISTANCE/calibration.step)+2);
+    assert.ok(sustained<=18,"native step too small for bounded intentional contrast");
+    r=await wheel("next",steps(1,sustained),first);
+    verifyTransition(r.raw,{from:first,to:second,mode:0,armed:true});
+    assert.ok(atTop(await stable(second)));await screenshot("coast-contrast-next");await guard();
+    record("GE-DIF-013","actual Windows native declining boundary tail and deliberate contrast",{
+      calibration,startedAtAlreadyReachedBoundary:true,decliningNativeTailStayed:true,actualDeliberateContrastNext:true,
+      tracePhases:traces.map(t=>t.phase),physicalTrackpadVerified:false,fullNativeCaseAdmitted:false,
+      scope:"native scripted decreasing SendInput amplitude only; independently union prior #186 before any whole-cell consideration"});
+    return;
+  }
   await screenshot("inside-burst-stops");
   r=await wheel("short-release",steps(1,2,40),first);
   assert.ok(r.raw.events.at(-1).time-r.raw.events[0].time<EDGE_MIN_PUSH_MS);

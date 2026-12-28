@@ -42,13 +42,13 @@ class Guards(unittest.TestCase):
             self.assertTrue(first_if.startswith('if: ${{ false'))
             job=w.split(f'  desktop-functional-{platform}:\n',1)[1]
             first_if=next(line.strip() for line in job.splitlines() if line.strip().startswith('if:'))
-            self.assertEqual(first_if,"if: ${{ "+("false && " if platform=="windows" else "")+"always() && !cancelled() && needs.scope.result == 'success' && needs.scope.outputs."+platform+"_build == 'false' && needs.desktop-build-"+platform+".result == 'skipped' }}")
+            self.assertEqual(first_if,"if: ${{ "+"always() && !cancelled() && needs.scope.result == 'success' && needs.scope.outputs."+platform+"_build == 'false' && needs.desktop-build-"+platform+".result == 'skipped' }}")
             self.assertIn(f'needs: [scope, desktop-build-{platform}]',job)
             matrix=job.split('      matrix:\n',1)[1].split('    env:',1)[0]
             d=next(x.strip() for x in matrix.splitlines() if x.strip().startswith('scenario: [')).split('[',1)[1].rstrip(']').split(', ')
             e=[x.strip().removeprefix('- scenario: ') for x in matrix.splitlines() if x.strip().startswith('- scenario: ')]
-            wanted={'desktop-repo-edge-native','desktop-app-restart'} if platform=='macos' else set()
-            self.assertTrue(first_if.startswith('if: ${{ '+('false && ' if platform=='windows' else '')+'always()'))
+            wanted={'desktop-app-restart'} if platform=='macos' else {'desktop-repo-edge-native'}
+            self.assertTrue(first_if.startswith('if: ${{ '+'always()'))
             if platform=='macos':
                 self.assertIn('scripts/e2e-native-macos-context-target.test.mjs',job)
                 self.assertIn('scripts/e2e-native-macos-sort-passive.test.mjs',job)

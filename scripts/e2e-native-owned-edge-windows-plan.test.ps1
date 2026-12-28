@@ -15,3 +15,13 @@ foreach ($bad in @('{"sign":1,"pause":55}','[]','[[{"sign":1,"pause":55}]]','[{"
   if (-not $refused) {throw ('Invalid plan accepted: '+$bad)}
 }
 Write-Output 'PASS actual Windows PowerShell 5.1 wheel parser: 2 positive, 12 negative; no native input'
+
+$coast='[{"sign":1,"pause":40,"wheelData":480},{"sign":1,"pause":40,"wheelData":360},{"sign":1,"pause":40,"wheelData":240},{"sign":1,"pause":40,"wheelData":120},{"sign":1,"pause":40,"wheelData":120},{"sign":1,"pause":40,"wheelData":120},{"sign":1,"pause":40,"wheelData":120}]'
+$actual=Read-OwnedEdgeCoastPlan $coast
+if ($actual -isnot [Array] -or $actual.Count -ne 7 -or $actual[0].wheelData -ne 480 -or $actual[1].wheelData -ne 360 -or $actual[2].wheelData -ne 240 -or $actual[3].wheelData -ne 120 -or $actual[6].wheelData -ne 120) {throw 'Wrong exact declining native plan'}
+foreach ($bad in @($coast.Replace('480','481'),$coast.Replace('360','480'),$coast.Replace('"wheelData":240','"wheelData":"240"'),$coast.Replace('"pause":40','"pause":41'),$coast.Replace('"sign":1','"sign":-1'),'[{"sign":1,"pause":40,"wheelData":480}]')) {
+  $refused=$false
+  try { $null=Read-OwnedEdgeCoastPlan $bad } catch { $refused=$true }
+  if (-not $refused) {throw ('Invalid coast plan accepted: '+$bad)}
+}
+Write-Output 'PASS actual Windows PowerShell 5.1 exact coast parser: 1 positive, 6 negative; no native input'

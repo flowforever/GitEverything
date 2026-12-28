@@ -84,6 +84,7 @@ struct NativeGeometry: Decodable {
 struct QuitViewport: Decodable {
     let pid: Int32
     let cssWidth, cssHeight, devicePixelRatio: CGFloat
+    let geometryRelation: String
     let nativeWindow: NativeGeometry
 }
 func attr(_ node: AXUIElement, _ name: String) -> CFTypeRef? {
@@ -113,10 +114,10 @@ func actualReady(_ rect: CGRect) -> [String: Any] {
     }
     let n = v.nativeWindow
     let values = [v.cssWidth,v.cssHeight,n.innerX,n.innerY,n.innerWidth,n.innerHeight,n.outerX,n.outerY,n.outerWidth,n.outerHeight]
-    need(v.pid == pid && v.devicePixelRatio == 1 && n.label == "main" && n.scale == 1 &&
+    need(v.pid == pid && v.geometryRelation == "whole-native-window-capture-css-size-contained-no-pointer-origin" && v.devicePixelRatio == 1 && n.label == "main" && n.scale == 1 &&
          values.allSatisfy { $0.isFinite && $0.rounded(.down) == $0 } &&
          v.cssWidth >= 320 && v.cssHeight >= 240 && v.cssWidth <= 4096 && v.cssHeight <= 4096 &&
-         n.innerWidth == v.cssWidth && n.innerHeight == v.cssHeight && n.outerWidth <= 4096 && n.outerHeight <= 4096 &&
+         n.innerWidth >= v.cssWidth && n.innerHeight >= v.cssHeight && n.outerWidth <= 4096 && n.outerHeight <= 4096 &&
          n.innerX >= n.outerX && n.innerY >= n.outerY &&
          n.innerX+n.innerWidth <= n.outerX+n.outerWidth && n.innerY+n.innerHeight <= n.outerY+n.outerHeight,
          "invalid actual WebDriver native geometry")
@@ -145,7 +146,7 @@ func actualReady(_ rect: CGRect) -> [String: Any] {
     }
     return ["role":"AXWindow","pid":pid,"axBounds":box(axRect),"quartzBounds":box(rect),
             "nativeOuterBounds":box(native),"cssWidth":v.cssWidth,"cssHeight":v.cssHeight,
-            "nativeLabel":"main","existingGrant":true,"focusedAttributeObserved":focused != nil]
+            "nativeLabel":"main","geometryRelation":v.geometryRelation,"existingGrant":true,"focusedAttributeObserved":focused != nil]
 }
 let args = CommandLine.arguments
 need(args.count == 2 || args.count == 3, "wrong operation arity")
