@@ -51,6 +51,21 @@ TOOLS_FIXTURE_PATH="test/apple-repo-browser/tools-integrations-journey-fixture.t
 NEXT359_COMBINED_TOOLS_FIXTURE_BLOB="100644 blob a9a84aa45734c37db4ecf8b5dc84da6307615a42"
 NEXT359_TOOLS_FIXTURE_PROOF_SHA="c013f672011651aa1225dde6ebdab900c650745c51a25b44e5c433d568666a5f"
 CATALOG_PATH="test/e2e/catalog/cases.json"
+# Exact evidence-only successor of the actually validated APP008 product.
+PR361=361
+PR361_BASE="def4cfaa2b3bb49619be2dfc78d7d120d5e56a08"
+PR361_BASE_TREE="fc68d5de619eb22fc9c4d6d5bc1860c8e9fd1d0c"
+PR361_REVIEWED_HEAD="133ef412febfd9001f216688ce57c2de9a49fbea"
+PR361_REVIEWED_TREE="a373ddb67ec988fd110788745c6b33becb8b7b47"
+PR361_BRANCH="test/e2e-historical-native-two-ledger"
+PR361_PROOF_PINS={'.github/workflows/e2e-catalog.yml': '100644 blob f6cc000015b87c10cbfdbe0ec7d96cb93340ab03', 'docs/quality/E2E-HISTORICAL-ADMISSIONS.md': '100644 blob 1f7ae39b5ede52ae7cb936644fde63d13575cca7', 'docs/quality/E2E-HISTORICAL-NATIVE-DIF013-WINDOWS.md': '100644 blob 371b38ff5c4904a83108fd27770f31f0df748f60', 'scripts/e2e-historical-admissions.mjs': '100644 blob 748f5f1e0829e3d15c4bba9289ad5ca932e5530e', 'scripts/e2e-historical-admissions.test.mjs': '100644 blob 4d3c85f9fe2108c4cefca272b4623f6ad72b40d2', 'scripts/e2e-historical-ledger-audit.py': '100644 blob eb1f083764d3d4d9093b4efbec75d7e6e91873d1', 'scripts/e2e-historical-ledger-audit.test.py': '100644 blob f8fc98a933392f107bb744432bb536b130bb5e3c', 'scripts/e2e-historical-native-app-macos-audit.py': '100644 blob 4f2928b0acf6a08c192caff8c2f9d098867d7983', 'scripts/e2e-historical-native-app-macos-audit.test.py': '100644 blob 5eb62bfec0470224697f2b703e6421c7f5c4c3ae', 'scripts/e2e-historical-native-dif013-windows-audit.py': '100644 blob 523f773d042ce81b5e2cefc5e115248a121347c2', 'scripts/e2e-historical-native-dif013-windows-audit.test.py': '100644 blob 70b9845d8a3bc5c389e6f5be3907de23795504cc', 'test/e2e/catalog/historical-native-app-macos-proof.json': '100644 blob 1f398ae01f2393b7a57b324f2ede781a0f38b9c1', 'test/e2e/catalog/historical-native-dif013-windows-candidates.json': '100644 blob 76ecbc678b1dd339d6dff1c41ad3965a77380dd1', 'test/e2e/catalog/historical-native-dif013-windows-proof.json': '100644 blob 3264d76db50269bf5dbea10c2974162fce415261', 'test/e2e/catalog/historical-native.json': '100644 blob d6a234aba4013e5155c61b410f49f16508ed534f'}
+PR361_REUSE_PATHS={WORKFLOW,"scripts/e2e-pr-package-candidate-reuse.py","scripts/e2e-pr-package-candidate-reuse.test.py","scripts/e2e-pr-package-candidate.mjs","scripts/e2e-pr-package-candidate.test.mjs"}
+PR361_PRIOR_HEAD="2b19ab9c39c0178d31bec7b39fabbc51fdd5656e"
+PR361_PRIOR_SOURCE="f3d10d67807fa7d07dd10f0da013e18a3325f18f"
+PR361_PRIOR_RUN=52223607786
+PR361_PRIOR_FINGERPRINT="9c769dd6dcadc200e132ddafb6652e78182ede6268fff320419c92bd8c9795ae"
+PR361_PRIOR_NATIVE=(161495011676,18021855458,1240,"5cb5a658eddfb4e66425c5957430cd4969b2bd34a6975d218a1b1ad6532e8d60",1)
+PR361_PRIOR_PACKAGES={"linux":(161495011927,18020573396,907760,"42bd18469c8dd89410d463dfd1ca07a736c81df4b0b62eeae8947a9f35dd59e6",44,3),"windows":(161495011944,18021142091,133963,"42f375c0c4c4a87d12e0c60c612cb059fb982c2fbba2886d6b01c85b572ec192",21,5),"macos":(161495011938,18021362504,348308,"5e6bc893d7ebd6717590a596d5b043a590e86c438ebf029719d6383a53d93b4b",32,3)}
 LIMIT=300*1024*1024
 H40=re.compile(r"[0-9a-f]{40}\Z");H64=re.compile(r"[0-9a-f]{64}\Z")
 def sha(b):return hashlib.sha256(b).hexdigest()
@@ -114,7 +129,38 @@ def verify_reachable_producer(p,head,allowed,now):
     require(fingerprint_rows(git("ls-tree","-rz",p["head"]),allowed)==now,"Windows producer input mismatch")
 def verify_prior_merge(commit,p):
     require(commit["sha"]==p["source"] and commit["tree"]["sha"]==p["tree"] and [parent["sha"] for parent in commit["parents"]]==[p["base"],p["head"]],"wrong prior merge source")
+def verify_361_source_roster(source,delta):
+    require(delta==set(PR361_PROOF_PINS)|PR361_REUSE_PATHS,"wrong exact #361 proof/guard path roster")
+    for path,pin in PR361_PROOF_PINS.items():require(text("ls-tree",source,"--",path).split("\t")[0]==pin,"#361 reviewed historical proof blob changed")
+def current_361(slot,env,native_repin):
+    _,runner,_=SLOTS[slot]
+    if native_repin:require(slot=="windows","wrong re-pin slot");runner="Linux"
+    job="proof_scope" if native_repin else "packaged-"+slot
+    require(env.get("GITHUB_ACTIONS")=="true" and env.get("RUNNER_ENVIRONMENT")=="github-hosted" and env.get("RUNNER_OS")==runner and env.get("GITHUB_JOB")==job and env.get("GITHUB_REPOSITORY")==api.REPO and env.get("GITHUB_REPOSITORY_ID")==str(api.REPO_ID),"wrong hosted #361 context")
+    require(env.get("GITHUB_EVENT_NAME")=="pull_request" and env.get("GITHUB_REF")=="refs/pull/361/merge" and env.get("GITHUB_WORKFLOW_REF")==api.REPO+"/"+WORKFLOW+"@refs/pull/361/merge","wrong exact #361 workflow")
+    e=json.loads(pathlib.Path(env["GITHUB_EVENT_PATH"]).read_bytes());pr=e["pull_request"]
+    require(e["number"]==PR361 and pr["base"]["ref"]=="master" and pr["base"]["sha"]==PR361_BASE and pr["head"]["ref"]==PR361_BRANCH and all(pr[k]["repo"]["id"]==api.REPO_ID and pr[k]["repo"]["full_name"]==api.REPO for k in ("base","head")),"wrong exact #361 base/head")
+    source=text("rev-parse","HEAD");head=pr["head"]["sha"];tree=text("rev-parse","HEAD^{tree}")
+    require(H40.fullmatch(source) and H40.fullmatch(head) and H40.fullmatch(tree) and source==env["GITHUB_SHA"]==env["GITHUB_WORKFLOW_SHA"],"wrong exact #361 tested source")
+    require(text("show","-s","--format=%P","HEAD").split()==[PR361_BASE,head] and text("rev-parse",head+"^{tree}")==tree and not text("status","--porcelain","--untracked-files=no"),"wrong or dirty #361 checkout")
+    require(text("rev-parse",PR361_BASE+"^{tree}")==PR361_BASE_TREE and text("show","-s","--format=%P",PR361_BASE)==NEXT359_MERGED_BASE,"wrong actual #355 squash")
+    exact_evidence_delta(PR361_REVIEWED_HEAD,PR361_BASE,PR361_REVIEWED_TREE,PR361_PROOF_PINS)
+    require(subprocess.run(["git","merge-base","--is-ancestor",PR361_REVIEWED_HEAD,head],timeout=15).returncode==0,"reviewed #361 head is not ancestor")
+    delta=set(git("diff","--name-only","--no-renames","-z",PR361_BASE,source).decode().split("\0")) - {""}
+    verify_361_source_roster(source,delta)
+    prior_allowed=approved_base(NEXT359_MERGED_BASE)
+    require(fingerprint_rows(git("ls-tree","-rz",PR361_BASE),prior_allowed)==PR361_PRIOR_FINGERPRINT,"prior #355 fingerprint changed")
+    allowed=prior_allowed|set(PR361_PROOF_PINS)|PR361_REUSE_PATHS
+    # The old PR branch may be deleted after squash. Its exact tested tree
+    # and current fingerprint are authenticated by prior_361_archive, while
+    # the reachable actual squash independently supplies all product bytes.
+    prior=fingerprint_rows(git("ls-tree","-rz",PR361_BASE),allowed);now=fingerprint_rows(git("ls-tree","-rz",source),allowed)
+    require(prior==now,"#361 product/build inputs changed")
+    run=env["GITHUB_RUN_ID"];attempt=env["GITHUB_RUN_ATTEMPT"]
+    require(re.fullmatch(r"[1-9]\d*",run) and int(run)>PR361_PRIOR_RUN and re.fullmatch(r"[1-9]\d*",attempt),"wrong #361 new run")
+    return {"sourceSha":source,"sourceTree":tree,"headSha":head,"baseSha":PR361_BASE,"prNumber":PR361,"job":job,"runId":run,"attempt":attempt,"inputFingerprint":now,"priorInputFingerprint":prior}
 def current(slot,env=os.environ,native_repin=False):
+    if env.get("GITHUB_REF")=="refs/pull/361/merge":return current_361(slot,env,native_repin)
     job,runner,_=SLOTS[slot]
     if native_repin:require(slot=="windows","native re-pin must bind latest exact producer source");runner="Linux"
     expected_job="proof_scope" if native_repin else "packaged-"+slot
@@ -178,6 +224,46 @@ def verify_metadata(slot,info,get=api.metadata_get,logs=api.read_upload_job_log)
     direct=json.loads(get(f"actions/artifacts/{info['artifactId']}"))
     require(api.validate_artifact(item,info["name"],ctx)==api.validate_artifact(direct,info["name"],ctx)==info and item["workflow_run"]["head_repository_id"]==direct["workflow_run"]["head_repository_id"]==api.REPO_ID,"wrong authoritative artifact")
     upload(logs(f"actions/jobs/{job['id']}/logs"),info["name"],info)
+def prior_361_run(get):
+    ctx={"run":PR361_PRIOR_RUN,"attempt":1,"head":PR361_PRIOR_HEAD,"source":PR361_PRIOR_SOURCE}
+    run=json.loads(get(f"actions/runs/{PR361_PRIOR_RUN}"));commit=json.loads(get("git/commits/"+PR361_PRIOR_SOURCE))
+    require(run["id"]==PR361_PRIOR_RUN and run["run_attempt"]==1 and run["head_sha"]==PR361_PRIOR_HEAD and run["head_branch"]==BRANCH and run["event"]=="pull_request" and run["path"].split("@")[0]==WORKFLOW and run["repository"]["id"]==api.REPO_ID and run["head_repository"]["id"]==api.REPO_ID and run["status"]=="completed" and run["conclusion"]=="success","prior exact #355 workflow not green")
+    verify_prior_merge(commit,{"source":PR361_PRIOR_SOURCE,"tree":PR361_BASE_TREE,"base":NEXT359_MERGED_BASE,"head":PR361_PRIOR_HEAD})
+    return ctx,api.listed(get,f"actions/runs/{PR361_PRIOR_RUN}/attempts/1/jobs","jobs"),api.listed(get,f"actions/runs/{PR361_PRIOR_RUN}/artifacts","artifacts")
+def prior_361_archive(slot,get=api.metadata_get,logs=api.read_upload_job_log):
+    ctx,jobs,artifacts=prior_361_run(get)
+    p=PR361_PRIOR_NATIVE if slot=="native" else PR361_PRIOR_PACKAGES[slot]
+    job_id,aid,size,digest,members=p[:5];job_name="proof_scope" if slot=="native" else "packaged-"+slot
+    name=f"e2e-pr-native-repin-{PR361_PRIOR_RUN}-attempt-1" if slot=="native" else f"e2e-packaged-{slot}-{PR361_PRIOR_RUN}-attempt-1"
+    job=api.exact_one(jobs,job_name,"exact prior #355 job");require(job["id"]==job_id,"wrong #355 job ID");api.validate_job(job,job_name,ctx,success=True)
+    step="Authenticate exact already-exercised" if slot=="native" else {"linux":"Launch both actual pinned AppImages offline","windows":"Actual NSIS install, in-place upgrade, launch and uninstall","macos":"Actual DMG copy, replacement and visible bundle window"}[slot]
+    done=api.exact_one(job["steps"],step,"actual prior #355 consumer");require(done["status"]=="completed" and done["conclusion"]=="success","prior #355 consumer did not pass")
+    item=api.exact_one(artifacts,name,"exact prior #355 raw");direct=json.loads(get(f"actions/artifacts/{aid}"));info={"artifactId":aid,"name":name,"metadataSize":size,"sha256":digest}
+    require(api.validate_artifact(item,name,ctx)==api.validate_artifact(direct,name,ctx)==info,"wrong exact prior #355 artifact metadata")
+    upload(logs(f"actions/jobs/{job_id}/logs"),name,info)
+    raw=get(f"actions/artifacts/{aid}/zip");require(len(raw)==size and sha(raw)==digest,"wrong #355 raw digest")
+    with zipfile.ZipFile(io.BytesIO(raw)) as z:
+        rows=z.infolist();require(len(rows)==members and len(set(z.namelist()))==members and all(not r.is_dir() and not stat.S_ISLNK(r.external_attr>>16) and not pathlib.PurePosixPath(r.filename).is_absolute() and ".." not in pathlib.PurePosixPath(r.filename).parts for r in rows) and z.testzip() is None,"wrong #355 sample archive roster/CRC")
+        def load(n):return json.loads(z.read(n))
+        context={"sourceSha":PR361_PRIOR_SOURCE,"sourceTree":PR361_BASE_TREE,"headSha":PR361_PRIOR_HEAD,"baseSha":NEXT359_MERGED_BASE,"prNumber":PR,"job":job_name,"runId":str(PR361_PRIOR_RUN),"attempt":"1"}
+        def current_context(now):
+            require(all(now[k]==v for k,v in context.items()) and now["inputFingerprint"]==now["priorInputFingerprint"]==PR361_PRIOR_FINGERPRINT,"wrong exact #355 consumer source/fingerprint")
+        if slot=="native":
+            require(z.namelist()==["ge-pr-native-repin.json"],"wrong #355 native receipt roster");r=load("ge-pr-native-repin.json");current_context(r["currentSource"])
+            require(all(r[k] is False for k in ("freshNativeRun","nativeCredit","caseAdmitted","releaseVerified")) and r["originalRun"]==NATIVE_RUN and r["originalHead"]==NATIVE_HEAD and r["originalSource"]==NATIVE_SOURCE and r["originalTree"]==NATIVE_TREE and set(r["historicalResults"])==set(NATIVE_PINS),"wrong #355 historical native identity")
+            for name,pin in NATIVE_PINS.items():
+                x=r["historicalResults"][name];require(x["checks"]==19 and x["historicalOnly"] is True and x["jobId"]==pin["jobId"] and x["reportSha256"]==pin["reportSha256"] and x["sourceSha"]==NATIVE_SOURCE and x["sourceTree"]==NATIVE_TREE and all(x["artifact"][k]==pin[k] for k in ("artifactId","sha256","metadataSize")),"wrong #355 historical native result")
+            return {"artifact":info,"source":context,"checks":{k:19 for k in NATIVE_PINS},"historicalResults":r["historicalResults"],"historicalOnly":True}
+        pair=load("pr-candidate-pair.json");r=load("reuse-provenance.json");prior=load("prior-producer-pair.json");e=load(f"packaged-{slot}-evidence.json");current_context(r["currentSource"])
+        require(all(pair[k]==v for k,v in context.items()) and pair["reuse"]==r and pair["candidateAsset"]==prior["candidateAsset"]==r["priorCandidateAsset"] and pair["oldAsset"]==prior["oldAsset"] and pair["signing"]==prior["signing"],"wrong prior #355 pair/provenance")
+        producer_pin=producer(slot);pins=json.loads(pathlib.Path(PINS).read_bytes());require(r["artifact"]==pin_for(slot,pins) and r["producerRunId"]==producer_pin["run"] and r["producerAttempt"]==producer_pin["attempt"] and r["producerHeadSha"]==producer_pin["head"] and r["producerSourceSha"]==producer_pin["source"] and r["producerSourceTree"]==producer_pin["tree"] and r["producerJobId"]==SLOTS[slot][0] and r["priorPairSha256"]==sha(z.read("prior-producer-pair.json")),"wrong original sealed #355 producer")
+        require(all(pair[k] is False for k in ("releaseVerified","stableUpdaterContinuity","caseAdmitted")) and all(r[k] is False for k in ("caseResultsReused","releaseVerified","stableUpdaterContinuity","caseAdmitted")) and pair["signing"]["oldStableSignatureVerified"] is pair["signing"]["ephemeralCandidateSignatureVerified"] is True,"wrong #355 package signature/no-credit flags")
+        require(len(e["checks"])==p[5] and all(x["result"]=="passed" for x in e["checks"]) and e["sourceSha"]==PR361_PRIOR_SOURCE and e["githubRunId"]==str(PR361_PRIOR_RUN) and e["packagePair"]["pair"]==pair,"wrong actual #355 package consumer report")
+        profiles=[load("profile-preservation-"+phase+".json") for phase in ("old","upgrade","rollback")]
+        require(all(sum(v is True for v in x.values())==7 for x in profiles) and len({x["sessionSha256"] for x in profiles})==1,"wrong #355 profile preservation")
+        windows=[load(n) for n in z.namelist() if n.startswith("window-identity-") and n.endswith(".json")]
+        require(len(windows)==3 and len({x["initial"]["pid"] for x in windows})==3,"wrong actual prior #355 window identities")
+        return {"artifact":info,"source":context,"checks":p[5],"candidateAsset":pair["candidateAsset"],"originalProducer":r["artifact"],"historicalOnly":True}
 def strict_zip(slot,raw,info):
     _,_,name=SLOTS[slot];members={name,name+".sig","candidate.key.pub","config.json","source.json","pr-candidate-pair.json"}
     require(len(raw)==info["metadataSize"]<=LIMIT and sha(raw)==info["sha256"],"prior raw zip digest/size mismatch")
@@ -213,16 +299,18 @@ NATIVE_PINS={
 NATIVE_MAC_MARKERS={'fresh': [('GE-APP-001', 'real isolated fresh-profile WKWebView starts')], 'seeded': [('GE-REP-001', 'real Repositories card opens seeded local checkout'), ('GE-GIT-001', 'real macOS GUI Stage changes only index'), ('GE-GIT-001', 'real macOS GUI Unstage preserves working file and HEAD'), ('GE-GIT-001', 'real GUI Commit writes only exact staged tree, parent and message'), ('GE-GIT-004', 'actual stash confirmation cancel keeps tracked content; Stash creates exact object and restores HEAD file'), ('GE-GIT-004', 'actual Apply restores tracked content and keeps exact stash object'), ('GE-GIT-004', 'actual tracked Discard cancel preserves content and confirm restores exact HEAD without touching stash'), ('GE-GIT-004', 'actual Pop restores exact content and removes only intended stash'), ('GE-WT-001', 'real GUI creates worktree on exact branch, opens exact checkout tab'), ('GE-WT-002', 'real dirty linked-worktree preview cancel preserves data; explicit force remove keeps main checkout and branch'), ('GE-WT-002', 'real clean linked-worktree removal preserves primary checkout and branch; primary removal disabled'), ('GE-GIT-003', 'actual clean switch to exact retained branch and back; same-head checkout preserved'), ('GE-GIT-003', 'actual dirty branch switch cancel keeps exact tracked bytes, branch, HEAD and index; no stash'), ('GE-GIT-003', 'actual explicit Bring changes switches same-head branch and back without dropping/stashing tracked bytes'), ('GE-GIT-002', 'actual GUI Fetch changes exact remote-tracking ref only'), ('GE-GIT-002', 'actual GUI fast-forward Pull reaches exact remote SHA and preserves unrelated file'), ('GE-GIT-002', 'actual GUI Push updates only isolated remote branch to exact local commit'), ('GE-GIT-002', 'actual dirty Pull cancellation preserves HEAD index uncommitted file and no stash')]}
 NATIVE_GATE_ORIGINAL=b"    # An unavailable/failed scope check never suppresses a native build.\n    if: ${{ always() && (needs.proof_scope.result != 'success' || needs.proof_scope.outputs.skip_native_build != 'true') }}"
 NATIVE_GATE_REPIN=b"    # Ordinary failed scope still runs native; exact #355 re-pin failure blocks the run without redundant builds.\n    if: ${{ always() && (!(github.event_name == 'pull_request' && github.event.pull_request.number == 355 && github.event.pull_request.head.ref == 'fix/app008-command-palette-focus-return' && github.event.pull_request.base.sha == '84d6c16ebbbcd5b8db42c2984d3f0426ce257152') || needs.proof_scope.result == 'success') && (needs.proof_scope.result != 'success' || needs.proof_scope.outputs.skip_native_build != 'true') }}"
+NATIVE_GATE_REPIN_361=NATIVE_GATE_REPIN.replace(b"!(github.event_name == 'pull_request' && github.event.pull_request.number == 355 && github.event.pull_request.head.ref == 'fix/app008-command-palette-focus-return' && github.event.pull_request.base.sha == '84d6c16ebbbcd5b8db42c2984d3f0426ce257152') || needs.proof_scope.result ==",b"!(( github.event_name == 'pull_request' && github.event.pull_request.number == 355 && github.event.pull_request.head.ref == 'fix/app008-command-palette-focus-return' && github.event.pull_request.base.sha == '84d6c16ebbbcd5b8db42c2984d3f0426ce257152') || (github.event_name == 'pull_request' && github.event.pull_request.number == 361 && github.event.pull_request.head.ref == 'test/e2e-historical-native-two-ledger' && github.event.pull_request.base.sha == 'def4cfaa2b3bb49619be2dfc78d7d120d5e56a08')) || needs.proof_scope.result ==")
 def native_job_section(workflow,slot):
     parts=workflow.replace("\r\n","\n").split("  native-"+slot+":\n")
     require(len(parts)==2,"missing or duplicate exact native workflow job")
     return re.split(r"^  [a-z-]+:\s*$",parts[1],maxsplit=1,flags=re.M)[0].encode()
-def verified_native_recipe(previous,current,expected_hash):
+def verified_native_recipe(previous,current,expected_hash,pr_num=PR):
     # Only the exact orchestration condition may differ. Native build and
     # runtime recipe must remain byte-identical after that one known change.
     require(sha(previous)==expected_hash and previous.count(NATIVE_GATE_ORIGINAL)==1,"prior native compile/runtime job recipe changed")
-    require(current.count(NATIVE_GATE_REPIN)==1 and NATIVE_GATE_ORIGINAL not in current,"exact failure-stop native gate missing")
-    require(current.replace(NATIVE_GATE_REPIN,NATIVE_GATE_ORIGINAL)==previous,"current native compile/runtime job recipe changed")
+    gate=NATIVE_GATE_REPIN_361 if pr_num==PR361 else NATIVE_GATE_REPIN
+    require(current.count(gate)==1 and NATIVE_GATE_ORIGINAL not in current,"exact failure-stop native gate missing")
+    require(current.replace(gate,NATIVE_GATE_ORIGINAL)==previous,"current native compile/runtime job recipe changed")
 def verify_native_archive(slot,raw,pin):
     require(len(raw)==pin["metadataSize"] and sha(raw)==pin["sha256"],"prior native archive digest/size mismatch")
     with zipfile.ZipFile(io.BytesIO(raw)) as z:
@@ -254,6 +342,7 @@ def verify_native_archive(slot,raw,pin):
     return {"checks":count,"reportSha256":pin["reportSha256"],"sourceSha":NATIVE_SOURCE,"sourceTree":NATIVE_TREE,"historicalOnly":True}
 def verify_native_repin(env=os.environ,get=api.metadata_get,logs=api.read_upload_job_log):
     now=current("windows",env,native_repin=True)
+    prior_receipt=prior_361_archive("native",get,logs) if now.get("prNumber")==PR361 else None
     require(set(NATIVE_PINS)=={"linux","windows","macos"},"all three original native proof pins required")
     ctx={"run":NATIVE_RUN,"attempt":1,"head":NATIVE_HEAD,"source":NATIVE_SOURCE}
     run=json.loads(get(f"actions/runs/{NATIVE_RUN}"));commit=json.loads(get("git/commits/"+NATIVE_SOURCE))
@@ -262,14 +351,21 @@ def verify_native_repin(env=os.environ,get=api.metadata_get,logs=api.read_upload
     # The independently authenticated merge has the exact tree of its
     # reachable head; the historical workflow bytes therefore come from that
     # immutable local head rather than a now-unreachable PR merge object.
-    require(text("rev-parse",NATIVE_HEAD+"^{tree}")==NATIVE_TREE,"wrong reachable native producer tree")
-    previous_workflow=git("show",NATIVE_HEAD+":"+WORKFLOW).decode()
+    if prior_receipt is not None:
+        previous_workflow=git("show",PR361_BASE+":"+WORKFLOW).decode()
+    else:
+        require(text("rev-parse",NATIVE_HEAD+"^{tree}")==NATIVE_TREE,"wrong reachable native producer tree")
+        previous_workflow=git("show",NATIVE_HEAD+":"+WORKFLOW).decode()
     current_workflow=git("show","HEAD:"+WORKFLOW).decode()
     jobs=api.listed(get,f"actions/runs/{NATIVE_RUN}/attempts/1/jobs","jobs")
     artifacts=api.listed(get,f"actions/runs/{NATIVE_RUN}/artifacts","artifacts")
     results={}
     for slot,pin in NATIVE_PINS.items():
-        verified_native_recipe(native_job_section(previous_workflow,slot),native_job_section(current_workflow,slot),pin["jobHash"])
+        previous_section=native_job_section(previous_workflow,slot)
+        if prior_receipt is not None:
+            require(previous_section.count(NATIVE_GATE_REPIN)==1,"wrong prior #355 exact native gate")
+            previous_section=previous_section.replace(NATIVE_GATE_REPIN,NATIVE_GATE_ORIGINAL)
+        verified_native_recipe(previous_section,native_job_section(current_workflow,slot),pin["jobHash"],now.get("prNumber",PR))
         job=api.exact_one(jobs,"native-"+slot,"native producer/consumer")
         require(job["id"]==pin["jobId"],"wrong exact prior native job")
         api.validate_job(job,"native-"+slot,ctx,success=True)
@@ -283,7 +379,8 @@ def verify_native_repin(env=os.environ,get=api.metadata_get,logs=api.read_upload
         upload(logs(f"actions/jobs/{job['id']}/logs"),name,info)
         raw=get(f"actions/artifacts/{info['artifactId']}/zip")
         results[slot]={"jobId":job["id"],"artifact":info,**verify_native_archive(slot,raw,pin)}
-    return {"schemaVersion":1,"scope":"exact product-PR native re-pin; original actual three-platform native results retained, no fresh native test or build and no canonical/frozen credit","originalRun":NATIVE_RUN,"originalHead":NATIVE_HEAD,"originalSource":NATIVE_SOURCE,"originalTree":NATIVE_TREE,"currentSource":now,"historicalResults":results,"freshNativeRun":False,"nativeCredit":False,"caseAdmitted":False,"releaseVerified":False}
+    if prior_receipt is not None:require(prior_receipt["historicalResults"]==results,"prior #355 native receipt differs from independently verified original raw")
+    return {**({"priorConsumer":prior_receipt} if prior_receipt is not None else {}),"schemaVersion":1,"scope":"exact product-PR native re-pin; original actual three-platform native results retained, no fresh native test or build and no canonical/frozen credit","originalRun":NATIVE_RUN,"originalHead":NATIVE_HEAD,"originalSource":NATIVE_SOURCE,"originalTree":NATIVE_TREE,"currentSource":now,"historicalResults":results,"freshNativeRun":False,"nativeCredit":False,"caseAdmitted":False,"releaseVerified":False}
 def native_repin():
     proof=verify_native_repin()
     receipt=pathlib.Path(os.environ["RUNNER_TEMP"])/"ge-pr-native-repin.json"
@@ -292,9 +389,11 @@ def native_repin():
     print("Exact original native regression evidence retained; no new native execution or canonical credit")
 def stage(slot):
     now=current(slot);pins=json.loads(pathlib.Path(PINS).read_bytes());info=pin_for(slot,pins)
+    prior_consumer=prior_361_archive(slot) if now["prNumber"]==PR361 else None
     verify_metadata(slot,info)
     files=strict_zip(slot,api.metadata_get(f"actions/artifacts/{info['artifactId']}/zip"),info)
     pair=verify_files(slot,files)
+    if prior_consumer is not None:require(prior_consumer["candidateAsset"]==pair["candidateAsset"] and prior_consumer["originalProducer"]==info,"original sealed package changed after verified #355 consumer")
     root=pathlib.Path(os.environ["RUNNER_TEMP"]).resolve()/"ge-pr-candidate-reuse"
     require(not root.exists() and not root.is_symlink(),"preexisting candidate reuse download")
     root.mkdir(mode=0o700)
@@ -302,6 +401,7 @@ def stage(slot):
         with (root/n).open("xb") as f:f.write(data)
     p=producer(slot)
     proof={"schemaVersion":1,"policy":"app008-one-time-reviewed-test-only-package-reuse","producerRunId":p["run"],"producerAttempt":p["attempt"],"producerJobId":SLOTS[slot][0],"producerHeadSha":p["head"],"producerSourceSha":p["source"],"producerSourceTree":p["tree"],"artifact":info,"priorPairSha256":sha(files["pr-candidate-pair.json"]),"currentSource":now,"priorCandidateAsset":pair["candidateAsset"],"caseResultsReused":False,"releaseVerified":False,"stableUpdaterContinuity":False,"caseAdmitted":False}
+    if prior_consumer is not None:proof["priorConsumer"]=prior_consumer
     (root/"reuse-provenance.json").write_text(json.dumps(proof,indent=2)+"\n")
     print("Authenticated prior candidate artifact; actual new isolated consumer and signature verification still required.")
 if __name__=="__main__":
