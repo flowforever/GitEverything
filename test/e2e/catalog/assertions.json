@@ -475,6 +475,50 @@
         {
           "path": "src/test/go-back-forward.test.tsx",
           "title": "a held key steps once: repeats are neither dispatched nor consumed"
+        },
+        {
+          "path": "src/test/palette-rendered-selection.test.ts",
+          "title": "restores the exact collapsed source caret only after original host owns focus"
+        },
+        {
+          "path": "src/test/palette-rendered-selection.test.ts",
+          "title": "preserves a backwards multi-region selection and direction exactly"
+        },
+        {
+          "path": "src/test/palette-rendered-selection.test.ts",
+          "title": "does not restore a detached or same-text replacement node"
+        },
+        {
+          "path": "src/test/palette-rendered-selection.test.ts",
+          "title": "does not restore when an exact text endpoint changed in place"
+        },
+        {
+          "path": "src/test/palette-rendered-selection.test.ts",
+          "title": "does not restore after caret installation was recreated on a new revision"
+        },
+        {
+          "path": "src/test/palette-rendered-selection.test.ts",
+          "title": "does not restore into another focused control or inactive native window"
+        },
+        {
+          "path": "src/test/palette-rendered-selection.test.ts",
+          "title": "does not overwrite a new user source selection or hidden host"
+        },
+        {
+          "path": "src/test/palette-rendered-selection.test.ts",
+          "title": "never captures arbitrary input, menu or non-source text"
+        },
+        {
+          "path": "src/test/palette-rendered-selection.test.ts",
+          "title": "refuses nested Markdown buttons, links and widgets even under an outer text region"
+        },
+        {
+          "path": "src/test/palette-rendered-selection.test.ts",
+          "title": "never overwrites an existing noncollapsed selection outside the source"
+        },
+        {
+          "path": "src/test/palette-rendered-selection.test.ts",
+          "title": "does not capture a cross-side range outside the existing readonly caret contract"
         }
       ]
     },
@@ -1066,7 +1110,7 @@
         },
         {
           "path": "src/test/issue-picker-status.test.tsx",
-          "title": "pending reads say Loading\u2026, never No matching issues."
+          "title": "pending reads say Loading…, never No matching issues."
         },
         {
           "path": "src/test/issue-picker-status.test.tsx",

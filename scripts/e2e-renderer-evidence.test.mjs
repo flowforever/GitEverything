@@ -92,3 +92,29 @@ test("MR refresh maintenance requires every exact authored marker and the shared
   for (const bad of [lines.slice(1), [...lines, lines[0]], [...lines, lines[0].replace("split/light","split/dark")]]) assert.equal(evaluate(bad).outcome,"failed");
   assert.equal(evaluate(lines,"failed").outcome,"failed");
 });
+
+test("palette regression reuses the existing Tools fixture with exact real light/dark markers", () => {
+  const read = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
+  const runner = read("./run-e2e-browser.mjs");
+  const build = read("../test/desktop-layout-browser/build-all.mjs");
+  const source = read("../test/apple-repo-browser/palette-focus-journey.mjs");
+  const child = read("../test/apple-repo-browser/palette-focus-regression.mjs");
+  assert.equal((runner.match(/\["palette-focus", "test\/apple-repo-browser\/palette-focus-regression\.mjs"\]/g) ?? []).length, 1);
+  assert.match(runner, /GE_APP008_FIXTURE_DIST: path\.join\(output, "fixtures"\)/);
+  assert.match(runner, /GE_APP008_REUSE: "1"/);
+  assert.equal((build.match(/path\.resolve\("test\/apple-repo-browser\/tools-integrations-journey-fixture\.html"\)/g) ?? []).length, 1);
+  assert.match(child, /for \(const theme of \["light", "dark"\]\)/);
+  assert.match(child, /GE_APP008_REUSE,\s*"1"/);
+  const names = [...source.matchAll(/\bevidence\(\s*"([^"]+)"/g)].map(m => m[1]);
+  assert.equal(names.length, 4);
+  const entries = JSON.parse(read("../test/e2e/catalog/renderer-assertions.json")).checks.filter(x => x.suite === "palette-focus");
+  assert.deepEqual(entries, names.map(check => ({ id: "GE-APP-008", check, suite: "palette-focus", variants: ["light", "dark"] })));
+  const cases = JSON.parse(read("../test/e2e/catalog/cases.json")).cases;
+  const reg = { schema_version: 1, checks: entries };
+  const lines = entries.flatMap(x=>x.variants.map(variant => "GE_RENDERER_CHECK " + JSON.stringify({ id:x.id, check:x.check, variant })));
+  const evaluate = (log, conclusion="passed") => evaluateRenderer(reg,cases,{"palette-focus":{log:log.join("\n"),conclusion}});
+  assert.equal(evaluate(lines).outcome,"subchecks-passed");
+  assert.equal(evaluate(lines).coverage,"partial-subchecks");
+  for (const bad of [lines.slice(1), [...lines, lines[0]], [...lines, lines[0].replace('"light"','"other"')]]) assert.equal(evaluate(bad).outcome,"failed");
+  assert.equal(evaluate(lines,"failed").outcome,"failed");
+});

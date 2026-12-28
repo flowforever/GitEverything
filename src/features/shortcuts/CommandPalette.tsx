@@ -14,17 +14,24 @@ import { useSeedOnOpen } from "@/lib/use-seed-on-open";
 import { cn } from "@/lib/utils";
 import { PALETTE_DIALOG_CLASS } from "./palette-dialog";
 import { clampHighlight, stepHighlight } from "./palette-highlight";
+import {
+  capturePaletteOrigin,
+  type PaletteOrigin,
+  restorePaletteRenderedSelection,
+} from "./palette-origin";
 
 /** Capture the origin synchronously, before the dialog moves focus to search. */
 export function useCommandPalette() {
   const [open, onOpenChange] = useState(false);
-  const origin = useRef<HTMLElement | null>(null);
+  const origin = useRef<PaletteOrigin | null>(null);
   function show() {
     if (open) return;
     recordDiagnostic("command_palette_open_started");
     const active = document.activeElement;
     origin.current =
-      active instanceof HTMLElement && active !== document.body ? active : null;
+      active instanceof HTMLElement && active !== document.body
+        ? capturePaletteOrigin(active)
+        : null;
     onOpenChange(true);
   }
   return { open, onOpenChange, origin, show };
@@ -42,7 +49,7 @@ export function CommandPalette({
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  origin: React.RefObject<HTMLElement | null>;
+  origin: React.RefObject<PaletteOrigin | null>;
 }) {
   const available = useAvailableActions();
   const bindings = useEffectiveBindings();
@@ -54,10 +61,13 @@ export function CommandPalette({
 
   function finalFocus() {
     function skip() {
+      if (origin.current?.renderedSelection)
+        origin.current = { ...origin.current, renderedSelection: null };
       recordDiagnostic("command_palette_focus_restore_skipped");
       return false as const;
     }
-    const target = origin.current;
+    const captured = origin.current;
+    const target = captured?.target;
     const active = document.activeElement;
     // Do not steal focus from a command that already opened/focused another
     // surface, or from another native window. A closed tab's detached node
@@ -78,6 +88,16 @@ export function CommandPalette({
       if (el.hidden || getComputedStyle(el).display === "none") return skip();
     }
     recordDiagnostic("command_palette_focus_restore_requested");
+    // Base UI queues its focus return in a microtask. Restore the exact
+    // readonly selection only after that return, never initiate new focus.
+    // A new opening or command dispatch invalidates this captured origin.
+    if (captured?.renderedSelection)
+      requestAnimationFrame(() => {
+        if (origin.current === captured) {
+          restorePaletteRenderedSelection(captured);
+          origin.current = { ...captured, renderedSelection: null };
+        }
+      });
     return target;
   }
 
@@ -107,6 +127,10 @@ export function CommandPalette({
   }, [active]);
 
   function run(id: ActionId) {
+    // A dispatched command owns its destination. Do not restore old source
+    // selection even if it happens to leave the previous host focused.
+    if (origin.current?.renderedSelection)
+      origin.current = { ...origin.current, renderedSelection: null };
     onOpenChange(false);
     // Let the dialog finish closing first so focus restoration can't fight
     // with whatever the action opens (popovers, dialogs, focused inputs).
