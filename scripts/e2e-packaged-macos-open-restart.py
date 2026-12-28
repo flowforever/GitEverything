@@ -92,6 +92,28 @@ def run():
         def checked(row,window):
             require(app.poll() is None and row["pid"]==app.pid and row["window"]==window["window"] and kernel(row,app)==identities[app.pid],"native operation owner or kernel identity changed")
             return row
+        def wait_ready(window,phase,timeout=45):
+            # Preserve every read-only startup attempt in raw artifact even
+            # when the exact AX walk rejects an unknown/foreign owner. No
+            # content action or permission request in this loop; only existing
+            # exact app foreground activation is permitted.
+            deadline=time.monotonic()+timeout;attempt=0
+            path=out/(phase+"-readiness-attempts.jsonl")
+            with path.open("x",encoding="utf8") as log:
+                while time.monotonic()<deadline:
+                    attempt+=1
+                    live(app)
+                    try:
+                        row=b.observe(helper,env,"ready",str(window["window"]),timeout=min(8,max(1,deadline-time.monotonic())))
+                    except (ValueError,subprocess.TimeoutExpired) as exc:
+                        entry={"attempt":attempt,"pid":app.pid,"window":window["window"],"kind":"read-only-rejected","detail":str(exc)[:1500]}
+                        log.write(json.dumps(entry,sort_keys=True)+"\n");log.flush()
+                        time.sleep(.25);continue
+                    checked(row,window);live(app)
+                    entry={"attempt":attempt,"pid":app.pid,"window":window["window"],"kind":"read-only-ready","traversal":row["ready"].get("axTraversal")}
+                    log.write(json.dumps(entry,sort_keys=True)+"\n");log.flush()
+                    return row
+            raise ValueError("exact read-only readiness unavailable; see "+path.name)
         def launch(phase):
             nonlocal app
             require(app is None,"prior fixture child still active")
@@ -104,7 +126,7 @@ def run():
             env["GE_MAC_DIAGNOSTIC_START_USEC"]=exact["startMicroseconds"]
             init=b.wait_observe(helper,env,["window"],time.monotonic()+45,app)
             b.validate_window_identity(init,app.pid,bundle,binary);checked(init,init)
-            window=b.wait_observe(helper,env,["ready",str(init["window"])],time.monotonic()+45,app)
+            window=wait_ready(init,phase,timeout=45)
             b.validate_window(window,app.pid,bundle,binary);checked(window,init)
             require(window["window"]==init["window"] and window["ready"]["domId"]=="work-tab-repositories" and
                     window["ready"]["group"]=="Work documents" and window["ready"]["enabled"] is True,"original window or exact ready control changed")

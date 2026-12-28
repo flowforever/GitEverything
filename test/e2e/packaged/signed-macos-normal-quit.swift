@@ -125,17 +125,66 @@ struct OwnedAXNode {
     let item: AXUIElement
     let ancestors: [AXUIElement]
 }
-func walkOwnedAX(_ ax: AXUIElement) -> [OwnedAXNode] {
+struct OwnedAXScan {
+    let rows: [OwnedAXNode]
+    let visited: Int
+    let prunedNativeChrome: [[String:Any]]
+}
+func knownNativeChrome(_ row:OwnedAXNode,_ root:AXUIElement,_ rect:CGRect) -> [String:Any]? {
+    // #245 actual owned root contained these exact native titlebar controls.
+    // Only a direct reference from the already-owned AXWindow can establish
+    // non-content chrome. Never inspect an unclassified foreign AX element.
+    guard row.ancestors.count==1,CFEqual(row.ancestors[0],root) else{return nil}
+    let native:[(String,String)]=[("AXCloseButton","AXCloseButton"),("AXMinimizeButton","AXMinimizeButton"),
+        ("AXFullScreenButton","AXFullScreenButton"),("AXZoomButton","AXZoomButton")]
+    let matches=native.filter{ pair in
+        guard let ref=attr(root,pair.0),CFGetTypeID(ref)==AXUIElementGetTypeID() else{return false}
+        return CFEqual(ref,row.item)
+    }
+    let refs=matches.map{$0.0}.sorted()
+    guard (matches.count==1 || refs==["AXFullScreenButton","AXZoomButton"]),
+          attr(row.item,kAXRoleAttribute as String) as? String=="AXButton",
+          let subrole=attr(row.item,kAXSubroleAttribute as String) as? String,
+          matches.contains(where:{$0.1==subrole}),
+          let box=bounds(row.item),rect.contains(box),box.width<=32,box.height<=32,
+          box.minX>=rect.minX,box.maxX<=rect.minX+96,box.minY>=rect.minY,box.maxY<=rect.minY+48 else{return nil}
+    return ["references":refs,"subrole":subrole,"bounds":[box.minX,box.minY,box.maxX,box.maxY]]
+}
+func walkOwnedAX(_ ax: AXUIElement,_ rect:CGRect) -> OwnedAXScan {
     guard let aw=attr(ax,kAXWindowsAttribute as String) as? [AXUIElement],aw.count==1 else {
         need(false,"unique actual accessible window unavailable");exit(1)
     }
-    var queue=aw.map{OwnedAXNode(item:$0,ancestors:[])}, visited=[AXUIElement](), result=[OwnedAXNode](), at=0
+    let root=aw[0],strict=env["GE_SIGNED_NATIVE_UI"]=="core-open-restart"
+    var rootOwner:pid_t=0
+    let rootStatus=AXUIElementGetPid(root,&rootOwner)
+    need(rootStatus == .success && rootOwner==pid,"AX root owner unavailable status="+String(rootStatus.rawValue)+" observedPid="+String(rootOwner))
+    if strict {
+        need(attr(root,kAXRoleAttribute as String) as? String=="AXWindow" && bounds(root)==rect,"wrong exact owned AX root window geometry")
+    }
+    var queue=aw.map{OwnedAXNode(item:$0,ancestors:[])},visited=[AXUIElement](),result=[OwnedAXNode](),at=0
+    var pruned=[[String:Any]]()
     while at<queue.count && at<5000 {
         let row=queue[at];at+=1
         if visited.contains(where:{CFEqual($0,row.item)}){continue}
         visited.append(row.item)
         var owner:pid_t=0
-        need(AXUIElementGetPid(row.item,&owner) == .success && owner==pid,"foreign/unreadable accessibility owner")
+        let ownerStatus=AXUIElementGetPid(row.item,&owner)
+        if strict, let chrome=knownNativeChrome(row,root,rect) {
+            // The role/reference/geometry prove this root cannot contain a
+            // repository/create control; never descend into native chrome,
+            // and never act on it even if its owner could not be queried.
+            var receipt=chrome
+            receipt["ownerStatus"]=ownerStatus.rawValue;receipt["observedPid"]=owner
+            pruned.append(receipt);continue
+        }
+        if ownerStatus != .success || owner != pid {
+            // Only inspect a parent that was already admitted as owned. The
+            // foreign/unreadable node gets no role/value/children query.
+            let parentRole=row.ancestors.last.flatMap{attr($0,kAXRoleAttribute as String) as? String} ?? "root"
+            let knownRoles:Set<String>=["AXWindow","AXGroup","AXScrollArea","AXWebArea","AXTabGroup","AXRadioButton","AXButton","AXDialog","AXStaticText","AXHeading"]
+            let safeParent=knownRoles.contains(parentRole) ? parentRole : "other"
+            need(false,"AX_OWNER_REJECT status="+String(ownerStatus.rawValue)+" observedPid="+String(owner)+" expectedPid="+String(pid)+" depth="+String(row.ancestors.count)+" admittedParentRole="+safeParent+" visited="+String(visited.count)+" prunedChrome="+String(pruned.count))
+        }
         result.append(row)
         var value:CFTypeRef?
         let status=AXUIElementCopyAttributeValue(row.item,kAXChildrenAttribute as CFString,&value)
@@ -143,11 +192,11 @@ func walkOwnedAX(_ ax: AXUIElement) -> [OwnedAXNode] {
             need(queue.count+children.count<=5000 && row.ancestors.count<100,"bounded AX traversal exceeded")
             queue.append(contentsOf:children.map{OwnedAXNode(item:$0,ancestors:row.ancestors+[row.item])})
         } else {
-            need(status == .noValue || status == .attributeUnsupported,"incomplete owned AX traversal")
+            need(status == .noValue || status == .attributeUnsupported,"incomplete owned AX traversal status="+String(status.rawValue)+" depth="+String(row.ancestors.count))
         }
     }
     need(at==queue.count && at<5000,"bounded AX traversal incomplete")
-    return result
+    return OwnedAXScan(rows:result,visited:visited.count,prunedNativeChrome:pruned)
 }
 func repositoryControl(_ row:OwnedAXNode,_ rect:CGRect) -> Bool {
     let item=row.item
@@ -167,7 +216,8 @@ func repositoryControl(_ row:OwnedAXNode,_ rect:CGRect) -> Bool {
 }
 func actualReady(_ rect: CGRect) -> [String: Any] {
     need(AXIsProcessTrusted() && CGPreflightPostEventAccess(), "existing native grants unavailable")
-    let rows=walkOwnedAX(AXUIElementCreateApplication(pid))
+    let scan=walkOwnedAX(AXUIElementCreateApplication(pid),rect)
+    let rows=scan.rows
     let strict=env["GE_SIGNED_NATIVE_UI"]=="core-open-restart"
     let matches=rows.filter { row in
         if strict{return repositoryControl(row,rect)}
@@ -177,7 +227,7 @@ func actualReady(_ rect: CGRect) -> [String: Any] {
     need(matches.count==1,"exact visible enabled owned Repositories control unavailable or ambiguous")
     guard let box=bounds(matches[0].item) else {need(false,"missing exact repository control geometry");exit(1)}
     var result:[String:Any]=["label":"Repositories","role":"AXRadioButton","bounds":[box.minX,box.minY,box.maxX,box.maxY],"existingGrant":true]
-    if strict{result["domId"]="work-tab-repositories";result["group"]="Work documents";result["enabled"]=true}
+    if strict{result["domId"]="work-tab-repositories";result["group"]="Work documents";result["enabled"]=true;result["axTraversal"]=["visited":scan.visited,"ownedNodes":scan.rows.count,"windowRect":[rect.minX,rect.minY,rect.maxX,rect.maxY],"prunedNativeChrome":scan.prunedNativeChrome,"foreignContentTraversed":false]}
     return result
 }
 let args = CommandLine.arguments
@@ -499,7 +549,7 @@ if env["GE_SIGNED_NATIVE_UI"] == "core-open-restart" {
         func locate()->(AXUIElement,CGRect,String) {
             coreCheck()
             var result=[(AXUIElement,CGRect,String)]()
-            for row in walkOwnedAX(ax) {
+            for row in walkOwnedAX(ax,rect).rows {
                 let item=row.item,ancestors=row.ancestors
                 let role=nodeRole(item),names=nodeNames(item)
                 var match=false

@@ -14,7 +14,9 @@ def fixture():
         i={"pid":p,"window":window,"binary":BINARY,"kernelIdentity":identity}
         r={"platform":"macos","pid":p,"exe":BINARY,"start":start,"window":window,"kernelIdentity":identity}
         rows["restart-"+phase+".json"]={"runtime":r,"selected":i}
-        rows[phase+"-kernel-readiness.json"]={"kernelIdentity":identity,"identity":{**i,"start":start},"window":{**i,"foregroundVerified":True,"ready":{"label":"Repositories","role":"AXRadioButton","domId":"work-tab-repositories","group":"Work documents","enabled":True,"existingGrant":True,"bounds":[1,1,10,10]}}}
+        scan={"visited":10,"ownedNodes":9,"windowRect":[0,0,400,300],"prunedNativeChrome":[{"references":["AXFullScreenButton","AXZoomButton"],"subrole":"AXFullScreenButton","bounds":[50,10,66,26],"ownerStatus":-25202,"observedPid":0}],"foreignContentTraversed":False}
+        rows[phase+"-kernel-readiness.json"]={"kernelIdentity":identity,"identity":{**i,"start":start},"window":{**i,"foregroundVerified":True,"ready":{"label":"Repositories","role":"AXRadioButton","domId":"work-tab-repositories","group":"Work documents","enabled":True,"existingGrant":True,"bounds":[100,10,150,40],"axTraversal":scan}}}
+        rows[phase+"-readiness-attempts.jsonl"]=[{"attempt":1,"pid":p,"window":window,"kind":"read-only-rejected","detail":"AX_OWNER_REJECT"},{"attempt":2,"pid":p,"window":window,"kind":"read-only-ready","traversal":scan}]
         rows[phase+"-kernel-exit.json"]={"kernelIdentity":identity,"exitCode":0,"request":{**i,"operation":"targeted native Cmd+Q","permissionsChanged":False,"globalInputPosted":False,"signalSent":False},"retired":{**i,**{x:True for x in ("pidAbsent","runningApplicationAbsent","exactBundleNotRunning","windowAbsent","windowServerAvailable")}}}
     rows["restart-duplicate.json"]={"primaryKernelIdentity":ks[0],"primaryPid":200,"duplicatePid":201,"duplicateKernelIdentity":k(201,1777770005),"exitCode":0,"observations":2,**{x:True for x in ("onlyPrimaryWindow","primaryIdentityUnchanged","duplicateAbsent","sameProfile")}}
     rows["duplicate-first-kernel-roster.json"]={"kernelIdentity":ks[0],"duplicateKernelIdentity":k(201,1777770005),"pid":200,"duplicatePid":201,"onlyPrimaryWindow":True,"duplicateRetired":False}
@@ -24,7 +26,7 @@ def fixture():
 class Tests(unittest.TestCase):
     def verify(self,rows):
         with tempfile.TemporaryDirectory() as d:
-            for n,r in rows.items():(Path(d)/n).write_text(json.dumps(r))
+            for n,r in rows.items():(Path(d)/n).write_text("\n".join(json.dumps(x) for x in r) if n.endswith(".jsonl") else json.dumps(r))
             return m.verify(d)
     def test_linked_kernel_and_readiness_receipts(self):
         r=self.verify(fixture());self.assertTrue(r["exactReadiness"]);self.assertFalse(r["baselineAdmission"])
@@ -50,13 +52,26 @@ class Tests(unittest.TestCase):
         for file,mut in cases:
             rows=copy.deepcopy(fixture());mut(rows[file])
             with self.subTest(file=file),self.assertRaises(ValueError):self.verify(rows)
+    def test_native_chrome_only_and_unknown_owner_fail_closed(self):
+        scan=fixture()["first-kernel-readiness.json"]["window"]["ready"]["axTraversal"]
+        self.assertEqual(m.traversal(scan),scan)
+        for edit in ({"references":["AXGroup"]},{"bounds":[100,10,120,26]},{"subrole":"AXButton"},{"references":["AXCloseButton","AXMinimizeButton"]}):
+            bad=copy.deepcopy(scan);bad["prunedNativeChrome"][0].update(edit)
+            with self.assertRaises(ValueError):m.traversal(bad)
+        for edit in ({"foreignContentTraversed":True},{"visited":12},{"ownedNodes":0}):
+            bad=copy.deepcopy(scan);bad.update(edit)
+            with self.assertRaises(ValueError):m.traversal(bad)
     def test_driver_single_shot_and_bounded_owned_ax(self):
         swift=(ROOT/"test/e2e/packaged/signed-macos-normal-quit.swift").read_text()
         driver=(ROOT/"scripts/e2e-packaged-macos-open-restart.py").read_text()
         self.assertNotIn("CFHash",swift);self.assertNotIn(".launchDate",swift)
         for x in ("CFEqual($0,row.item)","queue.count+children.count<=5000","owner==pid","work-tab-repositories","Work documents","groups.count==1","GE_MAC_RESTART_EXPECTED_CONTROL","coreCheck()"):
             self.assertIn(x,swift)
-        self.assertIn('window=b.wait_observe(helper,env,["ready",str(init["window"])],time.monotonic()+45,app)',driver)
+        self.assertIn('window=wait_ready(init,phase,timeout=45)',driver)
+        self.assertIn("AX_OWNER_REJECT",swift)
+        self.assertIn("knownNativeChrome(row,root,rect)",swift)
+        self.assertIn("CFEqual(ref,row.item)",swift)
+        self.assertIn("row.ancestors.count==1",swift)
         self.assertIn('row=checked(b.observe(helper,action_env,*args),window)',driver)
         self.assertIn('"restart-duplicate-initial"',driver)
         self.assertIn('try:live(child)',driver)

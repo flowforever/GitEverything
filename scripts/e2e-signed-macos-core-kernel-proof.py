@@ -15,6 +15,20 @@ def kernel(k,pid,binary):
     return k
 def geometry(box):
     return isinstance(box,list) and len(box)==4 and all(type(x) in (int,float) for x in box) and box[0]<box[2] and box[1]<box[3]
+def traversal(t):
+    require(set(t)=={"visited","ownedNodes","windowRect","prunedNativeChrome","foreignContentTraversed"} and
+            type(t["visited"]) is int and type(t["ownedNodes"]) is int and 0<t["ownedNodes"]<=t["visited"]<5000 and
+            t["foreignContentTraversed"] is False and geometry(t["windowRect"]),"wrong exact bounded AX traversal")
+    chrome=t["prunedNativeChrome"];require(isinstance(chrome,list) and len(chrome)<=4 and t["visited"]==t["ownedNodes"]+len(chrome),"incomplete owned AX traversal")
+    allowed={"AXCloseButton","AXMinimizeButton","AXFullScreenButton","AXZoomButton"};seen=set();rect=t["windowRect"]
+    for row in chrome:
+        require(set(row)=={"references","subrole","bounds","ownerStatus","observedPid"} and isinstance(row["references"],list) and
+                (len(row["references"])==1 or row["references"]==["AXFullScreenButton","AXZoomButton"]) and
+                set(row["references"])<=allowed and row["subrole"] in row["references"] and not seen.intersection(row["references"]) and
+                type(row["ownerStatus"]) is int and type(row["observedPid"]) is int and row["observedPid"]>=0 and geometry(row["bounds"]),"unproven pruned native chrome")
+        box=row["bounds"];require(rect[0]<=box[0]<box[2]<=min(rect[2],rect[0]+96) and rect[1]<=box[1]<box[3]<=min(rect[3],rect[1]+48) and box[2]-box[0]<=32 and box[3]-box[1]<=32,"native chrome geometry outside exact titlebar")
+        seen.update(row["references"])
+    return t
 def verify(root):
     root=Path(root)
     def read(file):return json.loads((root/file).read_bytes())
@@ -25,6 +39,10 @@ def verify(root):
         ready=read(phase+"-kernel-readiness.json");win=ready["window"];rid=ready["identity"];control=win["ready"]
         require(ready["kernelIdentity"]==win["kernelIdentity"]==rid["kernelIdentity"]==k and win["window"]==rid["window"]==w["window"] and win["pid"]==rid["pid"]==p and win["binary"]==rid["binary"]==binary and win["foregroundVerified"] is True and rid["start"]==w["start"],"wrong readiness identity")
         require(control["label"]=="Repositories" and control["role"]=="AXRadioButton" and control["domId"]=="work-tab-repositories" and control["group"]=="Work documents" and control["enabled"] is True and control["existingGrant"] is True and geometry(control["bounds"]),"wrong exact visible readiness")
+        scan=traversal(control["axTraversal"])
+        attempts=[json.loads(line) for line in (root/(phase+"-readiness-attempts.jsonl")).read_text().splitlines()]
+        require(0<len(attempts)<=180 and all(row.get("attempt")==i and row.get("pid")==p and row.get("window")==w["window"] for i,row in enumerate(attempts,1)) and
+                all(row.get("kind")=="read-only-rejected" for row in attempts[:-1]) and attempts[-1].get("kind")=="read-only-ready" and attempts[-1].get("traversal")==scan,"missing exact read-only readiness attempt trail")
         require(r["selected"]["kernelIdentity"]==k and r["selected"]["pid"]==p and r["selected"]["window"]==w["window"],"wrong selected identity")
         ex=read(phase+"-kernel-exit.json");quit=ex["request"];retired=ex["retired"]
         require(ex["kernelIdentity"]==quit["kernelIdentity"]==k and ex["exitCode"]==0 and quit["pid"]==retired["pid"]==p and quit["window"]==retired["window"]==w["window"] and quit["binary"]==retired["binary"]==binary,"wrong native Quit retirement identity")

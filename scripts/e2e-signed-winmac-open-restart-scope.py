@@ -10,14 +10,20 @@ CORRECTION_PATHS=set(PREVIOUS_PINS)
 QUOTE_PARENT="1b24552dc5c7e5e314638817e8b119f0125bbf58"
 QUOTE_TREE="8cce12ebc3b1e10730d131d40e12e6e308bb7d5d"
 QUOTE_PINS={'.github/workflows/e2e-regression.yml': 'f0cd75276ca179c659deee256c83c4a16a1ff3b0e450bf094d681801820e7952', 'scripts/e2e-signed-mac-startup-diagnostic.test.py': 'c0cec53bea3316a434a73b66b7852152c771c43e4264b5c1a6e76a0e6ba194da', 'scripts/e2e-signed-winmac-open-restart-scope.py': '02f4227dc53d915a720b9d8babe8daf1427fdf035284ad1c4760f9634a550eac'}
+MAC_PREVIOUS="95edcb7bc5f69e87f2b2d4ac5c6bdf0460b1e875"
+MAC_PREVIOUS_TREE="827b484d48aa2bc49f404e97e7f274b44371b7e0"
+MAC_PREVIOUS_PINS={'.github/workflows/e2e-regression.yml': 'd4281bd51b8c36d122d3146397fcad3ec300139f5f1d16c50ad43d978839902b', 'scripts/e2e-packaged-external-native-proof.test.py': '07ed6170a8d3c2b63f3ab28acd2460be67faaaf311ee55b46bf785ea14602ec9', 'scripts/e2e-packaged-macos-open-restart.py': '060d043f21b640f10ab804b12bd3ab5221fb55783144a878a7e39462ce4aea1d', 'scripts/e2e-signed-mac-startup-diagnostic.test.py': '605d8650de19d85942c86028c1a1f65954055dc0c75076f5fc0f66fa9929e57b', 'scripts/e2e-signed-macos-core-kernel-proof.py': 'fbb6bb36d24e2680799373cd9dd5d66855d09c0a254ded4ec455baffc20ce675', 'scripts/e2e-signed-macos-core-kernel-proof.test.py': '64048e1be84ff5425f61376687fd455e7dcfab7cc668b1e058191a012800dadd', 'scripts/e2e-signed-winmac-open-restart-proof.test.py': '20e67322a4aaec3dce9520fe47daedf428cf9b73b7412aabf24291f00282cf14', 'test/e2e/packaged/signed-macos-normal-quit.swift': '89cdc9fe63ffb9b5e5efb03c89b96ba83ac94f7fff34a1c59172886572527f85', 'scripts/e2e-signed-winmac-open-restart-scope.py': '8c093873afe528836adf39ce1a49faad9b4c737f3b15ad5ebe9d0c195858fc01'}
+MAC_CORRECTION_PATHS=set(MAC_PREVIOUS_PINS)
 WORKFLOW_CORRECTION=b"      - name: Pinned offline signature verifier only (scope gate)\n        run: python -m pip install --no-cache-dir --only-binary=:all: cryptography==50.0.0\n"
-FILES={'.github/workflows/e2e-regression.yml': 'd4281bd51b8c36d122d3146397fcad3ec300139f5f1d16c50ad43d978839902b', 'scripts/e2e-packaged-external-native-proof.test.py': '07ed6170a8d3c2b63f3ab28acd2460be67faaaf311ee55b46bf785ea14602ec9', 'scripts/e2e-packaged-macos-open-restart.py': '060d043f21b640f10ab804b12bd3ab5221fb55783144a878a7e39462ce4aea1d', 'scripts/e2e-packaged-windows-ui.ps1': '7bbed94692a3b991d42564d8e576bbdd68a8e9e13201d46c35e64d411ca40ba9', 'scripts/e2e-signed-mac-startup-diagnostic.test.py': '605d8650de19d85942c86028c1a1f65954055dc0c75076f5fc0f66fa9929e57b', 'scripts/e2e-signed-macos-core-kernel-proof.py': 'fbb6bb36d24e2680799373cd9dd5d66855d09c0a254ded4ec455baffc20ce675', 'scripts/e2e-signed-macos-core-kernel-proof.test.py': '64048e1be84ff5425f61376687fd455e7dcfab7cc668b1e058191a012800dadd', 'scripts/e2e-signed-winmac-open-restart-proof.py': '94706e3a73647dec222ae0f821bcbc5becee62a512623c18f75c445a2266395e', 'scripts/e2e-signed-winmac-open-restart-proof.test.py': '20e67322a4aaec3dce9520fe47daedf428cf9b73b7412aabf24291f00282cf14', 'test/e2e/packaged/signed-macos-normal-quit.swift': '89cdc9fe63ffb9b5e5efb03c89b96ba83ac94f7fff34a1c59172886572527f85', 'test/e2e/packaged/signed-windows-roster-245.raw.json': '0ceb32ddaf025ea3786930ff4becb35a5b29a45d9c5fa7d908c717e22139bd51'}
+FILES={'.github/workflows/e2e-regression.yml': '5a1eac454ee2812e2108d1115c75afb87d209226a9dff088c08249c83823d752', 'scripts/e2e-packaged-external-native-proof.test.py': 'c617312a65f3b288c254ebf1a30672eee2c8c71d1c504860cd48d67ad17e594b', 'scripts/e2e-packaged-macos-open-restart.py': '475bab4fdbb31e7a8098980c491fab08f04a973c041ed220cbb62621f5b52e52', 'scripts/e2e-packaged-windows-ui.ps1': '7bbed94692a3b991d42564d8e576bbdd68a8e9e13201d46c35e64d411ca40ba9', 'scripts/e2e-signed-mac-startup-diagnostic.test.py': 'c9341269ebab3d0ab528df95d6ed98eba3fbe742da749b6afa470bedadb577b2', 'scripts/e2e-signed-macos-core-kernel-proof.py': '91be24778691ce0ae76c1338bc1cb6beaa2fbae7f8c96a8e0c8f6a784ba27d54', 'scripts/e2e-signed-macos-core-kernel-proof.test.py': 'af6a41e1d7eb95460f0cb1964e9dcbc09e5fd24a4a6c52ddbb3bd4220712f02a', 'scripts/e2e-signed-winmac-open-restart-proof.py': '94706e3a73647dec222ae0f821bcbc5becee62a512623c18f75c445a2266395e', 'scripts/e2e-signed-winmac-open-restart-proof.test.py': 'a973585e5bb94b3c87ef092f5250bf89ed1db5e498fbdb72298c15ed7787eccd', 'test/e2e/packaged/signed-macos-normal-quit.swift': '8668404477197697686b88ba86db8c6e40fdccc8dbef8ceaee771215b4650364', 'test/e2e/packaged/signed-windows-roster-245.raw.json': '0ceb32ddaf025ea3786930ff4becb35a5b29a45d9c5fa7d908c717e22139bd51'}
 def require(ok,msg):
     if not ok:raise ValueError(msg)
 def validate_delta(paths):
     require(set(paths)==set(FILES)|{SELF} and len(paths)==len(FILES)+1,"unexpected exact Windows and Mac core correction scope")
 def validate_correction_delta(paths):
     require(set(paths)==CORRECTION_PATHS and len(paths)==len(CORRECTION_PATHS),"foreign exact scope gate dependency correction paths")
+def validate_mac_correction_delta(paths):
+    require(set(paths)==MAC_CORRECTION_PATHS and len(paths)==len(MAC_CORRECTION_PATHS),"foreign Mac-only exact correction paths")
 def verify(root,env):
     root=pathlib.Path(root).resolve(strict=True)
     def git(*args):return subprocess.check_output(["git","-C",str(root),*args])
@@ -25,11 +31,13 @@ def verify(root,env):
     spec=importlib.util.spec_from_file_location("dispatch",root/"scripts/e2e-packaged-pilot-dispatch.py")
     d=importlib.util.module_from_spec(spec);spec.loader.exec_module(d)
     context=d.exact_dispatch(json.loads(pathlib.Path(env["GITHUB_EVENT_PATH"]).read_text(encoding="utf8")),env)
-    require(g("rev-parse","HEAD")==context["source"] and g("show","-s","--format=%P","HEAD")==QUOTE_PARENT and g("rev-parse",QUOTE_PARENT+"^{tree}")==QUOTE_TREE and g("show","-s","--format=%P",QUOTE_PARENT)==PREVIOUS and g("rev-parse",PREVIOUS+"^{tree}")==PREVIOUS_TREE and g("show","-s","--format=%P",PREVIOUS)==BASE and g("rev-parse",BASE+"^{tree}")==TREE and not g("status","--porcelain","--untracked-files=no"),"wrong exact source, single parent or checkout")
+    require(g("rev-parse","HEAD")==context["source"] and g("show","-s","--format=%P","HEAD")==MAC_PREVIOUS and g("rev-parse",MAC_PREVIOUS+"^{tree}")==MAC_PREVIOUS_TREE and g("show","-s","--format=%P",MAC_PREVIOUS)==QUOTE_PARENT and g("rev-parse",QUOTE_PARENT+"^{tree}")==QUOTE_TREE and g("show","-s","--format=%P",QUOTE_PARENT)==PREVIOUS and g("rev-parse",PREVIOUS+"^{tree}")==PREVIOUS_TREE and g("show","-s","--format=%P",PREVIOUS)==BASE and g("rev-parse",BASE+"^{tree}")==TREE and not g("status","--porcelain","--untracked-files=no"),"wrong exact source, single parent or checkout")
     validate_delta(g("diff","--name-only","--no-renames",BASE,"HEAD").splitlines())
     validate_delta(g("diff","--name-only","--no-renames",BASE,PREVIOUS).splitlines())
     validate_correction_delta(g("diff","--name-only","--no-renames",PREVIOUS,QUOTE_PARENT).splitlines())
-    validate_correction_delta(g("diff","--name-only","--no-renames",QUOTE_PARENT,"HEAD").splitlines())
+    validate_correction_delta(g("diff","--name-only","--no-renames",QUOTE_PARENT,MAC_PREVIOUS).splitlines())
+    validate_mac_correction_delta(g("diff","--name-only","--no-renames",MAC_PREVIOUS,"HEAD").splitlines())
+    for name,pin in MAC_PREVIOUS_PINS.items():require(hashlib.sha256(git("cat-file","blob",MAC_PREVIOUS+":"+name)).hexdigest()==pin,"exact prior Mac group bytes differ "+name)
     for name,pin in QUOTE_PINS.items():require(hashlib.sha256(git("cat-file","blob",QUOTE_PARENT+":"+name)).hexdigest()==pin,"previous exact invalid YAML correction bytes differ "+name)
     for name,pin in PREVIOUS_PINS.items():require(hashlib.sha256(git("cat-file","blob",PREVIOUS+":"+name)).hexdigest()==pin,"previous scope gate bytes differ "+name)
     old=git("cat-file","blob",PREVIOUS+":.github/workflows/e2e-regression.yml")
@@ -38,10 +46,14 @@ def verify(root,env):
     require(old.count(marker)==1 and invalid==old.replace(marker,WORKFLOW_CORRECTION+marker,1),"unexpected previous workflow change")
     plain=b"        run: python -m pip install --no-cache-dir --only-binary=:all: cryptography==50.0.0\n"
     quoted=b"        run: 'python -m pip install --no-cache-dir --only-binary=:all: cryptography==50.0.0'\n"
-    require(invalid.count(plain)==1 and git("cat-file","blob","HEAD:.github/workflows/e2e-regression.yml")==invalid.replace(plain,quoted,1),"unexpected workflow change outside exact scalar quoting")
+    require(invalid.count(plain)==1 and git("cat-file","blob",MAC_PREVIOUS+":.github/workflows/e2e-regression.yml")==invalid.replace(plain,quoted,1),"unexpected workflow change outside exact scalar quoting")
+    prior=git("cat-file","blob",MAC_PREVIOUS+":.github/workflows/e2e-regression.yml")
+    windows=b"          - {platform: windows, runner: windows-2025, cryptography: '50.0.0', scenario: core-open-restart}\n"
+    parallel=b"      max-parallel: 2\n"
+    require(prior.count(windows)==1 and prior.count(parallel)==1 and git("cat-file","blob","HEAD:.github/workflows/e2e-regression.yml")==prior.replace(windows,b"",1).replace(parallel,b"      max-parallel: 1\n",1),"unexpected workflow change outside native Mac-only matrix")
     for name,pin in FILES.items():
         path=root/name;require(path.resolve(strict=True)==path and path.is_file() and not path.is_symlink(),"aliased reviewed test source")
         canonical=git("cat-file","blob","HEAD:"+name);raw=path.read_bytes()
         require(hashlib.sha256(canonical).hexdigest()==pin and (raw==canonical or env.get("RUNNER_OS")=="Windows" and b"\r" not in canonical and raw==canonical.replace(b"\n",b"\r\n")),"reviewed test bytes differ "+name)
-    return {"sourceSha":context["source"],"sourceTree":g("rev-parse","HEAD^{tree}"),"parent":QUOTE_PARENT,"parentTree":QUOTE_TREE,"dependencyParent":PREVIOUS,"dependencyParentTree":PREVIOUS_TREE,"originalParent":BASE,"originalParentTree":TREE,"scenarios":["windows/core-open-restart","macos/core-open-restart"],"productBuild":False,"caseAdmitted":False}
+    return {"sourceSha":context["source"],"sourceTree":g("rev-parse","HEAD^{tree}"),"parent":MAC_PREVIOUS,"parentTree":MAC_PREVIOUS_TREE,"quoteParent":QUOTE_PARENT,"quoteParentTree":QUOTE_TREE,"dependencyParent":PREVIOUS,"dependencyParentTree":PREVIOUS_TREE,"originalParent":BASE,"originalParentTree":TREE,"scenarios":["macos/core-open-restart"],"productBuild":False,"caseAdmitted":False}
 if __name__=="__main__":print(json.dumps(verify(pathlib.Path(__file__).resolve().parent.parent,os.environ),indent=2))

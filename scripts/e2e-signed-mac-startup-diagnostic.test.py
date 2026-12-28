@@ -31,6 +31,9 @@ class Tests(unittest.TestCase):
         scope.validate_delta(files)
         correction=list(scope.CORRECTION_PATHS)
         scope.validate_correction_delta(correction)
+        mac=list(scope.MAC_CORRECTION_PATHS);scope.validate_mac_correction_delta(mac)
+        for wrong in (mac+["src/App.tsx"],mac[:-1],mac+[mac[0]]):
+            with self.assertRaises(ValueError):scope.validate_mac_correction_delta(wrong)
         for wrong in (correction+["src/App.tsx"],correction[:-1],correction+[correction[0]]):
             with self.assertRaises(ValueError):scope.validate_correction_delta(wrong)
         for wrong in (files+["src/App.tsx"],files[:-1],files+[files[0]]):
@@ -58,7 +61,7 @@ class Tests(unittest.TestCase):
     def test_workflow_only_mac(self):
         source=(root/".github/workflows/e2e-regression.yml").read_text()
         self.assertIn('runner: macos-26-intel',source)
-        self.assertIn("platform: windows, runner: windows-2025, cryptography: '50.0.0', scenario: core-open-restart}",source)
+        self.assertNotIn("platform: windows, runner: windows-2025, cryptography: '50.0.0', scenario: core-open-restart}",source)
         self.assertIn("platform: macos, runner: macos-26-intel, cryptography: '48.0.1', scenario: core-open-restart}",source)
         self.assertIn("if: matrix.platform == 'macos' && runner.os == 'macOS'\n        env:\n          GE_SIGNED_NATIVE_UI: core-open-restart\n        run: python -B scripts/e2e-packaged-macos-open-restart.py",source)
         self.assertNotIn("e2e-packaged-macos-startup-diagnostic.py",source)

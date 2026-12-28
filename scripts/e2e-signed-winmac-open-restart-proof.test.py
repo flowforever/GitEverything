@@ -189,10 +189,10 @@ ConvertTo-Json -InputObject $result -Compress
         self.assertIn("Restart-OnlyPrimary $r 'post-duplicate'",text)
     def test_actual_windows_correction_and_distinct_mac_core_recipe(self):
         text=(P(__file__).resolve().parents[1]/".github/workflows/e2e-regression.yml").read_text()
-        self.assertEqual(text.count("- {platform:"),2)
-        self.assertIn("{platform: windows, runner: windows-2025, cryptography: '50.0.0', scenario: core-open-restart}",text)
+        self.assertEqual(text.count("- {platform:"),1)
+        self.assertNotIn("{platform: windows, runner: windows-2025, cryptography: '50.0.0', scenario: core-open-restart}",text)
         self.assertIn("{platform: macos, runner: macos-26-intel, cryptography: '48.0.1', scenario: core-open-restart}",text)
-        self.assertIn("max-parallel: 2",text)
+        self.assertIn("max-parallel: 1",text)
         self.assertEqual(text.count("scripts/e2e-packaged-pilot-artifacts.py download-prior"),1)
         self.assertEqual(text.count("GE_SIGNED_NATIVE_UI: core-open-restart\n"),2)
         self.assertIn("if: matrix.platform == 'windows' && runner.os == 'Windows'\n        shell: pwsh\n        env:\n          GE_SIGNED_NATIVE_UI: core-open-restart\n        run: scripts/e2e-packaged-windows-ui.ps1",text)

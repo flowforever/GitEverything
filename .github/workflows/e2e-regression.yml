@@ -45,10 +45,9 @@ jobs:
     needs: [signed-pilot-scope]
     strategy:
       fail-fast: false
-      max-parallel: 2
+      max-parallel: 1
       matrix:
         include:
-          - {platform: windows, runner: windows-2025, cryptography: '50.0.0', scenario: core-open-restart}
           - {platform: macos, runner: macos-26-intel, cryptography: '48.0.1', scenario: core-open-restart}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 35
