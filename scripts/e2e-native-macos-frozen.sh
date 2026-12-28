@@ -9,7 +9,7 @@ test "${GE_MAC_RUNTIME_REUSE_PILOT:-}" = true
 test "${GITHUB_REF:-}" = refs/heads/test/e2e-native-functional-frozen
 test "${GITHUB_EVENT_NAME:-}" = workflow_dispatch
 test -z "${GH_TOKEN:-}${GITHUB_TOKEN:-}"
-case "${GE_FROZEN_DESKTOP_SCENARIO:-}" in core|desktop-branch-history|desktop-stash-complete|desktop-worktree-cross-repo|desktop-global-worktrees|desktop-diagnostics|desktop-sync-failure|desktop-worktree-follow|desktop-repo-menu|desktop-diagnostics-export|desktop-security-preview|desktop-repo-external|desktop-repo-file-manager) ;; *) exit 1;; esac
+case "${GE_FROZEN_DESKTOP_SCENARIO:-}" in core|desktop-branch-history|desktop-stash-complete|desktop-worktree-cross-repo|desktop-global-worktrees|desktop-diagnostics|desktop-sync-failure|desktop-worktree-follow|desktop-repo-menu|desktop-diagnostics-export|desktop-security-preview|desktop-repo-external|desktop-repo-file-manager|desktop-app-profile-batch) ;; *) exit 1;; esac
 umask 077
 export GE_NATIVE_DIR
 GE_NATIVE_DIR=$(mktemp -d "$RUNNER_TEMP/ge-native-mac.XXXXXX")
@@ -23,6 +23,7 @@ source_root="$PWD"
 mkdir -p "$GE_E2E_OUTPUT_DIR" "$GE_NATIVE_REPO" "$GE_NATIVE_PROFILE" "$GE_NATIVE_DIR/home"
 { sw_vers; uname -m; } > "$GE_E2E_OUTPUT_DIR/runner-platform.txt"
 app_pid=""
+app_launched=0
 stop_app() {
   if test -n "$app_pid"; then
     if kill -0 "$app_pid" 2>/dev/null; then
@@ -44,6 +45,10 @@ stop_app() {
 cleanup() {
   stop_app || return 1
   rm -rf -- "$GE_NATIVE_DIR"
+  if test "${GE_NATIVE_DESKTOP_GIT_SCENARIO:-}" = desktop-app-profile-batch; then
+    test ! -e "$GE_NATIVE_DIR"
+    GE_APP_PROFILE_LAUNCHED="$app_launched" python3 -c 'import json,os; print(json.dumps({"mode":os.environ["GE_APP_PROFILE_MODE"],"root":os.environ["GE_NATIVE_DIR"],"removedExactFixture":True,"ownedAppExited":os.environ["GE_APP_PROFILE_LAUNCHED"]=="1"}))' > "$GE_E2E_OUTPUT_DIR/desktop-profile-cleanup.json"
+  fi
 }
 trap cleanup EXIT
 # The separately authenticated exact historical artifact is staged without
@@ -84,6 +89,7 @@ start_app() {
   fi
   "$GE_NATIVE_BIN" > "$GE_E2E_OUTPUT_DIR/app-$label.log" 2>&1 &
   app_pid=$!
+  app_launched=1
   listener=""
   for _ in $(seq 1 150); do
     kill -0 "$app_pid" 2>/dev/null || { echo "Test app exited"; return 1; }
@@ -93,7 +99,7 @@ start_app() {
   done
   test "$listener" = 'n127.0.0.1:4444' || { echo "Embedded server not exclusively loopback"; return 1; }
   test "$(ps -p "$app_pid" -o comm=)" = "$GE_NATIVE_BIN" || { echo "Unexpected child executable"; return 1; }
-  if test "${GE_NATIVE_DESKTOP_GIT_SCENARIO:-}" = desktop-stash-complete || test "${GE_NATIVE_DESKTOP_GIT_SCENARIO:-}" = desktop-diagnostics || test "${GE_NATIVE_DESKTOP_GIT_SCENARIO:-}" = desktop-global-worktrees || test "${GE_NATIVE_DESKTOP_GIT_SCENARIO:-}" = desktop-diagnostics-export || test "${GE_NATIVE_DESKTOP_GIT_SCENARIO:-}" = desktop-repo-menu || test "${GE_NATIVE_DESKTOP_GIT_SCENARIO:-}" = desktop-repo-external || test "${GE_NATIVE_DESKTOP_GIT_SCENARIO:-}" = desktop-repo-file-manager; then
+  if test "${GE_NATIVE_DESKTOP_GIT_SCENARIO:-}" = desktop-stash-complete || test "${GE_NATIVE_DESKTOP_GIT_SCENARIO:-}" = desktop-diagnostics || test "${GE_NATIVE_DESKTOP_GIT_SCENARIO:-}" = desktop-global-worktrees || test "${GE_NATIVE_DESKTOP_GIT_SCENARIO:-}" = desktop-diagnostics-export || test "${GE_NATIVE_DESKTOP_GIT_SCENARIO:-}" = desktop-repo-menu || test "${GE_NATIVE_DESKTOP_GIT_SCENARIO:-}" = desktop-repo-external || test "${GE_NATIVE_DESKTOP_GIT_SCENARIO:-}" = desktop-repo-file-manager || test "${GE_NATIVE_DESKTOP_GIT_SCENARIO:-}" = desktop-app-profile-batch; then
     # Bind scoped native input helper to this exact app process; only this
     # hosted case will consume the PID, never other desktop scenarios.
     export GE_NATIVE_PID="$app_pid"
@@ -124,6 +130,13 @@ case "$GE_NATIVE_DESKTOP_GIT_SCENARIO" in
     node scripts/e2e-native-desktop-external-dispatch.mjs seed
     start_app seeded
     node scripts/e2e-native-desktop-external-dispatch.mjs run
+    stop_app
+    exit 0 ;;
+  desktop-app-profile-batch)
+    unset GIT_CONFIG_SYSTEM
+    node scripts/e2e-native-desktop-app-profile.mjs seed
+    start_app seeded
+    node scripts/e2e-native-desktop-app-profile.mjs run
     stop_app
     exit 0 ;;
   desktop-security-preview)

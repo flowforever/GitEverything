@@ -4,7 +4,8 @@
 # dedicated disposable PowerShell process and restore it on exit.
 # No privileges, groups, token DACL, existing filesystem ACL or account changes.
 function Assert-HostedDiagnosticOwnerScope {
-  if ($env:GITHUB_ACTIONS -cne 'true' -or $env:RUNNER_ENVIRONMENT -cne 'github-hosted' -or $env:RUNNER_OS -cne 'Windows' -or $env:GITHUB_REPOSITORY -cne 'flowforever/GitEverything' -or $env:GITHUB_WORKFLOW_REF -cne 'flowforever/GitEverything/.github/workflows/e2e-regression.yml@refs/heads/test/e2e-native-functional-frozen' -or $env:GITHUB_EVENT_NAME -cne 'workflow_dispatch' -or $env:GITHUB_REF -cne 'refs/heads/test/e2e-native-functional-frozen' -or $env:GE_FROZEN_DESKTOP_SCENARIO -cnotin @('desktop-diagnostics','desktop-diagnostics-export') -or !$env:RUNNER_TEMP) {throw 'Exact disposable hosted Windows diagnostic lane required'}
+  if ($env:GITHUB_ACTIONS -cne 'true' -or $env:RUNNER_ENVIRONMENT -cne 'github-hosted' -or $env:RUNNER_OS -cne 'Windows' -or $env:GITHUB_REPOSITORY -cne 'flowforever/GitEverything' -or $env:GITHUB_WORKFLOW_REF -cne 'flowforever/GitEverything/.github/workflows/e2e-regression.yml@refs/heads/test/e2e-native-functional-frozen' -or $env:GITHUB_EVENT_NAME -cne 'workflow_dispatch' -or $env:GITHUB_REF -cne 'refs/heads/test/e2e-native-functional-frozen' -or $env:GE_FROZEN_DESKTOP_SCENARIO -cnotin @('desktop-diagnostics','desktop-diagnostics-export','desktop-app-profile-batch') -or !$env:RUNNER_TEMP) {throw 'Exact disposable hosted Windows diagnostic lane required'}
+  if ($env:GE_FROZEN_DESKTOP_SCENARIO -ceq 'desktop-app-profile-batch' -and $env:GE_APP_PROFILE_MODE -cnotin @('missing','empty','mixed','damage')) {throw 'Exact isolated old-profile mode required'}
   foreach ($key in @('GH_TOKEN','GITHUB_TOKEN','GH_ENTERPRISE_TOKEN','GITHUB_ENTERPRISE_TOKEN','GITLAB_TOKEN','GLAB_TOKEN')) {
     if (Test-Path -LiteralPath ('Env:'+$key)) {throw 'Credential environment forbidden in diagnostic owner scope'}
   }

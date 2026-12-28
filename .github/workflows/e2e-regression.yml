@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       profile:
-        description: daily = three exact Linux native legacy optional-memory scenarios only; other choices refused
+        description: daily = exact Windows/macOS legacy profile batches only; other choices refused
         type: choice
         required: true
         default: daily
@@ -35,17 +35,17 @@ jobs:
           node-version-file: .node-version
       - name: Refuse wrong branch, profile, current product source
         run: python3 -B -c "import runpy; runpy.run_path('scripts/e2e-native-frozen-reuse.py')['current_context']()"
-      - name: Validate three Linux legacy optional-memory scopes and isolation before consumer
+      - name: Validate exact desktop legacy profile batch scope and isolation before consumer
         run: |
           python3 -B scripts/e2e-native-frozen-reuse.test.py
           python3 -B scripts/e2e-native-network-namespace.test.py
-          python3 -B scripts/e2e-native-app-optional-scope.test.py
-          python3 -B scripts/e2e-native-app-optional-scope.py source
+          python3 -B scripts/e2e-native-desktop-app-profile-scope.test.py
+          python3 -B scripts/e2e-native-desktop-app-profile-scope.py source
       - name: Exact explicit initial build or immutable previous artifact plan
         id: desktop-plan
         run: python3 -B scripts/e2e-native-frozen-desktop.py scope >> "$GITHUB_OUTPUT"
   native-functional:
-    if: ${{ needs.scope.result == 'success' }}
+    if: ${{ false && needs.scope.result == 'success' }}
     name: NON-ADMISSION native WebDriver functional E2E (${{ matrix.scenario }})
     needs: [scope]
     permissions:
@@ -224,7 +224,7 @@ jobs:
   desktop-functional-windows:
     name: NON-ADMISSION native WebDriver functional E2E (windows / ${{ matrix.scenario }})
     needs: [scope, desktop-build-windows]
-    if: ${{ false && always() && !cancelled() && needs.scope.result == 'success' && needs.scope.outputs.windows_build == 'false' && needs.desktop-build-windows.result == 'skipped' }}
+    if: ${{ always() && !cancelled() && needs.scope.result == 'success' && needs.scope.outputs.windows_build == 'false' && needs.desktop-build-windows.result == 'skipped' }}
     runs-on: windows-2025
     timeout-minutes: 45
     permissions:
@@ -233,8 +233,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scenario: [core, desktop-branch-history, desktop-stash-complete, desktop-worktree-cross-repo, desktop-picker-clone, desktop-global-worktrees, desktop-diagnostics, desktop-repo-ingress, desktop-sync-failure, desktop-worktree-follow, desktop-repo-menu, desktop-diagnostics-export, desktop-security-preview, desktop-repo-external, desktop-repo-file-manager]
-        # Exact two independent Windows lanes: external and Follow; successful menu and ingress excluded.
+        scenario: [core, desktop-branch-history, desktop-stash-complete, desktop-worktree-cross-repo, desktop-picker-clone, desktop-global-worktrees, desktop-diagnostics, desktop-repo-ingress, desktop-sync-failure, desktop-worktree-follow, desktop-repo-menu, desktop-diagnostics-export, desktop-security-preview, desktop-repo-external, desktop-repo-file-manager, desktop-app-profile-batch]
+        # Exactly one Windows batch; prior scenarios excluded.
         exclude:
           - scenario: core
           - scenario: desktop-branch-history
@@ -250,6 +250,7 @@ jobs:
           - scenario: desktop-security-preview
           - scenario: desktop-repo-external
           - scenario: desktop-worktree-follow
+          - scenario: desktop-repo-file-manager
     env:
       GE_WIN_NATIVE_BUILD_ONCE: "true"
       GE_FROZEN_DESKTOP_SCENARIO: ${{ matrix.scenario }}
@@ -269,7 +270,7 @@ jobs:
       - name: Set current scenario and fresh evidence directory
         shell: pwsh
         run: |
-          if ($env:GE_FROZEN_DESKTOP_SCENARIO -cne 'desktop-repo-file-manager') {throw 'Unexpected sole file-manager consumer'}
+          if ($env:GE_FROZEN_DESKTOP_SCENARIO -cne 'desktop-app-profile-batch') {throw 'Unexpected sole old-profile batch consumer'}
           $out=Join-Path $env:RUNNER_TEMP "ge-native-frozen-windows-${{ matrix.scenario }}-evidence"
           if (Test-Path -LiteralPath $out) {throw 'Preexisting evidence path'}
           New-Item -ItemType Directory -Path $out | Out-Null
@@ -286,6 +287,12 @@ jobs:
         run: |
           python scripts/e2e-native-frozen-desktop.test.py
           if ($LASTEXITCODE -ne 0) { throw 'Desktop artifact guard tests failed' }
+          python scripts/e2e-native-desktop-app-profile-scope.test.py
+          if ($LASTEXITCODE -ne 0) {throw 'Profile scope guards failed'}
+          python scripts/e2e-native-desktop-app-profile-scope.py source
+          if ($LASTEXITCODE -ne 0) {throw 'Profile scope refused'}
+          node --test scripts/e2e-native-desktop-app-profile.test.mjs
+          if ($LASTEXITCODE -ne 0) {throw 'Profile oracle UT failed'}
           if ($env:GE_FROZEN_DESKTOP_SCENARIO -cin @('desktop-diagnostics','desktop-diagnostics-export')) { $env:GE_E2E_DESKTOP_DIAGNOSTIC_GUARD='required' }
           else { $env:GE_E2E_DESKTOP_DIAGNOSTIC_GUARD='not-applicable' }
           $diagnosticToken=$null
@@ -328,11 +335,31 @@ jobs:
       - name: Actual immutable native WebDriver application in fresh private profile
         shell: pwsh
         run: |
-          if ($env:GE_FROZEN_DESKTOP_SCENARIO -ceq 'desktop-repo-ingress') {
-            scripts/e2e-native-windows-repo-ingress.ps1
-          } else {
-            scripts/e2e-native-windows-frozen.ps1
+          $base=$env:GE_E2E_OUTPUT_DIR
+          $failed=@()
+          foreach ($mode in @('missing','empty','mixed','damage')) {
+            $env:GE_APP_PROFILE_MODE=$mode
+            $env:GE_E2E_OUTPUT_DIR=Join-Path $base $mode
+            if (Test-Path -LiteralPath $env:GE_E2E_OUTPUT_DIR) {throw 'Preexisting independent profile evidence'}
+            New-Item -ItemType Directory -Path $env:GE_E2E_OUTPUT_DIR | Out-Null
+            try {
+              & scripts/e2e-native-windows-frozen.ps1
+              if (!$? -or $LASTEXITCODE -ne 0) {throw 'Native profile child failed'}
+              python scripts/e2e-native-desktop-app-profile-scope.py raw windows $env:GE_E2E_OUTPUT_DIR
+              if ($LASTEXITCODE -ne 0) {throw 'Profile raw proof rejected'}
+            } catch {
+              $failed+=@($mode)
+              Write-Host "Independent profile mode failed: $mode"
+            }
+            $receipt=Join-Path $env:GE_E2E_OUTPUT_DIR 'desktop-profile-cleanup.json'
+            if (!(Test-Path -LiteralPath $receipt)) {throw 'Missing actual private cleanup; stop batch'}
+            $c=Get-Content -Raw -LiteralPath $receipt|ConvertFrom-Json
+            if ($c.mode -cne $mode -or !$c.removedExactFixture -or !$c.ownedAppExited -or !$c.tokenOwnerRestored -or (Test-Path -LiteralPath $c.root)) {throw 'Unproven private cleanup; stop batch'}
           }
+          $env:GE_E2E_OUTPUT_DIR=$base
+          if ($failed.Count -ne 0) {throw ('Profile modes failed: '+($failed -join ','))}
+          python scripts/e2e-native-desktop-app-profile-scope.py batch windows $base
+          if ($LASTEXITCODE -ne 0) {throw 'Profile batch proof rejected'}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
@@ -392,7 +419,7 @@ jobs:
   desktop-functional-macos:
     name: NON-ADMISSION native WebDriver functional E2E (macos / ${{ matrix.scenario }})
     needs: [scope, desktop-build-macos]
-    if: ${{ false && always() && !cancelled() && needs.scope.result == 'success' && needs.scope.outputs.macos_build == 'false' && needs.desktop-build-macos.result == 'skipped' }}
+    if: ${{ always() && !cancelled() && needs.scope.result == 'success' && needs.scope.outputs.macos_build == 'false' && needs.desktop-build-macos.result == 'skipped' }}
     runs-on: macos-26-intel
     timeout-minutes: 45
     permissions:
@@ -401,8 +428,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scenario: [core, desktop-branch-history, desktop-stash-complete, desktop-worktree-cross-repo, desktop-global-worktrees, desktop-diagnostics, desktop-sync-failure, desktop-worktree-follow, desktop-repo-menu, desktop-diagnostics-export, desktop-security-preview, desktop-repo-external, desktop-repo-file-manager]
-        # Exact previously failed Mac Follow only; successful external dispatch excluded.
+        scenario: [core, desktop-branch-history, desktop-stash-complete, desktop-worktree-cross-repo, desktop-global-worktrees, desktop-diagnostics, desktop-sync-failure, desktop-worktree-follow, desktop-repo-menu, desktop-diagnostics-export, desktop-security-preview, desktop-repo-external, desktop-repo-file-manager, desktop-app-profile-batch]
+        # Exactly one Mac batch; prior scenarios excluded.
         exclude:
           - scenario: core
           - scenario: desktop-branch-history
@@ -414,6 +441,9 @@ jobs:
           - scenario: desktop-security-preview
           - scenario: desktop-repo-external
           - scenario: desktop-worktree-follow
+          - scenario: desktop-stash-complete
+          - scenario: desktop-global-worktrees
+          - scenario: desktop-repo-file-manager
     env:
       GE_MAC_RUNTIME_REUSE_PILOT: "true"
       GE_NATIVE_MAC_SORT_PASSIVE_ONLY: ${{ matrix.scenario == 'desktop-global-worktrees' && '1' || '' }}
@@ -434,12 +464,17 @@ jobs:
       - name: Set current scenario and fresh evidence directory
         shell: bash
         run: |
+          test "$GE_FROZEN_DESKTOP_SCENARIO" = desktop-app-profile-batch
+          mkdir "$RUNNER_TEMP/ge-native-frozen-macos-${{ matrix.scenario }}-evidence"
           echo "GE_E2E_OUTPUT_DIR=$RUNNER_TEMP/ge-native-frozen-macos-${{ matrix.scenario }}-evidence" >> "$GITHUB_ENV"
           if test "$GE_FROZEN_DESKTOP_SCENARIO" = core; then echo "GE_NATIVE_DESKTOP_GIT_SCENARIO=" >> "$GITHUB_ENV"; else echo "GE_NATIVE_DESKTOP_GIT_SCENARIO=$GE_FROZEN_DESKTOP_SCENARIO" >> "$GITHUB_ENV"; fi
       - name: Local desktop fixture guards (UT only, no native admission)
         shell: bash
         run: |
           python scripts/e2e-native-frozen-desktop.test.py
+          python scripts/e2e-native-desktop-app-profile-scope.test.py
+          python scripts/e2e-native-desktop-app-profile-scope.py source
+          node --test scripts/e2e-native-desktop-app-profile.test.mjs
           if test "$GE_FROZEN_DESKTOP_SCENARIO" = desktop-diagnostics-export; then export GE_E2E_DESKTOP_DIAGNOSTIC_GUARD=required; else export GE_E2E_DESKTOP_DIAGNOSTIC_GUARD=not-applicable; fi
           node --test scripts/e2e-native-desktop-frozen-proof.test.mjs scripts/e2e-native-app-preferences-winmac.test.mjs scripts/e2e-native-diagnostics-privacy.test.mjs scripts/e2e-native-desktop-git-fixtures.test.mjs scripts/e2e-native-desktop-cross-worktree.test.mjs scripts/e2e-native-desktop-global-worktrees.test.mjs scripts/e2e-native-sync-failure.test.mjs scripts/e2e-native-desktop-follow.test.mjs scripts/e2e-native-follow-hook-config.test.mjs scripts/e2e-native-follow-shell-receipt.test.mjs scripts/e2e-native-follow-inventory.test.mjs scripts/e2e-native-desktop-file-manager.test.mjs scripts/e2e-native-macos-context-target.test.mjs scripts/e2e-native-macos-sort-passive.test.mjs scripts/e2e-native-desktop-repo-menu.test.mjs scripts/e2e-native-desktop-security-preview.test.mjs scripts/e2e-native-diagnostics-export.test.mjs scripts/e2e-native-diagnostic-save-windows.test.mjs
       - name: Dispatcher private child fixture guard (UT only)
@@ -454,7 +489,18 @@ jobs:
           python3 scripts/e2e-native-frozen-desktop.py fetch macos "$RUNNER_TEMP/ge-frozen-desktop-input-macos"
       - name: Actual immutable native WebDriver application in fresh private profile
         shell: bash
-        run: bash scripts/e2e-native-macos-frozen.sh
+        run: |
+          base="$GE_E2E_OUTPUT_DIR"
+          failed=()
+          for mode in missing empty mixed damage; do
+            export GE_APP_PROFILE_MODE="$mode" GE_E2E_OUTPUT_DIR="$base/$mode"
+            mkdir "$GE_E2E_OUTPUT_DIR"
+            if bash scripts/e2e-native-macos-frozen.sh && python scripts/e2e-native-desktop-app-profile-scope.py raw macos "$GE_E2E_OUTPUT_DIR"; then :; else failed+=("$mode"); fi
+            python3 -c 'import json,os,pathlib; r=json.load(open(os.environ["GE_E2E_OUTPUT_DIR"]+"/desktop-profile-cleanup.json")); assert r["mode"]==os.environ["GE_APP_PROFILE_MODE"] and r["removedExactFixture"] is True and r["ownedAppExited"] is True and not pathlib.Path(r["root"]).exists()'
+          done
+          export GE_E2E_OUTPUT_DIR="$base"
+          test "${#failed[@]}" = 0 || { printf 'Profile modes failed: %s\n' "${failed[*]}"; exit 1; }
+          python scripts/e2e-native-desktop-app-profile-scope.py batch macos "$base"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:

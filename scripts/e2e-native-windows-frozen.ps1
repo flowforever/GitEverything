@@ -3,7 +3,8 @@ $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_OS -ne 'Windows' -or $env:GITHUB_REF -cne 'refs/heads/test/e2e-native-functional-frozen' -or $env:GITHUB_EVENT_NAME -cne 'workflow_dispatch') { throw 'Hosted Windows CI only' }
 if (!$env:RUNNER_TEMP -or !$env:GE_E2E_OUTPUT_DIR) { throw 'Missing runner directories' }
 $diagnosticToken=$null
-if ($env:GE_FROZEN_DESKTOP_SCENARIO -cin @('desktop-diagnostics','desktop-diagnostics-export')) {
+$profileCleanupProof=$null
+if ($env:GE_FROZEN_DESKTOP_SCENARIO -cin @('desktop-diagnostics','desktop-diagnostics-export','desktop-app-profile-batch')) {
   . ./scripts/e2e-native-windows-diagnostic-owner.ps1
   $diagnosticToken=Enter-HostedDiagnosticOwner
 }
@@ -25,7 +26,7 @@ $startedAt=Get-Date
 $overlay=Join-Path $env:GE_NATIVE_DIR "source"
 $source=(Get-Location).Path
 try {
-  if (!$reuse -or $env:GE_FROZEN_DESKTOP_SCENARIO -notin @('core','desktop-branch-history','desktop-stash-complete','desktop-worktree-cross-repo','desktop-picker-clone','desktop-global-worktrees','desktop-diagnostics','desktop-sync-failure','desktop-worktree-follow','desktop-repo-menu','desktop-diagnostics-export','desktop-security-preview','desktop-repo-external','desktop-repo-file-manager')) { throw 'Wrong frozen functional mode' }
+  if (!$reuse -or $env:GE_FROZEN_DESKTOP_SCENARIO -notin @('core','desktop-branch-history','desktop-stash-complete','desktop-worktree-cross-repo','desktop-picker-clone','desktop-global-worktrees','desktop-diagnostics','desktop-sync-failure','desktop-worktree-follow','desktop-repo-menu','desktop-diagnostics-export','desktop-security-preview','desktop-repo-external','desktop-repo-file-manager','desktop-app-profile-batch')) { throw 'Wrong frozen functional mode' }
   if ($env:GH_TOKEN -or $env:GITHUB_TOKEN) { throw 'No API token may enter fixture runtime' }
   $scenario=$env:GE_NATIVE_DESKTOP_GIT_SCENARIO
   if (!$scenario) { $scenario='core' }
@@ -100,6 +101,11 @@ try {
     node scripts/e2e-native-desktop-external-dispatch.mjs seed
     if ($LASTEXITCODE -ne 0) { throw 'Private desktop dispatcher fixture capability or seed failed' }
   }
+  if ($env:GE_NATIVE_DESKTOP_GIT_SCENARIO -ceq 'desktop-app-profile-batch') {
+    Remove-Item Env:GIT_CONFIG_SYSTEM -ErrorAction SilentlyContinue
+    node scripts/e2e-native-desktop-app-profile.mjs seed
+    if ($LASTEXITCODE -ne 0) { throw 'Exact old desktop profile seed failed' }
+  }
   if ($env:GE_NATIVE_DESKTOP_GIT_SCENARIO -ceq 'desktop-security-preview') {
     node scripts/e2e-native-desktop-security-preview.mjs --seed
     if ($LASTEXITCODE -ne 0) { throw 'Exact desktop security fixture capability/seed failed' }
@@ -132,6 +138,8 @@ try {
     node scripts/e2e-native-desktop-repo-menu.mjs run
   } elseif ($env:GE_NATIVE_DESKTOP_GIT_SCENARIO -ceq 'desktop-repo-file-manager') {
     node scripts/e2e-native-desktop-file-manager.mjs run
+  } elseif ($env:GE_NATIVE_DESKTOP_GIT_SCENARIO -ceq 'desktop-app-profile-batch') {
+    node scripts/e2e-native-desktop-app-profile.mjs run
   } elseif ($env:GE_NATIVE_DESKTOP_GIT_SCENARIO -ceq 'desktop-repo-external') {
     node scripts/e2e-native-desktop-external-dispatch.mjs run
   } else {
@@ -161,10 +169,19 @@ try {
       try { Remove-Item -LiteralPath $env:GE_NATIVE_DIR -Recurse -Force -ErrorAction Stop }
       catch { if ((Get-Date) -ge $cleanupDeadline) { throw 'Owned fixture cleanup failed' }; Start-Sleep -Milliseconds 500 }
     }
+    if ($env:GE_NATIVE_DESKTOP_GIT_SCENARIO -ceq 'desktop-app-profile-batch') {
+      if (Test-Path -LiteralPath $env:GE_NATIVE_DIR) { throw 'Owned profile cleanup failed' }
+      $profileCleanupProof=@{mode=$env:GE_APP_PROFILE_MODE;root=$env:GE_NATIVE_DIR;removedExactFixture=$true;ownedAppExited=($null -ne $app -and $app.HasExited)}
+    }
   } else {
   Remove-Item -LiteralPath $env:GE_NATIVE_DIR -Recurse -Force -ErrorAction SilentlyContinue
   }
 }
 } finally {
   if ($null -ne $diagnosticToken) {Restore-HostedDiagnosticOwner $diagnosticToken}
+  if ($null -ne $profileCleanupProof) {
+    if ($null -eq $diagnosticToken) {throw 'Missing exact profile owner restoration proof'}
+    $profileCleanupProof['tokenOwnerRestored']=$true
+    $profileCleanupProof | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $env:GE_E2E_OUTPUT_DIR 'desktop-profile-cleanup.json') -Encoding utf8NoBOM
+  }
 }
