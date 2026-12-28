@@ -38,6 +38,15 @@ jobs:
       # over it at release time. Uses only node built-ins, no install needed.
       - name: Validate changelog.d fragment format
         run: node scripts/changelog-draft.mjs --check
+      # Stable automation consumes one bullet per changed file. Test its exact
+      # formatter too, without reinterpreting unchanged historical fragments.
+      - name: Validate changed fragments against stable release formatter
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          node --test .github/scripts/check-stable-changelog-fragments.test.mjs
+          node .github/scripts/check-stable-changelog-fragments.mjs "$BASE" "$HEAD"
       # Step-level on purpose: hoisting this to the job would skip the format
       # check above, letting a malformed fragment merge under the label.
       - name: Require a changelog.d/ fragment for code changes
