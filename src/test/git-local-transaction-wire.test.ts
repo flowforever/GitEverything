@@ -17,16 +17,30 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import {
+  onlineManager,
+  QueryClient,
+  QueryClientProvider,
+} from "@tanstack/react-query";
+import { act, renderHook, waitFor } from "@testing-library/react";
+import { createElement, type PropsWithChildren } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { refuseWhilePublishing } from "@/features/repository/PublishPendingBanner";
 import {
   gitDiscardPaths,
   gitFetch,
   gitPull,
-  gitPush,
   gitStashAll,
   gitStashApply,
   gitStashPaths,
 } from "@/lib/git/api";
+import {
+  refuseWhileBranchPushes,
+  refuseWhilePushRuns,
+  usePush,
+} from "@/lib/git/queries";
+import { publishRepoKey } from "@/lib/git/queries/pr-writes";
+import { refuseWhileOffline } from "@/lib/offline-writes";
 
 const invoke = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/tauri/invoke", async (original) => ({
@@ -34,7 +48,10 @@ vi.mock("@/lib/tauri/invoke", async (original) => ({
   invoke,
 }));
 const roots: string[] = [];
+const clients: QueryClient[] = [];
 afterEach(() => {
+  onlineManager.setOnline(true);
+  for (const client of clients.splice(0)) client.clear();
   vi.resetAllMocks();
   for (const root of roots.splice(0)) {
     expect(path.basename(root)).toMatch(/^ge-wire-git-/);
@@ -128,6 +145,10 @@ function fixture() {
   invoke.mockImplementation(
     async (cmd: string, args: Record<string, unknown>) => {
       expect(args.repoPath).toBe(local);
+      if (cmd === "git_repo_identity") {
+        expect(args).toEqual({ repoPath: local });
+        return realpathSync(path.join(local, ".git"));
+      }
       trace.push({ cmd, args: structuredClone(args) });
       switch (cmd) {
         case "git_fetch":
@@ -203,7 +224,75 @@ describe("protected local Git wire transactions", () => {
   it("sends exact Fetch Pull Push targets, refuses offline and divergent updates, and preserves real index and dirty bytes", async () => {
     const f = fixture();
     const { local, bare, other, git, write, commit, snapshot } = f;
+    // The same production write hook as the actual Sync/Branch routes, with
+    // their fire-time offline, publishing and branch hold gates in front of
+    // every named request. This private Git adapter is not a product route.
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    clients.push(client);
+    onlineManager.setOnline(true);
+    const hook = renderHook(() => usePush(local), {
+      wrapper: ({ children }: PropsWithChildren) =>
+        createElement(QueryClientProvider, { client }, children),
+    });
+    await waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith("git_repo_identity", {
+        repoPath: local,
+      }),
+    );
+    const pushExact = async () => {
+      if (
+        refuseWhileOffline() ||
+        refuseWhilePushRuns(client, local) ||
+        refuseWhilePublishing(client, local) ||
+        refuseWhileBranchPushes(client, local, "main", "main")
+      )
+        return false;
+      await act(async () => {
+        await hook.result.current.mutateAsync({
+          setUpstream: false,
+          force: false,
+          branch: "main",
+          remote: "origin",
+          remoteBranch: "main",
+        });
+      });
+      return true;
+    };
     const init = snapshot();
+    // Actual cache-backed publishing hold: no real provider call and no push
+    // reaches the private Git adapter while the repository publish is pending.
+    let releasePublish!: () => void;
+    const pendingPublish = client.getMutationCache().build(client, {
+      mutationKey: publishRepoKey(
+        local,
+        realpathSync(path.join(local, ".git")),
+      ),
+      mutationFn: () =>
+        new Promise<void>((resolve) => {
+          releasePublish = resolve;
+        }),
+    });
+    const publishing = pendingPublish.execute({
+      provider: "github",
+      name: "synthetic-private",
+    });
+    await waitFor(() => expect(pendingPublish.state.status).toBe("pending"));
+    expect(await pushExact()).toBe(false);
+    expect(snapshot()).toEqual(init);
+    expect(f.trace).toEqual([]);
+    releasePublish();
+    await publishing;
+    // The user-side offline gate refuses instead of parking a future write.
+    onlineManager.setOnline(false);
+    try {
+      expect(await pushExact()).toBe(false);
+      expect(snapshot()).toEqual(init);
+      expect(f.trace).toEqual([]);
+    } finally {
+      onlineManager.setOnline(true);
+    }
     const remote = commit(other, "shared.txt", "incoming\n");
     git(other, "push", "origin", "main");
     write(local, "shared.txt", "dirty overlap\n");
@@ -226,7 +315,7 @@ describe("protected local Git wire transactions", () => {
     expect(snapshot().shared).toBe("incoming\n");
     const successful = commit(local, "shared.txt", "successful wire push\n");
     const beforePush = snapshot();
-    await gitPush(local, false, false, "main", "origin", "main");
+    expect(await pushExact()).toBe(true);
     expect(git(bare, "rev-parse", "refs/heads/main")).toBe(successful);
     expect(snapshot().head).toBe(beforePush.head);
     expect(snapshot().index).toBe(beforePush.index);
@@ -238,9 +327,7 @@ describe("protected local Git wire transactions", () => {
     const beforeRejected = snapshot();
     expect(beforeRejected.head).toBe(localCommit);
     expect(beforeRejected.bare).toContain(peerCommit);
-    await expect(
-      gitPush(local, false, false, "main", "origin", "main"),
-    ).rejects.toThrow();
+    await expect(pushExact()).rejects.toThrow();
     expect(snapshot()).toEqual(beforeRejected);
     await gitFetch(local);
     const diverged = snapshot();
@@ -259,9 +346,7 @@ describe("protected local Git wire transactions", () => {
     renameSync(bare, unavailable);
     try {
       await expect(gitFetch(local)).rejects.toThrow();
-      await expect(
-        gitPush(local, false, false, "main", "origin", "main"),
-      ).rejects.toThrow();
+      await expect(pushExact()).rejects.toThrow();
     } finally {
       renameSync(unavailable, bare);
     }

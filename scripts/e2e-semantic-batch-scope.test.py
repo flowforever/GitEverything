@@ -30,6 +30,6 @@ class ExactScope(unittest.TestCase):
         for event in ('schedule','workflow_dispatch','push','pull_request'):
             self.assertFalse(m.classify(None,{'GITHUB_EVENT_NAME':event}))
             self.assertFalse(m.classify(None,{'GITHUB_EVENT_NAME':event},preview=True))
-        self.assertEqual(len(m.ROSTER),45)
+        self.assertEqual(len(m.ROSTER),48)
         self.assertTrue(all(p.startswith(('scripts/','src/test/','test/','.github/workflows/e2e-regression.yml')) for p in m.ROSTER))
 if __name__=='__main__':unittest.main()
