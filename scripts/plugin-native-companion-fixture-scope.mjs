@@ -4,14 +4,17 @@ import {readFileSync} from "node:fs";
 import {join} from "node:path";
 import {createHash} from "node:crypto";
 import {assertUniqueKeys} from "../packages/plugin-sdk/index.mjs";
-export const PARENT="2c5ddf3563d50b72546e90627b75a41bd0bdb28a";
-export const PARENT_TREE="77b3ebc41ba64eb50d191e8b77cebac34cfc2b4f";
+export const PARENT="16fb08768a3cf361f4fb076c38e22eefd388a12f";
+export const PARENT_TREE="d2396044e193d52be1fc104c90d11e3180b72e93";
 export const MODE="native-companion-fixture-linux";
 export const SOURCE_BLOBS={
+  "scripts/plugin-linux-companion-identity.test.py": "ee538b65a9599a45e38a4637949a808e05409ab0",
+  "src-tauri/src/extensions/broker/harness_selection/host_context.rs": "376a3ba4155055034dfd161eb29ab869ea723b25",
+};
+export const UNCHANGED={
   "scripts/e2e-native-companion-fixture-driver.py": "28656d27fe796294016b78689063884a56f48f27",
   "scripts/e2e-native-companion-fixture-driver.test.py": "b77ea7be10731274da785fa6eff0518508a7f095",
   "scripts/e2e-native-companion-fixture-run-linux.sh": "ea15b0ba2b1a48b37e237da94dbc3db50eafccae",
-  "scripts/plugin-linux-companion-identity.test.py": "901363556cb6e3e6eb669a3a9fbd4c76b3c9c41f",
   "src-tauri/Cargo.toml": "7de104ddd7931bacb7498cfa389fe3c99333a016",
   "src-tauri/build.rs": "bd3821cd615a7247385e6ccea5f47a5597027915",
   "src-tauri/native-companion-fixture-assets/index.html": "58807c702e701e9a2a4894d164348d1226007701",
@@ -24,7 +27,6 @@ export const SOURCE_BLOBS={
   "src-tauri/src/extensions/broker/harness_selection/external_trust.rs": "3b84b921e6767e1a420ec0d3fb4b0d26cb3fd65b",
   "src-tauri/src/extensions/broker/harness_selection/external_trust/developer_enrollment.rs": "d8dca4b0ee005647d49036cf184395cbabd63894",
   "src-tauri/src/extensions/broker/harness_selection/external_trust/native_fixture_profile.rs": "446c8fc4c0d9cf424eeea93c54727abb50ec8fe8",
-  "src-tauri/src/extensions/broker/harness_selection/host_context.rs": "b8310129afa6e2f4d21dab85516ae2e132790d73",
   "src-tauri/src/extensions/broker/harness_selection/native-host-context-enrollment.md": "f08956d5ae8009ea058da8d2d6bfafc4182fa91c",
   "src-tauri/src/extensions/broker/harness_selection/native_approval/external_slot.rs": "d9b4ef3c77f86edab0dd927caae6debcb4d11a8f",
   "src-tauri/src/extensions/broker/harness_selection/native_fixture.rs": "eeab28d7f53b2c34d83856fd97db47448e937976",
@@ -32,9 +34,7 @@ export const SOURCE_BLOBS={
   "src-tauri/src/extensions/registry.rs": "b42a2fd7861752d31e598865f76b24f0c4a5efd1",
   "src-tauri/src/lib.rs": "0f9c3283efe2f76a5c62e97e8751ac61e67273f4",
   "src-tauri/src/main.rs": "54e92f4d5faf4dd8c2a023f219a95050c026ba1e",
-  "src-tauri/tauri.native-companion-fixture.conf.json": "881104d67e5934d5d5e2a86b9edcd9ad6cc95000"
-};
-export const UNCHANGED={
+  "src-tauri/tauri.native-companion-fixture.conf.json": "881104d67e5934d5d5e2a86b9edcd9ad6cc95000",
   "src": "61aed0f0e35f859548de19d2d5925d19a828024c",
   "browser-extension": "f8d330cc0e6d5b1915e01ad573487cd28a7e826e",
   "plugin-host": "386705869b77915fc1f83554c2b70c4b3bee9d6c",
@@ -70,7 +70,7 @@ export const UNIT_ROSTER=[
   "extensions::broker::harness_selection::native_fixture::tests::native_companion_fixture_exact_real_git_objects_and_dual_signature",
   "extensions::broker::harness_selection::native_fixture::tests::native_companion_fixture_fixed_file_paths_and_bounds_deny_symlink"
 ];
-export const PYTHON_EXIT_ROSTER=["test_live_pidfd_missing_exe_is_identity_denial_not_exit","test_process_exit_revokes_held_pidfd"];
+export const PYTHON_EXIT_ROSTER=["test_process_exit_revokes_held_pidfd"];
 const sha=/^[a-f0-9]{40}$/;
 function requireExact(a,b,label){if(a!==b)throw new Error("Native companion fixture scope: "+label);}
 export function validateScope(o,e){
@@ -85,7 +85,7 @@ export function validateScope(o,e){
   for(const [p,v] of Object.entries(SOURCE_BLOBS))requireExact(o.entries[p],"100644 blob "+v+"\t"+p,"reviewed source blob/mode");
   for(const p of CI_PATHS)if(!/^100644 blob [a-f0-9]{40}$/.test(o.entries[p]?.split("\t")[0]??"")||o.entries[p].split("\t").length!==2||o.entries[p].split("\t")[1]!==p)throw new Error("Native companion fixture scope: CI file mode");
   for(const [p,v] of Object.entries(UNCHANGED))requireExact(o.unchanged[p],v,"unchanged "+p);
-  return {scope:MODE,sourceSha:o.head,sourceTree:o.tree,priorRun:52206312095,priorSource:PARENT,priorTree:PARENT_TREE,changedPaths:paths,sourceBlobs:SOURCE_BLOBS,nativeFixtureUnits:9,actualNativeModalCases:2,linuxPythonExitTests:2,driverGuardTests:4,sdkTests:0,frontendTests:0,productionPeerAuthorityAvailable:false,syntheticFixtureOnly:true,priorProofReusedAsCurrent:false,packageByteHashUnchanged:true,productionBuildRequested:false,descriptorPairingAvailable:false,nativeConsentActivationAvailable:false,externalExecutionAuthorized:false};
+  return {scope:MODE,sourceSha:o.head,sourceTree:o.tree,priorRun:52208853432,priorSource:PARENT,priorTree:PARENT_TREE,changedPaths:paths,sourceBlobs:SOURCE_BLOBS,nativeFixtureUnits:9,actualNativeModalCases:2,linuxPythonExitTests:1,driverGuardTests:4,sdkTests:0,frontendTests:0,productionPeerAuthorityAvailable:false,syntheticFixtureOnly:true,priorProofReusedAsCurrent:false,packageByteHashUnchanged:true,productionBuildRequested:false,descriptorPairingAvailable:false,nativeConsentActivationAvailable:false,externalExecutionAuthorized:false};
 }
 export function readScope(e=process.env,cwd=process.cwd()){
   const g=(...a)=>execFileSync("git",a,{cwd,encoding:"utf8"}).trim();
@@ -106,8 +106,8 @@ export function validatePythonExit(raw){
   const lines=lineList(raw),actual=lines.filter(x=>/^test_\w+ \(__main__\.LinuxCompanionKernel\.test_\w+\) \.\.\. /.test(x)).sort();
   const expected=PYTHON_EXIT_ROSTER.map(n=>n+" (__main__.LinuxCompanionKernel."+n+") ... ok");
   requireExact(JSON.stringify(actual),JSON.stringify(expected),"exact Python exit-race tests");
-  if(lines.filter(x=>/^Ran 2 tests in [0-9.]+s$/.test(x)).length!==1||lines.filter(x=>x==="OK").length!==1||lines.some(x=>/FAILED|skipped|ERROR/.test(x)))throw new Error("Native companion fixture scope: exact Python exit success");
-  return {passed:2,names:PYTHON_EXIT_ROSTER,priorNativeKernelProofReusedAsCurrent:false};
+  if(lines.filter(x=>/^Ran 1 test in [0-9.]+s$/.test(x)).length!==1||lines.filter(x=>x==="OK").length!==1||lines.some(x=>/FAILED|skipped|ERROR/.test(x)))throw new Error("Native companion fixture scope: exact Python exit success");
+  return {passed:1,names:PYTHON_EXIT_ROSTER,priorNativeKernelProofReusedAsCurrent:false};
 }
 const hex=/^[a-f0-9]{64}$/;
 const flags=["authenticated","subscribed","started","receivedDelta","cancelAcknowledged","cancelledTerminal","unsupportedUsage","closed","syntheticFixtureOnly"];

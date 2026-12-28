@@ -281,13 +281,23 @@ class LinuxCompanionKernel(unittest.TestCase):
 
     def test_process_exit_revokes_held_pidfd(self):
         self.start("exit")
+        # The fixture exits only after receiving this exact request. Its exe
+        # proc entry may disappear during send's post-check before the kernel
+        # signals the retained PIDFD. Both transitional denials are safe;
+        # missing exe alone is not evidence of terminal process death.
         try:
             self.peer.send(b"next")
         except ValueError as exc:
-            self.assertIn("peer exited", str(exc))
+            self.assertIn(str(exc), (
+                "peer exited", "peer exited or changed",
+                "peer image unavailable while process live",
+            ))
         self.assertEqual(self.child.wait(timeout=2), 0)
+        self.assertFalse(alive(self.peer.pfd), "held kernel PIDFD must prove exit")
         with self.assertRaisesRegex(ValueError, "peer exited"):
             self.peer.recheck()
+        with self.assertRaisesRegex(ValueError, "peer exited"):
+            self.peer.send(b"next")  # no request permitted on a dead peer
 
     def test_live_pidfd_missing_exe_is_identity_denial_not_exit(self):
         self.start("normal")

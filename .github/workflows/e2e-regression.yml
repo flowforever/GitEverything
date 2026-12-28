@@ -426,7 +426,7 @@ jobs:
           echo "sha=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
           echo "tree=$(git rev-parse HEAD^{tree})" >> "$GITHUB_OUTPUT"
           echo "scope=native-companion-fixture-linux" >> "$GITHUB_OUTPUT"
-          echo 'Exact dedicated Linux synthetic companion binaries and native modal, new feature units and Python-only exit correction; no stable app or package.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Exact dedicated Linux synthetic companion fixture compile repair and never-run native units/modal; only failed terminal PIDFD test. No stable app or package.' >> "$GITHUB_STEP_SUMMARY"
 
   # Host Agent Lifecycle is frontend-only. Historical native roster retained below.
   plugin-platform-forward-frontend:
@@ -1682,14 +1682,14 @@ jobs:
           node scripts/plugin-native-companion-fixture-scope.mjs > "$proof/source-scope.json"
           sudo apt-get update
           sudo apt-get install -y build-essential python3-cryptography
-      - name: Only failed child-exit race and new live PIDFD missing-image denial
+      - name: Only failed child-exit terminal PIDFD test
         shell: bash
         env:
           PROFILE: ${{ inputs.profile }}
         run: |
           set -euo pipefail
           proof="$RUNNER_TEMP/plugin-native-companion-python-repair-proof"
-          /usr/bin/python3 scripts/plugin-linux-companion-identity.test.py LinuxCompanionKernel.test_process_exit_revokes_held_pidfd LinuxCompanionKernel.test_live_pidfd_missing_exe_is_identity_denial_not_exit 2>&1 | tee "$proof/python-exit.log"
+          /usr/bin/python3 scripts/plugin-linux-companion-identity.test.py LinuxCompanionKernel.test_process_exit_revokes_held_pidfd 2>&1 | tee "$proof/python-exit.log"
           node --input-type=module -e 'import {readFileSync} from "node:fs"; import {validatePythonExit} from "./scripts/plugin-native-companion-fixture-scope.mjs"; console.log(JSON.stringify(validatePythonExit(readFileSync(process.argv[1],"utf8"))));' "$proof/python-exit.log" > "$proof/receipt.json"
           node scripts/plugin-native-companion-fixture-scope.mjs > "$proof/source-scope-after.json"
           cmp "$proof/source-scope.json" "$proof/source-scope-after.json"
@@ -1745,5 +1745,5 @@ jobs:
           test "$PEER" = skipped
           test "$FIXTURE_NATIVE" = success
           test "$FIXTURE_PYTHON" = success
-          echo 'Nine new native units, dedicated two Linux fixture binaries, actual native Cancel/Allow with same kernel-authenticated synthetic peer and EOF, two Python exit-race checks. No production app/package/provider or grant. Historical jobs skipped; no prior proof relabel.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Nine new native units, dedicated two Linux fixture binaries, actual native Cancel/Allow with same kernel-authenticated synthetic peer and EOF, one failed Python terminal PIDFD check; previous live ENOENT denial not repeated. No production app/package/provider or grant. Historical jobs skipped; no prior proof relabel.' >> "$GITHUB_STEP_SUMMARY"
           echo 'No installed worker launch, external provider, real sandbox, app/worker bundle or formal E2E admission.' >> "$GITHUB_STEP_SUMMARY"

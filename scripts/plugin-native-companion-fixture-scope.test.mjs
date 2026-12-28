@@ -5,16 +5,16 @@ import {createHash} from "node:crypto";
 import {PARENT,PARENT_TREE,MODE,SOURCE_BLOBS,UNCHANGED,CI_PATHS,UNIT_ROSTER,PYTHON_EXIT_ROSTER,validateScope,validateUnits,validatePythonExit,validateRuntimeData} from "./plugin-native-companion-fixture-scope.mjs";
 const env={GITHUB_REPOSITORY:"flowforever/GitEverything",GITHUB_REPOSITORY_ID:"1460836179",GITHUB_EVENT_NAME:"workflow_dispatch",GITHUB_REF:"refs/heads/test/plugin-platform-v1.1-compile",PROFILE:"refactor-baseline",GITHUB_SHA:"a".repeat(40)};
 const f=()=>({head:env.GITHUB_SHA,tree:"b".repeat(40),parent:PARENT,parentTree:PARENT_TREE,dirty:"",paths:[...Object.keys(SOURCE_BLOBS),...CI_PATHS],entries:{...Object.fromEntries(Object.entries(SOURCE_BLOBS).map(([p,v])=>[p,"100644 blob "+v+"\t"+p])),...Object.fromEntries(CI_PATHS.map(p=>[p,"100644 blob "+"c".repeat(40)+"\t"+p]))},unchanged:{...UNCHANGED}});
-test("exact isolated Linux fixture scope, no prior native peer or production authority claim",()=>{const r=validateScope(f(),env);assert.equal(r.scope,MODE);assert.equal(r.nativeFixtureUnits,9);assert.equal(r.actualNativeModalCases,2);assert.equal(r.linuxPythonExitTests,2);assert.equal(r.driverGuardTests,4);assert.equal(r.sdkTests,0);assert.equal(r.productionPeerAuthorityAvailable,false);assert.equal(r.externalExecutionAuthorized,false);assert.equal(r.priorProofReusedAsCurrent,false);});
+test("exact isolated Linux fixture scope, no prior native peer or production authority claim",()=>{const r=validateScope(f(),env);assert.equal(r.scope,MODE);assert.equal(r.nativeFixtureUnits,9);assert.equal(r.actualNativeModalCases,2);assert.equal(r.linuxPythonExitTests,1);assert.equal(r.driverGuardTests,4);assert.equal(r.sdkTests,0);assert.equal(r.productionPeerAuthorityAvailable,false);assert.equal(r.externalExecutionAuthorized,false);assert.equal(r.priorProofReusedAsCurrent,false);});
 test("foreign owner/ref/event/profile/SHA and direct parent/tree dirty denied",()=>{for(const k of Object.keys(env))assert.throws(()=>validateScope(f(),{...env,[k]:"bad"}));for(const k of ["head","tree","parent","parentTree","dirty"])assert.throws(()=>validateScope({...f(),[k]:"bad"},env));});
 test("missing duplicate extra paths and source mode or byte swaps denied",()=>{for(const paths of [f().paths.slice(1),[...f().paths,f().paths[0]],[...f().paths,"src-tauri/src/agent.rs"]])assert.throws(()=>validateScope({...f(),paths},env));for(const p of f().paths){const x=f();x.entries[p]=x.entries[p].replace("100644","120000");assert.throws(()=>validateScope(x,env));}for(const [p,v] of Object.entries(SOURCE_BLOBS)){const x=f();x.entries[p]=x.entries[p].replace(v,"d".repeat(40));assert.throws(()=>validateScope(x,env));}});
 test("unchanged prior user UI, platform peers, SDK, lock and exact legacy signer paths",()=>{for(const p of Object.keys(UNCHANGED)){const x=f();x.unchanged[p]="d".repeat(40);assert.throws(()=>validateScope(x,env));}});
 test("nine new feature unit names only; exact success rejects omissions/duplicates/ignored",()=>{assert.equal(UNIT_ROSTER.length,9);assert.equal(new Set(UNIT_ROSTER).size,9);assert.equal(UNIT_ROSTER.filter(n=>n.includes("developer_enrollment_")).length,3);assert.equal(UNIT_ROSTER.filter(n=>n.includes("native_host_context_")).length,2);assert.equal(UNIT_ROSTER.filter(n=>n.includes("native_companion_fixture_")).length,2);assert.equal(UNIT_ROSTER.filter(n=>n.includes("fixture_bridge_")).length,2);
  const raw=["running 9 tests",...UNIT_ROSTER.map(n=>"test "+n+" ... ok"),"test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 4900 filtered out; finished in 0.1s"].join("\n");assert.equal(validateUnits(raw).passed,9);
  for(const bad of [raw.replace(UNIT_ROSTER[0],"foreign"),raw.replace(" ... ok"," ... ignored"),raw.replace(" ... ok"," ... FAILED"),raw+"\ntest "+UNIT_ROSTER[0]+" ... ok",raw.replace("9 passed","8 passed")])assert.throws(()=>validateUnits(bad));});
-test("only two Python exit/live ENOENT checks, never credit old six/kernel marker",()=>{
- const raw=[...PYTHON_EXIT_ROSTER.map(n=>n+" (__main__.LinuxCompanionKernel."+n+") ... ok"),"Ran 2 tests in 0.2s","OK"].join("\n");assert.equal(validatePythonExit(raw).passed,2);
- for(const bad of [raw.replace(PYTHON_EXIT_ROSTER[0],"foreign"),raw.replace(" ... ok"," ... ERROR"),raw.replace("Ran 2","Ran 1"),raw+"\nFAILED (errors=1)"])assert.throws(()=>validatePythonExit(bad));});
+test("only failed Python terminal PIDFD test; no repeat live ENOENT or old six/kernel markers",()=>{
+ const raw=[...PYTHON_EXIT_ROSTER.map(n=>n+" (__main__.LinuxCompanionKernel."+n+") ... ok"),"Ran 1 test in 0.2s","OK"].join("\n");assert.equal(validatePythonExit(raw).passed,1);
+ for(const bad of [raw.replace(PYTHON_EXIT_ROSTER[0],"foreign"),raw.replace(" ... ok"," ... ERROR"),raw.replace("Ran 1 test","Ran 2 tests"),raw+"\nFAILED (errors=1)"])assert.throws(()=>validatePythonExit(bad));});
 const flags=["authenticated","subscribed","started","receivedDelta","cancelAcknowledged","cancelledTerminal","unsupportedUsage","closed","syntheticFixtureOnly"];
 function runtime(){
  const build={peerSha256:"a".repeat(64),hostSha256:"b".repeat(64),peerBytes:100,hostBytes:200,privateCopies:true,pinnedPeerSha256:"a".repeat(64)};
@@ -41,13 +41,14 @@ test("historical workflow immutable blob parity and CRLF checkout independence, 
  assert.notEqual(now.replaceAll("\n","\r\n"),now);assert.equal(execFileSync("git",["-c","core.autocrlf=true","show","HEAD:"+path],{encoding:"utf8"}),now);
  const blocks=s=>Object.fromEntries([...s.matchAll(/^  ([a-z][a-z0-9-]+):\n([\s\S]*?)(?=^  [a-z][a-z0-9-]+:\n|$(?![\s\S]))/gm)].map(m=>[m[1],m[2]]));
  const a=blocks(old),b=blocks(now);
- for(const [k,v] of Object.entries(a)){if(["plugin-platform-compile-gate","plugin-platform-forward-result"].includes(k))continue;if(k==="plugin-platform-forward-companion-peer")assert.equal(b[k],"    if: ${{ false }}\n"+v);else assert.equal(b[k],v,k);}
+ for(const [k,v] of Object.entries(a)){if(["plugin-platform-compile-gate","plugin-platform-forward-result","plugin-platform-forward-native-companion-python-repair"].includes(k))continue;assert.equal(b[k],v,k);}
  const current=b["plugin-platform-forward-native-companion-fixture"];
  assert.equal((current.match(/cargo \+1\.98\.0 build --locked/g)||[]).length,2);
  assert.ok(current.includes("--bin ge-native-companion-fixture-peer"));assert.ok(current.includes("--bin ge-native-companion-fixture"));
  assert.ok(current.includes("GE_FIXTURE_PEER_SHA256"));assert.ok(current.includes("fixture-run-linux.sh"));assert.ok(current.includes("validateRuntime"));
  assert.doesNotMatch(current,/tauri build|tauri bundle|git push/);
- assert.ok(b["plugin-platform-forward-native-companion-python-repair"].includes("test_live_pidfd_missing_exe_is_identity_denial_not_exit"));
+ assert.ok(b["plugin-platform-forward-native-companion-python-repair"].includes("LinuxCompanionKernel.test_process_exit_revokes_held_pidfd"));
+ assert.ok(!b["plugin-platform-forward-native-companion-python-repair"].includes("test_live_pidfd_missing_exe_is_identity_denial_not_exit"));
  assert.ok(b["plugin-platform-forward-result"].includes('test "$FIXTURE_NATIVE" = success'));
  assert.ok(b["plugin-platform-forward-result"].includes('test "$FIXTURE_PYTHON" = success'));
 });

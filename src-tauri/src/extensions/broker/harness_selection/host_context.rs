@@ -57,7 +57,14 @@ impl HostContexts{
         if !seed.scope.valid()||seed.scope.context.worktree().is_none()||
             [seed.selection,seed.instance,seed.connection,seed.account,seed.session].iter().any(Uuid::is_nil)||
             seed.selection!=lease.selected.id{return Err(Error::Denied)}
-        lease.check(&seed.scope,now).map_err(|_|Error::Stale)
+        // Accept only the existing read-only selection checkpoint. This
+        // is not provider verification; a future readiness variant must
+        // not silently widen native session authority.
+        match lease.check(&seed.scope,now){
+            Ok(super::ExternalReadiness::VersionProfileUnverified)=>Ok(()),
+            Ok(_)=>Err(Error::Denied),
+            Err(_)=>Err(Error::Stale),
+        }
     }
     fn begin(&self,window:WindowGeneration,seed:NativeSessionSeed,lease:&mut LaunchReadiness,now:Instant)->Result<SessionGeneration>{
         Self::verify_seed(&seed,lease,now)?;
