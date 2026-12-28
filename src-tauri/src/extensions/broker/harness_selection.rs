@@ -9,6 +9,8 @@ mod external_trust;
 #[cfg(feature="native-companion-fixture")]
 pub(crate) mod native_fixture;
 pub(crate) mod host_context;
+mod pi_observation;
+mod pi_receipt;
 pub(in crate::extensions) mod native_approval;
 use ring::digest;
 use std::{fs::{self,File},io::{Read,Seek,SeekFrom},path::{Path,PathBuf,Component},time::{Duration,Instant,SystemTime}};

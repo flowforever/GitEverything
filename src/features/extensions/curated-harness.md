@@ -21,8 +21,9 @@ Agent has no existing built-in execution route; its status explicitly reports
   one-row OpenCode-only preview receipt for backward compatibility. Missing,
   unknown, duplicate, extra-field or fabricated enabled states remain
   unavailable, including while registry freshness is being checked. It offers
-  no activation or executable selection control in this build. Pi has no
-  settings action or fallback. The existing OpenCode action opens the ordinary
+  no activation control or fallback. In Preview only, the Pi row can observe a
+  candidate executable through a native file picker after the local context is
+  prepared; this is metadata only and never grants activation. The existing OpenCode action opens the ordinary
   AI Settings page, where existing OpenCode configuration and ordinary host execution policy remain unchanged; this
   does not modify or save existing defaults, nor initiate an agent run.
   When AI features are hidden the navigation action is omitted.
@@ -44,6 +45,15 @@ A stale result cannot present or revoke a successor. This is not a provider
 cancel or terminal outcome. For Pi, RPC request acceptance, abort response,
 session settlement and independent same-session idle/queue verification remain
 distinct, and actual provider/account/transport/launch authority remains closed.
-No Pi-native executable or packaged production verification is implied.
+The candidate observation retains an exact native opened parent/file identity
+and SHA-256 after a separate explicit native confirmation. The picker accepts
+no renderer path, credentials, account or permission. The renderer receives
+only closed boolean metadata and bounded TTL. Revoke, expiry, replacement,
+checkout change and window destruction retire that observation; the file is
+never run. Pi identity, interpreter/dependency closure, provider account,
+transport, granted execution and packaged verification remain unverified.
+The private run receipt binds exact account/checkout/session/transport/run
+and sequence; it distinguishes prompt acknowledgment and start from terminal
+settlement and same-owner idle queues. No provider is connected by this seam.
 
 This Preview-only unavailable status is not an added execution capability; no stable release or marketing capability is asserted.

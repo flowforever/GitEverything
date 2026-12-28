@@ -913,6 +913,7 @@ export function ExtensionsSection({
             : undefined
         }
         onOpenAiSettings={onOpenAiSettings}
+        previewObservation={isRefactorPreview}
       />
 
       {isRefactorPreview && <LocalCompanionContextPanel />}

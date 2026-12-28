@@ -136,6 +136,17 @@ export const zhCN = {
   "OpenCode (Core adapter)": "OpenCode（Core Adapter）",
   "Pi Agent (adapter preview)": "Pi Agent（Adapter 预览）",
   "Pi Agent activation unavailable": "Pi Agent 激活暂不可用",
+  "Checking Pi observation…": "正在检查 Pi 观察状态…",
+  "Pi observation unavailable": "Pi 观察状态暂不可用",
+  "Candidate executable observed": "已观察候选可执行文件",
+  "No candidate executable observed": "尚未观察候选可执行文件",
+  "Prepare local context, then refresh Pi observation":
+    "先准备本地上下文，再刷新 Pi 观察状态",
+  "Observe a candidate in the native picker only. This does not verify Pi, connect a provider, or authorize execution.":
+    "仅通过系统文件选择器观察候选文件，不验证 Pi、不连接 Provider，也不授权执行。",
+  "Select executable": "选择可执行文件",
+  "Revoke Pi observation": "撤销 Pi 观察",
+  "Refresh Pi observation": "刷新 Pi 观察状态",
   "Pi Agent has no built-in execution route. Preparing a local context does not connect a provider or authorize a run.":
     "Pi Agent 尚无内置执行入口。准备本地上下文不会连接 Provider 或授权执行。",
   "Local companion context": "本地 Companion 上下文",

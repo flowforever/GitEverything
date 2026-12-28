@@ -99,8 +99,13 @@ integration or default-harness action yet. **Open AI settings** remains the
 existing OpenCode configuration entry. Preparing **Local companion context**
 uses the native checkout picker only, and expires after ten minutes or window
 closure. It does not verify a provider account, establish a connection, launch
-a process, or cancel a run. This section applies to the isolated Preview, not
-to the stable version.
+a process, or cancel a run. After preparing the context, choose **Refresh Pi
+observation** and **Select executable** in the Pi Agent row. The native picker
+and a separate **Observe only** confirmation retain metadata for the selected
+candidate; they do not certify that it is Pi or its Node dependencies. Refresh
+rechecks the exact candidate and checkout. **Revoke Pi observation** removes
+that observation. No process, provider or permission is enabled. This section
+applies to the isolated Preview, not to the stable version.
 
 ## Browser Integration
 

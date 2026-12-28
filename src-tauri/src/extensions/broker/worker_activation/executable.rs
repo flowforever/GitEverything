@@ -1,18 +1,20 @@
 //! Concrete native-only executable registry and activation transaction.
-//! Separate from declarative v1/harness v2. Approval/launch/cleanup production
-//! constructors are uninhabited; no IPC, disk install, external execution or
+//! Separate from declarative v1/harness v2. Inactive enrollment is gated by
+//! independently trusted catalog/owner issuers; launch/cleanup stay closed.
+//! No IPC, disk install, external execution or
 //! renderer authority. The registry mechanics are actual, in-memory only.
 use super::*;
 use crate::extensions::broker::component_snapshot::{InstalledComponentIdentity,VerifiedExecutable};
 use std::{collections::BTreeMap,sync::{Arc,Weak,atomic::{AtomicBool,Ordering}}};
 
 pub(crate) mod invocation;
+pub(in crate::extensions::broker) mod enrollment;
 
 const MAX_INSTALLED:usize=32;
 const MAX_ACTIVE:usize=64;
 #[derive(Debug,Clone,PartialEq,Eq)]
-struct Stamp{registry:Uuid,epoch:Uuid,incarnation:Uuid,identity:InstalledComponentIdentity}
-struct Installed{incarnation:Uuid,snapshot:VerifiedExecutable}
+struct Stamp{registry:Uuid,epoch:Uuid,incarnation:Uuid,identity:InstalledComponentIdentity,enrollment:Option<enrollment::EnrollmentBinding>}
+struct Installed{incarnation:Uuid,snapshot:VerifiedExecutable,enrollment:Option<enrollment::EnrollmentBinding>}
 struct RegistryState{epoch:Uuid,installed:BTreeMap<String,Installed>,active:BTreeMap<Uuid,Weak<OperationSignal>>}
 struct OperationSignal{revoked:AtomicBool}
 impl OperationSignal{
@@ -29,14 +31,22 @@ impl RegistryState{
 }
 
 enum InstallAuthority{
-    #[allow(dead_code)] Production(MissingProductionAuthority),
+    Enrollment(enrollment::EnrollmentAuthority),
     #[cfg(test)] Fixture,
 }
 struct ApprovedInstall{snapshot:VerifiedExecutable,authority:InstallAuthority}
 impl InstallAuthority{
-    fn allowed(&self)->bool{
-        #[cfg(test)]{matches!(self,Self::Fixture)}
-        #[cfg(not(test))]{false}
+    fn permits(&self,registry:Uuid,epoch:Uuid,id:&InstalledComponentIdentity)->bool{
+        match self {
+            Self::Enrollment(authority)=>authority.permits(registry,epoch,id),
+            #[cfg(test)] Self::Fixture=>true,
+        }
+    }
+    fn enrollment(&self)->Option<enrollment::EnrollmentBinding>{
+        match self{
+            Self::Enrollment(authority)=>Some(authority.binding().clone()),
+            #[cfg(test)] Self::Fixture=>None,
+        }
     }
 }
 /// Once Core has an actual verified acquisition/native consent path, this
@@ -49,19 +59,20 @@ impl ExecutableRegistry{
         self.install_at_epoch(approved,None)
     }
     fn install_at_epoch(&self,approved:ApprovedInstall,expected_epoch:Option<(Uuid,Instant)>)->Result<Stamp>{
-        if !approved.authority.allowed(){return Err(Error::Denied);}
         let id=approved.snapshot.revalidate().map_err(|_|Error::Denied)?;
         let mut state=self.state.lock().map_err(|_|Error::State)?;
         if expected_epoch.is_some_and(|(expected,expiry)|expected!=state.epoch||Instant::now()>=expiry){return Err(Error::Stale);}
+        if !approved.authority.permits(self.instance,state.epoch,&id){return Err(Error::Denied);}
         if state.installed.len()>=MAX_INSTALLED || state.installed.contains_key(&id.id){return Err(Error::State);}
         let incarnation=Uuid::new_v4();state.invalidate();
-        state.installed.insert(id.id.clone(),Installed{incarnation,snapshot:approved.snapshot});
-        Ok(Stamp{registry:self.instance,epoch:state.epoch,incarnation,identity:id})
+        let enrollment=approved.authority.enrollment();
+        state.installed.insert(id.id.clone(),Installed{incarnation,snapshot:approved.snapshot,enrollment:enrollment.clone()});
+        Ok(Stamp{registry:self.instance,epoch:state.epoch,incarnation,identity:id,enrollment})
     }
     fn same<'a>(&self,state:&'a RegistryState,stamp:&Stamp)->Result<&'a Installed>{
         if stamp.registry!=self.instance||stamp.epoch!=state.epoch{return Err(Error::Stale);}
         let row=state.installed.get(&stamp.identity.id).ok_or(Error::Stale)?;
-        if row.incarnation!=stamp.incarnation||row.snapshot.revalidate().map_err(|_|Error::Stale)?!=stamp.identity{return Err(Error::Stale);}
+        if row.incarnation!=stamp.incarnation||row.enrollment!=stamp.enrollment||row.snapshot.revalidate().map_err(|_|Error::Stale)?!=stamp.identity{return Err(Error::Stale);}
         Ok(row)
     }
     /// Explicit exact removal. A stale handle never removes its replacement;
@@ -71,12 +82,12 @@ impl ExecutableRegistry{
         self.same(&state,stamp)?;state.installed.remove(&stamp.identity.id);state.invalidate();Ok(())
     }
     /// Current native observation of an already installed immutable identity.
-    /// No production registration path exists yet. Does not grant activation.
+    /// Signed inactive enrollment does not grant activation.
     fn observe(&self,id:&InstalledComponentIdentity)->Result<Stamp>{
         let state=self.state.lock().map_err(|_|Error::State)?;
         let row=state.installed.get(&id.id).ok_or(Error::Denied)?;
         if row.snapshot.revalidate().map_err(|_|Error::Denied)?!=*id{return Err(Error::Denied);}
-        Ok(Stamp{registry:self.instance,epoch:state.epoch,incarnation:row.incarnation,identity:id.clone()})
+        Ok(Stamp{registry:self.instance,epoch:state.epoch,incarnation:row.incarnation,identity:id.clone(),enrollment:row.enrollment.clone()})
     }
     /// Never invoke a plugin, worker or UI callback with the registry held.
     /// The only closure callers perform bounded internal transaction work.
@@ -203,6 +214,7 @@ impl Drop for ExecutableOperation<'_>{
 fn prepare<'a>(registry:&'a ExecutableRegistry,approved:ApprovedOperation,launch:ExecutableLaunch)->Result<ExecutableOperation<'a>>{
     if !approved.consent.fixture_allowed()||!launch.authority.fixture_allowed()||launch.key!=approved.key||
         launch.stamp!=approved.stamp||launch.scope!=approved.scope||launch.worker!=approved.worker||!approved.worker.valid()||
+        approved.stamp.enrollment.as_ref().is_some_and(|binding|!binding.matches_worker(approved.worker))||
         launch.pipe.is_nil()||approved.key.session.is_nil()||approved.key.run.nonce.is_nil()||approved.expires<=Instant::now()||approved.expires.saturating_duration_since(Instant::now())>MAX_LIFETIME{return Err(Error::Denied);}
     let(frame,signal)=registry.bind_operation(&approved.stamp,approved.key,&approved.input)?;
     Ok(ExecutableOperation{registry,stamp:approved.stamp,scope:approved.scope,key:approved.key,pipe:launch.pipe,

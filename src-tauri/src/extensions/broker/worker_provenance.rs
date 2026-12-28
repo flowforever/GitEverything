@@ -391,19 +391,53 @@ fn authenticate_deployment(pins:&DeploymentPins,raw_receipt:&[u8],signature:&[u8
 /// A verified synthetic release receipt plus the held byte/layout candidate.
 /// NOT OS signature, installer inclusion, immutable launch or sandbox
 /// authority. No path, handle, signature or wire conversion is exposed.
-struct AuthenticatedDeploymentCandidate {
+pub(super) struct AuthenticatedDeploymentCandidate {
     worker:VerifiedCandidate,
     receipt_sha256:[u8;32],
+    release_signer_sha256:[u8;32],
+    // Minted only after the actual authenticated receipt and held byte
+    // verification. Identical signed release bytes from another held file
+    // are a distinct candidate, even if all durable digests match.
+    candidate_id:uuid::Uuid,
+}
+/// Narrow passive identity from the already authenticated and held Worker.
+/// No constructor, executable handle, resource path or execution authority.
+#[derive(Debug,Clone,PartialEq,Eq)]
+pub(super) struct WorkerReleaseIdentity {
+    // Private native candidate identity. Never serialized or accepted from
+    // wire; equality also proves the same held candidate was rechecked.
+    candidate_id:uuid::Uuid,
+    pub(super) receipt_sha256:[u8;32],
+    pub(super) signer_sha256:[u8;32],
+    pub(super) binary_sha256:String,
+    pub(super) app_source_version:String,
+    pub(super) app_bundle_version:String,
 }
 impl AuthenticatedDeploymentCandidate{
     fn recheck(&mut self)->Result<()>{self.worker.recheck()}
+    pub(super) fn rechecked_release_identity(&mut self)->Result<WorkerReleaseIdentity>{
+        self.recheck()?;
+        Ok(WorkerReleaseIdentity{candidate_id:self.candidate_id,receipt_sha256:self.receipt_sha256,signer_sha256:self.release_signer_sha256,
+            binary_sha256:self.worker.manifest.binary_sha256.clone(),
+            app_source_version:self.worker.manifest.source_version.clone(),
+            app_bundle_version:self.worker.manifest.bundle_version.clone()})
+    }
 }
 fn verify_authenticated_deployment(root:&Path,pins:&DeploymentPins,raw_receipt:&[u8],signature:&[u8],raw_manifest:&[u8])->Result<AuthenticatedDeploymentCandidate>{
     authenticate_deployment(pins,raw_receipt,signature,raw_manifest)?;
     // Only after signature and all context checks, access the fixed worker
     // path via the existing exact held directory/file verifier.
     let worker=verify_contract(root,&pins.worker,raw_manifest)?;
-    Ok(AuthenticatedDeploymentCandidate{worker,receipt_sha256:sha(raw_receipt)})
+    Ok(AuthenticatedDeploymentCandidate{worker,receipt_sha256:sha(raw_receipt),release_signer_sha256:sha(&pins.signer_public_key),candidate_id:uuid::Uuid::new_v4()})
+}
+
+#[cfg(test)]
+pub(super) fn enrollment_worker_fixture()->(tempfile::TempDir,std::path::PathBuf,AuthenticatedDeploymentCandidate){
+    let (temp,root,pins,receipt,manifest,signer,_bytes)=tests::deployment_fixture();
+    let (raw,sig)=tests::sign_receipt(&signer,&receipt);
+    let path=root.join(pins.worker.target.relative());
+    let worker=verify_authenticated_deployment(&root,&pins,&raw,&sig,&manifest).unwrap();
+    (temp,path,worker)
 }
 
 #[cfg(test)]
@@ -464,7 +498,7 @@ mod tests {
             bytes:bytes.len() as u64,binary_sha256:hex(&sha(&bytes))};
         (temp,root,expected,manifest,bytes)
     }
-    fn deployment_fixture()->(tempfile::TempDir,PathBuf,DeploymentPins,DeploymentReceipt,Vec<u8>,ring::signature::Ed25519KeyPair,Vec<u8>){
+    pub(super) fn deployment_fixture()->(tempfile::TempDir,PathBuf,DeploymentPins,DeploymentReceipt,Vec<u8>,ring::signature::Ed25519KeyPair,Vec<u8>){
         use ring::signature::KeyPair;
         let (temp,root,mut worker,manifest,bytes)=fixture();let raw_manifest=seal(&mut worker,&manifest);
         // Public deliberately synthetic test seed only, no credential,
@@ -483,7 +517,7 @@ mod tests {
             platform:manifest.platform,arch:manifest.arch,abi:manifest.abi,request_magic:manifest.request_magic,response_magic:manifest.response_magic};
         (temp,root,pins,receipt,raw_manifest,signer,bytes)
     }
-    fn sign_receipt(signer:&ring::signature::Ed25519KeyPair,receipt:&DeploymentReceipt)->(Vec<u8>,Vec<u8>){
+    pub(super) fn sign_receipt(signer:&ring::signature::Ed25519KeyPair,receipt:&DeploymentReceipt)->(Vec<u8>,Vec<u8>){
         let raw=serde_json::to_vec(receipt).unwrap();
         let signature=signer.sign(&deployment_message(&raw).unwrap()).as_ref().to_vec();
         (raw,signature)

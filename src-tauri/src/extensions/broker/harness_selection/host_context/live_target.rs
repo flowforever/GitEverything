@@ -127,7 +127,7 @@ struct Active{window:WindowGeneration,generation:u64,session:Uuid,context:Verifi
 impl Drop for Active{
     fn drop(&mut self){self.retired.store(true,Ordering::Release);}
 }
-struct PreparedObservation{
+pub(super) struct PreparedObservation{
     window:WindowGeneration,generation:u64,session:Uuid,context:VerifiedContext,target:Arc<LocalTarget>,
     expires:Instant,retired:Arc<AtomicBool>,
 }
@@ -137,6 +137,15 @@ impl PreparedObservation{
         self.window==active.window&&self.generation==active.generation&&self.session==active.session&&
             self.context==active.context&&self.expires==active.expires&&
             Arc::ptr_eq(&self.target,&active.target)&&Arc::ptr_eq(&self.retired,&active.retired)
+    }
+    // Metadata-only Pi selection; no path, provider account or session
+    // handle is serialized to the renderer.
+    pub(super) fn expiry(&self)->Instant{self.expires}
+    pub(super) fn is_current(&self,state:&LiveState,window:WindowGeneration,now:Instant)->bool{
+        self.window==window&&self.live(now)&&state.active.as_ref().is_some_and(|a|self.matches(a))
+    }
+    async fn verify_for_pi(&self)->bool{
+        self.live(Instant::now())&&self.target.verify().await.is_ok()&&self.live(Instant::now())
     }
     async fn verify(self)->CheckedObservation{
         let proved=self.live(Instant::now())&&self.target.verify().await.is_ok()&&self.live(Instant::now());
@@ -169,7 +178,7 @@ impl HostContexts{
         let mut s=self.state.lock().map_err(|_|"native context unavailable")?;
         if s.window!=Some(window){return Err("native window stale")}
         if s.live.pending.is_some_and(|p|p.expires<=now){s.live.pending=None;}
-        if s.live.active.as_ref().is_some_and(|p|p.expires<=now){s.live.active=None;}
+        if s.live.active.as_ref().is_some_and(|p|p.expires<=now){s.live.active=None;s.pi=super::pi_selection::PiState::default();}
         if s.live.pending.is_some()||s.live.active.is_some(){return Err("revoke the current native context first")}
         let request=Request{window,nonce:Uuid::new_v4(),expires:now.checked_add(PICK_TTL).ok_or("native context deadline unavailable")?};
         s.live.pending=Some(request);Ok(request)
@@ -192,23 +201,24 @@ impl HostContexts{
         let context=VerifiedContext::verified(target.repository.to_string(),Some(target.worktree.to_string()),None,
             target.head.clone(),target.head.clone(),generation).map_err(|_|"native immutable context unavailable")?;
         s.live.pending=None;
+        s.pi=super::pi_selection::PiState::default();
         s.live.active=Some(Active{window:r.window,generation,session:Uuid::new_v4(),context,target:Arc::new(target),expires:expiry,
             retired:Arc::new(AtomicBool::new(false))});
         Ok(ContextStatus::prepared(expiry,now))
     }
-    fn revoke_live(&self,window:WindowGeneration)->Result<()>{
+    pub(super) fn revoke_live(&self,window:WindowGeneration)->Result<()>{
         let mut s=self.state.lock().map_err(|_|"native context unavailable")?;
         if s.window!=Some(window){return Err("native window stale")}
-        s.live=LiveState::default();Ok(())
+        s.live=LiveState::default();s.pi=super::pi_selection::PiState::default();Ok(())
     }
     // The native window owns this one-generation observation, not an IPC
     // argument, a provider account or a path from renderer. The actual
     // account/checkout/head are independently rechecked outside the lock.
-    fn observe_live(&self,window:WindowGeneration,now:Instant)->Result<Option<PreparedObservation>>{
+    pub(super) fn observe_live(&self,window:WindowGeneration,now:Instant)->Result<Option<PreparedObservation>>{
         let mut s=self.state.lock().map_err(|_|"native context unavailable")?;
         if s.window!=Some(window){return Err("native window stale")}
         let Some(a)=s.live.active.as_ref()else{return Ok(None)};
-        if a.expires<=now{s.live.active=None;return Ok(None)}
+        if a.expires<=now{s.live.active=None;s.pi=super::pi_selection::PiState::default();return Ok(None)}
         if a.window!=window{return Err("native window stale")}
         Ok(Some(PreparedObservation{window,generation:a.generation,session:a.session,context:a.context.clone(),
             target:Arc::clone(&a.target),expires:a.expires,retired:Arc::clone(&a.retired)}))
@@ -222,9 +232,22 @@ impl HostContexts{
         if s.window!=Some(observation.window){return Err("native window stale")}
         let Some(a)=s.live.active.as_ref().filter(|a|observation.matches(a))else{return Ok(ContextStatus::none())};
         if !proved||!observation.live(now)||a.expires.saturating_duration_since(now).as_secs()==0{
-            s.live.active=None;return Ok(ContextStatus::none())
+            s.live.active=None;s.pi=super::pi_selection::PiState::default();return Ok(ContextStatus::none())
         }
         Ok(ContextStatus::prepared(a.expires,now))
+    }
+    // An exact failed async proof retires only that old context generation,
+    // never a replacement; revoke and app/window loss invalidate Pi too.
+    pub(super) async fn verify_pi_context(&self,w:WindowGeneration,observed:&PreparedObservation)->Result<bool>{
+        let proved=observed.verify_for_pi().await;
+        let now=Instant::now();
+        let mut s=self.state.lock().map_err(|_|"native context unavailable")?;
+        if s.window!=Some(w){return Err("native window stale")}
+        let Some(a)=s.live.active.as_ref().filter(|a|observed.matches(a))else{return Ok(false)};
+        if !proved||!observed.live(now)||a.expires.saturating_duration_since(now).as_secs()==0{
+            s.live.active=None;s.pi=super::pi_selection::PiState::default();return Ok(false)
+        }
+        Ok(true)
     }
     async fn live_status(&self,window:WindowGeneration)->Result<ContextStatus>{
         let Some(observation)=self.observe_live(window,Instant::now())?else{return Ok(ContextStatus::none())};
@@ -243,7 +266,7 @@ fn packaged_origin(url:&tauri::Url,http_form:bool,https:bool)->bool{
         url.scheme()=="tauri"&&url.host_str()==Some("localhost")&&url.port().is_none()
     }
 }
-fn owner(window:&WebviewWindow,focus:bool)->Result<(HostContexts,WindowGeneration)>{
+pub(super) fn owner(window:&WebviewWindow,focus:bool)->Result<(HostContexts,WindowGeneration)>{
     if !crate::app_identity::REFACTOR_PREVIEW||window.label()!="main"||
         !window.is_visible().unwrap_or(false)||(focus&&!window.is_focused().unwrap_or(false)){
         return Err("native companion context is preview main-window only")
@@ -307,7 +330,7 @@ pub(crate) async fn preview_revoke_companion_context(window:WebviewWindow)->std:
 }
 
 #[cfg(test)]
-mod tests{
+pub(super) mod tests{
     use super::*;
     use crate::git::runner::{run_git,TEST_GIT_HANG_GUARD};
     use std::fs;
@@ -315,7 +338,7 @@ mod tests{
         run_git(Some(path.to_str().unwrap()),args,TEST_GIT_HANG_GUARD).await.unwrap()
             .stdout_lossy().trim_end().into()
     }
-    async fn fixture()->(tempfile::TempDir,PathBuf,PathBuf,String){
+    pub(in crate::extensions::broker::harness_selection::host_context) async fn fixture()->(tempfile::TempDir,PathBuf,PathBuf,String){
         let tmp=tempfile::tempdir().unwrap();let root=fs::canonicalize(tmp.path()).unwrap();
         let repo=root.join("repo");fs::create_dir(&repo).unwrap();
         git(&repo,&["init","-q","-b","main"]).await;
@@ -328,6 +351,11 @@ mod tests{
         let linked=root.join("linked");
         (tmp,repo,linked,head)
     }
+    pub(in crate::extensions::broker::harness_selection::host_context) async fn prepare_fixture(host:&HostContexts,w:WindowGeneration,path:&Path){
+        let r=host.start_live(w,Instant::now()).unwrap();
+        host.approve_live(r,LocalTarget::capture(path).await.unwrap(),Instant::now()).unwrap();
+    }
+
     #[tokio::test]
     async fn live_target_native_exact_linked_checkout_commit_and_generation_revocation(){
         let (_tmp,repo,linked,head)=fixture().await;

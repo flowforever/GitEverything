@@ -5,6 +5,7 @@ use std::{sync::{Arc,Mutex},time::Instant};
 use uuid::Uuid;
 use tauri::{WebviewWindow,WindowEvent};
 pub(crate) mod live_target;
+pub(crate) mod pi_selection;
 
 #[derive(Debug,Clone,Copy,PartialEq,Eq)]
 pub(super) enum Error{Denied,Stale,Conflict,Internal}
@@ -22,11 +23,11 @@ struct NativeSessionSeed{
     _absent_authority:std::convert::Infallible,
 }
 struct Session{generation:SessionGeneration,seed:NativeSessionSeed}
-struct State{sequence:u64,window:Option<WindowGeneration>,session:Option<Session>,live:live_target::LiveState}
+struct State{sequence:u64,window:Option<WindowGeneration>,session:Option<Session>,live:live_target::LiveState,pi:pi_selection::PiState}
 #[derive(Clone)]
 pub(crate) struct HostContexts{owner:Uuid,state:Arc<Mutex<State>>}
 impl Default for HostContexts{
-    fn default()->Self{Self{owner:Uuid::new_v4(),state:Arc::new(Mutex::new(State{sequence:0,window:None,session:None,live:live_target::LiveState::default()}))}}
+    fn default()->Self{Self{owner:Uuid::new_v4(),state:Arc::new(Mutex::new(State{sequence:0,window:None,session:None,live:live_target::LiveState::default(),pi:pi_selection::PiState::default()}))}}
 }
 impl HostContexts{
     fn next(s:&mut State)->Result<u64>{s.sequence=s.sequence.checked_add(1).ok_or(Error::Internal)?;Ok(s.sequence)}
@@ -52,7 +53,7 @@ impl HostContexts{
     fn retire_window(&self,id:WindowGeneration)->Result<()>{
         let mut s=self.state.lock().map_err(|_|Error::Internal)?;
         if s.window!=Some(id){return Err(Error::Stale)}
-        s.session=None;s.window=None;s.live=live_target::LiveState::default();Ok(())
+        s.session=None;s.window=None;s.live=live_target::LiveState::default();s.pi=pi_selection::PiState::default();Ok(())
     }
     fn verify_seed(seed:&NativeSessionSeed,lease:&mut LaunchReadiness,now:Instant)->Result<()>{
         if !seed.scope.valid()||seed.scope.context.worktree().is_none()||

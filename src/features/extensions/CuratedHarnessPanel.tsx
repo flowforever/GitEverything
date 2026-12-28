@@ -1,5 +1,6 @@
 import { Button } from "@/components/ui/button";
 import { useT } from "@/lib/i18n/runtime";
+import { PiObservationPanel } from "./PiObservationPanel";
 
 // Only currently representable native statuses are accepted. An unknown
 // host revision, duplicate row, extra field, cached failure or apparent
@@ -54,9 +55,11 @@ export function curatedHarnessStatus(raw: unknown) {
 export function CuratedHarnessPanel({
   status,
   onOpenAiSettings,
+  previewObservation = false,
 }: {
   status: unknown;
   onOpenAiSettings?: () => void;
+  previewObservation?: boolean;
 }) {
   const t = useT();
   const catalog = curatedHarnessStatus(status);
@@ -144,6 +147,7 @@ export function CuratedHarnessPanel({
               "Pi Agent has no built-in execution route. Preparing a local context does not connect a provider or authorize a run.",
             )}
           </p>
+          {previewObservation && <PiObservationPanel />}
         </div>
       )}
     </section>
