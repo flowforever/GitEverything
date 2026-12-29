@@ -1,0 +1,1253 @@
+{
+  "schema": 1,
+  "sourceMaster": "01b577d0e39114ec5ea545b752c4f714f1284dab",
+  "priorFrozenTestSource": "d59db376d1ec5a54693bcd3202a8587c26940a19",
+  "priorFrozenTestTree": "323c828da5bbdb85afc7d4a601d6889964ad2bee",
+  "frozen": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+  "frozenTree": "bdaa0a50a89c8b4f76e02c0655bef056438c1043",
+  "caseAdmitted": false,
+  "scope": "frozen source test-only focused candidate",
+  "renderer": [
+    {
+      "id": "GE-NAT-006",
+      "check": "old-renderer-settings-heal-reload-exact-window-draft-and-stale-write-refusal-partial",
+      "suite": "config-handoff",
+      "variants": [
+        "synthetic-IPC-real-Chromium"
+      ],
+      "candidateOnly": true
+    },
+    {
+      "id": "GE-PERF-001",
+      "check": "actual-104-file-renderer-bounded-mount-scroll-and-unpaired-samples-partial",
+      "suite": "performance-renderer",
+      "variants": [
+        "synthetic-IPC-real-Chromium"
+      ],
+      "candidateOnly": true
+    }
+  ],
+  "roster": [
+    {
+      "path": "test/apple-repo-browser/agent-remaining-semantic-check.mjs",
+      "expectedBlob": "265a8febf8c21496791f4bad21054306466a97b1",
+      "parent": "265a8febf8c21496791f4bad21054306466a97b1",
+      "changed": false,
+      "origin": "retained-current-master"
+    },
+    {
+      "path": "test/apple-repo-browser/agent-remaining-semantic.html",
+      "expectedBlob": "6930fe68bde7a64f375d97fb7c396211bcf1fe62",
+      "parent": "6930fe68bde7a64f375d97fb7c396211bcf1fe62",
+      "changed": false,
+      "origin": "retained-current-master"
+    },
+    {
+      "path": "test/apple-repo-browser/agent-remaining-semantic.tsx",
+      "expectedBlob": "51f0484c0279363083da0e486a8e7dc58d36ed79",
+      "parent": "51f0484c0279363083da0e486a8e7dc58d36ed79",
+      "changed": false,
+      "origin": "retained-current-master"
+    },
+    {
+      "path": "test/apple-repo-browser/fixture-data.ts",
+      "expectedBlob": "4701b813ad58905d76d1e9aae40d62fa1e686f44",
+      "parent": "4701b813ad58905d76d1e9aae40d62fa1e686f44",
+      "changed": false,
+      "origin": "retained-current-master"
+    },
+    {
+      "path": "test/apple-review-browser/ai-context-semantic-check.mjs",
+      "expectedBlob": "f22d89bba5284fa9a5a96713fae46422c11c1a80",
+      "parent": "f22d89bba5284fa9a5a96713fae46422c11c1a80",
+      "changed": false,
+      "origin": "retained-current-master"
+    },
+    {
+      "path": "test/apple-review-browser/ai-context-semantic.html",
+      "expectedBlob": "14b04d39ea1fb2b5037c799cc206c0a90f0c3f22",
+      "parent": "14b04d39ea1fb2b5037c799cc206c0a90f0c3f22",
+      "changed": false,
+      "origin": "retained-current-master"
+    },
+    {
+      "path": "test/apple-review-browser/ai-context-semantic.tsx",
+      "expectedBlob": "3de994a0473aa3fc91e12e1c24a1ea9329e895fb",
+      "parent": "3de994a0473aa3fc91e12e1c24a1ea9329e895fb",
+      "changed": false,
+      "origin": "retained-current-master"
+    },
+    {
+      "path": "test/apple-review-browser/fixture.tsx",
+      "expectedBlob": "03c829161481b89f55756c2357a922d1c821421a",
+      "parent": "03c829161481b89f55756c2357a922d1c821421a",
+      "origin": "retained-current-master",
+      "changed": false
+    },
+    {
+      "path": "test/apple-review-browser/fixture.html",
+      "expectedBlob": "22d72bbd31d87b635dc728974c1db668af18a6d1",
+      "parent": "22d72bbd31d87b635dc728974c1db668af18a6d1",
+      "origin": "retained-current-master",
+      "changed": false
+    },
+    {
+      "path": "test/apple-review-browser/conversation-fixture-data.ts",
+      "expectedBlob": "1d8e6fbfc766cbe454f41e6b1d9ebabd7ea475b0",
+      "parent": "1d8e6fbfc766cbe454f41e6b1d9ebabd7ea475b0",
+      "origin": "retained-current-master",
+      "changed": false
+    },
+    {
+      "path": "scripts/e2e-performance-metrics.mjs",
+      "expectedBlob": "a005ff43f1780d4a02c45693cceca2a5badbcb8e",
+      "parent": "a005ff43f1780d4a02c45693cceca2a5badbcb8e",
+      "origin": "retained-current-master",
+      "changed": false
+    },
+    {
+      "path": "scripts/e2e-historical-perf002-concurrent-renderer.mjs",
+      "expectedBlob": "e74ca2cd9320317f45e69d901debfde975b3df65",
+      "parent": null,
+      "origin": "new-concurrent-actual",
+      "changed": true
+    },
+    {
+      "path": "test/apple-repo-browser/frozen-config-handoff.tsx",
+      "expectedBlob": "322d6e54aed13d44a88304c8be80a6f044b33985",
+      "parent": null,
+      "origin": "new-focused-actual",
+      "changed": true
+    },
+    {
+      "path": "test/apple-repo-browser/frozen-config-handoff.html",
+      "expectedBlob": "1d4eeb42051c9d0aafb4e7338b2b5c2a77f11d42",
+      "parent": null,
+      "origin": "new-focused-actual",
+      "changed": true
+    },
+    {
+      "path": "test/apple-repo-browser/frozen-cdp-harness.mjs",
+      "expectedBlob": "bddf871303fc31d849a62760f878cd9fc717d002",
+      "parent": null,
+      "origin": "new-focused-actual",
+      "changed": true
+    },
+    {
+      "path": "test/apple-repo-browser/frozen-config-handoff-check.mjs",
+      "expectedBlob": "00c192cf012ad5f6c62085051452894e07df5af4",
+      "parent": null,
+      "origin": "new-focused-actual",
+      "changed": true
+    },
+    {
+      "path": "test/apple-review-browser/frozen-renderer-performance-check.mjs",
+      "expectedBlob": "66be7dfa36ee7848596564a9cc87748e1c188937",
+      "parent": null,
+      "origin": "new-focused-actual",
+      "changed": true
+    }
+  ],
+  "historicalContract": {
+    "run": 52215109820,
+    "attempt": 1,
+    "job": 161467794329,
+    "artifact": 18018955838,
+    "size": 270926,
+    "sha256": "0e0f57d1dbe86577a4eb107f6ac33b3054cd8ad163928bfcf0835fc8f50075ab",
+    "reportSha256": "435b3086c8ad930960fdbb44963b445bc80a521844d030910bfce22c7c1647b3",
+    "tests": 5715,
+    "source": "d59db376d1ec5a54693bcd3202a8587c26940a19",
+    "tree": "323c828da5bbdb85afc7d4a601d6889964ad2bee",
+    "admission": false
+  },
+  "policyGaps": {
+    "GE-AI-003": "immutable historical review result is not necessarily genuine original CLI session (explicit no full credit)",
+    "GE-AI-005": "general Repo Chat context unsupported; markers are partial only",
+    "GE-AG-001": "genuine Hook and isolated real Worktree provider/backend prerequisites remain; UI fixture synthetic",
+    "GE-AG-002": "new renderer lost/reordered/disconnect and scope fixture candidate, contract already covered",
+    "GE-AG-003": "actual original-session Review Comment external write not proved; fixture original conversation follow-up only",
+    "GE-AG-004": "Main/SubAgent token accounting not proved by recorded cost/dedupe test",
+    "GE-AG-005": "tray state/two-consumer UI convergence candidate; frozen tray changed in #362, treat actual outcome without weakening",
+    "GE-NAT-008": "actual native screen reader not proved by Chromium accessibility partial",
+    "GE-APP-008": "held: actual CommandPalette/palette-origin product fix after frozen; old artifact 5 of current16 named assertions; do not run incompatible overlay as proof"
+  },
+  "branch": "test/e2e-current-cr-remaining-v2",
+  "files": [
+    ".github/workflows/e2e-regression.yml",
+    "scripts/e2e-frozen-cr-focused.mjs",
+    "scripts/e2e-frozen-cr-focused.py",
+    "scripts/e2e-historical-perf002-concurrent-renderer.mjs",
+    "test/apple-repo-browser/frozen-cdp-harness.mjs",
+    "test/apple-repo-browser/frozen-config-handoff-check.mjs",
+    "test/apple-repo-browser/frozen-config-handoff.html",
+    "test/apple-repo-browser/frozen-config-handoff.tsx",
+    "test/apple-review-browser/frozen-renderer-performance-check.mjs",
+    "test/e2e/catalog/frozen-cr-focused.json"
+  ],
+  "caseInventory": [
+    {
+      "key": "GE-APP-008/contract/linux",
+      "journey": "快捷键和 Command Palette，输入框/菜单/代码焦点：最终已配置键位正确、不劫持输入/冲突",
+      "level": "contract",
+      "platform": "linux",
+      "scope": "candidate-subchecks only",
+      "frozenNamedPrior": {
+        "expected": 16,
+        "passed": 5
+      },
+      "currentNamedOrMarker": {
+        "expected": 16,
+        "passed": 16
+      },
+      "plan": "post-frozen-changed-current-actual-raw-only",
+      "semanticGap": "Frozen product lacks later CommandPalette/palette-origin selection restoration. Original frozen named5/16, current exact16 and8 renderer marks. Do not test current fix as historical.",
+      "caseAdmitted": false
+    },
+    {
+      "key": "GE-APP-008/renderer-e2e/linux",
+      "journey": "快捷键和 Command Palette，输入框/菜单/代码焦点：最终已配置键位正确、不劫持输入/冲突",
+      "level": "renderer-e2e",
+      "platform": "linux",
+      "scope": "candidate-subchecks only",
+      "frozenNamedPrior": null,
+      "frozenRendererPrior": [
+        {
+          "artifact": 18018950548,
+          "passed": 0,
+          "expected": 8
+        },
+        {
+          "artifact": 17968762462,
+          "passed": 0,
+          "expected": 8
+        }
+      ],
+      "currentNamedOrMarker": {
+        "expected": 8,
+        "passed": 8
+      },
+      "plan": "post-frozen-changed-current-actual-raw-only",
+      "semanticGap": "Frozen product lacks later CommandPalette/palette-origin selection restoration. Original frozen named5/16, current exact16 and8 renderer marks. Do not test current fix as historical.",
+      "caseAdmitted": false
+    },
+    {
+      "key": "GE-WT-004/contract/linux",
+      "journey": "活动开始/结束/暂停、重连、时间筛选/刷新：无虚构 Editing now",
+      "level": "contract",
+      "platform": "linux",
+      "scope": "candidate-subchecks only",
+      "frozenNamedPrior": {
+        "expected": 9,
+        "passed": 4
+      },
+      "currentNamedOrMarker": {
+        "expected": 9,
+        "passed": 9
+      },
+      "plan": "post-frozen-changed-current-actual-raw-only",
+      "semanticGap": "Frozen TrayPopover later fixed disconnect/end false editing and generation scope; current exact9 contract and2 renderer marks. Current-only behavior, old freeze gap retained.",
+      "caseAdmitted": false
+    },
+    {
+      "key": "GE-WT-004/renderer-e2e/linux",
+      "journey": "活动开始/结束/暂停、重连、时间筛选/刷新：无虚构 Editing now",
+      "level": "renderer-e2e",
+      "platform": "linux",
+      "scope": "candidate-subchecks only",
+      "frozenNamedPrior": null,
+      "frozenRendererPrior": [
+        {
+          "artifact": 18018950548,
+          "passed": 0,
+          "expected": 2
+        },
+        {
+          "artifact": 17968762462,
+          "passed": 0,
+          "expected": 2
+        }
+      ],
+      "currentNamedOrMarker": {
+        "expected": 2,
+        "passed": 2
+      },
+      "plan": "post-frozen-changed-current-actual-raw-only",
+      "semanticGap": "Frozen TrayPopover later fixed disconnect/end false editing and generation scope; current exact9 contract and2 renderer marks. Current-only behavior, old freeze gap retained.",
+      "caseAdmitted": false
+    },
+    {
+      "key": "GE-MR-005/contract/linux",
+      "journey": "新 Commit 静默刷新、当前 Diff 有草稿/选区：精确旧版本或明确 reload/stale，不贴错行",
+      "level": "contract",
+      "platform": "linux",
+      "scope": "candidate-subchecks only",
+      "frozenNamedPrior": {
+        "expected": 12,
+        "passed": 3
+      },
+      "currentNamedOrMarker": {
+        "expected": 12,
+        "passed": 12
+      },
+      "plan": "post-frozen-changed-current-actual-raw-only",
+      "semanticGap": "Frozen DiffSurface/RemotePrView/ReviewComposer retained-comparison fix post-release; old draft/anchor semantics incomplete. Current exact12 contract/4 renderer, historical freeze gap.",
+      "caseAdmitted": false
+    },
+    {
+      "key": "GE-MR-005/renderer-e2e/linux",
+      "journey": "新 Commit 静默刷新、当前 Diff 有草稿/选区：精确旧版本或明确 reload/stale，不贴错行",
+      "level": "renderer-e2e",
+      "platform": "linux",
+      "scope": "candidate-subchecks only",
+      "frozenNamedPrior": null,
+      "frozenRendererPrior": [
+        {
+          "artifact": 18018950548,
+          "passed": 0,
+          "expected": 4
+        },
+        {
+          "artifact": 17968762462,
+          "passed": 3,
+          "expected": 4
+        }
+      ],
+      "currentNamedOrMarker": {
+        "expected": 4,
+        "passed": 4
+      },
+      "plan": "post-frozen-changed-current-actual-raw-only",
+      "semanticGap": "Frozen DiffSurface/RemotePrView/ReviewComposer retained-comparison fix post-release; old draft/anchor semantics incomplete. Current exact12 contract/4 renderer, historical freeze gap.",
+      "caseAdmitted": false
+    },
+    {
+      "key": "GE-DIF-007/contract/linux",
+      "journey": "Space/Shift+Space hunk、上下文件、左右历史按最终键位；Markdown Diff 同样支持、输入不抢键",
+      "level": "contract",
+      "platform": "linux",
+      "scope": "candidate-subchecks only",
+      "frozenNamedPrior": {
+        "expected": 2,
+        "passed": 2
+      },
+      "currentNamedOrMarker": {
+        "expected": 2,
+        "passed": 2
+      },
+      "plan": "reuse-authenticated-frozen-named-results-no-rerun",
+      "semanticGap": "Frozen keyboard navigation/held comparison and two-hunk source differs from later #362; prior frozen3/14 renderer current marks, current exact14. Contract named2 already frozen, full precedence semantics not historical admission.",
+      "caseAdmitted": false
+    },
+    {
+      "key": "GE-DIF-007/renderer-e2e/linux",
+      "journey": "Space/Shift+Space hunk、上下文件、左右历史按最终键位；Markdown Diff 同样支持、输入不抢键",
+      "level": "renderer-e2e",
+      "platform": "linux",
+      "scope": "candidate-subchecks only",
+      "frozenNamedPrior": null,
+      "frozenRendererPrior": [
+        {
+          "artifact": 18018950548,
+          "passed": 3,
+          "expected": 14
+        },
+        {
+          "artifact": 17968762462,
+          "passed": 3,
+          "expected": 14
+        }
+      ],
+      "currentNamedOrMarker": {
+        "expected": 14,
+        "passed": 14
+      },
+      "plan": "post-frozen-changed-current-actual-raw-only",
+      "semanticGap": "Frozen keyboard navigation/held comparison and two-hunk source differs from later #362; prior frozen3/14 renderer current marks, current exact14. Contract named2 already frozen, full precedence semantics not historical admission.",
+      "caseAdmitted": false
+    },
+    {
+      "key": "GE-AI-003/contract/linux",
+      "journey": "Finding severity/evidence/side/path/line、recheck/Open Session：精确 anchor、真实原会话",
+      "level": "contract",
+      "platform": "linux",
+      "scope": "candidate-subchecks only",
+      "frozenNamedPrior": {
+        "expected": 7,
+        "passed": 7
+      },
+      "currentNamedOrMarker": {
+        "expected": 7,
+        "passed": 7
+      },
+      "plan": "reuse-authenticated-frozen-named-results-no-rerun",
+      "semanticGap": "Known immutable review record opens, but genuine original CLI Review session not proved. Exact named contract already frozen; new renderer candidate raw only.",
+      "caseAdmitted": false
+    },
+    {
+      "key": "GE-AI-003/renderer-e2e/linux",
+      "journey": "Finding severity/evidence/side/path/line、recheck/Open Session：精确 anchor、真实原会话",
+      "level": "renderer-e2e",
+      "platform": "linux",
+      "scope": "candidate-subchecks only",
+      "frozenNamedPrior": null,
+      "frozenRendererPrior": [
+        {
+          "artifact": 18018950548,
+          "passed": 0,
+          "expected": 3
+        },
+        {
+          "artifact": 17968762462,
+          "passed": 0,
+          "expected": 3
+        }
+      ],
+      "currentNamedOrMarker": {
+        "expected": 3,
+        "passed": 3
+      },
+      "plan": "fresh-frozen-and-modern-separate-source-renderer-candidate",
+      "semanticGap": "Known immutable review record opens, but genuine original CLI Review session not proved. Exact named contract already frozen; new renderer candidate raw only.",
+      "caseAdmitted": false
+    },
+    {
+      "key": "GE-AI-005/contract/linux",
+      "journey": "Chat 当前 MR/Repo/file/selection context、Skill/slash：受控数据、exact revision",
+      "level": "contract",
+      "platform": "linux",
+      "scope": "candidate-subchecks only",
+      "frozenNamedPrior": {
+        "expected": 6,
+        "passed": 6
+      },
+      "currentNamedOrMarker": {
+        "expected": 6,
+        "passed": 6
+      },
+      "plan": "reuse-authenticated-frozen-named-results-no-rerun",
+      "semanticGap": "General Repo Chat interaction unsupported; actual MR selection/late context proven only. No broad or invented Repo Chat.",
+      "caseAdmitted": false
+    },
+    {
+      "key": "GE-AI-005/renderer-e2e/linux",
+      "journey": "Chat 当前 MR/Repo/file/selection context、Skill/slash：受控数据、exact revision",
+      "level": "renderer-e2e",
+      "platform": "linux",
+      "scope": "candidate-subchecks only",
+      "frozenNamedPrior": null,
+      "frozenRendererPrior": [
+        {
+          "artifact": 18018950548,
+          "passed": 0,
+          "expected": 2
+        },
+        {
+          "artifact": 17968762462,
+          "passed": 0,
+          "expected": 2
+        }
+      ],
+      "currentNamedOrMarker": {
+        "expected": 2,
+        "passed": 2
+      },
+      "plan": "fresh-frozen-and-modern-separate-source-renderer-candidate",
+      "semanticGap": "General Repo Chat interaction unsupported; actual MR selection/late context proven only. No broad or invented Repo Chat.",
+      "caseAdmitted": false
+    },
+    {
+      "key": "GE-AG-001/contract/linux",
+      "journey": "Codex/Claude session discovery、Hook、隔离真实 Worktree 修改、Open Session",
+      "level": "contract",
+      "platform": "linux",
+      "scope": "candidate-subchecks only",
+      "frozenNamedPrior": {
+        "expected": 5,
+        "passed": 5
+      },
+      "currentNamedOrMarker": {
+        "expected": 5,
+        "passed": 5
+      },
+      "plan": "reuse-authenticated-frozen-named-results-no-rerun",
+      "semanticGap": "Synthetic UI hook confirmation/discovery is not real provider hook execution or isolated real Worktree mutation; backend/native prerequisites distinct.",
+      "caseAdmitted": false
+    },
+    {
+      "key": "GE-AG-001/renderer-e2e/linux",
+      "journey": "Codex/Claude session discovery、Hook、隔离真实 Worktree 修改、Open Session",
+      "level": "renderer-e2e",
+      "platform": "linux",
+      "scope": "candidate-subchecks only",
+      "frozenNamedPrior": null,
+      "frozenRendererPrior": [
+        {
+          "artifact": 18018950548,
+          "passed": 0,
+          "expected": 2
+        },
+        {
+          "artifact": 17968762462,
+          "passed": 0,
+          "expected": 2
+        }
+      ],
+      "currentNamedOrMarker": {
+        "expected": 2,
+        "passed": 2
+      },
+      "plan": "fresh-frozen-and-modern-separate-source-renderer-candidate",
+      "semanticGap": "Synthetic UI hook confirmation/discovery is not real provider hook execution or isolated real Worktree mutation; backend/native prerequisites distinct.",
+      "caseAdmitted": false
+    },
+    {
+      "key": "GE-AG-002/renderer-e2e/linux",
+      "journey": "多 Agent 同 repo/branch/多 worktree、重复/丢失/乱序/断连事件：准确认领、去重/resync",
+      "level": "renderer-e2e",
+      "platform": "linux",
+      "scope": "candidate-subchecks only",
+      "frozenNamedPrior": null,
+      "frozenRendererPrior": [
+        {
+          "artifact": 18018950548,
+          "passed": 0,
+          "expected": 1
+        },
+        {
+          "artifact": 17968762462,
+          "passed": 0,
+          "expected": 1
+        }
+      ],
+      "currentNamedOrMarker": {
+        "expected": 1,
+        "passed": 1
+      },
+      "plan": "fresh-frozen-and-modern-separate-source-renderer-candidate",
+      "semanticGap": "Renderer new scoped lost/duplicate/reordered/disconnect recovery candidate; contract prior historically counted; native/provider distinct.",
+      "caseAdmitted": false
+    },
+    {
+      "key": "GE-AG-003/contract/linux",
+      "journey": "原 Session 发 Review Comment/Followup：明确目标确认、失败不创建新 session，不重复",
+      "level": "contract",
+      "platform": "linux",
+      "scope": "candidate-subchecks only",
+      "frozenNamedPrior": {
+        "expected": 3,
+        "passed": 3
+      },
+      "currentNamedOrMarker": {
+        "expected": 3,
+        "passed": 3
+      },
+      "plan": "reuse-authenticated-frozen-named-results-no-rerun",
+      "semanticGap": "Original conversation resume/retry tested, external original-session Review Comment not proved. No external post without authority.",
+      "caseAdmitted": false
+    },
+    {
+      "key": "GE-AG-003/renderer-e2e/linux",
+      "journey": "原 Session 发 Review Comment/Followup：明确目标确认、失败不创建新 session，不重复",
+      "level": "renderer-e2e",
+      "platform": "linux",
+      "scope": "candidate-subchecks only",
+      "frozenNamedPrior": null,
+      "frozenRendererPrior": [
+        {
+          "artifact": 18018950548,
+          "passed": 0,
+          "expected": 1
+        },
+        {
+          "artifact": 17968762462,
+          "passed": 0,
+          "expected": 1
+        }
+      ],
+      "currentNamedOrMarker": {
+        "expected": 1,
+        "passed": 1
+      },
+      "plan": "fresh-frozen-and-modern-separate-source-renderer-candidate",
+      "semanticGap": "Original conversation resume/retry tested, external original-session Review Comment not proved. No external post without authority.",
+      "caseAdmitted": false
+    },
+    {
+      "key": "GE-AG-004/contract/linux",
+      "journey": "Token、Main/SubAgent、费用：真实 usage 与估算/unknown 区分、重试不重复计数",
+      "level": "contract",
+      "platform": "linux",
+      "scope": "candidate-subchecks only",
+      "frozenNamedPrior": {
+        "expected": 4,
+        "passed": 4
+      },
+      "currentNamedOrMarker": {
+        "expected": 4,
+        "passed": 4
+      },
+      "plan": "reuse-authenticated-frozen-named-results-no-rerun",
+      "semanticGap": "Recorded cost dedup and unknown value tested, Main/SubAgent actual token accounting still lacks exact receipts.",
+      "caseAdmitted": false
+    },
+    {
+      "key": "GE-AG-004/renderer-e2e/linux",
+      "journey": "Token、Main/SubAgent、费用：真实 usage 与估算/unknown 区分、重试不重复计数",
+      "level": "renderer-e2e",
+      "platform": "linux",
+      "scope": "candidate-subchecks only",
+      "frozenNamedPrior": null,
+      "frozenRendererPrior": [
+        {
+          "artifact": 18018950548,
+          "passed": 0,
+          "expected": 1
+        },
+        {
+          "artifact": 17968762462,
+          "passed": 0,
+          "expected": 1
+        }
+      ],
+      "currentNamedOrMarker": {
+        "expected": 1,
+        "passed": 1
+      },
+      "plan": "fresh-frozen-and-modern-separate-source-renderer-candidate",
+      "semanticGap": "Recorded cost dedup and unknown value tested, Main/SubAgent actual token accounting still lacks exact receipts.",
+      "caseAdmitted": false
+    },
+    {
+      "key": "GE-AG-005/contract/linux",
+      "journey": "Tray/Repositories 活动、时间过滤、状态更新、多窗口：单一状态、不重复通知",
+      "level": "contract",
+      "platform": "linux",
+      "scope": "candidate-subchecks only",
+      "frozenNamedPrior": {
+        "expected": 4,
+        "passed": 4
+      },
+      "currentNamedOrMarker": {
+        "expected": 4,
+        "passed": 4
+      },
+      "plan": "reuse-authenticated-frozen-named-results-no-rerun",
+      "semanticGap": "Two-consumer renderer convergence/newest generation/route test candidate, frozen TrayPopover later changed; use actual outcome without waiver.",
+      "caseAdmitted": false
+    },
+    {
+      "key": "GE-AG-005/renderer-e2e/linux",
+      "journey": "Tray/Repositories 活动、时间过滤、状态更新、多窗口：单一状态、不重复通知",
+      "level": "renderer-e2e",
+      "platform": "linux",
+      "scope": "candidate-subchecks only",
+      "frozenNamedPrior": null,
+      "frozenRendererPrior": [
+        {
+          "artifact": 18018950548,
+          "passed": 0,
+          "expected": 2
+        },
+        {
+          "artifact": 17968762462,
+          "passed": 0,
+          "expected": 2
+        }
+      ],
+      "currentNamedOrMarker": {
+        "expected": 2,
+        "passed": 2
+      },
+      "plan": "fresh-frozen-and-modern-separate-source-renderer-candidate",
+      "semanticGap": "Two-consumer renderer convergence/newest generation/route test candidate, frozen TrayPopover later changed; use actual outcome without waiver.",
+      "caseAdmitted": false
+    },
+    {
+      "key": "GE-NAT-001/contract/linux",
+      "journey": "macOS Finder / Windows Explorer Open in GitEverything 实际菜单、准确目录、卸载自己的入口",
+      "level": "contract",
+      "platform": "linux",
+      "scope": "candidate-subchecks only",
+      "frozenNamedPrior": {
+        "expected": 4,
+        "passed": 4
+      },
+      "currentNamedOrMarker": {
+        "expected": 4,
+        "passed": 4
+      },
+      "plan": "reuse-authenticated-frozen-named-results-no-rerun",
+      "semanticGap": "Frontend shell-open contract named raw exists; actual Finder/Explorer registration/uninstall and native profile requires separate native/physical.",
+      "caseAdmitted": false
+    },
+    {
+      "key": "GE-NAT-002/contract/linux",
+      "journey": "Tray macOS 向下、Windows 向上；active Worktrees first、独立时间筛选、点击精确定位",
+      "level": "contract",
+      "platform": "linux",
+      "scope": "candidate-subchecks only",
+      "frozenNamedPrior": {
+        "expected": 2,
+        "passed": 2
+      },
+      "currentNamedOrMarker": {
+        "expected": 2,
+        "passed": 2
+      },
+      "plan": "reuse-authenticated-frozen-named-results-no-rerun",
+      "semanticGap": "Frontend tray routing/pulse named raw exists; actual platform-specific tray placement and system click separate native/physical.",
+      "caseAdmitted": false
+    },
+    {
+      "key": "GE-NAT-004/contract/linux",
+      "journey": "三平台实际安装、启动、升级、卸载，签名、版本、旧配置数据均核对",
+      "level": "contract",
+      "platform": "linux",
+      "scope": "candidate-subchecks only",
+      "frozenNamedPrior": {
+        "expected": 5,
+        "passed": 5
+      },
+      "currentNamedOrMarker": {
+        "expected": 5,
+        "passed": 5
+      },
+      "plan": "reuse-authenticated-frozen-named-results-no-rerun",
+      "semanticGap": "Updater frontend consent/error/unsigned behavior named raw exists; actual package signatures/version/old configuration separate packaged/native.",
+      "caseAdmitted": false
+    },
+    {
+      "key": "GE-NAT-006/renderer-e2e/linux",
+      "journey": "旧 Config 迁移、回滚、并发窗口：保留 Repo/Review/Watch/Session/Tab/Pref、不重复写入",
+      "level": "renderer-e2e",
+      "platform": "linux",
+      "scope": "candidate-subchecks only",
+      "frozenNamedPrior": null,
+      "frozenRendererPrior": [
+        {
+          "artifact": 18018950548,
+          "passed": 0,
+          "expected": 0
+        },
+        {
+          "artifact": 17968762462,
+          "passed": 0,
+          "expected": 0
+        }
+      ],
+      "currentNamedOrMarker": {
+        "expected": 0,
+        "passed": 0
+      },
+      "plan": "fresh-frozen-and-modern-separate-source-renderer-candidate",
+      "semanticGap": "New Chromium settings healer/reload/identity/draft and stale write refusal. Does not prove full actual native profile migration/rollback, review/session datasets and concurrent OS writes.",
+      "caseAdmitted": false
+    },
+    {
+      "key": "GE-NAT-008/contract/linux",
+      "journey": "Native 读屏（VoiceOver/NVDA/Orca）、窗口/dialog、键盘/zoom：正确焦点、可读标签",
+      "level": "contract",
+      "platform": "linux",
+      "scope": "candidate-subchecks only",
+      "frozenNamedPrior": {
+        "expected": 3,
+        "passed": 3
+      },
+      "currentNamedOrMarker": {
+        "expected": 3,
+        "passed": 3
+      },
+      "plan": "reuse-authenticated-frozen-named-results-no-rerun",
+      "semanticGap": "Named accessibility/zoom raw exists; new frozen confirmation AX and agent accessible keyboard partial, no actual VoiceOver/NVDA/Orca.",
+      "caseAdmitted": false
+    },
+    {
+      "key": "GE-NAT-008/renderer-e2e/linux",
+      "journey": "Native 读屏（VoiceOver/NVDA/Orca）、窗口/dialog、键盘/zoom：正确焦点、可读标签",
+      "level": "renderer-e2e",
+      "platform": "linux",
+      "scope": "candidate-subchecks only",
+      "frozenNamedPrior": null,
+      "frozenRendererPrior": [
+        {
+          "artifact": 18018950548,
+          "passed": 0,
+          "expected": 2
+        },
+        {
+          "artifact": 17968762462,
+          "passed": 0,
+          "expected": 2
+        }
+      ],
+      "currentNamedOrMarker": {
+        "expected": 2,
+        "passed": 2
+      },
+      "plan": "fresh-frozen-and-modern-separate-source-renderer-candidate",
+      "semanticGap": "Named accessibility/zoom raw exists; new frozen confirmation AX and agent accessible keyboard partial, no actual VoiceOver/NVDA/Orca.",
+      "caseAdmitted": false
+    },
+    {
+      "key": "GE-PERF-001/contract/linux",
+      "journey": "cold start、idle、100+ repos/文件：同机 P50/P95/CPU/RSS 比对、无超预算退化",
+      "level": "contract",
+      "platform": "linux",
+      "scope": "candidate-subchecks only",
+      "frozenNamedPrior": {
+        "expected": 3,
+        "passed": 3
+      },
+      "currentNamedOrMarker": {
+        "expected": 3,
+        "passed": 3
+      },
+      "plan": "reuse-authenticated-frozen-named-results-no-rerun",
+      "semanticGap": "New real 104-file renderer startup/read/mount/wheel metrics 5*3 samples, unpaired and concurrent runner observations. No native cold start, 100+ repos, or comparative P50/P95 regression credit.",
+      "caseAdmitted": false
+    },
+    {
+      "key": "GE-PERF-001/renderer-e2e/linux",
+      "journey": "cold start、idle、100+ repos/文件：同机 P50/P95/CPU/RSS 比对、无超预算退化",
+      "level": "renderer-e2e",
+      "platform": "linux",
+      "scope": "candidate-subchecks only",
+      "frozenNamedPrior": null,
+      "frozenRendererPrior": [
+        {
+          "artifact": 18018950548,
+          "passed": 0,
+          "expected": 0
+        },
+        {
+          "artifact": 17968762462,
+          "passed": 0,
+          "expected": 0
+        }
+      ],
+      "currentNamedOrMarker": {
+        "expected": 0,
+        "passed": 0
+      },
+      "plan": "fresh-frozen-and-modern-separate-source-renderer-candidate",
+      "semanticGap": "New real 104-file renderer startup/read/mount/wheel metrics 5*3 samples, unpaired and concurrent runner observations. No native cold start, 100+ repos, or comparative P50/P95 regression credit.",
+      "caseAdmitted": false
+    },
+    {
+      "key": "GE-PERF-002/contract/linux",
+      "journey": "多窗口/MR/Repo/Agent 并发、可视区滚动：不重复运行/泄漏、不显示 stale 响应",
+      "level": "contract",
+      "platform": "linux",
+      "scope": "candidate-subchecks only",
+      "frozenNamedPrior": {
+        "expected": 3,
+        "passed": 3
+      },
+      "currentNamedOrMarker": {
+        "expected": 3,
+        "passed": 3
+      },
+      "plan": "reuse-authenticated-frozen-named-results-no-rerun",
+      "semanticGap": "New real concurrent Chromium windows on shared graph with synthetic IPC exact stale/pending/scroll/terminal/retirement boundaries. No native leak/performance admission.",
+      "caseAdmitted": false
+    },
+    {
+      "key": "GE-PERF-002/renderer-e2e/linux",
+      "journey": "多窗口/MR/Repo/Agent 并发、可视区滚动：不重复运行/泄漏、不显示 stale 响应",
+      "level": "renderer-e2e",
+      "platform": "linux",
+      "scope": "candidate-subchecks only",
+      "frozenNamedPrior": null,
+      "frozenRendererPrior": [
+        {
+          "artifact": 18018950548,
+          "passed": 0,
+          "expected": 0
+        },
+        {
+          "artifact": 17968762462,
+          "passed": 0,
+          "expected": 0
+        }
+      ],
+      "currentNamedOrMarker": {
+        "expected": 0,
+        "passed": 0
+      },
+      "plan": "fresh-frozen-and-modern-separate-source-renderer-candidate",
+      "semanticGap": "New real concurrent Chromium windows on shared graph with synthetic IPC exact stale/pending/scroll/terminal/retirement boundaries. No native leak/performance admission.",
+      "caseAdmitted": false
+    }
+  ],
+  "currentSourceActual": {
+    "sourceSha": "3cf8a523d63c5a9b02421a14db1d77195d95572f",
+    "tree": "3bd541df12f79d39d0349ca8aec65117424b199a",
+    "run": 52415192898,
+    "attempt": 1,
+    "contract": {
+      "artifact": 18101930199,
+      "sha256": "76a6bc7161159d35d50ab12742a61e26fc16c754c1a4c8c41f77a6497defff38",
+      "passed": 5743
+    },
+    "renderer": {
+      "artifact": 18100162994,
+      "sha256": "7b746fe13d63cb52509a14aa9c3335c981458120184c89252c89e436c4c32742",
+      "all12RegisteredCaseRostersPassed": true
+    },
+    "frozenCredit": false
+  },
+  "historicalRendererActual": [
+    {
+      "artifact": 18018950548,
+      "sha256": "3793d0a3cce8dac04bfe590ba975a17ca640bc36219d3a45baac6c9ba76ebd79",
+      "source": "d59db376d1ec5a54693bcd3202a8587c26940a19",
+      "scope": "prior frozen partial markers"
+    },
+    {
+      "artifact": 17968762462,
+      "sha256": "5abffb6c0894abb02b4ae16172a7937386097d522a10375188638154b8dd0919",
+      "source": "d0ae9725ba0f52e87448aaf6f60fdad9a0ff572a",
+      "scope": "prior frozen partial markers"
+    }
+  ],
+  "performanceMarker": {
+    "id": "GE-PERF-002",
+    "check": "four-real-chromium-windows-overlapping-repo-mr-agent-pending-real-diff-scroll",
+    "variant": "synthetic-IPC-real-Chromium",
+    "caseAdmitted": false
+  },
+  "rendererEvidenceScope": "actual new renderer observations; new 3 cases partial; no canonical/historical admission or performance credit",
+  "contractPriorAudit": {
+    "GE-APP-008": {
+      "expected": 16,
+      "passed": 5,
+      "missing": [
+        [
+          "src/test/palette-rendered-selection.test.ts",
+          "restores the exact collapsed source caret only after original host owns focus"
+        ],
+        [
+          "src/test/palette-rendered-selection.test.ts",
+          "preserves a backwards multi-region selection and direction exactly"
+        ],
+        [
+          "src/test/palette-rendered-selection.test.ts",
+          "does not restore a detached or same-text replacement node"
+        ],
+        [
+          "src/test/palette-rendered-selection.test.ts",
+          "does not restore when an exact text endpoint changed in place"
+        ],
+        [
+          "src/test/palette-rendered-selection.test.ts",
+          "does not restore after caret installation was recreated on a new revision"
+        ],
+        [
+          "src/test/palette-rendered-selection.test.ts",
+          "does not restore into another focused control or inactive native window"
+        ],
+        [
+          "src/test/palette-rendered-selection.test.ts",
+          "does not overwrite a new user source selection or hidden host"
+        ],
+        [
+          "src/test/palette-rendered-selection.test.ts",
+          "never captures arbitrary input, menu or non-source text"
+        ],
+        [
+          "src/test/palette-rendered-selection.test.ts",
+          "refuses nested Markdown buttons, links and widgets even under an outer text region"
+        ],
+        [
+          "src/test/palette-rendered-selection.test.ts",
+          "never overwrites an existing noncollapsed selection outside the source"
+        ],
+        [
+          "src/test/palette-rendered-selection.test.ts",
+          "does not capture a cross-side range outside the existing readonly caret contract"
+        ]
+      ]
+    },
+    "GE-WT-004": {
+      "expected": 9,
+      "passed": 4,
+      "missing": [
+        [
+          "src/test/tray-activity-generation-lifecycle.test.tsx",
+          "keeps the exact new generation, ends an edit, remembers the range, and routes the original index"
+        ],
+        [
+          "src/test/tray-activity-generation-lifecycle.test.tsx",
+          "does not invent an active edit when the first refresh fails, then reconnects to an ended snapshot"
+        ],
+        [
+          "src/test/tray-activity-generation-lifecycle.test.tsx",
+          "clears an unverified editing pulse during disconnection, not merely after a later snapshot"
+        ],
+        [
+          "src/test/tray-activity-generation-lifecycle.test.tsx",
+          "hides uncertain active rows without renumbering last-known destinations, and recovers only a newer verified snapshot"
+        ],
+        [
+          "src/test/agent-observation-scope.test.tsx",
+          "keeps Follow pause distinct from exact observation scope withdrawal, rejects late pending read and resumes with only fresh linked-checkout activity"
+        ]
+      ]
+    },
+    "GE-MR-005": {
+      "expected": 12,
+      "passed": 3,
+      "missing": [
+        [
+          "src/test/diff-prebuilt-rows.test.tsx",
+          "keeps the multi-select table mounted but removes every add-widget affordance during a held comparison"
+        ],
+        [
+          "src/test/pr-continuous-widget.test.tsx",
+          "gives a simultaneously mounted second file its own patch and old-side composer"
+        ],
+        [
+          "src/test/attachment-pr-view.test.tsx",
+          "keeps the Review tab and draft through new source head (Fit file height: false)"
+        ],
+        [
+          "src/test/attachment-pr-view.test.tsx",
+          "keeps the Review tab and draft through new source head (Fit file height: true)"
+        ],
+        [
+          "src/test/attachment-pr-view.test.tsx",
+          "keeps the Review tab and draft through same-head retarget (Fit file height: false)"
+        ],
+        [
+          "src/test/attachment-pr-view.test.tsx",
+          "keeps the Review tab and draft through same-head retarget (Fit file height: true)"
+        ],
+        [
+          "src/test/attachment-pr-view.test.tsx",
+          "keeps the Review tab and draft through same-head updated base (Fit file height: false)"
+        ],
+        [
+          "src/test/attachment-pr-view.test.tsx",
+          "keeps the Review tab and draft through same-head updated base (Fit file height: true)"
+        ],
+        [
+          "src/test/mr-refresh-retained-comparison.test.tsx",
+          "keeps the exact old selected file and unsent line draft read-only until explicit adoption of the next comparison, then never rebinds old text to the shifted line"
+        ]
+      ]
+    },
+    "GE-DIF-007": {
+      "expected": 2,
+      "passed": 2,
+      "missing": []
+    },
+    "GE-AI-003": {
+      "expected": 7,
+      "passed": 7,
+      "missing": []
+    },
+    "GE-AI-005": {
+      "expected": 6,
+      "passed": 6,
+      "missing": []
+    },
+    "GE-AG-001": {
+      "expected": 5,
+      "passed": 5,
+      "missing": []
+    },
+    "GE-AG-005": {
+      "expected": 4,
+      "passed": 4,
+      "missing": []
+    },
+    "GE-AG-003": {
+      "expected": 3,
+      "passed": 3,
+      "missing": []
+    },
+    "GE-NAT-002": {
+      "expected": 2,
+      "passed": 2,
+      "missing": []
+    },
+    "GE-NAT-008": {
+      "expected": 3,
+      "passed": 3,
+      "missing": []
+    },
+    "GE-PERF-002": {
+      "expected": 3,
+      "passed": 3,
+      "missing": []
+    },
+    "GE-PERF-001": {
+      "expected": 3,
+      "passed": 3,
+      "missing": []
+    },
+    "GE-AG-004": {
+      "expected": 4,
+      "passed": 4,
+      "missing": []
+    },
+    "GE-NAT-001": {
+      "expected": 4,
+      "passed": 4,
+      "missing": []
+    },
+    "GE-NAT-004": {
+      "expected": 5,
+      "passed": 5,
+      "missing": []
+    }
+  },
+  "contractPriorSourcePins": [
+    {
+      "path": "src/test/agent-cost-contract.test.ts",
+      "current": "ceee15d3851b9a20668b045013acbc67ff1d1306",
+      "prior": "ceee15d3851b9a20668b045013acbc67ff1d1306"
+    },
+    {
+      "path": "src/test/agent-file-progress.test.tsx",
+      "current": "ac639022d850c00032321ed977cfd3e1f3e9bc25",
+      "prior": "ac639022d850c00032321ed977cfd3e1f3e9bc25"
+    },
+    {
+      "path": "src/test/agent-session-resume.test.ts",
+      "current": "f1cfefde14eda61068a7f394f84081a673f1c6f8",
+      "prior": "f1cfefde14eda61068a7f394f84081a673f1c6f8"
+    },
+    {
+      "path": "src/test/agent-session-target-semantic.test.ts",
+      "current": "6b30b449f603e16ad5e179aeb35f1f725db39ffb",
+      "prior": "6b30b449f603e16ad5e179aeb35f1f725db39ffb"
+    },
+    {
+      "path": "src/test/agent-tray-semantic.test.tsx",
+      "current": "febb7f02b1e570efcc64bf8eeb21ac522254917c",
+      "prior": "febb7f02b1e570efcc64bf8eeb21ac522254917c"
+    },
+    {
+      "path": "src/test/ai-review-finding-semantic.test.tsx",
+      "current": "4fd3fc76c525d19c5e072e231f82f84dc71cbf98",
+      "prior": "4fd3fc76c525d19c5e072e231f82f84dc71cbf98"
+    },
+    {
+      "path": "src/test/appearance-zoom.test.tsx",
+      "current": "ec496eee7635bed3154be4b5975f818ad96cad29",
+      "prior": "ec496eee7635bed3154be4b5975f818ad96cad29"
+    },
+    {
+      "path": "src/test/default-binding.test.ts",
+      "current": "f35e923a2de5673fd1524e7d7160331c1eed1c24",
+      "prior": "f35e923a2de5673fd1524e7d7160331c1eed1c24"
+    },
+    {
+      "path": "src/test/diff-row-focus.test.tsx",
+      "current": "2c46bb6a8fbb7044d7a06f3ab396156e35de2ee8",
+      "prior": "2c46bb6a8fbb7044d7a06f3ab396156e35de2ee8"
+    },
+    {
+      "path": "src/test/finding-recheck.test.tsx",
+      "current": "064fab24164910578a485551a55989066b63076c",
+      "prior": "064fab24164910578a485551a55989066b63076c"
+    },
+    {
+      "path": "src/test/go-back-forward.test.tsx",
+      "current": "a876f697d64d85705ca365056dfdafe3cb6ab462",
+      "prior": "a876f697d64d85705ca365056dfdafe3cb6ab462"
+    },
+    {
+      "path": "src/test/hooks-dialog-managed.test.tsx",
+      "current": "e8faf52990b050b317ef87653835389b47e07a0c",
+      "prior": "e8faf52990b050b317ef87653835389b47e07a0c"
+    },
+    {
+      "path": "src/test/insights-a11y-names.test.tsx",
+      "current": "a9b2735dd0f3d6e55277016fd7f48eab5d851c6e",
+      "prior": "a9b2735dd0f3d6e55277016fd7f48eab5d851c6e"
+    },
+    {
+      "path": "src/test/markdown-change-nav.test.tsx",
+      "current": "e6245149325794ed8c5cf4fe935e34ab10f1ab4e",
+      "prior": "e6245149325794ed8c5cf4fe935e34ab10f1ab4e"
+    },
+    {
+      "path": "src/test/mr-chat.test.tsx",
+      "current": "620f2748c402508541e86985e5115d1e7a40255b",
+      "prior": "620f2748c402508541e86985e5115d1e7a40255b"
+    },
+    {
+      "path": "src/test/pr-continuous-files.test.tsx",
+      "current": "34e7746e4a37acc7e24e23762d8dff6a687e49b0",
+      "prior": "34e7746e4a37acc7e24e23762d8dff6a687e49b0"
+    },
+    {
+      "path": "src/test/pr-diff-context-warmup.test.tsx",
+      "current": "33ca05d5f61d1d9b9af7cb31060f52770aab4f5d",
+      "prior": "33ca05d5f61d1d9b9af7cb31060f52770aab4f5d"
+    },
+    {
+      "path": "src/test/pr-diff-context.test.tsx",
+      "current": "ff37c2ebb9788fe2fcb32d759089ee03352efd40",
+      "prior": "ff37c2ebb9788fe2fcb32d759089ee03352efd40"
+    },
+    {
+      "path": "src/test/pr-full-file-view.test.tsx",
+      "current": "2245fbacab7521e639a23041488e22c8d68f5842",
+      "prior": "2245fbacab7521e639a23041488e22c8d68f5842"
+    },
+    {
+      "path": "src/test/pr-review-panel-post.test.tsx",
+      "current": "d4422daf6908832f3463b29674bd3e5702164ccb",
+      "prior": "d4422daf6908832f3463b29674bd3e5702164ccb"
+    },
+    {
+      "path": "src/test/preview-update.test.tsx",
+      "current": "2be4602eaefd2f96da412d658957f81e49c5ce8d",
+      "prior": "2be4602eaefd2f96da412d658957f81e49c5ce8d"
+    },
+    {
+      "path": "src/test/recent-worktrees-panel.test.tsx",
+      "current": "d8c7b5bd7d75cd690050f57f9485d8b156832f23",
+      "prior": "d8c7b5bd7d75cd690050f57f9485d8b156832f23"
+    },
+    {
+      "path": "src/test/repository-activity.test.ts",
+      "current": "3a3b67e01aef1e22d55fb3b6786eaa801e5a8500",
+      "prior": "3a3b67e01aef1e22d55fb3b6786eaa801e5a8500"
+    },
+    {
+      "path": "src/test/shell-open-folder.test.tsx",
+      "current": "2da36372c567bdccbdf9a61dbfc72d00beff916c",
+      "prior": "2da36372c567bdccbdf9a61dbfc72d00beff916c"
+    },
+    {
+      "path": "src/test/tray-worktree-navigation.test.tsx",
+      "current": "abacf1339cbd9210f06b07e796683b01d1de9ec4",
+      "prior": "abacf1339cbd9210f06b07e796683b01d1de9ec4"
+    },
+    {
+      "path": "src/test/watch-pr-heads.test.tsx",
+      "current": "667f2b9111ba57fbd800665da5d33300d35cbbee",
+      "prior": "667f2b9111ba57fbd800665da5d33300d35cbbee"
+    }
+  ],
+  "sourceKind": "current",
+  "laneParent": "01b577d0e39114ec5ea545b752c4f714f1284dab",
+  "laneParentTree": "3bd541df12f79d39d0349ca8aec65117424b199a",
+  "selectedSuites": [
+    "config-handoff",
+    "performance-renderer",
+    "performance-concurrent"
+  ],
+  "fixtureEntries": [
+    "agentRemainingSemantic",
+    "aiContextSemantic",
+    "configHandoff",
+    "reviewFixture"
+  ],
+  "evidenceScope": "fresh current product source renderer 3 previously unregistered cases only; actual #368 equivalent 12 renderer and all16 named contract rosters reused; no frozen or performance credit"
+}
