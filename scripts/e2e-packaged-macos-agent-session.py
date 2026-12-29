@@ -1,5 +1,5 @@
 """Signed production Mac Agent native subchecks, closed synthetic CLI, no build/provider/admission."""
-import hashlib,importlib.util,json,os,pathlib,plistlib,shutil,subprocess,sys,tempfile,time
+import hashlib,importlib.util,json,os,pathlib,plistlib,re,shutil,stat,subprocess,sys,tempfile,time
 P=pathlib.Path
 def load(name,filename):
     spec=importlib.util.spec_from_file_location(name,P(__file__).with_name(filename));m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m);return m
@@ -42,9 +42,88 @@ def kernel_child_diagnostic(raw):
     row=json.loads(raw,object_pairs_hook=unique)
     flags=("info","pid","parentPid","pgid","uid","start")
     require(type(row) is dict and set(row)=={"stage","childImage","parentImage",*flags} and row["stage"]=="initial-kernel-identity" and all(type(row[k]) is bool for k in flags),"wrong child diagnostic shape")
-    require(row["childImage"] in ("exact","same-root-framework-layout","other","unavailable","not-checked") and row["parentImage"] in ("exact","other","unavailable","not-checked"),"foreign child diagnostic image category")
+    require(row["childImage"] in ("exact","other","unavailable","not-checked") and row["parentImage"] in ("exact","other","unavailable","not-checked"),"foreign child diagnostic image category")
     require(not (all(row[k] for k in flags) and row["childImage"]==row["parentImage"]=="exact"),"diagnostic contradicts exact identity failure")
     return row
+def verify_native_preflight(row,pid,parent,sha):
+    require(type(row) is dict and set(row)=={"pid","ppid","pgid","startSeconds","startMicroseconds","executableExact","fixtureSha256","preflightOnly"},"wrong native fixture preflight fields")
+    require(type(pid) is int and pid>1 and type(parent) is int and parent>1 and all(type(row[k]) is int for k in ("pid","ppid","pgid")) and row["pid"]==row["pgid"]==pid and row["ppid"]==parent and pid!=parent and row["executableExact"] is True and row["preflightOnly"] is True and row["fixtureSha256"]==sha and type(sha) is str and len(sha)==64 and all(c in "0123456789abcdef" for c in sha),"wrong exact fixture preflight identity")
+    require(type(row["startSeconds"]) is str and row["startSeconds"].isdigit() and int(row["startSeconds"])>0 and type(row["startMicroseconds"]) is str and row["startMicroseconds"].isdigit() and 0<=int(row["startMicroseconds"])<1000000,"wrong fixture kernel start")
+
+NATIVE_SOURCE="test/e2e/packaged/signed-macos-agent-fixture.swift"
+NATIVE_HEADER="test/e2e/packaged/signed-macos-diagnostic-identity.h"
+NATIVE_SOURCE_SHA="f1011cf53b31fd63c6e0b821359ce6590f29f80128d6d173ce905b4484527b40"
+NATIVE_HEADER_SHA="9b2f083d9de3955c6068d4a857c0634c4abfb1864a444c72a57be1948e77cb8b"
+def xcode_compiler_path(raw):
+    require(type(raw) is bytes and len(raw)<=1024,"wrong bounded xcrun compiler selection")
+    value=raw.decode("ascii")
+    require(re.fullmatch(r"/Applications/Xcode(?:[_.-][A-Za-z0-9_.-]+)?\.app/Contents/Developer/Toolchains/XcodeDefault\.xctoolchain/usr/bin/swiftc\n",value) is not None,"wrong exact Apple Xcode compiler selection")
+    return P(value.rstrip("\n"))
+def swift_version(raw):
+    require(type(raw) is bytes and 0<len(raw)<=2048,"wrong bounded compiler version")
+    value=raw.decode("ascii").strip()
+    require(re.fullmatch(r"Apple Swift version [0-9]+(?:\.[0-9]+){1,3}[^\r\n]*\nTarget: (?:x86_64|arm64)-apple-macosx[0-9.]+",value) is not None,"wrong exact Apple Swift compiler version")
+    return value
+def file_meta(st):
+    return (st.st_dev,st.st_ino,st.st_mode,st.st_uid,st.st_gid,st.st_nlink,st.st_size,st.st_ctime_ns,st.st_mtime_ns)
+def held_file_digest(path,maximum,root_owned=False):
+    require(path.resolve(strict=True)==path,"aliased exact compiler input")
+    fd=os.open(path,os.O_RDONLY|os.O_NOFOLLOW)
+    try:
+        a=os.fstat(fd)
+        require(stat.S_ISREG(a.st_mode) and 0<a.st_size<=maximum and a.st_nlink>=1 and (not root_owned or a.st_uid==0 and a.st_mode&0o022==0),"wrong exact held compiler input metadata")
+        with os.fdopen(fd,"rb",closefd=False) as contents:digest=hashlib.file_digest(contents,"sha256").hexdigest()
+        require(file_meta(a)==file_meta(os.fstat(fd))==file_meta(path.lstat()),"exact held compiler input changed")
+        return digest,file_meta(a)
+    finally:os.close(fd)
+def scoped_xcode_compiler(selected):
+    canonical=selected.resolve(strict=True)
+    require(canonical.parent==selected.parent and canonical.name in ("swiftc","swift-driver") and canonical.is_file(),"wrong canonical Apple toolchain compiler image")
+    # A standard Apple swiftc symlink may target its sibling swift-driver. Preserve
+    # argv[0] as the reviewed absolute swiftc alias, but execute the exact resolved
+    # binary explicitly. No other alias, Xcode directory symlink or writable chain.
+    xcode=selected.parents[6];require(xcode.parent==P("/Applications"),"wrong exact Xcode bundle")
+    dirs=list(reversed([p for p in selected.parents if p==xcode or xcode in p.parents]))
+    metadata=[]
+    for p in dirs:
+        st=p.lstat()
+        require(p.resolve(strict=True)==p and stat.S_ISDIR(st.st_mode) and st.st_uid==0 and st.st_mode&0o022==0,"untrusted writable Xcode toolchain directory")
+        metadata.append(file_meta(st))
+    selected_stat=selected.lstat()
+    require(selected_stat.st_uid==0 and (stat.S_ISLNK(selected_stat.st_mode) or stat.S_ISREG(selected_stat.st_mode) and selected_stat.st_mode&0o022==0),"untrusted exact Swift compiler alias")
+    digest,meta=held_file_digest(canonical,1024*1024*1024,root_owned=True)
+    require(os.access(canonical,os.X_OK) and not os.access(canonical,os.W_OK),"wrong actual Swift executable permissions")
+    return canonical,digest,(file_meta(selected_stat),tuple(metadata),meta)
+def compile_native_fixture(root,exe,out):
+    src=P(NATIVE_SOURCE).absolute();header=P(NATIVE_HEADER).absolute()
+    expected=(held_file_digest(src,1024*1024),held_file_digest(header,1024*1024))
+    require(expected[0][0]==NATIVE_SOURCE_SHA and expected[1][0]==NATIVE_HEADER_SHA and not exe.exists() and not exe.is_symlink(),"wrong reviewed native fixture source/header")
+    ce={"PATH":"/usr/bin:/bin:/usr/sbin:/sbin","HOME":str(root/"home"),"TMPDIR":str(root/"tmp"),"LC_ALL":"C"}
+    found=b.subprocess_run(["/usr/bin/xcrun","--find","swiftc"],env=ce,timeout=15)
+    require(not found.stderr,"exact Apple xcrun selection refused")
+    selected=xcode_compiler_path(found.stdout)
+    observed=scoped_xcode_compiler(selected);canonical,toolsha,_=observed
+    ce["DEVELOPER_DIR"]=str(selected.parents[4])
+    def invoke(args,timeout):
+        require(scoped_xcode_compiler(selected)==observed,"Swift compiler changed before execution")
+        proc=subprocess.run([str(selected),*map(str,args)],executable=str(canonical),env=ce,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=timeout,check=False)
+        require(scoped_xcode_compiler(selected)==observed,"Swift compiler changed after execution")
+        return proc
+    version_proc=invoke(["--version"],15)
+    require(version_proc.returncode==0 and not version_proc.stderr,"exact Swift compiler version refused")
+    version=swift_version(version_proc.stdout)
+    result=invoke(["-import-objc-header",header,src,"-o",exe],120)
+    require(len(result.stdout)+len(result.stderr)<=1024*1024,"native fixture compiler output overflow")
+    (out/"agent-native-fixture-build.log").write_bytes(result.stdout+result.stderr)
+    require(result.returncode==0 and exe.exists() and not exe.is_symlink(),"exact native synthetic fixture compile refused")
+    exe.chmod(0o700)
+    require(exe.stat().st_uid==os.geteuid() and exe.stat().st_nlink==1 and exe.stat().st_mode&0o777==0o700,"wrong compiled native fixture ownership")
+    native_sha,_=held_file_digest(exe,8*1024*1024)
+    with exe.open("rb") as handle:require(handle.read(4) in (b"\xcf\xfa\xed\xfe",b"\xfe\xed\xfa\xcf"),"compiled fixture is not native Mach-O64")
+    require((held_file_digest(src,1024*1024),held_file_digest(header,1024*1024))==expected and held_file_digest(exe,8*1024*1024)[0]==native_sha,"native fixture compiler inputs/output changed")
+    b.emit(out,"agent-native-fixture-compile.json",{"compilerPath":str(canonical),"compilerInvocation":str(selected),"compilerSha256":toolsha,"compilerVersion":version,"sourceSha256":NATIVE_SOURCE_SHA,"headerSha256":NATIVE_HEADER_SHA,"fixtureSha256":native_sha,"nativeMachO64":True,"baselineAdmission":False})
+    return native_sha
+
 def run():
     require(sys.argv[1:]==[] and os.environ.get("GE_MAC_AGENT_ONLY")=="1","dedicated signed Mac Agent lane required")
     temp,source,out=b.environment(os.environ,"core-open-restart")
@@ -75,9 +154,8 @@ def run():
         setup_git("-C",repo,"init","--initial-branch=main")
         fixture=repo/"fixture.txt";fixture.write_text(f.TRACKED)
         setup_git("-C",repo,"add","--","fixture.txt");setup_git("-C",repo,"commit","-m","Synthetic base fixture")
-        interpreter=P(sys.executable).resolve(strict=True);require(interpreter.is_file() and not interpreter.is_symlink() and os.access(interpreter,os.X_OK),"exact hosted Python interpreter unavailable")
-        exe=root/"bin/codex";source_bytes=P(f.__file__).read_bytes();require(source_bytes.startswith(b"#!/usr/bin/python3 -I\n"),"wrong fixture source header")
-        with exe.open("xb") as out_file:out_file.write(("#!"+str(interpreter)+" -I\n").encode()+source_bytes.split(b"\n",1)[1]);exe.chmod(0o700)
+        exe=root/"bin/codex"
+        native_sha=compile_native_fixture(root,exe,out)
         # Use private env for exact Git oracle; no host user Git configuration.
         before_env=dict(os.environ);os.environ.clear();os.environ.update(env)
         try:
@@ -85,7 +163,18 @@ def run():
             before=f.state(repo);tracked=f.verify_tracked(repo)
         finally:os.environ.clear();os.environ.update(before_env)
         require(before["status"]==before["remote"]=="" and before["branch"]=="main" and before["refs"]=="refs/heads/main "+before["head"],"wrong clean fixture")
-        f.write(root/"agent-seed.json",{"git":before,"trackedSha256":tracked,"fixtureSha256":f.digest(exe)})
+        f.write(root/"agent-seed.json",{"git":before,"trackedSha256":tracked,"fixtureSha256":native_sha})
+        # Closed fixture qualification only; no signed app/provider is launched.
+        preenv={**env,"GE_MAC_AGENT_PREFLIGHT":"1","GE_MAC_AGENT_PREFLIGHT_PARENT":str(os.getpid())}
+        pre=subprocess.Popen([str(exe),"--ge-fixture-preflight"],env=preenv,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.PIPE,start_new_session=True)
+        try: raw,err=pre.communicate(timeout=10)
+        except subprocess.TimeoutExpired:
+            pre.kill();pre.communicate();raise ValueError("exact compiled native preflight timed out")
+        require(pre.returncode==0 and not err and len(raw)<=2048,"native fixture kernel preflight refused")
+        preflight=json.loads(raw)
+        verify_native_preflight(preflight,pre.pid,os.getpid(),native_sha)
+        require(f.digest(exe)==native_sha,"native fixture changed after preflight")
+        b.emit(out,"agent-native-fixture-preflight.json",{**preflight,"sourceSha256":NATIVE_SOURCE_SHA,"headerSha256":NATIVE_HEADER_SHA,"baselineAdmission":False})
         require(not (profile/"sessions").exists() and not (profile/"worktrees").exists(),"preseeded session refused")
         (profile/"settings.json").write_text(json.dumps({"settings":{"recentRepos":[{"name":"FixtureRepo","path":str(repo),"lastOpenedAt":"2000-01-01T00:00:00.000Z"}],"analyticsEnabled":False,"recordReplay":False,"seenAnalyticsNotice":True,"autoCheckUpdates":False,"autoFetch":False,"closeToTray":False,"theme":"light","uiLanguage":"en","defaultAgent":"codex","agentDefaults":{"codex":{"model":f.MODEL,"effort":"low"}},"agentIsolation":"worktree","hideAi":False}}),encoding="utf8")
         require(common.registration(profile,repo,required=True)==str(repo),"wrong isolated fixture registration")
@@ -161,7 +250,7 @@ def run():
             require(type(pid) is int and pid>1 and row["pgid"]==pid and f.argv_mode(row["argv"])==seq,"wrong exact native synthetic journal")
             b.emit(out,f"agent-child-{seq}-journal-categorical.json",{"seq":seq,"parentExact":row["ppid"]==app.pid,"groupExact":row["pgid"]==pid,"cwdExactFixture":True,"argvModeExact":True,"baselineAdmission":False})
             def once(attempt):
-                proc=b.subprocess_run([child_helper,pid,app.pid,interpreter,binary,exe,wt,seq],env=env,timeout=5,check=False)
+                proc=b.subprocess_run([child_helper,pid,app.pid,exe,binary,wt,seq],env=env,timeout=5,check=False)
                 if proc.returncode!=0:
                     report={"seq":seq,"attempt":attempt,"exitCode":proc.returncode,"stderrEmpty":not proc.stderr,"diagnostic":None,"baselineAdmission":False}
                     if proc.returncode==3 and proc.stdout:

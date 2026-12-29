@@ -87,9 +87,43 @@ class Tests(unittest.TestCase):
         with self.assertRaises(ValueError):m.validate_agent_recovery(m.AGENT_RECOVERY+["src/product.ts"])
         workflow=(ROOT/".github/workflows/e2e-regression.yml").read_text()
         self.assertEqual(workflow.count("- {scenario:"),1);self.assertNotIn("glab-darwin",workflow)
+    def test_closed_apple_compiler_selection_and_inputs(self):
+        a=load("e2e-packaged-macos-agent-session")
+        good=b"/Applications/Xcode_26.0.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc\n"
+        self.assertEqual(str(a.xcode_compiler_path(good)),good.decode().strip())
+        self.assertEqual(str(a.xcode_compiler_path(good.replace(b"Xcode_26.0",b"Xcode"))),good.decode().strip().replace("Xcode_26.0","Xcode"))
+        for bad in (good.replace(b"/Applications/",b"/tmp/"),good.replace(b"XcodeDefault",b"Custom"),good.replace(b"swiftc",b"swift"),good+b"extra\n",good.replace(b"/Contents",b"/../Contents")):
+            with self.assertRaises(ValueError):a.xcode_compiler_path(bad)
+        version=b"Apple Swift version 6.2.1 (swiftlang-6.2.1 clang-1700.6.3)\nTarget: x86_64-apple-macosx26.0\n"
+        self.assertIn("Apple Swift version",a.swift_version(version))
+        for bad in (version.replace(b"Apple Swift",b"Swift"),version.replace(b"apple-macosx",b"unknown-linux"),version+b"extra"):
+            with self.assertRaises(ValueError):a.swift_version(bad)
+        self.assertEqual(a.held_file_digest(ROOT/a.NATIVE_SOURCE,1024*1024)[0],a.NATIVE_SOURCE_SHA)
+        self.assertEqual(a.held_file_digest(ROOT/a.NATIVE_HEADER,1024*1024)[0],a.NATIVE_HEADER_SHA)
+        with tempfile.TemporaryDirectory() as td:
+            d=pathlib.Path(td);p=d/"file";p.write_text("synthetic");link=d/"alias";link.symlink_to(p)
+            with self.assertRaises(ValueError):a.held_file_digest(link,1024)
+            with self.assertRaises(ValueError):a.held_file_digest(p,1)
+            p.chmod(0o666)
+            with self.assertRaises(ValueError):a.held_file_digest(p,1024,root_owned=True)
+    def test_compiled_native_fixture_preflight_and_exact_scope(self):
+        agent=load("e2e-packaged-macos-agent-session")
+        row={"pid":42,"ppid":7,"pgid":42,"startSeconds":"1234","startMicroseconds":"3","executableExact":True,"fixtureSha256":"a"*64,"preflightOnly":True}
+        agent.verify_native_preflight(row,42,7,"a"*64)
+        for bad in ({**row,"pid":43},{**row,"ppid":8},{**row,"pgid":7},{**row,"startSeconds":"0"},{**row,"startMicroseconds":"1000000"},{**row,"executableExact":False},{**row,"fixtureSha256":"b"*64},{**row,"preflightOnly":False},{**row,"path":"private"}):
+            with self.assertRaises(ValueError):agent.verify_native_preflight(bad,42,7,"a"*64)
+        m.validate_native_fixture_recovery(m.NATIVE_FIXTURE_RECOVERY)
+        for bad in (m.NATIVE_FIXTURE_RECOVERY[:-1],m.NATIVE_FIXTURE_RECOVERY+["src/product.ts"]):
+            with self.assertRaises(ValueError):m.validate_native_fixture_recovery(bad)
+        src=(ROOT/"test/e2e/packaged/signed-macos-agent-fixture.swift").read_text()
+        self.assertNotIn("URLSession",src);self.assertNotIn("Process()",src)
+        self.assertIn("ge_diagnostic_identity",src);self.assertIn("O_EXCL|O_NOFOLLOW",src)
+        c=(ROOT/"test/e2e/packaged/signed-macos-agent-kernel.c").read_text()
+        self.assertNotIn("same-root-framework-layout",c);self.assertNotIn('"-I"',c)
+        self.assertIn('argv[3],"exec"',c)
     def test_child_failed_identity_diagnostic_closed_categories(self):
         agent=load("e2e-packaged-macos-agent-session")
-        row={"stage":"initial-kernel-identity","info":True,"pid":True,"parentPid":True,"pgid":True,"uid":True,"start":True,"childImage":"same-root-framework-layout","parentImage":"exact"}
+        row={"stage":"initial-kernel-identity","info":True,"pid":True,"parentPid":True,"pgid":True,"uid":True,"start":True,"childImage":"other","parentImage":"exact"}
         self.assertEqual(agent.kernel_child_diagnostic(json.dumps(row).encode()),row)
         for bad in ({**row,"childImage":"exact"},{**row,"childImage":"/private/sensitive/path"},{**row,"parentImage":"same-root-framework-layout"},{**row,"info":1},{**row,"path":"private"}):
             with self.assertRaises(ValueError):agent.kernel_child_diagnostic(json.dumps(bad).encode())
