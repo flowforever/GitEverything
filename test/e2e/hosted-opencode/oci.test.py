@@ -55,6 +55,31 @@ class Tests(unittest.TestCase):
         s={'Uid':'65532 65532 65532 65532','Gid':'65532 65532 65532 65532','Groups':'','NoNewPrivs':'1','Seccomp':'2','NSpid':'123 1',**{k:'0' for k in ('CapInh','CapPrm','CapEff','CapBnd','CapAmb')}};o.validate_status(s)
         for k,v in [('Uid','0 0 0 0'),('Groups','1000'),('CapBnd','1'),('Seccomp','0'),('NoNewPrivs','0'),('NSpid','123')]:
             with self.assertRaises(RuntimeError):o.validate_status({**s,k:v})
+    def test_observed_redundant_primary_group_only_no_additional_membership(self):
+        # Actual #282 bounded inner+outer diagnostic: exact 65532 in all
+        # real/effective/saved/filesystem uid/gid slots and Groups [65532].
+        # Moby 28.0.4 daemon/oci_linux.go adds primary GID itself.
+        # Linux kernel in_group_p/in_egroup_p checks this GID already.
+        base={'Uid':'65532 65532 65532 65532','Gid':'65532 65532 65532 65532','Groups':'65532','NoNewPrivs':'1','Seccomp':'2','NSpid':'1',**{k:'0' for k in ('CapInh','CapPrm','CapEff','CapBnd','CapAmb')}}
+        exact={'uidSlots':[65532]*4,'gidSlots':[65532]*4,'groups':[65532]}
+        self.assertEqual(o.validate_status(base,True),exact)
+        self.assertEqual(o.validate_status({**base,'NSpid':'2810 1'}),exact)
+        for inner in (True,False):
+            valid={**base,'NSpid':'1' if inner else '2810 1'}
+            self.assertEqual(o.validate_status({**valid,'Groups':''},inner),{**exact,'groups':[]})
+            for bad in ('0','1000','65533','65532 0','0 65532','65532 65532','65532 1000','65532 65533','065532','+65532'):
+                with self.subTest(inner=inner,groups=bad),self.assertRaises(RuntimeError):o.validate_status({**valid,'Groups':bad},inner)
+            for key in ('Uid','Gid'):
+                for index in range(4):
+                    slots=['65532']*4;slots[index]='0'
+                    with self.assertRaises(RuntimeError):o.validate_status({**valid,key:' '.join(slots)},inner)
+            for key,value in [('CapEff','1'),('CapBnd','1'),('NoNewPrivs','0'),('Seccomp','0')]:
+                with self.assertRaises(RuntimeError):o.validate_status({**valid,key:value},inner)
+        source=pathlib.Path(o.__file__).read_text()
+        self.assertIn("ready['proof']['identityStatus']==observed['identityStatus']",source)
+        self.assertIn("after==observed",source);self.assertIn("guard(inner_sha)==proof",source)
+        self.assertIn("'identityStatus':identity_status",source)
+        self.assertLess(source.index("ready['proof']['identityStatus']==observed['identityStatus']"),source.index("send(proc,'ACTIVATE"))
     def test_strict_host_scope_denies_before_any_acquisition(self):
         with tempfile.TemporaryDirectory() as name:
             root=pathlib.Path(name);env={'PATH':'/nonexistent','HOME':name,'RUNNER_TEMP':name}
@@ -116,35 +141,10 @@ class Tests(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError,'container'):o.cleanup_all(root,name,None,None,{},None,proc,root)
                 proc.kill.assert_called_once();proc.wait.assert_called_once_with(10);image.assert_called_once_with(root,'ge-opencode-fixture:'+'a'*32,None,{})
             proof=json.loads((root/'cleanup.json').read_text());self.assertEqual(proof['errors'][0]['stage'],'container');self.assertIn({'controllerCliReaped':True},proof['proof'])
-    def test_categorical_identity_fields_only_and_strict_policy_unchanged(self):
-        same={'Uid':'65532 65532 65532 65532','Gid':'65532 65532 65532 65532','Groups':'','NoNewPrivs':'1','Seccomp':'2','NSpid':'1',**{k:'0' for k in ('CapInh','CapPrm','CapEff','CapBnd','CapAmb')}}
-        good=o.identity_diagnostic(same);self.assertEqual(good,{'uidSlots':[65532]*4,'gidSlots':[65532]*4,'groups':[],'uidAllExpected':True,'gidAllExpected':True,'groupsEmpty':True})
-        self.assertEqual(o.validate_identity_diagnostic(good),good);o.validate_status(same,True)
-        for k,v,field,out in [('Uid','65532 0 65532 65532','uidSlots',[65532,0,65532,65532]),('Gid','65532 65532 0 65532','gidSlots',[65532,65532,0,65532]),('Groups','65532','groups',[65532]),('Groups','65532 1000','groups',[65532,1000]),('Groups','bad-SECRET/PATH','groups',None),('Groups','2 '*65,'groups',None),('Uid','0 0 0','uidSlots',None),('Gid','4294967296 0 0 0','gidSlots',None)]:
-            raw={**same,k:v,'Name':'do-not-emit','Token':'SECRET','ResourcePath':'/private'}
-            row=o.validate_identity_diagnostic(o.identity_diagnostic(raw));self.assertEqual(row[field],out)
-            self.assertNotIn('SECRET',json.dumps(row));self.assertNotIn('ResourcePath',json.dumps(row))
-            with self.assertRaises(RuntimeError):o.validate_status(raw,True)
-        for bad in ({**good,'extra':'secret'},{**good,'groups':['65532']},{**good,'groups':[65532]},{**good,'uidSlots':[True]*4},{**good,'gidAllExpected':False}):
-            with self.assertRaises(RuntimeError):o.validate_identity_diagnostic(bad)
-    def test_host_diagnostic_reads_owned_kernel_identity_only(self):
-        host={k:k+':[10]' for k in o.NS};actual={k:k+':[11]' for k in o.NS}
-        raw={'pid':222,'startTicks':'123','namespaces':actual,'hostNamespaces':host,'fields':{'Uid':'65532 65532 65532 65532','Gid':'65532 65532 65532 65532','Groups':'65532'}}
-        with patch.object(o,'command',return_value=json.dumps(raw).encode()) as cmd:
-            result,snapshot=o.observed_identity_diagnostic(pathlib.Path('/tmp'),222,host,'a'*64)
-            self.assertEqual(result['groups'],[65532]);self.assertEqual(snapshot,{'pid':222,'startTicks':'123','namespaces':actual})
-            self.assertEqual(cmd.call_args.args[0][-3:],['identity-diagnostic','222','a'*64])
-        for bad in ({**raw,'pid':223},{**raw,'hostNamespaces':actual},{**raw,'namespaces':host},{**raw,'fields':{**raw['fields'],'environ':'secret'}},{**raw,'startTicks':'bad'}):
-            with patch.object(o,'command',return_value=json.dumps(bad).encode()):
-                with self.assertRaises(RuntimeError):o.observed_identity_diagnostic(pathlib.Path('/tmp'),222,host,'a'*64)
-    def test_diagnostic_only_never_activates_external_binary_and_keeps_strict_guard(self):
+    def test_static_activation_precedes_version_and_no_host_mount(self):
         s=pathlib.Path(o.__file__).read_text()
-        self.assertLess(s.index('live=authenticate_live'),s.index("docker_socket=P("))
-        self.assertLess(s.index('outer,observed=observed_identity_diagnostic'),s.index("send(proc,'DIAGNOSTIC-STOP"))
-        self.assertLess(s.index("uid-gid-diagnostic.json"),s.index("send(proc,'DIAGNOSTIC-STOP"))
-        self.assertNotIn("send(proc,'ACTIVATE",s);self.assertNotIn("probe.run(inner_sha)",s);self.assertNotIn("phase':'isolated-ready'",s)
-        self.assertIn("validate_status(raw,True)",s);self.assertIn("validate_status(status(P('/proc/self/status').read_text()),True)",s)
-        self.assertIn("'--network','none','--read-only','--cap-drop','ALL'",s);self.assertNotIn("'--privileged'",s);self.assertNotIn("'--volume'",s)
-        self.assertIn("cleanup_all(work,container_name,cid,image,labels,observed,proc,evidence)",s)
-
+        self.assertLess(s.index('live=authenticate_live'),s.index("docker_socket=P("));self.assertLess(s.index('observed=observed_kernel'),s.index("send(proc,'ACTIVATE"))
+        self.assertLess(s.index("need(sys.stdin.readline(256).strip()=='ACTIVATE"),s.index('probe.run(inner_sha)'))
+        self.assertIn('after=observed_kernel',s);self.assertIn("'--network','none','--read-only','--cap-drop','ALL'",s);self.assertNotIn("'--privileged'",s);self.assertNotIn("'--volume'",s)
+        self.assertIn("dock(work,'rm','-f',cid",s)
 if __name__=='__main__':unittest.main(verbosity=2)

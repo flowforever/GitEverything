@@ -57,29 +57,17 @@ def validate_mounts(rows,cid):
     need(len({(rows[p]['device'],rows[p]['source']) for p in engine_files})==1,'engine file mount device/source disagreement')
     need(len({rows[p]['device'] for p in ('/','/dev','/proc','/sys','/fixture','/tmp')})==6,'private mount device identity aliased')
     for p in TMPFS:need({'nosuid','nodev','noexec'}.issubset(rows[p]['options']),'unsafe private fixture mount')
-def identity_diagnostic(s):
-    # Read only kernel identity slots. Never serialize any other status field,
-    # malformed raw text, environment, path, token, or arbitrary process data.
-    def numbers(key,limit,exact=None):
-        raw=s.get(key)
-        if not isinstance(raw,str) or len(raw)>768:return None
-        words=raw.split()
-        if len(words)>limit or exact is not None and len(words)!=exact:return None
-        if any(not re.fullmatch(r'[0-9]{1,10}',w) or int(w)>4294967295 for w in words):return None
-        return [int(w) for w in words]
-    uid=numbers('Uid',4,4);gid=numbers('Gid',4,4);groups=numbers('Groups',64)
-    return {'uidSlots':uid,'gidSlots':gid,'groups':groups,'uidAllExpected':uid==[UID]*4,'gidAllExpected':gid==[UID]*4,'groupsEmpty':groups==[]}
-def validate_identity_diagnostic(d):
-    need(isinstance(d,dict) and set(d)=={'uidSlots','gidSlots','groups','uidAllExpected','gidAllExpected','groupsEmpty'},'wrong categorical identity diagnostic')
-    for k,limit,exact in (('uidSlots',4,4),('gidSlots',4,4),('groups',64,None)):
-        v=d[k]
-        need(v is None or isinstance(v,list) and len(v)<=limit and (exact is None or len(v)==exact) and all(type(x)==int and 0<=x<=4294967295 for x in v),'unsafe identity diagnostic field')
-    need(d['uidAllExpected'] is (d['uidSlots']==[UID]*4) and d['gidAllExpected'] is (d['gidSlots']==[UID]*4) and d['groupsEmpty'] is (d['groups']==[]),'identity diagnostic category mismatch')
-    return d
 def validate_status(s,inner=False):
-    need(s['Uid'].split()==[str(UID)]*4 and s['Gid'].split()==[str(UID)]*4 and not s['Groups'].strip(),'nonprivate uid/gid')
+    # Actual #282 inner/host diagnostic: all UID/GID slots 65532 and
+    # Groups [65532] only. Docker 28.0.4 sets AdditionalGids=[GID];
+    # Linux compares fsgid/egid before supplemental groups. Repeating the
+    # same fixed primary GID adds no membership. Reject all extras,
+    # duplicates, foreign IDs or noncanonical tokens; no set-based waiver.
+    uid=s['Uid'].split();gid=s['Gid'].split();groups=s['Groups'].split()
+    need(uid==[str(UID)]*4 and gid==[str(UID)]*4 and groups in ([],[str(UID)]),'nonprivate uid/gid')
     need(all(int(s[k].strip(),16)==0 for k in ('CapInh','CapPrm','CapEff','CapBnd','CapAmb')) and s['NoNewPrivs'].strip()=='1' and s['Seccomp'].strip()=='2','privilege or seccomp boundary absent')
     pid=s['NSpid'].split();need(pid==['1'] if inner else len(pid)==2 and pid[-1]=='1','wrong namespace PID')
+    return {'uidSlots':[int(x) for x in uid],'gidSlots':[int(x) for x in gid],'groups':[int(x) for x in groups]}
 def validate_namespaces(actual,host):
     need(set(actual)==set(host)==set(NS) and all(re.fullmatch(k+r':\[\d+\]',actual[k]) and re.fullmatch(k+r':\[\d+\]',host[k]) and actual[k]!=host[k] for k in NS),'shared/invalid OCI namespace')
 def verify_image(v,base):
@@ -217,19 +205,6 @@ elif mode=="snapshot":
  first=start(base);cg=(base/"cgroup").read_text().strip();assert cg in ("0::/docker/"+cid,"0::/system.slice/docker-"+cid+".scope")
  v={"pid":int(p),"startTicks":first,"namespaces":{k:os.readlink(base/"ns"/k) for k in ("pid","cgroup")}}
  assert start(base)==first
-elif mode=="identity-diagnostic":
- cid=sys.argv[3];assert len(sys.argv)==4 and re.fullmatch("[a-f0-9]{64}",cid)
- first=start(base);cg=(base/"cgroup").read_text().strip();assert cg in ("0::/docker/"+cid,"0::/system.slice/docker-"+cid+".scope")
- root=base/"root";exe=(base/"exe").stat();py=(root/"usr/local/bin/python3.12").stat();assert (exe.st_dev,exe.st_ino)==(py.st_dev,py.st_ino)
- raw=(base/"status").read_text();assert len(raw)<=65536
- fields={}
- for line in raw.splitlines():
-  key,sep,value=line.partition(":")
-  if sep and key in ("Uid","Gid","Groups"):
-   assert key not in fields
-   fields[key]=value if len(value)<=768 and re.fullmatch(r"[0-9\s]*",value) else None
- v={"pid":int(p),"startTicks":first,"namespaces":{k:os.readlink(base/"ns"/k) for k in ("cgroup","ipc","mnt","net","pid","uts")},"hostNamespaces":{k:os.readlink(P/"1"/"ns"/k) for k in ("cgroup","ipc","mnt","net","pid","uts")},"fields":fields}
- assert start(base)==first and (base/"cgroup").read_text().strip()==cg
 elif mode=="observe":
  cid=sys.argv[3];assert re.fullmatch("[a-f0-9]{64}",cid);first=start(base)
  root=base/"root";exe=(base/"exe").stat();py=(root/"usr/local/bin/python3.12").stat();assert (exe.st_dev,exe.st_ino)==(py.st_dev,py.st_ino)
@@ -253,17 +228,10 @@ else:
  v={"pid":int(p),"startTicks":ticks,"pidNamespace":pidns,"cgroupNamespace":cgroupns,"containerId":cid,"exactPidAbsent":True,"namespaceDescendantCount":0}
 print(json.dumps(v))
 '''
-def observed_identity_diagnostic(work,pid,host,cid):
-    need(type(pid)==int and pid>1 and re.fullmatch(r'[a-f0-9]{64}',cid),'invalid diagnostic OCI identity')
-    v=read_json(command(['/usr/bin/sudo','-n','/usr/bin/env','-i','PATH=/usr/bin:/bin','/usr/bin/python3','-I','-S','-B','-c',OBSERVER,'identity-diagnostic',str(pid),cid],work,30))
-    need(set(v)=={'pid','startTicks','namespaces','hostNamespaces','fields'} and v['pid']==pid and isinstance(v['startTicks'],str) and re.fullmatch(r'[0-9]+',v['startTicks']) and v['hostNamespaces']==host,'wrong exact host identity diagnostic owner')
-    validate_namespaces(v['namespaces'],host)
-    need(isinstance(v['fields'],dict) and set(v['fields'])<= {'Uid','Gid','Groups'},'foreign diagnostic status fields')
-    return validate_identity_diagnostic(identity_diagnostic(v['fields'])),{'pid':pid,'startTicks':v['startTicks'],'namespaces':v['namespaces']}
 def observed_kernel(work,pid,host,cid,witness,wsha):
     need(type(pid)==int and pid>1,'invalid running container PID')
     v=read_json(command(['/usr/bin/sudo','-n','/usr/bin/env','-i','PATH=/usr/bin:/bin','/usr/bin/python3','-I','-S','-B','-c',OBSERVER,'observe',str(pid),cid],work,60))
-    need(v['hostNamespaces']==host,'actual host namespace witness changed');validate_namespaces(v['namespaces'],host);validate_status(status(v['status']));validate_mounts(mount_rows(v['mountinfo']),cid)
+    need(v['hostNamespaces']==host,'actual host namespace witness changed');validate_namespaces(v['namespaces'],host);identity_status=validate_status(status(v['status']));validate_mounts(mount_rows(v['mountinfo']),cid)
     need(v['cgroup'].strip() in ('0::/docker/'+cid,'0::/system.slice/docker-'+cid+'.scope'),'wrong actual CID-bound cgroup')
     need(v['environmentExact'] is True,'actual controller environment not exact')
     files=v['files'];need(all(files['fixture-bin/opencode'][k]==val for k,val in witness['executable'].items()) and files['fixture-bin/opencode']['gid']==UID,'actual rootfs executable differs')
@@ -272,7 +240,7 @@ def observed_kernel(work,pid,host,cid,witness,wsha):
     need(v['exe']=='/usr/local/bin/python3.12' and v['pid']==pid,'unexpected controller kernel executable')
     need([line.split(':',1)[0].strip() for line in v['interfaces'].splitlines()[2:] if ':' in line]==['lo'] and not v['routes'].splitlines()[1:] and all(x.split()[-1]=='lo' for x in v['ipv6'].splitlines()),'foreign OCI network interface/route')
     need(set(v['fds'])=={'0','1','2'} and all(re.fullmatch(r'pipe:\[\d+\]',x) for x in v['fds'].values()),'unexpected controller inherited FD')
-    return {'pid':pid,'startTicks':v['startTicks'],'namespaces':v['namespaces'],'mounts':mount_rows(v['mountinfo']),'uid':UID,'onlyPrivatePipes':True,'onlyLoopback':True,'noNewPrivs':True,'seccomp':True,'exe':v['exe'],'files':files,'cgroup':v['cgroup'].strip()}
+    return {'pid':pid,'startTicks':v['startTicks'],'namespaces':v['namespaces'],'mounts':mount_rows(v['mountinfo']),'uid':UID,'identityStatus':identity_status,'onlyPrivatePipes':True,'onlyLoopback':True,'noNewPrivs':True,'seccomp':True,'exe':v['exe'],'files':files,'cgroup':v['cgroup'].strip()}
 def observe_cleanup_snapshot(work,pid,cid):
     need(type(pid)==int and pid>1,'invalid retiring OCI PID')
     return read_json(command(['/usr/bin/sudo','-n','/usr/bin/env','-i','PATH=/usr/bin:/bin','/usr/bin/python3','-I','-S','-B','-c',OBSERVER,'snapshot',str(pid),cid],work,20))
@@ -326,22 +294,27 @@ def run_hosted():
             before=inspect(work,'container',cid);validate_inspect(before,image,wsha,labels);need(before['State']['Status']=='created','container unexpectedly started')
             with (work/'controller.stderr').open('xb') as err:
                 proc=subprocess.Popen(docker_cmd(work,'start','-ai',cid),env=host_env(work),cwd=work,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=err)
-                ready=read_message(proc,45)
-                need(set(ready)=={'phase','witnessSha','namespaces','identity'} and ready['phase']=='identity-diagnostic' and ready['witnessSha']==wsha,'wrong controller diagnostic proof')
-                inner=validate_identity_diagnostic(ready['identity'])
-                running=inspect(work,'container',cid);validate_inspect(running,image,wsha,labels);need(running['State']['Running'] is True,'diagnostic controller not running')
-                outer,observed=observed_identity_diagnostic(work,running['State']['Pid'],host,cid)
-                need(ready['namespaces']==observed['namespaces'],'diagnostic inner/outer namespace mismatch')
-                running2=inspect(work,'container',cid);validate_inspect(running2,image,wsha,labels)
-                need(running2['State']['Running'] is True and running2['State']['Pid']==observed['pid'],'diagnostic controller identity changed')
-                (evidence/'uid-gid-diagnostic.json').write_text(json.dumps({'schemaVersion':1,'inner':inner,'outer':outer,'sameIdentitySlots':inner==outer,'diagnosticOnly':True,'originalPolicyUnchanged':True,'productionAuthority':False,'providerExecuted':False},sort_keys=True))
-                # Diagnostic-only exact revision: there is deliberately no
-                # activation path, even if both identity observations pass.
-                send(proc,'DIAGNOSTIC-STOP '+wsha)
-                need(proc.wait(20)!=0,'diagnostic controller unexpected success')
-                raise RuntimeError('diagnostic-only identity receipt; OpenCode not launched')
+                ready=read_message(proc,45);need(ready.get('phase')=='isolated-ready' and ready.get('witnessSha')==wsha,'wrong controller prelaunch proof')
+                running=inspect(work,'container',cid);validate_inspect(running,image,wsha,labels);need(running['State']['Running'] is True,'controller not running')
+                observed=observed_kernel(work,running['State']['Pid'],host,cid,witness,wsha);need(ready['namespaces']==observed['namespaces'] and ready['proof']['containerId']==cid and ready['proof']['identityStatus']==observed['identityStatus'],'inner/outer namespace mismatch')
+                (evidence/'prelaunch.json').write_text(json.dumps({'inner':ready,'outer':observed,'baseManifest':BASE_REF,'baseConfig':BASE_ID,'fixtureImage':image,'witness':witness},sort_keys=True))
+                send(proc,'ACTIVATE '+wsha)
+                result=read_message(proc,420);need(result.get('phase')=='result' and result['probe']['success'] is True and result['probe']['providerInteropVerified'] is False and result['probe']['productionAuthority'] is False,'incomplete actual OpenCode result')
+                # Controller stays alive waiting for EOF/ack, inspect again. Inner
+                # proof independently checks every prelaunch/recheck/postrun.
+                running2=inspect(work,'container',cid);validate_inspect(running2,image,wsha,labels);need(running2['State']['Running'] is True and running2['State']['Pid']==observed['pid'],'controller identity changed')
+                # Final controller keeps only private control pipe; repeat actual host kernel proof.
+                after=observed_kernel(work,running2['State']['Pid'],host,cid,witness,wsha);need(after==observed and result['namespaces']==observed['namespaces'],'postrun isolation or process identity changed')
+                (evidence/'postrun.json').write_text(json.dumps(after,sort_keys=True))
+                send(proc,'FINISH '+wsha);need(proc.wait(20)==0,'controller failure')
+                final=inspect(work,'container',cid);need(final['State']['ExitCode']==0 and final['State']['Running'] is False and final['State']['Pid']==0,'container not retired')
+                terminal={'containerId':cid,'exitCode':0,'noProductionAuthority':True}
+            need(digest(work/'archive.tgz')==probe.ASSET_SHA and digest(ctx/'opencode')==original['sha256'],'outer release executable changed')
+            for f in ('release.json','tag.json'):shutil.copyfile(work/f,evidence/f)
         finally:
             cleanup_all(work,container_name,cid,image,labels,observed,proc,evidence)
+        (evidence/'terminal.json').write_text(json.dumps({**terminal,'containerRemoved':True,'fixtureImageRemoved':True},sort_keys=True))
+        (evidence/'probe-result.json').write_text(json.dumps(result['probe'],sort_keys=True))
 def elf_closure(binary):
     # Static readelf only inside proven container. Never use ldd or execute
     # the downloaded ELF until the external kernel activation has arrived.
@@ -385,7 +358,7 @@ def inside(wsha):
     def guard(expected,owned=None):
         need(expected==inner_sha and digest(witness)==inner_sha and digest(origin)==wsha and digest(HERE/'oci.py')==w['controllerSha256'] and digest(HERE/'probe.py')==w['probeSha256'],'immutable controller or witness changed')
         need(probe.identity(probe.BINARY)==actual and os.getpid()==1 and os.getuid()==UID and os.getgid()==UID and namespaces()==initial,'wrong actual OCI identity')
-        validate_namespaces(initial,host);validate_status(status(P('/proc/self/status').read_text()),True)
+        validate_namespaces(initial,host);identity_status=validate_status(status(P('/proc/self/status').read_text()),True)
         need({int(x.name) for x in P('/proc').iterdir() if x.name.isdigit()}=={1},'foreign PID visible')
         rows=mount_rows(P('/proc/self/mountinfo').read_text());cid=mount_cid(rows);validate_mounts(rows,cid)
         need(set(os.environ)=={'PATH','LANG','PWD'} and os.environ['PATH']=='/usr/bin:/bin' and os.environ['LANG']=='C.UTF-8' and os.environ['PWD']=='/fixture' and os.getcwd()=='/fixture','foreign environment/cwd')
@@ -396,20 +369,15 @@ def inside(wsha):
             except FileNotFoundError:pass
         need(set(fds)=={'0','1','2'}|set(owned or {}) and all(re.fullmatch(r'pipe:\[\d+\]',fds[k]) for k in ('0','1','2')) and all(fds[k]==v for k,v in (owned or {}).items()),'foreign inherited descriptor')
         net=probe.network_guard(host['net'])
-        return {'namespaces':initial,'outerNamespaces':host,'containerId':cid,'mounts':rows,'network':net,'uid':UID,'exe':actual}
+        return {'namespaces':initial,'outerNamespaces':host,'containerId':cid,'mounts':rows,'network':net,'uid':UID,'identityStatus':identity_status,'exe':actual}
     probe.mount_guard=guard
-    # Preserve every original guard; the diagnostic-only revision stops
-    # before launching any external ELF or accepting any activation command.
-    need(probe.identity(probe.BINARY)==actual and os.getpid()==1 and os.getuid()==UID and os.getgid()==UID and namespaces()==initial,'wrong actual OCI identity')
-    validate_namespaces(initial,host)
-    raw=status(P('/proc/self/status').read_text())
-    diagnostic=validate_identity_diagnostic(identity_diagnostic(raw))
-    emit({'phase':'identity-diagnostic','witnessSha':wsha,'namespaces':initial,'identity':diagnostic})
-    need(sys.stdin.readline(256).strip()=='DIAGNOSTIC-STOP '+wsha,'missing diagnostic-only stop acknowledgment')
-    # Unchanged policy applied to the same kernel status and checked again.
-    need(identity_diagnostic(status(P('/proc/self/status').read_text()))==diagnostic,'identity changed during diagnostic')
-    validate_status(raw,True)
-    raise RuntimeError('diagnostic-only identity receipt; OpenCode not launched')
+    proof=guard(inner_sha);closure=elf_closure(probe.BINARY);need(guard(inner_sha)==proof and not list(probe.ROOT.iterdir()),'fixture not empty or isolation changed')
+    emit({'phase':'isolated-ready','witnessSha':wsha,'namespaces':initial,'proof':proof,'elfClosure':closure})
+    need(sys.stdin.readline(256).strip()=='ACTIVATE '+wsha,'missing external kernel activation')
+    probe.run(inner_sha)
+    result=read_json((probe.ROOT/'probe-result.json').read_bytes());need(result['success'] is True and guard(inner_sha)==proof,'postrun isolation changed')
+    emit({'phase':'result','probe':result,'namespaces':initial})
+    need(sys.stdin.readline(256).strip()=='FINISH '+wsha,'missing external cleanup acknowledgment')
 if __name__=='__main__':
     if len(sys.argv)==3 and sys.argv[1]=='--inside':inside(sys.argv[2])
     else:need(sys.argv[1:]==['--hosted'],'exact OCI route only');run_hosted()

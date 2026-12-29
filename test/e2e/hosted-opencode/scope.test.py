@@ -34,7 +34,7 @@ class ScopeTests(unittest.TestCase):
             b=copy.deepcopy(d);mutate(b)
             with self.assertRaises(RuntimeError):s.validate_hosted(e,b,HEAD)
     def test_exact_actual_source_and_reviewed_file_roster(self):
-        r=s.verify_source();self.assertEqual(r['base'],s.BASE);self.assertEqual(r['inertTree'],s.INERT_TREE);self.assertFalse(r['productionAuthority']);self.assertTrue(r['activation'])
+        r=s.verify_source();self.assertEqual(r['base'],s.BASE);self.assertEqual(r['inertTree'],s.INERT_TREE);self.assertFalse(r['productionAuthority']);self.assertTrue(r['activation']);self.assertFalse(r['diagnosticOnly']);self.assertEqual(r['priorDiagnostic'],s.REVIEWED_DIAGNOSTIC)
     def test_source_guard_rejects_extra_parent_and_changes(self):
         actual=s.parents
         with patch.object(s,'parents',side_effect=lambda rev:[s.BASE,s.BASE] if rev=='x' else ([s.BASE,s.BASE] if rev==s.git('rev-parse','HEAD') else actual(rev))):
@@ -52,8 +52,11 @@ class ScopeTests(unittest.TestCase):
             if k in regular:
                 line=[x for x in v.splitlines() if x.startswith('    if: ')][0];self.assertIn(s.BASE_CONDITION,line);self.assertEqual(new_jobs[k],v.replace(line,line+s.EXCLUSION,1))
             else:self.assertEqual(new_jobs[k],v)
+        prior_live=s.git_raw('show',s.REVIEWED_OCI+':'+s.WORKFLOW)
+        self.assertEqual(prior_live.count(b'fetch-depth: 7'),1)
+        self.assertEqual(new,prior_live.replace(b'fetch-depth: 7',b'fetch-depth: 9'))
         job=new_jobs[s.JOB];self.assertIn("github.event_name == 'workflow_dispatch'",job);self.assertIn("github.ref == '"+s.REF+"'",job);self.assertIn("inputs.profile == 'refactor-baseline'",job)
-        self.assertIn('runs-on: ubuntu-24.04',job);self.assertIn('Diagnostic-only exact owned OCI UID GID and groups (no OpenCode launch)',job);self.assertIn('fetch-depth: 8',job);self.assertIn('persist-credentials: false',job);self.assertIn('/usr/bin/python3 -I -S -B test/e2e/hosted-opencode/scope.py',job);self.assertIn('/usr/bin/python3 -I -S -B test/e2e/hosted-opencode/oci.py --hosted',job)
+        self.assertIn('runs-on: ubuntu-24.04',job);self.assertIn('Actual immutable official OpenCode in isolated OCI with private loopback mock',job);self.assertIn('fetch-depth: 9',job);self.assertIn('persist-credentials: false',job);self.assertIn('/usr/bin/python3 -I -S -B test/e2e/hosted-opencode/scope.py',job);self.assertIn('/usr/bin/python3 -I -S -B test/e2e/hosted-opencode/oci.py --hosted',job)
         self.assertEqual(job.count('uses:'),2);self.assertNotIn('secrets.',job);self.assertNotIn('cargo ',job);self.assertNotIn('pnpm ',job);self.assertNotIn('apt-get',job);self.assertNotIn('tauri',job);self.assertNotIn('needs:',job);self.assertEqual(job.count('if: always()'),1);self.assertIn("steps.opencode_oci.outcome == 'success'",job);self.assertLess(job.index('scope.py --oci-preflight'),job.index('oci.py --hosted'));self.assertNotIn('bubblewrap.py --install',job);self.assertNotIn('run-hosted.sh',job)
     def test_exact_outer_bash_startup_environment_and_actual_bash_env_negative(self):
         job=job_parts(s.git_raw('show','HEAD:'+s.WORKFLOW))[1][s.JOB]
