@@ -92,6 +92,7 @@ class Tests(unittest.TestCase):
                 for k,v in attrs.items():stack.enter_context(mock.patch.object(p,k,v))
                 stack.enter_context(mock.patch.object(p,"focused_filter_census",return_value={"exactFocusedCount":1,"nodes":[],"textNodes":[],"readOnly":True}))
                 stack.enter_context(mock.patch.object(p,"exact_filter_readback",return_value=True))
+                stack.enter_context(mock.patch.object(p,"exact_focused_filter_readback",return_value=True))
                 stack.enter_context(mock.patch.object(p,"exact_singleton_option",return_value={"visibleOptions":1,"exactExpectedOptions":1,"readOnly":True}))
                 stack.enter_context(mock.patch.object(p.subprocess,"Popen",return_value=proc));stack.enter_context(mock.patch.object(p.subprocess,"run",return_value=mock.Mock(returncode=0)));stack.enter_context(mock.patch.object(p.time,"sleep",return_value=None));stack.enter_context(mock.patch.dict(os.environ,{},clear=False))
                 return life,driver,core
@@ -140,6 +141,36 @@ class Tests(unittest.TestCase):
             with self.assertRaises(ValueError):p.exact_filter_readback({**census,"textNodes":[{**row,k:v}]})
         for x in ({**census,"textNodes":[]},{**census,"nodes":census["nodes"]*2},{**census,"readOnly":False}):
             with self.assertRaises(ValueError):p.exact_filter_readback(x)
+    def test_source_registered_second_focus_requires_exact_prior_and_native_focus(self):
+        import tempfile,json
+        from unittest.mock import Mock,patch
+        row={"role":"combo box","exactName":True,"editable":True,"enabled":True,"sensitive":True,"visible":True,"showing":True,"webkit":True,"declaredCombo":True,"inputTag":True,"focused":False,"textClass":"expected"}
+        before={"exactFocusedCount":0,"readOnly":True,"nodes":[{**row,"textClass":"unavailable-or-empty"}],"textNodes":[row]}
+        after={**before,"exactFocusedCount":1,"nodes":[{**before["nodes"][0],"focused":True}],"textNodes":[{**row,"focused":True}]}
+        self.assertTrue(p.exact_focused_filter_readback(after))
+        for bad in (before,{**after,"exactFocusedCount":2},{**after,"textNodes":[{**after["textNodes"][0],"textClass":"other"}]},{**after,"nodes":[{**after["nodes"][0],"focused":False}]}):
+            with self.assertRaises(ValueError):p.exact_focused_filter_readback(bad)
+        with tempfile.TemporaryDirectory() as td:
+            profile=P(td).resolve();settings=profile/"settings.json";settings.write_text(json.dumps({"settings":{}}))
+            def attempt(censuses,ok,action):
+                ui=Mock();core=Mock();core.ENTRY=set();d=Mock();receipt={}
+                with patch.object(p,"focused_filter_census",side_effect=censuses):
+                    if ok:self.assertEqual(p.reacquire_repository_filter(ui,core,d,profile,receipt),after)
+                    else:
+                        with self.assertRaises(ValueError):p.reacquire_repository_filter(ui,core,d,profile,receipt)
+                self.assertEqual(receipt["focusReacquire"]["actionSent"],action)
+                if action:d.keys.assert_called_once_with("ctrl+f");ui.expect_repositories_surface.assert_called_once()
+                else:d.keys.assert_not_called()
+            attempt([before,after],True,True)
+            attempt([before,before],False,True)
+            attempt([{**before,"textNodes":[{**row,"textClass":"other"}]}],False,False)
+            settings.write_text(json.dumps({"settings":{"hotkeys":{"focus-filter":"alt+f"}}}))
+            attempt([],False,False)
+            settings.write_text(json.dumps({"settings":{"hotkeys":{}}}));self.assertTrue(p.default_filter_shortcut(profile))
+        source=P(p.__file__).read_text()
+        self.assertEqual(source.count('d.keys("ctrl+f")'),1)
+        self.assertIn('receipt["before"]=reacquire_repository_filter',source)
+        self.assertIn('exact_focused_filter_readback(receipt["afterSelect"])',source)
     def test_exact_singleton_option_requires_same_owned_identity(self):
         from types import SimpleNamespace
         from unittest.mock import Mock

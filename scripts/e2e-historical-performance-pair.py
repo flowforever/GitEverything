@@ -55,6 +55,33 @@ def exact_filter_readback(census):
         need(row.get("role")=="combo box" and all(row.get(k) is True for k in required) and type(row.get("focused")) is bool,"foreign or unsupported readback combo")
     need(values[0].get("textClass")=="expected","wrong exact native filter value")
     return True
+def exact_focused_filter_readback(census):
+    need(exact_filter_readback(census) and census.get("exactFocusedCount")==1 and all(row.get("focused") is True for row in (census["nodes"][0],census["textNodes"][0])),"exact owned focused filter readback unavailable")
+    return True
+def default_filter_shortcut(profile):
+    file=profile/"settings.json"
+    need(file.resolve(strict=True)==file and file.is_file() and not file.is_symlink() and file.stat().st_nlink==1 and 0<file.stat().st_size<=1024*1024,"wrong isolated shortcut settings")
+    settings=json.loads(file.read_bytes()).get("settings")
+    need(type(settings) is dict and ("hotkeys" not in settings or settings["hotkeys"]=={}),"private hotkey overrides prohibit default Ctrl+F")
+    return True
+def reacquire_repository_filter(ui,core,d,profile,receipt):
+    # Both exact immutable release sources register focus-filter -> input.focus()
+    # and default mod+f; on the proved Linux Repositories surface use the existing
+    # user-facing Ctrl+F action ONCE instead of a second failed native click.
+    # Never type if the OS still cannot prove unique owned focus and prior value.
+    prior=REPO_NAMES[-1];roles=core.ENTRY|{"combo box"};label="Filter repositories"
+    proof={"method":"source-registered-focus-filter-ctrl+f","defaultBindingVerified":False,"actionSent":False,"prior":None,"focusedPrior":None}
+    receipt["focusReacquire"]=proof
+    need(default_filter_shortcut(profile),"wrong exact default focus binding");proof["defaultBindingVerified"]=True
+    ui.expect_repositories_surface()
+    ui.control(label,roles,positive=("EDITABLE","ENABLED","SENSITIVE"),value=prior)
+    first=focused_filter_census(ui,core,prior);exact_filter_readback(first);proof["prior"]=first
+    d.verify()
+    proof["actionSent"]=True;d.keys("ctrl+f")
+    ui.control(label,roles,positive=("EDITABLE","FOCUSED","ENABLED","SENSITIVE"),value=prior)
+    focused=focused_filter_census(ui,core,prior);exact_focused_filter_readback(focused);proof["focusedPrior"]=focused
+    d.verify()
+    return focused
 def exact_singleton_option(ui,core,area,expected):
     # Bound all visible source-declared options under the actual unique
     # Repositories listbox. Reject duplicates or other synthetic options;
@@ -253,14 +280,22 @@ def run_sample(root,version,app,package_sha,number,baseline,ticks,page,driver,ad
             receipt={"method":"one-exact-native-x11-keysym-sequence","sourceRelease":RELEASE_SOURCE[version],
                 "expectedFixture":text,"before":None,"afterSelect":None,"after":None,"typedOnce":False,"readbackPassed":False}
             try:
-                ui.control("Filter repositories",core.ENTRY|{"combo box"},click=True,positive=("EDITABLE","ENABLED","SENSITIVE"))
-                ui.control("Filter repositories",core.ENTRY|{"combo box"},positive=("EDITABLE","FOCUSED"))
-                receipt["before"]=focused_filter_census(ui,core,text)
-                need(receipt["before"]["exactFocusedCount"]==1,"exact editable input census is ambiguous")
+                if text==REPO_NAMES[-1]:
+                    ui.control("Filter repositories",core.ENTRY|{"combo box"},click=True,positive=("EDITABLE","ENABLED","SENSITIVE"))
+                    ui.control("Filter repositories",core.ENTRY|{"combo box"},positive=("EDITABLE","FOCUSED"))
+                    receipt["before"]=focused_filter_census(ui,core,text)
+                    need(receipt["before"]["exactFocusedCount"]==1,"exact editable input census is ambiguous")
+                else:
+                    need(text=="FixtureRepo","wrong second synthetic search")
+                    receipt["before"]=reacquire_repository_filter(ui,core,d,profile,receipt)
                 d.keys("ctrl+a")
                 ui.control("Filter repositories",core.ENTRY|{"combo box"},positive=("EDITABLE","FOCUSED"))
-                receipt["afterSelect"]=focused_filter_census(ui,core,text)
-                need(receipt["afterSelect"]["exactFocusedCount"]==1,"focused filter changed before key sequence")
+                if text==REPO_NAMES[-1]:
+                    receipt["afterSelect"]=focused_filter_census(ui,core,text)
+                    need(receipt["afterSelect"]["exactFocusedCount"]==1,"focused filter changed before key sequence")
+                else:
+                    receipt["afterSelect"]=focused_filter_census(ui,core,REPO_NAMES[-1])
+                    exact_focused_filter_readback(receipt["afterSelect"])
                 receipt["typedOnce"]=True
                 d.keys(*keys)
                 ui.control("Filter repositories",core.ENTRY|{"combo box"},positive=("EDITABLE","ENABLED","SENSITIVE"),value=text)
