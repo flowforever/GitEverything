@@ -1,0 +1,168 @@
+{
+  "schemaVersion": 1,
+  "repository": "flowforever/GitEverything",
+  "repositoryId": 1460836179,
+  "baseline": {
+    "sha": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+    "tree": "bdaa0a50a89c8b4f76e02c0655bef056438c1043"
+  },
+  "policy": "native-frozen-sec001-linux-v1",
+  "canonicalNativeDenominator": 96,
+  "canonicalAdmissionChanged": false,
+  "caseAdmitted": false,
+  "eligible": [
+    {
+      "caseId": "GE-SEC-001",
+      "layer": "native",
+      "platform": "linux",
+      "scenarios": [
+        "linux/snapshot",
+        "linux/symlink",
+        "linux/clipboard",
+        "linux/account",
+        "linux/metadata"
+      ]
+    }
+  ],
+  "requiredCategories": [
+    "path-traversal",
+    "symlink-refusal",
+    "cross-account",
+    "cross-repository",
+    "cross-host",
+    "stale-revision",
+    "hostile-mr-repo-text",
+    "no-unauthorized-write"
+  ],
+  "encodedMetadataAuthorityObservedOnly": true,
+  "rawScenarios": {
+    "linux/snapshot": {
+      "runId": 52461213137,
+      "runAttempt": 1,
+      "jobId": 162290458434,
+      "artifactId": 18120106422,
+      "size": 82394,
+      "sha256": "2674bafff81def82c4211d59e6a2522dd7a2970632f4cef9e8cc2052c3c689fa",
+      "sourceSha": "00a3bd801ed58c95c38cb5b9dd83d64d073a4006",
+      "sourceTree": "b1d145ce379e07be5705b83dee83af36857dfd08"
+    },
+    "linux/symlink": {
+      "runId": 52445287496,
+      "runAttempt": 1,
+      "jobId": 162238174117,
+      "artifactId": 18113102088,
+      "size": 411178,
+      "sha256": "66985e9909d3df6efc5d9edd9bb0f13151dcec2bd08d0ffb4fb750ce98944f16",
+      "sourceSha": "8293521f41191dad54faecc152bf8aa1d4967093",
+      "sourceTree": "61ed97825fc8ce1e0a90ad80a434b1101210e5f9"
+    },
+    "linux/clipboard": {
+      "runId": 52445287496,
+      "runAttempt": 1,
+      "jobId": 162238174183,
+      "artifactId": 18112044085,
+      "size": 215658,
+      "sha256": "f3285aac70c2fd8c5bdb3c718a1271a46bacf57d86fd259446a540180e15ce8d",
+      "sourceSha": "8293521f41191dad54faecc152bf8aa1d4967093",
+      "sourceTree": "61ed97825fc8ce1e0a90ad80a434b1101210e5f9"
+    },
+    "linux/account": {
+      "runId": 52467247877,
+      "runAttempt": 1,
+      "jobId": 162310292841,
+      "artifactId": 18122421457,
+      "size": 90332,
+      "sha256": "072997d4a0e6dc738e1e77093c1d70f2bb8f657748f37b7a5094c70fdeb8a0d7",
+      "sourceSha": "daa9a81ae704f0580e3c2aa00e1b02854b38ad75",
+      "sourceTree": "40219a3a884104c1cc84415fd47c71d4b2922151"
+    },
+    "linux/metadata": {
+      "runId": 52467247877,
+      "runAttempt": 1,
+      "jobId": 162310292867,
+      "artifactId": 18121868968,
+      "size": 133793,
+      "sha256": "9f8e708f21a7f6250caed9779c9dbe8883fb6af9ab8ded5dd53c41e4d68e99f1",
+      "sourceSha": "daa9a81ae704f0580e3c2aa00e1b02854b38ad75",
+      "sourceTree": "40219a3a884104c1cc84415fd47c71d4b2922151"
+    }
+  },
+  "rawProducer": {
+    "artifact": {
+      "artifactId": 17968088513,
+      "metadataSize": 31388175,
+      "name": "e2e-native-linux-build-shadow-52089505285-attempt-1",
+      "sha256": "c40f2b440d369fcffeba85e34cc214976c5f8345c9eaff2916678048671d74b9"
+    },
+    "binarySha256": "70541d7ff8c40bed9642b51774f4081c245ade5788bb10bb95daddcec2853779",
+    "context": {
+      "attempt": 1,
+      "head": "b2a6be1cf1b495a7c156af8b8f8893f53fba989b",
+      "run": 52089505285,
+      "source": "d0ae9725ba0f52e87448aaf6f60fdad9a0ff572a"
+    },
+    "driverSha256": "1a8a17d58e5bfa6652a234ec1e16e0f7f2e7031e6b6285daa589e5c733f743c5",
+    "job": {
+      "conclusion": "success",
+      "durationSeconds": 801.0,
+      "end": "2026-12-27T09:57:02Z",
+      "jobId": 161064704460,
+      "name": "Native Linux shadow build (not baseline admission)",
+      "start": "2026-12-27T09:43:41Z"
+    },
+    "manifestSha256": "060de4ed80b72c3a0c4474f5f3d48e0087d02aa04975cb8bffb522aae4a45131",
+    "tree": "090214a979472d9041f135bff4e88ebe3e944c11"
+  },
+  "assertionSourceBlobs": {
+    "8293521f41191dad54faecc152bf8aa1d4967093": {
+      "scripts/e2e-native-security-preview.mjs": "51b81820d908e0bb68dc7da9c947325a8fe6739d",
+      "scripts/e2e-native-forge-security-clipboard.mjs": "794fa082081eb6638f6a07c745873c70a1efc098",
+      "scripts/e2e-native-linux.mjs": "8a345d137069dc744803e4e15c2620410e0f02eb",
+      "scripts/e2e-native-forge-gui.mjs": "1b301fe09afc93e93d9e6f877681107221ebdb07",
+      ".github/workflows/e2e-regression.yml": "2249ded0a12d99dcc2d4ea11f787c5634d1a9efd"
+    },
+    "00a3bd801ed58c95c38cb5b9dd83d64d073a4006": {
+      "scripts/e2e-native-forge-snapshot-security.mjs": "86c148016cb152a9f2d8a62608f73ad94549081a",
+      "scripts/e2e-native-forge-gui.mjs": "746fbc3904d9d5a310e657230fd3abf6dfb08d56",
+      "scripts/e2e-native-network-namespace.py": "014f0d7829abff2bfc65a0af04716a78db4f7f3c",
+      ".github/workflows/e2e-regression.yml": "936b10fd803a0c4393f6b106246b08d4efd62e44"
+    },
+    "daa9a81ae704f0580e3c2aa00e1b02854b38ad75": {
+      "scripts/e2e-native-forge-security-content.mjs": "df9587a38c107d452ead5ce08997e882fa293971",
+      "scripts/e2e-native-forge-gui.mjs": "4bfc02f98f03bb0855d91eb021b56b272b283521",
+      "scripts/e2e-native-forge-preflight.mjs": "69245f95e102632e39a75f1bc7aaf8cec79237ed",
+      "scripts/e2e-signed-forge-fixture.mjs": "d1de7cb8b9efd235c89aacdfaabdd3e15e68acef",
+      "scripts/e2e-native-network-namespace.py": "3cd1d6e4475bbb8d758aebdb364bf1162461b5f0",
+      "src/components/markdown/markdown.tsx": "0613dbcbc905ac7abccda4bebb3bbec19b7960b0",
+      "src/components/markdown/markdown-images.ts": "2569f3b45fa048939d64611bdb5467c9469e95cd",
+      ".github/workflows/e2e-regression.yml": "41c25cad97af5a4721ed6efd460dedbcffc768b0"
+    }
+  },
+  "verifiedRaw": {
+    "linux/snapshot": {
+      "artifactId": 18120106422,
+      "archiveSha256": "2674bafff81def82c4211d59e6a2522dd7a2970632f4cef9e8cc2052c3c689fa",
+      "rawVerified": true
+    },
+    "linux/symlink": {
+      "artifactId": 18113102088,
+      "archiveSha256": "66985e9909d3df6efc5d9edd9bb0f13151dcec2bd08d0ffb4fb750ce98944f16",
+      "rawVerified": true
+    },
+    "linux/clipboard": {
+      "artifactId": 18112044085,
+      "archiveSha256": "f3285aac70c2fd8c5bdb3c718a1271a46bacf57d86fd259446a540180e15ce8d",
+      "rawVerified": true
+    },
+    "linux/account": {
+      "artifactId": 18122421457,
+      "archiveSha256": "072997d4a0e6dc738e1e77093c1d70f2bb8f657748f37b7a5094c70fdeb8a0d7",
+      "rawVerified": true
+    },
+    "linux/metadata": {
+      "artifactId": 18121868968,
+      "archiveSha256": "9f8e708f21a7f6250caed9779c9dbe8883fb6af9ab8ded5dd53c41e4d68e99f1",
+      "rawVerified": true
+    }
+  }
+}

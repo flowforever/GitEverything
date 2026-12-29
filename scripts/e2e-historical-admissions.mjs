@@ -173,7 +173,20 @@ export function expectedApp002(id,platform,root=ROOT){
  const latest=runs.reduce((a,b)=>a.runId>=b.runId?a:b);
  return {id,platform,conclusion:"passed",scope:"historical-native-instrumented-functional",baselineSha:BASELINE.sha,baselineTree:BASELINE.tree,policy:p.policy,runId:latest.runId,runAttempt:1,testedSourceSha:latest.sourceSha,testedTree:latest.sourceTree,proofFile:p.file,proofSha256:p.sha256,sourceRuns:structuredClone(runs)};
 }
+export const SEC001_CELL=["GE-SEC-001","linux"];
+const SEC001_PROOF={file:"test/e2e/catalog/historical-native-sec001-linux-proof.json",sha256:"f327f79c37f19a2a5e87d0f562740f34874509c698b333a2801b1ec135f01db4",policy:"native-frozen-sec001-linux-v1"};
+export function expectedSec001(root=ROOT){
+ const p=SEC001_PROOF,b=readFileSync(path.join(root,p.file));assert.equal(createHash("sha256").update(b).digest("hex"),p.sha256);
+ const m=JSON.parse(b);assert.equal(m.policy,p.policy);assert.deepEqual(m.baseline,BASELINE);assert.equal(m.caseAdmitted,false);assert.equal(m.canonicalAdmissionChanged,false);assert.equal(m.canonicalNativeDenominator,96);assert.equal(m.encodedMetadataAuthorityObservedOnly,true);
+ const scopes=["linux/snapshot","linux/symlink","linux/clipboard","linux/account","linux/metadata"];
+ assert.deepEqual(m.eligible,[{caseId:"GE-SEC-001",layer:"native",platform:"linux",scenarios:scopes}]);
+ assert.deepEqual(Object.keys(m.rawScenarios),scopes);assert.deepEqual(Object.keys(m.verifiedRaw),scopes);
+ const runs=scopes.map(k=>m.rawScenarios[k]);for(const [i,k] of scopes.entries()){const r=runs[i];assert.deepEqual(m.verifiedRaw[k],{artifactId:r.artifactId,archiveSha256:r.sha256,rawVerified:true});}
+ const latest=runs.reduce((a,b)=>a.runId>=b.runId?a:b);
+ return {id:SEC001_CELL[0],platform:SEC001_CELL[1],conclusion:"passed",scope:"historical-native-instrumented-functional",baselineSha:BASELINE.sha,baselineTree:BASELINE.tree,policy:p.policy,runId:latest.runId,runAttempt:1,testedSourceSha:latest.sourceSha,testedTree:latest.sourceTree,proofFile:p.file,proofSha256:p.sha256,sourceRuns:structuredClone(runs)};
+}
 export function expectedRecord(kind,id,platform,root=ROOT){
+ if(kind==="native"&&id===SEC001_CELL[0]&&platform===SEC001_CELL[1])return expectedSec001(root);
  if(kind==="signed"&&id===SIGNED_WINDOWS_INDEX.id&&platform===SIGNED_WINDOWS_INDEX.platform){signedWindowsIndexProof(root);const p=SIGNED_WINDOWS_INDEX;return {id,platform,conclusion:"passed",scope:"signed-production-critical-delivery",baselineSha:BASELINE.sha,baselineTree:BASELINE.tree,policy:p.policy,runId:p.run,runAttempt:1,testedSourceSha:p.source,testedTree:p.tree,proofFile:p.file,proofSha256:p.sha256};}
  if(kind==="signed"&&id===SIGNED_WIN_SYNC.id&&platform===SIGNED_WIN_SYNC.platform){signedWinSyncProof(root);const p=SIGNED_WIN_SYNC;return {id,platform,conclusion:"passed",scope:"signed-production-critical-delivery",baselineSha:BASELINE.sha,baselineTree:BASELINE.tree,policy:p.policy,runId:p.run,runAttempt:1,testedSourceSha:p.source,testedTree:p.tree,proofFile:p.file,proofSha256:p.sha256};}
  if(kind==="signed"&&id===SIGNED_AGENT.id&&platform===SIGNED_AGENT.platform){signedAgentProof(root);const p=SIGNED_AGENT;return {id,platform,conclusion:"passed",scope:"signed-production-critical-delivery",baselineSha:BASELINE.sha,baselineTree:BASELINE.tree,policy:p.policy,runId:p.run,runAttempt:1,testedSourceSha:p.source,testedTree:p.tree,proofFile:p.file,proofSha256:p.sha256};}
@@ -197,11 +210,11 @@ export function expectedRecord(kind,id,platform,root=ROOT){
 export function verifyHistoricalNative(ledger,cases,root=ROOT){
  assert.equal(ledger.schemaVersion,1);assert.equal(ledger.scope,"historical-native-instrumented-functional");
  assert.deepEqual(ledger.baseline,BASELINE);assert.equal(ledger.canonicalNativeDenominator,96);assert.equal(ledger.canonicalBaselineGateChanged,false);
- if(cases){const native=cases.filter(c=>c.scope==="existing-product").flatMap(c=>c.required_matrix.filter(x=>x.level==="native").map(x=>[c.id,x.platform]));assert.equal(native.length,96);for(const [id,platform] of [...NATIVE_IDS.map(id=>[id,"linux"]),...DESKTOP_CELLS,...GIT_WT_V3_CELLS,...NATIVE_TWO_CELLS,...APP002_CELLS,NATIVE_DIAGNOSTICS_CELL,...SUPPLEMENTAL_CELLS.map(c=>[c.caseId,c.platform]),...Object.keys(NATIVE_AI_RECORDS).map(id=>[id,"linux"])])assert.ok(native.some(x=>x[0]===id&&x[1]===platform));}
+ if(cases){const native=cases.filter(c=>c.scope==="existing-product").flatMap(c=>c.required_matrix.filter(x=>x.level==="native").map(x=>[c.id,x.platform]));assert.equal(native.length,96);for(const [id,platform] of [...NATIVE_IDS.map(id=>[id,"linux"]),...DESKTOP_CELLS,...GIT_WT_V3_CELLS,...NATIVE_TWO_CELLS,...APP002_CELLS,NATIVE_DIAGNOSTICS_CELL,SEC001_CELL,...SUPPLEMENTAL_CELLS.map(c=>[c.caseId,c.platform]),...Object.keys(NATIVE_AI_RECORDS).map(id=>[id,"linux"])])assert.ok(native.some(x=>x[0]===id&&x[1]===platform));}
  proof("native",root);proof("desktop",root);assert.ok(Array.isArray(ledger.verifiedResults));const seen=new Set();
  verifySupplemental(ledger.verifiedResults.filter(r=>isSupplementalCell(r.id,r.platform)),cases,root);
  for(const r of ledger.verifiedResults){assert.deepEqual(r,expectedRecord("native",r.id,r.platform,root));const key=JSON.stringify([r.id,r.platform]);assert.ok(!seen.has(key),"duplicate historical native result");seen.add(key);}
- return {scope:ledger.scope,canonicalNativeDenominator:96,canonicalBaselineGateChanged:false,reviewedCandidateSlots:13+SUPPLEMENTAL_CELLS.length+Object.keys(NATIVE_AI_RECORDS).length+GIT_WT_V3_CELLS.length+NATIVE_TWO_CELLS.length+APP002_CELLS.length+1,verifiedHistorical:seen.size,remainingCandidateSlots:13+SUPPLEMENTAL_CELLS.length+Object.keys(NATIVE_AI_RECORDS).length+GIT_WT_V3_CELLS.length+NATIVE_TWO_CELLS.length+APP002_CELLS.length+1-seen.size,canonicalCoverageSeparate:true,admittedCells:[...seen].sort().map(x=>{const [id,platform]=JSON.parse(x);return {id,platform,layer:"native"};})};
+ return {scope:ledger.scope,canonicalNativeDenominator:96,canonicalBaselineGateChanged:false,reviewedCandidateSlots:13+SUPPLEMENTAL_CELLS.length+Object.keys(NATIVE_AI_RECORDS).length+GIT_WT_V3_CELLS.length+NATIVE_TWO_CELLS.length+APP002_CELLS.length+2,verifiedHistorical:seen.size,remainingCandidateSlots:13+SUPPLEMENTAL_CELLS.length+Object.keys(NATIVE_AI_RECORDS).length+GIT_WT_V3_CELLS.length+NATIVE_TWO_CELLS.length+APP002_CELLS.length+2-seen.size,canonicalCoverageSeparate:true,admittedCells:[...seen].sort().map(x=>{const [id,platform]=JSON.parse(x);return {id,platform,layer:"native"};})};
 }
 // The only reviewed mixed policy combines the preserved Windows installed
 // record and independently verified Linux portable runtime. Neither proves Mac.

@@ -894,6 +894,73 @@
           "sourceTree": "17a9016adfee187b75c2ca9f795a109f6a41d499"
         }
       ]
+    },
+    {
+      "id": "GE-SEC-001",
+      "platform": "linux",
+      "conclusion": "passed",
+      "scope": "historical-native-instrumented-functional",
+      "baselineSha": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+      "baselineTree": "bdaa0a50a89c8b4f76e02c0655bef056438c1043",
+      "policy": "native-frozen-sec001-linux-v1",
+      "runId": 52467247877,
+      "runAttempt": 1,
+      "testedSourceSha": "daa9a81ae704f0580e3c2aa00e1b02854b38ad75",
+      "testedTree": "40219a3a884104c1cc84415fd47c71d4b2922151",
+      "proofFile": "test/e2e/catalog/historical-native-sec001-linux-proof.json",
+      "proofSha256": "f327f79c37f19a2a5e87d0f562740f34874509c698b333a2801b1ec135f01db4",
+      "sourceRuns": [
+        {
+          "runId": 52461213137,
+          "runAttempt": 1,
+          "jobId": 162290458434,
+          "artifactId": 18120106422,
+          "size": 82394,
+          "sha256": "2674bafff81def82c4211d59e6a2522dd7a2970632f4cef9e8cc2052c3c689fa",
+          "sourceSha": "00a3bd801ed58c95c38cb5b9dd83d64d073a4006",
+          "sourceTree": "b1d145ce379e07be5705b83dee83af36857dfd08"
+        },
+        {
+          "runId": 52445287496,
+          "runAttempt": 1,
+          "jobId": 162238174117,
+          "artifactId": 18113102088,
+          "size": 411178,
+          "sha256": "66985e9909d3df6efc5d9edd9bb0f13151dcec2bd08d0ffb4fb750ce98944f16",
+          "sourceSha": "8293521f41191dad54faecc152bf8aa1d4967093",
+          "sourceTree": "61ed97825fc8ce1e0a90ad80a434b1101210e5f9"
+        },
+        {
+          "runId": 52445287496,
+          "runAttempt": 1,
+          "jobId": 162238174183,
+          "artifactId": 18112044085,
+          "size": 215658,
+          "sha256": "f3285aac70c2fd8c5bdb3c718a1271a46bacf57d86fd259446a540180e15ce8d",
+          "sourceSha": "8293521f41191dad54faecc152bf8aa1d4967093",
+          "sourceTree": "61ed97825fc8ce1e0a90ad80a434b1101210e5f9"
+        },
+        {
+          "runId": 52467247877,
+          "runAttempt": 1,
+          "jobId": 162310292841,
+          "artifactId": 18122421457,
+          "size": 90332,
+          "sha256": "072997d4a0e6dc738e1e77093c1d70f2bb8f657748f37b7a5094c70fdeb8a0d7",
+          "sourceSha": "daa9a81ae704f0580e3c2aa00e1b02854b38ad75",
+          "sourceTree": "40219a3a884104c1cc84415fd47c71d4b2922151"
+        },
+        {
+          "runId": 52467247877,
+          "runAttempt": 1,
+          "jobId": 162310292867,
+          "artifactId": 18121868968,
+          "size": 133793,
+          "sha256": "9f8e708f21a7f6250caed9779c9dbe8883fb6af9ab8ded5dd53c41e4d68e99f1",
+          "sourceSha": "daa9a81ae704f0580e3c2aa00e1b02854b38ad75",
+          "sourceTree": "40219a3a884104c1cc84415fd47c71d4b2922151"
+        }
+      ]
     }
   ]
 }

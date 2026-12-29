@@ -1,0 +1,209 @@
+{
+  "aggregateJob": 162313487590,
+  "attempt": 1,
+  "candidateKeys": [
+    "GE-NAT-008/renderer-e2e/linux"
+  ],
+  "candidateOnly": true,
+  "canonicalAdmissionChanged": false,
+  "caseAdmitted": false,
+  "contractCredit": false,
+  "exactFixtureBlobs": {
+    "scripts/e2e-renderer-chrome-ready.mjs": "c704ea1c4364473e684f852fc7113408434506d5",
+    "test/accessibility-zoom-browser/fixture.html": "e25bec460136d4036360dabfc41d6405737182b5",
+    "test/accessibility-zoom-browser/fixture.tsx": "22ebe51fd0db41f22e8f64e79a0cc2d8985b9827",
+    "test/config-concurrent-renderer/fixture.html": "275a7b48d2c6a9b8fa6ed1be235f88ac00c02010",
+    "test/config-concurrent-renderer/fixture.tsx": "7587fe0e5d3339f6420466a3fde3f5588cd8dab3"
+  },
+  "modes": {
+    "current": {
+      "artifact": 18121618885,
+      "bytes": 3718,
+      "job": 162313239744,
+      "priorFixture": {
+        "artifact": 18120554988,
+        "bytes": 282283,
+        "innerSha256": "e97d52232ae53b1a3f44c6cc518d7b857f5a34b2c84acbc6b444374afa7c1c5f",
+        "job": 162308594852,
+        "sha256": "e6b6e19a865a1bff8a63ee0532fe0790e6fbde24fd86a99b6b026f3448289844"
+      },
+      "result": {
+        "actualMarkers": [
+          {
+            "check": "production-zoom-controller-command-seam-chrome-counterzoom-ax-modal-keyboard-reset",
+            "id": "GE-NAT-008",
+            "nativeCredit": false,
+            "physicalCredit": false,
+            "variant": "real-Chromium-synthetic-webview-zoom"
+          },
+          {
+            "caseAdmitted": false,
+            "check": "two-real-chromium-window-scoped-store-lock-rollback-exact-repo-history-drafts-watch-prefs",
+            "id": "GE-NAT-006",
+            "nativeCredit": false,
+            "protectedReviewSessionNotProven": true,
+            "variant": "synthetic-native-store-sessionStorage-real-Chromium"
+          }
+        ],
+        "appBuild": false,
+        "candidate": "6a9b0efd9b02a21790bedd061664254a722cd01d",
+        "candidateTree": "fca0edde1ae86bc592cf0e87f3d906eee0be9267",
+        "caseAdmitted": false,
+        "chromePreflight": true,
+        "dependencyInstall": false,
+        "fixtureArchiveSha256": "e97d52232ae53b1a3f44c6cc518d7b857f5a34b2c84acbc6b444374afa7c1c5f",
+        "fixtureBuildCount": 0,
+        "manifestSha256": "238eb38d0c1a8266fe779b2183647e01ed41dd15a4b3295f28dcfafdbdc78a7f",
+        "mode": "current",
+        "nativeCredit": false,
+        "physicalCredit": false,
+        "priorFailedSource": "f5e25781d9966a60350228ee723d9c3a46ec45ca",
+        "priorResultsRerun": false,
+        "retainedFixture": {
+          "appBuild": false,
+          "authenticatedPreflight": true,
+          "fixtureMembers": 12,
+          "fixtureReused": true,
+          "innerSha256": "e97d52232ae53b1a3f44c6cc518d7b857f5a34b2c84acbc6b444374afa7c1c5f",
+          "outerArtifact": 18120554988,
+          "outerSha256": "e6b6e19a865a1bff8a63ee0532fe0790e6fbde24fd86a99b6b026f3448289844",
+          "priorAssertionsPassed": 0,
+          "priorJob": 162308594852,
+          "priorRun": 52466726343,
+          "priorSource": "f5e25781d9966a60350228ee723d9c3a46ec45ca",
+          "priorTree": "aa25e7b81fd9242fd9bf901fe926066322a2e9dd"
+        },
+        "reviewedTestTree": "59e9066b10a4405132f4c968ae2f58f566a6a3a4",
+        "signedCredit": false,
+        "source": "a1a6927d75348ce0a128859a5e9cdd9c2df13cbc",
+        "testFiles": {
+          "scripts/e2e-renderer-chrome-ready.mjs": "f417344e49c23e57a25f8981af989227c0010f35bef5cbddb669dbb5fc8f7e16",
+          "test/accessibility-zoom-browser/check.mjs": "f6906f1ca8568ffe6c246e1a0864c4dc33fecf625505a3763fc390b1ef295e42",
+          "test/accessibility-zoom-browser/fixture.html": "7f1f84fa8f371037a7d00a3c762adabdc8b72c01328c5c3c6bc5af48410e8cd8",
+          "test/accessibility-zoom-browser/fixture.tsx": "9eac5868ba59ed4cdcfac35781f7d86919ccd963fe075760143f4fea5899efde",
+          "test/config-concurrent-renderer/check.mjs": "a55412996ec49164114b8b50079788a02d5185d70c4800284a62af26d37a33ae",
+          "test/config-concurrent-renderer/fixture.html": "3b959ea366f55c1a6d7c91caedcb7d3fa629178f062943ad9f1be11167a1eab5",
+          "test/config-concurrent-renderer/fixture.tsx": "ff6e5a51c483eb4b92a1c2f1395d540a6544ea2cb5256e5116e7bf628cbf2e5f"
+        }
+      },
+      "sha256": "7ed4c7dc0de0e97f6ec2e630045ce48cc5fe565b298d0c22ff984584a3b730a7"
+    },
+    "frozen": {
+      "artifact": 18123320024,
+      "bytes": 3720,
+      "job": 162313239757,
+      "priorFixture": {
+        "artifact": 18121711915,
+        "bytes": 282251,
+        "innerSha256": "8ac910887f7e9bd718ba5e16722ec92ea443af63e25ac7984fb36612a1304588",
+        "job": 162308594926,
+        "sha256": "888548721f0db917c0b536a26bd12c9aa8516931bf247eb57b0cad7defd7389e"
+      },
+      "result": {
+        "actualMarkers": [
+          {
+            "check": "production-zoom-controller-command-seam-chrome-counterzoom-ax-modal-keyboard-reset",
+            "id": "GE-NAT-008",
+            "nativeCredit": false,
+            "physicalCredit": false,
+            "variant": "real-Chromium-synthetic-webview-zoom"
+          },
+          {
+            "caseAdmitted": false,
+            "check": "two-real-chromium-window-scoped-store-lock-rollback-exact-repo-history-drafts-watch-prefs",
+            "id": "GE-NAT-006",
+            "nativeCredit": false,
+            "protectedReviewSessionNotProven": true,
+            "variant": "synthetic-native-store-sessionStorage-real-Chromium"
+          }
+        ],
+        "appBuild": false,
+        "candidate": "6a9b0efd9b02a21790bedd061664254a722cd01d",
+        "candidateTree": "fca0edde1ae86bc592cf0e87f3d906eee0be9267",
+        "caseAdmitted": false,
+        "chromePreflight": true,
+        "dependencyInstall": false,
+        "fixtureArchiveSha256": "8ac910887f7e9bd718ba5e16722ec92ea443af63e25ac7984fb36612a1304588",
+        "fixtureBuildCount": 0,
+        "manifestSha256": "238eb38d0c1a8266fe779b2183647e01ed41dd15a4b3295f28dcfafdbdc78a7f",
+        "mode": "frozen",
+        "nativeCredit": false,
+        "physicalCredit": false,
+        "priorFailedSource": "f5e25781d9966a60350228ee723d9c3a46ec45ca",
+        "priorResultsRerun": false,
+        "retainedFixture": {
+          "appBuild": false,
+          "authenticatedPreflight": true,
+          "fixtureMembers": 12,
+          "fixtureReused": true,
+          "innerSha256": "8ac910887f7e9bd718ba5e16722ec92ea443af63e25ac7984fb36612a1304588",
+          "outerArtifact": 18121711915,
+          "outerSha256": "888548721f0db917c0b536a26bd12c9aa8516931bf247eb57b0cad7defd7389e",
+          "priorAssertionsPassed": 0,
+          "priorJob": 162308594926,
+          "priorRun": 52466726343,
+          "priorSource": "f5e25781d9966a60350228ee723d9c3a46ec45ca",
+          "priorTree": "aa25e7b81fd9242fd9bf901fe926066322a2e9dd"
+        },
+        "reviewedTestTree": "59e9066b10a4405132f4c968ae2f58f566a6a3a4",
+        "signedCredit": false,
+        "source": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+        "testFiles": {
+          "scripts/e2e-renderer-chrome-ready.mjs": "f417344e49c23e57a25f8981af989227c0010f35bef5cbddb669dbb5fc8f7e16",
+          "test/accessibility-zoom-browser/check.mjs": "f6906f1ca8568ffe6c246e1a0864c4dc33fecf625505a3763fc390b1ef295e42",
+          "test/accessibility-zoom-browser/fixture.html": "7f1f84fa8f371037a7d00a3c762adabdc8b72c01328c5c3c6bc5af48410e8cd8",
+          "test/accessibility-zoom-browser/fixture.tsx": "9eac5868ba59ed4cdcfac35781f7d86919ccd963fe075760143f4fea5899efde",
+          "test/config-concurrent-renderer/check.mjs": "a55412996ec49164114b8b50079788a02d5185d70c4800284a62af26d37a33ae",
+          "test/config-concurrent-renderer/fixture.html": "3b959ea366f55c1a6d7c91caedcb7d3fa629178f062943ad9f1be11167a1eab5",
+          "test/config-concurrent-renderer/fixture.tsx": "ff6e5a51c483eb4b92a1c2f1395d540a6544ea2cb5256e5116e7bf628cbf2e5f"
+        }
+      },
+      "sha256": "11a46effbbb8426633b6cabfdd9c8d2760ce6fa45318185e4a8d790ee30ce2d7"
+    }
+  },
+  "nat006SupplementalOnly": true,
+  "nativeCredit": false,
+  "newAppBuild": false,
+  "newSource": "6a9b0efd9b02a21790bedd061664254a722cd01d",
+  "newTree": "fca0edde1ae86bc592cf0e87f3d906eee0be9267",
+  "oldFrozen": {
+    "artifact": 18112124087,
+    "job": 162241933825,
+    "markers": [
+      {
+        "check": "actual-agent-session-accessible-labels-and-keyboard-reply-partial",
+        "id": "GE-NAT-008",
+        "variant": "synthetic-IPC-real-Chromium"
+      },
+      {
+        "check": "actual-confirmation-ax-names-tab-containment-escape-cancel",
+        "id": "GE-NAT-008",
+        "variant": "chromium-ax-keyboard-only"
+      }
+    ],
+    "run": 52446456577,
+    "source": "e1d7e6ced41eea68263689ddc595731d0d135241",
+    "testBlobs": {
+      "test/apple-repo-browser/agent-remaining-semantic-check.mjs": "265a8febf8c21496791f4bad21054306466a97b1",
+      "test/apple-repo-browser/agent-remaining-semantic.html": "6930fe68bde7a64f375d97fb7c396211bcf1fe62",
+      "test/apple-repo-browser/agent-remaining-semantic.tsx": "51f0484c0279363083da0e486a8e7dc58d36ed79",
+      "test/modal-layout-browser/check.mjs": "e9827a145399b6bb3fa5b41fe39fcb4046387e9a",
+      "test/modal-layout-browser/fixture.html": "2a01f3ad695fc85cce05ddeb140c03b284ca4401",
+      "test/modal-layout-browser/fixture.tsx": "c67a380c8919815ad6b9792ff14fb63f32a98a31"
+    },
+    "tree": "a2fd695378b0c0258873b02bd544697d5ae74f57"
+  },
+  "physicalCredit": false,
+  "policy": "historical-nat008-renderer-only-v1",
+  "priorAggregateJob": 162308956732,
+  "priorRun": 52466726343,
+  "priorScopeJob": 162308431548,
+  "priorSource": "f5e25781d9966a60350228ee723d9c3a46ec45ca",
+  "priorTree": "aa25e7b81fd9242fd9bf901fe926066322a2e9dd",
+  "retainedFixtureBuildCount": 0,
+  "run": 52468145602,
+  "schemaVersion": 1,
+  "scopeJob": 162313070058,
+  "signedCredit": false,
+  "zoomControllerBlob": "ab24e65a70c506905e0e0745902016c6785b7132"
+}
