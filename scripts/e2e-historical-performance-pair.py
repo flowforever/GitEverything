@@ -9,7 +9,23 @@ P=pathlib.Path
 VERSIONS=("0.15.110","0.15.111")
 ASSET="GitDesktop-Flowforever-linux-x86_64.AppImage"
 PINS={"0.15.110":(106195448,"12398605649866dd8615175a862f1e152cb31c2656e3d1110315ade56616cc5c"),"0.15.111":(106289656,"cd753db0ce7559fb946c6303879393cff7d07d8753cb72d8143d688f8ecc3ef2")}
-REPO_NAMES=["FixtureRepo",*[f"FixtureRepo{i:03d}" for i in range(1,104)]]
+# Exact release RepoList source IDs pinned by the hosted scope. The 104
+# fixture names are deliberately disjoint under the actual substring filter,
+# so both List and Grid can reach one actual row after an equal search.
+REPO_NAMES=["FixtureRepo",*[f"FixturePerfRepo{i:03d}" for i in range(1,104)]]
+RELEASE_SOURCE={"0.15.110":{"commit":"0bb96913c5fab7bff92aeb100b486742067f3d68","layout":"list"},"0.15.111":{"commit":"12e765ef63790bd41900bcd0164e088ae2a8b520","layout":"grid"}}
+def source_repo_option(version,path):
+    need(version in RELEASE_SOURCE,"unknown exact signed release selector")
+    path=str(path)
+    if RELEASE_SOURCE[version]["layout"]=="list":return "repo-list-"+re.sub(r"[^A-Za-z0-9_-]","_",path)
+    from urllib.parse import quote
+    return "repo-grid-"+quote(path,safe="~!*'()")
+def exact_search_roster(root,version,text):
+    need(text in (REPO_NAMES[0],REPO_NAMES[-1]) and len(REPO_NAMES)==104,"wrong exact 104-repo fixture")
+    ids=[source_repo_option(version,root/n) for n in REPO_NAMES];need(len(set(ids))==104,"release selector collision in exact fixture roster")
+    rows=[n for n in REPO_NAMES if text.lower() in n.lower() or text.lower() in str(root/n).lower()]
+    need(rows==[text],"fixture search does not uniquely identify exact checkout")
+    return source_repo_option(version,root/text)
 FILES=[f"example-{i:03d}.txt" for i in range(104)]
 SAMPLES=20
 OUT=P("/evidence")
@@ -159,7 +175,7 @@ def run_sample(root,version,app,package_sha,number,baseline,ticks,page,driver,ad
     home=root/f"profile-{number:02d}-{version}";home.mkdir(mode=0o700)
     env,profile=setup_env(root,home);primary=root/"FixtureRepo"
     need(git_snapshot(primary,env)==baseline["FixtureRepo"],"primary changed before sample")
-    process=None;window=None;exe=None;launch_identity=None;sample_clean=False;primary_error=None;stage="launch"
+    process=None;window=None;exe=None;launch_identity=None;sample_clean=False;primary_error=None;stage="launch";ui=None
     try:
         with (directory/"actual-app.log").open("xb") as log:
             start=time.monotonic_ns();process=subprocess.Popen([str(app)],env=env,stdout=log,stderr=subprocess.STDOUT,start_new_session=True)
@@ -184,17 +200,26 @@ def run_sample(root,version,app,package_sha,number,baseline,ticks,page,driver,ad
         ui=core.CoreAX(d,adapter,root=root,profile=profile);ui.wait_ready();ready=time.monotonic_ns()
         row=proc(process.pid);need(row["start"]==launch_identity and row["ppid"]==os.getpid() and row["pgid"]==row["session"]==process.pid,"wrong direct sample process");identity=row["start"]
         stage="repo-search"
-        ui.open_repositories();ui.expect_repositories_surface()
+        ui.open_repositories()
+        # 104 unfiltered List rows can extend beyond the native viewport, so
+        # do not require an actionable structural listbox geometry yet. The
+        # exact source-backed search control and headings are read-only here.
+        ui.control("Open repository",core.BUTTON,ui.navigation_region(),positive=("ENABLED","SENSITIVE"))
+        ui.control("All worktrees",core.TEXT)
+        ui.control("Local repositories",core.TEXT)
         def filter_repo(text):
             ui.control("Filter repositories",core.ENTRY|{"combo box"},click=True,positive=("EDITABLE","ENABLED","SENSITIVE"))
             ui.control("Filter repositories",core.ENTRY|{"combo box"},positive=("EDITABLE","FOCUSED"))
             d.keys("ctrl+a");d.type_text(text)
             ui.control("Filter repositories",core.ENTRY|{"combo box"},positive=("EDITABLE","FOCUSED"),value=text)
-        filter_repo(REPO_NAMES[-1])
-        ui.control_by_id(core.repo_grid_option_id(root/REPO_NAMES[-1]),"option",ancestor=({"list box"},{"Repositories"}))
-        repo_ready=time.monotonic_ns()
+        def exact_filtered(text,click=False):
+            option=exact_search_roster(root,version,text)
+            filter_repo(text)
+            area=ui.control_by_id("repo-list-listbox","listbox",tag="div")
+            ui.control_by_id(option,"option",region=area,click=click,ancestor=({"list box"},{"Repositories"}))
+        exact_filtered(REPO_NAMES[-1]);repo_ready=time.monotonic_ns()
         stage="repo-landing"
-        filter_repo("FixtureRepo");ui.repo_card("FixtureRepo")
+        exact_filtered("FixtureRepo",click=True);ui.current_repo="FixtureRepo";ui._active_repo()
         def scope(checked=None):
             return core.exact_all_files_switch(ui.ax.scan(None,None),"FixtureRepo",checked)
         stage="changed-files"
@@ -215,7 +240,7 @@ def run_sample(root,version,app,package_sha,number,baseline,ticks,page,driver,ad
         need(all(lifecycle.absent(x["pid"]) for x in last["rows"]),"sampled exact app descendants still live after normal exit")
         stage="profile-retirement"
         sample_clean=True
-        return {"version":version,"sample":number,"packageSha256":package_sha,"pid":process.pid,"startTicks":identity,"window":window,"exeSha256":digest(exe),"timesNs":{"start":start,"visible":visible,"ready":ready,"repoReady":repo_ready,"filesReady":files_ready},"metrics":metrics,"idleBefore":first,"idleAfter":last,"profileRepos":104,"dirtyFiles":104,"nativeEvents":ui.events,"normalClose":exit}
+        return {"version":version,"sample":number,"packageSha256":package_sha,"pid":process.pid,"startTicks":identity,"window":window,"exeSha256":digest(exe),"timesNs":{"start":start,"visible":visible,"ready":ready,"repoReady":repo_ready,"filesReady":files_ready},"metrics":metrics,"idleBefore":first,"idleAfter":last,"profileRepos":104,"dirtyFiles":104,"nativeEvents":ui.events,"normalClose":exit,"releaseSelector":RELEASE_SOURCE[version]}
     except BaseException as ex:
         primary_error=ex
         raise
@@ -238,6 +263,14 @@ def run_sample(root,version,app,package_sha,number,baseline,ticks,page,driver,ad
         try:
             record["cleanupException"]=type(cleanup).__name__ if cleanup else None
             emit(directory/"sample-process-group.json",record)
+            if primary_error and ui is not None:
+                notes=[]
+                for name in ("repo-list-listbox",source_repo_option(version,root/REPO_NAMES[-1]),source_repo_option(version,root/REPO_NAMES[0])):
+                    detail=ui.identity_notes.get(name)
+                    if not isinstance(detail,dict):continue
+                    candidates=detail.get("candidates",[]);need(len(candidates)<=64,"unbounded candidate diagnostics")
+                    notes.append({"target":name,"candidates":[{"exactId":x["attrs"].get("id")==name,"declaredRole":x["attrs"].get("computed-role")==detail.get("expectedComputedRole"),"exactTag":x["attrs"].get("tag")==('div' if name=='repo-list-listbox' else 'button'),"webkit":x["attrs"].get("toolkit")=="WebKitGTK","inRegion":x["inRegion"],"visible":x["states"].get("VISIBLE") is True,"showing":x["states"].get("SHOWING") is True} for x in candidates]})
+                emit(directory/"sample-exact-selector-diagnostics.json",{"release":RELEASE_SOURCE[version],"stage":stage,"targets":notes,"readOnly":True})
         except BaseException as ex:
             cleanup=BaseExceptionGroup("cleanup and diagnostic failures",[cleanup,ex]) if cleanup else ex
         if cleanup:

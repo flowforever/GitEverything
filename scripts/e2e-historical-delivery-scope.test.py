@@ -101,6 +101,14 @@ class Tests(unittest.TestCase):
                 with self.assertRaises(BaseExceptionGroup) as ex:p.run_sample(root,p.VERSIONS[0],app,"pinned",1,base,100,4096,driver,mock.Mock(),core,life)
                 self.assertEqual([str(x) for x in ex.exception.exceptions],["first exact synthetic error","second exact synthetic cleanup error"])
                 receipt=json.loads((out/"perf001-01-0.15.110/sample-process-group.json").read_text());self.assertEqual(receipt['primaryException'],'ValueError');self.assertEqual(receipt['cleanupException'],'RuntimeError');self.assertTrue((root/"profile-01-0.15.110").is_dir())
+    def test_source_bound_list_grid_unique_search(self):
+        root=P('/tmp/ge-signed-perf-pair.Ab123456')
+        self.assertEqual(p.source_repo_option('0.15.110',root/'FixtureRepo'),'repo-list-_tmp_ge-signed-perf-pair_Ab123456_FixtureRepo');self.assertEqual(p.source_repo_option('0.15.111',root/'FixtureRepo'),'repo-grid-%2Ftmp%2Fge-signed-perf-pair.Ab123456%2FFixtureRepo');
+        for version in p.VERSIONS:
+            self.assertEqual(p.exact_search_roster(root,version,p.REPO_NAMES[-1]),p.source_repo_option(version,root/p.REPO_NAMES[-1]));self.assertEqual(p.exact_search_roster(root,version,'FixtureRepo'),p.source_repo_option(version,root/'FixtureRepo'))
+        with self.assertRaises(ValueError):p.source_repo_option('0.15.109',root/'FixtureRepo')
+        with self.assertRaises(ValueError):p.exact_search_roster(root,'0.15.110','Fixture')
+        text=P(p.__file__).read_text();self.assertLess(text.index('filter_repo(text)\n            area='),text.index('repo_ready=time.monotonic_ns()'));self.assertIn('ui._active_repo()',text)
     def test_version_runtime_guard(self):
         q=P(p.__file__).read_text()
         self.assertIn('version_root=app.parent.parent.parent',q)
