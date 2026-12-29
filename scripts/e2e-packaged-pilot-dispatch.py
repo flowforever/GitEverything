@@ -3,7 +3,7 @@ Never imported by the ordinary canonical admission auditor.
 """
 import re
 
-BRANCH="test/e2e-signed-linux-agent-session"
+BRANCH="test/e2e-signed-linux-core-mr"
 HISTORICAL_BRANCH="test/e2e-signed-package-pilot"
 HISTORICAL_REF="refs/heads/"+HISTORICAL_BRANCH
 REF="refs/heads/"+BRANCH

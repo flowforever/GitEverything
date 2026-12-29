@@ -46,10 +46,22 @@ assert not p.exists()
 p.write_text(json.dumps({"settings":settings}),encoding="utf-8")
 PY
 python3 /case.py --seed
-if test "$GE_UI_CASE" = core-agent-session; then
-  test -x "$HOME/.local/bin/codex"
-  export PATH="$HOME/.local/bin:$PATH"
-  test "$(command -v codex)" = "$HOME/.local/bin/codex"
+if test "$GE_UI_CASE" = core-mr-review-diff; then
+  test -x /fixture-bin/glab
+  export PATH="/fixture-bin:$PATH"
+  export GITLAB_HOST=gitlab.e2e.test GITLAB_TOKEN=synthetic-e2e-token GLAB_CHECK_UPDATE=false
+  export GLAB_CONFIG_DIR="$GE_UI_ROOT/glab-config" SSL_CERT_FILE="$GE_UI_ROOT/forge-tls/ca.pem" NO_PROXY='*'
+  test "$(command -v glab)" = /fixture-bin/glab
+  python3 /mr-fixture.py serve >/evidence/forge-server.log 2>&1 & forge_pid=$!
+  cleanup_forge() { kill "$forge_pid" 2>/dev/null || true; wait "$forge_pid" 2>/dev/null || true; rm -rf -- "$GE_UI_ROOT/forge-tls"; }
+  trap cleanup_forge EXIT
+  for _ in $(seq 1 100); do
+    kill -0 "$forge_pid" 2>/dev/null || exit 1
+    test ! -f "$GE_UI_ROOT/forge-ready.json" || break
+    sleep .1
+  done
+  test -f "$GE_UI_ROOT/forge-ready.json"
+  python3 /case.py --preflight
 fi
 asset=GitDesktop-Flowforever-linux-x86_64.AppImage
 mkdir "$root/release"
@@ -143,7 +155,7 @@ elif [[ "${GE_UI_AX_SCENARIO:-}" = core-* ]]; then
     core-sync-cancel) test "$GE_UI_CASE" = GE-GIT-002-conflict ;;
 
     core-local-diff) test "$GE_UI_CASE" = diff-core ;;
-    core-agent-session) test "$GE_UI_CASE" = core-agent-session ;;
+    core-mr-review-diff) test "$GE_UI_CASE" = core-mr-review-diff ;;
     *) exit 1 ;;
   esac
   python3 /case.py --ready
@@ -190,4 +202,5 @@ rows=[json.loads(l) for l in pathlib.Path("/evidence/external-checks.jsonl").rea
 assert rows and len({(r["caseId"],r["check"]) for r in rows})==len(rows)
 pathlib.Path("/evidence/external-ui-report.json").write_text(json.dumps({"schemaVersion":1,"platform":"linux","version":"0.15.111","caseLane":os.environ["GE_UI_CASE"],"sourceSha":os.environ["GITHUB_SHA"],"run":os.environ["GITHUB_RUN_ID"],"attempt":os.environ["GITHUB_RUN_ATTEMPT"],"scope":"actual signed package external UI subchecks; no admission","outcome":"subchecks-passed","baselineAdmission":False,"checks":rows},indent=2))
 PY
+if test "$GE_UI_CASE" = core-mr-review-diff; then cleanup_forge; trap - EXIT; fi
 rm -rf "$root"

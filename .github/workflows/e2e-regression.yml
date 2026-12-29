@@ -32,13 +32,13 @@ jobs:
           python-version: '3.12'
       - name: Refuse any wrong branch event or readiness profile
         run: python -B -c "import importlib.util,json,os; s=importlib.util.spec_from_file_location('dispatch','scripts/e2e-packaged-pilot-dispatch.py'); m=importlib.util.module_from_spec(s); s.loader.exec_module(m); m.exact_dispatch(json.load(open(os.environ['GITHUB_EVENT_PATH'],encoding='utf-8')),os.environ)"
-      - name: Exact reviewed Linux Agent Session scenario scope
-        run: python -B scripts/e2e-packaged-linux-agent-session-scope.py
+      - name: Exact reviewed Linux MR review diff scenario scope
+        run: python -B scripts/e2e-packaged-linux-mr-core-scope.py
       - name: Install pinned offline signature verifier dependency (scope gate)
         run: "python -m pip install --no-cache-dir --only-binary=:all: cryptography==50.0.0"
-      - name: Local signed Linux Agent Session guard (UT only)
+      - name: Local signed Linux MR review diff guard (UT only)
         run: |
-          python -B scripts/e2e-packaged-linux-agent-session.test.py
+          python -B scripts/e2e-packaged-linux-mr-core.test.py
           python -B scripts/e2e-packaged-pilot-artifacts.test.py
   signed-package-consumer-linux:
     name: NON-ADMISSION released package (${{ matrix.platform }} / ${{ matrix.scenario }})
@@ -47,7 +47,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {platform: linux, runner: ubuntu-24.04, scenario: core-agent-session, caseFile: e2e-packaged-linux-agent-session.py, axScenario: core-agent-session}
+          - {platform: linux, runner: ubuntu-24.04, scenario: core-mr-review-diff, caseFile: e2e-packaged-linux-mr-core.py, axScenario: core-mr-review-diff}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 35
     permissions:
@@ -65,8 +65,8 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
-      - name: Recheck exact reviewed Linux Agent Session checkout before consumer
-        run: python -B scripts/e2e-packaged-linux-agent-session-scope.py
+      - name: Recheck exact reviewed Linux MR review diff checkout before consumer
+        run: python -B scripts/e2e-packaged-linux-mr-core-scope.py
       - name: Prepare exact isolated package evidence paths (Unix)
         if: runner.os != 'Windows'
         run: |
@@ -117,6 +117,25 @@ jobs:
       - name: Actual released macOS DMG bundle upgrade and rollback
         if: runner.os == 'macOS' && matrix.scenario == 'upgrade-rollback'
         run: bash scripts/e2e-packaged-macos.sh
+      - name: Prepare exact genuine GitLab CLI for isolated synthetic MR (no app build)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          fixture=$(mktemp -d "$RUNNER_TEMP/ge-signed-mr-glab.XXXXXX")
+          mkdir "$fixture/bin"
+          curl --proto '=https' --max-time 120 --max-filesize 30000000 -fsSL 'https://gitlab.com/api/v4/projects/gitlab-org%2Fcli/packages/generic/glab/1%2E105%2E0/glab_1.105.0_linux_amd64.deb' -o "$fixture/glab.deb"
+          test "$(stat -c %s "$fixture/glab.deb")" = 18089300
+          echo "7e548b59604e168e90ee756a2b93f134b5a653fd7b250ce2a88b6a060875a19a  $fixture/glab.deb" | sha256sum --check --status
+          test "$(dpkg-deb -f "$fixture/glab.deb" Package)" = glab
+          test "$(dpkg-deb -f "$fixture/glab.deb" Version)" = 1.105.0
+          test "$(dpkg-deb -f "$fixture/glab.deb" Architecture)" = amd64
+          dpkg-deb --fsys-tarfile "$fixture/glab.deb" | tar -xOf - ./usr/bin/glab > "$fixture/bin/glab"
+          test "$(stat -c %s "$fixture/bin/glab")" = 51294370
+          echo "ad3139346a5212d2270ccd16f8ef2a6119407291e29008edefd783a1fb4c31d1  $fixture/bin/glab" | sha256sum --check --status
+          chmod 0555 "$fixture/bin/glab"
+          echo "GE_SIGNED_MR_CLI=$fixture/bin" >> "$GITHUB_ENV"
       - name: Actual released Linux GUI with owned external AT-SPI and real pointer
         if: runner.os == 'Linux' && matrix.scenario != 'upgrade-rollback'
         env:
@@ -125,13 +144,14 @@ jobs:
           GE_UI_REPO_NAME: ${{ matrix.repoName || 'FixtureRepo' }}
           GE_UI_AX_SCENARIO: ${{ matrix.axScenario || '' }}
         run: |
-          docker run --rm --network none \
+          docker run --rm --network none --add-host gitlab.e2e.test:127.0.0.1 \
             -e GE_PACKAGED_CONTAINER=offline-fixture -e GE_UI_CASE -e GE_UI_DIFF_FLAVOR -e GE_UI_REPO_NAME -e GE_UI_AX_SCENARIO -e GITHUB_SHA -e GITHUB_RUN_ID -e GITHUB_RUN_ATTEMPT \
             -v "$GE_PACKAGED_DIR:/packages:ro" -v "$GE_E2E_OUTPUT_DIR:/evidence" \
             -v "$GITHUB_WORKSPACE/scripts/e2e-packaged-linux-ui.sh:/test.sh:ro" \
             -v "$GITHUB_WORKSPACE/scripts/e2e-packaged-ui-driver.py:/ui-driver.py:ro" \
             -v "$GITHUB_WORKSPACE/scripts/${{ matrix.caseFile }}:/case.py:ro" \
-            -v "$GITHUB_WORKSPACE/scripts/e2e-packaged-ai-provider.py:/ai-provider.py:ro" \
+            -v "$GE_SIGNED_MR_CLI:/fixture-bin:ro" \
+            -v "$GITHUB_WORKSPACE/scripts/e2e-packaged-linux-mr-fixture.py:/mr-fixture.py:ro" \
             -v "$GITHUB_WORKSPACE/scripts/e2e-packaged-diff-ax.py:/diff-ax.py:ro" \
             -v "$GITHUB_WORKSPACE/scripts/e2e-packaged-ax-core.py:/core-ax.py:ro" \
             -v "$GITHUB_WORKSPACE/scripts/e2e-packaged-diff-external.py:/diff-fixture.py:ro" \
