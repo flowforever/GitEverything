@@ -18,7 +18,7 @@ on:
         type: choice
         required: true
         default: daily
-        options: [daily, weekly, refactor-baseline]
+        options: [daily, weekly, refactor-baseline, unsigned-static-runtime]
 
 permissions:
   contents: read
@@ -4328,5 +4328,64 @@ jobs:
         with:
           name: unsigned-static-worker-${{ github.run_id }}-attempt-${{ github.run_attempt }}-${{ github.sha }}
           path: ${{ runner.temp }}/ge-static-worker-evidence
+          if-no-files-found: error
+          retention-days: 14
+
+  linux-static-worker-runtime:
+    if: github.repository == 'flowforever/GitEverything' && github.ref == 'refs/heads/test/plugin-worker-static-closure' && github.event_name == 'workflow_dispatch' && inputs.profile == 'unsigned-static-runtime'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
+    env:
+      PROFILE: unsigned-static-runtime
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Exact runtime-only source and offline guards
+        shell: bash
+        run: |
+          set -euo pipefail
+          /usr/bin/python3 -I -S -B plugin-host/ci/static_runtime_scope.py
+          /usr/bin/python3 -I -S -B plugin-host/ci/static_runtime.test.py
+      - name: Fetch exact prior authenticated static and synthetic fixture archives
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          umask 077
+          d="$RUNNER_TEMP/ge-static-runtime-input"
+          /usr/bin/python3 -I -S -B plugin-host/ci/static_runtime_scope.py
+          mkdir -m 700 "$d"
+          /usr/bin/gh api --method GET "repos/flowforever/GitEverything/actions/runs/$GITHUB_RUN_ID" > "$d/current-run.json"
+          /usr/bin/gh api --method GET "repos/flowforever/GitEverything/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" > "$d/current-jobs.json"
+          for row in "static 18100926714 52416481623 162141261448" "fixture 18036837235 52262664927 161620304513"; do
+            read -r label artifact run job <<< "$row"
+            /usr/bin/gh api --method GET "repos/flowforever/GitEverything/actions/artifacts/$artifact" > "$d/$label-artifact.json"
+            /usr/bin/gh api --method GET "repos/flowforever/GitEverything/actions/runs/$run" > "$d/$label-run.json"
+            /usr/bin/gh api --method GET "repos/flowforever/GitEverything/actions/jobs/$job" > "$d/$label-job.json"
+            /usr/bin/gh api --method GET "repos/flowforever/GitEverything/actions/artifacts/$artifact/zip" > "$d/$label.zip"
+          done
+          echo '7ac74112782a1268b160b47c232081cd610b2352dda1f60693b5aa3f9f01a76d  static.zip' | (cd "$d" && sha256sum -c)
+          echo 'da4901fe4ac29b63c6cc10963d48b8a93a130cd18e0a811a2452c57a7e0f2bd7  fixture.zip' | (cd "$d" && sha256sum -c)
+      - name: Run exact existing Worker only within disposable synthetic OCI
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -z "${GH_TOKEN+x}" && test -z "${GITHUB_TOKEN+x}"
+          umask 077
+          /usr/bin/python3 -I -S -B plugin-host/ci/static_runtime.py
+          cd "$RUNNER_TEMP/ge-static-runtime-evidence"
+          find . -maxdepth 1 -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: static-worker-runtime-${{ github.run_id }}-attempt-${{ github.run_attempt }}-${{ github.sha }}
+          path: ${{ runner.temp }}/ge-static-runtime-evidence
           if-no-files-found: error
           retention-days: 14
