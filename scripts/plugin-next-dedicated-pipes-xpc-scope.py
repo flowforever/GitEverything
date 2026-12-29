@@ -1,0 +1,113 @@
+#!/usr/bin/env python3
+"""Exact source-only typed Host, Windows dedicated pipes and macOS XPC compile-only validation."""
+import hashlib,io,json,os,pathlib,re,subprocess,sys,zipfile
+ROOT=pathlib.Path(__file__).resolve().parent.parent
+PLAN="test/e2e/native/plugin-next-dedicated-pipes-xpc-plan.json"
+WORKFLOW=".github/workflows/e2e-regression.yml"
+SELF="scripts/plugin-next-dedicated-pipes-xpc-scope.py"
+RUNNER="scripts/plugin-next-dedicated-pipes-xpc-run.py"
+TEST="scripts/plugin-next-dedicated-pipes-xpc.test.py"
+PINS={'scripts/plugin-next-dedicated-pipes-xpc-run.py': 'ee66e0dc2b33e364334350b1040413f5168ad1250f811cecb8ba0b22261146f8', 'scripts/plugin-next-dedicated-pipes-xpc.test.py': 'e299f0017ebb689938f26b19d80c3a366761d6f4c83fc012d63da7f5aed89e10', 'test/e2e/native/plugin-next-dedicated-pipes-xpc-plan.json': 'bcea26728969ecc44376d925451c24629dede440221c6c2cb12dbde998a8547e', '.github/workflows/e2e-regression.yml': '5b6fff6d93aa36b246340c06140ff2971ef39d1514ee434323d7328d14dea523'}
+def need(ok,msg):
+    if not ok:raise ValueError(msg)
+def sha(raw):return hashlib.sha256(raw).hexdigest()
+def git(*args):return subprocess.check_output(["git","-C",str(ROOT),*args],timeout=60)
+def rev(*args):return git(*args).decode().strip()
+def raw_file(path,head,mode="100644"):
+    p=ROOT/path;st=p.lstat()
+    need(p.resolve()==p and p.is_file() and not p.is_symlink() and not getattr(st,"st_file_attributes",0)&0x400 and st.st_nlink==1,"aliased exact source file")
+    raw=git("show",head+":"+path);actual=p.read_bytes();need(actual==raw or os.environ.get("RUNNER_OS")=="Windows" and b"\r" not in raw and actual==raw.replace(b"\n",b"\r\n"),"changed exact source bytes")
+    need(rev("ls-tree",head,"--",path)==mode+" blob "+hashlib.sha1(b"blob "+str(len(raw)).encode()+b"\0"+raw).hexdigest()+"\t"+path,"wrong exact source mode")
+    return raw
+def verify_event(e,data,p):
+    branch=p["branch"];ref="refs/heads/"+branch
+    need(e.get("GITHUB_ACTIONS")=="true" and e.get("RUNNER_ENVIRONMENT")=="github-hosted" and e.get("RUNNER_OS") in ("Linux","Windows","macOS") and e.get("GITHUB_REPOSITORY")=="flowforever/GitEverything" and e.get("GITHUB_REPOSITORY_ID")=="1460836179" and e.get("GITHUB_REPOSITORY_OWNER_ID")=="1191872" and e.get("GITHUB_EVENT_NAME")=="workflow_dispatch" and e.get("GITHUB_REF")==ref and e.get("GITHUB_RUN_ATTEMPT")=="1" and e.get("GITHUB_WORKFLOW_REF")=="flowforever/GitEverything/"+WORKFLOW+"@"+ref and e.get("GITHUB_SHA")==e.get("GITHUB_WORKFLOW_SHA"),"wrong isolated hosted event")
+    need(data.get("ref") in (ref,branch) and data.get("inputs")=={"profile":"refactor-baseline"} and data.get("repository",{}).get("id")==1460836179 and data["repository"].get("owner",{}).get("id")==1191872,"wrong exact hosted event body")
+def source_roster(raw):
+    prefix="extensions::broker::harness_selection::native_approval::external_slot::adapter_transaction::session_manager::tests::"
+    return sorted(prefix+n for n in re.findall(r"(?m)^    #\[test\]\n    fn (native_adapter_manager_\w+)\(",raw.decode()))
+def roster(p,get,old):
+    new=source_roster(get(p["sourcePath"]));previous=source_roster(old(p["sourcePath"]))
+    need(new==p["nativeTestsNewOrAffected"] and len(new)==3 and len(previous)==2 and set(previous)<set(new),"wrong exact manager source roster")
+    for name,row in p["platforms"].items():
+        need(row["exactSelectedNames"]==new and row["nextCompiledListingCount"]==row["priorCompiledListingCount"]+1 and row["old118Reexecuted"] is False and row["compileCountRequired"]==1,"wrong exact manager test scope")
+    return {"linux":3,"windows":3,"macos-intel":3}
+def api(path,limit=4*1024*1024):
+    need(re.fullmatch(r"actions/(?:runs/[0-9]+|jobs/[0-9]+|artifacts/[0-9]+(?:/zip)?)|git/commits/[a-f0-9]{40}",path) is not None,"unexpected read-only endpoint")
+    env={k:v for k,v in os.environ.items() if k not in ("GH_DEBUG","DEBUG")};env.update(GH_HOST="github.com",GH_PROMPT_DISABLED="1")
+    r=subprocess.run(["gh","api","--method","GET","repos/flowforever/GitEverything/"+path],stdout=subprocess.PIPE,stderr=subprocess.PIPE,env=env,timeout=90,check=False)
+    need(r.returncode==0 and len(r.stdout)<=limit,"exact historical CE evidence read failed");return r.stdout
+def safe_zip(raw,size,digest,count):
+    need(len(raw)==size and sha(raw)==digest,"wrong exact CE raw archive identity")
+    z=zipfile.ZipFile(io.BytesIO(raw));names=z.namelist()
+    need(len(names)==len(set(names))==count and all(not n.startswith("/") and ".." not in n.split("/") and chr(92) not in n for n in names) and sum(x.file_size for x in z.infolist())<=150*1024*1024 and z.testzip() is None,"wrong CE archive roster/CRC")
+    return z
+def canonical(obj):return sha(json.dumps(obj,sort_keys=True,separators=(",",":")).encode())
+def verify_prior_raw(raw,row,p,platform):
+    with safe_zip(raw,row["archiveBytes"],row["archiveSha256"],row["crcMembers"]) as z:
+        prefix="plugin-next-dedicated-pipes-xpc-proof/"
+        def get(n):return json.loads(z.read(prefix+n))
+        d,r,ls,ts,img=(get(n) for n in ("native-result.json","native-roster.json","native-list-status.json","native-test-status.json","native-image.json"))
+        before=z.read("plugin-next-dedicated-pipes-xpc-scope.json");after=z.read("plugin-next-dedicated-pipes-xpc-scope-after.json");s=json.loads(before)
+        need(before==after and s["sourceSha"]==d["sourceSha"]==row["source"] and s["sourceTree"]==d["sourceTree"]==row["sourceTree"] and s["productParent"]==d["productParent"]==p["base"] and s["productTree"]==p["baseTree"],"prior118 exact source differs")
+        names=row["selected"];count=row["passed"];new=p["platforms"][platform]
+        need(r["selected"]==d["selected"]==names and d["platform"]==r["platform"]==platform and d["passed"]==count==len(set(names)) and d["failed"]==d["ignored"]==0 and d["compileCount"]==row["compileCount"] and r["unrelatedExecuted"] is False and not set(names)&set(new["exactSelectedNames"]),"prior118 exact selected roster differs")
+        need(all(d[k] is False for k in ("applicationPackage","workerLaunch","providerLaunch","productionAuthority","realInactivePlatformIssuer","realWorkerLaunchAuthority","fullRegression")),"prior118 falsely grants authority")
+        need(ls["exitCode"]==ts["exitCode"]==0 and ls["imageSha256"]==ts["imageSha256"]==d["imageSha256"]==img["sha256"]==row["imageSha256"],"prior118 image or exit differs")
+        log=z.read(prefix+"native-tests.log");err=z.read(prefix+"native-tests.stderr");need(sha(log)==ts["stdoutSha256"]==row["stdoutSha256"] and sha(err)==ts["stderrSha256"]==row["stderrSha256"],"prior118 exact log differs")
+        rows=re.findall(r"(?m)^test ([A-Za-z0-9_:]+) \.\.\. (ok|FAILED|ignored)$",log.decode());need(len(rows)==count and {n for n,_ in rows}==set(names) and all(v=="ok" for _,v in rows),"prior118 actual tests differ")
+        listing=z.read(new["priorListingMember"]);listed=re.findall(r"(?m)^([A-Za-z0-9_:]+): test$",listing.decode())
+        need(sha(listing)==new["priorListingSha256"] and len(listed)==len(set(listed))==r["compiledTotal"]==row["compiledListingCount"]==new["priorCompiledListingCount"]==d["filtered"]+count and set(names)<=set(listed) and canonical(sorted(listed))==new["priorCompiledRosterCanonicalSha256"],"prior118 compiled listing mismatch")
+        inserted=set(new["exactSelectedNames"])-set(listed)
+        need(len(inserted)==1 and canonical(sorted(listed+list(inserted)))==new["nextCompiledRosterCanonicalSha256"],"new exact compiled listing derivation differs")
+        if platform=="windows":
+            producer=get("reuse-producer.json")
+            need(d["compileCount"]==0 and d["reusedImageOnly"] is True and img["cargoCompile"] is False and producer==row["producer"] and img["actualPECanonicalSha256"]==p["qualifiedWindowsPE"]["actualPECanonicalSha256"] and img["manifestSha256"]==row["manifestSha256"],"prior Windows retained exact producer differs")
+        else:
+            cargo=[json.loads(l) for l in z.read(prefix+"cargo-build.jsonl").decode().splitlines() if l.strip()]
+            arts=[x for x in cargo if x.get("reason")=="compiler-artifact" and x.get("target",{}).get("name")=="gitdesktop_lib" and x.get("profile",{}).get("test") is True and x.get("executable")]
+            need([x["success"] for x in cargo if x.get("reason")=="build-finished"]==[True] and len(arts)==1 and arts[0]["fresh"] is False,"prior native compile differs")
+        return {"platform":platform,"passed":count,"artifact":row["artifact"],"historicalSource":row["source"],"reexecuted":False}
+def verify_prior(p,read=api):
+    old=p["prior118"];need(sha((json.dumps(old,sort_keys=True,indent=2)+"\n").encode())==p["priorCompositeSha256"],"wrong exact historical composite bytes");need(old["product"]==p["base"] and old["productTree"]==p["baseTree"] and old["affectedNativePassed"]==118,"wrong prior118 identity")
+    def get(path):return json.loads(read(path))
+    for run,branch,source,concl in ((52535670086,"test/plugin-inactive-admission-head-native",old["rows"]["linux"]["source"],"failure"),(52542214629,"test/plugin-inactive-admission-head-windows-retained",old["rows"]["windows"]["source"],"success")):
+        r=get("actions/runs/"+str(run));need(r.get("id")==run and r.get("head_sha")==source and r.get("head_branch")==branch and r.get("repository",{}).get("id")==1460836179 and r.get("head_repository",{}).get("id")==1460836179 and r.get("run_attempt")==1 and r.get("event")=="workflow_dispatch" and r.get("path")==WORKFLOW and r.get("status")=="completed" and r.get("conclusion")==concl,"prior exact run differs")
+    out={}
+    for platform,row in old["rows"].items():
+        j=get("actions/jobs/"+str(row["job"]));a=get("actions/artifacts/"+str(row["artifact"]));source=row["source"]
+        name="NON-ADMISSION Windows retained image tests only (windows)" if platform=="windows" else "NON-ADMISSION inactive admission and HEAD stage native ("+platform+")"
+        artifactName="admission-windows-retained-consumer-raw-52542214629-attempt-1" if platform=="windows" else "plugin-next-dedicated-pipes-xpc-"+platform+"-52535670086-attempt-1"
+        need(j.get("id")==row["job"] and j.get("run_id")==row["run"] and j.get("head_sha")==source and j.get("name")==name and j.get("status")=="completed" and j.get("conclusion")=="success","prior exact native job differs")
+        need(a.get("id")==row["artifact"] and a.get("name")==artifactName and a.get("size_in_bytes")==row["archiveBytes"] and a.get("digest")=="sha256:"+row["archiveSha256"] and a.get("expired") is False and a.get("workflow_run",{}).get("id")==row["run"] and a.get("workflow_run",{}).get("head_sha")==source,"prior exact archive metadata differs")
+        out[platform]=verify_prior_raw(read("actions/artifacts/"+str(row["artifact"])+"/zip"),row,p,platform)
+    need(sum(x["passed"] for x in out.values())==118,"prior118 aggregate differs")
+    return out
+def source(phase,e):
+    p=json.loads((ROOT/PLAN).read_text());verify_event(e,json.loads(pathlib.Path(e["GITHUB_EVENT_PATH"]).read_text()),p)
+    head=rev("rev-parse","HEAD");tree=rev("rev-parse","HEAD^{tree}")
+    need(head==e["GITHUB_SHA"] and rev("show","-s","--format=%P",head)==p["productParent"] and rev("rev-parse",p["productParent"]+"^{tree}")==p["productTree"] and rev("show","-s","--format=%P",p["productParent"])==p["base"] and rev("rev-parse",p["base"]+"^{tree}")==p["baseTree"] and not rev("status","--porcelain","--untracked-files=all"),"wrong exact reviewed source ancestry or dirty checkout")
+    need(set(rev("diff","--name-only","--no-renames",p["productParent"],head).splitlines())==set(PINS)|{SELF},"wrong exact control files")
+    changed=rev("diff","--name-only","--no-renames",p["base"],p["productParent"]).splitlines()
+    need(len(changed)==1 and changed==[p["sourcePath"]],"wrong exact reviewed product paths")
+    path=p["sourcePath"]
+    need(rev("rev-parse",head+":"+path)==p["newBlob"] and rev("rev-parse",p["base"]+":"+path)==p["oldBlob"],"reviewed product blob differs");raw_file(path,head)
+    for path in ("src-tauri/Cargo.toml","src-tauri/Cargo.lock","plugin-host/src","plugin-host/Cargo.toml","plugin-host/Cargo.lock"):
+        need(rev("rev-parse",p["base"]+":"+path)==rev("rev-parse",head+":"+path),"dependency or Worker source changed")
+    need(sha(raw_file("src-tauri/Cargo.lock",head))==p["lockSha256"],"wrong dependency lock")
+    own=sha(raw_file(SELF,head));marker=own.encode()+b"  "+SELF.encode()
+    for path,digest in PINS.items():
+        raw=raw_file(path,head)
+        if path==WORKFLOW:
+            need(raw.count(marker)==2,"source guard not exactly pinned twice");raw=raw.replace(marker,b"__SCOPE_SHA__  "+SELF.encode())
+        need(sha(raw)==digest,"wrong reviewed control file: "+path)
+    counts=roster(p,lambda path:git("show",head+":"+path),lambda path:git("show",p["base"]+":"+path));git("diff","--check",p["productParent"],head)
+    if phase=="scope":
+        need(e.get("RUNNER_OS")=="Linux","scope must run on Linux")
+        historical=verify_prior(p)
+        with pathlib.Path(e["GITHUB_OUTPUT"]).open("a",encoding="utf-8") as f:f.write("source_sha="+head+"\nsource_tree="+tree+"\n")
+    else:
+        need(head==e.get("EXPECTED_SHA") and tree==e.get("EXPECTED_TREE") and {"linux":"Linux","windows":"Windows","macos-intel":"macOS"}.get(e.get("PLATFORM"))==e.get("RUNNER_OS"),"consumer source/platform differs from gate");historical=None
+    return {"sourceSha":head,"sourceTree":tree,"productParent":p["productParent"],"productTree":p["productTree"],"base":p["base"],"affectedCounts":counts,"prior118Historical":historical,"fullSourceGate":False,"applicationPackage":False,"workerLaunch":False,"providerLaunch":False,"productionAuthority":False,"caseAdmission":False,"realInactivePlatformIssuer":False,"realWorkerLaunchAuthority":False}
+if __name__=="__main__":
+    need(sys.argv[1:] in (["scope"],["consumer"]),"wrong exact phase");print(json.dumps(source(sys.argv[1],os.environ),sort_keys=True))

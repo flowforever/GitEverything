@@ -1,0 +1,1844 @@
+{
+  "applicationPackage": false,
+  "base": "53cb85c0fdf6ecec891f20c9b4c2a9f75b461731",
+  "baseTree": "5b5def418a66113104eae6bbfed4a106e5b38153",
+  "branch": "test/plugin-pi-resume-fence-native",
+  "fullRegression": false,
+  "historicalCredit": false,
+  "lockSha256": "5b4b11cdeeec56e010d73009ba7ac60b4b653ebfc9012d3eff918efdceb6a800",
+  "nativeTestsNewOrAffected": [
+    "extensions::broker::harness_selection::native_approval::external_slot::adapter_transaction::session_manager::tests::native_adapter_manager_ledger_rejects_foreign_window_owner_checkout_and_session",
+    "extensions::broker::harness_selection::native_approval::external_slot::adapter_transaction::session_manager::tests::native_adapter_manager_registry_rejects_duplicate_send_foreign_run_and_transport_reuse",
+    "extensions::broker::harness_selection::native_approval::external_slot::adapter_transaction::session_manager::tests::native_adapter_manager_resume_reservation_requires_exact_taken_owner_before_consuming_transport"
+  ],
+  "newBlob": "549d08ef7fb122bd274c58ea24a0a86d86707727",
+  "oldBlob": "d147c8deb653425c63cdd205819d99e5cfe623d2",
+  "platforms": {
+    "linux": {
+      "compileCountRequired": 1,
+      "exactSelectedNames": [
+        "extensions::broker::harness_selection::native_approval::external_slot::adapter_transaction::session_manager::tests::native_adapter_manager_ledger_rejects_foreign_window_owner_checkout_and_session",
+        "extensions::broker::harness_selection::native_approval::external_slot::adapter_transaction::session_manager::tests::native_adapter_manager_registry_rejects_duplicate_send_foreign_run_and_transport_reuse",
+        "extensions::broker::harness_selection::native_approval::external_slot::adapter_transaction::session_manager::tests::native_adapter_manager_resume_reservation_requires_exact_taken_owner_before_consuming_transport"
+      ],
+      "nextCompiledListingCount": 5164,
+      "nextCompiledRosterCanonicalSha256": "2b10e7c48a02571e9ed4b6c92b3bf6e361cff6cf8c3ec0cd743dbb0edaef4de5",
+      "old118Reexecuted": false,
+      "priorArchiveSha256": "576ae69988c186195ad560171d3aa460085de591bee5739f96452f8ceb4f697e",
+      "priorArtifact": 18150722396,
+      "priorCompiledListingCount": 5163,
+      "priorCompiledRosterCanonicalSha256": "60596acbb6ddc6228beb5e5c9d257a8701e525b798b6ab5572a4fe39b9742dab",
+      "priorListingMember": "plugin-next-dedicated-pipes-xpc-proof/native-listed.txt",
+      "priorListingSha256": "5c5175a7519aa149c9f4de83527a41f2583991601400b97e7e2c87d14181391b"
+    },
+    "macos-intel": {
+      "compileCountRequired": 1,
+      "exactSelectedNames": [
+        "extensions::broker::harness_selection::native_approval::external_slot::adapter_transaction::session_manager::tests::native_adapter_manager_ledger_rejects_foreign_window_owner_checkout_and_session",
+        "extensions::broker::harness_selection::native_approval::external_slot::adapter_transaction::session_manager::tests::native_adapter_manager_registry_rejects_duplicate_send_foreign_run_and_transport_reuse",
+        "extensions::broker::harness_selection::native_approval::external_slot::adapter_transaction::session_manager::tests::native_adapter_manager_resume_reservation_requires_exact_taken_owner_before_consuming_transport"
+      ],
+      "nextCompiledListingCount": 5121,
+      "nextCompiledRosterCanonicalSha256": "a5685b36ae6308aba1b5528036ca7017a8f8566a1f210838bb5df68e2be2793f",
+      "old118Reexecuted": false,
+      "priorArchiveSha256": "3607b61808237b1d61ee1e31ef3626cc99c1797e3f21e5c4012bc03d14c04b90",
+      "priorArtifact": 18151867431,
+      "priorCompiledListingCount": 5120,
+      "priorCompiledRosterCanonicalSha256": "ac970d1e7878bdb812d22c059d18dd69f13d00002df0e10ba56b1b686388f91a",
+      "priorListingMember": "plugin-next-dedicated-pipes-xpc-proof/native-listed.txt",
+      "priorListingSha256": "effcf97efd523306fed9eb1f7d47332634e839cab9b6525bde9ab868c0de893b"
+    },
+    "windows": {
+      "compileCountRequired": 1,
+      "exactSelectedNames": [
+        "extensions::broker::harness_selection::native_approval::external_slot::adapter_transaction::session_manager::tests::native_adapter_manager_ledger_rejects_foreign_window_owner_checkout_and_session",
+        "extensions::broker::harness_selection::native_approval::external_slot::adapter_transaction::session_manager::tests::native_adapter_manager_registry_rejects_duplicate_send_foreign_run_and_transport_reuse",
+        "extensions::broker::harness_selection::native_approval::external_slot::adapter_transaction::session_manager::tests::native_adapter_manager_resume_reservation_requires_exact_taken_owner_before_consuming_transport"
+      ],
+      "nextCompiledListingCount": 5138,
+      "nextCompiledRosterCanonicalSha256": "50e413b18cb5f65687dabd8beb7e6469703a0fdf9d2ade7ce32996ca071ec923",
+      "old118Reexecuted": false,
+      "priorArchiveSha256": "051105034d9bb98f811e4798bf21999bb3b967ffdc931793b8ab4c22e3a06dad",
+      "priorArtifact": 18154031706,
+      "priorCompiledListingCount": 5137,
+      "priorCompiledRosterCanonicalSha256": "d54f07ec2a6f0c1412a04d13791bab2aced0bfe54308f79188aa74cc509f9712",
+      "priorListingMember": "plugin-next-dedicated-pipes-xpc-proof/native-listed.txt",
+      "priorListingSha256": "c5e13b1e75d8d824c39cadb0c379c1925beaed4dd4e90c7d5e59e47c0d74ab57"
+    }
+  },
+  "prior118": {
+    "affectedNativePassed": 118,
+    "applicationPackage": false,
+    "base": "e37e4e15549d2d05445eb21ccb4a8fc5ac0ce14b",
+    "caseAdmission": false,
+    "fullRegression": false,
+    "product": "53cb85c0fdf6ecec891f20c9b4c2a9f75b461731",
+    "productTree": "5b5def418a66113104eae6bbfed4a106e5b38153",
+    "productionAuthority": false,
+    "providerLaunch": false,
+    "qualification": "exact affected native Rust test source evidence, not app/package/real authority/full regression/E2E admission",
+    "rows": {
+      "linux": {
+        "archiveBytes": 139108,
+        "archiveSha256": "576ae69988c186195ad560171d3aa460085de591bee5739f96452f8ceb4f697e",
+        "artifact": 18150722396,
+        "compileCount": 1,
+        "compiledListingCount": 5163,
+        "crcMembers": 15,
+        "failed": 0,
+        "ignored": 0,
+        "imageSha256": "697cbe3e1320eba41ade5f867b0fd4ccc96841f26e13ebf19d4c88129cae0f09",
+        "job": 162540381382,
+        "listExitCode": 0,
+        "passed": 46,
+        "platform": "linux",
+        "product": "53cb85c0fdf6ecec891f20c9b4c2a9f75b461731",
+        "productTree": "5b5def418a66113104eae6bbfed4a106e5b38153",
+        "run": 52535670086,
+        "scopeBeforeAfterEqual": true,
+        "selected": [
+          "extensions::broker::harness_selection::host_context::live_target::executable_quarantine_retired_native_generation_cannot_commit",
+          "extensions::broker::harness_selection::host_context::live_target::tests::live_target_head_stage_generation_never_rebinds_after_revoke",
+          "extensions::broker::harness_selection::host_context::live_target::tests::live_target_native_exact_linked_checkout_commit_and_generation_revocation",
+          "extensions::broker::harness_selection::host_context::live_target::tests::live_target_native_window_expiry_replay_and_packaged_origin_guards",
+          "extensions::broker::harness_selection::host_context::live_target::tests::live_target_nonroot_path_and_same_path_replacement_denied",
+          "extensions::broker::harness_selection::host_context::live_target::tests::live_target_observation_expiry_invalidates_generation_without_provider_terminal",
+          "extensions::broker::harness_selection::host_context::live_target::tests::live_target_observation_retired_before_replacement_never_updates_successor",
+          "extensions::broker::worker_activation::executable::enrollment::tests::enrollment_exact_two_signatures_admit_inactive_snapshot_not_invocation",
+          "extensions::broker::worker_activation::executable::enrollment::tests::enrollment_missing_production_issuers_denies_even_valid_signed_catalog_and_consent",
+          "extensions::broker::worker_activation::executable::enrollment::tests::enrollment_owner_response_cannot_cross_nonce_owner_or_policy",
+          "extensions::broker::worker_activation::executable::enrollment::tests::enrollment_registry_epoch_expiry_and_duplicate_replay_fail_closed",
+          "extensions::broker::worker_activation::executable::enrollment::tests::enrollment_same_signed_worker_values_cannot_substitute_another_held_candidate",
+          "extensions::broker::worker_activation::executable::enrollment::tests::enrollment_worker_held_bytes_and_independent_signer_rechecked",
+          "extensions::broker::worker_activation::executable::enrollment::tests::enrollment_wrong_key_domain_malformed_or_re_signed_mismatch_denied",
+          "extensions::broker::worker_activation::executable::enrollment::tests::execution_consent_denies_substituted_identical_worker_and_held_mutation",
+          "extensions::broker::worker_activation::executable::enrollment::tests::execution_consent_denies_wrong_domain_nonce_or_issuer_and_bad_bounds",
+          "extensions::broker::worker_activation::executable::enrollment::tests::execution_consent_rechecks_current_target_input_registry_and_expiry",
+          "extensions::broker::worker_activation::executable::enrollment::tests::execution_signed_exact_enrollment_and_intent_never_grants_launch",
+          "extensions::broker::worker_activation::executable::enrollment::tests::execution_signed_head_prelaunch_exact_frame_no_active_or_typed_authority",
+          "extensions::broker::worker_activation::executable::enrollment::tests::quarantined_current_bundle_and_foreign_profile_copy_cannot_reuse_consent",
+          "extensions::broker::worker_activation::executable::enrollment::tests::quarantined_exact_synthetic_inactive_insert_rechecks_durable_before_commit",
+          "extensions::broker::worker_activation::executable::enrollment::tests::quarantined_fixture_failed_durable_postcheck_hides_and_removes_exact_row",
+          "extensions::broker::worker_activation::executable::enrollment::tests::quarantined_inactive_consent_binds_durable_raw_bytes_and_never_installs_or_grants",
+          "extensions::broker::worker_activation::executable::enrollment::tests::quarantined_inactive_consent_rechecks_upgrade_revoke_expiry_and_dev_mode",
+          "extensions::broker::worker_activation::executable::enrollment::tests::quarantined_inactive_owner_signature_wrong_or_policy_unavailable_denied",
+          "extensions::broker::worker_activation::executable::enrollment::tests::quarantined_signed_admission_durable_bound_inactive_duplicate_and_exact_retirement",
+          "extensions::broker::worker_activation::executable::enrollment::tests::quarantined_signed_admission_refuses_changed_durable_row_before_insertion",
+          "extensions::broker::worker_activation::executable::enrollment::tests::quarantined_signed_admission_refuses_stale_signature_and_failed_postcheck",
+          "extensions::broker::worker_activation::executable::native_broker::tests::native_worker_denials_distinguish_owner_release_context_os_and_no_ready_variant",
+          "extensions::broker::worker_activation::executable::native_broker::tests::native_worker_prompt_callback_cannot_retire_new_owner_or_reopen_old_dialog",
+          "extensions::broker::worker_activation::executable::native_broker::tests::native_worker_prompt_cancelled_or_dropped_keeps_physical_slot_until_close",
+          "extensions::broker::worker_provenance::release_trust::provisioning::tests::installed_protected_wire_exact_cas_denial_never_mutates_and_retires",
+          "extensions::broker::worker_provenance::release_trust::provisioning::tests::installed_protected_wire_real_synthetic_receipts_cas_and_wrong_state_issuer",
+          "extensions::broker::worker_provenance::release_trust::provisioning::tests::installed_provisioned_trust_actual_signatures_held_resources_and_owner_recheck",
+          "extensions::broker::worker_provenance::release_trust::provisioning::tests::installed_provisioned_trust_independent_wrong_anchor_owner_and_installation_denied",
+          "extensions::broker::worker_provenance::release_trust::provisioning::tests::installed_provisioned_trust_protected_clock_retires_across_restart",
+          "extensions::broker::worker_provenance::release_trust::provisioning::tests::installed_provisioned_trust_protected_restart_rejects_rollback_and_sticky_revocation",
+          "extensions::broker::worker_provenance::release_trust::provisioning::tests::installed_provisioned_trust_signed_state_challenge_wrong_issuer_and_cas_replay",
+          "extensions::broker::worker_provenance::release_trust::provisioning::tests::installed_provisioned_trust_upgrade_scope_stable_and_counter_change_stales_active_session",
+          "extensions::broker::worker_provenance::release_trust::tests::installed_invocation_trust_affine_policy_owner_and_exact_held_source",
+          "extensions::broker::worker_provenance::tests::sealed_linux_authenticated_image_has_exact_bytes_and_kernel_write_denial",
+          "extensions::broker::worker_provenance::tests::sealed_linux_noexec_probe_denies_exec_bit_and_byte_mutation",
+          "extensions::broker::worker_provenance::tests::sealed_linux_private_transport_requires_static_profile_and_rechecks_source",
+          "extensions::broker::worker_provenance::tests::sealed_linux_stage_rejects_replacement_and_recheck_retires_stale_source",
+          "extensions::broker::worker_provenance::tests::sealed_linux_static_profile_denies_authenticated_header_only_and_retires",
+          "extensions::broker::worker_provenance::tests::trusted_head_stage_borrows_exact_source_and_refuses_substitution"
+        ],
+        "source": "6f471a206a4894434dd0dcb3e051f733db54269e",
+        "sourceTree": "9979d98b25635cd5e6438bd8ee75a61eddc362ff",
+        "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stdoutSha256": "7280a6c9213554009bb61873ddca35ef807184a8b7aa7c15db98ebe3c7952154",
+        "testExitCode": 0
+      },
+      "macos-intel": {
+        "archiveBytes": 133772,
+        "archiveSha256": "3607b61808237b1d61ee1e31ef3626cc99c1797e3f21e5c4012bc03d14c04b90",
+        "artifact": 18151867431,
+        "compileCount": 1,
+        "compiledListingCount": 5120,
+        "crcMembers": 15,
+        "failed": 0,
+        "ignored": 0,
+        "imageSha256": "878e978b481965b8a09780f11eef70468ddac3999a4c4954905973ba9191f319",
+        "job": 162540381285,
+        "listExitCode": 0,
+        "passed": 36,
+        "platform": "macos-intel",
+        "product": "53cb85c0fdf6ecec891f20c9b4c2a9f75b461731",
+        "productTree": "5b5def418a66113104eae6bbfed4a106e5b38153",
+        "run": 52535670086,
+        "scopeBeforeAfterEqual": true,
+        "selected": [
+          "extensions::broker::harness_selection::host_context::live_target::executable_quarantine_retired_native_generation_cannot_commit",
+          "extensions::broker::harness_selection::host_context::live_target::tests::live_target_head_stage_generation_never_rebinds_after_revoke",
+          "extensions::broker::harness_selection::host_context::live_target::tests::live_target_native_exact_linked_checkout_commit_and_generation_revocation",
+          "extensions::broker::harness_selection::host_context::live_target::tests::live_target_native_window_expiry_replay_and_packaged_origin_guards",
+          "extensions::broker::harness_selection::host_context::live_target::tests::live_target_nonroot_path_and_same_path_replacement_denied",
+          "extensions::broker::harness_selection::host_context::live_target::tests::live_target_observation_expiry_invalidates_generation_without_provider_terminal",
+          "extensions::broker::harness_selection::host_context::live_target::tests::live_target_observation_retired_before_replacement_never_updates_successor",
+          "extensions::broker::worker_activation::executable::enrollment::tests::enrollment_exact_two_signatures_admit_inactive_snapshot_not_invocation",
+          "extensions::broker::worker_activation::executable::enrollment::tests::enrollment_missing_production_issuers_denies_even_valid_signed_catalog_and_consent",
+          "extensions::broker::worker_activation::executable::enrollment::tests::enrollment_owner_response_cannot_cross_nonce_owner_or_policy",
+          "extensions::broker::worker_activation::executable::enrollment::tests::enrollment_registry_epoch_expiry_and_duplicate_replay_fail_closed",
+          "extensions::broker::worker_activation::executable::enrollment::tests::enrollment_same_signed_worker_values_cannot_substitute_another_held_candidate",
+          "extensions::broker::worker_activation::executable::enrollment::tests::enrollment_worker_held_bytes_and_independent_signer_rechecked",
+          "extensions::broker::worker_activation::executable::enrollment::tests::enrollment_wrong_key_domain_malformed_or_re_signed_mismatch_denied",
+          "extensions::broker::worker_activation::executable::enrollment::tests::execution_consent_non_linux_x86_64_denies_even_signed_enrollment",
+          "extensions::broker::worker_activation::executable::enrollment::tests::quarantined_current_bundle_and_foreign_profile_copy_cannot_reuse_consent",
+          "extensions::broker::worker_activation::executable::enrollment::tests::quarantined_exact_synthetic_inactive_insert_rechecks_durable_before_commit",
+          "extensions::broker::worker_activation::executable::enrollment::tests::quarantined_fixture_failed_durable_postcheck_hides_and_removes_exact_row",
+          "extensions::broker::worker_activation::executable::enrollment::tests::quarantined_inactive_consent_binds_durable_raw_bytes_and_never_installs_or_grants",
+          "extensions::broker::worker_activation::executable::enrollment::tests::quarantined_inactive_consent_rechecks_upgrade_revoke_expiry_and_dev_mode",
+          "extensions::broker::worker_activation::executable::enrollment::tests::quarantined_inactive_owner_signature_wrong_or_policy_unavailable_denied",
+          "extensions::broker::worker_activation::executable::enrollment::tests::quarantined_signed_admission_durable_bound_inactive_duplicate_and_exact_retirement",
+          "extensions::broker::worker_activation::executable::enrollment::tests::quarantined_signed_admission_refuses_changed_durable_row_before_insertion",
+          "extensions::broker::worker_activation::executable::enrollment::tests::quarantined_signed_admission_refuses_stale_signature_and_failed_postcheck",
+          "extensions::broker::worker_activation::executable::native_broker::tests::native_worker_denials_distinguish_owner_release_context_os_and_no_ready_variant",
+          "extensions::broker::worker_activation::executable::native_broker::tests::native_worker_prompt_callback_cannot_retire_new_owner_or_reopen_old_dialog",
+          "extensions::broker::worker_activation::executable::native_broker::tests::native_worker_prompt_cancelled_or_dropped_keeps_physical_slot_until_close",
+          "extensions::broker::worker_provenance::release_trust::provisioning::tests::installed_protected_wire_exact_cas_denial_never_mutates_and_retires",
+          "extensions::broker::worker_provenance::release_trust::provisioning::tests::installed_protected_wire_real_synthetic_receipts_cas_and_wrong_state_issuer",
+          "extensions::broker::worker_provenance::release_trust::provisioning::tests::installed_provisioned_trust_actual_signatures_held_resources_and_owner_recheck",
+          "extensions::broker::worker_provenance::release_trust::provisioning::tests::installed_provisioned_trust_independent_wrong_anchor_owner_and_installation_denied",
+          "extensions::broker::worker_provenance::release_trust::provisioning::tests::installed_provisioned_trust_protected_clock_retires_across_restart",
+          "extensions::broker::worker_provenance::release_trust::provisioning::tests::installed_provisioned_trust_protected_restart_rejects_rollback_and_sticky_revocation",
+          "extensions::broker::worker_provenance::release_trust::provisioning::tests::installed_provisioned_trust_signed_state_challenge_wrong_issuer_and_cas_replay",
+          "extensions::broker::worker_provenance::release_trust::provisioning::tests::installed_provisioned_trust_upgrade_scope_stable_and_counter_change_stales_active_session",
+          "extensions::broker::worker_provenance::release_trust::tests::installed_invocation_trust_affine_policy_owner_and_exact_held_source"
+        ],
+        "source": "6f471a206a4894434dd0dcb3e051f733db54269e",
+        "sourceTree": "9979d98b25635cd5e6438bd8ee75a61eddc362ff",
+        "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stdoutSha256": "08f2c05f82910ea0f8c16131d4605c457c2b40565d8c9da2eca6bf53df76530c",
+        "testExitCode": 0
+      },
+      "windows": {
+        "archiveBytes": 95933,
+        "archiveSha256": "051105034d9bb98f811e4798bf21999bb3b967ffdc931793b8ab4c22e3a06dad",
+        "artifact": 18154031706,
+        "compileCount": 0,
+        "compiledListingCount": 5137,
+        "crcMembers": 13,
+        "failed": 0,
+        "ignored": 0,
+        "imageSha256": "26692f9f9cfd2b25ffd6e9e84e195709e575a7423d4f47712eaac3c03557f5dc",
+        "job": 162562862897,
+        "listExitCode": 0,
+        "manifestSha256": "9b815a8d4c30691d765464bb05d7f420bb469cb9cfcca8973832996eeab17b65",
+        "passed": 36,
+        "platform": "windows",
+        "producer": {
+          "actualPECanonicalSha256": "e6d31fb5220007495e6b1e3be036aea1832de1c5b71759276d681bd2664ab76f",
+          "artifactCRC": true,
+          "compile": false,
+          "executed": false,
+          "host": {
+            "architecture": "AMD64",
+            "consumerCompilerUsed": false,
+            "imageVersion": "20261213.340.1",
+            "producerToolchain": {
+              "cargoCacheKind": "existing-hosted-cache",
+              "cargoSha256": "197c9f582da4994c585b13366abc12e810de2708ce14ddcf0873a8f377f3954e",
+              "cargoVersion": "cargo 1.98.0 (797e8a9bc 2026-08-05)",
+              "host": "x86_64-pc-windows-msvc",
+              "privateHome": true,
+              "productBuild": false,
+              "release": "1.98.0",
+              "rustcSha256": "777119d5feeca3d9fc163dc0e0d8be896cfcb65c45255328cef214d833546c6a"
+            },
+            "sameQualifiedRunnerImageVersion": true,
+            "windowsVersion": "10.0.26100"
+          },
+          "imageArchiveSha256": "4a7f14f613b58ae301a802a3b7c73700d72e2d6d9ee2dda462f68d7c9cb9861a",
+          "rawArchiveSha256": "e7951926aff890e92cbc7a88e86af7b6a4b3914dbbe15c9b8022fcd9148493ea",
+          "rawCRC": true,
+          "sealedProducer": {
+            "applicationPackage": false,
+            "bytes": 117289984,
+            "compiledName": "gitdesktop_lib-01f5bed8aa2d7838.exe",
+            "executedAtSeal": false,
+            "freshCompile": true,
+            "name": "admission-libtest.exe",
+            "nativeTestsExecutedAtSeal": 0,
+            "previousControl": "e37e4e15549d2d05445eb21ccb4a8fc5ac0ce14b",
+            "productParent": "53cb85c0fdf6ecec891f20c9b4c2a9f75b461731",
+            "productTree": "5b5def418a66113104eae6bbfed4a106e5b38153",
+            "productionAuthority": false,
+            "schema": 1,
+            "sha256": "26692f9f9cfd2b25ffd6e9e84e195709e575a7423d4f47712eaac3c03557f5dc",
+            "sourceSha": "6f471a206a4894434dd0dcb3e051f733db54269e",
+            "sourceTree": "9979d98b25635cd5e6438bd8ee75a61eddc362ff",
+            "workerLaunch": false
+          }
+        },
+        "product": "53cb85c0fdf6ecec891f20c9b4c2a9f75b461731",
+        "productTree": "5b5def418a66113104eae6bbfed4a106e5b38153",
+        "reusedImageOnly": true,
+        "run": 52542214629,
+        "scopeBeforeAfterEqual": true,
+        "selected": [
+          "extensions::broker::harness_selection::host_context::live_target::executable_quarantine_retired_native_generation_cannot_commit",
+          "extensions::broker::harness_selection::host_context::live_target::tests::live_target_head_stage_generation_never_rebinds_after_revoke",
+          "extensions::broker::harness_selection::host_context::live_target::tests::live_target_native_exact_linked_checkout_commit_and_generation_revocation",
+          "extensions::broker::harness_selection::host_context::live_target::tests::live_target_native_window_expiry_replay_and_packaged_origin_guards",
+          "extensions::broker::harness_selection::host_context::live_target::tests::live_target_nonroot_path_and_same_path_replacement_denied",
+          "extensions::broker::harness_selection::host_context::live_target::tests::live_target_observation_expiry_invalidates_generation_without_provider_terminal",
+          "extensions::broker::harness_selection::host_context::live_target::tests::live_target_observation_retired_before_replacement_never_updates_successor",
+          "extensions::broker::worker_activation::executable::enrollment::tests::enrollment_exact_two_signatures_admit_inactive_snapshot_not_invocation",
+          "extensions::broker::worker_activation::executable::enrollment::tests::enrollment_missing_production_issuers_denies_even_valid_signed_catalog_and_consent",
+          "extensions::broker::worker_activation::executable::enrollment::tests::enrollment_owner_response_cannot_cross_nonce_owner_or_policy",
+          "extensions::broker::worker_activation::executable::enrollment::tests::enrollment_registry_epoch_expiry_and_duplicate_replay_fail_closed",
+          "extensions::broker::worker_activation::executable::enrollment::tests::enrollment_same_signed_worker_values_cannot_substitute_another_held_candidate",
+          "extensions::broker::worker_activation::executable::enrollment::tests::enrollment_worker_held_bytes_and_independent_signer_rechecked",
+          "extensions::broker::worker_activation::executable::enrollment::tests::enrollment_wrong_key_domain_malformed_or_re_signed_mismatch_denied",
+          "extensions::broker::worker_activation::executable::enrollment::tests::execution_consent_non_linux_x86_64_denies_even_signed_enrollment",
+          "extensions::broker::worker_activation::executable::enrollment::tests::quarantined_current_bundle_and_foreign_profile_copy_cannot_reuse_consent",
+          "extensions::broker::worker_activation::executable::enrollment::tests::quarantined_exact_synthetic_inactive_insert_rechecks_durable_before_commit",
+          "extensions::broker::worker_activation::executable::enrollment::tests::quarantined_fixture_failed_durable_postcheck_hides_and_removes_exact_row",
+          "extensions::broker::worker_activation::executable::enrollment::tests::quarantined_inactive_consent_binds_durable_raw_bytes_and_never_installs_or_grants",
+          "extensions::broker::worker_activation::executable::enrollment::tests::quarantined_inactive_consent_rechecks_upgrade_revoke_expiry_and_dev_mode",
+          "extensions::broker::worker_activation::executable::enrollment::tests::quarantined_inactive_owner_signature_wrong_or_policy_unavailable_denied",
+          "extensions::broker::worker_activation::executable::enrollment::tests::quarantined_signed_admission_durable_bound_inactive_duplicate_and_exact_retirement",
+          "extensions::broker::worker_activation::executable::enrollment::tests::quarantined_signed_admission_refuses_changed_durable_row_before_insertion",
+          "extensions::broker::worker_activation::executable::enrollment::tests::quarantined_signed_admission_refuses_stale_signature_and_failed_postcheck",
+          "extensions::broker::worker_activation::executable::native_broker::tests::native_worker_denials_distinguish_owner_release_context_os_and_no_ready_variant",
+          "extensions::broker::worker_activation::executable::native_broker::tests::native_worker_prompt_callback_cannot_retire_new_owner_or_reopen_old_dialog",
+          "extensions::broker::worker_activation::executable::native_broker::tests::native_worker_prompt_cancelled_or_dropped_keeps_physical_slot_until_close",
+          "extensions::broker::worker_provenance::release_trust::provisioning::tests::installed_protected_wire_exact_cas_denial_never_mutates_and_retires",
+          "extensions::broker::worker_provenance::release_trust::provisioning::tests::installed_protected_wire_real_synthetic_receipts_cas_and_wrong_state_issuer",
+          "extensions::broker::worker_provenance::release_trust::provisioning::tests::installed_provisioned_trust_actual_signatures_held_resources_and_owner_recheck",
+          "extensions::broker::worker_provenance::release_trust::provisioning::tests::installed_provisioned_trust_independent_wrong_anchor_owner_and_installation_denied",
+          "extensions::broker::worker_provenance::release_trust::provisioning::tests::installed_provisioned_trust_protected_clock_retires_across_restart",
+          "extensions::broker::worker_provenance::release_trust::provisioning::tests::installed_provisioned_trust_protected_restart_rejects_rollback_and_sticky_revocation",
+          "extensions::broker::worker_provenance::release_trust::provisioning::tests::installed_provisioned_trust_signed_state_challenge_wrong_issuer_and_cas_replay",
+          "extensions::broker::worker_provenance::release_trust::provisioning::tests::installed_provisioned_trust_upgrade_scope_stable_and_counter_change_stales_active_session",
+          "extensions::broker::worker_provenance::release_trust::tests::installed_invocation_trust_affine_policy_owner_and_exact_held_source"
+        ],
+        "source": "9ca1b9129b283f9380ea06aec155f2f7a67d844a",
+        "sourceTree": "0f5d6c11e907ff40bbf6bfa68309897a508f15b0",
+        "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stdoutSha256": "706e56ba1ab023f56ebdfee494ee768ebfc46b0c5cb08c04cee1acfaa1249cd9",
+        "sxsReadOnlyProbe": {
+          "activated": false,
+          "assemblyCount": 3,
+          "assemblyDependency": "Microsoft.Windows.Common-Controls/6.0.0.0/amd64",
+          "createActCtx": true,
+          "exeLoaderDiscoveryNotYetVerified": true,
+          "globalChanged": false,
+          "imageSha256": "26692f9f9cfd2b25ffd6e9e84e195709e575a7423d4f47712eaac3c03557f5dc",
+          "loaderSuccessNotYetVerified": true,
+          "manifestSha256": "9b815a8d4c30691d765464bb05d7f420bb469cb9cfcca8973832996eeab17b65",
+          "probeInput": "exact-sibling-manifest-path",
+          "queryActCtx": true,
+          "rootManifestExact": true,
+          "sameNameSibling": true
+        },
+        "testExitCode": 0
+      }
+    },
+    "schema": 1,
+    "scopeArtifacts": {
+      "original": {
+        "archiveBytes": 709,
+        "archiveSha256": "73abd70f5117883944af1f181cdf6ce00d1ef8ddb52a8f3bc9230abafecfbdcf",
+        "artifact": 18148889299,
+        "crcMembers": 1
+      },
+      "windowsConsumer": {
+        "archiveBytes": 761,
+        "archiveSha256": "25f30bbbb18b62f76eaea5bd83cc9e8cb3497a80ab7a2ffc79a87cba23623245",
+        "artifact": 18153666470,
+        "crcMembers": 1
+      }
+    },
+    "windowsProducer": {
+      "compileCount": 1,
+      "failure": "ordered PE import pin differed before execution",
+      "image": {
+        "archiveBytes": 34542990,
+        "archiveSha256": "4a7f14f613b58ae301a802a3b7c73700d72e2d6d9ee2dda462f68d7c9cb9861a",
+        "artifact": 18152080918,
+        "crcMembers": 2
+      },
+      "job": 162540381439,
+      "nativeTestsExecuted": 0,
+      "raw": {
+        "archiveBytes": 43916,
+        "archiveSha256": "e7951926aff890e92cbc7a88e86af7b6a4b3914dbbe15c9b8022fcd9148493ea",
+        "artifact": 18149519720,
+        "crcMembers": 6
+      },
+      "run": 52535670086,
+      "seal": {
+        "applicationPackage": false,
+        "bytes": 117289984,
+        "compiledName": "gitdesktop_lib-01f5bed8aa2d7838.exe",
+        "executedAtSeal": false,
+        "freshCompile": true,
+        "name": "admission-libtest.exe",
+        "nativeTestsExecutedAtSeal": 0,
+        "previousControl": "e37e4e15549d2d05445eb21ccb4a8fc5ac0ce14b",
+        "productParent": "53cb85c0fdf6ecec891f20c9b4c2a9f75b461731",
+        "productTree": "5b5def418a66113104eae6bbfed4a106e5b38153",
+        "productionAuthority": false,
+        "schema": 1,
+        "sha256": "26692f9f9cfd2b25ffd6e9e84e195709e575a7423d4f47712eaac3c03557f5dc",
+        "sourceSha": "6f471a206a4894434dd0dcb3e051f733db54269e",
+        "sourceTree": "9979d98b25635cd5e6438bd8ee75a61eddc362ff",
+        "workerLaunch": false
+      },
+      "source": "6f471a206a4894434dd0dcb3e051f733db54269e",
+      "sourceTree": "9979d98b25635cd5e6438bd8ee75a61eddc362ff"
+    },
+    "workerLaunch": false
+  },
+  "priorCompositeSha256": "a481883213d698d372eb4417c9a90b798ea2ae2c049740718193900d72af73e4",
+  "product": "1fb346753f52903923f45a580ab6d3483da3b870",
+  "productParent": "1fb346753f52903923f45a580ab6d3483da3b870",
+  "productTree": "76f9cf1e2742d65ae4ab82d2d1026771993a5dfc",
+  "productionAuthority": false,
+  "providerLaunch": false,
+  "purpose": "private exact source-only validation plan, not execution or admission",
+  "qualifiedWindowsPE": {
+    "actualPE": {
+      "comctl32TaskDialogIndirect": true,
+      "delayImportDirectoryPresent": false,
+      "duplicateImports": {
+        "kernel32.dll": 2
+      },
+      "format": "PE32+",
+      "importDescriptors": 25,
+      "imports": [
+        "advapi32.dll",
+        "api-ms-win-core-handle-l1-1-0.dll",
+        "api-ms-win-core-synch-l1-2-0.dll",
+        "api-ms-win-crt-heap-l1-1-0.dll",
+        "api-ms-win-crt-locale-l1-1-0.dll",
+        "api-ms-win-crt-math-l1-1-0.dll",
+        "api-ms-win-crt-runtime-l1-1-0.dll",
+        "api-ms-win-crt-stdio-l1-1-0.dll",
+        "api-ms-win-crt-string-l1-1-0.dll",
+        "bcrypt.dll",
+        "bcryptprimitives.dll",
+        "combase.dll",
+        "comctl32.dll",
+        "dwmapi.dll",
+        "gdi32.dll",
+        "imm32.dll",
+        "kernel32.dll",
+        "ntdll.dll",
+        "ole32.dll",
+        "oleaut32.dll",
+        "shell32.dll",
+        "user32.dll",
+        "userenv.dll",
+        "ws2_32.dll"
+      ],
+      "machine": "AMD64",
+      "resourceDirectoryPresent": false,
+      "subsystem": 3
+    },
+    "actualPECanonicalSha256": "e6d31fb5220007495e6b1e3be036aea1832de1c5b71759276d681bd2664ab76f"
+  },
+  "reviewedPrivateProduct": "55aa4656dfd3ff38166a465529e2ea53acac6dd4",
+  "rosters": {
+    "linux": [
+      "extensions::broker::harness_selection::native_approval::external_slot::adapter_transaction::session_manager::tests::native_adapter_manager_ledger_rejects_foreign_window_owner_checkout_and_session",
+      "extensions::broker::harness_selection::native_approval::external_slot::adapter_transaction::session_manager::tests::native_adapter_manager_registry_rejects_duplicate_send_foreign_run_and_transport_reuse",
+      "extensions::broker::harness_selection::native_approval::external_slot::adapter_transaction::session_manager::tests::native_adapter_manager_resume_reservation_requires_exact_taken_owner_before_consuming_transport"
+    ],
+    "macos-intel": [
+      "extensions::broker::harness_selection::native_approval::external_slot::adapter_transaction::session_manager::tests::native_adapter_manager_ledger_rejects_foreign_window_owner_checkout_and_session",
+      "extensions::broker::harness_selection::native_approval::external_slot::adapter_transaction::session_manager::tests::native_adapter_manager_registry_rejects_duplicate_send_foreign_run_and_transport_reuse",
+      "extensions::broker::harness_selection::native_approval::external_slot::adapter_transaction::session_manager::tests::native_adapter_manager_resume_reservation_requires_exact_taken_owner_before_consuming_transport"
+    ],
+    "windows": [
+      "extensions::broker::harness_selection::native_approval::external_slot::adapter_transaction::session_manager::tests::native_adapter_manager_ledger_rejects_foreign_window_owner_checkout_and_session",
+      "extensions::broker::harness_selection::native_approval::external_slot::adapter_transaction::session_manager::tests::native_adapter_manager_registry_rejects_duplicate_send_foreign_run_and_transport_reuse",
+      "extensions::broker::harness_selection::native_approval::external_slot::adapter_transaction::session_manager::tests::native_adapter_manager_resume_reservation_requires_exact_taken_owner_before_consuming_transport"
+    ]
+  },
+  "rustToolchain": "1.98.0",
+  "schema": 1,
+  "sourcePath": "src-tauri/src/extensions/broker/harness_selection/native_approval/external_slot/adapter_transaction/session_manager.rs",
+  "windowsSealFirst": {
+    "driftPolicy": "Stop before --list or test execution; upload exact complete image seal + observed raw, independently qualify new PE in a no-compile consumer only.",
+    "exactPriorPERequiredForImmediateExecution": true,
+    "imageSealedBeforeReadOnlyPE": true,
+    "priorActualPE": {
+      "comctl32TaskDialogIndirect": true,
+      "delayImportDirectoryPresent": false,
+      "duplicateImports": {
+        "kernel32.dll": 2
+      },
+      "format": "PE32+",
+      "importDescriptors": 25,
+      "imports": [
+        "advapi32.dll",
+        "api-ms-win-core-handle-l1-1-0.dll",
+        "api-ms-win-core-synch-l1-2-0.dll",
+        "api-ms-win-crt-heap-l1-1-0.dll",
+        "api-ms-win-crt-locale-l1-1-0.dll",
+        "api-ms-win-crt-math-l1-1-0.dll",
+        "api-ms-win-crt-runtime-l1-1-0.dll",
+        "api-ms-win-crt-stdio-l1-1-0.dll",
+        "api-ms-win-crt-string-l1-1-0.dll",
+        "bcrypt.dll",
+        "bcryptprimitives.dll",
+        "combase.dll",
+        "comctl32.dll",
+        "dwmapi.dll",
+        "gdi32.dll",
+        "imm32.dll",
+        "kernel32.dll",
+        "ntdll.dll",
+        "ole32.dll",
+        "oleaut32.dll",
+        "shell32.dll",
+        "user32.dll",
+        "userenv.dll",
+        "ws2_32.dll"
+      ],
+      "machine": "AMD64",
+      "resourceDirectoryPresent": false,
+      "subsystem": 3,
+      "symbolsByDescriptor": [
+        {
+          "dll": "kernel32.dll",
+          "entries": [
+            {
+              "name": "QueryInformationJobObject"
+            },
+            {
+              "name": "CreateJobObjectW"
+            },
+            {
+              "name": "SetInformationJobObject"
+            },
+            {
+              "name": "InitializeProcThreadAttributeList"
+            },
+            {
+              "name": "GetLastError"
+            },
+            {
+              "name": "AssignProcessToJobObject"
+            },
+            {
+              "name": "CancelIoEx"
+            },
+            {
+              "name": "ConnectNamedPipe"
+            },
+            {
+              "name": "ReadFile"
+            },
+            {
+              "name": "WriteFile"
+            },
+            {
+              "name": "WaitForSingleObject"
+            },
+            {
+              "name": "GetCurrentProcess"
+            },
+            {
+              "name": "CreateNamedPipeW"
+            },
+            {
+              "name": "GetNamedPipeClientProcessId"
+            },
+            {
+              "name": "GetNamedPipeClientSessionId"
+            },
+            {
+              "name": "CreateEventW"
+            },
+            {
+              "name": "SetFileInformationByHandle"
+            },
+            {
+              "name": "GetHandleInformation"
+            },
+            {
+              "name": "UpdateProcThreadAttribute"
+            },
+            {
+              "name": "GetOverlappedResult"
+            },
+            {
+              "name": "SetHandleInformation"
+            },
+            {
+              "name": "CreatePipe"
+            },
+            {
+              "name": "CloseHandle"
+            },
+            {
+              "name": "DeleteProcThreadAttributeList"
+            },
+            {
+              "name": "GetFileType"
+            },
+            {
+              "name": "GetNamedPipeInfo"
+            },
+            {
+              "name": "GetProcessId"
+            },
+            {
+              "name": "GetCurrentProcessId"
+            },
+            {
+              "name": "OpenProcess"
+            },
+            {
+              "name": "GetFileInformationByHandleEx"
+            },
+            {
+              "name": "GetFinalPathNameByHandleW"
+            },
+            {
+              "name": "GetDriveTypeW"
+            },
+            {
+              "name": "QueryFullProcessImageNameW"
+            },
+            {
+              "name": "GetProcessTimes"
+            },
+            {
+              "name": "LocalFree"
+            },
+            {
+              "name": "GetFileInformationByHandle"
+            },
+            {
+              "name": "MoveFileExW"
+            },
+            {
+              "name": "InitializeCriticalSectionEx"
+            },
+            {
+              "name": "EncodePointer"
+            },
+            {
+              "name": "FlsGetValue"
+            },
+            {
+              "name": "RaiseException"
+            },
+            {
+              "name": "RtlPcToFileHeader"
+            },
+            {
+              "name": "RtlUnwindEx"
+            },
+            {
+              "name": "IsProcessorFeaturePresent"
+            },
+            {
+              "name": "SetUnhandledExceptionFilter"
+            },
+            {
+              "name": "InitializeSListHead"
+            },
+            {
+              "name": "GetSystemTimeAsFileTime"
+            },
+            {
+              "name": "DeleteCriticalSection"
+            }
+          ]
+        },
+        {
+          "dll": "advapi32.dll",
+          "entries": [
+            {
+              "name": "GetSecurityDescriptorDacl"
+            },
+            {
+              "name": "IsValidAcl"
+            },
+            {
+              "name": "GetAce"
+            },
+            {
+              "name": "RegQueryValueExW"
+            },
+            {
+              "name": "GetSecurityDescriptorControl"
+            },
+            {
+              "name": "GetSecurityInfo"
+            },
+            {
+              "name": "ConvertSidToStringSidW"
+            },
+            {
+              "name": "RegSetValueExW"
+            },
+            {
+              "name": "RegGetValueW"
+            },
+            {
+              "name": "RegDeleteTreeW"
+            },
+            {
+              "name": "RegOpenKeyExW"
+            },
+            {
+              "name": "IsValidSid"
+            },
+            {
+              "name": "RegCreateKeyExW"
+            },
+            {
+              "name": "RegCloseKey"
+            },
+            {
+              "name": "RegEnumValueW"
+            },
+            {
+              "name": "RegOpenKeyTransactedW"
+            },
+            {
+              "name": "RegCreateKeyTransactedW"
+            },
+            {
+              "name": "ConvertStringSecurityDescriptorToSecurityDescriptorW"
+            },
+            {
+              "name": "GetLengthSid"
+            },
+            {
+              "name": "SystemFunction036"
+            },
+            {
+              "name": "GetTokenInformation"
+            },
+            {
+              "name": "OpenProcessToken"
+            },
+            {
+              "name": "ConvertStringSidToSidW"
+            },
+            {
+              "name": "CredDeleteW"
+            },
+            {
+              "name": "CredWriteW"
+            },
+            {
+              "name": "CredFree"
+            },
+            {
+              "name": "CredReadW"
+            }
+          ]
+        },
+        {
+          "dll": "kernel32.dll",
+          "entries": [
+            {
+              "name": "FindFirstFileExW"
+            },
+            {
+              "name": "RemoveDirectoryW"
+            },
+            {
+              "name": "GetCommandLineW"
+            },
+            {
+              "name": "GetCurrentDirectoryW"
+            },
+            {
+              "name": "SetThreadStackGuarantee"
+            },
+            {
+              "name": "AddVectoredExceptionHandler"
+            },
+            {
+              "name": "FindClose"
+            },
+            {
+              "name": "ExitProcess"
+            },
+            {
+              "name": "SwitchToThread"
+            },
+            {
+              "name": "WaitForSingleObjectEx"
+            },
+            {
+              "name": "SetFilePointerEx"
+            },
+            {
+              "name": "GetCurrentThreadId"
+            },
+            {
+              "name": "SetFileAttributesW"
+            },
+            {
+              "name": "GetEnvironmentStringsW"
+            },
+            {
+              "name": "GetWindowsDirectoryW"
+            },
+            {
+              "name": "GetSystemDirectoryW"
+            },
+            {
+              "name": "SetFileTime"
+            },
+            {
+              "name": "CancelIo"
+            },
+            {
+              "name": "LoadLibraryA"
+            },
+            {
+              "name": "RtlLookupFunctionEntry"
+            },
+            {
+              "name": "RtlCaptureContext"
+            },
+            {
+              "name": "UnlockFile"
+            },
+            {
+              "name": "LockFileEx"
+            },
+            {
+              "name": "WriteFileEx"
+            },
+            {
+              "name": "SleepEx"
+            },
+            {
+              "name": "ReadFileEx"
+            },
+            {
+              "name": "CreateThread"
+            },
+            {
+              "name": "QueryPerformanceCounter"
+            },
+            {
+              "name": "HeapReAlloc"
+            },
+            {
+              "name": "CreateHardLinkW"
+            },
+            {
+              "name": "CopyFileExW"
+            },
+            {
+              "name": "FreeEnvironmentStringsW"
+            },
+            {
+              "name": "CompareStringOrdinal"
+            },
+            {
+              "name": "GetEnvironmentVariableW"
+            },
+            {
+              "name": "LoadLibraryW"
+            },
+            {
+              "name": "GetModuleHandleExW"
+            },
+            {
+              "name": "FlushFileBuffers"
+            },
+            {
+              "name": "CreateSymbolicLinkW"
+            },
+            {
+              "name": "DeleteFileW"
+            },
+            {
+              "name": "ExpandEnvironmentStringsW"
+            },
+            {
+              "name": "DuplicateHandle"
+            },
+            {
+              "name": "GetExitCodeProcess"
+            },
+            {
+              "name": "SetLastError"
+            },
+            {
+              "name": "TerminateProcess"
+            },
+            {
+              "name": "CreateMutexA"
+            },
+            {
+              "name": "lstrlenW"
+            },
+            {
+              "name": "ReadConsoleW"
+            },
+            {
+              "name": "GetConsoleMode"
+            },
+            {
+              "name": "GetQueuedCompletionStatusEx"
+            },
+            {
+              "name": "RegisterWaitForSingleObject"
+            },
+            {
+              "name": "UnregisterWaitEx"
+            },
+            {
+              "name": "PostQueuedCompletionStatus"
+            },
+            {
+              "name": "SetFileCompletionNotificationModes"
+            },
+            {
+              "name": "WriteConsoleW"
+            },
+            {
+              "name": "GetFileAttributesW"
+            },
+            {
+              "name": "GetModuleFileNameW"
+            },
+            {
+              "name": "CreateIoCompletionPort"
+            },
+            {
+              "name": "WideCharToMultiByte"
+            },
+            {
+              "name": "GetConsoleOutputCP"
+            },
+            {
+              "name": "CreateProcessW"
+            },
+            {
+              "name": "GetConsoleScreenBufferInfo"
+            },
+            {
+              "name": "SetConsoleTextAttribute"
+            },
+            {
+              "name": "GetStdHandle"
+            },
+            {
+              "name": "CreateWaitableTimerExW"
+            },
+            {
+              "name": "SetWaitableTimer"
+            },
+            {
+              "name": "FlsFree"
+            },
+            {
+              "name": "FlsAlloc"
+            },
+            {
+              "name": "FlsSetValue"
+            },
+            {
+              "name": "GetFullPathNameW"
+            },
+            {
+              "name": "IsThreadAFiber"
+            },
+            {
+              "name": "WaitForMultipleObjects"
+            },
+            {
+              "name": "GetTempPathW"
+            },
+            {
+              "name": "QueryPerformanceFrequency"
+            },
+            {
+              "name": "FindNextFileW"
+            },
+            {
+              "name": "MultiByteToWideChar"
+            },
+            {
+              "name": "SetEnvironmentVariableW"
+            },
+            {
+              "name": "GetModuleHandleW"
+            },
+            {
+              "name": "ReleaseMutex"
+            },
+            {
+              "name": "SetNamedPipeHandleState"
+            },
+            {
+              "name": "LoadLibraryExA"
+            },
+            {
+              "name": "CreateFileW"
+            },
+            {
+              "name": "GetCurrentThread"
+            },
+            {
+              "name": "CreateDirectoryW"
+            },
+            {
+              "name": "GetSystemInfo"
+            },
+            {
+              "name": "FormatMessageW"
+            },
+            {
+              "name": "HeapFree"
+            },
+            {
+              "name": "HeapAlloc"
+            },
+            {
+              "name": "GetProcessHeap"
+            },
+            {
+              "name": "Sleep"
+            },
+            {
+              "name": "GetProcAddress"
+            },
+            {
+              "name": "GetModuleHandleA"
+            },
+            {
+              "name": "RtlVirtualUnwind"
+            },
+            {
+              "name": "GetSystemTimePreciseAsFileTime"
+            }
+          ]
+        },
+        {
+          "dll": "bcryptprimitives.dll",
+          "entries": [
+            {
+              "name": "ProcessPrng"
+            }
+          ]
+        },
+        {
+          "dll": "ntdll.dll",
+          "entries": [
+            {
+              "name": "NtWriteFile"
+            },
+            {
+              "name": "RtlGetVersion"
+            },
+            {
+              "name": "NtCancelIoFileEx"
+            },
+            {
+              "name": "NtOpenFile"
+            },
+            {
+              "name": "NtCreateNamedPipeFile"
+            },
+            {
+              "name": "NtDeviceIoControlFile"
+            },
+            {
+              "name": "RtlNtStatusToDosError"
+            },
+            {
+              "name": "NtReadFile"
+            },
+            {
+              "name": "NtCreateFile"
+            }
+          ]
+        },
+        {
+          "dll": "user32.dll",
+          "entries": [
+            {
+              "name": "SetMenuItemInfoW"
+            },
+            {
+              "name": "DestroyMenu"
+            },
+            {
+              "name": "CheckMenuItem"
+            },
+            {
+              "name": "RemoveMenu"
+            },
+            {
+              "name": "CreatePopupMenu"
+            },
+            {
+              "name": "CreateMenu"
+            },
+            {
+              "name": "DrawMenuBar"
+            },
+            {
+              "name": "SetMenu"
+            },
+            {
+              "name": "CreateAcceleratorTableW"
+            },
+            {
+              "name": "DestroyAcceleratorTable"
+            },
+            {
+              "name": "DrawTextW"
+            },
+            {
+              "name": "GetMenuItemInfoW"
+            },
+            {
+              "name": "GetWindowDC"
+            },
+            {
+              "name": "OffsetRect"
+            },
+            {
+              "name": "GetMenuBarInfo"
+            },
+            {
+              "name": "DrawIconEx"
+            },
+            {
+              "name": "VkKeyScanW"
+            },
+            {
+              "name": "AppendMenuW"
+            },
+            {
+              "name": "SetTimer"
+            },
+            {
+              "name": "GetSystemMetrics"
+            },
+            {
+              "name": "TranslateMessage"
+            },
+            {
+              "name": "TrackPopupMenu"
+            },
+            {
+              "name": "RegisterClassExW"
+            },
+            {
+              "name": "ChangeWindowMessageFilterEx"
+            },
+            {
+              "name": "RegisterClassW"
+            },
+            {
+              "name": "SendInput"
+            },
+            {
+              "name": "GetKeyboardLayout"
+            },
+            {
+              "name": "MapVirtualKeyExW"
+            },
+            {
+              "name": "GetKeyboardState"
+            },
+            {
+              "name": "GetAsyncKeyState"
+            },
+            {
+              "name": "ReleaseCapture"
+            },
+            {
+              "name": "MapVirtualKeyW"
+            },
+            {
+              "name": "ToUnicodeEx"
+            },
+            {
+              "name": "GetKeyState"
+            },
+            {
+              "name": "InsertMenuW"
+            },
+            {
+              "name": "SetCapture"
+            },
+            {
+              "name": "KillTimer"
+            },
+            {
+              "name": "RegisterRawInputDevices"
+            },
+            {
+              "name": "DestroyIcon"
+            },
+            {
+              "name": "EnumDisplayMonitors"
+            },
+            {
+              "name": "MonitorFromPoint"
+            },
+            {
+              "name": "DispatchMessageA"
+            },
+            {
+              "name": "GetMenu"
+            },
+            {
+              "name": "SetWindowDisplayAffinity"
+            },
+            {
+              "name": "GetWindowTextLengthW"
+            },
+            {
+              "name": "SetForegroundWindow"
+            },
+            {
+              "name": "SetWindowPlacement"
+            },
+            {
+              "name": "IsWindowVisible"
+            },
+            {
+              "name": "SetWindowLongW"
+            },
+            {
+              "name": "GetWindowTextW"
+            },
+            {
+              "name": "EnableMenuItem"
+            },
+            {
+              "name": "DestroyWindow"
+            },
+            {
+              "name": "GetSystemMenu"
+            },
+            {
+              "name": "GetClipCursor"
+            },
+            {
+              "name": "ShowCursor"
+            },
+            {
+              "name": "CreateIcon"
+            },
+            {
+              "name": "ClipCursor"
+            },
+            {
+              "name": "ChangeDisplaySettingsExW"
+            },
+            {
+              "name": "SystemParametersInfoA"
+            },
+            {
+              "name": "CreateWindowExW"
+            },
+            {
+              "name": "SetWindowTextW"
+            },
+            {
+              "name": "MapWindowPoints"
+            },
+            {
+              "name": "SetWindowPos"
+            },
+            {
+              "name": "SetParent"
+            },
+            {
+              "name": "ShowWindow"
+            },
+            {
+              "name": "PostMessageW"
+            },
+            {
+              "name": "RegisterWindowMessageA"
+            },
+            {
+              "name": "SetWindowRgn"
+            },
+            {
+              "name": "GetParent"
+            },
+            {
+              "name": "GetWindowPlacement"
+            },
+            {
+              "name": "SetWindowLongPtrW"
+            },
+            {
+              "name": "IsProcessDPIAware"
+            },
+            {
+              "name": "GetWindowLongPtrW"
+            },
+            {
+              "name": "GetWindowRect"
+            },
+            {
+              "name": "FindWindowExW"
+            },
+            {
+              "name": "IsWindowEnabled"
+            },
+            {
+              "name": "EnableWindow"
+            },
+            {
+              "name": "ValidateRect"
+            },
+            {
+              "name": "GetMessageA"
+            },
+            {
+              "name": "CloseTouchInputHandle"
+            },
+            {
+              "name": "RegisterTouchWindow"
+            },
+            {
+              "name": "GetTouchInputInfo"
+            },
+            {
+              "name": "TrackMouseEvent"
+            },
+            {
+              "name": "GetActiveWindow"
+            },
+            {
+              "name": "FillRect"
+            },
+            {
+              "name": "MonitorFromWindow"
+            },
+            {
+              "name": "MonitorFromRect"
+            },
+            {
+              "name": "GetMonitorInfoW"
+            },
+            {
+              "name": "ScreenToClient"
+            },
+            {
+              "name": "InvalidateRect"
+            },
+            {
+              "name": "ClientToScreen"
+            },
+            {
+              "name": "InvalidateRgn"
+            },
+            {
+              "name": "UpdateWindow"
+            },
+            {
+              "name": "RedrawWindow"
+            },
+            {
+              "name": "SetCursor"
+            },
+            {
+              "name": "IsIconic"
+            },
+            {
+              "name": "TranslateAcceleratorW"
+            },
+            {
+              "name": "SystemParametersInfoW"
+            },
+            {
+              "name": "GetForegroundWindow"
+            },
+            {
+              "name": "PostThreadMessageW"
+            },
+            {
+              "name": "AdjustWindowRectEx"
+            },
+            {
+              "name": "DispatchMessageW"
+            },
+            {
+              "name": "GetWindowLongW"
+            },
+            {
+              "name": "DefWindowProcW"
+            },
+            {
+              "name": "GetClientRect"
+            },
+            {
+              "name": "FlashWindowEx"
+            },
+            {
+              "name": "SetCursorPos"
+            },
+            {
+              "name": "PeekMessageW"
+            },
+            {
+              "name": "GetCursorPos"
+            },
+            {
+              "name": "LoadCursorW"
+            },
+            {
+              "name": "SendMessageW"
+            },
+            {
+              "name": "PostQuitMessage"
+            },
+            {
+              "name": "ReleaseDC"
+            },
+            {
+              "name": "SetPropW"
+            },
+            {
+              "name": "GetDC"
+            }
+          ]
+        },
+        {
+          "dll": "api-ms-win-core-handle-l1-1-0.dll",
+          "entries": [
+            {
+              "name": "CompareObjectHandles"
+            }
+          ]
+        },
+        {
+          "dll": "ole32.dll",
+          "entries": [
+            {
+              "name": "CoInitialize"
+            },
+            {
+              "name": "RegisterDragDrop"
+            },
+            {
+              "name": "OleInitialize"
+            },
+            {
+              "name": "CoInitializeEx"
+            },
+            {
+              "name": "RevokeDragDrop"
+            },
+            {
+              "name": "CoUninitialize"
+            },
+            {
+              "name": "CoCreateInstance"
+            }
+          ]
+        },
+        {
+          "dll": "api-ms-win-core-synch-l1-2-0.dll",
+          "entries": [
+            {
+              "name": "WakeByAddressAll"
+            },
+            {
+              "name": "WaitOnAddress"
+            },
+            {
+              "name": "WakeByAddressSingle"
+            }
+          ]
+        },
+        {
+          "dll": "comctl32.dll",
+          "entries": [
+            {
+              "name": "TaskDialogIndirect"
+            },
+            {
+              "name": "SetWindowSubclass"
+            },
+            {
+              "name": "DefSubclassProc"
+            },
+            {
+              "name": "RemoveWindowSubclass"
+            }
+          ]
+        },
+        {
+          "dll": "shell32.dll",
+          "entries": [
+            {
+              "name": "DragQueryFileW"
+            },
+            {
+              "name": "DragFinish"
+            },
+            {
+              "name": "SHCreateItemFromParsingName"
+            },
+            {
+              "name": "SHAppBarMessage"
+            },
+            {
+              "name": "ILCreateFromPathW"
+            },
+            {
+              "name": "ShellExecuteExW"
+            },
+            {
+              "name": "Shell_NotifyIconW"
+            },
+            {
+              "name": "SHOpenFolderAndSelectItems"
+            },
+            {
+              "name": "SHGetStockIconInfo"
+            },
+            {
+              "name": "ILFree"
+            },
+            {
+              "name": "SHGetKnownFolderPath"
+            },
+            {
+              "name": "Shell_NotifyIconGetRect"
+            }
+          ]
+        },
+        {
+          "dll": "combase.dll",
+          "entries": [
+            {
+              "name": "CoCreateFreeThreadedMarshaler"
+            },
+            {
+              "name": "CoTaskMemFree"
+            }
+          ]
+        },
+        {
+          "dll": "gdi32.dll",
+          "entries": [
+            {
+              "name": "CreateDIBSection"
+            },
+            {
+              "name": "GetDeviceCaps"
+            },
+            {
+              "name": "SelectObject"
+            },
+            {
+              "name": "CreateCompatibleDC"
+            },
+            {
+              "name": "CombineRgn"
+            },
+            {
+              "name": "CreateRectRgn"
+            },
+            {
+              "name": "DeleteDC"
+            },
+            {
+              "name": "BitBlt"
+            },
+            {
+              "name": "CreateSolidBrush"
+            },
+            {
+              "name": "DeleteObject"
+            },
+            {
+              "name": "SetTextColor"
+            },
+            {
+              "name": "SetBkMode"
+            }
+          ]
+        },
+        {
+          "dll": "dwmapi.dll",
+          "entries": [
+            {
+              "name": "DwmEnableBlurBehindWindow"
+            },
+            {
+              "name": "DwmGetWindowAttribute"
+            },
+            {
+              "name": "DwmSetWindowAttribute"
+            }
+          ]
+        },
+        {
+          "dll": "imm32.dll",
+          "entries": [
+            {
+              "name": "ImmGetCompositionStringW"
+            },
+            {
+              "name": "ImmReleaseContext"
+            },
+            {
+              "name": "ImmGetContext"
+            }
+          ]
+        },
+        {
+          "dll": "oleaut32.dll",
+          "entries": [
+            {
+              "name": "SysStringLen"
+            },
+            {
+              "name": "SysFreeString"
+            },
+            {
+              "name": "GetErrorInfo"
+            },
+            {
+              "name": "SetErrorInfo"
+            }
+          ]
+        },
+        {
+          "dll": "ws2_32.dll",
+          "entries": [
+            {
+              "name": "WSACleanup"
+            },
+            {
+              "name": "select"
+            },
+            {
+              "name": "getaddrinfo"
+            },
+            {
+              "name": "getsockopt"
+            },
+            {
+              "name": "freeaddrinfo"
+            },
+            {
+              "name": "shutdown"
+            },
+            {
+              "name": "WSAIoctl"
+            },
+            {
+              "name": "WSASend"
+            },
+            {
+              "name": "getpeername"
+            },
+            {
+              "name": "setsockopt"
+            },
+            {
+              "name": "send"
+            },
+            {
+              "name": "recv"
+            },
+            {
+              "name": "closesocket"
+            },
+            {
+              "name": "WSASocketW"
+            },
+            {
+              "name": "accept"
+            },
+            {
+              "name": "connect"
+            },
+            {
+              "name": "listen"
+            },
+            {
+              "name": "getsockname"
+            },
+            {
+              "name": "bind"
+            },
+            {
+              "name": "ioctlsocket"
+            },
+            {
+              "name": "WSAGetLastError"
+            },
+            {
+              "name": "WSAStartup"
+            }
+          ]
+        },
+        {
+          "dll": "bcrypt.dll",
+          "entries": [
+            {
+              "name": "BCryptGenRandom"
+            }
+          ]
+        },
+        {
+          "dll": "userenv.dll",
+          "entries": [
+            {
+              "name": "GetUserProfileDirectoryW"
+            }
+          ]
+        },
+        {
+          "dll": "api-ms-win-crt-math-l1-1-0.dll",
+          "entries": [
+            {
+              "name": "round"
+            },
+            {
+              "name": "trunc"
+            },
+            {
+              "name": "fmod"
+            },
+            {
+              "name": "pow"
+            },
+            {
+              "name": "__setusermatherr"
+            },
+            {
+              "name": "roundf"
+            },
+            {
+              "name": "floor"
+            }
+          ]
+        },
+        {
+          "dll": "api-ms-win-crt-runtime-l1-1-0.dll",
+          "entries": [
+            {
+              "name": "_c_exit"
+            },
+            {
+              "name": "_cexit"
+            },
+            {
+              "name": "__p___argv"
+            },
+            {
+              "name": "__p___argc"
+            },
+            {
+              "name": "_register_thread_local_exe_atexit_callback"
+            },
+            {
+              "name": "_initialize_onexit_table"
+            },
+            {
+              "name": "_exit"
+            },
+            {
+              "name": "exit"
+            },
+            {
+              "name": "_initterm_e"
+            },
+            {
+              "name": "_initterm"
+            },
+            {
+              "name": "_get_initial_narrow_environment"
+            },
+            {
+              "name": "_initialize_narrow_environment"
+            },
+            {
+              "name": "_configure_narrow_argv"
+            },
+            {
+              "name": "_set_app_type"
+            },
+            {
+              "name": "_seh_filter_exe"
+            },
+            {
+              "name": "abort"
+            },
+            {
+              "name": "_crt_atexit"
+            },
+            {
+              "name": "terminate"
+            },
+            {
+              "name": "_register_onexit_function"
+            }
+          ]
+        },
+        {
+          "dll": "api-ms-win-crt-string-l1-1-0.dll",
+          "entries": [
+            {
+              "name": "strcpy_s"
+            }
+          ]
+        },
+        {
+          "dll": "api-ms-win-crt-stdio-l1-1-0.dll",
+          "entries": [
+            {
+              "name": "_set_fmode"
+            },
+            {
+              "name": "__p__commode"
+            }
+          ]
+        },
+        {
+          "dll": "api-ms-win-crt-locale-l1-1-0.dll",
+          "entries": [
+            {
+              "name": "_configthreadlocale"
+            }
+          ]
+        },
+        {
+          "dll": "api-ms-win-crt-heap-l1-1-0.dll",
+          "entries": [
+            {
+              "name": "malloc"
+            },
+            {
+              "name": "calloc"
+            },
+            {
+              "name": "free"
+            },
+            {
+              "name": "_set_new_mode"
+            }
+          ]
+        }
+      ]
+    },
+    "priorActualPECanonicalSha256": "e6d31fb5220007495e6b1e3be036aea1832de1c5b71759276d681bd2664ab76f",
+    "priorObservedArchiveSha256": "e7951926aff890e92cbc7a88e86af7b6a4b3914dbbe15c9b8022fcd9148493ea",
+    "priorObservedArtifact": 18149519720
+  },
+  "workerLaunch": false
+}
