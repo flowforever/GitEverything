@@ -93,6 +93,18 @@ class Guards(unittest.TestCase):
   self.assertEqual(m.proc_fields(stat_text,status,os.getpid())["start"],now["start"])
   status=__import__("re").sub(r"(?m)^PPid:\s*\d+$","PPid: 99999999",status)
   with self.assertRaises(ValueError):m.proc_fields(stat_text,status,os.getpid())
+ def test_exact_scope_dependency_only(self):
+  root=P(__file__).resolve().parents[1]
+  old=subprocess.check_output(["git","-C",str(root),"show",scope.CORRECTION_PARENT+":"+scope.WORKFLOW])
+  corrected=(root/scope.WORKFLOW).read_bytes();scope.validate_correction_workflow(old,corrected)
+  self.assertEqual(hashlib.sha256(corrected).hexdigest(),scope.PINS[scope.WORKFLOW])
+  for bad in (old,corrected.replace(scope.DEPENDENCY_INSERT,scope.DEPENDENCY_INSERT*2),corrected+b"\n",corrected.replace(b"cryptography==50.0.0",b"cryptography==50.0.1",1)):
+   with self.assertRaises(ValueError):scope.validate_correction_workflow(old,bad)
+  for bad in (old+scope.DEPENDENCY_MARKER,old+scope.DEPENDENCY_INSERT):
+   with self.assertRaises(ValueError):scope.validate_correction_workflow(bad,corrected)
+  paths=list(scope.CORRECTION_PINS);scope.validate_correction_delta(paths)
+  for bad in (paths[:-1],paths+[paths[0]],paths+["scripts/e2e-packaged-linux-ui.sh"]):
+   with self.assertRaises(ValueError):scope.validate_correction_delta(bad)
  def test_no_product_lanes(self):
   scope.validate_delta(list(scope.FILES))
   for a in [list(scope.FILES)+["src-tauri/Cargo.lock"],list(scope.FILES)[:-1],list(scope.FILES)+[next(iter(scope.FILES))]]:

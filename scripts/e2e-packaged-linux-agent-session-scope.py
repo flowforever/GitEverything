@@ -2,6 +2,11 @@
 import hashlib,json,os,pathlib,stat,subprocess
 BASE="8b16d732dda3f451af3515d6e32c820e8d59bbe7"
 TREE="3042f31d938a3ebc3e2cd6f439d394413d88dc58"
+CORRECTION_PARENT="9e739c9f92fe3b7b518996f9e6a26793052ec62d"
+CORRECTION_TREE="20c2f42be8318c8eeb29ebce7944844229f8e551"
+CORRECTION_PINS={'.github/workflows/e2e-regression.yml': 'fd9945b007080daae6f642d587df6ec9afe19d565e22a6c7a93ebf63f5647c19', 'scripts/e2e-packaged-linux-agent-session-scope.py': 'dcd929dc7fe7098bf543133856bd08af55589b5a49927903c1731880a9b1e458', 'scripts/e2e-packaged-linux-agent-session.test.py': 'e23420b39d2024bf71eb02d3c8f4c30b6177fb7995fa30a4f1ad3066ad25d002'}
+DEPENDENCY_MARKER=b'      - name: Local signed Linux Agent Session guard (UT only)\n'
+DEPENDENCY_INSERT=b'      - name: Install pinned offline signature verifier dependency (scope gate)\n        run: "python -m pip install --no-cache-dir --only-binary=:all: cryptography==50.0.0"\n'
 FILES={".github/workflows/e2e-regression.yml","scripts/e2e-packaged-linux-ui.sh","scripts/e2e-packaged-linux-agent-session.py","scripts/e2e-packaged-linux-agent-session.test.py","scripts/e2e-packaged-linux-agent-session-scope.py","scripts/e2e-packaged-pilot-dispatch.py","scripts/e2e-packaged-pilot-artifacts.py"}
 GUARD="scripts/e2e-packaged-linux-agent-session-scope.py"
 BRANCH="test/e2e-signed-linux-agent-session"
@@ -9,10 +14,10 @@ REF="refs/heads/"+BRANCH
 WORKFLOW=".github/workflows/e2e-regression.yml"
 EXECUTABLE="scripts/e2e-packaged-linux-ui.sh"
 PINS={
-    '.github/workflows/e2e-regression.yml': 'fd9945b007080daae6f642d587df6ec9afe19d565e22a6c7a93ebf63f5647c19',
+    '.github/workflows/e2e-regression.yml': '8292dc64b1571a2eb258fb738b49ba21e3284ecce9d2a489236118416cb1eed0',
     'scripts/e2e-packaged-linux-ui.sh': 'af810fe5cac79aff93d9e203888cf509400f31aa28abe09346176c82ff464f8c',
     'scripts/e2e-packaged-linux-agent-session.py': 'e45c6ff8d082253ea7b9cfb76094cb9f60929cdee3f18a684f78ff4fe4bf9e55',
-    'scripts/e2e-packaged-linux-agent-session.test.py': 'e23420b39d2024bf71eb02d3c8f4c30b6177fb7995fa30a4f1ad3066ad25d002',
+    'scripts/e2e-packaged-linux-agent-session.test.py': '7ea0b676dda930916ca5efa5a9b908cd9e7488359b2cf99d05c29b45608ce2f7',
     'scripts/e2e-packaged-pilot-dispatch.py': 'c6e559e20d034db33cd7e5cf18836d9c0b6c6eb50afe35932cf6b7b86744f3c9',
     'scripts/e2e-packaged-pilot-artifacts.py': 'b97ac71683ab6d978ebad6c22ec8a3e05c9e67f3f96bf1a3f23d888d8c8d128f',
 }
@@ -39,6 +44,10 @@ def need(ok,msg):
     if not ok:raise ValueError(msg)
 def validate_delta(paths):
     need(set(paths)==FILES and len(paths)==len(FILES),"unexpected signed Agent Session delta")
+def validate_correction_delta(paths):
+    need(set(paths)==set(CORRECTION_PINS) and len(paths)==len(CORRECTION_PINS),"unexpected exact dependency correction paths")
+def validate_correction_workflow(old,current):
+    need(old.count(DEPENDENCY_MARKER)==1 and DEPENDENCY_INSERT not in old and current==old.replace(DEPENDENCY_MARKER,DEPENDENCY_INSERT+DEPENDENCY_MARKER,1),"foreign dependency workflow change")
 def regular_bytes(root,name):
     p=root/name
     need(root.is_absolute() and root.resolve(strict=True)==root and root in p.parents and p.resolve(strict=True)==p and not p.is_symlink(),"redirected checkout file "+name)
@@ -64,8 +73,12 @@ def validate_scope_route(env):
 def verify(root,env):
     validate_scope_route(env)
     def git(*a):return subprocess.check_output(["git","-C",str(root),*a],text=True).strip()
-    need(git("rev-parse","HEAD")==env["GITHUB_SHA"] and git("rev-parse",BASE+"^{tree}")==TREE and git("show","-s","--format=%P","HEAD")==BASE and not git("status","--porcelain","--untracked-files=no"),"wrong exact signed test-only source")
+    need(git("rev-parse","HEAD")==env["GITHUB_SHA"] and git("rev-parse",BASE+"^{tree}")==TREE and git("show","-s","--format=%P","HEAD")==CORRECTION_PARENT and git("rev-parse",CORRECTION_PARENT+"^{tree}")==CORRECTION_TREE and git("show","-s","--format=%P",CORRECTION_PARENT)==BASE and not git("status","--porcelain","--untracked-files=no"),"wrong exact signed test-only source")
     validate_delta(git("diff","--name-only","--no-renames",BASE,"HEAD").splitlines())
+    validate_delta(git("diff","--name-only","--no-renames",BASE,CORRECTION_PARENT).splitlines())
+    validate_correction_delta(git("diff","--name-only","--no-renames",CORRECTION_PARENT,"HEAD").splitlines())
+    def prior_blob(name):return subprocess.check_output(["git","-C",str(root),"show",CORRECTION_PARENT+":"+name])
+    for name,pin in CORRECTION_PINS.items():need(hashlib.sha256(prior_blob(name)).hexdigest()==pin,"wrong exact prior dependency input "+name)
     need(set(PINS)==FILES-{GUARD},"incomplete exact SHA256 roster")
     validate_pins(root,PINS)
     validate_pins(root,INPUT_PINS)
@@ -93,7 +106,8 @@ def verify(root,env):
     old=old.replace(a,b)
     a="      - name: Prepare exact isolated package evidence paths (Unix)"
     old=old.replace(a,"      - name: Recheck exact reviewed Linux Agent Session checkout before consumer\n        run: python -B scripts/e2e-packaged-linux-agent-session-scope.py\n"+a,1)
-    need((root/".github/workflows/e2e-regression.yml").read_text().strip()==old,"foreign signed workflow change")
+    need(prior_blob(WORKFLOW).decode().strip()==old,"foreign prior signed workflow change")
+    validate_correction_workflow(prior_blob(WORKFLOW),regular_bytes(root,WORKFLOW))
     old=git("show",BASE+":scripts/e2e-packaged-linux-ui.sh")
     a='    core-local-diff) test "$GE_UI_CASE" = diff-core ;;'
     need(old.count(a)==1,"wrong launcher scope")
@@ -102,5 +116,5 @@ def verify(root,env):
     need(old.count(a)==1,"wrong seed scope")
     old=old.replace(a,'python3 /case.py --seed\nif test "$GE_UI_CASE" = core-agent-session; then\n  test -x "$HOME/.local/bin/codex"\n  export PATH="$HOME/.local/bin:$PATH"\n  test "$(command -v codex)" = "$HOME/.local/bin/codex"\nfi\nasset=')
     need((root/"scripts/e2e-packaged-linux-ui.sh").read_text().strip()==old,"foreign signed launcher change")
-    return {"sourceSha":env["GITHUB_SHA"],"sourceTree":git("rev-parse","HEAD^{tree}"),"parent":BASE,"parentTree":TREE,"scenario":"linux/core-agent-session","productBuild":False,"caseAdmitted":False,"realProvider":False}
+    return {"sourceSha":env["GITHUB_SHA"],"sourceTree":git("rev-parse","HEAD^{tree}"),"parent":CORRECTION_PARENT,"parentTree":CORRECTION_TREE,"originalParent":BASE,"originalParentTree":TREE,"scenario":"linux/core-agent-session","productBuild":False,"caseAdmitted":False,"realProvider":False}
 if __name__=="__main__":print(json.dumps(verify(pathlib.Path(__file__).resolve().parent.parent,os.environ),indent=2))
