@@ -5,8 +5,41 @@ import importlib.util,json,os,pathlib,re,subprocess,sys,time
 P=pathlib.Path
 def load(name,p):
     s=importlib.util.spec_from_file_location(name,p);m=importlib.util.module_from_spec(s);sys.modules[name]=m;s.loader.exec_module(m);return m
-f=load("private_forge","/mr-fixture.py")
+f=load("private_forge","/mr-fixture.py" if __name__=="__main__" else P(__file__).with_name("e2e-packaged-linux-mr-fixture.py"))
 def need(v,m):f.need(v,m)
+def compact(v):return " ".join(v.split()) if isinstance(v,str) else ""
+def mr_aggregate(v):
+    # The frozen full-width PullRequestsPanel row emits title, exact IID,
+    # optional compact pipeline metadata, author, state, wide pipeline,
+    # relative time and target branch in this order. Only these exact synthetic
+    # fixture values (including known sr-only labels) may compose a row name.
+    name=compact(v)
+    lead=re.escape(f.TITLE)+r" ! ?4"
+    pipeline=r"(?:Pipeline: ?)?(?:Not available|—)"
+    tail=r"(?: "+pipeline+r")?(?: (?:Author: ?)?@fixture-user Open(?: "+pipeline+r")? 1 year ago (?:Target branch: ?)?main)?"
+    return re.fullmatch(lead+tail,name) is not None
+def mr_row_matches(c,nodes,region):
+    results=[];diagnostics={"ownedButtons":0,"aggregateExact":0,"titleLeaf":0,"iidLeaf":0,"bothLeaves":0,"matches":0,"classes":[]}
+    for n in nodes:
+        if not c.eligible(n,c.BUTTON,region,positive=("ENABLED","SENSITIVE")) or n.attrs.get("tag")!="button" or n.attrs.get("computed-role")!="button" or n.attrs.get("toolkit")!="WebKitGTK" or not c.ancestry_has(n,{"scroll pane"},{"FixtureRepo"}) or not c.ancestry_has(n,{"document web"},{"gitdesktop"}):continue
+        diagnostics["ownedButtons"]+=1
+        exact_name=mr_aggregate(n.name)
+        same=[leaf for leaf in nodes if leaf.role in c.TEXT and leaf.pid==n.pid and leaf.executable==n.executable and c.same_descendant(n,leaf)]
+        titles=[leaf for leaf in same if f.TITLE in {compact(v) for v in c.readonly_values(leaf)}]
+        iids=[leaf for leaf in same if {compact(v) for v in c.readonly_values(leaf)}&{"!4","! 4"}]
+        title=bool(titles);iid=bool(iids);pair=len(titles)==len(iids)==1 and titles[0]!=iids[0]
+        diagnostics["aggregateExact"]+=int(exact_name);diagnostics["titleLeaf"]+=int(title);diagnostics["iidLeaf"]+=int(iid);diagnostics["bothLeaves"]+=int(pair)
+        if len(diagnostics["classes"])<32:
+            diagnostics["classes"].append({"role":n.role,"aggregateExact":exact_name,"titleLeafCount":len(titles),"iidLeafCount":len(iids),"sourceTitleAtStart":compact(n.name).startswith(f.TITLE+" "),"rect":list(n.rect)})
+        # Exact combined native row name OR two distinct complete same-button
+        # leaves. Ambiguous leaf identity fails, no ancestor click from title
+        # alone or alternate coordinate fallback.
+        if exact_name or pair:
+            from dataclasses import asdict
+            witness={"mode":"aggregate" if exact_name else "distinct-leaves","titleLeaf":asdict(titles[0]) if pair else None,"iidLeaf":asdict(iids[0]) if pair else None}
+            results.append((n,witness))
+    diagnostics["matches"]=len(results)
+    return results,diagnostics
 def preflight(root,repo):
     exe=P("/fixture-bin/glab")
     need(exe.resolve(strict=True)==exe and exe.is_file() and exe.stat().st_size==51294370 and f.sha(exe.read_bytes())=="ad3139346a5212d2270ccd16f8ef2a6119407291e29008edefd783a1fb4c31d1","exact genuine glab binary")
@@ -95,12 +128,24 @@ def main():
     try:
         assert_git();ui.open_repositories();ui.expect_repositories_surface();ui.repo_card("FixtureRepo")
         ui.control("Merge Requests",c.TABS,click=True);ui.control("Merge Requests",c.TABS,positive=("SELECTED",));ui._active_repo()
-        # Exact source-declared button row containing both distinct title and
-        # exact IID leaf within the same actual selected repository surface.
+        # WebKit may flatten the two child spans into a button accessible name
+        # or expose Text only through the interface. Both paths use the same exact
+        # selected native Repo and source-declared remote row button.
+        last_witness=[]
         def target():
-            nodes=ui.ax.scan(None,c.BUTTON|c.TEXT);buttons=[n for n in nodes if c.eligible(n,c.BUTTON,positive=("ENABLED","SENSITIVE")) and n.attrs.get("tag")=="button" and c.ancestry_has(n,{"scroll pane"},{"FixtureRepo"})]
-            return [n for n in buttons if all(any(c.same_descendant(n,leaf) and value in c.readonly_values(leaf) for leaf in nodes if leaf.role in c.TEXT) for value in (f.TITLE,"!4"))]
+            nodes=c.merge_observed_nodes(ui.ax.scan(None,c.BUTTON|c.TEXT),ui.ax.scan(None,c.TEXT,text_only=True))
+            w,h=d.geometry()
+            found,diag=mr_row_matches(c,nodes,(0,0,w,h))
+            f.write(ev/"mr-row-locator-diagnostics.json",diag)
+            need(len(found)<=1,"ambiguous exact selected repository MR row")
+            if not found:return []
+            node,witness=found[0]
+            if last_witness:need(last_witness[0]==witness,"exact MR row witness changed before native click")
+            else:last_witness.append(witness)
+            return [node]
         ui._act(target,"exact signed repository MR title/IID",click=True)
+        need(len(last_witness)==1,"missing exact MR row identity witness")
+        ui.events[-1]["selectorWitness"]=last_witness[0]
         mr_tab();assert_fixture_identity()
         result=c.mr_diff_path(ui,mr_identity=[f.HOST,f.PROJECT,f.IID],filename=f.FILE,old_token=f.OLD,new_token=f.NEW,assert_fixture_identity=assert_fixture_identity)
         need(result["exactPath"]==f.FILE and result["ocrFallback"] is False and len(result["observations"])==2,"actual exact source diff missing")

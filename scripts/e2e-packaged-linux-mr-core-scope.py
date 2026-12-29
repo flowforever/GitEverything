@@ -2,8 +2,13 @@
 import hashlib,json,os,pathlib,stat,subprocess
 BASE="f39151bc84371196bb53b79e520cf946179209c9"
 TREE="4eb9b9804b86354eb9a4747a32ecf23e16e15a8f"
-PREVIOUS="50bf81720b4e7ac94d0d45d90488eddeb29450e8"
-PREVIOUS_TREE="cc0dd0eeabd0732e21f2026f7ac08cd4814941c9"
+AUTH_PARENT="50bf81720b4e7ac94d0d45d90488eddeb29450e8"
+AUTH_PARENT_TREE="cc0dd0eeabd0732e21f2026f7ac08cd4814941c9"
+PREVIOUS="f15f67dbf1dfbd5e194ecb24cb7a88e1012e70e7"
+PREVIOUS_TREE="86401466181a10092b47395f86292987f373a961"
+FROZEN="12e765ef63790bd41900bcd0164e088ae2a8b520"
+FROZEN_TREE="bdaa0a50a89c8b4f76e02c0655bef056438c1043"
+FROZEN_ROW_PINS={"src/features/pulls/PullRequestsPanel.tsx":"539024fbc90e925a76a5567a9795b18d95ba2320","src/features/conversations/ConversationListPanel.tsx":"95635c9d39dcf4e55b43642b46f8106619f9b686","src/features/mywork/WorkMrStatuses.tsx":"0653e31e9e22f72eabbfe7109c145b528d15ae96","src/features/mywork/WorkItemMetadata.tsx":"517c2c8628477fe9abbee4295675966449b0d6ec","src/components/relative-time.tsx":"9a4837feacf8e062bc0379ff158aefcd0e10f3e7"}
 GUARD="scripts/e2e-packaged-linux-mr-core-scope.py"
 BRANCH="test/e2e-signed-linux-core-mr"
 REF="refs/heads/"+BRANCH
@@ -15,11 +20,13 @@ PINS={
   "scripts/e2e-packaged-pilot-dispatch.py": "cf9891f898a6a4ff0ebb14f9cf2c3401844473ae1e758adff92e7810acde36c1",
   "test/e2e/packaged/Dockerfile": "025c796978e9cd5ed5eb4c44ebcb8d058cbf36b0066d757660955c6a595f39f2",
   "scripts/e2e-packaged-linux-mr-fixture.py": "deffa8519a4f3198889bc5733e2d45caff45c5c74203f6e8fb819e99b74f2d69",
-  "scripts/e2e-packaged-linux-mr-core.py": "0068474e520520663704966b7c246dd219cebe57d789dc37286717168787b0c0",
-  "scripts/e2e-packaged-linux-mr-core.test.py": "17bf44c1a34ee15e26dedae81c74a52abf7a27456ad1691b93c81df538f6e903"
+  "scripts/e2e-packaged-linux-mr-core.py": "959e1d95e06d0b05b540ebd6e25c7371da83881daacf0032f83473e92ced5c65",
+  "scripts/e2e-packaged-linux-mr-core.test.py": "4add0acdb196b1c30e65dac545a5af9c91ddcebca1ce8e8feb021eecd467cd32"
 }
 FILES=set(PINS)|{GUARD}
-CORRECTION_FILES={GUARD,"scripts/e2e-packaged-linux-mr-fixture.py","scripts/e2e-packaged-linux-mr-core.py","scripts/e2e-packaged-linux-mr-core.test.py"}
+CORRECTION_FILES={GUARD,"scripts/e2e-packaged-linux-mr-core.py","scripts/e2e-packaged-linux-mr-core.test.py"}
+AUTH_FILES=CORRECTION_FILES|{"scripts/e2e-packaged-linux-mr-fixture.py"}
+PRIOR_ROW_SOURCE={"scripts/e2e-packaged-linux-mr-core.py":"fa06dbecd4dccc27a71819de38e174d2fe1b303d","scripts/e2e-packaged-linux-mr-core.test.py":"15753d3465f1d4e5f8a5ed9c1ef46ffc3a2464b7",GUARD:"187275aabbefb54d54d86a136d7129b915bb49b4"}
 INPUT_PINS={
     'scripts/e2e-packaged-ui-driver.py': '913f9378f0f215eeb3a3d8abb8f0db4e13e038401c55aba4ca6d4de589b95e59',
     'scripts/e2e-packaged-diff-ax.py': '0028f2ba3f5b07f7130cf785f15311d0a6cfd8f1ceb33286184ffc2c81c1d39d',
@@ -85,11 +92,17 @@ def exact_gui_route(workflow):
 def verify(root,env):
     validate_scope_route(env)
     def git(*a):return subprocess.check_output(["git","-C",str(root),*a],text=True).strip()
-    need(git("rev-parse","HEAD")==env["GITHUB_SHA"] and git("rev-parse",BASE+"^{tree}")==TREE and git("show","-s","--format=%P","HEAD")==PREVIOUS and git("rev-parse",PREVIOUS+"^{tree}")==PREVIOUS_TREE and git("show","-s","--format=%P",PREVIOUS)==BASE and not git("status","--porcelain","--untracked-files=no"),"wrong exact signed MR source")
+    need(git("rev-parse","HEAD")==env["GITHUB_SHA"] and git("rev-parse",BASE+"^{tree}")==TREE and git("show","-s","--format=%P","HEAD")==PREVIOUS and git("rev-parse",PREVIOUS+"^{tree}")==PREVIOUS_TREE and git("show","-s","--format=%P",PREVIOUS)==AUTH_PARENT and git("rev-parse",AUTH_PARENT+"^{tree}")==AUTH_PARENT_TREE and git("show","-s","--format=%P",AUTH_PARENT)==BASE and git("rev-parse",FROZEN+"^{tree}")==FROZEN_TREE and not git("status","--porcelain","--untracked-files=no"),"wrong exact signed MR source")
     paths=git("diff","--name-only","--no-renames",BASE,"HEAD").splitlines()
     need(set(paths)==FILES and len(paths)==len(FILES),"unexpected dedicated signed MR delta")
     delta=git("diff","--name-only","--no-renames",PREVIOUS,"HEAD").splitlines()
-    need(set(delta)==CORRECTION_FILES and len(delta)==len(CORRECTION_FILES),"unexpected exact MR authentication correction delta")
+    need(set(delta)==CORRECTION_FILES and len(delta)==len(CORRECTION_FILES),"unexpected exact MR row correction delta")
+    auth=git("diff","--name-only","--no-renames",AUTH_PARENT,PREVIOUS).splitlines()
+    need(set(auth)==AUTH_FILES and len(auth)==len(AUTH_FILES),"wrong historical authentication correction roster")
+    for name,blob in PRIOR_ROW_SOURCE.items():need(git("rev-parse",PREVIOUS+":"+name)==blob,"wrong exact prior row source "+name)
+    for name,blob in FROZEN_ROW_PINS.items():
+        data=regular_bytes(root,name)
+        need(hashlib.sha1(b"blob "+str(len(data)).encode()+b"\0"+data).hexdigest()==blob and git("rev-parse","HEAD:"+name)==git("rev-parse",FROZEN+":"+name)==blob,"wrong frozen row source "+name)
     for name in FILES-CORRECTION_FILES:need(git("ls-tree",PREVIOUS,"--",name)==git("ls-tree","HEAD","--",name),"unrelated signed MR route changed")
     validate_pins(root,PINS);validate_pins(root,INPUT_PINS)
     for name in sorted(FILES|set(INPUT_PINS)):

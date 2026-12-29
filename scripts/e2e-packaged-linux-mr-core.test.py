@@ -63,6 +63,38 @@ class Tests(unittest.TestCase):
   self.assertEqual(p.one_owner({123:[3,4]}),(123,[3,4]))
   for owners in ({},{123:[3],124:[4]},{123:[]},{123:[-1]}):
    with self.assertRaises(ValueError):p.one_owner(owners)
+ def test_exact_owned_mr_row(self):
+  def load(name,path):
+   spec=importlib.util.spec_from_file_location(name,Path(__file__).with_name(path))
+   obj=importlib.util.module_from_spec(spec);sys.modules[name]=obj;spec.loader.exec_module(obj);return obj
+  from dataclasses import replace
+  m=load("mr_row","e2e-packaged-linux-mr-core.py")
+  c=load("mr_core_ax","e2e-packaged-ax-core.py")
+  a=load("mr_diff_ax","e2e-packaged-diff-ax.py")
+  state={"VISIBLE":True,"SHOWING":True,"ENABLED":True,"SENSITIVE":True,"DEFUNCT":False,"EDITABLE":False}
+  anc=(("document web","gitdesktop"),("scroll pane","FixtureRepo"),("section",""))
+  attrs={"tag":"button","toolkit":"WebKitGTK","computed-role":"button"}
+  n=a.Node(p.TITLE+" !4 Author: @fixture-user Open Pipeline: Not available 1 year ago Target branch: main","button",123,"/fixture",(10,20,200,60),state,anc,"",attrs,None,None,None,None)
+  region=(0,0,300,200)
+  result,diag=m.mr_row_matches(c,[n],region)
+  self.assertEqual(result[0][0],n);self.assertEqual(result[0][1]["mode"],"aggregate");self.assertEqual(diag["matches"],1)
+  for value in (p.TITLE+" !4",p.TITLE+" ! 4 @fixture-user Open — 1 year ago main",p.TITLE+" !4 Pipeline: Not available Author: @fixture-user Open Pipeline: Not available 1 year ago Target branch: main"):
+   self.assertTrue(m.mr_aggregate(value))
+  for value in (p.TITLE,p.TITLE+" !40",p.TITLE+" !4 foreign",p.OTHER_TITLE+" !4","prefix "+p.TITLE+" !4",p.TITLE+" !4 @foreign Open — 1 year ago main"):
+   self.assertFalse(m.mr_aggregate(value))
+  for other in (replace(n,ancestry=(("document web","gitdesktop"),("scroll pane","Other"))),replace(n,attrs={**attrs,"toolkit":"Other"}),replace(n,states={**state,"ENABLED":False}),replace(n,rect=(10,20,500,60)),replace(n,role="label"),replace(n,name=p.TITLE+" !40")):
+   self.assertEqual(m.mr_row_matches(c,[other],region)[0],[])
+  self.assertEqual(len(m.mr_row_matches(c,[n,replace(n,rect=(10,90,200,60))],region)[0]),2)
+  bare=replace(n,name="")
+  leafanc=anc+(("button",""),)
+  title=a.Node("", "static",123,"/fixture",(20,25,70,15),state,leafanc,"",{"tag":"span","toolkit":"WebKitGTK"},p.TITLE,None,None,None)
+  iid=replace(title,text="!4",rect=(20,45,20,15))
+  result,_=m.mr_row_matches(c,[bare,title,iid],region)
+  self.assertEqual(result[0][1]["mode"],"distinct-leaves")
+  for bad in (replace(iid,text="!40"),replace(iid,pid=124),replace(iid,rect=(290,45,20,15)),replace(iid,ancestry=(("document web","other"),)),replace(iid,states={**state,"EDITABLE":True})):
+   self.assertEqual(m.mr_row_matches(c,[bare,title,bad],region)[0],[])
+  self.assertEqual(m.mr_row_matches(c,[bare,title],region)[0],[])
+  self.assertEqual(m.mr_row_matches(c,[bare,title,iid,replace(iid,rect=(40,45,20,15))],region)[0],[])
  def test_exact_gui_route(self):
   spec=importlib.util.spec_from_file_location('scope',Path(__file__).with_name('e2e-packaged-linux-mr-core-scope.py'))
   g=importlib.util.module_from_spec(spec);spec.loader.exec_module(g)
