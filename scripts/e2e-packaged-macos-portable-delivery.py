@@ -59,9 +59,9 @@ def environment(env, scenario=SCENARIO):
             "controlled macOS delivery consumer only")
     flags={"core-git-index-commit":"GE_MAC_INDEX_ONLY","core-git-local-sync":"GE_MAC_SYNC_ONLY","core-worktree-repo":"GE_MAC_WORKTREE_ONLY","core-mr-review-diff":"GE_MAC_MR_ONLY","core-agent-session":"GE_MAC_AGENT_ONLY"}
     lane=env.get("GE_MAC_MATRIX_SCENARIO")
-    require(scenario=="core-open-restart" and lane in flags and all(env.get(flag)==("1" if key==lane else None) for key,flag in flags.items()) and
+    require(scenario=="core-open-restart" and lane=="core-git-index-commit" and all(env.get(flag)==("1" if key==lane else None) for key,flag in flags.items()) and
             (env.get("GE_MAC_INDEX_ACTION_ONLY")=="1" if lane=="core-git-index-commit" else env.get("GE_MAC_INDEX_ACTION_ONLY") is None) and env.get("GE_MAC_INDEX_CENSUS_ONLY") is None and
-            env.get("GITHUB_REF")=="refs/heads/test/e2e-signed-macos-core-matrix" and env.get("GITHUB_EVENT_NAME")=="workflow_dispatch" and env.get("GITHUB_REPOSITORY")=="flowforever/GitEverything","wrong exact grouped signed Mac branch/scenario")
+            env.get("GITHUB_REF")=="refs/heads/test/e2e-signed-macos-index-auth-recovery" and env.get("GITHUB_EVENT_NAME")=="workflow_dispatch" and env.get("GITHUB_REPOSITORY")=="flowforever/GitEverything","wrong exact grouped signed Mac branch/scenario")
     temp = Path(env["RUNNER_TEMP"]).resolve(strict=True)
     source = Path(env["GE_PACKAGED_DIR"])
     out = Path(env["GE_E2E_OUTPUT_DIR"])

@@ -8,6 +8,11 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import re
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
 
 HERE=Path(__file__).resolve().parent
 def load(name):
@@ -143,7 +148,57 @@ def verify_prior_manifest(files,platform,job,info,current_identity):
     return m
 
 
+def recovery_get(endpoint,opener=None,sleep=time.sleep,env=None):
+    # Scoped read-only origin. This dedicated script only authenticates exact
+    # old Mac producer or actual current job source, never a different asset.
+    env=os.environ if env is None else env
+    require(env.get("GITHUB_REF")==dispatch.REF and env.get("GE_MAC_MATRIX_SCENARIO")=="core-git-index-commit" and env.get("RUNNER_OS")=="macOS","wrong recovery metadata scope")
+    current=env.get("GITHUB_RUN_ID","");head=env.get("GITHUB_SHA","")
+    require(re.fullmatch(r"[1-9][0-9]*",current) is not None and re.fullmatch("[0-9a-f]{40}",head) is not None,"wrong current run/source")
+    oldrun=PRIOR_CONTEXT["run"];oldhead=PRIOR_CONTEXT["source"];pin=PRIOR_PINS["macos"]
+    allowed={f"actions/runs/{current}",f"git/commits/{head}",f"actions/runs/{oldrun}",f"git/commits/{oldhead}",f"actions/artifacts/{pin['artifactId']}",f"actions/artifacts/{pin['artifactId']}/zip"}
+    allowed.update(f"actions/runs/{oldrun}/{suffix}?per_page=100&page={p}" for suffix in ("attempts/1/jobs","artifacts") for p in range(1,21))
+    require(endpoint in allowed,"unexpected exact Mac recovery API endpoint")
+    token=env.get("GH_TOKEN","");require(bool(token),"missing read-only GitHub API token")
+    opener=opener or urllib.request.build_opener(shared.NoLogRedirect())
+    for delay in (1,2,4,8,0):
+        request=urllib.request.Request("https://api.github.com/repos/"+dispatch.REPO+"/"+endpoint,headers={"Authorization":"Bearer "+token,"Accept":"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28"})
+        try:
+            response=opener.open(request,timeout=30)
+        except urllib.error.HTTPError as error:
+            if endpoint.endswith("/zip") and error.code==302:
+                response=error
+            else:
+                code=error.code;error.close()
+                print("Mac signed package recovery metadata GET HTTP "+str(code),flush=True)
+                if delay and (code in {429,500,502,503,504} or (endpoint==f"actions/runs/{current}" and code==404)):
+                    sleep(delay);continue
+                raise ValueError("Mac signed package metadata GET HTTP "+str(code)) from None
+        except (urllib.error.URLError,TimeoutError,OSError):
+            raise ValueError("Mac signed package metadata GET transport failed") from None
+        with response as r:
+            if not endpoint.endswith("/zip"):
+                require(r.code==200,"wrong GitHub metadata status")
+                data=r.read(4*1024*1024+1);require(0<len(data)<=4*1024*1024,"wrong metadata size");return data
+            require(r.code==302,"expected exact GitHub artifact signed redirect")
+            location=r.headers.get("Location","");url=urllib.parse.urlsplit(location)
+            require(url.scheme=="https" and url.hostname and not url.username and not url.password and not url.fragment and url.port in (None,443),"invalid signed archive redirect")
+        # Fresh HTTPS request without token; never log signed URL or body.
+        try:
+            with opener.open(urllib.request.Request(location),timeout=30) as r:
+                require(r.code==200,"wrong signed storage status")
+                data=r.read(pin["metadataSize"]+1)
+        except (urllib.error.URLError,TimeoutError,OSError):
+            raise ValueError("Mac signed package archive download failed (sanitized)") from None
+        require(len(data)==pin["metadataSize"] and shared.digest(data)==pin["sha256"],"exact prior Mac archive bytes differ")
+        return data
+    raise ValueError("bounded read-only metadata retry exhausted")
+
 def download_prior(platform):
+    require(platform=="macos" and os.environ.get("GITHUB_REF")==dispatch.REF,"exact Mac index recovery only")
+    # The shared verifier still validates every immutable manifest/signature,
+    # actual producer upload log and archive. Only its read-only GET transport changes.
+    api.github_get=recovery_get
     # Explicit operator-selected route only, never fallback if same-run
     # producer is missing. The historical run failed some GUI cases; that is
     # irrelevant for immutable package bytes, but the three exact producers
@@ -155,7 +210,7 @@ def download_prior(platform):
     current_identity=json.loads(shared.command("node","scripts/e2e-source-identity.mjs"))
     require(current_identity["sourceSha"]==ctx["source"] and current_identity["sourceTree"]==tree and current_identity["productEquivalent"] is True,"current source is not the exact released product baseline")
     dispatch.validate_prior_dispatch_run(json.loads(api.github_get(f"actions/runs/{PRIOR_CONTEXT['run']}")),json.loads(api.github_get(f"git/commits/{PRIOR_CONTEXT['source']}")),PRIOR_CONTEXT,PRIOR_TREE)
-    job=api.validate_job(api.exact_one(shared.job_list(PRIOR_CONTEXT),job_name(platform),"pinned prior producer"),job_name(platform),PRIOR_CONTEXT)
+    job=api.validate_job(api.exact_one(shared.job_list(PRIOR_CONTEXT,get=recovery_get),job_name(platform),"pinned prior producer"),job_name(platform),PRIOR_CONTEXT)
     artifacts=api.listed(api.github_get,f"actions/runs/{PRIOR_CONTEXT['run']}/artifacts","artifacts")
     name=artifact_name(platform,PRIOR_CONTEXT)
     listed=api.validate_artifact(api.exact_one(artifacts,name,"pinned prior package artifact"),name,PRIOR_CONTEXT)

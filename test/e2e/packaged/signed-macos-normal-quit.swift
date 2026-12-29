@@ -28,7 +28,7 @@ func canonical(_ path: String) -> String {
 let env = ProcessInfo.processInfo.environment
 let matrixFlags=["core-git-index-commit":"GE_MAC_INDEX_ONLY","core-git-local-sync":"GE_MAC_SYNC_ONLY","core-worktree-repo":"GE_MAC_WORKTREE_ONLY","core-mr-review-diff":"GE_MAC_MR_ONLY","core-agent-session":"GE_MAC_AGENT_ONLY"]
 guard let matrixLane=env["GE_MAC_MATRIX_SCENARIO"],let matrixFlag=matrixFlags[matrixLane] else{need(false,"exact grouped Mac scenario missing");exit(1)}
-need(env["GITHUB_REF"]=="refs/heads/test/e2e-signed-macos-core-matrix" &&
+need(matrixLane=="core-git-index-commit" && env["GITHUB_REF"]=="refs/heads/test/e2e-signed-macos-index-auth-recovery" &&
      matrixFlags.values.allSatisfy{env[$0]==($0==matrixFlag ? "1":nil)} &&
      (matrixLane=="core-git-index-commit" ? env["GE_MAC_INDEX_ACTION_ONLY"]=="1":env["GE_MAC_INDEX_ACTION_ONLY"]==nil) &&
      env["GE_MAC_INDEX_CENSUS_ONLY"]==nil,"wrong exact grouped Mac helper lane/flag")

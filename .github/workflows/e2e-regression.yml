@@ -1,11 +1,11 @@
-# Dedicated branch-local signed-package matrix, never merge into master.
+# Exact no-build Mac signed index-only auth recovery. Never merge into master.
 name: NON-ADMISSION signed production package pilot
-run-name: NON-ADMISSION signed Mac core matrix (${{ inputs.profile }})
+run-name: NON-ADMISSION signed Mac index auth recovery (${{ inputs.profile }})
 on:
   workflow_dispatch:
     inputs:
       profile:
-        description: daily = signed release capability only; other choices refused
+        description: daily = signed release capability only
         type: choice
         required: true
         default: daily
@@ -17,8 +17,8 @@ concurrency:
   cancel-in-progress: false
 jobs:
   signed-pilot-scope:
-    if: github.repository == 'flowforever/GitEverything' && github.repository_id == '1460836179' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/test/e2e-signed-macos-core-matrix' && inputs.profile == 'daily'
-    name: NON-ADMISSION exact signed Mac five-scenario matrix scope
+    if: github.repository == 'flowforever/GitEverything' && github.repository_id == '1460836179' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/test/e2e-signed-macos-index-auth-recovery' && inputs.profile == 'daily'
+    name: NON-ADMISSION exact Mac index auth recovery scope
     runs-on: ubuntu-24.04
     timeout-minutes: 8
     steps:
@@ -30,42 +30,26 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
-      - name: Exact reviewed source and grouped native non-build scope
-        run: python -B scripts/e2e-signed-macos-core-matrix-scope.py
-      - name: Pinned offline signature verifier only
-        run: 'python -m pip install --no-cache-dir --only-binary=:all: cryptography==50.0.0'
-      - name: Local offline receipt validation only
+      - name: Exact reviewed single scenario no-build scope
         run: |
-          python -B scripts/e2e-signed-mac-startup-diagnostic.test.py Tests.test_kernel_identity_tuple_and_tampering Tests.test_native_kernel_route_reuses_exact_diagnostic_bridge Tests.test_source_scope Tests.test_diagnostic_does_not_execute_restart_actions Tests.test_native_only_read
-          python -B scripts/e2e-signed-macos-core-kernel-proof.test.py
-          python -B scripts/e2e-signed-macos-index-proof.test.py
-          python -B scripts/e2e-signed-macos-git-sync-fixture.test.py
-          python -B scripts/e2e-signed-macos-worktree-fixture.test.py
-          python -B scripts/e2e-packaged-macos-mr-fixture.test.py
-          python -B scripts/e2e-packaged-macos-agent-fixture.test.py
-          python -B scripts/e2e-signed-macos-core-matrix-scope.test.py
-          python -B scripts/e2e-packaged-pilot-artifacts.test.py TestPilot.test_exact_manual_dispatch_and_actual_api_run TestPilot.test_exact_all_platform_transfer_membership_and_provenance TestPilot.test_no_canonical_topology_or_compile_route
-          python -B scripts/e2e-packaged-external-native-proof.test.py Guard.test_independent_exact_signed_windows_and_mac_transfer_identity Guard.test_reuse_prior_pinned_artifact_and_new_proof Guard.test_distinct_same_run_job_and_artifact_names Guard.test_external_process_and_permission_scope_is_explicit Guard.test_observed_windows_frame_and_mac_editable_focus_corrections Guard.test_actual_signed_retry_observer_and_foreground_scope Guard.test_windows_owned_focus_and_private_webview_cleanup Guard.test_distinct_optional_platform_external_lanes
+          echo "908b77fb2f0168fe6bc465ae9dbf13dd00fa591948001db6515fd68eed60be0d  scripts/e2e-signed-macos-index-auth-scope.py" | shasum -a 256 -c -
+          python -B scripts/e2e-signed-macos-index-auth-scope.py
+      - name: Pinned signature verifier only
+        run: 'python -m pip install --no-cache-dir --only-binary=:all: cryptography==50.0.0'
+      - name: Exact offline auth and index receipt guards
+        run: |
+          python -B scripts/e2e-signed-macos-index-auth-scope.test.py
+          python -B scripts/e2e-signed-macos-index-proof.test.py Test.test_real_local_git_oracle_and_negative_exactness Test.test_native_driver_exact_scope_no_action_retry Test.test_synthetic_native_receipt_schema_and_denials Test.test_diagnostic_census_owned_categorical_and_no_action Test.test_scope_only_exact_paths
   signed-package-consumer:
-    name: NON-ADMISSION released package (macos / ${{ matrix.scenario }})
+    name: NON-ADMISSION released package (macos / core-git-index-commit)
     needs: [signed-pilot-scope]
-    strategy:
-      fail-fast: false
-      max-parallel: 5
-      matrix:
-        include:
-          - {scenario: core-git-index-commit, runner: macos-26-intel}
-          - {scenario: core-git-local-sync, runner: macos-26-intel}
-          - {scenario: core-worktree-repo, runner: macos-26-intel}
-          - {scenario: core-mr-review-diff, runner: macos-26-intel}
-          - {scenario: core-agent-session, runner: macos-26-intel}
-    runs-on: ${{ matrix.runner }}
+    runs-on: macos-26-intel
     timeout-minutes: 35
     permissions:
       contents: read
       actions: read
     env:
-      GE_MAC_MATRIX_SCENARIO: ${{ matrix.scenario }}
+      GE_MAC_MATRIX_SCENARIO: core-git-index-commit
     steps:
       - uses: actions/checkout@v7
         with:
@@ -78,64 +62,31 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
-      - name: Exact reviewed source and grouped native non-build scope
-        run: python -B scripts/e2e-signed-macos-core-matrix-scope.py
-      - name: Prepare fresh isolated package and evidence paths
+      - name: Exact reviewed single scenario no-build scope
+        run: |
+          echo "908b77fb2f0168fe6bc465ae9dbf13dd00fa591948001db6515fd68eed60be0d  scripts/e2e-signed-macos-index-auth-scope.py" | shasum -a 256 -c -
+          python -B scripts/e2e-signed-macos-index-auth-scope.py
+      - name: Prepare fresh private package and evidence paths
         run: |
           echo "GE_PACKAGED_DIR=$RUNNER_TEMP/ge-packaged-input" >> "$GITHUB_ENV"
           echo "GE_E2E_OUTPUT_DIR=$RUNNER_TEMP/ge-packaged-macos-evidence" >> "$GITHUB_ENV"
           mkdir "$RUNNER_TEMP/ge-packaged-macos-evidence"
-      - name: Pinned offline signature verifier only
+      - name: Pinned signature verifier only
         run: 'python -m pip install --no-cache-dir --only-binary=:all: cryptography==48.0.1'
       - name: Authenticate exact prior producer ZIP and current released signatures
         env:
           GH_TOKEN: ${{ github.token }}
         run: python -B scripts/e2e-packaged-pilot-artifacts.py download-prior macos
-      - name: Pinned official genuine Darwin glab archive only
-        if: matrix.scenario == 'core-mr-review-diff'
-        run: |
-          set -eu
-          p="$RUNNER_TEMP/ge-glab-darwin-amd64.tar.gz"
-          test ! -e "$p"
-          curl --proto '=https' --proto-redir '=https' --max-redirs 3 --max-time 120 --max-filesize 30000000 -fsSL 'https://gitlab.com/api/v4/projects/gitlab-org%2Fcli/packages/generic/glab/1%2E105%2E0/glab_1.105.0_darwin_amd64%2Etar%2Egz' -o "$p"
-          test "$(stat -f %z "$p")" = 18585473
-          echo "130a413eb68d9f268e4a3e7c878c585f39663620e9f70124aa8fde9383ded6a0  $p" | shasum -a256 -c -
-          echo "GE_MAC_GLAB_ARCHIVE=$p" >> "$GITHUB_ENV"
       - name: Actual released Mac native Stage Unstage Commit on exact copied signed bundle
-        if: matrix.scenario == 'core-git-index-commit'
         env:
           GE_SIGNED_NATIVE_UI: core-open-restart
           GE_MAC_INDEX_ONLY: "1"
           GE_MAC_INDEX_ACTION_ONLY: "1"
         run: python -B scripts/e2e-packaged-macos-index-commit.py
-      - name: Actual released Mac native file-only Fetch Pull Push and dirty Cancel
-        if: matrix.scenario == 'core-git-local-sync'
-        env:
-          GE_SIGNED_NATIVE_UI: core-open-restart
-          GE_MAC_SYNC_ONLY: "1"
-        run: python -B scripts/e2e-packaged-macos-local-sync.py
-      - name: Actual released Mac native exact linked Worktree identity
-        if: matrix.scenario == 'core-worktree-repo'
-        env:
-          GE_SIGNED_NATIVE_UI: core-open-restart
-          GE_MAC_WORKTREE_ONLY: "1"
-        run: python -B scripts/e2e-packaged-macos-worktree.py
-      - name: Actual released Mac private synthetic Forge exact MR Diff Review
-        if: matrix.scenario == 'core-mr-review-diff'
-        env:
-          GE_SIGNED_NATIVE_UI: core-open-restart
-          GE_MAC_MR_ONLY: "1"
-        run: python -B scripts/e2e-packaged-macos-mr-core.py
-      - name: Actual released Mac native synthetic Agent session lifecycle
-        if: matrix.scenario == 'core-agent-session'
-        env:
-          GE_SIGNED_NATIVE_UI: core-open-restart
-          GE_MAC_AGENT_ONLY: "1"
-        run: python -B scripts/e2e-packaged-macos-agent-session.py
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
-          name: nonadmission-signed-package-ui-${{ github.run_id }}-attempt-${{ github.run_attempt }}-macos-${{ matrix.scenario }}
+          name: nonadmission-signed-package-ui-${{ github.run_id }}-attempt-${{ github.run_attempt }}-macos-core-git-index-commit
           path: ${{ env.GE_E2E_OUTPUT_DIR }}
           if-no-files-found: error
           retention-days: 14
