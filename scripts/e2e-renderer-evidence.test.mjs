@@ -202,3 +202,51 @@ test("exact current agent and confirmation partial renderer markers require actu
     evaluate(agentLog,modalLog,"passed","failed"),
   ]) assert.equal(r.outcome,"failed");
 });
+
+test("agent hooks and Tray journeys require all four exact partial markers and reuse the shared fixture graph", () => {
+  const read = path => readFileSync(new URL(path,import.meta.url),"utf8");
+  const suite="agent-hooks-tray-semantic";
+  const runner=read("./run-e2e-browser.mjs"), graph=read("../test/desktop-layout-browser/build-all.mjs");
+  assert.equal((runner.match(/\["agent-hooks-tray-semantic", "test\/apple-repo-browser\/agent-hooks-tray-semantic-check\.mjs"\]/g)??[]).length,1);
+  assert.equal((graph.match(/path\.resolve\("test\/apple-repo-browser\/agent-hooks-tray-semantic\.html"\)/g)??[]).length,1);
+  const all=JSON.parse(read("../test/e2e/catalog/renderer-assertions.json"));
+  const cases=JSON.parse(read("../test/e2e/catalog/cases.json")).cases;
+  const entries=all.checks.filter(c=>c.suite===suite);
+  assert.equal(entries.length,4);
+  assert.deepEqual(entries.map(x=>x.id),["GE-AG-001","GE-AG-001","GE-AG-005","GE-AG-005"]);
+  assert.ok(entries.every(x=>JSON.stringify(x.variants)==='["synthetic-IPC-real-Chromium"]'));
+  const authored=read("../test/apple-repo-browser/agent-hooks-tray-semantic-check.mjs");
+  for(const x of entries) assert.ok(authored.includes('evidence("'+x.id+'","'+x.check+'","synthetic-IPC-real-Chromium")'));
+  const subreg={...all,checks:entries};
+  const marks=entries.map(x=>"GE_RENDERER_CHECK "+JSON.stringify({id:x.id,check:x.check,variant:x.variants[0]}));
+  const evaluate=(log,conclusion="passed",name=suite)=>evaluateRenderer(subreg,cases,{[name]:{log,conclusion}});
+  assert.equal(evaluate(marks.join("\n")).outcome,"subchecks-passed");
+  assert.equal(evaluate(marks.join("\n")).coverage,"partial-subchecks");
+  for(const result of [evaluate(marks.slice(1).join("\n")),evaluate(marks.concat(marks[0]).join("\n")),evaluate(marks.join("\n"),"failed"),evaluate(marks.join("\n"),"passed","wrong-suite")]) assert.equal(result.outcome,"failed");
+});
+
+test("AI finding/private history and exact MR chat context require actual passing distinct current renderer markers", () => {
+  const read = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
+  const run = read("./run-e2e-browser.mjs");
+  const graph = read("../test/desktop-layout-browser/build-all.mjs");
+  assert.equal((run.match(/\["ai-context-semantic", "test\/apple-review-browser\/ai-context-semantic-check\.mjs"\]/g) ?? []).length, 1);
+  assert.match(run, /APPLE_REPO_FIXTURE_DIST: path\.join\(output, "fixtures"\)/);
+  assert.match(run, /APPLE_REPO_REUSE: "1"/);
+  assert.equal((graph.match(/path\.resolve\("test\/apple-review-browser\/ai-context-semantic\.html"\)/g) ?? []).length, 1);
+  const runner = read("../test/apple-review-browser/ai-context-semantic-check.mjs");
+  assert.match(runner, /APPLE_REPO_REUSE === "1"/);
+  const declared = [...runner.matchAll(/evidence\(\s*"(GE-AI-00[35])",\s*"([^"]+)",\s*"([^"]+)",?\s*\)/g)].map(m=>({id:m[1],check:m[2],variant:m[3]}));
+  assert.equal(declared.length,5);
+  const all = JSON.parse(read("../test/e2e/catalog/renderer-assertions.json")).checks;
+  const entries = all.filter(x=>x.suite==="ai-context-semantic");
+  assert.deepEqual(entries.flatMap(x=>x.variants.map(variant=>({id:x.id,check:x.check,variant}))),declared);
+  const cases = JSON.parse(read("../test/e2e/catalog/cases.json")).cases;
+  const registry={schema_version:1,checks:entries};
+  const lines=declared.map(x=>"GE_RENDERER_CHECK "+JSON.stringify(x));
+  const evaluate=(log,conclusion="passed")=>evaluateRenderer(registry,cases,{"ai-context-semantic":{log,conclusion}});
+  assert.equal(evaluate(lines.join("\n")).outcome,"subchecks-passed");
+  assert.equal(evaluate(lines.join("\n")).coverage,"partial-subchecks");
+  for(let i=0;i<lines.length;i++)assert.equal(evaluate(lines.filter((_,j)=>j!==i).join("\n")).outcome,"failed");
+  assert.equal(evaluate(lines.concat(lines[0]).join("\n")).outcome,"failed");
+  assert.equal(evaluate(lines.join("\n"),"failed").outcome,"failed");
+});

@@ -32,6 +32,8 @@ await build({
         worktreeCreateIdentity: path.resolve("test/apple-repo-browser/worktree-create-identity.html"),
         worktreeManagerSemantic: path.resolve("test/apple-repo-browser/worktree-manager-semantic.html"),
         agentRemainingSemantic: path.resolve("test/apple-repo-browser/agent-remaining-semantic.html"),
+        agentHooksTraySemantic: path.resolve("test/apple-repo-browser/agent-hooks-tray-semantic.html"),
+        aiContextSemantic: path.resolve("test/apple-review-browser/ai-context-semantic.html"),
       },
     },
   },

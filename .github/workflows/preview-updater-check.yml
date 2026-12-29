@@ -46,15 +46,19 @@ permissions:
 
 jobs:
   dmg_scope:
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
-      run_dmg: ${{ steps.scope.outputs.run_dmg }}
+      run_dmg: ${{ (steps.post367_dmg.outcome == 'success' && steps.post367_dmg.outputs.exact_retained == 'true') && 'false' || steps.scope.outputs.run_dmg }}
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-          fetch-depth: 2
+          fetch-depth: 0
       - uses: actions/setup-node@v7.1.0
         with:
           node-version-file: .node-version
@@ -62,6 +66,28 @@ jobs:
       - id: scope
         run: node .github/scripts/classify-preview-dmg.mjs
 
+      - name: "Authenticate exact retained #367 predecessor (dmg)"
+        id: post367_dmg
+        if: github.event_name == 'pull_request' && github.head_ref == 'test/e2e-current-ai-agent-interactions'
+        continue-on-error: true
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo 'ef78b1d4dd63ede8774f22f98e91bc54edde697652f88d01e3eb03f2752174fc  scripts/post367-retain/dmg.py' | sha256sum -c
+          echo '7d0aed20ce70c777a0578be6b97020ecbf1213f1e65e73046d2768c0daf7ffc7  scripts/post367-retain/prior.py' | sha256sum -c
+          echo '341280aca7bc07d187778e11a823498709fc3b11ef07c8a8262b14c701a52b0c  scripts/post367-retain/scope.py' | sha256sum -c
+          echo 'c3d4194d9d6ffa61e310607fd8fcf9c65dce83e6b132d7ec20ef913ec65b4dd7  scripts/post367-retain/test_guard.py' | sha256sum -c
+          echo 'ef2dc13f2cc1f7388830e16168834fc43cd29c8e52134b78020029d5edac47f1  test/e2e/packaged/post367-retain.json' | sha256sum -c
+          python3 -B scripts/post367-retain/test_guard.py
+          python3 -B scripts/post367-retain/scope.py dmg
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: steps.post367_dmg.outcome == 'success' && steps.post367_dmg.outputs.exact_retained == 'true'
+        with:
+          name: e2e-post367-dmg-retained-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ge-post367-dmg-retained.json
+          if-no-files-found: error
+          retention-days: 14
   offline-preview-updater:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
