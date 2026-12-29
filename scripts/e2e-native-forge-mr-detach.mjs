@@ -10,8 +10,14 @@ export function newExactHandle(before,after){
 }
 const DRAFT='Native private MR handoff draft';
 const DOCK='button[aria-label="Move to Main Window"]';
+const CLOSE_CONFIRM='//*[@role="dialog" or @role="alertdialog"]//button[normalize-space(.)="Close window"]';
+const WATCH_MR='[data-my-work-url="https://gitlab.e2e.test/team/project/-/merge_requests/4"]';
 const NODE_UUID='[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}';
 const CLOSED_DURING_CLICK=new RegExp('^Native WebDriver failed: /session/'+NODE_UUID+'/element/node-'+NODE_UUID+'/click \{"error":"no such window","message":""\}$');
+export function expectedCloseClosureError(error){
+ const cause=error?.cause?.message;
+ return typeof cause==='string'&&CLOSED_DURING_CLICK.test(cause)&&error?.message==='Real Forge mr-detach click failed for '+CLOSE_CONFIRM+': '+cause;
+}
 export function expectedDockClosureError(error){
  // Only the actual native element click response in #100, never a missing
  // window during preflight, lookup, unrelated click or a subsequent command.
@@ -98,7 +104,7 @@ function ownedVisibleWindows(main,app){
    return {win,pid,title,owned:pid===main.pid&&sameIsolatedExecutable(pid,app)};
  });
 }
-export async function runNativeMrDetach({api,dom,click,typeText,until,screenshot,app,comparison,journal,sessionHandoff=null}){
+export async function runNativeMrDetach({api,dom,click,typeText,until,screenshot,app,comparison,journal,sessionHandoff=null,closeOnly=false,recordCloseObservation=()=>{}}){
  assert.equal(process.env.GITHUB_ACTIONS,'true');assert.equal(process.env.GE_NATIVE_NETWORK_ISOLATED,'1');
  const before=comparison.snapshot(),tab='[data-work-tab='+JSON.stringify(MR_ID)+']',composer='[aria-label="Leave a comment"]',dock=DOCK;
  const nav=t=>'//nav[@aria-label="Review sections"]//button[starts-with(normalize-space(.),'+JSON.stringify(t)+')]';
@@ -180,6 +186,53 @@ export async function runNativeMrDetach({api,dom,click,typeText,until,screenshot
    xd('key','--clearmodifiers','alt+F4');
    await until(()=>dom('const ds=[...document.querySelectorAll("[role=dialog],[role=alertdialog]")].filter(n=>n.getClientRects().length>0);return ds.length===1&&ds[0].innerText.includes("Close MR window?")&&ds[0].innerText.includes("Your unfinished draft stays available if you reopen the review in this session.")&&[...ds[0].querySelectorAll("button")].some(n=>n.textContent.trim()==="Close window"&&!n.disabled);'),'actual native close draft confirmation');
    await screenshot('native-mr-handoff-close-confirm.png');
+   if(closeOnly){
+     // Affirmative close differs from Move to Main: main receives private
+     // draft/chat/scroll but must not land the MR until explicit reopen.
+     let closeResponse='acknowledged';
+     try{await click('xpath',CLOSE_CONFIRM);}catch(error){if(!expectedCloseClosureError(error))throw error;closeResponse='no-such-window-during-exact-click';}
+     await until(async()=>JSON.stringify(await api('GET','/window/handles'))===JSON.stringify([main])&&exactReturnedWindows(ownedVisibleWindows(mainWindow,app),mainWindow,detached),'affirmative close retires exact detached handle and XID');
+     await api('POST','/window',{handle:main});
+     // Closing intentionally does not navigate the main view. Explicitly
+     // focus the already-held original main native window for reopen only.
+     if(xd('getactivewindow')!==mainWindow.win)xd('windowactivate','--sync',mainWindow.win);
+     assert.deepEqual(foreground(),mainWindow);
+     const visibleMr=()=>dom('return [...document.querySelectorAll(arguments[0])].filter(n=>n.getClientRects().length>0&&!n.closest("[hidden],[inert],[aria-hidden=true]")).length;',[tab]);
+     await until(async()=>await api('GET','/window')===main&&await visibleMr()===0,'closed MR not automatically reopened');
+     proof.push({stage:'affirmative-close',closeResponse,exactRetired:true,notAutoReopened:true});recordCloseObservation(proof);
+     await click('css selector','[data-work-tab="home"]');
+     await click('xpath','//button[normalize-space(.)="Watch MR"]');
+     await until(()=>dom('return [...document.querySelectorAll(arguments[0])].filter(n=>n.getClientRects().length>0).length===1;',[WATCH_MR]),'existing exact Watch row');
+     await click('css selector',WATCH_MR);
+     await until(async()=>await visibleMr()===1&&await api('GET','/window')===main,'explicit reopen one exact MR tab');
+     await until(async()=>{const q=await surface();return q.focused&&q.title&&q.branch&&q.tabSelected;},'exact reopened MR metadata');
+     await click('xpath',nav('Conversation'));
+     await openNativePrivateComment({dom,click,until});
+     await until(async()=>{const q=await surface();return q.focused&&q.draft===DRAFT;},'reopened documented private draft');
+     proof.push({stage:'reopened-draft',draftMatches:true});recordCloseObservation(proof);await screenshot('native-mr-close-reopened-draft.png');
+     await click('xpath',nav('Changes'));
+     // Do not select a path after reopen. Capture settled actual selection
+     // and same session independently; catalog preservation may fail.
+     let stablePath=null,stableSince=0;
+     const settled=await until(async()=>{
+       const q=await observeSurface();
+       if(!q.focused||!q.title||!q.branch||!q.tabSelected||!Array.isArray(q.selected.paths)||q.selected.paths.length!==1)return null;
+       const observedPath=q.selected.paths[0];
+       const files=['fixture.txt','src/edge/a.ts','src/edge/b.ts','src/edge/c.ts'];if(!files.includes(observedPath))return null;
+       const exact=await dom('const p=arguments[0],i=arguments[1],rows=[...document.querySelectorAll("[data-diff-file-path]")].filter(n=>n.dataset.diffFilePath===p&&n.getClientRects().length>0&&!n.closest("[hidden],[inert],[aria-hidden=true]"));if(rows.length!==1)return false;const t=rows[0].innerText;return !t.includes("local-staged")&&!t.includes("local-unstaged")&&(i===0?t.includes("before")&&t.includes("after"):t.includes("EDGE BEFORE "+(i-1)+" ROW")&&t.includes("EDGE AFTER "+(i-1)+" ROW"));',[observedPath,files.indexOf(observedPath)]);
+       if(!exact){stablePath=null;return null;}
+       if(stablePath!==observedPath){stablePath=observedPath;stableSince=Date.now();return null;}
+       return Date.now()-stableSince>=300?q:null;
+     },'reopened actual settled selected path, exact immutable diff and session');
+     let sessionExact=false;try{await until(async()=>JSON.stringify(await sessionHandoff.observe())===JSON.stringify(sessionHandoff.witness),'reopened documented exact selected Session',30000);sessionExact=true;}catch{/* preserve diagnostic below; never count missing Session as pass */}
+     const selectionExact=settled.selected.paths[0]===sessionHandoff.selectedPath&&settled.selected.diff===true;
+     proof.push({stage:'reopened-state',sessionExact,selectionExact,selected:sessionHandoff.initialSelection.includes(settled.selected.paths[0])?'initial-default':settled.selected.paths[0]===sessionHandoff.selectedPath?'expected-nondefault':'other-known-path'});
+     recordCloseObservation(proof);await screenshot('native-mr-close-reopened-state.png');
+     assert.ok(sessionExact,'documented reopened selected Session did not persist');
+     assert.ok(selectionExact,'catalog affirmative close/reopen nondefault immutable selection did not persist');
+     assert.deepEqual(comparison.snapshot(),before);assert.ok(journal().every(r=>r.method==='GET'||r.path==='/api/graphql'&&r.method==='POST'));
+     return [{caseId:'GE-APP-006',name:'actual affirmative native MR close then explicit reopen preserves same session, draft and immutable nondefault selection',result:'passed',mainWindow,detached,closeResponse,base:comparison.base,head:comparison.head,proof,initialSelection:sessionHandoff.initialSelection,selectedPath:sessionHandoff.selectedPath,sessionProof:sessionHandoff.sessionProof}];
+   }
    await click('xpath','//*[@role="dialog" or @role="alertdialog"]//button[normalize-space(.)="Cancel"]');
    await until(()=>dom('return ![...document.querySelectorAll("[role=dialog],[role=alertdialog]")].some(n=>n.getClientRects().length>0);'),'actual native close canceled');
    assert.deepEqual((await api('GET','/window/handles')).slice().sort(),[main,second].sort());

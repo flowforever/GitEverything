@@ -16,7 +16,7 @@ import {createNativeClick} from './e2e-native-click.mjs';
 import {runNativeWatchJourney,verifyWatchResult} from './e2e-native-forge-watch-journey.mjs';
 import {createSignedForgeGitFixture} from './e2e-signed-forge-fixture.mjs';
 import {seedComparisonRepo,runNativeMrJourney,openNativeMrFromWatch} from './e2e-native-forge-mr-journey.mjs';
-import {runNativeSnapshotSecurity} from './e2e-native-forge-snapshot-security.mjs';
+import {runNativeSecurityContent} from './e2e-native-forge-security-content.mjs';
 import {runNativeClipboardJourney,CLIPBOARD_DOM,exactNextAuthoredAccount} from './e2e-native-forge-clipboard-journey.mjs';
 import {runNativeAccountBracket,BRACKET_PATH} from './e2e-native-forge-account-bracket.mjs';
 import {runNativeMrEdge,nativeEdgeTraceLabel,nativeEdgeSnapshot} from './e2e-native-mr-edge.mjs';
@@ -135,16 +135,16 @@ async function main(){
  const appSha256=createHash('sha256').update(readFileSync(app)).digest('hex');
  const traces=[];let guiPhase=false;
  const comparison=['mr','clipboard','security-clipboard','edge','mr-chat','mr-detach','queues','issues','mr-local','mr-local-missing','mr-local-ambiguous','mr-ai-review','review-default-account'].includes(journey)?createSignedForgeGitFixture(root,{includeEdge:journey==='edge'||journey==='mr-detach',localMode:journey==='mr-local-missing'?'missing':(journey==='mr-local-ambiguous'||journey==='review-default-account')?'ambiguous':'unique'}):null;
- if(comparison)seedComparisonRepo(root,comparison,{clipboard:['clipboard','security-clipboard'].includes(journey),teamLabels:journey==='queues',reviewDefault:journey==='review-default-account'});
+ if(comparison)seedComparisonRepo(root,comparison,{clipboard:journey==='clipboard',securityContent:journey==='security-clipboard',teamLabels:journey==='queues',reviewDefault:journey==='review-default-account'});
  const chatFixture=['mr-chat','mr-detach'].includes(journey)?prepareNativeMrChatFixture(root,comparison):null;
  const reviewFixture=journey==='mr-ai-review'?prepareNativeMrAiReviewFixture(root,comparison):null;
- const fixture=await prepareNativeForgePreflight({pins,comparison,aiReviewOnly:journey==='mr-ai-review',writeComparison:journey==='mr',issueCreateOnly:journey==='issues'&&!issueDiagnosticOnly,observeRequest:row=>{
+ const fixture=await prepareNativeForgePreflight({pins,comparison,aiReviewOnly:journey==='mr-ai-review',writeComparison:journey==='mr',issueCreateOnly:journey==='issues'&&!issueDiagnosticOnly,securityContent:journey==='security-clipboard',observeRequest:row=>{
    if(guiPhase){const exe=findAppCli(row.host,app,pins);traces.push({...row,processes:exe});}
  }});
  const preflight=fixture.checks;assert.equal(preflight.length,7);
  const start=fixture.journal().length;
  const report={schemaVersion:1,journey,layer:'native-forge-gui-candidate',platform:'linux',scenario:process.env.GE_NATIVE_SCENARIO,
-   scope:journey==='security-clipboard'?'Actual exact native snapshot path/revision/repository/lens refusal; direct native IPC partial security subchecks, not UI or whole-case admission':journey==='mr-ai-review'?'Actual native MR AI Review with isolated synthetic CLI and one exact synthetic posted result':journey.startsWith('mr-local')?'Actual native exact MR local worktree association and remote Diff isolation':journey==='issues'?'Actual native exact MyWork Issue to Repo, cancel and exact synthetic create; non-admission':journey==='queues'?'Actual native MyWork queue role/status/paging/filter with genuine synthetic Forge':journey==='mr-chat'?'Actual native MR Chat with private synthetic Codex CLI and exact comparison':journey==='mr-detach'?'Actual native MR detach and return preserves session, selected immutable Diff and private draft':journey==='edge'?'Actual native MR W3C pixel wheel case on exact immutable synthetic Git comparison':journey==='clipboard'?'Actual native X11 clipboard and genuine synthetic Forge role qualification; not signed package or complete Case admission':journey==='mr'?'Actual native MR read/review/comment/state workflow against exact synthetic fixture; not signed package or Case admission':journey==='watch'?'Actual native Watch WebDriver functional journey; not signed package or Case admission':'Actual native My Work read-only authored identity and provider filtering; not complete native Case/admission',
+   scope:journey==='security-clipboard'?'Actual native hostile MR/Repo metadata and exact second-account snapshot refusal; partial only':journey==='mr-ai-review'?'Actual native MR AI Review with isolated synthetic CLI and one exact synthetic posted result':journey.startsWith('mr-local')?'Actual native exact MR local worktree association and remote Diff isolation':journey==='issues'?'Actual native exact MyWork Issue to Repo, cancel and exact synthetic create; non-admission':journey==='queues'?'Actual native MyWork queue role/status/paging/filter with genuine synthetic Forge':journey==='mr-chat'?'Actual native MR Chat with private synthetic Codex CLI and exact comparison':journey==='mr-detach'?'Actual affirmative native MR close and explicit reopen preserves session, selected immutable Diff and private draft':journey==='edge'?'Actual native MR W3C pixel wheel case on exact immutable synthetic Git comparison':journey==='clipboard'?'Actual native X11 clipboard and genuine synthetic Forge role qualification; not signed package or complete Case admission':journey==='mr'?'Actual native MR read/review/comment/state workflow against exact synthetic fixture; not signed package or Case admission':journey==='watch'?'Actual native Watch WebDriver functional journey; not signed package or Case admission':'Actual native My Work read-only authored identity and provider filtering; not complete native Case/admission',
    githubRunId:process.env.GITHUB_RUN_ID,sourceSha:identity.sourceSha,sourceTree:identity.sourceTree,sourceIdentity:identity,
    pinsSha256:PIN_SHA256,applicationSha256:appSha256,preflight,checks:[],caseAdmitted:false,realAccountUsed:false,diagnosticOnly:issueDiagnosticOnly,remoteWrites:'not-verified'};
  const call=async(method,endpoint,body)=>{
@@ -332,7 +332,7 @@ async function main(){
       await until(()=>dom('return [...document.querySelectorAll(arguments[0])].filter(n=>n.getClientRects().length>0).length===1;',[selectedRow]),'exact nondefault changed file');
       await click('css selector',selectedRow);
       await until(()=>dom('return document.querySelector(arguments[0])?.getAttribute("aria-selected")==="true";',[selectedRow]),'actual nondefault file selected');
-      report.checks=await runNativeMrDetach({api,dom,click,typeText,until,screenshot,app,comparison,journal:()=>fixture.journal().slice(start),sessionHandoff:{...session,selectedPath,initialSelection}});
+      report.checks=await runNativeMrDetach({api,dom,click,typeText,until,screenshot,app,comparison,journal:()=>fixture.journal().slice(start),sessionHandoff:{...session,selectedPath,initialSelection},closeOnly:true,recordCloseObservation:proof=>{report.closeObservation=proof.slice();}});
     }
     report.appRequests=fixture.journal().slice(start);report.cliProcessTraces=traces.filter(r=>r.processes.length>0);
     assert.ok(report.cliProcessTraces.some(r=>r.host===GL&&r.method==='GET'&&r.path==='/api/v4/projects/team%2Fproject/merge_requests/4/changes'));
@@ -366,9 +366,10 @@ async function main(){
     const compareBefore=comparison.snapshot();
     const typeText=async value=>{actualKey('key','--clearmodifiers','ctrl+a');actualKey('type','--clearmodifiers',value);};
     await openNativeMrFromWatch({dom,click,typeText,until,root});
-    report.checks=await runNativeSnapshotSecurity({api,dom,guard:exactForeground,until,root,comparison,foreign:repo,journal:()=>fixture.journal().slice(start),screenshot});
+    report.checks=await runNativeSecurityContent({api,dom,click,guard:exactForeground,until,root,comparison,foreign:repo,controls:fixture.securityContentControls,journal:()=>fixture.journal().slice(start),screenshot,observe:proof=>{(report.securityObservations??=[]).push(proof);}});
     report.appRequests=fixture.journal().slice(start);report.cliProcessTraces=traces.filter(r=>r.processes.length>0);
     assert.ok(report.cliProcessTraces.some(r=>r.host===GL&&r.method==='GET'&&r.path==='/api/v4/projects/team%2Fproject/merge_requests/4/changes'),'missing genuine app-owned native MR metadata');
+    for(const account of ['fixture-user','fixture-next'])for(const endpoint of ['/api/v4/user','/api/v4/projects/team%2Fproject/merge_requests/4/changes'])assert.ok(report.cliProcessTraces.some(r=>r.host===GL&&r.method==='GET'&&r.path===endpoint&&r.account===account),'missing exact app-owned native account request');
     assert.ok(report.appRequests.every(r=>r.method==='GET'||r.method==='POST'&&r.path==='/api/graphql'));
     report.comparisonBefore=compareBefore;report.comparisonAfter=comparison.snapshot();assert.deepEqual(report.comparisonBefore,report.comparisonAfter);
     report.beforeGit=beforeGit;report.afterGit=localSnapshot();assert.deepEqual(report.beforeGit,report.afterGit);

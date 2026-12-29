@@ -1,5 +1,5 @@
-# Dedicated Linux missing MR session-handoff and snapshot-security subchecks only; never master.
-name: NON-ADMISSION frozen Linux MR session handoff and snapshot-security candidates
+# Dedicated remaining affirmative Close and hostile metadata/account subchecks only; never master.
+name: NON-ADMISSION frozen Linux affirmative close and hostile metadata-account candidates
 on:
   workflow_dispatch:
     inputs:
@@ -12,7 +12,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: nonadmission-frozen-linux-session-handoff-security-${{ github.ref }}
+  group: nonadmission-frozen-linux-affirmative-close-metadata-account-${{ github.ref }}
   cancel-in-progress: false
 jobs:
   scope:
@@ -40,9 +40,9 @@ jobs:
     timeout-minutes: 45
     strategy:
       fail-fast: false
-      max-parallel: 2
+      max-parallel: 3
       matrix:
-        scenario: [forge-gui-mr-detach, forge-gui-security-clipboard]
+        scenario: [app-window-handoff, forge-gui-mr-detach, forge-gui-security-clipboard]
     env:
       GE_NATIVE_SCENARIO: ${{ matrix.scenario }}
     steps:
@@ -74,12 +74,15 @@ jobs:
         run: |
           python3 -B scripts/e2e-native-build-shadow.test.py
           python3 -B scripts/e2e-native-network-namespace.test.py
+      - name: Repo native Close fixture guards (UT only)
+        if: matrix.scenario == 'app-window-handoff'
+        run: GE_E2E_EXPECT_DEPS=1 node --test scripts/e2e-native-app-global.test.mjs
       - name: Forge-only genuine pinned private fixture tools
         if: matrix.scenario == 'forge-gui' || startsWith(matrix.scenario, 'forge-gui-')
         run: |
           python3 -B scripts/e2e-native-forge-provision.test.py
           python3 -B scripts/e2e-native-mr-chat-fixture.test.py
-          GE_E2E_EXPECT_DEPS=1 node --test scripts/e2e-native-forge-gui.test.mjs scripts/e2e-native-forge-mr-detach.test.mjs scripts/e2e-native-mr-chat-journey.test.mjs scripts/e2e-signed-forge-fixture.test.mjs scripts/e2e-native-forge-snapshot-security.test.mjs
+          GE_E2E_EXPECT_DEPS=1 node --test scripts/e2e-native-forge-gui.test.mjs scripts/e2e-native-forge-mr-detach.test.mjs scripts/e2e-native-mr-chat-journey.test.mjs scripts/e2e-signed-forge-fixture.test.mjs scripts/e2e-native-forge-snapshot-security.test.mjs scripts/e2e-native-forge-security-content.test.mjs
           mkdir "$RUNNER_TEMP/ge-forge-cli-archives"
           archive="$RUNNER_TEMP/ge-forge-cli-archives"
           curl --proto '=https' --max-time 120 --max-filesize 30000000 -fsSL 'https://github.com/cli/cli/releases/download/v2.94.0/gh_2.94.0_linux_amd64.deb' -o "$archive/gh_2.94.0_linux_amd64.deb"

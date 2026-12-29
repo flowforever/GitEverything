@@ -9,10 +9,13 @@ CORRECTION_TEST="scripts/e2e-native-build-shadow.test.py"
 FINAL_PARENT="2caed1c3de9aa5880db22620a6f49d71e25a4baa"
 FINAL_TREE="06bce0f24610ec2bbf1f2586725336e8f9a0378e"
 FINAL_CORRECTIONS={"scripts/e2e-native-forge-gui.mjs","scripts/e2e-native-forge-mr-detach.mjs","scripts/e2e-native-forge-mr-detach.test.mjs","scripts/e2e-native-forge-snapshot-security.mjs","scripts/e2e-native-forge-snapshot-security.test.mjs"}
-MASTER="4f96949d91202bbd7b57c26a2caee21fad082305"
-MASTER_TREE="4282a65ae5e4cf75a166e3fc62720219f68278ba"
+SUCCESS_PARENT="00a3bd801ed58c95c38cb5b9dd83d64d073a4006"
+SUCCESS_TREE="b1d145ce379e07be5705b83dee83af36857dfd08"
+MASTER="a1a6927d75348ce0a128859a5e9cdd9c2df13cbc"
+MASTER_TREE="9a670c2f1fd7ccd627e0ed9ae204574074628e45"
 SELF="scripts/e2e-native-linux-mr-handoff-scope.py"
-PINS={'scripts/e2e-native-build-shadow.test.py': '22c0f20b115d5d791d977d5a0567f96d59d4ea79fc9ab3ba0ff48507e471a950', '.github/workflows/e2e-regression.yml': '8f0b32f545fc29fc74e83f1e993d5a20e9d370bdb1f6dc93b31e2d613d2d5838', 'scripts/e2e-native-forge-gui.mjs': '3ec5058f038f32e7a51c0d192c86e6699d50751a9c5bf7dadc478cb857081dd6', 'scripts/e2e-native-forge-mr-detach.mjs': 'f523340fed4366d8c0afeaf0df5e098c1a0fa54480f8caec74ca1cc03e8ee249', 'scripts/e2e-native-forge-mr-detach.test.mjs': '1e41a59a5221b1b3e5d195c2d0075f61151aff4e749aaa711e552ad56beb3fb0', 'scripts/e2e-native-mr-chat-journey.mjs': '7852e988d2c55aa10ad3a17cbbf036083a1b54f7b09f49156d2bd2dd8e9c8fe0', 'scripts/e2e-native-mr-chat-journey.test.mjs': 'b952dcea7c2a434391c35fff07477b95e8cb934ba0b5bd42789844a7ef19a977', 'scripts/e2e-native-forge-snapshot-security.mjs': '8e6db2d93a5b9f55f481551af35587d9d95af5bd2b11c04054fd56fddc914a7c', 'scripts/e2e-native-forge-snapshot-security.test.mjs': 'b21b8889d30280ae51ca5588ac48dc6409a357155a087beec84e29dcd5ccc305', 'scripts/e2e-native-network-namespace.py': 'ae22994a30dce4f4ab03dac0e35696a8ee5b6ed4051f8994b68c913d7bf9feec'}
+CLOSE_CONTENT_DELTA={'scripts/e2e-native-forge-preflight.mjs', 'scripts/e2e-native-app-global.mjs', 'scripts/e2e-native-forge-security-content.mjs', 'scripts/e2e-signed-forge-fixture.mjs', '.github/workflows/e2e-regression.yml', 'scripts/e2e-native-build-shadow.test.py', 'scripts/e2e-native-forge-snapshot-security.mjs', 'scripts/e2e-native-forge-mr-detach.mjs', 'scripts/e2e-native-forge-mr-journey.mjs', 'scripts/e2e-native-forge-security-content.test.mjs', 'scripts/e2e-native-forge-mr-detach.test.mjs', 'scripts/e2e-native-forge-gui.mjs'}
+PINS={'scripts/e2e-native-build-shadow.test.py': '103f6831fa82ed712d763cc1a543656a61da45d10fdf6d8363feef92742aeda8', '.github/workflows/e2e-regression.yml': '207af53845120bed82adb873ecb0def6d3b766e2ce919b7155d1b0fccb9c476f', 'scripts/e2e-native-forge-gui.mjs': '78846af8ad9cb4f7afad36805be1f93b66002bce953ecccf14ef6edc3a1c4f51', 'scripts/e2e-native-forge-mr-detach.mjs': '942fec32772ececc1ea3b8eb6f7901d0810907b3e916efda32794f2f2b934871', 'scripts/e2e-native-forge-mr-detach.test.mjs': '526ca97dca1958bc31725b2de93919be741b5e557985a3eb0ea56144f33769d4', 'scripts/e2e-native-mr-chat-journey.mjs': '7852e988d2c55aa10ad3a17cbbf036083a1b54f7b09f49156d2bd2dd8e9c8fe0', 'scripts/e2e-native-mr-chat-journey.test.mjs': 'b952dcea7c2a434391c35fff07477b95e8cb934ba0b5bd42789844a7ef19a977', 'scripts/e2e-native-forge-snapshot-security.mjs': 'b168f37cf5a49a3744f63ea0790766055329bddda4819ad310e5bb77e7e86bc1', 'scripts/e2e-native-forge-snapshot-security.test.mjs': 'b21b8889d30280ae51ca5588ac48dc6409a357155a087beec84e29dcd5ccc305', 'scripts/e2e-native-network-namespace.py': 'ae22994a30dce4f4ab03dac0e35696a8ee5b6ed4051f8994b68c913d7bf9feec', 'scripts/e2e-native-app-global.mjs': 'c61c417a22a76d645f2dca9966fd55273f5f158faae28cdb17681d0e703b43bd', 'scripts/e2e-native-forge-security-content.mjs': '092a5c3baa18fbebc7ec15438bb4852f8e435a0f9def9eaa0e7f68c9c3d87ee8', 'scripts/e2e-native-forge-security-content.test.mjs': '898416a4b3e229e75623c9a7c3922e850d3ab94813ff96c1621edfd532f776e7', 'scripts/e2e-native-forge-mr-journey.mjs': 'b92616d28a1923ecc55abce84cb1fee08c12d4aff38ed44591497ac08d4b1b81', 'scripts/e2e-native-forge-preflight.mjs': '9f5e81027bbf23c867bf670fcb7d22d5a23865b3aa2dda1a53a4a51b215f39e2', 'scripts/e2e-signed-forge-fixture.mjs': 'c8170c3c8c8ff64168b401ed5f0a6571852fd75945b011e37b8fb52b2e815cac'}
 
 def need(v,msg):
     if not v:raise ValueError(msg)
@@ -23,12 +26,14 @@ def scope(phase):
     s=spec_from_file_location("reuse",ROOT/"scripts/e2e-native-frozen-reuse.py")
     r=module_from_spec(s);s.loader.exec_module(r)
     ctx=r.current_context()
-    need(phase in ("scope","row") and (ctx["scenario"] is None if phase=="scope" else ctx["scenario"] in ("forge-gui-mr-detach","forge-gui-security-clipboard")),"wrong exact candidate row")
-    need(text("show","-s","--format=%P","HEAD")==FINAL_PARENT and text("rev-parse",FINAL_PARENT+"^{tree}")==FINAL_TREE and text("show","-s","--format=%P",FINAL_PARENT)==CORRECTION_PARENT and text("rev-parse",CORRECTION_PARENT+"^{tree}")==CORRECTION_TREE and text("show","-s","--format=%P",CORRECTION_PARENT)==PARENT and text("rev-parse",PARENT+"^{tree}")==PARENT_TREE,"wrong exact frozen parent")
+    need(phase in ("scope","row") and (ctx["scenario"] is None if phase=="scope" else ctx["scenario"] in ("app-window-handoff","forge-gui-mr-detach","forge-gui-security-clipboard")),"wrong exact candidate row")
+    need(text("show","-s","--format=%P","HEAD")==SUCCESS_PARENT and text("rev-parse",SUCCESS_PARENT+"^{tree}")==SUCCESS_TREE and text("show","-s","--format=%P",SUCCESS_PARENT)==FINAL_PARENT and text("rev-parse",FINAL_PARENT+"^{tree}")==FINAL_TREE and text("show","-s","--format=%P",FINAL_PARENT)==CORRECTION_PARENT and text("rev-parse",CORRECTION_PARENT+"^{tree}")==CORRECTION_TREE and text("show","-s","--format=%P",CORRECTION_PARENT)==PARENT and text("rev-parse",PARENT+"^{tree}")==PARENT_TREE,"wrong exact frozen parent")
     delta=text("diff","--name-only","--no-renames",CORRECTION_PARENT,FINAL_PARENT).splitlines()
     need(len(delta)==2 and set(delta)=={SELF,CORRECTION_TEST},"wrong exact preflight correction scope")
-    final_delta=text("diff","--name-only","--no-renames",FINAL_PARENT,"HEAD").splitlines()
+    final_delta=text("diff","--name-only","--no-renames",FINAL_PARENT,SUCCESS_PARENT).splitlines()
     need(len(final_delta)==len(FINAL_CORRECTIONS)+1 and set(final_delta)==FINAL_CORRECTIONS|{SELF},"wrong exact native oracle correction scope")
+    close_delta=text("diff","--name-only","--no-renames",SUCCESS_PARENT,"HEAD").splitlines()
+    need(len(close_delta)==len(CLOSE_CONTENT_DELTA)+1 and set(close_delta)==CLOSE_CONTENT_DELTA|{SELF},"wrong exact affirmative Close and hostile metadata/account scope")
     need(text("rev-parse",MASTER+"^{tree}")==MASTER_TREE,"wrong audited current ledger")
     files=text("diff","--name-only","--no-renames",PARENT,"HEAD").splitlines()
     need(len(files)==len(set(files)) and set(files)==set(PINS)|{SELF} and not text("status","--porcelain","--untracked-files=all"),"wrong exact candidate source scope")
@@ -45,7 +50,7 @@ def scope(phase):
         row=[x for x in catalog["cases"] if x["id"]==case]
         need(len(row)==1 and {"level":"native","platform":"linux"} in row[0]["required_matrix"] and not any(x["level"]=="native" and x["platform"]=="linux" and x["conclusion"]=="passed" for x in row[0]["verified_results"]) and not any(x["id"]==case and x["platform"]=="linux" and x["conclusion"]=="passed" for x in ledger["verifiedResults"]),"case already covered or not required")
     need(r.ARTIFACT==17968088513 and r.BINARY=="70541d7ff8c40bed9642b51774f4081c245ade5788bb10bb95daddcec2853779","immutable scope changed")
-    return {"cases":["GE-APP-006","GE-SEC-001"],"scope":"two distinct native Linux complementary evidence subchecks only","caseAdmitted":False,"appBuild":False,"source":ctx["source"],"sourceTree":ctx["tree"],"historicalBuild":r.ARTIFACT}
+    return {"cases":["GE-APP-006","GE-SEC-001"],"scope":"three distinct native Linux affirmative Close and hostile metadata/account subchecks only","caseAdmitted":False,"appBuild":False,"source":ctx["source"],"sourceTree":ctx["tree"],"historicalBuild":r.ARTIFACT}
 if __name__=="__main__":
     need(sys.argv[1:] in (["scope"],["row"]),"wrong exact phase")
     print(json.dumps(scope(sys.argv[1]),sort_keys=True))

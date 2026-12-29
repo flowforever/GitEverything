@@ -65,7 +65,7 @@ export function verifyPositive(row,c){
  }
  need(typeof v.patch==='string'&&v.patch.includes('-before')&&v.patch.includes('+after'),'native snapshot exact hunk mismatch');
 }
-function gitBoundary(root,repo){
+export function gitBoundary(root,repo){
  need(realpathSync(repo)===repo&&repo.startsWith(root+path.sep),'wrong private Git observation root');
  const git=(...args)=>{
   const r=spawnSync('/usr/bin/git',['--no-optional-locks','-C',repo,...args],{encoding:'utf8',timeout:10000,maxBuffer:1024*1024,

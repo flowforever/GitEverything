@@ -168,7 +168,7 @@ export function runBoundedCli(binary,args,{cwd,env,timeout=15000,maxBytes=2*1024
  });
 }
 
-export async function prepareNativeForgePreflight({pins,env=process.env,observeRequest,comparison,writeComparison=false,aiReviewOnly=false,issueCreateOnly=false}={}){
+export async function prepareNativeForgePreflight({pins,env=process.env,observeRequest,comparison,writeComparison=false,aiReviewOnly=false,issueCreateOnly=false,securityContent=false}={}){
  assert.equal(process.platform,'linux');assert.equal(env.GITHUB_ACTIONS,'true');assert.equal(env.RUNNER_ENVIRONMENT,'github-hosted');assert.equal(env.RUNNER_OS,'Linux');assert.equal(env.GITHUB_REPOSITORY,'flowforever/GitEverything');
  assert.equal(env.GE_NATIVE_NETWORK_ISOLATED,'1');assert.ok(['forge','forge-gui','forge-gui-watch','forge-gui-mr','forge-gui-clipboard','forge-gui-security-clipboard','forge-gui-edge','forge-gui-mr-chat','forge-gui-mr-detach','forge-gui-queues','forge-gui-issues','forge-gui-mr-local','forge-gui-mr-local-missing','forge-gui-mr-local-ambiguous','forge-gui-mr-ai-review','forge-gui-review-default-account'].includes(env.GE_NATIVE_SCENARIO));
  const root=realpathSync(env.GE_NATIVE_DIR),rootStat=lstatSync(root);
@@ -199,7 +199,8 @@ export async function prepareNativeForgePreflight({pins,env=process.env,observeR
    assert.ok(['forge-gui-mr','forge-gui-clipboard','forge-gui-security-clipboard','forge-gui-edge','forge-gui-mr-chat','forge-gui-mr-detach','forge-gui-queues','forge-gui-issues','forge-gui-mr-local','forge-gui-mr-local-missing','forge-gui-mr-local-ambiguous','forge-gui-mr-ai-review','forge-gui-review-default-account'].includes(env.GE_NATIVE_SCENARIO));
    assert.ok(comparison.repo.startsWith(root+'/')&&comparison.linked.startsWith(root+'/'));
    assert.ok(!issueCreateOnly||env.GE_NATIVE_SCENARIO==='forge-gui-issues');
-   f=await startSignedForgeFixture({git:comparison,port:443,tls:cert.tls,standardPortIsolation:true,allowSyntheticWrites:writeComparison,allowAiReviewNote:aiReviewOnly,allowIssueCreate:issueCreateOnly,observeRequest});
+   assert.ok(!securityContent||env.GE_NATIVE_SCENARIO==='forge-gui-security-clipboard');
+   f=await startSignedForgeFixture({git:comparison,port:443,tls:cert.tls,standardPortIsolation:true,allowSyntheticWrites:writeComparison,allowAiReviewNote:aiReviewOnly,allowIssueCreate:issueCreateOnly,securityContent,observeRequest});
   }else f=await startForgeFixture({port:443,tls:cert.tls,observeRequest});
   await tlsProbe(cert.ca,GL,443);await tlsProbe(cert.ca,GH,443);
   const checks=[];
@@ -229,7 +230,8 @@ export async function prepareNativeForgePreflight({pins,env=process.env,observeR
   const clipboardControls=clipboardControlsFor(env.GE_NATIVE_SCENARIO,comparison,f);
   const accountBracketControls=accountBracketControlsFor(env.GE_NATIVE_SCENARIO,env.GE_NATIVE_CLIPBOARD_BRACKET_ONLY,comparison,f);
   const reviewDefaultControls=reviewDefaultControlsFor(env.GE_NATIVE_SCENARIO,comparison,f);
-  return {childEnvironment,checks,journal:()=>f.journal(),clipboardControls,accountBracketControls,reviewDefaultControls,close:async()=>{await f.close();cert.close();unlinkSync(caPath);}};
+  const securityContentControls=securityContent?Object.freeze({setViewer(viewer){assert.ok(["fixture-user","fixture-next"].includes(viewer));f.setViewer(viewer);}}):undefined;
+  return {childEnvironment,checks,journal:()=>f.journal(),clipboardControls,accountBracketControls,reviewDefaultControls,securityContentControls,close:async()=>{await f.close();cert.close();unlinkSync(caPath);}};
  }catch(e){if(f)await f.close();cert.close();if(caCreated)unlinkSync(caPath);throw e;}
 }
 

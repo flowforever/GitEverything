@@ -10,6 +10,7 @@ import {lstatSync,mkdtempSync,mkdirSync,readFileSync,realpathSync,rmSync,writeFi
 import path from 'node:path';
 import {GL,GH,startForgeFixture} from './e2e-native-forge-fixture.mjs';
 import {edgeMrFileContents,edgeMrChanges,edgeMrMatches} from './e2e-native-mr-edge.mjs';
+import {HOSTILE_TITLE,HOSTILE_DESCRIPTION,DENIAL} from './e2e-native-forge-security-content.mjs';
 
 const TOKEN='synthetic-e2e-token';
 const ROOT_REPO='team/project', BRANCH='fixture/change-4', FILE='fixture.txt';
@@ -81,7 +82,7 @@ export function createSignedForgeGitFixture(parent,{includeEdge=false,localMode=
 }
 // Only literal generated private origin state is exposed. App-facing API calls
 // arrive over actual HTTP(S); test controls are function calls, never routes.
-export async function startSignedForgeFixture({git,port=0,tls,standardPortIsolation=false,allowSyntheticWrites=false,allowAiReviewNote=false,allowIssueCreate=false,observeRequest}={}){
+export async function startSignedForgeFixture({git,port=0,tls,standardPortIsolation=false,allowSyntheticWrites=false,allowAiReviewNote=false,allowIssueCreate=false,securityContent=false,observeRequest}={}){
   assert.ok(git&&OID.test(git.base)&&OID.test(git.head)&&git.base!==git.head&&git.sourceBranch===BRANCH&&git.file===FILE);
   assert.equal(git.hunk,'@@ -1 +1 @@\n-before\n+after\n');assert.equal(git.rawBase,'before\n');assert.equal(git.rawHead,'after\n');
   assert.ok(port===0||port===443,'fixture only ephemeral or genuine default https');
@@ -92,7 +93,8 @@ export async function startSignedForgeFixture({git,port=0,tls,standardPortIsolat
   }
   const delegate=new Map(),journal=[],outcomes=new Map(),holds=new Map();
   let viewer='fixture-user',server,closed=false,accountBracket=null;
-  assert.ok([allowSyntheticWrites,allowAiReviewNote,allowIssueCreate].every(v=>typeof v==='boolean')&&[allowSyntheticWrites,allowAiReviewNote,allowIssueCreate].filter(Boolean).length<=1);
+  assert.ok([allowSyntheticWrites,allowAiReviewNote,allowIssueCreate,securityContent].every(v=>typeof v==='boolean')&&[allowSyntheticWrites,allowAiReviewNote,allowIssueCreate,securityContent].filter(Boolean).length<=1);
+  if(securityContent&&port===443)assert.equal(process.env.GE_NATIVE_SCENARIO,'forge-gui-security-clipboard');
   const completedTodos=new Map(),notes=[],approvals=new Set();
   let mrState='opened',createdIssue=null;
   const issueRow=(iid,account,state='opened',title='Synthetic change '+iid,description='Synthetic exact issue detail '+iid)=>({iid,id:5000+iid,title,description,state,web_url:'https://'+GL+'/team/project/-/issues/'+iid,author:{id:3,username:'fixture-other',name:'fixture-other'},assignees:iid===2?[{id:ID[account],username:account,name:account}]:[],labels:['Synthetic'],created_at:'2026-01-01T00:00:00Z',updated_at:'2026-01-01T00:00:00Z',discussion_locked:false,confidential:false});
@@ -105,7 +107,7 @@ export async function startSignedForgeFixture({git,port=0,tls,standardPortIsolat
     res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store',...headers});res.end(JSON.stringify(body));
   }
   function typed(row,number){
-    if(number===4)return {...row,sha:git.head,diff_refs:{base_sha:git.base,start_sha:git.base,head_sha:git.head},source_branch:BRANCH,target_branch:'main'};
+    if(number===4)return {...row,...(securityContent?{title:HOSTILE_TITLE,description:HOSTILE_DESCRIPTION}:{}),sha:git.head,diff_refs:{base_sha:git.base,start_sha:git.base,head_sha:git.head},source_branch:BRANCH,target_branch:'main'};
     return row;
   }
   function updateRow(row,outcome,account){
@@ -179,6 +181,11 @@ export async function startSignedForgeFixture({git,port=0,tls,standardPortIsolat
         if(observeRequest)observeRequest({...entry});
         const finish=(status,payload,headers={})=>{entry.status=status;entry.stage='released';safeReply(res,status,payload,headers);};
         const person={id:ID[account],username:account,name:account,login:account};
+        if(securityContent&&account==='fixture-next'&&host===GL&&req.method==='GET'&&(
+          (detail&&n===4&&suffix==='changes')||
+          url.pathname===PROJECT+'/repository/files/'+FILE+'/raw'||
+          url.pathname===PROJECT+'/repository/commits/'+git.head+'/diff'
+        ))return finish(403,{message:DENIAL});
         if(mutation){
           // Deliberately small stateful service. Strict fixed fixture routes,
           // bodies and identity; never forward mutation to the inner server.

@@ -218,9 +218,11 @@ export async function runNativeAppGlobal(scenario,{api,dom,until,git,repo,out,re
  const detached=await until(async()=>uniqueNewHandle(beforeHandles,await api('GET','/window/handles')),'exact second native WebDriver window handle',35000);
  await api('POST','/window',{handle:detached});const detachedWindow=await waitHandoffForeground({handle:detached,pid,mainWindow,detached:true,title:'FixtureCheckout'},'detached');
  await openDraft();await until(async()=>exactRepoSurface(await surface(),repo,true),'detached actual repo selected diff and unsent draft',35000);await shot('native-app-detached-repo');
- await css('button[aria-label="Move to Main Window"]');await until(async()=>exact(await api('GET','/window/handles'),beforeHandles),'detached native handle closes');await api('POST','/window',{handle:main});assert.equal(await waitHandoffForeground({handle:main,pid,mainWindow,detached:false},'restored'),mainWindow);
+ if(scenario==='app-window-handoff'){assert.equal(await ownedForeground(),detachedWindow);xd('key','--clearmodifiers','alt+F4');}
+ else throw Error('unexpected native Repo Close scenario');
+ await until(async()=>exact(await api('GET','/window/handles'),beforeHandles)&&exact(visibleWindows(pid),[mainWindow]),'detached native handle and XID close');await api('POST','/window',{handle:main});assert.equal(await waitHandoffForeground({handle:main,pid,mainWindow,detached:false},'restored'),mainWindow);
  await openDraft();await until(async()=>exactRepoSurface(await surface(),repo,false)&&await visible(selector)===1,'one exact restored main repo tab, diff and draft');guard();await shot('native-app-docked-repo');
- record('GE-APP-006','actual detached repo native window Move to Main preserves exact checkout diff and unsubmitted commit draft',{partial:true,actualTwoWindows:true,mainWindow,detachedWindow,notMrSession:true,gitUnchanged:true});
+ record('GE-APP-006','actual detached Repo native Close restores main checkout diff and unsubmitted commit draft',{partial:true,actualTwoWindows:true,mainWindow,detachedWindow,nativeCloseReturnsToMain:true,notMrSession:true,gitUnchanged:true});
 }
 if(process.argv[1]&&fileURLToPath(import.meta.url)===path.resolve(process.argv[1])){
  assert.equal(process.argv[2],'--seed');assert.ok(['app-legacy-profile','app-settings-damage'].includes(process.env.GE_NATIVE_SCENARIO));assert.equal(process.env.GITHUB_ACTIONS,'true');assert.equal(process.env.RUNNER_ENVIRONMENT,'github-hosted');seedLegacy(process.env.GE_NATIVE_DIR,process.env.GE_NATIVE_REPO);
