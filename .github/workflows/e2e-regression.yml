@@ -12,7 +12,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: plugin-pi-resume-fence-native-${{ github.ref }}
+  group: plugin-pi-resume-fence-macos-recovery-${{ github.ref }}
   cancel-in-progress: false
 jobs:
   scope:
@@ -32,17 +32,17 @@ jobs:
           GIT_CONFIG_VALUE_0: 'false'
         with:
           persist-credentials: false
-          fetch-depth: 3
+          fetch-depth: 5
           ref: ${{ github.sha }}
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
-      - name: Exact source, Pi resume fence and historical118 proof
+      - name: Exact source, Pi Mac recovery and retained6/historical118 proof
         id: scope
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          python -c 'import hashlib,pathlib,sys; expected,path=sys.argv[1].split(chr(32)*2,1); sys.exit(0 if hashlib.sha256(pathlib.Path(path).read_bytes()).hexdigest()==expected else 1)' '1c511524a9c5acc92d912d2100012ac99eb822500d132f19144cd17ca608a1aa  scripts/plugin-next-dedicated-pipes-xpc-scope.py'
+          python -c 'import hashlib,pathlib,sys; expected,path=sys.argv[1].split(chr(32)*2,1); sys.exit(0 if hashlib.sha256(pathlib.Path(path).read_bytes()).hexdigest()==expected else 1)' '45027048c8c82028145666cd10203b29a1788c4b5d7667438c05fbe577b51bbd  scripts/plugin-next-dedicated-pipes-xpc-scope.py'
           python -B scripts/plugin-next-dedicated-pipes-xpc-scope.py scope > "$RUNNER_TEMP/plugin-next-dedicated-pipes-xpc-scope.json"
           python -B scripts/plugin-next-dedicated-pipes-xpc.test.py
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -53,19 +53,18 @@ jobs:
           if-no-files-found: error
   native:
     needs: [scope]
-    name: NON-ADMISSION Pi resume fence native (${{ matrix.platform }})
+    name: NON-ADMISSION Pi resume fence Mac recovery (${{ matrix.platform }})
     strategy:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-24.04
-            platform: linux
-          - os: windows-2025
-            platform: windows
           - os: macos-26-intel
             platform: macos-intel
     runs-on: ${{ matrix.os }}
     timeout-minutes: 95
+    permissions:
+      contents: read
+      actions: read
     env:
       GITDESKTOP_REFACTOR_PREVIEW: '1'
       CARGO_PROFILE_DEV_DEBUG: '0'
@@ -81,7 +80,7 @@ jobs:
           GIT_CONFIG_VALUE_0: 'false'
         with:
           persist-credentials: false
-          fetch-depth: 3
+          fetch-depth: 5
           ref: ${{ needs.scope.outputs.source_sha }}
       - uses: actions/setup-python@v6
         with:
@@ -91,7 +90,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python -c 'import hashlib,pathlib,sys; expected,path=sys.argv[1].split(chr(32)*2,1); sys.exit(0 if hashlib.sha256(pathlib.Path(path).read_bytes()).hexdigest()==expected else 1)' '1c511524a9c5acc92d912d2100012ac99eb822500d132f19144cd17ca608a1aa  scripts/plugin-next-dedicated-pipes-xpc-scope.py'
+          python -c 'import hashlib,pathlib,sys; expected,path=sys.argv[1].split(chr(32)*2,1); sys.exit(0 if hashlib.sha256(pathlib.Path(path).read_bytes()).hexdigest()==expected else 1)' '45027048c8c82028145666cd10203b29a1788c4b5d7667438c05fbe577b51bbd  scripts/plugin-next-dedicated-pipes-xpc-scope.py'
           python -B scripts/plugin-next-dedicated-pipes-xpc-scope.py consumer > "$RUNNER_TEMP/plugin-next-dedicated-pipes-xpc-scope.json"
           rustup toolchain install 1.98.0 --profile minimal
           rustc +1.98.0 -vV > "$RUNNER_TEMP/plugin-next-dedicated-pipes-xpc-rust.txt"
@@ -104,43 +103,49 @@ jobs:
           key: ${{ matrix.platform }}
           cache-targets: true
           cache-bin: false
-      - name: Linux native Rust link dependencies only
-        if: runner.os == 'Linux'
-        shell: bash
+      - name: Verify old Mac artifact still absent before compile
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          set -euo pipefail
-          sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 update
-          sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 install -y --no-install-recommends libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev build-essential libssl-dev file libgles2
-      - name: One locked libtest and exact affected Pi manager fixtures
+          python -B -c 'import importlib.util,json,pathlib; p=pathlib.Path("scripts/plugin-next-dedicated-pipes-xpc-scope.py"); s=importlib.util.spec_from_file_location("scope",p); m=importlib.util.module_from_spec(s);s.loader.exec_module(m); print(json.dumps(m.verify_old_mac(json.loads((m.ROOT/m.PLAN).read_text())),sort_keys=True))'
+      - name: One locked Mac libtest compile then exact private seal
+        id: mac-compile
         shell: bash
         run: |
           set -euo pipefail
           test ! -e dist
           mkdir dist
           printf '<!doctype html><title>Pi manager native Rust test only</title>\n' > dist/index.html
-          python -B scripts/plugin-next-dedicated-pipes-xpc-run.py "$PLATFORM" "$RUNNER_TEMP/plugin-next-dedicated-pipes-xpc-proof"
+          python -B scripts/plugin-next-dedicated-pipes-xpc-run.py compile "$RUNNER_TEMP/plugin-next-dedicated-pipes-xpc-proof"
+      - name: Verify complete sealed Mac image before upload
+        id: mac-seal
+        shell: bash
+        run: python -B scripts/plugin-next-dedicated-pipes-xpc-run.py verify-seal "$RUNNER_TEMP/plugin-next-dedicated-pipes-xpc-proof"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        id: mac-image
+        with:
+          name: pi-resume-mac-sealed-image-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/pi-mac-sealed-image/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Execute exact original same-host Mac image after successful seal upload
+        env:
+          SEALED_ARTIFACT_ID: ${{ steps.mac-image.outputs.artifact-id }}
+          SEALED_ARTIFACT_DIGEST: ${{ steps.mac-image.outputs.artifact-digest }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -B scripts/plugin-next-dedicated-pipes-xpc-run.py test "$RUNNER_TEMP/plugin-next-dedicated-pipes-xpc-proof"
           python -B scripts/plugin-next-dedicated-pipes-xpc-scope.py consumer > "$RUNNER_TEMP/plugin-next-dedicated-pipes-xpc-scope-after.json"
           cmp "$RUNNER_TEMP/plugin-next-dedicated-pipes-xpc-scope.json" "$RUNNER_TEMP/plugin-next-dedicated-pipes-xpc-scope-after.json"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: always()
+        if: always() && steps.native-source.outcome == 'success'
         with:
-          name: plugin-next-dedicated-pipes-xpc-${{ matrix.platform }}-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          name: pi-resume-mac-recovery-raw-${{ github.run_id }}-attempt-${{ github.run_attempt }}
           path: |
             ${{ runner.temp }}/plugin-next-dedicated-pipes-xpc-proof/
             ${{ runner.temp }}/plugin-next-dedicated-pipes-xpc-scope*.json
             ${{ runner.temp }}/plugin-next-dedicated-pipes-xpc-rust.txt
-          if-no-files-found: error
-          retention-days: 14
-      - name: Verify exact fresh Windows seal before image upload
-        id: image-seal
-        if: always() && runner.os == 'Windows' && steps.native-source.outcome == 'success'
-        shell: bash
-        run: python -B scripts/plugin-next-dedicated-pipes-xpc-run.py verify-seal "$RUNNER_TEMP/plugin-next-dedicated-pipes-xpc-proof"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: always() && runner.os == 'Windows' && steps.image-seal.outcome == 'success'
-        with:
-          name: pi-resume-windows-sealed-image-${{ github.run_id }}-attempt-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/pi-resume-sealed-image/
           if-no-files-found: error
           retention-days: 14
   aggregate:
@@ -156,4 +161,4 @@ jobs:
           set -euo pipefail
           test "$GATE" = success
           test "$NATIVE" = success
-          echo 'Linux3, Windows3, Mac Intel3 exact affected Pi manager Rust fixtures; prior118 retained, no app/Worker/service launch/provider/production authority or E2E admission.'
+          echo 'Mac Intel3 exact affected Pi manager Rust fixtures; prior Linux/Windows6 and historical118 retained, no app/Worker/service launch/provider/production authority or E2E admission.'

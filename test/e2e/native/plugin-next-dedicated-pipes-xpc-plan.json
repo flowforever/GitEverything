@@ -2,9 +2,16 @@
   "applicationPackage": false,
   "base": "53cb85c0fdf6ecec891f20c9b4c2a9f75b461731",
   "baseTree": "5b5def418a66113104eae6bbfed4a106e5b38153",
-  "branch": "test/plugin-pi-resume-fence-native",
+  "branch": "test/plugin-pi-resume-fence-macos-recovery",
   "fullRegression": false,
   "historicalCredit": false,
+  "knownMacHost": {
+    "buildVersion": "25G342",
+    "cargoSha256": "ae4db7f109aba5a46dbe6ab8371d020856deb8fc987c2ccab0e587efd54b1c5e",
+    "macVersion": "26.7.3",
+    "runnerImageVersion": "20261215.0952.1",
+    "rustcSha256": "dcc56274e91909e4d290d2c2028b4f15821b67f1abbce62c82bf8d850c6b1902"
+  },
   "lockSha256": "5b4b11cdeeec56e010d73009ba7ac60b4b653ebfc9012d3eff918efdceb6a800",
   "nativeTestsNewOrAffected": [
     "extensions::broker::harness_selection::native_approval::external_slot::adapter_transaction::session_manager::tests::native_adapter_manager_ledger_rejects_foreign_window_owner_checkout_and_session",
@@ -13,6 +20,21 @@
   ],
   "newBlob": "549d08ef7fb122bd274c58ea24a0a86d86707727",
   "oldBlob": "d147c8deb653425c63cdd205819d99e5cfe623d2",
+  "oldMacJob": {
+    "cause": "unknown",
+    "completed_at": "2026-12-29T15:49:39Z",
+    "expectedOriginalArtifactIDs": [
+      18156462350,
+      18156231681,
+      18156043150,
+      18155263102
+    ],
+    "id": 162581502250,
+    "lockedStepStartedAt": "2026-12-29T15:03:20Z",
+    "run": 52547594769,
+    "runnerName": "GitHub Actions 1000014083",
+    "started_at": "2026-12-29T15:02:39Z"
+  },
   "platforms": {
     "linux": {
       "compileCountRequired": 1,
@@ -393,12 +415,287 @@
     "workerLaunch": false
   },
   "priorCompositeSha256": "a481883213d698d372eb4417c9a90b798ea2ae2c049740718193900d72af73e4",
+  "priorPiPartial": {
+    "affectedNativePassed": 6,
+    "applicationPackage": false,
+    "base": "53cb85c0fdf6ecec891f20c9b4c2a9f75b461731",
+    "integrationReady": false,
+    "macos-intel": {
+      "actualTestsProven": 0,
+      "cause": "unknown",
+      "job": 162581502250,
+      "logEndpoint": "404 BlobNotFound",
+      "rawAvailable": false,
+      "run": 52547594769,
+      "status": "failure"
+    },
+    "product": "1fb346753f52903923f45a580ab6d3483da3b870",
+    "productTree": "76f9cf1e2742d65ae4ab82d2d1026771993a5dfc",
+    "productionAuthority": false,
+    "providerLaunch": false,
+    "required": 9,
+    "rows": {
+      "linux": {
+        "archiveBytes": 135730,
+        "archiveSha256": "6a8fc6ec87a66aaca160c3d69cf2c512d9c502b38d91ad25b616fe661a9c2aec",
+        "artifact": 18156043150,
+        "compileCount": 1,
+        "compiledListingCount": 5164,
+        "compiledRosterCanonicalSha256": "2b10e7c48a02571e9ed4b6c92b3bf6e361cff6cf8c3ec0cd743dbb0edaef4de5",
+        "crcMembers": 15,
+        "failed": 0,
+        "ignored": 0,
+        "imageSha256": "b169abb877ab76aaafb5412b0638ad38fb2fc6871f8696e8d30358ceacdc5904",
+        "job": 162581502198,
+        "listExitCode": 0,
+        "passed": 3,
+        "product": "1fb346753f52903923f45a580ab6d3483da3b870",
+        "productTree": "76f9cf1e2742d65ae4ab82d2d1026771993a5dfc",
+        "run": 52547594769,
+        "scopeBeforeAfterEqual": true,
+        "selected": [
+          "extensions::broker::harness_selection::native_approval::external_slot::adapter_transaction::session_manager::tests::native_adapter_manager_ledger_rejects_foreign_window_owner_checkout_and_session",
+          "extensions::broker::harness_selection::native_approval::external_slot::adapter_transaction::session_manager::tests::native_adapter_manager_registry_rejects_duplicate_send_foreign_run_and_transport_reuse",
+          "extensions::broker::harness_selection::native_approval::external_slot::adapter_transaction::session_manager::tests::native_adapter_manager_resume_reservation_requires_exact_taken_owner_before_consuming_transport"
+        ],
+        "source": "f5fc079f3cd6c9d2c871d24403bd06a6a9128cbc",
+        "sourceTree": "52fe2dce91a3eabaf716c8600a8023c799e81538",
+        "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stdoutSha256": "63733833203c47285fa487972aea2eaf8fab9c6ded895e4b0002b57a6d4b39f8",
+        "testExitCode": 0
+      },
+      "windows": {
+        "archiveBytes": 93120,
+        "archiveSha256": "6e08ec861709dc319241dadd69388ac8ca0076b0e1d1a95dd72765420d666e9a",
+        "artifact": 18159722156,
+        "compileCount": 0,
+        "compiledListingCount": 5138,
+        "compiledRosterCanonicalSha256": "50e413b18cb5f65687dabd8beb7e6469703a0fdf9d2ade7ce32996ca071ec923",
+        "crcMembers": 13,
+        "failed": 0,
+        "ignored": 0,
+        "imageSha256": "267d67d02e534f8ccc237a8f891f6c063591c6351017957771229a32c42aa8e5",
+        "job": 162615349457,
+        "listExitCode": 0,
+        "manifestSha256": "9b815a8d4c30691d765464bb05d7f420bb469cb9cfcca8973832996eeab17b65",
+        "passed": 3,
+        "producer": {
+          "actualPECanonicalSha256": "b05d8dee3be8783e138551620348e86d0392da3408752fa63efb42488c56b5b0",
+          "artifactCRC": true,
+          "compile": false,
+          "executed": false,
+          "host": {
+            "architecture": "AMD64",
+            "consumerCompilerUsed": false,
+            "imageVersion": "20261213.340.1",
+            "producerToolchain": {
+              "cargoCacheKind": "existing-hosted-cache",
+              "cargoSha256": "197c9f582da4994c585b13366abc12e810de2708ce14ddcf0873a8f377f3954e",
+              "cargoVersion": "cargo 1.98.0 (797e8a9bc 2026-08-05)",
+              "host": "x86_64-pc-windows-msvc",
+              "privateHome": true,
+              "productBuild": false,
+              "release": "1.98.0",
+              "rustcSha256": "777119d5feeca3d9fc163dc0e0d8be896cfcb65c45255328cef214d833546c6a"
+            },
+            "sameQualifiedRunnerImageVersion": true,
+            "windowsVersion": "10.0.26100"
+          },
+          "imageArchiveSha256": "4deb906e44640dcb9f558ccf863692feabdd4681b3b4fde65d461308837c0111",
+          "rawArchiveSha256": "a83d981cfc78ca3140e5f468d1ef459a9ceb4626727d55bb442937f107b2fa7f",
+          "rawCRC": true,
+          "sealedProducer": {
+            "applicationPackage": false,
+            "bytes": 117298176,
+            "compiledName": "gitdesktop_lib-01f5bed8aa2d7838.exe",
+            "executedAtSeal": false,
+            "freshCompile": true,
+            "name": "pi-resume-libtest.exe",
+            "nativeTestsExecutedAtSeal": 0,
+            "previousControl": "53cb85c0fdf6ecec891f20c9b4c2a9f75b461731",
+            "productParent": "1fb346753f52903923f45a580ab6d3483da3b870",
+            "productTree": "76f9cf1e2742d65ae4ab82d2d1026771993a5dfc",
+            "productionAuthority": false,
+            "schema": 1,
+            "sha256": "267d67d02e534f8ccc237a8f891f6c063591c6351017957771229a32c42aa8e5",
+            "sourceSha": "f5fc079f3cd6c9d2c871d24403bd06a6a9128cbc",
+            "sourceTree": "52fe2dce91a3eabaf716c8600a8023c799e81538",
+            "workerLaunch": false
+          }
+        },
+        "product": "1fb346753f52903923f45a580ab6d3483da3b870",
+        "productTree": "76f9cf1e2742d65ae4ab82d2d1026771993a5dfc",
+        "reusedImageOnly": true,
+        "run": 52557329822,
+        "scopeBeforeAfterEqual": true,
+        "selected": [
+          "extensions::broker::harness_selection::native_approval::external_slot::adapter_transaction::session_manager::tests::native_adapter_manager_ledger_rejects_foreign_window_owner_checkout_and_session",
+          "extensions::broker::harness_selection::native_approval::external_slot::adapter_transaction::session_manager::tests::native_adapter_manager_registry_rejects_duplicate_send_foreign_run_and_transport_reuse",
+          "extensions::broker::harness_selection::native_approval::external_slot::adapter_transaction::session_manager::tests::native_adapter_manager_resume_reservation_requires_exact_taken_owner_before_consuming_transport"
+        ],
+        "source": "c9b227cb853b2d8f40d0957c6f10fbf142de45a5",
+        "sourceTree": "14ab663ce83ad7fd33a5e27276ed1fd7daf7d495",
+        "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stdoutSha256": "a7fcae585740ef3b558d2276840df00c72ca8ab770c9a1433be825e642a788d5",
+        "sxsReadOnlyProbe": {
+          "activated": false,
+          "assemblyCount": 3,
+          "assemblyDependency": "Microsoft.Windows.Common-Controls/6.0.0.0/amd64",
+          "createActCtx": true,
+          "exeLoaderDiscoveryNotYetVerified": true,
+          "globalChanged": false,
+          "imageSha256": "267d67d02e534f8ccc237a8f891f6c063591c6351017957771229a32c42aa8e5",
+          "loaderSuccessNotYetVerified": true,
+          "manifestSha256": "9b815a8d4c30691d765464bb05d7f420bb469cb9cfcca8973832996eeab17b65",
+          "probeInput": "exact-sibling-manifest-path",
+          "queryActCtx": true,
+          "rootManifestExact": true,
+          "sameNameSibling": true
+        },
+        "testExitCode": 0
+      }
+    },
+    "schema": 1,
+    "scopeArtifacts": {
+      "original": {
+        "archiveBytes": 707,
+        "archiveSha256": "ac031efdf20d7a86c3f815b149dc9685794c94d8548d1b0e4e03e8039f6e6abb",
+        "artifact": 18156231681,
+        "crcMembers": 1
+      },
+      "windowsConsumer": {
+        "archiveBytes": 756,
+        "archiveSha256": "ffab54e5fe894ebfdbbacd3dfa53d4abec977cd85a3ba22c61da9efd8312dc84",
+        "artifact": 18160805287,
+        "crcMembers": 1
+      }
+    },
+    "windowsProducer": {
+      "compileCount": 1,
+      "image": {
+        "archiveBytes": 34545490,
+        "archiveSha256": "4deb906e44640dcb9f558ccf863692feabdd4681b3b4fde65d461308837c0111",
+        "artifact": 18156462350,
+        "crcMembers": 2
+      },
+      "job": 162581502422,
+      "nativeTestsExecuted": 0,
+      "raw": {
+        "archiveBytes": 43852,
+        "archiveSha256": "a83d981cfc78ca3140e5f468d1ef459a9ceb4626727d55bb442937f107b2fa7f",
+        "artifact": 18155263102,
+        "crcMembers": 6
+      },
+      "run": 52547594769,
+      "seal": {
+        "applicationPackage": false,
+        "bytes": 117298176,
+        "compiledName": "gitdesktop_lib-01f5bed8aa2d7838.exe",
+        "executedAtSeal": false,
+        "freshCompile": true,
+        "name": "pi-resume-libtest.exe",
+        "nativeTestsExecutedAtSeal": 0,
+        "previousControl": "53cb85c0fdf6ecec891f20c9b4c2a9f75b461731",
+        "productParent": "1fb346753f52903923f45a580ab6d3483da3b870",
+        "productTree": "76f9cf1e2742d65ae4ab82d2d1026771993a5dfc",
+        "productionAuthority": false,
+        "schema": 1,
+        "sha256": "267d67d02e534f8ccc237a8f891f6c063591c6351017957771229a32c42aa8e5",
+        "sourceSha": "f5fc079f3cd6c9d2c871d24403bd06a6a9128cbc",
+        "sourceTree": "52fe2dce91a3eabaf716c8600a8023c799e81538",
+        "workerLaunch": false
+      }
+    },
+    "workerLaunch": false
+  },
+  "priorPiPartialSha256": "5db7213a8d8ce34a7ed1df4f20a0c4c22571b4b3aa26e7a3569646569465ef57",
+  "producerControl": "f5fc079f3cd6c9d2c871d24403bd06a6a9128cbc",
+  "producerTree": "52fe2dce91a3eabaf716c8600a8023c799e81538",
   "product": "1fb346753f52903923f45a580ab6d3483da3b870",
   "productParent": "1fb346753f52903923f45a580ab6d3483da3b870",
   "productTree": "76f9cf1e2742d65ae4ab82d2d1026771993a5dfc",
   "productionAuthority": false,
   "providerLaunch": false,
   "purpose": "private exact source-only validation plan, not execution or admission",
+  "qualifiedImage": {
+    "actualPE": {
+      "comctl32TaskDialogIndirect": true,
+      "delayImportDirectoryPresent": false,
+      "duplicateImports": {
+        "kernel32.dll": 2
+      },
+      "format": "PE32+",
+      "importDescriptors": 25,
+      "imports": [
+        "advapi32.dll",
+        "api-ms-win-core-handle-l1-1-0.dll",
+        "api-ms-win-core-synch-l1-2-0.dll",
+        "api-ms-win-crt-heap-l1-1-0.dll",
+        "api-ms-win-crt-locale-l1-1-0.dll",
+        "api-ms-win-crt-math-l1-1-0.dll",
+        "api-ms-win-crt-runtime-l1-1-0.dll",
+        "api-ms-win-crt-stdio-l1-1-0.dll",
+        "api-ms-win-crt-string-l1-1-0.dll",
+        "bcrypt.dll",
+        "bcryptprimitives.dll",
+        "combase.dll",
+        "comctl32.dll",
+        "dwmapi.dll",
+        "gdi32.dll",
+        "imm32.dll",
+        "kernel32.dll",
+        "ntdll.dll",
+        "ole32.dll",
+        "oleaut32.dll",
+        "shell32.dll",
+        "user32.dll",
+        "userenv.dll",
+        "ws2_32.dll"
+      ],
+      "machine": "AMD64",
+      "resourceDirectoryPresent": false,
+      "subsystem": 3
+    },
+    "actualPECanonicalSha256": "b05d8dee3be8783e138551620348e86d0392da3408752fa63efb42488c56b5b0",
+    "imageArchiveBytes": 34545490,
+    "imageArchiveSha256": "4deb906e44640dcb9f558ccf863692feabdd4681b3b4fde65d461308837c0111",
+    "imageArtifact": 18156462350,
+    "job": 162581502422,
+    "rawArchiveBytes": 43852,
+    "rawArchiveSha256": "a83d981cfc78ca3140e5f468d1ef459a9ceb4626727d55bb442937f107b2fa7f",
+    "rawArtifact": 18155263102,
+    "run": 52547594769,
+    "runnerImageVersion": "20261213.340.1",
+    "scopeJob": 162581253696,
+    "seal": {
+      "applicationPackage": false,
+      "bytes": 117298176,
+      "compiledName": "gitdesktop_lib-01f5bed8aa2d7838.exe",
+      "executedAtSeal": false,
+      "freshCompile": true,
+      "name": "pi-resume-libtest.exe",
+      "nativeTestsExecutedAtSeal": 0,
+      "previousControl": "53cb85c0fdf6ecec891f20c9b4c2a9f75b461731",
+      "productParent": "1fb346753f52903923f45a580ab6d3483da3b870",
+      "productTree": "76f9cf1e2742d65ae4ab82d2d1026771993a5dfc",
+      "productionAuthority": false,
+      "schema": 1,
+      "sha256": "267d67d02e534f8ccc237a8f891f6c063591c6351017957771229a32c42aa8e5",
+      "sourceSha": "f5fc079f3cd6c9d2c871d24403bd06a6a9128cbc",
+      "sourceTree": "52fe2dce91a3eabaf716c8600a8023c799e81538",
+      "workerLaunch": false
+    },
+    "toolchain": {
+      "cargoCacheKind": "existing-hosted-cache",
+      "cargoSha256": "197c9f582da4994c585b13366abc12e810de2708ce14ddcf0873a8f377f3954e",
+      "cargoVersion": "cargo 1.98.0 (797e8a9bc 2026-08-05)",
+      "host": "x86_64-pc-windows-msvc",
+      "privateHome": true,
+      "productBuild": false,
+      "release": "1.98.0",
+      "rustcSha256": "777119d5feeca3d9fc163dc0e0d8be896cfcb65c45255328cef214d833546c6a"
+    }
+  },
   "qualifiedWindowsPE": {
     "actualPE": {
       "comctl32TaskDialogIndirect": true,
@@ -439,6 +736,17 @@
       "subsystem": 3
     },
     "actualPECanonicalSha256": "e6d31fb5220007495e6b1e3be036aea1832de1c5b71759276d681bd2664ab76f"
+  },
+  "retainedLinux3": {
+    "archiveBytes": 135730,
+    "archiveSha256": "6a8fc6ec87a66aaca160c3d69cf2c512d9c502b38d91ad25b616fe661a9c2aec",
+    "artifact": 18156043150,
+    "compiledListingCount": 5164,
+    "crcMembers": 15,
+    "imageSha256": "b169abb877ab76aaafb5412b0638ad38fb2fc6871f8696e8d30358ceacdc5904",
+    "job": 162581502198,
+    "passed": 3,
+    "platform": "linux"
   },
   "reviewedPrivateProduct": "55aa4656dfd3ff38166a465529e2ea53acac6dd4",
   "rosters": {
