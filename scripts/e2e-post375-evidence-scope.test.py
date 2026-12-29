@@ -22,6 +22,13 @@ class Tests(unittest.TestCase):
     def test_manual_and_foreign_route_denied(self):
         self.assertFalse(s.classify(ROOT,{"GITHUB_EVENT_NAME":"workflow_dispatch"}))
         with self.assertRaises(ValueError):s.classify(ROOT,{"GITHUB_EVENT_NAME":"pull_request","GITHUB_REPOSITORY":"foreign"})
+    def test_exact_branch_failure_does_not_fall_back_to_build(self):
+        wf=(ROOT/".github/workflows/e2e-regression.yml").read_text()
+        exclusion=f"(github.event_name != 'pull_request' || github.head_ref != '{s.BRANCH}')"
+        for job in ("native-linux","native-windows","native-macos","packaged-linux","packaged-windows","packaged-macos","contract","renderer"):
+            block=wf.split("  "+job+":\n",1)[1].split("\n    runs-on:",1)[0]
+            self.assertIn(exclusion,block,job)
+        self.assertIn('python3 -B scripts/e2e-post375-retained-regression.py\n',wf)
     def test_mixed_push_does_not_claim_no_build(self):
         from unittest.mock import patch
         with tempfile.TemporaryDirectory() as t:

@@ -119,7 +119,7 @@ jobs:
         env:
           GE_E2E_PR_BASE: ${{ github.event.pull_request.base.sha }}
         run: |
-          echo 'c1d443ff280efe53ccb28490e21bc090e65ca1fbafccb8b6f9fa6510ed83396d  scripts/e2e-post375-evidence-scope.py' | sha256sum -c
+          echo 'dcf45ac5fbbdf370707ecd46cf83686cb846b46f4c4d7e384ffb1d9594928274  scripts/e2e-post375-evidence-scope.py' | sha256sum -c
           python3 -B scripts/e2e-post375-evidence-scope.py preview
       - id: scope
         env:
