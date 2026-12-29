@@ -5,6 +5,9 @@
 #include <stdint.h>
 #include <unistd.h>
 #include <string.h>
+#include <stdlib.h>
+#include <limits.h>
+#include <CommonCrypto/CommonDigest.h>
 
 enum { GE_DIAGNOSTIC_PATH_CAP = PROC_PIDPATHINFO_MAXSIZE };
 
@@ -42,8 +45,8 @@ static inline int ge_diagnostic_identity(pid_t pid, pid_t parent,
 // Returns immutable process tuple and a fixed system-path category only.
 static inline int ge_foreign_observation(pid_t target, pid_t app,
     uint64_t *sec, uint64_t *usec, uint32_t *parentKind,
-    uint32_t *pathKind) {
-    if (target <= 1 || app <= 1 || target == app) return 0;
+    uint32_t *pathKind, uint8_t *pathDigest, uint32_t digestCap) {
+    if (target <= 1 || app <= 1 || target == app || !pathDigest || digestCap != CC_SHA256_DIGEST_LENGTH) return 0;
     struct proc_bsdinfo a, b;
     memset(&a,0,sizeof(a));memset(&b,0,sizeof(b));
     if (proc_pidinfo(target,PROC_PIDTBSDINFO,0,&a,sizeof(a)) != sizeof(a)
@@ -54,6 +57,11 @@ static inline int ge_foreign_observation(pid_t target, pid_t app,
     int n=proc_pidpath(target,path,sizeof(path));
     if (n<=0 || (size_t)n>=sizeof(path) || path[n]!='\0'
         || memchr(path,'\0',(size_t)n)!=NULL) return 0;
+    // Two raw kernel path observations inside the same exact start/UID/PPID
+    // bracket. No raw path crosses into the Swift/logging boundary.
+    char again[PROC_PIDPATHINFO_MAXSIZE];memset(again,0xff,sizeof(again));
+    int n2=proc_pidpath(target,again,sizeof(again));
+    if (n2!=n || again[n2]!='\0' || memcmp(path,again,(size_t)n+1)!=0) return 0;
     if (proc_pidinfo(target,PROC_PIDTBSDINFO,0,&b,sizeof(b)) != sizeof(b)
         || a.pbi_pid!=b.pbi_pid || a.pbi_ppid!=b.pbi_ppid
         || a.pbi_uid!=b.pbi_uid || a.pbi_ruid!=b.pbi_ruid
@@ -63,5 +71,17 @@ static inline int ge_foreign_observation(pid_t target, pid_t app,
     *parentKind=a.pbi_ppid==(uint32_t)app?1:a.pbi_ppid==1?2:0;
     *pathKind=0;
     if (strcmp(path,"/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent")==0) *pathKind=1;
+    else {
+        // Apple's system WebKit may be delivered via an OS Cryptex. Resolve
+        // ONLY this fixed system alias, never a path chosen by the AX owner.
+        // Exact byte equality classifies the observed raw path; it is not
+        // a process attachment, signature or traversal permission.
+        char resolved[PATH_MAX];
+        if (realpath("/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent",resolved)
+            && strcmp(path,resolved)==0) *pathKind=2;
+    }
+    // Private digest only, solely to compare both observations around the
+    // diagnostic signing check. Never included in public/logged categories.
+    if (CC_SHA256(path,(CC_LONG)n,pathDigest)==NULL) return 0;
     return 1;
 }

@@ -16,14 +16,42 @@ class Tests(unittest.TestCase):
         paths=list(m.PINS)+[m.SELF];m.validate_paths(paths)
         for bad in (paths[:-1],paths+[paths[0]],paths+["src/product.ts"]):
             with self.assertRaises(ValueError):m.validate_paths(bad)
-    def test_exact_native_mode_and_scenario_operations(self):
+    def test_exact_read_only_diagnostic_route(self):
         body=(ROOT/"test/e2e/packaged/signed-macos-normal-quit.swift").read_text()
-        gate=body.split("let matrixCommon:Set<String>",1)[1].split("operation outside exact grouped native scenario",1)[0]
-        for forbidden in ("restart-create","restart-duplicate","restart-confirm-create","restart-grid-diagnostic","restart-identity"):
-            self.assertNotIn(forbidden,gate)
-        self.assertIn('env["GE_SIGNED_NATIVE_UI"] == "core-open-restart"',body)
-        for lane in m.SCENARIOS:self.assertIn('"'+lane+'":[',gate)
-        self.assertIn('matrixOperations[matrixLane]?.contains(operation)==true',gate)
+        self.assertIn('["restart-process","window","ready","quit","retired"].contains(operation)',body)
+        self.assertIn('env["GE_MAC_OWNER_DIAGNOSTIC"]=="1"',body)
+        self.assertIn('env["GE_MAC_INDEX_ACTION_ONLY"]==nil',body)
+        self.assertIn('attachmentProved=false',body)
+        driver=(ROOT/"scripts/e2e-packaged-macos-owner-diagnostic.py").read_text()
+        self.assertIn('GE_MAC_OWNER_DIAGNOSTIC="1"',driver)
+        self.assertIn('outcome":"diagnostic-only","checks":[]',driver)
+        self.assertIn('foreignAttachmentProved":False',driver)
+        self.assertNotIn('verify.verify_receipts(out)',driver)
+        for op in ('index-stage','index-unstage','index-title','index-commit','restart-repositories','restart-grid','restart-selected'):
+            self.assertNotIn('"'+op+'"',driver)
+        workflow=(ROOT/".github/workflows/e2e-regression.yml").read_text()
+        self.assertEqual(workflow.count("- {scenario:"),1)
+        self.assertEqual(workflow.count("run: python -B scripts/e2e-packaged-macos-owner-diagnostic.py"),1)
+        self.assertNotIn("GE_MAC_INDEX_ACTION_ONLY:",workflow)
+        self.assertNotIn("GLAB_ARCHIVE",workflow)
+        self.assertNotRegex(workflow,r'cargo build|pnpm build|tauri build|pull_request:|schedule:')
+    def test_exact_rejection_categorical_parser(self):
+        driver=load("e2e-packaged-macos-owner-diagnostic")
+        prefix="Blocked signed DMG delivery: AX_OWNER_REJECT "
+        suffix=" parentContained=true status=0 observedPid=123 expectedPid=456 depth=2 admittedParentRole=AXGroup visited=6 prunedChrome=3"
+        detailed="foreignKernel=stable-same-user parentClass=launchd pathClass=other appleWebContent=true signatureClass=extensionkit-standard startRelation=after attachmentProved=false"
+        row=driver.rejection_categories(prefix+detailed+suffix,456)
+        self.assertTrue(row["appleWebContent"]);self.assertFalse(row["attachmentProved"])
+        self.assertIsNone(driver.rejection_categories(prefix+"foreignKernel=changed"+suffix,456)["signatureClass"])
+        for bad in (detailed.replace("extensionkit-standard","evil"),detailed.replace("attachmentProved=false","attachmentProved=true"),detailed.replace("appleWebContent=true","appleWebContent=false"),detailed.replace("pathClass=other","pathClass=/Users/private"),"foreignKernel=stable-same-user",detailed+" extra=private"):
+            with self.assertRaises(ValueError):driver.rejection_categories(prefix+bad+suffix,456)
+        with self.assertRaises(ValueError):driver.rejection_categories(prefix+detailed+suffix,457)
+        with self.assertRaises(ValueError):driver.rejection_categories(prefix+detailed+suffix.replace("depth=2","depth=3"),456)
+    def test_exact_failure_only_parent(self):
+        self.assertEqual(m.PREVIOUS_GROUP,"270abf1cb8b3bd14adf97f8d8746b29f73efc206")
+        m.validate_recovery(m.RECOVERY)
+        for bad in (m.RECOVERY[:-1],m.RECOVERY+[m.RECOVERY[0]],m.RECOVERY+["src/product.ts"]):
+            with self.assertRaises(ValueError):m.validate_recovery(bad)
     def test_exact_prior_immutable_not_current(self):
         ctx=d.PRIOR_CONTEXT
         run={"id":ctx["run"],"run_attempt":ctx["attempt"],"repository":{"id":d.REPO_ID},"event":"workflow_dispatch","head_branch":d.HISTORICAL_BRANCH,"path":d.WORKFLOW,"head_sha":ctx["source"]}

@@ -251,6 +251,36 @@ class Tests(unittest.TestCase):
         roster=list(scope.OWNER_DIAGNOSTIC_PATHS);scope.validate_owner_diagnostic_delta(roster)
         for paths in (roster[:-1],roster+[roster[0]],roster+["src/product.rs"]):
             with self.assertRaises(ValueError):scope.validate_owner_diagnostic_delta(paths)
+    def test_webkit_extensionkit_diagnostic_adds_categories_not_foreign_authority(self):
+        swift=(ROOT/"test/e2e/packaged/signed-macos-normal-quit.swift").read_text()
+        header=(ROOT/"test/e2e/packaged/signed-macos-diagnostic-identity.h").read_text()
+        witness=swift.split("func rejectedOwnerDiagnostic",1)[1].split("func diagnosticIdentity",1)[0]
+        roster=witness.split("let known:[(String,String)]=[",1)[1].split("]",1)[0]
+        import re
+        self.assertEqual(re.findall(r'"(com\.apple\.WebKit\.[A-Za-z.]+)"',roster),[
+            "com.apple.WebKit.WebContent.Extension","com.apple.WebKit.WebContent.CaptivePortal.Extension",
+            "com.apple.WebKit.WebContent.EnhancedSecurity.Extension","com.apple.WebKit.WebContent",
+            "com.apple.WebKit.WebContent.CaptivePortal","com.apple.WebKit.WebContent.EnhancedSecurity"])
+        self.assertNotIn("if first[3]==1",witness)
+        for required in ("SecCodeCheckValidity(guest,verifyFlags,requirement)==errSecSuccess",
+                         'signatureClass="not-verified-exact-apple-webcontent"',"snapshot()==first",
+                         "attachmentProved=false","startRelation=","pathDigest.map"):
+            self.assertIn(required,witness)
+        returned=witness.split('return "foreignKernel=stable-same-user',1)[1]
+        self.assertNotIn("pathDigest",returned)
+        branch=swift.split("if ownerStatus != .success || owner != pid {",1)[1].split("result.append(row)",1)[0]
+        self.assertIn('row.ancestors.count==2 && safeParent=="AXGroup" && parentContained',branch)
+        self.assertIn('owner diagnostic admitted parent changed during metadata',branch)
+        self.assertIn('need(false,"AX_OWNER_REJECT',branch)
+        for banned in ("attr(row.item","AXUIElementCopyAttributeValue(row.item","continue","return true"):
+            self.assertNotIn(banned,branch)
+        c=header.split("static inline int ge_foreign_observation",1)[1]
+        self.assertEqual(c.count("proc_pidpath(target,"),2)
+        self.assertIn("memcmp(path,again,(size_t)n+1)!=0",c)
+        self.assertIn("CC_SHA256(path,(CC_LONG)n,pathDigest)",c)
+        self.assertIn('realpath("/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent",resolved)',c)
+        self.assertNotIn("realpath(path",c)
+        self.assertNotIn("printf",c)
     def test_driver_single_shot_and_bounded_owned_ax(self):
         swift=(ROOT/"test/e2e/packaged/signed-macos-normal-quit.swift").read_text()
         driver=(ROOT/"scripts/e2e-packaged-macos-open-restart.py").read_text()

@@ -28,9 +28,9 @@ func canonical(_ path: String) -> String {
 let env = ProcessInfo.processInfo.environment
 let matrixFlags=["core-git-index-commit":"GE_MAC_INDEX_ONLY","core-git-local-sync":"GE_MAC_SYNC_ONLY","core-worktree-repo":"GE_MAC_WORKTREE_ONLY","core-mr-review-diff":"GE_MAC_MR_ONLY","core-agent-session":"GE_MAC_AGENT_ONLY"]
 guard let matrixLane=env["GE_MAC_MATRIX_SCENARIO"],let matrixFlag=matrixFlags[matrixLane] else{need(false,"exact grouped Mac scenario missing");exit(1)}
-need(env["GITHUB_REF"]=="refs/heads/test/e2e-signed-macos-core-matrix" &&
+need(env["GITHUB_REF"]=="refs/heads/test/e2e-signed-macos-owner-diagnostic" &&
      matrixFlags.values.allSatisfy{env[$0]==($0==matrixFlag ? "1":nil)} &&
-     (matrixLane=="core-git-index-commit" ? env["GE_MAC_INDEX_ACTION_ONLY"]=="1":env["GE_MAC_INDEX_ACTION_ONLY"]==nil) &&
+     matrixLane=="core-git-index-commit" && env["GE_MAC_OWNER_DIAGNOSTIC"]=="1" && env["GE_MAC_INDEX_ACTION_ONLY"]==nil &&
      env["GE_MAC_INDEX_CENSUS_ONLY"]==nil,"wrong exact grouped Mac helper lane/flag")
 
 need(env["GITHUB_ACTIONS"] == "true" && env["RUNNER_ENVIRONMENT"] == "github-hosted" &&
@@ -85,26 +85,62 @@ func rejectedOwnerDiagnostic(_ target: Int32) -> String {
     guard target>1,target != pid else{return "foreignKernel=unavailable"}
     func snapshot() -> [UInt64]? {
         var sec:UInt64=0,usec:UInt64=0;var parentKind:UInt32=0,pathKind:UInt32=0
-        guard ge_foreign_observation(target,pid,&sec,&usec,&parentKind,&pathKind)==1 else{return nil}
-        return [sec,usec,UInt64(parentKind),UInt64(pathKind)]
+        var pathDigest=[UInt8](repeating:0,count:32)
+        let result=pathDigest.withUnsafeMutableBufferPointer{ptr in
+            ge_foreign_observation(target,pid,&sec,&usec,&parentKind,&pathKind,ptr.baseAddress,UInt32(ptr.count))
+        }
+        guard result==1 else{return nil}
+        // Private raw-path digest in the equality bracket only. The logger
+        // receives the fixed categories below, never this fingerprint.
+        return [sec,usec,UInt64(parentKind),UInt64(pathKind)]+pathDigest.map{UInt64($0)}
     }
     guard let first=snapshot() else{return "foreignKernel=unavailable"}
+    // Upstream WebKit ProcessLauncherCocoa.mm explicitly selects system
+    // WebContent ExtensionKit identifiers on macOS as well as legacy XPC
+    // identifiers. A non-legacy path must not silently mean "signature false".
+    // No Development service, arbitrary prefix, unknown identifier or
+    // publisher is accepted. Every candidate is a fixed Apple requirement
+    // and none can authorize foreign AX. A match is evidence of the process
+    // signature only, not that WebKit attached to the tested app.
+    let known:[(String,String)]=[
+        ("com.apple.WebKit.WebContent.Extension","extensionkit-standard"),
+        ("com.apple.WebKit.WebContent.CaptivePortal.Extension","extensionkit-captive-portal"),
+        ("com.apple.WebKit.WebContent.EnhancedSecurity.Extension","extensionkit-enhanced-security"),
+        ("com.apple.WebKit.WebContent","legacy-standard"),
+        ("com.apple.WebKit.WebContent.CaptivePortal","legacy-captive-portal"),
+        ("com.apple.WebKit.WebContent.EnhancedSecurity","legacy-enhanced-security"),
+    ]
     let flags=SecCSFlags(rawValue:0)
+    let verifyFlags=SecCSFlags(rawValue:(UInt32(1)<<31)|(UInt32(1)<<30))
+    var signatureClass="guest-unavailable"
     var appleWebContent=false
-    if first[3]==1 {
-        var guest:SecCode?;var requirement:SecRequirement?
-        let attrs=[kSecGuestAttributePid as String:NSNumber(value:target)] as CFDictionary
-        if SecCodeCopyGuestWithAttributes(nil,attrs,flags,&guest)==errSecSuccess,
-           let guest=guest,
-           SecRequirementCreateWithString("anchor apple and identifier \"com.apple.WebKit.WebContent\"" as CFString,flags,&requirement)==errSecSuccess,
-           let requirement=requirement {
-            appleWebContent=SecCodeCheckValidity(guest,flags,requirement)==errSecSuccess
+    var guest:SecCode?
+    let attrs=[kSecGuestAttributePid as String:NSNumber(value:target)] as CFDictionary
+    if SecCodeCopyGuestWithAttributes(nil,attrs,flags,&guest)==errSecSuccess,let guest=guest{
+        signatureClass="not-verified-exact-apple-webcontent"
+        // PID-based Security API is intentionally diagnostic only; repeated
+        // start/UID/parent/raw-path checks bracket it, never promote it into
+        // an audit-token-based app attachment or a trusted process identity.
+        for (identifier,category) in known {
+            var requirement:SecRequirement?
+            let text="anchor apple and identifier \""+identifier+"\""
+            if SecRequirementCreateWithString(text as CFString,flags,&requirement)==errSecSuccess,
+               let requirement=requirement,
+               SecCodeCheckValidity(guest,verifyFlags,requirement)==errSecSuccess {
+                signatureClass=category;appleWebContent=true;break
+            }
         }
     }
     guard snapshot()==first else{return "foreignKernel=changed"}
     let parent=first[2]==1 ? "app" : (first[2]==2 ? "launchd" : "other")
-    let path=first[3]==1 ? "system-webcontent" : "other"
-    return "foreignKernel=stable-same-user parentClass="+parent+" pathClass="+path+" appleWebContent="+String(appleWebContent)
+    let path=first[3]==1 ? "system-webcontent" : (first[3]==2 ? "system-webcontent-resolved-alias" : "other")
+    var startRelation="unavailable"
+    if let appSec=UInt64(env["GE_MAC_DIAGNOSTIC_START_SEC"] ?? ""),
+       let appUsec=UInt64(env["GE_MAC_DIAGNOSTIC_START_USEC"] ?? ""),appSec>0,appUsec<1000000{
+        startRelation=first[0]==appSec && first[1]==appUsec ? "same" :
+            (first[0]<appSec || (first[0]==appSec && first[1]<appUsec) ? "before" : "after")
+    }
+    return "foreignKernel=stable-same-user parentClass="+parent+" pathClass="+path+" appleWebContent="+String(appleWebContent)+" signatureClass="+signatureClass+" startRelation="+startRelation+" attachmentProved=false"
 }
 func diagnosticIdentity() -> [String: String] {
     let identity=kernelIdentityFor(pid)
@@ -227,19 +263,22 @@ func walkOwnedAX(_ ax: AXUIElement,_ rect:CGRect) -> OwnedAXScan {
             let parentRole=ownedParentNow().flatMap{attr($0,kAXRoleAttribute as String) as? String} ?? "unavailable"
             let knownRoles:Set<String>=["AXWindow","AXGroup","AXScrollArea","AXWebArea","AXTabGroup","AXRadioButton","AXButton","AXDialog","AXStaticText","AXHeading"]
             let safeParent=knownRoles.contains(parentRole) ? parentRole : "other"
+            let parentContained=ownedParentNow().flatMap{bounds($0)}.map{rect.contains($0)}==true
             var diagnostic="foreignKernel=not-checked"
 #if GE_KERNEL_IDENTITY
-            if strict && ownerStatus == .success && owner>1 && owner != pid {
+            if strict && ownerStatus == .success && owner>1 && owner != pid && row.ancestors.count==2 && safeParent=="AXGroup" && parentContained {
                 let beforeIdentity=exactCoreIdentity(),beforeWindow=ownedWindow()
                 need(beforeWindow.1==rect && NSWorkspace.shared.frontmostApplication?.processIdentifier==pid,"owner diagnostic exact window changed before metadata")
                 diagnostic=rejectedOwnerDiagnostic(owner)
                 let afterIdentity=exactCoreIdentity(),afterWindow=ownedWindow()
                 need(afterIdentity==beforeIdentity && afterWindow.0==beforeWindow.0 && afterWindow.1==rect && NSWorkspace.shared.frontmostApplication?.processIdentifier==pid,"owner diagnostic exact window changed during metadata")
+                need(ownedParentNow().flatMap{attr($0,kAXRoleAttribute as String) as? String}=="AXGroup" &&
+                     ownedParentNow().flatMap{bounds($0)}.map{rect.contains($0)}==true,
+                     "owner diagnostic admitted parent changed during metadata")
             }
 #endif
             // The owned group's geometry and role are safe categorical facts;
             // never query the failed node's role, text, identifiers or children.
-            let parentContained=ownedParentNow().flatMap{bounds($0)}.map{rect.contains($0)}==true
             need(false,"AX_OWNER_REJECT "+diagnostic+" parentContained="+String(parentContained)+" status="+String(ownerStatus.rawValue)+" observedPid="+String(owner)+" expectedPid="+String(pid)+" depth="+String(row.ancestors.count)+" admittedParentRole="+safeParent+" visited="+String(visited.count)+" prunedChrome="+String(pruned.count))
         }
         result.append(row)
@@ -298,7 +337,7 @@ let matrixOperations:[String:Set<String>] = [
     "core-mr-review-diff":["mr-repo-pulls","mr-open-row","mr-changes","mr-file","mr-review","mr-selected","mr-read-diff","mr-read-review"],
     "core-agent-session":["agent-tools","agent-menu","agent-delegate","agent-first","agent-next","agent-send","agent-stop","agent-first-result","agent-next-result"]
 ]
-need(matrixCommon.contains(operation) || matrixOperations[matrixLane]?.contains(operation)==true,"operation outside exact grouped native scenario")
+need(matrixCommon.contains(operation) && ["restart-process","window","ready","quit","retired"].contains(operation),"operation outside exact shared owner diagnostic")
 
 if operation == "restart-process" && args.count == 2 {
     #if GE_KERNEL_IDENTITY
@@ -915,7 +954,7 @@ if env["GE_SIGNED_NATIVE_UI"] == "core-open-restart" {
     // Dedicated signed Git index/commit fixture only. No general action API.
     // Labels and ancestry are pinned to frozen ChangesPanel/CommitBox.
     if operation.hasPrefix("sync-") {
-        need(env["GE_MAC_SYNC_ONLY"]=="1" && env["GITHUB_REF"]=="refs/heads/test/e2e-signed-macos-core-matrix" && env["GE_MAC_INDEX_ACTION_ONLY"]==nil,"dedicated signed local sync only")
+        need(env["GE_MAC_SYNC_ONLY"]=="1" && env["GITHUB_REF"]=="refs/heads/test/e2e-signed-macos-owner-diagnostic" && env["GE_MAC_INDEX_ACTION_ONLY"]==nil,"dedicated signed local sync only")
         let rect=ensureForeground(),ax=AXUIElementCreateApplication(pid)
         let pull="Pull — 1 commit to pull from origin/main",dialog="Stash your changes and pull?"
         let rules:[String:(String,String,String)]=[
@@ -973,7 +1012,7 @@ if env["GE_SIGNED_NATIVE_UI"] == "core-open-restart" {
         coreEmit(["pid":pid,"window":expected,"operation":operation,"control":witness,"once":true,"globalInputPosted":false]);exit(0)
     }
     if operation.hasPrefix("wt-") {
-        need(env["GE_MAC_WORKTREE_ONLY"]=="1" && env["GITHUB_REF"]=="refs/heads/test/e2e-signed-macos-core-matrix" && env["GE_MAC_INDEX_ACTION_ONLY"]==nil,"exact dedicated signed Mac Worktree lane only")
+        need(env["GE_MAC_WORKTREE_ONLY"]=="1" && env["GITHUB_REF"]=="refs/heads/test/e2e-signed-macos-owner-diagnostic" && env["GE_MAC_INDEX_ACTION_ONLY"]==nil,"exact dedicated signed Mac Worktree lane only")
         let rect=ensureForeground(),ax=AXUIElementCreateApplication(pid)
         func names(_ item:AXUIElement)->Set<String>{Set([kAXTitleAttribute,kAXDescriptionAttribute,kAXValueAttribute].compactMap{attr(item,$0 as String) as? String})}
         func sub(_ item:AXUIElement)->String{attr(item,kAXSubroleAttribute as String) as? String ?? ""}
@@ -1064,7 +1103,7 @@ if env["GE_SIGNED_NATIVE_UI"] == "core-open-restart" {
         coreEmit(["pid":pid,"window":expected,"operation":operation,"control":witness,"once":true,"globalInputPosted":false]);exit(0)
     }
     if operation.hasPrefix("mr-") {
-        need(env["GE_MAC_MR_ONLY"]=="1" && env["GITHUB_REF"]=="refs/heads/test/e2e-signed-macos-core-matrix" && env["GE_MAC_INDEX_ACTION_ONLY"]==nil,"exact dedicated signed Mac MR only")
+        need(env["GE_MAC_MR_ONLY"]=="1" && env["GITHUB_REF"]=="refs/heads/test/e2e-signed-macos-owner-diagnostic" && env["GE_MAC_INDEX_ACTION_ONLY"]==nil,"exact dedicated signed Mac MR only")
         let rect=ensureForeground(),ax=AXUIElementCreateApplication(pid)
         guard let head=env["GE_MAC_MR_HEAD"],head.range(of:"^[0-9a-f]{40}$",options:.regularExpression) != nil,
               let raw=try? JSONSerialization.data(withJSONObject:["127.0.0.1","team/project",4],options:[.withoutEscapingSlashes]),let ident=String(data:raw,encoding:.utf8) else{need(false,"wrong exact synthetic MR identity");exit(1)}
