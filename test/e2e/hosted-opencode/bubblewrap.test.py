@@ -1,6 +1,6 @@
 #!/usr/bin/python3
 """Synthetic local guard tests, no package install or executable launch."""
-import datetime,fcntl,hashlib,io,os,pathlib,subprocess,tarfile,tempfile,unittest
+import ast,datetime,fcntl,hashlib,io,os,shutil,stat,types,pathlib,subprocess,tarfile,tempfile,unittest
 from unittest.mock import patch
 import bubblewrap as b
 class Tests(unittest.TestCase):
@@ -109,4 +109,38 @@ class Tests(unittest.TestCase):
         self.assertEqual(b.release_age(row,now)['maxAgeDays'],7)
         for bad in ('',row.replace('28 Dec','18 Dec'),row.replace('28 Dec','30 Dec'),row+'Valid-Until: Mon, 28 Dec 2026 14:00:00 UTC\n'):
             with self.assertRaises(RuntimeError):b.release_age(bad,now)
+    def privileged_path_fixture(self,**overrides):
+        # Execute the exact function extracted from the privileged literal
+        # with a synthetic trusted ownership fixture, never invoking sudo or
+        # executing a system tool. Real local cloud tools are not root-owned.
+        tree=ast.parse(b.ROOT_INSTALL);fn=next(x for x in tree.body if isinstance(x,ast.FunctionDef) and x.name=='trusted_dpkg_path')
+        class FakePath:
+            def __init__(self,p):self.p=str(p)
+            def __str__(self):return self.p
+            def __eq__(self,other):return isinstance(other,FakePath) and self.p==other.p
+            @property
+            def parent(self):return FakePath(str(pathlib.PurePosixPath(self.p).parent))
+            def is_absolute(self):return self.p.startswith('/')
+            def __truediv__(self,p):return FakePath(str(pathlib.PurePosixPath(self.p)/str(p)))
+            def resolve(self,strict=True):return FakePath(overrides.get('resolve',{}).get(self.p,self.p))
+            def lstat(self):
+                directories={'/','/usr','/usr/bin','/usr/sbin'}
+                mode=(stat.S_IFDIR|0o755) if self.p in directories else (stat.S_IFREG|0o755)
+                return types.SimpleNamespace(st_uid=overrides.get('uid',{}).get(self.p,0),st_gid=0,st_mode=overrides.get('mode',{}).get(self.p,mode))
+        def which(name,path):
+            self.assertEqual(path,'/usr/sbin:/usr/bin')
+            return overrides.get('which',{}).get(name,('/usr/bin/' if name=='dpkg' else '/usr/sbin/')+name)
+        def readlink(p):return overrides.get('link',{}).get(str(p),'')
+        env={'pathlib':types.SimpleNamespace(Path=FakePath),'stat':stat,'os':types.SimpleNamespace(access=lambda p,mode:True,X_OK=os.X_OK,readlink=readlink),'shutil':types.SimpleNamespace(which=which),'need':b.need}
+        exec(compile(ast.Module(body=[fn],type_ignores=[]),'<privileged-path-fixture>','exec'),env)
+        return env['trusted_dpkg_path']()
+    def test_privileged_path_exact_system_directories_and_tools(self):
+        self.assertEqual(self.privileged_path_fixture(),'/usr/sbin:/usr/bin')
+        good={'mode':{'/usr/sbin/ldconfig':stat.S_IFLNK|0o777},'resolve':{'/usr/sbin/ldconfig':'/usr/sbin/ldconfig.real'},'link':{'/usr/sbin/ldconfig':'ldconfig.real'}}
+        self.assertEqual(self.privileged_path_fixture(**good),'/usr/sbin:/usr/bin')
+        for variant in ({'uid':{'/usr/sbin':1001}},{'mode':{'/usr/sbin':stat.S_IFDIR|0o777}},{'uid':{'/usr/sbin/ldconfig':1001}},{'mode':{'/usr/sbin/sysctl':stat.S_IFREG|0o777}},{'which':{'start-stop-daemon':'/usr/local/sbin/start-stop-daemon'}},{'resolve':{'/usr/sbin/ldconfig':'/tmp/ldconfig'}},{'mode':{'/usr/sbin/ldconfig':stat.S_IFLNK|0o777},'resolve':{'/usr/sbin/ldconfig':'/usr/sbin/ldconfig.real'},'link':{'/usr/sbin/ldconfig':'/tmp/writable/ldconfig'}}):
+            with self.assertRaises(RuntimeError):self.privileged_path_fixture(**variant)
+        self.assertIn('trusted_path=trusted_dpkg_path()',b.ROOT_INSTALL)
+        self.assertIn('env={"PATH":trusted_path,',b.ROOT_INSTALL)
+        self.assertLess(b.ROOT_INSTALL.index('trusted_path=trusted_dpkg_path()'),b.ROOT_INSTALL.index('subprocess.run(["/usr/bin/dpkg"'))
 if __name__=='__main__':unittest.main(verbosity=2)

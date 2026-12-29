@@ -53,7 +53,7 @@ class ScopeTests(unittest.TestCase):
                 line=[x for x in v.splitlines() if x.startswith('    if: ')][0];self.assertIn(s.BASE_CONDITION,line);self.assertEqual(new_jobs[k],v.replace(line,line+s.EXCLUSION,1))
             else:self.assertEqual(new_jobs[k],v)
         job=new_jobs[s.JOB];self.assertIn("github.event_name == 'workflow_dispatch'",job);self.assertIn("github.ref == '"+s.REF+"'",job);self.assertIn("inputs.profile == 'refactor-baseline'",job)
-        self.assertIn('runs-on: ubuntu-24.04',job);self.assertIn('fetch-depth: 5',job);self.assertIn('persist-credentials: false',job);self.assertIn('/usr/bin/python3 -I -B test/e2e/hosted-opencode/scope.py',job);self.assertIn('/usr/bin/bash --noprofile --norc test/e2e/hosted-opencode/run-hosted.sh',job)
+        self.assertIn('runs-on: ubuntu-24.04',job);self.assertIn('fetch-depth: 6',job);self.assertIn('persist-credentials: false',job);self.assertIn('/usr/bin/python3 -I -B test/e2e/hosted-opencode/scope.py',job);self.assertIn('/usr/bin/bash --noprofile --norc test/e2e/hosted-opencode/run-hosted.sh',job)
         self.assertEqual(job.count('uses:'),2);self.assertNotIn('secrets.',job);self.assertNotIn('cargo ',job);self.assertNotIn('pnpm ',job);self.assertNotIn('apt-get',job);self.assertNotIn('tauri',job);self.assertNotIn('needs:',job);self.assertEqual(job.count('if: always()'),1);self.assertIn("if: always() && steps.bubblewrap.outcome == 'success'",job);self.assertLess(job.index('scope.py --pre-install'),job.index('bubblewrap.py --install'));self.assertLess(job.index('bubblewrap.py --install'),job.index('run-hosted.sh'))
     def test_exact_outer_bash_startup_environment_and_actual_bash_env_negative(self):
         job=job_parts(s.git_raw('show','HEAD:'+s.WORKFLOW))[1][s.JOB]

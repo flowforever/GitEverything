@@ -188,14 +188,37 @@ def read_exact_deb(path):
 # Privileged literal: only fixed interpreter/modules, stdin bytes, root-owned
 # staging under trusted /var/lib, and one exact dpkg package operation. No
 # code, destination, hash, user-writable path or command provided by caller.
-ROOT_INSTALL = r'''import hashlib,os,pathlib,stat,subprocess,sys,tempfile
+ROOT_INSTALL = r'''import hashlib,os,pathlib,shutil,stat,subprocess,sys,tempfile
 size=50436
 digest="2461f1beee9cb04c8942739fe1a2b37e7b7c2a3d518f0779dc75f9245baa3094"
 def need(ok,reason):
     if not ok:raise RuntimeError(reason)
+def trusted_dpkg_path():
+    # Ubuntu's dpkg preflight requires ldconfig and start-stop-daemon in
+    # /usr/sbin. Its authenticated bubblewrap postinst uses sysctl. Check
+    # the exact root-owned canonical directories and executable resolution
+    # before dpkg, never add /usr/local or ambient caller PATH.
+    directories=("/usr/sbin","/usr/bin")
+    path=":".join(directories)
+    for name in ("/","/usr",*directories):
+        p=pathlib.Path(name);st=p.lstat()
+        need(p.resolve(strict=True)==p and stat.S_ISDIR(st.st_mode) and st.st_uid==st.st_gid==0 and not st.st_mode&0o022,"unsafe privileged PATH directory: "+name)
+    for name in ("ldconfig","start-stop-daemon","sysctl","dpkg"):
+        expected=pathlib.Path(("/usr/bin/" if name=="dpkg" else "/usr/sbin/")+name)
+        need(shutil.which(name,path=path)==str(expected),"unexpected privileged executable PATH resolution: "+name)
+        entry=expected.lstat();real=expected.resolve(strict=True);st=real.lstat()
+        need(entry.st_uid==entry.st_gid==0 and (stat.S_ISREG(entry.st_mode) or stat.S_ISLNK(entry.st_mode)) and real.parent==expected.parent,"unsafe privileged executable entry: "+name)
+        if stat.S_ISLNK(entry.st_mode):
+            raw=pathlib.Path(os.readlink(expected))
+            target=raw if raw.is_absolute() else expected.parent/raw
+            need(target==real and target.parent==expected.parent and stat.S_ISREG(target.lstat().st_mode),"unsafe privileged executable symlink chain: "+name)
+        else:need(expected==real,"noncanonical privileged executable: "+name)
+        need(stat.S_ISREG(st.st_mode) and st.st_uid==st.st_gid==0 and not st.st_mode&0o022 and st.st_mode&0o111 and os.access(real,os.X_OK),"unsafe privileged executable target: "+name)
+    return path
 raw=sys.stdin.buffer.read(size+1)
 need(len(raw)==size and hashlib.sha256(raw).hexdigest()==digest,"wrong privileged stdin package bytes")
 need(os.getuid()==os.geteuid()==os.getgid()==os.getegid()==0,"privileged installer requires root identity")
+trusted_path=trusted_dpkg_path()
 parent=pathlib.Path("/var/lib")
 for p in (pathlib.Path("/"),pathlib.Path("/var"),parent):
     st=p.lstat();need(stat.S_ISDIR(st.st_mode) and st.st_uid==st.st_gid==0 and not st.st_mode&0o022,"unsafe privileged staging ancestor")
@@ -213,7 +236,7 @@ with tempfile.TemporaryDirectory(prefix="ge-opencode-bwrap-",dir=parent) as name
         st=os.fstat(f.fileno());need(stat.S_ISREG(st.st_mode) and st.st_uid==st.st_gid==0 and st.st_nlink==1 and st.st_size==size and stat.S_IMODE(st.st_mode)==0o400,"unsafe privileged package file")
         proof=f.read(size+1);need(len(proof)==size and hashlib.sha256(proof).hexdigest()==digest,"privileged staged package digest mismatch")
         end=dst.lstat();need((st.st_dev,st.st_ino,st.st_mode,st.st_nlink,st.st_size,st.st_mtime_ns,st.st_ctime_ns)==(end.st_dev,end.st_ino,end.st_mode,end.st_nlink,end.st_size,end.st_mtime_ns,end.st_ctime_ns),"privileged staged package identity mismatch")
-        subprocess.run(["/usr/bin/dpkg","--install",str(dst)],env={"PATH":"/usr/bin:/bin","LANG":"C","LC_ALL":"C","DEBIAN_FRONTEND":"noninteractive","NEEDRESTART_SUSPEND":"1"},cwd=directory,stdin=subprocess.DEVNULL,check=True,timeout=100)
+        subprocess.run(["/usr/bin/dpkg","--install",str(dst)],env={"PATH":trusted_path,"LANG":"C","LC_ALL":"C","DEBIAN_FRONTEND":"noninteractive","NEEDRESTART_SUSPEND":"1"},cwd=directory,stdin=subprocess.DEVNULL,check=True,timeout=100)
 '''
 def privileged_install(archive,work):
     raw=read_exact_deb(archive)

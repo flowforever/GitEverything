@@ -4615,7 +4615,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: ${{ github.sha }}
-          fetch-depth: 5
+          fetch-depth: 6
           persist-credentials: false
       - name: Exact activated source and local fixture guards
         shell: /usr/bin/bash --noprofile --norc -p -e -o pipefail {0}
