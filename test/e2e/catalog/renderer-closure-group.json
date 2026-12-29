@@ -1,0 +1,59 @@
+{
+  "appBuild": false,
+  "branch": "test/e2e-renderer-closure-group",
+  "candidateOnly": true,
+  "caseAdmitted": false,
+  "current": "a1a6927d75348ce0a128859a5e9cdd9c2df13cbc",
+  "currentTestTree": "91baa91cc05c4c96f99f758705cdf83583f9c5c3",
+  "currentTree": "9a670c2f1fd7ccd627e0ed9ae204574074628e45",
+  "frozen": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+  "frozenTree": "bdaa0a50a89c8b4f76e02c0655bef056438c1043",
+  "markers": [
+    {
+      "check": "production-zoom-controller-command-seam-chrome-counterzoom-ax-modal-keyboard-reset",
+      "id": "GE-NAT-008",
+      "nativeCredit": false,
+      "physicalCredit": false,
+      "variant": "real-Chromium-synthetic-webview-zoom"
+    },
+    {
+      "caseAdmitted": false,
+      "check": "two-real-chromium-window-scoped-store-lock-rollback-exact-repo-history-drafts-watch-prefs",
+      "id": "GE-NAT-006",
+      "nativeCredit": false,
+      "protectedReviewSessionNotProven": true,
+      "variant": "synthetic-native-store-sessionStorage-real-Chromium"
+    }
+  ],
+  "nativeCredit": false,
+  "performanceCredit": false,
+  "physicalCredit": false,
+  "priorLedgerSha256": "4ce0f423ffb97d012e1883d61ca0044520987010d788828f65eff02786efa0c0",
+  "priorRawReuse": [
+    {
+      "id": 18112124087,
+      "sha256": "b290ff2cdfaf29fd7e0ff29f543b3e14213c1632e9434b4da7a51dcc27d51e54"
+    },
+    {
+      "id": 18113234150,
+      "sha256": "0eb3cc6e1e0812f43654ec286b3cc5e66a60895b16579bf353cad416a1032792"
+    }
+  ],
+  "profile": "refactor-baseline",
+  "proposedRendererCells": [
+    "GE-NAT-008/renderer-e2e/linux"
+  ],
+  "schemaVersion": 1,
+  "signedCredit": false,
+  "supplementalOnly": [
+    "GE-NAT-006/renderer-e2e/linux"
+  ],
+  "testFiles": {
+    "test/accessibility-zoom-browser/check.mjs": "0fd93aee6c13c4a9c23581959df79cdb47a6adc407ae30a008128d594a12db44",
+    "test/accessibility-zoom-browser/fixture.html": "7f1f84fa8f371037a7d00a3c762adabdc8b72c01328c5c3c6bc5af48410e8cd8",
+    "test/accessibility-zoom-browser/fixture.tsx": "9eac5868ba59ed4cdcfac35781f7d86919ccd963fe075760143f4fea5899efde",
+    "test/config-concurrent-renderer/check.mjs": "ee7bfb655add70a7ee2d4b829035393007533dfd710a72cefe5d825cd952f6f7",
+    "test/config-concurrent-renderer/fixture.html": "3b959ea366f55c1a6d7c91caedcb7d3fa629178f062943ad9f1be11167a1eab5",
+    "test/config-concurrent-renderer/fixture.tsx": "ff6e5a51c483eb4b92a1c2f1395d540a6544ea2cb5256e5116e7bf628cbf2e5f"
+  }
+}
