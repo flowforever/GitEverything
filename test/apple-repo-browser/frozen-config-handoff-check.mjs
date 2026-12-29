@@ -1,0 +1,27 @@
+import assert from "node:assert/strict";
+import { withFixture,until } from "./frozen-cdp-harness.mjs";
+await withFixture("test/apple-repo-browser/frozen-config-handoff.html",async({url,send,evaluate,click})=>{
+ const label=(name)=>evaluate(`document.querySelector('output[aria-label="${name}"]')?.textContent??""`);
+ await send("Page.navigate",{url});
+ await until(()=>evaluate('document.querySelector("h1")?.textContent?.includes("Frozen profile")'),"profile fixture ready");
+ assert.equal(await evaluate('document.querySelectorAll("main button").length'),2);
+ assert.equal(await evaluate('document.querySelector("main button").textContent'),"Prepare synthetic old profile");
+ await click("main button:first-of-type");
+ await until(async()=>await label("Prepared")==="true","production repo snapshot saved");
+ assert.equal(await label("Fixture error"),"");
+ await send("Page.reload");
+ await until(async()=>await label("Prepared")==="false","fresh renderer reload");
+ assert.equal(await evaluate('document.querySelector("main button:last-of-type").textContent'),"Restore exact saved checkout");
+ await click("main button:last-of-type");
+ const raw=await until(async()=>{const e=await label("Fixture error");if(e)throw Error(e);const v=await label("Recovery proof");return v&&v!=="null"?v:null},"exact recovered state");
+ const p=JSON.parse(raw);
+ assert.deepEqual(p.healed,{watch:["https://gitlab.e2e.test/team/project/-/merge_requests/4"],team:["fixture-team"],diff:"split",changes:"tree",theme:"dark",branch:"fixture-main",composer:true});
+ assert.equal(p.foreignLabel,null);assert.equal(p.foreignRepo,null);
+ assert.equal(p.cancelKept,true);assert.equal(p.wrongKept,true);
+ assert.equal(p.actual.repoPath,"/fixture/config-alpha");assert.equal(p.actual.tab,"history");
+ assert.equal(p.actual.commit,"a".repeat(40));
+ assert.deepEqual(p.actual.drafts,{"/fixture/config-alpha:main":{title:"fixture preserved draft",body:"private synthetic draft",coAuthors:[],aiGenerated:false,amendingHash:null,amendingBranch:null}});
+ assert.equal(p.latestSettingsKept,true);assert.deepEqual(p.errors,[]);
+ console.log("GE_RENDERER_CHECK "+JSON.stringify({id:"GE-NAT-006",check:"old-renderer-settings-heal-reload-exact-window-draft-and-stale-write-refusal-partial",variant:"synthetic-IPC-real-Chromium"}));
+ console.log("Scope: actual renderer settings/repo window handoff on synthetic old settings; no native profile migration/rollback, no full case credit.");
+});
