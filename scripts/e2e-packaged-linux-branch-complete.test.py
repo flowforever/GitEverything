@@ -28,7 +28,8 @@ def native():
     def add(label,n,kind=None,witness=None):
         nonlocal index
         index+=1;e={"semanticTarget":label,"node":n,"ocrFallback":False,"screenshot":f"{index:04d}-core-ax-observation.png","screenshotSha256":m.digest(raw)}
-        if kind:e[kind]=[40,50]
+        if kind:
+            x,y,w,h=n["rect"];e[kind]=[x+w//2,y+h//2]
         if witness:e["selectorWitness"]=witness
         events.append(e)
     def doc(owner):return "work-tab-"+quote(json.dumps(["repository",ROOT+"/"+owner],separators=(",",":")),safe="~!*'()")
@@ -45,7 +46,11 @@ def native():
         add(grid(owner),node(owner+" main","list item",[["list box","Repositories"]],{"id":grid(owner),"tag":"button","toolkit":"WebKitGTK","computed-role":"option","xml-roles":"option"}),"nativeClick")
         selected(owner);selected(owner);add("Changes",node("Changes","page tab",[["scroll pane",owner],["page tab list",""]],{"tag":"button","toolkit":"WebKitGTK","computed-role":"tab","xml-roles":"tab"},states={"SELECTED":True}))
     def header(owner,label,click=False):
-        selected(owner);add("branch-header:"+owner+":"+label,node(label,"button",[["scroll pane",owner]],button),"nativeClick" if click else None)
+        selected(owner)
+        group=[["document web","gitdesktop"],["section",""],["group",""]]
+        n=node(label,"button",group,button,rect=[100,30,50,60])
+        peer=node("Worktrees for "+owner,"combo box",group,button,rect=[20,30,70,60])
+        add("branch-header:"+owner+":"+label,n,"nativeClick" if click else None,{"headerOwner":peer})
     def choose(owner,old,target,dirty=True):
         header(owner,old,True)
         field=node("","entry",[["dialog",""]],textbox,text=target,states={"EDITABLE":True,"FOCUSED":True})
@@ -81,7 +86,13 @@ def native():
         add(label,node("Reapply after switching","check box",[["dialog",m.DIALOG]],checkbox,states={"CHECKED":checked}),click)
     mark("stash-reapply-selected");btn(m.DIALOG,"Stash and switch");header(m.OWNER,m.SAME);mark("stash-reapply")
     choose(m.OWNER,m.SAME,"main");mark("stash-return-prompt");btn(m.DIALOG,"Bring changes");header(m.OWNER,"main");mark("stash-return")
-    open_repo(m.CLEAN);selected(m.CLEAN);add("Repository tools",node("Repository tools","button",[["scroll pane",m.CLEAN]],button),"nativeClick");add("View history",node("View history","menu item",[["menu","Repository tools"]]),"nativeClick")
+    open_repo(m.CLEAN);selected(m.CLEAN)
+    group=[["document web","gitdesktop"],["scroll pane",m.CLEAN],["page tab list",""]]
+    attrs={"tag":"button","toolkit":"WebKitGTK","computed-role":"tab","xml-roles":"tab"}
+    for selected_history in (False,True):
+        hist=node("View history","page tab",group,attrs,rect=[100,30,70,60],states={"SELECTED":selected_history})
+        changes=node("Changes","page tab",group,attrs,rect=[20,30,70,60],states={"SELECTED":not selected_history})
+        add(("history-tab-selected:" if selected_history else "history-tab:")+m.CLEAN,hist,None if selected_history else "nativeClick",{"historyPeer":changes})
     history();mark("detached-cancel-prompt");btn(title,"Cancel");header(m.CLEAN,"main");mark("detached-cancel")
     history();mark("detached-confirm-prompt");btn(title,"Check out commit");header(m.CLEAN,"detached @ "+short);mark("detached")
     choose(m.CLEAN,"detached @ "+short,"main",False);header(m.CLEAN,"main");mark("return-main")
@@ -143,6 +154,8 @@ class Test(unittest.TestCase):
     def test_complete_native_receipts_and_tamper(self):
         p,r,ev,win,ps,raw=native();m.validate_events(ROOT,p,ev,r,win,ps,DATE,lambda _:raw)
         def at(prefix):return next(i for i,e in enumerate(ev) if e["semanticTarget"].startswith(prefix))
+        ordinary=copy.deepcopy(ev);ordinary[at("branch-header:")]["selectorWitness"]["headerOwner"]["role"]="button"
+        m.validate_events(ROOT,p,ordinary,r,win,ps,DATE,lambda _:raw)
         mutations=[]
         for prefix,key,val in (("branch-header:FixtureRepo:main","name","other"),("branch-filter-value:","text","foreign"),("branch-select:","name","FixtureBranch-other "+DATE),("dirty-prompt:","name","wrong target"),("overlap-refusal-status","name","refusal-like"),("history-row:","name","fixture tracked baseline 9999999 GitEverything Test "+DATE),("detached-prompt:","name","wrong confirmation")):
             a=copy.deepcopy(ev);a[at(prefix)]["node"][key]=val;mutations.append(a)
@@ -151,7 +164,13 @@ class Test(unittest.TestCase):
         a=copy.deepcopy(ev);a[at("history-context:")]["nativeRightClick"]=[999,999];mutations.append(a)
         a=copy.deepcopy(ev);a[at("history-context:")].pop("nativeRightClick");mutations.append(a)
         a=copy.deepcopy(ev);a[at("dialog:"+m.DIALOG+":Bring changes:disabled")]["node"]["states"].update(ENABLED=True,SENSITIVE=True);mutations.append(a)
-        a=copy.deepcopy(ev);a[at("View history")]["node"]["ancestry"]=[["menu","Other"]];mutations.append(a)
+        a=copy.deepcopy(ev);a[at("history-tab:")]["node"]["ancestry"]=[["menu","Other"]];mutations.append(a)
+        for key,value in (("name","Worktrees for Other"),("role","entry"),("pid",124),("rect",[10,200,70,60]),("ancestry",[["document web","foreign"]]),("attrs",{"tag":"button","toolkit":"Other","computed-role":"button"})):
+            a=copy.deepcopy(ev);a[at("branch-header:")]["selectorWitness"]["headerOwner"][key]=value;mutations.append(a)
+        a=copy.deepcopy(ev);a[at("branch-header:")]["node"]["role"]="combo box";mutations.append(a)
+        a=copy.deepcopy(ev);a[at("branch-header:")]["selectorWitness"]["headerOwner"]["attrs"]["computed-role"]="combobox";mutations.append(a)
+        for key,value in (("name","Other"),("pid",124),("rect",[10,200,70,60]),("ancestry",[["document web","foreign"]]),("states",{"SELECTED":False})):
+            a=copy.deepcopy(ev);a[at("history-tab:")]["selectorWitness"]["historyPeer"][key]=value;mutations.append(a)
         a=copy.deepcopy(ev);a[at("stash-reapply-checked")]["node"]["states"]["CHECKED"]=False;mutations.append(a)
         a=copy.deepcopy(ev);a[at("stash-reapply-toggle")]["node"]["ancestry"]=[["dialog","Other"]];mutations.append(a)
         a=copy.deepcopy(ev);a[at("stash-reapply-toggle")].pop("nativeClick");mutations.append(a)

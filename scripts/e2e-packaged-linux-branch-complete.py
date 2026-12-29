@@ -160,6 +160,27 @@ def history_match(core,rows,owner,subject,sha,date):
         leaves={v for c in rows if core.eligible(c,core.TEXT,negative=("EDITABLE",)) and core.same_descendant(n,c) for v in core.readonly_values(c)}
         if normalize(n.name) in history_names(subject,sha,date) or {subject,sha[:7]}<=leaves:out.append(n)
     return out
+def common_toolbar(a,b):
+    aa=[tuple(v) for v in a["ancestry"]];bb=[tuple(v) for v in b["ancestry"]]
+    i=0
+    while i<min(len(aa),len(bb)) and aa[i]==bb[i]:i+=1
+    return ("document web","gitdesktop") in aa[:i] and len(aa)-i<=2 and len(bb)-i<=2 and all(not name and role in ("section","panel","group","grouping","landmark","filler") for role,name in aa[i:]+bb[i:])
+def same_row(a,b,gap=32):
+    x,y,w,h=a["rect"];xx,yy,ww,hh=b["rect"]
+    return all(type(v) is int for v in (x,y,w,h,xx,yy,ww,hh)) and min(w,h,ww,hh)>0 and 0<=xx-(x+w)<=gap and abs((2*y+h)-(2*yy+hh))<=16 and min(y+h,yy+hh)-max(y,yy)>=.7*min(h,hh)
+def same_process(a,b):
+    return a["pid"]==b["pid"] and a["executable"]==b["executable"]
+def raw_worktree_peer(n):
+    return raw_button(n) or (n["role"]=="combo box" and n["attrs"].get("tag")=="button" and n["attrs"].get("computed-role")=="button" and n["attrs"].get("toolkit")=="WebKitGTK" and raw_visible(n) and n["states"].get("ENABLED") is True and n["states"].get("SENSITIVE") is True)
+def header_pair(branch,peer,expected,owner):
+    names={expected}
+    if expected.startswith("detached @ "):names.add(expected+" detached")
+    return raw_button(branch) and raw_worktree_peer(peer) and normalize(branch["name"]) in names and peer["name"]=="Worktrees for "+owner and same_process(branch,peer) and common_toolbar(branch,peer) and same_row(peer,branch)
+def tab_pair(history,changes,owner,selected):
+    def tab(n):
+        return raw_visible(n) and n["role"]=="page tab" and n["attrs"].get("tag")=="button" and n["attrs"].get("toolkit")=="WebKitGTK" and n["attrs"].get("computed-role")==n["attrs"].get("xml-roles")=="tab" and all(n["states"].get(k) is True for k in ("ENABLED","SENSITIVE"))
+    return tab(history) and tab(changes) and history["name"]=="View history" and changes["name"]=="Changes" and history["states"].get("SELECTED") is selected and changes["states"].get("SELECTED") is not selected and changes["states"].get("SELECTED") is (not selected) and history["ancestry"]==changes["ancestry"] and raw_ancestry(history,"document web","gitdesktop") and raw_ancestry(history,"scroll pane",owner) and raw_ancestry(history,"page tab list","") and same_process(history,changes) and same_row(changes,history,200)
+def raw_node(n):return json.loads(json.dumps(asdict(n)))
 class BranchUI:
     def __init__(self,c,g,ui,root,e):self.c=c;self.g=g;self.ui=ui;self.root=root;self.e=e;self.diag={};self.date=years()
     def scans(self,needles=(),roles=None):
@@ -175,14 +196,38 @@ class BranchUI:
         u.d.verify();x,y,w,h=second.rect;px,py=x+w//2,y+h//2;ww,hh=u.d.geometry();need(0<=px<ww and 0<=py<hh,"right click outside owned window")
         u.adapter.command("xdotool","mousemove","--window",str(u.d.window_id),str(px),str(py),"click","3",timeout=15)
         u.d.verify();proof["nativeRightClick"]=[px,py]
+    def paired(self,label,search,valid,witness,click=False):
+        u=self.ui;c=self.c
+        def exact():
+            left,right=search()
+            need(len(left)<=1 and len(right)<=1,"ambiguous owned paired control: "+label)
+            if len(left)!=1 or len(right)!=1:return []
+            return [left[0]] if valid(raw_node(left[0]),raw_node(right[0])) else []
+        first=u._wait(exact,label);u.d.verify()
+        left,right=search();need(len(left)==len(right)==1 and left[0]==first and valid(raw_node(first),raw_node(right[0])),"wrong exact initial paired control")
+        peer=right[0];record=u._record(first,label)
+        second=u._wait(exact,label);u.d.verify()
+        left,right=search();need(len(left)==len(right)==1 and first==second==left[0] and peer==right[0] and valid(raw_node(second),raw_node(peer)),"paired AX control changed before action")
+        record["selectorWitness"]={witness:raw_node(peer)}
+        if click:
+            x,y,w,h=second.rect;px,py=x+w//2,y+h//2;ww,hh=u.d.geometry()
+            need(0<=px<ww and 0<=py<hh,"paired click outside owned window")
+            u.adapter.command("xdotool","mousemove","--window",str(u.d.window_id),str(px),str(py),"click","1",timeout=15)
+            u.d.verify();record["nativeClick"]=[px,py]
     def header(self,owner,label,click=False):
         u=self.ui;c=self.c;need(u.current_repo==owner,"wrong selected branch owner");u._active_repo()
         names={label}
         if label.startswith("detached @ "):names|={label+" detached",label+"\ndetached"}
+        owner_name="Worktrees for "+owner
         def search():
-            nodes=u.ax.scan(names,c.BUTTON)
-            return [n for n in c.exact_matches(nodes,names,c.BUTTON,u.navigation_region(),("ENABLED","SENSITIVE"),ancestor=({"scroll pane"},{owner})) if n.attrs.get("tag")=="button" and n.attrs.get("toolkit")=="WebKitGTK" and n.attrs.get("computed-role")=="button"]
-        return self.act("branch-header:"+owner+":"+label,search,click=click)
+            peer_roles=c.BUTTON|{"combo box"}
+            nodes=u.ax.scan(names|{owner_name},peer_roles)
+            def matches(vals,roles):
+                return [n for n in c.exact_matches(nodes,vals,roles,u.navigation_region(),("ENABLED","SENSITIVE")) if n.attrs.get("tag")=="button" and n.attrs.get("toolkit")=="WebKitGTK" and n.attrs.get("computed-role")=="button"]
+            branch,peer=matches(names,c.BUTTON),matches({owner_name},peer_roles)
+            self.diag["branch-header:"+owner+":"+label]={"branchCount":len(branch),"ownerCount":len(peer),"pairValid":len(branch)==len(peer)==1 and header_pair(raw_node(branch[0]),raw_node(peer[0]),label,owner)}
+            return branch,peer
+        return self.paired("branch-header:"+owner+":"+label,search,lambda n,p:header_pair(n,p,label,owner),"headerOwner",click)
     def choose(self,owner,from_branch,to_branch):
         u=self.ui;c=self.c;self.header(owner,from_branch,True)
         def filt(value=None,focus=False):return filter_match(c,self.scans(roles=c.ENTRY),value,focus)
@@ -232,8 +277,15 @@ class BranchUI:
         self.dialog_button(DIALOG,"Bring changes",click=False,disabled=True)
     def history(self,owner):
         u=self.ui;c=self.c;need(u.current_repo==owner,"wrong history owner");u._active_repo()
-        u.control("Repository tools",c.BUTTON,u.navigation_region(),click=True,ancestor=({"scroll pane"},{owner}))
-        u.control("View history",{"menu item","menu item checkbox","check menu item"},click=True,ancestor=({"menu"},{"Repository tools"}))
+        def search():
+            nodes=u.ax.scan({"View history","Changes"},{"page tab"})
+            def matches(name):
+                return c.exact_matches(nodes,{name},{"page tab"},u.navigation_region(),("ENABLED","SENSITIVE"),ancestor=({"scroll pane"},{owner}))
+            history,changes=matches("View history"),matches("Changes")
+            self.diag["history-tabs:"+owner]={"historyCount":len(history),"changesCount":len(changes)}
+            return history,changes
+        self.paired("history-tab:"+owner,search,lambda n,p:tab_pair(n,p,owner,False),"historyPeer",True)
+        self.paired("history-tab-selected:"+owner,search,lambda n,p:tab_pair(n,p,owner,True),"historyPeer")
     def detach_prompt(self,owner,parent):
         u=self.ui;c=self.c;u._active_repo();short=parent[:7];subject="fixture tracked baseline"
         witness=[]
@@ -353,7 +405,7 @@ def observe():
     validate_evidence(e)
 
 def witness_nodes(e):
-    witness=e.get("selectorWitness",{});return [witness[k] for k in ("field","dialog") if k in witness]+witness.get("leaves",[])
+    witness=e.get("selectorWitness",{});return [witness[k] for k in ("field","dialog","headerOwner","historyPeer") if k in witness]+witness.get("leaves",[])
 def process_roster(events,win):
     app=win["pid"];group=int(os.environ["GE_UI_PGID"]);need(os.getpgid(app)==group==app,"app is not exact kernel process-group leader")
     pids={n["pid"] for e in events for n in [e["node"],*witness_nodes(e)]}|{app};result=[]
@@ -429,7 +481,7 @@ def validate_events(root,proof,events,rows,win,processes,date,shot):
         elif label.startswith("branch-header:"):
             _,owner,expected=label.split(":",2);names={expected}
             if expected.startswith("detached @ "):names.add(expected+" detached")
-            need(owner in (OWNER,CLEAN) and raw_button(n) and raw_ancestry(n,"scroll pane",owner) and normalize(n["name"]) in names,"wrong exact owner branch header")
+            need(owner in (OWNER,CLEAN) and set(e.get("selectorWitness",{}))=={"headerOwner"} and header_pair(n,e["selectorWitness"]["headerOwner"],expected,owner),"wrong exact owner branch header")
         elif label.startswith("branch-filter"):
             tag,target=label.split(":",1);a=n["attrs"]
             need(target in ("main",SAME,OVERLAP) and n["role"] in ("entry","text") and a.get("placeholder-text")=="Filter branches" and a.get("tag")=="input" and a.get("computed-role")=="textbox" and a.get("toolkit")=="WebKitGTK" and all(n["states"].get(k) is True for k in ("EDITABLE","ENABLED","SENSITIVE")) and any(x[0]=="dialog" for x in n["ancestry"]),"wrong exact branch filter identity")
@@ -454,10 +506,11 @@ def validate_events(root,proof,events,rows,win,processes,date,shot):
             else:need(raw_button(n) and clicks==["nativeClick"],"wrong exact confirm action")
         elif label in ("history-row:"+proof["betaParent"][:7],"history-context:"+proof["betaParent"][:7]):
             validate_history_witness(e,CLEAN,"fixture tracked baseline",proof["betaParent"],date)
-        elif label=="Repository tools":
-            need(raw_button(n) and n["name"]==label and raw_ancestry(n,"scroll pane",CLEAN),"wrong exact clean repository tools owner")
-        elif label in ("View history","Checkout commit"):
-            need(n["name"]==label and n["role"] in ("menu item","menu item checkbox","check menu item") and raw_ancestry(n,"menu","Repository tools" if label=="View history" else ""),"wrong source-bound menu action")
+        elif label in ("history-tab:"+CLEAN,"history-tab-selected:"+CLEAN):
+            selected=label.startswith("history-tab-selected:")
+            need(set(e.get("selectorWitness",{}))=={"historyPeer"} and tab_pair(n,e["selectorWitness"]["historyPeer"],CLEAN,selected) and clicks==([] if selected else ["nativeClick"]),"wrong exact owned history tab transition")
+        elif label=="Checkout commit":
+            need(n["name"]==label and n["role"] in ("menu item","menu item checkbox","check menu item") and raw_ancestry(n,"menu",""),"wrong source-bound menu action")
         elif label=="detached-prompt:"+proof["betaParent"][:7]:
             title="Check out commit "+proof["betaParent"][:7]+"?"
             body="Your files move to that commit and HEAD detaches, so you won't be on a branch. Switching back to a branch returns everything to normal, and commits you make while detached need a new branch to keep them."
@@ -489,7 +542,7 @@ def validate_events(root,proof,events,rows,win,processes,date,shot):
       "stash-prompt":branch(OWNER,"main",SAME),"stash-reapply-selected":[("stash-reapply-unchecked","read"),("stash-reapply-toggle","nativeClick"),("stash-reapply-checked","read")],
       "stash-reapply":[btn(DIALOG,"Stash and switch"),*header(OWNER,SAME)],
       "stash-return-prompt":branch(OWNER,SAME,"main"),"stash-return":[btn(DIALOG,"Bring changes"),*header(OWNER,"main")],
-      "detached-cancel-prompt":[*open_repo(CLEAN),selected(CLEAN),("Repository tools","nativeClick"),("View history","nativeClick"),*hist()],
+      "detached-cancel-prompt":[*open_repo(CLEAN),selected(CLEAN),("history-tab:"+CLEAN,"nativeClick"),("history-tab-selected:"+CLEAN,"read"),*hist()],
       "detached-cancel":[btn(title,"Cancel"),*header(CLEAN,"main")],
       "detached-confirm-prompt":hist(),"detached":[btn(title,"Check out commit"),*header(CLEAN,"detached @ "+short)],
       "return-main":[*branch(CLEAN,"detached @ "+short,"main",False),*header(CLEAN,"main")]}
