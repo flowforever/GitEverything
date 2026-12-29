@@ -1,6 +1,6 @@
 # Exact no-build Mac signed index-only auth recovery. Never merge into master.
 name: NON-ADMISSION signed production package pilot
-run-name: NON-ADMISSION signed Mac index auth recovery (${{ inputs.profile }})
+run-name: NON-ADMISSION signed Mac locator qualification (${{ inputs.profile }})
 on:
   workflow_dispatch:
     inputs:
@@ -17,8 +17,8 @@ concurrency:
   cancel-in-progress: false
 jobs:
   signed-pilot-scope:
-    if: github.repository == 'flowforever/GitEverything' && github.repository_id == '1460836179' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/test/e2e-signed-macos-index-auth-recovery' && inputs.profile == 'daily'
-    name: NON-ADMISSION exact Mac index auth recovery scope
+    if: github.repository == 'flowforever/GitEverything' && github.repository_id == '1460836179' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/test/e2e-signed-macos-locator-qualification' && inputs.profile == 'daily'
+    name: NON-ADMISSION exact Mac locator qualification scope
     runs-on: ubuntu-24.04
     timeout-minutes: 8
     steps:
@@ -30,26 +30,32 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
-      - name: Exact reviewed single scenario no-build scope
+      - name: Exact reviewed two-scene no-build qualification scope
         run: |
-          echo "908b77fb2f0168fe6bc465ae9dbf13dd00fa591948001db6515fd68eed60be0d  scripts/e2e-signed-macos-index-auth-scope.py" | shasum -a 256 -c -
-          python -B scripts/e2e-signed-macos-index-auth-scope.py
+          echo "d54886a5765bfdcb9e14c499ade2b59641e0120eccb4cce91f01b988dc03c9b5  scripts/e2e-signed-macos-locator-qualification-scope.py" | shasum -a 256 -c -
+          python -B scripts/e2e-signed-macos-locator-qualification-scope.py
       - name: Pinned signature verifier only
         run: 'python -m pip install --no-cache-dir --only-binary=:all: cryptography==50.0.0'
-      - name: Exact offline auth and index receipt guards
+      - name: Exact offline qualification source and fixture guards
         run: |
-          python -B scripts/e2e-signed-macos-index-auth-scope.test.py
-          python -B scripts/e2e-signed-macos-index-proof.test.py Test.test_real_local_git_oracle_and_negative_exactness Test.test_native_driver_exact_scope_no_action_retry Test.test_synthetic_native_receipt_schema_and_denials Test.test_diagnostic_census_owned_categorical_and_no_action Test.test_scope_only_exact_paths
+          python -B scripts/e2e-signed-macos-locator-qualification-scope.test.py
+          python -B scripts/e2e-signed-macos-git-sync-fixture.test.py Tests.test_complete_synthetic_git_phase_oracle Tests.test_exact_darwin_init_default_only_and_categorical_unknown
+          python -B scripts/e2e-signed-macos-worktree-fixture.test.py Tests.test_same_branch_distinct_exact_common_and_links
   signed-package-consumer:
-    name: NON-ADMISSION released package (macos / core-git-index-commit)
+    name: NON-ADMISSION released Mac locator qualification (${{ matrix.scenario }})
     needs: [signed-pilot-scope]
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        scenario: [core-git-local-sync, core-worktree-repo]
     runs-on: macos-26-intel
     timeout-minutes: 35
     permissions:
       contents: read
       actions: read
     env:
-      GE_MAC_MATRIX_SCENARIO: core-git-index-commit
+      GE_MAC_MATRIX_SCENARIO: ${{ matrix.scenario }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -62,10 +68,10 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
-      - name: Exact reviewed single scenario no-build scope
+      - name: Exact reviewed two-scene no-build qualification scope
         run: |
-          echo "908b77fb2f0168fe6bc465ae9dbf13dd00fa591948001db6515fd68eed60be0d  scripts/e2e-signed-macos-index-auth-scope.py" | shasum -a 256 -c -
-          python -B scripts/e2e-signed-macos-index-auth-scope.py
+          echo "d54886a5765bfdcb9e14c499ade2b59641e0120eccb4cce91f01b988dc03c9b5  scripts/e2e-signed-macos-locator-qualification-scope.py" | shasum -a 256 -c -
+          python -B scripts/e2e-signed-macos-locator-qualification-scope.py
       - name: Prepare fresh private package and evidence paths
         run: |
           echo "GE_PACKAGED_DIR=$RUNNER_TEMP/ge-packaged-input" >> "$GITHUB_ENV"
@@ -77,16 +83,24 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python -B scripts/e2e-packaged-pilot-artifacts.py download-prior macos
-      - name: Actual released Mac native Stage Unstage Commit on exact copied signed bundle
+      - name: Actual released Mac Sync read-only Tools census
+        if: matrix.scenario == 'core-git-local-sync'
         env:
           GE_SIGNED_NATIVE_UI: core-open-restart
-          GE_MAC_INDEX_ONLY: "1"
-          GE_MAC_INDEX_ACTION_ONLY: "1"
-        run: python -B scripts/e2e-packaged-macos-index-commit.py
+          GE_MAC_SYNC_ONLY: "1"
+          GE_MAC_LOCATOR_QUALIFICATION: "1"
+        run: python -B scripts/e2e-packaged-macos-local-sync.py
+      - name: Actual released Mac Worktree read-only list census
+        if: matrix.scenario == 'core-worktree-repo'
+        env:
+          GE_SIGNED_NATIVE_UI: core-open-restart
+          GE_MAC_WORKTREE_ONLY: "1"
+          GE_MAC_LOCATOR_QUALIFICATION: "1"
+        run: python -B scripts/e2e-packaged-macos-worktree.py
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
-          name: nonadmission-signed-package-ui-${{ github.run_id }}-attempt-${{ github.run_attempt }}-macos-core-git-index-commit
+          name: nonadmission-signed-package-ui-${{ github.run_id }}-attempt-${{ github.run_attempt }}-macos-qualification-${{ matrix.scenario }}
           path: ${{ env.GE_E2E_OUTPUT_DIR }}
           if-no-files-found: error
           retention-days: 14

@@ -28,10 +28,10 @@ func canonical(_ path: String) -> String {
 let env = ProcessInfo.processInfo.environment
 let matrixFlags=["core-git-index-commit":"GE_MAC_INDEX_ONLY","core-git-local-sync":"GE_MAC_SYNC_ONLY","core-worktree-repo":"GE_MAC_WORKTREE_ONLY","core-mr-review-diff":"GE_MAC_MR_ONLY","core-agent-session":"GE_MAC_AGENT_ONLY"]
 guard let matrixLane=env["GE_MAC_MATRIX_SCENARIO"],let matrixFlag=matrixFlags[matrixLane] else{need(false,"exact grouped Mac scenario missing");exit(1)}
-need(matrixLane=="core-git-index-commit" && env["GITHUB_REF"]=="refs/heads/test/e2e-signed-macos-index-auth-recovery" &&
+need(["core-git-local-sync","core-worktree-repo"].contains(matrixLane) && env["GITHUB_REF"]=="refs/heads/test/e2e-signed-macos-locator-qualification" &&
      matrixFlags.values.allSatisfy{env[$0]==($0==matrixFlag ? "1":nil)} &&
      (matrixLane=="core-git-index-commit" ? env["GE_MAC_INDEX_ACTION_ONLY"]=="1":env["GE_MAC_INDEX_ACTION_ONLY"]==nil) &&
-     env["GE_MAC_INDEX_CENSUS_ONLY"]==nil,"wrong exact grouped Mac helper lane/flag")
+     env["GE_MAC_INDEX_CENSUS_ONLY"]==nil && env["GE_MAC_LOCATOR_QUALIFICATION"]=="1","wrong exact grouped Mac helper lane/flag")
 
 need(env["GITHUB_ACTIONS"] == "true" && env["RUNNER_ENVIRONMENT"] == "github-hosted" &&
      env["RUNNER_OS"] == "macOS" && env["GE_SIGNED_NATIVE_UI"] == "core-open-restart",
@@ -295,13 +295,10 @@ func actualReady(_ rect: CGRect) -> [String: Any] {
 let args = CommandLine.arguments
 need(args.count == 2 || args.count == 3, "wrong operation arity")
 let operation = args[1]
-let matrixCommon:Set<String> = ["restart-process","window","ready","quit","retired","restart-repositories","restart-grid","restart-selected"]
+let matrixCommon:Set<String> = ["restart-process","window","ready","quit","retired","restart-repositories"]
 let matrixOperations:[String:Set<String>] = [
-    "core-git-index-commit":["index-census","index-scope","index-stage","index-unstage","index-disclose","index-title","index-commit"],
-    "core-git-local-sync":["sync-fetch","sync-pull","sync-tools","sync-push","sync-offer","sync-cancel"],
-    "core-worktree-repo":["wt-manage","wt-all","wt-open-alpha","wt-open-beta","wt-selected-alpha","wt-selected-beta"],
-    "core-mr-review-diff":["mr-repo-pulls","mr-open-row","mr-changes","mr-file","mr-review","mr-selected","mr-read-diff","mr-read-review"],
-    "core-agent-session":["agent-tools","agent-menu","agent-delegate","agent-first","agent-next","agent-send","agent-stop","agent-first-result","agent-next-result"]
+    "core-git-local-sync":["restart-grid","restart-selected","qual-sync-tools"],
+    "core-worktree-repo":["wt-manage","qual-worktree-list"]
 ]
 need(matrixCommon.contains(operation) || matrixOperations[matrixLane]?.contains(operation)==true,"operation outside exact grouped native scenario")
 
@@ -917,6 +914,89 @@ if env["GE_SIGNED_NATIVE_UI"] == "core-open-restart" {
         if indexNavigation{receipt["repositoryNavigation"]=repositoryNavigation}
         coreEmit(receipt);exit(0)
     }
+    if operation=="qual-sync-tools" || operation=="qual-worktree-list" {
+        need(env["GE_MAC_LOCATOR_QUALIFICATION"]=="1" && env["GE_MAC_RESTART_LOCATE_ONLY"]=="1","exact read-only qualification required")
+        let sync=operation=="qual-sync-tools"
+        need((sync && matrixLane=="core-git-local-sync") || (!sync && matrixLane=="core-worktree-repo"),"wrong qualification lane")
+        let rect=ensureForeground(),ax=AXUIElementCreateApplication(pid)
+        let scan=walkOwnedAX(ax,rect),rows=scan.rows
+        let selectedId=sync ? tabId : "work-tab-all-worktrees"
+        let tabs=rows.filter{claimsId($0.item,selectedId)}
+        need(tabs.count==1 && matchesId(tabs[0].item,selectedId) && ["AXRadioButton","AXTab","AXTabButton"].contains(nodeRole(tabs[0].item)) && positive(tabs[0].item) && actualSelected(tabs[0].item),"exact selected qualification tab absent")
+        guard let tb=bounds(tabs[0].item),rect.contains(tb) else{need(false,"qualification tab bounds");exit(1)}
+        let ownerLabel=sync ? "FixtureRepo":"All worktrees"
+        let ownerSubrole=sync ? "AXTabPanel":"AXLandmarkRegion"
+        let namedAttrs=[kAXTitleAttribute as String,kAXDescriptionAttribute as String,kAXHelpAttribute as String,kAXValueAttribute as String]
+        let categories:[String:String]=[
+            "Repository tools":"repository-tools","Tools":"tools-visible","Push in progress":"push-in-progress","Sync":"sync-group",
+            "FixtureRepo":"fixture-alpha","FixtureBeta":"fixture-beta","All worktrees":"all-worktrees","Open worktree":"open-worktree","Remove":"remove-forbidden",
+            "FixtureWorktree":"fixture-branch","Linked":"linked","Worktrees":"worktrees-tab",
+            root:"fixture-root",root+"/FixtureLinkedAlpha":"linked-alpha-full",root+"/FixtureLinkedBeta":"linked-beta-full",
+            "/FixtureLinkedAlpha":"linked-alpha-tail","/FixtureLinkedBeta":"linked-beta-tail"
+        ]
+        func owned(_ item:AXUIElement) {
+            var owner:pid_t=0
+            need(AXUIElementGetPid(item,&owner) == .success && owner==pid,"qualification node owner changed")
+        }
+        func category(_ item:AXUIElement)->[String:String] {
+            owned(item)
+            var result=[String:String]()
+            for key in namedAttrs {
+                if let value=attr(item,key) as? String {
+                    result[key]=categories[value] ?? (value.isEmpty ? "empty":"other")
+                } else {result[key]="absent-or-nonstring"}
+            }
+            return result
+        }
+        let knownRoles:Set<String>=["","other","AXUnknown","AXWindow","AXGroup","AXScrollArea","AXWebArea","AXTabGroup","AXRadioButton","AXTab","AXTabButton","AXButton","AXMenuButton","AXPopUpButton","AXMenuItem","AXList","AXComboBox","AXDisclosureTriangle","AXStaticText","AXHeading","AXTextField","AXTextArea","AXSearchField","AXCheckBox","AXLink","AXImage","AXMenu","AXMenuBar","AXScrollBar","AXTable","AXRow","AXCell","AXColumn","AXOutline","AXToolbar","AXSplitter","AXSplitGroup","AXDialog","AXLandmarkRegion","AXTabPanel","AXListItem","AXLandmarkNavigation","AXLandmarkMain","AXLandmarkComplementary","AXLandmarkSearch","AXLandmarkBanner","AXLandmarkContentInfo","AXLandmarkForm","AXApplication","AXDocument","AXLayoutArea","AXLayoutItem","AXSeparator","AXProgressIndicator","AXIncrementor","AXValueIndicator","AXSlider","AXDescriptionList","AXTerm","AXDefinition","AXSwitch","AXToggle"]
+        func safeRole(_ value:String)->String {knownRoles.contains(value) ? value : "other"}
+        let sections=rows.filter{ row in
+            owned(row.item)
+            let values=[kAXTitleAttribute,kAXDescriptionAttribute,kAXValueAttribute].compactMap{attr(row.item,$0 as String) as? String}
+            return nodeRole(row.item)=="AXGroup" && attr(row.item,kAXSubroleAttribute as String) as? String==ownerSubrole && values.contains(ownerLabel)
+        }
+        need(sections.count==1,"unique exact qualification owner unavailable")
+        let section=sections[0].item
+        guard let sb=bounds(section),rect.contains(sb) else{need(false,"qualification owner bounds");exit(1)}
+        let descendants=rows.filter{$0.ancestors.contains(where:{CFEqual($0,section)})}
+        need(descendants.count<=768,"bounded qualification owner census exceeded")
+        func node(_ item:AXUIElement)->[String:Any] {
+            owned(item)
+            guard let slot=rows.firstIndex(where:{CFEqual($0.item,item)}) else{need(false,"qualification node not in scan");exit(1)}
+            let r=bounds(item)
+            var box=[Double](),contained=false,ownerContained=false
+            if let rr=r,[rr.minX,rr.minY,rr.maxX,rr.maxY].allSatisfy({$0.isFinite}),rr.minX<rr.maxX,rr.minY<rr.maxY {
+                box=[Double(rr.minX),Double(rr.minY),Double(rr.maxX),Double(rr.maxY)]
+                contained=rect.contains(rr);ownerContained=sb.contains(rr)
+            }
+            var actions:CFArray?
+            let status=AXUIElementCopyActionNames(item,&actions)
+            let names=actions as? [String] ?? []
+            let enabled=attr(item,kAXEnabledAttribute as String) as? Bool
+            let expanded=attr(item,kAXExpandedAttribute as String) as? Bool
+            return ["slot":slot,"pid":pid,"role":safeRole(nodeRole(item)),"subrole":safeRole(attr(item,kAXSubroleAttribute as String) as? String ?? ""),"labels":category(item),"bounds":box,"contained":contained,"ownerContained":ownerContained,"enabled":enabled.map{$0 ? "yes":"no"} ?? "unsupported","expanded":expanded.map{$0 ? "yes":"no"} ?? "unsupported","pressAvailable":status == .success && names.contains(kAXPressAction as String),"showMenuAvailable":status == .success && names.contains(kAXShowMenuAction as String),"actionStatus":Int(status.rawValue)]
+        }
+        var candidates=[[String:Any]]()
+        var roles=[String:Int]()
+        for row in descendants {
+            owned(row.item)
+            let role=safeRole(nodeRole(row.item));roles[role,default:0]+=1
+            let labels=Set(category(row.item).values)
+            let known=labels.subtracting(["empty","other","absent-or-nonstring"])
+            // Complete structural role census; detailed paths for every
+            // source-relevant semantic node and button/list projection.
+            let structural=["AXButton","AXMenuButton","AXPopUpButton","AXMenuItem","AXList","AXComboBox","AXDisclosureTriangle"].contains(role)
+            var names:CFArray?
+            let actionStatus=AXUIElementCopyActionNames(row.item,&names)
+            let actionNames=names as? [String] ?? []
+            let actionable=actionStatus == .success && (actionNames.contains(kAXPressAction as String) || actionNames.contains(kAXShowMenuAction as String))
+            if known.isEmpty && !structural && !actionable {continue}
+            need(candidates.count<128 && row.ancestors.count<32,"bounded qualification path census exceeded")
+            candidates.append(["path":(row.ancestors+[row.item]).map{node($0)}])
+        }
+        need(ensureForeground()==rect,"qualification foreground changed")
+        coreEmit(["schema":"macos-locator-qualification-v1","operation":operation,"pid":pid,"window":expected,"windowBounds":[rect.minX,rect.minY,rect.maxX,rect.maxY],"tab":["id":selectedId,"selected":true,"role":nodeRole(tabs[0].item),"bounds":[tb.minX,tb.minY,tb.maxX,tb.maxY]],"owner":node(section),"ownedDescendants":descendants.count,"roleCounts":roles,"candidates":candidates,"foreignContentTraversed":false,"locatorOnly":true,"noAction":true,"baselineAdmission":false,"caseAdmitted":false]);exit(0)
+    }
     // Dedicated signed Git index/commit fixture only. No general action API.
     // Labels and ancestry are pinned to frozen ChangesPanel/CommitBox.
     if operation.hasPrefix("sync-") {
@@ -978,7 +1058,7 @@ if env["GE_SIGNED_NATIVE_UI"] == "core-open-restart" {
         coreEmit(["pid":pid,"window":expected,"operation":operation,"control":witness,"once":true,"globalInputPosted":false]);exit(0)
     }
     if operation.hasPrefix("wt-") {
-        need(env["GE_MAC_WORKTREE_ONLY"]=="1" && env["GITHUB_REF"]=="refs/heads/test/e2e-signed-macos-core-matrix" && env["GE_MAC_INDEX_ACTION_ONLY"]==nil,"exact dedicated signed Mac Worktree lane only")
+        need(env["GE_MAC_WORKTREE_ONLY"]=="1" && env["GITHUB_REF"]=="refs/heads/test/e2e-signed-macos-locator-qualification" && env["GE_MAC_INDEX_ACTION_ONLY"]==nil,"exact dedicated signed Mac Worktree lane only")
         let rect=ensureForeground(),ax=AXUIElementCreateApplication(pid)
         func names(_ item:AXUIElement)->Set<String>{Set([kAXTitleAttribute,kAXDescriptionAttribute,kAXValueAttribute].compactMap{attr(item,$0 as String) as? String})}
         func sub(_ item:AXUIElement)->String{attr(item,kAXSubroleAttribute as String) as? String ?? ""}

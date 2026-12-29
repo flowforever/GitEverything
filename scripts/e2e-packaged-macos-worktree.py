@@ -9,8 +9,9 @@ common=load("common","e2e-packaged-macos-open-restart.py")
 b=common.b;mac=common.macproof
 verify=load("worktreefixture","e2e-signed-macos-worktree-fixture.py")
 require=b.require
+qualification=load("qualification","e2e-signed-macos-locator-qualification-scope.py")
 def run():
-    require(sys.argv[1:]==[] and os.environ.get("GE_MAC_WORKTREE_ONLY")=="1" and os.environ.get("GITHUB_REF")=="refs/heads/test/e2e-signed-macos-core-matrix" and os.environ.get("GE_MAC_INDEX_ONLY") is None and os.environ.get("GE_MAC_INDEX_ACTION_ONLY") is None,"dedicated signed Mac Worktree only")
+    require(sys.argv[1:]==[] and os.environ.get("GE_MAC_WORKTREE_ONLY")=="1" and os.environ.get("GITHUB_REF")=="refs/heads/test/e2e-signed-macos-locator-qualification" and os.environ.get("GE_MAC_LOCATOR_QUALIFICATION")=="1" and os.environ.get("GE_MAC_INDEX_ONLY") is None and os.environ.get("GE_MAC_INDEX_ACTION_ONLY") is None,"dedicated signed Mac Worktree only")
     temp,source,out=b.environment(os.environ,"core-open-restart")
     b.subprocess_run([sys.executable,"-B","scripts/e2e-packaged-external-native-proof.py","macos"],timeout=90)
     proof=json.loads((out/"native-ui-package-proof.json").read_bytes());asset=b.exact_payload(source,proof)
@@ -54,7 +55,17 @@ def run():
         require(info["CFBundleShortVersionString"]==b.VERSION and info["CFBundleExecutable"]==binary.name and info["CFBundleIdentifier"]==b.BUNDLE_ID,"wrong signed bundle metadata")
         b.subprocess_run(["codesign","--verify","--deep","--strict","--verbose=2",bundle],timeout=90,output=out/"wt-codesign.log")
         exe_sha=b.digest(binary);b.emit(out,"wt-copied-package.json",{**mounted,"nativeCodeSignVerified":True,"exactExecutableSha256":exe_sha,"version":b.VERSION,"bundle":str(bundle)})
-        b.subprocess_run(["swiftc","-D","GE_KERNEL_IDENTITY","-import-objc-header","test/e2e/packaged/signed-macos-diagnostic-identity.h","test/e2e/packaged/signed-macos-normal-quit.swift","-o",helper],timeout=120,output=out/"wt-helper-build.log")
+        compiler=shutil.which("swiftc");require(compiler and P(compiler).is_absolute(),"exact hosted compiler unavailable")
+        compiler_path=P(compiler);compiler_image=compiler_path.resolve(strict=True)
+        require(compiler_image.is_file() and os.access(compiler_path,os.X_OK),"exact hosted compiler unavailable")
+        compiler_sha=b.digest(compiler_image)
+        header=P("test/e2e/packaged/signed-macos-diagnostic-identity.h");swift=P("test/e2e/packaged/signed-macos-normal-quit.swift")
+        inputs={str(p):b.digest(p) for p in (header,swift)}
+        version=b.subprocess_run([compiler_path,"--version"],timeout=20).stdout
+        require(0<len(version)<=2048 and b"Apple Swift version" in version,"unexpected hosted Swift compiler")
+        b.subprocess_run([compiler_path,"-D","GE_KERNEL_IDENTITY","-import-objc-header",header,swift,"-o",helper],timeout=120,output=out/"wt-helper-build.log")
+        require(compiler_path.resolve(strict=True)==compiler_image and b.digest(compiler_image)==compiler_sha and inputs=={str(p):b.digest(p) for p in (header,swift)},"observer compile inputs changed")
+        b.emit(out,"wt-observer-compile.json",{"compilerVersionSha256":hashlib.sha256(version).hexdigest(),"compilerImageSha256":compiler_sha,"inputs":inputs,"observerSha256":b.digest(helper),"appBuild":False,"baselineAdmission":False})
         env["GE_MAC_DIAGNOSTIC_PARENT_PID"]=str(os.getpid())
         with (out/"wt-app.log").open("xb") as log:
             app=subprocess.Popen([str(binary)],env=env,stdin=subprocess.DEVNULL,stdout=log,stderr=subprocess.STDOUT)
@@ -82,7 +93,7 @@ def run():
             le=dict(env);le["GE_MAC_RESTART_LOCATE_ONLY"]="1"
             return common.wait(lambda:observe(op,le),f"exact native locator unavailable {op}",timeout=timeout)
         def action(op,phase,loc=None):
-            require(op in ("restart-repositories","wt-manage","wt-all","wt-open-alpha","wt-open-beta"),"exact Worktree action only")
+            require(op in ("restart-repositories","wt-manage"),"exact Worktree action only")
             loc=loc if loc is not None else locate(op)
             require(loc["locatorOnly"] is True and loc["operation"]==op,"wrong exact locator receipt")
             b.emit(out,"wt-"+phase+"-locator.json",loc)
@@ -107,14 +118,15 @@ def run():
             return {**shot,"pid":app.pid,"window":window["window"],"kernelIdentity":identity}
         action("restart-repositories","repositories")
         action("wt-manage","manage")
-        for phase in ("alpha","beta"):
-            if phase=="beta":action("wt-all","all")
-            require(state()==baseline,"Git changed before exact linked open")
-            action("wt-open-"+phase,phase)
-            row=common.wait(lambda:select(phase),"exact linked checkout unavailable",timeout=30)
-            require(state()==baseline and registration()==reg,"linked open changed Git or registered roots")
-            b.emit(out,"wt-"+phase+"-selected.json",{"selected":row,"screenshot":screenshot(phase,row),"git":baseline})
-        after=state();require(after==baseline,"final Git changed")
+        require(state()==baseline and registration()==reg,"worktree setup changed")
+        diagnostic=dict(env);diagnostic["GE_MAC_RESTART_LOCATE_ONLY"]="1"
+        first=qualification.verify_census(observe("qual-worktree-list",diagnostic),"qual-worktree-list",identity,window,"work-tab-all-worktrees")
+        b.emit(out,"wt-qualification-first.json",first)
+        time.sleep(0.5)
+        second=qualification.verify_census(observe("qual-worktree-list",diagnostic),"qual-worktree-list",identity,window,"work-tab-all-worktrees")
+        b.emit(out,"wt-qualification-second.json",second)
+        require(first==second and first["noAction"] is True and first["locatorOnly"] is True and first["baselineAdmission"] is False,"native census changed or no-action proof absent")
+        after=state();require(after==baseline and registration()==reg,"qualification changed Git/registration")
         live();request=b.observe(helper,env,"quit",str(window["window"]))
         require(k(request)==identity and request["pid"]==app.pid and request["window"]==window["window"],"exact Quit identity changed")
         status=app.wait(timeout=30)
@@ -128,8 +140,7 @@ def run():
         require(b.exact_absent(root) and b.exact_absent(real_profile),"owned fixture not removed or real profile touched")
         b.no_existing_app(home);b.exact_payload(source,proof)
         b.emit(out,"wt-cleanup.json",{"fixtureRemoved":True,"profileRemoved":True,"bundleOrInstallRemoved":True,"noFixtureAppRunning":True,"forcedCleanup":False,"realProfileAbsent":True,"signedAssetUnchanged":True,"baselineAdmission":False})
-        b.emit(out,"signed-macos-worktree-subcheck.json",verify.verify_receipts(out))
-        b.emit(out,"external-ui-report.json",{"platform":"macos","version":b.VERSION,"sourceSha":os.environ["GITHUB_SHA"],"run":os.environ["GITHUB_RUN_ID"],"outcome":"subchecks-passed","checks":[{"caseId":"GE-WT-001","check":"actual signed Mac same-named linked worktree exact owner and checkout","result":"observed-passed-subcheck","caseAdmitted":False}],"baselineAdmission":False})
+        b.emit(out,"locator-qualification-result.json",{"platform":"macos","scenario":"core-worktree-repo","outcome":"qualification-observed","caseAdmitted":False,"baselineAdmission":False,"targetAction":False})
         success=True
     finally:
         blocked=False

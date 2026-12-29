@@ -9,8 +9,9 @@ common=load("common","e2e-packaged-macos-open-restart.py")
 b=common.b;mac=common.macproof
 verify=load("syncfixture","e2e-signed-macos-git-sync-fixture.py")
 require=b.require
+qualification=load("qualification","e2e-signed-macos-locator-qualification-scope.py")
 def run():
-    require(sys.argv[1:]==[] and os.environ.get("GE_MAC_SYNC_ONLY")=="1" and os.environ.get("GITHUB_REF")=="refs/heads/test/e2e-signed-macos-core-matrix" and os.environ.get("GE_MAC_INDEX_ONLY") is None and os.environ.get("GE_MAC_INDEX_ACTION_ONLY") is None,"dedicated signed Mac sync only")
+    require(sys.argv[1:]==[] and os.environ.get("GE_MAC_SYNC_ONLY")=="1" and os.environ.get("GITHUB_REF")=="refs/heads/test/e2e-signed-macos-locator-qualification" and os.environ.get("GE_MAC_LOCATOR_QUALIFICATION")=="1" and os.environ.get("GE_MAC_INDEX_ONLY") is None and os.environ.get("GE_MAC_INDEX_ACTION_ONLY") is None,"dedicated signed Mac sync only")
     temp,source,out=b.environment(os.environ,"core-open-restart")
     b.subprocess_run([sys.executable,"-B","scripts/e2e-packaged-external-native-proof.py","macos"],timeout=90)
     proof=json.loads((out/"native-ui-package-proof.json").read_bytes());asset=b.exact_payload(source,proof)
@@ -43,6 +44,14 @@ def run():
         require(git_read("status","--porcelain=v1","--untracked-files=all")==b"" and git_read("show","HEAD:"+verify.FILE)==verify.BASE,"synthetic initial clean state missing")
         baseline=verify.setup(root)
         b.emit(out,"sync-baseline.json",baseline)
+        incoming=verify.seed(root,"incoming",baseline)
+        verify.git(repo,"fetch","origin")
+        fetched=verify.snapshot(root);verify.phase_verify("fetched",incoming,fetched)
+        verify.git(repo,"merge","--ff-only","origin/main")
+        pulled=verify.snapshot(root);verify.phase_verify("pulled",fetched,pulled)
+        outgoing=verify.seed(root,"outgoing",pulled)
+        b.emit(out,"sync-diagnostic-setup.json",{"setupOnly":True,"nativeFetchPullRepeated":False,"baselineAdmission":False,"git":outgoing})
+
         (profile/"settings.json").write_text(json.dumps({"settings":{"recentRepos":[{"name":"FixtureRepo","path":str(repo),"lastOpenedAt":"2000-01-01T00:00:00.000Z"}],"analyticsEnabled":False,"recordReplay":False,"seenAnalyticsNotice":True,"autoCheckUpdates":False,"autoFetch":False,"closeToTray":False,"theme":"light","uiLanguage":"en"}}),encoding="utf8")
         require(common.registration(profile,repo,required=True)==str(repo),"wrong isolated fixture registration")
         mounted=b.attach_mount(asset,mount);b.ensure_owned_directory(mount/"GitEverything.app")
@@ -52,7 +61,17 @@ def run():
         require(info["CFBundleShortVersionString"]==b.VERSION and info["CFBundleExecutable"]==binary.name and info["CFBundleIdentifier"]==b.BUNDLE_ID,"wrong signed bundle metadata")
         b.subprocess_run(["codesign","--verify","--deep","--strict","--verbose=2",bundle],timeout=90,output=out/"sync-codesign.log")
         exe_sha=b.digest(binary);b.emit(out,"sync-copied-package.json",{**mounted,"nativeCodeSignVerified":True,"exactExecutableSha256":exe_sha,"version":b.VERSION,"bundle":str(bundle)})
-        b.subprocess_run(["swiftc","-D","GE_KERNEL_IDENTITY","-import-objc-header","test/e2e/packaged/signed-macos-diagnostic-identity.h","test/e2e/packaged/signed-macos-normal-quit.swift","-o",helper],timeout=120,output=out/"sync-helper-build.log")
+        compiler=shutil.which("swiftc");require(compiler and P(compiler).is_absolute(),"exact hosted compiler unavailable")
+        compiler_path=P(compiler);compiler_image=compiler_path.resolve(strict=True)
+        require(compiler_image.is_file() and os.access(compiler_path,os.X_OK),"exact hosted compiler unavailable")
+        compiler_sha=b.digest(compiler_image)
+        header=P("test/e2e/packaged/signed-macos-diagnostic-identity.h");swift=P("test/e2e/packaged/signed-macos-normal-quit.swift")
+        inputs={str(p):b.digest(p) for p in (header,swift)}
+        version=b.subprocess_run([compiler_path,"--version"],timeout=20).stdout
+        require(0<len(version)<=2048 and b"Apple Swift version" in version,"unexpected hosted Swift compiler")
+        b.subprocess_run([compiler_path,"-D","GE_KERNEL_IDENTITY","-import-objc-header",header,swift,"-o",helper],timeout=120,output=out/"sync-helper-build.log")
+        require(compiler_path.resolve(strict=True)==compiler_image and b.digest(compiler_image)==compiler_sha and inputs=={str(p):b.digest(p) for p in (header,swift)},"observer compile inputs changed")
+        b.emit(out,"sync-observer-compile.json",{"compilerVersionSha256":hashlib.sha256(version).hexdigest(),"compilerImageSha256":compiler_sha,"inputs":inputs,"observerSha256":b.digest(helper),"appBuild":False,"baselineAdmission":False})
         env["GE_MAC_DIAGNOSTIC_PARENT_PID"]=str(os.getpid())
         with (out/"sync-app.log").open("xb") as log:
             app=subprocess.Popen([str(binary)],env=env,stdin=subprocess.DEVNULL,stdout=log,stderr=subprocess.STDOUT)
@@ -79,7 +98,7 @@ def run():
             le=dict(env);le["GE_MAC_RESTART_LOCATE_ONLY"]="1"
             return common.wait(lambda:observe(op,le),f"exact native locator unavailable {op}",timeout=timeout)
         def action(op,phase,loc=None):
-            require(op in ("restart-repositories","restart-grid","sync-fetch","sync-pull","sync-tools","sync-push","sync-cancel"),"exact sync action only")
+            require(op in ("restart-repositories","restart-grid"),"exact sync action only")
             loc=loc if loc is not None else locate(op)
             require(loc["locatorOnly"] is True and loc["operation"]==op,"wrong exact locator receipt")
             b.emit(out,"sync-"+phase+"-locator.json",loc)
@@ -102,44 +121,20 @@ def run():
             require(selection()==before,"selected actual checkout changed during screenshot")
             return {**shot,"pid":app.pid,"window":window["window"],"kernelIdentity":identity}
         action("restart-repositories","repositories")
-        require(verify.snapshot(root)==baseline and common.registration(profile,repo,required=True)==str(repo),"clean exact registered fixture changed")
+        require(verify.snapshot(root)==outgoing and common.registration(profile,repo,required=True)==str(repo),"clean exact registered fixture changed")
         action("restart-grid","grid")
         selected=common.wait(selection,"exact selected native fixture checkout unavailable")
         b.emit(out,"sync-ingress.json",{"runtime":runtime,"registered":str(repo),"selected":selected,"screenshot":screenshot("selected"),"baselineAdmission":False})
         def state():return verify.snapshot(root)
-        def seed(phase,before):
-            row=verify.seed(root,phase,before);b.emit(out,"sync-"+phase+".json",row);return row
-        def transition(phase,before):
-            def check():
-                row=state();verify.phase_verify(phase,before,row);return row
-            row=common.wait(check,"exact sync Git transition "+phase,timeout=35);b.emit(out,"sync-"+phase+".json",row);return row
-        selected_history={}
-        def user(op,phase,before,prior=None):
-            require(state()==before and common.registration(profile,repo,required=True)==str(repo),"fixture changed before one-shot native action")
-            if prior is None:
-                selected_history[phase]=selection()
-            else:
-                require(prior in selected_history,"missing exact previous selected popup owner")
-                selected_history[phase]=selected_history[prior]
-            b.emit(out,"sync-"+phase+"-selection.json",{"selected":selected_history[phase],"registered":str(repo),"previousPhase":prior})
-            loc=locate(op);require(state()==before,"Git changed before native control")
-            action(op,phase,loc)
-        incoming=seed("incoming",baseline)
-        user("sync-fetch","fetched",incoming);fetched=transition("fetched",incoming)
-        user("sync-pull","pulled",fetched);pulled=transition("pulled",fetched)
-        outgoing=seed("outgoing",pulled)
-        user("sync-tools","tools",outgoing);require(state()==outgoing,"tools changed Git")
-        user("sync-push","pushed",outgoing,"tools");pushed=transition("pushed",outgoing)
-        conflict=seed("conflict",pushed)
-        user("sync-fetch","conflict-fetched",conflict);protected_state=transition("conflict-fetched",conflict)
-        user("sync-pull","dirty-pull",protected_state)
-        offer=locate("sync-offer");b.emit(out,"sync-dirty-offer.json",offer)
-        require(state()==protected_state,"dirty Pull changed protected Git before consent")
-        user("sync-cancel","cancelled",protected_state,"dirty-pull")
-        after=transition("cancelled",protected_state)
-        common.wait(selection,"exact checkout after Cancel unavailable")
-        b.emit(out,"sync-final-screenshot.json",screenshot("cancelled"))
-        require(state()==after,"post-Cancel screenshot changed Git")
+        require(state()==outgoing,"outgoing setup changed during native navigation")
+        diagnostic=dict(env);diagnostic["GE_MAC_RESTART_LOCATE_ONLY"]="1"
+        first=qualification.verify_census(observe("qual-sync-tools",diagnostic),"qual-sync-tools",identity,window,common.prooflib.ids(str(repo),"macos")["tab"])
+        b.emit(out,"sync-qualification-first.json",first)
+        time.sleep(0.5)
+        second=qualification.verify_census(observe("qual-sync-tools",diagnostic),"qual-sync-tools",identity,window,common.prooflib.ids(str(repo),"macos")["tab"])
+        b.emit(out,"sync-qualification-second.json",second)
+        require(first==second and first["noAction"] is True and first["locatorOnly"] is True and first["baselineAdmission"] is False,"native census changed or no-action proof absent")
+        after=state();require(after==outgoing and common.registration(profile,repo,required=True)==str(repo),"qualification changed Git/registration")
         live();request=b.observe(helper,env,"quit",str(window["window"]))
         require(k(request)==identity and request["pid"]==app.pid and request["window"]==window["window"],"exact Quit identity changed")
         status=app.wait(timeout=30)
@@ -153,8 +148,7 @@ def run():
         require(b.exact_absent(root) and b.exact_absent(real_profile),"owned fixture not removed or real profile touched")
         b.no_existing_app(home);b.exact_payload(source,proof)
         b.emit(out,"sync-cleanup.json",{"fixtureRemoved":True,"profileRemoved":True,"bundleOrInstallRemoved":True,"noFixtureAppRunning":True,"forcedCleanup":False,"realProfileAbsent":True,"signedAssetUnchanged":True,"baselineAdmission":False})
-        b.emit(out,"signed-macos-local-sync-subcheck.json",verify.verify_receipts(out))
-        b.emit(out,"external-ui-report.json",{"platform":"macos","version":b.VERSION,"sourceSha":os.environ["GITHUB_SHA"],"run":os.environ["GITHUB_RUN_ID"],"outcome":"subchecks-passed","checks":[{"caseId":"GE-GIT-002","check":"actual signed Mac file-only local Sync and dirty Cancel","result":"observed-passed-subcheck","caseAdmitted":False}],"baselineAdmission":False})
+        b.emit(out,"locator-qualification-result.json",{"platform":"macos","scenario":"core-git-local-sync","outcome":"qualification-observed","caseAdmitted":False,"baselineAdmission":False,"targetAction":False,"nativeFetchPullRepeated":False})
         success=True
     finally:
         blocked=False

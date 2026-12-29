@@ -152,7 +152,7 @@ def recovery_get(endpoint,opener=None,sleep=time.sleep,env=None):
     # Scoped read-only origin. This dedicated script only authenticates exact
     # old Mac producer or actual current job source, never a different asset.
     env=os.environ if env is None else env
-    require(env.get("GITHUB_REF")==dispatch.REF and env.get("GE_MAC_MATRIX_SCENARIO")=="core-git-index-commit" and env.get("RUNNER_OS")=="macOS","wrong recovery metadata scope")
+    require(env.get("GITHUB_REF")==dispatch.REF and env.get("GE_MAC_MATRIX_SCENARIO") in ("core-git-local-sync","core-worktree-repo") and env.get("RUNNER_OS")=="macOS","wrong recovery metadata scope")
     current=env.get("GITHUB_RUN_ID","");head=env.get("GITHUB_SHA","")
     require(re.fullmatch(r"[1-9][0-9]*",current) is not None and re.fullmatch("[0-9a-f]{40}",head) is not None,"wrong current run/source")
     oldrun=PRIOR_CONTEXT["run"];oldhead=PRIOR_CONTEXT["source"];pin=PRIOR_PINS["macos"]
