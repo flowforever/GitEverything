@@ -1,7 +1,7 @@
 // Exercise the production Tailwind stylesheet and real Base UI portal geometry
 // in Chromium; jsdom cannot detect viewport-height stretching or clipping.
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import {startOwnedChrome,assertPageEndpoint} from "../../scripts/e2e-renderer-chrome-ready.mjs";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { createServer } from "node:http";
 import os from "node:os";
@@ -68,45 +68,14 @@ try {
   });
   const fixture = `http://127.0.0.1:${server.address().port}/test/accessibility-zoom-browser/fixture.html`;
 
-  // The Ubuntu frontend runner has Google Chrome; CHROME_BIN also supports a
-  // locally installed Chromium/headless-shell binary.
-  chrome = spawn(
-    process.env.CHROME_BIN || "google-chrome",
-    [
-      "--headless",
-      "--no-sandbox",
-      "--no-zygote",
-      "--disable-gpu",
-      "--disable-dev-shm-usage",
-      "--no-proxy-server",
-      "--disable-background-networking",
-      "--disable-component-update",
-      "--disable-sync",
-      "--remote-debugging-port=0",
-      `--user-data-dir=${path.join(scratch, "profile")}`,
-      "about:blank",
-    ],
-    { stdio: ["ignore", "ignore", "pipe"] },
-  );
-  let browserError;
-  let stderr = "";
-  chrome.on("error", (error) => {
-    browserError = error;
-  });
-  chrome.stderr.on("data", (chunk) => {
-    stderr = (stderr + chunk).slice(-16384);
-  });
-  const debuggerUrl = await until(() => {
-    if (browserError) throw browserError;
-    if (chrome.exitCode !== null) throw new Error(`Chrome exited: ${stderr}`);
-    return stderr.match(/DevTools listening on (ws:\/\/[^\s]+)/)?.[1];
-  }, "Chrome DevTools");
+  const readiness=await startOwnedChrome(path.join(scratch,"profile"),c=>chrome=c);
+  const {debuggerUrl,port}=readiness;
   const targets = await (
     await fetch(`http://${new URL(debuggerUrl).host}/json/list`)
   ).json();
   const page = targets.find((target) => target.type === "page");
   assert.ok(page, "Chrome did not start a test page");
-  socket = new WebSocket(page.webSocketDebuggerUrl);
+  socket = new WebSocket(assertPageEndpoint(page.webSocketDebuggerUrl,port));
   await new Promise((resolve, reject) => {
     socket.addEventListener("open", resolve, { once: true });
     socket.addEventListener("error", reject, { once: true });

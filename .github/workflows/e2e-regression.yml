@@ -12,7 +12,7 @@ on:
 permissions:
   contents: read
 env:
-  GE_RENDERER_RUNNER_SHA: "54fc57ba071ebe2a383bce9215a7973f2c1c2fbed20aeb6bfd84981ad681c6f6"
+  GE_RENDERER_RUNNER_SHA: "ed33b63794ef3fad9a3ef077834ae0da3cc480566756f30d1f4005e9dee190c9"
 concurrency:
   group: renderer-closure-group-${{ github.ref }}
   cancel-in-progress: false
@@ -38,7 +38,7 @@ jobs:
         run: |
           set -euo pipefail
           printf '%s  %s\n' "$GE_RENDERER_RUNNER_SHA" scripts/e2e-renderer-closure-run.py | sha256sum --check --strict
-          printf '%s  %s\n' d412a4201d60d12ec4cd0f8bb79eec44bec1ea39fe2bc4d705fc34bd8c330500 test/e2e/catalog/renderer-closure-group.json | sha256sum --check --strict
+          printf '%s  %s\n' df9402aa3b4a7d13a50fe3c786e0ebafe358ce21033f4ff6ec0fc9ad04560ac6 test/e2e/catalog/renderer-closure-group.json | sha256sum --check --strict
           python3 -B scripts/e2e-renderer-closure-run.py scope
           python3 -B scripts/e2e-renderer-closure-run.test.py
   renderer:

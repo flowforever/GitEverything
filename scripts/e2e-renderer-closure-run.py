@@ -1,18 +1,19 @@
 """Exact two additional Renderer source tests; one fixture build per source, no app build."""
-import hashlib,json,os,pathlib,re,subprocess,sys,tempfile,signal,time,shutil
+import hashlib,json,os,pathlib,re,subprocess,sys,tempfile,signal,time,shutil,zipfile,stat
 ROOT=pathlib.Path(__file__).resolve().parent.parent
 MANIFEST="test/e2e/catalog/renderer-closure-group.json"
 RUNNER="scripts/e2e-renderer-closure-run.py"
 TEST="scripts/e2e-renderer-closure-run.test.py"
 WORKFLOW=".github/workflows/e2e-regression.yml"
-MANIFEST_SHA="d412a4201d60d12ec4cd0f8bb79eec44bec1ea39fe2bc4d705fc34bd8c330500"
-WORKFLOW_SHA="adfb0d1c727bbd10ee030796cdcc14ee5810181051254b72a65839476afa0d01"
-TEST_SHA="9f3db52d025732719294b2ab93a181f3aeef0993f8fef324f46298242b9ea023"
+MANIFEST_SHA="df9402aa3b4a7d13a50fe3c786e0ebafe358ce21033f4ff6ec0fc9ad04560ac6"
+WORKFLOW_SHA="1aae2f021b475f7577b0a7284e7498192f22b9e02d6783166325676078a1519c"
+TEST_SHA="6cac5b719c2ff6bfbe341454f9d7c3691b1cf6d2eea453c89180e5a10d897c9f"
 CURRENT="a1a6927d75348ce0a128859a5e9cdd9c2df13cbc";CURRENT_TREE="9a670c2f1fd7ccd627e0ed9ae204574074628e45"
+PREVIOUS="db02cac5804e797adc6eaa3a820cbc8886b5d5fd";PREVIOUS_TREE="b6dd218cd44c901a3348c2a1541a167c12329c2e"
 FROZEN="12e765ef63790bd41900bcd0164e088ae2a8b520";FROZEN_TREE="bdaa0a50a89c8b4f76e02c0655bef056438c1043"
-TEST_TREE="91baa91cc05c4c96f99f758705cdf83583f9c5c3"
+TEST_TREE="0d4f51bcc272220fde450cd17454b0ba005834a3"
 REPO="flowforever/GitEverything";BRANCH="refs/heads/test/e2e-renderer-closure-group"
-FILES={f"test/{d}/{n}" for d in ("accessibility-zoom-browser","config-concurrent-renderer") for n in ("check.mjs","fixture.html","fixture.tsx")}
+FILES={f"test/{d}/{n}" for d in ("accessibility-zoom-browser","config-concurrent-renderer") for n in ("check.mjs","fixture.html","fixture.tsx")}|{"scripts/e2e-renderer-chrome-ready.mjs"}
 def req(v,msg):
  if not v:raise ValueError(msg)
 def sha(b):return hashlib.sha256(b).hexdigest()
@@ -55,8 +56,9 @@ def gate():
  event=json.loads(pathlib.Path(e["GITHUB_EVENT_PATH"]).read_text())
  req(event.get("repository",{}).get("id")==1460836179 and event.get("inputs")=={"profile":"refactor-baseline"} and event.get("ref") in (BRANCH,BRANCH.removeprefix("refs/heads/")),"wrong event profile/ref")
  head=text(ROOT,"rev-parse","HEAD");tree=text(ROOT,"rev-parse","HEAD^{tree}")
- req(head==e.get("GITHUB_SHA")==e.get("GITHUB_WORKFLOW_SHA") and text(ROOT,"show","-s","--format=%P",head)==CURRENT and text(ROOT,"rev-parse",CURRENT+"^{tree}")==CURRENT_TREE and text(ROOT,"rev-parse",FROZEN+"^{tree}")==FROZEN_TREE and not text(ROOT,"status","--porcelain","--untracked-files=all"),"wrong exact parent/source/dirty")
- req(set(text(ROOT,"diff","--name-only","--no-renames",CURRENT,head).splitlines())==FILES|{WORKFLOW,RUNNER,TEST,MANIFEST},"foreign changes")
+ req(head==e.get("GITHUB_SHA")==e.get("GITHUB_WORKFLOW_SHA") and text(ROOT,"show","-s","--format=%P",head)==PREVIOUS and text(ROOT,"rev-parse",PREVIOUS+"^{tree}")==PREVIOUS_TREE and text(ROOT,"rev-parse",CURRENT+"^{tree}")==CURRENT_TREE and text(ROOT,"rev-parse",FROZEN+"^{tree}")==FROZEN_TREE and not text(ROOT,"status","--porcelain","--untracked-files=all"),"wrong exact parent/source/dirty")
+ req(text(ROOT,"show","-s","--format=%P",PREVIOUS)==CURRENT and set(text(ROOT,"diff","--name-only","--no-renames",CURRENT,head).splitlines())==FILES|{WORKFLOW,RUNNER,TEST,MANIFEST},"foreign changes")
+ req(set(text(ROOT,"diff","--name-only","--no-renames",PREVIOUS,head).splitlines())=={WORKFLOW,RUNNER,TEST,MANIFEST,"scripts/e2e-renderer-chrome-ready.mjs","test/accessibility-zoom-browser/check.mjs","test/config-concurrent-renderer/check.mjs"},"non-startup correction")
  return head,tree,check_bytes(ROOT,head)
 def proc_identity(pid):
  try:
@@ -124,6 +126,23 @@ def markers(logs,p):
   actual.extend(json.loads(x.removeprefix("GE_RENDERER_CHECK ")) for x in lines if x.startswith("GE_RENDERER_CHECK "))
  req(actual==p["markers"],"wrong actual two-marker roster")
  return actual
+def retain_fixture(dist,proof):
+ paths=sorted(dist.rglob("*"));members={}
+ for p in paths:
+  req(not p.is_symlink() and p.resolve().is_relative_to(dist),"fixture symlink or foreign output")
+  if p.is_dir():continue
+  rel=p.relative_to(dist).as_posix();req(p.is_file() and p.stat().st_size<=8*1024*1024,"unexpected fixture artifact member")
+  members[rel]={"size":p.stat().st_size,"sha256":sha(p.read_bytes())}
+ req(set(k for k in members if k.endswith(".html"))=={"test/accessibility-zoom-browser/fixture.html","test/config-concurrent-renderer/fixture.html"} and len(members)<=128 and sum(x["size"] for x in members.values())<=16*1024*1024,"fixture artifact scope exceeds bounds")
+ archive=proof/"fixture-dist.zip"
+ with zipfile.ZipFile(archive,"x",compression=zipfile.ZIP_DEFLATED) as z:
+  for rel,row in members.items():
+   raw=(dist/rel).read_bytes();req(len(raw)==row["size"] and sha(raw)==row["sha256"],"fixture output changed")
+   info=zipfile.ZipInfo(rel);info.compress_type=zipfile.ZIP_DEFLATED;info.external_attr=0o100644<<16;z.writestr(info,raw)
+ with zipfile.ZipFile(archive) as z:req(z.testzip() is None and set(z.namelist())==set(members),"fixture archive CRC/roster")
+ result={"sha256":sha(archive.read_bytes()),"bytes":archive.stat().st_size,"members":members,"fixtureOnly":True,"appBuild":False}
+ (proof/"fixture-dist-manifest.json").write_text(json.dumps(result,sort_keys=True,indent=2)+"\n")
+ return result
 def execute(mode):
  head,tree,p=gate()
  req(head==os.environ.get("EXPECTED_SHA") and tree==os.environ.get("EXPECTED_TREE"),"scope/consumer changed")
@@ -138,12 +157,16 @@ def execute(mode):
   req({n:sha((target/n).read_bytes()) for n in FILES}==p["testFiles"],"target test bytes changed")
   if mode=="frozen":req(text(target,"rev-parse","HEAD")==FROZEN and set(text(target,"diff","--cached","--name-only").splitlines())==FILES and not text(target,"diff","--name-only") and not text(target,"ls-files","--others","--exclude-standard"),"wrong frozen product/test-only staging")
  target_check()
- private=temp/("renderer-closure-private-"+mode);private.mkdir()
+ private=pathlib.Path(tempfile.mkdtemp(prefix="ge-r-",dir="/tmp"));req(private.is_dir() and not private.is_symlink() and private.stat().st_uid==os.getuid() and stat.S_IMODE(private.stat().st_mode)==0o700 and len(str(private))<=30,"wrong short private Chrome root")
  env={k:v for k,v in os.environ.items() if not re.search(r"TOKEN|API_KEY|SECRET|PASSWORD|SSH_AUTH_SOCK|SIGNING|AUTHORIZATION|CREDENTIAL",k,re.I)}
  for key,sub in (("HOME","home"),("XDG_CONFIG_HOME","config"),("XDG_DATA_HOME","data"),("XDG_CACHE_HOME","cache"),("TMPDIR","tmp")):
   d=private/sub;d.mkdir();env[key]=str(d)
  env.update(GIT_CONFIG_NOSYSTEM="1",GIT_CONFIG_GLOBAL=str(private/"gitconfig"),GIT_ALLOW_PROTOCOL="file",GIT_TERMINAL_PROMPT="0",NO_COLOR="1",FORCE_COLOR="0",CHROME_BIN="/usr/bin/google-chrome")
  pathlib.Path(env["GIT_CONFIG_GLOBAL"]).touch()
+ preflight=private/"preflight";preflight.mkdir()
+ run(["node","scripts/e2e-renderer-chrome-ready.mjs","--preflight"],target,{**env,"TMPDIR":str(preflight)},proof/"chrome-preflight.log",45)
+ req((proof/"chrome-preflight.log").read_text().count("OWNED_CHROME_READY ")==1,"actual Chrome preflight absent")
+ shutil.rmtree(preflight)
  run(["pnpm","install","--frozen-lockfile"],target,env,proof/"dependencies.log",900)
  dist=private/"fixture-dist"
  # Exactly two fixture HTML entries in one Vite graph; never production index.html.
@@ -151,6 +174,7 @@ def execute(mode):
  env.update(GE_FIXTURE_DIST=str(dist))
  run(["node","--input-type=module","-e",code],target,env,proof/"fixture-build.log",600)
  req((dist/"test/accessibility-zoom-browser/fixture.html").is_file() and (dist/"test/config-concurrent-renderer/fixture.html").is_file() and not (dist/"index.html").exists() and not (dist/"tray-popover.html").exists(),"wrong fixture graph")
+ fixture=retain_fixture(dist,proof)
  env.update(APPLE_REPO_REUSE="1",APPLE_REPO_FIXTURE_DIST=str(dist))
  logs=[proof/"nat008.log",proof/"nat006.log"]
  for test,log in zip(("accessibility-zoom-browser","config-concurrent-renderer"),logs):
@@ -160,7 +184,7 @@ def execute(mode):
   req(cleanup["groupRetired"] is True and cleanup["exitCode"]==0,"fixture cleanup proof unavailable")
   shutil.rmtree(scratch) # only after exact owned group retirement; failure retains private evidence
  actual=markers(logs,p);target_check();gate()
- receipt={"source":FROZEN if mode=="frozen" else CURRENT,"candidate":head,"candidateTree":tree,"mode":mode,"testFiles":p["testFiles"],"reviewedTestTree":TEST_TREE,"manifestSha256":MANIFEST_SHA,"actualMarkers":actual,"fixtureBuildCount":1,"priorResultsRerun":False,"caseAdmitted":False,"appBuild":False,"nativeCredit":False,"physicalCredit":False,"signedCredit":False}
+ receipt={"source":FROZEN if mode=="frozen" else CURRENT,"candidate":head,"candidateTree":tree,"mode":mode,"testFiles":p["testFiles"],"reviewedTestTree":TEST_TREE,"manifestSha256":MANIFEST_SHA,"actualMarkers":actual,"fixtureBuildCount":1,"fixtureArchiveSha256":fixture["sha256"],"priorFailedSource":PREVIOUS,"chromePreflight":True,"priorResultsRerun":False,"caseAdmitted":False,"appBuild":False,"nativeCredit":False,"physicalCredit":False,"signedCredit":False}
  (proof/"result.json").write_text(json.dumps(receipt,sort_keys=True,indent=2)+"\n")
 if __name__=="__main__":
  req(sys.argv[1:] in (["scope"],["current"],["frozen"]),"wrong phase")
