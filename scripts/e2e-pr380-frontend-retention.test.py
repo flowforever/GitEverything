@@ -42,4 +42,19 @@ class Checks(unittest.TestCase):
         for checks,vitest,ok in cases:
             r=subprocess.run(["node",str(m.ROOT/"scripts/check-needs-success.mjs")],env={**os.environ,"NEEDS_JSON":json.dumps({"checks":{"result":checks},"vitest":{"result":vitest}})},capture_output=True)
             self.assertEqual(r.returncode==0,ok)
+    def test_v4_retains_only_completed_frontend(self):
+        workflow=(m.ROOT/m.WORKFLOW).read_text()
+        self.assertNotIn("Complete only exact PR380 default preferences geometry",workflow)
+        self.assertIn("Record exact completed prior frontend checks, not fresh execution",workflow)
+        for name in ("Install pnpm","Install Node","Install dependencies","Typecheck and bundle","Validate modal geometry in Chrome",
+                     "Validate desktop, repository and review geometry in Chrome","Lint and format check","Node suites needing node_modules (enforced)"):
+            self.assertIn(f"      - name: {name}\n        if: needs.pr380_frontend_retention.outputs.retained != 'true'",workflow)
+        self.assertIn("      - name: Retain synthetic visual checks\n        if: always() && needs.pr380_frontend_retention.outputs.retained != 'true'",workflow)
+        self.assertEqual(len(m.expected_v3_markers()),26)
+        self.assertEqual([r["variant"] for r in m.expected_v3_markers() if r["check"]=="actual-markdown-four-modes-exact-synthetic-sides-and-reload"],["vertical/light","compact/dark","horizontal/light"])
+        self.assertEqual(m.V3_RUN,52584621587)
+        self.assertEqual(m.V3_AGGREGATE,162711574829)
+    def test_wrong_d2d_receipt_or_visual_is_red(self):
+        for f in (m.v3_retention_archive,m.v3_visual_archive,m.v3_checks_log):
+            with self.assertRaises(ValueError):f(b"not actual completed evidence")
 if __name__=="__main__":unittest.main()

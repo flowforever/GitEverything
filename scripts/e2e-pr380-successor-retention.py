@@ -18,6 +18,12 @@ BASE="e8bbc5c983421d96f52da8076fc903ea77e4402c"
 OLD_HEAD="2eaabcea9a5b0858d8efe780b51f58125843c559"
 OLD_SOURCE="f9af61a0c3d1b73111dc5689aa0fc90c3f85d65d"
 OLD_TREE="6f334eefff91f72c1805d9e54117fc199cb8db30"
+V3_HEAD="d2d0d68be456631d250685e11452eb766ed50514"
+V3_TREE="9968884724389424cd420a24e2c6fdb33e6177c3"
+V3_SOURCE="976542ffa98e5e2ba34a4781a8e0bb8673e8c2d6"
+V3_DAILY_BLOB="82404d73bdecf50b47a73d4f1cc2c1009faa2b70"
+V3_SHARED_SHA="b73af0e74fe818ce5458b41e59d2d1e3fbc189d98c36f937a3ec5fc175922581"
+V3_PRODUCER_SHA="e2b3a9c9dee59c62badc9e19bea9b537b38e9d14d9ef4c0062cb3909a42332d0"
 def require(ok,reason):
     if not ok:raise ValueError(reason)
 def exact_checkout(event, env, old_source, old_head, current, current_head):
@@ -44,7 +50,7 @@ def exact_checkout(event, env, old_source, old_head, current, current_head):
             "wrong immutable prior source")
     require(OID.fullmatch(current_head["sha"]) and OID.fullmatch(current_head["tree"]) and
             OID.fullmatch(current["sha"]) and p["head"]["sha"]==current_head["sha"] and
-            current_head["sha"]!=OLD_HEAD and current_head["parents"]==[OLD_HEAD] and
+            current_head["sha"]!=OLD_HEAD and current_head["parents"]==[V3_HEAD] and
             current["parents"]==[BASE,current_head["sha"]] and current["tree"]==current_head["tree"] and
             current["sha"]==env.get("GITHUB_SHA"),"wrong exact one-child checkout")
 
@@ -158,13 +164,15 @@ def commit(ref):
             OID.fullmatch(trees[0]) and all(OID.fullmatch(x) for x in parents),"wrong exact commit headers")
     return {"sha":ref,"tree":trees[0],"parents":parents}
 def ensure_old_synthetic():
-    # Pull refs/378/merge can move. The original exact tested Git object
-    # is recoverable by its immutable SHA from the canonical public repo.
-    try:git("cat-file","-e",OLD_SOURCE+"^{commit}")
-    except subprocess.CalledProcessError:
-        git("fetch","--no-tags","--filter=blob:none","--depth=1","https://github.com/"+REPO+".git",OLD_SOURCE)
-    require(commit(OLD_SOURCE)=={"sha":OLD_SOURCE,"tree":OLD_TREE,"parents":[BASE,OLD_HEAD]},
-            "wrong original tested synthetic merge object")
+    # The PR merge ref can move. Recover only these two immutable tested
+    # object IDs from the canonical public repository if missing locally.
+    expected=((OLD_SOURCE,OLD_TREE,OLD_HEAD),(V3_SOURCE,V3_TREE,V3_HEAD))
+    for source,tree_id,head in expected:
+        try:git("cat-file","-e",source+"^{commit}")
+        except subprocess.CalledProcessError:
+            git("fetch","--no-tags","--filter=blob:none","--depth=1","https://github.com/"+REPO+".git",source)
+        require(commit(source)=={"sha":source,"tree":tree_id,"parents":[BASE,head]},
+                "wrong original tested synthetic merge object")
 def tree(ref):
     result={}
     for row in git("ls-tree","-rz",ref).split(b"\0")[:-1]:
@@ -187,10 +195,10 @@ QUIET={
  "test/apple-review-browser/check-preferences.mjs":("7ae7794bdc3701d274e54a8c0d6ebbf0a49ba51b","4d717a546adf32953b4491a831e28280bf8f22c2"),
  "test/apple-review-browser/markdown-quiet.mjs":(None,"3fd6c075184f87ff5bbea05e27af24a3b7a30780"),
  "test/apple-review-browser/markdown-quiet.test.mjs":(None,"79e1edceeebb6ed83148c13abe5cb913768fe724")}
-PINS={NOTE:"8fe2fc1e99df0623bab148bfffdd9b983084dd3a1141f2caca661c9bd8550084",FRONT_TEST:"c8e16009a185b630afd176f73b41d24cd953b9efd9b1ce09ac145d39fca7d16b",TEST:"b8b41eb482b42c09502c5ffb6b81a0ac3ea6308600a070b392826e7e45e57872",PRODUCER_TEST:"1e1d4c3f135fc677acdac58146201c21db9a5032852010cbbdaeff84d0599573"}
-FRONT_NORMALIZED="d4a63ee5a03744f3a69f9d43bb6ffc21ad8441b2ffc3809e2c400ff3b58216bb"
-FRONT_GUARD_NORMALIZED="cc47d8898930ac2b51f1fc2f1491f4ddfa23847e222777a3a436e119364da5b8"
-DAILY_NORMALIZED="acc584868ac45d37789f3fb0af150f37306905d1bacf75f654eda516737e673a"
+PINS={NOTE:"8fe2fc1e99df0623bab148bfffdd9b983084dd3a1141f2caca661c9bd8550084",FRONT_TEST:"3e3dd5fb8bd6d00471a29daf6bb7b0a8d7775d74a16c6fa8977f947778952252",TEST:"68b837aa7495489eeefbc1213948f00b51bb5686ad91412871a25397ed74e4c0",PRODUCER_TEST:"1e1d4c3f135fc677acdac58146201c21db9a5032852010cbbdaeff84d0599573"}
+FRONT_NORMALIZED="9f97adc3414c3f1e587fbeff92bbb26bf7bc2ca48a1d9e597a65dcf3343d961a"
+FRONT_GUARD_NORMALIZED="ccbc5522d3fddcda6e76b094e1c3cbf61be15296b1ae16da4169c866615d42a6"
+DAILY_NORMALIZED="42bc14decddff3945a8f3ef8e73158e756641afad067adfaa30b0914b91d6678"
 PRODUCER_NORMALIZED="a4ae2fecc133f06f372e9b4da81c95ee240a129e15f0ad5980364b14c367463c"
 PATHS=set(QUIET)|set(PINS)|{WORKFLOW,SCRIPT,FRONTEND,FRONT_GUARD,PRODUCER}
 def normalized(raw, substitutions):
@@ -198,13 +206,37 @@ def normalized(raw, substitutions):
         require(re.fullmatch(rb"[0-9a-f]{64}",value) and raw.count(value)==1,"wrong exact normalized checksum occurrence")
         raw=raw.replace(value,marker)
     return sha(raw)
+# V3 public source only; no daily workflow registered. Its exact syntax
+# correction changes four condition wrappers and restores two original lines.
+def repair_daily(raw):
+    lines=raw.splitlines(keepends=True);out=[];corrections=[]
+    for i,line in enumerate(lines):
+        if line.startswith(b"    if: !("):
+            require(lines[i-1] in (b"  contract:\n",b"  renderer:\n"),"wrong prior conditional location")
+            line=b"    if: ${{ "+line[len(b"    if: "):].rstrip(b"\n")+b" }}\n"
+            corrections.append(i)
+        elif line.startswith(b"    if: ${{") and not line.rstrip().endswith(b"}}"):
+            require(lines[i-2] in (b"  packaged-windows:\n",b"  packaged-macos:\n"),"wrong prior wrapper location")
+            line=line.rstrip(b"\n")+b" }}\n";corrections.append(i)
+        elif line in (b"      pull-requests: read }}\n",b"    # Match verified release runner after the hosted ARM64 pre-start cancellations. }}\n"):
+            line=line.replace(b" }}",b"");corrections.append(i)
+        out.append(line)
+    require(len(corrections)==6,"wrong exact six prior wrapper/permission repairs")
+    return b"".join(out)
+# Will be sealed after the independently reviewed frontend receipt-only delta.
+V4_CONTROL_DELTA={WORKFLOW,PRODUCER,SCRIPT,TEST,FRONTEND,FRONT_GUARD,FRONT_TEST}
 def check_source(event,env):
     ensure_old_synthetic()
     old=commit(OLD_HEAD); tested=commit(OLD_SOURCE)
     h=event["pull_request"]["head"]["sha"]; current=env["GITHUB_SHA"]
     exact_checkout(event,env,tested,old,commit(current),commit(h))
     require(git("rev-parse","HEAD").decode().strip()==current,"wrong actual checked-out source")
-    before=tree(OLD_HEAD);after=tree(h)
+    require(commit(V3_HEAD)=={"sha":V3_HEAD,"tree":V3_TREE,"parents":[OLD_HEAD]},"wrong exact former invalid workflow source")
+    before=tree(OLD_HEAD);after=tree(h);prior=tree(V3_HEAD)
+    require(tree(V3_SOURCE)==prior,"prior V3 tested tree differs")
+    require({n for n in before.keys()|prior.keys() if before.get(n)!=prior.get(n)}==PATHS,"wrong exact prior thirteen-path source")
+    require({n for n in prior.keys()|after.keys() if prior.get(n)!=after.get(n)}==V4_CONTROL_DELTA,"wrong exact private V4 mechanical/receipt delta")
+    require(prior[WORKFLOW]==("100644",V3_DAILY_BLOB),"wrong original invalid daily bytes")
     require(tree(OLD_SOURCE)==before and tree(current)==after,"wrong exact tested trees")
     changed={n for n in before.keys()|after.keys() if before.get(n)!=after.get(n)}
     require(changed==PATHS and len(PATHS)==13,"wrong exact successor roster")
@@ -218,6 +250,7 @@ def check_source(event,env):
     require(normalized((ROOT/FRONT_GUARD).read_bytes(),[(own,b"__SHARED_GUARD_SHA__")])==FRONT_GUARD_NORMALIZED,"wrong exact frontend control")
     require(normalized((ROOT/FRONTEND).read_bytes(),[(front,b"__GUARD_SHA__"),(own,b"__SHARED_GUARD_SHA__")])==FRONT_NORMALIZED,"wrong exact frontend workflow")
     require(normalized((ROOT/WORKFLOW).read_bytes(),[(own,b"__PR380_GUARD_SHA__"),(prod,b"__HELPER_SHA__")])==DAILY_NORMALIZED,"wrong exact daily workflow")
+    require(normalized(repair_daily(blob(V3_HEAD,WORKFLOW)),[(V3_SHARED_SHA.encode(),b"__PR380_GUARD_SHA__"),(V3_PRODUCER_SHA.encode(),b"__HELPER_SHA__")])==DAILY_NORMALIZED,"daily changes exceed exact wrapper/permission repair")
     raw=(ROOT/PRODUCER).read_bytes()
     match=re.findall(rb'WORKFLOW_NORMALIZED_SHA="([0-9a-f]{64})"',raw)
     require(len(match)==1 and normalized(raw,[(match[0],b"__WORKFLOW_NORMALIZED_SHA__")])==PRODUCER_NORMALIZED,"wrong exact producer helper")
@@ -326,12 +359,30 @@ def verify_old_roster(jobs):
     for j in jobs:
         require((j["name"],j["conclusion"])==OLD_JOBS[j["id"]] and j["status"]=="completed" and j["run_id"]==RUN and j["run_attempt"]==1,"wrong exact old job status/context")
         if j["conclusion"]=="skipped":require(not j["steps"],"skipped old job unexpectedly attempted")
+# Fixed read-only route only, never create a workflow or branch. No prior
+# daily run may have appeared between the failed syntax revision and retry.
+V3_RUNS={52584621624:".github/workflows/changelog.yml",52584621736:".github/workflows/e2e-schedule-audit.yml",
+ 52584621799:".github/workflows/quality.yml",52584621580:".github/workflows/e2e-catalog.yml",52584621587:".github/workflows/frontend.yml"}
+V3_DAILY_ROUTE="actions/workflows/e2e-regression.yml/runs?head_sha="+V3_HEAD+"&event=pull_request&per_page=100"
+def v3_daily_get():
+    env={k:v for k,v in os.environ.items() if k not in ("DEBUG","GH_DEBUG")}
+    env.update(GH_HOST="github.com",GH_PROMPT_DISABLED="1")
+    result=subprocess.run(["gh","api","--method","GET","repos/"+REPO+"/"+V3_DAILY_ROUTE],stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=60,env=env)
+    require(result.returncode==0 and len(result.stdout)<=4*1024*1024,"failed exact previous daily run GET")
+    return result.stdout
+def verify_v3_terminal(get,prior_daily):
+    for run,path in V3_RUNS.items():
+        r=json.loads(get("actions/runs/"+str(run)))
+        require(r["id"]==run and r["head_sha"]==V3_HEAD and r["head_branch"]==BRANCH and r["repository"]["id"]==r["head_repository"]["id"]==REPO_ID and r["event"]=="pull_request" and r["run_attempt"]==1 and r["path"].split("@")[0]==path and r["status"]=="completed" and r["conclusion"]=="success","wrong previous exact terminal workflow")
+    rows=json.loads(prior_daily())
+    require(rows["total_count"]==0 and rows["workflow_runs"]==[],"prior V3 daily exists or could not be proven absent")
 def main():
     import sys
     require(sys.argv[1:]==["regression"],"wrong gate mode")
     env=os.environ; event=json.loads(pathlib.Path(env["GITHUB_EVENT_PATH"]).read_bytes())
     require(env.get("GITHUB_JOB")=="successor_retention" and env.get("RUNNER_OS")=="Linux" and env.get("GITHUB_WORKFLOW_REF")==REPO+"/"+WORKFLOW+"@refs/pull/380/merge" and env.get("GITHUB_WORKFLOW_SHA") in (env.get("GITHUB_SHA"),event["pull_request"]["head"]["sha"]),"wrong exact retention job")
     check_source(event,env)
+    verify_v3_terminal(api.metadata_get,v3_daily_get)
     require(set(ROWS)=={"linux","windows","macos"} and set(NATIVE)=={"windows","macos"},"unprovisioned exact Mac terminal pins; no rerun")
     jobs,artifacts=old_context(api.metadata_get);logs=api.read_upload_job_log
     verify_old_roster(jobs)

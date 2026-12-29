@@ -75,8 +75,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          echo 'f7ae059858b220636b0b0780733678935b64bd13ef653121e366f8254d01a6a0  scripts/e2e-pr380-frontend-retention.py' | sha256sum -c
-          echo 'b73af0e74fe818ce5458b41e59d2d1e3fbc189d98c36f937a3ec5fc175922581  scripts/e2e-pr380-successor-retention.py' | sha256sum -c
+          echo '37e010d5dcb41c20a1ed2819effdf07be1036090d876544e0d7b3b18f3e8b4a7  scripts/e2e-pr380-frontend-retention.py' | sha256sum -c
+          echo 'fdab044582df019890e234bc6911ce1fcafed356dff6b5e3ab46f30d55cee305  scripts/e2e-pr380-successor-retention.py' | sha256sum -c
           python3 -B scripts/e2e-pr380-frontend-retention.test.py
           python3 -B scripts/e2e-pr380-frontend-retention.py
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -97,9 +97,11 @@ jobs:
           persist-credentials: false
 
       - name: Install pnpm
+        if: needs.pr380_frontend_retention.outputs.retained != 'true'
         uses: pnpm/action-setup@v6.1.1
 
       - name: Install Node
+        if: needs.pr380_frontend_retention.outputs.retained != 'true'
         uses: actions/setup-node@v7.1.0
         with:
           node-version-file: .node-version
@@ -112,7 +114,7 @@ jobs:
           FORK_STABLE_AUTOMATIC=true node --test .github/scripts/fork-stable-release.test.mjs
 
       - name: Install dependencies
-        id: frontend_deps
+        if: needs.pr380_frontend_retention.outputs.retained != 'true'
         run: pnpm install --frozen-lockfile
 
       - name: Typecheck and bundle
@@ -156,25 +158,19 @@ jobs:
           node test/apple-review-browser/check-preferences.mjs || status=1
           exit "$status"
 
-      # The isolated fresh-profile diagnostic is evidence of one case,
-      # not equivalence of the complete shared-profile preferences sequence.
-      - name: Complete only exact PR380 default preferences geometry
+      - name: Record exact completed prior frontend checks, not fresh execution
         if: needs.pr380_frontend_retention.outputs.retained == 'true'
         env:
-          CHROME_BIN: google-chrome
-          VITE_GITDESKTOP_FORK_STABLE: "1"
-          VITE_POSTHOG_KEY: ""
-          VITE_POSTHOG_HOST: ""
-          GE_REVIEW_PREFS_SCREENSHOT_DIR: ${{ runner.temp }}/giteverything-visuals/review-preferences
+          PROOF_SHA: ${{ needs.pr380_frontend_retention.outputs.receipt_sha }}
         shell: bash
         run: |
           set -euo pipefail
-          unset GE_REVIEW_REUSE GE_REVIEW_FIXTURE_DIST GE_REVIEW_PERF_OUTPUT GE_PERF_PAIR_ID
-          node --test test/apple-review-browser/markdown-quiet.test.mjs
-          node test/apple-review-browser/check-preferences.mjs
+          [[ "$PROOF_SHA" =~ ^[a-f0-9]{64}$ ]]
+          printf '%s\n' '{"retained":true,"freshExecution":false,"priorRun":52584621587,"priorChecksJob":162710416438,"priorBuildJob":162711574829,"defaultPreferencesComplete":true,"biomeComplete":true,"enforcedNodeTests":477,"quietHelperTests":4}'
+          printf 'Exact verified retention receipt SHA256: %s\n' "$PROOF_SHA"
 
       - name: Retain synthetic visual checks
-        if: always()
+        if: always() && needs.pr380_frontend_retention.outputs.retained != 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: desktop-visual-checks
@@ -184,7 +180,7 @@ jobs:
 
       # Check-only (biome ci never writes); `pnpm lint` locally is --write.
       - name: Lint and format check
-        if: ${{ !cancelled() && (success() || (needs.pr380_frontend_retention.outputs.retained == 'true' && steps.frontend_deps.outcome == 'success')) }}
+        if: needs.pr380_frontend_retention.outputs.retained != 'true'
         run: pnpm exec biome ci ./src/
 
       # Suites whose dependencies live in node_modules and therefore SKIP in the
@@ -211,7 +207,7 @@ jobs:
       # This installed job is their one enforced run, and GD_EXPECT_DEPS turns an
       # unresolvable import there into a failure rather than a silent skip.
       - name: Node suites needing node_modules (enforced)
-        if: ${{ !cancelled() && (success() || (needs.pr380_frontend_retention.outputs.retained == 'true' && steps.frontend_deps.outcome == 'success')) }}
+        if: needs.pr380_frontend_retention.outputs.retained != 'true'
         env:
           GD_EXPECT_DEPS: "1"
         run: node --test "scripts/comment-refs.test.mjs" "scripts/pr-create-lane.test.mjs" "scripts/list-keyboard-nav.test.mjs" "scripts/notification-settings.test.mjs" "scripts/disabled-key-filter.test.mjs" "scripts/ts-no-jsx-highlight.test.mjs" "scripts/hunk-scoped-highlight.test.mjs" "scripts/ai-ignore-filter.test.mjs" "scripts/diff-pane-hold.test.mjs" "scripts/repo-mutation-invalidation.test.mjs" "scripts/started-mutation.test.mjs" "scripts/palette-dialog.test.mjs" "scripts/focus-refetch.test.mjs" "scripts/settings-cache-seed.test.mjs" "scripts/markdown-frontmatter-highlight.test.mjs" "scripts/markdown-url-attrs-allowlist.test.mjs"
@@ -250,7 +246,7 @@ jobs:
         if: needs.pr380_frontend_retention.outputs.retained != 'true'
         run: pnpm test --shard=${{ matrix.shard }}/2
 
-      - name: Record exact retained Vitest shard, not fresh execution
+      - name: Record exact completed prior retained Vitest shard, not fresh execution
         if: needs.pr380_frontend_retention.outputs.retained == 'true'
         env:
           PROOF_SHA: ${{ needs.pr380_frontend_retention.outputs.receipt_sha }}
@@ -260,8 +256,8 @@ jobs:
           set -euo pipefail
           [[ "$PROOF_SHA" =~ ^[a-f0-9]{64}$ ]]
           case "$SHARD" in
-            1) printf '%s\n' '{"retained":true,"freshExecution":false,"priorJob":162661613992,"files":169,"tests":2938}' ;;
-            2) printf '%s\n' '{"retained":true,"freshExecution":false,"priorJob":162661613964,"files":169,"tests":2834}' ;;
+            1) printf '%s\n' '{"retained":true,"freshExecution":false,"priorRetainedJob":162710416485,"priorJob":162661613992,"files":169,"tests":2938}' ;;
+            2) printf '%s\n' '{"retained":true,"freshExecution":false,"priorRetainedJob":162710416727,"priorJob":162661613964,"files":169,"tests":2834}' ;;
             *) exit 1 ;;
           esac
           printf 'Exact verified retention receipt SHA256: %s\n' "$PROOF_SHA"

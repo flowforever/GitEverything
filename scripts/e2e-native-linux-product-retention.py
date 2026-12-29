@@ -13,7 +13,7 @@ CONFIG=b'{"productName":"GitEverything E2E","identifier":"io.github.flowforever.
 MAX_APP=256*1024*1024
 MAX_DRIVER=16*1024*1024
 CONTROL_HASHES={"scripts/e2e-native-linux.sh":"a0cc2bd481f5fbb2e028036a0d14ca95ee7e9bf01bc96396fa3602ab83b62109","scripts/e2e-native-linux-product-retention.test.py":"1e1d4c3f135fc677acdac58146201c21db9a5032852010cbbdaeff84d0599573"}
-WORKFLOW_NORMALIZED_SHA="daed062012e079f92e736e24a03afaf8eca6853932a09b39cc4f353a38a680d5"
+WORKFLOW_NORMALIZED_SHA="aa4ad2c2694c974260f9acdbb2c87031a088da17b4b6bb262dfbefacfe642ba2"
 IGNORED_GENERATED={"node_modules/","site/node_modules/","dist/","src-tauri/target/","src-tauri/gen/schemas/"}
 def need(x,msg):
  if not x:raise ValueError(msg)

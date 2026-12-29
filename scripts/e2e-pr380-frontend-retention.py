@@ -1,8 +1,8 @@
 """Exact #380 frontend test-only successor: actual prior jobs, no historical admission.
 
-This gate does not declare the old failed checks job green. It retains only
-explicit separately completed checks and shards; the complete default
-preferences sequence and the two skipped checks execute afresh.
+This exact direct successor retains the completed d2d frontend aggregate.
+The earlier failed original checks remain explicitly failed; d2d actually
+completed the full default preferences sequence and both remaining checks.
 """
 import hashlib, importlib.util, io, json, os, pathlib, re, stat, subprocess, zipfile
 
@@ -16,6 +16,24 @@ BASE = "e8bbc5c983421d96f52da8076fc903ea77e4402c"
 OLD_HEAD = "2eaabcea9a5b0858d8efe780b51f58125843c559"
 OLD_MERGE = "f9af61a0c3d1b73111dc5689aa0fc90c3f85d65d"
 OLD_TREE = "6f334eefff91f72c1805d9e54117fc199cb8db30"
+V3_HEAD = "d2d0d68be456631d250685e11452eb766ed50514"
+V3_MERGE = "976542ffa98e5e2ba34a4781a8e0bb8673e8c2d6"
+V3_TREE = "9968884724389424cd420a24e2c6fdb33e6177c3"
+V3_RUN = 52584621587
+V3_GATE = 162710152738
+V3_CHECKS = 162710416438
+V3_SHARDS = {1:162710416485,2:162710416727}
+V3_AGGREGATE = 162711574829
+V3_RETENTION = (18172680258,1051,"5b985c5d2076a839318d30c28c97cff9edf3bea51de80a9f591f898f2894a38d","pr380-frontend-retention-52584621587")
+V3_VISUAL = (18171541681,2609490,"86dd66eba871b624e2adf7bcca38570f358137e1b9ec2ce154196e2793f851b5","desktop-visual-checks")
+V3_RECEIPT_SHA = "263883b6e1f488330de3b504d2f55d388e566c1b100c396a21c8183b831f7cc9"
+V3_LOGS = {
+    V3_GATE:"e588a3ff15ec1e2f703a73b6635c9e1e78b0f4a39b381131aecc8786a33ee205",
+    V3_CHECKS:"d60c01db0b4ca4e74ff734c718fa59f7f966d0d34c8429b74c90908afc67f8be",
+    V3_SHARDS[1]:"d5dda4a0776da30ad5f51442d4116cc2e35c630ce86d3bdc59143857a9aea1b4",
+    V3_SHARDS[2]:"1d451f2160a18a30ecaff6a33f9e96b10204c0a39bb69afa9367e7a6a3fe9700",
+    V3_AGGREGATE:"d10560a6bd81c7e0610e22e1e08b406670ff8e65b0f223f9f3296c7c71927ef7",
+}
 DIAG_HEAD = "e71e6994f9185fae208713d227a80c9c42f8042a"
 DIAG_TREE = "134c9486b42755c4fe31e65583566c08c943e1aa"
 OLD_RUN = 52570670973
@@ -35,10 +53,10 @@ LOG_PINS = {
 WORKFLOW = ".github/workflows/frontend.yml"
 SCRIPT = "scripts/e2e-pr380-frontend-retention.py"
 TEST = "scripts/e2e-pr380-frontend-retention.test.py"
-WORKFLOW_NORMALIZED_SHA = "d4a63ee5a03744f3a69f9d43bb6ffc21ad8441b2ffc3809e2c400ff3b58216bb"
-SHARED_GUARD_SHA = "b73af0e74fe818ce5458b41e59d2d1e3fbc189d98c36f937a3ec5fc175922581"
+WORKFLOW_NORMALIZED_SHA = "9f97adc3414c3f1e587fbeff92bbb26bf7bc2ca48a1d9e597a65dcf3343d961a"
+SHARED_GUARD_SHA = "fdab044582df019890e234bc6911ce1fcafed356dff6b5e3ab46f30d55cee305"
 SHARED = "scripts/e2e-pr380-successor-retention.py"
-TEST_SHA = "c8e16009a185b630afd176f73b41d24cd953b9efd9b1ce09ac145d39fca7d16b"
+TEST_SHA = "3e3dd5fb8bd6d00471a29daf6bb7b0a8d7775d74a16c6fa8977f947778952252"
 # Exact four reviewed quiet/benchmark files. No arbitrary prefix exemption.
 QUIET_PINS = {
     "scripts/e2e-paired-renderer-performance.sh": ("b472ab6724c082069a748b2a0a92d7bb607de08b","9c52fc003bbade366ad06173d0d2799508d9841e"),
@@ -107,8 +125,13 @@ def check_source(env,event):
     except subprocess.CalledProcessError:
         git("fetch","--no-tags","--filter=blob:none","--depth=1","https://github.com/"+REPO+".git",OLD_MERGE)
     require(raw_commit(OLD_HEAD)==(OLD_HEAD,OLD_TREE,[BASE]) and raw_commit(OLD_MERGE)==(OLD_MERGE,OLD_TREE,[BASE,OLD_HEAD]),"wrong old tested tree")
+    try: git("cat-file","-e",V3_MERGE+"^{commit}")
+    except subprocess.CalledProcessError:
+        git("fetch","--no-tags","--filter=blob:none","--depth=1","https://github.com/"+REPO+".git",V3_MERGE)
+    require(raw_commit(V3_HEAD)==(V3_HEAD,V3_TREE,[OLD_HEAD]) and raw_commit(V3_MERGE)==(V3_MERGE,V3_TREE,[BASE,V3_HEAD]),"wrong exact completed frontend source")
+    require(entries(V3_HEAD)==entries(V3_MERGE),"different prior frontend tested source")
     h=raw_commit(head); m=raw_commit(merge)
-    require(h[2]==[OLD_HEAD] and m==(merge,h[1],[BASE,head]) and git("rev-parse","HEAD").decode().strip()==merge,"wrong exact successor merge")
+    require(h[2]==[V3_HEAD] and m==(merge,h[1],[BASE,head]) and git("rev-parse","HEAD").decode().strip()==merge,"wrong exact successor merge")
     before=entries(OLD_HEAD); after=entries(head)
     require(before==entries(OLD_MERGE) and after==entries(merge),"different head and tested trees")
     pins={p:((("100644",a) if a else None),("100644",b)) for p,(a,b) in QUIET_PINS.items()}
@@ -123,6 +146,11 @@ def check_source(env,event):
             sha(workflow.replace(self_sha.encode(),b"__GUARD_SHA__").replace(shared_sha.encode(),b"__SHARED_GUARD_SHA__"))==WORKFLOW_NORMALIZED_SHA and
             sha((ROOT/TEST).read_bytes())==TEST_SHA,"wrong exact frontend guard control")
     changed={p for p in before.keys()|after.keys() if before.get(p)!=after.get(p)}
+    v3=entries(V3_HEAD)
+    direct={p for p in v3.keys()|after.keys() if v3.get(p)!=after.get(p)}
+    require(direct=={".github/workflows/e2e-regression.yml",WORKFLOW,"scripts/e2e-native-linux-product-retention.py",
+                     SHARED,"scripts/e2e-pr380-successor-retention.test.py",SCRIPT,TEST},
+            "wrong exact seven-path direct correction")
     require(changed==set(pins)|SHARED_PATHS,"wrong complete frontend-safe successor paths")
     for p,(a,b) in pins.items():
         require(before.get(p)==a and after.get(p)==b,"wrong exact frontend correction blob")
@@ -246,11 +274,124 @@ def verify_actual(get,api):
     return {"oldRun":OLD_RUN,"oldChecks":result,"retainedVitest":shards,"oldVisual":visual,"focusedDiagnostic":diagnostic,
             "freshRequired":["default-check-preferences-shared-profile","biome-src","enforced-node-16-suites","quiet-helper-4"],"historicalAdmission":False}
 
+def v3_retention_archive(raw):
+    with archive(raw,V3_RETENTION) as z:
+        require(z.namelist()==["pr380-frontend-retention.json"],"wrong exact completed frontend retention roster")
+        b=z.read("pr380-frontend-retention.json")
+        require(sha(b)==V3_RECEIPT_SHA,"wrong completed frontend receipt digest")
+        r=json.loads(b)
+        require(r=={
+          "focusedDiagnostic":{"artifact":DIAGNOSTIC[0],"diagnosticOnly":True,"formalAdmission":False,"sha256":DIAGNOSTIC[2],"sharedDefaultProfileEquivalent":False},
+          "freshRequired":["default-check-preferences-shared-profile","biome-src","enforced-node-16-suites","quiet-helper-4"],
+          "historicalAdmission":False,
+          "oldChecks":{"oldChecksConclusion":"failure","oldPreferencesComplete":False,"priorMarkerCount":141,
+            "retained":["fork-stable-both-modes","typecheck-and-bundle","modal","desktop","repository","review"]},
+          "oldRun":OLD_RUN,
+          "oldVisual":{"artifact":VISUAL[0],"crcVerified":True,"files":148,"sha256":VISUAL[2]},
+          "retainedVitest":[{"files":169,"freshExecution":False,"priorJob":VITEST[1][0],"shard":1,"tests":2938},
+                           {"files":169,"freshExecution":False,"priorJob":VITEST[2][0],"shard":2,"tests":2834}],
+          "source":{"head":V3_HEAD,"source":V3_MERGE,"tree":V3_TREE,
+            "exactChangedPaths":sorted(set(QUIET_PINS)|SHARED_PATHS|{SCRIPT,TEST,WORKFLOW})}
+        },"wrong exact prior frontend receipt semantics")
+        return r
+
+def v3_visual_archive(raw):
+    with archive(raw,V3_VISUAL) as z:
+        names={"review-preferences/"+prefix+"-"+layout+".png" for prefix in
+               ("review-full-preference","review-markdown-initial","review-markdown-preference")
+               for layout in ("vertical","compact","horizontal")}
+        require(set(z.namelist())==names,"wrong exact completed preferences screenshot roster")
+        require(all(z.read(n).startswith(b"\x89PNG\r\n\x1a\n") for n in names),"wrong completed preferences PNG")
+        return {"artifact":V3_VISUAL[0],"sha256":V3_VISUAL[2],"files":9,"crcVerified":True}
+
+def expected_v3_markers():
+    rows=[]
+    for v in ("vertical/light","compact/dark","horizontal/light"):
+        entries=[("GE-DIF-002","full-file-global-preference-reload-and-restore"),
+                 ("GE-DIF-006","distant-real-wheel-hydration-anchor-and-exact-tree-jump"),
+                 ("GE-DIF-015","over100-files-bounded-mount-and-comparison-reads"),
+                 ("GE-DIF-009","default-markdown-diff-and-slow-tree-anchor"),
+                 ("GE-DIF-007","rendered-markdown-space-next-change"),
+                 ("GE-DIF-008","rendered-markdown-both-side-caret-and-selection")]
+        if v!="compact/dark":entries.append(("GE-DIF-008","full-code-both-side-changed-unchanged-caret-and-selection"))
+        entries.append(("GE-DIF-003","exact-tree-target-visible-after-distant-wheel"))
+        rows.extend({"id":case,"check":check,"variant":v} for case,check in entries)
+    rows.extend({"id":"GE-DIF-009","check":"actual-markdown-four-modes-exact-synthetic-sides-and-reload","variant":v}
+                for v in ("vertical/light","compact/dark","horizontal/light"))
+    return rows
+
+def checked_v3_log(raw,job):
+    lines=canonical_log(raw,V3_LOGS[job])
+    require([lines[i+1] for i,x in enumerate(lines[:-1]) if x=="[command]/usr/bin/git log -1 --format=%H"]==[V3_MERGE],"wrong actual completed frontend checkout")
+    return lines
+
+def v3_checks_log(raw):
+    lines=checked_v3_log(raw,V3_CHECKS); markers=marker_rows(lines,"GE_RENDERER_CHECK")
+    require(markers==expected_v3_markers() and len(markers)==26 and not marker_rows(lines,"GE_RENDERER_DIAGNOSTIC"),"wrong actual default shared-profile preferences roster")
+    q=marker_rows(lines,"Markdown focused quiet receipt")
+    require(len(q)==1 and q[0]["quietFrames"]==17 and q[0]["quietMs"]==927 and q[0]["layout"]=="horizontal" and q[0]["label"]=="Markdown Diff" and
+            [x["type"] for x in q[0]["pointerEvents"]]==["pointerdown","pointerup"] and
+            all(x["trusted"] is True and x["sameNode"] is True and x["current"]==["README.md"] and x["path"]=="README.md" and x["label"]=="Markdown Diff" for x in q[0]["pointerEvents"]),"wrong actual shared-profile horizontal click")
+    require([x for x in lines if x.startswith("ℹ tests ")]==["ℹ tests 4","ℹ tests 477"] and
+            [x for x in lines if x.startswith("ℹ pass ")]==["ℹ pass 4","ℹ pass 477"] and
+            [x for x in lines if x.startswith("ℹ fail ")]==["ℹ fail 0","ℹ fail 0"] and
+            "Checked 1516 files in 1450ms. No fixes applied." in lines and
+            not any(x.startswith(("Error:","AssertionError","##[error]")) for x in lines),"wrong actual helper/Biome/enforced Node completion")
+    return {"priorJob":V3_CHECKS,"preferencesMarkers":26,"defaultSharedProfileComplete":True,
+            "quietHelperTests":4,"biomeFiles":1516,"enforcedNodeTests":477,"freshExecution":False}
+
+def v3_shard_log(raw,shard):
+    lines=checked_v3_log(raw,V3_SHARDS[shard]); job,files,count=VITEST[shard]
+    rows=[json.loads(x) for x in lines if x.startswith('{"retained":true,')]
+    require(rows==[{"retained":True,"freshExecution":False,"priorJob":job,"files":files,"tests":count}] and
+            [x for x in lines if x.startswith("Exact verified retention receipt SHA256: ")]==["Exact verified retention receipt SHA256: "+V3_RECEIPT_SHA],"wrong actual retained Vitest receipt")
+    return {"shard":shard,"priorRetainedJob":V3_SHARDS[shard],"originalJob":job,"files":files,"tests":count,"freshExecution":False}
+
+def verify_v3_actual(get,api):
+    def j(path):return json.loads(get(path))
+    r=j(f"actions/runs/{V3_RUN}")
+    require((r["id"],r["run_attempt"],r["head_sha"],r["head_branch"],r["event"],r["path"],r["status"],r["conclusion"])==
+            (V3_RUN,1,V3_HEAD,BRANCH,"pull_request",WORKFLOW,"completed","success") and r["repository"]["id"]==r["head_repository"]["id"]==REPO_ID,
+            "wrong exact completed prior frontend run")
+    ctx={"run":V3_RUN,"attempt":1,"head":V3_HEAD,"source":V3_MERGE}
+    jobs=api.listed(get,f"actions/runs/{V3_RUN}/attempts/1/jobs","jobs")
+    names={V3_GATE:"pr380_frontend_retention",V3_CHECKS:"checks",V3_SHARDS[1]:"vitest (1)",V3_SHARDS[2]:"vitest (2)",V3_AGGREGATE:"build"}
+    require({(x["id"],x["name"],x["conclusion"]) for x in jobs}=={(i,n,"success") for i,n in names.items()},"wrong exact completed prior frontend jobs")
+    rows={i:api.exact_one(jobs,n,"actual completed frontend job") for i,n in names.items()}
+    for i,n in names.items():api.validate_job(rows[i],n,ctx)
+    def step(job,name,result):
+        v=api.exact_one(rows[job]["steps"],name,"actual completed prerequisite step")
+        require(v["status"]=="completed" and v["conclusion"]==result,"wrong actual completed frontend prerequisite")
+    step(V3_GATE,"Verify exact immutable frontend prerequisite receipts","success")
+    step(V3_GATE,"Run actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9","success")
+    for n in ("Install dependencies","Complete only exact PR380 default preferences geometry","Retain synthetic visual checks","Lint and format check","Node suites needing node_modules (enforced)"):step(V3_CHECKS,n,"success")
+    for n in ("Test fork stable release rules in both dispatch modes","Typecheck and bundle","Validate modal geometry in Chrome","Validate desktop, repository and review geometry in Chrome"):step(V3_CHECKS,n,"skipped")
+    for i in V3_SHARDS.values():
+        step(i,"Component tests (Vitest)","skipped")
+        step(i,"Record exact retained Vitest shard, not fresh execution","success")
+    step(V3_AGGREGATE,"Require every frontend job to succeed","success")
+    for pin in (V3_RETENTION,V3_VISUAL):
+        aid,size,digest,name=pin; info=api.validate_artifact(j(f"actions/artifacts/{aid}"),name,ctx)
+        require(info=={"artifactId":aid,"name":name,"sha256":digest,"metadataSize":size},"completed frontend artifact metadata differs")
+    logs={i:get(f"actions/jobs/{i}/logs") for i in V3_LOGS}
+    checked_v3_log(logs[V3_GATE],V3_GATE)
+    completion=v3_checks_log(logs[V3_CHECKS])
+    shards=[v3_shard_log(logs[V3_SHARDS[i]],i) for i in (1,2)]
+    aggregate=checked_v3_log(logs[V3_AGGREGATE],V3_AGGREGATE)
+    require([x for x in aggregate if x.startswith(("checks=","vitest="))]==["checks=success","vitest=success"],"wrong actual prior required aggregate")
+    for pin,job in ((V3_RETENTION,V3_GATE),(V3_VISUAL,V3_CHECKS)):
+        api.verify_upload_job(logs[job],pin[3],{"artifactId":pin[0],"sha256":pin[2]})
+    prior=v3_retention_archive(get(f"actions/artifacts/{V3_RETENTION[0]}/zip"))
+    visual=v3_visual_archive(get(f"actions/artifacts/{V3_VISUAL[0]}/zip"))
+    return {"priorRun":V3_RUN,"priorAggregateJob":V3_AGGREGATE,"priorAggregateConclusion":"success","priorSource":prior["source"],
+            "priorRetainedProof":prior,"priorCompletion":completion,"priorVitest":shards,"priorCompletedVisual":visual,
+            "freshExecution":False,"historicalAdmission":False}
+
 def main():
     src=check_source(os.environ,json.loads(pathlib.Path(os.environ["GITHUB_EVENT_PATH"]).read_text()))
     spec=importlib.util.spec_from_file_location("api",ROOT/"scripts/e2e-historical-proof-primitives.py")
     api=importlib.util.module_from_spec(spec);spec.loader.exec_module(api)
-    result={"source":src,**verify_actual(api.github_get,api)}
+    result={"source":src,**verify_v3_actual(api.github_get,api)}
     path=pathlib.Path(os.environ["RUNNER_TEMP"])/"pr380-frontend-retention.json"
     data=(json.dumps(result,indent=2,sort_keys=True)+"\n").encode();path.write_bytes(data)
     with pathlib.Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:

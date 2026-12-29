@@ -8,7 +8,7 @@ class Tests(unittest.TestCase):
   repo={"id":m.REPO_ID,"full_name":m.REPO,"owner":{"id":m.OWNER_ID}}
   e={"number":m.PR,"repository":repo,"pull_request":{"number":m.PR,"base":{"repo":repo,"ref":"master","sha":m.BASE},"head":{"repo":repo,"ref":m.BRANCH,"sha":h}}}
   env=dict(GITHUB_EVENT_NAME="pull_request",GITHUB_REPOSITORY=m.REPO,GITHUB_REPOSITORY_ID=str(m.REPO_ID),GITHUB_HEAD_REF=m.BRANCH,GITHUB_BASE_REF="master",GITHUB_REF="refs/pull/380/merge",GITHUB_RUN_ATTEMPT="1",GITHUB_ACTIONS="true",RUNNER_ENVIRONMENT="github-hosted",GITHUB_SHA=c)
-  return e,env,{"sha":m.OLD_SOURCE,"tree":m.OLD_TREE,"parents":[m.BASE,m.OLD_HEAD]},{"sha":m.OLD_HEAD,"tree":m.OLD_TREE,"parents":[m.BASE]},{"sha":c,"tree":t,"parents":[m.BASE,h]},{"sha":h,"tree":t,"parents":[m.OLD_HEAD]}
+  return e,env,{"sha":m.OLD_SOURCE,"tree":m.OLD_TREE,"parents":[m.BASE,m.OLD_HEAD]},{"sha":m.OLD_HEAD,"tree":m.OLD_TREE,"parents":[m.BASE]},{"sha":c,"tree":t,"parents":[m.BASE,h]},{"sha":h,"tree":t,"parents":[m.V3_HEAD]}
  def test_exact_one_child(self):
   a=self.event();m.exact_checkout(*a)
   for i,key,bad in [(1,"GITHUB_REF","refs/pull/381/merge"),(1,"GITHUB_RUN_ATTEMPT","2"),(1,"GITHUB_EVENT_NAME","workflow_dispatch"),(2,"parents",[m.OLD_HEAD,m.BASE]),(4,"tree","4"*40),(5,"parents",[m.BASE])]:
@@ -45,6 +45,41 @@ class Tests(unittest.TestCase):
   for k,v in (("conclusion","success"),("steps",[{}]),("name","other"),("status","in_progress"),("run_attempt",2)):
    rejected=[*jobs[:-1],{**jobs[-1],k:v}]
    with self.assertRaises(ValueError):m.verify_old_roster(rejected)
+ def test_prior_v3_terminal_exact_and_daily_zero(self):
+  def get(route):
+   rid=int(route.rsplit("/",1)[1]);return json.dumps({"id":rid,"head_sha":m.V3_HEAD,"head_branch":m.BRANCH,"repository":{"id":m.REPO_ID},"head_repository":{"id":m.REPO_ID},"event":"pull_request","run_attempt":1,"path":m.V3_RUNS[rid],"status":"completed","conclusion":"success"}).encode()
+  m.verify_v3_terminal(get,lambda:b'{"total_count":0,"workflow_runs":[]}')
+  for bad in (b'{"total_count":1,"workflow_runs":[{}]}',b'{"total_count":0,"workflow_runs":[{}]}',b'{"total_count":0,"workflow_runs":null}'):
+   with self.assertRaises(ValueError):m.verify_v3_terminal(get,lambda:bad)
+  def wrong(route):
+   r=json.loads(get(route));r["conclusion"]="failure";return json.dumps(r).encode()
+  with self.assertRaises(ValueError):m.verify_v3_terminal(wrong,lambda:b'{"total_count":0,"workflow_runs":[]}')
+ def test_exact_wrapper_mechanical_source(self):
+  raw=(b"  contract:\n    if: !(a)\n  renderer:\n    if: !(b)\n"
+       b"  packaged-windows:\n    needs: [successor_retention]\n    if: ${{ !(c)\n"
+       b"      pull-requests: read }}\n  packaged-macos:\n    needs: [successor_retention]\n    if: ${{ !(d)\n"
+       b"    # Match verified release runner after the hosted ARM64 pre-start cancellations. }}\n")
+  repaired=m.repair_daily(raw)
+  self.assertEqual(repaired.count(b"if: ${{ !("),4)
+  self.assertNotIn(b"pull-requests: read }}",repaired)
+  self.assertNotIn(b"cancellations. }}",repaired)
+  for corrupted in (raw.replace(b"  renderer:",b"  other:"),raw.replace(b"      pull-requests: read }}\n",b""),raw+b"    if: !(foreign)\n"):
+   with self.assertRaises(ValueError):m.repair_daily(corrupted)
+ def test_both_exact_immutable_synthetic_objects(self):
+  actual={m.OLD_SOURCE:{"sha":m.OLD_SOURCE,"tree":m.OLD_TREE,"parents":[m.BASE,m.OLD_HEAD]},m.V3_SOURCE:{"sha":m.V3_SOURCE,"tree":m.V3_TREE,"parents":[m.BASE,m.V3_HEAD]}}
+  calls=[]
+  def fake_git(*args):
+   calls.append(args)
+   if args==("cat-file","-e",m.V3_SOURCE+"^{commit}"):
+    raise m.subprocess.CalledProcessError(1,args)
+   return b""
+  with patch.object(m,"git",side_effect=fake_git),patch.object(m,"commit",side_effect=lambda ref:actual[ref]):
+   m.ensure_old_synthetic()
+  self.assertEqual(calls,[("cat-file","-e",m.OLD_SOURCE+"^{commit}"),("cat-file","-e",m.V3_SOURCE+"^{commit}"),("fetch","--no-tags","--filter=blob:none","--depth=1","https://github.com/"+m.REPO+".git",m.V3_SOURCE)])
+  for key,bad in (("tree","0"*40),("parents",[m.V3_HEAD,m.BASE])):
+   wrong={**actual[m.V3_SOURCE],key:bad}
+   with patch.object(m,"git",side_effect=fake_git),patch.object(m,"commit",side_effect=lambda ref:wrong if ref==m.V3_SOURCE else actual[ref]):
+    with self.assertRaises(ValueError):m.ensure_old_synthetic()
  def test_no_missing_or_implicit_retry(self):
   w=(m.ROOT/m.WORKFLOW).read_text()
   self.assertIn("needs.successor_retention.outputs.native_linux_retry == 'true'",w)
