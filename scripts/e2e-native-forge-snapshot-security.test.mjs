@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {nativeSecurityCases,verifyPositive,verifyRefused,rejectCanary} from './e2e-native-forge-snapshot-security.mjs';
+import {nativeSecurityCases,verifyPositive,verifyRefused,rejectCanary,unwrapNativeReply,loadedSnapshotMr} from './e2e-native-forge-snapshot-security.mjs';
 const c={repo:'/fixture/root/repo',base:'a'.repeat(40),head:'b'.repeat(40),file:'fixture.txt',rawBase:'before\n',rawHead:'after\n'};
 test('fixed native invalid comparison requests reject exact path/stale/repo/lens boundaries',()=>{
  const rows=nativeSecurityCases(c,'/fixture/foreign','/fixture/root/FixtureOutside/canary.txt');
@@ -30,4 +30,31 @@ test("untrusted raw/base64 sentinel and malformed refusal fail without revealing
  assert.throws(()=>verifyRefused(bad,"exact"),e=>!e.message.includes(canary));
  const positive={ok:true,value:{before:{base64:encoded}}};
  assert.throws(()=>verifyPositive(positive,c),e=>!e.message.includes(canary)&&!e.message.includes(encoded));
+});
+
+test("native application refusal is not a WebDriver transport error and only exact envelope unwraps",()=>{
+ const app={ok:false,error:{kind:"invalidArgument",message:"invalid argument: exact"}};
+ const envelope={nativeReply:app};
+ assert.equal(envelope.error,undefined);
+ verifyRefused(unwrapNativeReply(envelope),"exact");
+ for(const bad of [app,{...envelope,error:"transport"},{...envelope,extra:true},null,[]])assert.throws(()=>unwrapNativeReply(bad));
+});
+
+let JSDOM;
+try{({JSDOM}=await import("jsdom"));}catch(error){if(process.env.GE_E2E_EXPECT_DEPS==="1"||error.code!=="ERR_MODULE_NOT_FOUND")throw error;}
+test("native snapshot readiness excludes loading/inert/duplicate navigation and requires exact enabled Changes",{skip:!JSDOM},()=>{
+ const fixture=html=>{const d=new JSDOM('<body><span>fixture/change-4</span>'+html+'</body>').window.document;
+ Object.defineProperty(d.body,"innerText",{value:"fixture/change-4"});
+ for(const n of d.querySelectorAll("*"))n.getClientRects=()=>[{}];return d;};
+ const live='<nav aria-label="Review sections" data-review-keyboard><button data-review-section="files" aria-label="Changes (4)">Changes4</button></nav>';
+ assert.equal(loadedSnapshotMr(fixture(live),"fixture/change-4"),true);
+ for(const invalid of [
+  '<nav aria-label="Review sections" data-review-loading-nav><button data-review-section="files" aria-label="Changes (4)">Changes4</button></nav>',
+  live.replace("data-review-keyboard","data-review-keyboard data-review-loading-nav"),
+  live.replace("data-review-keyboard","data-review-keyboard inert"),
+  live.replace("data-review-keyboard","data-review-keyboard hidden"),
+  live.replace("<button ","<button disabled "),
+  live.replace("</nav>",'<button data-review-section="files" aria-label="Changes (4)">Changes4</button></nav>'),
+  live.replace('data-review-section="files"','data-review-section="other"'),live.replace('aria-label="Changes (4)"','aria-label="ChangesOther"'),live+live])assert.equal(loadedSnapshotMr(fixture(invalid),"fixture/change-4"),false);
+ assert.equal(loadedSnapshotMr(fixture(live),"foreign-branch"),false);
 });

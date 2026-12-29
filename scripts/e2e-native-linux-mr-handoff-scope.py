@@ -6,10 +6,13 @@ PARENT_TREE="61ed97825fc8ce1e0a90ad80a434b1101210e5f9"
 CORRECTION_PARENT="8778996276e23b9e6d8832e568e9cb0d760d1116"
 CORRECTION_TREE="a27537d54f76039a04c51d494154504714905be9"
 CORRECTION_TEST="scripts/e2e-native-build-shadow.test.py"
+FINAL_PARENT="2caed1c3de9aa5880db22620a6f49d71e25a4baa"
+FINAL_TREE="06bce0f24610ec2bbf1f2586725336e8f9a0378e"
+FINAL_CORRECTIONS={"scripts/e2e-native-forge-gui.mjs","scripts/e2e-native-forge-mr-detach.mjs","scripts/e2e-native-forge-mr-detach.test.mjs","scripts/e2e-native-forge-snapshot-security.mjs","scripts/e2e-native-forge-snapshot-security.test.mjs"}
 MASTER="4f96949d91202bbd7b57c26a2caee21fad082305"
 MASTER_TREE="4282a65ae5e4cf75a166e3fc62720219f68278ba"
 SELF="scripts/e2e-native-linux-mr-handoff-scope.py"
-PINS={'scripts/e2e-native-build-shadow.test.py': '22c0f20b115d5d791d977d5a0567f96d59d4ea79fc9ab3ba0ff48507e471a950', '.github/workflows/e2e-regression.yml': '8f0b32f545fc29fc74e83f1e993d5a20e9d370bdb1f6dc93b31e2d613d2d5838', 'scripts/e2e-native-forge-gui.mjs': '7cc7d769871e7a50c6cc623649d7a26173b84b2f4b5f7e4d9141f4696627a57c', 'scripts/e2e-native-forge-mr-detach.mjs': '512f1f41355adbf490e3a2b28aaed27b5fabd0c42c3ea6ff17f971631ff53a50', 'scripts/e2e-native-forge-mr-detach.test.mjs': 'b01dea5bed8ff844028f95f59e85ad2f8df80a6f4dd002e06788c45cfbe67319', 'scripts/e2e-native-mr-chat-journey.mjs': '7852e988d2c55aa10ad3a17cbbf036083a1b54f7b09f49156d2bd2dd8e9c8fe0', 'scripts/e2e-native-mr-chat-journey.test.mjs': 'b952dcea7c2a434391c35fff07477b95e8cb934ba0b5bd42789844a7ef19a977', 'scripts/e2e-native-forge-snapshot-security.mjs': '482618cc06b5218953673108f02d7ec6ddfb55dde48686fd36e1bc91b117bc7c', 'scripts/e2e-native-forge-snapshot-security.test.mjs': 'c66aeb5fdc61289d2b0cba06ba8cf3043bab81a0e193c0bd1c416cfa4a1c3d36', 'scripts/e2e-native-network-namespace.py': 'ae22994a30dce4f4ab03dac0e35696a8ee5b6ed4051f8994b68c913d7bf9feec'}
+PINS={'scripts/e2e-native-build-shadow.test.py': '22c0f20b115d5d791d977d5a0567f96d59d4ea79fc9ab3ba0ff48507e471a950', '.github/workflows/e2e-regression.yml': '8f0b32f545fc29fc74e83f1e993d5a20e9d370bdb1f6dc93b31e2d613d2d5838', 'scripts/e2e-native-forge-gui.mjs': '3ec5058f038f32e7a51c0d192c86e6699d50751a9c5bf7dadc478cb857081dd6', 'scripts/e2e-native-forge-mr-detach.mjs': 'f523340fed4366d8c0afeaf0df5e098c1a0fa54480f8caec74ca1cc03e8ee249', 'scripts/e2e-native-forge-mr-detach.test.mjs': '1e41a59a5221b1b3e5d195c2d0075f61151aff4e749aaa711e552ad56beb3fb0', 'scripts/e2e-native-mr-chat-journey.mjs': '7852e988d2c55aa10ad3a17cbbf036083a1b54f7b09f49156d2bd2dd8e9c8fe0', 'scripts/e2e-native-mr-chat-journey.test.mjs': 'b952dcea7c2a434391c35fff07477b95e8cb934ba0b5bd42789844a7ef19a977', 'scripts/e2e-native-forge-snapshot-security.mjs': '8e6db2d93a5b9f55f481551af35587d9d95af5bd2b11c04054fd56fddc914a7c', 'scripts/e2e-native-forge-snapshot-security.test.mjs': 'b21b8889d30280ae51ca5588ac48dc6409a357155a087beec84e29dcd5ccc305', 'scripts/e2e-native-network-namespace.py': 'ae22994a30dce4f4ab03dac0e35696a8ee5b6ed4051f8994b68c913d7bf9feec'}
 
 def need(v,msg):
     if not v:raise ValueError(msg)
@@ -21,9 +24,11 @@ def scope(phase):
     r=module_from_spec(s);s.loader.exec_module(r)
     ctx=r.current_context()
     need(phase in ("scope","row") and (ctx["scenario"] is None if phase=="scope" else ctx["scenario"] in ("forge-gui-mr-detach","forge-gui-security-clipboard")),"wrong exact candidate row")
-    need(text("show","-s","--format=%P","HEAD")==CORRECTION_PARENT and text("rev-parse",CORRECTION_PARENT+"^{tree}")==CORRECTION_TREE and text("show","-s","--format=%P",CORRECTION_PARENT)==PARENT and text("rev-parse",PARENT+"^{tree}")==PARENT_TREE,"wrong exact frozen parent")
-    delta=text("diff","--name-only","--no-renames",CORRECTION_PARENT,"HEAD").splitlines()
+    need(text("show","-s","--format=%P","HEAD")==FINAL_PARENT and text("rev-parse",FINAL_PARENT+"^{tree}")==FINAL_TREE and text("show","-s","--format=%P",FINAL_PARENT)==CORRECTION_PARENT and text("rev-parse",CORRECTION_PARENT+"^{tree}")==CORRECTION_TREE and text("show","-s","--format=%P",CORRECTION_PARENT)==PARENT and text("rev-parse",PARENT+"^{tree}")==PARENT_TREE,"wrong exact frozen parent")
+    delta=text("diff","--name-only","--no-renames",CORRECTION_PARENT,FINAL_PARENT).splitlines()
     need(len(delta)==2 and set(delta)=={SELF,CORRECTION_TEST},"wrong exact preflight correction scope")
+    final_delta=text("diff","--name-only","--no-renames",FINAL_PARENT,"HEAD").splitlines()
+    need(len(final_delta)==len(FINAL_CORRECTIONS)+1 and set(final_delta)==FINAL_CORRECTIONS|{SELF},"wrong exact native oracle correction scope")
     need(text("rev-parse",MASTER+"^{tree}")==MASTER_TREE,"wrong audited current ledger")
     files=text("diff","--name-only","--no-renames",PARENT,"HEAD").splitlines()
     need(len(files)==len(set(files)) and set(files)==set(PINS)|{SELF} and not text("status","--porcelain","--untracked-files=all"),"wrong exact candidate source scope")

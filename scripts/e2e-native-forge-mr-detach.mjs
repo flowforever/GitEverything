@@ -60,7 +60,7 @@ export async function observeNativeDockReturn({click,api,until,windows,foregroun
 
 export function exactSessionHandoffSurface(state,detached,witness,path){
  if(!["src/edge/b.ts","src/edge/c.ts"].includes(path))return false;
- return state?.focused===true&&state?.title===true&&state?.branch===true
+ return state?.focused===true&&(detached?state?.nativeTitleExact===true:state?.title===true)&&state?.branch===true
    &&state?.dock===(detached?1:0)&&state?.tabs===(detached?0:1)
    &&state?.tabSelected===(detached?false:true)
    &&Array.isArray(state?.selected?.paths)&&state.selected.paths.length===1
@@ -108,6 +108,7 @@ export async function runNativeMrDetach({api,dom,click,typeText,until,screenshot
  };
  const surface=()=>dom('const vis=n=>n.getClientRects().length>0&&!n.closest("[hidden]");const c=document.querySelector(arguments[0]);return {focused:document.hasFocus(),title:document.body.innerText.includes("Synthetic change 4"),branch:document.body.innerText.includes(arguments[1]),draft:c?.value??c?.innerText,dock:[...document.querySelectorAll(arguments[2])].filter(vis).length,tabs:[...document.querySelectorAll(arguments[3])].filter(vis).length,tabSelected:[...document.querySelectorAll(arguments[3])].filter(vis).some(n=>n.getAttribute("aria-selected")==="true")};',[composer,comparison.sourceBranch,dock,tab]);
  const proof=[];
+ let mainWindow=null;
  const matchesSurface=(state,detached)=>sessionHandoff
    ? exactSessionHandoffSurface(state,detached,sessionHandoff.witness,sessionHandoff.selectedPath)
    : exactDetachedSurface(state,detached);
@@ -116,7 +117,12 @@ export async function runNativeMrDetach({api,dom,click,typeText,until,screenshot
   if(!sessionHandoff)return state;
   const expected=sessionHandoff.selectedPath,marker=expected==="src/edge/b.ts"?"1":"2";
   const selected=await dom('const visible=n=>n.getClientRects().length>0&&!n.closest("[hidden],[inert],[aria-hidden=true]");const selected=[...document.querySelectorAll(\'[role="treeitem"][data-path][aria-selected="true"]\')].filter(visible);const diff=[...document.querySelectorAll(arguments[0])].filter(visible);return {paths:selected.map(n=>n.dataset.path),diff:diff.length===1&&diff[0].innerText.includes("EDGE BEFORE "+arguments[1]+" ROW")&&diff[0].innerText.includes("EDGE AFTER "+arguments[1]+" ROW")&&!diff[0].innerText.includes("local-staged")&&!diff[0].innerText.includes("local-unstaged")};',['[data-diff-file-path='+JSON.stringify(expected)+']',marker]);
-  return {...state,selected,session:await sessionHandoff.observe()};
+  // Detached Changes omits the tab label (MR title lives in native
+  // chrome). Bind the exact title to the foreground distinct owned XID,
+  // while main still requires the exact visible MR tab title.
+  const candidate=state.dock===1&&mainWindow?exactDetachedCandidate(mainWindow,ownedVisibleWindows(mainWindow,app)):null;
+  const nativeTitleExact=candidate!==null&&xd('getactivewindow')===candidate.win;
+  return {...state,nativeTitleExact,selected,session:await sessionHandoff.observe()};
  };
  const checkSession=async(stage,detached)=>{
   const state=await until(async()=>{const v=await observeSurface();return matchesSurface(v,detached)?v:null;},stage+' exact selected file, immutable comparison and same completed UI session');
@@ -135,7 +141,7 @@ export async function runNativeMrDetach({api,dom,click,typeText,until,screenshot
  await until(async()=>exactDetachedSurface(await surface(),false),'exact main MR private draft');
  if(sessionHandoff){await click('xpath',nav('Changes'));await checkSession('main-before',false);}
  const handles=await api('GET','/window/handles');assert.equal(handles.length,1);const main=await api('GET','/window');assert.equal(main,handles[0]);
- const mainWindow=foreground();
+ mainWindow=foreground();
  const el=await api('POST','/element',{using:'css selector',value:tab});const id=el?.['element-6066-11e4-a52e-4f735466cecf'];assert.ok(id);
  try{await api('POST','/actions',{actions:[{type:'pointer',id:'native-mr-detach',parameters:{pointerType:'mouse'},actions:[{type:'pointerMove',duration:100,origin:{'element-6066-11e4-a52e-4f735466cecf':id},x:0,y:0},{type:'pointerDown',button:2},{type:'pointerUp',button:2}]}]});}finally{await api('DELETE','/actions');}
  await click('xpath','//*[@role="menuitem" and normalize-space(.)="Open in New Window"]');
@@ -153,7 +159,8 @@ export async function runNativeMrDetach({api,dom,click,typeText,until,screenshot
    const observed=await observeSurface();
    const diagnostic=JSON.stringify({windows:candidates,expectedHandle:second,
      actualHandle:await api('GET','/window'),focus:observed.focused,
-     title:observed.title,branch:observed.branch,draftMatches:observed.draft===DRAFT,
+     title:observed.title,nativeTitleExact:observed.nativeTitleExact??null,branch:observed.branch,draftMatches:observed.draft===DRAFT,
+     selectedExact:sessionHandoff?observed.selected?.diff===true&&JSON.stringify(observed.selected.paths)===JSON.stringify([sessionHandoff.selectedPath]):null,sessionExact:sessionHandoff?JSON.stringify(observed.session)===JSON.stringify(sessionHandoff.witness):null,
      dock:observed.dock,tabs:observed.tabs});
    if(diagnostic!==previousDiagnostic){console.log('Native MR detach observation '+diagnostic);previousDiagnostic=diagnostic;}
    if(!exact)return null;

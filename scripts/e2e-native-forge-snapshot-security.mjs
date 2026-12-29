@@ -19,6 +19,17 @@ const sha=v=>createHash('sha256').update(v).digest('hex');
 // a native error, unexpected object, raw bytes or decoded payload to CI.
 function need(value,reason){if(value!==true)throw Error(reason);}
 const keys=(value,expected)=>value!==null&&typeof value==='object'&&!Array.isArray(value)&&isDeepStrictEqual(Object.keys(value).sort(),expected.slice().sort());
+export function loadedSnapshotMr(doc,branch){
+ const visible=node=>node.getClientRects().length>0&&!node.closest('[hidden],[inert],[aria-hidden="true"]');
+ const nav=[...doc.querySelectorAll('nav[aria-label="Review sections"][data-review-keyboard]:not([data-review-loading-nav]):not([inert])')].filter(visible);
+ if(nav.length!==1||typeof branch!=='string'||!branch||!doc.body.innerText.includes(branch))return false;
+ const changes=[...nav[0].querySelectorAll('button[data-review-section="files"]')].filter(n=>visible(n)&&!n.disabled&&/^Changes(?: \(\d+\))?$/.test(n.getAttribute('aria-label')??'')&&/^Changes(?:\s*\d+)?$/.test(n.textContent.trim()));
+ return changes.length===1;
+}
+export function unwrapNativeReply(envelope){
+ need(keys(envelope,['nativeReply']),'unexpected native snapshot IPC envelope');
+ return envelope.nativeReply;
+}
 export function verifyRefused(row,message){
  need(isDeepStrictEqual(row,{ok:false,error:{kind:'invalidArgument',message:PREFIX+message}}),'unexpected exact native snapshot refusal');
 }
@@ -99,7 +110,7 @@ export function nativeSecurityCases(c,foreign,outside){
   {label:'wrong-lens',args:{...exact,lens:'upstream'},message:LENS,metadata:false},
  ];
 }
-export async function runNativeSnapshotSecurity({api,dom,guard,root,comparison:c,foreign,journal,screenshot}){
+export async function runNativeSnapshotSecurity({api,dom,guard,until,root,comparison:c,foreign,journal,screenshot}){
  assert.equal(process.env.GITHUB_ACTIONS,'true');assert.equal(process.env.RUNNER_ENVIRONMENT,'github-hosted');
  assert.equal(process.env.GE_NATIVE_NETWORK_ISOLATED,'1');assert.equal(process.env.GE_NATIVE_SCENARIO,'forge-gui-security-clipboard');
  assert.deepEqual(readdirSync('/sys/class/net'),['lo']);assert.equal(realpathSync(process.env.GE_NATIVE_DIR),root);
@@ -111,20 +122,26 @@ export async function runNativeSnapshotSecurity({api,dom,guard,root,comparison:c
  writeFileSync(outside,canary,{flag:'wx',mode:0o600});
  const initial=lstatSync(outside);assert.equal(initial.nlink,1);assert.equal(initial.uid,process.getuid());assert.equal(realpathSync(outside),outside);
  const before=c.snapshot(),boundaries=()=>[c.repo,c.linked,foreign].map(repo=>gitBoundary(root,repo)),boundaryBefore=boundaries(),receipts=[];
- const selected=async()=>{guard();const state=await dom('return {focused:document.hasFocus(),tab:[...document.querySelectorAll("[data-work-tab]")].filter(n=>n.getAttribute("aria-selected")==="true").map(n=>n.dataset.workTab)};');assert.deepEqual(state,{focused:true,tab:[TAB]});};
- const invoke=async(args)=>{
+ const selected=async()=>{guard();const state=await dom('return {focused:document.hasFocus(),tab:[...document.querySelectorAll("[data-work-tab]")].filter(n=>n.getAttribute("aria-selected")==="true").map(n=>n.dataset.workTab)};');need(isDeepStrictEqual(state,{focused:true,tab:[TAB]}),"wrong exact focused native MR");};
+ // The old raw screenshot showed the MR skeleton during initial IPC.
+ // Require the exact loaded source branch and visible enabled Changes
+ // control in the already selected native MR, before the first request.
+ await until(async()=>{try{await selected();return await dom('return ('+loadedSnapshotMr.toString()+')(document,arguments[0]);',[c.sourceBranch]);}catch{throw Error('native snapshot readiness observation unavailable');}},'exact loaded native snapshot MR');
+ const invoke=async(args,label)=>{
   await selected();
   let row;
-  try{row=await api('POST','/execute/async',{script:'const done=arguments[arguments.length-1];window.__TAURI_INTERNALS__.invoke("git_pr_snapshot_comparison",arguments[0]).then(value=>done({ok:true,value}),error=>done({ok:false,error}));',args:[args]});}
-  catch{throw Error('native snapshot IPC transport failed');}
-  rejectCanary(row,canary);await selected();need(isDeepStrictEqual(c.snapshot(),before)&&isDeepStrictEqual(boundaries(),boundaryBefore),'private Git state changed at native snapshot boundary');return row;
+  // WebDriver's outer value.error is reserved for protocol errors.
+  // Native application refusal belongs only in the single-key envelope.
+  try{row=await api('POST','/execute/async',{script:'const done=arguments[arguments.length-1];window.__TAURI_INTERNALS__.invoke("git_pr_snapshot_comparison",arguments[0]).then(value=>done({nativeReply:{ok:true,value}}),error=>done({nativeReply:{ok:false,error}}));',args:[args]});}
+  catch{throw Error('native snapshot IPC transport failed at '+label);}
+  rejectCanary(row,canary);row=unwrapNativeReply(row);await selected();need(isDeepStrictEqual(c.snapshot(),before)&&isDeepStrictEqual(boundaries(),boundaryBefore),'private Git state changed at native snapshot boundary');return row;
  };
  const changes=rows=>rows.filter(x=>x.host==='gitlab.e2e.test'&&x.method==='GET'&&x.path===URL&&x.status===200);
  const same={repoPath:c.repo,number:4,headSha:c.head,filePath:c.file,lens:'origin'};
- const positive=async label=>{const offset=journal().length,row=await invoke(same);verifyPositive(row,c);const reads=changes(journal().slice(offset));assert.ok(reads.length>=1,'positive exact actual native metadata read missing');receipts.push({label,positive:true,base:c.base,head:c.head,beforeSha256:sha(c.rawBase),afterSha256:sha(c.rawHead),metadataReads:reads.length});};
+ const positive=async label=>{const offset=journal().length,row=await invoke(same,label);verifyPositive(row,c);const reads=changes(journal().slice(offset));assert.ok(reads.length>=1,'positive exact actual native metadata read missing');receipts.push({label,positive:true,base:c.base,head:c.head,beforeSha256:sha(c.rawBase),afterSha256:sha(c.rawHead),metadataReads:reads.length});};
  await positive('before');
  for(const item of nativeSecurityCases(c,foreign,outside)){
-  const offset=journal().length,row=await invoke(item.args);verifyRefused(row,item.message);
+  const offset=journal().length,row=await invoke(item.args,item.label);verifyRefused(row,item.message);
   const reads=changes(journal().slice(offset));
   // Only stale revision reaches the exact metadata endpoint; malformed
   // paths, unsupported lens and no-provider checkout must reject earlier.

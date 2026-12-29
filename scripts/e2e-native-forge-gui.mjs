@@ -366,7 +366,7 @@ async function main(){
     const compareBefore=comparison.snapshot();
     const typeText=async value=>{actualKey('key','--clearmodifiers','ctrl+a');actualKey('type','--clearmodifiers',value);};
     await openNativeMrFromWatch({dom,click,typeText,until,root});
-    report.checks=await runNativeSnapshotSecurity({api,dom,guard:exactForeground,root,comparison,foreign:repo,journal:()=>fixture.journal().slice(start),screenshot});
+    report.checks=await runNativeSnapshotSecurity({api,dom,guard:exactForeground,until,root,comparison,foreign:repo,journal:()=>fixture.journal().slice(start),screenshot});
     report.appRequests=fixture.journal().slice(start);report.cliProcessTraces=traces.filter(r=>r.processes.length>0);
     assert.ok(report.cliProcessTraces.some(r=>r.host===GL&&r.method==='GET'&&r.path==='/api/v4/projects/team%2Fproject/merge_requests/4/changes'),'missing genuine app-owned native MR metadata');
     assert.ok(report.appRequests.every(r=>r.method==='GET'||r.method==='POST'&&r.path==='/api/graphql'));

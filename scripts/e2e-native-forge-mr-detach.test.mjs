@@ -9,7 +9,7 @@ test('native MR detach proof requires exact single new handle, no ambiguity',()=
  for(const h of [['main'],['other','detached'],['main','detached','foreign'],['main','main']])assert.equal(newExactHandle(['main'],h),null);
  const state={focused:true,title:true,branch:true,draft:'Native private MR handoff draft',dock:1,tabs:0,tabSelected:false};
  assert.equal(exactDetachedSurface(state,true),true);
- assert.equal(exactDetachedSurface({...state,dock:0,tabs:1,tabSelected:true},false),true);
+ assert.equal(exactDetachedSurface({...state,title:true,nativeTitleExact:false,dock:0,tabs:1,tabSelected:true},false),true);
  for(const changed of [{focused:false},{title:false},{branch:false},{draft:''},{dock:0},{tabs:2}])assert.equal(exactDetachedSurface({...state,...changed},true),false);
 });
 
@@ -92,8 +92,8 @@ test('authenticated #100 native click error raw replay, not a completed result',
 
 test("session handoff requires exact native window, one selected immutable path and original session",()=>{
  const witness={chatIdSha256:"a".repeat(64),threadSha256:"b".repeat(64),checkoutSha256:"c".repeat(64),turnSha256:"d".repeat(64),turns:1,readOnly:true};
- const state={focused:true,title:true,branch:true,dock:1,tabs:0,tabSelected:false,selected:{paths:["src/edge/b.ts"],diff:true},session:witness};
+ const state={focused:true,title:false,nativeTitleExact:true,branch:true,dock:1,tabs:0,tabSelected:false,selected:{paths:["src/edge/b.ts"],diff:true},session:witness};
  assert.ok(exactSessionHandoffSurface(state,true,witness,"src/edge/b.ts"));
- assert.ok(exactSessionHandoffSurface({...state,dock:0,tabs:1,tabSelected:true},false,witness,"src/edge/b.ts"));
- for(const change of [{focused:false},{selected:{paths:["src/edge/a.ts"],diff:true}},{selected:{paths:["src/edge/b.ts","src/edge/a.ts"],diff:true}},{selected:{paths:["src/edge/b.ts"],diff:false}},{session:null},{session:{...witness,chatIdSha256:"e".repeat(64)}},{session:{...witness,threadSha256:"e".repeat(64)}},{session:{...witness,turns:2}},{session:{...witness,readOnly:false}},{dock:0},{tabSelected:true}])assert.equal(exactSessionHandoffSurface({...state,...change},true,witness,"src/edge/b.ts"),false);
+ assert.ok(exactSessionHandoffSurface({...state,title:true,nativeTitleExact:false,dock:0,tabs:1,tabSelected:true},false,witness,"src/edge/b.ts"));
+ for(const change of [{focused:false},{nativeTitleExact:false},{nativeTitleExact:false,title:true},{selected:{paths:["src/edge/a.ts"],diff:true}},{selected:{paths:["src/edge/b.ts","src/edge/a.ts"],diff:true}},{selected:{paths:["src/edge/b.ts"],diff:false}},{session:null},{session:{...witness,chatIdSha256:"e".repeat(64)}},{session:{...witness,threadSha256:"e".repeat(64)}},{session:{...witness,turns:2}},{session:{...witness,readOnly:false}},{dock:0},{tabSelected:true}])assert.equal(exactSessionHandoffSurface({...state,...change},true,witness,"src/edge/b.ts"),false);
 });
