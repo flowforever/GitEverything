@@ -90,6 +90,7 @@ class Tests(unittest.TestCase):
                 if fail:driver.ExternalUIDriver.side_effect=ValueError("first exact synthetic error")
                 attrs={"OUT":out,"setup_env":setup,"git_snapshot":snapshot,"proc":lambda pid:{"start":77,"ppid":os.getpid(),"pgid":42,"session":42},"wait":lambda *a:(9,app),"owned_tree":lambda *a:{"rows":[],"timeNs":1},"idle_metrics":lambda *a:{},"digest":lambda *a:"fixture", "group_roster":mock.Mock(side_effect=RuntimeError("second exact synthetic cleanup error")) if fail else lambda *a:[]}
                 for k,v in attrs.items():stack.enter_context(mock.patch.object(p,k,v))
+                stack.enter_context(mock.patch.object(p,"focused_filter_census",return_value={"exactFocusedCount":1,"nodes":[],"textNodes":[],"readOnly":True}))
                 stack.enter_context(mock.patch.object(p.subprocess,"Popen",return_value=proc));stack.enter_context(mock.patch.object(p.subprocess,"run",return_value=mock.Mock(returncode=0)));stack.enter_context(mock.patch.object(p.time,"sleep",return_value=None));stack.enter_context(mock.patch.dict(os.environ,{},clear=False))
                 return life,driver,core
             with contextlib.ExitStack() as st:
@@ -119,4 +120,13 @@ class Tests(unittest.TestCase):
         self.assertIn("if sample_clean:safe_remove(home,root)",q)
         self.assertLess(q.index("sample_clean=True"),q.index("if sample_clean:safe_remove(home,root)"))
         self.assertNotIn("click_text",q)
+    def test_exact_native_search_keys_no_generic_input(self):
+        self.assertEqual(p.search_keysyms("FixtureRepo"),("shift+f","i","x","t","u","r","e","shift+r","e","p","o"))
+        self.assertEqual(p.search_keysyms(p.REPO_NAMES[-1])[-3:],("1","0","3"))
+        for value in ("Fixture","FixtureRepo;rm","fixtureRepo","FixturePerfRepo104"):
+            with self.assertRaises(ValueError):p.search_keysyms(value)
+        source=P(p.__file__).read_text()
+        self.assertIn('d.keys(*keys)',source);self.assertNotIn('d.type_text(text)',source)
+        self.assertIn('focused_filter_census(ui,core,text)',source)
+        self.assertIn('value=text)',source)
 if __name__=="__main__":unittest.main()

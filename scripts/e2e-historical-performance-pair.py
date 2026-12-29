@@ -26,6 +26,23 @@ def exact_search_roster(root,version,text):
     rows=[n for n in REPO_NAMES if text.lower() in n.lower() or text.lower() in str(root/n).lower()]
     need(rows==[text],"fixture search does not uniquely identify exact checkout")
     return source_repo_option(version,root/text)
+def search_keysyms(text):
+    # Exact synthetic ASCII names only. Native X11 keysyms, no clipboard,
+    # generic text injection, accessibility mutation or coordinate fallback.
+    need(text in (REPO_NAMES[0],REPO_NAMES[-1]) and re.fullmatch(r"[A-Za-z0-9]+",text),"wrong exact search key roster")
+    return tuple("shift+"+c.lower() if "A"<=c<="Z" else c for c in text)
+def focused_filter_census(ui,core,expected):
+    roles=core.ENTRY|{"combo box"};label="Filter repositories"
+    nodes=ui.ax.scan({label},roles)
+    values=ui.ax.scan({label},roles,text_only=True)
+    need(len(nodes)<=16 and len(values)<=16,"unbounded exact filter candidates")
+    def shape(n):
+        return {"role":n.role,"exactName":n.name==label,"focused":n.states.get("FOCUSED") is True,"editable":n.states.get("EDITABLE") is True,
+            "enabled":n.states.get("ENABLED") is True,"visible":n.states.get("VISIBLE") is True,"showing":n.states.get("SHOWING") is True,
+            "webkit":n.attrs.get("toolkit")=="WebKitGTK","declaredCombo":n.attrs.get("computed-role")=="combobox","inputTag":n.attrs.get("tag")=="input",
+            "textClass":"expected" if n.text==expected else "other" if n.text is not None else "unavailable-or-empty"}
+    return {"exactFocusedCount":len(core.exact_matches(nodes,{label},roles,positive=("EDITABLE","FOCUSED"))),
+            "nodes":[shape(n) for n in nodes],"textNodes":[shape(n) for n in values],"readOnly":True}
 FILES=[f"example-{i:03d}.txt" for i in range(104)]
 SAMPLES=20
 OUT=P("/evidence")
@@ -208,10 +225,27 @@ def run_sample(root,version,app,package_sha,number,baseline,ticks,page,driver,ad
         ui.control("All worktrees",core.TEXT)
         ui.control("Local repositories",core.TEXT)
         def filter_repo(text):
-            ui.control("Filter repositories",core.ENTRY|{"combo box"},click=True,positive=("EDITABLE","ENABLED","SENSITIVE"))
-            ui.control("Filter repositories",core.ENTRY|{"combo box"},positive=("EDITABLE","FOCUSED"))
-            d.keys("ctrl+a");d.type_text(text)
-            ui.control("Filter repositories",core.ENTRY|{"combo box"},positive=("EDITABLE","FOCUSED"),value=text)
+            keys=search_keysyms(text)
+            evidence=directory/("search-input-"+("last" if text==REPO_NAMES[-1] else "primary")+".json")
+            receipt={"method":"one-exact-native-x11-keysym-sequence","sourceRelease":RELEASE_SOURCE[version],
+                "expectedFixture":text,"before":None,"afterSelect":None,"after":None,"typedOnce":False,"readbackPassed":False}
+            try:
+                ui.control("Filter repositories",core.ENTRY|{"combo box"},click=True,positive=("EDITABLE","ENABLED","SENSITIVE"))
+                ui.control("Filter repositories",core.ENTRY|{"combo box"},positive=("EDITABLE","FOCUSED"))
+                receipt["before"]=focused_filter_census(ui,core,text)
+                need(receipt["before"]["exactFocusedCount"]==1,"exact editable input census is ambiguous")
+                d.keys("ctrl+a")
+                ui.control("Filter repositories",core.ENTRY|{"combo box"},positive=("EDITABLE","FOCUSED"))
+                receipt["afterSelect"]=focused_filter_census(ui,core,text)
+                need(receipt["afterSelect"]["exactFocusedCount"]==1,"focused filter changed before key sequence")
+                receipt["typedOnce"]=True
+                d.keys(*keys)
+                ui.control("Filter repositories",core.ENTRY|{"combo box"},positive=("EDITABLE","FOCUSED"),value=text)
+                receipt["readbackPassed"]=True
+            finally:
+                try:receipt["after"]=focused_filter_census(ui,core,text)
+                except Exception as error:receipt["after"]={"censusError":type(error).__name__,"readOnly":True}
+                emit(evidence,receipt)
         def exact_filtered(text,click=False):
             option=exact_search_roster(root,version,text)
             filter_repo(text)
