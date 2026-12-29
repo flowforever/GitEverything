@@ -251,3 +251,110 @@ test("pack never creates output on unrecognized, incompatible or redirected inpu
   await writeFile(out,"already exists");assert.notEqual(pack(pkg,out).status,0);assert.equal(await readFile(out,"utf8"),"already exists");
   const outputLink=join(root,"alias.geplugin");await symlink(out,outputLink);assert.notEqual(pack(pkg,outputLink).status,0);assert.equal(await readFile(out,"utf8"),"already exists");
 }));
+
+const contractTest=(dir,version=appVersion)=>run("test",dir,"--app-version",version);
+const noAuthority=receipt=>{
+  assert.equal(receipt.scope,"offline-package-contract-test-only");
+  assert.equal(receipt.runtimeTests,"not-run");
+  assert.equal(receipt.nativeAppTests,"not-run");
+  for(const key of ["signed","published","installed","runtimeAuthority"])assert.equal(receipt[key],false);
+};
+test("offline contract test checks exact eight supported samples against deterministic pack without source writes",()=>fixture(async root=>{
+  for(const name of ["review-skill-pack","repo-dashboard","mywork-dashboard","structured-dashboard","theme-resource","passive-workflow-guide","harness-descriptor","markdown-stack-guide"]){
+    const dir=fileURLToPath(new URL("../../examples/plugins/"+name,import.meta.url));
+    const names=(await readdir(dir)).sort();
+    const before=await Promise.all(names.map(async n=>[n,await readFile(join(dir,n))]));
+    const first=contractTest(dir),second=contractTest(dir);
+    assert.equal(first.status,0,first.stderr);assert.equal(second.status,0,second.stderr);
+    assert.equal(first.stdout,second.stdout);assert.equal(first.stderr,"");
+    const receipt=JSON.parse(first.stdout);assert.ok(receipt.ok);noAuthority(receipt);
+    assert.deepEqual(receipt.checks,{packageLayout:"pass",manifestAndCompatibility:"pass",deterministicArchive:"pass",archiveReadback:"pass"});
+    assert.equal(receipt.enableEligible,name!=="harness-descriptor");
+    assert.deepEqual(receipt.warnings,name==="harness-descriptor"?["inert-harness-descriptor-not-enable-eligible"]:[]);
+    assert.deepEqual((await readdir(dir)).sort(),names);
+    for(const [n,raw] of before)assert.deepEqual(await readFile(join(dir,n)),raw);
+    assert.deepEqual(await readdir(root),[]);
+    const out=join(root,name+".geplugin"),packed=pack(dir,out);assert.equal(packed.status,0,packed.stderr);
+    const p=JSON.parse(packed.stdout);assert.deepEqual(receipt.archive,{bytes:p.bytes,sha256:p.archiveSha256,packageDigest:p.packageDigest});
+    await rm(out);
+  }
+}));
+test("offline test passes valid requested-permission manifest but never grants or claims enablement",()=>fixture(async root=>{
+  const manifest=make();manifest.permissions=[{capability:"snapshot.read",scope:"activeRepo"}];
+  await writeFile(join(root,"manifest.json"),JSON.stringify(manifest));
+  const result=contractTest(root);assert.equal(result.status,0,result.stderr);
+  const receipt=JSON.parse(result.stdout);noAuthority(receipt);
+  assert.equal(receipt.enableEligible,false);assert.deepEqual(receipt.warnings,["requested-permissions-not-enable-eligible"]);
+  assert.deepEqual(await readdir(root),["manifest.json"]);
+}));
+test("offline test emits bounded schema and compatibility diagnostics without raw package values",()=>fixture(async root=>{
+  const p=join(root,"manifest.json");
+  const denied=async(raw,expected,version=appVersion)=>{
+    await writeFile(p,raw);
+    const result=contractTest(root,version);assert.notEqual(result.status,0);assert.equal(result.stdout,"");
+    const r=JSON.parse(result.stderr);assert.equal(r.ok,false);noAuthority(r);
+    assert.equal(r.code,"manifest-contract-failed");
+    assert.deepEqual(r.checks,{packageLayout:"pass",manifestAndCompatibility:"fail",deterministicArchive:"not-run",archiveReadback:"not-run"});
+    assert.match(r.hint,/Correct the listed manifest fields/);
+    assert.ok(r.issues.some(x=>x.code===expected));assert.ok(!result.stderr.includes("DO_NOT_LEAK_TEST_CANARY"));
+    assert.deepEqual(await readFile(p),Buffer.from(raw));assert.deepEqual(await readdir(root),["manifest.json"]);
+    return r;
+  };
+  await denied('{"schemaVersion":1,"schemaVersion":2}',"duplicate-key");
+  await denied(JSON.stringify(make()),"incompatible-engine","2.0.0");
+  const malformed={...make(),unknownSecret:"DO_NOT_LEAK_TEST_CANARY"};
+  await denied(JSON.stringify(malformed),"unknown-field");
+  const many=make();many.contributes.reviewProfiles=Array.from({length:16},()=>({id:"DO_NOT_LEAK_TEST_CANARY",title:"",prompt:""}));
+  const r=await denied(JSON.stringify(many),"string-format");
+  assert.ok(r.issueCount>32);assert.equal(r.issuesTruncated,true);assert.equal(r.issues.length,32);
+  const rust={...make(),runtime:{kind:"wasm-component"}};
+  await denied(JSON.stringify(rust),"invalid-literal");
+}));
+test("offline test rejects executable and unsupported resources, aliases and malformed docs without running or writing anything",()=>fixture(async root=>{
+  const pkg=join(root,"pkg"),manifest=join(pkg,"manifest.json"),readme=join(pkg,"README.md");
+  await mkdir(pkg);await writeFile(manifest,JSON.stringify(make()));
+  const denied=async(code,input=pkg)=>{
+    const before=(await readdir(pkg)).sort(),result=contractTest(input);
+    assert.notEqual(result.status,0);assert.equal(result.stdout,"");
+    const r=JSON.parse(result.stderr);assert.equal(r.code,code);assert.equal(r.ok,false);noAuthority(r);
+    assert.deepEqual(r.checks,{packageLayout:"fail",manifestAndCompatibility:"not-run",deterministicArchive:"not-run",archiveReadback:"not-run"});
+    assert.ok(r.hint.length>0);assert.ok(!result.stderr.includes(root));
+    assert.deepEqual((await readdir(pkg)).sort(),before);
+    assert.ok(!(await readdir(root)).includes("ran"));
+    return r;
+  };
+  const script=join(pkg,"package.json");
+  await writeFile(script,JSON.stringify({scripts:{test:"touch ../ran"}}));
+  const r=await denied("unexpected-package-entry");assert.match(r.hint,/Executable Rust\/WASM\/native-sidecar/);
+  await rm(script);
+  await writeFile(join(pkg,"component.wasm"),Buffer.from([0,97,115,109]));
+  await denied("unexpected-package-entry");await rm(join(pkg,"component.wasm"));
+  await writeFile(readme,Buffer.from([0xff]));await denied("invalid-package-file");await rm(readme);
+  await writeFile(readme,Buffer.alloc(64*1024+1));await denied("invalid-package-file");await rm(readme);
+  await link(manifest,readme);await denied("invalid-package-file");await rm(readme);
+  await symlink(manifest,readme);await denied("invalid-package-file");await rm(readme);
+  if(process.platform!=="win32"){await chmod(manifest,0o755);await denied("invalid-package-file");await chmod(manifest,0o644);}
+  await writeFile(join(pkg,"LICENSE"),"one");await writeFile(join(pkg,"LICENSE.txt"),"two");await denied("duplicate-license");
+  await rm(join(pkg,"LICENSE"));await rm(join(pkg,"LICENSE.txt"));
+  const alias=join(root,"alias");await symlink(pkg,alias,"dir");await denied("invalid-package-directory",alias);
+  const reference=fileURLToPath(new URL("../../examples/plugins/rust-worktree-status-reference",import.meta.url));
+  assert.notEqual(contractTest(reference).status,0);
+  assert.equal(run("test",pkg,"--out",join(root,"new.geplugin")).status,2);
+  assert.deepEqual((await readdir(root)).sort(),["alias","pkg"]);
+}));
+test("independent test roundtrip verifier rejects tampered archive bytes, mismatched snapshot/digest and authority flags",async()=>{
+  const {packGeplugin}=await import("./pack.mjs");
+  const {verifyPackedSnapshot,testPackageFiles}=await import("./test-contract.mjs");
+  const files={"manifest.json":Buffer.from(JSON.stringify(make())),"README.md":Buffer.from("Exact notes")};
+  const {archive,receipt}=packGeplugin(files,appVersion);
+  assert.doesNotThrow(()=>verifyPackedSnapshot(files,archive,receipt));
+  for(const [invalid,code] of [[{},"unexpected-package-entry"],[{...files,"component.wasm":Buffer.from([0])},"unexpected-package-entry"],[{...files,"README.md":Buffer.from([0xff])},"invalid-package-file"]]){
+    const result=testPackageFiles(invalid,appVersion);assert.equal(result.ok,false);assert.equal(result.code,code);assert.equal(result.checks.packageLayout,"fail");noAuthority(result);
+  }
+  const damaged=Buffer.from(archive);damaged[40]^=1;
+  assert.throws(()=>verifyPackedSnapshot(files,damaged,receipt));
+  assert.throws(()=>verifyPackedSnapshot({...files,"README.md":Buffer.from("other")},archive,receipt));
+  assert.throws(()=>verifyPackedSnapshot(files,archive,{...receipt,packageDigest:"b".repeat(64)}));
+  assert.throws(()=>verifyPackedSnapshot(files,archive,{...receipt,archiveSha256:"a".repeat(64)}));
+  assert.throws(()=>verifyPackedSnapshot(files,archive,{...receipt,runtimeAuthority:true}));
+});

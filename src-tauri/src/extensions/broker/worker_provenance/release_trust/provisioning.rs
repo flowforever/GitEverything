@@ -4,6 +4,7 @@
 //! installation, owner and atomic durable high-water service. No such native
 //! service is provisioned in this Preview; the explicit factory denies.
 use super::*;
+mod protected_wire;
 use crate::extensions::broker::worker_provenance::installed_resources::{self,DetachedStatus,UntrustedInstalledResources};
 use ring::rand::SecureRandom;
 const SIGNED_MAX:usize=32*1024;
@@ -378,6 +379,41 @@ mod tests{
         let state=Arc::new(Mutex::new(FixtureState{installation:installed,principal:[9;32],owner_key:public(7),owner_generation:[12;32],device:[13;32],
             now:101,scope:None,counter:1,floor:empty_floor(),installer_signer:2,owner_signer:3,state_signer:4}));
         let f=Fixture{_temp:temp,root,trust,id,bundle,state,record};f.write_policy(&f.record,1);f
+    }
+    #[test]
+    fn installed_protected_wire_real_synthetic_receipts_cas_and_wrong_state_issuer(){
+        let f=fixture();
+        let inputs=NativeProvisioningInputs{anchors:anchors(),backend:protected_wire::fixture_backend(FixtureBackend(Arc::clone(&f.state))).unwrap()};
+        let mut joined=establish(inputs,f.resources(),[9;32],101).unwrap();
+        assert_eq!(f.state.lock().unwrap().floor.sequence,1);
+        let counter=f.state.lock().unwrap().counter;
+        assert!(counter>1);
+        let view=joined.recheck_at(101).unwrap();
+        assert_eq!(view.role_keys(),(public(6),public(7),sha(&public(5))));
+        f.state.lock().unwrap().now=102;
+        assert!(joined.recheck_at(102).is_ok());
+        assert_eq!(f.state.lock().unwrap().floor.highest_time,102);
+        assert!(f.state.lock().unwrap().counter>counter);
+        // Transport HMAC success never substitutes the independent state
+        // signature trust role. A wrong signing key still retires the session.
+        f.state.lock().unwrap().state_signer=15;
+        assert!(matches!(joined.recheck_at(102),Err(TrustError::Signature)));
+        f.state.lock().unwrap().state_signer=4;
+        assert!(matches!(joined.recheck_at(102),Err(TrustError::Stale)));
+    }
+    #[test]
+    fn installed_protected_wire_exact_cas_denial_never_mutates_and_retires(){
+        let f=fixture();
+        let mut inputs=NativeProvisioningInputs{anchors:anchors(),backend:protected_wire::fixture_backend(FixtureBackend(Arc::clone(&f.state))).unwrap()};
+        let installation=read_installation(&mut inputs,[9;32]).unwrap();
+        let scope=installation_scope(&inputs.anchors,&installation).unwrap();
+        let prior=read_state(&mut inputs,scope).unwrap();let mut next=prior.state.clone();next.highest_time=101;
+        let wrong=[0x77;32];assert_ne!(prior.state.digest().unwrap(),wrong);
+        assert!(matches!(inputs.backend.compare_exchange(scope,prior.counter,wrong,&next,[0x78;32]),Err(TrustError::Rollback)));
+        let state=f.state.lock().unwrap();assert_eq!(state.floor,prior.state);assert_eq!(state.counter,prior.counter);drop(state);
+        // No automatic retry or follow-up even with a valid digest.
+        assert!(matches!(inputs.backend.compare_exchange(scope,prior.counter,prior.state.digest().unwrap(),&next,[0x79;32]),Err(TrustError::Stale)));
+        assert_eq!(f.state.lock().unwrap().floor,prior.state);
     }
     #[test]
     fn installed_provisioned_trust_actual_signatures_held_resources_and_owner_recheck(){

@@ -6,6 +6,11 @@ import {
   dispatchDashboardPaletteEntry,
   useDashboardPaletteEntries,
 } from "@/features/extensions/dashboard-palette";
+import {
+  dispatchRepositoryRouteEntry,
+  type RepositoryRouteEntry,
+  useRepositoryRoutePaletteEntries,
+} from "@/features/extensions/repository-route-palette";
 import { recordDiagnostic } from "@/lib/diagnostics";
 import { formatBinding } from "@/lib/hotkeys/binding";
 import {
@@ -58,6 +63,7 @@ export function CommandPalette({
 }) {
   const available = useAvailableActions();
   const dashboardEntries = useDashboardPaletteEntries();
+  const routeEntries = useRepositoryRoutePaletteEntries();
   const bindings = useEffectiveBindings();
   const [query, setQuery] = useState("");
   const [highlight, setHighlight] = useState(0);
@@ -140,6 +146,21 @@ export function CommandPalette({
         category: `Extension · ${entry.owner} · ${entry.pluginId}`,
         entry,
       })),
+    ...routeEntries
+      .filter((entry) =>
+        matchesActionText(
+          tokens,
+          entry.title,
+          `Host destination: ${entry.destination} · Extension · ${entry.owner} · ${entry.pluginId}`,
+        ),
+      )
+      .map((entry) => ({
+        kind: "extensionRoute" as const,
+        key: `extension-route:${entry.key}`,
+        label: entry.title,
+        category: `Host destination: ${entry.destination} · Extension · ${entry.owner} · ${entry.pluginId}`,
+        entry,
+      })),
   ];
   // The marker, Enter and the scroll read this ONE clamped cursor; the arrows
   // step from the same clamp inside stepHighlight. The list can shrink under
@@ -158,7 +179,8 @@ export function CommandPalette({
   function run(
     item:
       | { kind: "builtin"; actionId: ActionId }
-      | { kind: "dashboard"; entry: DashboardPaletteEntry },
+      | { kind: "dashboard"; entry: DashboardPaletteEntry }
+      | { kind: "extensionRoute"; entry: RepositoryRouteEntry },
   ) {
     // A dispatched command owns its destination. Do not restore old source
     // selection even if it happens to leave the previous host focused.
@@ -169,7 +191,9 @@ export function CommandPalette({
     // with whatever the action opens (popovers, dialogs, focused inputs).
     setTimeout(() => {
       if (item.kind === "builtin") dispatchAction(item.actionId);
-      else dispatchDashboardPaletteEntry(item.entry);
+      else if (item.kind === "dashboard")
+        dispatchDashboardPaletteEntry(item.entry);
+      else void dispatchRepositoryRouteEntry(item.entry);
     }, 0);
   }
 
@@ -238,9 +262,14 @@ export function CommandPalette({
                       {action.label}
                     </span>
                     <span
+                      title={
+                        action.kind === "extensionRoute"
+                          ? action.category
+                          : undefined
+                      }
                       className={cn(
                         "text-[11px] text-muted-foreground",
-                        action.kind === "dashboard"
+                        action.kind !== "builtin"
                           ? "max-w-[55%] min-w-0 truncate"
                           : "shrink-0",
                       )}

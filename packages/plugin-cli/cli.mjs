@@ -6,6 +6,7 @@ import { MANIFEST_LIMIT_BYTES } from "../plugin-api/index.mjs";
 import { validateManifestText } from "../plugin-sdk/index.mjs";
 import { makeTemplate } from "./templates.mjs";
 import { packGeplugin } from "./pack.mjs";
+import { packageLayoutFailure, testPackageFiles } from "./test-contract.mjs";
 
 const samePath=(a,b)=>process.platform==="win32"?a.toLowerCase()===b.toLowerCase():a===b;
 const sameFile=(a,b)=>a.ino===b.ino&&a.dev===b.dev&&a.mode===b.mode&&a.size===b.size&&a.nlink===b.nlink&&a.mtimeMs===b.mtimeMs&&a.ctimeMs===b.ctimeMs;
@@ -74,7 +75,7 @@ async function packDirectory(source, appVersion, output) {
   return receipt;
 }
 function usage() {
-  console.error("Usage: ge-plugin validate <directory> --app-version <version>\n       ge-plugin init <publisher.name> --template <review-skill|repo-dashboard|mywork-dashboard|structured-dashboard> --directory <new-directory>\n       ge-plugin pack <directory> --app-version <version> --out <new.geplugin>\nPreview only: no installation, signing, activation, code execution or package publishing.");
+  console.error("Usage: ge-plugin validate <directory> --app-version <version>\n       ge-plugin init <publisher.name> --template <review-skill|repo-dashboard|mywork-dashboard|structured-dashboard> --directory <new-directory>\n       ge-plugin pack <directory> --app-version <version> --out <new.geplugin>\n       ge-plugin test <directory> --app-version <version>\nPreview only: no installation, signing, activation, code execution or package publishing.");
 }
 async function main(args) {
   const [verb,first,...flags]=args;
@@ -83,6 +84,14 @@ async function main(args) {
     if(!result.ok){console.error(JSON.stringify(result));return 1;}
     console.log(JSON.stringify({ok:true,id:result.manifest.id,version:result.manifest.version,enableEligible:result.enableEligible,scope:result.manifest.schemaVersion===2?"harness-descriptor-validation-only":"declarative-preview-validation-only"}));
     return 0;
+  }
+  if(verb==="test" && first && flags.length===2 && flags[0]==="--app-version"){
+    let files;
+    try { files=await readDirectory(resolve(first)); }
+    catch(error){console.error(JSON.stringify(packageLayoutFailure(error)));return 1;}
+    const result=testPackageFiles(files,flags[1]);
+    if(!result.ok){console.error(JSON.stringify(result));return 1;}
+    console.log(JSON.stringify(result));return 0;
   }
   if(verb==="pack" && first && flags.length===4 && flags[0]==="--app-version" && flags[2]==="--out"){
     const receipt=await packDirectory(resolve(first),flags[1],resolve(flags[3]));

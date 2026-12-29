@@ -62,6 +62,7 @@ import { ExtensionDashboardPanel } from "@/features/extensions/ExtensionDashboar
 import { repoStatusProjection } from "@/features/extensions/HostContextProjection";
 import { PassiveExtensionShelf } from "@/features/extensions/PassiveExtensionShelf";
 import { useExtensionContributions } from "@/features/extensions/registry";
+import { useRepositoryRoutePalette } from "@/features/extensions/repository-route-palette";
 import { BlameDialog } from "@/features/history/BlameDialog";
 import { BlameFilePickerDialog } from "@/features/history/BlameFilePickerDialog";
 import { CommitDetailView } from "@/features/history/CommitDetailView";
@@ -584,6 +585,14 @@ export function RepositoryView({
       setDashboardSelection({ repo: repoPath, key });
       changeTab("extensions");
     },
+  });
+
+  useRepositoryRoutePalette({
+    repo: repoPath,
+    enabled:
+      !detailOnly && !actionsOnly && !extensionVerifying && hasExtensions,
+    dashboards: extensions.dashboards,
+    navigate: changeTab,
   });
 
   /** The one writer for the collapse preference.

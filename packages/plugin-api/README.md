@@ -77,6 +77,21 @@ Markdown and stack additions are source capabilities pending shipment; older
 Preview builds do not support these new node types. The existing table,
 progress, and top-level closed routes retain their previous contracts.
 
+## Repository command palette (source candidate, not shipped in V5)
+
+An enabled top-level structured button declared at `repo.tab` may also
+appear in the active Repository's **Command Palette**. It uses the same
+existing `commandId` allowlist (`repo.changes`, `repo.history`, or
+`repo.worktrees`); there is no new manifest field, permission, keyboard binding,
+execution handler, menu override, or arbitrary command registration. The
+Host independently displays the destination and package identity. The exact
+mounted owner, checkout, document, tab, enabled immutable source, and a fresh
+native registry read must all still agree when the user selects the row.
+Disabled, removed, replaced, hidden, or ambiguous entries do not dispatch.
+Only Repo navigation is projected; passive shelves and My Work buttons are
+unchanged. A package cannot execute Git writes, launch programs, or receive
+the selected checkout data through this contribution.
+
 ## Declarative theme resources
 
 A v1 resource-only package may contribute `themes` (one to eight entries),

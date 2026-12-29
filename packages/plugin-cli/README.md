@@ -11,6 +11,7 @@ node packages/plugin-cli/cli.mjs validate examples/plugins/mywork-dashboard --ap
 node packages/plugin-cli/cli.mjs init company.structure --template structured-dashboard --directory ./company-structure
 node packages/plugin-cli/cli.mjs validate examples/plugins/structured-dashboard --app-version 0.15.111
 node packages/plugin-cli/cli.mjs pack ./company-structure --app-version 0.15.111 --out ./company-structure-1.0.0.geplugin
+node packages/plugin-cli/cli.mjs test ./company-structure --app-version 0.15.111
 node --test packages/plugin-cli/cli.test.mjs
 ```
 
@@ -45,6 +46,23 @@ enable a plugin. Schema v2 Harness descriptors remain metadata-only and
 not enable-eligible. No direct local archive installation is implied by this
 CLI command. Current declarative packages only: WASM/component/assets and
 signed catalog packaging are not supported here.
+
+`ge-plugin test <directory> --app-version <version>` is an **offline package
+contract check**, not a native or runtime test. It captures the same exact
+bounded directory bytes as `validate`/`pack`, checks the current v1 declarative
+or v2 inert Pi/OpenCode Harness manifest and engines (including constrained
+theme resources), builds two deterministic archives in memory, and uses the
+strict acquisition reader to verify both exact contents, archive hashes and
+Core package digest. It never creates an output archive, changes the package,
+runs a plugin, installs an app, launches a runtime, contacts a provider, or
+uses a signing credential. Success includes explicit check statuses,
+`runtimeTests: "not-run"`, `nativeAppTests: "not-run"`, and the archive digest.
+Requested permissions and inert Harness descriptors remain not enable-eligible
+even if the contract check passes. A failure exits nonzero with bounded
+schema field/code diagnostics and a repair hint, never raw package content.
+The executable Rust/WASM/Native Sidecar material and Rust Worktree reference
+fixture use separate native contracts and are not accepted by this command.
+The new `test` source is not included in the already-delivered V5 Preview.
 
 No command installs or runs anything. No sign/dev/publish, GitHub/npm source
 resolution in this CLI, WASM execution, trusted native adapter or live

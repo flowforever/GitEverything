@@ -12,6 +12,7 @@ pub(super) mod transport;
 mod reaper;
 mod host_guard;
 mod launch;
+mod resource_lease;
 
 const PIDFD_IDTYPE:libc::idtype_t=3; // Linux UAPI P_PIDFD
 const MAX_OPERATION:Duration=Duration::from_secs(10);
