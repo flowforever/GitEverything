@@ -1,0 +1,33 @@
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {nativeSecurityCases,verifyPositive,verifyRefused,rejectCanary} from './e2e-native-forge-snapshot-security.mjs';
+const c={repo:'/fixture/root/repo',base:'a'.repeat(40),head:'b'.repeat(40),file:'fixture.txt',rawBase:'before\n',rawHead:'after\n'};
+test('fixed native invalid comparison requests reject exact path/stale/repo/lens boundaries',()=>{
+ const rows=nativeSecurityCases(c,'/fixture/foreign','/fixture/root/FixtureOutside/canary.txt');
+ assert.deepEqual(rows.map(x=>x.label),['traversal','absolute','dot-segment','empty-segment','nul-path','stale-head','wrong-repository','wrong-lens']);
+ assert.deepEqual(rows.filter(x=>x.metadata).map(x=>x.label),['stale-head']);
+ assert.equal(rows[5].args.headSha,c.base);assert.equal(rows[6].args.repoPath,'/fixture/foreign');
+ for(const {message} of rows){
+  const r={ok:false,error:{kind:'invalidArgument',message:'invalid argument: '+message}};
+  verifyRefused(r,message);
+  for(const bad of [{...r,ok:true},{...r,value:{base64:'secret'}},{...r,error:{...r.error,kind:'timeout'}},{...r,error:{...r.error,message:'different'}}])assert.throws(()=>verifyRefused(bad,message));
+ }
+});
+test('allowed exact comparison must have immutable base/head and expected actual bytes',()=>{
+ const data=v=>({base64:Buffer.from(v).toString('base64'),size:Buffer.byteLength(v),tooLarge:false,mime:null});
+ const r={ok:true,value:{baseSha:c.base,headSha:c.head,oldPath:c.file,newPath:c.file,before:data(c.rawBase),after:data(c.rawHead),patch:'@@ -1 +1 @@\n-before\n+after\n'}};
+ verifyPositive(r,c);
+ for(const change of [{headSha:c.base},{oldPath:'foreign.txt'},{after:data('wrong')},{after:{...data(c.rawHead),tooLarge:true}},{patch:'unrelated'}])assert.throws(()=>verifyPositive({ok:true,value:{...r.value,...change}},c));
+});
+
+test("untrusted raw/base64 sentinel and malformed refusal fail without revealing supplied payload",()=>{
+ const canary="synthetic-canary-never-log",raw=Buffer.from("prefix:"+canary+":suffix"),encoded=raw.toString("base64"),encodedUrl=raw.toString("base64url");
+ for(const row of [{error:canary},{error:"foreign "+encoded},{value:{base64:encodedUrl}},{[encoded]:true},{value:[{data:encoded}]}]){
+  assert.throws(()=>rejectCanary(row,canary),e=>!e.message.includes(canary)&&!e.message.includes(encoded)&&!e.message.includes(encodedUrl));
+ }
+ rejectCanary({error:{kind:"invalidArgument",message:"known refusal"}},canary);
+ const bad={ok:false,error:{kind:"foreign",message:canary}};
+ assert.throws(()=>verifyRefused(bad,"exact"),e=>!e.message.includes(canary));
+ const positive={ok:true,value:{before:{base64:encoded}}};
+ assert.throws(()=>verifyPositive(positive,c),e=>!e.message.includes(canary)&&!e.message.includes(encoded));
+});

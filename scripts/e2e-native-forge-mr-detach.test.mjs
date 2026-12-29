@@ -3,7 +3,7 @@ import {test} from 'node:test';
 import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
-import {newExactHandle,exactDetachedSurface,exactNewForeground,exactDetachedCandidate,expectedDockClosureError,exactReturnedWindows,observeNativeDockReturn} from './e2e-native-forge-mr-detach.mjs';
+import {newExactHandle,exactSessionHandoffSurface,exactDetachedSurface,exactNewForeground,exactDetachedCandidate,expectedDockClosureError,exactReturnedWindows,observeNativeDockReturn} from './e2e-native-forge-mr-detach.mjs';
 test('native MR detach proof requires exact single new handle, no ambiguity',()=>{
  assert.equal(newExactHandle(['main'],['main','detached']),'detached');
  for(const h of [['main'],['other','detached'],['main','detached','foreign'],['main','main']])assert.equal(newExactHandle(['main'],h),null);
@@ -88,4 +88,12 @@ test('authenticated #100 native click error raw replay, not a completed result',
  assert.equal(raw.caseAdmitted,false);
  assert.equal(raw.error,closureError().message);
  assert.equal(expectedDockClosureError(new Error(raw.error,{cause:new Error(sourceError)})),true);
+});
+
+test("session handoff requires exact native window, one selected immutable path and original session",()=>{
+ const witness={chatIdSha256:"a".repeat(64),threadSha256:"b".repeat(64),checkoutSha256:"c".repeat(64),turnSha256:"d".repeat(64),turns:1,readOnly:true};
+ const state={focused:true,title:true,branch:true,dock:1,tabs:0,tabSelected:false,selected:{paths:["src/edge/b.ts"],diff:true},session:witness};
+ assert.ok(exactSessionHandoffSurface(state,true,witness,"src/edge/b.ts"));
+ assert.ok(exactSessionHandoffSurface({...state,dock:0,tabs:1,tabSelected:true},false,witness,"src/edge/b.ts"));
+ for(const change of [{focused:false},{selected:{paths:["src/edge/a.ts"],diff:true}},{selected:{paths:["src/edge/b.ts","src/edge/a.ts"],diff:true}},{selected:{paths:["src/edge/b.ts"],diff:false}},{session:null},{session:{...witness,chatIdSha256:"e".repeat(64)}},{session:{...witness,threadSha256:"e".repeat(64)}},{session:{...witness,turns:2}},{session:{...witness,readOnly:false}},{dock:0},{tabSelected:true}])assert.equal(exactSessionHandoffSurface({...state,...change},true,witness,"src/edge/b.ts"),false);
 });

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {chatPlan,verifyChatStart,MR_CHAT_MARKERS,prepareNativeMrChatFixture,validateEvidenceExport,nativeMrChatFixtureSource,validReadOnlyTrigger} from "./e2e-native-mr-chat-journey.mjs";
+import {handoffSessionWitness,chatPlan,verifyChatStart,MR_CHAT_MARKERS,prepareNativeMrChatFixture,validateEvidenceExport,nativeMrChatFixtureSource,validReadOnlyTrigger} from "./e2e-native-mr-chat-journey.mjs";
 const root="/tmp/ge-native-e2e.ABC123", repo=root+"/signed-forge-X/FixtureCheckout", linked=root+"/signed-forge-X/FixtureLinked";
 const cmp={repo,linked,base:"a".repeat(40),head:"b".repeat(40),file:"fixture.txt"};
 const make=(p)=>[{kind:"chat",cwd:p.cwd,thread:p.thread,resumed:!p.expectedFirst,approval:"on-request",reviewer:"auto_review",sandbox:"read-only",pid:123},{sha256:"c".repeat(64),matched:p.required,excluded:p.forbidden,exactMrLink:p.expectedFirst,base:p.base,head:p.head,workingCheckout:p.cwd}];
@@ -55,4 +55,12 @@ test("exact actual Read-only trigger semantics and checkout identity, never text
  const good={label:"Read-only",approvalTitle:"Approve for me · Read-only",description:"Read-only: Inspect files without changing them. Working checkout: "+linked};
  assert.equal(validReadOnlyTrigger(good,cmp),linked);
  for(const v of [{...good,label:"Auto"},{...good,approvalTitle:"Ask me · Read-only"},{...good,description:"Auto: Working checkout: "+linked},{...good,description:"Read-only: Working checkout: /foreign"},{...good,description:null},null])assert.equal(validReadOnlyTrigger(v,cmp),null);
+});
+
+test("handoff witness binds original exact chat/thread/turn checkout and rejects changed state",()=>{
+ const row={id:"00000000-0000-4000-8000-000000000001",mr:{host:"gitlab.e2e.test",repoFullName:"team/project",number:4},repoPath:linked,nativeSessionId:"fixture-native-mr-chat-thread",agent:"codex",model:"fixture-model",readOnly:true,permissionMode:"read-only",codexApproval:"auto-review",running:false,state:"active",turns:[{prompt:"FIXTURE_CHAT_FIRST",narration:"Fixture streaming Fixture first complete",status:"done",followUps:[{prompt:"FIXTURE_CHAT_FOLLOWUP"}]}]};
+ const witness=handoffSessionWitness(row,linked);
+ assert.equal(witness.turns,1);assert.equal(witness.readOnly,true);
+ assert.notEqual(handoffSessionWitness({...row,id:"00000000-0000-4000-8000-000000000002"},linked).chatIdSha256,witness.chatIdSha256);
+ for(const change of [{repoPath:"/foreign"},{nativeSessionId:"foreign"},{running:true},{readOnly:false},{turns:[...row.turns,...row.turns]},{mr:{...row.mr,number:5}}])assert.throws(()=>handoffSessionWitness({...row,...change},linked));
 });

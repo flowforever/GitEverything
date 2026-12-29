@@ -25,7 +25,7 @@ export function exactReturnedWindows(candidates,mainWindow,detached){
    &&candidates[0].pid===mainWindow.pid&&detached.win!==mainWindow.win
    &&detached.pid===mainWindow.pid;
 }
-export async function observeNativeDockReturn({click,api,until,windows,foreground,surface,main,second,mainWindow,detached}){
+export async function observeNativeDockReturn({click,api,until,windows,foreground,surface,main,second,mainWindow,detached,matchesSurface=exactDetachedSurface}){
  assert.ok(typeof main==='string'&&main&&typeof second==='string'&&second&&main!==second);
  assert.deepEqual((await api('GET','/window/handles')).slice().sort(),[main,second].sort());
  assert.equal(await api('GET','/window'),second);
@@ -47,16 +47,27 @@ export async function observeNativeDockReturn({click,api,until,windows,foregroun
  await until(async()=>await api('GET','/window')===main
    &&exactReturnedWindows(windows(),mainWindow,detached)
    &&JSON.stringify(foreground())===JSON.stringify(mainWindow)
-   &&exactDetachedSurface(await surface(),false),'actual original native main foreground and active MR private draft restored',30000);
+   &&matchesSurface(await surface(),false),'actual original native main foreground and active MR private draft restored',30000);
  const returnedHandle=await api('GET','/window'),returnedHandles=await api('GET','/window/handles');
  const returnedForeground=foreground(),returnedWindows=windows(),returnedSurface=await surface();
  assert.equal(returnedHandle,main);assert.deepEqual(returnedHandles,[main]);
  assert.deepEqual(returnedForeground,mainWindow);
  assert.ok(exactReturnedWindows(returnedWindows,mainWindow,detached));
- assert.ok(exactDetachedSurface(returnedSurface,false));
+ assert.ok(matchesSurface(returnedSurface,false));
  console.log('Native MR dock return observation '+JSON.stringify({response,main,second,returnedHandle,returnedHandles,returnedForeground,returnedWindows,focused:returnedSurface.focused,tabSelected:returnedSurface.tabSelected,draftMatches:returnedSurface.draft===DRAFT}));
  return response;
 }
+
+export function exactSessionHandoffSurface(state,detached,witness,path){
+ if(!["src/edge/b.ts","src/edge/c.ts"].includes(path))return false;
+ return state?.focused===true&&state?.title===true&&state?.branch===true
+   &&state?.dock===(detached?1:0)&&state?.tabs===(detached?0:1)
+   &&state?.tabSelected===(detached?false:true)
+   &&Array.isArray(state?.selected?.paths)&&state.selected.paths.length===1
+   &&state.selected.paths[0]===path&&state.selected.diff===true
+   &&state.session!==null&&JSON.stringify(state.session)===JSON.stringify(witness);
+}
+
 export function exactDetachedSurface(s,detached){
  return s?.focused===true&&s?.title===true&&s?.branch===true&&s?.draft===DRAFT&&s?.dock===(detached?1:0)&&s?.tabs===(detached?0:1)&&s?.tabSelected===(detached?false:true);
 }
@@ -87,7 +98,7 @@ function ownedVisibleWindows(main,app){
    return {win,pid,title,owned:pid===main.pid&&sameIsolatedExecutable(pid,app)};
  });
 }
-export async function runNativeMrDetach({api,dom,click,typeText,until,screenshot,app,comparison,journal}){
+export async function runNativeMrDetach({api,dom,click,typeText,until,screenshot,app,comparison,journal,sessionHandoff=null}){
  assert.equal(process.env.GITHUB_ACTIONS,'true');assert.equal(process.env.GE_NATIVE_NETWORK_ISOLATED,'1');
  const before=comparison.snapshot(),tab='[data-work-tab='+JSON.stringify(MR_ID)+']',composer='[aria-label="Leave a comment"]',dock=DOCK;
  const nav=t=>'//nav[@aria-label="Review sections"]//button[starts-with(normalize-space(.),'+JSON.stringify(t)+')]';
@@ -96,10 +107,33 @@ export async function runNativeMrDetach({api,dom,click,typeText,until,screenshot
    assert.ok(sameIsolatedExecutable(pid,app),'not actual frozen application window');return {win,pid};
  };
  const surface=()=>dom('const vis=n=>n.getClientRects().length>0&&!n.closest("[hidden]");const c=document.querySelector(arguments[0]);return {focused:document.hasFocus(),title:document.body.innerText.includes("Synthetic change 4"),branch:document.body.innerText.includes(arguments[1]),draft:c?.value??c?.innerText,dock:[...document.querySelectorAll(arguments[2])].filter(vis).length,tabs:[...document.querySelectorAll(arguments[3])].filter(vis).length,tabSelected:[...document.querySelectorAll(arguments[3])].filter(vis).some(n=>n.getAttribute("aria-selected")==="true")};',[composer,comparison.sourceBranch,dock,tab]);
+ const proof=[];
+ const matchesSurface=(state,detached)=>sessionHandoff
+   ? exactSessionHandoffSurface(state,detached,sessionHandoff.witness,sessionHandoff.selectedPath)
+   : exactDetachedSurface(state,detached);
+ const observeSurface=async()=>{
+  const state=await surface();
+  if(!sessionHandoff)return state;
+  const expected=sessionHandoff.selectedPath,marker=expected==="src/edge/b.ts"?"1":"2";
+  const selected=await dom('const visible=n=>n.getClientRects().length>0&&!n.closest("[hidden],[inert],[aria-hidden=true]");const selected=[...document.querySelectorAll(\'[role="treeitem"][data-path][aria-selected="true"]\')].filter(visible);const diff=[...document.querySelectorAll(arguments[0])].filter(visible);return {paths:selected.map(n=>n.dataset.path),diff:diff.length===1&&diff[0].innerText.includes("EDGE BEFORE "+arguments[1]+" ROW")&&diff[0].innerText.includes("EDGE AFTER "+arguments[1]+" ROW")&&!diff[0].innerText.includes("local-staged")&&!diff[0].innerText.includes("local-unstaged")};',['[data-diff-file-path='+JSON.stringify(expected)+']',marker]);
+  return {...state,selected,session:await sessionHandoff.observe()};
+ };
+ const checkSession=async(stage,detached)=>{
+  const state=await until(async()=>{const v=await observeSurface();return matchesSurface(v,detached)?v:null;},stage+' exact selected file, immutable comparison and same completed UI session');
+  proof.push({stage,selected:state.selected,session:state.session});
+  await screenshot('native-mr-handoff-'+stage+'.png');
+ };
+ const checkDraft=async(stage)=>{
+  await click('xpath',nav('Conversation'));
+  await until(async()=>{const v=await surface();return v.focused===true&&v.draft===DRAFT;},stage+' original unsent conversation draft');
+  proof.push({stage,draftMatches:true});
+  await click('xpath',nav('Changes')); // do not select a file or recreate chat
+ };
  await click('xpath',nav('Conversation'));
  await openNativePrivateComment({dom,click,until});
  await click('css selector',composer);await typeText(DRAFT);
  await until(async()=>exactDetachedSurface(await surface(),false),'exact main MR private draft');
+ if(sessionHandoff){await click('xpath',nav('Changes'));await checkSession('main-before',false);}
  const handles=await api('GET','/window/handles');assert.equal(handles.length,1);const main=await api('GET','/window');assert.equal(main,handles[0]);
  const mainWindow=foreground();
  const el=await api('POST','/element',{using:'css selector',value:tab});const id=el?.['element-6066-11e4-a52e-4f735466cecf'];assert.ok(id);
@@ -116,7 +150,7 @@ export async function runNativeMrDetach({api,dom,click,typeText,until,screenshot
  const detached=await until(async()=>{
    const candidates=ownedVisibleWindows(mainWindow,app);
    const exact=exactDetachedCandidate(mainWindow,candidates);
-   const observed=await surface();
+   const observed=await observeSurface();
    const diagnostic=JSON.stringify({windows:candidates,expectedHandle:second,
      actualHandle:await api('GET','/window'),focus:observed.focused,
      title:observed.title,branch:observed.branch,draftMatches:observed.draft===DRAFT,
@@ -127,12 +161,32 @@ export async function runNativeMrDetach({api,dom,click,typeText,until,screenshot
    if(xd('getactivewindow')!==exact.win)xd('windowactivate','--sync',exact.win);
    const current=foreground();
    if(!exactNewForeground(mainWindow,current,xd('getwindowname',current.win))||current.win!==exact.win)return null;
-   return await exactDetachedSurface(await surface(),true)?current:null;
+   return matchesSurface(await observeSurface(),true)?current:null;
  },'actual detached MR distinct same-process focused window with exact loaded private draft');
  assert.notEqual(detached.win,mainWindow.win);assert.equal(detached.pid,mainWindow.pid);
- await until(async()=>exactDetachedSurface(await surface(),true),'actual detached MR exact private draft');
+ await until(async()=>matchesSurface(await observeSurface(),true),'actual detached MR exact selected native surface');
+ if(sessionHandoff){
+   await checkSession('detached-before',true);
+   // Real native window close is routed through the draft guard. Cancel once
+   // and prove exact owner/window/session/selected file survives.
+   assert.deepEqual(foreground(),detached);
+   xd('key','--clearmodifiers','alt+F4');
+   await until(()=>dom('const ds=[...document.querySelectorAll("[role=dialog],[role=alertdialog]")].filter(n=>n.getClientRects().length>0);return ds.length===1&&ds[0].innerText.includes("Close MR window?")&&ds[0].innerText.includes("Your unfinished draft stays available if you reopen the review in this session.")&&[...ds[0].querySelectorAll("button")].some(n=>n.textContent.trim()==="Close window"&&!n.disabled);'),'actual native close draft confirmation');
+   await screenshot('native-mr-handoff-close-confirm.png');
+   await click('xpath','//*[@role="dialog" or @role="alertdialog"]//button[normalize-space(.)="Cancel"]');
+   await until(()=>dom('return ![...document.querySelectorAll("[role=dialog],[role=alertdialog]")].some(n=>n.getClientRects().length>0);'),'actual native close canceled');
+   assert.deepEqual((await api('GET','/window/handles')).slice().sort(),[main,second].sort());
+   assert.deepEqual(foreground(),detached);proof.push({stage:'close-canceled',sameWindow:true,closeGuard:true});
+   await checkDraft('detached-draft');await checkSession('detached-after',true);
+ }
  await screenshot('native-mr-detached.png');assert.deepEqual(comparison.snapshot(),before);
- const dockClickResponse=await observeNativeDockReturn({click,api,until,windows:()=>ownedVisibleWindows(mainWindow,app),foreground,surface,main,second,mainWindow,detached});
+ const dockClickResponse=await observeNativeDockReturn({click,api,until,windows:()=>ownedVisibleWindows(mainWindow,app),foreground,surface:observeSurface,matchesSurface,main,second,mainWindow,detached});
+ if(sessionHandoff){
+   await checkSession('returned-before',false);await checkDraft('returned-draft');await checkSession('returned-after',false);
+   assert.deepEqual(comparison.snapshot(),before);
+   assert.ok(journal().every(r=>r.method==='GET'||r.path==='/api/graphql'&&r.method==='POST'),'unsubmitted MR draft wrote remotely');
+   return [{caseId:'GE-APP-006',name:'actual native MR session, selected immutable Diff and private draft survive detach and return with no extra session or write',result:'passed',mainWindow,detached,dockClickResponse,base:comparison.base,head:comparison.head,proof,initialSelection:sessionHandoff.initialSelection,selectedPath:sessionHandoff.selectedPath,sessionProof:sessionHandoff.sessionProof}];
+ }
  await click('xpath',nav('Changes'));await until(()=>dom('return [...document.querySelectorAll(arguments[0])].filter(n=>n.getClientRects().length>0).length===1;',['[role="treeitem"][data-path="fixture.txt"]']),'restored actual exact file path');
  await click('css selector','[role="treeitem"][data-path="fixture.txt"]');
  await until(()=>dom('const x=document.querySelector(arguments[0]);return !!x&&x.innerText.includes("before")&&x.innerText.includes("after")&&!x.innerText.includes("local-staged")&&!x.innerText.includes("local-unstaged");',['[data-diff-file-path="fixture.txt"]']),'restored exact immutable comparison');

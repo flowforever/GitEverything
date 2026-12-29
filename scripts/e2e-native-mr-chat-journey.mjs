@@ -113,7 +113,25 @@ export function validReadOnlyTrigger(value,comparison){
  const candidates=[comparison.repo,comparison.linked].filter(p=>value.description.endsWith("Working checkout: "+p));
  return candidates.length===1?candidates[0]:null;
 }
-export async function runNativeMrChatJourney({dom,click,typeText,actualKey,until,screenshot,root,comparison,journal,chatFixture}){
+
+// A categorical digest over the exact native session, not its raw prompt or
+// provider metadata. Any replacement thread/turn/checkout must fail closed.
+export function handoffSessionWitness(saved,cwd){
+ assert.ok(saved&&typeof saved.id==="string"&&/^[0-9a-f-]{36}$/i.test(saved.id));
+ assert.deepEqual(saved.mr,{host:HOST,repoFullName:"team/project",number:4});
+ assert.equal(saved.repoPath,cwd);assert.equal(saved.nativeSessionId,THREAD);
+ assert.equal(saved.agent,"codex");assert.equal(saved.model,MODEL);
+ assert.equal(saved.readOnly,true);assert.equal(saved.permissionMode,"read-only");
+ assert.equal(saved.codexApproval,"auto-review");assert.equal(saved.running,false);
+ assert.equal(saved.state,"active");assert.equal(saved.turns.length,1);
+ const turn=saved.turns[0];assert.equal(turn.prompt,messages.first);
+ assert.equal(turn.narration,results.first);assert.equal(turn.status,"done");
+ assert.equal(turn.followUps.length,1);assert.equal(turn.followUps[0].prompt,messages.followup);
+ return {chatIdSha256:hash(saved.id),threadSha256:hash(saved.nativeSessionId),
+  checkoutSha256:hash(cwd),turnSha256:hash(JSON.stringify(turn)),turns:1,readOnly:true};
+}
+
+export async function runNativeMrChatJourney({dom,click,typeText,actualKey,until,screenshot,root,comparison,journal,chatFixture,handoffOnly=false}){
  isolated(root);checkedComparison(root,comparison);assert.equal(chatFixture.root,root);assert.equal(hash(readFileSync(chatFixture.binary)),chatFixture.binarySha256);
  assert.equal(typeof actualKey,"function");assert.equal(typeof typeText,"function");const before=comparison.snapshot(), checks=[];
  const writes=()=>journal().filter(r=>r.method!=="GET"&&r.path!=="/api/graphql");assert.deepEqual(writes(),[]);
@@ -161,11 +179,43 @@ export async function runNativeMrChatJourney({dom,click,typeText,actualKey,until
  // Exact same native live thread/turn, actual visible enabled send action.
  await send(messages.followup);
  const steer=await until(()=>note(chatFixture,"first","steer"),"same-turn steering acknowledgement");assert.equal(steer.thread,THREAD);assert.equal(steer.turn,first.turn);assert.equal(steer.followup,messages.followup);const steeringPrompt=await until(()=>note(chatFixture,"first","steer-prompt"),"exact native followup context");assert.deepEqual(steeringPrompt.matched,[messages.followup]);assert.deepEqual(steeringPrompt.excluded,first.forbidden);assert.equal(steeringPrompt.base,first.base);assert.equal(steeringPrompt.head,first.head);assert.equal(steeringPrompt.workingCheckout,cwd);assert.equal(steeringPrompt.exactMrLink,false);
- await finished("first",firstEvidence.start,results.first);
+ const firstDone=await finished("first",firstEvidence.start,results.first);
  await safeClick(btn("Copy response"));
  const clipboard=await until(()=>{const r=spawnSync("/usr/bin/xclip",["-selection","clipboard","-o"],{encoding:"utf8",timeout:2000});return r.status===0&&r.stdout===results.first?r.stdout:null;},"actual clipboard response");
  const saved=await until(()=>{const v=readChats(root);return v?.nativeSessionId===THREAD&&v.turns?.[0]?.followUps?.[0]?.prompt===messages.followup&&v.turns[0].status==="done"?v:null;},"same durable session and followup");
  const chatId=saved.id;await record(1,{chatId,steer,steeringPrompt,clipboardSha256:hash(clipboard)});
+ if(handoffOnly){
+  assert.equal(saved.turns.length,1);assert.equal(saved.nativeSessionId,THREAD);
+  assert.equal(saved.running,false);assert.equal(saved.readOnly,true);assert.equal(saved.repoPath,cwd);
+  assert.equal(saved.turns[0].narration,results.first);
+  const witness=handoffSessionWitness(saved,cwd);
+  const names=steps.first.map(kind=>first.tag+"."+kind+".json").sort();
+  const exactFirstRecords=()=>{
+   assert.deepEqual(readdirSync(chatFixture.journal).sort(),names);
+   return Object.fromEntries(names.map(name=>{
+    const file=canonical(path.join(chatFixture.journal,name)),st=lstatSync(file);assert.ok(st.isFile()&&st.uid===process.getuid()&&st.size>0&&st.size<32768);
+    const raw=readFileSync(file),metadata=JSON.parse(raw.toString("utf8"));const kind=name.slice(first.tag.length+1,-5);exactKeys(metadata,receiptKeys[kind]);
+    return [name,{rawSha256:hash(raw),bytes:raw.length,metadata}];
+   }));
+  };
+  const records=exactFirstRecords(),initialSnapshot=readChatSnapshot(root);
+  assert.equal(initialSnapshot?.session?.id,saved.id);
+  const sessionProof={fixtureBinarySha256:chatFixture.binarySha256,live:firstEvidence.live,start:firstEvidence.start,prompt:firstEvidence.prompt,steer,steeringPrompt,done:firstDone,records,persistedSha256:initialSnapshot.sha256};
+  // Read-only observer reused in each native window; never create or resume
+  // another session to make restoration appear successful.
+  const observe=async()=>{
+   assert.deepEqual(exactFirstRecords(),records,"native session relaunched or changed");
+   assert.equal(hash(readFileSync(chatFixture.binary)),chatFixture.binarySha256);
+   const current=readChats(root);
+   if(!current||JSON.stringify(handoffSessionWitness(current,cwd))!==JSON.stringify(witness))return null;
+   const visible=await query(pane);
+   if(!visible||!visible.text.includes(results.first)||!visible.text.includes(messages.first))return null;
+   if(!await query(composer)||!await query(approval))return null;
+   return witness;
+  };
+  await until(observe,"exact completed live UI session before handoff");
+  return {witness,observe,sessionProof};
+ }
  const cancel=chatPlan(root,comparison,cwd,"cancel");writePlan(chatFixture,cancel);await send(messages.cancel);const cancelEvidence=await started("cancel",cancel);
  const ready=await until(()=>note(chatFixture,"cancel","ready"),"cancellable native child actually alive");assert.equal(ready.pid,cancelEvidence.start.pid);assert.ok(!dead(ready.pid));
  await safeClick(btn("Stop response"));await until(()=>dead(ready.pid),"native cancel reaped exact process");
