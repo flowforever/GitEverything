@@ -5,8 +5,9 @@
 //! interpreter script/module, runtime confinement, or a provider session.
 use super::git_identity::ExactDirectory;
 use ring::digest;
+use zeroize::Zeroize;
 use std::{
-    ffi::CString, fs::{self,File,OpenOptions}, io::{Read,Seek,SeekFrom}, mem::{self,MaybeUninit},
+    ffi::CString, fs::{self,File,OpenOptions}, io::{self,Read,Write,Seek,SeekFrom}, mem::{self,MaybeUninit},
     os::{fd::{AsRawFd,FromRawFd,OwnedFd,RawFd},unix::{ffi::OsStrExt,fs::{FileTypeExt,MetadataExt,OpenOptionsExt}}},
     path::PathBuf, time::{Duration,Instant},
 };
@@ -355,6 +356,58 @@ impl PeerChannel{
     }
 }
 
+/// Adapt kernel-authenticated bounded packets to existing Core's framed
+/// stream. Each send/receive already revalidates actual peer; buffered
+/// bytes also recheck before release. Secret bootstrap buffer is erased.
+pub(in crate::extensions::broker) struct NativePacketIo{channel:PeerChannel,deadline:Instant,buffer:Vec<u8>,cursor:usize}
+fn io_error(e:Error)->io::Error{
+    let kind=match e{Error::Timeout=>io::ErrorKind::TimedOut,Error::Closed=>io::ErrorKind::UnexpectedEof,
+        Error::Denied|Error::Changed|Error::Unsupported=>io::ErrorKind::PermissionDenied,_=>io::ErrorKind::Other};
+    io::Error::new(kind,"native kernel channel closed or denied")
+}
+impl NativePacketIo{
+    // Only a native already authenticated PeerChannel can become a stream.
+    // EndpointPermit's production OS/selection issuer remains uninhabited.
+    fn from_peer(mut channel:PeerChannel,deadline:Instant)->Result<Self>{
+        deadline_ok(deadline)?;channel.recheck()?;
+        Ok(Self{channel,deadline,buffer:Vec::new(),cursor:0})
+    }
+    pub(in crate::extensions::broker) fn absolute_deadline(&self)->Instant{self.deadline}
+    pub(in crate::extensions::broker) fn verify_current(&mut self)->io::Result<()>{self.check()}
+    fn check(&mut self)->io::Result<()>{
+        let result=deadline_ok(self.deadline).and_then(|_|self.channel.recheck()).and_then(|_|deadline_ok(self.deadline));
+        if let Err(e)=result{self.erase();self.channel.close();return Err(io_error(e))}
+        Ok(())
+    }
+    fn erase(&mut self){self.buffer.zeroize();self.buffer.clear();self.cursor=0;}
+}
+impl Drop for NativePacketIo{fn drop(&mut self){self.erase();self.channel.close();}}
+impl Read for NativePacketIo{
+    fn read(&mut self,output:&mut [u8])->io::Result<usize>{
+        if output.is_empty(){return Ok(0)}
+        self.check()?;
+        if self.cursor==self.buffer.len(){
+            self.erase();self.buffer=self.channel.receive(self.deadline).map_err(io_error)?;
+        }
+        self.check()?;
+        let count=output.len().min(self.buffer.len()-self.cursor);
+        let end=self.cursor+count;
+        output[..count].copy_from_slice(&self.buffer[self.cursor..end]);
+        self.buffer[self.cursor..end].zeroize();self.cursor=end;
+        if self.cursor==self.buffer.len(){self.erase();}
+        Ok(count)
+    }
+}
+impl Write for NativePacketIo{
+    fn write(&mut self,input:&[u8])->io::Result<usize>{
+        if input.is_empty(){return Ok(0)}
+        self.check()?;let count=input.len().min(MAX_PACKET);
+        self.channel.send(&input[..count],self.deadline).map_err(io_error)?;
+        self.check()?;Ok(count)
+    }
+    fn flush(&mut self)->io::Result<()>{self.check()}
+}
+
 #[cfg(test)]
 mod tests{
     use super::*;
@@ -421,6 +474,21 @@ mod tests{
         assert_eq!(peer.receive(end()).unwrap(),b"ready");peer.send(b"next",end()).unwrap();
         assert_eq!(peer.receive(end()).unwrap(),b"second");drop(peer);wait_child(&mut child);
         println!("GE_LINUX_COMPANION_KERNEL_PEER signed_synthetic_elf=true peerpidfd=true per_packet_pidfd=true exact_selected_node=true credential_binding=true production_authority=false");
+    }
+    #[test]
+    fn native_linux_packet_io_exact_buffer_deadline_and_truncated_packet_closed(){
+        let (_root,binary,endpoint)=prepare();let mut child=start(&binary,&endpoint,"normal");
+        let peer=endpoint.accept(end()).unwrap();let mut stream=NativePacketIo::from_peer(peer,end()).unwrap();
+        let mut first=[0u8;2];stream.read_exact(&mut first).unwrap();assert_eq!(&first,b"re");
+        let mut second=[0u8;3];stream.read_exact(&mut second).unwrap();assert_eq!(&second,b"ady");
+        stream.write_all(b"next").unwrap();let mut ready=[0u8;6];stream.read_exact(&mut ready).unwrap();assert_eq!(&ready,b"second");
+        stream.deadline=Instant::now();let mut output=[0x55u8;2];assert_eq!(stream.read(&mut output).unwrap_err().kind(),io::ErrorKind::TimedOut);
+        assert_eq!(output,[0x55;2]);assert!(stream.channel.closed);drop(stream);wait_child(&mut child);
+        let (_root,binary,endpoint)=prepare();let _child=start(&binary,&endpoint,"oversize");
+        let peer=endpoint.accept(end()).unwrap();let mut stream=NativePacketIo::from_peer(peer,end()).unwrap();
+        let mut first=[0;5];stream.read_exact(&mut first).unwrap();stream.write_all(b"next").unwrap();
+        let mut output=[0x55u8;16];assert!(stream.read(&mut output).is_err());assert_eq!(output,[0x55;16]);assert!(stream.channel.closed);
+        assert!(stream.write(b"denied").is_err());
     }
     #[test]
     fn real_linux_foreign_inherited_packet_fd_rights_and_truncation_deny(){
@@ -522,7 +590,7 @@ pub(in crate::extensions::broker) mod fixture {
             self.channel.recheck().map_err(mapped)
         }
         pub(in crate::extensions::broker) fn packet_io(self,deadline:Instant)->std::result::Result<PacketIo,&'static str>{
-            deadline_ok(deadline).map_err(mapped)?;Ok(PacketIo{channel:self.channel,deadline,buffer:Vec::new(),cursor:0})
+            NativePacketIo::from_peer(self.channel,deadline).map_err(mapped)
         }
     }
     // The separately started fixed peer authenticates the kernel listener
@@ -561,15 +629,9 @@ pub(in crate::extensions::broker) mod fixture {
         };
         perform().map_err(mapped)
     }
-    /// Adapt kernel-authenticated bounded packets to existing Core's framed
-    /// stream. Each send/receive already revalidates actual peer; buffered
-    /// bytes also recheck before release. Secret bootstrap buffer is erased.
-    pub(in crate::extensions::broker) struct PacketIo{channel:PeerChannel,deadline:Instant,buffer:Vec<u8>,cursor:usize}
-    fn io_error(e:Error)->io::Error{
-        let kind=match e{Error::Timeout=>io::ErrorKind::TimedOut,Error::Closed=>io::ErrorKind::UnexpectedEof,
-            Error::Denied|Error::Changed|Error::Unsupported=>io::ErrorKind::PermissionDenied,_=>io::ErrorKind::Other};
-        io::Error::new(kind,"fixture kernel channel closed or denied")
-    }
+    /// Same native bounded stream used by the fixture only with its separate
+    /// fixture endpoint authority. Terminal fixture helpers remain scoped.
+    pub(in crate::extensions::broker) type PacketIo=NativePacketIo;
     // Host-only terminal operation, after authenticated Closed. A zero-length
     // SEQPACKET record is NOT EOF, even if the peer subsequently half-closes.
     // SO_PASSCRED and SO_PASSPIDFD attach ancillary data to every packet.
@@ -683,13 +745,7 @@ pub(in crate::extensions::broker) mod fixture {
         if fd_set()?!=before{return Err("fixture terminal preflight descriptor inventory changed")}
         Ok(())
     }
-    impl PacketIo{
-        fn check(&mut self)->io::Result<()>{
-            let result=deadline_ok(self.deadline).and_then(|_|self.channel.recheck());
-            if let Err(e)=result{self.erase();self.channel.close();return Err(io_error(e))}
-            Ok(())
-        }
-        fn erase(&mut self){self.buffer.zeroize();self.buffer.clear();self.cursor=0;}
+    impl NativePacketIo{
         /// Host retains its live identity/path until the old fixed peer
         /// finishes its final send/flush and observes real write-half EOF.
         /// All live identity and consent checks precede this terminal phase;
@@ -726,30 +782,5 @@ pub(in crate::extensions::broker) mod fixture {
             }
         }
     }
-    impl Drop for PacketIo{fn drop(&mut self){self.erase();self.channel.close();}}
-    impl Read for PacketIo{
-        fn read(&mut self,output:&mut [u8])->io::Result<usize>{
-            if output.is_empty(){return Ok(0)}
-            self.check()?;
-            if self.cursor==self.buffer.len(){
-                self.erase();self.buffer=self.channel.receive(self.deadline).map_err(io_error)?;
-            }
-            self.check()?;
-            let count=output.len().min(self.buffer.len()-self.cursor);
-            let end=self.cursor+count;
-            output[..count].copy_from_slice(&self.buffer[self.cursor..end]);
-            self.buffer[self.cursor..end].zeroize();self.cursor=end;
-            if self.cursor==self.buffer.len(){self.erase();}
-            Ok(count)
-        }
-    }
-    impl Write for PacketIo{
-        fn write(&mut self,input:&[u8])->io::Result<usize>{
-            if input.is_empty(){return Ok(0)}
-            self.check()?;let count=input.len().min(MAX_PACKET);
-            self.channel.send(&input[..count],self.deadline).map_err(io_error)?;
-            Ok(count)
-        }
-        fn flush(&mut self)->io::Result<()>{self.check()}
-    }
+
 }

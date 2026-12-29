@@ -85,6 +85,12 @@ where D: serde::Deserializer<'de> {
 }
 impl Manifest {
     pub fn is_harness_descriptor(&self) -> bool { self.schema_version == 2 }
+    /// Old Preview validators accept only repo.tab/myWork.queue views.
+    /// Any package with a new slot must never enter their v1 registry.
+    pub(super) fn uses_new_passive_slots(&self)->bool{
+        self.contributes.views.iter().any(|v|matches!(v.location.as_str(),
+            "repo.changes"|"repo.history"|"repo.worktrees"|"mr.conversation"|"mr.diff"|"mr.review"|"myWork.issues"))
+    }
 }
 pub const HARNESS_CAPABILITIES: &[&str] = &[
     "discoverExternalSessions","startSession","openExistingSession","readExistingSession",
@@ -374,7 +380,7 @@ fn parse_inner(input: &str, stored:bool) -> Result<Manifest> {
     for v in &c.views {
         if !segment(&v.id) || !ids.insert(("view",v.id.as_str()))
             || !text(&v.title,120,false) || !description(v.description.as_deref())
-            || !matches!(v.location.as_str(),"repo.tab"|"myWork.queue") {
+            || !matches!(v.location.as_str(),"repo.tab"|"myWork.queue"|"repo.changes"|"repo.history"|"repo.worktrees"|"mr.conversation"|"mr.diff"|"mr.review"|"myWork.issues") {
             return Err(invalid("Invalid or unsupported declarative view."));
         }
         match (v.kind.as_str(),&v.sections,&v.nodes) {
@@ -570,4 +576,21 @@ pub(super) mod tests {
         let mut bad=v.clone(); bad["contributes"]["reviewProfiles"][0]["prompt"]=json!("x".repeat(16*1024+1));
         assert!(parse(&bad.to_string()).is_err());
     }
+    #[test]
+    fn passive_view_slots_accept_only_typed_read_only_controls(){
+        for location in ["repo.changes","repo.history","repo.worktrees","mr.conversation","mr.diff","mr.review","myWork.issues"]{
+            let mut m=valid_manifest();m["contributes"]["views"][0]["location"]=json!(location);
+            assert!(parse(&m.to_string()).is_ok());
+            let view=&mut m["contributes"]["views"][0];view["kind"]=json!("structured");
+            view.as_object_mut().unwrap().remove("sections");
+            view["nodes"]=json!([{"id":"progress","type":"progress","label":"Fixture","value":50}]);
+            assert!(parse(&m.to_string()).is_ok());
+            m["contributes"]["views"][0]["nodes"]=json!([{"id":"action","type":"button","label":"Navigate","enabled":true,"commandId":"repo.changes"}]);
+            assert!(parse(&m.to_string()).is_err());
+            m["contributes"]["views"][0]["nodes"][0]["commandId"]=json!("myWork.mine");
+            assert!(parse(&m.to_string()).is_err());
+        }
+        let mut m=valid_manifest();m["contributes"]["views"][0]["location"]=json!("arbitrary.panel");assert!(parse(&m.to_string()).is_err());
+    }
+
 }

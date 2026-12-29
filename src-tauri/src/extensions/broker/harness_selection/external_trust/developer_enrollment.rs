@@ -127,10 +127,10 @@ impl EnrollmentSlot{
     pub(super) fn consume(&self,id:EnrollmentId,host:&HostContexts,store:&Store,q:&DescriptorQuery<'_>,
         scope:&ExactScope,now:Instant,wall:SystemTime)->Result<DeveloperMetadata>{
         let owner=host.current_window().ok_or(Error::Closed)?;
-        // Store locks ordinary -> descriptor -> epochs; then slot. Take
+        // Host generation -> Store ordinary -> descriptor -> epochs -> slot. Take
         // approved exact candidate once, reverify held selection and current
         // registry, never export a caller-selected trust root.
-        let result=store.with_current_harness_descriptor(q,|observation|Ok((||{
+        let result=host.with_window_generation(owner,||store.with_current_harness_descriptor(q,|observation|Ok((||{
             let mut state=self.state.lock().map_err(|_|Error::Internal)?;
             let pending=state.pending.as_ref().filter(|p|p.id==id&&p.owner==owner).ok_or(Error::Closed)?;
             if !pending.approved{return Err(Error::Denied)}
@@ -140,9 +140,8 @@ impl EnrollmentSlot{
             let proof=p.candidate.catalog()?.verify(p.lease.selected.id,&p.lease.selected.scope,p.lease.selected.sha,
                 observation,&p.candidate.artifacts(),wall).map_err(Error::Trust)?;
             if !p.proof.revalidates(&proof){return Err(Error::Registry)}
-            if host.current_window()!=Some(owner){return Err(Error::Closed)}
             Ok(DeveloperMetadata{_proof:proof})
-        })()));
+        })()))).ok_or(Error::Closed)?;
         match result{Ok(result)=>result,Err(_)=>{let _=self.revoke(id,host);Err(Error::Registry)}}
     }
 }

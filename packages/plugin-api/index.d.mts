@@ -10,13 +10,20 @@ export interface Permission { capability: Capability; scope: string }
 export interface ReviewProfile { id: string; title: string; prompt: string; description?: string }
 export interface DashboardItem { label: string; value: string }
 export interface DashboardSection { title: string; items: DashboardItem[] }
-export interface DashboardView { id: string; title: string; location: "repo.tab" | "myWork.queue"; kind: "dashboard"; description?: string; sections: DashboardSection[] }
+export type PassiveViewLocation = "repo.changes" | "repo.history" | "repo.worktrees" | "mr.conversation" | "mr.diff" | "mr.review" | "myWork.issues";
+export type ViewLocation = "repo.tab" | "myWork.queue" | PassiveViewLocation;
+export interface DashboardView { id: string; title: string; location: ViewLocation; kind: "dashboard"; description?: string; sections: DashboardSection[] }
 export type ViewRoute = "repo.changes" | "repo.history" | "repo.worktrees" | "myWork.mine" | "myWork.mentioned" | "myWork.watched" | "myWork.issues" | "myWork.todos";
 export type ViewNode =
   | { type:"table"; id:string; label:string; columns:{id:string;label:string}[]; rows:{id:string;cells:string[]}[] }
   | { type:"progress"; id:string; label:string; value:number }
   | { type:"button"; id:string; label:string; commandId:ViewRoute; enabled:boolean };
-export interface StructuredView { id:string; title:string; location:"repo.tab"|"myWork.queue"; kind:"structured"; description?:string; nodes:ViewNode[] }
+export type PassiveViewNode = Exclude<ViewNode,{type:"button"}>;
+type StructuredViewBase = { id:string; title:string; kind:"structured"; description?:string };
+export type StructuredView = StructuredViewBase & (
+  | {location:"repo.tab"|"myWork.queue"; nodes:ViewNode[]}
+  | {location:PassiveViewLocation; nodes:PassiveViewNode[]}
+);
 export type ExtensionView = DashboardView | StructuredView;
 export interface Contributions { reviewProfiles?: ReviewProfile[]; views?: ExtensionView[]; agentAdapters?: never; themes?: ThemeResource[] }
 export type DeclaredHarnessCapability = "discoverExternalSessions" | "startSession" | "openExistingSession" | "readExistingSession" | "reconnectSession" | "subscribeEvents" | "editActivity" | "sendMessage" | "steerActiveRun" | "queueFollowUp" | "cancelRun" | "review" | "skills" | "usage" | "subAgentUsage";

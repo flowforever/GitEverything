@@ -12,6 +12,14 @@ pub(super) fn verify_adapter_operation_window(window:&WebviewWindow,expected:Uui
     !expected.is_nil()&&live_target::owner(window,focus).is_ok_and(|(_,generation)|generation.nonce==expected)
 }
 
+/// Commit only a bounded native controller transition with actual window
+/// retirement. Never execute provider I/O, dialogs, or await under this lock.
+pub(super) fn with_adapter_operation_window<T>(window:&WebviewWindow,expected:Uuid,action:impl FnOnce()->T)->Option<T>{
+    let(host,generation)=live_target::owner(window,false).ok()?;
+    if expected.is_nil()||generation.nonce!=expected{return None}
+    host.with_window_generation(generation,action)
+}
+
 #[derive(Debug,Clone,Copy,PartialEq,Eq)]
 pub(super) enum Error{Denied,Stale,Conflict,Internal}
 type Result<T>=std::result::Result<T,Error>;
@@ -55,6 +63,13 @@ impl HostContexts{
     #[cfg(test)]
     pub(super) fn fixture_open_window(&self)->WindowGeneration{self.open_window().unwrap()}
     pub(super) fn current_window(&self)->Option<WindowGeneration>{self.state.lock().ok()?.window}
+    /// Owner-first lock ordering for bounded native commit work. No nested
+    /// host lookup, UI, provider I/O or async operation inside action.
+    pub(super) fn with_window_generation<T>(&self,expected:WindowGeneration,action:impl FnOnce()->T)->Option<T>{
+        let state=self.state.lock().ok()?;
+        if state.window!=Some(expected){return None}
+        let result=action();drop(state);Some(result)
+    }
     fn retire_window(&self,id:WindowGeneration)->Result<()>{
         let mut s=self.state.lock().map_err(|_|Error::Internal)?;
         if s.window!=Some(id){return Err(Error::Stale)}
@@ -98,6 +113,15 @@ impl HostContexts{
 }
 #[cfg(test)]
 mod tests{
+    #[test]
+    fn native_owner_first_claim_refuses_retired_generation_without_callback(){
+        let host=HostContexts::default();let old=host.open_window().unwrap();
+        assert_eq!(host.with_window_generation(old,||11),Some(11));
+        host.retire_window(old).unwrap();let new=host.open_window().unwrap();
+        assert_eq!(host.with_window_generation(old,||panic!("retired owner cannot claim")),None::<()>);
+        assert_eq!(host.with_window_generation(new,||22),Some(22));
+    }
+
     use super::*;
     use super::super::{Provider,SelectedExecutable,tests::{fixture,consent}};
     fn selection()->(tempfile::TempDir,LaunchReadiness,NativeSessionSeed){

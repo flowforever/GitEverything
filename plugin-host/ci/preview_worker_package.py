@@ -19,21 +19,41 @@ import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-LOCK = "00de777ee0837b254962f2c78199648a8751b467a4a98c9dd774e3d992281d2e"
-LOCK_PROOF = {
+INITIAL_LOCK = "00de777ee0837b254962f2c78199648a8751b467a4a98c9dd774e3d992281d2e"
+LOCK = "886472b38c20f838acaadb669db6771c023e3a8f406770793677c63edf33081c"
+INITIAL_LOCK_PROOF = {
     "run": 52127610868, "attempt": 1, "job": 161186864309,
     "artifact": 17983467121, "archiveBytes": 8453,
     "archiveSha256": "5340a3d5125ea87829c7e08eccc0b93c6f5f84be26673c3d0026dc850b1013da",
     "source": "92d75e3d8af64990115e6a1ff8faadbfabcabbbb",
     "tree": "1fd2928175aff05b15a7c138b514cf0a7068a52d",
-    "lockSha256": LOCK,
+    "lockSha256": INITIAL_LOCK,
     "lockBytes": 34023,
     "manifestSha256": "59a8784ddf2b54dedcb22f722efb459c8aa771f8c70f2859605bdd629f415ba0",
+}
+# The initial resolver artifact is historical. These exact current source
+# objects were independently compared to the actual successful --locked
+# Linux standalone synthetic Worker compile; that is not a release build,
+# signed artifact, or a new resolver claim.
+LOCK_PROOF = {
+    "scope": "current-exact-source-locked-debug-compilation-only",
+    "run": 52445288561, "attempt": 1, "job": 162238150994,
+    "artifact": 18113322220, "archiveBytes": 18853,
+    "archiveSha256": "7be395349871d45966bdd38e0082682822515cfd4d781c7d6ee3d73da41c76c4",
+    "source": "e3ab7b1b5cc31ec090958b17daa1df40ff165ef7",
+    "tree": "0bbd1860b9ecfc567f5d2f91901a0b0def9dbd91",
+    "manifestBlob": "5740f116fa33cbc95c3ca7fb20ce59c111862781",
+    "lockBlob": "2368a59d353ce31fa642405d47886cfde67e18e7",
+    "lockSha256": LOCK, "lockBytes": 34080,
+    "manifestSha256": "248cc77e8b2fc5af20a0b1641720976ceb2e42fa8e7ce1ffce76e16cefa094fa",
+    "releaseBuild": False, "deploymentAuthenticated": False,
 }
 ID = "io.github.flowforever.giteverything.refactor-preview"
 NAME = "GitEverything Refactor Preview"
 BIN = "giteverything-refactor-preview"
 REF = "refs/heads/experiment/plugin-refactor-preview"
+WORKER_REF = "refs/heads/experiment/plugin-refactor-worker-candidate"
+WORKER_WORKFLOW = ".github/workflows/refactor-worker-preview-candidate.yml"
 ABI, REQ, RESP = "1.0.0", "GEWASM1Q", "GEWASM1R"
 TARGETS = {
     (os_name, arch): f"{arch}-{suffix}"
@@ -118,7 +138,7 @@ def header_ok(os_name, arch, b):
 def verify_lock(root):
     manifest = root/"plugin-host/Cargo.toml"
     lock = root/"plugin-host/Cargo.lock"
-    require(file_sha(manifest) == LOCK_PROOF["manifestSha256"], "worker manifest differs from authenticated resolver")
+    require(file_sha(manifest) == LOCK_PROOF["manifestSha256"], "worker manifest differs from reviewed locked compilation source")
     require(file_sha(lock) == LOCK and lock.stat().st_size == LOCK_PROOF["lockBytes"], "worker lock differs")
     p = tomllib.loads(lock.read_text())["package"]
     require(len(p) == 138 and [x["version"] for x in p if x["name"] == "wasmtime"] == ["52.0.1"],
@@ -149,11 +169,14 @@ def run(*args):
 
 def scope():
     e = os.environ
+    candidate = e.get("GE_PREVIEW_WORKER_CANDIDATE")
+    require(candidate in (None,"1"), "invalid Worker candidate flag")
+    ref,workflow = (WORKER_REF,WORKER_WORKFLOW) if candidate=="1" else (REF,".github/workflows/push-preview.yml")
     require(e.get("GITHUB_ACTIONS") == "true" and e.get("RUNNER_ENVIRONMENT") == "github-hosted"
             and e.get("GITHUB_REPOSITORY") == "flowforever/GitEverything"
             and e.get("GITHUB_REPOSITORY_ID") == "1460836179"
-            and e.get("GITHUB_REF") == REF and e.get("GITHUB_EVENT_NAME") == "workflow_dispatch"
-            and e.get("GITHUB_WORKFLOW_REF") == "flowforever/GitEverything/.github/workflows/push-preview.yml@" + REF
+            and e.get("GITHUB_REF") == ref and e.get("GITHUB_EVENT_NAME") == "workflow_dispatch"
+            and e.get("GITHUB_WORKFLOW_REF") == "flowforever/GitEverything/"+workflow+"@" + ref
             and e.get("GITDESKTOP_REFACTOR_PREVIEW") == "1"
             and e.get("VITE_GITDESKTOP_REFACTOR_PREVIEW") == "1", "not exact hosted experimental preview")
     for k in ("TAURI_SIGNING_PRIVATE_KEY", "TAURI_SIGNING_PRIVATE_KEY_PASSWORD", "APPLE_CERTIFICATE",
@@ -166,6 +189,8 @@ def scope():
             and source == e.get("GITHUB_SHA") == e.get("GITHUB_WORKFLOW_SHA") == e.get("GE_EXPECTED_SOURCE_SHA")
             and tree == e.get("GE_EXPECTED_SOURCE_TREE") and not run("git", "diff", "--name-only", "HEAD"),
             "wrong exact clean tracked source/tree")
+    if candidate=="1":
+        require(not run("git","status","--porcelain","--untracked-files=all"), "dirty candidate checkout")
     temp = Path(e["RUNNER_TEMP"]).resolve(strict=True)
     return source, tree, temp
 
@@ -214,10 +239,53 @@ def worker_manifest(identity, worker, os_name, arch):
     }
 
 
+def copy_cargo_output(exe, staged, output, build_target, os_name):
+    """Only the exact Cargo output may have its standard second hardlink."""
+    exe=Path(exe);staged=Path(staged);output=Path(output)
+    name="ge-plugin-host.exe" if os_name=="windows" else "ge-plugin-host"
+    require(exe==output/"cargo-target"/build_target/"release"/name and exe.resolve(strict=True)==exe
+            and staged.parent.resolve(strict=True)==staged.parent and not staged.exists(),"foreign Cargo output or staging path")
+    created=False
+    try:
+        with staged.open("xb") as dest:
+            created=True
+            if os_name=="windows" and os.name=="nt":
+                from preview_worker_native_handle import windows_held
+                source=windows_held(exe,MAX,cargo_output=dest)
+                n,digest=source["bytes"],source["sha256"]
+            else:
+                before=exe.lstat();fd=os.open(exe,os.O_RDONLY|os.O_NOFOLLOW|os.O_CLOEXEC)
+                def key(x):return (x.st_dev,x.st_ino,x.st_mode,x.st_nlink,x.st_size,x.st_mtime_ns,x.st_ctime_ns)
+                try:
+                    require(stat.S_ISREG(before.st_mode) and before.st_nlink in (1,2) and 0<before.st_size<=MAX
+                            and key(before)==key(os.fstat(fd)),"wrong exact Cargo output identity")
+                    h=hashlib.sha256();remaining=before.st_size
+                    while remaining:
+                        block=os.read(fd,min(remaining,1024*1024));require(bool(block),"Cargo output truncated")
+                        remaining-=len(block);h.update(block);require(dest.write(block)==len(block),"short staged Worker write")
+                    require(os.read(fd,1)==b"" and key(before)==key(os.fstat(fd))==key(exe.lstat()),"Cargo output changed during copy")
+                    os.lseek(fd,0,os.SEEK_SET);check=hashlib.sha256();remaining=before.st_size
+                    while remaining:
+                        block=os.read(fd,min(remaining,1024*1024));require(bool(block),"Cargo output reread truncated")
+                        remaining-=len(block);check.update(block)
+                    require(os.read(fd,1)==b"" and check.digest()==h.digest() and key(before)==key(os.fstat(fd))==key(exe.lstat()),"Cargo output changed during reread")
+                    n,digest=before.st_size,h.hexdigest()
+                finally:os.close(fd)
+            dest.flush();os.fsync(dest.fileno())
+        if os_name!="windows":staged.chmod(0o755)
+        require(regular(staged).stat().st_size==n and file_sha(staged)==digest,"exact fresh staged Worker differs")
+        return n,digest
+    except BaseException:
+        if created and staged.exists() and staged.is_file() and not staged.is_symlink():staged.unlink()
+        raise
+
+
 def stage():
     source, tree, temp = scope()
     os_name, arch = native_target()
     triple = TARGETS[(os_name, arch)]
+    if os.environ.get("GE_PREVIEW_WORKER_CANDIDATE")=="1":
+        require(os.environ.get("GE_PREVIEW_WORKER_NATIVE_TARGET")==triple,"foreign native candidate app target")
     verify_lock(ROOT)
     config = exact_json(temp/"gitdesktop-preview.json")
     build = exact_json(temp/"gitdesktop-preview-build.json")
@@ -227,32 +295,42 @@ def stage():
     output = temp/f"ge-preview-worker-stage-{os_name}-{arch}"
     output.mkdir(mode=0o700)  # fail on preexistence
     target = output/"cargo-target"
-    rust = run("rustc", "+1.98.0", "-Vv")
-    require("release: 1.98.0" in rust.splitlines() and f"host: {triple}" in rust.splitlines(), "wrong native Rust toolchain")
-    cargo = ("cargo", "+1.98.0")
-    graph = run(*cargo, "tree", "--locked", "--manifest-path", "plugin-host/Cargo.toml", "--target", triple, "--edges", "normal")
-    require("wasmtime v52.0.1" in graph and "wasmtime-wasi" not in graph, "unexpected normal runtime graph")
-    run(*cargo, "build", "--locked", "--release", "--manifest-path", "plugin-host/Cargo.toml",
-        "--target", triple, "--target-dir", str(target), "--bin", "ge-plugin-host", "--jobs", "2")
+    linux_static = None
+    if os_name=="linux" and os.environ.get("GE_PREVIEW_WORKER_CANDIDATE")=="1":
+        import preview_worker_linux_static as static
+        exe,rust,graph,linux_static=static.build(ROOT,output,arch)
+        build_target=linux_static["target"]
+    else:
+        rust = run("rustc", "+1.98.0", "-Vv")
+        require("release: 1.98.0" in rust.splitlines() and f"host: {triple}" in rust.splitlines(), "wrong native Rust toolchain")
+        cargo = ("cargo", "+1.98.0")
+        graph = run(*cargo, "tree", "--locked", "--manifest-path", "plugin-host/Cargo.toml", "--target", triple, "--edges", "normal")
+        require("wasmtime v52.0.1" in graph and "wasmtime-wasi" not in graph, "unexpected normal runtime graph")
+        run(*cargo, "build", "--locked", "--release", "--manifest-path", "plugin-host/Cargo.toml",
+            "--target", triple, "--target-dir", str(target), "--bin", "ge-plugin-host", "--jobs", "2")
+        build_target=triple
+        exe = target/triple/"release"/("ge-plugin-host.exe" if os_name == "windows" else "ge-plugin-host")
     require(scope()[:2] == (source, tree), "source changed during build")
     verify_lock(ROOT)
-    exe = target/triple/"release"/("ge-plugin-host.exe" if os_name == "windows" else "ge-plugin-host")
     payload = output/"candidate-resources"
     (payload/"workers").mkdir(parents=True)
-    expected = worker_manifest(identity, exe, os_name, arch)
-    staged = payload/expected["relativePath"]
-    shutil.copyfile(exe, staged)
-    if os_name != "windows":
-        staged.chmod(0o755)
-    require(worker_manifest(identity, staged, os_name, arch) == expected, "staged worker bytes differ")
+    staged=payload/"workers"/fixed_name(os_name,arch)
+    copied_bytes,copied_sha=copy_cargo_output(exe,staged,output,build_target,os_name)
+    expected=worker_manifest(identity,staged,os_name,arch)
+    require(expected["bytes"]==copied_bytes and expected["binarySha256"]==copied_sha,"staged worker bytes differ")
     write_new(payload/"app-identity.json", canonical(identity))
     write_new(payload/"worker-manifest.json", canonical(expected))
     write_new(output/"normal-runtime-tree.txt", (graph+"\n").encode())
+    if linux_static is not None:
+        linux_static["checks"]=[static.held(staged,output/"static-elf-inspector",arch,page,ROOT,dict(os.environ)) for page in (4096,16384,65536)]
+        linux_static["stagedChecks"]=list(linux_static["checks"])
+        require(all(x["bytes"]==copied_bytes and x["sha256"]==copied_sha for x in linux_static["checks"]),"staged static Worker differs")
     write_new(output/"unsigned-stage-evidence.json", canonical({
         "schemaVersion": 1, "scope": "untrusted-preview-worker-stage-only",
         "sourceSha": source, "sourceTree": tree, "runId": int(os.environ["GITHUB_RUN_ID"]),
-        "runAttempt": int(os.environ["GITHUB_RUN_ATTEMPT"]), "nativeTarget": triple, "rustc": rust,
-        "workerLockResolver": LOCK_PROOF, "workerManifestSha256": sha(canonical(expected)),
+        "runAttempt": int(os.environ["GITHUB_RUN_ATTEMPT"]), "nativeTarget": build_target, "rustc": rust,
+        **({"linuxStaticImage":linux_static} if linux_static is not None else {}),
+        "initialWorkerLockResolver": INITIAL_LOCK_PROOF, "currentWorkerLockedCompilation": LOCK_PROOF, "workerManifestSha256": sha(canonical(expected)),
         "appIdentitySha256": sha(canonical(identity)), "runtimeTreeSha256": sha((graph+"\n").encode()),
         "workerBinarySha256": expected["binarySha256"], "workerBytes": expected["bytes"],
         "packageInclusionVerified": False, "deploymentAuthenticated": False, "executionAuthorized": False,
@@ -277,6 +355,7 @@ def link_package():
             and proof["workerManifestSha256"] == file_sha(payload/"worker-manifest.json")
             and proof["appIdentitySha256"] == file_sha(payload/"app-identity.json")
             and proof["workerBinarySha256"] == manifest["binarySha256"]
+            and proof["initialWorkerLockResolver"] == INITIAL_LOCK_PROOF and proof["currentWorkerLockedCompilation"] == LOCK_PROOF
             and proof["sourceSha"] == source and proof["sourceTree"] == tree
             and proof["runId"] == int(os.environ["GITHUB_RUN_ID"])
             and proof["runAttempt"] == int(os.environ["GITHUB_RUN_ATTEMPT"])

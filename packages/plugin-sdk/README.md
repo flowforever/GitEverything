@@ -31,10 +31,10 @@ that no permission was requested. It is not installation, grant, activation,
 or provider execution evidence. The local sibling API and SDK packages are
 private, deliberately not npm-published, and have no added dependencies.
 
-## Remote source resolver reference (private, not connected to the app)
+## Remote source resolver reference (private SDK transport)
 
 The source resolver is an explicitly invoked Node SDK reference, not the
-current app's plugin installer. It resolves GitHub and npm metadata and
+app’s native installer. The app independently implements host-owned inert GitHub/npm source acquisition and one-time immutable consent. The Node reference does not confer install authority. It resolves GitHub and npm metadata and
 returns verified inert package **bytes in memory**, a manifest and source lock.
 There are no install/build scripts, package-manager invocations, archive
 extraction, execution, hidden file writes, or automatic network calls on import.

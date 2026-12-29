@@ -779,6 +779,38 @@ describe("Remote extension source consent", () => {
   });
 });
 
+describe("Downgrade-isolated passive slot registry", () => {
+  const passive: ExtensionSummary = {
+    ...fixture,
+    digest: "b".repeat(64),
+    passiveSlotSessionOnly: true,
+  };
+  it("refuses cross-namespace replacement and unresolved duplicate preview", () => {
+    const candidate = { ...passive, version: "2.0.0", digest: "c".repeat(64) };
+    expect(installPreviewDisposition({ developerMode: true, plugins: [fixture] }, candidate).kind).toBe("conflicting");
+    expect(installPreviewDisposition({ developerMode: true, plugins: [passive] }, candidate).kind).toBe("upgradeable");
+    expect(installPreviewDisposition({ developerMode: true, plugins: [fixture], passiveSlotConflicts: [passive] }, candidate).kind).toBe("unavailable");
+    expect(installPreviewDisposition({ developerMode: true, plugins: [], passiveSlotRegistryAvailable: false }, candidate).kind).toBe("unavailable");
+    const unrelated = { ...fixture, id: "fixture.unrelated", enabled: true };
+    const projected = deriveContributions({ developerMode: true, plugins: [{...fixture, enabled: true}, unrelated], passiveSlotConflicts: [passive] });
+    expect(projected.reviews.map((r) => r.owner.pluginId)).toEqual([unrelated.id]);
+  });
+  it("shows the exact isolated collision and uninstalls only its snapshot", async () => {
+    const state = { developerMode: true, plugins: [fixture], passiveSlotConflicts: [passive], passiveSlotRegistryAvailable: true };
+    invoke.mockResolvedValue(state);
+    const user = setup();
+    const conflict = await screen.findByRole("region", { name: "Passive extension conflicts" });
+    expect(screen.getByRole("button", { name: "Enable" })).toBeDisabled();
+    await user.click(within(conflict).getByRole("button", { name: "Uninstall isolated extension" }));
+    const dialog = await screen.findByRole("dialog", { name: "Uninstall extension?" });
+    invoke.mockResolvedValue({ developerMode: true, plugins: [fixture] });
+    await user.click(within(dialog).getByRole("button", { name: "Uninstall" }));
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("extension_uninstall", {
+      identity: { ...fixtureIdentity, expectedDigest: passive.digest },
+    }));
+  });
+});
+
 describe("Installed snapshot conflict preview", () => {
   it("keeps exact package and provenance identity separate from same-ID conflicts", () => {
     const state = (installed: ExtensionSummary) => ({

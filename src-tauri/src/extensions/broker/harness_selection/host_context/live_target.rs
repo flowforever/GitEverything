@@ -18,6 +18,7 @@ const TARGET_TTL:Duration=Duration::from_secs(600);
 const IO_TTL:Duration=Duration::from_secs(8);
 const MAX_COMMIT:usize=64*1024;
 type Result<T>=std::result::Result<T,&'static str>;
+pub(crate) mod status_capture;
 
 #[derive(Clone,PartialEq,Eq)]
 enum LocalAccount{
@@ -162,7 +163,7 @@ impl CheckedObservation{
     }
 }
 #[derive(Default)]
-pub(super) struct LiveState{pending:Option<Request>,active:Option<Active>}
+pub(super) struct LiveState{pending:Option<Request>,active:Option<Active>,status:status_capture::StatusSlot}
 #[derive(Serialize)]
 #[serde(rename_all="camelCase")]
 pub(crate) struct ContextStatus{
@@ -509,6 +510,16 @@ impl WorkerTargetLease {
         }
         Ok(())
     }
+    /// Serialize a bounded native projection transition with exact prepared
+    /// target/window retirement. The caller first awaits recheck; this
+    /// second gate holds the current generation only, never Git/OS/UI work.
+    pub(in crate::extensions::broker) fn with_current_publication<T>(&self,status_revision:Uuid,action:impl FnOnce()->T)->Result<T>{
+        let state=self.host.state.lock().map_err(|_|"native Worker checkout changed")?;
+        if state.window!=Some(self.window)||!self.observation.is_current(&state.live,self.window,Instant::now())||!state.live.status.current_revision(status_revision){
+            return Err("native Worker checkout changed");
+        }
+        let result=action();drop(state);Ok(result)
+    }
     // Fixed native zero-import transform input: exact immutable commit identity
     // only. No caller text, local file bytes, account or credential.
     pub(in crate::extensions::broker) fn input(&self)->Vec<u8>{
@@ -526,4 +537,82 @@ pub(crate) async fn preview_worker_invocation_availability(window:WebviewWindow)
     let _broker=window.app_handle().try_state::<crate::extensions::broker::worker_activation::executable::native_broker::NativeInvocationBroker>()
         .ok_or("native Worker broker unavailable")?;
     Ok(crate::extensions::broker::worker_activation::executable::native_broker::InvocationAvailability::read())
+}
+
+/// Opaque exact main-window generation, shared only with native disabled-package
+/// management. This is never a launch receipt or a renderer-supplied identity.
+pub(crate) struct QuarantineOwner(HostContexts,WindowGeneration);
+impl QuarantineOwner{
+    pub(crate) fn capture(window:&WebviewWindow)->std::result::Result<Self,String>{
+        let(h,w)=owner(window,true).map_err(str::to_owned)?;Ok(Self(h,w))
+    }
+    pub(crate) fn recheck(&self,window:&WebviewWindow)->std::result::Result<(),String>{
+        let(h,w)=owner(window,false).map_err(str::to_owned)?;
+        if h.owner!=self.0.owner||w!=self.1{return Err("Native window changed.".into());}Ok(())
+    }
+    /// Linearize the actual native mutation against window retirement. No
+    /// renderer, provider, network or native UI call is allowed inside action.
+    pub(crate) fn with_commit<T>(&self,action:impl FnOnce()->std::result::Result<T,String>)->std::result::Result<T,String>{
+        let state=self.0.state.lock().map_err(|_|"Native window unavailable.".to_owned())?;
+        if state.window!=Some(self.1){return Err("Native window changed.".into());}
+        let result=action();drop(state);result
+    }
+}
+
+
+#[cfg(test)]
+#[test]
+fn executable_quarantine_retired_native_generation_cannot_commit(){
+    let host=HostContexts::default();let w=host.fixture_open_window();
+    let owner=QuarantineOwner(host.clone(),w);
+    assert!(owner.with_commit(||Ok(())).is_ok());
+    host.retire_window(w).unwrap();
+    let _next=host.fixture_open_window();
+    assert!(owner.with_commit::<()>(||panic!("retired owner must not commit")).is_err());
+}
+
+/// Actual existing native Agent run scope. Unlike a Review snapshot, a
+/// write-enabled run may legitimately move HEAD; exact checkout/common/Git
+/// directory and OS account identity remain fixed. Not external provider
+/// account authority and not a plugin grant.
+pub(crate) struct LegacyAgentScope{
+    host:HostContexts,window:WindowGeneration,account:LocalAccount,
+    checkout:ExactDirectory,common:ExactDirectory,gitdir:ExactDirectory,
+}
+impl LegacyAgentScope{
+    pub(crate) async fn capture(window:&WebviewWindow,path:&Path)->Result<Self>{
+        let(host,generation)=owner(window,true)?;
+        let account=LocalAccount::current()?;
+        let checkout=ExactDirectory::capture(path).map_err(|_|"native checkout invalid")?;
+        if local_path(read(&checkout,BrokerGitRead::TopLevel,4096).await?)?!=checkout.path(){return Err("exact native checkout required")}
+        let common=ExactDirectory::capture(&local_path(read(&checkout,BrokerGitRead::CommonDir,4096).await?)?).map_err(|_|"native common directory invalid")?;
+        let gitdir=ExactDirectory::capture(&local_path(read(&checkout,BrokerGitRead::GitDir,4096).await?)?).map_err(|_|"native worktree Git directory invalid")?;
+        let result=Self{host,window:generation,account,checkout,common,gitdir};
+        result.recheck(window).await?;Ok(result)
+    }
+    fn directories(&self)->Result<()>{
+        if LocalAccount::current()?!=self.account{return Err("native local account changed")}
+        for dir in [&self.checkout,&self.common,&self.gitdir]{dir.verify().map_err(|_|"native Git directory replaced")?;}
+        Ok(())
+    }
+    pub(crate) async fn recheck(&self,window:&WebviewWindow)->Result<()>{
+        self.with_owner(window,||())?;
+        if local_path(read(&self.checkout,BrokerGitRead::TopLevel,4096).await?)?!=self.checkout.path()||
+            local_path(read(&self.checkout,BrokerGitRead::CommonDir,4096).await?)?!=self.common.path()||
+            local_path(read(&self.checkout,BrokerGitRead::GitDir,4096).await?)?!=self.gitdir.path(){return Err("native checkout mapping changed")}
+        self.with_owner(window,||())
+    }
+    /// Serialize an actual prompt/cancel enqueue with native window generation
+    /// retirement. Callback must be synchronous, bounded, and not call owner().
+    pub(crate) fn with_owner<T>(&self,window:&WebviewWindow,action:impl FnOnce()->T)->Result<T>{
+        let(host,generation)=owner(window,false)?;
+        if host.owner!=self.host.owner||generation!=self.window{return Err("native window changed")}
+        let state=self.host.state.lock().map_err(|_|"native window unavailable")?;
+        if state.window!=Some(self.window){return Err("native window changed")}
+        self.directories()?;
+        let value=action();drop(state);Ok(value)
+    }
+    pub(crate) fn display_checkout(&self)->Result<&str>{
+        self.checkout.path().to_str().filter(|s|!s.is_empty()&&s.len()<=1024&&!s.chars().any(char::is_control)).ok_or("native checkout display unavailable")
+    }
 }

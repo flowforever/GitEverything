@@ -1,6 +1,7 @@
 //! Closed immutable executable Component *byte snapshot* contract.
-//! Separate from declarative v1 registry/acquisition; no production constructor,
-//! guest import/IPC, runtime loading, worker dispatch or execution authority.
+//! Separate from declarative v1 registry/acquisition; no production verified
+//! executable constructor, guest import/IPC, runtime loading or dispatch.
+//! Inert acquisition/quarantine does not create execution authority.
 use crate::extensions::worker_readiness::{MAX_COMPONENT_BYTES, WORKER_ABI};
 use ring::digest;
 use serde::{Deserialize, Serialize};
@@ -517,3 +518,6 @@ mod tests{
 
 #[cfg(test)]
 pub(super) mod acquisition_fixture;
+
+// Inert acquisition and persistence only. This type cannot construct VerifiedExecutable.
+pub(crate) mod quarantine;

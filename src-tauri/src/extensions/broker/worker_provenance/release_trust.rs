@@ -2,6 +2,7 @@
 //! checks. No production root/installation identity or local owner issuer
 //! is available. A policy cannot grant a launch or operation.
 use super::*;
+mod provisioning;
 use std::{collections::BTreeSet,time::{Duration,Instant}};
 
 const DOMAIN:&[u8]=b"GitEverything Installed Worker Trust Policy V1\0";
@@ -171,14 +172,17 @@ impl TrustLoader{
         self.recheck(lease,now)?;
         if receipt.is_empty()||receipt.len()>MAX_DEPLOYMENT_RECEIPT||manifest.is_empty()||manifest.len()>MAX_MANIFEST||
             sha(receipt)!=lease.deployment_receipt_sha256{return Err(TrustError::InstalledMismatch);}
+        let pins=self.deployment_pins(now)?;
+        let candidate=verify_authenticated_deployment(resource_root,&pins,receipt,signature,manifest).map_err(|_|TrustError::InstalledMismatch)?;
+        Ok(TrustedDeployment{lease:lease.clone(),candidate})
+    }
+    fn deployment_pins(&mut self,now:u64)->TrustResult<DeploymentPins>{
         let p=self.current(now)?;let i=&p.record.installed;
-        let pins=DeploymentPins{worker:Expected{app_identifier:i.app_identifier.clone(),bundle_version:i.bundle_version.clone(),
+        Ok(DeploymentPins{worker:Expected{app_identifier:i.app_identifier.clone(),bundle_version:i.bundle_version.clone(),
             source_version:i.source_version.clone(),app_manifest:decode(&i.app_identity_sha256)?,worker_lock:decode(&i.worker_lock_sha256)?,
             worker_manifest:decode(&i.worker_manifest_sha256)?,target:Target{platform:i.platform,arch:i.arch}},
             signer_id:p.record.worker_signer_id.clone(),signer_public_key:p.worker_key,source_commit:i.source_commit.clone(),
-            source_tree:i.source_tree.clone(),installer:decode(&i.installer_sha256)?,installer_inspector:decode(&i.installer_inspector_sha256)?};
-        let candidate=verify_authenticated_deployment(resource_root,&pins,receipt,signature,manifest).map_err(|_|TrustError::InstalledMismatch)?;
-        Ok(TrustedDeployment{lease:lease.clone(),candidate})
+            source_tree:i.source_tree.clone(),installer:decode(&i.installer_sha256)?,installer_inspector:decode(&i.installer_inspector_sha256)?})
     }
     /// Release policy changes invalidate previously held deployment
     /// candidates, even if the replacement signs identical bytes.
@@ -424,6 +428,7 @@ mod tests{
 // is synthesized. This is not OS enforcement or grant authority.
 pub(in crate::extensions::broker) struct InstalledInvocationTrust{
     loader:TrustLoader,owner:LocalOwnerBinding,joined:JoinedTrust,held:TrustedDeployment,
+    provisioning:Option<provisioning::Session>,
 }
 #[derive(Clone,PartialEq,Eq)]
 pub(in crate::extensions::broker) struct InvocationTrustView{
@@ -446,19 +451,30 @@ impl InstalledInvocationTrust{
         // promote their existence into a held deployment or owner grant.
         Err(ProvenanceError::SigningMetadataUnavailable)
     }
+    /// Actual app-held inputs and a separately provisioned native backend.
+    /// The platform factory is unavailable until independent trust roots and
+    /// protected CAS/owner services are provisioned; no renderer fallback.
+    pub(in crate::extensions::broker) fn from_installed_app(app:&tauri::AppHandle)->std::result::Result<Self,ProvenanceError>{
+        provisioning::from_app(app).map_err(|_|ProvenanceError::SigningMetadataUnavailable)
+    }
     // Private trusted acquisition join, reachable from the real independently
     // pinned loader or native tests; never from a receipt alone.
     fn join(mut loader:TrustLoader,owner:LocalOwnerBinding,mut held:TrustedDeployment,now:u64)->TrustResult<Self>{
         loader.recheck_candidate(&mut held,now)?;
         let joined=join_current_owner(&mut loader,&held.lease,&owner,now)?;
-        Ok(Self{loader,owner,joined,held})
+        Ok(Self{loader,owner,joined,held,provisioning:None})
     }
     fn recheck_at(&mut self,now:u64)->TrustResult<InvocationTrustView>{
-        recheck_join(&mut self.loader,&self.joined,&self.owner,now)?;
-        self.loader.recheck_candidate(&mut self.held,now)?;
-        Ok(InvocationTrustView{release_digest:self.joined.release.record_sha256,
-            owner_generation:self.joined.owner_generation,catalog_key:self.joined.release.catalog_key,
-            owner_key:self.joined.owner_key,worker_signer:self.joined.release.worker_signer_sha256})
+        let result=(||{
+            let now=if let Some(session)=self.provisioning.as_mut(){session.recheck(&mut self.loader,&self.owner,now)?}else{now};
+            recheck_join(&mut self.loader,&self.joined,&self.owner,now)?;
+            self.loader.recheck_candidate(&mut self.held,now)?;
+            Ok(InvocationTrustView{release_digest:self.joined.release.record_sha256,
+                owner_generation:self.joined.owner_generation,catalog_key:self.joined.release.catalog_key,
+                owner_key:self.joined.owner_key,worker_signer:self.joined.release.worker_signer_sha256})
+        })();
+        if result.is_err(){if let Some(session)=self.provisioning.as_mut(){session.retire();}}
+        result
     }
     pub(in crate::extensions::broker) fn recheck(&mut self)
         ->std::result::Result<(InvocationTrustView,&mut AuthenticatedDeploymentCandidate),ProvenanceError>{

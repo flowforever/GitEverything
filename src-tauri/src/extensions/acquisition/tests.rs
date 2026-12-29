@@ -506,3 +506,69 @@ async fn actual_host_preview_cancel_clear_and_late_result_are_isolated() {
     sessions.cancel("main",&token).unwrap();
     assert!(sessions.take("main",&token,now).is_err());
 }
+
+#[tokio::test]
+async fn executable_real_resolver_npm_exact_tarball_and_no_scripts(){
+    let package=br#"{"name":"fixture-plugin","version":"1.0.0"}"#;
+    let component=b"\0asm\x0d\0\x01\0";
+    let bytes=tgz(&[("package/package.json",package,b'0',0o644),("package/manifest.json",b"{}",b'0',0o644),("package/component.wasm",component,b'0',0o644)]);
+    let integrity=format!("sha512-{}",STANDARD.encode(digest::digest(&digest::SHA512,&bytes).as_ref()));
+    let mock=Synthetic::new(npm_replies(bytes.clone(),integrity.clone()));
+    let material=executable::acquire_with("npm:fixture-plugin",&mock).await.unwrap();mock.done();
+    assert_eq!(material.kind,executable::Kind::Npm);assert_eq!(material.files["component.wasm"].as_slice(),component);
+    let mut bad=bytes;bad[20]^=1;
+    let mock=Synthetic::new(npm_replies(bad,integrity));
+    assert!(executable::acquire_with("npm:fixture-plugin",&mock).await.is_err());mock.done();
+    let scripts=br#"{"name":"fixture-plugin","version":"1.0.0","scripts":{"install":"not allowed"}}"#;
+    let bytes=tgz(&[("package/package.json",scripts,b'0',0o644),("package/manifest.json",b"{}",b'0',0o644),("package/component.wasm",component,b'0',0o644)]);
+    let integrity=format!("sha512-{}",STANDARD.encode(digest::digest(&digest::SHA512,&bytes).as_ref()));
+    let mock=Synthetic::new(npm_replies(bytes,integrity));
+    assert!(executable::acquire_with("npm:fixture-plugin",&mock).await.is_err());mock.done();
+}
+#[tokio::test]
+async fn executable_real_resolver_release_exact_asset_and_extra_member_denied(){
+    let bytes=zip(&[("manifest.json",b"{}",0o100644,true),("component.wasm",b"\0asm\x0d\0\x01\0",0o100644,false)]);
+    let replies=|bytes:Vec<u8>|vec![json_reply(gh("/releases/tags/v1"),json!({"tag_name":"v1","id":11,"assets":[{"name":"plugin.geplugin","id":22,"state":"uploaded","size":bytes.len(),"digest":format!("sha256:{}",sha256(&bytes))}]})),json_reply(gh("/commits/v1"),commit_value()),binary(gh("/releases/assets/22"),bytes,true)];
+    let mock=Synthetic::new(replies(bytes));
+    let material=executable::acquire_with("https://github.com/example/plugin/releases/download/v1/plugin.geplugin",&mock).await.unwrap();mock.done();
+    assert_eq!(material.kind,executable::Kind::Github);assert_eq!(material.files.len(),2);
+    let bytes=zip(&[("manifest.json",b"{}",0o100644,false),("component.wasm",b"\0asm\x0d\0\x01\0",0o100644,false),("extra.js",b"not allowed",0o100644,false)]);
+    let mock=Synthetic::new(replies(bytes));
+    assert!(executable::acquire_with("https://github.com/example/plugin/releases/download/v1/plugin.geplugin",&mock).await.is_err());mock.done();
+}
+#[cfg(unix)]
+#[test]
+fn executable_real_local_acquisition_exact_bytes_no_link(){
+    let tmp=tempfile::tempdir().unwrap();let path=std::fs::canonicalize(tmp.path()).unwrap();
+    std::fs::write(path.join("manifest.json"),b"{}").unwrap();std::fs::write(path.join("component.wasm"),b"\0asm\x0d\0\x01\0").unwrap();
+    let material=executable::local(&path).unwrap();assert_eq!(material.files.len(),2);
+    std::fs::remove_file(path.join("component.wasm")).unwrap();
+    std::os::unix::fs::symlink(path.join("manifest.json"),path.join("component.wasm")).unwrap();
+    assert!(executable::local(&path).is_err());
+}
+
+
+#[tokio::test]
+async fn executable_real_resolver_github_exact_tree_and_blob_mode(){
+    let component=b"\0asm\x0d\0\x01\0";
+    let manifest=b"{}";
+    let component_blob=git_hash("blob",component);let manifest_blob=git_hash("blob",manifest);
+    let mut raw=b"100644 component.wasm\0".to_vec();raw.extend(decode_hex(&component_blob).unwrap());
+    raw.extend(b"100644 manifest.json\0");raw.extend(decode_hex(&manifest_blob).unwrap());
+    let tree=git_hash("tree",&raw);
+    let metadata=json!({"sha":tree,"truncated":false,"tree":[
+        {"path":"component.wasm","mode":"100644","type":"blob","sha":component_blob,"size":component.len()},
+        {"path":"manifest.json","mode":"100644","type":"blob","sha":manifest_blob,"size":manifest.len()}]});
+    let prefix=|meta:Value|vec![json_reply(gh(""),json!({"full_name":"Example/Plugin","default_branch":"main"})),
+        json_reply(gh("/commits/main"),json!({"sha":"a".repeat(40),"commit":{"tree":{"sha":tree}}})),
+        json_reply(gh(&format!("/git/trees/{tree}")),meta)];
+    let mut replies=prefix(metadata.clone());
+    replies.push(json_reply(gh(&format!("/git/blobs/{component_blob}")),json!({"encoding":"base64","sha":component_blob,"size":component.len(),"content":STANDARD.encode(component)})));
+    replies.push(json_reply(gh(&format!("/git/blobs/{manifest_blob}")),json!({"encoding":"base64","sha":manifest_blob,"size":manifest.len(),"content":STANDARD.encode(manifest)})));
+    let mock=Synthetic::new(replies);
+    let material=executable::acquire_with("https://github.com/example/plugin",&mock).await.unwrap();mock.done();
+    assert_eq!(material.files["component.wasm"].as_slice(),component);
+    let mut bad=metadata;bad["tree"][0]["mode"]=json!("100755");
+    let mock=Synthetic::new(prefix(bad));
+    assert!(executable::acquire_with("https://github.com/example/plugin",&mock).await.is_err());mock.done();
+}

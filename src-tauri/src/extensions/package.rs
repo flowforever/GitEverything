@@ -122,7 +122,7 @@ pub(super) fn open_directory_chain(path: &Path) -> Result<File> {
     Ok(parent)
 }
 
-fn opened_directory(path:&Path) -> Result<File> {
+pub(super) fn opened_directory(path:&Path) -> Result<File> {
     let before=fs::symlink_metadata(path).map_err(|_|invalid("Cannot inspect package directory."))?;
     if !plain_dir(&before) { return Err(invalid("Package directory is redirected.")); }
     #[cfg(unix)]
@@ -144,7 +144,7 @@ fn opened_directory(path:&Path) -> Result<File> {
     Ok(file)
 }
 
-fn verify_directory(path:&Path, directory:&File)->Result<()> {
+pub(super) fn verify_directory(path:&Path, directory:&File)->Result<()> {
     let current=fs::symlink_metadata(path).map_err(|_|invalid("Package directory moved."))?;
     if !plain_dir(&current) {return Err(invalid("Package directory redirected."));}
     #[cfg(unix)]
@@ -233,13 +233,19 @@ fn read_bytes(root:&Path,directory:&File,name:&str,limit:usize,allowed:&[&str])-
 fn read_text(root:&Path,directory:&File,name:&str,limit:usize)->Result<String>{
     String::from_utf8(read_bytes(root,directory,name,limit,ALLOWED)?).map_err(|_|invalid("Package files must be UTF-8 text."))
 }
-// Only a closed synthetic Unix package can use the existing descriptor-
-// anchored binary reader. Windows ancestor/reparse proof for this executable
-// path remains a separate activation gate; no fallback or production export.
-#[cfg(all(test,unix))]
-pub(crate) fn executable_directory_fixture(input:&Path,manifest_limit:usize,component_limit:usize)->Result<(PathBuf,BTreeMap<String,Vec<u8>>)>{
+// Closed inert package material uses the descriptor-anchored binary reader.
+// Windows retains exact non-reparse ancestor handles. This is acquisition
+// only, never runtime validation or an execution capability.
+pub(crate) fn executable_directory(input:&Path,manifest_limit:usize,component_limit:usize)->Result<(PathBuf,BTreeMap<String,Vec<u8>>)>{
     const NAMES:&[&str]=&["manifest.json","component.wasm"];
     let root=source_path(input)?;
+    // On Windows retain every canonical ancestor without FILE_SHARE_DELETE.
+    #[cfg(windows)]
+    let ancestors:Vec<_>={
+        let mut paths:Vec<_>=root.ancestors().filter(|p|p.has_root()).collect();
+        paths.reverse();
+        paths.into_iter().map(opened_directory).collect::<Result<_>>()?
+    };
     let directory=opened_directory(&root)?;
     let files=names_allowed(&root,&directory,NAMES)?;
     if files.len()!=2{return Err(invalid("Missing executable package entry."));}
@@ -248,7 +254,15 @@ pub(crate) fn executable_directory_fixture(input:&Path,manifest_limit:usize,comp
         out.insert(name.to_owned(),read_bytes(&root,&directory,name,limit,NAMES)?);
     }
     if names_allowed(&root,&directory,NAMES)?!=files{return Err(invalid("Executable package entries changed."));}
+    #[cfg(windows)]
+    {let mut paths:Vec<_>=root.ancestors().filter(|p|p.has_root()).collect();paths.reverse();
+        for(path,handle)in paths.into_iter().zip(&ancestors){verify_directory(path,handle)?;}}
     Ok((root,out))
+}
+
+#[cfg(all(test,unix))]
+pub(crate) fn executable_directory_fixture(input:&Path,manifest_limit:usize,component_limit:usize)->Result<(PathBuf,BTreeMap<String,Vec<u8>>)>{
+    executable_directory(input,manifest_limit,component_limit)
 }
 
 fn hash(manifest:&str,docs:&BTreeMap<String,String>)->String {

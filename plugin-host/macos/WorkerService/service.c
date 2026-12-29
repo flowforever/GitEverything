@@ -116,6 +116,6 @@ static void connection(xpc_connection_t peer) {
 }
 int main(void) {
     if(!valid_team())return 125;
-    xpc_main(^(xpc_connection_t peer){connection(peer);});
+    xpc_main(connection);
     return 125;
 }

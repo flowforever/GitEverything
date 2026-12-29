@@ -8,7 +8,7 @@
 mod worker_sandbox;
 use super::git_identity::ExactDirectory;
 use ring::digest;
-use std::{ffi::{c_void,OsString},fs::{self,File},io::{Read,Seek,SeekFrom},
+use std::{ffi::{c_void,OsString},fs::{self,File},io::{self,Read,Write,Seek,SeekFrom},
     mem::{size_of,MaybeUninit},os::{fd::{AsRawFd,FromRawFd},unix::{ffi::{OsStrExt,OsStringExt},fs::{FileTypeExt,MetadataExt,PermissionsExt},net::{UnixListener,UnixStream}}},
     path::{Path,PathBuf},ptr,time::{Duration,Instant,SystemTime}};
 const MAX_IMAGE:u64=256*1024*1024;
@@ -254,10 +254,76 @@ impl PeerObservation{
         Ok(())
     }
 }
+const MAX_NATIVE_WAIT:Duration=Duration::from_secs(120);
+fn native_remaining(deadline:Instant)->io::Result<Duration>{
+    let left=deadline.saturating_duration_since(Instant::now());
+    if left.is_zero()||left>MAX_NATIVE_WAIT{Err(io::ErrorKind::TimedOut.into())}else{Ok(left)}
+}
+/// Owns the actual already-authenticated private UnixStream, process stamp,
+/// audit token and independently pinned code image. Per-operation deadline
+/// is absolute (not renewed by partial input). No raw FD or constructor from
+/// a caller stream. Connection-origin evidence is not per-message PID proof;
+/// the production OS-owner/no-transfer authority remains unavailable.
+pub(in crate::extensions::broker) struct NativePeerIo{peer:PeerObservation,deadline:Instant,closed:bool}
+impl NativePeerIo{
+    fn from_peer(peer:PeerObservation,deadline:Instant)->io::Result<Self>{
+        native_remaining(deadline)?;
+        peer.stream.set_nonblocking(false)?;
+        let mut result=Self{peer,deadline,closed:false};result.verify_current()?;Ok(result)
+    }
+    pub(in crate::extensions::broker) fn absolute_deadline(&self)->Instant{self.deadline}
+    fn close(&mut self){self.closed=true;let _=self.peer.stream.shutdown(std::net::Shutdown::Both);}
+    pub(in crate::extensions::broker) fn verify_current(&mut self)->io::Result<()>{
+        if self.closed{return Err(io::ErrorKind::BrokenPipe.into())}
+        if let Err(e)=native_remaining(self.deadline){self.close();return Err(e)}
+        if self.peer.recheck().is_err(){self.close();return Err(io::ErrorKind::PermissionDenied.into())}
+        if let Err(e)=native_remaining(self.deadline){self.close();return Err(e)}
+        Ok(())
+    }
+    fn read_one(&mut self,output:&mut[u8])->io::Result<usize>{
+        self.verify_current()?;self.peer.stream.set_read_timeout(Some(native_remaining(self.deadline)?))?;
+        // Retain peer bytes privately until the post-read code/audit/identity
+        // check passes. A stale peer never copies bytes to the caller.
+        let mut private=zeroize::Zeroizing::new([0u8;8192]);
+        let bound=output.len().min(private.len());let count=self.peer.stream.read(&mut private[..bound])?;
+        if count==0{return Err(io::ErrorKind::UnexpectedEof.into())}
+        self.verify_current()?;output[..count].copy_from_slice(&private[..count]);Ok(count)
+    }
+    fn write_one(&mut self,input:&[u8])->io::Result<usize>{
+        self.verify_current()?;self.peer.stream.set_write_timeout(Some(native_remaining(self.deadline)?))?;
+        let count=self.peer.stream.write(&input[..input.len().min(8192)])?;
+        if count==0{return Err(io::ErrorKind::WriteZero.into())}
+        self.verify_current()?;Ok(count)
+    }
+}
+impl Drop for NativePeerIo{fn drop(&mut self){self.close();}}
+impl Read for NativePeerIo{
+    fn read(&mut self,output:&mut[u8])->io::Result<usize>{
+        if output.is_empty(){return Ok(0)}
+        let result=self.read_one(output);if result.is_err(){self.close();}result
+    }
+}
+impl Write for NativePeerIo{
+    fn write(&mut self,input:&[u8])->io::Result<usize>{
+        if input.is_empty(){return Ok(0)}
+        let result=self.write_one(input);if result.is_err(){self.close();}result
+    }
+    fn flush(&mut self)->io::Result<()>{
+        let result=(||{self.verify_current()?;self.peer.stream.flush()?;self.verify_current()})();
+        if result.is_err(){self.close();}result
+    }
+}
 pub(crate) fn production_macos_companion_available()->bool{false}
 
 #[cfg(test)]
 mod tests{
+    #[test]
+    fn native_macos_peer_deadline_absolute_refuses_expired_or_unbounded(){
+        assert!(native_remaining(Instant::now()+Duration::from_secs(1)).is_ok());
+        assert_eq!(native_remaining(Instant::now()).unwrap_err().kind(),io::ErrorKind::TimedOut);
+        assert_eq!(native_remaining(Instant::now()+Duration::from_secs(121)).unwrap_err().kind(),io::ErrorKind::TimedOut);
+    }
+
     use super::*;
     use std::process::{Child,Command,Stdio};
     const MARKER:&str="GE_TEST_MACOS_COMPANION_ORIGIN";
@@ -327,6 +393,20 @@ mod tests{
         assert!(!production_macos_companion_available());
         child.0.kill().unwrap();child.0.wait().unwrap();
         assert!(peer.recheck().is_err());
+    }
+    #[test]
+    fn native_macos_peer_io_refuses_stale_and_expired_without_releasing_bytes(){
+        let root=private_root();let path=fs::canonicalize(root.path()).unwrap();
+        let signed=signed_fixture(&path);let image=expected_image(&signed);
+        let endpoint=Endpoint::create(EndpointAuthority{},&path).unwrap();
+        let mut child=spawn(&endpoint,&path,&signed);let process=selected_process(&child);
+        let peer=endpoint.connect(process,image,Instant::now()+WALL).unwrap();
+        let mut stream=NativePeerIo::from_peer(peer,Instant::now()+Duration::from_secs(30)).unwrap();
+        assert!(stream.verify_current().is_ok());
+        child.0.kill().unwrap();child.0.wait().unwrap();
+        let mut output=[0x55u8;8];assert!(stream.read(&mut output).is_err());assert_eq!(output,[0x55;8]);assert!(stream.closed);
+        assert!(stream.write(b"no").is_err());
+        assert!(native_remaining(Instant::now()).is_err());
     }
     #[test]
     fn macos_companion_same_bytes_other_signed_path_and_foreign_code_id_deny(){

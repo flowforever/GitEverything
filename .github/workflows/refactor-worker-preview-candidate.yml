@@ -1,0 +1,148 @@
+name: refactor-worker-preview-candidate
+on:
+  workflow_dispatch:
+    inputs:
+      expected_source:
+        description: Exact independently reviewed candidate commit
+        required: true
+        type: string
+      expected_tree:
+        description: Exact independently reviewed candidate tree
+        required: true
+        type: string
+      candidate_only:
+        description: Build unsigned/non-authorizing isolated Preview candidate
+        required: true
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: refactor-worker-candidate-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  candidate:
+    if: github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/experiment/plugin-refactor-worker-candidate' && inputs.candidate_only == true && github.sha == inputs.expected_source
+    name: Unsigned isolated Worker Preview (${{ matrix.target }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+            platform: linux
+            arch: x86_64
+            bundle: appimage
+            extension: AppImage
+          - runner: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+            platform: linux
+            arch: aarch64
+            bundle: appimage
+            extension: AppImage
+          - runner: windows-2025
+            target: x86_64-pc-windows-msvc
+            platform: windows
+            arch: x86_64
+            bundle: nsis
+            extension: exe
+          - runner: windows-11-arm
+            target: aarch64-pc-windows-msvc
+            platform: windows
+            arch: aarch64
+            bundle: nsis
+            extension: exe
+          - runner: macos-26-intel
+            target: x86_64-apple-darwin
+            platform: macos
+            arch: x86_64
+            bundle: dmg
+            extension: dmg
+          - runner: macos-26
+            target: aarch64-apple-darwin
+            platform: macos
+            arch: aarch64
+            bundle: dmg
+            extension: dmg
+    env:
+      GE_PREVIEW_WORKER_CANDIDATE: '1'
+      GE_EXPECTED_SOURCE_SHA: ${{ inputs.expected_source }}
+      GE_EXPECTED_SOURCE_TREE: ${{ inputs.expected_tree }}
+      GE_PREVIEW_WORKER_NATIVE_TARGET: ${{ matrix.target }}
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Exact immutable source and scope
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GE_EXPECTED_SOURCE_SHA" =~ ^[0-9a-f]{40}$ && "$GE_EXPECTED_SOURCE_TREE" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$(git rev-parse HEAD)" = "$GITHUB_SHA" && "$GITHUB_SHA" = "$GITHUB_WORKFLOW_SHA" && "$GITHUB_SHA" = "$GE_EXPECTED_SOURCE_SHA" ]]
+          [[ "$(git rev-parse HEAD^{tree})" = "$GE_EXPECTED_SOURCE_TREE" && -z "$(git status --porcelain --untracked-files=all)" ]]
+      - uses: pnpm/action-setup@v6.1.1
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version-file: .node-version
+      - name: Exact native Rust toolchain
+        shell: bash
+        run: rustup toolchain install 1.98.0 --profile minimal --target "${{ matrix.target }}"
+      - name: Linux native musl prerequisites and exact Rust target
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y musl-tools libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf build-essential libssl-dev file
+          rustup target add --toolchain 1.98.0 "${{ matrix.arch }}-unknown-linux-musl"
+      - name: Pin AppImage tools
+        if: runner.os == 'Linux'
+        uses: ./.github/actions/pin-linuxdeploy
+      - name: Local source guards
+        shell: bash
+        run: |
+          python -B plugin-host/ci/preview_worker_package.test.py
+          python -B plugin-host/ci/preview_worker_resources.test.py
+          python -B plugin-host/ci/preview_worker_linux_static.test.py
+          node --test .github/scripts/refactor-preview-config.test.mjs
+      - name: Prepare isolated candidate config
+        shell: bash
+        run: node .github/scripts/refactor-preview-config.mjs
+      - name: Plan and apply exact candidate resource mapping before staging
+        shell: bash
+        run: |
+          python -B plugin-host/ci/preview_worker_resources.py plan
+          python -B -c 'import os,pathlib; p=pathlib.Path(os.environ["RUNNER_TEMP"]); (p/"gitdesktop-preview.json").write_bytes((p/"preview-worker-resource-config-draft.json").read_bytes())'
+      - name: Build locked standalone Worker exactly once (never execute)
+        shell: bash
+        run: python -B plugin-host/ci/preview_worker_package.py stage
+      - name: Install frontend dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Build isolated thin candidate installer exactly once
+        shell: bash
+        run: |
+          export RUSTUP_TOOLCHAIN=1.98.0
+          pnpm tauri build --target "${{ matrix.target }}" --bundles "${{ matrix.bundle }}" --config "$RUNNER_TEMP/gitdesktop-preview.json"
+      - name: Guard Linux AppImage startup
+        if: runner.os == 'Linux'
+        run: bash .github/scripts/appimage-guard.sh
+      - name: Native package inspection / exact held resource bytes
+        env:
+          INSTALLER_PATH: src-tauri/target/${{ matrix.target }}/release/bundle/${{ matrix.bundle }}/*.${{ matrix.extension }}
+        shell: bash
+        run: node .github/scripts/refactor-preview-artifact.mjs
+      - uses: actions/upload-artifact@v7
+        with:
+          name: UNSIGNED-NONAUTHORITATIVE-Worker-Preview-${{ matrix.target }}-${{ github.sha }}
+          path: |
+            src-tauri/target/${{ matrix.target }}/release/bundle/${{ matrix.bundle }}/*.${{ matrix.extension }}
+            ${{ runner.temp }}/gitdesktop-preview-build.json
+            ${{ runner.temp }}/unsigned-preview-worker-inclusion-evidence.json
+            ${{ runner.temp }}/ge-preview-worker-stage-${{ matrix.platform }}-${{ matrix.arch }}/unsigned-stage-evidence.json
+            ${{ runner.temp }}/ge-preview-worker-stage-${{ matrix.platform }}-${{ matrix.arch }}/normal-runtime-tree.txt
+            ${{ runner.temp }}/ge-preview-worker-stage-${{ matrix.platform }}-${{ matrix.arch }}/candidate-resources/**
+          if-no-files-found: error
+          retention-days: 14

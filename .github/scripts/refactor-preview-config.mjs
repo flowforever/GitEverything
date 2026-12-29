@@ -4,6 +4,8 @@ import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+export const WORKER_REF = "refs/heads/experiment/plugin-refactor-worker-candidate";
+export const WORKER_WORKFLOW = ".github/workflows/refactor-worker-preview-candidate.yml";
 export const REF = "refs/heads/experiment/plugin-refactor-preview";
 export const NAME = "GitEverything Refactor Preview";
 export const ID = "io.github.flowforever.giteverything.refactor-preview";
@@ -22,8 +24,16 @@ export function assertScope(env) {
   assert.equal(env.GITHUB_ACTIONS, "true");
   assert.equal(env.RUNNER_ENVIRONMENT, "github-hosted");
   assert.equal(env.GITHUB_EVENT_NAME, "workflow_dispatch");
-  assert.equal(env.GITHUB_REF, REF);
-  assert.equal(env.GITHUB_WORKFLOW_REF, `flowforever/GitEverything/.github/workflows/push-preview.yml@${REF}`);
+  if(env.GE_PREVIEW_WORKER_CANDIDATE==="1"){
+    assert.equal(env.GITHUB_REF,WORKER_REF);
+    assert.equal(env.GITHUB_WORKFLOW_REF,`flowforever/GitEverything/${WORKER_WORKFLOW}@${WORKER_REF}`);
+    assert.equal(env.GE_EXPECTED_SOURCE_SHA,env.GITHUB_SHA);
+    assert.match(env.GE_EXPECTED_SOURCE_TREE??"",/^[0-9a-f]{40}$/);
+  }else{
+    assert.equal(env.GE_PREVIEW_WORKER_CANDIDATE,undefined);
+    assert.equal(env.GITHUB_REF, REF);
+    assert.equal(env.GITHUB_WORKFLOW_REF, `flowforever/GitEverything/.github/workflows/push-preview.yml@${REF}`);
+  }
   assert.match(env.GITHUB_SHA ?? "", /^[0-9a-f]{40}$/);
   assert.equal(env.GITHUB_SHA, env.GITHUB_WORKFLOW_SHA);
   assert.ok(env.GITHUB_ENV && env.RUNNER_TEMP && env.GITHUB_OUTPUT);
@@ -61,6 +71,10 @@ function prepare(env) {
   assertScope(env);
   const current = spawnSync("git", ["rev-parse", "HEAD"], {encoding:"utf8"});
   assert.equal(current.status, 0); assert.equal(current.stdout.trim(), env.GITHUB_SHA);
+  if(env.GE_PREVIEW_WORKER_CANDIDATE==="1"){
+    const tree=spawnSync("git",["rev-parse","HEAD^{tree}"],{encoding:"utf8"});
+    assert.equal(tree.status,0);assert.equal(tree.stdout.trim(),env.GE_EXPECTED_SOURCE_TREE);
+  }
   const diff = spawnSync("git", ["diff", "--name-only", "HEAD"], {encoding:"utf8"});
   assert.equal(diff.status,0); assert.equal(diff.stdout.trim(), "");
   const child = spawnSync(process.execPath, [fileURLToPath(new URL("./preview-config.mjs", import.meta.url))], { env, stdio: "inherit" });

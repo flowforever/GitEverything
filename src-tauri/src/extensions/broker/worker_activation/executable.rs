@@ -9,6 +9,8 @@ use std::{collections::BTreeMap,sync::{Arc,Weak,atomic::{AtomicBool,Ordering}}};
 
 pub(crate) mod invocation;
 pub(crate) mod native_broker;
+mod output_publication;
+pub(in crate::extensions::broker) mod permission_ledger;
 pub(in crate::extensions::broker) mod enrollment;
 
 const MAX_INSTALLED:usize=32;
@@ -16,7 +18,7 @@ const MAX_ACTIVE:usize=64;
 #[derive(Debug,Clone,PartialEq,Eq)]
 struct Stamp{registry:Uuid,epoch:Uuid,incarnation:Uuid,identity:InstalledComponentIdentity,enrollment:Option<enrollment::EnrollmentBinding>}
 struct Installed{incarnation:Uuid,snapshot:VerifiedExecutable,enrollment:Option<enrollment::EnrollmentBinding>}
-struct RegistryState{epoch:Uuid,installed:BTreeMap<String,Installed>,active:BTreeMap<Uuid,Weak<OperationSignal>>}
+struct RegistryState{epoch:Uuid,installed:BTreeMap<String,Installed>,active:BTreeMap<Uuid,Weak<OperationSignal>>,permissions:permission_ledger::Ledger}
 struct OperationSignal{revoked:AtomicBool}
 impl OperationSignal{
     fn cancel(&self){self.revoked.store(true,Ordering::Release);}
@@ -27,7 +29,7 @@ impl RegistryState{
         // A native supervisor may poll this per-operation signal immediately.
         // No callback, process kill, or arbitrary guest code under registry lock.
         for signal in self.active.values(){if let Some(s)=signal.upgrade(){s.cancel();}}
-        self.active.clear();self.epoch=Uuid::new_v4();
+        self.active.clear();self.permissions.invalidate();self.epoch=Uuid::new_v4();
     }
 }
 
@@ -55,7 +57,7 @@ impl InstallAuthority{
 /// representation, filesystem path, plugin callback or enabled flag.
 pub(crate) struct ExecutableRegistry{instance:Uuid,state:Mutex<RegistryState>}
 impl ExecutableRegistry{
-    pub(crate) fn new()->Self{Self{instance:Uuid::new_v4(),state:Mutex::new(RegistryState{epoch:Uuid::new_v4(),installed:BTreeMap::new(),active:BTreeMap::new()})}}
+    pub(crate) fn new()->Self{Self{instance:Uuid::new_v4(),state:Mutex::new(RegistryState{epoch:Uuid::new_v4(),installed:BTreeMap::new(),active:BTreeMap::new(),permissions:permission_ledger::Ledger::default()})}}
     fn install(&self,approved:ApprovedInstall)->Result<Stamp>{
         self.install_at_epoch(approved,None)
     }

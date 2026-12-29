@@ -17,15 +17,14 @@ The API version is independent from the host version.
 
 Permission names describe requests, **not grants**. This preview does not
 grant capabilities, and any requested capability prevents enablement. The
-only supported contributions are inert review prompt profiles and static
-host-owned static dashboard text at `repo.tab` and `myWork.queue`. The latter is an
+supported declarative contributions are inert review prompt profiles, bounded host-owned dashboard data, and separately constrained theme resources. The original dashboard locations are `repo.tab` and `myWork.queue`; additional passive workflow slots are listed below. The latter is an
 inline informational dashboard beside the existing Work Queues, not a queue
 provider or a new account/query API. Neither executes a command; no live Git,
 Forge, AI, process or network access is available through SDK validation. Older
 preview hosts that do not support the new slot reject it at manifest validation.
 
 The native preview summary includes its exact package SHA-256 digest, normalized
-contribution arrays, and the source `local-directory`. That digest is emitted
+contribution arrays, and source provenance (`local-directory`, GitHub tree/asset, or npm when resolved by the native host). That digest is emitted
 by the Rust host, not generated or trusted by the SDK. Preview compatibility
 uses the source Cargo engine version (0.14.0 in this checkout), independently
 of the preview installer bundle version.
@@ -84,3 +83,15 @@ enablement and appearance selection. Updates/removals/revocation return to
 the remembered built-in choice. See the local
 `examples/plugins/theme-resource` example and pure
 `@giteverything/plugin-api/theme-resource.mjs` decoder.
+
+## Passive workflow surfaces
+
+Newer Preview hosts also accept exact slots `repo.changes`, `repo.history`,
+`repo.worktrees`, `mr.conversation`, `mr.diff`, `mr.review`, and
+`myWork.issues`. These are collapsed, host-owned shelves of static dashboard
+text or structured tables/progress. Table search/sort remains local. Command
+buttons are forbidden in every passive slot, even if disabled. No current
+repository, MR, Diff, Review, Issue, account or provider data is sent to the
+package. Existing `repo.tab` and `myWork.queue` are unchanged. An older host
+does not support these declarations; do not share the same Preview registry
+when downgrading. See `examples/plugins/passive-workflow-guide`.

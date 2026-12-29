@@ -14,8 +14,9 @@ use super::{acquisition, invalid, manifest, package, Result};
 
 const STORE_DIR: &str = "extensions-v1";
 const DESCRIPTOR_STORE_DIR: &str = "extensions-harness-v1";
+const PASSIVE_SLOT_STORE_DIR:&str="extensions-passive-slots-v1";
 #[derive(Debug,Clone,Copy,PartialEq,Eq)]
-enum Namespace{Declarative,HarnessDescriptor}
+enum Namespace{Declarative,HarnessDescriptor,PassiveSlots}
 const STORE_FILE: &str = "registry.json";
 const MAX_INSTALLED: usize = 32;
 const MAX_REGISTRY: usize = 12 * 1024 * 1024;
@@ -33,6 +34,8 @@ pub struct ExtensionSummary {
     descriptor_conflict: Option<bool>,
     #[serde(skip_serializing_if="Option::is_none")]
     descriptor_retired: Option<bool>,
+    #[serde(skip_serializing_if="Option::is_none")]
+    passive_slot_session_only:Option<bool>,
     enabled: bool,
     built_in: bool,
     source: String,
@@ -81,6 +84,10 @@ pub struct RegistryState {
     curated_harnesses: [super::curated_harness::CuratedHarnessStatus; 2],
     harness_descriptors: Vec<ExtensionSummary>,
     harness_descriptor_registry_available: bool,
+    #[serde(skip_serializing_if="Vec::is_empty")]
+    passive_slot_conflicts:Vec<ExtensionSummary>,
+    #[serde(skip_serializing_if="Option::is_none")]
+    passive_slot_registry_available:Option<bool>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -127,9 +134,10 @@ impl Installed {
         let enabled=!m.is_harness_descriptor() && dev && self.enabled_for_app_version.as_deref()==Some(current)
             && m.permissions.is_empty() && manifest::compatible(&m,compatibility).is_ok();
         let descriptor_retired=manifest::retired_descriptor(&m).then_some(true);
+        let passive_slot_session_only=m.uses_new_passive_slots().then_some(true);
         Ok(ExtensionSummary{
             id:m.id,display_name:m.display_name,version:m.version,publisher:m.publisher,
-            runtime_kind:m.runtime.kind,manifest_schema_version:m.schema_version,descriptor_conflict:None,descriptor_retired,enabled,built_in:false,
+            runtime_kind:m.runtime.kind,manifest_schema_version:m.schema_version,descriptor_conflict:None,descriptor_retired,passive_slot_session_only,enabled,built_in:false,
             source:self.remote_origin.as_ref().map_or("local-directory",|r|r.source_lock.kind()).into(),
             source_lock:self.remote_origin.as_ref().map(|r|r.source_lock.clone()),
             lock_digest:self.remote_origin.as_ref().map(|r|r.lock_digest.clone()),
@@ -139,9 +147,9 @@ impl Installed {
 }
 impl Registry {
     fn validate(&self,namespace:Namespace)->Result<()> {
-        let schema=if namespace==Namespace::Declarative{1}else{2};
+        let schema=match namespace{Namespace::Declarative=>1,Namespace::HarnessDescriptor=>2,Namespace::PassiveSlots=>3};
         if self.schema_version!=schema || self.packages.len()>MAX_INSTALLED ||
-            (namespace==Namespace::HarnessDescriptor&&self.developer_mode) {
+            (namespace!=Namespace::Declarative&&self.developer_mode) {
             return Err(invalid("Unsupported or oversized extension registry."));
         }
         let mut ids=HashSet::new();
@@ -149,7 +157,8 @@ impl Registry {
             let m=installed.snapshot.validate_stored()?;
             if let Some(remote)=&installed.remote_origin{remote.validate(&installed.snapshot)?;}
             if m.is_harness_descriptor()!=(namespace==Namespace::HarnessDescriptor) ||
-                (namespace==Namespace::HarnessDescriptor&&installed.enabled_for_app_version.is_some()) ||
+                m.uses_new_passive_slots()!=(namespace==Namespace::PassiveSlots) ||
+                (namespace!=Namespace::Declarative&&installed.enabled_for_app_version.is_some()) ||
                 !ids.insert(m.id) || (installed.enabled_for_app_version.is_some() &&
                 (!self.developer_mode || !m.permissions.is_empty())) {
                 return Err(invalid("Invalid or duplicate extension registry entry."));
@@ -164,9 +173,9 @@ impl Registry {
         let mut plugins=self.packages.iter().map(|p|p.summary(self.developer_mode,current,compatibility))
             .collect::<Result<Vec<_>>>()?;
         plugins.sort_by(|a,b|a.id.cmp(&b.id));
-        let (plugins,harness_descriptors)=if namespace==Namespace::Declarative{(plugins,vec![])}else{(vec![],plugins)};
+        let (plugins,harness_descriptors)=if namespace==Namespace::HarnessDescriptor{(vec![],plugins)}else{(plugins,vec![])};
         Ok(RegistryState{developer_mode:self.developer_mode,plugins,curated_harnesses: super::curated_harness::statuses(),
-            harness_descriptors,harness_descriptor_registry_available:true})
+            harness_descriptors,harness_descriptor_registry_available:true,passive_slot_conflicts:vec![],passive_slot_registry_available:None})
     }
     fn contains_id(&self,id:&str)->Result<bool>{
         for installed in &self.packages {
@@ -186,7 +195,7 @@ impl Registry {
     }
 }
 
-#[derive(Debug,PartialEq,Eq)]
+#[derive(Debug,Clone,PartialEq,Eq)]
 struct RegistryFileId {
     volume:u64,
     file:[u8;16],
@@ -449,9 +458,9 @@ impl Store {
         Self{app_data:self.app_data.clone(),app_version:self.app_version.clone(),
             compatibility_version:self.compatibility_version.clone(),namespace:Namespace::HarnessDescriptor}
     }
-    fn dir(&self)->PathBuf {self.app_data.join(if self.namespace==Namespace::Declarative{STORE_DIR}else{DESCRIPTOR_STORE_DIR})}
+    fn dir(&self)->PathBuf {self.app_data.join(match self.namespace{Namespace::Declarative=>STORE_DIR,Namespace::HarnessDescriptor=>DESCRIPTOR_STORE_DIR,Namespace::PassiveSlots=>PASSIVE_SLOT_STORE_DIR})}
     fn empty(&self)->Registry {
-        Registry{schema_version:if self.namespace==Namespace::Declarative{1}else{2},..Registry::default()}
+        Registry{schema_version:match self.namespace{Namespace::Declarative=>1,Namespace::HarnessDescriptor=>2,Namespace::PassiveSlots=>3},..Registry::default()}
     }
     fn path(&self)->PathBuf {self.dir().join(STORE_FILE)}
     fn epoch_path(&self)->PathBuf {self.dir().join(PASSIVE_EPOCH_FILE)}
@@ -535,6 +544,7 @@ impl Store {
         let existing_epoch=PassiveEpoch::existing(&self.epoch_path())?;
         if matches!(mode,PassiveEpochMode::RequireExisting)&&existing_epoch.is_none(){return Err(epoch_error());}
         let (registry,file,digest)=self.read_owned(true)?.ok_or_else(||invalid("Passive package unavailable."))?;
+        if self.passive_store().read()?.contains_id(id)?{return Err(invalid("Passive package namespace conflict."));}
         let installed=&registry.packages[registry.find(id)?];
         let m=installed.snapshot.validate()?;
         manifest::compatible(&m,&self.compatibility_version)?;
@@ -578,7 +588,7 @@ impl Store {
         let mut descriptor_epoch=PassiveEpoch::existing(&descriptor.epoch_path())?;
         let (legacy,legacy_file,legacy_digest)=self.read_owned(true)?.ok_or_else(||invalid("Harness descriptor unavailable."))?;
         legacy.require_dev()?;
-        if legacy.contains_id(q.id)?{return Err(invalid("Harness descriptor namespace conflict."));}
+        if legacy.contains_id(q.id)?||self.passive_store().read()?.contains_id(q.id)?{return Err(invalid("Harness descriptor namespace conflict."));}
         let (registry,descriptor_file,descriptor_digest)=descriptor.read_owned(true)?.ok_or_else(||invalid("Harness descriptor unavailable."))?;
         let installed=&registry.packages[registry.find(q.id)?];
         let m=installed.snapshot.validate()?;
@@ -680,7 +690,7 @@ impl Store {
         commit(self,&registry)?;
         drop(epoch);
         drop(guard);
-        Ok(self.with_descriptors(state))
+        Ok(if self.namespace==Namespace::Declarative{self.with_descriptors(self.with_passive_slots(state))}else{state})
     }
     /// Host-only diagnostic snapshot. This is not an authorization or
     /// activation lease: the registry may change immediately after this read.
@@ -724,13 +734,13 @@ impl Store {
         Readiness::installed_declarative()
     }
     fn with_descriptors(&self,mut state:RegistryState)->RegistryState {
-        if self.namespace==Namespace::HarnessDescriptor{return state;}
+        if self.namespace!=Namespace::Declarative{return state;}
         let other=self.descriptor_store();
         match other.read().and_then(|r|r.state(&other.app_version,&other.compatibility_version,other.namespace)){
             Ok(descriptors)=>{
                 state.harness_descriptors=descriptors.harness_descriptors;
                 for d in &mut state.harness_descriptors {
-                    d.descriptor_conflict=Some(state.plugins.iter().any(|p|p.id==d.id));
+                    d.descriptor_conflict=Some(state.plugins.iter().chain(state.passive_slot_conflicts.iter()).any(|p|p.id==d.id));
                 }
             },
             Err(_)=>{state.harness_descriptor_registry_available=false;}
@@ -739,7 +749,7 @@ impl Store {
     }
     pub fn list(&self)->Result<RegistryState> {
         let state=self.read()?.state(&self.app_version,&self.compatibility_version,self.namespace)?;
-        Ok(self.with_descriptors(state))
+        Ok(if self.namespace==Namespace::Declarative{self.with_descriptors(self.with_passive_slots(state))}else{state})
     }
     // Descriptor mutations lock the old v1 store FIRST, then the separate
     // descriptor file. Older clients share the v1 lock, cannot read or mutate
@@ -753,7 +763,7 @@ impl Store {
         if !guard.acquired(){return Err(invalid("Extension registry is busy; retry."));}
         let legacy=self.read()?;
         legacy.require_dev()?;
-        if legacy.contains_id(&manifest.id)?{
+        if legacy.contains_id(&manifest.id)?||self.passive_store().read()?.contains_id(&manifest.id)?||executable_quarantine::Quarantine::new(self.app_data.clone()).contains(&manifest.id)?{
             return Err(invalid("An extension with this ID is already installed in another namespace."));
         }
         self.descriptor_store().mutate(move |registry|{
@@ -793,7 +803,7 @@ impl Store {
         // Called inside old v1 mutation lock. If the separate descriptor store
         // is corrupt, uniqueness cannot be proven: no new install. Existing
         // legacy list/enable/disable/uninstall remain usable independently.
-        if self.descriptor_store().read()?.contains_id(id)?{
+        if self.descriptor_store().read()?.contains_id(id)?||self.passive_store().read()?.contains_id(id)?||executable_quarantine::Quarantine::new(self.app_data.clone()).contains(id)?{
             return Err(invalid("A Harness descriptor with this ID is already installed."));
         }
         Ok(())
@@ -831,6 +841,9 @@ impl Store {
         if manifest.is_harness_descriptor(){
             return self.install_descriptor(Installed{snapshot,remote_origin:None,enabled_for_app_version:None});
         }
+        if manifest.uses_new_passive_slots(){
+            return self.install_passive_slot(Installed{snapshot,remote_origin:None,enabled_for_app_version:None});
+        }
         if self.namespace!=Namespace::Declarative{return Err(invalid("Invalid extension namespace."));}
         self.mutate(move |registry|{
             // Dev mode may have turned off in another window during package read.
@@ -860,6 +873,9 @@ impl Store {
         if manifest.is_harness_descriptor(){
             return self.install_descriptor(Installed{snapshot,remote_origin:Some(RemoteOrigin{source_lock:lock,lock_digest}),enabled_for_app_version:None});
         }
+        if manifest.uses_new_passive_slots(){
+            return self.install_passive_slot(Installed{snapshot,remote_origin:Some(RemoteOrigin{source_lock:lock,lock_digest}),enabled_for_app_version:None});
+        }
         if self.namespace!=Namespace::Declarative{return Err(invalid("Invalid extension namespace."));}
         self.mutate(move |registry|{
             registry.require_dev()?;
@@ -885,7 +901,7 @@ impl Store {
         let snapshot=package::Snapshot::from_directory(path,&self.compatibility_version)?;
         if snapshot.digest!=expected{return Err(invalid("Extension changed since preview. Preview the directory again."));}
         let replacement=Installed{snapshot,remote_origin:None,enabled_for_app_version:None};
-        self.mutate(|registry|self.replace_declarative_locked(registry,previous,replacement))
+        self.update_declarative_namespace(previous,replacement)
     }
     /// Consume the same one-use immutable approved candidate as install. No
     /// source fetch happens inside the registry transaction.
@@ -894,7 +910,7 @@ impl Store {
         lock.validate_snapshot(&snapshot)?;
         let lock_digest=lock.digest()?;
         let replacement=Installed{snapshot,remote_origin:Some(RemoteOrigin{source_lock:lock,lock_digest}),enabled_for_app_version:None};
-        self.mutate(|registry|self.replace_declarative_locked(registry,previous,replacement))
+        self.update_declarative_namespace(previous,replacement)
     }
     fn replace_declarative_locked(&self,registry:&mut Registry,previous:&DeclarativeSnapshotIdentity,replacement:Installed)->Result<()>{
         if self.namespace!=Namespace::Declarative{return Err(invalid("Invalid extension namespace."));}
@@ -904,7 +920,7 @@ impl Store {
         let old=current.snapshot.validate()?;
         let new=replacement.snapshot.validate()?;
         manifest::compatible(&new,&self.compatibility_version)?;
-        if new.is_harness_descriptor()||old.id!=new.id||old.publisher!=new.publisher||
+        if new.is_harness_descriptor()||new.uses_new_passive_slots()||old.id!=new.id||old.publisher!=new.publisher||
             !manifest::strictly_newer(&old.version,&new.version)?||
             current.snapshot.digest==replacement.snapshot.digest||replacement.enabled_for_app_version.is_some(){
             return Err(invalid("Update requires the same declarative extension and a strictly newer version."));
@@ -926,10 +942,12 @@ impl Store {
         Ok(())
     }
     pub fn set_enabled_exact(&self,identity:&DeclarativeSnapshotIdentity,enabled:bool)->Result<RegistryState>{
-        self.set_enabled_with(|registry|identity.find(registry),enabled)
+        if identity.find(&self.read()?).is_ok(){return self.set_enabled_with(|registry|identity.find(registry),enabled)}
+        self.enable_passive_exact(identity,enabled)
     }
     pub fn uninstall_exact(&self,identity:&DeclarativeSnapshotIdentity)->Result<RegistryState>{
-        self.uninstall_with(|registry|identity.find(registry))
+        if identity.find(&self.read()?).is_ok(){return self.uninstall_with(|registry|identity.find(registry))}
+        self.uninstall_passive_exact(identity)
     }
     // Existing isolated broker lifecycle fixtures use ID-only helpers; these
     // are never compiled into production and cannot be called through IPC.
@@ -948,6 +966,7 @@ impl Store {
             if enabled {
                 registry.require_dev()?;
                 let m=registry.packages[index].snapshot.validate()?;
+                if self.passive_store().read()?.contains_id(&m.id)?{return Err(invalid("Extension namespace conflict; resolve the passive slot first."));}
                 manifest::compatible(&m,&self.compatibility_version)?;
                 if !m.permissions.is_empty() {
                     return Err(invalid("Requested capabilities cannot be granted in this preview. Extension remains disabled."));
@@ -1753,3 +1772,7 @@ mod tests {
         assert_eq!(fs::read_to_string(outside).unwrap(),"private");
     }
 }
+
+pub(crate) mod executable_quarantine;
+
+mod passive_slots;

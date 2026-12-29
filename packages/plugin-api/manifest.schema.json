@@ -290,7 +290,7 @@
           "$ref": "#/$defs/title"
         },
         "location": {
-          "enum": ["repo.tab", "myWork.queue"]
+          "enum": ["repo.tab", "myWork.queue", "repo.changes", "repo.history", "repo.worktrees", "mr.conversation", "mr.diff", "mr.review", "myWork.issues"]
         },
         "kind": {
           "const": "dashboard"
@@ -309,6 +309,9 @@
       }
     },
     "structuredView": {
+      "oneOf":[{"$ref":"#/$defs/activeStructuredView"},{"$ref":"#/$defs/passiveStructuredView"}]
+    },
+    "activeStructuredView": {
       "type":"object", "additionalProperties":false,
       "required":["id","title","location","kind","nodes"],
       "properties":{
@@ -318,6 +321,18 @@
         "kind":{"const":"structured"},
         "description":{"$ref":"#/$defs/description"},
         "nodes":{"type":"array","minItems":1,"maxItems":16,"items":{"$ref":"#/$defs/viewNode"}}
+      }
+    },
+    "passiveStructuredView": {
+      "type":"object", "additionalProperties":false,
+      "required":["id","title","location","kind","nodes"],
+      "properties":{
+        "id":{"$ref":"#/$defs/itemId"},
+        "title":{"$ref":"#/$defs/title"},
+        "location":{"enum":["repo.changes","repo.history","repo.worktrees","mr.conversation","mr.diff","mr.review","myWork.issues"]},
+        "kind":{"const":"structured"},
+        "description":{"$ref":"#/$defs/description"},
+        "nodes":{"type":"array","minItems":1,"maxItems":16,"items":{"oneOf":[{"$ref":"#/$defs/viewTable"},{"$ref":"#/$defs/viewProgress"}]}}
       }
     },
     "viewNode": {

@@ -1,0 +1,300 @@
+{
+  "schemaVersion": 1,
+  "id": "example.passive-workflow-guide",
+  "displayName": "Workflow Guide",
+  "publisher": "example",
+  "version": "1.0.0",
+  "engines": {
+    "gitEverything": ">=0.14.0 <1.0.0",
+    "pluginApi": "^1.0.0"
+  },
+  "runtime": {
+    "kind": "declarative"
+  },
+  "activationEvents": [],
+  "permissions": [],
+  "contributes": {
+    "views": [
+      {
+        "id": "guide-1",
+        "title": "Workflow guide: repo.changes",
+        "location": "repo.changes",
+        "kind": "structured",
+        "description": "Package-provided guidance only.",
+        "nodes": [
+          {
+            "id": "checklist",
+            "type": "table",
+            "label": "Review checklist",
+            "columns": [
+              {
+                "id": "step",
+                "label": "Step"
+              },
+              {
+                "id": "check",
+                "label": "Check"
+              }
+            ],
+            "rows": [
+              {
+                "id": "one",
+                "cells": [
+                  "Context",
+                  "Confirm the intended comparison and checkout"
+                ]
+              },
+              {
+                "id": "two",
+                "cells": [
+                  "Action",
+                  "Use existing GitEverything controls for actual changes"
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "guide-2",
+        "title": "Workflow guide: repo.history",
+        "location": "repo.history",
+        "kind": "structured",
+        "description": "Package-provided guidance only.",
+        "nodes": [
+          {
+            "id": "checklist",
+            "type": "table",
+            "label": "Review checklist",
+            "columns": [
+              {
+                "id": "step",
+                "label": "Step"
+              },
+              {
+                "id": "check",
+                "label": "Check"
+              }
+            ],
+            "rows": [
+              {
+                "id": "one",
+                "cells": [
+                  "Context",
+                  "Confirm the intended comparison and checkout"
+                ]
+              },
+              {
+                "id": "two",
+                "cells": [
+                  "Action",
+                  "Use existing GitEverything controls for actual changes"
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "guide-3",
+        "title": "Workflow guide: repo.worktrees",
+        "location": "repo.worktrees",
+        "kind": "structured",
+        "description": "Package-provided guidance only.",
+        "nodes": [
+          {
+            "id": "checklist",
+            "type": "table",
+            "label": "Review checklist",
+            "columns": [
+              {
+                "id": "step",
+                "label": "Step"
+              },
+              {
+                "id": "check",
+                "label": "Check"
+              }
+            ],
+            "rows": [
+              {
+                "id": "one",
+                "cells": [
+                  "Context",
+                  "Confirm the intended comparison and checkout"
+                ]
+              },
+              {
+                "id": "two",
+                "cells": [
+                  "Action",
+                  "Use existing GitEverything controls for actual changes"
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "guide-4",
+        "title": "Workflow guide: mr.conversation",
+        "location": "mr.conversation",
+        "kind": "structured",
+        "description": "Package-provided guidance only.",
+        "nodes": [
+          {
+            "id": "checklist",
+            "type": "table",
+            "label": "Review checklist",
+            "columns": [
+              {
+                "id": "step",
+                "label": "Step"
+              },
+              {
+                "id": "check",
+                "label": "Check"
+              }
+            ],
+            "rows": [
+              {
+                "id": "one",
+                "cells": [
+                  "Context",
+                  "Confirm the intended comparison and checkout"
+                ]
+              },
+              {
+                "id": "two",
+                "cells": [
+                  "Action",
+                  "Use existing GitEverything controls for actual changes"
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "guide-5",
+        "title": "Workflow guide: mr.diff",
+        "location": "mr.diff",
+        "kind": "structured",
+        "description": "Package-provided guidance only.",
+        "nodes": [
+          {
+            "id": "checklist",
+            "type": "table",
+            "label": "Review checklist",
+            "columns": [
+              {
+                "id": "step",
+                "label": "Step"
+              },
+              {
+                "id": "check",
+                "label": "Check"
+              }
+            ],
+            "rows": [
+              {
+                "id": "one",
+                "cells": [
+                  "Context",
+                  "Confirm the intended comparison and checkout"
+                ]
+              },
+              {
+                "id": "two",
+                "cells": [
+                  "Action",
+                  "Use existing GitEverything controls for actual changes"
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "guide-6",
+        "title": "Workflow guide: mr.review",
+        "location": "mr.review",
+        "kind": "structured",
+        "description": "Package-provided guidance only.",
+        "nodes": [
+          {
+            "id": "checklist",
+            "type": "table",
+            "label": "Review checklist",
+            "columns": [
+              {
+                "id": "step",
+                "label": "Step"
+              },
+              {
+                "id": "check",
+                "label": "Check"
+              }
+            ],
+            "rows": [
+              {
+                "id": "one",
+                "cells": [
+                  "Context",
+                  "Confirm the intended comparison and checkout"
+                ]
+              },
+              {
+                "id": "two",
+                "cells": [
+                  "Action",
+                  "Use existing GitEverything controls for actual changes"
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "guide-7",
+        "title": "Workflow guide: myWork.issues",
+        "location": "myWork.issues",
+        "kind": "structured",
+        "description": "Package-provided guidance only.",
+        "nodes": [
+          {
+            "id": "checklist",
+            "type": "table",
+            "label": "Review checklist",
+            "columns": [
+              {
+                "id": "step",
+                "label": "Step"
+              },
+              {
+                "id": "check",
+                "label": "Check"
+              }
+            ],
+            "rows": [
+              {
+                "id": "one",
+                "cells": [
+                  "Context",
+                  "Confirm the intended comparison and checkout"
+                ]
+              },
+              {
+                "id": "two",
+                "cells": [
+                  "Action",
+                  "Use existing GitEverything controls for actual changes"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

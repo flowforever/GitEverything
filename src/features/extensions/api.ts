@@ -48,6 +48,8 @@ export interface ExtensionSummary {
   descriptorConflict?: boolean;
   /** Native stored legacy row only, never a new preview or live adapter. */
   descriptorRetired?: true;
+  /** Downgrade-isolated passive package; explicit enable is session-only. */
+  passiveSlotSessionOnly?: true;
   enabled: boolean;
   builtIn: boolean;
   source: "local-directory" | "github-directory" | "github-asset" | "npm";
@@ -329,6 +331,8 @@ export interface ExtensionState {
   curatedHarnesses?: unknown;
   harnessDescriptors?: ExtensionSummary[];
   harnessDescriptorRegistryAvailable?: boolean;
+  passiveSlotRegistryAvailable?: boolean;
+  passiveSlotConflicts?: ExtensionSummary[];
 }
 
 export const extensionKey = ["extensions", "registry"] as const;

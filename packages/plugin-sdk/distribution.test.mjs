@@ -40,7 +40,7 @@ function npm(a,name){const pkg="@giteverything/example-"+name,url="https://regis
   return {pkg,routes:{["https://registry.npmjs.org/"+encodeURIComponent(pkg)+"/1.0.0"]:{name:pkg,version:"1.0.0",dist:{tarball:url,integrity:a.receipt.integrity}},[url]:a.bytes},url};}
 
 test("private distributables are byte reproducible, exact allowlist, no arbitrary paths",()=>{
-  const a=distributionArtifacts(),b=distributionArtifacts();assert.deepEqual(a,b);assert.equal(a.length,3);
+  const a=distributionArtifacts(),b=distributionArtifacts();assert.deepEqual(a,b);assert.equal(a.length,4);
   const sdk=a[0];assert.equal(sdk.receipt.members.length,34);
   for(const name of ["theme-resource.mjs","theme-resource.d.mts"]){const path="package/plugin-api/"+name;assert.equal(sdk.receipt.members.find(m=>m.path===path).sha256,hash(bytes("../plugin-api/"+name)));}
   assert.ok(sdk.receipt.members.every(m=>!/(?:test|fixture|demo|probe|node_modules|\.env|\.git)/.test(m.path)));
@@ -53,7 +53,7 @@ test("private distributables are byte reproducible, exact allowlist, no arbitrar
   for(const name of ["../bad","/root","x/../y","x/./y","x\\y"])assert.throws(()=>packPrivate([{name,bytes:Buffer.from("x"),mode:0o644}]));
   assert.throws(()=>packPrivate([{name:"Foo",bytes:Buffer.from("x"),mode:0o644},{name:"foo",bytes:Buffer.from("x"),mode:0o644}]));
 });
-for(const name of ["structured-dashboard","harness-descriptor"])test(`exact ${name} local, synthetic GitHub and npm sources converge on bytes`,async()=>{
+for(const name of ["structured-dashboard","harness-descriptor","passive-workflow-guide"])test(`exact ${name} local, synthetic GitHub and npm sources converge on bytes`,async()=>{
   const files=local(name),a=artifact("example-"+name),g=github(files),n=npm(a,name);
   const validated=validateManifestText(files["manifest.json"].toString(),{appVersion});assert.ok(validated.ok);
   const githubPreview=await acquirePluginPreview(g.source,{appVersion,transport:transport(g.routes)});
@@ -93,7 +93,7 @@ test("actual offline local npm install imports every existing SDK export; no scr
     assert.ok(Object.values(pkg.exports).every(v=>readFileSync(join(installed,v.types)).length>0));
     // Compile a real consumer of the installed SDK tar, not the checkout's
     // source-relative declarations. No network or additional package install.
-    writeFileSync(join(consumer,"theme-types.mts"),`import {validateManifestText, type ThemeResource, type DeclarativeManifest} from "@giteverything/plugin-sdk";\nconst palette: ThemeResource = ${JSON.stringify(JSON.parse(local("theme-resource")["manifest.json"]).contributes.themes[0])};\nconst check = (manifest: DeclarativeManifest): ThemeResource[] | undefined => manifest.contributes.themes;\nvalidateManifestText(JSON.stringify(palette), {appVersion: "0.14.0"});\nvoid check;\n`);
+    writeFileSync(join(consumer,"theme-types.mts"),`import {validateManifestText, type ThemeResource, type DeclarativeManifest, type PassiveViewLocation, type ViewLocation, type PassiveViewNode, type StructuredView} from "@giteverything/plugin-sdk";\nconst palette: ThemeResource = ${JSON.stringify(JSON.parse(local("theme-resource")["manifest.json"]).contributes.themes[0])};\nconst check = (manifest: DeclarativeManifest): ThemeResource[] | undefined => manifest.contributes.themes;\nvalidateManifestText(JSON.stringify(palette), {appVersion: "0.14.0"});\nvoid check;\nconst slot: PassiveViewLocation = "mr.diff";\nconst location: ViewLocation = slot;\nconst node: PassiveViewNode = { id:"progress",type:"progress",label:"Progress",value:50 };\nconst passive: StructuredView = { id:"fixture",title:"Guide",kind:"structured",location:slot,nodes:[node] };\n// @ts-expect-error passive view command buttons are forbidden\nconst bad: StructuredView = { id:"fixture",title:"Guide",kind:"structured",location:slot,nodes:[{id:"command",type:"button",label:"Command",enabled:false,commandId:"repo.changes"}] };\nvoid location;void passive;void bad;\n`);
     const compiler=fileURLToPath(new URL("../../node_modules/typescript/bin/tsc",import.meta.url));
     const types=spawnSync(process.execPath,[compiler,"--strict","--noEmit","--target","ES2023","--module","NodeNext","--moduleResolution","NodeNext","theme-types.mts"],{cwd:consumer,env,encoding:"utf8",timeout:30000});
     assert.equal(types.status,0,types.stdout+types.stderr||String(types.error));

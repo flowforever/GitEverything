@@ -58,3 +58,16 @@ test("preview automatic startup/listing housekeeping cannot mutate shared worktr
   assert.match(read("src/features/sessions/store.ts"),/if \(!isRefactorPreview\)\s*await pruneWorktrees/);
   assert.match(read(".github/workflows/push-preview.yml"),/mkdir -p dist && echo/);
 });
+test("Worker Preview manual branch exact source, no stable or generic fallback",()=>{
+  const ref="refs/heads/experiment/plugin-refactor-worker-candidate";
+  const expected={...good,GITHUB_REF:ref,GITHUB_WORKFLOW_REF:"flowforever/GitEverything/.github/workflows/refactor-worker-preview-candidate.yml@"+ref,GE_PREVIEW_WORKER_CANDIDATE:"1",GE_EXPECTED_SOURCE_SHA:sha,GE_EXPECTED_SOURCE_TREE:"c".repeat(40)};
+  assert.doesNotThrow(()=>assertScope(expected));
+  for(const patch of [{GE_PREVIEW_WORKER_CANDIDATE:"0"},{GE_EXPECTED_SOURCE_SHA:"b".repeat(40)},{GE_EXPECTED_SOURCE_TREE:"foreign"},{GITHUB_REF:REF},{GITHUB_WORKFLOW_REF:good.GITHUB_WORKFLOW_REF},{GITHUB_EVENT_NAME:"push"},{TAURI_SIGNING_PRIVATE_KEY:"fixture"}])assert.throws(()=>assertScope({...expected,...patch}));
+  const workflow=read(".github/workflows/refactor-worker-preview-candidate.yml");
+  assert.match(workflow,/workflow_dispatch:/);assert.ok(workflow.includes(ref));
+  assert.doesNotMatch(workflow,/gh release|secrets\.|contents: write|universal-apple-darwin|^  push:/m);
+  assert.equal((workflow.match(/preview_worker_package.py stage/g)||[]).length,1);
+  assert.equal((workflow.match(/pnpm tauri build/g)||[]).length,1);
+  assert.match(workflow,/musl-tools[\s\S]*unknown-linux-musl/);
+  assert.match(read("plugin-host/ci/preview_worker_resources.py"),/dynamic fallback refused/);
+});

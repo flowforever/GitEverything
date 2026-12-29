@@ -1,4 +1,5 @@
-use tauri::State;
+use tauri::{State,WebviewWindow};
+use crate::extensions::broker::harness_selection::host_context::live_target::status_capture::StatusTap;
 
 use crate::error::{AppError, AppResult};
 use crate::git::branches::{
@@ -17,6 +18,9 @@ use crate::state::AppState;
 /// server). The `#[tauri::command]` wrapper only adds the (unused) `State` for
 /// IPC; both call this, so there's a single source of truth and no drift.
 pub async fn status_core(repo_path: &str) -> AppResult<RepoStatus> {
+    status_core_with_capture(repo_path,None).await
+}
+async fn status_core_with_capture(repo_path:&str,tap:Option<StatusTap>)->AppResult<RepoStatus>{
     let out = run_git(
         Some(repo_path),
         // -uall lists files inside untracked directories individually
@@ -43,12 +47,14 @@ pub async fn status_core(repo_path: &str) -> AppResult<RepoStatus> {
     .await?;
     let mut status = parse_status_v2(&out.stdout_lossy());
     fill_upstream_facts(repo_path, &mut status.branch).await;
+    if let Some(tap)=tap{tap.finish(repo_path,&out.stdout,&status);}
     Ok(status)
 }
 
 #[tauri::command]
-pub async fn git_status(_state: State<'_, AppState>, repo_path: String) -> AppResult<RepoStatus> {
-    status_core(&repo_path).await
+pub async fn git_status(_state: State<'_, AppState>, window:WebviewWindow, repo_path: String) -> AppResult<RepoStatus> {
+    let tap=StatusTap::begin(&window,&repo_path);
+    status_core_with_capture(&repo_path,tap).await
 }
 
 /// Fills the upstream's remote/branch split, the bare push's destination and the

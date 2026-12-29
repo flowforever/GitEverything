@@ -68,6 +68,7 @@ import {
   refreshFailed,
 } from "@/features/conversations/remote-section-state";
 import { ExtensionDashboardPanel } from "@/features/extensions/ExtensionDashboardPanel";
+import { PassiveExtensionShelf } from "@/features/extensions/PassiveExtensionShelf";
 import { useExtensionContributions } from "@/features/extensions/registry";
 import { claimRepoOpen } from "@/features/repository/useOpenRepoByPath";
 import {
@@ -1592,6 +1593,12 @@ export function MyWorkScreen({
           </header>
         </WorkspaceToolbar>
 
+        {active && category === "issues" && (
+          <PassiveExtensionShelf
+            slot="myWork.issues"
+            dashboards={extensions.passiveDashboards}
+          />
+        )}
         {showWorkDashboard && (
           <div className="max-h-[40vh] shrink-0 overflow-auto rounded-lg border bg-background">
             <ExtensionDashboardPanel

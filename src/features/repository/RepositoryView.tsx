@@ -60,6 +60,7 @@ import { DiscussionView } from "@/features/discussions/DiscussionView";
 import { useRepositoryDashboardPalette } from "@/features/extensions/dashboard-palette";
 import { ExtensionDashboardPanel } from "@/features/extensions/ExtensionDashboardPanel";
 import { repoStatusProjection } from "@/features/extensions/HostContextProjection";
+import { PassiveExtensionShelf } from "@/features/extensions/PassiveExtensionShelf";
 import { useExtensionContributions } from "@/features/extensions/registry";
 import { BlameDialog } from "@/features/history/BlameDialog";
 import { BlameFilePickerDialog } from "@/features/history/BlameFilePickerDialog";
@@ -953,6 +954,24 @@ export function RepositoryView({
       {/* Outside every TabPanel: a hidden tab's <Activity> pauses effects, and
           the log must follow HEAD for readers on whichever tab is shown. */}
       <StatusLogSync key={repoPath} repoPath={repoPath} />
+      {!detailOnly &&
+        !actionsOnly &&
+        !listOnly &&
+        (repoTab === "changes" ||
+          repoTab === "history" ||
+          repoTab === "worktrees") && (
+          <PassiveExtensionShelf
+            key={JSON.stringify([repoPath, repoTab])}
+            slot={
+              repoTab === "changes"
+                ? "repo.changes"
+                : repoTab === "history"
+                  ? "repo.history"
+                  : "repo.worktrees"
+            }
+            dashboards={extensions.passiveDashboards}
+          />
+        )}
       <div
         ref={splitRef}
         className="repo-workbench-split flex min-h-0 flex-1"

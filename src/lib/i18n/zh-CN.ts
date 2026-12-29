@@ -196,6 +196,8 @@ export const zhCN = {
   "Host catalog": "宿主目录",
   "Plugin activation unavailable": "插件激活暂不可用",
   "Activation status unavailable.": "无法确认激活状态。",
+  "Native account, signed provider profile and authenticated bounded peer are required before session operations can be enabled.":
+    "启用会话操作前，必须验证本机账户、已签名 Provider 配置与有界可信连接。",
   "The signed, version-pinned adapter and native selection authority are not available.":
     "已签名的固定版本 Adapter 与原生选择授权暂不可用。",
   "The signed, version-pinned adapter and exact native execution grant are not verified.":

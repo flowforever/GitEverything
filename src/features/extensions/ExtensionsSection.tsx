@@ -43,6 +43,7 @@ import {
   validSourcePreview,
 } from "./api";
 import { CuratedHarnessPanel } from "./CuratedHarnessPanel";
+import { ExecutableQuarantinePanel } from "./ExecutableQuarantinePanel";
 import {
   boundInstallPreviewDisposition,
   installPreviewDisposition,
@@ -424,7 +425,9 @@ function PluginDetails({ plugin }: { plugin: ExtensionSummary }) {
                 <span className="ml-2 text-muted-foreground">
                   {view.location === "myWork.queue"
                     ? t("My Work dashboard")
-                    : t("Repository dashboard")}
+                    : view.location === "repo.tab"
+                      ? t("Repository dashboard")
+                      : view.location}
                   {view.kind === "structured" && ` · ${t("Structured view")}`}
                 </span>
                 {view.description && (
@@ -560,6 +563,10 @@ export function ExtensionsSection({
     state?.harnessDescriptorRegistryAvailable === true
       ? state.harnessDescriptors
       : undefined;
+  const rawPassiveConflicts = state?.passiveSlotConflicts ?? [];
+  const passiveConflictsValid = Array.isArray(rawPassiveConflicts) &&
+    rawPassiveConflicts.every((plugin) => plugin.passiveSlotSessionOnly === true && plugin.enabled === false && declarativeSnapshotIdentity(plugin) !== null);
+  const passiveConflicts = passiveConflictsValid ? rawPassiveConflicts : [];
   const descriptors =
     Array.isArray(rawDescriptors) &&
     rawDescriptors.every(
@@ -759,12 +766,13 @@ export function ExtensionsSection({
         current.fetchStatus !== "idle" ||
         current.isInvalidated ||
         !Array.isArray(current.data?.plugins) ||
-        current.data.plugins.filter(
-          (plugin) => plugin.id === action.identity.id,
-        ).length !== 1 ||
-        current.data.plugins.filter((plugin) =>
+        !Array.isArray(current.data.passiveSlotConflicts ?? []) ||
+        [...current.data.plugins, ...(current.data.passiveSlotConflicts ?? [])].filter((plugin) =>
           matchesDeclarativeSnapshot(plugin, action.identity),
-        ).length !== 1
+        ).length !== 1 ||
+        (action.kind === "enabled" && action.enabled &&
+          (current.data.passiveSlotRegistryAvailable === false ||
+            (current.data.passiveSlotConflicts ?? []).some((plugin) => plugin.id === action.identity.id)))
       ) {
         setError(t("Extension preview is no longer valid."));
         return;
@@ -942,6 +950,7 @@ export function ExtensionsSection({
 
       {isRefactorPreview && <LocalCompanionContextPanel />}
       {isRefactorPreview && <WorkerInvocationStatusPanel />}
+      {isRefactorPreview && <ExecutableQuarantinePanel />}
 
       {(registry.error || error) && (
         <div
@@ -1064,6 +1073,9 @@ export function ExtensionsSection({
                         !declarativeSnapshotIdentity(selected) ||
                         (!selected.enabled &&
                           (!state.developerMode ||
+                            state.passiveSlotRegistryAvailable === false ||
+                            !passiveConflictsValid ||
+                            passiveConflicts.some((plugin) => plugin.id === selected.id) ||
                             selected.permissions.length > 0 ||
                             !validExtensionSource(selected)))
                       }
@@ -1089,6 +1101,11 @@ export function ExtensionsSection({
                       {t("Uninstall")}
                     </Button>
                   </div>
+                  {selected.passiveSlotSessionOnly === true && (
+                    <p className="text-xs text-muted-foreground">
+                      {t("This extension is isolated from older Preview versions. Enable it again for each app session or registry change.")}
+                    </p>
+                  )}
                   {!selected.enabled && !state.developerMode && (
                     <p className="text-xs text-muted-foreground">
                       {t("Enable Developer mode to activate extensions.")}
@@ -1101,6 +1118,26 @@ export function ExtensionsSection({
         </div>
       )}
 
+      {(state?.passiveSlotRegistryAvailable === false || !passiveConflictsValid) && (
+        <p role="alert" className="text-xs text-destructive">
+          {t("The isolated passive extension registry is unavailable. Existing compatible extensions are preserved.")}
+        </p>
+      )}
+      {passiveConflicts.length > 0 && (
+        <section aria-label={t("Passive extension conflicts")} className="space-y-2 rounded-xl border bg-card p-3">
+          <h2 className="text-sm font-semibold">{t("Passive extension conflicts")}</h2>
+          <p className="text-xs text-muted-foreground">
+            {t("An older Preview installed the same extension ID. Both variants are disabled in this Preview until one is explicitly uninstalled.")}
+          </p>
+          {passiveConflicts.map((plugin) => (
+            <div key={plugin.digest} className="flex items-center gap-2">
+              <span className="min-w-0 flex-1 truncate text-xs">{plugin.displayName} · {plugin.version} · {plugin.id}</span>
+              <Button size="sm" variant="outline" disabled={busy || !declarativeSnapshotIdentity(plugin)}
+                onClick={() => setUninstall(plugin)}>{t("Uninstall isolated extension")}</Button>
+            </div>
+          ))}
+        </section>
+      )}
       <section
         aria-label={t("Installed Harness descriptors")}
         className="min-w-0 space-y-2"

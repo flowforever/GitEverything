@@ -1,5 +1,8 @@
 import { Channel } from "@tauri-apps/api/core";
-import type { NativeBuiltinHarnessRoute } from "@/lib/extensions/agent-harness-native-route";
+import type {
+  NativeBuiltinControlEvent,
+  NativeBuiltinHarnessRoute,
+} from "@/lib/extensions/agent-harness-native-route";
 import {
   AGENT_PROVIDERS_ID,
   type AgentKind,
@@ -289,10 +292,17 @@ export async function runAgentReview(
         }
       : onEvent,
   );
+  const nativeControl = observation
+    ? new Channel<NativeBuiltinControlEvent>()
+    : undefined;
+  if (nativeControl && observation)
+    nativeControl.onmessage = (event) =>
+      observation.observeNativeControl(event);
   try {
     const returned = await invoke<ReviewEvent | null>("agent_review", {
       ...transport,
       onEvent: channel,
+      ...(nativeControl ? { nativeControl } : {}),
     });
     await gate.finish(returned);
     if (observation) await observation.settleNativeReturn(returned);
@@ -439,10 +449,17 @@ export async function runAgentSession(
         }
       : onEvent,
   );
+  const nativeControl = observation
+    ? new Channel<NativeBuiltinControlEvent>()
+    : undefined;
+  if (nativeControl && observation)
+    nativeControl.onmessage = (event) =>
+      observation.observeNativeControl(event);
   try {
     const returned = await invoke<ReviewEvent | null>("agent_session", {
       ...transport,
       onEvent: channel,
+      ...(nativeControl ? { nativeControl } : {}),
     });
     await gate.finish(returned);
     if (observation) await observation.settleNativeReturn(returned);

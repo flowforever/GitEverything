@@ -40,3 +40,37 @@ materialization/approval, not Wasmtime type validation or runtime execution.
   atomic write/rollback and old-host downgrade isolation (older app must never
   reinterpret executable entries); no reuse of declarative storage/enable flags.
   No worker launch before real per-OS confinement and deployment identity.
+
+### Disabled executable-package acquisition
+
+The Preview Settings executable panel now acquires only immutable
+`manifest.json` and `component.wasm` bytes from an explicitly approved
+public GitHub directory/release asset, npm exact version/tag, or native-selected
+local directory. GitHub tree and blob digests, release asset SHA-256 and npm
+SHA-512 are checked before interpreting the closed executable manifest.
+There is no archive extraction, npm invocation, local shell, install hook,
+runtime loading, or credential access. The native install dialog binds package
+and source-lock digests and, for upgrades, the previous immutable identity.
+
+The separate disabled quarantine stores bounded exact bytes, a source lock,
+source-origin digest, an exact disabled-envelope digest, incarnation and transaction epoch. The durable OS-locked
+epoch and exact registry-byte digest are advanced before descriptor-relative
+atomic registry replacement. On Windows all exact ancestor handles are held
+without delete sharing. Listing absent stores never creates files. A registry-only rollback,
+missing counterpart, corrupt bytes, stale identity or duplicate namespace
+blocks mutation. An interrupted epoch/registry commit deliberately remains
+unavailable; recover only through an explicitly inspected backup or re-acquisition
+in a separate clean app profile, never automatic epoch reset. A full filesystem rollback of both registry and epoch is not
+a trusted anti-rollback proof; no runtime authority is obtainable from this
+store. Older releases do not read this namespace. Restart and upgrade never
+enable the package. Explicit removal deletes only the retained copy, not a
+source directory or remote object. No disabled/enable request is carried
+forward as permission.
+
+Request enable checks the exact currently retained package and reports
+unavailability. It does not execute or create a trust receipt. Production
+activation requires independently provisioned signed deployment identity,
+publisher enrollment, native owner issuer, OS containment and hard resources,
+verified output publication, and authenticated release anti-rollback state.
+The existing installed-invocation issuer stays uninhabited until those
+production prerequisites are available; Developer Mode is not a bypass.

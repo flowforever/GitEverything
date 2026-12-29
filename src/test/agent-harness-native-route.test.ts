@@ -13,6 +13,7 @@ import {
 import type { HarnessSessionRef } from "@/lib/extensions/agent-harness-contract";
 import {
   type NativeBuiltinActionApproval,
+  type NativeBuiltinControlEvent,
   NativeBuiltinHarnessRoute,
 } from "@/lib/extensions/agent-harness-native-route";
 
@@ -124,7 +125,12 @@ const done: ReviewEvent = {
   isError: false,
   costUsd: 0.012,
 };
-type ChannelArgs = { onEvent: { onmessage: (event: ReviewEvent) => void } };
+type ChannelArgs = {
+  onEvent: { onmessage: (event: ReviewEvent) => void };
+  nativeControl?: { onmessage: (event: NativeBuiltinControlEvent) => void };
+  handle?: string;
+  action?: { kind: string };
+};
 function setupNative(blockFirstValidation = false) {
   let releaseValidation!: () => void;
   const validation = new Promise<void>((resolve) => {
@@ -132,6 +138,7 @@ function setupNative(blockFirstValidation = false) {
   });
   let validations = 0;
   let channels: ChannelArgs["onEvent"][] = [];
+  const controls: ChannelArgs["nativeControl"][] = [];
   let completions: ((value: ReviewEvent | null) => void)[] = [];
   invoke.mockImplementation((name: string, args: ChannelArgs) => {
     if (name === "validate_repo") {
@@ -143,16 +150,25 @@ function setupNative(blockFirstValidation = false) {
     if (name === "git_repo_identity") return Promise.resolve(identity);
     if (name === "agent_review" || name === "agent_session") {
       channels = [...channels, args.onEvent];
+      controls.push(args.nativeControl);
       return new Promise<ReviewEvent | null>((resolve) => {
         completions = [...completions, resolve];
       });
     }
+    if (name === "agent_native_run_control")
+      return Promise.resolve({
+        handle: args.handle,
+        kind: args.action?.kind,
+        state: args.action?.kind === "cancel" ? "signalled" : "acknowledged",
+      });
     if (name === "agent_review_cancel" || name === "agent_session_steer")
       return Promise.resolve();
     throw new Error("unexpected native command " + name);
   });
   return {
     count: () => channels.length,
+    emitControl: (event: NativeBuiltinControlEvent, index = 0) =>
+      controls[index]?.onmessage(event),
     validations: () => validations,
     releaseValidation,
     emit: (event: ReviewEvent, index = 0) => channels[index].onmessage(event),
@@ -279,6 +295,63 @@ describe("trusted opt-in existing native Harness route", () => {
       ref: { generation: "gen-B", sessionId: "session-A" },
     });
   });
+  it("separate exact native control receipts cannot grant stale or foreign operations", async () => {
+    const native = setupNative(),
+      r = route(),
+      args = session(r);
+    const pending = runAgentSession(args);
+    await vi.waitFor(() => expect(native.count()).toBe(1));
+    const handle = "12345678-1234-4234-8234-123456789abc";
+    const ready = {
+      kind: "ready",
+      handle,
+      legacyId: "session-A",
+      provider: "codex",
+      mode: "session",
+      turnId: "turn-exact",
+    } as const;
+    native.emitControl({ ...ready, legacyId: "session-foreign" });
+    expect(r.capabilities().cancelRun).toBe(false);
+    native.emitControl(ready);
+    expect(r.capabilities().steerActiveRun).toBe(true);
+    native.emitControl({
+      kind: "retired",
+      handle: "12345678-1234-4234-8234-123456789abd",
+    });
+    expect(r.capabilities().cancelRun).toBe(true);
+    expect(args.onEvent).not.toHaveBeenCalled();
+    const draft = "synthetic exact follow-up";
+    const approve = approval("steerActiveRun", {
+      expectedTurnId: "turn-exact",
+      draftSha256: digest(draft),
+    });
+    await expect(
+      r.steer({ ...approve, expectedTurnId: "turn-foreign" }, draft),
+    ).rejects.toThrow("builtin-native-control-draft-invalid");
+    await expect(r.steer(approve, draft)).resolves.toMatchObject({
+      state: "acknowledged",
+    });
+    expect(invoke).toHaveBeenCalledWith("agent_native_run_control", {
+      handle,
+      action: { kind: "steer", expectedTurnId: "turn-exact", draft },
+    });
+    await expect(r.steer(approve, draft)).rejects.toThrow(
+      "builtin-native-control-approval-invalid",
+    );
+    await expect(
+      r.cancel(approval("cancelRun", { requestId: "request-stop" })),
+    ).resolves.toMatchObject({ state: "signalled" });
+    expect(invoke).toHaveBeenCalledWith("agent_native_run_control", {
+      handle,
+      action: { kind: "cancel" },
+    });
+    expect(r.capabilities().cancelRun).toBe(false);
+    expect((await r.readCurrent())?.state).not.toBe("cancelled");
+    native.emitControl({ kind: "retired", handle });
+    native.settle(null);
+    expect(await pending).toBeNull();
+    expect((await r.readCurrent())?.state).toBe("cancelled");
+  });
   it("existing explicit legacy control commands retain their exact IPC shape", async () => {
     setupNative();
     await cancelAgentReview("review-A");
@@ -343,6 +416,7 @@ describe("trusted opt-in existing native Harness route", () => {
       timeoutConfigurable: true,
       reviewId: "review-A",
       onEvent: expect.any(Object),
+      nativeControl: expect.any(Object),
     });
     native.emit(done);
     native.settle(done);
@@ -460,6 +534,7 @@ describe("trusted opt-in existing native Harness route", () => {
       liveSteering: true,
       codexApproval: "ask",
       onEvent: expect.any(Object),
+      nativeControl: expect.any(Object),
     });
     native.emit(done);
     native.settle(done);

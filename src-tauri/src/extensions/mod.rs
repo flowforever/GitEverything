@@ -24,6 +24,7 @@ pub(crate) mod confinement_probe;
 #[cfg(all(test,target_os="linux",any(target_arch="x86_64",target_arch="aarch64")))]
 mod confinement_fixture;
 pub(crate) mod source_ipc;
+pub(crate) mod executable_ipc;
 
 use std::path::Path;
 use tauri::{AppHandle, Emitter, Manager};
@@ -31,6 +32,14 @@ use registry::{DeclarativeSnapshotIdentity,ExtensionSummary,RegistryState,Store}
 
 pub(crate) type Result<T> = std::result::Result<T,String>;
 fn invalid(message:&str)->String {message.to_owned()}
+
+/// Registry contribution reads remain available to trusted detached
+/// Repo/MR views; only the actual main native window can manage packages.
+/// The window is injected by Tauri, never a renderer-supplied label.
+pub(super) fn management_window(label:&str)->Result<()>{
+    if label!="main"{return Err(invalid("Extension management is only available in main Settings."));}
+    Ok(())
+}
 
 async fn operation<T:Send+'static>(
     app:AppHandle,
@@ -63,33 +72,49 @@ pub async fn extension_list(app:AppHandle)->Result<RegistryState>{
     operation(app,|store|store.list()).await
 }
 #[tauri::command]
-pub async fn extension_set_dev_mode(app:AppHandle,enabled:bool)->Result<RegistryState>{
+pub async fn extension_set_dev_mode(app:AppHandle,window:tauri::WebviewWindow,enabled:bool)->Result<RegistryState>{
+    management_window(window.label())?;
     app.state::<source_ipc::SourcePreviews>().clear();
     mutation(app,move |store|store.set_dev_mode(enabled)).await
 }
 #[tauri::command]
-pub async fn extension_preview_directory(app:AppHandle,path:String)->Result<ExtensionSummary>{
+pub async fn extension_preview_directory(app:AppHandle,window:tauri::WebviewWindow,path:String)->Result<ExtensionSummary>{
+    management_window(window.label())?;
     operation(app,move |store|store.preview(Path::new(&path))).await
 }
 #[tauri::command]
 pub async fn extension_install_directory(app:AppHandle,window:tauri::WebviewWindow,path:String,expected_digest:Option<String>,replace_identity:Option<DeclarativeSnapshotIdentity>)->Result<RegistryState>{
-    if replace_identity.is_some()&&window.label()!="main"{return Err(invalid("Extension updates are only available in main Settings."));}
+    management_window(window.label())?;
     mutation(app,move |store|match replace_identity{
         Some(previous)=>store.update_directory(Path::new(&path),expected_digest.as_deref(),&previous),
         None=>store.install(Path::new(&path),expected_digest.as_deref()),
     }).await
 }
 #[tauri::command]
-pub async fn extension_set_enabled(app:AppHandle,identity:DeclarativeSnapshotIdentity,enabled:bool)->Result<RegistryState>{
+pub async fn extension_set_enabled(app:AppHandle,window:tauri::WebviewWindow,identity:DeclarativeSnapshotIdentity,enabled:bool)->Result<RegistryState>{
+    management_window(window.label())?;
     mutation(app,move |store|store.set_enabled_exact(&identity,enabled)).await
 }
 #[tauri::command]
-pub async fn extension_uninstall(app:AppHandle,identity:DeclarativeSnapshotIdentity)->Result<RegistryState>{
+pub async fn extension_uninstall(app:AppHandle,window:tauri::WebviewWindow,identity:DeclarativeSnapshotIdentity)->Result<RegistryState>{
+    management_window(window.label())?;
     mutation(app,move |store|store.uninstall_exact(&identity)).await
 }
 
 #[tauri::command]
 pub async fn extension_uninstall_harness_descriptor(app:AppHandle,window:tauri::WebviewWindow,id:String,version:String,expected_digest:String)->Result<RegistryState>{
-    if window.label()!="main" {return Err(invalid("Harness descriptor management is only available in main Settings."));}
+    management_window(window.label())?;
     mutation(app,move |store|store.uninstall_descriptor(&id,&version,&expected_digest)).await
+}
+
+#[cfg(test)]
+mod management_tests{
+    use super::*;
+    #[test]
+    fn extension_management_requires_exact_main_native_window(){
+        assert_eq!(management_window("main"),Ok(()));
+        for label in ["","Main","main ","main-copy","detached-repo","detached-mr","tray","other"]{
+            assert_eq!(management_window(label),Err("Extension management is only available in main Settings.".to_owned()));
+        }
+    }
 }

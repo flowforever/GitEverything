@@ -14,7 +14,11 @@ import {
   extensionKey,
   listExtensions,
 } from "./api";
-import { validStructuredView } from "./structured-view";
+import {
+  passiveViewLocation,
+  validPassiveView,
+  validStructuredView,
+} from "./structured-view";
 
 export interface ContributionIdentity {
   pluginId: string;
@@ -44,12 +48,14 @@ export interface ContributionRegistry {
   reviews: RegisteredReviewProfile[];
   dashboards: RegisteredDashboard[];
   workDashboards: RegisteredDashboard[];
+  passiveDashboards: RegisteredDashboard[];
 }
 
 const EMPTY: ContributionRegistry = {
   reviews: [],
   dashboards: [],
   workDashboards: [],
+  passiveDashboards: [],
 };
 
 export function contributionKey(identity: ContributionIdentity) {
@@ -80,13 +86,19 @@ export function deriveContributions(
   if (state?.developerMode !== true || !Array.isArray(state.plugins))
     return EMPTY;
   if (!uniqueIds(state.plugins)) return EMPTY;
+  const conflicts = state.passiveSlotConflicts ?? [];
+  if (!Array.isArray(conflicts) || !uniqueIds(conflicts)) return EMPTY;
+  const conflictedIds = new Set(conflicts.map((plugin) => plugin.id));
   const reviews: RegisteredReviewProfile[] = [];
   const dashboards: RegisteredDashboard[] = [];
   const workDashboards: RegisteredDashboard[] = [];
+  const passiveDashboards: RegisteredDashboard[] = [];
   for (const plugin of state.plugins) {
     const snapshot = declarativeSnapshotIdentity(plugin);
     if (
       plugin.enabled !== true ||
+      conflictedIds.has(plugin.id) ||
+      (plugin.passiveSlotSessionOnly === true && state.passiveSlotRegistryAvailable === false) ||
       snapshot === null ||
       !Array.isArray(plugin.permissions) ||
       plugin.permissions.length !== 0 ||
@@ -128,6 +140,11 @@ export function deriveContributions(
       }
     }
     for (const view of views) {
+      if (passiveViewLocation(view.location)) {
+        if (validPassiveView(view))
+          passiveDashboards.push({ identity: identity(view.id), owner, view });
+        continue;
+      }
       if (
         validStructuredView(view) ||
         (typeof view.id === "string" &&
@@ -153,7 +170,7 @@ export function deriveContributions(
       }
     }
   }
-  return { reviews, dashboards, workDashboards };
+  return { reviews, dashboards, workDashboards, passiveDashboards };
 }
 
 export function activeReviewProfile(

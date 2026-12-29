@@ -296,6 +296,16 @@ it("keeps the exact old selected file and unsent line draft read-only until expl
           if (args?.repoPath !== repoPath)
             return fail("Wrong synthetic syntax checkout");
           return null as T;
+        case "extension_list":
+          if (args !== undefined)
+            return fail("Unexpected extension registry read arguments");
+          return {
+            developerMode: false,
+            plugins: [],
+            harnessDescriptors: [],
+            passiveSlotRegistryAvailable: true,
+            passiveSlotConflicts: [],
+          } as T;
         case "agent_progress_settings":
           return {
             scopeRoots: [],
@@ -571,6 +581,16 @@ it("keeps the exact old selected file and unsent line draft read-only until expl
       screen.getByRole("textbox", { name: "Leave a comment" }),
     ).toHaveValue("Private conversation draft");
     expect(violations).toEqual([]);
+    const extensionReads = calls.filter(({ command }) =>
+      command.startsWith("extension_"),
+    );
+    expect(extensionReads.length).toBeGreaterThan(0);
+    expect(extensionReads).toEqual(
+      extensionReads.map(() => ({
+        command: "extension_list",
+        args: undefined,
+      })),
+    );
     console.log(
       "MR005 contract adopted",
       JSON.stringify({

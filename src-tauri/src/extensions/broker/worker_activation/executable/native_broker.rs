@@ -89,14 +89,16 @@ impl Drop for Reservation{fn drop(&mut self){self.slot.retire(self.token)}}
 pub(crate) struct NativeInvocationBroker{
     registry:ExecutableRegistry,
     slot:Arc<PromptSlot>,
+    output:super::output_publication::PublicationGate,
 }
 impl NativeInvocationBroker{
     pub(crate) fn new()->Self{
-        Self{registry:ExecutableRegistry::new(),slot:Arc::new(PromptSlot::default())}
+        Self{registry:ExecutableRegistry::new(),slot:Arc::new(PromptSlot::default()),output:super::output_publication::PublicationGate::default()}
     }
     // Native window/context teardown retires the current exact slot. The
     // physical dialog remains occupied until its callback actually closes.
     pub(crate) fn retire_context(&self){
+        self.output.retire_context();
         if let Ok(mut slot)=self.slot.0.lock(){
             if let Some(s)=slot.as_mut(){s.cancelled=true;}
         }

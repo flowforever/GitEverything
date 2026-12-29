@@ -116,6 +116,7 @@ import {
   DiffTextSearch,
 } from "@/features/diff/DiffTextSearch";
 import { PersistentReviewSearchHighlights } from "@/features/diff/PersistentReviewSearchHighlights";
+import { LivePassiveExtensionShelf } from "@/features/extensions/PassiveExtensionShelf";
 import { AssigneesPopover } from "@/features/issues/IssueMetaPickers";
 import {
   ReviewJiraProvider,
@@ -5731,6 +5732,23 @@ export function RemotePrView({
 
   return framed(
     <GitLabReviewUrl value={provider === "gitlab" ? pr.url : undefined}>
+      {isSelectedPr &&
+        hold.interactive &&
+        !detailsPlaceholder &&
+        (section === "conversation" ||
+          section === "files" ||
+          (section === "review" && aiEnabled && canComment)) && (
+          <LivePassiveExtensionShelf
+            key={JSON.stringify([hold.shownKey, section])}
+            slot={
+              section === "conversation"
+                ? "mr.conversation"
+                : section === "files"
+                  ? "mr.diff"
+                  : "mr.review"
+            }
+          />
+        )}
       {aiEnabled && canComment && section === "review" && (
         <PrReviewPanel
           prKind="remote"

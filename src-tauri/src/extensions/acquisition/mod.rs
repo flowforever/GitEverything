@@ -4,6 +4,7 @@
 //! credentials, package manager, archive extraction, or capability grant.
 mod archive;
 mod transport;
+pub(crate) mod executable;
 
 use super::{invalid,manifest,package,Result};
 use base64::{engine::general_purpose::STANDARD,Engine};
@@ -515,8 +516,7 @@ pub(crate) async fn acquire(input:&str,network_approved:bool,app_version:&str)->
 mod tests;
 
 // Reuse the strict v1 byte decoders, never its declarative Snapshot or
-// registry. Only first-party synthetic acquisition fixtures can enter here.
-#[cfg(test)]
+// registry. Strict executable material readers are shared with synthetic tests.
 pub(crate) mod executable_fixture {
     use super::*;
     const NAMES: &[&str]=&["manifest.json","component.wasm"];
@@ -532,7 +532,7 @@ pub(crate) mod executable_fixture {
         let pkg=entries.iter().find(|e|e.name=="package/package.json"&&!e.directory)
             .filter(|e|e.data.len()<=MAX_DOC).ok_or_else(||invalid("Missing executable npm metadata."))?;
         let value=metadata_bytes(&pkg.data)?;
-        // This closed fixture accepts only exact inert npm identity metadata.
+        // This closed package accepts only exact inert npm identity metadata.
         // Do not run lifecycle scripts, resolve dependencies or use npm CLI.
         if value.as_object().is_none_or(|m|m.len()!=2)||field(&value,"name")?!=name||field(&value,"version")?!=version{return Err(invalid("Executable npm identity mismatch."));}
         selected(entries,"package/",true)
@@ -548,6 +548,8 @@ pub(crate) mod executable_fixture {
         if out.len()!=2{return Err(invalid("Missing executable package entry."));}
         Ok(out)
     }
+    #[cfg(test)]
     pub(crate) fn zip(entries:&[(&str,&[u8],u32,bool)])->Vec<u8>{tests::zip(entries)}
+    #[cfg(test)]
     pub(crate) fn tgz(entries:&[(&str,&[u8],u8,u32)])->Vec<u8>{tests::tgz(entries)}
 }

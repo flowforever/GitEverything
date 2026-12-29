@@ -15,11 +15,13 @@ import type {
   ExtensionSummary,
 } from "@/features/extensions/api";
 import { ExtensionDashboardPanel } from "@/features/extensions/ExtensionDashboardPanel";
+import { PassiveExtensionShelf } from "@/features/extensions/PassiveExtensionShelf";
 import {
   activeReviewProfile,
   contributionKey,
   deriveContributions,
 } from "@/features/extensions/registry";
+import { PASSIVE_VIEW_LOCATIONS } from "@/features/extensions/structured-view";
 import { ReviewQuickRun } from "@/features/pulls/ReviewQuickRun";
 import { streamAi } from "@/lib/ai/stream";
 import {
@@ -184,6 +186,7 @@ describe("declarative extension host", () => {
         reviews: [],
         dashboards: [],
         workDashboards: [],
+        passiveDashboards: [],
       });
   });
 
@@ -225,6 +228,7 @@ describe("declarative extension host", () => {
         reviews: [],
         dashboards: [],
         workDashboards: [],
+        passiveDashboards: [],
       });
   });
 
@@ -339,6 +343,79 @@ describe("declarative extension host", () => {
       );
     },
   );
+
+  it("routes all seven passive display slots with no crossed view or command", () => {
+    const views = PASSIVE_VIEW_LOCATIONS.map((location, i) => ({
+      id: `guide-${i}`,
+      title: `Guide ${i}`,
+      kind: "structured" as const,
+      location,
+      nodes: [
+        {
+          id: "progress",
+          type: "progress" as const,
+          label: "Fixture progress",
+          value: 46,
+        },
+      ],
+    }));
+    const valid = { ...plugin, contributes: { reviewProfiles: [], views } };
+    const derived = deriveContributions(registry([valid]));
+    expect(derived.dashboards).toEqual([]);
+    expect(derived.workDashboards).toEqual([]);
+    expect(derived.passiveDashboards.map((v) => v.view.location)).toEqual(
+      PASSIVE_VIEW_LOCATIONS,
+    );
+    const { container, rerender } = render(
+      <PassiveExtensionShelf
+        slot="mr.diff"
+        dashboards={derived.passiveDashboards}
+      />,
+    );
+    const details = container.querySelector("details")!;
+    expect(details).not.toBeNull();
+    expect(screen.queryByRole("article")).toBeNull();
+    act(() => {
+      details.open = true;
+      fireEvent(details, new Event("toggle"));
+    });
+    expect(
+      screen.getByRole("article", { name: "Guide 4" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("article", { name: "Guide 3" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Action" })).toBeNull();
+    rerender(
+      <PassiveExtensionShelf
+        slot="mr.diff"
+        dashboards={
+          deriveContributions(registry([{ ...valid, enabled: false }]))
+            .passiveDashboards
+        }
+      />,
+    );
+    expect(container.firstChild).toBeNull();
+    const bad = {
+      ...valid,
+      contributes: {
+        reviewProfiles: [],
+        views: [
+          {
+            ...views[4],
+            nodes: [
+              {
+                id: "action",
+                type: "button",
+                label: "Action",
+                commandId: "repo.changes",
+                enabled: true,
+              },
+            ],
+          },
+        ],
+      },
+    } as unknown as ExtensionSummary;
+    expect(deriveContributions(registry([bad])).passiveDashboards).toEqual([]);
+  });
 
   it("partitions exact My Work and repository slots and never mounts the other slot even with mixed host input", () => {
     const work = {

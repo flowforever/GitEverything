@@ -51,12 +51,41 @@ impl AdapterTransportProof{
         self.consent==consent&&self.transport==transport&&!self.instance.is_nil()&&self.transcript!=[0;32]
     }
 }
+/// Affine deadline receipt from an actual concrete OS-owned stream, bound
+/// to the receiver instance, authenticated transcript, consent, native owner
+/// window and transport. No generic Read+Write or caller timeout can mint it.
+pub(in crate::extensions::broker) struct NativePeerDeadline{
+    consent:[u8;32],transport:Uuid,instance:Uuid,transcript:[u8;32],owner_window:Uuid,expires:std::time::Instant,
+}
+#[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64")))]
+pub(in crate::extensions::broker) type NativeDeadlineIo=crate::extensions::broker::linux_companion_identity::NativePacketIo;
+#[cfg(target_os="macos")]
+pub(in crate::extensions::broker) type NativeDeadlineIo=crate::extensions::broker::macos_companion_identity::NativePeerIo;
+#[cfg(windows)]
+pub(in crate::extensions::broker) type NativeDeadlineIo=crate::extensions::broker::windows_companion_identity::NativeWindowsPeerIo;
+fn exact_native_deadline(native:std::time::Instant,requested:std::time::Instant,now:std::time::Instant)->bool{
+    native==requested&&requested>now
+}
 /// Holds a single exact native connection and run. Read errors, bad tag,
 /// foreign context, duplicate/out-of-order frames or truncated reply latch
 /// closed. No automatic retry, reconnect, queue mutation, or grant.
 pub(in crate::extensions::broker) struct AdapterPacketReceiver<T>{
-    wire:Wire<T>,consent:[u8;32],transport:Uuid,instance:Uuid,issued:bool,bootstrapping:bool,bootstrap_done:bool,run:Option<Uuid>,
+    wire:Wire<T>,consent:[u8;32],transport:Uuid,instance:Uuid,issued:bool,deadline_issued:bool,bootstrapping:bool,bootstrap_done:bool,run:Option<Uuid>,
     expected:Vec<ExpectedReply>,pending:Option<PendingReply>,closed:bool,
+}
+#[cfg(any(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64")),target_os="macos",windows))]
+impl AdapterPacketReceiver<NativeDeadlineIo>{
+    /// Only the authenticated receiver owning the native concrete channel may
+    /// issue its one deadline receipt. NativePeerInput's actual OS issuer
+    /// remains uninhabited; no raw socket can invoke this in production.
+    pub(in crate::extensions::broker) fn issue_native_deadline(&mut self,owner_window:Uuid,expires:std::time::Instant)->Result<NativePeerDeadline>{
+        if self.closed||self.wire.closed||self.deadline_issued||self.issued||self.run.is_some()||
+            owner_window.is_nil()||!exact_native_deadline(self.wire.io.absolute_deadline(),expires,std::time::Instant::now()){return Err(Error::Denied)}
+        self.wire.io.verify_current().map_err(|_|Error::Denied)?;
+        if expires<=std::time::Instant::now(){return Err(Error::Timeout)}
+        self.deadline_issued=true;
+        Ok(NativePeerDeadline{consent:self.consent,transport:self.transport,instance:self.instance,transcript:self.wire.t,owner_window,expires})
+    }
 }
 impl<T:Read+Write> AdapterPacketReceiver<T>{
     fn authenticate(input:NativePeerInput<T>,nonce:[u8;32])->Result<Self>{
@@ -66,7 +95,12 @@ impl<T:Read+Write> AdapterPacketReceiver<T>{
         let label=input.consent.iter().map(|b|format!("{b:02x}")).collect::<String>();
         if input.pin.profile.profile_id!=label{return Err(Error::Denied)}
         let wire=authenticate_host(input.io,input.pin,nonce)?;
-        Ok(Self{wire,consent:input.consent,transport:input.transport,instance:Uuid::new_v4(),issued:false,bootstrapping:false,bootstrap_done:false,run:None,expected:Vec::new(),pending:None,closed:false})
+        Ok(Self{wire,consent:input.consent,transport:input.transport,instance:Uuid::new_v4(),issued:false,deadline_issued:false,bootstrapping:false,bootstrap_done:false,run:None,expected:Vec::new(),pending:None,closed:false})
+    }
+    pub(in crate::extensions::broker) fn matches_native_deadline(&self,receipt:&NativePeerDeadline,owner_window:Uuid,expires:std::time::Instant)->bool{
+        self.deadline_issued&&!self.closed&&!self.wire.closed&&receipt.instance==self.instance&&
+            receipt.consent==self.consent&&receipt.transport==self.transport&&receipt.transcript==self.wire.t&&
+            receipt.owner_window==owner_window&&receipt.expires==expires&&expires>std::time::Instant::now()
     }
     pub(in crate::extensions::broker) fn issue_receipt(&mut self)->Result<AdapterTransportProof>{
         if self.closed||self.issued||self.run.is_some(){return Err(Error::Denied)}
@@ -218,6 +252,32 @@ mod tests{
         let receiver=AdapterPacketReceiver::authenticate(input,[0x32;32]).unwrap();(receiver,handle)
     }
     #[test]
+    fn native_adapter_deadline_rejects_shorter_longer_and_expired_native_bound(){
+        let now=std::time::Instant::now();let deadline=now+Duration::from_secs(10);
+        assert!(exact_native_deadline(deadline,deadline,now));
+        assert!(!exact_native_deadline(deadline,deadline-Duration::from_secs(1),now));
+        assert!(!exact_native_deadline(deadline,deadline+Duration::from_secs(1),now));
+        assert!(!exact_native_deadline(deadline,deadline,deadline));
+    }
+    #[test]
+    fn native_adapter_deadline_receipt_binds_exact_instance_owner_transport_and_expiry(){
+        // Test-only receipt shape: no production generic IO mint exists.
+        let consent=[7;32];let transport=Uuid::new_v4();let owner=Uuid::new_v4();
+        let expires=std::time::Instant::now()+Duration::from_secs(30);
+        let (mut first,task)=wire_pair(consent,transport,vec![]);
+        let receipt=NativePeerDeadline{consent,transport,instance:first.instance,transcript:first.wire.t,owner_window:owner,expires};
+        assert!(!first.matches_native_deadline(&receipt,owner,expires));first.deadline_issued=true;
+        assert!(first.matches_native_deadline(&receipt,owner,expires));
+        assert!(!first.matches_native_deadline(&receipt,Uuid::new_v4(),expires));
+        assert!(!first.matches_native_deadline(&receipt,owner,expires+Duration::from_secs(1)));
+        let (mut foreign,foreign_task)=wire_pair(consent,transport,vec![]);foreign.deadline_issued=true;
+        assert!(!foreign.matches_native_deadline(&receipt,owner,expires));
+        let expired=NativePeerDeadline{consent,transport,instance:first.instance,transcript:first.wire.t,owner_window:owner,expires:std::time::Instant::now()};
+        assert!(!first.matches_native_deadline(&expired,owner,expired.expires));
+        first.closed=true;assert!(!first.matches_native_deadline(&receipt,owner,expires));
+        drop(first);drop(foreign);task.join().unwrap();foreign_task.join().unwrap();
+    }
+    #[test]
     fn native_adapter_authenticated_packets_real_loopback_hmac_and_interleaved_reply(){
         let consent=[7;32];let transport=Uuid::new_v4();let run=Uuid::new_v4();let request=Uuid::new_v4();
         let packet=|payload|Packet{consent_sha:consent,transport,run,payload};
@@ -274,6 +334,8 @@ mod tests{
                 _=>{}
             }
             let (mut receiver,peer)=wire_pair(consent,transport,vec![bad,packet(Payload::End{})]);
+            assert!(matches!(receiver.bind_run(run),Err(Error::Denied)));
+            let proof=receiver.issue_receipt().unwrap();assert!(receiver.matches_proof(&proof));
             receiver.bind_run(run).unwrap();receiver.expect_reply(request,&[ReplyKind::Prompt]).unwrap();
             if variant==5{assert!(receiver.receive().unwrap().is_none());}
             assert!(receiver.receive().is_err());

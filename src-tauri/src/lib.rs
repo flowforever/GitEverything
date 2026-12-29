@@ -247,6 +247,10 @@ pub fn run() {
         .manage(extensions::source_ipc::SourcePreviews::default())
         .invoke_handler(tauri::generate_handler![
             extensions::extension_list,
+            extensions::executable_ipc::executable_quarantine_list,
+            extensions::executable_ipc::executable_quarantine_install,
+            extensions::executable_ipc::executable_quarantine_revoke,
+            extensions::executable_ipc::executable_quarantine_request_enable,
             extensions::extension_set_dev_mode,
             extensions::extension_preview_directory,
             extensions::extension_install_directory,
@@ -958,6 +962,7 @@ pub fn run() {
             health::system_health,
             agent::agent_review,
             agent::agent_review_cancel,
+            agent::agent_native_run_control,
             agent::agent_session,
             agent::agent_session_steer,
             agent::agent_session_resolve_approval,

@@ -8,7 +8,7 @@ import { gzipSync } from "node:zlib";
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const SDK = ["index", "source-resolver", "harness-reference", "harness-trust", "harness-release", "pi-rpc-reference", "opencode-v2-reference", "worker-invocation"];
 const DOCS = ["README.md", "HARNESS-ADAPTER-CONFORMANCE.md", "HARNESS-EXCLUSIVE-PI-QUEUE-REFERENCE.md", "HARNESS-LIFECYCLE-REFERENCE.md", "HARNESS-TRUST.md", "OPENCODE-V2-REFERENCE.md", "PI-RPC-REFERENCE.md", "WORKER-INVOCATION.md"];
-const EXAMPLES = ["structured-dashboard", "harness-descriptor"];
+const EXAMPLES = ["structured-dashboard", "harness-descriptor", "passive-workflow-guide"];
 const sha = (bytes, algorithm = "sha256") => createHash(algorithm).update(bytes).digest("hex");
 const require = (condition, reason) => { if (!condition) throw new Error(reason); };
 const data = (value) => Buffer.from(JSON.stringify(value, null, 2) + "\n");

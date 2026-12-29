@@ -72,6 +72,7 @@ export function installPreviewDisposition(
   if (
     !kind ||
     state.harnessDescriptorRegistryAvailable === false ||
+    state.passiveSlotRegistryAvailable === false ||
     (kind === "harness-descriptor" &&
       (state.harnessDescriptorRegistryAvailable !== true ||
         !Array.isArray(state.harnessDescriptors)))
@@ -86,7 +87,12 @@ export function installPreviewDisposition(
     )
   )
     return { kind: "unavailable" };
-  const matches = [...state.plugins, ...descriptors].filter(
+  const passiveConflicts = state.passiveSlotConflicts ?? [];
+  if (
+    !Array.isArray(passiveConflicts) ||
+    passiveConflicts.some((p) => p.passiveSlotSessionOnly !== true || p.enabled !== false || !validExtensionSource(p) || p.id === preview.id)
+  ) return { kind: "unavailable" };
+  const matches = [...state.plugins, ...descriptors, ...passiveConflicts].filter(
     (plugin) => plugin?.id === preview.id,
   );
   if (matches.length === 0) return { kind: "installable" };
@@ -110,6 +116,7 @@ export function installPreviewDisposition(
     declarativeSnapshotIdentity(preview) &&
     installed.publisher === preview.publisher &&
     installed.digest !== preview.digest &&
+    installed.passiveSlotSessionOnly === preview.passiveSlotSessionOnly &&
     strictlyNewer(installed.version, preview.version) &&
     sameUpdateOrigin(installed, preview)
   )

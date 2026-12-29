@@ -13,11 +13,13 @@ These examples are development data, not public marketplace packages.
 
 - `structured-dashboard`: permission-free flat typed table/progress/button ViewModel at Repo and My Work locations. Local table search/sort and explicit closed host routes only; no live data or guest runtime.
 
+- `passive-workflow-guide`: permission-free static checklist at Repository Changes, History and Worktrees; MR Conversation, Changes and Review; and My Work Issues. Install this local folder in a Preview that supports these exact slots. No commands, live data or guest runtime.
+
 ## Packaging the private developer examples
 
 Run `node packages/plugin-sdk/distribution.mjs --out /absolute/new/ge-sdk-dist`
 from the repository root. It produces npm-compatible private tarballs for
-`structured-dashboard` and `harness-descriptor`, plus the developer SDK. The
+`structured-dashboard`, `harness-descriptor` and `passive-workflow-guide`, plus the developer SDK. The
 example package has only `manifest.json`, `README.md` and safe npm metadata;
 `private: true`, no scripts, dependencies, binaries or execution authority.
 

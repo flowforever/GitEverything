@@ -21,6 +21,27 @@ pub(super) struct CuratedHarnessStatus {
     readiness: &'static str,
     grant: &'static str,
     execution_authorized: bool,
+    native_session: NativeSessionAvailability,
+}
+
+/// Presentation only; every operation remains disabled until the actual
+/// signed release profile, current native account/owner and bounded peer
+/// issuer are present. This is not a permit or a renderer command.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct NativeSessionAvailability {
+    state: &'static str,
+    attach: bool,
+    send: bool,
+    cancel: bool,
+    resume: bool,
+    stream: bool,
+}
+impl NativeSessionAvailability {
+    fn unavailable() -> Self {
+        Self { state: "native-authority-unavailable", attach: false, send: false,
+            cancel: false, resume: false, stream: false }
+    }
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -69,6 +90,7 @@ fn status(id: &'static str, provider: &'static str, existing_integration: &'stat
         readiness,
         grant: "unavailable",
         execution_authorized: false,
+        native_session: NativeSessionAvailability::unavailable(),
     }
 }
 
@@ -105,6 +127,7 @@ mod tests {
         assert_eq!(pi["readiness"],"native-selection-unavailable");
         assert_eq!(pi["grant"],"unavailable");
         assert_eq!(pi["executionAuthorized"],false);
+        for row in [status,pi]{assert_eq!(row["nativeSession"],serde_json::json!({"state":"native-authority-unavailable","attach":false,"send":false,"cancel":false,"resume":false,"stream":false}));}
         for id in ["pi","example.pi","giteverything.pi ","GITEVERYTHING.PI"] {
             assert!(matches!(authorize_dispatch(id),Err(Denial::UnknownContribution)));
         }

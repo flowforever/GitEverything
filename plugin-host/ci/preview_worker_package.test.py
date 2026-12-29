@@ -5,6 +5,7 @@ from pathlib import Path
 import struct
 import tempfile
 import unittest
+from unittest.mock import patch
 
 spec = importlib.util.spec_from_file_location("pack", Path(__file__).with_name("preview_worker_package.py"))
 m = importlib.util.module_from_spec(spec)
@@ -32,6 +33,9 @@ class PackageGuards(unittest.TestCase):
         self.assertEqual(len(m.verify_lock(m.ROOT)), 138)
         self.assertEqual(m.file_sha(m.ROOT/"plugin-host/Cargo.lock"), m.LOCK)
         self.assertNotEqual(m.LOCK_PROOF["archiveSha256"], m.LOCK)
+        self.assertEqual(m.INITIAL_LOCK_PROOF["lockSha256"],m.INITIAL_LOCK)
+        self.assertNotEqual(m.INITIAL_LOCK,m.LOCK)
+        self.assertFalse(m.LOCK_PROOF["releaseBuild"]);self.assertFalse(m.LOCK_PROOF["deploymentAuthenticated"])
 
     def test_six_thin_headers_and_fixed_worker_names(self):
         for os_name, arch in m.TARGETS:
@@ -76,6 +80,31 @@ class PackageGuards(unittest.TestCase):
             with self.assertRaises(ValueError):m.regular(link)
             link.unlink();os.link(p,link)
             with self.assertRaises(ValueError):m.regular(p)
+
+    @unittest.skipIf(os.name=="nt","POSIX synthetic Cargo output hardlinks")
+    def test_exact_cargo_source_hardlink_copy_and_negatives(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d).resolve();target="x86_64-unknown-linux-musl"
+            exe=root/"cargo-target"/target/"release/ge-plugin-host";exe.parent.mkdir(parents=True)
+            exe.write_bytes(header("linux","x86_64"));exe.chmod(0o755)
+            alias=exe.parent/"known-cargo-link";os.link(exe,alias)
+            staged=root/"staged";n,h=m.copy_cargo_output(exe,staged,root,target,"linux")
+            self.assertEqual(staged.stat().st_nlink,1);self.assertEqual(n,128);self.assertEqual(h,m.sha(exe.read_bytes()))
+            with self.assertRaises(ValueError):m.copy_cargo_output(exe,staged,root,target,"linux")
+            self.assertTrue(staged.exists())
+            extra=exe.parent/"third";os.link(exe,extra)
+            with self.assertRaises(ValueError):m.copy_cargo_output(exe,root/"bad",root,target,"linux")
+            extra.unlink();actual=os.read;state={"changed":False}
+            def mutate(fd,n):
+                b=actual(fd,n)
+                if b and not state["changed"]:
+                    state["changed"]=True;exe.write_bytes(b"x"*128)
+                return b
+            with patch.object(m.os,"read",side_effect=mutate):
+                with self.assertRaises(ValueError):m.copy_cargo_output(exe,root/"changed",root,target,"linux")
+            self.assertFalse((root/"changed").exists())
+            os.link(staged,root/"stage-alias")
+            with self.assertRaises(ValueError):m.regular(staged)
 
     def test_exact_preview_identity_rejects_stable_or_foreign_source(self):
         config={"identifier":m.ID,"productName":m.NAME,"mainBinaryName":m.BIN,"version":"3.32.1",

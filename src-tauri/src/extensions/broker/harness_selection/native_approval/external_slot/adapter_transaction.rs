@@ -13,13 +13,14 @@ use std::time::{Duration,Instant,SystemTime};
 use uuid::Uuid;
 use tauri::WebviewWindow;
 use tauri_plugin_dialog::{DialogExt,MessageDialogButtons,MessageDialogKind};
-use super::super::super::host_context::verify_adapter_operation_window;
+use super::super::super::host_context::{verify_adapter_operation_window,with_adapter_operation_window};
 mod provider_ingress;
 mod session;
+mod session_manager;
 use session::{OwnerKey,OwnedSessions,Candidate};
 use provider_ingress::{ProviderIngress,ReplyKind,BootstrapVerifier,AssistantMetadata};
 use crate::extensions::broker::harness_process::{AdapterPacketReceiver,AdapterPacket,AdapterPacketReplyKind,AdapterTransportProof};
-use std::{collections::{HashSet,VecDeque},io::{Read,Write},sync::{Arc,Mutex}};
+use std::{collections::{HashSet,VecDeque},io::{Read,Write},sync::{Arc,Mutex,OnceLock,atomic::{AtomicBool,Ordering}}};
 
 const PI_VERSION:&str="1.12.0";
 const OPENCODE_VERSION:&str="2.3.2";
@@ -69,8 +70,8 @@ impl Capabilities{
 }
 fn sha(data:&[u8])->[u8;32]{digest(&SHA256,data).as_ref().try_into().expect("SHA256")}
 fn bounded_text(value:&str,max:usize)->bool{!value.is_empty()&&value.len()<=max&&!value.contains('\0')}
-fn display_safe_prompt(value:&str)->bool{bounded_text(value,4096)&&value.chars().all(|c|(!c.is_control()||matches!(c,'\n'|'\t'))&&
-    !matches!(c,'\u{061c}'|'\u{200e}'|'\u{200f}'|'\u{202a}'..='\u{202e}'|'\u{2066}'..='\u{2069}'))}
+fn display_safe_prompt(value:&str)->bool{bounded_text(value,4096)&&value.chars().all(|c|matches!(c,'\n'|'\t')||(
+    !c.is_control()&&!c.escape_debug().to_string().starts_with("\\u{")&&!matches!(c,'\u{00ad}'|'\u{061c}'|'\u{180e}'|'\u{200b}'..='\u{200f}'|'\u{202a}'..='\u{202e}'|'\u{2060}'..='\u{206f}'|'\u{feff}'|'\u{fff9}'..='\u{fffb}'|'\u{e0001}'|'\u{e0020}'..='\u{e007f}')))}
 fn safe_session(value:&str,protocol:Protocol)->bool{
     match protocol{
         Protocol::Pi1120=>Uuid::parse_str(value).is_ok_and(|id|!id.is_nil()&&id.to_string()==value),
@@ -112,6 +113,24 @@ struct NativeActionDecision{_nonce:Uuid}
 #[derive(Clone,Copy,PartialEq,Eq)]
 struct ActionId{owner:Uuid,nonce:Uuid}
 struct PendingAction{id:ActionId,binding:Binding,action:Action,expires:Instant,accepted:bool}
+/// A separate physical dialog lease is retained by the actual OS callback.
+/// Expiry, logical cancellation, window retirement or dropping the slot
+/// cannot release it; an old callback cannot approve or clear a successor.
+/// All external session actors share this physical slot.
+#[derive(Default)]
+struct NativeDialogGate(AtomicBool);
+impl NativeDialogGate{
+    fn global()->Arc<Self>{
+        static GATE:OnceLock<Arc<NativeDialogGate>>=OnceLock::new();
+        Arc::clone(GATE.get_or_init(||Arc::new(Self::default())))
+    }
+    fn acquire(self:&Arc<Self>)->Result<NativeDialogLease>{
+        self.0.compare_exchange(false,true,Ordering::AcqRel,Ordering::Acquire).map_err(|_|AdapterError::State)?;
+        Ok(NativeDialogLease(Arc::clone(self)))
+    }
+}
+struct NativeDialogLease(Arc<NativeDialogGate>);
+impl Drop for NativeDialogLease{fn drop(&mut self){self.0.0.store(false,Ordering::Release);}}
 struct NativeActionSlot{owner:Uuid,pending:Mutex<Option<PendingAction>>}
 impl NativeActionSlot{
     fn new()->Self{Self{owner:new_id(),pending:Mutex::new(None)}}
@@ -124,11 +143,12 @@ impl NativeActionSlot{
     }
     fn request(self:&Arc<Self>,window:&WebviewWindow,window_generation:Uuid,binding:&Binding,action:Action,text:String)->Result<ActionId>{
         if !verify_adapter_operation_window(window,window_generation,true)||!bounded_text(&text,8192){return Err(AdapterError::Denied)}
+        let held=NativeDialogGate::global().acquire()?;
         let id=self.reserve(binding,action,Instant::now())?;
         let weak=Arc::downgrade(self);
         window.dialog().message(text).title("Confirm local Harness operation").kind(MessageDialogKind::Warning)
             .buttons(MessageDialogButtons::OkCancelCustom("Allow once".into(),"Cancel".into())).parent(window)
-            .show(move|accepted|{if let Some(slot)=weak.upgrade(){let _=slot.decision(id,accepted,Instant::now());}});
+            .show(move|accepted|{let _held=held;if let Some(slot)=weak.upgrade(){let _=slot.decision(id,accepted,Instant::now());}});
         Ok(id)
     }
     fn decision(&self,id:ActionId,accepted:bool,now:Instant)->Result<()>{
@@ -388,15 +408,39 @@ impl ExternalConsent{
         if !binding.valid(){return Err(AdapterError::Denied)} Ok((binding,caps))
     }
     fn revalidate_for_adapter(&mut self,current:&NativeContext,store:&Store,query:&DescriptorQuery<'_>,artifacts:&Artifacts<'_>,now:Instant,wall:SystemTime)->Result<()>{
+        self.with_current_adapter(current,store,query,artifacts,now,wall,||())
+    }
+    fn with_current_adapter<T>(&mut self,current:&NativeContext,store:&Store,query:&DescriptorQuery<'_>,artifacts:&Artifacts<'_>,now:Instant,wall:SystemTime,action:impl FnOnce()->T)->Result<T>{
         if &self.context!=current{return Err(AdapterError::Stale)}
         let catalog=TrustedCatalog::current_for(self.context.scope.provider,self.proof.observation.app_release()).map_err(|_|AdapterError::Denied)?;
         store.with_current_harness_descriptor(query,|observation|Ok((||{
             check(&mut self._lease,&self.context,&self.proof,now,wall).map_err(|_|AdapterError::Denied)?;
             let fresh=catalog.verify(self._lease.selected.id,&self.context.scope,self._lease.selected.sha,observation,artifacts,wall)
                 .map_err(|_|AdapterError::Denied)?;
-            if !self.proof.revalidates(&fresh){return Err(AdapterError::Stale)} Ok(())
+            if !self.proof.revalidates(&fresh){return Err(AdapterError::Stale)}
+            let current_wall=SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_err(|_|AdapterError::Expired)?.as_secs();
+            if Instant::now()>=self._lease.expires||current_wall<self.proof.valid_from||current_wall>=self.proof.valid_until{return Err(AdapterError::Expired)}
+            Ok(action())
         })())).map_err(|_|AdapterError::Denied)?
     }
+    /// Same order as native quarantine mutation: owner/window lock FIRST,
+    /// then the existing exact descriptor/epoch Store locks. The callback
+    /// only claims a bounded in-memory request/projection; it cannot perform
+    /// provider I/O, native dialogs or await. The existing signed/held-file
+    /// verification is bounded and performed under the Store fence. Release
+    /// all locks before actual transport I/O. This claim is the dispatch
+    /// linearization point, not a promise that the provider completes.
+    fn claim_current<T>(&mut self,window:&WebviewWindow,current:&NativeContext,store:&Store,query:&DescriptorQuery<'_>,artifacts:&Artifacts<'_>,expires:Instant,action:impl FnOnce()->T)->Result<T>{
+        let expected=self.context.window_generation;
+        with_adapter_operation_window(window,expected,||{
+            let now=Instant::now();if expires<=now{return Err(AdapterError::Expired)}
+            self.with_current_adapter(current,store,query,artifacts,now,SystemTime::now(),||{
+                if expires<=Instant::now(){return Err(AdapterError::Expired)}
+                Ok(action())
+            })?
+        }).ok_or(AdapterError::Stale)?
+    }
+
 }
 /// An affine native decision for a previously observed owner-bound session.
 struct ResumeIntent{candidate:Candidate,source_transport:Uuid,expires:Instant}
@@ -567,38 +611,41 @@ impl NativeAdapterTransaction{
         self.revalidate(current,store,query,artifacts)?;
         let command=self.machine.readback(run)?;self.register_ingress_command(&command)?;Ok(command)
     }
-    fn attach_authenticated<T:Read+Write>(mut consent:ExternalConsent,bridge:&mut AdapterPacketReceiver<T>,transport:Uuid,provider_session:String,
+    fn attach_authenticated<T:Read+Write>(window:&WebviewWindow,mut consent:ExternalConsent,bridge:&mut AdapterPacketReceiver<T>,transport:Uuid,provider_session:String,
         expires:Instant,current:&NativeContext,store:&Store,query:&DescriptorQuery<'_>,artifacts:&Artifacts<'_>)->Result<Self>{
         let now=Instant::now();consent.revalidate_for_adapter(current,store,query,artifacts,now,SystemTime::now())?;
         if expires<=now||expires.saturating_duration_since(now)>Duration::from_secs(600){return Err(AdapterError::Expired)}
         let (binding,_)=consent.adapter_binding(transport,provider_session)?;
         let proof=bridge.issue_receipt().map_err(|_|AdapterError::Denied)?;
         if !proof.matches_binding(binding.consent,binding.transport){return Err(AdapterError::Denied)}
-        let initial=Self::bootstrap_authenticated(&mut consent,&binding,&proof,bridge,expires,current,store,query,artifacts)?;
+        let initial=Self::bootstrap_authenticated(window,&mut consent,&binding,&proof,bridge,expires,current,store,query,artifacts)?;
         Self::bind(consent,TransportReceipt{binding,initial,expires,proof},current,store,query,artifacts)
     }
     /// The initial state is actual correlated provider readback on this
     /// authenticated native transport, never a caller-supplied idle flag.
-    fn bootstrap_authenticated<T:Read+Write>(consent:&mut ExternalConsent,binding:&Binding,proof:&AdapterTransportProof,
+    fn bootstrap_authenticated<T:Read+Write>(window:&WebviewWindow,consent:&mut ExternalConsent,binding:&Binding,proof:&AdapterTransportProof,
         bridge:&mut AdapterPacketReceiver<T>,expires:Instant,current:&NativeContext,store:&Store,query:&DescriptorQuery<'_>,artifacts:&Artifacts<'_>)->Result<InitialState>{
         let directory=consent._lease.selected.checkout.checkout.path().to_str().ok_or(AdapterError::Denied)?.to_owned();
-        let mut check=||{
+        let expected_window=consent.context.window_generation;
+        let check=|consent:&mut ExternalConsent|{
+            if !verify_adapter_operation_window(window,expected_window,false){return Err(AdapterError::Stale)}
             if expires<=Instant::now(){return Err(AdapterError::Expired)}
             consent.revalidate_for_adapter(current,store,query,artifacts,Instant::now(),SystemTime::now())
         };
-        check()?;if !bridge.matches_proof(proof){return Err(AdapterError::Denied)}
+        check(consent)?;if !bridge.matches_proof(proof){return Err(AdapterError::Denied)}
         let bootstrap_run=new_id();bridge.bind_bootstrap(bootstrap_run).map_err(|_|AdapterError::Denied)?;
         let mut verifier=BootstrapVerifier::new(binding.protocol,binding.provider_session.clone(),directory)?;
-        let send=|bridge:&mut AdapterPacketReceiver<T>,request:Uuid,kind:OutboundKind,method:Option<&'static str>,path:Option<String>,body:Vec<u8>|{
-            bridge.send_approved(ApprovedProviderRequest(OutboundParts{consent:binding.consent,transport:binding.transport,run:bootstrap_run,request,kind,method,path,body})).map_err(|_|AdapterError::Closed)
+        let send=|consent:&mut ExternalConsent,bridge:&mut AdapterPacketReceiver<T>,request:Uuid,kind:OutboundKind,method:Option<&'static str>,path:Option<String>,body:Vec<u8>|{
+            let approved=consent.claim_current(window,current,store,query,artifacts,expires,||ApprovedProviderRequest(OutboundParts{consent:binding.consent,transport:binding.transport,run:bootstrap_run,request,kind,method,path,body}))?;
+            bridge.send_approved(approved).map_err(|_|AdapterError::Closed)
         };
         const MAX_BOOTSTRAP_PACKETS:usize=64;
         match binding.protocol{
             Protocol::Pi1120=>{
                 let request=new_id();let WireRequest::PiJsonLine(body)=pi_rpc(request,"get_state",None)? else{return Err(AdapterError::Protocol)};
-                check()?;send(bridge,request,OutboundKind::PiState,None,None,body)?;
+                check(consent)?;send(consent,bridge,request,OutboundKind::PiState,None,None,body)?;
                 for _ in 0..MAX_BOOTSTRAP_PACKETS{
-                    check()?;match bridge.receive().map_err(|_|AdapterError::Closed)?{
+                    check(consent)?;match bridge.receive().map_err(|_|AdapterError::Closed)?{
                         Some(AdapterPacket::Stream(raw))=>verifier.stream(&raw,Some(request))?,
                         _=>return Err(AdapterError::Protocol)
                     }
@@ -609,9 +656,9 @@ impl NativeAdapterTransaction{
                 // All text, inbox, execution and tool events are subscribed.
                 // Unsupported tool events cannot be hidden from terminal evidence.
                 const SSE_PATH:&str="/api/event?types=session.inbox.enqueued&types=session.inbox.delivered&types=session.execution.started&types=session.execution.succeeded&types=session.execution.failed&types=session.execution.interrupted&types=session.text.started&types=session.text.ended&types=session.tool.input.started&types=session.tool.called&types=session.tool.success&types=session.tool.failed&types=session.text.delta";
-                check()?;send(bridge,new_id(),OutboundKind::OpenCodeSubscribe,Some("GET"),Some(SSE_PATH.into()),Vec::new())?;
+                check(consent)?;send(consent,bridge,new_id(),OutboundKind::OpenCodeSubscribe,Some("GET"),Some(SSE_PATH.into()),Vec::new())?;
                 for _ in 0..MAX_BOOTSTRAP_PACKETS{
-                    check()?;match bridge.receive().map_err(|_|AdapterError::Closed)?{
+                    check(consent)?;match bridge.receive().map_err(|_|AdapterError::Closed)?{
                         Some(AdapterPacket::Stream(raw))=>verifier.stream(&raw,None)?,
                         _=>return Err(AdapterError::Protocol)
                     }
@@ -623,10 +670,10 @@ impl NativeAdapterTransaction{
                     (OutboundKind::OpenCodeActive,AdapterPacketReplyKind::Active,ReplyKind::Active,"/api/session/active".into()),
                     (OutboundKind::OpenCodeInbox,AdapterPacketReplyKind::Inbox,ReplyKind::Inbox,oc_path(&binding.provider_session,"/inbox")?),
                 ]{
-                    let request=new_id();check()?;send(bridge,request,kind,Some("GET"),Some(path),Vec::new())?;
+                    let request=new_id();check(consent)?;send(consent,bridge,request,kind,Some("GET"),Some(path),Vec::new())?;
                     let mut received=false;
                     for _ in 0..MAX_BOOTSTRAP_PACKETS{
-                        check()?;match bridge.receive().map_err(|_|AdapterError::Closed)?{
+                        check(consent)?;match bridge.receive().map_err(|_|AdapterError::Closed)?{
                             Some(AdapterPacket::Reply{request:actual,kind,status,bytes})=>{
                                 if actual!=request||kind!=expected{return Err(AdapterError::Protocol)}
                                 verifier.reply(reply,status,&bytes)?;received=true;break
@@ -640,10 +687,10 @@ impl NativeAdapterTransaction{
                 }
             },
         }
-        check()?;let initial=verifier.finish()?;
+        check(consent)?;let initial=verifier.finish()?;
         bridge.finish_bootstrap(bootstrap_run).map_err(|_|AdapterError::Denied)?;Ok(initial)
     }
-    async fn dispatch_authenticated<T:Read+Write>(&mut self,current:&NativeContext,store:&Store,query:&DescriptorQuery<'_>,artifacts:&Artifacts<'_>,
+    async fn dispatch_authenticated<T:Read+Write>(&mut self,window:&WebviewWindow,current:&NativeContext,store:&Store,query:&DescriptorQuery<'_>,artifacts:&Artifacts<'_>,
         bridge:&mut AdapterPacketReceiver<T>,run:Uuid,command:Command)->Result<()>{
         self.revalidate(current,store,query,artifacts)?;
         if !bridge.matches_proof(&self.transport.proof){return Err(AdapterError::Stale)}
@@ -686,13 +733,14 @@ impl NativeAdapterTransaction{
             self.pending_bridge.push_back(ApprovedProviderRequest(OutboundParts{consent:self.machine.binding.consent,transport:self.machine.binding.transport,
                 run,request,kind,method,path,body}));
         }
-        self.dispatched.insert(request);self.send_next(bridge)
+        self.dispatched.insert(request);self.send_next(window,current,store,query,artifacts,bridge)
     }
-    fn send_next<T:Read+Write>(&mut self,bridge:&mut AdapterPacketReceiver<T>)->Result<()>{
-        let Some(request)=self.pending_bridge.pop_front() else{return Ok(())};
+    fn send_next<T:Read+Write>(&mut self,window:&WebviewWindow,current:&NativeContext,store:&Store,query:&DescriptorQuery<'_>,artifacts:&Artifacts<'_>,bridge:&mut AdapterPacketReceiver<T>)->Result<()>{
+        let pending=&mut self.pending_bridge;
+        let Some(request)=self.consent.claim_current(window,current,store,query,artifacts,self.transport.expires,||pending.pop_front())? else{return Ok(())};
         if bridge.send_approved(request).is_err(){self.pending_bridge.clear();self.machine.retire();return Err(AdapterError::Closed)} Ok(())
     }
-    fn receive_authenticated<T:Read+Write>(&mut self,current:&NativeContext,store:&Store,query:&DescriptorQuery<'_>,artifacts:&Artifacts<'_>,
+    fn receive_authenticated<T:Read+Write>(&mut self,window:&WebviewWindow,current:&NativeContext,store:&Store,query:&DescriptorQuery<'_>,artifacts:&Artifacts<'_>,
         bridge:&mut AdapterPacketReceiver<T>,run:Uuid)->Result<()>{
         self.revalidate(current,store,query,artifacts)?;
         if matches!(&self.machine.phase,Phase::Taken|Phase::Retired){return Err(AdapterError::Closed)}
@@ -708,7 +756,7 @@ impl NativeAdapterTransaction{
                 self.accept_provider_reply(current,store,query,artifacts,kind,request,status,&bytes)?;
                 // Readback legs are sent only after the previous actual reply
                 // was parsed and the current signed/native authority checked.
-                self.revalidate(current,store,query,artifacts)?;self.send_next(bridge)
+                self.revalidate(current,store,query,artifacts)?;self.send_next(window,current,store,query,artifacts,bridge)
             },
             Ok(None)=>Ok(()), // authenticated partial HTTP reply, never terminal
             Ok(Some(AdapterPacket::End))|Err(_)=>{self.disconnect();Err(AdapterError::Closed)}
@@ -823,6 +871,32 @@ impl ExternalConsent{
 
 #[cfg(test)]
 mod tests{
+    #[test]
+    fn native_external_physical_dialog_lease_survives_logical_close_expiry_and_old_callback(){
+        let gate=Arc::new(NativeDialogGate::default());
+        let first=gate.acquire().unwrap();
+        let now=Instant::now();let binding=Binding{consent:[1;32],transport:new_id(),provider_session:new_id().to_string(),protocol:Protocol::Pi1120};
+        let slot=NativeActionSlot::new();let action=Action::Prompt(sha(b"exact"));
+        let old=slot.reserve(&binding,action,now).unwrap();
+        slot.close();assert!(gate.acquire().is_err());
+        assert_eq!(slot.decision(old,true,now),Err(AdapterError::Stale));
+        drop(first);let next_lease=gate.acquire().unwrap();
+        let next=slot.reserve(&binding,action,now).unwrap();
+        assert_eq!(slot.decision(next,true,now+Duration::from_secs(121)),Err(AdapterError::Expired));
+        assert!(gate.acquire().is_err());
+        drop(next_lease);let final_lease=gate.acquire().unwrap();
+        let latest=slot.reserve(&binding,action,now).unwrap();
+        assert_eq!(slot.decision(next,false,now),Err(AdapterError::Stale));
+        assert!(gate.acquire().is_err());
+        assert_eq!(slot.decision(latest,false,now),Err(AdapterError::Denied));
+        drop(final_lease);assert!(gate.acquire().is_ok());
+    }
+    #[test]
+    fn native_external_prompt_rejects_invisible_format_and_bidi(){
+        assert!(display_safe_prompt("ordinary 目录\nline\tend"));
+        for bad in ["hidden\u{200b}text","hidden\u{202e}text","hidden\u{0600}text","hidden\u{feff}text","hidden\rtext"]{assert!(!display_safe_prompt(bad));}
+    }
+
     use super::*;
     fn fixture(protocol:Protocol)->(Binding,Machine,Instant){
         let b=Binding{consent:[7;32],transport:new_id(),provider_session:match protocol{

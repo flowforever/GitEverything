@@ -1,3 +1,22 @@
+export const PASSIVE_VIEW_LOCATIONS = [
+  "repo.changes",
+  "repo.history",
+  "repo.worktrees",
+  "mr.conversation",
+  "mr.diff",
+  "mr.review",
+  "myWork.issues",
+] as const;
+export type PassiveViewLocation = (typeof PASSIVE_VIEW_LOCATIONS)[number];
+export function passiveViewLocation(
+  value: unknown,
+): value is PassiveViewLocation {
+  return (
+    typeof value === "string" &&
+    (PASSIVE_VIEW_LOCATIONS as readonly string[]).includes(value)
+  );
+}
+
 import type { StructuredView, ViewNode, ViewRoute } from "./api";
 
 export type RepoViewRoute = "repo.changes" | "repo.history" | "repo.worktrees";
@@ -59,6 +78,58 @@ function shape(
       ),
   );
 }
+/** Passive slots repeat the exact bounded shape before mounting.
+ * Only package-provided text/table/progress are accepted; no host action.
+ */
+export function validPassiveView(
+  value: unknown,
+): value is import("./api").ExtensionView {
+  if (
+    !shape(
+      value,
+      ["id", "title", "location", "kind"],
+      ["description", "nodes", "sections"],
+    ) ||
+    !passiveViewLocation(value.location)
+  )
+    return false;
+  if (value.kind === "structured")
+    return (
+      validStructuredView(value) &&
+      value.nodes.every((node) => node.type !== "button")
+    );
+  return (
+    value.kind === "dashboard" &&
+    shape(
+      value,
+      ["id", "title", "location", "kind", "sections"],
+      ["description"],
+    ) &&
+    id(value.id) &&
+    text(value.title, 120) &&
+    (!Object.hasOwn(value, "description") ||
+      value.description === "" ||
+      text(value.description, 512)) &&
+    Array.isArray(value.sections) &&
+    value.sections.length > 0 &&
+    value.sections.length <= 8 &&
+    value.sections.every(
+      (section) =>
+        shape(section, ["title", "items"]) &&
+        text(section.title, 120) &&
+        Array.isArray(section.items) &&
+        section.items.length > 0 &&
+        section.items.length <= 16 &&
+        section.items.every(
+          (item) =>
+            shape(item, ["label", "value"]) &&
+            text(item.label, 120) &&
+            text(item.value, 512),
+        ),
+    )
+  );
+}
+
 function unique(
   items: unknown[],
   check: (value: unknown) => value is { id: string },
@@ -85,7 +156,9 @@ export function validStructuredView(value: unknown): value is StructuredView {
     !id(value.id) ||
     !text(value.title, 120) ||
     value.kind !== "structured" ||
-    (value.location !== "repo.tab" && value.location !== "myWork.queue") ||
+    (value.location !== "repo.tab" &&
+      value.location !== "myWork.queue" &&
+      !passiveViewLocation(value.location)) ||
     (Object.hasOwn(value, "description") &&
       value.description !== "" &&
       !text(value.description, 512)) ||
@@ -120,7 +193,7 @@ export function validStructuredView(value: unknown): value is StructuredView {
           typeof node.enabled === "boolean" &&
           (value.location === "repo.tab"
             ? repoRoute(node.commandId)
-            : workRoute(node.commandId))
+            : value.location === "myWork.queue" && workRoute(node.commandId))
         );
       case "table": {
         if (!shape(node, ["id", "type", "label", "columns", "rows"]))

@@ -21,11 +21,33 @@ function parseStatus(row: unknown, provider: "opencode" | "pi") {
     "executionAuthorized",
   ];
   if (
-    Object.keys(row).length !== fields.length ||
+    (Object.keys(row).length !== fields.length &&
+      Object.keys(row).length !== fields.length + 1) ||
     !fields.every((key) => Object.hasOwn(row, key))
   )
     return null;
   const status = row as Record<string, unknown>;
+  const nativeSession = status.nativeSession;
+  // Existing Preview hosts have the seven-field status. A new host may
+  // add only this exact closed lifecycle status, never an active grant.
+  if (Object.keys(row).length === fields.length + 1) {
+    if (
+      !Object.hasOwn(status, "nativeSession") ||
+      nativeSession === null ||
+      typeof nativeSession !== "object" ||
+      Array.isArray(nativeSession)
+    )
+      return null;
+    const value = nativeSession as Record<string, unknown>;
+    if (
+      Object.keys(value).length !== 6 ||
+      value.state !== "native-authority-unavailable" ||
+      !["attach", "send", "cancel", "resume", "stream"].every(
+        (key) => Object.hasOwn(value, key) && value[key] === false,
+      )
+    )
+      return null;
+  }
   if (
     status.id !== `giteverything.${provider}` ||
     status.provider !== provider ||
@@ -39,7 +61,12 @@ function parseStatus(row: unknown, provider: "opencode" | "pi") {
   )
     return null;
   // A constant presentation-only result, not the raw transport object.
-  return { readiness: status.readiness } as const;
+  return {
+    readiness: status.readiness,
+    ...(nativeSession === undefined
+      ? {}
+      : { nativeSessionUnavailable: true as const }),
+  } as const;
 }
 
 // Older preview hosts returned one OpenCode row. Accept only that exact
@@ -112,6 +139,13 @@ export function CuratedHarnessPanel({
               "Existing OpenCode integration remains available from AI settings when configured.",
             )}
           </p>
+          {opencode?.nativeSessionUnavailable && (
+            <p className="text-xs text-muted-foreground">
+              {t(
+                "Native account, signed provider profile and authenticated bounded peer are required before session operations can be enabled.",
+              )}
+            </p>
+          )}
           {previewObservation && opencode && <OpenCodeObservationPanel />}
         </div>
         {onOpenAiSettings && (
@@ -151,6 +185,13 @@ export function CuratedHarnessPanel({
               "Pi Agent has no built-in execution route. Preparing a local context does not connect a provider or authorize a run.",
             )}
           </p>
+          {pi.nativeSessionUnavailable && (
+            <p className="text-xs text-muted-foreground">
+              {t(
+                "Native account, signed provider profile and authenticated bounded peer are required before session operations can be enabled.",
+              )}
+            </p>
+          )}
           {previewObservation && <PiObservationPanel />}
         </div>
       )}

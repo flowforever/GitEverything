@@ -1,10 +1,7 @@
-import type {
-  ExtensionSummary,
-  StructuredView,
-} from "@/features/extensions/api";
+import type { ExtensionSummary } from "@/features/extensions/api";
 
 export function structuredPlugin(
-  location: StructuredView["location"] = "repo.tab",
+  location: "repo.tab" | "myWork.queue" = "repo.tab",
 ): ExtensionSummary {
   return {
     id: "fixture.structured",

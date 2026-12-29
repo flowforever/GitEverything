@@ -42,17 +42,17 @@ cost are available as bounded evidence; exact original external session
 control, real provider account identity, subagent usage and ordered external
 event recovery remain unverified.
 
-Cancellation and steering through the optional observation route are **disabled**.
-The existing native cancel command accepts a reusable request/session ID and can
-seed a cancellation tombstone consumed by a following turn. Native steering
-accepts a provider turn ID, not a Core-owned generation handle. A renderer-only
-approval cannot establish atomic native run authority. Do not re-enable either
-control until a native registry mints an opaque run handle, binds it to the
-verified checkout and Core generation at registration, checks it atomically at
-control dispatch, and removes only its own registration. Existing user-initiated
-legacy controls remain unchanged. The native return still supplies cancellation
-completion evidence to the passive observer. Unsupported queue/follow-up/start
-or external session-open capabilities remain unavailable through this route.
+Optional cancellation and Codex active-turn steering use a separate native channel
+only after an actual user-started CLI process or exact provider in-progress turn.
+Core mints an opaque generation handle scoped to the current packaged Preview
+owner, checkout/common/per-worktree Git identity, registration, and provider turn.
+A host-native explicit confirmation is required for each operation; the renderer
+cannot grant this authority. Stale, duplicate or retired registrations cannot
+signal their successor. Cancellation is only a signal receipt; the original
+native return proves completion. Steering is acknowledged only by the same live
+Codex turn; uncertain replies block retries. Existing explicit legacy controls
+remain separate. Unsupported queue/start/external session authority remains
+unavailable. This is not a production extension or external provider grant.
 
 `src/test/agent-harness-native-route.test.ts` exercises the actual frontend
 Review/Session call path at the mocked native IPC boundary. It is not actual

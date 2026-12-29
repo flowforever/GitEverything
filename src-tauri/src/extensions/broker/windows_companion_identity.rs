@@ -4,6 +4,8 @@
 //! NOT prove a transferred pipe handle's per-message sender or the exact
 //! process's loaded PE section. No production endpoint/admission/launch.
 #![cfg(windows)]
+mod overlapped_io;
+pub(in crate::extensions::broker) use overlapped_io::NativeWindowsPeerIo;
 use super::git_identity::{ExactDirectory,check_handle_path};
 use ring::digest;
 use std::{ffi::{c_void,OsString},fs::{self,File,OpenOptions},io::{Read,Seek,SeekFrom},

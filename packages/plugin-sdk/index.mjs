@@ -135,7 +135,7 @@ export function validateManifestText(source, options) {
   }
   const routeAllowed=(location,command)=>location==="repo.tab"
     ? ["repo.changes","repo.history","repo.worktrees"].includes(command)
-    : ["myWork.mine","myWork.mentioned","myWork.watched","myWork.issues","myWork.todos"].includes(command);
+    : location==="myWork.queue" && ["myWork.mine","myWork.mentioned","myWork.watched","myWork.issues","myWork.todos"].includes(command);
   function uniqueNodeIds(items,path){
     const seen=new Set();
     for(const item of items){
