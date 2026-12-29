@@ -1,0 +1,255 @@
+{
+  "schemaVersion": 1,
+  "base": {
+    "sha": "e532c429af8a1e6adc6c31216496d31a6fec4046",
+    "tree": "849e465a610ec48d012249b3393ef8ae3f9ee1bb"
+  },
+  "producer": {
+    "sha": "9ca5fabdc1c7eccdfd8dbb3d8ca317980371f4ab",
+    "tree": "849e465a610ec48d012249b3393ef8ae3f9ee1bb",
+    "parents": [
+      "e8bbc5c983421d96f52da8076fc903ea77e4402c",
+      "e532c429af8a1e6adc6c31216496d31a6fec4046"
+    ]
+  },
+  "prior": {
+    "sha": "4aa3e299fc66c97345996c164e3da76a0cc40117",
+    "tree": "f292d36e23099bfc25007fca5b29c3379046e66e",
+    "parents": [
+      "16aea77a1ead74a9f55185d0f51626430755fcf2"
+    ],
+    "files": {
+      "scripts/app008-native-driver.mjs": [
+        "100644",
+        "3bf70b7cd3f22675f1c65556640514baaf205464"
+      ],
+      "scripts/app008-native-driver.test.mjs": [
+        "100644",
+        "71fa209b51e5866b1b0839b0b54948ababbb6345"
+      ],
+      "scripts/e2e-native-app-global.mjs": [
+        "100644",
+        "fae1395e96a7131d7ce7bcbe0a82ef2a56c96934"
+      ],
+      "scripts/e2e-native-app-preferences.mjs": [
+        "100644",
+        "536a31d2c6344fc2f2adad21df56e75b82d64b58"
+      ],
+      "scripts/e2e-native-build-shadow-launch.py": [
+        "100644",
+        "06bf305a1a2b7e6a10ebca88e07befe5b38c6a69"
+      ],
+      "scripts/e2e-native-click.mjs": [
+        "100644",
+        "71aa48bc477a44d4a7c47c688e45e3be5286b1eb"
+      ],
+      "scripts/e2e-native-current-app006-repo-session.mjs": [
+        "100644",
+        "0e995e72642f19028c8b8880f1af51d58ef5e2c8"
+      ],
+      "scripts/e2e-native-current-app008-session.mjs": [
+        "100644",
+        "813fb97a7cace208b93e9f5ca19f5d8f6cb8f147"
+      ],
+      "scripts/e2e-native-display-ready.py": [
+        "100644",
+        "fde121a799f1c790d0e9174895ef9e7f2b2f0ce4"
+      ],
+      "scripts/e2e-native-linux-display.sh": [
+        "100644",
+        "a4d390bda4e5d10022b79691066d67a66d817280"
+      ],
+      "scripts/e2e-native-network-namespace.py": [
+        "100644",
+        "6d868451ce7eafab6ef7a3a9c0ee13ae1f92c139"
+      ],
+      "scripts/e2e-native-profile-restart.mjs": [
+        "100644",
+        "531fcc0eb3e0f5d9064bb2832eda4a3a32126600"
+      ],
+      "scripts/e2e-source-identity.mjs": [
+        "100644",
+        "baad4d11699020b68e5cd7305bd50229062b5730"
+      ],
+      "scripts/current-native-forward-namespace.test.py": [
+        "100644",
+        "a02b0ce9387c8c2c67d3537f2c4149267cd7a0c0"
+      ],
+      "scripts/e2e-current-native-forward.sh": [
+        "100755",
+        "0f105b2a4920f1ee1ec8af4a159c606d20cb7e41"
+      ]
+    }
+  },
+  "changedPaths": [
+    "scripts/app008-native-driver-pure.test.mjs",
+    "scripts/app008-native-driver.mjs",
+    "scripts/app008-native-driver.test.mjs",
+    "scripts/current-native-forward-namespace.test.py",
+    "scripts/e2e-current-native-forward-source.test.py",
+    "scripts/e2e-current-native-forward.sh",
+    "scripts/e2e-current-native-normal-forward-proof.py",
+    "scripts/e2e-current-native-normal-forward-proof.test.py",
+    "scripts/e2e-current-native-normal-retained.py",
+    "scripts/e2e-current-native-normal-retained.test.py",
+    "scripts/e2e-current-native-normal-runtime-setup.py",
+    "scripts/e2e-current-native-normal-runtime-setup.test.py",
+    "scripts/e2e-native-app-global.mjs",
+    "scripts/e2e-native-app-preferences.mjs",
+    "scripts/e2e-native-build-shadow-launch.py",
+    "scripts/e2e-native-current-app006-repo-session.mjs",
+    "scripts/e2e-native-current-app008-session.mjs",
+    "scripts/e2e-native-display-ready.py",
+    "scripts/e2e-native-linux-display.sh",
+    "scripts/e2e-native-network-namespace.py",
+    "scripts/e2e-native-profile-restart.mjs",
+    "scripts/e2e-source-identity.mjs",
+    "test/e2e/current-native-normal-runtime-dpkg-roster.txt"
+  ],
+  "files": {
+    "scripts/app008-native-driver.mjs": {
+      "mode": "100644",
+      "sha256": "5a6b1cb7072192ea6cc143400e96effd0ac6c8fa266e3226955cc8a9674f5812",
+      "blob": "9e163c4cd843ce5aa8726828e2118912415362a3",
+      "size": 20753
+    },
+    "scripts/app008-native-driver.test.mjs": {
+      "mode": "100644",
+      "sha256": "8f73a9949fd7411e371b8a54142d76984a9b6339655c69f24149c2108ebf50d3",
+      "blob": "a292c4cedc3108ed2963dc90e9d41835256e1662",
+      "size": 2888
+    },
+    "scripts/e2e-native-app-global.mjs": {
+      "mode": "100644",
+      "sha256": "8b4a27a137885950bfb50e5392d30420465217cafe3c5dddb64d416b2eccf93c",
+      "blob": "25057d04a3fcf00ea0ddb3442f1d2b5a1fd62cc6",
+      "size": 28086
+    },
+    "scripts/e2e-native-app-preferences.mjs": {
+      "mode": "100644",
+      "sha256": "57bcf2041a97d3c0231c45c02a2538aa3049b4e0d4b9f9a9c4fabc212e776c32",
+      "blob": "536a31d2c6344fc2f2adad21df56e75b82d64b58",
+      "size": 11093
+    },
+    "scripts/e2e-native-build-shadow-launch.py": {
+      "mode": "100644",
+      "sha256": "1ed9879b32821dfae3b803311b9dfc2866095f98dc51bb9063d8ed80fbd10a34",
+      "blob": "06bf305a1a2b7e6a10ebca88e07befe5b38c6a69",
+      "size": 6722
+    },
+    "scripts/e2e-native-click.mjs": {
+      "mode": "100644",
+      "sha256": "1b8dcf8a73cdee3bc7b665ffbff81927d66ceeb83046257a5dad95e4c9167fb2",
+      "blob": "71aa48bc477a44d4a7c47c688e45e3be5286b1eb",
+      "size": 2670
+    },
+    "scripts/e2e-native-current-app006-repo-session.mjs": {
+      "mode": "100644",
+      "sha256": "f6f61feab5227aaf5075585664305f1c9eee34a834afdbf482c15be3afd7885d",
+      "blob": "7e4878ae6bd7aa2105f4a5185d034b5383a13e94",
+      "size": 9069
+    },
+    "scripts/e2e-native-current-app008-session.mjs": {
+      "mode": "100644",
+      "sha256": "159bff5269014dcc9713521e5169e577ed6890cb458a883f4a0579b26c8f0562",
+      "blob": "ed0e3652f50b79df2c7dc57ca175e27e92459abf",
+      "size": 8189
+    },
+    "scripts/e2e-native-display-ready.py": {
+      "mode": "100644",
+      "sha256": "ab44ee70aa37c7127237937a2b2fd4bfef8aec9e2043f82c07c6d29bf77eb016",
+      "blob": "fde121a799f1c790d0e9174895ef9e7f2b2f0ce4",
+      "size": 6633
+    },
+    "scripts/e2e-native-linux-display.sh": {
+      "mode": "100644",
+      "sha256": "0ba1b259f2351e42ee1f40f8cec97e856e2b2b0c7c8928c03ad7f3e7ea8478b2",
+      "blob": "a4d390bda4e5d10022b79691066d67a66d817280",
+      "size": 1860
+    },
+    "scripts/e2e-native-network-namespace.py": {
+      "mode": "100644",
+      "sha256": "7daa19b78bc80a063f46196a6f47a7f21046a66c86c9081e612ecb5911043f66",
+      "blob": "055e87386f719b419cfdbfcaed2e1ad67da107a4",
+      "size": 34500
+    },
+    "scripts/e2e-native-profile-restart.mjs": {
+      "mode": "100644",
+      "sha256": "a196d18b1920f8abf4071b30e4ce79b97b25762871c5fbea6a45ba3ba43036d5",
+      "blob": "531fcc0eb3e0f5d9064bb2832eda4a3a32126600",
+      "size": 22043
+    },
+    "scripts/e2e-source-identity.mjs": {
+      "mode": "100644",
+      "sha256": "f2fa3e2ad61a022a4d1bbeb81105451cdb141f33db9f96ecee75c2ff8322ec28",
+      "blob": "4c674767788dadeceb9782052480430dc73ab70e",
+      "size": 1307
+    },
+    "scripts/current-native-forward-namespace.test.py": {
+      "mode": "100644",
+      "sha256": "7144d8259d54cde10ba7044a1e40ae57eeb60f0b6839488a79c7c705fee480a8",
+      "blob": "228e91a01e68d6229100bd4da5bf0e12469c2cfa",
+      "size": 2195
+    },
+    "scripts/e2e-current-native-forward.sh": {
+      "mode": "100755",
+      "sha256": "d1625890da3f46ccd01397f20a26fab1f3446ba0f1b7727cd62ea430238e3caa",
+      "blob": "4c11ab65ddf4ee1b67880132855c4f3be586c707",
+      "size": 7262
+    },
+    "scripts/e2e-current-native-normal-forward-proof.py": {
+      "mode": "100644",
+      "sha256": "5962a0d0e9c83a15909b171283553c2c08c73139c55c9ca6e966ebffc27f2011",
+      "blob": "c00488cead1ff699dca89a5d943aa8b54aa7db89",
+      "size": 20272
+    },
+    "scripts/e2e-current-native-normal-forward-proof.test.py": {
+      "mode": "100644",
+      "sha256": "1b9f036dffbc34ad003f6fa4a7b37a906af82ac63b17fbb6585f47870fdaa2d6",
+      "blob": "dd976d7479e1d06b6b832d9fdcf2c5ee2188b61e",
+      "size": 3210
+    },
+    "scripts/app008-native-driver-pure.test.mjs": {
+      "mode": "100644",
+      "sha256": "8321e52192c1c52e2b8c6bb626357daa212106dae0189144d54c42e3402993f4",
+      "blob": "1a51e4a2b65ef96ddfa0dd8e3c4c32002c3016a9",
+      "size": 1569
+    },
+    "scripts/e2e-current-native-normal-retained.py": {
+      "mode": "100644",
+      "sha256": "66df61daed492009a14f5421894f03261bec1bb84e87124b862230c4f0fd4ebe",
+      "blob": "3151ea72ef34350be67e9eaea94df50c4f1bd3db",
+      "size": 15913
+    },
+    "scripts/e2e-current-native-normal-retained.test.py": {
+      "mode": "100644",
+      "sha256": "3672050aaf8e5ed4e79f3294fdfec757c468146efa7846440a06e86775a819a8",
+      "blob": "783834c9844c1a2655e4b81a858ff6cd98c5d235",
+      "size": 1810
+    },
+    "scripts/e2e-current-native-normal-runtime-setup.py": {
+      "mode": "100644",
+      "sha256": "9ebb81346fe27b4a7cfad14f233a5bb6390109186630330f3dd49186258b5c4a",
+      "blob": "e1b75556e83f3a310a138fd7bd0e28fe1bea01ed",
+      "size": 29114
+    },
+    "scripts/e2e-current-native-normal-runtime-setup.test.py": {
+      "mode": "100644",
+      "sha256": "8e4317c2713fa8a4848f6513d134408be0753d7dbab9d6a9770c9b7a490400f5",
+      "blob": "e2029e17bf6d8f96b4ed2f4358f19e05def6721b",
+      "size": 10931
+    },
+    "test/e2e/current-native-normal-runtime-dpkg-roster.txt": {
+      "mode": "100644",
+      "sha256": "b4454d8ed901b6a3da413fd32f9ea2cc780cc497d94851a2a1ccfc8cbd12a98c",
+      "blob": "1ddfb1bdab516c107c44016585f5fbf1c5199b4c",
+      "size": 53348
+    },
+    "scripts/e2e-current-native-forward-source.test.py": {
+      "mode": "100644",
+      "sha256": "3ad7ccb5cc336485db1c367df70caeea7a493d9adda22788ee56f0b5b5ff01a0",
+      "blob": "b950f43e497c1cd8d29d83c00359bc5a8d97e83c",
+      "size": 2409
+    }
+  }
+}
