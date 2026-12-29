@@ -1,30 +1,92 @@
 #!/usr/bin/env python3
-"""Fail-closed inert candidate scope, no workflow activation included."""
-import hashlib, os, pathlib, subprocess
+"""Exact dedicated hosted activation of the independently reviewed inert probe."""
+import hashlib,json,os,pathlib,platform,re,stat,subprocess
 ROOT=pathlib.Path(__file__).resolve().parents[3]
-PARENTS={'f15857313e180630ba33045b8588ed79c87db893','bb34adda4301039d42ea555cc0cdc77016af188b'}
-TREE='f791246eee1ab30dbcf0a9eb20501002e054d0ef'
+BASE='bb34adda4301039d42ea555cc0cdc77016af188b'
+BASE_TREE='f791246eee1ab30dbcf0a9eb20501002e054d0ef'
+INERT_TREE='d5da3c3c44390a8c94dc0793d1cb3a66130f46c0'
+PRIVATE_INERT='3b59462f996214add720b0e0ec9ec490afb2ef50'
 REL='test/e2e/hosted-opencode/'
-PINS={'README.md': '0f15c38089d2bfebf7ff195d1f17ee770a1faa71c73aa12a02b9865fe8f9e892', 'probe.py': 'a0e24d105a835b9f570900575131825884269a194c7d16407f643a9fe73eba19', 'probe.test.py': 'bc6fdf2ac027299123d7068c0f7d0919d3fa4776c9ba6048ea2dc2bd1b9dc974', 'run-hosted.sh': 'b360ade6244e7672bace009d521b1e7b30f1a0f06894d1b6555e65609863ddbe'}
+WORKFLOW='.github/workflows/e2e-regression.yml'
+BASE_WORKFLOW_SHA='e2296ddef930b48e7dce306306845bdf3031b6bc62cc30d4aafa35b8b3456e11'
+ACTIVATED_WORKFLOW_SHA='d3b4179e97d8769be01f495b5c93c31dfa22a6505adb8df07b69ac90eb661921'
+PINS={'README.md':'0f15c38089d2bfebf7ff195d1f17ee770a1faa71c73aa12a02b9865fe8f9e892','probe.py':'a0e24d105a835b9f570900575131825884269a194c7d16407f643a9fe73eba19','probe.test.py':'bc6fdf2ac027299123d7068c0f7d0919d3fa4776c9ba6048ea2dc2bd1b9dc974','run-hosted.sh':'b360ade6244e7672bace009d521b1e7b30f1a0f06894d1b6555e65609863ddbe','scope.py':'2253ee11d1f7769f5c36458b872148967eb154f8837f925710e55756a98c1918'}
+ACTIVATED_BOOTSTRAP_SHA='1e6b40089954322f8089c2c7bd273cb4f24fb1957565732216761558b73edf12'
+TEST_SHA='14def1c9acb250472b6df744cfc0279bdacaa251647f559a43469a2fb972a68c'
+REPOSITORY='flowforever/GitEverything';OWNER='flowforever';REPO_ID='1460836179';OWNER_ID='1191872'
+BRANCH='test/plugin-opencode-real-probe';REF='refs/heads/'+BRANCH;PROFILE='refactor-baseline';JOB='plugin-opencode-real-probe'
+BASE_CONDITION="github.ref != 'refs/heads/test/plugin-platform-v1.1-compile'"
+EXCLUSION=" && github.ref != 'refs/heads/test/plugin-opencode-real-probe' && !(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == 'flowforever/GitEverything' && github.head_ref == 'test/plugin-opencode-real-probe')"
+SHA=re.compile('[0-9a-f]{40}')
 
 def need(ok,m):
     if not ok:raise RuntimeError(m)
 
-def git(*args):return subprocess.check_output(['/usr/bin/git',*args],cwd=ROOT,env={'PATH':'/usr/bin:/bin','LC_ALL':'C','GIT_CONFIG_NOSYSTEM':'1','GIT_CONFIG_GLOBAL':'/dev/null'},timeout=30).decode().strip()
+def h(raw):return hashlib.sha256(raw).hexdigest()
 
-def verify_inert_source():
-    parent=git('rev-parse','HEAD^');need(parent in PARENTS and git('rev-parse','HEAD^^{tree}')==TREE,'wrong pinned group parent')
-    need(len(git('rev-list','--parents','-n','1','HEAD').split())==2,'unexpected merge ancestry')
-    expected={REL+x for x in PINS}|{REL+'scope.py'}
-    changed=git('diff','--name-status',parent,'HEAD').splitlines();need(set(changed)=={'A\t'+p for p in expected},'non-inert scope')
+def git_raw(*args):return subprocess.check_output(['/usr/bin/git',*args],cwd=ROOT,env={'PATH':'/usr/bin:/bin','LC_ALL':'C','GIT_CONFIG_NOSYSTEM':'1','GIT_CONFIG_GLOBAL':'/dev/null'},timeout=30)
+
+def git(*args):return git_raw(*args).decode().strip()
+
+def parents(rev):return git('rev-list','--parents','-n','1',rev).split()[1:]
+
+def changes(before,after):return set(git('diff','--no-renames','--name-status',before,after).splitlines())
+
+def verify_source():
+    head=git('rev-parse','HEAD');need(SHA.fullmatch(head),'invalid checkout identity')
+    pp=parents(head);need(len(pp)==1,'activation must have sole inert parent');inert=pp[0]
+    # Connector-created public inert commit may have different author/time;
+    # exact independently reviewed tree and sole actual public base are mandatory.
+    need(git('rev-parse',inert+'^{tree}')==INERT_TREE and parents(inert)==[BASE] and git('rev-parse',BASE+'^{tree}')==BASE_TREE,'wrong exact reviewed source ancestry')
+    need(changes(BASE,inert)=={'A\t'+REL+x for x in PINS},'unexpected inert source cohort')
+    need(changes(inert,head)=={'M\t'+WORKFLOW,'M\t'+REL+'scope.py','M\t'+REL+'run-hosted.sh','A\t'+REL+'scope.test.py'},'unexpected activation source cohort')
+    need(changes(BASE,head)=={'A\t'+REL+x for x in (*PINS,'scope.test.py')}|{'M\t'+WORKFLOW},'unexpected cumulative source cohort')
     for name,pin in PINS.items():
-        f=ROOT/REL/name;need(f.is_file() and not f.is_symlink() and hashlib.sha256(f.read_bytes()).hexdigest()==pin,'changed pinned recipe file')
+        need(h(git_raw('show',inert+':'+REL+name))==pin,'reviewed inert blob drift: '+name)
+        if name not in ('scope.py','run-hosted.sh'):need(h(git_raw('show',head+':'+REL+name))==pin,'reviewed inert payload changed: '+name)
+    need(h(git_raw('show',head+':'+REL+'run-hosted.sh'))==ACTIVATED_BOOTSTRAP_SHA,'activated fixed-PATH bootstrap digest mismatch')
+    need(h(git_raw('show',BASE+':'+WORKFLOW))==BASE_WORKFLOW_SHA and h(git_raw('show',inert+':'+WORKFLOW))==BASE_WORKFLOW_SHA,'base workflow changed')
+    need(h(git_raw('show',head+':'+WORKFLOW))==ACTIVATED_WORKFLOW_SHA,'activated workflow digest mismatch')
+    need(h(git_raw('show',head+':'+REL+'scope.test.py'))==TEST_SHA,'activation test changed')
+    # Every working file must equal actual HEAD blob and have no symlink.
+    for p in [WORKFLOW,*[REL+x for x in (*PINS,'scope.test.py')]]:
+        f=ROOT/p;need(f.is_file() and not f.is_symlink() and f.read_bytes()==git_raw('show',head+':'+p),'dirty/symlink source: '+p)
     need(not git('status','--porcelain','--untracked-files=all'),'dirty source')
-    return {'parent':parent,'parentTree':TREE,'source':git('rev-parse','HEAD'),'tree':git('rev-parse','HEAD^{tree}'),'paths':sorted(expected),'activation':False}
+    return {'source':head,'tree':git('rev-parse','HEAD^{tree}'),'inert':inert,'inertTree':INERT_TREE,'base':BASE,'baseTree':BASE_TREE,'workflowSha256':ACTIVATED_WORKFLOW_SHA,'profile':PROFILE,'branch':REF,'job':JOB,'activation':True,'productionAuthority':False}
 
-if __name__=='__main__':
-    print(verify_inert_source(),flush=True)
-    # New/modified active workflow requires exact independent ancestry+scope
-    # gate, including all job definitions and hosted event checks. Never let
-    # inert recipe directly proceed just by setting a caller environment flag.
-    raise SystemExit('inactive exact probe: independently pinned hosted activation required')
+def validate_hosted(env,event,head):
+    expected={'GITHUB_ACTIONS':'true','GITHUB_REPOSITORY':REPOSITORY,'GITHUB_REPOSITORY_ID':REPO_ID,'GITHUB_REPOSITORY_OWNER':OWNER,'GITHUB_REPOSITORY_OWNER_ID':OWNER_ID,'GITHUB_EVENT_NAME':'workflow_dispatch','GITHUB_REF':REF,'GITHUB_REF_NAME':BRANCH,'GITHUB_REF_TYPE':'branch','GITHUB_WORKFLOW_REF':REPOSITORY+'/'+WORKFLOW+'@'+REF,'GITHUB_WORKFLOW_SHA':head,'GITHUB_SHA':head,'GITHUB_JOB':JOB,'RUNNER_ENVIRONMENT':'github-hosted','RUNNER_OS':'Linux','RUNNER_ARCH':'X64','GE_OPENCODE_REAL_PROBE':'controlled-loopback-provider'}
+    need(SHA.fullmatch(head) and all(env.get(k)==v for k,v in expected.items()),'wrong actual hosted workflow environment')
+    need(all(re.fullmatch('[1-9][0-9]*',env.get(k,'')) for k in ('GITHUB_RUN_ID','GITHUB_RUN_ATTEMPT')),'invalid hosted run identity')
+    repo=event.get('repository',{});owner=repo.get('owner',{})
+    need(repo.get('id')==int(REPO_ID) and repo.get('full_name')==REPOSITORY and owner.get('login')==OWNER and owner.get('id')==int(OWNER_ID),'wrong dispatch repository/owner')
+    need(event.get('ref') in (REF,BRANCH) and event.get('inputs')=={'profile':PROFILE},'wrong dispatch ref/profile')
+    return {'runId':env['GITHUB_RUN_ID'],'attempt':env['GITHUB_RUN_ATTEMPT'],'repoId':REPO_ID,'ownerId':OWNER_ID,'profile':PROFILE}
+
+def require_system():
+    need(platform.machine()=='x86_64' and platform.system()=='Linux' and 'VERSION_ID="24.04"' in pathlib.Path('/etc/os-release').read_text().splitlines(),'wrong actual hosted OS')
+    # Only hosted system tools, no dependency install/download, no ambient PATH
+    # lookup from checkout. Fail before release metadata/download if missing.
+    commands=('/usr/bin/bwrap','/usr/bin/unshare','/usr/bin/setpriv','/usr/bin/sudo','/usr/sbin/ip','/usr/bin/curl','/usr/bin/python3','/usr/bin/git','/usr/bin/cat','/usr/bin/bash','/usr/bin/dirname','/usr/bin/mktemp','/usr/bin/rm','/usr/bin/chmod','/usr/bin/mkdir','/usr/bin/env','/usr/bin/readlink','/usr/bin/id','/usr/bin/wc')
+    evidence={}
+    for cmd in commands:
+        real=pathlib.Path(cmd).resolve(strict=True);st=real.stat();need(real.is_relative_to('/usr') and stat.S_ISREG(st.st_mode) and st.st_uid==0 and not st.st_mode&0o022 and os.access(real,os.X_OK),'unavailable/trust-invalid system tool: '+cmd)
+        with real.open('rb') as f:d=hashlib.file_digest(f,'sha256').hexdigest()
+        evidence[cmd]={'resolved':str(real),'sha256':d}
+    helptext=subprocess.check_output(['/usr/bin/bwrap','--help'],env={'PATH':'/usr/bin:/bin','LC_ALL':'C'},timeout=15).decode()
+    need(all(flag in helptext for flag in ('--unshare-user','--unshare-pid','--unshare-ipc','--unshare-uts','--disable-userns','--assert-userns-disabled','--cap-drop','--remount-ro','--die-with-parent','--new-session','--clearenv')),'required bwrap isolation flags unavailable')
+    return evidence
+
+def run():
+    receipt=verify_source();env=os.environ
+    eventpath=pathlib.Path(env.get('GITHUB_EVENT_PATH','/nonexistent'));need(eventpath.is_absolute() and eventpath.is_file() and not eventpath.is_symlink() and eventpath.stat().st_size<2*1024*1024,'invalid hosted event path')
+    def unique(pairs):
+        out={}
+        for k,v in pairs:need(k not in out,'duplicate hosted event field');out[k]=v
+        return out
+    event=json.loads(eventpath.read_bytes(),object_pairs_hook=unique);receipt.update(validate_hosted(env,event,receipt['source']))
+    need(pathlib.Path(env.get('GITHUB_WORKSPACE','/nonexistent')).resolve(strict=True)==ROOT,'wrong hosted checkout root')
+    temp=pathlib.Path(env.get('RUNNER_TEMP','/nonexistent'));need(temp.is_absolute() and temp.resolve(strict=True)==temp and temp.is_dir() and not temp.is_relative_to(ROOT),'unsafe runner temporary directory')
+    receipt['systemTools']=require_system();print(json.dumps(receipt,sort_keys=True),flush=True)
+
+if __name__=='__main__':run()

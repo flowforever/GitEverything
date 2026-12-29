@@ -38,7 +38,7 @@ concurrency:
 
 jobs:
   contract:
-    if: github.ref != 'refs/heads/test/plugin-platform-v1.1-compile'
+    if: github.ref != 'refs/heads/test/plugin-platform-v1.1-compile' && github.ref != 'refs/heads/test/plugin-opencode-real-probe' && !(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == 'flowforever/GitEverything' && github.head_ref == 'test/plugin-opencode-real-probe')
     runs-on: ubuntu-26.04
     timeout-minutes: 60
     steps:
@@ -67,7 +67,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
   renderer:
-    if: github.ref != 'refs/heads/test/plugin-platform-v1.1-compile'
+    if: github.ref != 'refs/heads/test/plugin-platform-v1.1-compile' && github.ref != 'refs/heads/test/plugin-opencode-real-probe' && !(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == 'flowforever/GitEverything' && github.head_ref == 'test/plugin-opencode-real-probe')
     runs-on: ubuntu-26.04
     timeout-minutes: 60
     env:
@@ -115,7 +115,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
   native-linux:
-    if: github.ref != 'refs/heads/test/plugin-platform-v1.1-compile'
+    if: github.ref != 'refs/heads/test/plugin-platform-v1.1-compile' && github.ref != 'refs/heads/test/plugin-opencode-real-probe' && !(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == 'flowforever/GitEverything' && github.head_ref == 'test/plugin-opencode-real-probe')
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -153,7 +153,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
   native-windows:
-    if: github.ref != 'refs/heads/test/plugin-platform-v1.1-compile'
+    if: github.ref != 'refs/heads/test/plugin-platform-v1.1-compile' && github.ref != 'refs/heads/test/plugin-opencode-real-probe' && !(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == 'flowforever/GitEverything' && github.head_ref == 'test/plugin-opencode-real-probe')
     runs-on: windows-2025
     timeout-minutes: 60
     steps:
@@ -190,7 +190,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
   native-macos:
-    if: github.ref != 'refs/heads/test/plugin-platform-v1.1-compile'
+    if: github.ref != 'refs/heads/test/plugin-platform-v1.1-compile' && github.ref != 'refs/heads/test/plugin-opencode-real-probe' && !(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == 'flowforever/GitEverything' && github.head_ref == 'test/plugin-opencode-real-probe')
     # Hosted ARM64 allocation cancelled twice before any step; use the
     # existing release Intel runner. This does not cover ARM64 runtime.
     runs-on: macos-26-intel
@@ -229,7 +229,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
   packaged-linux:
-    if: github.ref != 'refs/heads/test/plugin-platform-v1.1-compile'
+    if: github.ref != 'refs/heads/test/plugin-platform-v1.1-compile' && github.ref != 'refs/heads/test/plugin-opencode-real-probe' && !(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == 'flowforever/GitEverything' && github.head_ref == 'test/plugin-opencode-real-probe')
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -275,7 +275,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
   packaged-windows:
-    if: github.ref != 'refs/heads/test/plugin-platform-v1.1-compile'
+    if: github.ref != 'refs/heads/test/plugin-platform-v1.1-compile' && github.ref != 'refs/heads/test/plugin-opencode-real-probe' && !(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == 'flowforever/GitEverything' && github.head_ref == 'test/plugin-opencode-real-probe')
     runs-on: windows-2025
     timeout-minutes: 30
     steps:
@@ -319,7 +319,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
   packaged-macos:
-    if: github.ref != 'refs/heads/test/plugin-platform-v1.1-compile'
+    if: github.ref != 'refs/heads/test/plugin-platform-v1.1-compile' && github.ref != 'refs/heads/test/plugin-opencode-real-probe' && !(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == 'flowforever/GitEverything' && github.head_ref == 'test/plugin-opencode-real-probe')
     # Match verified release runner after the hosted ARM64 pre-start cancellations.
     runs-on: macos-26-intel
     timeout-minutes: 30
@@ -354,7 +354,7 @@ jobs:
           retention-days: 14
   baseline-readiness:
     needs: [renderer, contract, native-linux, native-windows, native-macos, packaged-linux, packaged-windows, packaged-macos]
-    if: always() && github.event_name != 'pull_request' && github.ref != 'refs/heads/test/plugin-platform-v1.1-compile'
+    if: always() && github.event_name != 'pull_request' && github.ref != 'refs/heads/test/plugin-platform-v1.1-compile' && github.ref != 'refs/heads/test/plugin-opencode-real-probe' && !(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == 'flowforever/GitEverything' && github.head_ref == 'test/plugin-opencode-real-probe')
     runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v7
@@ -4576,3 +4576,84 @@ jobs:
           test "$OPENCODE_NATIVE" = success
           echo 'Signed inactive enrollment and closed Pi metadata observation only; exact 18 frontend tests, App/Test TypeScript and one exact locked native library test per platform. No production trust issuer configured or operation authority granted.' >> "$GITHUB_STEP_SUMMARY"
           echo 'No actual installed worker, native OS confinement, production activation, app package or formal E2E admission.' >> "$GITHUB_STEP_SUMMARY"
+
+  plugin-opencode-real-probe:
+    # Dedicated manually dispatched provider-protocol probe. No App, package,
+    # Worker launch, production provider, or baseline admission.
+    if: github.repository == 'flowforever/GitEverything' && github.repository_id == '1460836179' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/test/plugin-opencode-real-probe' && inputs.profile == 'refactor-baseline'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      GE_OPENCODE_REAL_PROBE: controlled-loopback-provider
+    steps:
+      - name: Require exact hosted manual route before checkout
+        shell: /usr/bin/bash --noprofile --norc -p -e -o pipefail {0}
+        env:
+          BASH_ENV: /dev/null
+          ENV: /dev/null
+          LD_PRELOAD: ''
+          LD_LIBRARY_PATH: ''
+          LD_AUDIT: ''
+          PROFILE: ${{ inputs.profile }}
+        run: |
+          export PATH=/usr/bin:/bin
+          unset BASH_ENV ENV CDPATH PYTHONPATH PYTHONHOME LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = flowforever/GitEverything
+          test "$GITHUB_REPOSITORY_ID" = 1460836179
+          test "$GITHUB_REPOSITORY_OWNER" = flowforever
+          test "$GITHUB_REPOSITORY_OWNER_ID" = 1191872
+          test "$GITHUB_EVENT_NAME" = workflow_dispatch
+          test "$GITHUB_REF" = refs/heads/test/plugin-opencode-real-probe
+          test "$PROFILE" = refactor-baseline
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$RUNNER_OS" = Linux
+          test "$RUNNER_ARCH" = X64
+          test "$GITHUB_WORKFLOW_SHA" = "$GITHUB_SHA"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 3
+          persist-credentials: false
+      - name: Exact activated source and local fixture guards
+        shell: /usr/bin/bash --noprofile --norc -p -e -o pipefail {0}
+        env:
+          BASH_ENV: /dev/null
+          ENV: /dev/null
+          LD_PRELOAD: ''
+          LD_LIBRARY_PATH: ''
+          LD_AUDIT: ''
+        run: |
+          export PATH=/usr/bin:/bin
+          unset BASH_ENV ENV CDPATH PYTHONPATH PYTHONHOME LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT
+          /usr/bin/python3 -I -B test/e2e/hosted-opencode/scope.py
+          /usr/bin/python3 -E -s -B test/e2e/hosted-opencode/scope.test.py
+          /usr/bin/python3 -E -s -B test/e2e/hosted-opencode/probe.test.py
+      - name: Actual immutable official OpenCode with private loopback mock
+        shell: /usr/bin/bash --noprofile --norc -p -e -o pipefail {0}
+        env:
+          BASH_ENV: /dev/null
+          ENV: /dev/null
+          LD_PRELOAD: ''
+          LD_LIBRARY_PATH: ''
+          LD_AUDIT: ''
+        run: |
+          export PATH=/usr/bin:/bin
+          unset BASH_ENV ENV CDPATH PYTHONPATH PYTHONHOME LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT
+          /usr/bin/env -i PATH=/usr/bin:/bin \
+            GITHUB_ACTIONS="$GITHUB_ACTIONS" GITHUB_REPOSITORY="$GITHUB_REPOSITORY" GITHUB_REPOSITORY_ID="$GITHUB_REPOSITORY_ID" \
+            GITHUB_REPOSITORY_OWNER="$GITHUB_REPOSITORY_OWNER" GITHUB_REPOSITORY_OWNER_ID="$GITHUB_REPOSITORY_OWNER_ID" \
+            GITHUB_EVENT_NAME="$GITHUB_EVENT_NAME" GITHUB_REF="$GITHUB_REF" GITHUB_REF_NAME="$GITHUB_REF_NAME" GITHUB_REF_TYPE="$GITHUB_REF_TYPE" \
+            GITHUB_WORKFLOW_REF="$GITHUB_WORKFLOW_REF" GITHUB_WORKFLOW_SHA="$GITHUB_WORKFLOW_SHA" GITHUB_SHA="$GITHUB_SHA" GITHUB_JOB="$GITHUB_JOB" \
+            RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" RUNNER_OS="$RUNNER_OS" RUNNER_ARCH="$RUNNER_ARCH" GE_OPENCODE_REAL_PROBE="$GE_OPENCODE_REAL_PROBE" \
+            GITHUB_RUN_ID="$GITHUB_RUN_ID" GITHUB_RUN_ATTEMPT="$GITHUB_RUN_ATTEMPT" GITHUB_EVENT_PATH="$GITHUB_EVENT_PATH" \
+            GITHUB_WORKSPACE="$GITHUB_WORKSPACE" RUNNER_TEMP="$RUNNER_TEMP" \
+            /usr/bin/bash --noprofile --norc test/e2e/hosted-opencode/run-hosted.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: opencode-controlled-probe-${{ github.run_id }}-attempt-${{ github.run_attempt }}-${{ github.sha }}
+          path: ${{ runner.temp }}/ge-opencode-probe-evidence
+          if-no-files-found: error
+          retention-days: 14
