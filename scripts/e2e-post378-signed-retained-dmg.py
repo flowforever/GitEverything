@@ -38,11 +38,19 @@ def verify_previous(get=api.metadata_get,logs=api.read_upload_job_log):
   if jid==JOB:req(j['labels']==['macos-26-intel'] and j['runner_group_name']=='GitHub Actions' and j['runner_name'].startswith('GitHub Actions '),'wrong hosted fixture runner')
  req(not h.arts_of(get,RUN),'unexpected previous DMG artifact; no artifact is claimed')
  return verify_log(logs(f'actions/jobs/{JOB}/logs'))
+def fixture_job_equivalent(old,new):
+ # The only new job-level difference is the exact Mac index evidence PR
+ # exclusion. It prevents fallback on a failed proof gate and never alters
+ # the native fixture command, runner, toolchain, input or other routes.
+ marker=b'  signed-macos-dmg-fixture:\n'
+ old_guard=b"    if: " + bytes([36]) + b"{{ always() && !cancelled() && (needs.dmg_scope.result != 'success' || needs.dmg_scope.outputs.run_dmg != 'false') }}\n"
+ new_guard=b"    if: " + bytes([36]) + b"{{ always() && !cancelled() && (github.event_name != 'pull_request' || github.head_ref != 'test/e2e-historical-signed-macos-index') && (needs.dmg_scope.result != 'success' || needs.dmg_scope.outputs.run_dmg != 'false') }}\n"
+ req(old.count(marker)==new.count(marker)==1,'actual DMG fixture job roster changed')
+ before=old.split(marker)[1];after=new.split(marker)[1]
+ req(before.count(old_guard)==1 and after.count(new_guard)==1 and before.replace(old_guard,new_guard,1)==after,'actual DMG fixture job changed outside exact fail-closed PR exclusion')
 def equivalent():
- # Exact new evidence-only scope already covers changed source; specifically
- # prove the whole prior actual fixture job and all its product inputs unchanged.
- old=reg.scope.git(ROOT,'show',reg.BASE+':'+WF);new=reg.scope.git(ROOT,'show','HEAD:'+WF);marker=b'  signed-macos-dmg-fixture:\n'
- req(old.count(marker)==new.count(marker)==1 and old.split(marker)[1]==new.split(marker)[1],'actual DMG fixture job changed')
+ old=reg.scope.git(ROOT,'show',reg.BASE+':'+WF);new=reg.scope.git(ROOT,'show','HEAD:'+WF)
+ fixture_job_equivalent(old,new)
  req(reg.scope.git(ROOT,'diff','--name-only','--no-renames',reg.BASE,'HEAD','--','src','src-tauri','package.json','pnpm-lock.yaml','pnpm-workspace.yaml','vite.config.ts','vitest.config.ts','index.html','Cargo.toml','Cargo.lock','tsconfig*.json','.node-version','patches','biome.json','.github/scripts','.github/actions','.github/test-fixtures')==b'','actual DMG fixture inputs changed')
 def main():
  e=os.environ;number=reg.current_route(e,'dmg_scope',WF);equivalent();result=verify_previous()

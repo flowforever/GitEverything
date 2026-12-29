@@ -142,7 +142,7 @@ jobs:
         env:
           GE_E2E_PR_BASE: ${{ github.event.pull_request.base.sha }}
         run: |
-          echo 'e1c9de7b4625a937a837120d4d69b83f4643919c47e43c035c2ee208eb62b6ef  scripts/e2e-post378-signed-evidence-scope.py' | sha256sum -c
+          echo 'f692f2b76ad2fd7648a24ac0cc3ba9637d20cfff38ccc51ca75c8d03d2b8d0a1  scripts/e2e-post378-signed-evidence-scope.py' | sha256sum -c
           python3 -B scripts/e2e-post378-signed-evidence-scope.py preview
       - id: scope
         env:

@@ -29,6 +29,21 @@ class Tests(unittest.TestCase):
             block=wf.split("  "+job+":\n",1)[1].split("\n    runs-on:",1)[0]
             self.assertIn(exclusion,block,job)
         self.assertIn('python3 -B scripts/e2e-post378-signed-retained-regression.py\n',wf)
+    def test_exact_nonforce_correction_ancestry_only(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as t:
+            p=pathlib.Path(t)/"event.json";head="a"*40;child="b"*40
+            repo={"id":s.REPO_ID,"full_name":s.REPO,"owner":{"id":1191872}}
+            p.write_text(json.dumps({"number":s.PRIOR_PR,"repository":repo,"pull_request":{"number":s.PRIOR_PR,"base":{"sha":s.BASE,"ref":"master","repo":repo},"head":{"sha":child,"ref":s.BRANCH,"repo":repo}}}))
+            env={"GITHUB_EVENT_NAME":"pull_request","GITHUB_ACTIONS":"true","GITHUB_REPOSITORY":s.REPO,"GITHUB_REPOSITORY_ID":str(s.REPO_ID),"GITHUB_REPOSITORY_OWNER_ID":"1191872","GITHUB_SHA":head,"GE_E2E_PR_BASE":s.BASE,"GITHUB_EVENT_PATH":str(p)}
+            exact=[head.encode(),(s.BASE+" "+child).encode(),s.PRIOR_TREE.encode(),s.BASE.encode(),s.PRIOR_HEAD.encode()]
+            with patch.object(s,"git",side_effect=exact),patch.object(s,"payload") as body:
+                self.assertTrue(s.classify(ROOT,env));body.assert_called_once_with(ROOT,s.BASE,head)
+            for at,value in ((1,b"foreign"),(2,b"foreign"),(3,b"foreign"),(4,s.BASE.encode())):
+                bad=list(exact);bad[at]=value
+                with patch.object(s,"git",side_effect=bad),patch.object(s,"payload") as body:
+                    with self.assertRaises(ValueError):s.classify(ROOT,env)
+                    body.assert_not_called()
     def test_mixed_push_does_not_claim_no_build(self):
         from unittest.mock import patch
         with tempfile.TemporaryDirectory() as t:
