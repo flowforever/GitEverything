@@ -202,7 +202,24 @@ export function expectedSec002(root=ROOT){
  assert.equal(latest.runId,52487543335);assert.equal(latest.sourceSha,"72f4b2b2d0e24bcfaeddfb1c5b8157d40fd635bb");assert.equal(latest.sourceTree,"a1783fa1a053fc17b97a4873def3990303859f21");
  return {id:SEC002_CELL[0],platform:SEC002_CELL[1],conclusion:"passed",scope:"historical-native-instrumented-functional",baselineSha:BASELINE.sha,baselineTree:BASELINE.tree,policy:p.policy,runId:latest.runId,runAttempt:1,testedSourceSha:latest.sourceSha,testedTree:latest.sourceTree,proofFile:p.file,proofSha256:p.sha256,sourceRuns:structuredClone(runs)};
 }
+export const INT003_CELL=["GE-INT-003","linux"];
+const INT003_PROOF={file:"test/e2e/catalog/historical-native-int003-linux-proof.json",sha256:"05469625ad3ef6969090e920f1ff134ed87b42723175dbb48fdddb861a72c60e",policy:"native-frozen-int003-linux-v1"};
+export function expectedInt003(root=ROOT){
+ const p=INT003_PROOF,b=readFileSync(path.join(root,p.file));assert.equal(createHash("sha256").update(b).digest("hex"),p.sha256);
+ const m=JSON.parse(b);assert.equal(m.schemaVersion,1);assert.equal(m.repository,"flowforever/GitEverything");assert.equal(m.repositoryId,1460836179);assert.equal(m.policy,p.policy);assert.deepEqual(m.baseline,BASELINE);assert.equal(m.caseAdmitted,false);assert.equal(m.canonicalAdmissionChanged,false);assert.equal(m.canonicalNativeDenominator,96);
+ const scopes=["linux/tools-task","linux/int003-terminal","linux/int003-research","linux/int003-automation"];
+ assert.deepEqual(m.eligible,[{caseId:INT003_CELL[0],layer:"native",platform:INT003_CELL[1],scenarios:scopes}]);
+ assert.deepEqual(Object.keys(m.rawScenarios),scopes);assert.deepEqual(Object.keys(m.verifiedRaw),scopes);assert.deepEqual(Object.keys(m.verifiedJobLogs),scopes);
+ for(const k of ["realExternalTerminalClaimed","realWebOrProviderClaimed","reportFileExportClaimed","signedReleaseClaimed","physicalCredit"])assert.equal(m[k],false);
+ assert.equal(m.boundedSyntheticHandlersAndProvider,true);
+ const runs=scopes.map(k=>m.rawScenarios[k]);
+ for(const [i,k] of scopes.entries()){const r=runs[i];assert.deepEqual(m.verifiedRaw[k],{artifactId:r.artifactId,archiveSha256:r.sha256,rawVerified:true,crcMembers:[22,23,24,24][i],actualNativeChecks:i===0?2:1,exactOwnedProcessAndCleanup:true,observedGitUnchanged:true});assert.deepEqual(m.verifiedJobLogs[k],{matchedActualUpload:true,nativeOrderedConfirmationActions:i===0?3:2});}
+ const latest=runs.reduce((a,b)=>a.runId>=b.runId?a:b);
+ assert.equal(latest.runId,52496727732);assert.equal(latest.sourceSha,"7ff462cc701fc47e4cdfb67f7ec6decb508f8165");assert.equal(latest.sourceTree,"1cc040070d9a10974a28fe82b309857432504e9e");
+ return {id:INT003_CELL[0],platform:INT003_CELL[1],conclusion:"passed",scope:"historical-native-instrumented-functional",baselineSha:BASELINE.sha,baselineTree:BASELINE.tree,policy:p.policy,runId:latest.runId,runAttempt:1,testedSourceSha:latest.sourceSha,testedTree:latest.sourceTree,proofFile:p.file,proofSha256:p.sha256,sourceRuns:structuredClone(runs)};
+}
 export function expectedRecord(kind,id,platform,root=ROOT){
+ if(kind==="native"&&id===INT003_CELL[0]&&platform===INT003_CELL[1])return expectedInt003(root);
  if(kind==="native"&&id===SEC002_CELL[0]&&platform===SEC002_CELL[1])return expectedSec002(root);
  if(kind==="native"&&id===SEC001_CELL[0]&&platform===SEC001_CELL[1])return expectedSec001(root);
  if(kind==="signed"&&id===SIGNED_WINDOWS_INDEX.id&&platform===SIGNED_WINDOWS_INDEX.platform){signedWindowsIndexProof(root);const p=SIGNED_WINDOWS_INDEX;return {id,platform,conclusion:"passed",scope:"signed-production-critical-delivery",baselineSha:BASELINE.sha,baselineTree:BASELINE.tree,policy:p.policy,runId:p.run,runAttempt:1,testedSourceSha:p.source,testedTree:p.tree,proofFile:p.file,proofSha256:p.sha256};}
@@ -228,7 +245,7 @@ export function expectedRecord(kind,id,platform,root=ROOT){
 export function verifyHistoricalNative(ledger,cases,root=ROOT){
  assert.equal(ledger.schemaVersion,1);assert.equal(ledger.scope,"historical-native-instrumented-functional");
  assert.deepEqual(ledger.baseline,BASELINE);assert.equal(ledger.canonicalNativeDenominator,96);assert.equal(ledger.canonicalBaselineGateChanged,false);
- if(cases){const native=cases.filter(c=>c.scope==="existing-product").flatMap(c=>c.required_matrix.filter(x=>x.level==="native").map(x=>[c.id,x.platform]));assert.equal(native.length,96);for(const [id,platform] of [...NATIVE_IDS.map(id=>[id,"linux"]),...DESKTOP_CELLS,...GIT_WT_V3_CELLS,...NATIVE_TWO_CELLS,...APP002_CELLS,NATIVE_DIAGNOSTICS_CELL,SEC001_CELL,SEC002_CELL,...SUPPLEMENTAL_CELLS.map(c=>[c.caseId,c.platform]),...Object.keys(NATIVE_AI_RECORDS).map(id=>[id,"linux"])])assert.ok(native.some(x=>x[0]===id&&x[1]===platform));}
+ if(cases){const native=cases.filter(c=>c.scope==="existing-product").flatMap(c=>c.required_matrix.filter(x=>x.level==="native").map(x=>[c.id,x.platform]));assert.equal(native.length,96);for(const [id,platform] of [...NATIVE_IDS.map(id=>[id,"linux"]),...DESKTOP_CELLS,...GIT_WT_V3_CELLS,...NATIVE_TWO_CELLS,...APP002_CELLS,NATIVE_DIAGNOSTICS_CELL,SEC001_CELL,SEC002_CELL,INT003_CELL,...SUPPLEMENTAL_CELLS.map(c=>[c.caseId,c.platform]),...Object.keys(NATIVE_AI_RECORDS).map(id=>[id,"linux"])])assert.ok(native.some(x=>x[0]===id&&x[1]===platform));}
  proof("native",root);proof("desktop",root);assert.ok(Array.isArray(ledger.verifiedResults));const seen=new Set();
  verifySupplemental(ledger.verifiedResults.filter(r=>isSupplementalCell(r.id,r.platform)),cases,root);
  for(const r of ledger.verifiedResults){assert.deepEqual(r,expectedRecord("native",r.id,r.platform,root));const key=JSON.stringify([r.id,r.platform]);assert.ok(!seen.has(key),"duplicate historical native result");seen.add(key);}

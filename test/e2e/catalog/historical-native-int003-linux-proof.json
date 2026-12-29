@@ -1,0 +1,193 @@
+{
+  "schemaVersion": 1,
+  "repository": "flowforever/GitEverything",
+  "repositoryId": 1460836179,
+  "baseline": {
+    "sha": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+    "tree": "bdaa0a50a89c8b4f76e02c0655bef056438c1043"
+  },
+  "policy": "native-frozen-int003-linux-v1",
+  "canonicalNativeDenominator": 96,
+  "canonicalAdmissionChanged": false,
+  "caseAdmitted": false,
+  "eligible": [
+    {
+      "caseId": "GE-INT-003",
+      "layer": "native",
+      "platform": "linux",
+      "scenarios": [
+        "linux/tools-task",
+        "linux/int003-terminal",
+        "linux/int003-research",
+        "linux/int003-automation"
+      ]
+    }
+  ],
+  "rawScenarios": {
+    "linux/tools-task": {
+      "runId": 52445287496,
+      "runAttempt": 1,
+      "jobId": 162238174212,
+      "artifactId": 18113083448,
+      "size": 180511,
+      "sha256": "1604d374e9b1b0d97ca006c3be102e214610c78b3e759b1a90a95ad0cc059c2d",
+      "sourceSha": "8293521f41191dad54faecc152bf8aa1d4967093",
+      "sourceTree": "61ed97825fc8ce1e0a90ad80a434b1101210e5f9"
+    },
+    "linux/int003-terminal": {
+      "runId": 52496727732,
+      "runAttempt": 1,
+      "jobId": 162408473941,
+      "artifactId": 18134940680,
+      "size": 183375,
+      "sha256": "8a03bcee90c3a2900474171702aff083ef0d87ed192233d403d2c8110c4747ad",
+      "sourceSha": "7ff462cc701fc47e4cdfb67f7ec6decb508f8165",
+      "sourceTree": "1cc040070d9a10974a28fe82b309857432504e9e"
+    },
+    "linux/int003-research": {
+      "runId": 52496727732,
+      "runAttempt": 1,
+      "jobId": 162408473919,
+      "artifactId": 18134482625,
+      "size": 185424,
+      "sha256": "d407e22fa43ac8ed1a1804409b8e85f441274bb7a6fb89637c688e466891cc94",
+      "sourceSha": "7ff462cc701fc47e4cdfb67f7ec6decb508f8165",
+      "sourceTree": "1cc040070d9a10974a28fe82b309857432504e9e"
+    },
+    "linux/int003-automation": {
+      "runId": 52496727732,
+      "runAttempt": 1,
+      "jobId": 162408473945,
+      "artifactId": 18132734517,
+      "size": 193900,
+      "sha256": "d8ab478589fe5aa6adfff79da48998606c2e9878191872a541c1aa3d09f296ce",
+      "sourceSha": "7ff462cc701fc47e4cdfb67f7ec6decb508f8165",
+      "sourceTree": "1cc040070d9a10974a28fe82b309857432504e9e"
+    }
+  },
+  "rawProducer": {
+    "context": {
+      "run": 52089505285,
+      "attempt": 1,
+      "head": "b2a6be1cf1b495a7c156af8b8f8893f53fba989b",
+      "source": "d0ae9725ba0f52e87448aaf6f60fdad9a0ff572a"
+    },
+    "tree": "090214a979472d9041f135bff4e88ebe3e944c11",
+    "job": {
+      "conclusion": "success",
+      "durationSeconds": 801.0,
+      "end": "2026-12-27T09:57:02Z",
+      "jobId": 161064704460,
+      "name": "Native Linux shadow build (not baseline admission)",
+      "start": "2026-12-27T09:43:41Z"
+    },
+    "artifact": {
+      "artifactId": 17968088513,
+      "metadataSize": 31388175,
+      "name": "e2e-native-linux-build-shadow-52089505285-attempt-1",
+      "sha256": "c40f2b440d369fcffeba85e34cc214976c5f8345c9eaff2916678048671d74b9"
+    },
+    "manifestSha256": "060de4ed80b72c3a0c4474f5f3d48e0087d02aa04975cb8bffb522aae4a45131",
+    "binarySha256": "70541d7ff8c40bed9642b51774f4081c245ade5788bb10bb95daddcec2853779",
+    "driverSha256": "1a8a17d58e5bfa6652a234ec1e16e0f7f2e7031e6b6285daa589e5c733f743c5"
+  },
+  "assertionSourceBlobs": {
+    "8293521f41191dad54faecc152bf8aa1d4967093": {
+      ".github/workflows/e2e-regression.yml": "2249ded0a12d99dcc2d4ea11f787c5634d1a9efd",
+      "scripts/e2e-native-linux.mjs": "8a345d137069dc744803e4e15c2620410e0f02eb",
+      "scripts/e2e-native-linux-frozen.sh": "fe1bfa22ac6fc4d8eec0f3edc59c12605e03845f",
+      "scripts/e2e-native-network-namespace.py": "56d57822a41168d59a5a2c6399441ef453c9467d",
+      "scripts/e2e-native-supplemental.mjs": "94dd1a74e468e2cfcf8b00f7a561ddf433daaae0",
+      "scripts/e2e-native-click.mjs": "71aa48bc477a44d4a7c47c688e45e3be5286b1eb",
+      "scripts/e2e-native-profile-restart.mjs": "531fcc0eb3e0f5d9064bb2832eda4a3a32126600",
+      "scripts/e2e-native-frozen-reuse.py": "4e5f9e23a85c6d78f176414d0a46ee899ac38d89",
+      "scripts/e2e-native-git-gap-fixtures.mjs": "a7fb8956ebbec4bad933bb7254da2d6225795c16",
+      "scripts/e2e-native-tools-task.mjs": "558fb44fe976f6429267d4b43cdbc96b42902ca9",
+      "scripts/e2e-native-tools-local-task.mjs": "820bdcadb59558421887f7186566b7259a01a4ee"
+    },
+    "7ff462cc701fc47e4cdfb67f7ec6decb508f8165": {
+      ".github/workflows/e2e-regression.yml": "7732b092ee3b6578850b9df149959e9d32a6ed08",
+      "scripts/e2e-native-linux.mjs": "314a26635a97fad1dc5d8e8b25787a734b50d2fb",
+      "scripts/e2e-native-linux-frozen.sh": "4c9e2f30b629fd12ea1219be459e7f6489275dcb",
+      "scripts/e2e-native-network-namespace.py": "a614fc006d394f9832f55ab8977fe90bc528ea2a",
+      "scripts/e2e-native-supplemental.mjs": "9818f4b12235851f4f8281031f1e0f787b8ee23e",
+      "scripts/e2e-native-click.mjs": "71aa48bc477a44d4a7c47c688e45e3be5286b1eb",
+      "scripts/e2e-native-profile-restart.mjs": "531fcc0eb3e0f5d9064bb2832eda4a3a32126600",
+      "scripts/e2e-native-frozen-reuse.py": "65ce746536b5ccc2c9818170573b2b12776b0b6a",
+      "scripts/e2e-native-git-gap-fixtures.mjs": "a7fb8956ebbec4bad933bb7254da2d6225795c16",
+      "scripts/e2e-native-integration-terminal.mjs": "48987b0431dc6fe51b19db78d178ddae27d124b9",
+      "scripts/e2e-native-integration-agent.mjs": "e7bfa751098cec47c27fd9b571ec52fe709dfaeb",
+      "scripts/e2e-native-integration-agent-fixture.py": "b9c7c554737defc404e85e32bbbdafaf13a06aee",
+      "scripts/e2e-native-integration-terminal-scope.py": "54a03ccb5847641b44dc1d8a6b3584af8823b710"
+    }
+  },
+  "requiredCategories": [
+    "tools-scripts-confirmed-repo-task-cancel-literal-argv-pty-result",
+    "terminal-explicit-config-save-menu-literal-child",
+    "research-explicit-submit-readonly-synthetic-render-and-persistence",
+    "automation-exact-repo-pr-confirm-cancel-readonly-one-local-comment",
+    "observed-git-state-unchanged-private-fixture-no-egress-cleanup"
+  ],
+  "boundedSyntheticHandlersAndProvider": true,
+  "realExternalTerminalClaimed": false,
+  "realWebOrProviderClaimed": false,
+  "reportFileExportClaimed": false,
+  "signedReleaseClaimed": false,
+  "physicalCredit": false,
+  "verifiedRaw": {
+    "linux/tools-task": {
+      "artifactId": 18113083448,
+      "archiveSha256": "1604d374e9b1b0d97ca006c3be102e214610c78b3e759b1a90a95ad0cc059c2d",
+      "rawVerified": true,
+      "crcMembers": 22,
+      "actualNativeChecks": 2,
+      "exactOwnedProcessAndCleanup": true,
+      "observedGitUnchanged": true
+    },
+    "linux/int003-terminal": {
+      "artifactId": 18134940680,
+      "archiveSha256": "8a03bcee90c3a2900474171702aff083ef0d87ed192233d403d2c8110c4747ad",
+      "rawVerified": true,
+      "crcMembers": 23,
+      "actualNativeChecks": 1,
+      "exactOwnedProcessAndCleanup": true,
+      "observedGitUnchanged": true
+    },
+    "linux/int003-research": {
+      "artifactId": 18134482625,
+      "archiveSha256": "d407e22fa43ac8ed1a1804409b8e85f441274bb7a6fb89637c688e466891cc94",
+      "rawVerified": true,
+      "crcMembers": 24,
+      "actualNativeChecks": 1,
+      "exactOwnedProcessAndCleanup": true,
+      "observedGitUnchanged": true
+    },
+    "linux/int003-automation": {
+      "artifactId": 18132734517,
+      "archiveSha256": "d8ab478589fe5aa6adfff79da48998606c2e9878191872a541c1aa3d09f296ce",
+      "rawVerified": true,
+      "crcMembers": 24,
+      "actualNativeChecks": 1,
+      "exactOwnedProcessAndCleanup": true,
+      "observedGitUnchanged": true
+    }
+  },
+  "verifiedJobLogs": {
+    "linux/tools-task": {
+      "matchedActualUpload": true,
+      "nativeOrderedConfirmationActions": 3
+    },
+    "linux/int003-terminal": {
+      "matchedActualUpload": true,
+      "nativeOrderedConfirmationActions": 2
+    },
+    "linux/int003-research": {
+      "matchedActualUpload": true,
+      "nativeOrderedConfirmationActions": 2
+    },
+    "linux/int003-automation": {
+      "matchedActualUpload": true,
+      "nativeOrderedConfirmationActions": 2
+    }
+  }
+}
