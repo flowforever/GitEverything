@@ -1,0 +1,15 @@
+{
+  "kind": "fix",
+  "rationale": "Wait for the Agent transcript header and submitted prompt to persist before launch; retain drafts on storage failure and refuse ambiguous sequence histories without deleting their data. On affirmative detached MR close, keep the exact selected file for explicit reopening only when the comparison revision still matches, while preserving private drafts and sessions. These changed regression assertions register current-source repair scope, not frozen release execution evidence or complete Case admission.",
+  "fragments": [
+    "changelog.d/fixed-agent-transcript-persistence-order.md",
+    "changelog.d/fixed-mr-detached-close-selection.md"
+  ],
+  "cases": ["GE-APP-002", "GE-APP-006", "GE-MR-005", "GE-AG-003"],
+  "assertions": [
+    "src/test/agent-session-target-semantic.test.ts",
+    "src/test/session-defaults.test.tsx",
+    "src/test/mr-refresh-retained-comparison.test.tsx",
+    "src/test/review-window-handoff.test.ts"
+  ]
+}

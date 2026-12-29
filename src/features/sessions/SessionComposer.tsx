@@ -1,6 +1,7 @@
 import { StopIcon, WarningCircleIcon } from "@phosphor-icons/react";
 import { AnimatePresence, m } from "motion/react";
 import {
+  useCallback,
   useEffect,
   useId,
   useImperativeHandle,
@@ -50,7 +51,15 @@ import {
   type RunMode,
 } from "./AgentPickers";
 import { EnsembleRunDialog } from "./EnsembleRunDialog";
-import { type AgentSession, type PendingTask, useSessionsStore } from "./store";
+import {
+  type AgentSession,
+  beginComposerAttempt,
+  consumeComposerDraft,
+  finishComposerAttempt,
+  invalidateComposerDraft,
+  type PendingTask,
+  useSessionsStore,
+} from "./store";
 
 const MAX_MENTIONS = 8;
 
@@ -198,11 +207,45 @@ export function SessionComposer({
   const cancel = useSessionsStore((s) => s.cancel);
   const creating = useSessionsStore((s) => s.creating);
   const pendingTask = useSessionsStore((s) => s.pendingTask);
+  const failedDraft = useSessionsStore((s) => s.failedComposerDrafts[repoPath]);
   const setPendingTask = useSessionsStore((s) => s.setPendingTask);
   const sessions = useSessionsStore((s) => s.sessions);
   // The start-agent default derives from settings, so this must resolve first.
   const settings = useSettings();
-  const [draft, setDraft] = useState("");
+  const [draft, setDraftState] = useState("");
+  const draftRevision = useRef(0);
+  const routeDraftBaseline = useRef(0);
+  const setDraft = useCallback(
+    (text: string) => {
+      draftRevision.current += 1;
+      invalidateComposerDraft(repoPath);
+      setDraftState(text);
+    },
+    [repoPath],
+  );
+  // A completion from an old composer/route must not change a later draft.
+  useEffect(() => {
+    void repoPath;
+    void session?.id;
+    routeDraftBaseline.current = draftRevision.current;
+    return () => {
+      draftRevision.current += 1;
+    };
+  }, [repoPath, session?.id]);
+  useEffect(() => {
+    if (
+      session ||
+      creating ||
+      pendingTask ||
+      !failedDraft ||
+      draft ||
+      draftRevision.current !== routeDraftBaseline.current
+    )
+      return;
+    draftRevision.current += 1;
+    setDraftState(failedDraft.text);
+    consumeComposerDraft(repoPath, failedDraft.attempt);
+  }, [session, creating, pendingTask, failedDraft, draft, repoPath]);
   const [startModel, setStartModel] = useState("");
   // The agent `startModel` was chosen for; null = nothing chosen yet. Any model
   // id is accepted (custom providers publish ids no suggestion list carries), so
@@ -244,6 +287,11 @@ export function SessionComposer({
   // dialog picks how many arms and each arm's agent/model/effort).
   const [ensembleOpen, setEnsembleOpen] = useState(false);
   const [pendingEnsemble, setPendingEnsemble] = useState("");
+  const pendingEnsembleDraft = useRef<{
+    text: string;
+    revision: number;
+    repo: string;
+  } | null>(null);
   // Honest upfront estimate from what past sessions actually cost (see cost.ts).
   const costEstimate = useMemo(() => estimateRunCost(sessions), [sessions]);
   const [mention, setMention] = useState<Mention | null>(null);
@@ -308,7 +356,7 @@ export function SessionComposer({
         setDraftCaretEnd(text);
       },
     }),
-    [],
+    [setDraft],
   );
 
   // Seed the new-session composer from a handoff ("Implement this issue" / the
@@ -602,25 +650,23 @@ export function SessionComposer({
   };
 
   const dispatch = (text: string) => {
-    if (session) send(session.id, text);
-    else
-      start(
-        repoPath,
-        text,
-        startModelForAgent,
-        startAgent,
-        startEffortForAgent,
-        undefined,
-        // MCP runs in the supported (agent, isolation) combos — pass only the
-        // agent-runnable picks (the rest are filtered out for this agent).
-        mcpUsable
-          ? effectiveMcp.filter((id) =>
-              mcpServersForAgent.some((s) => s.id === id),
-            )
-          : undefined,
-        // Absent unless explicitly picked — start() then reads the global setting.
-        startIsolation ?? undefined,
-      );
+    return start(
+      repoPath,
+      text,
+      startModelForAgent,
+      startAgent,
+      startEffortForAgent,
+      undefined,
+      // MCP runs in the supported (agent, isolation) combos — pass only the
+      // agent-runnable picks (the rest are filtered out for this agent).
+      mcpUsable
+        ? effectiveMcp.filter((id) =>
+            mcpServersForAgent.some((s) => s.id === id),
+          )
+        : undefined,
+      // Absent unless explicitly picked — start() then reads the global setting.
+      startIsolation ?? undefined,
+    );
   };
 
   // Expand a known `/command` client-side (no CLI parses `/cmd` headless) so the
@@ -654,8 +700,26 @@ export function SessionComposer({
     if (!text || running || creating) return;
     const prompt = resolvePrompt(text);
     if (prompt === null) return;
-    dispatch(prompt);
-    clearDraft();
+    if (session) {
+      const submittedRevision = draftRevision.current;
+      void send(session.id, prompt, () => {
+        if (draftRevision.current === submittedRevision) clearDraft();
+      });
+    } else {
+      // Keep the submitted text until the new transcript header and initial
+      // prompt are acknowledged. Clear only that original draft on success,
+      // never newer text typed while the native writes are pending.
+      const submittedRevision = draftRevision.current;
+      const submitted = draft;
+      const attempt = beginComposerAttempt(repoPath);
+      setMention(null);
+      setSlash(null);
+      setHistIndex(null);
+      void dispatch(prompt).then((id) => {
+        finishComposerAttempt(repoPath, attempt, submitted, !!id);
+        if (id && draftRevision.current === submittedRevision) setDraft("");
+      });
+    }
   };
 
   // Best-of-N (activation only): resolve the draft, then open the arm/cost dialog
@@ -665,6 +729,11 @@ export function SessionComposer({
     if (!text || running || creating) return;
     const prompt = resolvePrompt(text);
     if (prompt === null) return;
+    pendingEnsembleDraft.current = {
+      text: draft,
+      revision: draftRevision.current,
+      repo: repoPath,
+    };
     setPendingEnsemble(prompt);
     setEnsembleOpen(true);
   };
@@ -686,6 +755,10 @@ export function SessionComposer({
     const mcp = mcpUsable
       ? effectiveMcp.filter((id) => mcpServersForAgent.some((s) => s.id === id))
       : undefined;
+    const submitted = pendingEnsembleDraft.current;
+    pendingEnsembleDraft.current = null;
+    if (!submitted || submitted.repo !== repoPath) return;
+    const attempt = beginComposerAttempt(repoPath);
     void startEnsemble(
       repoPath,
       pendingEnsemble,
@@ -693,8 +766,13 @@ export function SessionComposer({
       mcp,
       // Every arm runs the same way — arms differ by agent/model/effort only.
       startIsolation ?? undefined,
-    );
-    clearDraft();
+    ).then((ids) => {
+      finishComposerAttempt(repoPath, attempt, submitted.text, ids.length > 0);
+      // At least one acknowledged session holds the prompt. On total failure
+      // keep the draft, and never overwrite a later edit.
+      if (ids.length && draftRevision.current === submitted.revision)
+        clearDraft();
+    });
     setPendingEnsemble("");
   };
 

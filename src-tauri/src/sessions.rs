@@ -179,6 +179,7 @@ pub struct LoadedTurn {
 #[serde(rename_all = "camelCase")]
 pub struct LoadedSession {
     id: String,
+    transcript_writable: bool,
     repo_path: String,
     worktree_path: String,
     branch: String,
@@ -252,10 +253,48 @@ fn append_to_dir(dir: &Path, id: &str, event: &Event) -> AppResult<()> {
         .lock()
         .map_err(|_| AppError::Command("transcript write lock poisoned".into()))?;
     std::fs::create_dir_all(dir)?;
-    let mut f = std::fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(dir.join(format!("{id}.jsonl")))?;
+    let path = dir.join(format!("{id}.jsonl"));
+    // The process-wide lock serializes individual writes, not IPC arrival
+    // order. Refuse out-of-order appends and duplicate creation without
+    // modifying an existing (even malformed) transcript.
+    let mut f = match event {
+        Event::Session(header) => {
+            if header.id != id {
+                return Err(AppError::InvalidArgument(
+                    "transcript header id mismatch".into(),
+                ));
+            }
+            std::fs::OpenOptions::new()
+                .create_new(true)
+                .write(true)
+                .open(&path)?
+        }
+        _ => {
+            use std::io::{Read, Seek, SeekFrom};
+            // Validate the exact same held read+append handle we write to.
+            // A torn trailing event must not be silently concatenated with
+            // a new valid row, nor may an invalid file be rewritten.
+            let mut held = std::fs::OpenOptions::new()
+                .read(true)
+                .append(true)
+                .open(&path)?;
+            held.seek(SeekFrom::Start(0))?;
+            if !read_header_from(&mut held, true).is_some_and(|header| header.id == id) {
+                return Err(AppError::InvalidArgument(
+                    "transcript header missing or invalid".into(),
+                ));
+            }
+            let mut tail = [0u8; 1];
+            held.seek(SeekFrom::End(-1))?;
+            held.read_exact(&mut tail)?;
+            if tail != *b"\n" {
+                return Err(AppError::InvalidArgument(
+                    "transcript trailing event is incomplete".into(),
+                ));
+            }
+            held
+        }
+    };
     f.write_all(line.as_bytes())?;
     f.write_all(b"\n")?;
     Ok(())
@@ -265,10 +304,18 @@ fn append_to_dir(dir: &Path, id: &str, event: &Event) -> AppResult<()> {
 /// transcript — the worktree manager's exclusion gate only needs each session's
 /// owned worktree path, and a kept session's log can be long.
 fn read_header(path: &Path) -> Option<Header> {
+    read_header_from(std::fs::File::open(path).ok()?, false)
+}
+
+fn read_header_from(reader: impl std::io::Read, require_newline: bool) -> Option<Header> {
     use std::io::BufRead;
-    let file = std::fs::File::open(path).ok()?;
     let mut line = String::new();
-    std::io::BufReader::new(file).read_line(&mut line).ok()?;
+    std::io::BufReader::new(reader).read_line(&mut line).ok()?;
+    // A complete JSON object without its line delimiter may be a torn header
+    // write. Do not concatenate a later event onto it. Reads remain historical.
+    if require_newline && !line.ends_with('\n') {
+        return None;
+    }
     match serde_json::from_str::<Event>(line.trim()).ok()? {
         Event::Session(h) => Some(h),
         _ => None,
@@ -326,11 +373,40 @@ fn fold(events: &[Event]) -> Option<LoadedSession> {
         Some(Event::Session(h)) => h.clone(),
         _ => return None,
     };
-    let mut turns: Vec<LoadedTurn> = Vec::new();
+    // Results are keyed by the recorded turn sequence, not the last row
+    // appended. Historic IPC completion order can differ from invocation
+    // order. Keep the first event for each sequence and fold matching results
+    // even if their native append beat the corresponding turn.
+    let mut ordered = std::collections::BTreeMap::new();
+    let mut transcript_writable = true;
+    for e in events {
+        if let Event::Turn(t) = e {
+            if ordered.contains_key(&t.seq) {
+                transcript_writable = false;
+            }
+            ordered.entry(t.seq).or_insert_with(|| LoadedTurn {
+                prompt: t.prompt.clone(),
+                narration: String::new(),
+                segments: None,
+                status: "error".into(),
+                status_text: String::new(),
+                commit_hash: None,
+                cost_usd: None,
+                error: Some("Interrupted by restart.".into()),
+            });
+        }
+    }
+    // Sparse/duplicate historic sequences remain readable, but cannot be
+    // resumed by the frontend's contiguous next-seq allocation.
+    if ordered.keys().enumerate().any(|(i, seq)| i != *seq as usize) {
+        transcript_writable = false;
+    }
     let mut model = header.model.clone();
     let mut effort = header.effort.clone();
     let mut kept = false;
-    let mut head_hash = header.base.clone();
+    let mut commits_by_seq = std::collections::BTreeMap::new();
+    let mut results_by_seq: std::collections::BTreeMap<u32, &ResultEvent> =
+        std::collections::BTreeMap::new();
     let mut native_session_id: Option<String> = None;
     let mut mcp_servers = header.mcp_servers.clone();
 
@@ -339,19 +415,26 @@ fn fold(events: &[Event]) -> Option<LoadedSession> {
             Event::Session(_) => {}
             Event::Turn(t) => {
                 model = t.model.clone();
-                turns.push(LoadedTurn {
-                    prompt: t.prompt.clone(),
-                    narration: String::new(),
-                    segments: None,
-                    status: "error".into(),
-                    status_text: String::new(),
-                    commit_hash: None,
-                    cost_usd: None,
-                    error: Some("Interrupted by restart.".into()),
-                });
             }
             Event::Result(r) => {
-                if let Some(turn) = turns.last_mut() {
+                if let Some(turn) = ordered.get_mut(&r.seq) {
+                    if let Some(first) = results_by_seq.get(&r.seq) {
+                        // Only semantically identical duplicate delivery is safe
+                        // (the append timestamps can differ). Ambiguous terminal
+                        // records remain on disk; keep the first observed result
+                        // in the view and prohibit a future Send.
+                        if first.status != r.status
+                            || first.narration != r.narration
+                            || first.segments != r.segments
+                            || first.commit_hash != r.commit_hash
+                            || first.cost_usd != r.cost_usd
+                            || first.error != r.error
+                        {
+                            transcript_writable = false;
+                        }
+                        continue;
+                    }
+                    results_by_seq.insert(r.seq, r);
                     turn.status = r.status.clone();
                     turn.narration = r.narration.clone();
                     turn.segments = r.segments.clone();
@@ -359,8 +442,10 @@ fn fold(events: &[Event]) -> Option<LoadedSession> {
                     turn.cost_usd = r.cost_usd;
                     turn.error = r.error.clone();
                     if let Some(h) = &r.commit_hash {
-                        head_hash = h.clone();
+                        commits_by_seq.insert(r.seq, h.clone());
                     }
+                } else {
+                    transcript_writable = false;
                 }
             }
             Event::Status(s) => match s.status.as_str() {
@@ -385,8 +470,13 @@ fn fold(events: &[Event]) -> Option<LoadedSession> {
         }
     }
 
+    let head_hash = commits_by_seq
+        .into_values()
+        .next_back()
+        .unwrap_or_else(|| header.base.clone());
     Some(LoadedSession {
         id: header.id,
+        transcript_writable,
         repo_path: header.repo_path,
         worktree_path: header.worktree_path,
         branch: header.branch,
@@ -401,7 +491,7 @@ fn fold(events: &[Event]) -> Option<LoadedSession> {
         mcp_servers,
         running: false,
         kept,
-        turns,
+        turns: ordered.into_values().collect(),
     })
 }
 
@@ -810,6 +900,120 @@ mod tests {
     }
 
     #[test]
+    fn fold_matches_exact_sequences_when_results_arrive_out_of_order() {
+        let turn = |seq, prompt: &str| Event::Turn(TurnEvent {
+            seq,
+            ts: 1,
+            prompt: prompt.into(),
+            model: "opus".into(),
+        });
+        let result = |seq, narration: &str, hash: &str| Event::Result(ResultEvent {
+            seq,
+            ts: 2,
+            status: "done".into(),
+            narration: narration.into(),
+            segments: None,
+            commit_hash: Some(hash.into()),
+            cost_usd: None,
+            error: None,
+        });
+        let events = vec![
+            header("s3", 1),
+            turn(0, "first"),
+            result(1, "second reply", "head-second"), // before own prompt append
+            turn(1, "second"),
+            result(0, "first reply", "head-first"), // late older result
+        ];
+        let s = fold(&events).unwrap();
+        assert_eq!(s.turns.len(), 2);
+        assert_eq!(s.turns[0].prompt, "first");
+        assert_eq!(s.turns[0].narration, "first reply");
+        assert_eq!(s.turns[1].prompt, "second");
+        assert_eq!(s.turns[1].narration, "second reply");
+        assert!(s.transcript_writable);
+        assert_eq!(s.head_hash, "head-second");
+
+        let sparse = vec![
+            header("s4", 1),
+            turn(0, "first"),
+            turn(2, "third"),
+            result(2, "third reply", "head-third"),
+        ];
+        let sparse_loaded = fold(&sparse).unwrap();
+        assert!(!sparse_loaded.transcript_writable);
+        assert_eq!(sparse_loaded.turns.len(), 2);
+        assert_eq!(sparse_loaded.turns[1].prompt, "third");
+        assert_eq!(sparse_loaded.turns[1].narration, "third reply");
+        let duplicate = vec![
+            header("s5", 1),
+            turn(0, "first"),
+            turn(0, "duplicate"),
+        ];
+        let duplicate_loaded = fold(&duplicate).unwrap();
+        assert!(!duplicate_loaded.transcript_writable);
+        assert_eq!(duplicate_loaded.turns[0].prompt, "first");
+        let unmatched = vec![
+            header("s6", 1),
+            turn(0, "first"),
+            result(9, "foreign", "head-foreign"),
+        ];
+        let unmatched_loaded = fold(&unmatched).unwrap();
+        assert!(!unmatched_loaded.transcript_writable);
+        assert_eq!(unmatched_loaded.head_hash, "base000");
+    }
+
+    #[test]
+    fn fold_refuses_conflicting_duplicate_results_without_commit_hashes() {
+        let turn = Event::Turn(TurnEvent {
+            seq: 0,
+            ts: 1,
+            prompt: "first".into(),
+            model: "opus".into(),
+        });
+        let first = ResultEvent {
+            seq: 0,
+            ts: 2,
+            status: "error".into(),
+            narration: "partial first response".into(),
+            segments: None,
+            commit_hash: None,
+            cost_usd: None,
+            error: Some("first failure".into()),
+        };
+        let mut identical = first.clone();
+        identical.ts = 3;
+        let same = vec![
+            header("same", 1),
+            turn.clone(),
+            Event::Result(first.clone()),
+            Event::Result(identical),
+        ];
+        let loaded = fold(&same).unwrap();
+        assert!(loaded.transcript_writable);
+        assert_eq!(loaded.turns[0].status, "error");
+        assert_eq!(loaded.turns[0].narration, "partial first response");
+
+        let mut conflicting = first.clone();
+        conflicting.ts = 4;
+        conflicting.status = "done".into();
+        conflicting.narration = "different response".into();
+        conflicting.error = None;
+        let ambiguous = vec![
+            header("ambiguous", 1),
+            turn,
+            Event::Result(first),
+            Event::Result(conflicting),
+        ];
+        let loaded = fold(&ambiguous).unwrap();
+        assert!(!loaded.transcript_writable);
+        assert_eq!(loaded.turns.len(), 1);
+        assert_eq!(loaded.turns[0].status, "error");
+        assert_eq!(loaded.turns[0].narration, "partial first response");
+        assert_eq!(loaded.turns[0].error.as_deref(), Some("first failure"));
+        assert_eq!(loaded.head_hash, "base000");
+    }
+
+    #[test]
     fn meta_reads_legacy_codex_thread_id_key() {
         // Sessions persisted before the rename wrote `codexThreadId`; the serde
         // alias must still fold it into `native_session_id` so a host Codex session
@@ -876,6 +1080,63 @@ mod tests {
     }
 
     #[test]
+    fn rejects_early_append_and_duplicate_header_without_modifying_bytes() {
+        let (_dir, dir) = temp_dir("header-order");
+        let turn = Event::Turn(TurnEvent {
+            seq: 0,
+            ts: 1,
+            prompt: "first".into(),
+            model: "opus".into(),
+        });
+        let path = dir.join("one.jsonl");
+        assert!(append_to_dir(&dir, "one", &turn).is_err());
+        assert!(!path.exists());
+        append_to_dir(&dir, "one", &header("one", 1)).unwrap();
+        append_to_dir(&dir, "one", &turn).unwrap();
+        let before = std::fs::read(&path).unwrap();
+        assert!(append_to_dir(&dir, "one", &header("one", 2)).is_err());
+        assert_eq!(std::fs::read(&path).unwrap(), before);
+        let loaded = load_dir(&dir);
+        assert_eq!(loaded.len(), 1);
+        assert_eq!(loaded[0].turns.len(), 1);
+        assert_eq!(loaded[0].turns[0].prompt, "first");
+    }
+
+    #[test]
+    fn preserves_invalid_existing_transcript_and_allows_legacy_header() {
+        let (_dir, dir) = temp_dir("legacy-order");
+        let broken = dir.join("broken.jsonl");
+        let bytes = b"{\"t\":\"turn\",\"seq\":0}\n";
+        std::fs::write(&broken, bytes).unwrap();
+        let meta = Event::Meta(MetaEvent {
+            ts: 2,
+            model: Some("new-model".into()),
+            native_session_id: None,
+            effort: None,
+            mcp_servers: None,
+        });
+        assert!(append_to_dir(&dir, "broken", &meta).is_err());
+        assert!(append_to_dir(&dir, "broken", &header("broken", 1)).is_err());
+        assert_eq!(std::fs::read(&broken).unwrap(), bytes);
+        // A torn (undelimited) first line must not gain concatenated events.
+        let torn = dir.join("torn-header.jsonl");
+        let torn_bytes = serde_json::to_vec(&header("torn-header", 1)).unwrap();
+        std::fs::write(&torn, &torn_bytes).unwrap();
+        assert!(append_to_dir(&dir, "torn-header", &meta).is_err());
+        assert_eq!(std::fs::read(&torn).unwrap(), torn_bytes);
+        std::fs::remove_file(&torn).unwrap();
+        let path = dir.join("legacy.jsonl");
+        let legacy = r#"{"t":"session","v":1,"id":"legacy","createdAt":1,"repoPath":"C:/repo","worktreePath":"C:/wt/legacy","branch":"gd/session/legacy","base":"base000","claudeSessionId":"uuid","model":"opus"}"#;
+        std::fs::write(&path, format!("{legacy}\n")).unwrap();
+        append_to_dir(&dir, "legacy", &meta).unwrap();
+        let loaded = load_dir(&dir);
+        assert_eq!(loaded.len(), 1);
+        assert_eq!(loaded[0].agent, "claude");
+        assert_eq!(loaded[0].isolation, "worktree");
+        assert_eq!(loaded[0].model, "new-model");
+    }
+
+    #[test]
     fn read_events_skips_a_torn_final_line() {
         let (_dir, dir) = temp_dir("torn");
         append_to_dir(&dir, "t1", &header("t1", 1)).unwrap();
@@ -887,6 +1148,16 @@ mod tests {
             .unwrap();
         f.write_all(b"{\"t\":\"turn\",\"seq\":0,\"ts\":1,\"prom")
             .unwrap();
+        let before = std::fs::read(&path).unwrap();
+        let next = Event::Meta(MetaEvent {
+            ts: 2,
+            model: Some("new-model".into()),
+            native_session_id: None,
+            effort: None,
+            mcp_servers: None,
+        });
+        assert!(append_to_dir(&dir, "t1", &next).is_err());
+        assert_eq!(std::fs::read(&path).unwrap(), before);
         let events = read_events(&path);
         assert_eq!(events.len(), 1); // header survived, torn line dropped
         assert!(fold(&events).is_some());

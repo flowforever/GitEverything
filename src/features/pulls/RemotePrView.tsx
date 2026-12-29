@@ -126,6 +126,11 @@ import { ReviewBranchCopy } from "@/features/pulls/ReviewBranchCopy";
 import { PROMOTION_BLOCKS_CHECKOUT } from "@/features/repository/checkout-copy";
 import { TabPanel } from "@/features/repository/TabPanel";
 import {
+  closedReviewRevisionStamp,
+  forgetClosedReviewSelection,
+  takeClosedReviewSelection,
+} from "@/features/review-windows/closed-selection";
+import {
   aiExcludePatterns,
   filterDiffByAiIgnore,
   unreadableNameCount,
@@ -1370,6 +1375,8 @@ export function RemotePrView({
   // `#N` lookup) strands; the automatic selections stay silent.
   const pickPath = (path: string) => {
     useUiStore.getState().noteUserInteraction();
+    const doc = savedDocument();
+    if (doc) forgetClosedReviewSelection(doc);
     setSelectedPath(path);
   };
   // Commits-tab drill-in: the selected commit's oid, or null for the list. Reset
@@ -1377,19 +1384,82 @@ export function RemotePrView({
   const [selectedCommitOid, setSelectedCommitOid] = useState<string | null>(
     () => savedDocument()?.selectedCommitOid ?? null,
   );
+  const selectedRevisionStamp =
+    !detailsStale && details.data?.number === number
+      ? closedReviewRevisionStamp(lens, visibleComparison)
+      : null;
+  useLayoutEffect(() => {
+    if (
+      !panelActive ||
+      !isSelectedPr ||
+      detailsStale ||
+      !details.data ||
+      details.data.number !== number ||
+      details.data.filesUnknown ||
+      details.data.filesTruncated ||
+      targetDetails.isFetching ||
+      targetDetails.isError ||
+      !selectedRevisionStamp
+    )
+      return;
+    const state = useUiStore.getState();
+    const current = repoReviewDocument(
+      details.data,
+      repoPath,
+      state.repoName ?? repoPath,
+    );
+    if (!current || documentId(current) !== state.workDocuments.activeId)
+      return;
+    // A direct current file selection always wins over a remembered close.
+    // Consume only after exact identity and the complete comparison settle.
+    const saved = takeClosedReviewSelection(
+      current,
+      selectedRevisionStamp,
+      details.data.files.map((file) => file.path),
+    );
+    if (selectedPath === null && saved !== null) setSelectedPath(saved);
+  }, [
+    panelActive,
+    isSelectedPr,
+    detailsStale,
+    details.data,
+    number,
+    repoPath,
+    selectedPath,
+    selectedRevisionStamp,
+    targetDetails.isFetching,
+    targetDetails.isError,
+  ]);
   useEffect(() => {
-    const doc = useUiStore
-      .getState()
-      .workDocuments.documents.find(
-        (entry) => entry.repoPath === repoPath && entry.number === number,
-      );
+    const state = useUiStore.getState();
+    const doc = state.workDocuments.documents.find(
+      (entry) => entry.repoPath === repoPath && entry.number === number,
+    );
+    const current = details.data
+      ? repoReviewDocument(details.data, repoPath, state.repoName ?? repoPath)
+      : null;
     if (doc)
-      useUiStore.getState().updateWorkDocument(documentId(doc), {
+      state.updateWorkDocument(documentId(doc), {
         section,
         selectedPath,
         selectedCommitOid,
+        selectedRevisionStamp:
+          current &&
+          documentId(current) === documentId(doc) &&
+          selectedPath &&
+          details.data?.files.some((file) => file.path === selectedPath)
+            ? selectedRevisionStamp
+            : null,
       });
-  }, [repoPath, number, section, selectedPath, selectedCommitOid]);
+  }, [
+    repoPath,
+    number,
+    section,
+    selectedPath,
+    selectedCommitOid,
+    selectedRevisionStamp,
+    details.data,
+  ]);
   // The submit-review dialog's open state (the Review control + palette action).
   const [submitOpen, setSubmitOpen] = useState(false);
   // Pending-review drafts (local-only until submitted); shared by the Files-tab
