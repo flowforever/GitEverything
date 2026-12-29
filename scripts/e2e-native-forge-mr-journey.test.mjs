@@ -3,7 +3,7 @@ import {test} from 'node:test';
 import {mkdtempSync,mkdirSync,readFileSync,rmSync} from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import {seedComparisonRepo,exactMrMutationProof,MR_MARKERS,MR_ID,replaceExactNativeText,revealNativeOwnNoteAction,EXACT_OWN_NOTE_ACTION,jumpNativeConversation,exactEditAction} from './e2e-native-forge-mr-journey.mjs';
+import {seedComparisonRepo,verifyNetworkClipboardSeed,exactMrMutationProof,MR_MARKERS,MR_ID,replaceExactNativeText,revealNativeOwnNoteAction,EXACT_OWN_NOTE_ACTION,jumpNativeConversation,exactEditAction} from './e2e-native-forge-mr-journey.mjs';
 import {createSignedForgeGitFixture} from './e2e-signed-forge-fixture.mjs';
 import {GL} from './e2e-native-forge-fixture.mjs';
 test('real fixture Git base/head and private seed point only to exact matching checkout, never seed outcome',()=>{
@@ -79,4 +79,26 @@ test('each edit action and header operation use genuine source jump if visible, 
   assert.ok(exactEditAction(action).endsWith('normalize-space(.)='+JSON.stringify(action)+']'));
  }
  assert.throws(()=>exactEditAction('Comment'));
+});
+
+test('network-only clipboard seed reads exact enabled private settings while metadata/account stay disabled',()=>{
+ const gui=readFileSync(new URL('./e2e-native-forge-gui.mjs',import.meta.url),'utf8');
+ assert.ok(gui.includes("clipboard:journey==='clipboard'||securityNetworkOnly,securityContent:journey==='security-clipboard'&&!securityNetworkOnly"));
+ assert.ok(gui.indexOf('seedComparisonRepo(root,comparison')<gui.indexOf('securityNetworkOnly?verifyNetworkClipboardSeed(root)')&&gui.indexOf('securityNetworkOnly?verifyNetworkClipboardSeed(root)')<gui.indexOf('await prepareNativeForgePreflight'));
+ const old=process.env.GE_NATIVE_SCENARIO;process.env.GE_NATIVE_SCENARIO='forge-gui-security-clipboard';
+ try{
+  for(const phase of ['network','metadata','account']){
+   const root=mkdtempSync(path.join(os.tmpdir(),'ge-native-e2e.'));const fixture=createSignedForgeGitFixture(root);
+   try{
+    mkdirSync(path.join(root,'data'));seedComparisonRepo(root,fixture,{clipboard:phase==='network',securityContent:phase!=='network'});
+    const state=JSON.parse(readFileSync(path.join(root,'data','io.github.flowforever.giteverything.e2e','settings.json')));
+    assert.equal(state.settings.openClipboardMergeRequests,phase==='network');
+    assert.equal(state.settings.recentRepos.length,1);assert.equal(state.settings.recentRepos[0].path,fixture.repo);
+    if(phase==='network'){
+     assert.equal(state.settings.recentRepos[0].alias,undefined);
+     assert.deepEqual(verifyNetworkClipboardSeed(root),{openClipboardMergeRequests:true,exactPrivateSeed:true,autoFetch:false,analyticsEnabled:false,recordReplay:false});
+    }else{assert.equal(typeof state.settings.recentRepos[0].alias,'string');assert.throws(()=>verifyNetworkClipboardSeed(root));}
+   }finally{fixture.close();rmSync(root,{recursive:true,force:true});}
+  }
+ }finally{if(old===undefined)delete process.env.GE_NATIVE_SCENARIO;else process.env.GE_NATIVE_SCENARIO=old;}
 });

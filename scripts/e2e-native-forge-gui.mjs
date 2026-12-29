@@ -15,7 +15,7 @@ import {sourceIdentity} from './e2e-source-identity.mjs';
 import {createNativeClick} from './e2e-native-click.mjs';
 import {runNativeWatchJourney,verifyWatchResult} from './e2e-native-forge-watch-journey.mjs';
 import {createSignedForgeGitFixture} from './e2e-signed-forge-fixture.mjs';
-import {seedComparisonRepo,runNativeMrJourney,openNativeMrFromWatch} from './e2e-native-forge-mr-journey.mjs';
+import {seedComparisonRepo,verifyNetworkClipboardSeed,runNativeMrJourney,openNativeMrFromWatch} from './e2e-native-forge-mr-journey.mjs';
 import {runNativeSecurityClipboard} from './e2e-native-forge-security-clipboard.mjs';
 import {runNativeSecurityContent} from './e2e-native-forge-security-content.mjs';
 import {runNativeClipboardJourney,CLIPBOARD_DOM,exactNextAuthoredAccount} from './e2e-native-forge-clipboard-journey.mjs';
@@ -137,7 +137,8 @@ async function main(){
  const appSha256=createHash('sha256').update(readFileSync(app)).digest('hex');
  const traces=[];let guiPhase=false;
  const comparison=['mr','clipboard','security-clipboard','edge','mr-chat','mr-detach','queues','issues','mr-local','mr-local-missing','mr-local-ambiguous','mr-ai-review','review-default-account'].includes(journey)?createSignedForgeGitFixture(root,{includeEdge:journey==='edge'||journey==='mr-detach',localMode:journey==='mr-local-missing'?'missing':(journey==='mr-local-ambiguous'||journey==='review-default-account')?'ambiguous':'unique'}):null;
- if(comparison)seedComparisonRepo(root,comparison,{clipboard:journey==='clipboard',securityContent:journey==='security-clipboard'&&!securityNetworkOnly,teamLabels:journey==='queues',reviewDefault:journey==='review-default-account'});
+ if(comparison)seedComparisonRepo(root,comparison,{clipboard:journey==='clipboard'||securityNetworkOnly,securityContent:journey==='security-clipboard'&&!securityNetworkOnly,teamLabels:journey==='queues',reviewDefault:journey==='review-default-account'});
+ const securityNetworkSeedProof=securityNetworkOnly?verifyNetworkClipboardSeed(root):undefined;
  const chatFixture=['mr-chat','mr-detach'].includes(journey)?prepareNativeMrChatFixture(root,comparison):null;
  const reviewFixture=journey==='mr-ai-review'?prepareNativeMrAiReviewFixture(root,comparison):null;
  const fixture=await prepareNativeForgePreflight({pins,comparison,aiReviewOnly:journey==='mr-ai-review',writeComparison:journey==='mr',issueCreateOnly:journey==='issues'&&!issueDiagnosticOnly,securityContent:journey==='security-clipboard'&&!securityNetworkOnly,observeRequest:row=>{
@@ -370,6 +371,7 @@ async function main(){
     report.securityPhase=phase;
     const compareBefore=comparison.snapshot();
     if(phase==='network'){
+      report.securityNetworkSeedProof=securityNetworkSeedProof;
       report.scope='Actual SEC002 cumulative denied-loopback counter gap only; prior security metadata/account/diagnostic/hook not replayed; synthetic fixture no signed claim';
       report.checks=await runNativeSecurityClipboard({app,root,dom,until,screenshot,comparison,journal:()=>fixture.journal().slice(start),observe:proof=>{const rows=(report.securityNetworkObservations??=[]);assert.ok(rows.length<20);rows.push(proof);}});
       report.appRequests=fixture.journal().slice(start);report.cliProcessTraces=traces.filter(r=>r.processes.length>0);

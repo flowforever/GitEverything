@@ -35,12 +35,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          echo '4bd44008514f7ffacf933ee8761cd40787eeee08c6765b46bb0a67e1a07d2b1a  scripts/e2e-native-security-network-scope.py' | sha256sum -c
+          echo '463a09c02109e2b097e23050e0ec3ef3c872051f31b111b3fc35ae8032a12c11  scripts/e2e-native-security-network-scope.py' | sha256sum -c
           python3 -B scripts/e2e-native-security-network-scope.py scope
       - name: Focused changed network guards only (no application)
         run: |
           python3 -B scripts/e2e-native-security-network-scope.test.py
           node --test scripts/e2e-native-forge-security-clipboard.test.mjs
+          node --test --test-name-pattern="network-only clipboard seed" scripts/e2e-native-forge-mr-journey.test.mjs
           python3 -B scripts/e2e-native-network-namespace.test.py -k test_exact_split_security_phase_only
   native-functional:
     if: ${{ needs.scope.result == 'success' }}
@@ -69,7 +70,7 @@ jobs:
           fetch-depth: 0
       - name: Exact held native row before acquisition or runtime setup
         run: |
-          echo '4bd44008514f7ffacf933ee8761cd40787eeee08c6765b46bb0a67e1a07d2b1a  scripts/e2e-native-security-network-scope.py' | sha256sum -c
+          echo '463a09c02109e2b097e23050e0ec3ef3c872051f31b111b3fc35ae8032a12c11  scripts/e2e-native-security-network-scope.py' | sha256sum -c
           python3 -B scripts/e2e-native-security-network-scope.py row
       - uses: pnpm/action-setup@v6.1.1
       - uses: actions/setup-node@v7.1.0

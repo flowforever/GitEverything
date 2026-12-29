@@ -1,7 +1,7 @@
 // Real product-equivalent test build + private Forge TLS + exact Git objects.
 // Seed only initial local repository membership (not UI outcomes, data or writes).
 import assert from 'node:assert/strict';
-import {lstatSync,mkdirSync,realpathSync,writeFileSync} from 'node:fs';
+import {lstatSync,mkdirSync,readFileSync,realpathSync,writeFileSync} from 'node:fs';
 import path from 'node:path';
 import {GL} from './e2e-native-forge-fixture.mjs';
 import {watchUrl,readNativeWatches} from './e2e-native-forge-watch-journey.mjs';
@@ -38,6 +38,18 @@ export function seedComparisonRepo(root,comparison,{clipboard=false,teamLabels=f
  assert.equal(realpathSync(path.dirname(dir)),path.dirname(dir));
  mkdirSync(dir,{mode:0o700});
  writeFileSync(path.join(dir,'settings.json'),JSON.stringify({settings:{recentRepos:knownRepos,theme:'light',uiLanguage:'en',autoFetch:false,openClipboardMergeRequests:clipboard,...(teamLabels?{myWorkTeamLabels:["TeamFixture"]}:{}),analyticsEnabled:false,recordReplay:false,seenAnalyticsNotice:true}}),{mode:0o600,flag:'wx'});
+}
+// Read only the actual freshly seeded disposable native profile before UI launch.
+export function verifyNetworkClipboardSeed(root){
+ assert.equal(realpathSync(root),root);const rs=lstatSync(root);
+ assert.ok(rs.isDirectory()&&!rs.isSymbolicLink()&&rs.uid===process.getuid()&&(rs.mode&0o077)===0);
+ const file=path.join(root,'data','io.github.flowforever.giteverything.e2e','settings.json');
+ assert.equal(realpathSync(file),file);const st=lstatSync(file);
+ assert.ok(st.isFile()&&!st.isSymbolicLink()&&st.nlink===1&&st.size<=64*1024&&st.uid===process.getuid()&&(st.mode&0o077)===0);
+ const config=JSON.parse(readFileSync(file,'utf8')).settings;
+ assert.equal(config.openClipboardMergeRequests,true,'exact isolated network fixture must enable clipboard MR opening');
+ assert.equal(config.autoFetch,false);assert.equal(config.analyticsEnabled,false);assert.equal(config.recordReplay,false);
+ return {openClipboardMergeRequests:true,exactPrivateSeed:true,autoFetch:false,analyticsEnabled:false,recordReplay:false};
 }
 export function exactMrMutationProof(journal,checks,before,after){
  assert.deepEqual(checks.map(x=>x.name),MR_MARKERS);

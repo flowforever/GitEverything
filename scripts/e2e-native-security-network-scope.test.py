@@ -17,6 +17,12 @@ class Test(unittest.TestCase):
    with self.assertRaises(ValueError):m.prior_blocked(r,other,a)
   with self.assertRaises(ValueError):m.prior_blocked(r,j,{"total_count":1,"artifacts":[{}]})
   with self.assertRaises(ValueError):m.prior_blocked({**r,"head_sha":"foreign"},j,a)
+ def test_actual_seed_failure_stops_before_hostile_inputs(self):
+  with self.assertRaises(ValueError):m.seed_failed_raw(b"foreign archive")
+  raw=os.environ.get("GE_SEC002_SEED_FAILED_RAW")
+  if raw:
+   q=m.seed_failed_raw(pathlib.Path(raw).read_bytes())
+   self.assertEqual(q["independentProbeAccepted"],1);self.assertFalse(q["positiveMR5Opened"]);self.assertEqual(q["hostileInputsExecuted"],0);self.assertFalse(q["networkAdmission"])
  def test_one_existing_binary_consumer_no_old_scenarios(self):
   w=(HERE.parent/m.WF).read_text();self.assertEqual(w.count("workflow_dispatch:"),1);self.assertEqual(w.count("scenario: forge-gui-security-clipboard"),1)
   self.assertIn("GE_NATIVE_SECURITY_PHASE: network",w);self.assertIn("e2e-native-frozen-reuse.py fetch",w);self.assertNotIn("e2e-native-sec002-network-scope",w);self.assertIn("e2e-native-security-network-scope",w);self.assertNotIn("cargo build",w);self.assertNotIn("pnpm build",w)
