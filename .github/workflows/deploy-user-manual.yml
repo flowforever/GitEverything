@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - "user-manual/**"
+      - "docs/extension-development.md"
       - ".github/workflows/deploy-user-manual.yml"
       - "README.md"
       - "AGENTS.md"
@@ -15,6 +16,7 @@ on:
     branches: [master]
     paths:
       - "user-manual/**"
+      - "docs/extension-development.md"
       - ".github/workflows/deploy-user-manual.yml"
       - "package.json"
       - "pnpm-lock.yaml"
@@ -43,6 +45,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: node user-manual/build.mjs
+      - run: node user-manual/developers/build.test.mjs
       - name: Upload manual for GitHub Pages
         if: github.repository_id == '1460836179' && (github.repository == 'flowforever/GitDesktop' || github.repository == 'flowforever/GitEverything') && github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0

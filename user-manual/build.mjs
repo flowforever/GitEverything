@@ -152,7 +152,7 @@ for (const page of pages.values()) {
   <nav class="desktop-nav" aria-label="${strings.nav}">${nav}</nav>
   <details class="mobile-nav"><summary>${strings.nav}</summary><nav aria-label="${strings.nav}">${nav}</nav></details>
   <main id="content" tabindex="-1">${body}
-    <footer><a href="${source}/blob/master/user-manual/${page.file}">${strings.markdown}</a><a href="${source}">${strings.github}</a></footer>
+    <footer><a href="${source}/blob/master/user-manual/${page.file}">${strings.markdown}</a><a href="${source}">${strings.github}</a><a href="${rel}developers/">${locale === "zh" ? "插件开发者文档" : "Extension developer portal"}</a></footer>
   </main>
 </div>
 </body>
@@ -168,3 +168,6 @@ for (const [route, html] of rendered) {
   await writeFile(join(dist, route, "index.html"), html);
 }
 console.log(`Built ${rendered.size} manual pages (${slugs.size} translation pairs) and checked local Markdown links.`);
+
+// The independent developer route is assembled after the manual replaces dist.
+await import("./developers/build.mjs");
