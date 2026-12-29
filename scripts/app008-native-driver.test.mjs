@@ -1,0 +1,16 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {runCurrentApp008,sameCaret,exactSelection} from "./app008-native-driver.mjs";
+test("real driver refuses local scope before any native action",async()=>{
+ let calls=0;const reject=()=>{calls++;throw Error("unexpected native action");};
+ await assert.rejects(runCurrentApp008({api:reject,dom:reject,until:reject,clickExact:reject,screenshot:reject,appPid:42,root:"/no-fixture",repo:"/no-fixture/repo",out:"/no-fixture/out"}));
+ assert.equal(calls,0);
+});
+test("exact current selected fixture row cannot be replaced",()=>{
+ const s={documentFocused:true,selected:["unstaged:e2e-file.txt"]};exactSelection(s);
+ for(const v of [{...s,documentFocused:false},{...s,selected:["unstaged:other.txt"]},{...s,selected:[]}])assert.throws(()=>exactSelection(v));
+});
+test("native caret must retain exact path, line, direction, offsets and bytes",()=>{
+ const s={codePath:"e2e-file.txt",codeLine:"changed",anchor:5,offset:4,collapsed:false,text:"g"};sameCaret(s,{...s});
+ for(const t of [{...s,codePath:"other"}, {...s,codeLine:"different"}, {...s,anchor:4,offset:5}, {...s,collapsed:true}, {...s,text:"n"}])assert.throws(()=>sameCaret(s,t));
+});

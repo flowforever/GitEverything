@@ -1,0 +1,284 @@
+{
+  "changedPaths": [
+    "scripts/app008-native-driver.mjs",
+    "scripts/app008-native-driver.test.mjs",
+    "scripts/current-native-forward-namespace.test.py",
+    "scripts/current-native-forward/plan.json",
+    "scripts/current-native-forward/scope.py",
+    "scripts/current-native-retained-stage.py",
+    "scripts/current-native-retained-stage.test.py",
+    "scripts/e2e-current-native-forward.sh",
+    "scripts/e2e-current-native-retained-fetch.py",
+    "scripts/e2e-native-app-global.mjs",
+    "scripts/e2e-native-app-global.test.mjs",
+    "scripts/e2e-native-app-preferences.mjs",
+    "scripts/e2e-native-build-shadow-launch.py",
+    "scripts/e2e-native-current-app006-repo-session.mjs",
+    "scripts/e2e-native-current-app008-session.mjs",
+    "scripts/e2e-native-display-ready.py",
+    "scripts/e2e-native-forge-account-bracket.mjs",
+    "scripts/e2e-native-forge-clipboard-journey.mjs",
+    "scripts/e2e-native-forge-fixture.mjs",
+    "scripts/e2e-native-forge-gui-display.sh",
+    "scripts/e2e-native-forge-gui.mjs",
+    "scripts/e2e-native-forge-issues-journey.mjs",
+    "scripts/e2e-native-forge-local-journey.mjs",
+    "scripts/e2e-native-forge-mr-detach.mjs",
+    "scripts/e2e-native-forge-mr-detach.test.mjs",
+    "scripts/e2e-native-forge-mr-journey.mjs",
+    "scripts/e2e-native-forge-preflight-run.mjs",
+    "scripts/e2e-native-forge-preflight-run.sh",
+    "scripts/e2e-native-forge-preflight.mjs",
+    "scripts/e2e-native-forge-provision.py",
+    "scripts/e2e-native-forge-provision.test.py",
+    "scripts/e2e-native-forge-queues-journey.mjs",
+    "scripts/e2e-native-forge-security-clipboard.mjs",
+    "scripts/e2e-native-forge-security-content.mjs",
+    "scripts/e2e-native-forge-snapshot-security.mjs",
+    "scripts/e2e-native-forge-tls.mjs",
+    "scripts/e2e-native-forge-watch-journey.mjs",
+    "scripts/e2e-native-linux-display.sh",
+    "scripts/e2e-native-mr-ai-review-contract.mjs",
+    "scripts/e2e-native-mr-ai-review-fixture.py",
+    "scripts/e2e-native-mr-ai-review-journey.mjs",
+    "scripts/e2e-native-mr-chat-fixture.py",
+    "scripts/e2e-native-mr-chat-journey.mjs",
+    "scripts/e2e-native-mr-chat-journey.test.mjs",
+    "scripts/e2e-native-mr-edge.mjs",
+    "scripts/e2e-native-network-namespace.py",
+    "scripts/e2e-native-profile-restart.mjs",
+    "scripts/e2e-native-review-default-account.mjs",
+    "scripts/e2e-signed-forge-fixture.mjs",
+    "scripts/e2e-source-identity.mjs",
+    "scripts/journey-oracle.mjs",
+    "scripts/journey-oracle.test.mjs",
+    "test/e2e/forge/cli-pins.json"
+  ],
+  "files": {
+    "scripts/app008-native-driver.mjs": {
+      "mode": "100644",
+      "sha256": "148052086cbcf2cb3a85d971e1e0ad3698e71efe7ac8475280f11c3596007ae0"
+    },
+    "scripts/app008-native-driver.test.mjs": {
+      "mode": "100644",
+      "sha256": "1f3d7c40351f368095def23288a130070e3174390f4cf25e9715cd8ab0c142c6"
+    },
+    "scripts/current-native-forward-namespace.test.py": {
+      "mode": "100644",
+      "sha256": "46dfbcbb2b7b72fd3ae37f28d6674f1c0618e46fa2b8c91cb92545db6003b1ec"
+    },
+    "scripts/current-native-forward/plan.json": {
+      "mode": "100644",
+      "sha256": "eb7ab471ae2233996ed08209b1a0a1bad7498a8804cc7e7df9706c3f513ce893"
+    },
+    "scripts/current-native-forward/scope.py": {
+      "mode": "100644",
+      "sha256": "bbf57b88e56dbfe5a8354650327d903cbff2189b083d834deb6f652b9eb126b1"
+    },
+    "scripts/current-native-retained-stage.py": {
+      "mode": "100644",
+      "sha256": "5843361045ca50794c5f5efdf724c5f20f499ebaae54940a67052814fc014379"
+    },
+    "scripts/current-native-retained-stage.test.py": {
+      "mode": "100644",
+      "sha256": "531a23f1c1a63d7cedb51b174968146412dcc652387db067f14259c553d4caab"
+    },
+    "scripts/e2e-current-native-forward.sh": {
+      "mode": "100755",
+      "sha256": "13f1c97b1818ac7bd2e8f6ff8d13f9828502e0613d6292f7580e2480d3709726"
+    },
+    "scripts/e2e-current-native-retained-fetch.py": {
+      "mode": "100644",
+      "sha256": "ef42a29e540224086ea126d51e6c87bab203647359d5ec885fdc4425febaaac7"
+    },
+    "scripts/e2e-native-app-global.mjs": {
+      "mode": "100644",
+      "sha256": "cd2fc7c118ce4bb77ab27e405277e7c46b4a61a67b1b53663058fc6e77defbfc"
+    },
+    "scripts/e2e-native-app-global.test.mjs": {
+      "mode": "100644",
+      "sha256": "d97f08e3622984ff0ff579d8bdbf979cb8cc06a0bd4e639f23304a05275cf283"
+    },
+    "scripts/e2e-native-app-preferences.mjs": {
+      "mode": "100644",
+      "sha256": "57bcf2041a97d3c0231c45c02a2538aa3049b4e0d4b9f9a9c4fabc212e776c32"
+    },
+    "scripts/e2e-native-build-shadow-launch.py": {
+      "mode": "100644",
+      "sha256": "1ed9879b32821dfae3b803311b9dfc2866095f98dc51bb9063d8ed80fbd10a34"
+    },
+    "scripts/e2e-native-click.mjs": {
+      "mode": "100644",
+      "sha256": "1b8dcf8a73cdee3bc7b665ffbff81927d66ceeb83046257a5dad95e4c9167fb2"
+    },
+    "scripts/e2e-native-click.test.mjs": {
+      "mode": "100644",
+      "sha256": "c41f65f75c0a26634752a05c5678cd753b68bd6631b8e67a0aead0bfb6afca25"
+    },
+    "scripts/e2e-native-current-app006-repo-session.mjs": {
+      "mode": "100644",
+      "sha256": "2654cc8b3c7b8708a4425f92a4e9f8dba3eb3e07bfb1b607cce673da76d38cfc"
+    },
+    "scripts/e2e-native-current-app008-session.mjs": {
+      "mode": "100644",
+      "sha256": "fc4d3da7e9ee3ffc2eb5afa4209b56ee008ebea250d2dc06337366ba1d117ad6"
+    },
+    "scripts/e2e-native-display-ready.py": {
+      "mode": "100644",
+      "sha256": "ab44ee70aa37c7127237937a2b2fd4bfef8aec9e2043f82c07c6d29bf77eb016"
+    },
+    "scripts/e2e-native-forge-account-bracket.mjs": {
+      "mode": "100644",
+      "sha256": "c84ae4eedddc24660425d3bfefa01d2ff029da21f28ea2bee9f132c83b35ddb8"
+    },
+    "scripts/e2e-native-forge-clipboard-journey.mjs": {
+      "mode": "100644",
+      "sha256": "cc3c428963a461ce1616bd2b37ba31960ec86cd1673e45f1ef658e76cdeb21ed"
+    },
+    "scripts/e2e-native-forge-fixture.mjs": {
+      "mode": "100644",
+      "sha256": "0b875795a87b29fe287efb7f6db5150e1d5447555c7cc9808cf6fcd14fdd882d"
+    },
+    "scripts/e2e-native-forge-gui-display.sh": {
+      "mode": "100644",
+      "sha256": "feab6cdd295660487c0a0077a4cba79bfd66021d94e6168f30c6aa39be7a3a2f"
+    },
+    "scripts/e2e-native-forge-gui.mjs": {
+      "mode": "100644",
+      "sha256": "303438d42925e8cd8de554fa00612517393de39fe25cad30734b197f8e094730"
+    },
+    "scripts/e2e-native-forge-issues-journey.mjs": {
+      "mode": "100644",
+      "sha256": "52b8be32f40464ea0239c33e893d4bcda4cd60ecc3ca30c91092b313b129e6f7"
+    },
+    "scripts/e2e-native-forge-local-journey.mjs": {
+      "mode": "100644",
+      "sha256": "6d76e8127dd334701d59cba5f7f0fb94460ac39ba81ef8fa97425492cb1f5103"
+    },
+    "scripts/e2e-native-forge-mr-detach.mjs": {
+      "mode": "100644",
+      "sha256": "6c84574c0984d33d22eb987afa3f016939815e84a2b461f150302a4601795343"
+    },
+    "scripts/e2e-native-forge-mr-detach.test.mjs": {
+      "mode": "100644",
+      "sha256": "4061b61c12c58e46c56783f744b7b23fe690df135747a47e8ec60dc1ac14a4d1"
+    },
+    "scripts/e2e-native-forge-mr-journey.mjs": {
+      "mode": "100644",
+      "sha256": "b92616d28a1923ecc55abce84cb1fee08c12d4aff38ed44591497ac08d4b1b81"
+    },
+    "scripts/e2e-native-forge-preflight-run.mjs": {
+      "mode": "100644",
+      "sha256": "e652cab3eb0ed9fe3025f8dabab06e1bbc98bcbb89c80e95feed88e284c44325"
+    },
+    "scripts/e2e-native-forge-preflight-run.sh": {
+      "mode": "100644",
+      "sha256": "d2f5085aaf75a490d333adaa1ca1515e1926b20e3f13cd6f22ee20e925dce220"
+    },
+    "scripts/e2e-native-forge-preflight.mjs": {
+      "mode": "100644",
+      "sha256": "9f5e81027bbf23c867bf670fcb7d22d5a23865b3aa2dda1a53a4a51b215f39e2"
+    },
+    "scripts/e2e-native-forge-provision.py": {
+      "mode": "100644",
+      "sha256": "7b5d46363f43ac717fcde73aa63ff42929c3c4d9dfda93f8fd468d9b09888972"
+    },
+    "scripts/e2e-native-forge-provision.test.py": {
+      "mode": "100644",
+      "sha256": "4b71e8d45b0929478669a1156d5af015728351a9ff8000e238fb967214b92951"
+    },
+    "scripts/e2e-native-forge-queues-journey.mjs": {
+      "mode": "100644",
+      "sha256": "f083fc3bdb9c105078888790442d8c007a94929359a3696af3d207ff68b074ad"
+    },
+    "scripts/e2e-native-forge-security-clipboard.mjs": {
+      "mode": "100644",
+      "sha256": "8bc519887be4204e227f17c3fe7486468023885e6bd19dc179a165273a4d7701"
+    },
+    "scripts/e2e-native-forge-security-content.mjs": {
+      "mode": "100644",
+      "sha256": "bc8b218fe7206e8e94bfef6da528689131f1b6faae43e5f5686e3078e6ec61a6"
+    },
+    "scripts/e2e-native-forge-snapshot-security.mjs": {
+      "mode": "100644",
+      "sha256": "b168f37cf5a49a3744f63ea0790766055329bddda4819ad310e5bb77e7e86bc1"
+    },
+    "scripts/e2e-native-forge-tls.mjs": {
+      "mode": "100644",
+      "sha256": "7f212762250031b38580c97b7513395491a2934bef538feaf303e6ca18fa2bc8"
+    },
+    "scripts/e2e-native-forge-watch-journey.mjs": {
+      "mode": "100644",
+      "sha256": "2d411a93e04d428a17df50106fc770369b17848ab62a45efc249c8018fe90e60"
+    },
+    "scripts/e2e-native-linux-display.sh": {
+      "mode": "100644",
+      "sha256": "0ba1b259f2351e42ee1f40f8cec97e856e2b2b0c7c8928c03ad7f3e7ea8478b2"
+    },
+    "scripts/e2e-native-mr-ai-review-contract.mjs": {
+      "mode": "100644",
+      "sha256": "4e6313f16b8a526a2d08cb8f13c9c82ab9f18f9596d15b496b15d15dc6f1f503"
+    },
+    "scripts/e2e-native-mr-ai-review-fixture.py": {
+      "mode": "100644",
+      "sha256": "621152b35eab6ad0c3f3d24931b75e0277dc44f2e52ea84285774de4ef0041b2"
+    },
+    "scripts/e2e-native-mr-ai-review-journey.mjs": {
+      "mode": "100644",
+      "sha256": "7aa5368e061b7d2fd8904aab8f8957c1d0d0fe7e072d211b9284cce4d34bf9a3"
+    },
+    "scripts/e2e-native-mr-chat-fixture.py": {
+      "mode": "100644",
+      "sha256": "1313b33cfa6e39fe8351cfffe7c9136fbb9ed799918db014b3a3dde1a995b156"
+    },
+    "scripts/e2e-native-mr-chat-journey.mjs": {
+      "mode": "100644",
+      "sha256": "7852e988d2c55aa10ad3a17cbbf036083a1b54f7b09f49156d2bd2dd8e9c8fe0"
+    },
+    "scripts/e2e-native-mr-chat-journey.test.mjs": {
+      "mode": "100644",
+      "sha256": "b952dcea7c2a434391c35fff07477b95e8cb934ba0b5bd42789844a7ef19a977"
+    },
+    "scripts/e2e-native-mr-edge.mjs": {
+      "mode": "100644",
+      "sha256": "4448be51679cf8c46b18cd88a2cb03de594677b1fca0721939ed6e991c9fbfd8"
+    },
+    "scripts/e2e-native-network-namespace.py": {
+      "mode": "100644",
+      "sha256": "22f0efbf1c734a0ebc66e99d0858503540cc745130c16a66d481191daee7a6b8"
+    },
+    "scripts/e2e-native-profile-restart.mjs": {
+      "mode": "100644",
+      "sha256": "a196d18b1920f8abf4071b30e4ce79b97b25762871c5fbea6a45ba3ba43036d5"
+    },
+    "scripts/e2e-native-review-default-account.mjs": {
+      "mode": "100644",
+      "sha256": "c1a782d539f6d244d582480138f21ca6c85d20e202667eec81dd7f8e7e3f4c8e"
+    },
+    "scripts/e2e-native-worktree-search.mjs": {
+      "mode": "100644",
+      "sha256": "5b649a4b86cf11a595b75b72efa86f6c895c85b1a513f8ea8884ee11424fb6a3"
+    },
+    "scripts/e2e-signed-forge-fixture.mjs": {
+      "mode": "100644",
+      "sha256": "c8170c3c8c8ff64168b401ed5f0a6571852fd75945b011e37b8fb52b2e815cac"
+    },
+    "scripts/e2e-source-identity.mjs": {
+      "mode": "100644",
+      "sha256": "ca7a5d47fd682acd29cff21b1e058080129968937f392c778db8d3000877ffb4"
+    },
+    "scripts/journey-oracle.mjs": {
+      "mode": "100644",
+      "sha256": "ffdde9152770e22eecd0eed8e0cfcd84935ab5f0d7fc23caff3bfebb517669c8"
+    },
+    "scripts/journey-oracle.test.mjs": {
+      "mode": "100644",
+      "sha256": "3cb95321e69dbefe0ee787bc18e10c4f64dd88d7d79450c74a1aae843a598a2e"
+    },
+    "test/e2e/forge/cli-pins.json": {
+      "mode": "100644",
+      "sha256": "d642b6139f2d2e380b328ec95cb72034aae8513b464b0ec65cf667b8f224a4fc"
+    }
+  },
+  "schemaVersion": 1
+}

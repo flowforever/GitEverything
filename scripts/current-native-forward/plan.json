@@ -1,0 +1,210 @@
+{
+  "base": "7c922ba709c081aa9055f7b5057a32da1fec1f6c",
+  "baseTree": "57cdf5e556e3454ceb5c2c9d6fd8f4a3b752f0d3",
+  "current": "c93e12e7f69605f8c0b6f54a551969469971a1ce",
+  "currentDelta": {
+    ".github/workflows/e2e-regression.yml": [
+      [
+        "100644",
+        "a4b4f17b10eac3b80bb56af32741381b9e70868e"
+      ],
+      [
+        "100644",
+        "020277073ba3648d2c1c30f10020b61e402911cd"
+      ]
+    ],
+    ".github/workflows/push-preview.yml": [
+      [
+        "100644",
+        "9713aab8d801530142f21a7d5cafddbfb2d05dc3"
+      ],
+      [
+        "100644",
+        "7bf12a19aab390d1697a3794f54b25ed786a198b"
+      ]
+    ],
+    "scripts/e2e-historical-proof-scope.test.py": [
+      [
+        "100644",
+        "3b13b81571dd9d76e64660145a190ff6ce932d82"
+      ],
+      [
+        "100644",
+        "93096d1774d10c766231c0cfda06e6a1ccc450d4"
+      ]
+    ],
+    "scripts/e2e-native-branch-discard-diagnostic.mjs": [
+      null,
+      [
+        "100644",
+        "90f849acad5a3d8658a2705ed5f125d67586cb3a"
+      ]
+    ],
+    "scripts/e2e-native-branch-discard-diagnostic.test.mjs": [
+      null,
+      [
+        "100644",
+        "1bb36949ed5ff2bbf72c3f1b0fe267f9f013ff42"
+      ]
+    ],
+    "scripts/e2e-native-branch.mjs": [
+      [
+        "100644",
+        "7c5428c96a6c04d6137f9a95e5d5a30206c04abe"
+      ],
+      [
+        "100644",
+        "37024dc17e00499c8179857bd5bb81ec3f23ec1e"
+      ]
+    ],
+    "scripts/e2e-pr378-successor-retention.py": [
+      null,
+      [
+        "100644",
+        "896c106f8211121878bc2b0b047664ec0669f7f2"
+      ]
+    ],
+    "scripts/e2e-pr378-successor-retention.test.py": [
+      null,
+      [
+        "100644",
+        "97001fe8134790059b83f3c2d944b277fad209ad"
+      ]
+    ],
+    "src-tauri/src/sessions.rs": [
+      [
+        "100644",
+        "f08d6d5d4cff1f766d08bf58bbaf255eec08cecc"
+      ],
+      [
+        "100644",
+        "11e412c3aba533a627c7a5ba55683c6590842c4d"
+      ]
+    ],
+    "src/test/session-defaults.test.tsx": [
+      [
+        "100644",
+        "ce764805d8a9a61b3f2b6a3a9870fd51a0ffdbd7"
+      ],
+      [
+        "100644",
+        "63cd65bb6cb84e4957a1e601ec347c658c64c133"
+      ]
+    ],
+    "test/apple-repo-browser/agent-remaining-semantic-check.mjs": [
+      [
+        "100644",
+        "265a8febf8c21496791f4bad21054306466a97b1"
+      ],
+      [
+        "100644",
+        "b88db52f39e67b646b080ea89672fec6d0a44d5a"
+      ]
+    ],
+    "test/apple-repo-browser/agent-remaining-semantic.tsx": [
+      [
+        "100644",
+        "51f0484c0279363083da0e486a8e7dc58d36ed79"
+      ],
+      [
+        "100644",
+        "46247ab42109a891bb180c75947cf70907f846e6"
+      ]
+    ],
+    "test/apple-review-browser/check-preferences.mjs": [
+      [
+        "100644",
+        "96a1c02f71374a9cfbf672a5472d890ed6cdafe8"
+      ],
+      [
+        "100644",
+        "7ae7794bdc3701d274e54a8c0d6ebbf0a49ba51b"
+      ]
+    ],
+    "test/e2e/catalog/cases.json": [
+      [
+        "100644",
+        "86874d19764bbd56fa33feeb2026be2f0806d13c"
+      ],
+      [
+        "100644",
+        "a285c8641811859276d3b2496a2cd0fb0ca510f4"
+      ]
+    ],
+    "test/e2e/changes/agent-history-damaged-load.json": [
+      [
+        "100644",
+        "8f96176c47ff8a795b80fb7502ff699268fa3366"
+      ],
+      [
+        "100644",
+        "6f04f7ce9271f75dd33a65443ac0efe52360af56"
+      ]
+    ]
+  },
+  "currentParent": "20c054cec1e8104ff07066819bd16c46a04b01de",
+  "currentTree": "eb666eefccda6119383b02f05f05236fba5480eb",
+  "producer": "8856ae5f375749a76775d15ea72058feaffacd13",
+  "producerDelta": {
+    ".github/workflows/e2e-regression.yml": [
+      [
+        "100644",
+        "a4b4f17b10eac3b80bb56af32741381b9e70868e"
+      ],
+      [
+        "100644",
+        "3a636003caa034065028e3878ec5f5925714cda9"
+      ]
+    ],
+    "scripts/e2e-native-branch-discard-diagnostic.mjs": [
+      null,
+      [
+        "100644",
+        "90f849acad5a3d8658a2705ed5f125d67586cb3a"
+      ]
+    ],
+    "scripts/e2e-native-branch-discard-diagnostic.test.mjs": [
+      null,
+      [
+        "100644",
+        "1bb36949ed5ff2bbf72c3f1b0fe267f9f013ff42"
+      ]
+    ],
+    "scripts/e2e-native-branch.mjs": [
+      [
+        "100644",
+        "7c5428c96a6c04d6137f9a95e5d5a30206c04abe"
+      ],
+      [
+        "100644",
+        "37024dc17e00499c8179857bd5bb81ec3f23ec1e"
+      ]
+    ],
+    "scripts/e2e-native-linux-retained.py": [
+      null,
+      [
+        "100644",
+        "1acf6c5190749bb9f522fb7e0d7b6aceacb74566"
+      ]
+    ],
+    "scripts/e2e-native-linux-retained.test.py": [
+      null,
+      [
+        "100644",
+        "7f1c58d3800c46836e00259e5933d4a115303476"
+      ]
+    ],
+    "scripts/e2e-native-linux.sh": [
+      [
+        "100644",
+        "daed99544a2e8d61d4b2272bf40bffa1e23efca3"
+      ],
+      [
+        "100644",
+        "84c168530158f8cb8ca0f4e1217af3f74b4a91b0"
+      ]
+    ]
+  },
+  "producerTree": "89b8026fa2e4fcdc0fb242adf8d544dc78532b1d",
+  "runtimePrefixSha256": "7cdf570bc46cf57be440ecbca758cd0778d1a8cb5ddcf8f04cd475063533f5eb"
+}
