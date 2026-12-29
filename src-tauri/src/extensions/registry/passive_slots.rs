@@ -21,7 +21,10 @@ struct Enable{
 }
 // Retain the immutable opened files for the whole session consent so an
 // old inode/file index cannot be recycled after replacement. Rust's ordinary
-// Windows read handle permits sharing including deletion/atomic replacement.
+// Windows read handle permits deletion sharing; the newer writer uses
+// FileRenameInfoEx POSIX replacement while readers remain open. An older
+// external binary using classic MoveFileEx is not guaranteed to replace an
+// open registry concurrently. We do not drop identity holds to mask this.
 struct SessionEnable{token:Enable,legacy_file:File,passive_file:File}
 impl SessionEnable{
     fn live(&self)->bool{
@@ -39,7 +42,7 @@ fn exact(store:&Store,legacy:&Image,passive:&Image,row:&Installed)->Result<Enabl
         passive:passive.clone(),id:m.id,version:m.version,digest:row.snapshot.digest.clone(),
         source_lock:row.remote_origin.as_ref().map(|p|p.lock_digest.clone())})
 }
-fn clear_profile(store:&Store){
+pub(super) fn clear_profile(store:&Store){
     if let Ok(mut rows)=enabled().lock(){rows.retain(|r|r.token.profile!=store.app_data);}
 }
 fn conflict(store:&Store,legacy:&Registry,id:&str)->Result<bool>{

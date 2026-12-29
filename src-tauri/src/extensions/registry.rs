@@ -652,6 +652,10 @@ impl Store {
         }
         let bytes=serde_json::to_vec(registry).map_err(|_|invalid("Cannot serialize extension registry."))?;
         if bytes.len()>MAX_REGISTRY{return Err(invalid("Extension registry exceeds storage limit."));}
+        #[cfg(windows)]
+        {return windows_commit::commit(self,&bytes);}
+        #[cfg(not(windows))]
+        {
         let mut staged=tempfile::NamedTempFile::new_in(self.dir()).map_err(|_|invalid("Cannot stage extension registry."))?;
         staged.write_all(&bytes).and_then(|_|staged.flush()).and_then(|_|staged.as_file().sync_all())
             .map_err(|_|invalid("Cannot write extension registry."))?;
@@ -662,6 +666,7 @@ impl Store {
         #[cfg(unix)]
         {let _=fs::File::open(self.dir()).and_then(|d|d.sync_all());}
         Ok(())
+        }
     }
     fn mutate(&self,change:impl FnOnce(&mut Registry)->Result<()>)->Result<RegistryState> {
         self.mutate_inner(change,|epoch,path|epoch.advance(path),Self::persist)
@@ -1776,3 +1781,5 @@ mod tests {
 pub(crate) mod executable_quarantine;
 
 mod passive_slots;
+#[cfg(windows)]
+mod windows_commit;
