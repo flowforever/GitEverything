@@ -75,7 +75,6 @@
       "status": "candidate-mapped",
       "candidate_evidence": [
         "src/test/session-defaults.test.tsx",
-        "src/test/agent-session-target-semantic.test.ts",
         "src/test/last-checkout-store.test.ts",
         "src/test/app-update-removal.test.tsx"
       ],

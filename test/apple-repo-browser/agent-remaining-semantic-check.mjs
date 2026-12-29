@@ -175,6 +175,41 @@ try {
   await send("Page.navigate", { url: fixture + "?docs=1&mode=changes" });
   const body = () => evaluate("document.body?.innerText??''");
   const info = () => evaluate("window.geRemainingAgent?.()");
+  const startupCommands = [
+    "transcript_load_all",
+    "git_worktree_prune",
+    "git_worktree_list",
+  ];
+  async function assertHistoryStartup(expectedSessionMode) {
+    await until(async () => {
+      const value = await info();
+      return (
+        value?.sessionMode === expectedSessionMode &&
+        value.historyPhase === 3 &&
+        value.hydrated &&
+        !value.historyLoading
+      );
+    }, "exact persisted synthetic history startup");
+    const value = await info();
+    assert.equal(value.historyError, null);
+    assert.equal(value.violation, "");
+    assert.deepEqual(
+      value.calls.filter((row) => startupCommands.includes(row.command)),
+      [
+        { command: "transcript_load_all" },
+        { command: "git_worktree_prune", repoPath: "/fixture/agent-project" },
+        { command: "git_worktree_list", repoPath: "/fixture/agent-project" },
+      ],
+    );
+    assert.deepEqual(
+      value.sessions.map((session) => [session.id, session.worktreePath]),
+      [
+        ["original-a", "/fixture/agent-project/checkout-a"],
+        ["sibling-b", "/fixture/agent-project/checkout-b"],
+      ],
+    );
+  }
+  await assertHistoryStartup(false);
   const click = async (selector) => {
     const point = await until(
       () =>
@@ -358,6 +393,7 @@ try {
 
   // New fixture page and clean frontend store. No actual CLI or provider.
   await send("Page.navigate", { url: fixture + "?session=1" });
+  await assertHistoryStartup(true);
   const state = async () =>
     (await info())?.sessions?.find((x) => x.id === "original-a");
   const sibling = async () =>

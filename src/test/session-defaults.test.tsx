@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SessionComposer } from "@/features/sessions/SessionComposer";
+import { SessionHistoryNotice } from "@/features/sessions/SessionHistoryNotice";
 import { type AgentSession, useSessionsStore } from "@/features/sessions/store";
 import type { AgentKind } from "@/lib/ai/agent";
 import type { AppSettings } from "@/lib/settings/api";
@@ -121,6 +122,59 @@ function submit() {
 }
 
 describe("Session composer defaults", () => {
+  it("keeps an unsent draft through explicit damaged-history recovery and never retries automatically", async () => {
+    let finish!: () => void;
+    const retryHistory = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          useSessionsStore.setState({ historyLoading: true });
+          finish = () => {
+            useSessionsStore.setState({
+              historyError: null,
+              historyLoading: false,
+              hydrated: true,
+            });
+            resolve();
+          };
+        }),
+    );
+    useSessionsStore.setState({ retryHistory });
+    render(
+      <>
+        <SessionHistoryNotice />
+        <SessionComposer repoPath="/repo" session={null} />
+      </>,
+    );
+    const box = screen.getByRole("textbox", { name: /for the agent/ });
+    fireEvent.change(box, { target: { value: "Keep this unsent draft" } });
+    act(() =>
+      useSessionsStore.setState({
+        historyError: "Legacy Agent session history is damaged.",
+        hydrated: false,
+      }),
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Existing history has not been reset",
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "blocked until history can be loaded",
+    );
+    expect(retryHistory).not.toHaveBeenCalled();
+    expect(box).toHaveValue("Keep this unsent draft");
+    fireEvent.click(screen.getByRole("button", { name: "Retry load" }));
+    const loading = screen.getByRole("button", { name: "Loading history…" });
+    expect(loading).toBeDisabled();
+    fireEvent.click(loading);
+    expect(retryHistory).toHaveBeenCalledTimes(1);
+    expect(box).toHaveValue("Keep this unsent draft");
+    await act(async () => finish());
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: /for the agent/ })).toBe(box);
+    expect(box).toHaveValue("Keep this unsent draft");
+    expect(start).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
+  });
+
   it("keeps the submitted draft when initialization fails", async () => {
     start.mockResolvedValueOnce(null);
     render(<SessionComposer repoPath="/repo" session={null} />);

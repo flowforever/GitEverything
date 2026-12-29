@@ -67,6 +67,7 @@ jobs:
       actions: read
     runs-on: ubuntu-26.04
     outputs:
+      exact_preview_mac_only: ${{ steps.pr378_preview_retained.outputs.exact_preview_mac_only }}
       skip_preview_bundle: ${{ (steps.scope.outputs.skip_preview_bundle == 'true' || steps.post366_retained.outputs.exact_retained == 'true' || steps.post367_retained.outputs.exact_retained == 'true' || steps.signed_windows_index.outputs.exact_signed_windows == 'true' || steps.signed_mac_restart.outputs.exact_signed_mac_restart == 'true' || steps.post370_scope.outputs.exact_post370_evidence == 'true' || steps.post371_scope.outputs.exact_post371_evidence == 'true' || steps.post372_scope.outputs.exact_post372_evidence == 'true' || steps.post375_scope.outputs.exact_post375_evidence == 'true' || steps.post376_scope.outputs.exact_post376_evidence == 'true' || steps.static_docs.outputs.exact_static_docs == 'true') && 'true' || 'false' }}
     steps:
       - uses: actions/checkout@v7
@@ -230,6 +231,16 @@ jobs:
         run: |
           test "$OUTCOME" = success
           test "$RETAINED" = true
+      - name: Authenticate exact #378 prior unsigned Linux and Windows previews
+        id: pr378_preview_retained
+        if: github.event_name == 'pull_request' && github.event.pull_request.number == 378 && github.head_ref == 'fix/agent-history-safe-recovery-static-docs' && github.event.pull_request.base.sha == '20c054cec1e8104ff07066819bd16c46a04b01de'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo 'eeb08a009e0622e5902e493b4a72bb295bd39e87139259dc2d9fb795c6959e08  scripts/e2e-pr378-successor-retention.py' | sha256sum -c
+          python3 -B scripts/e2e-pr378-successor-retention.test.py
+          python3 -B scripts/e2e-pr378-successor-retention.py preview
   bundle:
     needs: [proof_scope]
     # A failed/missing scope never suppresses the original eligible bundle.
@@ -240,18 +251,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - platform: macos-26
-            targets: aarch64-apple-darwin,x86_64-apple-darwin
-            args: --target universal-apple-darwin
-            bundle: dmg
-            path: src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
-          - platform: windows-2025
-            bundle: nsis
-            path: src-tauri/target/release/bundle/nsis/*.exe
-          - platform: ubuntu-24.04
-            bundle: appimage
-            path: src-tauri/target/release/bundle/appimage/*.AppImage
+        include: ${{ fromJSON(needs.proof_scope.result == 'success' && needs.proof_scope.outputs.exact_preview_mac_only == 'true' && '[{"platform":"macos-26","targets":"aarch64-apple-darwin,x86_64-apple-darwin","args":"--target universal-apple-darwin","bundle":"dmg","path":"src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg"}]' || '[{"platform":"macos-26","targets":"aarch64-apple-darwin,x86_64-apple-darwin","args":"--target universal-apple-darwin","bundle":"dmg","path":"src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg"},{"platform":"windows-2025","bundle":"nsis","path":"src-tauri/target/release/bundle/nsis/*.exe"},{"platform":"ubuntu-24.04","bundle":"appimage","path":"src-tauri/target/release/bundle/appimage/*.AppImage"}]') }}
 
     steps:
       - uses: actions/checkout@v7

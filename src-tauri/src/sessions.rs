@@ -1303,6 +1303,17 @@ mod tests {
         });
         assert!(append_to_dir(&dir, "t1", &next).is_err());
         assert_eq!(std::fs::read(&path).unwrap(), before);
+        // Windows history reads deny sharing with an outstanding writer.
+        // A real crashed append process closes its handle before reopening.
+        #[cfg(windows)]
+        {
+            assert!(matches!(
+                read_events(&path),
+                Err(AppError::SessionHistoryUnreadable)
+            ));
+            assert_eq!(std::fs::read(&path).unwrap(), before);
+        }
+        drop(f);
         let (events, complete_tail) = read_events(&path).unwrap();
         assert!(!complete_tail);
         assert!(!load_dir(&dir).unwrap()[0].transcript_writable);

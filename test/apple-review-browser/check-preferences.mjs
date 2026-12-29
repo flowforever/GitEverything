@@ -726,7 +726,9 @@ try {
         );
       });
     };
-    const active = '[data-flow-current="true"]';
+    // Bind the toolbar to the exact active README card, not whichever card
+    // happens to become current while the continuous list reflows.
+    const active = '[data-flow-current="true"][data-review-flow-path="README.md"]';
     const mode = (label) =>
       active +
       ' [aria-label="Markdown view"] button[aria-label=' +
@@ -734,21 +736,94 @@ try {
       "]";
     const pressed = (label) =>
       evaluate(
-        `document.querySelector(${JSON.stringify(mode(label))})?.getAttribute("aria-pressed")==="true"`,
+        `(()=>{const rows=document.querySelectorAll(${JSON.stringify(mode(label))});return rows.length===1&&rows[0].getAttribute("aria-pressed")==="true";})()`,
       );
     const both = () =>
       evaluate(
         `(()=>{const c=document.querySelector('[data-flow-current="true"]');return !!c?.querySelector('[data-markdown-comparison]') && c.innerText.includes("Old first paragraph")&&c.innerText.includes("New first paragraph");})()`,
       );
     const selectMode = async (label, value) => {
-      await evaluate(
-        `document.querySelector(${JSON.stringify(mode(label))}).click()`,
-      );
-      await until(() => pressed(label), "actual selected Markdown " + label);
-      assert.equal(
-        await evaluate(`localStorage.getItem(${JSON.stringify(key)})`),
-        value,
-      );
+      const selector = mode(label);
+      const observe = (hold = false) =>
+        evaluate(`(()=> {
+          const current=[...document.querySelectorAll('[data-flow-current="true"]')];
+          const candidates=[...document.querySelectorAll(${JSON.stringify(selector)})];
+          const button=candidates[0], rect=button?.getBoundingClientRect();
+          const point=rect?{x:rect.left+rect.width/2,y:rect.top+rect.height/2}:null;
+          const visible=!!rect&&rect.width>0&&rect.height>0&&getComputedStyle(button).visibility==="visible"&&
+            !button.closest('[hidden],[inert]')&&point.x>=0&&point.y>=0&&point.x<innerWidth&&point.y<innerHeight;
+          const enabled=!!button&&!button.disabled&&button.getAttribute("aria-disabled")!=="true";
+          const hit=visible&&button.contains(document.elementFromPoint(point.x,point.y));
+          const state=window.__geMarkdownModeClick;
+          if(${hold}&&state&&!state.held&&current.length===1&&current[0].dataset.reviewFlowPath==="README.md"&&
+            candidates.length===1&&visible&&enabled&&hit&&button.isConnected)state.held=button;
+          const heldMatch=!!state?.held&&state.held===button&&state.held.isConnected;
+          const controls=current.length===1?[...current[0].querySelectorAll('[aria-label="Markdown view"] button')].map(b=>({
+            label:b.getAttribute("aria-label"),pressed:b.getAttribute("aria-pressed"),disabled:b.disabled
+          })).slice(0,8):[];
+          return {current:current.map(c=>c.dataset.reviewFlowPath).slice(0,8),candidateCount:candidates.length,
+            visible,enabled,hit,heldMatch,point,controls,stored:localStorage.getItem(${JSON.stringify(key)}),
+            events:window.__geMarkdownModeClick?.events??[]};
+        })()`);
+      let armed = false;
+      try {
+        const ready = (s) =>
+          s.current.length === 1 && s.current[0] === "README.md" &&
+          s.candidateCount === 1 && s.visible && s.enabled && s.hit && s.heldMatch;
+        // Hold the first qualifying actual DOM element in a passive fixture
+        // observer; a same-label remount cannot silently replace it.
+        // No product preference, focus, scroll, or synthetic event mutation.
+        armed = await evaluate(`(()=> {
+          if(window.__geMarkdownModeClick)return false;
+          const s={events:[],held:null};s.listener=e=>{
+            if(s.events.length>=8)return;
+            const b=e.target instanceof Element?e.target.closest('button'):null;
+            s.events.push({trusted:e.isTrusted,label:b?.getAttribute("aria-label")??null,
+              path:b?.closest('[data-review-flow-path]')?.dataset.reviewFlowPath??null,
+              sameNode:!!s.held&&b===s.held&&s.held.isConnected});
+          };window.__geMarkdownModeClick=s;document.addEventListener("click",s.listener,{capture:true,passive:true});return true;
+        })()`);
+        assert.equal(armed, true);
+        const before = await until(async () => {
+          const s = await observe(true);
+          return ready(s) && s;
+        }, "unique visible enabled held README Markdown " + label);
+        const again = await observe();
+        assert.ok(ready(again), "README toolbar target changed before pointer press");
+        // Actual fractional layout settling can move a still uniquely hit
+        // toolbar center by less than half a CSS pixel (the latest point is
+        // used). Larger movement, owner/visibility/hit changes fail closed.
+        assert.ok(
+          Math.abs(again.point.x - before.point.x) < 0.5 &&
+          Math.abs(again.point.y - before.point.y) < 0.5,
+          "README toolbar geometry changed before pointer press",
+        );
+        await send("Input.dispatchMouseEvent", {
+          type: "mousePressed", button: "left", clickCount: 1, ...again.point,
+        });
+        await send("Input.dispatchMouseEvent", {
+          type: "mouseReleased", button: "left", clickCount: 1, ...again.point,
+        });
+        await until(() => pressed(label), "actual selected Markdown " + label);
+        const after = await observe();
+        assert.deepEqual(after.current, ["README.md"], "exact selected file after mode change");
+        assert.deepEqual(after.events, [{trusted:true,label,path:"README.md",sameNode:true}],
+          "one trusted click on the exact Markdown control");
+        assert.equal(after.stored, value);
+      } catch (error) {
+        const details = await observe();
+        if (output) {
+          const shot = await send("Page.captureScreenshot", { format: "png" });
+          await writeFile(
+            path.join(output, `markdown-mode-${value}-failure-${layout}.png`),
+            Buffer.from(shot.data, "base64"),
+          );
+        }
+        throw new Error(error.message + " " + JSON.stringify({layout,label,details}), {cause:error});
+      } finally {
+        if (armed) await evaluate(`(()=>{const s=window.__geMarkdownModeClick;
+          if(s){document.removeEventListener("click",s.listener,true);delete window.__geMarkdownModeClick;}return true;})()`);
+      }
     };
     const correctSide = (side) =>
       evaluate(
