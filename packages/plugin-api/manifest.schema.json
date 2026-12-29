@@ -104,11 +104,75 @@
           "items": {
             "$ref": "#/$defs/harnessDescriptor"
           }
+        },
+        "themes": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "items": { "$ref": "#/$defs/themeResource" }
         }
       }
     }
   },
   "$defs": {
+    "themeResource": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "resourceVersion",
+        "id",
+        "title",
+        "mode",
+        "tokens"
+      ],
+      "properties": {
+        "resourceVersion": {
+          "type": "integer",
+          "const": 1
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,62}$",
+          "maxLength": 63
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "mode": {
+          "enum": [
+            "light",
+            "dark"
+          ]
+        },
+        "tokens": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "primary",
+            "primaryForeground",
+            "accent",
+            "ring"
+          ],
+          "properties": {
+            "primary": {
+              "$ref": "#/$defs/themeColor"
+            },
+            "primaryForeground": {
+              "$ref": "#/$defs/themeColor"
+            },
+            "accent": {
+              "$ref": "#/$defs/themeColor"
+            },
+            "ring": {
+              "$ref": "#/$defs/themeColor"
+            }
+          }
+        }
+      }
+    },
+    "themeColor": {"type": "string", "minLength": 7, "maxLength": 7, "pattern": "^#[0-9A-F]{6}$"},
     "version": {
       "type": "string",
       "maxLength": 64,
@@ -436,6 +500,7 @@
             "required": [
               "agentAdapters"
             ],
+            "not": { "required": ["themes"] },
             "properties": {
               "reviewProfiles": {
                 "maxItems": 0
@@ -443,6 +508,22 @@
               "views": {
                 "maxItems": 0
               }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "contributes": { "required": ["themes"] } } },
+      "then": {
+        "properties": {
+          "schemaVersion": { "const": 1 },
+          "permissions": { "maxItems": 0 },
+          "contributes": {
+            "not": { "required": ["agentAdapters"] },
+            "properties": {
+              "reviewProfiles": { "maxItems": 0 },
+              "views": { "maxItems": 0 }
             }
           }
         }

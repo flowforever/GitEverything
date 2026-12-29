@@ -48,6 +48,25 @@ pub struct Contributions {
     pub views: Vec<View>,
     #[serde(default, deserialize_with = "optional_adapters", skip_serializing_if = "Option::is_none")]
     pub agent_adapters: Option<Vec<AgentAdapterDescriptor>>,
+    #[serde(default, deserialize_with = "optional_items", skip_serializing_if = "Option::is_none")]
+    pub themes: Option<Vec<ThemeResource>>,
+}
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ThemeResource {
+    pub resource_version: u32,
+    pub id: String,
+    pub title: String,
+    pub mode: String,
+    pub tokens: ThemeTokens,
+}
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ThemeTokens {
+    pub primary: String,
+    pub primary_foreground: String,
+    pub accent: String,
+    pub ring: String,
 }
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -307,7 +326,7 @@ fn parse_inner(input: &str, stored:bool) -> Result<Manifest> {
         // Dedicated schema; never mixed with executable permissions, review
         // prompts or dashboards. A declared profile digest is NOT a verified
         // signer, paired endpoint or authorization.
-        if !m.permissions.is_empty()||!c.review_profiles.is_empty()||!c.views.is_empty() {
+        if !m.permissions.is_empty()||!c.review_profiles.is_empty()||!c.views.is_empty()||c.themes.is_some() {
             return Err(invalid("Harness descriptor packages cannot declare permissions or other contributions."));
         }
         let [adapter]=c.agent_adapters.as_deref().unwrap_or_default() else {
@@ -325,6 +344,22 @@ fn parse_inner(input: &str, stored:bool) -> Result<Manifest> {
         return Ok(m);
     }
     if c.agent_adapters.is_some() { return Err(invalid("Harness descriptors require manifest schema version 2.")); }
+    if let Some(themes)=&c.themes {
+        // Resource-only, zero-authority packages cannot hide a different
+        // contribution or permission behind appearance customization.
+        if themes.is_empty()||themes.len()>8||!m.permissions.is_empty()||!c.review_profiles.is_empty()||!c.views.is_empty(){
+            return Err(invalid("Theme resources require a resource-only declarative package."));
+        }
+        let mut theme_ids=HashSet::new();
+        for theme in themes {
+            let t=&theme.tokens;
+            if theme.resource_version!=1||!segment(&theme.id)||!theme_ids.insert(&theme.id)||!text(&theme.title,120,false)
+                ||!super::theme_tokens::valid_palette(&theme.mode,&t.primary,&t.primary_foreground,&t.accent,&t.ring) {
+                return Err(invalid("Invalid theme resource version, identity, tokens, or contrast."));
+            }
+        }
+        return Ok(m);
+    }
     if c.review_profiles.len()>16 || c.views.len()>16 {
         return Err(invalid("Too many declarative contributions."));
     }
@@ -375,6 +410,38 @@ pub(super) mod tests {
             "views":[{"id":"dashboard","title":"Dashboard","location":"repo.tab","kind":"dashboard",
                 "sections":[{"title":"Status","items":[{"label":"Proof","value":"Synthetic"}]}]}]}
         })
+    }
+    pub(crate) fn theme_manifest() -> Value {
+        let mut m=valid_manifest();
+        m["contributes"]=json!({"themes":[{"resourceVersion":1,"id":"ocean","title":"Neutral ocean",
+            "mode":"light","tokens":{"primary":"#24518B","primaryForeground":"#FFFFFF","accent":"#E4EFFA","ring":"#376DA1"}}]});
+        m
+    }
+    #[test]
+    fn theme_resources_are_versioned_bounded_resource_only_no_authority(){
+        let valid=theme_manifest();
+        let parsed=parse(&valid.to_string()).unwrap();
+        assert_eq!(parsed.contributes.themes.unwrap()[0].id,"ocean");
+        assert!(parse(&valid_manifest().to_string()).unwrap().contributes.themes.is_none());
+        for (field,value) in [
+            ("resourceVersion",json!(2)),("mode",json!("system")),("title",json!("\u{202e}hidden")),
+            ("tokens",json!({"primary":"url(https://invalid)","primaryForeground":"#FFFFFF","accent":"#E4EFFA","ring":"#376DA1"})),
+            ("tokens",json!({"primary":"#FFFFFF","primaryForeground":"#FFFFFF","accent":"#E4EFFA","ring":"#376DA1"})),
+            ("css",json!("body{display:none}")),
+        ]{
+            let mut m=valid.clone();m["contributes"]["themes"][0][field]=value;
+            assert!(parse(&m.to_string()).is_err());
+        }
+        for value in [json!(null),json!([]),json!([valid["contributes"]["themes"][0].clone(),valid["contributes"]["themes"][0].clone()])]{
+            let mut m=valid.clone();m["contributes"]["themes"]=value;
+            assert!(parse(&m.to_string()).is_err());
+        }
+        let mut mix=valid.clone();mix["contributes"]["views"]=valid_manifest()["contributes"]["views"].clone();
+        assert!(parse(&mix.to_string()).is_err());
+        let mut permission=valid.clone();permission["permissions"]=json!([{"capability":"snapshot.read","scope":"activeRepo"}]);
+        assert!(parse(&permission.to_string()).is_err());
+        let mut v2=descriptor_manifest();v2["contributes"]["themes"]=valid["contributes"]["themes"].clone();
+        assert!(parse(&v2.to_string()).is_err());
     }
     pub(crate) fn descriptor_manifest() -> Value {
         serde_json::from_str(include_str!("../../../examples/plugins/harness-descriptor/manifest.json")).unwrap()

@@ -7,6 +7,10 @@ import {
   type ThemeSetting,
 } from "@/lib/extensions/appearance-theme-resources";
 import { darkQuery } from "@/lib/use-is-dark";
+import {
+  decodeThemeResource,
+  type ThemeResource,
+} from "../../packages/plugin-api/theme-resource.mjs";
 
 export {
   COLOR_LIGHT_THEMES,
@@ -43,6 +47,7 @@ const DEFAULTS: ThemePreferences = {
   darkTheme: "dark",
 };
 let active = DEFAULTS;
+let external: Readonly<ThemeResource> | null = null;
 
 function fromMirror(raw: string | null): ThemePreferences {
   // Previous versions stored an unquoted ID, not a JSON object.
@@ -92,7 +97,12 @@ const SURFACE_TOKENS = {
 
 function apply(): void {
   const { resolved, dark, slate, white, darkAccent, railTint, accentTokens } =
-    hostThemeResources.resolve(active, darkQuery.matches);
+    hostThemeResources.resolve(
+      external
+        ? selectTheme(active, external.mode === "dark" ? "dark" : "light")
+        : active,
+      darkQuery.matches,
+    );
   const root = document.documentElement;
   root.classList.toggle("dark", dark);
   root.classList.toggle("slate", slate);
@@ -107,7 +117,21 @@ function apply(): void {
   }
   root.toggleAttribute("data-white-workspace", white);
   root.toggleAttribute("data-dark-accent-workspace", darkAccent);
-  for (const [token, value] of Object.entries(accentTokens)) {
+  // No plugin-supplied CSS property names. The four validated opaque colors
+  // overlay only host-owned neutral surfaces and leave semantic/diff colors.
+  const tokens = external
+    ? {
+        "--primary": external.tokens.primary,
+        "--primary-foreground": external.tokens.primaryForeground,
+        "--accent": external.tokens.accent,
+        "--ring": external.tokens.ring,
+        "--sidebar-primary": external.tokens.primary,
+        "--sidebar-primary-foreground": external.tokens.primaryForeground,
+        "--sidebar-accent": external.tokens.accent,
+        "--sidebar-ring": external.tokens.ring,
+      }
+    : accentTokens;
+  for (const [token, value] of Object.entries(tokens)) {
     if (value) root.style.setProperty(token, value);
     else root.style.removeProperty(token);
   }
@@ -115,6 +139,13 @@ function apply(): void {
   for (const token of Object.keys(SURFACE_TOKENS))
     root.style.removeProperty(token);
   if (railTint) root.style.setProperty("--sidebar", railTint);
+}
+
+/** Host-only appearance overlay: resource fields are decoded again at the CSS
+ * sink, and no values are ever persisted as authority. */
+export function applyExternalThemeResource(input: unknown): void {
+  external = decodeThemeResource(input);
+  apply();
 }
 
 /** Apply the persisted preference and mirror all three choices before next paint. */

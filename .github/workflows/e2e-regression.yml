@@ -422,7 +422,12 @@ jobs:
           PROFILE: ${{ inputs.profile }}
         run: |
           set -euo pipefail
-          if test "$(git show -s --format=%P HEAD)" = 91a91212eda85298bbeefa65e2b8047c587264b1; then
+          if test "$(git show -s --format=%P HEAD)" = bb34adda4301039d42ea555cc0cdc77016af188b; then
+            node scripts/plugin-theme-sdk-scope.mjs
+            node --test scripts/plugin-theme-sdk-scope.test.mjs
+            echo "scope=theme-sdk-resources" >> "$GITHUB_OUTPUT"
+            echo 'Exact inert external theme and private SDK resource evidence only; no provider, Worker, app bundle or formal E2E admission.' >> "$GITHUB_STEP_SUMMARY"
+          elif test "$(git show -s --format=%P HEAD)" = 91a91212eda85298bbeefa65e2b8047c587264b1; then
             node scripts/plugin-opencode-sdk-observation-scope.mjs
             node --test scripts/plugin-opencode-sdk-observation-scope.test.mjs
             echo "scope=opencode-sdk-observation" >> "$GITHUB_OUTPUT"
@@ -433,7 +438,9 @@ jobs:
           fi
           echo "sha=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
           echo "tree=$(git rev-parse HEAD^{tree})" >> "$GITHUB_OUTPUT"
-          echo 'Only reviewed signed inactive enrollment, Pi metadata-only observation and directly impacted regressions; no app bundle, provider, installed Worker launch or formal E2E admission.' >> "$GITHUB_STEP_SUMMARY"
+          if test "$(git show -s --format=%P HEAD)" != bb34adda4301039d42ea555cc0cdc77016af188b; then
+            echo 'Only reviewed signed inactive enrollment, Pi metadata-only observation and directly impacted regressions; no app bundle, provider, installed Worker launch or formal E2E admission.' >> "$GITHUB_STEP_SUMMARY"
+          fi
 
   # Host Agent Lifecycle is frontend-only. Historical native roster retained below.
   plugin-platform-forward-frontend:
@@ -4351,7 +4358,7 @@ jobs:
 
   plugin-platform-forward-result:
     needs: [plugin-platform-compile-gate, plugin-platform-forward-frontend, plugin-platform-forward-native, plugin-platform-forward-worker-activation, plugin-platform-forward-curated-frontend, plugin-platform-forward-curated-native, plugin-platform-forward-curated-profile, plugin-platform-forward-harness-descriptor-frontend, plugin-platform-forward-harness-descriptor-native, plugin-platform-forward-harness-descriptor-fixture, plugin-platform-forward-external-trust-sdk, plugin-platform-forward-external-trust-native, plugin-platform-forward-companion-peer, plugin-platform-forward-native-companion-sealed-build, plugin-platform-forward-native-companion-fixture, plugin-platform-forward-native-companion-python-repair, plugin-platform-forward-companion-context-dossier-frontend, plugin-platform-forward-companion-context-dossier-native, plugin-platform-forward-next-surface-frontend-sdk, plugin-platform-forward-research-jira-frontend, plugin-platform-forward-desktop-mywork-frontend, plugin-platform-forward-appearance-forge-companion-frontend, plugin-platform-forward-declarative-lifecycle-frontend, plugin-platform-forward-declarative-lifecycle-native, plugin-platform-forward-declarative-provenance-frontend, plugin-platform-forward-dashboard-palette-frontend, plugin-platform-forward-mywork-dashboard-frontend-sdk, plugin-platform-forward-mywork-dashboard-native, plugin-platform-forward-structured-worker-python-frontend-sdk, plugin-platform-forward-structured-worker-python-native, plugin-platform-forward-rust-confined-worker, plugin-platform-forward-dynamic-worktree-adapters-frontend-sdk, plugin-platform-forward-dynamic-worktree-adapters-native, plugin-platform-forward-worktree-reference-producer, plugin-platform-forward-worktree-reference-consumer, plugin-platform-forward-pi-official, plugin-platform-forward-invocation-context-update-frontend, plugin-platform-forward-invocation-context-update-native, plugin-platform-forward-sealed-image-native, plugin-platform-forward-pi-lifecycle, plugin-platform-forward-pidfd-native, plugin-platform-forward-lifecycle-ledger-reference, plugin-platform-forward-status-worker-budget-frontend, plugin-platform-forward-worker-component-budget, plugin-platform-forward-pi-preview-worker-generation-frontend, plugin-platform-forward-pi-preview-worker-generation-native, plugin-platform-forward-signed-enrollment-pi-observation-frontend, plugin-platform-forward-signed-enrollment-pi-observation]
-    if: always() && github.ref == 'refs/heads/test/plugin-platform-v1.1-compile' && needs.plugin-platform-compile-gate.outputs.validation_scope != 'opencode-sdk-observation'
+    if: always() && github.ref == 'refs/heads/test/plugin-platform-v1.1-compile' && needs.plugin-platform-compile-gate.outputs.validation_scope != 'opencode-sdk-observation' && needs.plugin-platform-compile-gate.outputs.validation_scope != 'theme-sdk-resources'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -4576,3 +4583,285 @@ jobs:
           test "$OPENCODE_NATIVE" = success
           echo 'Signed inactive enrollment and closed Pi metadata observation only; exact 18 frontend tests, App/Test TypeScript and one exact locked native library test per platform. No production trust issuer configured or operation authority granted.' >> "$GITHUB_STEP_SUMMARY"
           echo 'No actual installed worker, native OS confinement, production activation, app package or formal E2E admission.' >> "$GITHUB_STEP_SUMMARY"
+
+  plugin-platform-forward-theme-sdk-frontend:
+    needs: plugin-platform-compile-gate
+    if: needs.plugin-platform-compile-gate.outputs.validation_scope == 'theme-sdk-resources'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ needs.plugin-platform-compile-gate.outputs.source_sha }}
+      - name: Verify exact integrated reviewed source
+        shell: bash
+        env:
+          EXPECTED_SHA: ${{ needs.plugin-platform-compile-gate.outputs.source_sha }}
+          EXPECTED_TREE: ${{ needs.plugin-platform-compile-gate.outputs.source_tree }}
+          PROFILE: ${{ inputs.profile }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          test "$(git rev-parse HEAD^{tree})" = "$EXPECTED_TREE"
+          proof="$RUNNER_TEMP/plugin-theme-sdk-frontend-proof"
+          mkdir -m 700 "$proof"
+          printf '%s\n%s\n' "$EXPECTED_SHA" "$EXPECTED_TREE" > "$proof/source.txt"
+          node scripts/plugin-theme-sdk-scope.mjs > "$proof/source-scope.json"
+          node --test scripts/plugin-theme-sdk-scope.test.mjs 2>&1 | tee "$proof/scope-guards.log"
+      - uses: pnpm/action-setup@v6.1.1
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Exact external theme lifecycle, appearance and private installed SDK regression
+        shell: bash
+        env:
+          PROFILE: ${{ inputs.profile }}
+        run: |
+          set -euo pipefail
+          proof="$RUNNER_TEMP/plugin-theme-sdk-frontend-proof"
+          NO_COLOR=1 FORCE_COLOR=0 pnpm exec vitest run src/test/external-theme-host.test.tsx src/test/external-theme-tray-bootstrap.test.tsx src/test/appearance-resources.test.tsx src/test/appearance-zoom.test.tsx src/test/theme-preferences.test.ts src/test/extensions-settings.test.tsx --maxWorkers=1 --reporter=default --reporter=json --outputFile="$proof/component-tests.json" 2>&1 | tee "$proof/component-tests.log"
+          { pnpm exec tsc -p tsconfig.app.json --noEmit --incremental false && echo 'Application TypeScript: PASS'; } 2>&1 | tee "$proof/tsc-app.log"
+          { pnpm exec tsc -p tsconfig.test.json --noEmit --incremental false && echo 'Test TypeScript: PASS'; } 2>&1 | tee "$proof/tsc-test.log"
+          pnpm exec biome check src/features/extensions/ExtensionsSection.tsx src/features/extensions/api.ts src/features/settings/AppearanceSection.tsx src/lib/extensions/external-theme-host.ts src/lib/i18n/zh-CN.ts src/lib/settings/queries.ts src/lib/theme.ts src/main.tsx src/test/external-theme-host.test.tsx src/test/external-theme-tray-bootstrap.test.tsx src/tray-popover-entry.tsx 2>&1 | tee "$proof/biome.log"
+          node scripts/check-banned-patterns.mjs > "$proof/banned.log"
+          node scripts/check-dead-surface.mjs > "$proof/dead-surface.log"
+          grep -Fx '744 command(s) registered in src-tauri/src/lib.rs' "$proof/dead-surface.log"
+          grep -Fx '744 command(s) invoked from src/' "$proof/dead-surface.log"
+          node scripts/plugin-theme-sdk-scope.mjs frontend "$proof/component-tests.json" "$proof/tsc-app.log" "$proof/tsc-test.log" > "$proof/receipt.json"
+          node --test --test-reporter=tap packages/plugin-sdk/*.test.mjs scripts/plugin-theme-resource.test.mjs 2>&1 | tee "$proof/sdk-tests.log"
+          node scripts/plugin-theme-sdk-scope.mjs sdk "$proof/sdk-tests.log" > "$proof/sdk-receipt.json"
+          node packages/plugin-sdk/distribution.mjs --out "$proof/sdk" > "$proof/sdk-pack.log"
+          node scripts/plugin-theme-sdk-scope.mjs > "$proof/source-scope-after.json"
+          cmp "$proof/source-scope.json" "$proof/source-scope-after.json"
+          (cd "$proof" && sha256sum *.log *.json source.txt sdk/* > SHA256SUMS)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: plugin-theme-sdk-frontend-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/plugin-theme-sdk-frontend-proof/
+          if-no-files-found: error
+          retention-days: 14
+
+  plugin-platform-forward-theme-sdk:
+    needs: plugin-platform-compile-gate
+    if: needs.plugin-platform-compile-gate.outputs.validation_scope == 'theme-sdk-resources'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-24.04, platform: linux}
+          - {os: windows-2025, platform: windows}
+          - {os: macos-26-intel, platform: macos-intel}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    env:
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_INCREMENTAL: '0'
+      CARGO_TERM_COLOR: never
+      GITDESKTOP_REFACTOR_PREVIEW: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ needs.plugin-platform-compile-gate.outputs.source_sha }}
+      - name: Verify exact scope and install pinned Rust
+        shell: bash
+        env:
+          EXPECTED_SHA: ${{ needs.plugin-platform-compile-gate.outputs.source_sha }}
+          EXPECTED_TREE: ${{ needs.plugin-platform-compile-gate.outputs.source_tree }}
+          PROFILE: ${{ inputs.profile }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          test "$(git rev-parse HEAD^{tree})" = "$EXPECTED_TREE"
+          proof="$RUNNER_TEMP/plugin-theme-sdk-native-proof"
+          mkdir -p "$proof"
+          printf '%s\n%s\n' "$EXPECTED_SHA" "$EXPECTED_TREE" > "$proof/source.txt"
+          node scripts/plugin-theme-sdk-scope.mjs > "$proof/source-scope.json"
+          rustup toolchain install 1.98.0 --profile minimal
+          rustc +1.98.0 -vV | tee "$proof/rust-version.txt"
+          cargo +1.98.0 --version
+      - name: Existing private retry native Rust dependency cache
+        uses: Swatinem/rust-cache@v2
+        env:
+          RUSTUP_TOOLCHAIN: '1.98.0'
+        with:
+          workspaces: './src-tauri -> target'
+          shared-key: plugin-platform-compile-retry-native-v1
+          key: ${{ matrix.platform }}
+          cache-targets: true
+          cache-bin: false
+      - name: Linux WebKit native library dependencies (no app bundle)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev build-essential libssl-dev file libgles2
+      - name: Single locked native libtest exact resource and registry lifecycle regressions only
+        shell: bash
+        env:
+          PLATFORM: ${{ matrix.platform }}
+          PROFILE: ${{ inputs.profile }}
+        run: |
+          set -euo pipefail
+          test -z "${GE_NATIVE_HARNESS_SYNTHETIC_CHILD+x}"
+          test -z "${GE_INTERNAL_CONFINEMENT_FIXTURE_MODE+x}"
+          test -z "${GE_INTERNAL_CONFINEMENT_PROBE_CHILD+x}"
+          test -z "${GE_INTERNAL_PIDFD_FIXED_CHILD+x}"
+          test -z "${TAURI_CONFIG+x}"
+          test "$GITDESKTOP_REFACTOR_PREVIEW" = 1
+          mkdir -p dist
+          printf '<!doctype html><title>Theme resource and registry native tests only</title>\n' > dist/index.html
+          proof="$RUNNER_TEMP/plugin-theme-sdk-native-proof"
+          node --input-type=module -e 'import {nativeRoster} from "./scripts/plugin-theme-sdk-scope.mjs"; console.log(nativeRoster(process.argv[1]).join("\n"));' "$PLATFORM" | tr -d '\r' > "$proof/expected-tests.txt"
+          tests=()
+          while IFS= read -r name; do tests+=("$name"); done < "$proof/expected-tests.txt"
+          case "$PLATFORM" in
+            linux|macos-intel) test "${#tests[@]}" -eq 13 ;;
+            windows) test "${#tests[@]}" -eq 12 ;;
+            *) exit 1 ;;
+          esac
+          cargo +1.98.0 test --locked --manifest-path src-tauri/Cargo.toml --lib --jobs 2 -- --exact --test-threads=1 "${tests[@]}" 2>&1 | tee "$proof/native-tests.log"
+          node --input-type=module -e 'import {readFileSync} from "node:fs"; import {validateNative} from "./scripts/plugin-theme-sdk-scope.mjs"; console.log(JSON.stringify(validateNative(process.argv[1],readFileSync(process.argv[2],"utf8"))));' "$PLATFORM" "$proof/native-tests.log" > "$proof/receipt.json"
+          node scripts/plugin-theme-sdk-scope.mjs > "$proof/source-scope-after.json"
+          cmp "$proof/source-scope.json" "$proof/source-scope-after.json"
+          git diff --exit-code -- src-tauri/Cargo.lock
+          (cd "$proof" && sha256sum *.log source.txt source-scope.json source-scope-after.json receipt.json rust-version.txt expected-tests.txt > SHA256SUMS)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: plugin-theme-sdk-native-${{ matrix.platform }}-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/plugin-theme-sdk-native-proof/
+          if-no-files-found: error
+          retention-days: 14
+
+  plugin-platform-forward-theme-sdk-result:
+    needs: [plugin-platform-compile-gate, plugin-platform-forward-frontend, plugin-platform-forward-native, plugin-platform-forward-worker-activation, plugin-platform-forward-curated-frontend, plugin-platform-forward-curated-native, plugin-platform-forward-curated-profile, plugin-platform-forward-harness-descriptor-frontend, plugin-platform-forward-harness-descriptor-native, plugin-platform-forward-harness-descriptor-fixture, plugin-platform-forward-external-trust-sdk, plugin-platform-forward-external-trust-native, plugin-platform-forward-companion-peer, plugin-platform-forward-native-companion-sealed-build, plugin-platform-forward-native-companion-fixture, plugin-platform-forward-native-companion-python-repair, plugin-platform-forward-companion-context-dossier-frontend, plugin-platform-forward-companion-context-dossier-native, plugin-platform-forward-next-surface-frontend-sdk, plugin-platform-forward-research-jira-frontend, plugin-platform-forward-desktop-mywork-frontend, plugin-platform-forward-appearance-forge-companion-frontend, plugin-platform-forward-declarative-lifecycle-frontend, plugin-platform-forward-declarative-lifecycle-native, plugin-platform-forward-declarative-provenance-frontend, plugin-platform-forward-dashboard-palette-frontend, plugin-platform-forward-mywork-dashboard-frontend-sdk, plugin-platform-forward-mywork-dashboard-native, plugin-platform-forward-structured-worker-python-frontend-sdk, plugin-platform-forward-structured-worker-python-native, plugin-platform-forward-rust-confined-worker, plugin-platform-forward-dynamic-worktree-adapters-frontend-sdk, plugin-platform-forward-dynamic-worktree-adapters-native, plugin-platform-forward-worktree-reference-producer, plugin-platform-forward-worktree-reference-consumer, plugin-platform-forward-pi-official, plugin-platform-forward-invocation-context-update-frontend, plugin-platform-forward-invocation-context-update-native, plugin-platform-forward-sealed-image-native, plugin-platform-forward-pi-lifecycle, plugin-platform-forward-pidfd-native, plugin-platform-forward-lifecycle-ledger-reference, plugin-platform-forward-status-worker-budget-frontend, plugin-platform-forward-worker-component-budget, plugin-platform-forward-pi-preview-worker-generation-frontend, plugin-platform-forward-pi-preview-worker-generation-native, plugin-platform-forward-signed-enrollment-pi-observation-frontend, plugin-platform-forward-signed-enrollment-pi-observation, plugin-platform-forward-opencode-sdk-observation-frontend, plugin-platform-forward-opencode-sdk-observation, plugin-platform-forward-result, plugin-platform-forward-opencode-sdk-observation-result, plugin-platform-forward-theme-sdk-frontend, plugin-platform-forward-theme-sdk]
+    if: always() && github.ref == 'refs/heads/test/plugin-platform-v1.1-compile' && needs.plugin-platform-compile-gate.outputs.validation_scope == 'theme-sdk-resources'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require only exact external theme and private SDK lanes
+        shell: bash
+        env:
+          GATE: ${{ needs.plugin-platform-compile-gate.result }}
+          FRONTEND: ${{ needs.plugin-platform-forward-frontend.result }}
+          NATIVE: ${{ needs.plugin-platform-forward-native.result }}
+          ACTIVATION: ${{ needs.plugin-platform-forward-worker-activation.result }}
+          CURATED_FRONTEND: ${{ needs.plugin-platform-forward-curated-frontend.result }}
+          CURATED_NATIVE: ${{ needs.plugin-platform-forward-curated-native.result }}
+          PROFILE_NATIVE: ${{ needs.plugin-platform-forward-curated-profile.result }}
+          DESCRIPTOR_FRONTEND: ${{ needs.plugin-platform-forward-harness-descriptor-frontend.result }}
+          DESCRIPTOR_NATIVE: ${{ needs.plugin-platform-forward-harness-descriptor-native.result }}
+          FIXTURE: ${{ needs.plugin-platform-forward-harness-descriptor-fixture.result }}
+          TRUST_SDK: ${{ needs.plugin-platform-forward-external-trust-sdk.result }}
+          TRUST_NATIVE: ${{ needs.plugin-platform-forward-external-trust-native.result }}
+          PEER: ${{ needs.plugin-platform-forward-companion-peer.result }}
+          SEALED_BUILD: ${{ needs.plugin-platform-forward-native-companion-sealed-build.result }}
+          FIXTURE_NATIVE: ${{ needs.plugin-platform-forward-native-companion-fixture.result }}
+          FIXTURE_PYTHON: ${{ needs.plugin-platform-forward-native-companion-python-repair.result }}
+          NEW_FRONTEND: ${{ needs.plugin-platform-forward-companion-context-dossier-frontend.result }}
+          NEW_NATIVE: ${{ needs.plugin-platform-forward-companion-context-dossier-native.result }}
+          NEXT_SURFACE: ${{ needs.plugin-platform-forward-next-surface-frontend-sdk.result }}
+          RESEARCH_JIRA: ${{ needs.plugin-platform-forward-research-jira-frontend.result }}
+          DESKTOP_MYWORK: ${{ needs.plugin-platform-forward-desktop-mywork-frontend.result }}
+          APPEARANCE_FORGE_COMPANION: ${{ needs.plugin-platform-forward-appearance-forge-companion-frontend.result }}
+          LIFECYCLE_FRONTEND: ${{ needs.plugin-platform-forward-declarative-lifecycle-frontend.result }}
+          LIFECYCLE_NATIVE: ${{ needs.plugin-platform-forward-declarative-lifecycle-native.result }}
+          PROVENANCE_FRONTEND: ${{ needs.plugin-platform-forward-declarative-provenance-frontend.result }}
+          DASHBOARD_PALETTE: ${{ needs.plugin-platform-forward-dashboard-palette-frontend.result }}
+          MYWORK_DASHBOARD_FRONTEND: ${{ needs.plugin-platform-forward-mywork-dashboard-frontend-sdk.result }}
+          MYWORK_DASHBOARD_NATIVE: ${{ needs.plugin-platform-forward-mywork-dashboard-native.result }}
+          STRUCTURED_FRONTEND: ${{ needs.plugin-platform-forward-structured-worker-python-frontend-sdk.result }}
+          STRUCTURED_NATIVE: ${{ needs.plugin-platform-forward-structured-worker-python-native.result }}
+          RUST_CONFINED_WORKER: ${{ needs.plugin-platform-forward-rust-confined-worker.result }}
+          DYNAMIC_FRONTEND: ${{ needs.plugin-platform-forward-dynamic-worktree-adapters-frontend-sdk.result }}
+          DYNAMIC_NATIVE: ${{ needs.plugin-platform-forward-dynamic-worktree-adapters-native.result }}
+          WORKTREE_PRODUCER: ${{ needs.plugin-platform-forward-worktree-reference-producer.result }}
+          WORKTREE_CONSUMER: ${{ needs.plugin-platform-forward-worktree-reference-consumer.result }}
+          SCOPE: ${{ needs.plugin-platform-compile-gate.outputs.validation_scope }}
+          PI_OFFICIAL: ${{ needs.plugin-platform-forward-pi-official.result }}
+          INVOCATION_FRONTEND: ${{ needs.plugin-platform-forward-invocation-context-update-frontend.result }}
+          INVOCATION_NATIVE: ${{ needs.plugin-platform-forward-invocation-context-update-native.result }}
+          STATUS_FRONTEND: ${{ needs.plugin-platform-forward-status-worker-budget-frontend.result }}
+          COMPONENT_BUDGET: ${{ needs.plugin-platform-forward-worker-component-budget.result }}
+          PI_PREVIEW_FRONTEND: ${{ needs.plugin-platform-forward-pi-preview-worker-generation-frontend.result }}
+          PI_PREVIEW_NATIVE: ${{ needs.plugin-platform-forward-pi-preview-worker-generation-native.result }}
+          SIGNED_ENROLLMENT_PI_FRONTEND: ${{ needs.plugin-platform-forward-signed-enrollment-pi-observation-frontend.result }}
+          SIGNED_ENROLLMENT_NATIVE: ${{ needs.plugin-platform-forward-signed-enrollment-pi-observation.result }}
+          OPENCODE_SDK_FRONTEND: ${{ needs.plugin-platform-forward-opencode-sdk-observation-frontend.result }}
+          OPENCODE_NATIVE: ${{ needs.plugin-platform-forward-opencode-sdk-observation.result }}
+          OLD_SIGNED_RESULT: ${{ needs.plugin-platform-forward-result.result }}
+          OLD_OPENCODE_RESULT: ${{ needs.plugin-platform-forward-opencode-sdk-observation-result.result }}
+          THEME_FRONTEND: ${{ needs.plugin-platform-forward-theme-sdk-frontend.result }}
+          THEME_NATIVE: ${{ needs.plugin-platform-forward-theme-sdk.result }}
+          PIDFD_NATIVE: ${{ needs.plugin-platform-forward-pidfd-native.result }}
+          LIFECYCLE_LEDGER: ${{ needs.plugin-platform-forward-lifecycle-ledger-reference.result }}
+          SEALED_IMAGE: ${{ needs.plugin-platform-forward-sealed-image-native.result }}
+          PI_LIFECYCLE: ${{ needs.plugin-platform-forward-pi-lifecycle.result }}
+        run: |
+          set -euo pipefail
+          test "$GATE" = success
+          test "$SCOPE" = theme-sdk-resources
+          test "$FRONTEND" = skipped
+          test "$NATIVE" = skipped
+          test "$ACTIVATION" = skipped
+          test "$CURATED_FRONTEND" = skipped
+          test "$CURATED_NATIVE" = skipped
+          test "$PROFILE_NATIVE" = skipped
+          test "$DESCRIPTOR_FRONTEND" = skipped
+          test "$DESCRIPTOR_NATIVE" = skipped
+          test "$FIXTURE" = skipped
+          test "$TRUST_SDK" = skipped
+          test "$TRUST_NATIVE" = skipped
+          test "$PEER" = skipped
+          test "$SEALED_BUILD" = skipped
+          test "$FIXTURE_NATIVE" = skipped
+          test "$FIXTURE_PYTHON" = skipped
+          test "$NEW_FRONTEND" = skipped
+          test "$NEW_NATIVE" = skipped
+          test "$NEXT_SURFACE" = skipped
+          test "$RESEARCH_JIRA" = skipped
+          test "$DESKTOP_MYWORK" = skipped
+          test "$APPEARANCE_FORGE_COMPANION" = skipped
+          test "$LIFECYCLE_FRONTEND" = skipped
+          test "$LIFECYCLE_NATIVE" = skipped
+          test "$PROVENANCE_FRONTEND" = skipped
+          test "$DASHBOARD_PALETTE" = skipped
+          test "$MYWORK_DASHBOARD_FRONTEND" = skipped
+          test "$MYWORK_DASHBOARD_NATIVE" = skipped
+          test "$STRUCTURED_FRONTEND" = skipped
+          test "$STRUCTURED_NATIVE" = skipped
+          test "$RUST_CONFINED_WORKER" = skipped
+          test "$DYNAMIC_FRONTEND" = skipped
+          test "$DYNAMIC_NATIVE" = skipped
+          test "$WORKTREE_PRODUCER" = skipped
+          test "$WORKTREE_CONSUMER" = skipped
+          test "$PI_OFFICIAL" = skipped
+          test "$INVOCATION_FRONTEND" = skipped
+          test "$INVOCATION_NATIVE" = skipped
+          test "$SEALED_IMAGE" = skipped
+          test "$PI_LIFECYCLE" = skipped
+          test "$PIDFD_NATIVE" = skipped
+          test "$LIFECYCLE_LEDGER" = skipped
+          test "$STATUS_FRONTEND" = skipped
+          test "$COMPONENT_BUDGET" = skipped
+          test "$PI_PREVIEW_FRONTEND" = skipped
+          test "$PI_PREVIEW_NATIVE" = skipped
+          test "$SIGNED_ENROLLMENT_PI_FRONTEND" = skipped
+          test "$OPENCODE_SDK_FRONTEND" = skipped
+          test "$SIGNED_ENROLLMENT_NATIVE" = skipped
+          test "$OPENCODE_NATIVE" = skipped
+          test "$OLD_SIGNED_RESULT" = skipped
+          test "$OLD_OPENCODE_RESULT" = skipped
+          test "$THEME_FRONTEND" = success
+          test "$THEME_NATIVE" = success
+          echo 'Exact theme-resource/registry lifecycle, 77 frontend checks and 90 offline SDK/API checks; one locked native libtest per platform (13 Linux, 12 Windows, 13 macOS Intel).' >> "$GITHUB_STEP_SUMMARY"
+          echo 'No provider or Worker launch, app package, production authority, publication or formal E2E admission.' >> "$GITHUB_STEP_SUMMARY"

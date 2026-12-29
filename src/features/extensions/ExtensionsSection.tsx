@@ -23,6 +23,7 @@ import { recordDiagnostic } from "@/lib/diagnostics";
 import { useT } from "@/lib/i18n/runtime";
 import { useMutation } from "@/lib/started-mutation";
 import { errorMessage } from "@/lib/tauri/invoke";
+import { decodeThemeResource } from "../../../packages/plugin-api/theme-resource.mjs";
 import {
   agentAdapterDescriptor,
   cancelExtensionSource,
@@ -294,6 +295,11 @@ function PluginDetails({ plugin }: { plugin: ExtensionSummary }) {
   const t = useT();
   const reviewProfiles = plugin.contributes.reviewProfiles ?? [];
   const views = plugin.contributes.views ?? [];
+  const themes = Array.isArray(plugin.contributes.themes)
+    ? plugin.contributes.themes
+        .map(decodeThemeResource)
+        .filter((x) => x !== null)
+    : [];
   if (extensionKind(plugin) === "harness-descriptor")
     return <HarnessDescriptorDetails plugin={plugin} />;
   return (
@@ -361,12 +367,29 @@ function PluginDetails({ plugin }: { plugin: ExtensionSummary }) {
             "These declarations are preview metadata; unsupported actions are not executed.",
           )}
         </p>
-        {reviewProfiles.length + views.length === 0 ? (
+        {reviewProfiles.length + views.length + themes.length === 0 ? (
           <p className="text-xs text-muted-foreground">
             {t("No contributions declared.")}
           </p>
         ) : (
           <ul className="space-y-1.5">
+            {themes.map((theme) => (
+              <li
+                key={`theme:${theme.id}`}
+                className="flex items-center gap-2 rounded-md border px-3 py-2 text-xs"
+              >
+                <span
+                  aria-hidden
+                  className="size-3.5 rounded border border-foreground/25"
+                  style={{ backgroundColor: theme.tokens.primary }}
+                />
+                <span className="break-words font-medium">{theme.title}</span>
+                <span className="text-muted-foreground">
+                  {t("Theme resource")} ·{" "}
+                  {t(theme.mode === "light" ? "Light" : "Dark")}
+                </span>
+              </li>
+            ))}
             {reviewProfiles.map((profile) => (
               <li
                 key={`review:${profile.id}`}

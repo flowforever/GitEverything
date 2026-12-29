@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
 import { distributionArtifacts, packPrivate, writeDistribution } from "./distribution.mjs";
@@ -40,7 +41,8 @@ function npm(a,name){const pkg="@giteverything/example-"+name,url="https://regis
 
 test("private distributables are byte reproducible, exact allowlist, no arbitrary paths",()=>{
   const a=distributionArtifacts(),b=distributionArtifacts();assert.deepEqual(a,b);assert.equal(a.length,3);
-  const sdk=a[0];assert.equal(sdk.receipt.members.length,29);
+  const sdk=a[0];assert.equal(sdk.receipt.members.length,31);
+  for(const name of ["theme-resource.mjs","theme-resource.d.mts"]){const path="package/plugin-api/"+name;assert.equal(sdk.receipt.members.find(m=>m.path===path).sha256,hash(bytes("../plugin-api/"+name)));}
   assert.ok(sdk.receipt.members.every(m=>!/(?:test|fixture|demo|probe|node_modules|\.env|\.git)/.test(m.path)));
   assert.deepEqual(sdk.receipt.members.filter(m=>m.mode===0o755).map(m=>m.path),["package/sdk/harness-release-cli.mjs"]);
   for(const item of a.slice(1)){
@@ -86,8 +88,15 @@ test("actual offline local npm install imports every existing SDK export; no scr
     for(const m of sdk.receipt.members)assert.equal(hash(readFileSync(join(installed,m.path.slice(8)))),m.sha256);
     const pkg=JSON.parse(readFileSync(join(installed,"package.json")));assert.equal(pkg.private,true);assert.equal(pkg.scripts,undefined);
     const imports=Object.keys(pkg.exports).map(p=>"@giteverything/plugin-sdk"+(p==="."?"":p.slice(1)));
-    writeFileSync(join(consumer,"smoke.mjs"),`import assert from 'node:assert/strict';\n${imports.map((id,i)=>`import * as m${i} from ${JSON.stringify(id)}; assert.ok(Object.keys(m${i}).length);`).join("\n")}\nassert.ok(m0.validateManifestText);\n`);
+    writeFileSync(join(consumer,"smoke.mjs"),`import assert from 'node:assert/strict';\n${imports.map((id,i)=>`import * as m${i} from ${JSON.stringify(id)}; assert.ok(Object.keys(m${i}).length);`).join("\n")}\nassert.ok(m0.validateManifestText);\nconst themeManifest = ${JSON.stringify(JSON.parse(local("theme-resource")["manifest.json"]))};\nconst result = m0.validateManifestText(JSON.stringify(themeManifest), {appVersion: ${JSON.stringify(appVersion)}});\nassert.equal(result.ok, true);\nassert.equal(result.manifest.contributes.themes.length, 2);\nthemeManifest.contributes.themes[0].tokens.primary = "url(https://invalid)";\nassert.equal(m0.validateManifestText(JSON.stringify(themeManifest), {appVersion: ${JSON.stringify(appVersion)}}).ok,false);\n`);
     const smoke=spawnSync(process.execPath,["smoke.mjs"],{cwd:consumer,env,encoding:"utf8",timeout:15000});assert.equal(smoke.status,0,smoke.stderr||String(smoke.error));
     assert.ok(Object.values(pkg.exports).every(v=>readFileSync(join(installed,v.types)).length>0));
+    // Compile a real consumer of the installed SDK tar, not the checkout's
+    // source-relative declarations. No network or additional package install.
+    writeFileSync(join(consumer,"theme-types.mts"),`import {validateManifestText, type ThemeResource, type DeclarativeManifest} from "@giteverything/plugin-sdk";\nconst palette: ThemeResource = ${JSON.stringify(JSON.parse(local("theme-resource")["manifest.json"]).contributes.themes[0])};\nconst check = (manifest: DeclarativeManifest): ThemeResource[] | undefined => manifest.contributes.themes;\nvalidateManifestText(JSON.stringify(palette), {appVersion: "0.14.0"});\nvoid check;\n`);
+    const compiler=fileURLToPath(new URL("../../node_modules/typescript/bin/tsc",import.meta.url));
+    const types=spawnSync(process.execPath,[compiler,"--strict","--noEmit","--target","ES2023","--module","NodeNext","--moduleResolution","NodeNext","theme-types.mts"],{cwd:consumer,env,encoding:"utf8",timeout:30000});
+    assert.equal(types.status,0,types.stdout+types.stderr||String(types.error));
+
   }finally{rmSync(root,{recursive:true,force:true});}
 });

@@ -4,7 +4,10 @@ import {
   type HarnessCapability,
 } from "@/lib/extensions/agent-harness-contract";
 import { invoke } from "@/lib/tauri/invoke";
-import type { ExtensionView } from "../../../packages/plugin-api/index.mjs";
+import type {
+  ExtensionView,
+  ThemeResource,
+} from "../../../packages/plugin-api/index.mjs";
 
 export interface ExtensionPermission {
   capability: string;
@@ -56,6 +59,7 @@ export interface ExtensionSummary {
     reviewProfiles?: ExtensionReviewProfile[];
     views?: ExtensionView[];
     agentAdapters?: unknown;
+    themes?: ThemeResource[];
   };
 }
 

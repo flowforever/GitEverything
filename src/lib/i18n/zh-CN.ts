@@ -85,6 +85,11 @@ export const zhCN = {
   "Extension dashboards": "扩展仪表板",
   "No enabled repository dashboards.": "没有已启用的仓库仪表板。",
   "Checking extension registry…": "正在验证扩展注册状态…",
+  "Extension themes": "扩展主题",
+  "Enabled extension color resources. Your built-in theme remains the fallback.":
+    "已启用扩展的配色资源。原内置主题仍作为备用主题。",
+  "Use built-in theme": "使用内置主题",
+  "Theme resource": "主题资源",
   "Extension review profiles": "扩展 Review 配置",
   "This profile exceeds the review prompt limit.":
     "此配置超出 Review 提示词长度限制。",

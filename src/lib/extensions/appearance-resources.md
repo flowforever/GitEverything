@@ -1,6 +1,6 @@
 # Built-in appearance resources
 
-The real Appearance Settings and theme runtime consume the same fixed
+The original Appearance Settings choices and theme runtime consume the same fixed
 bundled theme catalog: all 31 choices, original swatches, light/dark and
 white-workspace palettes, exact accent tokens and rail tints. Core retains
 DOM application, CSS surfaces and semantic colors, preference healing,
@@ -18,7 +18,30 @@ mapping, fallback and neutral folder tint remain unchanged. A filename
 cannot become an external image URL. Native installed app brand/icon is not
 changed or made externally configurable.
 
-These fixed trusted internal contributions do not grant manifest-defined CSS,
-arbitrary resource URLs, script execution, translation overrides, additional
-locale installation or theme installation. Those future public resource
-lifecycles require explicit host validation; no claims of that support here.
+## External declarative theme resources (Developer preview)
+
+An external resource-only v1 package may declare one to eight versioned
+themes via `contributes.themes`. Each resource has a package-local ID, plain
+title, explicit light or dark mode, and four canonical opaque uppercase
+hexadecimal colors: primary, primaryForeground, accent and ring. Core applies
+these through the fixed host accent-token adapter on neutral Classic surfaces;
+semantic status, diff colors, locale, file artwork and OS branding stay host
+owned. The native parser, SDK and renderer all reject unknown fields, low
+contrast, mixed contributions, permissions, arbitrary CSS, resource URLs,
+scripts, other encodings, and v2 Harness descriptors. This grants no data,
+credential, process, native, broker or provider authority.
+
+The existing installed-snapshot lifecycle requires Developer Mode and explicit
+enablement of the exact package. Appearance offers a separate explicit resource
+selection; the existing 31-choice built-in model is unchanged and remains the
+fallback. Only the exact package ID, version, digest, source lock digest and
+resource ID are stored as a local preference, never CSS or colors. The renderer
+revalidates current native registry identity before applying, and immediately
+drops overrides on registry change/read failure. A revoked, removed,
+replaced or version-changed package clears the old reference; enabling a new
+snapshot does not restore its predecessor's theme. Registry notifications,
+focus and cross-window selection changes recheck the same native state.
+
+Example: `examples/plugins/theme-resource`. External translations, file
+artwork, fonts, arbitrary surfaces/CSS and executable theme plugins are not
+supported by this resource format.

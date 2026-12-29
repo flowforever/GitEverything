@@ -10,6 +10,7 @@ pub(crate) mod broker;
 #[allow(dead_code)]
 pub(crate) mod acquisition;
 mod manifest;
+mod theme_tokens;
 mod curated_harness;
 mod package;
 mod registry;

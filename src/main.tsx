@@ -1,4 +1,3 @@
-import { JiraProjectCatalogRefresh } from "@/lib/jira/project-catalog";
 // Position is load-bearing: the transport must be installed before any other
 // module's evaluation can reach an invoke() — this import stays FIRST.
 import "@/lib/transport/install-desktop";
@@ -18,7 +17,9 @@ import { DetachedRepoWindow } from "@/features/repo-windows/DetachedRepoWindow";
 import { REVIEW_WINDOW_PREFIX } from "@/features/review-windows/bridge";
 import { DetachedReviewWindow } from "@/features/review-windows/DetachedReviewWindow";
 import { initAnalytics } from "@/lib/analytics";
+import { initExternalThemeHost } from "@/lib/extensions/external-theme-host";
 import { applyLanguage, initLanguage } from "@/lib/i18n/runtime";
+import { JiraProjectCatalogRefresh } from "@/lib/jira/project-catalog";
 import { calmTransition } from "@/lib/motion";
 import { queryClient } from "@/lib/query-client";
 import { loadSettings } from "@/lib/settings/api";
@@ -48,6 +49,7 @@ const detachedRepo =
 const macTitlebar = native && /Mac/.test(navigator.platform);
 if (macTitlebar) document.documentElement.dataset.reviewMac = "";
 initTheme();
+initExternalThemeHost();
 initLanguage();
 // Same idiom for the GUI zoom: its mirror applies now, and it reconciles
 // against the settings store itself.

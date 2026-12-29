@@ -55,7 +55,7 @@ function sdkPackage(root) {
   files.push(entry("sdk/harness-release-cli.mjs", readSource(root, "packages/plugin-sdk/harness-release-cli.mjs"), 0o755));
   files.push(entry("sdk/harness-trust.schema.json", readSource(root, "packages/plugin-sdk/harness-trust.schema.json")));
   for (const n of DOCS) files.push(entry(n, readSource(root, "packages/plugin-sdk/" + n)));
-  for (const n of ["index.mjs", "index.d.mts", "manifest.schema.json"]) files.push(entry("plugin-api/" + n, readSource(root, "packages/plugin-api/" + n)));
+  for (const n of ["index.mjs", "index.d.mts", "manifest.schema.json", "theme-resource.mjs", "theme-resource.d.mts"]) files.push(entry("plugin-api/" + n, readSource(root, "packages/plugin-api/" + n)));
   for (const n of ["LICENSE", "NOTICE"]) files.push(entry(n, readSource(root, n)));
   const exports = Object.fromEntries(Object.entries(pkg.exports).map(([name, target]) => [name, { types: "./sdk/" + target.types.slice(2), default: "./sdk/" + target.default.slice(2) }]));
   const metadata = { ...pkg, exports, bin: { "ge-harness-release": "./sdk/harness-release-cli.mjs" }, files: files.map(f => f.name).sort() };

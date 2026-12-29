@@ -1,3 +1,4 @@
+import { decodeThemeResource } from "../plugin-api/theme-resource.mjs";
 import schema from "../plugin-api/manifest.schema.json" with { type: "json" };
 import { MANIFEST_LIMIT_BYTES, PLUGIN_API_VERSION, parseVersion, versionSatisfies } from "../plugin-api/index.mjs";
 
@@ -105,18 +106,26 @@ export function validateManifestText(source, options) {
   if(manifest.schemaVersion===1) {
     if(Object.hasOwn(manifest.contributes,"agentAdapters"))
       issues.push({path:"$.contributes.agentAdapters",code:"descriptor-schema-version"});
-    if(!(manifest.contributes.reviewProfiles?.length || manifest.contributes.views?.length))
+    if(!(manifest.contributes.reviewProfiles?.length || manifest.contributes.views?.length || manifest.contributes.themes?.length))
       issues.push({path:"$.contributes",code:"missing-contribution"});
   } else {
     if(manifest.permissions.length || manifest.contributes.reviewProfiles?.length ||
-       manifest.contributes.views?.length || manifest.contributes.agentAdapters?.length !== 1)
+       manifest.contributes.views?.length || Object.hasOwn(manifest.contributes,"themes") || manifest.contributes.agentAdapters?.length !== 1)
       issues.push({path:"$.contributes",code:"descriptor-only"});
     for(const item of manifest.contributes.agentAdapters??[]){
       if(!parseVersion(item.providerVersion))
         issues.push({path:"$.contributes.agentAdapters",code:"invalid-provider-version"});
     }
   }
-  for(const key of ["reviewProfiles","views","agentAdapters"]){
+  if(Object.hasOwn(manifest.contributes,"themes")){
+    if(manifest.schemaVersion!==1||manifest.permissions.length||manifest.contributes.reviewProfiles?.length||
+      manifest.contributes.views?.length||Object.hasOwn(manifest.contributes,"agentAdapters"))
+      issues.push({path:"$.contributes.themes",code:"theme-resource-only"});
+    for(const item of manifest.contributes.themes??[]){
+      if(!decodeThemeResource(item))issues.push({path:"$.contributes.themes",code:"invalid-theme-resource"});
+    }
+  }
+  for(const key of ["reviewProfiles","views","agentAdapters","themes"]){
     const seen=new Set();
     for(const item of manifest.contributes[key]??[]){
       if(reservedSegment.test(item.id))issues.push({path:"$.contributes."+key,code:"reserved-identity"});

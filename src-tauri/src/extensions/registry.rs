@@ -1309,6 +1309,32 @@ mod tests {
         assert!(serde_json::from_value::<DeclarativeSnapshotIdentity>(extra).is_err());
     }
     #[test]
+    fn theme_resource_snapshot_uses_same_exact_declarative_lifecycle(){
+        let (_temp,source,store)=fixture();
+        store.set_dev_mode(true).unwrap();
+        let m=manifest::tests::theme_manifest();
+        fs::write(source.join("manifest.json"),m.to_string()).unwrap();
+        let preview=store.preview(&source).unwrap();
+        let old=exact_identity(&preview);
+        let installed=store.install(&source,Some(&preview.digest)).unwrap();
+        assert!(!installed.plugins[0].enabled);
+        assert_eq!(installed.plugins[0].contributes.themes,preview.contributes.themes);
+        assert!(store.set_enabled_exact(&old,true).unwrap().plugins[0].enabled);
+        assert!(!store.set_dev_mode(false).unwrap().plugins[0].enabled);
+        assert!(!store.set_dev_mode(true).unwrap().plugins[0].enabled);
+        assert!(store.uninstall_exact(&old).unwrap().plugins.is_empty());
+        let mut replacement=m;
+        replacement["contributes"]["themes"][0]["title"]=json!("Different resource snapshot");
+        fs::write(source.join("manifest.json"),replacement.to_string()).unwrap();
+        let next=store.preview(&source).unwrap();
+        assert_ne!(next.digest,preview.digest);
+        store.install(&source,Some(&next.digest)).unwrap();
+        assert!(store.set_enabled_exact(&old,true).is_err());
+        assert!(store.uninstall_exact(&old).is_err());
+        assert!(!store.list().unwrap().plugins[0].enabled);
+        assert!(store.set_enabled_exact(&exact_identity(&next),true).unwrap().plugins[0].enabled);
+    }
+    #[test]
     fn declarative_lifecycle_stale_identity_cannot_mutate_replacement_in_other_store(){
         let (_temp,source,store)=fixture();
         store.set_dev_mode(true).unwrap();

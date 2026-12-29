@@ -1,3 +1,5 @@
+import type { ThemeResource } from "./theme-resource.mjs";
+export type { ThemeResource } from "./theme-resource.mjs";
 export const PLUGIN_API_VERSION: "1.0.0";
 export const MANIFEST_LIMIT_BYTES: number;
 export const SCHEMA_VERSION: 1;
@@ -16,7 +18,7 @@ export type ViewNode =
   | { type:"button"; id:string; label:string; commandId:ViewRoute; enabled:boolean };
 export interface StructuredView { id:string; title:string; location:"repo.tab"|"myWork.queue"; kind:"structured"; description?:string; nodes:ViewNode[] }
 export type ExtensionView = DashboardView | StructuredView;
-export interface Contributions { reviewProfiles?: ReviewProfile[]; views?: ExtensionView[]; agentAdapters?: never }
+export interface Contributions { reviewProfiles?: ReviewProfile[]; views?: ExtensionView[]; agentAdapters?: never; themes?: ThemeResource[] }
 export type DeclaredHarnessCapability = "discoverExternalSessions" | "startSession" | "openExistingSession" | "readExistingSession" | "reconnectSession" | "subscribeEvents" | "editActivity" | "sendMessage" | "steerActiveRun" | "queueFollowUp" | "cancelRun" | "review" | "skills" | "usage" | "subAgentUsage";
 /** A declaration only, never an available capability, pairing or grant. */
 export interface AgentAdapterDescriptor {
@@ -28,7 +30,7 @@ export interface HarnessDescriptorManifest {
   schemaVersion: 2; id: string; displayName: string; publisher: string; version: string;
   engines: { gitEverything: string; pluginApi: string };
   runtime: { kind: "declarative" }; activationEvents: []; permissions: [];
-  contributes: { agentAdapters: [AgentAdapterDescriptor]; reviewProfiles?: []; views?: [] };
+  contributes: { agentAdapters: [AgentAdapterDescriptor]; reviewProfiles?: []; views?: []; themes?: never };
 }
 export type PluginManifest = DeclarativeManifest | HarnessDescriptorManifest;
 export interface DeclarativeManifest {
@@ -40,7 +42,7 @@ export interface DeclarativeManifest {
 export interface ExtensionSummary {
   id: string; displayName: string; version: string; publisher: string;
   runtimeKind: "declarative"; enabled: boolean; builtIn: false; source: "local-directory";
-  digest: string; permissions: Permission[]; contributes: { reviewProfiles: ReviewProfile[]; views: ExtensionView[] }; manifestSchemaVersion?: 1;
+  digest: string; permissions: Permission[]; contributes: { reviewProfiles: ReviewProfile[]; views: ExtensionView[]; themes?: ThemeResource[] }; manifestSchemaVersion?: 1;
 }
 export interface HarnessDescriptorSummary {
   id: string; displayName: string; version: string; publisher: string;

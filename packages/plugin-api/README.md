@@ -66,3 +66,21 @@ commands, HTML/CSS/script, or a capability grant. Any requested permission
 continues to prevent enablement. Forms, charts, additional nodes and broker
 dispatch are unsupported. Older Preview hosts cannot validate the new kind;
 same-profile downgrade has the same fail-closed limitation described above.
+
+
+## Declarative theme resources
+
+A v1 resource-only package may contribute `themes` (one to eight entries),
+with `resourceVersion: 1`, a stable package-local ID and title, `mode`
+(`light` or `dark`), and exactly four color tokens: `primary`,
+`primaryForeground`, `accent`, `ring`. All values are canonical opaque
+uppercase `#RRGGBB`. Text, focus ring and accent contrast are checked against
+the fixed neutral host surfaces. No CSS strings, URLs, alpha colors, semantic
+or diff overrides, permissions, other contribution kinds, or Harness descriptors
+may be mixed in. This is a resource declaration, not a grant.
+
+The Developer preview's exact installed snapshot requires separate explicit
+enablement and appearance selection. Updates/removals/revocation return to
+the remembered built-in choice. See the local
+`examples/plugins/theme-resource` example and pure
+`@giteverything/plugin-api/theme-resource.mjs` decoder.
