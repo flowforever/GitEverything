@@ -175,9 +175,14 @@ def run():
                 # or subsequent business oracle rejects. No replays.
                 action_id=str(app.pid)+"-"+command
                 b.emit(out,action_id+"-locator.json",ready)
-                action_env=dict(env);action_env["GE_MAC_RESTART_EXPECTED_CONTROL"]=json.dumps({"role":ready["role"],"bounds":ready["bounds"]},separators=(",",":"))
+                control={"role":ready["role"],"bounds":ready["bounds"]}
+                if command=="restart-grid" and ready["role"]=="AXStaticText":
+                    control["staticGrid"]=macproof.static_grid_locator(ready,str(repo),window["window"],identities[app.pid],window["ready"]["axTraversal"]["windowRect"])
+                action_env=dict(env);action_env["GE_MAC_RESTART_EXPECTED_CONTROL"]=json.dumps(control,separators=(",",":"))
                 row=checked(b.observe(helper,action_env,*args),window)
                 b.emit(out,action_id+"-action.json",row)
+                if command=="restart-grid":
+                    macproof.grid_action_pair(ready,row,str(repo),window["window"],identities[app.pid],window["ready"]["axTraversal"]["windowRect"])
             else:
                 row=checked(b.wait_observe(helper,env,args,time.monotonic()+25,app),window)
             live(app);return row

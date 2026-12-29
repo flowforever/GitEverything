@@ -1,5 +1,5 @@
 """Exact Mac kernel/readiness receipt linkage; non-admitting external proof."""
-import json,re,urllib.parse
+import json,math,re,urllib.parse
 from pathlib import Path
 
 KEYS={"pid","parentPid","uid","euid","startSeconds","startMicroseconds","binary"}
@@ -53,6 +53,28 @@ def grid_diagnostic(row,repo,window,identity):
                 ("bounds" not in item or geometry(item["bounds"])) and ("binaryAXValue" not in item or type(item["binaryAXValue"]) is int and item["binaryAXValue"] in (0,1)),
                 "unproven or foreign grid census candidate")
     return row
+def contained(outer,inner):
+    return geometry(outer) and geometry(inner) and all(math.isfinite(x) for x in outer+inner) and outer[0]<=inner[0]<inner[2]<=outer[2] and outer[1]<=inner[1]<inner[3]<=outer[3]
+def static_grid_locator(row,repo,window,identity,window_rect):
+    """Only the exact #263 observed native role exception; no generic role widening."""
+    grid="repo-grid-"+urllib.parse.quote(repo,safe="~!*'()")
+    require(row["pid"]==int(identity["pid"]) and row["window"]==window and row["kernelIdentity"]==identity and row["operation"]=="restart-grid" and row["role"]=="AXStaticText" and row["locatorOnly"] is True,"wrong owned AXStaticText locator")
+    w=row["staticGrid"]
+    expected={"gridId":grid,"name":"FixtureRepo","role":"AXStaticText","listboxId":"repo-list-listbox","listboxName":"Repositories","listboxRole":"AXList","repositoryTabId":"work-tab-repositories","repositoryTabSelected":True,"ownedGridMatches":1,"ownedListboxMatches":1,"listboxAncestorCount":1,"enabled":True,"pressAvailable":True,"actionStatus":0}
+    require(set(w)==set(expected)|{"targetBounds","listboxBounds","repositoryTabBounds"} and all(type(w[k]) is type(v) and w[k]==v for k,v in expected.items()),"wrong exact AXStaticText identity, ownership or action availability")
+    require(w["targetBounds"]==row["bounds"] and contained(window_rect,w["listboxBounds"]) and contained(w["listboxBounds"],w["targetBounds"]) and contained(window_rect,w["repositoryTabBounds"]),"wrong exact AXStaticText listbox geometry")
+    return w
+def grid_action_pair(locator,action,repo,window,identity,window_rect):
+    grid="repo-grid-"+urllib.parse.quote(repo,safe="~!*'()")
+    for row in (locator,action):
+        require(row["pid"]==int(identity["pid"]) and row["window"]==window and row["kernelIdentity"]==identity and row["operation"]=="restart-grid","wrong exact owned grid action identity")
+    require(locator["locatorOnly"] is True and contained(window_rect,locator["bounds"]) and action["globalInputPosted"] is False and action["id"]==grid and action["role"]==locator["role"],"wrong exact grid action/locator")
+    if locator["role"]=="AXStaticText":
+        w=static_grid_locator(locator,repo,window,identity,window_rect)
+        require(json.dumps(action.get("staticGrid"),sort_keys=True,separators=(",",":"))==json.dumps(w,sort_keys=True,separators=(",",":")),"AXStaticText witness changed between locator and one-shot action")
+        return w
+    require(locator["role"] in ("AXRow","AXRadioButton","AXButton","AXListBoxOption","AXOption") and "staticGrid" not in locator and "staticGrid" not in action,"unexpected generic grid role or AXStaticText exception")
+    return None
 def verify(root):
     root=Path(root)
     def read(file):return json.loads((root/file).read_bytes())
@@ -77,6 +99,8 @@ def verify(root):
         require(ready["kernelIdentity"]==win["kernelIdentity"]==rid["kernelIdentity"]==k and win["window"]==rid["window"]==w["window"] and win["pid"]==rid["pid"]==p and win["binary"]==rid["binary"]==binary and win["foregroundVerified"] is True and rid["start"]==w["start"],"wrong readiness identity")
         require(control["label"]=="Repositories" and control["role"]=="AXRadioButton" and control["domId"]=="work-tab-repositories" and control["group"]=="Work documents" and control["enabled"] is True and control["existingGrant"] is True and geometry(control["bounds"]),"wrong exact visible readiness")
         scan=traversal(control["axTraversal"])
+        if phase=="restored":
+            grid_action_pair(read(str(p)+"-restart-grid-locator.json"),read(str(p)+"-restart-grid-action.json"),str(repo),w["window"],k,scan["windowRect"])
         attempts=[json.loads(line) for line in (root/(phase+"-readiness-attempts.jsonl")).read_text().splitlines()]
         require(0<len(attempts)<=180 and all(row.get("attempt")==i and row.get("pid")==p and row.get("window")==w["window"] for i,row in enumerate(attempts,1)) and
                 all(row.get("kind")=="read-only-rejected" for row in attempts[:-1]) and attempts[-1].get("kind")=="read-only-ready" and attempts[-1].get("traversal")==scan,"missing exact read-only readiness attempt trail")

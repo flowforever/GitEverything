@@ -616,48 +616,106 @@ if env["GE_SIGNED_NATIVE_UI"] == "core-open-restart" {
             if nodeRole(item)=="AXRadioButton",let value=attr(item,kAXValueAttribute as String) as? NSNumber {return value.intValue==1}
             return false
         }
-        func locate()->(AXUIElement,CGRect,String) {
+        // #263 actual owned WKWebView census exposed the exact FixtureRepo
+        // DOM option as AXStaticText. Never add this role to the generic list.
+        struct StaticGridWitness: Equatable {
+            let target: CGRect
+            let listbox: CGRect
+            let repositoryTab: CGRect
+            let gridId: String
+            func receipt()->[String:Any] {
+                func edges(_ r:CGRect)->[CGFloat]{[r.minX,r.minY,r.maxX,r.maxY]}
+                return ["gridId":gridId,"name":"FixtureRepo","role":"AXStaticText",
+                    "listboxId":"repo-list-listbox","listboxName":"Repositories","listboxRole":"AXList",
+                    "repositoryTabId":"work-tab-repositories","repositoryTabSelected":true,
+                    "targetBounds":edges(target),"listboxBounds":edges(listbox),"repositoryTabBounds":edges(repositoryTab),
+                    "ownedGridMatches":1,"ownedListboxMatches":1,"listboxAncestorCount":1,
+                    "enabled":true,"pressAvailable":true,"actionStatus":0]
+            }
+        }
+        func exactName(_ item:AXUIElement,_ name:String)->Bool {
+            [kAXTitleAttribute,kAXDescriptionAttribute].compactMap{attr(item,$0 as String) as? String}.contains(name)
+        }
+        func claimsId(_ item:AXUIElement,_ id:String)->Bool {
+            ["AXDOMIdentifier",kAXIdentifierAttribute as String].contains{attr(item,$0) as? String==id}
+        }
+        func possibleRepositoryList(_ item:AXUIElement)->Bool {
+            claimsId(item,"repo-list-listbox") || (nodeRole(item)=="AXList" && exactName(item,"Repositories"))
+        }
+        func staticGridException(_ row:OwnedAXNode,_ rows:[OwnedAXNode])->StaticGridWitness? {
+            let item=row.item
+            guard operation=="restart-grid",nodeRole(item)=="AXStaticText",
+                  attr(item,"AXDOMIdentifier") as? String==gridId,matchesId(item,gridId),
+                  exactName(item,"FixtureRepo"),positive(item),let box=bounds(item),rect.contains(box),
+                  rows.filter({claimsId($0.item,gridId)}).count==1 else{return nil}
+            let lists=rows.filter{possibleRepositoryList($0.item)}
+            guard lists.count==1 else{return nil}
+            let list=lists[0].item
+            guard nodeRole(list)=="AXList",attr(list,"AXDOMIdentifier") as? String=="repo-list-listbox",
+                  matchesId(list,"repo-list-listbox"),exactName(list,"Repositories"),positive(list),
+                  let listBox=bounds(list),rect.contains(listBox),listBox.contains(box),
+                  row.ancestors.filter({possibleRepositoryList($0)}).count==1,
+                  row.ancestors.filter({CFEqual($0,list)}).count==1 else{return nil}
+            let tabs=rows.filter{claimsId($0.item,"work-tab-repositories")}
+            guard tabs.count==1,repositoryControl(tabs[0],rect),actualSelected(tabs[0].item),
+                  let tabBox=bounds(tabs[0].item),rect.contains(tabBox) else{return nil}
+            var actions:CFArray?
+            let actionStatus=AXUIElementCopyActionNames(item,&actions)
+            guard actionStatus == .success,(actions as? [String])?.contains(kAXPressAction as String)==true else{return nil}
+            return StaticGridWitness(target:box,listbox:listBox,repositoryTab:tabBox,gridId:gridId)
+        }
+        func locate()->(AXUIElement,CGRect,String,StaticGridWitness?) {
             coreCheck()
-            var result=[(AXUIElement,CGRect,String)]()
-            for row in walkOwnedAX(ax,rect).rows {
+            var result=[(AXUIElement,CGRect,String,StaticGridWitness?)]()
+            let rows=walkOwnedAX(ax,rect).rows
+            for row in rows {
                 let item=row.item,ancestors=row.ancestors
                 let role=nodeRole(item),names=nodeNames(item)
                 var match=false
+                var staticWitness:StaticGridWitness?=nil
                 switch operation {
                 case "restart-repositories": match=repositoryControl(row,rect)
                 case "restart-create": match=role=="AXButton" && names.contains("Create") && !insideDialog(ancestors)
                 case "restart-field-name": match=role=="AXTextField" && (names.contains("Name") || names.contains("repository name")) && insideDialog(ancestors)
                 case "restart-field-path": match=role=="AXTextField" && (names.contains("Local path") || names.contains("Type, paste, or choose a folder…")) && insideDialog(ancestors)
                 case "restart-confirm-create": match=role=="AXButton" && names.contains("Create repository") && insideDialog(ancestors)
-                case "restart-grid": match=["AXRow","AXRadioButton","AXButton","AXListBoxOption","AXOption"].contains(role) && matchesId(item,gridId)
+                case "restart-grid":
+                    if role=="AXStaticText" {staticWitness=staticGridException(row,rows);match=staticWitness != nil}
+                    else {match=["AXRow","AXRadioButton","AXButton","AXListBoxOption","AXOption"].contains(role) && matchesId(item,gridId)}
                 case "restart-selected": match=["AXRadioButton","AXTab","AXTabButton"].contains(role) && matchesId(item,tabId) && actualSelected(item)
                 default: break
                 }
-                if match,let box=bounds(item),rect.contains(box),positive(item){result.append((item,box,role))}
+                if match,let box=bounds(item),rect.contains(box),positive(item){result.append((item,box,role,staticWitness))}
             }
             coreCheck()
             need(result.count==1,"exact owned visible restart control missing or ambiguous")
             return result[0]
         }
-        let (target,box,role)=locate()
+        let (target,box,role,staticWitness)=locate()
         coreCheck()
         if env["GE_MAC_RESTART_LOCATE_ONLY"]=="1" {
             need(ensureForeground()==rect,"foreground changed around read-only locator")
-            coreEmit(["pid":pid,"window":expected,"operation":operation,"role":role,"bounds":[box.minX,box.minY,box.maxX,box.maxY],"locatorOnly":true]);exit(0)
+            var receipt:[String:Any]=["pid":pid,"window":expected,"operation":operation,"role":role,"bounds":[box.minX,box.minY,box.maxX,box.maxY],"locatorOnly":true]
+            if let witness=staticWitness{receipt["staticGrid"]=witness.receipt()}
+            coreEmit(receipt);exit(0)
         }
         if operation != "restart-selected" {
             guard let raw=env["GE_MAC_RESTART_EXPECTED_CONTROL"],let data=raw.data(using:.utf8),
                   let expectedControl=(try? JSONSerialization.jsonObject(with:data)) as? [String:Any],
-                  Set(expectedControl.keys)==Set(["role","bounds"]),
+                  Set(expectedControl.keys)==Set(staticWitness == nil ? ["role","bounds"]:["role","bounds","staticGrid"]),
                   let expectedRole=expectedControl["role"] as? String,
                   let expectedBounds=expectedControl["bounds"] as? [NSNumber] else {need(false,"missing exact read-only control receipt");exit(1)}
             need(expectedRole==role && expectedBounds.map{$0.doubleValue}==[Double(box.minX),Double(box.minY),Double(box.maxX),Double(box.maxY)],"control identity geometry changed after readiness")
+            if let witness=staticWitness {
+                guard let prior=expectedControl["staticGrid"] as? [String:Any] else{need(false,"missing exact AXStaticText structural receipt");exit(1)}
+                need(NSDictionary(dictionary:prior).isEqual(NSDictionary(dictionary:witness.receipt())),"AXStaticText structure changed after readiness")
+            }
         }
         if operation=="restart-field-name" || operation=="restart-field-path" {
             let targetValue=operation=="restart-field-name" ? "FixtureRepo":root
             need((attr(target,kAXValueAttribute as String) as? String) == "","fresh synthetic field must be empty")
-            let (again,newBox,newRole)=locate()
-            need(CFEqual(target,again) && newBox==box && newRole==role && ensureForeground()==rect,"field identity changed")
+            let (again,newBox,newRole,newWitness)=locate()
+            need(CFEqual(target,again) && newBox==box && newRole==role && newWitness==staticWitness && ensureForeground()==rect,"field identity changed")
             coreCheck()
             var settable=DarwinBoolean(false)
             need(AXUIElementIsAttributeSettable(target,kAXFocusedAttribute as CFString,&settable) == .success && settable.boolValue &&
@@ -684,14 +742,16 @@ if env["GE_SIGNED_NATIVE_UI"] == "core-open-restart" {
             need(actualSelected(target) && matchesId(target,tabId) && ensureForeground()==rect,"exact selected semantic tab unavailable")
             coreEmit(["pid":pid,"window":expected,"id":tabId,"role":role,"selected":true,"foregroundOwned":true,"nativeAccessibility":true,"bounds":[box.minX,box.minY,box.maxX,box.maxY]]);exit(0)
         }
-        let (again,newBox,newRole)=locate()
-        need(CFEqual(target,again) && newBox==box && newRole==role && ensureForeground()==rect,"exact native control changed before press")
+        let (again,newBox,newRole,newWitness)=locate()
+        need(CFEqual(target,again) && newBox==box && newRole==role && newWitness==staticWitness && ensureForeground()==rect,"exact native control changed before press")
         var actions:CFArray?
         need(AXUIElementCopyActionNames(target,&actions) == .success && (actions as? [String])?.contains(kAXPressAction as String)==true,"actual native AXPress unavailable")
         coreCheck()
         need(AXUIElementPerformAction(target,kAXPressAction as CFString) == .success,"actual native AXPress refused")
         need(ensureForeground()==rect,"foreground changed after single native press")
-        coreEmit(["pid":pid,"window":expected,"operation":operation,"id":operation=="restart-grid" ? gridId:"","role":role,"globalInputPosted":false]);exit(0)
+        var receipt:[String:Any]=["pid":pid,"window":expected,"operation":operation,"id":operation=="restart-grid" ? gridId:"","role":role,"globalInputPosted":false]
+        if let witness=staticWitness{receipt["staticGrid"]=witness.receipt()}
+        coreEmit(receipt);exit(0)
     }
     #else
     need(false,"core kernel identity helper unavailable");exit(1)

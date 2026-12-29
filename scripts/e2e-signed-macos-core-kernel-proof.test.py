@@ -28,6 +28,10 @@ def fixture():
         rows[phase+"-kernel-readiness.json"]={"kernelIdentity":identity,"identity":{**i,"start":start},"window":{**i,"foregroundVerified":True,"ready":{"label":"Repositories","role":"AXRadioButton","domId":"work-tab-repositories","group":"Work documents","enabled":True,"existingGrant":True,"bounds":[100,10,150,40],"axTraversal":scan}}}
         rows[phase+"-readiness-attempts.jsonl"]=[{"attempt":1,"pid":p,"window":window,"kind":"read-only-rejected","detail":"AX_OWNER_REJECT"},{"attempt":2,"pid":p,"window":window,"kind":"read-only-ready","traversal":scan}]
         rows[phase+"-kernel-exit.json"]={"kernelIdentity":identity,"exitCode":0,"request":{**i,"operation":"targeted native Cmd+Q","permissionsChanged":False,"globalInputPosted":False,"signalSent":False},"retired":{**i,**{x:True for x in ("pidAbsent","runningApplicationAbsent","exactBundleNotRunning","windowAbsent","windowServerAvailable")}}}
+    grid=driver.prooflib.ids(REPO,"macos")["grid"]
+    base={"pid":202,"window":11,"operation":"restart-grid","role":"AXButton","kernelIdentity":ks[1]}
+    rows["202-restart-grid-locator.json"]={**base,"locatorOnly":True,"bounds":[110,120,200,150]}
+    rows["202-restart-grid-action.json"]={**base,"globalInputPosted":False,"id":grid}
     rows["restart-duplicate.json"]={"primaryKernelIdentity":ks[0],"primaryPid":200,"duplicatePid":201,"duplicateKernelIdentity":k(201,1777770005),"exitCode":0,"observations":2,**{x:True for x in ("onlyPrimaryWindow","primaryIdentityUnchanged","duplicateAbsent","sameProfile")}}
     rows["duplicate-first-kernel-roster.json"]={"kernelIdentity":ks[0],"duplicateKernelIdentity":k(201,1777770005),"pid":200,"duplicatePid":201,"onlyPrimaryWindow":True,"duplicateRetired":False}
     rows["duplicate-final-kernel-roster.json"]={"kernelIdentity":ks[0],"pid":200,"window":10,"primaryLaunch":"1777770000:12","duplicatePid":201,"onlyPrimaryWindow":True,"duplicateRetired":True,"bundlePids":[200]}
@@ -81,6 +85,10 @@ class Tests(unittest.TestCase):
     def test_exact_private_home_correction_scope(self):
         spec=importlib.util.spec_from_file_location("scope",ROOT/"scripts/e2e-signed-winmac-open-restart-scope.py")
         scope=importlib.util.module_from_spec(spec);spec.loader.exec_module(scope)
+        static_paths=list(scope.STATIC_CORRECTION_PATHS)
+        scope.validate_static_correction_delta(static_paths)
+        for bad in (static_paths[:-1],static_paths+["src/App.tsx"],static_paths+[static_paths[0]]):
+            with self.assertRaises(ValueError):scope.validate_static_correction_delta(bad)
         grid_paths=list(scope.GRID_CORRECTION_PATHS)
         scope.validate_grid_correction_delta(grid_paths)
         for bad in (grid_paths[:-1],grid_paths+["src/App.tsx"],grid_paths+[grid_paths[0]]):
@@ -125,13 +133,33 @@ class Tests(unittest.TestCase):
         self.assertNotIn('AXUIElementPerformAction',block)
         self.assertNotIn('AXUIElementSetAttributeValue',block)
         self.assertNotIn('postToPid',block)
-        self.assertIn('case "restart-grid": match=["AXRow","AXRadioButton","AXButton","AXListBoxOption","AXOption"].contains(role) && matchesId(item,gridId)',swift)
+        self.assertIn('else {match=["AXRow","AXRadioButton","AXButton","AXListBoxOption","AXOption"].contains(role) && matchesId(item,gridId)}',swift)
+        self.assertIn('if role=="AXStaticText" {staticWitness=staticGridException(row,rows);match=staticWitness != nil}',swift)
         source=(ROOT/"scripts/e2e-packaged-macos-open-restart.py").read_text()
         self.assertIn('grid_diagnostic(window,"before-repositories")',source)
         self.assertIn('grid_diagnostic(window,"after-repositories")',source)
         self.assertIn('grid_diagnostic(window,"grid-locator-failure",screenshot=True)\n            raise',source)
         self.assertEqual(source.count('grid=op(window,"restart-grid",once=True)'),1)
         self.assertIn('shot=root/("restored-"+phase+"-owned.png")',source)
+    def test_static_grid_exact_witness_and_negative_identity_geometry(self):
+        identity=k(202,1777770010);grid=driver.prooflib.ids(REPO,"macos")["grid"]
+        rect=[320,71,1600,871];tb=[346,258,647,310];lb=[333,212,1287,328];nav=[545,74,664,106]
+        witness={"gridId":grid,"name":"FixtureRepo","role":"AXStaticText","listboxId":"repo-list-listbox","listboxName":"Repositories","listboxRole":"AXList","repositoryTabId":"work-tab-repositories","repositoryTabSelected":True,"targetBounds":tb,"listboxBounds":lb,"repositoryTabBounds":nav,"ownedGridMatches":1,"ownedListboxMatches":1,"listboxAncestorCount":1,"enabled":True,"pressAvailable":True,"actionStatus":0}
+        base={"pid":202,"window":11,"operation":"restart-grid","role":"AXStaticText","kernelIdentity":identity}
+        loc={**base,"bounds":tb,"locatorOnly":True,"staticGrid":witness}
+        action={**base,"id":grid,"globalInputPosted":False,"staticGrid":copy.deepcopy(witness)}
+        self.assertEqual(m.grid_action_pair(loc,action,REPO,11,identity,rect),witness)
+        for key,value in (("gridId","foreign"),("name","FixtureRepo foreign"),("listboxId","other"),("listboxName","other"),("listboxRole","AXGroup"),("repositoryTabSelected",False),("ownedGridMatches",2),("ownedListboxMatches",2),("listboxAncestorCount",0),("enabled",False),("pressAvailable",False),("actionStatus",-25200),("listboxBounds",[333,212,500,328]),("repositoryTabBounds",[1,2,3,4])):
+            with self.subTest(key=key),self.assertRaises(ValueError):
+                m.grid_action_pair({**loc,"staticGrid":{**witness,key:value}},action,REPO,11,identity,rect)
+        for bad in ({**action,"staticGrid":{**witness,"enabled":1}},{**action,"staticGrid":{**witness,"listboxBounds":[333,212,1286,328]}},{**action,"pid":203},{**action,"globalInputPosted":True},{**action,"role":"AXButton"}):
+            with self.assertRaises(ValueError):m.grid_action_pair(loc,bad,REPO,11,identity,rect)
+        swift=(ROOT/"test/e2e/packaged/signed-macos-normal-quit.swift").read_text()
+        block=swift.split("func staticGridException",1)[1].split("func locate",1)[0]
+        for guard in ('operation=="restart-grid"','nodeRole(item)=="AXStaticText"','attr(item,"AXDOMIdentifier") as? String==gridId','matchesId(item,gridId)','exactName(item,"FixtureRepo")','positive(item)','rows.filter({claimsId($0.item,gridId)}).count==1','lists.count==1','nodeRole(list)=="AXList"','matchesId(list,"repo-list-listbox")','exactName(list,"Repositories")','listBox.contains(box)','row.ancestors.filter({CFEqual($0,list)}).count==1','tabs.count==1','actualSelected(tabs[0].item)','actionStatus == .success','kAXPressAction'):
+            self.assertIn(guard,block)
+        self.assertNotIn("AXUIElementPerformAction",block);self.assertNotIn("postToPid",block)
+        self.assertIn("newWitness==staticWitness",swift)
     def test_driver_single_shot_and_bounded_owned_ax(self):
         swift=(ROOT/"test/e2e/packaged/signed-macos-normal-quit.swift").read_text()
         driver=(ROOT/"scripts/e2e-packaged-macos-open-restart.py").read_text()
