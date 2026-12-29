@@ -67,7 +67,7 @@ jobs:
       actions: read
     runs-on: ubuntu-26.04
     outputs:
-      skip_preview_bundle: ${{ (steps.scope.outputs.skip_preview_bundle == 'true' || steps.post366_retained.outputs.exact_retained == 'true' || steps.post367_retained.outputs.exact_retained == 'true' || steps.signed_windows_index.outputs.exact_signed_windows == 'true') && 'true' || 'false' }}
+      skip_preview_bundle: ${{ (steps.scope.outputs.skip_preview_bundle == 'true' || steps.post366_retained.outputs.exact_retained == 'true' || steps.post367_retained.outputs.exact_retained == 'true' || steps.signed_windows_index.outputs.exact_signed_windows == 'true' || steps.signed_mac_restart.outputs.exact_signed_mac_restart == 'true') && 'true' || 'false' }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -81,6 +81,14 @@ jobs:
         run: |
           echo 'ee9c0b11833b955d78559f446dd7e0e100abc479a35cc7236dbbd5088fef5018  scripts/e2e-signed-windows-index-scope.py' | sha256sum -c
           python3 -B scripts/e2e-signed-windows-index-scope.py preview
+      - name: Exact signed Mac restart evidence-only no-preview-build scope
+        id: signed_mac_restart
+        if: (github.event_name == 'pull_request' && github.head_ref == 'test/e2e-historical-signed-core-macos-restart-windows-sync') || (github.event_name == 'push' && github.event.before == '0239ca0ae7d945330c0ec2f26d6e601eda1e831b')
+        env:
+          GE_E2E_PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          echo '3dc1fb054497e8550e8b0a6aed7cbec9e15d3c995302674d87a229fa53c08ee7  scripts/e2e-signed-macos-restart-scope.py' | sha256sum -c
+          python3 -B scripts/e2e-signed-macos-restart-scope.py preview
       - id: scope
         env:
           GE_E2E_PR_BASE: ${{ github.event.pull_request.base.sha }}
@@ -179,7 +187,7 @@ jobs:
   bundle:
     needs: [proof_scope]
     # A failed/missing scope never suppresses the original eligible bundle.
-    if: ${{ always() && github.head_ref != 'test/e2e-historical-signed-core-windows-agent' && github.ref_name != 'test/e2e-historical-signed-core-windows-agent' && (!(github.event_name == 'push' && github.event.before == '01b577d0e39114ec5ea545b752c4f714f1284dab') || needs.proof_scope.result == 'success') && github.head_ref != 'test/e2e-current-ai-agent-interactions' && github.ref_name != 'test/e2e-current-ai-agent-interactions' && (!(github.event_name == 'push' && github.event.before == '2b5b06b58e01c27ae8bce08ec6070864dbec7e2c') || needs.proof_scope.result == 'success') && github.head_ref != 'test/e2e-current-agent-accessibility-maintenance' && github.ref_name != 'test/e2e-current-agent-accessibility-maintenance' && (!(github.event_name == 'push' && github.event.before == '05b0ee65d31f40ecc50317f6171f9095982dc9db') || needs.proof_scope.result == 'success') && github.head_ref != 'test/e2e-historical-ten-additional-layers' && github.ref_name != 'test/e2e-historical-ten-additional-layers' && github.head_ref != 'test/e2e-historical-diagnostics-restart-maintenance' && github.ref_name != 'test/e2e-historical-diagnostics-restart-maintenance' && github.head_ref != 'test/e2e-current-mr-wt-diff-maintenance' && github.ref_name != 'test/e2e-current-mr-wt-diff-maintenance' && (!(github.event_name == 'push' && github.event.before == 'a3561f64e70c341bf88a2aac978aeb42d7605a43') || needs.proof_scope.result == 'success') && (!(github.event_name == 'push' && github.event.before == 'fbfb7e081b4f180fd20bb7cbbcc634606b1d193e') || needs.proof_scope.result == 'success') && (!(github.event_name == 'push' && github.event.before == 'a005f610b14ff1d3afe0f501bdf67b56d5bc3951') || needs.proof_scope.result == 'success') && github.repository_id == '1460836179' && (github.repository == 'flowforever/GitDesktop' || github.repository == 'flowforever/GitEverything') && (needs.proof_scope.result != 'success' || needs.proof_scope.outputs.skip_preview_bundle != 'true') }}
+    if: ${{ always() && github.head_ref != 'test/e2e-historical-signed-core-windows-agent' && github.ref_name != 'test/e2e-historical-signed-core-windows-agent' && github.head_ref != 'test/e2e-historical-signed-core-macos-restart-windows-sync' && github.ref_name != 'test/e2e-historical-signed-core-macos-restart-windows-sync' && (!(github.event_name == 'push' && github.event.before == '0239ca0ae7d945330c0ec2f26d6e601eda1e831b') || needs.proof_scope.result == 'success') && (!(github.event_name == 'push' && github.event.before == '01b577d0e39114ec5ea545b752c4f714f1284dab') || needs.proof_scope.result == 'success') && github.head_ref != 'test/e2e-current-ai-agent-interactions' && github.ref_name != 'test/e2e-current-ai-agent-interactions' && (!(github.event_name == 'push' && github.event.before == '2b5b06b58e01c27ae8bce08ec6070864dbec7e2c') || needs.proof_scope.result == 'success') && github.head_ref != 'test/e2e-current-agent-accessibility-maintenance' && github.ref_name != 'test/e2e-current-agent-accessibility-maintenance' && (!(github.event_name == 'push' && github.event.before == '05b0ee65d31f40ecc50317f6171f9095982dc9db') || needs.proof_scope.result == 'success') && github.head_ref != 'test/e2e-historical-ten-additional-layers' && github.ref_name != 'test/e2e-historical-ten-additional-layers' && github.head_ref != 'test/e2e-historical-diagnostics-restart-maintenance' && github.ref_name != 'test/e2e-historical-diagnostics-restart-maintenance' && github.head_ref != 'test/e2e-current-mr-wt-diff-maintenance' && github.ref_name != 'test/e2e-current-mr-wt-diff-maintenance' && (!(github.event_name == 'push' && github.event.before == 'a3561f64e70c341bf88a2aac978aeb42d7605a43') || needs.proof_scope.result == 'success') && (!(github.event_name == 'push' && github.event.before == 'fbfb7e081b4f180fd20bb7cbbcc634606b1d193e') || needs.proof_scope.result == 'success') && (!(github.event_name == 'push' && github.event.before == 'a005f610b14ff1d3afe0f501bdf67b56d5bc3951') || needs.proof_scope.result == 'success') && github.repository_id == '1460836179' && (github.repository == 'flowforever/GitDesktop' || github.repository == 'flowforever/GitEverything') && (needs.proof_scope.result != 'success' || needs.proof_scope.outputs.skip_preview_bundle != 'true') }}
     name: Preview installer (${{ matrix.platform }})
     runs-on: ${{ matrix.platform }}
     timeout-minutes: 55

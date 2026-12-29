@@ -25,8 +25,36 @@ SIGNED_EXTRA={
  'core-worktree-repo':('worktree','4fed984084efe5a382a2c723ec68275e4def2265d6d71e8c92930db543a66bdc',load_signed('worktree')),
  'core-git-local-sync':('git-sync','62592e7dba7ba50d4adf5d3c1d640b1454c0bc5240da4bd581344a22142731f2',load_signed('git-sync')),
 }
+SIGNED_WIN_RESTART_KEY=('core-open-restart-identity','windows')
+SIGNED_WIN_RESTART_FILE='test/e2e/catalog/historical-signed-windows-restart-proof.json'
+SIGNED_WIN_RESTART_SHA='545601c9f3f3d3e18dc938169f4ec9d66ccf1b9643365d203beccba7a21fc5aa'
+signed_win_restart=load_signed('windows-restart')
+def signed_win_restart_proof(root):
+    b=(root/SIGNED_WIN_RESTART_FILE).read_bytes();req(hashlib.sha256(b).hexdigest()==SIGNED_WIN_RESTART_SHA,'exact Windows restart proof bytes changed')
+    a=h.parse(b);req((a['policy'],a['run'],a['attempt'],a['source'],a['tree'],a['caseAdmitted'])==(signed_win_restart.POLICY,signed_win_restart.RUN,1,signed_win_restart.HEAD,signed_win_restart.TREE,False),'Windows restart proof scope')
+    req(a['workflowOutcome']=='failure' and a['failedSiblingJob']==162124478496 and a['scopeJob']==162124156105,'wrong exact failed sibling metadata')
+    req(a['signedCoreDenominator']==27 and a['functionalCoverageSeparate'] is True and a['eligible']==[{'actualSignatureReplay': True, 'automaticTabRestoreClaim': False, 'coreId': 'core-open-restart-identity', 'criteria': ['real-user-entry-exact-checkout', 'restart-restores-exact-checkout-no-duplicate-instance'], 'nativeReceiptSha256': 'f5dd37e2119d2b8f33b0c022be85e3f5b082dde1bb3d1533004633d3e8dd19d1', 'nativeShellIngressAndPersistedGrid': True, 'normalBothExits': True, 'platform': 'windows', 'sameLifecycleDuplicateRetired': True, 'windowRosterSha256': 'd12d0cc70b53b94134e3909b3ba48b4ffa93dde3905367b9ff4dd647b2420494'}],'exact Windows restart whole core check')
+    return a
+SIGNED_MAC_RESTART_KEY=('core-open-restart-identity','macos')
+SIGNED_MAC_RESTART_FILE='test/e2e/catalog/historical-signed-macos-restart-proof.json'
+SIGNED_MAC_RESTART_SHA='255c3b5819aa41a71fc91269604979093e5facdce4752ea95369c8d889931e87'
+signed_mac_restart=load_signed('macos-restart')
+def signed_mac_restart_proof(root):
+    b=(root/SIGNED_MAC_RESTART_FILE).read_bytes();req(hashlib.sha256(b).hexdigest()==SIGNED_MAC_RESTART_SHA,'exact Mac restart proof bytes changed')
+    a=h.parse(b);req((a['policy'],a['run'],a['attempt'],a['source'],a['tree'],a['caseAdmitted'])==(signed_mac_restart.POLICY,signed_mac_restart.RUN,1,signed_mac_restart.HEAD,signed_mac_restart.TREE,False),'Mac restart proof scope')
+    req(a['signedCoreDenominator']==27 and a['functionalCoverageSeparate'] is True and a['eligible']==[{'actualSignatureReplay': True, 'automaticTabRestoreClaim': False, 'coreId': 'core-open-restart-identity', 'criteria': ['real-user-entry-exact-checkout', 'restart-restores-exact-checkout-no-duplicate-instance'], 'kernelReceiptSha256': 'a48dd8b99cba61ac560aa5593a931f6dd929f926aed92c76a2b14bc5a8cc8223', 'nativeCreateAndPersistedGrid': True, 'nativeReceiptSha256': '79a03901a0a1ed9f5c2622c75015c235f64f929df65a7ea166d903a76edbf205', 'normalBothExits': True, 'platform': 'macos', 'sameLifecycleDuplicateRetired': True}],'exact Mac whole core check')
+    return a
 SIGNED_AGENT_KEY=('core-agent-session','linux')
 signed_agent=load_signed('agent-session')
+SIGNED_WIN_SYNC_KEY=('core-git-local-sync','windows')
+SIGNED_WIN_SYNC_FILE='test/e2e/catalog/historical-signed-windows-sync-proof.json'
+SIGNED_WIN_SYNC_SHA='2bfa8c836af4e1a04828bc2b30460d6ea84f08e56ed46beaca472208a1092ea2'
+signed_win_sync=load_signed('windows-sync')
+def signed_win_sync_proof(root):
+    b=(root/SIGNED_WIN_SYNC_FILE).read_bytes();req(hashlib.sha256(b).hexdigest()==SIGNED_WIN_SYNC_SHA,'exact Windows Sync proof bytes changed')
+    a=h.parse(b);req((a['policy'],a['run'],a['attempt'],a['source'],a['tree'],a['caseAdmitted'])==(signed_win_sync.POLICY,signed_win_sync.RUN,1,signed_win_sync.HEAD,signed_win_sync.TREE,False),'Windows Sync proof scope')
+    req(a['signedCoreDenominator']==27 and a['functionalCoverageSeparate'] is True and a['eligible']==[{'actualSignatureReplay': True, 'coreId': 'core-git-local-sync', 'criteria': ['file-remote-fetch-pull-push-exact-refs', 'cancel-dirty-protection-no-write'], 'exactNativeReceipts': True, 'nativeReceiptSha256': 'a7a2d2d26f02512c7773c0a3274127bc9c01b5e798f43999b32191133ad29226', 'normalExitDirtyGitUnchanged': True, 'platform': 'windows'}],'exact Windows Sync whole core check')
+    return a
 SIGNED_WINDOWS_KEY=('core-git-index-commit','windows')
 SIGNED_WINDOWS_FILE='test/e2e/catalog/historical-signed-windows-index-proof.json'
 SIGNED_WINDOWS_SHA='ed478d8f8341fa41ea058ff81a3dbfa1f4a7726647bdffa6fe880979c9c24cc8'
@@ -122,8 +150,15 @@ def proof(kind,root):
     return m
 def expected(kind,c,platform,root=ROOT):
     if kind=='native' and c==NATIVE_DIAGNOSTICS_KEY[0]:return diagnostics.expected(root,c,platform)
+    if kind=='signed' and (c,platform)==SIGNED_WIN_RESTART_KEY:
+        a=signed_win_restart_proof(root);return {'id':c,'platform':platform,'conclusion':'passed','scope':'signed-production-critical-delivery','baselineSha':h.B,'baselineTree':h.BT,'policy':a['policy'],'runId':a['run'],'runAttempt':1,'testedSourceSha':a['source'],'testedTree':a['tree'],'proofFile':SIGNED_WIN_RESTART_FILE,'proofSha256':SIGNED_WIN_RESTART_SHA}
+    if kind=='signed' and (c,platform)==SIGNED_MAC_RESTART_KEY:
+        a=signed_mac_restart_proof(root);return {'id':c,'platform':platform,'conclusion':'passed','scope':'signed-production-critical-delivery','baselineSha':h.B,'baselineTree':h.BT,'policy':a['policy'],'runId':a['run'],'runAttempt':1,'testedSourceSha':a['source'],'testedTree':a['tree'],'proofFile':SIGNED_MAC_RESTART_FILE,'proofSha256':SIGNED_MAC_RESTART_SHA}
     if kind=='signed' and c==SIGNED_RESTART_KEY[0]:return signed_restart.expected(root,c,platform)
     if kind=='signed' and (c,platform)==SIGNED_AGENT_KEY:return signed_agent.expected(root,c,platform)
+    if kind=='signed' and (c,platform)==SIGNED_WIN_SYNC_KEY:
+        a=signed_win_sync_proof(root)
+        return {'id':c,'platform':platform,'conclusion':'passed','scope':'signed-production-critical-delivery','baselineSha':h.B,'baselineTree':h.BT,'policy':a['policy'],'runId':a['run'],'runAttempt':1,'testedSourceSha':a['source'],'testedTree':a['tree'],'proofFile':SIGNED_WIN_SYNC_FILE,'proofSha256':SIGNED_WIN_SYNC_SHA}
     if kind=='signed' and (c,platform)==SIGNED_WINDOWS_KEY:
         a=signed_windows_proof(root)
         return {'id':c,'platform':platform,'conclusion':'passed','scope':'signed-production-critical-delivery','baselineSha':h.B,'baselineTree':h.BT,'policy':a['policy'],'runId':a['run'],'runAttempt':1,'testedSourceSha':a['source'],'testedTree':a['tree'],'proofFile':SIGNED_WINDOWS_FILE,'proofSha256':SIGNED_WINDOWS_SHA}
@@ -148,6 +183,12 @@ def signed_policy(c,rows,root=ROOT):
     if not rows:return 'not-implemented'
     policies={expected('signed',c,r['platform'],root)['policy'] for r in rows}
     if len(policies)==1:return next(iter(policies))
+    if c==SIGNED_MAC_RESTART_KEY[0] and len(rows)==3:
+        req({r['platform'] for r in rows}=={'linux','windows','macos'} and policies=={signed_restart.POLICY,signed_mac_restart.POLICY,signed_win_restart.POLICY},'unreviewed restart triple policy');return signed_win_restart.MIXED
+    if c==SIGNED_MAC_RESTART_KEY[0]:
+        req(len(rows)==2 and {r['platform'] for r in rows}=={'linux','macos'} and policies=={signed_restart.POLICY,signed_mac_restart.POLICY},'unreviewed Mac restart mixed policy');return signed_mac_restart.MIXED
+    if c==SIGNED_WIN_SYNC_KEY[0]:
+        req(len(rows)==2 and {r['platform'] for r in rows}=={'linux','windows'} and policies=={'signed-git-local-sync-linux-historical-v1',signed_win_sync.POLICY},'unreviewed Windows Sync mixed policy');return signed_win_sync.MIXED
     if c==SIGNED_WINDOWS_KEY[0]:
         req(len(rows)==2 and {r['platform'] for r in rows}=={'linux','windows'} and policies=={'signed-git-index-commit-linux-historical-v1',signed_windows.POLICY},'unreviewed Windows index mixed policy')
         return signed_windows.MIXED
@@ -280,6 +321,24 @@ def audit(root,base,*,native=h.native_audit,signed=h.signed_audit,desktop_native
         if (actual_base,actual_head,actual_paths)==(base,head,changed):
             exact_new_context=bool(same and tied)
             exact_supp=scope_guard.supplemental_skip(root,changed,base,tree,same,tied,scope_guard.supplemental_product_equal(root,base,head),'pull_request')
+    if base=='0239ca0ae7d945330c0ec2f26d6e601eda1e831b' and os.environ.get('GITHUB_HEAD_REF')=='test/e2e-historical-signed-core-macos-restart-windows-sync':
+        spec=importlib.util.spec_from_file_location('mac_scope',HERE/'e2e-signed-macos-restart-scope.py')
+        ms=importlib.util.module_from_spec(spec);spec.loader.exec_module(ms)
+        req(exact_new_context and ms.classify(root,os.environ),'exact Mac signed-only audit route required')
+        old_n=read_base(root,base,NATIVE_LEDGER);new_n=h.parse((root/NATIVE_LEDGER).read_bytes())
+        req(old_n==new_n and len(records('native',new_n,root))==28,'native ledger changed')
+        old_s=read_base(root,base,SIGNED_LEDGER);new_s=h.parse((root/SIGNED_LEDGER).read_bytes())
+        old=records('signed',old_s,root);new=records('signed',new_s,root)
+        req(len(old)==15 and len(new)==18 and set(new)-set(old)=={SIGNED_MAC_RESTART_KEY,SIGNED_WIN_SYNC_KEY,SIGNED_WIN_RESTART_KEY} and all(new[k]==v for k,v in old.items()),'wrong exact signed-only append')
+        expected_doc=json.loads(json.dumps(old_s));cell=next(c for c in expected_doc['cells'] if c['id']==SIGNED_MAC_RESTART_KEY[0])
+        cell['admissionPolicy']=signed_mac_restart.MIXED;cell['verifiedResults'].append(expected('signed',*SIGNED_MAC_RESTART_KEY,root))
+        cell=next(c for c in expected_doc['cells'] if c['id']==SIGNED_WIN_SYNC_KEY[0]);cell['admissionPolicy']=signed_win_sync.MIXED;cell['verifiedResults'].append(expected('signed',*SIGNED_WIN_SYNC_KEY,root))
+        cell=next(c for c in expected_doc['cells'] if c['id']==SIGNED_WIN_RESTART_KEY[0]);cell['admissionPolicy']=signed_win_restart.MIXED;cell['verifiedResults'].append(expected('signed',*SIGNED_WIN_RESTART_KEY,root))
+        req(expected_doc==new_s,'old signed ledger scope or ordered rows changed')
+        actual=signed_mac_restart.audit(root,root/PRIOR);req(actual==signed_mac_restart_proof(root) and actual['caseAdmitted'] is False,'independent Mac restart proof differs')
+        actual=signed_win_sync.audit(root,root/PRIOR);req(actual==signed_win_sync_proof(root) and actual['caseAdmitted'] is False,'independent Windows Sync proof differs')
+        actual=signed_win_restart.audit(root,root/PRIOR);req(actual==signed_win_restart_proof(root) and actual['caseAdmitted'] is False,'independent Windows restart proof differs')
+        return {'native':{'newOrChangedAuditPerformed':False,'newRows':0,'verifiedLedgerRows':28},'signed':{'newOrChangedAuditPerformed':True,'newRows':3,'verifiedLedgerRows':18}}
     # The two exact Windows/Agent signed-only append must not replay materially
     # unchanged old native/signed evidence or rebuild a product. All old
     # rows and source/receipt bytes remain pinned to the reviewed base;
@@ -393,7 +452,7 @@ def audit(root,base,*,native=h.native_audit,signed=h.signed_audit,desktop_native
                     runner=NATIVE_TWO[key].audit if native_two is None else native_two[key]
                     performed=verify_two_native(key,root,runner) or performed
         else:
-            legacy_old={k:v for k,v in old.items() if not signed_extra_key(k) and k!=SIGNED_MAC_KEY and k!=SIGNED_RESTART_KEY and k not in (SIGNED_WINDOWS_KEY,SIGNED_AGENT_KEY)};legacy_current={k:v for k,v in current.items() if not signed_extra_key(k) and k!=SIGNED_MAC_KEY and k!=SIGNED_RESTART_KEY and k not in (SIGNED_WINDOWS_KEY,SIGNED_AGENT_KEY)}
+            legacy_old={k:v for k,v in old.items() if not signed_extra_key(k) and k!=SIGNED_MAC_KEY and k!=SIGNED_RESTART_KEY and k not in (SIGNED_WINDOWS_KEY,SIGNED_AGENT_KEY,SIGNED_MAC_RESTART_KEY,SIGNED_WIN_SYNC_KEY,SIGNED_WIN_RESTART_KEY)};legacy_current={k:v for k,v in current.items() if not signed_extra_key(k) and k!=SIGNED_MAC_KEY and k!=SIGNED_RESTART_KEY and k not in (SIGNED_WINDOWS_KEY,SIGNED_AGENT_KEY,SIGNED_MAC_RESTART_KEY,SIGNED_WIN_SYNC_KEY,SIGNED_WIN_RESTART_KEY)}
             performed=verify_live(kind,root,m,legacy_should_replay(legacy_old,legacy_current,changed,kind,exact_supp),native,signed)
             for c,(_,_,module) in SIGNED_EXTRA.items():
                 runner=module.audit if signed_extra is None else signed_extra[c]
@@ -405,6 +464,20 @@ def audit(root,base,*,native=h.native_audit,signed=h.signed_audit,desktop_native
                 req(exact_new_context,'Windows signed index audit requires actual same-repository PR')
                 actual=signed_windows.audit(root,root/PRIOR)
                 req(actual==signed_windows_proof(root),'independent Windows index proof differs');performed=True
+            sbefore={k:v for k,v in old.items() if k==SIGNED_WIN_SYNC_KEY};safter={k:v for k,v in current.items() if k==SIGNED_WIN_SYNC_KEY}
+            relevant={SIGNED_WIN_SYNC_FILE,'scripts/e2e-signed-windows-sync-historical.py','scripts/e2e-signed-windows-sync-historical.test.py'}
+            if select(sbefore,safter,changed,'signed') or bool(safter and relevant&changed):
+                req(exact_new_context,'Windows signed Sync audit requires actual same-repository PR')
+                actual=signed_win_sync.audit(root,root/PRIOR);req(actual==signed_win_sync_proof(root),'independent Windows Sync proof differs');performed=True
+            rbefore={k:v for k,v in old.items() if k==SIGNED_WIN_RESTART_KEY};rafter={k:v for k,v in current.items() if k==SIGNED_WIN_RESTART_KEY}
+            relevant={SIGNED_WIN_RESTART_FILE,'scripts/e2e-signed-windows-restart-historical.py','scripts/e2e-signed-windows-restart-historical.test.py'}
+            if select(rbefore,rafter,changed,'signed') or bool(rafter and relevant&changed):
+                req(exact_new_context,'Windows signed restart audit requires actual same-repository PR')
+                actual=signed_win_restart.audit(root,root/PRIOR);req(actual==signed_win_restart_proof(root),'independent Windows restart proof differs');performed=True
+            mbefore={k:v for k,v in old.items() if k==SIGNED_MAC_RESTART_KEY};mafter={k:v for k,v in current.items() if k==SIGNED_MAC_RESTART_KEY}
+            relevant={SIGNED_MAC_RESTART_FILE,'scripts/e2e-signed-macos-restart-historical.py','scripts/e2e-signed-macos-restart-historical.test.py'}
+            if select(mbefore,mafter,changed,'signed') or bool(mafter and relevant&changed):
+                req(exact_new_context,'Mac signed restart audit requires actual same-repository PR');actual=signed_mac_restart.audit(root,root/PRIOR);req(actual==signed_mac_restart_proof(root),'independent Mac restart proof differs');performed=True
             abefore={k:v for k,v in old.items() if k==SIGNED_AGENT_KEY};aafter={k:v for k,v in current.items() if k==SIGNED_AGENT_KEY}
             relevant={signed_agent.FILE,'scripts/e2e-signed-agent-session-historical.py','scripts/e2e-signed-agent-session-historical.test.py'}
             if select(abefore,aafter,changed,'signed') or bool(aafter and relevant&changed):

@@ -218,7 +218,7 @@
         "real-user-entry-exact-checkout",
         "restart-restores-exact-checkout-no-duplicate-instance"
       ],
-      "admissionPolicy": "signed-open-restart-linux-historical-v1",
+      "admissionPolicy": "signed-open-restart-linux-windows-macos-historical-v1",
       "verifiedResults": [
         {
           "id": "core-open-restart-identity",
@@ -234,6 +234,36 @@
           "testedTree": "3042f31d938a3ebc3e2cd6f439d394413d88dc58",
           "proofFile": "test/e2e/catalog/historical-signed-open-restart-proof.json",
           "proofSha256": "e8eabb8e6d2e5e054e39566961baa382bd369281a4ed63cca0e6eda5ad487f9d"
+        },
+        {
+          "id": "core-open-restart-identity",
+          "platform": "macos",
+          "conclusion": "passed",
+          "scope": "signed-production-critical-delivery",
+          "baselineSha": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+          "baselineTree": "bdaa0a50a89c8b4f76e02c0655bef056438c1043",
+          "policy": "signed-open-restart-macos-historical-v1",
+          "runId": 52432702611,
+          "runAttempt": 1,
+          "testedSourceSha": "c78d0e2efc04c535dfd4d0971d403781d44a13f3",
+          "testedTree": "14cdfa459401c23fa1ac7ca22c94753ab7463d5b",
+          "proofFile": "test/e2e/catalog/historical-signed-macos-restart-proof.json",
+          "proofSha256": "255c3b5819aa41a71fc91269604979093e5facdce4752ea95369c8d889931e87"
+        },
+        {
+          "id": "core-open-restart-identity",
+          "platform": "windows",
+          "conclusion": "passed",
+          "scope": "signed-production-critical-delivery",
+          "baselineSha": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+          "baselineTree": "bdaa0a50a89c8b4f76e02c0655bef056438c1043",
+          "policy": "signed-open-restart-windows-historical-v1",
+          "runId": 52411423725,
+          "runAttempt": 1,
+          "testedSourceSha": "95edcb7bc5f69e87f2b2d4ac5c6bdf0460b1e875",
+          "testedTree": "827b484d48aa2bc49f404e97e7f274b44371b7e0",
+          "proofFile": "test/e2e/catalog/historical-signed-windows-restart-proof.json",
+          "proofSha256": "545601c9f3f3d3e18dc938169f4ec9d66ccf1b9643365d203beccba7a21fc5aa"
         }
       ]
     },
@@ -299,7 +329,7 @@
         "file-remote-fetch-pull-push-exact-refs",
         "cancel-dirty-protection-no-write"
       ],
-      "admissionPolicy": "signed-git-local-sync-linux-historical-v1",
+      "admissionPolicy": "signed-git-local-sync-linux-windows-historical-v1",
       "verifiedResults": [
         {
           "id": "core-git-local-sync",
@@ -315,6 +345,21 @@
           "testedTree": "a754f103f375cd5bf7d993da2b35cd2f08b3f4ff",
           "proofFile": "test/e2e/catalog/historical-signed-git-sync-proof.json",
           "proofSha256": "62592e7dba7ba50d4adf5d3c1d640b1454c0bc5240da4bd581344a22142731f2"
+        },
+        {
+          "id": "core-git-local-sync",
+          "platform": "windows",
+          "conclusion": "passed",
+          "scope": "signed-production-critical-delivery",
+          "baselineSha": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+          "baselineTree": "bdaa0a50a89c8b4f76e02c0655bef056438c1043",
+          "policy": "signed-git-local-sync-windows-historical-v1",
+          "runId": 52435933172,
+          "runAttempt": 1,
+          "testedSourceSha": "6fae6d34a2cf04ee938ce2e175f67c6b4ef7457f",
+          "testedTree": "c57aadfafe2a95538080028552cfd267adb79ba4",
+          "proofFile": "test/e2e/catalog/historical-signed-windows-sync-proof.json",
+          "proofSha256": "2bfa8c836af4e1a04828bc2b30460d6ea84f08e56ed46beaca472208a1092ea2"
         }
       ]
     },

@@ -33,6 +33,13 @@ export function signedAgentProof(root=ROOT){
  assert.equal(a.signedCoreDenominator,27);assert.equal(a.functionalCoverageSeparate,true);
  assert.deepEqual(a.eligible,[{coreId:p.id,platform:p.platform,actualLocalSyntheticSession:true,exactPriorContextResumed:true,functionalCasesAdmitted:false,nativeAXObservations:30,nativeInputCount:8,nativeProcessCount:2,noRealAccountProviderOrUnapprovedWrite:true,sameOwnedAppAndCheckout:true}]);return a;
 }
+export const SIGNED_WIN_SYNC={"id":"core-git-local-sync","platform":"windows","file":"test/e2e/catalog/historical-signed-windows-sync-proof.json","sha256":"2bfa8c836af4e1a04828bc2b30460d6ea84f08e56ed46beaca472208a1092ea2","policy":"signed-git-local-sync-windows-historical-v1","run":52435933172,"source":"6fae6d34a2cf04ee938ce2e175f67c6b4ef7457f","tree":"c57aadfafe2a95538080028552cfd267adb79ba4"};
+export function signedWinSyncProof(root=ROOT){
+ const p=SIGNED_WIN_SYNC,b=readFileSync(path.join(root,p.file));assert.equal(createHash("sha256").update(b).digest("hex"),p.sha256);
+ const a=JSON.parse(b);assert.equal(a.policy,p.policy);assert.equal(a.run,p.run);assert.equal(a.attempt,1);assert.equal(a.source,p.source);assert.equal(a.tree,p.tree);assert.equal(a.caseAdmitted,false);
+ assert.equal(a.signedCoreDenominator,27);assert.equal(a.functionalCoverageSeparate,true);
+ assert.deepEqual(a.eligible,[{"actualSignatureReplay":true,"coreId":"core-git-local-sync","criteria":["file-remote-fetch-pull-push-exact-refs","cancel-dirty-protection-no-write"],"exactNativeReceipts":true,"nativeReceiptSha256":"a7a2d2d26f02512c7773c0a3274127bc9c01b5e798f43999b32191133ad29226","normalExitDirtyGitUnchanged":true,"platform":"windows"}]);return a;
+}
 export function signedWindowsIndexProof(root=ROOT){
  const p=SIGNED_WINDOWS_INDEX,b=readFileSync(path.join(root,p.file));assert.equal(createHash("sha256").update(b).digest("hex"),p.sha256);
  const a=JSON.parse(b);assert.equal(a.policy,p.policy);assert.equal(a.run,p.run);assert.equal(a.attempt,1);assert.equal(a.source,p.source);assert.equal(a.tree,p.tree);assert.equal(a.caseAdmitted,false);
@@ -124,6 +131,20 @@ const NATIVE_DIAGNOSTICS_RUNS=[
  {runId:52113413746,runAttempt:1,jobId:161141643071,artifactId:17978365468,size:180538,sha256:"be5acaa7773b129355cf30fc2704a369efd91bd045337c8da25a1234d669d779",sourceSha:"edf4e6300d27e44cb114235b9b1c8c244c596a01",sourceTree:"6241a5b773eac06eed6c8af057de7a0e91a7e32b"},
  {runId:52158014488,runAttempt:1,jobId:161284294598,artifactId:17995780226,size:182408,sha256:"f7e77ba925896f4848f65208b36cd1c270107cb0fb1a4bc58c0a4fea347346ef",sourceSha:"afb33733617b4882c2f7e4a56e6ad11776d0f712",sourceTree:"0832e014f262a0bb16b4804b9485216242bfce6d"}
 ];
+export const SIGNED_MAC_RESTART={id:"core-open-restart-identity",platform:"macos",file:"test/e2e/catalog/historical-signed-macos-restart-proof.json",sha256:"255c3b5819aa41a71fc91269604979093e5facdce4752ea95369c8d889931e87",policy:"signed-open-restart-macos-historical-v1",run:52432702611,source:"c78d0e2efc04c535dfd4d0971d403781d44a13f3",tree:"14cdfa459401c23fa1ac7ca22c94753ab7463d5b"};
+export const SIGNED_WIN_RESTART={"id":"core-open-restart-identity","platform":"windows","file":"test/e2e/catalog/historical-signed-windows-restart-proof.json","sha256":"545601c9f3f3d3e18dc938169f4ec9d66ccf1b9643365d203beccba7a21fc5aa","policy":"signed-open-restart-windows-historical-v1","run":52411423725,"source":"95edcb7bc5f69e87f2b2d4ac5c6bdf0460b1e875","tree":"827b484d48aa2bc49f404e97e7f274b44371b7e0"};
+export function signedWinRestartProof(root=ROOT){
+ const p=SIGNED_WIN_RESTART,b=readFileSync(path.join(root,p.file));assert.equal(createHash("sha256").update(b).digest("hex"),p.sha256);
+ const a=JSON.parse(b);assert.equal(a.policy,p.policy);assert.equal(a.run,p.run);assert.equal(a.attempt,1);assert.equal(a.source,p.source);assert.equal(a.tree,p.tree);assert.equal(a.caseAdmitted,false);
+ assert.equal(a.workflowOutcome,"failure");assert.equal(a.failedSiblingJob,162124478496);assert.equal(a.scopeJob,162124156105);
+ assert.equal(a.signedCoreDenominator,27);assert.equal(a.functionalCoverageSeparate,true);
+ assert.deepEqual(a.eligible,[{"actualSignatureReplay":true,"automaticTabRestoreClaim":false,"coreId":"core-open-restart-identity","criteria":["real-user-entry-exact-checkout","restart-restores-exact-checkout-no-duplicate-instance"],"nativeReceiptSha256":"f5dd37e2119d2b8f33b0c022be85e3f5b082dde1bb3d1533004633d3e8dd19d1","nativeShellIngressAndPersistedGrid":true,"normalBothExits":true,"platform":"windows","sameLifecycleDuplicateRetired":true,"windowRosterSha256":"d12d0cc70b53b94134e3909b3ba48b4ffa93dde3905367b9ff4dd647b2420494"}]);return a;
+}
+export function signedMacRestartProof(root=ROOT){
+ const p=SIGNED_MAC_RESTART,b=readFileSync(path.join(root,p.file));assert.equal(createHash("sha256").update(b).digest("hex"),p.sha256);
+ const a=JSON.parse(b);assert.equal(a.policy,p.policy);assert.equal(a.run,p.run);assert.equal(a.attempt,1);assert.equal(a.source,p.source);assert.equal(a.tree,p.tree);assert.equal(a.caseAdmitted,false);assert.equal(a.signedCoreDenominator,27);assert.equal(a.functionalCoverageSeparate,true);
+ assert.deepEqual(a.eligible,[{"actualSignatureReplay":true,"automaticTabRestoreClaim":false,"coreId":"core-open-restart-identity","criteria":["real-user-entry-exact-checkout","restart-restores-exact-checkout-no-duplicate-instance"],"kernelReceiptSha256":"a48dd8b99cba61ac560aa5593a931f6dd929f926aed92c76a2b14bc5a8cc8223","nativeCreateAndPersistedGrid":true,"nativeReceiptSha256":"79a03901a0a1ed9f5c2622c75015c235f64f929df65a7ea166d903a76edbf205","normalBothExits":true,"platform":"macos","sameLifecycleDuplicateRetired":true}]);return a;
+}
 export const SIGNED_RESTART={id:"core-open-restart-identity",platform:"linux",file:"test/e2e/catalog/historical-signed-open-restart-proof.json",sha256:"e8eabb8e6d2e5e054e39566961baa382bd369281a4ed63cca0e6eda5ad487f9d",policy:"signed-open-restart-linux-historical-v1",run:52250931343,source:"8b16d732dda3f451af3515d6e32c820e8d59bbe7",tree:"3042f31d938a3ebc3e2cd6f439d394413d88dc58"};
 export function signedRestartProof(root=ROOT){
  const p=SIGNED_RESTART,b=readFileSync(path.join(root,p.file));assert.equal(createHash("sha256").update(b).digest("hex"),p.sha256);
@@ -142,8 +163,11 @@ export function expectedDiagnostics(root=ROOT){
 }
 export function expectedRecord(kind,id,platform,root=ROOT){
  if(kind==="signed"&&id===SIGNED_WINDOWS_INDEX.id&&platform===SIGNED_WINDOWS_INDEX.platform){signedWindowsIndexProof(root);const p=SIGNED_WINDOWS_INDEX;return {id,platform,conclusion:"passed",scope:"signed-production-critical-delivery",baselineSha:BASELINE.sha,baselineTree:BASELINE.tree,policy:p.policy,runId:p.run,runAttempt:1,testedSourceSha:p.source,testedTree:p.tree,proofFile:p.file,proofSha256:p.sha256};}
+ if(kind==="signed"&&id===SIGNED_WIN_SYNC.id&&platform===SIGNED_WIN_SYNC.platform){signedWinSyncProof(root);const p=SIGNED_WIN_SYNC;return {id,platform,conclusion:"passed",scope:"signed-production-critical-delivery",baselineSha:BASELINE.sha,baselineTree:BASELINE.tree,policy:p.policy,runId:p.run,runAttempt:1,testedSourceSha:p.source,testedTree:p.tree,proofFile:p.file,proofSha256:p.sha256};}
  if(kind==="signed"&&id===SIGNED_AGENT.id&&platform===SIGNED_AGENT.platform){signedAgentProof(root);const p=SIGNED_AGENT;return {id,platform,conclusion:"passed",scope:"signed-production-critical-delivery",baselineSha:BASELINE.sha,baselineTree:BASELINE.tree,policy:p.policy,runId:p.run,runAttempt:1,testedSourceSha:p.source,testedTree:p.tree,proofFile:p.file,proofSha256:p.sha256};}
  if(kind==="native"&&id===NATIVE_DIAGNOSTICS_CELL[0]){assert.equal(platform,"linux");return expectedDiagnostics(root);}
+ if(kind==="signed"&&id===SIGNED_MAC_RESTART.id&&platform===SIGNED_MAC_RESTART.platform){signedMacRestartProof(root);const p=SIGNED_MAC_RESTART;return {id,platform,conclusion:"passed",scope:"signed-production-critical-delivery",baselineSha:BASELINE.sha,baselineTree:BASELINE.tree,policy:p.policy,runId:p.run,runAttempt:1,testedSourceSha:p.source,testedTree:p.tree,proofFile:p.file,proofSha256:p.sha256};}
+ if(kind==="signed"&&id===SIGNED_WIN_RESTART.id&&platform===SIGNED_WIN_RESTART.platform){signedWinRestartProof(root);const p=SIGNED_WIN_RESTART;return {id,platform,conclusion:"passed",scope:"signed-production-critical-delivery",baselineSha:BASELINE.sha,baselineTree:BASELINE.tree,policy:p.policy,runId:p.run,runAttempt:1,testedSourceSha:p.source,testedTree:p.tree,proofFile:p.file,proofSha256:p.sha256};}
  if(kind==="signed"&&id===SIGNED_RESTART.id){assert.equal(platform,"linux");signedRestartProof(root);const p=SIGNED_RESTART;return {id,platform,conclusion:"passed",scope:"signed-production-critical-delivery",baselineSha:BASELINE.sha,baselineTree:BASELINE.tree,policy:p.policy,runId:p.run,runAttempt:1,testedSourceSha:p.source,testedTree:p.tree,proofFile:p.file,proofSha256:p.sha256};}
  if(kind==="native"&&NATIVE_TWO_CELLS.some(([c,p])=>c===id&&p===platform))return expectedNativeTwo(id,platform,root);
  if(kind==="native"&&v3Cell(id,platform))return v3Expected(id,platform,root);
@@ -172,6 +196,9 @@ export function signedAdmissionPolicy(id,records,root=ROOT){
  if(!records.length)return "not-implemented";
  const policies=new Set(records.map(r=>expectedRecord("signed",id,r.platform,root).policy));
  if(policies.size===1)return [...policies][0];
+ if(id===SIGNED_MAC_RESTART.id&&records.length===3){assert.deepEqual(new Set(records.map(r=>r.platform)),new Set(["linux","windows","macos"]));assert.deepEqual(policies,new Set([SIGNED_RESTART.policy,SIGNED_MAC_RESTART.policy,SIGNED_WIN_RESTART.policy]));return "signed-open-restart-linux-windows-macos-historical-v1";}
+ if(id===SIGNED_MAC_RESTART.id){assert.equal(records.length,2);assert.deepEqual(new Set(records.map(r=>r.platform)),new Set(["linux","macos"]));assert.deepEqual(policies,new Set([SIGNED_RESTART.policy,SIGNED_MAC_RESTART.policy]));return "signed-open-restart-linux-macos-historical-v1";}
+ if(id===SIGNED_WIN_SYNC.id){assert.equal(records.length,2);assert.deepEqual(new Set(records.map(r=>r.platform)),new Set(["linux","windows"]));assert.deepEqual(policies,new Set([SIGNED_CELL_PROOFS[id].policy,SIGNED_WIN_SYNC.policy]));return "signed-git-local-sync-linux-windows-historical-v1";}
  if(id===SIGNED_WINDOWS_INDEX.id){
   assert.equal(records.length,2);assert.deepEqual(new Set(records.map(r=>r.platform)),new Set(["linux","windows"]));
   assert.deepEqual(policies,new Set(["signed-git-index-commit-linux-historical-v1",SIGNED_WINDOWS_INDEX.policy]));
@@ -192,7 +219,7 @@ export function verifyHistoricalSigned(id,records,root=ROOT){
  assert.ok(Array.isArray(records));if(!records.length)return [];
  const seen=new Set();
  for(const r of records){
-  if(id===SIGNED_AGENT.id&&r.platform===SIGNED_AGENT.platform)signedAgentProof(root);else if(id===SIGNED_WINDOWS_INDEX.id&&r.platform===SIGNED_WINDOWS_INDEX.platform)signedWindowsIndexProof(root);else if(id===SIGNED_RESTART.id&&r.platform==="linux")signedRestartProof(root);else if(id==="delivery-install-launch-remove"&&r.platform==="macos")signedMacProof(root);else if(SIGNED_CELL_PROOFS[id]?.platform===r.platform)signedProof(id,root);else proof("signed",root);
+  if(id===SIGNED_AGENT.id&&r.platform===SIGNED_AGENT.platform)signedAgentProof(root);else if(id===SIGNED_WIN_SYNC.id&&r.platform===SIGNED_WIN_SYNC.platform)signedWinSyncProof(root);else if(id===SIGNED_WINDOWS_INDEX.id&&r.platform===SIGNED_WINDOWS_INDEX.platform)signedWindowsIndexProof(root);else if(id===SIGNED_MAC_RESTART.id&&r.platform===SIGNED_MAC_RESTART.platform)signedMacRestartProof(root);else if(id===SIGNED_WIN_RESTART.id&&r.platform===SIGNED_WIN_RESTART.platform)signedWinRestartProof(root);else if(id===SIGNED_RESTART.id&&r.platform==="linux")signedRestartProof(root);else if(id==="delivery-install-launch-remove"&&r.platform==="macos")signedMacProof(root);else if(SIGNED_CELL_PROOFS[id]?.platform===r.platform)signedProof(id,root);else proof("signed",root);
   assert.deepEqual(r,expectedRecord("signed",id,r.platform,root));assert.ok(!seen.has(r.platform),"duplicate historical signed result");seen.add(r.platform);
  }
  return [...seen];

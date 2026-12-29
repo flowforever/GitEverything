@@ -15,7 +15,7 @@ class Tests(unittest.TestCase):
         self.assertEqual(hashlib.sha256((ROOT/m.FILE).read_bytes()).hexdigest(),a.SIGNED_WINDOWS_SHA)
     def test_unchanged_criteria_exact_mixed_and_reject_forged_record(self):
         d=json.loads((ROOT/a.SIGNED_LEDGER).read_bytes());rows=a.records("signed",d)
-        self.assertEqual(len(rows),15)
+        self.assertEqual(len(rows),18)
         c=next(c for c in d["cells"] if c["id"]==m.KEY[0])
         self.assertEqual(c["verifiedResults"],[a.expected("signed",m.KEY[0],"linux"),a.expected("signed",*m.KEY)])
         self.assertEqual(c["admissionPolicy"],m.MIXED)

@@ -137,3 +137,38 @@ rebuild only on the reviewed same-repository evidence-only PR with successful
 live Windows and Linux Agent proofs, or that exact squash push for preview packaging. Normal,
 mixed, scheduled/manual, unrecognized or failed scope is not an admission
 or proof of passing Native tests.
+
+### Signed Mac integrated open/restart identity
+
+The exact signed-production Mac Intel hosted run 52432702611 (0.15.111)
+qualifies only the Mac cell of `core-open-restart-identity`. Independent
+replay uses the original authenticated consumer and prior producer ZIP,
+both signed release payloads and trusted comments, the retained source
+verifiers, the seven native Create/reopen locator/action pairs, and the
+single lifecycle that proves duplicate retirement and two normal exits.
+The synthetic registered repository is reopened from the persisted grid
+after a no-argument restart; this is not automatic active-tab restoration,
+a native picker claim, or physical-device coverage. No functional case,
+native historical ledger or canonical baseline is admitted here. The
+The Windows signed production-package run 52435933172 (0.15.111) also
+qualifies only the Windows cell of `core-git-local-sync`: exact local
+file-only Fetch/Pull/Push refs and dirty Pull Cancel protection with no
+write. Independent raw replay authenticates both signed original payloads
+and trusted comments, exact current and original producer archives, exact
+native ownership and Git receipts. No real remote, account or functional
+admission. The exact historical run 52411423725 also qualifies only the
+Windows `core-open-restart-identity` cell: successful exact scope and
+Windows native job with authenticated original archives and exact
+same-lifecycle native shell ingress, persisted-grid reopening, duplicate
+retirement, and both normal exits. The aggregate failed Mac sibling is
+explicitly retained as failure; the separate successful Mac run above is
+not inferred from that failed sibling. No automatic-tab restoration or
+physical claim. After successful reviewed CI and merge only these three
+signed cells bring the signed-core total to prospective 18/27. Historical
+functional, historical native and canonical denominators remain unchanged.
+
+The exact combined evidence-only route retains only the authenticated
+successful #369 disposable signed DMG fixture on unchanged product,
+fixture inputs and job definition. The current proof records no fresh
+fixture run, release verification, native or Case credit. Any invalid or
+unrecognized retention route falls back to the ordinary mandatory fixture.
