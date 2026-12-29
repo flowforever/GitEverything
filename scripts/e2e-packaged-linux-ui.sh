@@ -46,6 +46,11 @@ assert not p.exists()
 p.write_text(json.dumps({"settings":settings}),encoding="utf-8")
 PY
 python3 /case.py --seed
+if test "$GE_UI_CASE" = core-agent-session; then
+  test -x "$HOME/.local/bin/codex"
+  export PATH="$HOME/.local/bin:$PATH"
+  test "$(command -v codex)" = "$HOME/.local/bin/codex"
+fi
 asset=GitDesktop-Flowforever-linux-x86_64.AppImage
 mkdir "$root/release"
 cp "/packages/0.15.111/$asset" "$root/release/app.AppImage"
@@ -138,6 +143,7 @@ elif [[ "${GE_UI_AX_SCENARIO:-}" = core-* ]]; then
     core-sync-cancel) test "$GE_UI_CASE" = GE-GIT-002-conflict ;;
 
     core-local-diff) test "$GE_UI_CASE" = diff-core ;;
+    core-agent-session) test "$GE_UI_CASE" = core-agent-session ;;
     *) exit 1 ;;
   esac
   python3 /case.py --ready

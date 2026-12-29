@@ -32,10 +32,12 @@ jobs:
           python-version: '3.12'
       - name: Refuse any wrong branch event or readiness profile
         run: python -B -c "import importlib.util,json,os; s=importlib.util.spec_from_file_location('dispatch','scripts/e2e-packaged-pilot-dispatch.py'); m=importlib.util.module_from_spec(s); s.loader.exec_module(m); m.exact_dispatch(json.load(open(os.environ['GITHUB_EVENT_PATH'],encoding='utf-8')),os.environ)"
-      - name: Local signed Linux lifecycle guard (UT only)
-        run: python -B scripts/e2e-packaged-linux-open-restart.test.py
-      - name: Exact reviewed Linux-only scenario scope
-        run: python -B scripts/e2e-packaged-linux-open-restart-scope.py
+      - name: Exact reviewed Linux Agent Session scenario scope
+        run: python -B scripts/e2e-packaged-linux-agent-session-scope.py
+      - name: Local signed Linux Agent Session guard (UT only)
+        run: |
+          python -B scripts/e2e-packaged-linux-agent-session.test.py
+          python -B scripts/e2e-packaged-pilot-artifacts.test.py
   signed-package-consumer-linux:
     name: NON-ADMISSION released package (${{ matrix.platform }} / ${{ matrix.scenario }})
     needs: [signed-pilot-scope]
@@ -43,7 +45,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {platform: linux, runner: ubuntu-24.04, scenario: core-open-restart, caseFile: e2e-packaged-linux-open-restart.py, axScenario: core-open-restart}
+          - {platform: linux, runner: ubuntu-24.04, scenario: core-agent-session, caseFile: e2e-packaged-linux-agent-session.py, axScenario: core-agent-session}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 35
     permissions:
@@ -61,6 +63,8 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
+      - name: Recheck exact reviewed Linux Agent Session checkout before consumer
+        run: python -B scripts/e2e-packaged-linux-agent-session-scope.py
       - name: Prepare exact isolated package evidence paths (Unix)
         if: runner.os != 'Windows'
         run: |

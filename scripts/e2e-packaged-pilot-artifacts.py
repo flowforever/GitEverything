@@ -24,8 +24,8 @@ METADATA={"download.json","source-identity.json","updater-signature-verification
 PREFIX="nonadmission-signed-package-input"
 SCOPE="exact published release payload transfer; non-admission"
 REUSE_POLICY="immutable-published-release-prior-producer-v1"
-PRIOR_CONTEXT={"run":52100149088,"attempt":1,"head":"65e824068998a0c4ade0506ddbd786241e090520","source":"65e824068998a0c4ade0506ddbd786241e090520","dispatchScope":dispatch.SCOPE,"profile":"daily","ref":dispatch.REF}
-PRIOR_TREE="26b35425cf22c51585f0449e1569716400f05898"
+PRIOR_CONTEXT=dict(dispatch.PRIOR_CONTEXT)
+PRIOR_TREE=dispatch.PRIOR_TREE
 # Verified actual GitHub API list records from run52100149088. Pin exact
 # producer job and upload bytes; never select latest artifact or test result.
 PRIOR_PINS={
@@ -42,7 +42,7 @@ def artifact_name(platform,ctx):
     return shared.artifact_name(PREFIX,ctx,platform)
 
 def context(platform):
-    require(platform in PLATFORMS and os.environ.get("RUNNER_OS")==PLATFORMS[platform],"wrong hosted platform")
+    require(platform=="linux" and os.environ.get("RUNNER_OS")==PLATFORMS[platform],"dedicated Linux Agent Session consumer only")
     event=json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))
     ctx=dispatch.exact_dispatch(event,os.environ)
     require(ctx["profile"]=="daily","only release capability pilot profile supported")
@@ -154,7 +154,7 @@ def download_prior(platform):
     require(not root.exists() and out.is_dir() and not list(out.iterdir()),"consumer fixture must be fresh")
     current_identity=json.loads(shared.command("node","scripts/e2e-source-identity.mjs"))
     require(current_identity["sourceSha"]==ctx["source"] and current_identity["sourceTree"]==tree and current_identity["productEquivalent"] is True,"current source is not the exact released product baseline")
-    dispatch.validate_dispatch_run(json.loads(api.github_get(f"actions/runs/{PRIOR_CONTEXT['run']}")),json.loads(api.github_get(f"git/commits/{PRIOR_CONTEXT['source']}")),PRIOR_CONTEXT,PRIOR_TREE)
+    dispatch.validate_prior_dispatch_run(json.loads(api.github_get(f"actions/runs/{PRIOR_CONTEXT['run']}")),json.loads(api.github_get(f"git/commits/{PRIOR_CONTEXT['source']}")),PRIOR_CONTEXT,PRIOR_TREE)
     job=api.validate_job(api.exact_one(shared.job_list(PRIOR_CONTEXT),job_name(platform),"pinned prior producer"),job_name(platform),PRIOR_CONTEXT)
     artifacts=api.listed(api.github_get,f"actions/runs/{PRIOR_CONTEXT['run']}/artifacts","artifacts")
     name=artifact_name(platform,PRIOR_CONTEXT)
