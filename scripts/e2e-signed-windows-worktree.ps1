@@ -76,13 +76,35 @@ function WT-PathProjection([string[]]$text,[string]$linked){
     if($leaf.Length -gt 1024){throw 'Unbounded path projection'}
     $n=$leaf.Replace('/','\')
     $result+=@{length=$leaf.Length;directoryExact=($n -ieq $root);tailExact=($n -ceq ('\'+$linked));fullExact=($n -ieq $expected);basenameExact=($n -ceq $linked);
-      containsFixtureBasename=($n.IndexOf($linked,[StringComparison]::Ordinal) -ge 0);containsRootBasename=($n.IndexOf($base,[StringComparison]::OrdinalIgnoreCase) -ge 0);
+      containsFixtureBasename=($n.IndexOf($linked,[StringComparison]::OrdinalIgnoreCase) -ge 0);containsEitherLinkedName=($n.IndexOf("FixtureLinkedAlpha",[StringComparison]::OrdinalIgnoreCase) -ge 0 -or $n.IndexOf("FixtureLinkedBeta",[StringComparison]::OrdinalIgnoreCase) -ge 0);containsRootBasename=($n.IndexOf($base,[StringComparison]::OrdinalIgnoreCase) -ge 0);
       absoluteLike=($n -match '^[A-Za-z]:\\');extendedPrefix=$n.StartsWith('\\?\');separator=$n.Contains('\');ellipsis=($n.Contains([char]0x2026) -or $n.Contains('...'));
       otherOwner=($n -cin @('FixtureRepo','FixtureBeta'));exactBranch=($n -ceq 'FixtureWorktree');exactLinkedKind=($n -ceq 'Linked')}
   }
   return ,$result
 }
-function WT-Rows {
+function WT-ReadOwnedRowPath($row,$rowId,$rect,$owners,[string]$linked){
+  # Read-only native aggregate patterns, exact same already admitted row.
+  $values=@(@{kind='row-name';value=[string]$row.Current.Name})
+  $p=$null
+  if($row.TryGetCurrentPattern([Windows.Automation.TextPattern]::Pattern,[ref]$p)){
+    $values+=@{kind='text-pattern';value=([Windows.Automation.TextPattern]$p).DocumentRange.GetText(1025)}
+  }
+  $p=$null
+  if($row.TryGetCurrentPattern([Windows.Automation.ValuePattern]::Pattern,[ref]$p)){
+    $values+=@{kind='value-pattern';value=[string]([Windows.Automation.ValuePattern]$p).Current.Value}
+  }
+  if((Restart-GitKey (WT-ControlIdentity $row $rect $owners $true 'row-container')) -cne (Restart-GitKey $rowId)){throw 'Owned row changed during path observation'}
+  $expected=(Join-Path $root $linked);$result=@()
+  $otherOwner=if($linked -ceq "FixtureLinkedAlpha"){"FixtureBeta"}else{"FixtureRepo"}
+  foreach($item in $values){
+    $value=[string]$item.value;if($value.Length -gt 1024){throw 'Unbounded native row aggregate'}
+    $projection=(WT-PathProjection @($value) $linked)[0]
+    $result+=@{kind=$item.kind;length=$value.Length;exact=($value.Replace('/','\') -ieq $expected);
+      pathLike=($value.IndexOf($otherOwner,[StringComparison]::OrdinalIgnoreCase) -ge 0 -or $projection.separator -or $projection.containsFixtureBasename -or $projection.containsEitherLinkedName -or $projection.containsRootBasename -or $projection.ellipsis -or $projection.absoluteLike -or $projection.extendedPrefix)}
+  }
+  return ,$result
+}
+function WT-Rows($baseline,$registration){
   $script:wtLastReject=$null
   # Frozen source WorktreeEntry: exact list item, repository, branch, Linked,
   # PathText split dir + basename, exact button caption. No coordinate fallback.
@@ -142,16 +164,38 @@ function WT-Rows {
           $diagnostic+=@{fixture=$pair[1];ownerCount=$ownCount;branchCount=$branchCount;linkedCount=$linkedCount;dirCount=$dir.Count;tailCount=$tail.Count;fullCount=$full.Count;leafCount=$text.Count;rowRole=$rowId.role;buttonEnabled=$button.enabled;pathProjection=(WT-PathProjection $text $pair[1])}
           $otherOwner=if($pair[0] -ceq 'FixtureRepo'){'FixtureBeta'}else{'FixtureRepo'}
           $otherLinked=if($pair[1] -ceq 'FixtureLinkedAlpha'){'FixtureLinkedBeta'}else{'FixtureLinkedAlpha'}
-          $foreignText=@($text|Where-Object {$_ -ceq $otherOwner -or $_.Contains($otherLinked)}).Count
-          if($ownCount -eq 1 -and $branchCount -eq 1 -and $linkedCount -eq 1 -and !$foreignText -and ($split -or $joined)){
-            $pathParts=if($split){@($dir[0],$tail[0])}else{@($full[0])}
-            $match+=@{owner=$pair[0];linked=$pair[1];pathParts=$pathParts;ownerCount=$ownCount;branchCount=$branchCount;linkedCount=$linkedCount;pathClass=$(if($split){'exact-split'}else{'exact-full'})}
+          $foreignText=@($text|Where-Object {$_ -ieq $otherOwner -or $_.IndexOf($otherLinked,[StringComparison]::OrdinalIgnoreCase) -ge 0}).Count
+          if($ownCount -eq 1 -and $branchCount -eq 1 -and $linkedCount -eq 1 -and !$foreignText){
+            $patterns=WT-ReadOwnedRowPath $row $rowId $rect $owners $pair[1]
+            $projection=WT-PathProjection $text $pair[1]
+            $leafPathLike=@($projection|Where-Object {$_.separator -or $_.containsFixtureBasename -or $_.containsEitherLinkedName -or $_.containsRootBasename -or $_.ellipsis -or $_.absoluteLike -or $_.extendedPrefix}).Count
+            $patternExact=@($patterns|Where-Object {$_.exact}).Count
+            $patternContradiction=@($patterns|Where-Object {$_.pathLike -and !$_.exact}).Count
+            $classification=$null;$pathParts=@()
+            if(($split -or $joined) -and !$patternContradiction){
+              $classification=if($split){'exact-split'}else{'exact-full'}
+              $pathParts=if($split){@($dir[0],$tail[0])}else{@($full[0])}
+            }elseif(!$leafPathLike -and !$patternContradiction -and $patternExact -ge 1){
+              $classification='native-pattern-exact';$pathParts=@((Join-Path $root $pair[1]))
+            }elseif(!$leafPathLike -and !$patternContradiction -and !$patternExact){
+              # Exact source AllWorktreesPage -> WorktreeEntry binds repo name
+              # and one Git linked entry. Independent registered repo and
+              # Git common-dir/branch/checkout roster must already be exact.
+              $classification='source-git-unique'
+            }
+            if($classification){
+              $registered=@($registration|Where-Object {$_.name -ceq $pair[0]})
+              $main=$baseline[$pair[0]];$link=$baseline[$pair[1]]
+              if($registered.Count -ne 1 -or $registered[0].path -ine (Join-Path $root $pair[0]) -or $main.root -ine $registered[0].path -or $link.root -ine (Join-Path $root $pair[1]) -or $main.common -ine $link.common -or $link.branch -cne 'FixtureWorktree' -or $main.worktrees.Count -ne 2){throw 'Exact unique private source/Git worktree mapping absent'}
+              $mapping=@{owner=$pair[0];repoPath=$main.root;commonDir=$main.common;linkedCheckout=$link.root;branch=$link.branch}
+              $match+=@{owner=$pair[0];linked=$pair[1];pathParts=$pathParts;ownerCount=$ownCount;branchCount=$branchCount;linkedCount=$linkedCount;pathClass=$classification;patternEvidence=$patterns;sourceMapping=$mapping}
+            }
           }
         }
         if($diagnostic.Count -gt 16){throw 'Unbounded native row census'}
         if($match.Count -ne 1){$invalid=$true;continue}
         $p=$null;$invoke=$e.TryGetCurrentPattern([Windows.Automation.InvokePattern]::Pattern,[ref]$p);if($button.enabled -and !$invoke){$invalid=$true;continue}
-        $rows+=@{element=$e;witness=@{owner=$match[0].owner;linked=$match[0].linked;branch='FixtureWorktree';kind='Linked';pathParts=@($match[0].pathParts);pathClass=$match[0].pathClass;ownerCount=$match[0].ownerCount;branchCount=$match[0].branchCount;linkedCount=$match[0].linkedCount;ancestorDepth=($depth+1);buttonAncestorChain=$buttonChain;textLeaves=$leaves;row=$rowId;rowVisibleIntersection=$visibleRow;control=$button;invokeAvailable=$invoke}}
+        $rows+=@{element=$e;witness=@{owner=$match[0].owner;linked=$match[0].linked;branch='FixtureWorktree';kind='Linked';pathParts=@($match[0].pathParts);pathClass=$match[0].pathClass;patternEvidence=$match[0].patternEvidence;sourceMapping=$match[0].sourceMapping;ownerCount=$match[0].ownerCount;branchCount=$match[0].branchCount;linkedCount=$match[0].linkedCount;ancestorDepth=($depth+1);buttonAncestorChain=$buttonChain;textLeaves=$leaves;row=$rowId;rowVisibleIntersection=$visibleRow;control=$button;invokeAvailable=$invoke}}
         if($rows.Count -gt 2){throw 'Unexpected extra enabled worktree row'}
       }catch [Windows.Automation.ElementNotAvailableException]{$invalid=$true}
       catch [InvalidOperationException]{if($_.Exception.Message -cne 'WT strict row geometry transient'){throw};$invalid=$true}
@@ -182,14 +226,17 @@ function WT-OtherSelection([string]$linked,[bool]$mustExist){
 function WT-Open([string]$linked,[string]$phase,$runtime,$baseline){
   Restart-OnlyPrimary $runtime ('wt-'+$phase+'-open')
   $null=Restart-Exact 'work-tab-all-worktrees' @('ControlType.TabItem') $true
-  $a=WT-Rows;$b=WT-Rows
+  $beforeGit=WT-Git;$registration=WT-Registration 2
+  if((Restart-GitKey $beforeGit) -cne (Restart-GitKey $baseline)){throw "Private Git roster changed before row selection"}
+  $a=WT-Rows $beforeGit $registration;$shot=Snapshot ("wt-"+$phase+"-rows");$b=WT-Rows $beforeGit $registration
+  if((Restart-GitKey (WT-Git)) -cne (Restart-GitKey $beforeGit) -or (Restart-GitKey (WT-Registration 2)) -cne (Restart-GitKey $registration)){throw "Exact private Git/registration changed before action"}
   $aw=@($a.witness|Sort-Object linked);$bw=@($b.witness|Sort-Object linked)
   if((Restart-GitKey $aw) -cne (Restart-GitKey $bw)){throw 'Exact pair of same-branch rows changed before activation'}
   $target=@($b|Where-Object {$_.witness.linked -ceq $linked});if($target.Count -ne 1 -or !$target[0].witness.control.enabled -or !$target[0].witness.invokeAvailable){throw 'Exact linked row ambiguous or disabled'}
-  Restart-Emit ('wt-'+$phase+'-row-locator.json') @{rows=$aw;target=$linked}
+  Restart-Emit ('wt-'+$phase+'-row-locator.json') @{rows=$aw;target=$linked;actualGit=$beforeGit;registration=$registration;pathScreenshot=$shot;sourceMappingScope="frozen-all-worktrees-entry-to-exact-private-git-row"}
   $p=$null;if(!$target[0].element.TryGetCurrentPattern([Windows.Automation.InvokePattern]::Pattern,[ref]$p)){throw 'Exact row invoke unavailable'}
   $null=Verify-Window;([Windows.Automation.InvokePattern]$p).Invoke()
-  Restart-Emit ('wt-'+$phase+'-row-action.json') @{rows=$bw;target=$linked;operation='InvokePattern';once=$true;noFallback=$true}
+  Restart-Emit ('wt-'+$phase+'-row-action.json') @{rows=$bw;target=$linked;actualGit=$beforeGit;registration=$registration;pathScreenshot=$shot;sourceMappingScope="frozen-all-worktrees-entry-to-exact-private-git-row";operation='InvokePattern';once=$true;noFallback=$true}
   $selected=Restart-Selected ('wt-'+$phase) (Restart-Ids (Join-Path $root $linked)).tab
   Restart-OnlyPrimary $runtime ('wt-'+$phase+'-selected')
   $other=if($phase -ceq 'alpha'){WT-OtherSelection 'FixtureLinkedBeta' $false}else{WT-OtherSelection 'FixtureLinkedAlpha' $true}

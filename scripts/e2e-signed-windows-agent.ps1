@@ -38,6 +38,40 @@ function Agent-StartupExit($process,[string]$stage){
   $code=if($exited){[int64]$process.ExitCode}else{$null}
   Restart-Emit 'agent-startup-failure.json' @{stage=$stage;exitCode=$code;processExited=$exited;startupFolders=(Agent-StartupFolders);noProviderLaunchClaim=$true;noBusinessAction=$true;baselineAdmission=$false}
 }
+function Agent-AssertHostedHome {
+  if(!$agentMode -or $env:GITHUB_ACTIONS -cne 'true' -or $env:RUNNER_ENVIRONMENT -cne 'github-hosted'){throw 'Exact disposable hosted Agent home required'}
+  $homeRoot=$script:agentOriginalFolders.user
+  if([string]::IsNullOrWhiteSpace($homeRoot) -or $env:USERPROFILE -ine $homeRoot -or ([IO.Path]::GetFullPath($homeRoot) -ine $homeRoot) -or (!(Test-Path -LiteralPath $homeRoot -PathType Container)) -or ((Get-Item -LiteralPath $homeRoot -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)){throw 'Original exact safe hosted user home unavailable'}
+  if($env:HOME -and $env:HOME -ine $homeRoot){throw 'Original hosted HOME differs; no alternate fallback'}
+  # Only presence of finite known provider/config/credential paths is checked;
+  # never read user dir contents, nor remove/alter a preexisting path.
+  foreach($relative in @('.codex','.claude','.opencode','.copilot','.agents','.local\share\opencode','.config\opencode','.config\gh','.config\glab-cli','.git-credentials','.netrc','_netrc','.ssh')){
+    $parts=$relative.Split('\');$parent=$homeRoot;$missingParent=$false
+    for($i=0;$i -lt $parts.Count-1;$i++){
+      $parent=Join-Path $parent $parts[$i]
+      if(!(Test-Path -LiteralPath $parent -ErrorAction Stop)){
+        if(Get-Item -LiteralPath $parent -Force -ErrorAction SilentlyContinue){throw 'Redirected hosted provider ancestor refused'}
+        $missingParent=$true;break
+      }
+      $entry=Get-Item -LiteralPath $parent -Force -ErrorAction Stop
+      if(!$entry.PSIsContainer -or ($entry.Attributes -band [IO.FileAttributes]::ReparsePoint)){throw 'Redirected hosted provider ancestor refused'}
+    }
+    if(!$missingParent){
+      $candidate=Join-Path $parent $parts[-1]
+      if((Test-Path -LiteralPath $candidate -ErrorAction Stop) -or (Get-Item -LiteralPath $candidate -Force -ErrorAction SilentlyContinue)){throw 'Preexisting hosted provider/account configuration refused'}
+    }
+  }
+  foreach($name in @('CODEX_HOME','CLAUDE_CONFIG_DIR','OPENCODE_CONFIG_DIR','OPENCODE_CONFIG','OPENCODE_TEST_HOME','XDG_CONFIG_HOME','XDG_DATA_HOME')){
+    if([Environment]::GetEnvironmentVariable($name,'Process')){throw 'Existing alternate provider/config environment refused'}
+  }
+  if($env:GH_CONFIG_DIR -cne (Join-Path $root 'gh-config') -or $env:GLAB_CONFIG_DIR -cne (Join-Path $root 'glab-config')){throw 'Exact separate private Forge config paths unavailable'}
+  foreach($private in @($env:GH_CONFIG_DIR,$env:GLAB_CONFIG_DIR)){
+    $entry=Get-Item -LiteralPath $private -Force -ErrorAction Stop
+    if(!$entry.PSIsContainer -or ($entry.Attributes -band [IO.FileAttributes]::ReparsePoint) -or @(Get-ChildItem -LiteralPath $private -Force -ErrorAction Stop|Select-Object -First 1).Count){throw 'Exact private empty Forge config unavailable'}
+  }
+  if($env:GIT_CONFIG_NOSYSTEM -cne '1' -or $env:GIT_ALLOW_PROTOCOL -cne 'file' -or $env:GIT_CONFIG_GLOBAL -ine (Join-Path $root 'gitconfig')){throw 'Exact private Git restriction unavailable'}
+  return @{privateProviderLocationsAbsent=$true;originalUserProfilePreserved=$true;privateForgeConfigEmpty=$true;fileOnlyGit=$true}
+}
 function Agent-Prepare {
   if(!$agentMode -or $env:GE_WIN_MATRIX_SCENARIO -cne 'core-agent-session' -or $env:GITHUB_REF -cne 'refs/heads/test/e2e-signed-windows-core-matrix'){throw 'Wrong native Agent lane'}
   # Capture the exact original Windows roaming profile before redirecting
@@ -49,6 +83,7 @@ function Agent-Prepare {
   if([string]::IsNullOrWhiteSpace($originalProfileRoot) -or [string]::IsNullOrWhiteSpace($env:APPDATA)){throw 'Original Agent roaming profile identity unavailable'}
   if([IO.Path]::GetFullPath($originalProfileRoot) -ine $originalProfileRoot -or [IO.Path]::GetFullPath($env:APPDATA) -ine $originalProfileRoot -or [IO.Path]::GetDirectoryName($profile) -ine $originalProfileRoot -or [IO.Path]::GetFileName($profile) -cne 'io.github.flowforever.gitdesktop'){throw 'Original Agent roaming profile root disagreement'}
   if(!(Test-Path -LiteralPath $originalProfileRoot -PathType Container) -or ((Get-Item -LiteralPath $originalProfileRoot).Attributes -band [IO.FileAttributes]::ReparsePoint)){throw 'Original Agent roaming profile root not plain'}
+  $homeProof=Agent-AssertHostedHome
   foreach($p in @($agentHome,$agentJournal,(Split-Path $agentBin))){New-Item -ItemType Directory -Path $p|Out-Null}
   $csc=Join-Path $env:SystemRoot 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
   $assembly=Join-Path (Split-Path $csc) 'System.Web.Extensions.dll'
@@ -59,10 +94,12 @@ function Agent-Prepare {
   $script:agentBinSha=(Get-FileHash -LiteralPath $agentBin -Algorithm SHA256).Hash.ToLowerInvariant()
   $script:agentSourceSha=(Get-FileHash -LiteralPath $agentFixtureSource -Algorithm SHA256).Hash.ToLowerInvariant()
   $script:agentOldEnv=@{}
-  foreach($n in @('PATH','PATHEXT','HOME','USERPROFILE','CODEX_HOME','GE_AGENT_FIXTURE_ROOT','GE_AGENT_FIXTURE_PROFILE','GE_AGENT_FIXTURE_PROFILE_ROOT','GE_AGENT_SYNTHETIC_ONLY')){$script:agentOldEnv[$n]=[Environment]::GetEnvironmentVariable($n,'Process')}
+  foreach($n in @('PATH','PATHEXT','HOME','USERPROFILE','CODEX_HOME','GE_AGENT_FIXTURE_ROOT','GE_AGENT_FIXTURE_PROFILE','GE_AGENT_FIXTURE_PROFILE_ROOT','GE_AGENT_FIXTURE_ORIGINAL_HOME','GE_AGENT_SYNTHETIC_ONLY')){$script:agentOldEnv[$n]=[Environment]::GetEnvironmentVariable($n,'Process')}
   $env:PATH=(Split-Path $agentBin)+';'+$env:PATH
   $env:PATHEXT='.COM;.EXE;.BAT;.CMD'
-  $env:HOME=$agentHome;$env:USERPROFILE=$agentHome;$env:CODEX_HOME=Join-Path $agentHome '.codex'
+  # Keep native known folder resolution exactly the seeded original profile.
+  $env:CODEX_HOME=Join-Path $agentHome '.codex';New-Item -ItemType Directory -Path $env:CODEX_HOME|Out-Null
+  $env:GE_AGENT_FIXTURE_ORIGINAL_HOME=$script:agentOriginalFolders.user
   $env:GE_AGENT_FIXTURE_ROOT=$root;$env:GE_AGENT_FIXTURE_PROFILE=$profile;$env:GE_AGENT_FIXTURE_PROFILE_ROOT=$originalProfileRoot;$env:GE_AGENT_SYNTHETIC_ONLY='1'
   foreach($n in @('OPENAI_API_KEY','OPENAI_BASE_URL','ANTHROPIC_API_KEY','AZURE_OPENAI_API_KEY','CODEX_API_KEY','CODEX_AUTH_TOKEN','OPENAI_ORG_ID','OPENAI_PROJECT_ID','GH_TOKEN','GITHUB_TOKEN','GITLAB_TOKEN','GLAB_TOKEN','SSH_AUTH_SOCK')){Remove-Item -LiteralPath ('Env:'+$n) -ErrorAction SilentlyContinue}
   $found=Get-Command codex.exe -CommandType Application
@@ -71,11 +108,12 @@ function Agent-Prepare {
   $s=Get-Content -Raw -LiteralPath (Join-Path $profile 'settings.json')|ConvertFrom-Json -AsHashtable
   $s.settings.defaultAgent='codex';$s.settings.agentDefaults=@{codex=@{model='fixture-model';effort='low'}};$s.settings.agentIsolation='worktree';$s.settings.hideAi=$false
   $s|ConvertTo-Json -Depth 12|Set-Content -LiteralPath (Join-Path $profile 'settings.json') -Encoding utf8NoBOM
+  if([Environment]::GetFolderPath('ApplicationData') -ine $originalProfileRoot -or [Environment]::GetFolderPath('UserProfile') -ine $script:agentOriginalFolders.user -or $env:USERPROFILE -ine $script:agentOriginalFolders.user){throw 'Native roaming profile split persists; do not launch app'}
   $selfRaw=& $agentBin --fixture-self-test;if($LASTEXITCODE){throw 'Compiled closed fixture self-test failed'}
   $self=($selfRaw -join [char]10)|ConvertFrom-Json -AsHashtable
   if($self.scope -cne 'closed-compiled-fixture-only' -or !$self.fixtureSelfTest -or !$self.noSession -or !$self.noNetwork -or @(Get-ChildItem -LiteralPath $agentJournal).Count -or (Get-FileHash -LiteralPath $agentBin -Algorithm SHA256).Hash.ToLowerInvariant() -cne $agentBinSha){throw 'Compiled synthetic fixture self-test changed state'}
   $script:agentBefore=Agent-Oracle @('snapshot',$repo)
-  Restart-Emit 'agent-seed.json' @{snapshot=$agentBefore;fixtureExeSha256=$agentBinSha;fixtureSourceSha256=$agentSourceSha;compiledSelfTest=$self;fixtureCompilerSha256=(Get-FileHash -LiteralPath $csc -Algorithm SHA256).Hash.ToLowerInvariant();syntheticOnly=$true;productBuild=$false;noRealAccount=$true;noExternalProvider=$true}
+  Restart-Emit 'agent-seed.json' @{snapshot=$agentBefore;fixtureExeSha256=$agentBinSha;fixtureSourceSha256=$agentSourceSha;compiledSelfTest=$self;hostedHomePreflight=$homeProof;fixtureCompilerSha256=(Get-FileHash -LiteralPath $csc -Algorithm SHA256).Hash.ToLowerInvariant();syntheticOnly=$true;productBuild=$false;noRealAccount=$true;noExternalProvider=$true}
 }
 function Agent-RestoreEnv {if($script:agentOldEnv){foreach($n in $script:agentOldEnv.Keys){[Environment]::SetEnvironmentVariable($n,$script:agentOldEnv[$n],'Process')}}}
 Add-Type -TypeDefinition @'

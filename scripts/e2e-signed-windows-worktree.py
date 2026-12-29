@@ -92,9 +92,11 @@ def verify_receipts(out):
         loc=read('wt-'+phase+'-locator.json');act=read('wt-'+phase+'-action.json');owned(loc,b,role);within(loc,'wt-'+phase);need(loc['name']==label and (id is None or loc['id']==id) and act=={'control':loc,'operation':op,'once':True,'noFallback':True},'wrong one-shot native navigation')
     for phase,linked in [('alpha',NAMES[2]),('beta',NAMES[3])]:
         loc=read('wt-'+phase+'-row-locator.json');act=read('wt-'+phase+'-row-action.json');need(act=={**loc,'operation':'InvokePattern','once':True,'noFallback':True} and loc['target']==linked and len(loc['rows'])==2 and {w['linked'] for w in loc['rows']}==set(NAMES[2:]),'same-branch target ambiguous or changed')
+        need(loc['actualGit']==git and loc['registration']==second['registration'] and loc['sourceMappingScope']=='frozen-all-worktrees-entry-to-exact-private-git-row','exact independent row Git/registration mapping absent')
+        shot=loc['pathScreenshot'];need(shot['file']=='wt-'+phase+'-rows.png' and r.png(out/shot['file'])['sha256']==shot['sha256'],'actual row screenshot absent')
         rowids=set();controls=set();allleaves=set()
         for w in loc['rows']:
-            owner,target,_=expected_pair(w['linked']);need(w['owner']==owner and w['branch']==BRANCH and w['kind']=='Linked' and w['ownerCount']==w['branchCount']==w['linkedCount']==1 and type(w['ancestorDepth']) is int and 1<=w['ancestorDepth']<=60 and isinstance(w['pathParts'],list) and norm(''.join(w['pathParts']))==norm(ntpath.join(root,target)) and ((w['pathClass']=='exact-split' and len(w['pathParts'])==2 and norm(w['pathParts'][0])==norm(root) and w['pathParts'][1].replace('/','\\')=='\\'+target) or (w['pathClass']=='exact-full' and len(w['pathParts'])==1)),'wrong exact linked row path/owner')
+            owner,target,_=expected_pair(w['linked']);need(w['owner']==owner and w['branch']==BRANCH and w['kind']=='Linked' and w['ownerCount']==w['branchCount']==w['linkedCount']==1 and type(w['ancestorDepth']) is int and 1<=w['ancestorDepth']<=60 and isinstance(w['pathParts'],list) and w['pathClass'] in ('exact-split','exact-full','native-pattern-exact','source-git-unique'),'wrong exact linked row path/owner')
             owned(w['row'],b,'ControlType.ListItem')
             frame=frames['wt-'+phase+'-open'];l,t,R,B=w['row']['bounds']
             need(all(type(v) in (int,float) and math.isfinite(v) for v in (l,t,R,B)) and frame['left']<=l<frame['right'] and frame['top']<=t<B<=frame['bottom'] and (R<=frame['right'] or (R-l==1072 and 0<R-frame['right']<=128)),'wrong structural row-only right clipping')
@@ -113,9 +115,24 @@ def verify_receipts(out):
                 need(len(set(keys))==len(keys) and rid not in keys and all(x['role']!='ControlType.ListItem' for x in chain[:-1]) and chain[-1]=={k:w['row'][k] for k in ('uiaPid','role','runtimeId')},'native text belongs to different row')
                 inside_visible(c)
             otherowner=NAMES[1] if owner==NAMES[0] else NAMES[0];otherlinked=NAMES[3] if target==NAMES[2] else NAMES[2]
-            need(texts.count(owner)==texts.count(BRANCH)==texts.count('Linked')==1 and otherowner not in texts and not any(otherlinked in text for text in texts),'native row owner/branch/linked ambiguity')
+            need(texts.count(owner)==texts.count(BRANCH)==texts.count('Linked')==1 and not any(text.lower()==otherowner.lower() or otherlinked.lower() in text.lower() for text in texts),'native row owner/branch/linked ambiguity')
             dirs=[x for x in texts if x.replace('/','\\').lower()==root.replace('/','\\').lower()];tails=[x for x in texts if x.replace('/','\\')=='\\'+target];full=[x for x in texts if x.replace('/','\\').lower()==ntpath.join(root,target).lower()]
-            need((w['pathClass']=='exact-split' and dirs+tails==w['pathParts'] and len(dirs)==len(tails)==1 and not full) or (w['pathClass']=='exact-full' and full==w['pathParts'] and len(full)==1 and not dirs and not tails),'raw native row path replay mismatch')
+            patterns=w['patternEvidence'];need(isinstance(patterns,list) and 1<=len(patterns)<=3 and patterns[0]['kind']=='row-name' and len({x['kind'] for x in patterns})==len(patterns),'wrong native row aggregate roster')
+            for x in patterns:
+                need(set(x)=={'kind','length','exact','pathLike'} and x['kind'] in ('row-name','text-pattern','value-pattern') and type(x['length']) is int and 0<=x['length']<=1024 and type(x['exact']) is type(x['pathLike']) is bool and (not x['exact'] or x['pathLike']) and (not x['pathLike'] or x['exact']),'contradictory native aggregate path')
+            m=w['sourceMapping'];need(m=={'owner':owner,'repoPath':git[owner]['root'],'commonDir':git[owner]['common'],'linkedCheckout':git[target]['root'],'branch':BRANCH} and norm(m['linkedCheckout'])==norm(ntpath.join(root,target)) and norm(m['commonDir'])==norm(git[target]['common']),'wrong exact source/Git linked checkout mapping')
+            if w['pathClass']=='exact-split':
+                need(dirs+tails==w['pathParts'] and len(dirs)==len(tails)==1 and not full,'raw native split path mismatch')
+            elif w['pathClass']=='exact-full':
+                need(full==w['pathParts'] and len(full)==1 and not dirs and not tails,'raw native full path mismatch')
+            else:
+                leaf_path_like=any('/' in x or '\\' in x or any(n.lower() in x.lower() for n in NAMES[2:]) or ntpath.basename(root).lower() in x.lower() or '…' in x or '...' in x for x in texts)
+                need(not leaf_path_like and not dirs and not tails and not full,'source mapping cannot ignore exposed/contradictory native path')
+                if w['pathClass']=='native-pattern-exact':
+                    need(any(x['exact'] for x in patterns) and len(w['pathParts'])==1 and norm(w['pathParts'][0])==norm(m['linkedCheckout']),'wrong native aggregate path proof')
+                else:
+                    need(not any(x['exact'] or x['pathLike'] for x in patterns) and w['pathParts']==[],'source mapping cannot claim or ignore native path')
+
             own=w['control']['enabled'];need(type(own) is bool and (not own or w['invokeAvailable'] is True) and (w['linked']!=linked or own),'selected row disabled or missing native Invoke');owned(w['row'],b,'ControlType.ListItem');owned(w['control'],b,'ControlType.Button',own)
             chain=w['buttonAncestorChain'];need(isinstance(chain,list) and len(chain)==w['ancestorDepth'],'missing exact button ancestor chain')
             keys=[]

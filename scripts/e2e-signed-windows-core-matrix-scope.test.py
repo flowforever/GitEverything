@@ -17,7 +17,8 @@ class Tests(unittest.TestCase):
         for bad in (paths[:-1],paths+[paths[0]],paths+["src/product.ts"]):
             with self.assertRaises(ValueError):m.validate_paths(bad)
     def test_exact_failure_only_recovery(self):
-        self.assertEqual(m.PREVIOUS_GROUP,"ac1b8959baabb79b056101d26025bb1e910249f2")
+        self.assertEqual(m.PREVIOUS_GROUP,"9bd33809e4627bb8c410c8f06a96d9363429800f")
+        self.assertEqual(m.V2_GROUP,"ac1b8959baabb79b056101d26025bb1e910249f2")
         self.assertEqual(m.ORIGINAL_GROUP,"78e514b537af82cb138367b7b47f9eb316ecb926")
         m.validate_recovery(m.RECOVERY)
         for bad in (m.RECOVERY[:-1],m.RECOVERY+[m.RECOVERY[0]],m.RECOVERY+["src/product.ts"]):
@@ -33,16 +34,17 @@ class Tests(unittest.TestCase):
         body=(ROOT/"scripts/e2e-packaged-windows-ui.ps1").read_text()
         gate=body.split("python -B scripts/e2e-packaged-external-native-proof.py",1)[0]
         self.assertIn("$env:GE_WIN_MATRIX_SCENARIO -cne $env:GE_SIGNED_NATIVE_UI",gate)
-        self.assertIn("$env:GE_SIGNED_NATIVE_UI -cnotin @('core-worktree-repo','core-mr-review-diff','core-agent-session')",gate)
+        self.assertIn("$env:GE_SIGNED_NATIVE_UI -cnotin @('core-worktree-repo','core-agent-session')",gate)
         stages=body.split("function Restart-WindowRoster",1)[1].split("$desktop=Frame-Record",1)[0]
         for forbidden in ("pre-duplicate","index-staged-owner","duplicate-poll-primary"):
             self.assertNotIn(forbidden,stages)
         for label in ("wt-alpha-open","wt-beta-selected","mr-native-owner","agent-tools","agent-agent-menu","agent-first-send","agent-resume-send","agent-child-0","agent-child-1"):
             self.assertIn("'"+label+"'",stages)
         workflow=(ROOT/".github/workflows/e2e-regression.yml").read_text()
-        self.assertIn("fail-fast: false",workflow);self.assertIn("max-parallel: 3",workflow)
-        self.assertEqual(workflow.count("run: scripts/e2e-packaged-windows-ui.ps1"),3)
+        self.assertIn("fail-fast: false",workflow);self.assertIn("max-parallel: 2",workflow)
+        self.assertEqual(workflow.count("run: scripts/e2e-packaged-windows-ui.ps1"),2)
         self.assertEqual(workflow.count("download-prior windows"),1)
+        self.assertNotIn("scenario: core-mr-review-diff",workflow)
         self.assertNotRegex(workflow,r"tauri build|cargo build|pnpm build|pull_request:|schedule:")
         cleanup=body.split("}elseif($worktreeMode){",1)[1].split("}else{",1)[0]
         for marker in ("$app.SafeHandle","$app.Kill()","Worktree process absence not established","Worktree WebView release not established","Worktree post-uninstall absence not established","unsafe destructive cleanup withheld"):

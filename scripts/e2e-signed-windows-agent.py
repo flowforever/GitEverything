@@ -77,6 +77,7 @@ def validate(d):
     r=lambda n:read(d/("agent-"+n+".json"))
     seed=r("seed");launch=r("launch");final=r("final");cleanup=r("cleanup")
     need(seed["syntheticOnly"] is seed["noRealAccount"] is seed["noExternalProvider"] is True and seed["productBuild"] is False and seed["compiledSelfTest"]=={"scope":"closed-compiled-fixture-only","fixtureSelfTest":True,"noSession":True,"noNetwork":True} and hex64(seed["fixtureExeSha256"]) and hex64(seed["fixtureSourceSha256"]) and hex64(seed["fixtureCompilerSha256"]),"fixture authority not exact")
+    need(seed["hostedHomePreflight"]=={"privateProviderLocationsAbsent":True,"originalUserProfilePreserved":True,"privateForgeConfigEmpty":True,"fileOnlyGit":True},"exact hosted home/config preflight absent")
     need(launch["version"]=="0.15.111" and launch["packageUnchanged"] is True and hex64(launch["sourceAssetSha256"]) and hex64(launch["exeSha256"]),"wrong actual signed launch")
     before=seed["snapshot"];need(before["branch"]=="main" and before["status"]==before["remote"]=="" and before["refs"]=="refs/heads/main "+before["head"] and before["trackedSha256"]==digest(TRACKED),"wrong clean seed")
     pre=r("pre-send");need(pre=={"git":before,"journalCount":0,"cliCount":0,"noAction":True},"actual pre-Send local state absent")

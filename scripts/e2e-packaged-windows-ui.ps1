@@ -1,7 +1,7 @@
 # External UI Automation against exact published signed NSIS install ONLY.
 # Test profile and registry are preflight absent on disposable hosted runner.
 $ErrorActionPreference='Stop'
-if ($env:GITHUB_ACTIONS -cne 'true' -or $env:RUNNER_ENVIRONMENT -cne 'github-hosted' -or $env:RUNNER_OS -cne 'Windows' -or $env:GITHUB_REF -cne 'refs/heads/test/e2e-signed-windows-core-matrix' -or $env:GITHUB_REPOSITORY -cne 'flowforever/GitEverything' -or $env:GITHUB_EVENT_NAME -cne 'workflow_dispatch' -or $env:GE_WIN_MATRIX_SCENARIO -cne $env:GE_SIGNED_NATIVE_UI -or $env:GE_SIGNED_NATIVE_UI -cnotin @('core-worktree-repo','core-mr-review-diff','core-agent-session')) {throw 'Exact hosted grouped signed Windows fixture only'}
+if ($env:GITHUB_ACTIONS -cne 'true' -or $env:RUNNER_ENVIRONMENT -cne 'github-hosted' -or $env:RUNNER_OS -cne 'Windows' -or $env:GITHUB_REF -cne 'refs/heads/test/e2e-signed-windows-core-matrix' -or $env:GITHUB_REPOSITORY -cne 'flowforever/GitEverything' -or $env:GITHUB_EVENT_NAME -cne 'workflow_dispatch' -or $env:GE_WIN_MATRIX_SCENARIO -cne $env:GE_SIGNED_NATIVE_UI -or $env:GE_SIGNED_NATIVE_UI -cnotin @('core-worktree-repo','core-agent-session')) {throw 'Exact hosted grouped signed Windows fixture only'}
 python -B scripts/e2e-packaged-external-native-proof.py windows
 if ($LASTEXITCODE -ne 0) { throw 'Exact signed input proof failed' }
 $out=[IO.Path]::GetFullPath($env:GE_E2E_OUTPUT_DIR)

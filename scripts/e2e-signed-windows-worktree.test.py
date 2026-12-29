@@ -23,8 +23,8 @@ def receipts():
         rows=[]
         for i,n in enumerate(names[2:]):
             row=ctrl('row','ControlType.ListItem',10+i);leaves=[{'control':ctrl(text,'ControlType.Text',100+i*10+j),'ancestorChain':[{k:row[k] for k in ('uiaPid','role','runtimeId')}]} for j,text in enumerate((names[i],w.BRANCH,'Linked',ROOT,'\\'+n))]
-            rows.append({'owner':names[i],'linked':n,'branch':w.BRANCH,'kind':'Linked','ownerCount':1,'branchCount':1,'linkedCount':1,'ancestorDepth':1,'buttonAncestorChain':[{k:row[k] for k in ('uiaPid','role','runtimeId')}],'pathParts':[ROOT,'\\'+n],'pathClass':'exact-split','textLeaves':leaves,'row':row,'rowVisibleIntersection':row['bounds'],'control':ctrl('Open worktree','ControlType.Button',20+i),'invokeAvailable':True})
-        loc={'rows':rows,'target':linked};out['wt-'+phase+'-row-locator.json']=loc;out['wt-'+phase+'-row-action.json']={**loc,'operation':'InvokePattern','once':True,'noFallback':True};out['wt-'+phase+'-selected.json']={'selected':sel(b,linked,'wt-'+phase),'actualGit':git,'linked':linked,'otherSelection':{'id':w.r.ids(ntpath.join(ROOT,names[3] if phase=='alpha' else names[2]),'windows')['tab'],'count':0 if phase=='alpha' else 1,'selected':False,'controls':[] if phase=='alpha' else [{**ctrl('other','ControlType.TabItem',99,w.r.ids(ntpath.join(ROOT,names[2]),'windows')['tab']),'selectionItemIsSelected':False}]},'baselineAdmission':False}
+            rows.append({'owner':names[i],'linked':n,'branch':w.BRANCH,'kind':'Linked','ownerCount':1,'branchCount':1,'linkedCount':1,'ancestorDepth':1,'buttonAncestorChain':[{k:row[k] for k in ('uiaPid','role','runtimeId')}],'pathParts':[ROOT,'\\'+n],'pathClass':'exact-split','patternEvidence':[{'kind':'row-name','length':3,'exact':False,'pathLike':False}],'sourceMapping':{'owner':names[i],'repoPath':git[names[i]]['root'],'commonDir':git[names[i]]['common'],'linkedCheckout':git[n]['root'],'branch':w.BRANCH},'textLeaves':leaves,'row':row,'rowVisibleIntersection':row['bounds'],'control':ctrl('Open worktree','ControlType.Button',20+i),'invokeAvailable':True})
+        loc={'rows':rows,'target':linked,'actualGit':git,'registration':reg(names[:2]),'pathScreenshot':{'file':'wt-'+phase+'-rows.png','sha256':'d'*64},'sourceMappingScope':'frozen-all-worktrees-entry-to-exact-private-git-row'};out['wt-'+phase+'-row-locator.json']=loc;out['wt-'+phase+'-row-action.json']={**loc,'operation':'InvokePattern','once':True,'noFallback':True};out['wt-'+phase+'-selected.json']={'selected':sel(b,linked,'wt-'+phase),'actualGit':git,'linked':linked,'otherSelection':{'id':w.r.ids(ntpath.join(ROOT,names[3] if phase=='alpha' else names[2]),'windows')['tab'],'count':0 if phase=='alpha' else 1,'selected':False,'controls':[] if phase=='alpha' else [{**ctrl('other','ControlType.TabItem',99,w.r.ids(ntpath.join(ROOT,names[2]),'windows')['tab']),'selectionItemIsSelected':False}]},'baselineAdmission':False}
     desk={'left':0,'top':0,'right':1024,'bottom':768}
     before={'left':23,'top':16,'right':1001,'bottom':697};after={'left':9,'top':2,'right':1015,'bottom':714}
     work={'left':0,'top':0,'right':1024,'bottom':730}
@@ -41,7 +41,8 @@ class Tests(unittest.TestCase):
     def test_path_projection_is_categorical_only(self):
         src=P(__file__).with_name("e2e-signed-windows-worktree.ps1").read_text()
         body=src.split("function WT-PathProjection",1)[1].split("function WT-Rows",1)[0]
-        self.assertIn("containsFixtureBasename",body);self.assertIn("ellipsis",body)
+        self.assertIn("containsFixtureBasename",body);self.assertIn("containsEitherLinkedName",body);self.assertIn("ellipsis",body)
+        self.assertIn("[Windows.Automation.ValuePattern]::Pattern",body);self.assertNotIn("LegacyIAccessiblePattern",body);self.assertIn("$value.IndexOf($otherOwner,[StringComparison]::OrdinalIgnoreCase)",body)
         self.assertNotIn("InvokePattern",body);self.assertNotIn("SetCursorPos",body);self.assertNotIn("name=$leaf",body)
         self.assertIn("pathProjection=(WT-PathProjection $text $pair[1])",src)
         self.assertIn("($split -or $joined)",src)
@@ -65,6 +66,15 @@ class Tests(unittest.TestCase):
                     else:
                         with self.assertRaises(ValueError):w.verify_receipts(path)
         base,roster=receipts();check(base,roster,True)
+        hybrid=copy.deepcopy(base)
+        for phase in ("alpha","beta"):
+            for row in hybrid['wt-'+phase+'-row-locator.json']['rows']:
+                row['pathClass']='source-git-unique';row['pathParts']=[];row['textLeaves']=row['textLeaves'][:3]
+        check(hybrid,roster,True)
+        for change in (lambda r:r['patternEvidence'][0].update(pathLike=True),lambda r:r['sourceMapping'].update(linkedCheckout="C:/foreign"),lambda r:r['textLeaves'][0]['control'].update(name="C:/contradiction"),lambda r:r['textLeaves'][-1]['control'].update(name="fixturelinkedbeta"),lambda r:r.update(pathParts=["C:/guessed"])):
+            data=copy.deepcopy(hybrid);change(data['wt-alpha-row-locator.json']['rows'][0]);check(data,roster,False)
+        native=copy.deepcopy(hybrid);row=native['wt-alpha-row-locator.json']['rows'][0];row['pathClass']='native-pattern-exact';row['pathParts']=[row['sourceMapping']['linkedCheckout']];row['patternEvidence'][0].update(exact=True,pathLike=True);check(native,roster,True)
+
         for key,mutate in [('wt-alpha-row-action.json',lambda x:x.update(target=w.NAMES[3])),('wt-alpha-row-locator.json',lambda x:x['rows'][0].update(pathParts=[ROOT,'\\'+w.NAMES[3]])),('wt-alpha-selected.json',lambda x:x['selected'].update(id=w.r.ids(ntpath.join(ROOT,w.NAMES[3]),'windows')['tab'])),('wt-beta-selected.json',lambda x:x['otherSelection'].update(selected=True)),('wt-beta-selected.json',lambda x:x['otherSelection']['controls'][0].update(selectionItemIsSelected=True)),('wt-alpha-row-locator.json',lambda x:x['rows'][0]['textLeaves'][0]['control'].update(uiaPid=999)),('wt-beta-row-action.json',lambda x:x.update(once=False)),('wt-exit.json',lambda x:x['exit'].update(forcedTermination=True)),('wt-cleanup.json',lambda x:x.update(profileRemoved=False))]:
             data=copy.deepcopy(base);mutate(data[key]);check(data,roster,False)
         for mutate in (lambda row:row['textLeaves'][0]['control'].update(uiaPid=999),lambda row:row['textLeaves'][0]['ancestorChain'][-1].update(runtimeId=[999]),lambda row:row['textLeaves'][0]['control'].update(name=w.NAMES[1]),lambda row:row['textLeaves'][-1]['control'].update(name='\\'+w.NAMES[3]),lambda row:row['textLeaves'][1]['control'].update(runtimeId=row['textLeaves'][0]['control']['runtimeId'])):
@@ -123,9 +133,9 @@ class Tests(unittest.TestCase):
         self.assertIn('AddSeconds(30)',rows);self.assertIn('lastRejected=$script:wtLastReject',rows)
         self.assertIn('if(!$invalid -and $rows.Count -eq 2',rows)
         self.assertNotRegex(rows,r'\.Invoke\(\)|\.Select\(\)|SendKeys|Click')
-        self.assertLess(opened.index('$a=WT-Rows;$b=WT-Rows'),opened.index(').Invoke()'))
+        self.assertLess(opened.index('$a=WT-Rows $beforeGit $registration'),opened.index(').Invoke()'))
         self.assertLess(opened.index('Exact pair of same-branch rows changed before activation'),opened.index(').Invoke()'))
         self.assertEqual(opened.count(').Invoke()'),1)
     def test_exact_separate_workflow(self):
-        t=(HERE.parent/'.github/workflows/e2e-regression.yml').read_text();self.assertEqual(t.count('- {scenario:'),3);self.assertIn('scenario: core-worktree-repo',t);self.assertIn('test/e2e-signed-windows-core-matrix',t);self.assertNotRegex(t,r'cargo build|pnpm build|tauri build|pull_request:|schedule:');self.assertEqual(t.count('download-prior'),1)
+        t=(HERE.parent/'.github/workflows/e2e-regression.yml').read_text();self.assertEqual(t.count('- {scenario:'),2);self.assertIn('scenario: core-worktree-repo',t);self.assertIn('test/e2e-signed-windows-core-matrix',t);self.assertNotRegex(t,r'cargo build|pnpm build|tauri build|pull_request:|schedule:');self.assertEqual(t.count('download-prior'),1)
 if __name__=='__main__':unittest.main()

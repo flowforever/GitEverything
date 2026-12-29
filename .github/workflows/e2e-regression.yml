@@ -18,7 +18,7 @@ concurrency:
 jobs:
   signed-pilot-scope:
     if: github.repository == 'flowforever/GitEverything' && github.repository_id == '1460836179' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/test/e2e-signed-windows-core-matrix' && inputs.profile == 'daily'
-    name: NON-ADMISSION exact signed Windows three-scenario matrix scope
+    name: NON-ADMISSION exact signed Windows two-scenario failed-only matrix scope
     runs-on: ubuntu-24.04
     timeout-minutes: 8
     steps:
@@ -47,11 +47,10 @@ jobs:
     needs: [signed-pilot-scope]
     strategy:
       fail-fast: false
-      max-parallel: 3
+      max-parallel: 2
       matrix:
         include:
           - {scenario: core-worktree-repo, runner: windows-2025}
-          - {scenario: core-mr-review-diff, runner: windows-2025}
           - {scenario: core-agent-session, runner: windows-2025}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 35
@@ -86,26 +85,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python -B scripts/e2e-packaged-pilot-artifacts.py download-prior windows
-      - name: Pinned genuine Windows glab archive only
-        if: matrix.scenario == 'core-mr-review-diff'
-        shell: pwsh
-        run: |
-          $zip=Join-Path $env:RUNNER_TEMP 'ge-win-mr-glab-1.105.0.zip'
-          if (Test-Path -LiteralPath $zip) {throw 'Existing CLI ZIP refused'}
-          & curl.exe --proto '=https' --max-time 120 --max-filesize 30000000 -fsSL 'https://gitlab.com/api/v4/projects/gitlab-org%2Fcli/packages/generic/glab/1%2E105%2E0/glab_1.105.0_windows_amd64%2Ezip' -o $zip
-          if ($LASTEXITCODE -ne 0 -or (Get-Item -LiteralPath $zip).Length -ne 18218415 -or (Get-FileHash -Algorithm SHA256 -LiteralPath $zip).Hash.ToLowerInvariant() -cne '0f2df88d582f697d748f85e382ad378e3c6bfe28e7e45151eb333776132919f1') {throw 'Official exact glab ZIP mismatch'}
-          "GE_SIGNED_MR_GLAB_ZIP=$zip" >> $env:GITHUB_ENV
       - name: Actual released Windows native linked Worktree exact identity
         if: matrix.scenario == 'core-worktree-repo'
         shell: pwsh
         env:
           GE_SIGNED_NATIVE_UI: core-worktree-repo
-        run: scripts/e2e-packaged-windows-ui.ps1
-      - name: Actual released Windows native private synthetic Forge MR Diff Review
-        if: matrix.scenario == 'core-mr-review-diff'
-        shell: pwsh
-        env:
-          GE_SIGNED_NATIVE_UI: core-mr-review-diff
         run: scripts/e2e-packaged-windows-ui.ps1
       - name: Actual released Windows native synthetic Agent session lifecycle
         if: matrix.scenario == 'core-agent-session'
