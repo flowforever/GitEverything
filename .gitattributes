@@ -1,3 +1,6 @@
 # Vendored agent tooling — exclude from GitHub language stats and collapse in diffs
 .agents/** linguist-vendored
 .claude/** linguist-vendored
+
+# Synthetic Pi RPC JSONL fixtures are byte-pinned, including LF.
+src-tauri/src/extensions/broker/harness_selection/pi_synthetic_wire/*.jsonl -text

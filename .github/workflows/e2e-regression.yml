@@ -422,7 +422,12 @@ jobs:
           PROFILE: ${{ inputs.profile }}
         run: |
           set -euo pipefail
-          if test "$(git show -s --format=%P HEAD)" = 84380056c2e35a06d44254ae55e4af8fa7fb2d58; then
+          if test "$(git show -s --format=%P HEAD)" = c957a52a7141a01eb0343674b5a21366d7e08c7c; then
+            node scripts/plugin-pi-native-receipt-scope.mjs
+            node --test scripts/plugin-pi-native-receipt-scope.test.mjs
+            echo "scope=pi-native-receipt-parity" >> "$GITHUB_OUTPUT"
+            echo 'Private native Pi receipt projection of hand-authored synthetic wire; no fresh Pi execution, production authority or E2E admission.' >> "$GITHUB_STEP_SUMMARY"
+          elif test "$(git show -s --format=%P HEAD)" = 84380056c2e35a06d44254ae55e4af8fa7fb2d58; then
             node scripts/plugin-release-trust-scope.mjs
             node --test scripts/plugin-release-trust-scope.test.mjs
             echo "scope=installed-release-trust" >> "$GITHUB_OUTPUT"
@@ -448,7 +453,7 @@ jobs:
           fi
           echo "sha=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
           echo "tree=$(git rev-parse HEAD^{tree})" >> "$GITHUB_OUTPUT"
-          if test "$(git show -s --format=%P HEAD)" != bb34adda4301039d42ea555cc0cdc77016af188b && test "$(git show -s --format=%P HEAD)" != b39471af0fcdc65d8d2725fbbbd23e10eeca45ba && test "$(git show -s --format=%P HEAD)" != 84380056c2e35a06d44254ae55e4af8fa7fb2d58; then
+          if test "$(git show -s --format=%P HEAD)" != bb34adda4301039d42ea555cc0cdc77016af188b && test "$(git show -s --format=%P HEAD)" != b39471af0fcdc65d8d2725fbbbd23e10eeca45ba && test "$(git show -s --format=%P HEAD)" != 84380056c2e35a06d44254ae55e4af8fa7fb2d58 && test "$(git show -s --format=%P HEAD)" != c957a52a7141a01eb0343674b5a21366d7e08c7c; then
             echo 'Only reviewed signed inactive enrollment, Pi metadata-only observation and directly impacted regressions; no app bundle, provider, installed Worker launch or formal E2E admission.' >> "$GITHUB_STEP_SUMMARY"
           fi
 
@@ -4368,7 +4373,7 @@ jobs:
 
   plugin-platform-forward-result:
     needs: [plugin-platform-compile-gate, plugin-platform-forward-frontend, plugin-platform-forward-native, plugin-platform-forward-worker-activation, plugin-platform-forward-curated-frontend, plugin-platform-forward-curated-native, plugin-platform-forward-curated-profile, plugin-platform-forward-harness-descriptor-frontend, plugin-platform-forward-harness-descriptor-native, plugin-platform-forward-harness-descriptor-fixture, plugin-platform-forward-external-trust-sdk, plugin-platform-forward-external-trust-native, plugin-platform-forward-companion-peer, plugin-platform-forward-native-companion-sealed-build, plugin-platform-forward-native-companion-fixture, plugin-platform-forward-native-companion-python-repair, plugin-platform-forward-companion-context-dossier-frontend, plugin-platform-forward-companion-context-dossier-native, plugin-platform-forward-next-surface-frontend-sdk, plugin-platform-forward-research-jira-frontend, plugin-platform-forward-desktop-mywork-frontend, plugin-platform-forward-appearance-forge-companion-frontend, plugin-platform-forward-declarative-lifecycle-frontend, plugin-platform-forward-declarative-lifecycle-native, plugin-platform-forward-declarative-provenance-frontend, plugin-platform-forward-dashboard-palette-frontend, plugin-platform-forward-mywork-dashboard-frontend-sdk, plugin-platform-forward-mywork-dashboard-native, plugin-platform-forward-structured-worker-python-frontend-sdk, plugin-platform-forward-structured-worker-python-native, plugin-platform-forward-rust-confined-worker, plugin-platform-forward-dynamic-worktree-adapters-frontend-sdk, plugin-platform-forward-dynamic-worktree-adapters-native, plugin-platform-forward-worktree-reference-producer, plugin-platform-forward-worktree-reference-consumer, plugin-platform-forward-pi-official, plugin-platform-forward-invocation-context-update-frontend, plugin-platform-forward-invocation-context-update-native, plugin-platform-forward-sealed-image-native, plugin-platform-forward-pi-lifecycle, plugin-platform-forward-pidfd-native, plugin-platform-forward-lifecycle-ledger-reference, plugin-platform-forward-status-worker-budget-frontend, plugin-platform-forward-worker-component-budget, plugin-platform-forward-pi-preview-worker-generation-frontend, plugin-platform-forward-pi-preview-worker-generation-native, plugin-platform-forward-signed-enrollment-pi-observation-frontend, plugin-platform-forward-signed-enrollment-pi-observation]
-    if: always() && github.ref == 'refs/heads/test/plugin-platform-v1.1-compile' && needs.plugin-platform-compile-gate.outputs.validation_scope != 'opencode-sdk-observation' && needs.plugin-platform-compile-gate.outputs.validation_scope != 'theme-sdk-resources' && needs.plugin-platform-compile-gate.outputs.validation_scope != 'operation-consent-contract' && needs.plugin-platform-compile-gate.outputs.validation_scope != 'installed-release-trust'
+    if: always() && github.ref == 'refs/heads/test/plugin-platform-v1.1-compile' && needs.plugin-platform-compile-gate.outputs.validation_scope != 'opencode-sdk-observation' && needs.plugin-platform-compile-gate.outputs.validation_scope != 'theme-sdk-resources' && needs.plugin-platform-compile-gate.outputs.validation_scope != 'operation-consent-contract' && needs.plugin-platform-compile-gate.outputs.validation_scope != 'installed-release-trust' && needs.plugin-platform-compile-gate.outputs.validation_scope != 'pi-native-receipt-parity'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -5321,3 +5326,231 @@ jobs:
           test "$OLD_54" = skipped
           test "$OLD_55" = skipped
           echo 'Exact synthetic private release trust contract passed; production root and native owner issuer remain unavailable; no Worker/provider/app launch or E2E admission.' >> "$GITHUB_STEP_SUMMARY"
+
+  plugin-platform-forward-pi-native-receipt:
+    needs: plugin-platform-compile-gate
+    if: needs.plugin-platform-compile-gate.outputs.validation_scope == 'pi-native-receipt-parity'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-24.04, platform: linux}
+          - {os: windows-2025, platform: windows}
+          - {os: macos-26-intel, platform: macos-intel}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    env:
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_INCREMENTAL: '0'
+      CARGO_TERM_COLOR: never
+      GITDESKTOP_REFACTOR_PREVIEW: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ needs.plugin-platform-compile-gate.outputs.source_sha }}
+      - name: Verify exact scope and install pinned Rust
+        shell: bash
+        env:
+          EXPECTED_SHA: ${{ needs.plugin-platform-compile-gate.outputs.source_sha }}
+          EXPECTED_TREE: ${{ needs.plugin-platform-compile-gate.outputs.source_tree }}
+          PROFILE: ${{ inputs.profile }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          test "$(git rev-parse HEAD^{tree})" = "$EXPECTED_TREE"
+          proof="$RUNNER_TEMP/plugin-pi-native-receipt-proof"
+          mkdir -p "$proof"
+          printf '%s\n%s\n' "$EXPECTED_SHA" "$EXPECTED_TREE" > "$proof/source.txt"
+          node scripts/plugin-pi-native-receipt-scope.mjs > "$proof/source-scope.json"
+          rustup toolchain install 1.98.0 --profile minimal
+          rustc +1.98.0 -vV | tee "$proof/rust-version.txt"
+          cargo +1.98.0 --version
+      - name: Existing private retry native Rust dependency cache
+        uses: Swatinem/rust-cache@v2
+        env:
+          RUSTUP_TOOLCHAIN: '1.98.0'
+        with:
+          workspaces: './src-tauri -> target'
+          shared-key: plugin-platform-compile-retry-native-v1
+          key: ${{ matrix.platform }}
+          cache-targets: true
+          cache-bin: false
+      - name: Linux WebKit native library dependencies (no app bundle)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev build-essential libssl-dev file libgles2
+      - name: Single locked native libtest exact private Pi native receipt projection and direct regressions only
+        shell: bash
+        env:
+          PLATFORM: ${{ matrix.platform }}
+          PROFILE: ${{ inputs.profile }}
+        run: |
+          set -euo pipefail
+          test -z "${GE_NATIVE_HARNESS_SYNTHETIC_CHILD+x}"
+          test -z "${GE_INTERNAL_CONFINEMENT_FIXTURE_MODE+x}"
+          test -z "${GE_INTERNAL_CONFINEMENT_PROBE_CHILD+x}"
+          test -z "${GE_INTERNAL_PIDFD_FIXED_CHILD+x}"
+          test -z "${TAURI_CONFIG+x}"
+          test "$GITDESKTOP_REFACTOR_PREVIEW" = 1
+          mkdir -p dist
+          printf '<!doctype html><title>Pi private native synthetic receipt tests only</title>\n' > dist/index.html
+          proof="$RUNNER_TEMP/plugin-pi-native-receipt-proof"
+          node --input-type=module -e 'import {nativeRoster} from "./scripts/plugin-pi-native-receipt-scope.mjs"; console.log(nativeRoster(process.argv[1]).join("\n"));' "$PLATFORM" | tr -d '\r' > "$proof/expected-tests.txt"
+          tests=()
+          while IFS= read -r name; do tests+=("$name"); done < "$proof/expected-tests.txt"
+          case "$PLATFORM" in
+            linux|windows|macos-intel) test "${#tests[@]}" -eq 8 ;;
+            *) exit 1 ;;
+          esac
+          cargo +1.98.0 test --locked --manifest-path src-tauri/Cargo.toml --lib --jobs 2 -- --exact --test-threads=1 "${tests[@]}" 2>&1 | tee "$proof/native-tests.log"
+          node --input-type=module -e 'import {readFileSync} from "node:fs"; import {validateNative} from "./scripts/plugin-pi-native-receipt-scope.mjs"; console.log(JSON.stringify(validateNative(process.argv[1],readFileSync(process.argv[2],"utf8"))));' "$PLATFORM" "$proof/native-tests.log" > "$proof/receipt.json"
+          node scripts/plugin-pi-native-receipt-scope.mjs > "$proof/source-scope-after.json"
+          cmp "$proof/source-scope.json" "$proof/source-scope-after.json"
+          git diff --exit-code -- src-tauri/Cargo.lock
+          (cd "$proof" && sha256sum *.log source.txt source-scope.json source-scope-after.json receipt.json rust-version.txt expected-tests.txt > SHA256SUMS)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: plugin-pi-native-receipt-${{ matrix.platform }}-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/plugin-pi-native-receipt-proof/
+          if-no-files-found: error
+          retention-days: 14
+
+  plugin-platform-forward-pi-native-receipt-result:
+    needs: [plugin-platform-compile-gate, plugin-platform-forward-frontend, plugin-platform-forward-native, plugin-platform-forward-worker-activation, plugin-platform-forward-curated-frontend, plugin-platform-forward-curated-native, plugin-platform-forward-curated-profile, plugin-platform-forward-harness-descriptor-frontend, plugin-platform-forward-harness-descriptor-native, plugin-platform-forward-harness-descriptor-fixture, plugin-platform-forward-external-trust-sdk, plugin-platform-forward-external-trust-native, plugin-platform-forward-companion-peer, plugin-platform-forward-native-companion-sealed-build, plugin-platform-forward-native-companion-fixture, plugin-platform-forward-native-companion-python-repair, plugin-platform-forward-companion-context-dossier-frontend, plugin-platform-forward-companion-context-dossier-native, plugin-platform-forward-next-surface-frontend-sdk, plugin-platform-forward-research-jira-frontend, plugin-platform-forward-desktop-mywork-frontend, plugin-platform-forward-appearance-forge-companion-frontend, plugin-platform-forward-declarative-lifecycle-frontend, plugin-platform-forward-declarative-lifecycle-native, plugin-platform-forward-declarative-provenance-frontend, plugin-platform-forward-dashboard-palette-frontend, plugin-platform-forward-mywork-dashboard-frontend-sdk, plugin-platform-forward-mywork-dashboard-native, plugin-platform-forward-structured-worker-python-frontend-sdk, plugin-platform-forward-structured-worker-python-native, plugin-platform-forward-rust-confined-worker, plugin-platform-forward-dynamic-worktree-adapters-frontend-sdk, plugin-platform-forward-dynamic-worktree-adapters-native, plugin-platform-forward-worktree-reference-producer, plugin-platform-forward-worktree-reference-consumer, plugin-platform-forward-pi-official, plugin-platform-forward-invocation-context-update-frontend, plugin-platform-forward-invocation-context-update-native, plugin-platform-forward-sealed-image-native, plugin-platform-forward-pi-lifecycle, plugin-platform-forward-pidfd-native, plugin-platform-forward-lifecycle-ledger-reference, plugin-platform-forward-status-worker-budget-frontend, plugin-platform-forward-worker-component-budget, plugin-platform-forward-pi-preview-worker-generation-frontend, plugin-platform-forward-pi-preview-worker-generation-native, plugin-platform-forward-signed-enrollment-pi-observation-frontend, plugin-platform-forward-signed-enrollment-pi-observation, plugin-platform-forward-opencode-sdk-observation-frontend, plugin-platform-forward-opencode-sdk-observation, plugin-platform-forward-result, plugin-platform-forward-opencode-sdk-observation-result, plugin-platform-forward-theme-sdk-frontend, plugin-platform-forward-theme-sdk, plugin-platform-forward-theme-sdk-result, plugin-platform-forward-operation-consent, plugin-platform-forward-operation-consent-result, plugin-platform-forward-release-trust, plugin-platform-forward-release-trust-result, plugin-platform-forward-pi-native-receipt]
+    if: always() && github.ref == 'refs/heads/test/plugin-platform-v1.1-compile' && needs.plugin-platform-compile-gate.outputs.validation_scope == 'pi-native-receipt-parity'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require only exact private Pi native receipt lanes
+        shell: bash
+        env:
+          GATE: ${{ needs.plugin-platform-compile-gate.result }}
+          SCOPE: ${{ needs.plugin-platform-compile-gate.outputs.validation_scope }}
+          PI_RECEIPT_NATIVE: ${{ needs.plugin-platform-forward-pi-native-receipt.result }}
+          OLD_00: ${{ needs.plugin-platform-forward-frontend.result }}
+          OLD_01: ${{ needs.plugin-platform-forward-native.result }}
+          OLD_02: ${{ needs.plugin-platform-forward-worker-activation.result }}
+          OLD_03: ${{ needs.plugin-platform-forward-curated-frontend.result }}
+          OLD_04: ${{ needs.plugin-platform-forward-curated-native.result }}
+          OLD_05: ${{ needs.plugin-platform-forward-curated-profile.result }}
+          OLD_06: ${{ needs.plugin-platform-forward-harness-descriptor-frontend.result }}
+          OLD_07: ${{ needs.plugin-platform-forward-harness-descriptor-native.result }}
+          OLD_08: ${{ needs.plugin-platform-forward-harness-descriptor-fixture.result }}
+          OLD_09: ${{ needs.plugin-platform-forward-external-trust-sdk.result }}
+          OLD_10: ${{ needs.plugin-platform-forward-external-trust-native.result }}
+          OLD_11: ${{ needs.plugin-platform-forward-companion-peer.result }}
+          OLD_12: ${{ needs.plugin-platform-forward-native-companion-sealed-build.result }}
+          OLD_13: ${{ needs.plugin-platform-forward-native-companion-fixture.result }}
+          OLD_14: ${{ needs.plugin-platform-forward-native-companion-python-repair.result }}
+          OLD_15: ${{ needs.plugin-platform-forward-companion-context-dossier-frontend.result }}
+          OLD_16: ${{ needs.plugin-platform-forward-companion-context-dossier-native.result }}
+          OLD_17: ${{ needs.plugin-platform-forward-next-surface-frontend-sdk.result }}
+          OLD_18: ${{ needs.plugin-platform-forward-research-jira-frontend.result }}
+          OLD_19: ${{ needs.plugin-platform-forward-desktop-mywork-frontend.result }}
+          OLD_20: ${{ needs.plugin-platform-forward-appearance-forge-companion-frontend.result }}
+          OLD_21: ${{ needs.plugin-platform-forward-declarative-lifecycle-frontend.result }}
+          OLD_22: ${{ needs.plugin-platform-forward-declarative-lifecycle-native.result }}
+          OLD_23: ${{ needs.plugin-platform-forward-declarative-provenance-frontend.result }}
+          OLD_24: ${{ needs.plugin-platform-forward-dashboard-palette-frontend.result }}
+          OLD_25: ${{ needs.plugin-platform-forward-mywork-dashboard-frontend-sdk.result }}
+          OLD_26: ${{ needs.plugin-platform-forward-mywork-dashboard-native.result }}
+          OLD_27: ${{ needs.plugin-platform-forward-structured-worker-python-frontend-sdk.result }}
+          OLD_28: ${{ needs.plugin-platform-forward-structured-worker-python-native.result }}
+          OLD_29: ${{ needs.plugin-platform-forward-rust-confined-worker.result }}
+          OLD_30: ${{ needs.plugin-platform-forward-dynamic-worktree-adapters-frontend-sdk.result }}
+          OLD_31: ${{ needs.plugin-platform-forward-dynamic-worktree-adapters-native.result }}
+          OLD_32: ${{ needs.plugin-platform-forward-worktree-reference-producer.result }}
+          OLD_33: ${{ needs.plugin-platform-forward-worktree-reference-consumer.result }}
+          OLD_34: ${{ needs.plugin-platform-forward-pi-official.result }}
+          OLD_35: ${{ needs.plugin-platform-forward-invocation-context-update-frontend.result }}
+          OLD_36: ${{ needs.plugin-platform-forward-invocation-context-update-native.result }}
+          OLD_37: ${{ needs.plugin-platform-forward-sealed-image-native.result }}
+          OLD_38: ${{ needs.plugin-platform-forward-pi-lifecycle.result }}
+          OLD_39: ${{ needs.plugin-platform-forward-pidfd-native.result }}
+          OLD_40: ${{ needs.plugin-platform-forward-lifecycle-ledger-reference.result }}
+          OLD_41: ${{ needs.plugin-platform-forward-status-worker-budget-frontend.result }}
+          OLD_42: ${{ needs.plugin-platform-forward-worker-component-budget.result }}
+          OLD_43: ${{ needs.plugin-platform-forward-pi-preview-worker-generation-frontend.result }}
+          OLD_44: ${{ needs.plugin-platform-forward-pi-preview-worker-generation-native.result }}
+          OLD_45: ${{ needs.plugin-platform-forward-signed-enrollment-pi-observation-frontend.result }}
+          OLD_46: ${{ needs.plugin-platform-forward-signed-enrollment-pi-observation.result }}
+          OLD_47: ${{ needs.plugin-platform-forward-opencode-sdk-observation-frontend.result }}
+          OLD_48: ${{ needs.plugin-platform-forward-opencode-sdk-observation.result }}
+          OLD_49: ${{ needs.plugin-platform-forward-result.result }}
+          OLD_50: ${{ needs.plugin-platform-forward-opencode-sdk-observation-result.result }}
+          OLD_51: ${{ needs.plugin-platform-forward-theme-sdk-frontend.result }}
+          OLD_52: ${{ needs.plugin-platform-forward-theme-sdk.result }}
+          OLD_53: ${{ needs.plugin-platform-forward-theme-sdk-result.result }}
+          OLD_54: ${{ needs.plugin-platform-forward-operation-consent.result }}
+          OLD_55: ${{ needs.plugin-platform-forward-operation-consent-result.result }}
+          OLD_56: ${{ needs.plugin-platform-forward-release-trust.result }}
+          OLD_57: ${{ needs.plugin-platform-forward-release-trust-result.result }}
+        run: |
+          set -euo pipefail
+          test "$GATE" = success
+          test "$SCOPE" = pi-native-receipt-parity
+          test "$PI_RECEIPT_NATIVE" = success
+          test "$OLD_00" = skipped
+          test "$OLD_01" = skipped
+          test "$OLD_02" = skipped
+          test "$OLD_03" = skipped
+          test "$OLD_04" = skipped
+          test "$OLD_05" = skipped
+          test "$OLD_06" = skipped
+          test "$OLD_07" = skipped
+          test "$OLD_08" = skipped
+          test "$OLD_09" = skipped
+          test "$OLD_10" = skipped
+          test "$OLD_11" = skipped
+          test "$OLD_12" = skipped
+          test "$OLD_13" = skipped
+          test "$OLD_14" = skipped
+          test "$OLD_15" = skipped
+          test "$OLD_16" = skipped
+          test "$OLD_17" = skipped
+          test "$OLD_18" = skipped
+          test "$OLD_19" = skipped
+          test "$OLD_20" = skipped
+          test "$OLD_21" = skipped
+          test "$OLD_22" = skipped
+          test "$OLD_23" = skipped
+          test "$OLD_24" = skipped
+          test "$OLD_25" = skipped
+          test "$OLD_26" = skipped
+          test "$OLD_27" = skipped
+          test "$OLD_28" = skipped
+          test "$OLD_29" = skipped
+          test "$OLD_30" = skipped
+          test "$OLD_31" = skipped
+          test "$OLD_32" = skipped
+          test "$OLD_33" = skipped
+          test "$OLD_34" = skipped
+          test "$OLD_35" = skipped
+          test "$OLD_36" = skipped
+          test "$OLD_37" = skipped
+          test "$OLD_38" = skipped
+          test "$OLD_39" = skipped
+          test "$OLD_40" = skipped
+          test "$OLD_41" = skipped
+          test "$OLD_42" = skipped
+          test "$OLD_43" = skipped
+          test "$OLD_44" = skipped
+          test "$OLD_45" = skipped
+          test "$OLD_46" = skipped
+          test "$OLD_47" = skipped
+          test "$OLD_48" = skipped
+          test "$OLD_49" = skipped
+          test "$OLD_50" = skipped
+          test "$OLD_51" = skipped
+          test "$OLD_52" = skipped
+          test "$OLD_53" = skipped
+          test "$OLD_54" = skipped
+          test "$OLD_55" = skipped
+          test "$OLD_56" = skipped
+          test "$OLD_57" = skipped
+          echo 'Exact private native Pi receipt projection passed; hand-authored synthetic input only, no fresh Pi/provider/Worker/app launch, production authority or E2E admission.' >> "$GITHUB_STEP_SUMMARY"
