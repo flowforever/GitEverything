@@ -829,5 +829,5 @@ try {
   }else{throw 'Unknown exact grouped cleanup scenario'}
 }
 # Exact diagnostic-only route: no case or business evidence can be admitted.
-if(!$restartSuccess -or $checks.Count -ne 0 -or (Test-Path -LiteralPath $root) -or (Test-Path -LiteralPath $profile) -or (Test-Path -LiteralPath $binary) -or (Get-Process -Name gitdesktop-flowforever -ErrorAction SilentlyContinue) -or @($verbs|Where-Object {Test-Path -LiteralPath $_}).Count -ne 0){throw 'Diagnostic lifecycle and cleanup not established'}
+if(!$restartSuccess -or ($agentMode -and $script:agentForcedCleanup) -or $checks.Count -ne 0 -or (Test-Path -LiteralPath $root) -or (Test-Path -LiteralPath $profile) -or (Test-Path -LiteralPath $binary) -or (Get-Process -Name gitdesktop-flowforever -ErrorAction SilentlyContinue) -or @($verbs|Where-Object {Test-Path -LiteralPath $_}).Count -ne 0){throw 'Diagnostic lifecycle and cleanup not established'}
 Write-Report 'diagnostic-complete'

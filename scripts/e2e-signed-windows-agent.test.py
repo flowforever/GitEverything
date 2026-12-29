@@ -80,6 +80,7 @@ class Tests(unittest.TestCase):
     self.assertNotIn("Agent-Action 'Agent'",run)
     main=(p/"e2e-packaged-windows-ui.ps1").read_text()
     self.assertIn("Write-Report 'diagnostic-complete'",main)
+    self.assertIn("if(!$restartSuccess -or ($agentMode -and $script:agentForcedCleanup) -or $checks.Count -ne 0",main)
     self.assertNotIn("signed-agent-session-proof.json",main)
     self.assertIn("Observe-DiagnosticUninstall",main)
 if __name__=="__main__":unittest.main()
