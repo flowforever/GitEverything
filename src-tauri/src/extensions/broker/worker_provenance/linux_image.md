@@ -168,3 +168,69 @@ retires a held candidate after source mutation. It never executes the fixture.
 Actual installed worker launch, production signer, trusted dependency closure,
 process tree confinement, durable reaper ownership, reviewed typed invocation
 wire identity/registry checks and publication still remain required.
+
+## Process-lifetime exact cleanup registry (private, no launch issuer)
+
+The new native Linux process-lifetime owner is separate from a window,
+renderer or operation handle. A trusted future launch path starts the
+scheduler before child creation, reserves an affine slot (bounded 64),
+and transfers the existing exact owned pidfd + private Exchange into
+that slot before sending any request. A reserved slot cannot disappear
+while launch is in progress. Closing admission during child creation
+still accepts the affine handoff and cancels it; no rejected-child drop.
+Dropping an unadopted reservation is legal only if no child was created.
+A trusted atomic launcher must transfer ownership immediately without
+unwinding/allocating or yielding an unowned intermediate process. This
+prototype cannot enforce that across a launcher that does not yet exist.
+
+An adopted exchange begins **held, no socket IO**. While held, the native
+scheduler performs only exact pidfd lifecycle observation and deadline
+enforcement; a vanished/terminated child is not a successful response.
+A separate single-use private arm transition enables the existing bounded
+Exchange. It must be called only after actual native consent, current
+target/registry/lease, installed provenance, and the real pre-input OS
+containment receipt are checked. No new authority issuer, executable
+path, arbitrary process/PID/fd adoption, public IPC, privilege change,
+shell, Docker or sudo. No provider or user credentials are used.
+
+The scheduler's own Arc holds the exact private owners. Ticket cancellation
+or Drop clears buffered response, requests exact owned pidfd cancellation,
+and leaves the owner in the registry until existing actual waitid-reap
+and transport terminal checks complete. Cancellation is linearized against
+the bounded scheduler IO turn; an already-started syscall cannot be
+recalled. A completed but unconsumed response also occupies capacity until
+taken or cancelled, preventing unbounded retained buffers. Shutdown closes
+admission, cancels all existing and in-flight reserved slots, and rejects
+unconsumed output even after successful direct reap. Shutdown status
+distinguishes pending owners, all retained slots and stopped state.
+
+If a kernel ownership failure or otherwise unresolved result occurs the
+actual exchange stays retained, no output is delivered, admission is
+retired and subsequent cleanup attempts do not guess a PID or release an
+unresolved owner. The first unresolved/taken anomaly also cancels every
+later exchange within that same deterministic scheduler sweep, before it
+can dispatch. Ticket sequence exhaustion is a full atomic close/cancel of
+all slots (including completed buffered results), not a reusable counter
+or admission-only flag. The scheduler keeps its own Arc even after the Registry
+handle is dropped, and attempts fail-closed recovery from an unexpected
+scheduler panic. No Rust Drop, signal acceptance, pipe EOF, timeout or
+direct-child reaping is a process-tree cleanup receipt. A dedicated
+trusted process service must ensure actual process-lifetime ownership and
+must not exit while a slot is unresolved; hard process death, OOM abort,
+foreign reapers, process-tree confinement and boot/crash recovery need a
+separate reviewed enforcement architecture. The current application has
+no such production service/launcher wired and no production authority.
+
+Eight new focused actual-native tests use the existing fixed syscall-only
+CLONE_PIDFD synthetic child (no Worker or guest executable), checking
+natural direct reap and one-shot response, dropped-ticket cancellation,
+shutdown during reserved launch/late handoff, rejection of buffered result
+after exact direct reap, reserved capacity, held no-dispatch timeout, deterministic first-failure same-sweep
+denial of later armed dispatch, and near-exhausted ticket sequence immediate
+shutdown of buffered and reserved slots.
+Tests retain a duplicate exact fixture pidfd only for independent readiness
+and waitid ECHILD observation **after the registry's exact reap**. No
+numeric PID adoption or external process termination. Native compilation
+and execution are required on the reviewed kernel; unsupported clone3,
+pidfd or containment capabilities remain denied, not replaced by fallback.
+#266 OCI is a separate reference proof, not Linux desktop confinement.
