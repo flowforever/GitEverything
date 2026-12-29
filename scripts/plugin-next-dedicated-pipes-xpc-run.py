@@ -145,7 +145,7 @@ SXS_SHA="9b815a8d4c30691d765464bb05d7f420bb469cb9cfcca8973832996eeab17b65"
 
 WINDOWS_SYSTEM_IMPORTS=["advapi32.dll","api-ms-win-core-synch-l1-2-0.dll","api-ms-win-crt-heap-l1-1-0.dll","api-ms-win-crt-locale-l1-1-0.dll","api-ms-win-crt-math-l1-1-0.dll","api-ms-win-crt-runtime-l1-1-0.dll","api-ms-win-crt-stdio-l1-1-0.dll","api-ms-win-crt-string-l1-1-0.dll","bcrypt.dll","bcryptprimitives.dll","combase.dll","comctl32.dll","dwmapi.dll","gdi32.dll","imm32.dll","kernel32.dll","ntdll.dll","ole32.dll","oleaut32.dll","shell32.dll","user32.dll","userenv.dll","ws2_32.dll"]
 
-def pe_header_imports(path,executable=True):
+def pe_header_imports(path,executable=True,include_symbols=False):
     """Read-only bounded PE32+ AMD64 normal imports; never load a module."""
     size=path.stat().st_size;need(0<size<=256*1024*1024,"invalid PE image size")
     raw=path.read_bytes();need(len(raw)==size and raw[:2]==b"MZ" and len(raw)>=64,"invalid DOS image")
@@ -168,7 +168,7 @@ def pe_header_imports(path,executable=True):
         hits=[offset+rva-va for va,virt,nraw,offset in sections if va<=rva and rva-va+n<=nraw and rva-va+n<=max(virt,nraw)]
         need(len(hits)==1 and hits[0]+n<=len(raw),"invalid/ambiguous PE import RVA")
         return hits[0]
-    imports=[];task_dialog=False
+    imports=[];task_dialog=False;symbol_rows=[]
     if imp_rva or imp_size:
         need(imp_rva>0 and 20<=imp_size<=2*1024*1024,"invalid PE import directory")
         for i in range(min(imp_size//20,256)):
@@ -179,21 +179,32 @@ def pe_header_imports(path,executable=True):
             dll=raw[name:end].decode("ascii").lower()
             need(re.fullmatch(r"[a-z0-9_.-]{1,124}\.dll",dll) is not None and imports.count(dll)<4,"unsafe or excessively repeated PE DLL name")
             imports.append(dll)
-            if dll=="comctl32.dll":
+            if dll=="comctl32.dll" or include_symbols:
                 thunk=fields[0] or fields[4];need(thunk>0,"missing exact COMCTL32 import thunk")
+                symbols=[]
                 for j in range(4096):
                     entry,=unpack("<Q",mapped(thunk+j*8,8))
                     if not entry:break
-                    if entry&(1<<63):continue
+                    if entry&(1<<63):
+                        need(entry&~((1<<63)|0xffff)==0,"invalid ordinal import")
+                        symbols.append({"ordinal":entry&0xffff});continue
                     need(entry<=0xffffffff,"invalid import symbol RVA")
                     sym=mapped(entry+2,1);stop=raw.find(b"\0",sym,sym+257)
                     need(stop>sym,"unterminated import symbol")
-                    if raw[sym:stop]==b"TaskDialogIndirect":task_dialog=True
-                else:raise ValueError("unterminated COMCTL32 import thunk")
+                    mapped(entry+2,stop-sym+1)
+                    name=raw[sym:stop].decode("ascii");need(re.fullmatch(r"[A-Za-z0-9_?@$.-]{1,256}",name) is not None,"unsafe import symbol")
+                    symbols.append({"name":name})
+                    if dll=="comctl32.dll" and name=="TaskDialogIndirect":task_dialog=True
+                else:raise ValueError("unterminated PE import thunk")
+                if include_symbols:symbol_rows.append({"dll":dll,"entries":symbols})
         else:raise ValueError("unterminated PE import directory")
     need(imports or not executable,"native console libtest imports absent")
     delay=unpack("<II",opt+112+13*8) if directories>13 and optsize>=112+14*8 else (0,0)
-    return {"machine":"AMD64","format":"PE32+","subsystem":subsystem,"imports":sorted(set(imports)),"importDescriptors":len(imports),"duplicateImports":{n:imports.count(n) for n in sorted(set(imports)) if imports.count(n)>1},"delayImportDirectoryPresent":any(delay),"resourceDirectoryPresent":any(unpack("<II",opt+128)) if directories>2 and optsize>=136 else False,"comctl32TaskDialogIndirect":task_dialog}
+    result={"machine":"AMD64","format":"PE32+","subsystem":subsystem,"imports":sorted(set(imports)),"importDescriptors":len(imports),"duplicateImports":{n:imports.count(n) for n in sorted(set(imports)) if imports.count(n)>1},"delayImportDirectoryPresent":any(delay),"resourceDirectoryPresent":any(unpack("<II",opt+128)) if directories>2 and optsize>=136 else False,"comctl32TaskDialogIndirect":task_dialog}
+    if include_symbols:
+        need(len(symbol_rows)==len(imports) and sum(len(row["entries"]) for row in symbol_rows)<=16384,"too many exact import symbols")
+        result["symbolsByDescriptor"]=symbol_rows
+    return result
 
 def plain_reuse_file(path):
     st=path.lstat()
@@ -320,28 +331,60 @@ def select(plan,names,platform):
     effective=[n for n in names if any(n.startswith(prefix) for prefix in plan["prefixFiles"]) or n in plan["exactParentTests"]]
     need(len(expected)==len(set(expected))=={"linux":27,"windows":30,"macos-intel":20}[platform] and sorted(effective)==expected,"actual affected compiled test roster mismatch")
     return expected
-def run(platform,proof):
+def qualify(platform,proof):
     plan=json.loads(PLAN.read_text())
-    need(os.environ.get("GITHUB_ACTIONS")=="true" and os.environ.get("RUNNER_ENVIRONMENT")=="github-hosted" and os.environ.get("GITHUB_REPOSITORY_ID")=="1460836179" and os.environ.get("GITHUB_REPOSITORY_OWNER_ID")=="1191872" and os.environ.get("GITHUB_REF")=="refs/heads/"+plan["branch"] and os.environ.get("GITHUB_SHA")==os.environ.get("EXPECTED_SHA") and not os.environ.get("GH_TOKEN"),"wrong hosted exact execution")
-    need((platform,sys.platform,host_platform.machine().lower()) in {( "linux","linux","x86_64"),("windows","win32","amd64"),("windows","win32","x86_64"),("macos-intel","darwin","x86_64")},"wrong native target")
-    proof.mkdir(mode=0o700);profile=proof.parent/"private-plugin-native-tests";profile.mkdir(mode=0o700);env=private_env(profile)
-    exe=cargo_image(proof,plan);digest=file_sha(exe)
-    image=exe;manifest=None
-    if platform=="windows":image,manifest,digest=prepare_image(exe,proof,env)
-    else:write(proof/"native-image.json",{"sha256":digest,"bytes":exe.stat().st_size,"name":exe.name,"applicationPackage":False,"freshCompile":True})
-    def unchanged():
-        plain_reuse_file(exe);plain_reuse_file(image);need(file_sha(exe)==file_sha(image)==digest,"compiled image changed")
-        if manifest is not None:
-            plain_reuse_file(manifest);need(file_sha(manifest)==SXS_SHA and set(image.parent.iterdir())=={image,manifest},"exact Windows image/manifest changed")
-    unchanged();out=proof/"native-listed.txt";err=proof/"native-listed.stderr"
-    code=execute([image,"--list","--format","terse"],out,err,env,timeout=40);unchanged()
-    write(proof/"native-list-status.json",{**(windows_exit(code) if platform=="windows" else {"exitCode":code}),"imageSha256":digest});need(code==0,"actual affected libtest list failed")
-    names=list_roster(out.read_text(encoding="utf-8"));selected=select(plan,names,platform)
-    write(proof/"native-roster.json",{"platform":platform,"compiledTotal":len(names),"selected":selected,"unrelatedExecuted":False})
-    unchanged();out=proof/"native-tests.log";err=proof/"native-tests.stderr"
-    code=execute([image,"--exact","--test-threads=1",*selected],out,err,env,timeout=1000);unchanged()
-    write(proof/"native-test-status.json",{**(windows_exit(code) if platform=="windows" else {"exitCode":code}),"imageSha256":digest,"stdoutSha256":file_sha(out),"stderrSha256":file_sha(err)})
-    result=parse_results(out.read_text(encoding="utf-8"),selected);need(code==0 and result["passed"]+result["filtered"]==len(names),"native actual process exit or accounting failed")
-    write(proof/"native-result.json",{**result,"selected":selected,"sourceSha":os.environ["GITHUB_SHA"],"sourceTree":os.environ["EXPECTED_TREE"],"productParent":plan["productParent"],"platform":platform,"compileCount":1,"imageSha256":digest,"manifestSha256":SXS_SHA if manifest else None,"applicationPackage":False,"workerLaunch":False,"providerLaunch":False,"productionAuthority":False,"fullRegression":False,"realWorkerPipeTransport":False,"realHostOperationAuthority":False})
+    need(os.environ.get("GITHUB_ACTIONS")=="true" and os.environ.get("RUNNER_ENVIRONMENT")=="github-hosted" and os.environ.get("GITHUB_REPOSITORY_ID")=="1460836179" and os.environ.get("GITHUB_REPOSITORY_OWNER_ID")=="1191872" and os.environ.get("GITHUB_REF")=="refs/heads/"+plan["branch"] and os.environ.get("GITHUB_SHA")==os.environ.get("EXPECTED_SHA") and not os.environ.get("GH_TOKEN"),"wrong hosted exact image qualification")
+    need(platform=="windows" and sys.platform=="win32" and host_platform.machine().lower() in ("amd64","x86_64"),"wrong exact Windows host")
+    proof.mkdir(mode=0o700);image_dir=proof.parent/"frozen77-qualification-image";staging=proof.parent/"frozen77-qualification-staging"
+    need(not image_dir.exists() and not staging.exists(),"qualification output already exists")
+    exe=cargo_image(proof,plan);plain_reuse_file(exe)
+    source_stat=exe.stat();size=source_stat.st_size
+    need(0<size<=256*1024*1024,"compiled image size outside exact bound")
+    def identity(st):return (st.st_dev,st.st_ino,st.st_size,st.st_mtime_ns,st.st_nlink)
+    staging.mkdir(mode=0o700);staged=staging/"frozen77-libtest.exe"
+    hasher=hashlib.sha256()
+    with exe.open("rb") as original,staged.open("xb") as dest:
+        need(identity(os.fstat(original.fileno()))==identity(source_stat),"compiled source identity changed before copy")
+        remaining=size
+        while remaining:
+            chunk=original.read(min(remaining,1024*1024));need(chunk,"compiled source truncated during copy")
+            dest.write(chunk);hasher.update(chunk);remaining-=len(chunk)
+        need(not original.read(1) and identity(os.fstat(original.fileno()))==identity(source_stat),"compiled source changed during bounded copy")
+    digest=hasher.hexdigest();plain_reuse_file(exe);plain_reuse_file(staged)
+    need(identity(exe.stat())==identity(source_stat) and file_sha(exe)==file_sha(staged)==digest and staged.stat().st_size==size,"compiled image copy differs")
+    seal={"schema":1,"sourceSha":os.environ["GITHUB_SHA"],"sourceTree":os.environ["EXPECTED_TREE"],"productParent":plan["productParent"],"productTree":plan["productTree"],"previousControl":plan["previousControl"],"sha256":digest,"bytes":size,"name":staged.name,"compiledName":exe.name,"freshCompile":True,"executed":False,"nativeTestsExecuted":0,"applicationPackage":False,"workerLaunch":False,"productionAuthority":False}
+    write(staging/"image-seal.json",seal)
+    verify_seal_directory(staging,plan)
+    # The upload path appears only after complete bounded bytes and exact seal
+    # are independently verified. A failed copy remains unuploaded staging.
+    staging.rename(image_dir);image=image_dir/"frozen77-libtest.exe";verify_seal_directory(image_dir,plan)
+    # Record the actual bounded read-only parsed image, not a guessed prior
+    # import-set acceptance. Never load image/DLL, invoke list, or run tests.
+    try:
+        actual=pe_header_imports(image,include_symbols=True)
+        write(proof/"native-pe-observed.json",{"imageSha256":digest,"observed":actual,"oldExactRosterMatch":{k:v for k,v in actual.items() if k!="symbolsByDescriptor"}=={"machine":"AMD64","format":"PE32+","subsystem":3,"imports":WINDOWS_SYSTEM_IMPORTS,"importDescriptors":24,"duplicateImports":{"kernel32.dll":2},"delayImportDirectoryPresent":False,"resourceDirectoryPresent":False,"comctl32TaskDialogIndirect":True},"additionalNames":sorted(set(actual["imports"])-set(WINDOWS_SYSTEM_IMPORTS)),"removedNames":sorted(set(WINDOWS_SYSTEM_IMPORTS)-set(actual["imports"])),"executionQualified":False,"executed":False})
+    except (ValueError,UnicodeError,struct.error) as error:
+        write(proof/"native-pe-parse-refused.json",{"imageSha256":digest,"category":type(error).__name__,"executionQualified":False,"executed":False})
+        raise
+    finally:
+        plain_reuse_file(image);need(file_sha(exe)==file_sha(image)==digest,"sealed image identity changed")
+    write(proof/"native-qualification-result.json",{"imageSeal":seal,"actualPEObserved":True,"executionQualified":False,"nativeTestsExecuted":0})
+def verify_seal_directory(image_dir,plan):
+    need(image_dir.is_dir() and not image_dir.is_symlink() and image_dir.resolve(strict=True)==image_dir and not getattr(image_dir.lstat(),"st_file_attributes",0)&0x400,"aliased qualification image directory")
+    image=image_dir/"frozen77-libtest.exe";meta=image_dir/"image-seal.json"
+    need(set(image_dir.iterdir())=={image,meta},"wrong sealed image roster")
+    plain_reuse_file(image);plain_reuse_file(meta)
+    need(0<meta.stat().st_size<=8192,"wrong seal receipt bound")
+    seal=json.loads(meta.read_text())
+    need(seal["schema"]==1 and seal["sourceSha"]==os.environ["GITHUB_SHA"] and seal["sourceTree"]==os.environ["EXPECTED_TREE"] and seal["productParent"]==plan["productParent"] and seal["productTree"]==plan["productTree"] and seal["previousControl"]==plan["previousControl"] and seal["name"]==image.name and re.fullmatch(r"gitdesktop_lib-[a-f0-9]+\.exe",seal["compiledName"]) is not None,"wrong exact sealed image source")
+    need(seal["freshCompile"] is True and seal["nativeTestsExecuted"]==0 and all(seal[k] is False for k in ("executed","applicationPackage","workerLaunch","productionAuthority")),"sealed image receipt grants false authority")
+    need(0<image.stat().st_size==seal["bytes"]<=256*1024*1024 and file_sha(image)==seal["sha256"],"sealed image digest or bound differs")
+    return seal
 if __name__=="__main__":
-    need(len(sys.argv)==3,"exact platform/proof only");run(sys.argv[1],P(sys.argv[2]).resolve())
+    need(len(sys.argv)==3,"exact platform/proof only")
+    if sys.argv[1]=="verify-seal":
+        need(sys.platform=="win32" and os.environ.get("GITHUB_ACTIONS")=="true" and os.environ.get("RUNNER_ENVIRONMENT")=="github-hosted" and os.environ.get("GITHUB_REPOSITORY_ID")=="1460836179" and os.environ.get("GITHUB_REPOSITORY_OWNER_ID")=="1191872","wrong hosted seal verification")
+        plan=json.loads(PLAN.read_text());need(os.environ.get("GITHUB_REF")=="refs/heads/"+plan["branch"] and os.environ.get("GITHUB_SHA")==os.environ.get("EXPECTED_SHA"),"wrong exact seal verification source")
+        proof=P(sys.argv[2]).resolve();seal=verify_seal_directory(proof.parent/"frozen77-qualification-image",plan)
+        print(json.dumps({"sealedBeforeUpload":True,"sha256":seal["sha256"],"bytes":seal["bytes"],"executed":False},sort_keys=True))
+    else:qualify(sys.argv[1],P(sys.argv[2]).resolve())

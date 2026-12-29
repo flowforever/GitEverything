@@ -1,6 +1,6 @@
 # Manual isolated candidate only. Never merge this workflow replacement into master.
-name: NON-ADMISSION next dedicated pipes, XPC, typed Host, Linux peer, notification and profile source tests
-run-name: NON-ADMISSION next dedicated pipes, XPC, typed Host, Linux peer, notification and profile source tests (${{ inputs.profile }})
+name: NON-ADMISSION frozen77 Windows image qualification only
+run-name: NON-ADMISSION frozen77 Windows image qualification only (${{ inputs.profile }})
 on:
   workflow_dispatch:
     inputs:
@@ -12,7 +12,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: plugin-next-dedicated-pipes-xpc-${{ github.ref }}
+  group: plugin-frozen77-windows-qualification-${{ github.ref }}
   cancel-in-progress: false
 jobs:
   scope:
@@ -32,7 +32,7 @@ jobs:
           GIT_CONFIG_VALUE_0: 'false'
         with:
           persist-credentials: false
-          fetch-depth: 3
+          fetch-depth: 4
           ref: ${{ github.sha }}
       - uses: actions/setup-python@v6
         with:
@@ -42,7 +42,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          python -c 'import hashlib,pathlib,sys; expected,path=sys.argv[1].split(chr(32)*2,1); sys.exit(0 if hashlib.sha256(pathlib.Path(path).read_bytes()).hexdigest()==expected else 1)' '1b13a5f92282eb60f85e03fb3d69d5df93277aea5f3d44ad5f16e5faa05d1f52  scripts/plugin-next-dedicated-pipes-xpc-scope.py'
+          python -c 'import hashlib,pathlib,sys; expected,path=sys.argv[1].split(chr(32)*2,1); sys.exit(0 if hashlib.sha256(pathlib.Path(path).read_bytes()).hexdigest()==expected else 1)' 'c235efac9883f33de1ff5a5650fdc9ab1e5d3593bddeeb79268ff3cb1033e26a  scripts/plugin-next-dedicated-pipes-xpc-scope.py'
           python -B scripts/plugin-next-dedicated-pipes-xpc-scope.py scope > "$RUNNER_TEMP/plugin-next-dedicated-pipes-xpc-scope.json"
           python -B scripts/plugin-next-dedicated-pipes-xpc.test.py
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -53,17 +53,13 @@ jobs:
           if-no-files-found: error
   native:
     needs: [scope]
-    name: NON-ADMISSION dedicated pipes, XPC, typed Host, Linux peer, notification and profile native (${{ matrix.platform }})
+    name: NON-ADMISSION Windows image qualification only (${{ matrix.platform }})
     strategy:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-24.04
-            platform: linux
           - os: windows-2025
             platform: windows
-          - os: macos-26-intel
-            platform: macos-intel
     runs-on: ${{ matrix.os }}
     timeout-minutes: 95
     env:
@@ -81,7 +77,7 @@ jobs:
           GIT_CONFIG_VALUE_0: 'false'
         with:
           persist-credentials: false
-          fetch-depth: 3
+          fetch-depth: 4
           ref: ${{ needs.scope.outputs.source_sha }}
       - uses: actions/setup-python@v6
         with:
@@ -91,7 +87,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python -c 'import hashlib,pathlib,sys; expected,path=sys.argv[1].split(chr(32)*2,1); sys.exit(0 if hashlib.sha256(pathlib.Path(path).read_bytes()).hexdigest()==expected else 1)' '1b13a5f92282eb60f85e03fb3d69d5df93277aea5f3d44ad5f16e5faa05d1f52  scripts/plugin-next-dedicated-pipes-xpc-scope.py'
+          python -c 'import hashlib,pathlib,sys; expected,path=sys.argv[1].split(chr(32)*2,1); sys.exit(0 if hashlib.sha256(pathlib.Path(path).read_bytes()).hexdigest()==expected else 1)' 'c235efac9883f33de1ff5a5650fdc9ab1e5d3593bddeeb79268ff3cb1033e26a  scripts/plugin-next-dedicated-pipes-xpc-scope.py'
           python -B scripts/plugin-next-dedicated-pipes-xpc-scope.py consumer > "$RUNNER_TEMP/plugin-next-dedicated-pipes-xpc-scope.json"
           rustup toolchain install 1.98.0 --profile minimal
           rustc +1.98.0 -vV > "$RUNNER_TEMP/plugin-next-dedicated-pipes-xpc-rust.txt"
@@ -104,14 +100,7 @@ jobs:
           key: ${{ matrix.platform }}
           cache-targets: true
           cache-bin: false
-      - name: Linux native Rust link dependencies only
-        if: runner.os == 'Linux'
-        shell: bash
-        run: |
-          set -euo pipefail
-          sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 update
-          sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 install -y --no-install-recommends libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev build-essential libssl-dev file libgles2
-      - name: One locked libtest and exact affected dedicated pipe, typed Host, Linux peer, notification and profile fixtures
+      - name: One locked Windows libtest compile, retain image and read-only PE diagnostics
         shell: bash
         run: |
           set -euo pipefail
@@ -121,38 +110,27 @@ jobs:
           python -B scripts/plugin-next-dedicated-pipes-xpc-run.py "$PLATFORM" "$RUNNER_TEMP/plugin-next-dedicated-pipes-xpc-proof"
           python -B scripts/plugin-next-dedicated-pipes-xpc-scope.py consumer > "$RUNNER_TEMP/plugin-next-dedicated-pipes-xpc-scope-after.json"
           cmp "$RUNNER_TEMP/plugin-next-dedicated-pipes-xpc-scope.json" "$RUNNER_TEMP/plugin-next-dedicated-pipes-xpc-scope-after.json"
-      - name: Native macOS XPC compiler and portable state fixture only
-        if: always() && runner.os == 'macOS' && steps.native-source.outcome == 'success'
-        shell: bash
-        run: |
-          set -euo pipefail
-          python -c 'import hashlib,pathlib,sys; expected,path=sys.argv[1].split(chr(32)*2,1); sys.exit(0 if hashlib.sha256(pathlib.Path(path).read_bytes()).hexdigest()==expected else 1)' '1b13a5f92282eb60f85e03fb3d69d5df93277aea5f3d44ad5f16e5faa05d1f52  scripts/plugin-next-dedicated-pipes-xpc-scope.py'
-          python -B scripts/plugin-next-dedicated-pipes-xpc-scope.py consumer > "$RUNNER_TEMP/plugin-next-dedicated-pipes-xpc-xpc-scope.json"
-          test "$(uname -m)" = x86_64
-          umask 077
-          work="$(mktemp -d "$RUNNER_TEMP/ge-xpc-compile.XXXXXXXX")"
-          proof="$RUNNER_TEMP/plugin-next-dedicated-pipes-xpc-xpc-proof"
-          mkdir "$proof"
-          trap 'rm -f -- "$work/session-gate-test" "$work/service.o"; rmdir -- "$work"' EXIT
-          /usr/bin/clang --version > "$proof/clang-version.txt"
-          /usr/bin/xcrun --sdk macosx --show-sdk-version > "$proof/sdk-version.txt"
-          /usr/bin/clang -std=c11 -Wall -Wextra -pedantic -Werror plugin-host/macos/WorkerService/session_gate.test.c -o "$work/session-gate-test" 2> "$proof/portable-compile.stderr"
-          "$work/session-gate-test" > "$proof/portable-test.log" 2> "$proof/portable-test.stderr"
-          /usr/bin/clang -fblocks -Werror=implicit-function-declaration -Wall -Wextra -c plugin-host/macos/WorkerService/service.c -o "$work/service.o" 2> "$proof/xpc-native-compile.stderr"
-          /usr/bin/file "$work/service.o" > "$proof/xpc-object.txt"
-          python -c 'import hashlib,json,pathlib,sys; p=pathlib.Path(sys.argv[1]); b=p.read_bytes(); assert b[:4]==bytes.fromhex("cffaedfe") and int.from_bytes(b[4:8],"little")==0x01000007 and int.from_bytes(b[12:16],"little")==1; print(json.dumps({"objectSha256":hashlib.sha256(b).hexdigest(),"bytes":len(b),"portableTestPassed":True,"compilerObjectOnly":True,"nativeLink":False,"serviceLaunch":False,"authority":False}))' "$work/service.o" > "$proof/xpc-compile-result.json"
-          python -B scripts/plugin-next-dedicated-pipes-xpc-scope.py consumer > "$RUNNER_TEMP/plugin-next-dedicated-pipes-xpc-xpc-scope-after.json"
-          cmp "$RUNNER_TEMP/plugin-next-dedicated-pipes-xpc-xpc-scope.json" "$RUNNER_TEMP/plugin-next-dedicated-pipes-xpc-xpc-scope-after.json"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
-          name: plugin-next-dedicated-pipes-xpc-${{ matrix.platform }}-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          name: frozen77-windows-qualification-raw-${{ github.run_id }}-attempt-${{ github.run_attempt }}
           path: |
             ${{ runner.temp }}/plugin-next-dedicated-pipes-xpc-proof/
             ${{ runner.temp }}/plugin-next-dedicated-pipes-xpc-scope*.json
             ${{ runner.temp }}/plugin-next-dedicated-pipes-xpc-rust.txt
-            ${{ runner.temp }}/plugin-next-dedicated-pipes-xpc-xpc-proof/
-            ${{ runner.temp }}/plugin-next-dedicated-pipes-xpc-xpc-scope*.json
+          if-no-files-found: error
+          retention-days: 14
+      - name: Verify exact bounded seal before image upload
+        id: image-seal
+        if: always() && steps.native-source.outcome == 'success'
+        shell: bash
+        run: |
+          python -B scripts/plugin-next-dedicated-pipes-xpc-run.py verify-seal "$RUNNER_TEMP/plugin-next-dedicated-pipes-xpc-proof"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always() && steps.image-seal.outcome == 'success'
+        with:
+          name: frozen77-windows-qualified-image-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/frozen77-qualification-image/
           if-no-files-found: error
           retention-days: 14
   aggregate:
@@ -168,4 +146,4 @@ jobs:
           set -euo pipefail
           test "$GATE" = success
           test "$NATIVE" = success
-          echo 'Linux27, Windows30, Mac Intel20 exact affected Rust fixtures and Mac portable C plus native object compile only; no app/Worker/service launch/provider/production authority or E2E admission.'
+          echo 'Windows image qualification only, zero native tests; retain actual compiler image and PE observation for independent review, no app/Worker/service launch/provider/production authority or E2E admission.'

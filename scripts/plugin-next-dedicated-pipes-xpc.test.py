@@ -39,6 +39,19 @@ class Test(unittest.TestCase):
   for platform,row in p["rows"].items():
    with self.assertRaises(ValueError):scope.verify_ce_raw(b"wrong",row,p,platform)
   self.assertEqual(sum(row["passed"] for row in p["rows"].values()),37)
+ def test_previous_failed_raw_negative(self):
+  with self.assertRaises(ValueError):scope.verify_previous_windows_raw(b"wrong",plan["previousWindowsFailure"])
+ def test_seal_rejects_unsealed_and_mutated(self):
+  import os,tempfile,hashlib
+  from unittest.mock import patch
+  with tempfile.TemporaryDirectory() as root,patch.dict(os.environ,{"GITHUB_SHA":"a"*40,"EXPECTED_TREE":"b"*40}):
+   d=pathlib.Path(root).resolve()/"image";d.mkdir()
+   with self.assertRaises(ValueError):runner.verify_seal_directory(d,plan)
+   image=d/"frozen77-libtest.exe";image.write_bytes(b"bounded-test-image")
+   meta=d/"image-seal.json";seal={"schema":1,"sourceSha":"a"*40,"sourceTree":"b"*40,"productParent":plan["productParent"],"productTree":plan["productTree"],"previousControl":plan["previousControl"],"sha256":hashlib.sha256(image.read_bytes()).hexdigest(),"bytes":image.stat().st_size,"name":image.name,"compiledName":"gitdesktop_lib-abc123.exe","freshCompile":True,"executed":False,"nativeTestsExecuted":0,"applicationPackage":False,"workerLaunch":False,"productionAuthority":False}
+   meta.write_text(json.dumps(seal));self.assertEqual(runner.verify_seal_directory(d,plan),seal)
+   image.write_bytes(b"changed")
+   with self.assertRaises(ValueError):runner.verify_seal_directory(d,plan)
  def test_event(self):
   ref="refs/heads/"+plan["branch"];h="a"*40
   e={"GITHUB_ACTIONS":"true","RUNNER_ENVIRONMENT":"github-hosted","RUNNER_OS":"Linux","GITHUB_REPOSITORY":"flowforever/GitEverything","GITHUB_REPOSITORY_ID":"1460836179","GITHUB_REPOSITORY_OWNER_ID":"1191872","GITHUB_EVENT_NAME":"workflow_dispatch","GITHUB_REF":ref,"GITHUB_RUN_ATTEMPT":"1","GITHUB_WORKFLOW_REF":"flowforever/GitEverything/"+scope.WORKFLOW+"@"+ref,"GITHUB_SHA":h,"GITHUB_WORKFLOW_SHA":h}

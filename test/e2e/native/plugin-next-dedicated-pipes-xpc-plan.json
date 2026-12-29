@@ -1,7 +1,7 @@
 {
   "base": "76c94564bcb11996eb809f108c0f80c794f62471",
   "baseTree": "817c5db00c4817b6de97533fe1b16ac56f888b67",
-  "branch": "test/plugin-next-native-contracts-group",
+  "branch": "test/plugin-frozen77-windows-image-qualification",
   "ceHistorical": {
     "aggregateJob": 162474570543,
     "branch": "test/plugin-next-resource-wire-native",
@@ -191,6 +191,23 @@
     "extensions::broker::worker_provenance::windows_containment::dedicated_pipes::tests::": "src-tauri/src/extensions/broker/worker_provenance/windows_containment/dedicated_pipes.rs"
   },
   "previous115HistoricalOnly": true,
+  "previousControl": "8ff44807c1462dcf704e49166c9e848793766cc0",
+  "previousControlTree": "b6f1fa8b16ee7449ddd5f505602d6e6a1688f99a",
+  "previousWindowsFailure": {
+    "artifact": 18144239013,
+    "crcMembers": 5,
+    "freshCompile": true,
+    "imageRetained": false,
+    "job": 162492412276,
+    "observedFailure": "actual reused image import identity drift",
+    "run": 52521623952,
+    "sha256": "31283c56003096925fdf730bc2b6d0e6c327cd78d40d2fcbd7755ff511910bb5",
+    "size": 39671,
+    "source": "8ff44807c1462dcf704e49166c9e848793766cc0",
+    "sourceProduct": "e37e4e15549d2d05445eb21ccb4a8fc5ac0ce14b",
+    "testsExecuted": 0,
+    "tree": "b6f1fa8b16ee7449ddd5f505602d6e6a1688f99a"
+  },
   "productBlobs": {
     "docs/extension-development.md": "2a3644689544ed48161ab4326e68c440a9796dfe",
     "plugin-host/macos/WorkerService/service.c": "913824a91d6e0047836818b52f057d2bfb937b8e",
@@ -231,6 +248,65 @@
   "profileUnixOnly": [
     "extensions::broker::notification_profile::tests::notification_profile_redirected_native_directory_never_qualifies"
   ],
+  "retainedLinux27": {
+    "archiveBytes": 137611,
+    "archiveSha256": "7aa0f955a0c808220c0a6987f7fa14e6540b54c8ad3d88e83abce3974e3bd344",
+    "artifact": 18145790703,
+    "compiledListingCount": 5157,
+    "crcMembers": 15,
+    "failed": 0,
+    "freshCompileCount": 1,
+    "ignored": 0,
+    "imageSha256": "9bcca88b0ee5640acda108006da8e95059bf644d85b74c1a27815263f29e35ef",
+    "job": 162492412260,
+    "passed": 27,
+    "platform": "linux",
+    "product": "e37e4e15549d2d05445eb21ccb4a8fc5ac0ce14b",
+    "productTree": "5d23251e368338ccad95e7bcedb1e52d536078c9",
+    "productionAuthority": false,
+    "rawLogAndExitVerified": true,
+    "run": 52521623952,
+    "scopeBeforeAfterExact": true,
+    "selected": [
+      "extensions::broker::notification_inbox::tests::notification_inbox_commit_failure_or_lost_ack_never_publishes_and_sticks",
+      "extensions::broker::notification_inbox::tests::notification_inbox_cross_repo_source_os_only_and_bounds_never_share_authority",
+      "extensions::broker::notification_inbox::tests::notification_inbox_profile_cold_start_and_exact_owner_generation_are_distinct",
+      "extensions::broker::notification_inbox::tests::notification_inbox_same_owner_cross_window_dedup_and_exact_one_shot_ack",
+      "extensions::broker::notification_inbox::tests::notification_inbox_stale_bulk_ids_never_ack_or_delete_new_rows",
+      "extensions::broker::notification_inbox::tests::notification_inbox_stale_durable_revision_and_legacy_snapshot_are_not_overwritten",
+      "extensions::broker::notification_profile::tests::notification_profile_absent_and_invalid_runtime_id_are_never_conflated",
+      "extensions::broker::notification_profile::tests::notification_profile_cold_is_exact_build_time_debug_only",
+      "extensions::broker::notification_profile::tests::notification_profile_config_and_root_must_match_native_identifier",
+      "extensions::broker::notification_profile::tests::notification_profile_native_names_exact_and_renderer_cannot_select_another",
+      "extensions::broker::notification_profile::tests::notification_profile_redirected_native_directory_never_qualifies",
+      "extensions::broker::worker_activation::executable::permission_ledger::typed_host::tests::typed_host_diff_host_derives_change_and_rejects_conflicting_object_identity",
+      "extensions::broker::worker_activation::executable::permission_ledger::typed_host::tests::typed_host_dropped_original_same_labels_cannot_consume_approval",
+      "extensions::broker::worker_activation::executable::permission_ledger::typed_host::tests::typed_host_exact_base_and_premature_take_or_terminal_operation_are_closed",
+      "extensions::broker::worker_activation::executable::permission_ledger::typed_host::tests::typed_host_exact_snapshot_bound_grant_consumed_once_and_no_replay",
+      "extensions::broker::worker_activation::executable::permission_ledger::typed_host::tests::typed_host_foreign_session_worker_pipe_window_and_receipt_never_consume_exact_call",
+      "extensions::broker::worker_activation::executable::permission_ledger::typed_host::tests::typed_host_revoke_cancel_stale_generation_expiry_never_deliver_ready",
+      "extensions::broker::worker_activation::executable::permission_ledger::typed_host::tests::typed_host_storage_exact_namespace_schema_key_action_and_value_meta_no_io",
+      "extensions::broker::worker_activation::executable::permission_ledger::typed_host::tests::typed_host_storage_namespace_origin_separation_and_no_ambient_version_scope",
+      "extensions::broker::worker_activation::executable::permission_ledger::typed_host::tests::typed_host_wrong_selected_revision_or_blob_bounds_retires_before_publication",
+      "extensions::broker::worker_provenance::release_trust::provisioning::protected_wire::linux_peer::tests::protected_linux_peer_actual_missing_or_wrong_packet_sender_credentials_rejected",
+      "extensions::broker::worker_provenance::release_trust::provisioning::protected_wire::linux_peer::tests::protected_linux_peer_deadline_and_bounds_sticky_no_retry",
+      "extensions::broker::worker_provenance::release_trust::provisioning::protected_wire::linux_peer::tests::protected_linux_peer_exact_held_seqpacket_exchange_and_credentials",
+      "extensions::broker::worker_provenance::release_trust::provisioning::protected_wire::linux_peer::tests::protected_linux_peer_pidfs_identity_rejects_non_pidfs_and_distinct_process",
+      "extensions::broker::worker_provenance::release_trust::provisioning::protected_wire::linux_peer::tests::protected_linux_peer_refuses_stream_passcred_absence_and_wrong_identity",
+      "extensions::broker::worker_provenance::release_trust::provisioning::protected_wire::linux_peer::tests::protected_linux_peer_rejects_and_closes_received_rights",
+      "extensions::broker::worker_provenance::release_trust::provisioning::protected_wire::linux_peer::tests::protected_linux_peer_truncation_wrong_credentials_and_closed_retire"
+    ],
+    "source": "8ff44807c1462dcf704e49166c9e848793766cc0",
+    "toolchain": {
+      "cargoCacheKind": "existing-hosted-cache",
+      "cargoVersion": "cargo 1.98.0 (797e8a9bc 2026-08-05)",
+      "host": "x86_64-unknown-linux-gnu",
+      "privateHome": true,
+      "productBuild": false,
+      "release": "1.98.0"
+    },
+    "tree": "b6f1fa8b16ee7449ddd5f505602d6e6a1688f99a"
+  },
   "rosters": {
     "linux": [
       "extensions::broker::notification_inbox::tests::notification_inbox_commit_failure_or_lost_ack_never_publishes_and_sticks",
