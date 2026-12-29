@@ -146,7 +146,7 @@ class Guards(unittest.TestCase):
 
 class TwoNative(unittest.TestCase):
     def test_two_exact_rows_append_and_mandatory_regeneration(self):
-        current=json.loads((p.ROOT/p.NATIVE_LEDGER).read_text());current['verifiedResults']=[r for r in current['verifiedResults'] if r['id'] not in ('GE-APP-002','GE-SEC-001')][:-1];before=copy.deepcopy(current);before['verifiedResults']=before['verifiedResults'][:-2]
+        current=json.loads((p.ROOT/p.NATIVE_LEDGER).read_text());current['verifiedResults']=[r for r in current['verifiedResults'] if r['id'] not in ('GE-APP-002','GE-SEC-001','GE-SEC-002')][:-1];before=copy.deepcopy(current);before['verifiedResults']=before['verifiedResults'][:-2]
         p.require_two_append(before,current)
         old=p.records('native',before);new=p.records('native',current)
         self.assertEqual(len(old),25);self.assertEqual(len(new),27);self.assertEqual(set(new)-set(old),set(p.NATIVE_TWO))
@@ -166,7 +166,7 @@ class DiagnosticsRestart(unittest.TestCase):
     def test_exact_new_append_mandatory_live_regeneration(self):
         for kind,name,key,module in [('native',p.NATIVE_LEDGER,p.NATIVE_DIAGNOSTICS_KEY,p.diagnostics),('signed',p.SIGNED_LEDGER,p.SIGNED_RESTART_KEY,p.signed_restart)]:
             current=json.loads((p.ROOT/name).read_text())
-            if kind=='native':current['verifiedResults']=[r for r in current['verifiedResults'] if r['id'] not in ('GE-APP-002','GE-SEC-001')]
+            if kind=='native':current['verifiedResults']=[r for r in current['verifiedResults'] if r['id'] not in ('GE-APP-002','GE-SEC-001','GE-SEC-002')]
             if kind=='signed':
                 restart=next(c for c in current['cells'] if c['id']==p.SIGNED_RESTART_KEY[0]);restart['verifiedResults']=[r for r in restart['verifiedResults'] if r['platform']=='linux'];restart['admissionPolicy']=p.signed_restart.POLICY
                 historical=next(c for c in current['cells'] if c['id']==p.SIGNED_WINDOWS_KEY[0])
@@ -203,5 +203,23 @@ class DiagnosticsRestart(unittest.TestCase):
             else:
                 bad=copy.deepcopy(current);bad['cells'][0]['requiredEvidence'].pop()
             with self.assertRaises(ValueError):p.require_new_cell_append(kind,before,bad)
+
+class Sec002(unittest.TestCase):
+    def test_exact_linux_row_and_generic_route_fail_closed(self):
+        key=('GE-SEC-002','linux')
+        doc=json.loads((p.ROOT/p.NATIVE_LEDGER).read_text())
+        row=next(r for r in doc['verifiedResults'] if (r['id'],r['platform'])==key)
+        self.assertEqual(row,p.expected('native',*key));self.assertEqual(len(row['sourceRuns']),4)
+        self.assertEqual(len(p.records('native',doc)),33)
+        current={key:row}
+        p.guard_sec002_unchanged(current,current,{'README.md'})
+        for old,new,paths in [({},current,set()),(current,{},set()),(current,current,{p.sec002.FILE}),(current,current,{'scripts/e2e-historical-native-sec002-linux-audit.py'}),(current,current,{'scripts/e2e-historical-native-sec002-linux-audit.test.py'})]:
+            with self.assertRaises(ValueError):p.guard_sec002_unchanged(old,new,paths)
+        for platform in ('windows','macos'):
+            with self.assertRaises(ValueError):p.expected('native','GE-SEC-002',platform)
+        with self.assertRaises(ValueError):p.expected('signed',*key)
+        for mutation in (lambda r:r['sourceRuns'].pop(),lambda r:r['sourceRuns'].reverse(),lambda r:r['sourceRuns'][0].update(artifactId=1),lambda r:r.update(runAttempt=2),lambda r:r.update(proofSha256='0'*64),lambda r:r.update(platform='macos')):
+            bad=copy.deepcopy(doc);mutation(next(r for r in bad['verifiedResults'] if (r['id'],r['platform'])==key))
+            with self.assertRaises(ValueError):p.records('native',bad)
 
 if __name__=="__main__":unittest.main()

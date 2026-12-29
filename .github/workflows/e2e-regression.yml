@@ -99,7 +99,7 @@ jobs:
       actions: read
       pull-requests: read
     outputs:
-      skip_native_build: ${{ (steps.scope.outputs.skip_native_build == 'true' || steps.semantic_scope.outputs.skip_native_build == 'true' || steps.native_repin.outputs.skip_native_build == 'true' || steps.signed_windows_index.outputs.exact_signed_windows == 'true' || steps.signed_mac_restart.outputs.exact_signed_mac_restart == 'true' || steps.post370_scope.outputs.exact_post370_evidence == 'true' || steps.post371_scope.outputs.exact_post371_evidence == 'true' || steps.post372_scope.outputs.exact_post372_evidence == 'true') && 'true' || 'false' }}
+      skip_native_build: ${{ (steps.scope.outputs.skip_native_build == 'true' || steps.semantic_scope.outputs.skip_native_build == 'true' || steps.native_repin.outputs.skip_native_build == 'true' || steps.signed_windows_index.outputs.exact_signed_windows == 'true' || steps.signed_mac_restart.outputs.exact_signed_mac_restart == 'true' || steps.post370_scope.outputs.exact_post370_evidence == 'true' || steps.post371_scope.outputs.exact_post371_evidence == 'true' || steps.post372_scope.outputs.exact_post372_evidence == 'true' || steps.post375_scope.outputs.exact_post375_evidence == 'true') && 'true' || 'false' }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -163,6 +163,16 @@ jobs:
           python3 -B scripts/e2e-post372-evidence-scope.py require-pr
           python3 -B scripts/e2e-post372-evidence-scope.test.py
           echo 'exact_post372_evidence=true' >> "$GITHUB_OUTPUT"
+      - name: Exact post375 reviewed SEC002 Linux native historical evidence-only scope
+        id: post375_scope
+        if: github.event_name == 'pull_request' && github.head_ref == 'test/e2e-historical-sec002-linux-closure'
+        env:
+          GE_E2E_PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          echo 'c1d443ff280efe53ccb28490e21bc090e65ca1fbafccb8b6f9fa6510ed83396d  scripts/e2e-post375-evidence-scope.py' | sha256sum -c
+          python3 -B scripts/e2e-post375-evidence-scope.py require-pr
+          python3 -B scripts/e2e-post375-evidence-scope.test.py
+          echo 'exact_post375_evidence=true' >> "$GITHUB_OUTPUT"
       - id: scope
         env:
           GE_E2E_PR_BASE: ${{ github.event.pull_request.base.sha }}

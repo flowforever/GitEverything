@@ -8,11 +8,13 @@ class Tests(unittest.TestCase):
     def test_exact_whole_native_rows(self):
         d=json.loads((ROOT/a.NATIVE_LEDGER).read_bytes());rows=a.records('native',d)
         # This test owns only the exact historical APP002 cohort, not the
-        # later independently audited SEC001 addition. records() above still
+        # later independently audited SEC001 and SEC002 additions. records() above still
         # validates all present rows before isolating the old 31-row roster.
-        old={key:row for key,row in rows.items() if key not in a.sec001.KEYS}
+        old={key:row for key,row in rows.items() if key not in a.sec001.KEYS|a.sec002.KEYS}
         self.assertEqual(len(old),31)
-        for key in set(rows)-set(old):self.assertEqual(rows[key],a.sec001.expected(ROOT,*key))
+        for key in set(rows)-set(old):
+            module=a.sec001 if key in a.sec001.KEYS else a.sec002
+            self.assertEqual(rows[key],module.expected(ROOT,*key))
         self.assertEqual([r for r in d['verifiedResults'] if r['id']=='GE-APP-002'],[m.expected(ROOT,'GE-APP-002',p) for p in ('linux','macos','windows')])
         self.assertEqual([len(rows['GE-APP-002',p]['sourceRuns']) for p in ('linux','macos','windows')],[6,4,4])
         proof=m.proof(ROOT);self.assertFalse(proof['caseAdmitted']);self.assertFalse(proof['canonicalAdmissionChanged'])

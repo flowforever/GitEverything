@@ -65,6 +65,10 @@ jobs:
       - run: python3 -B scripts/e2e-post372-security-accessibility-audit.test.py
       - run: python3 -B scripts/e2e-post372-evidence-scope.test.py
       - run: python3 -B scripts/e2e-post372-retained-dmg.test.py
+      - run: python3 -B scripts/e2e-historical-native-sec002-linux-audit.test.py
+      - run: python3 -B scripts/e2e-post375-sec002-audit.test.py
+      - run: python3 -B scripts/e2e-post375-evidence-scope.test.py
+      - run: python3 -B scripts/e2e-post375-retained-dmg.test.py
       - run: python3 -B scripts/e2e-post371-fixture-predecessor.test.py
       - run: python3 -B scripts/e2e-signed-worktree-historical.test.py
       - run: python3 -B scripts/e2e-signed-git-sync-historical.test.py
@@ -195,13 +199,22 @@ jobs:
           echo 'a495a95f92713bf8b666bbc15395e47f54e487900f5d0f8161d4b28159b49921  scripts/e2e-post372-evidence-scope.py' | sha256sum -c
           python3 -B scripts/e2e-post372-evidence-scope.py require-pr
           echo 'exact_post372_evidence=true' >> "$GITHUB_OUTPUT"
+      - name: Exact post375 reviewed SEC002 Linux native historical evidence-only scope
+        id: post375_scope
+        if: github.event_name == 'pull_request' && github.head_ref == 'test/e2e-historical-sec002-linux-closure'
+        env:
+          GE_E2E_PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          echo 'c1d443ff280efe53ccb28490e21bc090e65ca1fbafccb8b6f9fa6510ed83396d  scripts/e2e-post375-evidence-scope.py' | sha256sum -c
+          python3 -B scripts/e2e-post375-evidence-scope.py require-pr
+          echo 'exact_post375_evidence=true' >> "$GITHUB_OUTPUT"
       - name: Prepare exact immutable historical source objects
-        if: github.event_name == 'pull_request' && steps.signed_windows_scope.outputs.exact_signed_windows != 'true' && steps.signed_mac_scope.outputs.exact_signed_mac_restart != 'true' && steps.post370_scope.outputs.exact_post370_evidence != 'true' && steps.post371_scope.outputs.exact_post371_evidence != 'true' && steps.post372_scope.outputs.exact_post372_evidence != 'true'
+        if: github.event_name == 'pull_request' && steps.signed_windows_scope.outputs.exact_signed_windows != 'true' && steps.signed_mac_scope.outputs.exact_signed_mac_restart != 'true' && steps.post370_scope.outputs.exact_post370_evidence != 'true' && steps.post371_scope.outputs.exact_post371_evidence != 'true' && steps.post372_scope.outputs.exact_post372_evidence != 'true' && steps.post375_scope.outputs.exact_post375_evidence != 'true'
         env:
           GE_E2E_PR_BASE: ${{ github.event.pull_request.base.sha }}
         run: python3 -B scripts/e2e-historical-frozen-batch-proof-scope.py prepare
       - name: Independently verify new historical native and signed delivery admissions
-        if: github.event_name == 'pull_request' && steps.signed_windows_scope.outputs.exact_signed_windows != 'true' && steps.signed_mac_scope.outputs.exact_signed_mac_restart != 'true' && steps.post370_scope.outputs.exact_post370_evidence != 'true' && steps.post371_scope.outputs.exact_post371_evidence != 'true' && steps.post372_scope.outputs.exact_post372_evidence != 'true'
+        if: github.event_name == 'pull_request' && steps.signed_windows_scope.outputs.exact_signed_windows != 'true' && steps.signed_mac_scope.outputs.exact_signed_mac_restart != 'true' && steps.post370_scope.outputs.exact_post370_evidence != 'true' && steps.post371_scope.outputs.exact_post371_evidence != 'true' && steps.post372_scope.outputs.exact_post372_evidence != 'true' && steps.post375_scope.outputs.exact_post375_evidence != 'true'
         env:
           GE_E2E_PR_BASE: ${{ github.event.pull_request.base.sha }}
           GH_TOKEN: ${{ github.token }}
@@ -243,14 +256,19 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 -B scripts/e2e-post372-security-accessibility-audit.py
+      - name: Independently replay exact SEC002 Linux native only
+        if: github.event_name == 'pull_request' && steps.post375_scope.outputs.exact_post375_evidence == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B scripts/e2e-post375-sec002-audit.py
       - name: Independently replay changed historical business IT and Diff layer candidates (not admission)
-        if: github.event_name == 'pull_request' && steps.signed_windows_scope.outputs.exact_signed_windows != 'true' && steps.signed_mac_scope.outputs.exact_signed_mac_restart != 'true' && steps.post370_scope.outputs.exact_post370_evidence != 'true' && steps.post371_scope.outputs.exact_post371_evidence != 'true' && steps.post372_scope.outputs.exact_post372_evidence != 'true'
+        if: github.event_name == 'pull_request' && steps.signed_windows_scope.outputs.exact_signed_windows != 'true' && steps.signed_mac_scope.outputs.exact_signed_mac_restart != 'true' && steps.post370_scope.outputs.exact_post370_evidence != 'true' && steps.post371_scope.outputs.exact_post371_evidence != 'true' && steps.post372_scope.outputs.exact_post372_evidence != 'true' && steps.post375_scope.outputs.exact_post375_evidence != 'true'
         env:
           GE_E2E_PR_BASE: ${{ github.event.pull_request.base.sha }}
           GH_TOKEN: ${{ github.token }}
         run: python3 -B scripts/e2e-historical-frozen-batch-proof-scope.py audit-candidates
       - name: Independently replay ten additional frozen #359 and Agent contract/renderer layers (not admission)
-        if: github.event_name == 'pull_request' && steps.signed_windows_scope.outputs.exact_signed_windows != 'true' && steps.signed_mac_scope.outputs.exact_signed_mac_restart != 'true' && steps.post370_scope.outputs.exact_post370_evidence != 'true' && steps.post371_scope.outputs.exact_post371_evidence != 'true' && steps.post372_scope.outputs.exact_post372_evidence != 'true'
+        if: github.event_name == 'pull_request' && steps.signed_windows_scope.outputs.exact_signed_windows != 'true' && steps.signed_mac_scope.outputs.exact_signed_mac_restart != 'true' && steps.post370_scope.outputs.exact_post370_evidence != 'true' && steps.post371_scope.outputs.exact_post371_evidence != 'true' && steps.post372_scope.outputs.exact_post372_evidence != 'true' && steps.post375_scope.outputs.exact_post375_evidence != 'true'
         env:
           GE_E2E_PR_BASE: ${{ github.event.pull_request.base.sha }}
           GH_TOKEN: ${{ github.token }}

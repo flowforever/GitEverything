@@ -1,0 +1,180 @@
+{
+  "schemaVersion": 1,
+  "repository": "flowforever/GitEverything",
+  "repositoryId": 1460836179,
+  "baseline": {
+    "sha": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+    "tree": "bdaa0a50a89c8b4f76e02c0655bef056438c1043"
+  },
+  "policy": "native-frozen-sec002-linux-v1",
+  "canonicalNativeDenominator": 96,
+  "canonicalAdmissionChanged": false,
+  "caseAdmitted": false,
+  "eligible": [
+    {
+      "caseId": "GE-SEC-002",
+      "layer": "native",
+      "platform": "linux",
+      "scenarios": [
+        "linux/diagnostics",
+        "linux/diagnostics-export",
+        "linux/hook-payload",
+        "linux/network"
+      ]
+    }
+  ],
+  "rawScenarios": {
+    "linux/diagnostics": {
+      "runId": 52113413746,
+      "runAttempt": 1,
+      "jobId": 161141643071,
+      "artifactId": 17978365468,
+      "size": 180538,
+      "sha256": "be5acaa7773b129355cf30fc2704a369efd91bd045337c8da25a1234d669d779",
+      "sourceSha": "edf4e6300d27e44cb114235b9b1c8c244c596a01",
+      "sourceTree": "6241a5b773eac06eed6c8af057de7a0e91a7e32b"
+    },
+    "linux/diagnostics-export": {
+      "runId": 52158014488,
+      "runAttempt": 1,
+      "jobId": 161284294598,
+      "artifactId": 17995780226,
+      "size": 182408,
+      "sha256": "f7e77ba925896f4848f65208b36cd1c270107cb0fb1a4bc58c0a4fea347346ef",
+      "sourceSha": "afb33733617b4882c2f7e4a56e6ad11776d0f712",
+      "sourceTree": "0832e014f262a0bb16b4804b9485216242bfce6d"
+    },
+    "linux/hook-payload": {
+      "runId": 52445287496,
+      "runAttempt": 1,
+      "jobId": 162238174015,
+      "artifactId": 18113012862,
+      "size": 184436,
+      "sha256": "8584a0efea907ef2a1d92195715e790e06c5be0cec95887680fa7a9f41bc9227",
+      "sourceSha": "8293521f41191dad54faecc152bf8aa1d4967093",
+      "sourceTree": "61ed97825fc8ce1e0a90ad80a434b1101210e5f9"
+    },
+    "linux/network": {
+      "runId": 52487543335,
+      "runAttempt": 1,
+      "jobId": 162377513145,
+      "artifactId": 18129119231,
+      "size": 215930,
+      "sha256": "c3a57a88c8fb8a48a4f65e96a6e57dbcde967697e3f5b5985c1804a2c3387f5a",
+      "sourceSha": "72f4b2b2d0e24bcfaeddfb1c5b8157d40fd635bb",
+      "sourceTree": "a1783fa1a053fc17b97a4873def3990303859f21"
+    }
+  },
+  "rawProducer": {
+    "context": {
+      "run": 52089505285,
+      "attempt": 1,
+      "head": "b2a6be1cf1b495a7c156af8b8f8893f53fba989b",
+      "source": "d0ae9725ba0f52e87448aaf6f60fdad9a0ff572a"
+    },
+    "tree": "090214a979472d9041f135bff4e88ebe3e944c11",
+    "job": {
+      "conclusion": "success",
+      "durationSeconds": 801.0,
+      "end": "2026-12-27T09:57:02Z",
+      "jobId": 161064704460,
+      "name": "Native Linux shadow build (not baseline admission)",
+      "start": "2026-12-27T09:43:41Z"
+    },
+    "artifact": {
+      "artifactId": 17968088513,
+      "metadataSize": 31388175,
+      "name": "e2e-native-linux-build-shadow-52089505285-attempt-1",
+      "sha256": "c40f2b440d369fcffeba85e34cc214976c5f8345c9eaff2916678048671d74b9"
+    },
+    "manifestSha256": "060de4ed80b72c3a0c4474f5f3d48e0087d02aa04975cb8bffb522aae4a45131",
+    "binarySha256": "70541d7ff8c40bed9642b51774f4081c245ade5788bb10bb95daddcec2853779",
+    "driverSha256": "1a8a17d58e5bfa6652a234ec1e16e0f7f2e7031e6b6285daa589e5c733f743c5"
+  },
+  "assertionSourceBlobs": {
+    "edf4e6300d27e44cb114235b9b1c8c244c596a01": {
+      "scripts/e2e-native-diagnostics-privacy.mjs": "2aed5567c353a1904aded823c86104cfb68f71a8"
+    },
+    "afb33733617b4882c2f7e4a56e6ad11776d0f712": {
+      "scripts/e2e-native-diagnostics-privacy.mjs": "17ea82ad61bf903231d5f1024955e747dd55cf21",
+      "scripts/e2e-native-diagnostics-export.mjs": "97086fe2f0a047281a157b9f64ceec135e5845cb",
+      "scripts/e2e-native-diagnostic-save-linux.py": "33706aa21292ca0a19a0460318c15b5906f7732e"
+    },
+    "8293521f41191dad54faecc152bf8aa1d4967093": {
+      "scripts/e2e-native-agent-progress-candidate.mjs": "0b1db73500ebf34c0f584a6a04d1f6be8713562f",
+      "scripts/e2e-native-agent-progress.mjs": "8d45acacd0f4a1e5b6c4afdc5f892ef04de6662b",
+      "scripts/e2e-native-supplemental.mjs": "94dd1a74e468e2cfcf8b00f7a561ddf433daaae0"
+    },
+    "72f4b2b2d0e24bcfaeddfb1c5b8157d40fd635bb": {
+      "scripts/e2e-native-forge-security-clipboard.mjs": "349d6d888506b62b04680d4ee93523f726d2b87e",
+      "scripts/e2e-native-forge-gui.mjs": "9b3b8b8c46825da0520a3d82c25fd1cd98d1b168",
+      "scripts/e2e-native-forge-mr-journey.mjs": "5a8d5ff352f2dda430499fbd7d761726fe525709"
+    }
+  },
+  "requiredCategories": [
+    "unapproved-private-loopback-destination-cumulative-refusal",
+    "synthetic-private-canary-malformed-storage-and-explicit-copy",
+    "typed-private-diagnostic-export-cancel-and-no-automatic-copy",
+    "actual-artifact-and-job-log-known-synthetic-pattern-absence",
+    "supplemental-shipped-hook-payload-exclusion"
+  ],
+  "arbitraryRealSecretsOrAllNetworkDestinationsClaimed": false,
+  "realAccountClaimed": false,
+  "signedReleaseClaimed": false,
+  "physicalCredit": false,
+  "priorSampledNetworkNotCredited": true,
+  "verifiedRaw": {
+    "linux/diagnostics": {
+      "artifactId": 17978365468,
+      "archiveSha256": "be5acaa7773b129355cf30fc2704a369efd91bd045337c8da25a1234d669d779",
+      "rawVerified": true,
+      "crcMembers": 21,
+      "knownSyntheticPatternHits": 0
+    },
+    "linux/diagnostics-export": {
+      "artifactId": 17995780226,
+      "archiveSha256": "f7e77ba925896f4848f65208b36cd1c270107cb0fb1a4bc58c0a4fea347346ef",
+      "rawVerified": true,
+      "crcMembers": 21,
+      "knownSyntheticPatternHits": 0
+    },
+    "linux/hook-payload": {
+      "artifactId": 18113012862,
+      "archiveSha256": "8584a0efea907ef2a1d92195715e790e06c5be0cec95887680fa7a9f41bc9227",
+      "rawVerified": true,
+      "crcMembers": 23,
+      "knownSyntheticPatternHits": 0,
+      "supplementalHookReceipts": 10
+    },
+    "linux/network": {
+      "artifactId": 18129119231,
+      "archiveSha256": "c3a57a88c8fb8a48a4f65e96a6e57dbcde967697e3f5b5985c1804a2c3387f5a",
+      "rawVerified": true,
+      "crcMembers": 16,
+      "knownSyntheticPatternHits": 0,
+      "actualCounterObservations": 19,
+      "actualTotalAcceptedConnections": 2,
+      "knownProbeConnections": 2,
+      "deniedTcpConnections": 0,
+      "actualPrivateSeedReadback": true
+    }
+  },
+  "verifiedJobLogs": {
+    "linux/diagnostics": {
+      "matchedActualUpload": true,
+      "knownSyntheticPatternHits": 0
+    },
+    "linux/diagnostics-export": {
+      "matchedActualUpload": true,
+      "knownSyntheticPatternHits": 0
+    },
+    "linux/hook-payload": {
+      "matchedActualUpload": true,
+      "knownSyntheticPatternHits": 0
+    },
+    "linux/network": {
+      "matchedActualUpload": true,
+      "knownSyntheticPatternHits": 0
+    }
+  }
+}
