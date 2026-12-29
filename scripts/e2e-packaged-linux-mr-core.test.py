@@ -149,6 +149,18 @@ class Tests(unittest.TestCase):
   self.assertEqual(m.merge_exact_native_scans([old],[old,old]),[old,old])
   self.assertEqual(m.merge_exact_native_scans([],[old,old]),[old,old])
   self.assertEqual(m.merge_exact_native_scans([old],[old]),[old])
+  # Actual signed capture exposed two adjacent wide section rows, no native
+  # Text tokens. Only a unique, equal-geometry, fully contained pair qualifies.
+  r1=replace(old,name="",role="section",text=None,rect=(80,120,250,20))
+  r2=replace(r1,rect=(80,140,250,20))
+  self.assertEqual(m.visual_source_rows(c,[group,r1,r2],group,region),[r1,r2])
+  self.assertEqual(m.visual_source_rows(c,[group,r1,replace(r2,pid=124)],group,region),[])
+  self.assertEqual(m.visual_source_rows(c,[group,r1,replace(r2,rect=(110,140,250,20))],group,region),[])
+  with self.assertRaises(ValueError):m.visual_source_rows(c,[group,r1,r2,r2],group,region)
+  self.assertEqual(m.exact_visual_row_token("- "+p.OLD+"\n"),"- "+p.OLD)
+  for bad in ("- "+p.OLD+"\nextra","x"*257):
+   with self.assertRaises(ValueError):m.exact_visual_row_token(bad)
+
   with self.assertRaises(ValueError):m.mr_token_nodes(c,m.merge_exact_native_scans([group,old,new],[new,new]),owner,p.FILE,tokens,region)
 
   ax=Mock();ax.scan.side_effect=[[group,old,new],[],[group,old,new],[],[group,old,new],[]]

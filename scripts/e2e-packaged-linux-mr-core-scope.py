@@ -9,6 +9,8 @@ PREVIOUS_TREE="86401466181a10092b47395f86292987f373a961"
 ROW_PARENT="d4bfff97aa412de203410751700677a76e0f0800"
 ROW_PARENT_TREE="2f2c9c49f5cbb0ec01051098d1845ecb94501bb6"
 ROW_PARENT_PINS={"scripts/e2e-packaged-linux-mr-core.py":"f38abc9871e0f50c37942c3d36e2144e7bb45880","scripts/e2e-packaged-linux-mr-core.test.py":"4fd830aa7e288b850ec5523ecb832caea02e4145","scripts/e2e-packaged-linux-mr-core-scope.py":"28634e114e216b4926ead93d9436b1f728c504a2"}
+VISUAL_PARENT="34ef2d0581b5826e6597020e66c58195811c2388"
+VISUAL_PARENT_TREE="7eaeb76542d31ac5ab84b631e47ad584108b1465"
 FROZEN="12e765ef63790bd41900bcd0164e088ae2a8b520"
 FROZEN_TREE="bdaa0a50a89c8b4f76e02c0655bef056438c1043"
 FROZEN_ROW_PINS={"src/features/pulls/PullRequestsPanel.tsx":"539024fbc90e925a76a5567a9795b18d95ba2320","src/features/conversations/ConversationListPanel.tsx":"95635c9d39dcf4e55b43642b46f8106619f9b686","src/features/mywork/WorkMrStatuses.tsx":"0653e31e9e22f72eabbfe7109c145b528d15ae96","src/features/mywork/WorkItemMetadata.tsx":"517c2c8628477fe9abbee4295675966449b0d6ec","src/components/relative-time.tsx":"9a4837feacf8e062bc0379ff158aefcd0e10f3e7"}
@@ -23,8 +25,8 @@ PINS={
   "scripts/e2e-packaged-pilot-dispatch.py": "cf9891f898a6a4ff0ebb14f9cf2c3401844473ae1e758adff92e7810acde36c1",
   "test/e2e/packaged/Dockerfile": "025c796978e9cd5ed5eb4c44ebcb8d058cbf36b0066d757660955c6a595f39f2",
   "scripts/e2e-packaged-linux-mr-fixture.py": "deffa8519a4f3198889bc5733e2d45caff45c5c74203f6e8fb819e99b74f2d69",
-  "scripts/e2e-packaged-linux-mr-core.py": "620b5a68227c776e5fe120f8fc970718f0096670e761388bff5042161fe80a30",
-  "scripts/e2e-packaged-linux-mr-core.test.py": "cd2796977423170d967debc18ff366629ab047aec86e839122614c6a7edc822c"
+  "scripts/e2e-packaged-linux-mr-core.py": "88438791f9e2e8def109df07dd11b3f0e78dfaa25d88009bb8ef84292c5ee44c",
+  "scripts/e2e-packaged-linux-mr-core.test.py": "011f9844e07769df949a8a37231890c67ea4868a82944693648ebfff97c7a276"
 }
 FILES=set(PINS)|{GUARD}
 CORRECTION_FILES={GUARD,"scripts/e2e-packaged-linux-mr-core.py","scripts/e2e-packaged-linux-mr-core.test.py"}
@@ -95,10 +97,11 @@ def exact_gui_route(workflow):
 def verify(root,env):
     validate_scope_route(env)
     def git(*a):return subprocess.check_output(["git","-C",str(root),*a],text=True).strip()
-    need(git("rev-parse","HEAD")==env["GITHUB_SHA"] and git("rev-parse",BASE+"^{tree}")==TREE and git("show","-s","--format=%P","HEAD")==ROW_PARENT and git("rev-parse",ROW_PARENT+"^{tree}")==ROW_PARENT_TREE and git("show","-s","--format=%P",ROW_PARENT)==PREVIOUS and git("rev-parse",PREVIOUS+"^{tree}")==PREVIOUS_TREE and git("show","-s","--format=%P",PREVIOUS)==AUTH_PARENT and git("rev-parse",AUTH_PARENT+"^{tree}")==AUTH_PARENT_TREE and git("show","-s","--format=%P",AUTH_PARENT)==BASE and git("rev-parse",FROZEN+"^{tree}")==FROZEN_TREE and not git("status","--porcelain","--untracked-files=all"),"wrong exact signed MR source")
+    need(git("rev-parse","HEAD")==env["GITHUB_SHA"] and git("rev-parse",BASE+"^{tree}")==TREE and git("show","-s","--format=%P","HEAD")==VISUAL_PARENT and git("rev-parse",VISUAL_PARENT+"^{tree}")==VISUAL_PARENT_TREE and git("show","-s","--format=%P",VISUAL_PARENT)==ROW_PARENT and git("rev-parse",ROW_PARENT+"^{tree}")==ROW_PARENT_TREE and git("show","-s","--format=%P",ROW_PARENT)==PREVIOUS and git("rev-parse",PREVIOUS+"^{tree}")==PREVIOUS_TREE and git("show","-s","--format=%P",PREVIOUS)==AUTH_PARENT and git("rev-parse",AUTH_PARENT+"^{tree}")==AUTH_PARENT_TREE and git("show","-s","--format=%P",AUTH_PARENT)==BASE and git("rev-parse",FROZEN+"^{tree}")==FROZEN_TREE and not git("status","--porcelain","--untracked-files=all"),"wrong exact signed MR source")
     paths=git("diff","--name-only","--no-renames",BASE,"HEAD").splitlines()
     need(set(paths)==FILES and len(paths)==len(FILES),"unexpected dedicated signed MR delta")
-    delta=git("diff","--name-only","--no-renames",ROW_PARENT,"HEAD").splitlines()
+    delta=git("diff","--name-only","--no-renames",VISUAL_PARENT,"HEAD").splitlines()
+    need(set(git("diff","--name-only","--no-renames",ROW_PARENT,VISUAL_PARENT).splitlines())==CORRECTION_FILES,"wrong exact prior native text correction delta")
     need(set(delta)==CORRECTION_FILES and len(delta)==len(CORRECTION_FILES),"unexpected exact MR receipt correction delta")
     earlier=git("diff","--name-only","--no-renames",PREVIOUS,ROW_PARENT).splitlines()
     need(set(earlier)==CORRECTION_FILES and len(earlier)==len(CORRECTION_FILES),"wrong historical MR row correction roster")
@@ -119,5 +122,5 @@ def verify(root,env):
     need(git("rev-parse","--show-toplevel")==str(root),"wrong canonical checkout root")
     workflow=regular_bytes(root,WORKFLOW).decode()
     need(workflow.count("scenario: core-mr-review-diff, caseFile: e2e-packaged-linux-mr-core.py, axScenario: core-mr-review-diff")==1 and workflow.count("if: ${{ false }}")>=2 and exact_gui_route(workflow) and not any(marker in workflow for marker in ("pnpm tauri build","cargo build","pnpm build","tauri-plugin-wdio-webdriver")),"wrong no-build single signed MR route")
-    return {"sourceSha":env["GITHUB_SHA"],"sourceTree":git("rev-parse","HEAD^{tree}"),"parent":PREVIOUS,"parentTree":PREVIOUS_TREE,"originalParent":BASE,"originalParentTree":TREE,"scenario":"linux/core-mr-review-diff","productBuild":False,"caseAdmitted":False,"realAccount":False}
+    return {"sourceSha":env["GITHUB_SHA"],"sourceTree":git("rev-parse","HEAD^{tree}"),"parent":VISUAL_PARENT,"parentTree":VISUAL_PARENT_TREE,"originalParent":BASE,"originalParentTree":TREE,"scenario":"linux/core-mr-review-diff","productBuild":False,"caseAdmitted":False,"realAccount":False}
 if __name__=="__main__":print(json.dumps(verify(pathlib.Path.cwd().resolve(),os.environ),sort_keys=True))

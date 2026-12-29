@@ -105,27 +105,82 @@ def mr_token_nodes(c,nodes,owner,filename,tokens,region):
     old,new=pairs[0][0],pairs[1][0]
     need(old!=new and old.rect!=new.rect and not (tokens[1] in c.readonly_values(old) or tokens[0] in c.readonly_values(new)) and not (old.ancestry[:len(new.ancestry)+1]==new.ancestry+((new.role,new.name),) or new.ancestry[:len(old.ancestry)+1]==old.ancestry+((old.role,old.name),)),"old/new token not distinct native leaves")
     return group,[old,new],diag
+def visual_source_rows(c,nodes,group,region):
+    """Only two distinct, adjacent read-only row projections under the exact owned group.
+    This is an observational fallback for WebKit's missing Text interface, never a click target.
+    """
+    prefix=group.ancestry+((group.role,group.name),)
+    candidates=[n for n in nodes if n.pid==group.pid and n.executable==group.executable and n.ancestry[:len(prefix)]==prefix and c.eligible(n,{"section"},region,negative=("EDITABLE",)) and n.attrs.get("toolkit")=="WebKitGTK" and n.rect[2]>=200 and 12<=n.rect[3]<=64]
+    candidates.sort(key=lambda n:(n.rect[1],n.rect[0]))
+    pairs=[]
+    for i,a in enumerate(candidates):
+        x,y,w,h=a.rect
+        for b in candidates[i+1:]:
+            bx,by,bw,bh=b.rect
+            if (x,w,h)==(bx,bw,bh) and by==y+h and a!=b and a.ancestry==b.ancestry:pairs.append([a,b])
+    need(len(pairs)<=1,"ambiguous native visual Diff row pair")
+    return pairs[0] if pairs else []
+def exact_visual_row_token(raw):
+    # Do not normalize OCR confusions, infer omitted characters or accept a substring.
+    need(isinstance(raw,str) and len(raw)<=256,"bounded visual row text")
+    value=raw.strip()
+    need("\n" not in value and "\r" not in value,"multiple visible text rows")
+    return value
+def observe_visual_rows(d,group,leaves,tag):
+    from dataclasses import asdict
+    import hashlib
+    need(len(leaves)==2 and tag in ("first","second"),"wrong exact visual row witness")
+    d.verify();window=d.geometry();shot=d.screenshot("mr-diff-visual-"+tag)
+    need(shot.is_file(),"actual unchanged screenshot missing")
+    original=hashlib.sha256(shot.read_bytes()).hexdigest();result=[]
+    for row,phrase,side in zip(leaves,("- "+f.OLD,"+ "+f.NEW),("old","new")):
+        x,y,w,h=row.rect
+        need(all(type(i) is int for i in row.rect) and 0<=x<x+w<=window[0] and 0<=y<y+h<=window[1],"visual row outside exact verified window")
+        crop=shot.with_name(shot.stem+"-"+side+"-crop.png")
+        need(not crop.exists(),"visual crop would overwrite evidence")
+        subprocess.run(["convert",str(shot),"-crop",f"{w}x{h}+{x}+{y}","+repage","-resize","300%",str(crop)],check=True,timeout=20)
+        need(crop.is_file() and 0<crop.stat().st_size<=8*1024*1024,"wrong bounded row crop")
+        raw=subprocess.check_output(["tesseract",str(crop),"stdout","--psm","7","-l","eng"],text=True,stderr=subprocess.DEVNULL,timeout=20)
+        text=exact_visual_row_token(raw)
+        need(text==phrase,"exact immutable visible Diff row does not match source")
+        result.append({"node":asdict(row),"selectorWitness":{"group":asdict(group)},"side":side,"expected":phrase,"observed":text,"screenshot":shot.name,"screenshotSha256":original,"crop":crop.name,"cropSha256":hashlib.sha256(crop.read_bytes()).hexdigest(),"ocrFallback":True,"readOnlyObservation":True})
+    d.verify();need(d.geometry()==window and hashlib.sha256(shot.read_bytes()).hexdigest()==original,"visual screenshot or owned window changed")
+    return result
 class MRDiffLocator:
     def __init__(self,c,ui,d,owner):
         self.c=c;self.ui=ui;self.d=d;self.owner=owner;self.diagnostic=None
     def scan(self):
         c=self.c;ui=self.ui
         nodes=merge_exact_native_scans(ui.ax.scan(None,None),ui.ax.scan(set(),text_needles=(f.OLD,f.NEW),text_only=True))
-        w,h=self.d.geometry();group,leaves,self.diagnostic=mr_token_nodes(c,nodes,self.owner,f.FILE,(f.OLD,f.NEW),(0,0,w,h))
-        return group,leaves
+        w,h=self.d.geometry();region=(0,0,w,h);group,leaves,self.diagnostic=mr_token_nodes(c,nodes,self.owner,f.FILE,(f.OLD,f.NEW),region)
+        if leaves:return group,leaves,"native-text"
+        # Both exact AX token interfaces must be unavailable, not wrong or ambiguous.
+        if group is not None and self.diagnostic["oldCount"]==self.diagnostic["newCount"]==0:
+            rows=visual_source_rows(c,nodes,group,region)
+            if rows:return group,rows,"structural-visual"
+        return group,[],"unavailable"
     def observe(self):
         def ready():
-            group,leaves=self.scan();return [(group,leaves)] if leaves else []
+            group,leaves,mode=self.scan();return [(group,leaves,mode)] if leaves else []
         first=self.ui._wait(ready,"exact immutable owned MR Diff tokens")
         self.d.verify();need(ready()==[first],"exact native Diff token identity changed before observation")
-        group,leaves=first;obs=[]
+        group,leaves,mode=first;obs=[]
+        if mode=="structural-visual":
+            # Two independent unchanged owned-window screenshots, exact row
+            # geometry and literals. No mouse/key action uses OCR output.
+            obs=observe_visual_rows(self.d,group,leaves,"first")
+            need(ready()==[first],"native visual-row identity changed across first observation")
+            repeat=observe_visual_rows(self.d,group,leaves,"second")
+            need(ready()==[first],"native visual-row identity changed across second observation")
+            return {"scope":"actual signed MR exact owned read-only rendered source rows (native structural + visual); not whole Case","exactPath":f.FILE,"observations":obs,"repeatObservations":repeat,"ocrFallback":True,"mode":mode}
+        need(mode=="native-text","unexpected Diff observation mode")
         from dataclasses import asdict
         for node,token in zip(leaves,(f.OLD,f.NEW)):
             proof=self.ui._record(node,"exact signed MR Diff source: "+token)
             proof["selectorWitness"]={"group":asdict(group)}
             obs.append(proof)
         self.d.verify();need(ready()==[first],"exact native Diff token identity changed across observation")
-        return {"scope":"actual signed MR exact immutable source leaf pair only, not whole Case","exactPath":f.FILE,"observations":obs,"ocrFallback":False}
+        return {"scope":"actual signed MR exact immutable source leaf pair only, not whole Case","exactPath":f.FILE,"observations":obs,"ocrFallback":False,"mode":mode}
     def flush(self,ev):
         if self.diagnostic is not None:f.write(ev/"mr-diff-locator-diagnostics.json",self.diagnostic)
 class MRRowLocator:
@@ -229,8 +284,9 @@ def main():
     def exact_readonly(text):
         tab_name=mr_tab()
         def search():
-            nodes=ui.ax.scan(None,c.TEXT,text_only=True)
-            return [n for n in nodes if text in c.readonly_values(n) and c.ancestry_has(n,{"scroll pane","panel"},{tab_name})]
+            nodes=merge_exact_native_scans(ui.ax.scan(None,c.TEXT),ui.ax.scan(None,c.TEXT,text_only=True))
+            w,h=d.geometry()
+            return [n for n in nodes if c.eligible(n,c.TEXT,(0,0,w,h),negative=("EDITABLE",)) and text in c.readonly_values(n) and c.ancestry_has(n,{"scroll pane","panel"},{tab_name})]
         return ui._act(search,text)
     locator=MRRowLocator(c,ui,d);diff_locator=None
     try:
@@ -254,9 +310,13 @@ def main():
         ui._act(lambda:changed(("SELECTED",)),"MR Changed files: "+f.FILE)
         need(mr_tab()==owner,"MR document changed before token observation");assert_fixture_identity()
         diff_locator=MRDiffLocator(c,ui,d,owner);result=diff_locator.observe()
-        need(result["exactPath"]==f.FILE and result["ocrFallback"] is False and len(result["observations"])==2,"actual exact source diff missing")
-        for o,token in zip(result["observations"],(f.OLD,f.NEW)):
-            n=o["node"];need(token in (n["name"],n["text"]) and n["states"]["EDITABLE"] is False and any(ancestor[1]=="Diff of "+f.FILE for ancestor in n["ancestry"]),"exact diff source leaf scope missing")
+        need(result["exactPath"]==f.FILE and len(result["observations"])==2,"actual exact source diff missing")
+        for i,(o,token) in enumerate(zip(result["observations"],(f.OLD,f.NEW))):
+            n=o["node"];need(n["states"]["EDITABLE"] is False and any(ancestor[1]=="Diff of "+f.FILE for ancestor in n["ancestry"]),"exact diff source leaf scope missing")
+            if result["mode"]=="native-text":need(result["ocrFallback"] is False and token in (n["name"],n["text"]),"native source leaf literal missing")
+            else:
+                expected=("- " if i==0 else "+ ")+token
+                need(result["mode"]=="structural-visual" and result["ocrFallback"] is True and o["expected"]==o["observed"]==expected and o["readOnlyObservation"] is True and len(result["repeatObservations"])==2 and result["repeatObservations"][i]["observed"]==expected,"independent exact visual row literal missing")
         need(mr_tab()==owner,"MR document changed after token observation");assert_fixture_identity()
         mr_tab();assert_fixture_identity()
         ui.control("Review",c.BUTTON,ui.navigation_region(),click=True,ancestor=section)
