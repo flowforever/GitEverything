@@ -28,11 +28,13 @@ SIZE=103321687
 DIGEST="46cdbd5c1d090933e7f529b719f88f2b597d6ed9984a938baa41a85ff63750b3"
 MANIFEST_SHA="7466e8495babe8bed7223444edeb0c09bee0766cbe2e19e6348c1f84b26797bd"
 NAME="e2e-current-linux-native-retained-52519335445-attempt-1"
-BRANCH="test/e2e-current-linux-discard-retained-consumer"
+PARENT="614fe0da0133c4d7786b3caa787723bd896cdd55"
+PARENT_TREE="1ad8ebd6d5480aeef0332dd6f1715048b7d3adb6"
+BRANCH="test/e2e-current-linux-discard-retained-context-qualified"
 REPO=old.REPO
 WORKFLOW=old.WORKFLOW
-CHANGED={WORKFLOW:"6cd7a15ad8e44f8bb8585399ecd3f2129c86a0197fc6ef640a583f768b059ed7","scripts/e2e-native-linux.sh":"c1151f42c3efdac0945e6b398362419a2eaf2a5b4e6e960693c5a5fa321753be",
-    "scripts/e2e-native-linux-consumer.py":"SELF","scripts/e2e-native-linux-consumer.test.py":"fc148c9d75fcc8a54b30fa8994828bc2c5a70c308709fc7754ca32a2eff47bf9"}
+CHANGED={WORKFLOW:"39663fd0d507a3812fb2cfa10b2c4b956d8109217382277e395de175ee5eabdc","scripts/e2e-native-linux.sh":"376c8b588e3b5f91579e7bf809446b497a63da989a74fbd0c23b4f44088f6fcd",
+    "scripts/e2e-native-linux-consumer.py":"SELF","scripts/e2e-native-linux-consumer.test.py":"e59a836f03b10bcb9d9fd62c96452bc4f88a7fdaca3dcbf4d02c6c7e3af1d65c"}
 EXPECTED_CONTEXT={"attempt":1,"productTree":PRODUCT_TREE,"repository":REPO,"run":RUN,"sha":PRODUCER,"tree":PRODUCER_TREE}
 FILES={"gitdesktop":{"size":100938544,"sha256":"063d86fc4a8807434fde221840bb45d9f69944cf84d83695b5122cd33cc189e2"},
        "tauri-driver":{"size":2379664,"sha256":"1a8a17d58e5bfa6652a234ec1e16e0f7f2e7031e6b6285daa589e5c733f743c5"},
@@ -51,16 +53,19 @@ def scope():
     req(env.get("GITHUB_ACTIONS")=="true" and env.get("RUNNER_OS")=="Linux" and env.get("RUNNER_ARCH")=="X64" and env.get("RUNNER_ENVIRONMENT")=="github-hosted","not exact hosted Linux consumer")
     req(env.get("GITHUB_REPOSITORY")==REPO and env.get("GITHUB_REPOSITORY_ID")=="1460836179" and env.get("GITHUB_REPOSITORY_OWNER_ID")=="1191872" and env.get("GITHUB_EVENT_NAME")=="workflow_dispatch" and env.get("GITHUB_REF")=="refs/heads/"+BRANCH and env.get("GE_RETAINED_PROFILE")=="refactor-baseline" and env.get("GITHUB_RUN_ATTEMPT")=="1","wrong consumer scope")
     req(Path.cwd().resolve()==Path(env["GITHUB_WORKSPACE"]).resolve() and old.git("rev-parse","HEAD")==env.get("GITHUB_SHA"),"wrong checkout")
-    req(old.git("rev-list","--parents","-n","1","HEAD").split()[1:]==[PRODUCER] and old.git("rev-parse",PRODUCER+"^{tree}")==PRODUCER_TREE and old.git("rev-parse",old.PARENT+"^{tree}")==PRODUCT_TREE,"wrong exact consumer ancestry")
+    req(old.git("rev-list","--parents","-n","1","HEAD").split()[1:]==[PARENT] and old.git("rev-parse",PARENT+"^{tree}")==PARENT_TREE and old.git("rev-list","--parents","-n","1",PARENT).split()[1:]==[PRODUCER] and old.git("rev-parse",PRODUCER+"^{tree}")==PRODUCER_TREE and old.git("rev-parse",old.PARENT+"^{tree}")==PRODUCT_TREE,"wrong exact consumer ancestry")
     req(not old.git("status","--porcelain","--untracked-files=no"),"dirty checkout")
-    req(set(old.git("diff","--name-only","--no-renames",PRODUCER,"HEAD").splitlines())==set(CHANGED),"wrong test-only consumer delta")
+    req(set(old.git("diff","--name-only","--no-renames",PARENT,"HEAD").splitlines())==set(CHANGED),"wrong test-only consumer delta")
     for name,pin in CHANGED.items():
         req(old.git("ls-tree","HEAD","--",name).startswith("100644 blob "),"wrong file mode")
         if pin=="SELF":continue
         data=old.raw(name)
         if name==WORKFLOW:
-            data,n=re.subn(rb"(?m)^          echo '[0-9a-f]{64}  scripts/e2e-native-linux-consumer\.py' \| sha256sum -c$",b"          echo 'NORMALIZED  scripts/e2e-native-linux-consumer.py' | sha256sum -c",data)
+            prefix,sep,suffix=data.partition(b"  current-linux-retained-context-qualified:\n")
+            req(bool(sep),"qualification job missing")
+            suffix,n=re.subn(rb"(?m)^          echo '[0-9a-f]{64}  scripts/e2e-native-linux-consumer\.py' \| sha256sum -c$",b"          echo 'NORMALIZED  scripts/e2e-native-linux-consumer.py' | sha256sum -c",suffix)
             req(n==1,"workflow scope checksum absent")
+            data=prefix+sep+suffix
         req(sha(data)==pin,"unreviewed source bytes: "+name)
     return {"sourceSha":env["GITHUB_SHA"],"sourceTree":old.git("rev-parse","HEAD^{tree}"),"producerSha":PRODUCER,"producerTree":PRODUCER_TREE,"baselineAdmission":False}
 
@@ -68,15 +73,39 @@ def verify_image():
     req(os.environ.get("ImageOS")==TOOLS["imageOS"] and os.environ.get("ImageVersion")==TOOLS["imageVersion"],"producer runner image changed; stop before runtime setup")
     req(sha(old.raw("/etc/os-release"))==TOOLS["osReleaseSha256"],"OS release digest differs")
 
-def verify_runtime():
-    verify_image()
-    # No cargo install/driver compilation: the producer's registration and
-    # exact tauri-driver bytes remain authenticated in its manifest/ZIP.
-    # Every other recorded toolchain/runtime field must match this real host.
-    actual=old.tools()
-    actual.pop("tauriDriverCargoRegistration")
+def context_record(actual,phase):
+    req(phase in ("consume","stage","launch"),"unexpected runtime qualification phase")
+    # Exact original runtime comparison remains mandatory; this first writes
+    # actual/expected fixed per-field values before refusing any mismatch.
     expected={k:v for k,v in TOOLS.items() if k!="tauriDriverCargoRegistration"}
-    req(actual==expected,"producer and consumer runtime/toolchain context differs")
+    req(set(actual)==set(expected),"unexpected runtime context fields")
+    mismatch=[k for k in sorted(expected) if actual[k]!=expected[k]]
+    return {"schemaVersion":1,"phase":phase,"producer":EXPECTED_CONTEXT,"artifactId":ART,"qualified":not mismatch,
+        "nativeLaunchAuthorizedByThisReceipt":False,
+        "fields":{k:{"expected":expected[k],"actual":actual[k],"matches":actual[k]==expected[k]} for k in sorted(expected)},
+        "mismatchedFields":mismatch,"producerBuildReexecuted":False,"driverCompiled":False,"baselineAdmission":False}
+
+def save_context(record):
+    out=Path(os.environ["GE_E2E_OUTPUT_DIR"])
+    req(out==Path(os.environ["RUNNER_TEMP"])/"ge-native-retained-evidence" and out.is_dir() and not out.is_symlink(),"wrong runtime qualification output")
+    file=out/("runtime-context-"+record["phase"]+".json")
+    with file.open("x") as f:json.dump(record,f,sort_keys=True,indent=2);f.write("\n")
+    # Read-only disposable runner's package tuple roster is useful only to
+    # diagnose a package mismatch. Never print user/env/path data.
+    if record["phase"]=="consume":
+        roster=old.command("dpkg-query","-W","-f=${Package}:${Architecture}=${Version}\\n")
+        req(len(roster)<=2*1024*1024 and sha(roster)==record["fields"]["dpkgRosterSha256"]["actual"],"unstable runtime package roster")
+        rows=roster.decode("ascii").splitlines()
+        req(rows and all(re.fullmatch(r"[a-z0-9.+-]+:[a-z0-9-]+=[A-Za-z0-9.+:~_-]+",line) for line in rows),"unexpected system package tuple")
+        with (out/"runtime-dpkg-roster.txt").open("xb") as f:f.write(roster)
+
+def verify_runtime(phase="consume"):
+    verify_image()
+    actual=old.tools()
+    actual.pop("tauriDriverCargoRegistration") # actual executable is the exact retained driver, not installed/compiled here
+    record=context_record(actual,phase)
+    save_context(record)
+    req(record["qualified"],"producer and consumer runtime/toolchain context differs: "+",".join(record["mismatchedFields"]))
     return actual
 
 def validate_manifest(data):
@@ -185,14 +214,14 @@ def consume(archive,dest):
     print(json.dumps({"current":context,"producer":manifest["context"],"artifactId":ART,"archiveSha256":DIGEST,"manifestSha256":MANIFEST_SHA,"runtime":runtime,"retainedDriverSha256":FILES["tauri-driver"]["sha256"],"producerBuildReexecuted":False,"driverCompiled":False,"nativeConsumerNotYetExecuted":True,"baselineAdmission":False}))
 
 def check_stage(dest,archive):
-    scope();verify_runtime();manifest,binaries=archive_contents(archive)
+    scope();verify_runtime("stage");manifest,binaries=archive_contents(archive)
     folder=Path(dest);req(folder.is_dir() and not folder.is_symlink() and {p.name for p in folder.iterdir()}==MEMBERS,"wrong stage roster")
     for name in MEMBERS:
         p=folder/name;req(not p.is_symlink() and p.stat().st_nlink==1 and stat.S_IMODE(p.stat().st_mode)==(0o500 if name in {"gitdesktop","tauri-driver"} else 0o400),"wrong stage object")
         if name=="manifest.json":req(validate_manifest(old.raw(p))==manifest,"stage manifest differs")
         else:req(filehash(p)==FILES[name],"stage member differs")
 def check_launch(dest,archive):
-    scope();verify_runtime();archive_contents(archive)
+    scope();verify_runtime("launch");archive_contents(archive)
     for name in ("gitdesktop","tauri-driver"):
         p=Path(dest)/name;req(not p.is_symlink() and p.stat().st_nlink==1 and stat.S_IMODE(p.stat().st_mode)==0o500 and filehash(p)==FILES[name],"launch copy differs")
 

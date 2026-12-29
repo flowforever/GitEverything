@@ -40,11 +40,30 @@ class ConsumerTest(unittest.TestCase):
                 self.assertFalse(sleeps);self.assertEqual(len(f.requests),1)
     def test_runtime_mismatch_fail_closed(self):
         actual=dict(m.TOOLS);actual["tauriDriverCargoRegistration"]=""
-        with patch.object(m,"verify_image"),patch.object(m.old,"tools",return_value=actual):m.verify_runtime()
+        with patch.object(m,"verify_image"),patch.object(m,"save_context"),patch.object(m.old,"tools",return_value=actual):m.verify_runtime()
         for k in ("imageVersion","webkitDriverSha256","dpkgRosterSha256","rustcSha256","cargoSha256","node","pnpm"):
             actual=dict(m.TOOLS);actual[k]="wrong"
-            with patch.object(m,"verify_image"),patch.object(m.old,"tools",return_value=actual):
+            with patch.object(m,"verify_image"),patch.object(m,"save_context"),patch.object(m.old,"tools",return_value=actual):
                 with self.assertRaises(ValueError):m.verify_runtime()
+    def test_runtime_mismatch_receipt_exact_before_refusal(self):
+        actual=dict(m.TOOLS);actual["tauriDriverCargoRegistration"]=""
+        actual["cargoSha256"]="0"*64
+        with patch.object(m,"verify_image"),patch.object(m,"save_context") as save,patch.object(m.old,"tools",return_value=actual):
+            with self.assertRaisesRegex(ValueError,"cargoSha256"):m.verify_runtime("consume")
+            r=save.call_args.args[0]
+            self.assertEqual(r["mismatchedFields"],["cargoSha256"]);self.assertFalse(r["qualified"]);self.assertFalse(r["nativeLaunchAuthorizedByThisReceipt"])
+            self.assertEqual(r["fields"]["cargoSha256"],{"expected":m.TOOLS["cargoSha256"],"actual":"0"*64,"matches":False})
+    def test_actual_receipt_written_before_refusal(self):
+        roster=b"fixture-pkg:amd64=1.0-1\nfixture-lib:all=2:2.3+test~1\n"
+        actual=dict(m.TOOLS);actual["tauriDriverCargoRegistration"]="";actual["cargoSha256"]="0"*64;actual["dpkgRosterSha256"]=m.sha(roster)
+        with tempfile.TemporaryDirectory() as d:
+            out=Path(d)/"ge-native-retained-evidence";out.mkdir()
+            with patch.dict(os.environ,{"RUNNER_TEMP":d,"GE_E2E_OUTPUT_DIR":str(out)}),patch.object(m,"verify_image"),patch.object(m.old,"tools",return_value=actual),patch.object(m.old,"command",return_value=roster):
+                with self.assertRaisesRegex(ValueError,"cargoSha256,dpkgRosterSha256"):m.verify_runtime("consume")
+            record=m.json.loads((out/"runtime-context-consume.json").read_bytes())
+            self.assertEqual(record["mismatchedFields"],["cargoSha256","dpkgRosterSha256"])
+            self.assertEqual((out/"runtime-dpkg-roster.txt").read_bytes(),roster)
+            self.assertFalse(record["qualified"])
     def test_bad_archive_or_manifest_refuses(self):
         with tempfile.TemporaryDirectory() as d:
             p=Path(d)/"wrong.zip";p.write_bytes(b"fake")
@@ -63,12 +82,12 @@ class ConsumerTest(unittest.TestCase):
             with self.assertRaises(ValueError):m.check_launch(p,"inert-archive")
     def test_exact_consumer_route_no_build_and_old_jobs_restored(self):
         source=Path(m.WORKFLOW).read_text()
-        previous=m.old.command("git","show",m.PRODUCER+":"+m.WORKFLOW).decode()
-        prefix,job=source.split("  current-linux-retained-consumer:\n")
+        previous=m.old.command("git","show",m.PARENT+":"+m.WORKFLOW).decode()
+        prefix,job=source.split("  current-linux-retained-context-qualified:\n")
         guard="(github.event_name != 'workflow_dispatch' || github.ref_name != '"+m.BRANCH+"')"
         self.assertEqual(prefix.count(guard),10);self.assertEqual(prefix.replace(guard+" && ",""),previous)
         self.assertNotIn("pnpm tauri build",job);self.assertNotIn("cargo install",job);self.assertNotIn("pnpm install",job)
-        self.assertLess(job.index("Authenticate original retained producer"),job.index("Verify original retained executable and run only Linux Native"))
+        self.assertLess(job.index("Authenticate original retained producer"),job.index("Qualify exact runtime fields and only then run retained Linux Native"))
         self.assertIn("--retained-native-consumer",job)
     def test_scope_refuses_local(self):
         with patch.dict(os.environ,{},clear=True):

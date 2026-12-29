@@ -51,7 +51,7 @@ trap cleanup EXIT
 if test "${1:-}" = "--retained-native-consumer"; then
   test "$#" = 2
   test "$GITHUB_EVENT_NAME" = workflow_dispatch
-  test "$GITHUB_REF" = refs/heads/test/e2e-current-linux-discard-retained-consumer
+  test "$GITHUB_REF" = refs/heads/test/e2e-current-linux-discard-retained-context-qualified
   test "${GE_RETAINED_PROFILE:-}" = refactor-baseline
   test "$2" = "$RUNNER_TEMP/ge-native-retained-consumer"
   python3 -B scripts/e2e-native-linux-consumer.py check-stage "$2" "$RUNNER_TEMP/ge-native-retained.zip"
