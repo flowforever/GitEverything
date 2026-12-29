@@ -567,7 +567,20 @@ if env["GE_SIGNED_NATIVE_UI"] == "core-open-restart" {
         guard let name=attr(item,attribute) as? String,!name.isEmpty else{return "unavailable"}
         if name=="FixtureRepo"{return "fixed-name"}
         if name=="FixtureRepo · "+repo{return "frozen-tooltip"}
-        if name.hasPrefix("FixtureRepo ") || name.hasPrefix("FixtureRepo,") || name.hasPrefix("FixtureRepo\n"){return "aggregate-other"}
+        // #276 actual owned screenshot + frozen grid CSS: visible name is
+        // FixtureRepo and the exact clean synthetic source branch is main.
+        // Accept only complete two-token native labels, never a prefix or
+        // other branch, path, button label, arbitrary suffix or OCR target.
+        if [" ","  ",", ",",","\n","\r\n","\t","\u{00a0}"].contains(where:{name=="FixtureRepo"+$0+"main"}){return "frozen-visible-main"}
+        if name.hasPrefix("FixtureRepo ") || name.hasPrefix("FixtureRepo,") || name.hasPrefix("FixtureRepo\n"){
+            // Further classification is read-only, never an action permit.
+            let mainToken=name.components(separatedBy:CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn:","))).contains("main")
+            let exactPath=name.contains(repo)
+            if exactPath && mainToken{return "aggregate-path-main"}
+            if exactPath{return "aggregate-path"}
+            if mainToken{return "aggregate-main"}
+            return "aggregate-other"
+        }
         return "other"
     }
     func staticGridAssessment(_ row:OwnedAXNode,_ rows:[OwnedAXNode],_ rect:CGRect)->([String:Any],StaticGridWitness?) {
@@ -575,7 +588,9 @@ if env["GE_SIGNED_NATIVE_UI"] == "core-open-restart" {
         let title=gridNameCategory(item,kAXTitleAttribute as String)
         let description=gridNameCategory(item,kAXDescriptionAttribute as String)
         let names=[title,description]
-        let nameClass:String?=names.contains("fixed-name") ? "fixed-name" : (names.contains("frozen-tooltip") ? "frozen-tooltip" : nil)
+        let nameClass:String?=names.contains("fixed-name") ? "fixed-name" :
+            (names.contains("frozen-tooltip") ? "frozen-tooltip" :
+            (names.contains("frozen-visible-main") ? "frozen-visible-main" : nil))
         let box=bounds(item)
         let gridMatches=rows.filter{claimsId($0.item,gridId)}.count
         let lists=rows.filter{possibleRepositoryList($0.item)}

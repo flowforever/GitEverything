@@ -23,11 +23,12 @@ def fixture():
         p=int(identity["pid"]);start=identity["startSeconds"]+":"+identity["startMicroseconds"]
         i={"pid":p,"window":window,"binary":BINARY,"kernelIdentity":identity}
         r={"platform":"macos","pid":p,"exe":BINARY,"start":start,"window":window,"kernelIdentity":identity,"profile":PROFILE}
-        rows["restart-"+phase+".json"]={"runtime":r,"selected":i}
+        rows["restart-"+phase+".json"]={"runtime":r,"selected":i,"git":{"root":REPO,"branch":"main","status":"","remotes":"","head":"a"*40}}
         scan={"visited":10,"ownedNodes":9,"windowRect":[0,0,400,300],"prunedNativeChrome":[{"references":["AXFullScreenButton","AXZoomButton"],"subrole":"AXFullScreenButton","bounds":[50,10,66,26],"ownerStatus":-25202,"observedPid":0}],"foreignContentTraversed":False}
         rows[phase+"-kernel-readiness.json"]={"kernelIdentity":identity,"identity":{**i,"start":start},"window":{**i,"foregroundVerified":True,"ready":{"label":"Repositories","role":"AXRadioButton","domId":"work-tab-repositories","group":"Work documents","enabled":True,"existingGrant":True,"bounds":[100,10,150,40],"axTraversal":scan}}}
         rows[phase+"-readiness-attempts.jsonl"]=[{"attempt":1,"pid":p,"window":window,"kind":"read-only-rejected","detail":"AX_OWNER_REJECT"},{"attempt":2,"pid":p,"window":window,"kind":"read-only-ready","traversal":scan}]
         rows[phase+"-kernel-exit.json"]={"kernelIdentity":identity,"exitCode":0,"request":{**i,"operation":"targeted native Cmd+Q","permissionsChanged":False,"globalInputPosted":False,"signalSent":False},"retired":{**i,**{x:True for x in ("pidAbsent","runningApplicationAbsent","exactBundleNotRunning","windowAbsent","windowServerAvailable")}}}
+    rows["restored-grid-precondition.json"]={"schema":"macos-grid-synthetic-precondition-v1","repo":REPO,"registered":REPO,"git":rows["restart-first.json"]["git"],"pid":202,"window":11,"kernelIdentity":ks[1],"baselineAdmission":False}
     grid=driver.prooflib.ids(REPO,"macos")["grid"]
     base={"pid":202,"window":11,"operation":"restart-grid","role":"AXButton","kernelIdentity":ks[1]}
     rows["202-restart-grid-locator.json"]={**base,"locatorOnly":True,"bounds":[110,120,200,150]}
@@ -168,7 +169,7 @@ class Tests(unittest.TestCase):
         loc={**base,"bounds":tb,"locatorOnly":True,"staticGrid":witness}
         action={**base,"id":grid,"globalInputPosted":False,"staticGrid":copy.deepcopy(witness)}
         self.assertEqual(m.grid_action_pair(loc,action,REPO,11,identity,rect),witness)
-        for key,value in (("gridId","foreign"),("name","FixtureRepo foreign"),("nameClass","aggregate-other"),("nameClass","other"),("nameClass","FixtureRepo · /foreign"),("listboxId","other"),("listboxName","other"),("listboxRole","AXGroup"),("repositoryTabSelected",False),("ownedGridMatches",2),("ownedListboxMatches",2),("listboxAncestorCount",0),("enabled",False),("pressAvailable",False),("actionStatus",-25200),("listboxBounds",[333,212,500,328]),("repositoryTabBounds",[1,2,3,4])):
+        for key,value in (("gridId","foreign"),("name","FixtureRepo foreign"),("nameClass","aggregate-other"),("nameClass","aggregate-main"),("nameClass","aggregate-path-main"),("nameClass","other"),("nameClass","FixtureRepo · /foreign"),("listboxId","other"),("listboxName","other"),("listboxRole","AXGroup"),("repositoryTabSelected",False),("ownedGridMatches",2),("ownedListboxMatches",2),("listboxAncestorCount",0),("enabled",False),("pressAvailable",False),("actionStatus",-25200),("listboxBounds",[333,212,500,328]),("repositoryTabBounds",[1,2,3,4])):
             with self.subTest(key=key),self.assertRaises(ValueError):
                 m.grid_action_pair({**loc,"staticGrid":{**witness,key:value}},action,REPO,11,identity,rect)
         for bad in ({**action,"staticGrid":{**witness,"enabled":1}},{**action,"staticGrid":{**witness,"listboxBounds":[333,212,1286,328]}},{**action,"pid":203},{**action,"globalInputPosted":True},{**action,"role":"AXButton"}):
@@ -176,6 +177,9 @@ class Tests(unittest.TestCase):
         tooltip={**witness,"nameClass":"frozen-tooltip"}
         self.assertEqual(m.grid_action_pair({**loc,"staticGrid":tooltip},{**action,"staticGrid":tooltip},REPO,11,identity,rect),tooltip)
         with self.assertRaises(ValueError):m.grid_action_pair({**loc,"staticGrid":tooltip},action,REPO,11,identity,rect)
+        main={**witness,"nameClass":"frozen-visible-main"}
+        self.assertEqual(m.grid_action_pair({**loc,"staticGrid":main},{**action,"staticGrid":main},REPO,11,identity,rect),main)
+        with self.assertRaises(ValueError):m.grid_action_pair({**loc,"staticGrid":main},action,REPO,11,identity,rect)
         swift=(ROOT/"test/e2e/packaged/signed-macos-normal-quit.swift").read_text()
         block=swift.split("func staticGridAssessment",1)[1].split("func gridAssessments",1)[0]
         for guard in ('nodeRole(item)=="AXStaticText"','attr(item,"AXDOMIdentifier") as? String==gridId','matchesId(item,gridId)','nameClass != nil','positive(item)','gridMatches==1','lists.count==1','nodeRole($0)=="AXList"','matchesId($0,"repo-list-listbox")','exactName($0,"Repositories")','outer.contains($0)','CFEqual($0,candidate)','cfAncestorCount==1','tabs.count==1','actualSelected($0.item)','actionStatus == .success','kAXPressAction','repositoryControl($0,rect)','checks.values.allSatisfy'):
@@ -190,7 +194,8 @@ class Tests(unittest.TestCase):
     def test_categorical_grid_predicates_names_counts_and_failure_diagnostics(self):
         row={"titleClass":"frozen-tooltip","descriptionClass":"unavailable","checks":dict.fromkeys(m.GRID_CHECKS,True),"gridMatches":1,"listMatches":1,"listAncestorCount":1,"cfAncestorCount":1,"tabMatches":1,"tabGroupCount":1,"actionStatus":0,"accepted":True}
         self.assertEqual(m.static_grid_assessment(row),row)
-        for category in ("aggregate-other","other","unavailable"):
+        visible={**row,"titleClass":"frozen-visible-main"};self.assertEqual(m.static_grid_assessment(visible),visible)
+        for category in ("aggregate-other","aggregate-main","aggregate-path","aggregate-path-main","other","unavailable"):
             refused=copy.deepcopy(row);refused["titleClass"]=category;refused["checks"]["targetName"]=False;refused["accepted"]=False
             self.assertEqual(m.static_grid_assessment(refused),refused)
             with self.assertRaises(ValueError):m.static_grid_assessment({**refused,"accepted":True})
@@ -198,6 +203,23 @@ class Tests(unittest.TestCase):
             with self.assertRaises(ValueError):m.static_grid_assessment({**row,**change})
         rejected=copy.deepcopy(row);rejected["checks"]["tabRepositoryControl"]=False;rejected["accepted"]=False
         self.assertEqual(m.static_grid_assessment(rejected),rejected)
+    def test_native_visible_main_precondition_exact_git_and_identity(self):
+        rows=fixture();grid_only=copy.deepcopy(rows)
+        for name in list(grid_only):
+            if name.startswith("duplicate-") or name=="restart-duplicate.json":del grid_only[name]
+        grid_only["grid-only-scope.json"]={"mode":"macos-persisted-grid-only","duplicateAttempted":False,"duplicateClaim":False,"caseAdmitted":False,"baselineAdmission":False}
+        self.assertFalse(self.verify(grid_only,True)["caseAdmitted"])
+        for bad in ({"repo":"/foreign"},{"registered":"/foreign"},{"pid":999},{"window":12},{"kernelIdentity":k(999,1777770010)},{"baselineAdmission":True},{"git":{**rows["restored-grid-precondition.json"]["git"],"branch":"foreign"}},{"git":{**rows["restored-grid-precondition.json"]["git"],"head":"b"*40}}):
+            modified=copy.deepcopy(grid_only);modified["restored-grid-precondition.json"].update(bad)
+            with self.assertRaises(ValueError):self.verify(modified,True)
+        del grid_only["restored-grid-precondition.json"]
+        with self.assertRaises(OSError):self.verify(grid_only,True)
+        swift=(ROOT/"test/e2e/packaged/signed-macos-normal-quit.swift").read_text()
+        self.assertIn('name=="FixtureRepo"+$0+"main"',swift)
+        self.assertNotIn('names.contains("aggregate-main")',swift)
+        src=(ROOT/"scripts/e2e-packaged-macos-open-restart.py").read_text()
+        self.assertLess(src.index('pre_grid=oracle()'),src.index('grid=op(window,"restart-grid",once=True)'))
+        self.assertIn('pre_grid==before and pre_grid["branch"]=="main"',src)
     def test_driver_single_shot_and_bounded_owned_ax(self):
         swift=(ROOT/"test/e2e/packaged/signed-macos-normal-quit.swift").read_text()
         driver=(ROOT/"scripts/e2e-packaged-macos-open-restart.py").read_text()

@@ -292,6 +292,12 @@ def run(*,grid_only=False):
         grid_diagnostic(window,"before-repositories")
         op(window,"restart-repositories",once=True)
         grid_diagnostic(window,"after-repositories")
+        # Exact active synthetic branch and private registration before the
+        # one-shot AXPress. The known visible-main label is not an authority
+        # for a different repository or branch.
+        pre_grid=oracle()
+        require(pre_grid==before and pre_grid["branch"]=="main" and registration(profile,repo,required=True)==str(repo),"restored exact private Git/registration changed before grid")
+        b.emit(out,"restored-grid-precondition.json",{"schema":"macos-grid-synthetic-precondition-v1","repo":str(repo),"registered":str(repo),"git":pre_grid,"pid":restored["pid"],"window":window["window"],"kernelIdentity":identities[app.pid],"baselineAdmission":False})
         try:
             grid=op(window,"restart-grid",once=True)
         except (ValueError,KeyError,OSError,subprocess.SubprocessError):

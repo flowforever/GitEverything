@@ -61,14 +61,14 @@ def grid_diagnostic(row,repo,window,identity,*,require_assessment=False):
 GRID_CHECKS={"targetRole","targetDom","targetIds","targetName","targetEnabled","targetInside","uniqueGrid","uniqueList","listRole","listDom","listIds","listName","listEnabled","listInside","listContainsTarget","oneListAncestor","oneExactCFAncestor","uniqueTab","tabRole","tabDom","tabIds","tabTitle","tabEnabled","tabInside","tabGroup","tabRepositoryControl","tabSelected","pressAvailable"}
 def static_grid_assessment(r):
     fields={"titleClass","descriptionClass","checks","gridMatches","listMatches","listAncestorCount","cfAncestorCount","tabMatches","tabGroupCount","actionStatus","accepted"}
-    categories={"fixed-name","frozen-tooltip","aggregate-other","other","unavailable"}
+    categories={"fixed-name","frozen-tooltip","frozen-visible-main","aggregate-path-main","aggregate-path","aggregate-main","aggregate-other","other","unavailable"}
     require(isinstance(r,dict) and set(r)==fields and r["titleClass"] in categories and r["descriptionClass"] in categories,"unproven categorical grid name")
     checks=r["checks"]
     require(isinstance(checks,dict) and set(checks)==GRID_CHECKS and all(type(v) is bool for v in checks.values()),"wrong exact grid predicate roster")
     for name,predicate in (("gridMatches","uniqueGrid"),("listMatches","uniqueList"),("listAncestorCount","oneListAncestor"),("cfAncestorCount","oneExactCFAncestor"),("tabMatches","uniqueTab"),("tabGroupCount","tabGroup")):
         require(type(r[name]) is int and 0<=r[name]<=5000 and checks[predicate] is (r[name]==1),"wrong exact grid predicate count")
     require(type(r["actionStatus"]) is int and (not checks["pressAvailable"] or r["actionStatus"]==0),"wrong exact grid native action status")
-    require(checks["targetName"] is bool({r["titleClass"],r["descriptionClass"]}&{"fixed-name","frozen-tooltip"}) and type(r["accepted"]) is bool and r["accepted"] is all(checks.values()),"wrong exact grid predicate result")
+    require(checks["targetName"] is bool({r["titleClass"],r["descriptionClass"]}&{"fixed-name","frozen-tooltip","frozen-visible-main"}) and type(r["accepted"]) is bool and r["accepted"] is all(checks.values()),"wrong exact grid predicate result")
     return r
 def contained(outer,inner):
     return geometry(outer) and geometry(inner) and all(math.isfinite(x) for x in outer+inner) and outer[0]<=inner[0]<inner[2]<=outer[2] and outer[1]<=inner[1]<inner[3]<=outer[3]
@@ -78,7 +78,7 @@ def static_grid_locator(row,repo,window,identity,window_rect):
     require(row["pid"]==int(identity["pid"]) and row["window"]==window and row["kernelIdentity"]==identity and row["operation"]=="restart-grid" and row["role"]=="AXStaticText" and row["locatorOnly"] is True,"wrong owned AXStaticText locator")
     w=row["staticGrid"]
     expected={"gridId":grid,"name":"FixtureRepo","role":"AXStaticText","listboxId":"repo-list-listbox","listboxName":"Repositories","listboxRole":"AXList","repositoryTabId":"work-tab-repositories","repositoryTabSelected":True,"ownedGridMatches":1,"ownedListboxMatches":1,"listboxAncestorCount":1,"enabled":True,"pressAvailable":True,"actionStatus":0}
-    require(set(w)==set(expected)|{"targetBounds","listboxBounds","repositoryTabBounds","nameClass"} and w["nameClass"] in ("fixed-name","frozen-tooltip") and all(type(w[k]) is type(v) and w[k]==v for k,v in expected.items()),"wrong exact AXStaticText identity, ownership or action availability")
+    require(set(w)==set(expected)|{"targetBounds","listboxBounds","repositoryTabBounds","nameClass"} and w["nameClass"] in ("fixed-name","frozen-tooltip","frozen-visible-main") and all(type(w[k]) is type(v) and w[k]==v for k,v in expected.items()),"wrong exact AXStaticText identity, ownership or action availability")
     require(w["targetBounds"]==row["bounds"] and contained(window_rect,w["listboxBounds"]) and contained(w["listboxBounds"],w["targetBounds"]) and contained(window_rect,w["repositoryTabBounds"]),"wrong exact AXStaticText listbox geometry")
     return w
 def grid_action_pair(locator,action,repo,window,identity,window_rect):
@@ -117,7 +117,11 @@ def _verify(root,*,grid_only):
         require(control["label"]=="Repositories" and control["role"]=="AXRadioButton" and control["domId"]=="work-tab-repositories" and control["group"]=="Work documents" and control["enabled"] is True and control["existingGrant"] is True and geometry(control["bounds"]),"wrong exact visible readiness")
         scan=traversal(control["axTraversal"])
         if phase=="restored":
-            grid_action_pair(read(str(p)+"-restart-grid-locator.json"),read(str(p)+"-restart-grid-action.json"),str(repo),w["window"],k,scan["windowRect"])
+            witness=grid_action_pair(read(str(p)+"-restart-grid-locator.json"),read(str(p)+"-restart-grid-action.json"),str(repo),w["window"],k,scan["windowRect"])
+            if grid_only or witness is not None and witness.get("nameClass")=="frozen-visible-main" or (root/"restored-grid-precondition.json").exists():
+                pre=read("restored-grid-precondition.json")
+                require(set(pre)=={"schema","repo","registered","git","pid","window","kernelIdentity","baselineAdmission"} and pre["schema"]=="macos-grid-synthetic-precondition-v1" and pre["repo"]==pre["registered"]==str(repo) and pre["pid"]==p and pre["window"]==w["window"] and pre["kernelIdentity"]==k and pre["baselineAdmission"] is False,"wrong exact grid synthetic precondition identity")
+                require(pre["git"]==read("restart-first.json")["git"]==r["git"] and pre["git"]["root"]==str(repo) and pre["git"]["branch"]=="main" and pre["git"]["status"]==pre["git"]["remotes"]=="","wrong exact unchanged synthetic Git precondition")
         attempts=[json.loads(line) for line in (root/(phase+"-readiness-attempts.jsonl")).read_text().splitlines()]
         require(0<len(attempts)<=180 and all(row.get("attempt")==i and row.get("pid")==p and row.get("window")==w["window"] for i,row in enumerate(attempts,1)) and
                 all(row.get("kind")=="read-only-rejected" for row in attempts[:-1]) and attempts[-1].get("kind")=="read-only-ready" and attempts[-1].get("traversal")==scan,"missing exact read-only readiness attempt trail")
