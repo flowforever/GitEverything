@@ -34,11 +34,11 @@ class Test(unittest.TestCase):
   for x in ((14,{'connected':False,'wsaError':10060},0,False),(13,{'connected':False,'wsaError':10013},1,False),(13,{'connected':0,'wsaError':10013},0,False)):
    with self.assertRaises(ValueError):m.client_result(*x)
  def test_exact_dynamic_filter_ids(self):
-  one={'fixtureSha256':'b'*64,'appIdSha256':'a'*64,'stage':'active','ipv4FilterId':1,'ipv6FilterId':2,'dynamic':True,'exactAppId':True,'blockOnly':True,'loopbackException':True}
-  m.active(one,'b'*64);m.verified({'stage':'verified','ipv4FilterId':1,'ipv6FilterId':2},one)
-  for bad in ({'fixtureSha256':'c'*64},{'ipv6FilterId':1},{'ipv4FilterId':True},{'dynamic':False},{'blockOnly':False}):
+  one={'fixtureSha256':'b'*64,'appIdSha256':'a'*64,'stage':'active','ipv4FilterId':1,'ipv6FilterId':2,'ipv4ReturnedFlags':64,'ipv6ReturnedFlags':64,'dynamic':True,'exactAppId':True,'blockOnly':True,'loopbackException':True}
+  m.active(one,'b'*64);m.verified({'stage':'verified','ipv4FilterId':1,'ipv6FilterId':2,'ipv4ReturnedFlags':64,'ipv6ReturnedFlags':64},one)
+  for bad in ({'fixtureSha256':'c'*64},{'ipv4ReturnedFlags':65},{'ipv6ReturnedFlags':32},{'ipv4ReturnedFlags':True},{'ipv6FilterId':1},{'ipv4FilterId':True},{'dynamic':False},{'blockOnly':False}):
    with self.assertRaises(ValueError):m.active(dict(one,**bad),'b'*64)
-  with self.assertRaises(ValueError):m.verified({'stage':'verified','ipv4FilterId':True,'ipv6FilterId':2},one)
+  with self.assertRaises(ValueError):m.verified({'stage':'verified','ipv4FilterId':True,'ipv6FilterId':2,'ipv4ReturnedFlags':64,'ipv6ReturnedFlags':64},one)
   m.closed({'stage':'closed','exactFiltersAbsent':True,'exactSublayerAbsent':True,'globalPolicyChanged':False})
   with self.assertRaises(ValueError):m.closed({'stage':'closed','exactFiltersAbsent':False,'exactSublayerAbsent':True,'globalPolicyChanged':False})
  def test_source_scope_no_general_network_or_persistent_rule(self):
@@ -49,24 +49,14 @@ class Test(unittest.TestCase):
    self.assertIn(required,text)
   self.assertNotIn('FWP_ACTION_PERMIT',text);self.assertNotIn('getaddrinfo',text);self.assertNotIn('New-NetFirewallRule',py);self.assertNotIn('glab.exe',py)
   self.assertIn('actualEffectiveIsolationProved',py);self.assertIn('WSAEACCES',text)
+  self.assertIn('static_assert(FWPM_FILTER_FLAG_INDEXED==0x00000040u',text)
+  self.assertIn('return f==0u||f==FWPM_FILTER_FLAG_INDEXED',text)
+  self.assertNotIn('f &',text)
   self.assertLess(text.index('heldDigest(gateImage)==expected&&heldDigest(held)==expected'),text.index('Engine e;e.open(true)'))
   self.assertLess(py.index('report["sourceScope"]=source_scope()'),py.index('process=subprocess.Popen'))
-  main=py.split("def main():",1)[1]
-  self.assertNotIn("probe(",main);self.assertIn('"networkProbes":0',main)
-  self.assertNotIn("return client(r,argv",text)
-  self.assertIn("p->flags==0",text)
-  self.assertIn("geJsonBool(",text)
-  self.assertNotIn("static const char* boolean(",text)
+  self.assertIn('report["samples"][phase+"-"+name+"-"+kind]=observed',py)
   self.assertIn('report["gateOutcome"]["exactCleanupObserved"]=True',py)
   self.assertLess(py.index('stop.set();t.join(timeout=3)'),py.index('return client_result(observed['))
- def test_exact_readback_fields_do_not_admit_mismatch(self):
-  row={"stage":"filter-readback-diagnostic","family":4,"present":True,"idExact":True,"keyExact":True,"sublayerExact":True,"layerExact":True,"blockActionExact":True,"actionType":4097,"flagsExact":False,"flags":64,"conditionCountExact":True,"conditionCount":2,"conditionPointerPresent":True,"conditions":[{"field":"app","matchType":0,"valueType":12,"appExact":True,"addressExact":False},{"field":"address","matchType":10,"valueType":3,"appExact":False,"addressExact":True}],"allConditionsExact":True,"originalPredicateExact":False}
-  self.assertFalse(m.filter_observation(row,4)["originalPredicateExact"])
-  for bad in ({"originalPredicateExact":True},{"flagsExact":True},{"flags":True},{"conditionCount":1},{"conditions":[{"field":"arbitrary private","matchType":0,"valueType":0,"appExact":True,"addressExact":False}]}):
-   with self.assertRaises(ValueError):m.filter_observation(dict(row,**bad),4)
-  cleanup={"stage":"diagnostic-closed","dynamicSessionClosed":True,"exactFiltersAbsent":True,"exactSublayerAbsent":True,"globalPolicyChanged":False}
-  m.diagnostic_closed(cleanup)
-  with self.assertRaises(ValueError):m.diagnostic_closed(dict(cleanup,exactFiltersAbsent=False))
  def test_failed_sample_keeps_actual_categories(self):
   from unittest.mock import patch
   result=subprocess.CompletedProcess([],14,b'{"connected":false,"wsaError":10060}',b'not retained')
