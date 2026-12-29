@@ -16,4 +16,12 @@ class Tests(unittest.TestCase):
  def test_actual_prior_raw_and_mutation(self):
   raw=pathlib.Path(os.environ["GE_INT003_PRIOR_RAW"]).read_bytes();self.assertEqual(s.prior_raw(raw)["priorToolsChecks"],2)
   with self.assertRaises(ValueError):s.prior_raw(raw[:-1])
+ @unittest.skipUnless(os.getenv("GE_INT003_FAILED_RAW_DIR"),"optional exact failed raw replay")
+ def test_actual_failed_three_raws_and_wrong_scenario(self):
+  root=pathlib.Path(os.environ["GE_INT003_FAILED_RAW_DIR"])
+  for scenario,(_,artifact,*_) in s.FAILED.items():
+   raw=(root/f"int003-{artifact}.zip").read_bytes()
+   self.assertTrue(s.failed_raw(raw,scenario)["postActionProofMissing"])
+   with self.assertRaises(ValueError):s.failed_raw(raw[:-1],scenario)
+   with self.assertRaises(ValueError):s.failed_raw(raw,next(x for x in s.FAILED if x!=scenario))
 if __name__=="__main__":unittest.main()

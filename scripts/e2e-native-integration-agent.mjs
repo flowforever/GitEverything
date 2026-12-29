@@ -10,6 +10,7 @@ import { createNativeClick } from "./e2e-native-click.mjs";
 import { exactPath,fixtureSnapshot } from "./e2e-native-git-gap-fixtures.mjs";
 import { fixtureProcesses,safeProfile } from "./e2e-native-profile-restart.mjs";
 import { assertSupplementalIsolation } from "./e2e-native-supplemental.mjs";
+import {canonicalNativePid} from "./e2e-native-integration-terminal.mjs";
 const PROFILE="io.github.flowforever.giteverything.e2e",MODEL="fixture-model",TOPIC="Fixture: compare two local design alternatives";
 const REPORT="# Fixture Research Result\n\nSynthetic local report (no real web source).";
 const REVIEW="### [LOW] [NEW] integration.txt:1 — Fixture Automation Result\nEvidence: fixture-automation-after.\nImpact: synthetic local review only.";
@@ -58,8 +59,19 @@ export function prepareIntegrationInputs(c){
 }
 export function prepare(){prepareIntegrationInputs(ctx());}
 export function exactStart(r,mode,repo,parent,exe){
- const expected={mode,cwd:repo,argv:mode==="research"?exactResearchArgv(repo):exactAutomationArgv(repo),parentPid:parent.pid,parentStart:parent.start,parentExe:exe,resultSha256:hash(mode==="research"?REPORT:REVIEW)};
+ const expected={mode,cwd:repo,argv:mode==="research"?exactResearchArgv(repo):exactAutomationArgv(repo),parentPid:canonicalNativePid(parent.pid),parentStart:parent.start,parentExe:exe,resultSha256:hash(mode==="research"?REPORT:REVIEW)};
  assert.match(r.promptSha256,/^[a-f0-9]{64}$/);assert.deepEqual(r,{...expected,promptSha256:r.promptSha256});return true;
+}
+// Frozen ResearchView composer owns both the textarea and its submit Button.
+export const researchSubmitXPath="//textarea[@aria-label='Describe a topic to research']/parent::div//button[not(@role='tab') and not(@disabled) and not(@aria-disabled='true') and not(ancestor-or-self::*[@hidden or @inert]) and normalize-space(.)='Research']";
+export function exactResearchSubmit(doc,xpath){
+ const nodes=doc.evaluate(xpath,doc,null,7,null);
+ if(nodes.snapshotLength!==1)return false;
+ const node=nodes.snapshotItem(0), composer=node?.closest("div.border-input");
+ if(!node||!composer||node.disabled||node.getAttribute("role")==="tab"||node.getAttribute("aria-disabled")==="true")return false;
+ const fields=composer.querySelectorAll('textarea[aria-label="Describe a topic to research"]');
+ const style=doc.defaultView.getComputedStyle(node);
+ return fields.length===1&&fields[0].parentElement===composer&&doc.activeElement===fields[0]&&doc.hasFocus()&&node.getClientRects().length>0&&style.visibility==="visible"&&style.pointerEvents!=="none";
 }
 export function exactResearchResult(row,repo){
  return row.repoPath===repo&&row.agent==="codex"&&row.model===MODEL&&row.depth==="brainstorm"&&row.nativeSessionId===THREAD&&row.origin?.topic===TOPIC&&row.report?.title==="Fixture Research Result"&&row.report?.report===REPORT&&row.reportPath==null&&row.error===null&&row.stopped===false;
@@ -121,7 +133,11 @@ export async function testNativeInt003Agent({api,dom,until,repo,out,record}){
   await until(()=>dom("return document.querySelector('button[aria-label=Agent]')?.textContent.includes('Codex')&&document.querySelector('input[aria-label=\"Agent model\"]')?.value==="+JSON.stringify(MODEL)),"exact private synthetic CLI/model chosen");
   noRun();
   await field('textarea[aria-label="Describe a topic to research"]',TOPIC);
-  noRun();await xp("//button[normalize-space(.)='Research']");
+  noRun();
+  const submitReady=()=>dom("return ("+exactResearchSubmit.toString()+")(document,"+JSON.stringify(researchSubmitXPath)+")");
+  await until(submitReady,"unique exact visible enabled Research composer submit, not tab");
+  noRun();assert.equal(await submitReady(),true);
+  await xp(researchSubmitXPath);
   await until(()=>existsSync(started),"actual native Research CLI start");exactStart(read(started),c.mode,repo,owner,c.bin);
   await until(()=>dom("return document.body.innerText.includes('Fixture Research Result')&&document.body.innerText.includes('Synthetic local report (no real web source).')&&Array.from(document.querySelectorAll('button')).some(b=>b.textContent.trim()==='Save report'&&!b.disabled)"),"actual rendered report ready for explicit Save");
   const research=path.join(profile,"research.json");

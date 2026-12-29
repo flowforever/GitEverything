@@ -35,8 +35,16 @@ export function createTerminalFixture(root,repo){
   assert.equal(program.includes('"'),false);
   return {program,receipt,body,command:'"'+program+'" --fixture-target "{path}" "hello world" | $FIXTURE'};
 }
+export function canonicalNativePid(pid){
+  assert.equal(typeof pid,"string","Owned /proc PID must be canonical decimal text");
+  assert.match(pid,/^[1-9][0-9]{0,9}$/);
+  const n=Number(pid);
+  assert.ok(Number.isSafeInteger(n)&&n>0&&n<=0x7fffffff&&String(n)===pid,"Owned PID is out of native integer range");
+  return n;
+}
 export function exactReceipt(value, repo, parent, exe){
-  assert.deepEqual(value,{argv:literalArgs(repo),cwd:repo,parentPid:parent.pid,parentStart:parent.start,parentExe:exe});
+  const expected={argv:literalArgs(repo),cwd:repo,parentPid:canonicalNativePid(parent.pid),parentStart:parent.start,parentExe:exe};
+  assert.deepEqual(value,expected);
   return true;
 }
 function readReceipt(f){

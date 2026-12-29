@@ -3,11 +3,11 @@ import hashlib,io,json,os,pathlib,re,subprocess,sys,zipfile
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 REPO="flowforever/GitEverything";RID=1460836179;OWNER=1191872
 BRANCH="test/e2e-native-functional-frozen";REF="refs/heads/"+BRANCH
-PARENT="72f4b2b2d0e24bcfaeddfb1c5b8157d40fd635bb";TREE="a1783fa1a053fc17b97a4873def3990303859f21"
-MASTER="b3eb50b17c378b52a8b91d6db27099b4c30776d2";MASTER_TREE="e3d728aa93669a54b650834ac68864eea24f4298"
+PARENT="d12966691cd251a80c171d9eab7dabb968f058bc";TREE="cb05458112caf31b1a11472a0a9547fe597d4893"
+MASTER="ab2bbccabc7d3571b821c328023915192dbc4fe6";MASTER_TREE="501ace47e6cec8decb670fa1f1c894f548240556"
 BASE="12e765ef63790bd41900bcd0164e088ae2a8b520";BASE_TREE="bdaa0a50a89c8b4f76e02c0655bef056438c1043"
 WF=".github/workflows/e2e-regression.yml";SELF="scripts/e2e-native-integration-terminal-scope.py"
-MARKER=b"__INT003_SCOPE_SHA__";PINS={'.github/workflows/e2e-regression.yml': '8f29d1310f725322d6273f477d51e70747ea8e3927e3ee94b7b7514c5faa5dce', 'scripts/e2e-native-frozen-reuse.py': '9de0015a28aa8cf78d06d4189001d1c69b14c0543bd29c3e85f7b923a91da6d8', 'scripts/e2e-native-linux-frozen.sh': '02980aebdc19d8dcde71ead9b0aa21bc78e852bd94e40d59452ae6ca1f96b7e1', 'scripts/e2e-native-linux.mjs': 'fc59ddfcac7717c2b3eae792424d81e8aad8c1797b3700c7ac109d2f413b15f5', 'scripts/e2e-native-supplemental.mjs': '04f1223d1b34e25b9cb1b9eee3d818544d34198147f641c77c80b222587d2602', 'scripts/e2e-native-supplemental.test.mjs': '8265de11bf71f35aa8c9737bb4b69c60e151c55e2b8e9fdb249cd64f0bc157a2', 'scripts/e2e-native-network-namespace.py': '82e1e22ec33d6d72ad9990b1a9fd3827a628c788f605a3b181062892906f8e47', 'scripts/e2e-native-integration-terminal.mjs': '6b9266b7065c74e9dc48074f6f824f6f92129d54dc7b3614b25fe2ed0d66d4e8', 'scripts/e2e-native-integration-terminal.test.mjs': 'f02789fd1699b3d24e16ae343c3302b28c42e857e4d114650a58cc6afd8d06c2', 'scripts/e2e-native-integration-terminal-scope.test.py': 'e797076c4fc392bc208484716b8533cb95c72a9b4d0ec10010dc33f2890e7f45', 'scripts/e2e-native-linux-display.sh': '9ee88c92e0d2440594b784b25473807b1b6155a5dbbd016c59e8cb1d23f78b6d', 'scripts/e2e-native-integration-agent.mjs': 'bb1339ee6d1b4146c0754d06eb8e1b9ddaf28f6cd2c65ad74612453c9e4ac909', 'scripts/e2e-native-integration-agent.test.mjs': 'ad6b91ca28dfe650f5c944d308088af248002da38bce2583406fec993bd9fceb', 'scripts/e2e-native-integration-agent-fixture.py': '176fac367c166d43d2de351284edd3394d1b5c84f4901e019864e1a606c5abc7', 'scripts/e2e-native-integration-agent-fixture.test.py': 'ef71e0e32871efee2450963fa5d3f06e0f4edc3416da8c95138a677b6ce33c4a'}
+MARKER=b"__INT003_SCOPE_SHA__";PINS={'.github/workflows/e2e-regression.yml': '07507a6a94dd426e53a24643a50232462abfc79c6c904a36f0476d1c3f9d4f8c', 'scripts/e2e-native-integration-terminal.mjs': 'f92e7268de9a9dc6e5b6f10170184f1ce7aaa23e6947f21973a97a2461845a93', 'scripts/e2e-native-integration-terminal.test.mjs': 'a5353d61c70038dfeb51024e83950171174ce1359ccef2dc6363adaef79c06ae', 'scripts/e2e-native-integration-agent.mjs': 'dca2f3ae79b849234a4953f5e3297f5e1a0514033789b4db46aeb8591a8731f6', 'scripts/e2e-native-integration-agent.test.mjs': '27aec65c1586c1bbdb9e47507d545e4838915a61acb1937359fe1669419c02a7', 'scripts/e2e-native-integration-terminal-scope.test.py': '8c1cbe29dc0fb3c06e038fbca85dbcc3cc1d5336f6624da15b713b5d3b39265d'}
 def req(x,m):
  if not x:raise ValueError(m)
 def sha(data):return hashlib.sha256(data).hexdigest()
@@ -47,6 +47,51 @@ def prior_live():
  req(job["id"]==PRIOR_JOB and job["run_id"]==PRIOR_RUN and job["head_sha"]==PRIOR_HEAD and job["status"]=="completed" and job["conclusion"]=="success","wrong prior actual Tools job")
  req(a["id"]==PRIOR_ART and a["size_in_bytes"]==PRIOR_SIZE and a["digest"]=="sha256:"+PRIOR_SHA and not a["expired"] and a["workflow_run"]["id"]==PRIOR_RUN and a["workflow_run"]["head_sha"]==PRIOR_HEAD and a["workflow_run"]["repository_id"]==RID,"wrong prior actual raw metadata")
  return prior_raw(get(f"actions/artifacts/{PRIOR_ART}/zip"))
+FAILED_RUN=52492311542
+FAILED={
+ "int003-terminal":(162393526950,18131523312,235422,"a145715599850c64a1a6d45d94392c74d39bf934999fd9e775a346fa377c6baf",7257,"10775","canonical-pid-type"),
+ "int003-research":(162393526920,18131213757,235583,"042bd1612641d4211d0d1a50ba266aebf78c2e9838957d303bb8e5d035b1af65",6803,"28043","wrong-tab-locator"),
+ "int003-automation":(162393526860,18132482911,280974,"439bcf49cbee63cec46294c4332a3a6f8dbd7c5055c86dde77a32ecef344b5f8",6777,"10329","canonical-pid-type"),
+}
+def failed_raw(raw,scenario):
+ job,artifact,size,digest,pid,start,category=FAILED[scenario]
+ req(len(raw)==size and sha(raw)==digest,"wrong exact failed gap bytes")
+ with zipfile.ZipFile(io.BytesIO(raw)) as z:
+  names=z.namelist()
+  req(len(names)==len(set(names))==19 and sum(x.file_size for x in z.infolist())<4*1024*1024 and all(not x.startswith("/") and ".." not in x.split("/") and chr(92) not in x for x in names) and z.testzip() is None,"wrong failed gap ZIP")
+  q=json.loads(z.read("native-case-evidence.json"));p=json.loads(z.read("frozen-build-frozen-provenance.json"));n=json.loads(z.read("network-isolation.json"))
+  req(q["sourceSha"]==PARENT and q["sourceTree"]==TREE and q["githubRunId"]==str(FAILED_RUN) and q["scenario"]==scenario and q["outcome"]=="failed" and q["int003GapSetup"]=={"exactInitialGit":True,"stageUnstageRepeated":False},"wrong failed actual report")
+  req(q["sourceIdentity"]["productEquivalent"] is True and q["sourceIdentity"]["nonTestChanges"]==[] and [c["id"] for c in q["checks"]]==["GE-APP-001","GE-REP-001"] and all(c["result"]=="passed" for c in q["checks"]),"wrong prior actual setup checks")
+  req(p["currentTest"]["source"]==PARENT and p["currentTest"]["tree"]==TREE and p["currentTest"]["scenario"]==scenario and p["currentTest"]["run"]==FAILED_RUN and p["currentTest"]["attempt"]==1 and p["historicalBuild"]["artifact"]["artifactId"]==PRODUCER and p["historicalBuild"]["artifact"]["sha256"]==PRODUCER_SHA and p["historicalBuild"]["binarySha256"]==BINARY and p["caseResultsReused"] is False and p["signedReleaseClaim"] is False,"wrong failed immutable producer")
+  root=n["fixtureRoot"];req(re.fullmatch(r"/home/runner/work/_temp/ge-native-e2e\.[A-Za-z0-9]+",root) and n["result"]=="failed" and n["childExitCode"]==1 and n["networkBefore"]==n["networkAfter"] and n["parentNetns"]!=n["privateNetns"] and n["parentMountns"]!=n["privateMountns"] and n["loopbackOnly"] is True and n["noNonLoopbackRoutes"] is True and n["credentialEnvironmentAllowlistOnly"] is True and n["noNewPrivileges"] is True and n["capabilitiesDropped"] is True and n["defaultRoute"] is False,"wrong failed actual isolation")
+  common={"binary":root+"/gitdesktop","fixtureRoot":root,"pid":pid,"sha256":BINARY,"start":start}
+  req(json.loads(z.read(f"shadow-launch-{pid}-{start}.json"))==common and json.loads(z.read(f"shadow-exec-{pid}-{start}.json"))=={**common,"actualProcExe":True,"exactProfile":True,"uid":n["uid"]},"wrong prior actual native owner")
+  req("shadow-cleanup.json" not in names and not any(x.startswith("native-int003-") for x in names),"prior completed proof must not replay")
+  error=q["error"]
+  if category=="canonical-pid-type":
+   req(f"+   parentPid: {pid}," in error and f"-   parentPid: '{pid}'," in error and f"parentStart: '{start}'" in error and root+"/gitdesktop" in error,"wrong exact PID comparator failure")
+  else:req(error=="Timed out: actual native Research CLI start","wrong prior Research failure")
+ return {"scenario":scenario,"priorJob":job,"priorArtifact":artifact,"archiveSha256":digest,"category":category,"postActionProofMissing":True,"caseAdmitted":False}
+def failed_live():
+ allowed={f"actions/runs/{FAILED_RUN}"}
+ for job,artifact,*_ in FAILED.values():allowed.update({f"actions/jobs/{job}",f"actions/artifacts/{artifact}",f"actions/artifacts/{artifact}/zip"})
+ def get(route):
+  req(route in allowed,"unexpected failed read-only GET")
+  env={k:v for k,v in os.environ.items() if k not in ("GH_DEBUG","DEBUG")};env.update(GH_HOST="github.com",GH_PROMPT_DISABLED="1")
+  result=subprocess.run(["gh","api","--method","GET",f"repos/{REPO}/{route}"],env=env,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=120)
+  req(result.returncode==0 and len(result.stdout)<4*1024*1024,"failed gap receipt unavailable")
+  return result.stdout
+ run=json.loads(get(f"actions/runs/{FAILED_RUN}"))
+ req(run["id"]==FAILED_RUN and run["head_sha"]==PARENT and run["head_branch"]==BRANCH and run["repository"]["id"]==run["head_repository"]["id"]==RID and run["run_attempt"]==1 and run["event"]=="workflow_dispatch" and run["status"]=="completed" and run["conclusion"]=="failure","wrong exact previous failed run")
+ rows=[]
+ for scenario,(job,artifact,size,digest,*_) in FAILED.items():
+  j=json.loads(get(f"actions/jobs/{job}"));a=json.loads(get(f"actions/artifacts/{artifact}"))
+  req(j["id"]==job and j["run_id"]==FAILED_RUN and j["head_sha"]==PARENT and j["name"]==f"NON-ADMISSION native WebDriver functional E2E ({scenario})" and j["status"]=="completed" and j["conclusion"]=="failure","wrong exact failed native job")
+  steps={s["name"]:s["conclusion"] for s in j["steps"]}
+  req(steps.get("Authenticate immutable prior raw binary and current frozen test source, no build")=="success" and steps.get("Actual isolated INT003 distinct missing subcheck only")=="failure","wrong exact failed native phase")
+  req(a["id"]==artifact and a["size_in_bytes"]==size and a["digest"]=="sha256:"+digest and not a["expired"] and a["workflow_run"]["id"]==FAILED_RUN and a["workflow_run"]["head_sha"]==PARENT and a["workflow_run"]["repository_id"]==RID and a["name"]==f"nonadmission-frozen-native-functional-{scenario}-{FAILED_RUN}-attempt-1","wrong exact failed archive metadata")
+  rows.append(failed_raw(get(f"actions/artifacts/{artifact}/zip"),scenario))
+ return {"priorFailedGapRows":rows,"noPreviousInt003WholeCaseProof":True}
 def scope(env,phase):
  exact_context(env,phase)
  head=rev("rev-parse","HEAD")
@@ -75,5 +120,5 @@ def scope(env,phase):
 if __name__=="__main__":
  req(sys.argv[1:] in (["scope"],["row"]),"wrong guard phase")
  result=scope(os.environ,sys.argv[1]);
- if sys.argv[1]=="scope":result.update(prior_live())
+ if sys.argv[1]=="scope":result.update(prior_live());result.update(failed_live())
  print(json.dumps(result,sort_keys=True))

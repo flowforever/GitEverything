@@ -1,4 +1,4 @@
-# Dedicated INT003 three independent missing subchecks; never master.
+# Dedicated INT003 three exact failed-only missing postchecks; never master.
 name: NON-ADMISSION frozen Linux INT003 native synthetic integration gap candidates
 on:
   workflow_dispatch:
@@ -31,11 +31,11 @@ jobs:
       - uses: actions/setup-node@v7.1.0
         with:
           node-version-file: .node-version
-      - name: Exact source, retained historical Tools proof and focused tests
+      - name: Exact source, retained historical Tools and all three failed-only proofs
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          echo 'a59a0f8226c6ea77bac203f02711662c14baec080df09d3ad2eb64631c8bcab3  scripts/e2e-native-integration-terminal-scope.py' | sha256sum -c
+          echo '8fb9365dfb63bc404ed9abbd4b7dc0a387c8eff1dd0ba801bd9b8cf8e78ae468  scripts/e2e-native-integration-terminal-scope.py' | sha256sum -c
           python3 -B scripts/e2e-native-integration-terminal-scope.py scope
       - name: Focused integration fixture and isolation guards only (no application)
         run: |
@@ -70,7 +70,7 @@ jobs:
           fetch-depth: 0
       - name: Exact held native row before acquisition or runtime setup
         run: |
-          echo 'a59a0f8226c6ea77bac203f02711662c14baec080df09d3ad2eb64631c8bcab3  scripts/e2e-native-integration-terminal-scope.py' | sha256sum -c
+          echo '8fb9365dfb63bc404ed9abbd4b7dc0a387c8eff1dd0ba801bd9b8cf8e78ae468  scripts/e2e-native-integration-terminal-scope.py' | sha256sum -c
           python3 -B scripts/e2e-native-integration-terminal-scope.py row
       - uses: pnpm/action-setup@v6.1.1
       - uses: actions/setup-node@v7.1.0
