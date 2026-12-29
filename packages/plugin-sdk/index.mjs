@@ -146,8 +146,14 @@ export function validateManifestText(source, options) {
   for(const view of manifest.contributes.views??[]){
     if(view.kind!=="structured")continue;
     const path="$.contributes.views.nodes";
-    uniqueNodeIds(view.nodes,path);
-    for(const node of view.nodes){
+    const flat=view.nodes.flatMap(node=>node.type==="stack"?[node,...node.children]:[node]);
+    if(flat.length>16)issues.push({path,code:"view-node-budget"});
+    uniqueNodeIds(flat,path);
+    for(const node of flat){
+      if(node.type==="markdown"){
+        const lines=node.content.split("\n");
+        if(lines.length>64||lines.some(line=>utf8Length(line)>512))issues.push({path,code:"markdown-line-budget"});
+      }
       if(node.type==="button"&&!routeAllowed(view.location,node.commandId))issues.push({path,code:"unsupported-view-route"});
       if(node.type==="table"){
         uniqueNodeIds(node.columns,path);uniqueNodeIds(node.rows,path);

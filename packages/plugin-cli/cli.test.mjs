@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, writeFile, symlink, chmod, rm, readFile } from "node:fs/promises";
+import { mkdtemp, mkdir, writeFile, symlink, chmod, rm, readFile, link, readdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
+import { createHash } from "node:crypto";
+import { readGepluginZip, acquirePluginPreview, verifyPreviewConsent } from "../plugin-sdk/source-resolver.mjs";
 import { CAPABILITIES, MANIFEST_LIMIT_BYTES, versionSatisfies } from "../plugin-api/index.mjs";
 import { validateManifestText } from "../plugin-sdk/index.mjs";
 import { HARNESS_CAPABILITIES } from "../plugin-sdk/harness-reference.mjs";
@@ -39,7 +41,7 @@ test("template init creates only an inert manifest and refuses overwrite",()=>fi
   assert.equal(await readFile(join(dir,"manifest.json"),"utf8"),original);
 }));
 test("no unimplemented commands pretend to install, run, sign or publish",()=>{
-  for(const name of ["dev","pack","test","sign","publish","install","run"])
+  for(const name of ["dev","test","sign","publish","install","run"])
     assert.equal(run(name).status,2);
 });
 test("root symlink and nested symlink, JS entries, executable files, malformed UTF8 refused",()=>fixture(async root=>{
@@ -190,4 +192,62 @@ test("structured view template validates exact host nodes, bounds, surface route
     m=>m.contributes.views[1].nodes[1].commandId="repo.history",
   ]){const bad=structuredClone(manifest);mutate(bad);assert.equal(check(bad).ok,false,JSON.stringify(bad).slice(0,200));}
   const requested=structuredClone(manifest);requested.permissions=[{capability:"command.register",scope:"activeRepo"}];assert.equal(check(requested).enableEligible,false);
+}));
+
+const sha256=b=>createHash("sha256").update(b).digest("hex");
+const pack=(dir,out,version=appVersion)=>run("pack",dir,"--app-version",version,"--out",out);
+test("pack produces byte-reproducible strict .geplugin archives with exact raw contents and inert receipt",()=>fixture(async root=>{
+  for(const name of ["review-skill-pack","repo-dashboard","mywork-dashboard","structured-dashboard","theme-resource","passive-workflow-guide","harness-descriptor","markdown-stack-guide"]){
+    const dir=fileURLToPath(new URL("../../examples/plugins/"+name,import.meta.url)),a=join(root,name+".geplugin"),b=join(root,name+"-2.geplugin");
+    const first=pack(dir,a),second=pack(dir,b);
+    assert.equal(first.status,0,first.stderr);assert.equal(second.status,0,second.stderr);
+    const bytes=await readFile(a),other=await readFile(b),receipt=JSON.parse(first.stdout);
+    assert.deepEqual(bytes,other);assert.deepEqual(receipt,JSON.parse(second.stdout));
+    assert.equal(receipt.archiveSha256,sha256(bytes));assert.equal(receipt.bytes,bytes.length);
+    assert.equal(receipt.scope,"inert-package-archive-only");
+    for(const field of ["signed","published","installed","runtimeAuthority"])assert.equal(receipt[field],false);
+    assert.equal(receipt.enableEligible,name!=="harness-descriptor");
+    const files=(await readdir(dir)).sort(),entries=readGepluginZip(bytes);
+    assert.deepEqual(entries.map(e=>e.name),files);
+    for(const entry of entries){assert.equal(entry.isDir,false);assert.deepEqual(entry.data,await readFile(join(dir,entry.name)));}
+    assert.notEqual(pack(dir,a).status,0);assert.deepEqual(await readFile(a),bytes);
+  }
+}));
+test("actual produced archive converges with immutable GitHub asset acquisition and exact Core content digest",()=>fixture(async root=>{
+  const dir=join(root,"source");await mkdir(dir);
+  const manifest=Buffer.from(JSON.stringify(make())+"\n"),doc=Buffer.from("# Exact UTF-8 文档\r\n");
+  await writeFile(join(dir,"manifest.json"),manifest);await writeFile(join(dir,"README.md"),doc);
+  const out=join(root,"review.geplugin"),result=pack(dir,out);
+  assert.equal(result.status,0,result.stderr);const receipt=JSON.parse(result.stdout),archive=await readFile(out);
+  const base="https://api.github.com/repos/example/demo",commit="a".repeat(40),tree="b".repeat(40);
+  const routes={
+    [base+"/releases/tags/v1"]:{id:77,tag_name:"v1",assets:[{id:99,name:"review.geplugin",state:"uploaded",size:archive.length,digest:"sha256:"+receipt.archiveSha256}]},
+    [base+"/commits/v1"]:{sha:commit,commit:{tree:{sha:tree}}},
+    [base+"/releases/assets/99"]:archive,
+  };
+  const transport=async({url})=>{assert.ok(Object.hasOwn(routes,url));const data=routes[url];return Buffer.isBuffer(data)?data:Buffer.from(JSON.stringify(data));};
+  const preview=await acquirePluginPreview("https://github.com/example/demo/releases/download/v1/review.geplugin",{appVersion,transport});
+  assert.equal(preview.sourceLock.packageDigest,receipt.packageDigest);
+  assert.equal(preview.sourceLock.signatureState,"unverified");assert.deepEqual({...preview.files},{"manifest.json":manifest,"README.md":doc});
+  assert.throws(()=>verifyPreviewConsent(preview,{approved:false,expectedLockDigest:preview.lockDigest,expectedPackageDigest:receipt.packageDigest}));
+  const damaged=Buffer.from(archive);damaged[40]^=1;assert.throws(()=>readGepluginZip(damaged));
+}));
+test("pack never creates output on unrecognized, incompatible or redirected inputs; refuses output aliases",()=>fixture(async root=>{
+  const pkg=join(root,"pkg");await mkdir(pkg);const manifest=join(pkg,"manifest.json"),out=join(root,"new.geplugin");
+  await writeFile(manifest,JSON.stringify(make()));
+  const rejected=async()=>{assert.notEqual(pack(pkg,out).status,0);assert.ok(!(await readdir(root)).includes("new.geplugin"));};
+  await writeFile(join(pkg,"index.js"),"never execute");await rejected();await rm(join(pkg,"index.js"));
+  const extra=join(pkg,"README.md");
+  await writeFile(extra,Buffer.from([0xff]));await rejected();await rm(extra);
+  await writeFile(extra,Buffer.alloc(64*1024+1));await rejected();await rm(extra);
+  await link(manifest,extra);await rejected();await rm(extra);
+  await symlink(manifest,extra);await rejected();await rm(extra);
+  if(process.platform!=="win32"){await chmod(manifest,0o755);await rejected();await chmod(manifest,0o644);}
+  await writeFile(join(pkg,"LICENSE"),"one");await writeFile(join(pkg,"LICENSE.txt"),"two");await rejected();await rm(join(pkg,"LICENSE"));await rm(join(pkg,"LICENSE.txt"));
+  assert.notEqual(pack(pkg,out,"2.0.0").status,0);assert.ok(!(await readdir(root)).includes("new.geplugin"));
+  const linked=join(root,"link");await symlink(pkg,linked,"dir");assert.notEqual(pack(linked,out).status,0);
+  assert.notEqual(pack(pkg,join(pkg,"inside.geplugin")).status,0);assert.notEqual(pack(pkg,join(root,"wrong.zip")).status,0);
+  assert.notEqual(pack(pkg,join(linked,"redirected.geplugin")).status,0);
+  await writeFile(out,"already exists");assert.notEqual(pack(pkg,out).status,0);assert.equal(await readFile(out,"utf8"),"already exists");
+  const outputLink=join(root,"alias.geplugin");await symlink(out,outputLink);assert.notEqual(pack(pkg,outputLink).status,0);assert.equal(await readFile(out,"utf8"),"already exists");
 }));

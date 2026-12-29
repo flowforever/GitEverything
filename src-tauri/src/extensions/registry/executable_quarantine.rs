@@ -22,6 +22,7 @@ fn write_epoch(file:&mut File,token:[u8;16],digest:[u8;32])->Result<()>{
 }
 fn unavailable()->String{invalid("Executable quarantine is unavailable or changed; refresh before retrying.")}
 fn nonce()->String{uuid::Uuid::new_v4().to_string()}
+fn stage_name(token:[u8;16])->String{format!("staging-{}",uuid::Uuid::from_bytes(token))}
 fn valid_nonce(s:&str)->bool{uuid::Uuid::parse_str(s).ok().is_some_and(|u|u.get_version_num()==4&&u.get_variant()==uuid::Variant::RFC4122&&u.to_string()==s)}
 #[derive(Clone,Debug,Serialize,Deserialize,PartialEq,Eq)]
 #[serde(rename_all="camelCase",deny_unknown_fields)]
@@ -117,7 +118,16 @@ impl HeldDirectory{
         #[cfg(windows)]
         let ancestors=self.ancestors.iter().map(|(p,f)|Ok((p.clone(),f.try_clone().map_err(|_|unavailable())?))).collect::<Result<Vec<_>>>()?;
         let child=Self{path,file,#[cfg(windows)] ancestors};
-        self.verify()?;child.verify()?;Ok(Some(child))
+        self.verify()?;child.verify()?;
+        // A new quarantine directory entry must be durable in its retained
+        // parent before any child epoch or staged bytes can be acknowledged.
+        // Sync even when create raced with an existing valid plain directory;
+        // failure cannot bootstrap a fresh epoch or silently lose the entry.
+        #[cfg(unix)] if create{
+            self.file.sync_all().map_err(|_|unavailable())?;
+            self.verify()?;child.verify()?;
+        }
+        Ok(Some(child))
     }
     fn open(&self,name:&str,write:bool,create:bool)->Result<Option<File>>{
         self.verify()?;
@@ -149,17 +159,53 @@ impl HeldDirectory{
         if registry_file_id(&fresh)?!=registry_file_id(file)?{return Err(unavailable());}
         Ok(())
     }
-    fn read_state(&self)->Result<Option<(State,[u8;32],RegistryFileId)>>{
-        let Some(file)=self.open("registry.json",false,false)? else{return Ok(None);};
-        let id=registry_file_id(&file)?;
+    fn open_forward_stage(&self,name:&str)->Result<File>{
+        if !name.strip_prefix("staging-").is_some_and(valid_nonce){return Err(unavailable());}
+        #[cfg(unix)]
+        {self.open(name,false,false)?.ok_or_else(unavailable)}
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::OpenOptionsExt;
+            self.verify()?;
+            // Same tested atomic held-rename primitive as the passive
+            // registry. The actual source gets DELETE access, no delete
+            // sharing, and no external writers throughout recovery.
+            let file=OpenOptions::new().read(true).access_mode(0x8000_0000|0x0001_0000)
+                .share_mode(0x1).custom_flags(0x00200000).open(self.path.join(name)).map_err(|_|unavailable())?;
+            self.verify()?;registry_file_id(&file)?;package::verify_registry_file(&file,&self.path.join(name))?;
+            Ok(file)
+        }
+    }
+    fn read_held_state(&self,name:&str,file:&File)->Result<(State,[u8;32],RegistryFileId)>{
+        let id=registry_file_id(file)?;
+        #[cfg(unix)] if name.starts_with("staging-"){
+            use std::os::unix::fs::MetadataExt;
+            let metadata=file.metadata().map_err(|_|unavailable())?;
+            if metadata.uid()!=unsafe{libc::geteuid()}||metadata.mode()&0o077!=0{return Err(unavailable());}
+        }
         let len=file.metadata().map_err(|_|unavailable())?.len();
         if len==0||len>LIMIT{return Err(unavailable());}
-        let mut bytes=Vec::new();(&file).take(LIMIT+1).read_to_end(&mut bytes).map_err(|_|unavailable())?;
+        let mut reader=file;
+        reader.seek(SeekFrom::Start(0)).map_err(|_|unavailable())?;
+        let mut bytes=Vec::new();reader.take(LIMIT+1).read_to_end(&mut bytes).map_err(|_|unavailable())?;
         if bytes.len()as u64!=len||file.metadata().map_err(|_|unavailable())?.len()!=len{return Err(unavailable());}
-        self.check("registry.json",&file)?;
+        #[cfg(unix)] self.check(name,file)?;
+        #[cfg(windows)] {
+            // The recovery stage is held without FILE_SHARE_DELETE or
+            // external writes. The path/identity check uses that exact
+            // handle, not a second open lacking DELETE sharing.
+            self.verify()?;package::verify_registry_file(file,&self.path.join(name))?;
+            if registry_file_id(file)?!=id{return Err(unavailable());}
+            if !name.starts_with("staging-"){self.check(name,file)?;}
+        }
         let digest=ring::digest::digest(&ring::digest::SHA256,&bytes).as_ref().try_into().map_err(|_|unavailable())?;
-        let state=serde_json::from_slice(&bytes).map_err(|_|unavailable())?;
-        Ok(Some((state,digest,id)))
+        let state:State=serde_json::from_slice(&bytes).map_err(|_|unavailable())?;
+        state.summaries()?;
+        Ok((state,digest,id))
+    }
+    fn read_state(&self)->Result<Option<(State,[u8;32],RegistryFileId)>>{
+        let Some(file)=self.open("registry.json",false,false)? else{return Ok(None);};
+        self.read_held_state("registry.json",&file).map(Some)
     }
     fn unlink(&self,name:&str){
         #[cfg(unix)]{
@@ -192,10 +238,39 @@ impl Drop for Temporary<'_>{fn drop(&mut self){
     if self.armed&&self.dir.open(&self.name,false,false).ok().flatten().and_then(|f|registry_file_id(&f).ok()).as_ref()==Some(&self.id){self.dir.unlink(&self.name);}
 }}
 
+/// Private native durable snapshot stamp. Not serializable, not a consent,
+/// not a renderer identity and not executable authority. The guarded file
+/// identities bind this specific profile even if another profile copies
+/// identical registry bytes. Commit rechecks under the same lock order.
+#[derive(Debug,PartialEq,Eq)]
+pub(in crate::extensions) struct QuarantineStamp{
+    exact:Exact,guard_id:RegistryFileId,registry_id:RegistryFileId,state_digest:[u8;32],
+}
+impl QuarantineStamp{
+    pub(in crate::extensions) fn exact(&self)->&Exact{&self.exact}
+    pub(in crate::extensions) fn challenge_digest(&self)->Result<[u8;32]>{
+        let raw=serde_json::to_vec(&self.exact).map_err(|_|unavailable())?;
+        let mut hash=ring::digest::Context::new(&ring::digest::SHA256);
+        hash.update(b"GitEverything native quarantined inactive enrollment v1\0");
+        hash.update(&(raw.len()as u64).to_be_bytes());hash.update(&raw);
+        for id in [&self.guard_id,&self.registry_id]{hash.update(&id.volume.to_be_bytes());hash.update(&id.file);}
+        hash.update(&self.state_digest);
+        Ok(hash.finish().as_ref().try_into().map_err(|_|unavailable())?)
+    }
+}
+struct Observation{guard_id:RegistryFileId,registry_id:RegistryFileId,state_digest:[u8;32]}
 pub(crate) struct Quarantine{root:PathBuf}
 impl Quarantine{
     pub(crate) fn new(root:PathBuf)->Self{Self{root}}
     fn transaction<T>(&self,create:bool,empty:impl FnOnce()->Result<T>,action:impl FnOnce(&mut State)->Result<(T,bool)>)->Result<T>{
+        self.transaction_with(create,empty,action,||Ok(()))
+    }
+    // The only fault seam is after the exact new guard has reached durable
+    // storage. Tests interrupt the same production path without a fake state.
+    fn transaction_with<T>(&self,create:bool,empty:impl FnOnce()->Result<T>,action:impl FnOnce(&mut State)->Result<(T,bool)>,after_guard:impl FnOnce()->Result<()>)->Result<T>{
+        self.transaction_observed(create,empty,move|state,_|action(state),after_guard)
+    }
+    fn transaction_observed<T>(&self,create:bool,empty:impl FnOnce()->Result<T>,action:impl FnOnce(&mut State,Option<Observation>)->Result<(T,bool)>,after_guard:impl FnOnce()->Result<()>)->Result<T>{
         match fs::symlink_metadata(&self.root){
             Err(e)if e.kind()==std::io::ErrorKind::NotFound&&!create=>return empty(),
             Err(_)=>return Err(unavailable()),
@@ -203,55 +278,74 @@ impl Quarantine{
         }
         let root=HeldDirectory::open_root(&self.root)?;
         let Some(dir)=root.child(create)? else{return empty();};
-        let old=dir.read_state()?;
         let existing=dir.open("epoch-v1",true,false)?;
-        let mut guard=match(existing,old.as_ref()){
-            (Some(file),Some(_))=>LockedEpochFile::acquire(file)?,
-            (None,None)if create=>{
+        let (mut guard,new_guard)=match existing{
+            Some(file)=>(LockedEpochFile::acquire(file)?,false),
+            None if create=>{
+                if dir.read_state()?.is_some(){return Err(unavailable());}
                 let file=dir.open("epoch-v1",true,true)?.ok_or_else(unavailable)?;
                 let mut locked=LockedEpochFile::acquire(file)?;
                 write_epoch(&mut locked,*uuid::Uuid::new_v4().as_bytes(),[0;32])?;
                 #[cfg(unix)] dir.file.sync_all().map_err(|_|unavailable())?;
-                locked
+                (locked,true)
             },
-            _=>return Err(unavailable())
+            None=>return Err(unavailable())
         };
         dir.check("epoch-v1",&guard)?;
         let (token,old_digest)=read_epoch(&mut guard)?;
         let epoch_text=uuid::Uuid::from_bytes(token).to_string();
-        let prior=old.as_ref().map(|(_,digest,id)|(*digest,RegistryFileId{volume:id.volume,file:id.file}));
-        if old_digest!=prior.as_ref().map(|(digest,_)|*digest).unwrap_or([0;32])||
-            dir.read_state()?.map(|(_,digest,id)|(digest,id))!=prior{return Err(unavailable());}
-
+        let mut old=dir.read_state()?;
+        if old_digest==[0;32]{
+            // Only the transaction that created this exact empty guard may
+            // initialize it. A partial, missing or corrupted prior install
+            // is not permission to start over.
+            if !new_guard||old.is_some(){return Err(unavailable());}
+        }else if old.as_ref().map(|(s,d,_)|(&s.epoch,*d))!=Some((&epoch_text,old_digest)){
+            // A new guard is committed before the registry rename. It names
+            // exactly one possible forward image, never a previous epoch.
+            // A same-epoch content edit is corruption, not interrupted rename.
+            if new_guard||old.as_ref().is_some_and(|(s,_,_)|s.epoch==epoch_text){return Err(unavailable());}
+            old=Some(Self::finish_forward(&root,&dir,&mut guard,token,old_digest,old.as_ref())?);
+        }
+        let prior=old.as_ref().map(|(_,digest,id)|(*digest,id.clone()));
+        if dir.read_state()?.map(|(_,digest,id)|(digest,id))!=prior{return Err(unavailable());}
         let mut state=match old{
             Some((state,_,_))=>state,
             None=>State{epoch:epoch_text.clone(),..State::empty()}
         };
         if state.epoch!=epoch_text{return Err(unavailable());}
         state.summaries()?;
-        let(result,changed)=action(&mut state)?;
+        let observation=match prior.as_ref(){Some((d,id))=>Some(Observation{guard_id:registry_file_id(&guard)?,registry_id:id.clone(),state_digest:*d}),None=>None};
+        let(result,changed)=action(&mut state,observation)?;
         if changed||prior.is_none(){
             if !changed{return Err(unavailable());}
             state.summaries()?;
             let bytes=serde_json::to_vec(&state).map_err(|_|unavailable())?;
             if bytes.len()as u64>LIMIT{return Err(unavailable());}
-            let name=format!("staging-{}",nonce());
+            let next=*uuid::Uuid::parse_str(&state.epoch).map_err(|_|unavailable())?.as_bytes();
+            if next==token{return Err(unavailable());}
+            let name=stage_name(next);
             let mut file=dir.open(&name,true,true)?.ok_or_else(unavailable)?;
             let mut temp=Temporary{dir:&dir,name,id:registry_file_id(&file)?,armed:true};
             file.write_all(&bytes).and_then(|_|file.flush()).and_then(|_|file.sync_all()).map_err(|_|unavailable())?;
             dir.check(&temp.name,&file)?;
+            #[cfg(unix)] dir.file.sync_all().map_err(|_|unavailable())?;
             root.verify()?;dir.verify()?;dir.check("epoch-v1",&guard)?;
             if read_epoch(&mut guard)?!=(token,old_digest){return Err(unavailable());}
             if dir.read_state()?.map(|(_,digest,id)|(digest,id))!=prior{return Err(unavailable());}
-            let next=*uuid::Uuid::parse_str(&state.epoch).map_err(|_|unavailable())?.as_bytes();
-            if next==token{return Err(unavailable());}
             let digest:[u8;32]=ring::digest::digest(&ring::digest::SHA256,&bytes).as_ref().try_into().map_err(|_|unavailable())?;
+            // Once any guard write starts, preserve the exact staged bytes.
+            // A torn/invalid guard remains denied; never guess or roll back.
+            temp.armed=false;
             write_epoch(&mut guard,next,digest)?;
             if read_epoch(&mut guard)?!=(next,digest){return Err(unavailable());}
+            after_guard()?;
             // Reauthenticate old contents immediately before the anchored rename.
             root.verify()?;dir.verify()?;dir.check("epoch-v1",&guard)?;
-            if dir.read_state()?.map(|(_,digest,id)|(digest,id))!=prior{return Err(unavailable());}
-            dir.check(&temp.name,&file)?;drop(file);
+            if read_epoch(&mut guard)?!=(next,digest)||dir.read_state()?.map(|(_,digest,id)|(digest,id))!=prior{return Err(unavailable());}
+            let (staged,staged_digest,staged_id)=dir.read_held_state(&temp.name,&file)?;
+            if staged.epoch!=state.epoch||staged_digest!=digest||staged_id!=temp.id{return Err(unavailable());}
+            #[cfg(windows)] drop(file);
             dir.replace(&temp.name)?;temp.armed=false;
             let fresh=dir.read_state()?.ok_or_else(unavailable)?;
             if fresh.0.epoch!=state.epoch||fresh.1!=digest||fresh.2!=temp.id||read_epoch(&mut guard)?!=(next,digest){return Err(unavailable());}
@@ -261,11 +355,49 @@ impl Quarantine{
         }
         Ok(result)
     }
+    fn finish_forward(root:&HeldDirectory,dir:&HeldDirectory,guard:&mut LockedEpochFile,token:[u8;16],digest:[u8;32],old:Option<&(State,[u8;32],RegistryFileId)>)->Result<(State,[u8;32],RegistryFileId)>{
+        if digest==[0;32]{return Err(unavailable());}
+        let name=stage_name(token);
+        let expected_epoch=uuid::Uuid::from_bytes(token).to_string();
+        let file=dir.open_forward_stage(&name)?;
+        let (staged,staged_digest,staged_id)=dir.read_held_state(&name,&file)?;
+        if staged.epoch!=expected_epoch||staged_digest!=digest{return Err(unavailable());}
+        let prior=old.map(|(_,d,id)|(*d,id.clone()));
+        root.verify()?;dir.verify()?;dir.check("epoch-v1",guard)?;
+        if read_epoch(guard)?!=(token,digest)||dir.read_state()?.map(|(_,d,id)|(d,id))!=prior{return Err(unavailable());}
+        let (again,again_digest,again_id)=dir.read_held_state(&name,&file)?;
+        if again.epoch!=expected_epoch||again_digest!=digest||again_id!=staged_id{return Err(unavailable());}
+        // The exact retained stage is the only candidate. On Unix the
+        // directory descriptor anchors rename and the file remains held.
+        // On Windows the tested exact source-handle rename keeps the same
+        // object and held directories through the native atomic operation.
+        // No path-source fallback, deletion, or relaxed sharing.
+        #[cfg(unix)] dir.replace(&name)?;
+        #[cfg(windows)] {
+            windows_commit::rename_held(&file,&dir.path.join(STORE_FILE),prior.is_some()).map_err(|_|unavailable())?;
+            drop(file);
+        }
+        let fresh=dir.read_state()?.ok_or_else(unavailable)?;
+        root.verify()?;dir.verify()?;dir.check("epoch-v1",guard)?;
+        if fresh.0.epoch!=expected_epoch||fresh.1!=digest||fresh.2!=staged_id||read_epoch(guard)?!=(token,digest){return Err(unavailable());}
+        Ok(fresh)
+    }
+    fn with_exact<T>(&self,expected:&Exact,action:impl FnOnce(&DisabledPackage,QuarantineStamp)->Result<T>)->Result<T>{
+        self.transaction_observed(false,||Err(unavailable()),|state,observation|{
+            let i=state.locate(expected)?;
+            let Observation{guard_id,registry_id,state_digest}=observation.ok_or_else(unavailable)?;
+            let stamp=QuarantineStamp{exact:expected.clone(),guard_id,registry_id,state_digest};
+            Ok((action(&state.rows[i].package,stamp)?,false))
+        },||Ok(()))
+    }
     pub(crate) fn contains(&self,id:&str)->Result<bool>{Ok(self.list()?.iter().any(|r|r.identity.id==id))}
     pub(crate) fn list(&self)->Result<Vec<Exact>>{self.transaction(false,||Ok(vec![]),|s|Ok((s.summaries()?,false)))}
     pub(crate) fn install(&self,p:DisabledPackage,expected:Option<&Exact>)->Result<Vec<Exact>>{
+        self.install_with(p,expected,||Ok(()))
+    }
+    fn install_with(&self,p:DisabledPackage,expected:Option<&Exact>,after_guard:impl FnOnce()->Result<()>)->Result<Vec<Exact>>{
         p.identity()?;
-        self.transaction(expected.is_none(),||Err(unavailable()),move|s|{
+        self.transaction_with(expected.is_none(),||Err(unavailable()),move|s|{
             let identity=p.identity()?;
             if let Some(previous)=expected{
                 let i=s.locate(previous)?;
@@ -277,10 +409,13 @@ impl Quarantine{
             s.rows.push(Row{incarnation:nonce(),package:p});
             s.epoch=nonce();
             Ok((s.summaries()?,true))
-        })
+        },after_guard)
     }
     pub(crate) fn revoke(&self,expected:&Exact)->Result<Vec<Exact>>{
-        self.transaction(false,||Err(unavailable()),|s|{let i=s.locate(expected)?;s.rows.remove(i);s.epoch=nonce();Ok((s.summaries()?,true))})
+        self.revoke_with(expected,||Ok(()))
+    }
+    fn revoke_with(&self,expected:&Exact,after_guard:impl FnOnce()->Result<()>)->Result<Vec<Exact>>{
+        self.transaction_with(false,||Err(unavailable()),|s|{let i=s.locate(expected)?;s.rows.remove(i);s.epoch=nonce();Ok((s.summaries()?,true))},after_guard)
     }
     pub(crate) fn enable(&self,expected:&Exact)->Result<EnableUnavailable>{
         self.transaction(false,||Err(unavailable()),|s|{
@@ -300,6 +435,19 @@ impl Store{
         let identity=p.identity()?;
         if legacy.contains_id(&identity.id)?||self.descriptor_store().read()?.contains_id(&identity.id)?||self.passive_store().read()?.contains_id(&identity.id)?{return Err(invalid("Extension ID already installed in another namespace."));}
         Quarantine::new(self.app_data.clone()).install(p,expected)
+    }
+    /// Native inactive-enrollment read/commit boundary. All cooperating
+    /// operations use legacy Store lock -> quarantine epoch -> registry.
+    /// The closure must be bounded internal validation only, never dialog,
+    /// IPC, signing, remote acquisition or process/guest work.
+    pub(in crate::extensions) fn with_current_quarantine<T>(&self,expected:&Exact,action:impl FnOnce(&DisabledPackage,QuarantineStamp,&str)->Result<T>)->Result<T>{
+        if self.namespace!=Namespace::Declarative||!self.directory(false)?{return Err(unavailable());}
+        let guard=crate::store_lock::lock_store(&self.path());
+        if !guard.acquired(){return Err(unavailable());}
+        let legacy=self.read()?;legacy.require_dev()?;
+        let id=&expected.identity.id;
+        if legacy.contains_id(id)?||self.descriptor_store().read()?.contains_id(id)?||self.passive_store().read()?.contains_id(id)?{return Err(unavailable());}
+        Quarantine::new(self.app_data.clone()).with_exact(expected,|p,stamp|action(p,stamp,&self.app_version))
     }
     pub(crate) fn quarantine_revoke(&self,expected:&Exact)->Result<Vec<Exact>>{
         if !self.directory(false)?{return Err(unavailable());}
@@ -377,6 +525,122 @@ mod tests{
         let mut epoch=dir.open("epoch-v1",true,true).unwrap().unwrap();
         write_epoch(&mut epoch,*uuid::Uuid::new_v4().as_bytes(),[0;32]).unwrap();drop(epoch);
         assert!(q.list().is_err());assert!(q.install(candidate("1.0.0",1),None).is_err());
+    }
+    fn interrupted()->Result<()>{Err(invalid("fixture interrupted after durable guard"))}
+    fn stage_path(root:&Path)->PathBuf{
+        let d=root.join(DIRECTORY);
+        let mut file=File::open(d.join("epoch-v1")).unwrap();
+        let(token,digest)=read_epoch(&mut file).unwrap();
+        assert_ne!(digest,[0;32]);d.join(stage_name(token))
+    }
+    #[test]
+    fn executable_quarantine_forward_initial_interruption_reopens_disabled_once(){
+        let tmp=tempfile::tempdir().unwrap();let root=fs::canonicalize(tmp.path()).unwrap();
+        let q=Quarantine::new(root.clone());
+        assert!(!root.join(DIRECTORY).exists());
+        #[cfg(unix)] let namespace_identity=std::cell::Cell::new(None);
+        let err=q.install_with(candidate("1.0.0",1),None,||{
+            #[cfg(unix)] {
+                // Fault follows durable parent-entry sync, child stage sync
+                // and acknowledged guard. Retain the observed directory
+                // identities and require the reopened namespace to be the
+                // same one; no new directory/epoch may be created on retry.
+                use std::os::unix::fs::MetadataExt;
+                let parent=HeldDirectory::open_root(&root).unwrap();
+                let child=parent.child(false).unwrap().unwrap();
+                let p=parent.file.metadata().unwrap();let c=child.file.metadata().unwrap();
+                namespace_identity.set(Some((p.dev(),p.ino(),c.dev(),c.ino())));
+            }
+            // Actual competing open sees the held OS epoch lock; it may
+            // neither list the incomplete install nor recover it yet.
+            std::thread::scope(|s|assert!(s.spawn(||Quarantine::new(root.clone()).list().is_err()).join().unwrap()));
+            interrupted()
+        }).unwrap_err();
+        assert!(err.contains("fixture interrupted"));
+        let registry=root.join(DIRECTORY).join("registry.json");let stage=stage_path(&root);
+        assert!(!registry.exists()&&stage.exists());
+        let committed=fs::read(&stage).unwrap();
+        let guard=fs::read(root.join(DIRECTORY).join("epoch-v1")).unwrap();
+        let reopened=Quarantine::new(root.clone());
+        let row=reopened.list().unwrap().pop().unwrap();
+        assert!(!row.identity.enabled);assert!(!reopened.enable(&row).unwrap().enabled);
+        assert_eq!(fs::read(&registry).unwrap(),committed);assert!(!stage.exists());
+        assert_eq!(fs::read(root.join(DIRECTORY).join("epoch-v1")).unwrap(),guard);
+        #[cfg(unix)] {
+            use std::os::unix::fs::MetadataExt;
+            let parent=HeldDirectory::open_root(&root).unwrap();
+            let child=parent.child(false).unwrap().unwrap();
+            let p=parent.file.metadata().unwrap();let c=child.file.metadata().unwrap();
+            assert_eq!(namespace_identity.get(),Some((p.dev(),p.ino(),c.dev(),c.ino())));
+        }
+        assert_eq!(reopened.list().unwrap(),vec![row]);assert!(reopened.install(candidate("1.0.0",1),None).is_err());
+    }
+    #[test]
+    fn executable_quarantine_forward_upgrade_and_revoke_never_restore_old_grant(){
+        let tmp=tempfile::tempdir().unwrap();let root=fs::canonicalize(tmp.path()).unwrap();
+        let q=Quarantine::new(root.clone());let registry=root.join(DIRECTORY).join("registry.json");
+        let old=q.install(candidate("1.0.0",1),None).unwrap().pop().unwrap();let old_raw=fs::read(&registry).unwrap();
+        assert!(q.install_with(candidate("2.0.0",1),Some(&old),interrupted).unwrap_err().contains("fixture interrupted"));
+        assert_eq!(fs::read(&registry).unwrap(),old_raw);let stage=stage_path(&root);
+        let next_raw=fs::read(&stage).unwrap();
+        // A delayed exact-old action may complete the previous committed
+        // forward replacement, but it cannot revoke its successor.
+        let reopened=Quarantine::new(root.clone());assert!(reopened.revoke(&old).is_err());
+        let next=reopened.list().unwrap().pop().unwrap();assert_eq!(next.identity.version,"2.0.0");
+        assert_ne!(old.epoch,next.epoch);assert_ne!(old.incarnation,next.incarnation);assert!(!next.identity.enabled);
+        assert_eq!(fs::read(&registry).unwrap(),next_raw);assert!(!stage.exists());
+        assert!(reopened.revoke_with(&next,interrupted).unwrap_err().contains("fixture interrupted"));
+        let stage=stage_path(&root);assert_eq!(fs::read(&registry).unwrap(),next_raw);
+        assert!(Quarantine::new(root.clone()).enable(&next).is_err());
+        assert!(q.list().unwrap().is_empty());assert!(!stage.exists());
+        // Restoring old bytes after recovery does not recreate the stage.
+        fs::write(&registry,old_raw).unwrap();assert!(q.list().is_err());
+    }
+    #[test]
+    fn executable_quarantine_forward_missing_foreign_corrupt_or_wrong_epoch_stage_denied(){
+        for mode in 0..5{
+            let tmp=tempfile::tempdir().unwrap();let root=fs::canonicalize(tmp.path()).unwrap();let q=Quarantine::new(root.clone());
+            let old=q.install(candidate("1.0.0",1),None).unwrap().pop().unwrap();let path=root.join(DIRECTORY).join("registry.json");let original=fs::read(&path).unwrap();
+            assert!(q.install_with(candidate("2.0.0",1),Some(&old),interrupted).is_err());
+            let stage=stage_path(&root);let guard=root.join(DIRECTORY).join("epoch-v1");let committed_guard=fs::read(&guard).unwrap();
+            match mode{
+                0=>fs::remove_file(&stage).unwrap(),
+                1=>fs::rename(&stage,stage.with_file_name(format!("staging-{}",nonce()))).unwrap(),
+                2=>fs::write(&stage,b"{broken").unwrap(),
+                3=>{let mut foreign:State=serde_json::from_slice(&fs::read(&stage).unwrap()).unwrap();foreign.rows[0].package=candidate("3.0.0",1);fs::write(&stage,serde_json::to_vec(&foreign).unwrap()).unwrap();},
+                4=>{let mut foreign:State=serde_json::from_slice(&fs::read(&stage).unwrap()).unwrap();foreign.epoch=nonce();fs::write(&stage,serde_json::to_vec(&foreign).unwrap()).unwrap();},
+                _=>unreachable!()
+            }
+            assert!(Quarantine::new(root.clone()).list().is_err());
+            assert_eq!(fs::read(&path).unwrap(),original);assert_eq!(fs::read(&guard).unwrap(),committed_guard);
+        }
+    }
+    #[test]
+    fn executable_quarantine_forward_hardlink_denied(){
+        let tmp=tempfile::tempdir().unwrap();let root=fs::canonicalize(tmp.path()).unwrap();let q=Quarantine::new(root.clone());
+        assert!(q.install_with(candidate("1.0.0",1),None,interrupted).is_err());
+        let stage=stage_path(&root);let alias=stage.with_file_name("foreign");let exact=fs::read(&stage).unwrap();
+        fs::hard_link(&stage,&alias).unwrap();
+        assert!(q.list().is_err());assert!(!root.join(DIRECTORY).join("registry.json").exists());
+        assert_eq!(fs::read(&alias).unwrap(),exact);
+    }
+    #[cfg(unix)]
+    #[test]
+    fn executable_quarantine_forward_link_or_nonprivate_stage_denied(){
+        use std::os::unix::fs::{symlink,PermissionsExt};
+        for mode in 0..3{
+            let tmp=tempfile::tempdir().unwrap();let root=fs::canonicalize(tmp.path()).unwrap();let q=Quarantine::new(root.clone());
+            assert!(q.install_with(candidate("1.0.0",1),None,interrupted).is_err());
+            let stage=stage_path(&root);let exact=fs::read(&stage).unwrap();let alias=stage.with_file_name("foreign");
+            match mode{
+                0=>{fs::rename(&stage,&alias).unwrap();symlink(&alias,&stage).unwrap();},
+                1=>{fs::hard_link(&stage,&alias).unwrap();},
+                2=>fs::set_permissions(&stage,fs::Permissions::from_mode(0o644)).unwrap(),
+                _=>unreachable!()
+            }
+            assert!(q.list().is_err());assert!(!root.join(DIRECTORY).join("registry.json").exists());
+            assert_eq!(fs::read(&stage).unwrap(),exact);
+        }
     }
     #[cfg(unix)]
     #[test]

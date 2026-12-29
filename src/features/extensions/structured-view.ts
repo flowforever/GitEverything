@@ -168,16 +168,30 @@ export function validStructuredView(value: unknown): value is StructuredView {
     !unique(value.nodes, nodeId)
   )
     return false;
-  return value.nodes.every((node) => {
+  const location = value.location;
+  const ids = new Set<string>();
+  const validNode = (node: unknown, child = false): boolean => {
     if (
       !shape(
         node,
         ["id", "type", "label"],
-        ["columns", "rows", "value", "commandId", "enabled"],
+        [
+          "columns",
+          "rows",
+          "value",
+          "commandId",
+          "enabled",
+          "content",
+          "children",
+        ],
       ) ||
-      !text(node.label, 120)
+      !id(node.id) ||
+      !text(node.label, 120) ||
+      ids.has(node.id) ||
+      ids.size >= 16
     )
       return false;
+    ids.add(node.id);
     switch (node.type) {
       case "progress":
         return (
@@ -189,11 +203,57 @@ export function validStructuredView(value: unknown): value is StructuredView {
         );
       case "button":
         return (
+          !child &&
           shape(node, ["id", "type", "label", "commandId", "enabled"]) &&
           typeof node.enabled === "boolean" &&
-          (value.location === "repo.tab"
+          (location === "repo.tab"
             ? repoRoute(node.commandId)
-            : value.location === "myWork.queue" && workRoute(node.commandId))
+            : location === "myWork.queue" && workRoute(node.commandId))
+        );
+      case "markdown": {
+        if (
+          !shape(node, ["id", "type", "label", "content"]) ||
+          typeof node.content !== "string"
+        )
+          return false;
+        const content = node.content;
+        const lines = content.split("\n");
+        return (
+          content.trim().length > 0 &&
+          new TextEncoder().encode(content).length <= 4096 &&
+          lines.length <= 64 &&
+          lines.every((line) => {
+            // Allow empty lines, but never CR/tab, control, bidi, or broken UTF-16.
+            return (
+              new TextEncoder().encode(line).length <= 512 &&
+              Array.from(line).every((ch) => {
+                const code = ch.codePointAt(0)!;
+                return !(
+                  code <= 31 ||
+                  (code >= 127 && code <= 159) ||
+                  (code >= 0x202a && code <= 0x202e) ||
+                  (code >= 0x2066 && code <= 0x2069) ||
+                  code === 0xfeff ||
+                  code === 0x061c ||
+                  code === 0x200e ||
+                  code === 0x200f ||
+                  code === 0x2028 ||
+                  code === 0x2029 ||
+                  (code >= 0xd800 && code <= 0xdfff)
+                );
+              })
+            );
+          })
+        );
+      }
+      case "stack":
+        return (
+          !child &&
+          shape(node, ["id", "type", "label", "children"]) &&
+          Array.isArray(node.children) &&
+          node.children.length >= 1 &&
+          node.children.length <= 8 &&
+          node.children.every((entry) => validNode(entry, true))
         );
       case "table": {
         if (!shape(node, ["id", "type", "label", "columns", "rows"]))
@@ -226,6 +286,7 @@ export function validStructuredView(value: unknown): value is StructuredView {
       default:
         return false;
     }
-  });
+  };
+  return value.nodes.every((node) => validNode(node));
 }
 export type ViewButton = Extract<ViewNode, { type: "button" }>;

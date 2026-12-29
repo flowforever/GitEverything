@@ -60,7 +60,7 @@ fn same_target(path:&Path,old:&Option<(File,RegistryFileId)>)->Result<()> {
     }
     Ok(())
 }
-fn rename_held(stage:&File,path:&Path,replace:bool)->io::Result<()> {
+pub(super) fn rename_held(stage:&File,path:&Path,replace:bool)->io::Result<()> {
     if !path.is_absolute() || path.file_name()!=Some(std::ffi::OsStr::new(STORE_FILE)) {
         return Err(io::Error::new(io::ErrorKind::InvalidInput,"Invalid registry rename target."));
     }

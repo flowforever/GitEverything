@@ -46,3 +46,13 @@ if(checkedDescriptor.ok&&checkedDescriptor.manifest.schemaVersion===2) {
 // @ts-expect-error a descriptor is not an executable command registration
 const executableDescriptor:HarnessDescriptorManifest={...descriptor,contributes:{agentAdapters:[{...descriptor.contributes.agentAdapters[0],binPath:"/bin/sh"}]}};
 void executableDescriptor;
+
+import type { StackViewNode, ReadOnlyViewNode } from "../plugin-api/index.mjs";
+const markdownNode: ReadOnlyViewNode = { type: "markdown", id: "notes", label: "Notes", content: "# Guide" };
+const stackNode: StackViewNode = { type: "stack", id: "group", label: "Group", children: [markdownNode] };
+void stackNode;
+// @ts-expect-error stack children cannot dispatch even closed Host routes
+const actionChild: StackViewNode = { ...stackNode, children: [{ type: "button", id: "bad", label: "Bad", commandId: "repo.history", enabled: true }] };
+// @ts-expect-error stack children cannot nest additional groups
+const groupChild: StackViewNode = { ...stackNode, children: [stackNode] };
+void actionChild; void groupChild;

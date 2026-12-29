@@ -129,6 +129,8 @@ pub enum ViewNode {
     Table { id:String, label:String, columns:Vec<ViewColumn>, rows:Vec<ViewRow> },
     Progress { id:String, label:String, #[serde(deserialize_with="progress_value")] value:u8 },
     Button { id:String, label:String, #[serde(rename="commandId")] command_id:String, enabled:bool },
+    Markdown { id:String, label:String, content:String },
+    Stack { id:String, label:String, children:Vec<ViewNode> },
 }
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
@@ -151,9 +153,7 @@ fn route_allowed(location:&str,command:&str)->bool{
     }
 }
 fn validate_nodes(nodes:&[ViewNode],location:&str)->Result<()>{
-    if nodes.is_empty()||nodes.len()>16{return Err(invalid("Invalid structured view size."));}
-    let mut ids=HashSet::new();
-    for node in nodes {
+    fn visit<'a>(node:&'a ViewNode,location:&str,child:bool,ids:&mut HashSet<&'a String>)->Result<()>{
         let (id,label)=match node {
             ViewNode::Table{id,label,columns,rows}=>{
                 if columns.is_empty()||columns.len()>8||rows.len()>64 {
@@ -170,12 +170,29 @@ fn validate_nodes(nodes:&[ViewNode],location:&str)->Result<()>{
             }
             ViewNode::Progress{id,label,..}=>(id,label),
             ViewNode::Button{id,label,command_id,..}=>{
-                if !route_allowed(location,command_id){return Err(invalid("Unsupported structured view action."));}
+                if child||!route_allowed(location,command_id){return Err(invalid("Unsupported structured view action."));}
+                (id,label)
+            }
+            ViewNode::Markdown{id,label,content}=>{
+                if !text(content,4096,true)||(content.contains('\r')||content.contains('\t')||content.chars().any(|c|matches!(c,'\u{feff}'|'\u{061c}'|'\u{200e}'|'\u{200f}'|'\u{2028}'|'\u{2029}')))||content.split('\n').count()>64||content.split('\n').any(|line|line.len()>512) {
+                    return Err(invalid("Invalid bounded Markdown content."));
+                }
+                (id,label)
+            }
+            ViewNode::Stack{id,label,children}=>{
+                if child||children.is_empty()||children.len()>8{return Err(invalid("Invalid read-only view stack."));}
                 (id,label)
             }
         };
-        if !segment(id)||!ids.insert(id)||!text(label,120,false){return Err(invalid("Invalid structured view node."));}
+        if !segment(id)||!ids.insert(id)||ids.len()>16||!text(label,120,false){return Err(invalid("Invalid structured view node."));}
+        if let ViewNode::Stack{children,..}=node {
+            for child_node in children {visit(child_node,location,true,ids)?;}
+        }
+        Ok(())
     }
+    if nodes.is_empty()||nodes.len()>16{return Err(invalid("Invalid structured view size."));}
+    let mut ids=HashSet::new();
+    for node in nodes {visit(node,location,false,&mut ids)?;}
     Ok(())
 }
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -545,6 +562,41 @@ pub(super) mod tests {
         bad["contributes"]["views"][0]["nodes"][0]["rows"].as_array_mut().unwrap().push(row);
         assert!(parse(&bad.to_string()).is_err());
         assert!(compatible(&parsed,"0.14.0").is_ok());
+    }
+    #[test] fn markdown_and_stack_are_read_only_bounded_and_shared_fixture_parity() {
+        let source=include_str!("../../../examples/plugins/markdown-stack-guide/manifest.json");
+        let m:Value=serde_json::from_str(source).unwrap();
+        let parsed=parse(source).unwrap();
+        assert!(parsed.permissions.is_empty()&&parsed.activation_events.is_empty());
+        assert_eq!(parsed.contributes.views.len(),3);
+        let serialized=serde_json::to_value(&parsed).unwrap();
+        assert_eq!(serialized["contributes"]["views"],m["contributes"]["views"]);
+        assert!(parse(include_str!("../../../examples/plugins/structured-dashboard/manifest.json")).is_ok());
+        fn progress(id:&str)->Value{json!({"type":"progress","id":id,"label":"Progress","value":50})}
+        fn stack(id:&str,children:Vec<Value>)->Value{json!({"type":"stack","id":id,"label":"Group","children":children})}
+        fn markdown(content:&str)->Value{json!({"type":"markdown","id":"notes","label":"Notes","content":content})}
+        let button=json!({"type":"button","id":"action","label":"Open","commandId":"repo.history","enabled":true});
+        let mut literal=m.clone();literal["contributes"]["views"][0]["nodes"]=json!([markdown("<script src=x></script> [link](https://example.invalid) ![img](https://example.invalid/x)")]);
+        assert!(parse(&literal.to_string()).is_ok());
+        let mut legacy=m.clone();legacy["contributes"]["views"][0]["nodes"]=json!([{"type":"progress","id":"p","label":"a\u{feff}b","value":50},{"type":"table","id":"t","label":"a\u{feff}b","columns":[{"id":"c","label":"a\u{feff}b"}],"rows":[{"id":"r","cells":["a\u{feff}b"]}]}]);
+        assert!(parse(&legacy.to_string()).is_ok());
+        let mut invalid_nodes=vec![
+            vec![markdown("")],vec![markdown(" \n ")],vec![markdown("a\u{0000}b")],vec![markdown("a\tb")],
+            vec![markdown("a\rb")],vec![markdown("a\u{202e}b")],vec![markdown("a\u{feff}b")],vec![markdown("a\u{061c}b")],vec![markdown("a\u{200e}b")],vec![markdown("a\u{200f}b")],vec![markdown("a\u{2028}b")],vec![markdown("a\u{2029}b")],vec![markdown(&"é".repeat(257))],
+            vec![markdown(&vec!["x";65].join("\n"))],vec![markdown(&vec!["x".repeat(512);10].join("\n"))],
+            vec![stack("group",vec![])],vec![stack("group",vec![button.clone()])],
+            vec![stack("group",vec![stack("nested",vec![progress("p")])])],
+            vec![stack("group",(0..9).map(|i|progress(&format!("p{i}"))).collect())],
+            vec![stack("same",vec![progress("same")])],vec![stack("g",vec![progress("p")]),progress("p")],
+            vec![stack("g1",(0..8).map(|i|progress(&format!("a{i}"))).collect()),stack("g2",(0..8).map(|i|progress(&format!("b{i}"))).collect())]
+        ];
+        let mut unknown=markdown("x");unknown["url"]=json!("https://example.invalid");invalid_nodes.push(vec![unknown]);
+        for nodes in invalid_nodes {
+            let mut bad=m.clone();bad["contributes"]["views"][0]["nodes"]=json!(nodes);
+            assert!(parse(&bad.to_string()).is_err());
+        }
+        let mut passive=m;passive["contributes"]["views"][2]["nodes"]=json!([stack("g",vec![button])]);
+        assert!(parse(&passive.to_string()).is_err());
     }
     #[test] fn manifest_v1_support_and_bounds() {
         let v=valid_manifest(); let m=parse(&v.to_string()).unwrap();

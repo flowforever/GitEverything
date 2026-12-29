@@ -43,7 +43,7 @@ authentication, pairing or execution authorization.
 ## Bounded structured view
 
 The same two locations now optionally accept `kind: "structured"` instead
-of `kind: "dashboard"`. A structured view has `nodes` (1–16 flat nodes),
+of `kind: "dashboard"`. A structured view has `nodes` (1–16 total nodes, including groups and their children),
 and must not include `sections`. The legacy dashboard still requires
 `sections` and must not include `nodes`. Supported node types:
 
@@ -51,6 +51,12 @@ and must not include `sections`. The legacy dashboard still requires
   cell counts, bounded plain-text values. Search and sort are local Host UI
   state and never exposed to a plugin or provider.
 - `progress`: stable ID, label, integer 0–100, explicitly package-provided.
+- `markdown`: bounded literal text with headings (# through ###), bullets (-),
+  inline bold and code only; unsupported syntax stays literal. No HTML, links,
+  images, scripts, network or actions. LF-only; at most 4096 UTF-8 bytes, 64
+  lines and 512 UTF-8 bytes per line.
+- `stack`: labelled group containing 1–8 read-only table/progress/Markdown
+  children. No nested stacks or buttons, and IDs must be unique across the view.
 - `button`: stable ID, label, boolean enable flag and a closed `commandId`.
   Repo routes: `repo.changes`, `repo.history`, `repo.worktrees`.
   My Work routes: `myWork.mine`, `myWork.mentioned`, `myWork.watched`,
@@ -66,6 +72,10 @@ continues to prevent enablement. Forms, charts, additional nodes and broker
 dispatch are unsupported. Older Preview hosts cannot validate the new kind;
 same-profile downgrade has the same fail-closed limitation described above.
 
+
+Markdown and stack additions are source capabilities pending shipment; older
+Preview builds do not support these new node types. The existing table,
+progress, and top-level closed routes retain their previous contracts.
 
 ## Declarative theme resources
 
@@ -89,7 +99,7 @@ the remembered built-in choice. See the local
 Newer Preview hosts also accept exact slots `repo.changes`, `repo.history`,
 `repo.worktrees`, `mr.conversation`, `mr.diff`, `mr.review`, and
 `myWork.issues`. These are collapsed, host-owned shelves of static dashboard
-text or structured tables/progress. Table search/sort remains local. Command
+text or structured tables/progress/Markdown and read-only stacks. Table search/sort remains local. Command
 buttons are forbidden in every passive slot, even if disabled. No current
 repository, MR, Diff, Review, Issue, account or provider data is sent to the
 package. Existing `repo.tab` and `myWork.queue` are unchanged. An older host

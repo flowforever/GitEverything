@@ -65,7 +65,8 @@ impl DisabledPackage{
     }
     /// Persisted historical packages remain disabled on a newer app. Validate
     /// all material but do not manufacture current execution compatibility.
-    pub(crate) fn identity(&self)->HostResult<Identity>{
+    pub(crate) fn identity(&self)->HostResult<Identity>{self.validated_material().map(|(identity,_,_,_,_)|identity)}
+    fn validated_material(&self)->HostResult<(Identity,Expected,Vec<u8>,Vec<u8>,Vec<u8>)>{
         parse_sha(&self.origin_sha256)?;
         let manifest=decode(&self.manifest_b64,MAX_MANIFEST_BYTES)?;
         let component=decode(&self.component_b64,MAX_COMPONENT_BYTES)?;
@@ -82,7 +83,20 @@ impl DisabledPackage{
             !stable_version(&p.app_source_version)||!bundle_version(&p.app_bundle_version){return Err(denied());}
         verify_manifest(&m,&p,&component).map_err(|_|denied())?;
         verify_lock(&lock,&p).map_err(|_|denied())?;
-        Ok(Identity{id:p.id,publisher:p.publisher,version:p.version,package_sha256:hex(&p.package_digest),
-            source_lock_sha256:hex(&p.source_lock_digest),origin_sha256:self.origin_sha256.clone(),app_source_version:p.app_source_version,app_bundle_version:p.app_bundle_version,enabled:false})
+        let identity=Identity{id:p.id.clone(),publisher:p.publisher.clone(),version:p.version.clone(),package_sha256:hex(&p.package_digest),
+            source_lock_sha256:hex(&p.source_lock_digest),origin_sha256:self.origin_sha256.clone(),app_source_version:p.app_source_version.clone(),app_bundle_version:p.app_bundle_version.clone(),enabled:false};
+        Ok((identity,p,manifest,component,raw))
     }
+    /// Native byte-validation only. Never runs a Component or grants
+    /// enrollment. Reuse original exact persisted lock; no current-version
+    /// relock, new origin, editable source path or synthetic validation.
+    pub(in crate::extensions::broker) fn verified_current(&self,bundle:&str)->HostResult<VerifiedExecutable>{
+        let (_,expected,manifest,component,raw)=self.validated_material()?;
+        if expected.app_source_version!=env!("CARGO_PKG_VERSION")||expected.app_bundle_version!=bundle{return Err(denied());}
+        let entries=vec![Entry{name:MANIFEST_NAME.into(),kind:EntryKind::Regular,bytes:manifest},
+            Entry{name:COMPONENT_NAME.into(),kind:EntryKind::Regular,bytes:component}];
+        let snapshot=verify_candidate(entries,raw,&expected).map_err(|_|denied())?;
+        Ok(VerifiedExecutable{expected,snapshot})
+    }
+
 }

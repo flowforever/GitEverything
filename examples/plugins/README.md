@@ -15,6 +15,8 @@ These examples are development data, not public marketplace packages.
 
 - `passive-workflow-guide`: permission-free static checklist at Repository Changes, History and Worktrees; MR Conversation, Changes and Review; and My Work Issues. Install this local folder in a Preview that supports these exact slots. No commands, live data or guest runtime.
 
+- `markdown-stack-guide`: source-only permission-free Markdown and grouped read-only widgets in Repo, MR Review and My Work. Requires a host built with the new DSL; the delivered V5 Preview does not support these new node types.
+
 ## Packaging the private developer examples
 
 Run `node packages/plugin-sdk/distribution.mjs --out /absolute/new/ge-sdk-dist`

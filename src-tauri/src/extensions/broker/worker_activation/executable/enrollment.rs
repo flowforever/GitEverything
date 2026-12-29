@@ -87,6 +87,8 @@ struct CatalogRecord{
 struct ConsentChallenge{
     schema_version:u32,purpose:&'static str,nonce:String,registry:String,epoch:String,
     catalog_sha256:String,plugin:PluginIdentity,worker:WorkerIdentity,
+    #[serde(skip_serializing_if="Option::is_none")]
+    quarantine_stamp_sha256:Option<String>,
 }
 fn signature_message(domain:&[u8],raw:&[u8])->Option<Vec<u8>>{
     if raw.is_empty()||raw.len()>MAX_RECORD{return None;}
@@ -108,6 +110,7 @@ fn valid_signature(key:&[u8;32],domain:&[u8],raw:&[u8],signature:&[u8])->bool{
 pub(in crate::extensions::broker) struct EnrollmentOffer{
     snapshot:VerifiedExecutable,identity:InstalledComponentIdentity,worker:WorkerReleaseIdentity,
     policy:Policy,registry:Uuid,epoch:Uuid,expires:Instant,catalog_sha256:[u8;32],challenge:Box<[u8]>,
+    quarantine_digest:Option<[u8;32]>,
 }
 impl EnrollmentOffer{
     /// Native trusted owner-consent UI/issuer must display this exact purpose
@@ -142,6 +145,11 @@ impl EnrollmentAuthority{
 fn offer_with_policy(registry:&ExecutableRegistry,snapshot:VerifiedExecutable,
     worker:&mut AuthenticatedDeploymentCandidate,raw_catalog:&[u8],catalog_signature:&[u8],
     policy:Option<Policy>)->EnrollmentResult<EnrollmentOffer>{
+    offer_with_policy_bound(registry,snapshot,worker,raw_catalog,catalog_signature,policy,None)
+}
+fn offer_with_policy_bound(registry:&ExecutableRegistry,snapshot:VerifiedExecutable,
+    worker:&mut AuthenticatedDeploymentCandidate,raw_catalog:&[u8],catalog_signature:&[u8],
+    policy:Option<Policy>,quarantine_digest:Option<[u8;32]>)->EnrollmentResult<EnrollmentOffer>{
     let policy=policy.filter(Policy::valid).ok_or(EnrollmentDenied::TrustUnavailable)?;
     if !valid_signature(&policy.catalog_key,CATALOG_DOMAIN,raw_catalog,catalog_signature){
         return Err(EnrollmentDenied::InvalidCatalog);
@@ -162,19 +170,19 @@ fn offer_with_policy(registry:&ExecutableRegistry,snapshot:VerifiedExecutable,
     let expires=Instant::now().checked_add(MAX_OFFER_AGE).ok_or(EnrollmentDenied::State)?;
     let challenge=serde_json::to_vec(&ConsentChallenge{schema_version:1,purpose:PURPOSE,
         nonce:Uuid::new_v4().to_string(),registry:registry.instance.to_string(),epoch:epoch.to_string(),
-        catalog_sha256:hex(&sha(raw_catalog)),plugin:record.plugin,worker:record.worker})
+        catalog_sha256:hex(&sha(raw_catalog)),plugin:record.plugin,worker:record.worker,quarantine_stamp_sha256:quarantine_digest.map(|d|hex(&d))})
         .map_err(|_|EnrollmentDenied::State)?;
     if challenge.len()>MAX_RECORD{return Err(EnrollmentDenied::State);}
     Ok(EnrollmentOffer{snapshot,identity,worker:verified_worker,policy,registry:registry.instance,epoch,expires,
-        catalog_sha256:sha(raw_catalog),challenge:challenge.into_boxed_slice()})
+        catalog_sha256:sha(raw_catalog),challenge:challenge.into_boxed_slice(),quarantine_digest})
 }
 pub(in crate::extensions::broker) fn request_enrollment(registry:&ExecutableRegistry,snapshot:VerifiedExecutable,
     worker:&mut AuthenticatedDeploymentCandidate,raw_catalog:&[u8],catalog_signature:&[u8])->EnrollmentResult<EnrollmentOffer>{
     offer_with_policy(registry,snapshot,worker,raw_catalog,catalog_signature,host_policy())
 }
 
-fn approve_with_policy(registry:&ExecutableRegistry,offer:EnrollmentOffer,worker:&mut AuthenticatedDeploymentCandidate,
-    owner_signature:&[u8],policy:Option<Policy>)->EnrollmentResult<()>{
+fn verify_owner_enrollment(registry:&ExecutableRegistry,offer:&EnrollmentOffer,worker:&mut AuthenticatedDeploymentCandidate,
+    owner_signature:&[u8],policy:Option<Policy>)->EnrollmentResult<Policy>{
     let policy=policy.filter(Policy::valid).ok_or(EnrollmentDenied::TrustUnavailable)?;
     if policy!=offer.policy{return Err(EnrollmentDenied::TrustUnavailable);}
     if offer.registry!=registry.instance||Instant::now()>=offer.expires{return Err(EnrollmentDenied::Stale);}
@@ -187,6 +195,12 @@ fn approve_with_policy(registry:&ExecutableRegistry,offer:EnrollmentOffer,worker
     if worker.rechecked_release_identity().map_err(|_|EnrollmentDenied::WorkerUnavailable)?!=offer.worker{
         return Err(EnrollmentDenied::WorkerUnavailable);
     }
+    Ok(policy)
+}
+fn approve_with_policy(registry:&ExecutableRegistry,offer:EnrollmentOffer,worker:&mut AuthenticatedDeploymentCandidate,
+    owner_signature:&[u8],policy:Option<Policy>)->EnrollmentResult<()>{
+    if offer.quarantine_digest.is_some(){return Err(EnrollmentDenied::Stale);}
+    let policy=verify_owner_enrollment(registry,&offer,worker,owner_signature,policy)?;
     let binding=EnrollmentBinding{catalog_sha256:offer.catalog_sha256,worker:offer.worker,
         catalog_signer_sha256:sha(&policy.catalog_key),owner_signer_sha256:sha(&policy.owner_key),consent_challenge_sha256:sha(&offer.challenge)};
     let authority=EnrollmentAuthority{registry:offer.registry,epoch:offer.epoch,identity:offer.identity,expires:offer.expires,binding};
@@ -203,6 +217,140 @@ fn approve_with_policy(registry:&ExecutableRegistry,offer:EnrollmentOffer,worker
 pub(in crate::extensions::broker) fn approve_enrollment(registry:&ExecutableRegistry,offer:EnrollmentOffer,
     worker:&mut AuthenticatedDeploymentCandidate,owner_signature:&[u8])->EnrollmentResult<()>{
     approve_with_policy(registry,offer,worker,owner_signature,host_policy())
+}
+
+/// Inert native bridge: exact durable entry and signed inactive owner
+/// consent. No production registry insertion, enable, launch or grant is
+/// exposed by this path yet. Even after valid signatures, a later explicit
+/// native admission transaction must bind the durable stamp at insertion and
+/// every current operation boundary.
+use crate::extensions::registry::{Store,executable_quarantine::{Exact as QuarantinedIdentity,QuarantineStamp}};
+pub(in crate::extensions::broker) struct QuarantinedEnrollmentOffer{
+    stamp:QuarantineStamp,offer:EnrollmentOffer,
+}
+impl QuarantinedEnrollmentOffer{
+    pub(in crate::extensions::broker) fn challenge_bytes(&self)->&[u8]{self.offer.challenge_bytes()}
+}
+#[must_use="inactive owner consent only; not an installed or executable grant"]
+pub(in crate::extensions::broker) struct QuarantinedInactiveConsent{
+    stamp:QuarantineStamp,offer:EnrollmentOffer,owner_signature_sha256:[u8;32],
+}
+#[cfg(test)]
+impl QuarantinedInactiveConsent{
+    /// Synthetic-only integration of a real durable disabled snapshot into
+    /// the existing inactive fixture registry. No production constructor,
+    /// launch, grant or renderer API. Recheck the durable row under the same
+    /// legacy -> quarantine -> registry order; retire an inserted fixture
+    /// if the post-transaction durable verification fails.
+    fn fixture_install_after_recheck(self,store:&Store,registry:&ExecutableRegistry)->EnrollmentResult<Stamp>{
+        self.fixture_install_with_postcheck_observation(store,registry,||{})
+    }
+    // Test-only observation seam, immediately before the real durable
+    // postcheck; it must never mutate or reacquire the inactive registry.
+    fn fixture_install_with_postcheck_observation(self,store:&Store,registry:&ExecutableRegistry,
+        after_insert:impl FnOnce())->EnrollmentResult<Stamp>{
+        let Self{stamp,offer,owner_signature_sha256}=self;
+        if owner_signature_sha256==[0;32]||Instant::now()>=offer.expires{return Err(EnrollmentDenied::Stale);}
+        let mut held=None;
+        let mut inserted=None;
+        let result=store.with_current_quarantine(stamp.exact(),|p,current,bundle|{
+            let snapshot=p.verified_current(bundle)?;
+            let identity=snapshot.revalidate().map_err(|_|crate::extensions::invalid("Fixture snapshot unavailable."))?;
+            if current!=stamp||identity!=offer.identity||registry.instance!=offer.registry||Instant::now()>=offer.expires{
+                return Err(crate::extensions::invalid("Fixture inactive consent stale."));
+            }
+            // Acquire only after both durable locks, then keep the exact
+            // mutex guard alive across the complete durable postcheck.
+            let mut state=registry.state.lock().map_err(|_|crate::extensions::invalid("Fixture inactive registry unavailable."))?;
+            if state.epoch!=offer.epoch||Instant::now()>=offer.expires||state.installed.len()>=MAX_INSTALLED||
+                state.installed.contains_key(&identity.id){
+                return Err(crate::extensions::invalid("Fixture inactive install denied."));
+            }
+            let incarnation=Uuid::new_v4();
+            state.invalidate();
+            let active=Stamp{registry:registry.instance,epoch:state.epoch,incarnation,identity,enrollment:None};
+            state.installed.insert(active.identity.id.clone(),Installed{incarnation,snapshot,enrollment:None});
+            inserted=Some(active.clone());
+            held=Some(state);
+            after_insert();
+            Ok(active)
+        });
+        match result{
+            Ok(active)=>Ok(active), // held guard released only after postcheck
+            Err(_)=>{
+                if let Some(active)=inserted{
+                    // No observer or competing mutation could acquire this
+                    // registry in the interval. Roll back this exact fixture
+                    // while still holding the same guard, without stale lookup.
+                    let state=held.as_mut().expect("inserted fixture holds its registry");
+                    let row=state.installed.get(&active.identity.id).expect("own inserted fixture");
+                    assert_eq!(row.incarnation,active.incarnation);
+                    assert_eq!(state.epoch,active.epoch);
+                    state.installed.remove(&active.identity.id);
+                    state.invalidate();
+                }
+                Err(EnrollmentDenied::Stale)
+            }
+        }
+    }
+}
+#[cfg(test)]
+pub(super) fn durable_fixture_inactive_install(registry:&ExecutableRegistry)->(tempfile::TempDir,Store,QuarantinedIdentity,Stamp){
+    let (dir,store,exact)=tests::quarantined_store();
+    let(_temp,_path,mut worker)=crate::extensions::broker::worker_provenance::enrollment_worker_fixture();
+    let prepared=tests::quarantined_offer(registry,&store,&exact,&mut worker);let policy=prepared.offer.policy.clone();
+    let signature=tests::signed(&tests::signer(12),CONSENT_DOMAIN,prepared.challenge_bytes());
+    let consent=quarantine_approve_with_policy(registry,&store,prepared,&mut worker,&signature,Some(policy)).unwrap();
+    let stamp=consent.fixture_install_after_recheck(&store,registry).unwrap();
+    (dir,store,exact,stamp)
+}
+fn quarantine_offer_with_policy(registry:&ExecutableRegistry,store:&Store,exact:&QuarantinedIdentity,
+    worker:&mut AuthenticatedDeploymentCandidate,raw_catalog:&[u8],catalog_signature:&[u8],policy:Option<Policy>)
+    ->EnrollmentResult<QuarantinedEnrollmentOffer>{
+    let policy=policy.filter(Policy::valid).ok_or(EnrollmentDenied::TrustUnavailable)?;
+    let (snapshot,stamp)=store.with_current_quarantine(exact,|package,stamp,bundle|Ok((package.verified_current(bundle)?,stamp)))
+        .map_err(|_|EnrollmentDenied::SnapshotUnavailable)?;
+    let digest=stamp.challenge_digest().map_err(|_|EnrollmentDenied::SnapshotUnavailable)?;
+    let offer=offer_with_policy_bound(registry,snapshot,worker,raw_catalog,catalog_signature,Some(policy),Some(digest))?;
+    Ok(QuarantinedEnrollmentOffer{stamp,offer})
+}
+fn quarantine_approve_with_policy(registry:&ExecutableRegistry,store:&Store,prepared:QuarantinedEnrollmentOffer,
+    worker:&mut AuthenticatedDeploymentCandidate,owner_signature:&[u8],policy:Option<Policy>)
+    ->EnrollmentResult<QuarantinedInactiveConsent>{
+    let QuarantinedEnrollmentOffer{stamp,offer}=prepared;
+    // No remote trust service/signing/dialog under either durable store lock.
+    verify_owner_enrollment(registry,&offer,worker,owner_signature,policy)?;
+    let expected=stamp.challenge_digest().map_err(|_|EnrollmentDenied::SnapshotUnavailable)?;
+    if offer.quarantine_digest!=Some(expected){return Err(EnrollmentDenied::Stale);}
+    // Hold legacy Store -> exact quarantine epoch -> registry when checking
+    // the final inactive consent. No code, worker, callback or provider work.
+    let current=store.with_current_quarantine(stamp.exact(),|package,current,bundle|{
+        let identity=package.verified_current(bundle)?.revalidate().map_err(|_|crate::extensions::invalid("Quarantined snapshot unavailable."))?;
+        let state=registry.state.lock().map_err(|_|crate::extensions::invalid("Inactive registry unavailable."))?;
+        if current!=stamp||identity!=offer.identity||registry.instance!=offer.registry||state.epoch!=offer.epoch||
+            Instant::now()>=offer.expires||current.challenge_digest()?!=expected{
+            return Err(crate::extensions::invalid("Inactive consent became stale."));
+        }
+        Ok(current)
+    }).map_err(|_|EnrollmentDenied::Stale)?;
+    if current!=stamp||Instant::now()>=offer.expires{return Err(EnrollmentDenied::Stale);}
+    // The owner decision is an affine signed receipt only. We intentionally
+    // do not call install_at_epoch or convert it to executable Consent.
+    Ok(QuarantinedInactiveConsent{stamp,offer,owner_signature_sha256:sha(owner_signature)})
+}
+pub(in crate::extensions::broker) fn offer_quarantined_trusted(registry:&ExecutableRegistry,store:&Store,exact:&QuarantinedIdentity,
+    raw_catalog:&[u8],catalog_signature:&[u8],trust:&mut crate::extensions::broker::worker_provenance::InstalledInvocationTrust)
+    ->EnrollmentResult<(QuarantinedEnrollmentOffer,crate::extensions::broker::worker_provenance::InvocationTrustView)>{
+    let (view,worker)=trust.recheck().map_err(|_|EnrollmentDenied::TrustUnavailable)?;
+    let offer=quarantine_offer_with_policy(registry,store,exact,worker,raw_catalog,catalog_signature,Some(invocation_policy(&view)))?;
+    Ok((offer,view))
+}
+pub(in crate::extensions::broker) fn approve_quarantined_trusted(registry:&ExecutableRegistry,store:&Store,
+    prepared:QuarantinedEnrollmentOffer,owner_signature:&[u8],trust:&mut crate::extensions::broker::worker_provenance::InstalledInvocationTrust,
+    expected:&crate::extensions::broker::worker_provenance::InvocationTrustView)->EnrollmentResult<QuarantinedInactiveConsent>{
+    let (view,worker)=trust.recheck().map_err(|_|EnrollmentDenied::TrustUnavailable)?;
+    if &view!=expected{return Err(EnrollmentDenied::Stale);}
+    quarantine_approve_with_policy(registry,store,prepared,worker,owner_signature,Some(invocation_policy(&view)))
 }
 
 // A separately signed, affine operation intent. Unlike enrollment this
@@ -382,9 +530,9 @@ mod tests{
     use crate::extensions::broker::{component_snapshot::verified_executable_fixture,
         worker_provenance::enrollment_worker_fixture};
     use ring::signature::{Ed25519KeyPair,KeyPair};
-    fn signer(seed:u8)->Ed25519KeyPair{Ed25519KeyPair::from_seed_unchecked(&[seed;32]).unwrap()}
+    pub(super) fn signer(seed:u8)->Ed25519KeyPair{Ed25519KeyPair::from_seed_unchecked(&[seed;32]).unwrap()}
     fn key(s:&Ed25519KeyPair)->[u8;32]{s.public_key().as_ref().try_into().unwrap()}
-    fn signed(s:&Ed25519KeyPair,domain:&[u8],raw:&[u8])->Vec<u8>{
+    pub(super) fn signed(s:&Ed25519KeyPair,domain:&[u8],raw:&[u8])->Vec<u8>{
         s.sign(&signature_message(domain,raw).unwrap()).as_ref().to_vec()
     }
     fn snapshot()->VerifiedExecutable{verified_executable_fixture(1,COMPONENT_MAGIC.to_vec())}
@@ -402,6 +550,131 @@ mod tests{
     }
     fn consent(offer:&EnrollmentOffer)->Vec<u8>{signed(&signer(12),CONSENT_DOMAIN,offer.challenge_bytes())}
     fn empty(r:&ExecutableRegistry){let st=r.state.lock().unwrap();assert!(st.installed.is_empty());assert!(st.active.is_empty());}
+    fn quarantined_material(version:&str)->crate::extensions::broker::component_snapshot::quarantine::DisabledPackage{
+        use crate::extensions::acquisition::executable::{Kind,Material};
+        let bytes=COMPONENT_MAGIC.to_vec();
+        let manifest=serde_json::json!({"schemaVersion":2,"id":"fixture.transform","publisher":"fixture","version":version,
+            "pluginApiVersion":"1.0.0","runtime":{"kind":"wasm-component","abi":crate::extensions::worker_readiness::WORKER_ABI,
+            "world":"giteverything:plugin-transform/isolated-transform@1.0.0","entry":"component.wasm","componentBytes":bytes.len(),
+            "componentSha256":hex(&sha(&bytes)),"imports":[],"exports":["abi-version","run"]},"permissions":[],"activationEvents":[]});
+        crate::extensions::broker::component_snapshot::quarantine::DisabledPackage::from_material(Material{kind:Kind::Npm,origin:[4;32],locator:[5;32],resolved:[6;32],version:Some(version.into()),
+            files:[("manifest.json".into(),serde_json::to_vec(&manifest).unwrap()),("component.wasm".into(),bytes)].into_iter().collect()},"3.28.1").unwrap()
+    }
+    pub(super) fn quarantined_store()->(tempfile::TempDir,Store,QuarantinedIdentity){
+        let dir=tempfile::tempdir().unwrap();let path=std::fs::canonicalize(dir.path()).unwrap();
+        let store=Store::new(path,env!("CARGO_PKG_VERSION").into(),"3.28.1".into());store.set_dev_mode(true).unwrap();
+        let exact=store.quarantine_install(quarantined_material("1.2.3"),None).unwrap().pop().unwrap();
+        (dir,store,exact)
+    }
+    pub(super) fn quarantined_offer(r:&ExecutableRegistry,store:&Store,exact:&QuarantinedIdentity,w:&mut AuthenticatedDeploymentCandidate)->QuarantinedEnrollmentOffer{
+        let wi=w.rechecked_release_identity().unwrap();
+        let id=store.with_current_quarantine(exact,|p,_,b|p.verified_current(b)?.revalidate().map_err(|_|crate::extensions::invalid("fixture snapshot"))).unwrap();
+        let raw=serde_json::to_vec(&CatalogRecord{schema_version:1,purpose:PURPOSE.into(),plugin:PluginIdentity::from(&id),worker:WorkerIdentity::from(&wi)}).unwrap();
+        quarantine_offer_with_policy(r,store,exact,w,&raw,&signed(&signer(11),CATALOG_DOMAIN,&raw),Some(policy(&wi))).unwrap()
+    }
+    #[test]
+    fn quarantined_inactive_consent_binds_durable_raw_bytes_and_never_installs_or_grants(){
+        let (_dir,store,exact)=quarantined_store();let r=ExecutableRegistry::new();let(_t,_path,mut w)=enrollment_worker_fixture();
+        let prepared=quarantined_offer(&r,&store,&exact,&mut w);
+        let challenge:serde_json::Value=serde_json::from_slice(prepared.challenge_bytes()).unwrap();
+        assert_eq!(challenge["quarantineStampSha256"],hex(&prepared.stamp.challenge_digest().unwrap()));
+        assert_eq!(challenge["plugin"]["packageSha256"],exact.identity.package_sha256);
+        assert_eq!(challenge["plugin"]["sourceLockSha256"],exact.identity.source_lock_sha256);
+        let signature=signed(&signer(12),CONSENT_DOMAIN,prepared.challenge_bytes());let p=prepared.offer.policy.clone();
+        let receipt=quarantine_approve_with_policy(&r,&store,prepared,&mut w,&signature,Some(p)).unwrap();
+        assert_eq!(receipt.stamp.exact(),&exact);assert_eq!(receipt.owner_signature_sha256,sha(&signature));
+        assert_eq!(receipt.offer.identity.id,exact.identity.id);empty(&r);
+        assert_eq!(store.quarantine_list().unwrap(),vec![exact.clone()]);assert!(!exact.identity.enabled);
+        let old=quarantined_offer(&r,&store,&exact,&mut w);let p=old.offer.policy.clone();let sig=signed(&signer(12),CONSENT_DOMAIN,old.challenge_bytes());
+        assert_eq!(approve_with_policy(&r,old.offer,&mut w,&sig,Some(p)),Err(EnrollmentDenied::Stale));empty(&r);
+    }
+    #[test]
+    fn quarantined_inactive_consent_rechecks_upgrade_revoke_expiry_and_dev_mode(){
+        let r=ExecutableRegistry::new();let(_t,_path,mut w)=enrollment_worker_fixture();
+        for case in 0..4{
+            let (_dir,store,exact)=quarantined_store();
+            let mut prepared=quarantined_offer(&r,&store,&exact,&mut w);
+            let p=prepared.offer.policy.clone();let signature=signed(&signer(12),CONSENT_DOMAIN,prepared.challenge_bytes());
+            match case{
+                0=>{store.quarantine_install(quarantined_material("2.0.0"),Some(&exact)).unwrap();},
+                1=>{store.quarantine_revoke(&exact).unwrap();},
+                2=>{prepared.offer.expires=Instant::now()-Duration::from_millis(1);},
+                3=>{store.set_dev_mode(false).unwrap();},
+                _=>unreachable!()
+            }
+            assert_eq!(quarantine_approve_with_policy(&r,&store,prepared,&mut w,&signature,Some(p)).err(),Some(EnrollmentDenied::Stale));
+            empty(&r);
+        }
+    }
+    #[test]
+    fn quarantined_current_bundle_and_foreign_profile_copy_cannot_reuse_consent(){
+        let (dir,store,exact)=quarantined_store();let r=ExecutableRegistry::new();let(_t,_path,mut w)=enrollment_worker_fixture();
+        let prepared=quarantined_offer(&r,&store,&exact,&mut w);let p=prepared.offer.policy.clone();
+        let signature=signed(&signer(12),CONSENT_DOMAIN,prepared.challenge_bytes());
+        let foreign_dir=tempfile::tempdir().unwrap();let foreign_root=std::fs::canonicalize(foreign_dir.path()).unwrap();
+        let foreign=Store::new(foreign_root.clone(),env!("CARGO_PKG_VERSION").into(),"3.28.1".into());foreign.set_dev_mode(true).unwrap();
+        let source=dir.path().join("executable-plugins-quarantine-v1");let dest=foreign_root.join("executable-plugins-quarantine-v1");std::fs::create_dir(&dest).unwrap();
+        for name in ["epoch-v1","registry.json"]{std::fs::copy(source.join(name),dest.join(name)).unwrap();}
+        assert_eq!(foreign.quarantine_list().unwrap(),vec![exact.clone()]);
+        assert_eq!(quarantine_approve_with_policy(&r,&foreign,prepared,&mut w,&signature,Some(p)).err(),Some(EnrollmentDenied::Stale));empty(&r);
+        let changed=Store::new(std::fs::canonicalize(dir.path()).unwrap(),env!("CARGO_PKG_VERSION").into(),"3.28.2".into());
+        assert!(changed.with_current_quarantine(&exact,|p,_,bundle|p.verified_current(bundle)).is_err());
+        assert_eq!(changed.quarantine_list().unwrap(),vec![exact.clone()]);
+    }
+    #[test]
+    fn quarantined_inactive_owner_signature_wrong_or_policy_unavailable_denied(){
+        let (_dir,store,exact)=quarantined_store();let r=ExecutableRegistry::new();let(_t,_path,mut w)=enrollment_worker_fixture();
+        let prepared=quarantined_offer(&r,&store,&exact,&mut w);let p=prepared.offer.policy.clone();let signature=signed(&signer(11),CONSENT_DOMAIN,prepared.challenge_bytes());
+        assert_eq!(quarantine_approve_with_policy(&r,&store,prepared,&mut w,&signature,Some(p)).err(),Some(EnrollmentDenied::OwnerConsentRequired));
+        let prepared=quarantined_offer(&r,&store,&exact,&mut w);let signature=signed(&signer(12),CONSENT_DOMAIN,prepared.challenge_bytes());
+        assert_eq!(quarantine_approve_with_policy(&r,&store,prepared,&mut w,&signature,None).err(),Some(EnrollmentDenied::TrustUnavailable));empty(&r);
+    }
+    #[test]
+    fn quarantined_exact_synthetic_inactive_insert_rechecks_durable_before_commit(){
+        let r=ExecutableRegistry::new();let(_dir,store,exact,stamp)=durable_fixture_inactive_install(&r);
+        assert_eq!(stamp.identity.id,exact.identity.id);assert!(!exact.identity.enabled);
+        let scope=VerifiedContext::verified("synthetic".into(),None,None,"a".repeat(40),"b".repeat(40),1).unwrap();
+        assert_eq!(invocation::request_invocation(&r,&stamp.identity,scope,b"fixture",Duration::from_secs(1)),invocation::InvocationDenied::NativeConsentUnavailable);
+        let r=ExecutableRegistry::new();let(_d,store,exact)=quarantined_store();let(_t,_path,mut w)=enrollment_worker_fixture();
+        let prepared=quarantined_offer(&r,&store,&exact,&mut w);let p=prepared.offer.policy.clone();
+        let signature=signed(&signer(12),CONSENT_DOMAIN,prepared.challenge_bytes());
+        let receipt=quarantine_approve_with_policy(&r,&store,prepared,&mut w,&signature,Some(p)).unwrap();
+        store.quarantine_revoke(&exact).unwrap();
+        assert_eq!(receipt.fixture_install_after_recheck(&store,&r).err(),Some(EnrollmentDenied::Stale));empty(&r);
+    }
+    #[test]
+    fn quarantined_fixture_failed_durable_postcheck_hides_and_removes_exact_row(){
+        let r=ExecutableRegistry::new();let(dir,store,exact)=quarantined_store();
+        let(_t,_path,mut w)=enrollment_worker_fixture();
+        let prepared=quarantined_offer(&r,&store,&exact,&mut w);let p=prepared.offer.policy.clone();
+        let id=prepared.offer.identity.clone();
+        let signature=signed(&signer(12),CONSENT_DOMAIN,prepared.challenge_bytes());
+        let receipt=quarantine_approve_with_policy(&r,&store,prepared,&mut w,&signature,Some(p)).unwrap();
+        let raw=dir.path().join("executable-plugins-quarantine-v1").join("registry.json");
+        std::thread::scope(|scope|{
+            let (attempt_tx,attempt_rx)=std::sync::mpsc::sync_channel(0);
+            let (blocked_tx,blocked_rx)=std::sync::mpsc::sync_channel(0);
+            let registry=&r;let identity=&id;
+            let observer=scope.spawn(move||{
+                attempt_rx.recv().unwrap();
+                assert!(matches!(registry.state.try_lock(),Err(std::sync::TryLockError::WouldBlock)));
+                blocked_tx.send(()).unwrap();
+                // This exact observation must see no provisional row even
+                // though it started before the durable postcheck failed.
+                assert_eq!(registry.observe(identity).err(),Some(Error::Denied));
+            });
+            let result=receipt.fixture_install_with_postcheck_observation(&store,&r,||{
+                // Actual held durable read must fail on changed bytes; this is
+                // not a fake error from the action or a simulated result.
+                std::fs::write(&raw,b"invalid test-only registry bytes").unwrap();
+                attempt_tx.send(()).unwrap();blocked_rx.recv().unwrap();
+            });
+            assert_eq!(result.err(),Some(EnrollmentDenied::Stale));
+            observer.join().unwrap();
+        });
+        empty(&r);
+        assert!(store.quarantine_list().is_err());
+    }
     #[test]
     fn enrollment_missing_production_issuers_denies_even_valid_signed_catalog_and_consent(){
         let r=ExecutableRegistry::new();let(_temp,_path,mut w)=enrollment_worker_fixture();

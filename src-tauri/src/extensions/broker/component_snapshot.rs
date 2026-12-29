@@ -519,5 +519,5 @@ mod tests{
 #[cfg(test)]
 pub(super) mod acquisition_fixture;
 
-// Inert acquisition and persistence only. This type cannot construct VerifiedExecutable.
+// Inert persistence; native validated byte snapshots remain inactive and cannot authorize execution.
 pub(crate) mod quarantine;

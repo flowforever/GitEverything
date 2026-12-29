@@ -236,6 +236,158 @@ mod tests{
         op.complete(op.key,&op.scope,ExecutableCompletion{key:op.key,pipe:op.pipe,worker:op.worker,raw,cleanup:TerminalCleanup::SyntheticReapedPrivatePipe}).unwrap();
         op.take_result(op.key,&op.scope).unwrap()
     }
+    // Non-production synthetic full coordinator. It joins the actual
+    // durable stamp, immutable Core operation, existing frame codec and
+    // typed publication gate without an OS launch, guest or production
+    // authority. Fixed fixture receipts are deliberately local test values.
+    #[derive(Clone,Copy,PartialEq,Eq)]
+    struct FixtureLaunchIdentity{key:SessionKey,pipe:Uuid,worker:WorkerPins,nonce:Uuid}
+    #[derive(Clone,Copy,Debug,PartialEq,Eq)]
+    enum FixturePhase{Prepared,Held,Ready,Awaiting,TerminalReaped,Published,Taken,RevokedNeedsCleanup,RevokedClean}
+    struct FixtureCoordinator<'a,'r>{
+        store:&'a crate::extensions::registry::Store,
+        durable:crate::extensions::registry::executable_quarantine::QuarantineStamp,
+        op:&'a ExecutableOperation<'r>,gate:PublicationGate,slot:SlotKey,launch:FixtureLaunchIdentity,phase:FixturePhase,
+    }
+    impl<'a,'r> FixtureCoordinator<'a,'r>{
+        fn new(store:&'a crate::extensions::registry::Store,exact:&crate::extensions::registry::executable_quarantine::Exact,
+            op:&'a ExecutableOperation<'r>,snapshot:Snapshot)->Result<Self>{
+            let durable=store.with_current_quarantine(exact,|p,stamp,bundle|{
+                let id=p.verified_current(bundle)?.revalidate().map_err(|_|crate::extensions::invalid("Fixture immutable bytes unavailable."))?;
+                if id!=op.stamp.identity{return Err(crate::extensions::invalid("Fixture identity changed."));}
+                Ok(stamp)
+            }).map_err(|_|Error::Stale)?;
+            let gate=PublicationGate::default();let slot=gate.bind(op,snapshot,SlotApproval::Fixture)?;
+            let launch=FixtureLaunchIdentity{key:op.key,pipe:op.pipe,worker:op.worker,nonce:Uuid::new_v4()};
+            Ok(Self{store,durable,op,gate,slot,launch,phase:FixturePhase::Prepared})
+        }
+        fn current<T>(&self,context:&VerifiedContext,action:impl FnOnce()->Result<T>)->Result<T>{
+            // Bounded native transitions only while the exact durable row
+            // is held: legacy Store -> quarantine epoch -> registry -> op
+            // -> publication slot. Never an actual pipe/OS send under lock.
+            self.store.with_current_quarantine(self.durable.exact(),|p,stamp,bundle|{
+                let id=p.verified_current(bundle)?.revalidate().map_err(|_|crate::extensions::invalid("Fixture immutable bytes unavailable."))?;
+                if stamp!=self.durable||id!=self.op.stamp.identity||context!=&self.op.scope||self.op.cancel_requested(){
+                    return Err(crate::extensions::invalid("Fixture operation stale."));
+                }
+                Ok(action())
+            }).map_err(|_|Error::Stale)?
+        }
+        fn hold(&mut self,pin:FixtureLaunchIdentity,context:&VerifiedContext)->Result<()>{
+            if pin!=self.launch{return Err(Error::Denied);}
+            if self.phase!=FixturePhase::Prepared{return Err(Error::State);}
+            if let Err(e)=self.current(context,||self.op.current(self.op.key,context,|_|Ok(()))){self.cancel()?;return Err(e);}
+            self.phase=FixturePhase::Held;Ok(())
+        }
+        fn ready(&mut self,pin:FixtureLaunchIdentity,marker:&[u8],context:&VerifiedContext)->Result<()>{
+            if pin!=self.launch{return Err(Error::Denied);}
+            if self.phase!=FixturePhase::Held{return Err(Error::State);}
+            if marker!=b"fixed-inert-ready"{self.cancel()?;return Err(Error::Denied);}
+            if let Err(e)=self.current(context,||self.op.current(self.op.key,context,|_|Ok(()))){self.cancel()?;return Err(e);}
+            self.phase=FixturePhase::Ready;Ok(())
+        }
+        fn arm(&mut self,context:&VerifiedContext)->Result<Vec<u8>>{
+            if self.phase!=FixturePhase::Ready{return Err(Error::State);}
+            match self.current(context,||self.op.dispatch(self.op.key,context)){
+                Ok(frame)=>{self.phase=FixturePhase::Awaiting;Ok(frame)},
+                Err(e)=>{self.cancel()?;Err(e)}
+            }
+        }
+        fn cancel(&mut self)->Result<()>{
+            if matches!(self.phase,FixturePhase::Taken|FixturePhase::RevokedClean|FixturePhase::RevokedNeedsCleanup){return Ok(());}
+            let completed=matches!(self.phase,FixturePhase::TerminalReaped|FixturePhase::Published);
+            self.op.cancel(self.op.key)?;
+            self.gate.retire_context();
+            self.phase=if completed{FixturePhase::RevokedClean}else{FixturePhase::RevokedNeedsCleanup};Ok(())
+        }
+        fn complete(&mut self,pin:FixtureLaunchIdentity,context:&VerifiedContext,receipt:ExecutableCompletion)->Result<()>{
+            if pin!=self.launch||receipt.key!=self.op.key||receipt.pipe!=self.op.pipe||receipt.worker!=self.op.worker||!receipt.cleanup.fixture_allowed(){return Err(Error::Denied);}
+            if !matches!(self.phase,FixturePhase::Awaiting|FixturePhase::RevokedNeedsCleanup){return Err(Error::State);}
+            if self.phase==FixturePhase::Awaiting&&self.current(context,||Ok(())).is_err(){self.cancel()?;}
+            if self.phase==FixturePhase::RevokedNeedsCleanup{
+                // Exact reaped fixture receipt is required even after cancel.
+                let result=self.op.complete(self.op.key,context,receipt);
+                if matches!(*self.op.state.lock().map_err(|_|Error::State)?,Lifecycle::RevokedClean){self.phase=FixturePhase::RevokedClean;}
+                return result;
+            }
+            match self.op.complete(self.op.key,context,receipt){
+                Ok(())=>{self.phase=FixturePhase::TerminalReaped;Ok(())},
+                Err(e)=>{self.gate.retire_context();self.phase=FixturePhase::RevokedClean;Err(e)}
+            }
+        }
+        fn publish(&mut self,context:&VerifiedContext)->Result<()>{
+            if self.phase!=FixturePhase::TerminalReaped{return Err(Error::State);}
+            match self.current(context,||{let result=self.op.take_result(self.op.key,context)?;self.gate.publish(self.op,self.slot,result)}){
+                Ok(())=>{self.phase=FixturePhase::Published;Ok(())},
+                Err(e)=>{self.cancel()?;Err(e)}
+            }
+        }
+        fn take(&mut self,context:&VerifiedContext)->Result<PublishedWorktreeStatus>{
+            if self.phase!=FixturePhase::Published{return Err(Error::State);}
+            match self.current(context,||self.gate.take(self.op,self.slot)){
+                Ok(result)=>{self.phase=FixturePhase::Taken;Ok(result)},
+                Err(e)=>{self.cancel()?;Err(e)}
+            }
+        }
+    }
+    fn fixture_terminal(op:&ExecutableOperation<'_>,bytes:&[u8])->ExecutableCompletion{
+        let mut raw=Vec::from(RESPONSE_MAGIC.as_slice());op.key.run.wire.write(&mut raw);raw.push(0);raw.extend((bytes.len()as u32).to_be_bytes());raw.extend(bytes);
+        ExecutableCompletion{key:op.key,pipe:op.pipe,worker:op.worker,raw,cleanup:TerminalCleanup::SyntheticReapedPrivatePipe}
+    }
+    #[test]
+    fn executable_fixture_coordinator_exact_durable_to_typed_one_shot_no_process(){
+        let registry=ExecutableRegistry::new();
+        let(_dir,store,exact,stamp)=enrollment::durable_fixture_inactive_install(&registry);
+        let ctx=VerifiedContext::verified("fixture-repo".into(),Some("fixture-wt".into()),None,"a".repeat(40),"b".repeat(40),1).unwrap();
+        let(op,snapshot)=fixture_operation(&registry,&stamp,&ctx,[2,0,0,0]);
+        let mut c=FixtureCoordinator::new(&store,&exact,&op,snapshot).unwrap();let pin=c.launch;
+        assert!(c.arm(&ctx).is_err());assert!(c.ready(pin,b"fixed-inert-ready",&ctx).is_err());
+        let foreign=FixtureLaunchIdentity{nonce:Uuid::new_v4(),..pin};assert!(c.hold(foreign,&ctx).is_err());
+        c.hold(pin,&ctx).unwrap();assert!(c.arm(&ctx).is_err());c.ready(pin,b"fixed-inert-ready",&ctx).unwrap();
+        assert!(c.ready(pin,b"fixed-inert-ready",&ctx).is_err());let frame=c.arm(&ctx).unwrap();
+        assert!(frame.starts_with(&REQUEST_MAGIC));assert!(c.arm(&ctx).is_err());assert!(c.publish(&ctx).is_err());
+        let mut wrong=fixture_terminal(&op,&data(&snapshot));wrong.pipe=Uuid::new_v4();assert!(c.complete(pin,&ctx,wrong).is_err());
+        assert_eq!(c.phase,FixturePhase::Awaiting);
+        c.complete(pin,&ctx,fixture_terminal(&op,&data(&snapshot))).unwrap();assert!(c.take(&ctx).is_err());
+        c.publish(&ctx).unwrap();let value=serde_json::to_value(c.take(&ctx).unwrap()).unwrap();
+        assert_eq!(value["summary"]["status"],"dirty");assert_eq!(value["summary"]["snapshot"]["staged"],2);
+        assert_eq!(value["installed"]["packageDigest"],hex(&stamp.identity.package_digest));
+        assert!(c.take(&ctx).is_err());assert!(!store.quarantine_list().unwrap()[0].identity.enabled);
+    }
+    #[test]
+    fn executable_fixture_coordinator_cancel_requires_exact_cleanup_and_never_publishes(){
+        for after_arm in [false,true]{
+            let registry=ExecutableRegistry::new();let(_dir,store,exact,stamp)=enrollment::durable_fixture_inactive_install(&registry);
+            let ctx=VerifiedContext::verified("fixture-repo".into(),Some("fixture-wt".into()),None,"a".repeat(40),"b".repeat(40),1).unwrap();
+            let(op,snapshot)=fixture_operation(&registry,&stamp,&ctx,[0,0,0,0]);let mut c=FixtureCoordinator::new(&store,&exact,&op,snapshot).unwrap();let pin=c.launch;
+            c.hold(pin,&ctx).unwrap();c.ready(pin,b"fixed-inert-ready",&ctx).unwrap();
+            if after_arm{c.arm(&ctx).unwrap();}
+            c.cancel().unwrap();assert_eq!(c.phase,FixturePhase::RevokedNeedsCleanup);
+            assert!(c.arm(&ctx).is_err());assert!(c.publish(&ctx).is_err());
+            let mut wrong=fixture_terminal(&op,&data(&snapshot));wrong.worker.deployment_digest=[9;32];
+            assert!(c.complete(pin,&ctx,wrong).is_err());assert_eq!(c.phase,FixturePhase::RevokedNeedsCleanup);
+            assert!(c.complete(pin,&ctx,fixture_terminal(&op,&data(&snapshot))).is_err());
+            assert_eq!(c.phase,FixturePhase::RevokedClean);assert!(c.take(&ctx).is_err());
+        }
+    }
+    #[test]
+    fn executable_fixture_coordinator_durable_revocation_wrong_context_or_bad_output_closed(){
+        for mode in 0..4{
+            let registry=ExecutableRegistry::new();let(_dir,store,exact,stamp)=enrollment::durable_fixture_inactive_install(&registry);
+            let ctx=VerifiedContext::verified("fixture-repo".into(),Some("fixture-wt".into()),None,"a".repeat(40),"b".repeat(40),1).unwrap();
+            let(op,snapshot)=fixture_operation(&registry,&stamp,&ctx,[0,0,0,1]);let mut c=FixtureCoordinator::new(&store,&exact,&op,snapshot).unwrap();let pin=c.launch;
+            c.hold(pin,&ctx).unwrap();c.ready(pin,b"fixed-inert-ready",&ctx).unwrap();
+            if mode==0{store.quarantine_revoke(&exact).unwrap();assert!(c.arm(&ctx).is_err());}
+            if mode==1{let other=VerifiedContext::verified("fixture-repo".into(),Some("fixture-wt".into()),None,"a".repeat(40),"b".repeat(40),2).unwrap();assert!(c.arm(&other).is_err());}
+            if mode>=2{
+                c.arm(&ctx).unwrap();let mut bytes=data(&snapshot);if mode==2{bytes[81]=0;}
+                c.complete(pin,&ctx,fixture_terminal(&op,&bytes)).unwrap();
+                if mode==3{store.quarantine_revoke(&exact).unwrap();}
+                assert!(c.publish(&ctx).is_err());
+            }
+            assert!(c.take(&ctx).is_err());assert!(op.cancel_requested());
+        }
+    }
     #[test]
     fn executable_output_exact_typed_projection_and_one_shot_take(){
         let(registry,stamp,ctx)=setup();let (op,snapshot) =fixture_operation(&registry,&stamp,&ctx,[2,1,3,0]);

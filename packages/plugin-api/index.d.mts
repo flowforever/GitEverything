@@ -14,11 +14,14 @@ export type PassiveViewLocation = "repo.changes" | "repo.history" | "repo.worktr
 export type ViewLocation = "repo.tab" | "myWork.queue" | PassiveViewLocation;
 export interface DashboardView { id: string; title: string; location: ViewLocation; kind: "dashboard"; description?: string; sections: DashboardSection[] }
 export type ViewRoute = "repo.changes" | "repo.history" | "repo.worktrees" | "myWork.mine" | "myWork.mentioned" | "myWork.watched" | "myWork.issues" | "myWork.todos";
-export type ViewNode =
+export type ReadOnlyViewNode =
   | { type:"table"; id:string; label:string; columns:{id:string;label:string}[]; rows:{id:string;cells:string[]}[] }
   | { type:"progress"; id:string; label:string; value:number }
-  | { type:"button"; id:string; label:string; commandId:ViewRoute; enabled:boolean };
-export type PassiveViewNode = Exclude<ViewNode,{type:"button"}>;
+  | { type:"markdown"; id:string; label:string; content:string };
+/** One read-only grouping level, no nested groups or host actions. */
+export type StackViewNode = { type:"stack"; id:string; label:string; children:ReadOnlyViewNode[] };
+export type PassiveViewNode = ReadOnlyViewNode | StackViewNode;
+export type ViewNode = PassiveViewNode | { type:"button"; id:string; label:string; commandId:ViewRoute; enabled:boolean };
 type StructuredViewBase = { id:string; title:string; kind:"structured"; description?:string };
 export type StructuredView = StructuredViewBase & (
   | {location:"repo.tab"|"myWork.queue"; nodes:ViewNode[]}

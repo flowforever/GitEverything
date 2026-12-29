@@ -332,11 +332,31 @@
         "location":{"enum":["repo.changes","repo.history","repo.worktrees","mr.conversation","mr.diff","mr.review","myWork.issues"]},
         "kind":{"const":"structured"},
         "description":{"$ref":"#/$defs/description"},
-        "nodes":{"type":"array","minItems":1,"maxItems":16,"items":{"oneOf":[{"$ref":"#/$defs/viewTable"},{"$ref":"#/$defs/viewProgress"}]}}
+        "nodes":{"type":"array","minItems":1,"maxItems":16,"items":{"$ref":"#/$defs/passiveViewNode"}}
       }
     },
     "viewNode": {
-      "oneOf":[{"$ref":"#/$defs/viewTable"},{"$ref":"#/$defs/viewProgress"},{"$ref":"#/$defs/viewButton"}]
+      "oneOf":[{"$ref":"#/$defs/passiveViewNode"},{"$ref":"#/$defs/viewButton"}]
+    },
+    "passiveViewNode": {
+      "oneOf":[{"$ref":"#/$defs/readOnlyViewNode"},{"$ref":"#/$defs/viewStack"}]
+    },
+    "readOnlyViewNode": {
+      "oneOf":[{"$ref":"#/$defs/viewTable"},{"$ref":"#/$defs/viewProgress"},{"$ref":"#/$defs/viewMarkdown"}]
+    },
+    "viewMarkdown":{
+      "type":"object","additionalProperties":false,"required":["type","id","label","content"],
+      "properties":{
+        "type":{"const":"markdown"},"id":{"$ref":"#/$defs/itemId"},"label":{"$ref":"#/$defs/title"},
+        "content":{"type":"string","minLength":1,"maxLength":4096,"pattern":"^[^\\u0000-\\u0009\\u000b-\\u001f\\u007f-\\u009f\\u202a-\\u202e\\u2066-\\u2069\\ufeff\\u061c\\u200e\\u200f\\u2028\\u2029]*$"}
+      }
+    },
+    "viewStack":{
+      "type":"object","additionalProperties":false,"required":["type","id","label","children"],
+      "properties":{
+        "type":{"const":"stack"},"id":{"$ref":"#/$defs/itemId"},"label":{"$ref":"#/$defs/title"},
+        "children":{"type":"array","minItems":1,"maxItems":8,"items":{"$ref":"#/$defs/readOnlyViewNode"}}
+      }
     },
     "viewTable": {
       "type":"object","additionalProperties":false,
