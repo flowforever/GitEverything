@@ -113,6 +113,25 @@ def run():
         require(before["head"]==initial_head,"initial Git head changed before test")
         b.emit(out,"index-baseline.json",before)
         b.emit(out,"index-actual-ingress.json",{"runtime":runtime,"registered":str(repo),"selected":{**selected,"screenshot":sshot["path"],"screenshotSha256":sshot["sha256"]},"fixtureSeeded":True,"readOnlyBaselineBeforeActions":True,"baselineAdmission":False})
+        # The initial clean repo selects All files. The real UI remembers that
+        # scope after the independent fixture edit; clear it natively only if
+        # the owned switch is actually checked. Never retry a mutation.
+        scope=locate("index-scope")
+        b.emit(out,"index-scope-before.json",scope)
+        checked_scope=scope["control"]["checked"]
+        require(type(checked_scope) is bool,"exact checked value absent")
+        if checked_scope:
+            action("index-scope","scope",scope)
+        def scope_unchecked():
+            row=locate("index-scope",timeout=3)
+            require(row["control"]["checked"] is False,"All files still checked")
+            return row
+        scoped=common.wait(scope_unchecked,"exact Changes-only scope unavailable",timeout=30)
+        require(state()==before,"scope toggle changed protected dirty Git")
+        b.emit(out,"index-scope-after.json",scoped)
+        b.emit(out,"index-scope-git.json",state())
+        b.emit(out,"index-scope-screenshot.json",screenshot("scope"))
+        require(state()==before,"scope screenshot changed protected dirty Git")
         def phase(p):
             def observe_state():
                 v=state();verify.validate_phase(p,before,v);return v

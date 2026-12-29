@@ -127,6 +127,29 @@ def verify_receipts(out):
         need(path.is_file() and not path.is_symlink() and path.resolve(strict=True)==path and path.stat().st_nlink==1,"wrong exact owned screenshot file")
         need(restartproof.png(path)["sha256"]==hashvalue,"screenshot digest mismatch")
     shot(selected["screenshot"],selected["screenshotSha256"])
+    def scope_control(row,expected_checked):
+        c=row["control"]
+        need(row["pid"]==runtime["pid"] and row["window"]==runtime["window"] and row["kernelIdentity"]==k and row["operation"]=="index-scope" and row["locatorOnly"] is True,"wrong owned All files locator")
+        need(c["pid"]==runtime["pid"] and c["window"]==runtime["window"] and c["operation"]=="index-scope" and c["label"]=="All files" and c["role"]=="AXCheckBox" and c["subrole"]=="AXSwitch" and c["ancestorLabel"]=="Working changes" and c["ancestorRole"]=="AXGroup" and c["enabled"] is True and c["unique"] is True and c["exactSelectedRepo"] is True and c["pressAvailable"] is True and type(c["actionStatus"]) is int and c["actionStatus"]==0 and type(c["checked"]) is bool and c["checked"] is expected_checked and c["windowBounds"]==frame and mac.contained(frame,c["ancestorBounds"]) and mac.contained(c["ancestorBounds"],c["bounds"]),"wrong exact checked All files switch/owner/ancestry")
+        tab=c["repoTab"]
+        need(set(tab)=={"id","role","bounds","selected","enabled","pid","window","kernelIdentity"} and tab["id"]==restartproof.ids(repo,"macos")["tab"] and tab["role"] in ("AXRadioButton","AXTab","AXTabButton") and tab["selected"] is True and tab["enabled"] is True and tab["pid"]==runtime["pid"] and tab["window"]==runtime["window"] and tab["kernelIdentity"]==k and mac.contained(frame,tab["bounds"]),"wrong exact All files selected checkout")
+        return c
+    scope_before=read("index-scope-before.json")
+    was_checked=scope_before["control"]["checked"]
+    need(type(was_checked) is bool,"missing actual All files state")
+    scope=scope_control(scope_before,was_checked)
+    scoped=scope_control(read("index-scope-after.json"),False)
+    need({q:scope[q] for q in ("pid","window","operation","label","role","subrole","ancestorLabel","ancestorRole")}=={q:scoped[q] for q in ("pid","window","operation","label","role","subrole","ancestorLabel","ancestorRole")},"All files identity changed")
+    scope_locator=(out/"index-scope-locator.json").is_file()
+    scope_action=(out/"index-scope-action.json").is_file()
+    need(scope_locator is scope_action is was_checked,"unexpected or missing one-shot All files action")
+    if was_checked:
+        loc=read("index-scope-locator.json");act=read("index-scope-action.json")
+        need(loc==scope_before and act=={"pid":runtime["pid"],"window":runtime["window"],"kernelIdentity":k,"operation":"index-scope","control":scope,"once":True,"globalInputPosted":False},"wrong exact one-shot All files toggle")
+    need(read("index-scope-git.json")==before,"All files scope changed dirty Git")
+    scope_shot=read("index-scope-screenshot.json")
+    need(scope_shot["pid"]==runtime["pid"] and scope_shot["window"]==runtime["window"] and scope_shot["kernelIdentity"]==k and scope_shot["path"]=="index-scope.png","wrong exact All files screenshot")
+    shot(scope_shot["path"],scope_shot["sha256"])
     phases=[("staged","index-stage","Stage all"),("unstaged","index-unstage","Unstage all"),("restaged","index-stage","Stage all")]
     disclose=(out/"index-disclose-locator.json").is_file()
     need(disclose==(out/"index-disclose-action.json").is_file(),"half disclosure evidence")

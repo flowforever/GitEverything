@@ -29,7 +29,10 @@ class Test(unittest.TestCase):
         action=driver.split("def action(",1)[1].split("def selection(",1)[0]
         self.assertEqual(action.count("result=observe(op,ae)"),1)
         self.assertNotIn("wait(",action.split("Mutation exactly once",1)[1])
-        self.assertLess(driver.index('fixture.write_bytes(verify.CHANGED)'),driver.index('action("index-stage","staged")'))
+        self.assertLess(driver.index('fixture.write_bytes(verify.CHANGED)'),driver.index('scope=locate("index-scope")'))
+        self.assertLess(driver.index('scope=locate("index-scope")'),driver.index('action("index-stage","staged")'))
+        self.assertEqual(driver.count('action("index-scope","scope",scope)'),1)
+        self.assertIn('if checked_scope:',driver);self.assertIn('require(state()==before,"scope toggle changed protected dirty Git")',driver)
         self.assertLess(driver.index('action("index-title","title",title_locator)'),driver.index('action("index-commit","committed")'))
         self.assertIn('common.asset_unchanged',driver);self.assertIn('b.validate_exit',driver)
         block=swift.split('if operation.hasPrefix("index-") {',1)[1].split('#else',1)[0]
@@ -78,6 +81,14 @@ class Test(unittest.TestCase):
             name,size,digest=m.restartproof.SLOTS["macos"]
             emit("native-ui-package-proof.json",{"asset":{"name":name,"bytes":size,"digest":digest},"platform":"macos","version":"0.15.111","releaseCommit":m.restartproof.BASE,"producer":{"artifactId":17972436745,"jobId":161099105469,"metadataSize":109381455,"sha256":"336daf16c14e0f3cec5f277c7e7d7baa29e8d472e6bc1b420918e542ded2ac97"}})
             emit("index-copied-package.json",{"nativeCodeSignVerified":True,"readOnlyAttach":True,"actualMountReadOnly":True,"version":"0.15.111","exactExecutableSha256":"f"*64,"bundle":bundle})
+            scope={"pid":201,"window":88,"operation":"index-scope","label":"All files","role":"AXCheckBox","subrole":"AXSwitch","ancestorLabel":"Working changes","ancestorRole":"AXGroup","enabled":True,"unique":True,"exactSelectedRepo":True,"repoTab":{**common,"id":tab,"role":"AXRadioButton","bounds":box,"selected":True,"enabled":True},"bounds":box,"ancestorBounds":rect,"windowBounds":frame,"pressAvailable":True,"actionStatus":0,"checked":True}
+            scope_before={**common,"operation":"index-scope","locatorOnly":True,"control":scope}
+            scope_after={**scope_before,"control":{**scope,"checked":False}}
+            emit("index-scope-before.json",scope_before);emit("index-scope-after.json",scope_after)
+            emit("index-scope-locator.json",scope_before)
+            emit("index-scope-action.json",{**common,"operation":"index-scope","control":scope,"once":True,"globalInputPosted":False})
+            emit("index-scope-git.json",before)
+            emit("index-scope-screenshot.json",{**common,"path":"index-scope.png","sha256":screen("index-scope.png")})
             for phase,op,label in (("staged","index-stage","Stage all"),("unstaged","index-unstage","Unstage all"),("restaged","index-stage","Stage all"),("title","index-title","Commit title"),("committed","index-commit","Commit (1) to main")):
                 stage=op in ("index-stage","index-unstage")
                 c={"pid":201,"window":88,"operation":op,"label":label,"role":"AXTextField" if op=="index-title" else "AXButton","ancestorLabel":"Changed files" if stage else "Commit form","ancestorRole":"AXList" if stage else "AXGroup","enabled":True,"unique":True,"exactSelectedRepo":True,"repoTab":{**common,"id":tab,"role":"AXRadioButton","bounds":box,"selected":True,"enabled":True},"bounds":box,"ancestorBounds":rect,"windowBounds":frame,"pressAvailable":True,"actionStatus":0}
@@ -91,6 +102,22 @@ class Test(unittest.TestCase):
             retired={"pid":201,"window":88,"binary":binary,"bundle":bundle,**dict.fromkeys(("pidAbsent","runningApplicationAbsent","exactBundleNotRunning","windowAbsent","windowServerAvailable"),True)}
             emit("index-exit.json",{"kernelIdentity":k,"request":request,"retired":retired,"exitCode":0,"postExitGit":after})
             emit("index-cleanup.json",{"fixtureRemoved":True,"profileRemoved":True,"bundleOrInstallRemoved":True,"noFixtureAppRunning":True,"forcedCleanup":False,"realProfileAbsent":True,"signedAssetUnchanged":True,"baselineAdmission":False})
+            self.assertTrue(m.verify_receipts(out)["nativeReceiptsVerified"])
+            for key,value in (("checked",True),("checked",0),("role","AXButton"),("subrole","Unknown"),("ancestorRole","AXWindow"),("ancestorLabel","Foreign"),("label","Other"),("pressAvailable",False),("bounds",[900,900,950,950])):
+                emit("index-scope-after.json",{**scope_after,"control":{**scope_after["control"],key:value}})
+                with self.assertRaises(ValueError):m.verify_receipts(out)
+                emit("index-scope-after.json",scope_after)
+            emit("index-scope-git.json",staged)
+            with self.assertRaises(ValueError):m.verify_receipts(out)
+            emit("index-scope-git.json",before)
+            emit("index-scope-before.json",scope_after)
+            with self.assertRaises(ValueError):m.verify_receipts(out)
+            for file in ("index-scope-locator.json","index-scope-action.json"):(out/file).unlink()
+            self.assertTrue(m.verify_receipts(out)["nativeReceiptsVerified"])
+            emit("index-scope-before.json",scope_before)
+            with self.assertRaises(ValueError):m.verify_receipts(out)
+            emit("index-scope-locator.json",scope_before)
+            emit("index-scope-action.json",{**common,"operation":"index-scope","control":scope,"once":True,"globalInputPosted":False})
             self.assertTrue(m.verify_receipts(out)["nativeReceiptsVerified"])
             for file,field,value in (("index-staged-action.json","once",False),("index-title-action.json","nativeValue","invalid"),("index-clean-grid-precondition.json","head","e"*40),("index-committed-screenshot.json","sha256","0"*64),("index-cleanup.json","forcedCleanup",True),("index-exit.json","exitCode",1),("index-copied-package.json","nativeCodeSignVerified",False),("index-repositories-action.json","globalInputPosted",True),("index-repositories-locator.json","bounds",[900,900,950,950]),("index-committed-screenshot.json","path","index-staged.png")):
                 original=json.loads((out/file).read_text());emit(file,{**original,field:value})

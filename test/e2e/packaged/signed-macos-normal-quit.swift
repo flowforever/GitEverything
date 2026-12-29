@@ -900,12 +900,15 @@ if env["GE_SIGNED_NATIVE_UI"] == "core-open-restart" {
     if operation.hasPrefix("index-") {
         need(env["GE_MAC_INDEX_ONLY"]=="1","signed Git index scope required")
         let rect=ensureForeground(),ax=AXUIElementCreateApplication(pid)
-        let phaseLabels=["index-stage":"Stage all","index-unstage":"Unstage all","index-disclose":"Commit","index-title":"Commit title","index-commit":"Commit (1) to main"]
+        let phaseLabels=["index-scope":"All files","index-stage":"Stage all","index-unstage":"Unstage all","index-disclose":"Commit","index-title":"Commit title","index-commit":"Commit (1) to main"]
         guard let label=phaseLabels[operation] else{need(false,"unknown exact Git control");exit(1)}
         let listControl=operation=="index-stage" || operation=="index-unstage"
-        let ancestorLabel=listControl ? "Changed files":"Commit form"
-        let allowedAncestorRoles=listControl ? ["AXList","AXListBox"]:["AXGroup","AXLandmarkRegion"]
-        let wantedRole=operation=="index-title" ? "AXTextField":"AXButton"
+        // Frozen ChangesPanel remembers the clean checkout's initial All files
+        // scope. Only its exact owned Working changes switch may clear it.
+        let scopeControl=operation=="index-scope"
+        let ancestorLabel=scopeControl ? "Working changes" : (listControl ? "Changed files":"Commit form")
+        let allowedAncestorRoles=scopeControl ? ["AXGroup"] : (listControl ? ["AXList","AXListBox"]:["AXGroup","AXLandmarkRegion"])
+        let wantedRoles=scopeControl ? ["AXCheckBox"] : [operation=="index-title" ? "AXTextField":"AXButton"]
         func names(_ item:AXUIElement)->[String]{
             [kAXTitleAttribute,kAXDescriptionAttribute,kAXPlaceholderValueAttribute].compactMap{attr(item,$0 as String) as? String}
         }
@@ -921,7 +924,7 @@ if env["GE_SIGNED_NATIVE_UI"] == "core-open-restart" {
             coreCheck();let rows=walkOwnedAX(ax,rect).rows
             guard let repoTab=selectedRepo(rows) else{need(false,"exact selected Git fixture tab unavailable");exit(1)}
             let ancestors=rows.filter{allowedAncestorRoles.contains(nodeRole($0.item)) && names($0.item).contains(ancestorLabel)}
-            let matching=rows.filter{nodeRole($0.item)==wantedRole && names($0.item).contains(label)}
+            let matching=rows.filter{wantedRoles.contains(nodeRole($0.item)) && names($0.item).contains(label)}
             // Keep the failure categorical; never emit arbitrary AX names/values.
             need(ancestors.count==1 && matching.count==1,"exact Git control "+label+" ancestorCount="+String(ancestors.count)+" controlCount="+String(matching.count))
             let row=matching[0],ancestor=ancestors[0].item
@@ -932,7 +935,15 @@ if env["GE_SIGNED_NATIVE_UI"] == "core-open-restart" {
             let actionStatus=AXUIElementCopyActionNames(row.item,&actions)
             let press=actionStatus == .success && (actions as? [String])?.contains(kAXPressAction as String)==true
             if operation != "index-title" {need(press,"exact Git native AXPress unavailable")}
-            var receipt:[String:Any]=["pid":pid,"window":expected,"operation":operation,"label":label,"role":wantedRole,"ancestorLabel":ancestorLabel,"ancestorRole":nodeRole(ancestor),"bounds":[box.minX,box.minY,box.maxX,box.maxY],"ancestorBounds":[outer.minX,outer.minY,outer.maxX,outer.maxY],"windowBounds":[rect.minX,rect.minY,rect.maxX,rect.maxY],"enabled":true,"unique":true,"exactSelectedRepo":true,"repoTab":repoTab,"pressAvailable":press,"actionStatus":Int(actionStatus.rawValue)]
+            var receipt:[String:Any]=["pid":pid,"window":expected,"operation":operation,"label":label,"role":nodeRole(row.item),"ancestorLabel":ancestorLabel,"ancestorRole":nodeRole(ancestor),"bounds":[box.minX,box.minY,box.maxX,box.maxY],"ancestorBounds":[outer.minX,outer.minY,outer.maxX,outer.maxY],"windowBounds":[rect.minX,rect.minY,rect.maxX,rect.maxY],"enabled":true,"unique":true,"exactSelectedRepo":true,"repoTab":repoTab,"pressAvailable":press,"actionStatus":Int(actionStatus.rawValue)]
+            if scopeControl {
+                // Core-AAM maps ARIA switch to AXCheckBox / AXSwitch subrole.
+                need(attr(row.item,kAXSubroleAttribute as String) as? String=="AXSwitch","exact All files native switch subrole unavailable")
+                receipt["subrole"]="AXSwitch"
+                guard let value=attr(row.item,kAXValueAttribute as String) as? NSNumber,
+                      value.doubleValue==0 || value.doubleValue==1 else{need(false,"exact All files switch checked value unavailable");exit(1)}
+                receipt["checked"]=value.doubleValue==1
+            }
             if operation=="index-disclose"{
                 need(attr(row.item,kAXExpandedAttribute as String) as? Bool==false,"exact collapsed Commit disclosure unavailable")
                 let titles=rows.filter{nodeRole($0.item)=="AXTextField" && names($0.item).contains("Commit title") && $0.ancestors.filter{CFEqual($0,ancestor)}.count==1 && bounds($0.item).map{rect.contains($0)}==true}
@@ -950,6 +961,7 @@ if env["GE_SIGNED_NATIVE_UI"] == "core-open-restart" {
         need(NSDictionary(dictionary:prior).isEqual(NSDictionary(dictionary:witness)),"exact Git control changed after locator")
         let (again,current)=locate()
         need(CFEqual(target,again) && NSDictionary(dictionary:current).isEqual(NSDictionary(dictionary:witness)) && ensureForeground()==rect,"exact Git control changed before action")
+        if scopeControl {need(witness["checked"] as? Bool==true,"All files already unchecked; refuse toggle")}
         if operation=="index-title"{
             let value="Released GUI commit fixture"
             var settable=DarwinBoolean(false)
