@@ -4482,7 +4482,7 @@ pub async fn agent_review(
     // setting. Only gates the timeout message's "adjust the limit" hint.
     timeout_configurable: Option<bool>,
     review_id: String,
-    native_control:Option<Channel<agent_control::NativeControlEvent>>,
+    native_control:agent_control::OptionalNativeControl,
     on_event: Channel<ReviewEvent>,
 ) -> AppResult<Option<ReviewEvent>> {
     if !valid_cancel_id(&review_id) {
@@ -4491,6 +4491,7 @@ pub async fn agent_review(
     // Register BEFORE the setup below (binary resolve, MCP config writes): a racing
     // cancel then lands its permit on this entry — or leaves a tombstone this
     // register adopts. The guard clears the entry on every exit path.
+    let native_control=native_control.into_inner();
     let exclusive=native_control.is_some()&&matches!(kind,AgentKind::Codex|AgentKind::Claude);
     let cancel = AgentCancelGuard::register(&state, &review_id,exclusive)?;
     let native_offer=if exclusive{agent_control::Offer::prepare(&window,&repo_path,&state,&review_id,cancel.token,cancel.notify.clone(),kind,"review",native_control).await}else{None};
@@ -4805,7 +4806,7 @@ pub async fn agent_session(
     input_images: Option<Vec<AgentSessionImage>>,
     live_steering: Option<bool>,
     codex_approval: Option<String>,
-    native_control:Option<Channel<agent_control::NativeControlEvent>>,
+    native_control:agent_control::OptionalNativeControl,
     on_event: Channel<ReviewEvent>,
 ) -> AppResult<Option<ReviewEvent>> {
     if !valid_cancel_id(&session_id) {
@@ -4814,6 +4815,7 @@ pub async fn agent_session(
     // Register BEFORE the setup below (the container path runs several runtime
     // probes): a racing cancel then lands its permit on this entry — or leaves a
     // tombstone this register adopts. The guard clears the entry on every exit path.
+    let native_control=native_control.into_inner();
     let exclusive=native_control.is_some()&&matches!(agent.as_str(),"codex"|"claude")&&isolation.as_deref()!=Some("container");
     let cancel = AgentCancelGuard::register(&state, &session_id,exclusive)?;
 

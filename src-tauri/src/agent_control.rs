@@ -20,6 +20,22 @@ pub(crate) enum NativeControlEvent{
     Ready{handle:String,legacy_id:String,provider:&'static str,mode:&'static str,turn_id:Option<String>},
     Retired{handle:String},
 }
+/// Tauri implements CommandArg for Channel itself, but not for Option<Channel>.
+/// Decode its public typed optional JavaScript channel identifier using Tauri's
+/// own argument parser, then bind only a present valid ID to the originating
+/// webview. Missing/null preserve the legacy route; malformed values are errors.
+pub(crate) struct OptionalNativeControl(Option<Channel<NativeControlEvent>>);
+impl OptionalNativeControl {
+    pub(super) fn into_inner(self) -> Option<Channel<NativeControlEvent>> { self.0 }
+}
+impl<'de, R: tauri::Runtime> tauri::ipc::CommandArg<'de, R> for OptionalNativeControl {
+    fn from_command(command: tauri::ipc::CommandItem<'de, R>)
+        -> Result<Self, tauri::ipc::InvokeError> {
+        let webview = command.message.webview();
+        let id = <Option<tauri::ipc::JavaScriptChannelId> as tauri::ipc::CommandArg<'de, R>>::from_command(command)?;
+        Ok(Self(id.map(|id| id.channel_on(webview))))
+    }
+}
 #[derive(Clone)]
 struct Entry{scope:Arc<LegacyAgentScope>,legacy_id:String,generation:Uuid,notify:Arc<Notify>,provider:&'static str,mode:&'static str,turn:Option<String>,steer_pending:Option<Uuid>,steer_claimed:bool,steer_uncertain:bool}
 static ACTIVE:OnceLock<Mutex<HashMap<Uuid,Entry>>>=OnceLock::new();
@@ -177,6 +193,34 @@ pub(super) async fn control(window:WebviewWindow,state:&AppState,handle:String,a
 
 #[cfg(test)]
 mod tests{
+    #[tauri::command]
+    fn native_optional_channel_probe(native_control: super::OptionalNativeControl) -> Option<u32> {
+        native_control.into_inner().map(|channel| channel.id())
+    }
+    #[test]
+    fn native_optional_channel_ipc_preserves_legacy_and_rejects_malformed() {
+        let app=tauri::test::mock_builder()
+            .invoke_handler(tauri::generate_handler![native_optional_channel_probe])
+            .build(tauri::test::mock_context(tauri::test::noop_assets())).unwrap();
+        let window=tauri::WebviewWindowBuilder::new(&app,"main",Default::default()).build().unwrap();
+        let invoke=|body| tauri::test::get_ipc_response(&window,tauri::webview::InvokeRequest{
+            cmd:"native_optional_channel_probe".into(),callback:tauri::ipc::CallbackFn(0),
+            error:tauri::ipc::CallbackFn(1),
+            url:if cfg!(any(windows,target_os="android")){"http://tauri.localhost"}else{"tauri://localhost"}.parse().unwrap(),
+            body:tauri::ipc::InvokeBody::Json(body),headers:Default::default(),
+            invoke_key:tauri::test::INVOKE_KEY.to_string(),
+        });
+        for body in [serde_json::json!({}),serde_json::json!({"nativeControl":null})] {
+            assert_eq!(invoke(body).unwrap().deserialize::<Option<u32>>().unwrap(),None);
+        }
+        let present=invoke(serde_json::json!({"nativeControl":"__CHANNEL__:17"})).unwrap();
+        assert_eq!(present.deserialize::<Option<u32>>().unwrap(),Some(17));
+        for bad in [serde_json::json!("not-a-channel"),serde_json::json!("__CHANNEL__:4294967296"),
+            serde_json::json!(17),serde_json::json!({"id":17}),serde_json::json!(false)] {
+            assert!(invoke(serde_json::json!({"nativeControl":bad})).is_err());
+        }
+    }
+
     use super::*;
     #[test]
     fn native_queued_steer_claim_once_and_never_after_retired_or_closed_ack(){
