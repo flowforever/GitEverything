@@ -28,10 +28,24 @@ function WT-Registration([int]$count){
   }while((Get-Date)-lt$deadline)
   throw 'Exact two-repo actual registration unavailable'
 }
-function WT-ControlIdentity($e,$rect,$owners,[bool]$requireEnabled=$true){
+$script:wtRejectCount=0;$script:wtLastReject=$null
+function WT-ControlIdentity($e,$rect,$owners,[bool]$requireEnabled=$true,[string]$rowStage=''){
   $c=$e.Current;$b=$c.BoundingRectangle;$rid=@($e.GetRuntimeId())
-  if($c.ProcessId -notin $owners -or $c.IsOffscreen -or ($requireEnabled -and !$c.IsEnabled) -or !$rid.Count -or $rid.Count -gt 32 -or $b.Width -le 0 -or $b.Height -le 0 -or $b.Left -lt $rect.Left -or $b.Right -gt $rect.Right -or $b.Top -lt $rect.Top -or $b.Bottom -gt $rect.Bottom){throw 'Native exact worktree control not visible/owned'}
-  return @{pid=$app.Id;window=$app.MainWindowHandle.ToInt64();uiaPid=$c.ProcessId;name=$c.Name;role=$c.ControlType.ProgrammaticName;id=$c.AutomationId;runtimeId=$rid;bounds=@($b.Left,$b.Top,$b.Right,$b.Bottom);enabled=$c.IsEnabled}
+  $ownerOK=$c.ProcessId -in $owners;$onscreen=!$c.IsOffscreen;$enabledOK=!$requireEnabled -or $c.IsEnabled;$runtimeOK=$rid.Count -gt 0 -and $rid.Count -le 32
+  $bounds=@($b.Left,$b.Top,$b.Right,$b.Bottom)
+  $finite=@(($bounds+@($b.Width,$b.Height))|Where-Object {[double]::IsNaN($_) -or [double]::IsInfinity($_)}).Count -eq 0
+  $positive=$finite -and $b.Width -gt 0 -and $b.Height -gt 0
+  $contained=$finite -and $b.Left -ge $rect.Left -and $b.Right -le $rect.Right -and $b.Top -ge $rect.Top -and $b.Bottom -le $rect.Bottom
+  if(!$ownerOK -or !$onscreen -or !$enabledOK -or !$runtimeOK -or !$positive -or !$contained){
+    if($rowStage -cin @('row-button','row-container','row-text')){
+      # Read-only categorical receipt, never arbitrary names, IDs or text.
+      $script:wtLastReject=@{stage=$rowStage;role=$c.ControlType.ProgrammaticName;ownerOK=$ownerOK;onscreen=$onscreen;enabledOK=$enabledOK;runtimeOK=$runtimeOK;finite=$finite;positive=$positive;contained=$contained;pid=$app.Id;window=$app.MainWindowHandle.ToInt64();bounds=$(if($finite){$bounds}else{@()});windowBounds=@($rect.Left,$rect.Top,$rect.Right,$rect.Bottom);noAction=$true;baselineAdmission=$false}
+      if($script:wtRejectCount -lt 12){$script:wtRejectCount++;Restart-Emit ('wt-row-rejection-{0:d2}.json' -f $script:wtRejectCount) $script:wtLastReject}
+      if($ownerOK -and $enabledOK -and $runtimeOK -and $finite -and (!$onscreen -or !$positive -or !$contained)){throw [InvalidOperationException]::new('WT strict row geometry transient')}
+    }
+    throw 'Native exact worktree control not visible/owned'
+  }
+  return @{pid=$app.Id;window=$app.MainWindowHandle.ToInt64();uiaPid=$c.ProcessId;name=$c.Name;role=$c.ControlType.ProgrammaticName;id=$c.AutomationId;runtimeId=$rid;bounds=$bounds;enabled=$c.IsEnabled}
 }
 function WT-ExactAction([string]$label,[string]$id,[string]$phase,$runtime){
   Restart-OnlyPrimary $runtime ('wt-'+$phase)
@@ -50,6 +64,7 @@ function WT-ExactAction([string]$label,[string]$id,[string]$phase,$runtime){
   Restart-Emit ('wt-'+$phase+'-action.json') @{control=$second;operation=$op;once=$true;noFallback=$true}
 }
 function WT-Rows {
+  $script:wtLastReject=$null
   # Frozen source WorktreeEntry: exact list item, repository, branch, Linked,
   # PathText split dir + basename, exact button caption. No coordinate fallback.
   $deadline=(Get-Date).AddSeconds(30)
@@ -60,7 +75,7 @@ function WT-Rows {
     foreach($e in $top.FindAll([Windows.Automation.TreeScope]::Descendants,$condition)){
       try{
         $c=$e.Current;if($c.ProcessId -notin $owners -or $c.IsOffscreen -or $c.ControlType.ProgrammaticName -cne 'ControlType.Button'){continue}
-        $button=WT-ControlIdentity $e $rect $owners $false
+        $button=WT-ControlIdentity $e $rect $owners $false 'row-button'
         $walker=[Windows.Automation.TreeWalker]::RawViewWalker;$parent=$e;$row=$null
         for($depth=0;$depth -lt 60;$depth++){
           $parent=$walker.GetParent($parent);if($null -eq $parent -or [Windows.Automation.Automation]::Compare($parent,$top)){break}
@@ -68,12 +83,12 @@ function WT-Rows {
           if($pc.ControlType.ProgrammaticName -ceq 'ControlType.ListItem'){$row=$parent;break}
         }
         if($null -eq $row){$invalid=$true;continue}
-        $rowId=WT-ControlIdentity $row $rect $owners
+        $rowId=WT-ControlIdentity $row $rect $owners $true 'row-container'
         $text=@();$leaves=@();$textCondition=New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::ControlTypeProperty),([Windows.Automation.ControlType]::Text)
         foreach($leaf in $row.FindAll([Windows.Automation.TreeScope]::Descendants,$textCondition)){
           $lc=$leaf.Current;if($lc.ProcessId -notin $owners){throw 'Foreign native row leaf'}
           if(!$lc.IsOffscreen){
-            $leafId=WT-ControlIdentity $leaf $rect $owners $false
+            $leafId=WT-ControlIdentity $leaf $rect $owners $false 'row-text'
             if($leafId.role -cne 'ControlType.Text' -or $leafId.name.Length -gt 1024){throw 'Unexpected native row text'}
             $chain=@();$cur=$leaf;$reached=$false
             for($ld=0;$ld -lt 60;$ld++){
@@ -115,11 +130,12 @@ function WT-Rows {
         $rows+=@{element=$e;witness=@{owner=$match[0].owner;linked=$match[0].linked;branch='FixtureWorktree';kind='Linked';pathParts=@($match[0].pathParts);pathClass=$match[0].pathClass;ownerCount=$match[0].ownerCount;branchCount=$match[0].branchCount;linkedCount=$match[0].linkedCount;ancestorDepth=($depth+1);textLeaves=$leaves;row=$rowId;control=$button;invokeAvailable=$invoke}}
         if($rows.Count -gt 2){throw 'Unexpected extra enabled worktree row'}
       }catch [Windows.Automation.ElementNotAvailableException]{$invalid=$true}
+      catch [InvalidOperationException]{if($_.Exception.Message -cne 'WT strict row geometry transient'){throw};$invalid=$true}
     }
     if(!$invalid -and $rows.Count -eq 2 -and @($rows.witness.linked|Select-Object -Unique).Count -eq 2){return ,$rows}
     Start-Sleep -Milliseconds 250
   }while((Get-Date)-lt$deadline)
-  Restart-Emit ('wt-row-locator-failure-'+[Guid]::NewGuid().ToString('n')+'.json') @{candidates=$diagnostic;possibleRows=$rows.Count;noAction=$true;baselineAdmission=$false}
+  Restart-Emit ('wt-row-locator-failure-'+[Guid]::NewGuid().ToString('n')+'.json') @{candidates=$diagnostic;possibleRows=$rows.Count;lastRejected=$script:wtLastReject;noAction=$true;baselineAdmission=$false}
   throw 'Both exact owned linked rows not established; no guessed action'
 }
 function WT-OtherSelection([string]$linked,[bool]$mustExist){

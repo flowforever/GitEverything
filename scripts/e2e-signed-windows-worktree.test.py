@@ -64,6 +64,30 @@ class Tests(unittest.TestCase):
         for t in ('ControlType.ListItem','FixtureLinkedAlpha','FixtureLinkedBeta','FixtureWorktree','Open worktree','Restart-Selected','InvokePattern','SelectionItemPattern','row-locator','row-action','Restart-NormalClose'):
             self.assertIn(t,body)
         self.assertEqual(body.count('git -C '),6);self.assertLess(body.index('git -C '),body.index('function Run-WorktreeScenario'))
+    def test_row_geometry_retry_is_read_only_and_fail_closed(self):
+        body=(HERE/'e2e-signed-windows-worktree.ps1').read_text()
+        identity=body.split('function WT-ControlIdentity',1)[1].split('function WT-ExactAction',1)[0]
+        rows=body.split('function WT-Rows',1)[1].split('function WT-OtherSelection',1)[0]
+        opened=body.split('function WT-Open',1)[1].split('function Run-WorktreeScenario',1)[0]
+        for witness in ('$ownerOK=$c.ProcessId -in $owners','$onscreen=!$c.IsOffscreen','$runtimeOK=$rid.Count -gt 0 -and $rid.Count -le 32','$b.Width -gt 0 -and $b.Height -gt 0','$b.Left -ge $rect.Left -and $b.Right -le $rect.Right -and $b.Top -ge $rect.Top -and $b.Bottom -le $rect.Bottom','[double]::IsNaN','[double]::IsInfinity'):
+            self.assertIn(witness,identity)
+        self.assertIn('if(!$ownerOK -or !$onscreen -or !$enabledOK -or !$runtimeOK -or !$positive -or !$contained)',identity)
+        self.assertIn("if($ownerOK -and $enabledOK -and $runtimeOK -and $finite -and (!$onscreen -or !$positive -or !$contained)){throw [InvalidOperationException]::new('WT strict row geometry transient')}",identity)
+        self.assertEqual(identity.count("throw [InvalidOperationException]"),1)
+        self.assertIn("throw 'Native exact worktree control not visible/owned'",identity)
+        self.assertIn("if($script:wtRejectCount -lt 12)",identity)
+        receipt=identity.split('$script:wtLastReject=@{',1)[1].split('}',1)[0]
+        for forbidden in ('$c.Name','$c.AutomationId','$rid','runtimeId=','text='):
+            self.assertNotIn(forbidden,receipt)
+        for exact in ("$button=WT-ControlIdentity $e $rect $owners $false 'row-button'","$rowId=WT-ControlIdentity $row $rect $owners $true 'row-container'","$leafId=WT-ControlIdentity $leaf $rect $owners $false 'row-text'"):
+            self.assertIn(exact,rows)
+        self.assertIn("catch [InvalidOperationException]{if($_.Exception.Message -cne 'WT strict row geometry transient'){throw};$invalid=$true}",rows)
+        self.assertIn('AddSeconds(30)',rows);self.assertIn('lastRejected=$script:wtLastReject',rows)
+        self.assertIn('if(!$invalid -and $rows.Count -eq 2',rows)
+        self.assertNotRegex(rows,r'\.Invoke\(\)|\.Select\(\)|SendKeys|Click')
+        self.assertLess(opened.index('$a=WT-Rows;$b=WT-Rows'),opened.index(').Invoke()'))
+        self.assertLess(opened.index('Exact pair of same-branch rows changed before activation'),opened.index(').Invoke()'))
+        self.assertEqual(opened.count(').Invoke()'),1)
     def test_exact_separate_workflow(self):
         t=(HERE.parent/'.github/workflows/e2e-regression.yml').read_text();self.assertEqual(t.count('- {platform:'),1);self.assertIn('scenario: core-worktree-repo',t);self.assertIn('test/e2e-signed-windows-worktree-core',t);self.assertNotRegex(t,r'cargo build|pnpm build|tauri build|pull_request:|schedule:');self.assertEqual(t.count('download-prior'),1)
 if __name__=='__main__':unittest.main()
