@@ -67,7 +67,7 @@ jobs:
       actions: read
     runs-on: ubuntu-26.04
     outputs:
-      skip_preview_bundle: ${{ (steps.scope.outputs.skip_preview_bundle == 'true' || steps.post366_retained.outputs.exact_retained == 'true' || steps.post367_retained.outputs.exact_retained == 'true' || steps.signed_windows_index.outputs.exact_signed_windows == 'true' || steps.signed_mac_restart.outputs.exact_signed_mac_restart == 'true' || steps.post370_scope.outputs.exact_post370_evidence == 'true' || steps.post371_scope.outputs.exact_post371_evidence == 'true' || steps.post372_scope.outputs.exact_post372_evidence == 'true') && 'true' || 'false' }}
+      skip_preview_bundle: ${{ (steps.scope.outputs.skip_preview_bundle == 'true' || steps.post366_retained.outputs.exact_retained == 'true' || steps.post367_retained.outputs.exact_retained == 'true' || steps.signed_windows_index.outputs.exact_signed_windows == 'true' || steps.signed_mac_restart.outputs.exact_signed_mac_restart == 'true' || steps.post370_scope.outputs.exact_post370_evidence == 'true' || steps.post371_scope.outputs.exact_post371_evidence == 'true' || steps.post372_scope.outputs.exact_post372_evidence == 'true' || steps.post375_scope.outputs.exact_post375_evidence == 'true') && 'true' || 'false' }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -113,6 +113,14 @@ jobs:
         run: |
           echo 'a495a95f92713bf8b666bbc15395e47f54e487900f5d0f8161d4b28159b49921  scripts/e2e-post372-evidence-scope.py' | sha256sum -c
           python3 -B scripts/e2e-post372-evidence-scope.py preview
+      - name: Exact post375 evidence-only no-preview-build scope
+        id: post375_scope
+        if: (github.event_name == 'pull_request' && github.head_ref == 'test/e2e-historical-sec002-linux-closure') || (github.event_name == 'push' && github.event.before == 'ab2bbccabc7d3571b821c328023915192dbc4fe6')
+        env:
+          GE_E2E_PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          echo 'dcf45ac5fbbdf370707ecd46cf83686cb846b46f4c4d7e384ffb1d9594928274  scripts/e2e-post375-evidence-scope.py' | sha256sum -c
+          python3 -B scripts/e2e-post375-evidence-scope.py preview
       - id: scope
         env:
           GE_E2E_PR_BASE: ${{ github.event.pull_request.base.sha }}

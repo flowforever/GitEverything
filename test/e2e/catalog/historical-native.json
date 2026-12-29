@@ -961,6 +961,63 @@
           "sourceTree": "40219a3a884104c1cc84415fd47c71d4b2922151"
         }
       ]
+    },
+    {
+      "id": "GE-SEC-002",
+      "platform": "linux",
+      "conclusion": "passed",
+      "scope": "historical-native-instrumented-functional",
+      "baselineSha": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+      "baselineTree": "bdaa0a50a89c8b4f76e02c0655bef056438c1043",
+      "policy": "native-frozen-sec002-linux-v1",
+      "runId": 52487543335,
+      "runAttempt": 1,
+      "testedSourceSha": "72f4b2b2d0e24bcfaeddfb1c5b8157d40fd635bb",
+      "testedTree": "a1783fa1a053fc17b97a4873def3990303859f21",
+      "proofFile": "test/e2e/catalog/historical-native-sec002-linux-proof.json",
+      "proofSha256": "d7088a548bab5db22cefcac1087cc7a3d4a8a8d35bd5f5ef5f59742962262ada",
+      "sourceRuns": [
+        {
+          "runId": 52113413746,
+          "runAttempt": 1,
+          "jobId": 161141643071,
+          "artifactId": 17978365468,
+          "size": 180538,
+          "sha256": "be5acaa7773b129355cf30fc2704a369efd91bd045337c8da25a1234d669d779",
+          "sourceSha": "edf4e6300d27e44cb114235b9b1c8c244c596a01",
+          "sourceTree": "6241a5b773eac06eed6c8af057de7a0e91a7e32b"
+        },
+        {
+          "runId": 52158014488,
+          "runAttempt": 1,
+          "jobId": 161284294598,
+          "artifactId": 17995780226,
+          "size": 182408,
+          "sha256": "f7e77ba925896f4848f65208b36cd1c270107cb0fb1a4bc58c0a4fea347346ef",
+          "sourceSha": "afb33733617b4882c2f7e4a56e6ad11776d0f712",
+          "sourceTree": "0832e014f262a0bb16b4804b9485216242bfce6d"
+        },
+        {
+          "runId": 52445287496,
+          "runAttempt": 1,
+          "jobId": 162238174015,
+          "artifactId": 18113012862,
+          "size": 184436,
+          "sha256": "8584a0efea907ef2a1d92195715e790e06c5be0cec95887680fa7a9f41bc9227",
+          "sourceSha": "8293521f41191dad54faecc152bf8aa1d4967093",
+          "sourceTree": "61ed97825fc8ce1e0a90ad80a434b1101210e5f9"
+        },
+        {
+          "runId": 52487543335,
+          "runAttempt": 1,
+          "jobId": 162377513145,
+          "artifactId": 18129119231,
+          "size": 215930,
+          "sha256": "c3a57a88c8fb8a48a4f65e96a6e57dbcde967697e3f5b5985c1804a2c3387f5a",
+          "sourceSha": "72f4b2b2d0e24bcfaeddfb1c5b8157d40fd635bb",
+          "sourceTree": "a1783fa1a053fc17b97a4873def3990303859f21"
+        }
+      ]
     }
   ]
 }

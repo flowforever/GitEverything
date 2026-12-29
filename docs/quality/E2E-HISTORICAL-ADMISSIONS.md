@@ -277,3 +277,23 @@ claim is added. This is historical frozen instrumented behavior, not a
 new signed package test. The direct real disposable #371 DMG fixture and
 actual retained #372 receipt may be reused only after exact authentication;
 otherwise the ordinary small genuine fixture job remains enabled.
+
+### Post-#375: historical Linux SEC002 privacy and network boundary
+
+The next versioned historical evidence ledger preserves the exact prior
+182 unique historical cells and proposes only GE-SEC-002 native/Linux.
+The four independent frozen instrumented evidence sets comprise two actual
+diagnostics runs, the shipped Hook payload-exclusion supplemental run,
+and the actual isolated native network boundary run 52487543335. The
+reviewed evidence uses synthetic canaries, exact Copy/Cancel/Export behavior,
+and bounded private loopback probes; it does not claim absence of arbitrary
+real secrets, refusal of every possible network destination, production
+signed-package behavior, another platform, or physical-device results.
+
+Only exact source scope, independently replayed authenticated raw artifacts
+and job logs, and a reviewed merge can raise historical coverage to 183/288.
+The historical native ledger would then contain 33 cells (36/96 only when
+unioned with the three disjoint canonical native cells), with canonical
+coverage still 15/288 and signed-core still 19/27. No old passed scenario
+or application build is repeated; this is historical evidence admission,
+not a fresh test of current product or production packages.
