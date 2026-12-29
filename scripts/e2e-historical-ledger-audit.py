@@ -150,7 +150,9 @@ def proof(kind,root):
         req({(c,x['platform']) for x in a['eligible'] for c in x['eligibleCoreIds']}=={(c,p) for c,pp in SIGNED_PLATFORMS.items() for p in pp},'manifest signed scope')
     return m
 app002=load_native_ai('native-app002-cohort')
+sec001=load_native_ai('native-sec001-linux')
 def expected(kind,c,platform,root=ROOT):
+    if kind=='native' and (c,platform) in sec001.KEYS:return sec001.expected(root,c,platform)
     if kind=='native' and (c,platform) in app002.KEYS:return app002.expected(root,c,platform)
     if kind=='native' and c==NATIVE_DIAGNOSTICS_KEY[0]:return diagnostics.expected(root,c,platform)
     if kind=='signed' and (c,platform)==SIGNED_WIN_RESTART_KEY:
@@ -441,10 +443,12 @@ def audit(root,base,*,native=h.native_audit,signed=h.signed_audit,desktop_native
         if kind=='native':
             dm=desktop.proof(root)
             supp_old={k:v for k,v in old.items() if k in supp.CELLS};supp_current={k:v for k,v in current.items() if k in supp.CELLS}
-            linux_old={k:v for k,v in old.items() if k[1]=='linux' and k not in supp.CELLS and k not in NATIVE_AI and k not in v3.CELLS and k not in NATIVE_TWO and k!=NATIVE_DIAGNOSTICS_KEY and k not in app002.KEYS};linux_current={k:v for k,v in current.items() if k[1]=='linux' and k not in supp.CELLS and k not in NATIVE_AI and k not in v3.CELLS and k not in NATIVE_TWO and k!=NATIVE_DIAGNOSTICS_KEY and k not in app002.KEYS}
-            desk_old={k:v for k,v in old.items() if k[1]!='linux' and k not in supp.CELLS and k not in NATIVE_AI and k not in v3.CELLS and k not in NATIVE_TWO and k!=NATIVE_DIAGNOSTICS_KEY and k not in app002.KEYS};desk_current={k:v for k,v in current.items() if k[1]!='linux' and k not in supp.CELLS and k not in NATIVE_AI and k not in v3.CELLS and k not in NATIVE_TWO and k!=NATIVE_DIAGNOSTICS_KEY and k not in app002.KEYS}
+            linux_old={k:v for k,v in old.items() if k[1]=='linux' and k not in supp.CELLS and k not in NATIVE_AI and k not in v3.CELLS and k not in NATIVE_TWO and k!=NATIVE_DIAGNOSTICS_KEY and k not in app002.KEYS and k not in sec001.KEYS};linux_current={k:v for k,v in current.items() if k[1]=='linux' and k not in supp.CELLS and k not in NATIVE_AI and k not in v3.CELLS and k not in NATIVE_TWO and k!=NATIVE_DIAGNOSTICS_KEY and k not in app002.KEYS and k not in sec001.KEYS}
+            desk_old={k:v for k,v in old.items() if k[1]!='linux' and k not in supp.CELLS and k not in NATIVE_AI and k not in v3.CELLS and k not in NATIVE_TWO and k!=NATIVE_DIAGNOSTICS_KEY and k not in app002.KEYS and k not in sec001.KEYS};desk_current={k:v for k,v in current.items() if k[1]!='linux' and k not in supp.CELLS and k not in NATIVE_AI and k not in v3.CELLS and k not in NATIVE_TWO and k!=NATIVE_DIAGNOSTICS_KEY and k not in app002.KEYS and k not in sec001.KEYS}
             abefore={k:v for k,v in old.items() if k in app002.KEYS};aafter={k:v for k,v in current.items() if k in app002.KEYS}
             req(abefore==aafter and not (aafter and {app002.FILE,'scripts/e2e-historical-native-app002-cohort-audit.py'}&changed),'APP002 proof changes require a separately reviewed exact cohort route')
+            sec_before={k:v for k,v in old.items() if k in sec001.KEYS};sec_after={k:v for k,v in current.items() if k in sec001.KEYS}
+            req(sec_before==sec_after and not (sec_after and {sec001.FILE,'scripts/e2e-historical-native-sec001-linux-audit.py','scripts/e2e-historical-native-sec001-linux-audit.test.py'}&changed),'SEC001 proof changes require a separately reviewed exact cohort route')
             # Historical scopes independently rerun when any of their own rows/inputs change.
             performed=verify_live(kind,root,m,legacy_should_replay(linux_old,linux_current,changed,kind,exact_supp),native,signed)
             desk_need=legacy_should_replay(desk_old,desk_current,changed,kind,exact_supp)

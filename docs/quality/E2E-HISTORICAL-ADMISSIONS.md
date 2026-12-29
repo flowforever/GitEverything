@@ -247,3 +247,33 @@ merge. Canonical coverage stays 15/288, historical native evidence
 scenario is rerun and no product or Worker is rebuilt. The disposable
 DMG fixture verification is retained exclusively from actual #371 with
 its independently authenticated direct predecessor receipt.
+
+### Post-#372: historical security and accessibility evidence
+
+The versioned `historical-functional-ledger-post372.json` retains the prior
+180 unique historical cells and adds exactly two reviewed candidates:
+GE-NAT-008 Renderer (Linux) and GE-SEC-001 native (Linux). Formal coverage
+can become 182/288 only after exact source scope, independent live replay
+of both immutable evidence sets, and reviewed merge. Canonical coverage
+remains 15/288; native historical cells become 32 (35/96 only when unioned
+with the three disjoint canonical native cells); signed-core stays 19/27.
+
+NAT008 joins the two exact successful prior frozen agent/modal Renderer
+suites with actual retained fixture consumers for frozen and current
+source (run 52468145602), using existing separately authenticated fixture
+archives. The real Chromium zoom/controller seam and keyboard/focus/AX
+checks are Renderer-only, not native OS accessibility, real screen reader,
+physical-device, or official signed-package evidence. NAT006 remains
+supplemental (the complete protected Review session preservation was not
+proven). No previously passed fixture is rebuilt or rerun.
+
+SEC001 joins independently authenticated native instrumented evidence for
+path traversal/symlink, wrong account/repository/host, stale revision,
+and hostile MR/Repo metadata. The encoded metadata authority was observed
+only; a separate genuine cross-host clipboard refusal is the corresponding
+host denial evidence. No encoded metadata activation, SEC002, other native
+platform, live user account/provider, signed production, or physical-device
+claim is added. This is historical frozen instrumented behavior, not a
+new signed package test. The direct real disposable #371 DMG fixture and
+actual retained #372 receipt may be reused only after exact authentication;
+otherwise the ordinary small genuine fixture job remains enabled.

@@ -146,7 +146,7 @@ class Guards(unittest.TestCase):
 
 class TwoNative(unittest.TestCase):
     def test_two_exact_rows_append_and_mandatory_regeneration(self):
-        current=json.loads((p.ROOT/p.NATIVE_LEDGER).read_text());current['verifiedResults']=[r for r in current['verifiedResults'] if r['id']!='GE-APP-002'][:-1];before=copy.deepcopy(current);before['verifiedResults']=before['verifiedResults'][:-2]
+        current=json.loads((p.ROOT/p.NATIVE_LEDGER).read_text());current['verifiedResults']=[r for r in current['verifiedResults'] if r['id'] not in ('GE-APP-002','GE-SEC-001')][:-1];before=copy.deepcopy(current);before['verifiedResults']=before['verifiedResults'][:-2]
         p.require_two_append(before,current)
         old=p.records('native',before);new=p.records('native',current)
         self.assertEqual(len(old),25);self.assertEqual(len(new),27);self.assertEqual(set(new)-set(old),set(p.NATIVE_TWO))
@@ -166,7 +166,7 @@ class DiagnosticsRestart(unittest.TestCase):
     def test_exact_new_append_mandatory_live_regeneration(self):
         for kind,name,key,module in [('native',p.NATIVE_LEDGER,p.NATIVE_DIAGNOSTICS_KEY,p.diagnostics),('signed',p.SIGNED_LEDGER,p.SIGNED_RESTART_KEY,p.signed_restart)]:
             current=json.loads((p.ROOT/name).read_text())
-            if kind=='native':current['verifiedResults']=[r for r in current['verifiedResults'] if r['id']!='GE-APP-002']
+            if kind=='native':current['verifiedResults']=[r for r in current['verifiedResults'] if r['id'] not in ('GE-APP-002','GE-SEC-001')]
             if kind=='signed':
                 restart=next(c for c in current['cells'] if c['id']==p.SIGNED_RESTART_KEY[0]);restart['verifiedResults']=[r for r in restart['verifiedResults'] if r['platform']=='linux'];restart['admissionPolicy']=p.signed_restart.POLICY
                 historical=next(c for c in current['cells'] if c['id']==p.SIGNED_WINDOWS_KEY[0])
