@@ -446,6 +446,7 @@ export const zhCN = {
   Refresh: "刷新",
   "Loading…": "正在加载…",
   "Loading file…": "正在加载文件…",
+  "Restoring selected file…": "正在恢复选中的文件…",
   "Search…": "搜索…",
   Open: "打开",
   Merged: "已合并",

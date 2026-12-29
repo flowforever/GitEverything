@@ -127,7 +127,9 @@ import { PROMOTION_BLOCKS_CHECKOUT } from "@/features/repository/checkout-copy";
 import { TabPanel } from "@/features/repository/TabPanel";
 import {
   closedReviewRevisionStamp,
+  expireClosedReviewSelection,
   forgetClosedReviewSelection,
+  peekClosedReviewSelection,
   takeClosedReviewSelection,
 } from "@/features/review-windows/closed-selection";
 import {
@@ -1371,12 +1373,22 @@ export function RemotePrView({
   const [selectedPath, setSelectedPath] = useState<string | null>(
     () => savedDocument()?.selectedPath ?? null,
   );
+  const [closedFileRestore, setClosedFileRestore] = useState<{
+    path: string;
+    revision: string;
+    document: string;
+  } | null>(null);
+  const finishClosedFileRestore = useCallback(
+    () => setClosedFileRestore(null),
+    [],
+  );
   // A user file pick, noted first so a pending continuation (a markdown
   // `#N` lookup) strands; the automatic selections stay silent.
   const pickPath = (path: string) => {
     useUiStore.getState().noteUserInteraction();
     const doc = savedDocument();
     if (doc) forgetClosedReviewSelection(doc);
+    setClosedFileRestore(null);
     setSelectedPath(path);
   };
   // Commits-tab drill-in: the selected commit's oid, or null for the list. Reset
@@ -1388,6 +1400,52 @@ export function RemotePrView({
     !detailsStale && details.data?.number === number
       ? closedReviewRevisionStamp(lens, visibleComparison)
       : null;
+  const [, redrawClosedSelection] = useState(0);
+  const closeOwner =
+    !detailsStale && details.data?.number === number
+      ? repoReviewDocument(
+          details.data,
+          repoPath,
+          useUiStore.getState().repoName ?? repoPath,
+        )
+      : null;
+  const pendingClosedSelection =
+    retainedDocument &&
+    panelActive &&
+    isSelectedPr &&
+    selectedPath === null &&
+    closeOwner &&
+    documentId(closeOwner) === useUiStore.getState().workDocuments.activeId
+      ? peekClosedReviewSelection(closeOwner)
+      : null;
+  // A source-only or local Worktree choice belongs to its own existing pane
+  // state, not selectedPath. Only retire the exact pending close receipt.
+  const cancelClosedRestoreForNonChangedNavigation = useCallback(() => {
+    if (
+      pendingClosedSelection &&
+      expireClosedReviewSelection(pendingClosedSelection)
+    )
+      redrawClosedSelection((n) => n + 1);
+    setClosedFileRestore(null);
+  }, [pendingClosedSelection]);
+  // Cached details can paint before the actual fresh CLI read settles. Do
+  // not present a misleading default selection while the exact closed file
+  // is still awaiting verification; the file rail itself remains interactive.
+  const waitingClosedSelection =
+    pendingClosedSelection !== null &&
+    targetDetails.isFetching &&
+    !targetDetails.isError &&
+    !targetDetails.isPaused;
+  useEffect(() => {
+    if (!pendingClosedSelection || !waitingClosedSelection) return;
+    // Fail-open to the ordinary file list, never to unverified old selection.
+    // Retire only this exact pending object, not a successor close receipt.
+    const timer = window.setTimeout(() => {
+      if (expireClosedReviewSelection(pendingClosedSelection))
+        redrawClosedSelection((n) => n + 1);
+    }, 20000);
+    return () => window.clearTimeout(timer);
+  }, [pendingClosedSelection, waitingClosedSelection]);
   useLayoutEffect(() => {
     if (
       !panelActive ||
@@ -1395,11 +1453,9 @@ export function RemotePrView({
       detailsStale ||
       !details.data ||
       details.data.number !== number ||
-      details.data.filesUnknown ||
-      details.data.filesTruncated ||
-      targetDetails.isFetching ||
-      targetDetails.isError ||
-      !selectedRevisionStamp
+      (targetDetails.isFetching &&
+        !targetDetails.isError &&
+        !targetDetails.isPaused)
     )
       return;
     const state = useUiStore.getState();
@@ -1410,6 +1466,18 @@ export function RemotePrView({
     );
     if (!current || documentId(current) !== state.workDocuments.activeId)
       return;
+    if (
+      targetDetails.isError ||
+      targetDetails.isPaused ||
+      details.data.filesUnknown ||
+      details.data.filesTruncated ||
+      !selectedRevisionStamp
+    ) {
+      const pending = peekClosedReviewSelection(current);
+      if (pending && expireClosedReviewSelection(pending))
+        redrawClosedSelection((n) => n + 1);
+      return;
+    }
     // A direct current file selection always wins over a remembered close.
     // Consume only after exact identity and the complete comparison settle.
     const saved = takeClosedReviewSelection(
@@ -1417,7 +1485,14 @@ export function RemotePrView({
       selectedRevisionStamp,
       details.data.files.map((file) => file.path),
     );
-    if (selectedPath === null && saved !== null) setSelectedPath(saved);
+    if (selectedPath === null && saved !== null) {
+      setSelectedPath(saved);
+      setClosedFileRestore({
+        path: saved,
+        revision: selectedRevisionStamp,
+        document: documentId(current),
+      });
+    }
   }, [
     panelActive,
     isSelectedPr,
@@ -1429,6 +1504,7 @@ export function RemotePrView({
     selectedRevisionStamp,
     targetDetails.isFetching,
     targetDetails.isError,
+    targetDetails.isPaused,
   ]);
   useEffect(() => {
     const state = useUiStore.getState();
@@ -3263,12 +3339,14 @@ export function RemotePrView({
     setLastShown(hold.shownKey);
     setReviewRequest(undefined);
     setSelectedPath(null);
+    setClosedFileRestore(null);
     setSelectedCommitOid(null);
     closePerPrDialogs();
   }
   // Default to the first changed file until the user picks one.
-  const effectivePath =
-    selectedPath && pr?.files.some((f) => f.path === selectedPath)
+  const effectivePath = waitingClosedSelection
+    ? null
+    : selectedPath && pr?.files.some((f) => f.path === selectedPath)
       ? selectedPath
       : (pr?.files[0]?.path ?? null);
   const fileHeadSha =
@@ -6448,7 +6526,22 @@ export function RemotePrView({
                 changesIncomplete={pr.filesUnknown || pr.filesTruncated}
                 binaryPaths={binaryPaths}
                 effectivePath={effectivePath}
+                waitingClosedSelection={waitingClosedSelection}
                 onSelectPath={pickPath}
+                onNonChangedUserNavigation={
+                  cancelClosedRestoreForNonChangedNavigation
+                }
+                restoredClosedPath={
+                  closedFileRestore &&
+                  closedFileRestore.path === effectivePath &&
+                  closedFileRestore.revision === selectedRevisionStamp &&
+                  closedFileRestore.document ===
+                    useUiStore.getState().workDocuments.activeId &&
+                  !detailsStale
+                    ? closedFileRestore.path
+                    : null
+                }
+                onClosedPathRestored={finishClosedFileRestore}
                 fileHistory={fileHistory}
                 navigationRequest={chatFiles.request}
                 onNavigationConsumed={chatFiles.consume}

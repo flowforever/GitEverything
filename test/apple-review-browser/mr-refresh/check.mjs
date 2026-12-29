@@ -334,6 +334,108 @@ try {
     "second file selected",
   );
   await waitDiff(headA, 3, oldLine);
+  // Exercise real continuous-flow geometry, not jsdom's zero-height cards.
+  await clickButton("Continuous files");
+  await until(
+    () => evaluate(`!!document.querySelector('[data-follow-content="true"]')`),
+    "continuous flow enabled",
+  );
+  await mouse(
+    await hitElement(
+      `document.querySelector(${JSON.stringify(mainTree)})`,
+      "nondefault continuous file",
+    ),
+  );
+  await waitDiff(headA, 3, oldLine);
+  await until(
+    async () =>
+      JSON.stringify(await selectedFile()) === JSON.stringify(["src/main.ts"]),
+    "nondefault selected before close",
+  );
+  await evaluate(
+    'window.dispatchEvent(new Event("fixture-affirmative-close"))',
+  );
+  await until(
+    () =>
+      evaluate(
+        'document.documentElement.dataset.closeComplete==="true" && document.documentElement.dataset.closedNativeReceipt==="true" && !!document.querySelector("[data-fixture-review-closed]")',
+      ),
+    "affirmative close and no automatic reopening",
+  );
+  await evaluate('window.dispatchEvent(new Event("fixture-explicit-reopen"))');
+  await until(
+    () => evaluate('document.documentElement.dataset.reopenComplete==="true"'),
+    "explicit reopening",
+  );
+  await waitDiff(headA, 3, oldLine);
+  await delay(1200); // observe actual initial scroll/resize/intersection aftermath
+  assert.deepEqual(await selectedFile(), ["src/main.ts"]);
+  assert.ok(
+    await evaluate(
+      `(() => {const host=document.querySelector("[data-mr-review-flow]");const card=document.querySelector('[data-review-flow-path="src/main.ts"] [data-review-file-header]');if(!host||!card)return false;const h=host.getBoundingClientRect(),r=card.getBoundingClientRect();return r.bottom>h.top&&r.top<h.bottom})()`,
+    ),
+    "restored exact file header intersects real viewport",
+  );
+  await section("conversation");
+  assert.equal(
+    await value(conversation),
+    "Unsent conversation feedback across refresh",
+  );
+  await section("files");
+  // Restore other existing renderer checks' original per-file layout.
+  await clickButton("Single file");
+  await until(
+    () => evaluate(`!!document.querySelector('[data-follow-content="false"]')`),
+    "paged layout restored",
+  );
+  await waitDiff(headA, 3, oldLine);
+  // Paged mode is the default native screenshot configuration. This is a
+  // separate close/return/open with no direct path selection after reopening.
+  await evaluate(
+    'window.dispatchEvent(new Event("fixture-affirmative-close"))',
+  );
+  await until(
+    () =>
+      evaluate(
+        'document.documentElement.dataset.closeComplete==="true" && document.documentElement.dataset.closedNativeReceipt==="true" && !!document.querySelector("[data-fixture-review-closed]")',
+      ),
+    "paged affirmative close without auto reopen",
+  );
+  await evaluate('window.dispatchEvent(new Event("fixture-explicit-reopen"))');
+  await until(
+    () => evaluate('document.documentElement.dataset.reopenComplete==="true"'),
+    "paged explicit reopening",
+  );
+  await waitDiff(headA, 3, oldLine);
+  assert.deepEqual(await selectedFile(), ["src/main.ts"]);
+  assert.equal(
+    await evaluate("document.documentElement.dataset.reopenedSessionExact"),
+    "true",
+  );
+  await section("conversation");
+  assert.equal(
+    await value(conversation),
+    "Unsent conversation feedback across refresh",
+  );
+  await section("files");
+  await mouse(
+    await hitElement(
+      `document.querySelector('button[data-path="src/decoy.ts"]')`,
+      "explicit newer file selection",
+    ),
+  );
+  await until(
+    async () =>
+      JSON.stringify(await selectedFile()) === JSON.stringify(["src/decoy.ts"]),
+    "newer explicit choice wins",
+  );
+  await mouse(
+    await hitElement(
+      `document.querySelector(${JSON.stringify(mainTree)})`,
+      "return to main file for existing refresh coverage",
+    ),
+  );
+  await waitDiff(headA, 3, oldLine);
   await openInline(3);
   await typeIn(oldComposer, "Unsaved inline opinion on old line three");
   // Find the actual scroll container through the production file marker,

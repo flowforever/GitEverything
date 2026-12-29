@@ -196,7 +196,11 @@ export function PrFilesPane({
   fileRailWidth,
   binaryPaths,
   effectivePath,
+  waitingClosedSelection = false,
   onSelectPath,
+  onNonChangedUserNavigation,
+  restoredClosedPath,
+  onClosedPathRestored,
   fileDiff,
   isPending,
   isError,
@@ -240,7 +244,11 @@ export function PrFilesPane({
    *  section); absent/empty = no rows flagged. */
   binaryPaths?: ReadonlySet<string>;
   effectivePath: string | null;
+  waitingClosedSelection?: boolean;
   onSelectPath: (path: string) => void;
+  onNonChangedUserNavigation?: () => void;
+  restoredClosedPath?: string | null;
+  onClosedPathRestored?: () => void;
   fileDiff: ComponentProps<typeof DiffContent>["data"];
   isPending: boolean;
   isError: boolean;
@@ -309,6 +317,7 @@ export function PrFilesPane({
       return;
     recordDiagnostic("mr_local_file_select_started");
     useUiStore.getState().noteUserInteraction();
+    onNonChangedUserNavigation?.();
     setLocalSelection({ scope: scopeKey, worktree: localWorktree.path, path });
     recordDiagnostic("mr_local_file_selected");
   }
@@ -555,11 +564,54 @@ export function PrFilesPane({
     () => continuousFileRows(changedRows, flowPreviews),
     [changedRows, flowPreviews],
   );
-  const shownPath = continuous
-    ? flowPath && flowRows.some((row) => row.path === flowPath)
-      ? flowPath
-      : (restoreSource ?? effectivePath)
-    : (sourcePath?.path ?? effectivePath);
+  // A verified close/reopen restore is an automatic selection, not a user
+  // pick. The viewport may have already observed its old default card;
+  // issue the existing instant alignment once, before it can override the
+  // restored parent selection. Clear the private receipt after consumption.
+  const consumedClosedPath = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    if (!restoredClosedPath) {
+      consumedClosedPath.current = null;
+      return;
+    }
+    if (
+      consumedClosedPath.current === restoredClosedPath ||
+      !interactionEnabled ||
+      restoredClosedPath !== effectivePath ||
+      !changedPaths.has(restoredClosedPath)
+    )
+      return;
+    consumedClosedPath.current = restoredClosedPath;
+    if (continuous) {
+      const jump = {
+        path: restoredClosedPath,
+        sequence: ++sequence.current,
+        instant: true,
+      };
+      setFlowState((old) => ({
+        key: scopeKey,
+        path: restoredClosedPath,
+        previews: old.key === scopeKey ? old.previews : new Set(),
+        jump,
+      }));
+    }
+    onClosedPathRestored?.();
+  }, [
+    restoredClosedPath,
+    interactionEnabled,
+    effectivePath,
+    changedPaths,
+    continuous,
+    scopeKey,
+    onClosedPathRestored,
+  ]);
+  const shownPath = waitingClosedSelection
+    ? null
+    : continuous
+      ? flowPath && flowRows.some((row) => row.path === flowPath)
+        ? flowPath
+        : (restoreSource ?? effectivePath)
+      : (sourcePath?.path ?? effectivePath);
   if (navigationFull && shownPath !== navigationFull.path)
     setNavigationFull(null);
   const shownSource = continuous
@@ -685,6 +737,7 @@ export function PrFilesPane({
       });
     }
     if (visit.kind === "change") onSelectPath(visit.path);
+    else onNonChangedUserNavigation?.();
     if (options?.reveal !== false) revealFile(visit.path);
     else
       setTreeReveal((previous) =>
@@ -1335,6 +1388,8 @@ export function PrFilesPane({
             entry={localEntry}
             onClose={closeLocalFile}
           />
+        ) : waitingClosedSelection ? (
+          <DiffPlaceholder message={t("Restoring selected file…")} />
         ) : (
           <>
             {!continuous && showFileViewToggle && (

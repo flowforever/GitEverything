@@ -52,6 +52,7 @@ const identity = {
 const repoPath = "/fixture/contract-revision";
 const file = "src/main.ts";
 const decoy = "src/decoy.ts";
+const unchanged = "src/unchanged.ts";
 const url =
   "https://git.example.test/team/contract-revision/-/merge_requests/17";
 const headA = "a".repeat(40),
@@ -142,6 +143,10 @@ it("keeps the exact old selected file and unsent line draft read-only until expl
     files: [files[0], { ...files[1], additions: 3 }],
   };
   let serverHead = headA;
+  let reopenDetailsGate: Promise<void> | null = null;
+  let reopenDetailsWaiting = false;
+  let rejectReopenDetails = false;
+  let releaseReopenDetails!: () => void;
   let release!: () => void;
   const gate = new Promise<void>((resolve) => {
     release = resolve;
@@ -220,6 +225,13 @@ it("keeps the exact old selected file and unsent line draft read-only until expl
       switch (command) {
         case "forge_pr_view":
           exact();
+          if (reopenDetailsGate) {
+            reopenDetailsWaiting = true;
+            await reopenDetailsGate;
+            reopenDetailsWaiting = false;
+          }
+          if (rejectReopenDetails)
+            throw Error("HTTP 429: synthetic gated reopen read failed");
           return structuredClone(serverHead === headA ? detailA : detailB) as T;
         case "forge_pr_diff": {
           exact();
@@ -267,7 +279,17 @@ it("keeps the exact old selected file and unsent line draft read-only until expl
           return [
             { path: decoy, undecodable: false },
             { path: file, undecodable: false },
+            { path: unchanged, undecodable: false },
           ] as T;
+        case "git_pr_snapshot_file":
+          if (
+            args?.repoPath !== repoPath ||
+            args?.lens !== "origin" ||
+            args?.headSha !== headA ||
+            args?.filePath !== unchanged
+          )
+            return fail("Wrong immutable unchanged source identity");
+          return bytes("export const unchanged = 17;\n") as T;
         case "git_repo_identity":
           return (repoPath + "/.git") as T;
         case "repo_origin_path":
@@ -451,6 +473,14 @@ it("keeps the exact old selected file and unsent line draft read-only until expl
         }),
       );
     });
+    reopenDetailsGate = new Promise<void>((resolve) => {
+      releaseReopenDetails = resolve;
+    });
+    await queryClient.invalidateQueries({
+      queryKey: ["repo", repoPath, "pr", "origin", identity.number],
+      exact: true,
+      refetchType: "none",
+    });
     rerender(
       <QueryClientProvider client={queryClient}>
         <TooltipProvider>
@@ -465,6 +495,199 @@ it("keeps the exact old selected file and unsent line draft read-only until expl
       screen.getByRole("textbox", { name: "Leave a comment" }),
     ).toHaveValue("Private conversation draft");
     fireEvent.click(screen.getByRole("button", { name: /^Changes/ }));
+    await waitFor(() => expect(reopenDetailsWaiting).toBe(true));
+    await waitFor(() =>
+      expect(screen.getByText("Restoring selected file…")).toBeInTheDocument(),
+    );
+    expect(picked()).toEqual([]);
+    expect(
+      container.querySelector("[data-diff-file-path]"),
+    ).not.toBeInTheDocument();
+    expect(
+      container.querySelector('button[data-path="src/main.ts"]'),
+    ).toBeInTheDocument();
+    await act(async () => {
+      releaseReopenDetails();
+      reopenDetailsGate = null;
+    });
+    await waitFor(() => expect(picked()).toEqual([file]));
+
+    // Keep the exact same review, but exercise all three paths that must
+    // retire an unresolved restoration instead of suppressing a live choice.
+    async function reopenWithHeldDetails() {
+      const doc = useUiStore
+        .getState()
+        .workDocuments.documents.find((entry) => documentId(entry) === id)!;
+      const snapshot = captureReview(doc);
+      expect(snapshot.document.selectedPath).toBe(file);
+      await act(async () => expect(await relinquishMainReview(id)).toBe(true));
+      rerender(<></>);
+      await act(async () =>
+        receiveReturnedReview({
+          label: "mr-review-fixture",
+          snapshot,
+          dock: false,
+        }),
+      );
+      await act(async () => {
+        await new Promise<void>((onApplied) =>
+          useUiStore.getState().openPr({
+            kind: "remote",
+            ref: String(identity.number),
+            repoPath,
+            repoName: "contract-revision",
+            section: "files",
+            document: {
+              ...identity,
+              title: "Contract revision",
+              repoPath,
+              repoName: "contract-revision",
+              url,
+            },
+            onApplied,
+          }),
+        );
+      });
+      reopenDetailsGate = new Promise<void>((resolve) => {
+        releaseReopenDetails = resolve;
+      });
+      await queryClient.invalidateQueries({
+        queryKey: ["repo", repoPath, "pr", "origin", identity.number],
+        exact: true,
+        refetchType: "none",
+      });
+      rerender(
+        <QueryClientProvider client={queryClient}>
+          <TooltipProvider>
+            <PanelPortalBoundary>
+              <Host />
+            </PanelPortalBoundary>
+          </TooltipProvider>
+        </QueryClientProvider>,
+      );
+      await waitFor(() => expect(reopenDetailsWaiting).toBe(true));
+      await waitFor(() =>
+        expect(
+          screen.getByText("Restoring selected file…"),
+        ).toBeInTheDocument(),
+      );
+      expect(picked()).toEqual([]);
+    }
+    const releaseHeldDetails = async () => {
+      await act(async () => {
+        releaseReopenDetails();
+        reopenDetailsGate = null;
+      });
+      await waitFor(() => expect(reopenDetailsWaiting).toBe(false));
+    };
+    const pickExact = (path: string) =>
+      fireEvent.click(container.querySelector(`button[data-path="${path}"]`)!);
+    await reopenWithHeldDetails();
+    pickExact(decoy);
+    await waitFor(() => expect(picked()).toEqual([decoy]));
+    await releaseHeldDetails();
+    expect(picked()).toEqual([decoy]);
+    pickExact(file);
+    await waitFor(() => expect(picked()).toEqual([file]));
+
+    // All Files is available while the exact remembered change awaits the
+    // real fresh comparison. A newer immutable unchanged-source choice
+    // retires the receipt without writing a changed-file selectedPath.
+    await reopenWithHeldDetails();
+    const expandList = screen.queryByRole("button", {
+      name: "Expand file list",
+    });
+    if (expandList) fireEvent.click(expandList);
+    const scopeSwitch = await screen.findByRole("button", {
+      name: "File scope: MR changes",
+    });
+    fireEvent.click(scopeSwitch);
+    await screen.findByRole("button", { name: "File scope: All files" });
+    const listToggle = screen.queryByRole("button", {
+      name: "Switch to flat list",
+    });
+    if (listToggle) fireEvent.click(listToggle);
+    const unchangedRow = await screen.findByRole("treeitem", {
+      name: /unchanged.ts/,
+    });
+    fireEvent.click(unchangedRow);
+    const unchangedMarker = () =>
+      container.querySelector(
+        `[data-diff-file-path="${unchanged}"][data-diff-head-sha="${headA}"][data-diff-content-side="new"]`,
+      );
+    await waitFor(() => expect(unchangedMarker()).toBeInTheDocument());
+    expect(
+      screen.queryByText("Restoring selected file…"),
+    ).not.toBeInTheDocument();
+    expect(
+      useUiStore
+        .getState()
+        .workDocuments.documents.find((entry) => documentId(entry) === id)
+        ?.selectedPath,
+    ).toBeNull();
+    await releaseHeldDetails();
+    await waitFor(() => expect(unchangedMarker()).toBeInTheDocument());
+    expect(picked()).toEqual([unchanged]);
+    // Ordinary source-only navigation remains unchanged; the user can
+    // choose the changed file again after the fresh read.
+    pickExact(file);
+    await waitFor(() => expect(picked()).toEqual([file]));
+
+    const originalTimeout = window.setTimeout.bind(window);
+    let expiryCallback: (() => void) | undefined;
+    const expirySpy = vi
+      .spyOn(window, "setTimeout")
+      .mockImplementation((handler, delay, ...args) => {
+        if (delay === 20000 && typeof handler === "function") {
+          expiryCallback = () => handler(...args);
+        }
+        // JSDOM uses the DOM numeric timer ID; the merged Node typings
+        // declare the spy's final overload as Timeout.
+        return originalTimeout(
+          handler,
+          delay,
+          ...args,
+        ) as unknown as ReturnType<typeof window.setTimeout>;
+      });
+    await reopenWithHeldDetails();
+    expect(expiryCallback).toBeTypeOf("function");
+    await act(async () => expiryCallback!());
+    await waitFor(() => expect(picked()).toEqual([decoy]));
+    await releaseHeldDetails();
+    expect(picked()).toEqual([decoy]);
+    expirySpy.mockRestore();
+    pickExact(file);
+    await waitFor(() => expect(picked()).toEqual([file]));
+
+    await reopenWithHeldDetails();
+    rejectReopenDetails = true;
+    await releaseHeldDetails();
+    await waitFor(
+      () => {
+        expect(
+          queryClient.getQueryState([
+            "repo",
+            repoPath,
+            "pr",
+            "origin",
+            identity.number,
+          ])?.status,
+        ).toBe("error");
+        expect(
+          screen.queryByText("Restoring selected file…"),
+        ).not.toBeInTheDocument();
+      },
+      { timeout: 5000 },
+    );
+    rejectReopenDetails = false;
+    await act(async () => {
+      await queryClient.refetchQueries({
+        queryKey: ["repo", repoPath, "pr", "origin", identity.number],
+        exact: true,
+      });
+    });
+    await waitFor(() => expect(picked()).toEqual([decoy]));
+    pickExact(file);
     await waitFor(() => expect(picked()).toEqual([file]));
 
     const marker = () =>

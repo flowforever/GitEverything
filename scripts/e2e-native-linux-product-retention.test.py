@@ -1,0 +1,87 @@
+import importlib.util,json,os,pathlib,tempfile,unittest
+from unittest.mock import patch
+p=pathlib.Path(__file__).with_name("e2e-native-linux-product-retention.py");s=importlib.util.spec_from_file_location("m",p);m=importlib.util.module_from_spec(s);s.loader.exec_module(m)
+class Tests(unittest.TestCase):
+ def test_exact_driver_registration(self):
+  with patch.object(m,"command",return_value=b"other v1.0.0:\n    other\ntauri-driver v2.1.0:\n    tauri-driver\n"):
+   self.assertEqual(m.driver_registration(),"tauri-driver v2.1.0:\n    tauri-driver")
+  for bad in [b"tauri-driver v2.2.0:\n    tauri-driver\n",b"tauri-driver v2.1.0:\n    foreign\n",b"tauri-driver v2.1.0:\n    tauri-driver\n    foreign\n"]:
+   with patch.object(m,"command",return_value=bad):
+    with self.assertRaises(ValueError):m.driver_registration()
+ def test_reviewed_control_bytes_and_named_failure_guards(self):
+  m.check_controls()
+  w=(m.ROOT/".github/workflows/e2e-regression.yml").read_text()
+  self.assertIn("steps.current_native_product_ordinary.outcome == 'success'",w)
+  self.assertIn("steps.current_native_product_bind.outcome == 'success'",w)
+  self.assertIn("steps.current_native_mr_close.outcome == 'failure'",w)
+  self.assertIn("path: ${{ runner.temp }}/ge-native-mr-v4-evidence\n          if-no-files-found: error",w)
+ def test_dirty_untracked_and_ignored_only_known_generated(self):
+  with tempfile.TemporaryDirectory() as d:
+   root=pathlib.Path(d);(root/"node_modules").mkdir()
+   with patch.object(m,"ROOT",root):
+    m.audit_checkout("","!! node_modules/")
+    for status,ignored in [("?? unexpected.txt",""),(" M tracked",""),("","!! .env"),("","!! unrelated/"),("","!! dist/")]:
+     with self.assertRaises((ValueError,FileNotFoundError)):m.audit_checkout(status,ignored)
+    (root/"dist").symlink_to(root/"node_modules")
+    with self.assertRaises(ValueError):m.audit_checkout("","!! dist/")
+ def test_upload_outputs_and_local_receipt_exact(self):
+  source={"run":123,"attempt":1,"sourceSha":"a"*40};digest="b"*64
+  env={"GE_CURRENT_PRODUCT_ARTIFACT_ID":"19","GE_CURRENT_PRODUCT_ARTIFACT_DIGEST":"c"*64}
+  with tempfile.TemporaryDirectory() as d:
+   root=pathlib.Path(d);work=root/"work";work.mkdir(mode=0o700)
+   with patch.object(m,"scope",return_value=source),patch.object(m,"verify_stage"),patch.object(m,"roots",return_value=(work,root/"stage")),patch.dict(os.environ,env,clear=True):
+    expected=m.bind_upload(digest);self.assertEqual(expected["artifactId"],19);self.assertEqual(m.verify_upload(digest),expected)
+    for key,bad in [("GE_CURRENT_PRODUCT_ARTIFACT_ID","019"),("GE_CURRENT_PRODUCT_ARTIFACT_DIGEST","d"*64),("GE_CURRENT_PRODUCT_ARTIFACT_DIGEST","wrong")]:
+     with patch.dict(os.environ,{key:bad}):
+      with self.assertRaises(ValueError):m.verify_upload(digest)
+    with self.assertRaises(ValueError):m.verify_upload("0"*64)
+    with self.assertRaises(FileExistsError):m.bind_upload(digest)
+ def test_actual_pr_scope_and_wrong_ref_head_control(self):
+  with tempfile.TemporaryDirectory() as d:
+   root=pathlib.Path(d);head="a"*40;merge="b"*40
+   event={"repository":{"id":1460836179,"owner":{"id":1191872},"full_name":"flowforever/GitEverything"},"pull_request":{"number":77,"head":{"repo":{"id":1460836179},"ref":m.BRANCH,"sha":head},"base":{"repo":{"id":1460836179},"ref":"master","sha":m.BASE}}}
+   ep=root/"event.json";ep.write_text(json.dumps(event))
+   env={"GITHUB_ACTIONS":"true","RUNNER_ENVIRONMENT":"github-hosted","RUNNER_OS":"Linux","RUNNER_ARCH":"X64","GITHUB_REPOSITORY":"flowforever/GitEverything","GITHUB_REPOSITORY_ID":"1460836179","GITHUB_REPOSITORY_OWNER_ID":"1191872","GITHUB_EVENT_NAME":"pull_request","GITHUB_RUN_ATTEMPT":"1","GITHUB_HEAD_REF":m.BRANCH,"GITHUB_BASE_REF":"master","GITHUB_EVENT_PATH":str(ep),"GITHUB_WORKSPACE":str(root),"GITHUB_REF":"refs/pull/77/merge","GITHUB_SHA":merge,"GITHUB_RUN_ID":"123"}
+   def git(*args):
+    if args==("rev-parse","HEAD"):return merge
+    if args==("rev-parse","HEAD^{tree}"):return "c"*40
+    if args[:3]==("show","-s","--format=%P"):return m.BASE+(" "+head if args[3]==merge else "")
+    if args[:3]==("diff","--name-only","--no-renames"):return "\n".join(sorted(set(m.PRODUCT)|m.CONTROL))
+    if args[0]=="ls-tree":
+     f=args[-1];return f"100644 blob {m.PRODUCT.get(f,'d'*40)}\t{f}"
+    if args[0]=="status":return ""
+    raise AssertionError(args)
+   with patch.object(m,"ROOT",root),patch.object(m,"git",side_effect=git),patch.object(m,"check_controls"):
+    self.assertEqual(m.scope(env)["sourceSha"],merge)
+    for k,v in [("GITHUB_REF","refs/pull/78/merge"),("GITHUB_HEAD_REF","other"),("GITHUB_SHA","0"*40),("GITHUB_EVENT_NAME","workflow_dispatch")]:
+     with self.assertRaises(ValueError):m.scope({**env,k:v})
+    with patch.object(m,"check_controls",side_effect=ValueError("bad control")):
+     with self.assertRaises(ValueError):m.scope(env)
+ def test_scope_never_local(self):
+  with self.assertRaises(ValueError):m.scope({})
+ def test_held_owned_copy_only_source_hardlink_allowed(self):
+  with tempfile.TemporaryDirectory() as d:
+   p=pathlib.Path(d)/"f";p.write_bytes(b"abc");q=p.parent/"alias";os.link(p,q)
+   self.assertEqual(m.read_held(p,8,(1,2)),b"abc")
+   with self.assertRaises(ValueError):m.read_held(p,8)
+   q.unlink();q.symlink_to(p)
+   with self.assertRaises(ValueError):m.read_held(q,8)
+ def test_stage_complete_bytes_context_and_tamper(self):
+  elf=b"\x7fELF\x02\x01"+b"\x00"*12+b"\x3e\x00"+b"fixture"
+  with tempfile.TemporaryDirectory() as d:
+   root=pathlib.Path(d);work=root/"build";stage=root/"sealed";stage.mkdir(mode=0o700)
+   source={"sourceSha":"a"*40};runtime={"image":"exact"}
+   files={"gitdesktop":elf,"tauri-driver":elf,"test-config.json":m.CONFIG}
+   for n,b in files.items():m.exclusive(stage/n,b,0o400)
+   # Mock only live context and input lock reads, never the held stage checks.
+   mock_root=root/"repo";(mock_root/"src-tauri").mkdir(parents=True);(mock_root/"src-tauri/Cargo.lock").write_bytes(b"lock");(mock_root/"pnpm-lock.yaml").write_bytes(b"p")
+   manifest={"schemaVersion":1,"source":source,"runtime":runtime,"productionPackage":False,"historicalAdmission":False,"build":{"flavor":"Linux x64 profile-neutral Native no-bundle","driverRegistration":"tauri-driver v2.1.0:\n    tauri-driver","configSha256":m.sha(m.CONFIG),"cargoLock":m.sha(b"lock"),"pnpmLock":m.sha(b"p")},"files":{n:{"size":len(b),"sha256":m.sha(b)} for n,b in files.items()}}
+   raw=json.dumps(manifest).encode();m.exclusive(stage/"manifest.json",raw,0o400)
+   with patch.object(m,"scope",return_value=source),patch.object(m,"runtime",return_value=runtime),patch.object(m,"roots",return_value=(work,stage)),patch.object(m,"ROOT",mock_root),patch.object(m,"driver_registration",return_value="tauri-driver v2.1.0:\n    tauri-driver"):
+    self.assertEqual(m.verify_stage(m.sha(raw)),files)
+    with self.assertRaises(ValueError):m.verify_stage("0"*64)
+    with patch.object(m,"runtime",return_value={"image":"other"}):
+     with self.assertRaises(ValueError):m.verify_stage(m.sha(raw))
+    (stage/"gitdesktop").chmod(0o600);(stage/"gitdesktop").write_bytes(elf+b"wrong");(stage/"gitdesktop").chmod(0o400)
+    with self.assertRaises(ValueError):m.verify_stage(m.sha(raw))
+if __name__=="__main__":unittest.main()
