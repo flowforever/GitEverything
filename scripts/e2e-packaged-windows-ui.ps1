@@ -461,9 +461,14 @@ function Restart-Launch([string]$phase){
   elseif ($phase -ceq 'restored') {$script:app=Start-Process -FilePath $binary -PassThru}
   elseif ($worktreeMode -and $phase -ceq 'wt-beta') {$script:app=Start-Process -FilePath $binary -ArgumentList @('--open-folder',((Join-Path $root 'FixtureBeta')+'\.')) -PassThru}
   else {throw 'Nonapproved lifecycle phase'}
+  if ($agentMode) {
+    $script:agentStartupHandle=$app.SafeHandle
+    if($null -eq $script:agentStartupHandle -or $script:agentStartupHandle.IsInvalid -or $script:agentStartupHandle.IsClosed){throw 'Direct original Agent process handle unavailable'}
+  }
   if ($mrMode) {MR-RegisterRuntime}
   $deadline=(Get-Date).AddSeconds(45)
-  do {$app.Refresh();if ($app.HasExited) {throw 'Actual installed package exited before UI'};if ($app.MainWindowHandle -ne 0) {break};Start-Sleep -Milliseconds 250} while ((Get-Date)-lt$deadline)
+  do {$app.Refresh();if ($app.HasExited) {if($agentMode){Agent-StartupExit $app 'exited-before-window'};throw 'Actual installed package exited before UI'};if ($app.MainWindowHandle -ne 0) {break};Start-Sleep -Milliseconds 250} while ((Get-Date)-lt$deadline)
+  if ($agentMode -and $app.MainWindowHandle -eq 0 -and !$app.HasExited){Agent-StartupExit $app 'window-timeout'}
   if ($app.MainWindowHandle -eq 0 -or [OwnedSignedWindow]::Owner($app.MainWindowHandle) -ne $app.Id -or $app.Path -ine $binary) {throw 'Actual exact window missing'}
   $null=[OwnedSignedWindow]::SetForegroundWindow($app.MainWindowHandle);Start-Sleep -Milliseconds 200
   $null=Verify-Window;Prepare-VisibleFrame ($phase+'-')

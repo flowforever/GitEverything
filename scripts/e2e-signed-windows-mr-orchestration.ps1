@@ -1,5 +1,6 @@
 # Signed Windows MR fixture setup/orchestration. Loaded only by exact guarded branch.
 $mrOracle=Join-Path $PSScriptRoot 'e2e-signed-windows-mr-fixture.py'
+$mrReceipt=Join-Path $PSScriptRoot 'e2e-signed-windows-mr-receipt.py'
 $script:mrRuleNames=@();$script:mrServer=$null;$script:mrServerIdentity=$null;$script:mrAppIdentity=$null
 function MR-Run([string[]]$argsForFixture){
   $r=& python -B $mrOracle @argsForFixture
@@ -40,9 +41,9 @@ function MR-RuleReceipt([string]$name,[string]$path,[string]$store="ActiveStore"
   $appFilter=@($actual|Get-NetFirewallApplicationFilter);$addrFilter=@($actual|Get-NetFirewallAddressFilter)
   $portFilter=@($actual|Get-NetFirewallPortFilter);$serviceFilter=@($actual|Get-NetFirewallServiceFilter)
   if($appFilter.Count -ne 1 -or $appFilter[0].Program -ine $path -or $addrFilter.Count -ne 1 -or $portFilter.Count -ne 1 -or $portFilter[0].Protocol -ne 'Any' -or $serviceFilter.Count -ne 1 -or $serviceFilter[0].Service -ne 'Any'){throw 'Exact active program-only firewall filters unavailable'}
-  $expected=@('0.0.0.0-127.0.0.0','127.0.0.2-255.255.255.255','::/0')|Sort-Object
   $actualAddresses=@($addrFilter[0].RemoteAddress|Sort-Object)
-  if(($actualAddresses -join ',') -cne ($expected -join ',') -or @($addrFilter[0].LocalAddress).Count -ne 1 -or $addrFilter[0].LocalAddress -ne 'Any'){throw 'Unrecognized active remote deny roster; no launch'}
+  $exact=& python -B $mrReceipt 'verify-deny-roster' (ConvertTo-Json -InputObject $actualAddresses -Compress)
+  if($LASTEXITCODE -or $exact -cne 'true' -or @($addrFilter[0].LocalAddress).Count -ne 1 -or $addrFilter[0].LocalAddress -ne 'Any'){throw 'Unrecognized active remote deny roster; no launch'}
   return @{name=$name;path=$path;remoteAddresses=$actualAddresses;localAddress='Any';protocol='Any';service='Any';direction='Outbound';action='Block';enabled=$true;profile='Any'}
 }
 function Start-MRNetworkGate {
@@ -50,6 +51,10 @@ function Start-MRNetworkGate {
   $profiles=@(Get-NetFirewallProfile -PolicyStore ActiveStore)
   if($profiles.Count -ne 3 -or @($profiles|Where-Object {$_.Enabled -ne 'True' -or $_.AllowLocalFirewallRules -eq 'False'}).Count){throw 'Windows active firewall policy not eligible'}
   $null=MR-Run @('decoy-allow')
+  $rawRoster=& python -B $mrReceipt 'deny-roster'
+  if($LASTEXITCODE){throw 'Exact CIDR complement unavailable'}
+  $denyRoster=@($rawRoster|ConvertFrom-Json)
+  if($denyRoster.Count -ne 34){throw 'Wrong exact CIDR complement roster'}
   $rows=@()
   foreach($path in @((Join-Path $root 'fixture-bin\glab.exe'),$binary)){
     $file=Get-Item -LiteralPath $path -Force
@@ -57,7 +62,7 @@ function Start-MRNetworkGate {
     $name='GE-MR-'+[Guid]::NewGuid().ToString('n')
     foreach($store in @("ActiveStore","PersistentStore")){if(@(Get-NetFirewallRule -PolicyStore $store -ErrorAction Stop|Where-Object {$_.Name -ceq $name}).Count){throw "Fresh owned firewall GUID already exists"}}
     $script:mrRuleNames+=@{name=$name;path=$path;absentBefore=$true}
-    $null=New-NetFirewallRule -Name $name -DisplayName $name -Direction Outbound -Action Block -Program $path -Profile Any -Enabled True -RemoteAddress @('0.0.0.0-127.0.0.0','127.0.0.2-255.255.255.255','::/0') -PolicyStore PersistentStore
+    $null=New-NetFirewallRule -Name $name -DisplayName $name -Direction Outbound -Action Block -Program $path -Profile Any -Enabled True -RemoteAddress $denyRoster -ErrorAction Stop -PolicyStore PersistentStore
     $rows+=@(MR-RuleReceipt $name $path)
   }
   $null=MR-Run @('decoy-deny')

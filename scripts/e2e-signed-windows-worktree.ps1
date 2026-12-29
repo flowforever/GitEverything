@@ -67,6 +67,21 @@ function WT-ExactAction([string]$label,[string]$id,[string]$phase,$runtime){
   if($id){([Windows.Automation.SelectionItemPattern]$p).Select()}else{([Windows.Automation.InvokePattern]$p).Invoke()}
   Restart-Emit ('wt-'+$phase+'-action.json') @{control=$second;operation=$op;once=$true;noFallback=$true}
 }
+function WT-PathProjection([string[]]$text,[string]$linked){
+  # Only categorical evidence from already-owned visible leaves of this exact
+  # row. No raw unknown text, no additional AX traversal, no path acceptance.
+  $expected=(Join-Path $root $linked);$base=[IO.Path]::GetFileName($root)
+  $result=@()
+  foreach($leaf in $text){
+    if($leaf.Length -gt 1024){throw 'Unbounded path projection'}
+    $n=$leaf.Replace('/','\')
+    $result+=@{length=$leaf.Length;directoryExact=($n -ieq $root);tailExact=($n -ceq ('\'+$linked));fullExact=($n -ieq $expected);basenameExact=($n -ceq $linked);
+      containsFixtureBasename=($n.IndexOf($linked,[StringComparison]::Ordinal) -ge 0);containsRootBasename=($n.IndexOf($base,[StringComparison]::OrdinalIgnoreCase) -ge 0);
+      absoluteLike=($n -match '^[A-Za-z]:\\');extendedPrefix=$n.StartsWith('\\?\');separator=$n.Contains('\');ellipsis=($n.Contains([char]0x2026) -or $n.Contains('...'));
+      otherOwner=($n -cin @('FixtureRepo','FixtureBeta'));exactBranch=($n -ceq 'FixtureWorktree');exactLinkedKind=($n -ceq 'Linked')}
+  }
+  return ,$result
+}
 function WT-Rows {
   $script:wtLastReject=$null
   # Frozen source WorktreeEntry: exact list item, repository, branch, Linked,
@@ -124,7 +139,7 @@ function WT-Rows {
           # full text node or two exact spans. No suffix-only acceptance.
           $split=$dir.Count -eq 1 -and $tail.Count -eq 1 -and $full.Count -eq 0
           $joined=$full.Count -eq 1 -and $dir.Count -eq 0 -and $tail.Count -eq 0
-          $diagnostic+=@{fixture=$pair[1];ownerCount=$ownCount;branchCount=$branchCount;linkedCount=$linkedCount;dirCount=$dir.Count;tailCount=$tail.Count;fullCount=$full.Count;leafCount=$text.Count;rowRole=$rowId.role;buttonEnabled=$button.enabled}
+          $diagnostic+=@{fixture=$pair[1];ownerCount=$ownCount;branchCount=$branchCount;linkedCount=$linkedCount;dirCount=$dir.Count;tailCount=$tail.Count;fullCount=$full.Count;leafCount=$text.Count;rowRole=$rowId.role;buttonEnabled=$button.enabled;pathProjection=(WT-PathProjection $text $pair[1])}
           $otherOwner=if($pair[0] -ceq 'FixtureRepo'){'FixtureBeta'}else{'FixtureRepo'}
           $otherLinked=if($pair[1] -ceq 'FixtureLinkedAlpha'){'FixtureLinkedBeta'}else{'FixtureLinkedAlpha'}
           $foreignText=@($text|Where-Object {$_ -ceq $otherOwner -or $_.Contains($otherLinked)}).Count

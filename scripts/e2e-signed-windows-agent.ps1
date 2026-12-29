@@ -9,12 +9,43 @@ $agentHome=Join-Path $root 'agent-home';$agentRun=$null
 function Agent-Oracle([string[]]$argList){
   $raw=& python -B $agentOracle @argList;if($LASTEXITCODE){throw 'Exact independent Agent oracle failed'};return (($raw -join "`n")|ConvertFrom-Json -AsHashtable)
 }
+function Agent-KnownFolderCategory([string]$value,[string]$original,[string]$synthetic){
+  if([string]::IsNullOrWhiteSpace($value)){return 'unavailable'}
+  if($value -ieq $original){return 'original-exact'}
+  if($value -ieq $synthetic){return 'synthetic-exact'}
+  return 'other'
+}
+function Agent-StartupFolders {
+  if(!$agentMode -or !$script:agentOriginalFolders){throw 'Exact Agent startup diagnostic scope unavailable'}
+  $original=$script:agentOriginalFolders
+  return @{
+    roamingKnown=(Agent-KnownFolderCategory ([Environment]::GetFolderPath('ApplicationData')) $original.roaming (Join-Path $agentHome 'AppData\Roaming'))
+    localKnown=(Agent-KnownFolderCategory ([Environment]::GetFolderPath('LocalApplicationData')) $original.local (Join-Path $agentHome 'AppData\Local'))
+    userKnown=(Agent-KnownFolderCategory ([Environment]::GetFolderPath('UserProfile')) $original.user $agentHome)
+    roamingEnv=(Agent-KnownFolderCategory $env:APPDATA $original.roaming (Join-Path $agentHome 'AppData\Roaming'))
+    localEnv=(Agent-KnownFolderCategory $env:LOCALAPPDATA $original.local (Join-Path $agentHome 'AppData\Local'))
+    userEnv=(Agent-KnownFolderCategory $env:USERPROFILE $original.user $agentHome)
+    exactOwnedRoamingProfile=(Test-Path -LiteralPath $profile -PathType Container)
+    originalLocalProfilePresent=(Test-Path -LiteralPath (Join-Path $original.local 'io.github.flowforever.gitdesktop') -PathType Container)
+    syntheticLocalProfilePresent=(Test-Path -LiteralPath (Join-Path $agentHome 'AppData\Local\io.github.flowforever.gitdesktop') -PathType Container)
+  }
+}
+function Agent-StartupExit($process,[string]$stage){
+  if(!$agentMode -or $stage -cnotin @('exited-before-window','window-timeout')){throw 'Wrong Agent launch diagnostic stage'}
+  if(![Object]::ReferenceEquals($process,$script:app) -or $null -eq $script:agentStartupHandle -or $script:agentStartupHandle.IsInvalid -or $script:agentStartupHandle.IsClosed -or ![Object]::ReferenceEquals($process.SafeHandle,$script:agentStartupHandle)){throw "Exact original held Agent launch handle unavailable"}
+  $process.Refresh();$exited=$process.HasExited
+  if($exited -ne ($stage -ceq 'exited-before-window')){throw 'Owned launch exit evidence changed'}
+  $code=if($exited){[int64]$process.ExitCode}else{$null}
+  Restart-Emit 'agent-startup-failure.json' @{stage=$stage;exitCode=$code;processExited=$exited;startupFolders=(Agent-StartupFolders);noProviderLaunchClaim=$true;noBusinessAction=$true;baselineAdmission=$false}
+}
 function Agent-Prepare {
   if(!$agentMode -or $env:GE_WIN_MATRIX_SCENARIO -cne 'core-agent-session' -or $env:GITHUB_REF -cne 'refs/heads/test/e2e-signed-windows-core-matrix'){throw 'Wrong native Agent lane'}
   # Capture the exact original Windows roaming profile before redirecting
   # HOME/USERPROFILE for the closed synthetic CLI. The child may otherwise
   # resolve a different known folder. No alternate profile fallback.
   $originalProfileRoot=[Environment]::GetFolderPath('ApplicationData')
+  $script:agentOriginalFolders=@{roaming=$originalProfileRoot;local=[Environment]::GetFolderPath('LocalApplicationData');user=[Environment]::GetFolderPath('UserProfile')}
+  foreach($key in @("roaming","local","user")){if([string]::IsNullOrWhiteSpace($script:agentOriginalFolders[$key])){throw "Original Agent known-folder category unavailable"}}
   if([string]::IsNullOrWhiteSpace($originalProfileRoot) -or [string]::IsNullOrWhiteSpace($env:APPDATA)){throw 'Original Agent roaming profile identity unavailable'}
   if([IO.Path]::GetFullPath($originalProfileRoot) -ine $originalProfileRoot -or [IO.Path]::GetFullPath($env:APPDATA) -ine $originalProfileRoot -or [IO.Path]::GetDirectoryName($profile) -ine $originalProfileRoot -or [IO.Path]::GetFileName($profile) -cne 'io.github.flowforever.gitdesktop'){throw 'Original Agent roaming profile root disagreement'}
   if(!(Test-Path -LiteralPath $originalProfileRoot -PathType Container) -or ((Get-Item -LiteralPath $originalProfileRoot).Attributes -band [IO.FileAttributes]::ReparsePoint)){throw 'Original Agent roaming profile root not plain'}
@@ -142,6 +173,7 @@ function Agent-Release([string]$name){
   try{$bytes=[Text.Encoding]::UTF8.GetBytes("release`n");$f.Write($bytes,0,$bytes.Length)}finally{$f.Dispose()}
 }
 function Agent-Run {
+  Restart-Emit 'agent-startup-before.json' @{startupFolders=(Agent-StartupFolders);baselineAdmission=$false;noBusinessAction=$true}
   $script:agentRun=Restart-Launch 'first';Restart-Emit 'agent-launch.json' $agentRun
   $registration=Restart-Registration $true;$ids=Restart-Ids $registration;$script:agentRepoTab=$ids.tab
   $selected=Restart-Selected 'agent-repo' $ids.tab;Restart-Emit 'agent-repo-selected.json' $selected

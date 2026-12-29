@@ -1,9 +1,33 @@
 #!/usr/bin/env python3
 """Validate exact independent signed MR subcheck receipts; never admission."""
-import datetime,hashlib,importlib.util,json,ntpath,pathlib,re,sys,urllib.parse
+import datetime,hashlib,ipaddress,importlib.util,json,ntpath,pathlib,re,sys,urllib.parse
 P=pathlib.Path
 def need(q,m):
     if not q:raise ValueError(m)
+def deny_roster():
+    return [str(x) for x in sorted(ipaddress.ip_network("0.0.0.0/0").address_exclude(ipaddress.ip_network("127.0.0.1/32")),key=lambda x:int(x.network_address))]+["::/1","8000::/1"]
+def validate_deny_roster(addresses):
+    # Native NetSecurity may normalize CIDR to equivalent ranges/masks.
+    # Validate exact disjoint interval union; no keywords, overlaps or gaps.
+    need(isinstance(addresses,list) and 1<=len(addresses)<=64 and len(set(addresses))==len(addresses),"wrong bounded native deny roster")
+    actual={4:[],6:[]}
+    for value in addresses:
+        need(isinstance(value,str) and len(value)<=100 and re.fullmatch(r"[0-9a-fA-F.:/-]+",value),"unknown native address filter")
+        if "-" in value:
+            left,right=map(ipaddress.ip_address,value.split("-"));need(left.version==right.version and int(left)<=int(right),"wrong address range")
+        else:
+            network=ipaddress.ip_network(value,strict=True);left,right=network.network_address,network.broadcast_address
+        actual[left.version].append((int(left),int(right)))
+    def merged(rows):
+        out=[]
+        for l,r in sorted(rows):
+            if out and l<=out[-1][1]:raise ValueError("overlapping native deny filter")
+            if out and l==out[-1][1]+1:out[-1]=(out[-1][0],r)
+            else:out.append((l,r))
+        return out
+    hole=int(ipaddress.ip_address("127.0.0.1"))
+    need(merged(actual[4])==[(0,hole-1),(hole+1,2**32-1)] and merged(actual[6])==[(0,2**128-1)],"native filter differs from exact loopback-only complement")
+    return True
 def pairs(rows):
     out={}
     for k,v in rows:need(k not in out,"duplicate receipt key");out[k]=v
@@ -50,7 +74,7 @@ def verify(out):
     gate=get("mr-network-gate.json")
     need(gate["profiles"]==["Domain","Private","Public"] and gate["systemDefaultPolicyChanged"] is False and gate["otherHostAccountsUsed"] is False and len(gate["rules"])==2 and {norm(x["path"]) for x in gate["rules"]}=={norm(r["exe"]),norm(glab)} and len({x["name"] for x in gate["rules"]})==2,"wrong active firewall scope")
     for rule in gate["rules"]:
-        need(re.fullmatch(r"GE-MR-[0-9a-f]{32}",rule["name"]) and set(rule["remoteAddresses"])=={"0.0.0.0-127.0.0.0","127.0.0.2-255.255.255.255","::/0"} and rule["action"]=="Block" and rule["direction"]=="Outbound" and rule["enabled"] is True and rule["profile"]=="Any" and rule["localAddress"]==rule["protocol"]==rule["service"]=="Any","wrong exact firewall filter")
+        need(re.fullmatch(r"GE-MR-[0-9a-f]{32}",rule["name"]) and validate_deny_roster(rule["remoteAddresses"]) and rule["action"]=="Block" and rule["direction"]=="Outbound" and rule["enabled"] is True and rule["profile"]=="Any" and rule["localAddress"]==rule["protocol"]==rule["service"]=="Any","wrong exact firewall filter")
     for key,mode,n in (("localPositive","allow",1),("localNegative","deny",0)):
         x=gate[key];need(x["mode"]==mode and x["localInterfaceOnly"] is True and x["noExternalEndpoint"] is True and x["port"]==18444 and x["accepted"]==x["exactUser"]==n and (x["actualCliExit"]==0)==bool(n) and x["glabSha256"]=="419f3484420f7c0ac09923f17912f6bf817bc89149d3bc880fc95e983fbed189","wrong actual local-interface control")
     pre=get("mr-preflight.json");native=get("mr-core-native.json")
@@ -98,4 +122,8 @@ def verify(out):
     exit=get("mr-exit.json");need(exit["pid"]==r["pid"] and exit["window"]==r["window"] and exit["normalRequest"]=="CloseMainWindow" and exit["exitCode"]==0 and exit["forcedTermination"] is False and exit["exactPidAbsent"] is True and exit["exactWindowAbsent"] is True and exit["ownedInstanceAbsent"] is True,"wrong normal retirement")
     cleanup=get("mr-cleanup.json");need(all(cleanup[k] is True for k in ("fixtureRemoved","profileRemoved","bundleOrInstallRemoved","noFixtureAppRunning")) and cleanup["forcedAppCleanup"] is cleanup["baselineAdmission"] is False and get("mr-network-cleanup.json")=={"ownedRulesRemoved":True,"serverExited":True,"baselineAdmission":False},"wrong owned cleanup")
     return {"scope":"actual signed Windows synthetic MR subchecks","caseAdmitted":False,"appRebuilt":False,"exactMr":True,"exactDiff":True,"exactReviewHead":True}
-if __name__=="__main__":print(json.dumps(verify(P(sys.argv[1])),sort_keys=True))
+if __name__=="__main__":
+    if sys.argv[1:]==["deny-roster"]:print(json.dumps(deny_roster()))
+    elif len(sys.argv)==3 and sys.argv[1]=="verify-deny-roster":print(json.dumps(validate_deny_roster(json.loads(sys.argv[2]))))
+    elif len(sys.argv)==2:print(json.dumps(verify(P(sys.argv[1])),sort_keys=True))
+    else:raise ValueError("wrong exact receipt args")

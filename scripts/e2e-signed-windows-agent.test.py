@@ -3,6 +3,11 @@ import copy,importlib.util,unittest
 from pathlib import Path
 S=importlib.util.spec_from_file_location("agent",Path(__file__).with_name("e2e-signed-windows-agent.py"));a=importlib.util.module_from_spec(S);S.loader.exec_module(a)
 class Tests(unittest.TestCase):
+ def test_categorical_startup_exit_no_fallback(self):
+  p=Path(__file__).with_name("e2e-signed-windows-agent.ps1").read_text();q=Path(__file__).with_name("e2e-packaged-windows-ui.ps1").read_text()
+  self.assertIn("'agent-startup-before.json'",p);self.assertIn("'agent-startup-failure.json'",p)
+  self.assertIn("exitCode=$code;processExited=$exited",p);self.assertIn("Agent-StartupExit $app 'exited-before-window'",q)
+  self.assertIn("Agent-StartupExit $app 'window-timeout'",q);self.assertIn("agentStartupHandle=$app.SafeHandle",q);self.assertIn("ReferenceEquals($process.SafeHandle,$script:agentStartupHandle)",p);self.assertIn("noBusinessAction=$true;baselineAdmission=$false",p)
  def test_exact_actual_process_resume(self):
     launch={"pid":123,"start":"start"};seed={"fixtureExeSha256":"a"*64,"snapshot":{"trackedSha256":a.digest(a.TRACKED)}}
     j={"seq":1,"thread":a.THREAD,"argv":a.PREFIX+["resume",a.THREAD]+a.TAIL,"exe":"C:/fixture/codex.exe","pid":456,"procStart":"new","promptSha256":a.digest(a.NEXT.encode()),"trackedSha256":a.digest(a.TRACKED)}

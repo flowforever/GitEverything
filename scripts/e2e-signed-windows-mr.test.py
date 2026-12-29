@@ -6,6 +6,14 @@ def load(name):
     s=importlib.util.spec_from_file_location(name,P(__file__).with_name(name+".py"));m=importlib.util.module_from_spec(s);s.loader.exec_module(m);return m
 o=load("e2e-signed-windows-mr-kernel-owner");v=load("e2e-signed-windows-mr-receipt");f=load("e2e-packaged-linux-mr-fixture")
 class KernelTests(unittest.TestCase):
+    def test_exact_no_extra_network_cidr_complement(self):
+        roster=v.deny_roster();self.assertEqual(len(roster),34);self.assertTrue(v.validate_deny_roster(roster))
+        self.assertTrue(v.validate_deny_roster(["0.0.0.0-127.0.0.0","127.0.0.2-255.255.255.255","::/0"]))
+        for bad in (roster[:-1],roster+["127.0.0.1/32"],roster+["Any"],roster+[roster[0]],roster+["0.0.0.0/0"]):
+            with self.assertRaises(ValueError):v.validate_deny_roster(bad)
+        src=P(__file__).with_name("e2e-signed-windows-mr-orchestration.ps1").read_text()
+        self.assertIn("-RemoteAddress $denyRoster -ErrorAction Stop",src)
+        self.assertIn("'verify-deny-roster'",src)
     def test_exact_cli_background_network_disabled_before_any_fixture_call(self):
         fixture=P(__file__).with_name("e2e-signed-windows-mr-fixture.py").read_text()
         wrap=P(__file__).with_name("e2e-signed-windows-mr-orchestration.ps1").read_text()
@@ -46,7 +54,7 @@ def make():
     seed={"base":base,"head":head,"git":g,"oldSha256":v.sha(old),"newSha256":v.sha(new),"hunk":hunk}
     r={"platform":"windows","version":"0.15.111","packageUnchanged":True,"sourceAssetSha256":"1"*64,"exeSha256":"2"*64,"exe":exe,"profile":r"C:\Profile\io.github.flowforever.gitdesktop","pid":99,"window":17,"webviewDescendantIds":[100],"start":"2026-01-01T00:00:00.1234567Z"}
     rows={"mr-seed.json":seed,"mr-runtime.json":r,"native-ui-package-proof.json":{"asset":{"digest":"sha256:"+r["sourceAssetSha256"]}},"first-window-frame-after.json":{"pid":99,"hwnd":17,"afterVisible":{"left":0,"top":0,"right":100,"bottom":100}}}
-    rules=[{"name":"GE-MR-"+str(i)*32,"path":path,"remoteAddresses":["0.0.0.0-127.0.0.0","127.0.0.2-255.255.255.255","::/0"],"localAddress":"Any","protocol":"Any","service":"Any","direction":"Outbound","action":"Block","enabled":True,"profile":"Any"} for i,path in ((1,glab),(2,exe))]
+    rules=[{"name":"GE-MR-"+str(i)*32,"path":path,"remoteAddresses":v.deny_roster(),"localAddress":"Any","protocol":"Any","service":"Any","direction":"Outbound","action":"Block","enabled":True,"profile":"Any"} for i,path in ((1,glab),(2,exe))]
     def probe(mode,n):return {"mode":mode,"localInterfaceOnly":True,"noExternalEndpoint":True,"port":18444,"accepted":n,"exactUser":n,"actualCliExit":0 if n else 1,"glabSha256":o.GLAB_SHA}
     rows["mr-network-gate.json"]={"profiles":["Domain","Private","Public"],"systemDefaultPolicyChanged":False,"otherHostAccountsUsed":False,"rules":rules,"localPositive":probe("allow",1),"localNegative":probe("deny",0)}
     rows["mr-preflight.json"]={"privateTls":True,"realCli":True,"actualAuthStatus":True,"noRealAccount":True,"requestCount":3}

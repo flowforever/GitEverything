@@ -17,7 +17,8 @@ class Tests(unittest.TestCase):
         for bad in (paths[:-1],paths+[paths[0]],paths+["src/product.ts"]):
             with self.assertRaises(ValueError):m.validate_paths(bad)
     def test_exact_failure_only_recovery(self):
-        self.assertEqual(m.PREVIOUS_GROUP,"78e514b537af82cb138367b7b47f9eb316ecb926")
+        self.assertEqual(m.PREVIOUS_GROUP,"ac1b8959baabb79b056101d26025bb1e910249f2")
+        self.assertEqual(m.ORIGINAL_GROUP,"78e514b537af82cb138367b7b47f9eb316ecb926")
         m.validate_recovery(m.RECOVERY)
         for bad in (m.RECOVERY[:-1],m.RECOVERY+[m.RECOVERY[0]],m.RECOVERY+["src/product.ts"]):
             with self.assertRaises(ValueError):m.validate_recovery(bad)

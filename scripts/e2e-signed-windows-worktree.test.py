@@ -38,6 +38,13 @@ def receipts():
         raw.append({'stage':stage,'pid':rt['pid'],'expectedHwnd':rt['window'],'desktop':desk,'windows':[win],'possibleOnscreen':[rt['window']]})
     return out,raw
 class Tests(unittest.TestCase):
+    def test_path_projection_is_categorical_only(self):
+        src=P(__file__).with_name("e2e-signed-windows-worktree.ps1").read_text()
+        body=src.split("function WT-PathProjection",1)[1].split("function WT-Rows",1)[0]
+        self.assertIn("containsFixtureBasename",body);self.assertIn("ellipsis",body)
+        self.assertNotIn("InvokePattern",body);self.assertNotIn("SetCursorPos",body);self.assertNotIn("name=$leaf",body)
+        self.assertIn("pathProjection=(WT-PathProjection $text $pair[1])",src)
+        self.assertIn("($split -or $joined)",src)
     def test_two_same_branch_distinct_common_exact(self):w.validate_git(fixture(),ROOT)
     def test_refuse_wrong_common_cross_repo_or_other_mutation(self):
         a,b=w.NAMES[2:];base=fixture()
