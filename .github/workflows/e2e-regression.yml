@@ -1,5 +1,5 @@
 # Dedicated remaining affirmative Close and hostile metadata/account subchecks only; never master.
-name: NON-ADMISSION frozen Linux affirmative close and hostile metadata-account candidates
+name: NON-ADMISSION frozen Linux close reopen and isolated metadata-account gap candidates
 on:
   workflow_dispatch:
     inputs:
@@ -31,7 +31,7 @@ jobs:
       - run: python3 -B scripts/e2e-native-linux-mr-handoff-scope.py scope
   native-functional:
     if: ${{ needs.scope.result == 'success' }}
-    name: NON-ADMISSION native WebDriver functional E2E (${{ matrix.scenario }})
+    name: NON-ADMISSION native WebDriver functional E2E (${{ matrix.row }})
     needs: [scope]
     permissions:
       contents: read
@@ -42,9 +42,13 @@ jobs:
       fail-fast: false
       max-parallel: 3
       matrix:
-        scenario: [app-window-handoff, forge-gui-mr-detach, forge-gui-security-clipboard]
+        include:
+          - {row: mr-close-reopen, scenario: forge-gui-mr-detach}
+          - {row: security-metadata, scenario: forge-gui-security-clipboard}
+          - {row: security-account, scenario: forge-gui-security-clipboard}
     env:
       GE_NATIVE_SCENARIO: ${{ matrix.scenario }}
+      GE_NATIVE_CASE_ROW: ${{ matrix.row }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -58,9 +62,15 @@ jobs:
           cache: pnpm
       - name: Set fresh private evidence and input directories
         run: |
-          mkdir "$RUNNER_TEMP/ge-native-frozen-${{ matrix.scenario }}-evidence"
-          echo "GE_E2E_OUTPUT_DIR=$RUNNER_TEMP/ge-native-frozen-${{ matrix.scenario }}-evidence" >> "$GITHUB_ENV"
+          mkdir "$RUNNER_TEMP/ge-native-frozen-${{ matrix.row }}-evidence"
+          echo "GE_E2E_OUTPUT_DIR=$RUNNER_TEMP/ge-native-frozen-${{ matrix.row }}-evidence" >> "$GITHUB_ENV"
           echo "GE_NATIVE_SHADOW_BUILD_DIR=$RUNNER_TEMP/ge-native-shadow-build-input" >> "$GITHUB_ENV"
+          case "$GE_NATIVE_CASE_ROW:$GE_NATIVE_SCENARIO" in
+            mr-close-reopen:forge-gui-mr-detach) ;;
+            security-metadata:forge-gui-security-clipboard) echo "GE_NATIVE_SECURITY_PHASE=metadata" >> "$GITHUB_ENV";;
+            security-account:forge-gui-security-clipboard) echo "GE_NATIVE_SECURITY_PHASE=account" >> "$GITHUB_ENV";;
+            *) exit 1;;
+          esac
       - name: Install only exact-compatible runtime and driver dependencies
         run: |
           sudo apt-get update
@@ -74,9 +84,6 @@ jobs:
         run: |
           python3 -B scripts/e2e-native-build-shadow.test.py
           python3 -B scripts/e2e-native-network-namespace.test.py
-      - name: Repo native Close fixture guards (UT only)
-        if: matrix.scenario == 'app-window-handoff'
-        run: GE_E2E_EXPECT_DEPS=1 node --test scripts/e2e-native-app-global.test.mjs
       - name: Forge-only genuine pinned private fixture tools
         if: matrix.scenario == 'forge-gui' || startsWith(matrix.scenario, 'forge-gui-')
         run: |
@@ -99,7 +106,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
-          name: nonadmission-frozen-native-functional-${{ matrix.scenario }}-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          name: nonadmission-frozen-native-functional-${{ matrix.row }}-${{ github.run_id }}-attempt-${{ github.run_attempt }}
           path: ${{ env.GE_E2E_OUTPUT_DIR }}
           if-no-files-found: error
           retention-days: 14

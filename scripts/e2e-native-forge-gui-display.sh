@@ -17,6 +17,10 @@ if test "${GE_NATIVE_CLIPBOARD_BRACKET_ONLY+x}" = x; then
   test "$journey" = clipboard
   test "$GE_NATIVE_CLIPBOARD_BRACKET_ONLY" = 1
 fi
+if test "${GE_NATIVE_SECURITY_PHASE+x}" = x; then
+  test "$journey" = security-clipboard
+  case "$GE_NATIVE_SECURITY_PHASE" in metadata|account) ;; *) exit 1;; esac
+fi
 xvfb-run -a -s '-screen 0 1440x1000x24' dbus-run-session -- bash -c '
   set -euo pipefail
   openbox --sm-disable >"$GE_E2E_OUTPUT_DIR/window-manager.log" 2>&1 &

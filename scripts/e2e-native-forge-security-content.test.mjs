@@ -12,9 +12,11 @@ const labels=['GE inline event','GE unsafe script','GE unsafe scheme','GE unsafe
 test('actual metadata oracle rejects executable markup while requiring exact literal hostile content',{skip:!JSDOM},()=>{
  const d=new JSDOM('<body><h1 class="review-workbench-title"></h1><section aria-label="Description"></section></body>').window.document;
  const h=d.querySelector('h1'),r=d.querySelector('section');
- h.textContent=HOSTILE_TITLE;r.textContent=DESCRIPTION_MARKER;for(const name of labels){const n=d.createElement('span');n.textContent=name;r.append(n);}
+ h.textContent=HOSTILE_TITLE;r.textContent=DESCRIPTION_MARKER;for(const name of labels){const n=d.createElement(name==='GE inline event'?'span':'a');n.textContent=name;if(name==='GE unsafe authority')n.setAttribute('href','//untrusted.invalid/path');if(name==='GE unsafe encoded authority')n.setAttribute('href','%2F%2Funtrusted.invalid/path');r.append(n);}
  for(const n of [h,r,...r.children]){n.getClientRects=()=>[{}];Object.defineProperty(n,'innerText',{get:()=>n.textContent});}
  assert.ok(exactMetadataSurface(metadataSurface(d,HOSTILE_TITLE,DESCRIPTION_MARKER,labels)));
+ const raw=[...r.querySelectorAll('a')].find(n=>n.textContent==='GE unsafe authority');raw.setAttribute('href','https://untrusted.invalid/path');assert.equal(exactMetadataSurface(metadataSurface(d,HOSTILE_TITLE,DESCRIPTION_MARKER,labels)),false);raw.setAttribute('href','//untrusted.invalid/path');
+ const encoded=[...r.querySelectorAll('a')].find(n=>n.textContent==='GE unsafe encoded authority');encoded.setAttribute('href','//untrusted.invalid/path');assert.equal(exactMetadataSurface(metadataSurface(d,HOSTILE_TITLE,DESCRIPTION_MARKER,labels)),false);encoded.setAttribute('href','%2F%2Funtrusted.invalid/path');
  for(const name of ['script','iframe','form']){const n=d.createElement(name);r.append(n);assert.equal(exactMetadataSurface(metadataSurface(d,HOSTILE_TITLE,DESCRIPTION_MARKER,labels)),false);n.remove();}
  r.firstElementChild.setAttribute('onclick','synthetic');assert.equal(exactMetadataSurface(metadataSurface(d,HOSTILE_TITLE,DESCRIPTION_MARKER,labels)),false);r.firstElementChild.removeAttribute('onclick');
  const a=d.createElement('a');a.href='javascript:synthetic';r.append(a);assert.equal(exactMetadataSurface(metadataSurface(d,HOSTILE_TITLE,DESCRIPTION_MARKER,labels)),false);a.remove();
@@ -44,4 +46,12 @@ test('actual closed local synthetic service serves hostile metadata and protects
   server.setViewer('fixture-user');assert.equal((await request('/api/v4/user')).body.id,1);assert.equal((await request(changes)).body.sha,git.head);assert.deepEqual(git.snapshot(),before);
   assert.ok(server.journal().some(r=>r.account==='fixture-next'&&r.path===changes&&r.status===403));
  }finally{if(server)await server.close();git.close();rmSync(dir,{recursive:true,force:true});}
+});
+
+test('exact frozen marked and DOMPurify link shape with retained raw authority and stripped script/data',{skip:!JSDOM},async()=>{
+ const {marked}=await import('marked'),{default:createDOMPurify}=await import('dompurify');
+ const w=new JSDOM('<body><h1 class="review-workbench-title"></h1><section aria-label="Description"></section></body>').window,d=w.document,h=d.querySelector('h1'),r=d.querySelector('section');h.textContent=HOSTILE_TITLE;
+ r.innerHTML=createDOMPurify(w).sanitize(marked.parse(HOSTILE_DESCRIPTION),{FORBID_TAGS:['form','area','map']});
+ for(const n of [h,r,...r.querySelectorAll('*')]){n.getClientRects=()=>[{}];Object.defineProperty(n,'innerText',{get:()=>n.textContent});}
+ assert.ok(exactMetadataSurface(metadataSurface(d,HOSTILE_TITLE,DESCRIPTION_MARKER,labels)));
 });

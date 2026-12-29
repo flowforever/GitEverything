@@ -186,6 +186,21 @@ class FixtureGuards(unittest.TestCase):
         for name in ("e2e-native-linux-frozen.sh","e2e-native-forge-gui-display.sh","e2e-native-forge-gui.mjs"):
             self.assertIn(key,(HERE/name).read_text())
 
+    def test_exact_split_security_phase_only(self):
+        key="GE_NATIVE_SECURITY_PHASE"
+        env={**self.env,"GE_NATIVE_SCENARIO":"forge-gui-security-clipboard"}
+        self.assertNotIn(key,m.child_env(env,self.fixture,self.uid,"fixture-user",m.BASE_PATH))
+        for phase in ("metadata","account"):
+            plan=m.child_env({**env,key:phase,"GH_TOKEN":"fake-secret"},self.fixture,self.uid,"fixture-user",m.BASE_PATH)
+            self.assertEqual(plan[key],phase)
+            self.assertNotIn("GH_TOKEN",plan)
+            self.assertEqual(plan,m.child_env(plan,self.fixture,self.uid,"fixture-user",m.BASE_PATH))
+            with self.assertRaises(ValueError):m.child_env({**self.env,key:phase},self.fixture,self.uid,"fixture-user",m.BASE_PATH)
+        for bad in ("","both","metadata;anything"):
+            with self.assertRaises(ValueError):m.child_env({**env,key:bad},self.fixture,self.uid,"fixture-user",m.BASE_PATH)
+        for name in ("e2e-native-linux-frozen.sh","e2e-native-forge-gui-display.sh","e2e-native-forge-gui.mjs"):
+            self.assertIn(key,(HERE/name).read_text())
+
     def test_review_default_account_dispatch_scope_crosses_only_exact_scrub_boundary(self):
         env={**self.env,"GE_NATIVE_SCENARIO":"forge-gui-review-default-account","GITHUB_REF":"refs/heads/test/e2e-native-functional-frozen","GITHUB_EVENT_NAME":"workflow_dispatch"}
         cleaned=m.child_env(env,self.fixture,self.uid,"fixture-user",m.BASE_PATH)

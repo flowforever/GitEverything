@@ -12,6 +12,16 @@ const DRAFT='Native private MR handoff draft';
 const DOCK='button[aria-label="Move to Main Window"]';
 const CLOSE_CONFIRM='//*[@role="dialog" or @role="alertdialog"]//button[normalize-space(.)="Close window"]';
 const WATCH_MR='[data-my-work-url="https://gitlab.e2e.test/team/project/-/merge_requests/4"]';
+// Frozen MyWorkScreen renders the selected queue as an explicitly named
+// section. The Watch button is Add Watch in this already selected queue;
+// reopening must activate the existing row, never open an add dialog.
+export function existingWatchedMr(doc,selector){
+ const visible=n=>n.getClientRects().length>0&&!n.closest('[hidden],[inert],[aria-hidden=true]');
+ const home=[...doc.querySelectorAll('[data-work-tab="home"][aria-selected="true"]')].filter(visible);
+ const sections=[...doc.querySelectorAll('section[data-watched-work="true"][aria-label="Watched merge requests"]')].filter(visible);
+ const rows=[...doc.querySelectorAll(selector)].filter(visible);
+ return doc.hasFocus()&&home.length===1&&sections.length===1&&rows.length===1&&sections[0].contains(rows[0])&&rows[0].matches('button[role=option]')&&!rows[0].disabled&&rows[0].getAttribute('aria-disabled')!=='true'&&rows[0].getAttribute('aria-busy')!=='true';
+}
 const NODE_UUID='[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}';
 const CLOSED_DURING_CLICK=new RegExp('^Native WebDriver failed: /session/'+NODE_UUID+'/element/node-'+NODE_UUID+'/click \{"error":"no such window","message":""\}$');
 export function expectedCloseClosureError(error){
@@ -201,8 +211,11 @@ export async function runNativeMrDetach({api,dom,click,typeText,until,screenshot
      await until(async()=>await api('GET','/window')===main&&await visibleMr()===0,'closed MR not automatically reopened');
      proof.push({stage:'affirmative-close',closeResponse,exactRetired:true,notAutoReopened:true});recordCloseObservation(proof);
      await click('css selector','[data-work-tab="home"]');
-     await click('xpath','//button[normalize-space(.)="Watch MR"]');
-     await until(()=>dom('return [...document.querySelectorAll(arguments[0])].filter(n=>n.getClientRects().length>0).length===1;',[WATCH_MR]),'existing exact Watch row');
+     const existing=()=>dom('return ('+existingWatchedMr.toString()+')(document,arguments[0]);',[WATCH_MR]);
+     await until(existing,'existing exact row in selected Watched queue');
+     assert.deepEqual(foreground(),mainWindow);
+     assert.equal(await api('GET','/window'),main);
+     assert.ok(await existing(),'existing exact focused Watch row changed before click');
      await click('css selector',WATCH_MR);
      await until(async()=>await visibleMr()===1&&await api('GET','/window')===main,'explicit reopen one exact MR tab');
      await until(async()=>{const q=await surface();return q.focused&&q.title&&q.branch&&q.tabSelected;},'exact reopened MR metadata');

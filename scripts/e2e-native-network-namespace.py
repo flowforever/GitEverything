@@ -243,6 +243,10 @@ def child_env(env,fixture,uid,name,extra_paths):
         require(env["GE_NATIVE_SCENARIO"]=="forge-gui-clipboard" and bracket=="1","invalid clipboard account-bracket flag")
         output["GE_NATIVE_CLIPBOARD_BRACKET_ONLY"]="1"
 
+    security=env.get("GE_NATIVE_SECURITY_PHASE")
+    if security is not None:
+        require(env["GE_NATIVE_SCENARIO"]=="forge-gui-security-clipboard" and security in ("metadata","account"),"invalid exact security phase")
+        output["GE_NATIVE_SECURITY_PHASE"]=security
     # This helper deliberately needs no tokens, secret or proxy even if present
     # in the runner environment. Do not log the incoming environment.
     return output

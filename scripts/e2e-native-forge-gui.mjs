@@ -363,13 +363,16 @@ async function main(){
     report.localGitUnchanged=true;report.remoteWrites=false;report.outcome='subchecks-passed';return;
   }
   if(journey==='security-clipboard'){
+    const phase=process.env.GE_NATIVE_SECURITY_PHASE;
+    assert.ok(phase==='metadata'||phase==='account','wrong isolated security phase');
+    report.securityPhase=phase;
     const compareBefore=comparison.snapshot();
     const typeText=async value=>{actualKey('key','--clearmodifiers','ctrl+a');actualKey('type','--clearmodifiers',value);};
     await openNativeMrFromWatch({dom,click,typeText,until,root});
-    report.checks=await runNativeSecurityContent({api,dom,click,guard:exactForeground,until,root,comparison,foreign:repo,controls:fixture.securityContentControls,journal:()=>fixture.journal().slice(start),screenshot,observe:proof=>{(report.securityObservations??=[]).push(proof);}});
+    report.checks=await runNativeSecurityContent({api,dom,click,guard:exactForeground,until,root,comparison,foreign:repo,controls:fixture.securityContentControls,journal:()=>fixture.journal().slice(start),screenshot,phase,observe:proof=>{(report.securityObservations??=[]).push(proof);}});
     report.appRequests=fixture.journal().slice(start);report.cliProcessTraces=traces.filter(r=>r.processes.length>0);
     assert.ok(report.cliProcessTraces.some(r=>r.host===GL&&r.method==='GET'&&r.path==='/api/v4/projects/team%2Fproject/merge_requests/4/changes'),'missing genuine app-owned native MR metadata');
-    for(const account of ['fixture-user','fixture-next'])for(const endpoint of ['/api/v4/user','/api/v4/projects/team%2Fproject/merge_requests/4/changes'])assert.ok(report.cliProcessTraces.some(r=>r.host===GL&&r.method==='GET'&&r.path===endpoint&&r.account===account),'missing exact app-owned native account request');
+    if(phase==='account')for(const account of ['fixture-user','fixture-next'])for(const endpoint of ['/api/v4/user','/api/v4/projects/team%2Fproject/merge_requests/4/changes'])assert.ok(report.cliProcessTraces.some(r=>r.host===GL&&r.method==='GET'&&r.path===endpoint&&r.account===account),'missing exact app-owned native account request');
     assert.ok(report.appRequests.every(r=>r.method==='GET'||r.method==='POST'&&r.path==='/api/graphql'));
     report.comparisonBefore=compareBefore;report.comparisonAfter=comparison.snapshot();assert.deepEqual(report.comparisonBefore,report.comparisonAfter);
     report.beforeGit=beforeGit;report.afterGit=localSnapshot();assert.deepEqual(report.beforeGit,report.afterGit);

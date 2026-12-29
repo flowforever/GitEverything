@@ -76,9 +76,10 @@ class Policy(unittest.TestCase):
             historical_title="name: NON-ADMISSION frozen native WebDriver functional E2E pilot"
             candidate_title="name: NON-ADMISSION frozen Linux MR session handoff and snapshot-security candidates"
             close_title="name: NON-ADMISSION frozen Linux affirmative close and hostile metadata-account candidates"
+            reopen_title="name: NON-ADMISSION frozen Linux close reopen and isolated metadata-account gap candidates"
             title=[line for line in workflow.splitlines() if line.startswith("name: ")]
             self.assertEqual(len(title),1)
-            self.assertIn(title[0],(historical_title,candidate_title,close_title))
+            self.assertIn(title[0],(historical_title,candidate_title,close_title,reopen_title))
             if title[0]==candidate_title:
                 # Exact independently scoped two-row workflow, never a generic
                 # alternate title or altered product build/runtime route.
@@ -86,6 +87,8 @@ class Policy(unittest.TestCase):
                     "8f0b32f545fc29fc74e83f1e993d5a20e9d370bdb1f6dc93b31e2d613d2d5838")
             if title[0]==close_title:
                 self.assertEqual(hashlib.sha256(workflow.encode()).hexdigest(),"207af53845120bed82adb873ecb0def6d3b766e2ce919b7155d1b0fccb9c476f")
+            if title[0]==reopen_title:
+                self.assertEqual(hashlib.sha256(workflow.encode()).hexdigest(),"5c4c2c51395505bc0e6a753b9aba86eb671da1224f6f52f9aeabd9710b113117")
             raw=subprocess.check_output(["git","show","b2a6be1cf1b495a7c156af8b8f8893f53fba989b:.github/workflows/e2e-regression.yml"],cwd=repo)
             self.assertEqual(hashlib.sha256(raw).hexdigest(),"eebde9ef60cefa689d2d2aa65dbcf1576f20a50dfac8e950a933b09cf471dc9a")
             workflow=raw.decode("utf-8")

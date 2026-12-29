@@ -3,7 +3,7 @@ import {test} from 'node:test';
 import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
-import {newExactHandle,exactSessionHandoffSurface,exactDetachedSurface,exactNewForeground,exactDetachedCandidate,expectedDockClosureError,expectedCloseClosureError,exactReturnedWindows,observeNativeDockReturn} from './e2e-native-forge-mr-detach.mjs';
+import {existingWatchedMr,newExactHandle,exactSessionHandoffSurface,exactDetachedSurface,exactNewForeground,exactDetachedCandidate,expectedDockClosureError,expectedCloseClosureError,exactReturnedWindows,observeNativeDockReturn} from './e2e-native-forge-mr-detach.mjs';
 test('native MR detach proof requires exact single new handle, no ambiguity',()=>{
  assert.equal(newExactHandle(['main'],['main','detached']),'detached');
  for(const h of [['main'],['other','detached'],['main','detached','foreign'],['main','main']])assert.equal(newExactHandle(['main'],h),null);
@@ -102,4 +102,26 @@ test("affirmative close only accepts exact Close Window click ambiguity, not doc
  const close='//*[@role="dialog" or @role="alertdialog"]//button[normalize-space(.)="Close window"]';
  assert.ok(expectedCloseClosureError(closureError(sourceError,close)));
  for(const bad of [closureError(),closureError(sourceError,close.replace("Close window","Cancel")),closureError(sourceError.replace("/click","/text"),close),closureError(sourceError.replace("no such window","unknown error"),close)])assert.equal(expectedCloseClosureError(bad),false);
+});
+
+
+test('affirmative reopen targets only the visible existing row in exact selected Watched queue',()=>{
+ const selector='[data-my-work-url="https://gitlab.e2e.test/team/project/-/merge_requests/4"]';
+ const node=(opts={})=>({getClientRects:()=>opts.hidden?[]:[{}],closest:()=>opts.inert?{}:null,matches:x=>x==='button[role=option]'&&opts.role!==false,disabled:opts.disabled===true,getAttribute:x=>opts[x]??null});
+ const fixture=({row=node(),rows,focused=true,homes=[node()],sections,contains=true}={})=>{
+  const section={...node(),contains:r=>contains&&r===row};
+  return {hasFocus:()=>focused,querySelectorAll:s=>s===selector?(rows??[row]):s==='[data-work-tab="home"][aria-selected="true"]'?homes:s==='section[data-watched-work="true"][aria-label="Watched merge requests"]'?(sections??[section]):[]};
+ };
+ assert.equal(existingWatchedMr(fixture(),selector),true);
+ for(const options of [{focused:false},{homes:[]},{sections:[]},{rows:[]},{rows:[node(),node()]},{contains:false},{row:node({hidden:true})},{row:node({inert:true})},{row:node({role:false})},{row:node({disabled:true})},{row:node({'aria-disabled':'true'})},{row:node({'aria-busy':'true'})}])assert.equal(existingWatchedMr(fixture(options),selector),false);
+});
+
+test('source-shaped Watched section with exact option rejects an unrelated row or hidden selection',async()=>{
+ const {JSDOM}=await import('jsdom');const d=new JSDOM('<body><button data-work-tab="home" aria-selected="true">My works</button><section data-watched-work="true" aria-label="Watched merge requests"><button role="option" aria-busy="false" data-my-work-url="https://gitlab.e2e.test/team/project/-/merge_requests/4">Synthetic change 4</button></section></body>').window.document;
+ d.hasFocus=()=>true;for(const n of d.querySelectorAll('*'))n.getClientRects=()=>[{}];
+ const q='[data-my-work-url="https://gitlab.e2e.test/team/project/-/merge_requests/4"]',row=d.querySelector(q),section=row.parentElement;
+ assert.equal(existingWatchedMr(d,q),true);section.removeAttribute('data-watched-work');assert.equal(existingWatchedMr(d,q),false);section.setAttribute('data-watched-work','true');
+ row.setAttribute('aria-busy','true');assert.equal(existingWatchedMr(d,q),false);row.setAttribute('aria-busy','false');section.setAttribute('hidden','');assert.equal(existingWatchedMr(d,q),false);section.removeAttribute('hidden');
+ const duplicate=row.cloneNode(true);duplicate.getClientRects=()=>[{}];d.body.append(duplicate);assert.equal(existingWatchedMr(d,q),false);duplicate.remove();
+ d.body.append(row);assert.equal(existingWatchedMr(d,q),false);
 });
