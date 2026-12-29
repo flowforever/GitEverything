@@ -51,8 +51,8 @@ LOCK_PROOF = {
 ID = "io.github.flowforever.giteverything.refactor-preview-v5"
 NAME = "GitEverything Refactor Preview V5"
 BIN = "giteverything-refactor-preview-v5"
-REF = "refs/heads/experiment/plugin-refactor-worker-candidate-linux-recovery"
-WORKER_REF = "refs/heads/experiment/plugin-refactor-worker-candidate-linux-recovery"
+REF = "refs/heads/experiment/plugin-refactor-worker-candidate-linux-layout-recovery"
+WORKER_REF = "refs/heads/experiment/plugin-refactor-worker-candidate-linux-layout-recovery"
 WORKER_WORKFLOW = ".github/workflows/push-preview.yml"
 ABI, REQ, RESP = "1.0.0", "GEWASM1Q", "GEWASM1R"
 TARGETS = {
@@ -325,9 +325,23 @@ def stage():
     write_new(payload/"worker-manifest.json", canonical(expected))
     write_new(output/"normal-runtime-tree.txt", (graph+"\n").encode())
     if linux_static is not None:
-        linux_static["checks"]=[static.held(staged,output/"static-elf-inspector",arch,page,ROOT,dict(os.environ)) for page in (4096,16384,65536)]
-        linux_static["stagedChecks"]=list(linux_static["checks"])
-        require(all(x["bytes"]==copied_bytes and x["sha256"]==copied_sha for x in linux_static["checks"]),"staged static Worker differs")
+        import preview_worker_linker_layout as layout
+        checks=[];failure=None;structure=None
+        try:
+            structure=layout.read_structure(staged.read_bytes(),arch)
+            require(structure["relroVaddr"]%65536==structure["relroEnd"]%65536==0,"Worker RELRO must cover full 64K pages")
+            for page in (4096,16384,65536):
+                check=static.held(staged,output/"static-elf-inspector",arch,page,ROOT,dict(os.environ))
+                require(not layout.overlap(structure,page),"independent Worker page alias")
+                checks.append(check)
+            require(all(x["bytes"]==copied_bytes and x["sha256"]==copied_sha for x in checks),"staged static Worker differs")
+        except Exception as error:
+            failure={"category":type(error).__name__,"exit":error.returncode if isinstance(error,subprocess.CalledProcessError) else None}
+            raise
+        finally:
+            write_new(output/"worker-layout-attempt.json",canonical({"sourceSha":source,"sourceTree":tree,"runId":int(os.environ["GITHUB_RUN_ID"]),"runAttempt":1,"workerTarget":build_target,"workerLockSha256":LOCK,"workerBytes":copied_bytes,"workerBinarySha256":copied_sha,"linuxStaticImage":dict(linux_static,strictStaticElfLayout=failure is None and len(checks)==3),"checks":checks,"structure":structure,"failure":failure,"deliverable":False,"productionAuthority":False}))
+        linux_static["checks"]=checks
+        linux_static["stagedChecks"]=list(checks)
     write_new(output/"unsigned-stage-evidence.json", canonical({
         "schemaVersion": 1, "scope": "untrusted-preview-worker-stage-only",
         "sourceSha": source, "sourceTree": tree, "runId": int(os.environ["GITHUB_RUN_ID"]),

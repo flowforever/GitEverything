@@ -15,6 +15,7 @@ MAX=256*1024*1024
 # page sizes; the actual existing app parser remains the acceptance gate.
 FLAGS=("-C","target-feature=+crt-static","-C","relocation-model=static","-C","linker=/usr/bin/musl-gcc",
        "-C","link-arg=-static","-C","link-arg=-no-pie","-C","link-arg=-Wl,-z,separate-code",
+       "-C","link-arg=-Wl,-z,relro","-C","link-arg=-Wl,-z,now","-C","link-arg=-Wl,-z,noexecstack",
        "-C","link-arg=-Wl,-z,max-page-size=65536","-C","link-arg=-Wl,-z,common-page-size=65536")
 def need(ok,msg):
     if not ok: raise ValueError(msg)
@@ -83,11 +84,14 @@ def build(root,output,arch):
     graph=run(["cargo","+1.98.0","tree","--locked","--manifest-path","plugin-host/Cargo.toml","--target",target,"--edges","normal"],root,env)
     need("wasmtime v52.0.1" in graph and "wasmtime-wasi" not in graph,"unexpected runtime graph")
     cc_key="CC_"+target.replace("-","_");ar_key="AR_"+target.replace("-","_")
-    fixed_env={"CARGO_ENCODED_RUSTFLAGS":"\x1f".join(FLAGS),cc_key:"/usr/bin/musl-gcc",ar_key:"/usr/bin/ar"}
+    shim=compile_inspector(root,output,env)
+    import preview_worker_linker_layout as layout
+    script,layout_proof=layout.preflight(root,output,arch,env,shim,rust,package_report)
+    flags=FLAGS+("-C","link-arg=-Wl,-T,"+str(script))
+    fixed_env={"CARGO_ENCODED_RUSTFLAGS":"\x1f".join(flags),cc_key:"/usr/bin/musl-gcc",ar_key:"/usr/bin/ar"}
     cargo_env=dict(env,**fixed_env)
     argv=["cargo","+1.98.0","build","--locked","--release","--manifest-path","plugin-host/Cargo.toml","--target",target,"--target-dir",str(output/"cargo-target"),"--bin","ge-plugin-host","--jobs","2"]
     # Qualify the tiny unchanged-parser adapter before the expensive Worker build.
-    shim=compile_inspector(root,output,env)
     run(argv,root,cargo_env)
     exe=output/"cargo-target"/target/"release/ge-plugin-host"
     # Cargo can give the exact output its standard second hardlink. The
@@ -96,5 +100,5 @@ def build(root,output,arch):
     return exe,rust,graph,{"schemaVersion":1,"host":host,"target":target,"parserSha256":PARSER_SHA,
         "shimSha256":sha(root/SHIM),"inspectorBinarySha256":sha(shim),"rustcSha256":sha(rustc),"muslStdSha256":sha(libs[0]),"systemToolSha256":tools,"compilerEnvironment":fixed_env,
         "linkerSha256":sha(real),"linkerVersion":linker_report,"linkerPackageVersions":package_report,
-        "argv":[("<owned-stage-target>" if x==str(output/"cargo-target") else x) for x in argv],"rustflags":list(FLAGS),
+        "argv":[("<owned-stage-target>" if x==str(output/"cargo-target") else x) for x in argv],"rustflags":list(flags),"linkerLayout":layout_proof,
         "strictStaticElfLayout":True,"executionAuthorized":False,"deploymentAuthenticated":False}

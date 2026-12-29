@@ -22,7 +22,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   source-gate:
-    if: github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/experiment/plugin-refactor-worker-candidate-linux-recovery' && inputs.candidate_only == true && github.sha == inputs.expected_source && github.run_attempt == 1
+    if: github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/experiment/plugin-refactor-worker-candidate-linux-layout-recovery' && inputs.candidate_only == true && github.sha == inputs.expected_source && github.run_attempt == 1
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -38,7 +38,7 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-          fetch-depth: 4
+          fetch-depth: 5
       - run: python3 -B .github/scripts/refactor-preview-v5-gate.test.py
       - id: gate
         name: Exact source CI actual successful jobs and product parent
@@ -56,7 +56,7 @@ jobs:
           if-no-files-found: error
   candidate:
     needs: [source-gate]
-    if: github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/experiment/plugin-refactor-worker-candidate-linux-recovery' && inputs.candidate_only == true && github.sha == inputs.expected_source && github.run_attempt == 1 && needs.source-gate.outputs.source_gate == 'partial-linux-macos-52462601834'
+    if: github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/experiment/plugin-refactor-worker-candidate-linux-layout-recovery' && inputs.candidate_only == true && github.sha == inputs.expected_source && github.run_attempt == 1 && needs.source-gate.outputs.source_gate == 'partial-linux-macos-52462601834'
     name: Partial Linux-only recovery unsigned isolated Worker Preview V5 (${{ matrix.target }})
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 120
@@ -89,7 +89,7 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-          fetch-depth: 4
+          fetch-depth: 5
       - name: Exact immutable source and scope
         shell: bash
         run: |
@@ -164,12 +164,14 @@ jobs:
             ${{ runner.temp }}/unsigned-preview-worker-inclusion-evidence.json
             ${{ runner.temp }}/ge-preview-worker-stage-${{ matrix.platform }}-${{ matrix.arch }}/unsigned-stage-evidence.json
             ${{ runner.temp }}/ge-preview-worker-stage-${{ matrix.platform }}-${{ matrix.arch }}/normal-runtime-tree.txt
+            ${{ runner.temp }}/ge-preview-worker-stage-${{ matrix.platform }}-${{ matrix.arch }}/worker-layout.ld
+            ${{ runner.temp }}/ge-preview-worker-stage-${{ matrix.platform }}-${{ matrix.arch }}/worker-layout-attempt.json
             ${{ runner.temp }}/ge-preview-worker-stage-${{ matrix.platform }}-${{ matrix.arch }}/candidate-resources/**
           if-no-files-found: error
           retention-days: 14
       - id: quarantine
-        name: Preserve completed Worker and candidate bytes for independent failure inspection only
-        if: ${{ failure() && steps.worker_stage.outcome == 'success' }}
+        name: Preserve bounded Worker/layout and candidate bytes for independent failure inspection only
+        if: ${{ failure() && (steps.worker_stage.outcome == 'success' || steps.worker_stage.outcome == 'failure') }}
         shell: bash
         run: python -B plugin-host/ci/preview_worker_quarantine.py
       - uses: actions/upload-artifact@v7

@@ -41,4 +41,22 @@ class Static(unittest.TestCase):
             with self.assertRaises(ValueError):m.held(f,root/"never", "x86_64",4096,root,{})
             f.write_bytes(bytes(128));a=root/"alias";a.symlink_to(f)
             with self.assertRaises(ValueError):m.held(a,root/"never","x86_64",4096,root,{})
+    def test_exact_script_insertion_and_no_alternative_flags(self):
+        import preview_worker_linker_layout as q
+        default="SECTIONS {\n"+q.SENTINEL+"\n DATA_SEGMENT_RELRO_END\n}\n"
+        padded=q.pad_script(default)
+        self.assertEqual(padded.replace(q.SENTINEL+"\n"+q.PAD,q.SENTINEL),default)
+        for bad in (default.replace(q.SENTINEL,""),default+q.SENTINEL,padded):
+            with self.assertRaises(ValueError):q.pad_script(bad)
+        code=Path(m.__file__).read_text()
+        self.assertLess(code.index("layout.preflight("),code.index("run(argv,root,cargo_env)"))
+        self.assertNotIn("norelro",code)
+        self.assertIn("link-arg=-Wl,-z,relro",m.FLAGS)
+        self.assertIn("link-arg=-Wl,-z,noexecstack",m.FLAGS)
+        self.assertIn("link-arg=-Wl,-z,now",m.FLAGS)
+    def test_foreign_toolchain_before_any_inert_or_worker_compilation(self):
+        import preview_worker_linker_layout as q
+        with patch.object(q,"run") as runner,self.assertRaises(ValueError):
+            q.preflight(None,None,"x86_64",{},None,"foreign", "")
+        runner.assert_not_called()
 if __name__=="__main__":unittest.main()

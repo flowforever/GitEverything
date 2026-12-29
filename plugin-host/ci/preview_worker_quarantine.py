@@ -49,6 +49,18 @@ def preserve():
     config_path=temp/"gitdesktop-preview.json";meta_path=temp/"gitdesktop-preview-build.json"
     config=stage.exact_json(config_path);meta=stage.exact_json(meta_path)
     identity=stage.app_identity(stage.ROOT,config,meta,source,tree,platform,arch,stage.file_sha(config_path))
+    attempt=stage.exact_json(output/"worker-layout-attempt.json")
+    stage.require(attempt["sourceSha"]==source and attempt["sourceTree"]==tree and attempt["runId"]==int(os.environ["GITHUB_RUN_ID"]) and attempt["runAttempt"]==1 and attempt["workerTarget"]==arch+"-unknown-linux-musl" and attempt["workerLockSha256"]==stage.LOCK and attempt["deliverable"] is False and attempt["productionAuthority"] is False,"foreign layout attempt")
+    if attempt["failure"] is not None:
+        stage.require(not (output/"unsigned-stage-evidence.json").exists() and attempt["linuxStaticImage"]["strictStaticElfLayout"] is False and not package_path(stage.ROOT,arch,config["version"]),"failed layout cannot be completed or packaged")
+        root=temp/"v5-linux-quarantine";root.mkdir(mode=0o700)
+        worker=payload/"workers"/stage.fixed_name(platform,arch);files={}
+        for src,name,limit in ((worker,worker.name,stage.MAX),(output/"worker-layout-attempt.json","worker-layout-attempt.json",MAX_METADATA),(output/"worker-layout.ld","worker-layout.ld",65536),(output/"normal-runtime-tree.txt","normal-runtime-tree.txt",MAX_METADATA)):
+            files[name]=copy_owned(src,root/name,limit)
+        stage.require(files[worker.name]["sha256"]==attempt["workerBinarySha256"] and files[worker.name]["bytes"]==attempt["workerBytes"] and files["worker-layout.ld"]["sha256"]==attempt["linuxStaticImage"]["linkerLayout"]["paddedScriptSha256"],"partial Worker proof mismatch")
+        stage.require(stage.scope()[:2]==(source,tree),"quarantine source changed")
+        stage.write_new(root/"QUARANTINE.json",stage.canonical({"schemaVersion":1,"scope":"failed-static-layout-quarantine-not-deliverable","sourceSha":source,"sourceTree":tree,"target":stage.TARGETS[(platform,arch)],"workerTarget":attempt["workerTarget"],"workerLockSha256":stage.LOCK,"runId":attempt["runId"],"runAttempt":1,"stageCompleted":False,"packageState":"no-installer-output","installer":None,"files":files,"deliverable":False,"packageAdmission":False,"installed":False,"workerExecuted":False,"applicationLaunched":False,"productionAuthority":False}))
+        return
     proof=resources.verify_stage(output,identity,platform,arch)["proof"]
     stage.require(proof["runId"]==int(os.environ["GITHUB_RUN_ID"]) and proof["runAttempt"]==1 and proof["nativeTarget"]==arch+"-unknown-linux-musl" and proof["linuxStaticImage"]["strictStaticElfLayout"] is True,"quarantine stage proof is not exact completed static Worker")
     root=temp/"v5-linux-quarantine";root.mkdir(mode=0o700)

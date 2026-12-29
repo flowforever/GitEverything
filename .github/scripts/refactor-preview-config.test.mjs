@@ -59,7 +59,7 @@ test("preview automatic startup/listing housekeeping cannot mutate shared worktr
   assert.match(read(".github/workflows/push-preview.yml"),/candidate_only == true/);
 });
 test("Worker Preview manual branch exact source, no stable or generic fallback",()=>{
-  const ref="refs/heads/experiment/plugin-refactor-worker-candidate-linux-recovery";
+  const ref="refs/heads/experiment/plugin-refactor-worker-candidate-linux-layout-recovery";
   const expected={...good,GITHUB_REF:ref,GITHUB_WORKFLOW_REF:"flowforever/GitEverything/.github/workflows/push-preview.yml@"+ref,GE_PREVIEW_WORKER_CANDIDATE:"1",GE_EXPECTED_SOURCE_SHA:sha,GE_EXPECTED_SOURCE_TREE:"c".repeat(40)};
   assert.doesNotThrow(()=>assertScope(expected));
   for(const patch of [{GE_PREVIEW_WORKER_CANDIDATE:"0"},{GE_EXPECTED_SOURCE_SHA:"b".repeat(40)},{GE_EXPECTED_SOURCE_TREE:"foreign"},{GITHUB_REF:"refs/heads/experiment/plugin-refactor-preview"},{GITHUB_WORKFLOW_REF:"flowforever/GitEverything/.github/workflows/refactor-worker-preview-candidate.yml@"+ref},{GITHUB_EVENT_NAME:"push"},{TAURI_SIGNING_PRIVATE_KEY:"fixture"}])assert.throws(()=>assertScope({...expected,...patch}));

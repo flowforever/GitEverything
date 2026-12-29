@@ -24,6 +24,13 @@ class Quarantine(unittest.TestCase):
             with self.assertRaises(ValueError):m.package_path(root,"x86_64","3.1.2")
     def test_only_failure_after_stage_and_explicit_nonadmission(self):
         root=Path(__file__).resolve().parents[2];w=(root/".github/workflows/push-preview.yml").read_text();s=Path(m.__file__).read_text()
-        self.assertIn("failure() && steps.worker_stage.outcome == 'success'",w);self.assertIn("QUARANTINED-NOT-DELIVERABLE",w)
+        self.assertIn("failure() && (steps.worker_stage.outcome == 'success' || steps.worker_stage.outcome == 'failure')",w);self.assertIn("QUARANTINED-NOT-DELIVERABLE",w)
         for flag in ('"deliverable":False','"packageAdmission":False','"workerExecuted":False','"applicationLaunched":False','"productionAuthority":False'):self.assertIn(flag,s)
+    def test_failed_layout_cannot_be_admitted_or_package(self):
+        s=Path(m.__file__).read_text()
+        self.assertIn('not (output/"unsigned-stage-evidence.json").exists()',s)
+        self.assertIn('attempt["linuxStaticImage"]["strictStaticElfLayout"] is False',s)
+        self.assertIn('not package_path(stage.ROOT,arch,config["version"])',s)
+        self.assertIn('"stageCompleted":False',s)
+        self.assertIn('files["worker-layout.ld"]["sha256"]==attempt["linuxStaticImage"]["linkerLayout"]["paddedScriptSha256"]',s)
 if __name__=="__main__":unittest.main()

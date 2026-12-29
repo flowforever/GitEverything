@@ -4,7 +4,7 @@ import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-export const WORKER_REF = "refs/heads/experiment/plugin-refactor-worker-candidate-linux-recovery";
+export const WORKER_REF = "refs/heads/experiment/plugin-refactor-worker-candidate-linux-layout-recovery";
 export const WORKER_WORKFLOW = ".github/workflows/push-preview.yml";
 export const REF = WORKER_REF;
 export const NAME = "GitEverything Refactor Preview V5";

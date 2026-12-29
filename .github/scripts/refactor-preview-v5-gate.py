@@ -5,7 +5,10 @@ import hashlib, io, json, os, pathlib, re, subprocess, sys, urllib.request, zipf
 ROOT=pathlib.Path(__file__).resolve().parents[2]
 REPO="flowforever/GitEverything"
 ORIGINAL_PARTIAL_REF="refs/heads/experiment/plugin-refactor-worker-candidate-linux-macos"
-REF="refs/heads/experiment/plugin-refactor-worker-candidate-linux-recovery"
+NEW_PARENT="00ebce926908002709c1f24b6b38d7e4924ac0d3"
+NEW_PARENT_TREE="11d5d6f972422519b225cee4a256d69048c9d0f8"
+OLD_LINUX_REF="refs/heads/experiment/plugin-refactor-worker-candidate-linux-recovery"
+REF="refs/heads/experiment/plugin-refactor-worker-candidate-linux-layout-recovery"
 FAILED_LINUX_SOURCE="f1717812f69866f3964af6295fad5903d070853b"
 FAILED_LINUX_TREE="fe0ea0cd1d9187ae893c6fbca8170d18b9d84bab"
 FAILED_LINUX_RUN=52471913220
@@ -44,6 +47,14 @@ FILES={
  "plugin-host/ci/preview_worker_resources.py","plugin-host/ci/preview_worker_resources.test.py","plugin-host/ci/preview_worker_linux_static.py","plugin-host/ci/preview_worker_linux_static.test.py","plugin-host/ci/preview_worker_static_elf.rs","plugin-host/ci/preview_worker_quarantine.py","plugin-host/ci/preview_worker_quarantine.test.py","plugin-host/ci/preview_worker_v5_deb.py","plugin-host/ci/preview_worker_v5_deb.test.py",
  "src-tauri/src/app_identity.rs","src-tauri/src/lib.rs","src-tauri/build.rs","src/lib/app-display-name.ts",
 }
+LAYOUT_FILES={WORKFLOW,".github/scripts/refactor-preview-v5-gate.py",".github/scripts/refactor-preview-v5-gate.test.py",".github/scripts/refactor-preview-config.mjs",".github/scripts/refactor-preview-config.test.mjs","plugin-host/ci/preview_worker_package.py","plugin-host/ci/preview_worker_resources.py","plugin-host/ci/preview_worker_linux_static.py","plugin-host/ci/preview_worker_linux_static.test.py","plugin-host/ci/preview_worker_linker_layout.py","plugin-host/ci/preview_worker_quarantine.py","plugin-host/ci/preview_worker_quarantine.test.py"}
+FILES.add("plugin-host/ci/preview_worker_linker_layout.py")
+LAST_SCOPE={"artifact":18126426964,"name":"V5-linux-macos-partial-source-gate-52478305098","size":1252,"sha256":"b6547d0b5823cb7a9b02a8aeaee13b8996359b57d0b2452210de68f6e2033f90","members":1,"run":52478305098,"source":NEW_PARENT}
+LAYOUT_SOURCE="bf5d4b639a4d591a64d27e66508b3605482dddd3"
+LAYOUT_TREE="3f19e07917c137472aee26d3bab2a01888ca404b"
+LAYOUT_BRANCH="test/plugin-preview-v5-linker-layout-qualification"
+LAYOUT_RUN=52481959781
+LAYOUT={"x86_64":{"artifact":18128425988,"size":21921,"sha256":"06573ec068fd65789941f4ee14572a88017919f07aeb7db4becf9def1ae17a3f","job":162358528420},"aarch64":{"artifact":18127008707,"size":22422,"sha256":"a3649b9a351412a194556e8a1cb78f325b4189b024153a4016f423bae398463f","job":162358528990}}
 def need(v,msg):
  if not v: raise ValueError(msg)
 def git(*args):
@@ -183,12 +194,61 @@ def verify_linux_failed_no_package(request,receipt,download=archive):
  with open_proof(download(FAILED_LINUX_SCOPE),FAILED_LINUX_SCOPE) as z:
   need(z.namelist()==["refactor-preview-v5-composite-source.json"] and json.loads(z.read(z.namelist()[0]))==receipt,"earlier corrected source gate receipt differs")
  return {"run":FAILED_LINUX_RUN,"source":FAILED_LINUX_SOURCE,"tree":FAILED_LINUX_TREE,"jobs":sorted(FAILED_LINUX_JOBS),"sourceGateArtifact":FAILED_LINUX_SCOPE["artifact"],"sourceGateSha256":FAILED_LINUX_SCOPE["sha256"],"workerStageFailedAfterCargo":True,"workerArtifactsReusable":False,"applicationPackageBuilds":0,"linuxPackageOutputs":0,"otherPlatformsRetained":True}
+
+def verify_last_attempt(request,receipt,download=archive):
+ verify_commit(request,NEW_PARENT,NEW_PARENT_TREE,FAILED_LINUX_SOURCE)
+ run=request("/actions/runs/52478305098")
+ need(run.get("id")==52478305098 and run.get("repository",{}).get("id")==run.get("head_repository",{}).get("id")==1460836179 and run.get("event")=="workflow_dispatch" and run.get("head_branch")==OLD_LINUX_REF.removeprefix("refs/heads/") and run.get("head_sha")==NEW_PARENT and run.get("path")==WORKFLOW and run.get("run_attempt")==1 and run.get("status")=="completed" and run.get("conclusion")=="failure","last exact Linux attempt not terminal")
+ verify_job(request("/actions/jobs/162346353503"),52478305098,NEW_PARENT,"source-gate",162346353503)
+ for jid,target in ((162346578016,"x86_64-unknown-linux-gnu"),(162346578148,"aarch64-unknown-linux-gnu")):
+  j=request(f"/actions/jobs/{jid}");steps=j.get("steps",[]);by={x.get("name"):x for x in steps}
+  need(j.get("id")==jid and j.get("name")=="Partial Linux-only recovery unsigned isolated Worker Preview V5 ("+target+")" and j.get("run_id")==52478305098 and j.get("head_sha")==NEW_PARENT and j.get("status")=="completed" and j.get("conclusion")=="failure" and len(by)==len(steps) and by.get("Build locked standalone Worker exactly once (never execute)",{}).get("conclusion")=="failure" and all(by.get(n,{}).get("status")=="completed" and by.get(n,{}).get("conclusion")=="skipped" for n in ("Build isolated thin candidate installer exactly once","Native package inspection / exact held resource bytes")),"last Linux may have packaged")
+ artifacts=request("/actions/runs/52478305098/artifacts?per_page=100")
+ need(artifacts.get("total_count")==1 and [x.get("id") for x in artifacts.get("artifacts",[])]==[LAST_SCOPE["artifact"]],"last attempt retained unexpected output")
+ verify_artifact(request,LAST_SCOPE)
+ with open_proof(download(LAST_SCOPE),LAST_SCOPE) as z:
+  need(z.namelist()==["refactor-preview-v5-composite-source.json"] and json.loads(z.read(z.namelist()[0]))==receipt,"last source gate receipt differs")
+ return {"run":52478305098,"source":NEW_PARENT,"tree":NEW_PARENT_TREE,"workerArtifactsReusable":False,"applicationPackageBuilds":0,"linuxPackageOutputs":0,"sourceGateArtifact":LAST_SCOPE["artifact"],"sourceGateSha256":LAST_SCOPE["sha256"]}
+
+def verify_layout_raw(raw,p,arch):
+ sys.path.insert(0,str(ROOT/"plugin-host/ci"))
+ import preview_worker_linker_layout as layout
+ need(len(raw)==p["size"] and digest(raw)==p["sha256"],"wrong qualification raw")
+ with zipfile.ZipFile(io.BytesIO(raw)) as z:
+  expected={"default.ld","padded.ld","inert-layout-proof.json"}|{f"{kind}-{i}.elf" for kind in ("default","padded") for i in range(3)}
+  need(set(z.namelist())==expected and len(z.namelist())==9 and sum(x.file_size for x in z.infolist())<=64*1024*1024 and z.testzip() is None,"wrong inert archive roster")
+  d=json.loads(z.read("inert-layout-proof.json"));pins=layout.QUALIFIED[arch]
+  need(d["sourceSha"]==LAYOUT_SOURCE and d["sourceTree"]==LAYOUT_TREE and d["parent"]==NEW_PARENT and d["parentTree"]==NEW_PARENT_TREE and d["arch"]==arch and d["parserSha256"]==layout.parser.PARSER_SHA and all(d[k]==v for k,v in pins.items()) and d["qualificationOnly"] is True and all(d[k] is False for k in ("workerBuild","appBuild","packageBuild","targetExecuted","productionAuthority")),"wrong exact qualification scope")
+  default=z.read("default.ld");padded=z.read("padded.ld")
+  need(digest(default)==pins["defaultScriptSha256"] and digest(padded)==pins["paddedScriptSha256"] and layout.pad_script(default.decode()).encode()==padded,"qualification script differs")
+  need(len(d["fixtures"])==3,"missing exact inert fixtures")
+  for i,row in enumerate(d["fixtures"]):
+   need(row["variant"]==list(layout.VARIANTS[i]),"wrong variant")
+   for kind in ("default","padded"):
+    b=z.read(f"{kind}-{i}.elf");claim=row[kind];structure=layout.read_structure(b,arch)
+    need(claim["bytes"]==len(b) and claim["sha256"]==digest(b) and claim["layout"]==structure,"inert actual ELF differs")
+    for page,reported in zip(layout.PAGES,claim["pages"],strict=True):
+     problems=layout.overlap(structure,page)
+     need(reported=={"page":page,"acceptedByUnchangedRustParser":not problems,"problems":problems} and (kind!="padded" or not problems),"inert parser proof differs")
+    if kind=="padded":need(structure["relroVaddr"]%65536==structure["relroEnd"]%65536==0,"inert RELRO lost")
+  need(any([x["acceptedByUnchangedRustParser"] for x in row["default"]["pages"]]==[True,True,False] for row in d["fixtures"]),"missing failure reproduction")
+ return {"arch":arch,"artifact":p["artifact"],"sha256":p["sha256"],"defaultScriptSha256":pins["defaultScriptSha256"],"paddedScriptSha256":pins["paddedScriptSha256"],"inertQualificationOnly":True}
+def verify_layout(request,download=archive):
+ verify_commit(request,LAYOUT_SOURCE,LAYOUT_TREE,NEW_PARENT)
+ verify_run(request,LAYOUT_RUN,LAYOUT_SOURCE,LAYOUT_BRANCH,True)
+ result=[]
+ for arch,p in LAYOUT.items():
+  p=dict(p,name=f"NON-ADMISSION-v5-inert-layout-{arch}-{LAYOUT_SOURCE}",run=LAYOUT_RUN,source=LAYOUT_SOURCE)
+  verify_job(request(f"/actions/jobs/{p['job']}"),LAYOUT_RUN,LAYOUT_SOURCE,f"Inert GNU ELF layout and unchanged parser ({arch})",p["job"])
+  verify_artifact(request,p);result.append(verify_layout_raw(download(p),p,arch))
+ return {"run":LAYOUT_RUN,"source":LAYOUT_SOURCE,"tree":LAYOUT_TREE,"qualified":result,"workerBuilds":0}
+
 def verify_local(env):
  need(env.get("GITHUB_ACTIONS")=="true" and env.get("RUNNER_ENVIRONMENT")=="github-hosted" and env.get("GITHUB_REPOSITORY")==REPO and env.get("GITHUB_REPOSITORY_ID")=="1460836179" and env.get("GITHUB_EVENT_NAME")=="workflow_dispatch" and env.get("GITHUB_REF")==REF and env.get("GITHUB_WORKFLOW_REF")==REPO+"/"+WORKFLOW+"@"+REF and env.get("GITHUB_RUN_ATTEMPT")=="1","wrong isolated hosted workflow")
  head,tree=git("rev-parse","HEAD"),git("rev-parse","HEAD^{tree}")
  need(re.fullmatch("[0-9a-f]{40}",head) and re.fullmatch("[0-9a-f]{40}",tree) and head==env.get("GITHUB_SHA")==env.get("GITHUB_WORKFLOW_SHA")==env.get("GE_EXPECTED_SOURCE_SHA") and tree==env.get("GE_EXPECTED_SOURCE_TREE"),"wrong exact package candidate source/tree")
- need(git("show","-s","--format=%P","HEAD")==FAILED_LINUX_SOURCE and git("rev-parse",FAILED_LINUX_SOURCE+"^{tree}")==FAILED_LINUX_TREE and git("show","-s","--format=%P",FAILED_LINUX_SOURCE)==PREVIOUS and git("rev-parse",PREVIOUS+"^{tree}")==PREVIOUS_TREE and git("show","-s","--format=%P",PREVIOUS)==PRODUCT and git("rev-parse",PRODUCT+"^{tree}")==PRODUCT_TREE,"wrong exact tested product parent")
- need(set(git("diff","--name-only","--no-renames",FAILED_LINUX_SOURCE,head).splitlines())==RETRY_FILES and set(git("diff","--name-only","--no-renames",PRODUCT,head).splitlines())==FILES and not git("status","--porcelain","--untracked-files=all"),"unreviewed package-only change or dirty source")
+ need(git("show","-s","--format=%P","HEAD")==NEW_PARENT and git("rev-parse",NEW_PARENT+"^{tree}")==NEW_PARENT_TREE and git("show","-s","--format=%P",NEW_PARENT)==FAILED_LINUX_SOURCE and git("rev-parse",FAILED_LINUX_SOURCE+"^{tree}")==FAILED_LINUX_TREE and git("show","-s","--format=%P",FAILED_LINUX_SOURCE)==PREVIOUS and git("rev-parse",PREVIOUS+"^{tree}")==PREVIOUS_TREE and git("show","-s","--format=%P",PREVIOUS)==PRODUCT and git("rev-parse",PRODUCT+"^{tree}")==PRODUCT_TREE,"wrong exact tested product parent")
+ need(set(git("diff","--name-only","--no-renames",NEW_PARENT,head).splitlines())==LAYOUT_FILES and set(git("diff","--name-only","--no-renames",PRODUCT,head).splitlines())==FILES and not git("status","--porcelain","--untracked-files=all"),"unreviewed package-only change or dirty source")
  git("diff","--check",PRODUCT,head)
  event=json.loads(pathlib.Path(env["GITHUB_EVENT_PATH"]).read_text())
  need(event.get("repository",{}).get("id")==1460836179 and event.get("repository",{}).get("owner",{}).get("id")==1191872 and event.get("inputs")=={"expected_source":head,"expected_tree":tree,"candidate_only":"true"},"wrong exact candidate-only event")
@@ -215,6 +275,8 @@ def main():
   receipt=verify_ci(api)
   receipt["priorPackageAttempt"]=verify_previous_no_build(api,receipt)
   receipt["priorLinuxAttempt"]=verify_linux_failed_no_package(api,receipt)
+  receipt["lastLinuxAttempt"]=verify_last_attempt(api,receipt)
+  receipt["linkerQualification"]=verify_layout(api)
   with pathlib.Path(os.environ["GITHUB_OUTPUT"]).open("a",encoding="utf-8",newline="\n") as f:f.write("source_gate="+PARTIAL_TOKEN+"\n")
   print(json.dumps(receipt,sort_keys=True))
  else:

@@ -121,4 +121,11 @@ class Checks(unittest.TestCase):
   self.assertIn("needs: [source-gate]",w);self.assertNotIn("universal-apple-darwin",w)
   self.assertEqual(w.count("            target:"),2);self.assertNotIn("runner: windows-",w);self.assertNotIn("runner: macos-",w);self.assertIn("partial-linux-macos-52462601834",w)
   self.assertFalse((m.ROOT/".github/workflows/refactor-worker-preview-candidate.yml").exists())
+ def test_layout_guard_retains_exact_native_arches_and_raw_artifacts(self):
+  self.assertEqual(set(m.LAYOUT),{"x86_64","aarch64"})
+  for arch,p in m.LAYOUT.items():
+   with self.assertRaises(ValueError):m.verify_layout_raw(b"forged",p,arch)
+  w=(m.ROOT/m.WORKFLOW).read_text()
+  self.assertEqual(w.count("            target:"),2)
+  self.assertEqual(w.count("fetch-depth: 5"),2)
 if __name__=="__main__":unittest.main()
