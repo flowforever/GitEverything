@@ -220,32 +220,44 @@ def verify_receipts(out):
     need(copied["bundle"]==str(bundle) and copied["exactExecutableSha256"]==runtime["exeSha256"] and copied["nativeCodeSignVerified"] is True and copied["actualMountReadOnly"] is True and copied["readOnlyAttach"] is True and pkg["asset"]=={"name":name,"bytes":size,"digest":digest} and runtime["sourceAssetSha256"]==digest[7:] and tuple(pkg["producer"][x] for x in ("jobId","artifactId","metadataSize","sha256"))==rp.PRODUCERS["macos"],"wrong exact signed package")
     pull="Pull — 1 commit to pull from origin/main";dialog="Stash your changes and pull?"
     rules={
-      "fetched":("sync-fetch","Fetch","AXButton","Sync actions","AXGroup",None),
-      "pulled":("sync-pull",pull,"AXButton","Sync actions","AXGroup",None),
-      "tools":("sync-tools","Repository tools","AXButton","FixtureRepo","AXGroup",None),
+      "tools":("sync-tools","Repository tools","AXPopUpButton","FixtureRepo","AXGroup",None),
       "pushed":("sync-push","Push","AXMenuItem","Repository tools","AXMenu","tools"),
-      "conflict-fetched":("sync-fetch","Fetch","AXButton","Sync actions","AXGroup",None),
       "dirty-pull":("sync-pull",pull,"AXButton","Sync actions","AXGroup",None),
       "cancelled":("sync-cancel","Cancel","AXButton",dialog,"AXGroup","dirty-pull")}
+    qualification=load("e2e-signed-macos-locator-qualification-scope")
+    first=read("sync-qualification-first.json");second=read("sync-qualification-second.json")
+    need(first==second,"wrong stable Tools census")
+    qualification.verify_census(first,"qual-sync-tools",k,win,tabid)
+    menu_census=read("sync-menu-census-first.json");dialog_census=read("sync-dialog-census-first.json")
+    need(menu_census==read("sync-menu-census-second.json") and dialog_census==read("sync-dialog-census-second.json") and owned(menu_census) and owned(dialog_census),"wrong exact stable popup census")
     history={}
     def control(x,rule):
         op,label,role,ancestor,ancestor_role,previous=rule
         need(x["pid"]==runtime["pid"] and x["window"]==runtime["window"] and x["operation"]==op and x["label"]==label and x["role"]==role and x["ancestorLabel"]==ancestor and x["ancestorRole"]==ancestor_role and x["enabled"] is x["unique"] is x["pressAvailable"] is True and x["actionStatus"]==0 and x["popup"] is (previous is not None) and x["windowBounds"]==frame and mac.contained(frame,x["ancestorBounds"]) and mac.contained(x["ancestorBounds"],x["bounds"]),"wrong exact native control proof")
+        if op=="sync-tools":
+            q=x["qualifiedProjection"]
+            need(q["title"]==q["description"]=="Repository tools" and q["expanded"] is False and q["bannerRole"]=="AXGroup" and q["bannerSubrole"]=="AXLandmarkBanner" and q["groupRole"]=="AXGroup" and mac.contained(x["ancestorBounds"],q["bannerBounds"]) and mac.contained(q["bannerBounds"],q["groupBounds"]) and mac.contained(q["groupBounds"],x["bounds"]),"wrong qualified Tools projection")
         if previous is None:need(tab(x["repoTab"]),"native action not bound selected fixture")
         else:need("repoTab" not in x,"popup not bound through previous selected fixture")
     for phase,rule in rules.items():
         loc=read("sync-"+phase+"-locator.json");act=read("sync-"+phase+"-action.json");sel=read("sync-"+phase+"-selection.json")
         need(owned(loc) and owned(act) and loc["operation"]==act["operation"]==rule[0] and loc["locatorOnly"] is True and act["once"] is True and act["globalInputPosted"] is False and loc["control"]==act["control"],"wrong exact one-shot native control pair")
         control(loc["control"],rule)
+        if phase=="tools":qualification.match_census_action(first,loc["control"],"sync-tools",str(root))
+        if phase=="pushed":qualification.match_popup(menu_census,loc["control"],"qual-sync-menu",k)
+        if phase=="cancelled":qualification.match_popup(dialog_census,loc["control"],"qual-sync-dialog",k)
         previous=rule[-1];need(sel["registered"]==repo and sel["previousPhase"]==previous and tab(sel["selected"]),"wrong exact popup/selection link")
         if previous:need(sel["selected"]==history[previous],"wrong preceding native selected fixture")
         history[phase]=sel["selected"]
     offer=read("sync-dirty-offer.json");need(owned(offer) and offer["locatorOnly"] is True and offer["operation"]=="sync-offer","dirty consent offer absent")
     control(offer["control"],("sync-offer","Stash and reapply","AXButton",dialog,"AXGroup","dirty-pull"))
+    qualification.match_popup(dialog_census,offer["control"],"qual-sync-dialog",k)
     need({p.name for p in out.glob("sync-*-action.json")}=={"sync-"+p+"-action.json" for p in rules}|{"sync-grid-action.json","sync-repositories-action.json"},"unexpected native action roster")
     exit=read("sync-exit.json");need(exit["kernelIdentity"]==k and exit["request"]["kernelIdentity"]==k,"wrong quit lifetime")
     delivery.validate_exit(win,exit["request"],exit["retired"],exit["exitCode"],cleanup_signal_used=False)
     phase_verify("post-exit",states["cancelled"],exit["postExitGit"])
     cleanup=read("sync-cleanup.json")
     need(cleanup=={"fixtureRemoved":True,"profileRemoved":True,"bundleOrInstallRemoved":True,"noFixtureAppRunning":True,"forcedCleanup":False,"realProfileAbsent":True,"signedAssetUnchanged":True,"baselineAdmission":False},"exact cleanup missing")
-    return {"scope":"actual signed native local sync candidate; receipt review required","baselineAdmission":False,"caseAdmitted":False,"criteria":["file-remote-fetch-pull-push-exact-refs","cancel-dirty-protection-no-write"],"nativeActions":7}
+    setup=read("sync-diagnostic-setup.json")
+    need(setup=={"setupOnly":True,"nativeFetchPullRepeated":False,"baselineAdmission":False,"git":states["outgoing"]},"wrong synthetic preseed receipt")
+    return {"scope":"actual signed native missing Push and dirty Cancel only; receipt review required","baselineAdmission":False,"caseAdmitted":False,"criteria":["file-remote-push-exact-refs","cancel-dirty-protection-no-write"],"nativeFetchPullRepeated":False,"nativeActions":4}

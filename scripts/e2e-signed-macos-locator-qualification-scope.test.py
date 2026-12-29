@@ -10,14 +10,14 @@ class Test(unittest.TestCase):
   q.verify_env(env,d,e)
   for lane in ("core-git-local-sync","core-worktree-repo"):
    m={**env,"RUNNER_OS":"macOS","GE_MAC_MATRIX_SCENARIO":lane};q.verify_env(m,d,e)
-   for k,v in (("GE_MAC_MATRIX_SCENARIO","core-git-index-commit"),("RUNNER_OS","Windows"),("GITHUB_RUN_ATTEMPT","2"),("GITHUB_REPOSITORY_OWNER_ID","1"),("GE_MAC_LOCATOR_QUALIFICATION","1"),("GE_MAC_INDEX_ONLY","1")):
+   for k,v in (("GE_MAC_MATRIX_SCENARIO","core-git-index-commit"),("RUNNER_OS","Windows"),("GITHUB_RUN_ATTEMPT","2"),("GITHUB_REPOSITORY_OWNER_ID","1"),("GE_MAC_LOCATOR_CONTINUATION","1"),("GE_MAC_INDEX_ONLY","1")):
     with self.assertRaises(ValueError):q.verify_env({**m,k:v},d,e)
- def test_target_actions_unreachable(self):
+ def test_exact_missing_target_roster(self):
   s=(root/"test/e2e/packaged/signed-macos-normal-quit.swift").read_text()
   a=s[s.index("let matrixOperations:"):s.index("need(matrixCommon.contains")]
-  self.assertIn('"core-git-local-sync":["restart-grid","restart-selected","qual-sync-tools"]',a)
-  self.assertIn('"core-worktree-repo":["wt-manage","qual-worktree-list"]',a)
-  for forbidden in ('"sync-fetch"','"sync-pull"','"sync-tools"','"sync-push"','"sync-cancel"','"wt-open-alpha"','"wt-open-beta"'):
+  self.assertIn('"core-git-local-sync":["restart-grid","restart-selected","qual-sync-tools","sync-tools","sync-push","sync-pull","sync-offer","sync-cancel","qual-sync-menu","qual-sync-dialog"]',a)
+  self.assertIn('"core-worktree-repo":["wt-manage","qual-worktree-list","wt-all","wt-open-alpha","wt-open-beta","wt-selected-alpha","wt-selected-beta"]',a)
+  for forbidden in ('"sync-fetch"','"index-stage"','"agent-send"','"mr-open-row"'):
    self.assertNotIn(forbidden,a)
   b=s[s.index('if operation=="qual-sync-tools"'):s.index("// Dedicated signed Git index/commit fixture only.")]
   for f in ("AXUIElementPerformAction","postToPid","CGEvent","AXUIElementSetAttributeValue"):self.assertNotIn(f,b)
@@ -47,14 +47,44 @@ class Test(unittest.TestCase):
   q.verify_census(partial,"qual-sync-tools",identity,window,"exact-tab")
   partial["candidates"][0]["path"][1]["ownerContained"]=True
   with self.assertRaises(ValueError):q.verify_census(partial,"qual-sync-tools",identity,window,"exact-tab")
+ def test_qualified_actual_projection(self):
+  swift=(root/"test/e2e/packaged/signed-macos-normal-quit.swift").read_text()
+  self.assertIn('"sync-tools":("Repository tools","AXPopUpButton","FixtureRepo")',swift)
+  self.assertIn('kAXDescriptionAttribute as String) as? String=="Repository tools"',swift)
+  self.assertIn('button.ancestors.count==si+3',swift)
+  self.assertIn('distinctRows.contains(where:{CFEqual($0,row)})',swift)
+  self.assertIn('expected.allSatisfy{v in vals.filter{$0==v}.count==1}',swift)
+  self.assertIn('need(operation != "sync-offer"',swift)
+ def test_live_census_action_binding(self):
+  import copy
+  mk=lambda slot,role,bounds,**kw:{"slot":slot,"role":role,"bounds":bounds,**kw}
+  owner=mk(1,"AXGroup",[0,0,100,100]);banner=mk(2,"AXGroup",[0,0,100,20],subrole="AXLandmarkBanner");group=mk(3,"AXGroup",[50,0,100,20]);tools=mk(4,"AXPopUpButton",[70,0,100,20],labels={"AXTitle":"repository-tools","AXDescription":"repository-tools"},enabled="yes",expanded="no",pressAvailable=True,actionStatus=0,contained=True,ownerContained=True)
+  c={"owner":owner,"candidates":[{"path":[owner,banner,group,tools]}]}
+  act={"qualifiedProjection":{"bannerBounds":banner["bounds"],"groupBounds":group["bounds"]},"bounds":tools["bounds"],"role":"AXPopUpButton","ancestorBounds":owner["bounds"]}
+  q.match_census_action(c,act,"sync-tools","fixture")
+  for mutate in (lambda x:x["candidates"].append(x["candidates"][0]),lambda x:x["candidates"][0]["path"][-1].update(role="AXButton"),lambda x:x["candidates"][0]["path"][-1].update(bounds=[0,0,1,1]),lambda x:x["candidates"][0]["path"][-1].update(expanded="yes"),lambda x:x["candidates"][0]["path"][-1].update(actionStatus=-1)):
+   bad=copy.deepcopy(c);mutate(bad)
+   with self.assertRaises(ValueError):q.match_census_action(bad,act,"sync-tools","fixture")
+ def test_popup_binding(self):
+  import copy
+  frame=[0,0,100,100];identity={"pid":"1"}
+  def node(slot,role,label,bounds):return {"slot":slot,"pid":1,"role":role,"subrole":"","labels":[label],"bounds":bounds,"contained":True,"enabled":True,"pressAvailable":True,"actionStatus":0}
+  owner=node(1,"AXMenu","Repository tools",frame);group=node(2,"AXGroup","Sync",[0,0,50,50]);button=node(3,"AXMenuItem","Push",[0,0,25,25])
+  c={"operation":"qual-sync-menu","kernelIdentity":identity,"pid":1,"window":2,"windowBounds":frame,"noAction":True,"locatorOnly":True,"foreignContentTraversed":False,"baselineAdmission":False,"candidates":[{"path":[owner,group,button]}]}
+  a={"operation":"sync-push","pid":1,"window":2,"windowBounds":frame,"role":"AXMenuItem","label":"Push","bounds":button["bounds"],"ancestorRole":"AXMenu","ancestorLabel":"Repository tools","ancestorBounds":frame}
+  q.match_popup(c,a,"qual-sync-menu",identity)
+  for mutate in (lambda x:x.update(noAction=False),lambda x:x.update(kernelIdentity={"pid":"2"}),lambda x:x["candidates"][0]["path"][1].update(labels=["Cancel"]),lambda x:x["candidates"][0]["path"][-1].update(actionStatus=-1),lambda x:x["candidates"].append(x["candidates"][0]),lambda x:x["candidates"][0]["path"][-1].update(pid=2)):
+   bad=copy.deepcopy(c);mutate(bad)
+   with self.assertRaises(ValueError):q.match_popup(bad,a,"qual-sync-menu",identity)
  def test_wrappers(self):
   for filename,op in (("local-sync","qual-sync-tools"),("worktree","qual-worktree-list")):
    s=(root/("scripts/e2e-packaged-macos-"+filename+".py")).read_text()
-   self.assertEqual(s.count('observe("'+op+'",diagnostic)'),2)
+   self.assertEqual(s.count('observe("'+op+'",diagnostic)'),2 if filename=="local-sync" else 4)
    self.assertIn("first==second",s)
-   self.assertIn('"targetAction":False',s)
-   self.assertNotIn('verify.verify_receipts(out)',s)
-   self.assertNotIn('action("sync-push"',s);self.assertNotIn('action("wt-open-',s)
+   self.assertIn("native locator not twice stable",s)
+   self.assertIn('verify.verify_receipts(out)',s)
+   self.assertNotIn('user("sync-fetch"',s)
+   self.assertNotIn('action("sync-offer"',s)
 
 
 import io,urllib.error

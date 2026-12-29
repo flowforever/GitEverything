@@ -85,13 +85,23 @@ def verify_receipts(out):
         if phase in ("manage","all"):
             need(c["label"]==("Manage all worktrees" if phase=="manage" else "Worktrees") and c["id"]==("" if phase=="manage" else "work-tab-all-worktrees") and c["role"] in (("AXButton",) if phase=="manage" else ("AXRadioButton","AXTab","AXTabButton")) and c["pressAvailable"] is c["unique"] is True and mac.contained(frame,c["bounds"]),"wrong exact Worktree navigation control")
             continue
+        qualification=load("e2e-signed-macos-locator-qualification-scope")
+        prefix="wt-" if phase=="alpha" else "wt-beta-"
+        first=read(prefix+"qualification-first.json");second=read(prefix+"qualification-second.json")
+        need(first==second,"wrong stable Worktree census")
+        qualification.verify_census(first,"qual-worktree-list",k,win,"work-tab-all-worktrees")
+        qualification.match_census_action(first,c,op,str(root))
         target=NAMES[2] if phase=="alpha" else NAMES[3];other=NAMES[3] if phase=="alpha" else NAMES[2]
-        need(c["target"]==target and len(c["rows"])==2 and {x["linked"] for x in c["rows"]}==set(NAMES[2:]),"wrong exact same-branch two-row roster")
+        need(c["target"]==target and c["projection"]=="qualified-direct-groups-v1" and len(c["rows"])==2 and {x["linked"] for x in c["rows"]}==set(NAMES[2:]),"wrong exact qualified same-branch two-row roster")
+        need(c["rows"][0]["containerBounds"]==c["rows"][1]["containerBounds"] and c["rows"][0]["sectionBounds"]==c["rows"][1]["sectionBounds"] and c["rows"][0]["rowBounds"]!=c["rows"][1]["rowBounds"] and c["rows"][0]["controlBounds"]!=c["rows"][1]["controlBounds"],"wrong shared container/distinct controls")
         for row in c["rows"]:
             owner,linked,_=expected_pair(row["linked"])
-            need(row["owner"]==owner and row["branch"]==BRANCH and row["kind"]=="Linked" and row["rowRole"]=="AXGroup" and row["rowSubrole"]=="AXListItem" and row["controlRole"]=="AXButton" and row["pressAvailable"] is True and mac.contained(frame,row["listBounds"]) and mac.contained(row["listBounds"],row["rowBounds"]) and mac.contained(row["rowBounds"],row["controlBounds"]),"wrong row identity/geometry")
+            current=phase=="beta" and linked==NAMES[2] and row["kind"]=="Current · Linked"
+            need(row["owner"]==owner and row["branch"]==BRANCH and row["kind"]==("Current · Linked" if current else "Linked") and row["rowRole"]=="AXGroup" and row["rowSubrole"]=="" and row["controlRole"]=="AXButton" and row["containerRole"]=="AXGroup" and row["sectionRole"]=="AXGroup" and row["sectionSubrole"]=="AXLandmarkRegion" and row["ownerGroupRole"]=="AXGroup" and row["ownerGroupHelp"]==owner and mac.contained(frame,row["sectionBounds"]) and mac.contained(row["sectionBounds"],row["containerBounds"]) and mac.contained(row["containerBounds"],row["rowBounds"]) and mac.contained(row["rowBounds"],row["controlBounds"]) and mac.contained(row["rowBounds"],row["ownerGroupBounds"]),"wrong exact qualified row identity/geometry")
+            need(row["enabled"] is (not current) and (current or row["pressAvailable"] is True) and (linked!=target or row["enabled"] is row["pressAvailable"] is True),"wrong qualified target action state")
             leaves=row["leaves"];labels=[x["label"] for x in leaves]
-            need(len(labels)==len(set(labels)) and set(labels) in ({owner,BRANCH,"Linked",str(root/linked)},{owner,BRANCH,"Linked",str(root),"/"+linked}) and all(x["role"]=="AXStaticText" and mac.contained(row["rowBounds"],x["bounds"]) for x in leaves),"wrong exact row text identity/geometry")
+            need(len(labels)==len(set(labels))==5 and set(labels)=={owner,BRANCH,row["kind"],str(root),"/"+linked} and all(x["role"]=="AXStaticText" and mac.contained(row["rowBounds"],x["bounds"]) for x in leaves),"wrong exact qualified split row text identity/geometry")
+            need(mac.contained(row["ownerGroupBounds"],next(x["bounds"] for x in leaves if x["label"]==owner)),"wrong qualified independent owner group")
         selected=read("wt-"+phase+"-selected.json");s=selected["selected"];shot=selected["screenshot"]
         need(owned(s) and owned(shot) and s["id"]==r.ids(str(root/target),"macos")["tab"] and s["target"]==target and s["selected"] is True and s["otherSelected"] is False and s["otherId"]==r.ids(str(root/other),"macos")["tab"] and s["otherCount"]==(0 if phase=="alpha" else 1) and s["role"] in ("AXRadioButton","AXTab","AXTabButton") and mac.contained(frame,s["bounds"]) and selected["git"]==git,"wrong actual selected linked checkout")
         need(shot["path"]=="wt-"+phase+".png" and r.png(out/shot["path"])["sha256"]==shot["sha256"],"wrong exact selected screenshot")

@@ -1,16 +1,20 @@
 """Exact failed-before-app signed Mac index-only recovery, no package build."""
 import hashlib,importlib.util,json,os,pathlib,re,stat,subprocess
 P=pathlib.Path;ROOT=P(__file__).resolve().parent.parent
-PARENT="f9efdce5bd0d233afee8e83d38e88a782927c955";PARENT_TREE="06c9ea87f891f34c71b9bea6f706ffa0d121452f"
+PARENT="188a129509feaed087df177ef2e0ced715551d03";PARENT_TREE="4d266a745d21939fef48f75ad9438251c9b9affa"
 FROZEN="12e765ef63790bd41900bcd0164e088ae2a8b520";FROZEN_TREE="bdaa0a50a89c8b4f76e02c0655bef056438c1043"
 SELF="scripts/e2e-signed-macos-locator-qualification-scope.py";WORKFLOW=".github/workflows/e2e-regression.yml"
-PINS={'scripts/e2e-signed-macos-locator-qualification-scope.test.py': '5e7fd44833794f8ba498a0e6ebeac0d33c88eeb5c1ccc5ab5c252eabcb25cfa8', 'scripts/e2e-packaged-macos-worktree.py': 'cec94cae27f306c63339c4f08e7289fe617b6f0b6f9b114a34cf27024c29f35c', 'scripts/e2e-packaged-macos-local-sync.py': '520ca9b96d11ed10ec536aa79ae5ed5e32f587ef4bb0658269d770c0f8464565', 'scripts/e2e-packaged-macos-portable-delivery.py': '35619aafb8d9fe2ac7f93c3aecc2388329069c3fbc2323fcf6319d7b3a00068b', 'scripts/e2e-packaged-pilot-artifacts.py': 'e1ffdc8e6f0b09deb0e1c4f47c6474b8ee27e57edc16cb080ceae0f9b3e95a37', 'scripts/e2e-packaged-pilot-dispatch.py': '851be6fa4ef7d86560190a973fbe555ac59dd06da0fd08dd68358c4830409b1a', '.github/workflows/e2e-regression.yml': '432ebefd237aee1df9162b69373ef503f587b3058384a057dff0230e681176d1', 'test/e2e/packaged/signed-macos-normal-quit.swift': '94ff265150f7e5b58c03b26d9800625be69ab01c77a75ecb6cc80b0bf2ddc602'}
+PINS={'scripts/e2e-signed-macos-worktree-fixture.py': '6a7454ed29689122e6c62cfc2c6780adc0db76d371caff717cdcb3b535d7c4a0', 'scripts/e2e-signed-macos-git-sync-fixture.py': '7c738c8b089a160d0e1bbf06ce02bda602375c373d4a91b41aeeeef013d730e0', 'scripts/e2e-packaged-pilot-dispatch.py': '223f8deb72fb2fe29be35a0150dc95d479dd0dfc5e5974154d2838066c6b9fe4', 'scripts/e2e-packaged-macos-portable-delivery.py': 'f1e849eae9123fa79a4c4b419b1836358ec6279d780ebba596693e84c97219f2', 'scripts/e2e-packaged-macos-local-sync.py': '9ab6fdb39e7b6b4d549cea8dceb1dd6606624ad7d1acb00fd8b78b89ae164d38', 'scripts/e2e-packaged-macos-worktree.py': 'f1c488a188c18d6a9e9db79e333bfb000d52b8854f12d03b210c9ecff2f9dc3e', 'scripts/e2e-signed-macos-locator-qualification-scope.test.py': '86293794c0ce8934c581506fa71f76e4158ec998f710940ba485df1fbd4d609f', 'test/e2e/packaged/signed-macos-normal-quit.swift': '507b4b5f3ac6e34bae88e089abaf23369baccd09bbb8b4d16a07024eef779803', '.github/workflows/e2e-regression.yml': '644dc9e01c18a2d7d81af8514bbd39045c29ecede4cce646494046af0f98f476'}
 # Exact prior diagnostic inputs, authenticated locally; no historical case credit.
 PRIOR_DIAGNOSTICS={
  "core-git-local-sync":(52455330269,162271283496,18117995718,133402,"6ebf3a2d66c5e744bfb38f531927e89108aa854a4d5d143c753217d266bda871",35),
  "core-worktree-repo":(52455330269,162271283580,18118165626,14756,"9755ac57cb19c9d20700f6be620639fa4558f823e5e6191990ae205365707e06",22),
 }
 
+ACTUAL_QUALIFICATIONS={
+ "core-git-local-sync":(52566689979,162647944090,18164356309,144512,"b2d241563632018936225b9e1cb4d73f07a98ea5dff70115bf7b95abd262aae1",28),
+ "core-worktree-repo":(52566689979,162647944185,18165270513,28821,"1e6285a68956bc8a28f2bf2e0829f01b3f9ae2b01b3e40a2d593cc3a1d2a45a1",26)
+}
 def need(ok,msg):
     if not ok:raise ValueError(msg)
 def verify_census(row,operation,identity,window,tab):
@@ -26,7 +30,7 @@ def verify_census(row,operation,identity,window,tab):
     need(box(frame) and frame==window["ready"]["axTraversal"]["windowRect"],"wrong census frame")
     expected=row["tab"]
     need(expected["id"]==tab and expected["role"] in ("AXRadioButton","AXTab","AXTabButton") and expected["selected"] is True and contained(expected["bounds"]),"wrong exact selected tab")
-    labels={"repository-tools","tools-visible","push-in-progress","sync-group","fixture-alpha","fixture-beta","all-worktrees","open-worktree","remove-forbidden","fixture-branch","linked","worktrees-tab","fixture-root","linked-alpha-full","linked-beta-full","linked-alpha-tail","linked-beta-tail","empty","other","absent-or-nonstring"}
+    labels={"repository-tools","tools-visible","push-in-progress","sync-group","fixture-alpha","fixture-beta","all-worktrees","open-worktree","remove-forbidden","fixture-branch","linked","current-linked","worktrees-tab","fixture-root","linked-alpha-full","linked-beta-full","linked-alpha-tail","linked-beta-tail","empty","other","absent-or-nonstring"}
     known_roles=set(['', 'other', 'AXUnknown', 'AXWindow', 'AXGroup', 'AXScrollArea', 'AXWebArea', 'AXTabGroup', 'AXRadioButton', 'AXTab', 'AXTabButton', 'AXButton', 'AXMenuButton', 'AXPopUpButton', 'AXMenuItem', 'AXList', 'AXComboBox', 'AXDisclosureTriangle', 'AXStaticText', 'AXHeading', 'AXTextField', 'AXTextArea', 'AXSearchField', 'AXCheckBox', 'AXLink', 'AXImage', 'AXMenu', 'AXMenuBar', 'AXScrollBar', 'AXTable', 'AXRow', 'AXCell', 'AXColumn', 'AXOutline', 'AXToolbar', 'AXSplitter', 'AXSplitGroup', 'AXDialog', 'AXLandmarkRegion', 'AXTabPanel', 'AXListItem', 'AXLandmarkNavigation', 'AXLandmarkMain', 'AXLandmarkComplementary', 'AXLandmarkSearch', 'AXLandmarkBanner', 'AXLandmarkContentInfo', 'AXLandmarkForm', 'AXApplication', 'AXDocument', 'AXLayoutArea', 'AXLayoutItem', 'AXSeparator', 'AXProgressIndicator', 'AXIncrementor', 'AXValueIndicator', 'AXSlider', 'AXDescriptionList', 'AXTerm', 'AXDefinition', 'AXSwitch', 'AXToggle'])
     owner=row["owner"];owner_bounds=owner.get("bounds")
     need(contained(owner_bounds),"wrong exact owner frame")
@@ -58,12 +62,68 @@ def verify_census(row,operation,identity,window,tab):
     need(all(counts.get(role,0)>=count for role,count in candidate_counts.items()),"candidate role count exceeds complete roster")
     return row
 
+def match_census_action(census,control,operation,root):
+    paths=[c["path"] for c in census["candidates"]]
+    if operation=="sync-tools":
+        found=[p for p in paths if p[-1]["role"]=="AXPopUpButton" and p[-1]["labels"]["AXTitle"]==p[-1]["labels"]["AXDescription"]=="repository-tools"]
+        need(len(found)==1,"exact qualified Tools census singleton missing")
+        path=found[0];node=path[-1];q=control["qualifiedProjection"]
+        need(node["enabled"]=="yes" and node["expanded"]=="no" and node["pressAvailable"] is True and node["actionStatus"]==0 and node["contained"] and node["ownerContained"] and node["bounds"]==control["bounds"] and control["role"]=="AXPopUpButton" and control["ancestorBounds"]==census["owner"]["bounds"],"qualified Tools census/action geometry differs")
+        need(len(path)>=3 and path[-3]["role"]=="AXGroup" and path[-3]["subrole"]=="AXLandmarkBanner" and path[-3]["bounds"]==q["bannerBounds"] and path[-2]["role"]=="AXGroup" and path[-2]["bounds"]==q["groupBounds"],"qualified Tools census/action ancestry differs")
+        return
+    need(operation in ("wt-open-alpha","wt-open-beta"),"foreign continuation target")
+    buttons=[p for p in paths if p[-1]["role"]=="AXButton" and p[-1]["labels"]["AXTitle"]=="open-worktree"]
+    need(len(buttons)==2 and len(control["rows"])==2 and control["projection"]=="qualified-direct-groups-v1","qualified two-row census differs")
+    need(len({p[-2]["slot"] for p in buttons})==2 and len({p[-3]["slot"] for p in buttons})==1 and all(p[-4]==census["owner"] for p in buttons),"qualified direct row census ancestry differs")
+    for row in control["rows"]:
+        found=[p for p in buttons if p[-1]["bounds"]==row["controlBounds"] and p[-2]["bounds"]==row["rowBounds"] and p[-3]["bounds"]==row["containerBounds"]]
+        need(len(found)==1,"qualified exact row census geometry differs")
+        path=found[0];node=path[-1]
+        need(path[-2]["role"]=="AXGroup" and path[-2]["subrole"]=="" and path[-3]["role"]=="AXGroup" and row["sectionBounds"]==census["owner"]["bounds"] and node["contained"] and node["ownerContained"] and (node["enabled"]=="yes")==row["enabled"] and node["pressAvailable"]==row["pressAvailable"],"qualified row census/action state differs")
+        if row["enabled"]:need(node["actionStatus"]==0 and node["pressAvailable"],"qualified actionable row status absent")
+        owner="fixture-alpha" if row["owner"]=="FixtureRepo" else "fixture-beta"
+        tail="linked-alpha-tail" if row["linked"]=="FixtureLinkedAlpha" else "linked-beta-tail"
+        kind="current-linked" if row["kind"]=="Current · Linked" else "linked"
+        expected={row["owner"]:owner,"FixtureWorktree":"fixture-branch",row["kind"]:kind,root:"fixture-root","/"+row["linked"]:tail}
+        row_slot=path[-2]["slot"]
+        children=[p for p in paths if row_slot in [n["slot"] for n in p[:-1]]]
+        for leaf in row["leaves"]:
+            need(leaf["label"] in expected and len([p for p in children if p[-1]["role"]=="AXStaticText" and p[-1]["labels"]["AXValue"]==expected[leaf["label"]] and p[-1]["bounds"]==leaf["bounds"]])==1,"qualified exact split text census differs")
+        need(len([p for p in children if p[-1]["role"]=="AXGroup" and p[-1]["labels"]["AXHelp"]==owner and p[-1]["bounds"]==row["ownerGroupBounds"]])==1,"qualified exact owner group census differs")
+
+def match_popup(census,control,operation,identity):
+    import math
+    need(operation in ("qual-sync-menu","qual-sync-dialog") and census["operation"]==operation and census["kernelIdentity"]==identity and census["noAction"] is True and census["locatorOnly"] is True and census["foreignContentTraversed"] is False and census["baselineAdmission"] is False and census["pid"]==control["pid"] and census["window"]==control["window"] and census["windowBounds"]==control["windowBounds"],"wrong exact popup census lifetime")
+    frame=census["windowBounds"]
+    def box(x):return type(x) is list and len(x)==4 and all(type(v) in (int,float) and math.isfinite(v) for v in x) and x[0]<x[2] and x[1]<x[3]
+    def contained(x):return box(x) and x[0]>=frame[0] and x[1]>=frame[1] and x[2]<=frame[2] and x[3]<=frame[3]
+    need(box(frame),"wrong popup frame")
+    labels={"Repository tools","Sync","Push","Push — 1 commit to push to origin/main","Stash your changes and pull?","Stash and reapply","Cancel"}
+    roles={"AXGroup","AXMenu","AXMenuItem","AXButton","AXPopUpButton","AXDialog","AXStaticText","AXHeading","AXWindow","AXTabPanel","other"}
+    candidates=census["candidates"];need(type(candidates) is list and len(candidates)<=64,"unbounded popup candidates")
+    paths=[];slots={};leaves=set()
+    for candidate in candidates:
+        path=candidate["path"];need(type(path) is list and 1<=len(path)<=32,"unbounded popup path")
+        for node in path:
+            need(type(node["slot"]) is int and 0<=node["slot"]<5000 and node["pid"]==census["pid"] and node["role"] in roles and node["subrole"] in ("","AXDialog","other"),"foreign popup node")
+            need(type(node["labels"]) is list and len(node["labels"])==len(set(node["labels"])) and set(node["labels"])<=labels,"foreign popup label")
+            need((node["bounds"]==[] or box(node["bounds"])) and type(node["contained"]) is bool and node["contained"]==contained(node["bounds"]),"wrong popup geometry")
+            need(type(node["enabled"]) is bool and type(node["pressAvailable"]) is bool and type(node["actionStatus"]) is int and (not node["pressAvailable"] or node["actionStatus"]==0),"wrong popup action state")
+            slot=node["slot"];need(slot not in slots or slots[slot]==node,"inconsistent popup slot");slots[slot]=node
+        need(len({n["slot"] for n in path})==len(path) and path[-1]["slot"] not in leaves,"ambiguous popup node");leaves.add(path[-1]["slot"]);paths.append(path)
+    found=[p for p in paths if p[-1]["role"]==control["role"] and control["label"] in p[-1]["labels"] and p[-1]["bounds"]==control["bounds"]]
+    need(len(found)==1 and found[0][-1]["enabled"] is found[0][-1]["pressAvailable"] is found[0][-1]["contained"] is True and found[0][-1]["actionStatus"]==0,"wrong exact popup native candidate")
+    path=found[0]
+    need(len([n for n in path[:-1] if n["role"]==control["ancestorRole"] and control["ancestorLabel"] in n["labels"] and n["bounds"]==control["ancestorBounds"] and n["contained"] is True])==1,"wrong exact popup owner path")
+    if operation=="qual-sync-menu":need(control["operation"]=="sync-push" and len([n for n in path[:-1] if n["role"]=="AXGroup" and "Sync" in n["labels"]])==1,"wrong exact Sync group")
+    else:need(control["operation"] in ("sync-offer","sync-cancel"),"wrong exact protected dialog action")
+
 def verify_env(env,dispatch,event):
     ctx=dispatch.exact_dispatch(event,env)
     need(env.get("GITHUB_REPOSITORY_ID")=="1460836179" and env.get("GITHUB_REPOSITORY_OWNER_ID")=="1191872" and ctx["attempt"]==1,"foreign repo/owner/attempt")
     lane=env.get("GE_MAC_MATRIX_SCENARIO")
     need((env.get("RUNNER_OS")=="Linux" and lane is None) or (env.get("RUNNER_OS")=="macOS" and lane in ("core-git-local-sync","core-worktree-repo")),"wrong exact qualification scope")
-    flags=("GE_MAC_INDEX_ONLY","GE_MAC_INDEX_ACTION_ONLY","GE_MAC_INDEX_CENSUS_ONLY","GE_MAC_SYNC_ONLY","GE_MAC_WORKTREE_ONLY","GE_MAC_MR_ONLY","GE_MAC_AGENT_ONLY","GE_MAC_LOCATOR_QUALIFICATION")
+    flags=("GE_MAC_INDEX_ONLY","GE_MAC_INDEX_ACTION_ONLY","GE_MAC_INDEX_CENSUS_ONLY","GE_MAC_SYNC_ONLY","GE_MAC_WORKTREE_ONLY","GE_MAC_MR_ONLY","GE_MAC_AGENT_ONLY","GE_MAC_LOCATOR_CONTINUATION")
     need(all(env.get(f) is None for f in flags),"unexpected native action flag in scope")
     return ctx
 def verify(root,env):
@@ -89,5 +149,5 @@ def verify(root,env):
     # oracle and signature implementation must remain byte-identical.
     for n in ("scripts/e2e-packaged-macos-index-commit.py","scripts/e2e-packaged-macos-open-restart.py","scripts/e2e-signed-macos-index-proof.py","scripts/e2e-packaged-external-native-proof.py","scripts/e2e-packaged-signature-proof.py","scripts/e2e-native-build-shadow-artifacts.py","scripts/e2e-renderer-shadow-artifacts.py"):
         need(raw("show","HEAD:"+n)==raw("show",PARENT+":"+n),"reviewed action/proof changed")
-    return {"sourceSha":head,"sourceTree":tree,"parent":PARENT,"case":"locator-qualification-only","productBuild":False,"caseAdmitted":False,"baselineAdmission":False}
+    return {"sourceSha":head,"sourceTree":tree,"parent":PARENT,"case":"missing-native-continuation-only","productBuild":False,"caseAdmitted":False,"baselineAdmission":False}
 if __name__=="__main__":print(json.dumps(verify(ROOT,os.environ),sort_keys=True))
