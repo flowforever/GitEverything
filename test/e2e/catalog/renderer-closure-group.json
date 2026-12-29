@@ -4,8 +4,10 @@
   "candidateOnly": true,
   "caseAdmitted": false,
   "current": "a1a6927d75348ce0a128859a5e9cdd9c2df13cbc",
-  "currentTestTree": "0d4f51bcc272220fde450cd17454b0ba005834a3",
+  "currentTestTree": "59e9066b10a4405132f4c968ae2f58f566a6a3a4",
   "currentTree": "9a670c2f1fd7ccd627e0ed9ae204574074628e45",
+  "dependencyInstall": false,
+  "fixtureBuildCount": 0,
   "frozen": "12e765ef63790bd41900bcd0164e088ae2a8b520",
   "frozenTree": "bdaa0a50a89c8b4f76e02c0655bef056438c1043",
   "markers": [
@@ -29,11 +31,11 @@
   "performanceCredit": false,
   "physicalCredit": false,
   "priorFailedArtifacts": [
-    18120742677,
-    18120218912
+    18121711915,
+    18120554988
   ],
-  "priorFailedRun": 52465213231,
-  "priorFailedSource": "db02cac5804e797adc6eaa3a820cbc8886b5d5fd",
+  "priorFailedRun": 52466726343,
+  "priorFailedSource": "f5e25781d9966a60350228ee723d9c3a46ec45ca",
   "priorLedgerSha256": "4ce0f423ffb97d012e1883d61ca0044520987010d788828f65eff02786efa0c0",
   "priorRawReuse": [
     {
@@ -56,10 +58,10 @@
   ],
   "testFiles": {
     "scripts/e2e-renderer-chrome-ready.mjs": "f417344e49c23e57a25f8981af989227c0010f35bef5cbddb669dbb5fc8f7e16",
-    "test/accessibility-zoom-browser/check.mjs": "23a44817a99b112e7336321721dac79ccd03f543797f93bf3d412f12cd6bcedc",
+    "test/accessibility-zoom-browser/check.mjs": "f6906f1ca8568ffe6c246e1a0864c4dc33fecf625505a3763fc390b1ef295e42",
     "test/accessibility-zoom-browser/fixture.html": "7f1f84fa8f371037a7d00a3c762adabdc8b72c01328c5c3c6bc5af48410e8cd8",
     "test/accessibility-zoom-browser/fixture.tsx": "9eac5868ba59ed4cdcfac35781f7d86919ccd963fe075760143f4fea5899efde",
-    "test/config-concurrent-renderer/check.mjs": "21cf178732fecd05d6934645ffe040bb5c5e527e22e1980c2e0f1854178ed8b0",
+    "test/config-concurrent-renderer/check.mjs": "a55412996ec49164114b8b50079788a02d5185d70c4800284a62af26d37a33ae",
     "test/config-concurrent-renderer/fixture.html": "3b959ea366f55c1a6d7c91caedcb7d3fa629178f062943ad9f1be11167a1eab5",
     "test/config-concurrent-renderer/fixture.tsx": "ff6e5a51c483eb4b92a1c2f1395d540a6544ea2cb5256e5116e7bf628cbf2e5f"
   }

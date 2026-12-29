@@ -11,8 +11,9 @@ on:
         options: [daily, weekly, refactor-baseline]
 permissions:
   contents: read
+  actions: read
 env:
-  GE_RENDERER_RUNNER_SHA: "ed33b63794ef3fad9a3ef077834ae0da3cc480566756f30d1f4005e9dee190c9"
+  GE_RENDERER_RUNNER_SHA: "df756768ed3005fbe5622b85d69066abbde2508fcc5fe20e5a3d3c2261306052"
 concurrency:
   group: renderer-closure-group-${{ github.ref }}
   cancel-in-progress: false
@@ -38,7 +39,7 @@ jobs:
         run: |
           set -euo pipefail
           printf '%s  %s\n' "$GE_RENDERER_RUNNER_SHA" scripts/e2e-renderer-closure-run.py | sha256sum --check --strict
-          printf '%s  %s\n' df9402aa3b4a7d13a50fe3c786e0ebafe358ce21033f4ff6ec0fc9ad04560ac6 test/e2e/catalog/renderer-closure-group.json | sha256sum --check --strict
+          printf '%s  %s\n' 238eb38d0c1a8266fe779b2183647e01ed41dd15a4b3295f28dcfafdbdc78a7f test/e2e/catalog/renderer-closure-group.json | sha256sum --check --strict
           python3 -B scripts/e2e-renderer-closure-run.py scope
           python3 -B scripts/e2e-renderer-closure-run.test.py
   renderer:
@@ -62,11 +63,12 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
-      - uses: pnpm/action-setup@v6.1.1
       - uses: actions/setup-node@v7.1.0
         with:
           node-version-file: .node-version
-      - name: Exact two new Renderer tests, one fixture build per source, no product build
+      - name: Exact retained fixture consumer, two new Renderer tests, no build
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           printf '%s  %s\n' "$GE_RENDERER_RUNNER_SHA" scripts/e2e-renderer-closure-run.py | sha256sum --check --strict

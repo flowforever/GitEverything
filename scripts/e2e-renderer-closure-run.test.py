@@ -41,12 +41,10 @@ class Tests(unittest.TestCase):
    normal=json.loads((d/"normal.log.cleanup.json").read_bytes());self.assertTrue(normal["groupRetired"]);self.assertEqual(normal["exitCode"],0)
    with self.assertRaises(RuntimeError):m.run([sys.executable,"-c","import time; time.sleep(5)"],d,dict(os.environ),d/"timeout.log",.1)
    bad=json.loads((d/"timeout.log.cleanup.json").read_bytes());self.assertTrue(bad["groupRetired"]);self.assertTrue(bad["timeout"]);self.assertEqual(bad["primaryErrorType"],"RuntimeError")
- def test_fixture_retention_exact_roster(self):
+ def test_retained_archive_rejects_wrong_identity(self):
   with tempfile.TemporaryDirectory() as t:
-   d=pathlib.Path(t);dist=d/"dist";dist.mkdir();proof=d/"proof";proof.mkdir()
-   for n in ("test/accessibility-zoom-browser/fixture.html","test/config-concurrent-renderer/fixture.html"):
-    f=dist/n;f.parent.mkdir(parents=True);f.write_text(n)
-   r=m.retain_fixture(dist,proof);self.assertTrue(r["fixtureOnly"]);self.assertEqual(len(r["members"]),2)
-   (dist/"index.html").write_text("foreign")
-   with self.assertRaises(ValueError):m.retain_fixture(dist,d)
+   d=pathlib.Path(t)
+   for mode in ("frozen","current"):
+    with self.assertRaises(ValueError):m.consume_retained(mode,b"foreign",d/"dist",d)
+    self.assertFalse((d/"dist").exists())
 if __name__=="__main__":unittest.main()

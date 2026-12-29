@@ -7,7 +7,6 @@ import { createServer } from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import { build } from "vite";
 
 const scratch = await mkdtemp(path.join(os.tmpdir(), "gd-config-concurrent-"));
 const dist = process.env.APPLE_REPO_FIXTURE_DIST ? path.resolve(process.env.APPLE_REPO_FIXTURE_DIST) : path.join(scratch,"dist");
@@ -36,18 +35,9 @@ const mime = {
   ".svg": "image/svg+xml",
 };
 try {
-  if(process.env.APPLE_REPO_REUSE!=="1") await build({
-    base: "./",
-    build: {
-      outDir: dist,
-      emptyOutDir: true,
-      copyPublicDir: false,
-      rolldownOptions: {
-        input: path.resolve("test/config-concurrent-renderer/fixture.html"),
-      },
-    },
-  });
-
+  assert.equal(process.env.APPLE_REPO_REUSE,"1","immutable fixture consumer only");
+  assert.ok(process.env.APPLE_REPO_FIXTURE_DIST&&path.isAbsolute(dist),"missing exact retained fixture graph");
+  await readFile(path.join(dist,"test/config-concurrent-renderer/fixture.html"));
   server = createServer(async (req, res) => {
     try {
       const requested = new URL(req.url, "http://127.0.0.1").pathname;
