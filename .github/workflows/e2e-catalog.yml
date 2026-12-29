@@ -52,6 +52,9 @@ jobs:
       - run: python3 -B scripts/e2e-signed-windows-sync-historical.test.py
       - run: python3 -B scripts/e2e-signed-macos-restart-historical.test.py
       - run: python3 -B scripts/e2e-signed-macos-restart-scope.test.py
+      - run: python3 -B scripts/e2e-signed-mr-review-diff-historical.test.py
+      - run: python3 -B scripts/e2e-historical-native-app002-cohort-audit.test.py
+      - run: python3 -B scripts/e2e-post370-evidence-scope.test.py
       - run: python3 -B scripts/e2e-signed-worktree-historical.test.py
       - run: python3 -B scripts/e2e-signed-git-sync-historical.test.py
       - run: python3 -B scripts/e2e-historical-mr-local-audit.test.py
@@ -154,13 +157,22 @@ jobs:
           echo '3dc1fb054497e8550e8b0a6aed7cbec9e15d3c995302674d87a229fa53c08ee7  scripts/e2e-signed-macos-restart-scope.py' | sha256sum -c
           python3 -B scripts/e2e-signed-macos-restart-scope.py require-pr
           echo 'exact_signed_mac_restart=true' >> "$GITHUB_OUTPUT"
+      - name: Exact post370 reviewed historical evidence-only scope
+        id: post370_scope
+        if: github.event_name == 'pull_request' && github.head_ref == 'test/e2e-historical-signed-mr-native-cohort'
+        env:
+          GE_E2E_PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          echo 'b54a584666d12a4d3a2102f72be9e5f4b2f91ac0560f33e81030a719bd2dddea  scripts/e2e-post370-evidence-scope.py' | sha256sum -c
+          python3 -B scripts/e2e-post370-evidence-scope.py require-pr
+          echo 'exact_post370_evidence=true' >> "$GITHUB_OUTPUT"
       - name: Prepare exact immutable historical source objects
-        if: github.event_name == 'pull_request' && steps.signed_windows_scope.outputs.exact_signed_windows != 'true' && steps.signed_mac_scope.outputs.exact_signed_mac_restart != 'true'
+        if: github.event_name == 'pull_request' && steps.signed_windows_scope.outputs.exact_signed_windows != 'true' && steps.signed_mac_scope.outputs.exact_signed_mac_restart != 'true' && steps.post370_scope.outputs.exact_post370_evidence != 'true'
         env:
           GE_E2E_PR_BASE: ${{ github.event.pull_request.base.sha }}
         run: python3 -B scripts/e2e-historical-frozen-batch-proof-scope.py prepare
       - name: Independently verify new historical native and signed delivery admissions
-        if: github.event_name == 'pull_request' && steps.signed_windows_scope.outputs.exact_signed_windows != 'true' && steps.signed_mac_scope.outputs.exact_signed_mac_restart != 'true'
+        if: github.event_name == 'pull_request' && steps.signed_windows_scope.outputs.exact_signed_windows != 'true' && steps.signed_mac_scope.outputs.exact_signed_mac_restart != 'true' && steps.post370_scope.outputs.exact_post370_evidence != 'true'
         env:
           GE_E2E_PR_BASE: ${{ github.event.pull_request.base.sha }}
           GH_TOKEN: ${{ github.token }}
@@ -183,14 +195,23 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/ge-signed-mac-restart-catalog"
           "$RUNNER_TEMP/ge-signed-mac-restart-catalog/bin/python" -m pip install --no-cache-dir --only-binary=:all: cryptography==50.0.0
           "$RUNNER_TEMP/ge-signed-mac-restart-catalog/bin/python" -B scripts/e2e-historical-ledger-audit.py
+      - name: Independently replay only exact post370 signed and historical native additions
+        if: github.event_name == 'pull_request' && steps.post370_scope.outputs.exact_post370_evidence == 'true'
+        env:
+          GE_E2E_PR_BASE: ${{ github.event.pull_request.base.sha }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 -m venv "$RUNNER_TEMP/ge-post370-catalog"
+          "$RUNNER_TEMP/ge-post370-catalog/bin/python" -m pip install --no-cache-dir --only-binary=:all: cryptography==50.0.0
+          "$RUNNER_TEMP/ge-post370-catalog/bin/python" -B scripts/e2e-historical-ledger-audit.py
       - name: Independently replay changed historical business IT and Diff layer candidates (not admission)
-        if: github.event_name == 'pull_request' && steps.signed_windows_scope.outputs.exact_signed_windows != 'true' && steps.signed_mac_scope.outputs.exact_signed_mac_restart != 'true'
+        if: github.event_name == 'pull_request' && steps.signed_windows_scope.outputs.exact_signed_windows != 'true' && steps.signed_mac_scope.outputs.exact_signed_mac_restart != 'true' && steps.post370_scope.outputs.exact_post370_evidence != 'true'
         env:
           GE_E2E_PR_BASE: ${{ github.event.pull_request.base.sha }}
           GH_TOKEN: ${{ github.token }}
         run: python3 -B scripts/e2e-historical-frozen-batch-proof-scope.py audit-candidates
       - name: Independently replay ten additional frozen #359 and Agent contract/renderer layers (not admission)
-        if: github.event_name == 'pull_request' && steps.signed_windows_scope.outputs.exact_signed_windows != 'true' && steps.signed_mac_scope.outputs.exact_signed_mac_restart != 'true'
+        if: github.event_name == 'pull_request' && steps.signed_windows_scope.outputs.exact_signed_windows != 'true' && steps.signed_mac_scope.outputs.exact_signed_mac_restart != 'true' && steps.post370_scope.outputs.exact_post370_evidence != 'true'
         env:
           GE_E2E_PR_BASE: ${{ github.event.pull_request.base.sha }}
           GH_TOKEN: ${{ github.token }}

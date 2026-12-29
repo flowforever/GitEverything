@@ -13,7 +13,7 @@ class Tests(unittest.TestCase):
         self.assertTrue(all(e[k] for k in ('actualSignatureReplay','exactNativeReceipts','normalExitDirtyGitUnchanged')))
         self.assertEqual((p['artifact']['id'],p['artifact']['sha256'],p['producer']['sha256']),(m.ART,m.DIGEST,m.P_DIGEST))
     def test_exact_mixed_policy_and_forged_record_rejected(self):
-        d=json.loads((ROOT/a.SIGNED_LEDGER).read_bytes());rows=a.records('signed',d);self.assertEqual(len(rows),18)
+        d=json.loads((ROOT/a.SIGNED_LEDGER).read_bytes());rows=a.records('signed',d);self.assertEqual(len(rows),19)
         c=next(x for x in d['cells'] if x['id']==m.KEY[0]);self.assertEqual(c['admissionPolicy'],m.MIXED)
         self.assertEqual(c['verifiedResults'],[a.expected('signed',m.KEY[0],p,ROOT) for p in ('linux','windows')])
         with self.assertRaises(ValueError):a.expected('signed',m.KEY[0],'macos',ROOT)

@@ -416,8 +416,24 @@
         "changes-diff-exact-head-line-content",
         "review-entry-retains-mr-scope"
       ],
-      "admissionPolicy": "not-implemented",
-      "verifiedResults": []
+      "admissionPolicy": "signed-mr-review-diff-linux-historical-v1",
+      "verifiedResults": [
+        {
+          "id": "core-mr-review-diff",
+          "platform": "linux",
+          "conclusion": "passed",
+          "scope": "signed-production-critical-delivery",
+          "baselineSha": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+          "baselineTree": "bdaa0a50a89c8b4f76e02c0655bef056438c1043",
+          "policy": "signed-mr-review-diff-linux-historical-v1",
+          "runId": 52449166661,
+          "runAttempt": 1,
+          "testedSourceSha": "a6a3f7844fed6ca9467e62c1eb3b146bc3798aed",
+          "testedTree": "b87e485cd5e6a63fe960dc31348608d596de60b8",
+          "proofFile": "test/e2e/catalog/historical-signed-mr-review-diff-proof.json",
+          "proofSha256": "84dc80ccfc03d2cbbdfc82a71b471a17a5c0168774619fcefb8c9f12646354e2"
+        }
+      ]
     },
     {
       "id": "core-agent-session",

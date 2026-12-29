@@ -172,3 +172,44 @@ successful #369 disposable signed DMG fixture on unchanged product,
 fixture inputs and job definition. The current proof records no fresh
 fixture run, release verification, native or Case credit. Any invalid or
 unrecognized retention route falls back to the ordinary mandatory fixture.
+
+### Signed Linux MR read-only core and post370 historical cohort
+
+The exact Linux signed 0.15.111 consumer run 52449166661, job 162250956609,
+artifact 18114627020, independently verifies only the Linux
+`core-mr-review-diff` cell. The immutable earlier signed producer archive
+and both release signature inputs were independently replayed. Native
+AT-SPI ownership, native selection of exact host/repository/IID, exact
+Changes file, and Review entry retaining MR 4 and its immutable HEAD are
+observed. The line text proof is explicitly **native structural plus exact
+visual readback**, not a pure AX text assertion: two independent owned
+screenshots show the old/new read-only rows inside the same exact Diff;
+all four crop OCR tokens and independently reconstructed crops match the
+synthetic source. The 81 private local HTTPS requests are socket-bound to
+the actual owned application via genuine pinned glab. POST requests are
+restricted by the pinned synthetic server to exact read-only GraphQL
+queries; real accounts/providers and remote writes are prohibited.
+Git HEAD, index, refs and working bytes remain unchanged. No full
+functional GE-MR/GE-DIF case, general AX accessibility, or physical-device
+admission is implied. After the exact reviewed live audit and merge,
+signed-core may advance from 18/27 to 19/27 only.
+
+The same evidence-only cohort separately appends three whole historical
+instrumented native `GE-APP-002` cells, not signed-package results. Linux
+and macOS use the exact original coordinated run 52445287496; Windows
+uses the earlier independent exact seeded-profile run 52203975449 rather
+than the incomplete Windows retry. All 14 native scenario receipts and
+three original producer archives are independently replayed against the
+frozen product source, isolated profiles and original assertion source.
+The historical Windows encoding compatibility guard is explicitly limited
+to the three superscript device-name literals in its pinned prior overlay;
+it supplies no device-name security coverage. The three APP002 cells
+would change historical-native ledger from 28 to 31 entries. The separate three
+canonical native cells are disjoint, so combined native coverage would
+advance from 31/96 to 34/96 and overall historical functional coverage
+from 170/288 to 173/288 only after reviewed live audit and merge.
+Canonical coverage remains 15/288; signed-core separately 18/27 to 19/27. No successful original scenarios are
+rerun and no product package is built. The associated exact scope may
+retain the already authenticated disposable DMG fixture through the
+actual #370 receipt chain; any missing evidence takes the normal fixture
+path, with no new release/native credit.

@@ -20,6 +20,7 @@ def load_signed(name):
     spec=importlib.util.spec_from_file_location('signed_'+name,HERE/f'e2e-signed-{name}-historical.py')
     module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module);return module
 SIGNED_EXTRA={
+ 'core-mr-review-diff':('mr-review-diff','84dc80ccfc03d2cbbdfc82a71b471a17a5c0168774619fcefb8c9f12646354e2',load_signed('mr-review-diff')),
  'delivery-install-launch-remove':('portable-delivery','aa370b6b2daab3d6e91d64abebc128a7c79705aede0bb5744137044ee541cca8',load_signed('portable-delivery')),
  'core-git-index-commit':('git-commit','b2ab0eb79d6d48e11b80f5083cfa89c79fcf07de0c4109beb39600736012abc0',load_signed('git-commit')),
  'core-worktree-repo':('worktree','4fed984084efe5a382a2c723ec68275e4def2265d6d71e8c92930db543a66bdc',load_signed('worktree')),
@@ -148,7 +149,9 @@ def proof(kind,root):
         req(m['rawPlatforms']==expect and m['signedCoreDenominator']==27 and m['functionalCoverageSeparate'] is True and m['priorProof']['path']==PRIOR,'manifest signed raw pins')
         req({(c,x['platform']) for x in a['eligible'] for c in x['eligibleCoreIds']}=={(c,p) for c,pp in SIGNED_PLATFORMS.items() for p in pp},'manifest signed scope')
     return m
+app002=load_native_ai('native-app002-cohort')
 def expected(kind,c,platform,root=ROOT):
+    if kind=='native' and (c,platform) in app002.KEYS:return app002.expected(root,c,platform)
     if kind=='native' and c==NATIVE_DIAGNOSTICS_KEY[0]:return diagnostics.expected(root,c,platform)
     if kind=='signed' and (c,platform)==SIGNED_WIN_RESTART_KEY:
         a=signed_win_restart_proof(root);return {'id':c,'platform':platform,'conclusion':'passed','scope':'signed-production-critical-delivery','baselineSha':h.B,'baselineTree':h.BT,'policy':a['policy'],'runId':a['run'],'runAttempt':1,'testedSourceSha':a['source'],'testedTree':a['tree'],'proofFile':SIGNED_WIN_RESTART_FILE,'proofSha256':SIGNED_WIN_RESTART_SHA}
@@ -321,6 +324,34 @@ def audit(root,base,*,native=h.native_audit,signed=h.signed_audit,desktop_native
         if (actual_base,actual_head,actual_paths)==(base,head,changed):
             exact_new_context=bool(same and tied)
             exact_supp=scope_guard.supplemental_skip(root,changed,base,tree,same,tied,scope_guard.supplemental_product_equal(root,base,head),'pull_request')
+    if base=='5cb85acaaee1ef2204e9c26391fd0bbc492223a4' and os.environ.get('GITHUB_HEAD_REF')=='test/e2e-historical-signed-mr-native-cohort':
+        spec=importlib.util.spec_from_file_location('post370_scope',HERE/'e2e-post370-evidence-scope.py')
+        scope=importlib.util.module_from_spec(spec);spec.loader.exec_module(scope)
+        req(exact_new_context and scope.classify(root,os.environ),'exact post370 evidence-only audit route required')
+        old_n=read_base(root,base,NATIVE_LEDGER);new_n=h.parse((root/NATIVE_LEDGER).read_bytes())
+        old=records('native',old_n,root);new=records('native',new_n,root)
+        req(len(old)==28 and len(new)==31 and set(new)-set(old)==app002.KEYS and all(new[k]==v for k,v in old.items()),'wrong APP002-only append')
+        expected_n=json.loads(json.dumps(old_n));expected_n['verifiedResults'] += [app002.expected(root,'GE-APP-002',p) for p in ('linux','macos','windows')]
+        req(expected_n==new_n,'old historical native ledger scope or ordered rows changed')
+        old_s=read_base(root,base,SIGNED_LEDGER);new_s=h.parse((root/SIGNED_LEDGER).read_bytes())
+        old=records('signed',old_s,root);new=records('signed',new_s,root)
+        k=('core-mr-review-diff','linux')
+        req(len(old)==18 and len(new)==19 and set(new)-set(old)=={k} and all(new[x]==v for x,v in old.items()),'wrong exact signed-only append')
+        expected_s=json.loads(json.dumps(old_s));cell=next(c for c in expected_s['cells'] if c['id']==k[0])
+        cell['admissionPolicy']=SIGNED_EXTRA[k[0]][2].POLICY;cell['verifiedResults'].append(expected('signed',*k,root))
+        req(expected_s==new_s,'old signed ledger scope or ordered rows changed')
+        # Fetch only reviewed exact historical objects if checkout lacks them.
+        url=h.git(root,'remote','get-url','origin').decode().strip()
+        req(url in ('https://github.com/flowforever/GitEverything','https://github.com/flowforever/GitEverything.git'),'unexpected source origin')
+        for source,source_tree in app002.SOURCES.items():
+            p=subprocess.run(['git','-C',str(root),'rev-parse',source+'^{tree}'],capture_output=True,text=True)
+            if p.returncode:subprocess.run(['git','-C',str(root),'fetch','--no-tags','--no-write-fetch-head','origin',source],check=True,timeout=120)
+            req(h.git(root,'rev-parse',source+'^{tree}').decode().strip()==source_tree,'wrong exact APP002 source tree')
+        actual=app002.audit(root)
+        req(actual==app002.proof(root) and actual['caseAdmitted'] is False,'APP002 full independent replay differs')
+        actual=SIGNED_EXTRA[k[0]][2].audit(root,root/PRIOR)
+        req(actual==signed_extra_proof(k[0],root) and actual['caseAdmitted'] is False,'signed MR independent replay differs')
+        return {'native':{'newOrChangedAuditPerformed':True,'newRows':3,'verifiedLedgerRows':31},'signed':{'newOrChangedAuditPerformed':True,'newRows':1,'verifiedLedgerRows':19}}
     if base=='0239ca0ae7d945330c0ec2f26d6e601eda1e831b' and os.environ.get('GITHUB_HEAD_REF')=='test/e2e-historical-signed-core-macos-restart-windows-sync':
         spec=importlib.util.spec_from_file_location('mac_scope',HERE/'e2e-signed-macos-restart-scope.py')
         ms=importlib.util.module_from_spec(spec);spec.loader.exec_module(ms)
@@ -410,8 +441,10 @@ def audit(root,base,*,native=h.native_audit,signed=h.signed_audit,desktop_native
         if kind=='native':
             dm=desktop.proof(root)
             supp_old={k:v for k,v in old.items() if k in supp.CELLS};supp_current={k:v for k,v in current.items() if k in supp.CELLS}
-            linux_old={k:v for k,v in old.items() if k[1]=='linux' and k not in supp.CELLS and k not in NATIVE_AI and k not in v3.CELLS and k not in NATIVE_TWO and k!=NATIVE_DIAGNOSTICS_KEY};linux_current={k:v for k,v in current.items() if k[1]=='linux' and k not in supp.CELLS and k not in NATIVE_AI and k not in v3.CELLS and k not in NATIVE_TWO and k!=NATIVE_DIAGNOSTICS_KEY}
-            desk_old={k:v for k,v in old.items() if k[1]!='linux' and k not in supp.CELLS and k not in NATIVE_AI and k not in v3.CELLS and k not in NATIVE_TWO and k!=NATIVE_DIAGNOSTICS_KEY};desk_current={k:v for k,v in current.items() if k[1]!='linux' and k not in supp.CELLS and k not in NATIVE_AI and k not in v3.CELLS and k not in NATIVE_TWO and k!=NATIVE_DIAGNOSTICS_KEY}
+            linux_old={k:v for k,v in old.items() if k[1]=='linux' and k not in supp.CELLS and k not in NATIVE_AI and k not in v3.CELLS and k not in NATIVE_TWO and k!=NATIVE_DIAGNOSTICS_KEY and k not in app002.KEYS};linux_current={k:v for k,v in current.items() if k[1]=='linux' and k not in supp.CELLS and k not in NATIVE_AI and k not in v3.CELLS and k not in NATIVE_TWO and k!=NATIVE_DIAGNOSTICS_KEY and k not in app002.KEYS}
+            desk_old={k:v for k,v in old.items() if k[1]!='linux' and k not in supp.CELLS and k not in NATIVE_AI and k not in v3.CELLS and k not in NATIVE_TWO and k!=NATIVE_DIAGNOSTICS_KEY and k not in app002.KEYS};desk_current={k:v for k,v in current.items() if k[1]!='linux' and k not in supp.CELLS and k not in NATIVE_AI and k not in v3.CELLS and k not in NATIVE_TWO and k!=NATIVE_DIAGNOSTICS_KEY and k not in app002.KEYS}
+            abefore={k:v for k,v in old.items() if k in app002.KEYS};aafter={k:v for k,v in current.items() if k in app002.KEYS}
+            req(abefore==aafter and not (aafter and {app002.FILE,'scripts/e2e-historical-native-app002-cohort-audit.py'}&changed),'APP002 proof changes require a separately reviewed exact cohort route')
             # Historical scopes independently rerun when any of their own rows/inputs change.
             performed=verify_live(kind,root,m,legacy_should_replay(linux_old,linux_current,changed,kind,exact_supp),native,signed)
             desk_need=legacy_should_replay(desk_old,desk_current,changed,kind,exact_supp)
