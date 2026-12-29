@@ -43,7 +43,8 @@ async function run(){
   assert.equal(initialGit.kept.head,head);assert.equal(initialGit.kept.common,initialGit.primary.common);assert.notEqual(initialGit.sibling.common,initialGit.primary.common);assert.equal(initialGit.kept.branch,'gd/session/e2e-fixture-kept-session');assert.equal(initialGit.primary.status,' M e2e-file.txt\n');assert.equal(initialGit.sibling.status,'');assert.equal(initialGit.kept.status,'');
   seedExpected=seedMacConcurrentProfile({root,profile,repo,other,linked,head,assertClosedFixture:()=>{assert.deepEqual(exactPids(bin),[]);assert.ok(noListener());assert.deepEqual(snapshot(),initialGit);}});
   helper=path.join(root,'profile-owned-observer');const src='test/e2e/native/portable/e2e-native-macos-profile-concurrent-observer';
-  callExe('/usr/bin/swiftc',['-import-objc-header',src+'.h','-framework','AppKit','-framework','CoreGraphics',src+'.swift','-o',helper]);assert.equal(realpathSync(helper),helper);
+  // Only native helper compilation needs more time on a fresh Intel runner.
+  execFileSync('/usr/bin/swiftc',['-import-objc-header',src+'.h','-framework','AppKit','-framework','CoreGraphics',src+'.swift','-o',helper],{env:process.env,encoding:'utf8',timeout:120000,maxBuffer:1024*1024});assert.equal(realpathSync(helper),helper);
   // Product child gets only exact clean synthetic runtime variables. In
   // particular no ambient GitHub Actions, auth, cloud or remote credentials.
   const appEnv={PATH:'/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin'};

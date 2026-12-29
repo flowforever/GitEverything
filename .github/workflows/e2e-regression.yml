@@ -29,7 +29,7 @@ jobs:
         with:
           node-version-file: .node-version
       - run: |
-          echo '642ceb6009652a94e18c070a6d8eeaadcc9dc64dfec3193186b688a8aa95f1d1  scripts/e2e-native-macos-profile-concurrent-scope.py' | sha256sum -c
+          echo 'd74b7620447135e84635c4a28af77da5fb7e24c4c867a83f8812e15561c87a85  scripts/e2e-native-macos-profile-concurrent-scope.py' | sha256sum -c
           python3 -B scripts/e2e-native-macos-profile-concurrent-scope.py scope
           node --test scripts/e2e-native-macos-profile-concurrent.test.mjs
   native:
@@ -60,7 +60,7 @@ jobs:
           python-version: '3.12'
       - name: Exact own scope and fresh evidence directory before acquisition
         run: |
-          echo '642ceb6009652a94e18c070a6d8eeaadcc9dc64dfec3193186b688a8aa95f1d1  scripts/e2e-native-macos-profile-concurrent-scope.py' | shasum -a 256 -c
+          echo 'd74b7620447135e84635c4a28af77da5fb7e24c4c867a83f8812e15561c87a85  scripts/e2e-native-macos-profile-concurrent-scope.py' | shasum -a 256 -c
           python3 -B scripts/e2e-native-macos-profile-concurrent-scope.py row
           out="$RUNNER_TEMP/ge-native-frozen-macos-desktop-profile-concurrent-evidence"
           test ! -e "$out"
