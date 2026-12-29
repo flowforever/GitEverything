@@ -18,8 +18,15 @@ BWRAP_FINAL_TREE='854c5339527a8109e9a32640d418a6003c440312'
 BWRAP_FINAL_SCOPE_SHA='c58f502ed23910ff1979b582d6e6c87a374d3a6c42c7ad08a9577bbd2c9ddf11'
 BWRAP_FINAL_TEST_SHA='e6fb8c697324aa4fe637a34f2774a611e70fa6e00c5fe15d5b72fd1d72e2c852'
 BWRAP_FINAL_WORKFLOW_SHA='7a66a8fedac556b5cc7a9d578953ed2cffdbf7ac3f31e288385b72b4cb117746'
-OCI_SHA='86f944d48a87d647c2f08081f666ddb7e89aff7834d83abc42940d8930738591'
-OCI_TEST_SHA='9c91a9c428f4dcefdc28f0e9cddbe6e9a0aff8ae8112edfff32356e605192858'
+REVIEWED_OCI="cd3c5a3270e41fd47fbccbf9141835d56b045c4b"
+REVIEWED_OCI_TREE="0df63c7ce9b9f5eaa2c2c40df1f232735e079e80"
+REVIEWED_OCI_SCOPE_SHA="ee6da1e223cefd0aa151f7b1b44a144578e1e5d18ab6c98d203fb8e15f9e23e3"
+REVIEWED_OCI_TEST_SHA="733a0ffc4b40240707947530bf0e572d70a8b056eccfb6ccc34426dbf430eb04"
+REVIEWED_OCI_WORKFLOW_SHA="e79110184f4f2ebbbb9822432cb98af685035b784a2c1826d45440a06e2e3eaf"
+REVIEWED_OCI_CONTROLLER_SHA="86f944d48a87d647c2f08081f666ddb7e89aff7834d83abc42940d8930738591"
+REVIEWED_OCI_CONTROLLER_TEST_SHA="9c91a9c428f4dcefdc28f0e9cddbe6e9a0aff8ae8112edfff32356e605192858"
+OCI_SHA='0eb41fb12c958ade9d577f69007e51d271c170d61afdbc60f4efa2e0916e2e51'
+OCI_TEST_SHA='fde0c7b662af9d60f338e7a0880ff6568d7a5011ce6581ec4a5bea263c688e03'
 OCI_PROBE_SHA='27d5ee51be24c8a14599b8cdc6cfcaafd4e4ee621d4ceafb9321e03333dae6e1'
 ANCHOR_SCOPE_SHA='8a283b14cafd3518c7407cedd705887973cee5b4ef19ba159300a29afaf4fd17'
 ANCHOR_BWRAP_SHA='7666f5b1b0e3b87aaff98a6d8aa586b5a44c78f4ac8fbbbd7caea5105a38fb9c'
@@ -35,10 +42,10 @@ PREVIOUS_WORKFLOW_SHA='d3b4179e97d8769be01f495b5c93c31dfa22a6505adb8df07b69ac90e
 REL='test/e2e/hosted-opencode/'
 WORKFLOW='.github/workflows/e2e-regression.yml'
 BASE_WORKFLOW_SHA='e2296ddef930b48e7dce306306845bdf3031b6bc62cc30d4aafa35b8b3456e11'
-ACTIVATED_WORKFLOW_SHA='e79110184f4f2ebbbb9822432cb98af685035b784a2c1826d45440a06e2e3eaf'
+ACTIVATED_WORKFLOW_SHA='20e4d4a01d62a4e39e92ce4fb847c9da6c40b8ba59292a2f252c1ba0275313ec'
 PINS={'README.md':'0f15c38089d2bfebf7ff195d1f17ee770a1faa71c73aa12a02b9865fe8f9e892','probe.py':'a0e24d105a835b9f570900575131825884269a194c7d16407f643a9fe73eba19','probe.test.py':'bc6fdf2ac027299123d7068c0f7d0919d3fa4776c9ba6048ea2dc2bd1b9dc974','run-hosted.sh':'b360ade6244e7672bace009d521b1e7b30f1a0f06894d1b6555e65609863ddbe','scope.py':'2253ee11d1f7769f5c36458b872148967eb154f8837f925710e55756a98c1918'}
 ACTIVATED_BOOTSTRAP_SHA='1e6b40089954322f8089c2c7bd273cb4f24fb1957565732216761558b73edf12'
-TEST_SHA='733a0ffc4b40240707947530bf0e572d70a8b056eccfb6ccc34426dbf430eb04'
+TEST_SHA='f08f8ca2b206abec6a2cdb6278f5ad02925b7ed7d6939af754cd69ba6121cec4'
 BWRAP_SHA='a4d04443b181ba052b7f07911b74949a79ef1af4a61ebbf72f7e440e05c89c97'
 BWRAP_TEST_SHA='3c168dafb262c3f00f6229e96e4672d31e0b8868eddf9fc007f295269f32264b'
 REPOSITORY='flowforever/GitEverything';OWNER='flowforever';REPO_ID='1460836179';OWNER_ID='1191872'
@@ -62,7 +69,10 @@ def changes(before,after):return set(git('diff','--no-renames','--name-status',b
 
 def verify_source():
     head=git('rev-parse','HEAD');need(SHA.fullmatch(head),'invalid checkout identity')
-    pp=parents(head);need(pp==[BWRAP_FINAL],'correction must have sole exact reviewed activation parent');inert=ACTUAL_INERT
+    pp=parents(head);need(pp==[REVIEWED_OCI],'correction must have sole exact reviewed activation parent');inert=ACTUAL_INERT
+    need(git('rev-parse',REVIEWED_OCI+'^{tree}')==REVIEWED_OCI_TREE and parents(REVIEWED_OCI)==[BWRAP_FINAL],'wrong reviewed OCI ancestry')
+    need(changes(REVIEWED_OCI,head)=={'M\t'+WORKFLOW,'M\t'+REL+'scope.py','M\t'+REL+'scope.test.py','M\t'+REL+'oci.py','M\t'+REL+'oci.test.py'},'unexpected diagnostic source cohort')
+    need(h(git_raw('show',REVIEWED_OCI+':'+WORKFLOW))==REVIEWED_OCI_WORKFLOW_SHA and h(git_raw('show',REVIEWED_OCI+':'+REL+'scope.py'))==REVIEWED_OCI_SCOPE_SHA and h(git_raw('show',REVIEWED_OCI+':'+REL+'scope.test.py'))==REVIEWED_OCI_TEST_SHA and h(git_raw('show',REVIEWED_OCI+':'+REL+'oci.py'))==REVIEWED_OCI_CONTROLLER_SHA and h(git_raw('show',REVIEWED_OCI+':'+REL+'oci.test.py'))==REVIEWED_OCI_CONTROLLER_TEST_SHA,'prior OCI source drift')
     need(git('rev-parse',BWRAP_FINAL+'^{tree}')==BWRAP_FINAL_TREE and parents(BWRAP_FINAL)==[ANCHOR],'wrong exact historical bwrap ancestry')
     need(git('rev-parse',ANCHOR+'^{tree}')==ANCHOR_TREE and parents(ANCHOR)==[DEPENDENCY],'wrong reviewed anchor ancestry')
     need(git('rev-parse',DEPENDENCY+'^{tree}')==DEPENDENCY_TREE and parents(DEPENDENCY)==[PREVIOUS],'wrong reviewed dependency ancestry')
@@ -75,7 +85,7 @@ def verify_source():
     need(changes(PREVIOUS,DEPENDENCY)=={'M\t'+WORKFLOW,'M\t'+REL+'scope.py','M\t'+REL+'scope.test.py','A\t'+REL+'bubblewrap.py','A\t'+REL+'bubblewrap.test.py'},'unexpected dependency correction cohort')
     need(changes(DEPENDENCY,ANCHOR)=={'M\t'+WORKFLOW,'M\t'+REL+'scope.py','M\t'+REL+'scope.test.py','M\t'+REL+'bubblewrap.py','M\t'+REL+'bubblewrap.test.py'},'unexpected anchor correction source cohort')
     need(changes(ANCHOR,BWRAP_FINAL)=={'M\t'+WORKFLOW,'M\t'+REL+'scope.py','M\t'+REL+'scope.test.py','M\t'+REL+'bubblewrap.py','M\t'+REL+'bubblewrap.test.py'},'unexpected privileged PATH correction source cohort')
-    need(changes(BWRAP_FINAL,head)=={'M\t'+WORKFLOW,'M\t'+REL+'scope.py','M\t'+REL+'scope.test.py','M\t'+REL+'probe.py','A\t'+REL+'oci.py','A\t'+REL+'oci.test.py'},'unexpected OCI source cohort')
+    need(changes(BWRAP_FINAL,REVIEWED_OCI)=={'M\t'+WORKFLOW,'M\t'+REL+'scope.py','M\t'+REL+'scope.test.py','M\t'+REL+'probe.py','A\t'+REL+'oci.py','A\t'+REL+'oci.test.py'},'unexpected OCI source cohort')
     need(h(git_raw('show',BWRAP_FINAL+':'+REL+'scope.py'))==BWRAP_FINAL_SCOPE_SHA and h(git_raw('show',BWRAP_FINAL+':'+REL+'scope.test.py'))==BWRAP_FINAL_TEST_SHA and h(git_raw('show',BWRAP_FINAL+':'+WORKFLOW))==BWRAP_FINAL_WORKFLOW_SHA,'prior bwrap source drift')
     need(h(git_raw('show',ANCHOR+':'+REL+'scope.py'))==ANCHOR_SCOPE_SHA and h(git_raw('show',ANCHOR+':'+REL+'bubblewrap.py'))==ANCHOR_BWRAP_SHA and h(git_raw('show',ANCHOR+':'+REL+'bubblewrap.test.py'))==ANCHOR_BWRAP_TEST_SHA and h(git_raw('show',ANCHOR+':'+REL+'scope.test.py'))==ANCHOR_TEST_SHA and h(git_raw('show',ANCHOR+':'+WORKFLOW))==ANCHOR_WORKFLOW_SHA,'prior anchor correction byte drift')
     need(h(git_raw('show',DEPENDENCY+':'+REL+'scope.py'))==DEPENDENCY_SCOPE_SHA and h(git_raw('show',DEPENDENCY+':'+REL+'bubblewrap.py'))==DEPENDENCY_BWRAP_SHA and h(git_raw('show',DEPENDENCY+':'+REL+'bubblewrap.test.py'))==DEPENDENCY_BWRAP_TEST_SHA,'prior dependency correction byte drift')
@@ -94,7 +104,7 @@ def verify_source():
     for p in [WORKFLOW,*[REL+x for x in (*PINS,'scope.test.py','bubblewrap.py','bubblewrap.test.py','oci.py','oci.test.py')]]:
         f=ROOT/p;need(f.is_file() and not f.is_symlink() and f.read_bytes()==git_raw('show',head+':'+p),'dirty/symlink source: '+p)
     need(not git('status','--porcelain','--untracked-files=all'),'dirty source')
-    return {'source':head,'tree':git('rev-parse','HEAD^{tree}'),'priorBubblewrap':BWRAP_FINAL,'priorBubblewrapTree':BWRAP_FINAL_TREE,'priorAnchor':ANCHOR,'priorAnchorTree':ANCHOR_TREE,'priorDependency':DEPENDENCY,'priorDependencyTree':DEPENDENCY_TREE,'priorActivation':PREVIOUS,'priorActivationTree':PREVIOUS_TREE,'inert':inert,'inertTree':INERT_TREE,'base':BASE,'baseTree':BASE_TREE,'workflowSha256':ACTIVATED_WORKFLOW_SHA,'profile':PROFILE,'branch':REF,'job':JOB,'activation':True,'productionAuthority':False}
+    return {'source':head,'tree':git('rev-parse','HEAD^{tree}'),'reviewedOCI':REVIEWED_OCI,'reviewedOCITree':REVIEWED_OCI_TREE,'diagnosticOnly':True,'priorBubblewrap':BWRAP_FINAL,'priorBubblewrapTree':BWRAP_FINAL_TREE,'priorAnchor':ANCHOR,'priorAnchorTree':ANCHOR_TREE,'priorDependency':DEPENDENCY,'priorDependencyTree':DEPENDENCY_TREE,'priorActivation':PREVIOUS,'priorActivationTree':PREVIOUS_TREE,'inert':inert,'inertTree':INERT_TREE,'base':BASE,'baseTree':BASE_TREE,'workflowSha256':ACTIVATED_WORKFLOW_SHA,'profile':PROFILE,'branch':REF,'job':JOB,'activation':True,'productionAuthority':False}
 
 def validate_hosted(env,event,head):
     expected={'GITHUB_ACTIONS':'true','GITHUB_REPOSITORY':REPOSITORY,'GITHUB_REPOSITORY_ID':REPO_ID,'GITHUB_REPOSITORY_OWNER':OWNER,'GITHUB_REPOSITORY_OWNER_ID':OWNER_ID,'GITHUB_EVENT_NAME':'workflow_dispatch','GITHUB_REF':REF,'GITHUB_REF_NAME':BRANCH,'GITHUB_REF_TYPE':'branch','GITHUB_WORKFLOW_REF':REPOSITORY+'/'+WORKFLOW+'@'+REF,'GITHUB_WORKFLOW_SHA':head,'GITHUB_SHA':head,'GITHUB_JOB':JOB,'RUNNER_ENVIRONMENT':'github-hosted','RUNNER_OS':'Linux','RUNNER_ARCH':'X64','GE_OPENCODE_REAL_PROBE':'controlled-loopback-provider'}

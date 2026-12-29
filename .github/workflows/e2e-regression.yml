@@ -4615,7 +4615,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: ${{ github.sha }}
-          fetch-depth: 7
+          fetch-depth: 8
           persist-credentials: false
       - name: Exact activated source and local fixture guards
         shell: /usr/bin/bash --noprofile --norc -p -e -o pipefail {0}
@@ -4632,7 +4632,7 @@ jobs:
           /usr/bin/python3 -E -s -B test/e2e/hosted-opencode/scope.test.py
           /usr/bin/python3 -E -s -B test/e2e/hosted-opencode/oci.test.py
           /usr/bin/python3 -E -s -B test/e2e/hosted-opencode/probe.test.py
-      - name: Actual immutable official OpenCode in isolated OCI with private loopback mock
+      - name: Diagnostic-only exact owned OCI UID GID and groups (no OpenCode launch)
         id: opencode_oci
         shell: /usr/bin/bash --noprofile --norc -p -e -o pipefail {0}
         env:
