@@ -23,7 +23,7 @@ def receipts():
         rows=[]
         for i,n in enumerate(names[2:]):
             row=ctrl('row','ControlType.ListItem',10+i);leaves=[{'control':ctrl(text,'ControlType.Text',100+i*10+j),'ancestorChain':[{k:row[k] for k in ('uiaPid','role','runtimeId')}]} for j,text in enumerate((names[i],w.BRANCH,'Linked',ROOT,'\\'+n))]
-            rows.append({'owner':names[i],'linked':n,'branch':w.BRANCH,'kind':'Linked','ownerCount':1,'branchCount':1,'linkedCount':1,'ancestorDepth':2,'pathParts':[ROOT,'\\'+n],'pathClass':'exact-split','textLeaves':leaves,'row':row,'control':ctrl('Open worktree','ControlType.Button',20+i),'invokeAvailable':True})
+            rows.append({'owner':names[i],'linked':n,'branch':w.BRANCH,'kind':'Linked','ownerCount':1,'branchCount':1,'linkedCount':1,'ancestorDepth':1,'buttonAncestorChain':[{k:row[k] for k in ('uiaPid','role','runtimeId')}],'pathParts':[ROOT,'\\'+n],'pathClass':'exact-split','textLeaves':leaves,'row':row,'rowVisibleIntersection':row['bounds'],'control':ctrl('Open worktree','ControlType.Button',20+i),'invokeAvailable':True})
         loc={'rows':rows,'target':linked};out['wt-'+phase+'-row-locator.json']=loc;out['wt-'+phase+'-row-action.json']={**loc,'operation':'InvokePattern','once':True,'noFallback':True};out['wt-'+phase+'-selected.json']={'selected':sel(b,linked,'wt-'+phase),'actualGit':git,'linked':linked,'otherSelection':{'id':w.r.ids(ntpath.join(ROOT,names[3] if phase=='alpha' else names[2]),'windows')['tab'],'count':0 if phase=='alpha' else 1,'selected':False,'controls':[] if phase=='alpha' else [{**ctrl('other','ControlType.TabItem',99,w.r.ids(ntpath.join(ROOT,names[2]),'windows')['tab']),'selectionItemIsSelected':False}]},'baselineAdmission':False}
     desk={'left':0,'top':0,'right':1024,'bottom':768}
     before={'left':23,'top':16,'right':1001,'bottom':697};after={'left':9,'top':2,'right':1015,'bottom':714}
@@ -65,6 +65,19 @@ class Tests(unittest.TestCase):
             # deepcopy preserves shared nested objects, so change just one
             # underlying roster and all equality checks still pass.
             mutate(both[0]['rows'][0]);check(data,roster,False)
+        # Actual group receipt: right clipping only on structural ListItem.
+        data=copy.deepcopy(base);row=data['wt-alpha-row-locator.json']['rows'][0];row['row']['bounds']=[24,30,1096,50];row['rowVisibleIntersection']=[24,30,1015,50];check(data,roster,True)
+        for bad in ('left','top','wide','overhang','button','leaf','forged-intersection','foreign-button-chain'):
+            data=copy.deepcopy(base);row=data['wt-alpha-row-locator.json']['rows'][0];row['row']['bounds']=[24,30,1096,50];row['rowVisibleIntersection']=[24,30,1015,50]
+            if bad=='left':row['row']['bounds'][0]=0
+            elif bad=='top':row['row']['bounds'][1]=0
+            elif bad=='wide':row['row']['bounds'][2]=1097
+            elif bad=='overhang':row['row']['bounds']=[90,30,1162,50]
+            elif bad=='button':row['control']['bounds']=[1000,30,1020,50]
+            elif bad=='leaf':row['textLeaves'][0]['control']['bounds']=[1000,30,1020,50]
+            elif bad=='foreign-button-chain':row['buttonAncestorChain'][0]['runtimeId']=[999]
+            else:row['rowVisibleIntersection'][2]=1096
+            check(data,roster,False)
         other=copy.deepcopy(roster);other[2]['possibleOnscreen'].append(99);check(base,other,False)
         for name,mutate in [('wt-desktop-before.json',lambda x:x.update(noDisplayChange=False)),('wt-desktop-before.json',lambda x:x.update(monitorCount=2)),('wt-desktop-after.json',lambda x:x['desktop'].update(right=1025)),('wt-window-widen.json',lambda x:x.update(window=99)),('wt-window-widen.json',lambda x:x.update(after={**x['after'],'right':1025})),('wt-window-widen.json',lambda x:x.update(after={**x['after'],'right':1000})),('wt-window-widen.json',lambda x:x.update(once=False))]:
             data=copy.deepcopy(base);mutate(data[name]);check(data,roster,False)
@@ -89,7 +102,7 @@ class Tests(unittest.TestCase):
         opened=body.split('function WT-Open',1)[1].split('function Run-WorktreeScenario',1)[0]
         for witness in ('$ownerOK=$c.ProcessId -in $owners','$onscreen=!$c.IsOffscreen','$runtimeOK=$rid.Count -gt 0 -and $rid.Count -le 32','$b.Width -gt 0 -and $b.Height -gt 0','$b.Left -ge $rect.Left -and $b.Right -le $rect.Right -and $b.Top -ge $rect.Top -and $b.Bottom -le $rect.Bottom','[double]::IsNaN','[double]::IsInfinity'):
             self.assertIn(witness,identity)
-        self.assertIn('if(!$ownerOK -or !$onscreen -or !$enabledOK -or !$runtimeOK -or !$positive -or !$contained)',identity)
+        self.assertIn('if(!$ownerOK -or !$onscreen -or !$enabledOK -or !$runtimeOK -or !$positive -or (!$contained -and !$structuralRightClip))',identity);self.assertIn("$rowStage -ceq 'row-container'",identity);self.assertIn('($b.Right-$b.Left) -eq 1072',identity)
         self.assertIn("if($ownerOK -and $enabledOK -and $runtimeOK -and $finite -and (!$onscreen -or !$positive -or !$contained)){throw [InvalidOperationException]::new('WT strict row geometry transient')}",identity)
         self.assertEqual(identity.count("throw [InvalidOperationException]"),1)
         self.assertIn("throw 'Native exact worktree control not visible/owned'",identity)

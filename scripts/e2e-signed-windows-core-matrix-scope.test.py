@@ -16,6 +16,11 @@ class Tests(unittest.TestCase):
         paths=list(m.PINS)+[m.SELF];m.validate_paths(paths)
         for bad in (paths[:-1],paths+[paths[0]],paths+["src/product.ts"]):
             with self.assertRaises(ValueError):m.validate_paths(bad)
+    def test_exact_failure_only_recovery(self):
+        self.assertEqual(m.PREVIOUS_GROUP,"78e514b537af82cb138367b7b47f9eb316ecb926")
+        m.validate_recovery(m.RECOVERY)
+        for bad in (m.RECOVERY[:-1],m.RECOVERY+[m.RECOVERY[0]],m.RECOVERY+["src/product.ts"]):
+            with self.assertRaises(ValueError):m.validate_recovery(bad)
     def test_exact_prior_immutable_not_current(self):
         ctx=d.PRIOR_CONTEXT
         run={"id":ctx["run"],"run_attempt":ctx["attempt"],"repository":{"id":d.REPO_ID},"event":"workflow_dispatch","head_branch":d.HISTORICAL_BRANCH,"path":d.WORKFLOW,"head_sha":ctx["source"]}

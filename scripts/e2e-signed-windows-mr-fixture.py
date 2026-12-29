@@ -21,6 +21,7 @@ def context():
     need(root.parent==temp and root.name.startswith("ge-signed-win-ui-") and len(root.name)==49 and str(root.resolve(strict=True)).casefold()==str(root).casefold(),"not exact private fixture root")
     need(not getattr(root.lstat(),"st_file_attributes",0)&0x400,"reparse root")
     need(e["GIT_ALLOW_PROTOCOL"]=="file" and e["GIT_CONFIG_NOSYSTEM"]=="1" and e["GIT_CONFIG_GLOBAL"]==str(root/"gitconfig") and e["GLAB_CONFIG_DIR"]==str(root/"glab-config"),"wrong isolated Git/CLI environment")
+    need(e.get("GLAB_CHECK_UPDATE")==e.get("GLAB_SEND_TELEMETRY")=="false","genuine CLI update/telemetry not disabled")
     need(e.get("GITLAB_TOKEN") in (None,f.TOKEN) and not any(e.get(x) for x in ("GH_TOKEN","GITHUB_TOKEN","GH_ENTERPRISE_TOKEN","OAUTH_TOKEN","OPENAI_API_KEY","ANTHROPIC_API_KEY")),"foreign credential")
     return root,root/"FixtureRepo"
 def snapshot(repo):
@@ -60,7 +61,7 @@ def seed(root,repo):
         with (d/name).open("xb") as h:h.write(data)
     config=root/"glab-config/config.yml"
     with config.open("x",encoding="utf8") as h:
-        h.write("host: "+HOST+"\nhosts:\n  "+HOST+":\n    token: "+f.TOKEN+"\n    user: fixture-user\n    api_host: "+HOST+":"+str(PORT)+"\n    api_protocol: https\n    git_protocol: https\n    use_keyring: false\n    ca_cert: "+json.dumps(str(d/"ca.pem"))+"\n")
+        h.write("check_update: false\ntelemetry: false\nhost: "+HOST+"\nhosts:\n  "+HOST+":\n    token: "+f.TOKEN+"\n    user: fixture-user\n    api_host: "+HOST+":"+str(PORT)+"\n    api_protocol: https\n    git_protocol: https\n    use_keyring: false\n    ca_cert: "+json.dumps(str(d/"ca.pem"))+"\n")
 def serve(root,repo):
     need(snapshot(repo)==f.read(root/"mr-seed.json")["git"],"initial Git changed")
     seed=f.read(root/"mr-seed.json");journal=root/"mr-requests.jsonl";lock=threading.Lock()
@@ -158,6 +159,12 @@ def verify_app(root,repo):
     need(snapshot(repo)==seed["git"],"actual Git changed")
     return {"exactGit":seed["git"],"head":seed["head"],"base":seed["base"],"hunk":seed["hunk"],"actualRequests":rows,"noRealAccount":True,"noProviderWrite":True,"baselineAdmission":False}
 
+def decoy_predicate(path,host,private_token,authorization,address):
+    # A trailing empty query delimiter has no query semantics. Retain exact
+    # origin form, native local host:port and the one synthetic token.
+    return {"pathExact":path=="/api/v4/user","pathEmptyQuery":path=="/api/v4/user?","hostExactLocalPort":host==str(address)+":18444","hostLogical":host in (HOST,HOST+":18444"),"syntheticAuth":private_token==f.TOKEN or authorization=="Bearer "+f.TOKEN}
+def decoy_allowed(diag):
+    return (diag["pathExact"] or diag["pathEmptyQuery"]) and diag["hostExactLocalPort"] and diag["syntheticAuth"]
 def decoy(root,repo,expect):
     # Native local-interface only genuine CLI control before/after scoped firewall.
     address=ipaddress.ip_address(os.environ["GE_WIN_MR_DECOY_IP"])
@@ -166,13 +173,17 @@ def decoy(root,repo,expect):
     glab=root/"fixture-bin/glab.exe";o.file_identity(glab,o.GLAB_SIZE,o.GLAB_SHA)
     cfg=root/("decoy-"+expect);cfg.mkdir()
     with (cfg/"config.yml").open("x",encoding="utf8") as h:
-        h.write("host: "+HOST+"\nhosts:\n  "+HOST+":\n    token: "+f.TOKEN+"\n    user: fixture-user\n    api_host: "+str(address)+":18444\n    api_protocol: https\n    git_protocol: https\n    use_keyring: false\n    ca_cert: "+json.dumps(str(root/"forge-tls/ca.pem"))+"\n")
-    events=[]
+        h.write("check_update: false\ntelemetry: false\nhost: "+HOST+"\nhosts:\n  "+HOST+":\n    token: "+f.TOKEN+"\n    user: fixture-user\n    api_host: "+str(address)+":18444\n    api_protocol: https\n    git_protocol: https\n    use_keyring: false\n    ca_cert: "+json.dumps(str(root/"forge-tls/ca.pem"))+"\n")
+    events=[];diagnostic_lock=threading.Lock()
     class Probe(http.server.BaseHTTPRequestHandler):
         def log_message(self,*a):pass
         def do_GET(self):
-            auth=self.headers.get("Private-Token")==f.TOKEN or self.headers.get("Authorization")=="Bearer "+f.TOKEN
-            need(self.path=="/api/v4/user" and self.headers.get("Host")==str(address)+":18444" and auth,"wrong decoy local request")
+            diag=decoy_predicate(self.path,self.headers.get("Host"),self.headers.get("Private-Token"),self.headers.get("Authorization"),address)
+            if not decoy_allowed(diag):
+                with diagnostic_lock:
+                    path=root/("mr-decoy-predicate-"+expect+".json")
+                    if not path.exists():f.write(path,diag)
+                raise ValueError("wrong decoy local request")
             data=json.dumps(f.person(),separators=(",",":")).encode()
             self.send_response(200);self.send_header("Content-Length",str(len(data)));self.send_header("Content-Type","application/json");self.end_headers();self.wfile.write(data)
             events.append("exact-user")

@@ -1,5 +1,5 @@
 """Independent read-only Git oracle and non-admitting native worktree receipts."""
-import hashlib,importlib.util,json,ntpath,os,pathlib,re,shutil,subprocess,sys
+import hashlib,importlib.util,json,math,ntpath,os,pathlib,re,shutil,subprocess,sys
 P=pathlib.Path
 spec=importlib.util.spec_from_file_location('restart',P(__file__).with_name('e2e-signed-winmac-open-restart-proof.py'))
 r=importlib.util.module_from_spec(spec);spec.loader.exec_module(r)
@@ -95,6 +95,12 @@ def verify_receipts(out):
         rowids=set();controls=set();allleaves=set()
         for w in loc['rows']:
             owner,target,_=expected_pair(w['linked']);need(w['owner']==owner and w['branch']==BRANCH and w['kind']=='Linked' and w['ownerCount']==w['branchCount']==w['linkedCount']==1 and type(w['ancestorDepth']) is int and 1<=w['ancestorDepth']<=60 and isinstance(w['pathParts'],list) and norm(''.join(w['pathParts']))==norm(ntpath.join(root,target)) and ((w['pathClass']=='exact-split' and len(w['pathParts'])==2 and norm(w['pathParts'][0])==norm(root) and w['pathParts'][1].replace('/','\\')=='\\'+target) or (w['pathClass']=='exact-full' and len(w['pathParts'])==1)),'wrong exact linked row path/owner')
+            owned(w['row'],b,'ControlType.ListItem')
+            frame=frames['wt-'+phase+'-open'];l,t,R,B=w['row']['bounds']
+            need(all(type(v) in (int,float) and math.isfinite(v) for v in (l,t,R,B)) and frame['left']<=l<frame['right'] and frame['top']<=t<B<=frame['bottom'] and (R<=frame['right'] or (R-l==1072 and 0<R-frame['right']<=128)),'wrong structural row-only right clipping')
+            visible=[l,t,min(R,frame['right']),B];need(w['rowVisibleIntersection']==visible,'wrong computed visible row intersection')
+            def inside_visible(c):
+                x,y,X,Y=c['bounds'];need(visible[0]<=x<X<=visible[2] and visible[1]<=y<Y<=visible[3],'native action/text outside exact visible row intersection')
             leaves=w['textLeaves'];need(isinstance(leaves,list) and 1<=len(leaves)<=30,'missing bounded native text roster')
             texts=[]
             for leaf in leaves:
@@ -105,13 +111,18 @@ def verify_receipts(out):
                 for ancestor in chain:
                     need(set(ancestor)=={'uiaPid','role','runtimeId'} and ancestor['uiaPid'] in b['webviewDescendantIds'] and isinstance(ancestor['runtimeId'],list) and 0<len(ancestor['runtimeId'])<=32 and all(type(x) is int for x in ancestor['runtimeId']) and re.fullmatch(r'ControlType\.[A-Za-z]{1,40}',ancestor['role']),'foreign native text ancestor');keys.append(tuple(ancestor['runtimeId']))
                 need(len(set(keys))==len(keys) and rid not in keys and all(x['role']!='ControlType.ListItem' for x in chain[:-1]) and chain[-1]=={k:w['row'][k] for k in ('uiaPid','role','runtimeId')},'native text belongs to different row')
-                x,y,X,Y=c['bounds'];l,t,R,B=w['row']['bounds'];need(l<=x<X<=R and t<=y<Y<=B,'native text outside exact row geometry')
+                inside_visible(c)
             otherowner=NAMES[1] if owner==NAMES[0] else NAMES[0];otherlinked=NAMES[3] if target==NAMES[2] else NAMES[2]
             need(texts.count(owner)==texts.count(BRANCH)==texts.count('Linked')==1 and otherowner not in texts and not any(otherlinked in text for text in texts),'native row owner/branch/linked ambiguity')
             dirs=[x for x in texts if x.replace('/','\\').lower()==root.replace('/','\\').lower()];tails=[x for x in texts if x.replace('/','\\')=='\\'+target];full=[x for x in texts if x.replace('/','\\').lower()==ntpath.join(root,target).lower()]
             need((w['pathClass']=='exact-split' and dirs+tails==w['pathParts'] and len(dirs)==len(tails)==1 and not full) or (w['pathClass']=='exact-full' and full==w['pathParts'] and len(full)==1 and not dirs and not tails),'raw native row path replay mismatch')
             own=w['control']['enabled'];need(type(own) is bool and (not own or w['invokeAvailable'] is True) and (w['linked']!=linked or own),'selected row disabled or missing native Invoke');owned(w['row'],b,'ControlType.ListItem');owned(w['control'],b,'ControlType.Button',own)
-            within(w['row'],'wt-'+phase+'-open');within(w['control'],'wt-'+phase+'-open');need(w['control']['name']=='Open worktree' and tuple(w['row']['runtimeId'])!=tuple(w['control']['runtimeId']),'wrong row action');rowids.add(tuple(w['row']['runtimeId']));controls.add(tuple(w['control']['runtimeId']))
+            chain=w['buttonAncestorChain'];need(isinstance(chain,list) and len(chain)==w['ancestorDepth'],'missing exact button ancestor chain')
+            keys=[]
+            for ancestor in chain:
+                need(set(ancestor)=={'uiaPid','role','runtimeId'} and ancestor['uiaPid'] in b['webviewDescendantIds'] and isinstance(ancestor['runtimeId'],list) and 0<len(ancestor['runtimeId'])<=32 and all(type(x) is int for x in ancestor['runtimeId']) and re.fullmatch(r'ControlType\.[A-Za-z]{1,40}',ancestor['role']),'foreign native button ancestor');keys.append(tuple(ancestor['runtimeId']))
+            need(len(set(keys))==len(keys) and tuple(w['control']['runtimeId']) not in keys and all(x['role']!='ControlType.ListItem' for x in chain[:-1]) and chain[-1]=={k:w['row'][k] for k in ('uiaPid','role','runtimeId')},'native button belongs to different row')
+            within(w['control'],'wt-'+phase+'-open');inside_visible(w['control']);need(w['control']['name']=='Open worktree' and tuple(w['row']['runtimeId'])!=tuple(w['control']['runtimeId']),'wrong row action');rowids.add(tuple(w['row']['runtimeId']));controls.add(tuple(w['control']['runtimeId']))
         need(len(rowids)==len(controls)==2,'same-branch rows share identity');obs=read('wt-'+phase+'-selected.json');need(obs['actualGit']==git and obs['linked']==linked and obs['baselineAdmission'] is False,'actual Git changed on linked selection');selected(obs['selected'],b,linked,'wt-'+phase);within(obs['selected'],'wt-'+phase+'-selected')
         other=obs['otherSelection'];othername=NAMES[3] if phase=='alpha' else NAMES[2];count=0 if phase=='alpha' else 1
         need(other['id']==r.ids(ntpath.join(root,othername),'windows')['tab'] and other['selected'] is False and other['count']==len(other['controls'])==count,'other same-branch tab improperly selected/opened')

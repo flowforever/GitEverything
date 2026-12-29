@@ -36,7 +36,11 @@ function WT-ControlIdentity($e,$rect,$owners,[bool]$requireEnabled=$true,[string
   $finite=@(($bounds+@($b.Width,$b.Height))|Where-Object {[double]::IsNaN($_) -or [double]::IsInfinity($_)}).Count -eq 0
   $positive=$finite -and $b.Width -gt 0 -and $b.Height -gt 0
   $contained=$finite -and $b.Left -ge $rect.Left -and $b.Right -le $rect.Right -and $b.Top -ge $rect.Top -and $b.Bottom -le $rect.Bottom
-  if(!$ownerOK -or !$onscreen -or !$enabledOK -or !$runtimeOK -or !$positive -or !$contained){
+  # Actual group #312: the frozen 67rem (1072px) ListItem can extend 81px
+  # right of the owned viewport although its actionable button is now fully
+  # visible. Never act on this structural ancestor, and never clip any leaf.
+  $structuralRightClip=$rowStage -ceq 'row-container' -and $c.ControlType.ProgrammaticName -ceq 'ControlType.ListItem' -and $finite -and $positive -and $b.Left -ge $rect.Left -and $b.Left -lt $rect.Right -and $b.Top -ge $rect.Top -and $b.Bottom -le $rect.Bottom -and ($b.Right-$b.Left) -eq 1072 -and $b.Right -gt $rect.Right -and ($b.Right-$rect.Right) -le 128
+  if(!$ownerOK -or !$onscreen -or !$enabledOK -or !$runtimeOK -or !$positive -or (!$contained -and !$structuralRightClip)){
     if($rowStage -cin @('row-button','row-container','row-text')){
       # Read-only categorical receipt, never arbitrary names, IDs or text.
       $script:wtLastReject=@{stage=$rowStage;role=$c.ControlType.ProgrammaticName;ownerOK=$ownerOK;onscreen=$onscreen;enabledOK=$enabledOK;runtimeOK=$runtimeOK;finite=$finite;positive=$positive;contained=$contained;pid=$app.Id;window=$app.MainWindowHandle.ToInt64();bounds=$(if($finite){$bounds}else{@()});windowBounds=@($rect.Left,$rect.Top,$rect.Right,$rect.Bottom);noAction=$true;baselineAdmission=$false}
@@ -76,19 +80,24 @@ function WT-Rows {
       try{
         $c=$e.Current;if($c.ProcessId -notin $owners -or $c.IsOffscreen -or $c.ControlType.ProgrammaticName -cne 'ControlType.Button'){continue}
         $button=WT-ControlIdentity $e $rect $owners $false 'row-button'
-        $walker=[Windows.Automation.TreeWalker]::RawViewWalker;$parent=$e;$row=$null
+        $walker=[Windows.Automation.TreeWalker]::RawViewWalker;$parent=$e;$row=$null;$buttonChain=@()
         for($depth=0;$depth -lt 60;$depth++){
           $parent=$walker.GetParent($parent);if($null -eq $parent -or [Windows.Automation.Automation]::Compare($parent,$top)){break}
           $pc=$parent.Current;if($pc.ProcessId -notin $owners){throw 'Foreign native row ancestor'}
+          $prid=@($parent.GetRuntimeId());if(!$prid.Count -or $prid.Count -gt 32){throw 'Missing exact native button ancestor ID'}
+          $buttonChain+=@{uiaPid=$pc.ProcessId;role=$pc.ControlType.ProgrammaticName;runtimeId=$prid}
           if($pc.ControlType.ProgrammaticName -ceq 'ControlType.ListItem'){$row=$parent;break}
         }
         if($null -eq $row){$invalid=$true;continue}
         $rowId=WT-ControlIdentity $row $rect $owners $true 'row-container'
+        $visibleRow=@($rowId.bounds[0],$rowId.bounds[1],[Math]::Min($rowId.bounds[2],$rect.Right),$rowId.bounds[3])
+        if($button.bounds[0] -lt $visibleRow[0] -or $button.bounds[1] -lt $visibleRow[1] -or $button.bounds[2] -gt $visibleRow[2] -or $button.bounds[3] -gt $visibleRow[3]){throw 'Actionable worktree button outside exact visible row intersection'}
         $text=@();$leaves=@();$textCondition=New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::ControlTypeProperty),([Windows.Automation.ControlType]::Text)
         foreach($leaf in $row.FindAll([Windows.Automation.TreeScope]::Descendants,$textCondition)){
           $lc=$leaf.Current;if($lc.ProcessId -notin $owners){throw 'Foreign native row leaf'}
           if(!$lc.IsOffscreen){
             $leafId=WT-ControlIdentity $leaf $rect $owners $false 'row-text'
+            if($leafId.bounds[0] -lt $visibleRow[0] -or $leafId.bounds[1] -lt $visibleRow[1] -or $leafId.bounds[2] -gt $visibleRow[2] -or $leafId.bounds[3] -gt $visibleRow[3]){throw 'Native text leaf outside exact visible row intersection'}
             if($leafId.role -cne 'ControlType.Text' -or $leafId.name.Length -gt 1024){throw 'Unexpected native row text'}
             $chain=@();$cur=$leaf;$reached=$false
             for($ld=0;$ld -lt 60;$ld++){
@@ -127,7 +136,7 @@ function WT-Rows {
         if($diagnostic.Count -gt 16){throw 'Unbounded native row census'}
         if($match.Count -ne 1){$invalid=$true;continue}
         $p=$null;$invoke=$e.TryGetCurrentPattern([Windows.Automation.InvokePattern]::Pattern,[ref]$p);if($button.enabled -and !$invoke){$invalid=$true;continue}
-        $rows+=@{element=$e;witness=@{owner=$match[0].owner;linked=$match[0].linked;branch='FixtureWorktree';kind='Linked';pathParts=@($match[0].pathParts);pathClass=$match[0].pathClass;ownerCount=$match[0].ownerCount;branchCount=$match[0].branchCount;linkedCount=$match[0].linkedCount;ancestorDepth=($depth+1);textLeaves=$leaves;row=$rowId;control=$button;invokeAvailable=$invoke}}
+        $rows+=@{element=$e;witness=@{owner=$match[0].owner;linked=$match[0].linked;branch='FixtureWorktree';kind='Linked';pathParts=@($match[0].pathParts);pathClass=$match[0].pathClass;ownerCount=$match[0].ownerCount;branchCount=$match[0].branchCount;linkedCount=$match[0].linkedCount;ancestorDepth=($depth+1);buttonAncestorChain=$buttonChain;textLeaves=$leaves;row=$rowId;rowVisibleIntersection=$visibleRow;control=$button;invokeAvailable=$invoke}}
         if($rows.Count -gt 2){throw 'Unexpected extra enabled worktree row'}
       }catch [Windows.Automation.ElementNotAvailableException]{$invalid=$true}
       catch [InvalidOperationException]{if($_.Exception.Message -cne 'WT strict row geometry transient'){throw};$invalid=$true}

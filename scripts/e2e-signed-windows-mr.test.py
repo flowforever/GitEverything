@@ -6,6 +6,22 @@ def load(name):
     s=importlib.util.spec_from_file_location(name,P(__file__).with_name(name+".py"));m=importlib.util.module_from_spec(s);s.loader.exec_module(m);return m
 o=load("e2e-signed-windows-mr-kernel-owner");v=load("e2e-signed-windows-mr-receipt");f=load("e2e-packaged-linux-mr-fixture")
 class KernelTests(unittest.TestCase):
+    def test_exact_cli_background_network_disabled_before_any_fixture_call(self):
+        fixture=P(__file__).with_name("e2e-signed-windows-mr-fixture.py").read_text()
+        wrap=P(__file__).with_name("e2e-signed-windows-mr-orchestration.ps1").read_text()
+        self.assertEqual(fixture.count('check_update: false\\ntelemetry: false'),2)
+        self.assertIn('e.get("GLAB_CHECK_UPDATE")==e.get("GLAB_SEND_TELEMETRY")=="false"',fixture)
+        for key in ("GLAB_CHECK_UPDATE","GLAB_SEND_TELEMETRY"):
+            self.assertLess(wrap.index("$env:"+key+"='false'"),wrap.index("MR-Run @('extract'"))
+    def test_exact_decoy_empty_query_and_categorical_failure(self):
+        fixture=load("e2e-signed-windows-mr-fixture")
+        ip="10.0.0.9";host=ip+":18444";token=fixture.f.TOKEN
+        for path in ("/api/v4/user","/api/v4/user?"):
+            d=fixture.decoy_predicate(path,host,token,None,ip);self.assertTrue(fixture.decoy_allowed(d));self.assertEqual(len(d),5);self.assertTrue(all(type(x) is bool for x in d.values()))
+        for path,h,t,a in (("/api/v4/user?x=1",host,token,None),("/api/v4/user#fragment",host,token,None),("https://"+host+"/api/v4/user",host,token,None),("/api/v4/user","127.0.0.1:18444",token,None),("/api/v4/user",host,"foreign",None),("/api/v4/user",ip+":18443",token,None)):
+            d=fixture.decoy_predicate(path,h,t,a,ip);self.assertFalse(fixture.decoy_allowed(d));self.assertNotIn(token,repr(d));self.assertNotIn(ip,repr(d))
+        self.assertTrue(fixture.decoy_allowed(fixture.decoy_predicate("/api/v4/user",host,None,"Bearer "+token,ip)))
+
     def test_exact_tuple(self):
         a=struct.unpack("<I",socket.inet_aton("127.0.0.1"))[0];raw=struct.pack("<I6I",1,5,a,socket.htons(50000),a,socket.htons(18443),77)
         rows=o.decode_tcp_table(raw);peer=("127.0.0.1",50000);server=("127.0.0.1",18443)

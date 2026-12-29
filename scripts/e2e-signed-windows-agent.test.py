@@ -48,5 +48,10 @@ class Tests(unittest.TestCase):
     slash=chr(92);self.assertIn("TrimEnd('"+slash*2+"')",cs);self.assertIn("FIXTURE_PRIVATE_TRACKED_BYTES"+slash+"n",cs);self.assertIn("windows.sandbox="+slash+'"unelevated'+slash+'"',cs);self.assertNotIn("System.Net",cs);self.assertNotIn("Process.Start",cs);self.assertNotIn("HttpClient",cs);self.assertIn("FileMode.CreateNew",cs)
     for marker in ("Get-CimInstance Win32_Process","ParentProcessId","CommandLineToArgvW","Restart-NormalClose","GE_AGENT_SYNTHETIC_ONLY","Get-AuthenticodeSignature","--fixture-self-test","ExpandCollapsePattern","$p.SafeHandle","$p.Kill()"):
      self.assertIn(marker,ps)
+    self.assertIn("GE_AGENT_FIXTURE_PROFILE_ROOT",ps);self.assertIn("GE_AGENT_FIXTURE_PROFILE_ROOT",cs)
+    self.assertLess(ps.index("$originalProfileRoot=[Environment]::GetFolderPath('ApplicationData')"),ps.index("$env:USERPROFILE=$agentHome"))
+    self.assertIn("[IO.Path]::GetFullPath($env:APPDATA) -ine $originalProfileRoot",ps);self.assertIn("Same(appdata,original)",cs)
+    self.assertNotIn("Environment.GetFolderPath",cs)
+    for category in ("foreign fixture temp/root canonical identity","foreign fixture root parent","foreign fixture root name","original roaming profile root unavailable","original roaming profile root disagrees with APPDATA","foreign fixture profile name or parent"):self.assertIn(category,cs)
     main=(p/"e2e-packaged-windows-ui.ps1").read_text();self.assertIn("Exact process absence not established",main);self.assertIn("Post-uninstall absence not established",main);self.assertIn("unsafe destructive cleanup withheld",main);self.assertIn("elseif($agentMode){$stages+=@('agent-tools','agent-agent-menu','agent-first-send','agent-resume-send','agent-child-0','agent-child-1')",main)
 if __name__=="__main__":unittest.main()

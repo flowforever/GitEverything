@@ -756,7 +756,11 @@ try {
       try{if(Test-Path -LiteralPath $root){Assert-RestartOwned $root;Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction Stop}}catch{$agentCleanupErrors+='Root cleanup failed'}
     }
     try{$null=[OwnedSignedWindow]::SetThreadDpiAwarenessContext($previousDpi)}catch{$agentCleanupErrors+="DPI cleanup: $($_.Exception.Message)"}
-    if($agentCleanupErrors.Count){throw 'Agent cleanup incomplete; unsafe destructive cleanup withheld'}
+    if($agentCleanupErrors.Count){
+      $categories=@($agentCleanupErrors|ForEach-Object {($_ -split ':',2)[0]})
+      Restart-Emit ('group-cleanup-failure-'+[Guid]::NewGuid().ToString('n')+'.json') @{scenario=$env:GE_WIN_MATRIX_SCENARIO;categories=$categories;destructiveCleanupAllowed=$false;baselineAdmission=$false}
+      throw 'Agent cleanup incomplete; unsafe destructive cleanup withheld'
+    }
   }elseif($worktreeMode){
     $wtCleanupErrors=@();if($script:installerIdentityUnresolved){$wtCleanupErrors+='Installer identity unresolved'}
     try{if($null -ne $app -and !$app.HasExited){$held=$app.SafeHandle;if($held.IsInvalid -or $held.IsClosed -or $app.Path -ine $binary){throw 'Refuse foreign held app process'};$app.Kill();if(!$app.WaitForExit(10000)){throw 'Held app did not exit'}}}catch{$wtCleanupErrors+='Held Worktree app cleanup failed'}
@@ -771,7 +775,11 @@ try {
       try{if(Test-Path -LiteralPath $root){Assert-RestartOwned $root;Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction Stop}}catch{$wtCleanupErrors+='Worktree root cleanup failed'}
     }
     try{$null=[OwnedSignedWindow]::SetThreadDpiAwarenessContext($previousDpi)}catch{$wtCleanupErrors+='Worktree DPI restoration failed'}
-    if($wtCleanupErrors.Count){throw 'Worktree cleanup incomplete; unsafe destructive cleanup withheld'}
+    if($wtCleanupErrors.Count){
+      $categories=@($wtCleanupErrors|ForEach-Object {($_ -split ':',2)[0]})
+      Restart-Emit ('group-cleanup-failure-'+[Guid]::NewGuid().ToString('n')+'.json') @{scenario=$env:GE_WIN_MATRIX_SCENARIO;categories=$categories;destructiveCleanupAllowed=$false;baselineAdmission=$false}
+      throw 'Worktree cleanup incomplete; unsafe destructive cleanup withheld'
+    }
   }elseif($mrMode){
     try {
       $mrCleanupErrors=@()
@@ -791,7 +799,11 @@ try {
         try{if($ownsProfile){Assert-RestartOwned $profile;Remove-Item -LiteralPath $profile -Recurse -Force -ErrorAction Stop}}catch{$mrCleanupErrors+='MR profile cleanup failed'}
         try{if(Test-Path -LiteralPath $root){Assert-RestartOwned $root;Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction Stop}}catch{$mrCleanupErrors+='MR root cleanup failed'}
       }
-      if($mrCleanupErrors.Count){throw 'MR cleanup incomplete; unsafe destructive cleanup withheld'}
+      if($mrCleanupErrors.Count){
+      $categories=@($mrCleanupErrors|ForEach-Object {($_ -split ':',2)[0]})
+      Restart-Emit ('group-cleanup-failure-'+[Guid]::NewGuid().ToString('n')+'.json') @{scenario=$env:GE_WIN_MATRIX_SCENARIO;categories=$categories;destructiveCleanupAllowed=$false;baselineAdmission=$false}
+      throw 'MR cleanup incomplete; unsafe destructive cleanup withheld'
+    }
     } finally {$null=[OwnedSignedWindow]::SetThreadDpiAwarenessContext($previousDpi)}
   }else{throw 'Unknown exact grouped cleanup scenario'}
 }

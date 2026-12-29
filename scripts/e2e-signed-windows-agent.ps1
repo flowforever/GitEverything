@@ -11,6 +11,13 @@ function Agent-Oracle([string[]]$argList){
 }
 function Agent-Prepare {
   if(!$agentMode -or $env:GE_WIN_MATRIX_SCENARIO -cne 'core-agent-session' -or $env:GITHUB_REF -cne 'refs/heads/test/e2e-signed-windows-core-matrix'){throw 'Wrong native Agent lane'}
+  # Capture the exact original Windows roaming profile before redirecting
+  # HOME/USERPROFILE for the closed synthetic CLI. The child may otherwise
+  # resolve a different known folder. No alternate profile fallback.
+  $originalProfileRoot=[Environment]::GetFolderPath('ApplicationData')
+  if([string]::IsNullOrWhiteSpace($originalProfileRoot) -or [string]::IsNullOrWhiteSpace($env:APPDATA)){throw 'Original Agent roaming profile identity unavailable'}
+  if([IO.Path]::GetFullPath($originalProfileRoot) -ine $originalProfileRoot -or [IO.Path]::GetFullPath($env:APPDATA) -ine $originalProfileRoot -or [IO.Path]::GetDirectoryName($profile) -ine $originalProfileRoot -or [IO.Path]::GetFileName($profile) -cne 'io.github.flowforever.gitdesktop'){throw 'Original Agent roaming profile root disagreement'}
+  if(!(Test-Path -LiteralPath $originalProfileRoot -PathType Container) -or ((Get-Item -LiteralPath $originalProfileRoot).Attributes -band [IO.FileAttributes]::ReparsePoint)){throw 'Original Agent roaming profile root not plain'}
   foreach($p in @($agentHome,$agentJournal,(Split-Path $agentBin))){New-Item -ItemType Directory -Path $p|Out-Null}
   $csc=Join-Path $env:SystemRoot 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
   $assembly=Join-Path (Split-Path $csc) 'System.Web.Extensions.dll'
@@ -21,11 +28,11 @@ function Agent-Prepare {
   $script:agentBinSha=(Get-FileHash -LiteralPath $agentBin -Algorithm SHA256).Hash.ToLowerInvariant()
   $script:agentSourceSha=(Get-FileHash -LiteralPath $agentFixtureSource -Algorithm SHA256).Hash.ToLowerInvariant()
   $script:agentOldEnv=@{}
-  foreach($n in @('PATH','PATHEXT','HOME','USERPROFILE','CODEX_HOME','GE_AGENT_FIXTURE_ROOT','GE_AGENT_FIXTURE_PROFILE','GE_AGENT_SYNTHETIC_ONLY')){$script:agentOldEnv[$n]=[Environment]::GetEnvironmentVariable($n,'Process')}
+  foreach($n in @('PATH','PATHEXT','HOME','USERPROFILE','CODEX_HOME','GE_AGENT_FIXTURE_ROOT','GE_AGENT_FIXTURE_PROFILE','GE_AGENT_FIXTURE_PROFILE_ROOT','GE_AGENT_SYNTHETIC_ONLY')){$script:agentOldEnv[$n]=[Environment]::GetEnvironmentVariable($n,'Process')}
   $env:PATH=(Split-Path $agentBin)+';'+$env:PATH
   $env:PATHEXT='.COM;.EXE;.BAT;.CMD'
   $env:HOME=$agentHome;$env:USERPROFILE=$agentHome;$env:CODEX_HOME=Join-Path $agentHome '.codex'
-  $env:GE_AGENT_FIXTURE_ROOT=$root;$env:GE_AGENT_FIXTURE_PROFILE=$profile;$env:GE_AGENT_SYNTHETIC_ONLY='1'
+  $env:GE_AGENT_FIXTURE_ROOT=$root;$env:GE_AGENT_FIXTURE_PROFILE=$profile;$env:GE_AGENT_FIXTURE_PROFILE_ROOT=$originalProfileRoot;$env:GE_AGENT_SYNTHETIC_ONLY='1'
   foreach($n in @('OPENAI_API_KEY','OPENAI_BASE_URL','ANTHROPIC_API_KEY','AZURE_OPENAI_API_KEY','CODEX_API_KEY','CODEX_AUTH_TOKEN','OPENAI_ORG_ID','OPENAI_PROJECT_ID','GH_TOKEN','GITHUB_TOKEN','GITLAB_TOKEN','GLAB_TOKEN','SSH_AUTH_SOCK')){Remove-Item -LiteralPath ('Env:'+$n) -ErrorAction SilentlyContinue}
   $found=Get-Command codex.exe -CommandType Application
   if($found.Source -ine $agentBin){throw 'Closed synthetic CLI is not first process PATH executable'}

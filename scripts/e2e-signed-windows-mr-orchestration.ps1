@@ -3,11 +3,25 @@ $mrOracle=Join-Path $PSScriptRoot 'e2e-signed-windows-mr-fixture.py'
 $script:mrRuleNames=@();$script:mrServer=$null;$script:mrServerIdentity=$null;$script:mrAppIdentity=$null
 function MR-Run([string[]]$argsForFixture){
   $r=& python -B $mrOracle @argsForFixture
-  if($LASTEXITCODE -ne 0){throw ('Exact Windows synthetic MR fixture failed: '+$argsForFixture[0])}
+  if($LASTEXITCODE -ne 0){
+    if($argsForFixture[0] -cin @('decoy-allow','decoy-deny')){
+      $name='mr-decoy-predicate-'+$argsForFixture[0].Substring(6)+'.json'
+      $diag=Join-Path $root $name
+      if(Test-Path -LiteralPath $diag -PathType Leaf){
+        $item=Get-Item -LiteralPath $diag
+        if(($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -or $item.Length -le 0 -or $item.Length -gt 2048){throw 'Wrong bounded decoy predicate diagnostic'}
+        $obj=Get-Content -Raw -LiteralPath $diag|ConvertFrom-Json -AsHashtable
+        if($obj.Count -ne 5 -or @($obj.Keys|Where-Object {$_ -cnotin @('pathExact','pathEmptyQuery','hostExactLocalPort','hostLogical','syntheticAuth')}).Count -or @($obj.Values|Where-Object {$_ -isnot [bool]}).Count){throw 'Wrong categorical decoy predicate diagnostic'}
+        Restart-Emit $name $obj
+      }
+    }
+    throw ('Exact Windows synthetic MR fixture failed: '+$argsForFixture[0])
+  }
   return $r
 }
 function Prepare-MRFixture {
   $env:GE_WIN_MR_ROOT=$root
+  $env:GLAB_CHECK_UPDATE='false';$env:GLAB_SEND_TELEMETRY='false'
   $routes=@(Get-NetRoute -AddressFamily IPv4 -DestinationPrefix '0.0.0.0/0' -PolicyStore ActiveStore|Where-Object {$_.NextHop -ne '0.0.0.0'})
   $indices=@($routes.InterfaceIndex|Sort-Object -Unique)
   if($indices.Count -ne 1){throw 'Unique native active IPv4 interface unavailable; no network gate'}
