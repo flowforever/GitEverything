@@ -12,6 +12,28 @@ prooflib=load("restartproof","e2e-signed-winmac-open-restart-proof.py")
 diagnostic=load("startupdiagnostic","e2e-packaged-macos-startup-diagnostic.py")
 macproof=load("macproof","e2e-signed-macos-core-kernel-proof.py")
 require=b.require
+def profile_paths(root,real_home):
+    """Frozen plugin-store AppData uses HOME/Library/Application Support.
+    GD_SETTINGS_DIR only directs the app's headless/native store readers.
+    Keep the same HOME for both launches and require the real profile absent.
+    """
+    synthetic_home=root/"home"
+    profile=synthetic_home/"Library/Application Support"/b.BUNDLE_ID
+    real_profile=real_home/"Library/Application Support"/b.BUNDLE_ID
+    require(root.is_absolute() and real_home.is_absolute() and root!=real_home and
+            root not in real_home.parents and real_profile!=profile,"wrong private HOME")
+    return synthetic_home,profile,real_profile
+def profile_guard(root,real_home,env,*,prepared):
+    synthetic_home,profile,real_profile=profile_paths(root,real_home)
+    require(env.get("HOME")==str(synthetic_home) and env.get("GD_SETTINGS_DIR")==str(profile),
+            "split launcher HOME and settings profile")
+    require(b.exact_absent(real_profile) and real_profile.parent.resolve(strict=True)==real_profile.parent,
+            "existing or touched real app profile; refuse")
+    if prepared:
+        for path in (synthetic_home,synthetic_home/"Library",profile.parent,profile):
+            require(path.is_dir() and not path.is_symlink() and path.resolve(strict=True)==path,
+                    "private app data absent or aliased")
+    return profile
 def registration(profile,repo,*,required):
     p=profile/"settings.json"
     require(p.is_file() and not p.is_symlink() and p.resolve(strict=True)==p,"private settings absent or aliased")
@@ -41,25 +63,29 @@ def run():
     b.subprocess_run([sys.executable,"-B","scripts/e2e-packaged-external-native-proof.py","macos"],timeout=90)
     proof=json.loads((out/"native-ui-package-proof.json").read_bytes());asset=b.exact_payload(source,proof)
     home=P.home().resolve(strict=True);protected=b.no_existing_app(home)
-    profile=home/"Library/Application Support"/b.BUNDLE_ID
-    require(b.exact_absent(profile) and profile.parent.resolve(strict=True)==profile.parent,"existing/aliased profile refused")
+    real_profile=home/"Library/Application Support"/b.BUNDLE_ID
+    require(b.exact_absent(real_profile) and real_profile.parent.resolve(strict=True)==real_profile.parent,"existing/aliased real profile refused")
     root=P(tempfile.mkdtemp(prefix="ge-signed-mac-delivery.",dir=temp)).resolve(strict=True)
+    synthetic_home,profile,real_profile=profile_paths(root,home)
+    protected=[*protected,real_profile]
     bundle=root/"install/GitEverything.app";binary=bundle/"Contents/MacOS/gitdesktop-flowforever"
     mount=root/"mount";repo=root/"FixtureRepo";helper=root/"observe";app=None;duplicate=None;profile_owned=False;succeeded=False
     cleanup_signal=False; identities={}
     try:
         for p in (bundle.parent,mount,root/"gh-config",root/"glab-config",root/"home"):
             p.mkdir()
-        profile.mkdir(exist_ok=False);profile_owned=True
         env=b.app_environment(os.environ,root,profile);env["GE_MAC_DELIVERY_ROOT"]=str(root)
-        env["GIT_CONFIG_GLOBAL"]=str(root/"gitconfig");env["HOME"]=str(root/"home")
+        env["GIT_CONFIG_GLOBAL"]=str(root/"gitconfig");env["HOME"]=str(synthetic_home)
+        profile_guard(root,home,env,prepared=False)
+        profile.mkdir(parents=True,exist_ok=False);profile_owned=True
+        profile_guard(root,home,env,prepared=True)
         for key in ("OPENAI_API_KEY","ANTHROPIC_API_KEY","CODEX_HOME","CLAUDE_CONFIG_DIR"):env.pop(key,None)
         # Same private profile and Git config on both independent launches.
         for key,value in (("user.name","GitEverything Synthetic"),("user.email","test@example.invalid"),("commit.gpgsign","false"),("init.defaultBranch","main"),("core.autocrlf","false")):
             b.subprocess_run(["git","config","--file",env["GIT_CONFIG_GLOBAL"],key,value],env=env)
         (profile/"settings.json").write_text(json.dumps({"settings":{"recentRepos":[],"analyticsEnabled":False,"recordReplay":False,"seenAnalyticsNotice":True,"autoCheckUpdates":False,"autoFetch":False,"closeToTray":False,"theme":"light","uiLanguage":"en"}}),encoding="utf8")
         registration(profile,repo,required=False);require(b.exact_absent(repo),"pre-created checkout refused")
-        b.emit(out,"restart-initial.json",{"repo":str(repo),"profile":str(profile),"registration":[],"profileAbsentBefore":True,"nativeEntry":"create-repo-dialog","noAccount":True,"repoAbsent":True})
+        b.emit(out,"restart-initial.json",{"repo":str(repo),"profile":str(profile),"registration":[],"profileAbsentBefore":True,"nativeEntry":"create-repo-dialog","noAccount":True,"repoAbsent":True,"syntheticHome":str(synthetic_home),"protectedRealProfile":str(real_profile),"profileResolver":"locked-tauri-AppData-HOME","realProfileAbsent":True})
         mounted=b.attach_mount(asset,mount);b.ensure_owned_directory(mount/"GitEverything.app")
         b.subprocess_run(["ditto",mount/"GitEverything.app",bundle],timeout=90);b.subprocess_run(["hdiutil","detach",mount],timeout=60)
         require(str(mount) not in b.actual_mounts() and binary.resolve(strict=True)==binary and os.access(binary,os.X_OK),"exact copied bundle missing/mount retained")
@@ -118,6 +144,7 @@ def run():
             nonlocal app
             require(app is None,"prior fixture child still active")
             b.no_existing_app(home)
+            profile_guard(root,home,env,prepared=True)
             with (out/(phase+"-actual-app.log")).open("xb") as log:
                 app=subprocess.Popen([str(binary)],env=env,stdin=subprocess.DEVNULL,stdout=log,stderr=subprocess.STDOUT)
             env["GE_MAC_DELIVERY_PID"]=str(app.pid)
@@ -144,8 +171,13 @@ def run():
                 ready=checked(b.wait_observe(helper,locator_env,args,time.monotonic()+35,app),window)
                 require(ready["locatorOnly"] is True and ready["operation"]==command,"missing exact pre-action locator")
                 live(app)
+                # Retain exact read-only locator even if the one-shot action
+                # or subsequent business oracle rejects. No replays.
+                action_id=str(app.pid)+"-"+command
+                b.emit(out,action_id+"-locator.json",ready)
                 action_env=dict(env);action_env["GE_MAC_RESTART_EXPECTED_CONTROL"]=json.dumps({"role":ready["role"],"bounds":ready["bounds"]},separators=(",",":"))
                 row=checked(b.observe(helper,action_env,*args),window)
+                b.emit(out,action_id+"-action.json",row)
             else:
                 row=checked(b.wait_observe(helper,env,args,time.monotonic()+25,app),window)
             live(app);return row
@@ -157,12 +189,16 @@ def run():
         def oracle():
             return json.loads(b.subprocess_run([sys.executable,"-B","scripts/e2e-signed-winmac-open-restart-proof.py","snapshot","macos",repo],env=env).stdout)
         first,window=launch("first")
+        profile_guard(root,home,env,prepared=True)
+        registration(profile,repo,required=False)
         op(window,"restart-repositories",once=True)
         # Native accessible Create dialog (not the previously blocked picker).
         op(window,"restart-create",once=True);op(window,"restart-field-name",once=True);op(window,"restart-field-path",once=True)
         require(b.exact_absent(repo),"repo appeared before actual explicit confirm")
         op(window,"restart-confirm-create",once=True)
         wait(lambda:registration(profile,repo,required=True),"actual created repo registration missing")
+        profile_guard(root,home,env,prepared=True)
+        b.emit(out,"first-registration-observed.json",{"profile":str(profile),"repo":str(repo),"settingsSha256":b.digest(profile/"settings.json"),"exactOneRegistration":True,"realProfileAbsent":True})
         before=wait(oracle,"actual clean newly created Git repo unavailable")
         selected=selection("first",window)
         with (out/"duplicate-actual-app.log").open("xb") as log:
@@ -211,6 +247,7 @@ def run():
         require(registration(profile,repo,required=True) and oracle()==before,"first native normal exit changed Git")
         b.emit(out,"restart-first.json",{"phase":"first","repo":str(repo),"registered":str(repo),"runtime":first,"selected":selected,"exit":ex,"git":before,"exactOneRegistration":True})
         restored,window=launch("restored")
+        profile_guard(root,home,env,prepared=True)
         require(first["pid"]!=restored["pid"] and first["start"]!=restored["start"] and first["exeSha256"]==restored["exeSha256"],"fresh same binary launch identity mismatch")
         registration(profile,repo,required=True)
         op(window,"restart-repositories",once=True)
@@ -218,6 +255,7 @@ def run():
         selected=selection("restored",window);ex=close(window)
         after=oracle()
         require(after==before and registration(profile,repo,required=True),"restored exact Git/registration changed")
+        profile_guard(root,home,env,prepared=True)
         b.emit(out,"restart-restored.json",{"phase":"restored","repo":str(repo),"registered":str(repo),"runtime":restored,"selected":selected,"exit":ex,"git":after,"exactOneRegistration":True,"gridId":grid["id"],"reopenedFromPersistedGrid":True,"noArgumentLaunch":True})
         asset_unchanged(source,proof,binary,exe_sha)
         b.ensure_owned_directory(bundle);b.ensure_owned_directory(profile)
@@ -226,7 +264,7 @@ def run():
         b.ensure_owned_directory(root);shutil.rmtree(root)
         require(b.exact_absent(root) and b.exact_absent(profile),"owned fixture still present")
         b.no_existing_app(home);b.exact_payload(source,proof)
-        b.emit(out,"restart-cleanup.json",{"fixtureRemoved":True,"profileRemoved":True,"bundleOrInstallRemoved":True,"signedAssetUnchanged":True,"gitUnchanged":True,"noFixtureAppRunning":True,"forcedCleanup":False})
+        b.emit(out,"restart-cleanup.json",{"realProfileAbsent":True,"fixtureRemoved":True,"profileRemoved":True,"bundleOrInstallRemoved":True,"signedAssetUnchanged":True,"gitUnchanged":True,"noFixtureAppRunning":True,"forcedCleanup":False})
         b.emit(out,"macos-kernel-proof.json",macproof.verify(out))
         prooflib.emit(out/"signed-core-open-restart.json",prooflib.verify(out))
         rows=[{"caseId":"GE-APP-001","check":"actual signed native create and clean restart exact persisted checkout","result":"observed-passed-subcheck"}]
@@ -245,6 +283,18 @@ def run():
                 try:child.wait(timeout=10)
                 except subprocess.TimeoutExpired:cleanup_blocked.append(child.pid)
         if not succeeded:
+            # Safe narrow post-failure observation of only owned synthetic
+            # fixture. Does not read or modify any real-profile contents.
+            observation={"profile":str(profile),"repo":str(repo),"realProfileAbsent":b.exact_absent(real_profile),
+                         "repoExists":repo.is_dir() and not repo.is_symlink(),"gitDirExists":(repo/".git").is_dir() and not (repo/".git").is_symlink(),
+                         "exactRegistration":False,"settingsPresent":False}
+            settings=profile/"settings.json"
+            if settings.is_file() and not settings.is_symlink() and settings.resolve(strict=True)==settings:
+                observation["settingsPresent"]=True
+                observation["settingsSha256"]=b.digest(settings)
+                try:observation["exactRegistration"]=registration(profile,repo,required=True)==str(repo)
+                except (ValueError,KeyError,OSError,TypeError):pass
+            b.emit(out,"restart-registration-failure-observation.json",observation)
             b.emit(out,"restart-failure-cleanup.json",{"cleanupSignalUsed":cleanup_signal,"cleanupIdentityBlocked":cleanup_blocked,"baselineAdmission":False})
             if b.exact_absent(out/"external-ui-report.json"):
                 b.emit(out,"external-ui-report.json",{"platform":"macos","version":b.VERSION,"sourceSha":os.environ["GITHUB_SHA"],"run":os.environ["GITHUB_RUN_ID"],"outcome":"failed","checks":[],"baselineAdmission":False})

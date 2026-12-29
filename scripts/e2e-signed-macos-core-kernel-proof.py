@@ -32,10 +32,23 @@ def traversal(t):
 def verify(root):
     root=Path(root)
     def read(file):return json.loads((root/file).read_bytes())
+    initial=read("restart-initial.json")
+    profile=Path(initial["profile"]);home=Path(initial["syntheticHome"]);real=Path(initial["protectedRealProfile"]);repo=Path(initial["repo"])
+    require(home.is_absolute() and home.name=="home" and repo==home.parent/"FixtureRepo" and
+            profile==home/"Library/Application Support/io.github.flowforever.gitdesktop" and
+            real.is_absolute() and real.name==profile.name and real.parent.name=="Application Support" and
+            real.parent.parent.name=="Library" and home.parent not in real.parents and str(real)!=str(profile) and
+            initial["profileResolver"]=="locked-tauri-AppData-HOME" and initial["realProfileAbsent"] is True and initial["profileAbsentBefore"] is True,
+            "split or unproved private AppData HOME")
+    registration=read("first-registration-observed.json")
+    require(registration["profile"]==str(profile) and registration["repo"]==str(repo) and
+            registration["exactOneRegistration"] is True and registration["realProfileAbsent"] is True and
+            type(registration["settingsSha256"]) is str and len(registration["settingsSha256"])==64 and all(c in "0123456789abcdef" for c in registration["settingsSha256"]) and
+            read("restart-cleanup.json")["realProfileAbsent"] is True,"missing actual private durable registration")
     tuples=[]
     for phase in ("first","restored"):
         r=read("restart-"+phase+".json");w=r["runtime"];p=w["pid"];binary=w["exe"];k=kernel(w["kernelIdentity"],p,binary)
-        require(w["platform"]=="macos" and w["start"]==k["startSeconds"]+":"+k["startMicroseconds"],"wrong runtime start")
+        require(w["platform"]=="macos" and w["start"]==k["startSeconds"]+":"+k["startMicroseconds"] and w["profile"]==str(profile),"wrong runtime start or profile")
         ready=read(phase+"-kernel-readiness.json");win=ready["window"];rid=ready["identity"];control=win["ready"]
         require(ready["kernelIdentity"]==win["kernelIdentity"]==rid["kernelIdentity"]==k and win["window"]==rid["window"]==w["window"] and win["pid"]==rid["pid"]==p and win["binary"]==rid["binary"]==binary and win["foregroundVerified"] is True and rid["start"]==w["start"],"wrong readiness identity")
         require(control["label"]=="Repositories" and control["role"]=="AXRadioButton" and control["domId"]=="work-tab-repositories" and control["group"]=="Work documents" and control["enabled"] is True and control["existingGrant"] is True and geometry(control["bounds"]),"wrong exact visible readiness")
