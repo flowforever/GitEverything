@@ -1,0 +1,443 @@
+{
+  "actualPi9CompositeSha256": "418ed45d3a7c615c7e871f78d0ac58c9653d15090ada92f47f15ca10c741b85a",
+  "applicationPackage": false,
+  "base": "1fb346753f52903923f45a580ab6d3483da3b870",
+  "baseTree": "76f9cf1e2742d65ae4ab82d2d1026771993a5dfc",
+  "branch": "test/plugin-native-inactive-dialog-native",
+  "knownMacHost": {
+    "buildVersion": "25G342",
+    "cargoSha256": "ae4db7f109aba5a46dbe6ab8371d020856deb8fc987c2ccab0e587efd54b1c5e",
+    "macVersion": "26.7.3",
+    "runnerImageVersion": "20261215.0952.1",
+    "rustcSha256": "dcc56274e91909e4d290d2c2028b4f15821b67f1abbce62c82bf8d850c6b1902"
+  },
+  "knownWinHost": {
+    "cargoCacheKind": "existing-hosted-cache",
+    "cargoSha256": "197c9f582da4994c585b13366abc12e810de2708ce14ddcf0873a8f377f3954e",
+    "cargoVersion": "cargo 1.98.0 (797e8a9bc 2026-08-05)",
+    "host": "x86_64-pc-windows-msvc",
+    "privateHome": true,
+    "productBuild": false,
+    "release": "1.98.0",
+    "rustcSha256": "777119d5feeca3d9fc163dc0e0d8be896cfcb65c45255328cef214d833546c6a"
+  },
+  "knownWinImageVersion": "20261213.340.1",
+  "lockSha256": "5b4b11cdeeec56e010d73009ba7ac60b4b653ebfc9012d3eff918efdceb6a800",
+  "nativeActualRequired": true,
+  "newActualNativeRequired": [
+    "extensions::broker::worker_activation::executable::enrollment::tests::quarantined_native_review_exact_text_and_read_only_continuity",
+    "extensions::broker::worker_activation::executable::enrollment::tests::quarantined_native_review_rejects_stale_row_epoch_and_deadline_without_mutation"
+  ],
+  "oldPromptSlotTestsIntentionalReuse": [
+    "extensions::broker::worker_activation::executable::native_broker::tests::native_worker_prompt_cancelled_or_dropped_keeps_physical_slot_until_close",
+    "extensions::broker::worker_activation::executable::native_broker::tests::native_worker_prompt_callback_cannot_retire_new_owner_or_reopen_old_dialog"
+  ],
+  "physicalModalNotProven": true,
+  "platforms": {
+    "linux": {
+      "actualPiListingPresent": true,
+      "baseArchive": "pi9-18156043150.zip",
+      "baseArchiveSha256": "6a8fc6ec87a66aaca160c3d69cf2c512d9c502b38d91ad25b616fe661a9c2aec",
+      "baseListSha256": "b8ae25e0001c0a05895e6eb050637adf8853846aacc2de56941ca71a7cc50fa2",
+      "expectedAfterDialogCanonicalSha256": "e12c7833b85da4705e1489f8b60449416859d548e5697da4777a68d1de27f2ff",
+      "expectedAfterDialogCount": 5166,
+      "expectedAfterPiCanonicalSha256": "2b10e7c48a02571e9ed4b6c92b3bf6e361cff6cf8c3ec0cd743dbb0edaef4de5",
+      "expectedAfterPiCount": 5164,
+      "requiresActualPiMacProofBeforeActivation": false,
+      "selectedCount": 4,
+      "selectedNames": [
+        "extensions::broker::worker_activation::executable::enrollment::tests::quarantined_native_review_exact_text_and_read_only_continuity",
+        "extensions::broker::worker_activation::executable::enrollment::tests::quarantined_native_review_rejects_stale_row_epoch_and_deadline_without_mutation",
+        "extensions::broker::worker_activation::executable::native_broker::tests::native_worker_prompt_callback_cannot_retire_new_owner_or_reopen_old_dialog",
+        "extensions::broker::worker_activation::executable::native_broker::tests::native_worker_prompt_cancelled_or_dropped_keeps_physical_slot_until_close"
+      ]
+    },
+    "macos-intel": {
+      "actualPiListingPresent": true,
+      "baseArchive": "pi9-18163742835.zip",
+      "baseArchiveSha256": "281edfbf44a1a9ea79883018b8f56e2bedda2022380311148380500610722218",
+      "baseListSha256": "abb7f5864f1f27fe651288a693070163f922344a7e3558777f982a75f8d7e7b2",
+      "expectedAfterDialogCanonicalSha256": "062eae300ce07a282e4d0d77aaa9f7c4bee20cadcc95502aacdcaac025276f55",
+      "expectedAfterDialogCount": 5123,
+      "expectedAfterPiCanonicalSha256": "a5685b36ae6308aba1b5528036ca7017a8f8566a1f210838bb5df68e2be2793f",
+      "expectedAfterPiCount": 5121,
+      "requiresActualPiMacProofBeforeActivation": false,
+      "selectedCount": 4,
+      "selectedNames": [
+        "extensions::broker::worker_activation::executable::enrollment::tests::quarantined_native_review_exact_text_and_read_only_continuity",
+        "extensions::broker::worker_activation::executable::enrollment::tests::quarantined_native_review_rejects_stale_row_epoch_and_deadline_without_mutation",
+        "extensions::broker::worker_activation::executable::native_broker::tests::native_worker_prompt_callback_cannot_retire_new_owner_or_reopen_old_dialog",
+        "extensions::broker::worker_activation::executable::native_broker::tests::native_worker_prompt_cancelled_or_dropped_keeps_physical_slot_until_close"
+      ]
+    },
+    "windows": {
+      "actualPiListingPresent": true,
+      "baseArchive": "pi9-18159722156.zip",
+      "baseArchiveSha256": "6e08ec861709dc319241dadd69388ac8ca0076b0e1d1a95dd72765420d666e9a",
+      "baseListSha256": "b5370b097ba199e2557465434ae59816a7ece600d88b1327c7dc4a242e5bcf13",
+      "expectedAfterDialogCanonicalSha256": "b4095a5cfea8205e22c82c84a444c486cf064ab6b2d6625dc296ad7103f4dc8d",
+      "expectedAfterDialogCount": 5140,
+      "expectedAfterPiCanonicalSha256": "50e413b18cb5f65687dabd8beb7e6469703a0fdf9d2ade7ce32996ca071ec923",
+      "expectedAfterPiCount": 5138,
+      "requiresActualPiMacProofBeforeActivation": false,
+      "selectedCount": 4,
+      "selectedNames": [
+        "extensions::broker::worker_activation::executable::enrollment::tests::quarantined_native_review_exact_text_and_read_only_continuity",
+        "extensions::broker::worker_activation::executable::enrollment::tests::quarantined_native_review_rejects_stale_row_epoch_and_deadline_without_mutation",
+        "extensions::broker::worker_activation::executable::native_broker::tests::native_worker_prompt_callback_cannot_retire_new_owner_or_reopen_old_dialog",
+        "extensions::broker::worker_activation::executable::native_broker::tests::native_worker_prompt_cancelled_or_dropped_keeps_physical_slot_until_close"
+      ]
+    }
+  },
+  "previousBlobs": {
+    "src-tauri/src/extensions/broker/worker_activation/executable/enrollment.md": "40850082b923cd291ec90fb365763e513ff4211d",
+    "src-tauri/src/extensions/broker/worker_activation/executable/enrollment.rs": "5800587328c42bf0cfc3fd2c30d66cdbaf6c3444",
+    "src-tauri/src/extensions/broker/worker_activation/executable/native_broker.rs": "bcdac032a416877d92091f35f82ee8a692ea644d"
+  },
+  "prior118UnrelatedReexecuted": false,
+  "priorPi9": {
+    "affectedNativePassed": 9,
+    "applicationPackage": false,
+    "base": "53cb85c0fdf6ecec891f20c9b4c2a9f75b461731",
+    "integrationReady": true,
+    "originalMacFailure": {
+      "actualTestsProven": 0,
+      "cause": "unknown",
+      "job": 162581502250,
+      "logEndpoint": "404 BlobNotFound",
+      "rawAvailable": false,
+      "run": 52547594769,
+      "status": "failure"
+    },
+    "priorPartial6Sha256": "5db7213a8d8ce34a7ed1df4f20a0c4c22571b4b3aa26e7a3569646569465ef57",
+    "product": "1fb346753f52903923f45a580ab6d3483da3b870",
+    "productTree": "76f9cf1e2742d65ae4ab82d2d1026771993a5dfc",
+    "productionAuthority": false,
+    "providerLaunch": false,
+    "required": 9,
+    "rows": {
+      "linux": {
+        "archiveBytes": 135730,
+        "archiveSha256": "6a8fc6ec87a66aaca160c3d69cf2c512d9c502b38d91ad25b616fe661a9c2aec",
+        "artifact": 18156043150,
+        "compileCount": 1,
+        "compiledListingCount": 5164,
+        "compiledRosterCanonicalSha256": "2b10e7c48a02571e9ed4b6c92b3bf6e361cff6cf8c3ec0cd743dbb0edaef4de5",
+        "crcMembers": 15,
+        "failed": 0,
+        "ignored": 0,
+        "imageSha256": "b169abb877ab76aaafb5412b0638ad38fb2fc6871f8696e8d30358ceacdc5904",
+        "job": 162581502198,
+        "listExitCode": 0,
+        "passed": 3,
+        "product": "1fb346753f52903923f45a580ab6d3483da3b870",
+        "productTree": "76f9cf1e2742d65ae4ab82d2d1026771993a5dfc",
+        "run": 52547594769,
+        "scopeBeforeAfterEqual": true,
+        "selected": [
+          "extensions::broker::harness_selection::native_approval::external_slot::adapter_transaction::session_manager::tests::native_adapter_manager_ledger_rejects_foreign_window_owner_checkout_and_session",
+          "extensions::broker::harness_selection::native_approval::external_slot::adapter_transaction::session_manager::tests::native_adapter_manager_registry_rejects_duplicate_send_foreign_run_and_transport_reuse",
+          "extensions::broker::harness_selection::native_approval::external_slot::adapter_transaction::session_manager::tests::native_adapter_manager_resume_reservation_requires_exact_taken_owner_before_consuming_transport"
+        ],
+        "source": "f5fc079f3cd6c9d2c871d24403bd06a6a9128cbc",
+        "sourceTree": "52fe2dce91a3eabaf716c8600a8023c799e81538",
+        "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stdoutSha256": "63733833203c47285fa487972aea2eaf8fab9c6ded895e4b0002b57a6d4b39f8",
+        "testExitCode": 0
+      },
+      "macos-intel": {
+        "archiveBytes": 131282,
+        "archiveSha256": "281edfbf44a1a9ea79883018b8f56e2bedda2022380311148380500610722218",
+        "artifact": 18163742835,
+        "compileCount": 1,
+        "compiledListingCount": 5121,
+        "compiledRosterCanonicalSha256": "a5685b36ae6308aba1b5528036ca7017a8f8566a1f210838bb5df68e2be2793f",
+        "crcMembers": 15,
+        "failed": 0,
+        "ignored": 0,
+        "imageSha256": "043afe05bfc333267478bff0b7371feaf4295d95eb63ebb286031ce7e4510eaf",
+        "job": 162631812368,
+        "listExitCode": 0,
+        "passed": 3,
+        "product": "1fb346753f52903923f45a580ab6d3483da3b870",
+        "productTree": "76f9cf1e2742d65ae4ab82d2d1026771993a5dfc",
+        "run": 52562040621,
+        "sameHostOriginalExecutablePath": true,
+        "scopeBeforeAfterEqual": true,
+        "seal": {
+          "applicationPackage": false,
+          "bytes": 174991576,
+          "compiledName": "gitdesktop_lib-4d8151974671c598",
+          "executedAtSeal": false,
+          "freshCompile": true,
+          "host": {
+            "architecture": "x86_64",
+            "buildVersion": "25G342",
+            "macVersion": "26.7.3",
+            "runnerImageVersion": "20261215.0952.1"
+          },
+          "machO": {
+            "cpu": "x86_64",
+            "cpuSubtype": 3,
+            "fileType": "MH_EXECUTE",
+            "loadCommandBytes": 4584,
+            "loadCommands": 30,
+            "magic": "MH_MAGIC_64"
+          },
+          "name": "pi-resume-libtest",
+          "nativeTestsExecutedAtSeal": 0,
+          "producerControl": "f5fc079f3cd6c9d2c871d24403bd06a6a9128cbc",
+          "productParent": "1fb346753f52903923f45a580ab6d3483da3b870",
+          "productTree": "76f9cf1e2742d65ae4ab82d2d1026771993a5dfc",
+          "productionAuthority": false,
+          "schema": 1,
+          "sha256": "043afe05bfc333267478bff0b7371feaf4295d95eb63ebb286031ce7e4510eaf",
+          "sourceSha": "f7f5ffb4e57ba2ffdd4f925c564029c7ee0fa35d",
+          "sourceTree": "837285d45ff7608d12c80e3aa659cc959f4fb5f8",
+          "toolchain": {
+            "cargoCacheKind": "fresh-private-cache",
+            "cargoSha256": "ae4db7f109aba5a46dbe6ab8371d020856deb8fc987c2ccab0e587efd54b1c5e",
+            "cargoVersion": "cargo 1.98.0 (797e8a9bc 2026-08-05)",
+            "host": "x86_64-apple-darwin",
+            "privateHome": true,
+            "productBuild": false,
+            "release": "1.98.0",
+            "rustcSha256": "dcc56274e91909e4d290d2c2028b4f15821b67f1abbce62c82bf8d850c6b1902"
+          },
+          "workerLaunch": false
+        },
+        "sealedBeforeList": true,
+        "sealedImageArtifact": {
+          "archiveBytes": 39925908,
+          "archiveSha256": "d4b586691d2b1421615b1b54283d6e093c9842466dddebd2b5d28c4753c4d1eb",
+          "artifact": 18163578192,
+          "crcMembers": 2
+        },
+        "selected": [
+          "extensions::broker::harness_selection::native_approval::external_slot::adapter_transaction::session_manager::tests::native_adapter_manager_ledger_rejects_foreign_window_owner_checkout_and_session",
+          "extensions::broker::harness_selection::native_approval::external_slot::adapter_transaction::session_manager::tests::native_adapter_manager_registry_rejects_duplicate_send_foreign_run_and_transport_reuse",
+          "extensions::broker::harness_selection::native_approval::external_slot::adapter_transaction::session_manager::tests::native_adapter_manager_resume_reservation_requires_exact_taken_owner_before_consuming_transport"
+        ],
+        "source": "f7f5ffb4e57ba2ffdd4f925c564029c7ee0fa35d",
+        "sourceTree": "837285d45ff7608d12c80e3aa659cc959f4fb5f8",
+        "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stdoutSha256": "dc348b18158a674682e049c3b9b5c4aed0e9bc7420ad066d8103dad9b7ed6c5f",
+        "testExitCode": 0
+      },
+      "windows": {
+        "archiveBytes": 93120,
+        "archiveSha256": "6e08ec861709dc319241dadd69388ac8ca0076b0e1d1a95dd72765420d666e9a",
+        "artifact": 18159722156,
+        "compileCount": 0,
+        "compiledListingCount": 5138,
+        "compiledRosterCanonicalSha256": "50e413b18cb5f65687dabd8beb7e6469703a0fdf9d2ade7ce32996ca071ec923",
+        "crcMembers": 13,
+        "failed": 0,
+        "ignored": 0,
+        "imageSha256": "267d67d02e534f8ccc237a8f891f6c063591c6351017957771229a32c42aa8e5",
+        "job": 162615349457,
+        "listExitCode": 0,
+        "manifestSha256": "9b815a8d4c30691d765464bb05d7f420bb469cb9cfcca8973832996eeab17b65",
+        "passed": 3,
+        "producer": {
+          "actualPECanonicalSha256": "b05d8dee3be8783e138551620348e86d0392da3408752fa63efb42488c56b5b0",
+          "artifactCRC": true,
+          "compile": false,
+          "executed": false,
+          "host": {
+            "architecture": "AMD64",
+            "consumerCompilerUsed": false,
+            "imageVersion": "20261213.340.1",
+            "producerToolchain": {
+              "cargoCacheKind": "existing-hosted-cache",
+              "cargoSha256": "197c9f582da4994c585b13366abc12e810de2708ce14ddcf0873a8f377f3954e",
+              "cargoVersion": "cargo 1.98.0 (797e8a9bc 2026-08-05)",
+              "host": "x86_64-pc-windows-msvc",
+              "privateHome": true,
+              "productBuild": false,
+              "release": "1.98.0",
+              "rustcSha256": "777119d5feeca3d9fc163dc0e0d8be896cfcb65c45255328cef214d833546c6a"
+            },
+            "sameQualifiedRunnerImageVersion": true,
+            "windowsVersion": "10.0.26100"
+          },
+          "imageArchiveSha256": "4deb906e44640dcb9f558ccf863692feabdd4681b3b4fde65d461308837c0111",
+          "rawArchiveSha256": "a83d981cfc78ca3140e5f468d1ef459a9ceb4626727d55bb442937f107b2fa7f",
+          "rawCRC": true,
+          "sealedProducer": {
+            "applicationPackage": false,
+            "bytes": 117298176,
+            "compiledName": "gitdesktop_lib-01f5bed8aa2d7838.exe",
+            "executedAtSeal": false,
+            "freshCompile": true,
+            "name": "pi-resume-libtest.exe",
+            "nativeTestsExecutedAtSeal": 0,
+            "previousControl": "53cb85c0fdf6ecec891f20c9b4c2a9f75b461731",
+            "productParent": "1fb346753f52903923f45a580ab6d3483da3b870",
+            "productTree": "76f9cf1e2742d65ae4ab82d2d1026771993a5dfc",
+            "productionAuthority": false,
+            "schema": 1,
+            "sha256": "267d67d02e534f8ccc237a8f891f6c063591c6351017957771229a32c42aa8e5",
+            "sourceSha": "f5fc079f3cd6c9d2c871d24403bd06a6a9128cbc",
+            "sourceTree": "52fe2dce91a3eabaf716c8600a8023c799e81538",
+            "workerLaunch": false
+          }
+        },
+        "product": "1fb346753f52903923f45a580ab6d3483da3b870",
+        "productTree": "76f9cf1e2742d65ae4ab82d2d1026771993a5dfc",
+        "reusedImageOnly": true,
+        "run": 52557329822,
+        "scopeBeforeAfterEqual": true,
+        "selected": [
+          "extensions::broker::harness_selection::native_approval::external_slot::adapter_transaction::session_manager::tests::native_adapter_manager_ledger_rejects_foreign_window_owner_checkout_and_session",
+          "extensions::broker::harness_selection::native_approval::external_slot::adapter_transaction::session_manager::tests::native_adapter_manager_registry_rejects_duplicate_send_foreign_run_and_transport_reuse",
+          "extensions::broker::harness_selection::native_approval::external_slot::adapter_transaction::session_manager::tests::native_adapter_manager_resume_reservation_requires_exact_taken_owner_before_consuming_transport"
+        ],
+        "source": "c9b227cb853b2d8f40d0957c6f10fbf142de45a5",
+        "sourceTree": "14ab663ce83ad7fd33a5e27276ed1fd7daf7d495",
+        "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stdoutSha256": "a7fcae585740ef3b558d2276840df00c72ca8ab770c9a1433be825e642a788d5",
+        "sxsReadOnlyProbe": {
+          "activated": false,
+          "assemblyCount": 3,
+          "assemblyDependency": "Microsoft.Windows.Common-Controls/6.0.0.0/amd64",
+          "createActCtx": true,
+          "exeLoaderDiscoveryNotYetVerified": true,
+          "globalChanged": false,
+          "imageSha256": "267d67d02e534f8ccc237a8f891f6c063591c6351017957771229a32c42aa8e5",
+          "loaderSuccessNotYetVerified": true,
+          "manifestSha256": "9b815a8d4c30691d765464bb05d7f420bb469cb9cfcca8973832996eeab17b65",
+          "probeInput": "exact-sibling-manifest-path",
+          "queryActCtx": true,
+          "rootManifestExact": true,
+          "sameNameSibling": true
+        },
+        "testExitCode": 0
+      }
+    },
+    "schema": 1,
+    "scopeArtifacts": {
+      "macRecovery": {
+        "archiveBytes": 874,
+        "archiveSha256": "a946104aba59a9578059f53034257d5085eb7c7b145a27a44b5320d41348e2dc",
+        "artifact": 18163080623,
+        "crcMembers": 1
+      },
+      "original": {
+        "archiveBytes": 707,
+        "archiveSha256": "ac031efdf20d7a86c3f815b149dc9685794c94d8548d1b0e4e03e8039f6e6abb",
+        "artifact": 18156231681,
+        "crcMembers": 1
+      },
+      "windowsConsumer": {
+        "archiveBytes": 756,
+        "archiveSha256": "ffab54e5fe894ebfdbbacd3dfa53d4abec977cd85a3ba22c61da9efd8312dc84",
+        "artifact": 18160805287,
+        "crcMembers": 1
+      }
+    },
+    "windowsProducer": {
+      "compileCount": 1,
+      "image": {
+        "archiveBytes": 34545490,
+        "archiveSha256": "4deb906e44640dcb9f558ccf863692feabdd4681b3b4fde65d461308837c0111",
+        "artifact": 18156462350,
+        "crcMembers": 2
+      },
+      "job": 162581502422,
+      "nativeTestsExecuted": 0,
+      "raw": {
+        "archiveBytes": 43852,
+        "archiveSha256": "a83d981cfc78ca3140e5f468d1ef459a9ceb4626727d55bb442937f107b2fa7f",
+        "artifact": 18155263102,
+        "crcMembers": 6
+      },
+      "run": 52547594769,
+      "seal": {
+        "applicationPackage": false,
+        "bytes": 117298176,
+        "compiledName": "gitdesktop_lib-01f5bed8aa2d7838.exe",
+        "executedAtSeal": false,
+        "freshCompile": true,
+        "name": "pi-resume-libtest.exe",
+        "nativeTestsExecutedAtSeal": 0,
+        "previousControl": "53cb85c0fdf6ecec891f20c9b4c2a9f75b461731",
+        "productParent": "1fb346753f52903923f45a580ab6d3483da3b870",
+        "productTree": "76f9cf1e2742d65ae4ab82d2d1026771993a5dfc",
+        "productionAuthority": false,
+        "schema": 1,
+        "sha256": "267d67d02e534f8ccc237a8f891f6c063591c6351017957771229a32c42aa8e5",
+        "sourceSha": "f5fc079f3cd6c9d2c871d24403bd06a6a9128cbc",
+        "sourceTree": "52fe2dce91a3eabaf716c8600a8023c799e81538",
+        "workerLaunch": false
+      }
+    },
+    "workerLaunch": false
+  },
+  "priorPi9Sha256": "418ed45d3a7c615c7e871f78d0ac58c9653d15090ada92f47f15ca10c741b85a",
+  "priorPiManagerReexecuted": false,
+  "privateSource": "3137d0113052b1e92bea21b918d6d442f9753449",
+  "privateTree": "f4c7fc67e0aac6b9c0f7e1f74fc851a059a7da65",
+  "productBlobs": {
+    "src-tauri/src/extensions/broker/worker_activation/executable/enrollment.md": "9b6fc6c1a9818a656680c50a3a604375c6debe75",
+    "src-tauri/src/extensions/broker/worker_activation/executable/enrollment.rs": "1e26ee4f21e9e66421ceec0677a4e0d8fc6b2802",
+    "src-tauri/src/extensions/broker/worker_activation/executable/native_broker.rs": "2860beca05e42bbe655642634108e9762266aa18"
+  },
+  "productParent": "284c994eb3ba18fbd7a9ecd66d4b5dd985606452",
+  "productTree": "10b6427ece10e99e444dc5da5f6e5730e2a7ce7b",
+  "productionAuthority": false,
+  "providerLaunch": false,
+  "purpose": "inert post-Pi native inactive enrollment dialog affected-only planning; no production authority or execution",
+  "qualifiedWindowsPE": {
+    "actualPE": {
+      "comctl32TaskDialogIndirect": true,
+      "delayImportDirectoryPresent": false,
+      "duplicateImports": {
+        "kernel32.dll": 2
+      },
+      "format": "PE32+",
+      "importDescriptors": 25,
+      "imports": [
+        "advapi32.dll",
+        "api-ms-win-core-handle-l1-1-0.dll",
+        "api-ms-win-core-synch-l1-2-0.dll",
+        "api-ms-win-crt-heap-l1-1-0.dll",
+        "api-ms-win-crt-locale-l1-1-0.dll",
+        "api-ms-win-crt-math-l1-1-0.dll",
+        "api-ms-win-crt-runtime-l1-1-0.dll",
+        "api-ms-win-crt-stdio-l1-1-0.dll",
+        "api-ms-win-crt-string-l1-1-0.dll",
+        "bcrypt.dll",
+        "bcryptprimitives.dll",
+        "combase.dll",
+        "comctl32.dll",
+        "dwmapi.dll",
+        "gdi32.dll",
+        "imm32.dll",
+        "kernel32.dll",
+        "ntdll.dll",
+        "ole32.dll",
+        "oleaut32.dll",
+        "shell32.dll",
+        "user32.dll",
+        "userenv.dll",
+        "ws2_32.dll"
+      ],
+      "machine": "AMD64",
+      "resourceDirectoryPresent": false,
+      "subsystem": 3
+    },
+    "actualPECanonicalSha256": "b05d8dee3be8783e138551620348e86d0392da3408752fa63efb42488c56b5b0"
+  },
+  "rebaseAfterActualPi9": false,
+  "rebasedPrivateSource": "589d2d868b270962867b9c5ae67d5a19ba4e91a8",
+  "rebasedPrivateTree": "10b6427ece10e99e444dc5da5f6e5730e2a7ce7b",
+  "schema": 1,
+  "selectedPerPlatform": [
+    "extensions::broker::worker_activation::executable::enrollment::tests::quarantined_native_review_exact_text_and_read_only_continuity",
+    "extensions::broker::worker_activation::executable::enrollment::tests::quarantined_native_review_rejects_stale_row_epoch_and_deadline_without_mutation",
+    "extensions::broker::worker_activation::executable::native_broker::tests::native_worker_prompt_callback_cannot_retire_new_owner_or_reopen_old_dialog",
+    "extensions::broker::worker_activation::executable::native_broker::tests::native_worker_prompt_cancelled_or_dropped_keeps_physical_slot_until_close"
+  ],
+  "workerLaunch": false
+}
