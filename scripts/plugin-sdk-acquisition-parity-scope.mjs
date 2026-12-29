@@ -6,8 +6,9 @@ import {fileURLToPath} from "node:url";
 import {join} from "node:path";
 const ROOT=realpathSync(fileURLToPath(new URL("../",import.meta.url)));
 const BASE="284c994eb3ba18fbd7a9ecd66d4b5dd985606452",PRODUCT="d57a7285f1432c3021add6d38d1de92c1d357bcf",PRODUCT_TREE="5be89c5001ead7853ea4ac9c580827f866ba1259";
-const SELF="scripts/plugin-sdk-acquisition-parity-scope.mjs",WORKFLOW=".github/workflows/e2e-regression.yml",REF="refs/heads/test/plugin-sdk-acquisition-parity-storage";
-const PINS={".github/workflows/e2e-regression.yml":"1d78e658ad36d6445e8ceda35ec675ff2ad7dcd32f4ca7356c949cc84c5344fc","scripts/plugin-sdk-acquisition-parity-storage.mjs":"5d1e21eaaa4c8dff7489209de0955a49aab169bc3c5a90820535d596dcfa6e37","scripts/plugin-sdk-acquisition-parity-run.mjs":"5b305e9498a503c509b31fed20d08d678752f6852443ceecc4444ef4e5b456b9"};
+const PRIOR="6bcf3b078941897bb49fe70b4b8a2df22f4b9790",PRIOR_TREE="36b918cf140ea5cadd50b4a8c328c6b82e8bad6f";
+const SELF="scripts/plugin-sdk-acquisition-parity-scope.mjs",WORKFLOW=".github/workflows/e2e-regression.yml",REF="refs/heads/test/plugin-sdk-acquisition-parity-storage-cleanup";
+const PINS={".github/workflows/e2e-regression.yml":"088cbf0053cb19cc96519f8ce81e29099e51872f9019016a06890114ea4479dd","scripts/plugin-sdk-acquisition-parity-storage.mjs":"b91571a62863b81c451df4f6b3af0e955a4538c8331273340d1879b274945bdd","scripts/plugin-sdk-acquisition-parity-run.mjs":"ee4aade2778f2daeff4735c2edd7fb08ead630fb91281db24338d956ccd24363"};
 const BLOBS={"packages/plugin-sdk/source-resolver.mjs":"a8e1759626c5fe08530c1d0ad1a88c15c960d70a","packages/plugin-sdk/source-resolver.test.mjs":"a813c365cfef2b5165cce698b078d548b4b192e3","packages/plugin-sdk/distribution.test.mjs":"ab3ac634aebf3d2fb23a3b51e57daabfb692816f","packages/plugin-sdk/README.md":"fbb51728348cc4fcf34b2fef316180085d053e8e"};
 const require=(v,m)=>{if(!v)throw new Error(m);};
 const sha=b=>createHash("sha256").update(b).digest("hex");
@@ -24,7 +25,7 @@ require(env.GITHUB_ACTIONS==="true"&&env.RUNNER_ENVIRONMENT==="github-hosted"&&e
 const e=JSON.parse(readFileSync(env.GITHUB_EVENT_PATH,"utf8"));
 require((e.ref===REF||e.ref===REF.slice(11))&&e.inputs&&Object.keys(e.inputs).length===1&&e.inputs.profile==="refactor-baseline"&&e.repository?.id===1460836179&&e.repository?.owner?.id===1191872,"wrong event");
 const head=git("rev-parse","HEAD"),tree=git("rev-parse","HEAD^{tree}");
-require(head===env.GITHUB_SHA&&git("show","-s","--format=%P",head)===PRODUCT&&git("rev-parse",PRODUCT+"^{tree}")===PRODUCT_TREE&&git("show","-s","--format=%P",PRODUCT)===BASE,"wrong product ancestry");
+require(head===env.GITHUB_SHA&&git("show","-s","--format=%P",head)===PRIOR&&git("rev-parse",PRIOR+"^{tree}")===PRIOR_TREE&&git("show","-s","--format=%P",PRIOR)===PRODUCT&&git("rev-parse",PRODUCT+"^{tree}")===PRODUCT_TREE&&git("show","-s","--format=%P",PRODUCT)===BASE,"wrong product ancestry");
 const paths=git("diff","--name-only","--no-renames",PRODUCT,head).split("\n").sort();
 require(JSON.stringify(paths)===JSON.stringify([SELF,...Object.keys(PINS)].sort()),"wrong control scope");
 const productPaths=git("diff","--name-only","--no-renames",BASE,PRODUCT).split("\n").sort();
@@ -38,4 +39,4 @@ for(const [p,pin] of Object.entries(PINS)){
 }
 require(git("status","--porcelain","--untracked-files=all")==="","dirty source");
 git("diff","--check",PRODUCT,head);
-console.log(JSON.stringify({sourceSha:head,sourceTree:tree,product:PRODUCT,productTree:PRODUCT_TREE,base:BASE,scope:"offline-sdk-storage-only",applicationPackage:false,workerLaunch:false,providerLaunch:false,productionAuthority:false,nativeTests:false,typescriptRerun:false,productChanges:productPaths,controlChanges:paths}));
+console.log(JSON.stringify({sourceSha:head,sourceTree:tree,product:PRODUCT,productTree:PRODUCT_TREE,base:BASE,scope:"offline-sdk-storage-cleanup-recovery",applicationPackage:false,workerLaunch:false,providerLaunch:false,productionAuthority:false,nativeTests:false,typescriptRerun:false,productChanges:productPaths,controlChanges:paths}));

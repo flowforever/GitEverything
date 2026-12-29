@@ -11,12 +11,13 @@ on:
         options: [daily, weekly, refactor-baseline]
 permissions:
   contents: read
+  actions: read
 concurrency:
-  group: sdk-acquisition-parity-storage-${{ github.ref }}
+  group: sdk-acquisition-parity-storage-cleanup-${{ github.ref }}
   cancel-in-progress: false
 jobs:
   sdk-storage:
-    if: github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything' && github.ref == 'refs/heads/test/plugin-sdk-acquisition-parity-storage' && github.run_attempt == 1 && inputs.profile == 'refactor-baseline'
+    if: github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything' && github.ref == 'refs/heads/test/plugin-sdk-acquisition-parity-storage-cleanup' && github.run_attempt == 1 && inputs.profile == 'refactor-baseline'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -27,20 +28,63 @@ jobs:
           GIT_CONFIG_VALUE_0: 'false'
         with:
           persist-credentials: false
-          fetch-depth: 3
+          fetch-depth: 4
           ref: ${{ github.sha }}
       - uses: actions/setup-node@v7.1.0
         with:
           node-version: '24.24.0'
+          package-manager-cache: false
       - name: Exact source and bounded private offline fixture
         shell: bash
         run: |
           set -euo pipefail
           test "$(node --version)" = v24.24.0
-          printf '%s\n' '5c9efd0a0fc1847bc7b4510f0e1f1d2b95bcb4f7b1a47f127eefdff4ae4a695f  scripts/plugin-sdk-acquisition-parity-scope.mjs' | sha256sum --check --strict
+          printf '%s\n' 'a51e1bb5a58ea4ce2af2cd963ff0832fa9961768641b9cf502a892d8f89cb1c9  scripts/plugin-sdk-acquisition-parity-scope.mjs' | sha256sum --check --strict
           proof="$RUNNER_TEMP/ge-sdk-acquisition-parity-proof"
           test ! -e "$proof"; mkdir -m 700 "$proof"
           node scripts/plugin-sdk-acquisition-parity-scope.mjs > "$proof/source-before.json"
+      - name: Authenticate only retained actual CLI8 failure archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -B - <<'PY'
+          import json, subprocess, pathlib, hashlib, zipfile, io, os
+          repo="repos/flowforever/GitEverything"
+          def api(path,limit=65536):
+           r=subprocess.run(["gh","api",repo+path],check=True,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=30)
+           assert len(r.stdout)<=limit
+           return r.stdout
+          def get(path):return json.loads(api(path))
+          run=get("/actions/runs/52583940682")
+          assert (run["id"],run["head_sha"],run["head_branch"],run["event"],run["run_attempt"],run["status"],run["conclusion"],run["repository"]["id"],run["head_repository"]["id"])==(52583940682,"6bcf3b078941897bb49fe70b4b8a2df22f4b9790","test/plugin-sdk-acquisition-parity-storage","workflow_dispatch",1,"completed","failure",1460836179,1460836179)
+          j=get("/actions/jobs/162707794218")
+          assert (j["id"],j["run_id"],j["name"],j["status"],j["conclusion"])==(162707794218,52583940682,"sdk-storage","completed","failure")
+          steps={v["number"]:(v["name"],v["conclusion"]) for v in j["steps"]}
+          assert steps[4]==("Exact source and bounded private offline fixture","failure") and steps[5]==("Run actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9","success")
+          a=get("/actions/artifacts/18170778022")
+          assert a["id"]==18170778022 and a["expired"] is False and a["size_in_bytes"]==2150 and a["digest"]=="sha256:a3d649271dd2df659c1ed8073c6b5b5d0e06f31b1d51fb33385aae0118c5a67b"
+          assert a["workflow_run"]["id"]==52583940682 and a["workflow_run"]["head_sha"]==run["head_sha"] and a["workflow_run"]["repository_id"]==1460836179
+          b=api("/actions/artifacts/18170778022/zip",2150)
+          assert len(b)==2150 and hashlib.sha256(b).hexdigest()==a["digest"][7:]
+          z=zipfile.ZipFile(io.BytesIO(b))
+          pins={"cli-storage.log":"ee1d0f1bc7279ff6923b2157d7884325d923f033e72a4c052ca743a5bd9fbce3","sdk-storage.log":"844c62988c618b017f3e310b57ea436ee779c1f1af7f768c919fdb02e2b37bd9","source-before.json":"3f2627004b2c08d57a1672761c3ab408e24b99c2479f70a27d18ca0a98ecc597"}
+          assert sorted(z.namelist())==sorted(pins) and z.testzip() is None
+          for n,h in pins.items():assert hashlib.sha256(z.read(n)).hexdigest()==h
+          old=json.loads(z.read("source-before.json"))
+          assert old["sourceSha"]==run["head_sha"] and old["sourceTree"]=="36b918cf140ea5cadd50b4a8c328c6b82e8bad6f" and old["product"]=="d57a7285f1432c3021add6d38d1de92c1d357bcf" and old["productTree"]=="5be89c5001ead7853ea4ac9c580827f866ba1259"
+          rows=z.read("cli-storage.log").decode().splitlines()
+          assert len([x for x in rows if x.startswith("✔ ")])==8 and all(v in rows for v in ("ℹ tests 8","ℹ pass 8","ℹ fail 0","ℹ skipped 0"))
+          assert "fixture cleanup incomplete" in z.read("sdk-storage.log").decode()
+          proof=pathlib.Path(os.environ["RUNNER_TEMP"])/"ge-sdk-acquisition-parity-proof"
+          with (proof/"retained-cli.json").open("x") as f:json.dump(dict(run=52583940682,job=162707794218,artifact=18170778022,sha256=a["digest"][7:],passed=8),f)
+          PY
+      - name: Execute only SDK storage cleanup recovery and verify source after
+        shell: bash
+        run: |
+          set -euo pipefail
+          proof="$RUNNER_TEMP/ge-sdk-acquisition-parity-proof"
           node scripts/plugin-sdk-acquisition-parity-run.mjs "$proof"
           node scripts/plugin-sdk-acquisition-parity-scope.mjs > "$proof/source-after.json"
           cmp "$proof/source-before.json" "$proof/source-after.json"
@@ -48,7 +92,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
-          name: sdk-acquisition-parity-storage-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          name: sdk-acquisition-parity-storage-cleanup-${{ github.run_id }}-attempt-${{ github.run_attempt }}
           path: ${{ runner.temp }}/ge-sdk-acquisition-parity-proof/
           if-no-files-found: error
           retention-days: 14

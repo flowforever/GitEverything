@@ -18,13 +18,15 @@ const theme=readFileSync(new URL("../examples/plugins/theme-resource/manifest.js
 test("actual offline SDK storage install and exact export import; TypeScript not rerun",()=>{
   const temp=realpathSync(tmpdir()),root=mkdtempSync(join(temp,"ge-sdk-pack-storage-"));
   assert.equal(dirname(root),temp);assert.equal(realpathSync(root),root);
+  const identity=lstatSync(root);let receipt;
   try{
+    const npmTemp=join(root,"npm-tmp");mkdirSync(npmTemp,{mode:0o700});
     const out=join(root,"artifacts"),consumer=join(root,"consumer"),home=join(root,"home");mkdirSync(consumer,{mode:0o700});mkdirSync(home,{mode:0o700});
     const receipts=writeDistribution(out);assert.throws(()=>writeDistribution(out));assert.equal(receipts.length,4);
     writeFileSync(join(consumer,"package.json"),JSON.stringify({name:"ge-private-sdk-storage-test",version:"1.0.0",private:true,type:"module"}),{flag:"wx",mode:0o600});
     const blank=join(home,"npmrc"),global=join(home,"global-npmrc");for(const p of [blank,global])writeFileSync(p,"",{flag:"wx",mode:0o600});
     const npm=join(dirname(process.execPath),"npm");assert.ok(lstatSync(npm).isSymbolicLink()||lstatSync(npm).isFile());assert.ok(realpathSync(npm).startsWith(dirname(dirname(process.execPath))+"/"));
-    const env={PATH:dirname(process.execPath)+":/usr/bin:/bin",HOME:home,USERPROFILE:home,TMPDIR:temp,NPM_CONFIG_USERCONFIG:blank,NPM_CONFIG_GLOBALCONFIG:global,NPM_CONFIG_CACHE:join(home,"cache"),NPM_CONFIG_OFFLINE:"true",NPM_CONFIG_IGNORE_SCRIPTS:"true",NPM_CONFIG_AUDIT:"false",NPM_CONFIG_FUND:"false",LANG:"C.UTF-8"};
+    const env={PATH:dirname(process.execPath)+":/usr/bin:/bin",HOME:home,USERPROFILE:home,TMPDIR:npmTemp,NPM_CONFIG_USERCONFIG:blank,NPM_CONFIG_GLOBALCONFIG:global,NPM_CONFIG_CACHE:join(home,"cache"),NPM_CONFIG_OFFLINE:"true",NPM_CONFIG_IGNORE_SCRIPTS:"true",NPM_CONFIG_AUDIT:"false",NPM_CONFIG_FUND:"false",LANG:"C.UTF-8"};
     const sdk=distributionArtifacts()[0];assert.deepEqual(receipts[0],sdk.receipt);
     const tar=join(out,sdk.filename);assert.equal(hash(readFileSync(tar)),sdk.receipt.sha256);
     const child=spawnSync(npm,["install","--ignore-scripts","--offline","--no-audit","--no-fund","--no-package-lock",tar],{cwd:consumer,env,encoding:"utf8",timeout:30000,maxBuffer:1024*1024});
@@ -41,7 +43,8 @@ test("actual offline SDK storage install and exact export import; TypeScript not
     writeFileSync(join(consumer,"smoke.mjs"),smokeText,{flag:"wx",mode:0o600});
     const smoke=spawnSync(process.execPath,["smoke.mjs"],{cwd:consumer,env,encoding:"utf8",timeout:15000,maxBuffer:1024*1024});assert.equal(smoke.status,0,"actual installed SDK import/strict parser smoke failed");
     assert.ok(Object.values(pkg.exports).every(v=>readFileSync(join(installed,v.types)).length>0));
-    console.log(JSON.stringify({sdkArchiveSha256:sdk.receipt.sha256,memberCount:sdk.receipt.members.length,exportCount:imports.length,parserMemberSha256:sdk.receipt.members.find(m=>m.path==="package/sdk/source-resolver.mjs").sha256,sdkOfflineInstall:true,importAllExports:true,typescriptRerun:false,published:false,applicationPackage:false,productionAuthority:false}));
-  }finally{rmSync(root,{recursive:true,force:true});}
-  assert.equal(readdirSync(temp).length,0,"fixture cleanup incomplete");
+    receipt={sdkArchiveSha256:sdk.receipt.sha256,memberCount:sdk.receipt.members.length,exportCount:imports.length,parserMemberSha256:sdk.receipt.members.find(m=>m.path==="package/sdk/source-resolver.mjs").sha256,sdkOfflineInstall:true,importAllExports:true,typescriptRerun:false,published:false,applicationPackage:false,productionAuthority:false};
+  }finally{const actual=lstatSync(root);assert.ok(actual.isDirectory()&&!actual.isSymbolicLink()&&actual.dev===identity.dev&&actual.ino===identity.ino&&realpathSync(root)===root,"fixture root identity changed");rmSync(root,{recursive:true,force:false});}
+  assert.throws(()=>lstatSync(root),{code:"ENOENT"},"owned fixture root cleanup incomplete");
+  console.log(JSON.stringify({...receipt,ownedFixtureCleanup:true}));
 });
