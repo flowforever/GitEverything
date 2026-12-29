@@ -2,6 +2,8 @@
 import hashlib,json,os,pathlib,stat,subprocess
 BASE="f39151bc84371196bb53b79e520cf946179209c9"
 TREE="4eb9b9804b86354eb9a4747a32ecf23e16e15a8f"
+PREVIOUS="50bf81720b4e7ac94d0d45d90488eddeb29450e8"
+PREVIOUS_TREE="cc0dd0eeabd0732e21f2026f7ac08cd4814941c9"
 GUARD="scripts/e2e-packaged-linux-mr-core-scope.py"
 BRANCH="test/e2e-signed-linux-core-mr"
 REF="refs/heads/"+BRANCH
@@ -12,11 +14,12 @@ PINS={
   "scripts/e2e-packaged-linux-ui.sh": "912f166626047eb7967fe268ea3cd886cdcfcd14a737f6b3f03438ddb7d5110a",
   "scripts/e2e-packaged-pilot-dispatch.py": "cf9891f898a6a4ff0ebb14f9cf2c3401844473ae1e758adff92e7810acde36c1",
   "test/e2e/packaged/Dockerfile": "025c796978e9cd5ed5eb4c44ebcb8d058cbf36b0066d757660955c6a595f39f2",
-  "scripts/e2e-packaged-linux-mr-fixture.py": "c49b2d8ff3283bce76a6a26a2323abc0e410f525e913af49f1274a5dbbd73d86",
-  "scripts/e2e-packaged-linux-mr-core.py": "3ff7464e9a40a99cede495a65ee3b025b743d15048429c93cfe586d69e67d1a4",
-  "scripts/e2e-packaged-linux-mr-core.test.py": "3f891e86acaefc7860ea66c4a8cc4ee6cb9f9c69edd738d5062097ebeda49773"
+  "scripts/e2e-packaged-linux-mr-fixture.py": "deffa8519a4f3198889bc5733e2d45caff45c5c74203f6e8fb819e99b74f2d69",
+  "scripts/e2e-packaged-linux-mr-core.py": "0068474e520520663704966b7c246dd219cebe57d789dc37286717168787b0c0",
+  "scripts/e2e-packaged-linux-mr-core.test.py": "17bf44c1a34ee15e26dedae81c74a52abf7a27456ad1691b93c81df538f6e903"
 }
 FILES=set(PINS)|{GUARD}
+CORRECTION_FILES={GUARD,"scripts/e2e-packaged-linux-mr-fixture.py","scripts/e2e-packaged-linux-mr-core.py","scripts/e2e-packaged-linux-mr-core.test.py"}
 INPUT_PINS={
     'scripts/e2e-packaged-ui-driver.py': '913f9378f0f215eeb3a3d8abb8f0db4e13e038401c55aba4ca6d4de589b95e59',
     'scripts/e2e-packaged-diff-ax.py': '0028f2ba3f5b07f7130cf785f15311d0a6cfd8f1ceb33286184ffc2c81c1d39d',
@@ -82,9 +85,12 @@ def exact_gui_route(workflow):
 def verify(root,env):
     validate_scope_route(env)
     def git(*a):return subprocess.check_output(["git","-C",str(root),*a],text=True).strip()
-    need(git("rev-parse","HEAD")==env["GITHUB_SHA"] and git("rev-parse",BASE+"^{tree}")==TREE and git("show","-s","--format=%P","HEAD")==BASE and not git("status","--porcelain","--untracked-files=no"),"wrong exact signed MR source")
+    need(git("rev-parse","HEAD")==env["GITHUB_SHA"] and git("rev-parse",BASE+"^{tree}")==TREE and git("show","-s","--format=%P","HEAD")==PREVIOUS and git("rev-parse",PREVIOUS+"^{tree}")==PREVIOUS_TREE and git("show","-s","--format=%P",PREVIOUS)==BASE and not git("status","--porcelain","--untracked-files=no"),"wrong exact signed MR source")
     paths=git("diff","--name-only","--no-renames",BASE,"HEAD").splitlines()
     need(set(paths)==FILES and len(paths)==len(FILES),"unexpected dedicated signed MR delta")
+    delta=git("diff","--name-only","--no-renames",PREVIOUS,"HEAD").splitlines()
+    need(set(delta)==CORRECTION_FILES and len(delta)==len(CORRECTION_FILES),"unexpected exact MR authentication correction delta")
+    for name in FILES-CORRECTION_FILES:need(git("ls-tree",PREVIOUS,"--",name)==git("ls-tree","HEAD","--",name),"unrelated signed MR route changed")
     validate_pins(root,PINS);validate_pins(root,INPUT_PINS)
     for name in sorted(FILES|set(INPUT_PINS)):
         data=regular_bytes(root,name)
@@ -94,5 +100,5 @@ def verify(root,env):
     need(git("rev-parse","--show-toplevel")==str(root),"wrong canonical checkout root")
     workflow=regular_bytes(root,WORKFLOW).decode()
     need(workflow.count("scenario: core-mr-review-diff, caseFile: e2e-packaged-linux-mr-core.py, axScenario: core-mr-review-diff")==1 and workflow.count("if: ${{ false }}")>=2 and exact_gui_route(workflow) and not any(marker in workflow for marker in ("pnpm tauri build","cargo build","pnpm build","tauri-plugin-wdio-webdriver")),"wrong no-build single signed MR route")
-    return {"sourceSha":env["GITHUB_SHA"],"sourceTree":git("rev-parse","HEAD^{tree}"),"parent":BASE,"parentTree":TREE,"scenario":"linux/core-mr-review-diff","productBuild":False,"caseAdmitted":False,"realAccount":False}
+    return {"sourceSha":env["GITHUB_SHA"],"sourceTree":git("rev-parse","HEAD^{tree}"),"parent":PREVIOUS,"parentTree":PREVIOUS_TREE,"originalParent":BASE,"originalParentTree":TREE,"scenario":"linux/core-mr-review-diff","productBuild":False,"caseAdmitted":False,"realAccount":False}
 if __name__=="__main__":print(json.dumps(verify(pathlib.Path.cwd().resolve(),os.environ),sort_keys=True))

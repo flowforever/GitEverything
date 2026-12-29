@@ -12,23 +12,34 @@ def preflight(root,repo):
     need(exe.resolve(strict=True)==exe and exe.is_file() and exe.stat().st_size==51294370 and f.sha(exe.read_bytes())=="ad3139346a5212d2270ccd16f8ef2a6119407291e29008edefd783a1fb4c31d1","exact genuine glab binary")
     env=os.environ
     need(env.get("GITLAB_HOST")==f.HOST and env.get("GITLAB_TOKEN")==f.TOKEN and env.get("SSL_CERT_FILE")==str(root/"forge-tls/ca.pem") and env.get("GLAB_CONFIG_DIR")==str(root/"glab-config") and env["PATH"].split(":")[0]=="/fixture-bin","foreign forge environment")
-    def call(*args):
+    def call(*args,include_stderr=False):
         p=subprocess.run([str(exe),*args],cwd=repo,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=20)
-        need(p.returncode==0 and len(p.stdout)+len(p.stderr)<=2*1024*1024,"genuine private glab preflight failed")
-        return p.stdout
+        if p.returncode!=0 or len(p.stdout)+len(p.stderr)>2*1024*1024:
+            # This disposable CLI has only the literal synthetic credential.
+            # Retain bounded categorical error, redact even that test token.
+            text=(p.stdout+p.stderr).decode("utf8",errors="replace").replace(f.TOKEN,"<synthetic-redacted>")[:1000]
+            f.write(P("/evidence")/"mr-preflight-diagnostic.json",{"command":args[:2],"exitCode":p.returncode,"diagnostic":text})
+            raise ValueError("genuine private glab preflight failed")
+        return p.stdout+p.stderr if include_stderr else p.stdout
     # The accepted peer socket must belong to this exact preflight process's
     # genuine glab child, never an arbitrary concurrently running CLI.
     identity=f.process_identity(os.getpid());f.write(root/"mr-preflight-owner.json",identity)
     ver=call("--version").decode()
     need(re.search(r"\b1\.105\.0\b",ver),"wrong actual glab CLI version")
+    auth=call("auth","status","--hostname",f.HOST,include_stderr=True)
+    need(b"fixture-user" in auth and f.HOST.encode() in auth,"genuine glab status did not validate exact synthetic identity")
     user=json.loads(call("api","--hostname",f.HOST,"user"));need(user["username"]=="fixture-user" and user["id"]==1,"wrong synthetic user")
+    listing=json.loads(call("api","--hostname",f.HOST,"projects/team%2Fproject/merge_requests?state=opened&per_page=100"))
+    need(isinstance(listing,list) and len(listing)==1 and listing[0]["iid"]==f.IID and listing[0]["web_url"]==f"https://{f.HOST}/{f.PROJECT}/-/merge_requests/4","genuine project MR list preflight did not return exact target")
     row=json.loads(call("api","--hostname",f.HOST,"projects/team%2Fproject/merge_requests/4/changes"))
     seed=f.read(root/"mr-seed.json")
     need(row["web_url"]==f"https://{f.HOST}/{f.PROJECT}/-/merge_requests/4" and row["sha"]==seed["head"] and row["diff_refs"]=={"base_sha":seed["base"],"start_sha":seed["base"],"head_sha":seed["head"]} and row["changes"][0]["diff"]==seed["hunk"],"genuine CLI exact source comparison")
     rows=[json.loads(s) for s in (root/"mr-requests.jsonl").read_text().splitlines()]
-    need([r["path"] for r in rows][-2:]==["/api/v4/user","/api/v4/projects/team%2Fproject/merge_requests/4/changes"] and all(r["host"]==f.HOST and r["status"]==200 and r["socketOwner"]["kind"]=="preflight" and r["socketOwner"]["parent"]==identity for r in rows),"preflight exact local request chain")
+    need([r["path"] for r in rows][-3:]==["/api/v4/user","/api/v4/projects/team%2Fproject/merge_requests","/api/v4/projects/team%2Fproject/merge_requests/4/changes"] and sum(r["path"]=="/api/v4/user" for r in rows)>=2 and all(r["host"]==f.HOST and r["status"]==200 and r["socketOwner"]["kind"]=="preflight" and r["socketOwner"]["parent"]==identity for r in rows),"preflight exact local request chain")
     (root/"mr-preflight-owner.json").unlink()
-    f.write(root/"mr-preflight.json",{"binarySha256":f.sha(exe.read_bytes()),"realCli":True,"privateTls":True,"comparisonSha256":f.sha(json.dumps(row,sort_keys=True).encode()),"requestCount":len(rows)})
+    receipt={"binarySha256":f.sha(exe.read_bytes()),"realCli":True,"privateTls":True,"actualAuthStatus":True,"authOutputSha256":f.sha(auth),"projectListIdentity":True,"comparisonSha256":f.sha(json.dumps(row,sort_keys=True).encode()),"requestCount":len(rows)}
+    f.write(root/"mr-preflight.json",receipt)
+    f.write(P("/evidence")/"mr-preflight-proof.json",receipt)
 def main():
     root,repo,profile=f.context()
     if sys.argv[1:]==["--seed"]:f.seed(root,repo,profile);return

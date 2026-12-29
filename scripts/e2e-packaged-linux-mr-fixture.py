@@ -65,7 +65,14 @@ def seed(root,repo,profile):
     data={"base":base,"head":head,"hunk":hunk,"git":snapshot(repo),"oldSha256":sha((OLD+"\n").encode()),"newSha256":sha((NEW+"\n").encode())}
     need(data["git"]["status"]=="","seed should be clean")
     write(root/"mr-seed.json",data)
-    (root/"glab-config").mkdir(mode=0o700)
+    config=root/"glab-config";config.mkdir(mode=0o700)
+    # Seed only the documented private per-host CLI configuration. The real
+    # pinned glab must validate auth status through HTTPS before app launch;
+    # no real login, keyring, public account, or TLS verification bypass.
+    config_path=config/"config.yml"
+    with config_path.open("x",encoding="utf8") as handle:
+        handle.write("host: "+HOST+"\nhosts:\n  "+HOST+":\n    token: "+TOKEN+"\n    user: fixture-user\n    api_host: "+HOST+"\n    api_protocol: https\n    git_protocol: https\n    use_keyring: false\n")
+    config_path.chmod(0o600)
     d=root/"forge-tls";d.mkdir(mode=0o700)
     def openssl(*args):
         subprocess.run(["/usr/bin/openssl",*args],cwd=d,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,check=True,timeout=25)
@@ -81,6 +88,47 @@ def mr(seed,project=PROJECT):
     base=seed["base"] if project==PROJECT else "b"*40
     pid=1 if project==PROJECT else 2
     return {"id":100+pid,"iid":IID,"title":TITLE if project==PROJECT else OTHER_TITLE,"description":"Synthetic private fixture description","web_url":f"https://{HOST}/{project}/-/merge_requests/{IID}","state":"opened","source_branch":"fixture/change-4","target_branch":"main","updated_at":"2026-01-01T00:00:00Z","created_at":"2026-01-01T00:00:00Z","author":person(),"assignees":[],"reviewers":[person("fixture-reviewer")],"labels":[],"draft":False,"work_in_progress":False,"sha":oid,"diff_refs":{"base_sha":base,"start_sha":base,"head_sha":oid},"source_project_id":pid,"target_project_id":pid,"head_pipeline":None,"has_conflicts":False,"detailed_merge_status":"mergeable","discussion_locked":False}
+def read_status_graphql(query,variables):
+    """Exact frozen gitlab_work::mr_status_query and gitlab::pr_list_ci.
+    Only two synthetic same-IID project identities and read-only status fields."""
+    if not isinstance(query,str) or len(query)>4096:return None
+    slots=re.findall(r'slot(\d+): project\(fullPath: "([^"]+)"\) \{ fullPath mergeRequest\(iid: "(\d+)"\)',query)
+    if slots and len(slots)<=2 and not variables and len({repo for _,repo,_ in slots})==len(slots) and all(int(n)==i and repo in (PROJECT,DECOY) and int(iid)==IID for i,(n,repo,iid) in enumerate(slots)):
+        for personal in (True,False):
+            fields="currentUser { id } " if personal else ""
+            person_fields="approvedBy(first: 30) { nodes { id } } notes(last: 30, filter: ONLY_COMMENTS) { nodes { author { id } system body } }" if personal else ""
+            for n,repo,iid in slots:fields+=f'slot{n}: project(fullPath: {json.dumps(repo)}) {{ fullPath mergeRequest(iid: "{iid}") {{ iid approved headPipeline {{ status }} {person_fields} }} }} '
+            if query=="query { "+fields+" }":
+                data={f"slot{n}":{"fullPath":repo,"mergeRequest":{"iid":str(IID),"approved":False,"headPipeline":None,**({"approvedBy":{"nodes":[]},"notes":{"nodes":[]}} if personal else {})}} for n,repo,_ in slots}
+                if personal:data={"currentUser":{"id":"gid://gitlab/User/1"},**data}
+                return {"data":data}
+    ci='query($path:ID!){ project(fullPath: $path){ mergeRequests(iids: ["4"]){ nodes{ iid headPipeline{ status } } } } }'
+    if query==ci and variables in ({"path":PROJECT},{"path":DECOY}):
+        return {"data":{"project":{"mergeRequests":{"nodes":[{"iid":str(IID),"headPipeline":None}]}}}}
+    return None
+def query_value(q,key,default):
+    values=q.get(key,[default]);need(len(values)==1,"duplicate query value")
+    return values[0]
+def list_for_scope(seed,q,project=None):
+    # The actual frozen provider requests use these exact read filters. No
+    # unknown query expands authority or returns an unrelated owner as assigned.
+    scope=query_value(q,"scope","all");state=query_value(q,"state","opened")
+    if scope not in ("all","created_by_me","assigned_to_me") or state not in ("opened","merged","closed","all"):return None
+    reviewer=query_value(q,"reviewer_username","");labels=query_value(q,"labels","")
+    if reviewer and (scope!="all" or reviewer not in ("fixture-user","fixture-reviewer")):return None
+    projects=(project,) if project else (PROJECT,DECOY)
+    rows=[mr(seed,p) for p in projects] if state in ("opened","all") and scope!="assigned_to_me" and reviewer!="fixture-user" and not labels else []
+    if query_value(q,"source_branch","") not in ("","fixture/change-4"):rows=[]
+    return rows
+def empty_account_rows(path,q):
+    # Exact read-only background endpoints observed on #293 from frozen
+    # scope_endpoints/gitlab_work_todos; deliberately empty fixture dataset.
+    if path=="/api/v4/issues":
+        return [] if query_value(q,"state","opened")=="opened" and query_value(q,"scope","all") in ("created_by_me","assigned_to_me","all") else None
+    if path=="/api/v4/todos":
+        action=query_value(q,"action","");state=query_value(q,"state","pending");kind=query_value(q,"type","")
+        return [] if state in ("pending","done") and action in ("","mentioned","directly_addressed") and kind in ("","MergeRequest") else None
+    return None
 def respond(seed,host,method,raw_path,authorized,body=None):
     # The sole supported POST is exact read-only status GraphQL; no side
     # effects possible even if an unexpected product request is received.
@@ -90,21 +138,32 @@ def respond(seed,host,method,raw_path,authorized,body=None):
     u=urlsplit(raw_path);path=u.path;q=parse_qs(u.query,keep_blank_values=True)
     row=mr(seed)
     if method=="POST" and path=="/api/graphql":
-        query=(body or {}).get("query","")
-        slots=re.findall(r'slot(\d+): project\(fullPath: "([^"]+)"\) \{ fullPath mergeRequest\(iid: "(\d+)"\)',query)
-        if "mutation" in query.lower() or not slots or len(slots)>2 or any(int(n)!=i or repo!=PROJECT or int(iid)!=IID for i,(n,repo,iid) in enumerate(slots)):return 400,{"message":"unsupported read-only status query"}
-        return 200,{"data":{"currentUser":{"id":"gid://gitlab/User/1"},**{f"slot{n}":{"fullPath":PROJECT,"mergeRequest":{"iid":str(IID),"approved":False,"headPipeline":None,"approvedBy":{"nodes":[]},"notes":{"nodes":[]}}} for n,*_ in slots}}}
+        body=body if isinstance(body,dict) else {}
+        if set(body)-{"query","variables","path"}:return 400,{"message":"unsupported read-only status query"}
+        variables=body.get("variables",{})
+        if "path" in body:
+            if variables:return 400,{"message":"ambiguous GraphQL variables"}
+            variables={"path":body["path"]}
+        data=read_status_graphql(body.get("query",""),variables)
+        return (200,data) if data is not None else (400,{"message":"unsupported read-only status query"})
     if method!="GET":return 405,{"message":"all mutating routes disabled"}
     if path=="/api/v4/user":return 200,person()
     if path=="/api/v4/version":return 200,{"version":"18.0.0","revision":"synthetic"}
-    if path=="/api/v4/merge_requests":return 200,[row,mr(seed,DECOY)]
+    if path=="/api/v4/merge_requests":
+        rows=list_for_scope(seed,q)
+        return (200,rows) if rows is not None else (400,{"message":"unsupported account list scope"})
+    if path in ("/api/v4/issues","/api/v4/todos"):
+        rows=empty_account_rows(path,q)
+        return (200,rows) if rows is not None else (400,{"message":"unsupported account background scope"})
     match=re.fullmatch(r"/api/v4/projects/([^/]+)(?:/(.*))?",path)
     if not match:return 404,{"message":"unknown fixture route"}
     project=unquote(match[1]);project={"1":PROJECT,"2":DECOY}.get(project,project)
     if project not in (PROJECT,DECOY):return 404,{"message":"foreign project"}
     route=match[2] or "";row=mr(seed,project)
     if route=="":return 200,{"id":1 if project==PROJECT else 2,"path_with_namespace":project,"web_url":f"https://{HOST}/{project}","default_branch":"main"}
-    if route=="merge_requests":return 200,[row]
+    if route=="merge_requests":
+        rows=list_for_scope(seed,q,project)
+        return (200,rows) if rows is not None else (400,{"message":"unsupported project list scope"})
     if route=="labels":return 200,[]
     # A same-IID decoy cannot supply target head/diff data.
     if project!=PROJECT:return 404,{"message":"foreign same-IID detail refused"}
@@ -161,14 +220,37 @@ def one_owner(clients):
     pid,fds=next(iter(clients.items()))
     need(type(pid) is int and pid>0 and fds and all(type(x) is int and x>=0 for x in fds),"invalid exact client FD roster")
     return pid,fds
+_verified_executables={}
+_executable_lock=threading.Lock()
+def checked_executable(path,expected_size,digest):
+    # Cache only an already hashed immutable exact file identity, not process
+    # ownership. Each request still independently verifies PID/FD/parent and
+    # the live executable's dev/inode/size/mtime/ctime via fstat.
+    need(path.resolve(strict=True)==path and not path.is_symlink(),"redirected executable identity")
+    def ident(st):return (st.st_dev,st.st_ino,st.st_size,st.st_mtime_ns,st.st_ctime_ns)
+    with _executable_lock:
+        fd=os.open(path,os.O_RDONLY|os.O_NOFOLLOW|os.O_CLOEXEC)
+        try:
+            before=os.fstat(fd);key=ident(before)
+            need(stat.S_ISREG(before.st_mode) and (expected_size is None or before.st_size==expected_size),"wrong exact executable metadata")
+            if _verified_executables.get((str(path),key))!=digest:
+                with os.fdopen(fd,"rb",closefd=False) as handle:actual=hashlib.file_digest(handle,"sha256").hexdigest()
+                need(actual==digest,"exact executable byte digest changed")
+                _verified_executables[(str(path),key)]=actual
+            need(ident(os.fstat(fd))==ident(path.lstat())==key,"executable identity changed")
+        finally:os.close(fd)
+    return key
 def peer_owner(root,peer,server):
     inode=socket_inode(P("/proc/net/tcp").read_text(),peer,server)
     pid,fds=one_owner(exact_fd_owners(inode));child=process_identity(pid)
     need(child["exe"]=="/fixture-bin/glab" and child["ppid"]>0 and child["pid"]!=child["ppid"],"accepted socket is not exact genuine glab")
-    exe=P(child["exe"]);need(exe.is_file() and exe.stat().st_size==51294370 and sha(exe.read_bytes())=="ad3139346a5212d2270ccd16f8ef2a6119407291e29008edefd783a1fb4c31d1","actual accepted glab executable changed")
+    exe=P(child["exe"]);checked_executable(exe,51294370,"ad3139346a5212d2270ccd16f8ef2a6119407291e29008edefd783a1fb4c31d1")
+    need(os.stat(P("/proc")/str(pid)/"exe").st_ino==exe.stat().st_ino and os.stat(P("/proc")/str(pid)/"exe").st_dev==exe.stat().st_dev,"accepted glab process executable inode mismatch")
     parent=process_identity(child["ppid"]);app=root/"release/squashfs-root/usr/bin/gitdesktop-flowforever"
     if parent["exe"]==str(app):
-        need(parent["pid"]==parent["pgid"] and sha(app.read_bytes())=="47e08607dd50a4f41efc673ecde99a35e0d98081be50166fc5f60efaf0e140b9","actual signed app owner identity")
+        need(parent["pid"]==parent["pgid"],"actual signed app owner process group")
+        checked_executable(app,None,"47e08607dd50a4f41efc673ecde99a35e0d98081be50166fc5f60efaf0e140b9")
+        need(os.stat(P("/proc")/str(parent["pid"])/"exe").st_ino==app.stat().st_ino and os.stat(P("/proc")/str(parent["pid"])/"exe").st_dev==app.stat().st_dev,"actual app process executable inode mismatch")
         kind="signed-app"
     else:
         pre=read(root/"mr-preflight-owner.json")

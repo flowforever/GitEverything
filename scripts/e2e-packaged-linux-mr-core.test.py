@@ -24,10 +24,21 @@ class Tests(unittest.TestCase):
   _,r=p.respond(SEED,p.HOST,"GET","/api/v4/merge_requests",True)
   self.assertEqual([x["iid"] for x in r],[4,4]);self.assertNotEqual(r[0]["web_url"],r[1]["web_url"]);self.assertNotEqual(r[0]["sha"],r[1]["sha"])
  def test_graphql_read_only(self):
-  query='query { slot0: project(fullPath: "team/project") { fullPath mergeRequest(iid: "4") { iid } } }'
+  query='query { slot0: project(fullPath: "team/project") { fullPath mergeRequest(iid: "4") { iid approved headPipeline { status }  } }  }'
   self.assertEqual(p.respond(SEED,p.HOST,"POST","/api/graphql",True,{"query":query})[0],200)
-  for q in (query.replace("query","mutation"), query.replace("team/project","team/other"),query.replace('"4"','"5"')):
+  decoy=query.replace("team/project","team/other")
+  self.assertEqual(p.respond(SEED,p.HOST,"POST","/api/graphql",True,{"query":decoy})[0],200)
+  ci='query($path:ID!){ project(fullPath: $path){ mergeRequests(iids: ["4"]){ nodes{ iid headPipeline{ status } } } } }'
+  self.assertEqual(p.respond(SEED,p.HOST,"POST","/api/graphql",True,{"query":ci,"variables":{"path":"team/project"}})[0],200)
+  for q in (query.replace("query","mutation"),query.replace("team/project","foreign/repo"),query.replace('"4"','"5"'),query.replace("headPipeline { status }","headPipeline { status } unexpected { id }")):
    self.assertEqual(p.respond(SEED,p.HOST,"POST","/api/graphql",True,{"query":q})[0],400)
+ def test_observed_account_background_scope(self):
+  for path in ("/api/v4/issues?state=opened&scope=created_by_me","/api/v4/todos?state=pending&per_page=100","/api/v4/todos?type=MergeRequest&action=mentioned&state=done"):
+   self.assertEqual(p.respond(SEED,p.HOST,"GET",path,True),(200,[]))
+  self.assertEqual(p.respond(SEED,p.HOST,"GET","/api/v4/todos?state=invalid",True)[0],400)
+  self.assertEqual(p.respond(SEED,p.HOST,"GET","/api/v4/merge_requests?scope=assigned_to_me",True),(200,[]))
+  self.assertEqual(len(p.respond(SEED,p.HOST,"GET","/api/v4/merge_requests?scope=created_by_me",True)[1]),2)
+  self.assertEqual(p.respond(SEED,p.HOST,"GET","/api/v4/merge_requests?scope=all&reviewer_username=fixture-user",True),(200,[]))
  def test_exact_api_routes(self):
   for route in ("","changes","commits","notes","discussions","approvals","reviewers"):
    status,_=p.respond(SEED,p.HOST,"GET","/api/v4/projects/1/merge_requests/4"+("/"+route if route else ""),True)
