@@ -24,7 +24,7 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-          fetch-depth: 2
+          fetch-depth: 3
       - run: python3 -B scripts/e2e-windows-wfp-diagnostic-scope.py
       - run: python3 -B scripts/e2e-windows-wfp-diagnostic.test.py
   native:
@@ -37,7 +37,7 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-          fetch-depth: 2
+          fetch-depth: 3
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'

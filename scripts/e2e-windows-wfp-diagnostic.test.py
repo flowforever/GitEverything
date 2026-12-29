@@ -2,6 +2,20 @@ import importlib.util,pathlib,unittest,subprocess
 p=pathlib.Path(__file__).with_name('e2e-windows-wfp-diagnostic.py')
 s=importlib.util.spec_from_file_location('wfp',p);m=importlib.util.module_from_spec(s);s.loader.exec_module(m)
 class Test(unittest.TestCase):
+ def test_exact_dispatch_event_canonical_ref(self):
+  path=p.with_name("e2e-windows-wfp-diagnostic-scope.py")
+  spec=importlib.util.spec_from_file_location("scope",path);scope=importlib.util.module_from_spec(spec);spec.loader.exec_module(scope)
+  branch=scope.REF.removeprefix("refs/heads/")
+  env={"GITHUB_REF":scope.REF,"GITHUB_REF_NAME":branch,"GITHUB_REF_TYPE":"branch"}
+  ev={"repository":{"id":1460836179,"full_name":"flowforever/GitEverything"},"inputs":{"profile":"daily"}}
+  for ref in (scope.REF,branch):scope.exact_event(dict(ev,ref=ref),env)
+  for ref in ("master","refs/tags/"+branch,scope.REF+"/extra"):
+   with self.assertRaises(ValueError):scope.exact_event(dict(ev,ref=ref),env)
+  for change in ({"GITHUB_REF_TYPE":"tag"},{"GITHUB_REF_NAME":"master"},{"GITHUB_REF":"refs/heads/master"}):
+   with self.assertRaises(ValueError):scope.exact_event(dict(ev,ref=branch),dict(env,**change))
+  with self.assertRaises(ValueError):scope.exact_event(dict(ev,ref=branch,inputs={"profile":"weekly"}),env)
+  with self.assertRaises(ValueError):scope.exact_event(dict(ev,ref=branch,repository={"id":1460836179,"full_name":"wrong/repo"}),env)
+
  def test_exact_local_controls(self):
   self.assertTrue(m.client_result(0,{'connected':True,'wsaError':0},1,True)['connected'])
   self.assertFalse(m.client_result(13,{'connected':False,'wsaError':10013},0,False)['connected'])
