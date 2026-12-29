@@ -192,7 +192,7 @@ jobs:
         env:
           GE_E2E_PR_BASE: ${{ github.event.pull_request.base.sha }}
         run: |
-          echo '131ff3f5d072d86607b783ac1655a7ce7238ccfe4b9902ed510a707c8c778995  scripts/e2e-post372-evidence-scope.py' | sha256sum -c
+          echo 'a495a95f92713bf8b666bbc15395e47f54e487900f5d0f8161d4b28159b49921  scripts/e2e-post372-evidence-scope.py' | sha256sum -c
           python3 -B scripts/e2e-post372-evidence-scope.py require-pr
           echo 'exact_post372_evidence=true' >> "$GITHUB_OUTPUT"
       - name: Prepare exact immutable historical source objects
