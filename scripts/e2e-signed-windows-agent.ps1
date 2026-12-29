@@ -254,7 +254,14 @@ function Agent-Input([string]$label,[string]$value,[string]$phase){
 function Agent-Wait([scriptblock]$fn,[string]$what,[int]$seconds=40){
   $deadline=(Get-Date).AddSeconds($seconds);do{try{$v=& $fn;if($v){return $v}}catch [IO.IOException]{};Start-Sleep -Milliseconds 200}while((Get-Date)-lt$deadline);throw ('Exact Agent timeout: '+$what)
 }
-function Agent-Read([string]$n){$p=Join-Path $agentJournal $n;if(!(Test-Path -LiteralPath $p -PathType Leaf)){return $null};$i=Get-Item -LiteralPath $p;if($i.Attributes -band [IO.FileAttributes]::ReparsePoint -or $i.Length -gt 131072){throw 'Unexpected Agent journal file'};return (Get-Content -Raw -LiteralPath $p|ConvertFrom-Json -AsHashtable)}
+function Agent-Read([string]$n){
+  $p=Join-Path $agentJournal $n;if(!(Test-Path -LiteralPath $p -PathType Leaf)){return $null}
+  $i=Get-Item -LiteralPath $p;if($i.Attributes -band [IO.FileAttributes]::ReparsePoint -or $i.Length -gt 131072){throw 'Unexpected Agent journal file'}
+  # The exact synthetic fixture emits ISO UTC strings. Default
+  # ConvertFrom-Json coerces them to DateTime and changes string equality.
+  if(!(Get-Command ConvertFrom-Json).Parameters.ContainsKey('DateKind')){throw 'Exact journal string-preserving JSON parser unavailable'}
+  return (Get-Content -Raw -LiteralPath $p|ConvertFrom-Json -AsHashtable -DateKind String)
+}
 function Agent-Proc($row,[int]$seq){
   Restart-OnlyPrimary $agentRun ('agent-child-'+$seq)
   if($row.seq -ne $seq -or $row.thread -cne $agentThread -or $row.exe -ine $agentBin -or (Get-FileHash -LiteralPath $agentBin -Algorithm SHA256).Hash.ToLowerInvariant() -cne $agentBinSha){throw 'Exact synthetic fixture identity mismatch'}
@@ -268,10 +275,18 @@ function Agent-Proc($row,[int]$seq){
   $cmd=@([ExactAgentArguments]::Parse($process.CommandLine))
   if($cmd[0] -ine $agentBin -or (Restart-GitKey @($cmd[1..($cmd.Count-1)])) -cne (Restart-GitKey @($row.argv))){throw 'Actual independent native argv differs'}
   $actualStart=$native.StartTime.ToUniversalTime().ToString('o')
-  $cimStart=$process.CreationDate.ToUniversalTime();if($actualStart -cne $row.procStart -or [Math]::Abs(($cimStart-[datetime]$actualStart).TotalSeconds) -gt 0.01){throw 'Exact native process creation differs'}
+  $cimStart=$process.CreationDate.ToUniversalTime()
+  $journalString=$row.procStart -is [string]
+  $parsed=[datetime]::MinValue
+  $utcRoundtrip=($journalString -and $row.procStart -cmatch '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{7}Z$' -and [datetime]::TryParseExact($row.procStart,'o',[Globalization.CultureInfo]::InvariantCulture,[Globalization.DateTimeStyles]::RoundtripKind,[ref]$parsed) -and $parsed.Kind -eq [DateTimeKind]::Utc -and $parsed.ToString('o',[Globalization.CultureInfo]::InvariantCulture) -ceq $row.procStart)
+  $selfExact=($utcRoundtrip -and $actualStart -ceq $row.procStart)
+  $cimWithinOriginalBound=[Math]::Abs(($cimStart-[datetime]$actualStart).TotalSeconds) -le 0.01
+  $creationProof=@{journalTypeString=$journalString;utcRoundtrip=$utcRoundtrip;selfExact=$selfExact;cimWithinOriginalBound=$cimWithinOriginalBound}
+  Restart-Emit ('agent-child-'+$seq+'-creation-diagnostic.json') @{sequence=$seq;creation=$creationProof;baselineAdmission=$false}
+  if(!$selfExact -or !$cimWithinOriginalBound){throw 'Exact native process creation differs'}
   $again=@(Get-CimInstance Win32_Process -Filter "ProcessId=$childPid" -Property ProcessId,ParentProcessId,ExecutablePath,CreationDate,CommandLine)
   if($again.Count -ne 1 -or $again[0].ParentProcessId -ne $app.Id -or $again[0].ExecutablePath -ine $agentBin -or $again[0].CreationDate -ne $process.CreationDate -or $again[0].CommandLine -cne $process.CommandLine -or $app.StartTime.ToUniversalTime().ToString('o') -cne $agentRun.start -or $native.HasExited -or $held.IsInvalid -or $held.IsClosed -or $native.StartTime.ToUniversalTime().ToString('o') -cne $actualStart -or (Get-FileHash -LiteralPath $agentBin -Algorithm SHA256).Hash.ToLowerInvariant() -cne $agentBinSha){throw 'Native child/app identity changed on reread'}
-  return @{pid=$childPid;ppid=$process.ParentProcessId;creation=$actualStart;cimCreation=$cimStart.ToString('o');exe=$agentBin;argv=$cmd;exeSha256=$agentBinSha;stableReread=$true;appPid=$app.Id;appStart=$agentRun.start;exactSingleProcess=$true;heldProcessHandle=$true;cwdAuthority='closed-fixture-self-read-plus-independent-git-not-kernel-cwd'}
+  return @{pid=$childPid;ppid=$process.ParentProcessId;creation=$actualStart;cimCreation=$cimStart.ToString('o');creationProof=$creationProof;exe=$agentBin;argv=$cmd;exeSha256=$agentBinSha;stableReread=$true;appPid=$app.Id;appStart=$agentRun.start;exactSingleProcess=$true;heldProcessHandle=$true;cwdAuthority='closed-fixture-self-read-plus-independent-git-not-kernel-cwd'}
   }finally{$native.Dispose()}
 }
 function Agent-Transcript([string]$worktree,[int]$count){

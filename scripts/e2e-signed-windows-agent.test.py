@@ -10,13 +10,21 @@ class Tests(unittest.TestCase):
   self.assertIn("Agent-StartupExit $app 'window-timeout'",q);self.assertIn("agentStartupHandle=$app.SafeHandle",q);self.assertIn("ReferenceEquals($process.SafeHandle,$script:agentStartupHandle)",p);self.assertIn("noBusinessAction=$true;baselineAdmission=$false",p)
  def test_exact_actual_process_resume(self):
     launch={"pid":123,"start":"start"};seed={"fixtureExeSha256":"a"*64,"snapshot":{"trackedSha256":a.digest(a.TRACKED)}}
-    j={"seq":1,"thread":a.THREAD,"argv":a.PREFIX+["resume",a.THREAD]+a.TAIL,"exe":"C:/fixture/codex.exe","pid":456,"procStart":"new","promptSha256":a.digest(a.NEXT.encode()),"trackedSha256":a.digest(a.TRACKED)}
-    p={"argv":[j["exe"]]+j["argv"],"exe":j["exe"],"pid":456,"ppid":123,"appPid":123,"appStart":"start","creation":"new","stableReread":True,"exactSingleProcess":True,"heldProcessHandle":True,"cwdAuthority":"closed-fixture-self-read-plus-independent-git-not-kernel-cwd","exeSha256":"a"*64}
+    j={"seq":1,"thread":a.THREAD,"argv":a.PREFIX+["resume",a.THREAD]+a.TAIL,"exe":"C:/fixture/codex.exe","pid":456,"procStart":"2026-12-29T06:18:00.1234567Z","promptSha256":a.digest(a.NEXT.encode()),"trackedSha256":a.digest(a.TRACKED)}
+    p={"argv":[j["exe"]]+j["argv"],"exe":j["exe"],"pid":456,"ppid":123,"appPid":123,"appStart":"start","creation":"2026-12-29T06:18:00.1234567Z","cimCreation":"2026-12-29T06:18:00.1234560Z","creationProof":{"journalTypeString":True,"utcRoundtrip":True,"selfExact":True,"cimWithinOriginalBound":True},"stableReread":True,"exactSingleProcess":True,"heldProcessHandle":True,"cwdAuthority":"closed-fixture-self-read-plus-independent-git-not-kernel-cwd","exeSha256":"a"*64}
     a.process(j,p,launch,seed,1)
     for k,v in (("ppid",999),("creation","old"),("exactSingleProcess",False),("stableReread",False),("heldProcessHandle",False),("exeSha256","c"*64),("argv",[j["exe"]]+a.PREFIX+["resume","--last"]+a.TAIL)):
         bad={**p,k:v}
         with self.assertRaises(ValueError):a.process(j,bad,launch,seed,1)
     with self.assertRaises(ValueError):a.process({**j,"argv":a.PREFIX+a.TAIL},p,launch,seed,1)
+    for bad in ({**p,"cimCreation":"2026-12-29T06:18:00.1334568Z"},{**p,"creationProof":{**p["creationProof"],"journalTypeString":False}},{**p,"creation":"2026-12-29T06:18:00.1234568Z"},{**p,"creation":"2026-12-29T06:18:00.1234567+00:00"}):
+     with self.assertRaises(ValueError):a.process(j,bad,launch,seed,1)
+    with self.assertRaises(ValueError):a.process({**j,"procStart":True},p,launch,seed,1)
+    body=Path(__file__).with_name("e2e-signed-windows-agent.ps1").read_text()
+    self.assertIn("ConvertFrom-Json -AsHashtable -DateKind String",body)
+    self.assertIn("TryParseExact($row.procStart,'o'",body)
+    self.assertIn("TotalSeconds) -le 0.01",body)
+    self.assertIn("creation-diagnostic.json",body)
  def test_actual_prior_thread_and_no_tools(self):
     repo="/private/FixtureRepo";wt="/private/profile/worktrees/1234567890abcdef/abcdef";head="a"*40
     header={"t":"session","id":"abcdef","repoPath":repo,"worktreePath":wt,"base":head,"agent":"codex","isolation":"worktree","model":a.MODEL,"effort":"low","branch":"gd/session/abcdef"}

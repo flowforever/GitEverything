@@ -58,7 +58,16 @@ def unique(pairs):
     return r
 def read(p):
     plain(p,"file");need(p.stat().st_nlink==1 and p.stat().st_size<=2_000_000,"aliased/oversized evidence");return json.loads(p.read_text(encoding="utf-8-sig"),object_pairs_hook=unique)
+def utc_ticks(value):
+    import datetime
+    need(type(value) is str and re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{7}Z",value),"wrong exact UTC process stamp")
+    dt=datetime.datetime.strptime(value[:19],"%Y-%m-%dT%H:%M:%S")
+    delta=dt-datetime.datetime(1,1,1)
+    return (delta.days*86400+delta.seconds)*10_000_000+int(value[20:27])
 def process(j,a,launch,seed,seq):
+    p=a["creationProof"];need(type(p) is dict and set(p)=={"journalTypeString","utcRoundtrip","selfExact","cimWithinOriginalBound"} and all(v is True for v in p.values()),"actual creation stamp predicates missing")
+    need(utc_ticks(j["procStart"])==utc_ticks(a["creation"]) and abs(utc_ticks(a["cimCreation"])-utc_ticks(a["creation"]))<=100000,"exact native process creation differs")
+
     need(j["seq"]==seq and j["thread"]==THREAD and j["argv"]==PREFIX+(["resume",THREAD] if seq else [])+TAIL,"wrong actual exact CLI args")
     need(a["argv"][1:]==j["argv"] and same(a["argv"][0],j["exe"]) and same(a["exe"],j["exe"]) and a["pid"]==j["pid"]!=launch["pid"] and a["ppid"]==a["appPid"]==launch["pid"] and a["appStart"]==launch["start"] and a["creation"]==j["procStart"] and a["stableReread"] is True and a["exactSingleProcess"] is True and a["heldProcessHandle"] is True and a["cwdAuthority"]=="closed-fixture-self-read-plus-independent-git-not-kernel-cwd" and a["exeSha256"]==seed["fixtureExeSha256"] and hex64(j["promptSha256"]) and (seq==0 or j["promptSha256"]==digest(NEXT.encode())) and j["trackedSha256"]==seed["snapshot"]["trackedSha256"]==digest(TRACKED),"native child executable/parent/actual exact argv differs")
 def control(b,name,role,launch,enabled=True):
