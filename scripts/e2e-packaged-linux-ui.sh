@@ -138,6 +138,7 @@ elif [[ "${GE_UI_AX_SCENARIO:-}" = core-* ]]; then
     core-git) test "$GE_UI_CASE" = GE-GIT-001 ;;
     core-repo) test "$GE_UI_CASE" = GE-REP-001 ;;
     core-worktree) test "$GE_UI_CASE" = GE-WT-001 ;;
+    core-branch) test "$GE_UI_CASE" = GE-GIT-003 ;;
     core-sync) test "$GE_UI_CASE" = GE-GIT-002 ;;
     core-sync-push) test "$GE_UI_CASE" = GE-GIT-002-push ;;
     core-sync-cancel) test "$GE_UI_CASE" = GE-GIT-002-conflict ;;
