@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';import test from 'node:test';
 import { mkdtempSync,mkdirSync,rmSync,readFileSync,writeFileSync,symlinkSync } from 'node:fs';import os from 'node:os';import path from 'node:path';
-import {seedLegacy,readLegacyProfile,assertLegacyPreserved,legacyFixture,exactRepoSurface,uniqueNewHandle,sameProcess,focusRestored,handoffForegroundReady,replaceOwnedSettings,assertOtherLegacyBytes,settingsDamageState,readSettingsDamageState} from './e2e-native-app-global.mjs';
+import {REPO_HANDOFF_TITLE,seedLegacy,readLegacyProfile,assertLegacyPreserved,legacyFixture,exactRepoSurface,uniqueNewHandle,sameProcess,focusRestored,handoffForegroundReady,replaceOwnedSettings,assertOtherLegacyBytes,settingsDamageState,readSettingsDamageState} from './e2e-native-app-global.mjs';
 test('real isolated legacy files, optional corruption retained, foreign or truncated data fails closed',()=>{
  const root=mkdtempSync(path.join(os.tmpdir(),'ge-native-e2e.'));try{const repo=path.join(root,'home','FixtureCheckout');mkdirSync(repo,{recursive:true});mkdirSync(path.join(root,'data'));
  const profile=seedLegacy(root,repo);const before=readLegacyProfile(root,repo,profile);assertLegacyPreserved(before,repo);
@@ -11,8 +11,8 @@ test('real isolated legacy files, optional corruption retained, foreign or trunc
 });
 test('window handoff requires one different unique handle and exact preserved native repo surface',()=>{
  assert.equal(uniqueNewHandle(['main'],['main','detached']),'detached');for(const handles of [[],['main'],['main','main'],['other','detached'],['main','a','b']])assert.equal(uniqueNewHandle(['main'],handles),null);
- const repo='/fixture/repo',base={rows:1,diffs:1,repoName:true,draft:'Native exact private unsubmitted draft',docks:0,active:[JSON.stringify(['repository',repo])]};assert.ok(exactRepoSurface(base,repo,false));
- for(const changed of [{rows:2},{diffs:0},{repoName:false},{draft:'wrong'},{docks:1},{active:[]}])assert.equal(exactRepoSurface({...base,...changed},repo,false),false);
+ const repo='/fixture/repo',base={rows:1,diffs:1,diffContent:true,selected:['unstaged:e2e-file.txt'],repoName:true,draft:'Native exact private unsubmitted draft',docks:0,active:[JSON.stringify(['repository',repo])]};assert.ok(exactRepoSurface(base,repo,false));
+ for(const changed of [{rows:2},{diffs:0},{diffContent:false},{selected:[]},{selected:['unstaged:other']},{repoName:false},{draft:'wrong'},{docks:1},{active:[]}])assert.equal(exactRepoSurface({...base,...changed},repo,false),false);
  assert.ok(exactRepoSurface({...base,active:[],docks:1},repo,true));
 });
 test('actual process and focus oracles reject a PID reuse or keyboard restoration to a different control',()=>{
@@ -21,9 +21,9 @@ test('actual process and focus oracles reject a PID reuse or keyboard restoratio
 });
 
 test('handoff waits for actual distinct owned native focus; loading or wrong handle never passes',()=>{
- const expected={handle:'detached',pid:'22',mainWindow:'100',detached:true,title:'FixtureCheckout'};
- const s={handle:'detached',sameProcess:true,owner:'22',documentFocused:true,window:'101',title:'FixtureCheckout'};
- assert.ok(handoffForegroundReady(s,expected));for(const bad of [{documentFocused:false},{sameProcess:false},{owner:'33'},{window:'100'},{title:'wrong'},{handle:'main'}])assert.equal(handoffForegroundReady({...s,...bad},expected),false);
+ const expected={handle:'detached',pid:'22',mainWindow:'100',detached:true,title:REPO_HANDOFF_TITLE};
+ const s={handle:'detached',sameProcess:true,owner:'22',documentFocused:true,window:'101',title:REPO_HANDOFF_TITLE};
+ assert.ok(handoffForegroundReady(s,expected));for(const bad of [{documentFocused:false},{sameProcess:false},{owner:'33'},{window:'100'},{title:'wrong'},{title:'FixtureCheckout'},{title:'FixtureCheckout • other — GitEverything'},{title:'Other • main — GitEverything'},{title:'FixtureCheckout • main — Other'},{handle:'main'}])assert.equal(handoffForegroundReady({...s,...bad},expected),false);
  assert.ok(handoffForegroundReady({...s,handle:'main',window:'100'}, {...expected,handle:'main',detached:false}));
 });
 
@@ -86,4 +86,22 @@ test('real pinned Base UI switch markup: label owns hidden checkbox, visible sib
   dom.window.close();
   for(const [name,descriptor] of saved)if(descriptor)Object.defineProperty(globalThis,name,descriptor);else delete globalThis[name];
  }
+});
+
+
+test('authenticated 18121947493 actual Repo focus observations distinguish correct title from obsolete oracle',{skip:!process.env.GE_NATIVE_REPO_V6_RAW},async()=>{
+ const {createHash}=await import('node:crypto'),{execFileSync}=await import('node:child_process');
+ const archive=process.env.GE_NATIVE_REPO_V6_RAW;
+ assert.equal(createHash('sha256').update(readFileSync(archive)).digest('hex'),'e3fe3ca2a8fe80777b668877b12eb40532db89e0f5949afc45b19c1c7786bf93');
+ const read=n=>JSON.parse(execFileSync('unzip',['-p',archive,n],{encoding:'utf8'}));
+ const evidence=read('native-case-evidence.json'),samples=read('native-handoff-detached-focus.json');
+ assert.equal(evidence.sourceSha,'869272e1fee9947c1148ac41d59f1e16fb6782fd');assert.equal(evidence.sourceTree,'06b18818fc2a0df7ffe79224bd7edd45a1709828');assert.equal(evidence.outcome,'failed');
+ assert.equal(evidence.error,'Timed out: actual product activates exact detached native window and focused WebView');
+ assert.equal(samples.length,178);const {handle,owner,window:mainWindow}=samples[0];
+ const expected={handle,pid:owner,mainWindow,detached:true,title:REPO_HANDOFF_TITLE};
+ assert.equal(samples.filter(x=>handoffForegroundReady(x,{...expected,title:'FixtureCheckout'})).length,0);
+ const exact=samples.filter(x=>handoffForegroundReady(x,expected));assert.equal(exact.length,175);
+ assert.equal(new Set(exact.map(x=>x.window)).size,1);
+ assert.ok(exact.every(x=>x.handle===handle&&x.sameProcess===true&&x.owner===owner&&x.documentFocused===true&&x.window!==mainWindow));
+ assert.ok(!evidence.checks.some(x=>x.id==='GE-APP-006'));
 });

@@ -13,6 +13,8 @@ const PROFILE='io.github.flowforever.giteverything.e2e';
 const file='e2e-file.txt',draft='Native exact private unsubmitted draft',alias='Legacy Fixture Alias';
 const watch='https://gitlab.e2e.test/team/project/-/merge_requests/4';
 const damaged='{"damaged":';
+// Frozen RepositoryView uses display + headLabel + app title in its owned OS window.
+export const REPO_HANDOFF_TITLE='FixtureCheckout • main — GitEverything';
 export const APP_SCENARIOS=['app-window-handoff','app-lifecycle','app-legacy-profile','app-keyboard-focus','app-settings-damage'];
 const tabId=repo=>JSON.stringify(['repository',repo]);
 const exact=(arr,wanted)=>JSON.stringify(arr)===JSON.stringify(wanted);
@@ -96,7 +98,7 @@ export function uniqueNewHandle(before,after){
  return after.find(x=>x!==before[0])??null;
 }
 export function exactRepoSurface(s,repo,withDock){
- return s?.rows===1&&s.diffs===1&&s.repoName===true&&s.draft===draft&&s.docks===(withDock?1:0)&&(!withDock?exact(s.active,[tabId(repo)]):s.active.length===0);
+ return s?.rows===1&&s.diffs===1&&s.diffContent===true&&exact(s.selected,[`unstaged:${file}`])&&s.repoName===true&&s.draft===draft&&s.docks===(withDock?1:0)&&(!withDock?exact(s.active,[tabId(repo)]):s.active.length===0);
 }
 export function sameProcess(before,after){return before.length===1&&after.length===1&&before[0].pid===after[0].pid&&before[0].start===after[0].start;}
 // A native window handle can appear before the new WebView receives focus.
@@ -210,13 +212,13 @@ export async function runNativeAppGlobal(scenario,{api,dom,until,git,repo,out,re
  const input=await api('POST','/element',{using:'css selector',value:title});const id=input?.['element-6066-11e4-a52e-4f735466cecf'];assert.ok(id);
  await api('POST','/element/'+id+'/value',{text:draft,value:[...draft]});await until(()=>dom('return document.querySelector(arguments[0])?.value===arguments[1]',[title,draft]),'actual draft entered');
  // Handoff selection uses real diff path; draft and diff remain the same.
- const surface=()=>dom(`const vis=n=>n.getClientRects().length>0&&!n.closest('[hidden]');return {rows:[...document.querySelectorAll(arguments[0])].filter(vis).length,diffs:[...document.querySelectorAll(arguments[1])].filter(n=>vis(n)&&!n.parentElement?.closest(arguments[1])).length,repoName:document.body.innerText.includes('FixtureCheckout')||document.querySelector('button[aria-label="Move to Main Window"]')!==null,draft:document.querySelector(arguments[2])?.value,docks:[...document.querySelectorAll('button[aria-label="Move to Main Window"]')].filter(vis).length,active:[...document.querySelectorAll('[data-work-tab][aria-selected=true]')].filter(vis).map(n=>n.dataset.workTab)};`,[row,diffSelector,title]);
+ const surface=()=>dom(`const vis=n=>n.getClientRects().length>0&&!n.closest('[hidden]');return {rows:[...document.querySelectorAll(arguments[0])].filter(vis).length,diffs:[...document.querySelectorAll(arguments[1])].filter(n=>vis(n)&&!n.parentElement?.closest(arguments[1])).length,diffContent:[...document.querySelectorAll(arguments[1])].filter(n=>vis(n)&&!n.parentElement?.closest(arguments[1])).some(n=>n.innerText.includes('base')&&n.innerText.includes('changed')),selected:[...document.querySelectorAll('[data-row][aria-selected=true]')].filter(vis).map(n=>n.dataset.row),repoName:document.body.innerText.includes('FixtureCheckout')||document.querySelector('button[aria-label="Move to Main Window"]')!==null,draft:document.querySelector(arguments[2])?.value,docks:[...document.querySelectorAll('button[aria-label="Move to Main Window"]')].filter(vis).length,active:[...document.querySelectorAll('[data-work-tab][aria-selected=true]')].filter(vis).map(n=>n.dataset.workTab)};`,[row,diffSelector,title]);
  const beforeHandles=await api('GET','/window/handles');assert.equal(beforeHandles.length,1);const main=await api('GET','/window');assert.equal(main,beforeHandles[0]);const mainWindow=await ownedForeground();
  const selector='[data-work-tab='+JSON.stringify(tabId(repo))+']';assert.equal(await visible(selector),1);const tab=await api('POST','/element',{using:'css selector',value:selector});const element=tab?.['element-6066-11e4-a52e-4f735466cecf'];assert.ok(element);
  await api('POST','/actions',{actions:[{type:'pointer',id:'native-app-handoff',parameters:{pointerType:'mouse'},actions:[{type:'pointerMove',duration:100,origin:{'element-6066-11e4-a52e-4f735466cecf':element},x:0,y:0},{type:'pointerDown',button:2},{type:'pointerUp',button:2}]}]});await api('DELETE','/actions');
  await click('xpath','//*[@role="menuitem" and normalize-space(.)="Open in New Window"]');
  const detached=await until(async()=>uniqueNewHandle(beforeHandles,await api('GET','/window/handles')),'exact second native WebDriver window handle',35000);
- await api('POST','/window',{handle:detached});const detachedWindow=await waitHandoffForeground({handle:detached,pid,mainWindow,detached:true,title:'FixtureCheckout'},'detached');
+ await api('POST','/window',{handle:detached});const detachedWindow=await waitHandoffForeground({handle:detached,pid,mainWindow,detached:true,title:REPO_HANDOFF_TITLE},'detached');
  await openDraft();await until(async()=>exactRepoSurface(await surface(),repo,true),'detached actual repo selected diff and unsent draft',35000);await shot('native-app-detached-repo');
  if(scenario==='app-window-handoff'){assert.equal(await ownedForeground(),detachedWindow);xd('key','--clearmodifiers','alt+F4');}
  else throw Error('unexpected native Repo Close scenario');

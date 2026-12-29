@@ -40,6 +40,17 @@ assert.equal(report.sourceIdentity.sourceSha,report.sourceSha);
 // For ordinary feature PR CI, record actual source relation without refusing
 // new product code. Full baseline admission independently requires equivalence.
 const baseline = { head: git("rev-parse","HEAD"), index: git("write-tree"), branch: git("branch","--show-current"), file: readFileSync(path.join(repo,"e2e-file.txt"),"utf8") };
+// The exact window-close journey requires a dirty fixture and stable Git,
+// not another Stage/Unstage. Preserve its independent initial status.
+const repoHandoffInitial=scenario==="app-window-handoff"?{...baseline,status:git("--no-optional-locks","status","--porcelain")}:null;
+function assertRepoHandoffGitUnchanged(){
+  assert.ok(repoHandoffInitial);
+  assert.equal(git("rev-parse","HEAD"),repoHandoffInitial.head);
+  assert.equal(git("write-tree"),repoHandoffInitial.index);
+  assert.equal(git("branch","--show-current"),repoHandoffInitial.branch);
+  assert.equal(git("--no-optional-locks","status","--porcelain"),repoHandoffInitial.status);
+  assert.equal(readFileSync(path.join(repo,"e2e-file.txt"),"utf8"),repoHandoffInitial.file);
+}
 const call = async (method, endpoint, body) => {
   const r = await fetch("http://127.0.0.1:4444" + endpoint, {
     method, headers: {"content-type":"application/json"}, ...(body === undefined ? {} : {body:JSON.stringify(body)}),
@@ -115,6 +126,10 @@ try {
   assert.equal(git("branch","--show-current"),baseline.branch);
   record("GE-REP-001","native folder picker opens actual checkout and Changes",{branch:baseline.branch,headUnchanged:true});
   await click("css selector",'[data-row="unstaged:e2e-file.txt"]');
+  if (scenario==="app-window-handoff") {
+    assertRepoHandoffGitUnchanged();
+    report.repoHandoffSetup={exactInitialGit:true,stageUnstageRepeated:false};
+  } else {
   await click("css selector",'button[aria-label="Stage e2e-file.txt"]');
   await until(()=>git("diff","--cached","--name-only")==="e2e-file.txt","Git index stage");
   assert.equal(git("show",":e2e-file.txt"),"base\nchanged");
@@ -130,10 +145,15 @@ try {
   assert.equal(git("rev-parse","HEAD"),baseline.head);
   assert.equal(git("branch","--show-current"),baseline.branch);
   record("GE-GIT-001","real GUI Unstage preserves working file and HEAD",{indexRestored:true,workingFileUnchanged:true,headUnchanged:true,branchUnchanged:true});
+  }
   const shot=await api("GET","/screenshot");
   if(typeof shot==="string") writeFileSync(path.join(out,"native-changes.png"),Buffer.from(shot,"base64"));
   if (scenario !== "core") {
     report.networkIsolation = await runNativeSupplemental(scenario, { api, dom: evalDom, call, getSession:()=>session, setSession:id=>{session=id}, until, git, baseline, repo, out, record });
+    if(scenario==="app-window-handoff"){
+      assertRepoHandoffGitUnchanged();
+      report.repoHandoffSetup.exactFinalGit=true;
+    }
   } else {
   await testNativeCommit({ api, dom: evalDom, until, git, baseline, repo, out, record });
   await testNativeRepoClipboard({ api, dom: evalDom, until, git, repo, out, record });

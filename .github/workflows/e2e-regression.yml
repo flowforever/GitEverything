@@ -1,5 +1,5 @@
-# Dedicated remaining affirmative Close and hostile metadata/account subchecks only; never master.
-name: NON-ADMISSION frozen Linux close reopen and isolated metadata-account gap candidates
+# Dedicated Repo affirmative Close subcheck only; never master.
+name: NON-ADMISSION frozen Linux Repo affirmative native close candidate
 on:
   workflow_dispatch:
     inputs:
@@ -12,7 +12,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: nonadmission-frozen-linux-affirmative-close-metadata-account-${{ github.ref }}
+  group: nonadmission-frozen-linux-repo-native-close-${{ github.ref }}
   cancel-in-progress: false
 jobs:
   scope:
@@ -40,12 +40,10 @@ jobs:
     timeout-minutes: 45
     strategy:
       fail-fast: false
-      max-parallel: 3
+      max-parallel: 1
       matrix:
         include:
-          - {row: mr-close-reopen, scenario: forge-gui-mr-detach}
-          - {row: security-metadata, scenario: forge-gui-security-clipboard}
-          - {row: security-account, scenario: forge-gui-security-clipboard}
+          - {row: repo-native-close, scenario: app-window-handoff}
     env:
       GE_NATIVE_SCENARIO: ${{ matrix.scenario }}
       GE_NATIVE_CASE_ROW: ${{ matrix.row }}
@@ -65,12 +63,7 @@ jobs:
           mkdir "$RUNNER_TEMP/ge-native-frozen-${{ matrix.row }}-evidence"
           echo "GE_E2E_OUTPUT_DIR=$RUNNER_TEMP/ge-native-frozen-${{ matrix.row }}-evidence" >> "$GITHUB_ENV"
           echo "GE_NATIVE_SHADOW_BUILD_DIR=$RUNNER_TEMP/ge-native-shadow-build-input" >> "$GITHUB_ENV"
-          case "$GE_NATIVE_CASE_ROW:$GE_NATIVE_SCENARIO" in
-            mr-close-reopen:forge-gui-mr-detach) ;;
-            security-metadata:forge-gui-security-clipboard) echo "GE_NATIVE_SECURITY_PHASE=metadata" >> "$GITHUB_ENV";;
-            security-account:forge-gui-security-clipboard) echo "GE_NATIVE_SECURITY_PHASE=account" >> "$GITHUB_ENV";;
-            *) exit 1;;
-          esac
+          test "$GE_NATIVE_CASE_ROW:$GE_NATIVE_SCENARIO" = repo-native-close:app-window-handoff
       - name: Install only exact-compatible runtime and driver dependencies
         run: |
           sudo apt-get update
@@ -84,17 +77,8 @@ jobs:
         run: |
           python3 -B scripts/e2e-native-build-shadow.test.py
           python3 -B scripts/e2e-native-network-namespace.test.py
-      - name: Forge-only genuine pinned private fixture tools
-        if: matrix.scenario == 'forge-gui' || startsWith(matrix.scenario, 'forge-gui-')
-        run: |
-          python3 -B scripts/e2e-native-forge-provision.test.py
-          python3 -B scripts/e2e-native-mr-chat-fixture.test.py
-          GE_E2E_EXPECT_DEPS=1 node --test scripts/e2e-native-forge-gui.test.mjs scripts/e2e-native-forge-mr-detach.test.mjs scripts/e2e-native-mr-chat-journey.test.mjs scripts/e2e-signed-forge-fixture.test.mjs scripts/e2e-native-forge-snapshot-security.test.mjs scripts/e2e-native-forge-security-content.test.mjs
-          mkdir "$RUNNER_TEMP/ge-forge-cli-archives"
-          archive="$RUNNER_TEMP/ge-forge-cli-archives"
-          curl --proto '=https' --max-time 120 --max-filesize 30000000 -fsSL 'https://github.com/cli/cli/releases/download/v2.94.0/gh_2.94.0_linux_amd64.deb' -o "$archive/gh_2.94.0_linux_amd64.deb"
-          curl --proto '=https' --max-time 120 --max-filesize 30000000 -fsSL 'https://gitlab.com/api/v4/projects/gitlab-org%2Fcli/packages/generic/glab/1%2E105%2E0/glab_1.105.0_linux_amd64%2Edeb' -o "$archive/glab_1.105.0_linux_amd64.deb"
-          python3 -B scripts/e2e-native-forge-provision.py
+      - name: Repo native Close fixture guards (UT only)
+        run: GE_E2E_EXPECT_DEPS=1 node --test scripts/e2e-native-app-global.test.mjs
       - name: Authenticate immutable prior raw binary and current frozen test source, no build
         env:
           GH_TOKEN: ${{ github.token }}
