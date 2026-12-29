@@ -20,7 +20,7 @@ class Checks(unittest.TestCase):
   return d
  def verify(self,d):
   # Mock API shape only; actual ZIP parsers tested separately against raw.
-  with patch.object(m,"replay_frontend",lambda raw,p:{"artifact":p["artifact"]}),patch.object(m,"replay_native",lambda raw,p:{"artifact":p["artifact"]}),patch.object(m,"verify_windows",lambda *a:{"differentialOnly":True}):
+  with patch.object(m,"replay_frontend",lambda raw,p:{"artifact":p["artifact"]}),patch.object(m,"replay_native",lambda raw,p:{"artifact":p["artifact"]}),patch.object(m,"verify_windows",lambda *a:{"differentialOnly":True}),patch.object(m,"verify_no_previous_build",lambda *a:{"installerBuilt":False}):
    return m.verify_ci(d.__getitem__,lambda p:b"synthetic offline")
  def test_partial_gate_direct_success_only_never_claims_full_or_windows(self):
   d=self.fixture();r=self.verify(d);self.assertEqual(len(r["prior"]),3);self.assertEqual(r["excludedPlatforms"],["linux","macos","windows-arm64"]);self.assertFalse(r["fullSourceGate"]);self.assertFalse(r["armRuntimeVerified"]);self.assertFalse(r["physicalCoexistenceVerified"]);self.assertFalse(r["productionAuthority"]);self.assertEqual((r["product"],r["productTree"]),(m.CORRECTED_PRODUCT,m.CORRECTED_TREE));self.assertEqual((r["baseProduct"],r["baseProductTree"]),(m.PRODUCT,m.PRODUCT_TREE));self.assertNotEqual(r["product"],r["baseProduct"])
@@ -87,4 +87,23 @@ class Checks(unittest.TestCase):
    r=m.replay_windows_v4(pathlib.Path(os.environ["GE_WINDOWS_V4_RAW"]).read_bytes());self.assertEqual(r["actualTargetedPassed"],7);self.assertEqual(r["classicWin32"],5);self.assertFalse(r["fullWindowsRegression"])
   if os.environ.get("GE_WINDOWS_ORIGINAL_RAW"):
    r=m.verify_prior_raw(pathlib.Path(os.environ["GE_WINDOWS_ORIGINAL_RAW"]).read_bytes());self.assertEqual((r["actualPassed"],r["actualFailed"]),(576,3))
+ def test_previous_failed_before_any_build_exact(self):
+  p=m.PREVIOUS_GATE;source=m.PREVIOUS_PACKAGE
+  d={"/git/commits/"+source:{"sha":source,"tree":{"sha":m.PREVIOUS_PACKAGE_TREE},"parents":[{"sha":m.CORRECTED_PRODUCT}]},
+     f"/actions/runs/{m.PREVIOUS_RUN}":{"id":m.PREVIOUS_RUN,"repository":{"id":1460836179},"head_repository":{"id":1460836179},"head_sha":source,"head_branch":m.REF.removeprefix("refs/heads/"),"event":"workflow_dispatch","path":m.WORKFLOW,"status":"completed","conclusion":"failure","run_attempt":1},
+     f"/actions/jobs/{m.PREVIOUS_JOB}":{"id":m.PREVIOUS_JOB,"run_id":m.PREVIOUS_RUN,"head_sha":source,"name":"Windows x64 differential unsigned isolated Worker Preview V5 (x86_64-pc-windows-msvc)","status":"completed","conclusion":"failure","steps":[{"name":"Actual compiled V5 identity and older/stable profile exclusion","status":"completed","conclusion":"success"},{"name":"Local source guards","status":"completed","conclusion":"failure"}]+[{"name":n,"status":"completed","conclusion":"skipped"} for n in m.NO_BUILD_STEPS]},
+     "/actions/jobs/162361680897":{"id":162361680897,"run_id":m.PREVIOUS_RUN,"head_sha":source,"name":"source-gate","status":"completed","conclusion":"success","steps":[{"status":"completed","conclusion":"success"}]},
+     f"/actions/runs/{m.PREVIOUS_RUN}/artifacts":{"total_count":1,"artifacts":[{"id":p["artifact"]}]},
+     f"/actions/artifacts/{p['artifact']}":{"id":p["artifact"],"name":p["name"],"size_in_bytes":p["size"],"digest":"sha256:"+p["sha256"],"expired":False,"workflow_run":{"id":p["run"],"head_sha":p["source"]}}}
+  with patch.object(m,"replay_previous_gate",lambda _:{}):
+   self.assertFalse(m.verify_no_previous_build(d.__getitem__,lambda p:b"fixture")["installerBuilt"])
+   for step in m.NO_BUILD_STEPS:
+    bad=copy.deepcopy(d);next(x for x in bad[f"/actions/jobs/{m.PREVIOUS_JOB}"]["steps"] if x["name"]==step)["conclusion"]="success"
+    with self.assertRaises(ValueError):m.verify_no_previous_build(bad.__getitem__,lambda p:b"fixture")
+   bad=copy.deepcopy(d);bad[f"/actions/runs/{m.PREVIOUS_RUN}/artifacts"]["total_count"]=2
+   with self.assertRaises(ValueError):m.verify_no_previous_build(bad.__getitem__,lambda p:b"fixture")
+  with self.assertRaises(ValueError):m.replay_previous_gate(b"foreign")
+  import os
+  if os.environ.get("GE_WINDOWS_PREVIOUS_GATE"):
+   r=m.replay_previous_gate(pathlib.Path(os.environ["GE_WINDOWS_PREVIOUS_GATE"]).read_bytes());self.assertEqual(r["product"],m.CORRECTED_PRODUCT)
 if __name__=="__main__":unittest.main()

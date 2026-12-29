@@ -173,6 +173,30 @@ def verify_windows(request,download):
  verify_job(request(f"/actions/jobs/{new['job']}"),new["run"],new["source"],"native",new["job"])
  aggregate=request("/actions/jobs/162352899235");verify_job(aggregate,new["run"],new["source"],"aggregate",162352899235)
  return {"original":retained,"correction":replay_windows_v4(download(new),new),"differentialOnly":True,"fullWindowsRegression":False}
+PREVIOUS_PACKAGE="174ad0d272ba800f873e75f4bd2ed5755f48e1a0"
+PREVIOUS_PACKAGE_TREE="5daa38f3c9da4b8cb16bc614133f015b225a8bf0"
+PREVIOUS_RUN=52482899886
+PREVIOUS_JOB=162361920363
+PREVIOUS_GATE={"run":PREVIOUS_RUN,"source":PREVIOUS_PACKAGE,"artifact":18127498421,"name":"V5-windows-x64-differential-preview-source-gate-52482899886","size":14968,"sha256":"97c6067aaecd4cc08d787716d976e6c6cb24fee8040a5a706b12cf2ce744c14b","members":1}
+NO_BUILD_STEPS=("Prepare isolated candidate config","Plan and apply exact candidate resource mapping before staging","Build locked standalone Worker exactly once (never execute)","Install frontend dependencies","Build isolated thin candidate installer exactly once","Native package inspection / exact held resource bytes","Run actions/upload-artifact@v7")
+def replay_previous_gate(raw):
+ z=open_proof(raw,PREVIOUS_GATE)
+ need(z.namelist()==["refactor-preview-v5-composite-source.json"],"wrong previous source gate roster")
+ d=json.loads(z.read(z.namelist()[0]))
+ need(d["product"]==CORRECTED_PRODUCT and d["productTree"]==CORRECTED_TREE and d["baseProduct"]==PRODUCT and d["baseProductTree"]==PRODUCT_TREE and d["source"]==WINDOWS_V4["source"] and d["sourceTree"]==WINDOWS_V4["tree"] and d["windows"]["correction"]["actualTargetedPassed"]==7 and d["windows"]["original"]["actualPassed"]==576 and d["windows"]["original"]["actualFailed"]==3 and d["fullSourceGate"] is d["fullWindowsRegression"] is d["productionAuthority"] is False,"wrong prior successful differential source gate")
+ return d
+def verify_no_previous_build(request,download=archive):
+ verify_commit(request,PREVIOUS_PACKAGE,PREVIOUS_PACKAGE_TREE,CORRECTED_PRODUCT)
+ r=request(f"/actions/runs/{PREVIOUS_RUN}")
+ need(r["id"]==PREVIOUS_RUN and r["repository"]["id"]==r["head_repository"]["id"]==1460836179 and r["head_sha"]==PREVIOUS_PACKAGE and r["head_branch"]==REF.removeprefix("refs/heads/") and r["event"]=="workflow_dispatch" and r["path"]==WORKFLOW and r["status"]=="completed" and r["conclusion"]=="failure" and r["run_attempt"]==1,"wrong previous exact package run")
+ j=request(f"/actions/jobs/{PREVIOUS_JOB}");steps=j["steps"];by_name={x["name"]:x for x in steps}
+ need(j["id"]==PREVIOUS_JOB and j["run_id"]==PREVIOUS_RUN and j["head_sha"]==PREVIOUS_PACKAGE and j["name"]=="Windows x64 differential unsigned isolated Worker Preview V5 (x86_64-pc-windows-msvc)" and j["status"]=="completed" and j["conclusion"]=="failure" and len(by_name)==len(steps),"wrong previous Windows candidate job")
+ need(by_name["Actual compiled V5 identity and older/stable profile exclusion"]["conclusion"]=="success" and by_name["Local source guards"]["status"]=="completed" and by_name["Local source guards"]["conclusion"]=="failure" and all(by_name[n]["status"]=="completed" and by_name[n]["conclusion"]=="skipped" for n in NO_BUILD_STEPS),"previous package may have built output; refuse duplicate")
+ verify_job(request("/actions/jobs/162361680897"),PREVIOUS_RUN,PREVIOUS_PACKAGE,"source-gate",162361680897)
+ a=request(f"/actions/runs/{PREVIOUS_RUN}/artifacts")
+ need(a["total_count"]==1 and [x["id"] for x in a["artifacts"]]==[PREVIOUS_GATE["artifact"]],"previous package artifact may exist")
+ verify_artifact(request,PREVIOUS_GATE);replay_previous_gate(download(PREVIOUS_GATE))
+ return {"previousRun":PREVIOUS_RUN,"previousJob":PREVIOUS_JOB,"previousSource":PREVIOUS_PACKAGE,"previousTree":PREVIOUS_PACKAGE_TREE,"sourceGateArtifact":PREVIOUS_GATE["artifact"],"identityProbePassed":True,"failedStep":"Local source guards","workerBuilt":False,"applicationBuilt":False,"installerBuilt":False,"packageArtifactExists":False}
 def verify_ci(request,download=archive):
  # Explicit partial-only package route. The Linux direct job was successful
  # even though Windows and the former aggregate failed; no full source claim.
@@ -186,15 +210,16 @@ def verify_ci(request,download=archive):
   verify_job(request(f"/actions/jobs/{p['job']}"),p["run"],p["source"],name,p["job"]);verify_artifact(request,p)
   prior[name]=replay_frontend(download(p),p) if p is FRONTEND else replay_native(download(p),p)
  windows=verify_windows(request,download)
- return {"run":WINDOWS_V4["run"],"source":WINDOWS_V4["source"],"sourceTree":WINDOWS_V4["tree"],"product":CORRECTED_PRODUCT,"productTree":CORRECTED_TREE,"baseProduct":PRODUCT,"baseProductTree":PRODUCT_TREE,"prior":prior,"windows":windows,"status":"windows-x64-differential-source-success","fullSourceGate":False,"fullWindowsRegression":False,"platformScope":"windows-x64-differential-preview","excludedPlatforms":["linux","macos","windows-arm64"],"nativeSourceTested":["windows-x86_64-affected-seven-only"],"armRuntimeVerified":False,"physicalCoexistenceVerified":False,"productionAuthority":False}
+ no_previous_build=verify_no_previous_build(request,download)
+ return {"run":WINDOWS_V4["run"],"source":WINDOWS_V4["source"],"sourceTree":WINDOWS_V4["tree"],"product":CORRECTED_PRODUCT,"productTree":CORRECTED_TREE,"baseProduct":PRODUCT,"baseProductTree":PRODUCT_TREE,"prior":prior,"windows":windows,"previousNoBuild":no_previous_build,"status":"windows-x64-differential-source-success","fullSourceGate":False,"fullWindowsRegression":False,"platformScope":"windows-x64-differential-preview","excludedPlatforms":["linux","macos","windows-arm64"],"nativeSourceTested":["windows-x86_64-affected-seven-only"],"armRuntimeVerified":False,"physicalCoexistenceVerified":False,"productionAuthority":False}
 def verify_local(env):
  need(env.get("GITHUB_ACTIONS")=="true" and env.get("RUNNER_ENVIRONMENT")=="github-hosted" and env.get("GITHUB_REPOSITORY")==REPO and env.get("GITHUB_REPOSITORY_ID")=="1460836179" and env.get("GITHUB_EVENT_NAME")=="workflow_dispatch" and env.get("GITHUB_REF")==REF and env.get("GITHUB_WORKFLOW_REF")==REPO+"/"+WORKFLOW+"@"+REF and env.get("GITHUB_RUN_ATTEMPT")=="1","wrong isolated hosted workflow")
  head,tree=git("rev-parse","HEAD"),git("rev-parse","HEAD^{tree}")
  need(re.fullmatch("[0-9a-f]{40}",head) and re.fullmatch("[0-9a-f]{40}",tree) and head==env.get("GITHUB_SHA")==env.get("GITHUB_WORKFLOW_SHA")==env.get("GE_EXPECTED_SOURCE_SHA") and tree==env.get("GE_EXPECTED_SOURCE_TREE"),"wrong exact package candidate source/tree")
  parent=git("show","-s","--format=%P","HEAD")
- need(parent==CORRECTED_PRODUCT and git("rev-parse",parent+"^{tree}")==CORRECTED_TREE and git("show","-s","--format=%P",parent)==PRODUCT and git("rev-parse",PRODUCT+"^{tree}")==PRODUCT_TREE,"wrong exact tested corrected product parent")
- need(set(git("diff","--name-only","--no-renames",PRODUCT,parent).splitlines())==set(CORRECTED_FILES) and all(git("rev-parse",parent+":"+path)==blob and git("rev-parse",head+":"+path)==blob for path,blob in CORRECTED_FILES.items()),"wrong exact three corrected source blobs")
- need(set(git("diff","--name-only","--no-renames",parent,head).splitlines())==FILES and not git("status","--porcelain","--untracked-files=all"),"unreviewed package-only change or dirty source")
+ need(parent==PREVIOUS_PACKAGE and git("rev-parse",parent+"^{tree}")==PREVIOUS_PACKAGE_TREE and git("show","-s","--format=%P",parent)==CORRECTED_PRODUCT and git("rev-parse",CORRECTED_PRODUCT+"^{tree}")==CORRECTED_TREE and git("show","-s","--format=%P",CORRECTED_PRODUCT)==PRODUCT and git("rev-parse",PRODUCT+"^{tree}")==PRODUCT_TREE,"wrong exact previous package and corrected product parent")
+ need(set(git("diff","--name-only","--no-renames",PRODUCT,CORRECTED_PRODUCT).splitlines())==set(CORRECTED_FILES) and all(git("rev-parse",CORRECTED_PRODUCT+":"+path)==blob and git("rev-parse",head+":"+path)==blob for path,blob in CORRECTED_FILES.items()),"wrong exact three corrected source blobs")
+ need(set(git("diff","--name-only","--no-renames",CORRECTED_PRODUCT,head).splitlines())==FILES and set(git("diff","--name-only","--no-renames",parent,head).splitlines())=={WORKFLOW,".github/scripts/refactor-preview-v5-gate.py",".github/scripts/refactor-preview-v5-gate.test.py","plugin-host/ci/preview_worker_package.test.py"} and not git("status","--porcelain","--untracked-files=all"),"unreviewed package-only change or dirty source")
  git("diff","--check",parent,head)
  event=json.loads(pathlib.Path(env["GITHUB_EVENT_PATH"]).read_text())
  need(event.get("repository",{}).get("id")==1460836179 and event.get("repository",{}).get("owner",{}).get("id")==1191872 and event.get("inputs")=={"expected_source":head,"expected_tree":tree,"candidate_only":"true"},"wrong exact candidate-only event")
