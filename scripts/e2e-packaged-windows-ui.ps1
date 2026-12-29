@@ -1,7 +1,10 @@
 # External UI Automation against exact published signed NSIS install ONLY.
 # Test profile and registry are preflight absent on disposable hosted runner.
 $ErrorActionPreference='Stop'
-if ($env:GITHUB_ACTIONS -cne 'true' -or $env:RUNNER_ENVIRONMENT -cne 'github-hosted' -or $env:RUNNER_OS -cne 'Windows' -or ($env:GE_SIGNED_NATIVE_UI -cne 'global-app' -and $env:GE_SIGNED_NATIVE_UI -cne 'core-open-restart')) { throw 'Hosted signed external Windows fixture only' }
+if ($env:GITHUB_ACTIONS -cne 'true' -or $env:RUNNER_ENVIRONMENT -cne 'github-hosted' -or $env:RUNNER_OS -cne 'Windows' -or ($env:GE_SIGNED_NATIVE_UI -cnotin @('global-app','core-open-restart','core-index-commit'))) { throw 'Hosted signed external Windows fixture only' }
+# Separate private lane. The unchanged signed-package dispatcher still rejects
+# this ref until an exact independent Windows-only activation is reviewed.
+if ($env:GE_SIGNED_NATIVE_UI -ceq 'core-index-commit' -and $env:GITHUB_REF -cne 'refs/heads/test/e2e-signed-windows-git-core') {throw 'Index/commit requires dedicated isolated Windows branch'}
 python -B scripts/e2e-packaged-external-native-proof.py windows
 if ($LASTEXITCODE -ne 0) { throw 'Exact signed input proof failed' }
 $out=[IO.Path]::GetFullPath($env:GE_E2E_OUTPUT_DIR)
@@ -23,7 +26,8 @@ $env:GIT_TERMINAL_PROMPT='0'; $env:GH_PROMPT_DISABLED='1'
 $env:GH_CONFIG_DIR=Join-Path $root 'gh-config';$env:GLAB_CONFIG_DIR=Join-Path $root 'glab-config'
 $env:HTTP_PROXY='http://127.0.0.1:1';$env:HTTPS_PROXY=$env:HTTP_PROXY;$env:ALL_PROXY=$env:HTTP_PROXY;$env:NO_PROXY='127.0.0.1,localhost'
 $checks=@();$app=$null;$ownsProfile=$false
-$restartMode=$env:GE_SIGNED_NATIVE_UI -ceq 'core-open-restart'
+$indexMode=$env:GE_SIGNED_NATIVE_UI -ceq 'core-index-commit'
+$restartMode=$env:GE_SIGNED_NATIVE_UI -ceq 'core-open-restart' -or $indexMode
 $restartProof=Join-Path $PSScriptRoot 'e2e-signed-winmac-open-restart-proof.py'
 $restartSuccess=$false;$restartGitUnchanged=$false;$restartAssetUnchanged=$false
 if ($restartMode) {
@@ -511,7 +515,7 @@ function Restart-WindowClassification($row,$desktop) {
   return 'unknown'
 }
 function Restart-WindowRoster([string]$stage,[uint32]$owner,[long]$expectedWindow=0) {
-  if ([Array]::IndexOf(@('pre-duplicate','duplicate-poll-primary','duplicate-poll-child','post-duplicate','first-normal-close','restored-normal-close'),$stage) -lt 0) {throw 'Unknown restart window observation'}
+  if ([Array]::IndexOf(@('pre-duplicate','duplicate-poll-primary','duplicate-poll-child','post-duplicate','first-normal-close','restored-normal-close','index-staged-owner','index-unstaged-owner','index-restaged-owner','index-disclose-commit-owner','index-title-owner','index-committed-owner'),$stage) -lt 0) {throw 'Unknown restart window observation'}
   $desktop=Frame-Record (ActualDesktop)
   if (!(Restart-RectPositive $desktop)) {throw 'Actual desktop geometry unavailable'}
   $rows=@()
@@ -619,14 +623,23 @@ try {
   git -C $repo init -b main
   if ($LASTEXITCODE -ne 0) {throw 'Fixture Git init failed'}
   if ($restartMode) {
-    [IO.File]::WriteAllText((Join-Path $repo 'fixture.txt'),"synthetic signed restart fixture`n",[Text.UTF8Encoding]::new($false))
+    $fixtureFile=if ($indexMode) {'e2e-file.txt'} else {'fixture.txt'}
+    $fixtureContent=if ($indexMode) {"base`n"} else {"synthetic signed restart fixture`n"}
+    [IO.File]::WriteAllText((Join-Path $repo $fixtureFile),$fixtureContent,[Text.UTF8Encoding]::new($false))
     git -C $repo config core.autocrlf false
     if ($LASTEXITCODE -ne 0) {throw 'Exact synthetic Git config failed'}
-    git -C $repo add fixture.txt
+    git -C $repo add -- $fixtureFile
     if ($LASTEXITCODE -ne 0) {throw 'Exact synthetic Git index setup failed'}
   }
   git -C $repo -c 'user.name=GitEverything Test' -c 'user.email=test@example.invalid' -c commit.gpgsign=false commit --allow-empty -m 'fixture baseline'
   if ($LASTEXITCODE -ne 0) {throw 'Fixture Git commit failed'}
+  if ($indexMode) {
+    foreach ($pair in @(@('user.name','GitEverything Test'),@('user.email','test@example.invalid'),@('commit.gpgsign','false'))) {
+      git -C $repo config --local $pair[0] $pair[1]
+      if ($LASTEXITCODE -ne 0){throw 'Synthetic Git commit identity setup failed'}
+    }
+    [IO.File]::WriteAllText((Join-Path $repo 'e2e-file.txt'),"base`nchanged`n",[Text.UTF8Encoding]::new($false))
+  }
   @{settings=@{recentRepos=@();analyticsEnabled=$false;recordReplay=$false;seenAnalyticsNotice=$true;autoCheckUpdates=$false;autoFetch=$false;closeToTray=$false;theme='light';uiLanguage='en'}}|ConvertTo-Json -Depth 8|Set-Content -LiteralPath (Join-Path $profile 'settings.json') -Encoding utf8NoBOM
   $proof=Get-Content -Raw -LiteralPath (Join-Path $out 'native-ui-package-proof.json')|ConvertFrom-Json
   $installer=$proof.assetPath
@@ -635,7 +648,11 @@ try {
   if (!(Test-Path -LiteralPath $binary) -or !(Test-Path -LiteralPath $uninstaller)) {throw 'Exact installed binary or uninstaller missing'}
   $v=(Get-Item -LiteralPath $binary).VersionInfo
   if ($v.ProductVersion -notmatch '^0\.15\.111(?:\.0)?$' -and $v.FileVersion -notmatch '^0\.15\.111(?:\.0)?$') {throw 'Installed version differs'}
-  if ($restartMode) {
+  if ($indexMode) {
+    . (Join-Path $PSScriptRoot 'e2e-signed-windows-index-commit.ps1')
+    Run-IndexScenario
+    $restartSuccess=$true
+  } elseif ($restartMode) {
     Run-RestartScenario
     $restartSuccess=$true
   } else {
@@ -693,7 +710,14 @@ try {
 }
 # A successful external report is emitted only once real UI, normal close,
 # actual uninstall and owned cleanup have all succeeded.
-if ($restartMode) {
+if ($indexMode) {
+  if (!$restartSuccess -or (Test-Path -LiteralPath $root) -or (Test-Path -LiteralPath $profile) -or (Test-Path -LiteralPath $binary) -or (Get-Process -Name gitdesktop-flowforever -ErrorAction SilentlyContinue) -or @($verbs|Where-Object {Test-Path -LiteralPath $_}).Count -ne 0) {throw 'Actual index/commit normal cleanup not proved'}
+  Restart-Emit 'index-cleanup.json' @{fixtureRemoved=$true;profileRemoved=$true;bundleOrInstallRemoved=$true;noFixtureAppRunning=$true;forcedCleanup=$false;baselineAdmission=$false}
+  $raw=& python -B $indexOracle verify $out
+  if ($LASTEXITCODE -ne 0) {throw 'Independent index/commit receipt verification failed'}
+  Restart-Emit 'signed-index-commit-proof.json' (($raw -join "`n")|ConvertFrom-Json)
+  $checks+=@{caseId='GE-GIT-001';check='actual signed native stage, unstage, restage and commit exact local fixture';result='observed-passed-subcheck';baselineAdmission=$false}
+} elseif ($restartMode) {
   if (!$restartSuccess -or !$restartGitUnchanged -or !$restartAssetUnchanged -or (Test-Path -LiteralPath $root) -or (Test-Path -LiteralPath $profile) -or (Test-Path -LiteralPath $binary) -or (Get-Process -Name gitdesktop-flowforever -ErrorAction SilentlyContinue) -or @($verbs|Where-Object {Test-Path -LiteralPath $_}).Count -ne 0) {throw 'Actual normal restart cleanup not proved'}
   Restart-Emit 'restart-cleanup.json' @{fixtureRemoved=$true;profileRemoved=$true;bundleOrInstallRemoved=$true;signedAssetUnchanged=$true;gitUnchanged=$true;noFixtureAppRunning=$true;forcedCleanup=$false}
   python -B $restartProof verify $out
