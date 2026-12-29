@@ -1,7 +1,7 @@
 {
   "base": "76c94564bcb11996eb809f108c0f80c794f62471",
   "baseTree": "817c5db00c4817b6de97533fe1b16ac56f888b67",
-  "branch": "test/plugin-frozen77-windows-image-qualification",
+  "branch": "test/plugin-frozen77-windows-retained-consumer",
   "ceHistorical": {
     "aggregateJob": 162474570543,
     "branch": "test/plugin-next-resource-wire-native",
@@ -248,6 +248,114 @@
   "profileUnixOnly": [
     "extensions::broker::notification_profile::tests::notification_profile_redirected_native_directory_never_qualifies"
   ],
+  "qualificationControl": "20cd702517b70cef81e2d30a4b41f7e40b3092d6",
+  "qualificationControlTree": "c5933e0ff9a420f34abfa7277de73fc7ef4192bf",
+  "qualifiedImage": {
+    "actualPE": {
+      "comctl32TaskDialogIndirect": true,
+      "delayImportDirectoryPresent": false,
+      "duplicateImports": {
+        "kernel32.dll": 2
+      },
+      "format": "PE32+",
+      "importDescriptors": 25,
+      "imports": [
+        "advapi32.dll",
+        "api-ms-win-core-handle-l1-1-0.dll",
+        "api-ms-win-core-synch-l1-2-0.dll",
+        "api-ms-win-crt-heap-l1-1-0.dll",
+        "api-ms-win-crt-locale-l1-1-0.dll",
+        "api-ms-win-crt-math-l1-1-0.dll",
+        "api-ms-win-crt-runtime-l1-1-0.dll",
+        "api-ms-win-crt-stdio-l1-1-0.dll",
+        "api-ms-win-crt-string-l1-1-0.dll",
+        "bcrypt.dll",
+        "bcryptprimitives.dll",
+        "combase.dll",
+        "comctl32.dll",
+        "dwmapi.dll",
+        "gdi32.dll",
+        "imm32.dll",
+        "kernel32.dll",
+        "ntdll.dll",
+        "ole32.dll",
+        "oleaut32.dll",
+        "shell32.dll",
+        "user32.dll",
+        "userenv.dll",
+        "ws2_32.dll"
+      ],
+      "machine": "AMD64",
+      "resourceDirectoryPresent": false,
+      "subsystem": 3
+    },
+    "actualPECanonicalSha256": "87bbb523c7c76557e389375ffa412415de2d9dea029af0265905028bc27f5e40",
+    "actualRawAndImageIndependentlyParsed": true,
+    "actualSymbolCount": 402,
+    "addedSymbols": [
+      {
+        "count": 1,
+        "dll": "api-ms-win-core-handle-l1-1-0.dll",
+        "name": "CompareObjectHandles"
+      },
+      {
+        "count": 1,
+        "dll": "kernel32.dll",
+        "name": "CreatePipe"
+      },
+      {
+        "count": 1,
+        "dll": "kernel32.dll",
+        "name": "GetNamedPipeInfo"
+      }
+    ],
+    "aggregate": 162514466458,
+    "didNotExecute": true,
+    "imageArchiveBytes": 34049107,
+    "imageArchiveSha256": "68cf039fff85a6d0659fc19fb6174b516bdc62c3f6daecdc3bd394c458951805",
+    "imageArtifact": 18145949049,
+    "imageCrcMembers": 2,
+    "job": 162509113189,
+    "qualificationOnly": true,
+    "rawArchiveBytes": 44951,
+    "rawArchiveSha256": "d9ec43338f7174154fd860f1de4d2de0d8bb1b17c039f2d40a9a61151d06dcc1",
+    "rawArtifact": 18145978960,
+    "rawCrcMembers": 8,
+    "removedSymbols": [],
+    "run": 52526515707,
+    "runnerImage": "windows-2025-vs2026",
+    "runnerImageVersion": "20261213.340.1",
+    "scopeBeforeAfterExact": true,
+    "seal": {
+      "applicationPackage": false,
+      "bytes": 115300352,
+      "compiledName": "gitdesktop_lib-01f5bed8aa2d7838.exe",
+      "executed": false,
+      "freshCompile": true,
+      "name": "frozen77-libtest.exe",
+      "nativeTestsExecuted": 0,
+      "previousControl": "8ff44807c1462dcf704e49166c9e848793766cc0",
+      "productParent": "e37e4e15549d2d05445eb21ccb4a8fc5ac0ce14b",
+      "productTree": "5d23251e368338ccad95e7bcedb1e52d536078c9",
+      "productionAuthority": false,
+      "schema": 1,
+      "sha256": "f375c058153961bf46deee7a149904ca6b2b60566f696f0f9fc42665746385ca",
+      "sourceSha": "20cd702517b70cef81e2d30a4b41f7e40b3092d6",
+      "sourceTree": "c5933e0ff9a420f34abfa7277de73fc7ef4192bf",
+      "workerLaunch": false
+    },
+    "toolchain": {
+      "cargoCacheKind": "existing-hosted-cache",
+      "cargoSha256": "197c9f582da4994c585b13366abc12e810de2708ce14ddcf0873a8f377f3954e",
+      "cargoVersion": "cargo 1.98.0 (797e8a9bc 2026-08-05)",
+      "host": "x86_64-pc-windows-msvc",
+      "privateHome": true,
+      "productBuild": false,
+      "release": "1.98.0",
+      "rustcSha256": "777119d5feeca3d9fc163dc0e0d8be896cfcb65c45255328cef214d833546c6a"
+    },
+    "windowsVersion": "10.0.26100"
+  },
   "retainedLinux27": {
     "archiveBytes": 137611,
     "archiveSha256": "7aa0f955a0c808220c0a6987f7fa14e6540b54c8ad3d88e83abce3974e3bd344",
@@ -306,6 +414,72 @@
       "release": "1.98.0"
     },
     "tree": "b6f1fa8b16ee7449ddd5f505602d6e6a1688f99a"
+  },
+  "retainedMac20": {
+    "archiveBytes": 135528,
+    "archiveSha256": "e356b41debd84440f0c2483f588d2ad69965ab9a519a2f07f763d0b484a5ac46",
+    "artifact": 18145707546,
+    "compiledListingCount": 5116,
+    "crcMembers": 25,
+    "failed": 0,
+    "freshCompileCount": 1,
+    "ignored": 0,
+    "imageSha256": "69034256ba0a239b7125e75816b47ec33a73ddd0cb4fbbc7839a383d84b1d1b0",
+    "job": 162492412198,
+    "passed": 20,
+    "platform": "macos-intel",
+    "product": "e37e4e15549d2d05445eb21ccb4a8fc5ac0ce14b",
+    "productTree": "5d23251e368338ccad95e7bcedb1e52d536078c9",
+    "productionAuthority": false,
+    "rawLogAndExitVerified": true,
+    "run": 52521623952,
+    "scopeBeforeAfterExact": true,
+    "selected": [
+      "extensions::broker::notification_inbox::tests::notification_inbox_commit_failure_or_lost_ack_never_publishes_and_sticks",
+      "extensions::broker::notification_inbox::tests::notification_inbox_cross_repo_source_os_only_and_bounds_never_share_authority",
+      "extensions::broker::notification_inbox::tests::notification_inbox_profile_cold_start_and_exact_owner_generation_are_distinct",
+      "extensions::broker::notification_inbox::tests::notification_inbox_same_owner_cross_window_dedup_and_exact_one_shot_ack",
+      "extensions::broker::notification_inbox::tests::notification_inbox_stale_bulk_ids_never_ack_or_delete_new_rows",
+      "extensions::broker::notification_inbox::tests::notification_inbox_stale_durable_revision_and_legacy_snapshot_are_not_overwritten",
+      "extensions::broker::notification_profile::tests::notification_profile_absent_and_invalid_runtime_id_are_never_conflated",
+      "extensions::broker::notification_profile::tests::notification_profile_cold_is_exact_build_time_debug_only",
+      "extensions::broker::notification_profile::tests::notification_profile_config_and_root_must_match_native_identifier",
+      "extensions::broker::notification_profile::tests::notification_profile_native_names_exact_and_renderer_cannot_select_another",
+      "extensions::broker::notification_profile::tests::notification_profile_redirected_native_directory_never_qualifies",
+      "extensions::broker::worker_activation::executable::permission_ledger::typed_host::tests::typed_host_diff_host_derives_change_and_rejects_conflicting_object_identity",
+      "extensions::broker::worker_activation::executable::permission_ledger::typed_host::tests::typed_host_dropped_original_same_labels_cannot_consume_approval",
+      "extensions::broker::worker_activation::executable::permission_ledger::typed_host::tests::typed_host_exact_base_and_premature_take_or_terminal_operation_are_closed",
+      "extensions::broker::worker_activation::executable::permission_ledger::typed_host::tests::typed_host_exact_snapshot_bound_grant_consumed_once_and_no_replay",
+      "extensions::broker::worker_activation::executable::permission_ledger::typed_host::tests::typed_host_foreign_session_worker_pipe_window_and_receipt_never_consume_exact_call",
+      "extensions::broker::worker_activation::executable::permission_ledger::typed_host::tests::typed_host_revoke_cancel_stale_generation_expiry_never_deliver_ready",
+      "extensions::broker::worker_activation::executable::permission_ledger::typed_host::tests::typed_host_storage_exact_namespace_schema_key_action_and_value_meta_no_io",
+      "extensions::broker::worker_activation::executable::permission_ledger::typed_host::tests::typed_host_storage_namespace_origin_separation_and_no_ambient_version_scope",
+      "extensions::broker::worker_activation::executable::permission_ledger::typed_host::tests::typed_host_wrong_selected_revision_or_blob_bounds_retires_before_publication"
+    ],
+    "source": "8ff44807c1462dcf704e49166c9e848793766cc0",
+    "toolchain": {
+      "cargoCacheKind": "fresh-private-cache",
+      "cargoSha256": "ae4db7f109aba5a46dbe6ab8371d020856deb8fc987c2ccab0e587efd54b1c5e",
+      "cargoVersion": "cargo 1.98.0 (797e8a9bc 2026-08-05)",
+      "host": "x86_64-apple-darwin",
+      "privateHome": true,
+      "productBuild": false,
+      "release": "1.98.0",
+      "rustcSha256": "dcc56274e91909e4d290d2c2028b4f15821b67f1abbce62c82bf8d850c6b1902"
+    },
+    "tree": "b6f1fa8b16ee7449ddd5f505602d6e6a1688f99a",
+    "xpcCompiler": "Apple clang version 21.0.0 (clang-2100.1.1.101)",
+    "xpcCompilerObjectOnly": {
+      "authority": false,
+      "bytes": 10920,
+      "compilerObjectOnly": true,
+      "nativeLink": false,
+      "objectSha256": "0cd3d0017344e6aca7519c3f46dc42791bcbdb050e5b4d2c2c6223fa5fcfe697",
+      "portableTestPassed": true,
+      "serviceLaunch": false
+    },
+    "xpcObjectReceiptOnlyNotRetained": true,
+    "xpcSDK": "26.5"
   },
   "rosters": {
     "linux": [

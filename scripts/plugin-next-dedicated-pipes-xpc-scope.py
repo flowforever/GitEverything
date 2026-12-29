@@ -7,7 +7,7 @@ WORKFLOW=".github/workflows/e2e-regression.yml"
 SELF="scripts/plugin-next-dedicated-pipes-xpc-scope.py"
 RUNNER="scripts/plugin-next-dedicated-pipes-xpc-run.py"
 TEST="scripts/plugin-next-dedicated-pipes-xpc.test.py"
-PINS={'scripts/plugin-next-dedicated-pipes-xpc-run.py': '8a361565ef6b7e734413ddfd1e8519aff8a70e997e8bcb46213dfed3ef31822a', 'scripts/plugin-next-dedicated-pipes-xpc.test.py': 'c08b63741a702b98145f25e873f04a4105698aca782d5f70c601e4b90cca688a', 'test/e2e/native/plugin-next-dedicated-pipes-xpc-plan.json': '689ad688dbcdd55cc504089f558e866613f6bd7e6e72a0746ad468ed50178342', '.github/workflows/e2e-regression.yml': 'a5efc2096b00139a846a0091750393fd968efede5debf8c4eeff62306e5d4f38'}
+PINS={'scripts/plugin-next-dedicated-pipes-xpc-run.py': 'b726451700d962453b669ad0c4519c247cacd532bb4d7d2e9fbf218ada4ccf14', 'scripts/plugin-next-dedicated-pipes-xpc.test.py': '11d96f5f3fa7341ea964c80c33de0e9347a0d2647f97b671f4124075462182b3', 'test/e2e/native/plugin-next-dedicated-pipes-xpc-plan.json': '9e17182e0fb37650f985c4b816bb3dfdbffa248813ec1679bf43ac1cab5b27ec', '.github/workflows/e2e-regression.yml': '113f0c4661764a9febdd58e768f52f56ebdbfacacc58e2c5b615568767aa8ce2'}
 def need(ok,msg):
     if not ok:raise ValueError(msg)
 def sha(raw):return hashlib.sha256(raw).hexdigest()
@@ -121,12 +121,55 @@ def verify_previous_windows_raw(raw,p):
         arts=[x for x in cargo if x.get("reason")=="compiler-artifact" and x.get("target",{}).get("name")=="gitdesktop_lib" and x.get("profile",{}).get("test") is True and x.get("executable")]
         need([x["success"] for x in cargo if x.get("reason")=="build-finished"]==[True] and len(arts)==1 and arts[0]["fresh"] is False,"prior Windows actual compile did not succeed")
         return {"actualCompileSucceeded":True,"nativeTestsExecuted":0,"imageRetained":False,"qualificationOnly":True}
+def verify_qualification_metadata(plan,read=api):
+    p=plan["qualifiedImage"];seal=p["seal"]
+    def get(path):return json.loads(read(path))
+    run=get("actions/runs/"+str(p["run"]));commit=get("git/commits/"+seal["sourceSha"])
+    need(run.get("id")==p["run"] and run.get("head_sha")==seal["sourceSha"] and run.get("head_branch")=="test/plugin-frozen77-windows-image-qualification" and run.get("repository",{}).get("id")==1460836179 and run.get("head_repository",{}).get("id")==1460836179 and run.get("run_attempt")==1 and run.get("event")=="workflow_dispatch" and run.get("path")==WORKFLOW and run.get("status")=="completed" and run.get("conclusion")=="success","wrong exact qualification run")
+    need(commit.get("sha")==seal["sourceSha"]==plan["qualificationControl"] and commit.get("tree",{}).get("sha")==seal["sourceTree"]==plan["qualificationControlTree"] and [x["sha"] for x in commit.get("parents",[])]==[plan["previousControl"]],"wrong qualification ancestry")
+    for id,name in ((p["job"],"NON-ADMISSION Windows image qualification only (windows)"),(p["aggregate"],"aggregate"),(162508890611,"scope")):
+        j=get("actions/jobs/"+str(id));need(j.get("id")==id and j.get("run_id")==p["run"] and j.get("head_sha")==seal["sourceSha"] and j.get("name")==name and j.get("status")=="completed" and j.get("conclusion")=="success" and all(x.get("status")=="completed" for x in j.get("steps",[])),"wrong qualification successful job")
+        if id==p["job"]:
+            needed={"One locked Windows libtest compile, retain image and read-only PE diagnostics","Verify exact bounded seal before image upload"}
+            need(needed<={x["name"] for x in j["steps"] if x.get("conclusion")=="success"},"qualification seal steps not successful")
+    for id,name,size,digest in ((p["rawArtifact"],"frozen77-windows-qualification-raw-52526515707-attempt-1",p["rawArchiveBytes"],p["rawArchiveSha256"]),(p["imageArtifact"],"frozen77-windows-qualified-image-52526515707-attempt-1",p["imageArchiveBytes"],p["imageArchiveSha256"])):
+        a=get("actions/artifacts/"+str(id));need(a.get("id")==id and a.get("name")==name and a.get("size_in_bytes")==size and a.get("digest")=="sha256:"+digest and a.get("expired") is False and a.get("workflow_run",{}).get("id")==p["run"] and a.get("workflow_run",{}).get("head_sha")==seal["sourceSha"],"wrong exact retained producer artifact")
+    return {"run":p["run"],"imageArtifact":p["imageArtifact"],"rawArtifact":p["rawArtifact"],"imageSha256":seal["sha256"],"historicalQualificationOnly":True,"nativeTestsExecuted":0}
+def verify_frozen47(plan,read=api):
+    out={}
+    for name,key,count in (("linux","retainedLinux27",27),("macos-intel","retainedMac20",20)):
+        row=plan[key];src=plan["previousControl"]
+        def get(path):return json.loads(read(path))
+        j=get("actions/jobs/"+str(row["job"]));a=get("actions/artifacts/"+str(row["artifact"]))
+        need(j.get("id")==row["job"] and j.get("run_id")==52521623952 and j.get("head_sha")==src and j.get("status")=="completed" and j.get("conclusion")=="success" and j.get("name")=="NON-ADMISSION dedicated pipes, XPC, typed Host, Linux peer, notification and profile native ("+name+")","wrong retained frozen47 job")
+        need(a.get("id")==row["artifact"] and a.get("name")=="plugin-next-dedicated-pipes-xpc-"+name+"-52521623952-attempt-1" and a.get("size_in_bytes")==row["archiveBytes"] and a.get("digest")=="sha256:"+row["archiveSha256"] and a.get("expired") is False and a.get("workflow_run",{}).get("id")==52521623952 and a.get("workflow_run",{}).get("head_sha")==src,"wrong retained frozen47 archive metadata")
+        out[name]=verify_frozen_raw(read("actions/artifacts/"+str(row["artifact"])+"/zip"),row,plan,name,count)
+    need(sum(x["passed"] for x in out.values())==47,"wrong retained frozen47 count")
+    return out
+def verify_frozen_raw(raw,row,plan,name,count):
+    with safe_zip(raw,row["archiveBytes"],row["archiveSha256"],row["crcMembers"]) as z:
+        prefix="plugin-next-dedicated-pipes-xpc-proof/"
+        def get(n):return json.loads(z.read(prefix+n))
+        d,r,ls,ts,img=(get(n) for n in ("native-result.json","native-roster.json","native-list-status.json","native-test-status.json","native-image.json"))
+        before=z.read("plugin-next-dedicated-pipes-xpc-scope.json");after=z.read("plugin-next-dedicated-pipes-xpc-scope-after.json");scope=json.loads(before)
+        need(before==after and scope["sourceSha"]==d["sourceSha"]==plan["previousControl"] and scope["sourceTree"]==d["sourceTree"]==plan["previousControlTree"] and scope["productParent"]==d["productParent"]==plan["productParent"],"retained frozen47 exact source mismatch")
+        names=row["selected"];need(d["platform"]==r["platform"]==name and d["selected"]==r["selected"]==names==plan["rosters"][name] and len(set(names))==count and d["passed"]==count and d["failed"]==d["ignored"]==0 and d["compileCount"]==1 and r["unrelatedExecuted"] is False,"retained frozen47 exact selected roster mismatch")
+        need(all(d[k] is False for k in ("applicationPackage","workerLaunch","providerLaunch","productionAuthority","realWorkerPipeTransport","realHostOperationAuthority","fullRegression")),"retained frozen47 falsely grants authority")
+        need(ls["exitCode"]==ts["exitCode"]==0 and ls["imageSha256"]==ts["imageSha256"]==d["imageSha256"]==img["sha256"]==row["imageSha256"],"retained frozen47 image/exit mismatch")
+        log=z.read(prefix+"native-tests.log");err=z.read(prefix+"native-tests.stderr");need(sha(log)==ts["stdoutSha256"] and sha(err)==ts["stderrSha256"],"retained frozen47 log mismatch")
+        rows=re.findall(r"(?m)^test ([A-Za-z0-9_:]+) \.\.\. (ok|FAILED|ignored)$",log.decode());need(len(rows)==count and {n for n,_ in rows}==set(names) and all(v=="ok" for _,v in rows),"retained frozen47 result mismatch")
+        listed=re.findall(r"(?m)^([A-Za-z0-9_:]+): test$",z.read(prefix+"native-listed.txt").decode());need(len(listed)==len(set(listed))==r["compiledTotal"]==row["compiledListingCount"]==d["filtered"]+count and set(names)<=set(listed),"retained frozen47 listing mismatch")
+        if name=="macos-intel":
+            xp="plugin-next-dedicated-pipes-xpc-xpc-proof/"
+            need(z.read("plugin-next-dedicated-pipes-xpc-xpc-scope.json")==z.read("plugin-next-dedicated-pipes-xpc-xpc-scope-after.json")==before,"retained XPC scope differs")
+            x=json.loads(z.read(xp+"xpc-compile-result.json"));need(x==row["xpcCompilerObjectOnly"] and x["portableTestPassed"] is x["compilerObjectOnly"] is True and x["nativeLink"] is x["serviceLaunch"] is x["authority"] is False and b"Mach-O 64-bit object x86_64" in z.read(xp+"xpc-object.txt") and z.read(xp+"portable-test.log")==b"worker XPC transport session gate: exact one-shot and denial checks passed (no authority)\n","retained XPC actual portable/object proof differs")
+        return {"passed":count,"artifact":row["artifact"],"historicalSource":plan["previousControl"],"reexecuted":False}
 def source(phase,e):
     p=json.loads((ROOT/PLAN).read_text());verify_event(e,json.loads(pathlib.Path(e["GITHUB_EVENT_PATH"]).read_text()),p)
     head=rev("rev-parse","HEAD");tree=rev("rev-parse","HEAD^{tree}")
-    prior=p["previousControl"]
-    need(head==e.get("GITHUB_SHA") and rev("show","-s","--format=%P",head)==prior and rev("rev-parse",prior+"^{tree}")==p["previousControlTree"] and rev("show","-s","--format=%P",prior)==p["productParent"] and rev("rev-parse",p["productParent"]+"^{tree}")==p["productTree"] and rev("show","-s","--format=%P",p["productParent"])==p["base"] and rev("rev-parse",p["base"]+"^{tree}")==p["baseTree"] and not rev("status","--porcelain","--untracked-files=all"),"wrong qualification ancestry or dirty checkout")
-    need(set(rev("diff","--name-only","--no-renames",prior,head).splitlines())==set(PINS)|{SELF},"wrong exact qualification controls")
+    qualification=p["qualificationControl"];prior=p["previousControl"]
+    need(head==e.get("GITHUB_SHA") and rev("show","-s","--format=%P",head)==qualification and rev("rev-parse",qualification+"^{tree}")==p["qualificationControlTree"] and rev("show","-s","--format=%P",qualification)==prior and rev("rev-parse",prior+"^{tree}")==p["previousControlTree"] and rev("show","-s","--format=%P",prior)==p["productParent"] and rev("rev-parse",p["productParent"]+"^{tree}")==p["productTree"] and rev("show","-s","--format=%P",p["productParent"])==p["base"] and rev("rev-parse",p["base"]+"^{tree}")==p["baseTree"] and not rev("status","--porcelain","--untracked-files=all"),"wrong qualification ancestry or dirty checkout")
+    need(set(rev("diff","--name-only","--no-renames",qualification,head).splitlines())==set(PINS)|{SELF},"wrong exact qualification controls")
     changed=rev("diff","--name-only","--no-renames",p["base"],p["productParent"]).splitlines()
     need(len(changed)==15 and set(changed)==set(p["productBlobs"]),"wrong exact reviewed product paths")
     for path,blob in p["productBlobs"].items():
@@ -147,11 +190,11 @@ def source(phase,e):
     counts=roster(p,lambda path:git("show",head+":"+path),lambda path:git("show",p["base"]+":"+path));git("diff","--check",p["productParent"],head)
     if phase=="scope":
         need(e.get("RUNNER_OS")=="Linux","scope must run on Linux")
-        historical=verify_ce(p["ceHistorical"]);historical["failedWindowsQualificationContext"]=verify_previous_windows(p["previousWindowsFailure"])
+        historical=verify_ce(p["ceHistorical"]);historical["failedWindowsQualificationContext"]=verify_previous_windows(p["previousWindowsFailure"]);historical["qualifiedRetainedImage"]=verify_qualification_metadata(p);historical["frozen47Retained"]=verify_frozen47(p)
         with pathlib.Path(e["GITHUB_OUTPUT"]).open("a",encoding="utf-8") as f:f.write("source_sha="+head+"\nsource_tree="+tree+"\n")
     else:
         historical=None
         need(head==e.get("EXPECTED_SHA") and tree==e.get("EXPECTED_TREE") and {"linux":"Linux","windows":"Windows","macos-intel":"macOS"}.get(e.get("PLATFORM"))==e.get("RUNNER_OS"),"consumer source/platform differs from gate")
-    return {"sourceSha":head,"sourceTree":tree,"productParent":p["productParent"],"productTree":p["productTree"],"base":p["base"],"affectedCounts":counts,"effectiveLane":"windows-image-qualification-only","nativeTestsExecuted":0,"historicalEvidence":historical,"fullSourceGate":False,"applicationPackage":False,"workerLaunch":False,"providerLaunch":False,"productionAuthority":False,"caseAdmission":False,"realWorkerPipeTransport":False,"realHostOperationAuthority":False}
+    return {"sourceSha":head,"sourceTree":tree,"productParent":p["productParent"],"productTree":p["productTree"],"base":p["base"],"affectedCounts":counts,"effectiveLane":"windows-retained-image-consumer-only","compileCount":0,"historicalEvidence":historical,"fullSourceGate":False,"applicationPackage":False,"workerLaunch":False,"providerLaunch":False,"productionAuthority":False,"caseAdmission":False,"realWorkerPipeTransport":False,"realHostOperationAuthority":False}
 if __name__=="__main__":
     need(sys.argv[1:] in (["scope"],["consumer"]),"wrong exact phase");print(json.dumps(source(sys.argv[1],os.environ),sort_keys=True))

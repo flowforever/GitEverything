@@ -1,6 +1,6 @@
 # Manual isolated candidate only. Never merge this workflow replacement into master.
-name: NON-ADMISSION frozen77 Windows image qualification only
-run-name: NON-ADMISSION frozen77 Windows image qualification only (${{ inputs.profile }})
+name: NON-ADMISSION frozen77 Windows retained image tests only
+run-name: NON-ADMISSION frozen77 Windows retained image tests only (${{ inputs.profile }})
 on:
   workflow_dispatch:
     inputs:
@@ -12,7 +12,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: plugin-frozen77-windows-qualification-${{ github.ref }}
+  group: plugin-frozen77-windows-retained-consumer-${{ github.ref }}
   cancel-in-progress: false
 jobs:
   scope:
@@ -32,7 +32,7 @@ jobs:
           GIT_CONFIG_VALUE_0: 'false'
         with:
           persist-credentials: false
-          fetch-depth: 4
+          fetch-depth: 5
           ref: ${{ github.sha }}
       - uses: actions/setup-python@v6
         with:
@@ -42,7 +42,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          python -c 'import hashlib,pathlib,sys; expected,path=sys.argv[1].split(chr(32)*2,1); sys.exit(0 if hashlib.sha256(pathlib.Path(path).read_bytes()).hexdigest()==expected else 1)' 'c235efac9883f33de1ff5a5650fdc9ab1e5d3593bddeeb79268ff3cb1033e26a  scripts/plugin-next-dedicated-pipes-xpc-scope.py'
+          python -c 'import hashlib,pathlib,sys; expected,path=sys.argv[1].split(chr(32)*2,1); sys.exit(0 if hashlib.sha256(pathlib.Path(path).read_bytes()).hexdigest()==expected else 1)' 'e0d3e1eece15583cac57069487a08210c694367dccb73304024faeed9bc49117  scripts/plugin-next-dedicated-pipes-xpc-scope.py'
           python -B scripts/plugin-next-dedicated-pipes-xpc-scope.py scope > "$RUNNER_TEMP/plugin-next-dedicated-pipes-xpc-scope.json"
           python -B scripts/plugin-next-dedicated-pipes-xpc.test.py
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -53,7 +53,7 @@ jobs:
           if-no-files-found: error
   native:
     needs: [scope]
-    name: NON-ADMISSION Windows image qualification only (${{ matrix.platform }})
+    name: NON-ADMISSION Windows retained image tests only (${{ matrix.platform }})
     strategy:
       fail-fast: false
       matrix:
@@ -61,11 +61,12 @@ jobs:
           - os: windows-2025
             platform: windows
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 95
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
     env:
       GITDESKTOP_REFACTOR_PREVIEW: '1'
-      CARGO_PROFILE_DEV_DEBUG: '0'
-      CARGO_INCREMENTAL: '0'
       EXPECTED_SHA: ${{ needs.scope.outputs.source_sha }}
       EXPECTED_TREE: ${{ needs.scope.outputs.source_tree }}
       PLATFORM: ${{ matrix.platform }}
@@ -77,60 +78,37 @@ jobs:
           GIT_CONFIG_VALUE_0: 'false'
         with:
           persist-credentials: false
-          fetch-depth: 4
+          fetch-depth: 5
           ref: ${{ needs.scope.outputs.source_sha }}
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
-      - name: Verify exact candidate source and Rust toolchain
+      - name: Verify exact candidate source, no compile
         id: native-source
         shell: bash
         run: |
           set -euo pipefail
-          python -c 'import hashlib,pathlib,sys; expected,path=sys.argv[1].split(chr(32)*2,1); sys.exit(0 if hashlib.sha256(pathlib.Path(path).read_bytes()).hexdigest()==expected else 1)' 'c235efac9883f33de1ff5a5650fdc9ab1e5d3593bddeeb79268ff3cb1033e26a  scripts/plugin-next-dedicated-pipes-xpc-scope.py'
+          python -c 'import hashlib,pathlib,sys; expected,path=sys.argv[1].split(chr(32)*2,1); sys.exit(0 if hashlib.sha256(pathlib.Path(path).read_bytes()).hexdigest()==expected else 1)' 'e0d3e1eece15583cac57069487a08210c694367dccb73304024faeed9bc49117  scripts/plugin-next-dedicated-pipes-xpc-scope.py'
           python -B scripts/plugin-next-dedicated-pipes-xpc-scope.py consumer > "$RUNNER_TEMP/plugin-next-dedicated-pipes-xpc-scope.json"
-          rustup toolchain install 1.98.0 --profile minimal
-          rustc +1.98.0 -vV > "$RUNNER_TEMP/plugin-next-dedicated-pipes-xpc-rust.txt"
-      - uses: Swatinem/rust-cache@v2
+      - name: Fetch exact authenticated sealed prior image and raw proof once
         env:
-          RUSTUP_TOOLCHAIN: '1.98.0'
-        with:
-          workspaces: './src-tauri -> target'
-          shared-key: plugin-integrated-native-libtest-v1
-          key: ${{ matrix.platform }}
-          cache-targets: true
-          cache-bin: false
-      - name: One locked Windows libtest compile, retain image and read-only PE diagnostics
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: python -B scripts/plugin-next-dedicated-pipes-xpc-run.py fetch "$RUNNER_TEMP/frozen77-retained-image-input"
+      - name: Execute only independently approved exact retained image and Windows30 roster
         shell: bash
         run: |
           set -euo pipefail
-          test ! -e dist
-          mkdir dist
-          printf '<!doctype html><title>Dedicated pipe and typed Host native Rust test only</title>\n' > dist/index.html
-          python -B scripts/plugin-next-dedicated-pipes-xpc-run.py "$PLATFORM" "$RUNNER_TEMP/plugin-next-dedicated-pipes-xpc-proof"
+          python -B scripts/plugin-next-dedicated-pipes-xpc-run.py run "$PLATFORM" "$RUNNER_TEMP/plugin-next-dedicated-pipes-xpc-proof" "$RUNNER_TEMP/frozen77-retained-image-input"
           python -B scripts/plugin-next-dedicated-pipes-xpc-scope.py consumer > "$RUNNER_TEMP/plugin-next-dedicated-pipes-xpc-scope-after.json"
           cmp "$RUNNER_TEMP/plugin-next-dedicated-pipes-xpc-scope.json" "$RUNNER_TEMP/plugin-next-dedicated-pipes-xpc-scope-after.json"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
-          name: frozen77-windows-qualification-raw-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          name: frozen77-windows-retained-consumer-raw-${{ github.run_id }}-attempt-${{ github.run_attempt }}
           path: |
             ${{ runner.temp }}/plugin-next-dedicated-pipes-xpc-proof/
             ${{ runner.temp }}/plugin-next-dedicated-pipes-xpc-scope*.json
-            ${{ runner.temp }}/plugin-next-dedicated-pipes-xpc-rust.txt
-          if-no-files-found: error
-          retention-days: 14
-      - name: Verify exact bounded seal before image upload
-        id: image-seal
-        if: always() && steps.native-source.outcome == 'success'
-        shell: bash
-        run: |
-          python -B scripts/plugin-next-dedicated-pipes-xpc-run.py verify-seal "$RUNNER_TEMP/plugin-next-dedicated-pipes-xpc-proof"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: always() && steps.image-seal.outcome == 'success'
-        with:
-          name: frozen77-windows-qualified-image-${{ github.run_id }}-attempt-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/frozen77-qualification-image/
           if-no-files-found: error
           retention-days: 14
   aggregate:
@@ -146,4 +124,4 @@ jobs:
           set -euo pipefail
           test "$GATE" = success
           test "$NATIVE" = success
-          echo 'Windows image qualification only, zero native tests; retain actual compiler image and PE observation for independent review, no app/Worker/service launch/provider/production authority or E2E admission.'
+          echo 'Windows30 actual retained-image-only selected tests; no compile, app/Worker/service launch/provider/production authority or E2E admission.'

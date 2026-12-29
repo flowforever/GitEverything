@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """One exact affected Rust libtest; no app, Worker, provider, real grant or package."""
-import ctypes,hashlib,json,os,pathlib,platform as host_platform,re,shutil,struct,subprocess,sys
+import ctypes,hashlib,json,os,pathlib,platform as host_platform,re,shutil,struct,subprocess,sys,zipfile
 P=pathlib.Path
 ROOT=P(__file__).resolve().parent.parent
 PLAN=ROOT/"test/e2e/native/plugin-next-dedicated-pipes-xpc-plan.json"
@@ -33,79 +33,10 @@ def tool_query(args,env):
     need(result.returncode==0 and 0<len(result.stdout)<=8192 and len(result.stderr)<=65536,"exact installed Rust toolchain query failed")
     return result.stdout.decode("utf-8").strip()
 
-def validate_discovery(home,cargo,rustc,sysroot,version,cargo_version,host):
-    need(host=="x86_64-apple-darwin","recovery is exact Intel Mac only")
-    home=P(home);cargo=P(cargo);rustc=P(rustc);sysroot=P(sysroot)
-    need(all(x.is_absolute() and x.resolve(strict=True)==x for x in (home,cargo,rustc,sysroot)),"aliased/nonabsolute installed Rust toolchain path")
-    expected=home/"toolchains"/("1.98.0-"+host)
-    need(home.is_dir() and sysroot==expected and sysroot.is_dir() and cargo==expected/"bin"/"cargo" and rustc==expected/"bin"/"rustc" and all(x.is_file() and not x.is_symlink() for x in (cargo,rustc)),"wrong exact installed cargo/rustc/sysroot relation")
-    fields=dict(re.findall(r"(?m)^(release|host): ([^\r\n]+)$",version))
-    need(fields=={"release":"1.98.0","host":host} and version.startswith("rustc 1.98.0 ") and re.fullmatch(r"cargo 1\.98\.0(?: .*)?",cargo_version) is not None,"wrong exact installed Rust/Cargo version/host")
-    return {"rustupHome":str(home),"cargo":str(cargo),"rustc":str(rustc),"sysroot":str(sysroot),"release":"1.98.0","host":host,"cargoVersion":cargo_version}
-
-def discover_mac_toolchain(original):
-    # Rustup was installed by the exact hosted workflow step before this
-    # recovery. Query its real home and binaries before changing HOME. Do
-    # not infer the installed toolchain from a cache directory.
-    need(sys.platform=="darwin" and host_platform.machine().lower() in ("x86_64","amd64"),"wrong exact Mac Intel recovery host")
-    query_env={k:v for k,v in original.items() if k in ("PATH","HOME","USERPROFILE","RUSTUP_HOME","CARGO_HOME","LANG","LC_ALL","TZ","TMPDIR","SystemRoot","SYSTEMROOT")}
-    rustup=shutil.which("rustup",path=query_env.get("PATH"));need(rustup is not None,"installed hosted rustup missing")
-    rustup=P(rustup).resolve(strict=True);need(rustup.is_file(),"installed hosted rustup missing")
-    home=tool_query([rustup,"show","home"],query_env)
-    cargo=tool_query([rustup,"which","--toolchain","1.98.0","cargo"],query_env)
-    rustc=tool_query([rustup,"which","--toolchain","1.98.0","rustc"],query_env)
-    # Refuse arbitrary executable returned by an unexpected toolchain layout
-    # before executing the reported tools themselves.
-    expected=P(home)/"toolchains/1.98.0-x86_64-apple-darwin"
-    need(P(cargo)==expected/"bin/cargo" and P(rustc)==expected/"bin/rustc" and all(P(x).is_file() and not P(x).is_symlink() and P(x).resolve(strict=True)==P(x) for x in (cargo,rustc)),"wrong exact installed Rust tool paths")
-    return validate_discovery(home,cargo,rustc,tool_query([rustc,"--print","sysroot"],query_env),tool_query([rustc,"-vV"],query_env),tool_query([cargo,"--version"],query_env),"x86_64-apple-darwin")
-
-def cargo_cache(private,original):
-    # CARGO_HOME is a registry/git dependency cache, not the Rustup
-    # toolchain. Fresh hosted Mac images may legitimately have no .cargo.
-    candidate=P(original.get("CARGO_HOME") or (P(original["HOME"])/".cargo"))
-    if candidate.is_absolute() and candidate.is_dir() and not candidate.is_symlink() and not any((candidate/n).exists() for n in ("credentials","credentials.toml","config","config.toml")):
-        return candidate.resolve(strict=True),"existing-hosted-cache"
-    fresh=private/"cargo-cache";fresh.mkdir(mode=0o700)
-    return fresh.resolve(strict=True),"fresh-private-cache"
-
-def build_env(private,proof,reuse_cache=None):
-    original=dict(os.environ)
-    if sys.platform!="darwin":
-        # Preserve the already proven original Windows/Linux Rustup route.
-        # Both actual Worker compiles and the Windows native compile reached
-        # Rust successfully; only Mac lacked a Cargo cache directory.
-        env=private_env(private);home=P(original.get("USERPROFILE") or original["HOME"])
-        rustup=P(original.get("RUSTUP_HOME") or (home/".rustup")).resolve();need(rustup.is_dir(),"missing exact installed Rustup home")
-        cache,kind=cargo_cache(private,{**original,"HOME":str(home)})
-        env.update({"CARGO_HOME":str(cache),"RUSTUP_HOME":str(rustup),"RUSTUP_TOOLCHAIN":"1.98.0","CARGO_INCREMENTAL":"0","CARGO_PROFILE_DEV_DEBUG":"0","CARGO_TERM_COLOR":"never"})
-        for key in ("INCLUDE","LIB","LIBPATH","VCINSTALLDIR","VCToolsInstallDir","VSINSTALLDIR","WindowsSdkDir","WindowsSDKVersion","WindowsSdkVerBinPath","UniversalCRTSdkDir","UCRTVersion","SystemDrive","SYSTEMDRIVE","ProgramData","PROGRAMDATA","ProgramFiles","ProgramFiles(x86)","ProgramW6432","PKG_CONFIG_PATH","PKG_CONFIG_LIBDIR"):
-            if key in original:env[key]=original[key]
-        host="x86_64-pc-windows-msvc" if sys.platform=="win32" else "x86_64-unknown-linux-gnu"
-        version=tool_query(["rustc","+1.98.0","-vV"],env);cargo_version=tool_query(["cargo","+1.98.0","--version"],env)
-        need(version.startswith("rustc 1.98.0 ") and dict(re.findall(r"(?m)^(release|host): ([^\r\n]+)$",version))=={"release":"1.98.0","host":host} and re.fullmatch(r"cargo 1\.98\.0(?: .*)?",cargo_version) is not None,"wrong previously verified hosted Rust toolchain")
-        write(proof,{"release":"1.98.0","host":host,"cargoVersion":cargo_version,"cargoCacheKind":kind,"privateHome":True,"productBuild":False})
-        return env,["cargo","+1.98.0"]
-    tool=discover_mac_toolchain(original)
-    if reuse_cache is not None:original["CARGO_HOME"]=reuse_cache
-    env=private_env(private);cache,kind=cargo_cache(private,original)
-    if reuse_cache is not None:
-        need(str(cache)==reuse_cache,"same-job standalone Cargo cache no longer exact");kind="same-job-cache"
-    env.update({"CARGO_HOME":str(cache),"RUSTUP_HOME":tool["rustupHome"],"RUSTC":tool["rustc"],"RUSTUP_TOOLCHAIN":"1.98.0","CARGO_INCREMENTAL":"0","CARGO_PROFILE_DEV_DEBUG":"0","CARGO_TERM_COLOR":"never"})
-    env["PATH"]=str(P(tool["cargo"]).parent)+os.pathsep+env["PATH"]
-    for key in ("PKG_CONFIG_PATH","PKG_CONFIG_LIBDIR","SDKROOT","DEVELOPER_DIR"):
-        if key in original:env[key]=original[key]
-    need(env["HOME"]==str(private/"home") and env["USERPROFILE"]==str(private/"home") and P(env["HOME"]).is_dir(),"private build HOME not preserved")
-    # Verify the actual exact direct tool binaries under the final private
-    # HOME, not merely under the discovery environment.
-    need(tool_query([tool["cargo"],"--version"],env)==tool["cargoVersion"] and tool_query([tool["rustc"],"--print","sysroot"],env)==tool["sysroot"],"private HOME changed pinned toolchain identity")
-    write(proof,{"release":tool["release"],"host":tool["host"],"cargoVersion":tool["cargoVersion"],"cargoSha256":file_sha(P(tool["cargo"])),"rustcSha256":file_sha(P(tool["rustc"])),"cargoCacheKind":kind,"privateHome":True,"productBuild":False})
-    return env,[tool["cargo"]]
-
 def execute(args,out,err,env=None,timeout=3600):
     # Evidence file creation is exclusive, one run only. No shell expansion.
     with out.open("xb") as a,err.open("xb") as b:
-        proc=subprocess.run([str(x) for x in args],cwd=ROOT,env=env,stdout=a,stderr=b,timeout=timeout,check=False)
+        proc=subprocess.run([str(x) for x in args],cwd=P(args[0]).parent,env=env,stdout=a,stderr=b,timeout=timeout,check=False)
     need(out.stat().st_size<=MAX_LOG and err.stat().st_size<=MAX_LOG,"bounded test log exceeded")
     return proc.returncode
 
@@ -265,126 +196,126 @@ def sxs_readonly_probe(exe,manifest,proof,expected_digest):
     need(file_sha(exe)==expected_digest and file_sha(manifest)==SXS_SHA,"image or manifest changed during SxS probe")
     return result
 
-def prepare_image(exe,proof,env):
-    digest=file_sha(exe);stage=proof.parent/"private-registry-image";stage.mkdir(mode=0o700)
-    isolated=stage/exe.name
-    with exe.open("rb") as a,isolated.open("xb") as b:shutil.copyfileobj(a,b)
-    plain_reuse_file(isolated);need(file_sha(isolated)==digest and file_sha(exe)==digest,"compiled image copy changed")
-    image=pe_header_imports(isolated);exact_reuse_pe(image)
-    manifest=exact_manifest(isolated);need(set(stage.iterdir())=={isolated,manifest},"foreign private image sibling")
-    sxs_readonly_probe(isolated,manifest,proof,digest)
-    # The reviewed previous binary had only these known OS/API-set imports;
-    # refuse a new external loader dependency. No copied or installed DLLs.
-    buf=ctypes.create_unicode_buffer(32768);fn=ctypes.WinDLL("kernel32",use_last_error=True).GetSystemDirectoryW
-    fn.argtypes=[ctypes.c_wchar_p,ctypes.c_uint];fn.restype=ctypes.c_uint
-    n=fn(buf,len(buf));need(0<n<len(buf),"actual system directory unavailable")
-    system=P(buf.value).resolve(strict=True);need(system==P(env.get("SystemRoot",env.get("SYSTEMROOT",""))).resolve(strict=True)/"System32","foreign Windows system directory")
-    system_dlls=[{"name":x,"present":(system/x).is_file()} for x in image["imports"] if not x.startswith("api-ms-win-")]
-    need(all(x["present"] for x in system_dlls),"one of the exact normal import system DLL files is absent")
-    write(proof/"native-image.json",{"sha256":digest,"bytes":isolated.stat().st_size,"name":isolated.name,"manifestSha256":SXS_SHA,"image":image,"systemDllPresence":system_dlls,"applicationPackage":False,"freshCompile":True,"globalPathChanged":False})
-    return isolated,manifest,digest
-
-
-def build_env_windows(private,proof):
-    need(sys.platform=="win32","Windows targeted registry compile only")
-    original=dict(os.environ)
-    # Preserve the actual previously successful Windows Rustup build route.
-    env=private_env(private);home=P(original.get("USERPROFILE") or original["HOME"])
-    rustup=P(original.get("RUSTUP_HOME") or (home/".rustup")).resolve();need(rustup.is_dir(),"missing exact installed Rustup home")
-    cache,kind=cargo_cache(private,{**original,"HOME":str(home)})
-    env.update({"CARGO_HOME":str(cache),"RUSTUP_HOME":str(rustup),"RUSTUP_TOOLCHAIN":"1.98.0","CARGO_INCREMENTAL":"0","CARGO_PROFILE_DEV_DEBUG":"0","CARGO_TERM_COLOR":"never"})
-    for key in ("INCLUDE","LIB","LIBPATH","VCINSTALLDIR","VCToolsInstallDir","VSINSTALLDIR","WindowsSdkDir","WindowsSDKVersion","WindowsSdkVerBinPath","UniversalCRTSdkDir","UCRTVersion","SystemDrive","SYSTEMDRIVE","ProgramData","PROGRAMDATA","ProgramFiles","ProgramFiles(x86)","ProgramW6432","PKG_CONFIG_PATH","PKG_CONFIG_LIBDIR"):
-        if key in original:env[key]=original[key]
-    host="x86_64-pc-windows-msvc"
-    version=tool_query(["rustc","+1.98.0","-vV"],env);cargo_version=tool_query(["cargo","+1.98.0","--version"],env)
-    need(version.startswith("rustc 1.98.0 ") and dict(re.findall(r"(?m)^(release|host): ([^\r\n]+)$",version))=={"release":"1.98.0","host":host} and re.fullmatch(r"cargo 1\.98\.0(?: .*)?",cargo_version) is not None,"wrong previously verified hosted Rust toolchain")
-    resolved_cargo=P(tool_query(["rustup","which","--toolchain","1.98.0","cargo"],env));resolved_rustc=P(tool_query(["rustup","which","--toolchain","1.98.0","rustc"],env))
-    exact_bin=rustup/"toolchains/1.98.0-x86_64-pc-windows-msvc/bin"
-    need(resolved_cargo==exact_bin/"cargo.exe" and resolved_rustc==exact_bin/"rustc.exe","wrong exact installed toolchain executables")
-    for tool in (resolved_cargo,resolved_rustc):
-        st=tool.lstat();need(tool.is_file() and not tool.is_symlink() and tool.resolve(strict=True)==tool and not getattr(st,"st_file_attributes",0)&0x400 and st.st_size>0,"aliased exact toolchain executable")
-    write(proof,{"release":"1.98.0","host":host,"cargoVersion":cargo_version,"cargoSha256":file_sha(resolved_cargo),"rustcSha256":file_sha(resolved_rustc),"cargoCacheKind":kind,"privateHome":True,"productBuild":False})
-    return env,["cargo","+1.98.0"]
-
-def cargo_image(proof,plan):
-    target=(ROOT/"src-tauri"/"target").resolve()
-    private=proof.parent/"private-plugin-native-build";private.mkdir(mode=0o700)
-    env,cargo=(build_env_windows if sys.platform=="win32" else build_env)(private,proof/"native-toolchain-discovery.json");env["CARGO_TARGET_DIR"]=str(target)
-    need(file_sha(ROOT/"src-tauri/Cargo.lock")==plan["lockSha256"],"wrong exact product dependency lock")
-    args=[*cargo,"test","--locked","--manifest-path","src-tauri/Cargo.toml","--lib","--no-run","--jobs","2","--message-format=json"]
-    need(not any(k in env for k in ("GITDESKTOP_FORK_STABLE","TAURI_CONFIG","GE_NATIVE_HARNESS_SYNTHETIC_CHILD","GE_INTERNAL_CONFINEMENT_FIXTURE_MODE","GE_INTERNAL_CONFINEMENT_PROBE_CHILD","GE_INTERNAL_PIDFD_FIXED_CHILD","GE_FIXTURE_PEER_SHA256","GH_TOKEN","OPENAI_API_KEY","VITE_COLD_START","GE_NOTIFICATION_COMPILED_PROFILE_MODE")),"unexpected build/child authority")
-    out=proof/"cargo-build.jsonl";err=proof/"cargo-build.stderr"
-    code=execute(args,out,err,env,timeout=5000);need(code==0,"exact changed-source libtest compile failed")
-    artifacts=[];finished=[]
-    for line in out.read_text(encoding="utf-8").splitlines():
-        if not line.strip():continue
-        row=json.loads(line)
-        if row.get("reason")=="build-finished":finished.append(row.get("success"))
-        if row.get("reason")=="compiler-artifact" and row.get("target",{}).get("name")=="gitdesktop_lib" and row.get("profile",{}).get("test") is True and row.get("executable"):artifacts.append((P(row["executable"]),row.get("fresh")))
-    need(finished==[True] and len(artifacts)==1 and artifacts[0][1] is False,"reviewed changed libtest must compile once, not stale cache")
-    exe=artifacts[0][0];plain_reuse_file(exe)
-    need(exe.parent==target/"debug"/"deps" and re.fullmatch(r"gitdesktop_lib-[a-f0-9]+(?:\.exe)?",exe.name),"wrong exact compiled test image")
-    need(file_sha(ROOT/"src-tauri/Cargo.lock")==plan["lockSha256"],"dependency lock changed")
-    return exe
 def select(plan,names,platform):
     expected=plan["rosters"][platform]
     effective=[n for n in names if any(n.startswith(prefix) for prefix in plan["prefixFiles"]) or n in plan["exactParentTests"]]
     need(len(expected)==len(set(expected))=={"linux":27,"windows":30,"macos-intel":20}[platform] and sorted(effective)==expected,"actual affected compiled test roster mismatch")
     return expected
-def qualify(platform,proof):
-    plan=json.loads(PLAN.read_text())
-    need(os.environ.get("GITHUB_ACTIONS")=="true" and os.environ.get("RUNNER_ENVIRONMENT")=="github-hosted" and os.environ.get("GITHUB_REPOSITORY_ID")=="1460836179" and os.environ.get("GITHUB_REPOSITORY_OWNER_ID")=="1191872" and os.environ.get("GITHUB_REF")=="refs/heads/"+plan["branch"] and os.environ.get("GITHUB_SHA")==os.environ.get("EXPECTED_SHA") and not os.environ.get("GH_TOKEN"),"wrong hosted exact image qualification")
-    need(platform=="windows" and sys.platform=="win32" and host_platform.machine().lower() in ("amd64","x86_64"),"wrong exact Windows host")
-    proof.mkdir(mode=0o700);image_dir=proof.parent/"frozen77-qualification-image";staging=proof.parent/"frozen77-qualification-staging"
-    need(not image_dir.exists() and not staging.exists(),"qualification output already exists")
-    exe=cargo_image(proof,plan);plain_reuse_file(exe)
-    source_stat=exe.stat();size=source_stat.st_size
-    need(0<size<=256*1024*1024,"compiled image size outside exact bound")
-    def identity(st):return (st.st_dev,st.st_ino,st.st_size,st.st_mtime_ns,st.st_nlink)
-    staging.mkdir(mode=0o700);staged=staging/"frozen77-libtest.exe"
-    hasher=hashlib.sha256()
-    with exe.open("rb") as original,staged.open("xb") as dest:
-        need(identity(os.fstat(original.fileno()))==identity(source_stat),"compiled source identity changed before copy")
-        remaining=size
-        while remaining:
-            chunk=original.read(min(remaining,1024*1024));need(chunk,"compiled source truncated during copy")
-            dest.write(chunk);hasher.update(chunk);remaining-=len(chunk)
-        need(not original.read(1) and identity(os.fstat(original.fileno()))==identity(source_stat),"compiled source changed during bounded copy")
-    digest=hasher.hexdigest();plain_reuse_file(exe);plain_reuse_file(staged)
-    need(identity(exe.stat())==identity(source_stat) and file_sha(exe)==file_sha(staged)==digest and staged.stat().st_size==size,"compiled image copy differs")
-    seal={"schema":1,"sourceSha":os.environ["GITHUB_SHA"],"sourceTree":os.environ["EXPECTED_TREE"],"productParent":plan["productParent"],"productTree":plan["productTree"],"previousControl":plan["previousControl"],"sha256":digest,"bytes":size,"name":staged.name,"compiledName":exe.name,"freshCompile":True,"executed":False,"nativeTestsExecuted":0,"applicationPackage":False,"workerLaunch":False,"productionAuthority":False}
-    write(staging/"image-seal.json",seal)
-    verify_seal_directory(staging,plan)
-    # The upload path appears only after complete bounded bytes and exact seal
-    # are independently verified. A failed copy remains unuploaded staging.
-    staging.rename(image_dir);image=image_dir/"frozen77-libtest.exe";verify_seal_directory(image_dir,plan)
-    # Record the actual bounded read-only parsed image, not a guessed prior
-    # import-set acceptance. Never load image/DLL, invoke list, or run tests.
-    try:
-        actual=pe_header_imports(image,include_symbols=True)
-        write(proof/"native-pe-observed.json",{"imageSha256":digest,"observed":actual,"oldExactRosterMatch":{k:v for k,v in actual.items() if k!="symbolsByDescriptor"}=={"machine":"AMD64","format":"PE32+","subsystem":3,"imports":WINDOWS_SYSTEM_IMPORTS,"importDescriptors":24,"duplicateImports":{"kernel32.dll":2},"delayImportDirectoryPresent":False,"resourceDirectoryPresent":False,"comctl32TaskDialogIndirect":True},"additionalNames":sorted(set(actual["imports"])-set(WINDOWS_SYSTEM_IMPORTS)),"removedNames":sorted(set(WINDOWS_SYSTEM_IMPORTS)-set(actual["imports"])),"executionQualified":False,"executed":False})
-    except (ValueError,UnicodeError,struct.error) as error:
-        write(proof/"native-pe-parse-refused.json",{"imageSha256":digest,"category":type(error).__name__,"executionQualified":False,"executed":False})
-        raise
-    finally:
-        plain_reuse_file(image);need(file_sha(exe)==file_sha(image)==digest,"sealed image identity changed")
-    write(proof/"native-qualification-result.json",{"imageSeal":seal,"actualPEObserved":True,"executionQualified":False,"nativeTestsExecuted":0})
-def verify_seal_directory(image_dir,plan):
-    need(image_dir.is_dir() and not image_dir.is_symlink() and image_dir.resolve(strict=True)==image_dir and not getattr(image_dir.lstat(),"st_file_attributes",0)&0x400,"aliased qualification image directory")
-    image=image_dir/"frozen77-libtest.exe";meta=image_dir/"image-seal.json"
-    need(set(image_dir.iterdir())=={image,meta},"wrong sealed image roster")
-    plain_reuse_file(image);plain_reuse_file(meta)
-    need(0<meta.stat().st_size<=8192,"wrong seal receipt bound")
-    seal=json.loads(meta.read_text())
-    need(seal["schema"]==1 and seal["sourceSha"]==os.environ["GITHUB_SHA"] and seal["sourceTree"]==os.environ["EXPECTED_TREE"] and seal["productParent"]==plan["productParent"] and seal["productTree"]==plan["productTree"] and seal["previousControl"]==plan["previousControl"] and seal["name"]==image.name and re.fullmatch(r"gitdesktop_lib-[a-f0-9]+\.exe",seal["compiledName"]) is not None,"wrong exact sealed image source")
-    need(seal["freshCompile"] is True and seal["nativeTestsExecuted"]==0 and all(seal[k] is False for k in ("executed","applicationPackage","workerLaunch","productionAuthority")),"sealed image receipt grants false authority")
-    need(0<image.stat().st_size==seal["bytes"]<=256*1024*1024 and file_sha(image)==seal["sha256"],"sealed image digest or bound differs")
+def canonical_sha(obj):
+    return hashlib.sha256(json.dumps(obj,sort_keys=True,separators=(",",":")).encode()).hexdigest()
+def exact_new_pe(image,p):
+    expected=p["actualPE"];need({k:v for k,v in image.items() if k!="symbolsByDescriptor"}==expected and canonical_sha(image)==p["actualPECanonicalSha256"],"exact independently approved observed PE differs")
+    need(expected["imports"]==sorted(WINDOWS_SYSTEM_IMPORTS+["api-ms-win-core-handle-l1-1-0.dll"]) and expected["importDescriptors"]==25 and expected["duplicateImports"]=={"kernel32.dll":2} and expected["comctl32TaskDialogIndirect"] is True and expected["delayImportDirectoryPresent"] is expected["resourceDirectoryPresent"] is False,"reviewed normal import scope differs")
+    rows=image["symbolsByDescriptor"];need(sum(len(r["entries"]) for r in rows)==402 and [r for r in rows if r["dll"]=="api-ms-win-core-handle-l1-1-0.dll"]==[{"dll":"api-ms-win-core-handle-l1-1-0.dll","entries":[{"name":"CompareObjectHandles"}]}],"exact new handle API-set symbol differs")
+def exact_event(plan,token):
+    need(sys.platform=="win32" and host_platform.machine().lower() in ("amd64","x86_64") and os.environ.get("GITHUB_ACTIONS")=="true" and os.environ.get("RUNNER_ENVIRONMENT")=="github-hosted" and os.environ.get("GITHUB_REPOSITORY_ID")=="1460836179" and os.environ.get("GITHUB_REPOSITORY_OWNER_ID")=="1191872" and os.environ.get("GITHUB_REF")=="refs/heads/"+plan["branch"] and os.environ.get("GITHUB_SHA")==os.environ.get("EXPECTED_SHA") and bool(os.environ.get("GH_TOKEN"))==token,"wrong exact hosted consumer scope")
+def exact_host(p):
+    v=sys.getwindowsversion()
+    need((v.major,v.minor,v.build)==(10,0,26100) and os.environ.get("ImageVersion")==p["runnerImageVersion"],"different hosted Windows image/OS; no execution")
+    return {"imageVersion":os.environ["ImageVersion"],"windowsVersion":f"{v.major}.{v.minor}.{v.build}","sameQualifiedRunnerImageVersion":True,"architecture":"AMD64","producerToolchain":p["toolchain"],"consumerCompilerUsed":False}
+def root_for(path):
+    temp=P(os.environ["RUNNER_TEMP"]).resolve(strict=True)
+    need(path==temp/"frozen77-retained-image-input" and temp.is_dir() and not temp.is_symlink(),"wrong exact retained input root")
+    return temp
+def fetch_archive(id,path,size,digest,p):
+    need(id in (p["rawArtifact"],p["imageArtifact"]) and 0<size<=40*1024*1024,"wrong bounded artifact")
+    with path.open("xb") as f:
+        proc=subprocess.run(["gh","api","--method","GET",f"repos/flowforever/GitEverything/actions/artifacts/{id}/zip"],stdout=f,stderr=subprocess.PIPE,timeout=180,check=False)
+    plain_reuse_file(path);need(proc.returncode==0 and path.stat().st_size==size and file_sha(path)==digest,"retained exact archive download differs")
+def checked_zip(path,names,limit):
+    z=zipfile.ZipFile(path);info=z.infolist()
+    need(len(info)==len(names)==len(set(z.namelist())) and set(z.namelist())==set(names) and all(not x.is_dir() and (x.external_attr>>16)&0o170000 not in (0o120000,0o060000,0o010000) for x in info) and sum(x.file_size for x in info)<=limit and z.testzip() is None,"wrong bounded exact ZIP roster or CRC")
+    return z
+RAW_PREFIX="plugin-next-dedicated-pipes-xpc-proof/"
+RAW_NAMES={RAW_PREFIX+x for x in ("cargo-build.jsonl","cargo-build.stderr","native-pe-observed.json","native-qualification-result.json","native-toolchain-discovery.json")}|{"plugin-next-dedicated-pipes-xpc-scope.json","plugin-next-dedicated-pipes-xpc-scope-after.json","plugin-next-dedicated-pipes-xpc-rust.txt"}
+def verify_sealed_archives(image_zip,raw_zip,p):
+    plain_reuse_file(image_zip);plain_reuse_file(raw_zip)
+    need(image_zip.stat().st_size==p["imageArchiveBytes"] and file_sha(image_zip)==p["imageArchiveSha256"] and raw_zip.stat().st_size==p["rawArchiveBytes"] and file_sha(raw_zip)==p["rawArchiveSha256"],"exact producer archives differ")
+    with checked_zip(image_zip,{"frozen77-libtest.exe","image-seal.json"},p["seal"]["bytes"]+8192) as z,checked_zip(raw_zip,RAW_NAMES,2*1024*1024) as raw:
+        seal=json.loads(z.read("image-seal.json"));result=json.loads(raw.read(RAW_PREFIX+"native-qualification-result.json"));observed=json.loads(raw.read(RAW_PREFIX+"native-pe-observed.json"));tool=json.loads(raw.read(RAW_PREFIX+"native-toolchain-discovery.json"))
+        before=raw.read("plugin-next-dedicated-pipes-xpc-scope.json");after=raw.read("plugin-next-dedicated-pipes-xpc-scope-after.json");scope=json.loads(before)
+        need(seal==p["seal"]==result["imageSeal"] and tool==p["toolchain"] and before==after and scope["sourceSha"]==seal["sourceSha"] and scope["sourceTree"]==seal["sourceTree"] and scope["productParent"]==seal["productParent"] and scope["productTree"]==seal["productTree"],"retained exact producer source/host seal differs")
+        need(seal["executed"] is False and seal["nativeTestsExecuted"]==result["nativeTestsExecuted"]==0 and seal["freshCompile"] is True and result["actualPEObserved"] is True and result["executionQualified"] is False and observed["executed"] is observed["executionQualified"] is False and observed["imageSha256"]==seal["sha256"],"qualification did not remain nonexecuting")
+        need(observed["additionalNames"]==["api-ms-win-core-handle-l1-1-0.dll"] and observed["removedNames"]==[],"actual added PE contract differs")
+        exact_new_pe(observed["observed"],p)
+        cargo=[json.loads(l) for l in raw.read(RAW_PREFIX+"cargo-build.jsonl").decode().splitlines() if l.strip()]
+        arts=[x for x in cargo if x.get("reason")=="compiler-artifact" and x.get("target",{}).get("name")=="gitdesktop_lib" and x.get("profile",{}).get("test") is True and x.get("executable")]
+        need([x["success"] for x in cargo if x.get("reason")=="build-finished"]==[True] and len(arts)==1 and arts[0]["fresh"] is False and arts[0]["executable"].endswith(seal["compiledName"]),"producer actual fresh compile differs")
+        info=z.getinfo("frozen77-libtest.exe");need(info.file_size==seal["bytes"],"producer exact image member size differs")
     return seal
+def fetch_retained(path,plan):
+    exact_event(plan,True);root_for(path);host=exact_host(plan["qualifiedImage"]);path.mkdir(mode=0o700);p=plan["qualifiedImage"];image_zip=path/"image.zip";raw_zip=path/"raw.zip"
+    fetch_archive(p["imageArtifact"],image_zip,p["imageArchiveBytes"],p["imageArchiveSha256"],p);fetch_archive(p["rawArtifact"],raw_zip,p["rawArchiveBytes"],p["rawArchiveSha256"],p)
+    seal=verify_sealed_archives(image_zip,raw_zip,p);stage=path/"launch";stage.mkdir(mode=0o700);exe=stage/seal["name"]
+    with checked_zip(image_zip,{"frozen77-libtest.exe","image-seal.json"},seal["bytes"]+8192) as z,z.open("frozen77-libtest.exe") as src,exe.open("xb") as dest:
+        remaining=seal["bytes"];h=hashlib.sha256()
+        while remaining:
+            b=src.read(min(remaining,1024*1024));need(b,"sealed image truncated");dest.write(b);h.update(b);remaining-=len(b)
+        need(not src.read(1) and h.hexdigest()==seal["sha256"],"sealed image extraction differs")
+    plain_reuse_file(exe);need(exe.stat().st_size==seal["bytes"] and file_sha(exe)==seal["sha256"] and set(stage.iterdir())=={exe},"sealed staged image identity differs")
+    exact_new_pe(pe_header_imports(exe,include_symbols=True),p)
+    write(path/"fetch-receipt.json",{"sealedProducer":seal,"imageArchiveSha256":p["imageArchiveSha256"],"rawArchiveSha256":p["rawArchiveSha256"],"host":host,"artifactCRC":True,"rawCRC":True,"actualPECanonicalSha256":p["actualPECanonicalSha256"],"compile":False,"executed":False})
+def system_export_probe(system):
+    # No arbitrary DLL loading: inspect already-loaded exact standard modules
+    # and three source-backed exports, without calling those functions.
+    k=ctypes.WinDLL("kernel32",use_last_error=True)
+    get=k.GetModuleHandleW;get.argtypes=[ctypes.c_wchar_p];get.restype=ctypes.c_void_p
+    fn=k.GetModuleFileNameW;fn.argtypes=[ctypes.c_void_p,ctypes.c_wchar_p,ctypes.c_uint];fn.restype=ctypes.c_uint
+    proc=k.GetProcAddress;proc.argtypes=[ctypes.c_void_p,ctypes.c_char_p];proc.restype=ctypes.c_void_p
+    out=[]
+    for dll,exports in (("kernelbase.dll",("CompareObjectHandles",)),("kernel32.dll",("CreatePipe","GetNamedPipeInfo"))):
+        h=get(dll);need(h,"expected existing standard module not loaded");buf=ctypes.create_unicode_buffer(32768);n=fn(h,buf,len(buf));need(0<n<len(buf),"actual loaded module path missing")
+        path=P(buf.value).resolve(strict=True);need(str(path).casefold()==str(system/dll).casefold() and path.is_file() and not getattr(path.lstat(),"st_file_attributes",0)&0x400,"loaded standard module not exact System32 file")
+        for name in exports:
+            need(proc(h,name.encode("ascii")),"expected exact source-backed system export absent")
+        out.append({"module":dll,"exports":list(exports),"system32PathVerified":True})
+    return out
+def prepare_reused(path,proof,env,plan):
+    exact_event(plan,False);root_for(path);p=plan["qualifiedImage"];host=exact_host(p)
+    need(set(path.iterdir())=={path/"image.zip",path/"raw.zip",path/"launch",path/"fetch-receipt.json"},"unexpected retained input roster")
+    plain_reuse_file(path/"fetch-receipt.json");need(0<(path/"fetch-receipt.json").stat().st_size<=32768,"wrong fetch receipt bound")
+    seal=verify_sealed_archives(path/"image.zip",path/"raw.zip",p);receipt=json.loads((path/"fetch-receipt.json").read_text())
+    need(receipt=={"sealedProducer":seal,"imageArchiveSha256":p["imageArchiveSha256"],"rawArchiveSha256":p["rawArchiveSha256"],"host":host,"artifactCRC":True,"rawCRC":True,"actualPECanonicalSha256":p["actualPECanonicalSha256"],"compile":False,"executed":False},"untrusted or changed exact fetch receipt")
+    stage=path/"launch";need(stage.is_dir() and not stage.is_symlink() and stage.resolve(strict=True)==stage and not getattr(stage.lstat(),"st_file_attributes",0)&0x400,"aliased exact launch directory")
+    exe=stage/seal["name"];plain_reuse_file(exe)
+    need(exe.stat().st_size==seal["bytes"] and file_sha(exe)==seal["sha256"] and set(stage.iterdir())=={exe},"sealed reused image changed")
+    actual=pe_header_imports(exe,include_symbols=True);exact_new_pe(actual,p)
+    buf=ctypes.create_unicode_buffer(32768);fn=ctypes.WinDLL("kernel32",use_last_error=True).GetSystemDirectoryW
+    fn.argtypes=[ctypes.c_wchar_p,ctypes.c_uint];fn.restype=ctypes.c_uint
+    n=fn(buf,len(buf));need(0<n<len(buf),"actual system directory unavailable")
+    system=P(buf.value).resolve(strict=True);need(system==P(env.get("SystemRoot",env.get("SYSTEMROOT",""))).resolve(strict=True)/"System32","foreign Windows system directory")
+    api_sets=[x for x in actual["imports"] if x.startswith("api-ms-win-")]
+    expected_apis=[x for x in sorted(WINDOWS_SYSTEM_IMPORTS+["api-ms-win-core-handle-l1-1-0.dll"]) if x.startswith("api-ms-win-")]
+    need(api_sets==expected_apis,"unexpected API-set contract")
+    system_dlls=[{"name":x,"present":(system/x).is_file()} for x in actual["imports"] if x not in api_sets]
+    need(all(x["present"] for x in system_dlls),"exact normal import system DLL missing")
+    exports=system_export_probe(system)
+    # Child-only search path and working directory are exact; no local DLLs.
+    env["PATH"]=str(system)
+    manifest=exact_manifest(exe);need(set(stage.iterdir())=={exe,manifest},"foreign sibling beside exact image/manifest");sxs_readonly_probe(exe,manifest,proof,seal["sha256"])
+    write(proof/"native-image.json",{"name":exe.name,"bytes":seal["bytes"],"sha256":seal["sha256"],"manifestSha256":SXS_SHA,"actualPECanonicalSha256":p["actualPECanonicalSha256"],"apiSetContracts":api_sets,"systemDllPresence":system_dlls,"sourceBackedExports":exports,"loadedAPISetMappingClaimed":False,"normalImportsOnly":True,"privateSystem32OnlyPath":True,"privateImageWorkingDirectory":True,"applicationPackage":False,"reusedImageOnly":True,"cargoCompile":False})
+    write(proof/"reuse-producer.json",receipt)
+    return exe,manifest,seal["sha256"]
+def run(platform,proof,path,plan):
+    need(platform=="windows","wrong retained consumer platform")
+    proof.mkdir(mode=0o700);private=proof.parent/"private-frozen77-native-tests";private.mkdir(mode=0o700);env=private_env(private)
+    exe,manifest,digest=prepare_reused(path,proof,env,plan)
+    def unchanged():
+        plain_reuse_file(exe);plain_reuse_file(manifest);need(file_sha(exe)==digest and file_sha(manifest)==SXS_SHA and set(exe.parent.iterdir())=={exe,manifest},"exact image or manifest changed")
+    unchanged();out=proof/"native-listed.txt";err=proof/"native-listed.stderr"
+    code=execute([exe,"--list","--format","terse"],out,err,env,timeout=40);unchanged()
+    write(proof/"native-list-status.json",{**windows_exit(code),"imageSha256":digest});need(code==0,"actual retained libtest list failed")
+    names=list_roster(out.read_text(encoding="utf-8"));selected=select(plan,names,platform)
+    write(proof/"native-roster.json",{"platform":"windows","compiledTotal":len(names),"selected":selected,"unrelatedExecuted":False})
+    unchanged();out=proof/"native-tests.log";err=proof/"native-tests.stderr"
+    code=execute([exe,"--exact","--test-threads=1",*selected],out,err,env,timeout=1000);unchanged()
+    write(proof/"native-test-status.json",{**windows_exit(code),"imageSha256":digest,"stdoutSha256":file_sha(out),"stderrSha256":file_sha(err)})
+    result=parse_results(out.read_text(encoding="utf-8"),selected);need(code==0 and result["passed"]+result["filtered"]==len(names),"actual retained libtest exit or accounting failed")
+    write(proof/"native-result.json",{**result,"selected":selected,"sourceSha":os.environ["GITHUB_SHA"],"sourceTree":os.environ["EXPECTED_TREE"],"productParent":plan["productParent"],"platform":platform,"compileCount":0,"reusedImageOnly":True,"imageSha256":digest,"manifestSha256":SXS_SHA,"applicationPackage":False,"workerLaunch":False,"providerLaunch":False,"productionAuthority":False,"fullRegression":False,"realWorkerPipeTransport":False,"realHostOperationAuthority":False})
 if __name__=="__main__":
-    need(len(sys.argv)==3,"exact platform/proof only")
-    if sys.argv[1]=="verify-seal":
-        need(sys.platform=="win32" and os.environ.get("GITHUB_ACTIONS")=="true" and os.environ.get("RUNNER_ENVIRONMENT")=="github-hosted" and os.environ.get("GITHUB_REPOSITORY_ID")=="1460836179" and os.environ.get("GITHUB_REPOSITORY_OWNER_ID")=="1191872","wrong hosted seal verification")
-        plan=json.loads(PLAN.read_text());need(os.environ.get("GITHUB_REF")=="refs/heads/"+plan["branch"] and os.environ.get("GITHUB_SHA")==os.environ.get("EXPECTED_SHA"),"wrong exact seal verification source")
-        proof=P(sys.argv[2]).resolve();seal=verify_seal_directory(proof.parent/"frozen77-qualification-image",plan)
-        print(json.dumps({"sealedBeforeUpload":True,"sha256":seal["sha256"],"bytes":seal["bytes"],"executed":False},sort_keys=True))
-    else:qualify(sys.argv[1],P(sys.argv[2]).resolve())
+    plan=json.loads(PLAN.read_text())
+    need(sys.argv[1:2] in (["fetch"],["run"]),"wrong retained consumer mode")
+    if sys.argv[1]=="fetch":
+        need(len(sys.argv)==3,"wrong retained fetch args");fetch_retained(P(sys.argv[2]).resolve(),plan)
+    else:
+        need(len(sys.argv)==5,"wrong retained run args");run(sys.argv[2],P(sys.argv[3]).resolve(),P(sys.argv[4]).resolve(),plan)
