@@ -168,14 +168,84 @@ def live_identity(receipt,run,jobs):
     need(len(matching)==1 and matching[0].get('run_id')==int(receipt['runId']) and matching[0].get('head_sha')==receipt['source'] and matching[0].get('run_attempt')==int(receipt['attempt']) and matching[0].get('status')=='in_progress' and 'conclusion' in matching[0] and matching[0]['conclusion'] is None and matching[0].get('runner_group_id')==0 and matching[0].get('runner_group_name')=='GitHub Actions' and matching[0].get('labels')==['ubuntu-24.04'] and matching[0].get('runner_name')==receipt['host']['runnerName'] and type(matching[0].get('id'))==int and matching[0]['id']>0,'wrong actual live selected job and runner')
     need(all(v.get('status')=='completed' and v.get('conclusion')=='skipped' for v in listed if v is not matching[0]),'foreign runnable job present in dedicated OCI route')
     return {'runId':receipt['runId'],'attempt':receipt['attempt'],'jobId':matching[0]['id'],'runnerName':receipt['host']['runnerName'],'source':receipt['source'],'otherJobsSkipped':61,'authenticatedPublicApiTls':True}
-def authenticate_live(work,receipt):
-    # Canonical host + exact source gate already passed. Public repository GET
-    # only: fixed API hostname, no redirects/token/proxy or ambient curl config.
+def live_http_headers(raw,code):
+    # Only bounded numeric public rate-limit metadata; body, arbitrary
+    # response headers, URL and error text never enter failure evidence.
+    out={'headersValid':False,'retryAfterPresent':False,'retryAfterSeconds':None,'rateLimitRemaining':None,'rateLimitResetEpoch':None}
+    if not isinstance(raw,bytes) or not 0<len(raw)<=65536 or type(code)!=int:return out
+    blocks=[b for b in re.split(rb'\r?\n\r?\n',raw) if b.strip()]
+    if not blocks:return out
+    lines=blocks[-1].splitlines()
+    status_line=re.fullmatch(rb'HTTP/(?:1\.[01]|2|3) ([1-5][0-9]{2})(?: [^\r\n]*)?',lines[0])
+    if status_line is None or int(status_line.group(1))!=code:return out
+    names={b'retry-after':'retryAfterSeconds',b'x-ratelimit-remaining':'rateLimitRemaining',b'x-ratelimit-reset':'rateLimitResetEpoch'}
+    seen=set();valid=True
+    for line in lines[1:]:
+        key,sep,value=line.partition(b':');key=key.lower()
+        if key not in names:continue
+        if key==b'retry-after':out['retryAfterPresent']=True
+        value=value.strip()
+        if key in seen or not sep or not re.fullmatch(rb'[0-9]{1,10}',value):valid=False;continue
+        seen.add(key);out[names[key]]=int(value)
+    out['headersValid']=valid
+    return out
+def live_retry_delay(code,exit_code,headers,attempt):
+    # No access-denial retry, alternate endpoint/token, or rate-limit evasion.
+    if attempt>=3 or exit_code!=22 or code not in (429,500,502,503,504) or not headers['headersValid'] or headers['rateLimitRemaining']==0:return None
+    after=headers['retryAfterSeconds']
+    # GitHub rate-limit documentation requires at least a minute when
+    # 429 has no Retry-After; this short bounded route must stop instead.
+    if code==429 and not headers['retryAfterPresent']:return None
+    if headers['retryAfterPresent']:
+        if type(after)!=int or not 0<=after<=10:return None
+        return max((2,4)[attempt-1],after)
+    return (2,4)[attempt-1]
+def write_live_api_evidence(evidence,receipt,rows):
+    (evidence/'live-api-attempts.json').write_text(json.dumps({'schemaVersion':1,'source':receipt['source'],'runId':receipt['runId'],'attempt':receipt['attempt'],'scope':'fixed public exact live API GET; no credentials, response body or raw headers in diagnostics','attempts':rows,'productionAuthority':False},sort_keys=True))
+def live_api_request(work,receipt,evidence,rows,kind):
+    need(kind in ('run','jobs') and all(isinstance(receipt[k],str) and re.fullmatch(r'[1-9][0-9]{0,19}',receipt[k]) for k in ('runId','attempt')),'wrong exact public live API request')
     prefix='https://api.github.com/repos/flowforever/GitEverything/actions/runs/'+receipt['runId']+'/attempts/'+receipt['attempt']
-    def request(url,out):
-        command(['/usr/bin/curl','-q','--fail','--silent','--show-error','--proto','=https','--max-redirs','0','--connect-timeout','15','--max-time','30','--max-filesize','2097152',url,'-o',str(out)],work,35)
-        return read_json(out.read_bytes())
-    run=request(prefix,work/'live-run.json');jobs=request(prefix+'/jobs?per_page=100',work/'live-jobs.json')
+    url=prefix+('/jobs?per_page=100' if kind=='jobs' else '')
+    base=work/('live-'+kind+'.json');need(not base.exists(),'live API output already exists')
+    for n in (1,2,3):
+        headers=work/('live-'+kind+'-'+str(n)+'.headers');body=work/('live-'+kind+'-'+str(n)+'.body')
+        need(not headers.exists() and not body.exists(),'live API scratch already exists')
+        exit_code=None;code=None;metadata=live_http_headers(b'',None);transport='returned'
+        try:
+            cmd=['/usr/bin/curl','-q','--fail','--silent','--show-error','--proto','=https','--max-redirs','0','--connect-timeout','15','--max-time','30','--max-filesize','2097152','--write-out','%{http_code}','--dump-header',str(headers),url,'-o',str(body)]
+            try:
+                run=subprocess.run(cmd,env=host_env(work),cwd=work,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=35,check=False)
+                exit_code=run.returncode
+                if re.fullmatch(rb'[1-5][0-9]{2}',run.stdout):code=int(run.stdout)
+                if headers.is_file() and not headers.is_symlink() and headers.stat().st_size<=65536:metadata=live_http_headers(headers.read_bytes(),code)
+            except subprocess.TimeoutExpired:
+                transport='timeout'
+            except OSError:
+                transport='launch-error'
+            delay=live_retry_delay(code,exit_code,metadata,n)
+            row={'endpoint':kind,'requestNumber':n,'curlExit':exit_code,'httpStatus':code,'transport':transport,**metadata,'retryDelaySeconds':delay,'bodyVerified':False}
+            rows.append(row);write_live_api_evidence(evidence,receipt,rows)
+            if exit_code==0 and code==200 and metadata['headersValid']:
+                need(body.is_file() and not body.is_symlink() and 0<body.stat().st_size<=2097152,'wrong bounded live API body')
+                data=body.read_bytes();need(len(data)<=2097152,'live API body changed size')
+                parsed=read_json(data);base.write_bytes(data)
+                row['bodyVerified']=True;write_live_api_evidence(evidence,receipt,rows)
+                return parsed
+            if delay is None:raise RuntimeError('exact public live API request failed; see numeric diagnostic')
+        finally:
+            # Failed public API bodies/headers stay private and are removed,
+            # never copied into evidence or exception text.
+            for f in (headers,body):
+                if f.exists():f.unlink()
+        time.sleep(delay)
+    raise RuntimeError('exact public live API attempts exhausted')
+def authenticate_live(work,receipt,evidence):
+    # Canonical host + exact source gate already passed. Public repository GET
+    # only: exact API hostname, no redirects/token/proxy/ambient curl config.
+    rows=[];write_live_api_evidence(evidence,receipt,rows)
+    run=live_api_request(work,receipt,evidence,rows,'run')
+    need(rows[-1]['rateLimitRemaining']!=0,'public live API rate limit exhausted before jobs; see numeric diagnostic')
+    jobs=live_api_request(work,receipt,evidence,rows,'jobs')
     return live_identity(receipt,run,jobs)
 def get(work,url,max_size,file):
     command(['/usr/bin/curl','-q','--fail','--silent','--show-error','--location','--proto','=https','--proto-redir','=https','--connect-timeout','20','--max-time','180','--max-filesize',str(max_size),url,'-o',str(file)],work,200)
@@ -265,7 +335,7 @@ def run_hosted():
     root=P(os.environ['RUNNER_TEMP']);host=namespaces();evidence=root/'ge-opencode-probe-evidence';evidence.mkdir(mode=0o700)
     with tempfile.TemporaryDirectory(prefix='ge-opencode-oci-',dir=root) as name:
         work=P(name);(work/'empty-home').mkdir(mode=0o700);(work/'docker-config').mkdir(mode=0o700);(work/'context').mkdir(mode=0o700);ctx=work/'context'
-        live=authenticate_live(work,receipt);(evidence/'live-identity.json').write_text(json.dumps(live,sort_keys=True));shutil.copyfile(work/'live-run.json',evidence/'live-run.json');shutil.copyfile(work/'live-jobs.json',evidence/'live-jobs.json')
+        live=authenticate_live(work,receipt,evidence);(evidence/'live-identity.json').write_text(json.dumps(live,sort_keys=True));shutil.copyfile(work/'live-run.json',evidence/'live-run.json');shutil.copyfile(work/'live-jobs.json',evidence/'live-jobs.json')
         docker_socket=P('/var/run/docker.sock');st=docker_socket.stat();need(stat.S_ISSOCK(st.st_mode) and st.st_uid==0 and not st.st_mode&0o002 and docker_socket.resolve(strict=True)==P('/run/docker.sock'),'foreign Docker daemon socket')
         get(work,'https://api.github.com/repos/anomalyco/opencode/releases/tags/v2.3.2',1048576,work/'release.json')
         get(work,'https://api.github.com/repos/anomalyco/opencode/git/ref/tags/v2.3.2',65536,work/'tag.json')

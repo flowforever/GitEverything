@@ -110,6 +110,64 @@ class Tests(unittest.TestCase):
             with self.assertRaises(RuntimeError):o.live_identity(r,run,b)
         b=copy.deepcopy(jobs);b['jobs'][1]['status']='in_progress'
         with self.assertRaises(RuntimeError):o.live_identity(r,run,b)
+    def test_http_diagnostic_captures_only_numeric_headers_and_safe_backoff(self):
+        def metadata(code,lines=b''):
+            return o.live_http_headers(b'HTTP/2 '+str(code).encode()+b'\r\n'+lines+b'\r\n',code)
+        valid=metadata(429,b'Retry-After: 5\r\nX-RateLimit-Remaining: 3\r\nX-RateLimit-Reset: 1800000000\r\nSet-Cookie: secret\r\n')
+        self.assertEqual(valid,{'headersValid':True,'retryAfterPresent':True,'retryAfterSeconds':5,'rateLimitRemaining':3,'rateLimitResetEpoch':1800000000})
+        self.assertEqual(o.live_retry_delay(429,22,valid,1),5);self.assertEqual(o.live_retry_delay(429,22,valid,2),5);self.assertIsNone(o.live_retry_delay(429,22,valid,3))
+        self.assertIsNone(o.live_retry_delay(429,22,metadata(429),1))
+        for code in (403,404,301,401,400,418):
+            self.assertIsNone(o.live_retry_delay(code,22,metadata(code,b'Retry-After: 2\r\n'),1))
+        for code in (500,502,503,504):
+            self.assertEqual(o.live_retry_delay(code,22,metadata(code),1),2);self.assertEqual(o.live_retry_delay(code,22,metadata(code),2),4)
+        for header in (b'X-RateLimit-Remaining: 0\r\nRetry-After: 1\r\n',b'Retry-After: 99\r\n',b'Retry-After: Fri, 01 Jan 2027 00:00:00 GMT\r\n',b'Retry-After: 1\r\nRetry-After: 2\r\n',b'X-RateLimit-Remaining: secret\r\nRetry-After: 1\r\n'):
+            for code in (429,503):
+                result=metadata(code,header);self.assertNotIn('secret',json.dumps(result));self.assertIsNone(o.live_retry_delay(code,22,result,1))
+        self.assertFalse(o.live_http_headers(b'HTTP/2 403\r\n\r\n',429)['headersValid'])
+        self.assertFalse(o.live_http_headers(b'x'*65537,429)['headersValid'])
+    def test_fixed_public_http_actual_attempt_record_and_failure_no_raw(self):
+        receipt={'runId':'123','attempt':'1','source':'a'*40}
+        def response(code,header=b'',body=b'{"ok":true}',exit_code=None):
+            return (code,header,body,exit_code if exit_code is not None else (0 if code==200 else 22))
+        def run_case(responses,expected_attempts,expect_success):
+            with tempfile.TemporaryDirectory() as t:
+                root=pathlib.Path(t);work=root/'work';work.mkdir();evidence=root/'evidence';evidence.mkdir()
+                seen=[];rows=[]
+                def fake(cmd,**kwargs):
+                    seen.append(cmd)
+                    self.assertIn('https://api.github.com/repos/flowforever/GitEverything/actions/runs/123/attempts/1',cmd)
+                    self.assertEqual(cmd[:3],['/usr/bin/curl','-q','--fail'])
+                    self.assertNotIn('--location',cmd);self.assertNotIn('--user',cmd);self.assertNotIn('--header',cmd)
+                    self.assertEqual(kwargs['env'],o.host_env(work))
+                    code,header,body,exit_code=responses[len(seen)-1]
+                    pathlib.Path(cmd[cmd.index('--dump-header')+1]).write_bytes(b'HTTP/2 '+str(code).encode()+b'\r\n'+header+b'\r\n')
+                    pathlib.Path(cmd[cmd.index('-o')+1]).write_bytes(body)
+                    return subprocess.CompletedProcess(cmd,exit_code,str(code).encode(),b'secret curl error')
+                with patch.object(o.subprocess,'run',side_effect=fake),patch.object(o.time,'sleep') as sleep:
+                    if expect_success:self.assertEqual(o.live_api_request(work,receipt,evidence,rows,'run'),{'ok':True})
+                    else:
+                        with self.assertRaises(RuntimeError):o.live_api_request(work,receipt,evidence,rows,'run')
+                    self.assertEqual(len(seen),expected_attempts)
+                    self.assertEqual(sleep.call_count,expected_attempts-1)
+                proof=json.loads((evidence/'live-api-attempts.json').read_text());self.assertEqual(proof['attempts'],rows);self.assertFalse(proof['productionAuthority'])
+                self.assertNotIn('secret',json.dumps(proof))
+                self.assertEqual(list(work.iterdir()),[work/'live-run.json'] if expect_success else [])
+                self.assertEqual(rows[-1]['bodyVerified'],expect_success)
+        run_case([response(503,body=b'secret error'),response(200)],2,True)
+        run_case([response(429,b'Retry-After: 1\r\nX-RateLimit-Remaining: 1\r\n',b'secret error'),response(200)],2,True)
+        for code in (403,404,429):run_case([response(code,body=b'secret error')],1,False)
+        run_case([response(429,b'Retry-After: 99\r\n',b'secret error')],1,False)
+        run_case([response(429,b'Retry-After: 1\r\nX-RateLimit-Remaining: 0\r\n',b'secret error')],1,False)
+        run_case([response(503,body=b'secret error')]*3,3,False)
+    def test_successful_run_response_rate_limit_zero_never_queries_jobs(self):
+        with tempfile.TemporaryDirectory() as t:
+            root=pathlib.Path(t);receipt={'runId':'123','attempt':'1','source':'a'*40}
+            def fake(work,r,evidence,rows,kind):
+                rows.append({'rateLimitRemaining':0});return {}
+            with patch.object(o,'live_api_request',side_effect=fake) as req:
+                with self.assertRaisesRegex(RuntimeError,'exhausted before jobs'):o.authenticate_live(root,receipt,root)
+                self.assertEqual(req.call_count,1);self.assertEqual(req.call_args.args[-1],'run')
     def test_cleanup_recovers_created_name_even_without_valid_returned_id(self):
         name='ge-opencode-'+'a'*32;cid='b'*64;labels={'nonce':'a'};image=o.BASE_ID
         obj={'Id':cid,'Name':'/'+name,'Config':{'Labels':labels},'Image':image,'State':{'Running':False}}
