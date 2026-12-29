@@ -104,7 +104,11 @@ jobs:
       native_linux: ${{ steps.retain.outputs.native_linux }}
       native_windows: ${{ steps.retain.outputs.native_windows || steps.retain380.outputs.native_windows }}
       native_macos: ${{ steps.retain.outputs.native_macos || steps.retain380.outputs.native_macos }}
-      native_linux_retry: ${{ steps.retain380.outputs.native_linux_retry }}
+      normal_retained: ${{ steps.retain380.outputs.normal_retained }}
+      head: ${{ steps.retain380.outputs.head }}
+      base: ${{ steps.retain380.outputs.base }}
+      sourceSha: ${{ steps.retain380.outputs.sourceSha }}
+      sourceTree: ${{ steps.retain380.outputs.sourceTree }}
       contract: ${{ steps.retain380.outputs.contract }}
       renderer: ${{ steps.retain380.outputs.renderer }}
     steps:
@@ -143,10 +147,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          echo 'fdab044582df019890e234bc6911ce1fcafed356dff6b5e3ab46f30d55cee305  scripts/e2e-pr380-successor-retention.py' | sha256sum -c
+          echo '7b7c4d334f17c93fa5a5597096420cfaba0ce788d5533cbbedc44e079afd372b  scripts/e2e-pr380-successor-retention.py' | sha256sum -c
           python3 -B scripts/e2e-pr380-successor-retention.test.py
           python3 -B scripts/e2e-pr380-successor-retention.py regression
-      - name: Require all eight exact PR380 outputs before any replacement Native build
+      - name: Require all eight exact PR380 outputs before retained-only MR target
         if: github.event.pull_request.number == 380
         env:
           RETAIN_PACKAGED_LINUX: ${{ steps.retain380.outputs.packaged_linux }}
@@ -156,9 +160,9 @@ jobs:
           RETAIN_NATIVE_MACOS: ${{ steps.retain380.outputs.native_macos }}
           RETAIN_CONTRACT: ${{ steps.retain380.outputs.contract }}
           RETAIN_RENDERER: ${{ steps.retain380.outputs.renderer }}
-          RETRY_NATIVE_LINUX: ${{ steps.retain380.outputs.native_linux_retry }}
+          NORMAL_RETAINED: ${{ steps.retain380.outputs.normal_retained }}
         run: |
-          for v in "$RETAIN_PACKAGED_LINUX" "$RETAIN_PACKAGED_WINDOWS" "$RETAIN_PACKAGED_MACOS" "$RETAIN_NATIVE_WINDOWS" "$RETAIN_NATIVE_MACOS" "$RETAIN_CONTRACT" "$RETAIN_RENDERER" "$RETRY_NATIVE_LINUX"; do test "$v" = true; done
+          for v in "$RETAIN_PACKAGED_LINUX" "$RETAIN_PACKAGED_WINDOWS" "$RETAIN_PACKAGED_MACOS" "$RETAIN_NATIVE_WINDOWS" "$RETAIN_NATIVE_MACOS" "$RETAIN_CONTRACT" "$RETAIN_RENDERER" "$NORMAL_RETAINED"; do test "$v" = true; done
   proof_scope:
     # Only exact reviewed historical evidence topologies can classify as no-native-rebuild.
     # All normal/mixed/scheduled/manual runs keep the original matrix.
@@ -510,65 +514,79 @@ jobs:
   native-linux:
     needs: [proof_scope, successor_retention]
     # Ordinary failed scope still runs native; exact #355 re-pin failure blocks the run without redundant builds.
-    if: ${{ (github.event_name != 'pull_request' || github.head_ref != 'test/e2e-historical-sec002-linux-closure') && (github.event_name != 'pull_request' || github.head_ref != 'test/e2e-historical-int003-linux-closure') && (github.event_name != 'pull_request' || github.head_ref != 'test/e2e-historical-signed-macos-index') && always() && github.head_ref != 'test/e2e-historical-signed-core-windows-agent' && github.ref_name != 'test/e2e-historical-signed-core-windows-agent' && github.head_ref != 'test/e2e-historical-signed-core-macos-restart-windows-sync' && github.ref_name != 'test/e2e-historical-signed-core-macos-restart-windows-sync' && github.head_ref != 'test/e2e-historical-signed-mr-native-cohort' && github.ref_name != 'test/e2e-historical-signed-mr-native-cohort' && github.head_ref != 'test/e2e-historical-contract-renderer-closure' && github.ref_name != 'test/e2e-historical-contract-renderer-closure' && github.head_ref != 'test/e2e-historical-nat008-sec001-closure' && github.ref_name != 'test/e2e-historical-nat008-sec001-closure' && github.head_ref != 'test/e2e-current-ai-agent-interactions' && github.ref_name != 'test/e2e-current-ai-agent-interactions' && github.head_ref != 'test/e2e-current-agent-accessibility-maintenance' && github.ref_name != 'test/e2e-current-agent-accessibility-maintenance' && github.head_ref != 'test/e2e-historical-ten-additional-layers' && github.ref_name != 'test/e2e-historical-ten-additional-layers' && github.head_ref != 'test/e2e-historical-diagnostics-restart-maintenance' && github.ref_name != 'test/e2e-historical-diagnostics-restart-maintenance' && github.head_ref != 'test/e2e-current-mr-wt-diff-maintenance' && github.ref_name != 'test/e2e-current-mr-wt-diff-maintenance' && (!(( github.event_name == 'pull_request' && github.event.pull_request.number == 355 && github.event.pull_request.head.ref == 'fix/app008-command-palette-focus-return' && github.event.pull_request.base.sha == '84d6c16ebbbcd5b8db42c2984d3f0426ce257152') || (github.event_name == 'pull_request' && github.event.pull_request.number == 361 && github.event.pull_request.head.ref == 'test/e2e-historical-native-two-ledger' && github.event.pull_request.base.sha == 'def4cfaa2b3bb49619be2dfc78d7d120d5e56a08') || (github.event_name == 'pull_request' && github.event.pull_request.number == 362 && github.event.pull_request.head.ref == 'fix/e2e-review-navigation-tray-activity' && github.event.pull_request.base.sha == 'e40b43774b5e29bbb8bbe375f2233ae5c8b0d407')) || needs.proof_scope.result == 'success') && (needs.proof_scope.result != 'success' || needs.proof_scope.outputs.skip_native_build != 'true') && ((!(github.event_name == 'pull_request' && github.event.pull_request.number == 380 && github.head_ref == 'fix/mr-close-reopen-selection-retention' && github.event.pull_request.head.sha != '2eaabcea9a5b0858d8efe780b51f58125843c559') && (needs.successor_retention.result == 'skipped' || (needs.successor_retention.result == 'success' && needs.successor_retention.outputs.native_linux != 'true'))) || ((github.event_name == 'pull_request' && github.event.pull_request.number == 380 && github.head_ref == 'fix/mr-close-reopen-selection-retention' && github.event.pull_request.head.sha != '2eaabcea9a5b0858d8efe780b51f58125843c559') && needs.successor_retention.result == 'success' && needs.successor_retention.outputs.native_linux_retry == 'true' && needs.proof_scope.result == 'success')) }}
+    if: ${{ (github.event_name != 'pull_request' || github.head_ref != 'test/e2e-historical-sec002-linux-closure') && (github.event_name != 'pull_request' || github.head_ref != 'test/e2e-historical-int003-linux-closure') && (github.event_name != 'pull_request' || github.head_ref != 'test/e2e-historical-signed-macos-index') && always() && github.head_ref != 'test/e2e-historical-signed-core-windows-agent' && github.ref_name != 'test/e2e-historical-signed-core-windows-agent' && github.head_ref != 'test/e2e-historical-signed-core-macos-restart-windows-sync' && github.ref_name != 'test/e2e-historical-signed-core-macos-restart-windows-sync' && github.head_ref != 'test/e2e-historical-signed-mr-native-cohort' && github.ref_name != 'test/e2e-historical-signed-mr-native-cohort' && github.head_ref != 'test/e2e-historical-contract-renderer-closure' && github.ref_name != 'test/e2e-historical-contract-renderer-closure' && github.head_ref != 'test/e2e-historical-nat008-sec001-closure' && github.ref_name != 'test/e2e-historical-nat008-sec001-closure' && github.head_ref != 'test/e2e-current-ai-agent-interactions' && github.ref_name != 'test/e2e-current-ai-agent-interactions' && github.head_ref != 'test/e2e-current-agent-accessibility-maintenance' && github.ref_name != 'test/e2e-current-agent-accessibility-maintenance' && github.head_ref != 'test/e2e-historical-ten-additional-layers' && github.ref_name != 'test/e2e-historical-ten-additional-layers' && github.head_ref != 'test/e2e-historical-diagnostics-restart-maintenance' && github.ref_name != 'test/e2e-historical-diagnostics-restart-maintenance' && github.head_ref != 'test/e2e-current-mr-wt-diff-maintenance' && github.ref_name != 'test/e2e-current-mr-wt-diff-maintenance' && (!(( github.event_name == 'pull_request' && github.event.pull_request.number == 355 && github.event.pull_request.head.ref == 'fix/app008-command-palette-focus-return' && github.event.pull_request.base.sha == '84d6c16ebbbcd5b8db42c2984d3f0426ce257152') || (github.event_name == 'pull_request' && github.event.pull_request.number == 361 && github.event.pull_request.head.ref == 'test/e2e-historical-native-two-ledger' && github.event.pull_request.base.sha == 'def4cfaa2b3bb49619be2dfc78d7d120d5e56a08') || (github.event_name == 'pull_request' && github.event.pull_request.number == 362 && github.event.pull_request.head.ref == 'fix/e2e-review-navigation-tray-activity' && github.event.pull_request.base.sha == 'e40b43774b5e29bbb8bbe375f2233ae5c8b0d407')) || needs.proof_scope.result == 'success') && (needs.proof_scope.result != 'success' || needs.proof_scope.outputs.skip_native_build != 'true') && ((!(github.event_name == 'pull_request' && github.event.pull_request.number == 380 && github.head_ref == 'fix/mr-close-reopen-selection-retention' && github.event.pull_request.head.sha != '2eaabcea9a5b0858d8efe780b51f58125843c559') && (needs.successor_retention.result == 'skipped' || (needs.successor_retention.result == 'success' && needs.successor_retention.outputs.native_linux != 'true'))) || ((github.event_name == 'pull_request' && github.event.pull_request.number == 380 && github.head_ref == 'fix/mr-close-reopen-selection-retention' && github.event.pull_request.head.sha != '2eaabcea9a5b0858d8efe780b51f58125843c559') && needs.successor_retention.result == 'success' && needs.successor_retention.outputs.normal_retained == 'true' && needs.proof_scope.result == 'success')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      mr_close_verified: ${{ steps.verify_retained_target.outputs.mr_close_verified }}
     steps:
       - name: Refuse application native build on exact AI Agent interactions test branch
-        if: (github.head_ref == 'test/e2e-current-ai-agent-interactions' || github.ref_name == 'test/e2e-current-ai-agent-interactions')
+        if: ${{ needs.successor_retention.outputs.normal_retained != 'true' && ((github.head_ref == 'test/e2e-current-ai-agent-interactions' || github.ref_name == 'test/e2e-current-ai-agent-interactions')) }}
         shell: bash
         run: exit 1
       - name: Refuse application native build on exact agent accessibility test branch
-        if: (github.head_ref == 'test/e2e-current-agent-accessibility-maintenance' || github.ref_name == 'test/e2e-current-agent-accessibility-maintenance')
+        if: ${{ needs.successor_retention.outputs.normal_retained != 'true' && ((github.head_ref == 'test/e2e-current-agent-accessibility-maintenance' || github.ref_name == 'test/e2e-current-agent-accessibility-maintenance')) }}
         shell: bash
         run: exit 1
       - name: Refuse native compilation for historical evidence branch
-        if: (github.head_ref == 'test/e2e-historical-ten-additional-layers' || github.ref_name == 'test/e2e-historical-ten-additional-layers')
+        if: ${{ needs.successor_retention.outputs.normal_retained != 'true' && ((github.head_ref == 'test/e2e-historical-ten-additional-layers' || github.ref_name == 'test/e2e-historical-ten-additional-layers')) }}
         shell: bash
         run: exit 1
       - name: Refuse native compilation for diagnostics restart evidence branch
-        if: (github.head_ref == 'test/e2e-historical-diagnostics-restart-maintenance' || github.ref_name == 'test/e2e-historical-diagnostics-restart-maintenance')
+        if: ${{ needs.successor_retention.outputs.normal_retained != 'true' && ((github.head_ref == 'test/e2e-historical-diagnostics-restart-maintenance' || github.ref_name == 'test/e2e-historical-diagnostics-restart-maintenance')) }}
         shell: bash
         run: exit 1
       - name: Refuse native compilation for current MR/WT/Diff test maintenance branch
-        if: (github.head_ref == 'test/e2e-current-mr-wt-diff-maintenance' || github.ref_name == 'test/e2e-current-mr-wt-diff-maintenance')
+        if: ${{ needs.successor_retention.outputs.normal_retained != 'true' && ((github.head_ref == 'test/e2e-current-mr-wt-diff-maintenance' || github.ref_name == 'test/e2e-current-mr-wt-diff-maintenance')) }}
         shell: bash
         run: exit 1
       - name: Set native artifact directory
+        if: ${{ needs.successor_retention.outputs.normal_retained != 'true' }}
         run: echo "GE_E2E_OUTPUT_DIR=$RUNNER_TEMP/ge-native-e2e-evidence" >> "$GITHUB_ENV"
       - uses: actions/checkout@v7
+        if: ${{ needs.successor_retention.outputs.normal_retained != 'true' }}
         with:
           persist-credentials: false
           fetch-depth: 0
       - uses: pnpm/action-setup@v6.1.1
+        if: ${{ needs.successor_retention.outputs.normal_retained != 'true' }}
       - uses: actions/setup-node@v7.1.0
+        if: ${{ needs.successor_retention.outputs.normal_retained != 'true' }}
         with:
           node-version-file: .node-version
           cache: pnpm
       - uses: dtolnay/rust-toolchain@stable
+        if: ${{ needs.successor_retention.outputs.normal_retained != 'true' }}
       - uses: Swatinem/rust-cache@v2
+        if: ${{ needs.successor_retention.outputs.normal_retained != 'true' }}
         with:
           workspaces: "./src-tauri -> target"
           save-if: false
       - name: Install WebKit and isolated native-driver dependencies
+        if: ${{ needs.successor_retention.outputs.normal_retained != 'true' }}
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev build-essential libssl-dev file libgles2 webkit2gtk-driver xvfb xauth dbus-x11 xdotool at-spi2-core python3-pyatspi imagemagick openbox xclip x11-utils tesseract-ocr
           cargo install tauri-driver --version 2.1.0 --locked
       - run: pnpm install --frozen-lockfile
+        if: ${{ needs.successor_retention.outputs.normal_retained != 'true' }}
       - name: Verify native synthetic Git operation fixture guards
+        if: ${{ needs.successor_retention.outputs.normal_retained != 'true' }}
         run: node --test scripts/e2e-native-sync.test.mjs scripts/e2e-native-stash.test.mjs scripts/e2e-native-click.test.mjs
       - name: Exact MR product retention guard tests (no app)
-        if: github.event_name == 'pull_request' && github.head_ref == 'fix/mr-close-reopen-selection-retention'
+        if: ${{ needs.successor_retention.outputs.normal_retained != 'true' && (github.event_name == 'pull_request' && github.head_ref == 'fix/mr-close-reopen-selection-retention') }}
         run: |
           echo "1898bb149dbc18974df90ff2cc21ce9d93ba78cc50fb4b73fa420b457a4978e8  scripts/e2e-native-linux-product-retention.py" | sha256sum -c
           python3 -B scripts/e2e-native-linux-product-retention.test.py
       - name: Build once exact current Native product fix and seal app plus existing driver
-        if: github.event_name == 'pull_request' && github.head_ref == 'fix/mr-close-reopen-selection-retention'
+        if: ${{ needs.successor_retention.outputs.normal_retained != 'true' && (github.event_name == 'pull_request' && github.head_ref == 'fix/mr-close-reopen-selection-retention') }}
         id: current_native_product_producer
         run: python3 -B scripts/e2e-native-linux-product-retention.py build
       - name: Upload bounded current Native generated-path diagnostic
-        if: ${{ always() && steps.current_native_product_producer.outputs.audit_created == 'true' }}
+        if: ${{ needs.successor_retention.outputs.normal_retained != 'true' && (always() && steps.current_native_product_producer.outputs.audit_created == 'true') }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: e2e-current-linux-native-generated-audit-${{ github.run_id }}-attempt-${{ github.run_attempt }}
@@ -576,7 +594,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
       - name: Upload inert exact generated-parent-collapse quarantine (never consumer)
-        if: ${{ always() && steps.current_native_product_producer.outcome == 'failure' && steps.current_native_product_producer.outputs.quarantine_created == 'true' }}
+        if: ${{ needs.successor_retention.outputs.normal_retained != 'true' && (always() && steps.current_native_product_producer.outcome == 'failure' && steps.current_native_product_producer.outputs.quarantine_created == 'true') }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: e2e-current-linux-native-quarantine-${{ github.run_id }}-attempt-${{ github.run_attempt }}
@@ -584,7 +602,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
       - name: Upload exact Native app and driver BEFORE any consumer
-        if: github.event_name == 'pull_request' && github.head_ref == 'fix/mr-close-reopen-selection-retention'
+        if: ${{ needs.successor_retention.outputs.normal_retained != 'true' && (github.event_name == 'pull_request' && github.head_ref == 'fix/mr-close-reopen-selection-retention') }}
         id: current_native_product_upload
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
@@ -593,7 +611,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
       - name: Bind actual early upload outputs to same-host sealed manifest
-        if: github.event_name == 'pull_request' && github.head_ref == 'fix/mr-close-reopen-selection-retention'
+        if: ${{ needs.successor_retention.outputs.normal_retained != 'true' && (github.event_name == 'pull_request' && github.head_ref == 'fix/mr-close-reopen-selection-retention') }}
         id: current_native_product_bind
         env:
           GE_CURRENT_PRODUCT_MANIFEST_SHA256: ${{ steps.current_native_product_producer.outputs.manifest_sha256 }}
@@ -601,7 +619,7 @@ jobs:
           GE_CURRENT_PRODUCT_ARTIFACT_DIGEST: ${{ steps.current_native_product_upload.outputs.artifact-digest }}
         run: python3 -B scripts/e2e-native-linux-product-retention.py bind "$GE_CURRENT_PRODUCT_MANIFEST_SHA256"
       - name: Actual Tauri GUI plus native folder picker from exact same retained producer
-        if: github.event_name == 'pull_request' && github.head_ref == 'fix/mr-close-reopen-selection-retention'
+        if: ${{ needs.successor_retention.outputs.normal_retained != 'true' && (github.event_name == 'pull_request' && github.head_ref == 'fix/mr-close-reopen-selection-retention') }}
         id: current_native_product_ordinary
         env:
           GE_CURRENT_PRODUCT_MANIFEST_SHA256: ${{ steps.current_native_product_producer.outputs.manifest_sha256 }}
@@ -609,10 +627,10 @@ jobs:
           GE_CURRENT_PRODUCT_ARTIFACT_DIGEST: ${{ steps.current_native_product_upload.outputs.artifact-digest }}
         run: bash scripts/e2e-native-linux.sh --current-product-retained
       - name: Actual Tauri GUI + native folder picker and isolated Git index
-        if: github.event_name != 'pull_request' || github.head_ref != 'fix/mr-close-reopen-selection-retention'
+        if: ${{ needs.successor_retention.outputs.normal_retained != 'true' && (github.event_name != 'pull_request' || github.head_ref != 'fix/mr-close-reopen-selection-retention') }}
         run: bash scripts/e2e-native-linux.sh
       - name: Actual current MR affirmative close then reopen from same sealed Native producer
-        if: ${{ !cancelled() && github.event_name == 'pull_request' && github.head_ref == 'fix/mr-close-reopen-selection-retention' && steps.current_native_product_producer.outcome == 'success' && steps.current_native_product_upload.outcome == 'success' && steps.current_native_product_bind.outcome == 'success' && steps.current_native_product_ordinary.outcome == 'success' }}
+        if: ${{ needs.successor_retention.outputs.normal_retained != 'true' && (!cancelled() && github.event_name == 'pull_request' && github.head_ref == 'fix/mr-close-reopen-selection-retention' && steps.current_native_product_producer.outcome == 'success' && steps.current_native_product_upload.outcome == 'success' && steps.current_native_product_bind.outcome == 'success' && steps.current_native_product_ordinary.outcome == 'success') }}
         id: current_native_mr_close
         env:
           GE_CURRENT_PRODUCT_MANIFEST_SHA256: ${{ steps.current_native_product_producer.outputs.manifest_sha256 }}
@@ -644,7 +662,7 @@ jobs:
           python3 -B scripts/e2e-native-forge-provision.py
           bash scripts/e2e-current-native-forward.sh
       - name: Upload separate current MR-close native evidence
-        if: ${{ always() && github.event_name == 'pull_request' && github.head_ref == 'fix/mr-close-reopen-selection-retention' && (steps.current_native_mr_close.outcome == 'success' || steps.current_native_mr_close.outcome == 'failure' || steps.current_native_mr_close.outcome == 'cancelled') }}
+        if: ${{ needs.successor_retention.outputs.normal_retained != 'true' && (always() && github.event_name == 'pull_request' && github.head_ref == 'fix/mr-close-reopen-selection-retention' && (steps.current_native_mr_close.outcome == 'success' || steps.current_native_mr_close.outcome == 'failure' || steps.current_native_mr_close.outcome == 'cancelled')) }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: e2e-current-linux-native-mr-close-${{ github.run_id }}-attempt-${{ github.run_attempt }}
@@ -652,10 +670,126 @@ jobs:
           if-no-files-found: error
           retention-days: 14
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: always()
+        if: ${{ needs.successor_retention.outputs.normal_retained != 'true' && (always()) }}
         with:
           name: e2e-native-linux-${{ github.run_id }}-attempt-${{ github.run_attempt }}
           path: ${{ env.GE_E2E_OUTPUT_DIR }}
+          if-no-files-found: error
+          retention-days: 14
+      - name: Checkout exact source for retained-only MR target
+        if: ${{ needs.successor_retention.outputs.normal_retained == 'true' }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify and download prior exact normal artifact without app build
+        if: ${{ needs.successor_retention.outputs.normal_retained == 'true' }}
+        env:
+          GE_NORMAL_RETAINED: ${{ needs.successor_retention.outputs.normal_retained }}
+          GE_RETAINED_CURRENT_HEAD: ${{ needs.successor_retention.outputs.head }}
+          GE_RETAINED_CURRENT_TREE: ${{ needs.successor_retention.outputs.sourceTree }}
+          GE_RETAINED_CURRENT_SOURCE: ${{ needs.successor_retention.outputs.sourceSha }}
+          GE_RETAINED_CURRENT_BASE: ${{ needs.successor_retention.outputs.base }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 -B scripts/e2e-pr380-retained-native-download.test.py
+          python3 -B scripts/e2e-current-native-normal-retained.test.py
+          python3 -B scripts/e2e-pr380-retained-native-download.py
+      - name: Setup exact prior pnpm tool (no product install)
+        if: ${{ needs.successor_retention.outputs.normal_retained == 'true' }}
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+        with:
+          version: 11.18.0
+          run_install: false
+      - name: Setup exact prior Node runtime (no product cache)
+        if: ${{ needs.successor_retention.outputs.normal_retained == 'true' }}
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 24.22.3
+      - name: Setup exact prior Rust metadata toolchain (no compilation)
+        if: ${{ needs.successor_retention.outputs.normal_retained == 'true' }}
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1
+        with:
+          toolchain: 1.101.0
+      - name: Exact bounded prerequisite runtime setup, never app or driver install
+        if: ${{ needs.successor_retention.outputs.normal_retained == 'true' }}
+        env:
+          GE_NORMAL_RETAINED: ${{ needs.successor_retention.outputs.normal_retained }}
+          GE_RETAINED_CURRENT_HEAD: ${{ needs.successor_retention.outputs.head }}
+          GE_RETAINED_CURRENT_TREE: ${{ needs.successor_retention.outputs.sourceTree }}
+          GE_RETAINED_CURRENT_SOURCE: ${{ needs.successor_retention.outputs.sourceSha }}
+          GE_RETAINED_CURRENT_BASE: ${{ needs.successor_retention.outputs.base }}
+        run: |
+          set -euo pipefail
+          echo '685c6838b44cfbdfe0bcc67aa0622350d0056e20a753c66b600302dd115c5a13  scripts/e2e-current-native-normal-runtime-setup.py' | sha256sum -c
+          echo 'f954efccb2109ddce34a8f74fbfe2be08e027e20d677017743e2051a49414906  scripts/e2e-current-native-normal-runtime-setup.test.py' | sha256sum -c
+          echo 'b4454d8ed901b6a3da413fd32f9ea2cc780cc497d94851a2a1ccfc8cbd12a98c  test/e2e/current-native-normal-runtime-dpkg-roster.txt' | sha256sum -c
+          python3 -B scripts/e2e-current-native-normal-runtime-setup.test.py
+          python3 -B - <<'PY_RUNTIME'
+          import importlib.util,json,os,pathlib
+          root=pathlib.Path(os.environ["GITHUB_WORKSPACE"]).resolve(strict=True)
+          def module(name,rel):
+              p=root/rel;spec=importlib.util.spec_from_file_location(name,p);m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m);return m
+          dl=module("download","scripts/e2e-pr380-retained-native-download.py");dl.scope(os.environ,download=False)
+          g=module("shared","scripts/e2e-pr380-successor-retention.py")
+          dl.current(g.check_source(json.loads(pathlib.Path(os.environ["GITHUB_EVENT_PATH"]).read_bytes()),os.environ),os.environ)
+          m=module("runtime","scripts/e2e-current-native-normal-runtime-setup.py")
+          print(json.dumps(m.prepare_runtime(root),sort_keys=True))
+          PY_RUNTIME
+      - name: Actual retained normal Native product MR affirmative close then reopen (no compile)
+        if: ${{ needs.successor_retention.outputs.normal_retained == 'true' }}
+        id: retained_mr_target
+        env:
+          GE_NORMAL_RETAINED: ${{ needs.successor_retention.outputs.normal_retained }}
+          GE_RETAINED_CURRENT_HEAD: ${{ needs.successor_retention.outputs.head }}
+          GE_RETAINED_CURRENT_TREE: ${{ needs.successor_retention.outputs.sourceTree }}
+          GE_RETAINED_CURRENT_SOURCE: ${{ needs.successor_retention.outputs.sourceSha }}
+          GE_RETAINED_CURRENT_BASE: ${{ needs.successor_retention.outputs.base }}
+          GE_CURRENT_PRODUCT_MANIFEST_SHA256: baed3480d38ada39c3a687de653a543e6181e9fdbbe0ac5272da4d3b32b1f0dd
+          GE_CURRENT_PRODUCT_ARTIFACT_ID: '18191057934'
+          GE_CURRENT_PRODUCT_ARTIFACT_DIGEST: 69f1fadca561780cab1ab5e73a96c97dc61b98c7eec86af71aa71abbcecba9fb
+          GE_FIXTURE_SOURCE_SHA: 3e1b8ca6b153a9c60a101abd97b770dcb3fa49dd
+          GE_FIXTURE_SOURCE_TREE: d88f5337e75e0a0966228a775cf01439cdbe1a28
+          GE_NATIVE_SCENARIO: forge-gui-mr-detach
+          GE_CURRENT_NATIVE_RETURN_MODE: close
+          GE_CURRENT_FORWARD_ROW: mr-close
+        run: |
+          set -euo pipefail
+          umask 077
+          test -z "${GH_TOKEN:-}${GITHUB_TOKEN:-}${GLAB_TOKEN:-}${GITLAB_TOKEN:-}"
+          export GE_FIXTURE_WORKSPACE="$RUNNER_TEMP/ge-mr-v4-fixture-source"
+          mkdir "$GE_FIXTURE_WORKSPACE"
+          git -C "$GE_FIXTURE_WORKSPACE" init
+          git -C "$GE_FIXTURE_WORKSPACE" fetch --no-tags --depth=1 https://github.com/flowforever/GitEverything.git "$GE_FIXTURE_SOURCE_SHA"
+          git -C "$GE_FIXTURE_WORKSPACE" checkout --detach FETCH_HEAD
+          test "$(git -C "$GE_FIXTURE_WORKSPACE" rev-parse HEAD)" = "$GE_FIXTURE_SOURCE_SHA"
+          test "$(git -C "$GE_FIXTURE_WORKSPACE" rev-parse HEAD^{tree})" = "$GE_FIXTURE_SOURCE_TREE"
+          test "$(git -C "$GE_FIXTURE_WORKSPACE" cat-file commit HEAD | sed -n 's/^parent //p')" = ff03cef1f067ad42d40ba7b37202b5700cd40560
+          cd "$GE_FIXTURE_WORKSPACE"
+          python3 -B scripts/current-native-forward-namespace.test.py
+          node --test scripts/e2e-source-identity.test.mjs
+          python3 -B scripts/e2e-current-native-forward-source.py
+          mkdir "$RUNNER_TEMP/ge-forge-cli-archives"
+          curl --disable --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --max-time 180 --max-filesize 14534768 -o "$RUNNER_TEMP/ge-forge-cli-archives/gh_2.94.0_linux_amd64.deb" 'https://github.com/cli/cli/releases/download/v2.94.0/gh_2.94.0_linux_amd64.deb'
+          curl --disable --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --max-time 180 --max-filesize 18089300 -o "$RUNNER_TEMP/ge-forge-cli-archives/glab_1.105.0_linux_amd64.deb" 'https://gitlab.com/api/v4/projects/gitlab-org%2Fcli/packages/generic/glab/1%2E105%2E0/glab_1.105.0_linux_amd64%2Edeb'
+          python3 -B scripts/e2e-native-forge-provision.py
+          bash scripts/e2e-current-native-forward.sh
+      - name: Require actual exact MR close/reopen complete native proof then mark target verified
+        if: ${{ needs.successor_retention.outputs.normal_retained == 'true' && steps.retained_mr_target.outcome == 'success' }}
+        id: verify_retained_target
+        env:
+          GE_NORMAL_RETAINED: ${{ needs.successor_retention.outputs.normal_retained }}
+          GE_RETAINED_CURRENT_HEAD: ${{ needs.successor_retention.outputs.head }}
+          GE_RETAINED_CURRENT_TREE: ${{ needs.successor_retention.outputs.sourceTree }}
+          GE_RETAINED_CURRENT_SOURCE: ${{ needs.successor_retention.outputs.sourceSha }}
+          GE_RETAINED_CURRENT_BASE: ${{ needs.successor_retention.outputs.base }}
+        run: python3 -B scripts/e2e-pr380-retained-native-download.py verify-target
+      - name: Upload independent retained-only MR target evidence
+        if: ${{ always() && needs.successor_retention.outputs.normal_retained == 'true' && (steps.retained_mr_target.outcome == 'success' || steps.retained_mr_target.outcome == 'failure' || steps.retained_mr_target.outcome == 'cancelled') }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: e2e-current-linux-native-mr-close-retained-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ge-native-mr-v4-evidence
           if-no-files-found: error
           retention-days: 14
   native-windows:
@@ -1245,6 +1379,31 @@ jobs:
           path: ${{ env.GE_E2E_OUTPUT_DIR }}
           if-no-files-found: error
           retention-days: 14
+  retained-mr-readiness:
+    needs: [proof_scope, successor_retention, native-linux]
+    if: ${{ always() && github.event_name == 'pull_request' && github.event.pull_request.number == 380 && github.head_ref == 'fix/mr-close-reopen-selection-retention' && github.event.pull_request.head.sha != '2eaabcea9a5b0858d8efe780b51f58125843c559' }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - name: Require all authenticated prior evidence plus the actual retained target
+        env:
+          SCOPE_RESULT: ${{ needs.proof_scope.result }}
+          RETENTION_RESULT: ${{ needs.successor_retention.result }}
+          TARGET_RESULT: ${{ needs.native-linux.result }}
+          MR_CLOSE_VERIFIED: ${{ needs.native-linux.outputs.mr_close_verified }}
+          RETAINED: ${{ needs.successor_retention.outputs.normal_retained }}
+          PACKAGE_LINUX: ${{ needs.successor_retention.outputs.packaged_linux }}
+          PACKAGE_WINDOWS: ${{ needs.successor_retention.outputs.packaged_windows }}
+          PACKAGE_MACOS: ${{ needs.successor_retention.outputs.packaged_macos }}
+          NATIVE_WINDOWS: ${{ needs.successor_retention.outputs.native_windows }}
+          NATIVE_MACOS: ${{ needs.successor_retention.outputs.native_macos }}
+          CONTRACT: ${{ needs.successor_retention.outputs.contract }}
+          RENDERER: ${{ needs.successor_retention.outputs.renderer }}
+        run: |
+          set -eu
+          for status in "$SCOPE_RESULT" "$RETENTION_RESULT" "$TARGET_RESULT"; do test "$status" = success; done
+          for result in "$MR_CLOSE_VERIFIED" "$RETAINED" "$PACKAGE_LINUX" "$PACKAGE_WINDOWS" "$PACKAGE_MACOS" "$NATIVE_WINDOWS" "$NATIVE_MACOS" "$CONTRACT" "$RENDERER"; do test "$result" = true; done
   baseline-readiness:
     needs: [renderer, contract, native-linux, native-windows, native-macos, packaged-linux, packaged-windows, packaged-macos]
     if: always() && github.event_name != 'pull_request'

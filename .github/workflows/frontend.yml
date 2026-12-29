@@ -75,8 +75,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          echo '37e010d5dcb41c20a1ed2819effdf07be1036090d876544e0d7b3b18f3e8b4a7  scripts/e2e-pr380-frontend-retention.py' | sha256sum -c
-          echo 'fdab044582df019890e234bc6911ce1fcafed356dff6b5e3ab46f30d55cee305  scripts/e2e-pr380-successor-retention.py' | sha256sum -c
+          echo '1ae1bc675263b4cad7ba19b5c5d6b6ce0b269d9249194f68fb4d12c90551f334  scripts/e2e-pr380-frontend-retention.py' | sha256sum -c
+          echo '7b7c4d334f17c93fa5a5597096420cfaba0ce788d5533cbbedc44e079afd372b  scripts/e2e-pr380-successor-retention.py' | sha256sum -c
           python3 -B scripts/e2e-pr380-frontend-retention.test.py
           python3 -B scripts/e2e-pr380-frontend-retention.py
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -166,7 +166,7 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$PROOF_SHA" =~ ^[a-f0-9]{64}$ ]]
-          printf '%s\n' '{"retained":true,"freshExecution":false,"priorRun":52584621587,"priorChecksJob":162710416438,"priorBuildJob":162711574829,"defaultPreferencesComplete":true,"biomeComplete":true,"enforcedNodeTests":477,"quietHelperTests":4}'
+          printf '%s\n' '{"retained":true,"freshExecution":false,"priorRun":52630338809,"priorChecksJob":162867001948,"priorBuildJob":162867167058,"defaultPreferencesComplete":true,"biomeComplete":true,"enforcedNodeTests":477,"quietHelperTests":4}'
           printf 'Exact verified retention receipt SHA256: %s\n' "$PROOF_SHA"
 
       - name: Retain synthetic visual checks
@@ -256,8 +256,8 @@ jobs:
           set -euo pipefail
           [[ "$PROOF_SHA" =~ ^[a-f0-9]{64}$ ]]
           case "$SHARD" in
-            1) printf '%s\n' '{"retained":true,"freshExecution":false,"priorRetainedJob":162710416485,"priorJob":162661613992,"files":169,"tests":2938}' ;;
-            2) printf '%s\n' '{"retained":true,"freshExecution":false,"priorRetainedJob":162710416727,"priorJob":162661613964,"files":169,"tests":2834}' ;;
+            1) printf '%s\n' '{"retained":true,"freshExecution":false,"priorRetainedJob":162867001904,"priorJob":162661613992,"files":169,"tests":2938}' ;;
+            2) printf '%s\n' '{"retained":true,"freshExecution":false,"priorRetainedJob":162867001903,"priorJob":162661613964,"files":169,"tests":2834}' ;;
             *) exit 1 ;;
           esac
           printf 'Exact verified retention receipt SHA256: %s\n' "$PROOF_SHA"

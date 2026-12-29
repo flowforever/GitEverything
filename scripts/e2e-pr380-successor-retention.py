@@ -50,7 +50,7 @@ def exact_checkout(event, env, old_source, old_head, current, current_head):
             "wrong immutable prior source")
     require(OID.fullmatch(current_head["sha"]) and OID.fullmatch(current_head["tree"]) and
             OID.fullmatch(current["sha"]) and p["head"]["sha"]==current_head["sha"] and
-            current_head["sha"]!=OLD_HEAD and current_head["parents"]==[V3_HEAD] and
+            current_head["sha"]!=OLD_HEAD and current_head["parents"]==[V4_HEAD] and
             current["parents"]==[BASE,current_head["sha"]] and current["tree"]==current_head["tree"] and
             current["sha"]==env.get("GITHUB_SHA"),"wrong exact one-child checkout")
 
@@ -166,7 +166,7 @@ def commit(ref):
 def ensure_old_synthetic():
     # The PR merge ref can move. Recover only these two immutable tested
     # object IDs from the canonical public repository if missing locally.
-    expected=((OLD_SOURCE,OLD_TREE,OLD_HEAD),(V3_SOURCE,V3_TREE,V3_HEAD))
+    expected=((OLD_SOURCE,OLD_TREE,OLD_HEAD),(V3_SOURCE,V3_TREE,V3_HEAD),(V4_SOURCE,V4_TREE,V4_HEAD))
     for source,tree_id,head in expected:
         try:git("cat-file","-e",source+"^{commit}")
         except subprocess.CalledProcessError:
@@ -225,35 +225,47 @@ def repair_daily(raw):
     return b"".join(out)
 # Will be sealed after the independently reviewed frontend receipt-only delta.
 V4_CONTROL_DELTA={WORKFLOW,PRODUCER,SCRIPT,TEST,FRONTEND,FRONT_GUARD,FRONT_TEST}
+# V5 changes only the exact independent target and proof controls. No native producer.
+NORMAL_RETAINED="scripts/e2e-current-native-normal-retained.py"
+NORMAL_RETAINED_TEST="scripts/e2e-current-native-normal-retained.test.py"
+DOWNLOAD="scripts/e2e-pr380-retained-native-download.py"
+DOWNLOAD_TEST="scripts/e2e-pr380-retained-native-download.test.py"
+RUNTIME_SETUP="scripts/e2e-current-native-normal-runtime-setup.py"
+RUNTIME_SETUP_TEST="scripts/e2e-current-native-normal-runtime-setup.test.py"
+RUNTIME_ROSTER="test/e2e/current-native-normal-runtime-dpkg-roster.txt"
+V5_NEW={NORMAL_RETAINED,NORMAL_RETAINED_TEST,DOWNLOAD,DOWNLOAD_TEST,RUNTIME_SETUP,RUNTIME_SETUP_TEST,RUNTIME_ROSTER}
+V5_CONTROL_DELTA={WORKFLOW,SCRIPT,TEST,FRONTEND,FRONT_GUARD,FRONT_TEST}|V5_NEW
+V5_PINS={
+ TEST:"6cab4dae1760af7ea54b8bfc28f90280992f0f4da9174153675f09df1d7b559c",FRONT_TEST:"ca07bfb7a3f938f67a4301a6fbb43c88d7499eca85a73d8e3ca220015ecf818b",
+ NORMAL_RETAINED:"66df61daed492009a14f5421894f03261bec1bb84e87124b862230c4f0fd4ebe",
+ NORMAL_RETAINED_TEST:"3672050aaf8e5ed4e79f3294fdfec757c468146efa7846440a06e86775a819a8",
+ DOWNLOAD:"3ceef2c3309822c49d3e14599fb612800f46a48f7d0bc577a48946407949e2e5",DOWNLOAD_TEST:"70cae7e74d1663bb4c519c3cfea8d2b32035edd90417ac26d3b7f08460d7f630",
+ RUNTIME_SETUP:"685c6838b44cfbdfe0bcc67aa0622350d0056e20a753c66b600302dd115c5a13",RUNTIME_SETUP_TEST:"f954efccb2109ddce34a8f74fbfe2be08e027e20d677017743e2051a49414906",RUNTIME_ROSTER:"b4454d8ed901b6a3da413fd32f9ea2cc780cc497d94851a2a1ccfc8cbd12a98c"}
+V5_FRONT_NORMALIZED="e7d7ad5754ab4b6e097d38e677e7d394259120b32be55fe788c7f86cff64d0af"
+V5_FRONT_GUARD_NORMALIZED="ce7fba79d8f726e769d9a4c945fa412c844e7ce9d6d84a48713c1784b1bbf048"
+V5_DAILY_NORMALIZED="ff23538b8dd408b50b0fdf420e7ea2326d228d3e9bbae381c02d594c8d122c49"
 def check_source(event,env):
     ensure_old_synthetic()
     old=commit(OLD_HEAD); tested=commit(OLD_SOURCE)
     h=event["pull_request"]["head"]["sha"]; current=env["GITHUB_SHA"]
     exact_checkout(event,env,tested,old,commit(current),commit(h))
     require(git("rev-parse","HEAD").decode().strip()==current,"wrong actual checked-out source")
-    require(commit(V3_HEAD)=={"sha":V3_HEAD,"tree":V3_TREE,"parents":[OLD_HEAD]},"wrong exact former invalid workflow source")
-    before=tree(OLD_HEAD);after=tree(h);prior=tree(V3_HEAD)
-    require(tree(V3_SOURCE)==prior,"prior V3 tested tree differs")
-    require({n for n in before.keys()|prior.keys() if before.get(n)!=prior.get(n)}==PATHS,"wrong exact prior thirteen-path source")
-    require({n for n in prior.keys()|after.keys() if prior.get(n)!=after.get(n)}==V4_CONTROL_DELTA,"wrong exact private V4 mechanical/receipt delta")
-    require(prior[WORKFLOW]==("100644",V3_DAILY_BLOB),"wrong original invalid daily bytes")
-    require(tree(OLD_SOURCE)==before and tree(current)==after,"wrong exact tested trees")
+    require(commit(V3_HEAD)=={"sha":V3_HEAD,"tree":V3_TREE,"parents":[OLD_HEAD]} and commit(V4_HEAD)=={"sha":V4_HEAD,"tree":V4_TREE,"parents":[V3_HEAD]},"wrong exact prior source lineage")
+    before=tree(OLD_HEAD);after=tree(h);v3=tree(V3_HEAD);v4=tree(V4_HEAD)
+    require(tree(V3_SOURCE)==v3 and tree(V4_SOURCE)==v4 and tree(OLD_SOURCE)==before and tree(current)==after,"wrong exact tested trees")
+    require({n for n in before.keys()|v3.keys() if before.get(n)!=v3.get(n)}==PATHS and {n for n in v3.keys()|v4.keys() if v3.get(n)!=v4.get(n)}==V4_CONTROL_DELTA,"wrong exact prior source rosters")
+    require({n for n in v4.keys()|after.keys() if v4.get(n)!=after.get(n)}==V5_CONTROL_DELTA,"wrong exact V5 direct target-only control delta")
     changed={n for n in before.keys()|after.keys() if before.get(n)!=after.get(n)}
-    require(changed==PATHS and len(PATHS)==13,"wrong exact successor roster")
-    require(not git("status","--porcelain","--untracked-files=all").strip(),"dirty/untracked successor source")
-    for name in PATHS:
+    require(changed==PATHS|V5_NEW and len(changed)==20,"wrong exact cumulative successor roster")
+    require(not git("status","--porcelain","--untracked-files=all").strip() and not git("status","--porcelain","--ignored","--untracked-files=normal").strip(),"dirty/untracked/ignored successor source")
+    for name in changed:
         require(after[name][0]=="100644" and (ROOT/name).resolve(strict=True)==ROOT/name and blob(h,name)==(ROOT/name).read_bytes(),"wrong actual successor control path")
-    for n,(a,b) in QUIET.items():
-        require(before.get(n)==(("100644",a) if a else None) and after[n]==("100644",b),"wrong exact reviewed browser fixture")
-    for n,d in PINS.items():require(sha_path(ROOT/n)==d,"wrong exact control digest")
+    for n,d in V5_PINS.items():require(re.fullmatch(r"[0-9a-f]{64}",d) is not None and sha_path(ROOT/n)==d,"wrong exact V5 control digest")
     own=sha_path(ROOT/SCRIPT).encode();front=sha_path(ROOT/FRONT_GUARD).encode();prod=sha_path(ROOT/PRODUCER).encode()
-    require(normalized((ROOT/FRONT_GUARD).read_bytes(),[(own,b"__SHARED_GUARD_SHA__")])==FRONT_GUARD_NORMALIZED,"wrong exact frontend control")
-    require(normalized((ROOT/FRONTEND).read_bytes(),[(front,b"__GUARD_SHA__"),(own,b"__SHARED_GUARD_SHA__")])==FRONT_NORMALIZED,"wrong exact frontend workflow")
-    require(normalized((ROOT/WORKFLOW).read_bytes(),[(own,b"__PR380_GUARD_SHA__"),(prod,b"__HELPER_SHA__")])==DAILY_NORMALIZED,"wrong exact daily workflow")
-    require(normalized(repair_daily(blob(V3_HEAD,WORKFLOW)),[(V3_SHARED_SHA.encode(),b"__PR380_GUARD_SHA__"),(V3_PRODUCER_SHA.encode(),b"__HELPER_SHA__")])==DAILY_NORMALIZED,"daily changes exceed exact wrapper/permission repair")
-    raw=(ROOT/PRODUCER).read_bytes()
-    match=re.findall(rb'WORKFLOW_NORMALIZED_SHA="([0-9a-f]{64})"',raw)
-    require(len(match)==1 and normalized(raw,[(match[0],b"__WORKFLOW_NORMALIZED_SHA__")])==PRODUCER_NORMALIZED,"wrong exact producer helper")
+    require(normalized((ROOT/FRONT_GUARD).read_bytes(),[(own,b"__SHARED_GUARD_SHA__")])==V5_FRONT_GUARD_NORMALIZED,"wrong exact frontend control")
+    require(normalized((ROOT/FRONTEND).read_bytes(),[(front,b"__GUARD_SHA__"),(own,b"__SHARED_GUARD_SHA__")])==V5_FRONT_NORMALIZED,"wrong exact frontend workflow")
+    require(normalized((ROOT/WORKFLOW).read_bytes(),[(own,b"__PR380_GUARD_SHA__")])==V5_DAILY_NORMALIZED,"wrong exact daily workflow")
+    # All unchanged original product, normalized predecessor controls and producer bytes are pinned by the V4 raw tree.
     return {"head":h,"source":current,"tree":commit(h)["tree"],"exactChangedPaths":sorted(changed)}
 # Exact upload log checks use original authenticated API GET only.
 spec=importlib.util.spec_from_file_location("api",ROOT/"scripts/e2e-historical-proof-primitives.py");api=importlib.util.module_from_spec(spec);spec.loader.exec_module(api)
@@ -376,24 +388,131 @@ def verify_v3_terminal(get,prior_daily):
         require(r["id"]==run and r["head_sha"]==V3_HEAD and r["head_branch"]==BRANCH and r["repository"]["id"]==r["head_repository"]["id"]==REPO_ID and r["event"]=="pull_request" and r["run_attempt"]==1 and r["path"].split("@")[0]==path and r["status"]=="completed" and r["conclusion"]=="success","wrong previous exact terminal workflow")
     rows=json.loads(prior_daily())
     require(rows["total_count"]==0 and rows["workflow_runs"]==[],"prior V3 daily exists or could not be proven absent")
+
+# Exact terminal V4 source: one necessary Linux no-bundle producer succeeded.
+# Its sole failure was the MR target harness before native launch. Never build again.
+V4_HEAD="e532c429af8a1e6adc6c31216496d31a6fec4046"
+V4_SOURCE="9ca5fabdc1c7eccdfd8dbb3d8ca317980371f4ab"
+V4_TREE="849e465a610ec48d012249b3393ef8ae3f9ee1bb"
+V4_RUN=52630338797
+V4_NATIVE_JOB=162867143116
+V4_CONTEXT={"run":V4_RUN,"attempt":1,"head":V4_HEAD,"source":V4_SOURCE}
+V4_RUNS={
+ 52630338809:(".github/workflows/frontend.yml","success"),
+ 52630339004:(".github/workflows/e2e-catalog.yml","success"),
+ 52630338780:(".github/workflows/changelog.yml","success"),
+ 52630338777:(".github/workflows/e2e-schedule-audit.yml","success"),
+ 52630338924:(".github/workflows/quality.yml","success"),
+ V4_RUN:(WORKFLOW,"failure")}
+V4_JOBS={
+ 162866771734:("successor_retention","success"),162866775913:("proof_scope","success"),
+ 162866773225:("renderer","skipped"),162866777684:("contract","skipped"),
+ V4_NATIVE_JOB:("native-linux","failure"),162867145660:("packaged-windows","skipped"),
+ 162867146142:("packaged-macos","skipped"),162867146160:("native-macos","skipped"),
+ 162867146500:("native-windows","skipped"),162867146649:("packaged-linux","skipped"),
+ 162873570270:("baseline-readiness","skipped")}
+NORMAL_PIN=(18191057934,31398730,"69f1fadca561780cab1ab5e73a96c97dc61b98c7eec86af71aa71abbcecba9fb",4)
+NORMAL_NAME="e2e-current-linux-native-product-retained-52630338797-attempt-1"
+ORDINARY_PIN=(18191319434,1401989,"90b68ced5a1a6f172342792d75c1e7f90a1d4a5890aee557fe9df261fedc84e5",43)
+ORDINARY_NAME="e2e-native-linux-52630338797-attempt-1"
+TARGET_PIN=(18192810062,886,"abb0eed1e55aabe022e8e8ceccca448c40afeff8fec7fadb7ed918d0894c2d6b",1)
+TARGET_NAME="e2e-current-linux-native-mr-close-52630338797-attempt-1"
+AUDIT_PIN=(18192301610,1043,"30f7f7b0b26c1fdfe907bc2b7e1f70f5bf7b43d2855e1fca7245a400a1eb09de",2)
+AUDIT_NAME="e2e-current-linux-native-generated-audit-52630338797-attempt-1"
+NORMAL_MANIFEST_SHA="baed3480d38ada39c3a687de653a543e6181e9fdbbe0ac5272da4d3b32b1f0dd"
+NORMAL_LOG_SHA="3f8ad86463f59d67cba8ed4cc6f310fdb5d12f6370cc5bff5758ec3c70f38d5a"
+NORMAL_SOURCE={"attempt":1,"base":BASE,"prHead":V4_HEAD,"prNumber":380,
+ "productFixTree":"46b3c3ebb5f1fdb95e622a9094381d381559bffe","repository":REPO,
+ "run":V4_RUN,"sourceSha":V4_SOURCE,"sourceTree":V4_TREE}
+NORMAL_UPLOAD={"artifactDigest":NORMAL_PIN[2],"artifactId":NORMAL_PIN[0],"artifactName":NORMAL_NAME,
+ "manifestSha256":NORMAL_MANIFEST_SHA,"source":NORMAL_SOURCE}
+NORMAL_RECEIPT={k:v for k,v in NORMAL_UPLOAD.items() if k!="artifactName"}|{"producerJobId":V4_NATIVE_JOB,"producerRunId":V4_RUN,"producerLogSha256":NORMAL_LOG_SHA}
+def v4_roster(jobs):
+    require(len(jobs)==len(V4_JOBS) and {j["id"] for j in jobs}==set(V4_JOBS),"wrong exact V4 terminal job roster")
+    for j in jobs:
+        require((j["name"],j["conclusion"])==V4_JOBS[j["id"]] and j["status"]=="completed" and j["run_id"]==V4_RUN and j["run_attempt"]==1,"wrong V4 exact job/context")
+        if j["conclusion"]=="skipped":require(not j["steps"],"unexpected formerly skipped job")
+        else:api.validate_job(j,j["name"],V4_CONTEXT,success=j["conclusion"]=="success")
+def v4_runs(get):
+    for run,(path,result) in V4_RUNS.items():
+        r=json.loads(get("actions/runs/"+str(run)))
+        require((r["id"],r["run_attempt"],r["head_sha"],r["head_branch"],r["event"],r["path"].split("@")[0],r["status"],r["conclusion"])==
+            (run,1,V4_HEAD,BRANCH,"pull_request",path,"completed",result) and r["repository"]["id"]==r["head_repository"]["id"]==REPO_ID,"wrong exact V4 terminal run")
+def v4_step(j,name,result):
+    s=api.exact_one(j["steps"],name,"actual V4 step")
+    require(s["status"]=="completed" and s["conclusion"]==result,"wrong V4 step failure boundary")
+def check_v4_native_log(raw):
+    # GitHub connector can normalize CRLF; use exact canonical LF digest.
+    log=raw.replace(b"\r\n",b"\n")
+    require(len(log)==447875 and sha(log)==NORMAL_LOG_SHA,"wrong exact original normal producer/upload/consumer log")
+    checkout_log(log,V4_SOURCE)
+    rows=log.decode("utf-8","strict").splitlines()
+    plain=[re.sub(r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d+Z ","",r) for r in rows]
+    require(plain.count("manifest_sha256="+NORMAL_MANIFEST_SHA)==1,"wrong exact manifest production")
+    binds=[json.loads(x) for x in plain if x.startswith('{"artifactDigest": ')]
+    require(binds==[NORMAL_UPLOAD],"wrong exact prior bind receipt")
+    require(plain.count("AttributeError: 'list' object has no attribute 'path_entry'")==1,"wrong exact prior target prelaunch failure")
+    return log
+def check_v4_artifact(get,artifacts,log,pin,name):
+    aid,size,digest,_=pin;info={"artifactId":aid,"metadataSize":size,"sha256":digest,"name":name}
+    a=api.exact_one(artifacts,name,"V4 exact artifact");b=json.loads(get(f"actions/artifacts/{aid}"))
+    require(api.validate_artifact(a,name,V4_CONTEXT)==api.validate_artifact(b,name,V4_CONTEXT)==info and a["workflow_run"]["head_repository_id"]==b["workflow_run"]["head_repository_id"]==REPO_ID,"wrong exact V4 artifact metadata")
+    upload(log,name,aid,size,digest)
+def verify_v4_normal_custody(get,logs):
+    """Only metadata and exact actual upload/producer/source binding; no normal ZIP download."""
+    v4_runs(get)
+    jobs=api.listed(get,f"actions/runs/{V4_RUN}/attempts/1/jobs","jobs")
+    v4_roster(jobs)
+    j=api.exact_one(jobs,"native-linux","V4 native job")
+    require(j["id"]==V4_NATIVE_JOB and j["conclusion"]=="failure","wrong exact V4 native job")
+    for name in ("Build once exact current Native product fix and seal app plus existing driver",
+      "Upload bounded current Native generated-path diagnostic","Upload exact Native app and driver BEFORE any consumer",
+      "Bind actual early upload outputs to same-host sealed manifest","Actual Tauri GUI plus native folder picker from exact same retained producer",
+      "Upload separate current MR-close native evidence","Run actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9"):
+        v4_step(j,name,"success")
+    for name in ("Upload inert exact generated-parent-collapse quarantine (never consumer)","Actual Tauri GUI + native folder picker and isolated Git index"):
+        v4_step(j,name,"skipped")
+    v4_step(j,"Actual current MR affirmative close then reopen from same sealed Native producer","failure")
+    log=check_v4_native_log(logs(f"actions/jobs/{V4_NATIVE_JOB}/logs"))
+    artifacts=api.listed(get,f"actions/runs/{V4_RUN}/artifacts","artifacts")
+    rows=((NORMAL_PIN,NORMAL_NAME),(ORDINARY_PIN,ORDINARY_NAME),(TARGET_PIN,TARGET_NAME),(AUDIT_PIN,AUDIT_NAME))
+    require(len(artifacts)==4 and {a["id"] for a in artifacts}=={pin[0] for pin,_ in rows},"wrong exact V4 artifact roster")
+    for pin,name in rows:check_v4_artifact(get,artifacts,log,pin,name)
+    return dict(NORMAL_RECEIPT)
+def verify_v4_native_boundary(get,logs):
+    receipt=verify_v4_normal_custody(get,logs)
+    with archive(get(f"actions/artifacts/{ORDINARY_PIN[0]}/zip"),ORDINARY_PIN) as z:
+        require({n for n in z.namelist() if n.endswith("case-evidence.json")}=={"native-case-evidence.json"},"wrong actual ordinary V4 report roster")
+        raw=z.read("native-case-evidence.json");r=json.loads(raw)
+        require(sha(raw)=="2376bffaa77d12669dc2bf4f37f9e76ddc9757752f0680f52b531aa50fd5b209" and r["sourceSha"]==V4_SOURCE and r["sourceTree"]==V4_TREE and r["outcome"]=="subchecks-passed" and len(r["checks"])==19 and all(x["result"]=="passed" for x in r["checks"]),"wrong actual V4 ordinary Native 19")
+    with archive(get(f"actions/artifacts/{TARGET_PIN[0]}/zip"),TARGET_PIN) as z:
+        require(z.namelist()==["current-forward-source-identity.json"],"unexpected actual V4 target launch/evidence roster")
+        raw=z.read("current-forward-source-identity.json");r=json.loads(raw)
+        require(sha(raw)=="793249a6b0e84ab549aed4d678368369ab9c9a27d7de2b5e3f9b74a22367e0c3" and r["nativeLaunch"] is False and r["sourceSha"]==V4_SOURCE and r["sourceTree"]==V4_TREE and r["producerSource"]==NORMAL_SOURCE and r["uploadReceipt"]==NORMAL_UPLOAD and r["row"]=="mr-close" and r["historicalAdmission"] is False,"target prelaunch receipt differs")
+    return {"slot":"native-linux","oldOrdinaryChecks":19,"ordinaryArtifact":ORDINARY_PIN[0],"targetPrelaunchArtifact":TARGET_PIN[0],
+            "targetNativeLaunch":False,"freshExecution":False,"freshBuild":False,"normalRetained":receipt}
+
 def main():
     import sys
     require(sys.argv[1:]==["regression"],"wrong gate mode")
     env=os.environ; event=json.loads(pathlib.Path(env["GITHUB_EVENT_PATH"]).read_bytes())
     require(env.get("GITHUB_JOB")=="successor_retention" and env.get("RUNNER_OS")=="Linux" and env.get("GITHUB_WORKFLOW_REF")==REPO+"/"+WORKFLOW+"@refs/pull/380/merge" and env.get("GITHUB_WORKFLOW_SHA") in (env.get("GITHUB_SHA"),event["pull_request"]["head"]["sha"]),"wrong exact retention job")
-    check_source(event,env)
+    src=check_source(event,env)
     verify_v3_terminal(api.metadata_get,v3_daily_get)
     require(set(ROWS)=={"linux","windows","macos"} and set(NATIVE)=={"windows","macos"},"unprovisioned exact Mac terminal pins; no rerun")
     jobs,artifacts=old_context(api.metadata_get);logs=api.read_upload_job_log
     verify_old_roster(jobs)
     expected_artifacts={a[0] for row in ROWS.values() for a in row[3:]}|{r[1][0] for r in NATIVE.values()}|{r[1][0] for r in CR.values()}
     require({a["id"] for a in artifacts}==expected_artifacts and len(artifacts)==len(expected_artifacts),"wrong exact old artifact roster")
-    receipts=[verify_failed_linux(jobs,artifacts,logs)]
+    # Original failed Linux boundary is preserved, but the V4 normal seal resolved it.
+    verify_failed_linux(jobs,artifacts,logs)
+    receipts=[verify_v4_native_boundary(api.metadata_get,logs)]
     for kind,rows in (("packaged",ROWS),("native",NATIVE)):
         for slot in rows:receipts.append(verify_slot(kind,slot,jobs,artifacts,api.metadata_get,logs))
     for name in CR:receipts.append(verify_cr(name,jobs,artifacts,api.metadata_get,logs))
     require(len(receipts)==8,"wrong complete retained roster")
     for r in receipts:print(json.dumps(r,sort_keys=True))
     with open(env["GITHUB_OUTPUT"],"a",encoding="utf-8") as f:
-        for name in ("packaged_linux","packaged_windows","packaged_macos","native_windows","native_macos","contract","renderer","native_linux_retry"):f.write(name+"=true\n")
+        for name in ("packaged_linux","packaged_windows","packaged_macos","native_windows","native_macos","contract","renderer","normal_retained"):f.write(name+"=true\n")
+        for key,value in (("head",src["head"]),("base",BASE),("sourceSha",src["source"]),("sourceTree",src["tree"])):f.write(key+"="+value+"\n")
 if __name__=="__main__":main()

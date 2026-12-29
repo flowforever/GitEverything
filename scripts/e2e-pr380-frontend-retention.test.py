@@ -57,4 +57,11 @@ class Checks(unittest.TestCase):
     def test_wrong_d2d_receipt_or_visual_is_red(self):
         for f in (m.v3_retention_archive,m.v3_visual_archive,m.v3_checks_log):
             with self.assertRaises(ValueError):f(b"not actual completed evidence")
+    def test_v5_preserves_exact_v4_required_aggregate(self):
+        self.assertEqual(m.V4_RUN,52630338809)
+        self.assertEqual(m.V4_AGGREGATE,162867167058)
+        self.assertEqual(m.V4_RECEIPT[0],18190468643)
+        self.assertEqual(len(m.V4_LOGS),5)
+        with self.assertRaises(ValueError):m.v4_retention_archive(b"not actual V4 receipt")
+        with self.assertRaises(ValueError):m.checked_v4_log(b"not exact V4 log",m.V4_GATE)
 if __name__=="__main__":unittest.main()

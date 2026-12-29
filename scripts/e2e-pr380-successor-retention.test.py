@@ -8,7 +8,7 @@ class Tests(unittest.TestCase):
   repo={"id":m.REPO_ID,"full_name":m.REPO,"owner":{"id":m.OWNER_ID}}
   e={"number":m.PR,"repository":repo,"pull_request":{"number":m.PR,"base":{"repo":repo,"ref":"master","sha":m.BASE},"head":{"repo":repo,"ref":m.BRANCH,"sha":h}}}
   env=dict(GITHUB_EVENT_NAME="pull_request",GITHUB_REPOSITORY=m.REPO,GITHUB_REPOSITORY_ID=str(m.REPO_ID),GITHUB_HEAD_REF=m.BRANCH,GITHUB_BASE_REF="master",GITHUB_REF="refs/pull/380/merge",GITHUB_RUN_ATTEMPT="1",GITHUB_ACTIONS="true",RUNNER_ENVIRONMENT="github-hosted",GITHUB_SHA=c)
-  return e,env,{"sha":m.OLD_SOURCE,"tree":m.OLD_TREE,"parents":[m.BASE,m.OLD_HEAD]},{"sha":m.OLD_HEAD,"tree":m.OLD_TREE,"parents":[m.BASE]},{"sha":c,"tree":t,"parents":[m.BASE,h]},{"sha":h,"tree":t,"parents":[m.V3_HEAD]}
+  return e,env,{"sha":m.OLD_SOURCE,"tree":m.OLD_TREE,"parents":[m.BASE,m.OLD_HEAD]},{"sha":m.OLD_HEAD,"tree":m.OLD_TREE,"parents":[m.BASE]},{"sha":c,"tree":t,"parents":[m.BASE,h]},{"sha":h,"tree":t,"parents":[m.V4_HEAD]}
  def test_exact_one_child(self):
   a=self.event();m.exact_checkout(*a)
   for i,key,bad in [(1,"GITHUB_REF","refs/pull/381/merge"),(1,"GITHUB_RUN_ATTEMPT","2"),(1,"GITHUB_EVENT_NAME","workflow_dispatch"),(2,"parents",[m.OLD_HEAD,m.BASE]),(4,"tree","4"*40),(5,"parents",[m.BASE])]:
@@ -66,7 +66,7 @@ class Tests(unittest.TestCase):
   for corrupted in (raw.replace(b"  renderer:",b"  other:"),raw.replace(b"      pull-requests: read }}\n",b""),raw+b"    if: !(foreign)\n"):
    with self.assertRaises(ValueError):m.repair_daily(corrupted)
  def test_both_exact_immutable_synthetic_objects(self):
-  actual={m.OLD_SOURCE:{"sha":m.OLD_SOURCE,"tree":m.OLD_TREE,"parents":[m.BASE,m.OLD_HEAD]},m.V3_SOURCE:{"sha":m.V3_SOURCE,"tree":m.V3_TREE,"parents":[m.BASE,m.V3_HEAD]}}
+  actual={m.OLD_SOURCE:{"sha":m.OLD_SOURCE,"tree":m.OLD_TREE,"parents":[m.BASE,m.OLD_HEAD]},m.V3_SOURCE:{"sha":m.V3_SOURCE,"tree":m.V3_TREE,"parents":[m.BASE,m.V3_HEAD]},m.V4_SOURCE:{"sha":m.V4_SOURCE,"tree":m.V4_TREE,"parents":[m.BASE,m.V4_HEAD]}}
   calls=[]
   def fake_git(*args):
    calls.append(args)
@@ -75,16 +75,36 @@ class Tests(unittest.TestCase):
    return b""
   with patch.object(m,"git",side_effect=fake_git),patch.object(m,"commit",side_effect=lambda ref:actual[ref]):
    m.ensure_old_synthetic()
-  self.assertEqual(calls,[("cat-file","-e",m.OLD_SOURCE+"^{commit}"),("cat-file","-e",m.V3_SOURCE+"^{commit}"),("fetch","--no-tags","--filter=blob:none","--depth=1","https://github.com/"+m.REPO+".git",m.V3_SOURCE)])
+  self.assertEqual(calls,[("cat-file","-e",m.OLD_SOURCE+"^{commit}"),("cat-file","-e",m.V3_SOURCE+"^{commit}"),("fetch","--no-tags","--filter=blob:none","--depth=1","https://github.com/"+m.REPO+".git",m.V3_SOURCE),("cat-file","-e",m.V4_SOURCE+"^{commit}")])
   for key,bad in (("tree","0"*40),("parents",[m.V3_HEAD,m.BASE])):
    wrong={**actual[m.V3_SOURCE],key:bad}
    with patch.object(m,"git",side_effect=fake_git),patch.object(m,"commit",side_effect=lambda ref:wrong if ref==m.V3_SOURCE else actual[ref]):
     with self.assertRaises(ValueError):m.ensure_old_synthetic()
  def test_no_missing_or_implicit_retry(self):
   w=(m.ROOT/m.WORKFLOW).read_text()
-  self.assertIn("needs.successor_retention.outputs.native_linux_retry == 'true'",w)
-  self.assertIn("Require all eight exact PR380 outputs",w)
-  self.assertIn("test \"$v\" = true",w)
-  self.assertIn("steps.current_native_product_ordinary.outcome == 'success'",w)
-  self.assertEqual(len(m.PATHS),13)
+  self.assertIn("needs.successor_retention.outputs.normal_retained == 'true'",w)
+  self.assertNotIn("needs.successor_retention.outputs.native_linux_retry == 'true'",w)
+  self.assertEqual(len(m.V5_CONTROL_DELTA),13)
+  self.assertEqual(len(m.PATHS|m.V5_NEW),20)
+ def test_exact_v4_terminal_roster(self):
+  jobs=[{"id":i,"name":n,"conclusion":s,"run_id":m.V4_RUN,"run_attempt":1,"status":"completed",
+   "started_at":"2026-12-29T22:00:00Z","completed_at":"2026-12-29T23:00:00Z",
+   "steps":None if s=="skipped" else [{}]} for i,(n,s) in m.V4_JOBS.items()]
+  m.v4_roster(jobs)
+  for alter in (jobs[:-1], [*jobs[:-1],{**jobs[-1],"conclusion":"success"}], [*jobs[:-1],{**jobs[-1],"run_attempt":2}]):
+   with self.assertRaises(ValueError):m.v4_roster(alter)
+ def test_v4_preservation_is_exact(self):
+  self.assertEqual(m.NORMAL_RECEIPT["source"]["sourceSha"],m.V4_SOURCE)
+  self.assertEqual(m.NORMAL_RECEIPT["artifactId"],18191057934)
+  self.assertEqual(m.NORMAL_RECEIPT["producerJobId"],162867143116)
+  self.assertNotEqual(m.NORMAL_PIN,m.TARGET_PIN)
+  with self.assertRaises(ValueError):m.check_v4_native_log(b"not exact actual prior log")
+ def test_v4_runs_exact(self):
+  def get(path):
+   i=int(path.rsplit("/",1)[-1]);p,c=m.V4_RUNS[i]
+   return json.dumps(dict(id=i,run_attempt=1,head_sha=m.V4_HEAD,head_branch=m.BRANCH,event="pull_request",path=p,status="completed",conclusion=c,repository={"id":m.REPO_ID},head_repository={"id":m.REPO_ID})).encode()
+  m.v4_runs(get)
+  def wrong(path):
+   r=json.loads(get(path));r["head_sha"]="0"*40;return json.dumps(r).encode()
+  with self.assertRaises(ValueError):m.v4_runs(wrong)
 if __name__=="__main__":unittest.main()
