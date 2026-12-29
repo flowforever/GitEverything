@@ -37,6 +37,21 @@ def validate_repo(p,bare=False):
     safe_dir(p)
     if not bare:safe_dir(p/".git");need(P(text(p,"rev-parse","--show-toplevel")).resolve()==p and P(text(p,"rev-parse","--absolute-git-dir")).resolve()==p/".git","wrong exact checkout")
     else:need(text(p,"rev-parse","--is-bare-repository")=="true" and P(text(p,"rev-parse","--absolute-git-dir")).resolve()==p,"wrong isolated bare remote")
+# Git's Darwin init/clone probes the filesystem and writes exactly one
+# core.precomposeunicode boolean. It only affects non-ASCII path normalization;
+# all fixture paths/file names are fixed ASCII. No other new key authorized.
+# https://github.com/git/git/blob/v2.49.0/compat/precompose_utf8.c
+CONFIG_NAME=re.compile(r"(core\.(repositoryformatversion|filemode|bare|logallrefupdates|autocrlf|symlinks|ignorecase|hookspath)|user\.(name|email)|commit\.gpgsign|remote\.origin\.(url|pushurl|fetch)|branch\.main\.(remote|merge)|push\.default)")
+last_config_diagnostic=None
+def config_roster(entries,precompose,platform):
+    global last_config_diagnostic
+    need(len(entries)<=64 and all(isinstance(k,str) and 0<len(k)<=256 for k in entries),"unbounded local config roster")
+    unrecognized=[k for k in entries if not CONFIG_NAME.fullmatch(k) and k!="core.precomposeunicode"]
+    n=entries.count("core.precomposeunicode")
+    status="absent" if n==0 and not precompose else precompose[0] if n==len(precompose)==1 and precompose[0] in ("true","false") else "invalid"
+    last_config_diagnostic={"knownKeyCount":len(entries)-len(unrecognized)-n,"unknownKeyCount":len(unrecognized),"precomposeUnicodeCount":n,"precomposeUnicodeClass":status,"duplicateKeyCount":len(entries)-len(set(entries)),"darwin":platform=="darwin","noAction":True,"baselineAdmission":False}
+    need(not unrecognized and len(entries)==len(set(entries)) and (status=="absent" or platform=="darwin" and status in ("true","false")),"unexpected local Git config")
+    return last_config_diagnostic
 def remote(p,bare):
     url=bare.as_uri()
     need(text(p,"remote")=="origin" and text(p,"remote","get-url","--all","origin")==url and text(p,"remote","get-url","--push","--all","origin")==url,"foreign fetch/push destination")
@@ -45,8 +60,15 @@ def remote(p,bare):
     # Refuse extra worktrees, alternates, hooks and credential/config includes.
     common=p/".git"
     need(not (common/"objects"/"info"/"alternates").exists() and not (common/"worktrees").exists(),"shared Git state")
-    entries=text(p,"config","--local","--list","--name-only").splitlines()
-    need(all(re.fullmatch(r"(core\.(repositoryformatversion|filemode|bare|logallrefupdates|autocrlf|symlinks|ignorecase|hookspath)|user\.(name|email)|commit\.gpgsign|remote\.origin\.(url|pushurl|fetch)|branch\.main\.(remote|merge)|push\.default)",k) for k in entries),"unexpected local Git config")
+    raw=git(p,"config","--local","--no-includes","--null","--list","--name-only")
+    need(0<len(raw)<=16384 and raw.endswith(b"\0"),"invalid local Git config name roster")
+    entries=raw[:-1].decode("utf8").split("\0")
+    precompose=[]
+    if "core.precomposeunicode" in entries:
+        values=git(p,"config","--local","--no-includes","--null","--get-all","core.precomposeunicode")
+        need(0<len(values)<=1024 and values.endswith(b"\0"),"invalid Darwin path config value roster")
+        precompose=values[:-1].decode("utf8").split("\0")
+    config_roster(entries,precompose,sys.platform)
     need(text(p,"config","--local","--get-all","core.hooksPath")==str(p.parent/"FixtureEmptyHooks"),"wrong hooks policy")
     safe_dir(p.parent/"FixtureEmptyHooks");need(not list((p.parent/"FixtureEmptyHooks").iterdir()),"fixture hooks not empty")
 def init_config(p,root):

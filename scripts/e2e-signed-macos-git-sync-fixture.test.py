@@ -19,6 +19,15 @@ class Tests(unittest.TestCase):
                 bad=copy.deepcopy(h);mutation(bad)
                 with self.assertRaises(ValueError):m.phase_verify("cancelled",h,bad)
             self.assertRaises(ValueError,m.verify_receipts,root)
+    def test_exact_darwin_init_default_only_and_categorical_unknown(self):
+        base=["core.filemode","remote.origin.url"]
+        self.assertEqual(m.config_roster(base,[],"linux")["precomposeUnicodeClass"],"absent")
+        for value in ("true","false"):
+            self.assertEqual(m.config_roster(base+["core.precomposeunicode"],[value],"darwin")["precomposeUnicodeClass"],value)
+        for entries,values,platform in ((base+["core.precomposeunicode"],["arbitrary"],"darwin"),(base+["core.precomposeunicode"],["true"],"linux"),(base+["core.precomposeunicode","core.precomposeunicode"],["true","false"],"darwin"),(base+["include.path"],[],"darwin"),(base+["credential.helper"],[],"darwin"),(base+["url.evil.insteadof"],[],"darwin"),(base+[base[0]],[],"darwin")):
+            with self.assertRaises(ValueError):m.config_roster(entries,values,platform)
+            self.assertNotIn("evil",repr(m.last_config_diagnostic))
+            self.assertNotIn("include.path",repr(m.last_config_diagnostic))
     def test_native_route_inert_and_no_mutation_retries(self):
         driver=(HERE/"e2e-packaged-macos-local-sync.py").read_text();swift=(HERE.parent/"test/e2e/packaged/signed-macos-normal-quit.swift").read_text()
         self.assertIn("refs/heads/test/e2e-signed-macos-core-matrix",driver)

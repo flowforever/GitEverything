@@ -12,6 +12,70 @@ prooflib=load("restartproof","e2e-signed-winmac-open-restart-proof.py")
 diagnostic=load("startupdiagnostic","e2e-packaged-macos-startup-diagnostic.py")
 macproof=load("macproof","e2e-signed-macos-core-kernel-proof.py")
 require=b.require
+def strict_business_ready(helper,env,init,app,identity,live,checked,out,phase,*,clock=time.monotonic,sleep=time.sleep,observe=b.observe,run=b.subprocess_run):
+    """Two consecutive exact native observations; never poll foreign/ambiguous owners."""
+    require(phase in ("index","sync","worktree","mr","agent"),"wrong exact business readiness scope")
+    start=clock();deadline=start+45
+    expected={"schemaVersion":1,"category":"owned-repositories-not-ready","foreignContentTraversed":False,"readOnly":True}
+    def window():
+        require(live()==identity,"exact primary kernel identity changed")
+        row=checked(observe(helper,env,"window",timeout=5),init)
+        require(row==init and live()==identity,"exact primary window changed before action")
+    def control(row):
+        checked(row,init);b.validate_window(row,app.pid,P(init["bundle"]),P(init["binary"]))
+        c=row["ready"];scan=macproof.traversal(c["axTraversal"])
+        require(row["kernelIdentity"]==identity and c["domId"]=="work-tab-repositories" and c["group"]=="Work documents" and c["enabled"] is True,"wrong native readiness")
+        box=c["bounds"];rect=scan["windowRect"]
+        require(macproof.geometry(box) and rect[0]<=box[0]<box[2]<=rect[2] and rect[1]<=box[1]<box[3]<=rect[3],"native readiness control outside owned window")
+        return (row["pid"],row["window"],row["kernelIdentity"],c["domId"],c["group"],c["role"],box,rect)
+    # Actual V3 diagnostic observed absent control at 0s and strict ready at
+    # 10s. Avoid repeatedly perturbing the startup AX handshake.
+    window();sleep(10);window()
+    prior=None;attempt=0
+    path=out/(phase+"-stable-readiness-attempts.jsonl")
+    with path.open("x",encoding="utf8") as log:
+        def emit(record):
+            log.write(json.dumps(record,sort_keys=True)+"\n");log.flush()
+        while clock()<deadline:
+            attempt+=1;require(attempt<=16,"bounded readiness attempts exceeded")
+            window()
+            probe=run([helper,"ready",str(init["window"])],env=env,timeout=min(10,max(1,deadline-clock())),check=False)
+            window()
+            require(clock()<=deadline,"exact read-only readiness deadline exceeded")
+            require(len(probe.stdout)<=65536 and len(probe.stderr)<=65536,"unbounded native readiness output")
+            def unique(items):
+                d={}
+                for k,v in items:require(k not in d,"duplicate native readiness field");d[k]=v
+                return d
+            try:row=json.loads(probe.stdout,object_pairs_hook=unique)
+            except (ValueError,UnicodeError):row=None
+            if probe.returncode!=0:
+                # No foreign owner, timeout, unknown stderr or ambiguous
+                # control may pass this exact source-bound retry predicate.
+                require(probe.returncode==1 and type(row) is dict and type(row.get("schemaVersion")) is int and row==expected,"native readiness failed outside exact owned-not-yet state")
+                prior=None;emit({"attempt":attempt,"kind":"owned-not-yet","kernelIdentity":identity,"window":init["window"],"foreignContentTraversed":False})
+                sleep(2);continue
+            witness=control(row);emit({"attempt":attempt,"kind":"strict-ready","kernelIdentity":identity,"window":init["window"],"ready":row["ready"],"foreignContentTraversed":False})
+            if prior is not None:
+                require(witness==prior,"native readiness changed between strict samples")
+                window();verify_stable_readiness(path,row,identity);return row
+            prior=witness;sleep(1)
+    raise ValueError("exact native readiness did not stabilize")
+def verify_stable_readiness(path,window,identity):
+    require(path.is_file() and not path.is_symlink() and path.stat().st_size<=1024*1024,"wrong stable readiness receipt")
+    records=[json.loads(x) for x in path.read_text().splitlines()]
+    require(2<=len(records)<=16 and all(r["attempt"]==i and r["window"]==window["window"] and r["kernelIdentity"]==identity and r["foreignContentTraversed"] is False and r["kind"] in ("owned-not-yet","strict-ready") for i,r in enumerate(records,1)),"wrong exact stable readiness trail")
+    def witness(r):
+        c=r["ready"];t=macproof.traversal(c["axTraversal"])
+        require(c["label"]=="Repositories" and c["role"]=="AXRadioButton" and c["domId"]=="work-tab-repositories" and c["group"]=="Work documents" and c["enabled"] is c["existingGrant"] is True and macproof.geometry(c["bounds"]),"wrong stable native control")
+        rect=t["windowRect"];box=c["bounds"]
+        require(rect[0]<=box[0]<box[2]<=rect[2] and rect[1]<=box[1]<box[3]<=rect[3],"stable native control outside owned window")
+        return (c["domId"],c["group"],c["role"],box,rect)
+    for r in records:
+        if r["kind"]=="strict-ready":witness(r)
+        else:require(set(r)=={"attempt","kind","kernelIdentity","window","foreignContentTraversed"},"unexpected not-ready evidence")
+    require(records[-2]["kind"]==records[-1]["kind"]=="strict-ready" and witness(records[-2])==witness(records[-1]) and records[-1]["ready"]==window["ready"],"two exact stable native observations missing")
+    return True
 def profile_paths(root,real_home):
     """Frozen plugin-store AppData uses HOME/Library/Application Support.
     GD_SETTINGS_DIR only directs the app's headless/native store readers.

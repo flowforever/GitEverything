@@ -14,7 +14,7 @@ class Tests(unittest.TestCase):
             self.assertEqual(m.respond(seed,m.HOST,"PUT","/api/v4/projects/team%2Fproject/merge_requests/4",True)[0],405)
             self.assertEqual(m.respond(seed,"wrong","GET","/api/v4/user",True)[0],421)
             self.assertEqual(m.respond(seed,m.HOST,"GET","/api/v4/user",False)[0],401)
-            self.assertIn("api_host: 127.0.0.1:18443",(root/"glab-config/config.yml").read_text())
+            self.assertIn("check_update: false\ntelemetry: false", (root/"glab-config/config.yml").read_text());self.assertIn("api_host: 127.0.0.1:18443",(root/"glab-config/config.yml").read_text())
             self.assertIn("ca_cert: "+str(root/"forge-tls/ca.pem"),(root/"glab-config/config.yml").read_text())
     def test_exact_socket_direction_owner(self):
         peer=("127.0.0.1",32323);server=("127.0.0.1",m.PORT);raw="p321\nf4\nn127.0.0.1:32323->127.0.0.1:18443\np500\nf5\nn127.0.0.1:18443->127.0.0.1:32323\n"
@@ -23,7 +23,7 @@ class Tests(unittest.TestCase):
             with self.assertRaises(ValueError):m.parse_lsof(text,peer,server)
     def test_archive_and_route_fail_closed(self):
         driver=(HERE/"e2e-packaged-macos-mr-core.py").read_text()
-        self.assertIn("refs/heads/test/e2e-signed-macos-core-matrix",driver);self.assertIn("decoyDenied",driver);self.assertIn("verify.verify_receipts(out)",driver)
+        self.assertIn("refs/heads/test/e2e-signed-macos-core-matrix",driver);self.assertIn('remote ip "localhost:18443"',driver);self.assertNotIn('remote ip "127.0.0.1:18443"',driver);self.assertIn("nonLoopbackDenied",driver);self.assertIn('("127.0.0.1",18444),(ipraw,18443)',driver);self.assertIn('GLAB_CHECK_UPDATE="false",GLAB_SEND_TELEMETRY="false"',driver);self.assertIn("decoyDenied",driver);self.assertIn("verify.verify_receipts(out)",driver)
         self.assertIn("e2e-packaged-macos-mr-core.py",(HERE.parent/".github/workflows/e2e-regression.yml").read_text())
         with tempfile.TemporaryDirectory() as x:
             bad=pathlib.Path(x)/"bad";bad.write_bytes(b"bad")

@@ -1,5 +1,5 @@
 """Exact grouped matrix source/dispatch, no application or native launch."""
-import importlib.util,pathlib,unittest
+import copy,importlib.util,json,pathlib,tempfile,types,unittest
 ROOT=pathlib.Path(__file__).resolve().parent.parent
 def load(name):
     spec=importlib.util.spec_from_file_location(name,ROOT/"scripts"/(name+".py"));m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m);return m
@@ -16,6 +16,42 @@ class Tests(unittest.TestCase):
         paths=list(m.PINS)+[m.SELF];m.validate_paths(paths)
         for bad in (paths[:-1],paths+[paths[0]],paths+["src/product.ts"]):
             with self.assertRaises(ValueError):m.validate_paths(bad)
+    def test_stable_business_readiness_exact_source_and_negatives(self):
+        common=load("e2e-packaged-macos-open-restart")
+        K={"pid":"42","parentPid":"7","uid":"501","euid":"501","startSeconds":"1234","startMicroseconds":"3","binary":"/fixture/App/bin"}
+        win={"pid":42,"window":8,"binary":K["binary"],"bundle":"/fixture/App","bundleId":common.b.BUNDLE_ID,"width":1000,"height":800,"kernelIdentity":K}
+        ready={**win,"foregroundVerified":True,"ready":{"label":"Repositories","role":"AXRadioButton","domId":"work-tab-repositories","group":"Work documents","enabled":True,"existingGrant":True,"bounds":[20,20,80,40],"axTraversal":{"visited":4,"ownedNodes":4,"windowRect":[0,0,1000,800],"prunedNativeChrome":[],"foreignContentTraversed":False}}}
+        absent={"schemaVersion":1,"category":"owned-repositories-not-ready","foreignContentTraversed":False,"readOnly":True}
+        app=types.SimpleNamespace(pid=42)
+        def probe(row,code):
+            return types.SimpleNamespace(returncode=code,stdout=json.dumps(row).encode(),stderr=b"")
+        def check(seq,ok,stale=False):
+            with tempfile.TemporaryDirectory() as d:
+                state={"now":0,"runs":0}
+                def sleep(n):state["now"]+=n
+                def observe(*a,**kw):return {**win,"window":9} if stale and state["runs"] else win
+                def checked(r,w):
+                    if r["window"]!=w["window"]:raise ValueError("stale window")
+                    return r
+                def run(*a,**kw):
+                    state["runs"]+=1;return seq[min(state["runs"]-1,len(seq)-1)]
+                call=lambda:common.strict_business_ready("helper",{},win,app,K,lambda:K,checked,pathlib.Path(d),"index",clock=lambda:state["now"],sleep=sleep,observe=observe,run=run)
+                if ok:self.assertEqual(call(),ready)
+                else:
+                    with self.assertRaises(ValueError):call()
+        check([probe(absent,1),probe(ready,0),probe(ready,0)],True)
+        check([probe(absent,1)],False)
+        check([probe({"category":"foreign-owner"},1)],False)
+        check([probe(ready,0),probe(ready,0)],False,stale=True)
+        contradictory=copy.deepcopy(ready);contradictory["ready"]["bounds"]=[21,20,80,40]
+        check([probe(ready,0),probe(contradictory,0)],False)
+        foreign=copy.deepcopy(ready);foreign["ready"]["axTraversal"]["foreignContentTraversed"]=True
+        check([probe(foreign,0)],False)
+    def test_exact_grouped_failure_only_recovery(self):
+        self.assertEqual(m.PREVIOUS_GROUP,"270abf1cb8b3bd14adf97f8d8746b29f73efc206")
+        m.validate_recovery(m.RECOVERY)
+        for bad in (m.RECOVERY[:-1],m.RECOVERY+[m.RECOVERY[0]],m.RECOVERY+["src/product.ts"]):
+            with self.assertRaises(ValueError):m.validate_recovery(bad)
     def test_exact_native_mode_and_scenario_operations(self):
         body=(ROOT/"test/e2e/packaged/signed-macos-normal-quit.swift").read_text()
         gate=body.split("let matrixCommon:Set<String>",1)[1].split("operation outside exact grouped native scenario",1)[0]

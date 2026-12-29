@@ -69,7 +69,7 @@ def run():
             require(app.poll() is None and row["pid"]==app.pid and row["window"]==window["window"] and k(row)==identity,"native exact observation owner changed");return row
         init=b.wait_observe(helper,env,["window"],time.monotonic()+45,app)
         b.validate_window_identity(init,app.pid,bundle,binary);checked(init,init)
-        window=checked(b.wait_observe(helper,env,["ready",str(init["window"])],time.monotonic()+45,app),init)
+        window=common.strict_business_ready(helper,env,init,app,identity,live,checked,out,"sync")
         b.validate_window(window,app.pid,bundle,binary);live()
         control=window["ready"];require(control["domId"]=="work-tab-repositories" and control["group"]=="Work documents","wrong native readiness control")
         b.emit(out,"sync-kernel-readiness.json",{"window":window,"kernelIdentity":identity})
@@ -167,6 +167,7 @@ def run():
                 except subprocess.TimeoutExpired:blocked=True
         if not success:
             b.emit(out,"sync-failure.json",{"forcedCleanup":forced,"identityBlocked":blocked,"baselineAdmission":False})
+            if verify.last_config_diagnostic is not None:b.emit(out,"sync-config-diagnostic.json",verify.last_config_diagnostic)
             if b.exact_absent(out/"external-ui-report.json"):b.emit(out,"external-ui-report.json",{"platform":"macos","version":b.VERSION,"sourceSha":os.environ["GITHUB_SHA"],"run":os.environ["GITHUB_RUN_ID"],"outcome":"failed","checks":[],"baselineAdmission":False})
         if str(mount) in b.actual_mounts():b.subprocess_run(["hdiutil","detach",mount],timeout=30)
         if app is None or app.poll() is not None:

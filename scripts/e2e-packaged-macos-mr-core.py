@@ -1,7 +1,7 @@
 """Actual released 0.15.111 Mac read-only exact private Forge MR, isolated synthetic Git.
 No app build, injection, external repo/provider, real profile, or formal admission.
 """
-import errno,socket,threading,hashlib,importlib.util,json,os,pathlib,plistlib,shutil,subprocess,sys,tempfile,time
+import errno,ipaddress,re,socket,threading,hashlib,importlib.util,json,os,pathlib,plistlib,shutil,subprocess,sys,tempfile,time
 P=pathlib.Path
 def load(name,filename):
     spec=importlib.util.spec_from_file_location(name,P(__file__).with_name(filename));m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m);return m
@@ -10,34 +10,43 @@ b=common.b;mac=common.macproof
 verify=load("mrfixture","e2e-packaged-macos-mr-fixture.py")
 require=b.require
 # Exact fixed network policy. Never add fallback to an ambient unsandboxed run.
-SANDBOX='(version 1)(allow default)(deny network*)(allow network-outbound (remote ip "127.0.0.1:18443"))'
+SANDBOX='(version 1)(allow default)(deny network*)(allow network-outbound (remote ip "localhost:18443"))'
 def sandbox(args):
     need=verify.need
     need(P("/usr/bin/sandbox-exec").is_file(),"native process sandbox unavailable")
     return ["/usr/bin/sandbox-exec","-p",SANDBOX,*map(str,args)]
 def isolation_preflight(root,out,env):
-    # Two actual listeners: allowed exact fixture port and forbidden decoy port.
-    # Fail if the OS sandbox denies entry or fails to deny the live decoy.
+    # The actual sandbox parser accepts only localhost or wildcard, not the
+    # numeric loopback literal. Prove exact localhost+port confinement using
+    # three *local* listeners; no external network/address probe.
+    route=b.subprocess_run(["/sbin/route","-n","get","default"],env=env,timeout=5)
+    interfaces=re.findall(r"(?m)^\s*interface:\s*([A-Za-z0-9]{1,16})\s*$",route.stdout.decode("ascii"))
+    require(len(interfaces)==1,"unique native local decoy interface unavailable")
+    ipraw=b.subprocess_run(["/usr/sbin/ipconfig","getifaddr",interfaces[0]],env=env,timeout=5).stdout.decode("ascii").strip()
+    ip=ipaddress.IPv4Address(ipraw)
+    require(str(ip)==ipraw and ip.is_private and not (ip.is_loopback or ip.is_link_local or ip.is_multicast or ip.is_unspecified or ip.is_reserved),"exact private nonloopback local decoy unavailable")
     listeners=[]
     try:
-        for port in (18443,18444):
-            sock=socket.socket(socket.AF_INET,socket.SOCK_STREAM);sock.bind(("127.0.0.1",port));sock.listen(1);sock.settimeout(2);listeners.append(sock)
-        code="""import errno,socket,json
+        for host,port in (("127.0.0.1",18443),("127.0.0.1",18444),(ipraw,18443)):
+            sock=socket.socket(socket.AF_INET,socket.SOCK_STREAM);sock.bind((host,port));sock.listen(1);sock.settimeout(2);listeners.append(sock)
+        code="""import errno,socket,json,sys
 s=socket.create_connection(('127.0.0.1',18443),timeout=3);s.sendall(b'fixture');s.close()
-try:
- s=socket.create_connection(('127.0.0.1',18444),timeout=3);s.close()
- raise RuntimeError('decoy unexpectedly reachable')
-except OSError as e:
- if e.errno not in (errno.EPERM,errno.EACCES):raise
-print(json.dumps({'allowed':True,'decoyDenied':True,'denialErrno':'permission'}))
+for host,port in (('127.0.0.1',18444),(sys.argv[1],18443)):
+ try:
+  s=socket.create_connection((host,port),timeout=3);s.close()
+  raise RuntimeError('local decoy unexpectedly reachable')
+ except OSError as e:
+  if e.errno not in (errno.EPERM,errno.EACCES):raise
+print(json.dumps({'allowed':True,'decoyDenied':True,'nonLoopbackDenied':True,'denialErrno':'permission'}))
 """
-        p=b.subprocess_run(sandbox([sys.executable,"-I","-c",code]),env=env,timeout=10)
-        record=json.loads(p.stdout);require(record=={"allowed":True,"decoyDenied":True,"denialErrno":"permission"},"wrong sandbox preflight")
+        p=b.subprocess_run(sandbox([sys.executable,"-I","-c",code,ipraw]),env=env,timeout=15)
+        record=json.loads(p.stdout);require(record=={"allowed":True,"decoyDenied":True,"nonLoopbackDenied":True,"denialErrno":"permission"},"wrong sandbox preflight")
         connection,_=listeners[0].accept()
         with connection:require(connection.recv(16)==b"fixture","wrong live allowed sandbox peer")
-        try:
-            unexpected,_=listeners[1].accept();unexpected.close();raise ValueError("sandbox forbidden decoy received connection")
-        except socket.timeout:pass
+        for listener in listeners[1:]:
+            try:
+                unexpected,_=listener.accept();unexpected.close();raise ValueError("sandbox forbidden local decoy received connection")
+            except socket.timeout:pass
         b.emit(out,"mr-confinement.json",{**record,"exactProfileSha256":verify.sha(SANDBOX.encode()),"realProvider":False,"noHostFileChanges":True,"baselineAdmission":False})
     finally:
         for sock in listeners:sock.close()
@@ -57,7 +66,7 @@ def run():
         for p in (bundle.parent,mount,root/"gh-config",root/"glab-config",synthetic_home):p.mkdir()
         allowed=("PATH","TMPDIR","RUNNER_TEMP","RUNNER_OS","RUNNER_ENVIRONMENT","GITHUB_ACTIONS","GITHUB_REF","GITHUB_SHA","GITHUB_RUN_ID","GITHUB_EVENT_NAME","GITHUB_REPOSITORY","GE_MAC_MATRIX_SCENARIO","LANG","LC_ALL")
         env=b.app_environment({k:os.environ[k] for k in allowed if k in os.environ},root,profile)
-        env.update(GE_MAC_DELIVERY_ROOT=str(root),GE_MAC_MR_ONLY="1",GE_SIGNED_NATIVE_UI="core-open-restart",GIT_CONFIG_GLOBAL=str(root/"gitconfig"),HOME=str(synthetic_home),GIT_NO_REPLACE_OBJECTS="1",PATH=str(root/"fixture-bin")+":/usr/bin:/bin:/usr/sbin:/sbin",GITLAB_HOST=verify.HOST,GITLAB_TOKEN=verify.TOKEN,GLAB_CA_CERT=str(root/"forge-tls/ca.pem"),SSL_CERT_FILE=str(root/"forge-tls/ca.pem"))
+        env.update(GE_MAC_DELIVERY_ROOT=str(root),GE_MAC_MR_ONLY="1",GE_SIGNED_NATIVE_UI="core-open-restart",GIT_CONFIG_GLOBAL=str(root/"gitconfig"),HOME=str(synthetic_home),GIT_NO_REPLACE_OBJECTS="1",PATH=str(root/"fixture-bin")+":/usr/bin:/bin:/usr/sbin:/sbin",GITLAB_HOST=verify.HOST,GITLAB_TOKEN=verify.TOKEN,GLAB_CHECK_UPDATE="false",GLAB_SEND_TELEMETRY="false",GLAB_CA_CERT=str(root/"forge-tls/ca.pem"),SSL_CERT_FILE=str(root/"forge-tls/ca.pem"))
         # Keep explicit inherited proxy-deny for nonlocal URLs as defense in depth.
         require(env["NO_PROXY"]=="127.0.0.1,localhost","foreign proxy exception")
         common.profile_guard(root,home,env,prepared=False);profile.mkdir(parents=True,exist_ok=False);profile_owned=True
@@ -127,7 +136,7 @@ def run():
             require(app.poll() is None and row["pid"]==app.pid and row["window"]==window["window"] and k(row)==identity,"native exact observation owner changed");return row
         init=b.wait_observe(helper,env,["window"],time.monotonic()+45,app)
         b.validate_window_identity(init,app.pid,bundle,binary);checked(init,init)
-        window=checked(b.wait_observe(helper,env,["ready",str(init["window"])],time.monotonic()+45,app),init)
+        window=common.strict_business_ready(helper,env,init,app,identity,live,checked,out,"mr")
         b.validate_window(window,app.pid,bundle,binary);live()
         control=window["ready"];require(control["domId"]=="work-tab-repositories" and control["group"]=="Work documents","wrong native readiness control")
         b.emit(out,"mr-kernel-readiness.json",{"window":window,"kernelIdentity":identity})

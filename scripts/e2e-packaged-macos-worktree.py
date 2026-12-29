@@ -71,7 +71,7 @@ def run():
             require(app.poll() is None and row["pid"]==app.pid and row["window"]==window["window"] and k(row)==identity,"native exact observation owner changed");return row
         init=b.wait_observe(helper,env,["window"],time.monotonic()+45,app)
         b.validate_window_identity(init,app.pid,bundle,binary);checked(init,init)
-        window=checked(b.wait_observe(helper,env,["ready",str(init["window"])],time.monotonic()+45,app),init)
+        window=common.strict_business_ready(helper,env,init,app,identity,live,checked,out,"worktree")
         b.validate_window(window,app.pid,bundle,binary);live()
         control=window["ready"];require(control["domId"]=="work-tab-repositories" and control["group"]=="Work documents","wrong native readiness control")
         b.emit(out,"wt-kernel-readiness.json",{"window":window,"kernelIdentity":identity})

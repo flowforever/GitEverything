@@ -281,6 +281,11 @@ func actualReady(_ rect: CGRect) -> [String: Any] {
         let names=[kAXTitleAttribute,kAXDescriptionAttribute,kAXValueAttribute,kAXPlaceholderValueAttribute].compactMap{attr(row.item,$0 as String) as? String}
         return attr(row.item,kAXRoleAttribute as String) as? String=="AXRadioButton" && names.contains("Repositories") && bounds(row.item).map{rect.contains($0)}==true
     }
+    if strict && matches.isEmpty {
+        // The entire native tree above was already proved owned. Only this
+        // explicit empty (never ambiguous/foreign) state may be polled.
+        emit(["schemaVersion":1,"category":"owned-repositories-not-ready","foreignContentTraversed":false,"readOnly":true]);exit(1)
+    }
     need(matches.count==1,"exact visible enabled owned Repositories control unavailable or ambiguous")
     guard let box=bounds(matches[0].item) else {need(false,"missing exact repository control geometry");exit(1)}
     var result:[String:Any]=["label":"Repositories","role":"AXRadioButton","bounds":[box.minX,box.minY,box.maxX,box.maxY],"existingGrant":true]

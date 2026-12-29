@@ -35,6 +35,7 @@ def snapshot(repo):
     result["workingFileSha256"]=sha(data)
     return result
 def context(root,env):
+    need(env.get("GLAB_CHECK_UPDATE")==env.get("GLAB_SEND_TELEMETRY")=="false","genuine CLI update/telemetry not disabled")
     root=P(root).resolve(strict=True);repo=root/"FixtureRepo";profile=root/"home/Library/Application Support/io.github.flowforever.gitdesktop"
     need(env.get("GITHUB_ACTIONS")=="true" and env.get("RUNNER_ENVIRONMENT")=="github-hosted" and env.get("RUNNER_OS")=="macOS" and env.get("GITHUB_REF")=="refs/heads/test/e2e-signed-macos-core-matrix" and env.get("GE_MAC_MR_ONLY")=="1","wrong dedicated Mac MR lane")
     need(root.parent==P(env["RUNNER_TEMP"]).resolve(strict=True) and re.fullmatch(r"ge-signed-mac-delivery\.[a-z0-9_]{8}",root.name) and root.stat().st_uid==os.geteuid() and root.stat().st_mode&0o777==0o700,"wrong exact synthetic root")
@@ -67,7 +68,7 @@ def seed(root,repo,profile):
     # no real login, keyring, public account, or TLS verification bypass.
     config_path=config/"config.yml"
     with config_path.open("x",encoding="utf8") as handle:
-        handle.write("host: "+HOST+"\nhosts:\n  "+HOST+":\n    token: "+TOKEN+"\n    user: fixture-user\n    api_host: "+HOST+":"+str(PORT)+"\n    api_protocol: https\n    git_protocol: https\n    use_keyring: false\n    ca_cert: "+str(root/"forge-tls/ca.pem")+"\n")
+        handle.write("check_update: false\ntelemetry: false\nhost: "+HOST+"\nhosts:\n  "+HOST+":\n    token: "+TOKEN+"\n    user: fixture-user\n    api_host: "+HOST+":"+str(PORT)+"\n    api_protocol: https\n    git_protocol: https\n    use_keyring: false\n    ca_cert: "+str(root/"forge-tls/ca.pem")+"\n")
     config_path.chmod(0o600)
     d=root/"forge-tls";d.mkdir(mode=0o700)
     def openssl(*args):
@@ -292,8 +293,8 @@ def verify_receipts(out):
     def rd(n):return rp.read(out/n)
     seed=rd("mr-seed.json");base=seed["base"];head=seed["head"]
     need(base!=head and all(re.fullmatch("[a-f0-9]{40}",x) for x in (base,head)) and seed["hunk"]=="@@ -1 +1 @@\n-"+OLD+"\n+"+NEW+"\n" and seed["oldSha256"]==sha((OLD+"\n").encode()) and seed["newSha256"]==sha((NEW+"\n").encode()),"wrong exact synthetic comparison")
-    confinement=rd("mr-confinement.json");policy='(version 1)(allow default)(deny network*)(allow network-outbound (remote ip "127.0.0.1:18443"))'
-    need(confinement=={"allowed":True,"decoyDenied":True,"denialErrno":"permission","exactProfileSha256":sha(policy.encode()),"realProvider":False,"noHostFileChanges":True,"baselineAdmission":False},"exact native confinement preflight missing")
+    confinement=rd("mr-confinement.json");policy='(version 1)(allow default)(deny network*)(allow network-outbound (remote ip "localhost:18443"))'
+    need(confinement=={"allowed":True,"decoyDenied":True,"nonLoopbackDenied":True,"denialErrno":"permission","exactProfileSha256":sha(policy.encode()),"realProvider":False,"noHostFileChanges":True,"baselineAdmission":False},"exact native confinement preflight missing")
     pre=rd("mr-preflight.json");prior=rd("mr-preflight-requests.json")
     need(pre=={"realCli":True,"binarySha256":GLAB_SHA,"privateTls":True,"actualAuthStatus":True,"requestCount":len(prior),"actualSourceComparison":True,"baselineAdmission":False} and len(prior)>=3 and all(x["status"]==200 and x["socketOwner"]["kind"]=="preflight" for x in prior),"actual genuine CLI preflight absent")
     runtime=rd("mr-runtime.json");exe=runtime["exe"];root=P(exe).parents[4]
