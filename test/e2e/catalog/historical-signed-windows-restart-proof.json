@@ -1,0 +1,44 @@
+{
+  "artifact": {
+    "id": 18098162228,
+    "job": 162124478480,
+    "sha256": "8af2ec9571320f29db79b92078826a10201713160460d42458812580cbacce34",
+    "size": 69965
+  },
+  "attempt": 1,
+  "caseAdmitted": false,
+  "eligible": [
+    {
+      "actualSignatureReplay": true,
+      "automaticTabRestoreClaim": false,
+      "coreId": "core-open-restart-identity",
+      "criteria": [
+        "real-user-entry-exact-checkout",
+        "restart-restores-exact-checkout-no-duplicate-instance"
+      ],
+      "nativeReceiptSha256": "f5dd37e2119d2b8f33b0c022be85e3f5b082dde1bb3d1533004633d3e8dd19d1",
+      "nativeShellIngressAndPersistedGrid": true,
+      "normalBothExits": true,
+      "platform": "windows",
+      "sameLifecycleDuplicateRetired": true,
+      "windowRosterSha256": "d12d0cc70b53b94134e3909b3ba48b4ffa93dde3905367b9ff4dd647b2420494"
+    }
+  ],
+  "failedSiblingJob": 162124478496,
+  "functionalCoverageSeparate": true,
+  "policy": "signed-open-restart-windows-historical-v1",
+  "producer": {
+    "id": 17971993640,
+    "job": 161099105479,
+    "run": 52100149088,
+    "sha256": "b8f6f39979b09aacf7b6712339407bc8b27752ab1bdc99f6c82e50e8f80f8af1",
+    "size": 41310084
+  },
+  "run": 52411423725,
+  "scope": "exact signed Windows integrated restart candidate only",
+  "scopeJob": 162124156105,
+  "signedCoreDenominator": 27,
+  "source": "95edcb7bc5f69e87f2b2d4ac5c6bdf0460b1e875",
+  "tree": "827b484d48aa2bc49f404e97e7f274b44371b7e0",
+  "workflowOutcome": "failure"
+}

@@ -1,0 +1,38 @@
+{
+  "artifact": {
+    "id": 18108183842,
+    "job": 162207166444,
+    "sha256": "f8f9c1567d8dec4523fe336f64efce6ff067cd6f11eeeda5dc168319f008a55f",
+    "size": 344127
+  },
+  "attempt": 1,
+  "caseAdmitted": false,
+  "eligible": [
+    {
+      "actualSignatureReplay": true,
+      "coreId": "core-git-local-sync",
+      "criteria": [
+        "file-remote-fetch-pull-push-exact-refs",
+        "cancel-dirty-protection-no-write"
+      ],
+      "exactNativeReceipts": true,
+      "nativeReceiptSha256": "a7a2d2d26f02512c7773c0a3274127bc9c01b5e798f43999b32191133ad29226",
+      "normalExitDirtyGitUnchanged": true,
+      "platform": "windows"
+    }
+  ],
+  "functionalCoverageSeparate": true,
+  "policy": "signed-git-local-sync-windows-historical-v1",
+  "producer": {
+    "id": 17971993640,
+    "job": 161099105479,
+    "run": 52100149088,
+    "sha256": "b8f6f39979b09aacf7b6712339407bc8b27752ab1bdc99f6c82e50e8f80f8af1",
+    "size": 41310084
+  },
+  "run": 52435933172,
+  "scope": "exact signed Windows core-git-local-sync candidate only",
+  "signedCoreDenominator": 27,
+  "source": "6fae6d34a2cf04ee938ce2e175f67c6b4ef7457f",
+  "tree": "c57aadfafe2a95538080028552cfd267adb79ba4"
+}

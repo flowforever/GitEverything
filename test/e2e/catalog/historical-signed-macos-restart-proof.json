@@ -1,0 +1,41 @@
+{
+  "artifact": {
+    "id": 18106698724,
+    "job": 162196167804,
+    "sha256": "e322cee49932063607b3cc71aca52f84b2b6f86d14513c128284ed6d64475281",
+    "size": 273435
+  },
+  "attempt": 1,
+  "caseAdmitted": false,
+  "eligible": [
+    {
+      "actualSignatureReplay": true,
+      "automaticTabRestoreClaim": false,
+      "coreId": "core-open-restart-identity",
+      "criteria": [
+        "real-user-entry-exact-checkout",
+        "restart-restores-exact-checkout-no-duplicate-instance"
+      ],
+      "kernelReceiptSha256": "a48dd8b99cba61ac560aa5593a931f6dd929f926aed92c76a2b14bc5a8cc8223",
+      "nativeCreateAndPersistedGrid": true,
+      "nativeReceiptSha256": "79a03901a0a1ed9f5c2622c75015c235f64f929df65a7ea166d903a76edbf205",
+      "normalBothExits": true,
+      "platform": "macos",
+      "sameLifecycleDuplicateRetired": true
+    }
+  ],
+  "functionalCoverageSeparate": true,
+  "policy": "signed-open-restart-macos-historical-v1",
+  "producer": {
+    "id": 17972436745,
+    "job": 161099105469,
+    "run": 52100149088,
+    "sha256": "336daf16c14e0f3cec5f277c7e7d7baa29e8d472e6bc1b420918e542ded2ac97",
+    "size": 109381455
+  },
+  "run": 52432702611,
+  "scope": "exact signed Mac integrated restart candidate only",
+  "signedCoreDenominator": 27,
+  "source": "c78d0e2efc04c535dfd4d0971d403781d44a13f3",
+  "tree": "14cdfa459401c23fa1ac7ca22c94753ab7463d5b"
+}
