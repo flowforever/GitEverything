@@ -67,12 +67,18 @@ jobs:
       actions: read
     runs-on: ubuntu-26.04
     outputs:
-      skip_preview_bundle: ${{ (steps.scope.outputs.skip_preview_bundle == 'true' || steps.post366_retained.outputs.exact_retained == 'true' || steps.post367_retained.outputs.exact_retained == 'true' || steps.signed_windows_index.outputs.exact_signed_windows == 'true' || steps.signed_mac_restart.outputs.exact_signed_mac_restart == 'true' || steps.post370_scope.outputs.exact_post370_evidence == 'true' || steps.post371_scope.outputs.exact_post371_evidence == 'true' || steps.post372_scope.outputs.exact_post372_evidence == 'true' || steps.post375_scope.outputs.exact_post375_evidence == 'true' || steps.post376_scope.outputs.exact_post376_evidence == 'true') && 'true' || 'false' }}
+      skip_preview_bundle: ${{ (steps.scope.outputs.skip_preview_bundle == 'true' || steps.post366_retained.outputs.exact_retained == 'true' || steps.post367_retained.outputs.exact_retained == 'true' || steps.signed_windows_index.outputs.exact_signed_windows == 'true' || steps.signed_mac_restart.outputs.exact_signed_mac_restart == 'true' || steps.post370_scope.outputs.exact_post370_evidence == 'true' || steps.post371_scope.outputs.exact_post371_evidence == 'true' || steps.post372_scope.outputs.exact_post372_evidence == 'true' || steps.post375_scope.outputs.exact_post375_evidence == 'true' || steps.post376_scope.outputs.exact_post376_evidence == 'true' || steps.static_docs.outputs.exact_static_docs == 'true') && 'true' || 'false' }}
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
           fetch-depth: 0
+      - name: Static Pages content scope tests
+        run: python3 -B scripts/preview-static-docs-scope.test.py
+      - name: Exact existing static Pages content-only master push
+        id: static_docs
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+        run: python3 -B scripts/preview-static-docs-scope.py
       - name: Exact signed Windows evidence-only no-preview-build scope
         id: signed_windows_index
         if: (github.event_name == 'pull_request' && github.head_ref == 'test/e2e-historical-signed-core-windows-agent') || (github.event_name == 'push' && github.event.before == '01b577d0e39114ec5ea545b752c4f714f1284dab')
