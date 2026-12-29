@@ -42,7 +42,7 @@ assert.equal(report.sourceIdentity.sourceSha,report.sourceSha);
 const baseline = { head: git("rev-parse","HEAD"), index: git("write-tree"), branch: git("branch","--show-current"), file: readFileSync(path.join(repo,"e2e-file.txt"),"utf8") };
 // The exact window-close journey requires a dirty fixture and stable Git,
 // not another Stage/Unstage. Preserve its independent initial status.
-const repoHandoffInitial=scenario==="app-window-handoff"?{...baseline,status:git("--no-optional-locks","status","--porcelain")}:null;
+const repoHandoffInitial=["app-window-handoff","int003-terminal","int003-research","int003-automation"].includes(scenario)?{...baseline,status:git("--no-optional-locks","status","--porcelain")}:null;
 function assertRepoHandoffGitUnchanged(){
   assert.ok(repoHandoffInitial);
   assert.equal(git("rev-parse","HEAD"),repoHandoffInitial.head);
@@ -126,9 +126,9 @@ try {
   assert.equal(git("branch","--show-current"),baseline.branch);
   record("GE-REP-001","native folder picker opens actual checkout and Changes",{branch:baseline.branch,headUnchanged:true});
   await click("css selector",'[data-row="unstaged:e2e-file.txt"]');
-  if (scenario==="app-window-handoff") {
+  if (["app-window-handoff","int003-terminal","int003-research","int003-automation"].includes(scenario)) {
     assertRepoHandoffGitUnchanged();
-    report.repoHandoffSetup={exactInitialGit:true,stageUnstageRepeated:false};
+    report[scenario==="app-window-handoff"?"repoHandoffSetup":"int003GapSetup"]={exactInitialGit:true,stageUnstageRepeated:false};
   } else {
   await click("css selector",'button[aria-label="Stage e2e-file.txt"]');
   await until(()=>git("diff","--cached","--name-only")==="e2e-file.txt","Git index stage");
@@ -150,9 +150,9 @@ try {
   if(typeof shot==="string") writeFileSync(path.join(out,"native-changes.png"),Buffer.from(shot,"base64"));
   if (scenario !== "core") {
     report.networkIsolation = await runNativeSupplemental(scenario, { api, dom: evalDom, call, getSession:()=>session, setSession:id=>{session=id}, until, git, baseline, repo, out, record });
-    if(scenario==="app-window-handoff"){
+    if(["app-window-handoff","int003-terminal","int003-research","int003-automation"].includes(scenario)){
       assertRepoHandoffGitUnchanged();
-      report.repoHandoffSetup.exactFinalGit=true;
+      report[scenario==="app-window-handoff"?"repoHandoffSetup":"int003GapSetup"].exactFinalGit=true;
     }
   } else {
   await testNativeCommit({ api, dom: evalDom, until, git, baseline, repo, out, record });

@@ -6,7 +6,7 @@ import { lstatSync, readFileSync, readdirSync, readlinkSync, realpathSync } from
 import path from "node:path";
 
 export const NATIVE_SCENARIOS = Object.freeze([
-  "preferences", "profile-restart", "clone", "diff", "agent", "diagnostics", "diagnostics-export", "global-worktrees", "stash-refusal", "cross-repo-create", "sync-failure", "branch-gap", "stash-pop-gap", "picker-refusal", "agent-hook-candidate", "app-window-handoff", "app-lifecycle", "app-legacy-profile", "app-keyboard-focus", "app-settings-damage", "app-optional-missing", "app-optional-empty", "app-optional-mixed", "repo-auto-scan", "repo-library", "history-metadata", "repo-identity", "repo-layout-restart", "worktree-follow", "repo-external-actions", "tools-task", "security-preview",
+  "preferences", "profile-restart", "clone", "diff", "agent", "diagnostics", "diagnostics-export", "global-worktrees", "stash-refusal", "cross-repo-create", "sync-failure", "branch-gap", "stash-pop-gap", "picker-refusal", "agent-hook-candidate", "app-window-handoff", "app-lifecycle", "app-legacy-profile", "app-keyboard-focus", "app-settings-damage", "app-optional-missing", "app-optional-empty", "app-optional-mixed", "repo-auto-scan", "repo-library", "history-metadata", "repo-identity", "repo-layout-restart", "worktree-follow", "repo-external-actions", "tools-task", "security-preview", "int003-terminal", "int003-research", "int003-automation",
 ]);
 export function validateNativeScenario(value) {
   assert.ok(NATIVE_SCENARIOS.includes(value), "Unknown native supplemental scenario");
@@ -108,6 +108,12 @@ export async function runNativeSupplemental(scenario,args) {
   } else if (scenario==="repo-external-actions") {
     const {testNativeRepoExternalActions}=await import("./e2e-native-repo-external-actions.mjs");
     await testNativeRepoExternalActions(args);
+  } else if (["int003-research","int003-automation"].includes(scenario)) {
+    const {testNativeInt003Agent}=await import("./e2e-native-integration-agent.mjs");
+    await testNativeInt003Agent(args);
+  } else if (scenario==="int003-terminal") {
+    const {testNativeInt003Terminal}=await import("./e2e-native-integration-terminal.mjs");
+    await testNativeInt003Terminal(args);
   } else if (scenario==="tools-task") {
     const {testNativeToolsTask}=await import("./e2e-native-tools-task.mjs");
     await testNativeToolsTask(args);

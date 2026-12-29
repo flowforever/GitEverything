@@ -10,6 +10,16 @@ test -x "$GE_NATIVE_DIR/launch"
 test ! -e "$GE_NATIVE_DIR/xvfb-tmp" && test ! -L "$GE_NATIVE_DIR/xvfb-tmp"
 mkdir -m 700 -- "$GE_NATIVE_DIR/xvfb-tmp"
 export TMPDIR="$GE_NATIVE_DIR/xvfb-tmp"
+# Only the two fixed synthetic Agent gap scenarios get a private CLI. This
+# runs inside the actual scrubbed unprivileged loopback namespace; no ambient
+# PATH is changed outside this exact disposable display and child.
+case "$GE_NATIVE_SCENARIO" in
+  int003-research|int003-automation)
+    node scripts/e2e-native-integration-agent.mjs --prepare
+    export PATH="$GE_NATIVE_DIR/integration-agent/bin:$PATH"
+    test "$(command -v codex)" = "$GE_NATIVE_DIR/integration-agent/bin/codex"
+    ;;
+esac
 xvfb-run -a dbus-run-session -- bash -c '
   set -euo pipefail
   # A real window manager keeps GTK dialogs on-screen and makes focus and

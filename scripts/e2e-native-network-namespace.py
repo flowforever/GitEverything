@@ -483,6 +483,8 @@ def outer(argv):
     files=["scripts/e2e-native-network-namespace.py",expected_command[1]]
     if os.environ.get("GE_NATIVE_SCENARIO")=="diagnostics-export":
         files.extend(["scripts/e2e-native-diagnostic-save-linux.py","scripts/e2e-native-diagnostics-export.mjs"])
+    if os.environ.get("GE_NATIVE_SCENARIO") in ("int003-terminal","int003-research","int003-automation"):
+        files.extend(["scripts/e2e-native-linux.mjs","scripts/e2e-native-supplemental.mjs","scripts/e2e-native-integration-terminal.mjs","scripts/e2e-native-click.mjs","scripts/e2e-native-git-gap-fixtures.mjs","scripts/e2e-native-profile-restart.mjs","scripts/e2e-native-integration-agent.mjs","scripts/e2e-native-integration-agent-fixture.py"])
     if is_forge(os.environ.get("GE_NATIVE_SCENARIO")):
         files=list(dict.fromkeys([*files,*FORGE_CHECKOUT_FILES]))
         if os.environ.get("GE_NATIVE_SCENARIO") in FORGE_GUI_MODES:

@@ -1,5 +1,5 @@
-# Dedicated SEC002 cumulative denied-loopback count only; never master.
-name: NON-ADMISSION frozen Linux SEC002 cumulative denied-loopback candidate
+# Dedicated INT003 three independent missing subchecks; never master.
+name: NON-ADMISSION frozen Linux INT003 native synthetic integration gap candidates
 on:
   workflow_dispatch:
     inputs:
@@ -12,7 +12,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: nonadmission-frozen-linux-sec002-network-${{ github.ref }}
+  group: nonadmission-frozen-linux-int003-gaps-${{ github.ref }}
   cancel-in-progress: false
 jobs:
   scope:
@@ -31,18 +31,17 @@ jobs:
       - uses: actions/setup-node@v7.1.0
         with:
           node-version-file: .node-version
-      - name: Exact source, prior historical actual network partial receipt and focused tests
+      - name: Exact source, retained historical Tools proof and focused tests
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          echo '463a09c02109e2b097e23050e0ec3ef3c872051f31b111b3fc35ae8032a12c11  scripts/e2e-native-security-network-scope.py' | sha256sum -c
-          python3 -B scripts/e2e-native-security-network-scope.py scope
-      - name: Focused changed network guards only (no application)
+          echo 'a59a0f8226c6ea77bac203f02711662c14baec080df09d3ad2eb64631c8bcab3  scripts/e2e-native-integration-terminal-scope.py' | sha256sum -c
+          python3 -B scripts/e2e-native-integration-terminal-scope.py scope
+      - name: Focused integration fixture and isolation guards only (no application)
         run: |
-          python3 -B scripts/e2e-native-security-network-scope.test.py
-          node --test scripts/e2e-native-forge-security-clipboard.test.mjs
-          node --test --test-name-pattern="network-only clipboard seed" scripts/e2e-native-forge-mr-journey.test.mjs
-          python3 -B scripts/e2e-native-network-namespace.test.py -k test_exact_split_security_phase_only
+          python3 -B scripts/e2e-native-integration-terminal-scope.test.py
+          node --test scripts/e2e-native-integration-terminal.test.mjs scripts/e2e-native-integration-agent.test.mjs scripts/e2e-native-supplemental.test.mjs
+          python3 -B scripts/e2e-native-integration-agent-fixture.test.py
   native-functional:
     if: ${{ needs.scope.result == 'success' }}
     name: NON-ADMISSION native WebDriver functional E2E (${{ matrix.row }})
@@ -54,14 +53,15 @@ jobs:
     timeout-minutes: 45
     strategy:
       fail-fast: false
-      max-parallel: 1
+      max-parallel: 3
       matrix:
         include:
-          - {row: sec002-network, scenario: forge-gui-security-clipboard}
+          - {row: int003-terminal, scenario: int003-terminal}
+          - {row: int003-research, scenario: int003-research}
+          - {row: int003-automation, scenario: int003-automation}
     env:
       GE_NATIVE_SCENARIO: ${{ matrix.scenario }}
       GE_NATIVE_CASE_ROW: ${{ matrix.row }}
-      GE_NATIVE_SECURITY_PHASE: network
     steps:
       - uses: actions/checkout@v7
         with:
@@ -70,8 +70,8 @@ jobs:
           fetch-depth: 0
       - name: Exact held native row before acquisition or runtime setup
         run: |
-          echo '463a09c02109e2b097e23050e0ec3ef3c872051f31b111b3fc35ae8032a12c11  scripts/e2e-native-security-network-scope.py' | sha256sum -c
-          python3 -B scripts/e2e-native-security-network-scope.py row
+          echo 'a59a0f8226c6ea77bac203f02711662c14baec080df09d3ad2eb64631c8bcab3  scripts/e2e-native-integration-terminal-scope.py' | sha256sum -c
+          python3 -B scripts/e2e-native-integration-terminal-scope.py row
       - uses: pnpm/action-setup@v6.1.1
       - uses: actions/setup-node@v7.1.0
         with:
@@ -82,7 +82,7 @@ jobs:
           mkdir "$RUNNER_TEMP/ge-native-frozen-${{ matrix.row }}-evidence"
           echo "GE_E2E_OUTPUT_DIR=$RUNNER_TEMP/ge-native-frozen-${{ matrix.row }}-evidence" >> "$GITHUB_ENV"
           echo "GE_NATIVE_SHADOW_BUILD_DIR=$RUNNER_TEMP/ge-native-shadow-build-input" >> "$GITHUB_ENV"
-          test "$GE_NATIVE_CASE_ROW:$GE_NATIVE_SCENARIO" = sec002-network:forge-gui-security-clipboard
+          case "$GE_NATIVE_CASE_ROW:$GE_NATIVE_SCENARIO" in int003-terminal:int003-terminal|int003-research:int003-research|int003-automation:int003-automation) ;; *) exit 1;; esac
       - name: Install only exact-compatible runtime and driver dependencies
         run: |
           sudo apt-get update
@@ -90,18 +90,11 @@ jobs:
           test -d "$HOME/.cargo/bin" || mkdir -p "$HOME/.cargo/bin"
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
       - run: pnpm install --frozen-lockfile
-      - name: Forge-only exact pinned private fixture tools (no application build)
-        run: |
-          mkdir "$RUNNER_TEMP/ge-forge-cli-archives"
-          archive="$RUNNER_TEMP/ge-forge-cli-archives"
-          curl --proto '=https' --max-time 120 --max-filesize 30000000 -fsSL 'https://github.com/cli/cli/releases/download/v2.94.0/gh_2.94.0_linux_amd64.deb' -o "$archive/gh_2.94.0_linux_amd64.deb"
-          curl --proto '=https' --max-time 120 --max-filesize 30000000 -fsSL 'https://gitlab.com/api/v4/projects/gitlab-org%2Fcli/packages/generic/glab/1%2E105%2E0/glab_1.105.0_linux_amd64%2Edeb' -o "$archive/glab_1.105.0_linux_amd64.deb"
-          python3 -B scripts/e2e-native-forge-provision.py
       - name: Authenticate immutable prior raw binary and current frozen test source, no build
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 -B scripts/e2e-native-frozen-reuse.py fetch "$GE_NATIVE_SHADOW_BUILD_DIR"
-      - name: Actual isolated SEC002 cumulative network subcheck only
+      - name: Actual isolated INT003 distinct missing subcheck only
         run: |
           bash scripts/e2e-native-linux-frozen.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
