@@ -2,7 +2,7 @@
 Private source prototype: final PR branch and control tree require independent review.
 No existing user account, real provider, signing, release or historical admission.
 """
-import hashlib,json,os,pathlib,re,stat,subprocess,sys,tempfile
+import hashlib,json,math,os,pathlib,re,stat,subprocess,sys,tempfile
 ROOT=pathlib.Path(__file__).resolve().parent.parent
 BASE="e8bbc5c983421d96f52da8076fc903ea77e4402c"
 PRODUCT_FIX_TREE="46b3c3ebb5f1fdb95e622a9094381d381559bffe"
@@ -12,8 +12,8 @@ CONTROL={".github/workflows/e2e-regression.yml","scripts/e2e-native-linux.sh","s
 CONFIG=b'{"productName":"GitEverything E2E","identifier":"io.github.flowforever.giteverything.e2e","bundle":{"active":false},"plugins":{"updater":{"endpoints":["https://127.0.0.1:18443/latest.json"]}}}\n'
 MAX_APP=256*1024*1024
 MAX_DRIVER=16*1024*1024
-CONTROL_HASHES={"scripts/e2e-native-linux.sh":"a0cc2bd481f5fbb2e028036a0d14ca95ee7e9bf01bc96396fa3602ab83b62109","scripts/e2e-native-linux-product-retention.test.py":"4c52f9b729e100d4df8f58475bf814fe8c225ae832f1e53d07208477919937bc"}
-WORKFLOW_NORMALIZED_SHA="8c94e86c39f16e158db0a3e7a958e5102d6950980dbaca9fd72ddb7d858a2d41"
+CONTROL_HASHES={"scripts/e2e-native-linux.sh":"a0cc2bd481f5fbb2e028036a0d14ca95ee7e9bf01bc96396fa3602ab83b62109","scripts/e2e-native-linux-product-retention.test.py":"1e1d4c3f135fc677acdac58146201c21db9a5032852010cbbdaeff84d0599573"}
+WORKFLOW_NORMALIZED_SHA="daed062012e079f92e736e24a03afaf8eca6853932a09b39cc4f353a38a680d5"
 IGNORED_GENERATED={"node_modules/","site/node_modules/","dist/","src-tauri/target/","src-tauri/gen/schemas/"}
 def need(x,msg):
  if not x:raise ValueError(msg)
@@ -21,36 +21,103 @@ def sha(b):return hashlib.sha256(b).hexdigest()
 def command(*args):
  return subprocess.check_output(args,cwd=ROOT,timeout=60)
 def git(*args):return command("git",*args).decode().strip()
-def audit_checkout(status,ignored):
+def ignored_diagnostic(status,ignored):
+ # Matching mode reports actual paths matched by ignore rules, not a
+ # collapsed enclosing untracked parent containing only ignored children.
  need(not status,"dirty/untracked product source")
- for row in ignored.splitlines():
-  need(row.startswith("!! ") and row[3:] in IGNORED_GENERATED,"unexpected ignored product path")
+ rows=ignored.splitlines();need(len(rows)<=2048 and len(ignored.encode())<=256*1024,"oversized ignored roster")
+ known=[];unknown=[];unsafe=[]
+ for row in rows:
+  if not row.startswith("!! ") or row[3:] not in IGNORED_GENERATED:
+   unknown.append(row);continue
   p=ROOT/row[3:].rstrip("/")
-  need(p.resolve(strict=True)==p and p.is_dir() and not p.is_symlink(),"unsafe generated directory")
+  try:ok=p.resolve(strict=True)==p and p.is_dir() and not p.is_symlink() and p.lstat().st_uid==os.getuid()
+  except OSError:ok=False
+  if ok:known.append(row[3:])
+  else:unsafe.append(row[3:])
+ return {"knownGenerated":sorted(known),"unknownCount":len(unknown),"unknownRowSha256":[sha(x.encode()) for x in unknown[:64]],"unknownTruncated":len(unknown)>64,"unsafeKnownGenerated":sorted(unsafe),"qualified":not unknown and not unsafe},unknown
+def audit_checkout(status,ignored):
+ report,_=ignored_diagnostic(status,ignored)
+ need(report["qualified"],"unexpected or unsafe ignored product path")
+ return report
+def actual_ignored():
+ return ignored_diagnostic(git("status","--porcelain","--untracked-files=all"),git("status","--porcelain","--ignored=matching","--untracked-files=normal"))
+def strict_schema_object(path):
+ # Parse actual bounded held JSON bytes, not the suffix or size alone.
+ def pairs(rows):
+  result={}
+  for key,value in rows:
+   need(key not in result,"duplicate generated JSON member")
+   result[key]=value
+  return result
+ def constant(_):raise ValueError("non-JSON generated constant")
+ def finite_float(raw):
+  value=float(raw);need(math.isfinite(value),"non-finite generated JSON number");return value
+ data=read_held(path,16*1024*1024)
+ result=json.loads(data.decode("utf-8"),object_pairs_hook=pairs,parse_constant=constant,parse_float=finite_float)
+ need(type(result) is dict,"generated schema/ACL JSON must be an object")
+ return True
+def quarantine_safe(unknown):
+ # No unknown scope broadening. Only the exact generated Tauri parent
+ # collapse reproduced on the reviewed ignore rules may retain inert
+ # diagnostic bytes; other unexpected paths never permit copying an app.
+ if unknown!=["!! src-tauri/gen/"]:return False
+ parent=ROOT/"src-tauri/gen";child=parent/"schemas"
+ try:
+  if parent.resolve(strict=True)!=parent or child.resolve(strict=True)!=child:return False
+  if not parent.is_dir() or not child.is_dir() or parent.is_symlink() or child.is_symlink():return False
+  if parent.lstat().st_uid!=os.getuid() or child.lstat().st_uid!=os.getuid():return False
+  if set(x.name for x in parent.iterdir())!={"schemas"}:return False
+  members=list(child.iterdir())
+  if not 0<len(members)<=32:return False
+  for item in members:
+   st=item.lstat()
+   if item.resolve(strict=True)!=item or item.suffix!=".json" or not stat.S_ISREG(st.st_mode) or st.st_uid!=os.getuid() or st.st_nlink!=1 or not 0<st.st_size<=16*1024*1024:return False
+   if not strict_schema_object(item):return False
+  if git("ls-files","--","src-tauri/gen"):return False
+  # Exact pre-reviewed ignore rule, not arbitrary extra .gitignore.
+  return git("check-ignore","-v","src-tauri/gen/schemas")=="src-tauri/.gitignore:7:/gen/schemas\tsrc-tauri/gen/schemas"
+ except (OSError,ValueError,RecursionError,subprocess.CalledProcessError):return False
 def check_controls():
  for name,h in CONTROL_HASHES.items():
   p=ROOT/name;need(p.resolve(strict=True)==p and sha(p.read_bytes())==h,"wrong exact reviewed control: "+name)
  own=sha(pathlib.Path(__file__).read_bytes()).encode()
  w=ROOT/".github/workflows/e2e-regression.yml";need(w.resolve(strict=True)==w,"wrong workflow path")
  raw=w.read_bytes();need(raw.count(own)==1 and sha(raw.replace(own,b"__HELPER_SHA__"))==WORKFLOW_NORMALIZED_SHA,"wrong normalized exact workflow")
-def scope(e=os.environ):
+def source_identity(e=os.environ):
  need(e.get("GITHUB_ACTIONS")=="true" and e.get("RUNNER_ENVIRONMENT")=="github-hosted" and e.get("RUNNER_OS")=="Linux" and e.get("RUNNER_ARCH")=="X64","wrong hosted producer")
  need(e.get("GITHUB_REPOSITORY")=="flowforever/GitEverything" and e.get("GITHUB_REPOSITORY_ID")=="1460836179" and e.get("GITHUB_REPOSITORY_OWNER_ID")=="1191872" and e.get("GITHUB_EVENT_NAME")=="pull_request" and e.get("GITHUB_RUN_ATTEMPT")=="1" and e.get("GITHUB_HEAD_REF")==BRANCH and e.get("GITHUB_BASE_REF")=="master","wrong exact product PR")
  event=json.loads(pathlib.Path(e["GITHUB_EVENT_PATH"]).read_text());pr=event["pull_request"];repo=event["repository"]
  need(repo["id"]==1460836179 and repo["owner"]["id"]==1191872 and pr["head"]["repo"]["id"]==1460836179 and pr["base"]["repo"]["id"]==1460836179 and pr["head"]["ref"]==BRANCH and pr["base"]["ref"]=="master" and pr["base"]["sha"]==BASE,"wrong exact PR source")
  need(pathlib.Path(e["GITHUB_WORKSPACE"]).resolve(strict=True)==ROOT and e.get("GITHUB_REF")==f"refs/pull/{pr['number']}/merge","wrong exact actual product checkout/ref")
  head=pr["head"]["sha"];merge=git("rev-parse","HEAD");tree=git("rev-parse","HEAD^{tree}")
- need(merge==e.get("GITHUB_SHA") and git("show","-s","--format=%P",merge).split()==[BASE,head] and git("show","-s","--format=%P",head).split()==[BASE],"wrong exact merge ancestry")
- expected=set(PRODUCT)|CONTROL
+ old_head="2eaabcea9a5b0858d8efe780b51f58125843c559"
+ need(merge==e.get("GITHUB_SHA") and git("show","-s","--format=%P",merge).split()==[BASE,head],"wrong exact merge ancestry")
+ if head!=old_head:
+  import importlib.util
+  path=ROOT/"scripts/e2e-pr380-successor-retention.py"
+  spec=importlib.util.spec_from_file_location("successor_scope",path);m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
+  receipt=m.check_source(event,e)
+  need(receipt["head"]==head and receipt["source"]==merge and receipt["tree"]==tree,"wrong successor source receipt")
+ else:
+  need(git("show","-s","--format=%P",head).split()==[BASE],"wrong exact original ancestry")
+ if head==old_head:
+  expected=set(PRODUCT)|CONTROL
+  for ref in (head,merge):
+   need(set(git("diff","--name-only","--no-renames",BASE,ref).splitlines())==expected,"unexpected product/control scope")
+   for p,h in PRODUCT.items():
+    need(git("ls-tree",ref,"--",p).split("\t")[0]==f"100644 blob {h}","wrong reviewed V4 product blob")
+  for p in CONTROL:
+   need(git("ls-tree",head,"--",p)==git("ls-tree",merge,"--",p),"control changed in merge")
  for ref in (head,merge):
-  need(set(git("diff","--name-only","--no-renames",BASE,ref).splitlines())==expected,"unexpected product/control scope")
   for p,h in PRODUCT.items():
    need(git("ls-tree",ref,"--",p).split("\t")[0]==f"100644 blob {h}","wrong reviewed V4 product blob")
- for p in CONTROL:
-  need(git("ls-tree",head,"--",p)==git("ls-tree",merge,"--",p),"control changed in merge")
- audit_checkout(git("status","--porcelain","--untracked-files=all"),git("status","--porcelain","--ignored","--untracked-files=normal"));check_controls()
+ need(not git("status","--porcelain","--untracked-files=all"),"dirty/untracked product source");check_controls()
  need(not any(e.get(k) for k in ("GH_TOKEN","GITHUB_TOKEN","OPENAI_API_KEY","ANTHROPIC_API_KEY","TAURI_SIGNING_PRIVATE_KEY","TAURI_SIGNING_PRIVATE_KEY_PASSWORD")),"auth/signing environment forbidden")
  return {"sourceSha":merge,"sourceTree":tree,"prHead":head,"base":BASE,"productFixTree":PRODUCT_FIX_TREE,"prNumber":pr["number"],"repository":repo["full_name"],"run":int(e["GITHUB_RUN_ID"]),"attempt":1}
+def scope(e=os.environ):
+ source=source_identity(e);report,_=actual_ignored();need(report["qualified"],"unexpected or unsafe ignored product path")
+ return source
 def plain_directory(p):
  s=p.lstat();need(p.resolve(strict=True)==p and stat.S_ISDIR(s.st_mode) and s.st_uid==os.getuid() and s.st_mode&0o077==0,"wrong private directory")
 def read_held(p,limit,links=(1,)):
@@ -87,8 +154,18 @@ def driver_registration():
 def roots():
  temp=pathlib.Path(os.environ["RUNNER_TEMP"]).resolve(strict=True)
  return temp/"ge-current-native-product-build",temp/"ge-current-native-product-sealed"
+def audit_path():
+ return pathlib.Path(os.environ["RUNNER_TEMP"]).resolve(strict=True)/"ge-current-native-product-audit"
+def write_output(name,value):
+ with pathlib.Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:out.write(name+"="+value+"\n")
+def capture_audit(phase,source,report):
+ p=audit_path()
+ if phase=="before":
+  p.mkdir(mode=0o700);write_output("audit_created","true")
+ plain_directory(p)
+ exclusive(p/(phase+".json"),(json.dumps({"phase":phase,"source":source,"ignoredAudit":report},sort_keys=True)+"\n").encode(),0o400)
 def config():
- scope();work,stage=roots();need(not work.exists() and not stage.exists(),"producer already exists")
+ source=source_identity();report,_=actual_ignored();capture_audit("before",source,report);need(report["qualified"],"unexpected prebuild ignored product path");work,stage=roots();need(not work.exists() and not stage.exists(),"producer already exists")
  work.mkdir(mode=0o700);exclusive(work/"test-config.json",CONFIG,0o400)
  return work/"test-config.json"
 def build():
@@ -97,8 +174,17 @@ def build():
  cfg=config();subprocess.run(["pnpm","tauri","build","--no-bundle","--config",str(cfg)],cwd=ROOT,env={**os.environ,"VITE_GITDESKTOP_FORK_STABLE":"1"},check=True)
  return seal()
 def seal():
- source=scope();work,stage=roots();plain_directory(work);need(read_held(work/"test-config.json",4096)==CONFIG,"config changed")
+ source=source_identity();report,unknown=actual_ignored();capture_audit("after",source,report)
+ work,stage=roots();plain_directory(work);need(read_held(work/"test-config.json",4096)==CONFIG,"config changed")
+ # No consumer can read quarantine as the normal sealed directory.
+ if not report["qualified"]:
+  need(not report["unsafeKnownGenerated"] and quarantine_safe(unknown),"unexpected postbuild ignored path; no candidate copied")
+  q=stage.parent/"ge-current-native-product-quarantine";q.mkdir(mode=0o700);plain_directory(q)
+  seal_bytes(source,q,quarantine=True);write_output("quarantine_created","true")
+  raise ValueError("generated parent-collapse diagnostic only; quarantine not eligible for native launch")
  stage.mkdir(mode=0o700);plain_directory(stage)
+ return seal_bytes(source,stage)
+def seal_bytes(source,stage,quarantine=False):
  app=executable_bytes(ROOT/"src-tauri/target/release/gitdesktop",MAX_APP,(1,2))
  driver_path=pathlib.Path.home()/".cargo/bin/tauri-driver"
  need(command("which","tauri-driver").decode().strip()==str(driver_path),"wrong installed driver path")
@@ -106,6 +192,7 @@ def seal():
  files={"gitdesktop":app,"tauri-driver":driver,"test-config.json":CONFIG}
  for name,b in files.items():exclusive(stage/name,b,0o400)
  manifest={"schemaVersion":1,"source":source,"productionPackage":False,"historicalAdmission":False,"runtime":runtime(),"build":{"flavor":"Linux x64 profile-neutral Native no-bundle","configSha256":sha(CONFIG),"cargoLock":sha((ROOT/"src-tauri/Cargo.lock").read_bytes()),"pnpmLock":sha((ROOT/"pnpm-lock.yaml").read_bytes()),"driverRegistration":driver_registration()},"files":{n:{"size":len(b),"sha256":sha(b)} for n,b in files.items()}}
+ if quarantine:manifest.update({"quarantineOnly":True,"nativeLaunchAuthorized":False})
  raw=(json.dumps(manifest,sort_keys=True,separators=(",",":"))+"\n").encode();exclusive(stage/"manifest.json",raw,0o400)
  return sha(raw)
 def verify_stage(expected_digest):

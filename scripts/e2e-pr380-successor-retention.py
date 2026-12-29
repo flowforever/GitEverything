@@ -1,0 +1,348 @@
+"""One-time #380 current-product successor reuse, not historical admission.
+Only actual old completed successful jobs, immutable raw, exact reviewed
+test-only successor. No build, launch, stable signature or fresh credit.
+"""
+import hashlib,importlib.util,io,json,os,pathlib,re,stat,subprocess,zipfile
+ROOT=pathlib.Path(__file__).resolve().parent.parent
+WORKFLOW=".github/workflows/e2e-regression.yml"
+SCRIPT="scripts/e2e-pr380-successor-retention.py"
+TEST="scripts/e2e-pr380-successor-retention.test.py"
+OID=re.compile(r"[0-9a-f]{40}\Z")
+MODE={"100644","100755"}
+REPO="flowforever/GitEverything"
+REPO_ID=1460836179
+OWNER_ID=1191872
+PR=380
+BRANCH="fix/mr-close-reopen-selection-retention"
+BASE="e8bbc5c983421d96f52da8076fc903ea77e4402c"
+OLD_HEAD="2eaabcea9a5b0858d8efe780b51f58125843c559"
+OLD_SOURCE="f9af61a0c3d1b73111dc5689aa0fc90c3f85d65d"
+OLD_TREE="6f334eefff91f72c1805d9e54117fc199cb8db30"
+def require(ok,reason):
+    if not ok:raise ValueError(reason)
+def exact_checkout(event, env, old_source, old_head, current, current_head):
+    """Pure predicate using already read exact git object data; recheck actual
+    source Git objects before use. No action, no permission or grant."""
+    require(env.get("GITHUB_EVENT_NAME")=="pull_request" and
+            env.get("GITHUB_REPOSITORY")==REPO and
+            env.get("GITHUB_REPOSITORY_ID")==str(REPO_ID) and
+            env.get("GITHUB_HEAD_REF")==BRANCH and
+            env.get("GITHUB_BASE_REF")=="master" and
+            env.get("GITHUB_REF")==f"refs/pull/{PR}/merge" and
+            env.get("GITHUB_RUN_ATTEMPT")=="1" and
+            env.get("GITHUB_ACTIONS")=="true" and
+            env.get("RUNNER_ENVIRONMENT")=="github-hosted","wrong exact workflow identity")
+    p=event["pull_request"]
+    require(event["number"]==p["number"]==PR and event["repository"]["id"]==REPO_ID and event["repository"]["full_name"]==REPO and
+            event["repository"]["owner"]["id"]==OWNER_ID and
+            p["head"]["repo"]["id"]==p["base"]["repo"]["id"]==REPO_ID and p["head"]["repo"]["full_name"]==p["base"]["repo"]["full_name"]==REPO and
+            p["head"]["repo"]["owner"]["id"]==p["base"]["repo"]["owner"]["id"]==OWNER_ID and
+            p["head"]["ref"]==BRANCH and p["base"]["ref"]=="master" and
+            p["base"]["sha"]==BASE,"wrong exact PR event")
+    require(old_source=={"sha":OLD_SOURCE,"tree":OLD_TREE,"parents":[BASE,OLD_HEAD]} and
+            old_head["sha"]==OLD_HEAD and old_head["tree"]==OLD_TREE and old_head["parents"]==[BASE],
+            "wrong immutable prior source")
+    require(OID.fullmatch(current_head["sha"]) and OID.fullmatch(current_head["tree"]) and
+            OID.fullmatch(current["sha"]) and p["head"]["sha"]==current_head["sha"] and
+            current_head["sha"]!=OLD_HEAD and current_head["parents"]==[OLD_HEAD] and
+            current["parents"]==[BASE,current_head["sha"]] and current["tree"]==current_head["tree"] and
+            current["sha"]==env.get("GITHUB_SHA"),"wrong exact one-child checkout")
+
+def exact_delta(old, new, approved):
+    """old/new: complete ls-tree path->(mode,blob). Approved is a literal
+    independently reviewed map of old/new entries, never input from a user,
+    an event or a package. Empty unprovisioned set always refuses."""
+    require(approved and type(approved) is dict,"no exact reviewed correction pins")
+    changed={p for p in old.keys()|new.keys() if old.get(p)!=new.get(p)}
+    require(changed==set(approved),"mixed or incomplete correction paths")
+    for path,(before,after) in approved.items():
+        require(type(path) is str and path and not path.startswith("/") and ".." not in path.split("/") and
+                old.get(path)==before and new.get(path)==after,"wrong exact correction blob")
+        for value in (before,after):
+            if value is not None:
+                require(type(value) is tuple and len(value)==2 and value[0] in MODE and
+                        OID.fullmatch(value[1]),"wrong exact correction type")
+
+def exact_both_deltas(old_head, new_head, old_tested, new_tested, approved):
+    # Even a correct allowlist cannot waive a divergent synthetic merge.
+    require(old_head==old_tested and new_head==new_tested,"different tested and head source trees")
+    exact_delta(old_head,new_head,approved)
+
+RUN=52570670919
+# Exact actual old terminal authenticated Native/package artifacts.
+NATIVE={"macos":(162661805834,(18170361393,1818157,"6d25336c9b6c1812c9572322b2e8ee256664d8afbcf2c762dcc05009ee39ce75",45),{"native-fresh-case-evidence.json":("92a869c890e0311e2233e6e26551d96d99fa2927d657c26fdbae702701a79ada",1),"native-seeded-case-evidence.json":("e481ad73f76b1279e61383dba06f1614717fdab8bf5d05a99f0701908a13b4a3",18)}),"windows":(162661805871,(18166327704,1229176,"53d3de48783b7bbe25b6acb985ddc7eb97bb81fc479a1a8f0d696cba22147f1e",43),{"native-case-evidence.json":("fed6afd684e33f5df1c7288f07774649d1b2ef82f9eb4746f61e1dbc20941c6f",19)})}
+ROWS={
+ "macos":(162661618873,"GitDesktop-Flowforever-macos-universal.dmg",3,
+          (18170291659,54484663,"522423bfc53ba6f9803403d4c2944bfb11db493485576881f250fdc0d7781627",6),
+          (18170835895,346350,"505c6ea52a742b978f805deb38f5cf31ca3c655d1d7186107480d315b05815ab",30)),
+ "linux":(162661619027,"GitDesktop-Flowforever-linux-x86_64.AppImage",3,
+          (18167160594,105652251,"8c46a87abb3e3166e97409df478bcaf2b7fc64e00bb0832aa04a1d3a36b10970",6),
+          (18166776584,905795,"319dce9a135d5e3050e92a0267d096497055f60a0e57090c8f4830185ef77b65",42)),
+ "windows":(162661618960,"GitDesktop-Flowforever-windows-x86_64.exe",5,
+          (18167026312,20702981,"b5a398e6fce8c136f903cb9b81117d79273f008d958c97b560930200348d233c",6),
+          (18167751185,131952,"8611a6da9f5b936bf58aa9303856175eed2811832e8640a8edb598cea102e407",19))}
+def sha(b):return hashlib.sha256(b).hexdigest()
+def hash_file(path):
+    with path.open("rb") as f:return hashlib.file_digest(f,"sha256").hexdigest()
+def archive(raw,pin):
+    aid,size,digest,count=pin
+    require(len(raw)==size and sha(raw)==digest,"exact archive digest mismatch")
+    z=zipfile.ZipFile(io.BytesIO(raw)); rows=z.infolist()
+    require(len(rows)==len(set(z.namelist()))==count and sum(x.file_size for x in rows)<=512*1024*1024 and
+            all(not x.is_dir() and not stat.S_ISLNK(x.external_attr>>16) and
+                not pathlib.PurePosixPath(x.filename).is_absolute() and
+                ".." not in pathlib.PurePosixPath(x.filename).parts and "\\" not in x.filename for x in rows) and
+            z.testzip() is None,"unsafe archive/CRC")
+    return z
+def load(z,n):return json.loads(z.read(n))
+def payload(z,n):
+    with z.open(n) as f:return hashlib.file_digest(f,"sha256").hexdigest()
+def replay(raw,slot):
+    job,name,count,sealed,consumer=ROWS[slot]
+    with archive(raw(sealed),sealed) as a,archive(raw(consumer),consumer) as b:
+        require(set(a.namelist())=={name,name+".sig","source.json","config.json","pr-candidate-pair.json","candidate.key.pub"},"wrong exact sealed roster")
+        pair=load(a,"pr-candidate-pair.json");source=load(a,"source.json");e=load(b,f"packaged-{slot}-evidence.json")
+        common={"sourceSha":OLD_SOURCE,"sourceTree":OLD_TREE,"headSha":OLD_HEAD,"baseSha":BASE,"prNumber":380,
+                "runId":str(RUN),"attempt":"1","job":"packaged-"+slot,"platform":slot,
+                "releaseVerified":False,"stableUpdaterContinuity":False,"caseAdmitted":False}
+        require(all(pair[k]==source[k]==v for k,v in common.items()) and
+                pair==load(b,"pr-candidate-pair.json")==e["packagePair"]["pair"],"wrong old sealed/consumer source and pair")
+        require(pair["candidateAsset"]=={"name":name,"bytes":a.getinfo(name).file_size,
+                "sha256":payload(a,name),"signatureSha256":payload(a,name+".sig")},"wrong package payload digest")
+        require(pair["signing"]=={"oldStableSignatureVerified":True,"ephemeralCandidateSignatureVerified":True,
+                "candidatePublicKeySha256":payload(a,"candidate.key.pub"),"candidateConfigSha256":payload(a,"config.json")} and
+                source["configDigest"]==payload(a,"config.json"),"wrong prior actual verified signature/config receipt")
+        require(e["sourceSha"]==OLD_SOURCE and e["githubRunId"]==str(RUN) and e["platform"]==slot and
+                e["packagePair"]["candidate"] is True and len(e["checks"])==count and
+                all(x["result"]=="passed" for x in e["checks"]),"wrong old actual package checks")
+        profiles=[load(b,"profile-preservation-"+x+".json") for x in ("old","upgrade","rollback")]
+        require(all(sum(v is True for v in p.values())==7 for p in profiles) and
+                len({p["sessionSha256"] for p in profiles})==1,"wrong actual profile checks")
+    return {"slot":slot,"oldJob":job,"sealedArtifact":sealed[0],"consumerArtifact":consumer[0],
+            "checks":count,"freshPackageBuild":False,"freshConsumer":False,"caseAdmitted":False}
+def native_replay(raw,slot):
+    job,pin,reports=NATIVE[slot]
+    with archive(raw(pin),pin) as z:
+        require({n for n in z.namelist() if n.endswith("case-evidence.json")}==set(reports),"wrong exact old native report roster")
+        total=0
+        for n,(digest,count) in reports.items():
+            data=z.read(n); require(sha(data)==digest,"old native report digest mismatch");r=json.loads(data)
+            require(r["schemaVersion"]==1 and r["platform"]==slot and r["layer"]=="native" and
+                    r["githubRunId"]==str(RUN) and r["sourceSha"]==OLD_SOURCE and r["sourceTree"]==OLD_TREE and
+                    r["outcome"]=="subchecks-passed","wrong exact old native source/result")
+            identity=r["sourceIdentity"]
+            require(identity["sourceSha"]==OLD_SOURCE and identity["sourceTree"]==OLD_TREE and
+                    identity["productEquivalent"] is False and identity["releaseVerified"] is False,
+                    "wrong old exact native source scope")
+            require(len(r["checks"])==count and all(x["result"]=="passed" and isinstance(x["details"],dict) for x in r["checks"]),
+                    "wrong old actual native check roster")
+            if slot=="macos":
+                require(r["phase"]==("fresh" if "fresh" in n else "seeded") and r["runtimeMacDataStoreIdentityApplied"] is True and
+                        r["instrumentation"]==load(z,"test-instrumentation.json") and
+                        r["instrumentation"]["sourceSha"]==OLD_SOURCE and r["instrumentation"]["existingPackageIdentitiesUnchanged"] is True,
+                        "wrong old Mac native instrumentation")
+            total+=count
+        require(total==19,"old prior complete native roster missing")
+    return {"slot":"native-"+slot,"oldJob":job,"nativeArtifact":pin[0],"checks":total,"freshExecution":False,"caseAdmitted":False}
+
+def git(*a):
+    env={k:v for k,v in os.environ.items() if not k.startswith("GIT_")}
+    return subprocess.check_output(["git","-c","core.fsmonitor=false","-C",str(ROOT),*a],env=env,timeout=60)
+def commit(ref):
+    require(OID.fullmatch(ref) is not None,"wrong source ref")
+    # Raw commit headers retain ordered parents even on shallow checkout.
+    raw=git("cat-file","-p",ref).split(b"\n\n",1)[0].splitlines()
+    trees=[x[5:].decode("ascii") for x in raw if x.startswith(b"tree ")]
+    parents=[x[7:].decode("ascii") for x in raw if x.startswith(b"parent ")]
+    require(git("cat-file","-t",ref).strip()==b"commit" and len(trees)==1 and
+            OID.fullmatch(trees[0]) and all(OID.fullmatch(x) for x in parents),"wrong exact commit headers")
+    return {"sha":ref,"tree":trees[0],"parents":parents}
+def ensure_old_synthetic():
+    # Pull refs/378/merge can move. The original exact tested Git object
+    # is recoverable by its immutable SHA from the canonical public repo.
+    try:git("cat-file","-e",OLD_SOURCE+"^{commit}")
+    except subprocess.CalledProcessError:
+        git("fetch","--no-tags","--filter=blob:none","--depth=1","https://github.com/"+REPO+".git",OLD_SOURCE)
+    require(commit(OLD_SOURCE)=={"sha":OLD_SOURCE,"tree":OLD_TREE,"parents":[BASE,OLD_HEAD]},
+            "wrong original tested synthetic merge object")
+def tree(ref):
+    result={}
+    for row in git("ls-tree","-rz",ref).split(b"\0")[:-1]:
+        meta,path=row.split(b"\t",1);mode,kind,blob=meta.decode().split()
+        p=path.decode("utf-8","strict")
+        require(p not in result and OID.fullmatch(blob) and kind in ("blob","commit"),"wrong exact tree entry")
+        result[p]=(mode,blob)
+    return result
+def blob(ref,path):return git("show",ref+":"+path)
+def sha_path(path):return sha(path.read_bytes())
+# Exact reviewed pins; SHA normalization excludes only named reciprocal digest literals.
+FRONTEND=".github/workflows/frontend.yml"
+FRONT_GUARD="scripts/e2e-pr380-frontend-retention.py"
+FRONT_TEST="scripts/e2e-pr380-frontend-retention.test.py"
+PRODUCER="scripts/e2e-native-linux-product-retention.py"
+PRODUCER_TEST="scripts/e2e-native-linux-product-retention.test.py"
+NOTE="test/e2e/changes/mr-close-reopen-selection-retention.json"
+QUIET={
+ "scripts/e2e-paired-renderer-performance.sh":("b472ab6724c082069a748b2a0a92d7bb607de08b","9c52fc003bbade366ad06173d0d2799508d9841e"),
+ "test/apple-review-browser/check-preferences.mjs":("7ae7794bdc3701d274e54a8c0d6ebbf0a49ba51b","4d717a546adf32953b4491a831e28280bf8f22c2"),
+ "test/apple-review-browser/markdown-quiet.mjs":(None,"3fd6c075184f87ff5bbea05e27af24a3b7a30780"),
+ "test/apple-review-browser/markdown-quiet.test.mjs":(None,"79e1edceeebb6ed83148c13abe5cb913768fe724")}
+PINS={NOTE:"8fe2fc1e99df0623bab148bfffdd9b983084dd3a1141f2caca661c9bd8550084",FRONT_TEST:"c8e16009a185b630afd176f73b41d24cd953b9efd9b1ce09ac145d39fca7d16b",TEST:"b8b41eb482b42c09502c5ffb6b81a0ac3ea6308600a070b392826e7e45e57872",PRODUCER_TEST:"1e1d4c3f135fc677acdac58146201c21db9a5032852010cbbdaeff84d0599573"}
+FRONT_NORMALIZED="d4a63ee5a03744f3a69f9d43bb6ffc21ad8441b2ffc3809e2c400ff3b58216bb"
+FRONT_GUARD_NORMALIZED="cc47d8898930ac2b51f1fc2f1491f4ddfa23847e222777a3a436e119364da5b8"
+DAILY_NORMALIZED="acc584868ac45d37789f3fb0af150f37306905d1bacf75f654eda516737e673a"
+PRODUCER_NORMALIZED="a4ae2fecc133f06f372e9b4da81c95ee240a129e15f0ad5980364b14c367463c"
+PATHS=set(QUIET)|set(PINS)|{WORKFLOW,SCRIPT,FRONTEND,FRONT_GUARD,PRODUCER}
+def normalized(raw, substitutions):
+    for value,marker in substitutions:
+        require(re.fullmatch(rb"[0-9a-f]{64}",value) and raw.count(value)==1,"wrong exact normalized checksum occurrence")
+        raw=raw.replace(value,marker)
+    return sha(raw)
+def check_source(event,env):
+    ensure_old_synthetic()
+    old=commit(OLD_HEAD); tested=commit(OLD_SOURCE)
+    h=event["pull_request"]["head"]["sha"]; current=env["GITHUB_SHA"]
+    exact_checkout(event,env,tested,old,commit(current),commit(h))
+    require(git("rev-parse","HEAD").decode().strip()==current,"wrong actual checked-out source")
+    before=tree(OLD_HEAD);after=tree(h)
+    require(tree(OLD_SOURCE)==before and tree(current)==after,"wrong exact tested trees")
+    changed={n for n in before.keys()|after.keys() if before.get(n)!=after.get(n)}
+    require(changed==PATHS and len(PATHS)==13,"wrong exact successor roster")
+    require(not git("status","--porcelain","--untracked-files=all").strip(),"dirty/untracked successor source")
+    for name in PATHS:
+        require(after[name][0]=="100644" and (ROOT/name).resolve(strict=True)==ROOT/name and blob(h,name)==(ROOT/name).read_bytes(),"wrong actual successor control path")
+    for n,(a,b) in QUIET.items():
+        require(before.get(n)==(("100644",a) if a else None) and after[n]==("100644",b),"wrong exact reviewed browser fixture")
+    for n,d in PINS.items():require(sha_path(ROOT/n)==d,"wrong exact control digest")
+    own=sha_path(ROOT/SCRIPT).encode();front=sha_path(ROOT/FRONT_GUARD).encode();prod=sha_path(ROOT/PRODUCER).encode()
+    require(normalized((ROOT/FRONT_GUARD).read_bytes(),[(own,b"__SHARED_GUARD_SHA__")])==FRONT_GUARD_NORMALIZED,"wrong exact frontend control")
+    require(normalized((ROOT/FRONTEND).read_bytes(),[(front,b"__GUARD_SHA__"),(own,b"__SHARED_GUARD_SHA__")])==FRONT_NORMALIZED,"wrong exact frontend workflow")
+    require(normalized((ROOT/WORKFLOW).read_bytes(),[(own,b"__PR380_GUARD_SHA__"),(prod,b"__HELPER_SHA__")])==DAILY_NORMALIZED,"wrong exact daily workflow")
+    raw=(ROOT/PRODUCER).read_bytes()
+    match=re.findall(rb'WORKFLOW_NORMALIZED_SHA="([0-9a-f]{64})"',raw)
+    require(len(match)==1 and normalized(raw,[(match[0],b"__WORKFLOW_NORMALIZED_SHA__")])==PRODUCER_NORMALIZED,"wrong exact producer helper")
+    return {"head":h,"source":current,"tree":commit(h)["tree"],"exactChangedPaths":sorted(changed)}
+# Exact upload log checks use original authenticated API GET only.
+spec=importlib.util.spec_from_file_location("api",ROOT/"scripts/e2e-historical-proof-primitives.py");api=importlib.util.module_from_spec(spec);spec.loader.exec_module(api)
+CONTEXT={"run":RUN,"attempt":1,"head":OLD_HEAD,"source":OLD_SOURCE}
+CONSUMER={"linux":"Launch both actual pinned AppImages offline","windows":"Actual NSIS install, in-place upgrade, launch and uninstall","macos":"Actual DMG copy, replacement and visible bundle window"}
+NATIVE_STEP={"windows":"Actual WebView2 GUI plus isolated Git index","macos":"Actual WKWebView GUI with isolated fixture and Git index"}
+def step(job,name):
+    row=api.exact_one(job["steps"],name,"old actual step")
+    require(row["status"]=="completed" and row["conclusion"]=="success","old step not successful")
+def old_context(get):
+    r=json.loads(get(f"actions/runs/{RUN}"))
+    require(r["id"]==RUN and r["run_attempt"]==1 and r["head_sha"]==OLD_HEAD and
+            r["head_branch"]==BRANCH and r["event"]=="pull_request" and r["path"].split("@")[0]==WORKFLOW and
+            r["repository"]["id"]==r["head_repository"]["id"]==REPO_ID and r["status"]=="completed" and
+            r["conclusion"]=="failure","wrong old actual terminal run")
+    return api.listed(get,f"actions/runs/{RUN}/attempts/1/jobs","jobs"),api.listed(get,f"actions/runs/{RUN}/artifacts","artifacts")
+def checkout_log(log,head):
+    # workflow_dispatch checkout emits ref rev-parse before actual HEAD log;
+    # pin the unique checkout HEAD command and its immediate result, not count
+    # all occurrences of the SHA in the job output.
+    lines=log.decode("utf-8","strict").splitlines()
+    command=re.compile(r'^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d+Z \[command\](?:/usr/bin/git|/usr/local/bin/git|"C:\\Program Files\\Git\\bin\\git\.exe") log -1 --format=%H$')
+    found=[i for i,line in enumerate(lines) if command.fullmatch(line)]
+    require(len(found)==1 and found[0]+1<len(lines) and
+            re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d+Z "+head,lines[found[0]+1]) is not None,
+            "wrong exact actual checkout HEAD")
+def upload(log,name,aid,size,digest):
+    s=log.decode("utf-8","strict");start=list(re.finditer(r"Uploading artifact: "+re.escape(name)+r"\.zip(?:\r?\n|$)",s))
+    end=list(re.finditer(r"Artifact "+re.escape(name)+r" successfully finalized\. Artifact ID ([0-9]+)(?:\r?\n|$)",s))
+    require(len(start)==len(end)==1 and start[0].end()<end[0].start() and end[0][1]==str(aid),"wrong exact old upload")
+    mid=s[start[0].end():end[0].start()]
+    require("Uploading artifact:" not in mid and re.findall(r"SHA256 digest of uploaded artifact is ([0-9a-f]{64})(?:\r?\n|$)",mid)==[digest] and
+            s.count(f"Final size is {size} bytes. Artifact ID is {aid}")==1,"wrong exact old upload digest/size")
+def fetch_raw(get,log,artifacts,pin,name,context=CONTEXT):
+    aid,size,digest,_=pin;info={"artifactId":aid,"metadataSize":size,"sha256":digest,"name":name}
+    a=api.exact_one(artifacts,name,"old exact artifact");b=json.loads(get(f"actions/artifacts/{aid}"))
+    require(api.validate_artifact(a,name,context)==api.validate_artifact(b,name,context)==info and
+            a["workflow_run"]["head_repository_id"]==b["workflow_run"]["head_repository_id"]==REPO_ID,"wrong exact old artifact metadata")
+    upload(log,name,aid,size,digest)
+    return get(f"actions/artifacts/{aid}/zip")
+def verify_slot(kind,slot,jobs,artifacts,get,logs):
+    if kind=="packaged":
+        row=ROWS[slot];jid=row[0];jobname="packaged-"+slot;pins={row[3]:f"unpublished-pr-candidate-{slot}-{RUN}-attempt-1",row[4]:f"e2e-packaged-{slot}-{RUN}-attempt-1"}
+        steps=(f"Build and verify one disposable candidate installer ({slot})",CONSUMER[slot])
+    else:
+        row=NATIVE[slot];jid=row[0];jobname="native-"+slot;pins={row[1]:f"e2e-native-{slot}-{RUN}-attempt-1"}
+        steps=(NATIVE_STEP[slot],)
+    j=api.exact_one(jobs,jobname,"old exact job")
+    require(j["id"]==jid,"wrong exact old job")
+    api.validate_job(j,jobname,CONTEXT)
+    for name in steps:step(j,name)
+    log=logs(f"actions/jobs/{jid}/logs")
+    checkout_log(log,OLD_SOURCE)
+    raw=lambda pin:fetch_raw(get,log,artifacts,pin,pins[pin])
+    return replay(raw,slot) if kind=="packaged" else native_replay(raw,slot)
+CR={
+ "contract":(162661615885,(18165183282,276141,"06fdd7411a69879e0b132f21821fa1e4ecc0eb14fb9f47fd8c201dacbb088a07",3),"Full Vitest run with explicit named contract subchecks"),
+ "renderer":(162661616049,(18164244394,15459373,"8cee64e670c5a1be46e0ed87b1de019820ba62f71c1bc223db3821b55e086767",120),"Run all existing renderer suites on production components")}
+def cr_replay(raw,name,pin):
+    with archive(raw,pin) as z:
+        if name=="contract":
+            r=load(z,"contract-case-evidence.json");v=load(z,"vitest-report.json")
+            require(sha(z.read("contract-case-evidence.json"))=="6a0cc75582db03a91079956a8a55d0207d204957dd01cb3915509960c4abed31" and payload(z,"vitest-report.json")==r["reportSha256"]=="4dccf192be2e7a3c39c8f63f2d8939c87dbc1f18b2b7bd98f249ebeb5b59589a" and r["sourceSha"]==OLD_SOURCE and r["sourceTree"]==OLD_TREE and r["githubRunId"]==str(RUN) and r["outcome"]=="passed" and r["exitCode"]==0 and v["success"] is True and v["numTotalTests"]==v["numPassedTests"]==5772 and v["numFailedTests"]==0,"wrong actual retained contract")
+            return {"slot":name,"tests":5772,"freshExecution":False}
+        r=load(z,"browser-suite-result.json");v=load(z,"renderer-case-evidence.json")
+        require(sha(z.read("browser-suite-result.json"))=="4458eee14cc08a93b429e4513b633356ccc8e1155dd545c83589f1d93f693887" and sha(z.read("renderer-case-evidence.json"))=="526e879b29779e2bca205c3b578cea2efc84c493d0946592eaa60e4eca6cb04c" and r["sourceSha"]==v["sourceSha"]==OLD_SOURCE and r["sourceTree"]==v["sourceTree"]==OLD_TREE and r["sourceRun"]==v["githubRunId"]==str(RUN) and r["conclusion"]=="passed" and v["outcome"]=="subchecks-passed" and len(r["steps"])==23 and len(v["checks"])==188 and not v["errors"],"wrong actual retained renderer")
+        return {"slot":name,"suites":23,"partialChecks":188,"freshExecution":False,"modifiedPreferencesProofRequiredSeparately":True}
+def verify_cr(name,jobs,artifacts,get,logs):
+    jid,pin,stepname=CR[name];j=api.exact_one(jobs,name,"old exact C/R job")
+    require(j["id"]==jid,"wrong exact C/R job");api.validate_job(j,name,CONTEXT);step(j,stepname)
+    log=logs(f"actions/jobs/{jid}/logs");checkout_log(log,OLD_SOURCE)
+    raw=fetch_raw(get,log,artifacts,pin,f"e2e-{name}-{RUN}-attempt-1")
+    return cr_replay(raw,name,pin)
+def verify_failed_linux(jobs,artifacts,logs):
+    name="native-linux";jid=162661805870
+    j=api.exact_one(jobs,name,"old failed native job");api.validate_job(j,name,CONTEXT,success=False)
+    require(j["id"]==jid and j["conclusion"]=="failure","wrong exact failed old native job")
+    expected={
+       "Build once exact current Native product fix and seal app plus existing driver":"failure",
+       "Upload exact Native app and driver BEFORE any consumer":"skipped",
+       "Bind actual early upload outputs to same-host sealed manifest":"skipped",
+       "Actual Tauri GUI plus native folder picker from exact same retained producer":"skipped",
+       "Actual Tauri GUI + native folder picker and isolated Git index":"skipped",
+       "Actual current MR affirmative close then reopen from same sealed Native producer":"skipped",
+       "Upload separate current MR-close native evidence":"skipped"}
+    for name,result in expected.items():
+        s=api.exact_one(j["steps"],name,"old exact failed producer step")
+        require(s["status"]=="completed" and s["conclusion"]==result,"wrong exact prior failure boundary")
+    require(not any(a["name"].startswith(("e2e-native-linux-","e2e-current-linux-native-")) for a in artifacts),"old native artifact exists: no rebuild")
+    log=logs(f"actions/jobs/{jid}/logs");checkout_log(log,OLD_SOURCE)
+    raw=log.decode("utf-8","strict")
+    require("Built application at:" in raw and "ValueError: unexpected ignored product path" in raw and "No files were found" in raw,"wrong exact failure evidence")
+    return {"slot":"native-linux","oldJob":jid,"oldAppCompiled":True,"oldSealFailed":True,"oldArtifact":False,"oldConsumerRan":False,"oneNecessaryReplacementBuild":True}
+OLD_JOBS={
+ 162661615448:("proof_scope","success"),162661615885:("contract","success"),
+ 162661616049:("renderer","success"),162661618605:("successor_retention","skipped"),
+ 162661618873:("packaged-macos","success"),162661618960:("packaged-windows","success"),
+ 162661619027:("packaged-linux","success"),162661805834:("native-macos","success"),
+ 162661805870:("native-linux","failure"),162661805871:("native-windows","success"),
+ 162700911824:("baseline-readiness","skipped")}
+def verify_old_roster(jobs):
+    require(len(jobs)==11 and {j["id"] for j in jobs}==set(OLD_JOBS),"wrong exact old terminal roster")
+    for j in jobs:
+        require((j["name"],j["conclusion"])==OLD_JOBS[j["id"]] and j["status"]=="completed" and j["run_id"]==RUN and j["run_attempt"]==1,"wrong exact old job status/context")
+        if j["conclusion"]=="skipped":require(not j["steps"],"skipped old job unexpectedly attempted")
+def main():
+    import sys
+    require(sys.argv[1:]==["regression"],"wrong gate mode")
+    env=os.environ; event=json.loads(pathlib.Path(env["GITHUB_EVENT_PATH"]).read_bytes())
+    require(env.get("GITHUB_JOB")=="successor_retention" and env.get("RUNNER_OS")=="Linux" and env.get("GITHUB_WORKFLOW_REF")==REPO+"/"+WORKFLOW+"@refs/pull/380/merge" and env.get("GITHUB_WORKFLOW_SHA") in (env.get("GITHUB_SHA"),event["pull_request"]["head"]["sha"]),"wrong exact retention job")
+    check_source(event,env)
+    require(set(ROWS)=={"linux","windows","macos"} and set(NATIVE)=={"windows","macos"},"unprovisioned exact Mac terminal pins; no rerun")
+    jobs,artifacts=old_context(api.metadata_get);logs=api.read_upload_job_log
+    verify_old_roster(jobs)
+    expected_artifacts={a[0] for row in ROWS.values() for a in row[3:]}|{r[1][0] for r in NATIVE.values()}|{r[1][0] for r in CR.values()}
+    require({a["id"] for a in artifacts}==expected_artifacts and len(artifacts)==len(expected_artifacts),"wrong exact old artifact roster")
+    receipts=[verify_failed_linux(jobs,artifacts,logs)]
+    for kind,rows in (("packaged",ROWS),("native",NATIVE)):
+        for slot in rows:receipts.append(verify_slot(kind,slot,jobs,artifacts,api.metadata_get,logs))
+    for name in CR:receipts.append(verify_cr(name,jobs,artifacts,api.metadata_get,logs))
+    require(len(receipts)==8,"wrong complete retained roster")
+    for r in receipts:print(json.dumps(r,sort_keys=True))
+    with open(env["GITHUB_OUTPUT"],"a",encoding="utf-8") as f:
+        for name in ("packaged_linux","packaged_windows","packaged_macos","native_windows","native_macos","contract","renderer","native_linux_retry"):f.write(name+"=true\n")
+if __name__=="__main__":main()
