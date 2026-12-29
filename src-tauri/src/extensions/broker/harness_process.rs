@@ -30,7 +30,7 @@ const MAX_SEQUENCE:u64=64;
 const MAX_EVENT_BYTES:usize=32*1024;
 
 #[derive(Debug,Clone,Copy,PartialEq,Eq)]
-enum Error{Malformed,TooLarge,Io,Denied,WrongScope,WrongSequence,WrongPhase,Unsupported,Timeout,Closed}
+pub(in crate::extensions::broker) enum Error{Malformed,TooLarge,Io,Denied,WrongScope,WrongSequence,WrongPhase,Unsupported,Timeout,Closed}
 type Result<T>=std::result::Result<T,Error>;
 
 /// A documented or synthetic capability never makes a real provider
