@@ -45,6 +45,16 @@ impl Registry{
     fn reserve(&mut self,s:Stamp,replace:Option<SessionHandle>)->Result<()>{
         if self.live.len()>=MAX_CONNECTIONS||self.used.len()>=MAX_TRANSPORTS{return Err(AdapterError::Limit)}
         if self.used.contains(&s.transport)||self.live.contains_key(&s.handle.0){return Err(AdapterError::Stale)}
+        // A resume reservation is not a fresh attach. Verify the exact old
+        // owner/session/scope and consumed terminal before reserving a new
+        // transport. The subsequent signed resume intent is independently
+        // checked; neither a stale nor an unrelated handle may be replaced.
+        if let Some(handle)=replace{
+            let (old,life)=self.live.get(&handle.0).ok_or(AdapterError::Stale)?;
+            if old.handle!=handle||!old.same_owner_session(&s)||!matches!(life,Life::Taken(_)){
+                return Err(AdapterError::Stale)
+            }
+        }
         if self.live.values().any(|(old,life)|((old.owner==s.owner&&old.window==s.window&&old.connection==s.connection&&old.account==s.account)||old.same_owner_session(&s))&&
             !(replace==Some(old.handle)&&matches!(life,Life::Taken(_)))){return Err(AdapterError::State)}
         self.used.insert(s.transport);self.live.insert(s.handle.0,(s,Life::Ready));Ok(())
@@ -286,6 +296,35 @@ mod tests{
         r.reserve(next.clone(),Some(handle)).unwrap();r.retire(handle,&s).unwrap();
         assert!(r.finish(handle,&s,run).is_err());assert_eq!(r.exact(next.handle,&next),Ok(Life::Ready));
         assert!(r.reserve(Stamp{handle:SessionHandle(new_id()),..s},None).is_err());
+    }
+    #[test]
+    fn native_adapter_manager_resume_reservation_requires_exact_taken_owner_before_consuming_transport(){
+        let mut r=Registry::default();let s=stamp();let handle=s.handle;let run=new_id();
+        r.reserve(s.clone(),None).unwrap();
+        let next=Stamp{handle:SessionHandle(new_id()),transport:new_id(),..s.clone()};
+        assert!(r.reserve(next.clone(),Some(handle)).is_err());
+        r.start(handle,&s,run).unwrap();
+        assert!(r.reserve(next.clone(),Some(handle)).is_err());
+        r.finish(handle,&s,run).unwrap();
+        let variants=[
+            Stamp{owner:new_id(),..next.clone()},Stamp{window:new_id(),..next.clone()},
+            Stamp{connection:new_id(),..next.clone()},Stamp{account:new_id(),..next.clone()},
+            Stamp{session:new_id(),..next.clone()},
+            Stamp{scope:ExactScopeKey{worktree:"foreign".into(),..next.scope.clone()},..next.clone()},
+            Stamp{scope:ExactScopeKey{generation:2,..next.scope.clone()},..next.clone()},
+        ];
+        for foreign in variants{
+            assert!(r.reserve(foreign,Some(handle)).is_err());
+            assert!(!r.used.contains(&next.transport));
+            assert_eq!(r.exact(handle,&s),Ok(Life::Taken(run)));
+        }
+        assert!(r.reserve(next.clone(),Some(SessionHandle(new_id()))).is_err());
+        assert!(!r.used.contains(&next.transport));
+        r.reserve(next.clone(),Some(handle)).unwrap();
+        assert_eq!(r.exact(next.handle,&next),Ok(Life::Ready));
+        assert_eq!(r.exact(handle,&s),Ok(Life::Taken(run)));
+        r.retire(handle,&s).unwrap();
+        assert!(r.reserve(Stamp{handle:SessionHandle(new_id()),transport:new_id(),..next.clone()},Some(handle)).is_err());
     }
     #[test]
     fn native_adapter_manager_ledger_rejects_foreign_window_owner_checkout_and_session(){
