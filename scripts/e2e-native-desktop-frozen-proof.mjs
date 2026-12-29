@@ -11,6 +11,6 @@ export function validateFrozenDesktopProof(proof,manifest,rawManifest,instrument
 }
 export function verifyDesktopInstrumentation(out,instrumentation){
  if(process.env.GE_FROZEN_DESKTOP_RUNTIME!=='1'){assert.equal(instrumentation.sourceSha,process.env.GITHUB_SHA);return null;}
- assert.equal(process.env.GITHUB_REF,'refs/heads/test/e2e-native-functional-frozen');const raw=readFileSync(path.join(out,'frozen-desktop-manifest.json'));const p=JSON.parse(readFileSync(path.join(out,'frozen-desktop-provenance.json'),'utf8'));
+ assert.equal(process.env.GITHUB_REF,process.platform==='win32'?'refs/heads/test/e2e-native-functional-frozen-windows-retry':'refs/heads/test/e2e-native-functional-frozen');const raw=readFileSync(path.join(out,'frozen-desktop-manifest.json'));const p=JSON.parse(readFileSync(path.join(out,'frozen-desktop-provenance.json'),'utf8'));
  return validateFrozenDesktopProof(p,JSON.parse(raw),raw,instrumentation,sourceIdentity(),hash(readFileSync(process.env.GE_NATIVE_BIN)));
 }

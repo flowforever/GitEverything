@@ -33,15 +33,16 @@ def read_plan(p=PIN_PATH):
 def current(platform_name=None,env=os.environ):
     require(env.get('GITHUB_ACTIONS')=='true' and env.get('RUNNER_ENVIRONMENT')=='github-hosted' and env.get('GITHUB_REPOSITORY')==api.REPO and env.get('GITHUB_EVENT_NAME')=='workflow_dispatch' and env.get('GITHUB_REF')==common.REF and env.get('GITHUB_WORKFLOW_REF')==api.REPO+'/'+api.WORKFLOW+'@'+common.REF,'wrong exact hosted functional workflow')
     event=json.loads(Path(env['GITHUB_EVENT_PATH']).read_text());require(event.get('ref') in (common.BRANCH,common.REF) and event.get('repository',{}).get('id')==api.REPO_ID and event.get('repository',{}).get('full_name')==api.REPO and event.get('inputs')=={'profile':'daily'},'wrong actual dispatch')
-    if platform_name:require(env.get('RUNNER_OS')==PLATFORMS[platform_name][0],'wrong desktop runner OS')
+    if platform_name:require(platform_name=='windows' and env.get('RUNNER_OS')=='Windows','wrong exact failure-only desktop runner OS')
     sha=env['GITHUB_SHA'];require(old.HEX40.fullmatch(sha) and sha==env.get('GITHUB_WORKFLOW_SHA')==command('git','rev-parse','HEAD'),'wrong test checkout')
     require(command('git','diff','--name-only','HEAD')=='','modified tracked checkout')
     tree=command('git','rev-parse','HEAD^{tree}');ident=json.loads(command('node','scripts/e2e-source-identity.mjs'));common.validate_current_identity(ident,sha,tree)
     run,attempt=env['GITHUB_RUN_ID'],env['GITHUB_RUN_ATTEMPT'];require(re.fullmatch('[1-9][0-9]*',run) and re.fullmatch('[1-9][0-9]*',attempt),'wrong run attempt')
     return {'run':int(run),'attempt':int(attempt),'source':sha,'tree':tree,'sourceIdentity':ident}
 
-def validate_run(run,commit,ctx):
-    require(run['id']==ctx['run'] and run['run_attempt']==ctx['attempt'] and run['repository']['id']==api.REPO_ID and run['event']=='workflow_dispatch' and run['head_branch']==common.BRANCH and run['head_sha']==ctx['source'] and run['path'].split('@')[0]==api.WORKFLOW,'wrong actual producer/current workflow')
+def validate_run(run,commit,ctx,*,historical=False):
+    branch=common.HISTORICAL_BRANCH if historical else common.BRANCH
+    require(run['id']==ctx['run'] and run['run_attempt']==ctx['attempt'] and run['repository']['id']==api.REPO_ID and run['event']=='workflow_dispatch' and run['head_branch']==branch and run['head_sha']==ctx['source'] and run['path'].split('@')[0]==api.WORKFLOW,'wrong actual producer/current workflow')
     require(commit['sha']==ctx['source'] and commit['tree']['sha']==ctx['tree'],'wrong actual checkout tree')
 
 def identity_from_source(sha,tree):
@@ -131,6 +132,28 @@ def mac_libraries(binary):
     rows=command('otool','-L',str(binary)).splitlines()[1:];require(rows and all(r.strip().split(' (',1)[0].startswith(('/usr/lib/','/System/Library/')) for r in rows),'non-system native dependency not in artifact');return [r.strip() for r in rows]
 
 def original_locks():return {n:old.filehash(Path(n)) for n in LOCKS}
+# Observed in authenticated prior artifact 17978790862, pinned SHA and
+# manifest digest in frozen-desktop-build-pins.json. This is a historic byte
+# representation only; current source/working files must be exactly LF blob.
+HISTORICAL_WINDOWS_LOCKS={'.node-version': 'f6bca0e7f46a94bd3349fdb86511cbec4a9091e409b62dd2d6b8c1fdb9a3ce00', 'package.json': 'eff2a45a15435278b78b37ed7b61896560e2c5e7b4bbe3a1f78113d998262f67', 'pnpm-lock.yaml': 'dde25cc87e0883b731b41c0befd76621524e92f5141ee7808b38e1570b6ffd57', 'src-tauri/Cargo.lock': 'd92170bf85a39ef0515ed2ecf7c9febdcaf7f32a6160ad6a927e7f32265e8d3c', 'src-tauri/Cargo.toml': '1896c42c6b1a49736bddb8e4af1ea50a4740dc521e54f94ec517d6c13bb34c8b', 'src-tauri/tauri.conf.json': 'd9a89d9d48a01edb1bd83840c083a1d117e1b937abf51cf7002aa21d36e99225', 'vite.config.ts': '2970b88b833fc032c41092b9fb131bcc29cd708c17648e8c18ef178808092005'}
+def historical_windows_locks(producer,read_blob=None,read_work=None):
+    require(producer=={'run':52113413746,'attempt':1,'source':'edf4e6300d27e44cb114235b9b1c8c244c596a01','tree':'6241a5b773eac06eed6c8af057de7a0e91a7e32b'},'wrong exact historical Windows lock source')
+    require(command('git','rev-parse',producer['source']+'^{tree}')==producer['tree'],'wrong pinned Windows historical tree')
+    require(set(LOCKS)==set(HISTORICAL_WINDOWS_LOCKS),'wrong fixed lock roster')
+    def actual_blob(ref,n):
+        return subprocess.check_output([shutil.which('git'),'cat-file','blob',ref+':'+n],cwd=HERE.parent,timeout=45)
+    def actual_work(n):
+        p=HERE.parent/n;require(p.resolve(strict=True)==p and p.is_file() and not p.is_symlink(),'unsafe exact current lock')
+        return p.read_bytes()
+    read_blob=read_blob or actual_blob;read_work=read_work or actual_work
+    result={}
+    for n in LOCKS:
+        historic=read_blob(producer['source'],n);current=read_blob('HEAD',n);work=read_work(n)
+        require(work==current==historic and b'\r' not in historic and b'\0' not in historic and b'\n' in historic,'current/historical exact lock blob differs: '+n)
+        result[n]=digest(historic.replace(b'\n',b'\r\n'))
+    require(result==HISTORICAL_WINDOWS_LOCKS,'wrong exact historical Windows checkout lock digests')
+    return result
+
 def expected_overlay():return {n:digest(s.encode('utf-8')) for n,s in overlay.expected_contents(Path.cwd()).items()}
 def job_name(p):return 'NON-ADMISSION frozen desktop producer ('+p+')'
 def artifact_name(p,ctx):return f'nonadmission-frozen-desktop-build-{p}-{ctx["run"]}-attempt-{ctx["attempt"]}'
@@ -175,13 +198,13 @@ def authenticate(p,dest,get=old.github_get):
     if plan['mode']=='produce-once':producer={k:now[k] for k in ('run','attempt','source','tree')}
     else:
         producer={k:plan[k] for k in ('run','attempt','source','tree')};require(producer['run']!=now['run'],'reuse requires distinct earlier run')
-    validate_run(json.loads(get(f"actions/runs/{producer['run']}")),json.loads(get(f"git/commits/{producer['source']}")),producer)
+    validate_run(json.loads(get(f"actions/runs/{producer['run']}")),json.loads(get(f"git/commits/{producer['source']}")),producer,historical=plan['mode']=='reuse')
     historical=identity_from_source(producer['source'],producer['tree']);ctx={**producer,'head':producer['source']}
     job=api.validate_job(api.exact_one(old.job_list(ctx,get),job_name(p),'exact desktop builder'),job_name(p),ctx)
     name=artifact_name(p,producer);listed=api.listed(get,f"actions/runs/{producer['run']}/artifacts",'artifacts');info=api.validate_artifact(api.exact_one(listed,name,'exact desktop artifact'),name,ctx)
     require(info==api.validate_artifact(json.loads(get(f"actions/artifacts/{info['artifactId']}")),name,ctx) and info['metadataSize']<=old.MAX_BUILD,'desktop artifact API list/detail mismatch')
     old.verify_upload_job(get(f"actions/jobs/{job['jobId']}/logs"),name,info);raw=get(f"actions/artifacts/{info['artifactId']}/zip");require(len(raw)==info['metadataSize'],'desktop archive size differs')
-    files=old.strict_zip(raw,info['sha256'],old.MAX_BUILD,build_members(p));m=verify_members(p,files,producer,job,historical,original_locks(),expected_overlay(),platform_runtime(p));b=PLATFORMS[p][1]
+    files=old.strict_zip(raw,info['sha256'],old.MAX_BUILD,build_members(p));m=verify_members(p,files,producer,job,historical,historical_windows_locks(producer),expected_overlay(),platform_runtime(p));b=PLATFORMS[p][1]
     if plan['mode']=='reuse':require(plan['jobId']==job['jobId'] and plan['artifactId']==info['artifactId'] and plan['sha256']==info['sha256'] and plan['size']==len(raw) and plan['manifestSha256']==digest(files['manifest.json']) and plan['binarySha256']==digest(files[b]),'historical pinned proof differs')
     dest.mkdir(mode=0o700)
     for n,v in files.items():(dest/n).write_bytes(v)
@@ -198,7 +221,7 @@ def stage(p,src,fixture,out):
     require(all(q.is_file() and not q.is_symlink() and q.resolve()==q for q in src.iterdir()),'unsafe staged member')
     proof=json.loads((src/'frozen-desktop-provenance.json').read_text());h=proof['historicalBuild'];producer=h['producer'];b=PLATFORMS[p][1]
     require(proof['scope']==SCOPE and proof['platform']==p and proof['currentTest']==now and proof['scenario']==os.environ['GE_FROZEN_DESKTOP_SCENARIO'] and proof['caseResultsReused'] is False and proof['signedReleaseClaim'] is False and proof['currentBuildByteEquivalenceClaim'] is False,'wrong staged current proof')
-    files={n:(src/n).read_bytes() for n in build_members(p)};m=verify_members(p,files,producer,h['job'],identity_from_source(producer['source'],producer['tree']),original_locks(),expected_overlay(),platform_runtime(p))
+    files={n:(src/n).read_bytes() for n in build_members(p)};m=verify_members(p,files,producer,h['job'],identity_from_source(producer['source'],producer['tree']),historical_windows_locks(producer),expected_overlay(),platform_runtime(p))
     require(digest(files['manifest.json'])==h['manifestSha256'] and digest(files[b])==h['binarySha256'],'staged build digest changed')
     pin=json.loads((src/'frozen-desktop-reuse-pin.json').read_text());require(pin=={'mode':'reuse',**producer,'jobId':h['job']['jobId'],'artifactId':h['artifact']['artifactId'],'sha256':h['artifact']['sha256'],'size':h['artifact']['metadataSize'],'manifestSha256':h['manifestSha256'],'binarySha256':h['binarySha256']},'staged immutable pin changed')
     target=fixture/b;require(not target.exists() and not target.is_symlink(),'preexisting executable');shutil.copyfile(src/b,target);target.chmod(0o500);require(old.filehash(target)==h['binarySha256'],'actual copied binary differs')

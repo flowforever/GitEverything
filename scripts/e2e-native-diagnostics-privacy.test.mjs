@@ -82,7 +82,7 @@ test('actual desktop diagnostic fixture has exact user ownership, restores bytes
     assert.equal(process.env.RUNNER_OS,'Windows');
     assert.equal(process.env.GITHUB_REPOSITORY,'flowforever/GitEverything');
     assert.equal(process.env.GITHUB_EVENT_NAME,'workflow_dispatch');
-    assert.equal(process.env.GITHUB_REF,'refs/heads/test/e2e-native-functional-frozen');
+    assert.equal(process.env.GITHUB_REF,'refs/heads/test/e2e-native-functional-frozen-windows-retry');
     assert.ok(['desktop-diagnostics','desktop-diagnostics-export'].includes(process.env.GE_FROZEN_DESKTOP_SCENARIO),'exact hosted diagnostic lane required');
     const fold=p=>p.replaceAll('\\','/').toLowerCase();
     parent=realpathSync.native(process.env.GE_DIAGNOSTIC_UT_PARENT);

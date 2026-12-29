@@ -28,6 +28,19 @@ class Test(unittest.TestCase):
   for change in [{'builderJobId':9},{'runtime':{'arch':'arm64'}},{'locks':{}},{'overlay':{}},{'producer':{**ctx,'sourceIdentity':{'wrong':True}}}]:
    self.assertRaises(ValueError,m.verify_members,p,{**files,'manifest.json':m.canonical({**manifest,**change})},ctx,job,ident,locks,expected,runtime)
   self.assertRaises(ValueError,m.verify_members,p,{**files,'gitdesktop.exe':bytes(pe)+b'x'},ctx,job,ident,locks,expected,runtime)
+ def test_distinct_current_and_historical_branch_and_lock_bytes(self):
+  ctx={'run':52113413746,'attempt':1,'source':'edf4e6300d27e44cb114235b9b1c8c244c596a01','tree':'6241a5b773eac06eed6c8af057de7a0e91a7e32b'}
+  commit={'sha':ctx['source'],'tree':{'sha':ctx['tree']}}
+  row={'id':ctx['run'],'run_attempt':ctx['attempt'],'repository':{'id':m.api.REPO_ID},'event':'workflow_dispatch','head_branch':m.common.HISTORICAL_BRANCH,'head_sha':ctx['source'],'path':m.api.WORKFLOW}
+  m.validate_run(row,commit,ctx,historical=True)
+  self.assertRaises(ValueError,m.validate_run,row,commit,ctx)
+  current={**row,'head_branch':m.common.BRANCH}
+  m.validate_run(current,commit,ctx)
+  self.assertRaises(ValueError,m.validate_run,current,commit,ctx,historical=True)
+  self.assertEqual(m.historical_windows_locks(ctx),m.HISTORICAL_WINDOWS_LOCKS)
+  self.assertRaises(ValueError,m.historical_windows_locks,{**ctx,'run':ctx['run']+1})
+  self.assertRaises(ValueError,m.historical_windows_locks,ctx,read_work=lambda n:(m.HERE.parent/n).read_bytes()+b'\r')
+  self.assertRaises(ValueError,m.historical_windows_locks,ctx,read_blob=lambda ref,n:b'changed\n')
  def test_actual_desktop_consumer_no_compile_and_all_cases_separate(self):
   w=Path('.github/workflows/e2e-regression.yml').read_text();self.assertIn('first-build-guard windows',w);self.assertIn('first-build-guard macos',w)
   for p,c in m.SCENARIOS.items():

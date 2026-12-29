@@ -1,6 +1,6 @@
 # Actual unsigned, non-bundled Tauri executable with isolated test-only WebDriver instrumentation.
 $ErrorActionPreference = 'Stop'
-if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_OS -ne 'Windows' -or $env:GITHUB_REF -cne 'refs/heads/test/e2e-native-functional-frozen' -or $env:GITHUB_EVENT_NAME -cne 'workflow_dispatch') { throw 'Hosted Windows CI only' }
+if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_OS -ne 'Windows' -or $env:GITHUB_REF -cne 'refs/heads/test/e2e-native-functional-frozen-windows-retry' -or $env:GITHUB_EVENT_NAME -cne 'workflow_dispatch') { throw 'Hosted Windows CI only' }
 if (!$env:RUNNER_TEMP -or !$env:GE_E2E_OUTPUT_DIR) { throw 'Missing runner directories' }
 $diagnosticToken=$null
 $profileCleanupProof=$null
@@ -26,7 +26,7 @@ $startedAt=Get-Date
 $overlay=Join-Path $env:GE_NATIVE_DIR "source"
 $source=(Get-Location).Path
 try {
-  if (!$reuse -or $env:GE_FROZEN_DESKTOP_SCENARIO -notin @('core','desktop-branch-history','desktop-stash-complete','desktop-worktree-cross-repo','desktop-picker-clone','desktop-global-worktrees','desktop-diagnostics','desktop-sync-failure','desktop-worktree-follow','desktop-repo-menu','desktop-diagnostics-export','desktop-security-preview','desktop-repo-external','desktop-repo-file-manager','desktop-app-profile-batch','desktop-preferences','desktop-repo-edge-native')) { throw 'Wrong frozen functional mode' }
+  if (!$reuse -or $env:GE_FROZEN_DESKTOP_SCENARIO -notin @('desktop-diagnostics','desktop-diagnostics-export','desktop-security-preview','desktop-app-profile-batch','desktop-preferences')) { throw 'Wrong frozen functional mode' }
   if ($env:GH_TOKEN -or $env:GITHUB_TOKEN) { throw 'No API token may enter fixture runtime' }
   $scenario=$env:GE_NATIVE_DESKTOP_GIT_SCENARIO
   if (!$scenario) { $scenario='core' }

@@ -28,7 +28,7 @@ function fixtureTempRoot() {
     assert.equal(process.env.RUNNER_OS,"Windows");
     assert.equal(process.env.GITHUB_REPOSITORY,"flowforever/GitEverything");
     assert.equal(process.env.GITHUB_EVENT_NAME,"workflow_dispatch");
-    assert.equal(process.env.GITHUB_REF,"refs/heads/test/e2e-native-functional-frozen");
+    assert.equal(process.env.GITHUB_REF,"refs/heads/test/e2e-native-functional-frozen-windows-retry");
     assert.ok(path.isAbsolute(supplied));
   }
   const resolved=realpathSync.native(supplied);

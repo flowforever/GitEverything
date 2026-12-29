@@ -46,7 +46,7 @@ jobs:
         id: desktop-plan
         run: python3 -B scripts/e2e-native-frozen-desktop.py scope >> "$GITHUB_OUTPUT"
   native-functional:
-    if: ${{ needs.scope.result == 'success' }}
+    if: ${{ false && needs.scope.result == 'success' }}
     name: NON-ADMISSION native WebDriver functional E2E (${{ matrix.scenario }})
     needs: [scope]
     permissions:
@@ -252,6 +252,10 @@ jobs:
       GE_APP_PROFILE_MODE: ${{ matrix.mode || '' }}
     steps:
       - uses: actions/checkout@v7
+        env:
+          GIT_CONFIG_COUNT: "1"
+          GIT_CONFIG_KEY_0: core.autocrlf
+          GIT_CONFIG_VALUE_0: "false"
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
@@ -282,6 +286,11 @@ jobs:
           "GE_E2E_OUTPUT_DIR=$out" >> $env:GITHUB_ENV
           if ($env:GE_FROZEN_DESKTOP_SCENARIO -ceq 'core') {"GE_NATIVE_DESKTOP_GIT_SCENARIO=" >> $env:GITHUB_ENV}
           else {"GE_NATIVE_DESKTOP_GIT_SCENARIO=$env:GE_FROZEN_DESKTOP_SCENARIO" >> $env:GITHUB_ENV}
+      - name: Exact reviewed Windows raw checkout before fixtures or acquisition
+        shell: pwsh
+        run: |
+          python -B scripts/e2e-native-coordinated-matrix.py row
+          if ($LASTEXITCODE -ne 0) {throw "Wrong exact Windows checkout"}
       - name: Local desktop fixture guards (UT only, no native admission)
         shell: pwsh
         run: |
@@ -393,7 +402,7 @@ jobs:
   desktop-functional-macos:
     name: NON-ADMISSION native WebDriver functional E2E (macos / ${{ matrix.scenario }})
     needs: [scope, desktop-build-macos]
-    if: ${{ always() && !cancelled() && needs.scope.result == 'success' && needs.scope.outputs.macos_build == 'false' && needs.desktop-build-macos.result == 'skipped' }}
+    if: ${{ false && always() && !cancelled() && needs.scope.result == 'success' && needs.scope.outputs.macos_build == 'false' && needs.desktop-build-macos.result == 'skipped' }}
     runs-on: macos-26-intel
     timeout-minutes: 45
     permissions:

@@ -36,7 +36,7 @@ function acl(paths){
 }
 function scope(){
  const e=process.env,win=process.platform==='win32';
- assert.ok(win||process.platform==='darwin');assert.equal(e.GITHUB_ACTIONS,'true');assert.equal(e.RUNNER_ENVIRONMENT,'github-hosted');assert.equal(e.RUNNER_OS,win?'Windows':'macOS');assert.equal(e.GITHUB_REPOSITORY,'flowforever/GitEverything');assert.equal(e.GITHUB_REF,'refs/heads/test/e2e-native-functional-frozen');assert.equal(e.GITHUB_EVENT_NAME,'workflow_dispatch');
+ assert.ok(win||process.platform==='darwin');assert.equal(e.GITHUB_ACTIONS,'true');assert.equal(e.RUNNER_ENVIRONMENT,'github-hosted');assert.equal(e.RUNNER_OS,win?'Windows':'macOS');assert.equal(e.GITHUB_REPOSITORY,'flowforever/GitEverything');assert.equal(e.GITHUB_REF,win?'refs/heads/test/e2e-native-functional-frozen-windows-retry':'refs/heads/test/e2e-native-functional-frozen');assert.equal(e.GITHUB_EVENT_NAME,'workflow_dispatch');
  assert.equal(e.GE_FROZEN_DESKTOP_SCENARIO,scenario);assert.equal(e.GE_NATIVE_DESKTOP_GIT_SCENARIO,scenario);assert.equal(e.GE_FROZEN_DESKTOP_RUNTIME,'1');assert.ok(MODES.includes(e.GE_APP_PROFILE_MODE));
  assert.equal(e.GIT_ALLOW_PROTOCOL,'file');assert.equal(e.GIT_CONFIG_NOSYSTEM,'1');
  for(const k of ['GH_TOKEN','GITHUB_TOKEN','GLAB_TOKEN','GITLAB_TOKEN','GH_ENTERPRISE_TOKEN','GITHUB_ENTERPRISE_TOKEN','GITLAB_ACCESS_TOKEN','GLAB_ACCESS_TOKEN','GITHUB_PAT','GH_HOST','GL_HOST','GIT_DIR','GIT_WORK_TREE','GIT_COMMON_DIR','GIT_INDEX_FILE','GIT_OBJECT_DIRECTORY','GIT_ALTERNATE_OBJECT_DIRECTORIES','GIT_CONFIG','GIT_CONFIG_COUNT','GIT_CONFIG_PARAMETERS','GIT_CONFIG_SYSTEM'])assert.ok(!e[k],k);
