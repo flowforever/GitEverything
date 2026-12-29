@@ -62,8 +62,8 @@ class Tests(unittest.TestCase):
         source=(root/".github/workflows/e2e-regression.yml").read_text()
         self.assertIn('runner: macos-26-intel',source)
         self.assertNotIn("platform: windows, runner: windows-2025, cryptography: '50.0.0', scenario: core-open-restart}",source)
-        self.assertIn("platform: macos, runner: macos-26-intel, cryptography: '48.0.1', scenario: core-open-restart-grid-only}",source)
-        self.assertIn("if: matrix.platform == 'macos' && runner.os == 'macOS'\n        env:\n          GE_SIGNED_NATIVE_UI: core-open-restart\n        run: python -B scripts/e2e-packaged-macos-open-restart.py --grid-only",source)
+        self.assertIn("platform: macos, runner: macos-26-intel, cryptography: '48.0.1', scenario: core-open-restart-identity}",source)
+        self.assertIn("if: matrix.platform == 'macos' && runner.os == 'macOS'\n        env:\n          GE_SIGNED_NATIVE_UI: core-open-restart\n        run: python -B scripts/e2e-packaged-macos-open-restart.py",source)
         self.assertNotIn("e2e-packaged-macos-startup-diagnostic.py",source)
         self.assertIn('download-prior',source)
         gate=source.split('  signed-pilot-scope:',1)[1].split('  signed-package-consumer:',1)[0]

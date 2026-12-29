@@ -57,7 +57,7 @@ def environment(env, scenario=SCENARIO):
     require(env.get("GITHUB_ACTIONS") == "true" and env.get("RUNNER_ENVIRONMENT") == "github-hosted" and
             env.get("RUNNER_OS") == "macOS" and env.get("GE_SIGNED_NATIVE_UI") == scenario and scenario in (SCENARIO,"core-open-restart","core-open-restart-diagnostic"),
             "controlled macOS delivery consumer only")
-    require(env.get("GITHUB_REF") == "refs/heads/test/e2e-signed-package-pilot" and
+    require(env.get("GITHUB_REF") == "refs/heads/test/e2e-signed-macos-integrated-restart" and scenario == "core-open-restart" and
             env.get("GITHUB_EVENT_NAME") == "workflow_dispatch" and
             env.get("GITHUB_REPOSITORY") == "flowforever/GitEverything", "wrong signed test branch/event")
     temp = Path(env["RUNNER_TEMP"]).resolve(strict=True)

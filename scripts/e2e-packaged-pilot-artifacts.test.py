@@ -116,15 +116,16 @@ class TestPilot(unittest.TestCase):
         # Explicit historical immutable package reuse: no new producer jobs
         # or release download, but every consumer independently reauthenticates
         # the fixed prior artifact and re-verifies current signatures.
-        for platform in pkg.PLATFORMS:
-            self.assertIn("signed-package-consumer-"+platform+":",text)
-            self.assertNotIn("signed-package-producer-"+platform+":",text)
-        self.assertEqual(text.count("needs: [signed-pilot-scope]"),3)
-        self.assertEqual(text.count("scripts/e2e-packaged-pilot-artifacts.py download-prior"),3)
+        for platform in pkg.PLATFORMS:self.assertNotIn("signed-package-producer-"+platform+":",text)
+        self.assertIn("signed-package-consumer:",text)
+        self.assertEqual(text.count("- {platform:"),1)
+        self.assertIn("platform: macos, runner: macos-26-intel",text)
+        self.assertEqual(text.count("needs: [signed-pilot-scope]"),1)
+        self.assertEqual(text.count("scripts/e2e-packaged-pilot-artifacts.py download-prior"),1)
         self.assertNotIn("scripts/e2e-packaged-download.mjs",text)
         self.assertNotIn("scenario: GE-WT-002,",text)
         self.assertNotIn("scenario: nat-diagnostics,",text)
         self.assertNotIn("scenario: upgrade-rollback}",text)
-        self.assertIn("--network none",text)
+        self.assertNotIn("docker run",text)
 
 if __name__=="__main__":unittest.main()

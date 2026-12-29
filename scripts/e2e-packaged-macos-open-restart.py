@@ -59,6 +59,7 @@ def asset_unchanged(source,proof,binary,exe_sha):
     require(b.digest(binary)==exe_sha,"exact copied signed executable changed")
     return b.digest(asset)
 def run(*,grid_only=False):
+    require(not grid_only,"integrated lifecycle requires actual duplicate and persisted grid in same run")
     temp,source,out=b.environment(os.environ,"core-open-restart")
     b.subprocess_run([sys.executable,"-B","scripts/e2e-packaged-external-native-proof.py","macos"],timeout=90)
     proof=json.loads((out/"native-ui-package-proof.json").read_bytes());asset=b.exact_payload(source,proof)

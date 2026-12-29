@@ -1,7 +1,7 @@
 # BRANCH-LOCAL ONLY. NEVER MERGE INTO master OR #351.
 # Existing default-registered manual dispatch, no production builds or reruns.
 name: NON-ADMISSION signed production package pilot
-run-name: NON-ADMISSION signed Windows and Mac actual core restart (${{ inputs.profile }})
+run-name: NON-ADMISSION signed Mac integrated actual open/restart identity (${{ inputs.profile }})
 on:
   workflow_dispatch:
     inputs:
@@ -18,7 +18,8 @@ concurrency:
   cancel-in-progress: false
 jobs:
   signed-pilot-scope:
-    name: NON-ADMISSION exact signed Windows and Mac actual core restart scope
+    if: github.repository == 'flowforever/GitEverything' && github.repository_id == '1460836179' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/test/e2e-signed-macos-integrated-restart' && inputs.profile == 'daily'
+    name: NON-ADMISSION exact signed Mac integrated actual open/restart identity scope
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -30,8 +31,8 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
-      - name: Exact reviewed source and Windows and Mac actual core restart non-build scope
-        run: python -B scripts/e2e-signed-winmac-open-restart-scope.py
+      - name: Exact reviewed source and Mac integrated actual open/restart identity non-build scope
+        run: python -B scripts/e2e-signed-macos-integrated-scope.py
       - name: Pinned offline signature verifier only (scope gate)
         run: 'python -m pip install --no-cache-dir --only-binary=:all: cryptography==50.0.0'
       - name: Local offline receipt validation only
@@ -40,6 +41,8 @@ jobs:
           python -B scripts/e2e-signed-mac-startup-diagnostic.test.py
           python -B scripts/e2e-signed-macos-core-kernel-proof.test.py
           python -B scripts/e2e-packaged-external-native-proof.test.py
+          python -B scripts/e2e-signed-macos-integrated-scope.test.py
+          python -B scripts/e2e-packaged-pilot-artifacts.test.py
   signed-package-consumer:
     name: NON-ADMISSION released package (${{ matrix.platform }} / ${{ matrix.scenario }})
     needs: [signed-pilot-scope]
@@ -48,7 +51,7 @@ jobs:
       max-parallel: 1
       matrix:
         include:
-          - {platform: macos, runner: macos-26-intel, cryptography: '48.0.1', scenario: core-open-restart-grid-only}
+          - {platform: macos, runner: macos-26-intel, cryptography: '48.0.1', scenario: core-open-restart-identity}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 35
     permissions:
@@ -66,8 +69,8 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
-      - name: Exact reviewed source and Windows and Mac actual core restart non-build scope
-        run: python -B scripts/e2e-signed-winmac-open-restart-scope.py
+      - name: Exact reviewed source and Mac integrated actual open/restart identity non-build scope
+        run: python -B scripts/e2e-signed-macos-integrated-scope.py
       - name: Prepare fresh isolated package and evidence paths (Unix)
         if: runner.os == 'macOS'
         run: |
@@ -93,11 +96,11 @@ jobs:
         env:
           GE_SIGNED_NATIVE_UI: core-open-restart
         run: scripts/e2e-packaged-windows-ui.ps1
-      - name: Actual released Mac native shell ingress and restart on exact copied signed bundle
+      - name: Actual released Mac native Create, duplicate, and persisted-grid restart on exact copied signed bundle
         if: matrix.platform == 'macos' && runner.os == 'macOS'
         env:
           GE_SIGNED_NATIVE_UI: core-open-restart
-        run: python -B scripts/e2e-packaged-macos-open-restart.py --grid-only
+        run: python -B scripts/e2e-packaged-macos-open-restart.py
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
