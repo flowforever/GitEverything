@@ -274,6 +274,8 @@ mod tests{
                 _=>{}
             }
             let (mut receiver,peer)=wire_pair(consent,transport,vec![bad,packet(Payload::End{})]);
+            assert!(matches!(receiver.bind_run(run),Err(Error::Denied)));
+            let proof=receiver.issue_receipt().unwrap();assert!(receiver.matches_proof(&proof));
             receiver.bind_run(run).unwrap();receiver.expect_reply(request,&[ReplyKind::Prompt]).unwrap();
             if variant==5{assert!(receiver.receive().unwrap().is_none());}
             assert!(receiver.receive().is_err());

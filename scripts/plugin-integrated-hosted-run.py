@@ -169,7 +169,7 @@ def chunks(names,limit=24000):
         buf.append(n);size+=len(n)+1
     if buf:yield buf
 def native(platform,proof):
-    plan=json.loads(PLAN.read_text());need(platform in plan["nativePlatforms"],"wrong native platform")
+    plan=json.loads(PLAN.read_text());need(platform in plan["retryPlatforms"],"wrong exact retry platform")
     proof.mkdir(mode=0o700)
     private=proof.parent/("private-plugin-native-"+platform);private.mkdir(mode=0o700)
     env=private_env(private)
@@ -178,31 +178,16 @@ def native(platform,proof):
     listing=proof/"native-listed.txt";need(execute([exe,"--list","--format","terse"],listing,proof/"native-listed.stderr",env,timeout=40)==0,"native libtest list failed")
     names=list_roster(listing.read_text(encoding="utf-8"));selected=select(plan,names,platform,review_static_names())
     write(proof/"native-roster.json",{"platform":platform,"compiledTotal":len(names),"selected":selected,"excludedHelperEntries":[n for n in names if n in plan["helperOnly"]],"actualApplicationLaunch":False,"installedWorkerLaunch":False,"externalProvider":False})
-    special_name="extensions::confinement_fixture::trusted_synthetic_child_only_confines_fixture_and_reaps"
-    probe_name="extensions::confinement_probe::linux::tests::actual_query_preserves_current_thread_security_observation"
-    special=[x for x in selected if x in {special_name,probe_name}]
-    ordinary=[x for x in selected if x not in special]
-    groups=[];failures=[];capability=None
-    for idx,group in enumerate([*chunks(ordinary),*([x] for x in special)],1):
-        is_special=len(group)==1 and group[0] in special
-        out=proof/("native-tests-%02d.log"%idx);err=proof/("native-tests-%02d.stderr"%idx)
-        args=[exe,"--exact","--test-threads=1",*(["--nocapture"] if is_special else []),*group]
-        need(file_sha(exe)==digest,"compiled native libtest image changed before execution")
-        try:
-            code=execute(args,out,err,env,timeout=1000);text=out.read_text(encoding="utf-8")
-            receipt=parse_results(text,group,is_special);need(code==0,"native libtest exit failed")
-            if group==[special_name]:
-                applied=text.count("GE_CONFINEMENT_FIXTURE_APPLIED landlock_tsync=true seccomp_tsync=true")==1 and "exact_child_killed_reaped=true; production_sandbox=false" in text
-                blocked=text.count("GE_CONFINEMENT_FIXTURE_UNAVAILABLE enforcement=false")==1
-                need(applied!=blocked,"ambiguous synthetic confinement capability receipt")
-                capability="synthetic-only" if applied else "unavailable"
-            if group==[probe_name]:need(text.count("CONFINEMENT_PROBE_DENIED ")==1 and "enforcement=false" in text,"missing actual fail-closed capability observation")
-            groups.append({"testNames":group,"receipt":receipt,"stdoutSha256":file_sha(out),"stderrSha256":file_sha(err)})
-        except (ValueError,subprocess.TimeoutExpired) as exc:
-            failures.append({"testNames":group,"error":str(exc)})
-    need(file_sha(exe)==digest,"compiled native test image changed")
-    write(proof/"native-result.json",{"platform":platform,"sourceSha":os.environ["GITHUB_SHA"],"selectedCount":len(selected),"passedCount":sum(r["receipt"]["passed"] for r in groups),"groups":groups,"failures":failures,"syntheticConfinement":capability,"installedWorkerLaunch":False,"providerLaunch":False,"appPackage":False,"productionCapabilityAdmitted":False})
-    need(not failures and sum(r["receipt"]["passed"] for r in groups)==len(selected),"native compiled-test run has failures or missing executed tests")
+    prior=plan["retryPlatforms"][platform];name=plan["retryTest"]
+    def roster_digest(rows):return hashlib.sha256(("\n".join(sorted(rows))+"\n").encode()).hexdigest()
+    need(len(names)==prior["priorCompiledTotal"] and len(selected)==prior["selectedCount"] and roster_digest(selected)==prior["selectedSha256"] and selected.count(name)==1,"actual compiled roster differs from pinned previous execution")
+    retained=[x for x in selected if x!=name]
+    need(len(retained)==prior["retainedPassedCount"] and roster_digest(retained)==prior["retainedPassedSha256"],"actual retained positive roster differs")
+    out=proof/"native-tests-01.log";err=proof/"native-tests-01.stderr"
+    need(file_sha(exe)==digest,"compiled image changed before retry")
+    code=execute([exe,"--exact","--test-threads=1",name],out,err,env,timeout=180)
+    receipt=parse_results(out.read_text(encoding="utf-8"),[name]);need(code==0 and file_sha(exe)==digest,"exact failed-test retry did not succeed")
+    write(proof/"native-result.json",{"platform":platform,"sourceSha":os.environ["GITHUB_SHA"],"selectedCount":len(selected),"newExecutedCount":1,"newPassedCount":1,"retainedPassedCount":len(retained),"retainedHistoricalEvidence":prior,"newTestName":name,"newReceipt":receipt,"stdoutSha256":file_sha(out),"stderrSha256":file_sha(err),"installedWorkerLaunch":False,"providerLaunch":False,"appPackage":False,"productionCapabilityAdmitted":False})
 def kernel_abi():
     need(sys.platform=="linux" and host_platform.machine().lower() in ("x86_64","amd64","aarch64","arm64"),"wrong actual Linux kernel runner")
     libc=ctypes.CDLL(None,use_errno=True);call=libc.syscall;call.restype=ctypes.c_long
@@ -305,6 +290,5 @@ def main():
         need(len(sys.argv)==4,"exact native runner invocation required")
         native(sys.argv[2],P(sys.argv[3]).resolve())
     else:
-        need(sys.argv[1:2]==["worker"] and len(sys.argv)==4,"exact Worker runner invocation required")
-        worker(sys.argv[2],P(sys.argv[3]).resolve())
+        raise ValueError("only one exact failed native test is authorized")
 if __name__=="__main__":main()

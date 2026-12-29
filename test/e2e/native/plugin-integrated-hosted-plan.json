@@ -1,7 +1,7 @@
 {
-  "schemaVersion": 4,
+  "schemaVersion": 5,
   "scope": "integrated plugin source native Rust and frontend/SDK regression only; no production package/installed Worker/provider grant",
-  "branch": "test/plugin-integrated-native-recovery",
+  "branch": "test/plugin-integrated-native-negative-retry",
   "profile": "refactor-baseline",
   "productParent": "a2843b71574b715a4d2bcec425f0d2eeeeb2ce33",
   "productTree": "39ca9cf572173c7e79bd558716a46cee09919193",
@@ -97,10 +97,11 @@
   "installedWorkerLaunch": false,
   "caseAdmission": false,
   "files": {
-    ".github/workflows/e2e-regression.yml": "305c1b35f088835b677ad0eecfa1a37550b64891a21de2e126e6473d18bcfbbf",
-    "scripts/plugin-integrated-hosted-scope.py": "fc8e3d065ec65042d244a59416977235db644fdbd7e981b14ec55a38a63f5680",
-    "scripts/plugin-integrated-hosted-run.py": "244adf4497b2299080824a172229823782209f5167e53b55a5cb6c940a9ac5a6",
-    "scripts/plugin-integrated-hosted-run.test.py": "9fe3158ced2f764fb070d1573e31543b95f77bd76a4db156d84f4cf685f5a029"
+    ".github/workflows/e2e-regression.yml": "0ad2ff09403a3a65b06d7d5e5bf175358a07dd9671836fa2fcf6507d65ac4bdb",
+    "scripts/plugin-integrated-hosted-scope.py": "2473559e86869247a70db327f67cec5dc96e90f71e3f6de853dde5497255a25e",
+    "scripts/plugin-integrated-hosted-run.py": "3797601a50ad89ff1493012e7d8f59c05fe5b0e743eca0b6e8d77f3b6d0ba5f2",
+    "scripts/plugin-integrated-hosted-run.test.py": "44998c894801066305a2381597d3002f349556526322bbdd78a62871bea1a1f8",
+    "src-tauri/src/extensions/broker/harness_process/peer/adapter_packets.rs": "e14c2a4c606fbc442a83ce676f86ad23ad5bced59105a4d9691c08e93a4b7a2f"
   },
   "workerPlatforms": [
     "linux",
@@ -124,5 +125,44 @@
   },
   "originalProductSha": "aea8225f5166e3a8601b6cf35848c75e41c34532",
   "originalProductTree": "d57d7c709d05349f826422796e0683df8c7af8ee",
-  "supersededNativeLinuxJob": 162238150948
+  "supersededNativeLinuxJob": 162238150948,
+  "retryPriorRun": 52447310176,
+  "retryPriorSource": "18fef51d99671d5247231e7b2e5d63db352dc565",
+  "retryPriorTree": "064dd5561b6374b27a61f79c93055902f2507bbd",
+  "retryTest": "extensions::broker::harness_process::peer::adapter_packets::tests::native_adapter_authenticated_packets_foreign_scope_and_truncated_reply_fail_closed",
+  "retryPlatforms": {
+    "windows": {
+      "artifactId": 18114950287,
+      "archiveSize": 145461,
+      "archiveSha256": "41dc5a700a66f2abb531e9c5cd62d66370f460c066f04ea109a7746f83a74164",
+      "selectedCount": 262,
+      "selectedSha256": "a754760f05faf992cf95eff96fd42bcc6944cf7fe11dffe100627c1c65335dad",
+      "retainedPassedCount": 261,
+      "retainedPassedSha256": "950b9f134c67734067cff63658cafa0cce84009a7b9b075ca1d642780f391719",
+      "priorFailedName": "extensions::broker::harness_process::peer::adapter_packets::tests::native_adapter_authenticated_packets_foreign_scope_and_truncated_reply_fail_closed",
+      "priorCompiledTotal": 5031
+    },
+    "linux": {
+      "artifactId": 18113647752,
+      "archiveSize": 155433,
+      "archiveSha256": "62d8474973c0335320e20b95082386780e95c7612bd59baad1b1072b39ec7899",
+      "selectedCount": 304,
+      "selectedSha256": "63cc6bd6ae1ddaedddc0f8e7e86ada13c5ea59b1d953fec76231427820767698",
+      "retainedPassedCount": 303,
+      "retainedPassedSha256": "cd821528ef21eeb2bf51634ebcd319e00f2ffef126e6ff65f98840a8e0aa4630",
+      "priorFailedName": "extensions::broker::harness_process::peer::adapter_packets::tests::native_adapter_authenticated_packets_foreign_scope_and_truncated_reply_fail_closed",
+      "priorCompiledTotal": 5048
+    },
+    "macos-intel": {
+      "artifactId": 18115142517,
+      "archiveSize": 146297,
+      "archiveSha256": "35d21d4b4e62973e303ce0c009a2c1ca23bad5f511742a778f4f2dfa9a95fe73",
+      "selectedCount": 267,
+      "selectedSha256": "fbe0300cbb0c0dbbb253e3d5a9d3b4981b3be9e794e9919c56a73be85d13f351",
+      "retainedPassedCount": 266,
+      "retainedPassedSha256": "2ce09439009ab2116d498c27b078d206128ec9432038ddfc72f2b46c8f76a0aa",
+      "priorFailedName": "extensions::broker::harness_process::peer::adapter_packets::tests::native_adapter_authenticated_packets_foreign_scope_and_truncated_reply_fail_closed",
+      "priorCompiledTotal": 5020
+    }
+  }
 }

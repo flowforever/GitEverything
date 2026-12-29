@@ -65,6 +65,12 @@ class Tests(unittest.TestCase):
   for key in ("productionAppBuild","releaseOrPreviewPackaging","externalProvider","installedWorkerLaunch","caseAdmission"):
    bad=copy.deepcopy(p);bad[key]=True
    with self.assertRaises(ValueError):g.validate_plan(bad)
-  for bad in (w+"\n  schedule:\n",w+"\n  tauri build\n",w.replace("fail-fast: false","fail-fast: true"),w.replace("platform: macos-intel","platform: other"),w.replace('worker "$PLATFORM"',"worker",1)):
+  for bad in (w+"\n  schedule:\n",w+"\n  tauri build\n",w.replace("fail-fast: false","fail-fast: true"),w.replace("platform: windows","platform: other"),w+"\n  worker-synthetic:\n"):
    with self.assertRaises(ValueError):g.validate_workflow(bad)
+ def test_fixture_only_exact_receipt_and_denial_before_binding(self):
+  current=(r.ROOT/g.RUST_TEST).read_bytes()
+  addition=b"            assert!(matches!(receiver.bind_run(run),Err(Error::Denied)));\n            let proof=receiver.issue_receipt().unwrap();assert!(receiver.matches_proof(&proof));\n"
+  old=current.replace(addition,b"");g.verify_test_only(old,current)
+  for bad in (old,current+b"\n",current.replace(b"!self.issued",b"self.issued",1)):
+   with self.assertRaises(ValueError):g.verify_test_only(old,bad)
 if __name__=="__main__":unittest.main()
