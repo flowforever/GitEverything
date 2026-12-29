@@ -76,7 +76,7 @@ class Checks(unittest.TestCase):
   receipt={"fixture":"prior source gate"};buf=io.BytesIO()
   with zipfile.ZipFile(buf,"w") as z:z.writestr("refactor-preview-v5-composite-source.json",json.dumps(receipt))
   raw=buf.getvalue();p=dict(m.PREVIOUS_SCOPE,size=len(raw),sha256=m.digest(raw))
-  d={"/git/commits/"+m.PREVIOUS:{"sha":m.PREVIOUS,"tree":{"sha":m.PREVIOUS_TREE},"parents":[{"sha":m.PRODUCT}]},f"/actions/runs/{m.PREVIOUS_RUN}":{"id":m.PREVIOUS_RUN,"repository":{"id":1460836179},"head_repository":{"id":1460836179},"event":"workflow_dispatch","head_branch":m.REF.removeprefix("refs/heads/"),"head_sha":m.PREVIOUS,"path":m.WORKFLOW,"run_attempt":1,"status":"completed","conclusion":"cancelled"}}
+  d={"/git/commits/"+m.PREVIOUS:{"sha":m.PREVIOUS,"tree":{"sha":m.PREVIOUS_TREE},"parents":[{"sha":m.PRODUCT}]},f"/actions/runs/{m.PREVIOUS_RUN}":{"id":m.PREVIOUS_RUN,"repository":{"id":1460836179},"head_repository":{"id":1460836179},"event":"workflow_dispatch","head_branch":m.ORIGINAL_PARTIAL_REF.removeprefix("refs/heads/"),"head_sha":m.PREVIOUS,"path":m.WORKFLOW,"run_attempt":1,"status":"completed","conclusion":"cancelled"}}
   jobs=[{"id":162319369777,"name":"source-gate","run_id":m.PREVIOUS_RUN,"head_sha":m.PREVIOUS,"status":"completed","conclusion":"success","steps":[{"status":"completed","conclusion":"success"}]}]
   for jid,target in m.PREVIOUS_JOBS.items():
    j={"id":jid,"name":"Partial Linux/macOS unsigned isolated Worker Preview V5 ("+target+")","run_id":m.PREVIOUS_RUN,"head_sha":m.PREVIOUS,"status":"completed","conclusion":"failure","steps":[{"name":"Local source guards","status":"completed","conclusion":"failure"}]+[{"name":n,"status":"completed","conclusion":"skipped"} for n in ("Build locked standalone Worker exactly once (never execute)","Build isolated thin candidate installer exactly once","Native package inspection / exact held resource bytes")]}
@@ -95,11 +95,30 @@ class Checks(unittest.TestCase):
    elif bad=="extra-artifact":b[f"/actions/runs/{m.PREVIOUS_RUN}/artifacts?per_page=100"]["total_count"]=2
    else:next(j for j in js if j["id"]==162319512518)["steps"]=[{"name":"Set up job"}]
    with self.assertRaises(ValueError):verify(b)
+ def test_only_failed_linux_no_package_even_if_mac_other_lane_remains_active(self):
+  receipt={"fixture":"corrected source gate"};buf=io.BytesIO()
+  with zipfile.ZipFile(buf,"w") as z:z.writestr("refactor-preview-v5-composite-source.json",json.dumps(receipt))
+  raw=buf.getvalue();p=dict(m.FAILED_LINUX_SCOPE,size=len(raw),sha256=m.digest(raw));run=m.FAILED_LINUX_RUN
+  d={"/git/commits/"+m.FAILED_LINUX_SOURCE:{"sha":m.FAILED_LINUX_SOURCE,"tree":{"sha":m.FAILED_LINUX_TREE},"parents":[{"sha":m.PREVIOUS}]},f"/actions/runs/{run}":{"id":run,"repository":{"id":1460836179},"head_repository":{"id":1460836179},"event":"workflow_dispatch","head_branch":m.ORIGINAL_PARTIAL_REF.removeprefix("refs/heads/"),"head_sha":m.FAILED_LINUX_SOURCE,"path":m.WORKFLOW,"run_attempt":1,"status":"in_progress"}}
+  d["/actions/jobs/162325381805"]={"id":162325381805,"name":"source-gate","run_id":run,"head_sha":m.FAILED_LINUX_SOURCE,"status":"completed","conclusion":"success","steps":[{"status":"completed","conclusion":"success"}]}
+  for jid,target in m.FAILED_LINUX_JOBS.items():
+   d[f"/actions/jobs/{jid}"]={"id":jid,"name":"Partial Linux/macOS unsigned isolated Worker Preview V5 ("+target+")","run_id":run,"head_sha":m.FAILED_LINUX_SOURCE,"status":"completed","conclusion":"failure","steps":[{"name":"Local source guards","conclusion":"success"},{"name":"Build locked standalone Worker exactly once (never execute)","conclusion":"failure"}]+[{"name":n,"status":"completed","conclusion":"skipped"} for n in ("Build isolated thin candidate installer exactly once","Native package inspection / exact held resource bytes")]}
+  d[f"/actions/runs/{run}/artifacts?per_page=100"]={"total_count":1,"artifacts":[{"id":p["artifact"],"name":p["name"]}]}
+  d[f"/actions/artifacts/{p['artifact']}"]={"id":p["artifact"],"name":p["name"],"size_in_bytes":p["size"],"digest":"sha256:"+p["sha256"],"expired":False,"workflow_run":{"id":p["run"],"head_sha":p["source"]}}
+  def verify(v):
+   with patch.object(m,"FAILED_LINUX_SCOPE",p):return m.verify_linux_failed_no_package(v.__getitem__,receipt,lambda _:raw)
+  self.assertEqual(verify(d)["linuxPackageOutputs"],0)
+  for bad in ("active-linux","built-app","linux-artifact"):
+   b=copy.deepcopy(d);j=b["/actions/jobs/162325589945"]
+   if bad=="active-linux":j["status"]="in_progress"
+   elif bad=="built-app":j["steps"][2]["conclusion"]="success"
+   else:b[f"/actions/runs/{run}/artifacts?per_page=100"]["artifacts"].append({"id":3,"name":"PARTIAL-LINUX-MACOS-UNSIGNED-NONAUTHORITATIVE-GitEverything-Refactor-Preview-V5-Worker-x86_64-unknown-linux-gnu-"+m.FAILED_LINUX_SOURCE});b[f"/actions/runs/{run}/artifacts?per_page=100"]["total_count"]=2
+   with self.assertRaises(ValueError):verify(b)
  def test_exact_scope_files_and_recipe_no_ordinary_or_release(self):
   w=(m.ROOT/m.WORKFLOW).read_text()
   self.assertNotIn("\n  push:",w);self.assertNotIn("\n  pull_request:",w);self.assertNotIn("contents: write",w)
   self.assertNotIn("gh release",w);self.assertEqual(w.count("pnpm tauri build"),1);self.assertEqual(w.count("preview_worker_package.py stage"),1)
   self.assertIn("needs: [source-gate]",w);self.assertNotIn("universal-apple-darwin",w)
-  self.assertEqual(w.count("            target:"),4);self.assertNotIn("runner: windows-",w);self.assertIn("partial-linux-macos-52462601834",w)
+  self.assertEqual(w.count("            target:"),2);self.assertNotIn("runner: windows-",w);self.assertNotIn("runner: macos-",w);self.assertIn("partial-linux-macos-52462601834",w)
   self.assertFalse((m.ROOT/".github/workflows/refactor-worker-preview-candidate.yml").exists())
 if __name__=="__main__":unittest.main()

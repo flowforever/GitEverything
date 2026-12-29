@@ -22,7 +22,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   source-gate:
-    if: github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/experiment/plugin-refactor-worker-candidate-linux-macos' && inputs.candidate_only == true && github.sha == inputs.expected_source && github.run_attempt == 1
+    if: github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/experiment/plugin-refactor-worker-candidate-linux-recovery' && inputs.candidate_only == true && github.sha == inputs.expected_source && github.run_attempt == 1
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -38,7 +38,7 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-          fetch-depth: 3
+          fetch-depth: 4
       - run: python3 -B .github/scripts/refactor-preview-v5-gate.test.py
       - id: gate
         name: Exact source CI actual successful jobs and product parent
@@ -56,8 +56,8 @@ jobs:
           if-no-files-found: error
   candidate:
     needs: [source-gate]
-    if: github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/experiment/plugin-refactor-worker-candidate-linux-macos' && inputs.candidate_only == true && github.sha == inputs.expected_source && github.run_attempt == 1 && needs.source-gate.outputs.source_gate == 'partial-linux-macos-52462601834'
-    name: Partial Linux/macOS unsigned isolated Worker Preview V5 (${{ matrix.target }})
+    if: github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/experiment/plugin-refactor-worker-candidate-linux-recovery' && inputs.candidate_only == true && github.sha == inputs.expected_source && github.run_attempt == 1 && needs.source-gate.outputs.source_gate == 'partial-linux-macos-52462601834'
+    name: Partial Linux-only recovery unsigned isolated Worker Preview V5 (${{ matrix.target }})
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 120
     strategy:
@@ -76,18 +76,6 @@ jobs:
             arch: aarch64
             bundle: deb
             extension: deb
-          - runner: macos-26-intel
-            target: x86_64-apple-darwin
-            platform: macos
-            arch: x86_64
-            bundle: dmg
-            extension: dmg
-          - runner: macos-26
-            target: aarch64-apple-darwin
-            platform: macos
-            arch: aarch64
-            bundle: dmg
-            extension: dmg
     env:
       GE_PREVIEW_WORKER_CANDIDATE: '1'
       GE_V5_SOURCE_GATE: ${{ needs.source-gate.outputs.source_gate }}
@@ -101,7 +89,7 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-          fetch-depth: 3
+          fetch-depth: 4
       - name: Exact immutable source and scope
         shell: bash
         run: |
@@ -136,6 +124,7 @@ jobs:
           python -B plugin-host/ci/preview_worker_package.test.py
           python -B plugin-host/ci/preview_worker_resources.test.py
           python -B plugin-host/ci/preview_worker_linux_static.test.py
+          python -B plugin-host/ci/preview_worker_quarantine.test.py
           if [[ "${{ matrix.target }}" == "aarch64-unknown-linux-gnu" ]]; then python -B plugin-host/ci/preview_worker_v5_deb.test.py; fi
           node --test .github/scripts/refactor-preview-config.test.mjs
       - name: Prepare isolated candidate config
@@ -146,7 +135,8 @@ jobs:
         run: |
           python -B plugin-host/ci/preview_worker_resources.py plan
           python -B -c 'import os,pathlib; p=pathlib.Path(os.environ["RUNNER_TEMP"]); (p/"gitdesktop-preview.json").write_bytes((p/"preview-worker-resource-config-draft.json").read_bytes())'
-      - name: Build locked standalone Worker exactly once (never execute)
+      - id: worker_stage
+        name: Build locked standalone Worker exactly once (never execute)
         shell: bash
         run: python -B plugin-host/ci/preview_worker_package.py stage
       - name: Install frontend dependencies
@@ -155,7 +145,7 @@ jobs:
         shell: bash
         run: |
           export RUSTUP_TOOLCHAIN=1.98.0
-          pnpm tauri build --target "${{ matrix.target }}" --bundles "${{ matrix.bundle }}" --config "$RUNNER_TEMP/gitdesktop-preview.json"
+          pnpm tauri build --target "${{ matrix.target }}" --bundles "${{ matrix.bundle }}" --config "$RUNNER_TEMP/gitdesktop-preview.json" -- --locked
       - name: Guard x86_64 Linux AppImage startup
         if: matrix.target == 'x86_64-unknown-linux-gnu'
         run: bash .github/scripts/appimage-guard.sh
@@ -175,5 +165,17 @@ jobs:
             ${{ runner.temp }}/ge-preview-worker-stage-${{ matrix.platform }}-${{ matrix.arch }}/unsigned-stage-evidence.json
             ${{ runner.temp }}/ge-preview-worker-stage-${{ matrix.platform }}-${{ matrix.arch }}/normal-runtime-tree.txt
             ${{ runner.temp }}/ge-preview-worker-stage-${{ matrix.platform }}-${{ matrix.arch }}/candidate-resources/**
+          if-no-files-found: error
+          retention-days: 14
+      - id: quarantine
+        name: Preserve completed Worker and candidate bytes for independent failure inspection only
+        if: ${{ failure() && steps.worker_stage.outcome == 'success' }}
+        shell: bash
+        run: python -B plugin-host/ci/preview_worker_quarantine.py
+      - uses: actions/upload-artifact@v7
+        if: ${{ failure() && steps.quarantine.outcome == 'success' }}
+        with:
+          name: QUARANTINED-NOT-DELIVERABLE-V5-${{ matrix.target }}-${{ github.sha }}
+          path: ${{ runner.temp }}/v5-linux-quarantine/*
           if-no-files-found: error
           retention-days: 14

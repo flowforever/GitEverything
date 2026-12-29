@@ -4,7 +4,13 @@ No deployment, no Worker execution, no release or signing privileges.
 import hashlib, io, json, os, pathlib, re, subprocess, sys, urllib.request, zipfile
 ROOT=pathlib.Path(__file__).resolve().parents[2]
 REPO="flowforever/GitEverything"
-REF="refs/heads/experiment/plugin-refactor-worker-candidate-linux-macos"
+ORIGINAL_PARTIAL_REF="refs/heads/experiment/plugin-refactor-worker-candidate-linux-macos"
+REF="refs/heads/experiment/plugin-refactor-worker-candidate-linux-recovery"
+FAILED_LINUX_SOURCE="f1717812f69866f3964af6295fad5903d070853b"
+FAILED_LINUX_TREE="fe0ea0cd1d9187ae893c6fbca8170d18b9d84bab"
+FAILED_LINUX_RUN=52471913220
+FAILED_LINUX_JOBS={162325589945:"x86_64-unknown-linux-gnu",162325589915:"aarch64-unknown-linux-gnu"}
+FAILED_LINUX_SCOPE={"artifact":18123986530,"name":"V5-linux-macos-partial-source-gate-52471913220","size":1060,"sha256":"839aa0661d438e377c1e47ecc5d72248632a04499e65063ebc024e9e4c85d3f0","members":1,"run":FAILED_LINUX_RUN,"source":FAILED_LINUX_SOURCE}
 WORKFLOW=".github/workflows/push-preview.yml"
 PRODUCT="f7c9e501d2d8cf3caaa3145ad71871f920ef1016"
 PRODUCT_TREE="4fdf56299d61ac514b4f90454ff5aea75f5a3a73"
@@ -22,7 +28,7 @@ PREVIOUS_TREE="a8febecded7bafa6c63bdd76407307f5aabc5c6c"
 PREVIOUS_RUN=52470082040
 PREVIOUS_SCOPE={"artifact":18121754489,"name":"V5-linux-macos-partial-source-gate-52470082040","size":898,"sha256":"52c872d199982c754aab621a4ec53adb7583a798153203efad9af843d6d6c339","members":1,"run":PREVIOUS_RUN,"source":PREVIOUS}
 PREVIOUS_JOBS={162319512463:"x86_64-apple-darwin",162319512501:"aarch64-unknown-linux-gnu",162319512518:"aarch64-apple-darwin",162319512595:"x86_64-unknown-linux-gnu"}
-RETRY_FILES={WORKFLOW,".github/scripts/refactor-preview-v5-gate.py",".github/scripts/refactor-preview-v5-gate.test.py","plugin-host/ci/preview_worker_resources.test.py"}
+RETRY_FILES={WORKFLOW,".github/scripts/refactor-preview-v5-gate.py",".github/scripts/refactor-preview-v5-gate.test.py",".github/scripts/refactor-preview-config.mjs",".github/scripts/refactor-preview-config.test.mjs","plugin-host/ci/preview_worker_package.py","plugin-host/ci/preview_worker_linux_static.py","plugin-host/ci/preview_worker_linux_static.test.py","plugin-host/ci/preview_worker_static_elf.rs","plugin-host/ci/preview_worker_quarantine.py","plugin-host/ci/preview_worker_quarantine.test.py"}
 
 FRONTEND={"run":52455675271,"job":162272364079,"source":"9d63cd12cd2d8d8f8b35efa56decf4ea68297fb5","tree":"3329bfd4bf29cf069a1127a36227a7e2e5e132ac","parent":OLD_PRODUCT,"branch":"test/plugin-integrated-full-software-source","artifact":18117696922,"size":344156,"sha256":"45293a245e9c3379b390372f8e2ed5f837950afdc86f28f1522db3177dddc569","name":"plugin-integrated-frontend-sdk-52455675271-attempt-1","members":12,"component":6018,"suites":1278,"sdk":105}
 MAC={"run":52459194879,"job":162283858823,"source":"e7d23721fc9ceb49e00268c2601e1334009feea7","tree":"338ed70f01bab27876295d443393ce3c1bf74378","parent":IPC_PRODUCT,"branch":"test/plugin-integrated-full-source-native-recovery","artifact":18119988202,"size":171573,"sha256":"093b733cd5cf994fa0753ced0f35fa91af222808efa2d31e98de141c8c1636ba","name":"plugin-integrated-native-macos-intel-52459194879-attempt-1","members":17,"platform":"macos-intel","compiled":5071,"selected":590,"rosterSha256":"ed7ba9d2688516d004a539551e232cfb65b4267bf5d22bb9846eef72c18c69f3"}
@@ -35,7 +41,7 @@ FILES={
  ".github/scripts/refactor-preview-config.mjs",".github/scripts/refactor-preview-config.test.mjs",
  ".github/scripts/refactor-preview-artifact.mjs",".github/scripts/appimage-guard.sh",
  "plugin-host/ci/preview_worker_package.py","plugin-host/ci/preview_worker_package.test.py",
- "plugin-host/ci/preview_worker_resources.py","plugin-host/ci/preview_worker_resources.test.py","plugin-host/ci/preview_worker_v5_deb.py","plugin-host/ci/preview_worker_v5_deb.test.py",
+ "plugin-host/ci/preview_worker_resources.py","plugin-host/ci/preview_worker_resources.test.py","plugin-host/ci/preview_worker_linux_static.py","plugin-host/ci/preview_worker_linux_static.test.py","plugin-host/ci/preview_worker_static_elf.rs","plugin-host/ci/preview_worker_quarantine.py","plugin-host/ci/preview_worker_quarantine.test.py","plugin-host/ci/preview_worker_v5_deb.py","plugin-host/ci/preview_worker_v5_deb.test.py",
  "src-tauri/src/app_identity.rs","src-tauri/src/lib.rs","src-tauri/build.rs","src/lib/app-display-name.ts",
 }
 def need(v,msg):
@@ -141,7 +147,7 @@ def verify_ci(request,download=archive):
 def verify_previous_no_build(request,receipt,download=archive):
  verify_commit(request,PREVIOUS,PREVIOUS_TREE,PRODUCT)
  run=request(f"/actions/runs/{PREVIOUS_RUN}")
- need(run.get("id")==PREVIOUS_RUN and run.get("repository",{}).get("id")==1460836179 and run.get("head_repository",{}).get("id")==1460836179 and run.get("event")=="workflow_dispatch" and run.get("head_branch")==REF.removeprefix("refs/heads/") and run.get("head_sha")==PREVIOUS and run.get("path")==WORKFLOW and run.get("run_attempt")==1 and run.get("status")=="completed" and run.get("conclusion") in ("failure","cancelled"),"earlier exact package attempt not terminal unsuccessful")
+ need(run.get("id")==PREVIOUS_RUN and run.get("repository",{}).get("id")==1460836179 and run.get("head_repository",{}).get("id")==1460836179 and run.get("event")=="workflow_dispatch" and run.get("head_branch")==ORIGINAL_PARTIAL_REF.removeprefix("refs/heads/") and run.get("head_sha")==PREVIOUS and run.get("path")==WORKFLOW and run.get("run_attempt")==1 and run.get("status")=="completed" and run.get("conclusion") in ("failure","cancelled"),"earlier exact package attempt not terminal unsuccessful")
  prev=request(f"/actions/runs/{PREVIOUS_RUN}/jobs?filter=all&per_page=100")
  jobs=prev.get("jobs",[])
  need(prev.get("total_count")==len(jobs)==5 and {j.get("id") for j in jobs}==set(PREVIOUS_JOBS)|{162319369777},"earlier package job roster changed")
@@ -161,12 +167,28 @@ def verify_previous_no_build(request,receipt,download=archive):
  with open_proof(download(PREVIOUS_SCOPE),PREVIOUS_SCOPE) as z:
   need(z.namelist()==["refactor-preview-v5-composite-source.json"] and json.loads(z.read(z.namelist()[0]))==receipt,"earlier successful source receipt differs")
  return {"run":PREVIOUS_RUN,"source":PREVIOUS,"tree":PREVIOUS_TREE,"sourceGateArtifact":PREVIOUS_SCOPE["artifact"],"sourceGateSha256":PREVIOUS_SCOPE["sha256"],"workerBuilds":0,"applicationPackageBuilds":0,"packageOutputs":0}
+def verify_linux_failed_no_package(request,receipt,download=archive):
+ verify_commit(request,FAILED_LINUX_SOURCE,FAILED_LINUX_TREE,PREVIOUS)
+ run=request(f"/actions/runs/{FAILED_LINUX_RUN}")
+ need(run.get("id")==FAILED_LINUX_RUN and run.get("repository",{}).get("id")==1460836179 and run.get("head_repository",{}).get("id")==1460836179 and run.get("event")=="workflow_dispatch" and run.get("head_branch")==ORIGINAL_PARTIAL_REF.removeprefix("refs/heads/") and run.get("head_sha")==FAILED_LINUX_SOURCE and run.get("path")==WORKFLOW and run.get("run_attempt")==1 and run.get("status") in ("in_progress","completed"),"wrong exact preceding Linux packaging attempt")
+ verify_job(request("/actions/jobs/162325381805"),FAILED_LINUX_RUN,FAILED_LINUX_SOURCE,"source-gate",162325381805)
+ for jid,target in FAILED_LINUX_JOBS.items():
+  j=request(f"/actions/jobs/{jid}");steps=j.get("steps",[]);by={s.get("name"):s for s in steps}
+  need(j.get("id")==jid and j.get("name")=="Partial Linux/macOS unsigned isolated Worker Preview V5 ("+target+")" and j.get("run_id")==FAILED_LINUX_RUN and j.get("head_sha")==FAILED_LINUX_SOURCE and j.get("status")=="completed" and j.get("conclusion")=="failure" and len(by)==len(steps) and by.get("Local source guards",{}).get("conclusion")=="success" and by.get("Build locked standalone Worker exactly once (never execute)",{}).get("conclusion")=="failure" and all(by.get(n,{}).get("status")=="completed" and by.get(n,{}).get("conclusion")=="skipped" for n in ("Build isolated thin candidate installer exactly once","Native package inspection / exact held resource bytes")),"earlier Linux may have packaged or still active; refuse duplicate")
+ artifacts=request(f"/actions/runs/{FAILED_LINUX_RUN}/artifacts?per_page=100")
+ rows=artifacts.get("artifacts",[])
+ allowed={FAILED_LINUX_SCOPE["name"],*("PARTIAL-LINUX-MACOS-UNSIGNED-NONAUTHORITATIVE-GitEverything-Refactor-Preview-V5-Worker-"+t+"-"+FAILED_LINUX_SOURCE for t in ("x86_64-apple-darwin","aarch64-apple-darwin"))}
+ need(artifacts.get("total_count")==len(rows) and len({a.get("name") for a in rows})==len(rows) and set(a.get("name") for a in rows)<=allowed and sum(a.get("id")==FAILED_LINUX_SCOPE["artifact"] for a in rows)==1,"earlier Linux package or unexpected output exists")
+ verify_artifact(request,FAILED_LINUX_SCOPE)
+ with open_proof(download(FAILED_LINUX_SCOPE),FAILED_LINUX_SCOPE) as z:
+  need(z.namelist()==["refactor-preview-v5-composite-source.json"] and json.loads(z.read(z.namelist()[0]))==receipt,"earlier corrected source gate receipt differs")
+ return {"run":FAILED_LINUX_RUN,"source":FAILED_LINUX_SOURCE,"tree":FAILED_LINUX_TREE,"jobs":sorted(FAILED_LINUX_JOBS),"sourceGateArtifact":FAILED_LINUX_SCOPE["artifact"],"sourceGateSha256":FAILED_LINUX_SCOPE["sha256"],"workerStageFailedAfterCargo":True,"workerArtifactsReusable":False,"applicationPackageBuilds":0,"linuxPackageOutputs":0,"otherPlatformsRetained":True}
 def verify_local(env):
  need(env.get("GITHUB_ACTIONS")=="true" and env.get("RUNNER_ENVIRONMENT")=="github-hosted" and env.get("GITHUB_REPOSITORY")==REPO and env.get("GITHUB_REPOSITORY_ID")=="1460836179" and env.get("GITHUB_EVENT_NAME")=="workflow_dispatch" and env.get("GITHUB_REF")==REF and env.get("GITHUB_WORKFLOW_REF")==REPO+"/"+WORKFLOW+"@"+REF and env.get("GITHUB_RUN_ATTEMPT")=="1","wrong isolated hosted workflow")
  head,tree=git("rev-parse","HEAD"),git("rev-parse","HEAD^{tree}")
  need(re.fullmatch("[0-9a-f]{40}",head) and re.fullmatch("[0-9a-f]{40}",tree) and head==env.get("GITHUB_SHA")==env.get("GITHUB_WORKFLOW_SHA")==env.get("GE_EXPECTED_SOURCE_SHA") and tree==env.get("GE_EXPECTED_SOURCE_TREE"),"wrong exact package candidate source/tree")
- need(git("show","-s","--format=%P","HEAD")==PREVIOUS and git("rev-parse",PREVIOUS+"^{tree}")==PREVIOUS_TREE and git("show","-s","--format=%P",PREVIOUS)==PRODUCT and git("rev-parse",PRODUCT+"^{tree}")==PRODUCT_TREE,"wrong exact tested product parent")
- need(set(git("diff","--name-only","--no-renames",PREVIOUS,head).splitlines())==RETRY_FILES and set(git("diff","--name-only","--no-renames",PRODUCT,head).splitlines())==FILES and not git("status","--porcelain","--untracked-files=all"),"unreviewed package-only change or dirty source")
+ need(git("show","-s","--format=%P","HEAD")==FAILED_LINUX_SOURCE and git("rev-parse",FAILED_LINUX_SOURCE+"^{tree}")==FAILED_LINUX_TREE and git("show","-s","--format=%P",FAILED_LINUX_SOURCE)==PREVIOUS and git("rev-parse",PREVIOUS+"^{tree}")==PREVIOUS_TREE and git("show","-s","--format=%P",PREVIOUS)==PRODUCT and git("rev-parse",PRODUCT+"^{tree}")==PRODUCT_TREE,"wrong exact tested product parent")
+ need(set(git("diff","--name-only","--no-renames",FAILED_LINUX_SOURCE,head).splitlines())==RETRY_FILES and set(git("diff","--name-only","--no-renames",PRODUCT,head).splitlines())==FILES and not git("status","--porcelain","--untracked-files=all"),"unreviewed package-only change or dirty source")
  git("diff","--check",PRODUCT,head)
  event=json.loads(pathlib.Path(env["GITHUB_EVENT_PATH"]).read_text())
  need(event.get("repository",{}).get("id")==1460836179 and event.get("repository",{}).get("owner",{}).get("id")==1191872 and event.get("inputs")=={"expected_source":head,"expected_tree":tree,"candidate_only":"true"},"wrong exact candidate-only event")
@@ -192,6 +214,7 @@ def main():
  if sys.argv[1]=="scope":
   receipt=verify_ci(api)
   receipt["priorPackageAttempt"]=verify_previous_no_build(api,receipt)
+  receipt["priorLinuxAttempt"]=verify_linux_failed_no_package(api,receipt)
   with pathlib.Path(os.environ["GITHUB_OUTPUT"]).open("a",encoding="utf-8",newline="\n") as f:f.write("source_gate="+PARTIAL_TOKEN+"\n")
   print(json.dumps(receipt,sort_keys=True))
  else:

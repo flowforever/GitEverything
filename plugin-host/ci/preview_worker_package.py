@@ -51,8 +51,8 @@ LOCK_PROOF = {
 ID = "io.github.flowforever.giteverything.refactor-preview-v5"
 NAME = "GitEverything Refactor Preview V5"
 BIN = "giteverything-refactor-preview-v5"
-REF = "refs/heads/experiment/plugin-refactor-worker-candidate-linux-macos"
-WORKER_REF = "refs/heads/experiment/plugin-refactor-worker-candidate-linux-macos"
+REF = "refs/heads/experiment/plugin-refactor-worker-candidate-linux-recovery"
+WORKER_REF = "refs/heads/experiment/plugin-refactor-worker-candidate-linux-recovery"
 WORKER_WORKFLOW = ".github/workflows/push-preview.yml"
 ABI, REQ, RESP = "1.0.0", "GEWASM1Q", "GEWASM1R"
 TARGETS = {
@@ -180,7 +180,7 @@ def scope():
             and e.get("GITDESKTOP_REFACTOR_PREVIEW") == "1"
             and e.get("VITE_GITDESKTOP_REFACTOR_PREVIEW") == "1"
             and e.get("GITDESKTOP_REFACTOR_PREVIEW_V5")=="1" and e.get("VITE_GITDESKTOP_REFACTOR_PREVIEW_V5")=="1"
-            and e.get("GE_V5_SOURCE_GATE")=="partial-linux-macos-52462601834" and e.get("GE_V5_PLATFORM_SCOPE")=="linux-macos-partial" and e.get("RUNNER_OS") in ("Linux","macOS")
+            and e.get("GE_V5_SOURCE_GATE")=="partial-linux-macos-52462601834" and e.get("GE_V5_PLATFORM_SCOPE")=="linux-macos-partial" and e.get("RUNNER_OS")=="Linux"
             and e.get("GITDESKTOP_REFACTOR_PREVIEW_V4") is None and e.get("VITE_GITDESKTOP_REFACTOR_PREVIEW_V4") is None, "not exact hosted experimental preview")
     for k in ("TAURI_SIGNING_PRIVATE_KEY", "TAURI_SIGNING_PRIVATE_KEY_PASSWORD", "APPLE_CERTIFICATE",
               "APPLE_SIGNING_IDENTITY", "APPLE_API_KEY", "GITDESKTOP_FORK_STABLE", "RUSTFLAGS",

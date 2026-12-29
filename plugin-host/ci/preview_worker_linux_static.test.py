@@ -3,6 +3,8 @@ import os
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
+import contextlib,io,subprocess
 import preview_worker_linux_static as m
 class Static(unittest.TestCase):
     def test_exact_parser_bytes_targets_and_flags(self):
@@ -19,6 +21,19 @@ class Static(unittest.TestCase):
         m.check_env({"PATH":"/usr/bin"})
         for k in ("RUSTFLAGS","CARGO_ENCODED_RUSTFLAGS","CC","CFLAGS","LD_PRELOAD","CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER","CARGO_PROFILE_RELEASE_LTO","CC_aarch64_unknown_linux_musl"):
             with self.assertRaises(ValueError):m.check_env({k:"foreign"})
+    def test_shim_inherits_exact_parent_import_and_compiles_before_worker(self):
+        root=Path(__file__).resolve().parents[2]
+        self.assertIn("use std::io::SeekFrom;",(root/m.SHIM).read_text())
+        self.assertIn("SeekFrom::Start",(root/m.PARSER).read_text())
+        code=(root/"plugin-host/ci/preview_worker_linux_static.py").read_text()
+        self.assertLess(code.index("shim=compile_inspector(root,output,env)"),code.index("run(argv,root,cargo_env)"))
+        with tempfile.TemporaryDirectory() as d:
+            output=Path(d);stderr=io.StringIO()
+            error=subprocess.CalledProcessError(1,["rustc"],stderr="error[E0433]: use of undeclared type `SeekFrom`\n --> /private/secret/path:3:4\nsecret token text")
+            with patch.object(m,"run",side_effect=error),contextlib.redirect_stderr(stderr),self.assertRaises(subprocess.CalledProcessError):
+                m.compile_inspector(root,output,{})
+            self.assertIn("error[E0433]: use of undeclared type `SeekFrom`",stderr.getvalue())
+            self.assertNotIn("/private/",stderr.getvalue());self.assertNotIn("secret token text",stderr.getvalue())
     @unittest.skipIf(os.name!="posix","POSIX held fd policy")
     def test_held_rejects_alias_or_short_before_runner(self):
         with tempfile.TemporaryDirectory() as d:

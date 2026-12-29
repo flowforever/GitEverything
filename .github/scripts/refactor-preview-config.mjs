@@ -4,7 +4,7 @@ import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-export const WORKER_REF = "refs/heads/experiment/plugin-refactor-worker-candidate-linux-macos";
+export const WORKER_REF = "refs/heads/experiment/plugin-refactor-worker-candidate-linux-recovery";
 export const WORKER_WORKFLOW = ".github/workflows/push-preview.yml";
 export const REF = WORKER_REF;
 export const NAME = "GitEverything Refactor Preview V5";
@@ -31,7 +31,7 @@ export function assertScope(env) {
   assert.match(env.GE_EXPECTED_SOURCE_TREE??"",/^[0-9a-f]{40}$/);
   assert.equal(env.GE_V5_SOURCE_GATE,"partial-linux-macos-52462601834");
   assert.equal(env.GE_V5_PLATFORM_SCOPE,"linux-macos-partial");
-  assert.ok(["Linux","macOS"].includes(env.RUNNER_OS),"Windows excluded from partial Preview");
+  assert.equal(env.RUNNER_OS,"Linux","Linux failed lanes only");
   assert.equal(env.GITDESKTOP_REFACTOR_PREVIEW_V4,undefined);
   assert.equal(env.VITE_GITDESKTOP_REFACTOR_PREVIEW_V4,undefined);
   for (const k of ["GITDESKTOP_REFACTOR_PREVIEW_V5","VITE_GITDESKTOP_REFACTOR_PREVIEW_V5"])

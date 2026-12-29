@@ -30,6 +30,23 @@ def check_env(env):
 def run(args,root,env,**kw):
     out=subprocess.run([str(x) for x in args],cwd=root,env=env,check=True,capture_output=True,text=True,timeout=7200,**kw)
     return out.stdout.strip()
+def compile_inspector(root,output,env):
+    shim=output/"static-elf-inspector"
+    try:
+        run(["rustc","+1.98.0","--edition=2024",root/SHIM,"-o",shim],root,env)
+    except subprocess.CalledProcessError as e:
+        # Reveal bounded rustc error categories/messages, not full environment,
+        # source snippets, paths, credentials or arbitrary stderr.
+        errs=[]
+        for line in (e.stderr or "").splitlines():
+            if re.fullmatch(r"error(?:\[E[0-9]{4}\])?: [A-Za-z0-9_ .,:;`'()<>+&*?=^|!\-]{1,200}",line):errs.append(line)
+            if len(errs)==8:break
+        print("STATIC_INSPECTOR_COMPILE_FAILED exit="+str(e.returncode)+" categories="+str(len(errs)),file=sys.stderr)
+        for line in errs:print(line,file=sys.stderr)
+        raise
+    need(shim.is_file() and not shim.is_symlink() and shim.stat().st_mode&0o111,"missing exact compiled static inspector")
+    return shim
+
 def held(path,shim,arch,page,root,env):
     path=Path(path);need(path.is_absolute() and path.resolve(strict=True)==path,"foreign static candidate path")
     before=path.lstat();fd=os.open(path,os.O_RDONLY|os.O_NOFOLLOW|os.O_CLOEXEC)
@@ -69,9 +86,9 @@ def build(root,output,arch):
     fixed_env={"CARGO_ENCODED_RUSTFLAGS":"\x1f".join(FLAGS),cc_key:"/usr/bin/musl-gcc",ar_key:"/usr/bin/ar"}
     cargo_env=dict(env,**fixed_env)
     argv=["cargo","+1.98.0","build","--locked","--release","--manifest-path","plugin-host/Cargo.toml","--target",target,"--target-dir",str(output/"cargo-target"),"--bin","ge-plugin-host","--jobs","2"]
+    # Qualify the tiny unchanged-parser adapter before the expensive Worker build.
+    shim=compile_inspector(root,output,env)
     run(argv,root,cargo_env)
-    shim=output/"static-elf-inspector"
-    run(["rustc","+1.98.0","--edition=2024",root/SHIM,"-o",shim],root,env)
     exe=output/"cargo-target"/target/"release/ge-plugin-host"
     # Cargo can give the exact output its standard second hardlink. The
     # caller holds/copies it to an exclusive single-link staged file, then

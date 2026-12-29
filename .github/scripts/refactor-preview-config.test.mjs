@@ -4,7 +4,7 @@ import test from "node:test";
 import { REF, NAME, ID, BIN, assertScope, assertNoHostRegistrationConfig, isolatedConfig } from "./refactor-preview-config.mjs";
 const read=(path)=>readFileSync(new URL(`../../${path}`,import.meta.url),"utf8");
 const sha="a".repeat(40);
-const good={GITHUB_REPOSITORY:"flowforever/GitEverything",GITHUB_REPOSITORY_ID:"1460836179",GITHUB_ACTIONS:"true",RUNNER_ENVIRONMENT:"github-hosted",GITHUB_EVENT_NAME:"workflow_dispatch",GITHUB_REF:REF,GITHUB_WORKFLOW_REF:`flowforever/GitEverything/.github/workflows/push-preview.yml@${REF}`,GITHUB_SHA:sha,GITHUB_WORKFLOW_SHA:sha,GE_PREVIEW_WORKER_CANDIDATE:"1",GE_EXPECTED_SOURCE_SHA:sha,GE_EXPECTED_SOURCE_TREE:"c".repeat(40),GE_V5_SOURCE_GATE:"partial-linux-macos-52462601834",GE_V5_PLATFORM_SCOPE:"linux-macos-partial",RUNNER_OS:"macOS",GITHUB_ENV:"env",RUNNER_TEMP:"temp",GITHUB_OUTPUT:"out"};
+const good={GITHUB_REPOSITORY:"flowforever/GitEverything",GITHUB_REPOSITORY_ID:"1460836179",GITHUB_ACTIONS:"true",RUNNER_ENVIRONMENT:"github-hosted",GITHUB_EVENT_NAME:"workflow_dispatch",GITHUB_REF:REF,GITHUB_WORKFLOW_REF:`flowforever/GitEverything/.github/workflows/push-preview.yml@${REF}`,GITHUB_SHA:sha,GITHUB_WORKFLOW_SHA:sha,GE_PREVIEW_WORKER_CANDIDATE:"1",GE_EXPECTED_SOURCE_SHA:sha,GE_EXPECTED_SOURCE_TREE:"c".repeat(40),GE_V5_SOURCE_GATE:"partial-linux-macos-52462601834",GE_V5_PLATFORM_SCOPE:"linux-macos-partial",RUNNER_OS:"Linux",GITHUB_ENV:"env",RUNNER_TEMP:"temp",GITHUB_OUTPUT:"out"};
 test("exact manual preview identity; no stable event or credential flags",()=>{
   assert.doesNotThrow(()=>assertScope(good));
   for(const mismatch of [{GITHUB_REF:"refs/heads/master"},{GITHUB_EVENT_NAME:"push"},{GITHUB_WORKFLOW_SHA:"b".repeat(40)},{GITHUB_REPOSITORY_ID:"1"},{RUNNER_ENVIRONMENT:"self-hosted"},{GITDESKTOP_FORK_STABLE:"1"},{GITDESKTOP_FORK_STABLE:""},{VITE_GITDESKTOP_PREVIEW_UPDATES:"1"},{TAURI_SIGNING_PRIVATE_KEY:"fixture"},{GITDESKTOP_PREVIEW_SIGNING_CHANNEL:"production"},{GE_V5_SOURCE_GATE:"0"},{RUNNER_OS:"Windows"},{GE_V5_PLATFORM_SCOPE:"full"},{GITDESKTOP_REFACTOR_PREVIEW_V4:"1"},{GITDESKTOP_REFACTOR_PREVIEW_V5:"0"}])assert.throws(()=>assertScope({...good,...mismatch}));
@@ -59,7 +59,7 @@ test("preview automatic startup/listing housekeeping cannot mutate shared worktr
   assert.match(read(".github/workflows/push-preview.yml"),/candidate_only == true/);
 });
 test("Worker Preview manual branch exact source, no stable or generic fallback",()=>{
-  const ref="refs/heads/experiment/plugin-refactor-worker-candidate-linux-macos";
+  const ref="refs/heads/experiment/plugin-refactor-worker-candidate-linux-recovery";
   const expected={...good,GITHUB_REF:ref,GITHUB_WORKFLOW_REF:"flowforever/GitEverything/.github/workflows/push-preview.yml@"+ref,GE_PREVIEW_WORKER_CANDIDATE:"1",GE_EXPECTED_SOURCE_SHA:sha,GE_EXPECTED_SOURCE_TREE:"c".repeat(40)};
   assert.doesNotThrow(()=>assertScope(expected));
   for(const patch of [{GE_PREVIEW_WORKER_CANDIDATE:"0"},{GE_EXPECTED_SOURCE_SHA:"b".repeat(40)},{GE_EXPECTED_SOURCE_TREE:"foreign"},{GITHUB_REF:"refs/heads/experiment/plugin-refactor-preview"},{GITHUB_WORKFLOW_REF:"flowforever/GitEverything/.github/workflows/refactor-worker-preview-candidate.yml@"+ref},{GITHUB_EVENT_NAME:"push"},{TAURI_SIGNING_PRIVATE_KEY:"fixture"}])assert.throws(()=>assertScope({...expected,...patch}));
@@ -74,7 +74,7 @@ test("Worker Preview manual branch exact source, no stable or generic fallback",
 
 test("partial platform source package never claims Windows/physical coexistence and copies only isolated fixtures",()=>{
  const workflow=read(".github/workflows/push-preview.yml"),artifact=read(".github/scripts/refactor-preview-artifact.mjs");
- assert.equal((workflow.match(/            target:/g)||[]).length,4);assert.doesNotMatch(workflow,/runner: windows-/);
+ assert.equal((workflow.match(/            target:/g)||[]).length,2);assert.doesNotMatch(workflow,/runner: (windows-|macos-)/);
  assert.match(artifact,/actualNativeFilePlacement:true/);assert.match(artifact,/physicalCoexistenceVerified:false/);
  assert.match(artifact,/systemInstallNotTested:true/);assert.match(artifact,/actualAppLaunch:false/);
  assert.match(artifact,/dpkg-deb",\["-x"/);assert.match(artifact,/\/usr\/bin\/ditto/);assert.match(artifact,/copyFileSync\(installer,dest\)/);
