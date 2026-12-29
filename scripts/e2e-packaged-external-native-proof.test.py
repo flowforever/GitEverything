@@ -107,19 +107,12 @@ class Guard(unittest.TestCase):
     def test_distinct_optional_platform_external_lanes(self):
         text=pathlib.Path(".github/workflows/e2e-regression.yml").read_text()
         self.assertIn("needs: [signed-pilot-scope]",text)
-        if pkg.dispatch.BRANCH=="test/e2e-signed-windows-git-core":
-            self.assertEqual(text.count("- {platform:"),1)
-            self.assertIn("{platform: windows, runner: windows-2025, cryptography: '50.0.0', scenario: core-index-commit}",text)
-            self.assertIn("max-parallel: 1",text)
-            self.assertIn("if: matrix.platform == 'windows' && runner.os == 'Windows'\n        shell: pwsh\n        env:\n          GE_SIGNED_NATIVE_UI: core-index-commit\n        run: scripts/e2e-packaged-windows-ui.ps1",text)
-            self.assertNotIn("platform: macos",text);self.assertNotIn("platform: linux",text);self.assertNotIn("run: python -B scripts/e2e-packaged-macos-open-restart.py",text)
-        else:
-            self.assertEqual(text.count("- {platform:"),2)
-            self.assertIn("{platform: windows, runner: windows-2025, cryptography: '50.0.0', scenario: core-open-restart}",text)
-            self.assertIn("{platform: macos, runner: macos-26-intel, cryptography: '48.0.1', scenario: core-open-restart}",text)
-            self.assertIn("max-parallel: 2",text)
-            self.assertIn("if: matrix.platform == 'windows' && runner.os == 'Windows'\n        shell: pwsh\n        env:\n          GE_SIGNED_NATIVE_UI: core-open-restart\n        run: scripts/e2e-packaged-windows-ui.ps1",text)
-            self.assertIn("if: matrix.platform == 'macos' && runner.os == 'macOS'\n        env:\n          GE_SIGNED_NATIVE_UI: core-open-restart\n        run: python -B scripts/e2e-packaged-macos-open-restart.py",text)
+        self.assertEqual(text.count("- {scenario:"),3)
+        for scenario in ("core-worktree-repo","core-mr-review-diff","core-agent-session"):
+            self.assertIn("{scenario: "+scenario+", runner: windows-2025}",text)
+            self.assertEqual(text.count("if: matrix.scenario == '"+scenario+"'"),2 if scenario=="core-mr-review-diff" else 1)
+        self.assertIn("max-parallel: 3",text)
+        self.assertNotIn("runner: macos-26-intel",text)
         self.assertNotIn("scenario: global-app-external",text)
         self.assertNotIn("scenario: portable-delivery",text)
         self.assertNotIn("scenario: core-open-restart-diagnostic",text)

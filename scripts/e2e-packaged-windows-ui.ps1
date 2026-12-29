@@ -1,10 +1,7 @@
 # External UI Automation against exact published signed NSIS install ONLY.
 # Test profile and registry are preflight absent on disposable hosted runner.
 $ErrorActionPreference='Stop'
-if ($env:GITHUB_ACTIONS -cne 'true' -or $env:RUNNER_ENVIRONMENT -cne 'github-hosted' -or $env:RUNNER_OS -cne 'Windows' -or ($env:GE_SIGNED_NATIVE_UI -cnotin @('global-app','core-open-restart','core-index-commit'))) { throw 'Hosted signed external Windows fixture only' }
-# Separate private lane. The unchanged signed-package dispatcher still rejects
-# this ref until an exact independent Windows-only activation is reviewed.
-if ($env:GE_SIGNED_NATIVE_UI -ceq 'core-index-commit' -and $env:GITHUB_REF -cne 'refs/heads/test/e2e-signed-windows-git-core') {throw 'Index/commit requires dedicated isolated Windows branch'}
+if ($env:GITHUB_ACTIONS -cne 'true' -or $env:RUNNER_ENVIRONMENT -cne 'github-hosted' -or $env:RUNNER_OS -cne 'Windows' -or $env:GITHUB_REF -cne 'refs/heads/test/e2e-signed-windows-core-matrix' -or $env:GITHUB_REPOSITORY -cne 'flowforever/GitEverything' -or $env:GITHUB_EVENT_NAME -cne 'workflow_dispatch' -or $env:GE_WIN_MATRIX_SCENARIO -cne $env:GE_SIGNED_NATIVE_UI -or $env:GE_SIGNED_NATIVE_UI -cnotin @('core-worktree-repo','core-mr-review-diff','core-agent-session')) {throw 'Exact hosted grouped signed Windows fixture only'}
 python -B scripts/e2e-packaged-external-native-proof.py windows
 if ($LASTEXITCODE -ne 0) { throw 'Exact signed input proof failed' }
 $out=[IO.Path]::GetFullPath($env:GE_E2E_OUTPUT_DIR)
@@ -25,9 +22,13 @@ $env:GIT_CONFIG_NOSYSTEM='1'; $env:GIT_ALLOW_PROTOCOL='file'; $env:GIT_CONFIG_GL
 $env:GIT_TERMINAL_PROMPT='0'; $env:GH_PROMPT_DISABLED='1'
 $env:GH_CONFIG_DIR=Join-Path $root 'gh-config';$env:GLAB_CONFIG_DIR=Join-Path $root 'glab-config'
 $env:HTTP_PROXY='http://127.0.0.1:1';$env:HTTPS_PROXY=$env:HTTP_PROXY;$env:ALL_PROXY=$env:HTTP_PROXY;$env:NO_PROXY='127.0.0.1,localhost'
-$checks=@();$app=$null;$ownsProfile=$false
+$checks=@();$app=$null;$ownsProfile=$false;$script:installerIdentityUnresolved=$false
+$agentMode=$env:GE_SIGNED_NATIVE_UI -ceq 'core-agent-session'
+if($agentMode -and @(Get-CimInstance Win32_Process -Filter "Name='codex.exe'").Count){throw 'Preexisting actual CLI; refuse access'}
 $indexMode=$env:GE_SIGNED_NATIVE_UI -ceq 'core-index-commit'
-$restartMode=$env:GE_SIGNED_NATIVE_UI -ceq 'core-open-restart' -or $indexMode
+$worktreeMode=$env:GE_SIGNED_NATIVE_UI -ceq 'core-worktree-repo'
+$mrMode=$env:GE_SIGNED_NATIVE_UI -ceq 'core-mr-review-diff'
+$restartMode=$env:GE_SIGNED_NATIVE_UI -ceq 'core-open-restart' -or $indexMode -or $worktreeMode -or $agentMode -or $mrMode
 $restartProof=Join-Path $PSScriptRoot 'e2e-signed-winmac-open-restart-proof.py'
 $restartSuccess=$false;$restartGitUnchanged=$false;$restartAssetUnchanged=$false
 if ($restartMode) {
@@ -151,7 +152,15 @@ $previousDpi=[OwnedSignedWindow]::SetThreadDpiAwarenessContext([IntPtr](-4))
 if ($previousDpi -eq [IntPtr]::Zero) {throw 'Cannot establish actual physical-pixel DPI context for external harness'}
 function Run-Installer([string]$exe,[string[]]$arguments){
   $proc=Start-Process -FilePath $exe -ArgumentList $arguments -PassThru
-  if (!$proc.WaitForExit(180000)) { if (!$proc.HasExited -and $proc.Path -ieq $exe) { Stop-Process -Id $proc.Id -Force };throw 'Exact fixture installer timed out' }
+  if (!$proc.WaitForExit(180000)) {
+    $script:installerIdentityUnresolved=$true
+    $held=$proc.SafeHandle
+    if($held.IsInvalid -or $held.IsClosed -or $proc.HasExited -or $proc.Path -ine $exe){$script:installerIdentityUnresolved=$true;throw 'Exact fixture installer timed out; held identity uncertain'}
+    $proc.Kill()
+    if(!$proc.WaitForExit(10000)){$script:installerIdentityUnresolved=$true;throw 'Exact fixture installer timed out; held process did not retire'}
+    $script:installerIdentityUnresolved=$false
+    throw 'Exact fixture installer timed out'
+  }
   if ($proc.ExitCode -ne 0) {throw "Installer exit $($proc.ExitCode)"}
 }
 function Verify-Window {
@@ -450,7 +459,9 @@ function Restart-Launch([string]$phase){
   if (Get-Process -Name gitdesktop-flowforever -ErrorAction SilentlyContinue) {throw 'Unexpected prior app'}
   if ($phase -ceq 'first') {$script:app=Start-Process -FilePath $binary -ArgumentList @('--open-folder',($repo+'\.')) -PassThru}
   elseif ($phase -ceq 'restored') {$script:app=Start-Process -FilePath $binary -PassThru}
+  elseif ($worktreeMode -and $phase -ceq 'wt-beta') {$script:app=Start-Process -FilePath $binary -ArgumentList @('--open-folder',((Join-Path $root 'FixtureBeta')+'\.')) -PassThru}
   else {throw 'Nonapproved lifecycle phase'}
+  if ($mrMode) {MR-RegisterRuntime}
   $deadline=(Get-Date).AddSeconds(45)
   do {$app.Refresh();if ($app.HasExited) {throw 'Actual installed package exited before UI'};if ($app.MainWindowHandle -ne 0) {break};Start-Sleep -Milliseconds 250} while ((Get-Date)-lt$deadline)
   if ($app.MainWindowHandle -eq 0 -or [OwnedSignedWindow]::Owner($app.MainWindowHandle) -ne $app.Id -or $app.Path -ine $binary) {throw 'Actual exact window missing'}
@@ -515,7 +526,13 @@ function Restart-WindowClassification($row,$desktop) {
   return 'unknown'
 }
 function Restart-WindowRoster([string]$stage,[uint32]$owner,[long]$expectedWindow=0) {
-  if ([Array]::IndexOf(@('pre-duplicate','duplicate-poll-primary','duplicate-poll-child','post-duplicate','first-normal-close','restored-normal-close','index-staged-owner','index-unstaged-owner','index-restaged-owner','index-disclose-commit-owner','index-disclose-commit-expanded-owner','index-title-owner','index-committed-owner'),$stage) -lt 0) {throw 'Unknown restart window observation'}
+  $stages=@('first-normal-close','restored-normal-close')
+  if($worktreeMode){$stages+=@('wt-alpha-repositories','wt-alpha-manage','wt-alpha-open','wt-alpha-selected','wt-beta-all','wt-beta-open','wt-beta-selected')}
+  elseif($agentMode){$stages+=@('agent-tools','agent-agent-menu','agent-first-send','agent-resume-send','agent-child-0','agent-child-1')}
+  elseif($mrMode){$stages+=@('mr-native-owner')}
+  else{throw 'Unknown exact grouped native scenario'}
+  if([Array]::IndexOf($stages,$stage) -lt 0){throw 'Window observation outside exact grouped scenario'}
+
   $desktop=Frame-Record (ActualDesktop)
   if (!(Restart-RectPositive $desktop)) {throw 'Actual desktop geometry unavailable'}
   $rows=@()
@@ -622,9 +639,9 @@ try {
   New-Item -ItemType File -Path $env:GIT_CONFIG_GLOBAL|Out-Null
   git -C $repo init -b main
   if ($LASTEXITCODE -ne 0) {throw 'Fixture Git init failed'}
-  if ($restartMode) {
+  if ($restartMode -and !$mrMode) {
     $fixtureFile=if ($indexMode) {'e2e-file.txt'} else {'fixture.txt'}
-    $fixtureContent=if ($indexMode) {"base`n"} else {"synthetic signed restart fixture`n"}
+    $fixtureContent=if ($indexMode) {"base`n"} elseif ($agentMode) {"FIXTURE_PRIVATE_TRACKED_BYTES`n"} else {"synthetic signed restart fixture`n"}
     [IO.File]::WriteAllText((Join-Path $repo $fixtureFile),$fixtureContent,[Text.UTF8Encoding]::new($false))
     git -C $repo config core.autocrlf false
     if ($LASTEXITCODE -ne 0) {throw 'Exact synthetic Git config failed'}
@@ -633,6 +650,15 @@ try {
   }
   git -C $repo -c 'user.name=GitEverything Test' -c 'user.email=test@example.invalid' -c commit.gpgsign=false commit --allow-empty -m 'fixture baseline'
   if ($LASTEXITCODE -ne 0) {throw 'Fixture Git commit failed'}
+  if ($mrMode) {
+    . (Join-Path $PSScriptRoot 'e2e-signed-windows-mr-native-actions.ps1')
+    . (Join-Path $PSScriptRoot 'e2e-signed-windows-mr-orchestration.ps1')
+    Prepare-MRFixture
+  }
+  if ($worktreeMode) {
+    . (Join-Path $PSScriptRoot 'e2e-signed-windows-worktree.ps1')
+    Prepare-WorktreeFixture
+  }
   if ($indexMode) {
     foreach ($pair in @(@('user.name','GitEverything Test'),@('user.email','test@example.invalid'),@('commit.gpgsign','false'))) {
       git -C $repo config --local $pair[0] $pair[1]
@@ -648,7 +674,18 @@ try {
   if (!(Test-Path -LiteralPath $binary) -or !(Test-Path -LiteralPath $uninstaller)) {throw 'Exact installed binary or uninstaller missing'}
   $v=(Get-Item -LiteralPath $binary).VersionInfo
   if ($v.ProductVersion -notmatch '^0\.15\.111(?:\.0)?$' -and $v.FileVersion -notmatch '^0\.15\.111(?:\.0)?$') {throw 'Installed version differs'}
-  if ($indexMode) {
+  if ($mrMode) {
+    Run-MRScenario
+    $restartSuccess=$true
+  } elseif ($agentMode) {
+    . (Join-Path $PSScriptRoot 'e2e-signed-windows-agent.ps1')
+    Agent-Prepare
+    Agent-Run
+    $restartSuccess=$true
+  } elseif ($worktreeMode) {
+    Run-WorktreeScenario
+    $restartSuccess=$true
+  } elseif ($indexMode) {
     . (Join-Path $PSScriptRoot 'e2e-signed-windows-index-commit.ps1')
     Run-IndexScenario
     $restartSuccess=$true
@@ -701,16 +738,87 @@ try {
   Write-Report 'failed' $_.Exception.Message
   throw
 } finally {
-  if ($null -ne $app -and !$app.HasExited) {if ((Get-Process -Id $app.Id).Path -ieq $binary) {Stop-Process -Id $app.Id -Force;$app.WaitForExit(10000)|Out-Null} else {throw 'Refuse stopping foreign PID'}}
-  if ($ownsProfile) {Wait-OwnWebViewExit}
-  if (Test-Path -LiteralPath $uninstaller) {Run-Installer $uninstaller @('/S')}
-  if ($ownsProfile) {Assert-RestartOwned $profile;Remove-Item -LiteralPath $profile -Recurse -Force -ErrorAction Stop}
-  if (Test-Path -LiteralPath $root) {Assert-RestartOwned $root;Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction Stop}
-  $null=[OwnedSignedWindow]::SetThreadDpiAwarenessContext($previousDpi)
+  $agentCleanupErrors=@();if($script:installerIdentityUnresolved){$agentCleanupErrors+='Installer identity unresolved'}
+  if($agentMode -and (Get-Command Agent-FailureCleanup -ErrorAction SilentlyContinue)){try{Agent-FailureCleanup}catch{$agentCleanupErrors+="CLI cleanup: $($_.Exception.Message)"}finally{try{Agent-RestoreEnv}catch{$agentCleanupErrors+="Environment cleanup: $($_.Exception.Message)"}}}
+  if($agentMode){
+    # Each owned cleanup is attempted even if another component fails. No success receipt follows any cleanup error.
+    try{if($null -ne $app -and !$app.HasExited){$held=$app.SafeHandle;if($held.IsInvalid -or $held.IsClosed -or $app.Path -ine $binary){throw 'Refuse foreign held app process'};$script:agentForcedCleanup=$true;$app.Kill();if(!$app.WaitForExit(10000)){throw 'Held app did not exit'}}}catch{$agentCleanupErrors+="App cleanup: $($_.Exception.Message)"}
+    try{if ($ownsProfile) {Wait-OwnWebViewExit}}catch{$agentCleanupErrors+="WebView cleanup: $($_.Exception.Message)"}
+    # An unresolved owner/process or unconfirmed WebView release blocks destructive cleanup.
+    # Leave disposable hosted state for runner teardown rather than deleting beneath a live process.
+    try{if((Get-Process -Name gitdesktop-flowforever -ErrorAction SilentlyContinue) -or @(Get-CimInstance Win32_Process -Filter "Name='codex.exe'").Count){throw 'Fixture processes not absent'}}catch{$agentCleanupErrors+='Exact process absence not established'}
+    if(!$agentCleanupErrors.Count){
+      try{if(Test-Path -LiteralPath $uninstaller){Run-Installer $uninstaller @('/S')}}catch{$agentCleanupErrors+='Uninstaller cleanup failed'}
+      try{if((Get-Process -Name gitdesktop-flowforever -ErrorAction SilentlyContinue) -or @(Get-CimInstance Win32_Process -Filter "Name='codex.exe'").Count -or (Test-Path -LiteralPath $binary)){throw 'Installed fixture or process remains'}}catch{$agentCleanupErrors+='Post-uninstall absence not established'}
+    }
+    if(!$agentCleanupErrors.Count){
+      try{if($ownsProfile){Assert-RestartOwned $profile;Remove-Item -LiteralPath $profile -Recurse -Force -ErrorAction Stop}}catch{$agentCleanupErrors+='Profile cleanup failed'}
+      try{if(Test-Path -LiteralPath $root){Assert-RestartOwned $root;Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction Stop}}catch{$agentCleanupErrors+='Root cleanup failed'}
+    }
+    try{$null=[OwnedSignedWindow]::SetThreadDpiAwarenessContext($previousDpi)}catch{$agentCleanupErrors+="DPI cleanup: $($_.Exception.Message)"}
+    if($agentCleanupErrors.Count){throw 'Agent cleanup incomplete; unsafe destructive cleanup withheld'}
+  }elseif($worktreeMode){
+    $wtCleanupErrors=@();if($script:installerIdentityUnresolved){$wtCleanupErrors+='Installer identity unresolved'}
+    try{if($null -ne $app -and !$app.HasExited){$held=$app.SafeHandle;if($held.IsInvalid -or $held.IsClosed -or $app.Path -ine $binary){throw 'Refuse foreign held app process'};$app.Kill();if(!$app.WaitForExit(10000)){throw 'Held app did not exit'}}}catch{$wtCleanupErrors+='Held Worktree app cleanup failed'}
+    try{if($ownsProfile){Wait-OwnWebViewExit}}catch{$wtCleanupErrors+='Worktree WebView release not established'}
+    try{if(Get-Process -Name gitdesktop-flowforever -ErrorAction SilentlyContinue){throw 'Fixture process not absent'}}catch{$wtCleanupErrors+='Worktree process absence not established'}
+    if(!$wtCleanupErrors.Count){
+      try{if(Test-Path -LiteralPath $uninstaller){Run-Installer $uninstaller @('/S')}}catch{$wtCleanupErrors+='Worktree uninstaller failed'}
+      try{if((Get-Process -Name gitdesktop-flowforever -ErrorAction SilentlyContinue) -or (Test-Path -LiteralPath $binary)){throw 'Installed fixture or process remains'}}catch{$wtCleanupErrors+='Worktree post-uninstall absence not established'}
+    }
+    if(!$wtCleanupErrors.Count){
+      try{if($ownsProfile){Assert-RestartOwned $profile;Remove-Item -LiteralPath $profile -Recurse -Force -ErrorAction Stop}}catch{$wtCleanupErrors+='Worktree profile cleanup failed'}
+      try{if(Test-Path -LiteralPath $root){Assert-RestartOwned $root;Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction Stop}}catch{$wtCleanupErrors+='Worktree root cleanup failed'}
+    }
+    try{$null=[OwnedSignedWindow]::SetThreadDpiAwarenessContext($previousDpi)}catch{$wtCleanupErrors+='Worktree DPI restoration failed'}
+    if($wtCleanupErrors.Count){throw 'Worktree cleanup incomplete; unsafe destructive cleanup withheld'}
+  }elseif($mrMode){
+    try {
+      $mrCleanupErrors=@()
+      try{
+        if(Get-Command Complete-MRFailureCleanup -ErrorAction SilentlyContinue){Complete-MRFailureCleanup}
+        else{
+          if($null -ne $app -or (Get-Process -Name gitdesktop-flowforever -ErrorAction SilentlyContinue)){throw 'Uncertain early MR process; no destructive cleanup'}
+          if($ownsProfile){Wait-OwnWebViewExit}
+        }
+      }catch{$mrCleanupErrors+='MR app/network/WebView retirement uncertain'}
+      if($script:installerIdentityUnresolved){$mrCleanupErrors+='Installer identity unresolved'}
+      if(!$mrCleanupErrors.Count){
+        try{if(Test-Path -LiteralPath $uninstaller){Run-Installer $uninstaller @('/S')}}catch{$mrCleanupErrors+='MR uninstaller cleanup failed'}
+        try{if((Get-Process -Name gitdesktop-flowforever -ErrorAction SilentlyContinue) -or (Test-Path -LiteralPath $binary)){throw 'Installed fixture or process remains'}}catch{$mrCleanupErrors+='MR post-uninstall absence not established'}
+      }
+      if(!$mrCleanupErrors.Count){
+        try{if($ownsProfile){Assert-RestartOwned $profile;Remove-Item -LiteralPath $profile -Recurse -Force -ErrorAction Stop}}catch{$mrCleanupErrors+='MR profile cleanup failed'}
+        try{if(Test-Path -LiteralPath $root){Assert-RestartOwned $root;Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction Stop}}catch{$mrCleanupErrors+='MR root cleanup failed'}
+      }
+      if($mrCleanupErrors.Count){throw 'MR cleanup incomplete; unsafe destructive cleanup withheld'}
+    } finally {$null=[OwnedSignedWindow]::SetThreadDpiAwarenessContext($previousDpi)}
+  }else{throw 'Unknown exact grouped cleanup scenario'}
 }
 # A successful external report is emitted only once real UI, normal close,
 # actual uninstall and owned cleanup have all succeeded.
-if ($indexMode) {
+if ($mrMode) {
+  if (!$restartSuccess -or (Test-Path -LiteralPath $root) -or (Test-Path -LiteralPath $profile) -or (Test-Path -LiteralPath $binary) -or (Get-Process -Name gitdesktop-flowforever -ErrorAction SilentlyContinue) -or @($verbs|Where-Object {Test-Path -LiteralPath $_}).Count -ne 0 -or $script:mrRuleNames.Count) {throw 'Exact signed MR normal cleanup not proved'}
+  Restart-Emit 'mr-cleanup.json' @{fixtureRemoved=$true;profileRemoved=$true;bundleOrInstallRemoved=$true;noFixtureAppRunning=$true;forcedAppCleanup=$false;baselineAdmission=$false}
+  python -B scripts/e2e-signed-windows-mr-receipt.py $out
+  if ($LASTEXITCODE -ne 0) {throw 'Independent MR receipt verification failed'}
+  $checks+=@{caseId='GE-MR-001';check='actual signed private Forge exact MR open';result='observed-passed-subcheck';baselineAdmission=$false}
+  $checks+=@{caseId='GE-DIF-001';check='actual signed exact changed file old/new source content';result='observed-passed-subcheck';baselineAdmission=$false}
+  $checks+=@{caseId='GE-MR-008';check='actual signed Review exact comparison head, no provider action';result='observed-passed-subcheck';baselineAdmission=$false}
+} elseif ($agentMode) {
+  if (!$restartSuccess -or $script:agentForcedCleanup -or (Test-Path -LiteralPath $root) -or (Test-Path -LiteralPath $profile) -or (Test-Path -LiteralPath $binary) -or (Get-Process -Name gitdesktop-flowforever -ErrorAction SilentlyContinue) -or @(Get-CimInstance Win32_Process -Filter "Name='codex.exe'").Count -or @($verbs|Where-Object {Test-Path -LiteralPath $_}).Count -ne 0) {throw 'Actual Agent normal cleanup not proved'}
+  Restart-Emit 'agent-cleanup.json' @{fixtureRemoved=$true;profileRemoved=$true;bundleOrInstallRemoved=$true;noFixtureAppRunning=$true;noFixtureCliRunning=$true;forcedCleanup=$false;baselineAdmission=$false}
+  $raw=& python -B $agentOracle verify $out;if($LASTEXITCODE){throw 'Independent actual Agent receipt verification failed'}
+  Restart-Emit 'signed-agent-session-proof.json' (($raw -join "`n")|ConvertFrom-Json)
+  $checks+=@{caseId='GE-AG-001';check='actual signed native closed synthetic Agent session with exact prior-thread resume';result='observed-passed-subcheck';baselineAdmission=$false}
+} elseif ($worktreeMode) {
+  if (!$restartSuccess -or (Test-Path -LiteralPath $root) -or (Test-Path -LiteralPath $profile) -or (Test-Path -LiteralPath $binary) -or (Get-Process -Name gitdesktop-flowforever -ErrorAction SilentlyContinue) -or @($verbs|Where-Object {Test-Path -LiteralPath $_}).Count -ne 0) {throw 'Actual worktree cleanup not proved'}
+  Restart-Emit 'wt-cleanup.json' @{fixtureRemoved=$true;profileRemoved=$true;bundleOrInstallRemoved=$true;noFixtureAppRunning=$true;forcedCleanup=$false;baselineAdmission=$false}
+  $raw=& python -B $wtOracle verify $out
+  if ($LASTEXITCODE -ne 0) {throw 'Independent worktree receipt verification failed'}
+  Restart-Emit 'signed-worktree-proof.json' (($raw -join "`n")|ConvertFrom-Json)
+  $checks+=@{caseId='GE-WT-001';check='actual Windows linked worktree identity and same-branch repository isolation';result='observed-passed-subcheck';baselineAdmission=$false}
+} elseif ($indexMode) {
   if (!$restartSuccess -or (Test-Path -LiteralPath $root) -or (Test-Path -LiteralPath $profile) -or (Test-Path -LiteralPath $binary) -or (Get-Process -Name gitdesktop-flowforever -ErrorAction SilentlyContinue) -or @($verbs|Where-Object {Test-Path -LiteralPath $_}).Count -ne 0) {throw 'Actual index/commit normal cleanup not proved'}
   Restart-Emit 'index-cleanup.json' @{fixtureRemoved=$true;profileRemoved=$true;bundleOrInstallRemoved=$true;noFixtureAppRunning=$true;forcedCleanup=$false;baselineAdmission=$false}
   $raw=& python -B $indexOracle verify $out

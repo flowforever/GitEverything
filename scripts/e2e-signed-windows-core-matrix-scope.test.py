@@ -1,0 +1,44 @@
+"""Exact grouped three-scenario source route, no native execution."""
+import importlib.util,pathlib,re,unittest
+ROOT=pathlib.Path(__file__).resolve().parent.parent
+def load(name):
+    spec=importlib.util.spec_from_file_location(name,ROOT/"scripts"/(name+".py"));m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m);return m
+m=load("e2e-signed-windows-core-matrix-scope");d=load("e2e-packaged-pilot-dispatch")
+class Tests(unittest.TestCase):
+    def test_exact_scenario_and_environment(self):
+        env={"GITHUB_ACTIONS":"true","RUNNER_ENVIRONMENT":"github-hosted","GITHUB_REPOSITORY":d.REPO,"GITHUB_REPOSITORY_ID":str(d.REPO_ID),"GITHUB_EVENT_NAME":"workflow_dispatch","GITHUB_REF":d.REF,"GITHUB_REF_NAME":d.BRANCH,"GITHUB_REF_TYPE":"branch","GITHUB_WORKFLOW_REF":d.REPO+"/"+d.WORKFLOW+"@"+d.REF,"GITHUB_SHA":"a"*40,"GITHUB_WORKFLOW_SHA":"a"*40,"GITHUB_RUN_ID":"9","GITHUB_RUN_ATTEMPT":"1","RUNNER_OS":"Linux"}
+        event={"ref":d.BRANCH,"repository":{"id":d.REPO_ID,"full_name":d.REPO},"inputs":{"profile":"daily"}}
+        m.verify_env(env,d,event)
+        for lane in m.SCENARIOS:m.verify_env({**env,"RUNNER_OS":"Windows","GE_WIN_MATRIX_SCENARIO":lane},d,event)
+        for changes in ({"RUNNER_OS":"Windows"},{"RUNNER_OS":"Windows","GE_WIN_MATRIX_SCENARIO":"foreign"},{"GE_WIN_MATRIX_SCENARIO":"core-agent-session"},{"GE_SIGNED_NATIVE_UI":"core-agent-session"},{"GITHUB_REPOSITORY_ID":"1"},{"GITHUB_REF":d.HISTORICAL_REF}):
+            with self.assertRaises(ValueError):m.verify_env({**env,**changes},d,event)
+    def test_exact_file_scope(self):
+        paths=list(m.PINS)+[m.SELF];m.validate_paths(paths)
+        for bad in (paths[:-1],paths+[paths[0]],paths+["src/product.ts"]):
+            with self.assertRaises(ValueError):m.validate_paths(bad)
+    def test_exact_prior_immutable_not_current(self):
+        ctx=d.PRIOR_CONTEXT
+        run={"id":ctx["run"],"run_attempt":ctx["attempt"],"repository":{"id":d.REPO_ID},"event":"workflow_dispatch","head_branch":d.HISTORICAL_BRANCH,"path":d.WORKFLOW,"head_sha":ctx["source"]}
+        commit={"sha":ctx["source"],"tree":{"sha":d.PRIOR_TREE}}
+        d.validate_prior_dispatch_run(run,commit,ctx,d.PRIOR_TREE)
+        with self.assertRaises(ValueError):d.validate_dispatch_run(run,commit,ctx,d.PRIOR_TREE)
+        with self.assertRaises(ValueError):d.validate_prior_dispatch_run({**run,"head_branch":d.BRANCH},commit,ctx,d.PRIOR_TREE)
+    def test_exact_grouped_native_mode_and_stage_rosters(self):
+        body=(ROOT/"scripts/e2e-packaged-windows-ui.ps1").read_text()
+        gate=body.split("python -B scripts/e2e-packaged-external-native-proof.py",1)[0]
+        self.assertIn("$env:GE_WIN_MATRIX_SCENARIO -cne $env:GE_SIGNED_NATIVE_UI",gate)
+        self.assertIn("$env:GE_SIGNED_NATIVE_UI -cnotin @('core-worktree-repo','core-mr-review-diff','core-agent-session')",gate)
+        stages=body.split("function Restart-WindowRoster",1)[1].split("$desktop=Frame-Record",1)[0]
+        for forbidden in ("pre-duplicate","index-staged-owner","duplicate-poll-primary"):
+            self.assertNotIn(forbidden,stages)
+        for label in ("wt-alpha-open","wt-beta-selected","mr-native-owner","agent-tools","agent-agent-menu","agent-first-send","agent-resume-send","agent-child-0","agent-child-1"):
+            self.assertIn("'"+label+"'",stages)
+        workflow=(ROOT/".github/workflows/e2e-regression.yml").read_text()
+        self.assertIn("fail-fast: false",workflow);self.assertIn("max-parallel: 3",workflow)
+        self.assertEqual(workflow.count("run: scripts/e2e-packaged-windows-ui.ps1"),3)
+        self.assertEqual(workflow.count("download-prior windows"),1)
+        self.assertNotRegex(workflow,r"tauri build|cargo build|pnpm build|pull_request:|schedule:")
+        cleanup=body.split("}elseif($worktreeMode){",1)[1].split("}else{",1)[0]
+        for marker in ("$app.SafeHandle","$app.Kill()","Worktree process absence not established","Worktree WebView release not established","Worktree post-uninstall absence not established","unsafe destructive cleanup withheld"):
+            self.assertIn(marker,cleanup)
+if __name__=="__main__":unittest.main()

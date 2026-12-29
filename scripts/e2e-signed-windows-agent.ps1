@@ -1,0 +1,193 @@
+# Exact actual signed native Agent session; one closed synthetic executable.
+$agentOracle=Join-Path $PSScriptRoot 'e2e-signed-windows-agent.py'
+$agentFixtureSource=Join-Path (Split-Path $PSScriptRoot) 'test\e2e\native\fixtures\signed-windows-agent-fixture.cs'
+$firstPrompt='FIXTURE_AGENT_START Inspect the private checkout without editing.'
+$nextPrompt='FIXTURE_AGENT_CONTINUE Resume the exact prior session without editing.'
+$agentThread='fixture-isolated-agent-thread'
+$agentBin=Join-Path $root 'agent-bin\codex.exe';$agentJournal=Join-Path $root 'agent-journal'
+$agentHome=Join-Path $root 'agent-home';$agentRun=$null
+function Agent-Oracle([string[]]$argList){
+  $raw=& python -B $agentOracle @argList;if($LASTEXITCODE){throw 'Exact independent Agent oracle failed'};return (($raw -join "`n")|ConvertFrom-Json -AsHashtable)
+}
+function Agent-Prepare {
+  if(!$agentMode -or $env:GE_WIN_MATRIX_SCENARIO -cne 'core-agent-session' -or $env:GITHUB_REF -cne 'refs/heads/test/e2e-signed-windows-core-matrix'){throw 'Wrong native Agent lane'}
+  foreach($p in @($agentHome,$agentJournal,(Split-Path $agentBin))){New-Item -ItemType Directory -Path $p|Out-Null}
+  $csc=Join-Path $env:SystemRoot 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+  $assembly=Join-Path (Split-Path $csc) 'System.Web.Extensions.dll'
+  foreach($p in @($csc,$assembly,$agentFixtureSource)){if(!(Test-Path -LiteralPath $p -PathType Leaf) -or ((Get-Item -LiteralPath $p).Attributes -band [IO.FileAttributes]::ReparsePoint)){throw 'Exact closed fixture compiler/source unavailable'}}
+  if((Get-AuthenticodeSignature -LiteralPath $csc).Status -ne 'Valid'){throw 'Exact system fixture compiler not trusted'}
+  & $csc /nologo /target:exe /platform:x64 /optimize+ "/out:$agentBin" "/reference:$assembly" $agentFixtureSource
+  if($LASTEXITCODE -or !(Test-Path -LiteralPath $agentBin -PathType Leaf)){throw 'Closed fixture compile failed'}
+  $script:agentBinSha=(Get-FileHash -LiteralPath $agentBin -Algorithm SHA256).Hash.ToLowerInvariant()
+  $script:agentSourceSha=(Get-FileHash -LiteralPath $agentFixtureSource -Algorithm SHA256).Hash.ToLowerInvariant()
+  $script:agentOldEnv=@{}
+  foreach($n in @('PATH','PATHEXT','HOME','USERPROFILE','CODEX_HOME','GE_AGENT_FIXTURE_ROOT','GE_AGENT_FIXTURE_PROFILE','GE_AGENT_SYNTHETIC_ONLY')){$script:agentOldEnv[$n]=[Environment]::GetEnvironmentVariable($n,'Process')}
+  $env:PATH=(Split-Path $agentBin)+';'+$env:PATH
+  $env:PATHEXT='.COM;.EXE;.BAT;.CMD'
+  $env:HOME=$agentHome;$env:USERPROFILE=$agentHome;$env:CODEX_HOME=Join-Path $agentHome '.codex'
+  $env:GE_AGENT_FIXTURE_ROOT=$root;$env:GE_AGENT_FIXTURE_PROFILE=$profile;$env:GE_AGENT_SYNTHETIC_ONLY='1'
+  foreach($n in @('OPENAI_API_KEY','OPENAI_BASE_URL','ANTHROPIC_API_KEY','AZURE_OPENAI_API_KEY','CODEX_API_KEY','CODEX_AUTH_TOKEN','OPENAI_ORG_ID','OPENAI_PROJECT_ID','GH_TOKEN','GITHUB_TOKEN','GITLAB_TOKEN','GLAB_TOKEN','SSH_AUTH_SOCK')){Remove-Item -LiteralPath ('Env:'+$n) -ErrorAction SilentlyContinue}
+  $found=Get-Command codex.exe -CommandType Application
+  if($found.Source -ine $agentBin){throw 'Closed synthetic CLI is not first process PATH executable'}
+  if((Test-Path -LiteralPath (Join-Path $profile 'sessions')) -or (Test-Path -LiteralPath (Join-Path $profile 'worktrees'))){throw 'Preexisting Agent session or worktree'}
+  $s=Get-Content -Raw -LiteralPath (Join-Path $profile 'settings.json')|ConvertFrom-Json -AsHashtable
+  $s.settings.defaultAgent='codex';$s.settings.agentDefaults=@{codex=@{model='fixture-model';effort='low'}};$s.settings.agentIsolation='worktree';$s.settings.hideAi=$false
+  $s|ConvertTo-Json -Depth 12|Set-Content -LiteralPath (Join-Path $profile 'settings.json') -Encoding utf8NoBOM
+  $selfRaw=& $agentBin --fixture-self-test;if($LASTEXITCODE){throw 'Compiled closed fixture self-test failed'}
+  $self=($selfRaw -join [char]10)|ConvertFrom-Json -AsHashtable
+  if($self.scope -cne 'closed-compiled-fixture-only' -or !$self.fixtureSelfTest -or !$self.noSession -or !$self.noNetwork -or @(Get-ChildItem -LiteralPath $agentJournal).Count -or (Get-FileHash -LiteralPath $agentBin -Algorithm SHA256).Hash.ToLowerInvariant() -cne $agentBinSha){throw 'Compiled synthetic fixture self-test changed state'}
+  $script:agentBefore=Agent-Oracle @('snapshot',$repo)
+  Restart-Emit 'agent-seed.json' @{snapshot=$agentBefore;fixtureExeSha256=$agentBinSha;fixtureSourceSha256=$agentSourceSha;compiledSelfTest=$self;fixtureCompilerSha256=(Get-FileHash -LiteralPath $csc -Algorithm SHA256).Hash.ToLowerInvariant();syntheticOnly=$true;productBuild=$false;noRealAccount=$true;noExternalProvider=$true}
+}
+function Agent-RestoreEnv {if($script:agentOldEnv){foreach($n in $script:agentOldEnv.Keys){[Environment]::SetEnvironmentVariable($n,$script:agentOldEnv[$n],'Process')}}}
+Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class ExactAgentArguments {
+ [DllImport("shell32.dll",CharSet=CharSet.Unicode,SetLastError=true)] static extern IntPtr CommandLineToArgvW(string s,out int n);
+ [DllImport("kernel32.dll")] static extern IntPtr LocalFree(IntPtr p);
+ public static string[] Parse(string s){int n;IntPtr p=CommandLineToArgvW(s,out n);if(p==IntPtr.Zero||n<1||n>64)throw new InvalidOperationException("invalid native argv");try{var r=new string[n];for(int i=0;i<n;i++)r[i]=Marshal.PtrToStringUni(Marshal.ReadIntPtr(p,IntPtr.Size*i));return r;}finally{LocalFree(p);}}
+}
+'@
+function Agent-Control($e,[bool]$enabled=$true){
+  $rect=Verify-Window;$owners=Own-ProcessIds;$c=$e.Current;$b=$c.BoundingRectangle;$rid=@($e.GetRuntimeId())
+  $nums=@($b.Left,$b.Top,$b.Right,$b.Bottom);if($c.ProcessId -notin $owners -or $c.IsOffscreen -or ($enabled -and !$c.IsEnabled) -or !$rid.Count -or $rid.Count -gt 32 -or @($nums|Where-Object {[double]::IsNaN($_) -or [double]::IsInfinity($_)}).Count -or $b.Width -le 0 -or $b.Height -le 0 -or $b.Left -lt $rect.Left -or $b.Top -lt $rect.Top -or $b.Right -gt $rect.Right -or $b.Bottom -gt $rect.Bottom){throw 'Exact Agent native control not visible/owned'}
+  return @{name=$c.Name;role=$c.ControlType.ProgrammaticName;uiaPid=$c.ProcessId;runtimeId=$rid;bounds=$nums;enabled=$c.IsEnabled;pid=$app.Id;window=$app.MainWindowHandle.ToInt64();automationId=$c.AutomationId;windowBounds=@($rect.Left,$rect.Top,$rect.Right,$rect.Bottom);visible=(!$c.IsOffscreen);ownedPids=@($owners|Sort-Object -Unique)}
+}
+function Agent-RepoScope {
+  $control=Restart-Exact $script:agentRepoTab @('ControlType.TabItem') $true
+  return @{control=(Agent-Control $control);selected=$true}
+}
+function Agent-Action([string]$label,[string[]]$roles,[string]$phase,[bool]$menu=$false){
+  Restart-OnlyPrimary $agentRun ('agent-'+$phase)
+  $repoScope=Agent-RepoScope
+  $a=Find-VisibleExact $label $roles;$before=Agent-Control $a
+  $b=Find-VisibleExact $label $roles;$after=Agent-Control $b
+  if((Restart-GitKey $before) -cne (Restart-GitKey $after)){throw 'Exact Agent target changed'}
+  $menuAncestor=$null
+  if($menu){
+    $walker=[Windows.Automation.TreeWalker]::RawViewWalker;$parent=$b;$found=$false;$owners=Own-ProcessIds
+    for($i=0;$i -lt 40;$i++){ $parent=$walker.GetParent($parent);if(!$parent){break};$c=$parent.Current;if($c.ProcessId -notin $owners){throw 'Foreign menu ancestor'};if($c.ControlType.ProgrammaticName -ceq 'ControlType.Menu' -and $c.Name -ceq 'Repository tools'){$menuAncestor=Agent-Control $parent $false;$found=$true;break}}
+    if(!$found){throw 'Exact source-owned Repository tools menu absent'}
+  }
+  $p=$null;$beforeState=$null;$afterState=$null;$operation='InvokePattern'
+  if($phase -ceq 'tools' -and $label -ceq 'Repository tools' -and !$menu){
+    # Actual signed #300 same frozen Repository tools control uses native disclosure, not Invoke.
+    if(!$b.TryGetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern,[ref]$p) -or ([Windows.Automation.ExpandCollapsePattern]$p).Current.ExpandCollapseState.ToString() -cne 'Collapsed'){throw 'Exact collapsed Repository tools unavailable'}
+    $beforeState='Collapsed';$null=Verify-Window;([Windows.Automation.ExpandCollapsePattern]$p).Expand()
+    $expanded=Find-VisibleExact $label $roles;$after=Agent-Control $expanded;$q=$null
+    if(!$expanded.TryGetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern,[ref]$q) -or ([Windows.Automation.ExpandCollapsePattern]$q).Current.ExpandCollapseState.ToString() -cne 'Expanded' -or (Restart-GitKey $before) -cne (Restart-GitKey $after)){throw 'Exact native Repository tools failed same-control expansion'}
+    $afterState='Expanded';$operation='ExpandCollapsePattern'
+  }else{
+    if(!$b.TryGetCurrentPattern([Windows.Automation.InvokePattern]::Pattern,[ref]$p)){throw 'Exact Agent UIA Invoke unavailable'}
+    $null=Verify-Window;([Windows.Automation.InvokePattern]$p).Invoke()
+  }
+  Restart-Emit ('agent-'+$phase+'-action.json') @{before=$before;after=$after;operation=$operation;beforeState=$beforeState;afterState=$afterState;once=$true;noFallback=$true;repositoryToolsMenu=$menu;menuAncestor=$menuAncestor;repoScope=$repoScope}
+}
+function Agent-Input([string]$label,[string]$value,[string]$phase){
+  if($value -cnotin @($firstPrompt,$nextPrompt)){throw 'Only exact synthetic prompt input'}
+  $repoScope=Agent-RepoScope
+  $a=Find-VisibleExact $label @('ControlType.Edit');$before=Agent-Control $a;$p=$null
+  if(!$a.TryGetCurrentPattern([Windows.Automation.ValuePattern]::Pattern,[ref]$p) -or ([Windows.Automation.ValuePattern]$p).Current.IsReadOnly -or ([Windows.Automation.ValuePattern]$p).Current.Value -cne ''){throw 'Exact writable empty native composer absent'}
+  $null=Verify-Window;$a.SetFocus()
+  $b=Find-VisibleExact $label @('ControlType.Edit');$focused=[Windows.Automation.AutomationElement]::FocusedElement
+  if(![Windows.Automation.Automation]::Compare($focused,$b) -or (Restart-GitKey (Agent-Control $b)) -cne (Restart-GitKey $before)){throw 'Exact composer focus changed'}
+  $null=Verify-Window;[Windows.Forms.SendKeys]::SendWait($value)
+  $c=Find-VisibleExact $label @('ControlType.Edit');$q=$null
+  if(![Windows.Automation.Automation]::Compare([Windows.Automation.AutomationElement]::FocusedElement,$c) -or !$c.TryGetCurrentPattern([Windows.Automation.ValuePattern]::Pattern,[ref]$q) -or ([Windows.Automation.ValuePattern]$q).Current.Value -cne $value){throw 'Native composer readback differs'}
+  Restart-Emit ('agent-'+$phase+'-input.json') @{before=$before;after=(Agent-Control $c);focused=$true;value=$value;once=$true;noFallback=$true;inputMethod='focus-targeted-native-keyboard-readback';repoScope=$repoScope}
+}
+function Agent-Wait([scriptblock]$fn,[string]$what,[int]$seconds=40){
+  $deadline=(Get-Date).AddSeconds($seconds);do{try{$v=& $fn;if($v){return $v}}catch [IO.IOException]{};Start-Sleep -Milliseconds 200}while((Get-Date)-lt$deadline);throw ('Exact Agent timeout: '+$what)
+}
+function Agent-Read([string]$n){$p=Join-Path $agentJournal $n;if(!(Test-Path -LiteralPath $p -PathType Leaf)){return $null};$i=Get-Item -LiteralPath $p;if($i.Attributes -band [IO.FileAttributes]::ReparsePoint -or $i.Length -gt 131072){throw 'Unexpected Agent journal file'};return (Get-Content -Raw -LiteralPath $p|ConvertFrom-Json -AsHashtable)}
+function Agent-Proc($row,[int]$seq){
+  Restart-OnlyPrimary $agentRun ('agent-child-'+$seq)
+  if($row.seq -ne $seq -or $row.thread -cne $agentThread -or $row.exe -ine $agentBin -or (Get-FileHash -LiteralPath $agentBin -Algorithm SHA256).Hash.ToLowerInvariant() -cne $agentBinSha){throw 'Exact synthetic fixture identity mismatch'}
+  $all=@(Get-CimInstance Win32_Process -Filter "Name='codex.exe'" -Property ProcessId,ParentProcessId,ExecutablePath,CreationDate,CommandLine)
+  if($all.Count -ne 1){throw 'Extra or missing actual CLI process'}
+  $process=$all[0];$childPid=[int]$row.pid
+  $native=Get-Process -Id $childPid
+  try {
+  $held=$native.SafeHandle
+  if($held.IsInvalid -or $held.IsClosed -or $native.HasExited -or $process.ProcessId -ne $childPid -or $process.ParentProcessId -ne $app.Id -or $process.ExecutablePath -ine $agentBin -or $native.Path -ine $agentBin){throw 'Exact direct app-owned CLI missing'}
+  $cmd=@([ExactAgentArguments]::Parse($process.CommandLine))
+  if($cmd[0] -ine $agentBin -or (Restart-GitKey @($cmd[1..($cmd.Count-1)])) -cne (Restart-GitKey @($row.argv))){throw 'Actual independent native argv differs'}
+  $actualStart=$native.StartTime.ToUniversalTime().ToString('o')
+  $cimStart=$process.CreationDate.ToUniversalTime();if($actualStart -cne $row.procStart -or [Math]::Abs(($cimStart-[datetime]$actualStart).TotalSeconds) -gt 0.01){throw 'Exact native process creation differs'}
+  $again=@(Get-CimInstance Win32_Process -Filter "ProcessId=$childPid" -Property ProcessId,ParentProcessId,ExecutablePath,CreationDate,CommandLine)
+  if($again.Count -ne 1 -or $again[0].ParentProcessId -ne $app.Id -or $again[0].ExecutablePath -ine $agentBin -or $again[0].CreationDate -ne $process.CreationDate -or $again[0].CommandLine -cne $process.CommandLine -or $app.StartTime.ToUniversalTime().ToString('o') -cne $agentRun.start -or $native.HasExited -or $held.IsInvalid -or $held.IsClosed -or $native.StartTime.ToUniversalTime().ToString('o') -cne $actualStart -or (Get-FileHash -LiteralPath $agentBin -Algorithm SHA256).Hash.ToLowerInvariant() -cne $agentBinSha){throw 'Native child/app identity changed on reread'}
+  return @{pid=$childPid;ppid=$process.ParentProcessId;creation=$actualStart;cimCreation=$cimStart.ToString('o');exe=$agentBin;argv=$cmd;exeSha256=$agentBinSha;stableReread=$true;appPid=$app.Id;appStart=$agentRun.start;exactSingleProcess=$true;heldProcessHandle=$true;cwdAuthority='closed-fixture-self-read-plus-independent-git-not-kernel-cwd'}
+  }finally{$native.Dispose()}
+}
+function Agent-Transcript([string]$worktree,[int]$count){
+  $dir=Join-Path $profile 'sessions';if(!(Test-Path -LiteralPath $dir -PathType Container)){return $null}
+  $files=@(Get-ChildItem -LiteralPath $dir -Filter '*.jsonl' -File)
+  if(!$files.Count){return $null};if($files.Count -ne 1 -or $files[0].Attributes -band [IO.FileAttributes]::ReparsePoint -or $files[0].Length -gt 1048576){throw 'Wrong actual App transcript roster'}
+  $rows=@(Get-Content -LiteralPath $files[0].FullName|ForEach-Object {$_|ConvertFrom-Json -AsHashtable})
+  if(@($rows|Where-Object {$_.t -ceq 'result'}).Count -lt $count){return $null}
+  $judge=Agent-Oracle @('transcript',$repo,$worktree,$files[0].FullName,[string]$count,$agentBefore.head)
+  return @{rows=$rows;receipt=$judge;fileName=$files[0].Name}
+}
+function Agent-Release([string]$name){
+  if($name -cnotin @('0.release','1.release')){throw 'Exact local marker only'}
+  $p=Join-Path $agentJournal $name;$f=[IO.File]::Open($p,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None)
+  try{$bytes=[Text.Encoding]::UTF8.GetBytes("release`n");$f.Write($bytes,0,$bytes.Length)}finally{$f.Dispose()}
+}
+function Agent-Run {
+  $script:agentRun=Restart-Launch 'first';Restart-Emit 'agent-launch.json' $agentRun
+  $registration=Restart-Registration $true;$ids=Restart-Ids $registration;$script:agentRepoTab=$ids.tab
+  $selected=Restart-Selected 'agent-repo' $ids.tab;Restart-Emit 'agent-repo-selected.json' $selected
+  Agent-Action 'Repository tools' @('ControlType.Button') 'tools';Agent-Action 'Agent' @('ControlType.MenuItem') 'agent-menu' $true
+  $delegate=Find-VisibleExact 'Delegate a task' @('ControlType.TabItem');$p=$null
+  if(!$delegate.TryGetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern,[ref]$p) -or !([Windows.Automation.SelectionItemPattern]$p).Current.IsSelected){throw 'Exact native Delegate tab not selected'}
+  Restart-Emit 'agent-delegate-selected.json' @{control=(Agent-Control $delegate);selected=$true}
+  Agent-Input 'Describe a task for the agent' $firstPrompt 'first'
+  if((Restart-GitKey (Agent-Oracle @('snapshot',$repo))) -cne (Restart-GitKey $agentBefore) -or @(Get-ChildItem -LiteralPath $agentJournal).Count -or @(Get-CimInstance Win32_Process -Filter "Name='codex.exe'").Count){throw 'Unapproved Agent activity before Send'}
+  Restart-Emit 'agent-pre-send.json' @{git=(Agent-Oracle @('snapshot',$repo));journalCount=0;cliCount=0;noAction=$true}
+  Agent-Action 'Send' @('ControlType.Button') 'first-send'
+  $first=Agent-Wait {Agent-Read '0.start.json'} 'first actual CLI'
+  $proc0=Agent-Proc $first 0;$worktree=$first.cwd
+  $git0=Agent-Oracle @('linked',$repo,$worktree,$profile,$agentBefore.head)
+  $stop=Find-VisibleExact 'Stop' @('ControlType.Button');$stopId=Agent-Control $stop
+  if(Test-Path -LiteralPath (Join-Path $agentJournal '1.start.json')){throw 'Extra CLI while busy'}
+  Restart-Emit 'agent-first-exec.json' @{journal=$first;actualProcess=$proc0;linkedGit=$git0;stopControl=$stopId}
+  Agent-Release '0.release'
+  $done0=Agent-Wait {Agent-Read '0.done.json'} 'first local response';$tr0=Agent-Wait {Agent-Transcript $worktree 1} 'first actual App transcript'
+  $null=Agent-Wait {!(Get-Process -Id $first.pid -ErrorAction SilentlyContinue)} 'first exact CLI exit'
+  $response0=Agent-Control (Find-VisibleExact 'Fixture first native session response' @('ControlType.Text'))
+  Restart-Emit 'agent-first-terminal.json' @{localResult=$done0;transcript=$tr0;nativeResponse=$response0;exactChildExited=$true}
+  Agent-Input 'Reply to the agent' $nextPrompt 'resume'
+  if(@(Get-CimInstance Win32_Process -Filter "Name='codex.exe'").Count){throw 'Unexpected CLI before resume Send'}
+  Restart-Emit 'agent-pre-resume.json' @{linkedGit=(Agent-Oracle @('linked',$repo,$worktree,$profile,$agentBefore.head));cliCount=0;originalExited=$true;noAction=$true}
+  Agent-Action 'Send' @('ControlType.Button') 'resume-send'
+  $next=Agent-Wait {Agent-Read '1.start.json'} 'actual explicit resume CLI'
+  $proc1=Agent-Proc $next 1;if($next.pid -eq $first.pid -or $next.procStart -ceq $first.procStart -or $next.cwd -ine $worktree){throw 'Wrong resumed actual process or session checkout'}
+  $git1=Agent-Oracle @('linked',$repo,$worktree,$profile,$agentBefore.head)
+  if((Restart-GitKey $git1) -cne (Restart-GitKey $git0)){throw 'Actual resume changed Git'}
+  Restart-Emit 'agent-resume-exec.json' @{journal=$next;actualProcess=$proc1;linkedGit=$git1;originalExited=$true;stopControl=(Agent-Control (Find-VisibleExact 'Stop' @('ControlType.Button')))}
+  Agent-Release '1.release'
+  $done1=Agent-Wait {Agent-Read '1.done.json'} 'resumed local response';$tr1=Agent-Wait {Agent-Transcript $worktree 2} 'same actual App transcript resumed'
+  $null=Agent-Wait {!(Get-Process -Id $next.pid -ErrorAction SilentlyContinue)} 'resumed exact CLI exit'
+  $response1=Agent-Control (Find-VisibleExact 'Fixture exact resumed native session response' @('ControlType.Text'))
+  Restart-Emit 'agent-resume-terminal.json' @{localResult=$done1;transcript=$tr1;nativeResponse=$response1;exactChildExited=$true}
+  $git2=Agent-Oracle @('linked',$repo,$worktree,$profile,$agentBefore.head)
+  if((Restart-GitKey $git2) -cne (Restart-GitKey $git0) -or @(Get-CimInstance Win32_Process -Filter "Name='codex.exe'").Count -or @(Get-ChildItem -LiteralPath $agentJournal).Count -ne 6){throw 'Final local Git/CLI journal differs'}
+  $exit=Restart-NormalClose $agentRun 'first'
+  if((Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash.ToLowerInvariant() -cne $proof.asset.digest.Substring(7)){throw 'Signed release asset changed'}
+  Restart-Emit 'agent-final.json' @{linkedGit=$git2;normalExit=$exit;assetUnchanged=$true;syntheticOnly=$true;noExternalProvider=$true;noRealAccount=$true;noUnapprovedGitWrite=$true;baselineAdmission=$false}
+}
+
+function Agent-FailureCleanup {
+  if(!$script:agentBinSha){return}
+  $rows=@(Get-CimInstance Win32_Process -Filter "Name='codex.exe'" -Property ProcessId,ParentProcessId,ExecutablePath,CreationDate)
+  foreach($r in $rows){
+    if($r.ExecutablePath -ine $agentBin -or !$agentRun -or $r.ParentProcessId -ne $agentRun.pid -or (Get-FileHash -LiteralPath $agentBin -Algorithm SHA256).Hash.ToLowerInvariant() -cne $agentBinSha){throw 'Refuse foreign CLI cleanup'}
+    $p=Get-Process -Id $r.ProcessId -ErrorAction SilentlyContinue
+    if(!$p){continue}
+    try {
+      $held=$p.SafeHandle;if($held.IsInvalid -or $held.IsClosed -or $p.HasExited -or $p.Path -ine $agentBin -or [Math]::Abs(($r.CreationDate.ToUniversalTime()-$p.StartTime.ToUniversalTime()).TotalSeconds) -ge 0.01){throw 'Refuse recycled CLI PID/handle'}
+      $script:agentForcedCleanup=$true;$p.Kill();if(!$p.WaitForExit(10000)){throw 'Held fixture CLI did not exit'}
+    }finally{$p.Dispose()}
+  }
+}
