@@ -72,6 +72,29 @@ class Checks(unittest.TestCase):
  def test_raw_zip_hash_size_refused_before_parsing(self):
   for p in (m.FRONTEND,m.MAC):
    with self.assertRaises(ValueError):m.open_proof(b"forged",p)
+ def test_prior_package_attempt_must_have_zero_builds_and_outputs(self):
+  receipt={"fixture":"prior source gate"};buf=io.BytesIO()
+  with zipfile.ZipFile(buf,"w") as z:z.writestr("refactor-preview-v5-composite-source.json",json.dumps(receipt))
+  raw=buf.getvalue();p=dict(m.PREVIOUS_SCOPE,size=len(raw),sha256=m.digest(raw))
+  d={"/git/commits/"+m.PREVIOUS:{"sha":m.PREVIOUS,"tree":{"sha":m.PREVIOUS_TREE},"parents":[{"sha":m.PRODUCT}]},f"/actions/runs/{m.PREVIOUS_RUN}":{"id":m.PREVIOUS_RUN,"repository":{"id":1460836179},"head_repository":{"id":1460836179},"event":"workflow_dispatch","head_branch":m.REF.removeprefix("refs/heads/"),"head_sha":m.PREVIOUS,"path":m.WORKFLOW,"run_attempt":1,"status":"completed","conclusion":"cancelled"}}
+  jobs=[{"id":162319369777,"name":"source-gate","run_id":m.PREVIOUS_RUN,"head_sha":m.PREVIOUS,"status":"completed","conclusion":"success","steps":[{"status":"completed","conclusion":"success"}]}]
+  for jid,target in m.PREVIOUS_JOBS.items():
+   j={"id":jid,"name":"Partial Linux/macOS unsigned isolated Worker Preview V5 ("+target+")","run_id":m.PREVIOUS_RUN,"head_sha":m.PREVIOUS,"status":"completed","conclusion":"failure","steps":[{"name":"Local source guards","status":"completed","conclusion":"failure"}]+[{"name":n,"status":"completed","conclusion":"skipped"} for n in ("Build locked standalone Worker exactly once (never execute)","Build isolated thin candidate installer exactly once","Native package inspection / exact held resource bytes")]}
+   if jid==162319512518:j.update(conclusion="cancelled",steps=[])
+   jobs.append(j)
+  d[f"/actions/runs/{m.PREVIOUS_RUN}/jobs?filter=all&per_page=100"]={"total_count":5,"jobs":jobs}
+  d[f"/actions/runs/{m.PREVIOUS_RUN}/artifacts?per_page=100"]={"total_count":1,"artifacts":[{"id":p["artifact"]}]}
+  d[f"/actions/artifacts/{p['artifact']}"]={"id":p["artifact"],"name":p["name"],"size_in_bytes":p["size"],"digest":"sha256:"+p["sha256"],"expired":False,"workflow_run":{"id":p["run"],"head_sha":p["source"]}}
+  def verify(data):
+   with patch.object(m,"PREVIOUS_SCOPE",p):return m.verify_previous_no_build(data.__getitem__,receipt,lambda _:raw)
+  self.assertEqual(verify(d)["applicationPackageBuilds"],0)
+  for bad in ("active","build","extra-artifact","cancelled-steps"):
+   b=copy.deepcopy(d);js=b[f"/actions/runs/{m.PREVIOUS_RUN}/jobs?filter=all&per_page=100"]["jobs"]
+   if bad=="active":b[f"/actions/runs/{m.PREVIOUS_RUN}"]["status"]="in_progress"
+   elif bad=="build":js[1]["steps"][2]["conclusion"]="success"
+   elif bad=="extra-artifact":b[f"/actions/runs/{m.PREVIOUS_RUN}/artifacts?per_page=100"]["total_count"]=2
+   else:next(j for j in js if j["id"]==162319512518)["steps"]=[{"name":"Set up job"}]
+   with self.assertRaises(ValueError):verify(b)
  def test_exact_scope_files_and_recipe_no_ordinary_or_release(self):
   w=(m.ROOT/m.WORKFLOW).read_text()
   self.assertNotIn("\n  push:",w);self.assertNotIn("\n  pull_request:",w);self.assertNotIn("contents: write",w)

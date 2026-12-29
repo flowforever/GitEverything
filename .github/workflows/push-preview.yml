@@ -38,7 +38,7 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-          fetch-depth: 2
+          fetch-depth: 3
       - run: python3 -B .github/scripts/refactor-preview-v5-gate.test.py
       - id: gate
         name: Exact source CI actual successful jobs and product parent
@@ -101,7 +101,7 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-          fetch-depth: 2
+          fetch-depth: 3
       - name: Exact immutable source and scope
         shell: bash
         run: |
