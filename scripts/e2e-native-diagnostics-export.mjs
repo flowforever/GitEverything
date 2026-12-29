@@ -59,9 +59,19 @@ function clipboard(op,text){
  const r=spawnSync(program,args,{encoding:'utf8',timeout:10000,...(op==='write'?{input:text,stdio:['pipe','ignore','ignore']}:{})});
  assert.equal(r.status,0,'Private clipboard operation failed');return r.stdout;
 }
+// Exact emitted tokens only. Never accept arbitrary stdout or raw filename.
+export function parseWindowsSaveQualification(stdout,mode){
+ assert.ok(typeof stdout==='string'&&['cancel','save'].includes(mode));
+ const lines=stdout.trim().split(/\r?\n/);
+ if(mode==='cancel'){assert.deepEqual(lines,['ACTUAL_OWNED_SAVE_DIALOG_CANCEL']);return null;}
+ assert.equal(lines.length,2);assert.equal(lines[1],'ACTUAL_OWNED_SAVE_DIALOG_SAVE');
+ const match=/^ACTUAL_SAVE_FILENAME_QUALIFIED kind=(full|stem-labelled)$/.exec(lines[0]);
+ assert.ok(match,'unqualified Windows Save completion');return match[1];
+}
 // Exact UI path, no value injection. The default custom local range is read
 // from the two actual rendered date controls to seed inclusive edge fixtures.
-export async function testDiagnosticExportAbout({api,dom,until,record,fixture,button,rangeButton,version,os,arch,saveDialog}){
+export async function testDiagnosticExportAbout({api,dom,until,record,fixture,button,rangeButton,version,os,arch,saveDialog,saveOnly=false}){
+ if(saveOnly)assert.ok(process.platform==='win32'&&process.env.GE_NATIVE_DIAGNOSTIC_SAVE_ONLY==='1'&&typeof saveDialog==='function');
  const sentinel='GE-SYNTHETIC-EXPORT-CLIPBOARD-'+randomUUID(),canary='GE-SYNTHETIC-EXPORT-PRIVATE-'+randomUUID();
  const preview=()=>dom('return document.querySelector("textarea[aria-label=\\"Diagnostic report preview\\"]")?.value??null');
  const status=()=>dom('return [...document.querySelectorAll("[role=status]")].filter(e=>e.getClientRects().length>0).map(e=>e.textContent.trim())');
@@ -78,7 +88,7 @@ export async function testDiagnosticExportAbout({api,dom,until,record,fixture,bu
  const observedAt=Date.now();
  verifyRetained(JSON.parse(readFileSync(fixture.store,'utf8')),f);
  assert.equal(clipboard('read'),sentinel,'Generation unexpectedly copied');
- record('GE-NAT-007','actual native custom range inclusive boundary and 30-day retention fixture',{realNativeBackend:true,exactCustomRange:true,exactRetentionRows:true,partialCase:true});
+ if(!saveOnly)record('GE-NAT-007','actual native custom range inclusive boundary and 30-day retention fixture',{realNativeBackend:true,exactCustomRange:true,exactRetentionRows:true,partialCase:true});
  if(!saveDialog)return; // explicit platform gap; no false export credit
  fixture.guard();
  const root=realpathSync(process.env.GE_NATIVE_DIR),dir=path.join(root,'diagnostic-export'),file=path.join(dir,'fixture-report.txt');
@@ -87,16 +97,16 @@ export async function testDiagnosticExportAbout({api,dom,until,record,fixture,bu
  const save=async mode=>{
   fixture.guard();
   const pending=button('Save as .txt');pending.catch(()=>{});
-  await saveDialog(mode);await pending;fixture.guard();
+  const qualification=await saveDialog(mode);await pending;fixture.guard();return qualification;
  };
  await save('cancel');assert.ok(absent(file),'Canceled dialog wrote export');
  assert.equal(await preview(),report);assert.equal(clipboard('read'),sentinel);
  assert.ok(!(await status()).includes('Report saved.'));
- await save('save');await until(async()=> (await status()).includes('Report saved.'),'actual report saved status');
+ const qualification=await save('save');if(saveOnly)assert.ok(['full','stem-labelled'].includes(qualification));await until(async()=> (await status()).includes('Report saved.'),'actual report saved status');
  const exported=verifyExport(file,report);
  assert.equal(await preview(),report);assert.equal(clipboard('read'),sentinel);
  const persisted=JSON.parse(readFileSync(fixture.store,'utf8'));
  const postSaveTypedRefreshRows=verifyRetainedAfterSave(persisted,f,observedAt,Date.now(),bounds[1]);
- record('GE-NAT-007','actual native Save dialog cancellation and exact private UTF-8 export',{realNativeBackend:true,actualOsSaveDialog:true,canceledNoFile:true,exactBytes:true,clipboardUnchanged:true,postSaveTypedRefreshRows,...exported,partialCase:true});
- record('GE-SEC-002','actual native explicit private diagnostic export contains only typed range rows',{actualOsSaveDialog:true,noAutomaticCopy:true,exactTypedRows:true,...exported,partialCase:true});
+ record('GE-NAT-007','actual native Save dialog cancellation and exact private UTF-8 export',{realNativeBackend:true,actualOsSaveDialog:true,canceledNoFile:true,exactBytes:true,clipboardUnchanged:true,postSaveTypedRefreshRows,...exported,...(saveOnly?{nativeFilenameQualification:qualification,previousRangeRetentionProofRetained:true}:{}),partialCase:true});
+ record('GE-SEC-002','actual native explicit private diagnostic export contains only typed range rows',{actualOsSaveDialog:true,noAutomaticCopy:true,exactTypedRows:true,...exported,...(saveOnly?{nativeFilenameQualification:qualification}:{}),partialCase:true});
 }

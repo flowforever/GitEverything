@@ -284,7 +284,7 @@ function actualRailWheel(x,y){
   assert.equal(run('getactivewindow'),win);
 }
 
-export async function testNativeDiagnosticsPrivacy({api,dom,until,record,exportOnly=false}) {
+export async function testNativeDiagnosticsPrivacy({api,dom,until,record,exportOnly=false,saveOnly=false}) {
   const desktop=process.platform!=='linux';
   assert.ok(['linux','win32','darwin'].includes(process.platform));
   // Read-only native path query; no mock IPC, production path override or writes.
@@ -363,7 +363,7 @@ export async function testNativeDiagnosticsPrivacy({api,dom,until,record,exportO
     assert.ok(version&&os&&arch);
     const rangeButton=label=>click('xpath','//label[normalize-space(.)='+JSON.stringify(label)+']/input[@type="radio"]');
     if(exportOnly){
-      const {testDiagnosticExportAbout}=await import('./e2e-native-diagnostics-export.mjs');
+      const {testDiagnosticExportAbout,parseWindowsSaveQualification}=await import('./e2e-native-diagnostics-export.mjs');
       const saveDialog=process.platform==='darwin'?undefined:mode=>new Promise((resolve,reject)=>{
         assert.ok(['cancel','save'].includes(mode));
         const command=process.platform==='win32'?'pwsh':'/usr/bin/python3';
@@ -371,10 +371,13 @@ export async function testNativeDiagnosticsPrivacy({api,dom,until,record,exportO
         execFile(command,args,{encoding:'utf8',timeout:45000,windowsHide:true},(error,stdout,stderr)=>{
           if(error)return reject(new Error('Exact native Save dialog failed: '+String(error.message)+' '+stderr));
           const expected=mode==='cancel'?'ACTUAL_OWNED_SAVE_DIALOG_CANCEL':'ACTUAL_OWNED_SAVE_DIALOG_SAVE';
-          try{assert.equal(stdout.trim(),expected);resolve();}catch(e){reject(e);}
+          try{
+            if(process.platform==='win32')resolve(parseWindowsSaveQualification(stdout,mode));
+            else {assert.equal(stdout.trim(),expected);resolve(null);}
+          }catch(e){reject(e);}
         });
       });
-      await testDiagnosticExportAbout({api,dom,until,record,fixture,button,rangeButton,version,os,arch,saveDialog});
+      await testDiagnosticExportAbout({api,dom,until,record,fixture,button,rangeButton,version,os,arch,saveDialog,saveOnly});
       return;
     }
 

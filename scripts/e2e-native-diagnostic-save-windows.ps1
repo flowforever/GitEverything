@@ -73,8 +73,11 @@ public static class FixtureDiagnosticSaveWindows {
         if(matches.Count>1) throw new InvalidOperationException("Ambiguous exact default filename Edit");
         return matches.Count==1 ? matches[0] : IntPtr.Zero;
     }
-    public static void SetFileText(IntPtr dialog, IntPtr entry, uint pid, string value) {
-        if(entry==IntPtr.Zero || ExactFilenameEdit(dialog,pid,"GitEverything-diagnostics.txt")!=entry)
+    public static void SetFileText(IntPtr dialog, IntPtr entry, uint pid, string before, string value) {
+        if(before!="GitEverything-diagnostics.txt" &&
+           (before!="GitEverything-diagnostics" || GetDlgCtrlID(entry)!=1001))
+            throw new InvalidOperationException("Unsupported filename qualification");
+        if(entry==IntPtr.Zero || ExactFilenameEdit(dialog,pid,before)!=entry)
             throw new InvalidOperationException("Not the unique verified default filename Edit");
         UIntPtr result;
         if(SendText(entry,0x000C,UIntPtr.Zero,value,2,5000,out result)==IntPtr.Zero || result==UIntPtr.Zero)
@@ -97,7 +100,10 @@ public static class FixtureDiagnosticSaveWindows {
             if(!IsOwnedChild(dialog,hwnd,pid,cls))return true;
             string marker="";
             if(cls=="Edit"){
-                try {string value=ReadFileText(dialog,hwnd,pid);marker=value=="GitEverything-diagnostics.txt"?" defaultExact=true":" defaultExact=false";}
+                try {string value=ReadFileText(dialog,hwnd,pid);
+                    marker=value=="GitEverything-diagnostics.txt"?" defaultKind=full":
+                           value=="GitEverything-diagnostics"?" defaultKind=stem":
+                           value.Length==0?" defaultKind=empty":" defaultKind=other";}
                 catch {marker=" readbackUnavailable=true";}
             }
             rows.Add("class="+cls+" id="+GetDlgCtrlID(hwnd)+marker);return true;
@@ -137,9 +143,13 @@ public static class FixtureDiagnosticSaveWindows {
 
 $fixturePid=0
 if(![int]::TryParse($env:GE_NATIVE_PID,[ref]$fixturePid) -or $fixturePid -le 0){throw 'Missing exact app PID'}
+$initialProcess=Get-Process -Id $fixturePid -ErrorAction Stop
+$initialStart=$initialProcess.StartTime.ToUniversalTime().Ticks
+$null=$initialProcess.Handle # keep the actual kernel process object through the dialog
 function Verify-App {
  $p=Get-Process -Id $fixturePid -ErrorAction Stop
- if([IO.Path]::GetFullPath($p.Path) -ine [IO.Path]::GetFullPath($env:GE_NATIVE_BIN)){throw 'App binary differs'}
+ if($initialProcess.HasExited -or $p.StartTime.ToUniversalTime().Ticks -ne $initialStart -or
+    [IO.Path]::GetFullPath($p.Path) -ine [IO.Path]::GetFullPath($env:GE_NATIVE_BIN)){throw 'App process identity differs'}
 }
 function Wait-For([scriptblock]$probe,[string]$label){
  $deadline=[DateTime]::UtcNow.AddSeconds(20)
@@ -159,20 +169,57 @@ function Get-Exact([int]$id,[string]$class,[AllowNull()][string]$title){
  $h=[FixtureDiagnosticSaveWindows]::ExactChild($dialog,[uint32]$fixturePid,$id,$class,$t)
  if($h -ne [IntPtr]::Zero){return $h}
 }
+# Actual #52449166787 Save As exposed one owned native Edit ID1001
+# but its value did not equal the full default filename. Do not infer what
+# it was. The only additional allowed spelling is the exact stem of the
+# source-declared default, independently bound to the visible native
+# File name UI Automation label and matching ValuePattern readback.
+function Test-ExactFilenameLabel([IntPtr]$entry,[string]$expected) {
+ if(![FixtureDiagnosticSaveWindows]::IsExactChild($dialog,$entry,[uint32]$fixturePid,1001,'Edit',$null)){return $false}
+ try {
+  $a=[System.Windows.Automation.AutomationElement]::FromHandle($entry)
+  if($a.Current.ProcessId -ne $fixturePid -or [IntPtr]$a.Current.NativeWindowHandle -ne $entry -or
+     $a.Current.ControlType -ne [System.Windows.Automation.ControlType]::Edit -or
+     $a.Current.IsOffscreen -or !$a.Current.IsEnabled){return $false}
+  # The raw name is used only in memory and never exported. Refuse generic
+  # unnamed Edit, search box, other field, or ambiguity rather than guess.
+  $label=$a.Current.Name
+  if($label -cne 'File name:' -and $label -cne 'File name'){return $false}
+  $pattern=$null
+  if(!$a.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern,[ref]$pattern)){return $false}
+  if($pattern.Current.IsReadOnly -or $pattern.Current.Value -cne $expected){return $false}
+  $native=[FixtureDiagnosticSaveWindows]::ReadFileText($dialog,$entry,[uint32]$fixturePid)
+  return ($native -ceq $expected)
+ } catch [System.Windows.Automation.ElementNotAvailableException] {return $false}
+}
+function Get-QualifiedFilename {
+ Verify-App
+ $full=[FixtureDiagnosticSaveWindows]::ExactFilenameEdit($dialog,[uint32]$fixturePid,'GitEverything-diagnostics.txt')
+ $stem=[FixtureDiagnosticSaveWindows]::ExactFilenameEdit($dialog,[uint32]$fixturePid,'GitEverything-diagnostics')
+ if($full -ne [IntPtr]::Zero -and $stem -ne [IntPtr]::Zero){throw 'Ambiguous exact filename spellings'}
+ if($full -ne [IntPtr]::Zero){return [pscustomobject]@{Handle=$full;Before='GitEverything-diagnostics.txt';Kind='full'}}
+ if($stem -ne [IntPtr]::Zero -and (Test-ExactFilenameLabel $stem 'GitEverything-diagnostics')){
+  return [pscustomobject]@{Handle=$stem;Before='GitEverything-diagnostics';Kind='stem-labelled'}
+ }
+}
 try {
  $cancel=Wait-For {Get-Exact 2 'Button' 'Cancel'} 'exact Cancel button'
  Verify-App
  if($Mode -ceq 'save'){
-  $edit=Wait-For {
-   $h=[FixtureDiagnosticSaveWindows]::ExactFilenameEdit($dialog,[uint32]$fixturePid,'GitEverything-diagnostics.txt')
-   if($h -ne [IntPtr]::Zero){return $h}
-  } 'unique exact default filename Edit'
+  Add-Type -AssemblyName UIAutomationClient
+  Add-Type -AssemblyName UIAutomationTypes
+  $qualified=Wait-For {Get-QualifiedFilename} 'unique qualified default filename Edit'
+  $edit=$qualified.Handle
   $save=Wait-For {Get-Exact 1 'Button' 'Save'} 'exact Save button'
-  [FixtureDiagnosticSaveWindows]::SetFileText($dialog,$edit,[uint32]$fixturePid,$target)
+  $recheck=Get-QualifiedFilename
+  if($null -eq $recheck -or $recheck.Handle -ne $edit -or $recheck.Kind -cne $qualified.Kind){throw 'Filename qualification changed before write'}
+  Write-Output ('ACTUAL_SAVE_FILENAME_QUALIFIED kind='+$qualified.Kind)
+  [FixtureDiagnosticSaveWindows]::SetFileText($dialog,$edit,[uint32]$fixturePid,$qualified.Before,$target)
   if([FixtureDiagnosticSaveWindows]::ReadFileText($dialog,$edit,[uint32]$fixturePid) -cne $target){throw 'Exact target did not read back'}
   Verify-App
   if(Test-Path -LiteralPath $target){throw 'Target appeared before save'}
   if([FixtureDiagnosticSaveWindows]::ExactFilenameEdit($dialog,[uint32]$fixturePid,$target) -ne $edit){throw 'Exact unique target changed before Save'}
+  if($qualified.Kind -ceq 'stem-labelled' -and !(Test-ExactFilenameLabel $edit $target)){throw 'Labelled filename target changed before Save'}
   [FixtureDiagnosticSaveWindows]::AcceptFile($dialog,$save,[uint32]$fixturePid)
  }else{
   # Cancel acts only on the authenticated owned Save As dialog; it never
@@ -182,6 +229,14 @@ try {
 } catch {
  Verify-App
  [FixtureDiagnosticSaveWindows]::DescribeOwnedChildren($dialog,[uint32]$fixturePid) | ForEach-Object { [Console]::Error.WriteLine($_) }
+ if($Mode -ceq 'save'){
+  try {
+   $s=[FixtureDiagnosticSaveWindows]::ExactFilenameEdit($dialog,[uint32]$fixturePid,'GitEverything-diagnostics')
+   $hasStem=$s -ne [IntPtr]::Zero
+   $labelAndValue=$hasStem -and (Test-ExactFilenameLabel $s 'GitEverything-diagnostics')
+   [Console]::Error.WriteLine(('SAVE_FILENAME_CENSUS stemObserved='+$hasStem+' labelAndValueExact='+$labelAndValue))
+  } catch {[Console]::Error.WriteLine('SAVE_FILENAME_CENSUS unavailable=true')}
+ }
  throw
 }
 [void](Wait-For {if(![FixtureDiagnosticSaveWindows]::IsWindow($dialog) -or ![FixtureDiagnosticSaveWindows]::IsWindowVisible($dialog)){return $true}} 'exact native dialog closed')

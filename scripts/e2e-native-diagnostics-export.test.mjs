@@ -43,3 +43,11 @@ test('post-save real refresh pair is narrowly scoped; fixture and original exact
  ])assert.throws(()=>check(rows));
  assert.throws(()=>verifyRetained([...f.retained,...pair],f),'Initial exact retained proof must never allow extras');
 });
+
+import {parseWindowsSaveQualification} from './e2e-native-diagnostics-export.mjs';
+test('Windows native Save only accepts exact qualification and completion, no raw values',()=>{
+ assert.equal(parseWindowsSaveQualification('ACTUAL_OWNED_SAVE_DIALOG_CANCEL\r\n','cancel'),null);
+ for(const kind of ['full','stem-labelled'])assert.equal(parseWindowsSaveQualification('ACTUAL_SAVE_FILENAME_QUALIFIED kind='+kind+'\r\nACTUAL_OWNED_SAVE_DIALOG_SAVE\r\n','save'),kind);
+ for(const x of ['ACTUAL_OWNED_SAVE_DIALOG_SAVE','ACTUAL_SAVE_FILENAME_QUALIFIED kind=other\nACTUAL_OWNED_SAVE_DIALOG_SAVE','ACTUAL_SAVE_FILENAME_QUALIFIED kind=full\nraw-private-text\nACTUAL_OWNED_SAVE_DIALOG_SAVE','ACTUAL_SAVE_FILENAME_QUALIFIED kind=stem-labelled\nACTUAL_OWNED_SAVE_DIALOG_CANCEL','ACTUAL_SAVE_FILENAME_QUALIFIED kind=full\nACTUAL_SAVE_FILENAME_QUALIFIED kind=full\nACTUAL_OWNED_SAVE_DIALOG_SAVE'])assert.throws(()=>parseWindowsSaveQualification(x,'save'));
+ assert.throws(()=>parseWindowsSaveQualification('ACTUAL_SAVE_FILENAME_QUALIFIED kind=full\nACTUAL_OWNED_SAVE_DIALOG_CANCEL','cancel'));
+});

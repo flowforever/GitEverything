@@ -17,6 +17,8 @@ import { sourceIdentity } from "./e2e-source-identity.mjs";
 import { runDesktopGitSupplemental } from "./e2e-native-desktop-git.mjs";
 import { runWindowsPickerClone } from "./e2e-native-windows-picker-clone.mjs";
 const desktopGitScenario=process.env.GE_NATIVE_DESKTOP_GIT_SCENARIO??"";
+const saveOnly=process.env.GE_NATIVE_DIAGNOSTIC_SAVE_ONLY==="1";
+if(saveOnly)assert.equal(desktopGitScenario,"desktop-diagnostics-export");
 assert.ok(["","desktop-branch-history","desktop-stash-complete","desktop-worktree-cross-repo","desktop-global-worktrees","desktop-picker-clone","desktop-diagnostics","desktop-sync-failure","desktop-worktree-follow","desktop-diagnostics-export","desktop-security-preview","desktop-preferences"].includes(desktopGitScenario));
 assert.equal(process.env.GITHUB_ACTIONS, "true");
 assert.equal(process.env.RUNNER_OS, "Windows");
@@ -85,6 +87,18 @@ try {
   const resolved=await api("POST","/execute/async",{script:"const done=arguments[arguments.length-1]; window.__TAURI_INTERNALS__.invoke('plugin:path|resolve_directory',{directory:14}).then(done,e=>done({error:String(e)}))",args:[]});
   assert.equal(typeof resolved,"string",JSON.stringify(resolved));
   assert.equal(realpathSync(resolved).toLowerCase(),realpathSync(profile).toLowerCase());
+  if(saveOnly){
+    report.saveOnly=true;report.priorPassedScenarioReplay=false;report.rangeRetentionRegenerationRequiredForSaveSetup=true;report.priorRangeRetentionCreditRepeated=false;
+    // Exact failed Save subcheck only. Startup/private fixture and report
+    // generation are prerequisites; no Repo picker, Stage, Unstage or Commit.
+    const {testNativeDiagnosticsPrivacy}=await import("./e2e-native-diagnostics-privacy.mjs");
+    await testNativeDiagnosticsPrivacy({api,dom:evalDom,until,record,exportOnly:true,saveOnly:true});
+    assert.equal(git("rev-parse","HEAD"),baseline.head);
+    assert.equal(git("write-tree"),baseline.index);
+    assert.equal(git("branch","--show-current"),baseline.branch);
+    assert.equal(readFileSync(path.join(repo,"e2e-file.txt"),"utf8"),baseline.file);
+    report.gitUnchanged=true;
+  }else{
   record("GE-APP-001","real fresh-profile WebView starts",{tauri:true,appDataIsolated:true});
   if (!(await evalDom("return Array.from(document.querySelectorAll('button')).some(b=>b.textContent.trim()==='Open repository')"))) {
     await click("css selector",'[data-work-tab="repositories"]');
@@ -162,6 +176,7 @@ try {
   await testNativeSync({ api, dom: evalDom, until, repo, out, record });
   }
   } // non-preferences native journey
+  } // ordinary full candidate journey
   report.outcome="subchecks-passed";
 } catch(e) {
   report.outcome="failed"; report.error=String(e.message);
