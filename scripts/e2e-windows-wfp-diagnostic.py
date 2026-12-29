@@ -97,63 +97,68 @@ def source_scope():
     spec=importlib.util.spec_from_file_location("wfp_scope",path)
     module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
     return module.scope()
+def filter_observation(row,family):
+    bools={"present","idExact","keyExact","sublayerExact","layerExact","blockActionExact","flagsExact","conditionCountExact","conditionPointerPresent","allConditionsExact","originalPredicateExact"}
+    numbers={"actionType","flags","conditionCount"}
+    need(type(row) is dict and set(row)==bools|numbers|{"stage","family","conditions"} and row["stage"]=="filter-readback-diagnostic" and type(row["family"]) is int and row["family"]==family,"wrong fixed filter observation")
+    need(all(type(row[k]) is bool for k in bools) and all(type(row[k]) is int and 0<=row[k]<2**32 for k in numbers),"invalid fixed filter field")
+    conditions=row["conditions"];need(type(conditions) is list and len(conditions)<=8,"invalid fixed condition roster")
+    for c in conditions:
+        need(type(c) is dict and set(c)=={"field","matchType","valueType","appExact","addressExact"} and c["field"] in ("app","address","other") and all(type(c[k]) is int and 0<=c[k]<2**32 for k in ("matchType","valueType")) and all(type(c[k]) is bool for k in ("appExact","addressExact")),"invalid fixed condition shape")
+    need(row["flagsExact"]==(row["flags"]==0) and row["conditionCountExact"]==(row["conditionCount"]==(2 if family==4 else 1)) and len(conditions)==(row["conditionCount"] if row["conditionPointerPresent"] and row["conditionCount"]<=8 else 0),"inconsistent native field categories")
+    need(row["allConditionsExact"]==(len(conditions)==(2 if family==4 else 1) and sum(c["appExact"] is True for c in conditions)==1 and sum(c["addressExact"] is True for c in conditions)==(1 if family==4 else 0) and all(c["appExact"]!=c["addressExact"] and (c["field"]=="app" if c["appExact"] else c["field"]=="address") for c in conditions)),"inconsistent exact condition categories")
+    required=bools-{"originalPredicateExact"}
+    need(row["originalPredicateExact"]==all(row[k] for k in required),"inconsistent original exact predicate")
+    return row
+def diagnostic_closed(row):
+    need(type(row) is dict and row=={"stage":"diagnostic-closed","dynamicSessionClosed":True,"exactFiltersAbsent":True,"exactSublayerAbsent":True,"globalPolicyChanged":False} and all(type(row[k]) is bool for k in ("dynamicSessionClosed","exactFiltersAbsent","exactSublayerAbsent","globalPolicyChanged")),"exact diagnostic dynamic cleanup not proved")
+    return row
 def main():
     root=root_scope(os.environ);env=dict(os.environ)
-    report={"scope":"synthetic local WFP diagnostic only; no app/glab/provider","sourceSha":env["GITHUB_SHA"],"baselineAdmission":False,"caseAdmitted":False,"productBuild":False,"samples":{},"gateOutcome":{"started":False,"retired":False,"forcedKill":False,"exitCode":None,"stderrEmpty":None,"exactCleanupObserved":False}}
-    process=None;thread=None;complete=False
-    def sample(phase,image,name,addr,kind,expected):
-        observed={};report["samples"][phase+"-"+name+"-"+kind]=observed
-        probe(image,addr,expected,env,observed)
+    report={"scope":"synthetic local WFP readback-only diagnostic; no app/glab/provider","sourceSha":env["GITHUB_SHA"],"baselineAdmission":False,"caseAdmitted":False,"productBuild":False,"actualEffectiveIsolationProved":False,"networkProbes":0,"priorSixPositiveControlsRetainedOnly":{"run":52458697124,"artifact":18119091582,"sha256":"388e84af37b77c4080e428d25924aab0810bbc62fbce2c12abf3b59d42ef001f","newImageNotNetworkQualified":True},"gateOutcome":{"started":False,"retired":False,"forcedKill":False,"exitCode":None,"stderrEmpty":None,"exactCleanupObserved":False},"filterObservations":[]}
+    process=None;complete=False
     try:
         report["sourceScope"]=source_scope()
-        ip=ipaddress.ip_address(env["GE_WFP_LOCAL_IPV4"]);need(ip.version==4 and ip.is_private and not ip.is_loopback and not ip.is_unspecified and not ip.is_link_local and not ip.is_multicast,"wrong native local IPv4 fixture interface")
         gate,client,control=(root/x for x in ("gate.exe","client.exe","control.exe"))
         hashes={x.name:file(x) for x in (gate,client,control)};need(len(set(hashes.values()))==1,"closed exact synthetic images differ")
         build=strict_json((root/"build.json").read_bytes());expected=build.get("fixtureSha256")
         need(isinstance(expected,str) and re.fullmatch("[0-9a-f]{64}",expected) and all(x==expected for x in hashes.values()) and build.get("syntheticOnly") is True and build.get("productBuild") is False and build.get("sourceSha256")==hashlib.sha256((P(__file__).resolve().parent.parent/"test/e2e/native/fixtures/signed-windows-wfp-diagnostic.cpp").read_bytes()).hexdigest(),"wrong independently compiled exact closed fixture")
         env["GE_WFP_FIXTURE_SHA256"]=expected;report["imageSha256"]=hashes
-        endpoints=((str(ip),"local-v4"),("127.0.0.1","loopback-v4"),("::1","loopback-v6"))
-        for image,name in ((client,"client"),(control,"control")):
-            for addr,kind in endpoints:sample("before",image,name,addr,kind,True)
-        process=subprocess.Popen([str(gate),"gate"],env=env,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE)
+        process=subprocess.Popen([str(gate),"gate"],env=env,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.PIPE)
         report["gateOutcome"]["started"]=True
-        q=queue.Queue()
-        def reader():
-            for line in iter(process.stdout.readline,b""):q.put(line)
-        thread=threading.Thread(target=reader,daemon=True);thread.start()
-        def read(phase):
-            observed=report.setdefault("gateReceiptObservations",[])
-            try:row=strict_json(q.get(timeout=12))
-            except queue.Empty:
-                observed.append({"expectedPhase":phase,"category":"receipt-timeout"});raise
-            except (ValueError,UnicodeError):
-                observed.append({"expectedPhase":phase,"category":"receipt-parse-rejected"});raise
-            return gate_row(row,phase,observed)
-        first=active(read("active"),expected);report["active"]=first
-        for image,name in ((client,"client"),(control,"control")):
-            for addr,kind in endpoints:sample("active",image,name,addr,kind,name=="control" or kind=="loopback-v4")
-        process.stdin.write(b"verify\n");process.stdin.flush();second=read("verified");verified(second,first);report["verify"]=second
-        process.stdin.write(b"close\n");process.stdin.flush();third=read("closed");closed(third);report["cleanup"]=third;report["gateOutcome"]["exactCleanupObserved"]=True
-        process.stdin.close();need(process.wait(timeout=10)==0,"exact dynamic gate did not retire")
-        report["gateOutcome"]["stderrEmpty"]=not process.stderr.read(1024);need(report["gateOutcome"]["stderrEmpty"],"exact dynamic gate stderr")
-        for addr,kind in endpoints:sample("after",client,"client",addr,kind,True)
+        try:output,errors=process.communicate(timeout=18)
+        except subprocess.TimeoutExpired:
+            report["gateOutcome"]["forcedKill"]=True;process.kill();output,errors=process.communicate(timeout=8)
+        report["gateOutcome"]["exitCode"]=process.poll();report["gateOutcome"]["retired"]=process.poll() is not None;report["gateOutcome"]["stderrEmpty"]=not errors
+        need(len(output)<=16384 and len(errors)<=4096,"oversized native readback output")
+        lines=output.splitlines();need(len(lines)<=6,"extra native diagnostic receipts")
+        invalidReceipt=False
+        for line in lines:
+            try:
+                row=strict_json(line)
+                if type(row) is dict and row.get("stage")=="filter-readback-diagnostic":
+                    observed=report["filterObservations"];need(len(observed)<2 and not report["gateOutcome"]["exactCleanupObserved"],"extra or late native readback observation")
+                    observed.append(filter_observation(row,4 if not observed else 6))
+                elif type(row) is dict and row.get("stage")=="diagnostic-closed":
+                    need(not report["gateOutcome"]["exactCleanupObserved"],"duplicate cleanup receipt")
+                    report["cleanup"]=diagnostic_closed(row);report["gateOutcome"]["exactCleanupObserved"]=True
+                else:
+                    gate_row(row,"active",report.setdefault("gateReceiptObservations",[]))
+                    need(False,"unexpected native diagnostic receipt")
+            except (ValueError,TypeError,KeyError,UnicodeError):
+                invalidReceipt=True
+        report["invalidReceipt"]=invalidReceipt
+        need(not invalidReceipt and process.returncode==0 and not errors and not report["gateOutcome"]["forcedKill"] and len(report["filterObservations"])==2 and report["gateOutcome"]["exactCleanupObserved"],"incomplete native readback or dynamic cleanup")
         need({x.name:file(x) for x in (gate,client,control)}==hashes,"exact synthetic candidate image changed")
         complete=True
     finally:
         try:
-            if process is not None:
-                if process.poll() is None:
-                    try:process.stdin.close()
-                    except OSError:pass
-                    try:process.wait(timeout=8)
-                    except subprocess.TimeoutExpired:
-                        report["gateOutcome"]["forcedKill"]=True;process.kill();process.wait(timeout=8)
+            if process is not None and process.poll() is None:
+                report["gateOutcome"]["forcedKill"]=True;process.kill();process.wait(timeout=8)
                 report["gateOutcome"]["exitCode"]=process.poll();report["gateOutcome"]["retired"]=process.poll() is not None
-                if report["gateOutcome"]["retired"] and report["gateOutcome"]["stderrEmpty"] is None:report["gateOutcome"]["stderrEmpty"]=not process.stderr.read(1024)
-                if thread is not None:thread.join(timeout=3)
         finally:
-            report["actualEffectiveIsolationProved"]=complete and report["gateOutcome"]["retired"] and report["gateOutcome"]["exactCleanupObserved"]
+            report["diagnosticComplete"]=complete
             evidence=P(env["GE_WFP_EVIDENCE"]);need(evidence.parent==root and evidence.name=="wfp-diagnostic.json" and not evidence.exists(),"wrong fixed diagnostic evidence")
             with evidence.open("x",encoding="utf8") as f:json.dump(report,f,sort_keys=True)
-    need(complete,"actual exact WFP diagnostic incomplete")
+    need(complete,"actual exact WFP readback diagnosis incomplete")
 if __name__=="__main__":main()
