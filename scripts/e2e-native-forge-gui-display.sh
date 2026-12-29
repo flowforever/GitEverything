@@ -19,7 +19,7 @@ if test "${GE_NATIVE_CLIPBOARD_BRACKET_ONLY+x}" = x; then
 fi
 if test "${GE_NATIVE_SECURITY_PHASE+x}" = x; then
   test "$journey" = security-clipboard
-  case "$GE_NATIVE_SECURITY_PHASE" in metadata|account) ;; *) exit 1;; esac
+  case "$GE_NATIVE_SECURITY_PHASE" in metadata|account|network) ;; *) exit 1;; esac
 fi
 xvfb-run -a -s '-screen 0 1440x1000x24' dbus-run-session -- bash -c '
   set -euo pipefail

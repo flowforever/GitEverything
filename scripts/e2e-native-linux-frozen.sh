@@ -23,7 +23,7 @@ if test "${GE_NATIVE_CLIPBOARD_BRACKET_ONLY+x}" = x; then
 fi
 if test "${GE_NATIVE_SECURITY_PHASE+x}" = x; then
   test "$GE_NATIVE_SCENARIO" = forge-gui-security-clipboard
-  case "$GE_NATIVE_SECURITY_PHASE" in metadata|account) ;; *) exit 1;; esac
+  case "$GE_NATIVE_SECURITY_PHASE" in metadata|account|network) ;; *) exit 1;; esac
 fi
 umask 077
 export GE_NATIVE_DIR

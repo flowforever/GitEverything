@@ -16,6 +16,7 @@ import {createNativeClick} from './e2e-native-click.mjs';
 import {runNativeWatchJourney,verifyWatchResult} from './e2e-native-forge-watch-journey.mjs';
 import {createSignedForgeGitFixture} from './e2e-signed-forge-fixture.mjs';
 import {seedComparisonRepo,runNativeMrJourney,openNativeMrFromWatch} from './e2e-native-forge-mr-journey.mjs';
+import {runNativeSecurityClipboard} from './e2e-native-forge-security-clipboard.mjs';
 import {runNativeSecurityContent} from './e2e-native-forge-security-content.mjs';
 import {runNativeClipboardJourney,CLIPBOARD_DOM,exactNextAuthoredAccount} from './e2e-native-forge-clipboard-journey.mjs';
 import {runNativeAccountBracket,BRACKET_PATH} from './e2e-native-forge-account-bracket.mjs';
@@ -114,6 +115,7 @@ function actualKey(...args){
 async function main(){
  const journey=process.argv[2]??'authored';assert.ok(['authored','watch','mr','clipboard','security-clipboard','edge','mr-chat','mr-detach','queues','issues','mr-local','mr-local-missing','mr-local-ambiguous','mr-ai-review','review-default-account'].includes(journey));
  assert.equal(process.env.GE_NATIVE_SCENARIO,journey==='authored'?'forge-gui':'forge-gui-'+journey);assert.equal(process.platform,'linux');
+ const securityNetworkOnly=journey==='security-clipboard'&&process.env.GE_NATIVE_SECURITY_PHASE==='network';
  const issueDiagnosticOnly=process.env.GE_NATIVE_ISSUE_NEW_DIAGNOSTIC_ONLY==='1';
  assert.ok(process.env.GE_NATIVE_ISSUE_NEW_DIAGNOSTIC_ONLY===undefined||journey==='issues'&&issueDiagnosticOnly,
    'Issue diagnostic flag confined to exact isolated lane');
@@ -135,10 +137,10 @@ async function main(){
  const appSha256=createHash('sha256').update(readFileSync(app)).digest('hex');
  const traces=[];let guiPhase=false;
  const comparison=['mr','clipboard','security-clipboard','edge','mr-chat','mr-detach','queues','issues','mr-local','mr-local-missing','mr-local-ambiguous','mr-ai-review','review-default-account'].includes(journey)?createSignedForgeGitFixture(root,{includeEdge:journey==='edge'||journey==='mr-detach',localMode:journey==='mr-local-missing'?'missing':(journey==='mr-local-ambiguous'||journey==='review-default-account')?'ambiguous':'unique'}):null;
- if(comparison)seedComparisonRepo(root,comparison,{clipboard:journey==='clipboard',securityContent:journey==='security-clipboard',teamLabels:journey==='queues',reviewDefault:journey==='review-default-account'});
+ if(comparison)seedComparisonRepo(root,comparison,{clipboard:journey==='clipboard',securityContent:journey==='security-clipboard'&&!securityNetworkOnly,teamLabels:journey==='queues',reviewDefault:journey==='review-default-account'});
  const chatFixture=['mr-chat','mr-detach'].includes(journey)?prepareNativeMrChatFixture(root,comparison):null;
  const reviewFixture=journey==='mr-ai-review'?prepareNativeMrAiReviewFixture(root,comparison):null;
- const fixture=await prepareNativeForgePreflight({pins,comparison,aiReviewOnly:journey==='mr-ai-review',writeComparison:journey==='mr',issueCreateOnly:journey==='issues'&&!issueDiagnosticOnly,securityContent:journey==='security-clipboard',observeRequest:row=>{
+ const fixture=await prepareNativeForgePreflight({pins,comparison,aiReviewOnly:journey==='mr-ai-review',writeComparison:journey==='mr',issueCreateOnly:journey==='issues'&&!issueDiagnosticOnly,securityContent:journey==='security-clipboard'&&!securityNetworkOnly,observeRequest:row=>{
    if(guiPhase){const exe=findAppCli(row.host,app,pins);traces.push({...row,processes:exe});}
  }});
  const preflight=fixture.checks;assert.equal(preflight.length,7);
@@ -364,9 +366,19 @@ async function main(){
   }
   if(journey==='security-clipboard'){
     const phase=process.env.GE_NATIVE_SECURITY_PHASE;
-    assert.ok(phase==='metadata'||phase==='account','wrong isolated security phase');
+    assert.ok(phase==='metadata'||phase==='account'||phase==='network','wrong isolated security phase');
     report.securityPhase=phase;
     const compareBefore=comparison.snapshot();
+    if(phase==='network'){
+      report.scope='Actual SEC002 cumulative denied-loopback counter gap only; prior security metadata/account/diagnostic/hook not replayed; synthetic fixture no signed claim';
+      report.checks=await runNativeSecurityClipboard({app,root,dom,until,screenshot,comparison,journal:()=>fixture.journal().slice(start),observe:proof=>{const rows=(report.securityNetworkObservations??=[]);assert.ok(rows.length<20);rows.push(proof);}});
+      report.appRequests=fixture.journal().slice(start);report.cliProcessTraces=traces.filter(r=>r.processes.length>0);
+      for(const iid of [5,6])assert.ok(report.cliProcessTraces.some(r=>r.host===GL&&r.method==='GET'&&r.path==='/api/v4/projects/team%2Fproject/merge_requests/'+iid),'missing genuine app-owned positive clipboard qualification '+iid);
+      assert.ok(report.appRequests.every(r=>r.method==='GET'||r.method==='POST'&&r.path==='/api/graphql'));
+      report.comparisonBefore=compareBefore;report.comparisonAfter=comparison.snapshot();assert.deepEqual(report.comparisonBefore,report.comparisonAfter);
+      report.beforeGit=beforeGit;report.afterGit=localSnapshot();assert.deepEqual(report.beforeGit,report.afterGit);
+      report.localGitObservedStateUnchanged=true;report.remoteWrites=false;report.outcome='subchecks-passed';return;
+    }
     const typeText=async value=>{actualKey('key','--clearmodifiers','ctrl+a');actualKey('type','--clearmodifiers',value);};
     await openNativeMrFromWatch({dom,click,typeText,until,root});
     report.checks=await runNativeSecurityContent({api,dom,click,guard:exactForeground,until,root,comparison,foreign:repo,controls:fixture.securityContentControls,journal:()=>fixture.journal().slice(start),screenshot,phase,observe:proof=>{(report.securityObservations??=[]).push(proof);}});

@@ -190,7 +190,7 @@ class FixtureGuards(unittest.TestCase):
         key="GE_NATIVE_SECURITY_PHASE"
         env={**self.env,"GE_NATIVE_SCENARIO":"forge-gui-security-clipboard"}
         self.assertNotIn(key,m.child_env(env,self.fixture,self.uid,"fixture-user",m.BASE_PATH))
-        for phase in ("metadata","account"):
+        for phase in ("metadata","account","network"):
             plan=m.child_env({**env,key:phase,"GH_TOKEN":"fake-secret"},self.fixture,self.uid,"fixture-user",m.BASE_PATH)
             self.assertEqual(plan[key],phase)
             self.assertNotIn("GH_TOKEN",plan)
