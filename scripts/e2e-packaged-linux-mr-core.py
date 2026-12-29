@@ -40,6 +40,113 @@ def mr_row_matches(c,nodes,region):
             results.append((n,witness))
     diagnostics["matches"]=len(results)
     return results,diagnostics
+def merge_exact_native_scans(primary,text):
+    # Preserve duplicates from one native scan; enrich only a single stable
+    # identity across two read-only projections, never collapse ambiguity.
+    from collections import defaultdict
+    def key(n):return (n.name,n.role,n.pid,n.executable,n.rect,n.ancestry)
+    first=defaultdict(list);second=defaultdict(list)
+    for n in primary:first[key(n)].append(n)
+    for n in text:second[key(n)].append(n)
+    out=[]
+    for k in dict.fromkeys([*first,*second]):
+        a,b=first[k],second[k]
+        if len(a)==len(b)==1 and a[0].attrs==b[0].attrs and a[0].states==b[0].states:
+            out.append(b[0])
+        elif not a or not b:
+            out.extend(a or b)
+        elif len(a)>1 or len(b)>1:
+            # Keep the maximum native multiplicity and retain any distinct
+            # observation not represented by the longer original scan.
+            majority,minority=(a,b) if len(a)>=len(b) else (b,a)
+            out.extend(majority)
+            for n in minority:
+                if n not in majority:out.append(n)
+        else:out.extend(a+b)
+    return out
+def mr_file_nodes(c,nodes,owner,filename,positive,region):
+    need(filename==f.FILE,"exact immutable fixture filename")
+    def scope(n):return c.ancestry_has(n,{"document web"},{"gitdesktop"}) and c.ancestry_has(n,{"scroll pane"},{owner}) and c.ancestry_has(n,{"landmark"},{"File list"})
+    trees=[n for n in nodes if n.name=="Changed files" and c.eligible(n,{n.role}) and scope(n) and n.attrs.get("tag")=="div" and n.attrs.get("xml-roles")=="tree" and n.attrs.get("computed-role") in {"tree","generic"} and n.attrs.get("toolkit")=="WebKitGTK"]
+    need(len(trees)<=1,"ambiguous exact MR file tree")
+    if not trees:return []
+    tree=trees[0];result=[]
+    for n in nodes:
+        if not (c.eligible(n,{n.role},region=region,positive=positive) and n.pid==tree.pid and n.executable==tree.executable and c.same_descendant(tree,n) and scope(n) and not any(x[1] in {"Local Changes","Local changed files","Local Changes (1)"} for x in n.ancestry)):continue
+        a=n.attrs
+        if a.get("tag")!="button" or a.get("xml-roles")!="treeitem" or a.get("toolkit")!="WebKitGTK":continue
+        if (n.role,a.get("computed-role"))==("button","button") and (tree.role,tree.attrs.get("computed-role"))==("section","generic") and n.ancestry==tree.ancestry+((tree.role,tree.name),("section","")) and n.name==filename+"\n\n1 line added, 1 line deleted":
+            result.append(n);continue
+        if a.get("computed-role") not in {"treeitem","generic"} or n.role not in c.TREEITEM|c.BUTTON:continue
+        leaves=[k for k in nodes if k.pid==n.pid and k.executable==n.executable and k.role in c.TEXT and c.same_descendant(n,k) and filename in c.readonly_values(k)]
+        if filename in c.readonly_values(n) or len(leaves)==1:result.append(n)
+    return result
+def mr_token_nodes(c,nodes,owner,filename,tokens,region):
+    # Exact DiffSurface source group named "Diff of <path>" within the
+    # already selected MR document. No group rectangle assumption (long
+    # virtualized groups may extend below viewport); every leaf is visible
+    # in the verified native window and has exact structural group lineage.
+    need(filename==f.FILE and tuple(tokens)==(f.OLD,f.NEW) and len(set(tokens))==2,"wrong immutable token pair")
+    groups=[n for n in nodes if n.name=="Diff of "+filename and c.eligible(n,c.GROUP) and n.attrs.get("tag")=="div" and n.attrs.get("toolkit")=="WebKitGTK" and n.attrs.get("computed-role")==n.attrs.get("xml-roles")=="group" and c.ancestry_has(n,{"document web"},{"gitdesktop"}) and c.ancestry_has(n,{"scroll pane"},{owner})]
+    need(len(groups)<=1,"ambiguous exact native Diff group")
+    diag={"groupCount":len(groups),"oldCount":0,"newCount":0,"candidateClasses":[]}
+    if not groups:return None,[],diag
+    group=groups[0];prefix=group.ancestry+((group.role,group.name),)
+    candidate=[n for n in nodes if n.pid==group.pid and n.executable==group.executable and n.ancestry[:len(prefix)]==prefix and c.eligible(n,c.TEXT,region,negative=("EDITABLE",))]
+    pairs=[]
+    for token,i in zip(tokens,("oldCount","newCount")):
+        found=[n for n in candidate if token in c.readonly_values(n)]
+        diag[i]=len(found);pairs.append(found)
+    for n in candidate[:32]:
+        vals=c.readonly_values(n)
+        diag["candidateClasses"].append({"role":n.role if n.role in c.TEXT else "other","oldExact":tokens[0] in vals,"newExact":tokens[1] in vals,"nameOldExact":n.name==tokens[0],"nameNewExact":n.name==tokens[1],"textOldExact":n.text==tokens[0],"textNewExact":n.text==tokens[1],"rect":list(n.rect)})
+    need(all(len(x)<=1 for x in pairs),"ambiguous exact native Diff token")
+    if any(not x for x in pairs):return group,[],diag
+    old,new=pairs[0][0],pairs[1][0]
+    need(old!=new and old.rect!=new.rect and not (tokens[1] in c.readonly_values(old) or tokens[0] in c.readonly_values(new)) and not (old.ancestry[:len(new.ancestry)+1]==new.ancestry+((new.role,new.name),) or new.ancestry[:len(old.ancestry)+1]==old.ancestry+((old.role,old.name),)),"old/new token not distinct native leaves")
+    return group,[old,new],diag
+class MRDiffLocator:
+    def __init__(self,c,ui,d,owner):
+        self.c=c;self.ui=ui;self.d=d;self.owner=owner;self.diagnostic=None
+    def scan(self):
+        c=self.c;ui=self.ui
+        nodes=merge_exact_native_scans(ui.ax.scan(None,None),ui.ax.scan(set(),text_needles=(f.OLD,f.NEW),text_only=True))
+        w,h=self.d.geometry();group,leaves,self.diagnostic=mr_token_nodes(c,nodes,self.owner,f.FILE,(f.OLD,f.NEW),(0,0,w,h))
+        return group,leaves
+    def observe(self):
+        def ready():
+            group,leaves=self.scan();return [(group,leaves)] if leaves else []
+        first=self.ui._wait(ready,"exact immutable owned MR Diff tokens")
+        self.d.verify();need(ready()==[first],"exact native Diff token identity changed before observation")
+        group,leaves=first;obs=[]
+        from dataclasses import asdict
+        for node,token in zip(leaves,(f.OLD,f.NEW)):
+            proof=self.ui._record(node,"exact signed MR Diff source: "+token)
+            proof["selectorWitness"]={"group":asdict(group)}
+            obs.append(proof)
+        self.d.verify();need(ready()==[first],"exact native Diff token identity changed across observation")
+        return {"scope":"actual signed MR exact immutable source leaf pair only, not whole Case","exactPath":f.FILE,"observations":obs,"ocrFallback":False}
+    def flush(self,ev):
+        if self.diagnostic is not None:f.write(ev/"mr-diff-locator-diagnostics.json",self.diagnostic)
+class MRRowLocator:
+    # CoreAX._act intentionally scans twice before input; never create a
+    # diagnostic file inside its retry callback. Keep the last bounded census
+    # and write the exclusive receipt exactly once in the enclosing finally.
+    def __init__(self,c,ui,d):
+        self.c=c;self.ui=ui;self.d=d;self.diagnostic=None;self.witness=None
+    def __call__(self):
+        c=self.c;ui=self.ui
+        nodes=merge_exact_native_scans(ui.ax.scan(None,c.BUTTON|c.TEXT),ui.ax.scan(None,c.TEXT,text_only=True))
+        w,h=self.d.geometry()
+        found,self.diagnostic=mr_row_matches(c,nodes,(0,0,w,h))
+        need(len(found)<=1,"ambiguous exact selected repository MR row")
+        if not found:return []
+        node,witness=found[0]
+        if self.witness is not None:need(self.witness==witness,"exact MR row witness changed before native click")
+        else:self.witness=witness
+        return [node]
+    def flush(self,ev):
+        if self.diagnostic is not None:f.write(ev/"mr-row-locator-diagnostics.json",self.diagnostic)
 def preflight(root,repo):
     exe=P("/fixture-bin/glab")
     need(exe.resolve(strict=True)==exe and exe.is_file() and exe.stat().st_size==51294370 and f.sha(exe.read_bytes())=="ad3139346a5212d2270ccd16f8ef2a6119407291e29008edefd783a1fb4c31d1","exact genuine glab binary")
@@ -125,32 +232,32 @@ def main():
             nodes=ui.ax.scan(None,c.TEXT,text_only=True)
             return [n for n in nodes if text in c.readonly_values(n) and c.ancestry_has(n,{"scroll pane","panel"},{tab_name})]
         return ui._act(search,text)
+    locator=MRRowLocator(c,ui,d);diff_locator=None
     try:
         assert_git();ui.open_repositories();ui.expect_repositories_surface();ui.repo_card("FixtureRepo")
         ui.control("Merge Requests",c.TABS,click=True);ui.control("Merge Requests",c.TABS,positive=("SELECTED",));ui._active_repo()
         # WebKit may flatten the two child spans into a button accessible name
         # or expose Text only through the interface. Both paths use the same exact
         # selected native Repo and source-declared remote row button.
-        last_witness=[]
-        def target():
-            nodes=c.merge_observed_nodes(ui.ax.scan(None,c.BUTTON|c.TEXT),ui.ax.scan(None,c.TEXT,text_only=True))
+        ui._act(locator,"exact signed repository MR title/IID",click=True)
+        need(locator.witness is not None,"missing exact MR row identity witness")
+        ui.events[-1]["selectorWitness"]=locator.witness
+        owner=mr_tab();need(compact(owner)=="!4 "+f.TITLE,"wrong exact selected synthetic MR tab title");assert_fixture_identity()
+        ui.control("Changes (1)",c.BUTTON,ui.navigation_region(),click=True,ancestor=section)
+        ui.control("Changes (1)",c.BUTTON,ui.navigation_region(),positive=("PRESSED",),ancestor=section)
+        need(mr_tab()==owner,"MR document changed before exact file selection")
+        def changed(positive):
+            nodes=merge_exact_native_scans(ui.ax.scan(None,None),ui.ax.scan(set(),text_needles=(f.FILE,),text_only=True))
             w,h=d.geometry()
-            found,diag=mr_row_matches(c,nodes,(0,0,w,h))
-            f.write(ev/"mr-row-locator-diagnostics.json",diag)
-            need(len(found)<=1,"ambiguous exact selected repository MR row")
-            if not found:return []
-            node,witness=found[0]
-            if last_witness:need(last_witness[0]==witness,"exact MR row witness changed before native click")
-            else:last_witness.append(witness)
-            return [node]
-        ui._act(target,"exact signed repository MR title/IID",click=True)
-        need(len(last_witness)==1,"missing exact MR row identity witness")
-        ui.events[-1]["selectorWitness"]=last_witness[0]
-        mr_tab();assert_fixture_identity()
-        result=c.mr_diff_path(ui,mr_identity=[f.HOST,f.PROJECT,f.IID],filename=f.FILE,old_token=f.OLD,new_token=f.NEW,assert_fixture_identity=assert_fixture_identity)
+            return mr_file_nodes(c,nodes,owner,f.FILE,positive,(0,0,w,h))
+        ui._act(lambda:changed(("ENABLED","SENSITIVE")),"MR Changed files: "+f.FILE,click=True)
+        ui._act(lambda:changed(("SELECTED",)),"MR Changed files: "+f.FILE)
+        need(mr_tab()==owner,"MR document changed before token observation");assert_fixture_identity()
+        diff_locator=MRDiffLocator(c,ui,d,owner);result=diff_locator.observe()
         need(result["exactPath"]==f.FILE and result["ocrFallback"] is False and len(result["observations"])==2,"actual exact source diff missing")
         for o,token in zip(result["observations"],(f.OLD,f.NEW)):
-            n=o["node"];need(token in n["text"] and not n["states"]["EDITABLE"] and any(ancestor[1]=="Diff of "+f.FILE for ancestor in n["ancestry"]),"exact diff source leaf scope missing")
+            n=o["node"];need(token in (n["name"],n["text"]) and n["states"]["EDITABLE"] is False and any(ancestor[1]=="Diff of "+f.FILE for ancestor in n["ancestry"]),"exact diff source leaf scope missing")
+        need(mr_tab()==owner,"MR document changed after token observation");assert_fixture_identity()
         mr_tab();assert_fixture_identity()
         ui.control("Review",c.BUTTON,ui.navigation_region(),click=True,ancestor=section)
         ui.control("Review",c.BUTTON,ui.navigation_region(),positive=("PRESSED",),ancestor=section)
@@ -167,4 +274,6 @@ def main():
     finally:
         f.write(ev/"mr-ax-observations.json",ui.events)
         f.write(ev/"mr-forge-journal.json",request_rows())
+        locator.flush(ev)
+        if diff_locator is not None:diff_locator.flush(ev)
 if __name__=="__main__":main()
