@@ -5,6 +5,7 @@
 //! broker operation consumes a grant. The actual native request preflight
 //! records a typed denial for an exact currently installed/prepared target.
 use super::*;
+mod typed_host;
 use crate::extensions::broker::{
     Capability,
     harness_selection::host_context::live_target::WorkerTargetLease,
@@ -65,6 +66,7 @@ enum Status{
     Pending,
     Denied(PermissionDenied),
     #[cfg(test)] FixtureGranted{expires:Instant},
+    #[cfg(test)] FixtureHostBound{expires:Instant,call:Uuid},
     Revoked,
 }
 struct Entry{binding:Binding,expires:Instant,status:Status}

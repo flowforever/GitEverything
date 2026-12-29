@@ -6,6 +6,7 @@
 #include <CoreFoundation/CoreFoundation.h>
 #include <Security/SecCode.h>
 #include <Security/SecRequirement.h>
+#include <Security/SecRandom.h>
 #include <dispatch/dispatch.h>
 #include <xpc/xpc.h>
 #include <stdatomic.h>
@@ -14,6 +15,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include <time.h>
+#include "session_gate.h"
 #ifndef GE_WORKER_TEAM_ID
 #define GE_WORKER_TEAM_ID ""
 #endif
@@ -46,17 +49,17 @@ static bool actual_host(xpc_object_t message) {
 // A matching Team ID or source version alone is NOT operation authority.
 // Keep the real dispatch boundary closed: no build flag or environment
 // variable may turn this into a production grant.
-static bool authorized_owner_frame(xpc_object_t message,const uint8_t *frame,size_t size) {
-    (void)message;(void)frame;(void)size;
+static bool authorized_owner_frame(xpc_object_t message,const uint8_t *frame,size_t size,
+                                   const ge_xpc_gate *transport) {
+    // A future independent signed owner envelope MUST bind both nonces and
+    // the exact bounded frame, current installation/release/target and owner.
+    // Transport correlation and actual host code identity do not provide it.
+    (void)message;(void)frame;(void)size;(void)transport;
     return false;
 }
-static bool equal_nonce(const uint8_t *a,const uint8_t *b) {
-    uint8_t diff=0;for(size_t i=0;i<16u;i++)diff|=a[i]^b[i];return diff==0;
+static uint64_t monotonic_ns(void) {
+    return clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW);
 }
-static bool nonzero_nonce(const uint8_t *a) {
-    uint8_t v=0;for(size_t i=0;i<16u;i++)v|=a[i];return v!=0;
-}
-typedef struct { bool hello; bool run; uint8_t nonce[16]; } State;
 static void connection(xpc_connection_t peer) {
     // Exactly one connection and one run for this disposable helper. No
     // connection reuse, persistent app credentials or provider session.
@@ -64,7 +67,10 @@ static void connection(xpc_connection_t peer) {
         xpc_connection_cancel(peer);return;
     }
     xpc_retain(peer); // exact sole connection retained through bounded lifetime
-    State *state=calloc(1,sizeof(*state));if(!state)_exit(125);
+    ge_xpc_gate *state=calloc(1,sizeof(*state));if(!state)_exit(125);
+    uint8_t challenge[GE_XPC_CHALLENGE_BYTES];
+    if(SecRandomCopyBytes(kSecRandomDefault,sizeof(challenge),challenge)!=errSecSuccess||
+       !ge_xpc_init(state,monotonic_ns(),challenge,sizeof(challenge)))_exit(125);
     dispatch_queue_t events=dispatch_queue_create("ge.worker.xpc.events",DISPATCH_QUEUE_SERIAL);
     if(!events)_exit(125);
     xpc_connection_set_target_queue(peer,events);
@@ -82,31 +88,42 @@ static void connection(xpc_connection_t peer) {
         if(xpc_get_type(message)!=XPC_TYPE_DICTIONARY||!actual_host(message))_exit(125);
         const char *kind=xpc_dictionary_get_string(message,"kind");size_t nonce_len=0;
         const uint8_t *nonce=xpc_dictionary_get_data(message,"nonce",&nonce_len);
-        if(!kind||!nonce||nonce_len!=sizeof(state->nonce)||!nonzero_nonce(nonce))_exit(125);
-        if(!state->hello){
-            if(strcmp(kind,"hello")!=0||xpc_dictionary_get_count(message)!=2u)_exit(125);
-            memcpy(state->nonce,nonce,sizeof(state->nonce));state->hello=true;
+        if(!kind||!nonce||nonce_len!=GE_XPC_NONCE_BYTES)_exit(125);
+        if(state->phase==GE_XPC_NEW){
+            if(strcmp(kind,"hello")!=0||xpc_dictionary_get_count(message)!=2u||
+               !ge_xpc_hello(state,monotonic_ns(),nonce,nonce_len))_exit(125);
             xpc_object_t reply=xpc_dictionary_create_reply(message);if(!reply)_exit(125);
             xpc_dictionary_set_string(reply,"kind","ready");
             xpc_dictionary_set_data(reply,"nonce",state->nonce,sizeof(state->nonce));
+            xpc_dictionary_set_data(reply,"challenge",state->challenge,sizeof(state->challenge));
+            if(!ge_xpc_lease(state,monotonic_ns()))_exit(124);
             xpc_connection_send_message(peer,reply);xpc_release(reply);return;
         }
-        if(state->run||strcmp(kind,"run")!=0||xpc_dictionary_get_count(message)!=3u||
-            !equal_nonce(nonce,state->nonce))_exit(125);
+        size_t challenge_len=0;
+        const uint8_t *echo=xpc_dictionary_get_data(message,"challenge",&challenge_len);
+        if(strcmp(kind,"run")!=0||xpc_dictionary_get_count(message)!=4u||
+           !ge_xpc_run(state,monotonic_ns(),nonce,nonce_len,echo,challenge_len))_exit(125);
         size_t size=0;const uint8_t *frame=xpc_dictionary_get_data(message,"frame",&size);
-        if(!frame||size==0||size>MAX_REQUEST||!authorized_owner_frame(message,frame,size))_exit(125);
+        if(!frame||size==0||size>MAX_REQUEST||!authorized_owner_frame(message,frame,size,state))_exit(125);
+        if(!ge_xpc_lease(state,monotonic_ns()))_exit(124);
         uint8_t *owned=malloc(size);if(!owned)_exit(125);memcpy(owned,frame,size);
         xpc_object_t reply=xpc_dictionary_create_reply(message);if(!reply){free(owned);_exit(125);}
-        state->run=true;
+        // Event queue owns mutable phase. The compute block captures a
+        // by-value immutable transport snapshot, never event-borrowed bytes.
+        const ge_xpc_gate run=*state;
         // The reply object and fixed bounded data are owned before asynchronous
         // computation; no event-borrowed pointer crosses the callback.
         dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0), ^{
+            if(!ge_xpc_lease(&run,monotonic_ns()))_exit(124);
             uint8_t *out=malloc(MAX_RESPONSE);if(!out){free(owned);xpc_release(reply);_exit(125);}
             size_t n=ge_worker_xpc_execute(owned,size,out,MAX_RESPONSE);free(owned);
             if(n==0||n>MAX_RESPONSE){free(out);xpc_release(reply);_exit(125);}
+            if(!ge_xpc_lease(&run,monotonic_ns()))_exit(124);
             xpc_dictionary_set_string(reply,"kind","result");
-            xpc_dictionary_set_data(reply,"nonce",state->nonce,sizeof(state->nonce));
+            xpc_dictionary_set_data(reply,"nonce",run.nonce,sizeof(run.nonce));
+            xpc_dictionary_set_data(reply,"challenge",run.challenge,sizeof(run.challenge));
             xpc_dictionary_set_data(reply,"frame",out,n);free(out);
+            if(!ge_xpc_lease(&run,monotonic_ns()))_exit(124);
             xpc_connection_send_message(peer,reply);xpc_release(reply);
             // Flush the one response then exit; never accept another operation.
             xpc_connection_send_barrier(peer,^{_exit(0);});

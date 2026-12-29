@@ -10,6 +10,7 @@
 
 use super::*;
 use ring::hmac;
+#[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64")))] mod linux_peer;
 
 const MAGIC:&[u8;8]=b"GEPIPC1\0";
 const DOMAIN:&[u8]=b"GitEverything protected native service frame v1\0";

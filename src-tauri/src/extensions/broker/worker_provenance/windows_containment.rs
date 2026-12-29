@@ -7,13 +7,14 @@
 //! activation constructor is added.
 use std::{ffi::c_void,mem::{size_of,zeroed},ptr::{null,null_mut},os::windows::io::{OwnedHandle,AsRawHandle,FromRawHandle}};
 use windows_sys::Win32::{
-    Foundation::{HANDLE,ERROR_INSUFFICIENT_BUFFER,GetLastError,GetHandleInformation,HANDLE_FLAG_INHERIT,WAIT_OBJECT_0},
+    Foundation::{HANDLE,ERROR_INSUFFICIENT_BUFFER,GetLastError,GetHandleInformation,HANDLE_FLAG_INHERIT,WAIT_OBJECT_0,WAIT_TIMEOUT},
     Security::{SECURITY_CAPABILITIES,PSID,IsValidSid,EqualSid,GetTokenInformation,TokenIsAppContainer,TokenIsLessPrivilegedAppContainer,TokenAppContainerSid,TokenCapabilities,TOKEN_APPCONTAINER_INFORMATION,TOKEN_QUERY},
     System::{
         JobObjects::{CreateJobObjectW,SetInformationJobObject,QueryInformationJobObject,JobObjectExtendedLimitInformation,JobObjectBasicAccountingInformation,JOBOBJECT_EXTENDED_LIMIT_INFORMATION,JOBOBJECT_BASIC_ACCOUNTING_INFORMATION,JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,JOB_OBJECT_LIMIT_ACTIVE_PROCESS,JOB_OBJECT_LIMIT_PROCESS_MEMORY,JOB_OBJECT_LIMIT_JOB_MEMORY,JOB_OBJECT_LIMIT_PROCESS_TIME,IsProcessInJob,TerminateJobObject},
         Threading::{InitializeProcThreadAttributeList,UpdateProcThreadAttribute,DeleteProcThreadAttributeList,LPPROC_THREAD_ATTRIBUTE_LIST,PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES,PROC_THREAD_ATTRIBUTE_ALL_APPLICATION_PACKAGES_POLICY,PROC_THREAD_ATTRIBUTE_JOB_LIST,PROC_THREAD_ATTRIBUTE_HANDLE_LIST,OpenProcessToken,CreateProcessW,STARTUPINFOEXW,PROCESS_INFORMATION,STARTF_USESTDHANDLES,CREATE_SUSPENDED,EXTENDED_STARTUPINFO_PRESENT,CREATE_NO_WINDOW,CREATE_UNICODE_ENVIRONMENT,WaitForSingleObject},
     },
 };
+mod dedicated_pipes;
 const MEMORY:usize=512*1024*1024; // committed job memory, not a claim of actual Worker RSS
 const CPU_100NS:i64=50_000_000;
 // The actual standalone Worker main accepts exactly this single protocol flag.
@@ -74,8 +75,7 @@ struct ExactSuspendedWorker{process:OwnedHandle,_primary_thread:OwnedHandle}
 // exact Authenticode publisher, signed installed deployment and owner lease.
 // No public/renderer path or raw handle can construct this type.
 struct LockedImage{application:Vec<u16>,directory:Vec<u16>,_pin:MissingImageAndOwnerAuthority}
-enum MissingDedicatedHandleAuthority{}
-struct StdioPin{handles:[OwnedHandle;3],_dedicated:MissingDedicatedHandleAuthority}
+struct StdioPin{pipes:dedicated_pipes::DedicatedPipeSet}
 
 // Backing values are boxed and remain at stable addresses until Delete.
 struct Attributes<'a>{
@@ -91,7 +91,7 @@ impl<'a> Attributes<'a>{
     fn create(job:&'a Job,profile:&'a ProfilePin,stdio:&'a StdioPin)->Result<Self>{
         job.verify_limits()?;if job.active()?!=0{return Err(Error::Identity);}
         if profile.sid.is_null()||unsafe{IsValidSid(profile.sid)}==0{return Err(Error::Identity);}
-        let handles=[stdio.handles[0].as_raw_handle(),stdio.handles[1].as_raw_handle(),stdio.handles[2].as_raw_handle()];
+        let handles=stdio.pipes.child_handles()?;
         Self::prepare(job,profile.sid,handles)
     }
     // On the dedicated launcher only. Actual CreateProcessW must use
@@ -155,14 +155,32 @@ fn verify_suspended(job:&Job,profile:&ProfilePin,worker:&ExactSuspendedWorker)->
 /// Held suspended process transaction. Both validated and denied variants
 /// own the exact creation handles and unnamed Job. No ResumeThread API until
 /// the current owner lease and source/image revalidation are implemented.
+#[derive(Clone,Copy,PartialEq,Eq,Debug)]
+enum SuspendedState{Verified,Denied,TerminationRequested,Terminal}
 #[must_use="keep the exact Windows job and process through terminal cleanup"]
-struct SuspendedOwner{job:Job,worker:ExactSuspendedWorker,verified:bool}
+struct SuspendedOwner{job:Job,worker:ExactSuspendedWorker,state:SuspendedState}
 impl SuspendedOwner{
-    fn terminate_and_check(&self,budget_ms:u32)->Result<bool>{
+    fn terminate_and_check(&mut self,budget_ms:u32)->Result<bool>{
         if budget_ms==0||budget_ms>250{return Err(Error::Identity);}
-        self.job.terminate()?;
-        if unsafe{WaitForSingleObject(self.worker.process.as_raw_handle(),budget_ms)}!=WAIT_OBJECT_0{return Ok(false);}
-        Ok(self.job.active()?==0)
+        if matches!(self.state,SuspendedState::Verified|SuspendedState::Denied){
+            // Retirement precedes the actual termination request; even failure
+            // cannot turn this owner back into a verified launch candidate.
+            self.state=SuspendedState::Denied;
+            self.job.terminate()?;
+            self.state=SuspendedState::TerminationRequested;
+        }
+        // Do not repeat the termination request after acknowledged success.
+        // WAIT_FAILED (or any unexpected result) is not an ordinary timeout.
+        self.job.verify_limits()?;
+        match unsafe{WaitForSingleObject(self.worker.process.as_raw_handle(),budget_ms)}{
+            WAIT_OBJECT_0=>match self.job.active()?{
+                0=>{self.state=SuspendedState::Terminal;Ok(true)},
+                1=>Ok(false),
+                _=>Err(Error::Identity),
+            },
+            WAIT_TIMEOUT=>Ok(false),
+            _=>Err(Error::Kernel),
+        }
     }
 }
 /// Concrete fixed creation mechanics, intentionally no production caller.
@@ -174,7 +192,8 @@ fn create_suspended(job:Job,profile:&ProfilePin,stdio:&StdioPin,image:&LockedIma
     let attrs=Attributes::create(&job,profile,stdio)?;
     let mut start:STARTUPINFOEXW=unsafe{zeroed()};
     start.StartupInfo.cb=size_of::<STARTUPINFOEXW>() as u32;start.StartupInfo.dwFlags=STARTF_USESTDHANDLES;
-    start.StartupInfo.hStdInput=stdio.handles[0].as_raw_handle();start.StartupInfo.hStdOutput=stdio.handles[1].as_raw_handle();start.StartupInfo.hStdError=stdio.handles[2].as_raw_handle();start.lpAttributeList=attrs.list;
+    let handles=stdio.pipes.child_handles()?;
+    start.StartupInfo.hStdInput=handles[0];start.StartupInfo.hStdOutput=handles[1];start.StartupInfo.hStdError=handles[2];start.lpAttributeList=attrs.list;
     let mut command=worker_command_line();
     let mut env=[0u16;2];let mut pi:PROCESS_INFORMATION=unsafe{zeroed()};
     if unsafe{CreateProcessW(image.application.as_ptr(),command.as_mut_ptr(),null(),null(),1,
@@ -186,9 +205,9 @@ fn create_suspended(job:Job,profile:&ProfilePin,stdio:&StdioPin,image:&LockedIma
     let proc=own(pi.hProcess);let thread=own(pi.hThread);
     let (Ok(process),Ok(primary_thread))=(proc,thread) else{let _=job.terminate();return Err(Error::Identity);};
     let worker=ExactSuspendedWorker{process,_primary_thread:primary_thread};
-    let verified=verify_suspended(&job,profile,&worker).is_ok();
-    let owner=SuspendedOwner{job,worker,verified};
-    if !owner.verified{let _=owner.job.terminate();}
+    let state=if verify_suspended(&job,profile,&worker).is_ok(){SuspendedState::Verified}else{SuspendedState::Denied};
+    let mut owner=SuspendedOwner{job,worker,state};
+    if owner.state==SuspendedState::Denied&&owner.job.terminate().is_ok(){owner.state=SuspendedState::TerminationRequested;}
     // Even a failed token check returns the ownership record for bounded
     // cleanup rather than treating TerminateJobObject as a terminal receipt.
     Ok(owner)

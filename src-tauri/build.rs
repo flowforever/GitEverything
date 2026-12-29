@@ -1,5 +1,16 @@
 //! Build script for Tauri application.
 fn main() {
+    // Bind the future native Notification profile qualifier to the same
+    // build-time cold-start input as the UI, never a runtime VITE env value.
+    // Unqualified values leave the existing startup unchanged and deny only
+    // the future private profile candidate. Release cannot qualify cold mode.
+    println!("cargo:rerun-if-env-changed=VITE_COLD_START");
+    let notification_profile_mode = match std::env::var_os("VITE_COLD_START") {
+        None => "normal",
+        Some(value) if value == std::ffi::OsStr::new("1") => "cold",
+        Some(_) => "unqualified",
+    };
+    println!("cargo:rustc-env=GE_NOTIFICATION_COMPILED_PROFILE_MODE={notification_profile_mode}");
     println!("cargo:rerun-if-env-changed=GE_FIXTURE_PEER_SHA256");
     if std::env::var_os("CARGO_FEATURE_NATIVE_COMPANION_FIXTURE").is_some() {
         assert_eq!(std::env::var("GITDESKTOP_REFACTOR_PREVIEW").as_deref(), Ok("1"));

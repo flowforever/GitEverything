@@ -2,6 +2,10 @@
 //! commands or a WASM import table: only a verified host can mint an instance,
 //! context, or approval. Runtime/adapters will receive opaque handles, not
 //! filesystem paths, credentials, or an ambient service object.
+// Native notification transaction contract; real profile/storage/window issuer remains unavailable.
+mod notification_inbox;
+// Passive native profile qualification; no durable inbox issuer or IPC.
+mod notification_profile;
 mod storage;
 pub(crate) mod git_read;
 mod git_identity;

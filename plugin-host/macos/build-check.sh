@@ -13,6 +13,10 @@ case "$target" in
 esac
 work="$(mktemp -d "$RUNNER_TEMP/ge-worker-xpc-compile.XXXXXXXX")"
 trap 'rm -rf -- "$work"' EXIT
+# Portable transport state fixture only. No helper service is launched.
+/usr/bin/clang -std=c11 -Wall -Wextra -pedantic -Werror \
+  plugin-host/macos/WorkerService/session_gate.test.c -o "$work/session-gate-test"
+"$work/session-gate-test"
 # Compile the exact fixed bounded Worker ABI using the SAME release profile
 # as the static helper so Wasmtime dependencies are not rebuilt in debug.
 # Only the necessary test executable and static archive differ; no app build.
