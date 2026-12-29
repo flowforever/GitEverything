@@ -1,0 +1,722 @@
+{
+  "aggregateJob": 162281195433,
+  "artifacts": {
+    "current": [
+      18118058212,
+      162280745886,
+      8476,
+      "90410d9c0eb9abf233d294ff01e9a7d4cde3aadf7d83c7175544314a3feeee6a"
+    ],
+    "frozen": [
+      18117374610,
+      162280745933,
+      8501,
+      "3b19a69dc8583908f6dd1041bf94708e867a96235079bb7f1b9fee52b8855e04"
+    ]
+  },
+  "attempt": 1,
+  "baselineSha": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+  "baselineTree": "bdaa0a50a89c8b4f76e02c0655bef056438c1043",
+  "candidateKeys": [
+    "GE-NAT-001/contract/linux",
+    "GE-NAT-002/contract/linux",
+    "GE-NAT-004/contract/linux",
+    "GE-NAT-008/contract/linux",
+    "GE-PERF-001/contract/linux",
+    "GE-PERF-002/contract/linux"
+  ],
+  "candidateOnly": true,
+  "canonicalAdmissionChanged": false,
+  "caseAdmitted": false,
+  "cells": [
+    {
+      "caseAdmitted": false,
+      "key": "GE-NAT-001/contract/linux",
+      "methodTests": 0,
+      "newActualBothSources": [
+        {
+          "currentBlob": "2b592d72865aa3d6bb2f322313f0ed410f272560",
+          "frozenBlob": "2b592d72865aa3d6bb2f322313f0ed410f272560",
+          "fullName": "opening a folder from the system GE-CONTRACT-NAT001 does not drain after a delayed listener was retired, and only the successor consumes the exact folder",
+          "path": "src/test/shell-open-folder.test.tsx"
+        }
+      ],
+      "rationale": "L1 exact owned shell verb contract and one folder route: actual Rust parser/queue, actual frontend cold/running folder handling, late retired subscription refusal; exact platform-specific source policy parses Finder metadata and NSIS owned deletion.",
+      "rawBackendAssertions": [
+        "shell_open::tests::explorer_only_accepts_the_explicit_one_folder_command",
+        "shell_open::tests::startup_request_is_buffered_until_taken_and_newest_folder_wins"
+      ],
+      "rawFrontendAssertions": [
+        {
+          "fullName": "opening a folder from the system waits until Git is ready then consumes the cold request after subscribing",
+          "path": "src/test/shell-open-folder.test.tsx",
+          "sourceBlob": "2da36372c567bdccbdf9a61dbfc72d00beff916c"
+        },
+        {
+          "fullName": "opening a folder from the system opens the selected checkout when the app is already running",
+          "path": "src/test/shell-open-folder.test.tsx",
+          "sourceBlob": "2da36372c567bdccbdf9a61dbfc72d00beff916c"
+        },
+        {
+          "fullName": "opening a folder from the system logs a declined checkout open without leaking the selected folder",
+          "path": "src/test/shell-open-folder.test.tsx",
+          "sourceBlob": "2da36372c567bdccbdf9a61dbfc72d00beff916c"
+        },
+        {
+          "fullName": "opening a folder from the system logs a failed bridge call without exposing its error payload",
+          "path": "src/test/shell-open-folder.test.tsx",
+          "sourceBlob": "2da36372c567bdccbdf9a61dbfc72d00beff916c"
+        },
+        {
+          "fullName": "opening a folder from the system records an accepted open request",
+          "path": "src/test/shell-open-folder.test.tsx",
+          "sourceBlob": "2da36372c567bdccbdf9a61dbfc72d00beff916c"
+        }
+      ],
+      "remaining": "Actual OS menu installation, selection and uninstall remain native/physical; not claimed here.",
+      "staticShellPolicyTests": 2,
+      "wholeContractCandidate": true
+    },
+    {
+      "caseAdmitted": false,
+      "key": "GE-NAT-002/contract/linux",
+      "methodTests": 0,
+      "newActualBothSources": [],
+      "rationale": "L1 activity priority, independent range, exact original indexed row and navigation, actual native-side metadata grouping and wrong events; pure front contract distinct from OS placement.",
+      "rawBackendAssertions": [
+        "agent_progress::tests::tray_groups_distinct_files_by_exact_worktree_and_sorts_newest_first"
+      ],
+      "rawFrontendAssertions": [
+        {
+          "fullName": "rich tray activity pins editing before recent history and keeps original destination indexes",
+          "path": "src/test/tray-popover.test.tsx",
+          "sourceBlob": "bc96cda69476630c78a7176a0269a863c67d4c95"
+        },
+        {
+          "fullName": "rich tray activity has independent range controls and routes the original indexed rows",
+          "path": "src/test/tray-popover.test.tsx",
+          "sourceBlob": "bc96cda69476630c78a7176a0269a863c67d4c95"
+        },
+        {
+          "fullName": "tray worktree navigation opens the exact checkout in Changes and ignores stale or invalid events",
+          "path": "src/test/tray-worktree-navigation.test.tsx",
+          "sourceBlob": "abacf1339cbd9210f06b07e796683b01d1de9ec4"
+        },
+        {
+          "fullName": "tray worktree navigation sends edit-wave notification through the existing settings-aware producer",
+          "path": "src/test/tray-worktree-navigation.test.tsx",
+          "sourceBlob": "abacf1339cbd9210f06b07e796683b01d1de9ec4"
+        }
+      ],
+      "remaining": "Actual Mac-down/Windows-up geometry and OS click remain native; no Linux app tray support or physical credit.",
+      "staticShellPolicyTests": 0,
+      "wholeContractCandidate": true
+    },
+    {
+      "caseAdmitted": false,
+      "key": "GE-NAT-004/contract/linux",
+      "methodTests": 0,
+      "newActualBothSources": [],
+      "rationale": "L1 updater contract: explicit consent, exact channel/unsigned read refusal, signed handoff and error retry, old data migration healthy/failure boundaries.",
+      "rawBackendAssertions": [],
+      "rawFrontendAssertions": [
+        {
+          "fullName": "signed preview updates checks on launch but waits for a click before downloading and installing",
+          "path": "src/test/preview-update.test.tsx",
+          "sourceBlob": "0eb5e4413f6680dfdb728d4c43734f8a161af2b0"
+        },
+        {
+          "fullName": "signed preview updates requests the verified macOS handoff and guarded quit only after consent",
+          "path": "src/test/preview-update.test.tsx",
+          "sourceBlob": "0eb5e4413f6680dfdb728d4c43734f8a161af2b0"
+        },
+        {
+          "fullName": "signed preview updates reports installation errors and lets the user explicitly retry",
+          "path": "src/test/preview-update.test.tsx",
+          "sourceBlob": "0eb5e4413f6680dfdb728d4c43734f8a161af2b0"
+        },
+        {
+          "fullName": "signed preview updates dismisses with Later, suppresses the same version on remount, and allows an explicit recheck",
+          "path": "src/test/preview-update.test.tsx",
+          "sourceBlob": "0eb5e4413f6680dfdb728d4c43734f8a161af2b0"
+        },
+        {
+          "fullName": "signed preview updates coalesces repeated manual checks but reports their result",
+          "path": "src/test/preview-update.test.tsx",
+          "sourceBlob": "0eb5e4413f6680dfdb728d4c43734f8a161af2b0"
+        },
+        {
+          "fullName": "signed preview updates leaves the macOS app running on open failure, and dismisses into quit guidance if the guard defers exit",
+          "path": "src/test/preview-update.test.tsx",
+          "sourceBlob": "0eb5e4413f6680dfdb728d4c43734f8a161af2b0"
+        },
+        {
+          "fullName": "signed preview updates allows only the separate fork stable app in fork stable mode",
+          "path": "src/test/preview-update.test.tsx",
+          "sourceBlob": "0eb5e4413f6680dfdb728d4c43734f8a161af2b0"
+        },
+        {
+          "fullName": "signed preview updates renders no update row outside About and does not re-check on navigation",
+          "path": "src/test/preview-update.test.tsx",
+          "sourceBlob": "0eb5e4413f6680dfdb728d4c43734f8a161af2b0"
+        },
+        {
+          "fullName": "signed preview updates does not query or show a manual check when unsigned builds disable updates",
+          "path": "src/test/preview-update.test.tsx",
+          "sourceBlob": "0eb5e4413f6680dfdb728d4c43734f8a161af2b0"
+        },
+        {
+          "fullName": "signed preview updates never checks in a browser",
+          "path": "src/test/preview-update.test.tsx",
+          "sourceBlob": "0eb5e4413f6680dfdb728d4c43734f8a161af2b0"
+        },
+        {
+          "fullName": "signed preview updates checks the separately identified staging app",
+          "path": "src/test/preview-update.test.tsx",
+          "sourceBlob": "0eb5e4413f6680dfdb728d4c43734f8a161af2b0"
+        },
+        {
+          "fullName": "signed preview updates never checks a stable app even when mounted",
+          "path": "src/test/preview-update.test.tsx",
+          "sourceBlob": "0eb5e4413f6680dfdb728d4c43734f8a161af2b0"
+        },
+        {
+          "fullName": "signed preview updates ignores an unavailable feed without showing an install option",
+          "path": "src/test/preview-update.test.tsx",
+          "sourceBlob": "0eb5e4413f6680dfdb728d4c43734f8a161af2b0"
+        },
+        {
+          "fullName": "GitEverything stable title-bar updates keeps a running stable installer non-dismissible and a successful handle restart-only without repeating checks or downloads",
+          "path": "src/test/preview-update.test.tsx",
+          "sourceBlob": "0eb5e4413f6680dfdb728d4c43734f8a161af2b0"
+        },
+        {
+          "fullName": "GitEverything stable title-bar updates loads the offered release range only when expanded without blocking download",
+          "path": "src/test/preview-update.test.tsx",
+          "sourceBlob": "0eb5e4413f6680dfdb728d4c43734f8a161af2b0"
+        },
+        {
+          "fullName": "GitEverything stable title-bar updates loads recent public notes through native HTTP when GitHub rate-limits the update popup",
+          "path": "src/test/preview-update.test.tsx",
+          "sourceBlob": "0eb5e4413f6680dfdb728d4c43734f8a161af2b0"
+        },
+        {
+          "fullName": "GitEverything stable title-bar updates offers the same collapsed release notes from the passive title-bar reminder",
+          "path": "src/test/preview-update.test.tsx",
+          "sourceBlob": "0eb5e4413f6680dfdb728d4c43734f8a161af2b0"
+        },
+        {
+          "fullName": "GitEverything stable title-bar updates saves the About frequency selection and restores it on the next launch",
+          "path": "src/test/preview-update.test.tsx",
+          "sourceBlob": "0eb5e4413f6680dfdb728d4c43734f8a161af2b0"
+        },
+        {
+          "fullName": "GitEverything stable title-bar updates uses the saved interval for the background check after wake",
+          "path": "src/test/preview-update.test.tsx",
+          "sourceBlob": "0eb5e4413f6680dfdb728d4c43734f8a161af2b0"
+        },
+        {
+          "fullName": "GitEverything stable title-bar updates falls back to the default for an invalid saved frequency",
+          "path": "src/test/preview-update.test.tsx",
+          "sourceBlob": "0eb5e4413f6680dfdb728d4c43734f8a161af2b0"
+        },
+        {
+          "fullName": "GitEverything stable title-bar updates reveals a passive reminder at four hours, handles offline checks, and clears its timer",
+          "path": "src/test/preview-update.test.tsx",
+          "sourceBlob": "0eb5e4413f6680dfdb728d4c43734f8a161af2b0"
+        },
+        {
+          "fullName": "GitEverything stable title-bar updates checks once on overdue focus after sleep and resets the interval on success",
+          "path": "src/test/preview-update.test.tsx",
+          "sourceBlob": "0eb5e4413f6680dfdb728d4c43734f8a161af2b0"
+        },
+        {
+          "fullName": "GitEverything stable title-bar updates recovers on the next clock poll without focus and keeps the saved success on failure",
+          "path": "src/test/preview-update.test.tsx",
+          "sourceBlob": "0eb5e4413f6680dfdb728d4c43734f8a161af2b0"
+        },
+        {
+          "fullName": "GitEverything stable title-bar updates keeps the reminder after Later and hands off the signed Mac installer only on Download",
+          "path": "src/test/preview-update.test.tsx",
+          "sourceBlob": "0eb5e4413f6680dfdb728d4c43734f8a161af2b0"
+        },
+        {
+          "fullName": "GitEverything stable title-bar updates still allows an explicit manual check to open the update dialog",
+          "path": "src/test/preview-update.test.tsx",
+          "sourceBlob": "0eb5e4413f6680dfdb728d4c43734f8a161af2b0"
+        },
+        {
+          "fullName": "legacy settings preservation contract heals missing preferences and malformed optional list entries without rewriting the legacy settings or altering exact saved repositories",
+          "path": "src/test/profile-settings-contract.test.ts",
+          "sourceBlob": "c4ed56e8fa4e6ebf77340d6a766573deb9d0a71f"
+        },
+        {
+          "fullName": "legacy settings preservation contract refuses nonempty truncated or unreadable settings before staging any mutation and recovers only after a valid reread",
+          "path": "src/test/profile-settings-contract.test.ts",
+          "sourceBlob": "c4ed56e8fa4e6ebf77340d6a766573deb9d0a71f"
+        },
+        {
+          "fullName": "legacy settings preservation contract rolls a failed forced save back to the last valid disk snapshot without publishing a failed alias or clearing sibling records",
+          "path": "src/test/profile-settings-contract.test.ts",
+          "sourceBlob": "c4ed56e8fa4e6ebf77340d6a766573deb9d0a71f"
+        },
+        {
+          "fullName": "legacy settings preservation contract bootstraps a provably absent settings file without discarding the existing in-memory snapshot or other saved keys",
+          "path": "src/test/profile-settings-contract.test.ts",
+          "sourceBlob": "c4ed56e8fa4e6ebf77340d6a766573deb9d0a71f"
+        },
+        {
+          "fullName": "supported profile migration contract migrates exact registered repository identity and Review records while preserving newer collisions Watch preferences and saved MR session",
+          "path": "src/test/repo-profile-migration-contract.test.ts",
+          "sourceBlob": "ea8c2f096bee1b3add9691d80d63defe51d254da"
+        },
+        {
+          "fullName": "supported profile migration contract preserves unreadable and failed-save store snapshots while migrating healthy sibling stores without an unlocked or duplicate migration write",
+          "path": "src/test/repo-profile-migration-contract.test.ts",
+          "sourceBlob": "ea8c2f096bee1b3add9691d80d63defe51d254da"
+        }
+      ],
+      "remaining": "Actual installation, physical restart, signatures/upgrade/uninstall remain packaged/native and require separate verified receipts.",
+      "staticShellPolicyTests": 0,
+      "wholeContractCandidate": true
+    },
+    {
+      "caseAdmitted": false,
+      "key": "GE-NAT-008/contract/linux",
+      "methodTests": 0,
+      "newActualBothSources": [
+        {
+          "currentBlob": "31258fbf38d0e02831a546b38d94403622e541d6",
+          "frozenBlob": "31258fbf38d0e02831a546b38d94403622e541d6",
+          "fullName": "GE-CONTRACT-NAT008 native-independent dialog names, described reason, keyboard containment and cancel never act",
+          "path": "src/test/contract-native-confirm-accessibility.test.tsx"
+        }
+      ],
+      "rationale": "L1 distinct accessibility names, zoom stepper live label, dialog exact name/description, keyboard focus containment and held/cancel action does not write.",
+      "rawBackendAssertions": [],
+      "rawFrontendAssertions": [
+        {
+          "fullName": "Insights accessible names names the Commit activity chart and table by the card",
+          "path": "src/test/insights-a11y-names.test.tsx",
+          "sourceBlob": "a9b2735dd0f3d6e55277016fd7f48eab5d851c6e"
+        },
+        {
+          "fullName": "Insights accessible names names the Code frequency chart and table by the card",
+          "path": "src/test/insights-a11y-names.test.tsx",
+          "sourceBlob": "a9b2735dd0f3d6e55277016fd7f48eab5d851c6e"
+        },
+        {
+          "fullName": "Insights accessible names names the Actions chart and table by the card",
+          "path": "src/test/insights-a11y-names.test.tsx",
+          "sourceBlob": "a9b2735dd0f3d6e55277016fd7f48eab5d851c6e"
+        },
+        {
+          "fullName": "Insights accessible names names the Traffic chart and table by the card",
+          "path": "src/test/insights-a11y-names.test.tsx",
+          "sourceBlob": "a9b2735dd0f3d6e55277016fd7f48eab5d851c6e"
+        },
+        {
+          "fullName": "Insights accessible names names the punch card's figure by its card, apart from its grid",
+          "path": "src/test/insights-a11y-names.test.tsx",
+          "sourceBlob": "a9b2735dd0f3d6e55277016fd7f48eab5d851c6e"
+        },
+        {
+          "fullName": "Insights accessible names a table outside a card takes no name",
+          "path": "src/test/insights-a11y-names.test.tsx",
+          "sourceBlob": "a9b2735dd0f3d6e55277016fd7f48eab5d851c6e"
+        },
+        {
+          "fullName": "Insights accessible names names the sidebar's sections by their headings, each distinct",
+          "path": "src/test/insights-a11y-names.test.tsx",
+          "sourceBlob": "a9b2735dd0f3d6e55277016fd7f48eab5d851c6e"
+        },
+        {
+          "fullName": "Insights accessible names names the traffic card's lists by their headings, inside the card",
+          "path": "src/test/insights-a11y-names.test.tsx",
+          "sourceBlob": "a9b2735dd0f3d6e55277016fd7f48eab5d851c6e"
+        },
+        {
+          "fullName": "Settings \u2192 Appearance interface zoom names the stepper group by its label and reads the level politely",
+          "path": "src/test/appearance-zoom.test.tsx",
+          "sourceBlob": "ec496eee7635bed3154be4b5975f818ad96cad29"
+        },
+        {
+          "fullName": "Settings \u2192 Appearance interface zoom drives the controller with the settings source",
+          "path": "src/test/appearance-zoom.test.tsx",
+          "sourceBlob": "ec496eee7635bed3154be4b5975f818ad96cad29"
+        },
+        {
+          "fullName": "Settings \u2192 Appearance interface zoom blocks Reset at 100% and its click calls nothing",
+          "path": "src/test/appearance-zoom.test.tsx",
+          "sourceBlob": "ec496eee7635bed3154be4b5975f818ad96cad29"
+        },
+        {
+          "fullName": "Settings \u2192 Appearance interface zoom blocks zoom out at the minimum",
+          "path": "src/test/appearance-zoom.test.tsx",
+          "sourceBlob": "ec496eee7635bed3154be4b5975f818ad96cad29"
+        },
+        {
+          "fullName": "Settings \u2192 Appearance interface zoom blocks zoom in at the display's maximum with its own reason",
+          "path": "src/test/appearance-zoom.test.tsx",
+          "sourceBlob": "ec496eee7635bed3154be4b5975f818ad96cad29"
+        },
+        {
+          "fullName": "Settings \u2192 Appearance interface zoom blocks zoom in at the hard maximum",
+          "path": "src/test/appearance-zoom.test.tsx",
+          "sourceBlob": "ec496eee7635bed3154be4b5975f818ad96cad29"
+        },
+        {
+          "fullName": "Settings \u2192 Appearance interface zoom keeps Reset live for a clamped saved level, as Ctrl+0 does",
+          "path": "src/test/appearance-zoom.test.tsx",
+          "sourceBlob": "ec496eee7635bed3154be4b5975f818ad96cad29"
+        },
+        {
+          "fullName": "Settings \u2192 Appearance interface zoom blocks Reset on a display capped at 100% once both levels are there",
+          "path": "src/test/appearance-zoom.test.tsx",
+          "sourceBlob": "ec496eee7635bed3154be4b5975f818ad96cad29"
+        },
+        {
+          "fullName": "Settings \u2192 Appearance interface zoom tabs through theme, interface language and zoom controls at { level: 1.25, max: 2 }",
+          "path": "src/test/appearance-zoom.test.tsx",
+          "sourceBlob": "ec496eee7635bed3154be4b5975f818ad96cad29"
+        },
+        {
+          "fullName": "Settings \u2192 Appearance interface zoom tabs through theme, interface language and zoom controls at { level: 1, max: 1 }",
+          "path": "src/test/appearance-zoom.test.tsx",
+          "sourceBlob": "ec496eee7635bed3154be4b5975f818ad96cad29"
+        },
+        {
+          "fullName": "Settings \u2192 Appearance interface zoom tabs through theme, interface language and zoom controls at { level: 0.8, max: 2 }",
+          "path": "src/test/appearance-zoom.test.tsx",
+          "sourceBlob": "ec496eee7635bed3154be4b5975f818ad96cad29"
+        },
+        {
+          "fullName": "Settings \u2192 Appearance interface zoom hints the default chords, one Kbd per whole chord",
+          "path": "src/test/appearance-zoom.test.tsx",
+          "sourceBlob": "ec496eee7635bed3154be4b5975f818ad96cad29"
+        },
+        {
+          "fullName": "Settings \u2192 Appearance interface zoom follows a rebind",
+          "path": "src/test/appearance-zoom.test.tsx",
+          "sourceBlob": "ec496eee7635bed3154be4b5975f818ad96cad29"
+        },
+        {
+          "fullName": "Settings \u2192 Appearance interface zoom drops unbound chords: { 'app-zoom-out': null }",
+          "path": "src/test/appearance-zoom.test.tsx",
+          "sourceBlob": "ec496eee7635bed3154be4b5975f818ad96cad29"
+        },
+        {
+          "fullName": "Settings \u2192 Appearance interface zoom drops unbound chords: { 'app-zoom-in': null, \u2026(1) }",
+          "path": "src/test/appearance-zoom.test.tsx",
+          "sourceBlob": "ec496eee7635bed3154be4b5975f818ad96cad29"
+        },
+        {
+          "fullName": "Settings \u2192 Appearance interface zoom drops unbound chords: { 'app-zoom-reset': null }",
+          "path": "src/test/appearance-zoom.test.tsx",
+          "sourceBlob": "ec496eee7635bed3154be4b5975f818ad96cad29"
+        },
+        {
+          "fullName": "Settings \u2192 Appearance interface zoom drops unbound chords: { 'app-zoom-in': null, \u2026(2) }",
+          "path": "src/test/appearance-zoom.test.tsx",
+          "sourceBlob": "ec496eee7635bed3154be4b5975f818ad96cad29"
+        },
+        {
+          "fullName": "NotificationsSection clear-overrides focus restore leaves focus where the user moved it during the clear",
+          "path": "src/test/focus-restore-notifications.test.tsx",
+          "sourceBlob": "2ef60543f2f77e021d5ebd0649f130431d61fcd2"
+        },
+        {
+          "fullName": "NotificationsSection clear-overrides focus restore focuses the neighbour row when focus fell to body",
+          "path": "src/test/focus-restore-notifications.test.tsx",
+          "sourceBlob": "2ef60543f2f77e021d5ebd0649f130431d61fcd2"
+        },
+        {
+          "fullName": "NotificationsSection clear-overrides focus restore focuses the neighbour row when the write lands while the dialog closes",
+          "path": "src/test/focus-restore-notifications.test.tsx",
+          "sourceBlob": "2ef60543f2f77e021d5ebd0649f130431d61fcd2"
+        },
+        {
+          "fullName": "NotificationsSection clear-overrides focus restore moves the arrow cursor to the row the user focused during the clear",
+          "path": "src/test/focus-restore-notifications.test.tsx",
+          "sourceBlob": "2ef60543f2f77e021d5ebd0649f130431d61fcd2"
+        },
+        {
+          "fullName": "NotificationsSection clear-overrides focus restore drops the aim when the cleared key survives the re-read",
+          "path": "src/test/focus-restore-notifications.test.tsx",
+          "sourceBlob": "2ef60543f2f77e021d5ebd0649f130431d61fcd2"
+        },
+        {
+          "fullName": "NotificationsSection clear-overrides focus restore focuses Customize when the last row is cleared",
+          "path": "src/test/focus-restore-notifications.test.tsx",
+          "sourceBlob": "2ef60543f2f77e021d5ebd0649f130431d61fcd2"
+        }
+      ],
+      "remaining": "Actual VoiceOver/NVDA/Orca, native window and physical input remain separate.",
+      "staticShellPolicyTests": 0,
+      "wholeContractCandidate": true
+    },
+    {
+      "caseAdmitted": false,
+      "key": "GE-PERF-001/contract/linux",
+      "methodTests": 3,
+      "newActualBothSources": [
+        {
+          "currentBlob": "ba96b26f04b75827c3a767ac1cbb35691782a77a",
+          "frozenBlob": "ba96b26f04b75827c3a767ac1cbb35691782a77a",
+          "fullName": "GE-CONTRACT-PERF001 indexes 104 exact files while mounting only the selected body",
+          "path": "src/test/pr-continuous-files.test.tsx"
+        },
+        {
+          "currentBlob": "97f17f55c09e2cac9e4f33fe5c16c5fa477c1d62",
+          "frozenBlob": "97f17f55c09e2cac9e4f33fe5c16c5fa477c1d62",
+          "fullName": "GE-CONTRACT-PERF001 104 synthetic registered repositories keep unique identity and filter the exact last target",
+          "path": "src/test/repo-list-reopen-rows.test.tsx"
+        }
+      ],
+      "rationale": "L1 software fixture contract: 104 unique registered repos exact filter/target, 104 indexed files no offscreen body, bounded worktree rows and paired P50/P95 comparison rejects insufficient/mismatched observations.",
+      "rawBackendAssertions": [],
+      "rawFrontendAssertions": [
+        {
+          "fullName": "All worktrees panel renders large result sets in scroll batches without changing global order",
+          "path": "src/test/recent-worktrees-panel.test.tsx",
+          "sourceBlob": "59125f339495b10f56d9e0a2f3aec83901f2c099"
+        },
+        {
+          "fullName": "in continuous mode draws only the active file until a near-viewport card is observed",
+          "path": "src/test/pr-continuous-files.test.tsx",
+          "sourceBlob": "34e7746e4a37acc7e24e23762d8dff6a687e49b0"
+        },
+        {
+          "fullName": "changed-file full source restores the global mode when reopening, without reading every offscreen file",
+          "path": "src/test/pr-full-file-view.test.tsx",
+          "sourceBlob": "c5b4feacae09b11971d25cc39c8c6b2e4fc94cf8"
+        }
+      ],
+      "remaining": "Actual native cold-start/idle CPU/RSS paired performance budget remains separate performance; not claimed.",
+      "staticShellPolicyTests": 0,
+      "wholeContractCandidate": true
+    },
+    {
+      "caseAdmitted": false,
+      "key": "GE-PERF-002/contract/linux",
+      "methodTests": 0,
+      "newActualBothSources": [
+        {
+          "currentBlob": "4d7f4aa9a98d99dd2ce82b70b14f14b74582e271",
+          "frozenBlob": "4d7f4aa9a98d99dd2ce82b70b14f14b74582e271",
+          "fullName": "MR selected-file context warmup GE-CONTRACT-PERF002 concurrent consumers share one exact read and a same-head foreign checkout remains isolated",
+          "path": "src/test/pr-diff-context-warmup.test.tsx"
+        },
+        {
+          "currentBlob": "bcab8c745f952b23edd19c885b0c0734579155e6",
+          "frozenBlob": "bcab8c745f952b23edd19c885b0c0734579155e6",
+          "fullName": "GE-CONTRACT-AG005 two shared activity consumers coalesce reads, clear uncertain activity and retire an old observer",
+          "path": "src/test/contract-agent-shared-activity.test.tsx"
+        }
+      ],
+      "rationale": "L1 actual shared query read coalescence, separate same-head foreign repo, stale request isolation, two real activity consumer hooks clear on bridge failure/retire old observer, no unbounded offscreen body.",
+      "rawBackendAssertions": [],
+      "rawFrontendAssertions": [
+        {
+          "fullName": "MR selected-file context warmup starts before the diff consumer mounts and shares the pending read",
+          "path": "src/test/pr-diff-context-warmup.test.tsx",
+          "sourceBlob": "33ca05d5f61d1d9b9af7cb31060f52770aab4f5d"
+        },
+        {
+          "fullName": "MR selected-file context warmup uses the prepared cache when the diff consumer opens later",
+          "path": "src/test/pr-diff-context-warmup.test.tsx",
+          "sourceBlob": "33ca05d5f61d1d9b9af7cb31060f52770aab4f5d"
+        },
+        {
+          "fullName": "MR selected-file context warmup waits for the MR panel to become active before preparing its selection",
+          "path": "src/test/pr-diff-context-warmup.test.tsx",
+          "sourceBlob": "33ca05d5f61d1d9b9af7cb31060f52770aab4f5d"
+        },
+        {
+          "fullName": "MR selected-file context warmup keeps a late earlier selection out of the next selected file",
+          "path": "src/test/pr-diff-context-warmup.test.tsx",
+          "sourceBlob": "33ca05d5f61d1d9b9af7cb31060f52770aab4f5d"
+        },
+        {
+          "fullName": "MR selected-file context warmup does not warm an ineligible target {\"enabled\":false}",
+          "path": "src/test/pr-diff-context-warmup.test.tsx",
+          "sourceBlob": "33ca05d5f61d1d9b9af7cb31060f52770aab4f5d"
+        },
+        {
+          "fullName": "MR selected-file context warmup does not warm an ineligible target {\"repoPath\":\"\"}",
+          "path": "src/test/pr-diff-context-warmup.test.tsx",
+          "sourceBlob": "33ca05d5f61d1d9b9af7cb31060f52770aab4f5d"
+        },
+        {
+          "fullName": "MR selected-file context warmup does not warm an ineligible target {\"number\":0}",
+          "path": "src/test/pr-diff-context-warmup.test.tsx",
+          "sourceBlob": "33ca05d5f61d1d9b9af7cb31060f52770aab4f5d"
+        },
+        {
+          "fullName": "MR selected-file context warmup does not warm an ineligible target {\"number\":-1}",
+          "path": "src/test/pr-diff-context-warmup.test.tsx",
+          "sourceBlob": "33ca05d5f61d1d9b9af7cb31060f52770aab4f5d"
+        },
+        {
+          "fullName": "MR selected-file context warmup does not warm an ineligible target {\"number\":1.5}",
+          "path": "src/test/pr-diff-context-warmup.test.tsx",
+          "sourceBlob": "33ca05d5f61d1d9b9af7cb31060f52770aab4f5d"
+        },
+        {
+          "fullName": "MR selected-file context warmup does not warm an ineligible target {\"headSha\":null}",
+          "path": "src/test/pr-diff-context-warmup.test.tsx",
+          "sourceBlob": "33ca05d5f61d1d9b9af7cb31060f52770aab4f5d"
+        },
+        {
+          "fullName": "MR selected-file context warmup does not warm an ineligible target {\"headSha\":\"short\"}",
+          "path": "src/test/pr-diff-context-warmup.test.tsx",
+          "sourceBlob": "33ca05d5f61d1d9b9af7cb31060f52770aab4f5d"
+        },
+        {
+          "fullName": "MR selected-file context warmup does not warm an ineligible target {\"lens\":\"upstream\"}",
+          "path": "src/test/pr-diff-context-warmup.test.tsx",
+          "sourceBlob": "33ca05d5f61d1d9b9af7cb31060f52770aab4f5d"
+        },
+        {
+          "fullName": "MR selected-file context warmup does not warm an ineligible target {\"path\":null}",
+          "path": "src/test/pr-diff-context-warmup.test.tsx",
+          "sourceBlob": "33ca05d5f61d1d9b9af7cb31060f52770aab4f5d"
+        },
+        {
+          "fullName": "MR selected-file context warmup does not warm an ineligible target {\"path\":\"\"}",
+          "path": "src/test/pr-diff-context-warmup.test.tsx",
+          "sourceBlob": "33ca05d5f61d1d9b9af7cb31060f52770aab4f5d"
+        },
+        {
+          "fullName": "MR selected-file context warmup does not warm an ineligible target {\"path\":\"/absolute/file.ts\"}",
+          "path": "src/test/pr-diff-context-warmup.test.tsx",
+          "sourceBlob": "33ca05d5f61d1d9b9af7cb31060f52770aab4f5d"
+        },
+        {
+          "fullName": "MR selected-file context warmup does not warm an ineligible target {\"path\":\"C:/absolute/file.ts\"}",
+          "path": "src/test/pr-diff-context-warmup.test.tsx",
+          "sourceBlob": "33ca05d5f61d1d9b9af7cb31060f52770aab4f5d"
+        },
+        {
+          "fullName": "MR selected-file context warmup does not warm an ineligible target {\"path\":\"../outside.ts\"}",
+          "path": "src/test/pr-diff-context-warmup.test.tsx",
+          "sourceBlob": "33ca05d5f61d1d9b9af7cb31060f52770aab4f5d"
+        },
+        {
+          "fullName": "MR selected-file context warmup does not warm an ineligible target {\"path\":\"src/../outside.ts\"}",
+          "path": "src/test/pr-diff-context-warmup.test.tsx",
+          "sourceBlob": "33ca05d5f61d1d9b9af7cb31060f52770aab4f5d"
+        },
+        {
+          "fullName": "MR selected-file context warmup does not warm an ineligible target {\"path\":\"src//file.ts\"}",
+          "path": "src/test/pr-diff-context-warmup.test.tsx",
+          "sourceBlob": "33ca05d5f61d1d9b9af7cb31060f52770aab4f5d"
+        },
+        {
+          "fullName": "MR selected-file context warmup does not warm an ineligible target {\"path\":\"src/./file.ts\"}",
+          "path": "src/test/pr-diff-context-warmup.test.tsx",
+          "sourceBlob": "33ca05d5f61d1d9b9af7cb31060f52770aab4f5d"
+        },
+        {
+          "fullName": "MR selected-file context warmup does not warm an ineligible target {\"path\":\"src/zero\\u0000.ts\"}",
+          "path": "src/test/pr-diff-context-warmup.test.tsx",
+          "sourceBlob": "33ca05d5f61d1d9b9af7cb31060f52770aab4f5d"
+        },
+        {
+          "fullName": "MR selected-file context warmup accepts a SHA-256 head for a selected file",
+          "path": "src/test/pr-diff-context-warmup.test.tsx",
+          "sourceBlob": "33ca05d5f61d1d9b9af7cb31060f52770aab4f5d"
+        },
+        {
+          "fullName": "MR selected-file context warmup preserves a literal interior backslash in a Git file name",
+          "path": "src/test/pr-diff-context-warmup.test.tsx",
+          "sourceBlob": "33ca05d5f61d1d9b9af7cb31060f52770aab4f5d"
+        }
+      ],
+      "remaining": "Actual native concurrent window memory/leaks and performance/scroll measurements remain renderer/native/performance.",
+      "staticShellPolicyTests": 0,
+      "wholeContractCandidate": true
+    }
+  ],
+  "manifestSha256": "ba8515a75abaf3e8cb150885b31dea26c20e5fdaab556b7b7f92d05703225324",
+  "methodActualPassedEach": 3,
+  "nativeCredit": false,
+  "newActualVitestPassedEach": 6,
+  "performanceCredit": false,
+  "physicalCredit": false,
+  "policy": "historical-contract-closure-v1",
+  "priorFrozenProofSha256": "3e41a489810ef3d34266eb5eb699127bc7bf84c037caf39bdd725a10663b5623",
+  "priorRawArtifacts": [
+    {
+      "actualPassed": 5815,
+      "crcEntries": 3,
+      "id": 17968343465,
+      "sha256": "06217d28fc6b5516f46c93adace869b15691a12f01952aa4b166e135f9fb3644",
+      "size": 299770
+    },
+    {
+      "actualPassed": 4761,
+      "crcEntries": 2,
+      "id": 17968745350,
+      "sha256": "8aa1637d54f1d5f510738dfbf3b8776bdf62a24cf5b25a1409f475d7b7d73b50",
+      "size": 88738
+    }
+  ],
+  "priorRawRun": 52089505285,
+  "priorRawSource": "d0ae9725ba0f52e87448aaf6f60fdad9a0ff572a",
+  "priorRawTree": "090214a979472d9041f135bff4e88ebe3e944c11",
+  "rendererCredit": false,
+  "reviewedTestTree": "d4b297ec6c61288a28dfe938cfbfd1960cefa5f4",
+  "run": 52458234192,
+  "schemaVersion": 1,
+  "scopeJob": 162280589513,
+  "shellPolicyActualPassedEach": 2,
+  "signedCredit": false,
+  "sourceBranch": "test/e2e-contract-closure-group",
+  "sourceParent": "4f96949d91202bbd7b57c26a2caee21fad082305",
+  "sourceParentTree": "4282a65ae5e4cf75a166e3fc62720219f68278ba",
+  "sourceSha": "a161a26b2377585ebab6b2e42e1f0b5437cce648",
+  "sourceTree": "597ebdbf567dd9ee62e6c85c2cec755d1bb940d9",
+  "testFiles": {
+    "scripts/e2e-compare-renderer-performance.mjs": "2b4410eb6ff765cf65598d928b025904f98c5040bfba0580e4a39099c02bfcd8",
+    "scripts/e2e-compare-renderer-performance.test.mjs": "5b876c655b874e7cbbcd5f72536021cf78b1ed7850f65456f7c3e0ae010ffb1b",
+    "scripts/e2e-contract-shell-policy.test.py": "885d03e867d3400bad40572a0944ba76fb41e6ec688b414f13a924820f2aa31a",
+    "scripts/e2e-contract-updater-policy.test.py": "684b213156f9b52546a432b508d14483e7fa4b4bc6505d5170db045dc972f9dc",
+    "scripts/e2e-performance-metrics.mjs": "e0497fbb6136e5df6295e1881a55a2f1867a9e4332883d0aab7ef535b37fff01",
+    "scripts/e2e-performance-metrics.test.mjs": "55c62bc3e37fd11c373f7fccf87e2a5c5d936440e8079369841ea9a2d5c3f786",
+    "src/test/contract-agent-shared-activity.test.tsx": "3c865dfb9cb86aff58cf4626670d21c0e8c744f232f6c348fdcb2251143841c5",
+    "src/test/contract-native-confirm-accessibility.test.tsx": "4fd44216e818924da0e0a537beebcd236b839007082cd6136c95cd0a4b3cbbdb",
+    "src/test/pr-continuous-files.test.tsx": "499507e0428c43ff1e90eccb27e04e2a7eaa1cad6281dfd4c28ebec136da60a4",
+    "src/test/pr-diff-context-warmup.test.tsx": "3091bb6b0be9a6875859588f11badc6ac3a54c2365cf83ee07fa692a612e4ae2",
+    "src/test/repo-list-reopen-rows.test.tsx": "c1e99f0cfa658121ba43d70f4a2f8d359ed0702797e50f45377e764dfb8ab5a8",
+    "src/test/shell-open-folder.test.tsx": "cbe2023279595100c3d18b1d9940b13b96572fa84e46ec1736f20edc5c95617b"
+  },
+  "updaterPolicyActualPassedEach": 1,
+  "vitestExpected": [
+    {
+      "fullName": "GE-CONTRACT-AG005 two shared activity consumers coalesce reads, clear uncertain activity and retire an old observer",
+      "path": "src/test/contract-agent-shared-activity.test.tsx"
+    },
+    {
+      "fullName": "GE-CONTRACT-NAT008 native-independent dialog names, described reason, keyboard containment and cancel never act",
+      "path": "src/test/contract-native-confirm-accessibility.test.tsx"
+    },
+    {
+      "fullName": "GE-CONTRACT-PERF001 indexes 104 exact files while mounting only the selected body",
+      "path": "src/test/pr-continuous-files.test.tsx"
+    },
+    {
+      "fullName": "MR selected-file context warmup GE-CONTRACT-PERF002 concurrent consumers share one exact read and a same-head foreign checkout remains isolated",
+      "path": "src/test/pr-diff-context-warmup.test.tsx"
+    },
+    {
+      "fullName": "GE-CONTRACT-PERF001 104 synthetic registered repositories keep unique identity and filter the exact last target",
+      "path": "src/test/repo-list-reopen-rows.test.tsx"
+    },
+    {
+      "fullName": "opening a folder from the system GE-CONTRACT-NAT001 does not drain after a delayed listener was retired, and only the successor consumes the exact folder",
+      "path": "src/test/shell-open-folder.test.tsx"
+    }
+  ],
+  "wholeWorkflowConclusion": "success"
+}

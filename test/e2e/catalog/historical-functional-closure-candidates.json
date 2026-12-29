@@ -1,0 +1,32 @@
+{
+  "candidateKeys": [
+    "GE-AG-002/renderer-e2e/linux",
+    "GE-NAT-001/contract/linux",
+    "GE-NAT-002/contract/linux",
+    "GE-NAT-004/contract/linux",
+    "GE-NAT-008/contract/linux",
+    "GE-PERF-001/contract/linux",
+    "GE-PERF-002/contract/linux"
+  ],
+  "candidateOnly": true,
+  "canonicalAdmissionChanged": false,
+  "canonicalCells": 15,
+  "caseAdmitted": false,
+  "contractCandidateCount": 6,
+  "historicalNativeCells": 31,
+  "nativeCredit": false,
+  "performanceCredit": false,
+  "physicalCredit": false,
+  "policy": "historical-functional-closure-seven-v1",
+  "priorHistoricalCells": 173,
+  "proofFiles": {
+    "test/e2e/catalog/historical-ag002-renderer-proof.json": "32f73e0c5222e325742a82643ec213dbc8a92eabc5fdadc009d4e20ca4afe3dd",
+    "test/e2e/catalog/historical-contract-closure-proof.json": "596abc04c418a7bc1bd1630ae28ea1b542ff6204f28f376f7643c4015ccf5a7f"
+  },
+  "prospectiveHistoricalCells": 180,
+  "rendererCandidateCount": 1,
+  "requiredCells": 288,
+  "schemaVersion": 1,
+  "signedCoreCells": 19,
+  "signedCredit": false
+}

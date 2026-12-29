@@ -1,0 +1,184 @@
+{
+  "schemaVersion": 1,
+  "policy": "historical-ag002-renderer-only-v1",
+  "baselineSha": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+  "baselineTree": "bdaa0a50a89c8b4f76e02c0655bef056438c1043",
+  "snapshot": "4f96949d91202bbd7b57c26a2caee21fad082305",
+  "snapshotTree": "4282a65ae5e4cf75a166e3fc62720219f68278ba",
+  "sourceSha": "e1d7e6ced41eea68263689ddc595731d0d135241",
+  "sourceTree": "a2fd695378b0c0258873b02bd544697d5ae74f57",
+  "run": 52446456577,
+  "attempt": 1,
+  "scopeJob": 162241761887,
+  "job": 162241933825,
+  "artifact": 18112124087,
+  "wholeWorkflowConclusion": "failure",
+  "failureReason": "other suite config-handoff incomplete; exact agent-remaining suite complete 4/4, no global success claim",
+  "sourcePins": {
+    "test/apple-repo-browser/agent-remaining-semantic-check.mjs": "0c1e88b0600e9e4c9d221abcff4b8af447f0fe9326cf3df04cd84e4bbbf516f0",
+    "test/apple-repo-browser/agent-remaining-semantic.tsx": "6dd5daf5244366a01ab5e9677b5c5a310e29770c8c07e7f2c522f2e32b195b1e",
+    "test/apple-repo-browser/agent-remaining-semantic.html": "f196fc28bf7acbd7e2ed9a9fe185666f6e9bcc3fbb2fc67dc0575206c9fd6f81",
+    "test/apple-repo-browser/fixture-data.ts": "0e91044f6661a8ea5b22fabec5103d912263e4bf70b99d6089d952a56e7a9171",
+    "scripts/e2e-frozen-cr-focused.py": "319333c1f3aeb2a5f22d8b9db404b87b7f5499c32e42cda291756e0a7001f478",
+    "scripts/e2e-frozen-cr-focused.mjs": "7abc61c794cc701c83edc0f4d32692b49e8574eaeb360afb5e74c91c6b83daa8",
+    "test/e2e/catalog/frozen-cr-focused.json": "9aebf7ff7ace6b4a07d0ff23accecdcd8762cb86b2ec214bfee55cd1e526ada1",
+    ".github/workflows/e2e-regression.yml": "c45bde52d7e349aa05be91e4805804a95c74e5afd07b5bd2775b6e136b3cc9d4",
+    "src/features/agent-progress/activity.ts": "b49a6d20a547c8ca8ca07fd7950af5961319d8e3036287b95b845e4dd18c4924",
+    "src/features/agent-progress/ActivityIndicators.tsx": "8083a379248bf23f2a5c86ba0814eb9856cc01c75ea6cbb53cd3d57d833c3400",
+    "src/features/repository/ChangesPanel.tsx": "a2fc50edbdc4b05957df13417407b5463c42dd07623bba82f94f50b01b0319b4",
+    "src/features/agent-progress/use-follow-latest.ts": "0c12f8acc0afa3d34272f41ec01c771389d402c094de80020094ab6f1ff00820",
+    "src/lib/transport/index.ts": "25d300a68199398e8c0a42eba32a7d46247ed2fe3af2ef889a9a16a24d51c22a"
+  },
+  "exactProductGraphTestOnlyDelta": [
+    "src/test/agent-cost-contract.test.ts",
+    "src/test/agent-file-progress.test.tsx",
+    "src/test/agent-session-target-semantic.test.ts",
+    "src/test/agent-tray-semantic.test.tsx",
+    "src/test/ai-review-finding-semantic.test.tsx",
+    "src/test/diff-text-search.test.tsx",
+    "src/test/e2e-git-mutation-contract.test.tsx",
+    "src/test/findings-provider-provenance.test.tsx",
+    "src/test/git-local-transaction-wire.test.ts",
+    "src/test/markdown-comparison.test.tsx",
+    "src/test/mr-chat.test.tsx",
+    "src/test/pr-review-panel-post.test.tsx",
+    "src/test/repo-list-worktrees.test.tsx",
+    "src/test/repo-window-lifecycle.test.tsx",
+    "src/test/repository-folder-grid.test.ts",
+    "src/test/stashes-dialog-controls.test.tsx",
+    "src/test/tools-source-read-contract.test.tsx",
+    "src/test/view-preferences.test.tsx"
+  ],
+  "actualArtifact": {
+    "artifact": 18112124087,
+    "run": 52446456577,
+    "source": "e1d7e6ced41eea68263689ddc595731d0d135241",
+    "tree": "a2fd695378b0c0258873b02bd544697d5ae74f57",
+    "sourceKind": "frozen",
+    "archiveSHA256": "b290ff2cdfaf29fd7e0ff29f543b3e14213c1632e9434b4da7a51dcc27d51e54",
+    "fileCount": 15,
+    "markersBySuite": {
+      "agent-remaining-semantic": [
+        {
+          "id": "GE-AG-002",
+          "check": "actual-changes-checkout-duplicate-late-disconnect-recovery-original-session",
+          "variant": "synthetic-IPC-real-Chromium"
+        },
+        {
+          "id": "GE-AG-003",
+          "check": "actual-existing-session-composer-failure-explicit-retry-no-duplicate-or-new-thread",
+          "variant": "synthetic-IPC-real-Chromium"
+        },
+        {
+          "id": "GE-NAT-008",
+          "check": "actual-agent-session-accessible-labels-and-keyboard-reply-partial",
+          "variant": "synthetic-IPC-real-Chromium"
+        },
+        {
+          "id": "GE-AG-004",
+          "check": "actual-original-session-reported-cost-once-unknown-uninvented",
+          "variant": "synthetic-IPC-real-Chromium"
+        }
+      ],
+      "agent-hooks-tray-semantic": [
+        {
+          "id": "GE-AG-001",
+          "check": "codex-preview-cancel-no-write-claude-confirm-only",
+          "variant": "synthetic-IPC-real-Chromium"
+        },
+        {
+          "id": "GE-AG-001",
+          "check": "installed-vs-actual-edit-exact-original-session-checkout",
+          "variant": "synthetic-IPC-real-Chromium"
+        },
+        {
+          "id": "GE-AG-005",
+          "check": "tray-repositories-latest-generation-time-range-same-named-worktrees",
+          "variant": "synthetic-IPC-real-Chromium"
+        },
+        {
+          "id": "GE-AG-005",
+          "check": "two-consumers-single-edit-wave-notification-exact-tray-route",
+          "variant": "synthetic-IPC-real-Chromium"
+        }
+      ],
+      "ai-context-semantic": [
+        {
+          "id": "GE-AI-003",
+          "check": "actual-finding-severity-side-line-private-evidence",
+          "variant": "synthetic-IPC-real-Chromium"
+        },
+        {
+          "id": "GE-AI-003",
+          "check": "actual-private-recheck-exact-revision-original-preserved-stale-blocked",
+          "variant": "synthetic-IPC-real-Chromium"
+        },
+        {
+          "id": "GE-AI-003",
+          "check": "actual-open-selected-immutable-historical-review-result",
+          "variant": "synthetic-IPC-real-Chromium"
+        },
+        {
+          "id": "GE-AI-005",
+          "check": "actual-current-checkout-skill-exact-renamed-old-side-and-foreign-stale-refusal",
+          "variant": "synthetic-IPC-real-Chromium"
+        },
+        {
+          "id": "GE-AI-005",
+          "check": "actual-production-diff-context-pending-read-deduplicated-late-old-discarded",
+          "variant": "synthetic-IPC-real-Chromium"
+        }
+      ],
+      "modal": [
+        {
+          "id": "GE-NAT-008",
+          "check": "actual-confirmation-ax-names-tab-containment-escape-cancel",
+          "variant": "chromium-ax-keyboard-only"
+        }
+      ],
+      "config-handoff": [],
+      "performance-renderer": [
+        {
+          "id": "GE-PERF-001",
+          "check": "actual-104-file-renderer-bounded-mount-scroll-and-unpaired-samples-partial",
+          "variant": "synthetic-IPC-real-Chromium"
+        }
+      ],
+      "performance-concurrent": [
+        {
+          "id": "GE-PERF-002",
+          "check": "four-real-chromium-windows-overlapping-repo-mr-agent-pending-real-diff-scroll",
+          "variant": "synthetic-IPC-real-Chromium",
+          "caseAdmitted": false
+        }
+      ]
+    },
+    "completedSuites": [
+      "agent-remaining-semantic",
+      "agent-hooks-tray-semantic",
+      "ai-context-semantic",
+      "modal",
+      "performance-renderer",
+      "performance-concurrent"
+    ]
+  },
+  "rendererSemanticEvidence": {
+    "sameRepoSameBranch": "agent fixture A/B checkout share root and held session branch same-branch; git_repo_identity returns same root; both git_status delegate identical branch feat/nav",
+    "duplicateAndAttribution": "initial array foreign,second,first,first,invalid; visible A session roster exactly 22222222 then11111111; resolve.ts once, B and malformed invisible",
+    "outOfOrder": "real A read held, actual B checkout read and exact original B session route; old A completion released after B chosen; stale.ts absent",
+    "lossDisconnectResync": "phase2 throws failed read, actual rendered strip/actions disappear; phase3 returns fresh A Codex+Claude overlapping observation, repeated fresh and foreign; fresh A file and single original A session only, stale and prior file removed",
+    "openOriginal": "actual native session IDs in two exact renderer IPC calls B33333333 and fresh A44444444; no actual provider or process claim",
+    "boundary": "Renderer polling snapshots only; does not prove provider event order or transport durability, actual Git Worktree, native CLI launch or hardware; prior Contract evidence separately covers backend."
+  },
+  "candidateKeys": [
+    "GE-AG-002/renderer-e2e/linux"
+  ],
+  "candidateCount": 1,
+  "candidateOnly": true,
+  "caseAdmitted": false,
+  "canonicalAdmissionChanged": false,
+  "contractCredit": false,
+  "nativeCredit": false,
+  "signedCredit": false,
+  "physicalCredit": false
+}

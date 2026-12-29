@@ -53,7 +53,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
-      run_dmg: ${{ ((steps.post367_dmg.outcome == 'success' && steps.post367_dmg.outputs.exact_retained == 'true') || (steps.post369_dmg.outcome == 'success' && steps.post369_dmg.outputs.exact_retained == 'true') || (steps.post370_dmg.outcome == 'success' && steps.post370_dmg.outputs.exact_retained == 'true')) && 'false' || steps.scope.outputs.run_dmg }}
+      run_dmg: ${{ ((steps.post367_dmg.outcome == 'success' && steps.post367_dmg.outputs.exact_retained == 'true') || (steps.post369_dmg.outcome == 'success' && steps.post369_dmg.outputs.exact_retained == 'true') || (steps.post370_dmg.outcome == 'success' && steps.post370_dmg.outputs.exact_retained == 'true') || (steps.post371_dmg.outcome == 'success' && steps.post371_dmg.outputs.exact_retained == 'true')) && 'false' || steps.scope.outputs.run_dmg }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -123,6 +123,25 @@ jobs:
         with:
           name: e2e-post370-dmg-retained-${{ github.run_id }}-attempt-${{ github.run_attempt }}
           path: ${{ runner.temp }}/ge-post370-dmg-retained.json
+          if-no-files-found: error
+          retention-days: 14
+      - name: Authenticate exact retained #371 predecessor (dmg)
+        id: post371_dmg
+        if: github.event_name == 'pull_request' && github.head_ref == 'test/e2e-historical-contract-renderer-closure'
+        continue-on-error: true
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GE_E2E_PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          echo 'eafee6b3c148fa946de1a5f64eb48e2085bbbb824708fc16cac17a86fc44b766  scripts/e2e-post371-evidence-scope.py' | sha256sum -c
+          python3 -B scripts/e2e-post371-fixture-predecessor.test.py
+          python3 -B scripts/e2e-post371-retained-dmg.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: steps.post371_dmg.outcome == 'success' && steps.post371_dmg.outputs.exact_retained == 'true'
+        with:
+          name: e2e-post371-dmg-retained-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ge-post371-dmg-retained.json
           if-no-files-found: error
           retention-days: 14
   offline-preview-updater:
