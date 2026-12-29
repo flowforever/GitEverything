@@ -33,11 +33,15 @@ class Tests(unittest.TestCase):
     def test_exact_inert_scope_and_baseline_before_input(self):
         root=ROOT.parent
         git=lambda *args:subprocess.check_output(["git","-C",str(root),*args],text=True).strip()
-        self.assertEqual(git("rev-parse","HEAD^^"),"95edcb7bc5f69e87f2b2d4ac5c6bdf0460b1e875")
-        self.assertEqual(git("rev-parse","HEAD^^{tree}"),"098a8fe16582f41fdc378f6616d639aa84b269fc")
-        self.assertEqual(set(git("diff","--name-only","HEAD^^","HEAD^").splitlines()),{"scripts/e2e-packaged-windows-ui.ps1","scripts/e2e-signed-windows-index-commit.ps1","scripts/e2e-signed-windows-index-commit.py","scripts/e2e-signed-windows-index-commit.test.py"})
-        self.assertEqual(git("rev-parse","HEAD^^:.github/workflows/e2e-regression.yml"),git("rev-parse","HEAD^:.github/workflows/e2e-regression.yml"))
-        self.assertEqual(git("rev-parse","HEAD^^:scripts/e2e-packaged-pilot-dispatch.py"),git("rev-parse","HEAD^:scripts/e2e-packaged-pilot-dispatch.py"))
+        activation=git("rev-parse","HEAD^")
+        self.assertEqual(activation,"55c30015a0d760fee3d1ea7f694fc9c3a94a1ddb")
+        inert=git("rev-parse",activation+"^");base=git("rev-parse",inert+"^")
+        self.assertEqual(base,"95edcb7bc5f69e87f2b2d4ac5c6bdf0460b1e875")
+        self.assertEqual(git("rev-parse",inert+"^{tree}"),"098a8fe16582f41fdc378f6616d639aa84b269fc")
+        self.assertEqual(set(git("diff","--name-only",base,inert).splitlines()),{"scripts/e2e-packaged-windows-ui.ps1","scripts/e2e-signed-windows-index-commit.ps1","scripts/e2e-signed-windows-index-commit.py","scripts/e2e-signed-windows-index-commit.test.py"})
+        self.assertEqual(set(git("diff","--name-only",activation,"HEAD").splitlines()),{"scripts/e2e-signed-windows-index-commit-scope.py","scripts/e2e-signed-windows-index-commit.test.py"})
+        for f in (".github/workflows/e2e-regression.yml","scripts/e2e-packaged-pilot-dispatch.py","scripts/e2e-packaged-windows-ui.ps1"):
+            self.assertEqual(git("rev-parse","HEAD:"+f),git("rev-parse",activation+":"+f))
         source=(ROOT/"e2e-signed-windows-index-commit.ps1").read_text()
         self.assertLess(source.index("$baseline=Index-Oracle baseline"),source.index("$runtime=Restart-Launch 'first'"))
         _,_,rows=self.fixture()
@@ -117,6 +121,35 @@ class Tests(unittest.TestCase):
             with self.assertRaises(ValueError):scope.regular(root,"file")
             link.unlink();p.unlink();link.write_bytes(b"x");p.symlink_to(link)
             with self.assertRaises(ValueError):scope.regular(root,"file")
+    def test_native_handle_protocol_positive_and_negative_without_windows_api_execution(self):
+        spec=importlib.util.spec_from_file_location("scope",ROOT/"e2e-signed-windows-index-commit-scope.py");scope=importlib.util.module_from_spec(spec);spec.loader.exec_module(scope)
+        path="D:/fixture/reviewed.txt"
+        row={"type":1,"attributes":32,"volumeSerial":9,"fileIndex":44,"fileIdVolume":123,"fileId":"01"*16,"size":4,"links":1,"creation":11,"lastWrite":22,"changeTime":33,"finalPath":chr(92)*2+"?"+chr(92)+path}
+        class MockNative:
+            def __init__(self,snapshots,data=b"data"):self.rows=iter(snapshots);self.data=data;self.calls=[]
+            def open(self,p):self.calls.append(("open",p));return len(self.calls)
+            def snapshot(self,h):self.calls.append(("snapshot",h));return next(self.rows)
+            def read(self,h,n):self.calls.append(("read",h,n));return self.data
+            def close(self,h):self.calls.append(("close",h))
+        api=MockNative([row]*4)
+        self.assertEqual(scope.windows_regular_bytes(path,api),b"data")
+        self.assertEqual([x[0] for x in api.calls],["open","snapshot","open","snapshot","read","snapshot","snapshot","close","close"])
+        self.assertEqual(api.calls[-1],("close",1))
+        for change in ({"fileIndex":45},{"fileId":"02"*16},{"volumeSerial":10},{"fileIdVolume":124},{"lastWrite":24},{"changeTime":34},{"size":5},{"attributes":0x400},{"attributes":0x10},{"links":2},{"type":2},{"finalPath":"D:/foreign.txt"},{"finalPath":chr(92)*2+"server/share/private.txt"},{"fileId":"0"*32}):
+            for index in (0,1,2,3):
+                # If sample zero changes identity but remains otherwise
+                # valid, the independent sample rejects it before reads.
+                samples=[row.copy() for _ in range(4)];samples[index].update(change)
+                bad=MockNative(samples)
+                with self.subTest(change=change,index=index),self.assertRaises(ValueError):scope.windows_regular_bytes(path,bad)
+                self.assertEqual(bad.calls[-1],("close",1))
+        with self.assertRaisesRegex(ValueError,"byte count"):scope.windows_regular_bytes(path,MockNative([row]*4,b"different"))
+        # Native smoke only on Windows, using an actual disposable file; no
+        # signed app or provider launch. The Linux run is mock-protocol only.
+        if __import__("os").name=="nt":
+            with tempfile.TemporaryDirectory() as t:
+                f=pathlib.Path(t).resolve()/"exact.txt";f.write_bytes(b"data")
+                self.assertEqual(scope.regular(f.parent,f.name),b"data")
     def test_native_scenario_has_no_git_writes_or_fuzzy_route(self):
         s=(ROOT/"e2e-signed-windows-index-commit.ps1").read_text()
         self.assertIn("Run-IndexScenario",s);self.assertIn("Restart-Launch 'first'",s);self.assertIn("Restart-NormalClose $runtime 'first'",s)
