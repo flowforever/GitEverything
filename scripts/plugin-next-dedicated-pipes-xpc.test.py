@@ -24,41 +24,18 @@ class Test(unittest.TestCase):
  def test_previous_raw_negative(self):
   for name,row in plan["priorPi9"]["rows"].items():
    with self.assertRaises(ValueError):scope.verify_prior_raw(b"wrong",row,plan,name)
- def test_macho_header(self):
-  import struct
-  raw=struct.pack("<IIIIIIII",0xfeedfacf,0x01000007,3,2,12,256,0,0)
-  self.assertEqual(runner.macho_header(raw)["cpu"],"x86_64")
-  for bad in (b"",struct.pack("<IIIIIIII",0xfeedfacf,0x0100000c,3,2,12,256,0,0),struct.pack("<IIIIIIII",0xfeedfacf,0x01000007,3,6,12,256,0,0)):
-   with self.assertRaises(ValueError):runner.macho_header(bad)
- def test_seal_bound_and_mutation(self):
-  import tempfile,os,struct
-  from unittest.mock import patch
-  with tempfile.TemporaryDirectory() as tmp,patch.dict(os.environ,{"GITHUB_SHA":"a"*40,"EXPECTED_TREE":"b"*40}):
-   root=pathlib.Path(tmp).resolve();proof=root/"proof";proof.mkdir();exe=root/"gitdesktop_lib-abc123"
-   exe.write_bytes(struct.pack("<IIIIIIII",0xfeedfacf,0x01000007,3,2,12,256,0,0)+b"x"*300);exe.chmod(0o700)
-   (proof/"native-toolchain-discovery.json").write_text(json.dumps({"release":"1.98.0","host":"x86_64-apple-darwin","privateHome":True,"productBuild":False}))
-   host={"fixture":True};seal=runner.seal_image(exe,proof,plan,host);self.assertEqual(runner.verify_seal(proof,plan,host),seal)
-   image=root/"dialog-mac-sealed-image"/"dialog-libtest";image.chmod(0o700);image.write_bytes(b"changed");image.chmod(0o500)
-   with self.assertRaises(ValueError):runner.verify_seal(proof,plan,host)
- def test_windows_seal_bound_and_mutation(self):
-  import tempfile,os,hashlib
-  from unittest.mock import patch
-  with tempfile.TemporaryDirectory() as tmp,patch.dict(os.environ,{"GITHUB_SHA":"a"*40,"EXPECTED_TREE":"b"*40}),patch.object(runner,"host_gate",return_value={"fixture":True}):
-   proof=pathlib.Path(tmp).resolve()/"proof";proof.mkdir();exe=proof/"gitdesktop_lib-abcd.exe";exe.write_bytes(b"test-image-only")
-   (proof/"native-toolchain-discovery.json").write_text(json.dumps(plan["knownWinHost"]))
-   image,digest=runner.seal_fresh_windows(exe,proof,plan);self.assertEqual(digest,hashlib.sha256(exe.read_bytes()).hexdigest())
-   self.assertEqual(runner.verify_seal_directory(image.parent,plan)["sha256"],digest)
-   image.write_bytes(b"tampered")
-   with self.assertRaises(ValueError):runner.verify_seal_directory(image.parent,plan)
  def test_exact_pe_guard(self):
-  p=plan["qualifiedWindowsPE"];image={**p["actualPE"],"symbolsByDescriptor":[]}
+  p=plan["qualifiedImage"];image={**p["actualPE"],"symbolsByDescriptor":[]}
   with self.assertRaises(ValueError):runner.exact_new_pe(image,p)
   with self.assertRaises(ValueError):runner.exact_new_pe({**image,"imports":image["imports"]+["foreign.dll"]},p)
- def test_early_upload_routes(self):
-  w=(D.parent/".github/workflows/e2e-regression.yml").read_text()
-  self.assertLess(w.index("id: image-seal"),w.index("id: mac-image"))
-  self.assertLess(w.index("id: mac-image"),w.index("Execute exact same-host Mac image"))
-  self.assertLess(w.index("id: win-image"),w.index("Execute only exact ordered-PE-qualified Windows image"))
+ def test_archive_negative(self):
+  import tempfile
+  with tempfile.TemporaryDirectory() as tmp:
+   a=pathlib.Path(tmp)/"a";a.write_bytes(b"wrong")
+   with self.assertRaises(ValueError):runner.verify_sealed_archives(a,a,plan["qualifiedImage"])
+ def test_no_compile(self):
+  s=(D/"plugin-next-dedicated-pipes-xpc-run.py").read_text()
+  self.assertNotIn("def cargo_image(",s);self.assertNotIn("def build_env(",s);self.assertIn("exact_new_pe(actual,p)",s)
  def test_event(self):
   ref="refs/heads/"+plan["branch"];h="a"*40
   e={"GITHUB_ACTIONS":"true","RUNNER_ENVIRONMENT":"github-hosted","RUNNER_OS":"Linux","GITHUB_REPOSITORY":"flowforever/GitEverything","GITHUB_REPOSITORY_ID":"1460836179","GITHUB_REPOSITORY_OWNER_ID":"1191872","GITHUB_EVENT_NAME":"workflow_dispatch","GITHUB_REF":ref,"GITHUB_RUN_ATTEMPT":"1","GITHUB_WORKFLOW_REF":"flowforever/GitEverything/"+scope.WORKFLOW+"@"+ref,"GITHUB_SHA":h,"GITHUB_WORKFLOW_SHA":h}

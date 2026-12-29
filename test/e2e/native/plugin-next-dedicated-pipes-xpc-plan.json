@@ -3,7 +3,7 @@
   "applicationPackage": false,
   "base": "1fb346753f52903923f45a580ab6d3483da3b870",
   "baseTree": "76f9cf1e2742d65ae4ab82d2d1026771993a5dfc",
-  "branch": "test/plugin-native-inactive-dialog-native",
+  "branch": "test/plugin-native-inactive-dialog-windows-retained",
   "knownMacHost": {
     "buildVersion": "25G342",
     "cargoSha256": "ae4db7f109aba5a46dbe6ab8371d020856deb8fc987c2ccab0e587efd54b1c5e",
@@ -378,6 +378,8 @@
   "priorPiManagerReexecuted": false,
   "privateSource": "3137d0113052b1e92bea21b918d6d442f9753449",
   "privateTree": "f4c7fc67e0aac6b9c0f7e1f74fc851a059a7da65",
+  "producerControl": "00d0c0ff2c497852a4b191df42c7da49cfdcaa8d",
+  "producerTree": "3c8a9d1725095103f01e5681cdd6007cf7812e30",
   "productBlobs": {
     "src-tauri/src/extensions/broker/worker_activation/executable/enrollment.md": "9b6fc6c1a9818a656680c50a3a604375c6debe75",
     "src-tauri/src/extensions/broker/worker_activation/executable/enrollment.rs": "1e26ee4f21e9e66421ceec0677a4e0d8fc6b2802",
@@ -388,6 +390,100 @@
   "productionAuthority": false,
   "providerLaunch": false,
   "purpose": "inert post-Pi native inactive enrollment dialog affected-only planning; no production authority or execution",
+  "qualifiedImage": {
+    "actualPE": {
+      "comctl32TaskDialogIndirect": true,
+      "delayImportDirectoryPresent": false,
+      "duplicateImports": {
+        "kernel32.dll": 2
+      },
+      "format": "PE32+",
+      "importDescriptors": 25,
+      "imports": [
+        "advapi32.dll",
+        "api-ms-win-core-handle-l1-1-0.dll",
+        "api-ms-win-core-synch-l1-2-0.dll",
+        "api-ms-win-crt-heap-l1-1-0.dll",
+        "api-ms-win-crt-locale-l1-1-0.dll",
+        "api-ms-win-crt-math-l1-1-0.dll",
+        "api-ms-win-crt-runtime-l1-1-0.dll",
+        "api-ms-win-crt-stdio-l1-1-0.dll",
+        "api-ms-win-crt-string-l1-1-0.dll",
+        "bcrypt.dll",
+        "bcryptprimitives.dll",
+        "combase.dll",
+        "comctl32.dll",
+        "dwmapi.dll",
+        "gdi32.dll",
+        "imm32.dll",
+        "kernel32.dll",
+        "ntdll.dll",
+        "ole32.dll",
+        "oleaut32.dll",
+        "shell32.dll",
+        "user32.dll",
+        "userenv.dll",
+        "ws2_32.dll"
+      ],
+      "machine": "AMD64",
+      "resourceDirectoryPresent": false,
+      "subsystem": 3
+    },
+    "actualPECanonicalSha256": "7ad047b5c27347b1cd168b9b42485e4702cf4c96f862a37c1e2fcbb6bb35ebde",
+    "imageArchiveBytes": 34023788,
+    "imageArchiveSha256": "1a3940e42014eb202034f28991bea408e1a1a71b1a851fb78e01b8fd24886fd9",
+    "imageArtifact": 18166393202,
+    "job": 162669159423,
+    "rawArchiveBytes": 44724,
+    "rawArchiveSha256": "6b4c0f9ab159b68a37b143b65b554c276de84af22c8aef5047e93d77e717c992",
+    "rawArtifact": 18167086719,
+    "run": 52572788416,
+    "runnerImageVersion": "20261213.340.1",
+    "scopeJob": 162668992486,
+    "seal": {
+      "applicationPackage": false,
+      "bytes": 115258880,
+      "compiledName": "gitdesktop_lib-01f5bed8aa2d7838.exe",
+      "executedAtSeal": false,
+      "freshCompile": true,
+      "host": {
+        "architecture": "AMD64",
+        "runnerImageVersion": "20261213.340.1",
+        "windowsVersion": "10.0.26100"
+      },
+      "name": "dialog-libtest.exe",
+      "nativeTestsExecutedAtSeal": 0,
+      "previousControl": "1fb346753f52903923f45a580ab6d3483da3b870",
+      "productParent": "284c994eb3ba18fbd7a9ecd66d4b5dd985606452",
+      "productTree": "10b6427ece10e99e444dc5da5f6e5730e2a7ce7b",
+      "productionAuthority": false,
+      "schema": 1,
+      "sha256": "cbe17890e4bbba01ddfdb562b8aaba918457333c6e0dfbd4876ceae7bc5df9f0",
+      "sourceSha": "00d0c0ff2c497852a4b191df42c7da49cfdcaa8d",
+      "sourceTree": "3c8a9d1725095103f01e5681cdd6007cf7812e30",
+      "toolchain": {
+        "cargoCacheKind": "existing-hosted-cache",
+        "cargoSha256": "197c9f582da4994c585b13366abc12e810de2708ce14ddcf0873a8f377f3954e",
+        "cargoVersion": "cargo 1.98.0 (797e8a9bc 2026-08-05)",
+        "host": "x86_64-pc-windows-msvc",
+        "privateHome": true,
+        "productBuild": false,
+        "release": "1.98.0",
+        "rustcSha256": "777119d5feeca3d9fc163dc0e0d8be896cfcb65c45255328cef214d833546c6a"
+      },
+      "workerLaunch": false
+    },
+    "toolchain": {
+      "cargoCacheKind": "existing-hosted-cache",
+      "cargoSha256": "197c9f582da4994c585b13366abc12e810de2708ce14ddcf0873a8f377f3954e",
+      "cargoVersion": "cargo 1.98.0 (797e8a9bc 2026-08-05)",
+      "host": "x86_64-pc-windows-msvc",
+      "privateHome": true,
+      "productBuild": false,
+      "release": "1.98.0",
+      "rustcSha256": "777119d5feeca3d9fc163dc0e0d8be896cfcb65c45255328cef214d833546c6a"
+    }
+  },
   "qualifiedWindowsPE": {
     "actualPE": {
       "comctl32TaskDialogIndirect": true,

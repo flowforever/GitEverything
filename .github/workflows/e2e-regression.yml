@@ -1,6 +1,6 @@
 # Manual isolated candidate only. Never merge this workflow replacement into master.
-name: NON-ADMISSION inactive enrollment confirmation affected native tests
-run-name: NON-ADMISSION inactive enrollment confirmation affected native tests (${{ inputs.profile }})
+name: NON-ADMISSION inactive dialog Windows retained image tests only
+run-name: NON-ADMISSION inactive dialog Windows retained image tests only (${{ inputs.profile }})
 on:
   workflow_dispatch:
     inputs:
@@ -12,7 +12,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: plugin-native-inactive-dialog-native-${{ github.ref }}
+  group: plugin-native-inactive-dialog-windows-retained-${{ github.ref }}
   cancel-in-progress: false
 jobs:
   scope:
@@ -32,17 +32,17 @@ jobs:
           GIT_CONFIG_VALUE_0: 'false'
         with:
           persist-credentials: false
-          fetch-depth: 3
+          fetch-depth: 5
           ref: ${{ github.sha }}
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
-      - name: Exact source, inactive dialog and historical Pi9 proof
+      - name: Exact source, inactive dialog prior and retained image scope
         id: scope
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          python -c 'import hashlib,pathlib,sys; expected,path=sys.argv[1].split(chr(32)*2,1); sys.exit(0 if hashlib.sha256(pathlib.Path(path).read_bytes()).hexdigest()==expected else 1)' 'b553145458357c43ca58da1702ca8cdcaa1dbc9f9a4ac78cacff098419036bcc  scripts/plugin-next-dedicated-pipes-xpc-scope.py'
+          python -c 'import hashlib,pathlib,sys; expected,path=sys.argv[1].split(chr(32)*2,1); sys.exit(0 if hashlib.sha256(pathlib.Path(path).read_bytes()).hexdigest()==expected else 1)' '1e4a9f635ac6c22c0a44ae3342b3f8c138bb625c609f5820df9b6c24961f0efe  scripts/plugin-next-dedicated-pipes-xpc-scope.py'
           python -B scripts/plugin-next-dedicated-pipes-xpc-scope.py scope > "$RUNNER_TEMP/plugin-next-dedicated-pipes-xpc-scope.json"
           python -B scripts/plugin-next-dedicated-pipes-xpc.test.py
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -53,23 +53,20 @@ jobs:
           if-no-files-found: error
   native:
     needs: [scope]
-    name: NON-ADMISSION inactive dialog native (${{ matrix.platform }})
+    name: NON-ADMISSION Windows retained image tests only (${{ matrix.platform }})
     strategy:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-24.04
-            platform: linux
           - os: windows-2025
             platform: windows
-          - os: macos-26-intel
-            platform: macos-intel
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 95
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
     env:
       GITDESKTOP_REFACTOR_PREVIEW: '1'
-      CARGO_PROFILE_DEV_DEBUG: '0'
-      CARGO_INCREMENTAL: '0'
       EXPECTED_SHA: ${{ needs.scope.outputs.source_sha }}
       EXPECTED_TREE: ${{ needs.scope.outputs.source_tree }}
       PLATFORM: ${{ matrix.platform }}
@@ -81,101 +78,37 @@ jobs:
           GIT_CONFIG_VALUE_0: 'false'
         with:
           persist-credentials: false
-          fetch-depth: 3
+          fetch-depth: 5
           ref: ${{ needs.scope.outputs.source_sha }}
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
-      - name: Verify exact candidate source and Rust toolchain
+      - name: Verify exact candidate source, no compile
         id: native-source
         shell: bash
         run: |
           set -euo pipefail
-          python -c 'import hashlib,pathlib,sys; expected,path=sys.argv[1].split(chr(32)*2,1); sys.exit(0 if hashlib.sha256(pathlib.Path(path).read_bytes()).hexdigest()==expected else 1)' 'b553145458357c43ca58da1702ca8cdcaa1dbc9f9a4ac78cacff098419036bcc  scripts/plugin-next-dedicated-pipes-xpc-scope.py'
+          python -c 'import hashlib,pathlib,sys; expected,path=sys.argv[1].split(chr(32)*2,1); sys.exit(0 if hashlib.sha256(pathlib.Path(path).read_bytes()).hexdigest()==expected else 1)' '1e4a9f635ac6c22c0a44ae3342b3f8c138bb625c609f5820df9b6c24961f0efe  scripts/plugin-next-dedicated-pipes-xpc-scope.py'
           python -B scripts/plugin-next-dedicated-pipes-xpc-scope.py consumer > "$RUNNER_TEMP/plugin-next-dedicated-pipes-xpc-scope.json"
-          rustup toolchain install 1.98.0 --profile minimal
-          rustc +1.98.0 -vV > "$RUNNER_TEMP/plugin-next-dedicated-pipes-xpc-rust.txt"
-      - uses: Swatinem/rust-cache@v2
+      - name: Fetch exact authenticated sealed prior image and raw proof once
         env:
-          RUSTUP_TOOLCHAIN: '1.98.0'
-        with:
-          workspaces: './src-tauri -> target'
-          shared-key: plugin-integrated-native-libtest-v1
-          key: ${{ matrix.platform }}
-          cache-targets: true
-          cache-bin: false
-      - name: Linux native Rust link dependencies only
-        if: runner.os == 'Linux'
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: python -B scripts/plugin-next-dedicated-pipes-xpc-run.py fetch "$RUNNER_TEMP/dialog-retained-image-input"
+      - name: Execute only independently approved exact retained image and Windows4 roster
         shell: bash
         run: |
           set -euo pipefail
-          sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 update
-          sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 install -y --no-install-recommends libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev build-essential libssl-dev file libgles2
-      - name: Create isolated inert native test frontend stub
-        shell: bash
-        run: |
-          set -euo pipefail
-          test ! -e dist
-          mkdir dist
-          printf '<!doctype html><title>Inactive dialog native Rust test only</title>\n' > dist/index.html
-      - name: One locked Linux libtest and exact affected four
-        if: runner.os == 'Linux'
-        shell: bash
-        run: python -B scripts/plugin-next-dedicated-pipes-xpc-run.py linux "$PLATFORM" "$RUNNER_TEMP/plugin-next-dedicated-pipes-xpc-proof"
-      - name: One locked Mac or Windows libtest and bounded early seal
-        if: runner.os != 'Linux'
-        id: platform-compile
-        shell: bash
-        run: python -B scripts/plugin-next-dedicated-pipes-xpc-run.py compile "$PLATFORM" "$RUNNER_TEMP/plugin-next-dedicated-pipes-xpc-proof"
-      - name: Verify exact complete sealed image before upload
-        if: runner.os != 'Linux'
-        id: image-seal
-        shell: bash
-        run: python -B scripts/plugin-next-dedicated-pipes-xpc-run.py verify-seal "$PLATFORM" "$RUNNER_TEMP/plugin-next-dedicated-pipes-xpc-proof"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: runner.os == 'macOS'
-        id: mac-image
-        with:
-          name: inactive-dialog-mac-sealed-image-${{ github.run_id }}-attempt-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/dialog-mac-sealed-image/
-          if-no-files-found: error
-          retention-days: 14
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: runner.os == 'Windows'
-        id: win-image
-        with:
-          name: inactive-dialog-windows-sealed-image-${{ github.run_id }}-attempt-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/dialog-win-sealed-image/
-          if-no-files-found: error
-          retention-days: 14
-      - name: Execute exact same-host Mac image after successful seal upload
-        if: runner.os == 'macOS'
-        env:
-          SEALED_ARTIFACT_ID: ${{ steps.mac-image.outputs.artifact-id }}
-          SEALED_ARTIFACT_DIGEST: ${{ steps.mac-image.outputs.artifact-digest }}
-        shell: bash
-        run: python -B scripts/plugin-next-dedicated-pipes-xpc-run.py test "$PLATFORM" "$RUNNER_TEMP/plugin-next-dedicated-pipes-xpc-proof"
-      - name: Execute only exact ordered-PE-qualified Windows image after successful seal upload
-        if: runner.os == 'Windows'
-        env:
-          SEALED_ARTIFACT_ID: ${{ steps.win-image.outputs.artifact-id }}
-          SEALED_ARTIFACT_DIGEST: ${{ steps.win-image.outputs.artifact-digest }}
-        shell: bash
-        run: python -B scripts/plugin-next-dedicated-pipes-xpc-run.py test "$PLATFORM" "$RUNNER_TEMP/plugin-next-dedicated-pipes-xpc-proof"
-      - name: Verify exact source after selected native tests
-        shell: bash
-        run: |
-          set -euo pipefail
+          python -B scripts/plugin-next-dedicated-pipes-xpc-run.py run "$PLATFORM" "$RUNNER_TEMP/plugin-next-dedicated-pipes-xpc-proof" "$RUNNER_TEMP/dialog-retained-image-input"
           python -B scripts/plugin-next-dedicated-pipes-xpc-scope.py consumer > "$RUNNER_TEMP/plugin-next-dedicated-pipes-xpc-scope-after.json"
           cmp "$RUNNER_TEMP/plugin-next-dedicated-pipes-xpc-scope.json" "$RUNNER_TEMP/plugin-next-dedicated-pipes-xpc-scope-after.json"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: always() && steps.native-source.outcome == 'success'
+        if: always()
         with:
-          name: inactive-dialog-native-${{ matrix.platform }}-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          name: inactive-dialog-windows-retained-consumer-raw-${{ github.run_id }}-attempt-${{ github.run_attempt }}
           path: |
             ${{ runner.temp }}/plugin-next-dedicated-pipes-xpc-proof/
             ${{ runner.temp }}/plugin-next-dedicated-pipes-xpc-scope*.json
-            ${{ runner.temp }}/plugin-next-dedicated-pipes-xpc-rust.txt
           if-no-files-found: error
           retention-days: 14
   aggregate:
@@ -191,4 +124,4 @@ jobs:
           set -euo pipefail
           test "$GATE" = success
           test "$NATIVE" = success
-          echo 'Linux4, Windows4, Mac Intel4 exact affected inactive dialog Rust fixtures; prior Pi9 retained, no app/Worker/service launch/provider/production authority or E2E admission.'
+          echo 'Windows4 actual retained-image-only selected tests; no compile, app/Worker/service launch/provider/production authority or E2E admission.'
