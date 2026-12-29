@@ -4,6 +4,7 @@ ROOT=pathlib.Path(__file__).resolve().parent.parent
 def load(name):
     spec=importlib.util.spec_from_file_location(name,ROOT/'scripts'/(name+'.py'));m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m);return m
 a=load('e2e-historical-ledger-audit');m=load('e2e-signed-mr-review-diff-historical')
+snapshot=load("e2e-signed-index-test-snapshot")
 class Tests(unittest.TestCase):
     def test_exact_separate_signed_cell(self):
         p=a.signed_extra_proof(m.KEY[0],ROOT)
@@ -13,7 +14,7 @@ class Tests(unittest.TestCase):
         self.assertTrue(k['visualReadOnlyObservation']);self.assertFalse(k['pureAxClaim']);self.assertFalse(k['wholeFunctionalCaseClaim'])
         self.assertEqual(k['actualPrivateRequests'],81)
     def test_exact_row_and_foreign_rejection(self):
-        d=json.loads((ROOT/a.SIGNED_LEDGER).read_bytes());rows=a.records('signed',d);self.assertEqual(len(rows),19)
+        d=json.loads(snapshot.prior_bytes(ROOT,a));rows=a.records('signed',d);self.assertEqual(len(rows),19)
         c=next(x for x in d['cells'] if x['id']==m.KEY[0]);self.assertEqual(c['verifiedResults'],[a.expected('signed',*m.KEY,ROOT)])
         for alter in (dict(platform='windows'),dict(runAttempt=2),dict(proofSha256='0'*64),dict(testedSourceSha='0'*40),dict(policy='signed-prior-delivery-v1')):
             q=copy.deepcopy(d);next(x for x in q['cells'] if x['id']==m.KEY[0])['verifiedResults'][0].update(alter)

@@ -301,3 +301,17 @@ not a fresh test of current product or production packages.
 ### Historical Linux INT003 integration cohort
 
 The one-cell `GE-INT-003/native/linux` evidence joins the original frozen Tools/Scripts repo task and three actual later Terminal, Research and Automation subchecks using the same immutable instrumented build. It proves the explicit confirmation/scope and bounded observed results, unchanged observed Git state, isolated synthetic local handlers/provider, and exact native cleanup. No claim of an actual external terminal, web/provider/account, report-file export, signed production-package or physical-device validation. This is historical native evidence only.
+
+
+## Mac signed index and commit (post-#378 candidate)
+
+Exact actual signed 0.15.111 Mac native Stage/Unstage/Restage/Commit run
+52546632072, native job 162578104265, immutable raw 18156805687 and
+independent published signed producer 17972436745. Same native owner,
+exact working/index bytes, Git parent/tree/message and clean index,
+normal exit and cleanup; separately replay both signed Mac DMGs.
+This adds only macOS core-git-index-commit signed-core **19→20/27** after
+independent live audit and reviewed merge. The frozen functional ledger
+remains 184/288, canonical 15/288. No broad GE-GIT-001 admission,
+no new app build, no new C/R/native/packaged execution, no physical
+or official current version signed claim.

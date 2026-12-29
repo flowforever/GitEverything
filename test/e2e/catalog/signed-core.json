@@ -281,7 +281,7 @@
         "stage-unstage-exact-index-working-bytes",
         "commit-exact-parent-tree-message-clean-index"
       ],
-      "admissionPolicy": "signed-git-index-commit-linux-windows-historical-v1",
+      "admissionPolicy": "signed-git-index-commit-linux-windows-macos-historical-v1",
       "verifiedResults": [
         {
           "id": "core-git-index-commit",
@@ -312,6 +312,21 @@
           "testedTree": "37c7e83475abf9e9e1324a6e89a16d7c5fceddec",
           "proofFile": "test/e2e/catalog/historical-signed-windows-index-proof.json",
           "proofSha256": "ed478d8f8341fa41ea058ff81a3dbfa1f4a7726647bdffa6fe880979c9c24cc8"
+        },
+        {
+          "id": "core-git-index-commit",
+          "platform": "macos",
+          "conclusion": "passed",
+          "scope": "signed-production-critical-delivery",
+          "baselineSha": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+          "baselineTree": "bdaa0a50a89c8b4f76e02c0655bef056438c1043",
+          "policy": "signed-git-index-commit-macos-historical-v1",
+          "runId": 52546632072,
+          "runAttempt": 1,
+          "testedSourceSha": "f9efdce5bd0d233afee8e83d38e88a782927c955",
+          "testedTree": "06c9ea87f891f34c71b9bea6f706ffa0d121452f",
+          "proofFile": "test/e2e/catalog/historical-signed-macos-index-proof.json",
+          "proofSha256": "b0cb3890aa4c8c5ae2f2f65c3fb33d9124af60a3cde65bf80a4038682fb47f27"
         }
       ]
     },

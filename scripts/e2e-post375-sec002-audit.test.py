@@ -2,6 +2,10 @@ import copy,importlib.util,json,pathlib,subprocess,unittest
 from unittest.mock import patch
 ROOT=pathlib.Path(__file__).resolve().parent.parent
 s=importlib.util.spec_from_file_location('combined',ROOT/'scripts/e2e-post375-sec002-audit.py');m=importlib.util.module_from_spec(s);s.loader.exec_module(m)
+def load_signed_fixture(name):
+ spec=importlib.util.spec_from_file_location(name,ROOT/'scripts'/(name+'.py'));v=importlib.util.module_from_spec(spec);spec.loader.exec_module(v);return v
+snapshot=load_signed_fixture('e2e-signed-index-test-snapshot')
+signed_audit=load_signed_fixture('e2e-historical-ledger-audit')
 class Tests(unittest.TestCase):
  def test_exact_disjoint_historical_one_cell_requires_merge(self):
   p=m.sec.proof(ROOT)
@@ -14,8 +18,9 @@ class Tests(unittest.TestCase):
   if later:
    i=importlib.util.spec_from_file_location("int003",ROOT/"scripts/e2e-historical-native-int003-linux-audit.py");x=importlib.util.module_from_spec(i);i.loader.exec_module(x)
    self.assertEqual(later,[x.expected(ROOT,"GE-INT-003","linux")])
+  signedpath=ROOT/snapshot.FILE;signedprior=snapshot.prior_bytes(ROOT,signed_audit)
   read=pathlib.Path.read_bytes
-  with patch.object(pathlib.Path,"read_bytes",lambda self:prior if self==path else read(self)):
+  with patch.object(pathlib.Path,"read_bytes",lambda self:prior if self==path else signedprior if self==signedpath else read(self)):
    r=m.combined(ROOT,p)
   self.assertEqual((r['verifiedHistoricalFunctionalCount'],r['canonicalCount'],r['historicalNativeCount'],r['combinedNativeCount'],r['signedCoreCount']),(183,15,33,36,19))
   self.assertEqual(len(set(r['historicalFunctionalKeys'])),183);self.assertEqual(r['newRows'],[{'key':m.KEY,'level':'native','platform':'linux','policy':m.sec.POLICY,'proofSha256':m.sec.SHA}]);self.assertTrue(r['mergeRequired'])

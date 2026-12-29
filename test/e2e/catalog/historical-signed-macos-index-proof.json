@@ -1,0 +1,38 @@
+{
+  "artifact": {
+    "id": 18156805687,
+    "job": 162578104265,
+    "sha256": "27dc06f22337506f20c3b6f411869308dd415111b196f4a3e2be791866890804",
+    "size": 909961
+  },
+  "attempt": 1,
+  "caseAdmitted": false,
+  "eligible": [
+    {
+      "actualSignatureReplay": true,
+      "coreId": "core-git-index-commit",
+      "criteria": [
+        "stage-unstage-exact-index-working-bytes",
+        "commit-exact-parent-tree-message-clean-index"
+      ],
+      "exactNativeReceipts": true,
+      "nativeReceiptSha256": "dbe4cfa5179a5d64aec0c5235317d316abca60f5fec038193e0388c0f8b118bc",
+      "normalExitCleanGit": true,
+      "platform": "macos"
+    }
+  ],
+  "functionalCoverageSeparate": true,
+  "policy": "signed-git-index-commit-macos-historical-v1",
+  "producer": {
+    "id": 17972436745,
+    "job": 161099105469,
+    "run": 52100149088,
+    "sha256": "336daf16c14e0f3cec5f277c7e7d7baa29e8d472e6bc1b420918e542ded2ac97",
+    "size": 109381455
+  },
+  "run": 52546632072,
+  "scope": "exact signed Mac core-git-index-commit candidate only",
+  "signedCoreDenominator": 27,
+  "source": "f9efdce5bd0d233afee8e83d38e88a782927c955",
+  "tree": "06c9ea87f891f34c71b9bea6f706ffa0d121452f"
+}

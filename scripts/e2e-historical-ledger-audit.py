@@ -60,6 +60,8 @@ SIGNED_WINDOWS_KEY=('core-git-index-commit','windows')
 SIGNED_WINDOWS_FILE='test/e2e/catalog/historical-signed-windows-index-proof.json'
 SIGNED_WINDOWS_SHA='ed478d8f8341fa41ea058ff81a3dbfa1f4a7726647bdffa6fe880979c9c24cc8'
 signed_windows=load_signed('windows-index')
+signed_mac_index=load_signed('macos-index')
+SIGNED_MAC_INDEX_KEY=signed_mac_index.KEY
 def signed_windows_proof(root):
     b=(root/SIGNED_WINDOWS_FILE).read_bytes();req(hashlib.sha256(b).hexdigest()==SIGNED_WINDOWS_SHA,'exact Windows index proof bytes changed')
     a=h.parse(b);req((a['policy'],a['run'],a['attempt'],a['source'],a['tree'],a['caseAdmitted'])==(signed_windows.POLICY,signed_windows.RUN,1,signed_windows.HEAD,signed_windows.TREE,False),'Windows index proof scope')
@@ -168,6 +170,7 @@ def expected(kind,c,platform,root=ROOT):
     if kind=='signed' and (c,platform)==SIGNED_WIN_SYNC_KEY:
         a=signed_win_sync_proof(root)
         return {'id':c,'platform':platform,'conclusion':'passed','scope':'signed-production-critical-delivery','baselineSha':h.B,'baselineTree':h.BT,'policy':a['policy'],'runId':a['run'],'runAttempt':1,'testedSourceSha':a['source'],'testedTree':a['tree'],'proofFile':SIGNED_WIN_SYNC_FILE,'proofSha256':SIGNED_WIN_SYNC_SHA}
+    if kind=='signed' and (c,platform)==SIGNED_MAC_INDEX_KEY:return signed_mac_index.expected(root,c,platform)
     if kind=='signed' and (c,platform)==SIGNED_WINDOWS_KEY:
         a=signed_windows_proof(root)
         return {'id':c,'platform':platform,'conclusion':'passed','scope':'signed-production-critical-delivery','baselineSha':h.B,'baselineTree':h.BT,'policy':a['policy'],'runId':a['run'],'runAttempt':1,'testedSourceSha':a['source'],'testedTree':a['tree'],'proofFile':SIGNED_WINDOWS_FILE,'proofSha256':SIGNED_WINDOWS_SHA}
@@ -198,6 +201,8 @@ def signed_policy(c,rows,root=ROOT):
         req(len(rows)==2 and {r['platform'] for r in rows}=={'linux','macos'} and policies=={signed_restart.POLICY,signed_mac_restart.POLICY},'unreviewed Mac restart mixed policy');return signed_mac_restart.MIXED
     if c==SIGNED_WIN_SYNC_KEY[0]:
         req(len(rows)==2 and {r['platform'] for r in rows}=={'linux','windows'} and policies=={'signed-git-local-sync-linux-historical-v1',signed_win_sync.POLICY},'unreviewed Windows Sync mixed policy');return signed_win_sync.MIXED
+    if c==SIGNED_MAC_INDEX_KEY[0] and len(rows)==3:
+        req({r['platform'] for r in rows}=={'linux','windows','macos'} and policies=={'signed-git-index-commit-linux-historical-v1',signed_windows.POLICY,signed_mac_index.POLICY},'unreviewed exact signed index triple policy');return signed_mac_index.MIXED
     if c==SIGNED_WINDOWS_KEY[0]:
         req(len(rows)==2 and {r['platform'] for r in rows}=={'linux','windows'} and policies=={'signed-git-index-commit-linux-historical-v1',signed_windows.POLICY},'unreviewed Windows index mixed policy')
         return signed_windows.MIXED
@@ -327,6 +332,14 @@ def guard_int003_unchanged(old,current,changed):
     after={k:v for k,v in current.items() if k in int003.KEYS}
     relevant={int003.FILE,'scripts/e2e-historical-native-int003-linux-audit.py','scripts/e2e-historical-native-int003-linux-audit.test.py'}
     req(before==after and not (after and relevant&changed),'INT003 proof changes require separately reviewed exact cohort route')
+def require_mac_index_append(root,old_s,new_s):
+    old=records('signed',old_s,root);new=records('signed',new_s,root)
+    req(len(old)==19 and len(new)==20 and set(new)-set(old)=={SIGNED_MAC_INDEX_KEY} and all(new[k]==v for k,v in old.items()),'wrong exact signed-only Mac index append')
+    expected_doc=json.loads(json.dumps(old_s));cell=next(c for c in expected_doc['cells'] if c['id']==SIGNED_MAC_INDEX_KEY[0])
+    cell['admissionPolicy']=signed_mac_index.MIXED;cell['verifiedResults'].append(signed_mac_index.expected(root,*SIGNED_MAC_INDEX_KEY))
+    req(expected_doc==new_s,'old signed ledger scope or ordered rows changed')
+    return True
+
 def audit(root,base,*,native=h.native_audit,signed=h.signed_audit,desktop_native=desktop.audit,signed_extra=None,supplemental_native=supp.live,native_ai=None,git_wt_native=v3.audit,signed_mac_runner=signed_mac.audit,native_two=None,diagnostics_runner=diagnostics.audit,signed_restart_runner=signed_restart.audit):
     req(re.fullmatch('[a-f0-9]{40}',base),'bad admission PR base')
     subprocess.run(['git','-C',str(root),'merge-base','--is-ancestor',h.B,base],check=True)
@@ -341,6 +354,17 @@ def audit(root,base,*,native=h.native_audit,signed=h.signed_audit,desktop_native
         if (actual_base,actual_head,actual_paths)==(base,head,changed):
             exact_new_context=bool(same and tied)
             exact_supp=scope_guard.supplemental_skip(root,changed,base,tree,same,tied,scope_guard.supplemental_product_equal(root,base,head),'pull_request')
+    if base=='c93e12e7f69605f8c0b6f54a551969469971a1ce' and os.environ.get('GITHUB_HEAD_REF')=='test/e2e-historical-signed-macos-index':
+        spec=importlib.util.spec_from_file_location('post378_signed_scope',HERE/'e2e-post378-signed-evidence-scope.py')
+        signed_scope=importlib.util.module_from_spec(spec);spec.loader.exec_module(signed_scope)
+        req(exact_new_context and signed_scope.classify(root,os.environ),'exact post378 signed-only evidence audit route required')
+        old_n=read_base(root,base,NATIVE_LEDGER);new_n=h.parse((root/NATIVE_LEDGER).read_bytes())
+        req(old_n==new_n and len(records('native',new_n,root))==34,'native ledger changed')
+        old_s=read_base(root,base,SIGNED_LEDGER);new_s=h.parse((root/SIGNED_LEDGER).read_bytes())
+        require_mac_index_append(root,old_s,new_s)
+        actual=signed_mac_index.audit(root,root/PRIOR)
+        req(actual==signed_mac_index.proof(root) and actual['caseAdmitted'] is False,'independent Mac index replay differs')
+        return {'native':{'newOrChangedAuditPerformed':False,'newRows':0,'verifiedLedgerRows':34},'signed':{'newOrChangedAuditPerformed':True,'newRows':1,'verifiedLedgerRows':20}}
     if base=='5cb85acaaee1ef2204e9c26391fd0bbc492223a4' and os.environ.get('GITHUB_HEAD_REF')=='test/e2e-historical-signed-mr-native-cohort':
         spec=importlib.util.spec_from_file_location('post370_scope',HERE/'e2e-post370-evidence-scope.py')
         scope=importlib.util.module_from_spec(spec);spec.loader.exec_module(scope)
@@ -408,6 +432,9 @@ def audit(root,base,*,native=h.native_audit,signed=h.signed_audit,desktop_native
         actual=signed_windows.audit(root,root/PRIOR);req(actual==signed_windows_proof(root) and actual['caseAdmitted'] is False,'independent Windows signed proof differs')
         actual=signed_agent.audit(root,root/PRIOR);req(actual==signed_agent.proof(root) and actual['caseAdmitted'] is False,'independent Agent signed proof differs')
         return {'native':{'newOrChangedAuditPerformed':False,'newRows':0,'verifiedLedgerRows':28},'signed':{'newOrChangedAuditPerformed':True,'newRows':2,'verifiedLedgerRows':15}}
+    old_mac=read_base(root,base,SIGNED_LEDGER);new_mac=h.parse((root/SIGNED_LEDGER).read_bytes())
+    old_rows=records('signed',old_mac,root) if old_mac is not None else {};new_rows=records('signed',new_mac,root)
+    req(old_rows.get(SIGNED_MAC_INDEX_KEY)==new_rows.get(SIGNED_MAC_INDEX_KEY) and not ({signed_mac_index.FILE,'scripts/e2e-signed-macos-index-historical.py','scripts/e2e-signed-macos-index-historical.test.py'}&changed),'Mac index changes require exact separately reviewed signed audit route')
     next_exact=exact_supp and base==scope_guard.NEXT_SUPPLEMENTAL_BASE
     v3_exact=exact_supp and base==scope_guard.GIT_DIFF_BASE
     batch_exact=exact_supp and base==scope_guard.FROZEN_BATCH_BASE
