@@ -1,5 +1,5 @@
 # Current source-only retained Native test branch. Never merge this control.
-name: NON-ADMISSION current retained Linux APP006 APP008 forward
+name: NON-ADMISSION current retained Linux Repo-dock and APP008 failed-only
 on:
   workflow_dispatch:
     inputs:
@@ -11,11 +11,11 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: exact-current-native-forward-${{ github.ref }}
+  group: exact-current-native-forward-failed-only-${{ github.ref }}
   cancel-in-progress: false
 jobs:
   scope:
-    if: github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/test/e2e-current-app006-app008-retained' && github.run_attempt == 1 && inputs.profile == 'refactor-baseline'
+    if: github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/test/e2e-current-app006-app008-retained-failed-only' && github.run_attempt == 1 && inputs.profile == 'refactor-baseline'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:
@@ -24,12 +24,12 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-          fetch-depth: 2
+          fetch-depth: 3
       - name: Authenticate exact current and producer source trees
         run: |
           set -euo pipefail
           git fetch --no-tags --depth=1 https://github.com/flowforever/GitEverything.git 7c922ba709c081aa9055f7b5057a32da1fec1f6c 8856ae5f375749a76775d15ea72058feaffacd13
-          echo 'c39688c5f63abdabd7834d0efce7740ab418f80b42d9d2b59b5fe5375b0e5d05  scripts/e2e-current-native-forward-source.py' | sha256sum -c
+          echo '9c6ef777eb21666342349f15285a2f72cb554c9d0e6d7c2cb55a234773b1afb2  scripts/e2e-current-native-forward-source.py' | sha256sum -c
           python3 -B scripts/e2e-current-native-forward-source.py
       - uses: pnpm/action-setup@v6.1.1
       - uses: actions/setup-node@v7.1.0
@@ -42,8 +42,8 @@ jobs:
         run: |
           python3 -B scripts/current-native-retained-stage.test.py
           python3 -B scripts/current-native-forward-namespace.test.py
-          python3 -B scripts/e2e-native-forge-provision.test.py
-          node --test scripts/journey-oracle.test.mjs scripts/app008-native-driver.test.mjs scripts/e2e-native-forge-mr-detach.test.mjs scripts/e2e-native-app-global.test.mjs scripts/e2e-native-mr-chat-journey.test.mjs scripts/e2e-native-click.test.mjs
+          python3 -B scripts/current-native-forward-failed-only.test.py
+          node --test scripts/app008-native-driver.test.mjs scripts/e2e-native-app-global.test.mjs
   native:
     needs: scope
     runs-on: ubuntu-24.04
@@ -55,17 +55,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - row: repo-close
-            scenario: app-window-handoff
-            mode: close
           - row: repo-dock
             scenario: app-window-handoff
-            mode: dock
-          - row: mr-close
-            scenario: forge-gui-mr-detach
-            mode: close
-          - row: mr-dock
-            scenario: forge-gui-mr-detach
             mode: dock
           - row: app008
             scenario: current-app008
@@ -79,13 +70,13 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-          fetch-depth: 2
+          fetch-depth: 3
       - name: Authenticate exact current test source and original producer
         run: |
           set -euo pipefail
           if test "$GE_CURRENT_FORWARD_ROW" = app008; then test -z "$GE_CURRENT_NATIVE_RETURN_MODE"; unset GE_CURRENT_NATIVE_RETURN_MODE; fi
           git fetch --no-tags --depth=1 https://github.com/flowforever/GitEverything.git 7c922ba709c081aa9055f7b5057a32da1fec1f6c 8856ae5f375749a76775d15ea72058feaffacd13
-          echo 'c39688c5f63abdabd7834d0efce7740ab418f80b42d9d2b59b5fe5375b0e5d05  scripts/e2e-current-native-forward-source.py' | sha256sum -c
+          echo '9c6ef777eb21666342349f15285a2f72cb554c9d0e6d7c2cb55a234773b1afb2  scripts/e2e-current-native-forward-source.py' | sha256sum -c
           python3 -B scripts/e2e-current-native-forward-source.py
       - name: Authenticate live original retained archive (read only)
         env:
@@ -105,15 +96,6 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev build-essential libssl-dev file libgles2 webkit2gtk-driver xvfb xauth dbus-x11 xdotool at-spi2-core python3-pyatspi imagemagick openbox xclip x11-utils tesseract-ocr
-      - name: Exact pinned official MR fixture CLI bytes only (never provider or package install)
-        if: matrix.scenario == 'forge-gui-mr-detach'
-        run: |
-          set -euo pipefail
-          umask 077
-          mkdir "$RUNNER_TEMP/ge-forge-cli-archives"
-          curl --disable --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --max-time 180 --max-filesize 14534768 -o "$RUNNER_TEMP/ge-forge-cli-archives/gh_2.94.0_linux_amd64.deb" 'https://github.com/cli/cli/releases/download/v2.94.0/gh_2.94.0_linux_amd64.deb'
-          curl --disable --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --max-time 180 --max-filesize 18089300 -o "$RUNNER_TEMP/ge-forge-cli-archives/glab_1.105.0_linux_amd64.deb" 'https://gitlab.com/api/v4/projects/gitlab-org%2Fcli/packages/generic/glab/1%2E105%2E0/glab_1.105.0_linux_amd64%2Edeb'
-          python3 -B scripts/e2e-native-forge-provision.py
       - name: Current Native exact retained fixture (one new row only)
         run: |
           set -euo pipefail

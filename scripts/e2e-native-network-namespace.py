@@ -19,8 +19,8 @@ import subprocess
 import sys
 
 REPO = "flowforever/GitEverything"
-CURRENT_BRANCH = "refs/heads/test/e2e-current-app006-app008-retained"
-CURRENT_SCENARIOS = {"app-window-handoff", "forge-gui-mr-detach", "current-app008"}
+CURRENT_BRANCH = "refs/heads/test/e2e-current-app006-app008-retained-failed-only"
+CURRENT_SCENARIOS = {"app-window-handoff", "current-app008"}
 DRIVER_SHA = "1a8a17d58e5bfa6652a234ec1e16e0f7f2e7031e6b6285daa589e5c733f743c5"
 
 BASE_PATH = "/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
@@ -150,7 +150,7 @@ def hosted_guard(env,uid,gid):
     scenario=env.get("GE_NATIVE_SCENARIO")
     require(scenario in CURRENT_SCENARIOS,"wrong exact current scenario")
     mode=env.get("GE_CURRENT_NATIVE_RETURN_MODE")
-    require((scenario=="current-app008" and mode is None) or (scenario!="current-app008" and mode in ("close","dock")),
+    require((scenario=="current-app008" and mode is None) or (scenario=="app-window-handoff" and mode=="dock"),
             "wrong exact current return mode")
     fixture=pathlib.Path(env["GE_NATIVE_DIR"])
     driver=owned_path(env["GE_NATIVE_DRIVER"],uid,directory=False,executable=True)

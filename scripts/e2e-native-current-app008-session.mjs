@@ -7,8 +7,8 @@ import {readFileSync,writeFileSync,realpathSync,lstatSync} from "node:fs";
 import {spawnSync} from "node:child_process";
 import {setTimeout as delay} from "node:timers/promises";
 import {fixtureProcesses} from "./e2e-native-profile-restart.mjs";
-import {runCurrentApp008} from "./app008-native-driver.mjs";
-const e=process.env,branch="refs/heads/test/e2e-current-app006-app008-retained";
+import {runCurrentApp008,canonicalOwnedPid} from "./app008-native-driver.mjs";
+const e=process.env,branch="refs/heads/test/e2e-current-app006-app008-retained-failed-only";
 const ELEMENT="element-6066-11e4-a52e-4f735466cecf";
 const must=(v)=>assert.equal(v,true);
 async function main(){
@@ -30,10 +30,10 @@ async function main(){
   const init=await call("POST","/session",{capabilities:{alwaysMatch:{"tauri:options":{application:path.join(root,"launch")}}}});assert.ok(typeof init.sessionId==="string"&&init.sessionId.length>0);session=init.sessionId;
   const api=(m,p,b)=>call(m,"/session/"+session+p,b),dom=(script,args=[])=>api("POST","/execute/sync",{script,args});
   await until(()=>dom("return Boolean(window.__TAURI_INTERNALS__)&&document.readyState==='complete'"),"actual native WebView ready",120000);
-  const processes=fixtureProcesses({root,bin});assert.equal(processes.length,1);const appPid=processes[0].pid,start=processes[0].start;
+  const processes=fixtureProcesses({root,bin});assert.equal(processes.length,1);const pidText=processes[0].pid,appPid=canonicalOwnedPid(pidText),start=processes[0].start;
   const xd=(...args)=>{const r=spawnSync("/usr/bin/xdotool",args,{encoding:"utf8",timeout:10000});assert.equal(r.status,0);return r.stdout.trim();};
   const hwnd=await until(async()=>{const w=xd("getactivewindow");return xd("getwindowpid",w)===String(appPid)&&await dom("return document.hasFocus()")&&w;},"exact app-owned foreground");const handle=await api("GET","/window");
-  const guard=async()=>{const p=fixtureProcesses({root,bin});assert.equal(p.length,1);assert.deepEqual([p[0].pid,p[0].start],[appPid,start]);assert.equal(xd("getactivewindow"),hwnd);assert.equal(xd("getwindowpid",hwnd),String(appPid));assert.equal(await api("GET","/window"),handle);assert.deepEqual(await api("GET","/window/handles"),[handle]);must(await dom("return document.hasFocus()"));};
+  const guard=async()=>{const p=fixtureProcesses({root,bin});assert.equal(p.length,1);assert.deepEqual([p[0].pid,p[0].start],[pidText,start]);assert.equal(canonicalOwnedPid(p[0].pid),appPid);assert.equal(xd("getactivewindow"),hwnd);assert.equal(xd("getwindowpid",hwnd),String(appPid));assert.equal(await api("GET","/window"),handle);assert.deepEqual(await api("GET","/window/handles"),[handle]);must(await dom("return document.hasFocus()"));};
   // Unique visible exact native element; no generic retry/interception fallback.
   // Passive held node recheck prevents selector remount between inspection/click.
   const clickExact=async(using,selector)=>{

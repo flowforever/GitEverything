@@ -2,6 +2,7 @@
   "changedPaths": [
     "scripts/app008-native-driver.mjs",
     "scripts/app008-native-driver.test.mjs",
+    "scripts/current-native-forward-failed-only.test.py",
     "scripts/current-native-forward-namespace.test.py",
     "scripts/current-native-forward/plan.json",
     "scripts/current-native-forward/scope.py",
@@ -52,20 +53,25 @@
     "scripts/e2e-source-identity.mjs",
     "scripts/journey-oracle.mjs",
     "scripts/journey-oracle.test.mjs",
+    "test/e2e/current-native-forward-dpkg-roster.txt",
     "test/e2e/forge/cli-pins.json"
   ],
   "files": {
     "scripts/app008-native-driver.mjs": {
       "mode": "100644",
-      "sha256": "148052086cbcf2cb3a85d971e1e0ad3698e71efe7ac8475280f11c3596007ae0"
+      "sha256": "e8d2a7728ffc5ff011356bfa6112749e2c2a29e5ddc95cd8fb5e4e70c4bda22a"
     },
     "scripts/app008-native-driver.test.mjs": {
       "mode": "100644",
-      "sha256": "1f3d7c40351f368095def23288a130070e3174390f4cf25e9715cd8ab0c142c6"
+      "sha256": "70b8bd81db5528b8178ca1faa0a3e8aec80e16f8be6a8dfd5ed8b35b53c73cad"
+    },
+    "scripts/current-native-forward-failed-only.test.py": {
+      "mode": "100644",
+      "sha256": "afd964cdc7d460056c155e09f33ba93ddf84fa5ae30f0dc3dc007fcf67ecb514"
     },
     "scripts/current-native-forward-namespace.test.py": {
       "mode": "100644",
-      "sha256": "46dfbcbb2b7b72fd3ae37f28d6674f1c0618e46fa2b8c91cb92545db6003b1ec"
+      "sha256": "9ff65de99e83b9b098c30499ab4517a3216904dbf0e7bca5fc02d5d026e6897a"
     },
     "scripts/current-native-forward/plan.json": {
       "mode": "100644",
@@ -77,23 +83,23 @@
     },
     "scripts/current-native-retained-stage.py": {
       "mode": "100644",
-      "sha256": "5843361045ca50794c5f5efdf724c5f20f499ebaae54940a67052814fc014379"
+      "sha256": "f9d3b0c67e66a75371dcb2f80785fb700d729dd8f075565d9c69972e4d786e88"
     },
     "scripts/current-native-retained-stage.test.py": {
       "mode": "100644",
-      "sha256": "531a23f1c1a63d7cedb51b174968146412dcc652387db067f14259c553d4caab"
+      "sha256": "8b3195d6edad326db140a27ee88ef1ddd04b0937b84c3dea18941992a1d86581"
     },
     "scripts/e2e-current-native-forward.sh": {
       "mode": "100755",
-      "sha256": "13f1c97b1818ac7bd2e8f6ff8d13f9828502e0613d6292f7580e2480d3709726"
+      "sha256": "67d06bbced56cbac4c631d7cb0240ec2371a5e9a77d743182575cab71994d171"
     },
     "scripts/e2e-current-native-retained-fetch.py": {
       "mode": "100644",
-      "sha256": "ef42a29e540224086ea126d51e6c87bab203647359d5ec885fdc4425febaaac7"
+      "sha256": "ee36bbc66cff99fba8321128d7ba789488e6fe57cb0abdfcf34ce449f90b6b03"
     },
     "scripts/e2e-native-app-global.mjs": {
       "mode": "100644",
-      "sha256": "cd2fc7c118ce4bb77ab27e405277e7c46b4a61a67b1b53663058fc6e77defbfc"
+      "sha256": "feb95bce24cfb870597f718fb922c745a59eb13afcb59d2b3693af1df74dc3d6"
     },
     "scripts/e2e-native-app-global.test.mjs": {
       "mode": "100644",
@@ -117,11 +123,11 @@
     },
     "scripts/e2e-native-current-app006-repo-session.mjs": {
       "mode": "100644",
-      "sha256": "2654cc8b3c7b8708a4425f92a4e9f8dba3eb3e07bfb1b607cce673da76d38cfc"
+      "sha256": "2dcbe392f58d2942ced09878eef2c9ec67bd111f5aa2e076c321a03bcfae4178"
     },
     "scripts/e2e-native-current-app008-session.mjs": {
       "mode": "100644",
-      "sha256": "fc4d3da7e9ee3ffc2eb5afa4209b56ee008ebea250d2dc06337366ba1d117ad6"
+      "sha256": "e0cfcfe4bee46d928f6c277c2aa2446af20a4e756d9ef8cd99dabff71d7638c6"
     },
     "scripts/e2e-native-display-ready.py": {
       "mode": "100644",
@@ -245,7 +251,7 @@
     },
     "scripts/e2e-native-network-namespace.py": {
       "mode": "100644",
-      "sha256": "22f0efbf1c734a0ebc66e99d0858503540cc745130c16a66d481191daee7a6b8"
+      "sha256": "1371c06aa58ab041fb92faa1c57a2a1a1814d326269b6598565ae05259d5a508"
     },
     "scripts/e2e-native-profile-restart.mjs": {
       "mode": "100644",
@@ -265,7 +271,7 @@
     },
     "scripts/e2e-source-identity.mjs": {
       "mode": "100644",
-      "sha256": "ca7a5d47fd682acd29cff21b1e058080129968937f392c778db8d3000877ffb4"
+      "sha256": "b7ef2b16cfb232947860330d982fb562a6f84a4959fde1c6a9082c84e801961b"
     },
     "scripts/journey-oracle.mjs": {
       "mode": "100644",
@@ -274,6 +280,10 @@
     "scripts/journey-oracle.test.mjs": {
       "mode": "100644",
       "sha256": "3cb95321e69dbefe0ee787bc18e10c4f64dd88d7d79450c74a1aae843a598a2e"
+    },
+    "test/e2e/current-native-forward-dpkg-roster.txt": {
+      "mode": "100644",
+      "sha256": "b4454d8ed901b6a3da413fd32f9ea2cc780cc497d94851a2a1ccfc8cbd12a98c"
     },
     "test/e2e/forge/cli-pins.json": {
       "mode": "100644",

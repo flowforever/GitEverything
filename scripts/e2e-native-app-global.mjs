@@ -126,7 +126,7 @@ export function focusRestored(s,before){return s?.palette===0&&s.documentFocused
 function visibleWindows(pid){const r=spawnSync('xdotool',['search','--onlyvisible','--pid',String(pid)],{encoding:'utf8',timeout:10000});assert.ok(r.status===0||r.status===1,r.stderr);return r.status===0?r.stdout.trim().split(/\s+/).filter(Boolean):[];}
 function xd(...args){const r=spawnSync('xdotool',args,{encoding:'utf8',timeout:10000});assert.equal(r.status,0,r.stderr);return r.stdout.trim();}
 export async function runNativeAppGlobal(scenario,{api,dom,until,git,repo,out,record}){
- assert.equal(scenario,'app-window-handoff');assert.equal(process.env.GITHUB_REF,'refs/heads/test/e2e-current-app006-app008-retained');assert.ok(['close','dock'].includes(process.env.GE_CURRENT_NATIVE_RETURN_MODE));assert.equal(process.platform,'linux');assert.equal(process.env.GITHUB_ACTIONS,'true');assert.equal(process.env.GE_NATIVE_NETWORK_ISOLATED,'1');assert.ok(process.env.DISPLAY);
+ assert.equal(scenario,'app-window-handoff');assert.equal(process.env.GITHUB_REF,'refs/heads/test/e2e-current-app006-app008-retained-failed-only');assert.equal(process.env.GE_CURRENT_NATIVE_RETURN_MODE,'dock');assert.equal(process.platform,'linux');assert.equal(process.env.GITHUB_ACTIONS,'true');assert.equal(process.env.GE_NATIVE_NETWORK_ISOLATED,'1');assert.ok(process.env.DISPLAY);
  const root=realpathSync(process.env.GE_NATIVE_DIR);assertOwnedRoot(root,repo);const bin=realpathSync(process.env.GE_NATIVE_BIN);assert.equal(bin,path.join(root,'gitdesktop'));
  const before=shaGit(git),data=readFileSync(path.join(repo,file));const guard=()=>{assertOwnedRoot(root,repo);assert.deepEqual(shaGit(git),before);assert.deepEqual(readFileSync(path.join(repo,file)),data);};
  const processes=()=>fixtureProcesses({root,bin});const processBefore=processes();assert.equal(processBefore.length,1);const pid=processBefore[0].pid;
@@ -237,9 +237,9 @@ export async function runNativeAppGlobal(scenario,{api,dom,until,git,repo,out,re
  await api('POST','/window',{handle:detached});const detachedWindow=await waitHandoffForeground({handle:detached,pid,mainWindow,detached:true,title:REPO_HANDOFF_TITLE},'detached');
  await openDraft();await waitRepoSurface(true,'detached actual repo selected diff and unsent draft');await shot('native-app-detached-repo');
  assert.equal(scenario,'app-window-handoff');
- assert.equal(process.env.GITHUB_REF,'refs/heads/test/e2e-current-app006-app008-retained');
+ assert.equal(process.env.GITHUB_REF,'refs/heads/test/e2e-current-app006-app008-retained-failed-only');
  const returnMode=process.env.GE_CURRENT_NATIVE_RETURN_MODE;
- assert.ok(returnMode==='close'||returnMode==='dock','exact reviewed current Repo return mode');
+ assert.equal(returnMode,'dock','exact failed-only current Repo dock mode');
  if(returnMode==='close'){assert.equal(await ownedForeground(),detachedWindow);xd('key','--clearmodifiers','alt+F4');}
  else{await ownedForeground();await css('button[aria-label="Move to Main Window"]');}
  await until(async()=>exact(await api('GET','/window/handles'),beforeHandles)&&exact(visibleWindows(pid),[mainWindow]),'detached native handle and XID close');await api('POST','/window',{handle:main});assert.equal(await waitHandoffForeground({handle:main,pid,mainWindow,detached:false},'restored'),mainWindow);

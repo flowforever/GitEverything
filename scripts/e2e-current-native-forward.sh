@@ -4,14 +4,11 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 test "${GITHUB_ACTIONS:-}" = true && test "${RUNNER_ENVIRONMENT:-}" = github-hosted
-test "${GITHUB_REF:-}" = refs/heads/test/e2e-current-app006-app008-retained
+test "${GITHUB_REF:-}" = refs/heads/test/e2e-current-app006-app008-retained-failed-only
 test "${GE_CURRENT_FORWARD_PROFILE:-}" = refactor-baseline
 test -z "${GH_TOKEN:-}${GITHUB_TOKEN:-}${GLAB_TOKEN:-}${GITLAB_TOKEN:-}"
 case "${GE_CURRENT_FORWARD_ROW:-}" in
-  repo-close) test "$GE_NATIVE_SCENARIO" = app-window-handoff && test "$GE_CURRENT_NATIVE_RETURN_MODE" = close;;
   repo-dock) test "$GE_NATIVE_SCENARIO" = app-window-handoff && test "$GE_CURRENT_NATIVE_RETURN_MODE" = dock;;
-  mr-close) test "$GE_NATIVE_SCENARIO" = forge-gui-mr-detach && test "$GE_CURRENT_NATIVE_RETURN_MODE" = close;;
-  mr-dock) test "$GE_NATIVE_SCENARIO" = forge-gui-mr-detach && test "$GE_CURRENT_NATIVE_RETURN_MODE" = dock;;
   app008) test "$GE_NATIVE_SCENARIO" = current-app008 && test -z "${GE_CURRENT_NATIVE_RETURN_MODE+x}";;
   *) exit 1;;
 esac
@@ -88,7 +85,6 @@ export HOME="$GE_NATIVE_DIR/home" XDG_CONFIG_HOME="$GE_NATIVE_DIR/config"
 export XDG_CACHE_HOME="$GE_NATIVE_DIR/cache" XDG_DATA_HOME="$GE_NATIVE_DIR/data" XDG_RUNTIME_DIR="$GE_NATIVE_DIR/runtime"
 export LANG=C.UTF-8 LC_ALL=C.UTF-8 NATIVE_DRIVER_SHA=1a8a17d58e5bfa6652a234ec1e16e0f7f2e7031e6b6285daa589e5c733f743c5
 command=(/bin/bash scripts/e2e-native-linux-display.sh)
-if test "$GE_NATIVE_SCENARIO" = forge-gui-mr-detach; then command=(/bin/bash scripts/e2e-native-forge-gui-display.sh mr-detach); fi
 python3 -B scripts/e2e-native-network-namespace.py --path-entry "$(dirname "$(readlink -f "$(command -v node)")")" -- "${command[@]}"
 /usr/bin/python3 -I scripts/e2e-native-build-shadow-launch.py --conclude
 test "$(sha256sum "$GE_NATIVE_DRIVER" | cut -d ' ' -f1)" = "$NATIVE_DRIVER_SHA"

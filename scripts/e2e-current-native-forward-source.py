@@ -4,12 +4,14 @@ ROOT=pathlib.Path(__file__).resolve().parent.parent
 MANIFEST="scripts/current-native-forward/control.json"
 SELF="scripts/e2e-current-native-forward-source.py"
 WORKFLOW=".github/workflows/e2e-regression.yml"
-MANIFEST_SHA="f0a50068fd01a982db58e3b196ad601388702a9bb1a658978ce13a566d54e469"
-WORKFLOW_NORMALIZED_SHA="ff6c0e32981e0c1bef9d86faafc15b42042b0b8a0df2ea0e1568e32d6a4eff9d"
+MANIFEST_SHA="c18facd32a8a855f5f7d5ba14ee931073530ece2c750a2b28275e3ec158965a1"
+WORKFLOW_NORMALIZED_SHA="63fe2bdd572697fd06e5370b829f33efdf9f0c24b7387391d500734d1ea6879f"
 BASE="c93e12e7f69605f8c0b6f54a551969469971a1ce"
 TREE="eb666eefccda6119383b02f05f05236fba5480eb"
-BRANCH="refs/heads/test/e2e-current-app006-app008-retained"
-ROWS={"repo-close":("app-window-handoff","close"),"repo-dock":("app-window-handoff","dock"),"mr-close":("forge-gui-mr-detach","close"),"mr-dock":("forge-gui-mr-detach","dock"),"app008":("current-app008",None)}
+BRANCH="refs/heads/test/e2e-current-app006-app008-retained-failed-only"
+PRIOR="16aea77a1ead74a9f55185d0f51626430755fcf2"
+PRIOR_TREE="97c07dd0ba1c739ac418b34a063ac75678d25b1b"
+ROWS={"repo-dock":("app-window-handoff","dock"),"app008":("current-app008",None)}
 def need(v,m):
  if not v:raise ValueError(m)
 def sha(v):return hashlib.sha256(v).hexdigest()
@@ -19,7 +21,7 @@ def scope(e=os.environ):
  need(e.get("GITHUB_REPOSITORY")=="flowforever/GitEverything" and e.get("GITHUB_REPOSITORY_ID")=="1460836179" and e.get("GITHUB_REPOSITORY_OWNER_ID")=="1191872" and e.get("GITHUB_REF")==BRANCH and e.get("GITHUB_EVENT_NAME")=="workflow_dispatch" and e.get("GITHUB_RUN_ATTEMPT")=="1" and e.get("GE_CURRENT_FORWARD_PROFILE")=="refactor-baseline","wrong current dedicated workflow scope")
  need(ROOT==pathlib.Path(e["GITHUB_WORKSPACE"]).resolve(),"wrong workspace")
  head=git("rev-parse","HEAD").decode().strip();tree=git("rev-parse","HEAD^{tree}").decode().strip()
- need(head==e.get("GITHUB_SHA") and git("show","-s","--format=%P",head).decode().strip()==BASE and git("rev-parse",BASE+"^{tree}").decode().strip()==TREE,"wrong current exact source ancestry")
+ need(head==e.get("GITHUB_SHA") and git("show","-s","--format=%P",head).decode().strip()==PRIOR and git("rev-parse",PRIOR+"^{tree}").decode().strip()==PRIOR_TREE and git("show","-s","--format=%P",PRIOR).decode().strip()==BASE and git("rev-parse",BASE+"^{tree}").decode().strip()==TREE,"wrong current exact source ancestry")
  need(not git("status","--porcelain","--untracked-files=no"),"dirty tracked source")
  raw=(ROOT/MANIFEST).read_bytes();need(sha(raw)==MANIFEST_SHA,"wrong exact control manifest")
  plan=json.loads(raw);need(set(plan)=={"schemaVersion","files","changedPaths"} and plan["schemaVersion"]==1,"wrong source manifest")

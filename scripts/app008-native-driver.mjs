@@ -9,7 +9,7 @@ import {spawnSync} from "node:child_process";
 import {constants,openSync,closeSync,fstatSync,lstatSync,readFileSync,readlinkSync,readdirSync,realpathSync,writeFileSync} from "node:fs";
 const APP="063d86fc4a8807434fde221840bb45d9f69944cf84d83695b5122cd33cc189e2";
 const PROFILE="io.github.flowforever.giteverything.e2e";
-const BRANCH="refs/heads/test/e2e-current-app006-app008-retained";
+const BRANCH="refs/heads/test/e2e-current-app006-app008-retained-failed-only";
 const ELEMENT="element-6066-11e4-a52e-4f735466cecf";
 const hash=b=>createHash("sha256").update(b).digest("hex");
 function plain(p,directory=false){
@@ -61,6 +61,10 @@ const palette='[role="dialog"] input[aria-label="Search commands"]';
 const stateScript=String.raw`const active=document.activeElement,s=getSelection(),vis=n=>!!n&&n.getClientRects().length>0&&!n.closest("[hidden],[inert],[aria-hidden=true]")&&getComputedStyle(n).visibility==="visible"; const selected=[...document.querySelectorAll('[data-row][aria-selected=true]')].filter(vis).map(n=>n.dataset.row);const code=s?.focusNode?.parentElement?.closest(".diff-line-content-raw,.diff-line-syntax-raw");const pane=code?.closest("[data-diff-file-path]");return {documentFocused:document.hasFocus(),selected,focusRow:active?.closest("[data-row]")?.dataset.row??null,editable:active?.matches(arguments[0])??false,value:active?.matches(arguments[0])?active.value:null,start:active?.matches(arguments[0])?active.selectionStart:null,end:active?.matches(arguments[0])?active.selectionEnd:null,palette:[...document.querySelectorAll(arguments[1])].filter(vis).length,paletteFocused:active?.matches(arguments[1])??false,menuFocused:!!active?.closest("[role=menu]"),codePath:pane?.dataset.diffFilePath??null,codeLine:code?.textContent??null,anchor:s?.anchorOffset??null,offset:s?.focusOffset??null,collapsed:s?.isCollapsed??null,text:s?.toString()??null};`;
 function exactSelection(s){assert.equal(s.documentFocused,true);assert.deepEqual(s.selected,["unstaged:e2e-file.txt"]);}
 function sameCaret(a,b){assert.deepEqual([a.codePath,a.codeLine,a.anchor,a.offset,a.collapsed,a.text],[b.codePath,b.codeLine,b.anchor,b.offset,b.collapsed,b.text]);}
+export function canonicalOwnedPid(raw){
+ assert.equal(typeof raw,"string");assert.match(raw,/^[1-9][0-9]{0,15}$/);
+ const n=Number(raw);assert.ok(Number.isSafeInteger(n)&&n>0&&String(n)===raw);return n;
+}
 export async function runCurrentApp008({api,dom,until,appPid,root,repo,out,clickExact,screenshot}){
  assert.ok(Number.isSafeInteger(appPid)&&appPid>0);const start=hosted(root,repo,out,appPid),git=gitSnapshot(repo);
  assert.equal(git.branch,"main");assert.ok(git.status.includes("e2e-file.txt"));const mainHandle=await api("GET","/window");

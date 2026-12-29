@@ -8,12 +8,12 @@ import {spawnSync} from "node:child_process";
 import {setTimeout as delay} from "node:timers/promises";
 import {fixtureProcesses} from "./e2e-native-profile-restart.mjs";
 import {runNativeAppGlobal} from "./e2e-native-app-global.mjs";
-const e=process.env,branch="refs/heads/test/e2e-current-app006-app008-retained";
+const e=process.env,branch="refs/heads/test/e2e-current-app006-app008-retained-failed-only";
 const ELEMENT="element-6066-11e4-a52e-4f735466cecf";
 const must=(v)=>assert.equal(v,true);
 async function main(){
  assert.equal(e.GITHUB_ACTIONS,"true");assert.equal(e.RUNNER_ENVIRONMENT,"github-hosted");assert.equal(e.GITHUB_REPOSITORY_ID,"1460836179");assert.equal(e.GITHUB_REPOSITORY_OWNER_ID,"1191872");
- assert.equal(e.GITHUB_REF,branch);assert.equal(e.GITHUB_EVENT_NAME,"workflow_dispatch");assert.equal(e.GITHUB_RUN_ATTEMPT,"1");assert.equal(e.GE_NATIVE_SCENARIO,"app-window-handoff");assert.ok(["close","dock"].includes(e.GE_CURRENT_NATIVE_RETURN_MODE));assert.equal(e.GE_NATIVE_NETWORK_ISOLATED,"1");
+ assert.equal(e.GITHUB_REF,branch);assert.equal(e.GITHUB_EVENT_NAME,"workflow_dispatch");assert.equal(e.GITHUB_RUN_ATTEMPT,"1");assert.equal(e.GE_NATIVE_SCENARIO,"app-window-handoff");assert.equal(e.GE_CURRENT_NATIVE_RETURN_MODE,"dock");assert.equal(e.GE_NATIVE_NETWORK_ISOLATED,"1");
  assert.equal(e.GH_TOKEN,undefined);assert.equal(e.GITHUB_TOKEN,undefined);
  const root=realpathSync(e.GE_NATIVE_DIR),repo=realpathSync(e.GE_NATIVE_REPO),out=realpathSync(e.GE_E2E_OUTPUT_DIR),bin=realpathSync(e.GE_NATIVE_BIN);
  assert.equal(bin,path.join(root,"gitdesktop"));assert.equal(repo,path.join(root,"home","FixtureCheckout"));assert.equal(path.dirname(root),realpathSync(e.RUNNER_TEMP));assert.equal(path.dirname(out),path.dirname(root));assert.match(path.basename(root),/^ge-native-e2e\.[A-Za-z0-9]+$/);
