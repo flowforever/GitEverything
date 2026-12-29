@@ -9,6 +9,8 @@ use std::{fs::{self, File}, io::{Read, Seek, SeekFrom}, path::Path, time::System
 
 #[cfg(all(target_os="linux", any(target_arch="x86_64",target_arch="aarch64")))]
 mod linux_image;
+#[cfg(all(target_os="linux",target_arch="x86_64"))]
+pub(in crate::extensions::broker) use linux_image::TrustBoundStagedImage;
 mod release_trust;
 mod installed_resources;
 pub(in crate::extensions::broker) use release_trust::{InstalledInvocationTrust,InvocationTrustView};
@@ -601,6 +603,28 @@ mod tests {
         assert!(pending.recheck().is_err());
         write_worker(&path,&bytes);
         assert_eq!(pending.recheck(),Err(ProvenanceError::FileIdentityMismatch));
+    }
+    #[cfg(all(target_os="linux",target_arch="x86_64"))]
+    #[test]
+    fn trusted_head_stage_borrows_exact_source_and_refuses_substitution(){
+        let (_temp,root,mut pins,mut receipt,manifest,signer,_bytes)=deployment_fixture();
+        let(raw,sig)=sign_receipt(&signer,&receipt);let mut header=verify_authenticated_deployment(&root,&pins,&raw,&sig,&manifest).unwrap();
+        assert_eq!(linux_image::TrustBoundStagedImage::stage(&mut header).err(),Some(ProvenanceError::StaticImageProfileUnavailable));
+        let bytes=linux_image::test_static_fixture(pins.worker.target.arch);let path=root.join("workers").join(pins.worker.target.filename());
+        write_worker(&path,&bytes);let mut new_manifest:Manifest=serde_json::from_slice(&manifest).unwrap();
+        new_manifest.bytes=bytes.len() as u64;new_manifest.binary_sha256=hex(&sha(&bytes));
+        let raw_manifest=seal(&mut pins.worker,&new_manifest);receipt.worker_manifest_sha256=hex(&pins.worker.worker_manifest);
+        receipt.worker_binary_sha256=new_manifest.binary_sha256;receipt.worker_bytes=new_manifest.bytes;
+        let(raw,sig)=sign_receipt(&signer,&receipt);
+        let mut source=verify_authenticated_deployment(&root,&pins,&raw,&sig,&raw_manifest).unwrap();
+        let mut substitute=verify_authenticated_deployment(&root,&pins,&raw,&sig,&raw_manifest).unwrap();
+        let before=source.rechecked_release_identity().unwrap();let mut staged=linux_image::TrustBoundStagedImage::stage(&mut source).unwrap();
+        assert_eq!(source.rechecked_release_identity().unwrap(),before);staged.recheck(&mut source).unwrap();
+        assert_eq!(staged.recheck(&mut substitute),Err(ProvenanceError::FileIdentityMismatch));
+        assert_eq!(staged.recheck(&mut source),Err(ProvenanceError::FileIdentityMismatch));staged.test_drop_closes();
+        let mut staged=linux_image::TrustBoundStagedImage::stage(&mut source).unwrap();let mut changed=bytes.clone();changed[511]^=1;write_worker(&path,&changed);
+        assert!(staged.recheck(&mut source).is_err());write_worker(&path,&bytes);assert_eq!(staged.recheck(&mut source),Err(ProvenanceError::FileIdentityMismatch));staged.test_drop_closes();
+        assert_eq!(require_installed_worker_provenance(),Err(ProvenanceError::SigningMetadataUnavailable));
     }
     #[cfg(all(target_os="linux", any(target_arch="x86_64",target_arch="aarch64")))]
     #[test]

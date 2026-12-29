@@ -393,6 +393,17 @@ pub(super) mod tests{
         assert!(!host.live_status(w2).await.unwrap().prepared);
     }
     #[tokio::test]
+    async fn live_target_head_stage_generation_never_rebinds_after_revoke(){
+        let(_tmp,repo,linked,_)=fixture().await;let host=HostContexts::default();let window=host.open_window().unwrap();
+        prepare_fixture(&host,window,&linked).await;
+        let lease=WorkerTargetLease{host:host.clone(),window,observation:host.observe_live(window,Instant::now()).unwrap().unwrap()};
+        assert!(lease.confirm_current_head_generation().is_ok());host.revoke_live(window).unwrap();
+        assert!(lease.confirm_current_head_generation().is_err());prepare_fixture(&host,window,&repo).await;
+        let next=WorkerTargetLease{host:host.clone(),window,observation:host.observe_live(window,Instant::now()).unwrap().unwrap()};
+        assert!(next.confirm_current_head_generation().is_ok());assert!(lease.confirm_current_head_generation().is_err());
+        host.retire_window(window).unwrap();assert!(next.confirm_current_head_generation().is_err());
+    }
+    #[tokio::test]
     async fn live_target_observation_retired_before_replacement_never_updates_successor(){
         let (_tmp,repo,linked,_)=fixture().await;
         let host=HostContexts::default();let w=host.open_window().unwrap();
@@ -509,6 +520,15 @@ impl WorkerTargetLease {
             return Err("native Worker checkout changed");
         }
         Ok(())
+    }
+    /// Final in-memory generation observation after the asynchronous native
+    /// checkout and protected trust rechecks. No status receipt or action,
+    /// and no claim that a subsequent OS launch is atomically authorized.
+    pub(in crate::extensions::broker) fn confirm_current_head_generation(&self)->Result<()>{
+        let state=self.host.state.lock().map_err(|_|"native Worker checkout changed")?;
+        if state.window!=Some(self.window)||!self.observation.is_current(&state.live,self.window,Instant::now()){
+            return Err("native Worker checkout changed");
+        }Ok(())
     }
     /// Serialize a bounded native projection transition with exact prepared
     /// target/window retirement. The caller first awaits recheck; this

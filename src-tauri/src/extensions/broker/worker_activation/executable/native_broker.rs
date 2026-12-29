@@ -2,9 +2,9 @@
 //! key, arbitrary path, worker launch, or permission elevation. A real
 //! authenticated installed deployment and independently enrolled owner are
 //! prerequisites even to display an execution confirmation.
-use super::{enrollment::{self,ExecutionConsentDenied,ExecutionOffer},*};
+use super::{enrollment::{self,AdmittedInactive,EnrollmentDenied,QuarantinedInactiveConsent,ExecutionConsentDenied,ExecutionOffer},*};
 use crate::extensions::broker::{
-    harness_selection::host_context::live_target::WorkerTargetLease,
+    harness_selection::host_context::live_target::{WorkerTargetLease,QuarantineOwner},
     worker_provenance::{InstalledInvocationTrust,InvocationTrustView},
 };
 use std::sync::Arc;
@@ -21,6 +21,15 @@ pub(in crate::extensions::broker) enum NativeInvocationDenied{
     OsEnforcementUnavailable,
 }
 type NativeResult<T>=std::result::Result<T,NativeInvocationDenied>;
+impl From<EnrollmentDenied> for NativeInvocationDenied{
+    fn from(e:EnrollmentDenied)->Self{match e{
+        EnrollmentDenied::TrustUnavailable|EnrollmentDenied::WorkerUnavailable=>Self::SignedDeploymentUnavailable,
+        EnrollmentDenied::OwnerConsentRequired=>Self::OwnerConsentUnavailable,
+        EnrollmentDenied::Stale=>Self::Expired,
+        EnrollmentDenied::InvalidCatalog|EnrollmentDenied::SnapshotUnavailable=>Self::InstalledComponentUnavailable,
+        EnrollmentDenied::State=>Self::State,
+    }}
+}
 impl From<ExecutionConsentDenied> for NativeInvocationDenied{
     fn from(e:ExecutionConsentDenied)->Self{
         match e{
@@ -107,13 +116,31 @@ impl NativeInvocationBroker{
     /// catalog/owner path uses this exact broker-owned registry; it cannot
     /// acquire a grant from an SDK/readiness response.
     pub(in crate::extensions::broker) fn registry(&self)->&ExecutableRegistry{&self.registry}
+    /// Native-only intake of an independently signed inactive receipt. The
+    /// Store root/version comes from the exact native app, never a renderer
+    /// path or package source. Existing Settings Request enable remains a
+    /// read-only denial. Catalog/owner signer provisioning still external.
+    pub(in crate::extensions::broker) fn admit_inactive<'a>(&'a self,window:&WebviewWindow,
+        consent:QuarantinedInactiveConsent,trust:InstalledInvocationTrust,view:&InvocationTrustView)
+        ->NativeResult<AdmittedInactive<'a>>{
+        use tauri::Manager;
+        let owner=QuarantineOwner::capture(window).map_err(|_|NativeInvocationDenied::ContextUnavailable)?;
+        let app=window.app_handle();
+        let managed=app.try_state::<NativeInvocationBroker>().ok_or(NativeInvocationDenied::ContextUnavailable)?;
+        if !std::ptr::eq(&*managed,self){return Err(NativeInvocationDenied::ContextUnavailable);}
+        if app.config().identifier!=crate::app_identity::APP_IDENTIFIER{return Err(NativeInvocationDenied::ContextUnavailable);}
+        let root=app.path().app_data_dir().map_err(|_|NativeInvocationDenied::ContextUnavailable)?;
+        let store=crate::extensions::registry::Store::new(root,env!("CARGO_PKG_VERSION").into(),app.package_info().version.to_string());
+        AdmittedInactive::admit(&self.registry,store,consent,trust,view,owner,window).map_err(NativeInvocationDenied::from)
+    }
     /// The only supported transform input is the exact prepared immutable
     /// checkout HEAD. No argument accepts a path, provider, account, guest
     /// bytes, arbitrary transform data or a renderer approval flag.
     pub(in crate::extensions::broker) async fn request<'a>(
-        &'a self,window:&WebviewWindow,identity:&InstalledComponentIdentity,
-        mut trust:InstalledInvocationTrust,
+        &'a self,window:&WebviewWindow,mut admitted:AdmittedInactive<'a>,
     )->NativeResult<NativeOwnerDecision<'a>>{
+        if !admitted.is_for(&self.registry){return Err(NativeInvocationDenied::InstalledComponentUnavailable);}
+        let identity=admitted.identity().clone();
         let target=WorkerTargetLease::capture(window).await.map_err(|_|NativeInvocationDenied::ContextUnavailable)?;
         let input=target.input();
         let now=Instant::now();
@@ -125,11 +152,12 @@ impl NativeInvocationBroker{
         let deadline=now.checked_add(lifetime).ok_or(NativeInvocationDenied::State)?;
         // Existing actual signed deployment verification + inactive enrollment
         // + current host policy. No dialog at all if trust is missing.
-        let (offer,view)=enrollment::offer_trusted(&self.registry,identity,target.context().clone(),
-            &input,lifetime,&mut trust).map_err(NativeInvocationDenied::from)?;
+        let(offer,view)=admitted.offer_head(window,target.context().clone(),&input,lifetime).map_err(NativeInvocationDenied::from)?;
         let reservation=self.slot.reserve(deadline)?;
         target.recheck(window).await.map_err(|_|NativeInvocationDenied::ContextUnavailable)?;
         reservation.slot.check(reservation.token)?;
+        admitted.recheck_inactive(window).map_err(NativeInvocationDenied::from)?;
+        target.confirm_current_head_generation().map_err(|_|NativeInvocationDenied::ContextUnavailable)?;
         let challenge=sha(offer.challenge_bytes());
         let text=format!("Approve exactly one isolated zero-import transform?\n\nPlugin: {} @ {}\nPackage SHA-256: {}\nComponent SHA-256: {}\nPrepared HEAD: {}\nInput: immutable commit identifier only ({} bytes)\nConsent challenge SHA-256: {}\n\nThis native decision alone cannot grant execution. An independently authenticated owner signature and enforced Worker are mandatory. No Git write, filesystem, provider, network or credentials are authorized.",
             identity.id,identity.version,hex(&identity.package_digest),hex(&identity.component_digest),
@@ -146,7 +174,9 @@ impl NativeInvocationBroker{
         reservation.slot.check(token)?;
         target.recheck(window).await.map_err(|_|NativeInvocationDenied::ContextUnavailable)?;
         reservation.slot.check(token)?;
-        Ok(NativeOwnerDecision{broker:self,reservation,target,trust,view,offer,input,challenge})
+        admitted.recheck_inactive(window).map_err(NativeInvocationDenied::from)?;
+        target.confirm_current_head_generation().map_err(|_|NativeInvocationDenied::ContextUnavailable)?;
+        Ok(NativeOwnerDecision{broker:self,reservation,target,admitted,view,offer,input,challenge})
     }
 }
 fn hex(bytes:&[u8])->String{bytes.iter().map(|x|format!("{x:02x}")).collect()}
@@ -157,17 +187,19 @@ pub(in crate::extensions::broker) struct NativeOwnerDecision<'a>{
     broker:&'a NativeInvocationBroker,
     reservation:Reservation,
     target:WorkerTargetLease,
-    trust:InstalledInvocationTrust,
+    admitted:AdmittedInactive<'a>,
     view:InvocationTrustView,
     offer:ExecutionOffer,
     input:Vec<u8>,
     challenge:[u8;32],
 }
-impl NativeOwnerDecision<'_>{
+impl<'a> NativeOwnerDecision<'a>{
     /// Only a real, independent native owner signer may consume these bytes.
     /// The SDK/renderer cannot sign a native decision or replay another one.
-    pub(in crate::extensions::broker) fn challenge_bytes(&self)->NativeResult<&[u8]>{
+    pub(in crate::extensions::broker) fn challenge_bytes(&mut self,window:&WebviewWindow)->NativeResult<&[u8]>{
         self.reservation.slot.check(self.reservation.token)?;
+        self.admitted.recheck_inactive(window).map_err(NativeInvocationDenied::from)?;
+        self.target.confirm_current_head_generation().map_err(|_|NativeInvocationDenied::ContextUnavailable)?;
         let bytes=self.offer.challenge_bytes();
         if sha(bytes)!=self.challenge{return Err(NativeInvocationDenied::State)}
         Ok(bytes)
@@ -175,22 +207,67 @@ impl NativeOwnerDecision<'_>{
     pub(in crate::extensions::broker) fn cancel(self)->NativeResult<()>{
         self.reservation.slot.cancel(self.reservation.token)
     }
-    /// Consume exactly one dialog decision and the independent owner signature.
-    /// Existing final preflight retains closed OS authority, never weakening
-    /// it into a worker command or a synthetic test grant.
+    /// Consume exactly one dialog decision and independent owner signature.
+    /// Supported real Linux HEAD preflight stages the held authenticated
+    /// image without removing its original protected trust session. The
+    /// returned object is explicitly non-launchable, not readiness or grant.
     pub(in crate::extensions::broker) async fn finish(self,window:&WebviewWindow,
-        owner_signature:&[u8])->NativeInvocationDenied{
-        let Self{broker,reservation,target,mut trust,view,offer,input,challenge}=self;
-        if let Err(e)=reservation.slot.check(reservation.token){return e}
-        if sha(offer.challenge_bytes())!=challenge{return NativeInvocationDenied::State}
-        if target.recheck(window).await.is_err(){return NativeInvocationDenied::ContextUnavailable}
-        if let Err(e)=reservation.slot.check(reservation.token){return e}
-        let authorization=match enrollment::approve_trusted(&broker.registry,offer,target.context(),
-            &input,&mut trust,&view,owner_signature){Ok(a)=>a,Err(e)=>return e.into()};
-        if target.recheck(window).await.is_err(){return NativeInvocationDenied::ContextUnavailable}
-        if let Err(e)=reservation.slot.check(reservation.token){return e}
-        enrollment::preflight_trusted(&broker.registry,authorization,target.context(),&input,&mut trust,&view).into()
+        owner_signature:&[u8])->NativeResult<NativeStagedHead<'a>>{
+        let Self{broker,reservation,target,mut admitted,view,offer,input,challenge}=self;
+        reservation.slot.check(reservation.token)?;
+        if sha(offer.challenge_bytes())!=challenge{return Err(NativeInvocationDenied::State)}
+        target.recheck(window).await.map_err(|_|NativeInvocationDenied::ContextUnavailable)?;
+        reservation.slot.check(reservation.token)?;
+        let authorized=admitted.approve_head(window,offer,target.context(),&input,&view,owner_signature).map_err(NativeInvocationDenied::from)?;
+        target.recheck(window).await.map_err(|_|NativeInvocationDenied::ContextUnavailable)?;
+        reservation.slot.check(reservation.token)?;
+        #[cfg(all(target_os="linux",target_arch="x86_64"))]
+        {
+            let prepared=admitted.prepare_head_frame(window,authorized,target.context(),&input,&view).map_err(NativeInvocationDenied::from)?;
+            target.recheck(window).await.map_err(|_|NativeInvocationDenied::ContextUnavailable)?;
+            reservation.slot.check(reservation.token)?;
+            let image=admitted.stage_head_image(window,&view).map_err(NativeInvocationDenied::from)?;
+            // No native slot/launch/reaper authority exists. Only this opaque
+            // stage may be returned, following a second full exact recheck.
+            NativeStagedHead{broker,reservation,target,admitted,view,input,prepared,image}.recheck(window).await
+        }
+        #[cfg(not(all(target_os="linux",target_arch="x86_64")))]
+        {Err(admitted.deny_head_preflight(window,authorized,target.context(),&input,&view).into())}
     }
+
+}
+
+/// Affine non-launchable staged native HEAD object. Never passed to a guest,
+/// renderer, executable activation or typed Worktree status publisher. Real
+/// independent confinement/atomic launcher, durable reaper/cleanup receipt
+/// and separate typed contribution/status permission still required. No
+/// public frame/FD/operation extraction or constructor.
+#[cfg(all(target_os="linux",target_arch="x86_64"))]
+#[must_use="non-launchable signed stage; dropping retires its private native decision"]
+pub(in crate::extensions::broker) struct NativeStagedHead<'a>{
+    broker:&'a NativeInvocationBroker,reservation:Reservation,target:WorkerTargetLease,
+    admitted:AdmittedInactive<'a>,view:InvocationTrustView,input:Vec<u8>,prepared:enrollment::HeadPrelaunch,
+    image:crate::extensions::broker::worker_provenance::TrustBoundStagedImage,
+}
+#[cfg(all(target_os="linux",target_arch="x86_64"))]
+impl<'a> NativeStagedHead<'a>{
+    /// Consume self on any failure; a stale stage cannot be revived after
+    /// restored bytes/policy/target. No lock across native IO or async checks.
+    pub(in crate::extensions::broker) async fn recheck(mut self,window:&WebviewWindow)->NativeResult<Self>{
+        self.reservation.slot.check(self.reservation.token)?;
+        self.target.recheck(window).await.map_err(|_|NativeInvocationDenied::ContextUnavailable)?;
+        self.admitted.recheck_head_stage(window,&self.view,&mut self.image,&self.prepared,self.target.context(),&self.input)
+            .map_err(NativeInvocationDenied::from)?;
+        self.target.recheck(window).await.map_err(|_|NativeInvocationDenied::ContextUnavailable)?;
+        self.reservation.slot.check(self.reservation.token)?;
+        self.admitted.recheck_inactive(window).map_err(NativeInvocationDenied::from)?;
+        self.target.confirm_current_head_generation().map_err(|_|NativeInvocationDenied::ContextUnavailable)?;
+        Ok(self)
+    }
+}
+#[cfg(not(all(target_os="linux",target_arch="x86_64")))]
+pub(in crate::extensions::broker) struct NativeStagedHead<'a>{
+    _unavailable:std::convert::Infallible,_lifetime:std::marker::PhantomData<&'a NativeInvocationBroker>,
 }
 
 #[cfg(test)]

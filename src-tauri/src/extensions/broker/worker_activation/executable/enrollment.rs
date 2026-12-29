@@ -129,6 +129,7 @@ pub(super) struct EnrollmentAuthority{
 pub(super) struct EnrollmentBinding{
     catalog_sha256:[u8;32],worker:WorkerReleaseIdentity,
     catalog_signer_sha256:[u8;32],owner_signer_sha256:[u8;32],consent_challenge_sha256:[u8;32],
+    quarantine:Option<Arc<QuarantineStamp>>,
 }
 impl EnrollmentBinding{
     pub(super) fn matches_worker(&self,pins:WorkerPins)->bool{
@@ -202,7 +203,7 @@ fn approve_with_policy(registry:&ExecutableRegistry,offer:EnrollmentOffer,worker
     if offer.quarantine_digest.is_some(){return Err(EnrollmentDenied::Stale);}
     let policy=verify_owner_enrollment(registry,&offer,worker,owner_signature,policy)?;
     let binding=EnrollmentBinding{catalog_sha256:offer.catalog_sha256,worker:offer.worker,
-        catalog_signer_sha256:sha(&policy.catalog_key),owner_signer_sha256:sha(&policy.owner_key),consent_challenge_sha256:sha(&offer.challenge)};
+        catalog_signer_sha256:sha(&policy.catalog_key),owner_signer_sha256:sha(&policy.owner_key),consent_challenge_sha256:sha(&offer.challenge),quarantine:None};
     let authority=EnrollmentAuthority{registry:offer.registry,epoch:offer.epoch,identity:offer.identity,expires:offer.expires,binding};
     // Existing registry transaction checks epoch and expiry under lock and
     // refuses replacement, duplicate or stale identities. No invocation.
@@ -219,11 +220,10 @@ pub(in crate::extensions::broker) fn approve_enrollment(registry:&ExecutableRegi
     approve_with_policy(registry,offer,worker,owner_signature,host_policy())
 }
 
-/// Inert native bridge: exact durable entry and signed inactive owner
-/// consent. No production registry insertion, enable, launch or grant is
-/// exposed by this path yet. Even after valid signatures, a later explicit
-/// native admission transaction must bind the durable stamp at insertion and
-/// every current operation boundary.
+/// Exact durable disabled entry and independently signed inactive owner
+/// consent. A separate protected-platform admission consumes this receipt
+/// only into the private inactive registry, retaining the durable stamp at
+/// insertion and every native operation boundary. No grant/launch/enable.
 use crate::extensions::registry::{Store,executable_quarantine::{Exact as QuarantinedIdentity,QuarantineStamp}};
 pub(in crate::extensions::broker) struct QuarantinedEnrollmentOffer{
     stamp:QuarantineStamp,offer:EnrollmentOffer,
@@ -233,7 +233,7 @@ impl QuarantinedEnrollmentOffer{
 }
 #[must_use="inactive owner consent only; not an installed or executable grant"]
 pub(in crate::extensions::broker) struct QuarantinedInactiveConsent{
-    stamp:QuarantineStamp,offer:EnrollmentOffer,owner_signature_sha256:[u8;32],
+    stamp:QuarantineStamp,offer:EnrollmentOffer,owner_signature_sha256:[u8;32],owner_signature:Box<[u8]>,
 }
 #[cfg(test)]
 impl QuarantinedInactiveConsent{
@@ -249,7 +249,7 @@ impl QuarantinedInactiveConsent{
     // postcheck; it must never mutate or reacquire the inactive registry.
     fn fixture_install_with_postcheck_observation(self,store:&Store,registry:&ExecutableRegistry,
         after_insert:impl FnOnce())->EnrollmentResult<Stamp>{
-        let Self{stamp,offer,owner_signature_sha256}=self;
+        let Self{stamp,offer,owner_signature_sha256,..}=self;
         if owner_signature_sha256==[0;32]||Instant::now()>=offer.expires{return Err(EnrollmentDenied::Stale);}
         let mut held=None;
         let mut inserted=None;
@@ -334,9 +334,10 @@ fn quarantine_approve_with_policy(registry:&ExecutableRegistry,store:&Store,prep
         Ok(current)
     }).map_err(|_|EnrollmentDenied::Stale)?;
     if current!=stamp||Instant::now()>=offer.expires{return Err(EnrollmentDenied::Stale);}
-    // The owner decision is an affine signed receipt only. We intentionally
-    // do not call install_at_epoch or convert it to executable Consent.
-    Ok(QuarantinedInactiveConsent{stamp,offer,owner_signature_sha256:sha(owner_signature)})
+    // The owner decision is an affine signed receipt only. The separate
+    // protected-platform admission re-verifies it before inactive insertion;
+    // this step never installs or converts it to executable Consent.
+    Ok(QuarantinedInactiveConsent{stamp,offer,owner_signature_sha256:sha(owner_signature),owner_signature:owner_signature.into()})
 }
 pub(in crate::extensions::broker) fn offer_quarantined_trusted(registry:&ExecutableRegistry,store:&Store,exact:&QuarantinedIdentity,
     raw_catalog:&[u8],catalog_signature:&[u8],trust:&mut crate::extensions::broker::worker_provenance::InstalledInvocationTrust)
@@ -353,10 +354,207 @@ pub(in crate::extensions::broker) fn approve_quarantined_trusted(registry:&Execu
     quarantine_approve_with_policy(registry,store,prepared,worker,owner_signature,Some(invocation_policy(&view)))
 }
 
+/// Exact actual signed inactive admission. No enabled flag, execution grant,
+/// Worker/guest/renderer route. Owns the genuine protected session and exact
+/// durable registry stamp for every later native HEAD offer/stage recheck.
+#[must_use="inactive registration and protected trust are affine; drop retires exact row"]
+pub(in crate::extensions::broker) struct AdmittedInactive<'a>{
+    registry:&'a ExecutableRegistry,store:Store,stamp:Stamp,quarantine:Arc<QuarantineStamp>,
+    owner:crate::extensions::broker::harness_selection::host_context::live_target::QuarantineOwner,
+    trust:crate::extensions::broker::worker_provenance::InstalledInvocationTrust,
+    view:crate::extensions::broker::worker_provenance::InvocationTrustView,
+    retired:bool,
+}
+// Actual signed data already verified; recheck at insertion under the exact
+// legacy -> quarantine -> registry lock order. Only the same transaction
+// retains its guard across durable postcheck/rollback; no external callback.
+fn commit_signed_inactive(registry:&ExecutableRegistry,store:&Store,consent:QuarantinedInactiveConsent,
+    worker:&mut AuthenticatedDeploymentCandidate,policy:Policy,#[cfg(test)] after_insert:impl FnOnce())
+    ->EnrollmentResult<(Stamp,Arc<QuarantineStamp>)>{
+    let QuarantinedInactiveConsent{stamp,offer,owner_signature_sha256,owner_signature}=consent;
+    if owner_signature_sha256!=sha(&owner_signature)||owner_signature_sha256==[0;32]{return Err(EnrollmentDenied::OwnerConsentRequired);}
+    let policy=verify_owner_enrollment(registry,&offer,worker,&owner_signature,Some(policy))?;
+    let expected=stamp.challenge_digest().map_err(|_|EnrollmentDenied::SnapshotUnavailable)?;
+    if offer.quarantine_digest!=Some(expected){return Err(EnrollmentDenied::Stale);}
+    let stamp=Arc::new(stamp);
+    let binding=EnrollmentBinding{catalog_sha256:offer.catalog_sha256,worker:offer.worker.clone(),
+        catalog_signer_sha256:sha(&policy.catalog_key),owner_signer_sha256:sha(&policy.owner_key),
+        consent_challenge_sha256:sha(&offer.challenge),quarantine:Some(Arc::clone(&stamp))};
+    let mut held=None;let mut inserted=None;
+    let result=store.with_current_quarantine(stamp.exact(),|package,current,bundle|{
+        let snapshot=package.verified_current(bundle)?;
+        let identity=snapshot.revalidate().map_err(|_|crate::extensions::invalid("Inactive snapshot unavailable."))?;
+        if &current!=stamp.as_ref()||current.challenge_digest()?!=expected||identity!=offer.identity||
+            registry.instance!=offer.registry||Instant::now()>=offer.expires{return Err(crate::extensions::invalid("Inactive consent stale."));}
+        let mut state=registry.state.lock().map_err(|_|crate::extensions::invalid("Inactive registry unavailable."))?;
+        if state.epoch!=offer.epoch||Instant::now()>=offer.expires||state.installed.len()>=MAX_INSTALLED||state.installed.contains_key(&identity.id){
+            return Err(crate::extensions::invalid("Inactive install denied."));}
+        let incarnation=Uuid::new_v4();state.invalidate();
+        let exact=Stamp{registry:registry.instance,epoch:state.epoch,incarnation,identity,enrollment:Some(binding.clone())};
+        state.installed.insert(exact.identity.id.clone(),Installed{incarnation,snapshot,enrollment:Some(binding.clone())});
+        inserted=Some(exact.clone());held=Some(state);
+        #[cfg(test)] after_insert(); // deterministic synthetic fault seam only
+        Ok(exact)
+    });
+    if let Ok(exact)=result{
+        // Retain registry guard through durable readback and expiry. No
+        // provisional row is observable until this full transaction succeeds.
+        if Instant::now()<offer.expires{return Ok((exact,stamp));}
+    }
+    if let Some(exact)=inserted{
+        let state=held.as_mut().ok_or(EnrollmentDenied::State)?;
+        if state.epoch!=exact.epoch||state.installed.get(&exact.identity.id).is_none_or(|r|r.incarnation!=exact.incarnation||r.enrollment!=exact.enrollment){return Err(EnrollmentDenied::State);}
+        state.installed.remove(&exact.identity.id);state.invalidate();
+    }
+    Err(EnrollmentDenied::Stale)
+}
+fn durable_admission_current(registry:&ExecutableRegistry,store:&Store,stamp:&Stamp,quarantine:&QuarantineStamp)->EnrollmentResult<()>{
+        let mut held=None;
+        let result=store.with_current_quarantine(quarantine.exact(),|package,current,bundle|{
+            let id=package.verified_current(bundle)?.revalidate().map_err(|_|crate::extensions::invalid("Inactive durable snapshot unavailable."))?;
+            if &current!=quarantine||id!=stamp.identity{return Err(crate::extensions::invalid("Inactive durable identity changed."));}
+            let guard=registry.state.lock().map_err(|_|crate::extensions::invalid("Inactive registry unavailable."))?;
+            let row=registry.same(&guard,stamp).map_err(|_|crate::extensions::invalid("Inactive registry changed."))?;
+            if row.enrollment.as_ref().and_then(|b|b.quarantine.as_deref())!=Some(quarantine){
+                return Err(crate::extensions::invalid("Inactive durable binding changed."));
+            }
+            held=Some(guard);Ok(())
+        }).map_err(|_|EnrollmentDenied::Stale);
+        drop(held);result
+    }
+
+// Exact in-memory removal even after epoch rotation; never remove a
+// replacement. Poison remains poison (no new admission); only cleanup of
+// the matching owned row is permitted on the retained state.
+fn retire_admission_exact(registry:&ExecutableRegistry,stamp:&Stamp){
+    if registry.instance!=stamp.registry{return;}
+    let mut state=registry.state.lock().unwrap_or_else(|p|p.into_inner());
+    if state.installed.get(&stamp.identity.id).is_some_and(|r|r.incarnation==stamp.incarnation&&r.enrollment==stamp.enrollment){
+        state.installed.remove(&stamp.identity.id);state.invalidate();
+    }
+}
+impl<'a> AdmittedInactive<'a>{
+    /// This method is native-only and consumes the already independently
+    /// signed receipt. The real app-installed trust factory must be the
+    /// protected platform route; fixture sessions cannot enter this branch.
+    pub(super) fn admit(registry:&'a ExecutableRegistry,store:Store,consent:QuarantinedInactiveConsent,
+        mut trust:crate::extensions::broker::worker_provenance::InstalledInvocationTrust,
+        expected:&crate::extensions::broker::worker_provenance::InvocationTrustView,
+        owner:crate::extensions::broker::harness_selection::host_context::live_target::QuarantineOwner,
+        window:&tauri::WebviewWindow)->EnrollmentResult<Self>{
+        owner.recheck(window).map_err(|_|EnrollmentDenied::Stale)?;
+        trust.require_platform_provisioning().map_err(|_|EnrollmentDenied::TrustUnavailable)?;
+        let(view,worker)=trust.recheck().map_err(|_|EnrollmentDenied::TrustUnavailable)?;
+        if &view!=expected{return Err(EnrollmentDenied::Stale);}
+        owner.recheck(window).map_err(|_|EnrollmentDenied::Stale)?;
+        let policy=invocation_policy(&view);
+        #[cfg(not(test))]
+        let committed=owner.with_commit(||Ok(commit_signed_inactive(registry,&store,consent,worker,policy))).map_err(|_|EnrollmentDenied::Stale)?;
+        #[cfg(test)]
+        let committed=owner.with_commit(||Ok(commit_signed_inactive(registry,&store,consent,worker,policy,||{}))).map_err(|_|EnrollmentDenied::Stale)?;
+        let(stamp,quarantine)=committed?;
+        let mut admission=Self{registry,store,stamp,quarantine,owner,trust,view,retired:false};
+        // Full protected current check outside durable locks; if it fails,
+        // exact admission is retired and cannot be reused on a later call.
+        admission.recheck_inactive(window)?;Ok(admission)
+    }
+    fn durable_current(&self)->EnrollmentResult<()>{
+        if self.retired{return Err(EnrollmentDenied::Stale);}
+        durable_admission_current(self.registry,&self.store,&self.stamp,&self.quarantine)
+    }
+    fn retire(&mut self){self.retired=true;retire_admission_exact(self.registry,&self.stamp);}
+    pub(super) fn recheck_inactive(&mut self,window:&tauri::WebviewWindow)->EnrollmentResult<()>{
+        let result=(||{
+            self.owner.recheck(window).map_err(|_|EnrollmentDenied::Stale)?;
+            self.durable_current()?;
+            self.trust.require_platform_provisioning().map_err(|_|EnrollmentDenied::TrustUnavailable)?;
+            let(view,worker)=self.trust.recheck().map_err(|_|EnrollmentDenied::TrustUnavailable)?;
+            if view!=self.view{return Err(EnrollmentDenied::Stale);}
+            let binding=self.stamp.enrollment.as_ref().ok_or(EnrollmentDenied::Stale)?;
+            if worker.rechecked_release_identity().map_err(|_|EnrollmentDenied::WorkerUnavailable)?!=binding.worker{return Err(EnrollmentDenied::WorkerUnavailable);}
+            self.durable_current()?;
+            self.owner.recheck(window).map_err(|_|EnrollmentDenied::Stale)
+        })();
+        if result.is_err(){self.retire();}result
+    }
+    pub(super) fn is_for(&self,registry:&ExecutableRegistry)->bool{std::ptr::eq(self.registry,registry)}
+    pub(super) fn identity(&self)->&InstalledComponentIdentity{&self.stamp.identity}
+    // Only fixed native broker actions use this private protected join. A
+    // durable/stale/owner failure retires the exact registration; no raw
+    // trust borrow is exported to the broker or callers.
+    fn with_current_trust<T>(&mut self,window:&tauri::WebviewWindow,
+        action:impl FnOnce(&mut crate::extensions::broker::worker_provenance::InstalledInvocationTrust,&crate::extensions::broker::worker_provenance::InvocationTrustView)->ExecutionResult<T>)
+        ->ExecutionResult<T>{
+        self.recheck_inactive(window).map_err(inactive_execution_error)?;
+        let result=action(&mut self.trust,&self.view);
+        match result{Ok(value)=>{self.recheck_inactive(window).map_err(inactive_execution_error)?;Ok(value)},Err(e)=>{self.retire();Err(e)}}
+    }
+    pub(super) fn offer_head(&mut self,window:&tauri::WebviewWindow,scope:VerifiedContext,input:&[u8],lifetime:Duration)
+        ->ExecutionResult<(ExecutionOffer,crate::extensions::broker::worker_provenance::InvocationTrustView)>{
+        let registry=self.registry;let identity=self.stamp.identity.clone();
+        self.with_current_trust(window,|trust,expected|{
+            let(offer,view)=offer_trusted(registry,&identity,scope,input,lifetime,trust)?;
+            if &view!=expected{return Err(ExecutionConsentDenied::Stale);}Ok((offer,view))
+        })
+    }
+    pub(super) fn approve_head(&mut self,window:&tauri::WebviewWindow,offer:ExecutionOffer,current:&VerifiedContext,input:&[u8],
+        expected:&crate::extensions::broker::worker_provenance::InvocationTrustView,signature:&[u8])->ExecutionResult<AuthorizedExecutionIntent>{
+        let registry=self.registry;
+        self.with_current_trust(window,|trust,view|{if view!=expected{return Err(ExecutionConsentDenied::Stale);}
+            approve_trusted(registry,offer,current,input,trust,view,signature)})
+    }
+    #[cfg(all(target_os="linux",target_arch="x86_64"))]
+    pub(super) fn prepare_head_frame(&mut self,window:&tauri::WebviewWindow,authorized:AuthorizedExecutionIntent,current:&VerifiedContext,input:&[u8],
+        expected:&crate::extensions::broker::worker_provenance::InvocationTrustView)->ExecutionResult<HeadPrelaunch>{
+        let registry=self.registry;
+        self.with_current_trust(window,|trust,view|{if view!=expected{return Err(ExecutionConsentDenied::Stale);}
+            prepare_trusted_head(registry,authorized,current,input,trust,view)})
+    }
+    #[cfg(all(target_os="linux",target_arch="x86_64"))]
+    pub(super) fn stage_head_image(&mut self,window:&tauri::WebviewWindow,expected:&crate::extensions::broker::worker_provenance::InvocationTrustView)
+        ->ExecutionResult<crate::extensions::broker::worker_provenance::TrustBoundStagedImage>{
+        self.with_current_trust(window,|trust,view|{if view!=expected{return Err(ExecutionConsentDenied::Stale);}
+            trust.stage_current(view).map_err(stage_execution_error)})
+    }
+    #[cfg(all(target_os="linux",target_arch="x86_64"))]
+    pub(super) fn recheck_head_stage(&mut self,window:&tauri::WebviewWindow,expected:&crate::extensions::broker::worker_provenance::InvocationTrustView,
+        image:&mut crate::extensions::broker::worker_provenance::TrustBoundStagedImage,prepared:&HeadPrelaunch,current:&VerifiedContext,input:&[u8])->ExecutionResult<()>{
+        let registry=self.registry;
+        self.with_current_trust(window,|trust,view|{if view!=expected{return Err(ExecutionConsentDenied::Stale);}
+            trust.recheck_staged(view,image).map_err(stage_execution_error)?;
+            recheck_trusted_head(registry,prepared,current,input,trust,view)})
+    }
+    #[cfg(not(all(target_os="linux",target_arch="x86_64")))]
+    pub(super) fn deny_head_preflight(&mut self,window:&tauri::WebviewWindow,authorized:AuthorizedExecutionIntent,current:&VerifiedContext,input:&[u8],
+        expected:&crate::extensions::broker::worker_provenance::InvocationTrustView)->ExecutionConsentDenied{
+        let registry=self.registry;
+        match self.with_current_trust(window,|trust,view|if view!=expected{Err(ExecutionConsentDenied::Stale)}else{Err::<(),_>(preflight_trusted(registry,authorized,current,input,trust,view))}){
+            Err(e)=>e,Ok(())=>ExecutionConsentDenied::State
+        }
+    }
+
+}
+impl Drop for AdmittedInactive<'_>{fn drop(&mut self){self.retire();}}
+fn inactive_execution_error(e:EnrollmentDenied)->ExecutionConsentDenied{match e{
+    EnrollmentDenied::TrustUnavailable=>ExecutionConsentDenied::TrustUnavailable,
+    EnrollmentDenied::WorkerUnavailable=>ExecutionConsentDenied::WorkerUnavailable,
+    EnrollmentDenied::OwnerConsentRequired=>ExecutionConsentDenied::OwnerConsentRequired,
+    EnrollmentDenied::Stale=>ExecutionConsentDenied::Stale,
+    EnrollmentDenied::InvalidCatalog|EnrollmentDenied::SnapshotUnavailable=>ExecutionConsentDenied::NotEnrolled,
+    EnrollmentDenied::State=>ExecutionConsentDenied::State,
+}}
+#[cfg(all(target_os="linux",target_arch="x86_64"))]
+fn stage_execution_error(e:crate::extensions::broker::worker_provenance::ProvenanceError)->ExecutionConsentDenied{
+    use crate::extensions::broker::worker_provenance::ProvenanceError::*;
+    match e{SealedImageUnavailable|StaticImageProfileUnavailable|PrivateTransportUnavailable=>ExecutionConsentDenied::EnforcedWorkerUnavailable,
+        _=>ExecutionConsentDenied::TrustUnavailable}
+}
+
 // A separately signed, affine operation intent. Unlike enrollment this
 // authorizes one exact zero-import transform input and target, not installation.
-// No production owner issuer or native launcher exists; this receipt cannot be
-// converted to Consent, PrivateLaunch, TerminalCleanup or a wire frame.
+// No production owner issuer or native launcher exists; this receipt can
+// prepare only the separate private nonlaunchable HEAD frame/stage, never
+// executable Consent, PrivateLaunch or TerminalCleanup.
 const EXECUTION_DOMAIN:&[u8]=b"GitEverything Owner Execution Consent V1\0";
 const EXECUTION_PURPOSE:&str="one-zero-import-transform";
 
@@ -500,7 +698,7 @@ fn invocation_policy(view:&crate::extensions::broker::worker_provenance::Invocat
     let (catalog_key,owner_key,worker_signer_sha256)=view.role_keys();
     Policy{catalog_key,owner_key,worker_signer_sha256}
 }
-pub(super) fn offer_trusted(registry:&ExecutableRegistry,identity:&InstalledComponentIdentity,
+fn offer_trusted(registry:&ExecutableRegistry,identity:&InstalledComponentIdentity,
     scope:VerifiedContext,input:&[u8],lifetime:Duration,
     trust:&mut crate::extensions::broker::worker_provenance::InstalledInvocationTrust)
     ->ExecutionResult<(ExecutionOffer,crate::extensions::broker::worker_provenance::InvocationTrustView)>{
@@ -508,7 +706,7 @@ pub(super) fn offer_trusted(registry:&ExecutableRegistry,identity:&InstalledComp
     let offer=execution_offer_with_policy(registry,identity,scope,input,lifetime,worker,Some(invocation_policy(&view)))?;
     Ok((offer,view))
 }
-pub(super) fn approve_trusted(registry:&ExecutableRegistry,offer:ExecutionOffer,current:&VerifiedContext,
+fn approve_trusted(registry:&ExecutableRegistry,offer:ExecutionOffer,current:&VerifiedContext,
     input:&[u8],trust:&mut crate::extensions::broker::worker_provenance::InstalledInvocationTrust,
     expected:&crate::extensions::broker::worker_provenance::InvocationTrustView,signature:&[u8])
     ->ExecutionResult<AuthorizedExecutionIntent>{
@@ -516,12 +714,64 @@ pub(super) fn approve_trusted(registry:&ExecutableRegistry,offer:ExecutionOffer,
     if &view!=expected{return Err(ExecutionConsentDenied::Stale)}
     approve_execution_with_policy(registry,offer,current,input,worker,signature,Some(invocation_policy(&view)))
 }
-pub(super) fn preflight_trusted(registry:&ExecutableRegistry,authorized:AuthorizedExecutionIntent,
+fn preflight_trusted(registry:&ExecutableRegistry,authorized:AuthorizedExecutionIntent,
     current:&VerifiedContext,input:&[u8],trust:&mut crate::extensions::broker::worker_provenance::InstalledInvocationTrust,
     expected:&crate::extensions::broker::worker_provenance::InvocationTrustView)->ExecutionConsentDenied{
     let (view,worker)=match trust.recheck(){Ok(v)=>v,Err(_)=>return ExecutionConsentDenied::TrustUnavailable};
     if &view!=expected{return ExecutionConsentDenied::Stale}
     execution_preflight_with_policy(registry,authorized,current,input,worker,Some(invocation_policy(&view)))
+}
+
+/// Verified signed HEAD request only. This owns the actual consumed owner
+/// approval and an exact bounded frame, but no registry active operation,
+/// slot permission, transport, dispatch method or production grant.
+#[cfg(all(target_os="linux",target_arch="x86_64"))]
+pub(super) struct HeadPrelaunch{
+    authorized:AuthorizedExecutionIntent,wire:WireIdentity,frame:Box<[u8]>,
+}
+#[cfg(all(target_os="linux",target_arch="x86_64"))]
+impl HeadPrelaunch{
+    fn head_input(current:&VerifiedContext,input:&[u8])->ExecutionResult<()>{
+        if input!=format!("ge-worker-head-v1\n{}\n",current.head()).as_bytes(){return Err(ExecutionConsentDenied::InvalidInput);}Ok(())
+    }
+    fn make_frame(registry:&ExecutableRegistry,offer:&ExecutionOffer,input:&[u8],wire:WireIdentity)->ExecutionResult<Vec<u8>>{
+        registry.with_current(&offer.stamp,|row|request_frame(wire,row.snapshot.component(),input))
+            .map_err(|e|if e==Error::Stale{ExecutionConsentDenied::Stale}else{ExecutionConsentDenied::InvalidInput})
+    }
+    fn build(registry:&ExecutableRegistry,authorized:AuthorizedExecutionIntent,current:&VerifiedContext,input:&[u8],
+        worker:&mut AuthenticatedDeploymentCandidate,policy:Policy)->ExecutionResult<Self>{
+        Self::head_input(current,input)?;
+        recheck_execution(registry,&authorized.offer,current,input,worker,Some(policy))?;
+        let offer=&authorized.offer;
+        let wire=WireIdentity{run:*Uuid::new_v4().as_bytes(),generation:*offer.stamp.epoch.as_bytes(),
+            component:offer.stamp.identity.component_digest,input:offer.input_digest};
+        let frame=Self::make_frame(registry,offer,input,wire)?;
+        if Instant::now()>=offer.expires{return Err(ExecutionConsentDenied::Stale);}
+        Ok(Self{authorized,wire,frame:frame.into_boxed_slice()})
+    }
+    fn recheck(&self,registry:&ExecutableRegistry,current:&VerifiedContext,input:&[u8],
+        worker:&mut AuthenticatedDeploymentCandidate,policy:Policy)->ExecutionResult<()>{
+        Self::head_input(current,input)?;
+        recheck_execution(registry,&self.authorized.offer,current,input,worker,Some(policy))?;
+        if Self::make_frame(registry,&self.authorized.offer,input,self.wire)?.as_slice()!=self.frame.as_ref(){return Err(ExecutionConsentDenied::Stale);}
+        if Instant::now()>=self.authorized.offer.expires{return Err(ExecutionConsentDenied::Stale);}Ok(())
+    }
+}
+#[cfg(all(target_os="linux",target_arch="x86_64"))]
+fn prepare_trusted_head(registry:&ExecutableRegistry,authorized:AuthorizedExecutionIntent,current:&VerifiedContext,
+    input:&[u8],trust:&mut crate::extensions::broker::worker_provenance::InstalledInvocationTrust,
+    expected:&crate::extensions::broker::worker_provenance::InvocationTrustView)->ExecutionResult<HeadPrelaunch>{
+    let(view,worker)=trust.recheck().map_err(|_|ExecutionConsentDenied::TrustUnavailable)?;
+    if &view!=expected{return Err(ExecutionConsentDenied::Stale);}
+    HeadPrelaunch::build(registry,authorized,current,input,worker,invocation_policy(&view))
+}
+#[cfg(all(target_os="linux",target_arch="x86_64"))]
+fn recheck_trusted_head(registry:&ExecutableRegistry,prepared:&HeadPrelaunch,current:&VerifiedContext,
+    input:&[u8],trust:&mut crate::extensions::broker::worker_provenance::InstalledInvocationTrust,
+    expected:&crate::extensions::broker::worker_provenance::InvocationTrustView)->ExecutionResult<()>{
+    let(view,worker)=trust.recheck().map_err(|_|ExecutionConsentDenied::TrustUnavailable)?;
+    if &view!=expected{return Err(ExecutionConsentDenied::Stale);}
+    prepared.recheck(registry,current,input,worker,invocation_policy(&view))
 }
 
 #[cfg(test)]
@@ -571,6 +821,52 @@ mod tests{
         let id=store.with_current_quarantine(exact,|p,_,b|p.verified_current(b)?.revalidate().map_err(|_|crate::extensions::invalid("fixture snapshot"))).unwrap();
         let raw=serde_json::to_vec(&CatalogRecord{schema_version:1,purpose:PURPOSE.into(),plugin:PluginIdentity::from(&id),worker:WorkerIdentity::from(&wi)}).unwrap();
         quarantine_offer_with_policy(r,store,exact,w,&raw,&signed(&signer(11),CATALOG_DOMAIN,&raw),Some(policy(&wi))).unwrap()
+    }
+    fn signed_inactive_receipt(r:&ExecutableRegistry,store:&Store,exact:&QuarantinedIdentity,w:&mut AuthenticatedDeploymentCandidate)->(QuarantinedInactiveConsent,Policy){
+        let prepared=quarantined_offer(r,store,exact,w);let policy=prepared.offer.policy.clone();
+        let signature=signed(&signer(12),CONSENT_DOMAIN,prepared.challenge_bytes());
+        (quarantine_approve_with_policy(r,store,prepared,w,&signature,Some(policy.clone())).unwrap(),policy)
+    }
+    #[test]
+    fn quarantined_signed_admission_durable_bound_inactive_duplicate_and_exact_retirement(){
+        let r=ExecutableRegistry::new();let(_dir,store,exact)=quarantined_store();let(_t,_path,mut w)=enrollment_worker_fixture();
+        let(a,p)=signed_inactive_receipt(&r,&store,&exact,&mut w);
+        let(stamp,guard)=commit_signed_inactive(&r,&store,a,&mut w,p,||{}).unwrap();
+        assert_eq!(stamp.enrollment.as_ref().unwrap().quarantine.as_deref(),Some(guard.as_ref()));
+        assert!(durable_admission_current(&r,&store,&stamp,&guard).is_ok());assert!(!exact.identity.enabled);
+        assert_eq!(store.quarantine_list().unwrap(),vec![exact.clone()]);assert!(r.state.lock().unwrap().active.is_empty());
+        let(duplicate,p)=signed_inactive_receipt(&r,&store,&exact,&mut w);
+        assert!(commit_signed_inactive(&r,&store,duplicate,&mut w,p,||{}).is_err());
+        assert!(durable_admission_current(&r,&store,&stamp,&guard).is_ok());
+        retire_admission_exact(&r,&stamp);empty(&r);
+        let(a,p)=signed_inactive_receipt(&r,&store,&exact,&mut w);let(next,next_guard)=commit_signed_inactive(&r,&store,a,&mut w,p,||{}).unwrap();
+        retire_admission_exact(&r,&stamp);assert!(durable_admission_current(&r,&store,&next,&next_guard).is_ok());
+        store.quarantine_revoke(&exact).unwrap();assert!(durable_admission_current(&r,&store,&next,&next_guard).is_err());
+        retire_admission_exact(&r,&next);empty(&r);
+    }
+    #[test]
+    fn quarantined_signed_admission_refuses_changed_durable_row_before_insertion(){
+        for change in 0..3{
+            let r=ExecutableRegistry::new();let(_dir,store,exact)=quarantined_store();let(_t,_path,mut w)=enrollment_worker_fixture();
+            let(a,p)=signed_inactive_receipt(&r,&store,&exact,&mut w);
+            match change{0=>{store.quarantine_revoke(&exact).unwrap();},1=>{store.quarantine_install(quarantined_material("2.0.0"),Some(&exact)).unwrap();},2=>{store.set_dev_mode(false).unwrap();},_=>unreachable!()}
+            assert_eq!(commit_signed_inactive(&r,&store,a,&mut w,p,||panic!("stale admission cannot insert")).err(),Some(EnrollmentDenied::Stale));empty(&r);
+        }
+    }
+    #[test]
+    fn quarantined_signed_admission_refuses_stale_signature_and_failed_postcheck(){
+        let r=ExecutableRegistry::new();let(dir,store,exact)=quarantined_store();let(_t,_path,mut w)=enrollment_worker_fixture();
+        let(mut a,p)=signed_inactive_receipt(&r,&store,&exact,&mut w);a.owner_signature[0]^=1;
+        assert_eq!(commit_signed_inactive(&r,&store,a,&mut w,p,||{}).err(),Some(EnrollmentDenied::OwnerConsentRequired));empty(&r);
+        let(a,p)=signed_inactive_receipt(&r,&store,&exact,&mut w);let id=a.offer.identity.clone();
+        let raw=dir.path().join("executable-plugins-quarantine-v1").join("registry.json");
+        std::thread::scope(|scope|{
+            let(attempt_tx,attempt_rx)=std::sync::mpsc::sync_channel(0);let(blocked_tx,blocked_rx)=std::sync::mpsc::sync_channel(0);
+            let registry=&r;let identity=&id;
+            let observer=scope.spawn(move||{attempt_rx.recv().unwrap();assert!(matches!(registry.state.try_lock(),Err(std::sync::TryLockError::WouldBlock)));blocked_tx.send(()).unwrap();assert_eq!(registry.observe(identity).err(),Some(Error::Denied));});
+            let failed=commit_signed_inactive(&r,&store,a,&mut w,p,||{std::fs::write(&raw,b"invalid test-only registry bytes").unwrap();attempt_tx.send(()).unwrap();blocked_rx.recv().unwrap();});
+            assert_eq!(failed.err(),Some(EnrollmentDenied::Stale));observer.join().unwrap();
+        });empty(&r);assert!(store.quarantine_list().is_err());
     }
     #[test]
     fn quarantined_inactive_consent_binds_durable_raw_bytes_and_never_installs_or_grants(){
@@ -878,6 +1174,24 @@ mod tests{
         assert_eq!(execution_preflight_with_policy(&r,approved,&execution_scope(1),b"exact fixture input",&mut replacement,Some(p.clone())),ExecutionConsentDenied::WorkerUnavailable);
         let approved=operation_authorized(&r,&id,&mut w,&p);std::fs::write(path,b"changed").unwrap();
         assert_eq!(execution_preflight_with_policy(&r,approved,&execution_scope(1),b"exact fixture input",&mut w,Some(p)),ExecutionConsentDenied::WorkerUnavailable);
+        assert!(r.state.lock().unwrap().active.is_empty());
+    }
+    #[test]
+    #[cfg(all(target_os="linux",target_arch="x86_64"))]
+    fn execution_signed_head_prelaunch_exact_frame_no_active_or_typed_authority(){
+        let r=ExecutableRegistry::new();let(_temp,_path,mut w)=enrollment_worker_fixture();let(id,p)=execution_enrolled(&r,&mut w);
+        let scope=execution_scope(1);let input=format!("ge-worker-head-v1\n{}\n",scope.head()).into_bytes();
+        let o=execution_offer_with_policy(&r,&id,scope.clone(),&input,Duration::from_secs(5),&mut w,Some(p.clone())).unwrap();
+        let sig=operation_signature(&o);let a=approve_execution_with_policy(&r,o,&scope,&input,&mut w,&sig,Some(p.clone())).unwrap();
+        let mut staged=HeadPrelaunch::build(&r,a,&scope,&input,&mut w,p.clone()).unwrap();
+        assert_eq!(&staged.frame[..8],REQUEST_MAGIC);staged.recheck(&r,&scope,&input,&mut w,p.clone()).unwrap();
+        assert!(r.state.lock().unwrap().active.is_empty());
+        assert!(matches!(staged.recheck(&r,&execution_scope(2),&input,&mut w,p.clone()),Err(ExecutionConsentDenied::Stale)));
+        assert!(matches!(staged.recheck(&r,&scope,b"GEWTST1Q",&mut w,p.clone()),Err(ExecutionConsentDenied::InvalidInput)));
+        let mut foreign=p.clone();foreign.owner_key=key(&signer(13));assert!(matches!(staged.recheck(&r,&scope,&input,&mut w,foreign),Err(ExecutionConsentDenied::TrustUnavailable)));
+        let(_other,_path,mut replacement)=enrollment_worker_fixture();assert!(matches!(staged.recheck(&r,&scope,&input,&mut replacement,p.clone()),Err(ExecutionConsentDenied::WorkerUnavailable)));
+        staged.frame[0]^=1;assert!(matches!(staged.recheck(&r,&scope,&input,&mut w,p.clone()),Err(ExecutionConsentDenied::Stale)));staged.frame[0]^=1;
+        r.remove(&r.observe(&id).unwrap()).unwrap();assert!(matches!(staged.recheck(&r,&scope,&input,&mut w,p),Err(ExecutionConsentDenied::Stale)));
         assert!(r.state.lock().unwrap().active.is_empty());
     }
     #[test]

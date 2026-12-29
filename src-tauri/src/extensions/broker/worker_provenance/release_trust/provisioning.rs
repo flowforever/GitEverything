@@ -222,9 +222,12 @@ fn protected_time(loader:&mut TrustLoader,state:&StateReceipt,local_now:u64)->Tr
 /// evidence; changing policy/resource/owner or protected counter retires it.
 pub(super) struct Session{
     inputs:NativeProvisioningInputs,installation:InstallationRecord,scope:[u8;32],state:StateReceipt,
-    resources:UntrustedInstalledResources,principal:[u8;32],retired:bool,
+    resources:UntrustedInstalledResources,principal:[u8;32],retired:bool,platform_source:bool,
 }
 impl Session{
+    // Only the real platform factory route can mark provenance. Synthetic
+    // establish() sessions exercise signature/CAS but never become an issuer.
+    pub(super) fn is_platform_source(&self)->bool{self.platform_source&&!self.retired}
     pub(super) fn retire(&mut self){self.retired=true;}
     pub(super) fn recheck(&mut self,loader:&mut TrustLoader,owner:&LocalOwnerBinding,now:u64)->TrustResult<u64>{
         if self.retired{return Err(TrustError::Stale);}
@@ -286,14 +289,16 @@ fn establish(mut inputs:NativeProvisioningInputs,mut resources:UntrustedInstalle
     let held=TrustedDeployment{lease,candidate};
     let owner=read_owner(&mut inputs,&installation,scope,observed)?;
     let mut joined=InstalledInvocationTrust::join(loader,owner,held,observed)?;
-    joined.provisioning=Some(Session{inputs,installation,scope,state,resources,principal,retired:false});
+    joined.provisioning=Some(Session{inputs,installation,scope,state,resources,principal,retired:false,platform_source:false});
     Ok(joined)
 }
 pub(super) fn from_app(app:&tauri::AppHandle)->TrustResult<InstalledInvocationTrust>{
     let inputs=NativeProvisioningInputs::from_platform(app)?;
     let resources=UntrustedInstalledResources::from_app(app).map_err(|_|TrustError::Unavailable)?;
     let now=SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_err(|_|TrustError::Unavailable)?.as_secs();
-    establish(inputs,resources,native_principal()?,now)
+    let mut joined=establish(inputs,resources,native_principal()?,now)?;
+    joined.provisioning.as_mut().ok_or(TrustError::Unavailable)?.platform_source=true;
+    Ok(joined)
 }
 
 #[cfg(test)]
@@ -417,7 +422,9 @@ mod tests{
     }
     #[test]
     fn installed_provisioned_trust_actual_signatures_held_resources_and_owner_recheck(){
-        let f=fixture();let mut joined=f.open(101).unwrap();let floor=f.state.lock().unwrap().floor.clone();
+        let f=fixture();let mut joined=f.open(101).unwrap();
+        assert_eq!(joined.require_platform_provisioning(),Err(ProvenanceError::SigningMetadataUnavailable));
+        let floor=f.state.lock().unwrap().floor.clone();
         assert_eq!(floor.sequence,1);assert_eq!(floor.highest_time,101);assert!(floor.roles.contains(&signer_revocation_digest(&public(5))));
         let view=joined.recheck_at(101).unwrap();assert_eq!(view.role_keys(),(public(6),public(7),sha(&public(5))));
         f.state.lock().unwrap().now=102;assert!(joined.recheck_at(102).is_ok());

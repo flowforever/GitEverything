@@ -134,7 +134,7 @@ impl SealedCandidate{
 /// digest, seal and independently rehash the staged file. Detect original
 /// replacement before and after copying. There is no production issuer for
 /// AuthenticatedDeploymentCandidate at present.
-pub(super) fn stage(mut source:AuthenticatedDeploymentCandidate)->Result<SealedCandidate>{
+fn stage_image(source:&mut AuthenticatedDeploymentCandidate)->Result<File>{
     source.recheck()?;
     let bytes=source.worker.manifest.bytes;
     if bytes==0||bytes>MAX_BINARY{return Err(ProvenanceError::BinaryMismatch);}
@@ -159,11 +159,58 @@ pub(super) fn stage(mut source:AuthenticatedDeploymentCandidate)->Result<SealedC
     source.recheck()?;
     exact_mode(&image,0o500)?;
     lock_image(&image)?;
+    check_kernel(&image,0o500,bytes)?;
+    Ok(image)
+}
+pub(super) fn stage(mut source:AuthenticatedDeploymentCandidate)->Result<SealedCandidate>{
+    let image=stage_image(&mut source)?;
     let mut prepared=SealedCandidate{source,image,retired:false};
     prepared.recheck()?;
     Ok(prepared)
 }
 
+
+/// A real invocation trust session must retain its independently protected
+/// CAS/owner state and original held candidate. This stage borrows that exact
+/// candidate instead of taking it out of trust. A separate immutable image
+/// is held with its original opaque candidate identity, never a launch grant.
+/// No raw fd, transfer into PreparedTransport, or constructor from bytes/path.
+#[cfg(target_arch="x86_64")]
+pub(in crate::extensions::broker) struct TrustBoundStagedImage{
+    source:WorkerReleaseIdentity,image:File,retired:bool,
+}
+#[cfg(target_arch="x86_64")]
+impl TrustBoundStagedImage{
+    pub(super) fn stage(source:&mut AuthenticatedDeploymentCandidate)->Result<Self>{
+        let identity=source.rechecked_release_identity()?;
+        let image=stage_image(source)?;
+        let mut stage=Self{source:identity,image,retired:false};
+        stage.recheck(source)?;Ok(stage)
+    }
+    pub(super) fn recheck(&mut self,source:&mut AuthenticatedDeploymentCandidate)->Result<()>{
+        if self.retired{return Err(ProvenanceError::FileIdentityMismatch);}
+        let result=(||{
+            if source.rechecked_release_identity()?!=self.source{return Err(ProvenanceError::FileIdentityMismatch);}
+            let m=&source.worker.manifest;let bytes=m.bytes;let digest=m.binary_sha256.clone();
+            check_kernel(&self.image,0o500,bytes)?;
+            if hex(&read_exact_hash(&mut self.image,bytes)?)!=digest{return Err(ProvenanceError::BinaryMismatch);}
+            let page=unsafe{libc::sysconf(libc::_SC_PAGESIZE)};
+            if page<=0{return Err(ProvenanceError::StaticImageProfileUnavailable);}
+            static_elf::inspect(&mut self.image,bytes,source.worker.target.arch,page as u64)?;
+            check_kernel(&self.image,0o500,bytes)?;
+            if source.rechecked_release_identity()?!=self.source{return Err(ProvenanceError::FileIdentityMismatch);}
+            Ok(())
+        })();
+        if result.is_err(){self.retired=true;}result
+    }
+    #[cfg(test)]
+    pub(super) fn test_drop_closes(self){
+        let fd=self.image.as_raw_fd();let md=self.image.metadata().unwrap();let identity=(md.dev(),md.ino());drop(self);
+        let mut current:libc::stat=unsafe{std::mem::zeroed()};
+        if unsafe{libc::fstat(fd,&mut current)}==0{assert_ne!((current.st_dev as u64,current.st_ino as u64),identity);}
+        else{assert_eq!(std::io::Error::last_os_error().raw_os_error(),Some(libc::EBADF));}
+    }
+}
 
 /// Held authenticated static-image candidate plus a private fresh transport.
 /// No descriptor export/launch/permit. The future atomic native launcher

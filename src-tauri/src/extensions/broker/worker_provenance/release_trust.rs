@@ -262,6 +262,8 @@ mod tests{
         let mut joined=InstalledInvocationTrust::join(l,owner_binding,held,101).unwrap();
         let view=joined.recheck_at(102).unwrap();
         assert_eq!(view.role_keys(),(key(&catalog),key(&owner),sha(&p.signer_public_key)));
+        #[cfg(all(target_os="linux",target_arch="x86_64"))]
+        assert_eq!(joined.stage_current(&view).err(),Some(ProvenanceError::SigningMetadataUnavailable));
         joined.owner.generation=[2;32];assert_eq!(joined.recheck_at(103).err(),Some(TrustError::Stale));
         joined.owner.generation=[1;32];
         let mut replacement=record.clone();replacement.sequence=2;
@@ -475,6 +477,32 @@ impl InstalledInvocationTrust{
         })();
         if result.is_err(){if let Some(session)=self.provisioning.as_mut(){session.retire();}}
         result
+    }
+    /// Exact production platform route, not the synthetic protected CAS
+    /// fixtures or the bare signed candidate join. No constructor or fallback.
+    pub(in crate::extensions::broker) fn require_platform_provisioning(&self)->std::result::Result<(),ProvenanceError>{
+        if !self.provisioning.as_ref().is_some_and(provisioning::Session::is_platform_source){return Err(ProvenanceError::SigningMetadataUnavailable);}Ok(())
+    }
+    // Actual protected session remains required, including in test builds.
+    // The synthetic join without provisioning can never stage via this route.
+    #[cfg(all(target_os="linux",target_arch="x86_64"))]
+    pub(in crate::extensions::broker) fn stage_current(&mut self,expected:&InvocationTrustView)
+        ->std::result::Result<super::TrustBoundStagedImage,ProvenanceError>{
+        self.require_platform_provisioning()?;
+        let mut stage={
+            let (view,source)=self.recheck()?;
+            if &view!=expected{return Err(ProvenanceError::SigningMetadataUnavailable);}
+            super::TrustBoundStagedImage::stage(source)?
+        };
+        self.recheck_staged(expected,&mut stage)?;Ok(stage)
+    }
+    #[cfg(all(target_os="linux",target_arch="x86_64"))]
+    pub(in crate::extensions::broker) fn recheck_staged(&mut self,expected:&InvocationTrustView,
+        stage:&mut super::TrustBoundStagedImage)->std::result::Result<(),ProvenanceError>{
+        self.require_platform_provisioning()?;
+        let(view,source)=self.recheck()?;
+        if &view!=expected{return Err(ProvenanceError::SigningMetadataUnavailable);}
+        stage.recheck(source)
     }
     pub(in crate::extensions::broker) fn recheck(&mut self)
         ->std::result::Result<(InvocationTrustView,&mut AuthenticatedDeploymentCandidate),ProvenanceError>{
