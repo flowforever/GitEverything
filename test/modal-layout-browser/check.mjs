@@ -397,6 +397,133 @@ try {
     () => evaluate(`!document.querySelector(${JSON.stringify(slot)})`),
     "backdrop dismissal",
   );
+  // AX tree and actual keyboard interaction are renderer-only evidence: no
+  // VoiceOver/NVDA/Orca, native dialog or OS zoom assertion is implied.
+  await render("close", 640, 360);
+  const { nodes: confirmationAx } = await send("Accessibility.getFullAXTree");
+  const dialogAx = confirmationAx.find(
+    (n) =>
+      !n.ignored &&
+      n.role?.value === "dialog" &&
+      n.name?.value === "Close merge request #123?",
+  );
+  assert.ok(
+    dialogAx,
+    "exact labelled production confirmation in Chromium AX tree",
+  );
+  assert.equal(
+    dialogAx.description?.value,
+    "This closes the merge request on the remote. The branch remains available.",
+  );
+  // Base UI hides non-dialog content while modal. Chromium need not
+  // expose a "modal" property even when the background is accessibility-hidden.
+  // Record the actual attribute (currently absent), rather than claiming one.
+  const modalAttribute = await evaluate(
+    `document.querySelector(${JSON.stringify(slot)})?.getAttribute("aria-modal")`,
+  );
+  console.log(
+    "Confirmation AX",
+    JSON.stringify({
+      name: dialogAx.name?.value,
+      description: dialogAx.description?.value,
+      modalAttribute,
+      properties: dialogAx.properties,
+    }),
+  );
+  const axButtons = confirmationAx
+    .filter((n) => !n.ignored && n.role?.value === "button")
+    .map((n) => n.name?.value);
+  assert.ok(
+    axButtons.includes("Cancel") && axButtons.includes("Close merge request"),
+  );
+  assert.ok(
+    !axButtons.includes("Fixture background action"),
+    "background action must be hidden from AX while dialog is active",
+  );
+
+  assert.equal(
+    await evaluate(
+      "document.documentElement.dataset.fixtureConfirmation??null",
+    ),
+    null,
+  );
+  const focusInside = () =>
+    evaluate(
+      `!!document.querySelector(${JSON.stringify(slot)})?.contains(document.activeElement)`,
+    );
+  const sendKey = async (key, modifier = 0) => {
+    const code = key === "Tab" ? 9 : 27;
+    await send("Input.dispatchKeyEvent", {
+      type: "rawKeyDown",
+      key,
+      code: key,
+      windowsVirtualKeyCode: code,
+      modifiers: modifier,
+    });
+    await send("Input.dispatchKeyEvent", {
+      type: "keyUp",
+      key,
+      code: key,
+      windowsVirtualKeyCode: code,
+      modifiers: modifier,
+    });
+  };
+  await until(focusInside, "confirmation initial keyboard focus");
+  const forwardNames = new Set();
+  for (let i = 0; i < 8; i++) {
+    await sendKey("Tab");
+    await until(focusInside, "tab cyclic containment");
+    forwardNames.add(
+      await evaluate("document.activeElement.textContent.trim()"),
+    );
+  }
+  assert.ok(
+    forwardNames.has("Cancel") && forwardNames.has("Close merge request"),
+    JSON.stringify([...forwardNames]),
+  );
+  const reverseNames = new Set();
+  for (let i = 0; i < 8; i++) {
+    await sendKey("Tab", 8);
+    await until(focusInside, "reverse tab cyclic containment");
+    reverseNames.add(
+      await evaluate("document.activeElement.textContent.trim()"),
+    );
+  }
+  assert.ok(
+    reverseNames.has("Cancel") && reverseNames.has("Close merge request"),
+    JSON.stringify([...reverseNames]),
+  );
+  await sendKey("Escape");
+  await until(
+    () => evaluate(`!document.querySelector(${JSON.stringify(slot)})`),
+    "keyboard cancellation",
+  );
+  assert.equal(
+    await evaluate("document.documentElement.dataset.fixtureConfirmation"),
+    "cancel",
+  );
+  assert.equal(
+    await evaluate("document.documentElement.dataset.fixtureBackground??null"),
+    null,
+  );
+  await until(async () => {
+    const { nodes } = await send("Accessibility.getFullAXTree");
+    return nodes.some(
+      (n) =>
+        !n.ignored &&
+        n.role?.value === "button" &&
+        n.name?.value === "Fixture background action",
+    );
+  }, "background AX restored after Escape");
+
+  console.log(
+    "GE_RENDERER_CHECK " +
+      JSON.stringify({
+        id: "GE-NAT-008",
+        check: "actual-confirmation-ax-names-tab-containment-escape-cancel",
+        variant: "chromium-ax-keyboard-only",
+      }),
+  );
   console.log(
     "Modal geometry, scrolling, pinned placement, nested popups, and backdrop interactions passed.",
   );

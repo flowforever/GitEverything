@@ -2845,7 +2845,8 @@
       "candidate_evidence": [
         "src/test/agent-file-progress.test.tsx",
         "src/test/agent-session-resume.test.ts",
-        "src/test/repo-identity-unmemoized.test.ts"
+        "src/test/repo-identity-unmemoized.test.ts",
+        "test/apple-repo-browser/agent-remaining-semantic-check.mjs"
       ],
       "verified_results": [],
       "gaps": [
@@ -2883,7 +2884,8 @@
       "candidate_evidence": [
         "src/test/agent-session-resume.test.ts",
         "src/test/agent-session-permissions.test.ts",
-        "src/test/agent-session-target-semantic.test.ts"
+        "src/test/agent-session-target-semantic.test.ts",
+        "test/apple-repo-browser/agent-remaining-semantic-check.mjs"
       ],
       "verified_results": [],
       "gaps": [
@@ -2932,7 +2934,8 @@
       "candidate_evidence": [
         "scripts/agent-number-reconcile.test.mjs",
         "src/test/agent-cost-contract.test.ts",
-        "src/test/agent-session-target-semantic.test.ts"
+        "src/test/agent-session-target-semantic.test.ts",
+        "test/apple-repo-browser/agent-remaining-semantic-check.mjs"
       ],
       "verified_results": [],
       "gaps": [
@@ -3664,7 +3667,8 @@
       "candidate_evidence": [
         "test/modal-layout-browser/check.mjs",
         "src/test/insights-a11y-names.test.tsx",
-        "src/test/appearance-zoom.test.tsx"
+        "src/test/appearance-zoom.test.tsx",
+        "test/apple-repo-browser/agent-remaining-semantic-check.mjs"
       ],
       "verified_results": [],
       "gaps": [

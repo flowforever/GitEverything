@@ -202,6 +202,37 @@ jobs:
           path: ${{ runner.temp }}/ge-pr-native-repin.json
           if-no-files-found: error
           retention-days: 14
+      - name: "Authenticate exact retained #366 predecessor (regression)"
+        id: post366_retained
+        if: (github.head_ref == 'test/e2e-current-agent-accessibility-maintenance' || github.ref_name == 'test/e2e-current-agent-accessibility-maintenance')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo '67927c1df5dd7edbb1c793402be83e342aa6fbcf5dd3170907d9468412c62add  scripts/post366-retain/guard.py' | sha256sum -c
+          echo '3ef6d4d1d882d7b72ea39fe9e3e9fd865f8ae334ca62b169002f12202a832c0b  scripts/post366-retain/mixed.py' | sha256sum -c
+          echo 'bcb69e4531f68cc779eb9e9552225312cac26edf778de466786381ee62c21cf6  scripts/post366-retain/scope.py' | sha256sum -c
+          echo 'acd431d08ff3d6ec365c43bd40a8d68a703cd8ac7b80f157fdae6c6e09418b80  scripts/post366-retain/test_guard.py' | sha256sum -c
+          echo '5a7ea4a16b9401d7612b3f1b1d06dc39620e454cc6199f2acf646440958d299a  test/e2e/packaged/post366-retain.json' | sha256sum -c
+          python3 -B scripts/post366-retain/test_guard.py
+          python3 -B scripts/post366-retain/scope.py regression
+      - name: "Require exact #366 retained proof without new test credit (regression)"
+        if: always() && (github.head_ref == 'test/e2e-current-agent-accessibility-maintenance' || github.ref_name == 'test/e2e-current-agent-accessibility-maintenance')
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.post366_retained.outcome }}
+          RETAINED: ${{ steps.post366_retained.outputs.exact_retained }}
+        run: |
+          test "$OUTCOME" = success
+          test "$RETAINED" = true
+          test -s "$RUNNER_TEMP/ge-post366-retained.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: steps.post366_retained.outputs.exact_retained == 'true'
+        with:
+          name: e2e-post366-retained-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ge-post366-retained.json
+          if-no-files-found: error
+          retention-days: 14
   contract:
     runs-on: ubuntu-26.04
     timeout-minutes: 60
@@ -280,10 +311,14 @@ jobs:
   native-linux:
     needs: [proof_scope]
     # Ordinary failed scope still runs native; exact #355 re-pin failure blocks the run without redundant builds.
-    if: ${{ always() && github.head_ref != 'test/e2e-historical-ten-additional-layers' && github.ref_name != 'test/e2e-historical-ten-additional-layers' && github.head_ref != 'test/e2e-historical-diagnostics-restart-maintenance' && github.ref_name != 'test/e2e-historical-diagnostics-restart-maintenance' && github.head_ref != 'test/e2e-current-mr-wt-diff-maintenance' && github.ref_name != 'test/e2e-current-mr-wt-diff-maintenance' && (!(( github.event_name == 'pull_request' && github.event.pull_request.number == 355 && github.event.pull_request.head.ref == 'fix/app008-command-palette-focus-return' && github.event.pull_request.base.sha == '84d6c16ebbbcd5b8db42c2984d3f0426ce257152') || (github.event_name == 'pull_request' && github.event.pull_request.number == 361 && github.event.pull_request.head.ref == 'test/e2e-historical-native-two-ledger' && github.event.pull_request.base.sha == 'def4cfaa2b3bb49619be2dfc78d7d120d5e56a08') || (github.event_name == 'pull_request' && github.event.pull_request.number == 362 && github.event.pull_request.head.ref == 'fix/e2e-review-navigation-tray-activity' && github.event.pull_request.base.sha == 'e40b43774b5e29bbb8bbe375f2233ae5c8b0d407')) || needs.proof_scope.result == 'success') && (needs.proof_scope.result != 'success' || needs.proof_scope.outputs.skip_native_build != 'true') }}
+    if: ${{ always() && github.head_ref != 'test/e2e-current-agent-accessibility-maintenance' && github.ref_name != 'test/e2e-current-agent-accessibility-maintenance' && github.head_ref != 'test/e2e-historical-ten-additional-layers' && github.ref_name != 'test/e2e-historical-ten-additional-layers' && github.head_ref != 'test/e2e-historical-diagnostics-restart-maintenance' && github.ref_name != 'test/e2e-historical-diagnostics-restart-maintenance' && github.head_ref != 'test/e2e-current-mr-wt-diff-maintenance' && github.ref_name != 'test/e2e-current-mr-wt-diff-maintenance' && (!(( github.event_name == 'pull_request' && github.event.pull_request.number == 355 && github.event.pull_request.head.ref == 'fix/app008-command-palette-focus-return' && github.event.pull_request.base.sha == '84d6c16ebbbcd5b8db42c2984d3f0426ce257152') || (github.event_name == 'pull_request' && github.event.pull_request.number == 361 && github.event.pull_request.head.ref == 'test/e2e-historical-native-two-ledger' && github.event.pull_request.base.sha == 'def4cfaa2b3bb49619be2dfc78d7d120d5e56a08') || (github.event_name == 'pull_request' && github.event.pull_request.number == 362 && github.event.pull_request.head.ref == 'fix/e2e-review-navigation-tray-activity' && github.event.pull_request.base.sha == 'e40b43774b5e29bbb8bbe375f2233ae5c8b0d407')) || needs.proof_scope.result == 'success') && (needs.proof_scope.result != 'success' || needs.proof_scope.outputs.skip_native_build != 'true') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
+      - name: Refuse application native build on exact agent accessibility test branch
+        if: (github.head_ref == 'test/e2e-current-agent-accessibility-maintenance' || github.ref_name == 'test/e2e-current-agent-accessibility-maintenance')
+        shell: bash
+        run: exit 1
       - name: Refuse native compilation for historical evidence branch
         if: (github.head_ref == 'test/e2e-historical-ten-additional-layers' || github.ref_name == 'test/e2e-historical-ten-additional-layers')
         shell: bash
@@ -332,10 +367,14 @@ jobs:
   native-windows:
     needs: [proof_scope]
     # Ordinary failed scope still runs native; exact #355 re-pin failure blocks the run without redundant builds.
-    if: ${{ always() && github.head_ref != 'test/e2e-historical-ten-additional-layers' && github.ref_name != 'test/e2e-historical-ten-additional-layers' && github.head_ref != 'test/e2e-historical-diagnostics-restart-maintenance' && github.ref_name != 'test/e2e-historical-diagnostics-restart-maintenance' && github.head_ref != 'test/e2e-current-mr-wt-diff-maintenance' && github.ref_name != 'test/e2e-current-mr-wt-diff-maintenance' && (!(( github.event_name == 'pull_request' && github.event.pull_request.number == 355 && github.event.pull_request.head.ref == 'fix/app008-command-palette-focus-return' && github.event.pull_request.base.sha == '84d6c16ebbbcd5b8db42c2984d3f0426ce257152') || (github.event_name == 'pull_request' && github.event.pull_request.number == 361 && github.event.pull_request.head.ref == 'test/e2e-historical-native-two-ledger' && github.event.pull_request.base.sha == 'def4cfaa2b3bb49619be2dfc78d7d120d5e56a08') || (github.event_name == 'pull_request' && github.event.pull_request.number == 362 && github.event.pull_request.head.ref == 'fix/e2e-review-navigation-tray-activity' && github.event.pull_request.base.sha == 'e40b43774b5e29bbb8bbe375f2233ae5c8b0d407')) || needs.proof_scope.result == 'success') && (needs.proof_scope.result != 'success' || needs.proof_scope.outputs.skip_native_build != 'true') }}
+    if: ${{ always() && github.head_ref != 'test/e2e-current-agent-accessibility-maintenance' && github.ref_name != 'test/e2e-current-agent-accessibility-maintenance' && github.head_ref != 'test/e2e-historical-ten-additional-layers' && github.ref_name != 'test/e2e-historical-ten-additional-layers' && github.head_ref != 'test/e2e-historical-diagnostics-restart-maintenance' && github.ref_name != 'test/e2e-historical-diagnostics-restart-maintenance' && github.head_ref != 'test/e2e-current-mr-wt-diff-maintenance' && github.ref_name != 'test/e2e-current-mr-wt-diff-maintenance' && (!(( github.event_name == 'pull_request' && github.event.pull_request.number == 355 && github.event.pull_request.head.ref == 'fix/app008-command-palette-focus-return' && github.event.pull_request.base.sha == '84d6c16ebbbcd5b8db42c2984d3f0426ce257152') || (github.event_name == 'pull_request' && github.event.pull_request.number == 361 && github.event.pull_request.head.ref == 'test/e2e-historical-native-two-ledger' && github.event.pull_request.base.sha == 'def4cfaa2b3bb49619be2dfc78d7d120d5e56a08') || (github.event_name == 'pull_request' && github.event.pull_request.number == 362 && github.event.pull_request.head.ref == 'fix/e2e-review-navigation-tray-activity' && github.event.pull_request.base.sha == 'e40b43774b5e29bbb8bbe375f2233ae5c8b0d407')) || needs.proof_scope.result == 'success') && (needs.proof_scope.result != 'success' || needs.proof_scope.outputs.skip_native_build != 'true') }}
     runs-on: windows-2025
     timeout-minutes: 60
     steps:
+      - name: Refuse application native build on exact agent accessibility test branch
+        if: (github.head_ref == 'test/e2e-current-agent-accessibility-maintenance' || github.ref_name == 'test/e2e-current-agent-accessibility-maintenance')
+        shell: bash
+        run: exit 1
       - name: Refuse native compilation for historical evidence branch
         if: (github.head_ref == 'test/e2e-historical-ten-additional-layers' || github.ref_name == 'test/e2e-historical-ten-additional-layers')
         shell: bash
@@ -383,12 +422,16 @@ jobs:
   native-macos:
     needs: [proof_scope]
     # Ordinary failed scope still runs native; exact #355 re-pin failure blocks the run without redundant builds.
-    if: ${{ always() && github.head_ref != 'test/e2e-historical-ten-additional-layers' && github.ref_name != 'test/e2e-historical-ten-additional-layers' && github.head_ref != 'test/e2e-historical-diagnostics-restart-maintenance' && github.ref_name != 'test/e2e-historical-diagnostics-restart-maintenance' && github.head_ref != 'test/e2e-current-mr-wt-diff-maintenance' && github.ref_name != 'test/e2e-current-mr-wt-diff-maintenance' && (!(( github.event_name == 'pull_request' && github.event.pull_request.number == 355 && github.event.pull_request.head.ref == 'fix/app008-command-palette-focus-return' && github.event.pull_request.base.sha == '84d6c16ebbbcd5b8db42c2984d3f0426ce257152') || (github.event_name == 'pull_request' && github.event.pull_request.number == 361 && github.event.pull_request.head.ref == 'test/e2e-historical-native-two-ledger' && github.event.pull_request.base.sha == 'def4cfaa2b3bb49619be2dfc78d7d120d5e56a08') || (github.event_name == 'pull_request' && github.event.pull_request.number == 362 && github.event.pull_request.head.ref == 'fix/e2e-review-navigation-tray-activity' && github.event.pull_request.base.sha == 'e40b43774b5e29bbb8bbe375f2233ae5c8b0d407')) || needs.proof_scope.result == 'success') && (needs.proof_scope.result != 'success' || needs.proof_scope.outputs.skip_native_build != 'true') }}
+    if: ${{ always() && github.head_ref != 'test/e2e-current-agent-accessibility-maintenance' && github.ref_name != 'test/e2e-current-agent-accessibility-maintenance' && github.head_ref != 'test/e2e-historical-ten-additional-layers' && github.ref_name != 'test/e2e-historical-ten-additional-layers' && github.head_ref != 'test/e2e-historical-diagnostics-restart-maintenance' && github.ref_name != 'test/e2e-historical-diagnostics-restart-maintenance' && github.head_ref != 'test/e2e-current-mr-wt-diff-maintenance' && github.ref_name != 'test/e2e-current-mr-wt-diff-maintenance' && (!(( github.event_name == 'pull_request' && github.event.pull_request.number == 355 && github.event.pull_request.head.ref == 'fix/app008-command-palette-focus-return' && github.event.pull_request.base.sha == '84d6c16ebbbcd5b8db42c2984d3f0426ce257152') || (github.event_name == 'pull_request' && github.event.pull_request.number == 361 && github.event.pull_request.head.ref == 'test/e2e-historical-native-two-ledger' && github.event.pull_request.base.sha == 'def4cfaa2b3bb49619be2dfc78d7d120d5e56a08') || (github.event_name == 'pull_request' && github.event.pull_request.number == 362 && github.event.pull_request.head.ref == 'fix/e2e-review-navigation-tray-activity' && github.event.pull_request.base.sha == 'e40b43774b5e29bbb8bbe375f2233ae5c8b0d407')) || needs.proof_scope.result == 'success') && (needs.proof_scope.result != 'success' || needs.proof_scope.outputs.skip_native_build != 'true') }}
     # Hosted ARM64 allocation cancelled twice before any step; use the
     # existing release Intel runner. This does not cover ARM64 runtime.
     runs-on: macos-26-intel
     timeout-minutes: 60
     steps:
+      - name: Refuse application native build on exact agent accessibility test branch
+        if: (github.head_ref == 'test/e2e-current-agent-accessibility-maintenance' || github.ref_name == 'test/e2e-current-agent-accessibility-maintenance')
+        shell: bash
+        run: exit 1
       - name: Refuse native compilation for historical evidence branch
         if: (github.head_ref == 'test/e2e-historical-ten-additional-layers' || github.ref_name == 'test/e2e-historical-ten-additional-layers')
         shell: bash
@@ -434,6 +477,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
   packaged-linux:
+    if: github.head_ref != 'test/e2e-current-agent-accessibility-maintenance' && github.ref_name != 'test/e2e-current-agent-accessibility-maintenance'
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -583,6 +627,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
   packaged-windows:
+    if: github.head_ref != 'test/e2e-current-agent-accessibility-maintenance' && github.ref_name != 'test/e2e-current-agent-accessibility-maintenance'
     permissions:
       contents: read
       actions: read
@@ -762,6 +807,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
   packaged-macos:
+    if: github.head_ref != 'test/e2e-current-agent-accessibility-maintenance' && github.ref_name != 'test/e2e-current-agent-accessibility-maintenance'
     # Match verified release runner after the hosted ARM64 pre-start cancellations.
     runs-on: macos-26-intel
     permissions:

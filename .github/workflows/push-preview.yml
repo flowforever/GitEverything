@@ -61,9 +61,13 @@ concurrency:
 jobs:
   proof_scope:
     if: github.repository_id == '1460836179' && (github.repository == 'flowforever/GitDesktop' || github.repository == 'flowforever/GitEverything')
+    permissions:
+      contents: read
+      pull-requests: read
+      actions: read
     runs-on: ubuntu-26.04
     outputs:
-      skip_preview_bundle: ${{ steps.scope.outputs.skip_preview_bundle }}
+      skip_preview_bundle: ${{ (steps.scope.outputs.skip_preview_bundle == 'true' || steps.post366_retained.outputs.exact_retained == 'true') && 'true' || 'false' }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -118,10 +122,33 @@ jobs:
           test "$ACTUAL_BASE" = 'a005f610b14ff1d3afe0f501bdf67b56d5bc3951'
           test "$SCOPE_OUTCOME" = success
           test "$NO_BUILD" = true
+      - name: "Authenticate exact retained #366 predecessor (preview)"
+        id: post366_retained
+        if: (github.head_ref == 'test/e2e-current-agent-accessibility-maintenance' || github.ref_name == 'test/e2e-current-agent-accessibility-maintenance') || (github.event_name == 'push' && github.event.before == '05b0ee65d31f40ecc50317f6171f9095982dc9db')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo '67927c1df5dd7edbb1c793402be83e342aa6fbcf5dd3170907d9468412c62add  scripts/post366-retain/guard.py' | sha256sum -c
+          echo '3ef6d4d1d882d7b72ea39fe9e3e9fd865f8ae334ca62b169002f12202a832c0b  scripts/post366-retain/mixed.py' | sha256sum -c
+          echo 'bcb69e4531f68cc779eb9e9552225312cac26edf778de466786381ee62c21cf6  scripts/post366-retain/scope.py' | sha256sum -c
+          echo 'acd431d08ff3d6ec365c43bd40a8d68a703cd8ac7b80f157fdae6c6e09418b80  scripts/post366-retain/test_guard.py' | sha256sum -c
+          echo '5a7ea4a16b9401d7612b3f1b1d06dc39620e454cc6199f2acf646440958d299a  test/e2e/packaged/post366-retain.json' | sha256sum -c
+          python3 -B scripts/post366-retain/test_guard.py
+          python3 -B scripts/post366-retain/scope.py preview
+      - name: "Require exact #366 retained proof without new test credit (preview)"
+        if: always() && (github.head_ref == 'test/e2e-current-agent-accessibility-maintenance' || github.ref_name == 'test/e2e-current-agent-accessibility-maintenance')
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.post366_retained.outcome }}
+          RETAINED: ${{ steps.post366_retained.outputs.exact_retained }}
+        run: |
+          test "$OUTCOME" = success
+          test "$RETAINED" = true
   bundle:
     needs: [proof_scope]
     # A failed/missing scope never suppresses the original eligible bundle.
-    if: ${{ always() && github.head_ref != 'test/e2e-historical-ten-additional-layers' && github.ref_name != 'test/e2e-historical-ten-additional-layers' && github.head_ref != 'test/e2e-historical-diagnostics-restart-maintenance' && github.ref_name != 'test/e2e-historical-diagnostics-restart-maintenance' && github.head_ref != 'test/e2e-current-mr-wt-diff-maintenance' && github.ref_name != 'test/e2e-current-mr-wt-diff-maintenance' && (!(github.event_name == 'push' && github.event.before == 'a3561f64e70c341bf88a2aac978aeb42d7605a43') || needs.proof_scope.result == 'success') && (!(github.event_name == 'push' && github.event.before == 'fbfb7e081b4f180fd20bb7cbbcc634606b1d193e') || needs.proof_scope.result == 'success') && (!(github.event_name == 'push' && github.event.before == 'a005f610b14ff1d3afe0f501bdf67b56d5bc3951') || needs.proof_scope.result == 'success') && github.repository_id == '1460836179' && (github.repository == 'flowforever/GitDesktop' || github.repository == 'flowforever/GitEverything') && (needs.proof_scope.result != 'success' || needs.proof_scope.outputs.skip_preview_bundle != 'true') }}
+    if: ${{ always() && github.head_ref != 'test/e2e-current-agent-accessibility-maintenance' && github.ref_name != 'test/e2e-current-agent-accessibility-maintenance' && (!(github.event_name == 'push' && github.event.before == '05b0ee65d31f40ecc50317f6171f9095982dc9db') || needs.proof_scope.result == 'success') && github.head_ref != 'test/e2e-historical-ten-additional-layers' && github.ref_name != 'test/e2e-historical-ten-additional-layers' && github.head_ref != 'test/e2e-historical-diagnostics-restart-maintenance' && github.ref_name != 'test/e2e-historical-diagnostics-restart-maintenance' && github.head_ref != 'test/e2e-current-mr-wt-diff-maintenance' && github.ref_name != 'test/e2e-current-mr-wt-diff-maintenance' && (!(github.event_name == 'push' && github.event.before == 'a3561f64e70c341bf88a2aac978aeb42d7605a43') || needs.proof_scope.result == 'success') && (!(github.event_name == 'push' && github.event.before == 'fbfb7e081b4f180fd20bb7cbbcc634606b1d193e') || needs.proof_scope.result == 'success') && (!(github.event_name == 'push' && github.event.before == 'a005f610b14ff1d3afe0f501bdf67b56d5bc3951') || needs.proof_scope.result == 'success') && github.repository_id == '1460836179' && (github.repository == 'flowforever/GitDesktop' || github.repository == 'flowforever/GitEverything') && (needs.proof_scope.result != 'success' || needs.proof_scope.outputs.skip_preview_bundle != 'true') }}
     name: Preview installer (${{ matrix.platform }})
     runs-on: ${{ matrix.platform }}
     timeout-minutes: 55

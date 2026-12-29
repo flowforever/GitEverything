@@ -168,3 +168,37 @@ test("DIF007 distinct code hunk reverse reuses the existing review fixture and r
   for(const bad of [lines.slice(1),[...lines,lines[0]],[...lines,lines[1].replace("compact/dark","other")]]) assert.equal(evaluate(bad).outcome,"failed");
   assert.equal(evaluate(lines,"failed").outcome,"failed");
 });
+
+test("exact current agent and confirmation partial renderer markers require actual passing suites, reusing the fixture graph", () => {
+  const read = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
+  const run = read("./run-e2e-browser.mjs");
+  const graph = read("../test/desktop-layout-browser/build-all.mjs");
+  assert.equal((run.match(/\["agent-remaining-semantic", "test\/apple-repo-browser\/agent-remaining-semantic-check\.mjs"\]/g) ?? []).length, 1);
+  assert.match(run, /APPLE_REPO_FIXTURE_DIST: path\.join\(output, "fixtures"\)/);
+  assert.match(run, /APPLE_REPO_REUSE: "1"/);
+  assert.equal((graph.match(/path\.resolve\("test\/apple-repo-browser\/agent-remaining-semantic\.html"\)/g) ?? []).length, 1);
+  const agent = read("../test/apple-repo-browser/agent-remaining-semantic-check.mjs");
+  assert.match(agent, /APPLE_REPO_REUSE === "1"/);
+  const declared = [...agent.matchAll(/evidence\(\s*"(GE-(?:AG|NAT)-00[2348])",\s*"([^"]+)",\s*"([^"]+)",?\s*\)/g)].map(m => ({id:m[1],check:m[2],variant:m[3]}));
+  assert.equal(declared.length, 4);
+  const all = JSON.parse(read("../test/e2e/catalog/renderer-assertions.json")).checks;
+  const agentEntries = all.filter(x=>x.suite==="agent-remaining-semantic");
+  const modal = all.filter(x=>x.suite==="modal"&&x.check==="actual-confirmation-ax-names-tab-containment-escape-cancel");
+  assert.deepEqual(agentEntries.flatMap(x=>x.variants.map(variant=>({id:x.id,check:x.check,variant}))), declared);
+  assert.deepEqual(modal,[{id:"GE-NAT-008", check:"actual-confirmation-ax-names-tab-containment-escape-cancel", suite:"modal", variants:["chromium-ax-keyboard-only"]}]);
+  const cases = JSON.parse(read("../test/e2e/catalog/cases.json")).cases;
+  const reg={schema_version:1,checks:[...agentEntries,...modal]};
+  const lines=(entries)=>entries.flatMap(x=>x.variants.map(variant=>"GE_RENDERER_CHECK "+JSON.stringify({id:x.id,check:x.check,variant}))).join("\n");
+  const agentLog=lines(agentEntries), modalLog=lines(modal);
+  const evaluate=(agentLog,modalLog,agentConclusion="passed",modalConclusion="passed")=>evaluateRenderer(reg,cases,{"agent-remaining-semantic":{log:agentLog,conclusion:agentConclusion},modal:{log:modalLog,conclusion:modalConclusion}});
+  assert.equal(evaluate(agentLog,modalLog).outcome,"subchecks-passed");
+  assert.equal(evaluate(agentLog,modalLog).coverage,"partial-subchecks");
+  for(const r of [
+    evaluate(agentLog,""),
+    evaluate("",modalLog),
+    evaluate(agentLog+"\n"+agentLog,modalLog),
+    evaluate(modalLog,agentLog),
+    evaluate(agentLog,modalLog,"failed"),
+    evaluate(agentLog,modalLog,"passed","failed"),
+  ]) assert.equal(r.outcome,"failed");
+});

@@ -1,0 +1,18 @@
+{
+  "base": "05b0ee65d31f40ecc50317f6171f9095982dc9db",
+  "coreTree": "a7cd96340a8864fb6f49a4144c4d7e841a95c148",
+  "moduleHashes": {
+    "scripts/post366-retain/guard.py": "67927c1df5dd7edbb1c793402be83e342aa6fbcf5dd3170907d9468412c62add",
+    "scripts/post366-retain/mixed.py": "3ef6d4d1d882d7b72ea39fe9e3e9fd865f8ae334ca62b169002f12202a832c0b",
+    "scripts/post366-retain/scope.py": "bcb69e4531f68cc779eb9e9552225312cac26edf778de466786381ee62c21cf6",
+    "scripts/post366-retain/test_guard.py": "acd431d08ff3d6ec365c43bd40a8d68a703cd8ac7b80f157fdae6c6e09418b80"
+  },
+  "priorRun": 52397810005,
+  "priorSource": "3b25db8ab63ec5ed3e38e722d6e440599523705a",
+  "schema": 1,
+  "workflowHashes": {
+    ".github/workflows/e2e-catalog.yml": "194b9ec24103ff031af5c949f3bcc4f5c07cffd7f7850622fac1ed41d43f2a9d",
+    ".github/workflows/e2e-regression.yml": "039f5ae325896b972af61c53e4167476c3cace4d7b47ee460a11fba683ee91a9",
+    ".github/workflows/push-preview.yml": "3f4459bdd2b1b5b3314144065f4e963c966de87751b135a6d6717a887686d91a"
+  }
+}
