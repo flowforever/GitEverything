@@ -1,0 +1,42 @@
+# One-time source-only dispatch coordinator. Never merge into master.
+name: One exact Linux INT003 three-gap native candidate
+on:
+  push:
+    branches: [test/e2e-linux-int003-gaps-dispatch-20261229]
+    paths: ['.github/workflows/e2e-one-pass-dispatch.yml']
+permissions: {}
+concurrency:
+  group: exact-e2e-linux-int003-gaps-20261229
+  cancel-in-progress: false
+jobs:
+  scope:
+    if: github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything' && github.ref == 'refs/heads/test/e2e-linux-int003-gaps-dispatch-20261229' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+          ref: ${{ github.sha }}
+      - run: python3 -B scripts/e2e-one-pass-dispatch.test.py
+      - run: python3 -B scripts/e2e-one-pass-dispatch.py scope
+  dispatch:
+    needs: scope
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+          ref: ${{ github.sha }}
+      - name: Dispatch only independently reviewed Linux INT003 three-gap candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B scripts/e2e-one-pass-dispatch.py dispatch
