@@ -105,6 +105,10 @@ pub enum AppError {
     Jira(String),
     #[error("keychain error: {0}")]
     Keyring(String),
+    #[error("Legacy Agent session history is damaged. The original file was not changed.")]
+    LegacySessionHistoryDamaged,
+    #[error("Agent session history could not be safely read. Existing records were retained.")]
+    SessionHistoryUnreadable,
     #[error("invalid argument: {0}")]
     InvalidArgument(String),
     #[error("{0}")]
@@ -194,6 +198,8 @@ impl Serialize for AppError {
             AppError::BitbucketNotConfigured => "bitbucketNotConfigured",
             AppError::Jira(_) => "jira",
             AppError::Keyring(_) => "keyring",
+            AppError::LegacySessionHistoryDamaged => "legacySessionHistoryDamaged",
+            AppError::SessionHistoryUnreadable => "sessionHistoryUnreadable",
             AppError::InvalidArgument(_) => "invalidArgument",
             AppError::Command(_) => "command",
             AppError::Io(_) => "io",

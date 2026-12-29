@@ -45,6 +45,8 @@ const KIND_LABELS: Record<AppError["kind"], string> = {
   bitbucket: "Bitbucket error",
   jira: "Jira error",
   keyring: "Credential storage error",
+  legacySessionHistoryDamaged: "Legacy Agent history damaged",
+  sessionHistoryUnreadable: "Agent history unavailable",
   invalidArgument: "Invalid input",
   command: "Command failed",
   io: "I/O error",

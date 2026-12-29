@@ -37,6 +37,7 @@ import { ContainerLaunchPanel } from "./ContainerLaunchPanel";
 import { PrAuditChip } from "./PrAuditChip";
 import { SessionActivation } from "./SessionActivation";
 import { SessionConversation } from "./SessionConversation";
+import { SessionHistoryNotice } from "./SessionHistoryNotice";
 import { SessionOpenMenu } from "./SessionOpenMenu";
 import { StatusIndicator } from "./status";
 import { type AgentSession, useSessionsStore } from "./store";
@@ -73,8 +74,19 @@ export function SessionView({ repoPath }: { repoPath: string }) {
 
   if (planActive) return <PlanView repoPath={repoPath} />;
   if (researchActive) return <ResearchView />;
-  if (!active) return <SessionActivation repoPath={repoPath} />;
-  return <SessionCanvas key={active.id} session={active} repoPath={repoPath} />;
+  const content = active ? (
+    <SessionCanvas key={active.id} session={active} repoPath={repoPath} />
+  ) : (
+    <SessionActivation repoPath={repoPath} />
+  );
+  // Keep the same wrapper when recovery appears/disappears so an unsent
+  // draft or selected session is not unmounted by a history-read failure.
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <SessionHistoryNotice />
+      {content}
+    </div>
+  );
 }
 
 function SessionCanvas({

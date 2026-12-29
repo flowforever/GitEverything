@@ -28,6 +28,9 @@ use crate::error::{AppError, AppResult};
 /// ordering (the header stays line 1) and prevents interleaving when, say, a
 /// model change races a turn result on the same file.
 static WRITE_LOCK: Mutex<()> = Mutex::new(());
+/// Serialize migration/initial history load across windows; never take this
+/// lock from an append (migration itself appends under WRITE_LOCK).
+static MIGRATION_LOCK: Mutex<()> = Mutex::new(());
 
 /// Back-compat default for sessions persisted before isolation was a field:
 /// they ran on the host, confined only by the worktree.
@@ -353,16 +356,30 @@ pub(crate) fn session_worktree_paths(app: &AppHandle) -> std::collections::HashS
     set
 }
 
-/// Reads a transcript file into events, skipping any unparseable line (e.g. a
-/// final line torn by a crash mid-append — at most the last event is lost).
-fn read_events(path: &Path) -> Vec<Event> {
-    let Ok(text) = std::fs::read_to_string(path) else {
-        return Vec::new();
-    };
-    text.lines()
-        .filter(|l| !l.trim().is_empty())
-        .filter_map(|l| serde_json::from_str::<Event>(l).ok())
-        .collect()
+/// Preserve the historical readable prefix of an undelimited final line,
+/// but never silently skip a damaged header/interior line or an I/O error.
+/// The second value marks an incomplete tail read-only.
+fn read_events(path: &Path) -> AppResult<(Vec<Event>, bool)> {
+    let file = open_history_file(path)?;
+    let text = String::from_utf8(history_bytes(&file)?)
+        .map_err(|_| AppError::SessionHistoryUnreadable)?;
+    let complete_tail = text.ends_with('\n');
+    let mut lines = text.lines().peekable();
+    let mut events = Vec::new();
+    while let Some(line) = lines.next() {
+        if line.trim().is_empty() && !events.is_empty() {
+            continue;
+        }
+        match serde_json::from_str::<Event>(line) {
+            Ok(event) => events.push(event),
+            Err(_) if !events.is_empty() && !complete_tail && lines.peek().is_none() => break,
+            Err(_) => return Err(AppError::SessionHistoryUnreadable),
+        }
+    }
+    if !matches!(events.first(), Some(Event::Session(_))) {
+        return Err(AppError::SessionHistoryUnreadable);
+    }
+    Ok((events, complete_tail))
 }
 
 /// Folds an event log into a session view. A turn with no matching `result` is
@@ -378,7 +395,7 @@ fn fold(events: &[Event]) -> Option<LoadedSession> {
     // order. Keep the first event for each sequence and fold matching results
     // even if their native append beat the corresponding turn.
     let mut ordered = std::collections::BTreeMap::new();
-    let mut transcript_writable = true;
+    let mut transcript_writable = !events[1..].iter().any(|e| matches!(e, Event::Session(_)));
     for e in events {
         if let Event::Turn(t) = e {
             if ordered.contains_key(&t.seq) {
@@ -496,27 +513,39 @@ fn fold(events: &[Event]) -> Option<LoadedSession> {
 }
 
 /// Loads + folds every `*.jsonl` in `dir`, in session creation order.
-fn load_dir(dir: &Path) -> Vec<LoadedSession> {
-    let Ok(rd) = std::fs::read_dir(dir) else {
-        return Vec::new();
-    };
+fn load_dir(dir: &Path) -> AppResult<Vec<LoadedSession>> {
+    // A complete read cannot race our own append and mistake its temporarily
+    // undelimited suffix for a crash. A missing directory is a genuine first run.
+    let _guard = WRITE_LOCK
+        .lock()
+        .map_err(|_| AppError::SessionHistoryUnreadable)?;
+    match std::fs::symlink_metadata(dir) {
+        Ok(metadata) if metadata.file_type().is_dir() => {}
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        _ => return Err(AppError::SessionHistoryUnreadable),
+    }
+    let rd = std::fs::read_dir(dir).map_err(|_| AppError::SessionHistoryUnreadable)?;
     let mut sessions: Vec<(i64, LoadedSession)> = Vec::new();
-    for entry in rd.flatten() {
-        let path = entry.path();
+    for entry in rd {
+        let path = entry.map_err(|_| AppError::SessionHistoryUnreadable)?.path();
         if path.extension().and_then(|s| s.to_str()) != Some("jsonl") {
             continue;
         }
-        let events = read_events(&path);
-        let created = match events.first() {
-            Some(Event::Session(h)) => h.created_at,
-            _ => continue,
+        let (events, complete_tail) = read_events(&path)?;
+        let Some(Event::Session(header)) = events.first() else {
+            return Err(AppError::SessionHistoryUnreadable);
         };
-        if let Some(s) = fold(&events) {
-            sessions.push((created, s));
+        if path.file_stem().and_then(|s| s.to_str()) != Some(header.id.as_str())
+            || validate_id(&header.id).is_err()
+        {
+            return Err(AppError::SessionHistoryUnreadable);
         }
+        let mut session = fold(&events).ok_or(AppError::SessionHistoryUnreadable)?;
+        session.transcript_writable &= complete_tail;
+        sessions.push((header.created_at, session));
     }
     sessions.sort_by_key(|(created, _)| *created);
-    sessions.into_iter().map(|(_, s)| s).collect()
+    Ok(sessions.into_iter().map(|(_, s)| s).collect())
 }
 
 // ----------------------------------------------------------------- legacy migration
@@ -534,33 +563,135 @@ fn str_field(v: &serde_json::Value, key: &str) -> String {
 /// yet exist; renames the legacy blob aside afterwards so it never repeats.
 fn migrate_legacy_if_needed(app: &AppHandle) -> AppResult<()> {
     let dir = sessions_dir(app)?;
-    if dir.exists() {
-        return Ok(());
-    }
     let app_data = app
         .path()
         .app_data_dir()
-        .map_err(|e| AppError::Io(std::io::Error::other(e.to_string())))?;
-    let legacy = app_data.join("agent-sessions.json");
-    if !legacy.exists() {
-        return Ok(());
-    }
+        .map_err(|_| AppError::SessionHistoryUnreadable)?;
+    migrate_legacy_at(&dir, &app_data.join("agent-sessions.json"))
+}
 
-    let parsed: serde_json::Value =
-        serde_json::from_str(&std::fs::read_to_string(&legacy)?).unwrap_or(serde_json::Value::Null);
+// Read the existing regular file through a held, no-follow handle. Do not
+// treat an unreadable or foreign object as an empty history.
+fn open_history_file(path: &Path) -> AppResult<std::fs::File> {
+    let mut options = std::fs::OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(libc::O_NOFOLLOW);
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        // Open reparse point itself; deny concurrent writes, allow the
+        // unchanged legacy rename operation on the held original.
+        options.custom_flags(0x00200000).share_mode(0x1 | 0x4);
+    }
+    let file = options.open(path).map_err(|_| AppError::SessionHistoryUnreadable)?;
+    let meta = file.metadata().map_err(|_| AppError::SessionHistoryUnreadable)?;
+    if !meta.is_file() {
+        return Err(AppError::SessionHistoryUnreadable);
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        if meta.file_attributes() & 0x400 != 0 {
+            return Err(AppError::SessionHistoryUnreadable);
+        }
+    }
+    Ok(file)
+}
+
+fn history_bytes(file: &std::fs::File) -> AppResult<Vec<u8>> {
+    use std::io::{Read, Seek, SeekFrom};
+    let mut held = file;
+    held.seek(SeekFrom::Start(0)).map_err(|_| AppError::SessionHistoryUnreadable)?;
+    let mut bytes = Vec::new();
+    held.read_to_end(&mut bytes).map_err(|_| AppError::SessionHistoryUnreadable)?;
+    Ok(bytes)
+}
+
+fn validate_legacy_rows(arr: &[serde_json::Value]) -> AppResult<()> {
+    let mut ids = std::collections::HashSet::new();
+    for session in arr {
+        let row = session.as_object().ok_or(AppError::LegacySessionHistoryDamaged)?;
+        let id = str_field(session, "id");
+        // Generated IDs are lowercase; reject ambiguous case-only aliases
+        // before any writes on case-insensitive Windows/macOS filesystems.
+        if validate_id(&id).is_err() || !ids.insert(id.to_ascii_lowercase()) {
+            return Err(AppError::LegacySessionHistoryDamaged);
+        }
+        for key in ["repoPath", "worktreePath", "branch", "base", "claudeSessionId", "model"] {
+            if row.get(key).is_some_and(|v| !v.is_string()) {
+                return Err(AppError::LegacySessionHistoryDamaged);
+            }
+        }
+        if row.get("kept").is_some_and(|v| !v.is_boolean()) {
+            return Err(AppError::LegacySessionHistoryDamaged);
+        }
+        if let Some(turns) = row.get("turns") {
+            for turn in turns.as_array().ok_or(AppError::LegacySessionHistoryDamaged)? {
+                let t = turn.as_object().ok_or(AppError::LegacySessionHistoryDamaged)?;
+                for key in ["prompt", "narration", "status"] {
+                    if t.get(key).is_some_and(|v| !v.is_string()) {
+                        return Err(AppError::LegacySessionHistoryDamaged);
+                    }
+                }
+                for key in ["commitHash", "error"] {
+                    if t.get(key).is_some_and(|v| !v.is_null() && !v.is_string()) {
+                        return Err(AppError::LegacySessionHistoryDamaged);
+                    }
+                }
+                if t.get("costUsd").is_some_and(|v| !v.is_null() && !v.is_number()) {
+                    return Err(AppError::LegacySessionHistoryDamaged);
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+fn migrate_legacy_at(dir: &Path, legacy: &Path) -> AppResult<()> {
+    let _guard = MIGRATION_LOCK
+        .lock()
+        .map_err(|_| AppError::SessionHistoryUnreadable)?;
+    match std::fs::symlink_metadata(legacy) {
+        Ok(metadata) if metadata.file_type().is_file() => {}
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        _ => return Err(AppError::SessionHistoryUnreadable),
+    }
+    // Validate every row before the existing migration may write or rename
+    // anything. Even a legacy file beside an existing sessions directory
+    // must not be silently treated as empty/recovered.
+    let held = open_history_file(legacy)?;
+    let original = history_bytes(&held)?;
+    let parsed: serde_json::Value = serde_json::from_slice(&original)
+        .map_err(|_| AppError::LegacySessionHistoryDamaged)?;
     let arr = parsed
         .get("sessions")
         .and_then(|v| v.as_array())
-        .cloned()
-        .unwrap_or_default();
-
-    for s in &arr {
+        .ok_or(AppError::LegacySessionHistoryDamaged)?;
+    validate_legacy_rows(arr)?;
+    // A partial previous migration is ambiguous. Do not overwrite it or
+    // move the original on retry. No new staging/copy path or ACL behavior.
+    if !matches!(std::fs::symlink_metadata(dir), Err(e) if e.kind() == std::io::ErrorKind::NotFound) {
+        return Err(AppError::SessionHistoryUnreadable);
+    }
+    let backup = legacy.with_extension("json.bak");
+    if !matches!(std::fs::symlink_metadata(&backup), Err(e) if e.kind() == std::io::ErrorKind::NotFound) {
+        return Err(AppError::SessionHistoryUnreadable);
+    }
+    // Preserve the established valid cross-platform event migration and
+    // rename mechanism, without introducing a second plaintext stage.
+    // This is process-local serialization, not a power-loss transaction
+    // or a hostile same-user pathname/ACL security guarantee.
+    if history_bytes(&held)? != original || history_bytes(&open_history_file(legacy)?)? != original {
+        return Err(AppError::SessionHistoryUnreadable);
+    }
+    for s in arr {
         let id = str_field(s, "id");
-        if validate_id(&id).is_err() {
-            continue;
-        }
         append_to_dir(
-            &dir,
+            dir,
             &id,
             &Event::Session(Header {
                 v: 1,
@@ -577,7 +708,7 @@ fn migrate_legacy_if_needed(app: &AppHandle) -> AppResult<()> {
                 effort: String::new(),
                 mcp_servers: Vec::new(),
             }),
-        )?;
+        ).map_err(|_| AppError::SessionHistoryUnreadable)?;
         let turns = s
             .get("turns")
             .and_then(|v| v.as_array())
@@ -586,7 +717,7 @@ fn migrate_legacy_if_needed(app: &AppHandle) -> AppResult<()> {
         for (i, t) in turns.iter().enumerate() {
             let seq = i as u32;
             append_to_dir(
-                &dir,
+                dir,
                 &id,
                 &Event::Turn(TurnEvent {
                     seq,
@@ -594,7 +725,7 @@ fn migrate_legacy_if_needed(app: &AppHandle) -> AppResult<()> {
                     prompt: str_field(t, "prompt"),
                     model: str_field(s, "model"),
                 }),
-            )?;
+            ).map_err(|_| AppError::SessionHistoryUnreadable)?;
             // Transient statuses (running/committing) become "error" — a session
             // that was mid-flight when last persisted was interrupted.
             let status = if str_field(t, "status") == "done" {
@@ -603,7 +734,7 @@ fn migrate_legacy_if_needed(app: &AppHandle) -> AppResult<()> {
                 "error"
             };
             append_to_dir(
-                &dir,
+                dir,
                 &id,
                 &Event::Result(ResultEvent {
                     seq,
@@ -619,21 +750,29 @@ fn migrate_legacy_if_needed(app: &AppHandle) -> AppResult<()> {
                     cost_usd: t.get("costUsd").and_then(|v| v.as_f64()),
                     error: t.get("error").and_then(|v| v.as_str()).map(String::from),
                 }),
-            )?;
+            ).map_err(|_| AppError::SessionHistoryUnreadable)?;
         }
         if s.get("kept").and_then(|v| v.as_bool()).unwrap_or(false) {
             append_to_dir(
-                &dir,
+                dir,
                 &id,
                 &Event::Status(StatusEvent {
                     ts: now_ms(),
                     status: "kept".into(),
                 }),
-            )?;
+            ).map_err(|_| AppError::SessionHistoryUnreadable)?;
         }
     }
 
-    let _ = std::fs::rename(&legacy, legacy.with_extension("json.bak"));
+    // A known backup is never replaced by this application. The original
+    // remains if an ordinary rename fails, and coexistence refuses retries.
+    // An external same-user pathname race is outside this process-local lock.
+    if !matches!(std::fs::symlink_metadata(&backup), Err(e) if e.kind() == std::io::ErrorKind::NotFound)
+        || history_bytes(&held)? != original
+        || history_bytes(&open_history_file(legacy)?)? != original {
+        return Err(AppError::SessionHistoryUnreadable);
+    }
+    std::fs::rename(legacy, &backup).map_err(|_| AppError::SessionHistoryUnreadable)?;
     Ok(())
 }
 
@@ -644,14 +783,17 @@ fn migrate_legacy_if_needed(app: &AppHandle) -> AppResult<()> {
 #[tauri::command]
 pub async fn transcript_load_all(app: AppHandle) -> AppResult<Vec<LoadedSession>> {
     migrate_legacy_if_needed(&app)?;
-    Ok(load_dir(&sessions_dir(&app)?))
+    load_dir(&sessions_dir(&app)?)
 }
 
 /// Writes a new session's header line (call once, when the session is created).
 #[tauri::command]
 pub async fn transcript_create(app: AppHandle, session: NewSession) -> AppResult<()> {
+    migrate_legacy_if_needed(&app)?;
+    let dir = sessions_dir(&app)?;
+    drop(load_dir(&dir)?);
     append_to_dir(
-        &sessions_dir(&app)?,
+        &dir,
         &session.id,
         &Event::Session(Header {
             v: 1,
@@ -1070,7 +1212,7 @@ mod tests {
         )
         .unwrap();
 
-        let loaded = load_dir(&dir);
+        let loaded = load_dir(&dir).unwrap();
 
         assert_eq!(loaded.len(), 2);
         assert_eq!(loaded[0].id, "aaa"); // created 100 sorts before 200
@@ -1096,7 +1238,7 @@ mod tests {
         let before = std::fs::read(&path).unwrap();
         assert!(append_to_dir(&dir, "one", &header("one", 2)).is_err());
         assert_eq!(std::fs::read(&path).unwrap(), before);
-        let loaded = load_dir(&dir);
+        let loaded = load_dir(&dir).unwrap();
         assert_eq!(loaded.len(), 1);
         assert_eq!(loaded[0].turns.len(), 1);
         assert_eq!(loaded[0].turns[0].prompt, "first");
@@ -1129,7 +1271,10 @@ mod tests {
         let legacy = r#"{"t":"session","v":1,"id":"legacy","createdAt":1,"repoPath":"C:/repo","worktreePath":"C:/wt/legacy","branch":"gd/session/legacy","base":"base000","claudeSessionId":"uuid","model":"opus"}"#;
         std::fs::write(&path, format!("{legacy}\n")).unwrap();
         append_to_dir(&dir, "legacy", &meta).unwrap();
-        let loaded = load_dir(&dir);
+        assert!(matches!(load_dir(&dir), Err(AppError::SessionHistoryUnreadable)));
+        assert_eq!(std::fs::read(&broken).unwrap(), bytes);
+        std::fs::remove_file(&broken).unwrap(); // discard only the test's malformed fixture
+        let loaded = load_dir(&dir).unwrap();
         assert_eq!(loaded.len(), 1);
         assert_eq!(loaded[0].agent, "claude");
         assert_eq!(loaded[0].isolation, "worktree");
@@ -1158,8 +1303,151 @@ mod tests {
         });
         assert!(append_to_dir(&dir, "t1", &next).is_err());
         assert_eq!(std::fs::read(&path).unwrap(), before);
-        let events = read_events(&path);
+        let (events, complete_tail) = read_events(&path).unwrap();
+        assert!(!complete_tail);
+        assert!(!load_dir(&dir).unwrap()[0].transcript_writable);
         assert_eq!(events.len(), 1); // header survived, torn line dropped
         assert!(fold(&events).is_some());
     }
+    #[test]
+    fn malformed_legacy_blocks_without_creating_or_renaming_even_with_existing_sessions() {
+        let (_temp, root) = temp_dir("malformed-legacy");
+        let dir = root.join("sessions");
+        let legacy = root.join("agent-sessions.json");
+        let bytes = b"{\"sessions\":[{";
+        std::fs::write(&legacy, bytes).unwrap();
+        assert!(matches!(migrate_legacy_at(&dir, &legacy), Err(AppError::LegacySessionHistoryDamaged)));
+        assert!(!dir.exists());
+        assert!(!legacy.with_extension("json.bak").exists());
+        assert_eq!(std::fs::read(&legacy).unwrap(), bytes);
+        append_to_dir(&dir, "existing", &header("existing", 1)).unwrap();
+        let existing = std::fs::read(dir.join("existing.jsonl")).unwrap();
+        assert!(matches!(migrate_legacy_at(&dir, &legacy), Err(AppError::LegacySessionHistoryDamaged)));
+        assert_eq!(std::fs::read(&legacy).unwrap(), bytes);
+        assert_eq!(std::fs::read(dir.join("existing.jsonl")).unwrap(), existing);
+        assert!(!legacy.with_extension("json.bak").exists());
+    }
+
+    #[test]
+    fn malformed_legacy_schema_is_validated_before_any_migration_row() {
+        let (_temp, root) = temp_dir("legacy-schema");
+        let dir = root.join("sessions");
+        let legacy = root.join("agent-sessions.json");
+        for bytes in [
+            br#"{"sessions":[{"id":"first"},{"id":"../bad"}]}"#.as_slice(),
+            br#"{"sessions":[{"id":"duplicate"},{"id":"duplicate"}]}"#.as_slice(),
+            br#"{"sessions":[{"id":"Fixture"},{"id":"fixture"}]}"#.as_slice(),
+            br#"{"sessions":[{"id":"first","turns":3}]}"#.as_slice(),
+            br#"{"sessions":[{"id":"first","turns":[7]}]}"#.as_slice(),
+            br#"{"sessions":[{"id":"first","repoPath":7}]}"#.as_slice(),
+            br#"{"sessions":[{"id":"first","kept":"yes"}]}"#.as_slice(),
+            br#"{"sessions":[{"id":"first","turns":[{"prompt":false}]}]}"#.as_slice(),
+            br#"{"sessions":[{"id":"first","turns":[{"costUsd":"unknown"}]}]}"#.as_slice(),
+            br#"{"sessions":null}"#.as_slice(),
+        ] {
+            std::fs::write(&legacy, bytes).unwrap();
+            assert!(matches!(migrate_legacy_at(&dir, &legacy), Err(AppError::LegacySessionHistoryDamaged)));
+            assert_eq!(std::fs::read(&legacy).unwrap(), bytes);
+            assert!(!dir.exists());
+            assert!(!legacy.with_extension("json.bak").exists());
+        }
+    }
+
+    #[test]
+    fn valid_legacy_migrates_once_with_exact_backup_and_serialized_callers() {
+        let (_temp, root) = temp_dir("valid-legacy");
+        let dir = root.join("sessions");
+        let legacy = root.join("agent-sessions.json");
+        let bytes = br#"{"sessions":[{"id":"legacy","repoPath":"C:/repo","worktreePath":"C:/wt/legacy","branch":"gd/session/legacy","base":"base000","claudeSessionId":"uuid","model":"opus","turns":[{"prompt":"old prompt","narration":"old result","status":"done","commitHash":null,"costUsd":null,"error":null}]}]}"#;
+        std::fs::write(&legacy, bytes).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&legacy, std::fs::Permissions::from_mode(0o600)).unwrap();
+        }
+        #[cfg(unix)]
+        let original_identity = {
+            use std::os::unix::fs::MetadataExt;
+            let metadata = std::fs::metadata(&legacy).unwrap();
+            (metadata.dev(), metadata.ino())
+        };
+        std::thread::scope(|scope| {
+            let first = scope.spawn(|| migrate_legacy_at(&dir, &legacy));
+            let second = scope.spawn(|| migrate_legacy_at(&dir, &legacy));
+            first.join().unwrap().unwrap();
+            second.join().unwrap().unwrap();
+        });
+        assert!(!legacy.exists());
+        assert!(!root.join("sessions-migration-stage").exists());
+        let backup = legacy.with_extension("json.bak");
+        assert_eq!(std::fs::read(&backup).unwrap(), bytes);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::{MetadataExt, PermissionsExt};
+            let metadata = std::fs::metadata(&backup).unwrap();
+            assert_eq!((metadata.dev(), metadata.ino()), original_identity);
+            assert_eq!(metadata.permissions().mode() & 0o777, 0o600);
+        }
+        let loaded = load_dir(&dir).unwrap();
+        assert_eq!(loaded.len(), 1);
+        assert_eq!(loaded[0].id, "legacy");
+        assert_eq!(loaded[0].turns[0].prompt, "old prompt");
+        assert_eq!(loaded[0].turns[0].narration, "old result");
+        assert!(loaded[0].transcript_writable);
+        let migrated = std::fs::read(dir.join("legacy.jsonl")).unwrap();
+        migrate_legacy_at(&dir, &legacy).unwrap();
+        assert_eq!(std::fs::read(dir.join("legacy.jsonl")).unwrap(), migrated);
+    }
+
+    #[test]
+    fn existing_unreadable_or_interior_corruption_is_not_empty_or_rewritten() {
+        let (_temp, root) = temp_dir("existing-damage");
+        let dir = root.join("sessions");
+        assert!(load_dir(&dir).unwrap().is_empty());
+        append_to_dir(&dir, "one", &header("one", 1)).unwrap();
+        let path = dir.join("one.jsonl");
+        let mut bytes = std::fs::read(&path).unwrap();
+        bytes.extend_from_slice(b"{malformed}\n");
+        std::fs::write(&path, &bytes).unwrap();
+        assert!(matches!(load_dir(&dir), Err(AppError::SessionHistoryUnreadable)));
+        assert_eq!(std::fs::read(&path).unwrap(), bytes);
+        assert!(!dir.join("new.jsonl").exists());
+        let non_directory = root.join("not-a-directory");
+        std::fs::write(&non_directory, b"keep").unwrap();
+        assert!(matches!(load_dir(&non_directory), Err(AppError::SessionHistoryUnreadable)));
+        assert_eq!(std::fs::read(&non_directory).unwrap(), b"keep");
+    }
+
+    #[test]
+    fn session_history_errors_have_fixed_non_sensitive_wire_kinds() {
+        let legacy = serde_json::to_value(AppError::LegacySessionHistoryDamaged).unwrap();
+        assert_eq!(legacy["kind"], "legacySessionHistoryDamaged");
+        assert_eq!(legacy["message"], "Legacy Agent session history is damaged. The original file was not changed.");
+        let unreadable = serde_json::to_value(AppError::SessionHistoryUnreadable).unwrap();
+        assert_eq!(unreadable["kind"], "sessionHistoryUnreadable");
+        assert_ne!(unreadable["kind"], legacy["kind"]);
+    }
+
+    #[test]
+    fn preexisting_backup_and_legacy_directory_coexistence_never_overwrite() {
+        let (_temp, root) = temp_dir("legacy-ambiguous");
+        let dir = root.join("sessions");
+        let legacy = root.join("agent-sessions.json");
+        let backup = legacy.with_extension("json.bak");
+        let original = br#"{"sessions":[{"id":"legacy"}]}"#;
+        std::fs::write(&legacy, original).unwrap();
+        std::fs::write(&backup, b"existing backup").unwrap();
+        assert!(matches!(migrate_legacy_at(&dir, &legacy), Err(AppError::SessionHistoryUnreadable)));
+        assert!(!dir.exists());
+        assert_eq!(std::fs::read(&legacy).unwrap(), original);
+        assert_eq!(std::fs::read(&backup).unwrap(), b"existing backup");
+        std::fs::remove_file(&backup).unwrap(); // fixture setup, never product cleanup
+        append_to_dir(&dir, "partial", &header("partial", 1)).unwrap();
+        let prior = std::fs::read(dir.join("partial.jsonl")).unwrap();
+        assert!(matches!(migrate_legacy_at(&dir, &legacy), Err(AppError::SessionHistoryUnreadable)));
+        assert_eq!(std::fs::read(&legacy).unwrap(), original);
+        assert!(!backup.exists());
+        assert_eq!(std::fs::read(dir.join("partial.jsonl")).unwrap(), prior);
+    }
+
 }
