@@ -1,0 +1,128 @@
+{
+  "schemaVersion": 4,
+  "scope": "integrated plugin source native Rust and frontend/SDK regression only; no production package/installed Worker/provider grant",
+  "branch": "test/plugin-integrated-native-recovery",
+  "profile": "refactor-baseline",
+  "productParent": "a2843b71574b715a4d2bcec425f0d2eeeeb2ce33",
+  "productTree": "39ca9cf572173c7e79bd558716a46cee09919193",
+  "rust": "1.98.0",
+  "nativePlatforms": [
+    "linux",
+    "windows",
+    "macos-intel"
+  ],
+  "testPrefixes": [
+    "extensions::",
+    "diagnostics::tests::"
+  ],
+  "helperOnly": [
+    "extensions::broker::harness_process::tests::fixture_child_entry",
+    "extensions::broker::windows_companion_identity::tests::windows_companion_fixed_fixture_child",
+    "extensions::broker::macos_companion_identity::tests::macos_companion_fixed_fixture_child",
+    "extensions::broker::worker_provenance::linux_image::supervisor::tests::fixed_child_waits_for_pipe"
+  ],
+  "mustRunCommon": [
+    "verified_adapter_transaction_pins_protocol_and_capability_subset",
+    "verified_adapter_transaction_pi_ack_abort_and_idle_are_distinct",
+    "verified_adapter_transaction_pi_unknown_queue_and_stale_binding_never_clear",
+    "verified_adapter_transaction_opencode_inbox_stream_readback_and_terminal",
+    "verified_adapter_transaction_opencode_abort_requires_actual_readback",
+    "verified_adapter_transaction_command_projection_fixed_routes",
+    "verified_adapter_transaction_wrong_action_and_sequence_fail_closed",
+    "navigation_logs_preserve_attempts_and_export_typed_failure_details",
+    "navigation_schema_rejects_paths_raw_errors_and_unknown_codes",
+    "native_adapter_authenticated_packets_real_loopback_hmac_and_interleaved_reply",
+    "native_adapter_authenticated_packets_actual_approved_outbound_and_correlated_response",
+    "native_adapter_authenticated_packets_foreign_scope_and_truncated_reply_fail_closed",
+    "external_trust_verified_adapter_transaction_joins_actual_two_signed_fixture_artifacts",
+    "external_release_catalog_actual_signature_and_precise_missing_production_keys",
+    "external_release_catalog_downgrade_revocation_wrong_release_and_role_alias_refused",
+    "verified_adapter_transaction_opencode_start_before_delivery_and_exact_assistant_identity",
+    "verified_adapter_transaction_pi_serialized_frame_limit_does_not_advance",
+    "verified_adapter_transaction_native_action_slot_exact_single_use_and_stale_refusal",
+    "provider_ingress_bootstrap_requires_actual_exact_idle_state_and_session",
+    "provider_ingress_strict_frames_duplicate_and_partial",
+    "provider_ingress_pi_text_only_actual_wire_and_idle_readback",
+    "provider_ingress_pi_foreign_prompt_unknown_queue_and_tool_refuse",
+    "provider_ingress_opencode_exact_raw_sse_and_readback_order",
+    "provider_ingress_opencode_foreign_scope_duplicate_cursor_unknown_tool",
+    "native_worker_prompt_cancelled_or_dropped_keeps_physical_slot_until_close",
+    "native_worker_prompt_callback_cannot_retire_new_owner_or_reopen_old_dialog",
+    "native_worker_denials_distinguish_owner_release_context_os_and_no_ready_variant",
+    "installed_invocation_trust_affine_policy_owner_and_exact_held_source",
+    "external_harness_snapshot_correlates_only_same_checkout_metadata",
+    "provider_ingress_pi_tool_turn_exact_reconciliation_then_final_text",
+    "provider_ingress_opencode_tool_exact_durable_and_persisted_state",
+    "external_harness_git_output_bounded_before_allocation",
+    "provider_metadata_pinned_units_no_stream_double_count_or_untrusted_fields",
+    "provider_ingress_pi_strict_system_prelude_metadata_is_not_arbitrary",
+    "native_resume_list_filters_known_owner_and_requires_new_session_transport"
+  ],
+  "mustRunLinux": [
+    "pidfd_supervisor_exact_cancel_reap_and_foreign_child_remains_live",
+    "pidfd_supervisor_pending_budget_then_deadline_kills_and_reaps",
+    "pidfd_supervisor_cancel_before_consumed_exit_cannot_be_natural_success",
+    "exact_worker_no_descendant_filter_rejects_process_and_credential_escape",
+    "actual_parent_process_exit_terminates_exact_guarded_child_without_numeric_pid",
+    "actual_fixed_child_parent_death_signal_and_process_creation_guard",
+    "failed_atomic_validation_is_retained_and_reaped_without_dispatch",
+    "private_launch_fds_are_cloexec_and_never_reuse_fixed_targets",
+    "reaper_owned_exchange_natural_exact_reap_response_consumed_once",
+    "reaper_ticket_drop_cancels_exact_owned_child_and_shutdown_waits_for_reap",
+    "reaper_shutdown_retains_reserved_inflight_child_then_cancels_late_handoff",
+    "reaper_shutdown_rejects_buffered_response_even_after_exact_direct_reap",
+    "reaper_reservation_capacity_is_bounded_and_unlaunched_slots_release",
+    "reaper_unarmed_held_exchange_never_dispatches_and_deadline_reaps",
+    "reaper_first_unresolved_sweep_never_dispatches_later_armed_exchange",
+    "reaper_counter_exhaustion_immediately_cancels_buffered_and_reserved_slots",
+    "trusted_synthetic_child_only_confines_fixture_and_reaps",
+    "actual_query_preserves_current_thread_security_observation",
+    "exact_response_capacity_is_preallocated_empty_before_child_creation",
+    "transport_tiny_request_rejects_synchronously_prewritten_peer_response"
+  ],
+  "mustRunWindows": [
+    "actual_worker_job_has_exact_limits_no_breakaway_and_empty_membership",
+    "actual_lpac_attribute_list_prepared_from_only_fixed_synthetic_handles",
+    "exact_worker_attribute_limits_refuse_null_or_duplicate_handles_before_launch",
+    "worker_windows_argv_exact_standalone_protocol_no_extra_arguments"
+  ],
+  "mustRunMacosIntel": [
+    "worker_helper_exact_sandbox_and_jit_entitlements_without_extra_access",
+    "worker_helper_publisher_requirement_fixed_syntax_and_injection_denied"
+  ],
+  "runWorkerSynthetic": true,
+  "productionAppBuild": false,
+  "releaseOrPreviewPackaging": false,
+  "externalProvider": false,
+  "installedWorkerLaunch": false,
+  "caseAdmission": false,
+  "files": {
+    ".github/workflows/e2e-regression.yml": "305c1b35f088835b677ad0eecfa1a37550b64891a21de2e126e6473d18bcfbbf",
+    "scripts/plugin-integrated-hosted-scope.py": "fc8e3d065ec65042d244a59416977235db644fdbd7e981b14ec55a38a63f5680",
+    "scripts/plugin-integrated-hosted-run.py": "244adf4497b2299080824a172229823782209f5167e53b55a5cb6c940a9ac5a6",
+    "scripts/plugin-integrated-hosted-run.test.py": "9fe3158ced2f764fb070d1573e31543b95f77bd76a4db156d84f4cf685f5a029"
+  },
+  "workerPlatforms": [
+    "linux",
+    "windows",
+    "macos-intel"
+  ],
+  "workerKernelIgnored": "linux_bootstrap::tests::actual_kernel_landlock_and_syscall_sandbox_refuse_fixed_host_capabilities",
+  "workerMacXpcTest": "macos_xpc_ffi::tests::xpc_ffi_exact_fixed_component_and_rejected_bad_frame",
+  "workerMacXpcScript": "plugin-host/macos/build-check.sh",
+  "exactExtraTests": [
+    "agent_progress::tests::external_harness_snapshot_correlates_only_same_checkout_metadata",
+    "agent_progress::tests::external_harness_git_output_bounded_before_allocation"
+  ],
+  "priorWorkflowSha": "e3ab7b1b5cc31ec090958b17daa1df40ff165ef7",
+  "priorWorkflowTree": "0bbd1860b9ecfc567f5d2f91901a0b0def9dbd91",
+  "priorRun": 52445288561,
+  "failedJobs": {
+    "native-macos-intel": 162238151059,
+    "worker-macos-intel": 162238151035,
+    "native-windows": 162238150981
+  },
+  "originalProductSha": "aea8225f5166e3a8601b6cf35848c75e41c34532",
+  "originalProductTree": "d57d7c709d05349f826422796e0683df8c7af8ee",
+  "supersededNativeLinuxJob": 162238150948
+}
