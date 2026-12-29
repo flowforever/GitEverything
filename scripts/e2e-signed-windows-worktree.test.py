@@ -12,11 +12,11 @@ def fixture():
 def receipts():
     git=fixture();a={'platform':'windows','version':'0.15.111','packageUnchanged':True,'sourceAssetSha256':w.r.SLOTS['windows'][2][7:],'exeSha256':'c'*64,'exe':ntpath.join(ROOT,'installed','gitdesktop-flowforever.exe'),'pid':10,'window':20,'start':'2026-12-01T00:00:00Z','profile':'private','webviewDescendantIds':[10,11]};b={**a,'pid':30,'window':40,'start':'2026-12-01T00:01:00Z','webviewDescendantIds':[30,31]}
     names=w.NAMES;reg=lambda ns:[{'name':n,'path':ntpath.join(ROOT,n)} for n in ns]
-    def sel(rt,n,phase):return {'pid':rt['pid'],'window':rt['window'],'uiaPid':rt['webviewDescendantIds'][1],'role':'ControlType.TabItem','id':w.r.ids(ntpath.join(ROOT,n),'windows')['tab'],'foregroundOwned':True,'selected':True,'nativeAccessibility':True,'runtimeId':[1,2],'bounds':[20,20,30,30],'screenshot':phase+'-selected.png','screenshotSha256':'d'*64}
+    def sel(rt,n,phase):return {'pid':rt['pid'],'window':rt['window'],'uiaPid':rt['webviewDescendantIds'][1],'role':'ControlType.TabItem','id':w.r.ids(ntpath.join(ROOT,n),'windows')['tab'],'foregroundOwned':True,'selected':True,'nativeAccessibility':True,'runtimeId':[1,2],'bounds':[30,30,40,40],'screenshot':phase+'-selected.png','screenshotSha256':'d'*64}
     def normal(rt):return {'pid':rt['pid'],'window':rt['window'],'normalRequest':'CloseMainWindow','exitCode':0,'exactPidAbsent':True,'exactWindowAbsent':True,'ownedInstanceAbsent':True,'forcedTermination':False}
     an,az,ad=w.r.SLOTS['windows'];produ=dict(zip(('jobId','artifactId','metadataSize','sha256'),w.r.PRODUCERS['windows']))
     out={'wt-baseline.json':{'root':ROOT,'git':git,'registration':[],'nativeShellVerb':'"'+a['exe']+'" --open-folder "%1\\."'},'wt-first.json':{'runtime':a,'registration':reg(names[:1]),'selected':sel(a,names[0],'wt-primary-alpha'),'exit':normal(a),'actualGit':git},'wt-second.json':{'runtime':b,'registration':reg(names[:2]),'selected':sel(b,names[1],'wt-primary-beta'),'actualGit':git},'wt-exit.json':{'runtime':b,'exit':normal(b),'actualGit':git,'registration':reg(names[:2]),'signedAssetUnchanged':True,'baselineAdmission':False},'wt-cleanup.json':{'fixtureRemoved':True,'profileRemoved':True,'bundleOrInstallRemoved':True,'noFixtureAppRunning':True,'forcedCleanup':False,'baselineAdmission':False},'native-ui-package-proof.json':{'platform':'windows','version':'0.15.111','releaseCommit':w.r.BASE,'asset':{'name':an,'bytes':az,'digest':ad},'producer':produ}}
-    def ctrl(name,role,rid,id=''): return {'name':name,'role':role,'id':id,'pid':30,'window':40,'uiaPid':31,'runtimeId':[rid],'bounds':[10,20,100,50],'enabled':True}
+    def ctrl(name,role,rid,id=''): return {'name':name,'role':role,'id':id,'pid':30,'window':40,'uiaPid':31,'runtimeId':[rid],'bounds':[30,30,100,50],'enabled':True}
     for phase,label,id,op,role in [('alpha-repositories','Repositories','work-tab-repositories','SelectionItemPattern','ControlType.TabItem'),('alpha-manage','Manage all worktrees','','InvokePattern','ControlType.Button'),('beta-all','Worktrees','work-tab-all-worktrees','SelectionItemPattern','ControlType.TabItem')]:
         c=ctrl(label,role,7,id);out['wt-'+phase+'-locator.json']=c;out['wt-'+phase+'-action.json']={'control':c,'operation':op,'once':True,'noFallback':True}
     for phase,linked in [('alpha',names[2]),('beta',names[3])]:
@@ -25,9 +25,18 @@ def receipts():
             row=ctrl('row','ControlType.ListItem',10+i);leaves=[{'control':ctrl(text,'ControlType.Text',100+i*10+j),'ancestorChain':[{k:row[k] for k in ('uiaPid','role','runtimeId')}]} for j,text in enumerate((names[i],w.BRANCH,'Linked',ROOT,'\\'+n))]
             rows.append({'owner':names[i],'linked':n,'branch':w.BRANCH,'kind':'Linked','ownerCount':1,'branchCount':1,'linkedCount':1,'ancestorDepth':2,'pathParts':[ROOT,'\\'+n],'pathClass':'exact-split','textLeaves':leaves,'row':row,'control':ctrl('Open worktree','ControlType.Button',20+i),'invokeAvailable':True})
         loc={'rows':rows,'target':linked};out['wt-'+phase+'-row-locator.json']=loc;out['wt-'+phase+'-row-action.json']={**loc,'operation':'InvokePattern','once':True,'noFallback':True};out['wt-'+phase+'-selected.json']={'selected':sel(b,linked,'wt-'+phase),'actualGit':git,'linked':linked,'otherSelection':{'id':w.r.ids(ntpath.join(ROOT,names[3] if phase=='alpha' else names[2]),'windows')['tab'],'count':0 if phase=='alpha' else 1,'selected':False,'controls':[] if phase=='alpha' else [{**ctrl('other','ControlType.TabItem',99,w.r.ids(ntpath.join(ROOT,names[2]),'windows')['tab']),'selectionItemIsSelected':False}]},'baselineAdmission':False}
-    desk={'left':0,'top':0,'right':1200,'bottom':800};raw=[]
+    original={'x':0,'y':0,'width':1024,'height':768,'bpp':32,'frequency':60,'orientation':0,'fixedOutput':0,'flags':0}
+    active={**original,'width':1600,'height':900}
+    previous={'left':0,'top':0,'right':1024,'bottom':768};desk={'left':0,'top':0,'right':1600,'bottom':900}
+    before={'left':23,'top':16,'right':1001,'bottom':697};after={'left':23,'top':16,'right':1577,'bottom':861}
+    work={'left':0,'top':0,'right':1600,'bottom':884}
+    out['wt-display-setup.json']={'original':original,'selected':active,'active':active,'desktopBefore':previous,'desktopActive':desk,'modeChanged':True,'bothModesTested':True,'monitorCount':1,'noRegistry':True,'baselineAdmission':False}
+    out['wt-display-restore.json']={'original':original,'restored':original,'desktopRestored':previous,'monitorCount':1,'noRegistry':True,'baselineAdmission':False}
+    out['wt-beta-window-frame-after.json']={'pid':b['pid'],'hwnd':b['window'],'afterVisible':before}
+    out['wt-window-widen.json']={'pid':b['pid'],'window':b['window'],'start':b['start'],'before':before,'after':after,'desktop':desk,'work':work,'requested':{'left':16,'top':16,'width':1568,'height':852},'once':True,'baselineAdmission':False}
+    raw=[]
     for stage,rt in [('first-normal-close',a),('wt-alpha-repositories',b),('wt-alpha-manage',b),('wt-alpha-open',b),('wt-alpha-selected',b),('wt-beta-all',b),('wt-beta-open',b),('wt-beta-selected',b),('restored-normal-close',b)]:
-        win={'hwnd':rt['window'],'pid':rt['pid'],'stableOwner':True,'visibleStyle':True,'minimized':False,'fullKnown':True,'frameKnown':True,'clientKnown':True,'cloakKnown':True,'cloak':0,'ownerHwnd':0,'windowClass':'SyntheticWindow','title':'Synthetic','titleKnown':True,'styleKnown':True,'exStyleKnown':True,'style':0,'exStyle':0,'full':desk,'frame':desk,'client':desk,'classification':'onscreen'}
+        win={'hwnd':rt['window'],'pid':rt['pid'],'stableOwner':True,'visibleStyle':True,'minimized':False,'fullKnown':True,'frameKnown':True,'clientKnown':True,'cloakKnown':True,'cloak':0,'ownerHwnd':0,'windowClass':'SyntheticWindow','title':'Synthetic','titleKnown':True,'styleKnown':True,'exStyleKnown':True,'style':0,'exStyle':0,'full':before if rt==a else after,'frame':before if rt==a else after,'client':desk,'classification':'onscreen'}
         raw.append({'stage':stage,'pid':rt['pid'],'expectedHwnd':rt['window'],'desktop':desk,'windows':[win],'possibleOnscreen':[rt['window']]})
     return out,raw
 class Tests(unittest.TestCase):
@@ -59,6 +68,21 @@ class Tests(unittest.TestCase):
             # underlying roster and all equality checks still pass.
             mutate(both[0]['rows'][0]);check(data,roster,False)
         other=copy.deepcopy(roster);other[2]['possibleOnscreen'].append(99);check(base,other,False)
+        for name,mutate in [('wt-display-setup.json',lambda x:x.update(bothModesTested=False)),('wt-display-setup.json',lambda x:x.update(noRegistry=False)),('wt-display-setup.json',lambda x:x.update(monitorCount=2)),('wt-display-restore.json',lambda x:x.update(restored={**x['restored'],'width':1600})),('wt-window-widen.json',lambda x:x.update(window=99)),('wt-window-widen.json',lambda x:x.update(after={**x['after'],'right':1700})),('wt-window-widen.json',lambda x:x.update(once=False))]:
+            data=copy.deepcopy(base);mutate(data[name]);check(data,roster,False)
+        other=copy.deepcopy(roster);other[1]['desktop']['right']=1601;check(base,other,False)
+    def test_display_mode_only_dedicated_dynamic_and_restored(self):
+        body=(HERE/'e2e-signed-windows-worktree.ps1').read_text()
+        self.assertIn('Marshal.SizeOf(typeof(Mode))!=220',body)
+        self.assertIn('return ChangeMode(ref m,2)',body);self.assertIn('return ChangeMode(ref m,0)',body)
+        self.assertNotRegex(body,r'ChangeMode\(ref m,(?![02]\))')
+        self.assertIn('if(!ended||rank==99)throw',body)
+        self.assertIn('GetSystemMetrics(80) -ne 1',body)
+        self.assertIn('Test($chosen) -ne 0 -or [WtHostedDisplay]::Test($script:wtOriginalMode) -ne 0',body)
+        self.assertIn('try {WT-PrepareDisplay;WT-RunScenario}',body);self.assertIn('finally {WT-RestoreDisplay}',body)
+        self.assertIn('if([WtHostedDisplay]::Test($original) -ne 0 -or [WtHostedDisplay]::Apply($original) -ne 0)',body)
+        self.assertEqual(body.count('[OwnedSignedWindow]::SetWindowPos('),1)
+        self.assertIn('WT-WidenOwnedWindow $second',body)
     def test_no_ambiguous_ui_fallback(self):
         body=(HERE/'e2e-signed-windows-worktree.ps1').read_text();self.assertNotRegex(body,r'SendKeys|Click|mouse_event|SetCursorPos|Invoke-Exact')
         for t in ('ControlType.ListItem','FixtureLinkedAlpha','FixtureLinkedBeta','FixtureWorktree','Open worktree','Restart-Selected','InvokePattern','SelectionItemPattern','row-locator','row-action','Restart-NormalClose'):

@@ -172,7 +172,108 @@ function WT-Open([string]$linked,[string]$phase,$runtime,$baseline){
   $git=WT-Git;if((Restart-GitKey $git) -cne (Restart-GitKey $baseline)){throw 'Actual linked open changed Git'}
   Restart-Emit ('wt-'+$phase+'-selected.json') @{selected=$selected;actualGit=$git;linked=$linked;otherSelection=$other;baselineAdmission=$false}
 }
-function Run-WorktreeScenario {
+# Actual #298: both owned Open worktree buttons clipped 10 physical pixels on
+# the 1024x768 hosted display. Keep all accessibility geometry gates intact.
+Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class WtHostedDisplay {
+  [StructLayout(LayoutKind.Sequential, CharSet=CharSet.Unicode)]
+  public struct Mode {
+    [MarshalAs(UnmanagedType.ByValTStr, SizeConst=32)] public string Device;
+    public ushort SpecVersion, DriverVersion, Size, Extra;
+    public uint Fields;
+    public int X,Y;
+    public uint Orientation,FixedOutput;
+    public short Color,Duplex,YResolution,TTOption,Collate;
+    [MarshalAs(UnmanagedType.ByValTStr, SizeConst=32)] public string Form;
+    public ushort LogPixels;
+    public uint Bpp,Width,Height,Flags,Frequency,ICMMethod,ICMIntent,MediaType,DitherType,Reserved1,Reserved2,PanningWidth,PanningHeight;
+  }
+  [DllImport("user32.dll",EntryPoint="EnumDisplaySettingsW",CharSet=CharSet.Unicode,ExactSpelling=true)]
+  private static extern bool EnumMode(string device,int index,ref Mode mode);
+  [DllImport("user32.dll",EntryPoint="ChangeDisplaySettingsW",CharSet=CharSet.Unicode,ExactSpelling=true)]
+  private static extern int ChangeMode(ref Mode mode,uint flags);
+  private static Mode Blank(){if(Marshal.SizeOf(typeof(Mode))!=220)throw new InvalidOperationException("unexpected DEVMODEW ABI");return new Mode{Size=220,Extra=0,Device="",Form=""};}
+  public static Mode Current(){Mode m=Blank();if(!EnumMode(null,-1,ref m)||m.Extra!=0||m.Size!=220)throw new InvalidOperationException("current hosted display mode unavailable");return m;}
+  public static bool Same(Mode a,Mode b){return a.X==b.X&&a.Y==b.Y&&a.Width==b.Width&&a.Height==b.Height&&a.Bpp==b.Bpp&&a.Frequency==b.Frequency&&a.Orientation==b.Orientation&&a.FixedOutput==b.FixedOutput&&a.Flags==b.Flags;}
+  public static Mode Choose(Mode original){
+    if(original.X!=0||original.Y!=0||original.Orientation!=0||original.Bpp!=32)throw new InvalidOperationException("unsupported original hosted display mode");
+    if(original.Width>=1600&&original.Width<=1920&&original.Height>=900&&original.Height<=1080)return original;
+    Mode best=Blank();int rank=99;bool ended=false;
+    for(int i=0;i<512;i++){
+      Mode m=Blank();if(!EnumMode(null,i,ref m)){ended=true;break;}
+      if(m.Extra!=0||m.Size!=220||m.X!=original.X||m.Y!=original.Y||m.Bpp!=original.Bpp||m.Orientation!=original.Orientation||m.FixedOutput!=original.FixedOutput||m.Flags!=original.Flags)continue;
+      int r=m.Width==1600&&m.Height==900?0:m.Width==1920&&m.Height==1080?2:99;
+      if(r==99)continue;if(m.Frequency!=original.Frequency)r++;
+      if(r<rank){best=m;rank=r;}
+    }
+    if(!ended||rank==99)throw new InvalidOperationException("no bounded supported wide hosted display mode");
+    return best;
+  }
+  // CDS_TEST (2) only, then dynamic change (0); never update the registry.
+  public static int Test(Mode m){return ChangeMode(ref m,2);}
+  public static int Apply(Mode m){return ChangeMode(ref m,0);}
+}
+'@
+$script:wtOriginalMode=$null;$script:wtModeTested=$false
+function WT-ModeRecord($m){
+  return @{x=[int]$m.X;y=[int]$m.Y;width=[int]$m.Width;height=[int]$m.Height;bpp=[int]$m.Bpp;frequency=[int]$m.Frequency;orientation=[int]$m.Orientation;fixedOutput=[int]$m.FixedOutput;flags=[int]$m.Flags}
+}
+function WT-DesktopMatches($d,$m){return $d.Left -eq $m.X -and $d.Top -eq $m.Y -and ($d.Right-$d.Left) -eq $m.Width -and ($d.Bottom-$d.Top) -eq $m.Height}
+function WT-PrepareDisplay {
+  if(!$worktreeMode -or $env:GITHUB_ACTIONS -cne 'true' -or $env:RUNNER_ENVIRONMENT -cne 'github-hosted' -or $env:RUNNER_OS -cne 'Windows' -or $env:GITHUB_REF -cne 'refs/heads/test/e2e-signed-windows-worktree-core' -or [OwnedSignedWindow]::GetSystemMetrics(80) -ne 1 -or (Get-Process -Name gitdesktop-flowforever -ErrorAction SilentlyContinue)){throw 'Exact dedicated single-monitor hosted Worktree display only'}
+  $script:wtOriginalMode=[WtHostedDisplay]::Current();$before=ActualDesktop
+  if(!(WT-DesktopMatches $before $script:wtOriginalMode)){throw 'Current mode and actual desktop disagree'}
+  $chosen=[WtHostedDisplay]::Choose($script:wtOriginalMode)
+  $changed=![WtHostedDisplay]::Same($script:wtOriginalMode,$chosen)
+  if($changed){
+    if([WtHostedDisplay]::Test($chosen) -ne 0 -or [WtHostedDisplay]::Test($script:wtOriginalMode) -ne 0){throw 'Supported hosted display mode test refused'}
+    $script:wtModeTested=$true
+    if([WtHostedDisplay]::Apply($chosen) -ne 0){throw 'Dynamic hosted display mode refused'}
+  }
+  $deadline=(Get-Date).AddSeconds(10);$ready=$false
+  do{
+    $active=[WtHostedDisplay]::Current();$desktop=ActualDesktop
+    if([WtHostedDisplay]::Same($chosen,$active) -and (WT-DesktopMatches $desktop $active) -and [OwnedSignedWindow]::GetSystemMetrics(80) -eq 1){$ready=$true;break}
+    Start-Sleep -Milliseconds 200
+  }while((Get-Date)-lt$deadline)
+  if(!$ready){throw 'Actual wide hosted display mode not established'}
+  Restart-Emit 'wt-display-setup.json' @{original=(WT-ModeRecord $script:wtOriginalMode);selected=(WT-ModeRecord $chosen);active=(WT-ModeRecord $active);desktopBefore=(Frame-Record $before);desktopActive=(Frame-Record $desktop);modeChanged=$changed;bothModesTested=$script:wtModeTested;monitorCount=1;noRegistry=$true;baselineAdmission=$false}
+}
+function WT-RestoreDisplay {
+  if($null -eq $script:wtOriginalMode){return}
+  $original=$script:wtOriginalMode;$current=[WtHostedDisplay]::Current()
+  if(![WtHostedDisplay]::Same($original,$current)){
+    if([WtHostedDisplay]::Test($original) -ne 0 -or [WtHostedDisplay]::Apply($original) -ne 0){throw 'Exact original hosted display restoration refused'}
+  }
+  $deadline=(Get-Date).AddSeconds(10);$restored=$false
+  do{
+    $actual=[WtHostedDisplay]::Current();$desktop=ActualDesktop
+    if([WtHostedDisplay]::Same($original,$actual) -and (WT-DesktopMatches $desktop $actual) -and [OwnedSignedWindow]::GetSystemMetrics(80) -eq 1){$restored=$true;break}
+    Start-Sleep -Milliseconds 200
+  }while((Get-Date)-lt$deadline)
+  if(!$restored){throw 'Original hosted display mode not restored'}
+  Restart-Emit 'wt-display-restore.json' @{original=(WT-ModeRecord $original);restored=(WT-ModeRecord $actual);desktopRestored=(Frame-Record $desktop);monitorCount=1;noRegistry=$true;baselineAdmission=$false}
+}
+function WT-WidenOwnedWindow($runtime){
+  $null=Verify-Window;$before=Verify-Window;$desktop=ActualDesktop
+  $work=New-Object OwnedSignedWindow+Rect
+  if($app.Id -ne $runtime.pid -or $app.MainWindowHandle.ToInt64() -ne $runtime.window -or $app.StartTime.ToUniversalTime().ToString('o') -cne $runtime.start -or ![OwnedSignedWindow]::MonitorWork($app.MainWindowHandle,[ref]$work) -or !(Frame-Contained $work $desktop)){throw 'Exact owned Worktree window/work area changed'}
+  $w=$work.Right-$work.Left-32;$h=$work.Bottom-$work.Top-32
+  if($w -lt 1440 -or $h -lt 800){throw 'Wide hosted Worktree work area inadequate'}
+  $null=Verify-Window
+  if(![OwnedSignedWindow]::SetWindowPos($app.MainWindowHandle,[IntPtr]::Zero,$work.Left+16,$work.Top+16,$w,$h,0x14)){throw 'Exact Worktree owned window resize refused'}
+  $deadline=(Get-Date).AddSeconds(10);$ready=$false
+  do{
+    $after=Verify-Window
+    if((Frame-Contained $after $work) -and ($after.Right-$after.Left) -ge 1400 -and ($after.Bottom-$after.Top) -ge 760){$ready=$true;break}
+    Start-Sleep -Milliseconds 200
+  }while((Get-Date)-lt$deadline)
+  if(!$ready -or $app.Id -ne $runtime.pid -or $app.MainWindowHandle.ToInt64() -ne $runtime.window -or $app.StartTime.ToUniversalTime().ToString('o') -cne $runtime.start){throw 'Exact wide owned Worktree window not established'}
+  Restart-Emit 'wt-window-widen.json' @{pid=$runtime.pid;window=$runtime.window;start=$runtime.start;before=(Frame-Record $before);after=(Frame-Record $after);desktop=(Frame-Record $desktop);work=(Frame-Record $work);requested=@{left=($work.Left+16);top=($work.Top+16);width=$w;height=$h};once=$true;baselineAdmission=$false}
+}
+function WT-RunScenario {
   $null=WT-Registration 0
   $present=@($verbs|Where-Object {Test-Path -LiteralPath $_});if($present.Count -ne 1){throw 'Exact native shell ingress unavailable'}
   $verb=Get-Item -LiteralPath $present[0];$cmd=Get-Item -LiteralPath (Join-Path $present[0] 'command')
@@ -184,6 +285,7 @@ function Run-WorktreeScenario {
   $second=Restart-Launch 'wt-beta';$reg=WT-Registration 2;$initial=Restart-Selected 'wt-primary-beta' (Restart-Ids (Join-Path $root 'FixtureBeta')).tab
   if($first.pid -eq $second.pid -or $first.start -ceq $second.start -or $first.exeSha256 -cne $second.exeSha256){throw 'Distinct signed app launch identity not established'}
   Restart-Emit 'wt-second.json' @{runtime=$second;registration=$reg;selected=$initial;actualGit=(WT-Git)}
+  WT-WidenOwnedWindow $second
   WT-ExactAction 'Repositories' 'work-tab-repositories' 'alpha-repositories' $second
   $null=Restart-Exact 'work-tab-repositories' @('ControlType.TabItem') $true
   WT-ExactAction 'Manage all worktrees' '' 'alpha-manage' $second
@@ -193,4 +295,9 @@ function Run-WorktreeScenario {
   $exit=Restart-NormalClose $second 'restored';$after=WT-Git;$regAfter=WT-Registration 2
   if((Restart-GitKey $after) -cne (Restart-GitKey $baseline) -or (Restart-GitKey $regAfter) -cne (Restart-GitKey $reg) -or (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash.ToLowerInvariant() -cne $proof.asset.digest.Substring(7)){throw 'Actual linked journey changed fixture state'}
   Restart-Emit 'wt-exit.json' @{runtime=$second;exit=$exit;actualGit=$after;registration=$regAfter;signedAssetUnchanged=$true;baselineAdmission=$false}
+}
+
+function Run-WorktreeScenario {
+  try {WT-PrepareDisplay;WT-RunScenario}
+  finally {WT-RestoreDisplay}
 }

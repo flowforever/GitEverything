@@ -61,6 +61,20 @@ def verify_receipts(out):
     for runtime in (a,b):
         need(runtime['platform']=='windows' and runtime['version']=='0.15.111' and runtime['packageUnchanged'] is True and runtime['sourceAssetSha256']==asset_digest[7:] and re.fullmatch('[a-f0-9]{64}',runtime['exeSha256']) and norm(runtime['exe'])==norm(ntpath.join(root,'installed','gitdesktop-flowforever.exe')) and r.positive(runtime['pid']) and r.positive(runtime['window']) and runtime['start'] and runtime['webviewDescendantIds'],'wrong actual native signed runtime')
     need(a['pid']!=b['pid'] and a['start']!=b['start'] and a['exeSha256']==b['exeSha256'] and a['profile']==b['profile'] and exit['runtime']==b and exit['signedAssetUnchanged'] is True and exit['baselineAdmission'] is False,'wrong actual separate native app lifetime')
+    def mode(row):
+        need(set(row)=={'x','y','width','height','bpp','frequency','orientation','fixedOutput','flags'} and all(type(v) is int for v in row.values()) and row['x']==row['y']==row['orientation']==0 and row['bpp']==32 and 0<row['width']<=8192 and 0<row['height']<=8192 and all(0<=row[k]<=2**31-1 for k in ('frequency','fixedOutput','flags')),'wrong actual hosted display mode')
+        return {'left':row['x'],'top':row['y'],'right':row['x']+row['width'],'bottom':row['y']+row['height']}
+    display=read('wt-display-setup.json');restore=read('wt-display-restore.json');wide=read('wt-window-widen.json')
+    original=display['original'];active=display['active'];before_desk=mode(original);active_desk=mode(active);changed=original!=active
+    need(set(display)=={'original','selected','active','desktopBefore','desktopActive','modeChanged','bothModesTested','monitorCount','noRegistry','baselineAdmission'} and display['selected']==active and display['desktopBefore']==before_desk and display['desktopActive']==active_desk and display['modeChanged'] is changed and display['bothModesTested'] is changed and display['monitorCount']==1 and display['noRegistry'] is True and display['baselineAdmission'] is False and 1600<=active['width']<=1920 and 900<=active['height']<=1080,'wrong actual wide hosted desktop')
+    if changed:need((active['width'],active['height']) in ((1600,900),(1920,1080)) and all(active[k]==original[k] for k in ('x','y','bpp','orientation','fixedOutput','flags')),'unreviewed hosted display change')
+    need(restore=={'original':original,'restored':original,'desktopRestored':before_desk,'monitorCount':1,'noRegistry':True,'baselineAdmission':False},'original hosted display restoration absent')
+    def inside(inner,outer):
+        return r.win_positive(inner) and outer['left']<=inner['left']<inner['right']<=outer['right'] and outer['top']<=inner['top']<inner['bottom']<=outer['bottom']
+    old=read('wt-beta-window-frame-after.json')
+    need(set(wide)=={'pid','window','start','before','after','desktop','work','requested','once','baselineAdmission'} and wide['pid']==b['pid'] and wide['window']==b['window'] and wide['start']==b['start'] and wide['once'] is True and wide['baselineAdmission'] is False and wide['desktop']==active_desk and old['pid']==b['pid'] and old['hwnd']==b['window'] and wide['before']==old['afterVisible'] and inside(wide['before'],active_desk) and inside(wide['work'],active_desk) and inside(wide['after'],wide['work']),'wrong exact owned window resize')
+    w=wide['work'];f=wide['after'];request=wide['requested']
+    need(request=={'left':w['left']+16,'top':w['top']+16,'width':w['right']-w['left']-32,'height':w['bottom']-w['top']-32} and request['width']>=1440 and request['height']>=800 and f['right']-f['left']>=1400 and f['bottom']-f['top']>=760,'insufficient exact wide owned frame')
     def normal(ex,runtime):
         need(ex=={'pid':runtime['pid'],'window':runtime['window'],'normalRequest':'CloseMainWindow','exitCode':0,'exactPidAbsent':True,'exactWindowAbsent':True,'ownedInstanceAbsent':True,'forcedTermination':False},'wrong exact normal close')
     normal(first['exit'],a);normal(exit['exit'],b)
@@ -76,6 +90,7 @@ def verify_receipts(out):
         desk=r.win_rect(row['desktop']);windows=row['windows'];kinds=[r.win_classify(w,desk) for w in windows];possible=[w['hwnd'] for w,k in zip(windows,kinds) if k in ('onscreen','unknown')]
         need(row['stage']==stage and row['pid']==rt['pid'] and row['expectedHwnd']==rt['window'] and r.win_positive(desk) and 0<len(windows)<=128 and len({w['hwnd'] for w in windows})==len(windows) and all(w['pid']==rt['pid'] and w['classification']==k for w,k in zip(windows,kinds)) and possible==row['possibleOnscreen']==[rt['window']] and all(kinds.count(k)<=1 for k in ('proven-helper-single-instance','proven-helper-tao-event-target')),'foreign or extra actual native HWND')
         frames[stage]=next(w['frame'] for w in windows if w['hwnd']==rt['window'] and w['classification']=='onscreen')
+        need(desk==active_desk and (rt==a or frames[stage]==wide['after']),'actual native roster desktop or wide owned window drift')
     def within(c,stage):
         f=frames[stage];x,y,X,Y=c['bounds'];need(f['left']<=x<X<=f['right'] and f['top']<=y<Y<=f['bottom'],'native action outside owned frame')
     for phase,label,id,op,role in [('alpha-repositories','Repositories','work-tab-repositories','SelectionItemPattern','ControlType.TabItem'),('alpha-manage','Manage all worktrees',None,'InvokePattern','ControlType.Button'),('beta-all','Worktrees','work-tab-all-worktrees','SelectionItemPattern','ControlType.TabItem')]:
