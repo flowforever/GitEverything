@@ -5,6 +5,9 @@ import ApplicationServices
 import CoreGraphics
 import Darwin
 import Foundation
+#if GE_KERNEL_IDENTITY
+import Security
+#endif
 
 func need(_ condition: Bool, _ detail: String) {
     if !condition {
@@ -67,6 +70,34 @@ func kernelIdentityFor(_ target: Int32) -> [String: String] {
     }
     return ["pid":String(target),"parentPid":String(parent),"uid":String(uid),"euid":String(euid),
             "startSeconds":String(sec),"startMicroseconds":String(usec),"binary":raw]
+}
+// Strictly rejection-only metadata. Even an Apple-signed WebContent process
+// is not an authorized AX owner: this proves neither a WKWebView attachment
+// nor a permission to traverse or act on that process.
+func rejectedOwnerDiagnostic(_ target: Int32) -> String {
+    guard target>1,target != pid else{return "foreignKernel=unavailable"}
+    func snapshot() -> [UInt64]? {
+        var sec:UInt64=0,usec:UInt64=0;var parentKind:UInt32=0,pathKind:UInt32=0
+        guard ge_foreign_observation(target,pid,&sec,&usec,&parentKind,&pathKind)==1 else{return nil}
+        return [sec,usec,UInt64(parentKind),UInt64(pathKind)]
+    }
+    guard let first=snapshot() else{return "foreignKernel=unavailable"}
+    let flags=SecCSFlags(rawValue:0)
+    var appleWebContent=false
+    if first[3]==1 {
+        var guest:SecCode?;var requirement:SecRequirement?
+        let attrs=[kSecGuestAttributePid as String:NSNumber(value:target)] as CFDictionary
+        if SecCodeCopyGuestWithAttributes(nil,attrs,flags,&guest)==errSecSuccess,
+           let guest=guest,
+           SecRequirementCreateWithString("anchor apple and identifier \"com.apple.WebKit.WebContent\"" as CFString,flags,&requirement)==errSecSuccess,
+           let requirement=requirement {
+            appleWebContent=SecCodeCheckValidity(guest,flags,requirement)==errSecSuccess
+        }
+    }
+    guard snapshot()==first else{return "foreignKernel=changed"}
+    let parent=first[2]==1 ? "app" : (first[2]==2 ? "launchd" : "other")
+    let path=first[3]==1 ? "system-webcontent" : "other"
+    return "foreignKernel=stable-same-user parentClass="+parent+" pathClass="+path+" appleWebContent="+String(appleWebContent)
 }
 func diagnosticIdentity() -> [String: String] {
     let identity=kernelIdentityFor(pid)
@@ -180,10 +211,29 @@ func walkOwnedAX(_ ax: AXUIElement,_ rect:CGRect) -> OwnedAXScan {
         if ownerStatus != .success || owner != pid {
             // Only inspect a parent that was already admitted as owned. The
             // foreign/unreadable node gets no role/value/children query.
-            let parentRole=row.ancestors.last.flatMap{attr($0,kAXRoleAttribute as String) as? String} ?? "root"
+            func ownedParentNow()->AXUIElement? {
+                guard let parent=row.ancestors.last else{return nil}
+                var current:pid_t=0
+                guard AXUIElementGetPid(parent,&current) == .success,current==pid else{return nil}
+                return parent
+            }
+            let parentRole=ownedParentNow().flatMap{attr($0,kAXRoleAttribute as String) as? String} ?? "unavailable"
             let knownRoles:Set<String>=["AXWindow","AXGroup","AXScrollArea","AXWebArea","AXTabGroup","AXRadioButton","AXButton","AXDialog","AXStaticText","AXHeading"]
             let safeParent=knownRoles.contains(parentRole) ? parentRole : "other"
-            need(false,"AX_OWNER_REJECT status="+String(ownerStatus.rawValue)+" observedPid="+String(owner)+" expectedPid="+String(pid)+" depth="+String(row.ancestors.count)+" admittedParentRole="+safeParent+" visited="+String(visited.count)+" prunedChrome="+String(pruned.count))
+            var diagnostic="foreignKernel=not-checked"
+#if GE_KERNEL_IDENTITY
+            if strict && ownerStatus == .success && owner>1 && owner != pid {
+                let beforeIdentity=exactCoreIdentity(),beforeWindow=ownedWindow()
+                need(beforeWindow.1==rect && NSWorkspace.shared.frontmostApplication?.processIdentifier==pid,"owner diagnostic exact window changed before metadata")
+                diagnostic=rejectedOwnerDiagnostic(owner)
+                let afterIdentity=exactCoreIdentity(),afterWindow=ownedWindow()
+                need(afterIdentity==beforeIdentity && afterWindow.0==beforeWindow.0 && afterWindow.1==rect && NSWorkspace.shared.frontmostApplication?.processIdentifier==pid,"owner diagnostic exact window changed during metadata")
+            }
+#endif
+            // The owned group's geometry and role are safe categorical facts;
+            // never query the failed node's role, text, identifiers or children.
+            let parentContained=ownedParentNow().flatMap{bounds($0)}.map{rect.contains($0)}==true
+            need(false,"AX_OWNER_REJECT "+diagnostic+" parentContained="+String(parentContained)+" status="+String(ownerStatus.rawValue)+" observedPid="+String(owner)+" expectedPid="+String(pid)+" depth="+String(row.ancestors.count)+" admittedParentRole="+safeParent+" visited="+String(visited.count)+" prunedChrome="+String(pruned.count))
         }
         result.append(row)
         var value:CFTypeRef?

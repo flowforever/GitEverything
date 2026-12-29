@@ -36,3 +36,32 @@ static inline int ge_diagnostic_identity(pid_t pid, pid_t parent,
     *uid=a.pbi_ruid; *euid=a.pbi_uid;
     return 1;
 }
+
+// Failure-only metadata for one rejected AX owner. Never returns a foreign
+// executable path, process arguments, environment, user name, or AX content.
+// Returns immutable process tuple and a fixed system-path category only.
+static inline int ge_foreign_observation(pid_t target, pid_t app,
+    uint64_t *sec, uint64_t *usec, uint32_t *parentKind,
+    uint32_t *pathKind) {
+    if (target <= 1 || app <= 1 || target == app) return 0;
+    struct proc_bsdinfo a, b;
+    memset(&a,0,sizeof(a));memset(&b,0,sizeof(b));
+    if (proc_pidinfo(target,PROC_PIDTBSDINFO,0,&a,sizeof(a)) != sizeof(a)
+        || a.pbi_pid != (uint32_t)target || a.pbi_uid != geteuid()
+        || a.pbi_ruid != getuid() || !a.pbi_start_tvsec
+        || a.pbi_start_tvusec >= 1000000) return 0;
+    char path[PROC_PIDPATHINFO_MAXSIZE];memset(path,0xff,sizeof(path));
+    int n=proc_pidpath(target,path,sizeof(path));
+    if (n<=0 || (size_t)n>=sizeof(path) || path[n]!='\0'
+        || memchr(path,'\0',(size_t)n)!=NULL) return 0;
+    if (proc_pidinfo(target,PROC_PIDTBSDINFO,0,&b,sizeof(b)) != sizeof(b)
+        || a.pbi_pid!=b.pbi_pid || a.pbi_ppid!=b.pbi_ppid
+        || a.pbi_uid!=b.pbi_uid || a.pbi_ruid!=b.pbi_ruid
+        || a.pbi_start_tvsec!=b.pbi_start_tvsec
+        || a.pbi_start_tvusec!=b.pbi_start_tvusec) return 0;
+    *sec=a.pbi_start_tvsec;*usec=a.pbi_start_tvusec;
+    *parentKind=a.pbi_ppid==(uint32_t)app?1:a.pbi_ppid==1?2:0;
+    *pathKind=0;
+    if (strcmp(path,"/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent")==0) *pathKind=1;
+    return 1;
+}
