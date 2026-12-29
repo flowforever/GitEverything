@@ -50,7 +50,7 @@ def exact_checkout(event, env, old_source, old_head, current, current_head):
             "wrong immutable prior source")
     require(OID.fullmatch(current_head["sha"]) and OID.fullmatch(current_head["tree"]) and
             OID.fullmatch(current["sha"]) and p["head"]["sha"]==current_head["sha"] and
-            current_head["sha"]!=OLD_HEAD and current_head["parents"]==[V4_HEAD] and
+            current_head["sha"]!=OLD_HEAD and current_head["parents"]==[V5_HEAD] and
             current["parents"]==[BASE,current_head["sha"]] and current["tree"]==current_head["tree"] and
             current["sha"]==env.get("GITHUB_SHA"),"wrong exact one-child checkout")
 
@@ -166,7 +166,7 @@ def commit(ref):
 def ensure_old_synthetic():
     # The PR merge ref can move. Recover only these two immutable tested
     # object IDs from the canonical public repository if missing locally.
-    expected=((OLD_SOURCE,OLD_TREE,OLD_HEAD),(V3_SOURCE,V3_TREE,V3_HEAD),(V4_SOURCE,V4_TREE,V4_HEAD))
+    expected=((OLD_SOURCE,OLD_TREE,OLD_HEAD),(V3_SOURCE,V3_TREE,V3_HEAD),(V4_SOURCE,V4_TREE,V4_HEAD),(V5_SOURCE,V5_TREE,V5_HEAD))
     for source,tree_id,head in expected:
         try:git("cat-file","-e",source+"^{commit}")
         except subprocess.CalledProcessError:
@@ -235,26 +235,28 @@ RUNTIME_SETUP_TEST="scripts/e2e-current-native-normal-runtime-setup.test.py"
 RUNTIME_ROSTER="test/e2e/current-native-normal-runtime-dpkg-roster.txt"
 V5_NEW={NORMAL_RETAINED,NORMAL_RETAINED_TEST,DOWNLOAD,DOWNLOAD_TEST,RUNTIME_SETUP,RUNTIME_SETUP_TEST,RUNTIME_ROSTER}
 V5_CONTROL_DELTA={WORKFLOW,SCRIPT,TEST,FRONTEND,FRONT_GUARD,FRONT_TEST}|V5_NEW
+V6_CONTROL_DELTA={WORKFLOW,SCRIPT,TEST,FRONTEND,FRONT_GUARD,FRONT_TEST,RUNTIME_SETUP,RUNTIME_SETUP_TEST,DOWNLOAD,DOWNLOAD_TEST}
 V5_PINS={
- TEST:"6cab4dae1760af7ea54b8bfc28f90280992f0f4da9174153675f09df1d7b559c",FRONT_TEST:"ca07bfb7a3f938f67a4301a6fbb43c88d7499eca85a73d8e3ca220015ecf818b",
+ TEST:"04706300b92052f501c839a76e0fcdd826f03b7fe973399e0d8cfce927bbbc11",FRONT_TEST:"36386baee6270f2f222abe0718934699d7fdbce35ca18ab3336affd9013937b0",
  NORMAL_RETAINED:"66df61daed492009a14f5421894f03261bec1bb84e87124b862230c4f0fd4ebe",
  NORMAL_RETAINED_TEST:"3672050aaf8e5ed4e79f3294fdfec757c468146efa7846440a06e86775a819a8",
- DOWNLOAD:"3ceef2c3309822c49d3e14599fb612800f46a48f7d0bc577a48946407949e2e5",DOWNLOAD_TEST:"70cae7e74d1663bb4c519c3cfea8d2b32035edd90417ac26d3b7f08460d7f630",
- RUNTIME_SETUP:"685c6838b44cfbdfe0bcc67aa0622350d0056e20a753c66b600302dd115c5a13",RUNTIME_SETUP_TEST:"f954efccb2109ddce34a8f74fbfe2be08e027e20d677017743e2051a49414906",RUNTIME_ROSTER:"b4454d8ed901b6a3da413fd32f9ea2cc780cc497d94851a2a1ccfc8cbd12a98c"}
-V5_FRONT_NORMALIZED="e7d7ad5754ab4b6e097d38e677e7d394259120b32be55fe788c7f86cff64d0af"
-V5_FRONT_GUARD_NORMALIZED="ce7fba79d8f726e769d9a4c945fa412c844e7ce9d6d84a48713c1784b1bbf048"
-V5_DAILY_NORMALIZED="ff23538b8dd408b50b0fdf420e7ea2326d228d3e9bbae381c02d594c8d122c49"
+ DOWNLOAD:"92b95714badaaa0022caec8cffe0077bde9d6e0898d8f55fbf4e42ee4424e5bf",DOWNLOAD_TEST:"3f6ecd51bec6bf8ce0ca3f0af252b3e2bcf8a59614db9b1ea6bf84a2dae4df76",
+ RUNTIME_SETUP:"9ebb81346fe27b4a7cfad14f233a5bb6390109186630330f3dd49186258b5c4a",RUNTIME_SETUP_TEST:"8e4317c2713fa8a4848f6513d134408be0753d7dbab9d6a9770c9b7a490400f5",RUNTIME_ROSTER:"b4454d8ed901b6a3da413fd32f9ea2cc780cc497d94851a2a1ccfc8cbd12a98c"}
+V5_FRONT_NORMALIZED="5d5dcf72fa02f82bf701d190c5e48405af1bf17762e9fa822b3996d78bbc7cc7"
+V5_FRONT_GUARD_NORMALIZED="aee1eef7d88e7c75cce0a60a3d20e55cea4157b5325282615a2703929e70ad9c"
+V5_DAILY_NORMALIZED="dbe67f8dc2fbbe5d80811c12b9ec5678e4f32cdcac66dfecc1b7bb5df9797d5e"
 def check_source(event,env):
     ensure_old_synthetic()
     old=commit(OLD_HEAD); tested=commit(OLD_SOURCE)
     h=event["pull_request"]["head"]["sha"]; current=env["GITHUB_SHA"]
     exact_checkout(event,env,tested,old,commit(current),commit(h))
     require(git("rev-parse","HEAD").decode().strip()==current,"wrong actual checked-out source")
-    require(commit(V3_HEAD)=={"sha":V3_HEAD,"tree":V3_TREE,"parents":[OLD_HEAD]} and commit(V4_HEAD)=={"sha":V4_HEAD,"tree":V4_TREE,"parents":[V3_HEAD]},"wrong exact prior source lineage")
-    before=tree(OLD_HEAD);after=tree(h);v3=tree(V3_HEAD);v4=tree(V4_HEAD)
-    require(tree(V3_SOURCE)==v3 and tree(V4_SOURCE)==v4 and tree(OLD_SOURCE)==before and tree(current)==after,"wrong exact tested trees")
+    require(commit(V3_HEAD)=={"sha":V3_HEAD,"tree":V3_TREE,"parents":[OLD_HEAD]} and commit(V4_HEAD)=={"sha":V4_HEAD,"tree":V4_TREE,"parents":[V3_HEAD]} and commit(V5_HEAD)=={"sha":V5_HEAD,"tree":V5_TREE,"parents":[V4_HEAD]},"wrong exact prior source lineage")
+    before=tree(OLD_HEAD);after=tree(h);v3=tree(V3_HEAD);v4=tree(V4_HEAD);v5=tree(V5_HEAD)
+    require(tree(V3_SOURCE)==v3 and tree(V4_SOURCE)==v4 and tree(V5_SOURCE)==v5 and tree(OLD_SOURCE)==before and tree(current)==after,"wrong exact tested trees")
     require({n for n in before.keys()|v3.keys() if before.get(n)!=v3.get(n)}==PATHS and {n for n in v3.keys()|v4.keys() if v3.get(n)!=v4.get(n)}==V4_CONTROL_DELTA,"wrong exact prior source rosters")
-    require({n for n in v4.keys()|after.keys() if v4.get(n)!=after.get(n)}==V5_CONTROL_DELTA,"wrong exact V5 direct target-only control delta")
+    require({n for n in v4.keys()|v5.keys() if v4.get(n)!=v5.get(n)}==V5_CONTROL_DELTA,"wrong exact V5 direct target-only control delta")
+    require({n for n in v5.keys()|after.keys() if v5.get(n)!=after.get(n)}==V6_CONTROL_DELTA,"wrong exact V6 direct runtime/target-only control delta")
     changed={n for n in before.keys()|after.keys() if before.get(n)!=after.get(n)}
     require(changed==PATHS|V5_NEW and len(changed)==20,"wrong exact cumulative successor roster")
     require(not git("status","--porcelain","--untracked-files=all").strip() and not git("status","--porcelain","--ignored","--untracked-files=normal").strip(),"dirty/untracked/ignored successor source")
@@ -492,6 +494,71 @@ def verify_v4_native_boundary(get,logs):
     return {"slot":"native-linux","oldOrdinaryChecks":19,"ordinaryArtifact":ORDINARY_PIN[0],"targetPrelaunchArtifact":TARGET_PIN[0],
             "targetNativeLaunch":False,"freshExecution":False,"freshBuild":False,"normalRetained":receipt}
 
+
+# Exact V5 retained-only attempt. Runtime parser rejected before any apt apply or app launch.
+V5_HEAD="d17e257d801f962f744980d93ff6f7e3594ac07d"
+V5_SOURCE="b77632494e736b63f59313acc92584b911e6a69c"
+V5_TREE="a501190e146f54d42102190120a142b6d1eb3cf0"
+V5_RUN=52636656237
+V5_NATIVE_JOB=162888349170
+V5_AGGREGATE_JOB=162888733909
+V5_CONTEXT={"run":V5_RUN,"attempt":1,"head":V5_HEAD,"source":V5_SOURCE}
+V5_RUNS={
+ 52636656275:(".github/workflows/frontend.yml","success"),52636656233:(".github/workflows/e2e-catalog.yml","success"),
+ 52636656162:(".github/workflows/changelog.yml","success"),52636656198:(".github/workflows/e2e-schedule-audit.yml","success"),
+ 52636656192:(".github/workflows/quality.yml","success"),V5_RUN:(WORKFLOW,"failure")}
+V5_JOBS={
+ 162887974319:("successor_retention","success"),162887974475:("proof_scope","success"),
+ 162887976720:("renderer","skipped"),162887977017:("contract","skipped"),
+ V5_NATIVE_JOB:("native-linux","failure"),162888351621:("packaged-macos","skipped"),
+ 162888351778:("native-windows","skipped"),162888351952:("packaged-linux","skipped"),
+ 162888353102:("native-macos","skipped"),162888353441:("packaged-windows","skipped"),
+ V5_AGGREGATE_JOB:("retained-mr-readiness","failure"),162888736375:("baseline-readiness","skipped")}
+V5_NATIVE_LOG_SHA="8c6e60035130bdb01fa62eb56123f4c1b73efb637ab84fbb74b47b653cde92e3"
+V5_AGGREGATE_LOG_SHA="1b6dc68035dd64a400fd5ce93760e15ca4cf06f0ad7d7c834334d0610faa7936"
+V5_SUCCESS_GATE_LOGS={162887974319:(96831,"64a2968d026d1e3748f253cf7271f42169021c791bcc1c7b1215d57863556d43"),162887974475:(93077,"6b7e69d44c0e4a068f58d48dc0f3050e1ef2010f9c4be4f5df90dd04c07ab6d1")}
+def v5_roster(jobs):
+    require(len(jobs)==len(V5_JOBS) and {j["id"] for j in jobs}==set(V5_JOBS),"wrong exact V5 terminal job roster")
+    for j in jobs:
+        require((j["name"],j["conclusion"])==V5_JOBS[j["id"]] and j["status"]=="completed" and j["run_id"]==V5_RUN and j["run_attempt"]==1,"wrong V5 exact job/context")
+        if j["conclusion"]=="skipped": require(not j["steps"],"unexpected formerly skipped job")
+        else:api.validate_job(j,j["name"],V5_CONTEXT,success=j["conclusion"]=="success")
+def v5_runs(get):
+    for run,(path,result) in V5_RUNS.items():
+        r=json.loads(get("actions/runs/"+str(run)))
+        require((r["id"],r["run_attempt"],r["head_sha"],r["head_branch"],r["event"],r["path"].split("@")[0],r["status"],r["conclusion"])==
+            (run,1,V5_HEAD,BRANCH,"pull_request",path,"completed",result) and r["repository"]["id"]==r["head_repository"]["id"]==REPO_ID,"wrong exact V5 terminal run")
+def check_v5_logs(native_raw,aggregate_raw):
+    native=native_raw.replace(b"\r\n",b"\n");aggregate=aggregate_raw.replace(b"\r\n",b"\n")
+    require(len(native)==120176 and sha(native)==V5_NATIVE_LOG_SHA and sha(aggregate)==V5_AGGREGATE_LOG_SHA,"wrong exact V5 parser/aggregate logs")
+    checkout_log(native,V5_SOURCE)
+    strip=lambda data:[re.sub(r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d+Z ","",x) for x in data.decode("utf-8","strict").splitlines()]
+    n=strip(native);a=strip(aggregate)
+    expected_normal={"artifactId":NORMAL_PIN[0],"caseAdmission":False,"crcMembers":4,"historicalAdmission":False,"manifestSha256":NORMAL_MANIFEST_SHA,"nativeLaunch":False,"outerSha256":NORMAL_PIN[2],"productionPackage":False}
+    require([json.loads(x) for x in n if x.startswith('{"artifactId": 18191057934,')]==[expected_normal],"wrong actual V5 downloaded raw normal receipt")
+    require(n.count("ValueError: unrecognized package simulation row")==1 and n.count("    proof=decode_simulation(simulated,plan)")==1,"wrong exact V5 preapply parser failure")
+    must=["  SCOPE_RESULT: success","  RETENTION_RESULT: success","  TARGET_RESULT: failure","  MR_CLOSE_VERIFIED: ","  RETAINED: true","  PACKAGE_LINUX: true","  PACKAGE_WINDOWS: true","  PACKAGE_MACOS: true","  NATIVE_WINDOWS: true","  NATIVE_MACOS: true","  CONTRACT: true","  RENDERER: true"]
+    require(all(a.count(x)==1 for x in must),"wrong fail-closed V5 aggregate")
+def verify_v5_failed_boundary(get,logs):
+    v5_runs(get)
+    jobs=api.listed(get,f"actions/runs/{V5_RUN}/attempts/1/jobs","jobs");v5_roster(jobs)
+    j=api.exact_one(jobs,"native-linux","V5 native job");a=api.exact_one(jobs,"retained-mr-readiness","V5 aggregate")
+    require(j["id"]==V5_NATIVE_JOB and a["id"]==V5_AGGREGATE_JOB,"wrong exact V5 native/aggregate")
+    for name in ("Checkout exact source for retained-only MR target","Verify and download prior exact normal artifact without app build","Setup exact prior pnpm tool (no product install)","Setup exact prior Node runtime (no product cache)","Setup exact prior Rust metadata toolchain (no compilation)"):v4_step(j,name,"success")
+    v4_step(j,"Exact bounded prerequisite runtime setup, never app or driver install","failure")
+    for name in ("Build once exact current Native product fix and seal app plus existing driver","Install WebKit and isolated native-driver dependencies","Run pnpm install --frozen-lockfile","Upload exact Native app and driver BEFORE any consumer","Actual Tauri GUI plus native folder picker from exact same retained producer","Actual Tauri GUI + native folder picker and isolated Git index","Actual current MR affirmative close then reopen from same sealed Native producer","Actual retained normal Native product MR affirmative close then reopen (no compile)","Require actual exact MR close/reopen complete native proof then mark target verified","Upload independent retained-only MR target evidence"):v4_step(j,name,"skipped")
+    v4_step(a,"Require all authenticated prior evidence plus the actual retained target","failure")
+    for job_name,name in (("successor_retention","Require all eight exact PR380 outputs before retained-only MR target"),("proof_scope","Verify exact reviewed test-only batch before skipping native recompilation")):
+        v4_step(api.exact_one(jobs,job_name,"V5 success gate"),name,"success")
+    for jid,(size,digest) in V5_SUCCESS_GATE_LOGS.items():
+        raw=logs(f"actions/jobs/{jid}/logs").replace(b"\r\n",b"\n")
+        require(len(raw)==size and sha(raw)==digest,"wrong exact V5 successful scope/retention gate log")
+        checkout_log(raw,V5_SOURCE)
+    require(api.listed(get,f"actions/runs/{V5_RUN}/artifacts","artifacts")==[],"unexpected V5 artifact or target evidence")
+    check_v5_logs(logs(f"actions/jobs/{V5_NATIVE_JOB}/logs"),logs(f"actions/jobs/{V5_AGGREGATE_JOB}/logs"))
+    return {"priorRun":V5_RUN,"priorNativeJob":V5_NATIVE_JOB,"priorAggregateJob":V5_AGGREGATE_JOB,
+            "normalArtifactDownloaded":True,"runtimeSimulationRejected":True,"freshBuild":False,"targetNativeLaunch":False}
+
 def main():
     import sys
     require(sys.argv[1:]==["regression"],"wrong gate mode")
@@ -507,6 +574,7 @@ def main():
     # Original failed Linux boundary is preserved, but the V4 normal seal resolved it.
     verify_failed_linux(jobs,artifacts,logs)
     receipts=[verify_v4_native_boundary(api.metadata_get,logs)]
+    print(json.dumps(verify_v5_failed_boundary(api.metadata_get,logs),sort_keys=True))
     for kind,rows in (("packaged",ROWS),("native",NATIVE)):
         for slot in rows:receipts.append(verify_slot(kind,slot,jobs,artifacts,api.metadata_get,logs))
     for name in CR:receipts.append(verify_cr(name,jobs,artifacts,api.metadata_get,logs))

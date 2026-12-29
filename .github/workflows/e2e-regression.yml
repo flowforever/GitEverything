@@ -147,7 +147,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          echo '7b7c4d334f17c93fa5a5597096420cfaba0ce788d5533cbbedc44e079afd372b  scripts/e2e-pr380-successor-retention.py' | sha256sum -c
+          echo '440cfd709c0d584a3dbbb59ddb312f7eed57f832ac1d467258832b41a376946e  scripts/e2e-pr380-successor-retention.py' | sha256sum -c
           python3 -B scripts/e2e-pr380-successor-retention.test.py
           python3 -B scripts/e2e-pr380-successor-retention.py regression
       - name: Require all eight exact PR380 outputs before retained-only MR target
@@ -721,8 +721,8 @@ jobs:
           GE_RETAINED_CURRENT_BASE: ${{ needs.successor_retention.outputs.base }}
         run: |
           set -euo pipefail
-          echo '685c6838b44cfbdfe0bcc67aa0622350d0056e20a753c66b600302dd115c5a13  scripts/e2e-current-native-normal-runtime-setup.py' | sha256sum -c
-          echo 'f954efccb2109ddce34a8f74fbfe2be08e027e20d677017743e2051a49414906  scripts/e2e-current-native-normal-runtime-setup.test.py' | sha256sum -c
+          echo '9ebb81346fe27b4a7cfad14f233a5bb6390109186630330f3dd49186258b5c4a  scripts/e2e-current-native-normal-runtime-setup.py' | sha256sum -c
+          echo '8e4317c2713fa8a4848f6513d134408be0753d7dbab9d6a9770c9b7a490400f5  scripts/e2e-current-native-normal-runtime-setup.test.py' | sha256sum -c
           echo 'b4454d8ed901b6a3da413fd32f9ea2cc780cc497d94851a2a1ccfc8cbd12a98c  test/e2e/current-native-normal-runtime-dpkg-roster.txt' | sha256sum -c
           python3 -B scripts/e2e-current-native-normal-runtime-setup.test.py
           python3 -B - <<'PY_RUNTIME'
@@ -748,8 +748,8 @@ jobs:
           GE_CURRENT_PRODUCT_MANIFEST_SHA256: baed3480d38ada39c3a687de653a543e6181e9fdbbe0ac5272da4d3b32b1f0dd
           GE_CURRENT_PRODUCT_ARTIFACT_ID: '18191057934'
           GE_CURRENT_PRODUCT_ARTIFACT_DIGEST: 69f1fadca561780cab1ab5e73a96c97dc61b98c7eec86af71aa71abbcecba9fb
-          GE_FIXTURE_SOURCE_SHA: 3e1b8ca6b153a9c60a101abd97b770dcb3fa49dd
-          GE_FIXTURE_SOURCE_TREE: d88f5337e75e0a0966228a775cf01439cdbe1a28
+          GE_FIXTURE_SOURCE_SHA: 6711ff154a4d6068439ca65ef3d9cb0fc8b8e0e5
+          GE_FIXTURE_SOURCE_TREE: 1a33d3ecb989ba2095703e26c595d41b822ddb99
           GE_NATIVE_SCENARIO: forge-gui-mr-detach
           GE_CURRENT_NATIVE_RETURN_MODE: close
           GE_CURRENT_FORWARD_ROW: mr-close
@@ -764,7 +764,7 @@ jobs:
           git -C "$GE_FIXTURE_WORKSPACE" checkout --detach FETCH_HEAD
           test "$(git -C "$GE_FIXTURE_WORKSPACE" rev-parse HEAD)" = "$GE_FIXTURE_SOURCE_SHA"
           test "$(git -C "$GE_FIXTURE_WORKSPACE" rev-parse HEAD^{tree})" = "$GE_FIXTURE_SOURCE_TREE"
-          test "$(git -C "$GE_FIXTURE_WORKSPACE" cat-file commit HEAD | sed -n 's/^parent //p')" = ff03cef1f067ad42d40ba7b37202b5700cd40560
+          test "$(git -C "$GE_FIXTURE_WORKSPACE" cat-file commit HEAD | sed -n 's/^parent //p')" = 3e1b8ca6b153a9c60a101abd97b770dcb3fa49dd
           cd "$GE_FIXTURE_WORKSPACE"
           python3 -B scripts/current-native-forward-namespace.test.py
           node --test scripts/e2e-source-identity.test.mjs

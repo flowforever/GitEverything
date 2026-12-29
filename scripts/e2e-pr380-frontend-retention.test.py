@@ -64,4 +64,11 @@ class Checks(unittest.TestCase):
         self.assertEqual(len(m.V4_LOGS),5)
         with self.assertRaises(ValueError):m.v4_retention_archive(b"not actual V4 receipt")
         with self.assertRaises(ValueError):m.checked_v4_log(b"not exact V4 log",m.V4_GATE)
+    def test_v6_retains_exact_v5_required_aggregate(self):
+        self.assertEqual(m.V5_RUN,52636656275)
+        self.assertEqual(m.V5_AGGREGATE,162888338975)
+        self.assertEqual(m.V5_RECEIPT[0],18192029010)
+        self.assertEqual(len(m.V5_LOGS),5)
+        with self.assertRaises(ValueError):m.v5_retention_archive(b"not actual V5 receipt")
+        with self.assertRaises(ValueError):m.checked_v5_log(b"not exact V5 log",m.V5_GATE)
 if __name__=="__main__":unittest.main()

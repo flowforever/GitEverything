@@ -53,10 +53,10 @@ LOG_PINS = {
 WORKFLOW = ".github/workflows/frontend.yml"
 SCRIPT = "scripts/e2e-pr380-frontend-retention.py"
 TEST = "scripts/e2e-pr380-frontend-retention.test.py"
-WORKFLOW_NORMALIZED_SHA = "e7d7ad5754ab4b6e097d38e677e7d394259120b32be55fe788c7f86cff64d0af"
-SHARED_GUARD_SHA = "7b7c4d334f17c93fa5a5597096420cfaba0ce788d5533cbbedc44e079afd372b"
+WORKFLOW_NORMALIZED_SHA = "5d5dcf72fa02f82bf701d190c5e48405af1bf17762e9fa822b3996d78bbc7cc7"
+SHARED_GUARD_SHA = "440cfd709c0d584a3dbbb59ddb312f7eed57f832ac1d467258832b41a376946e"
 SHARED = "scripts/e2e-pr380-successor-retention.py"
-TEST_SHA = "ca07bfb7a3f938f67a4301a6fbb43c88d7499eca85a73d8e3ca220015ecf818b"
+TEST_SHA = "36386baee6270f2f222abe0718934699d7fdbce35ca18ab3336affd9013937b0"
 # Exact four reviewed quiet/benchmark files. No arbitrary prefix exemption.
 QUIET_PINS = {
     "scripts/e2e-paired-renderer-performance.sh": ("b472ab6724c082069a748b2a0a92d7bb607de08b","9c52fc003bbade366ad06173d0d2799508d9841e"),
@@ -133,8 +133,11 @@ def check_source(env,event):
     try:git("cat-file","-e",V4_MERGE+"^{commit}")
     except subprocess.CalledProcessError:git("fetch","--no-tags","--filter=blob:none","--depth=1","https://github.com/"+REPO+".git",V4_MERGE)
     require(raw_commit(V4_HEAD)==(V4_HEAD,V4_TREE,[V3_HEAD]) and raw_commit(V4_MERGE)==(V4_MERGE,V4_TREE,[BASE,V4_HEAD]) and entries(V4_HEAD)==entries(V4_MERGE),"wrong exact V4 frontend source")
+    try:git("cat-file","-e",V5_MERGE+"^{commit}")
+    except subprocess.CalledProcessError:git("fetch","--no-tags","--filter=blob:none","--depth=1","https://github.com/"+REPO+".git",V5_MERGE)
+    require(raw_commit(V5_HEAD)==(V5_HEAD,V5_TREE,[V4_HEAD]) and raw_commit(V5_MERGE)==(V5_MERGE,V5_TREE,[BASE,V5_HEAD]) and entries(V5_HEAD)==entries(V5_MERGE),"wrong exact V5 frontend source")
     h=raw_commit(head); m=raw_commit(merge)
-    require(h[2]==[V4_HEAD] and m==(merge,h[1],[BASE,head]) and git("rev-parse","HEAD").decode().strip()==merge,"wrong exact successor merge")
+    require(h[2]==[V5_HEAD] and m==(merge,h[1],[BASE,head]) and git("rev-parse","HEAD").decode().strip()==merge,"wrong exact successor merge")
     before=entries(OLD_HEAD); after=entries(head)
     require(before==entries(OLD_MERGE) and after==entries(merge),"different head and tested trees")
     pins={p:((("100644",a) if a else None),("100644",b)) for p,(a,b) in QUIET_PINS.items()}
@@ -149,10 +152,10 @@ def check_source(env,event):
             sha(workflow.replace(self_sha.encode(),b"__GUARD_SHA__").replace(shared_sha.encode(),b"__SHARED_GUARD_SHA__"))==WORKFLOW_NORMALIZED_SHA and
             sha((ROOT/TEST).read_bytes())==TEST_SHA,"wrong exact frontend guard control")
     changed={p for p in before.keys()|after.keys() if before.get(p)!=after.get(p)}
-    v4=entries(V4_HEAD)
+    v5=entries(V5_HEAD)
     additional={"scripts/e2e-current-native-normal-retained.py","scripts/e2e-current-native-normal-retained.test.py","scripts/e2e-pr380-retained-native-download.py","scripts/e2e-pr380-retained-native-download.test.py","scripts/e2e-current-native-normal-runtime-setup.py","scripts/e2e-current-native-normal-runtime-setup.test.py","test/e2e/current-native-normal-runtime-dpkg-roster.txt"}
-    direct={p for p in v4.keys()|after.keys() if v4.get(p)!=after.get(p)}
-    require(direct=={".github/workflows/e2e-regression.yml",WORKFLOW,SHARED,"scripts/e2e-pr380-successor-retention.test.py",SCRIPT,TEST}|additional,"wrong exact thirteen-path direct correction")
+    direct={p for p in v5.keys()|after.keys() if v5.get(p)!=after.get(p)}
+    require(direct=={".github/workflows/e2e-regression.yml",WORKFLOW,SHARED,"scripts/e2e-pr380-successor-retention.test.py",SCRIPT,TEST,"scripts/e2e-pr380-retained-native-download.py","scripts/e2e-pr380-retained-native-download.test.py","scripts/e2e-current-native-normal-runtime-setup.py","scripts/e2e-current-native-normal-runtime-setup.test.py"},"wrong exact ten-path direct correction")
     require(changed==set(pins)|SHARED_PATHS|additional,"wrong complete frontend-safe successor paths")
     for p,(a,b) in pins.items():
         require(before.get(p)==a and after.get(p)==b,"wrong exact frontend correction blob")
@@ -459,11 +462,81 @@ def verify_v4_actual(get,api):
     prior=v4_retention_archive(get(f"actions/artifacts/{aid}/zip"))
     return {"priorRun":V4_RUN,"priorAggregateJob":V4_AGGREGATE,"priorAggregateConclusion":"success","priorRetainedProof":prior,"freshExecution":False,"historicalAdmission":False}
 
+V5_HEAD="d17e257d801f962f744980d93ff6f7e3594ac07d"
+V5_MERGE="b77632494e736b63f59313acc92584b911e6a69c"
+V5_TREE="a501190e146f54d42102190120a142b6d1eb3cf0"
+V5_RUN=52636656275
+V5_GATE=162887973394
+V5_CHECKS=162888145972
+V5_SHARDS={1:162888146106,2:162888145991}
+V5_AGGREGATE=162888338975
+V5_RECEIPT=(18192029010,1730,"712fe055ec98fd238e3ec48d742c46ff15a83b5c47f45e8c84138a6cd2fae30c","pr380-frontend-retention-52636656275")
+V5_RECEIPT_SHA="38e2e91c95cdf4596283c776c9a44d911976371ba2e903d0ec7a8d7bc8b29a60"
+V5_LOGS={V5_GATE:"3aabba7b7349afa959c1990e86221b5b36779850b35bed7580be900e9badc45a",
+ V5_CHECKS:"074010f923faaae61dd739c7b376d4a5669639b0ee176be29c29eb4909d04f57",
+ V5_SHARDS[1]:"b28ba1f6561b4b1ce6b0b7a45134747a61973baeec118c74a831db1e153f7d26",
+ V5_SHARDS[2]:"5836087c0e5d432879858fb2c16865964c588ec5c9eadf1c8d64793b40f78284",
+ V5_AGGREGATE:"42bff1222eded5653dfa56255edca3e3d5ab8cb00c2bb06f8f5bf5ea63a250d4"}
+def v5_retention_archive(raw):
+    with archive(raw,V5_RECEIPT) as z:
+        require(z.namelist()==["pr380-frontend-retention.json"],"wrong exact V5 complete frontend receipt roster")
+        b=z.read("pr380-frontend-retention.json")
+        require(len(b)==6922 and sha(b)==V5_RECEIPT_SHA,"wrong exact V5 frontend receipt bytes")
+        r=json.loads(b)
+        require(r["source"]["head"]==V5_HEAD and r["source"]["tree"]==V5_TREE and r["source"]["source"]==V5_MERGE and len(r["source"]["exactChangedPaths"])==20 and r["priorRetainedProof"]["source"]["source"]==V4_MERGE and r["priorRun"]==V4_RUN and r["priorAggregateJob"]==V4_AGGREGATE and r["priorAggregateConclusion"]=="success" and r["priorRetainedProof"]["priorCompletion"]["defaultSharedProfileComplete"] is True and r["priorCompletion"]["preferencesMarkers"]==26 and r["priorCompletion"]["enforcedNodeTests"]==477 and r["priorCompletion"]["quietHelperTests"]==4 and r["freshExecution"] is False and r["historicalAdmission"] is False,"wrong exact completed V5 frontend receipt semantics")
+        return r
+def checked_v5_log(raw,job):
+    lines=canonical_log(raw,V5_LOGS[job])
+    require([lines[i+1] for i,x in enumerate(lines[:-1]) if x=="[command]/usr/bin/git log -1 --format=%H"]==[V5_MERGE],"wrong actual completed V5 frontend checkout")
+    return lines
+def verify_v5_actual(get,api):
+    def j(path):return json.loads(get(path))
+    r=j(f"actions/runs/{V5_RUN}")
+    require((r["id"],r["run_attempt"],r["head_sha"],r["head_branch"],r["event"],r["path"],r["status"],r["conclusion"])==
+        (V5_RUN,1,V5_HEAD,BRANCH,"pull_request",WORKFLOW,"completed","success") and r["repository"]["id"]==r["head_repository"]["id"]==REPO_ID,"wrong exact terminal V5 frontend run")
+    ctx={"run":V5_RUN,"attempt":1,"head":V5_HEAD,"source":V5_MERGE}
+    jobs=api.listed(get,f"actions/runs/{V5_RUN}/attempts/1/jobs","jobs")
+    names={V5_GATE:"pr380_frontend_retention",V5_CHECKS:"checks",V5_SHARDS[1]:"vitest (1)",V5_SHARDS[2]:"vitest (2)",V5_AGGREGATE:"build"}
+    require(len(jobs)==len(names) and {(x["id"],x["name"],x["conclusion"]) for x in jobs}=={(i,n,"success") for i,n in names.items()},"wrong exact completed V5 frontend jobs")
+    rows={i:api.exact_one(jobs,n,"actual completed V5 frontend job") for i,n in names.items()}
+    for i,n in names.items():api.validate_job(rows[i],n,ctx)
+    def step(job,name,result):
+        v=api.exact_one(rows[job]["steps"],name,"actual completed V5 prerequisite step")
+        require(v["status"]=="completed" and v["conclusion"]==result,"wrong actual V5 completed prerequisite")
+    step(V5_GATE,"Verify exact immutable frontend prerequisite receipts","success")
+    step(V5_GATE,"Run actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9","success")
+    for n in ("Install pnpm","Install Node","Test fork stable release rules in both dispatch modes","Install dependencies","Typecheck and bundle","Validate modal geometry in Chrome","Validate desktop, repository and review geometry in Chrome","Retain synthetic visual checks","Lint and format check","Node suites needing node_modules (enforced)"):step(V5_CHECKS,n,"skipped")
+    step(V5_CHECKS,"Record exact completed prior frontend checks, not fresh execution","success")
+    for i in V5_SHARDS.values():
+        for n in ("Install pnpm","Install Node","Install dependencies","Component tests (Vitest)"):step(i,n,"skipped")
+        step(i,"Record exact completed prior retained Vitest shard, not fresh execution","success")
+    step(V5_AGGREGATE,"Require every frontend job to succeed","success")
+    aid,size,digest,name=V5_RECEIPT
+    artifacts=api.listed(get,f"actions/runs/{V5_RUN}/artifacts","artifacts")
+    require(len(artifacts)==1 and artifacts[0]["id"]==aid,"wrong V5 frontend exact artifact roster")
+    want={"artifactId":aid,"name":name,"sha256":digest,"metadataSize":size}
+    require(api.validate_artifact(artifacts[0],name,ctx)==api.validate_artifact(j(f"actions/artifacts/{aid}"),name,ctx)==want and artifacts[0]["workflow_run"]["head_repository_id"]==REPO_ID,"wrong actual completed V5 frontend artifact metadata")
+    logs={i:get(f"actions/jobs/{i}/logs") for i in names}
+    lines={i:checked_v5_log(log,i) for i,log in logs.items()}
+    check={"retained":True,"freshExecution":False,"priorRun":V4_RUN,"priorChecksJob":V4_CHECKS,"priorBuildJob":V4_AGGREGATE,"defaultPreferencesComplete":True,"biomeComplete":True,"enforcedNodeTests":477,"quietHelperTests":4}
+    require([json.loads(x) for x in lines[V5_CHECKS] if x.startswith('{"retained":true,')]==[check],"wrong actual retained V5 checks")
+    for sh,i in V5_SHARDS.items():
+        j0,files,count=VITEST[sh]
+        expected={"retained":True,"freshExecution":False,"priorRetainedJob":V4_SHARDS[sh],"priorJob":j0,"files":files,"tests":count}
+        require([json.loads(x) for x in lines[i] if x.startswith('{"retained":true,')]==[expected],"wrong actual V5 retained shard")
+    for i in (V5_CHECKS,*V5_SHARDS.values()):
+        require([x for x in lines[i] if x.startswith("Exact verified retention receipt SHA256: ")]==["Exact verified retention receipt SHA256: "+V5_RECEIPT_SHA],"wrong actual V5 retained receipt")
+    require([x for x in lines[V5_AGGREGATE] if x.startswith(("checks=","vitest="))]==["checks=success","vitest=success"],"wrong actual V5 required aggregate")
+    api.verify_upload_job(logs[V5_GATE],name,want)
+    prior=v5_retention_archive(get(f"actions/artifacts/{aid}/zip"))
+    return {"priorRun":V5_RUN,"priorAggregateJob":V5_AGGREGATE,"priorAggregateConclusion":"success","priorRetainedProof":prior,"freshExecution":False,"historicalAdmission":False}
+
+
 def main():
     src=check_source(os.environ,json.loads(pathlib.Path(os.environ["GITHUB_EVENT_PATH"]).read_text()))
     spec=importlib.util.spec_from_file_location("api",ROOT/"scripts/e2e-historical-proof-primitives.py")
     api=importlib.util.module_from_spec(spec);spec.loader.exec_module(api)
-    result={"source":src,**verify_v4_actual(api.github_get,api)}
+    result={"source":src,**verify_v5_actual(api.github_get,api)}
     path=pathlib.Path(os.environ["RUNNER_TEMP"])/"pr380-frontend-retention.json"
     data=(json.dumps(result,indent=2,sort_keys=True)+"\n").encode();path.write_bytes(data)
     with pathlib.Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:

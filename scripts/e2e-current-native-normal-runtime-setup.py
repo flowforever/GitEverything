@@ -68,24 +68,76 @@ def planned(expected,actual):
         need(name in TRANSITIONS and TRANSITIONS[name]==[current,target],"unreviewed missing/version difference; no runtime changes")
         result[name]=[current,target]
     return result
-def decode_simulation(raw,expected_plan):
+# Exact Ubuntu apt 2.8.4ubuntu0.1 apt-pkg/algorithms.cc Describe,
+# RealInstall, RealConfigure and ShortBreaks grammar. These diagnostics
+# confer NO package authority: the complete typed transaction is still pinned.
+PKG_TOKEN=r"[a-z0-9][a-z0-9+.-]*:[a-z0-9-]+"
+PAIR=re.compile(r" \[("+PKG_TOKEN+r") on ("+PKG_TOKEN+r")\]")
+SHORT_BREAKS=re.compile(r" \[((?:"+PKG_TOKEN+r" )*)\]")
+MAX_SIM_ROW=65536
+def simulation_row_error(reason,line):
+    # Bounded categorical diagnostic only: no untrusted row text or package
+    # name is emitted. The filename, host and log may contain other data.
+    raw=line.encode("utf-8")
+    action="Inst" if re.match(r"^Inst\b",line) else "Conf" if re.match(r"^Conf\b",line) else "other"
+    return ValueError("APT simulation row rejected: "+reason+" action="+action+" bytes="+str(len(raw))+" sha256="+sha(raw)+" openBrackets="+str(line.count("["))+" closeBrackets="+str(line.count("]"))+" openParens="+str(line.count("("))+" closeParens="+str(line.count(")")))
+def canonical_annotation(token,expected_roster):
+    # apt 2.8.4ubuntu0.1 pkgcachegen.cc stores Architecture:all package
+    # iterators under the native architecture (amd64 here), whereas
+    # VerIterator::Arch() reports all for the action row. Resolve only the
+    # uniquely known native alias used by FullName(false); never rewrite
+    # action versions/architectures or any other architecture alias.
+    if token in expected_roster:return token
+    name,arch=token.rsplit(":",1)
+    if arch!="amd64":return None
+    choices=[k for k in expected_roster if k.rsplit(":",1)[0]==name]
+    if choices==[name+":all"]:return choices[0]
+    return None
+def verify_simulation_suffix(suffix,action,name,expected_plan,expected_roster,processed,line):
+    # RealInstall alone may emit exact [pkg:arch on pkg:arch] pairs.
+    # Both identities must belong to the authenticated complete roster, at
+    # least one must be part of this exact active transition set. A final
+    # ShortBreaks group may contain unoperated known packages or be empty.
+    if not suffix:return
+    pos=0;pairs={}
+    while (m:=PAIR.match(suffix,pos)) is not None:
+        a,b=(canonical_annotation(k,expected_roster) for k in m.groups())
+        if action!="Inst" or a is None or b is None or not (a in expected_plan or b in expected_plan):
+            raise simulation_row_error("unreviewed dependency annotation",line)
+        pairs[(a,b)]=pairs.get((a,b),0)+1
+        if sum(pairs.values())>len(expected_roster):raise simulation_row_error("oversize dependency annotations",line)
+        pos=m.end()
+    if pos==len(suffix):return
+    short=SHORT_BREAKS.fullmatch(suffix[pos:])
+    if short is None:raise simulation_row_error("unrecognized documented suffix",line)
+    tokens=[canonical_annotation(k,expected_roster) for k in short[1].split()]
+    if len(tokens)>len(expected_roster) or len(tokens)!=len(set(tokens)) or any(k is None or k in processed or k==name for k in tokens):
+        raise simulation_row_error("unreviewed ShortBreaks annotation",line)
+def decode_simulation(raw,expected_plan,expected_roster):
     need(type(raw) is bytes and 0<len(raw)<=4*1024*1024,"wrong bounded apt simulation")
-    # Apt records action, exact old version for upgrades, candidate version
-    # and final package architecture. Any unknown format fails closed.
+    need(set(expected_plan)<=set(expected_roster) and all(v[1]==expected_roster[k] for k,v in expected_plan.items()),"wrong active transaction context")
+    # Preserve the existing exact row identity/version/architecture grammar;
+    # parse only the documented suffix separately, never arbitrary suffix text.
     lines=raw.decode("utf-8").splitlines();inst={};conf={};summary=[]
-    row=re.compile(r"^(Inst|Conf) ([a-z0-9][a-z0-9+.-]*(?::[a-z0-9-]+)?)(?: \[([^\]\r\n]+)\])? \(([^ ()]+) [^()\r\n]*?\[([a-z0-9-]+)\]\)(?: \[[a-z0-9+.: -]+\])?$")
+    row=re.compile(r"^(Inst|Conf) ([a-z0-9][a-z0-9+.-]*(?::[a-z0-9-]+)?)(?: \[([^\]\r\n]+)\])? \(([^ ()]+) [^()\r\n]*?\[([a-z0-9-]+)\]\)([^\r\n]*)$")
     for line in lines:
-        if re.match(r"^(Remv|Purg)\b",line):raise ValueError("unreviewed package removal/purge")
+        if re.match(r"^(Remv|Purg)\b",line):raise simulation_row_error("unreviewed package removal/purge",line)
+        if re.match(r"^(?:E: |Err: |Fatal, conflicts violated\b|Conf Broken\b|Conf [^ ]+ broken\b)",line):
+            raise simulation_row_error("fatal or broken configuration",line)
         if re.match(r"^(Inst|Conf)\b",line):
-            m=row.fullmatch(line);need(m is not None,"unrecognized package simulation row")
-            action,token,old,new,arch=m.groups()
+            if len(line.encode("utf-8"))>MAX_SIM_ROW:raise simulation_row_error("oversize action row",line)
+            m=row.fullmatch(line)
+            if m is None:raise simulation_row_error("unrecognized base action row",line)
+            action,token,old,new,arch,suffix=m.groups()
             name=token if ":" in token else token+":"+arch
-            need(name.rsplit(":",1)[1]==arch and name in expected_plan and new==expected_plan[name][1],"unreviewed simulation package/version/architecture")
+            if name.rsplit(":",1)[1]!=arch or name not in expected_plan or new!=expected_plan[name][1]:
+                raise simulation_row_error("unreviewed package/version/architecture",line)
+            verify_simulation_suffix(suffix,action,name,expected_plan,expected_roster,set(inst)|set(conf),line)
             if action=="Inst":
-                need(name not in inst and old==expected_plan[name][0],"wrong simulation start version or duplicate")
+                if name in inst or old!=expected_plan[name][0]:raise simulation_row_error("wrong start version or duplicate",line)
                 inst[name]=[old,new]
             else:
-                need(old is None and name not in conf,"wrong configure row")
+                if old is not None or name in conf:raise simulation_row_error("wrong configure row",line)
                 conf[name]=new
         m=re.fullmatch(r"(\d+) upgraded, (\d+) newly installed, (\d+) to remove and \d+ not upgraded\.",line)
         if m:summary.append(tuple(map(int,m.groups())))
@@ -144,7 +196,7 @@ def prepare_runtime(root):
     command([sudo,"-n",apt,"update"],180)
     need(actual_roster()==before,"installed package roster changed during index update")
     simulated=command([sudo,"-n",apt,"--simulate","--no-remove","install","-y",*args],180)
-    proof=decode_simulation(simulated,plan)
+    proof=decode_simulation(simulated,plan,expected)
     need(actual_roster()==before,"installed package roster changed after simulation")
     applied=command([sudo,"-n",apt,"--no-remove","install","-y",*args],600)
     actual_proof=decode_actual(applied,plan)
