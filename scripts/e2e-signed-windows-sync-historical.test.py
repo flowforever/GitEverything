@@ -5,6 +5,7 @@ def load(n):
     spec=importlib.util.spec_from_file_location(n,ROOT/'scripts'/(n+'.py'));m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m);return m
 m=load('e2e-signed-windows-sync-historical')
 a=load('e2e-historical-ledger-audit')
+snapshot=load("e2e-signed-index-test-snapshot")
 class Tests(unittest.TestCase):
     def test_exact_sanitized_proof(self):
         p=a.signed_win_sync_proof(ROOT);e=p['eligible'][0]
@@ -13,7 +14,7 @@ class Tests(unittest.TestCase):
         self.assertTrue(all(e[k] for k in ('actualSignatureReplay','exactNativeReceipts','normalExitDirtyGitUnchanged')))
         self.assertEqual((p['artifact']['id'],p['artifact']['sha256'],p['producer']['sha256']),(m.ART,m.DIGEST,m.P_DIGEST))
     def test_exact_mixed_policy_and_forged_record_rejected(self):
-        d=json.loads((ROOT/a.SIGNED_LEDGER).read_bytes());rows=a.records('signed',d);self.assertEqual(len(rows),19)
+        d=json.loads(snapshot.prior_bytes(ROOT,a));rows=a.records('signed',d);self.assertEqual(len(rows),19)
         c=next(x for x in d['cells'] if x['id']==m.KEY[0]);self.assertEqual(c['admissionPolicy'],m.MIXED)
         self.assertEqual(c['verifiedResults'],[a.expected('signed',m.KEY[0],p,ROOT) for p in ('linux','windows')])
         with self.assertRaises(ValueError):a.expected('signed',m.KEY[0],'macos',ROOT)

@@ -27,6 +27,7 @@ export const SIGNED_CELL_PROOFS={
 };
 export const SIGNED_MAC_DELIVERY={file:"test/e2e/catalog/historical-signed-macos-delivery-proof.json",sha256:"92ad3eecccb376901f7769540a3f5e565115b3e68ddc379dfe0cb85e86735602",policy:"signed-portable-macos-delivery-historical-v1",run:52200572637,source:"d9b952e8270c7127e8c041afe6182f97db378545",tree:"d606f5d0fe5790021a6dc774e0a34939886505d0",platform:"macos"};
 export const SIGNED_WINDOWS_INDEX={id:"core-git-index-commit",platform:"windows",file:"test/e2e/catalog/historical-signed-windows-index-proof.json",sha256:"ed478d8f8341fa41ea058ff81a3dbfa1f4a7726647bdffa6fe880979c9c24cc8",policy:"signed-git-index-commit-windows-historical-v1",run:52427148734,source:"ad64c9ea06b4367b54e7a03f44b5321f786b0c23",tree:"37c7e83475abf9e9e1324a6e89a16d7c5fceddec"};
+export const SIGNED_MAC_INDEX={id:"core-git-index-commit",platform:"macos",file:"test/e2e/catalog/historical-signed-macos-index-proof.json",sha256:"b0cb3890aa4c8c5ae2f2f65c3fb33d9124af60a3cde65bf80a4038682fb47f27",policy:"signed-git-index-commit-macos-historical-v1",run:52546632072,source:"f9efdce5bd0d233afee8e83d38e88a782927c955",tree:"06c9ea87f891f34c71b9bea6f706ffa0d121452f"};
 export const SIGNED_AGENT={id:"core-agent-session",platform:"linux",file:"test/e2e/catalog/historical-signed-agent-session-proof.json",sha256:"f726f95c83be731ac379bc970815c5a8009b630fba4642bdeab1e088bd4a3a79",policy:"signed-agent-session-linux-historical-v1",run:52422416475,source:"f39151bc84371196bb53b79e520cf946179209c9",tree:"4eb9b9804b86354eb9a4747a32ecf23e16e15a8f"};
 export function signedAgentProof(root=ROOT){
  const p=SIGNED_AGENT,b=readFileSync(path.join(root,p.file));assert.equal(createHash("sha256").update(b).digest("hex"),p.sha256);
@@ -46,6 +47,12 @@ export function signedWindowsIndexProof(root=ROOT){
  const a=JSON.parse(b);assert.equal(a.policy,p.policy);assert.equal(a.run,p.run);assert.equal(a.attempt,1);assert.equal(a.source,p.source);assert.equal(a.tree,p.tree);assert.equal(a.caseAdmitted,false);
  assert.equal(a.signedCoreDenominator,27);assert.equal(a.functionalCoverageSeparate,true);
  assert.deepEqual(a.eligible,[{coreId:p.id,platform:p.platform,criteria:["stage-unstage-exact-index-working-bytes","commit-exact-parent-tree-message-clean-index"],nativeReceiptSha256:"0ef443d4426ab5974ded5c4de2e7ca796d1d8488b227e5b2b55a4a34e5878ef9",exactNativeReceipts:true,normalExitCleanGit:true,actualSignatureReplay:true}]);return a;
+}
+export function signedMacIndexProof(root=ROOT){
+ const p=SIGNED_MAC_INDEX,b=readFileSync(path.join(root,p.file));assert.equal(createHash("sha256").update(b).digest("hex"),p.sha256);
+ const a=JSON.parse(b);assert.equal(a.policy,p.policy);assert.equal(a.run,p.run);assert.equal(a.attempt,1);assert.equal(a.source,p.source);assert.equal(a.tree,p.tree);assert.equal(a.caseAdmitted,false);
+ assert.equal(a.signedCoreDenominator,27);assert.equal(a.functionalCoverageSeparate,true);
+ assert.deepEqual(a.eligible,[{coreId:p.id,platform:p.platform,criteria:["stage-unstage-exact-index-working-bytes","commit-exact-parent-tree-message-clean-index"],nativeReceiptSha256:"dbe4cfa5179a5d64aec0c5235317d316abca60f5fec038193e0388c0f8b118bc",exactNativeReceipts:true,normalExitCleanGit:true,actualSignatureReplay:true}]);return a;
 }
 export function signedMacProof(root=ROOT){
  const p=SIGNED_MAC_DELIVERY,bytes=readFileSync(path.join(root,p.file));assert.equal(createHash("sha256").update(bytes).digest("hex"),p.sha256);
@@ -223,6 +230,7 @@ export function expectedRecord(kind,id,platform,root=ROOT){
  if(kind==="native"&&id===SEC002_CELL[0]&&platform===SEC002_CELL[1])return expectedSec002(root);
  if(kind==="native"&&id===SEC001_CELL[0]&&platform===SEC001_CELL[1])return expectedSec001(root);
  if(kind==="signed"&&id===SIGNED_WINDOWS_INDEX.id&&platform===SIGNED_WINDOWS_INDEX.platform){signedWindowsIndexProof(root);const p=SIGNED_WINDOWS_INDEX;return {id,platform,conclusion:"passed",scope:"signed-production-critical-delivery",baselineSha:BASELINE.sha,baselineTree:BASELINE.tree,policy:p.policy,runId:p.run,runAttempt:1,testedSourceSha:p.source,testedTree:p.tree,proofFile:p.file,proofSha256:p.sha256};}
+ if(kind==="signed"&&id===SIGNED_MAC_INDEX.id&&platform===SIGNED_MAC_INDEX.platform){signedMacIndexProof(root);const p=SIGNED_MAC_INDEX;return {id,platform,conclusion:"passed",scope:"signed-production-critical-delivery",baselineSha:BASELINE.sha,baselineTree:BASELINE.tree,policy:p.policy,runId:p.run,runAttempt:1,testedSourceSha:p.source,testedTree:p.tree,proofFile:p.file,proofSha256:p.sha256};}
  if(kind==="signed"&&id===SIGNED_WIN_SYNC.id&&platform===SIGNED_WIN_SYNC.platform){signedWinSyncProof(root);const p=SIGNED_WIN_SYNC;return {id,platform,conclusion:"passed",scope:"signed-production-critical-delivery",baselineSha:BASELINE.sha,baselineTree:BASELINE.tree,policy:p.policy,runId:p.run,runAttempt:1,testedSourceSha:p.source,testedTree:p.tree,proofFile:p.file,proofSha256:p.sha256};}
  if(kind==="signed"&&id===SIGNED_AGENT.id&&platform===SIGNED_AGENT.platform){signedAgentProof(root);const p=SIGNED_AGENT;return {id,platform,conclusion:"passed",scope:"signed-production-critical-delivery",baselineSha:BASELINE.sha,baselineTree:BASELINE.tree,policy:p.policy,runId:p.run,runAttempt:1,testedSourceSha:p.source,testedTree:p.tree,proofFile:p.file,proofSha256:p.sha256};}
  if(kind==="native"&&APP002_CELLS.some(([c,p])=>c===id&&p===platform))return expectedApp002(id,platform,root);
@@ -260,6 +268,7 @@ export function signedAdmissionPolicy(id,records,root=ROOT){
  if(id===SIGNED_MAC_RESTART.id&&records.length===3){assert.deepEqual(new Set(records.map(r=>r.platform)),new Set(["linux","windows","macos"]));assert.deepEqual(policies,new Set([SIGNED_RESTART.policy,SIGNED_MAC_RESTART.policy,SIGNED_WIN_RESTART.policy]));return "signed-open-restart-linux-windows-macos-historical-v1";}
  if(id===SIGNED_MAC_RESTART.id){assert.equal(records.length,2);assert.deepEqual(new Set(records.map(r=>r.platform)),new Set(["linux","macos"]));assert.deepEqual(policies,new Set([SIGNED_RESTART.policy,SIGNED_MAC_RESTART.policy]));return "signed-open-restart-linux-macos-historical-v1";}
  if(id===SIGNED_WIN_SYNC.id){assert.equal(records.length,2);assert.deepEqual(new Set(records.map(r=>r.platform)),new Set(["linux","windows"]));assert.deepEqual(policies,new Set([SIGNED_CELL_PROOFS[id].policy,SIGNED_WIN_SYNC.policy]));return "signed-git-local-sync-linux-windows-historical-v1";}
+ if(id===SIGNED_MAC_INDEX.id&&records.length===3){assert.deepEqual(new Set(records.map(r=>r.platform)),new Set(["linux","windows","macos"]));assert.deepEqual(policies,new Set([SIGNED_CELL_PROOFS[id].policy,SIGNED_WINDOWS_INDEX.policy,SIGNED_MAC_INDEX.policy]));return "signed-git-index-commit-linux-windows-macos-historical-v1";}
  if(id===SIGNED_WINDOWS_INDEX.id){
   assert.equal(records.length,2);assert.deepEqual(new Set(records.map(r=>r.platform)),new Set(["linux","windows"]));
   assert.deepEqual(policies,new Set(["signed-git-index-commit-linux-historical-v1",SIGNED_WINDOWS_INDEX.policy]));
@@ -280,7 +289,7 @@ export function verifyHistoricalSigned(id,records,root=ROOT){
  assert.ok(Array.isArray(records));if(!records.length)return [];
  const seen=new Set();
  for(const r of records){
-  if(id===SIGNED_AGENT.id&&r.platform===SIGNED_AGENT.platform)signedAgentProof(root);else if(id===SIGNED_WIN_SYNC.id&&r.platform===SIGNED_WIN_SYNC.platform)signedWinSyncProof(root);else if(id===SIGNED_WINDOWS_INDEX.id&&r.platform===SIGNED_WINDOWS_INDEX.platform)signedWindowsIndexProof(root);else if(id===SIGNED_MAC_RESTART.id&&r.platform===SIGNED_MAC_RESTART.platform)signedMacRestartProof(root);else if(id===SIGNED_WIN_RESTART.id&&r.platform===SIGNED_WIN_RESTART.platform)signedWinRestartProof(root);else if(id===SIGNED_RESTART.id&&r.platform==="linux")signedRestartProof(root);else if(id==="delivery-install-launch-remove"&&r.platform==="macos")signedMacProof(root);else if(SIGNED_CELL_PROOFS[id]?.platform===r.platform)signedProof(id,root);else proof("signed",root);
+  if(id===SIGNED_AGENT.id&&r.platform===SIGNED_AGENT.platform)signedAgentProof(root);else if(id===SIGNED_WIN_SYNC.id&&r.platform===SIGNED_WIN_SYNC.platform)signedWinSyncProof(root);else if(id===SIGNED_WINDOWS_INDEX.id&&r.platform===SIGNED_WINDOWS_INDEX.platform)signedWindowsIndexProof(root);else if(id===SIGNED_MAC_INDEX.id&&r.platform===SIGNED_MAC_INDEX.platform)signedMacIndexProof(root);else if(id===SIGNED_MAC_RESTART.id&&r.platform===SIGNED_MAC_RESTART.platform)signedMacRestartProof(root);else if(id===SIGNED_WIN_RESTART.id&&r.platform===SIGNED_WIN_RESTART.platform)signedWinRestartProof(root);else if(id===SIGNED_RESTART.id&&r.platform==="linux")signedRestartProof(root);else if(id==="delivery-install-launch-remove"&&r.platform==="macos")signedMacProof(root);else if(SIGNED_CELL_PROOFS[id]?.platform===r.platform)signedProof(id,root);else proof("signed",root);
   assert.deepEqual(r,expectedRecord("signed",id,r.platform,root));assert.ok(!seen.has(r.platform),"duplicate historical signed result");seen.add(r.platform);
  }
  return [...seen];
