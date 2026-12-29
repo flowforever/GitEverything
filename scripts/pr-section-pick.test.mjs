@@ -138,7 +138,12 @@ const FILE_PICKS = {
     userCalls: 0,
     // The Files section's pane.
     userProps: 1,
-    automatic: [/^\s*setSelectedPath\(null\);$/],
+    // Explicit reopen is an automatic selection, never a user navigation pick.
+    closedRestore: true,
+    automatic: [
+      /^\s*setSelectedPath\(null\);$/,
+      /^\s*if \(selectedPath === null && saved !== null\) setSelectedPath\(saved\);$/,
+    ],
   },
   "src/features/pulls/ResolveConflictsView.tsx": {
     userCalls: 2,
@@ -160,14 +165,57 @@ const FILE_PICKS = {
 
 const PATH_HELPER =
   /const pickPath = \(path: string\) => \{\n\s*useUiStore\.getState\(\)\.noteUserInteraction\(\);\n(?:\s*pickSource\(null\);\n)?\s*setSelectedPath\(path\);\n\s*\};/;
+// Only RemotePrView owns the detached-close memory: an actual user pick
+// must invalidate that exact document's pending restoration, after noting
+// interaction and before setting the selected path. Other views keep their
+// original stricter helper signatures.
+const CLOSED_PATH_HELPER =
+  /const pickPath = \(path: string\) => \{\n\s*useUiStore\.getState\(\)\.noteUserInteraction\(\);\n\s*const doc = savedDocument\(\);\n\s*if \(doc\) forgetClosedReviewSelection\(doc\);\n\s*setSelectedPath\(path\);\n\s*\};/;
+// The one additional raw setter is allowed only in this exact active,
+// revision-bound, complete comparison observation. Do not treat a user pick
+// or a stale/foreign document as automatic, and never override a direct pick.
+const CLOSED_RESTORE = `  useLayoutEffect(() => {
+    if (
+      !panelActive ||
+      !isSelectedPr ||
+      detailsStale ||
+      !details.data ||
+      details.data.number !== number ||
+      details.data.filesUnknown ||
+      details.data.filesTruncated ||
+      targetDetails.isFetching ||
+      targetDetails.isError ||
+      !selectedRevisionStamp
+    )
+      return;
+    const state = useUiStore.getState();
+    const current = repoReviewDocument(
+      details.data,
+      repoPath,
+      state.repoName ?? repoPath,
+    );
+    if (!current || documentId(current) !== state.workDocuments.activeId)
+      return;
+    // A direct current file selection always wins over a remembered close.
+    // Consume only after exact identity and the complete comparison settle.
+    const saved = takeClosedReviewSelection(
+      current,
+      selectedRevisionStamp,
+      details.data.files.map((file) => file.path),
+    );
+    if (selectedPath === null && saved !== null) setSelectedPath(saved);
+  }, [`;
 const PATH_HELPER_SET = /^\s*setSelectedPath\(path\);$/;
 
 /** The file-pick pin's verdict over one component's source. */
 function auditPaths(source, expected) {
   const text = source.replace(/\r\n/g, "\n");
   const problems = [];
-  if (!PATH_HELPER.test(text))
+  const helper = expected.closedRestore ? CLOSED_PATH_HELPER : PATH_HELPER;
+  if (!helper.test(text))
     problems.push("pickPath helper missing or reshaped");
+  if (expected.closedRestore && text.split(CLOSED_RESTORE).length !== 2)
+    problems.push("closed MR restore must stay exact, silent and selection-safe");
   const seen = expected.automatic.map(() => 0);
   for (const [i, line] of text.split("\n").entries()) {
     if (!/\bsetSelectedPath\(/.test(line)) continue;
@@ -279,6 +327,24 @@ test("mutation control: a noting PR-change reset fails the pin", () => {
   const noted = source.replace("setSelectedPath(null);", "pickPath(null);");
   assert.notEqual(noted, source, "mutation target not found");
   assert.notDeepEqual(auditPaths(noted, FILE_PICKS[file]), []);
+});
+
+test("mutation control: closed MR restore remains silent, exact and does not override a user pick", () => {
+  const file = "src/features/pulls/RemotePrView.tsx";
+  const source = read(file).replace(/\r\n/g, "\n");
+  const mutations = [
+    ["    useUiStore.getState().noteUserInteraction();\n    const doc = savedDocument();", "    const doc = savedDocument();"],
+    ["    if (doc) forgetClosedReviewSelection(doc);", ""],
+    ["if (selectedPath === null && saved !== null) setSelectedPath(saved);", "if (selectedPath === null && saved !== null) pickPath(saved);"],
+    ["if (selectedPath === null && saved !== null) setSelectedPath(saved);", "if (saved !== null) setSelectedPath(saved);"],
+    ["if (!current || documentId(current) !== state.workDocuments.activeId)", "if (!current)"],
+    ["      selectedRevisionStamp,\n      details.data.files.map((file) => file.path),", "      null,\n      details.data.files.map((file) => file.path),"],
+  ];
+  for (const [before, after] of mutations) {
+    const changed = source.replace(before, after);
+    assert.notEqual(changed, source, "mutation target not found");
+    assert.notDeepEqual(auditPaths(changed, FILE_PICKS[file]), []);
+  }
 });
 
 test("mutation control: a noting conflict walk fails the pin", () => {

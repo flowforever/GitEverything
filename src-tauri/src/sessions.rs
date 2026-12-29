@@ -287,7 +287,7 @@ fn append_to_dir(dir: &Path, id: &str, event: &Event) -> AppResult<()> {
             let mut tail = [0u8; 1];
             held.seek(SeekFrom::End(-1))?;
             held.read_exact(&mut tail)?;
-            if tail != [b'\n'] {
+            if tail != *b"\n" {
                 return Err(AppError::InvalidArgument(
                     "transcript trailing event is incomplete".into(),
                 ));
