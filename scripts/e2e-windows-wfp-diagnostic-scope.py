@@ -9,10 +9,12 @@ RECOVERY_PARENT="2505828f85baa5c900eddf86c658ec47f88754be"
 RECOVERY_TREE="4a832e41dc2834c7eeae536c8d63ba455180001f"
 READBACK_PARENT="2829bb64b6f0666b46bd195bb2b69d1868371378"
 READBACK_TREE="6ef826cbb027f6d685a51f76c38134ca71861ac1"
+COMPILE_PARENT="2c76e6b93e88879a1fd74660e8c289919e4897de"
+COMPILE_TREE="c2021a5c8e20af816981b315d72f326028e5c62f"
 REF="refs/heads/test/e2e-windows-wfp-synthetic-diagnostic"
 SELF="scripts/e2e-windows-wfp-diagnostic-scope.py"
 WORKFLOW=".github/workflows/e2e-regression.yml"
-PINS={'.github/workflows/e2e-regression.yml': 'c7a7178dc0abacd94a27139576701fad5734f16e5439a3df64659d1e9f6adf56', 'scripts/e2e-windows-wfp-diagnostic.py': '79c0dfb9ea8128395d54fd80c72c2045d6fccf1dd579b25f0494788495782aa6', 'scripts/e2e-windows-wfp-diagnostic.test.py': '0779ee5bbd2c5f4b8eecde89b6eb470889a8cc1ec8c768ff2b686f1f7151cd18', 'test/e2e/native/fixtures/signed-windows-wfp-diagnostic.cpp': 'c5cef8e27c1ba04b74bc92583393031585a0c14ba7c0e3b755dcac3f2cc26934'}
+PINS={'.github/workflows/e2e-regression.yml': '18def73f5cb7d525fc80714ff7e9ac81b10dbe6ec0f7f2d25a36a630bcfbd57e', 'scripts/e2e-windows-wfp-diagnostic.py': '79c0dfb9ea8128395d54fd80c72c2045d6fccf1dd579b25f0494788495782aa6', 'scripts/e2e-windows-wfp-diagnostic.test.py': '597202f8f5195f8b8d9a2aec08a951928d0f8b6070e04eb5483c06eef1fb748c', 'test/e2e/native/fixtures/signed-windows-wfp-diagnostic.cpp': '0573e81b2bc93dd07f18669cfaff0619a2101bf614485f1bc7b5d640923f64c2'}
 def need(ok,msg):
     if not ok:raise ValueError(msg)
 def git(*args):
@@ -26,9 +28,9 @@ def scope():
     e=os.environ;ev=json.loads(P(e["GITHUB_EVENT_PATH"]).read_bytes());head=text("rev-parse","HEAD")
     need(e.get("GITHUB_ACTIONS")=="true" and e.get("RUNNER_ENVIRONMENT")=="github-hosted" and e.get("GITHUB_REPOSITORY")=="flowforever/GitEverything" and e.get("GITHUB_REPOSITORY_ID")=="1460836179" and e.get("GITHUB_REF")==REF and e.get("GITHUB_EVENT_NAME")=="workflow_dispatch" and e.get("GITHUB_WORKFLOW_REF")=="flowforever/GitEverything/"+WORKFLOW+"@"+REF and e.get("GITHUB_SHA")==head==e.get("GITHUB_WORKFLOW_SHA") and e.get("RUNNER_OS") in ("Linux","Windows"),"wrong exact synthetic WFP event")
     exact_event(ev,e)
-    need(text("show","-s","--format=%P","HEAD")==READBACK_PARENT and text("rev-parse",READBACK_PARENT+"^{tree}")==READBACK_TREE and text("show","-s","--format=%P",READBACK_PARENT)==RECOVERY_PARENT and text("rev-parse",RECOVERY_PARENT+"^{tree}")==RECOVERY_TREE and text("show","-s","--format=%P",RECOVERY_PARENT)==PARENT and text("rev-parse",PARENT+"^{tree}")==PARENT_TREE and text("show","-s","--format=%P",PARENT)==BASE and text("rev-parse",BASE+"^{tree}")==TREE and not text("status","--porcelain","--untracked-files=all"),"wrong exact parent or dirty source")
+    need(text("show","-s","--format=%P","HEAD")==COMPILE_PARENT and text("rev-parse",COMPILE_PARENT+"^{tree}")==COMPILE_TREE and text("show","-s","--format=%P",COMPILE_PARENT)==READBACK_PARENT and text("rev-parse",READBACK_PARENT+"^{tree}")==READBACK_TREE and text("show","-s","--format=%P",READBACK_PARENT)==RECOVERY_PARENT and text("rev-parse",RECOVERY_PARENT+"^{tree}")==RECOVERY_TREE and text("show","-s","--format=%P",RECOVERY_PARENT)==PARENT and text("rev-parse",PARENT+"^{tree}")==PARENT_TREE and text("show","-s","--format=%P",PARENT)==BASE and text("rev-parse",BASE+"^{tree}")==TREE and not text("status","--porcelain","--untracked-files=all"),"wrong exact parent or dirty source")
     files=text("diff","--name-only","--no-renames",BASE,"HEAD").splitlines();need(len(files)==len(set(files)) and set(files)==set(PINS)|{SELF},"wrong exact synthetic source cohort")
-    need(set(text("diff","--name-only","--no-renames",PARENT,RECOVERY_PARENT).splitlines())=={WORKFLOW,SELF,"scripts/e2e-windows-wfp-diagnostic.test.py"} and set(text("diff","--name-only","--no-renames",RECOVERY_PARENT,READBACK_PARENT).splitlines())=={WORKFLOW,SELF,"scripts/e2e-windows-wfp-diagnostic.test.py","scripts/e2e-windows-wfp-diagnostic.py"} and set(text("diff","--name-only","--no-renames",READBACK_PARENT,"HEAD").splitlines())==set(PINS)|{SELF},"unexpected recovery correction scope")
+    need(set(text("diff","--name-only","--no-renames",PARENT,RECOVERY_PARENT).splitlines())=={WORKFLOW,SELF,"scripts/e2e-windows-wfp-diagnostic.test.py"} and set(text("diff","--name-only","--no-renames",RECOVERY_PARENT,READBACK_PARENT).splitlines())=={WORKFLOW,SELF,"scripts/e2e-windows-wfp-diagnostic.test.py","scripts/e2e-windows-wfp-diagnostic.py"} and set(text("diff","--name-only","--no-renames",READBACK_PARENT,COMPILE_PARENT).splitlines())==set(PINS)|{SELF} and set(text("diff","--name-only","--no-renames",COMPILE_PARENT,"HEAD").splitlines())=={WORKFLOW,SELF,"scripts/e2e-windows-wfp-diagnostic.test.py","test/e2e/native/fixtures/signed-windows-wfp-diagnostic.cpp"},"unexpected recovery correction scope")
     text("diff","--check",BASE,"HEAD")
     for name in files:
         p=ROOT/name;info=p.lstat()

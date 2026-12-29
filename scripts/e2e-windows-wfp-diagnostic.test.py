@@ -55,6 +55,8 @@ class Test(unittest.TestCase):
   self.assertNotIn("probe(",main);self.assertIn('"networkProbes":0',main)
   self.assertNotIn("return client(r,argv",text)
   self.assertIn("p->flags==0",text)
+  self.assertIn("geJsonBool(",text)
+  self.assertNotIn("static const char* boolean(",text)
   self.assertIn('report["gateOutcome"]["exactCleanupObserved"]=True',py)
   self.assertLess(py.index('stop.set();t.join(timeout=3)'),py.index('return client_result(observed['))
  def test_exact_readback_fields_do_not_admit_mismatch(self):
