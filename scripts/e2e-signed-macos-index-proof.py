@@ -88,6 +88,27 @@ def validate_phase(phase,before,actual,staged=None):
     elif phase=="committed":verify(before,expected,before,expected,expected,actual)
     else:raise ValueError("unexpected phase")
 
+CENSUS_LABELS={"Stage all","Unstage all","Changes (1)","Staged (1)","Changed files","All files","Working changes","Commit","Commit form","Commit title","Commit (1) to main","0 staged files","1 staged file","e2e-file.txt","FixtureRepo"}
+def validate_census(row,runtime,frame,repo):
+    k=runtime["kernelIdentity"];pid=runtime["pid"];window=runtime["window"]
+    need(set(row)=={"schema","operation","pid","window","windowBounds","repoTab","ownedNodes","visited","prunedNativeChrome","foreignContentTraversed","candidates","locatorOnly","noAction","baselineAdmission","kernelIdentity"} and row["schema"]=="macos-index-owned-census-v1" and row["operation"]=="index-census" and row["pid"]==pid and row["window"]==window and row["kernelIdentity"]==k and row["windowBounds"]==frame and row["locatorOnly"] is True and row["noAction"] is True and row["baselineAdmission"] is False,"wrong exact diagnostic-only scope")
+    mac.traversal({key:row[key] for key in ("ownedNodes","visited","prunedNativeChrome","foreignContentTraversed")}|{"windowRect":frame})
+    tab=row["repoTab"];need(set(tab)=={"id","role","bounds","selected","enabled","pid","window","kernelIdentity"} and tab["id"]==restartproof.ids(repo,"macos")["tab"] and tab["role"] in ("AXRadioButton","AXTab","AXTabButton") and tab["selected"] is True and tab["enabled"] is True and tab["pid"]==pid and tab["window"]==window and tab["kernelIdentity"]==k and mac.contained(frame,tab["bounds"]),"wrong native census selected checkout")
+    seen={};targets=set();candidates=row["candidates"]
+    need(isinstance(candidates,list) and 1<=len(candidates)<=64,"unbounded or absent diagnostic candidates")
+    for candidate in candidates:
+        need(set(candidate)=={"path","enabled","pressAvailable","actionStatus"} and type(candidate["enabled"]) is type(candidate["pressAvailable"]) is bool and type(candidate["actionStatus"]) is int and (not candidate["pressAvailable"] or candidate["actionStatus"]==0),"wrong diagnostic action metadata")
+        path=candidate["path"];need(isinstance(path,list) and 1<=len(path)<=32,"unbounded native ancestor chain")
+        slots=[]
+        for node in path:
+            need(set(node)=={"slot","pid","role","subrole","labels","bounds","contained"} and type(node["slot"]) is int and 0<=node["slot"]<row["ownedNodes"] and node["pid"]==pid and all(isinstance(node[q],str) and (node[q] in ("","other") or re.fullmatch(r"AX[A-Za-z0-9]{1,64}",node[q])) for q in ("role","subrole")),"foreign diagnostic path node")
+            names=node["labels"];need(isinstance(names,dict) and set(names)<={"AXTitle","AXDescription","AXPlaceholderValue","AXValue"} and all(v in CENSUS_LABELS for v in names.values()),"noncategorical diagnostic label")
+            box=node["bounds"];need(isinstance(box,list) and (box==[] or mac.geometry(box) and all(math.isfinite(x) for x in box)) and type(node["contained"]) is bool and node["contained"]==(bool(box) and mac.contained(frame,box)),"wrong diagnostic geometry")
+            slot=node["slot"];need(slot not in slots and (slot not in seen or seen[slot]==node),"duplicate or changed native path slot");slots.append(slot);seen[slot]=node
+        need(path[0]["role"]=="AXWindow" and path[0]["bounds"]==frame and path[0]["contained"] is True and path[-1]["labels"] and slots[-1] not in targets,"wrong rooted native diagnostic candidate")
+        targets.add(slots[-1])
+    return row
+
 def verify_receipts(out):
     out=P(out).resolve(strict=True)
     def read(n):return restartproof.read(out/n)

@@ -1,7 +1,7 @@
 # BRANCH-LOCAL ONLY. NEVER MERGE INTO master OR #351.
 # Existing default-registered manual dispatch, no production builds or reruns.
 name: NON-ADMISSION signed production package pilot
-run-name: NON-ADMISSION signed Mac actual index commit (${{ inputs.profile }})
+run-name: NON-ADMISSION signed Mac read-only index census (${{ inputs.profile }})
 on:
   workflow_dispatch:
     inputs:
@@ -49,7 +49,7 @@ jobs:
       max-parallel: 1
       matrix:
         include:
-          - {platform: macos, runner: macos-26-intel, cryptography: '48.0.1', scenario: core-git-index-commit}
+          - {platform: macos, runner: macos-26-intel, cryptography: '48.0.1', scenario: core-git-index-census}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 35
     permissions:
@@ -94,12 +94,13 @@ jobs:
         env:
           GE_SIGNED_NATIVE_UI: core-open-restart
         run: scripts/e2e-packaged-windows-ui.ps1
-      - name: Actual released Mac native Stage Unstage Commit on exact copied signed bundle
+      - name: Actual released Mac read-only owned index selector census on exact copied signed bundle
         if: matrix.platform == 'macos' && runner.os == 'macOS'
         env:
           GE_SIGNED_NATIVE_UI: core-open-restart
           GE_MAC_INDEX_ONLY: "1"
-        run: python -B scripts/e2e-packaged-macos-index-commit.py
+          GE_MAC_INDEX_CENSUS_ONLY: "1"
+        run: python -B scripts/e2e-packaged-macos-index-commit.py --census
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:

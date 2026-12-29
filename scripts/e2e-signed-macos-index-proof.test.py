@@ -40,7 +40,7 @@ class Test(unittest.TestCase):
             self.assertIn(text,block)
         self.assertEqual(block.count('AXUIElementPerformAction('),1)
         self.assertNotIn('post(tap:',block)
-        self.assertNotIn('foreignContentTraversed',block)
+        self.assertNotIn('foreignContentTraversed',block.split('let phaseLabels=',1)[1])
     def test_synthetic_native_receipt_schema_and_denials(self):
         # Entirely invented unit receipt rows; no executed native result.
         import hashlib,struct,zlib
@@ -139,14 +139,46 @@ class Test(unittest.TestCase):
             emit("index-actual-ingress.json",ingress)
     def test_workflow_exact_signed_mac_index_only(self):
         source=(ROOT/".github/workflows/e2e-regression.yml").read_text()
-        self.assertEqual(source.count("scenario: core-git-index-commit}"),1)
+        self.assertEqual(source.count("scenario: core-git-index-census}"),1)
         self.assertNotIn("scenario: core-open-restart-grid-only}",source)
         self.assertNotIn("runner: windows-2025",source)
         self.assertIn('GE_MAC_INDEX_ONLY: "1"',source)
-        self.assertIn("scripts/e2e-packaged-macos-index-commit.py",source)
+        self.assertIn('GE_MAC_INDEX_CENSUS_ONLY: "1"',source)
+        self.assertIn("scripts/e2e-packaged-macos-index-commit.py --census",source)
         self.assertIn("download-prior",source)
         self.assertEqual(source.count("python -B scripts/e2e-signed-macos-index-scope.py"),2)
         self.assertNotIn("cargo ",source);self.assertNotIn("tauri build",source)
+    def test_diagnostic_census_owned_categorical_and_no_action(self):
+        import copy
+        k={"pid":"201","parentPid":"200","uid":"501","euid":"501","startSeconds":"1000","startMicroseconds":"1","binary":"/fixture/app"}
+        runtime={"pid":201,"window":88,"kernelIdentity":k};frame=[0,0,800,600];repo="/fixture/FixtureRepo";box=[10,20,50,60]
+        common={"pid":201,"window":88,"kernelIdentity":k}
+        tab={**common,"id":m.restartproof.ids(repo,"macos")["tab"],"role":"AXRadioButton","bounds":box,"selected":True,"enabled":True}
+        root={"slot":0,"pid":201,"role":"AXWindow","subrole":"","labels":{},"bounds":frame,"contained":True}
+        anc={**root,"slot":1,"role":"AXGroup","bounds":[0,0,300,300]}
+        target={**root,"slot":2,"role":"AXButton","labels":{"AXTitle":"Stage all"},"bounds":box}
+        row={**common,"schema":"macos-index-owned-census-v1","operation":"index-census","windowBounds":frame,"repoTab":tab,"ownedNodes":3,"visited":3,"prunedNativeChrome":[],"foreignContentTraversed":False,"candidates":[{"path":[root,anc,target],"enabled":True,"pressAvailable":True,"actionStatus":0}],"locatorOnly":True,"noAction":True,"baselineAdmission":False}
+        self.assertEqual(m.validate_census(row,runtime,frame,repo),row)
+        unavailable=copy.deepcopy(row);unavailable["candidates"][0]["path"][1].update(bounds=[],contained=False)
+        self.assertEqual(m.validate_census(unavailable,runtime,frame,repo),unavailable)
+        for bounds in ([10,20,10,60],[10,20,50,20]):
+            invalid=copy.deepcopy(row);invalid["candidates"][0]["path"][1].update(bounds=bounds,contained=False)
+            with self.assertRaises(ValueError):m.validate_census(invalid,runtime,frame,repo)
+        for key,val in (("noAction",False),("locatorOnly",False),("foreignContentTraversed",True),("baselineAdmission",True),("ownedNodes",1)):
+            with self.assertRaises(ValueError):m.validate_census({**row,key:val},runtime,frame,repo)
+        for key,val in (("pid",202),("labels",{"AXTitle":"arbitrary"}),("slot",1),("bounds",[900,900,950,950]),("role","foreign text")):
+            changed=copy.deepcopy(row);changed["candidates"][0]["path"][-1][key]=val
+            with self.assertRaises(ValueError):m.validate_census(changed,runtime,frame,repo)
+        driver=(ROOT/"scripts/e2e-packaged-macos-index-commit.py").read_text()
+        branch=driver.split('        if census_only:',1)[1].split('        else:',1)[0]
+        self.assertIn('observe("index-census",ce)',branch);self.assertNotIn('action(',branch)
+        self.assertIn('require(not census_only or op in ("restart-repositories","restart-grid","index-scope")',driver)
+        swift=(ROOT/"test/e2e/packaged/signed-macos-normal-quit.swift").read_text()
+        block=swift.split('if operation=="index-census" {',1)[1].split('let phaseLabels=',1)[0]
+        self.assertNotIn('AXUIElementPerformAction',block);self.assertNotIn('postToPid',block)
+        self.assertIn('walkOwnedAX(ax,rect)',block);self.assertIn('labels.contains(value)',block)
+        self.assertIn('r.minX<r.maxX,r.minY<r.maxY',block)
+        self.assertIn('need(operation=="index-scope" || operation=="index-census"',swift)
     def test_scope_only_exact_paths(self):
         s=load("scope","e2e-signed-macos-index-scope.py")
         paths=list(s.PINS)+[s.SELF];s.validate_paths(paths)

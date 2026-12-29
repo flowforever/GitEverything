@@ -899,7 +899,58 @@ if env["GE_SIGNED_NATIVE_UI"] == "core-open-restart" {
     // Labels and ancestry are pinned to frozen ChangesPanel/CommitBox.
     if operation.hasPrefix("index-") {
         need(env["GE_MAC_INDEX_ONLY"]=="1","signed Git index scope required")
+        if env["GE_MAC_INDEX_CENSUS_ONLY"]=="1" {
+            need(operation=="index-scope" || operation=="index-census","diagnostic-only index operation refuses stage or commit controls")
+        }
         let rect=ensureForeground(),ax=AXUIElementCreateApplication(pid)
+        // #297 exact Stage all AXButton appeared after the observed All files
+        // switch cleared, but the source listbox ancestor was not exposed as
+        // expected. Observe only this owned synthetic checkout; no action.
+        if operation=="index-census" {
+            need(env["GE_MAC_INDEX_CENSUS_ONLY"]=="1" && env["GE_MAC_RESTART_LOCATE_ONLY"]=="1","exact read-only index census scope required")
+            let scan=walkOwnedAX(ax,rect),rows=scan.rows
+            let tabs=rows.filter{claimsId($0.item,tabId)}
+            need(tabs.count==1 && matchesId(tabs[0].item,tabId) && ["AXRadioButton","AXTab","AXTabButton"].contains(nodeRole(tabs[0].item)) && positive(tabs[0].item) && actualSelected(tabs[0].item),"exact selected census checkout unavailable")
+            guard let tabBounds=bounds(tabs[0].item),rect.contains(tabBounds) else{need(false,"exact census checkout geometry");exit(1)}
+            let tab:[String:Any]=["id":tabId,"role":nodeRole(tabs[0].item),"bounds":[tabBounds.minX,tabBounds.minY,tabBounds.maxX,tabBounds.maxY],"selected":true,"enabled":true,"pid":pid,"window":expected,"kernelIdentity":coreIdentity]
+            let labels:Set<String>=["Stage all","Unstage all","Changes (1)","Staged (1)","Changed files","All files","Working changes","Commit","Commit form","Commit title","Commit (1) to main","0 staged files","1 staged file","e2e-file.txt","FixtureRepo"]
+            let namedAttrs=[kAXTitleAttribute as String,kAXDescriptionAttribute as String,kAXPlaceholderValueAttribute as String,kAXValueAttribute as String]
+            func safeRole(_ value:String)->String { value.range(of:"^AX[A-Za-z0-9]{1,64}$",options:.regularExpression) != nil ? value : (value.isEmpty ? "" : "other") }
+            func matchedLabels(_ item:AXUIElement)->[String:String]{
+                var owner:pid_t=0
+                need(AXUIElementGetPid(item,&owner) == .success && owner==pid,"census label owner changed")
+                var result=[String:String]()
+                for key in namedAttrs {
+                    if let value=attr(item,key) as? String,labels.contains(value){result[key]=value}
+                }
+                return result
+            }
+            func pathNode(_ item:AXUIElement)->[String:Any] {
+                var owner:pid_t=0
+                need(AXUIElementGetPid(item,&owner) == .success && owner==pid,"census owned path changed")
+                guard let slot=rows.firstIndex(where:{CFEqual($0.item,item)}) else{need(false,"census node not in owned traversal");exit(1)}
+                let role=safeRole(nodeRole(item)),subrole=safeRole(attr(item,kAXSubroleAttribute as String) as? String ?? "")
+                var box=[Double](),contained=false
+                if let r=bounds(item),[r.minX,r.minY,r.maxX,r.maxY].allSatisfy({$0.isFinite}),r.minX<r.maxX,r.minY<r.maxY {
+                    box=[Double(r.minX),Double(r.minY),Double(r.maxX),Double(r.maxY)]
+                    contained=rect.contains(r)
+                }
+                return ["slot":slot,"pid":pid,"role":role,"subrole":subrole,"labels":matchedLabels(item),"bounds":box,"contained":contained]
+            }
+            var candidates=[[String:Any]]()
+            for row in rows {
+                let matched=matchedLabels(row.item)
+                if matched.isEmpty{continue}
+                need(candidates.count<64 && row.ancestors.count<32,"bounded census candidates or path exceeded")
+                let path=(row.ancestors+[row.item]).map{pathNode($0)}
+                var actions:CFArray?
+                let actionStatus=AXUIElementCopyActionNames(row.item,&actions)
+                let press=actionStatus == .success && (actions as? [String])?.contains(kAXPressAction as String)==true
+                candidates.append(["path":path,"enabled":positive(row.item),"pressAvailable":press,"actionStatus":Int(actionStatus.rawValue)])
+            }
+            need(!candidates.isEmpty && ensureForeground()==rect,"empty or changed exact native census")
+            coreEmit(["schema":"macos-index-owned-census-v1","operation":operation,"pid":pid,"window":expected,"windowBounds":[rect.minX,rect.minY,rect.maxX,rect.maxY],"repoTab":tab,"ownedNodes":rows.count,"visited":scan.visited,"prunedNativeChrome":scan.prunedNativeChrome,"foreignContentTraversed":false,"candidates":candidates,"locatorOnly":true,"noAction":true,"baselineAdmission":false]);exit(0)
+        }
         let phaseLabels=["index-scope":"All files","index-stage":"Stage all","index-unstage":"Unstage all","index-disclose":"Commit","index-title":"Commit title","index-commit":"Commit (1) to main"]
         guard let label=phaseLabels[operation] else{need(false,"unknown exact Git control");exit(1)}
         let listControl=operation=="index-stage" || operation=="index-unstage"

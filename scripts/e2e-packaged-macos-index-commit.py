@@ -10,7 +10,8 @@ b=common.b;mac=common.macproof
 verify=load("indexproof","e2e-signed-macos-index-proof.py")
 require=b.require
 def run():
-    require(sys.argv[1:]==[] and os.environ.get("GE_MAC_INDEX_ONLY")=="1","dedicated signed Mac Git index scope required")
+    census_only=sys.argv[1:]==["--census"] and os.environ.get("GE_MAC_INDEX_CENSUS_ONLY")=="1"
+    require(census_only and os.environ.get("GE_MAC_INDEX_ONLY")=="1","dedicated read-only signed Mac index census scope required")
     temp,source,out=b.environment(os.environ,"core-open-restart")
     b.subprocess_run([sys.executable,"-B","scripts/e2e-packaged-external-native-proof.py","macos"],timeout=90)
     proof=json.loads((out/"native-ui-package-proof.json").read_bytes());asset=b.exact_payload(source,proof)
@@ -77,6 +78,7 @@ def run():
             le=dict(env);le["GE_MAC_RESTART_LOCATE_ONLY"]="1"
             return common.wait(lambda:observe(op,le),f"exact native locator unavailable {op}",timeout=timeout)
         def action(op,phase,loc=None):
+            require(not census_only or op in ("restart-repositories","restart-grid","index-scope"),"diagnostic-only action refuses stage or commit controls")
             loc=loc if loc is not None else locate(op)
             require(loc["locatorOnly"] is True and loc["operation"]==op,"wrong exact locator receipt")
             b.emit(out,"index-"+phase+"-locator.json",loc)
@@ -132,25 +134,35 @@ def run():
         b.emit(out,"index-scope-git.json",state())
         b.emit(out,"index-scope-screenshot.json",screenshot("scope"))
         require(state()==before,"scope screenshot changed protected dirty Git")
-        def phase(p):
-            def observe_state():
-                v=state();verify.validate_phase(p,before,v);return v
-            row=common.wait(observe_state,"exact Git readback "+p,timeout=30);b.emit(out,"index-"+p+".json",row);return row
-        action("index-stage","staged");staged=phase("staged");b.emit(out,"index-staged-screenshot.json",screenshot("staged"))
-        action("index-unstage","unstaged");unstaged=phase("unstaged");b.emit(out,"index-unstaged-screenshot.json",screenshot("unstaged"))
-        action("index-stage","restaged");restaged=phase("restaged")
-        title_locator=None
-        # Only the observed exact absence of the title inside one Commit form
-        # allows the separate one-shot disclosure; arbitrary failure refuses.
-        try:title_locator=locate("index-title",timeout=3)
-        except ValueError as exc:
-            require("ancestorCount=1 controlCount=0" in str(exc),"Commit title not conclusively absent")
-            action("index-disclose","disclose")
-            require(state()==restaged,"disclosure changed Git");b.emit(out,"index-disclosure-git.json",restaged)
-            title_locator=locate("index-title")
-        action("index-title","title",title_locator);draft=phase("draft");b.emit(out,"index-draft-screenshot.json",screenshot("draft"))
-        action("index-commit","committed");after=phase("committed");b.emit(out,"index-committed-screenshot.json",screenshot("committed"))
-        verify.verify(before,staged,unstaged,restaged,draft,after)
+        if census_only:
+            ce=dict(env);ce["GE_MAC_RESTART_LOCATE_ONLY"]="1"
+            census=observe("index-census",ce)
+            verify.validate_census(census,runtime,window["ready"]["axTraversal"]["windowRect"],str(repo))
+            b.emit(out,"index-native-census.json",census)
+            b.emit(out,"index-census-screenshot.json",screenshot("census"))
+            require(state()==before,"read-only census changed dirty Git")
+            b.emit(out,"index-census-git.json",state())
+            after=before
+        else:
+            def phase(p):
+                def observe_state():
+                    v=state();verify.validate_phase(p,before,v);return v
+                row=common.wait(observe_state,"exact Git readback "+p,timeout=30);b.emit(out,"index-"+p+".json",row);return row
+            action("index-stage","staged");staged=phase("staged");b.emit(out,"index-staged-screenshot.json",screenshot("staged"))
+            action("index-unstage","unstaged");unstaged=phase("unstaged");b.emit(out,"index-unstaged-screenshot.json",screenshot("unstaged"))
+            action("index-stage","restaged");restaged=phase("restaged")
+            title_locator=None
+            # Only the observed exact absence of the title inside one Commit form
+            # allows the separate one-shot disclosure; arbitrary failure refuses.
+            try:title_locator=locate("index-title",timeout=3)
+            except ValueError as exc:
+                require("ancestorCount=1 controlCount=0" in str(exc),"Commit title not conclusively absent")
+                action("index-disclose","disclose")
+                require(state()==restaged,"disclosure changed Git");b.emit(out,"index-disclosure-git.json",restaged)
+                title_locator=locate("index-title")
+            action("index-title","title",title_locator);draft=phase("draft");b.emit(out,"index-draft-screenshot.json",screenshot("draft"))
+            action("index-commit","committed");after=phase("committed");b.emit(out,"index-committed-screenshot.json",screenshot("committed"))
+            verify.verify(before,staged,unstaged,restaged,draft,after)
         live();request=b.observe(helper,env,"quit",str(window["window"]))
         require(k(request)==identity and request["pid"]==app.pid and request["window"]==window["window"],"exact Quit identity changed")
         status=app.wait(timeout=30)
@@ -164,8 +176,12 @@ def run():
         require(b.exact_absent(root) and b.exact_absent(real_profile),"owned fixture not removed or real profile touched")
         b.no_existing_app(home);b.exact_payload(source,proof)
         b.emit(out,"index-cleanup.json",{"fixtureRemoved":True,"profileRemoved":True,"bundleOrInstallRemoved":True,"noFixtureAppRunning":True,"forcedCleanup":False,"realProfileAbsent":True,"signedAssetUnchanged":True,"baselineAdmission":False})
-        b.emit(out,"signed-macos-index-commit-subcheck.json",verify.verify_receipts(out))
-        b.emit(out,"external-ui-report.json",{"platform":"macos","version":b.VERSION,"sourceSha":os.environ["GITHUB_SHA"],"run":os.environ["GITHUB_RUN_ID"],"outcome":"subchecks-passed","checks":[{"caseId":"GE-GIT-001","check":"Actual signed Mac Stage, Unstage, Restage, native Commit exact parent/index/working/tree clean","result":"observed-passed-subcheck","caseAdmitted":False}],"baselineAdmission":False})
+        if census_only:
+            b.emit(out,"index-census-only.json",{"diagnosticOnly":True,"stageAttempted":False,"unstageAttempted":False,"commitAttempted":False,"gitUnchanged":True,"normalQuit":True,"baselineAdmission":False,"caseAdmitted":False})
+            b.emit(out,"external-ui-report.json",{"platform":"macos","version":b.VERSION,"sourceSha":os.environ["GITHUB_SHA"],"run":os.environ["GITHUB_RUN_ID"],"outcome":"diagnostic-only","checks":[],"baselineAdmission":False})
+        else:
+            b.emit(out,"signed-macos-index-commit-subcheck.json",verify.verify_receipts(out))
+            b.emit(out,"external-ui-report.json",{"platform":"macos","version":b.VERSION,"sourceSha":os.environ["GITHUB_SHA"],"run":os.environ["GITHUB_RUN_ID"],"outcome":"subchecks-passed","checks":[{"caseId":"GE-GIT-001","check":"Actual signed Mac Stage, Unstage, Restage, native Commit exact parent/index/working/tree clean","result":"observed-passed-subcheck","caseAdmitted":False}],"baselineAdmission":False})
         success=True
     finally:
         blocked=False
