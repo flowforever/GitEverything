@@ -1,0 +1,83 @@
+{
+  "appBuild": false,
+  "branch": "test/e2e-contract-closure-group",
+  "candidateOnly": true,
+  "caseAdmitted": false,
+  "current": "4f96949d91202bbd7b57c26a2caee21fad082305",
+  "currentTestTree": "d4b297ec6c61288a28dfe938cfbfd1960cefa5f4",
+  "currentTree": "4282a65ae5e4cf75a166e3fc62720219f68278ba",
+  "frozen": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+  "frozenTree": "bdaa0a50a89c8b4f76e02c0655bef056438c1043",
+  "methodFiles": {
+    "scripts/e2e-compare-renderer-performance.mjs": "2b4410eb6ff765cf65598d928b025904f98c5040bfba0580e4a39099c02bfcd8",
+    "scripts/e2e-compare-renderer-performance.test.mjs": "5b876c655b874e7cbbcd5f72536021cf78b1ed7850f65456f7c3e0ae010ffb1b",
+    "scripts/e2e-performance-metrics.mjs": "e0497fbb6136e5df6295e1881a55a2f1867a9e4332883d0aab7ef535b37fff01",
+    "scripts/e2e-performance-metrics.test.mjs": "55c62bc3e37fd11c373f7fccf87e2a5c5d936440e8079369841ea9a2d5c3f786"
+  },
+  "nativeCredit": false,
+  "patchedFiles": {
+    "scripts/e2e-contract-shell-policy.test.py": "885d03e867d3400bad40572a0944ba76fb41e6ec688b414f13a924820f2aa31a",
+    "scripts/e2e-contract-updater-policy.test.py": "684b213156f9b52546a432b508d14483e7fa4b4bc6505d5170db045dc972f9dc",
+    "src/test/contract-agent-shared-activity.test.tsx": "3c865dfb9cb86aff58cf4626670d21c0e8c744f232f6c348fdcb2251143841c5",
+    "src/test/contract-native-confirm-accessibility.test.tsx": "4fd44216e818924da0e0a537beebcd236b839007082cd6136c95cd0a4b3cbbdb",
+    "src/test/pr-continuous-files.test.tsx": "499507e0428c43ff1e90eccb27e04e2a7eaa1cad6281dfd4c28ebec136da60a4",
+    "src/test/pr-diff-context-warmup.test.tsx": "3091bb6b0be9a6875859588f11badc6ac3a54c2365cf83ee07fa692a612e4ae2",
+    "src/test/repo-list-reopen-rows.test.tsx": "c1e99f0cfa658121ba43d70f4a2f8d359ed0702797e50f45377e764dfb8ab5a8",
+    "src/test/shell-open-folder.test.tsx": "cbe2023279595100c3d18b1d9940b13b96572fa84e46ec1736f20edc5c95617b"
+  },
+  "performanceCredit": false,
+  "priorRawReuse": [
+    {
+      "actualPassed": 5815,
+      "crcEntries": 3,
+      "id": 17968343465,
+      "sha256": "06217d28fc6b5516f46c93adace869b15691a12f01952aa4b166e135f9fb3644",
+      "size": 299770
+    },
+    {
+      "actualPassed": 4761,
+      "crcEntries": 2,
+      "id": 17968745350,
+      "sha256": "8aa1637d54f1d5f510738dfbf3b8776bdf62a24cf5b25a1409f475d7b7d73b50",
+      "size": 88738
+    }
+  ],
+  "profile": "refactor-baseline",
+  "proposedContractCells": [
+    "GE-NAT-001/contract/linux",
+    "GE-NAT-002/contract/linux",
+    "GE-NAT-004/contract/linux",
+    "GE-NAT-008/contract/linux",
+    "GE-PERF-001/contract/linux",
+    "GE-PERF-002/contract/linux"
+  ],
+  "schemaVersion": 1,
+  "signedCredit": false,
+  "testPatchSha256": "c5720dae2005ae60536cd2800a55e1620850b1cdda2cfe033e3a4ee1335a6940",
+  "vitestExpected": [
+    {
+      "fullName": "GE-CONTRACT-AG005 two shared activity consumers coalesce reads, clear uncertain activity and retire an old observer",
+      "path": "src/test/contract-agent-shared-activity.test.tsx"
+    },
+    {
+      "fullName": "GE-CONTRACT-NAT008 native-independent dialog names, described reason, keyboard containment and cancel never act",
+      "path": "src/test/contract-native-confirm-accessibility.test.tsx"
+    },
+    {
+      "fullName": "GE-CONTRACT-PERF001 indexes 104 exact files while mounting only the selected body",
+      "path": "src/test/pr-continuous-files.test.tsx"
+    },
+    {
+      "fullName": "MR selected-file context warmup GE-CONTRACT-PERF002 concurrent consumers share one exact read and a same-head foreign checkout remains isolated",
+      "path": "src/test/pr-diff-context-warmup.test.tsx"
+    },
+    {
+      "fullName": "GE-CONTRACT-PERF001 104 synthetic registered repositories keep unique identity and filter the exact last target",
+      "path": "src/test/repo-list-reopen-rows.test.tsx"
+    },
+    {
+      "fullName": "opening a folder from the system GE-CONTRACT-NAT001 does not drain after a delayed listener was retired, and only the successor consumes the exact folder",
+      "path": "src/test/shell-open-folder.test.tsx"
+    }
+  ]
+}

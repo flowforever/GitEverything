@@ -945,3 +945,32 @@ describe("Repositories workbench review defaults", () => {
     });
   });
 });
+
+it("GE-CONTRACT-PERF001 104 synthetic registered repositories keep unique identity and filter the exact last target", async () => {
+  const rows = Array.from({ length: 104 }, (_, i) => {
+    const suffix = String(i).padStart(3, "0");
+    return record(`C:\\fixture\\large-repo-${suffix}`, `team-${i % 4}`);
+  });
+  const target = rows[103].path;
+  const view = renderList(null, false, rows);
+  try {
+    const list = screen.getByRole("listbox", { name: "Repositories" });
+    const represented = () =>
+      Array.from(list.querySelectorAll("[data-repo-path]")).map((row) =>
+        row.getAttribute("data-repo-path"),
+      );
+    expect(represented().length).toBe(104);
+    expect(new Set(represented())).toEqual(
+      new Set(rows.map((row) => row.path)),
+    );
+    expect(openMock).not.toHaveBeenCalled();
+    fireEvent.change(filterInput(), { target: { value: "large-repo-103" } });
+    await waitFor(() => expect(represented()).toEqual([target]));
+    await view.user.click(optionOf(target));
+    expect(openMock.mock.calls).toHaveLength(1);
+    expect(openMock.mock.calls[0]?.[0]).toBe(target);
+  } finally {
+    view.unmount();
+    view.client.clear();
+  }
+});

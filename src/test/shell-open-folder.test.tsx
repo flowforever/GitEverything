@@ -96,4 +96,35 @@ describe("opening a folder from the system", () => {
       ]),
     );
   });
+
+  it("GE-CONTRACT-NAT001 does not drain after a delayed listener was retired, and only the successor consumes the exact folder", async () => {
+    let finishSubscribe!: (unsubscribe: () => void) => void;
+    bridge.listen.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishSubscribe = resolve;
+        }),
+    );
+    const first = renderHook(() => useShellOpenFolder(true));
+    expect(bridge.listen).toHaveBeenCalledTimes(1);
+    first.unmount();
+    finishSubscribe(bridge.unlisten);
+    await waitFor(() => expect(bridge.unlisten).toHaveBeenCalledTimes(1));
+    expect(bridge.invoke).not.toHaveBeenCalled();
+    expect(bridge.open).not.toHaveBeenCalled();
+
+    bridge.invoke.mockResolvedValueOnce("/fixture/same name/linked checkout");
+    const second = renderHook(() => useShellOpenFolder(true));
+    await waitFor(() =>
+      expect(bridge.open).toHaveBeenCalledExactlyOnceWith(
+        "/fixture/same name/linked checkout",
+        "picker",
+      ),
+    );
+    expect(bridge.invoke).toHaveBeenCalledTimes(1);
+    (bridge.listen.mock.calls[0][1] as () => void)();
+    expect(bridge.invoke).toHaveBeenCalledTimes(1);
+    second.unmount();
+    await waitFor(() => expect(bridge.unlisten).toHaveBeenCalledTimes(2));
+  });
 });

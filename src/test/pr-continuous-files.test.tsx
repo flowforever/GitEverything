@@ -419,3 +419,46 @@ it("stops a fling, previews a fresh push and switches only after release; revers
     vi.useRealTimers();
   }
 });
+
+it("GE-CONTRACT-PERF001 indexes 104 exact files while mounting only the selected body", () => {
+  const filePaths = Array.from(
+    { length: 104 },
+    (_, i) => `src/f-${String(i).padStart(3, "0")}.ts`,
+  );
+  const files = filePaths.map((path) => ({ path }));
+  function Fixture({ active }: { active: string }) {
+    const scroll = useRef<HTMLDivElement>(null);
+    return (
+      <PrContinuousFiles
+        rows={files}
+        active={active}
+        follow
+        enabled
+        jump={null}
+        scrollRef={scroll}
+        onVisible={noOp}
+        onClosePreview={noOp}
+        renderFile={(row) => <p>Body {row.path}</p>}
+      />
+    );
+  }
+  const view = render(<Fixture active={filePaths[53]} />);
+  const index = () =>
+    Array.from(view.container.querySelectorAll("[data-review-flow-path]")).map(
+      (node) => node.getAttribute("data-review-flow-path"),
+    );
+  const bodies = () =>
+    view.container.querySelectorAll('[data-review-flow-body="true"]');
+  expect(index()).toEqual(filePaths);
+  expect(new Set(index()).size).toBe(104);
+  expect(bodies()).toHaveLength(1);
+  expect(screen.getByText("Body " + filePaths[53])).toBeVisible();
+  expect(screen.queryByText("Body " + filePaths[0])).not.toBeInTheDocument();
+  expect(screen.queryByText("Body " + filePaths[103])).not.toBeInTheDocument();
+  view.rerender(<Fixture active={filePaths[103]} />);
+  expect(index()).toEqual(filePaths);
+  expect(screen.getByText("Body " + filePaths[103])).toBeVisible();
+  expect(screen.queryByText("Body " + filePaths[0])).not.toBeInTheDocument();
+  // This is a component allocation/visibility contract, not native timing.
+  expect(bodies().length).toBeLessThan(104);
+});

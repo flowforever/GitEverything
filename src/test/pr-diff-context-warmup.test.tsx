@@ -171,6 +171,70 @@ describe("MR selected-file context warmup", () => {
     expect(comparison).toHaveBeenCalledTimes(1);
   });
 
+  it("GE-CONTRACT-PERF002 concurrent consumers share one exact read and a same-head foreign checkout remains isolated", async () => {
+    const otherRepo = "/fixture/foreign-checkout";
+    const own = fixture(PATH, HEAD, "OWN");
+    const foreign = fixture(PATH, HEAD, "FOREIGN");
+    let releaseOwn!: (pair: PrSnapshotComparison) => void;
+    let releaseForeign!: (pair: PrSnapshotComparison) => void;
+    comparison.mockImplementation(
+      (repo) =>
+        new Promise((resolve) => {
+          if (repo === REPO) releaseOwn = resolve;
+          else if (repo === otherRepo) releaseForeign = resolve;
+          else throw new Error("unexpected checkout");
+        }),
+    );
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    clients.push(client);
+    const target: Target = {
+      repoPath: REPO,
+      number: 17,
+      headSha: HEAD,
+      lens: "origin",
+      path: PATH,
+      enabled: true,
+    };
+    const different = { ...target, repoPath: otherRepo };
+    const view = render(
+      <QueryClientProvider client={client}>
+        <PanelActivityBoundary active>
+          <div data-testid="own-1">
+            <Consumer target={target} data={own.diff} />
+          </div>
+          <div data-testid="own-2">
+            <Consumer target={target} data={own.diff} />
+          </div>
+          <div data-testid="foreign">
+            <Consumer target={different} data={foreign.diff} />
+          </div>
+        </PanelActivityBoundary>
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(comparison).toHaveBeenCalledTimes(2));
+    expect(comparison.mock.calls).toEqual(
+      expect.arrayContaining([
+        [REPO, 17, HEAD, PATH, "origin"],
+        [otherRepo, 17, HEAD, PATH, "origin"],
+      ]),
+    );
+    const text = (id: string) => screen.getByTestId(id).textContent;
+    await act(async () => releaseForeign(foreign.pair));
+    await waitFor(() => expect(text("foreign")).toContain("FOREIGN new"));
+    expect(text("own-1")).not.toContain("FOREIGN");
+    expect(text("own-2")).not.toContain("FOREIGN");
+    await act(async () => releaseOwn(own.pair));
+    await waitFor(() => {
+      expect(text("own-1")).toContain("OWN new");
+      expect(text("own-2")).toContain("OWN new");
+    });
+    expect(text("foreign")).not.toContain("OWN");
+    expect(comparison).toHaveBeenCalledTimes(2);
+    view.unmount();
+  });
+
   it("uses the prepared cache when the diff consumer opens later", async () => {
     let resolvePair!: (pair: PrSnapshotComparison) => void;
     comparison.mockImplementation(
