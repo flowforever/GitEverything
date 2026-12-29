@@ -827,19 +827,26 @@ if env["GE_SIGNED_NATIVE_UI"] == "core-open-restart" {
         }
         let (target,box,role,staticWitness)=locate()
         coreCheck()
+        let indexNavigation=env["GE_MAC_INDEX_ONLY"]=="1" && operation=="restart-repositories"
+        let repositoryNavigation:[String:Any]=["id":"work-tab-repositories","label":"Repositories","role":"AXRadioButton","group":"Work documents","enabled":true,"bounds":[box.minX,box.minY,box.maxX,box.maxY]]
         if env["GE_MAC_RESTART_LOCATE_ONLY"]=="1" {
             need(ensureForeground()==rect,"foreground changed around read-only locator")
             var receipt:[String:Any]=["pid":pid,"window":expected,"operation":operation,"role":role,"bounds":[box.minX,box.minY,box.maxX,box.maxY],"locatorOnly":true]
             if let witness=staticWitness{receipt["staticGrid"]=witness.receipt()}
+            if indexNavigation{receipt["repositoryNavigation"]=repositoryNavigation}
             coreEmit(receipt);exit(0)
         }
         if operation != "restart-selected" {
             guard let raw=env["GE_MAC_RESTART_EXPECTED_CONTROL"],let data=raw.data(using:.utf8),
                   let expectedControl=(try? JSONSerialization.jsonObject(with:data)) as? [String:Any],
-                  Set(expectedControl.keys)==Set(staticWitness == nil ? ["role","bounds"]:["role","bounds","staticGrid"]),
+                  Set(expectedControl.keys)==Set(indexNavigation ? ["role","bounds","repositoryNavigation"] : (staticWitness == nil ? ["role","bounds"]:["role","bounds","staticGrid"])),
                   let expectedRole=expectedControl["role"] as? String,
                   let expectedBounds=expectedControl["bounds"] as? [NSNumber] else {need(false,"missing exact read-only control receipt");exit(1)}
             need(expectedRole==role && expectedBounds.map{$0.doubleValue}==[Double(box.minX),Double(box.minY),Double(box.maxX),Double(box.maxY)],"control identity geometry changed after readiness")
+            if indexNavigation {
+                guard let prior=expectedControl["repositoryNavigation"] as? [String:Any] else{need(false,"missing exact Repositories navigation witness");exit(1)}
+                need(NSDictionary(dictionary:prior).isEqual(NSDictionary(dictionary:repositoryNavigation)),"Repositories navigation changed after locator")
+            }
             if let witness=staticWitness {
                 guard let prior=expectedControl["staticGrid"] as? [String:Any] else{need(false,"missing exact AXStaticText structural receipt");exit(1)}
                 need(NSDictionary(dictionary:prior).isEqual(NSDictionary(dictionary:witness.receipt())),"AXStaticText structure changed after readiness")
@@ -885,7 +892,89 @@ if env["GE_SIGNED_NATIVE_UI"] == "core-open-restart" {
         need(ensureForeground()==rect,"foreground changed after single native press")
         var receipt:[String:Any]=["pid":pid,"window":expected,"operation":operation,"id":operation=="restart-grid" ? gridId:"","role":role,"globalInputPosted":false]
         if let witness=staticWitness{receipt["staticGrid"]=witness.receipt()}
+        if indexNavigation{receipt["repositoryNavigation"]=repositoryNavigation}
         coreEmit(receipt);exit(0)
+    }
+    // Dedicated signed Git index/commit fixture only. No general action API.
+    // Labels and ancestry are pinned to frozen ChangesPanel/CommitBox.
+    if operation.hasPrefix("index-") {
+        need(env["GE_MAC_INDEX_ONLY"]=="1","signed Git index scope required")
+        let rect=ensureForeground(),ax=AXUIElementCreateApplication(pid)
+        let phaseLabels=["index-stage":"Stage all","index-unstage":"Unstage all","index-disclose":"Commit","index-title":"Commit title","index-commit":"Commit (1) to main"]
+        guard let label=phaseLabels[operation] else{need(false,"unknown exact Git control");exit(1)}
+        let listControl=operation=="index-stage" || operation=="index-unstage"
+        let ancestorLabel=listControl ? "Changed files":"Commit form"
+        let allowedAncestorRoles=listControl ? ["AXList","AXListBox"]:["AXGroup","AXLandmarkRegion"]
+        let wantedRole=operation=="index-title" ? "AXTextField":"AXButton"
+        func names(_ item:AXUIElement)->[String]{
+            [kAXTitleAttribute,kAXDescriptionAttribute,kAXPlaceholderValueAttribute].compactMap{attr(item,$0 as String) as? String}
+        }
+        func selectedRepo(_ rows:[OwnedAXNode])->[String:Any]?{
+            let tabs=rows.filter{claimsId($0.item,tabId)}
+            guard tabs.count==1 && matchesId(tabs[0].item,tabId) &&
+                ["AXRadioButton","AXTab","AXTabButton"].contains(nodeRole(tabs[0].item)) &&
+                positive(tabs[0].item) && actualSelected(tabs[0].item),
+                let box=bounds(tabs[0].item),rect.contains(box) else{return nil}
+            return ["id":tabId,"role":nodeRole(tabs[0].item),"bounds":[box.minX,box.minY,box.maxX,box.maxY],"selected":true,"enabled":true,"pid":pid,"window":expected,"kernelIdentity":coreIdentity]
+        }
+        func locate()->(AXUIElement,[String:Any]){
+            coreCheck();let rows=walkOwnedAX(ax,rect).rows
+            guard let repoTab=selectedRepo(rows) else{need(false,"exact selected Git fixture tab unavailable");exit(1)}
+            let ancestors=rows.filter{allowedAncestorRoles.contains(nodeRole($0.item)) && names($0.item).contains(ancestorLabel)}
+            let matching=rows.filter{nodeRole($0.item)==wantedRole && names($0.item).contains(label)}
+            // Keep the failure categorical; never emit arbitrary AX names/values.
+            need(ancestors.count==1 && matching.count==1,"exact Git control "+label+" ancestorCount="+String(ancestors.count)+" controlCount="+String(matching.count))
+            let row=matching[0],ancestor=ancestors[0].item
+            guard let box=bounds(row.item),let outer=bounds(ancestor) else{need(false,"exact Git control geometry unavailable");exit(1)}
+            need(positive(row.item) && rect.contains(outer) && outer.contains(box) &&
+                 row.ancestors.filter{CFEqual($0,ancestor)}.count==1,"exact Git control ownership/ancestry/geometry unavailable")
+            var actions:CFArray?
+            let actionStatus=AXUIElementCopyActionNames(row.item,&actions)
+            let press=actionStatus == .success && (actions as? [String])?.contains(kAXPressAction as String)==true
+            if operation != "index-title" {need(press,"exact Git native AXPress unavailable")}
+            var receipt:[String:Any]=["pid":pid,"window":expected,"operation":operation,"label":label,"role":wantedRole,"ancestorLabel":ancestorLabel,"ancestorRole":nodeRole(ancestor),"bounds":[box.minX,box.minY,box.maxX,box.maxY],"ancestorBounds":[outer.minX,outer.minY,outer.maxX,outer.maxY],"windowBounds":[rect.minX,rect.minY,rect.maxX,rect.maxY],"enabled":true,"unique":true,"exactSelectedRepo":true,"repoTab":repoTab,"pressAvailable":press,"actionStatus":Int(actionStatus.rawValue)]
+            if operation=="index-disclose"{
+                need(attr(row.item,kAXExpandedAttribute as String) as? Bool==false,"exact collapsed Commit disclosure unavailable")
+                let titles=rows.filter{nodeRole($0.item)=="AXTextField" && names($0.item).contains("Commit title") && $0.ancestors.filter{CFEqual($0,ancestor)}.count==1 && bounds($0.item).map{rect.contains($0)}==true}
+                need(titles.isEmpty,"Commit title already visible; refuse disclosure")
+                receipt["collapsed"]=true
+            }
+            if operation=="index-title"{need(attr(row.item,kAXValueAttribute as String) as? String=="","exact empty Commit title unavailable")}
+            coreCheck();return (row.item,receipt)
+        }
+        let (target,witness)=locate()
+        if env["GE_MAC_RESTART_LOCATE_ONLY"]=="1"{
+            coreEmit(["pid":pid,"window":expected,"operation":operation,"locatorOnly":true,"control":witness]);exit(0)
+        }
+        guard let raw=env["GE_MAC_RESTART_EXPECTED_CONTROL"],let data=raw.data(using:.utf8),let prior=(try? JSONSerialization.jsonObject(with:data)) as? [String:Any] else{need(false,"missing exact prior Git locator");exit(1)}
+        need(NSDictionary(dictionary:prior).isEqual(NSDictionary(dictionary:witness)),"exact Git control changed after locator")
+        let (again,current)=locate()
+        need(CFEqual(target,again) && NSDictionary(dictionary:current).isEqual(NSDictionary(dictionary:witness)) && ensureForeground()==rect,"exact Git control changed before action")
+        if operation=="index-title"{
+            let value="Released GUI commit fixture"
+            var settable=DarwinBoolean(false)
+            need(AXUIElementIsAttributeSettable(target,kAXFocusedAttribute as CFString,&settable) == .success && settable.boolValue &&
+                 AXUIElementSetAttributeValue(target,kAXFocusedAttribute as CFString,kCFBooleanTrue) == .success,"exact Commit title focus unavailable")
+            guard let focused=attr(ax,kAXFocusedUIElementAttribute as String),CFGetTypeID(focused)==AXUIElementGetTypeID() else{need(false,"exact Commit focus missing");exit(1)}
+            need(CFEqual(focused,target) && ensureForeground()==rect,"exact Commit title focus changed")
+            guard let down=CGEvent(keyboardEventSource:nil,virtualKey:0,keyDown:true),let up=CGEvent(keyboardEventSource:nil,virtualKey:0,keyDown:false) else{need(false,"cannot create exact native title keypair");exit(1)}
+            let units=Array(value.utf16)
+            units.withUnsafeBufferPointer{ data in
+                down.keyboardSetUnicodeString(stringLength:data.count,unicodeString:data.baseAddress)
+                up.keyboardSetUnicodeString(stringLength:data.count,unicodeString:data.baseAddress)
+            }
+            coreCheck();down.postToPid(pid);up.postToPid(pid);coreCheck()
+            for _ in 0..<30{
+                if attr(target,kAXValueAttribute as String) as? String==value{break}
+                usleep(100000)
+            }
+            need(attr(target,kAXValueAttribute as String) as? String==value && ensureForeground()==rect,"exact title value unavailable")
+            coreEmit(["pid":pid,"window":expected,"operation":operation,"control":witness,"once":true,"nativeValue":value,"globalInputPosted":false]);exit(0)
+        }
+        coreCheck()
+        need(AXUIElementPerformAction(target,kAXPressAction as CFString) == .success,"exact Git native AXPress refused")
+        need(ensureForeground()==rect,"foreground changed after single native Git press")
+        coreEmit(["pid":pid,"window":expected,"operation":operation,"control":witness,"once":true,"globalInputPosted":false]);exit(0)
     }
     #else
     need(false,"core kernel identity helper unavailable");exit(1)
