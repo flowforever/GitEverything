@@ -29,7 +29,7 @@ test("only exact seven signed delivery records; separate 27 denominator",()=>{
   const q=structuredClone(b);mut(q.cells[0].verifiedResults[0]);assert.throws(()=>validate(q));
  }
  assert.equal(expectedRecord("signed","delivery-install-launch-remove","macos").policy,"signed-portable-macos-delivery-historical-v1");
- assert.throws(()=>expectedRecord("signed","core-git-index-commit","windows"));
+ assert.throws(()=>expectedRecord("signed","core-git-index-commit","macos"));
  const q=structuredClone(b);q.cells[0].verifiedResults.push(q.cells[0].verifiedResults[0]);assert.throws(()=>validate(q));
 });
 test("actual manifest file must exist at exact digest",()=>assert.throws(()=>proof("native",path.join(ROOT,"missing-proof-test-only"))));
@@ -43,7 +43,7 @@ test("three exact signed Linux cells add to original seven without cross-policy 
  assert.equal(validate(b).verified,10);assert.equal(validate(b).required,27);assert.equal(validate(b).complete,false);
  const exact=JSON.parse(readFileSync(path.join(ROOT,"test/e2e/catalog/signed-core.json")));for(const c of b.cells.filter(c=>c.verifiedResults.length)){const actual=exact.cells.find(x=>x.id===c.id);for(const r of c.verifiedResults)assert.ok(actual.verifiedResults.some(a=>JSON.stringify(a)===JSON.stringify(r)));}
  for(const id of Object.keys(SIGNED_CELL_PROOFS).filter(id=>id!=="delivery-install-launch-remove")){
-  for(const platform of ["windows","macos"])assert.throws(()=>expectedRecord("signed",id,platform));
+  for(const platform of ["windows","macos"])if(!(id==="core-git-index-commit"&&platform==="windows"))assert.throws(()=>expectedRecord("signed",id,platform));
   for(const mut of [r=>r.policy="signed-prior-delivery-v1",r=>r.runAttempt=2,r=>r.proofSha256="0".repeat(64),r=>r.testedTree="0".repeat(40),r=>r.conclusion="failed",r=>r.platform="windows",r=>r.id="core-agent-session"]){
    const q=structuredClone(b);mut(q.cells.find(c=>c.id===id).verifiedResults[0]);assert.throws(()=>validate(q));
   }
@@ -74,7 +74,7 @@ test("exact Linux MR local and clipboard union add only two separate historical 
 
 test("one additional signed Linux portable row preserves exact Windows install and rejects cross-platform scope",()=>{
  const id="delivery-install-launch-remove",b=JSON.parse(readFileSync(path.join(ROOT,"test/e2e/catalog/signed-core.json")));
- const c=b.cells.find(x=>x.id===id);assert.equal(validate(b).verified,13);assert.equal(validate(b).required,27);assert.equal(validate(b).complete,false);
+ const c=b.cells.find(x=>x.id===id);assert.equal(validate(b).verified,15);assert.equal(validate(b).required,27);assert.equal(validate(b).complete,false);
  assert.equal(signedProof(id).caseAdmitted,false);assert.equal(c.admissionPolicy,"signed-portable-linux-macos-and-prior-windows-v1");
  assert.deepEqual(c.verifiedResults,[expectedRecord("signed",id,"windows"),expectedRecord("signed",id,"linux"),expectedRecord("signed",id,"macos")]);
  assert.equal(c.verifiedResults[0].policy,"signed-prior-delivery-v1");
@@ -121,12 +121,35 @@ test("separate exact NAT007 diagnostic union and signed Linux restart; no canoni
  assert.equal(row.sourceRuns.length,2);assert.equal(row.proofSha256,"1162944ebf01686c661c47b02a93e57ecca27ee83b416f8b0b0b307a9573d1f6");
  assert.deepEqual(cell.verifiedResults,[expectedRecord("signed",SIGNED_RESTART.id,"linux")]);assert.equal(cell.admissionPolicy,SIGNED_RESTART.policy);
  assert.equal(signedRestartProof().caseAdmitted,false);assert.equal(signedRestartProof().eligible[0].automaticTabRestoreClaim,false);
- assert.equal(verifyHistoricalNative(native).verifiedHistorical,28);assert.equal(validate(signed).verified,13);
+ assert.equal(verifyHistoricalNative(native).verifiedHistorical,28);assert.equal(validate(signed).verified,15);
  for(const p of ["windows","macos"]){assert.throws(()=>expectedRecord("native","GE-NAT-007",p));assert.throws(()=>expectedRecord("signed",SIGNED_RESTART.id,p));}
  for(const mut of [r=>r.sourceRuns.pop(),r=>r.sourceRuns.reverse(),r=>r.sourceRuns[0].artifactId=1,r=>r.physicalHardware=true,r=>r.proofSha256="0".repeat(64)]){
   const x=structuredClone(native);mut(x.verifiedResults.at(-1));assert.throws(()=>verifyHistoricalNative(x));
  }
  for(const mut of [r=>r.platform="windows",r=>r.runAttempt=2,r=>r.proofSha256="0".repeat(64),r=>r.canonicalNative=true]){
   const x=structuredClone(signed);mut(x.cells.find(c=>c.id===SIGNED_RESTART.id).verifiedResults[0]);assert.throws(()=>validate(x));
+ }
+});
+
+test("exact Windows signed index record adds one fixed core only",()=>{
+ const d=JSON.parse(readFileSync(path.join(ROOT,"test/e2e/catalog/signed-core.json")));
+ const c=d.cells.find(x=>x.id==="core-git-index-commit");
+ assert.deepEqual(c.verifiedResults,[expectedRecord("signed",c.id,"linux"),expectedRecord("signed",c.id,"windows")]);
+ assert.equal(c.admissionPolicy,"signed-git-index-commit-linux-windows-historical-v1");
+ assert.equal(validate(d).verified,15);
+ for(const mut of [x=>x.verifiedResults[1].platform="macos",x=>x.verifiedResults[1].runAttempt=2,x=>x.verifiedResults[1].policy=x.verifiedResults[0].policy,x=>x.verifiedResults[1].proofSha256="0".repeat(64),x=>x.requiredEvidence.pop(),x=>x.verifiedResults.push(x.verifiedResults[1])]){
+  const q=structuredClone(d);mut(q.cells.find(y=>y.id===c.id));assert.throws(()=>validate(q));
+ }
+});
+
+test("exact signed Agent Linux only; no broad functional admission",()=>{
+ const d=JSON.parse(readFileSync(path.join(ROOT,"test/e2e/catalog/signed-core.json")));
+ const c=d.cells.find(x=>x.id==="core-agent-session");
+ assert.equal(c.admissionPolicy,"signed-agent-session-linux-historical-v1");
+ assert.deepEqual(c.verifiedResults,[expectedRecord("signed",c.id,"linux")]);
+ assert.equal(validate(d).verified,15);
+ for(const platform of ["windows","macos"])assert.throws(()=>expectedRecord("signed",c.id,platform));
+ for(const mutate of [x=>x.verifiedResults[0].platform="macos",x=>x.verifiedResults[0].runAttempt=2,x=>x.verifiedResults[0].proofSha256="0".repeat(64),x=>x.requiredEvidence.pop(),x=>x.verifiedResults.push(x.verifiedResults[0])]){
+  const q=structuredClone(d);mutate(q.cells.find(y=>y.id===c.id));assert.throws(()=>validate(q));
  }
 });
