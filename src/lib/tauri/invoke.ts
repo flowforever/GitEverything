@@ -14,6 +14,8 @@ type PlainErrorKind =
   | "bitbucket"
   | "jira"
   | "keyring"
+  | "legacySessionHistoryDamaged"
+  | "sessionHistoryUnreadable"
   | "invalidArgument"
   | "command"
   | "io"

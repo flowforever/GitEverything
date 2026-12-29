@@ -57,6 +57,18 @@ const persist = (p: Promise<unknown>) =>
 // sendable via hydration either. Failed initializations remain unpublished for
 // this process; a later restart can inspect any retained on-disk record.
 const unpublishedTranscriptIds = new Set<string>();
+let historyLoadInFlight: Promise<void> | null = null;
+function historyErrorKind(error: unknown): unknown {
+  return error && typeof error === "object" && "kind" in error
+    ? error.kind
+    : null;
+}
+function historyLoadMessage(error: unknown): string {
+  const kind = historyErrorKind(error);
+  if (kind === "legacySessionHistoryDamaged")
+    return "Legacy Agent session history is damaged. Restore or repair agent-sessions.json, then retry loading.";
+  return "Agent session history could not be safely read. Restore or repair the existing records, then retry loading.";
+}
 // Reserve each turn before publishing it to subscribers. A pending start
 // can be cancelled without sending a native cancel to a process not launched.
 type PendingLaunch = { seq: number; ready: Promise<void> };
@@ -93,6 +105,8 @@ export interface SessionTurn {
 export interface AgentSession {
   /** False for a recoverable historical record with invalid sequence identity. */
   transcriptWritable?: boolean;
+  /** Cached selected/running surface absent from a successful recovery read. */
+  historyDetached?: boolean;
   /** Stable id (the worktree dir name + branch suffix). */
   id: string;
   repoPath: string;
@@ -188,12 +202,16 @@ interface SessionsState {
   busyId: string | null;
   /** Whether persisted sessions have been loaded + reconciled (gates persisting). */
   hydrated: boolean;
+  historyLoading: boolean;
+  /** A failed load is not an empty history. Do not auto-retry or create over it. */
+  historyError: string | null;
   /** A task to seed the new-session ("Delegate") composer — set by a handoff, consumed and
    *  cleared by the activation composer. Crosses the tab/Activity boundary without an
    *  imperative ref; `repoPath` scopes it to that repo's composer. */
   pendingTask: PendingTask | null;
   failedComposerDrafts: Record<string, { attempt: number; text: string }>;
-  hydrate: () => Promise<void>;
+  hydrate: (explicitRetry?: boolean) => Promise<void>;
+  retryHistory: () => Promise<void>;
   setActive: (id: string | null) => void;
   setPendingTask: (task: PendingTask | null) => void;
   start: (
@@ -646,67 +664,136 @@ export const useSessionsStore = create<SessionsState>((set, get) => ({
   creating: false,
   busyId: null,
   hydrated: false,
+  historyLoading: false,
+  historyError: null,
   pendingTask: null,
   failedComposerDrafts: {},
 
-  hydrate: async () => {
-    if (get().hydrated) return;
-    let persisted: AgentSession[] = [];
-    try {
-      persisted = await loadPersistedSessions();
-    } catch {
-      // No store yet / unreadable — start clean.
-    }
-    if (persisted.length) {
-      const idled = persisted
-        .filter((s) => !unpublishedTranscriptIds.has(s.id))
-        .map(markInterrupted);
-      // Reconcile per repo: prune orphan admin entries, then keep only sessions
-      // whose worktree still exists on disk (a crash/reload may have left some).
-      const repos = [...new Set(idled.map((s) => s.repoPath))];
-      const live: Record<string, Set<string>> = {};
-      for (const repo of repos) {
+  hydrate: (explicitRetry = false) => {
+    if (historyLoadInFlight) return historyLoadInFlight;
+    if (get().hydrated || (get().historyError && !explicitRetry))
+      return Promise.resolve();
+    const recovering = explicitRetry && get().historyError !== null;
+    // Reserve before notifying subscribers; overlapping startup, Send and
+    // explicit Retry share one load, and no failed load retries on its own.
+    historyLoadInFlight = Promise.resolve()
+      .then(async () => {
+        set({ historyLoading: true });
+        let persisted: AgentSession[];
         try {
-          // A busy prune mustn't drop the repo: the list read takes no lock and
-          // itself skips entries whose folder is gone.
-          await pruneWorktrees(repo).catch(() => undefined);
-          const list = await listWorktrees(repo);
-          live[repo] = new Set(list.map((w) => normPath(w.path)));
-        } catch {
-          // Repo unreadable/gone → its sessions drop out (no entry in `live`).
+          persisted = await loadPersistedSessions();
+        } catch (error) {
+          set({ historyError: historyLoadMessage(error), hydrated: false });
+          return;
         }
-      }
-      // Kept sessions intentionally have no worktree (freed on Keep) — spare
-      // them from the orphan sweep; everything else must have a live worktree.
-      const alive = idled.filter(
-        (s) => s.kept || live[s.repoPath]?.has(normPath(s.worktreePath)),
-      );
-      // A non-kept session whose repo WAS reachable but whose worktree is gone is confirmed
-      // dead — delete its transcript. Sessions in an unreachable repo are kept on disk and
-      // return when the repo is back, rather than being silently lost.
-      for (const s of idled) {
-        if (
-          !s.kept &&
-          !unpublishedTranscriptIds.has(s.id) &&
-          live[s.repoPath] &&
-          !live[s.repoPath].has(normPath(s.worktreePath))
-        )
-          persist(removeTranscript(s.id));
-      }
-      // Merge under any sessions created before hydration finished (newest state
-      // wins) — `start` isn't gated on hydration, so a replace would drop one.
-      const created = new Set(get().sessions.map((s) => s.id));
-      set({
-        sessions: [
-          ...alive.filter(
-            (s) => !created.has(s.id) && !unpublishedTranscriptIds.has(s.id),
-          ),
-          ...get().sessions,
-        ],
+        if (persisted.length || recovering) {
+          const idled = persisted
+            .filter((s) => !unpublishedTranscriptIds.has(s.id))
+            .map(markInterrupted);
+          // Reconcile per repo: prune orphan admin entries, then keep only sessions
+          // whose worktree still exists on disk (a crash/reload may have left some).
+          const repos = [...new Set(idled.map((s) => s.repoPath))];
+          const live: Record<string, Set<string>> = {};
+          for (const repo of repos) {
+            try {
+              // A busy prune mustn't drop the repo: the list read takes no lock and
+              // itself skips entries whose folder is gone.
+              if (!recovering)
+                await pruneWorktrees(repo).catch(() => undefined);
+              const list = await listWorktrees(repo);
+              live[repo] = new Set(list.map((w) => normPath(w.path)));
+            } catch {
+              // Repo unreadable/gone → its sessions drop out (no entry in `live`).
+            }
+          }
+          // Kept sessions intentionally have no worktree (freed on Keep) — spare
+          // them from the orphan sweep; everything else must have a live worktree.
+          const alive = recovering
+            ? idled.map((s) =>
+                !s.kept && !live[s.repoPath]?.has(normPath(s.worktreePath))
+                  ? { ...s, transcriptWritable: false }
+                  : s,
+              )
+            : idled.filter(
+                (s) =>
+                  s.kept ||
+                  s.transcriptWritable === false ||
+                  live[s.repoPath]?.has(normPath(s.worktreePath)),
+              );
+          // An explicit recovery never deletes stored history. Normal startup
+          // keeps the existing confirmed-orphan cleanup for valid writable rows.
+          if (!recovering) {
+            for (const s of idled) {
+              if (
+                !s.kept &&
+                s.transcriptWritable !== false &&
+                !unpublishedTranscriptIds.has(s.id) &&
+                live[s.repoPath] &&
+                !live[s.repoPath].has(normPath(s.worktreePath))
+              )
+                persist(removeTranscript(s.id));
+            }
+          }
+          // Explicit recovery is authoritative for idle persisted rows:
+          // stale cache must not defeat a new read-only verdict or resurrect
+          // a record no longer on disk. Retain the selected missing surface
+          // (the unsent draft lives in its mounted composer) and every
+          // already-owned pending/running turn, but inhibit later Sends where
+          // native truth is absent or stricter.
+          const prior = get().sessions;
+          if (recovering) {
+            const activeId = get().activeId;
+            const actual = new Map(alive.map((s) => [s.id, s]));
+            const retained = prior.flatMap((s) => {
+              const fresh = actual.get(s.id);
+              const key = terminalKey(s.id, s.turns.length - 1);
+              const pending =
+                s.running ||
+                pendingLaunches.has(s.id) ||
+                cancellingLaunches.has(s.id) ||
+                terminalWrites.has(key) ||
+                cancellingActiveTurns.has(key) ||
+                get().busyId === s.id;
+              if (pending || (s.id === activeId && !fresh)) {
+                return [
+                  {
+                    ...s,
+                    historyDetached: !fresh,
+                    transcriptWritable:
+                      !fresh || fresh.transcriptWritable === false
+                        ? false
+                        : s.transcriptWritable,
+                  },
+                ];
+              }
+              return [];
+            });
+            const ids = new Set(retained.map((s) => s.id));
+            set({
+              sessions: [...alive.filter((s) => !ids.has(s.id)), ...retained],
+            });
+          } else {
+            // Normal hydration does not overwrite a concurrently initialized
+            // session, and unpublished headers never appear.
+            const created = new Set(prior.map((s) => s.id));
+            set({
+              sessions: [...alive.filter((s) => !created.has(s.id)), ...prior],
+            });
+          }
+        }
+        set({ hydrated: true, historyError: null });
+      })
+      .catch((error: unknown) => {
+        set({ historyError: historyLoadMessage(error), hydrated: false });
+      })
+      .finally(() => {
+        historyLoadInFlight = null;
+        set({ historyLoading: false });
       });
-    }
-    set({ hydrated: true });
+    return historyLoadInFlight;
   },
+
+  retryHistory: () => get().hydrate(true),
 
   setActive: (id) => {
     // Tick the agent-surface nav counter so an in-flight handoff can tell the
@@ -730,6 +817,14 @@ export const useSessionsStore = create<SessionsState>((set, get) => ({
     const task = prompt.trim();
     if (!task || get().creating) return null;
     set({ creating: true });
+    // Never create a Worktree or transcript while startup history is unknown.
+    // A blocked load requires explicit recovery; start() cannot trigger retry.
+    if (!get().hydrated) await get().hydrate();
+    if (!get().hydrated || get().historyError) {
+      set({ creating: false });
+      toast.error(get().historyError ?? "Agent session history is not loaded.");
+      return null;
+    }
     // Isolation is fixed for the life of the session (every turn must run the same way), so
     // resolve it once. On the host every agent is worktree-confined by its own OS sandbox
     // (Codex via `-s workspace-write`); "container" adds a kernel boundary. Every agent
@@ -796,6 +891,12 @@ export const useSessionsStore = create<SessionsState>((set, get) => ({
       // header/turn automatically or delete a possibly valid transcript or
       // worktree. The caller retains its prompt on a null result.
       console.error("[sessions] initial transcript write failed", e);
+      const kind = historyErrorKind(e);
+      if (
+        kind === "legacySessionHistoryDamaged" ||
+        kind === "sessionHistoryUnreadable"
+      )
+        set({ historyError: historyLoadMessage(e), hydrated: false });
       toast.error(
         "Could not save the new Agent session. No agent was started; the Worktree was retained.",
       );
@@ -849,6 +950,11 @@ export const useSessionsStore = create<SessionsState>((set, get) => ({
   },
 
   send: async (id, prompt, onAcknowledged) => {
+    if (!get().hydrated) await get().hydrate();
+    if (!get().hydrated || get().historyError) {
+      toast.error(get().historyError ?? "Agent session history is not loaded.");
+      return;
+    }
     const s = get().sessions.find((x) => x.id === id);
     // A kept session has no worktree to run in — it must be resumed first.
     if (
@@ -892,6 +998,17 @@ export const useSessionsStore = create<SessionsState>((set, get) => ({
   },
 
   setModel: (id, model) => {
+    const historyError = get().historyError;
+    if (historyError) {
+      toast.error(historyError);
+      return;
+    }
+    if (get().sessions.find((s) => s.id === id)?.transcriptWritable === false) {
+      toast.error(
+        "This Agent session is read-only because its history is unconfirmed.",
+      );
+      return;
+    }
     set({
       sessions: get().sessions.map((s) => (s.id === id ? { ...s, model } : s)),
     });
@@ -899,6 +1016,17 @@ export const useSessionsStore = create<SessionsState>((set, get) => ({
   },
 
   setEffort: (id, effort) => {
+    const historyError = get().historyError;
+    if (historyError) {
+      toast.error(historyError);
+      return;
+    }
+    if (get().sessions.find((s) => s.id === id)?.transcriptWritable === false) {
+      toast.error(
+        "This Agent session is read-only because its history is unconfirmed.",
+      );
+      return;
+    }
     set({
       sessions: get().sessions.map((s) => (s.id === id ? { ...s, effort } : s)),
     });
@@ -908,6 +1036,17 @@ export const useSessionsStore = create<SessionsState>((set, get) => ({
   // Mid-session MCP change: update live state (runTurn re-resolves ids→specs each
   // turn, so it takes effect next turn) and persist so a reload keeps the choice.
   setSessionMcp: (id, mcpServers) => {
+    const historyError = get().historyError;
+    if (historyError) {
+      toast.error(historyError);
+      return;
+    }
+    if (get().sessions.find((s) => s.id === id)?.transcriptWritable === false) {
+      toast.error(
+        "This Agent session is read-only because its history is unconfirmed.",
+      );
+      return;
+    }
     set({
       sessions: get().sessions.map((s) =>
         s.id === id ? { ...s, mcpServers } : s,
@@ -1007,6 +1146,17 @@ export const useSessionsStore = create<SessionsState>((set, get) => ({
   },
 
   keep: async (id, squash) => {
+    const historyError = get().historyError;
+    if (historyError) {
+      toast.error(historyError);
+      return;
+    }
+    if (get().sessions.find((s) => s.id === id)?.transcriptWritable === false) {
+      toast.error(
+        "This Agent session is read-only because its history is unconfirmed.",
+      );
+      return;
+    }
     const s = get().sessions.find((x) => x.id === id);
     if (!s || s.kept || s.running || get().busyId) return;
     set({ busyId: id });
@@ -1056,6 +1206,17 @@ export const useSessionsStore = create<SessionsState>((set, get) => ({
   },
 
   resume: async (id) => {
+    const historyError = get().historyError;
+    if (historyError) {
+      toast.error(historyError);
+      return;
+    }
+    if (get().sessions.find((s) => s.id === id)?.transcriptWritable === false) {
+      toast.error(
+        "This Agent session is read-only because its history is unconfirmed.",
+      );
+      return;
+    }
     const s = get().sessions.find((x) => x.id === id);
     if (!s || !s.kept || get().busyId) return;
     set({ busyId: id });
@@ -1077,6 +1238,17 @@ export const useSessionsStore = create<SessionsState>((set, get) => ({
   },
 
   discard: async (id) => {
+    const historyError = get().historyError;
+    if (historyError) {
+      toast.error(historyError);
+      return;
+    }
+    if (get().sessions.find((s) => s.id === id)?.historyDetached) {
+      toast.error(
+        "This cached Agent session is absent from recovered history. Its Worktree was left unchanged.",
+      );
+      return;
+    }
     const s = get().sessions.find((x) => x.id === id);
     if (!s || s.kept || s.running || get().busyId) return;
     set({ busyId: id });
@@ -1107,6 +1279,17 @@ export const useSessionsStore = create<SessionsState>((set, get) => ({
   // Remove a kept session's record. Its branch is left intact (the work was
   // kept); the user can delete the branch via the Branches view if they want.
   deleteSession: (id) => {
+    const historyError = get().historyError;
+    if (historyError) {
+      toast.error(historyError);
+      return;
+    }
+    if (get().sessions.find((s) => s.id === id)?.historyDetached) {
+      toast.error(
+        "This cached Agent session is absent from recovered history. Its Worktree was left unchanged.",
+      );
+      return;
+    }
     const s = get().sessions.find((x) => x.id === id);
     if (!s || !s.kept) return;
     persist(removeTranscript(id));

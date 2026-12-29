@@ -1,0 +1,10 @@
+{
+  "kind": "fix",
+  "rationale": "Validate malformed legacy Agent history before migration writes, keep the existing valid migration flow, report unreadable history instead of treating it as empty, and prevent new or continued sessions against unresolved or stale persisted records. The registered regression assertions cover this current-source repair only; they do not establish historical frozen admission, platform migration durability, or complete Case execution.",
+  "fragments": ["changelog.d/fixed-agent-history-damaged-load.md"],
+  "cases": ["GE-APP-002", "GE-AG-003"],
+  "assertions": [
+    "src/test/agent-session-target-semantic.test.ts",
+    "src/test/session-defaults.test.tsx"
+  ]
+}

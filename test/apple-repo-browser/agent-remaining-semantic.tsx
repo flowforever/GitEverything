@@ -38,6 +38,7 @@ let violation = "";
 let held: (() => void) | undefined;
 let finish: (() => void) | undefined;
 let attempts = 0;
+let historyPhase = 0;
 function fail(message: string): never {
   violation = [violation, message].filter(Boolean).join("; ");
   throw Error(message);
@@ -104,6 +105,7 @@ const mkSession = (
   nativeSessionId,
   running: false,
   kept: false,
+  transcriptWritable: true,
   turns: [
     {
       prompt,
@@ -180,6 +182,34 @@ installTransport({
         return undefined as T;
       }
       return fail("Wrong original session or checkout requested");
+    }
+    // Startup history now loads in the store's reserved microtask after the
+    // synthetic transport is installed. Model the exact two persisted rows
+    // and their existing worktrees, not an empty/unknown success fallback.
+    if (command === "transcript_load_all") {
+      if (args !== undefined || historyPhase !== 0)
+        return fail("Unexpected or repeated transcript startup load");
+      historyPhase = 1;
+      calls.push({ command });
+      return structuredClone([original, sibling]) as T;
+    }
+    if (command === "git_worktree_prune" || command === "git_worktree_list") {
+      if (
+        args?.repoPath !== root ||
+        Object.keys(args).length !== 1 ||
+        historyPhase !== (command === "git_worktree_prune" ? 1 : 2)
+      )
+        return fail("Unexpected transcript startup worktree reconciliation");
+      historyPhase++;
+      calls.push({ command, repoPath: root });
+      // The synthetic repo has no orphan admin entries to prune.
+      if (command === "git_worktree_prune") return undefined as T;
+      return [original, sibling].map((session) => ({
+        id: session.id,
+        path: session.worktreePath,
+        branch: session.branch,
+        base: session.base,
+      })) as T;
     }
     if (
       command === "transcript_append_turn" ||
@@ -297,6 +327,11 @@ Object.defineProperty(window, "geRemainingAgent", {
     held: !!held,
     finish: !!finish,
     violation,
+    sessionMode,
+    historyPhase,
+    historyLoading: useSessionsStore.getState().historyLoading,
+    historyError: useSessionsStore.getState().historyError,
+    hydrated: useSessionsStore.getState().hydrated,
     sessions: useSessionsStore
       .getState()
       .sessions.map(

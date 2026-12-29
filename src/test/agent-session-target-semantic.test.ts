@@ -1,4 +1,7 @@
+import { fireEvent, render, screen } from "@testing-library/react";
+import { createElement } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { SessionHistoryNotice } from "@/features/sessions/SessionHistoryNotice";
 import {
   type AgentSession,
   type SessionTurn,
@@ -103,6 +106,7 @@ beforeEach(async () => {
   worktree.commit.mockClear();
   worktree.create.mockClear();
   worktree.list.mockClear();
+  worktree.prune.mockClear();
   emit.mockClear();
   identity.mockReset().mockImplementation(async (repo) => repo);
   useSessionsStore.setState({
@@ -112,8 +116,184 @@ beforeEach(async () => {
     ],
     activeId: "two",
     hydrated: true,
+    historyError: null,
+    historyLoading: false,
     creating: false,
     busyId: null,
+  });
+});
+describe("Agent session history recovery", () => {
+  const begin = () =>
+    useSessionsStore
+      .getState()
+      .start(
+        "/repo",
+        "private retained task",
+        "fixture",
+        "codex",
+        "low",
+        undefined,
+        undefined,
+        "worktree",
+      );
+  it("shares pending history load, blocks new Worktrees and Send on malformed legacy, preserves existing state and requires explicit Retry", async () => {
+    useSessionsStore.setState({ hydrated: false });
+    let refuse!: (error: unknown) => void;
+    let calls = 0;
+    bridge.mockImplementation(async (command) => {
+      if (command === "transcript_load_all") {
+        calls++;
+        return new Promise((_resolve, reject) => {
+          refuse = reject;
+        });
+      }
+      return null;
+    });
+    const original = useSessionsStore.getState().sessions;
+    const first = useSessionsStore.getState().hydrate();
+    const second = begin();
+    await vi.waitFor(() => expect(calls).toBe(1));
+    expect(worktree.create).not.toHaveBeenCalled();
+    refuse({ kind: "legacySessionHistoryDamaged" });
+    await first;
+    expect(await second).toBeNull();
+    expect(useSessionsStore.getState().sessions).toBe(original);
+    expect(useSessionsStore.getState().hydrated).toBe(false);
+    expect(worktree.prune).not.toHaveBeenCalled();
+    await useSessionsStore.getState().hydrate();
+    await useSessionsStore.getState().send("one", "not sent");
+    expect(await begin()).toBeNull();
+    expect(calls).toBe(1);
+    expect(bridge.mock.calls.map(([command]) => command)).toEqual([
+      "transcript_load_all",
+    ]);
+    expect(worktree.create).not.toHaveBeenCalled();
+
+    bridge.mockImplementation(async (command) => {
+      if (command === "transcript_load_all") {
+        calls++;
+        return [];
+      }
+      return null;
+    });
+    const view = render(createElement(SessionHistoryNotice));
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Legacy Agent session history is damaged",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Retry load" }));
+    await vi.waitFor(() =>
+      expect(useSessionsStore.getState().hydrated).toBe(true),
+    );
+    expect(calls).toBe(2);
+    expect(useSessionsStore.getState().historyError).toBeNull();
+    expect(useSessionsStore.getState().sessions.map((s) => s.id)).toEqual([
+      "two",
+    ]);
+    expect(current("two").transcriptWritable).toBe(false);
+    expect(current("two").historyDetached).toBe(true);
+    expect(useSessionsStore.getState().activeId).toBe("two");
+    await useSessionsStore.getState().send("two", "stale reply");
+    expect(bridge.mock.calls.map(([command]) => command)).toEqual([
+      "transcript_load_all",
+      "transcript_load_all",
+    ]);
+    view.unmount();
+  });
+  it("a typed native refusal arriving after hydration blocks the next start without retry or deleting the retained Worktree", async () => {
+    worktree.create.mockResolvedValueOnce({
+      id: "blocked-new",
+      path: "/repo/blocked-new",
+      branch: "gd/session/blocked-new",
+      base: "a".repeat(40),
+    });
+    bridge.mockImplementation(async (command) => {
+      if (command === "transcript_create") {
+        throw Object.assign(new Error("Legacy history damaged"), {
+          kind: "legacySessionHistoryDamaged",
+        });
+      }
+      return null;
+    });
+    expect(await begin()).toBeNull();
+    expect(useSessionsStore.getState().historyError).toContain(
+      "Legacy Agent session history is damaged",
+    );
+    expect(await begin()).toBeNull();
+    expect(worktree.create).toHaveBeenCalledTimes(1);
+    expect(bridge.mock.calls.map(([command]) => command)).toEqual([
+      "transcript_create",
+    ]);
+  });
+  it("explicit recovery replaces stale idle history with native stricter identity and retains pending or selected missing rows as non-sendable", async () => {
+    useSessionsStore.setState({
+      hydrated: false,
+      historyError: "Prior failure",
+      sessions: [
+        session("one", "codex", "native-old"),
+        session("two", "claude"),
+        { ...session("running-missing", "codex"), running: true },
+      ],
+    });
+    bridge.mockImplementation(async (command) =>
+      command === "transcript_load_all"
+        ? [
+            {
+              ...session("one", "codex", "native-fixed"),
+              transcriptWritable: false,
+            },
+          ]
+        : null,
+    );
+    await useSessionsStore.getState().retryHistory();
+    expect(current("one").nativeSessionId).toBe("native-fixed");
+    expect(current("one").transcriptWritable).toBe(false);
+    expect(current("two").historyDetached).toBe(true);
+    expect(current("two").transcriptWritable).toBe(false);
+    expect(current("running-missing").running).toBe(true);
+    expect(current("running-missing").transcriptWritable).toBe(false);
+    await useSessionsStore.getState().send("one", "unsafe");
+    await useSessionsStore.getState().send("two", "unsafe");
+    await useSessionsStore.getState().discard("two");
+    expect(
+      bridge.mock.calls.some(
+        ([cmd]) =>
+          cmd === "transcript_append_turn" ||
+          cmd === "transcript_remove" ||
+          cmd === "agent_session",
+      ),
+    ).toBe(false);
+    expect(worktree.prune).not.toHaveBeenCalled();
+  });
+  it("distinguishes unreadable existing history and retains an ambiguous read-only record even if Worktree is absent", async () => {
+    useSessionsStore.setState({ hydrated: false });
+    bridge.mockImplementation(async (command) => {
+      if (command === "transcript_load_all")
+        throw { kind: "sessionHistoryUnreadable" };
+      return null;
+    });
+    await useSessionsStore.getState().hydrate();
+    expect(useSessionsStore.getState().historyError).toContain(
+      "could not be safely read",
+    );
+    expect(bridge.mock.calls.map(([command]) => command)).toEqual([
+      "transcript_load_all",
+    ]);
+
+    bridge.mockImplementation(async (command) =>
+      command === "transcript_load_all"
+        ? [
+            {
+              ...session("read-only-history", "codex"),
+              transcriptWritable: false,
+            },
+          ]
+        : null,
+    );
+    await useSessionsStore.getState().retryHistory();
+    expect(current("read-only-history").transcriptWritable).toBe(false);
+    expect(
+      bridge.mock.calls.some(([command]) => command === "transcript_remove"),
+    ).toBe(false);
   });
 });
 describe("new Agent transcript initialization", () => {

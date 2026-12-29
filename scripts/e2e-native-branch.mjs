@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync, realpathSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { createNativeClick } from "./e2e-native-click.mjs";
+import { diagnosticFinalBranchDiscard } from "./e2e-native-branch-discard-diagnostic.mjs";
 
 export async function testNativeBranch({
   api,
@@ -306,15 +307,22 @@ export async function testNativeBranch({
     "discard synthetic tracked branch test edit",
   );
   expectState("main", true);
-  await textButton(
+  if (process.env.RUNNER_OS === "Linux") {
+    await diagnosticFinalBranchDiscard({
+      api, dom, until, git, repo, out, head, cleanBytes, dirtyBytes,
+      expectState, shot,
+    });
+  } else {
+    await textButton(
     "Discard all",
     "//*[@data-slot='dialog-content' and @data-open and .//*[normalize-space(.)='Discard all changes?']]",
   );
-  await until(
+    await until(
     () => git("status", "--porcelain") === "",
     "actual branch fixture clean",
     60000,
   );
+  }
   expectState("main", false);
   await waitCleanUi("main");
 }
