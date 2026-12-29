@@ -32,6 +32,7 @@ class Guards(unittest.TestCase):
         self.assertEqual(current["aptCorrectionParentSha"],scope.APT_PREVIOUS)
         self.assertEqual(current["planCorrectionParentSha"],scope.PLAN_PREVIOUS)
         self.assertEqual(current["cohortCorrectionParentSha"],scope.COHORT_PREVIOUS)
+        self.assertEqual(current["metadataCorrectionParentSha"],scope.METADATA_PREVIOUS)
         self.assertEqual(current["independentlyReviewedRecipeSha"],scope.REVIEWED)
         self.assertEqual(current["frozenSourceSha"],scope.FROZEN)
         self.assertEqual(current["workerFreshBuilds"],2)
@@ -81,6 +82,31 @@ class Guards(unittest.TestCase):
             with self.subTest(bad=bad),self.assertRaises(ValueError):m.index_digest(bad,t)
         for bad in ("gcc-13\t13.2.0-1ubuntu1\tarm64\tinstalled","gcc-13\t13.2.0-1ubuntu1\tamd64\tunpacked","other\t13.2.0-1ubuntu1\tamd64\tinstalled"):
             with self.assertRaises(ValueError):m.package_tuple(bad,"gcc-13")
+    def test_deb822_first_colon_optional_empty_and_reject_required_malformed(self):
+        t=("gcc-13","13.2.0-1ubuntu1","amd64")
+        valid="Package:gcc-13\nVersion:\t13.2.0-1ubuntu1  \nArchitecture: amd64\nRecommends:\nSuggests: \t\nDescription: folded: content\n continuation\nFilename: pool/main/g/gcc-13/gcc-13.deb\nSHA256: "+"a"*64+"\n"
+        row=m.control_records(valid,m.package_pin(t))[0]
+        self.assertEqual(row["Recommends"],"");self.assertEqual(row["Suggests"],"")
+        self.assertEqual(row["Description"],"folded: content\n continuation")
+        self.assertEqual(m.index_digest(valid,t)["sha256"],"a"*64)
+        self.assertEqual(m.index_digest(valid.replace("Package:","package:"),t)["sha256"],"a"*64)
+        for bad in (valid.replace("Package:gcc-13","Package:"),valid.replace("Architecture: amd64","Architecture:"),valid.replace("Version:\t13.2.0-1ubuntu1  ",""),valid.replace("SHA256: "+"a"*64,"SHA256:"),valid.replace("Filename: pool/main/g/gcc-13/gcc-13.deb","Filename:"),valid+"sHa256: "+"a"*64,valid.replace("Description:","Bad Field:"),valid+"#bad: value",valid+"-bad: value",valid+"BadFieldWithoutColon",valid+"\x00", " continuation\n"+valid, valid.replace("SHA256: ","SHA256:\n ") ):
+            with self.subTest(bad=bad),self.assertRaisesRegex(ValueError,"candidate=gcc-13:amd64=13.2.0-1ubuntu1 field=.* type="):m.index_digest(bad,t)
+    def test_actual_apt_cache_show_empty_optional_control_fields(self):
+        with tempfile.TemporaryDirectory() as root:
+            root=Path(root);(root/"lists").mkdir();(root/"lists/partial").mkdir();(root/"sources.list").write_text("")
+            (root/"status").write_text("Package: democontrol\nStatus: install ok installed\nPriority: optional\nSection: misc\nInstalled-Size: 1\nMaintainer: Test <fixture@example.invalid>\nArchitecture: amd64\nVersion: 1.0\nRecommends:\nSuggests:    \nDescription: synthetic description\n continuation truth\nTag:\n")
+            opts=["-o","Dir::Etc::sourcelist="+str(root/"sources.list"),"-o","Dir::Etc::sourceparts=-","-o","Dir::State::status="+str(root/"status"),"-o","Dir::State::lists="+str(root/"lists"),"-o","Dir::Cache::pkgcache=","-o","Dir::Cache::srcpkgcache="]
+            result=subprocess.run([m.APT_CACHE,*opts,"show","democontrol:amd64"],env={"PATH":"/usr/bin:/bin","LC_ALL":"C"},capture_output=True,check=True,timeout=15).stdout.decode()
+            # APT versions may omit empty optional fields, preserve them, or
+            # normalize the spacing. The direct Deb822 fixture requires empty
+            # fields; this smoke tests actual apt-cache output without requiring
+            # one version's optional-field formatting.
+            row=m.control_records(result,"democontrol:amd64=1.0")[0]
+            self.assertEqual((row["Package"],row["Version"],row["Architecture"]),("democontrol","1.0","amd64"));self.assertIn("continuation truth",row["Description"])
+            for key in ("Recommends","Suggests","Tag"):
+                if key in row:self.assertEqual(row[key],"")
+            self.assertIsNone(m.index_digest(result,("democontrol","1.0","amd64"),allow_missing=True))
     def test_narrow_refresh_plan_rejects_unsigned_or_general_os_expansion(self):
         line="Inst gcc-13 [13.2.0-1ubuntu1] (13.3.0-1ubuntu1 Ubuntu:24.04/noble-updates [amd64])"
         conf="Conf gcc-13 (13.3.0-1ubuntu1 Ubuntu:24.04/noble-updates [amd64])"
@@ -134,6 +160,12 @@ class Guards(unittest.TestCase):
                           ("totalDelta",set()),("currentEntries",{}),("guard","100755 blob "+"3"*40),("dirty"," M file"),("workflowExact",False)):
             changed=copy.deepcopy(sample);changed[key]=value
             with self.subTest(key=key),self.assertRaises(ValueError):scope.validate_cohort_correction(changed)
+    def test_metadata_scope_negatives(self):
+        sample={"head":"1"*40,"tree":"2"*40,"parent":scope.METADATA_PREVIOUS,"parentTree":scope.METADATA_PREVIOUS_TREE,"delta":set(scope.METADATA_CORRECTION_PATHS),"totalDelta":set(scope.OLD)|scope.CHANGED,"currentEntries":dict(scope.METADATA_CORRECTION),"guard":"100644 blob "+"3"*40,"dirty":"","workflowExact":True}
+        scope.validate_metadata_correction(sample)
+        for key,value in (("parent","4"*40),("parentTree","5"*40),("delta",set(scope.METADATA_CORRECTION_PATHS)|{"src-tauri/Cargo.lock"}),("totalDelta",set()),("currentEntries",{}),("guard","100755 blob "+"3"*40),("dirty"," M file"),("workflowExact",False)):
+            changed=copy.deepcopy(sample);changed[key]=value
+            with self.subTest(key=key),self.assertRaises(ValueError):scope.validate_metadata_correction(changed)
     def test_actual_254_exact_full_version_locked_cohort(self):
         self.assertEqual(m.sha(ACTUAL_254_PLAN.encode()),"7877d99f241c63ecdef145dcda878a9f0255003d3c1350c08af3ffffb892c115")
         plan=m.exact_upgrade_plan(ACTUAL_254_PLAN)

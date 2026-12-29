@@ -351,18 +351,38 @@ GCC_COHORT=("gfortran-13-x86-64-linux-gnu","gfortran-13","libgfortran-13-dev","g
             "gcc-13-x86-64-linux-gnu","gcc-13","cpp-13","cpp-13-x86-64-linux-gnu","libobjc-13-dev","libstdc++-13-dev","libgcc-13-dev","gcc-13-base")
 OBSERVED_UPGRADE_PLAN={**{p:("2.42-4ubuntu2.11","2.42-4ubuntu2.12","amd64") for p in BINUTILS_COHORT},
                        **{p:("13.3.0-6ubuntu2~24.04.1","13.3.0-6ubuntu2~24.04.2","amd64") for p in GCC_COHORT}}
-def control_records(doc):
-    records=[]
-    for paragraph in re.split(r"\n[ \t]*\n",doc.strip()):
-        row={}
-        for line in paragraph.splitlines():
-            if line.startswith((" ","\t")):continue
-            if not line:continue
-            require(": " in line,"malformed apt metadata")
-            key,value=line.split(": ",1)
-            require(key not in row,"duplicate apt metadata field "+key)
-            row[key]=value
-        if row:records.append(row)
+# Debian Policy 5.1 / deb822(5): field tokens are printable ASCII without
+# colon, SP or control chars; # and - cannot start names; names are case-insensitive.
+# https://www.debian.org/doc/debian-policy/ch-controlfields.html#syntax-of-control-files
+CONTROL_FIELD=re.compile(r"[!-9;-~]+")
+CONTROL_SIMPLE={k.lower():k for k in ("Package","Version","Architecture","SHA256","Filename","Trusted","Origin","Identifier","URI","Codename","Release","Component")}
+def control_error(candidate,field,kind):
+    # Only known tokens, never raw field values or unexpected contents.
+    safe=field if isinstance(field,str) and len(field)<=64 and CONTROL_FIELD.fullmatch(field) and not field.startswith(("#","-")) else "<invalid>"
+    raise ValueError("malformed apt metadata candidate="+candidate+" field="+safe+" type="+kind)
+def control_records(doc,candidate="index-targets"):
+    records=[];row={};seen=set();current=None
+    doc=doc.replace("\r\n","\n")
+    if re.search(r"[\x00-\x08\x0b-\x1f\x7f]",doc):control_error(candidate,None,"control-character")
+    for line in doc.split("\n"):
+        # APT may emit whitespace-only stanza delimiters; never treat these
+        # as part of a simple or folded value.
+        if not line.strip(" \t"):
+            if row:records.append(row);row={};seen=set();current=None
+            continue
+        if line.startswith((" ","\t")):
+            if current is None:control_error(candidate,None,"orphan-continuation")
+            if current.lower() in CONTROL_SIMPLE:control_error(candidate,current,"continued-simple-field")
+            row[current]+="\n"+line
+            continue
+        key,colon,value=line.partition(":")
+        if not colon:control_error(candidate,None,"missing-colon")
+        if not CONTROL_FIELD.fullmatch(key) or key.startswith(("#","-")):control_error(candidate,None,"invalid-field-name")
+        folded=key.lower()
+        if folded in seen:control_error(candidate,key,"duplicate-field")
+        seen.add(folded);current=CONTROL_SIMPLE.get(folded,key)
+        row[current]=value.strip(" \t") # first colon only; optional SP/TAB, empty optional allowed
+    if row:records.append(row)
     return records
 
 def package_tuple(doc, requested):
@@ -379,13 +399,16 @@ def package_pin(t):
 
 def index_digest(doc,t,allow_missing=False):
     name,version,arch=t;matches=[]
-    for row in control_records(doc):
-        if (row.get("Package"),row.get("Version"),row.get("Architecture"))!=(name,version,arch):continue
+    candidate=package_pin(t)
+    for row in control_records(doc,candidate):
+        for key,pattern in (("Package",PACKAGE_NAME),("Version",VERSION),("Architecture",re.compile(r"[a-z0-9][a-z0-9-]*"))):
+            if not pattern.fullmatch(row.get(key,"")):control_error(candidate,key,"missing-or-invalid-required-identity")
         h=row.get("SHA256");fn=row.get("Filename")
-        if h is None and fn is None:continue # status-only stanza has no signed archive
-        require(isinstance(h,str) and SHA.fullmatch(h) and isinstance(fn,str) and
-                re.fullmatch(r"pool/[A-Za-z0-9_+./~-]+\.deb",fn) and ".." not in Path(fn).parts,
-                "malformed signed-index record "+package_pin(t))
+        if h is not None or fn is not None:
+            if not SHA.fullmatch(h or ""):control_error(candidate,"SHA256","missing-or-invalid-required-digest")
+            if not re.fullmatch(r"pool/[A-Za-z0-9_+./~-]+\.deb",fn or "") or ".." in Path(fn).parts:control_error(candidate,"Filename","missing-or-invalid-required-filename")
+        if (row["Package"],row["Version"],row["Architecture"])!=(name,version,arch):continue
+        if h is None and fn is None:continue # status-only stanza, both absent (never empty)
         matches.append((h,fn))
     hashes={h for h,_ in matches}
     require(len(hashes)<=1,"distinct signed-index checksums for "+package_pin(t)+": "+str(len(hashes)))
