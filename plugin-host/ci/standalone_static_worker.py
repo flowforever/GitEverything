@@ -158,7 +158,7 @@ def held_hash(fd,key):
     require(n==key[6] and file_key(os.fstat(fd))==key,"held image changed during hash")
     return {"size":n,"sha256":h.hexdigest()}
 
-def copy_held(fd,key,stage):
+def copy_held(fd,key,stage,*,readonly=False):
     require(file_key(os.fstat(fd))==key,"source changed before stage")
     os.lseek(fd,0,os.SEEK_SET)
     copied_bytes=0
@@ -172,7 +172,71 @@ def copy_held(fd,key,stage):
             require(copied_bytes<=key[6] and copied_bytes<=MAX,"stage source exceeded exact held size")
             require(f.write(b)==len(b),"short stage write")
         require(copied_bytes==key[6] and file_key(os.fstat(fd))==key,"stage source truncated or changed")
-        f.flush();os.fsync(f.fileno())
+        f.flush()
+        if readonly:os.fchmod(f.fileno(),0o400)
+        os.fsync(f.fileno())
+        return file_key(os.fstat(f.fileno()))
+
+def cargo_output_alias(path, info):
+    # Cargo can publish its final binary by hard-linking an intermediate
+    # inside its fresh target directory. Recognize only the two known
+    # output layouts; never admit the multiply-linked inode as an image.
+    require(info.st_nlink in (1,2),"unexpected Cargo output link count")
+    if info.st_nlink==1:
+        return None
+    release=path.parent
+    candidates=list((release/"deps").glob("ge_plugin_host-*"))
+    candidates+=list((release/"build"/"ge-plugin-host").glob("*/out/ge_plugin_host"))
+    matches=[]
+    for alias in candidates:
+        if alias.parent==release/"deps":
+            valid=re.fullmatch(r"ge_plugin_host-[a-f0-9]+",alias.name)
+        else:
+            valid=re.fullmatch(r"[a-f0-9]+",alias.parent.parent.name)
+        if not valid or alias.is_symlink() or alias.resolve(strict=True)!=alias:
+            continue
+        other=alias.stat()
+        if file_key(other)==file_key(info):
+            matches.append(alias)
+    require(len(matches)==1,"missing or ambiguous exact Cargo output alias")
+    return matches[0]
+
+def snapshot_cargo_output(work, target, candidate):
+    # Only the recipe's private just-built exact Cargo output may be copied.
+    # Private directory and ownership guard precede any source read, and
+    # every subsequent parser/hash check still uses unchanged held().
+    require(work.is_absolute() and work.resolve(strict=True)==work and
+            work.stat().st_uid==os.geteuid() and stat.S_IMODE(work.stat().st_mode)==0o700
+            and target==work/"fresh-target" and candidate.parent==work
+            and candidate.name in ("candidate-1.raw","candidate-2.raw"),"wrong private Cargo snapshot scope")
+    path=target/TARGET/"release/ge-plugin-host"
+    require(path.resolve(strict=True)==path and not path.is_symlink(),"redirected Cargo build output")
+    original=path.lstat()
+    print("Cargo output metadata: regular="+str(stat.S_ISREG(original.st_mode))+" links="+str(original.st_nlink)
+          +" ownerMatch="+str(original.st_uid==os.geteuid())+" mode="+oct(stat.S_IMODE(original.st_mode))
+          +" size="+str(original.st_size),flush=True)
+    require(stat.S_ISREG(original.st_mode) and original.st_uid==os.geteuid()
+            and 0<original.st_size<=MAX and original.st_mode&stat.S_IXUSR
+            and not original.st_mode&(stat.S_ISUID|stat.S_ISGID|0o022),"wrong regular owned Cargo build output")
+    fd=os.open(path,os.O_RDONLY|os.O_NOFOLLOW|os.O_CLOEXEC|os.O_NONBLOCK)
+    try:
+        info=os.fstat(fd);key=file_key(info)
+        require(key==file_key(original) and key==file_key(path.lstat()),"Cargo output changed before snapshot")
+        alias=cargo_output_alias(path,info)
+        before=held_hash(fd,key)
+        created=copy_held(fd,key,candidate,readonly=True)
+        copied,copy_key=held(candidate)
+        try:
+            require(copy_key==created and copy_key[:2]!=key[:2] and stat.S_IMODE(copy_key[2])==0o400
+                    and held_hash(copied,copy_key)==before,"Cargo snapshot identity or bytes differ")
+            require(file_key(candidate.lstat())==copy_key,"Cargo snapshot path changed")
+        finally:os.close(copied)
+        require(held_hash(fd,key)==before and file_key(path.lstat())==key
+                and cargo_output_alias(path,os.fstat(fd))==alias,"Cargo output changed during snapshot")
+        print("Exact Cargo output copied to independent single-link read-only candidate; source links="+str(info.st_nlink)
+              +" size="+str(before["size"])+" SHA256="+before["sha256"],flush=True)
+        return before
+    finally:os.close(fd)
 
 def inspect_image(path, shim, env, stage=None):
     fd,key=held(path)
@@ -714,14 +778,16 @@ def run():
         transcript=(evidence/"parser-test.log").read_text()
         require("test result: ok." in transcript and "static_image_shape" in transcript,"Core parser actual test execution missing")
         log_run([rustc,"--edition","2024",rendered,"-o",shim],env,evidence/"parser-shim-compile.log",commands,300)
-        image=target/TARGET/"release/ge-plugin-host"
         first=work/"first-image.raw"
         records=[]
         for attempt in (1,2):
             require(not target.exists(),"unexpected prior target build state")
             log_run(build,env,evidence/f"build-{attempt}.log",commands,5400)
             require(source_identity()==identity and not any((Path(env["CARGO_HOME"])/n).exists() for n in ("config","config.toml")),"exact source/lock/parser/ambient config changed")
-            rec=inspect_image(image,shim,env,stage=first if attempt==1 else None)
+            candidate=work/f"candidate-{attempt}.raw"
+            snapshot=snapshot_cargo_output(work,target,candidate)
+            rec=inspect_image(candidate,shim,env,stage=first if attempt==1 else None)
+            require(rec==snapshot,"strict parser input differs from verified Cargo snapshot")
             records.append(rec)
             # Delete only this exact private fresh build tree. Compiler home
             # contains verified compiler and locked crates, never build outputs.

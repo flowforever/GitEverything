@@ -33,6 +33,7 @@ class Guards(unittest.TestCase):
         self.assertEqual(current["planCorrectionParentSha"],scope.PLAN_PREVIOUS)
         self.assertEqual(current["cohortCorrectionParentSha"],scope.COHORT_PREVIOUS)
         self.assertEqual(current["metadataCorrectionParentSha"],scope.METADATA_PREVIOUS)
+        self.assertEqual(current["snapshotCorrectionParentSha"],scope.SNAPSHOT_PREVIOUS)
         self.assertEqual(current["independentlyReviewedRecipeSha"],scope.REVIEWED)
         self.assertEqual(current["frozenSourceSha"],scope.FROZEN)
         self.assertEqual(current["workerFreshBuilds"],2)
@@ -254,6 +255,80 @@ class Guards(unittest.TestCase):
             link.unlink();os.link(p,link)
             with self.assertRaises(ValueError):m.held(p)
             with self.assertRaises(ValueError):m.held(root)
+    def test_snapshot_cargo_output_independent_read_only_candidates(self):
+        for variant in ("single","deps","build"):
+            with self.subTest(variant=variant),tempfile.TemporaryDirectory() as name:
+                root=Path(name).resolve();target=root/"fresh-target";release=target/m.TARGET/"release"
+                release.mkdir(parents=True);image=release/"ge-plugin-host";image.write_bytes(b"inert Cargo fixture");image.chmod(0o755)
+                if variant!="single":
+                    alias=(release/"deps"/"ge_plugin_host-0123456789abcdef" if variant=="deps" else release/"build/ge-plugin-host/0123456789abcdef/out/ge_plugin_host")
+                    alias.parent.mkdir(parents=True);os.link(image,alias)
+                    with self.assertRaisesRegex(ValueError,"wrong exact regular owned image"):m.held(image)
+                result=m.snapshot_cargo_output(root,target,root/"candidate-1.raw");stage=root/"candidate-1.raw"
+                self.assertEqual(result,{"size":len(b"inert Cargo fixture"),"sha256":m.sha(b"inert Cargo fixture")})
+                self.assertEqual(stage.read_bytes(),image.read_bytes());self.assertNotEqual(stage.stat().st_ino,image.stat().st_ino)
+                self.assertEqual(stage.stat().st_nlink,1);self.assertEqual(stage.stat().st_mode&0o777,0o400)
+                fd,key=m.held(stage)
+                try:self.assertEqual(m.held_hash(fd,key),result)
+                finally:os.close(fd)
+                image.write_bytes(b"changed source bytes");self.assertEqual(stage.read_bytes(),b"inert Cargo fixture")
+    def test_snapshot_cargo_output_refuses_foreign_alias_mode_owner_and_redirects(self):
+        for variant in ("foreign-link","three-links","symlink","directory","writable","setuid","foreign-owner","no-exec","outside-target","bad-candidate","candidate-symlink","private-mode","symlinked-alias-ancestor"):
+            with self.subTest(variant=variant),tempfile.TemporaryDirectory() as name:
+                root=Path(name).resolve();target=root/"fresh-target";release=target/m.TARGET/"release"
+                release.mkdir(parents=True);image=release/"ge-plugin-host";image.write_bytes(b"inert Cargo fixture");image.chmod(0o755)
+                stage=root/"candidate-1.raw";uid=os.geteuid()
+                if variant=="foreign-link":os.link(image,root/"foreign")
+                elif variant=="three-links":
+                    (release/"deps").mkdir();os.link(image,release/"deps/ge_plugin_host-0123");os.link(image,root/"third")
+                elif variant=="symlink":
+                    image.rename(root/"outside");image.symlink_to(root/"outside")
+                elif variant=="directory":image.unlink();image.mkdir()
+                elif variant=="writable":image.chmod(0o777)
+                elif variant=="setuid":image.chmod(0o4755)
+                elif variant=="foreign-owner":
+                    # Test real OS-owned metadata, not a fabricated stat.
+                    # A mismatched effective UID is sufficient to reject at the private scope;
+                    # separate test below changes identity only at the source-open boundary.
+                    uid+=1
+                elif variant=="no-exec":image.chmod(0o644)
+                elif variant=="outside-target":target=root/"foreign-target"
+                elif variant=="bad-candidate":stage=root/"ordinary.raw"
+                elif variant=="candidate-symlink":stage.symlink_to(image)
+                elif variant=="private-mode":root.chmod(0o755)
+                elif variant=="symlinked-alias-ancestor":
+                    (root/"outside-deps").mkdir();os.link(image,root/"outside-deps/ge_plugin_host-0123");(release/"deps").symlink_to(root/"outside-deps")
+                with mock.patch.object(m.os,"geteuid",return_value=uid),self.assertRaises((ValueError,FileExistsError,FileNotFoundError)):
+                    m.snapshot_cargo_output(root,target,stage)
+                self.assertFalse(stage.exists() and not stage.is_symlink())
+    def test_snapshot_rejects_source_mutation_and_independent_candidate_substitution(self):
+        for variant in ("mutate-source","substitute-candidate","foreign-file-owner"):
+            with self.subTest(variant=variant),tempfile.TemporaryDirectory() as name:
+                root=Path(name).resolve();target=root/"fresh-target";release=target/m.TARGET/"release"
+                release.mkdir(parents=True);image=release/"ge-plugin-host";image.write_bytes(b"inert Cargo fixture");image.chmod(0o755)
+                stage=root/"candidate-1.raw";original_copy=m.copy_held
+                def altered(fd,key,out,**kwargs):
+                    result=original_copy(fd,key,out,**kwargs)
+                    if variant=="mutate-source":image.write_bytes(b"changed while holding")
+                    else:
+                        out.unlink();out.write_bytes(b"inert Cargo fixture");out.chmod(0o400)
+                    return result
+                if variant=="foreign-file-owner":
+                    actual=os.geteuid()
+                    with mock.patch.object(m.os,"geteuid",side_effect=[actual,actual,actual+1]),self.assertRaisesRegex(ValueError,"wrong regular owned Cargo build output"):
+                        m.snapshot_cargo_output(root,target,stage)
+                else:
+                    with mock.patch.object(m,"copy_held",side_effect=altered),self.assertRaises(ValueError):m.snapshot_cargo_output(root,target,stage)
+    def test_exact_snapshot_correction_scope_negatives(self):
+        sample={"head":"1"*40,"tree":"2"*40,"parent":scope.SNAPSHOT_PREVIOUS,"parentTree":scope.SNAPSHOT_PREVIOUS_TREE,
+                "delta":set(scope.SNAPSHOT_CORRECTION_PATHS),"totalDelta":set(scope.OLD)|scope.CHANGED,
+                "currentEntries":dict(scope.SNAPSHOT_CORRECTION),"guard":"100644 blob "+"3"*40,
+                "dirty":"","workflowExact":True}
+        scope.validate_snapshot_correction(sample)
+        for key,value in (("parent","4"*40),("parentTree","5"*40),("delta",set(scope.SNAPSHOT_CORRECTION_PATHS)|{"src-tauri/Cargo.lock"}),
+                          ("totalDelta",set()),("currentEntries",{}),("guard","100755 blob "+"3"*40),("dirty"," M file"),("workflowExact",False)):
+            changed=copy.deepcopy(sample);changed[key]=value
+            with self.subTest(key=key),self.assertRaises(ValueError):scope.validate_snapshot_correction(changed)
     def test_stage_copy_bounds_before_each_write(self):
         with tempfile.TemporaryDirectory() as root:
             root=Path(root).resolve();image=root/"image";image.write_bytes(b"1234")

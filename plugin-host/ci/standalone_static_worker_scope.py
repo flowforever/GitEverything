@@ -22,6 +22,8 @@ COHORT_PREVIOUS = "bc53fdcef8faf58228a707335fc63e82226fea37"
 COHORT_PREVIOUS_TREE = "a4906e520bc6485c4415abe2f97ff7f2e8f1b159"
 METADATA_PREVIOUS = "a78aa949d6f7d6d04c71fce59a622392b413ddff"
 METADATA_PREVIOUS_TREE = "000dcfb23b85917c165f3efc2912eab34facb738"
+SNAPSHOT_PREVIOUS = "bab6937f867a3ee0f2f2f1f47cd54a63bd1ead6d"
+SNAPSHOT_PREVIOUS_TREE = "d7a71a137b8769ce365e074c3dc0a9bdde0f0aec"
 BRANCH = "refs/heads/test/plugin-worker-static-closure"
 PROFILE = "unsigned-static-worker"
 WORKFLOW = ".github/workflows/e2e-regression.yml"
@@ -56,6 +58,8 @@ COHORT_CORRECTION = {'plugin-host/ci/standalone_static_worker.py': '100644 blob 
 COHORT_CORRECTION_PATHS = set(COHORT_CORRECTION)|{GUARD}
 METADATA_CORRECTION = {'plugin-host/ci/standalone_static_worker.py': '100644 blob 3cd758e49b5c7dcd338eeaea26af3b58c3a3803e', 'plugin-host/ci/standalone_static_worker.test.py': '100644 blob d66b779249dc7d09e533af7db6a031cd00931112', '.github/workflows/e2e-regression.yml': '100644 blob 5b34210b9615c477d709f41d2858af2cdaada654'}
 METADATA_CORRECTION_PATHS = set(METADATA_CORRECTION)|{GUARD}
+SNAPSHOT_CORRECTION = {'plugin-host/ci/standalone_static_worker.py': '100644 blob 68edc4f8e99410d5c9710f2f1c1eccb65437f63b', 'plugin-host/ci/standalone_static_worker.test.py': '100644 blob e7fc08c3dff0e95cceb940dd139b88e3fa90793b', '.github/workflows/e2e-regression.yml': '100644 blob bd4639137d012ca47c2e58c38cb2453dd0b6a74c'}
+SNAPSHOT_CORRECTION_PATHS = set(SNAPSHOT_CORRECTION)|{GUARD}
 GIT_ENV = {"PATH": "/usr/bin:/bin", "LC_ALL": "C", "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "/dev/null"}
 
 def require(condition, reason):
@@ -71,7 +75,7 @@ def entries(ref, paths):
 def changed(a,b):
     return set(git("diff", "--no-renames", "--name-only", a,b).splitlines())
 
-def expected_workflow(old,proposal,depth=8):
+def expected_workflow(old,proposal,depth=9):
     """Precisely keep all jobs except branch exclusion on nine ordinary lanes."""
     original="    if: github.ref != 'refs/heads/test/plugin-platform-v1.1-compile'"
     old_baseline="    if: always() && github.event_name != 'pull_request' && github.ref != 'refs/heads/test/plugin-platform-v1.1-compile'"
@@ -85,7 +89,7 @@ def expected_workflow(old,proposal,depth=8):
     require(job.count(old_if)==1,"unexpected proposal branch condition")
     job=job.replace(old_if,old_if+" && inputs.profile == '"+DISPATCH_PROFILE+"'")
     job=job.replace("    timeout-minutes: 180\n","    timeout-minutes: 180\n    env:\n      GE_STATIC_WORKER_PROFILE: unsigned-static-worker\n")
-    require(depth in (3,4,5,6,7,8),"wrong exact ancestry depth")
+    require(depth in (3,4,5,6,7,8,9),"wrong exact ancestry depth")
     job=job.replace("          fetch-depth: 2\n",f"          fetch-depth: {depth}\n")
     job=job.replace("        run: python -B plugin-host/ci/standalone_static_worker.test.py","        run: |\n          python -B plugin-host/ci/standalone_static_worker_scope.py --hosted\n          python -B plugin-host/ci/standalone_static_worker.test.py")
     return expected.rstrip()+"\n\n"+job+"\n"
@@ -143,9 +147,19 @@ def validate_metadata_correction(o):
     require(re.fullmatch("[a-f0-9]{40}",o["head"]) and re.fullmatch("[a-f0-9]{40}",o["tree"]),"wrong metadata source identity")
     return o
 
+def validate_snapshot_correction(o):
+    require(o["parent"]==SNAPSHOT_PREVIOUS and o["parentTree"]==SNAPSHOT_PREVIOUS_TREE,"wrong exact Cargo snapshot correction parent")
+    require(o["delta"]==SNAPSHOT_CORRECTION_PATHS and o["totalDelta"]==set(OLD)|CHANGED,"foreign snapshot correction paths")
+    require(o["currentEntries"]==SNAPSHOT_CORRECTION and re.fullmatch("100644 blob [a-f0-9]{40}",o["guard"]),"wrong exact snapshot correction pins")
+    require(not o["dirty"] and o["workflowExact"],"dirty or mismatched snapshot workflow")
+    require(re.fullmatch("[a-f0-9]{40}",o["head"]) and re.fullmatch("[a-f0-9]{40}",o["tree"]),"wrong snapshot source identity")
+    return o
+
 def guard_activation():
     git("diff", "--check", FROZEN, "HEAD")
-    metadata_previous=git("show","-s","--format=%P","HEAD")
+    snapshot_previous=git("show","-s","--format=%P","HEAD")
+    require(snapshot_previous==SNAPSHOT_PREVIOUS,"not sole exact Cargo snapshot correction parent")
+    metadata_previous=git("show","-s","--format=%P",snapshot_previous)
     require(metadata_previous==METADATA_PREVIOUS,"not sole exact Deb822 correction parent")
     cohort_previous=git("show","-s","--format=%P",metadata_previous)
     require(cohort_previous==COHORT_PREVIOUS,"not sole exact cohort correction parent")
@@ -186,18 +200,25 @@ def guard_activation():
                      "delta":changed(cohort_previous,metadata_previous),"totalDelta":changed(FROZEN,metadata_previous),
                      "currentEntries":entries(metadata_previous,COHORT_CORRECTION),"guard":entries(metadata_previous,[GUARD])[GUARD],
                      "dirty":"","workflowExact":git("show",metadata_previous+":"+WORKFLOW)+"\n"==expected_workflow(old_workflow,proposal,depth=7)})
-    metadata_fixed=validate_metadata_correction({"head":git("rev-parse","HEAD"),"tree":git("rev-parse","HEAD^{tree}"),
+    metadata_fixed=validate_metadata_correction({"head":snapshot_previous,"tree":git("rev-parse",snapshot_previous+"^{tree}"),
                      "parent":metadata_previous,"parentTree":git("rev-parse",metadata_previous+"^{tree}"),
-                     "delta":changed(metadata_previous,"HEAD"),"totalDelta":changed(FROZEN,"HEAD"),
-                     "currentEntries":entries("HEAD",METADATA_CORRECTION),"guard":entries("HEAD",[GUARD])[GUARD],
+                     "delta":changed(metadata_previous,snapshot_previous),"totalDelta":changed(FROZEN,snapshot_previous),
+                     "currentEntries":entries(snapshot_previous,METADATA_CORRECTION),"guard":entries(snapshot_previous,[GUARD])[GUARD],
+                     "dirty":"",
+                     "workflowExact":git("show",snapshot_previous+":"+WORKFLOW)+"\n"==expected_workflow(old_workflow,proposal,depth=8)})
+    snapshot_fixed=validate_snapshot_correction({"head":git("rev-parse","HEAD"),"tree":git("rev-parse","HEAD^{tree}"),
+                     "parent":snapshot_previous,"parentTree":git("rev-parse",snapshot_previous+"^{tree}"),
+                     "delta":changed(snapshot_previous,"HEAD"),"totalDelta":changed(FROZEN,"HEAD"),
+                     "currentEntries":entries("HEAD",SNAPSHOT_CORRECTION),"guard":entries("HEAD",[GUARD])[GUARD],
                      "dirty":git("status","--porcelain","--untracked-files=all"),
                      "workflowExact":(ROOT/WORKFLOW).read_bytes()==expected_workflow(old_workflow,proposal).encode()})
-    return {**prior,"sourceSha":metadata_fixed["head"],"sourceTree":metadata_fixed["tree"],
+    return {**prior,"sourceSha":snapshot_fixed["head"],"sourceTree":snapshot_fixed["tree"],
             "correctionParentSha":previous,"correctionParentTree":PREVIOUS_TREE,
             "aptCorrectionParentSha":apt_previous,"aptCorrectionParentTree":APT_PREVIOUS_TREE,
             "planCorrectionParentSha":plan_previous,"planCorrectionParentTree":PLAN_PREVIOUS_TREE,
             "cohortCorrectionParentSha":cohort_previous,"cohortCorrectionParentTree":COHORT_PREVIOUS_TREE,
-            "metadataCorrectionParentSha":metadata_previous,"metadataCorrectionParentTree":METADATA_PREVIOUS_TREE}
+            "metadataCorrectionParentSha":metadata_previous,"metadataCorrectionParentTree":METADATA_PREVIOUS_TREE,
+            "snapshotCorrectionParentSha":snapshot_previous,"snapshotCorrectionParentTree":SNAPSHOT_PREVIOUS_TREE}
 
 def validate_hosted_environment(env,sha,event):
     expected={"GITHUB_REPOSITORY":"flowforever/GitEverything","GITHUB_REPOSITORY_ID":"1460836179",
