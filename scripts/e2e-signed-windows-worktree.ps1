@@ -1,0 +1,180 @@
+# Exact synthetic local worktree lane; no app/provider/remote writes after launch.
+$wtOracle=Join-Path $PSScriptRoot 'e2e-signed-windows-worktree.py'
+function Prepare-WorktreeFixture {
+  $beta=Join-Path $root 'FixtureBeta';New-Item -ItemType Directory -Path $beta|Out-Null
+  git -C $beta init -b main;if($LASTEXITCODE){throw 'FixtureBeta init failed'}
+  [IO.File]::WriteAllText((Join-Path $beta 'fixture.txt'),"synthetic independent beta fixture`n",[Text.UTF8Encoding]::new($false))
+  git -C $beta config core.autocrlf false;if($LASTEXITCODE){throw 'FixtureBeta config failed'}
+  git -C $beta add -- fixture.txt;if($LASTEXITCODE){throw 'FixtureBeta index failed'}
+  git -C $beta -c 'user.name=GitEverything Test' -c 'user.email=test@example.invalid' -c commit.gpgsign=false commit -m 'fixture beta baseline';if($LASTEXITCODE){throw 'FixtureBeta commit failed'}
+  git -C $repo worktree add -b FixtureWorktree (Join-Path $root 'FixtureLinkedAlpha');if($LASTEXITCODE){throw 'FixtureAlpha linked setup failed'}
+  git -C $beta worktree add -b FixtureWorktree (Join-Path $root 'FixtureLinkedBeta');if($LASTEXITCODE){throw 'FixtureBeta linked setup failed'}
+}
+function WT-Git {
+  $raw=& python -B $wtOracle snapshot $root;if($LASTEXITCODE){throw 'Exact read-only worktree Git oracle failed'}
+  return (($raw -join "`n")|ConvertFrom-Json -AsHashtable)
+}
+function WT-Registration([int]$count){
+  $deadline=(Get-Date).AddSeconds(35)
+  do{
+    try{
+      $s=(Get-Content -Raw -LiteralPath (Join-Path $profile 'settings.json')|ConvertFrom-Json).settings
+      if($s.analyticsEnabled -ne $false -or $s.recordReplay -ne $false -or $s.autoFetch -ne $false -or $s.autoCheckUpdates -ne $false -or $s.closeToTray -ne $false){throw 'Private profile preference changed'}
+      $rows=@($s.recentRepos);if($count -eq 0){if($rows.Count -eq 0){return ,@()};throw 'Pre-registered checkout refused'}
+      $expected=@('FixtureRepo','FixtureBeta')|Select-Object -First $count
+      if($rows.Count -eq $count -and @($rows|Where-Object {$_.name -cin $expected -and [IO.Path]::GetFullPath($_.path) -ieq (Join-Path $root $_.name)}).Count -eq $count -and @($rows.name|Select-Object -Unique).Count -eq $count){return ,@($rows|Sort-Object name|ForEach-Object {@{name=$_.name;path=$_.path}})}
+    }catch [IO.IOException]{}
+    Start-Sleep -Milliseconds 200
+  }while((Get-Date)-lt$deadline)
+  throw 'Exact two-repo actual registration unavailable'
+}
+function WT-ControlIdentity($e,$rect,$owners,[bool]$requireEnabled=$true){
+  $c=$e.Current;$b=$c.BoundingRectangle;$rid=@($e.GetRuntimeId())
+  if($c.ProcessId -notin $owners -or $c.IsOffscreen -or ($requireEnabled -and !$c.IsEnabled) -or !$rid.Count -or $rid.Count -gt 32 -or $b.Width -le 0 -or $b.Height -le 0 -or $b.Left -lt $rect.Left -or $b.Right -gt $rect.Right -or $b.Top -lt $rect.Top -or $b.Bottom -gt $rect.Bottom){throw 'Native exact worktree control not visible/owned'}
+  return @{pid=$app.Id;window=$app.MainWindowHandle.ToInt64();uiaPid=$c.ProcessId;name=$c.Name;role=$c.ControlType.ProgrammaticName;id=$c.AutomationId;runtimeId=$rid;bounds=@($b.Left,$b.Top,$b.Right,$b.Bottom);enabled=$c.IsEnabled}
+}
+function WT-ExactAction([string]$label,[string]$id,[string]$phase,$runtime){
+  Restart-OnlyPrimary $runtime ('wt-'+$phase)
+  if($id){$e=Restart-Exact $id @('ControlType.TabItem') $false}else{$e=Find-VisibleExact $label @('ControlType.Button')}
+  $first=WT-ControlIdentity $e (Verify-Window) (Own-ProcessIds)
+  if($first.name -cne $label){throw 'Exact source control name mismatch'}
+  if($id){$again=Restart-Exact $id @('ControlType.TabItem') $false}else{$again=Find-VisibleExact $label @('ControlType.Button')}
+  $second=WT-ControlIdentity $again (Verify-Window) (Own-ProcessIds)
+  if((Restart-GitKey $first) -cne (Restart-GitKey $second)){throw 'Native exact control changed'}
+  $p=$null
+  # Native tab selection is one explicit SelectionItem operation. Buttons use Invoke only.
+  if($id){if(!$again.TryGetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern,[ref]$p)){throw 'Exact native tab selection unavailable'};$op='SelectionItemPattern'}else{if(!$again.TryGetCurrentPattern([Windows.Automation.InvokePattern]::Pattern,[ref]$p)){throw 'Exact native button Invoke unavailable'};$op='InvokePattern'}
+  Restart-Emit ('wt-'+$phase+'-locator.json') $first
+  $null=Verify-Window
+  if($id){([Windows.Automation.SelectionItemPattern]$p).Select()}else{([Windows.Automation.InvokePattern]$p).Invoke()}
+  Restart-Emit ('wt-'+$phase+'-action.json') @{control=$second;operation=$op;once=$true;noFallback=$true}
+}
+function WT-Rows {
+  # Frozen source WorktreeEntry: exact list item, repository, branch, Linked,
+  # PathText split dir + basename, exact button caption. No coordinate fallback.
+  $deadline=(Get-Date).AddSeconds(30)
+  do{
+    $rect=Verify-Window;$owners=Own-ProcessIds;$top=[Windows.Automation.AutomationElement]::FromHandle($app.MainWindowHandle)
+    $condition=New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::NameProperty),'Open worktree'
+    $rows=@();$invalid=$false;$diagnostic=@()
+    foreach($e in $top.FindAll([Windows.Automation.TreeScope]::Descendants,$condition)){
+      try{
+        $c=$e.Current;if($c.ProcessId -notin $owners -or $c.IsOffscreen -or $c.ControlType.ProgrammaticName -cne 'ControlType.Button'){continue}
+        $button=WT-ControlIdentity $e $rect $owners $false
+        $walker=[Windows.Automation.TreeWalker]::RawViewWalker;$parent=$e;$row=$null
+        for($depth=0;$depth -lt 60;$depth++){
+          $parent=$walker.GetParent($parent);if($null -eq $parent -or [Windows.Automation.Automation]::Compare($parent,$top)){break}
+          $pc=$parent.Current;if($pc.ProcessId -notin $owners){throw 'Foreign native row ancestor'}
+          if($pc.ControlType.ProgrammaticName -ceq 'ControlType.ListItem'){$row=$parent;break}
+        }
+        if($null -eq $row){$invalid=$true;continue}
+        $rowId=WT-ControlIdentity $row $rect $owners
+        $text=@();$leaves=@();$textCondition=New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::ControlTypeProperty),([Windows.Automation.ControlType]::Text)
+        foreach($leaf in $row.FindAll([Windows.Automation.TreeScope]::Descendants,$textCondition)){
+          $lc=$leaf.Current;if($lc.ProcessId -notin $owners){throw 'Foreign native row leaf'}
+          if(!$lc.IsOffscreen){
+            $leafId=WT-ControlIdentity $leaf $rect $owners $false
+            if($leafId.role -cne 'ControlType.Text' -or $leafId.name.Length -gt 1024){throw 'Unexpected native row text'}
+            $chain=@();$cur=$leaf;$reached=$false
+            for($ld=0;$ld -lt 60;$ld++){
+              $cur=$walker.GetParent($cur);if($null -eq $cur){break}
+              $cc=$cur.Current;if($cc.ProcessId -notin $owners){throw 'Foreign native text ancestor'}
+              $crid=@($cur.GetRuntimeId());if(!$crid.Count -or $crid.Count -gt 32){throw 'Missing exact native text ancestor ID'}
+              $chain+=@{uiaPid=$cc.ProcessId;role=$cc.ControlType.ProgrammaticName;runtimeId=$crid}
+              if([Windows.Automation.Automation]::Compare($cur,$row)){$reached=$true;break}
+              if($cc.ControlType.ProgrammaticName -ceq 'ControlType.ListItem'){throw 'Text belongs to another nested native row'}
+            }
+            if(!$reached){throw 'Native text not confined to exact row ancestor'}
+            $text+=@($leafId.name);$leaves+=@{control=$leafId;ancestorChain=$chain}
+          };if($text.Count -gt 30){throw 'Unbounded row text roster'}
+        }
+        $match=@()
+        foreach($pair in @(@('FixtureRepo','FixtureLinkedAlpha'),@('FixtureBeta','FixtureLinkedBeta'))){
+          # PathText DOM has exactly two text spans. Permit only slash style
+          # differences, never suffix-only, guessed path, or generic branch.
+          $dir=@($text|Where-Object {$_ -is [string] -and $_.Replace('/','\') -ieq $root})
+          $tail=@($text|Where-Object {$_ -is [string] -and $_.Replace('/','\') -ceq ('\'+$pair[1])})
+          $full=@($text|Where-Object {$_ -is [string] -and $_.Replace('/','\') -ieq (Join-Path $root $pair[1])})
+          $ownCount=@($text|Where-Object {$_ -ceq $pair[0]}).Count;$branchCount=@($text|Where-Object {$_ -ceq 'FixtureWorktree'}).Count;$linkedCount=@($text|Where-Object {$_ -ceq 'Linked'}).Count
+          # Native UIA may project the same finite PathText DOM as one exact
+          # full text node or two exact spans. No suffix-only acceptance.
+          $split=$dir.Count -eq 1 -and $tail.Count -eq 1 -and $full.Count -eq 0
+          $joined=$full.Count -eq 1 -and $dir.Count -eq 0 -and $tail.Count -eq 0
+          $diagnostic+=@{fixture=$pair[1];ownerCount=$ownCount;branchCount=$branchCount;linkedCount=$linkedCount;dirCount=$dir.Count;tailCount=$tail.Count;fullCount=$full.Count;leafCount=$text.Count;rowRole=$rowId.role;buttonEnabled=$button.enabled}
+          $otherOwner=if($pair[0] -ceq 'FixtureRepo'){'FixtureBeta'}else{'FixtureRepo'}
+          $otherLinked=if($pair[1] -ceq 'FixtureLinkedAlpha'){'FixtureLinkedBeta'}else{'FixtureLinkedAlpha'}
+          $foreignText=@($text|Where-Object {$_ -ceq $otherOwner -or $_.Contains($otherLinked)}).Count
+          if($ownCount -eq 1 -and $branchCount -eq 1 -and $linkedCount -eq 1 -and !$foreignText -and ($split -or $joined)){
+            $pathParts=if($split){@($dir[0],$tail[0])}else{@($full[0])}
+            $match+=@{owner=$pair[0];linked=$pair[1];pathParts=$pathParts;ownerCount=$ownCount;branchCount=$branchCount;linkedCount=$linkedCount;pathClass=$(if($split){'exact-split'}else{'exact-full'})}
+          }
+        }
+        if($diagnostic.Count -gt 16){throw 'Unbounded native row census'}
+        if($match.Count -ne 1){$invalid=$true;continue}
+        $p=$null;$invoke=$e.TryGetCurrentPattern([Windows.Automation.InvokePattern]::Pattern,[ref]$p);if($button.enabled -and !$invoke){$invalid=$true;continue}
+        $rows+=@{element=$e;witness=@{owner=$match[0].owner;linked=$match[0].linked;branch='FixtureWorktree';kind='Linked';pathParts=@($match[0].pathParts);pathClass=$match[0].pathClass;ownerCount=$match[0].ownerCount;branchCount=$match[0].branchCount;linkedCount=$match[0].linkedCount;ancestorDepth=($depth+1);textLeaves=$leaves;row=$rowId;control=$button;invokeAvailable=$invoke}}
+        if($rows.Count -gt 2){throw 'Unexpected extra enabled worktree row'}
+      }catch [Windows.Automation.ElementNotAvailableException]{$invalid=$true}
+    }
+    if(!$invalid -and $rows.Count -eq 2 -and @($rows.witness.linked|Select-Object -Unique).Count -eq 2){return ,$rows}
+    Start-Sleep -Milliseconds 250
+  }while((Get-Date)-lt$deadline)
+  Restart-Emit ('wt-row-locator-failure-'+[Guid]::NewGuid().ToString('n')+'.json') @{candidates=$diagnostic;possibleRows=$rows.Count;noAction=$true;baselineAdmission=$false}
+  throw 'Both exact owned linked rows not established; no guessed action'
+}
+function WT-OtherSelection([string]$linked,[bool]$mustExist){
+  $rect=Verify-Window;$owners=Own-ProcessIds;$top=[Windows.Automation.AutomationElement]::FromHandle($app.MainWindowHandle)
+  $id=(Restart-Ids (Join-Path $root $linked)).tab
+  $condition=New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::AutomationIdProperty),$id
+  $matches=@()
+  foreach($e in $top.FindAll([Windows.Automation.TreeScope]::Descendants,$condition)){
+    $c=$e.Current
+    if($c.AutomationId -cne $id -or $c.ControlType.ProgrammaticName -cne 'ControlType.TabItem' -or $c.ProcessId -notin $owners){throw 'Foreign same-branch other tab'}
+    $p=$null;if(!$e.TryGetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern,[ref]$p)){throw 'Other tab selection state unavailable'}
+    if(([Windows.Automation.SelectionItemPattern]$p).Current.IsSelected){throw 'Wrong same-branch other repository also selected'}
+    $control=WT-ControlIdentity $e $rect $owners;$control.selectionItemIsSelected=([Windows.Automation.SelectionItemPattern]$p).Current.IsSelected
+    if($control.selectionItemIsSelected -ne $false){throw 'Other tab selection changed'}
+    $matches+=@($control)
+  }
+  if(($mustExist -and $matches.Count -ne 1) -or (!$mustExist -and $matches.Count -ne 0)){throw 'Other same-branch tab roster unexpected'}
+  return @{id=$id;count=$matches.Count;selected=$false;controls=$matches}
+}
+function WT-Open([string]$linked,[string]$phase,$runtime,$baseline){
+  Restart-OnlyPrimary $runtime ('wt-'+$phase+'-open')
+  $null=Restart-Exact 'work-tab-all-worktrees' @('ControlType.TabItem') $true
+  $a=WT-Rows;$b=WT-Rows
+  $aw=@($a.witness|Sort-Object linked);$bw=@($b.witness|Sort-Object linked)
+  if((Restart-GitKey $aw) -cne (Restart-GitKey $bw)){throw 'Exact pair of same-branch rows changed before activation'}
+  $target=@($b|Where-Object {$_.witness.linked -ceq $linked});if($target.Count -ne 1 -or !$target[0].witness.control.enabled -or !$target[0].witness.invokeAvailable){throw 'Exact linked row ambiguous or disabled'}
+  Restart-Emit ('wt-'+$phase+'-row-locator.json') @{rows=$aw;target=$linked}
+  $p=$null;if(!$target[0].element.TryGetCurrentPattern([Windows.Automation.InvokePattern]::Pattern,[ref]$p)){throw 'Exact row invoke unavailable'}
+  $null=Verify-Window;([Windows.Automation.InvokePattern]$p).Invoke()
+  Restart-Emit ('wt-'+$phase+'-row-action.json') @{rows=$bw;target=$linked;operation='InvokePattern';once=$true;noFallback=$true}
+  $selected=Restart-Selected ('wt-'+$phase) (Restart-Ids (Join-Path $root $linked)).tab
+  Restart-OnlyPrimary $runtime ('wt-'+$phase+'-selected')
+  $other=if($phase -ceq 'alpha'){WT-OtherSelection 'FixtureLinkedBeta' $false}else{WT-OtherSelection 'FixtureLinkedAlpha' $true}
+  $git=WT-Git;if((Restart-GitKey $git) -cne (Restart-GitKey $baseline)){throw 'Actual linked open changed Git'}
+  Restart-Emit ('wt-'+$phase+'-selected.json') @{selected=$selected;actualGit=$git;linked=$linked;otherSelection=$other;baselineAdmission=$false}
+}
+function Run-WorktreeScenario {
+  $null=WT-Registration 0
+  $present=@($verbs|Where-Object {Test-Path -LiteralPath $_});if($present.Count -ne 1){throw 'Exact native shell ingress unavailable'}
+  $verb=Get-Item -LiteralPath $present[0];$cmd=Get-Item -LiteralPath (Join-Path $present[0] 'command')
+  if($verb.GetValue('MUIVerb') -cne 'Open in GitEverything' -or $cmd.GetValue('') -ine ('"'+$binary+'" --open-folder "%1\."')){throw 'Wrong shell ingress'}
+  $baseline=WT-Git;Restart-Emit 'wt-baseline.json' @{root=$root;git=$baseline;registration=@();nativeShellVerb=$cmd.GetValue('')}
+  $first=Restart-Launch 'first';$reg=WT-Registration 1;$initial=Restart-Selected 'wt-primary-alpha' (Restart-Ids $repo).tab
+  $exit=Restart-NormalClose $first 'first';$null=WT-Registration 1
+  Restart-Emit 'wt-first.json' @{runtime=$first;registration=$reg;selected=$initial;exit=$exit;actualGit=(WT-Git)}
+  $second=Restart-Launch 'wt-beta';$reg=WT-Registration 2;$initial=Restart-Selected 'wt-primary-beta' (Restart-Ids (Join-Path $root 'FixtureBeta')).tab
+  if($first.pid -eq $second.pid -or $first.start -ceq $second.start -or $first.exeSha256 -cne $second.exeSha256){throw 'Distinct signed app launch identity not established'}
+  Restart-Emit 'wt-second.json' @{runtime=$second;registration=$reg;selected=$initial;actualGit=(WT-Git)}
+  WT-ExactAction 'Repositories' 'work-tab-repositories' 'alpha-repositories' $second
+  $null=Restart-Exact 'work-tab-repositories' @('ControlType.TabItem') $true
+  WT-ExactAction 'Manage all worktrees' '' 'alpha-manage' $second
+  WT-Open 'FixtureLinkedAlpha' 'alpha' $second $baseline
+  WT-ExactAction 'Worktrees' 'work-tab-all-worktrees' 'beta-all' $second
+  WT-Open 'FixtureLinkedBeta' 'beta' $second $baseline
+  $exit=Restart-NormalClose $second 'restored';$after=WT-Git;$regAfter=WT-Registration 2
+  if((Restart-GitKey $after) -cne (Restart-GitKey $baseline) -or (Restart-GitKey $regAfter) -cne (Restart-GitKey $reg) -or (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash.ToLowerInvariant() -cne $proof.asset.digest.Substring(7)){throw 'Actual linked journey changed fixture state'}
+  Restart-Emit 'wt-exit.json' @{runtime=$second;exit=$exit;actualGit=$after;registration=$regAfter;signedAssetUnchanged=$true;baselineAdmission=$false}
+}

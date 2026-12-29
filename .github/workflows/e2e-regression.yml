@@ -1,7 +1,7 @@
 # BRANCH-LOCAL ONLY. NEVER MERGE INTO master OR #351.
 # Existing default-registered manual dispatch, no production builds or reruns.
 name: NON-ADMISSION signed production package pilot
-run-name: NON-ADMISSION signed Windows actual index and commit (${{ inputs.profile }})
+run-name: NON-ADMISSION signed Windows actual linked worktree identity (${{ inputs.profile }})
 on:
   workflow_dispatch:
     inputs:
@@ -18,8 +18,8 @@ concurrency:
   cancel-in-progress: false
 jobs:
   signed-pilot-scope:
-    if: github.repository == 'flowforever/GitEverything' && github.repository_id == '1460836179' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/test/e2e-signed-windows-git-core' && inputs.profile == 'daily'
-    name: NON-ADMISSION exact signed Windows actual index and commit scope
+    if: github.repository == 'flowforever/GitEverything' && github.repository_id == '1460836179' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/test/e2e-signed-windows-worktree-core' && inputs.profile == 'daily'
+    name: NON-ADMISSION exact signed Windows actual linked worktree identity scope
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -31,13 +31,13 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
-      - name: Exact reviewed source and Windows actual index and commit non-build scope
-        run: python -B scripts/e2e-signed-windows-index-commit-scope.py
+      - name: Exact reviewed source and Windows actual linked worktree identity non-build scope
+        run: python -B scripts/e2e-signed-windows-worktree-scope.py
       - name: Pinned offline signature verifier only (scope gate)
         run: 'python -m pip install --no-cache-dir --only-binary=:all: cryptography==50.0.0'
       - name: Local offline receipt validation only
         run: |
-          python -B scripts/e2e-signed-windows-index-commit.test.py
+          python -B scripts/e2e-signed-windows-worktree.test.py
           python -B scripts/e2e-packaged-pilot-artifacts.test.py
           python -B scripts/e2e-packaged-external-native-proof.test.py
   signed-package-consumer:
@@ -48,7 +48,7 @@ jobs:
       max-parallel: 1
       matrix:
         include:
-          - {platform: windows, runner: windows-2025, cryptography: '50.0.0', scenario: core-index-commit}
+          - {platform: windows, runner: windows-2025, cryptography: '50.0.0', scenario: core-worktree-repo}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 35
     permissions:
@@ -66,8 +66,8 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
-      - name: Exact reviewed source and Windows actual index and commit non-build scope
-        run: python -B scripts/e2e-signed-windows-index-commit-scope.py
+      - name: Exact reviewed source and Windows actual linked worktree identity non-build scope
+        run: python -B scripts/e2e-signed-windows-worktree-scope.py
       - name: Prepare fresh isolated package and evidence paths (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
@@ -81,11 +81,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python -B scripts/e2e-packaged-pilot-artifacts.py download-prior ${{ matrix.platform }}
-      - name: Actual released Windows native index and commit on exact installed app
+      - name: Actual released Windows native linked worktree identity on exact installed app
         if: matrix.platform == 'windows' && runner.os == 'Windows'
         shell: pwsh
         env:
-          GE_SIGNED_NATIVE_UI: core-index-commit
+          GE_SIGNED_NATIVE_UI: core-worktree-repo
         run: scripts/e2e-packaged-windows-ui.ps1
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
