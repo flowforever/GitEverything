@@ -1,0 +1,38 @@
+{
+  "previous": "18fef51d99671d5247231e7b2e5d63db352dc565",
+  "previousTree": "064dd5561b6374b27a61f79c93055902f2507bbd",
+  "branch": "test/plugin-integrated-macos-xpc-link-only",
+  "profile": "refactor-baseline",
+  "platform": "macos-intel",
+  "rust": "1.98.0",
+  "executedRustTests": 0,
+  "appPackage": false,
+  "workerLaunch": false,
+  "signing": false,
+  "installation": false,
+  "productionAuthority": false,
+  "prior": {
+    "run": 52447310176,
+    "job": 162244830067,
+    "artifact": 18115491060,
+    "archiveBytes": 21055,
+    "archiveSha256": "c003684420d9a27d2fd60d469f54c5892ce7431811fd3815b141a160ac15ae68",
+    "actualHostTestsPassed": 7,
+    "actualRuntimeTestsPassed": 5,
+    "actualXpcRustFfiPassed": 1,
+    "priorLinkSucceeded": false
+  },
+  "pins": {
+    ".github/workflows/e2e-regression.yml": "1ded1acc176bbe95aa8164ee0cd66acebd7bdc89e9ce6fbc7fdcb2c0568b4f12",
+    "scripts/plugin-integrated-macos-xpc-link-only.py": "51716ffe032dc6abb0bff8dc5265cefe82c7f5ce7737b5e5aab3aac7b7d7c7c4",
+    "plugin-host/macos/WorkerService/service.c": "dd97181f332b437ad6cbb247b04236c05edf20aad98df1fa754c52c84d7474ad"
+  },
+  "retained": {
+    "scripts/plugin-integrated-hosted-run.py": "244adf4497b2299080824a172229823782209f5167e53b55a5cb6c940a9ac5a6",
+    "plugin-host/macos/build-check.sh": "5340dc71a4a1b68eaf2ae6549f0616e66e47caff614e23f75cb40d49142f5eb6",
+    "plugin-host/macos/WorkerService/Info.plist": "50dcc9d85627d8d636c72c2c12c8b31576f16534ca9ee0a4294434fc63e21863",
+    "plugin-host/macos/WorkerService/WorkerService.entitlements": "0e7ed425a3e2ca7323e3cf5ebf676d3d45bacb4ef7ea6616c533c66f942bd1a0",
+    "plugin-host/Cargo.toml": "248cc77e8b2fc5af20a0b1641720976ceb2e42fa8e7ce1ffce76e16cefa094fa",
+    "plugin-host/Cargo.lock": "886472b38c20f838acaadb669db6771c023e3a8f406770793677c63edf33081c"
+  }
+}

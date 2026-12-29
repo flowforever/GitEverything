@@ -1,6 +1,6 @@
 # Manual isolated candidate only. Never merge this workflow replacement into master.
-name: NON-ADMISSION integrated plugin native failed-lane recovery
-run-name: NON-ADMISSION integrated plugin failed native lanes (${{ inputs.profile }})
+name: NON-ADMISSION integrated plugin Mac XPC link-only recovery
+run-name: NON-ADMISSION integrated plugin Mac XPC link-only (${{ inputs.profile }})
 on:
   workflow_dispatch:
     inputs:
@@ -12,7 +12,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: integrated-plugin-native-recovery-${{ github.ref }}
+  group: integrated-plugin-mac-xpc-link-only-${{ github.ref }}
   cancel-in-progress: false
 jobs:
   scope:
@@ -33,91 +33,17 @@ jobs:
       - name: Exact source parent, workflow and no-package scope
         id: scope
         run: |
-          python -B scripts/plugin-integrated-hosted-scope.py scope > "$RUNNER_TEMP/plugin-integrated-scope.json"
-          python -B scripts/plugin-integrated-hosted-run.test.py
+          python -B scripts/plugin-integrated-macos-xpc-link-only.py scope > "$RUNNER_TEMP/plugin-integrated-scope.json"
+          python -B scripts/plugin-integrated-macos-xpc-link-only.py test
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: plugin-integrated-scope-${{ github.run_id }}-attempt-${{ github.run_attempt }}
           path: ${{ runner.temp }}/plugin-integrated-scope.json
           if-no-files-found: error
-  native:
+  mac-xpc-link:
     needs: [scope]
-    name: NON-ADMISSION integrated native Rust (${{ matrix.platform }})
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: ubuntu-24.04
-            platform: linux
-          - os: windows-2025
-            platform: windows
-          - os: macos-26-intel
-            platform: macos-intel
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 95
-    env:
-      GITDESKTOP_REFACTOR_PREVIEW: '1'
-      CARGO_PROFILE_DEV_DEBUG: '0'
-      CARGO_INCREMENTAL: '0'
-      EXPECTED_SHA: ${{ needs.scope.outputs.source_sha }}
-      EXPECTED_TREE: ${{ needs.scope.outputs.source_tree }}
-      PLATFORM: ${{ matrix.platform }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-          ref: ${{ needs.scope.outputs.source_sha }}
-      - uses: actions/setup-python@v6
-        with:
-          python-version: '3.12'
-      - name: Verify exact candidate source and Rust toolchain
-        shell: bash
-        run: |
-          set -euo pipefail
-          python -B scripts/plugin-integrated-hosted-scope.py consumer > "$RUNNER_TEMP/plugin-integrated-native-scope.json"
-          rustup toolchain install 1.98.0 --profile minimal
-          rustc +1.98.0 -vV > "$RUNNER_TEMP/plugin-integrated-native-rust.txt"
-      - uses: Swatinem/rust-cache@v2
-        env:
-          RUSTUP_TOOLCHAIN: '1.98.0'
-        with:
-          workspaces: './src-tauri -> target'
-          shared-key: plugin-integrated-native-libtest-v1
-          key: ${{ matrix.platform }}
-          cache-targets: true
-          cache-bin: false
-      - name: Linux native Rust link dependencies only
-        if: runner.os == 'Linux'
-        shell: bash
-        run: |
-          set -euo pipefail
-          sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 update
-          sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 install -y --no-install-recommends libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev build-essential libssl-dev file libgles2
-      - name: One Rust libtest compilation, actual full selected native contract roster
-        shell: bash
-        run: |
-          set -euo pipefail
-          test ! -e dist
-          mkdir dist
-          printf '<!doctype html><title>Integrated native Rust test only</title>\n' > dist/index.html
-          python -B scripts/plugin-integrated-hosted-run.py native "$PLATFORM" "$RUNNER_TEMP/plugin-integrated-native-proof"
-          python -B scripts/plugin-integrated-hosted-scope.py consumer > "$RUNNER_TEMP/plugin-integrated-native-scope-after.json"
-          cmp "$RUNNER_TEMP/plugin-integrated-native-scope.json" "$RUNNER_TEMP/plugin-integrated-native-scope-after.json"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: always()
-        with:
-          name: plugin-integrated-native-${{ matrix.platform }}-${{ github.run_id }}-attempt-${{ github.run_attempt }}
-          path: |
-            ${{ runner.temp }}/plugin-integrated-native-proof/
-            ${{ runner.temp }}/plugin-integrated-native-scope*.json
-            ${{ runner.temp }}/plugin-integrated-native-rust.txt
-          if-no-files-found: error
-          retention-days: 14
-  worker-synthetic:
-    needs: [scope]
-    name: NON-ADMISSION standalone synthetic Worker (${{ matrix.platform }})
+    name: NON-ADMISSION Mac exact XPC link only (${{ matrix.platform }})
     strategy:
       fail-fast: false
       matrix:
@@ -143,7 +69,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python -B scripts/plugin-integrated-hosted-scope.py consumer > "$RUNNER_TEMP/plugin-integrated-worker-scope.json"
+          python -B scripts/plugin-integrated-macos-xpc-link-only.py consumer > "$RUNNER_TEMP/plugin-integrated-worker-scope.json"
           rustup toolchain install 1.98.0 --profile minimal
           rustc +1.98.0 -vV > "$RUNNER_TEMP/plugin-integrated-worker-rust.txt"
       - uses: Swatinem/rust-cache@v2
@@ -152,15 +78,15 @@ jobs:
         with:
           workspaces: './plugin-host -> target'
           shared-key: plugin-integrated-standalone-worker-tests-v2
-          key: ${{ matrix.platform }}
+          key: macos-intel-xpc-link-release
           cache-targets: true
           cache-bin: false
-      - name: One standalone Worker test image; Linux actual ignored kernel or Mac exact XPC link, no installed Worker
+      - name: Recreate necessary release archive and compile/link C helper only; no tests or launch
         shell: bash
         run: |
           set -euo pipefail
-          python -B scripts/plugin-integrated-hosted-run.py worker "$PLATFORM" "$RUNNER_TEMP/plugin-integrated-worker-proof"
-          python -B scripts/plugin-integrated-hosted-scope.py consumer > "$RUNNER_TEMP/plugin-integrated-worker-scope-after.json"
+          python -B scripts/plugin-integrated-macos-xpc-link-only.py link "$RUNNER_TEMP/plugin-integrated-worker-proof"
+          python -B scripts/plugin-integrated-macos-xpc-link-only.py consumer > "$RUNNER_TEMP/plugin-integrated-worker-scope-after.json"
           cmp "$RUNNER_TEMP/plugin-integrated-worker-scope.json" "$RUNNER_TEMP/plugin-integrated-worker-scope-after.json"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
@@ -174,14 +100,15 @@ jobs:
           retention-days: 14
   aggregate:
     if: always()
-    needs: [scope, native, worker-synthetic]
+    needs: [scope, mac-xpc-link]
     runs-on: ubuntu-24.04
     steps:
       - name: Exact effective test jobs all completed
         env:
           GATE: ${{ needs.scope.result }}
-          NATIVE: ${{ needs.native.result }}
-          WORKER: ${{ needs.worker-synthetic.result }}
+          LINK: ${{ needs.mac-xpc-link.result }}
         run: |
-          test "$GATE" = success && test "$NATIVE" = success && test "$WORKER" = success
-          echo 'Previously failed native/Worker source lanes completed; original successful lanes were not rerun; no production packaging, installed Worker/provider grant or coverage admission.'
+          set -euo pipefail
+          test "$GATE" = success
+          test "$LINK" = success
+          echo 'Only prior failed Mac XPC link checked; previous actual Rust tests retained separately; no production packaging, installed Worker/provider grant or coverage admission.'
