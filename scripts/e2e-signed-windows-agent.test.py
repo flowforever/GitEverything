@@ -75,6 +75,25 @@ class Tests(unittest.TestCase):
     self.assertIn("closed private CODEX_HOME missing",cs)
     for category in ("foreign fixture temp/root canonical identity","foreign fixture root parent","foreign fixture root name","original roaming profile root unavailable","original roaming profile root disagrees with APPDATA","foreign fixture profile name or parent"):self.assertIn(category,cs)
     main=(p/"e2e-packaged-windows-ui.ps1").read_text();self.assertIn("Exact process absence not established",main);self.assertIn("Post-uninstall absence not established",main);self.assertIn("unsafe destructive cleanup withheld",main);self.assertIn("elseif($agentMode){$stages+=@('agent-tools','agent-agent-menu','agent-first-send','agent-resume-send','agent-child-0','agent-child-1')",main)
+ def test_composer_requires_actual_focus_writable_empty_owner_and_repo(self):
+    l={"pid":12,"window":99,"start":"exact-start","webviewDescendantIds":[12,13]}
+    b={"name":"Describe a task for the agent","role":"ControlType.Edit","pid":12,"window":99,"uiaPid":13,"enabled":True,"visible":True,"runtimeId":[1,2],"ownedPids":[12,13],"bounds":[10,10,20,20],"windowBounds":[0,0,100,100],"automationId":"composer"}
+    r={"control":{**b,"name":"FixtureRepo","role":"ControlType.TabItem","automationId":"exact-repo","runtimeId":[3,4]},"selected":True}
+    ident={"sameNativeControl":True,"sameRuntime":True,"sameRoute":True,"sameOwner":True,"sameBounds":True,"currentGeometry":True,"identityExact":True}
+    run={"pid":12,"window":99,"start":"exact-start","heldOriginal":True}
+    p={"runBefore":run,"runAfter":copy.deepcopy(run),"sameRun":True,"composer":ident,"repo":copy.deepcopy(ident),"originalOwner":True,"repoOriginalOwner":True,"nativeFocusCompare":True,"keyboardFocus":True,"writable":True,"empty":True}
+    inp={"before":b,"focusWitness":copy.deepcopy(b),"finalBeforeInput":copy.deepcopy(b),"after":copy.deepcopy(b),"focusProof":p,"repoScope":r,"repoAfterFocus":copy.deepcopy(r),"finalRepoBeforeInput":copy.deepcopy(r),"postRepo":copy.deepcopy(r),"finalControlProof":copy.deepcopy(ident),"finalRepoProof":copy.deepcopy(ident),"postIdentity":copy.deepcopy(ident),"postRepoIdentity":copy.deepcopy(ident),"finalFocus":True,"postFocus":True,"runFinal":copy.deepcopy(run),"focused":True,"once":True,"noFallback":True,"value":a.FIRST,"inputMethod":"focus-targeted-native-keyboard-readback"}
+    inp["focusWitness"]["ownedPids"].append(99)
+    a.composer_input(inp,l,"exact-repo",b["name"],a.FIRST)
+    for mutate in (lambda x:x["focusProof"].update(nativeFocusCompare=False),lambda x:x["focusProof"].update(keyboardFocus=False),lambda x:x["focusProof"].update(writable=False),lambda x:x["focusProof"].update(empty=False),lambda x:x["focusWitness"].update(runtimeId=[999]),lambda x:x["repoAfterFocus"].update(selected=False),lambda x:x["finalBeforeInput"].update(uiaPid=99),lambda x:x.update(finalFocus=False),lambda x:x.update(postFocus=False),lambda x:x["runFinal"].update(start="foreign"),lambda x:x["postRepo"]["control"].update(automationId="foreign"),lambda x:x["postIdentity"].update(sameNativeControl=False)):
+     bad=copy.deepcopy(inp);mutate(bad)
+     with self.assertRaises(ValueError):a.composer_input(bad,l,"exact-repo",b["name"],a.FIRST)
+    body=Path(__file__).with_name("e2e-signed-windows-agent.ps1").read_text().split("function Agent-Input",1)[1].split("function Agent-Wait",1)[0]
+    self.assertEqual(body.count("SendWait($value)"),1)
+    self.assertLess(body.index("Exact immediate composer focus/value not proven"),body.index("SendWait($value)"))
+    self.assertIn("HasKeyboardFocus",body)
+    self.assertIn("Current.IsReadOnly",body)
+    self.assertIn("composer-focus-diagnostic.json",body)
  def test_semantic_tools_comparator_only_agent_lane(self):
     p=Path(__file__).resolve().parent
     body=(p/"e2e-signed-windows-agent.ps1").read_text()

@@ -200,16 +200,56 @@ function Agent-Action([string]$label,[string[]]$roles,[string]$phase,[bool]$menu
 }
 function Agent-Input([string]$label,[string]$value,[string]$phase){
   if($value -cnotin @($firstPrompt,$nextPrompt)){throw 'Only exact synthetic prompt input'}
-  $repoScope=Agent-RepoScope
+  $runBefore=Agent-RunIdentity;$repoBefore=Agent-RepoObservation;$repoScope=$repoBefore.scope
   $a=Find-VisibleExact $label @('ControlType.Edit');$before=Agent-Control $a;$p=$null
-  if(!$a.TryGetCurrentPattern([Windows.Automation.ValuePattern]::Pattern,[ref]$p) -or ([Windows.Automation.ValuePattern]$p).Current.IsReadOnly -or ([Windows.Automation.ValuePattern]$p).Current.Value -cne ''){throw 'Exact writable empty native composer absent'}
-  $null=Verify-Window;$a.SetFocus()
-  $b=Find-VisibleExact $label @('ControlType.Edit');$focused=[Windows.Automation.AutomationElement]::FocusedElement
-  if(![Windows.Automation.Automation]::Compare($focused,$b) -or (Restart-GitKey (Agent-Control $b)) -cne (Restart-GitKey $before)){throw 'Exact composer focus changed'}
-  $null=Verify-Window;[Windows.Forms.SendKeys]::SendWait($value)
-  $c=Find-VisibleExact $label @('ControlType.Edit');$q=$null
-  if(![Windows.Automation.Automation]::Compare([Windows.Automation.AutomationElement]::FocusedElement,$c) -or !$c.TryGetCurrentPattern([Windows.Automation.ValuePattern]::Pattern,[ref]$q) -or ([Windows.Automation.ValuePattern]$q).Current.Value -cne $value){throw 'Native composer readback differs'}
-  Restart-Emit ('agent-'+$phase+'-input.json') @{before=$before;after=(Agent-Control $c);focused=$true;value=$value;once=$true;noFallback=$true;inputMethod='focus-targeted-native-keyboard-readback';repoScope=$repoScope}
+  if($before.uiaPid -notin $agentRun.webviewDescendantIds -or !$a.TryGetCurrentPattern([Windows.Automation.ValuePattern]::Pattern,[ref]$p) -or ([Windows.Automation.ValuePattern]$p).Current.IsReadOnly -or ([Windows.Automation.ValuePattern]$p).Current.Value -cne ''){throw 'Exact writable empty native composer absent'}
+  $null=Agent-RunIdentity;$a.SetFocus()
+  $observations=@();$focusProof=$null;$focusWitness=$null;$repoAfterFocus=$null;$focusElement=$null
+  try{
+    for($i=0;$i -lt 6;$i++){
+      if($i){Start-Sleep -Milliseconds 250}
+      $runAfter=Agent-RunIdentity
+      $b=Find-VisibleExact $label @('ControlType.Edit');$focusWitness=Agent-Control $b
+      $focused=[Windows.Automation.AutomationElement]::FocusedElement
+      $compareFocus=($null -ne $focused -and [Windows.Automation.Automation]::Compare($focused,$b))
+      $keyboardFocus=($compareFocus -and $b.Current.HasKeyboardFocus -and $focused.Current.HasKeyboardFocus)
+      $identity=Agent-CompareIdentity $before $focusWitness $a $b
+      $originalOwner=$focusWitness.uiaPid -in $agentRun.webviewDescendantIds -and $before.uiaPid -in $agentRun.webviewDescendantIds
+      $r=Agent-RepoObservation;$repoAfterFocus=$r.scope
+      $repoIdentity=Agent-CompareIdentity $repoScope.control $repoAfterFocus.control $repoBefore.element $r.element
+      $repoOriginalOwner=$repoScope.control.uiaPid -in $agentRun.webviewDescendantIds -and $repoAfterFocus.control.uiaPid -in $agentRun.webviewDescendantIds
+      $q=$null;$hasValue=$b.TryGetCurrentPattern([Windows.Automation.ValuePattern]::Pattern,[ref]$q)
+      $writable=$hasValue -and !([Windows.Automation.ValuePattern]$q).Current.IsReadOnly
+      $empty=$writable -and ([Windows.Automation.ValuePattern]$q).Current.Value -ceq ''
+      $sameRun=($runBefore.pid -eq $runAfter.pid -and $runBefore.start -ceq $runAfter.start -and $runBefore.window -eq $runAfter.window -and $runBefore.heldOriginal -and $runAfter.heldOriginal)
+      $focusProof=@{runBefore=$runBefore;runAfter=$runAfter;sameRun=$sameRun;composer=$identity;repo=$repoIdentity;originalOwner=$originalOwner;repoOriginalOwner=$repoOriginalOwner;nativeFocusCompare=$compareFocus;keyboardFocus=$keyboardFocus;writable=$writable;empty=$empty}
+      $observations+=@{index=$i;proof=$focusProof}
+      # A not-yet-focused exact same empty control may settle; any semantic
+      # identity/ownership/selection/value mismatch halts before typing.
+      if(!$sameRun -or !$identity.identityExact -or !$identity.sameBounds -or !$repoIdentity.identityExact -or !$originalOwner -or !$repoOriginalOwner -or !$writable -or !$empty){break}
+      if($compareFocus -and $keyboardFocus){$focusElement=$b;break}
+    }
+  }finally{Restart-Emit ('agent-'+$phase+'-composer-focus-diagnostic.json') @{onceSetFocus=$true;observations=$observations;baselineAdmission=$false;noTypedInput=$true}}
+  if($null -eq $focusElement -or !$focusProof.nativeFocusCompare -or !$focusProof.keyboardFocus){throw 'Exact composer focus not proven; no typed input'}
+  # Final immediate check on the held exact native control and selected repo.
+  $null=Agent-RunIdentity
+  $currentFocus=[Windows.Automation.AutomationElement]::FocusedElement;$q=$null
+  $ready=($null -ne $currentFocus -and [Windows.Automation.Automation]::Compare($currentFocus,$focusElement) -and $currentFocus.Current.HasKeyboardFocus -and $focusElement.Current.HasKeyboardFocus -and $focusElement.TryGetCurrentPattern([Windows.Automation.ValuePattern]::Pattern,[ref]$q) -and !([Windows.Automation.ValuePattern]$q).Current.IsReadOnly -and ([Windows.Automation.ValuePattern]$q).Current.Value -ceq '')
+  if(!$ready){throw 'Exact composer final focus/value changed; no typed input'}
+  $finalRepo=Agent-RepoObservation;$finalRepoProof=Agent-CompareIdentity $repoScope.control $finalRepo.scope.control $repoBefore.element $finalRepo.element
+  $finalControl=Agent-Control $focusElement;$finalControlProof=Agent-CompareIdentity $before $finalControl $a $focusElement
+  if(!$finalRepoProof.identityExact -or $finalRepo.scope.control.uiaPid -notin $agentRun.webviewDescendantIds -or !$finalControlProof.identityExact -or !$finalControlProof.sameBounds -or $finalControl.uiaPid -notin $agentRun.webviewDescendantIds){throw 'Exact final composer/selected repo identity changed; no typed input'}
+  $null=Agent-RunIdentity;$lastFocus=[Windows.Automation.AutomationElement]::FocusedElement;$q=$null
+  $ready=($null -ne $lastFocus -and [Windows.Automation.Automation]::Compare($lastFocus,$focusElement) -and $lastFocus.Current.HasKeyboardFocus -and $focusElement.Current.HasKeyboardFocus -and $focusElement.TryGetCurrentPattern([Windows.Automation.ValuePattern]::Pattern,[ref]$q) -and !([Windows.Automation.ValuePattern]$q).Current.IsReadOnly -and ([Windows.Automation.ValuePattern]$q).Current.Value -ceq '')
+  if(!$ready){throw 'Exact immediate composer focus/value not proven; no typed input'}
+  [Windows.Forms.SendKeys]::SendWait($value)
+  $c=Find-VisibleExact $label @('ControlType.Edit');$q=$null;$focusNow=[Windows.Automation.AutomationElement]::FocusedElement;$after=Agent-Control $c
+  $postIdentity=Agent-CompareIdentity $before $after $a $c
+  $postRepo=Agent-RepoObservation;$postRepoIdentity=Agent-CompareIdentity $repoScope.control $postRepo.scope.control $repoBefore.element $postRepo.element
+  $postFocus=($null -ne $focusNow -and [Windows.Automation.Automation]::Compare($focusNow,$c) -and $focusNow.Current.HasKeyboardFocus -and $c.Current.HasKeyboardFocus)
+  if(!$postFocus -or !$postIdentity.identityExact -or !$postIdentity.sameBounds -or $after.uiaPid -notin $agentRun.webviewDescendantIds -or !$postRepoIdentity.identityExact -or $postRepo.scope.control.uiaPid -notin $agentRun.webviewDescendantIds -or !$c.TryGetCurrentPattern([Windows.Automation.ValuePattern]::Pattern,[ref]$q) -or ([Windows.Automation.ValuePattern]$q).Current.IsReadOnly -or ([Windows.Automation.ValuePattern]$q).Current.Value -cne $value){throw 'Native composer readback or exact ownership differs'}
+  $runFinal=Agent-RunIdentity
+  Restart-Emit ('agent-'+$phase+'-input.json') @{before=$before;after=$after;focusWitness=$focusWitness;focusProof=$focusProof;repoAfterFocus=$repoAfterFocus;finalBeforeInput=$finalControl;finalRepoBeforeInput=$finalRepo.scope;finalControlProof=$finalControlProof;finalRepoProof=$finalRepoProof;finalFocus=$ready;postIdentity=$postIdentity;postRepo=$postRepo.scope;postRepoIdentity=$postRepoIdentity;postFocus=$postFocus;runFinal=$runFinal;focused=$true;value=$value;once=$true;noFallback=$true;inputMethod='focus-targeted-native-keyboard-readback';repoScope=$repoScope}
 }
 function Agent-Wait([scriptblock]$fn,[string]$what,[int]$seconds=40){
   $deadline=(Get-Date).AddSeconds($seconds);do{try{$v=& $fn;if($v){return $v}}catch [IO.IOException]{};Start-Sleep -Milliseconds 200}while((Get-Date)-lt$deadline);throw ('Exact Agent timeout: '+$what)

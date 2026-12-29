@@ -88,6 +88,16 @@ def action(a,name,launch,role,tab,menu=False):
         need(b==a["after"] and a.get("repoAfter") is None and a.get("identityProof") is None,"unexpected invoke comparison or changed target")
     if menu:control(a["menuAncestor"],"Repository tools","ControlType.Menu",launch,False)
     else:need(a["menuAncestor"] is None,"unexpected menu owner witness")
+def composer_input(inp,launch,tab,label,value):
+    need(inp["focused"] is inp["once"] is inp["noFallback"] is inp["finalFocus"] is inp["postFocus"] is True and inp["value"]==value and inp["inputMethod"]=="focus-targeted-native-keyboard-readback","actual exact composer input not proved")
+    b=inp["before"];p=inp["focusProof"];need(type(p) is dict and set(p)=={"runBefore","runAfter","sameRun","composer","repo","originalOwner","repoOriginalOwner","nativeFocusCompare","keyboardFocus","writable","empty"} and all(p[k] is True for k in ("sameRun","originalOwner","repoOriginalOwner","nativeFocusCompare","keyboardFocus","writable","empty")),"actual native focus/writable empty proof absent")
+    run={"pid":launch["pid"],"start":launch["start"],"window":launch["window"],"heldOriginal":True}
+    need(p["runBefore"]==p["runAfter"]==inp["runFinal"]==run and all(type(x["pid"]) is int and type(x["window"]) is int and x["heldOriginal"] is True for x in (p["runBefore"],p["runAfter"],inp["runFinal"])),"exact held composer run changed")
+    for c in (b,inp["focusWitness"],inp["finalBeforeInput"],inp["after"]):control(c,label,"ControlType.Edit",launch)
+    for r in (inp["repoScope"],inp["repoAfterFocus"],inp["finalRepoBeforeInput"],inp["postRepo"]):selected_scope(r,launch,tab)
+    compared_identity(b,inp["focusWitness"],p["composer"],launch,True);compared_identity(inp["repoScope"]["control"],inp["repoAfterFocus"]["control"],p["repo"],launch)
+    compared_identity(b,inp["finalBeforeInput"],inp["finalControlProof"],launch,True);compared_identity(inp["repoScope"]["control"],inp["finalRepoBeforeInput"]["control"],inp["finalRepoProof"],launch)
+    compared_identity(b,inp["after"],inp["postIdentity"],launch,True);compared_identity(inp["repoScope"]["control"],inp["postRepo"]["control"],inp["postRepoIdentity"],launch)
 def validate(d):
     r=lambda n:read(d/("agent-"+n+".json"))
     seed=r("seed");launch=r("launch");final=r("final");cleanup=r("cleanup")
@@ -103,10 +113,7 @@ def validate(d):
     package=read(d/"native-ui-package-proof.json");need(package["platform"]=="windows" and package["version"]=="0.15.111" and package["asset"]["digest"]=="sha256:"+launch["sourceAssetSha256"] and package["producer"]["artifactId"]==17971993640 and package["producer"]["jobId"]==161099105479 and package["producer"]["conclusion"]=="success","actual signed artifact binding absent")
     gis=[];procs=[];trs=[]
     for seq,phase in enumerate(("first","resume")):
-        inp=r(phase+"-input");need(inp["focused"] is inp["once"] is inp["noFallback"] is True and inp["value"]==[FIRST,NEXT][seq] and inp["before"]["name"]==inp["after"]["name"]==["Describe a task for the agent","Reply to the agent"][seq] and inp["before"]["role"]==inp["after"]["role"]=="ControlType.Edit" and inp["before"]["runtimeId"]==inp["after"]["runtimeId"],"wrong exact composer")
-        need(inp["inputMethod"]=="focus-targeted-native-keyboard-readback","wrong native input method")
-        for x in (inp["before"],inp["after"]):control(x,["Describe a task for the agent","Reply to the agent"][seq],"ControlType.Edit",launch)
-        selected_scope(inp["repoScope"],launch,tab);action(r(phase+"-send-action"),"Send",launch,"ControlType.Button",tab)
+        inp=r(phase+"-input");composer_input(inp,launch,tab,["Describe a task for the agent","Reply to the agent"][seq],[FIRST,NEXT][seq]);action(r(phase+"-send-action"),"Send",launch,"ControlType.Button",tab)
         e=r(phase+"-exec");process(e["journal"],e["actualProcess"],launch,seed,seq);gis.append(e["linkedGit"]);procs.append(e["journal"])
         control(e["stopControl"],"Stop","ControlType.Button",launch)
         t=r(phase+"-terminal");need(t["localResult"]=={"thread":THREAD,"result":RESULTS[seq]} and t["exactChildExited"] is True and t["nativeResponse"]["name"]==RESULTS[seq] and t["nativeResponse"]["role"]=="ControlType.Text","actual native terminal response missing")

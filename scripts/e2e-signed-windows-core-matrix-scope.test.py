@@ -24,6 +24,8 @@ class Tests(unittest.TestCase):
         self.assertEqual(m.V4_GROUP,"2559cdeffdd794dfb0de5bacf937e28f67a40d48")
         self.assertEqual(len(m.DIAGNOSTIC_RECOVERY),7)
         self.assertEqual(len(m.AGENT_RECOVERY),10)
+        self.assertEqual(len(m.COMPOSER_RECOVERY),5)
+        self.assertEqual(m.AGENT_PARENT,"c29a682e6cd109860337415773490ee91fe93309")
         self.assertEqual(m.SCENARIOS,("core-agent-session",))
         for bad in (m.RECOVERY[:-1],m.RECOVERY+[m.RECOVERY[0]],m.RECOVERY+["src/product.ts"]):
             with self.assertRaises(ValueError):m.validate_recovery(bad)
