@@ -151,6 +151,19 @@ class Test(unittest.TestCase):
             with self.assertRaises(ValueError):m.validate_launch(ROOT,win,{"before":a,"after":b},ps)
         with self.assertRaises(ValueError):m.validate_launch(ROOT,{**win,"exeSha256":"0"*64},proof,ps)
         with self.assertRaises(ValueError):m.validate_launch(ROOT,win,proof,[{**ps[0],"pgid":124}])
+    def test_readonly_header_census_is_classified_only(self):
+        _,_,ev,_,_,_=native()
+        event=next(x for x in ev if x["semanticTarget"].startswith("branch-header:"))
+        raw=copy.deepcopy(event["node"]);peer=copy.deepcopy(event["selectorWitness"]["headerOwner"])
+        raw["role"]="combo box";raw["name"]="main";raw["text"]="PRIVATE-unknown-text"
+        q=m.header_census([peer,raw],m.OWNER,"main",(0,0,300,120))
+        self.assertTrue(q["diagnosticOnly"]);self.assertFalse(q["caseAdmitted"]);self.assertFalse(q["branchInputIssued"])
+        self.assertEqual(q["candidateCount"],1);self.assertEqual(q["candidates"][0]["role"],"combo box")
+        self.assertEqual(q["candidates"][0]["nameClass"],"expected-branch-exact")
+        self.assertEqual(q["candidates"][0]["textClass"],"other")
+        self.assertNotIn("PRIVATE-unknown-text",json.dumps(q));self.assertNotIn(raw["executable"],json.dumps(q))
+        with self.assertRaises(ValueError):m.header_census([raw],m.OWNER,"main",(0,0,300,120))
+        with self.assertRaises(ValueError):m.header_census([peer,peer,raw],m.OWNER,"main",(0,0,300,120))
     def test_complete_native_receipts_and_tamper(self):
         p,r,ev,win,ps,raw=native();m.validate_events(ROOT,p,ev,r,win,ps,DATE,lambda _:raw)
         def at(prefix):return next(i for i,e in enumerate(ev) if e["semanticTarget"].startswith(prefix))

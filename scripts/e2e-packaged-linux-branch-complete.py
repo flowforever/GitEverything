@@ -181,6 +181,34 @@ def tab_pair(history,changes,owner,selected):
         return raw_visible(n) and n["role"]=="page tab" and n["attrs"].get("tag")=="button" and n["attrs"].get("toolkit")=="WebKitGTK" and n["attrs"].get("computed-role")==n["attrs"].get("xml-roles")=="tab" and all(n["states"].get(k) is True for k in ("ENABLED","SENSITIVE"))
     return tab(history) and tab(changes) and history["name"]=="View history" and changes["name"]=="Changes" and history["states"].get("SELECTED") is selected and changes["states"].get("SELECTED") is not selected and changes["states"].get("SELECTED") is (not selected) and history["ancestry"]==changes["ancestry"] and raw_ancestry(history,"document web","gitdesktop") and raw_ancestry(history,"scroll pane",owner) and raw_ancestry(history,"page tab list","") and same_process(history,changes) and same_row(changes,history,200)
 def raw_node(n):return json.loads(json.dumps(asdict(n)))
+def header_census(nodes,owner,label,region):
+    # Diagnostic only: never returns a target to any input API. Known synthetic
+    # label classes only; no arbitrary AX names, text, paths or process IDs.
+    def classify(v):
+        value=normalize(v) if isinstance(v,str) else ""
+        if not value:return "empty"
+        if value==label:return "expected-branch-exact"
+        if value=="Worktrees for "+owner:return "expected-owner-exact"
+        if label in value.split():return "contains-expected-branch-token"
+        if value==owner:return "expected-repo-exact"
+        return "other"
+    def known(v,allowed):return v if v in allowed else "other" if v else "absent"
+    roles={"application","frame","filler","scroll pane","document web","section","panel","group","grouping","landmark","header","button","push button","toggle button","combo box","label","static","text","paragraph","page tab","page tab list","entry","link","unknown","menu","menu item"}
+    tags={"button","span","div","header","main","section","svg","input","a","p","label"}
+    computed={"button","combobox","text","generic","group","none","presentation","tab","link","textbox","main","region"}
+    visible=[n for n in nodes if raw_visible(n)]
+    peers=[n for n in visible if raw_worktree_peer(n) and n["name"]=="Worktrees for "+owner and raw_ancestry(n,"document web","gitdesktop")]
+    need(len(peers)==1,"diagnostic exact owner peer unavailable or ambiguous")
+    peer=peers[0];px,py,pw,ph=peer["rect"]
+    def vicinity(n):
+        x,y,w,h=n["rect"]
+        return x<x+w and y<y+h and (region[0]<=x and region[1]<=y and x+w<=region[2] and y+h<=region[3] or abs(2*y+h-(2*py+ph))<=48 and -24<=x-(px+pw)<=240 and w<=360 and h<=120)
+    def row(n):
+        attrs=n["attrs"]
+        return {"role":known(n["role"],roles),"nameClass":classify(n["name"]),"textClass":classify(n["text"]),"rect":n["rect"],"tag":known(attrs.get("tag"),tags),"computedRole":known(attrs.get("computed-role"),computed),"xmlRoles":known(attrs.get("xml-roles"),computed),"toolkit":known(attrs.get("toolkit"),{"WebKitGTK"}),"states":{k:n["states"].get(k) for k in ("VISIBLE","SHOWING","DEFUNCT","ENABLED","SENSITIVE","EDITABLE","FOCUSABLE")},"sameProcessAsOwner":same_process(n,peer),"ownerToolbar":common_toolbar(n,peer),"rightAdjacent":same_row(peer,n),"ancestors":[[known(role,roles),classify(name)] for role,name in n["ancestry"]]}
+    candidates=[n for n in visible if vicinity(n) and (n["role"] in roles or classify(n["name"])!="other") and n is not peer]
+    need(len(candidates)<=192,"bounded header diagnostic census exceeded")
+    return {"diagnosticOnly":True,"caseAdmitted":False,"branchInputIssued":False,"owner":row(peer),"candidateCount":len(candidates),"candidates":[row(n) for n in candidates]}
 class BranchUI:
     def __init__(self,c,g,ui,root,e):self.c=c;self.g=g;self.ui=ui;self.root=root;self.e=e;self.diag={};self.date=years()
     def scans(self,needles=(),roles=None):
@@ -357,52 +385,22 @@ def observe():
     fixture=load("branch_package","/diff-fixture.py");package=fixture.check_package_proof(root,e)
     d=dmod.ExternalUIDriver.from_env();ui=c.CoreAX(d,adapter,root=root,profile=profile);bui=BranchUI(c,g,ui,root,e)
     win=read(e/"actual-window-identity.json");before_launch=live_launch(root,d,win)
-    original=pair(g,root);proof=preflight(g,root,original);rows=[]
-    def mark(step,expected):
-        current=pair(g,root);need(current==expected,"independent live Git state differs at "+step)
-        shot=d.screenshot("git-branch-"+step)
-        rows.append({"step":step,"git":current,"eventCount":len(ui.events),"screenshot":shot.name,"screenshotSha256":digest(shot.read_bytes())})
-        with (e/"branch-journal.jsonl").open("a") as out:out.write(json.dumps(rows[-1])+"\n")
-    by={**original,OWNER:{**original[OWNER],"branch":SAME}}
-    parent=proof["betaParent"];idx,tree=index_for(proof["betaParentBytes"])
-    detached={**original,CLEAN:{**original[CLEAN],"head":parent,"tree":tree,"branch":"","index":idx,"file":proof["betaParentBytes"]}}
-    def go(owner,old,new):bui.choose(owner,old,new);bui.prompt(old,new)
+    original=pair(g,root);preflight(g,root,original)
     try:
-        g.open_repo(ui,OWNER);bui.header(OWNER,"main");mark("initial",original)
-        go(OWNER,"main",SAME);mark("dirty-cancel-prompt",original)
-        bui.dialog_button(DIALOG,"Cancel");bui.header(OWNER,"main");mark("dirty-cancel",original)
-        go(OWNER,"main",SAME);mark("bring-prompt",original)
-        bui.dialog_button(DIALOG,"Bring changes");g.wait_for(lambda:g.branch(repo)==SAME,"same-head branch");bui.header(OWNER,SAME);mark("bring",by)
-        go(OWNER,SAME,"main");mark("return-prompt",by)
-        bui.dialog_button(DIALOG,"Bring changes");g.wait_for(lambda:g.branch(repo)=="main","return main");bui.header(OWNER,"main");mark("return",original)
-        go(OWNER,"main",OVERLAP);mark("overlap-prompt",original)
-        bui.dialog_button(DIALOG,"Bring changes");bui.refusal();mark("overlap-refusal",original)
-        bui.dialog_button(DIALOG,"Cancel");bui.header(OWNER,"main");mark("overlap-cancel",original)
-        go(OWNER,"main",SAME);mark("stash-prompt",original)
-        bui.reapply();mark("stash-reapply-selected",original)
-        bui.dialog_button(DIALOG,"Stash and switch")
-        g.wait_for(lambda:g.branch(repo)==SAME and g.status(repo)=="M "+FILE and not g.stash(repo),"explicit stash switch and reapply exact dirty content")
-        bui.header(OWNER,SAME);mark("stash-reapply",by)
-        go(OWNER,SAME,"main");mark("stash-return-prompt",by)
-        bui.dialog_button(DIALOG,"Bring changes");g.wait_for(lambda:g.branch(repo)=="main","return main after explicit stash switch")
-        bui.header(OWNER,"main");mark("stash-return",original)
-        g.open_repo(ui,CLEAN);bui.history(CLEAN)
-        title=bui.detach_prompt(CLEAN,parent);mark("detached-cancel-prompt",original)
-        bui.dialog_button(title,"Cancel");bui.header(CLEAN,"main");mark("detached-cancel",original)
-        title=bui.detach_prompt(CLEAN,parent);mark("detached-confirm-prompt",original)
-        bui.dialog_button(title,"Check out commit")
-        beta=root/CLEAN;g.wait_for(lambda:g.head(beta)==parent and g.branch(beta)=="","exact detached parent");bui.header(CLEAN,"detached @ "+parent[:7]);mark("detached",detached)
-        bui.choose(CLEAN,"detached @ "+parent[:7],"main");g.wait_for(lambda:g.branch(beta)=="main" and g.head(beta)==original[CLEAN]["head"],"return exact main")
-        bui.header(CLEAN,"main");mark("return-main",original)
-        validate_states(str(root),proof,rows)
-        after_launch=live_launch(root,d,win);need(before_launch==after_launch,"actual signed launcher identity changed")
-        emit(e/"branch-native-launch.json",{"before":before_launch,"after":after_launch})
-        ui.record(CASE,"actual signed complete dirty branch protection and historical detached checkout",{"partialCase":True,"wholeAcceptanceCandidate":True,"ownerRoot":str(root),"exactSteps":list(STEPS)})
-        emit(e/"signed-branch-complete-candidate.json",{"case":CASE,"platform":"linux","root":str(root),"proof":proof,"package":package,"caseAdmitted":False,"wholeAcceptanceCandidate":True,"relativeDate":bui.date})
+        g.open_repo(ui,OWNER);ui._active_repo()
+        d.verify()
+        observed=c.merge_observed_nodes(ui.ax.scan(None,None),ui.ax.scan(set(),text_needles=("main",),text_only=True))
+        census=header_census([raw_node(n) for n in observed],OWNER,"main",ui.navigation_region())
+        d.verify();need(pair(g,root)==original,"diagnostic changed independent Git state")
+        after_launch=live_launch(root,d,win);need(after_launch==before_launch,"diagnostic signed launch identity changed")
+        shot=d.screenshot("branch-readonly-census")
+        census.update({"gitUnchanged":True,"gitStateSha256":digest(json.dumps(original,sort_keys=True,separators=(",",":")).encode()),"launchUnchanged":True,"signedLaunchSha256":digest(json.dumps(before_launch,sort_keys=True,separators=(",",":")).encode()),"screenshot":shot.name,"screenshotSha256":digest(shot.read_bytes()),"setupObservationCount":len(ui.events)})
+        emit(e/"branch-header-readonly-census.json",census)
     finally:
         emit(e/"branch-native-raw.json",ui.events);emit(e/"branch-native-diagnostics.json",bui.diag)
-    emit(e/"branch-native-process-roster.json",process_roster(ui.events,read(e/"actual-window-identity.json")))
-    validate_evidence(e)
+    # An intentionally non-admitting diagnostic: no branch action, no
+    # external-check report, no full case replay or synthetic passing result.
+    raise ValueError("diagnostic-only signed branch header census complete; no branch input issued")
 
 def witness_nodes(e):
     witness=e.get("selectorWitness",{});return [witness[k] for k in ("field","dialog","headerOwner","historyPeer") if k in witness]+witness.get("leaves",[])
