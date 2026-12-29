@@ -38,7 +38,7 @@ class ScopeTests(unittest.TestCase):
     def test_source_guard_rejects_extra_parent_and_changes(self):
         actual=s.parents
         with patch.object(s,'parents',side_effect=lambda rev:[s.BASE,s.BASE] if rev=='x' else ([s.BASE,s.BASE] if rev==s.git('rev-parse','HEAD') else actual(rev))):
-            with self.assertRaisesRegex(RuntimeError,'sole inert parent'):s.verify_source()
+            with self.assertRaisesRegex(RuntimeError,'sole exact reviewed activation parent'):s.verify_source()
         actual_changes=s.changes
         with patch.object(s,'changes',side_effect=lambda a,b:actual_changes(a,b)|{'M\tpackage.json'}):
             with self.assertRaisesRegex(RuntimeError,'source cohort'):s.verify_source()
@@ -53,13 +53,13 @@ class ScopeTests(unittest.TestCase):
                 line=[x for x in v.splitlines() if x.startswith('    if: ')][0];self.assertIn(s.BASE_CONDITION,line);self.assertEqual(new_jobs[k],v.replace(line,line+s.EXCLUSION,1))
             else:self.assertEqual(new_jobs[k],v)
         job=new_jobs[s.JOB];self.assertIn("github.event_name == 'workflow_dispatch'",job);self.assertIn("github.ref == '"+s.REF+"'",job);self.assertIn("inputs.profile == 'refactor-baseline'",job)
-        self.assertIn('runs-on: ubuntu-24.04',job);self.assertIn('fetch-depth: 3',job);self.assertIn('persist-credentials: false',job);self.assertIn('/usr/bin/python3 -I -B test/e2e/hosted-opencode/scope.py',job);self.assertIn('/usr/bin/bash --noprofile --norc test/e2e/hosted-opencode/run-hosted.sh',job)
-        self.assertEqual(job.count('uses:'),2);self.assertNotIn('secrets.',job);self.assertNotIn('cargo ',job);self.assertNotIn('pnpm ',job);self.assertNotIn('apt-get',job);self.assertNotIn('tauri',job);self.assertNotIn('needs:',job);self.assertNotIn('if: always()',job)
+        self.assertIn('runs-on: ubuntu-24.04',job);self.assertIn('fetch-depth: 4',job);self.assertIn('persist-credentials: false',job);self.assertIn('/usr/bin/python3 -I -B test/e2e/hosted-opencode/scope.py',job);self.assertIn('/usr/bin/bash --noprofile --norc test/e2e/hosted-opencode/run-hosted.sh',job)
+        self.assertEqual(job.count('uses:'),2);self.assertNotIn('secrets.',job);self.assertNotIn('cargo ',job);self.assertNotIn('pnpm ',job);self.assertNotIn('apt-get',job);self.assertNotIn('tauri',job);self.assertNotIn('needs:',job);self.assertEqual(job.count('if: always()'),1);self.assertIn("if: always() && steps.bubblewrap.outcome == 'success'",job);self.assertLess(job.index('scope.py --pre-install'),job.index('bubblewrap.py --install'));self.assertLess(job.index('bubblewrap.py --install'),job.index('run-hosted.sh'))
     def test_exact_outer_bash_startup_environment_and_actual_bash_env_negative(self):
         job=job_parts(s.git_raw('show','HEAD:'+s.WORKFLOW))[1][s.JOB]
         blocks=re.split(r'^      - ',job,flags=re.M)[1:]
         shells=[block for block in blocks if '        shell: ' in block]
-        self.assertEqual(len(shells),3)
+        self.assertEqual(len(shells),4)
         required={'BASH_ENV':'/dev/null','ENV':'/dev/null','LD_PRELOAD':'','LD_LIBRARY_PATH':'','LD_AUDIT':''}
         expected_template='/usr/bin/bash --noprofile --norc -p -e -o pipefail {0}'
         with tempfile.TemporaryDirectory(prefix='ge-opencode-startup-') as temp:
@@ -101,7 +101,7 @@ class ScopeTests(unittest.TestCase):
         for flag in ('--net','--unshare-pid','--unshare-ipc','--disable-userns','--assert-userns-disabled','--cap-drop ALL','--no-new-privs','--remount-ro /proc','--remount-ro /','--clearenv'):
             self.assertIn(flag,code)
         self.assertEqual(s.h(code.encode()),s.ACTIVATED_BOOTSTRAP_SHA)
-        self.assertEqual(s.h(s.git_raw('show','HEAD^:'+s.REL+'run-hosted.sh')),s.PINS['run-hosted.sh'])
+        self.assertEqual(s.h(s.git_raw('show',s.ACTUAL_INERT+':'+s.REL+'run-hosted.sh')),s.PINS['run-hosted.sh'])
         self.assertIn('/usr/bin/env -i PATH=/usr/bin:/bin',job_parts(s.git_raw('show','HEAD:'+s.WORKFLOW))[1][s.JOB])
 
     def test_actual_malicious_caller_path_cannot_skip_gate(self):
