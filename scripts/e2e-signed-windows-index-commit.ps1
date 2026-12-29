@@ -74,13 +74,83 @@ function Index-Invoke([string]$label,[string]$phase,[bool]$commitScope,$runtime,
   ([Windows.Automation.InvokePattern]$p).Invoke()
   Restart-Emit ('index-'+$phase+'-action.json') @{control=$id;operation='InvokePattern';once=$true;noFallback=$true}
 }
-function Index-FillTitle($runtime,$tabId){
+# Actual #274 reached this exact owned Commit disclosure with native
+# ExpandCollapsePattern == Collapsed, but InvokePattern was unavailable.
+# Keep the native form identity stable; no alternative click or pattern.
+function Index-CommitForm($element){
+  $owners=Own-ProcessIds;$top=[Windows.Automation.AutomationElement]::FromHandle($app.MainWindowHandle)
+  $walker=[Windows.Automation.TreeWalker]::RawViewWalker;$parent=$element;$found=@()
+  for($depth=0;$depth -lt 60;$depth++){
+    $parent=$walker.GetParent($parent)
+    if ($null -eq $parent){throw 'Detached native Commit form'}
+    if ([Windows.Automation.Automation]::Compare($parent,$top)){break}
+    $c=$parent.Current
+    if ($c.ProcessId -notin $owners){throw 'Foreign native Commit form ancestor'}
+    if ($c.Name -ceq 'Commit form'){
+      $rid=@($parent.GetRuntimeId())
+      if (!$rid.Count){throw 'Native Commit form runtime ID missing'}
+      $found+=@{name='Commit form';uiaPid=$c.ProcessId;runtimeId=$rid;role=$c.ControlType.ProgrammaticName}
+    }
+  }
+  if ($depth -ge 60 -or $found.Count -ne 1){throw 'Exact native Commit form missing or ambiguous'}
+  return $found[0]
+}
+function Index-SameElement($first,$second){
+  foreach($key in @('pid','window','uiaPid','name','role','runtimeId','enabled')){
+    if ((Restart-GitKey $first[$key]) -cne (Restart-GitKey $second[$key])){return $false}
+  }
+  return $true
+}
+function Index-DisclosureState($element){
+  $pattern=$null
+  if (!$element.TryGetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern,[ref]$pattern)){throw 'Exact native ExpandCollapsePattern unavailable'}
+  return ([Windows.Automation.ExpandCollapsePattern]$pattern)
+}
+function Index-ExpandCommit($runtime,$tabId){
+  Restart-OnlyPrimary $runtime 'index-disclose-commit-owner'
+  $null=Restart-Exact $tabId @('ControlType.TabItem') $true
+  $e=Index-Locate 'Commit' 'ControlType.Button' $true;$id=Index-Identity $e;$form=Index-CommitForm $e
+  $first=Index-DisclosureState $e
+  if ($first.Current.ExpandCollapseState -ne [Windows.Automation.ExpandCollapseState]::Collapsed){throw 'Exact Commit form is not collapsed'}
+  $again=Index-Locate 'Commit' 'ControlType.Button' $true;$id2=Index-Identity $again
+  if ((Restart-GitKey $id) -cne (Restart-GitKey $id2) -or (Restart-GitKey $form) -cne (Restart-GitKey (Index-CommitForm $again))){throw 'Exact native Commit disclosure changed'}
+  $pattern=Index-DisclosureState $again
+  if ($pattern.Current.ExpandCollapseState -ne [Windows.Automation.ExpandCollapseState]::Collapsed){throw 'Exact native Commit disclosure state changed'}
+  Restart-Emit 'index-disclose-commit-locator.json' $id
+  $null=Verify-Window
+  $pattern.Expand()
+  # Observe just this one action. Exact element may grow/change geometry;
+  # identity and form stay fixed and post bounds are independently validated.
+  $deadline=(Get-Date).AddSeconds(25);$afterId=$null
+  do{
+    $after=Index-Locate 'Commit' 'ControlType.Button' $true;$afterId=Index-Identity $after
+    $afterForm=Index-CommitForm $after
+    if (!(Index-SameElement $id $afterId) -or (Restart-GitKey $form) -cne (Restart-GitKey $afterForm)){throw 'Exact expanded native Commit disclosure changed identity'}
+    $state=(Index-DisclosureState $after).Current.ExpandCollapseState
+    if ($state -eq [Windows.Automation.ExpandCollapseState]::Expanded){break}
+    if ($state -ne [Windows.Automation.ExpandCollapseState]::Collapsed){throw 'Unexpected native Commit disclosure state'}
+    Start-Sleep -Milliseconds 200
+  }while((Get-Date)-lt$deadline)
+  if ($state -ne [Windows.Automation.ExpandCollapseState]::Expanded){throw 'Exact native Commit disclosure did not expand'}
+  $title=Index-Locate 'Commit title' 'ControlType.Edit' $true;$titleId=Index-Identity $title
+  $titleForm=Index-CommitForm $title
+  if ((Restart-GitKey $form) -cne (Restart-GitKey $titleForm)){throw 'Expanded title belongs to another native Commit form'}
+  Restart-OnlyPrimary $runtime 'index-disclose-commit-expanded-owner'
+  $null=Restart-Exact $tabId @('ControlType.TabItem') $true
+  $post=Index-Oracle restaged
+  if ((Restart-GitKey $post) -cne (Restart-GitKey (Get-Content -Raw (Join-Path $out 'index-restaged.json')|ConvertFrom-Json -AsHashtable))){throw 'Disclosure changed actual restaged Git'}
+  Restart-Emit 'index-disclose-commit-action.json' @{control=$id;operation='ExpandCollapsePattern';once=$true;noFallback=$true;beforeState='Collapsed';afterState='Expanded';afterControl=$afterId;beforeForm=$form;afterForm=$afterForm;titleControl=$titleId;titleForm=$titleForm;postRestagedGit=$post}
+  return $form
+}
+function Index-FillTitle($runtime,$tabId,$expectedForm=$null){
   Restart-OnlyPrimary $runtime 'index-title-owner'
   $null=Restart-Exact $tabId @('ControlType.TabItem') $true
   $e=Index-Locate 'Commit title' 'ControlType.Edit' $true;$id=Index-Identity $e
+  if ($null -ne $expectedForm -and (Restart-GitKey $expectedForm) -cne (Restart-GitKey (Index-CommitForm $e))){throw 'Native title moved outside expanded Commit form'}
   $p=$null
   if (!$e.TryGetCurrentPattern([Windows.Automation.ValuePattern]::Pattern,[ref]$p) -or ([Windows.Automation.ValuePattern]$p).Current.Value -cne ''){throw 'Exact initially empty native title edit unavailable'}
   $again=Index-Locate 'Commit title' 'ControlType.Edit' $true
+  if ($null -ne $expectedForm -and (Restart-GitKey $expectedForm) -cne (Restart-GitKey (Index-CommitForm $again))){throw 'Native title form changed before input'}
   if ((Restart-GitKey $id) -cne (Restart-GitKey (Index-Identity $again))){throw 'Exact native edit changed'}
   Restart-Emit 'index-title-locator.json' $id
   $again.SetFocus()
@@ -92,6 +162,7 @@ function Index-FillTitle($runtime,$tabId){
   [Windows.Forms.SendKeys]::SendWait('Released GUI commit fixture')
   $null=Verify-Window
   $after=Index-Locate 'Commit title' 'ControlType.Edit' $true
+  if ($null -ne $expectedForm -and (Restart-GitKey $expectedForm) -cne (Restart-GitKey (Index-CommitForm $after))){throw 'Native title form changed after input'}
   $p=$null
   if ((Restart-GitKey (Index-Identity $after)) -cne (Restart-GitKey $id) -or !$after.TryGetCurrentPattern([Windows.Automation.ValuePattern]::Pattern,[ref]$p) -or ([Windows.Automation.ValuePattern]$p).Current.Value -cne 'Released GUI commit fixture'){throw 'Typed exact native commit title not observed'}
   Restart-Emit 'index-title-action.json' @{control=$id;operation='focused-native-text';once=$true;value='Released GUI commit fixture';noFallback=$true}
@@ -118,16 +189,11 @@ function Run-IndexScenario {
   $null=Index-Wait 'restaged'
   # Disclosure may already be expanded. Read-only exact edit probe first;
   # only exact inaccessible/absent control is not treated as a success.
+  $expandedForm=$null
   if ($null -eq (Index-Locate 'Commit title' 'ControlType.Edit' $true $false)) {
-    $toggle=Index-Locate 'Commit' 'ControlType.Button' $true
-    $expand=$null
-    if (!$toggle.TryGetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern,[ref]$expand) -or ([Windows.Automation.ExpandCollapsePattern]$expand).Current.ExpandCollapseState -ne [Windows.Automation.ExpandCollapseState]::Collapsed) {
-      Restart-Emit 'index-commit-disclosure-unproved.json' @{control=Index-Identity $toggle;baselineAdmission=$false}
-      throw 'Cannot prove exact native Commit disclosure collapsed'
-    }
-    Index-Invoke 'Commit' 'disclose-commit' $true $runtime $ids.tab
+    $expandedForm=Index-ExpandCommit $runtime $ids.tab
   }
-  Index-FillTitle $runtime $ids.tab
+  Index-FillTitle $runtime $ids.tab $expandedForm
   $null=Index-Wait 'draft';Restart-Emit 'index-draft-screenshot.json' (Snapshot 'index-draft')
   Index-Invoke 'Commit (1) to main' 'committed' $true $runtime $ids.tab
   $committed=Index-Wait 'committed';Restart-Emit 'index-committed-screenshot.json' (Snapshot 'index-committed')

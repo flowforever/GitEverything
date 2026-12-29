@@ -102,18 +102,31 @@ def verify_receipts(out):
     need(selected["uiaPid"] in owners and selected["runtimeId"] and all(type(x) is int for x in selected["runtimeId"]),"foreign selected native element")
     disclose=(out/"index-disclose-commit-action.json").is_file()
     need(disclose==(out/"index-disclose-commit-locator.json").is_file(),"incomplete native disclosure receipt")
-    phases=["staged","unstaged","restaged"]+(["disclose-commit"] if disclose else [])+["title","committed"]
+    phases=["staged","unstaged","restaged"]+(["disclose-commit","disclose-commit-expanded"] if disclose else [])+["title","committed"]
     frames=verify_rosters(out,runtime,phases)
     def control(row,label,role,phase):
-        need(row["name"]==label and row["role"]==role and row["pid"]==runtime["pid"] and row["window"]==runtime["window"] and row["uiaPid"] in owners and row["enabled"] is True and isinstance(row["runtimeId"],list) and len(row["runtimeId"])>0 and len(row["bounds"])==4 and row["bounds"][0]<row["bounds"][2] and row["bounds"][1]<row["bounds"][3],"foreign or unproved native control")
+        need(row["name"]==label and row["role"]==role and row["pid"]==runtime["pid"] and row["window"]==runtime["window"] and row["uiaPid"] in owners and row["enabled"] is True and isinstance(row["runtimeId"],list) and 0<len(row["runtimeId"])<=32 and all(type(x) is int for x in row["runtimeId"]) and len(row["bounds"])==4 and row["bounds"][0]<row["bounds"][2] and row["bounds"][1]<row["bounds"][3],"foreign or unproved native control")
         frame=frames["index-"+phase+"-owner"];bounds=row["bounds"]
         need(all(type(v) in (int,float) for v in bounds) and frame["left"]<=bounds[0]<bounds[2]<=frame["right"] and frame["top"]<=bounds[1]<bounds[3]<=frame["bottom"],"native control outside actual owned frame")
-    for phase,label in [("staged","Stage all"),("unstaged","Unstage all"),("restaged","Stage all")]+([("disclose-commit","Commit")] if disclose else [])+[("committed","Commit (1) to main")]:
+    for phase,label in [("staged","Stage all"),("unstaged","Unstage all"),("restaged","Stage all")]+[("committed","Commit (1) to main")]:
         loc=read("index-"+phase+"-locator.json");action=read("index-"+phase+"-action.json")
         control(loc,label,"ControlType.Button",phase)
         need(action=={"control":loc,"operation":"InvokePattern","once":True,"noFallback":True},"wrong one-shot native action")
     loc=read("index-title-locator.json");control(loc,"Commit title","ControlType.Edit","title")
     need(read("index-title-action.json")=={"control":loc,"operation":"focused-native-text","once":True,"value":MESSAGE,"noFallback":True},"actual native text action not proved")
+    if disclose:
+        before_control=read("index-disclose-commit-locator.json")
+        action=read("index-disclose-commit-action.json")
+        need(set(action)=={"control","operation","once","noFallback","beforeState","afterState","afterControl","beforeForm","afterForm","titleControl","titleForm","postRestagedGit"} and action["control"]==before_control and action["operation"]=="ExpandCollapsePattern" and action["once"] is True and action["noFallback"] is True and action["beforeState"]=="Collapsed" and action["afterState"]=="Expanded" and action["postRestagedGit"]==restaged,"wrong exact one-shot native disclosure proof")
+        control(before_control,"Commit","ControlType.Button","disclose-commit")
+        control(action["afterControl"],"Commit","ControlType.Button","disclose-commit-expanded")
+        control(action["titleControl"],"Commit title","ControlType.Edit","disclose-commit-expanded")
+        def stable(a,b):
+            return all(a[k]==b[k] for k in ("pid","window","uiaPid","name","role","runtimeId","enabled"))
+        need(stable(before_control,action["afterControl"]) and stable(action["titleControl"],loc),"native disclosure or title changed runtime identity")
+        form=action["beforeForm"]
+        need(form==action["afterForm"]==action["titleForm"] and set(form)=={"name","role","uiaPid","runtimeId"} and form["name"]=="Commit form" and form["uiaPid"] in owners and isinstance(form["runtimeId"],list) and 0<len(form["runtimeId"])<=32 and all(type(x) is int for x in form["runtimeId"]) and isinstance(form["role"],str) and re.fullmatch(r"ControlType\.[A-Za-z]{1,40}",form["role"]) and form["runtimeId"] not in (before_control["runtimeId"],action["titleControl"]["runtimeId"]),"wrong same native Commit form identity")
+
     def screen(name,hashvalue):
         need(isinstance(name,str) and P(name).name==name and name.endswith(".png"),"foreign screenshot name");p=out/name;need(p.is_file() and not p.is_symlink() and p.parent==out and p.name==name,"missing exact screenshot")
         need(p.resolve(strict=True)==p and p.stat().st_nlink==1 and restartproof.png(p)["sha256"]==hashvalue,"screenshot CRC/hash mismatch")

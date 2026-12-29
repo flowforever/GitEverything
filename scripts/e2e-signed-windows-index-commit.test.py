@@ -33,13 +33,17 @@ class Tests(unittest.TestCase):
     def test_exact_inert_scope_and_baseline_before_input(self):
         root=ROOT.parent
         git=lambda *args:subprocess.check_output(["git","-C",str(root),*args],text=True).strip()
-        activation=git("rev-parse","HEAD^")
+        handle=git("rev-parse","HEAD^")
+        self.assertEqual(handle,"5efe89cac2f29780009546e8e793e39753c29b1e")
+        self.assertEqual(git("rev-parse",handle+"^{tree}"),"11f6c772c13b67554d9729ad92a6a0108421ec68")
+        activation=git("rev-parse",handle+"^")
         self.assertEqual(activation,"55c30015a0d760fee3d1ea7f694fc9c3a94a1ddb")
         inert=git("rev-parse",activation+"^");base=git("rev-parse",inert+"^")
         self.assertEqual(base,"95edcb7bc5f69e87f2b2d4ac5c6bdf0460b1e875")
         self.assertEqual(git("rev-parse",inert+"^{tree}"),"098a8fe16582f41fdc378f6616d639aa84b269fc")
         self.assertEqual(set(git("diff","--name-only",base,inert).splitlines()),{"scripts/e2e-packaged-windows-ui.ps1","scripts/e2e-signed-windows-index-commit.ps1","scripts/e2e-signed-windows-index-commit.py","scripts/e2e-signed-windows-index-commit.test.py"})
-        self.assertEqual(set(git("diff","--name-only",activation,"HEAD").splitlines()),{"scripts/e2e-signed-windows-index-commit-scope.py","scripts/e2e-signed-windows-index-commit.test.py"})
+        self.assertEqual(set(git("diff","--name-only",activation,handle).splitlines()),{"scripts/e2e-signed-windows-index-commit-scope.py","scripts/e2e-signed-windows-index-commit.test.py"})
+        self.assertEqual(set(git("diff","--name-only",handle,"HEAD").splitlines()),{"scripts/e2e-signed-windows-index-commit-scope.py","scripts/e2e-signed-windows-index-commit.test.py","scripts/e2e-signed-windows-index-commit.py","scripts/e2e-signed-windows-index-commit.ps1"})
         for f in (".github/workflows/e2e-regression.yml","scripts/e2e-packaged-pilot-dispatch.py","scripts/e2e-packaged-windows-ui.ps1"):
             self.assertEqual(git("rev-parse","HEAD:"+f),git("rev-parse",activation+":"+f))
         source=(ROOT/"e2e-signed-windows-index-commit.ps1").read_text()
@@ -89,6 +93,28 @@ class Tests(unittest.TestCase):
             write("native-ui-package-proof.json",{**package,"asset":{**package["asset"],"digest":"sha256:"+"0"*64}})
             with self.assertRaises(ValueError):m.verify_receipts(out)
             write("native-ui-package-proof.json",package)
+            self.assertFalse(m.verify_receipts(out)["baselineAdmission"])
+            # Actual #274 selected exact disclosure Button after successful
+            # restage; the prior code proved native collapsed pattern but
+            # attempted the wrong Invoke operation. Preserve no-disclosure
+            # path plus this distinct one-shot ExpandCollapse receipt.
+            expanded_phases=["staged","unstaged","restaged","disclose-commit","disclose-commit-expanded","title","committed"]
+            expanded_rosters=[{**sample,"stage":"index-"+phase+"-owner"} for phase in expanded_phases]+[{**sample,"stage":"first-normal-close"}]
+            roster_write(expanded_rosters)
+            title=json.loads((out/"index-title-locator.json").read_text())
+            loc={**title,"name":"Commit","role":"ControlType.Button","runtimeId":[1,3]}
+            post={**loc,"bounds":[50,50,100,110]}
+            form={"name":"Commit form","role":"ControlType.Group","uiaPid":101,"runtimeId":[1,4]}
+            action={"control":loc,"operation":"ExpandCollapsePattern","beforeState":"Collapsed","afterState":"Expanded","once":True,"noFallback":True,"afterControl":post,"beforeForm":form,"afterForm":form,"titleControl":title,"titleForm":form,"postRestagedGit":states[3]}
+            write("index-disclose-commit-locator.json",loc);write("index-disclose-commit-action.json",action)
+            self.assertFalse(m.verify_receipts(out)["baselineAdmission"])
+            for bad in ({"operation":"InvokePattern"},{"afterState":"Collapsed"},{"beforeState":"Expanded"},{"once":False},{"noFallback":False},{"afterControl":{**post,"runtimeId":[1,8]}},{"afterControl":{**post,"bounds":[-1,50,100,110]}},{"afterForm":{**form,"runtimeId":[1,8]}},{"titleForm":{**form,"uiaPid":999}},{"titleControl":{**title,"runtimeId":[1,8]}},{"postRestagedGit":states[2]}):
+                write("index-disclose-commit-action.json",{**action,**bad})
+                with self.subTest(bad=bad),self.assertRaises(ValueError):m.verify_receipts(out)
+            write("index-disclose-commit-action.json",action)
+            roster_write(expanded_rosters[:4]+expanded_rosters[5:])
+            with self.assertRaises(ValueError):m.verify_receipts(out)
+            roster_write(expanded_rosters)
             self.assertFalse(m.verify_receipts(out)["baselineAdmission"])
     def test_dedicated_current_dispatch_historical_producer_disjoint(self):
         def load(name,file):
@@ -154,7 +180,11 @@ class Tests(unittest.TestCase):
         s=(ROOT/"e2e-signed-windows-index-commit.ps1").read_text()
         self.assertIn("Run-IndexScenario",s);self.assertIn("Restart-Launch 'first'",s);self.assertIn("Restart-NormalClose $runtime 'first'",s)
         self.assertIn("Index-Invoke 'Stage all' 'staged'",s);self.assertIn("Index-Invoke 'Unstage all' 'unstaged'",s);self.assertIn("Index-Invoke 'Commit (1) to main' 'committed'",s)
-        self.assertIn("ExpandCollapseState]::Collapsed",s);self.assertIn("FocusedElement",s)
+        self.assertIn("ExpandCollapseState]::Collapsed",s);self.assertIn("ExpandCollapseState]::Expanded",s);self.assertIn("FocusedElement",s)
+        self.assertEqual(s.count("$pattern.Expand()"),1)
+        self.assertIn("Index-ExpandCommit $runtime $ids.tab",s)
+        self.assertNotIn("Index-Invoke 'Commit' 'disclose-commit'",s)
+        self.assertIn("postRestagedGit=$post",s);self.assertIn("Index-CommitForm $title",s)
         self.assertNotIn("git -C",s);self.assertNotIn("SetValue(",s);self.assertNotIn("Invoke-Exact",s)
         self.assertEqual(s.count(").Invoke()"),1);self.assertEqual(s.count("SendWait("),1)
         for value in ("Restart-OnlyPrimary","Restart-Exact $tabId","noFallback=$true","commitAncestorCount"):
