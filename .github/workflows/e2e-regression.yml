@@ -28,7 +28,7 @@ jobs:
           fetch-depth: 0
       - name: Exact reviewed test-only source before any native execution
         run: |
-          echo 'ece37fa0560f7c4b60e396e1f544b8e6160e49abbfc80c09ae66eae64e8fa0f2  scripts/e2e-native-windows-app-restart-scope.py' | sha256sum -c
+          echo 'a60d2f7094d3a32f7f93b5a1b3e29a3e7079bc8cf40f2bc20bf48160e16c8ba7  scripts/e2e-native-windows-app-restart-scope.py' | sha256sum -c
           python3 -B scripts/e2e-native-windows-app-restart-scope.py scope
           python3 -B scripts/e2e-native-windows-app-restart-scope.test.py
           node --test scripts/e2e-native-windows-app-restart.test.mjs
@@ -54,6 +54,7 @@ jobs:
           ref: ${{ github.sha }}
           persist-credentials: false
           fetch-depth: 0
+      - uses: pnpm/action-setup@v6.1.1
       - uses: actions/setup-node@v7.1.0
         with:
           node-version-file: .node-version
@@ -64,7 +65,7 @@ jobs:
         shell: pwsh
         run: |
           $actual=(Get-FileHash -Algorithm SHA256 -LiteralPath scripts/e2e-native-windows-app-restart-scope.py).Hash.ToLowerInvariant()
-          $expected=('ece37fa0560f7c4b60e396e1f544b8e6160e49abbfc80c09ae66eae64e8fa0f2  scripts/e2e-native-windows-app-restart-scope.py').Split(' ')[0]
+          $expected=('a60d2f7094d3a32f7f93b5a1b3e29a3e7079bc8cf40f2bc20bf48160e16c8ba7  scripts/e2e-native-windows-app-restart-scope.py').Split(' ')[0]
           if ($actual -cne $expected) {throw 'Wrong exact scope byte hash'}
           python -B scripts/e2e-native-windows-app-restart-scope.py scope
           if ($LASTEXITCODE -ne 0) {throw 'Exact Windows source refusal'}
