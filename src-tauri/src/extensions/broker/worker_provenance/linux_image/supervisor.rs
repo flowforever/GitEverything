@@ -9,6 +9,9 @@ use std::{
 };
 
 pub(super) mod transport;
+mod reaper;
+mod host_guard;
+mod launch;
 
 const PIDFD_IDTYPE:libc::idtype_t=3; // Linux UAPI P_PIDFD
 const MAX_OPERATION:Duration=Duration::from_secs(10);
@@ -121,6 +124,14 @@ struct Supervisor{
 }
 
 impl Supervisor{
+
+    /// Retain an exact raw child creation receipt solely for cleanup if any
+    /// later admission validation fails. This does not reauthorize a child
+    /// with invalid bounds/FD metadata, and never returns response bytes.
+    /// An actual waitid ownership failure remains unresolved and retained.
+    fn cleanup_only(child:AtomicChild)->Self{
+        Self{child,deadline:Instant::now(),cause:Cause::Cancelled,signal_sent:false,terminal:None,ownership_lost:false}
+    }
     /// Keep ownership even if validation fails: an eventual real launcher
     /// owns recovery of the returned affine receipt, never a guessed PID.
     fn from_atomic(child:AtomicChild,lifetime:Duration)->std::result::Result<Self,(Error,AtomicChild)>{

@@ -346,6 +346,36 @@ pub(in crate::extensions::broker) fn execution_preflight(registry:&ExecutableReg
     execution_preflight_with_policy(registry,authorized,current,input,worker,host_policy())
 }
 
+// Real release and owner lease view, not a caller supplied Policy or
+// a diagnostic boolean. The private fields of the trust session are opaque.
+fn invocation_policy(view:&crate::extensions::broker::worker_provenance::InvocationTrustView)->Policy{
+    let (catalog_key,owner_key,worker_signer_sha256)=view.role_keys();
+    Policy{catalog_key,owner_key,worker_signer_sha256}
+}
+pub(super) fn offer_trusted(registry:&ExecutableRegistry,identity:&InstalledComponentIdentity,
+    scope:VerifiedContext,input:&[u8],lifetime:Duration,
+    trust:&mut crate::extensions::broker::worker_provenance::InstalledInvocationTrust)
+    ->ExecutionResult<(ExecutionOffer,crate::extensions::broker::worker_provenance::InvocationTrustView)>{
+    let (view,worker)=trust.recheck().map_err(|_|ExecutionConsentDenied::TrustUnavailable)?;
+    let offer=execution_offer_with_policy(registry,identity,scope,input,lifetime,worker,Some(invocation_policy(&view)))?;
+    Ok((offer,view))
+}
+pub(super) fn approve_trusted(registry:&ExecutableRegistry,offer:ExecutionOffer,current:&VerifiedContext,
+    input:&[u8],trust:&mut crate::extensions::broker::worker_provenance::InstalledInvocationTrust,
+    expected:&crate::extensions::broker::worker_provenance::InvocationTrustView,signature:&[u8])
+    ->ExecutionResult<AuthorizedExecutionIntent>{
+    let (view,worker)=trust.recheck().map_err(|_|ExecutionConsentDenied::TrustUnavailable)?;
+    if &view!=expected{return Err(ExecutionConsentDenied::Stale)}
+    approve_execution_with_policy(registry,offer,current,input,worker,signature,Some(invocation_policy(&view)))
+}
+pub(super) fn preflight_trusted(registry:&ExecutableRegistry,authorized:AuthorizedExecutionIntent,
+    current:&VerifiedContext,input:&[u8],trust:&mut crate::extensions::broker::worker_provenance::InstalledInvocationTrust,
+    expected:&crate::extensions::broker::worker_provenance::InvocationTrustView)->ExecutionConsentDenied{
+    let (view,worker)=match trust.recheck(){Ok(v)=>v,Err(_)=>return ExecutionConsentDenied::TrustUnavailable};
+    if &view!=expected{return ExecutionConsentDenied::Stale}
+    execution_preflight_with_policy(registry,authorized,current,input,worker,Some(invocation_policy(&view)))
+}
+
 #[cfg(test)]
 mod tests{
     use super::*;

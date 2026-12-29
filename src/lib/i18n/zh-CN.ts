@@ -167,6 +167,20 @@ export const zhCN = {
   "Pi Agent has no built-in execution route. Preparing a local context does not connect a provider or authorize a run.":
     "Pi Agent 尚无内置执行入口。准备本地上下文不会连接 Provider 或授权执行。",
   "Local companion context": "本地 Companion 上下文",
+  "Isolated Worker runtime": "隔离 Worker 运行时",
+  "Check native executable plugin support. This does not start a Worker or grant permissions.":
+    "检查原生可执行插件支持情况。不会启动 Worker 或授予权限。",
+  "Check Worker runtime": "检查 Worker 运行时",
+  "Checking Worker runtime…": "正在检查 Worker 运行时…",
+  "Worker runtime status unavailable": "无法获取 Worker 运行时状态",
+  "Worker execution unavailable": "Worker 执行功能暂不可用",
+  "Worker runtime not checked": "尚未检查 Worker 运行时",
+  "Signed installed deployment unavailable": "缺少签名的已安装部署凭证",
+  "Independent native owner issuer unavailable": "缺少独立的原生所有者签名机构",
+  "Installed executable plugin unavailable": "缺少已安装的可执行插件",
+  "OS confinement unavailable": "缺少操作系统隔离",
+  "Hard resource limits unavailable": "缺少强制资源限制",
+  "Verified output publication unavailable": "缺少经验证的输出发布机制",
   "Choose a checkout in the native folder picker and confirm the exact local account and revision. This prepares local context only.":
     "通过原生文件夹选择器选择 Checkout，并确认具体本地账号和版本。此操作仅准备本地上下文。",
   "Checking native context…": "正在检查原生上下文…",

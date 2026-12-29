@@ -136,7 +136,10 @@ vi.mock("@/features/welcome/CloneRepoDialog", () => ({
 vi.mock("@/features/welcome/CreateRepoDialog", () => ({
   CreateRepoDialog: () => null,
 }));
-vi.mock("@/features/shortcuts/CommandPalette", () => ({
+vi.mock("@/features/shortcuts/CommandPalette", async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import("@/features/shortcuts/CommandPalette")
+  >()),
   CommandPalette: () => null,
 }));
 vi.mock("@/features/shortcuts/ShortcutsDialog", () => ({

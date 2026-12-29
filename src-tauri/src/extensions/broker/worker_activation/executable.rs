@@ -8,6 +8,7 @@ use crate::extensions::broker::component_snapshot::{InstalledComponentIdentity,V
 use std::{collections::BTreeMap,sync::{Arc,Weak,atomic::{AtomicBool,Ordering}}};
 
 pub(crate) mod invocation;
+pub(crate) mod native_broker;
 pub(in crate::extensions::broker) mod enrollment;
 
 const MAX_INSTALLED:usize=32;

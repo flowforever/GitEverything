@@ -27,6 +27,7 @@ type Result<T>=std::result::Result<T,Error>;
 /// Independently reviewed release-owned pins for one signer role. No public
 /// constructor, serde, dynamic trust-root override or private key.
 mod developer_enrollment;
+mod release_catalog;
 #[cfg(feature="native-companion-fixture")]
 pub(super) mod native_fixture_profile;
 
@@ -40,7 +41,10 @@ pub(super) struct TrustedCatalog<'a>{
     publisher:&'a str,app_release:&'a str,os:&'a str,arch:&'a str,
 }
 impl TrustedCatalog<'_>{
+    // Legacy unscoped current remains closed: exact provider and actual
+    // app-release identity are mandatory for any compiled catalog lookup.
     pub(super) fn current()->Result<Self>{Err(Error::CatalogUnavailable)}
+    pub(super) fn current_for(provider:Provider,app_release:&str)->Result<TrustedCatalog<'static>>{release_catalog::current(provider,app_release)}
     fn verify_role_separation(&self)->Result<()>{
         if self.provider.key==self.package.key||self.provider.signer==self.package.signer||
             self.provider.key==[0;32]||self.package.key==[0;32]||self.provider.raw_sha==self.package.raw_sha{
@@ -185,7 +189,7 @@ impl LaunchReadiness{
         scope:&ExactScope,now:Instant,artifacts:&Artifacts<'_>)->Result<VerifiedExternal>{
         self.check(scope,now).map_err(Error::Selection)?;
         store.with_current_harness_descriptor(query,|observation|Ok(
-            TrustedCatalog::current().and_then(|catalog|
+            TrustedCatalog::current_for(scope.provider,observation.app_release()).and_then(|catalog|
                 catalog.verify(self.selected.id,&self.selected.scope,self.selected.sha,observation,artifacts,SystemTime::now()))
         )).map_err(|_|Error::RegistryUnavailable)?
     }
@@ -536,6 +540,70 @@ mod tests{
         let (id,_)=slot.reserve(&host,c,f.lease,&f.store,&q,&f.scope,f.now,clock()).unwrap();
         slot.decision(id,&host,true,f.now).unwrap();
         assert!(slot.consume(id,&host,&f.store,&q,&f.scope,f.now,clock()).is_ok());
+    }
+
+    #[test]
+    fn external_trust_verified_adapter_transaction_joins_actual_two_signed_fixture_artifacts(){
+        use ring::{rand::SystemRandom,signature::{Ed25519KeyPair,KeyPair}};
+        use super::super::native_approval::external_slot::{ExternalSlot,NativeContext};
+        for (provider,version) in [(Provider::Pi,"1.12.0"),(Provider::OpenCode,"2.3.2")]{
+            let original=data().vectors.into_iter().find(|v|target(v,provider)).unwrap();
+            let (temp,mut picker)=fixture(provider);
+            let root=fs::canonicalize(temp.path()).unwrap();
+            let source=root.join("version-pinned-descriptor");fs::create_dir(&source).unwrap();
+            let key=||{let pkcs8=Ed25519KeyPair::generate_pkcs8(&SystemRandom::new()).unwrap();Ed25519KeyPair::from_pkcs8(pkcs8.as_ref()).unwrap()};
+            let provider_key=key();let package_key=key();
+            let mut profile:serde_json::Value=serde_json::from_str(&original.profile_body).unwrap();
+            profile["providerVersion"]=serde_json::json!(version);
+            let profile_raw=serde_json::to_vec(&profile).unwrap();
+            let profile_sha=hex(&sha(&profile_raw));
+            let profile_sig=provider_key.sign(&signature_message(PROFILE_DOMAIN,&profile_raw).unwrap());
+            let mut manifest:serde_json::Value=serde_json::from_str(&original.manifest_body).unwrap();
+            manifest["contributes"]["agentAdapters"][0]["providerVersion"]=serde_json::json!(version);
+            manifest["contributes"]["agentAdapters"][0]["declaredProfileSha256"]=serde_json::json!(profile_sha);
+            fs::write(source.join("manifest.json"),serde_json::to_vec(&manifest).unwrap()).unwrap();
+            let store=Store::new(root.join("adapter-test-data"),"0.14.0".into(),"1.0.0-preview.1".into());
+            store.set_dev_mode(true).unwrap();
+            let preview=serde_json::to_value(store.preview(&source).unwrap()).unwrap();
+            let package_digest=preview["digest"].as_str().unwrap().to_string();
+            store.install(&source,Some(&package_digest)).unwrap();
+            store.initialize_fixture_descriptor_epochs().unwrap();
+            picker.scope.package=PackageIdentity::verified("example.companion".into(),"example".into(),"1.0.0".into(),package_digest.clone()).unwrap();
+            let requested=vec!["subscribe_events".into(),"send_message".into(),"cancel_run".into()];
+            let query=DescriptorQuery{id:"example.companion",publisher:"example",version:"1.0.0",package_digest:&package_digest,
+                contribution:"adapter",provider:family(provider).unwrap(),provider_version:version,declared_profile_sha:&profile_sha,
+                app_release:"1.0.0-preview.1",requested:&requested};
+            let projection=store.with_current_harness_descriptor(&query,|observation|Ok(observation.projection_sha())).unwrap();
+            let mut binding:serde_json::Value=serde_json::from_str(&original.binding_body).unwrap();
+            binding["packageDigest"]=serde_json::json!(package_digest);
+            binding["profileSha256"]=serde_json::json!(profile_sha);
+            binding["descriptorProjectionSha256"]=serde_json::json!(hex(&projection));
+            let binding_raw=serde_json::to_vec(&binding).unwrap();
+            let binding_sig=package_key.sign(&signature_message(BINDING_DOMAIN,&binding_raw).unwrap());
+            let catalog=TrustedCatalog{
+                provider:RolePins{signer:"synthetic-provider-fixture-only",key:provider_key.public_key().as_ref().try_into().unwrap(),
+                    raw_sha:sha(&profile_raw),epoch:17,minimum_epoch:17,revoked:false},
+                package:RolePins{signer:"synthetic-package-fixture-only",key:package_key.public_key().as_ref().try_into().unwrap(),
+                    raw_sha:sha(&binding_raw),epoch:29,minimum_epoch:29,revoked:false},
+                provider_family:provider,provider_version:version,profile_id:"example.provider-profile",
+                publisher:"example",app_release:"1.0.0-preview.1",os:std::env::consts::OS,arch:std::env::consts::ARCH,
+            };
+            let artifacts=Artifacts{profile:&profile_raw,profile_signature:profile_sig.as_ref(),
+                binding:&binding_raw,binding_signature:binding_sig.as_ref()};
+            let scope=picker.scope.clone();
+            let selected=SelectedExecutable::capture(picker).unwrap();let now=Instant::now();
+            let permit=consent(&selected,now);let mut lease=selected.approve(permit,now).unwrap();
+            let proof=lease.verify_external_test_catalog(&store,&query,&scope,now,&catalog,&artifacts,clock()).unwrap();
+            let context=NativeContext::fixture(scope,requested.clone());let current=context.fixture_copy();let slot=ExternalSlot::new();
+            let (id,_)=slot.reserve(context,lease,proof,now,clock()).unwrap();
+            slot.decision(id,true,now).unwrap();
+            let mut receipt=slot.consume_current(id,current.fixture_copy(),&store,&query,&catalog,&artifacts,now,clock()).unwrap();
+            // The actual signed profile and exact retained native consent
+            // reach the version-specific transaction metadata, but fixture
+            // keys do not produce an OS transport or production authority.
+            assert!(receipt.test_adapter_metadata_join(&current,&store,&query,&artifacts,now,clock()));
+            assert!(matches!(TrustedCatalog::current(),Err(Error::CatalogUnavailable)));
+        }
     }
 
 }

@@ -444,3 +444,240 @@ it("uses the same checkout update time for display and order", () => {
     unknown,
   ]);
 });
+
+it("GE-AG-002 keeps late checkout reads isolated and resynchronizes the exact visible checkout after disconnect", async () => {
+  const checkoutA = "/worktree/one",
+    checkoutB = "/worktree/two";
+  const eventA = {
+    ...patch,
+    worktreePath: checkoutA,
+    sessionId: "one",
+    status: "reported" as const,
+    timestamp: 200,
+  };
+  const eventB = {
+    ...patch,
+    worktreePath: checkoutB,
+    provider: "claude" as const,
+    sessionId: "two",
+    status: "reported" as const,
+    timestamp: 300,
+  };
+  const latestB = {
+    ...eventB,
+    toolUseId: "two",
+    timestamp: 400,
+    paths: ["src/b.ts"],
+  };
+  let resolveA!: (v: {
+    scopeEnabled: boolean;
+    events: AgentFileEvent[];
+  }) => void;
+  let disconnect = false;
+  let resumed = false;
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  invoke.mockImplementation(async (command, args) => {
+    if (command === "agent_progress_settings")
+      return { autoTrackRegistered: true, scopeRoots: [], providers: [] };
+    if (command === "agent_progress_read" && args.repoPath === checkoutA)
+      return new Promise((resolve) => {
+        resolveA = resolve;
+      });
+    if (command === "agent_progress_read" && args.repoPath === checkoutB) {
+      if (disconnect) throw Error("fixture transport unavailable");
+      return { scopeEnabled: true, events: resumed ? [latestB] : [eventB] };
+    }
+    throw Error(command);
+  });
+  const { result, rerender, unmount } = renderHook(
+    ({ repoPath, visible }) => useWorktreeActivity(repoPath, visible),
+    {
+      initialProps: { repoPath: checkoutA, visible: true },
+      wrapper: ({ children }) => (
+        <QueryClientProvider client={client}>{children}</QueryClientProvider>
+      ),
+    },
+  );
+  try {
+    await waitFor(() => expect(resolveA).toBeTypeOf("function"));
+    rerender({ repoPath: checkoutB, visible: true });
+    await waitFor(() => expect(result.current).toEqual([eventB]));
+    await act(async () => resolveA({ scopeEnabled: true, events: [eventA] }));
+    expect(result.current).toEqual([eventB]);
+    disconnect = true;
+    await act(async () => {
+      await client.invalidateQueries({
+        queryKey: ["agent-progress", "events", checkoutB],
+        exact: true,
+      });
+    });
+    await waitFor(() => expect(result.current).toEqual([]));
+    disconnect = false;
+    resumed = true;
+    await act(async () => {
+      await client.invalidateQueries({
+        queryKey: ["agent-progress", "events", checkoutB],
+        exact: true,
+      });
+    });
+    await waitFor(() => expect(result.current).toEqual([latestB]));
+    rerender({ repoPath: checkoutB, visible: false });
+    expect(result.current).toEqual([]);
+    expect(
+      invoke.mock.calls
+        .filter(([command]) => command === "agent_progress_read")
+        .map(([, args]) => args.repoPath),
+    ).toEqual([checkoutA, checkoutB, checkoutB, checkoutB]);
+  } finally {
+    unmount();
+    client.clear();
+  }
+});
+
+it("GE-AG-002 deduplicates repeated file events inside one exact checkout and never turns multi-actor claims into Follow Latest", () => {
+  const changed = new Set(["src/app.ts"]);
+  const first = { ...patch, status: "reported" as const, timestamp: 200 };
+  const late = { ...first, timestamp: 100 };
+  expect(
+    followableFiles([first, { ...first }, late], changed, 99, 210),
+  ).toEqual([
+    { path: "src/app.ts", timestamp: 200, hasDiff: true, mark: "reported" },
+  ]);
+  const otherActor = {
+    ...first,
+    provider: "claude" as const,
+    sessionId: "other",
+    timestamp: 205,
+  };
+  expect(
+    fileActivityMarks([first, late, otherActor], changed).get("src/app.ts"),
+  ).toBe("uncertain");
+  expect(followableFiles([first, late, otherActor], changed, 99, 210)).toEqual(
+    [],
+  );
+  const paths = [
+    { path: "/worktree/a", lastActivityMs: 0 },
+    { path: "/worktree/b", lastActivityMs: 0 },
+  ];
+  expect(
+    recentWorktreesFirst(paths, [
+      first,
+      { ...first, worktreePath: "/worktree/b", timestamp: 300 },
+    ]).map((x) => x.path),
+  ).toEqual(["/worktree/b", "/worktree/a"]);
+});
+
+it("GE-AG-001 discovers both provider configurations and explicitly installs only Claude after cancelling Codex preview", async () => {
+  const codex = {
+    provider: "codex" as const,
+    configPath: "/fixture/.codex/hooks.json",
+    installed: false,
+    lastEventAt: null,
+  };
+  const claude = {
+    provider: "claude" as const,
+    configPath: "/fixture/.claude/settings.json",
+    installed: false,
+    lastEventAt: null as number | null,
+  };
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  invoke.mockImplementation(async (command, args) => {
+    if (command === "agent_progress_settings")
+      return {
+        scopeRoots: [],
+        autoTrackRegistered: false,
+        providers: [{ ...codex }, { ...claude }],
+      };
+    if (command === "agent_progress_configure") {
+      const provider = args.provider === "codex" ? codex : claude;
+      if (args.action === "install") provider.installed = true;
+      return {
+        ...provider,
+        changes: [
+          provider.provider === "claude"
+            ? "Claude PostToolUse"
+            : "Codex PostToolUse",
+        ],
+      };
+    }
+    throw Error(command);
+  });
+  const user = userEvent.setup();
+  const view = render(
+    <QueryClientProvider client={client}>
+      <AgentIntegrationsSection />
+    </QueryClientProvider>,
+  );
+  const providerRow = (name: string) =>
+    screen.getByText(name, { exact: true }).parentElement!.parentElement!;
+  try {
+    const c = await screen.findByText("Codex", { exact: true });
+    expect(c).toBeVisible();
+    expect(
+      within(providerRow("Codex")).getByText(codex.configPath),
+    ).toBeVisible();
+    expect(
+      within(providerRow("Claude Code")).getByText(claude.configPath),
+    ).toBeVisible();
+    await user.click(
+      within(providerRow("Codex")).getByRole("button", { name: "Connect" }),
+    );
+    let dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText(codex.configPath)).toBeVisible();
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(codex.installed).toBe(false);
+    expect(claude.installed).toBe(false);
+    await user.click(
+      within(providerRow("Claude Code")).getByRole("button", {
+        name: "Connect",
+      }),
+    );
+    dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText(claude.configPath)).toBeVisible();
+    expect(within(dialog).getByText("Claude PostToolUse")).toBeVisible();
+    await user.click(
+      within(dialog).getByRole("button", { name: "Install hooks" }),
+    );
+    await waitFor(() =>
+      expect(
+        within(providerRow("Claude Code")).getByText(
+          "Installed · waiting for an event",
+        ),
+      ).toBeVisible(),
+    );
+    expect(
+      within(providerRow("Codex")).getByText("Not connected"),
+    ).toBeVisible();
+    expect(
+      invoke.mock.calls
+        .filter(([c]) => c === "agent_progress_configure")
+        .map(([, a]) => [a.provider, a.action]),
+    ).toEqual([
+      ["codex", "preview"],
+      ["claude", "preview"],
+      ["claude", "install"],
+    ]);
+    claude.lastEventAt = 1_700_000_000_000;
+    await act(async () => {
+      await client.invalidateQueries({
+        queryKey: ["agent-progress", "settings"],
+        exact: true,
+      });
+    });
+    await waitFor(() =>
+      expect(
+        within(providerRow("Claude Code")).getByText(/Last event:/),
+      ).toBeVisible(),
+    );
+    expect(
+      within(providerRow("Codex")).queryByText(/Last event:/),
+    ).not.toBeInTheDocument();
+  } finally {
+    view.unmount();
+    client.clear();
+  }
+});

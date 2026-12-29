@@ -50,7 +50,7 @@ The shortcuts reference uses a dimmed backdrop and keeps shortcut keys visually 
 
 ![Keyboard settings for viewing and editing bindings](../assets/screenshots/core-settings-keyboard.webp)
 
-See **Settings → Keyboard** for current bindings. Defaults vary by platform and can be remapped. **⌘W** on macOS and **Ctrl+W** on Windows/Linux close the active repository, Review, or Settings tab by default. The command palette can find an available action and show its current binding.
+See **Settings → Keyboard** for current bindings. Defaults vary by platform and can be remapped. **⌘W** on macOS and **Ctrl+W** on Windows/Linux close the active repository, Review, or Settings tab by default. The command palette can find an available action and show its current binding. Press **Esc** to dismiss it and return keyboard focus to the control you were using, including a changed-file row or editable field, if it is still available.
 
 **About** shows your version and tooling status. GitEverything checks for updates immediately when you open this page, reusing any check already running. **Check for updates** remains available to retry.
 

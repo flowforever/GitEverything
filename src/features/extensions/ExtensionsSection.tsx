@@ -50,6 +50,7 @@ import {
 import { LocalCompanionContextPanel } from "./LocalCompanionContextPanel";
 import { useExtensionRegistry } from "./registry";
 import { StructuredViewContent } from "./StructuredViewContent";
+import { WorkerInvocationStatusPanel } from "./WorkerInvocationStatusPanel";
 
 type PickedExtension =
   | {
@@ -940,6 +941,7 @@ export function ExtensionsSection({
       />
 
       {isRefactorPreview && <LocalCompanionContextPanel />}
+      {isRefactorPreview && <WorkerInvocationStatusPanel />}
 
       {(registry.error || error) && (
         <div

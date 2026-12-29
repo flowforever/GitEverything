@@ -1,6 +1,7 @@
 import { ArrowDownIcon, ArrowUpIcon } from "@phosphor-icons/react";
-import { useMemo } from "react";
+import { type KeyboardEvent, type ReactNode, useMemo } from "react";
 import { Button } from "@/components/ui/button";
+import { hasChordModifier } from "@/lib/hotkeys/binding";
 import { useHotkeyAction } from "@/lib/hotkeys/hotkeys";
 import { flattenPathTree } from "@/lib/path-tree";
 
@@ -13,12 +14,16 @@ export function PrChangedFilesNav({
   currentPath,
   onSelectPath,
   disabled = false,
+  historyControls,
+  onHistory,
 }: {
   files: readonly FilePath[];
   treeFiles?: readonly FilePath[];
   currentPath: string | null;
   onSelectPath: (path: string) => void;
   disabled?: boolean;
+  historyControls?: ReactNode;
+  onHistory?: (direction: "back" | "forward") => void;
 }) {
   const paths = useMemo(
     () =>
@@ -65,7 +70,47 @@ export function PrChangedFilesNav({
     !disabled && nextPath !== null,
   );
 
-  return (
+  function handleNavigationKey(event: KeyboardEvent<HTMLSpanElement>) {
+    if (
+      disabled ||
+      event.defaultPrevented ||
+      event.nativeEvent.isComposing ||
+      event.getModifierState("AltGraph") ||
+      hasChordModifier(event) ||
+      event.shiftKey ||
+      !event.currentTarget.contains(document.activeElement) ||
+      event.currentTarget.closest("[inert], [hidden], [aria-hidden=true]")
+    )
+      return;
+    // The local navigation cluster owns these keys only when it or one of its
+    // four buttons has keyboard focus. Never listen on the tree, editor, or
+    // window: their arrow/caret and custom keyboard bindings stay intact.
+    if (
+      event.target !== event.currentTarget &&
+      (!(event.target instanceof HTMLElement) ||
+        !event.target.closest("button"))
+    )
+      return;
+    const direction =
+      event.key === "ArrowUp"
+        ? selectPrevious
+        : event.key === "ArrowDown"
+          ? selectNext
+          : event.key === "ArrowLeft" && onHistory
+            ? () => onHistory("back")
+            : event.key === "ArrowRight" && onHistory
+              ? () => onHistory("forward")
+              : null;
+    if (!direction) return;
+    event.preventDefault();
+    if (event.repeat) return;
+    // A move can disable the button that originally held focus at a boundary.
+    // Keep a stable focus target, including when the list is re-filtered.
+    event.currentTarget.focus({ preventScroll: true });
+    direction();
+  }
+
+  const changedControls = (
     <span
       role="group"
       aria-label="Changed file navigation"
@@ -92,5 +137,22 @@ export function PrChangedFilesNav({
         <ArrowDownIcon aria-hidden />
       </Button>
     </span>
+  );
+  return historyControls ? (
+    <span
+      role="group"
+      tabIndex={disabled ? -1 : 0}
+      aria-label="File navigation"
+      aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight"
+      aria-disabled={disabled || undefined}
+      title="File navigation: ↑ / ↓ changed files, ← / → file history"
+      className="review-workbench-file-navigation ml-auto inline-flex shrink-0 items-center gap-1 rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"
+      onKeyDown={handleNavigationKey}
+    >
+      {historyControls}
+      {changedControls}
+    </span>
+  ) : (
+    changedControls
   );
 }

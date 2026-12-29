@@ -1,5 +1,8 @@
-#![forbid(unsafe_code)]
+#![deny(unsafe_code)]
 //! Private isolated Component worker foundation. Not linked into the app.
+#[cfg(target_os="macos")]
+#[allow(unsafe_code)]
+mod macos_xpc_ffi;
 mod protocol;
 mod runtime;
 mod supervisor;

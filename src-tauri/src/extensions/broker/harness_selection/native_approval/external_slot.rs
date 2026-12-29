@@ -133,7 +133,7 @@ impl ExternalSlot{
     /// catalog or decision flag. The async native dialog never holds locks.
     fn consume(&self,id:PromptId,current:NativeContext,store:&Store,query:&DescriptorQuery<'_>,artifacts:&Artifacts<'_>)
         ->Result<ExternalConsent>{
-        let catalog=TrustedCatalog::current().map_err(|_|Error::ProfileBindingUnavailable)?;
+        let catalog=TrustedCatalog::current_for(current.scope.provider,query.app_release).map_err(|_|Error::ProfileBindingUnavailable)?;
         self.consume_current(id,current,store,query,&catalog,artifacts,Instant::now(),SystemTime::now())
     }
     pub(in crate::extensions::broker::harness_selection) fn consume_current(&self,id:PromptId,current:NativeContext,store:&Store,query:&DescriptorQuery<'_>,
@@ -239,3 +239,5 @@ impl ExternalConsent{
             #[cfg(feature="native-companion-fixture")] binding_sha:self.proof.binding_sha})
     }
 }
+
+pub(in crate::extensions::broker) mod adapter_transaction;

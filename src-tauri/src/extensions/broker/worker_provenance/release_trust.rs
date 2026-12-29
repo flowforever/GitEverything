@@ -247,6 +247,25 @@ mod tests{
         let(raw,sig)=signed(s,r);l.accept(&raw,&sig,now)
     }
     #[test]
+    fn installed_invocation_trust_affine_policy_owner_and_exact_held_source(){
+        let(_temp,root,p,receipt,manifest,worker,_)=super::super::tests::deployment_fixture();
+        let(raw,sig)=super::super::tests::sign_receipt(&worker,&receipt);
+        let anchor=signer();let catalog=signer();let owner=signer();
+        let record=record(&p,&raw,&catalog);let mut l=loader(&anchor,&p);
+        accept(&mut l,&anchor,&record,101).unwrap();let lease=l.lease(101).unwrap();
+        let held=l.authenticate(&lease,&root,&raw,&sig,&manifest,101).unwrap();
+        let owner_binding=LocalOwnerBinding{key:key(&owner),generation:[1;32]};
+        let mut joined=InstalledInvocationTrust::join(l,owner_binding,held,101).unwrap();
+        let view=joined.recheck_at(102).unwrap();
+        assert_eq!(view.role_keys(),(key(&catalog),key(&owner),sha(&p.signer_public_key)));
+        joined.owner.generation=[2;32];assert_eq!(joined.recheck_at(103).err(),Some(TrustError::Stale));
+        joined.owner.generation=[1;32];
+        let mut replacement=record.clone();replacement.sequence=2;
+        accept(&mut joined.loader,&anchor,&replacement,104).unwrap();
+        assert_eq!(joined.recheck_at(105).err(),Some(TrustError::Stale));
+        assert!(matches!(InstalledInvocationTrust::from_installed_host(),Err(ProvenanceError::SigningMetadataUnavailable)));
+    }
+    #[test]
     fn release_trust_signed_policy_joins_real_held_receipt_without_launch(){
         let(_temp,root,p,receipt,manifest,worker,_)=super::super::tests::deployment_fixture();
         let(raw,signature)=super::super::tests::sign_receipt(&worker,&receipt);
@@ -397,4 +416,55 @@ mod tests{
         assert_eq!(accept(&mut l,&anchor,&prior,102),Err(TrustError::Revoked));
     }
 
+}
+
+// Native invocation owns the exact authenticated deployment, release policy
+// and separate owner lease in one affine session. A bare held image/receipt
+// is insufficient. No production signer/owner loader or persisted high-water
+// is synthesized. This is not OS enforcement or grant authority.
+pub(in crate::extensions::broker) struct InstalledInvocationTrust{
+    loader:TrustLoader,owner:LocalOwnerBinding,joined:JoinedTrust,held:TrustedDeployment,
+}
+#[derive(Clone,PartialEq,Eq)]
+pub(in crate::extensions::broker) struct InvocationTrustView{
+    release_digest:[u8;32],owner_generation:[u8;32],catalog_key:[u8;32],
+    owner_key:[u8;32],worker_signer:[u8;32],
+}
+impl InvocationTrustView{
+    pub(in crate::extensions::broker) fn role_keys(&self)->([u8;32],[u8;32],[u8;32]){
+        (self.catalog_key,self.owner_key,self.worker_signer)
+    }
+}
+impl InstalledInvocationTrust{
+    // A real installed app source and durable trust loader are mandatory.
+    // No candidate, path, public key or claim may be supplied by renderer.
+    pub(in crate::extensions::broker) fn from_installed_host()->std::result::Result<Self,ProvenanceError>{
+        let _loader=TrustLoader::from_installed_host().map_err(|_|ProvenanceError::SigningMetadataUnavailable)?;
+        let _owner=LocalOwnerBinding::from_native_owner().map_err(|_|ProvenanceError::SigningMetadataUnavailable)?;
+        // The actual signed installed resource resolver is not provisioned.
+        // Even if the above two loaders are later added, do not silently
+        // promote their existence into a held deployment or owner grant.
+        Err(ProvenanceError::SigningMetadataUnavailable)
+    }
+    // Private trusted acquisition join, reachable from the real independently
+    // pinned loader or native tests; never from a receipt alone.
+    fn join(mut loader:TrustLoader,owner:LocalOwnerBinding,mut held:TrustedDeployment,now:u64)->TrustResult<Self>{
+        loader.recheck_candidate(&mut held,now)?;
+        let joined=join_current_owner(&mut loader,&held.lease,&owner,now)?;
+        Ok(Self{loader,owner,joined,held})
+    }
+    fn recheck_at(&mut self,now:u64)->TrustResult<InvocationTrustView>{
+        recheck_join(&mut self.loader,&self.joined,&self.owner,now)?;
+        self.loader.recheck_candidate(&mut self.held,now)?;
+        Ok(InvocationTrustView{release_digest:self.joined.release.record_sha256,
+            owner_generation:self.joined.owner_generation,catalog_key:self.joined.release.catalog_key,
+            owner_key:self.joined.owner_key,worker_signer:self.joined.release.worker_signer_sha256})
+    }
+    pub(in crate::extensions::broker) fn recheck(&mut self)
+        ->std::result::Result<(InvocationTrustView,&mut AuthenticatedDeploymentCandidate),ProvenanceError>{
+        let now=SystemTime::now().duration_since(std::time::UNIX_EPOCH)
+            .map_err(|_|ProvenanceError::SigningMetadataUnavailable)?.as_secs();
+        let policy=self.recheck_at(now).map_err(|_|ProvenanceError::SigningMetadataUnavailable)?;
+        Ok((policy,&mut self.held.candidate))
+    }
 }

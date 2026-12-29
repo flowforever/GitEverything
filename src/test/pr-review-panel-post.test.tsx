@@ -917,3 +917,46 @@ describe("live Post confirm continuation", () => {
     }
   });
 });
+
+describe("GE-AI-003 original private review result (not a native CLI session)", () => {
+  it("opens the selected immutable historical record rather than the latest or live result", async () => {
+    const older = rec("older-exact", {
+      headSha: "b".repeat(40),
+      text: "Original result: older immutable evidence.",
+      startedAt: 1_699_999_900_000,
+      finishedAt: 1_699_999_910_000,
+    });
+    const newer = rec("rec-1", {
+      headSha: "a".repeat(40),
+      text: "Latest result: distinct current evidence.",
+    });
+    stored.done = [newer, older];
+    const user = renderPanel();
+    const latestCard = screen
+      .getByRole("heading", { name: "Latest Review" })
+      .closest("section");
+    expect(latestCard).not.toBeNull();
+    const oldRow = screen.getByText("bbbbbbbb").closest("tr");
+    expect(oldRow).not.toBeNull();
+    await user.click(
+      within(oldRow!).getByRole("button", { name: "Open result" }),
+    );
+    const inspected = screen
+      .getByRole("heading", { name: "Review result" })
+      .closest("section");
+    expect(inspected).toBe(latestCard);
+    expect(within(inspected!).getByText(older.text)).toBeVisible();
+    expect(within(inspected!).queryByText(newer.text)).not.toBeInTheDocument();
+    expect(within(inspected!).getByText("bbbbbbbb")).toBeVisible();
+    expect(generate).not.toHaveBeenCalled();
+    expect(onPost).not.toHaveBeenCalled();
+    await user.click(
+      screen.getByRole("button", { name: "Back to latest review" }),
+    );
+    expect(
+      screen.getByRole("heading", { name: "Latest Review" }),
+    ).toBeVisible();
+    expect(within(latestCard!).queryByText(older.text)).not.toBeInTheDocument();
+    expect(stored.done).toEqual([newer, older]);
+  });
+});

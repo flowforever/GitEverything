@@ -433,6 +433,102 @@ describe("MR visited-file history", () => {
     }
   });
 
+  it("uses only the focused file navigation group for unmodified arrows and retains history boundaries", async () => {
+    const user = userEvent.setup();
+    mount();
+    await openFileList();
+    const group = screen.getByRole("group", { name: "File navigation" });
+    expect(group).toHaveAttribute(
+      "aria-keyshortcuts",
+      "ArrowUp ArrowDown ArrowLeft ArrowRight",
+    );
+    const next = screen.getByRole("button", { name: "Next changed file" });
+    next.focus();
+    await user.keyboard("{ArrowDown}");
+    expect(selected()).toBe(B);
+    expect(group).toHaveFocus();
+    await user.keyboard("{ArrowDown}{ArrowDown}{ArrowDown}");
+    expect(selected()).toBe(D);
+    expect(group).toHaveFocus();
+    await user.keyboard("{ArrowLeft}{ArrowLeft}");
+    expect(selected()).toBe(B);
+    await user.keyboard("{ArrowRight}");
+    expect(selected()).toBe(C);
+    await user.keyboard("{ArrowUp}");
+    expect(selected()).toBe(B);
+    expect(forward()).toHaveAttribute("aria-disabled", "true");
+    // Repeated and modified keys are not interpreted as ordinary navigation.
+    fireEvent.keyDown(group, { key: "ArrowDown", repeat: true });
+    await user.keyboard(
+      "{Shift>}{ArrowDown}{/Shift}{Control>}{ArrowLeft}{/Control}{Alt>}{ArrowRight}{/Alt}",
+    );
+    expect(selected()).toBe(B);
+    expect(group).toHaveFocus();
+    expect(fireEvent.keyDown(group, { key: " ", code: "Space" })).toBe(true);
+    expect(selected()).toBe(B);
+  });
+
+  it("navigates changed neighbors from an unchanged All Files source and restores exact source and scope with arrows", async () => {
+    const user = userEvent.setup();
+    mount();
+    await openFileList();
+    await user.click(await screen.findByRole("link", { name: "./context" }));
+    await screen.findByRole("region", { name: `Source of ${SOURCE}` });
+    const group = screen.getByRole("group", { name: "File navigation" });
+    group.focus();
+    await user.keyboard("{ArrowUp}");
+    await screen.findByRole("group", { name: `Diff of ${C}` });
+    expect(group).toHaveFocus();
+    await user.keyboard("{ArrowLeft}");
+    await screen.findByRole("region", { name: `Source of ${SOURCE}` });
+    expect(
+      screen.getByRole("button", { name: "File scope: All files" }),
+    ).toHaveAttribute("aria-pressed", "true");
+    await user.keyboard("{ArrowDown}");
+    await screen.findByRole("group", { name: `Diff of ${D}` });
+    expect(forward()).toHaveAttribute("aria-disabled", "true");
+    await user.keyboard("{ArrowLeft}");
+    await screen.findByRole("region", { name: `Source of ${SOURCE}` });
+    await user.keyboard("{ArrowLeft}");
+    await screen.findByRole("group", { name: `Diff of ${A}` });
+    expect(
+      screen.getByRole("button", { name: "File scope: MR changes" }),
+    ).toHaveAttribute("aria-pressed", "false");
+    expect(group).toHaveFocus();
+    await user.keyboard("{ArrowRight}");
+    await screen.findByRole("region", { name: `Source of ${SOURCE}` });
+    expect(
+      screen.getByRole("button", { name: "File scope: All files" }),
+    ).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("keeps editable inputs and tree keyboard handling independent of the navigation toolbar", async () => {
+    const user = userEvent.setup();
+    mount();
+    await openFileList();
+    const group = screen.getByRole("group", { name: "File navigation" });
+    const folder = screen.getByRole("treeitem", { name: "src" });
+    folder.focus();
+    await user.keyboard("{ArrowLeft}");
+    expect(folder).toHaveAttribute("aria-expanded", "false");
+    await user.keyboard("{ArrowRight}");
+    expect(folder).toHaveAttribute("aria-expanded", "true");
+    expect(selected()).toBe(A);
+    const filter = document.querySelector<HTMLInputElement>(
+      ".ge-file-tree-filter input",
+    );
+    expect(filter).not.toBeNull();
+    filter!.focus();
+    await user.type(filter!, "abc");
+    await user.keyboard("{ArrowLeft}{ArrowLeft}{ArrowRight}");
+    expect(filter!.selectionStart).toBe(2);
+    expect(filter).toHaveFocus();
+    expect(selected()).toBe(A);
+    // Detached/synthetic keys from an unfocused group cannot run navigation.
+    expect(fireEvent.keyDown(group, { key: "ArrowDown" })).toBe(true);
+    expect(selected()).toBe(A);
+  });
+
   it("checks a newly opened comment editor before consuming history", async () => {
     mount();
     await openFileList();
@@ -442,6 +538,10 @@ describe("MR visited-file history", () => {
     editor.dataset.diffLineWidget = "layout";
     editor.dataset.testHistoryComposer = "true";
     document.body.append(editor);
+    const group = screen.getByRole("group", { name: "File navigation" });
+    group.focus();
+    fireEvent.keyDown(group, { key: "ArrowLeft" });
+    fireEvent.keyDown(group, { key: "ArrowDown" });
     fireEvent.click(previous);
     act(() => dispatchAction("pr-file-back"));
 

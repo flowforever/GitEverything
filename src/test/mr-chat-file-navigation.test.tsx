@@ -11,8 +11,7 @@ import userEvent from "@testing-library/user-event";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { resolveReviewDefinition } from "@/features/pulls/definition/review-definition-engine";
-import type { ReviewDefinitionInput } from "@/features/pulls/definition/review-definition-types";
+import { runHostCodeNavigation } from "@/features/pulls/definition/host-code-navigation-provider";
 import {
   parseMrChatFileReference,
   useMrChatFileNavigation,
@@ -373,10 +372,10 @@ describe("definition navigation through the shared MR file pane", () => {
     class DefinitionWorker {
       onmessage: ((event: { data: unknown }) => void) | null = null;
       onerror = null;
-      postMessage(input: ReviewDefinitionInput) {
+      postMessage(input: unknown) {
         queueMicrotask(() =>
           this.onmessage?.({
-            data: { result: resolveReviewDefinition(input) },
+            data: runHostCodeNavigation(input),
           }),
         );
       }

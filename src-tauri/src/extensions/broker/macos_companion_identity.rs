@@ -5,6 +5,7 @@
 //! LOCAL_PEERTOKEN identifies the connection origin, NOT per-message sender
 //! after descriptor transfer. No production companion endpoint/authority.
 #![cfg(target_os="macos")]
+mod worker_sandbox;
 use super::git_identity::ExactDirectory;
 use ring::digest;
 use std::{ffi::{c_void,OsString},fs::{self,File},io::{Read,Seek,SeekFrom},

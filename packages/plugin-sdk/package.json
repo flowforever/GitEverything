@@ -32,6 +32,10 @@
     "./opencode-v2-reference": {
       "types": "./opencode-v2-reference.d.mts",
       "default": "./opencode-v2-reference.mjs"
+    },
+    "./worker-invocation": {
+      "types": "./worker-invocation.d.mts",
+      "default": "./worker-invocation.mjs"
     }
   },
   "bin": {

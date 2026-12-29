@@ -6,6 +6,11 @@ use uuid::Uuid;
 use tauri::{WebviewWindow,WindowEvent};
 pub(crate) mod live_target;
 pub(crate) mod pi_selection;
+/// Exact owned Preview native window generation for the operation consent callback.
+/// Host app controller, not a renderer-supplied label or boolean.
+pub(super) fn verify_adapter_operation_window(window:&WebviewWindow,expected:Uuid,focus:bool)->bool{
+    !expected.is_nil()&&live_target::owner(window,focus).is_ok_and(|(_,generation)|generation.nonce==expected)
+}
 
 #[derive(Debug,Clone,Copy,PartialEq,Eq)]
 pub(super) enum Error{Denied,Stale,Conflict,Internal}

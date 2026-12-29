@@ -326,7 +326,11 @@ pub(crate) async fn preview_companion_context_status(window:WebviewWindow)->std:
 #[tauri::command]
 pub(crate) async fn preview_revoke_companion_context(window:WebviewWindow)->std::result::Result<ContextStatus,String>{
     let (host,w)=owner(&window,false)?;
-    host.revoke_live(w)?;Ok(ContextStatus::none())
+    host.revoke_live(w)?;
+    if let Some(broker)=window.app_handle().try_state::<crate::extensions::broker::worker_activation::executable::native_broker::NativeInvocationBroker>(){
+        broker.retire_context();
+    }
+    Ok(ContextStatus::none())
 }
 
 #[cfg(test)]
@@ -469,4 +473,57 @@ pub(super) mod tests{
             assert!(head_reply(invalid.to_vec(),40).is_err());
         }
     }
+}
+
+// Native Worker target bridge; exact current prepared checkout ONLY. This does
+// not mint execution consent or grant an arbitrary renderer-selected context.
+pub(in crate::extensions::broker) struct WorkerTargetLease {
+    host:HostContexts,
+    window:WindowGeneration,
+    observation:PreparedObservation,
+}
+impl WorkerTargetLease {
+    pub(in crate::extensions::broker) async fn capture(window:&WebviewWindow)->Result<Self>{
+        let (host,generation)=owner(window,true)?;
+        let observation=host.observe_live(generation,Instant::now())?
+            .ok_or("prepare the exact native checkout first")?;
+        let target=Self{host,window:generation,observation};
+        target.recheck(window).await?;
+        Ok(target)
+    }
+    pub(in crate::extensions::broker) fn context(&self)->&VerifiedContext {
+        &self.observation.context
+    }
+    pub(in crate::extensions::broker) fn deadline(&self)->Instant {self.observation.expires}
+    pub(in crate::extensions::broker) async fn recheck(&self,window:&WebviewWindow)->Result<()> {
+        let (host,generation)=owner(window,false)?;
+        if host.owner!=self.host.owner||generation!=self.window||
+            !self.host.verify_pi_context(self.window,&self.observation).await?{
+            return Err("native Worker checkout changed");
+        }
+        // Native origin/window might have changed while the checkout proof ran.
+        let (host,generation)=owner(window,false)?;
+        if host.owner!=self.host.owner||generation!=self.window||
+            !self.observation.live(Instant::now()){
+            return Err("native Worker checkout changed");
+        }
+        Ok(())
+    }
+    // Fixed native zero-import transform input: exact immutable commit identity
+    // only. No caller text, local file bytes, account or credential.
+    pub(in crate::extensions::broker) fn input(&self)->Vec<u8>{
+        format!("ge-worker-head-v1\n{}\n",self.observation.context.head()).into_bytes()
+    }
+}
+
+
+/// Read-only Preview-native runtime report. No renderer inputs, package path,
+/// context identifier, approval, output bytes, token or activation endpoint.
+#[tauri::command]
+pub(crate) async fn preview_worker_invocation_availability(window:WebviewWindow)
+    ->std::result::Result<crate::extensions::broker::worker_activation::executable::native_broker::InvocationAvailability,String>{
+    let _=owner(&window,false)?;
+    let _broker=window.app_handle().try_state::<crate::extensions::broker::worker_activation::executable::native_broker::NativeInvocationBroker>()
+        .ok_or("native Worker broker unavailable")?;
+    Ok(crate::extensions::broker::worker_activation::executable::native_broker::InvocationAvailability::read())
 }

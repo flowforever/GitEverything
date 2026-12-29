@@ -24,6 +24,7 @@ import {
   repoSearchKey,
 } from "@/features/repository/repo-keyword-search";
 import { CommandPalette } from "@/features/shortcuts/CommandPalette";
+import type { PaletteOrigin } from "@/features/shortcuts/palette-origin";
 import {
   forgeStatus,
   gitCommitDetails,
@@ -501,12 +502,14 @@ function PaletteRepository({
   detailOnly?: boolean;
 }) {
   const [open, setOpen] = useState(true);
+  const origin = useRef<PaletteOrigin | null>(null);
   return (
     <>
       <RepositoryView detailOnly={detailOnly} />
       <button onClick={() => setOpen(true)}>Reopen command palette</button>
       <CommandPalette
         open={open}
+        origin={origin}
         onOpenChange={(next) => {
           setOpen(next);
           if (!next) onClose?.();

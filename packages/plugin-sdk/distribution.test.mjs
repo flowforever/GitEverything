@@ -41,7 +41,7 @@ function npm(a,name){const pkg="@giteverything/example-"+name,url="https://regis
 
 test("private distributables are byte reproducible, exact allowlist, no arbitrary paths",()=>{
   const a=distributionArtifacts(),b=distributionArtifacts();assert.deepEqual(a,b);assert.equal(a.length,3);
-  const sdk=a[0];assert.equal(sdk.receipt.members.length,31);
+  const sdk=a[0];assert.equal(sdk.receipt.members.length,34);
   for(const name of ["theme-resource.mjs","theme-resource.d.mts"]){const path="package/plugin-api/"+name;assert.equal(sdk.receipt.members.find(m=>m.path===path).sha256,hash(bytes("../plugin-api/"+name)));}
   assert.ok(sdk.receipt.members.every(m=>!/(?:test|fixture|demo|probe|node_modules|\.env|\.git)/.test(m.path)));
   assert.deepEqual(sdk.receipt.members.filter(m=>m.mode===0o755).map(m=>m.path),["package/sdk/harness-release-cli.mjs"]);

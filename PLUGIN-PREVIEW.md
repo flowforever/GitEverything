@@ -47,3 +47,34 @@ version can ship.
 或系统集成。只允许已经实现并通过验证的操作；未完成的运行时、安装来源、
 Provider API 和权限明确标为不支持。只有完整 E2E、安全、迁移、性能和正式
 发布验收通过后，才可以合并到 master 及正式发布。
+
+## Native runtime and adapter release gates
+
+The candidate must publish a capability inventory, with separate results for
+manifest/UI contributions, native broker commands, real signed deployment,
+isolated Worker execution, and provider runtime integration. The product
+must not advertise a capability until the real runtime has supplied the
+required authority and evidence.
+
+- Linux Worker: exact sealed image and process ownership, private transport,
+  host-death cleanup, deny-by-default post-exec filesystem/network/signal
+  restrictions and delegated aggregate resource limits. Unsupported kernel
+  primitives fail closed.
+- Windows Worker: independently signed installed image, owner-bound restricted
+  profile, LPAC AppContainer and Job Object with exact handle ownership,
+  resource limits and bounded cleanup. Reject any weaker fallback.
+- macOS Worker: separately signed and sandboxed XPC helper, per-message native
+  code identity and exact entitlements, native owner/installation authority,
+  bounded private frame, watchdog, and host-death cleanup. Do not treat an
+  Intel cross-build as Apple Silicon runtime verification.
+- External Agent Adapters: verify a separately signed compiled catalog, the
+  provider and package role signatures, exact native executable/context and
+  private HMAC channel before querying provider state. Require individual
+  native consent before sending or canceling each operation. Explicitly
+  report unsupported event, resume, tool, and usage capabilities.
+- Run the full frontend, SDK and native test suites against the integrated
+  source. Build each changed product version/platform at most once and reuse
+  it. Synthetic and source-level tests are not genuine provider or physical
+  device results.
+
+See [release catalog and native authority](docs/quality/refactor-native-release-authority.md).

@@ -411,6 +411,7 @@ dependencies = [
 name = "ge-plugin-host"
 version = "0.1.0"
 dependencies = [
+ "libc",
  "ring",
  "wasmparser",
  "wasmtime",

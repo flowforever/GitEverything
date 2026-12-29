@@ -4,6 +4,7 @@
 //! HMAC authenticates these fixture frames; it is not encryption, process
 //! attestation or an approved production channel.
 use super::*;
+pub(in crate::extensions::broker) mod adapter_packets;
 use ring::{digest,hmac};
 use std::io::{Read,Write};
 

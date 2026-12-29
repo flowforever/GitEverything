@@ -11,7 +11,7 @@ import {
   ArrowClockwiseIcon as RefreshCw,
 } from "@phosphor-icons/react";
 import { invoke } from "@tauri-apps/api/core";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import "./tray-popover.css";
 
 export interface TrayWorktreeRow {
@@ -101,14 +101,24 @@ export function TrayPopover({
   snapshot,
   onAction,
   error,
+  activityUnavailable = false,
 }: {
   snapshot: TraySnapshot | null;
   onAction: (action: Action, index?: number, days?: number) => void;
   error?: string;
+  activityUnavailable?: boolean;
 }) {
   const [range, setRange] = useState(initialRange);
   const now = Date.now();
-  const worktrees = visibleWorktrees(snapshot?.worktrees ?? [], range, now);
+  // Cached reports may be displayed as last-known activity during a failed
+  // refresh, but an unverified in-flight edit must not look live. Filter
+  // after the index is captured so the native action still uses its exact
+  // original snapshot index, never a re-numbered visible row.
+  const worktrees = visibleWorktrees(
+    snapshot?.worktrees ?? [],
+    range,
+    now,
+  ).filter(({ row }) => !activityUnavailable || !row.editing);
   const active = worktrees.filter(({ row }) => row.editing);
   const recent = worktrees.filter(({ row }) => !row.editing);
   const editingCount = active.length;
@@ -192,7 +202,11 @@ export function TrayPopover({
             active.map(renderWorktree)
           ) : (
             <p className="tray-empty">
-              {snapshot ? "No active edits" : "Loading activity…"}
+              {activityUnavailable
+                ? "Active edits unavailable"
+                : snapshot
+                  ? "No active edits"
+                  : "Loading activity…"}
             </p>
           )}
         </section>
@@ -333,18 +347,31 @@ export function TrayPopover({
 export function TrayPopoverWindow() {
   const [snapshot, setSnapshot] = useState<TraySnapshot | null>(null);
   const [error, setError] = useState("");
+  const [activityUnavailable, setActivityUnavailable] = useState(false);
+  const request = useRef(0);
+  const generation = useRef<number | null>(null);
   const reload = useCallback(async () => {
-    const next = await invoke<TraySnapshot>("tray_popover_snapshot");
-    setSnapshot((old) =>
-      !old || next.generation >= old.generation ? next : old,
-    );
+    const current = ++request.current;
+    try {
+      const next = await invoke<TraySnapshot>("tray_popover_snapshot");
+      // A late result must not restore an old edit pulse, clear a newer
+      // failure, or undo a newer successful reconnect.
+      if (current !== request.current) return;
+      if (generation.current !== null && next.generation < generation.current)
+        return;
+      generation.current = next.generation;
+      setSnapshot(next);
+      setActivityUnavailable(false);
+      setError("");
+    } catch {
+      if (current !== request.current) return;
+      setActivityUnavailable(true);
+      setError("Activity unavailable");
+    }
   }, []);
   useEffect(() => {
-    let live = true;
     const refresh = () => {
-      void reload().catch(() => {
-        if (live) setError("Activity unavailable");
-      });
+      void reload();
     };
     const id = window.setInterval(() => {
       if (document.hasFocus()) refresh();
@@ -357,7 +384,7 @@ export function TrayPopoverWindow() {
     window.addEventListener("keydown", keydown);
     window.addEventListener("focus", refresh);
     return () => {
-      live = false;
+      ++request.current;
       clearInterval(id);
       window.removeEventListener("keydown", keydown);
       window.removeEventListener("focus", refresh);
@@ -373,9 +400,17 @@ export function TrayPopoverWindow() {
     })
       .then(() => reload())
       .catch(() => {
+        setActivityUnavailable(true);
         setError("Activity changed. Please try again.");
-        void reload().catch(() => undefined);
+        void reload();
       });
   };
-  return <TrayPopover snapshot={snapshot} onAction={handle} error={error} />;
+  return (
+    <TrayPopover
+      snapshot={snapshot}
+      onAction={handle}
+      error={error}
+      activityUnavailable={activityUnavailable}
+    />
+  );
 }

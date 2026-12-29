@@ -150,6 +150,7 @@ pub fn run() {
         .setup(|app| {
             if app_identity::REFACTOR_PREVIEW {
                 tauri::Manager::manage(&*app, extensions::broker::harness_selection::host_context::HostContexts::default());
+                tauri::Manager::manage(&*app, extensions::broker::worker_activation::executable::native_broker::NativeInvocationBroker::new());
                 if let Some(window) = tauri::Manager::get_webview_window(&*app, "main") {
                     tauri::Manager::state::<extensions::broker::harness_selection::host_context::HostContexts>(&*app)
                         .attach_main_window(&window);
@@ -234,6 +235,9 @@ pub fn run() {
         .on_window_event(|window,event| {
             if window.label() == "main" && matches!(event, tauri::WindowEvent::Destroyed) {
                 tauri::Manager::state::<extensions::source_ipc::SourcePreviews>(tauri::Manager::app_handle(window)).clear();
+                if let Some(broker) = tauri::Manager::try_state::<extensions::broker::worker_activation::executable::native_broker::NativeInvocationBroker>(tauri::Manager::app_handle(window)) {
+                    broker.retire_context();
+                }
             }
             tray::handle_window_event(window,event);
         })
@@ -254,6 +258,7 @@ pub fn run() {
             extensions::source_ipc::extension_cancel_source,
             extensions::broker::harness_selection::host_context::live_target::preview_prepare_companion_context,
             extensions::broker::harness_selection::host_context::live_target::preview_companion_context_status,
+            extensions::broker::harness_selection::host_context::live_target::preview_worker_invocation_availability,
             extensions::broker::harness_selection::host_context::live_target::preview_revoke_companion_context,
             extensions::broker::harness_selection::host_context::pi_selection::preview_observe_pi_executable,
             extensions::broker::harness_selection::host_context::pi_selection::preview_pi_executable_status,
