@@ -1,9 +1,22 @@
-import copy,importlib.util,pathlib,unittest
+import copy,importlib.util,json,pathlib,subprocess,unittest
+from unittest.mock import patch
 ROOT=pathlib.Path(__file__).resolve().parent.parent
 s=importlib.util.spec_from_file_location('combined',ROOT/'scripts/e2e-post375-sec002-audit.py');m=importlib.util.module_from_spec(s);s.loader.exec_module(m)
 class Tests(unittest.TestCase):
  def test_exact_disjoint_historical_one_cell_requires_merge(self):
-  p=m.sec.proof(ROOT);r=m.combined(ROOT,p)
+  p=m.sec.proof(ROOT)
+  # Preserve the original historical SEC002 exact 33-row verifier against its
+  # immutable squash content, not the later independently reviewed INT003 row.
+  prior=subprocess.check_output(["git","-C",str(ROOT),"show","5108d272ac14c80ab342eb407f22e95d151c1232:test/e2e/catalog/historical-native.json"],timeout=30)
+  path=ROOT/"test/e2e/catalog/historical-native.json";current=json.loads(path.read_bytes());old=json.loads(prior)
+  later=[r for r in current["verifiedResults"] if (r["id"],r["platform"])==("GE-INT-003","linux")]
+  self.assertEqual([r for r in current["verifiedResults"] if (r["id"],r["platform"])!=("GE-INT-003","linux")],old["verifiedResults"])
+  if later:
+   i=importlib.util.spec_from_file_location("int003",ROOT/"scripts/e2e-historical-native-int003-linux-audit.py");x=importlib.util.module_from_spec(i);i.loader.exec_module(x)
+   self.assertEqual(later,[x.expected(ROOT,"GE-INT-003","linux")])
+  read=pathlib.Path.read_bytes
+  with patch.object(pathlib.Path,"read_bytes",lambda self:prior if self==path else read(self)):
+   r=m.combined(ROOT,p)
   self.assertEqual((r['verifiedHistoricalFunctionalCount'],r['canonicalCount'],r['historicalNativeCount'],r['combinedNativeCount'],r['signedCoreCount']),(183,15,33,36,19))
   self.assertEqual(len(set(r['historicalFunctionalKeys'])),183);self.assertEqual(r['newRows'],[{'key':m.KEY,'level':'native','platform':'linux','policy':m.sec.POLICY,'proofSha256':m.sec.SHA}]);self.assertTrue(r['mergeRequired'])
   for k in ['caseAdmitted','canonicalAdmissionChanged','signedCredit','physicalCredit','freshPerformanceCredit','arbitraryGeneralEgressCredit']:self.assertIs(r[k],False)

@@ -297,3 +297,7 @@ unioned with the three disjoint canonical native cells), with canonical
 coverage still 15/288 and signed-core still 19/27. No old passed scenario
 or application build is repeated; this is historical evidence admission,
 not a fresh test of current product or production packages.
+
+### Historical Linux INT003 integration cohort
+
+The one-cell `GE-INT-003/native/linux` evidence joins the original frozen Tools/Scripts repo task and three actual later Terminal, Research and Automation subchecks using the same immutable instrumented build. It proves the explicit confirmation/scope and bounded observed results, unchanged observed Git state, isolated synthetic local handlers/provider, and exact native cleanup. No claim of an actual external terminal, web/provider/account, report-file export, signed production-package or physical-device validation. This is historical native evidence only.
