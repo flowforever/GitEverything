@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SessionComposer } from "@/features/sessions/SessionComposer";
 import { type AgentSession, useSessionsStore } from "@/features/sessions/store";
@@ -94,7 +94,7 @@ const defaults = () => ({
 });
 
 beforeEach(() => {
-  start.mockReset();
+  start.mockReset().mockResolvedValue("new-session");
   send.mockReset();
   query.data = defaults();
   query.isError = false;
@@ -121,6 +121,167 @@ function submit() {
 }
 
 describe("Session composer defaults", () => {
+  it("keeps the submitted draft when initialization fails", async () => {
+    start.mockResolvedValueOnce(null);
+    render(<SessionComposer repoPath="/repo" session={null} />);
+    submit();
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(screen.getByRole("textbox", { name: /for the agent/ })).toHaveValue(
+      "Implement the change",
+    );
+  });
+
+  it("clears only the submitted draft after initialization succeeds", async () => {
+    let finish!: (id: string) => void;
+    start.mockImplementationOnce(
+      () =>
+        new Promise<string>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    render(<SessionComposer repoPath="/repo" session={null} />);
+    submit();
+    const box = screen.getByRole("textbox", { name: /for the agent/ });
+    expect(box).toHaveValue("Implement the change");
+    fireEvent.change(box, { target: { value: "A newer draft" } });
+    await act(async () => finish("new-session"));
+    expect(box).toHaveValue("A newer draft");
+  });
+
+  it("does not clear a later edit even if its text equals the submitted text", async () => {
+    let finish!: (id: string) => void;
+    start.mockImplementationOnce(
+      () =>
+        new Promise<string>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    render(<SessionComposer repoPath="/repo" session={null} />);
+    submit();
+    const box = screen.getByRole("textbox", { name: /for the agent/ });
+    fireEvent.change(box, { target: { value: "A newer draft" } });
+    fireEvent.change(box, { target: { value: "Implement the change" } });
+    await act(async () => finish("new-session"));
+    expect(box).toHaveValue("Implement the change");
+  });
+
+  it("ignores an old initialization completion after composer unmount", async () => {
+    let finish!: (id: string) => void;
+    start.mockImplementationOnce(
+      () =>
+        new Promise<string>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const first = render(<SessionComposer repoPath="/repo" session={null} />);
+    submit();
+    first.unmount();
+    render(<SessionComposer repoPath="/new-repo" session={null} />);
+    const box = screen.getByRole("textbox", { name: /for the agent/ });
+    fireEvent.change(box, { target: { value: "New repo draft" } });
+    await act(async () => finish("old-session"));
+    expect(box).toHaveValue("New repo draft");
+  });
+
+  it("recovers a failed unmounted draft only on its own untouched repo activation", async () => {
+    let finish!: (id: string | null) => void;
+    start.mockImplementationOnce(
+      () =>
+        new Promise<string | null>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const first = render(<SessionComposer repoPath="/repo" session={null} />);
+    submit();
+    first.unmount();
+    const other = render(<SessionComposer repoPath="/other" session={null} />);
+    await act(async () => finish(null));
+    expect(screen.getByRole("textbox", { name: /for the agent/ })).toHaveValue(
+      "",
+    );
+    other.unmount();
+    render(<SessionComposer repoPath="/repo" session={null} />);
+    expect(screen.getByRole("textbox", { name: /for the agent/ })).toHaveValue(
+      "Implement the change",
+    );
+  });
+
+  it("does not restore an earlier failed attempt over a newer draft on the same repo", async () => {
+    let finish!: (id: string | null) => void;
+    start.mockImplementationOnce(
+      () =>
+        new Promise<string | null>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const first = render(<SessionComposer repoPath="/repo" session={null} />);
+    submit();
+    first.unmount();
+    render(<SessionComposer repoPath="/repo" session={null} />);
+    const box = screen.getByRole("textbox", { name: /for the agent/ });
+    fireEvent.change(box, { target: { value: "My newer input" } });
+    await act(async () => finish(null));
+    expect(box).toHaveValue("My newer input");
+  });
+
+  it("an explicit edit invalidates failed recovery instead of resurrecting it on later remount", async () => {
+    start.mockResolvedValueOnce(null);
+    const first = render(<SessionComposer repoPath="/repo" session={null} />);
+    submit();
+    await act(async () => {
+      await Promise.resolve();
+    });
+    const box = screen.getByRole("textbox", { name: /for the agent/ });
+    fireEvent.change(box, { target: { value: "" } });
+    first.unmount();
+    render(<SessionComposer repoPath="/repo" session={null} />);
+    expect(screen.getByRole("textbox", { name: /for the agent/ })).toHaveValue(
+      "",
+    );
+  });
+
+  it("a newer task handoff invalidates an older failure rather than restoring it later", async () => {
+    let finish!: (id: string | null) => void;
+    start.mockImplementationOnce(
+      () =>
+        new Promise<string | null>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const first = render(<SessionComposer repoPath="/repo" session={null} />);
+    submit();
+    first.unmount();
+    useSessionsStore.setState({
+      pendingTask: { repoPath: "/repo", prompt: "New task handoff" },
+    });
+    const second = render(<SessionComposer repoPath="/repo" session={null} />);
+    expect(screen.getByRole("textbox", { name: /for the agent/ })).toHaveValue(
+      "New task handoff",
+    );
+    await act(async () => finish(null));
+    expect(screen.getByRole("textbox", { name: /for the agent/ })).toHaveValue(
+      "New task handoff",
+    );
+    second.unmount();
+    render(<SessionComposer repoPath="/repo" session={null} />);
+    expect(screen.getByRole("textbox", { name: /for the agent/ })).toHaveValue(
+      "",
+    );
+  });
+
+  it("clears the unchanged submitted draft on acknowledged initialization", async () => {
+    render(<SessionComposer repoPath="/repo" session={null} />);
+    submit();
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(screen.getByRole("textbox", { name: /for the agent/ })).toHaveValue(
+      "",
+    );
+  });
+
   it("starts with the configured harness, model and effort", () => {
     render(<SessionComposer repoPath="/repo" session={null} />);
     expect(screen.getByLabelText("Model")).toHaveValue("custom-codex");
@@ -220,6 +381,22 @@ describe("Session composer defaults", () => {
     expect(screen.getByLabelText("Thinking effort")).toHaveValue("");
     submit();
     expect(start).not.toHaveBeenCalled();
-    expect(send).toHaveBeenCalledWith("ongoing", "Implement the change");
+    expect(send).toHaveBeenCalledWith(
+      "ongoing",
+      "Implement the change",
+      expect.any(Function),
+    );
+    // A store refusal/no ACK must not erase the attempted continued draft.
+    const box = screen.getByRole("textbox", { name: /to the agent/ });
+    expect(box).toHaveValue("Implement the change");
+    const acknowledge = send.mock.calls[0][2];
+    act(() => acknowledge());
+    expect(box).toHaveValue("");
+    submit();
+    const acknowledgeLater = send.mock.calls[1][2];
+    fireEvent.change(box, { target: { value: "Later edit" } });
+    fireEvent.change(box, { target: { value: "Implement the change" } });
+    act(() => acknowledgeLater());
+    expect(box).toHaveValue("Implement the change");
   });
 });

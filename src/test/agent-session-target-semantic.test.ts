@@ -20,6 +20,11 @@ const worktree = vi.hoisted(() => ({
   list: vi.fn(async () => []),
 }));
 const emit = vi.hoisted(() => vi.fn());
+const identity = vi.hoisted(() => vi.fn(async (repo: string) => repo));
+vi.mock("@/lib/git/repo-identity", async (original) => ({
+  ...(await original<typeof import("@/lib/git/repo-identity")>()),
+  repoIdentity: identity,
+}));
 vi.mock("@/lib/tauri/invoke", async (original) => ({
   ...(await original<typeof import("@/lib/tauri/invoke")>()),
   invoke: bridge,
@@ -97,7 +102,9 @@ beforeEach(async () => {
     );
   worktree.commit.mockClear();
   worktree.create.mockClear();
+  worktree.list.mockClear();
   emit.mockClear();
+  identity.mockReset().mockImplementation(async (repo) => repo);
   useSessionsStore.setState({
     sessions: [
       session("one", "codex", "native-original"),
@@ -109,6 +116,457 @@ beforeEach(async () => {
     busyId: null,
   });
 });
+describe("new Agent transcript initialization", () => {
+  const start = () =>
+    useSessionsStore
+      .getState()
+      .start(
+        "/repo",
+        "Exact new prompt",
+        "fixture",
+        "codex",
+        "low",
+        undefined,
+        undefined,
+        "worktree",
+      );
+  const configure = () => {
+    worktree.create.mockResolvedValueOnce({
+      id: "new",
+      path: "/repo/new",
+      branch: "gd/session/new",
+      base: "a".repeat(40),
+    });
+  };
+  it("waits for native acknowledgement of header and then first prompt, even if other IPC would win", async () => {
+    configure();
+    let header!: () => void;
+    let initial!: () => void;
+    const commands: string[] = [];
+    bridge.mockImplementation(async (command) => {
+      commands.push(command);
+      if (command === "transcript_create")
+        return new Promise<void>((resolve) => {
+          header = resolve;
+        });
+      if (command === "transcript_append_turn")
+        return new Promise<void>((resolve) => {
+          initial = resolve;
+        });
+      if (command === "agent_session")
+        return new Promise(() => {
+          /* keep this synthetic turn pending */
+        });
+      return null;
+    });
+    const pending = start();
+    await vi.waitFor(() => expect(commands).toEqual(["transcript_create"]));
+    expect(useSessionsStore.getState().creating).toBe(true);
+    expect(useSessionsStore.getState().sessions.map((s) => s.id)).toEqual([
+      "one",
+      "two",
+    ]);
+    expect(await start()).toBeNull();
+    expect(worktree.create).toHaveBeenCalledTimes(1);
+    header();
+    await vi.waitFor(() =>
+      expect(commands).toEqual(["transcript_create", "transcript_append_turn"]),
+    );
+    expect(useSessionsStore.getState().creating).toBe(true);
+    expect(useSessionsStore.getState().sessions.map((s) => s.id)).toEqual([
+      "one",
+      "two",
+    ]);
+    let competing: Promise<void> | undefined;
+    const unsubscribe = useSessionsStore.subscribe((state) => {
+      if (state.sessions.some((s) => s.id === "new") && !competing) {
+        expect(state.sessions.find((s) => s.id === "new")?.running).toBe(true);
+        competing = state.send("new", "Unexpected concurrent prompt");
+      }
+    });
+    initial();
+    expect(await pending).toBe("new");
+    await competing;
+    unsubscribe();
+    expect(commands).toEqual([
+      "transcript_create",
+      "transcript_append_turn",
+      "agent_session",
+    ]);
+    expect(current("new").turns.map((t) => t.prompt)).toEqual([
+      "Exact new prompt",
+    ]);
+  });
+  it("does not publish or delete a header-only snapshot while hydration overlaps initial append", async () => {
+    configure();
+    let initial!: () => void;
+    const commands: string[] = [];
+    bridge.mockImplementation(async (command) => {
+      commands.push(command);
+      if (command === "transcript_append_turn") {
+        return new Promise<void>((resolve) => {
+          initial = resolve;
+        });
+      }
+      if (command === "transcript_load_all")
+        return [{ ...session("new", "codex"), turns: [] }];
+      if (command === "agent_session")
+        return new Promise(() => {
+          /* hold synthetic turn */
+        });
+      return null;
+    });
+    const pending = start();
+    await vi.waitFor(() =>
+      expect(commands).toEqual(["transcript_create", "transcript_append_turn"]),
+    );
+    useSessionsStore.setState({ hydrated: false });
+    await useSessionsStore.getState().hydrate();
+    expect(commands).toEqual([
+      "transcript_create",
+      "transcript_append_turn",
+      "transcript_load_all",
+    ]);
+    expect(useSessionsStore.getState().sessions.map((s) => s.id)).toEqual([
+      "one",
+      "two",
+    ]);
+    expect(worktree.list).not.toHaveBeenCalledWith("/repo");
+    initial();
+    expect(await pending).toBe("new");
+    expect(commands.at(-1)).toBe("agent_session");
+    expect(current("new").turns).toHaveLength(1);
+  });
+  it.each(["transcript_create", "transcript_append_turn"])(
+    "does not launch, retry or delete on uncertain %s failure",
+    async (failed) => {
+      configure();
+      const commands: string[] = [];
+      bridge.mockImplementation(async (command) => {
+        commands.push(command);
+        if (command === failed)
+          throw new Error("simulated storage acknowledgement failure");
+        return null;
+      });
+      expect(await start()).toBeNull();
+      expect(commands).toEqual(
+        failed === "transcript_create"
+          ? ["transcript_create"]
+          : ["transcript_create", "transcript_append_turn"],
+      );
+      expect(useSessionsStore.getState().creating).toBe(false);
+      expect(useSessionsStore.getState().sessions.map((s) => s.id)).toEqual([
+        "one",
+        "two",
+      ]);
+      expect(useSessionsStore.getState().activeId).toBe("two");
+    },
+  );
+});
+
+describe("continued Agent turn reservation", () => {
+  it("keeps terminal ACK reserved and rejects another Send from a sync subscriber or while the write is pending", async () => {
+    useSessionsStore.setState({
+      sessions: [session("pending-terminal", "codex", "original")],
+    });
+    let rejectResult!: (error: Error) => void;
+    const commands: string[] = [];
+    bridge.mockImplementation(async (command, args) => {
+      commands.push(command);
+      if (command === "agent_session") {
+        const terminal = done(null);
+        (args as Call).onEvent.onmessage(terminal);
+        return terminal;
+      }
+      if (command === "transcript_append_result")
+        return new Promise<void>((_, reject) => {
+          rejectResult = reject;
+        });
+      return null;
+    });
+    let attempted: Promise<void> | undefined;
+    const unsubscribe = useSessionsStore.subscribe((state) => {
+      if (!attempted && state.sessions[0]?.turns[1]?.status === "done") {
+        attempted = state.send(
+          "pending-terminal",
+          "Synchronous competing prompt",
+        );
+      }
+    });
+    const first = useSessionsStore
+      .getState()
+      .send("pending-terminal", "Exact prompt");
+    await vi.waitFor(() =>
+      expect(commands).toContain("transcript_append_result"),
+    );
+    expect(current("pending-terminal").running).toBe(true);
+    await attempted;
+    await useSessionsStore
+      .getState()
+      .send("pending-terminal", "While result ACK pending");
+    expect(commands.filter((c) => c === "agent_session")).toHaveLength(1);
+    rejectResult(new Error("late refusal"));
+    await first;
+    unsubscribe();
+    expect(current("pending-terminal").running).toBe(false);
+    expect(current("pending-terminal").turns[1]).toMatchObject({
+      narration: "Actual fixture result",
+      status: "done",
+    });
+    await useSessionsStore
+      .getState()
+      .send("pending-terminal", "After uncertain result");
+    expect(commands.filter((c) => c === "agent_session")).toHaveLength(1);
+  });
+  it("cannot send a sparse or duplicate legacy transcript marked non-sendable", async () => {
+    useSessionsStore.setState({
+      sessions: [
+        {
+          ...session("historical-gap", "codex", "original"),
+          transcriptWritable: false,
+        },
+      ],
+    });
+    const acknowledged = vi.fn();
+    await useSessionsStore
+      .getState()
+      .send("historical-gap", "Do not reuse sequence", acknowledged);
+    expect(bridge).not.toHaveBeenCalled();
+    expect(acknowledged).not.toHaveBeenCalled();
+    expect(current("historical-gap").turns).toHaveLength(1);
+  });
+
+  it("does not start or continue after an unacknowledged continued-turn prompt", async () => {
+    useSessionsStore.setState({
+      sessions: [session("failed-prompt", "codex", "original")],
+    });
+    const commands: string[] = [];
+    bridge.mockImplementation(async (command) => {
+      commands.push(command);
+      if (command === "transcript_append_turn")
+        throw Error("simulated storage refusal");
+      return null;
+    });
+    await useSessionsStore
+      .getState()
+      .send("failed-prompt", "Retain this exact prompt");
+    expect(current("failed-prompt").turns[1]).toMatchObject({
+      prompt: "Retain this exact prompt",
+      status: "error",
+    });
+    await useSessionsStore
+      .getState()
+      .send("failed-prompt", "Do not launch another");
+    expect(commands).toEqual(["transcript_append_turn"]);
+  });
+
+  it("retains the memory result and blocks a later send after terminal persistence fails", async () => {
+    useSessionsStore.setState({
+      sessions: [session("failed-result", "codex", "original")],
+    });
+    const commands: string[] = [];
+    bridge.mockImplementation(async (command, args) => {
+      commands.push(command);
+      if (command === "agent_session") {
+        const terminal = done(null);
+        (args as Call).onEvent.onmessage(terminal);
+        return terminal;
+      }
+      if (command === "transcript_append_result")
+        throw Error("simulated terminal storage refusal");
+      return null;
+    });
+    await useSessionsStore
+      .getState()
+      .send("failed-result", "First continued prompt");
+    await vi.waitFor(() =>
+      expect(commands).toContain("transcript_append_result"),
+    );
+    await Promise.resolve();
+    expect(current("failed-result").turns[1]).toMatchObject({
+      prompt: "First continued prompt",
+      narration: "Actual fixture result",
+      status: "done",
+    });
+    const old = commands.slice();
+    await useSessionsStore
+      .getState()
+      .send("failed-result", "Do not launch another");
+    expect(commands).toEqual(old);
+  });
+
+  it("reserves before publishing to a synchronous subscriber and waits for prompt ACK", async () => {
+    let ack!: () => void;
+    const commands: string[] = [];
+    bridge.mockImplementation(async (command, args) => {
+      commands.push(command);
+      if (command === "transcript_append_turn")
+        return new Promise<void>((resolve) => {
+          ack = resolve;
+        });
+      if (command === "agent_session") {
+        const terminal = done(null);
+        (args as Call).onEvent.onmessage(terminal);
+        return terminal;
+      }
+      return null;
+    });
+    let competing: Promise<void> | undefined;
+    const unsub = useSessionsStore.subscribe((state) => {
+      if (
+        state.sessions.find((s) => s.id === "one")?.turns.length === 2 &&
+        !competing
+      ) {
+        competing = state.send("one", "Competing prompt");
+      }
+    });
+    const running = useSessionsStore
+      .getState()
+      .send("one", "First continued prompt");
+    await vi.waitFor(() =>
+      expect(commands).toEqual(["transcript_append_turn"]),
+    );
+    expect(current("one").running).toBe(true);
+    expect(current("one").turns).toHaveLength(2);
+    await competing;
+    unsub();
+    ack();
+    await running;
+    expect(commands.filter((c) => c === "agent_session")).toHaveLength(1);
+    expect(current("one").turns).toHaveLength(2);
+  });
+
+  it("cancels before delayed MCP readiness and never launches or sends native cancel", async () => {
+    let releaseIdentity!: (repo: string) => void;
+    identity.mockImplementationOnce(
+      () =>
+        new Promise<string>((resolve) => {
+          releaseIdentity = resolve;
+        }),
+    );
+    useSessionsStore.setState(({ sessions }) => ({
+      sessions: sessions.map((s) =>
+        s.id === "one" ? { ...s, mcpServers: ["fixture-mcp"] } : s,
+      ),
+    }));
+    const commands: string[] = [];
+    bridge.mockImplementation(async (command) => {
+      commands.push(command);
+      return null;
+    });
+    const running = useSessionsStore
+      .getState()
+      .send("one", "Cancel while MCP resolves");
+    await vi.waitFor(() => expect(identity).toHaveBeenCalledTimes(1));
+    expect(current("one").running).toBe(true);
+    await useSessionsStore
+      .getState()
+      .send("one", "Competing while MCP resolves");
+    const cancel = useSessionsStore.getState().cancel("one");
+    releaseIdentity("/repo");
+    await Promise.all([running, cancel]);
+    expect(
+      commands.filter((c) => c === "agent_session" || c === "agent_cancel"),
+    ).toEqual([]);
+    expect(
+      commands.filter(
+        (c) =>
+          c === "transcript_append_turn" || c === "transcript_append_result",
+      ),
+    ).toEqual(["transcript_append_turn", "transcript_append_result"]);
+    expect(current("one").running).toBe(false);
+    expect(current("one").turns[1]).toMatchObject({
+      status: "error",
+      error: "Cancelled.",
+    });
+  });
+
+  it("cancel intent retires before prompt ACK and is idempotent", async () => {
+    let ack!: () => void;
+    const commands: string[] = [];
+    bridge.mockImplementation(async (command) => {
+      commands.push(command);
+      if (command === "transcript_append_turn")
+        return new Promise<void>((resolve) => {
+          ack = resolve;
+        });
+      return null;
+    });
+    const running = useSessionsStore
+      .getState()
+      .send("one", "Cancel while saving prompt");
+    await vi.waitFor(() =>
+      expect(commands).toEqual(["transcript_append_turn"]),
+    );
+    const cancel = useSessionsStore.getState().cancel("one");
+    await useSessionsStore.getState().cancel("one");
+    await useSessionsStore.getState().send("one", "Competing before ACK");
+    ack();
+    await Promise.all([running, cancel]);
+    expect(commands).toEqual([
+      "transcript_append_turn",
+      "transcript_append_result",
+    ]);
+    expect(current("one").turns).toHaveLength(2);
+    expect(current("one").running).toBe(false);
+  });
+});
+
+describe("active turn cancellation persistence", () => {
+  it("does not release running until both native cancellation and terminal ACK retire", async () => {
+    useSessionsStore.setState({
+      sessions: [session("cancel-active", "codex", "original")],
+    });
+    let resolveAgent!: (event: ReviewEvent) => void;
+    let ackCancel!: () => void;
+    let ackResult!: () => void;
+    const commands: string[] = [];
+    bridge.mockImplementation(async (command, args) => {
+      commands.push(command);
+      if (command === "agent_session")
+        return new Promise<ReviewEvent>((resolve) => {
+          resolveAgent = (event) => {
+            (args as Call).onEvent.onmessage(event);
+            resolve(event);
+          };
+        });
+      if (command === "agent_review_cancel")
+        return new Promise<void>((resolve) => {
+          ackCancel = resolve;
+        });
+      if (command === "transcript_append_result")
+        return new Promise<void>((resolve) => {
+          ackResult = resolve;
+        });
+      return null;
+    });
+    const first = useSessionsStore
+      .getState()
+      .send("cancel-active", "Cancel real pending call");
+    await vi.waitFor(() => expect(commands).toContain("agent_session"));
+    const cancel = useSessionsStore.getState().cancel("cancel-active");
+    await vi.waitFor(() => expect(commands).toContain("agent_review_cancel"));
+    resolveAgent(done(null));
+    await vi.waitFor(() =>
+      expect(commands).toContain("transcript_append_result"),
+    );
+    await useSessionsStore.getState().send("cancel-active", "Before both ACKs");
+    ackResult();
+    await first;
+    await useSessionsStore
+      .getState()
+      .send("cancel-active", "Before cancel ACK");
+    expect(commands.filter((c) => c === "agent_session")).toHaveLength(1);
+    ackCancel();
+    await cancel;
+    expect(current("cancel-active").running).toBe(false);
+    expect(current("cancel-active").turns[1]).toMatchObject({
+      status: "error",
+      error: "Cancelled.",
+    });
+  });
+});
+
 describe("existing agent session target and recorded-cost semantics (not native Forge posting or token accounting)", () => {
   it("GE-AG-003 resumes only the chosen original Codex thread despite another active same-repo session, and blocks duplicate sends while running", async () => {
     let finish!: (event: ReviewEvent) => void;
@@ -127,6 +585,7 @@ describe("existing agent session target and recorded-cost semantics (not native 
       .getState()
       .send("one", "Explain my selected review comment");
     await useSessionsStore.getState().send("one", "Duplicate while running");
+    await vi.waitFor(() => expect(request).toBeDefined());
     expect(request).toMatchObject({
       agent: "codex",
       nativeSessionId: "native-original",

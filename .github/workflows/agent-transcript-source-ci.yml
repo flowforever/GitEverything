@@ -1,0 +1,85 @@
+# One-time source-only verification of the reviewed Agent transcript correction.
+# Never merge this workflow into master, never build/package/launch the app.
+name: NON-ADMISSION Agent transcript exact source verification
+on:
+  push:
+    branches: [test/agent-transcript-ordering-source-check-20261229]
+    paths: ['.github/workflows/agent-transcript-source-ci.yml']
+permissions: {}
+concurrency:
+  group: agent-transcript-ordering-source-check-20261229
+  cancel-in-progress: false
+jobs:
+  scope:
+    if: github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything' && github.ref == 'refs/heads/test/agent-transcript-ordering-source-check-20261229' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      source: ${{ steps.scope.outputs.source }}
+      tree: ${{ steps.scope.outputs.tree }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+          ref: ${{ github.sha }}
+      - run: python3 -B .github/scripts/agent-transcript-source-ci.py selftest
+      - id: scope
+        run: python3 -B .github/scripts/agent-transcript-source-ci.py scope
+  native:
+    needs: scope
+    name: NON-ADMISSION Session Rust libtest (${{ matrix.platform }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-24.04, platform: linux}
+          - {os: windows-2025, platform: windows}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 95
+    permissions:
+      contents: read
+    env:
+      EXPECTED_SHA: ${{ needs.scope.outputs.source }}
+      EXPECTED_TREE: ${{ needs.scope.outputs.tree }}
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_INCREMENTAL: '0'
+      CARGO_TERM_COLOR: never
+      RUSTUP_TOOLCHAIN: '1.98.0'
+      PLATFORM: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+          ref: ${{ needs.scope.outputs.source }}
+      - name: Verify same reviewed source preflight
+        shell: bash
+        run: python -B .github/scripts/agent-transcript-source-ci.py consumer
+      - name: Exact Rust toolchain
+        shell: bash
+        run: rustup toolchain install 1.98.0 --profile minimal
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: './src-tauri -> target'
+          key: ${{ matrix.os }}
+          save-if: false
+      - name: Native Linux test linker dependencies only
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 update
+          sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 install -y --no-install-recommends libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev build-essential libssl-dev file libgles2
+      - name: Actual exact Session Rust tests, one libtest compile
+        shell: bash
+        run: python -B .github/scripts/agent-transcript-source-ci.py native "$PLATFORM" "$RUNNER_TEMP/session-rust-proof"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: agent-transcript-source-${{ matrix.platform }}-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/session-rust-proof/
+          if-no-files-found: error
+          retention-days: 14
