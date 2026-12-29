@@ -171,6 +171,10 @@ function WT-Rows($baseline,$registration){
             $leafPathLike=@($projection|Where-Object {$_.separator -or $_.containsFixtureBasename -or $_.containsEitherLinkedName -or $_.containsRootBasename -or $_.ellipsis -or $_.absoluteLike -or $_.extendedPrefix}).Count
             $patternExact=@($patterns|Where-Object {$_.exact}).Count
             $patternContradiction=@($patterns|Where-Object {$_.pathLike -and !$_.exact}).Count
+            $diagnostic[-1].patternEvidence=$patterns
+            $diagnostic[-1].leafPathLikeCount=$leafPathLike
+            $diagnostic[-1].patternExactCount=$patternExact
+            $diagnostic[-1].patternContradictionCount=$patternContradiction
             $classification=$null;$pathParts=@()
             if(($split -or $joined) -and !$patternContradiction){
               $classification=if($split){'exact-split'}else{'exact-full'}
@@ -184,6 +188,7 @@ function WT-Rows($baseline,$registration){
               $classification='source-git-unique'
             }
             if($classification){
+              $diagnostic[-1].classification=$classification
               $registered=@($registration|Where-Object {$_.name -ceq $pair[0]})
               $main=$baseline[$pair[0]];$link=$baseline[$pair[1]]
               if($registered.Count -ne 1 -or $registered[0].path -ine (Join-Path $root $pair[0]) -or $main.root -ine $registered[0].path -or $link.root -ine (Join-Path $root $pair[1]) -or $main.common -ine $link.common -or $link.branch -cne 'FixtureWorktree' -or $main.worktrees.Count -ne 2){throw 'Exact unique private source/Git worktree mapping absent'}
@@ -200,7 +205,7 @@ function WT-Rows($baseline,$registration){
       }catch [Windows.Automation.ElementNotAvailableException]{$invalid=$true}
       catch [InvalidOperationException]{if($_.Exception.Message -cne 'WT strict row geometry transient'){throw};$invalid=$true}
     }
-    if(!$invalid -and $rows.Count -eq 2 -and @($rows.witness.linked|Select-Object -Unique).Count -eq 2){return ,$rows}
+    if(!$invalid -and $rows.Count -eq 2 -and @($rows.witness.linked|Select-Object -Unique).Count -eq 2){Restart-Emit ('wt-row-diagnostic-'+[Guid]::NewGuid().ToString('n')+'.json') @{candidates=$diagnostic;possibleRows=2;noAction=$true;baselineAdmission=$false};return ,$rows}
     Start-Sleep -Milliseconds 250
   }while((Get-Date)-lt$deadline)
   Restart-Emit ('wt-row-locator-failure-'+[Guid]::NewGuid().ToString('n')+'.json') @{candidates=$diagnostic;possibleRows=$rows.Count;lastRejected=$script:wtLastReject;noAction=$true;baselineAdmission=$false}
@@ -284,12 +289,16 @@ function WT-RunScenario {
   WT-ExactAction 'Repositories' 'work-tab-repositories' 'alpha-repositories' $second
   $null=Restart-Exact 'work-tab-repositories' @('ControlType.TabItem') $true
   WT-ExactAction 'Manage all worktrees' '' 'alpha-manage' $second
-  WT-Open 'FixtureLinkedAlpha' 'alpha' $second $baseline
-  WT-ExactAction 'Worktrees' 'work-tab-all-worktrees' 'beta-all' $second
-  WT-Open 'FixtureLinkedBeta' 'beta' $second $baseline
-  $exit=Restart-NormalClose $second 'restored';$after=WT-Git;$regAfter=WT-Registration 2
-  if((Restart-GitKey $after) -cne (Restart-GitKey $baseline) -or (Restart-GitKey $regAfter) -cne (Restart-GitKey $reg) -or (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash.ToLowerInvariant() -cne $proof.asset.digest.Substring(7)){throw 'Actual linked journey changed fixture state'}
-  Restart-Emit 'wt-exit.json' @{runtime=$second;exit=$exit;actualGit=$after;registration=$regAfter;signedAssetUnchanged=$true;baselineAdmission=$false}
+  try{
+    $null=Restart-Exact 'work-tab-all-worktrees' @('ControlType.TabItem') $true
+    $null=WT-Rows $baseline $reg
+  }finally{
+    if((Restart-GitKey (WT-Git)) -cne (Restart-GitKey $baseline) -or (Restart-GitKey (WT-Registration 2)) -cne (Restart-GitKey $reg)){throw 'Diagnostic changed exact private Git or registration'}
+    Restart-Emit 'wt-diagnostic-no-business.json' @{unchangedGit=$true;unchangedRegistration=$true;noRowAction=$true;baselineAdmission=$false}
+    $exit=Restart-NormalClose $second 'restored'
+    Restart-Emit 'wt-diagnostic-exit.json' @{normalExit=$exit;baselineAdmission=$false}
+  }
+
 }
 
 function Run-WorktreeScenario {

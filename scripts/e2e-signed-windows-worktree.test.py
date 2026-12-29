@@ -138,4 +138,15 @@ class Tests(unittest.TestCase):
         self.assertEqual(opened.count(').Invoke()'),1)
     def test_exact_separate_workflow(self):
         t=(HERE.parent/'.github/workflows/e2e-regression.yml').read_text();self.assertEqual(t.count('- {scenario:'),2);self.assertIn('scenario: core-worktree-repo',t);self.assertIn('test/e2e-signed-windows-core-matrix',t);self.assertNotRegex(t,r'cargo build|pnpm build|tauri build|pull_request:|schedule:');self.assertEqual(t.count('download-prior'),1)
+    def test_exact_diagnostic_no_link_click(self):
+        body=(HERE/'e2e-signed-windows-worktree.ps1').read_text()
+        run=body.split('function WT-RunScenario',1)[1].split('function Run-WorktreeScenario',1)[0]
+        self.assertIn('WT-Rows $baseline $reg',run)
+        self.assertNotIn('WT-Open ',run)
+        self.assertIn('wt-diagnostic-no-business.json',run)
+        self.assertIn('$diagnostic[-1].patternEvidence=$patterns',body)
+        self.assertIn('$diagnostic[-1].patternContradictionCount=$patternContradiction',body)
+        main=(HERE/'e2e-packaged-windows-ui.ps1').read_text()
+        self.assertIn("Write-Report 'diagnostic-complete'",main)
+        self.assertNotIn('signed-worktree-proof.json',main)
 if __name__=='__main__':unittest.main()

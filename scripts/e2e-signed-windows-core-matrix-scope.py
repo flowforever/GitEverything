@@ -6,10 +6,12 @@ FROZEN="12e765ef63790bd41900bcd0164e088ae2a8b520";FROZEN_TREE="bdaa0a50a89c8b4f7
 ORIGINAL_GROUP="78e514b537af82cb138367b7b47f9eb316ecb926";ORIGINAL_GROUP_TREE="f623091a78388cb103bce9fb864d7b84d1b541cd"
 V2_GROUP="ac1b8959baabb79b056101d26025bb1e910249f2";V2_GROUP_TREE="8ea9bbf110434dec6cf2f4789b4fef3960fccf6f"
 PREVIOUS_GROUP="9bd33809e4627bb8c410c8f06a96d9363429800f";PREVIOUS_GROUP_TREE="f6db9370f2b055c0676cd7a7cc0e06f2cecabb85"
+V4_GROUP="2559cdeffdd794dfb0de5bacf937e28f67a40d48";V4_GROUP_TREE="1818726708afb9fa5c8730e8c2e38cdd5a66f1db"
 SELF="scripts/e2e-signed-windows-core-matrix-scope.py"
 PREVIOUS_RECOVERY=['scripts/e2e-packaged-windows-ui.ps1', 'scripts/e2e-signed-windows-agent.ps1', 'scripts/e2e-signed-windows-agent.test.py', 'scripts/e2e-signed-windows-core-matrix-scope.py', 'scripts/e2e-signed-windows-core-matrix-scope.test.py', 'scripts/e2e-signed-windows-mr-fixture.py', 'scripts/e2e-signed-windows-mr-orchestration.ps1', 'scripts/e2e-signed-windows-mr.test.py', 'scripts/e2e-signed-windows-worktree.ps1', 'scripts/e2e-signed-windows-worktree.py', 'scripts/e2e-signed-windows-worktree.test.py', 'test/e2e/native/fixtures/signed-windows-agent-fixture.cs']
 V3_RECOVERY=['scripts/e2e-packaged-windows-ui.ps1', 'scripts/e2e-signed-windows-agent.ps1', 'scripts/e2e-signed-windows-agent.test.py', 'scripts/e2e-signed-windows-core-matrix-scope.py', 'scripts/e2e-signed-windows-core-matrix-scope.test.py', 'scripts/e2e-signed-windows-mr-orchestration.ps1', 'scripts/e2e-signed-windows-mr-receipt.py', 'scripts/e2e-signed-windows-mr.test.py', 'scripts/e2e-signed-windows-worktree.ps1', 'scripts/e2e-signed-windows-worktree.test.py']
 RECOVERY=['.github/workflows/e2e-regression.yml', 'scripts/e2e-packaged-external-native-proof.test.py', 'scripts/e2e-packaged-pilot-artifacts.test.py', 'scripts/e2e-packaged-windows-ui.ps1', 'scripts/e2e-signed-windows-agent.ps1', 'scripts/e2e-signed-windows-agent.py', 'scripts/e2e-signed-windows-agent.test.py', 'scripts/e2e-signed-windows-core-matrix-scope.py', 'scripts/e2e-signed-windows-core-matrix-scope.test.py', 'scripts/e2e-signed-windows-worktree.ps1', 'scripts/e2e-signed-windows-worktree.py', 'scripts/e2e-signed-windows-worktree.test.py', 'test/e2e/native/fixtures/signed-windows-agent-fixture.cs']
+DIAGNOSTIC_RECOVERY=["scripts/"+name for name in ("e2e-packaged-windows-ui.ps1","e2e-signed-windows-agent.ps1","e2e-signed-windows-agent.test.py","e2e-signed-windows-worktree.ps1","e2e-signed-windows-worktree.test.py","e2e-signed-windows-core-matrix-scope.py","e2e-signed-windows-core-matrix-scope.test.py")]
 SCENARIOS=("core-worktree-repo","core-agent-session")
 PINS={
     '.github/workflows/e2e-regression.yml': 'c23ef242d63d49625ae018ae0ea3d3c4c5b16ed5cc6574b6b44b843df26dbd58',
@@ -17,20 +19,20 @@ PINS={
     'scripts/e2e-packaged-linux-mr-fixture.py': 'deffa8519a4f3198889bc5733e2d45caff45c5c74203f6e8fb819e99b74f2d69',
     'scripts/e2e-packaged-pilot-artifacts.test.py': 'ceb922355d46916438aa03a85e018cfb68a7f19fc0c9c1866028b865178caa39',
     'scripts/e2e-packaged-pilot-dispatch.py': 'be3c2f0faf94df112a18fe199693d9db2cf816a07abbe4356b3c8dc45ee66e5b',
-    'scripts/e2e-packaged-windows-ui.ps1': '6992b161ef5324c9fc8d61a3b6571f0d4c5765e3f776e418eded8661ed38a2a5',
-    'scripts/e2e-signed-windows-agent.ps1': 'b8a441a2de9ead008427725e4bd11967943afca104f6b3b835ad3fbb10a5693f',
+    'scripts/e2e-packaged-windows-ui.ps1': '345cb5cc0df2b41afdb04826dc2a31199a27165f0b2a833d577ecfe52ba16350',
+    'scripts/e2e-signed-windows-agent.ps1': 'b3e422fa208487d37191c7fe7febb612a6e052b2574bff6b055b7ec6872ee1b3',
     'scripts/e2e-signed-windows-agent.py': '1eff70860afa65f26f6895e66e0f184629da4481244754ffddec06c73e4bf782',
-    'scripts/e2e-signed-windows-agent.test.py': 'c41116d4b3a7c54db2e737b383143890019a6d1334603eebfc687f0f08703b4e',
-    'scripts/e2e-signed-windows-core-matrix-scope.test.py': '7f5a4c807043b343d50f037715beb6d7646e167ac81d059b762df116231b0d5a',
+    'scripts/e2e-signed-windows-agent.test.py': 'fad6494c0beb6f2815e63e11985d06499eafedc50f35925dcf5898a00e6eb483',
+    'scripts/e2e-signed-windows-core-matrix-scope.test.py': '1d270e1d3c1be77aed413ebf2c270e0143c5bd7a226ba4a65a795e8731d23666',
     'scripts/e2e-signed-windows-mr-fixture.py': 'fd1018382b18aa15b1dbb4c67ebbe4f769666d8a42e48b4103c7a29ecc8a2fc3',
     'scripts/e2e-signed-windows-mr-kernel-owner.py': '273d5697defeb13379039b7d8972c3d1676cf411475d8a5865b33aaab974622d',
     'scripts/e2e-signed-windows-mr-native-actions.ps1': '1dc2b10ca20c6beb7011df98bfc3aaa51b89b215cf82f4b64a4f77eaef5e100f',
     'scripts/e2e-signed-windows-mr-orchestration.ps1': '8a452140565a53bc277db9fab2becac48a62e6acd0efe832911a23d97f38852d',
     'scripts/e2e-signed-windows-mr-receipt.py': '58b99ce6651844e42d0a1f9dd10536eebeff6c999834d35824dee6a59ee5f9e2',
     'scripts/e2e-signed-windows-mr.test.py': '5f7e5df06d4deec048857429c0dcc69912d714481bd116a1e5f71210c5c45c33',
-    'scripts/e2e-signed-windows-worktree.ps1': 'b818aedf93b31678689661006841d3db25990c580295f2460be085b4648e4274',
+    'scripts/e2e-signed-windows-worktree.ps1': '634c9068486506c2b596eaf78da1293e9ea9c3fa02516d7a29afc84fe5b57ae3',
     'scripts/e2e-signed-windows-worktree.py': '61e68b27a6eada387e38fed2cfb655ddb1d2dc947ecb547eca7c54c7bc6deaf9',
-    'scripts/e2e-signed-windows-worktree.test.py': '32bfb588992c721e4a577a33337374f54a9c26a976f1b83176e04f98c259dc7b',
+    'scripts/e2e-signed-windows-worktree.test.py': '60782df20941692495f69316d46e8001f2ab12c02421480fddfc0fe180bbb363',
     'test/e2e/native/fixtures/signed-windows-agent-fixture.cs': 'b02f4897f14aa7473eb7a6c81429d7b9c7e6cab8abdd80f284da407840543fa8',
 }
 RETAINED={
@@ -91,9 +93,9 @@ def verify(root,env):
     def raw(*a):return subprocess.check_output(["git","-C",str(root),*a],timeout=30)
     def g(*a):return raw(*a).decode().strip()
     head=g("rev-parse","HEAD");tree=g("rev-parse","HEAD^{tree}")
-    need(head==env.get("GITHUB_SHA") and g("show","-s","--format=%P","HEAD")==PREVIOUS_GROUP and g("rev-parse",PREVIOUS_GROUP+"^{tree}")==PREVIOUS_GROUP_TREE and g("show","-s","--format=%P",PREVIOUS_GROUP)==V2_GROUP and g("rev-parse",V2_GROUP+"^{tree}")==V2_GROUP_TREE and g("show","-s","--format=%P",V2_GROUP)==ORIGINAL_GROUP and g("rev-parse",ORIGINAL_GROUP+"^{tree}")==ORIGINAL_GROUP_TREE and g("show","-s","--format=%P",ORIGINAL_GROUP)==BASE and g("rev-parse",BASE+"^{tree}")==TREE and g("rev-parse",FROZEN+"^{tree}")==FROZEN_TREE,"wrong exact parent/released source identity")
+    need(head==env.get("GITHUB_SHA") and g("show","-s","--format=%P","HEAD")==V4_GROUP and g("rev-parse",V4_GROUP+"^{tree}")==V4_GROUP_TREE and g("show","-s","--format=%P",V4_GROUP)==PREVIOUS_GROUP and g("rev-parse",PREVIOUS_GROUP+"^{tree}")==PREVIOUS_GROUP_TREE and g("show","-s","--format=%P",PREVIOUS_GROUP)==V2_GROUP and g("rev-parse",V2_GROUP+"^{tree}")==V2_GROUP_TREE and g("show","-s","--format=%P",V2_GROUP)==ORIGINAL_GROUP and g("rev-parse",ORIGINAL_GROUP+"^{tree}")==ORIGINAL_GROUP_TREE and g("show","-s","--format=%P",ORIGINAL_GROUP)==BASE and g("rev-parse",BASE+"^{tree}")==TREE and g("rev-parse",FROZEN+"^{tree}")==FROZEN_TREE,"wrong exact parent/released source identity")
     need(not g("status","--porcelain","--untracked-files=all"),"dirty grouped checkout")
-    validate_paths(g("diff","--no-renames","--name-only",BASE,"HEAD").splitlines());validate_paths(g("diff","--no-renames","--name-only",BASE,PREVIOUS_GROUP).splitlines());validate_paths(g("diff","--no-renames","--name-only",BASE,ORIGINAL_GROUP).splitlines());need(set(g("diff","--no-renames","--name-only",ORIGINAL_GROUP,V2_GROUP).splitlines())==set(PREVIOUS_RECOVERY),"wrong prior recovery cohort");validate_paths(g("diff","--no-renames","--name-only",BASE,V2_GROUP).splitlines());need(set(g("diff","--no-renames","--name-only",V2_GROUP,PREVIOUS_GROUP).splitlines())==set(V3_RECOVERY),"wrong V3 recovery cohort");validate_recovery(g("diff","--no-renames","--name-only",PREVIOUS_GROUP,"HEAD").splitlines());g("diff","--check",BASE,"HEAD")
+    validate_paths(g("diff","--no-renames","--name-only",BASE,"HEAD").splitlines());validate_paths(g("diff","--no-renames","--name-only",BASE,PREVIOUS_GROUP).splitlines());validate_paths(g("diff","--no-renames","--name-only",BASE,ORIGINAL_GROUP).splitlines());need(set(g("diff","--no-renames","--name-only",ORIGINAL_GROUP,V2_GROUP).splitlines())==set(PREVIOUS_RECOVERY),"wrong prior recovery cohort");validate_paths(g("diff","--no-renames","--name-only",BASE,V2_GROUP).splitlines());need(set(g("diff","--no-renames","--name-only",V2_GROUP,PREVIOUS_GROUP).splitlines())==set(V3_RECOVERY),"wrong V3 recovery cohort");validate_recovery(g("diff","--no-renames","--name-only",PREVIOUS_GROUP,V4_GROUP).splitlines());validate_paths(g("diff","--no-renames","--name-only",BASE,V4_GROUP).splitlines());need(set(g("diff","--no-renames","--name-only",V4_GROUP,"HEAD").splitlines())==set(DIAGNOSTIC_RECOVERY),"wrong diagnostic recovery cohort");g("diff","--check",BASE,"HEAD")
     def match(actual,canonical):return actual==canonical or env.get("RUNNER_OS")=="Windows" and b"\r" not in canonical and actual==canonical.replace(b"\n",b"\r\n")
     # Before executing either imported gate, pin exact reviewed canonical source
     # and reject redirected paths. Then its native held-handle reader validates
@@ -114,5 +116,5 @@ def verify(root,env):
     for name,digest in PRODUCT.items():
         need(hashlib.sha256(raw("show",head+":"+name)).hexdigest()==digest and hashlib.sha256(raw("show",FROZEN+":"+name)).hexdigest()==digest,"released product source changed "+name)
     need(g("rev-parse","HEAD:src")==g("rev-parse",BASE+":src") and all(p.startswith("src/test/") for p in g("diff","--no-renames","--name-only",FROZEN,BASE,"--","src").splitlines()) and g("rev-parse","HEAD:src-tauri")==g("rev-parse",BASE+":src-tauri")==g("rev-parse",FROZEN+":src-tauri"),"actual product source changed")
-    return {"sourceSha":head,"sourceTree":tree,"parent":PREVIOUS_GROUP,"parentTree":PREVIOUS_GROUP_TREE,"originalBase":BASE,"originalBaseTree":TREE,"scenarios":list(SCENARIOS),"productBuild":False,"caseAdmitted":False,"baselineAdmission":False}
+    return {"sourceSha":head,"sourceTree":tree,"parent":V4_GROUP,"parentTree":V4_GROUP_TREE,"originalBase":BASE,"originalBaseTree":TREE,"scenarios":list(SCENARIOS),"productBuild":False,"caseAdmitted":False,"baselineAdmission":False}
 if __name__=="__main__":print(json.dumps(verify(ROOT,os.environ),indent=2))

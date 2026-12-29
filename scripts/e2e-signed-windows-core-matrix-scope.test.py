@@ -21,6 +21,8 @@ class Tests(unittest.TestCase):
         self.assertEqual(m.V2_GROUP,"ac1b8959baabb79b056101d26025bb1e910249f2")
         self.assertEqual(m.ORIGINAL_GROUP,"78e514b537af82cb138367b7b47f9eb316ecb926")
         m.validate_recovery(m.RECOVERY)
+        self.assertEqual(m.V4_GROUP,"2559cdeffdd794dfb0de5bacf937e28f67a40d48")
+        self.assertEqual(len(m.DIAGNOSTIC_RECOVERY),7)
         for bad in (m.RECOVERY[:-1],m.RECOVERY+[m.RECOVERY[0]],m.RECOVERY+["src/product.ts"]):
             with self.assertRaises(ValueError):m.validate_recovery(bad)
     def test_exact_prior_immutable_not_current(self):

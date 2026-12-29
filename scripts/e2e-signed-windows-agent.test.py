@@ -65,4 +65,21 @@ class Tests(unittest.TestCase):
     self.assertIn("closed private CODEX_HOME missing",cs)
     for category in ("foreign fixture temp/root canonical identity","foreign fixture root parent","foreign fixture root name","original roaming profile root unavailable","original roaming profile root disagrees with APPDATA","foreign fixture profile name or parent"):self.assertIn(category,cs)
     main=(p/"e2e-packaged-windows-ui.ps1").read_text();self.assertIn("Exact process absence not established",main);self.assertIn("Post-uninstall absence not established",main);self.assertIn("unsafe destructive cleanup withheld",main);self.assertIn("elseif($agentMode){$stages+=@('agent-tools','agent-agent-menu','agent-first-send','agent-resume-send','agent-child-0','agent-child-1')",main)
+ def test_diagnostic_only_tools_and_no_case_admission(self):
+    p=Path(__file__).resolve().parent
+    body=(p/"e2e-signed-windows-agent.ps1").read_text()
+    action=body.split("function Agent-Action",1)[1].split("function Agent-Input",1)[0]
+    run=body.split("function Agent-Run",1)[1].split("function Agent-FailureCleanup",1)[0]
+    self.assertEqual(action.count(".Expand()"),1)
+    self.assertIn("agent-tools-expansion-diagnostic.json",action)
+    self.assertIn("sameNativeControl",action)
+    self.assertIn("sameSelectedRepo",action)
+    self.assertIn("agent-diagnostic-no-business.json",run)
+    self.assertNotIn("Agent-Input",run)
+    self.assertNotIn("Agent-Action 'Send'",run)
+    self.assertNotIn("Agent-Action 'Agent'",run)
+    main=(p/"e2e-packaged-windows-ui.ps1").read_text()
+    self.assertIn("Write-Report 'diagnostic-complete'",main)
+    self.assertNotIn("signed-agent-session-proof.json",main)
+    self.assertIn("Observe-DiagnosticUninstall",main)
 if __name__=="__main__":unittest.main()
