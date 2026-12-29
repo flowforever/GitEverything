@@ -25,6 +25,17 @@ SIGNED_EXTRA={
  'core-worktree-repo':('worktree','4fed984084efe5a382a2c723ec68275e4def2265d6d71e8c92930db543a66bdc',load_signed('worktree')),
  'core-git-local-sync':('git-sync','62592e7dba7ba50d4adf5d3c1d640b1454c0bc5240da4bd581344a22142731f2',load_signed('git-sync')),
 }
+SIGNED_AGENT_KEY=('core-agent-session','linux')
+signed_agent=load_signed('agent-session')
+SIGNED_WINDOWS_KEY=('core-git-index-commit','windows')
+SIGNED_WINDOWS_FILE='test/e2e/catalog/historical-signed-windows-index-proof.json'
+SIGNED_WINDOWS_SHA='ed478d8f8341fa41ea058ff81a3dbfa1f4a7726647bdffa6fe880979c9c24cc8'
+signed_windows=load_signed('windows-index')
+def signed_windows_proof(root):
+    b=(root/SIGNED_WINDOWS_FILE).read_bytes();req(hashlib.sha256(b).hexdigest()==SIGNED_WINDOWS_SHA,'exact Windows index proof bytes changed')
+    a=h.parse(b);req((a['policy'],a['run'],a['attempt'],a['source'],a['tree'],a['caseAdmitted'])==(signed_windows.POLICY,signed_windows.RUN,1,signed_windows.HEAD,signed_windows.TREE,False),'Windows index proof scope')
+    req(a['signedCoreDenominator']==27 and a['functionalCoverageSeparate'] is True and a['eligible']==[{'coreId':SIGNED_WINDOWS_KEY[0],'platform':'windows','criteria':['stage-unstage-exact-index-working-bytes','commit-exact-parent-tree-message-clean-index'],'nativeReceiptSha256':'0ef443d4426ab5974ded5c4de2e7ca796d1d8488b227e5b2b55a4a34e5878ef9','exactNativeReceipts':True,'normalExitCleanGit':True,'actualSignatureReplay':True}],'exact Windows whole core check')
+    return a
 SIGNED_MAC_KEY=('delivery-install-launch-remove','macos')
 SIGNED_MAC_FILE='test/e2e/catalog/historical-signed-macos-delivery-proof.json'
 SIGNED_MAC_SHA='92ad3eecccb376901f7769540a3f5e565115b3e68ddc379dfe0cb85e86735602'
@@ -112,6 +123,10 @@ def proof(kind,root):
 def expected(kind,c,platform,root=ROOT):
     if kind=='native' and c==NATIVE_DIAGNOSTICS_KEY[0]:return diagnostics.expected(root,c,platform)
     if kind=='signed' and c==SIGNED_RESTART_KEY[0]:return signed_restart.expected(root,c,platform)
+    if kind=='signed' and (c,platform)==SIGNED_AGENT_KEY:return signed_agent.expected(root,c,platform)
+    if kind=='signed' and (c,platform)==SIGNED_WINDOWS_KEY:
+        a=signed_windows_proof(root)
+        return {'id':c,'platform':platform,'conclusion':'passed','scope':'signed-production-critical-delivery','baselineSha':h.B,'baselineTree':h.BT,'policy':a['policy'],'runId':a['run'],'runAttempt':1,'testedSourceSha':a['source'],'testedTree':a['tree'],'proofFile':SIGNED_WINDOWS_FILE,'proofSha256':SIGNED_WINDOWS_SHA}
     if kind=='signed' and (c,platform)==SIGNED_MAC_KEY:
         a=signed_mac_proof(root)
         return {'id':c,'platform':platform,'conclusion':'passed','scope':'signed-production-critical-delivery','baselineSha':h.B,'baselineTree':h.BT,'policy':a['policy'],'runId':a['run'],'runAttempt':1,'testedSourceSha':a['source'],'testedTree':a['tree'],'proofFile':SIGNED_MAC_FILE,'proofSha256':SIGNED_MAC_SHA}
@@ -133,6 +148,9 @@ def signed_policy(c,rows,root=ROOT):
     if not rows:return 'not-implemented'
     policies={expected('signed',c,r['platform'],root)['policy'] for r in rows}
     if len(policies)==1:return next(iter(policies))
+    if c==SIGNED_WINDOWS_KEY[0]:
+        req(len(rows)==2 and {r['platform'] for r in rows}=={'linux','windows'} and policies=={'signed-git-index-commit-linux-historical-v1',signed_windows.POLICY},'unreviewed Windows index mixed policy')
+        return signed_windows.MIXED
     if c=='delivery-install-launch-remove' and len(rows)==3:
         req({r['platform'] for r in rows}=={'windows','linux','macos'} and policies=={'signed-prior-delivery-v1','signed-portable-linux-delivery-historical-v1','signed-portable-macos-delivery-historical-v1'},'unreviewed signed triple')
         return 'signed-portable-linux-macos-and-prior-windows-v1'
@@ -262,6 +280,27 @@ def audit(root,base,*,native=h.native_audit,signed=h.signed_audit,desktop_native
         if (actual_base,actual_head,actual_paths)==(base,head,changed):
             exact_new_context=bool(same and tied)
             exact_supp=scope_guard.supplemental_skip(root,changed,base,tree,same,tied,scope_guard.supplemental_product_equal(root,base,head),'pull_request')
+    # The two exact Windows/Agent signed-only append must not replay materially
+    # unchanged old native/signed evidence or rebuild a product. All old
+    # rows and source/receipt bytes remain pinned to the reviewed base;
+    # any other branch/scope follows the original audit below.
+    if base=='01b577d0e39114ec5ea545b752c4f714f1284dab' and os.environ.get('GITHUB_HEAD_REF')=='test/e2e-historical-signed-core-windows-agent':
+        spec=importlib.util.spec_from_file_location('windows_scope',HERE/'e2e-signed-windows-index-scope.py')
+        ws=importlib.util.module_from_spec(spec);spec.loader.exec_module(ws)
+        req(exact_new_context and ws.classify(root,os.environ),'exact Windows signed-only audit route required')
+        old_n=read_base(root,base,NATIVE_LEDGER);new_n=h.parse((root/NATIVE_LEDGER).read_bytes())
+        req(old_n==new_n and len(records('native',new_n,root))==28,'native ledger changed')
+        old_s=read_base(root,base,SIGNED_LEDGER);new_s=h.parse((root/SIGNED_LEDGER).read_bytes())
+        old=records('signed',old_s,root);new=records('signed',new_s,root)
+        req(len(old)==13 and len(new)==15 and set(new)-set(old)=={SIGNED_WINDOWS_KEY,SIGNED_AGENT_KEY} and all(new[k]==v for k,v in old.items()),'wrong signed-only append')
+        expected_doc=json.loads(json.dumps(old_s));cell=next(c for c in expected_doc['cells'] if c['id']==SIGNED_WINDOWS_KEY[0])
+        cell['admissionPolicy']=signed_windows.MIXED;cell['verifiedResults'].append(expected('signed',*SIGNED_WINDOWS_KEY,root))
+        cell=next(c for c in expected_doc['cells'] if c['id']==SIGNED_AGENT_KEY[0])
+        cell['admissionPolicy']=signed_agent.POLICY;cell['verifiedResults'].append(expected('signed',*SIGNED_AGENT_KEY,root))
+        req(expected_doc==new_s,'old signed ledger scope or ordered rows changed')
+        actual=signed_windows.audit(root,root/PRIOR);req(actual==signed_windows_proof(root) and actual['caseAdmitted'] is False,'independent Windows signed proof differs')
+        actual=signed_agent.audit(root,root/PRIOR);req(actual==signed_agent.proof(root) and actual['caseAdmitted'] is False,'independent Agent signed proof differs')
+        return {'native':{'newOrChangedAuditPerformed':False,'newRows':0,'verifiedLedgerRows':28},'signed':{'newOrChangedAuditPerformed':True,'newRows':2,'verifiedLedgerRows':15}}
     next_exact=exact_supp and base==scope_guard.NEXT_SUPPLEMENTAL_BASE
     v3_exact=exact_supp and base==scope_guard.GIT_DIFF_BASE
     batch_exact=exact_supp and base==scope_guard.FROZEN_BATCH_BASE
@@ -354,12 +393,24 @@ def audit(root,base,*,native=h.native_audit,signed=h.signed_audit,desktop_native
                     runner=NATIVE_TWO[key].audit if native_two is None else native_two[key]
                     performed=verify_two_native(key,root,runner) or performed
         else:
-            legacy_old={k:v for k,v in old.items() if not signed_extra_key(k) and k!=SIGNED_MAC_KEY and k!=SIGNED_RESTART_KEY};legacy_current={k:v for k,v in current.items() if not signed_extra_key(k) and k!=SIGNED_MAC_KEY and k!=SIGNED_RESTART_KEY}
+            legacy_old={k:v for k,v in old.items() if not signed_extra_key(k) and k!=SIGNED_MAC_KEY and k!=SIGNED_RESTART_KEY and k not in (SIGNED_WINDOWS_KEY,SIGNED_AGENT_KEY)};legacy_current={k:v for k,v in current.items() if not signed_extra_key(k) and k!=SIGNED_MAC_KEY and k!=SIGNED_RESTART_KEY and k not in (SIGNED_WINDOWS_KEY,SIGNED_AGENT_KEY)}
             performed=verify_live(kind,root,m,legacy_should_replay(legacy_old,legacy_current,changed,kind,exact_supp),native,signed)
             for c,(_,_,module) in SIGNED_EXTRA.items():
                 runner=module.audit if signed_extra is None else signed_extra[c]
                 performed=verify_signed_extra(c,root,old,current,changed,runner,skip_unchanged=next_exact or v3_exact or batch_exact) or performed
             performed=verify_signed_mac(root,old,current,changed,signed_mac_runner) or performed
+            wbefore={k:v for k,v in old.items() if k==SIGNED_WINDOWS_KEY};wafter={k:v for k,v in current.items() if k==SIGNED_WINDOWS_KEY}
+            relevant={SIGNED_WINDOWS_FILE,'scripts/e2e-signed-windows-index-historical.py','scripts/e2e-signed-windows-index-historical.test.py'}
+            if select(wbefore,wafter,changed,'signed') or bool(wafter and relevant&changed):
+                req(exact_new_context,'Windows signed index audit requires actual same-repository PR')
+                actual=signed_windows.audit(root,root/PRIOR)
+                req(actual==signed_windows_proof(root),'independent Windows index proof differs');performed=True
+            abefore={k:v for k,v in old.items() if k==SIGNED_AGENT_KEY};aafter={k:v for k,v in current.items() if k==SIGNED_AGENT_KEY}
+            relevant={signed_agent.FILE,'scripts/e2e-signed-agent-session-historical.py','scripts/e2e-signed-agent-session-historical.test.py'}
+            if select(abefore,aafter,changed,'signed') or bool(aafter and relevant&changed):
+                req(exact_new_context,'Agent signed audit requires actual same-repository PR')
+                actual=signed_agent.audit(root,root/PRIOR)
+                req(actual==signed_agent.proof(root),'independent Agent proof differs');performed=True
         if new_cell_need(kind,old,current,changed):
             req(exact_new_context,'new historical Linux cell requires exact same-repository PR source and changed roster')
             prepare_new_sources(root,DIAGNOSTICS_SOURCES if kind=='native' else SIGNED_RESTART_SOURCES)

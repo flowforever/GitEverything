@@ -251,7 +251,7 @@
         "stage-unstage-exact-index-working-bytes",
         "commit-exact-parent-tree-message-clean-index"
       ],
-      "admissionPolicy": "signed-git-index-commit-linux-historical-v1",
+      "admissionPolicy": "signed-git-index-commit-linux-windows-historical-v1",
       "verifiedResults": [
         {
           "id": "core-git-index-commit",
@@ -267,6 +267,21 @@
           "testedTree": "2c8973c5471bb6357319dffaa8c854462fe22e6a",
           "proofFile": "test/e2e/catalog/historical-signed-git-commit-proof.json",
           "proofSha256": "b2ab0eb79d6d48e11b80f5083cfa89c79fcf07de0c4109beb39600736012abc0"
+        },
+        {
+          "id": "core-git-index-commit",
+          "platform": "windows",
+          "conclusion": "passed",
+          "scope": "signed-production-critical-delivery",
+          "baselineSha": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+          "baselineTree": "bdaa0a50a89c8b4f76e02c0655bef056438c1043",
+          "policy": "signed-git-index-commit-windows-historical-v1",
+          "runId": 52427148734,
+          "runAttempt": 1,
+          "testedSourceSha": "ad64c9ea06b4367b54e7a03f44b5321f786b0c23",
+          "testedTree": "37c7e83475abf9e9e1324a6e89a16d7c5fceddec",
+          "proofFile": "test/e2e/catalog/historical-signed-windows-index-proof.json",
+          "proofSha256": "ed478d8f8341fa41ea058ff81a3dbfa1f4a7726647bdffa6fe880979c9c24cc8"
         }
       ]
     },
@@ -376,8 +391,24 @@
         "resume-exact-prior-session-context-no-extra-process",
         "no-real-account-provider-or-unapproved-write"
       ],
-      "admissionPolicy": "not-implemented",
-      "verifiedResults": []
+      "admissionPolicy": "signed-agent-session-linux-historical-v1",
+      "verifiedResults": [
+        {
+          "id": "core-agent-session",
+          "platform": "linux",
+          "conclusion": "passed",
+          "scope": "signed-production-critical-delivery",
+          "baselineSha": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+          "baselineTree": "bdaa0a50a89c8b4f76e02c0655bef056438c1043",
+          "policy": "signed-agent-session-linux-historical-v1",
+          "runId": 52422416475,
+          "runAttempt": 1,
+          "testedSourceSha": "f39151bc84371196bb53b79e520cf946179209c9",
+          "testedTree": "4eb9b9804b86354eb9a4747a32ecf23e16e15a8f",
+          "proofFile": "test/e2e/catalog/historical-signed-agent-session-proof.json",
+          "proofSha256": "f726f95c83be731ac379bc970815c5a8009b630fba4642bdeab1e088bd4a3a79"
+        }
+      ]
     }
   ]
 }

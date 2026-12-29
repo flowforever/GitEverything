@@ -1,0 +1,38 @@
+{
+  "artifact": {
+    "id": 18104937483,
+    "job": 162177599413,
+    "sha256": "04bf49612e0e91367154881be7860880001abb33dd1ea8ce6d115c5899739d15",
+    "size": 181078
+  },
+  "attempt": 1,
+  "caseAdmitted": false,
+  "eligible": [
+    {
+      "actualSignatureReplay": true,
+      "coreId": "core-git-index-commit",
+      "criteria": [
+        "stage-unstage-exact-index-working-bytes",
+        "commit-exact-parent-tree-message-clean-index"
+      ],
+      "exactNativeReceipts": true,
+      "nativeReceiptSha256": "0ef443d4426ab5974ded5c4de2e7ca796d1d8488b227e5b2b55a4a34e5878ef9",
+      "normalExitCleanGit": true,
+      "platform": "windows"
+    }
+  ],
+  "functionalCoverageSeparate": true,
+  "policy": "signed-git-index-commit-windows-historical-v1",
+  "producer": {
+    "id": 17971993640,
+    "job": 161099105479,
+    "run": 52100149088,
+    "sha256": "b8f6f39979b09aacf7b6712339407bc8b27752ab1bdc99f6c82e50e8f80f8af1",
+    "size": 41310084
+  },
+  "run": 52427148734,
+  "scope": "exact signed Windows core-git-index-commit candidate only",
+  "signedCoreDenominator": 27,
+  "source": "ad64c9ea06b4367b54e7a03f44b5321f786b0c23",
+  "tree": "37c7e83475abf9e9e1324a6e89a16d7c5fceddec"
+}

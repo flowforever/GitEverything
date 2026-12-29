@@ -1,0 +1,30 @@
+{
+  "attempt": 1,
+  "caseAdmitted": false,
+  "eligible": [
+    {
+      "actualLocalSyntheticSession": true,
+      "coreId": "core-agent-session",
+      "exactPriorContextResumed": true,
+      "functionalCasesAdmitted": false,
+      "nativeAXObservations": 30,
+      "nativeInputCount": 8,
+      "nativeProcessCount": 2,
+      "noRealAccountProviderOrUnapprovedWrite": true,
+      "platform": "linux",
+      "sameOwnedAppAndCheckout": true
+    }
+  ],
+  "functionalCoverageSeparate": true,
+  "policy": "signed-agent-session-linux-historical-v1",
+  "rawArtifact": {
+    "id": 18102098707,
+    "sha256": "72c37fd5432289b47ca13c6f20ac32b3f377218745ecf2791f24ccd3adce1ba9",
+    "size": 1226125
+  },
+  "run": 52422416475,
+  "scope": "exact signed Linux core-agent-session candidate only",
+  "signedCoreDenominator": 27,
+  "source": "f39151bc84371196bb53b79e520cf946179209c9",
+  "tree": "4eb9b9804b86354eb9a4747a32ecf23e16e15a8f"
+}

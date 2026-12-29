@@ -69,6 +69,7 @@ class Guards(unittest.TestCase):
                 with self.assertRaises(ValueError):p.verify_signed_extra(c,p.ROOT,{},rows,set(),lambda *_:bad)
             with self.assertRaises(ValueError):p.verify_signed_extra(c,p.ROOT,rows,{},set(),good)
             for platform in ('windows','macos'):
+                if (c,platform) in (p.SIGNED_WINDOWS_KEY,p.SIGNED_AGENT_KEY):continue
                 with self.assertRaises(ValueError):p.expected('signed',c,platform)
             for field,value in [('platform','windows'),('proofSha256','0'*64),('runAttempt',2),('policy','signed-prior-delivery-v1'),('testedSourceSha','0'*40),('conclusion','failed')]:
                 q=copy.deepcopy(d);next(x for x in q['cells'] if x['id']==c)['verifiedResults'][0][field]=value
@@ -102,7 +103,7 @@ class Guards(unittest.TestCase):
     def test_signed_portable_mixed_policy_preserves_old_windows(self):
         c='delivery-install-launch-remove';doc=p.h.parse((p.ROOT/p.SIGNED_LEDGER).read_bytes());rows=p.records('signed',doc)
         windows=rows[(c,'windows')];linux=rows[(c,'linux')]
-        self.assertEqual(len(rows),13);self.assertEqual(windows['policy'],'signed-prior-delivery-v1')
+        self.assertEqual(len(rows),15);self.assertEqual(windows['policy'],'signed-prior-delivery-v1')
         self.assertEqual(linux['policy'],'signed-portable-linux-delivery-historical-v1')
         self.assertFalse(p.signed_extra_key((c,'windows')));self.assertTrue(p.signed_extra_key((c,'linux')))
         self.assertEqual(p.signed_policy(c,[windows,linux]),'signed-portable-linux-and-prior-windows-v1')
@@ -164,7 +165,13 @@ class TwoNative(unittest.TestCase):
 class DiagnosticsRestart(unittest.TestCase):
     def test_exact_new_append_mandatory_live_regeneration(self):
         for kind,name,key,module in [('native',p.NATIVE_LEDGER,p.NATIVE_DIAGNOSTICS_KEY,p.diagnostics),('signed',p.SIGNED_LEDGER,p.SIGNED_RESTART_KEY,p.signed_restart)]:
-            current=json.loads((p.ROOT/name).read_text());before=copy.deepcopy(current)
+            current=json.loads((p.ROOT/name).read_text())
+            if kind=='signed':
+                historical=next(c for c in current['cells'] if c['id']==p.SIGNED_WINDOWS_KEY[0])
+                historical['verifiedResults']=[r for r in historical['verifiedResults'] if r['platform']!='windows']
+                historical['admissionPolicy']='signed-git-index-commit-linux-historical-v1'
+                agent=next(c for c in current['cells'] if c['id']==p.SIGNED_AGENT_KEY[0]);agent['admissionPolicy']='not-implemented';agent['verifiedResults']=[]
+            before=copy.deepcopy(current)
             if kind=='native':before['verifiedResults'].pop()
             else:
                 old=next(c for c in before['cells'] if c['id']==key[0]);old['admissionPolicy']='not-implemented';old['verifiedResults']=[]

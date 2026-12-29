@@ -99,3 +99,41 @@ The candidate manifests remain non-admission (caseAdmitted:false). Only the inde
 The MR refresh test-maintenance changes separately restore the six exact current-product renderer markers (four MR005 and two MR009) with a single shared fixture build and preserve their partial-subcheck classification. They add no frozen historical, signed, native or canonical coverage credit.
 
 For the exact reviewed evidence/maintenance PR, the new scoped no-build verifier requires the immutable reviewed current master base, same-repository actual merge source, exact complete mode/blob roster, and equality of every remaining Git source/build byte. The original already-exercised native receipts are independently authenticated and remain historical; all three package consumers still execute against the original sealed, reverified same-product installers. The same exact scope checks prevent preview packaging on the approved squash push. Missing or rejected evidence branch proof fails closed before any application/native installer compilation. Unrelated or mixed production changes retain their normal mandatory builds and checks; no generic historical proof or catalog exemption is added. Contract, Renderer, Catalog live replay, quality, and all ordinary required checks remain mandatory.
+
+### Exact Windows signed index/commit and Linux Agent session evidence
+
+The frozen signed production-package core remains 27 cells. The independently
+reviewed Windows 0.15.111 signed-package run [52427148734](https://github.com/flowforever/GitEverything/actions/runs/52427148734)
+(attempt 1, consumer job 162177599413, artifact 18104937483) supplies both
+existing required criteria of `core-git-index-commit` / Windows: exact
+Stage/Unstage/Restage index and working bytes, and actual native Commit with
+exact parent/tree/message, clean index and unchanged protected state.
+The fixed evidence-only verifier authenticates the exact successful gate
+and consumer, exact source/tree, original consumer and prior producer ZIPs,
+upload logs and all transfer bytes; independently replays actual Ed25519
+payload and trusted-comment signatures, and the exact reviewed native
+UIA/Git oracle. It does not run the installer or application. The pilot
+receipt remains `caseAdmitted:false`; only the mandatory independently
+authenticated exact historical PR audit may append the one Windows core
+record. Existing Linux index/commit proof remains unchanged.
+
+The independent Linux Agent signed-package run [52422416475](https://github.com/flowforever/GitEverything/actions/runs/52422416475)
+(attempt 1, consumer job 162161700262, artifact 18102098707) meets the
+three fixed `core-agent-session` criteria: actual local synthetic session
+identity, exact prior context resumed with no extra process, and no real
+account/provider or unapproved write. The independent verifier authenticates
+both original archives, source, signature and actual native evidence; the
+public receipt contains only fixed categorical proof and counts. It does not
+admit GE-AG/AI functional cases or any real provider/production authority.
+Only these two reviewed cells may be added; all other rows and criteria stay unchanged.
+After successful audit and merge signed-core becomes 15/27; historical
+functional 170/288, historical native 28/96 and canonical 15/288 remain
+unchanged. No generic pilot admission, fresh Native run, physical, OS code
+signing or updater installation credit, no application rebuild.
+
+The exact one-time scope pins the actual master base, complete source
+roster and immutable file bytes; it can skip application packaging/native
+rebuild only on the reviewed same-repository evidence-only PR with successful
+live Windows and Linux Agent proofs, or that exact squash push for preview packaging. Normal,
+mixed, scheduled/manual, unrecognized or failed scope is not an admission
+or proof of passing Native tests.
