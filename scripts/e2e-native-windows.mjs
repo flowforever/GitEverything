@@ -17,7 +17,7 @@ import { sourceIdentity } from "./e2e-source-identity.mjs";
 import { runDesktopGitSupplemental } from "./e2e-native-desktop-git.mjs";
 import { runWindowsPickerClone } from "./e2e-native-windows-picker-clone.mjs";
 const desktopGitScenario=process.env.GE_NATIVE_DESKTOP_GIT_SCENARIO??"";
-assert.ok(["","desktop-branch-history","desktop-stash-complete","desktop-worktree-cross-repo","desktop-global-worktrees","desktop-picker-clone","desktop-diagnostics","desktop-sync-failure","desktop-worktree-follow","desktop-diagnostics-export","desktop-security-preview"].includes(desktopGitScenario));
+assert.ok(["","desktop-branch-history","desktop-stash-complete","desktop-worktree-cross-repo","desktop-global-worktrees","desktop-picker-clone","desktop-diagnostics","desktop-sync-failure","desktop-worktree-follow","desktop-diagnostics-export","desktop-security-preview","desktop-preferences"].includes(desktopGitScenario));
 assert.equal(process.env.GITHUB_ACTIONS, "true");
 assert.equal(process.env.RUNNER_OS, "Windows");
 const dir = process.env.GE_NATIVE_DIR, repo = process.env.GE_NATIVE_REPO, out = process.env.GE_E2E_OUTPUT_DIR, profile = process.env.GE_NATIVE_PROFILE;
@@ -133,6 +133,10 @@ try {
   record("GE-GIT-001","real GUI Unstage preserves working file and HEAD",{indexRestored:true,workingFileUnchanged:true,headUnchanged:true,branchUnchanged:true});
   const shot=await api("GET","/screenshot");
   if(typeof shot==="string") writeFileSync(path.join(out,"native-changes.png"),Buffer.from(shot,"base64"));
+  if (desktopGitScenario === "desktop-preferences") {
+    const { testNativeAppPreferencesWinMac } = await import("./e2e-native-app-preferences-winmac.mjs");
+    await testNativeAppPreferencesWinMac({ api, dom: evalDom, until, git, repo, out, record });
+  } else {
   await testNativeCommit({ api, dom: evalDom, until, git, baseline, repo, out, record });
   if (["desktop-diagnostics","desktop-diagnostics-export"].includes(desktopGitScenario)) {
     const {testNativeDiagnosticsPrivacy}=await import("./e2e-native-diagnostics-privacy.mjs");
@@ -157,6 +161,7 @@ try {
   await testNativeBranch({ api, dom: evalDom, until, git, repo, out, record });
   await testNativeSync({ api, dom: evalDom, until, repo, out, record });
   }
+  } // non-preferences native journey
   report.outcome="subchecks-passed";
 } catch(e) {
   report.outcome="failed"; report.error=String(e.message);

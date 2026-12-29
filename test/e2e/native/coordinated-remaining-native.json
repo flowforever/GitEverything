@@ -1,0 +1,632 @@
+{
+  "schemaVersion": 1,
+  "scope": "coordinated remaining frozen instrumented native functional candidates; no admission",
+  "masterLedger": {
+    "sourceSha": "0239ca0ae7d945330c0ec2f26d6e601eda1e831b",
+    "catalogBlob": "a285c8641811859276d3b2496a2cd0fb0ca510f4",
+    "ledgerBlob": "823ab9a526bb397812a5bf9a17fe854ad5eb39b3",
+    "requiredNative": 96,
+    "canonicalAccepted": 3,
+    "historicalAccepted": 28,
+    "remaining": 65
+  },
+  "frozenCandidateParent": {
+    "sha": "7b17ef80a6d896cc3260eda14dc64cc16c3ae723",
+    "tree": "0d24747161e6b8207b25c1c466a9c5628ccba74e"
+  },
+  "productionRelease": {
+    "version": "0.15.111",
+    "sourceSha": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+    "tree": "bdaa0a50a89c8b4f76e02c0655bef056438c1043",
+    "signedCoreSeparate": true
+  },
+  "noProductBuild": true,
+  "noReuseOfCaseResults": true,
+  "caseAdmission": false,
+  "scenarioJobs": {
+    "linux": [
+      "agent",
+      "agent-hook-candidate",
+      "app-keyboard-focus",
+      "app-legacy-profile",
+      "app-lifecycle",
+      "app-optional-empty",
+      "app-optional-missing",
+      "app-optional-mixed",
+      "app-settings-damage",
+      "app-window-handoff",
+      "diagnostics-export",
+      "forge-gui-edge",
+      "forge-gui-mr-chat",
+      "forge-gui-mr-detach",
+      "forge-gui-security-clipboard",
+      "preferences",
+      "profile-restart",
+      "repo-edge-native",
+      "security-preview",
+      "tools-task"
+    ],
+    "windows": [
+      "desktop-app-profile-batch:damage",
+      "desktop-app-profile-batch:empty",
+      "desktop-app-profile-batch:missing",
+      "desktop-app-profile-batch:mixed",
+      "desktop-diagnostics",
+      "desktop-diagnostics-export",
+      "desktop-preferences",
+      "desktop-security-preview"
+    ],
+    "macos": [
+      "desktop-app-profile-batch:damage",
+      "desktop-app-profile-batch:empty",
+      "desktop-app-profile-batch:missing",
+      "desktop-app-profile-batch:mixed",
+      "desktop-diagnostics",
+      "desktop-diagnostics-export",
+      "desktop-global-worktrees",
+      "desktop-preferences",
+      "desktop-repo-clipboard",
+      "desktop-repo-clone-macos",
+      "desktop-repo-edge-native",
+      "desktop-repo-external",
+      "desktop-repo-file-manager",
+      "desktop-repo-ingress-macos",
+      "desktop-repo-menu",
+      "desktop-security-preview",
+      "desktop-stash-complete",
+      "desktop-tools-local-task"
+    ]
+  },
+  "cells": [
+    {
+      "id": "GE-APP-002",
+      "platform": "linux",
+      "scenarioCandidates": [
+        "app-legacy-profile",
+        "app-settings-damage",
+        "app-optional-missing",
+        "app-optional-empty",
+        "app-optional-mixed",
+        "profile-restart"
+      ],
+      "status": "candidate-not-admitted",
+      "reason": "Actual old private profile, corrupt/optional record and recovery coverage exists; independently audit combined complete semantics, no installer claim."
+    },
+    {
+      "id": "GE-APP-006",
+      "platform": "linux",
+      "scenarioCandidates": [
+        "app-window-handoff",
+        "forge-gui-mr-detach"
+      ],
+      "status": "candidate-not-admitted",
+      "reason": "Repo and MR detach candidates exist; MR session/draft/selection across restore still requires exact whole-case raw check."
+    },
+    {
+      "id": "GE-APP-008",
+      "platform": "linux",
+      "scenarioCandidates": [
+        "preferences",
+        "app-keyboard-focus"
+      ],
+      "status": "candidate-not-admitted",
+      "reason": "Palette, input and keyboard focus partial; audit exact configured keys and code/menu/input conflict coverage before admission."
+    },
+    {
+      "id": "GE-DIF-013",
+      "platform": "linux",
+      "scenarioCandidates": [
+        "forge-gui-edge",
+        "repo-edge-native"
+      ],
+      "status": "candidate-not-admitted",
+      "reason": "Real native wheel source journeys exist; retain actual inertia, reverse, one-next/previous. Physical Mac separately."
+    },
+    {
+      "id": "GE-AG-001",
+      "platform": "linux",
+      "scenarioCandidates": [
+        "agent-hook-candidate",
+        "agent"
+      ],
+      "status": "candidate-not-admitted",
+      "reason": "Real synthetic hook install/disable, wrong checkout refusal, read-only session. Positive local session discovery/open for both provider types still missing; no external account/URI activation."
+    },
+    {
+      "id": "GE-AG-003",
+      "platform": "linux",
+      "scenarioCandidates": [
+        "agent",
+        "forge-gui-mr-chat"
+      ],
+      "status": "candidate-not-admitted",
+      "reason": "Native original thread exact resume/cancel synthetic candidate; explicit review comment and followup confirmed target scope must be independently verified."
+    },
+    {
+      "id": "GE-AG-005",
+      "platform": "linux",
+      "scenarioCandidates": [
+        "agent-hook-candidate"
+      ],
+      "status": "candidate-not-admitted",
+      "reason": "Real Linux backend active/recent status without duplicates is a partial candidate; frozen tray.rs active Worktree popover is compiled only macOS/Windows, ordinary Open/Quit on Linux. Repositories activity still needs exact native filtering/multiwindow notification proof; catalog tray applicability must be decided."
+    },
+    {
+      "id": "GE-INT-002",
+      "platform": "linux",
+      "scenarioCandidates": [],
+      "status": "blocked-no-full-native-driver",
+      "reason": "Frozen src-tauri/src/browser_integration.rs supported() is cfg!(macOS || windows); install and manifest path explicitly refuse Linux. Actual native browser ingress cannot be exercised on frozen Linux. Catalog applicability decision or product support change needed; no fake host or N/A admission."
+    },
+    {
+      "id": "GE-INT-003",
+      "platform": "linux",
+      "scenarioCandidates": [
+        "tools-task"
+      ],
+      "status": "candidate-not-admitted",
+      "reason": "Actual Tools task register/cancel and literal argv/cwd; verify full Tools/Scripts/Research/Terminal/Automation breadth and implicit-write refusal separately."
+    },
+    {
+      "id": "GE-NAT-001",
+      "platform": "linux",
+      "scenarioCandidates": [],
+      "status": "blocked-no-full-native-driver",
+      "reason": "Frozen src-tauri/src/shell_open.rs desktop shell ingress only compiled for macOS Finder and Windows Explorer. No Linux equivalent exists in this product baseline. Catalog applicability decision or actual Linux product implementation required; no synthetic substitute."
+    },
+    {
+      "id": "GE-NAT-002",
+      "platform": "linux",
+      "scenarioCandidates": [],
+      "status": "blocked-no-full-native-driver",
+      "reason": "Frozen src-tauri/src/tray.rs Linux uses ordinary Open/Quit only; worktree_activity module, active Worktree popover and exact tray action are cfg macOS/Windows. Linux active tray filter/position/ingress unavailable in baseline; catalog applicability decision or product support change needed."
+    },
+    {
+      "id": "GE-NAT-003",
+      "platform": "linux",
+      "scenarioCandidates": [
+        "app-lifecycle"
+      ],
+      "status": "candidate-not-admitted",
+      "reason": "Actual minimize/activate offline namespace candidate; real suspend/resume, reconnect and duplicate-session/no high-frequency polling production behavior not covered."
+    },
+    {
+      "id": "GE-NAT-004",
+      "platform": "linux",
+      "scenarioCandidates": [],
+      "status": "blocked-no-full-native-driver",
+      "reason": "Requires genuine signed package install/upgrade/uninstall/authenticity. Signed-core route separate 15/27; cannot count instrumented WebDriver or portable runtime as full Linux installation."
+    },
+    {
+      "id": "GE-NAT-005",
+      "platform": "linux",
+      "scenarioCandidates": [],
+      "status": "blocked-no-full-native-driver",
+      "reason": "Requires actual signed updater no-update, update, failure, cancel, bad signature and old version preservation. Existing updater signature/rollback evidence separate; no WebDriver substitute."
+    },
+    {
+      "id": "GE-NAT-006",
+      "platform": "linux",
+      "scenarioCandidates": [
+        "app-legacy-profile",
+        "app-settings-damage",
+        "app-optional-missing",
+        "app-optional-empty",
+        "app-optional-mixed",
+        "app-window-handoff"
+      ],
+      "status": "candidate-not-admitted",
+      "reason": "Partial old data preservation/malformed profile; actual rollback and concurrent window write conflict still need whole protected data contract."
+    },
+    {
+      "id": "GE-NAT-008",
+      "platform": "linux",
+      "scenarioCandidates": [
+        "preferences"
+      ],
+      "status": "candidate-not-admitted",
+      "reason": "Actual native keyboard zoom plus named controls, no Orca/read-aloud/reader navigation; need actual installed Orca speech/AT-SPI speech observer and dialogs/focus, not count DOM."
+    },
+    {
+      "id": "GE-SEC-001",
+      "platform": "linux",
+      "scenarioCandidates": [
+        "security-preview",
+        "forge-gui-security-clipboard"
+      ],
+      "status": "candidate-not-admitted",
+      "reason": "Exact symlink refusal and synthetic host/clipboard denial; verify full traversal, stale revisions, cross-account/repo/host and hostile text cases."
+    },
+    {
+      "id": "GE-SEC-002",
+      "platform": "linux",
+      "scenarioCandidates": [
+        "forge-gui-security-clipboard",
+        "diagnostics-export"
+      ],
+      "status": "candidate-not-admitted",
+      "reason": "Actual synthetic host/clipboard/log privacy and exported canary exclusion; verify full real denial policy and artifact secret handling, no real secret."
+    },
+    {
+      "id": "GE-APP-001",
+      "platform": "windows",
+      "scenarioCandidates": [],
+      "status": "blocked-no-full-native-driver",
+      "reason": "Existing signed-core proof is separate; instrumented restart+duplicate not yet full."
+    },
+    {
+      "id": "GE-APP-002",
+      "platform": "windows",
+      "scenarioCandidates": [
+        "desktop-app-profile-batch:missing",
+        "desktop-app-profile-batch:empty",
+        "desktop-app-profile-batch:mixed",
+        "desktop-app-profile-batch:damage"
+      ],
+      "status": "candidate-not-admitted",
+      "reason": "Actual private legacy profile and four missing/empty/mixed/damage variants; installer/upgrade not implied."
+    },
+    {
+      "id": "GE-APP-006",
+      "platform": "windows",
+      "scenarioCandidates": [],
+      "status": "blocked-no-full-native-driver",
+      "reason": "Linux owned-window handoff uses X11, native Windows/Mac context targeting and two native window identity not yet safely ported."
+    },
+    {
+      "id": "GE-APP-008",
+      "platform": "windows",
+      "scenarioCandidates": [
+        "desktop-preferences"
+      ],
+      "status": "candidate-not-admitted",
+      "reason": "Actual embedded key input, focus and command palette; not OS-global or all conflicts."
+    },
+    {
+      "id": "GE-MY-006",
+      "platform": "windows",
+      "scenarioCandidates": [],
+      "status": "blocked-no-full-native-driver",
+      "reason": "Native Forge synthetic account/network namespace implementation Linux-only; platform-safe local endpoint/account isolation not yet available."
+    },
+    {
+      "id": "GE-MR-006",
+      "platform": "windows",
+      "scenarioCandidates": [],
+      "status": "blocked-no-full-native-driver",
+      "reason": "Native Forge driver /proc+X11 and isolated network namespace Linux-only; source A/B checkout simulation not transferable without real isolation."
+    },
+    {
+      "id": "GE-AG-001",
+      "platform": "windows",
+      "scenarioCandidates": [],
+      "status": "blocked-no-full-native-driver",
+      "reason": "Native Linux hook /proc and network namespace; Mac/Windows script executable and exact child identity/credentials require platform-specific guard."
+    },
+    {
+      "id": "GE-AG-003",
+      "platform": "windows",
+      "scenarioCandidates": [],
+      "status": "blocked-no-full-native-driver",
+      "reason": "Native Linux session fixture reaper /proc and bridge; cannot infer target identity or terminal from fixture-only tests."
+    },
+    {
+      "id": "GE-AG-005",
+      "platform": "windows",
+      "scenarioCandidates": [],
+      "status": "blocked-no-full-native-driver",
+      "reason": "Actual tray/native window and activity synchronization not implemented for Win/Mac; Worktree Follow slice is not full case."
+    },
+    {
+      "id": "GE-INT-002",
+      "platform": "windows",
+      "scenarioCandidates": [],
+      "status": "blocked-no-full-native-driver",
+      "reason": "Requires isolated actual Chrome/Edge extension and native messaging application registration/host policy, not browser mock."
+    },
+    {
+      "id": "GE-INT-003",
+      "platform": "windows",
+      "scenarioCandidates": [],
+      "status": "blocked-no-full-native-driver",
+      "reason": "Mac only exact local Bash task Cancel/Run input and actual receipt; no Research/Terminal/Automation broader proof. Windows interpreter/argv environment not verified."
+    },
+    {
+      "id": "GE-NAT-001",
+      "platform": "windows",
+      "scenarioCandidates": [],
+      "status": "blocked-no-full-native-driver",
+      "reason": "Actual Finder/Explorer menu and installed integration/uninstall exact; signed-lane, not instrumented route."
+    },
+    {
+      "id": "GE-NAT-002",
+      "platform": "windows",
+      "scenarioCandidates": [],
+      "status": "blocked-no-full-native-driver",
+      "reason": "Native owned tray/popup and exact worktree navigation; no available full hosted driver."
+    },
+    {
+      "id": "GE-NAT-003",
+      "platform": "windows",
+      "scenarioCandidates": [],
+      "status": "blocked-no-full-native-driver",
+      "reason": "Actual OS sleep/wake + offline/foreground needs capable controlled device; no simulated result."
+    },
+    {
+      "id": "GE-NAT-004",
+      "platform": "windows",
+      "scenarioCandidates": [],
+      "status": "blocked-no-full-native-driver",
+      "reason": "Signed published installer and upgrade/uninstall only; no instrumented proof."
+    },
+    {
+      "id": "GE-NAT-005",
+      "platform": "windows",
+      "scenarioCandidates": [],
+      "status": "blocked-no-full-native-driver",
+      "reason": "Signed release updater with exact local failure/cancel/no-update wrong-signature proof; cryptographic offline proof alone insufficient."
+    },
+    {
+      "id": "GE-NAT-006",
+      "platform": "windows",
+      "scenarioCandidates": [],
+      "status": "blocked-no-full-native-driver",
+      "reason": "Persisted config migration/rollback/concurrent instance and all business state; signed release source, profile variants partial."
+    },
+    {
+      "id": "GE-NAT-007",
+      "platform": "windows",
+      "scenarioCandidates": [
+        "desktop-diagnostics",
+        "desktop-diagnostics-export"
+      ],
+      "status": "candidate-not-admitted",
+      "reason": "Actual OS Save/cancel/export plus typed range/retention and redaction only; admission requires exact whole-case verifier."
+    },
+    {
+      "id": "GE-NAT-008",
+      "platform": "windows",
+      "scenarioCandidates": [
+        "desktop-preferences"
+      ],
+      "status": "candidate-not-admitted",
+      "reason": "Actual native embedded zoom and labelled controls only; NVDA/VoiceOver physical and OS-global shortcut separate."
+    },
+    {
+      "id": "GE-SEC-001",
+      "platform": "windows",
+      "scenarioCandidates": [
+        "desktop-security-preview"
+      ],
+      "status": "candidate-not-admitted",
+      "reason": "Exact tracked symlink outside preview refused only; full stale revision/account/repo/host requires local fixture isolation."
+    },
+    {
+      "id": "GE-SEC-002",
+      "platform": "windows",
+      "scenarioCandidates": [
+        "desktop-diagnostics",
+        "desktop-diagnostics-export"
+      ],
+      "status": "candidate-not-admitted",
+      "reason": "Actual diagnostic export redaction slice; no OS-egress proof on desktop, network-sensitive cases remain blocked."
+    },
+    {
+      "id": "GE-APP-002",
+      "platform": "macos",
+      "scenarioCandidates": [
+        "desktop-app-profile-batch:missing",
+        "desktop-app-profile-batch:empty",
+        "desktop-app-profile-batch:mixed",
+        "desktop-app-profile-batch:damage"
+      ],
+      "status": "candidate-not-admitted",
+      "reason": "Actual private legacy profile and four missing/empty/mixed/damage variants; installer/upgrade not implied."
+    },
+    {
+      "id": "GE-APP-006",
+      "platform": "macos",
+      "scenarioCandidates": [],
+      "status": "blocked-no-full-native-driver",
+      "reason": "Linux owned-window handoff uses X11, native Windows/Mac context targeting and two native window identity not yet safely ported."
+    },
+    {
+      "id": "GE-APP-008",
+      "platform": "macos",
+      "scenarioCandidates": [
+        "desktop-preferences"
+      ],
+      "status": "candidate-not-admitted",
+      "reason": "Actual embedded key input, focus and command palette; not OS-global or all conflicts."
+    },
+    {
+      "id": "GE-MY-006",
+      "platform": "macos",
+      "scenarioCandidates": [],
+      "status": "blocked-no-full-native-driver",
+      "reason": "Native Forge synthetic account/network namespace implementation Linux-only; platform-safe local endpoint/account isolation not yet available."
+    },
+    {
+      "id": "GE-MR-006",
+      "platform": "macos",
+      "scenarioCandidates": [],
+      "status": "blocked-no-full-native-driver",
+      "reason": "Native Forge driver /proc+X11 and isolated network namespace Linux-only; source A/B checkout simulation not transferable without real isolation."
+    },
+    {
+      "id": "GE-AG-001",
+      "platform": "macos",
+      "scenarioCandidates": [],
+      "status": "blocked-no-full-native-driver",
+      "reason": "Native Linux hook /proc and network namespace; Mac/Windows script executable and exact child identity/credentials require platform-specific guard."
+    },
+    {
+      "id": "GE-AG-003",
+      "platform": "macos",
+      "scenarioCandidates": [],
+      "status": "blocked-no-full-native-driver",
+      "reason": "Native Linux session fixture reaper /proc and bridge; cannot infer target identity or terminal from fixture-only tests."
+    },
+    {
+      "id": "GE-AG-005",
+      "platform": "macos",
+      "scenarioCandidates": [],
+      "status": "blocked-no-full-native-driver",
+      "reason": "Actual tray/native window and activity synchronization not implemented for Win/Mac; Worktree Follow slice is not full case."
+    },
+    {
+      "id": "GE-INT-002",
+      "platform": "macos",
+      "scenarioCandidates": [],
+      "status": "blocked-no-full-native-driver",
+      "reason": "Requires isolated actual Chrome/Edge extension and native messaging application registration/host policy, not browser mock."
+    },
+    {
+      "id": "GE-INT-003",
+      "platform": "macos",
+      "scenarioCandidates": [
+        "desktop-tools-local-task"
+      ],
+      "status": "candidate-not-admitted",
+      "reason": "Mac only exact local Bash task Cancel/Run input and actual receipt; no Research/Terminal/Automation broader proof. Windows interpreter/argv environment not verified."
+    },
+    {
+      "id": "GE-NAT-001",
+      "platform": "macos",
+      "scenarioCandidates": [],
+      "status": "blocked-no-full-native-driver",
+      "reason": "Actual Finder/Explorer menu and installed integration/uninstall exact; signed-lane, not instrumented route."
+    },
+    {
+      "id": "GE-NAT-002",
+      "platform": "macos",
+      "scenarioCandidates": [],
+      "status": "blocked-no-full-native-driver",
+      "reason": "Native owned tray/popup and exact worktree navigation; no available full hosted driver."
+    },
+    {
+      "id": "GE-NAT-003",
+      "platform": "macos",
+      "scenarioCandidates": [],
+      "status": "blocked-no-full-native-driver",
+      "reason": "Actual OS sleep/wake + offline/foreground needs capable controlled device; no simulated result."
+    },
+    {
+      "id": "GE-NAT-004",
+      "platform": "macos",
+      "scenarioCandidates": [],
+      "status": "blocked-no-full-native-driver",
+      "reason": "Signed published installer and upgrade/uninstall only; no instrumented proof."
+    },
+    {
+      "id": "GE-NAT-005",
+      "platform": "macos",
+      "scenarioCandidates": [],
+      "status": "blocked-no-full-native-driver",
+      "reason": "Signed release updater with exact local failure/cancel/no-update wrong-signature proof; cryptographic offline proof alone insufficient."
+    },
+    {
+      "id": "GE-NAT-006",
+      "platform": "macos",
+      "scenarioCandidates": [],
+      "status": "blocked-no-full-native-driver",
+      "reason": "Persisted config migration/rollback/concurrent instance and all business state; signed release source, profile variants partial."
+    },
+    {
+      "id": "GE-NAT-007",
+      "platform": "macos",
+      "scenarioCandidates": [
+        "desktop-diagnostics",
+        "desktop-diagnostics-export"
+      ],
+      "status": "candidate-not-admitted",
+      "reason": "Actual OS Save/cancel/export plus typed range/retention and redaction only; admission requires exact whole-case verifier."
+    },
+    {
+      "id": "GE-NAT-008",
+      "platform": "macos",
+      "scenarioCandidates": [
+        "desktop-preferences"
+      ],
+      "status": "candidate-not-admitted",
+      "reason": "Actual native embedded zoom and labelled controls only; NVDA/VoiceOver physical and OS-global shortcut separate."
+    },
+    {
+      "id": "GE-SEC-001",
+      "platform": "macos",
+      "scenarioCandidates": [
+        "desktop-security-preview"
+      ],
+      "status": "candidate-not-admitted",
+      "reason": "Exact tracked symlink outside preview refused only; full stale revision/account/repo/host requires local fixture isolation."
+    },
+    {
+      "id": "GE-SEC-002",
+      "platform": "macos",
+      "scenarioCandidates": [
+        "desktop-diagnostics",
+        "desktop-diagnostics-export"
+      ],
+      "status": "candidate-not-admitted",
+      "reason": "Actual diagnostic export redaction slice; no OS-egress proof on desktop, network-sensitive cases remain blocked."
+    },
+    {
+      "id": "GE-REP-001",
+      "platform": "macos",
+      "scenarioCandidates": [
+        "desktop-repo-clone-macos",
+        "desktop-repo-ingress-macos"
+      ],
+      "status": "candidate-not-admitted",
+      "reason": "Actual Mac clone and ingress distinct scenario, owned native chooser and local fixture, both results need whole-case admission."
+    },
+    {
+      "id": "GE-REP-002",
+      "platform": "macos",
+      "scenarioCandidates": [
+        "desktop-repo-ingress-macos"
+      ],
+      "status": "candidate-not-admitted",
+      "reason": "Actual Mac ingress nested/main selection/batch candidate; require exact actual receipt."
+    },
+    {
+      "id": "GE-REP-006",
+      "platform": "macos",
+      "scenarioCandidates": [
+        "desktop-repo-menu",
+        "desktop-repo-external",
+        "desktop-repo-file-manager",
+        "desktop-repo-clipboard"
+      ],
+      "status": "candidate-not-admitted",
+      "reason": "Four native Mac menu/clipboard/external-handler/Finder scenarios together; synthetic editor/terminal receipt only; full case review."
+    },
+    {
+      "id": "GE-GIT-004",
+      "platform": "macos",
+      "scenarioCandidates": [
+        "desktop-stash-complete"
+      ],
+      "status": "candidate-not-admitted",
+      "reason": "Actual desktop complete stash/Discard candidate; actual result not yet admitted."
+    },
+    {
+      "id": "GE-WT-002",
+      "platform": "macos",
+      "scenarioCandidates": [
+        "desktop-global-worktrees"
+      ],
+      "status": "candidate-not-admitted",
+      "reason": "Actual global worktree linked-only and clean/dirty remove candidate; actual result not yet admitted."
+    },
+    {
+      "id": "GE-DIF-013",
+      "platform": "macos",
+      "scenarioCandidates": [
+        "desktop-repo-edge-native"
+      ],
+      "status": "candidate-not-admitted",
+      "reason": "Owned native wheel/viewport edge candidate; physical trackpad separate, no fake DOM."
+    }
+  ]
+}

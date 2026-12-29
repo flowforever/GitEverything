@@ -9,7 +9,7 @@ test "${GE_MAC_RUNTIME_REUSE_PILOT:-}" = true
 test "${GITHUB_REF:-}" = refs/heads/test/e2e-native-functional-frozen
 test "${GITHUB_EVENT_NAME:-}" = workflow_dispatch
 test -z "${GH_TOKEN:-}${GITHUB_TOKEN:-}"
-case "${GE_FROZEN_DESKTOP_SCENARIO:-}" in core|desktop-branch-history|desktop-stash-complete|desktop-worktree-cross-repo|desktop-global-worktrees|desktop-diagnostics|desktop-sync-failure|desktop-worktree-follow|desktop-repo-menu|desktop-diagnostics-export|desktop-security-preview|desktop-repo-external|desktop-repo-file-manager|desktop-app-profile-batch|desktop-repo-edge-native|desktop-repo-clone-macos|desktop-repo-ingress-macos) ;; *) exit 1;; esac
+case "${GE_FROZEN_DESKTOP_SCENARIO:-}" in core|desktop-branch-history|desktop-stash-complete|desktop-worktree-cross-repo|desktop-global-worktrees|desktop-diagnostics|desktop-sync-failure|desktop-worktree-follow|desktop-repo-menu|desktop-diagnostics-export|desktop-security-preview|desktop-repo-external|desktop-repo-file-manager|desktop-app-profile-batch|desktop-preferences|desktop-repo-edge-native|desktop-repo-clone-macos|desktop-repo-ingress-macos|desktop-repo-clipboard|desktop-tools-local-task) ;; *) exit 1;; esac
 umask 077
 export GE_NATIVE_DIR
 GE_NATIVE_DIR=$(mktemp -d "$RUNNER_TEMP/ge-native-mac.XXXXXX")
@@ -99,7 +99,7 @@ start_app() {
   done
   test "$listener" = 'n127.0.0.1:4444' || { echo "Embedded server not exclusively loopback"; return 1; }
   test "$(ps -p "$app_pid" -o comm=)" = "$GE_NATIVE_BIN" || { echo "Unexpected child executable"; return 1; }
-  if test "${GE_NATIVE_DESKTOP_GIT_SCENARIO:-}" = desktop-stash-complete || test "${GE_NATIVE_DESKTOP_GIT_SCENARIO:-}" = desktop-diagnostics || test "${GE_NATIVE_DESKTOP_GIT_SCENARIO:-}" = desktop-global-worktrees || test "${GE_NATIVE_DESKTOP_GIT_SCENARIO:-}" = desktop-diagnostics-export || test "${GE_NATIVE_DESKTOP_GIT_SCENARIO:-}" = desktop-repo-menu || test "${GE_NATIVE_DESKTOP_GIT_SCENARIO:-}" = desktop-repo-external || test "${GE_NATIVE_DESKTOP_GIT_SCENARIO:-}" = desktop-repo-file-manager || test "${GE_NATIVE_DESKTOP_GIT_SCENARIO:-}" = desktop-app-profile-batch || test "${GE_NATIVE_DESKTOP_GIT_SCENARIO:-}" = desktop-repo-edge-native || test "${GE_NATIVE_DESKTOP_GIT_SCENARIO:-}" = desktop-repo-clone-macos || test "${GE_NATIVE_DESKTOP_GIT_SCENARIO:-}" = desktop-repo-ingress-macos; then
+  if test "${GE_NATIVE_DESKTOP_GIT_SCENARIO:-}" = desktop-stash-complete || test "${GE_NATIVE_DESKTOP_GIT_SCENARIO:-}" = desktop-diagnostics || test "${GE_NATIVE_DESKTOP_GIT_SCENARIO:-}" = desktop-global-worktrees || test "${GE_NATIVE_DESKTOP_GIT_SCENARIO:-}" = desktop-diagnostics-export || test "${GE_NATIVE_DESKTOP_GIT_SCENARIO:-}" = desktop-repo-menu || test "${GE_NATIVE_DESKTOP_GIT_SCENARIO:-}" = desktop-repo-external || test "${GE_NATIVE_DESKTOP_GIT_SCENARIO:-}" = desktop-repo-file-manager || test "${GE_NATIVE_DESKTOP_GIT_SCENARIO:-}" = desktop-app-profile-batch || test "${GE_NATIVE_DESKTOP_GIT_SCENARIO:-}" = desktop-repo-edge-native || test "${GE_NATIVE_DESKTOP_GIT_SCENARIO:-}" = desktop-repo-clone-macos || test "${GE_NATIVE_DESKTOP_GIT_SCENARIO:-}" = desktop-repo-ingress-macos || test "${GE_NATIVE_DESKTOP_GIT_SCENARIO:-}" = desktop-tools-local-task; then
     # Bind scoped native input helper to this exact app process; only this
     # hosted case will consume the PID, never other desktop scenarios.
     export GE_NATIVE_PID="$app_pid"

@@ -15,7 +15,7 @@ import { testNativeSync } from "./e2e-native-sync.mjs";
 import { sourceIdentity } from "./e2e-source-identity.mjs";
 import { runDesktopGitSupplemental } from "./e2e-native-desktop-git.mjs";
 const desktopGitScenario=process.env.GE_NATIVE_DESKTOP_GIT_SCENARIO??"";
-assert.ok(["","desktop-branch-history","desktop-stash-complete","desktop-worktree-cross-repo","desktop-global-worktrees","desktop-diagnostics","desktop-sync-failure","desktop-worktree-follow","desktop-diagnostics-export","desktop-security-preview","desktop-repo-clone-macos","desktop-repo-ingress-macos"].includes(desktopGitScenario));
+assert.ok(["","desktop-branch-history","desktop-stash-complete","desktop-worktree-cross-repo","desktop-global-worktrees","desktop-diagnostics","desktop-sync-failure","desktop-worktree-follow","desktop-diagnostics-export","desktop-security-preview","desktop-repo-clone-macos","desktop-repo-ingress-macos","desktop-preferences","desktop-repo-clipboard","desktop-tools-local-task"].includes(desktopGitScenario));
 
 assert.equal(process.env.GITHUB_ACTIONS, "true");
 assert.equal(process.env.RUNNER_OS, "macOS");
@@ -309,6 +309,10 @@ try {
       },
     );
     await screenshot("native-changes.png");
+    if (desktopGitScenario === "desktop-preferences") {
+      const { testNativeAppPreferencesWinMac } = await import("./e2e-native-app-preferences-winmac.mjs");
+      await testNativeAppPreferencesWinMac({ api, dom, until, git, repo, out, record });
+    } else {
     await testNativeCommit({
       api,
       dom,
@@ -319,7 +323,12 @@ try {
       out,
       record,
     });
-    if(["desktop-diagnostics","desktop-diagnostics-export"].includes(desktopGitScenario)) {
+    if (desktopGitScenario === "desktop-repo-clipboard") {
+      await testNativeRepoClipboard({api,dom,until,git,repo,out,record});
+    } else if (desktopGitScenario === "desktop-tools-local-task") {
+      const {testNativeMacToolsTask}=await import("./e2e-native-tools-local-task.mjs");
+      await testNativeMacToolsTask({api,dom,until,repo,out,record});
+    } else if(["desktop-diagnostics","desktop-diagnostics-export"].includes(desktopGitScenario)) {
       const {testNativeDiagnosticsPrivacy}=await import("./e2e-native-diagnostics-privacy.mjs");
       await testNativeDiagnosticsPrivacy({api,dom,until,record,exportOnly:desktopGitScenario==="desktop-diagnostics-export"});
   } else if (desktopGitScenario === "desktop-sync-failure") {
@@ -341,6 +350,7 @@ try {
     await testNativeSync({ api, dom, until, repo, out, record });
     }
   }
+  } // non-preferences native journey
   } // non-Clone seeded journey
   report.outcome = "subchecks-passed";
 } catch (e) {

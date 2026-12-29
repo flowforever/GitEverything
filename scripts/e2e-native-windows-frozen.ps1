@@ -26,7 +26,7 @@ $startedAt=Get-Date
 $overlay=Join-Path $env:GE_NATIVE_DIR "source"
 $source=(Get-Location).Path
 try {
-  if (!$reuse -or $env:GE_FROZEN_DESKTOP_SCENARIO -notin @('core','desktop-branch-history','desktop-stash-complete','desktop-worktree-cross-repo','desktop-picker-clone','desktop-global-worktrees','desktop-diagnostics','desktop-sync-failure','desktop-worktree-follow','desktop-repo-menu','desktop-diagnostics-export','desktop-security-preview','desktop-repo-external','desktop-repo-file-manager','desktop-app-profile-batch','desktop-repo-edge-native')) { throw 'Wrong frozen functional mode' }
+  if (!$reuse -or $env:GE_FROZEN_DESKTOP_SCENARIO -notin @('core','desktop-branch-history','desktop-stash-complete','desktop-worktree-cross-repo','desktop-picker-clone','desktop-global-worktrees','desktop-diagnostics','desktop-sync-failure','desktop-worktree-follow','desktop-repo-menu','desktop-diagnostics-export','desktop-security-preview','desktop-repo-external','desktop-repo-file-manager','desktop-app-profile-batch','desktop-preferences','desktop-repo-edge-native')) { throw 'Wrong frozen functional mode' }
   if ($env:GH_TOKEN -or $env:GITHUB_TOKEN) { throw 'No API token may enter fixture runtime' }
   $scenario=$env:GE_NATIVE_DESKTOP_GIT_SCENARIO
   if (!$scenario) { $scenario='core' }
