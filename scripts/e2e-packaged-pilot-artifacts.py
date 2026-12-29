@@ -42,7 +42,7 @@ def artifact_name(platform,ctx):
     return shared.artifact_name(PREFIX,ctx,platform)
 
 def context(platform):
-    require(platform=="windows" and os.environ.get("RUNNER_OS")==PLATFORMS[platform],"dedicated Windows index and commit consumer only")
+    require(platform in ("linux","macos") and os.environ.get("RUNNER_OS")==PLATFORMS[platform] and os.environ.get("GE_DELIVERY_PERF_PLATFORM")==platform,"dedicated exact Linux/Mac signed published pair consumer only")
     event=json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))
     ctx=dispatch.exact_dispatch(event,os.environ)
     require(ctx["profile"]=="daily","only release capability pilot profile supported")

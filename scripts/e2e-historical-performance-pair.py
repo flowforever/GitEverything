@@ -1,0 +1,217 @@
+"""Partial same-host actual signed Linux release performance pair.
+No app build, no provider/account, no OS-cache cold or refactor performance claim.
+Run only in the prior reviewed offline Docker runtime with signed package inputs
+and existing native AX driver modules mounted read-only. 20 process-cold launches
+per release, balanced AB/BA order; each sample has a fresh isolated profile.
+"""
+import hashlib,importlib.util,json,math,os,pathlib,re,secrets,shutil,signal,string,subprocess,sys,tempfile,time
+P=pathlib.Path
+VERSIONS=("0.15.110","0.15.111")
+ASSET="GitDesktop-Flowforever-linux-x86_64.AppImage"
+PINS={"0.15.110":(106195448,"12398605649866dd8615175a862f1e152cb31c2656e3d1110315ade56616cc5c"),"0.15.111":(106289656,"cd753db0ce7559fb946c6303879393cff7d07d8753cb72d8143d688f8ecc3ef2")}
+REPO_NAMES=["FixtureRepo",*[f"FixtureRepo{i:03d}" for i in range(1,104)]]
+FILES=[f"example-{i:03d}.txt" for i in range(104)]
+SAMPLES=20
+OUT=P("/evidence")
+def need(ok,msg):
+    if not ok:raise ValueError(msg)
+def load(name,path):
+    spec=importlib.util.spec_from_file_location(name,path);m=importlib.util.module_from_spec(spec);sys.modules[name]=m;spec.loader.exec_module(m);return m
+def emit(path,row):
+    with path.open("x",encoding="utf8") as f:json.dump(row,f,indent=2)
+def digest(p):
+    with p.open("rb") as f:return hashlib.file_digest(f,"sha256").hexdigest()
+def cmd(*args,env=None):
+    return subprocess.check_output(args,env=env,text=True,timeout=20).strip()
+def wait(fn,reason,seconds=45):
+    end=time.monotonic()+seconds
+    while time.monotonic()<end:
+        try:
+            result=fn()
+            if result:return result
+        except (OSError,subprocess.SubprocessError,ValueError):pass
+        time.sleep(.15)
+    raise ValueError(reason)
+def proc(pid):
+    raw=P(f"/proc/{pid}/stat").read_text().rsplit(")",1)[1].split()
+    uid=next(x for x in P(f"/proc/{pid}/status").read_text().splitlines() if x.startswith("Uid:")).split()[1:]
+    return {"pid":pid,"ppid":int(raw[1]),"pgid":int(raw[2]),"session":int(raw[3]),"start":int(raw[19]),"cpuTicks":int(raw[11])+int(raw[12]),"rssPages":int(raw[21]),"uid":[int(v) for v in uid],"exe":str(P(f"/proc/{pid}/exe").resolve(strict=True))}
+def owned_tree(pid,start,exe):
+    rows={}
+    for p in P("/proc").iterdir():
+        if not p.name.isdecimal():continue
+        try:row=proc(int(p.name));rows[row["pid"]]=row
+        except (OSError,ValueError,StopIteration):continue
+    primary=rows.get(pid)
+    need(primary and primary["start"]==start and primary["exe"]==str(exe) and primary["ppid"]==os.getpid() and primary["pgid"]==primary["session"]==pid,"exact owned direct app changed")
+    descendants={pid};previous=-1
+    while len(descendants)!=previous:
+        previous=len(descendants);descendants|={n for n,row in rows.items() if row["ppid"] in descendants}
+        need(len(descendants)<=128,"unbounded app descendants")
+    need({n for n,row in rows.items() if row["pgid"]==pid}<=descendants,"foreign member in exact app process group")
+    selected=[rows[n] for n in sorted(descendants)]
+    need(all(r["uid"]==[os.getuid()]*4 and r["start"]>=start and r["rssPages"]>=0 for r in selected) and any(P(r["exe"]).name=="WebKitWebProcess" for r in selected if r["pid"]!=pid),"unverified owned WebKit process tree")
+    return {"timeNs":time.monotonic_ns(),"rows":selected}
+def idle_metrics(first,last,ticks,page):
+    key=lambda r:(r["pid"],r["start"],r["exe"],r["ppid"],r["pgid"],r["session"],tuple(r["uid"]))
+    a={key(r):r for r in first["rows"]};b={key(r):r for r in last["rows"]}
+    need(a.keys()==b.keys() and len(a)==len(first["rows"])==len(last["rows"]) and 5e9<=last["timeNs"]-first["timeNs"]<=20e9 and all(b[k]["cpuTicks"]>=a[k]["cpuTicks"] for k in a),"owned idle process tree changed; refuse undercount")
+    return {"idleMs":(last["timeNs"]-first["timeNs"])/1e6,"idleCpuSeconds":sum(b[k]["cpuTicks"]-a[k]["cpuTicks"] for k in a)/ticks,"peakSampledRssBytes":max(sum(r["rssPages"] for r in first["rows"]),sum(r["rssPages"] for r in last["rows"]))*page,"descendantCount":len(a)}
+def setup_env(root,home):
+    env={k:v for k,v in os.environ.items() if k in ("PATH","DISPLAY","XAUTHORITY","DBUS_SESSION_BUS_ADDRESS","AT_SPI_BUS_ADDRESS","LANG","LC_ALL")}
+    for k,rel in {"HOME":"home","XDG_DATA_HOME":"data","XDG_CONFIG_HOME":"config","XDG_CACHE_HOME":"cache","XDG_RUNTIME_DIR":"runtime","TMPDIR":"tmp"}.items():
+        d=home/rel;d.mkdir(mode=0o700);env[k]=str(d)
+    profile=home/"data/io.github.flowforever.gitdesktop";profile.mkdir(mode=0o700)
+    gitconfig=home/"gitconfig";gitconfig.touch(mode=0o600)
+    env.update(GIT_CONFIG_NOSYSTEM="1",GIT_CONFIG_GLOBAL=str(gitconfig),GIT_ALLOW_PROTOCOL="file",GIT_TERMINAL_PROMPT="0",GIT_OPTIONAL_LOCKS="0",GH_PROMPT_DISABLED="1",GD_SETTINGS_DIR=str(profile),LANG="C.UTF-8",LC_ALL="C.UTF-8")
+    for k in ("GH_CONFIG_DIR","GLAB_CONFIG_DIR"):
+        d=home/k.lower();d.mkdir(mode=0o700);env[k]=str(d)
+    settings={"analyticsEnabled":False,"recordReplay":False,"seenAnalyticsNotice":True,"autoCheckUpdates":False,"autoFetch":False,"closeToTray":False,"theme":"light","uiLanguage":"en","recentRepos":[{"path":str(root/n),"name":n,"lastOpenedAt":"2026-12-25T00:00:00Z"} for n in REPO_NAMES]}
+    (profile/"settings.json").write_text(json.dumps({"settings":settings}),encoding="utf8")
+    return env,profile
+def git_snapshot(repo,env):
+    def g(*a):return cmd("git","--no-optional-locks","-C",str(repo),*a,env=env)
+    return {"head":g("rev-parse","HEAD"),"tree":g("rev-parse","HEAD^{tree}"),"index":g("ls-files","--stage"),"status":g("status","--porcelain=v1","--untracked-files=all"),"branch":g("branch","--show-current"),"remotes":g("remote"),"refs":g("for-each-ref","--format=%(refname) %(objectname)"),"worktrees":g("worktree","list","--porcelain"),"common":g("rev-parse","--path-format=absolute","--git-common-dir"),"bytes":{p.name:digest(p) for p in sorted(repo.glob("*.txt"))}}
+def seed(root,env):
+    for i,name in enumerate(REPO_NAMES):
+        repo=root/name;repo.mkdir(mode=0o700)
+        cmd("git","-C",str(repo),"init","-b","main",env=env)
+        files=FILES if i==0 else ["fixture.txt"]
+        for f in files:(repo/f).write_text("synthetic base\n",encoding="utf8")
+        cmd("git","-C",str(repo),"add","--",*files,env=env)
+        cmd("git","-C",str(repo),"-c","user.name=GitEverything Fixture","-c","user.email=fixture@example.invalid","-c","commit.gpgsign=false","commit","-m","fixture baseline",env=env)
+        if i==0:
+            for f in files:(repo/f).write_text("synthetic base\nsynthetic dirty\n",encoding="utf8")
+    rows={n:git_snapshot(root/n,env) for n in REPO_NAMES}
+    need(all(x["branch"]=="main" and x["remotes"]=="" for x in rows.values()) and len(rows["FixtureRepo"]["status"].splitlines())==104 and all(rows[n]["status"]=="" for n in REPO_NAMES[1:]),"wrong workload seed")
+    for name,row in rows.items():
+        repo=root/name
+        need(row["refs"]=="refs/heads/main "+row["head"] and row["common"]==str(repo/".git") and row["worktrees"]=="worktree "+str(repo)+"\nHEAD "+row["head"]+"\nbranch refs/heads/main","unexpected extra seed ref/linked checkout/common directory")
+    return rows
+def exact_runtime_root():
+    # The previously verified AT-SPI observer requires this precise root shape.
+    # One authenticated extraction per version, never duplicate package build.
+    for _ in range(20):
+        d=P("/tmp")/("ge-packaged-ui."+"".join(secrets.choice(string.ascii_letters+string.digits) for _ in range(6)))
+        try:d.mkdir(mode=0o700);return d
+        except FileExistsError:continue
+    raise ValueError("cannot allocate exact isolated release root")
+def payloads(root,runtime_roots):
+    source=P("/packages")
+    proof=json.loads((OUT/"updater-signature-verification.json").read_text())
+    runtime={}
+    for ver in VERSIONS:
+        body=source/ver/ASSET;size,sha=PINS[ver]
+        need(body.resolve(strict=True)==body and body.is_file() and not body.is_symlink() and body.stat().st_size==size and digest(body)==sha,"wrong actual signed AppImage")
+        row=next(x for x in proof["releases"] if x["version"]==ver)["assets"][0]
+        need(row["platform"]=="linux" and row["sha256"]==sha and row["payloadSignatureVerified"] is row["trustedCommentSignatureVerified"] is True,"missing same-job cryptographic proof")
+        version_root=exact_runtime_root();runtime_roots.append(version_root);dest=version_root/"release";dest.mkdir(mode=0o700);private=dest/"app.AppImage";shutil.copyfile(body,private);need(digest(private)==sha,"private AppImage copy mismatch");private.chmod(0o700)
+        with (OUT/f"perf001-extract-{ver}.log").open("xb") as log:subprocess.run([str(private),"--appimage-extract"],cwd=dest,stdout=log,stderr=subprocess.STDOUT,check=True,timeout=90)
+        app=dest/"squashfs-root/AppRun";need(app.exists() and os.access(app,os.X_OK) and app.resolve(strict=True).is_relative_to(dest),"wrong portable extraction")
+        runtime[ver]=(app,sha)
+    return runtime
+def safe_remove(p,parent):
+    need(p.parent==parent and p.resolve(strict=True)==p and not p.is_symlink(),"foreign synthetic cleanup root")
+    prefix=str(p)+"/"
+    mounts=[line.split()[4].replace("\\040"," ").replace("\\011","\t").replace("\\012","\n").replace("\\134","\\") for line in P("/proc/self/mountinfo").read_text().splitlines()]
+    need(not any(x==str(p) or x.startswith(prefix) for x in mounts),"refuse crossing an active synthetic mount; disposable container cleanup")
+    shutil.rmtree(p)
+def run_sample(root,version,app,package_sha,number,baseline,ticks,page,driver,adapter,core,lifecycle):
+    directory=OUT/f"perf001-{number:02d}-{version}";directory.mkdir()
+    home=root/f"profile-{number:02d}-{version}";home.mkdir(mode=0o700)
+    env,profile=setup_env(root,home);primary=root/"FixtureRepo"
+    need(git_snapshot(primary,env)==baseline["FixtureRepo"],"primary changed before sample")
+    process=None;window=None;exe=None;launch_identity=None;sample_clean=False
+    try:
+        with (directory/"actual-app.log").open("xb") as log:
+            start=time.monotonic_ns();process=subprocess.Popen([str(app)],env=env,stdout=log,stderr=subprocess.STDOUT,start_new_session=True)
+        launch_identity=proc(process.pid)["start"]
+        def locate():
+            need(process.poll() is None,"actual signed app exited")
+            rows=[(w,p,e) for w,p,e in lifecycle.visible_windows() if e.is_relative_to(app.parent)]
+            if len(rows)!=1:return None
+            w,p,e=rows[0]
+            need(p==process.pid and os.getpgid(p)==p,"wrong exact package process/window")
+            return w,e
+        window,exe=wait(locate,"actual signed app window not established");visible=time.monotonic_ns()
+        subprocess.run(["xdotool","windowactivate","--sync",str(window)],check=True,timeout=10)
+        d=driver.ExternalUIDriver(window,process.pid,exe,directory,"perf001")
+        # Native adapter guard must see the exact version root and immutable
+        # /release/squashfs-root executable. CoreAX separately binds Git root.
+        version_root=app.parent.parent.parent
+        need(re.fullmatch(r"ge-packaged-ui\.[A-Za-z0-9]{6}",version_root.name) and version_root.parent==P("/tmp") and app==version_root/"release/squashfs-root/AppRun","wrong isolated native adapter extraction root")
+        os.environ["GE_UI_ROOT"]=str(version_root)
+        ui=core.CoreAX(d,adapter,root=root,profile=profile);ui.wait_ready();ready=time.monotonic_ns()
+        row=proc(process.pid);need(row["start"]==launch_identity and row["ppid"]==os.getpid() and row["pgid"]==row["session"]==process.pid,"wrong direct sample process");identity=row["start"]
+        ui.open_repositories();ui.expect_repositories_surface()
+        def filter_repo(text):
+            ui.control("Filter repositories",core.ENTRY|{"combo box"},click=True,positive=("EDITABLE","ENABLED","SENSITIVE"))
+            ui.control("Filter repositories",core.ENTRY|{"combo box"},positive=("EDITABLE","FOCUSED"))
+            d.keys("ctrl+a");d.type_text(text)
+            ui.control("Filter repositories",core.ENTRY|{"combo box"},positive=("EDITABLE","FOCUSED"),value=text)
+        filter_repo(REPO_NAMES[-1])
+        ui.control_by_id(core.repo_grid_option_id(root/REPO_NAMES[-1]),"option",ancestor=({"list box"},{"Repositories"}))
+        repo_ready=time.monotonic_ns()
+        filter_repo("FixtureRepo");ui.repo_card("FixtureRepo")
+        def scope(checked=None):
+            return core.exact_all_files_switch(ui.ax.scan(None,None),"FixtureRepo",checked)
+        current=ui._wait(scope,"exact All files scope in dirty fixture")
+        if current.states["CHECKED"]:ui._act(lambda:scope(True),"switch exact All files off for 104 changed files",click=True)
+        ui._act(lambda:scope(False),"exact changed-only scope")
+        ui.control("Changes (104)",core.BUTTON,positive=("VISIBLE","SHOWING"))
+        files_ready=time.monotonic_ns()
+        d.verify();time.sleep(5);first=owned_tree(process.pid,identity,exe);time.sleep(5);last=owned_tree(process.pid,identity,exe)
+        metrics=idle_metrics(first,last,ticks,page)
+        settings=json.loads((profile/"settings.json").read_text())["settings"]
+        need({(x["name"],x["path"]) for x in settings["recentRepos"]}=={(n,str(root/n)) for n in REPO_NAMES} and len(settings["recentRepos"])==104,"actual stored 104-repo roster changed")
+        need(git_snapshot(primary,env)==baseline["FixtureRepo"],"actual workload mutated primary")
+        req=lifecycle.request_normal_close(d,directory);exit=lifecycle.wait_clean_exit(process,window,exe,req)
+        need(git_snapshot(primary,env)==baseline["FixtureRepo"],"normal exit mutated primary")
+        need(all(lifecycle.absent(x["pid"]) for x in last["rows"]),"sampled exact app descendants still live after normal exit")
+        sample_clean=True
+        return {"version":version,"sample":number,"packageSha256":package_sha,"pid":process.pid,"startTicks":identity,"window":window,"exeSha256":digest(exe),"timesNs":{"start":start,"visible":visible,"ready":ready,"repoReady":repo_ready,"filesReady":files_ready},"metrics":metrics,"idleBefore":first,"idleAfter":last,"profileRepos":104,"dirtyFiles":104,"nativeEvents":ui.events,"normalClose":exit}
+    finally:
+        if process is not None and process.poll() is None:
+            live=proc(process.pid);need(launch_identity is not None and live["start"]==launch_identity and live["ppid"]==os.getpid() and live["pgid"]==live["session"]==process.pid,"refuse signaling identity-changed process; disposable container cleanup")
+            lifecycle.cleanup_owned(process)
+        if process is not None:need(process.poll() is not None and lifecycle.absent(process.pid,True),"app process group not retired")
+        # A failed/uncertain sample stays isolated until disposable container
+        # teardown. Never remove its profile beneath an unproved descendant.
+        if sample_clean:safe_remove(home,root)
+def summarize(samples):
+    out={}
+    for version in VERSIONS:
+        subset=[r for r in samples if r["version"]==version];need(len(subset)==SAMPLES and {r["sample"] for r in subset}==set(range(SAMPLES)),"missing actual paired sample")
+        values={"processColdToVisibleMs":[],"processColdToNativeReadyMs":[],"nativeReadyTo104RepoSearchMs":[],"repoSearchTo104DirtyFilesMs":[],"idleCpuSeconds":[],"peakSampledRssBytes":[]}
+        for r in subset:
+            t=r["timesNs"];series=[t[k] for k in ("start","visible","ready","repoReady","filesReady")];need(series==sorted(series) and series[0]>0 and r["profileRepos"]==r["dirtyFiles"]==104 and r["normalClose"]["exit"]==0,"wrong actual sample")
+            for k,a,b in (("processColdToVisibleMs",0,1),("processColdToNativeReadyMs",0,2),("nativeReadyTo104RepoSearchMs",2,3),("repoSearchTo104DirtyFilesMs",3,4)):values[k].append((series[b]-series[a])/1e6)
+            for k in ("idleCpuSeconds","peakSampledRssBytes"):values[k].append(r["metrics"][k])
+        out[version]={k:{"p50":sorted(v)[math.ceil(len(v)*.5)-1],"p95":sorted(v)[math.ceil(len(v)*.95)-1],"samples":len(v)} for k,v in values.items()}
+    return out
+def main():
+    need(os.environ.get("GE_PACKAGED_CONTAINER")=="offline-fixture" and os.environ.get("GE_UI_CASE")=="historical-performance-pair" and {p.name for p in P("/sys/class/net").iterdir()}=={"lo"} and os.getuid()==0 and OUT.resolve(strict=True)==OUT and OUT.is_dir(),"wrong exact isolated performance lane")
+    need(all(row.split()[0]=="lo" and row.split()[1]!="00000000" for row in P("/proc/net/route").read_text().splitlines()[1:]) and all(row.split()[-1]=="lo" for row in P("/proc/net/ipv6_route").read_text().splitlines()),"wrong external container routes")
+    need(cmd("xdotool","getdisplaygeometry")=="1440 900","wrong fixed same-runner display")
+    driver=load("perf_driver","/ui-driver.py");adapter=load("perf_ax","/diff-ax.py");core=load("perf_core","/core-ax.py");lifecycle=load("perf_lifecycle","/open-restart.py")
+    root=P(tempfile.mkdtemp(prefix="ge-signed-perf-pair.",dir="/tmp")).resolve(strict=True)
+    samples=[];runtime_roots=[];complete=False
+    try:
+        setup=root/"seed-profile";setup.mkdir();env,_=setup_env(root,setup)
+        baseline=seed(root,env);runtime=payloads(root,runtime_roots);ticks=os.sysconf("SC_CLK_TCK");page=os.sysconf("SC_PAGE_SIZE")
+        emit(OUT/"perf001-pair-start.json",{"versions":list(VERSIONS),"packageDigests":PINS,"samplesPerVersion":SAMPLES,"repoCount":104,"dirtyFiles":104,"fixtureSha256":hashlib.sha256(json.dumps(baseline,sort_keys=True).encode()).hexdigest(),"cpuTicksPerSecond":ticks,"pageBytes":page,"kernel":os.uname().release,"display":"1440x900","scope":"actual signed portable Linux release comparison; process-cold, not OS cache-cold"})
+        for i in range(SAMPLES):
+            for version in (VERSIONS if i%2==0 else tuple(reversed(VERSIONS))):
+                own=run_sample(root,version,*runtime[version],i,baseline,ticks,page,driver,adapter,core,lifecycle);samples.append(own);emit(OUT/f"perf001-sample-{i:02d}-{version}.json",own)
+        need({n:git_snapshot(root/n,env) for n in REPO_NAMES}==baseline,"actual pair changed a synthetic repository")
+        for version in VERSIONS:need(digest(P("/packages")/version/ASSET)==PINS[version][1],"source signed bytes changed")
+        emit(OUT/"perf001-native-signed-pair.json",{"schemaVersion":1,"functionalCase":"GE-PERF-001","scope":"same runner actual signed 0.15.110/0.15.111 process-cold launch and native 104-repo/104-dirty-file readiness; two settled owned descendant snapshots, RSS includes shared pages; no OS-cache cold, full child lifetime CPU, refactor candidate or defined native regression budget claim","runId":os.environ.get("GITHUB_RUN_ID"),"sourceSha":os.environ.get("GITHUB_SHA"),"samples":len(samples),"summary":summarize(samples),"gitUnchanged":True,"caseAdmitted":False,"baselineAdmission":False})
+        complete=True
+    finally:
+        need(root.parent==P("/tmp") and root.resolve(strict=True)==root and re.fullmatch(r"ge-signed-perf-pair\.[A-Za-z0-9_]{8}",root.name),"refuse foreign perf root cleanup")
+        if complete:
+            safe_remove(root,P("/tmp"))
+            for version_root in runtime_roots:
+                need(re.fullmatch(r"ge-packaged-ui\.[A-Za-z0-9]{6}",version_root.name),"wrong exact runtime cleanup root")
+                safe_remove(version_root,P("/tmp")) # failed fixture remains inside disposable --rm container
+if __name__=="__main__":main()

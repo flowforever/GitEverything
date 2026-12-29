@@ -1,12 +1,12 @@
-# BRANCH-LOCAL ONLY. NEVER MERGE INTO master OR #351.
-# Existing default-registered manual dispatch, no production builds or reruns.
+# Dedicated branch-only actual signed delivery/performance supplemental tests.
+# Never merge into master; no product rebuild or full-case admission.
 name: NON-ADMISSION signed production package pilot
-run-name: NON-ADMISSION signed Windows actual index and commit (${{ inputs.profile }})
+run-name: NON-ADMISSION signed published delivery and performance (${{ inputs.profile }})
 on:
   workflow_dispatch:
     inputs:
       profile:
-        description: daily = signed package capability only; other choices refused
+        description: daily = signed published pair capability only
         type: choice
         required: true
         default: daily
@@ -14,14 +14,13 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: nonadmission-signed-package-pilot-${{ github.ref }}
+  group: nonadmission-signed-delivery-perf-${{ github.ref }}
   cancel-in-progress: false
 jobs:
   signed-pilot-scope:
-    if: github.repository == 'flowforever/GitEverything' && github.repository_id == '1460836179' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/test/e2e-signed-windows-git-core' && inputs.profile == 'daily'
-    name: NON-ADMISSION exact signed Windows actual index and commit scope
+    if: github.repository == 'flowforever/GitEverything' && github.repository_id == '1460836179' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/test/e2e-signed-delivery-perf' && inputs.profile == 'daily'
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@v7
         with:
@@ -31,29 +30,31 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
-      - name: Exact reviewed source and Windows actual index and commit non-build scope
-        run: python -B scripts/e2e-signed-windows-index-commit-scope.py
-      - name: Pinned offline signature verifier only (scope gate)
+      - name: Exact source-only scope
+        run: python -B scripts/e2e-historical-delivery-scope.py
+      - name: Pinned offline signature verifier only
         run: 'python -m pip install --no-cache-dir --only-binary=:all: cryptography==50.0.0'
-      - name: Local offline receipt validation only
+      - name: Pure observer and scope tests; no application
         run: |
-          python -B scripts/e2e-signed-windows-index-commit.test.py
-          python -B scripts/e2e-packaged-pilot-artifacts.test.py
-          python -B scripts/e2e-packaged-external-native-proof.test.py
+          python -B scripts/e2e-historical-delivery-scope.test.py
+          python -B scripts/e2e-packaged-pilot-artifacts.test.py TestPilot.test_exact_manual_dispatch_and_actual_api_run TestPilot.test_exact_all_platform_transfer_membership_and_provenance
   signed-package-consumer:
-    name: NON-ADMISSION released package (${{ matrix.platform }} / ${{ matrix.scenario }})
+    name: NON-ADMISSION published pair (${{ matrix.platform }})
     needs: [signed-pilot-scope]
     strategy:
       fail-fast: false
-      max-parallel: 1
+      max-parallel: 2
       matrix:
         include:
-          - {platform: windows, runner: windows-2025, cryptography: '50.0.0', scenario: core-index-commit}
+          - {platform: linux, runner: ubuntu-24.04, cryptography: '50.0.0'}
+          - {platform: macos, runner: macos-26-intel, cryptography: '48.0.1'}
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 35
+    timeout-minutes: 100
     permissions:
       contents: read
       actions: read
+    env:
+      GE_DELIVERY_PERF_PLATFORM: ${{ matrix.platform }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -66,31 +67,52 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
-      - name: Exact reviewed source and Windows actual index and commit non-build scope
-        run: python -B scripts/e2e-signed-windows-index-commit-scope.py
-      - name: Prepare fresh isolated package and evidence paths (Windows)
-        if: runner.os == 'Windows'
-        shell: pwsh
+      - name: Exact source-only scope
+        run: python -B scripts/e2e-historical-delivery-scope.py
+      - name: Prepare fresh prior-package and evidence paths
         run: |
-          "GE_PACKAGED_DIR=$env:RUNNER_TEMP/ge-packaged-input" >> $env:GITHUB_ENV
-          "GE_E2E_OUTPUT_DIR=$env:RUNNER_TEMP/ge-packaged-${{ matrix.platform }}-evidence" >> $env:GITHUB_ENV
-          New-Item -ItemType Directory -Path "$env:RUNNER_TEMP/ge-packaged-${{ matrix.platform }}-evidence" | Out-Null
+          echo "GE_PACKAGED_DIR=$RUNNER_TEMP/ge-packaged-input" >> "$GITHUB_ENV"
+          echo "GE_E2E_OUTPUT_DIR=$RUNNER_TEMP/ge-packaged-${{ matrix.platform }}-evidence" >> "$GITHUB_ENV"
+          mkdir "$RUNNER_TEMP/ge-packaged-${{ matrix.platform }}-evidence"
       - name: Pinned offline signature verifier only
-        run: "python -m pip install --no-cache-dir --only-binary=:all: cryptography==${{ matrix.cryptography }}"
-      - name: Authenticate exact prior producer ZIP and current released signatures
+        run: 'python -m pip install --no-cache-dir --only-binary=:all: cryptography==${{ matrix.cryptography }}'
+      - id: prior
+        name: Reuse exact immutable signed 0.15.110/111 producer artifact
         env:
           GH_TOKEN: ${{ github.token }}
         run: python -B scripts/e2e-packaged-pilot-artifacts.py download-prior ${{ matrix.platform }}
-      - name: Actual released Windows native index and commit on exact installed app
-        if: matrix.platform == 'windows' && runner.os == 'Windows'
-        shell: pwsh
-        env:
-          GE_SIGNED_NATIVE_UI: core-index-commit
-        run: scripts/e2e-packaged-windows-ui.ps1
+      - name: Offline actual published-byte cryptographic negatives only
+        if: steps.prior.outcome == 'success'
+        run: python -B scripts/e2e-historical-delivery-negative.py --directory ${{ matrix.platform }} "$GE_PACKAGED_DIR" > "$GE_E2E_OUTPUT_DIR/delivery-signature-negative.json"
+      - id: runtime
+        name: Prepare reviewed Linux runtime dependencies only (not application)
+        if: ${{ always() && matrix.platform == 'linux' && steps.prior.outcome == 'success' }}
+        run: |
+          docker build --build-arg GE_AX_DEPS=1 -t ge-e2e-published-perf -f test/e2e/packaged/Dockerfile test/e2e/packaged
+          docker image inspect ge-e2e-published-perf --format '{{.Id}}' > "$GE_E2E_OUTPUT_DIR/perf-container-image.txt"
+      - name: Actual signed portable Linux 20 balanced A/B process-cold samples per version
+        if: ${{ always() && matrix.platform == 'linux' && steps.prior.outcome == 'success' && steps.runtime.outcome == 'success' }}
+        run: |
+          docker run --rm --network none \
+            -e GE_PACKAGED_CONTAINER=offline-fixture -e GE_UI_CASE=historical-performance-pair -e GITHUB_SHA -e GITHUB_RUN_ID -e GITHUB_RUN_ATTEMPT \
+            -v "$GE_PACKAGED_DIR:/packages:ro" -v "$GE_E2E_OUTPUT_DIR:/evidence" \
+            -v "$GITHUB_WORKSPACE/scripts/e2e-historical-performance-pair.py:/perf-pair.py:ro" \
+            -v "$GITHUB_WORKSPACE/scripts/e2e-packaged-ui-driver.py:/ui-driver.py:ro" \
+            -v "$GITHUB_WORKSPACE/scripts/e2e-packaged-diff-ax.py:/diff-ax.py:ro" \
+            -v "$GITHUB_WORKSPACE/scripts/e2e-packaged-ax-core.py:/core-ax.py:ro" \
+            -v "$GITHUB_WORKSPACE/scripts/e2e-packaged-linux-open-restart.py:/open-restart.py:ro" \
+            ge-e2e-published-perf dbus-run-session -- xvfb-run -a -s '-screen 0 1440x900x24' bash -c '
+              set -euo pipefail
+              openbox --sm-disable >/evidence/perf-window-manager.log 2>&1 & wm=$!
+              trap "kill $wm 2>/dev/null || true; wait $wm 2>/dev/null || true" EXIT
+              sleep .5; kill -0 "$wm"
+              test "$(xdotool getdisplaygeometry)" = "1440 900"
+              python3 -B /perf-pair.py
+            '
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
-          name: nonadmission-signed-package-ui-${{ github.run_id }}-attempt-${{ github.run_attempt }}-${{ matrix.platform }}-${{ matrix.scenario }}
+          name: nonadmission-signed-delivery-perf-${{ github.run_id }}-attempt-${{ github.run_attempt }}-${{ matrix.platform }}
           path: ${{ env.GE_E2E_OUTPUT_DIR }}
           if-no-files-found: error
           retention-days: 14
