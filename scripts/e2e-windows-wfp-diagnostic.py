@@ -22,6 +22,22 @@ def strict_json(raw):
         for k,v in rows:need(k not in d,"duplicate native receipt key");d[k]=v
         return d
     return json.loads(raw,object_pairs_hook=unique)
+# Fixed stage names from the exact reviewed native gate. Unknown output
+# cannot become a diagnostic or authority. Assertion last-error values may be
+# stale; only api() stages carry the direct Win32/WFP returned status.
+GATE_API_STAGES=frozenset(("app-id","engine-open","engine-close","filter-get","filter-add","txn-begin","sublayer-add","txn-commit","sublayer-readback","filter-delete-v4","filter-delete-v6","sublayer-delete"))
+GATE_ASSERT_STAGES=frozenset(("exact-hosted-scope","canonical-path","fixture-root","fixture-root-shape","fixture-guid","fixture-root-plain","image-path","held-image-open","held-image-identity","held-image-changed","held-image-final-path","app-id-sha-open","app-id-sha-size","app-id-sha","held-image-size","held-image-rewind","held-image-read","held-image-complete","fixture-hash-length","fixture-hash-shape","app-id-shape","guid","filter-absence","sublayer-absence","filter-readback","filter-id","gate-image","exact-closed-fixture-digest","sublayer-readback-fields","exact-held-fixture-digest","app-id-changed","verify-command","close-command"))
+def gate_row(row,phase,observed):
+    need(phase in ("active","verified","closed"),"wrong expected gate phase")
+    sample={"expectedPhase":phase,"category":"receipt-schema-unrecognized"}
+    observed.append(sample)
+    if type(row) is dict and set(row)=={"errorStage","code"}:
+        stage=row["errorStage"];code=row["code"]
+        if type(stage) is str and stage in GATE_API_STAGES|GATE_ASSERT_STAGES and type(code) is int and 0<=code<2**32:
+            sample.update({"category":"native-fixed-failure","nativeStage":stage,"nativeCodeUint32":code,"nativeCodeHex":f"0x{code:08x}","codeAuthority":"direct-native-api-status" if stage in GATE_API_STAGES else "assertion-GetLastError-may-be-stale"})
+        need(False,"native dynamic gate rejected exact phase")
+    if type(row) is dict and row.get("stage")==phase:sample["category"]="expected-stage-received"
+    return row
 def active(row,expectedHash):
     need(set(row)=={"stage","fixtureSha256","appIdSha256","ipv4FilterId","ipv6FilterId","dynamic","exactAppId","blockOnly","loopbackException"} and row["stage"]=="active" and row["fixtureSha256"]==expectedHash and re.fullmatch("[0-9a-f]{64}",row["appIdSha256"]) and all(row[k] is True for k in ("dynamic","exactAppId","blockOnly","loopbackException")) and all(type(row[k]) is int and 0<row[k]<2**64 for k in ("ipv4FilterId","ipv6FilterId")) and row["ipv4FilterId"]!=row["ipv6FilterId"],"wrong active exact dynamic filter receipt")
     return row
@@ -105,12 +121,19 @@ def main():
         def reader():
             for line in iter(process.stdout.readline,b""):q.put(line)
         thread=threading.Thread(target=reader,daemon=True);thread.start()
-        def read():return strict_json(q.get(timeout=12))
-        first=active(read(),expected);report["active"]=first
+        def read(phase):
+            observed=report.setdefault("gateReceiptObservations",[])
+            try:row=strict_json(q.get(timeout=12))
+            except queue.Empty:
+                observed.append({"expectedPhase":phase,"category":"receipt-timeout"});raise
+            except (ValueError,UnicodeError):
+                observed.append({"expectedPhase":phase,"category":"receipt-parse-rejected"});raise
+            return gate_row(row,phase,observed)
+        first=active(read("active"),expected);report["active"]=first
         for image,name in ((client,"client"),(control,"control")):
             for addr,kind in endpoints:sample("active",image,name,addr,kind,name=="control" or kind=="loopback-v4")
-        process.stdin.write(b"verify\n");process.stdin.flush();second=read();verified(second,first);report["verify"]=second
-        process.stdin.write(b"close\n");process.stdin.flush();third=read();closed(third);report["cleanup"]=third;report["gateOutcome"]["exactCleanupObserved"]=True
+        process.stdin.write(b"verify\n");process.stdin.flush();second=read("verified");verified(second,first);report["verify"]=second
+        process.stdin.write(b"close\n");process.stdin.flush();third=read("closed");closed(third);report["cleanup"]=third;report["gateOutcome"]["exactCleanupObserved"]=True
         process.stdin.close();need(process.wait(timeout=10)==0,"exact dynamic gate did not retire")
         report["gateOutcome"]["stderrEmpty"]=not process.stderr.read(1024);need(report["gateOutcome"]["stderrEmpty"],"exact dynamic gate stderr")
         for addr,kind in endpoints:sample("after",client,"client",addr,kind,True)

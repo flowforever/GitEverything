@@ -16,6 +16,18 @@ class Test(unittest.TestCase):
   with self.assertRaises(ValueError):scope.exact_event(dict(ev,ref=branch,inputs={"profile":"weekly"}),env)
   with self.assertRaises(ValueError):scope.exact_event(dict(ev,ref=branch,repository={"id":1460836179,"full_name":"wrong/repo"}),env)
 
+ def test_gate_failure_fixed_categorical_only(self):
+  for stage,code,authority in (("filter-add",0x8032000D,"direct-native-api-status"),("held-image-open",5,"assertion-GetLastError-may-be-stale")):
+   observed=[]
+   with self.assertRaises(ValueError):m.gate_row({"errorStage":stage,"code":code},"active",observed)
+   self.assertEqual(observed,[{"expectedPhase":"active","category":"native-fixed-failure","nativeStage":stage,"nativeCodeUint32":code,"nativeCodeHex":f"0x{code:08x}","codeAuthority":authority}])
+  for row in ({"errorStage":"arbitrary private path","code":5},{"errorStage":"filter-add","code":True},{"errorStage":"filter-add","code":-1},{"errorStage":"filter-add","code":2**32},{"errorStage":"filter-add","code":5,"private":"data"}):
+   observed=[]
+   try:m.gate_row(row,"active",observed)
+   except ValueError:pass
+   self.assertEqual(observed,[{"expectedPhase":"active","category":"receipt-schema-unrecognized"}])
+  observed=[];m.gate_row({"stage":"active"},"active",observed)
+  self.assertEqual(observed,[{"expectedPhase":"active","category":"expected-stage-received"}])
  def test_exact_local_controls(self):
   self.assertTrue(m.client_result(0,{'connected':True,'wsaError':0},1,True)['connected'])
   self.assertFalse(m.client_result(13,{'connected':False,'wsaError':10013},0,False)['connected'])
