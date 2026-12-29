@@ -56,6 +56,22 @@ function desktopDiagnosticGuardRequired(platform,scenario,mode){
   assert.equal(mode,undefined,'Unexpected diagnostic live-guard declaration');
   return ['win32','darwin'].includes(platform);
 }
+const macDiagnosticRetryRef='refs/heads/test/e2e-native-functional-frozen-macos-diagnostics-retry';
+function assertHostedMacDiagnosticRetry(env,platform){
+  assert.equal(platform,'darwin');assert.equal(env.GITHUB_ACTIONS,'true');
+  assert.equal(env.RUNNER_ENVIRONMENT,'github-hosted');assert.equal(env.RUNNER_OS,'macOS');
+  assert.equal(env.GITHUB_REPOSITORY,'flowforever/GitEverything');assert.equal(env.GITHUB_EVENT_NAME,'workflow_dispatch');
+  assert.equal(env.GITHUB_REF,macDiagnosticRetryRef);
+  assert.equal(env.GITHUB_WORKFLOW_REF,'flowforever/GitEverything/.github/workflows/e2e-regression.yml@'+macDiagnosticRetryRef);
+  assert.equal(env.GE_FROZEN_DESKTOP_SCENARIO,'desktop-diagnostics');
+  assert.equal(env.GE_E2E_DESKTOP_DIAGNOSTIC_GUARD,'required');
+}
+test('exact Mac diagnostic retry live guard refuses original and foreign routes',()=>{
+  const env={GITHUB_ACTIONS:'true',RUNNER_ENVIRONMENT:'github-hosted',RUNNER_OS:'macOS',GITHUB_REPOSITORY:'flowforever/GitEverything',GITHUB_EVENT_NAME:'workflow_dispatch',GITHUB_REF:macDiagnosticRetryRef,GITHUB_WORKFLOW_REF:'flowforever/GitEverything/.github/workflows/e2e-regression.yml@'+macDiagnosticRetryRef,GE_FROZEN_DESKTOP_SCENARIO:'desktop-diagnostics',GE_E2E_DESKTOP_DIAGNOSTIC_GUARD:'required'};
+  assert.doesNotThrow(()=>assertHostedMacDiagnosticRetry(env,'darwin'));
+  for(const change of [{GITHUB_REF:'refs/heads/test/e2e-native-functional-frozen'},{GITHUB_REF:'refs/heads/master'},{GITHUB_WORKFLOW_REF:'foreign'},{GE_FROZEN_DESKTOP_SCENARIO:'desktop-diagnostics-export'},{GE_E2E_DESKTOP_DIAGNOSTIC_GUARD:'not-applicable'},{RUNNER_ENVIRONMENT:'self-hosted'}])assert.throws(()=>assertHostedMacDiagnosticRetry({...env,...change},'darwin'));
+  assert.throws(()=>assertHostedMacDiagnosticRetry(env,'win32'));
+});
 test('Desktop live diagnostic guard is required in exactly the dedicated diagnostics lane',()=>{
   assert.equal(desktopDiagnosticGuardRequired('win32','desktop-diagnostics','required'),true);
   assert.equal(desktopDiagnosticGuardRequired('win32','desktop-diagnostics-export','required'),true);
@@ -73,6 +89,7 @@ test('Desktop live diagnostic guard is required in exactly the dedicated diagnos
 test('actual desktop diagnostic fixture has exact user ownership, restores bytes and rejects wrong paths, aliases and links',
   {skip:!desktopDiagnosticGuardRequired(process.platform,process.env.GE_FROZEN_DESKTOP_SCENARIO,process.env.GE_E2E_DESKTOP_DIAGNOSTIC_GUARD)||(process.platform==='win32'&&!process.env.GE_FROZEN_DESKTOP_SCENARIO)},()=>{
   let parent=realpathSync.native(os.tmpdir());
+  if(process.platform==='darwin'&&process.env.GE_FROZEN_DESKTOP_SCENARIO)assertHostedMacDiagnosticRetry(process.env,process.platform);
   if(process.platform==='win32'){
     // The dedicated disposable CI process creates this protected root before
     // launching Node with exact TokenUser as default owner. No local user

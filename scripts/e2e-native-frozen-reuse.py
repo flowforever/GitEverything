@@ -15,7 +15,8 @@ HERE=Path(__file__).resolve().parent
 spec=importlib.util.spec_from_file_location('native_prior',HERE/'e2e-native-build-shadow-artifacts.py')
 old=importlib.util.module_from_spec(spec);spec.loader.exec_module(old)
 api=old.api;require=old.require
-BRANCH='test/e2e-native-functional-frozen'
+HISTORICAL_BRANCH='test/e2e-native-functional-frozen'
+BRANCH='test/e2e-native-functional-frozen-macos-diagnostics-retry'
 REF='refs/heads/'+BRANCH
 BASELINE='12e765ef63790bd41900bcd0164e088ae2a8b520'
 BASE_TREE='bdaa0a50a89c8b4f76e02c0655bef056438c1043'

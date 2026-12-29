@@ -6,10 +6,11 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 test "${GITHUB_ACTIONS:-}" = true && test "${RUNNER_OS:-}" = macOS
 test -n "${RUNNER_TEMP:-}"
 test "${GE_MAC_RUNTIME_REUSE_PILOT:-}" = true
-test "${GITHUB_REF:-}" = refs/heads/test/e2e-native-functional-frozen
+test "${GITHUB_REF:-}" = refs/heads/test/e2e-native-functional-frozen-macos-diagnostics-retry
 test "${GITHUB_EVENT_NAME:-}" = workflow_dispatch
 test -z "${GH_TOKEN:-}${GITHUB_TOKEN:-}"
-case "${GE_FROZEN_DESKTOP_SCENARIO:-}" in core|desktop-branch-history|desktop-stash-complete|desktop-worktree-cross-repo|desktop-global-worktrees|desktop-diagnostics|desktop-sync-failure|desktop-worktree-follow|desktop-repo-menu|desktop-diagnostics-export|desktop-security-preview|desktop-repo-external|desktop-repo-file-manager|desktop-app-profile-batch|desktop-preferences|desktop-repo-edge-native|desktop-repo-clone-macos|desktop-repo-ingress-macos|desktop-repo-clipboard|desktop-tools-local-task) ;; *) exit 1;; esac
+test "${GE_FROZEN_DESKTOP_SCENARIO:-}" = desktop-diagnostics
+test -z "${GE_APP_PROFILE_MODE:-}"
 umask 077
 export GE_NATIVE_DIR
 GE_NATIVE_DIR=$(mktemp -d "$RUNNER_TEMP/ge-native-mac.XXXXXX")

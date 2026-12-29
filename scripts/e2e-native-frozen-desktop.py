@@ -33,15 +33,16 @@ def read_plan(p=PIN_PATH):
 def current(platform_name=None,env=os.environ):
     require(env.get('GITHUB_ACTIONS')=='true' and env.get('RUNNER_ENVIRONMENT')=='github-hosted' and env.get('GITHUB_REPOSITORY')==api.REPO and env.get('GITHUB_EVENT_NAME')=='workflow_dispatch' and env.get('GITHUB_REF')==common.REF and env.get('GITHUB_WORKFLOW_REF')==api.REPO+'/'+api.WORKFLOW+'@'+common.REF,'wrong exact hosted functional workflow')
     event=json.loads(Path(env['GITHUB_EVENT_PATH']).read_text());require(event.get('ref') in (common.BRANCH,common.REF) and event.get('repository',{}).get('id')==api.REPO_ID and event.get('repository',{}).get('full_name')==api.REPO and event.get('inputs')=={'profile':'daily'},'wrong actual dispatch')
-    if platform_name:require(env.get('RUNNER_OS')==PLATFORMS[platform_name][0],'wrong desktop runner OS')
+    if platform_name:require(platform_name=='macos' and env.get('RUNNER_OS')=='macOS' and env.get('GE_FROZEN_DESKTOP_SCENARIO')=='desktop-diagnostics' and not env.get('GE_APP_PROFILE_MODE'),'wrong exact diagnostic-only desktop runner/scenario')
     sha=env['GITHUB_SHA'];require(old.HEX40.fullmatch(sha) and sha==env.get('GITHUB_WORKFLOW_SHA')==command('git','rev-parse','HEAD'),'wrong test checkout')
     require(command('git','diff','--name-only','HEAD')=='','modified tracked checkout')
     tree=command('git','rev-parse','HEAD^{tree}');ident=json.loads(command('node','scripts/e2e-source-identity.mjs'));common.validate_current_identity(ident,sha,tree)
     run,attempt=env['GITHUB_RUN_ID'],env['GITHUB_RUN_ATTEMPT'];require(re.fullmatch('[1-9][0-9]*',run) and re.fullmatch('[1-9][0-9]*',attempt),'wrong run attempt')
     return {'run':int(run),'attempt':int(attempt),'source':sha,'tree':tree,'sourceIdentity':ident}
 
-def validate_run(run,commit,ctx):
-    require(run['id']==ctx['run'] and run['run_attempt']==ctx['attempt'] and run['repository']['id']==api.REPO_ID and run['event']=='workflow_dispatch' and run['head_branch']==common.BRANCH and run['head_sha']==ctx['source'] and run['path'].split('@')[0]==api.WORKFLOW,'wrong actual producer/current workflow')
+def validate_run(run,commit,ctx,*,historical=False):
+    branch=common.HISTORICAL_BRANCH if historical else common.BRANCH
+    require(run['id']==ctx['run'] and run['run_attempt']==ctx['attempt'] and run['repository']['id']==api.REPO_ID and run['event']=='workflow_dispatch' and run['head_branch']==branch and run['head_sha']==ctx['source'] and run['path'].split('@')[0]==api.WORKFLOW,'wrong actual producer/current workflow')
     require(commit['sha']==ctx['source'] and commit['tree']['sha']==ctx['tree'],'wrong actual checkout tree')
 
 def identity_from_source(sha,tree):
@@ -175,7 +176,7 @@ def authenticate(p,dest,get=old.github_get):
     if plan['mode']=='produce-once':producer={k:now[k] for k in ('run','attempt','source','tree')}
     else:
         producer={k:plan[k] for k in ('run','attempt','source','tree')};require(producer['run']!=now['run'],'reuse requires distinct earlier run')
-    validate_run(json.loads(get(f"actions/runs/{producer['run']}")),json.loads(get(f"git/commits/{producer['source']}")),producer)
+    validate_run(json.loads(get(f"actions/runs/{producer['run']}")),json.loads(get(f"git/commits/{producer['source']}")),producer,historical=plan['mode']=='reuse')
     historical=identity_from_source(producer['source'],producer['tree']);ctx={**producer,'head':producer['source']}
     job=api.validate_job(api.exact_one(old.job_list(ctx,get),job_name(p),'exact desktop builder'),job_name(p),ctx)
     name=artifact_name(p,producer);listed=api.listed(get,f"actions/runs/{producer['run']}/artifacts",'artifacts');info=api.validate_artifact(api.exact_one(listed,name,'exact desktop artifact'),name,ctx)
