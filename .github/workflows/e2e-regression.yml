@@ -23,10 +23,10 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-          fetch-depth: 2
+          fetch-depth: 3
       - name: Verify exact source and diagnostic-only scope
         run: |
-          echo '52d3861da49f9beef2264d4c917d4156a93481887049327dc63b82b2f27b435e  scripts/e2e-macos-sandbox-synthetic-scope.py' | sha256sum -c -
+          echo '0f5dec3a7e74d161ef867eedc0993305722d6f0295f66628e3bcc98721bb0ecd  scripts/e2e-macos-sandbox-synthetic-scope.py' | sha256sum -c -
           python3 -B scripts/e2e-macos-sandbox-synthetic-scope.py
           python3 -B scripts/e2e-macos-sandbox-synthetic.test.py
   synthetic:
@@ -38,7 +38,7 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-          fetch-depth: 2
+          fetch-depth: 3
       - name: Exact reviewed Mac synthetic-only scope and fresh private root
         shell: bash
         run: |

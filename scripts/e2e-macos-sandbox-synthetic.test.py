@@ -13,11 +13,11 @@ class Contract(unittest.TestCase):
   self.assertFalse(m.peer_owned(123,peer,target,raw+'n127.0.0.1:1->127.0.0.1:2\n'))
   with self.assertRaises(ValueError):m.peer_owned(123,peer,target,raw.replace('p123','p124'))
  def test_denial_requires_permission_and_no_accept(self):
-  row=dict(expected=False,identity=True,retired=True,exitCode=0,stderrEmpty=True,receiptValid=True,exception=None,forcedKill=False,connected=False,errno=errno.EPERM,accepted=0,peerOwned=False,challengeVerified=False)
+  row=dict(expected=False,parentStage="complete",readyReceipt=True,childFailure=None,identityStage="complete",kernelImageExact=True,nativeParentExact=True,nativeStartPresent=True,identity=True,retired=True,exitCode=0,stderrEmpty=True,receiptValid=True,exception=None,forcedKill=False,connected=False,errno=errno.EPERM,accepted=0,peerOwned=False,challengeVerified=False)
   self.assertTrue(m.qualifies(row,False))
-  for key,val in [('accepted',1),('errno',errno.ECONNREFUSED),('connected',True),('identity',False),('forcedKill',True),('receiptValid',False),('stderrEmpty',False),('retired',False),('exception','Timeout'),('exitCode',1)]:self.assertFalse(m.qualifies(dict(row,**{key:val}),False),(key,val))
+  for key,val in [('accepted',1),('errno',errno.ECONNREFUSED),('connected',True),('identity',False),('identityStage','kernel-image-match'),('kernelImageExact',False),('nativeStartPresent',False),('parentStage','ready'),('childFailure',{'category':'ready','errno':None}),('forcedKill',True),('receiptValid',False),('stderrEmpty',False),('retired',False),('exception','Timeout'),('exitCode',1)]:self.assertFalse(m.qualifies(dict(row,**{key:val}),False),(key,val))
  def test_positive_requires_exact_live_peer(self):
-  row=dict(expected=True,identity=True,retired=True,exitCode=0,stderrEmpty=True,receiptValid=True,exception=None,forcedKill=False,connected=True,errno=0,accepted=1,peerOwned=True,challengeVerified=True)
+  row=dict(expected=True,parentStage="complete",readyReceipt=True,childFailure=None,identityStage="complete",kernelImageExact=True,nativeParentExact=True,nativeStartPresent=True,identity=True,retired=True,exitCode=0,stderrEmpty=True,receiptValid=True,exception=None,forcedKill=False,connected=True,errno=0,accepted=1,peerOwned=True,challengeVerified=True)
   self.assertTrue(m.qualifies(row,True))
   for key,val in [('peerOwned',False),('challengeVerified',False),('accepted',2),('errno',errno.EPERM)]:self.assertFalse(m.qualifies(dict(row,**{key:val}),True))
  def test_strict_receipt(self):
@@ -33,4 +33,17 @@ class Contract(unittest.TestCase):
    with self.assertRaises(ValueError):scope.event_scope(e,dict(event,ref=ref),'a'*40)
   for inputs in ({'profile':'weekly'},{'profile':True},{'profile':'daily','extra':'yes'},{}):
    with self.assertRaises(ValueError):scope.event_scope(e,dict(event,inputs=inputs),'a'*40)
+ def test_closed_child_failure_categories(self):
+  import contextlib,io,json,unittest.mock as mock
+  for stage in m.CHILD_STAGES:
+   self.assertEqual(m.child_failure({'stage':'failure','category':stage,'errno':None}),{'category':stage,'errno':None})
+  for row in ({'stage':'failure','category':'raw private','errno':None},{'stage':'failure','category':[],'errno':None},{'stage':'failure','category':'root','errno':True},{'stage':'failure','category':'root','errno':None,'secret':'x'}):
+   self.assertIsNone(m.child_failure(row))
+  with mock.patch.object(m,'scope',side_effect=ValueError('private arbitrary detail')),contextlib.redirect_stdout(io.StringIO()) as out:
+   self.assertEqual(m.child([]),1)
+  self.assertEqual(json.loads(out.getvalue()),{'stage':'failure','category':'scope','errno':None})
+  def bad_root(e,stage):stage('root');raise ValueError('private path')
+  with mock.patch.object(m,'scope',side_effect=bad_root),contextlib.redirect_stdout(io.StringIO()) as out:
+   self.assertEqual(m.child([]),1)
+  self.assertEqual(json.loads(out.getvalue()),{'stage':'failure','category':'root','errno':None})
 if __name__=='__main__':unittest.main()
