@@ -39,11 +39,10 @@ class Contract(unittest.TestCase):
    self.assertEqual(m.child_failure({'stage':'failure','category':stage,'errno':None}),{'category':stage,'errno':None})
   for row in ({'stage':'failure','category':'raw private','errno':None},{'stage':'failure','category':[],'errno':None},{'stage':'failure','category':'root','errno':True},{'stage':'failure','category':'root','errno':None,'secret':'x'}):
    self.assertIsNone(m.child_failure(row))
-  with mock.patch.object(m,'scope',side_effect=ValueError('private arbitrary detail')),contextlib.redirect_stdout(io.StringIO()) as out:
-   self.assertEqual(m.child([]),1)
-  self.assertEqual(json.loads(out.getvalue()),{'stage':'failure','category':'scope','errno':None})
-  def bad_root(e,stage):stage('root');raise ValueError('private path')
-  with mock.patch.object(m,'scope',side_effect=bad_root),contextlib.redirect_stdout(io.StringIO()) as out:
-   self.assertEqual(m.child([]),1)
-  self.assertEqual(json.loads(out.getvalue()),{'stage':'failure','category':'root','errno':None})
+ def test_native_image_exact_scope_and_no_python_child(self):
+  source=p.read_text();self.assertNotIn("def child(argv)",source)
+  self.assertIn("recheck_image(*held)",source);self.assertIn("actual==exe and file_stamp(actual.lstat())==file_stamp(held[2])",source)
+  self.assertIn("argv=[str(exe),'--child'",source);self.assertNotIn("argv=[str(exe),'-I'",source)
+  for text in ("SO_ERROR","GE_MAC_DIAGNOSTIC_LOCAL_HOST","GE_MAC_DIAGNOSTIC_PARENT","private_ip"):
+   self.assertIn(text,(p.parent.parent/'test/e2e/packaged/macos-synthetic-network-client.c').read_text())
 if __name__=='__main__':unittest.main()

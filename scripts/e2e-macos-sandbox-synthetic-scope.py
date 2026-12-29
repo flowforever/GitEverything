@@ -1,15 +1,16 @@
 """One-time exact Mac local synthetic network diagnostic only."""
 import hashlib,json,os,pathlib,stat,subprocess
 P=pathlib.Path; ROOT=P(__file__).resolve().parent.parent
-BASE='4d2703504d4cb02742b6e7ab59b186fe92986e51'
-TREE='d4b6c1ef2d36219843b7566f3c5ca08816203aff'
-ORIGINAL='4f96949d91202bbd7b57c26a2caee21fad082305'; ORIGINAL_TREE='4282a65ae5e4cf75a166e3fc62720219f68278ba'
+BASE='c0d24eb598144a04bfec0d7e0ca6feff424e933e'
+TREE='ff91e5f47074eceb82299b624a11ebda75fb9bf9'
+ORIGINAL='4d2703504d4cb02742b6e7ab59b186fe92986e51'; ORIGINAL_TREE='d4b6c1ef2d36219843b7566f3c5ca08816203aff'
+MASTER='4f96949d91202bbd7b57c26a2caee21fad082305'; MASTER_TREE='4282a65ae5e4cf75a166e3fc62720219f68278ba'
 REPO='flowforever/GitEverything'; REPO_ID=1460836179; OWNER_ID=1191872
 REF='refs/heads/test/e2e-macos-sandbox-synthetic-diagnostic'
 SELF='scripts/e2e-macos-sandbox-synthetic-scope.py'
 WORKFLOW='.github/workflows/e2e-regression.yml'
 MARKER=b'__MAC_SCOPE_SHA__'
-PINS={'.github/workflows/e2e-regression.yml': '70cb0f84fbc5221b4bdc9ce3889f669c4eceb5ffc0e562b55b65903bf61e1a53', 'scripts/e2e-macos-sandbox-synthetic.py': '2055779ec01bde74c3e59ee4db57cdd43c55d0fe7e8a76d72cc694c9ccec5893', 'scripts/e2e-macos-sandbox-synthetic.test.py': 'b9fe7a01e81c5a4e5c8bd429cb42eb7b414b1ac6fbbc46af9deb461888deb5c2'}
+PINS={'scripts/e2e-macos-sandbox-synthetic.py': '85b89a94434f8a22c13e530ddce197c6e3b494f343561aa070e6c821d3f93ff4', 'scripts/e2e-macos-sandbox-synthetic.test.py': '146de610ad561c1b68de2eb488545094722aa962a490ff9654c6114488a1f63f', 'test/e2e/packaged/macos-synthetic-network-client.c': 'a3441ff8ed74c36d8d3bc050d92b4bc555958dc037f99503d7dd2257a5c00600', '.github/workflows/e2e-regression.yml': 'a6da88626ba06280d4913dbf384787133ec3494419ac550ed9a5ceb52442946a'}
 def need(ok,msg):
     if not ok:raise ValueError(msg)
 def git(root,*args):return subprocess.check_output(['git','-C',str(root),*args],timeout=30)
@@ -20,7 +21,7 @@ def event_scope(e,event,head):
     need(r['id']==REPO_ID and r['full_name']==REPO and r['owner']['id']==OWNER_ID and r['owner']['login']=='flowforever' and event['ref'] in (REF,REF.removeprefix('refs/heads/')) and event['inputs']=={'profile':'daily'},'foreign exact diagnostic dispatch')
 def scope(root=ROOT,e=os.environ):
     head=text(root,'rev-parse','HEAD');event=json.loads(P(e['GITHUB_EVENT_PATH']).read_bytes());event_scope(e,event,head)
-    need(text(root,'show','-s','--format=%P','HEAD')==BASE and text(root,'rev-parse',BASE+'^{tree}')==TREE and text(root,'show','-s','--format=%P',BASE)==ORIGINAL and text(root,'rev-parse',ORIGINAL+'^{tree}')==ORIGINAL_TREE and not text(root,'status','--porcelain','--untracked-files=all'),'wrong exact base/dirty checkout')
+    need(text(root,'show','-s','--format=%P','HEAD')==BASE and text(root,'rev-parse',BASE+'^{tree}')==TREE and text(root,'show','-s','--format=%P',BASE)==ORIGINAL and text(root,'rev-parse',ORIGINAL+'^{tree}')==ORIGINAL_TREE and text(root,'show','-s','--format=%P',ORIGINAL)==MASTER and text(root,'rev-parse',MASTER+'^{tree}')==MASTER_TREE and not text(root,'status','--porcelain','--untracked-files=all'),'wrong exact base/dirty checkout')
     names=text(root,'diff','--name-only','--no-renames',BASE,head).splitlines()
     need(len(names)==len(set(names)) and set(names)==set(PINS)|{SELF},'wrong exact diagnostic source roster')
     text(root,'diff','--check',BASE,head)
