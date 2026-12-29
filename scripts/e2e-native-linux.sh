@@ -48,7 +48,19 @@ cleanup() {
 trap cleanup EXIT
 # Unique identifier and loopback-only updater; build a local test binary,
 # never use production signing credentials or a real configured account.
-if test "${1:-}" = "--retained-native-slot"; then
+if test "${1:-}" = "--retained-native-consumer"; then
+  test "$#" = 2
+  test "$GITHUB_EVENT_NAME" = workflow_dispatch
+  test "$GITHUB_REF" = refs/heads/test/e2e-current-linux-discard-retained-consumer
+  test "${GE_RETAINED_PROFILE:-}" = refactor-baseline
+  test "$2" = "$RUNNER_TEMP/ge-native-retained-consumer"
+  python3 -B scripts/e2e-native-linux-consumer.py check-stage "$2" "$RUNNER_TEMP/ge-native-retained.zip"
+  cp "$2/gitdesktop" "$GE_NATIVE_DIR/gitdesktop"
+  cp "$2/tauri-driver" "$GE_NATIVE_DIR/tauri-driver"
+  chmod 500 "$GE_NATIVE_DIR/gitdesktop" "$GE_NATIVE_DIR/tauri-driver"
+  python3 -B scripts/e2e-native-linux-consumer.py check-launch "$GE_NATIVE_DIR" "$RUNNER_TEMP/ge-native-retained.zip"
+  export GE_NATIVE_DRIVER="$GE_NATIVE_DIR/tauri-driver"
+elif test "${1:-}" = "--retained-native-slot"; then
   test "$#" = 2
   test "$GITHUB_EVENT_NAME" = workflow_dispatch
   test "$GITHUB_REF" = refs/heads/test/e2e-current-linux-discard-retained
