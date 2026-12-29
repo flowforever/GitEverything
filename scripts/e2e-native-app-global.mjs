@@ -97,8 +97,23 @@ export function uniqueNewHandle(before,after){
  if(!Array.isArray(before)||!Array.isArray(after)||before.length!==1||after.length!==2||new Set(after).size!==2||!after.includes(before[0]))return null;
  return after.find(x=>x!==before[0])??null;
 }
+// Frozen ChangesPanel distinguishes ephemeral bulk selection (aria-selected)
+// from selectedFile, the active Diff. The latter is the handoff contract.
+export function readRepoHandoffSurface(doc,row,diffSelector,title,file){
+ const visible=n=>n.getClientRects().length>0&&!n.closest('[hidden],[inert],[aria-hidden=true]');
+ const rows=[...doc.querySelectorAll(row)].filter(visible);
+ const cards=[...doc.querySelectorAll('[data-review-flow-path][data-flow-current="true"]')].filter(visible);
+ const headers=[...doc.querySelectorAll('[data-review-file-header]')].filter(visible);
+ const panes=[...doc.querySelectorAll('[data-repo-search-staging][data-diff-file-path]')].filter(visible);
+ const paths=headers.length===1?[...headers[0].querySelectorAll('.diff-file-path > span')].filter(visible):[];
+ const sides=headers.length===1?[...headers[0].children].filter(n=>visible(n)&&n.tagName==='SPAN'&&n.innerText.trim()==='Unstaged'):[];
+ const inputs=[...doc.querySelectorAll(title)].filter(visible);
+ return {rows:rows.length,cards:cards.map(n=>n.dataset.reviewFlowPath),headers:headers.length,headerPath:paths.length===1&&paths[0].textContent===file,headerSide:sides.length===1,
+  diffs:panes.length,diffContent:panes.length===1&&panes[0].matches(diffSelector)&&panes[0].dataset.repoSearchStaging==='unstaged'&&cards.length===1&&cards[0].getAttribute('data-review-flow-body')==='true'&&cards[0].contains(panes[0])&&panes[0].innerText.includes('base')&&panes[0].innerText.includes('changed'),
+  repoName:doc.body.innerText.includes('FixtureCheckout')||doc.querySelector('button[aria-label="Move to Main Window"]')!==null,draft:inputs.length===1?inputs[0].value:null,docks:[...doc.querySelectorAll('button[aria-label="Move to Main Window"]')].filter(visible).length,active:[...doc.querySelectorAll('[data-work-tab][aria-selected=true]')].filter(visible).map(n=>n.dataset.workTab)};
+}
 export function exactRepoSurface(s,repo,withDock){
- return s?.rows===1&&s.diffs===1&&s.diffContent===true&&exact(s.selected,[`unstaged:${file}`])&&s.repoName===true&&s.draft===draft&&s.docks===(withDock?1:0)&&(!withDock?exact(s.active,[tabId(repo)]):s.active.length===0);
+ return s?.rows===1&&exact(s.cards,[`unstaged:${file}`])&&s.headers===1&&s.headerPath===true&&s.headerSide===true&&s.diffs===1&&s.diffContent===true&&s.repoName===true&&s.draft===draft&&s.docks===(withDock?1:0)&&(!withDock?exact(s.active,[tabId(repo)]):s.active.length===0);
 }
 export function sameProcess(before,after){return before.length===1&&after.length===1&&before[0].pid===after[0].pid&&before[0].start===after[0].start;}
 // A native window handle can appear before the new WebView receives focus.
@@ -212,18 +227,19 @@ export async function runNativeAppGlobal(scenario,{api,dom,until,git,repo,out,re
  const input=await api('POST','/element',{using:'css selector',value:title});const id=input?.['element-6066-11e4-a52e-4f735466cecf'];assert.ok(id);
  await api('POST','/element/'+id+'/value',{text:draft,value:[...draft]});await until(()=>dom('return document.querySelector(arguments[0])?.value===arguments[1]',[title,draft]),'actual draft entered');
  // Handoff selection uses real diff path; draft and diff remain the same.
- const surface=()=>dom(`const vis=n=>n.getClientRects().length>0&&!n.closest('[hidden]');return {rows:[...document.querySelectorAll(arguments[0])].filter(vis).length,diffs:[...document.querySelectorAll(arguments[1])].filter(n=>vis(n)&&!n.parentElement?.closest(arguments[1])).length,diffContent:[...document.querySelectorAll(arguments[1])].filter(n=>vis(n)&&!n.parentElement?.closest(arguments[1])).some(n=>n.innerText.includes('base')&&n.innerText.includes('changed')),selected:[...document.querySelectorAll('[data-row][aria-selected=true]')].filter(vis).map(n=>n.dataset.row),repoName:document.body.innerText.includes('FixtureCheckout')||document.querySelector('button[aria-label="Move to Main Window"]')!==null,draft:document.querySelector(arguments[2])?.value,docks:[...document.querySelectorAll('button[aria-label="Move to Main Window"]')].filter(vis).length,active:[...document.querySelectorAll('[data-work-tab][aria-selected=true]')].filter(vis).map(n=>n.dataset.workTab)};`,[row,diffSelector,title]);
+ const surface=()=>dom(`return (${readRepoHandoffSurface.toString()})(document,...arguments);`,[row,diffSelector,title,file]);
+ const waitRepoSurface=async(withDock,stage)=>{let last=null;try{await until(async()=>{last=await surface();return exactRepoSurface(last,repo,withDock)&& (withDock||await visible(selector)===1);},stage,35000);}finally{if(last)writeFileSync(path.join(out,`native-repo-${withDock?'detached':'returned'}-surface.json`),JSON.stringify({stage,exact:exactRepoSurface(last,repo,withDock),uniqueRow:last.rows===1,exactCurrentCard:exact(last.cards,[`unstaged:${file}`]),uniqueHeader:last.headers===1,exactHeaderPath:last.headerPath===true,exactHeaderSide:last.headerSide===true,uniquePane:last.diffs===1,exactRenderedDiff:last.diffContent===true,exactDraft:last.draft===draft,repoName:last.repoName===true,expectedDock:last.docks===(withDock?1:0),expectedTab:withDock?last.active.length===0:exact(last.active,[tabId(repo)])},null,2),{flag:'wx'});}};
  const beforeHandles=await api('GET','/window/handles');assert.equal(beforeHandles.length,1);const main=await api('GET','/window');assert.equal(main,beforeHandles[0]);const mainWindow=await ownedForeground();
  const selector='[data-work-tab='+JSON.stringify(tabId(repo))+']';assert.equal(await visible(selector),1);const tab=await api('POST','/element',{using:'css selector',value:selector});const element=tab?.['element-6066-11e4-a52e-4f735466cecf'];assert.ok(element);
  await api('POST','/actions',{actions:[{type:'pointer',id:'native-app-handoff',parameters:{pointerType:'mouse'},actions:[{type:'pointerMove',duration:100,origin:{'element-6066-11e4-a52e-4f735466cecf':element},x:0,y:0},{type:'pointerDown',button:2},{type:'pointerUp',button:2}]}]});await api('DELETE','/actions');
  await click('xpath','//*[@role="menuitem" and normalize-space(.)="Open in New Window"]');
  const detached=await until(async()=>uniqueNewHandle(beforeHandles,await api('GET','/window/handles')),'exact second native WebDriver window handle',35000);
  await api('POST','/window',{handle:detached});const detachedWindow=await waitHandoffForeground({handle:detached,pid,mainWindow,detached:true,title:REPO_HANDOFF_TITLE},'detached');
- await openDraft();await until(async()=>exactRepoSurface(await surface(),repo,true),'detached actual repo selected diff and unsent draft',35000);await shot('native-app-detached-repo');
+ await openDraft();await waitRepoSurface(true,'detached actual repo selected diff and unsent draft');await shot('native-app-detached-repo');
  if(scenario==='app-window-handoff'){assert.equal(await ownedForeground(),detachedWindow);xd('key','--clearmodifiers','alt+F4');}
  else throw Error('unexpected native Repo Close scenario');
  await until(async()=>exact(await api('GET','/window/handles'),beforeHandles)&&exact(visibleWindows(pid),[mainWindow]),'detached native handle and XID close');await api('POST','/window',{handle:main});assert.equal(await waitHandoffForeground({handle:main,pid,mainWindow,detached:false},'restored'),mainWindow);
- await openDraft();await until(async()=>exactRepoSurface(await surface(),repo,false)&&await visible(selector)===1,'one exact restored main repo tab, diff and draft');guard();await shot('native-app-docked-repo');
+ await openDraft();await waitRepoSurface(false,'one exact restored main repo tab, diff and draft');guard();await shot('native-app-docked-repo');
  record('GE-APP-006','actual detached Repo native Close restores main checkout diff and unsubmitted commit draft',{partial:true,actualTwoWindows:true,mainWindow,detachedWindow,nativeCloseReturnsToMain:true,notMrSession:true,gitUnchanged:true});
 }
 if(process.argv[1]&&fileURLToPath(import.meta.url)===path.resolve(process.argv[1])){
