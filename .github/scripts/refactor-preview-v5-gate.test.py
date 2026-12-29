@@ -127,5 +127,15 @@ class Checks(unittest.TestCase):
    with self.assertRaises(ValueError):m.verify_layout_raw(b"forged",p,arch)
   w=(m.ROOT/m.WORKFLOW).read_text()
   self.assertEqual(w.count("            target:"),2)
-  self.assertEqual(w.count("fetch-depth: 5"),2)
+  self.assertEqual(w.count("fetch-depth: 6"),2)
+ def test_old_exact_distinct_delivery_and_quarantine_steps(self):
+  names=["Set up job","Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1","Exact immutable source and scope","Run pnpm/action-setup@v6.1.1","Run actions/setup-node@v7.1.0","Exact native Rust toolchain","Actual compiled V5 identity and older/stable profile exclusion","Linux native musl prerequisites and exact Rust target","Pin x86_64 AppImage tools (ARM64 uses native Debian package)","Local source guards","Prepare isolated candidate config","Plan and apply exact candidate resource mapping before staging","Build locked standalone Worker exactly once (never execute)","Install frontend dependencies","Build isolated thin candidate installer exactly once","Guard x86_64 Linux AppImage startup","Native package inspection / exact held resource bytes",m.OLD_UPLOAD,"Preserve completed Worker and candidate bytes for independent failure inspection only",m.OLD_UPLOAD,"Post Run actions/setup-node@v7.1.0","Post Run pnpm/action-setup@v6.1.1","Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1","Complete job"]
+  steps=[{"name":n,"status":"completed","number":i+1,"conclusion":"success" if i<12 or i>=21 else "failure" if i==12 else "skipped"} for i,n in enumerate(names)]
+  m.verify_old_native_steps(steps,"x86_64")
+  arm=copy.deepcopy(steps);arm[8]["conclusion"]="skipped";m.verify_old_native_steps(arm,"aarch64")
+  for i,change in ((17,{"conclusion":"success"}),(19,{"conclusion":"success"}),(19,{"number":18}),(14,{"conclusion":"success"}),(18,{"name":m.OLD_UPLOAD}),(12,{"conclusion":"success"}),(17,{"status":"in_progress"})):
+   bad=copy.deepcopy(steps);bad[i].update(change)
+   with self.assertRaises(ValueError):m.verify_old_native_steps(bad,"x86_64")
+  with self.assertRaises(ValueError):m.verify_old_native_steps(steps+[steps[-1]],"x86_64")
+  with self.assertRaises(ValueError):m.verify_old_native_steps(steps[:-1],"x86_64")
 if __name__=="__main__":unittest.main()

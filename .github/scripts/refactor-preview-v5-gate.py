@@ -195,14 +195,55 @@ def verify_linux_failed_no_package(request,receipt,download=archive):
   need(z.namelist()==["refactor-preview-v5-composite-source.json"] and json.loads(z.read(z.namelist()[0]))==receipt,"earlier corrected source gate receipt differs")
  return {"run":FAILED_LINUX_RUN,"source":FAILED_LINUX_SOURCE,"tree":FAILED_LINUX_TREE,"jobs":sorted(FAILED_LINUX_JOBS),"sourceGateArtifact":FAILED_LINUX_SCOPE["artifact"],"sourceGateSha256":FAILED_LINUX_SCOPE["sha256"],"workerStageFailedAfterCargo":True,"workerArtifactsReusable":False,"applicationPackageBuilds":0,"linuxPackageOutputs":0,"otherPlatformsRetained":True}
 
+SCOPE_FAILED="23be4dc33e5d686c7bc1ebe50c49f75583d03f17"
+SCOPE_FAILED_TREE="f9dd827eb486b76ca084cdd4d646dc4e1a2c3e13"
+SCOPE_FAILED_RUN=52484599401
+OLD_UPLOAD="Run actions/upload-artifact@v7"
+def verify_old_native_steps(steps,arch):
+ expected=[
+  ("Set up job","success"),("Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1","success"),
+  ("Exact immutable source and scope","success"),("Run pnpm/action-setup@v6.1.1","success"),
+  ("Run actions/setup-node@v7.1.0","success"),("Exact native Rust toolchain","success"),
+  ("Actual compiled V5 identity and older/stable profile exclusion","success"),
+  ("Linux native musl prerequisites and exact Rust target","success"),
+  ("Pin x86_64 AppImage tools (ARM64 uses native Debian package)","success" if arch=="x86_64" else "skipped"),
+  ("Local source guards","success"),("Prepare isolated candidate config","success"),
+  ("Plan and apply exact candidate resource mapping before staging","success"),
+  ("Build locked standalone Worker exactly once (never execute)","failure"),("Install frontend dependencies","skipped"),
+  ("Build isolated thin candidate installer exactly once","skipped"),("Guard x86_64 Linux AppImage startup","skipped"),
+  ("Native package inspection / exact held resource bytes","skipped"),(OLD_UPLOAD,"skipped"),
+  ("Preserve completed Worker and candidate bytes for independent failure inspection only","skipped"),(OLD_UPLOAD,"skipped"),
+  ("Post Run actions/setup-node@v7.1.0","skipped"),("Post Run pnpm/action-setup@v6.1.1","success"),
+  ("Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1","success"),("Complete job","success")]
+ need(arch in ("x86_64","aarch64") and [(x.get("name"),x.get("conclusion")) for x in steps]==expected and all(x.get("status")=="completed" for x in steps) and len({x.get("number") for x in steps})==len(steps) and all(type(x.get("number")) is int for x in steps),"last Linux exact ordered steps differ")
+ # Exact two separate normal-delivery and quarantine-upload steps, both skipped.
+ # No generic duplicate-name exception: entire actual ordered roster fixed.
+def verify_scope_failed(request):
+ verify_commit(request,SCOPE_FAILED,SCOPE_FAILED_TREE,NEW_PARENT)
+ r=request(f"/actions/runs/{SCOPE_FAILED_RUN}")
+ need(r.get("id")==SCOPE_FAILED_RUN and r.get("repository",{}).get("id")==r.get("head_repository",{}).get("id")==1460836179 and r.get("head_sha")==SCOPE_FAILED and r.get("head_branch")==REF.removeprefix("refs/heads/") and r.get("event")=="workflow_dispatch" and r.get("path")==WORKFLOW and r.get("run_attempt")==1 and r.get("status")=="completed" and r.get("conclusion")=="failure","failed scope run not exact terminal")
+ jobs=request(f"/actions/runs/{SCOPE_FAILED_RUN}/jobs?filter=all&per_page=100")
+ need(jobs.get("total_count")==2 and {j.get("id") for j in jobs.get("jobs",[])}=={162367315758,162367485312},"unexpected prior scope-only job roster")
+ expected=(("Set up job","success"),("Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1","success"),("Run python3 -B .github/scripts/refactor-preview-v5-gate.test.py","success"),("Exact source CI actual successful jobs and product parent","failure"),("Run actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9","skipped"),("Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1","success"),("Complete job","success"))
+ for j in jobs["jobs"]:
+  need(j.get("run_id")==SCOPE_FAILED_RUN and j.get("head_sha")==SCOPE_FAILED and j.get("status")=="completed","foreign prior scope-only job")
+  if j["id"]==162367315758:
+   steps=j.get("steps",[]);need(j.get("name")=="source-gate" and j.get("conclusion")=="failure" and tuple((x.get("name"),x.get("conclusion")) for x in steps)==expected and all(x.get("status")=="completed" for x in steps),"prior source gate did not fail before artifact")
+  else:
+   need(j.get("name")=="Partial Linux-only recovery unsigned isolated Worker Preview V5 (${{ matrix.target }})" and j.get("conclusion")=="skipped" and not j.get("steps"),"prior native candidate not entirely skipped")
+ a=request(f"/actions/runs/{SCOPE_FAILED_RUN}/artifacts?per_page=100")
+ need(a.get("total_count")==0 and a.get("artifacts")==[],"prior scope failure produced artifact")
+ return {"run":SCOPE_FAILED_RUN,"source":SCOPE_FAILED,"tree":SCOPE_FAILED_TREE,"workerBuilds":0,"applicationPackageBuilds":0,"artifacts":0,"nativeMatrixSkipped":True}
+
 def verify_last_attempt(request,receipt,download=archive):
  verify_commit(request,NEW_PARENT,NEW_PARENT_TREE,FAILED_LINUX_SOURCE)
  run=request("/actions/runs/52478305098")
  need(run.get("id")==52478305098 and run.get("repository",{}).get("id")==run.get("head_repository",{}).get("id")==1460836179 and run.get("event")=="workflow_dispatch" and run.get("head_branch")==OLD_LINUX_REF.removeprefix("refs/heads/") and run.get("head_sha")==NEW_PARENT and run.get("path")==WORKFLOW and run.get("run_attempt")==1 and run.get("status")=="completed" and run.get("conclusion")=="failure","last exact Linux attempt not terminal")
  verify_job(request("/actions/jobs/162346353503"),52478305098,NEW_PARENT,"source-gate",162346353503)
  for jid,target in ((162346578016,"x86_64-unknown-linux-gnu"),(162346578148,"aarch64-unknown-linux-gnu")):
-  j=request(f"/actions/jobs/{jid}");steps=j.get("steps",[]);by={x.get("name"):x for x in steps}
-  need(j.get("id")==jid and j.get("name")=="Partial Linux-only recovery unsigned isolated Worker Preview V5 ("+target+")" and j.get("run_id")==52478305098 and j.get("head_sha")==NEW_PARENT and j.get("status")=="completed" and j.get("conclusion")=="failure" and len(by)==len(steps) and by.get("Build locked standalone Worker exactly once (never execute)",{}).get("conclusion")=="failure" and all(by.get(n,{}).get("status")=="completed" and by.get(n,{}).get("conclusion")=="skipped" for n in ("Build isolated thin candidate installer exactly once","Native package inspection / exact held resource bytes")),"last Linux may have packaged")
+  j=request(f"/actions/jobs/{jid}");steps=j.get("steps",[])
+  need(j.get("id")==jid and j.get("name")=="Partial Linux-only recovery unsigned isolated Worker Preview V5 ("+target+")" and j.get("run_id")==52478305098 and j.get("head_sha")==NEW_PARENT and j.get("status")=="completed" and j.get("conclusion")=="failure","last Linux job identity differs")
+  verify_old_native_steps(steps,target.removesuffix("-unknown-linux-gnu"))
  artifacts=request("/actions/runs/52478305098/artifacts?per_page=100")
  need(artifacts.get("total_count")==1 and [x.get("id") for x in artifacts.get("artifacts",[])]==[LAST_SCOPE["artifact"]],"last attempt retained unexpected output")
  verify_artifact(request,LAST_SCOPE)
@@ -247,8 +288,8 @@ def verify_local(env):
  need(env.get("GITHUB_ACTIONS")=="true" and env.get("RUNNER_ENVIRONMENT")=="github-hosted" and env.get("GITHUB_REPOSITORY")==REPO and env.get("GITHUB_REPOSITORY_ID")=="1460836179" and env.get("GITHUB_EVENT_NAME")=="workflow_dispatch" and env.get("GITHUB_REF")==REF and env.get("GITHUB_WORKFLOW_REF")==REPO+"/"+WORKFLOW+"@"+REF and env.get("GITHUB_RUN_ATTEMPT")=="1","wrong isolated hosted workflow")
  head,tree=git("rev-parse","HEAD"),git("rev-parse","HEAD^{tree}")
  need(re.fullmatch("[0-9a-f]{40}",head) and re.fullmatch("[0-9a-f]{40}",tree) and head==env.get("GITHUB_SHA")==env.get("GITHUB_WORKFLOW_SHA")==env.get("GE_EXPECTED_SOURCE_SHA") and tree==env.get("GE_EXPECTED_SOURCE_TREE"),"wrong exact package candidate source/tree")
- need(git("show","-s","--format=%P","HEAD")==NEW_PARENT and git("rev-parse",NEW_PARENT+"^{tree}")==NEW_PARENT_TREE and git("show","-s","--format=%P",NEW_PARENT)==FAILED_LINUX_SOURCE and git("rev-parse",FAILED_LINUX_SOURCE+"^{tree}")==FAILED_LINUX_TREE and git("show","-s","--format=%P",FAILED_LINUX_SOURCE)==PREVIOUS and git("rev-parse",PREVIOUS+"^{tree}")==PREVIOUS_TREE and git("show","-s","--format=%P",PREVIOUS)==PRODUCT and git("rev-parse",PRODUCT+"^{tree}")==PRODUCT_TREE,"wrong exact tested product parent")
- need(set(git("diff","--name-only","--no-renames",NEW_PARENT,head).splitlines())==LAYOUT_FILES and set(git("diff","--name-only","--no-renames",PRODUCT,head).splitlines())==FILES and not git("status","--porcelain","--untracked-files=all"),"unreviewed package-only change or dirty source")
+ need(git("show","-s","--format=%P","HEAD")==SCOPE_FAILED and git("rev-parse",SCOPE_FAILED+"^{tree}")==SCOPE_FAILED_TREE and git("show","-s","--format=%P",SCOPE_FAILED)==NEW_PARENT and git("rev-parse",NEW_PARENT+"^{tree}")==NEW_PARENT_TREE and git("show","-s","--format=%P",NEW_PARENT)==FAILED_LINUX_SOURCE and git("rev-parse",FAILED_LINUX_SOURCE+"^{tree}")==FAILED_LINUX_TREE and git("show","-s","--format=%P",FAILED_LINUX_SOURCE)==PREVIOUS and git("rev-parse",PREVIOUS+"^{tree}")==PREVIOUS_TREE and git("show","-s","--format=%P",PREVIOUS)==PRODUCT and git("rev-parse",PRODUCT+"^{tree}")==PRODUCT_TREE,"wrong exact tested product parent")
+ need(set(git("diff","--name-only","--no-renames",SCOPE_FAILED,head).splitlines())=={WORKFLOW,".github/scripts/refactor-preview-v5-gate.py",".github/scripts/refactor-preview-v5-gate.test.py"} and set(git("diff","--name-only","--no-renames",NEW_PARENT,head).splitlines())==LAYOUT_FILES and set(git("diff","--name-only","--no-renames",PRODUCT,head).splitlines())==FILES and not git("status","--porcelain","--untracked-files=all"),"unreviewed package-only change or dirty source")
  git("diff","--check",PRODUCT,head)
  event=json.loads(pathlib.Path(env["GITHUB_EVENT_PATH"]).read_text())
  need(event.get("repository",{}).get("id")==1460836179 and event.get("repository",{}).get("owner",{}).get("id")==1191872 and event.get("inputs")=={"expected_source":head,"expected_tree":tree,"candidate_only":"true"},"wrong exact candidate-only event")
@@ -277,6 +318,7 @@ def main():
   receipt["priorLinuxAttempt"]=verify_linux_failed_no_package(api,receipt)
   receipt["lastLinuxAttempt"]=verify_last_attempt(api,receipt)
   receipt["linkerQualification"]=verify_layout(api)
+  receipt["priorScopeOnlyFailure"]=verify_scope_failed(api)
   with pathlib.Path(os.environ["GITHUB_OUTPUT"]).open("a",encoding="utf-8",newline="\n") as f:f.write("source_gate="+PARTIAL_TOKEN+"\n")
   print(json.dumps(receipt,sort_keys=True))
  else:
