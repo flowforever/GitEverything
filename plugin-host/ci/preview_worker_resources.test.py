@@ -7,6 +7,7 @@ from pathlib import Path
 import shutil
 import tempfile
 import unittest
+from unittest.mock import patch
 import preview_worker_resources as m
 import preview_worker_native_handle as native
 s = m.stage
@@ -47,6 +48,30 @@ def fixture(root,platform="linux",arch="x86_64"):
     return args,resources,payload
 
 class Candidate(unittest.TestCase):
+    def setUp(self):
+        # These synthetic cross-target byte-layout fixtures contain headers,
+        # not executable static musl images or authentic compiler receipts.
+        # Scope only their local test environment, never the package process.
+        self.synthetic_env=patch.dict(os.environ)
+        self.synthetic_env.start()
+        self.addCleanup(self.synthetic_env.stop)
+        os.environ.pop("GE_PREVIEW_WORKER_CANDIDATE",None)
+
+    @unittest.skipIf(os.name=="nt","POSIX Linux fixture")
+    def test_candidate_rejects_synthetic_gnu_and_fake_musl_proofs(self):
+        for arch in ("x86_64","aarch64"):
+            with self.subTest(arch=arch),tempfile.TemporaryDirectory() as d:
+                args,_,_=fixture(Path(d).resolve(),"linux",arch)
+                with patch.dict(os.environ,{"GE_PREVIEW_WORKER_CANDIDATE":"1"}):
+                    with self.assertRaisesRegex(ValueError,"strict musl Worker required"):
+                        m.inspect_candidate(*args)
+                    proof=args[0]/"unsigned-stage-evidence.json"
+                    forged=s.exact_json(proof);forged["nativeTarget"]=arch+"-unknown-linux-musl"
+                    proof.write_bytes(s.canonical(forged))
+                    with self.assertRaisesRegex(ValueError,"wrong static Worker provenance"):
+                        m.inspect_candidate(*args)
+                    self.assertEqual(os.environ["GE_PREVIEW_WORKER_CANDIDATE"],"1")
+                self.assertNotIn("GE_PREVIEW_WORKER_CANDIDATE",os.environ)
     def test_exact_all_six_layout_bytes_nonadmitting(self):
         for platform,arch in s.TARGETS:
             if os.name=="nt" and platform!="windows": continue

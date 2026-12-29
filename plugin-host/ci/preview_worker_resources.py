@@ -290,6 +290,10 @@ def main():
     ev=build.get("packageEvidence",{})
     require(ev.get("binary")==stage.BIN+(".exe" if platform=="windows" else "")
             and (ev.get("stableExecutableAbsent") is True or (platform=="macos" and ev.get("identifier")==stage.ID and ev.get("architectures")==["arm64" if arch=="aarch64" else arch] and ev.get("finderService") is False)),"missing prior native package inspector")
+    if platform=="windows":
+        require(arch=="x86_64" and installer.suffix==".exe" and ev.get("installMode")=="currentUser" and ev.get("actualInstallNotTested") is True and ev.get("installerExecuted") is False and ev.get("workerLaunch") is False and ev.get("actualAppLaunch") is False and ev.get("physicalCoexistenceVerified") is False,"wrong nonexecuting exact NSIS inspection scope")
+        app=held(extracted/(stage.BIN+".exe"),INSTALLER_MAX)
+        require(stage.header_ok("windows","x86_64",app["header"]) and ev.get("appBinarySha256")==app["sha256"] and ev.get("appBinaryBytes")==app["bytes"],"exact extracted Windows app differs")
     result=inspect_candidate(stage_dir(temp,platform,arch),identity,extracted,platform,arch,[arch],installer,
                              build["installer"]["sha256"],build["installer"]["bytes"],stage.file_sha(build_path))
     stage_proof=verify_stage(stage_dir(temp,platform,arch),identity,platform,arch)["proof"]
