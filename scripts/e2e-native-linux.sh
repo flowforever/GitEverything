@@ -48,12 +48,31 @@ cleanup() {
 trap cleanup EXIT
 # Unique identifier and loopback-only updater; build a local test binary,
 # never use production signing credentials or a real configured account.
+if test "${1:-}" = "--retained-native-slot"; then
+  test "$#" = 2
+  test "$GITHUB_EVENT_NAME" = workflow_dispatch
+  test "$GITHUB_REF" = refs/heads/test/e2e-current-linux-discard-retained
+  test "${GE_RETAINED_PROFILE:-}" = refactor-baseline
+  test "$2" = "$RUNNER_TEMP/ge-native-retained-consumer"
+  python3 -B scripts/e2e-native-linux-retained.py check-stage "$2" "$RUNNER_TEMP/ge-native-retained.zip" "$GE_ARTIFACT_DIGEST"
+  for member in gitdesktop tauri-driver test-config.json manifest.json; do
+    test -f "$2/$member" && test ! -L "$2/$member"
+  done
+  cp "$2/gitdesktop" "$GE_NATIVE_DIR/gitdesktop"
+  cp "$2/tauri-driver" "$GE_NATIVE_DIR/tauri-driver"
+  chmod 500 "$GE_NATIVE_DIR/gitdesktop" "$GE_NATIVE_DIR/tauri-driver"
+  python3 -B scripts/e2e-native-linux-retained.py check-launch "$GE_NATIVE_DIR" "$RUNNER_TEMP/ge-native-retained.zip" "$GE_ARTIFACT_DIGEST"
+  export GE_NATIVE_DRIVER="$GE_NATIVE_DIR/tauri-driver"
+else
+  test "$#" = 0
 cat > "$GE_NATIVE_DIR/test-config.json" <<'JSON'
 {"productName":"GitEverything E2E","identifier":"io.github.flowforever.giteverything.e2e","bundle":{"active":false},"plugins":{"updater":{"endpoints":["https://127.0.0.1:18443/latest.json"]}}}
 JSON
 VITE_GITDESKTOP_FORK_STABLE=1 pnpm tauri build --no-bundle --config "$GE_NATIVE_DIR/test-config.json"
 test -x src-tauri/target/release/gitdesktop
 cp src-tauri/target/release/gitdesktop "$GE_NATIVE_DIR/gitdesktop"
+  export GE_NATIVE_DRIVER=tauri-driver
+fi
 export GE_NATIVE_REPO="$GE_NATIVE_DIR/home/FixtureCheckout"
 export GE_NATIVE_BIN="$GE_NATIVE_DIR/gitdesktop"
 export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_ALLOW_PROTOCOL=file
@@ -93,7 +112,7 @@ xvfb-run -a dbus-run-session -- bash -c '
     sleep .1
   done
   xprop -root _NET_SUPPORTING_WM_CHECK | grep -q "window id"
-  tauri-driver --port 4444 --native-port 4445 --native-driver /usr/bin/WebKitWebDriver     >"$GE_E2E_OUTPUT_DIR/driver.log" 2>&1 &
+  "$GE_NATIVE_DRIVER" --port 4444 --native-port 4445 --native-driver /usr/bin/WebKitWebDriver     >"$GE_E2E_OUTPUT_DIR/driver.log" 2>&1 &
   driver=$!
   trap "kill $driver $wm 2>/dev/null || true; wait $driver $wm 2>/dev/null || true" EXIT
   node scripts/e2e-native-linux.mjs
