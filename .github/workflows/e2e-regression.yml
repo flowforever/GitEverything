@@ -1,4 +1,4 @@
-# Dedicated branch-only actual signed delivery/performance supplemental tests.
+# Dedicated failure-only Linux signed single-sample qualification.
 # Never merge into master; no product rebuild or full-case admission.
 name: NON-ADMISSION signed production package pilot
 run-name: NON-ADMISSION signed published delivery and performance (${{ inputs.profile }})
@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       profile:
-        description: daily = signed published pair capability only
+        description: daily = one existing signed Linux package sample only
         type: choice
         required: true
         default: daily
@@ -43,13 +43,12 @@ jobs:
     needs: [signed-pilot-scope]
     strategy:
       fail-fast: false
-      max-parallel: 2
+      max-parallel: 1
       matrix:
         include:
           - {platform: linux, runner: ubuntu-24.04, cryptography: '50.0.0'}
-          - {platform: macos, runner: macos-26-intel, cryptography: '48.0.1'}
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 100
+    timeout-minutes: 30
     permissions:
       contents: read
       actions: read
@@ -81,20 +80,17 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python -B scripts/e2e-packaged-pilot-artifacts.py download-prior ${{ matrix.platform }}
-      - name: Offline actual published-byte cryptographic negatives only
-        if: steps.prior.outcome == 'success'
-        run: python -B scripts/e2e-historical-delivery-negative.py --directory ${{ matrix.platform }} "$GE_PACKAGED_DIR" > "$GE_E2E_OUTPUT_DIR/delivery-signature-negative.json"
       - id: runtime
         name: Prepare reviewed Linux runtime dependencies only (not application)
         if: ${{ always() && matrix.platform == 'linux' && steps.prior.outcome == 'success' }}
         run: |
           docker build --build-arg GE_AX_DEPS=1 -t ge-e2e-published-perf -f test/e2e/packaged/Dockerfile test/e2e/packaged
           docker image inspect ge-e2e-published-perf --format '{{.Id}}' > "$GE_E2E_OUTPUT_DIR/perf-container-image.txt"
-      - name: Actual signed portable Linux 20 balanced A/B process-cold samples per version
+      - name: Actual signed portable Linux failed sample qualification only
         if: ${{ always() && matrix.platform == 'linux' && steps.prior.outcome == 'success' && steps.runtime.outcome == 'success' }}
         run: |
-          docker run --rm --network none \
-            -e GE_PACKAGED_CONTAINER=offline-fixture -e GE_UI_CASE=historical-performance-pair -e GITHUB_SHA -e GITHUB_RUN_ID -e GITHUB_RUN_ATTEMPT \
+          docker run --rm --init --network none \
+            -e GE_PACKAGED_CONTAINER=offline-fixture -e GE_UI_CASE=historical-performance-single -e GITHUB_SHA -e GITHUB_RUN_ID -e GITHUB_RUN_ATTEMPT \
             -v "$GE_PACKAGED_DIR:/packages:ro" -v "$GE_E2E_OUTPUT_DIR:/evidence" \
             -v "$GITHUB_WORKSPACE/scripts/e2e-historical-performance-pair.py:/perf-pair.py:ro" \
             -v "$GITHUB_WORKSPACE/scripts/e2e-packaged-ui-driver.py:/ui-driver.py:ro" \

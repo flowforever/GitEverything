@@ -96,11 +96,12 @@ def exact_runtime_root():
         try:d.mkdir(mode=0o700);return d
         except FileExistsError:continue
     raise ValueError("cannot allocate exact isolated release root")
-def payloads(root,runtime_roots):
+def payloads(root,runtime_roots,versions=VERSIONS):
+    need(versions==VERSIONS or versions==(VERSIONS[0],),"wrong exact immutable sample version roster")
     source=P("/packages")
     proof=json.loads((OUT/"updater-signature-verification.json").read_text())
     runtime={}
-    for ver in VERSIONS:
+    for ver in versions:
         body=source/ver/ASSET;size,sha=PINS[ver]
         need(body.resolve(strict=True)==body and body.is_file() and not body.is_symlink() and body.stat().st_size==size and digest(body)==sha,"wrong actual signed AppImage")
         row=next(x for x in proof["releases"] if x["version"]==ver)["assets"][0]
@@ -116,12 +117,49 @@ def safe_remove(p,parent):
     mounts=[line.split()[4].replace("\\040"," ").replace("\\011","\t").replace("\\012","\n").replace("\\134","\\") for line in P("/proc/self/mountinfo").read_text().splitlines()]
     need(not any(x==str(p) or x.startswith(prefix) for x in mounts),"refuse crossing an active synthetic mount; disposable container cleanup")
     shutil.rmtree(p)
+def process_group_stat(pid,raw,pgid):
+    # Linux proc stat comm may include parentheses. Never retain comm, path,
+    # argv, environment or any personal content in the diagnostic.
+    fields=raw.rsplit(")",1)[1].split()
+    need(len(fields)>=20 and raw.split(" (",1)[0]==str(pid) and fields[0] in "RSDZTWtXxKWPIN" and len(fields[0])==1,"invalid bounded kernel process-group stat")
+    if int(fields[2])!=pgid:return None
+    need(int(fields[3])==pgid and int(fields[19])>0 and pid>1 and int(fields[1])>=0,"unexpected exact private group/session identity")
+    return {"pid":pid,"ppid":int(fields[1]),"startTicks":int(fields[19]),"state":fields[0]}
+def group_roster(pgid):
+    need(type(pgid) is int and pgid>1,"invalid exact private process group")
+    rows=[]
+    for item in P("/proc").iterdir():
+        if not item.name.isdecimal():continue
+        try:r=process_group_stat(int(item.name),(item/"stat").read_text(),pgid)
+        except FileNotFoundError:continue # exited during read; absence separately required
+        if r is not None:rows.append(r)
+        need(len(rows)<=128,"unbounded private process-group census")
+    return sorted(rows,key=lambda r:r["pid"])
+def cleanup_live_leader(process,start):
+    # Never call the older general group cleanup: it may KILL after the direct
+    # leader exits. This route owns one exact disposable child/session only.
+    def send(sig):
+        if process.poll() is not None:return False
+        live=proc(process.pid)
+        need(start is not None and live["start"]==start and live["ppid"]==os.getpid() and live["pgid"]==live["session"]==process.pid,"refuse signaling identity-changed process; disposable container cleanup")
+        if process.poll() is not None:return False
+        os.killpg(process.pid,sig);return True
+    if not send(signal.SIGTERM):return
+    try:process.wait(timeout=5)
+    except subprocess.TimeoutExpired:pass
+    if process.poll() is None and send(signal.SIGKILL):
+        try:process.wait(timeout=5)
+        except subprocess.TimeoutExpired:pass
+def sample_mode():
+    mode=os.environ.get("GE_UI_CASE")
+    need(mode=="historical-performance-single","only exact first failed Linux sample route")
+    return (VERSIONS[0],)
 def run_sample(root,version,app,package_sha,number,baseline,ticks,page,driver,adapter,core,lifecycle):
     directory=OUT/f"perf001-{number:02d}-{version}";directory.mkdir()
     home=root/f"profile-{number:02d}-{version}";home.mkdir(mode=0o700)
     env,profile=setup_env(root,home);primary=root/"FixtureRepo"
     need(git_snapshot(primary,env)==baseline["FixtureRepo"],"primary changed before sample")
-    process=None;window=None;exe=None;launch_identity=None;sample_clean=False
+    process=None;window=None;exe=None;launch_identity=None;sample_clean=False;primary_error=None;stage="launch"
     try:
         with (directory/"actual-app.log").open("xb") as log:
             start=time.monotonic_ns();process=subprocess.Popen([str(app)],env=env,stdout=log,stderr=subprocess.STDOUT,start_new_session=True)
@@ -133,6 +171,7 @@ def run_sample(root,version,app,package_sha,number,baseline,ticks,page,driver,ad
             w,p,e=rows[0]
             need(p==process.pid and os.getpgid(p)==p,"wrong exact package process/window")
             return w,e
+        stage="native-visible"
         window,exe=wait(locate,"actual signed app window not established");visible=time.monotonic_ns()
         subprocess.run(["xdotool","windowactivate","--sync",str(window)],check=True,timeout=10)
         d=driver.ExternalUIDriver(window,process.pid,exe,directory,"perf001")
@@ -141,8 +180,10 @@ def run_sample(root,version,app,package_sha,number,baseline,ticks,page,driver,ad
         version_root=app.parent.parent.parent
         need(re.fullmatch(r"ge-packaged-ui\.[A-Za-z0-9]{6}",version_root.name) and version_root.parent==P("/tmp") and app==version_root/"release/squashfs-root/AppRun","wrong isolated native adapter extraction root")
         os.environ["GE_UI_ROOT"]=str(version_root)
+        stage="native-ready"
         ui=core.CoreAX(d,adapter,root=root,profile=profile);ui.wait_ready();ready=time.monotonic_ns()
         row=proc(process.pid);need(row["start"]==launch_identity and row["ppid"]==os.getpid() and row["pgid"]==row["session"]==process.pid,"wrong direct sample process");identity=row["start"]
+        stage="repo-search"
         ui.open_repositories();ui.expect_repositories_surface()
         def filter_repo(text):
             ui.control("Filter repositories",core.ENTRY|{"combo box"},click=True,positive=("EDITABLE","ENABLED","SENSITIVE"))
@@ -152,32 +193,56 @@ def run_sample(root,version,app,package_sha,number,baseline,ticks,page,driver,ad
         filter_repo(REPO_NAMES[-1])
         ui.control_by_id(core.repo_grid_option_id(root/REPO_NAMES[-1]),"option",ancestor=({"list box"},{"Repositories"}))
         repo_ready=time.monotonic_ns()
+        stage="repo-landing"
         filter_repo("FixtureRepo");ui.repo_card("FixtureRepo")
         def scope(checked=None):
             return core.exact_all_files_switch(ui.ax.scan(None,None),"FixtureRepo",checked)
+        stage="changed-files"
         current=ui._wait(scope,"exact All files scope in dirty fixture")
         if current.states["CHECKED"]:ui._act(lambda:scope(True),"switch exact All files off for 104 changed files",click=True)
         ui._act(lambda:scope(False),"exact changed-only scope")
         ui.control("Changes (104)",core.BUTTON,positive=("VISIBLE","SHOWING"))
         files_ready=time.monotonic_ns()
+        stage="idle-owned-tree"
         d.verify();time.sleep(5);first=owned_tree(process.pid,identity,exe);time.sleep(5);last=owned_tree(process.pid,identity,exe)
         metrics=idle_metrics(first,last,ticks,page)
         settings=json.loads((profile/"settings.json").read_text())["settings"]
         need({(x["name"],x["path"]) for x in settings["recentRepos"]}=={(n,str(root/n)) for n in REPO_NAMES} and len(settings["recentRepos"])==104,"actual stored 104-repo roster changed")
         need(git_snapshot(primary,env)==baseline["FixtureRepo"],"actual workload mutated primary")
+        stage="normal-close"
         req=lifecycle.request_normal_close(d,directory);exit=lifecycle.wait_clean_exit(process,window,exe,req)
         need(git_snapshot(primary,env)==baseline["FixtureRepo"],"normal exit mutated primary")
         need(all(lifecycle.absent(x["pid"]) for x in last["rows"]),"sampled exact app descendants still live after normal exit")
+        stage="profile-retirement"
         sample_clean=True
         return {"version":version,"sample":number,"packageSha256":package_sha,"pid":process.pid,"startTicks":identity,"window":window,"exeSha256":digest(exe),"timesNs":{"start":start,"visible":visible,"ready":ready,"repoReady":repo_ready,"filesReady":files_ready},"metrics":metrics,"idleBefore":first,"idleAfter":last,"profileRepos":104,"dirtyFiles":104,"nativeEvents":ui.events,"normalClose":exit}
+    except BaseException as ex:
+        primary_error=ex
+        raise
     finally:
-        if process is not None and process.poll() is None:
-            live=proc(process.pid);need(launch_identity is not None and live["start"]==launch_identity and live["ppid"]==os.getpid() and live["pgid"]==live["session"]==process.pid,"refuse signaling identity-changed process; disposable container cleanup")
-            lifecycle.cleanup_owned(process)
-        if process is not None:need(process.poll() is not None and lifecycle.absent(process.pid,True),"app process group not retired")
-        # A failed/uncertain sample stays isolated until disposable container
-        # teardown. Never remove its profile beneath an unproved descendant.
-        if sample_clean:safe_remove(home,root)
+        cleanup=None;record={"stage":stage,"primaryException":type(primary_error).__name__ if primary_error else None,"before":None,"after":None,"groupAbsent":False,"leaderExit":None}
+        try:
+            if process is not None:
+                record["before"]=group_roster(process.pid)
+                if process.poll() is None:cleanup_live_leader(process,launch_identity)
+                # Explicit isolated init reaps zombies; do not count a live or
+                # zombie descendant as retired. No post-leader signal fallback.
+                end=time.monotonic()+20
+                while not lifecycle.absent(process.pid,True) and time.monotonic()<end:time.sleep(.2)
+                record["after"]=group_roster(process.pid);record["groupAbsent"]=lifecycle.absent(process.pid,True);record["leaderExit"]=process.poll()
+                need(record["leaderExit"] is not None and record["groupAbsent"] and not record["after"],"app process group not retired")
+            # Failed or uncertain samples remain inside disposable --rm container.
+            if sample_clean:safe_remove(home,root)
+        except BaseException as ex:
+            cleanup=ex
+        try:
+            record["cleanupException"]=type(cleanup).__name__ if cleanup else None
+            emit(directory/"sample-process-group.json",record)
+        except BaseException as ex:
+            cleanup=BaseExceptionGroup("cleanup and diagnostic failures",[cleanup,ex]) if cleanup else ex
+        if cleanup:
+            if primary_error:raise BaseExceptionGroup("sample and cleanup both failed",[primary_error,cleanup]) from None
+            raise cleanup
 def summarize(samples):
     out={}
     for version in VERSIONS:
@@ -190,22 +255,22 @@ def summarize(samples):
         out[version]={k:{"p50":sorted(v)[math.ceil(len(v)*.5)-1],"p95":sorted(v)[math.ceil(len(v)*.95)-1],"samples":len(v)} for k,v in values.items()}
     return out
 def main():
-    need(os.environ.get("GE_PACKAGED_CONTAINER")=="offline-fixture" and os.environ.get("GE_UI_CASE")=="historical-performance-pair" and {p.name for p in P("/sys/class/net").iterdir()}=={"lo"} and os.getuid()==0 and OUT.resolve(strict=True)==OUT and OUT.is_dir(),"wrong exact isolated performance lane")
+    need(os.environ.get("GE_PACKAGED_CONTAINER")=="offline-fixture" and os.environ.get("GE_UI_CASE")=="historical-performance-single" and {p.name for p in P("/sys/class/net").iterdir()}=={"lo"} and os.getuid()==0 and OUT.resolve(strict=True)==OUT and OUT.is_dir(),"wrong exact isolated performance lane")
     need(all(row.split()[0]=="lo" and row.split()[1]!="00000000" for row in P("/proc/net/route").read_text().splitlines()[1:]) and all(row.split()[-1]=="lo" for row in P("/proc/net/ipv6_route").read_text().splitlines()),"wrong external container routes")
     need(cmd("xdotool","getdisplaygeometry")=="1440 900","wrong fixed same-runner display")
+    need(P("/proc/1/comm").read_text().strip()=="docker-init" and P("/proc/1/exe").resolve(strict=True).name=="docker-init","isolated Docker init reaper not verified")
+    versions=sample_mode()
     driver=load("perf_driver","/ui-driver.py");adapter=load("perf_ax","/diff-ax.py");core=load("perf_core","/core-ax.py");lifecycle=load("perf_lifecycle","/open-restart.py")
     root=P(tempfile.mkdtemp(prefix="ge-signed-perf-pair.",dir="/tmp")).resolve(strict=True)
     samples=[];runtime_roots=[];complete=False
     try:
         setup=root/"seed-profile";setup.mkdir();env,_=setup_env(root,setup)
-        baseline=seed(root,env);runtime=payloads(root,runtime_roots);ticks=os.sysconf("SC_CLK_TCK");page=os.sysconf("SC_PAGE_SIZE")
-        emit(OUT/"perf001-pair-start.json",{"versions":list(VERSIONS),"packageDigests":PINS,"samplesPerVersion":SAMPLES,"repoCount":104,"dirtyFiles":104,"fixtureSha256":hashlib.sha256(json.dumps(baseline,sort_keys=True).encode()).hexdigest(),"cpuTicksPerSecond":ticks,"pageBytes":page,"kernel":os.uname().release,"display":"1440x900","scope":"actual signed portable Linux release comparison; process-cold, not OS cache-cold"})
-        for i in range(SAMPLES):
-            for version in (VERSIONS if i%2==0 else tuple(reversed(VERSIONS))):
-                own=run_sample(root,version,*runtime[version],i,baseline,ticks,page,driver,adapter,core,lifecycle);samples.append(own);emit(OUT/f"perf001-sample-{i:02d}-{version}.json",own)
+        baseline=seed(root,env);runtime=payloads(root,runtime_roots,versions);ticks=os.sysconf("SC_CLK_TCK");page=os.sysconf("SC_PAGE_SIZE")
+        emit(OUT/"perf001-pair-start.json",{"versions":list(versions),"packageDigests":{v:PINS[v] for v in versions},"samplesPerVersion":1,"repoCount":104,"dirtyFiles":104,"fixtureSha256":hashlib.sha256(json.dumps(baseline,sort_keys=True).encode()).hexdigest(),"cpuTicksPerSecond":ticks,"pageBytes":page,"kernel":os.uname().release,"display":"1440x900","scope":"actual signed portable Linux release comparison; process-cold, not OS cache-cold"})
+        version=versions[0];own=run_sample(root,version,*runtime[version],0,baseline,ticks,page,driver,adapter,core,lifecycle);samples.append(own);emit(OUT/f"perf001-sample-00-{version}.json",own)
         need({n:git_snapshot(root/n,env) for n in REPO_NAMES}==baseline,"actual pair changed a synthetic repository")
         for version in VERSIONS:need(digest(P("/packages")/version/ASSET)==PINS[version][1],"source signed bytes changed")
-        emit(OUT/"perf001-native-signed-pair.json",{"schemaVersion":1,"functionalCase":"GE-PERF-001","scope":"same runner actual signed 0.15.110/0.15.111 process-cold launch and native 104-repo/104-dirty-file readiness; two settled owned descendant snapshots, RSS includes shared pages; no OS-cache cold, full child lifetime CPU, refactor candidate or defined native regression budget claim","runId":os.environ.get("GITHUB_RUN_ID"),"sourceSha":os.environ.get("GITHUB_SHA"),"samples":len(samples),"summary":summarize(samples),"gitUnchanged":True,"caseAdmitted":False,"baselineAdmission":False})
+        emit(OUT/"perf001-single-sample-qualified.json",{"schemaVersion":1,"functionalCase":"GE-PERF-001","scope":"one exact 0.15.110 signed sample diagnostic, no paired statistics or admission","runId":os.environ.get("GITHUB_RUN_ID"),"sourceSha":os.environ.get("GITHUB_SHA"),"samples":len(samples),"normalClose":own["normalClose"],"gitUnchanged":True,"caseAdmitted":False,"baselineAdmission":False})
         complete=True
     finally:
         need(root.parent==P("/tmp") and root.resolve(strict=True)==root and re.fullmatch(r"ge-signed-perf-pair\.[A-Za-z0-9_]{8}",root.name),"refuse foreign perf root cleanup")

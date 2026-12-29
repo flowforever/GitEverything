@@ -8,8 +8,8 @@ class Tests(unittest.TestCase):
     def test_exact_host_lane(self):
         env={"GITHUB_ACTIONS":"true","RUNNER_ENVIRONMENT":"github-hosted","GITHUB_REPOSITORY":d.REPO,"GITHUB_REPOSITORY_ID":str(d.REPO_ID),"GITHUB_EVENT_NAME":"workflow_dispatch","GITHUB_REF":d.REF,"GITHUB_REF_NAME":d.BRANCH,"GITHUB_REF_TYPE":"branch","GITHUB_WORKFLOW_REF":d.REPO+"/"+d.WORKFLOW+"@"+d.REF,"GITHUB_SHA":"a"*40,"GITHUB_WORKFLOW_SHA":"a"*40,"GITHUB_RUN_ID":"9","GITHUB_RUN_ATTEMPT":"1","RUNNER_OS":"Linux"}
         event={"ref":d.BRANCH,"repository":{"id":d.REPO_ID,"full_name":d.REPO},"inputs":{"profile":"daily"}}
-        g.verify_env(env,d,event);g.verify_env({**env,"GE_DELIVERY_PERF_PLATFORM":"linux"},d,event);g.verify_env({**env,"RUNNER_OS":"macOS","GE_DELIVERY_PERF_PLATFORM":"macos"},d,event)
-        for ch in ({"RUNNER_OS":"macOS"},{"RUNNER_OS":"Windows","GE_DELIVERY_PERF_PLATFORM":"windows"},{"RUNNER_OS":"macOS","GE_DELIVERY_PERF_PLATFORM":"linux"},{"GITHUB_REPOSITORY_ID":"2"},{"GITHUB_REF":d.HISTORICAL_REF},{"GE_DELIVERY_PERF_PLATFORM":"windows"}):
+        g.verify_env(env,d,event);g.verify_env({**env,"GE_DELIVERY_PERF_PLATFORM":"linux"},d,event)
+        for ch in ({"RUNNER_OS":"macOS"},{"RUNNER_OS":"macOS","GE_DELIVERY_PERF_PLATFORM":"macos"},{"RUNNER_OS":"Windows","GE_DELIVERY_PERF_PLATFORM":"windows"},{"RUNNER_OS":"macOS","GE_DELIVERY_PERF_PLATFORM":"linux"},{"GITHUB_REPOSITORY_ID":"2"},{"GITHUB_REF":d.HISTORICAL_REF},{"GE_DELIVERY_PERF_PLATFORM":"windows"}):
             with self.assertRaises(ValueError):g.verify_env({**env,**ch},d,event)
     def test_exact_path_scope(self):
         names=list(g.PINS)+[g.SELF];g.validate_paths(names)
@@ -18,7 +18,7 @@ class Tests(unittest.TestCase):
     def test_workflow_exact_scoped_route(self):
         w=(P(__file__).resolve().parent.parent/".github/workflows/e2e-regression.yml").read_text()
         g.validate_workflow(w)
-        for x in (w.replace("--network none","--network host"),w.replace("download-prior","download"),w+"\\n  schedule:\\n",w.replace("max-parallel: 2","max-parallel: 1"),w.replace("python3 -B /perf-pair.py","pnpm build")):
+        for x in (w.replace("--network none","--network host"),w.replace("download-prior","download"),w+"\\n  schedule:\\n",w.replace("max-parallel: 1","max-parallel: 2"),w.replace("--init ",""),w.replace("historical-performance-single","historical-performance-pair"),w.replace("python3 -B /perf-pair.py","pnpm build")):
             with self.assertRaises(ValueError):g.validate_workflow(x)
     def test_owned_idle_math(self):
         row={"pid":12,"start":42,"exe":"/fixture","ppid":1,"pgid":12,"session":12,"uid":[0]*4,"cpuTicks":10,"rssPages":11}
@@ -45,11 +45,67 @@ class Tests(unittest.TestCase):
             original=p.git_snapshot(repo,env);self.assertEqual(original["common"],str(repo/".git"));self.assertEqual(original["refs"],"refs/heads/main "+original["head"])
             git("update-ref","refs/tags/unexpected",original["head"]);tagged=p.git_snapshot(repo,env);self.assertNotEqual(tagged["refs"],original["refs"]);self.assertEqual(tagged["worktrees"],original["worktrees"])
             git("update-ref","-d","refs/tags/unexpected");git("worktree","add","-b","unrelated",str(root/"linked"));linked=p.git_snapshot(repo,env);self.assertNotEqual(linked["refs"],original["refs"]);self.assertNotEqual(linked["worktrees"],original["worktrees"])
+    def test_categorical_group_stat(self):
+        # comm deliberately contains close-parenthesis and secret-like text;
+        # output contains only kernel numeric identities and state.
+        def row(state="Z",pgid=42,session=42):
+            return "51 (discard me ) path /tmp/private) "+" ".join([state,"1",str(pgid),str(session),*(["0"]*15),"900","0","0"])
+        self.assertEqual(p.process_group_stat(51,row(),42),{"pid":51,"ppid":1,"startTicks":900,"state":"Z"});self.assertIsNone(p.process_group_stat(51,row(pgid=41),42))
+        for bad in (row(session=43),row(state="?"),row().replace("900","0"),row().replace("51 (","52 (")):
+            with self.assertRaises(ValueError):p.process_group_stat(51,bad,42)
+    def test_single_mode(self):
+        import unittest.mock,os
+        with unittest.mock.patch.dict(os.environ,{"GE_UI_CASE":"historical-performance-single"}):self.assertEqual(p.sample_mode(),("0.15.110",))
+        with unittest.mock.patch.dict(os.environ,{"GE_UI_CASE":"historical-performance-pair"}):
+            with self.assertRaises(ValueError):p.sample_mode()
+    def test_exact_cleanup_never_kills_after_retired_leader(self):
+        import os,signal,subprocess,unittest.mock as mock
+        proc=mock.Mock(pid=42);proc.poll.return_value=None
+        proc.wait.side_effect=lambda *a,**k:setattr(proc.poll,"return_value",0)
+        exact={"start":77,"ppid":os.getpid(),"pgid":42,"session":42}
+        with mock.patch.object(p,"proc",return_value=exact),mock.patch.object(p.os,"killpg") as sig:
+            p.cleanup_live_leader(proc,77);sig.assert_called_once_with(42,signal.SIGTERM)
+        # Leader is gone but group still has a synthetic zombie: the helper
+        # performs no KILL and strict group absence is still checked by caller.
+        with mock.patch.object(p.os,"killpg") as sig:
+            p.cleanup_live_leader(proc,77);sig.assert_not_called()
+        proc.poll.return_value=None;proc.wait.side_effect=subprocess.TimeoutExpired('fixture',5)
+        with mock.patch.object(p,"proc",side_effect=[exact,{**exact,"start":78}]),mock.patch.object(p.os,"killpg") as sig:
+            with self.assertRaises(ValueError):p.cleanup_live_leader(proc,77)
+            sig.assert_called_once_with(42,signal.SIGTERM)
+    def test_sample_success_and_dual_failure_preserve_primary_repo(self):
+        # Execute the Python orchestration with inert stand-ins, not app/UI proof.
+        import contextlib,json,os,tempfile,unittest.mock as mock
+        with tempfile.TemporaryDirectory(prefix="perf-unit-") as tmp:
+            root=P(tmp);out=root/"evidence";out.mkdir();repo=root/"FixtureRepo";repo.mkdir();base={"FixtureRepo":{"git":"snapshot"}}
+            app=P("/tmp/ge-packaged-ui.Abc123/release/squashfs-root/AppRun")
+            def setup(root,home):
+                profile=home/"profile";profile.mkdir();(profile/"settings.json").write_text(json.dumps({"settings":{"recentRepos":[{"name":n,"path":str(root/n)} for n in p.REPO_NAMES]}}));return {},profile
+            def snapshot(gitroot,env):self.assertEqual(gitroot,repo);return base["FixtureRepo"]
+            def make_process():
+                proc=mock.Mock(pid=42);proc.poll.return_value=None;return proc
+            def common(stack,proc,fail=False):
+                life=mock.Mock();life.absent.return_value=True;life.request_normal_close.return_value={};life.wait_clean_exit.side_effect=lambda *a:(setattr(proc.poll,"return_value",0) or {"exit":0});life.cleanup_owned.side_effect=lambda *a:setattr(proc.poll,"return_value",0)
+                drv=mock.Mock();driver=mock.Mock(ExternalUIDriver=mock.Mock(return_value=drv));core=mock.Mock();core.ENTRY=set();core.BUTTON=set();ui=core.CoreAX.return_value;ui._wait.return_value=types.SimpleNamespace(states={"CHECKED":False});ui.events=[]
+                if fail:driver.ExternalUIDriver.side_effect=ValueError("first exact synthetic error")
+                attrs={"OUT":out,"setup_env":setup,"git_snapshot":snapshot,"proc":lambda pid:{"start":77,"ppid":os.getpid(),"pgid":42,"session":42},"wait":lambda *a:(9,app),"owned_tree":lambda *a:{"rows":[],"timeNs":1},"idle_metrics":lambda *a:{},"digest":lambda *a:"fixture", "group_roster":mock.Mock(side_effect=RuntimeError("second exact synthetic cleanup error")) if fail else lambda *a:[]}
+                for k,v in attrs.items():stack.enter_context(mock.patch.object(p,k,v))
+                stack.enter_context(mock.patch.object(p.subprocess,"Popen",return_value=proc));stack.enter_context(mock.patch.object(p.subprocess,"run",return_value=mock.Mock(returncode=0)));stack.enter_context(mock.patch.object(p.time,"sleep",return_value=None));stack.enter_context(mock.patch.dict(os.environ,{},clear=False))
+                return life,driver,core
+            with contextlib.ExitStack() as st:
+                proc=make_process();life,driver,core=common(st,proc)
+                v=p.run_sample(root,p.VERSIONS[0],app,"pinned",0,base,100,4096,driver,mock.Mock(),core,life);self.assertEqual(v['normalClose']['exit'],0)
+                receipt=json.loads((out/"perf001-00-0.15.110/sample-process-group.json").read_text());self.assertIsNone(receipt['primaryException']);self.assertTrue(receipt['groupAbsent'])
+            with contextlib.ExitStack() as st:
+                proc=make_process();life,driver,core=common(st,proc,True)
+                with self.assertRaises(BaseExceptionGroup) as ex:p.run_sample(root,p.VERSIONS[0],app,"pinned",1,base,100,4096,driver,mock.Mock(),core,life)
+                self.assertEqual([str(x) for x in ex.exception.exceptions],["first exact synthetic error","second exact synthetic cleanup error"])
+                receipt=json.loads((out/"perf001-01-0.15.110/sample-process-group.json").read_text());self.assertEqual(receipt['primaryException'],'ValueError');self.assertEqual(receipt['cleanupException'],'RuntimeError');self.assertTrue((root/"profile-01-0.15.110").is_dir())
     def test_version_runtime_guard(self):
         q=P(p.__file__).read_text()
         self.assertIn('version_root=app.parent.parent.parent',q)
         self.assertIn('os.environ["GE_UI_ROOT"]=str(version_root)',q)
-        self.assertIn('runtime=payloads(root,runtime_roots)',q)
+        self.assertIn('runtime=payloads(root,runtime_roots,versions)',q)
         self.assertIn('runtime_roots.append(version_root)',q)
         self.assertIn('lifecycle.absent(x["pid"])',q)
         self.assertIn("if sample_clean:safe_remove(home,root)",q)
