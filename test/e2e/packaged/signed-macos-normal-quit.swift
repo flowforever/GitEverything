@@ -9,8 +9,29 @@ import Foundation
 import Security
 #endif
 
+func ownerDiagnosticReady() -> Bool {
+    let e=ProcessInfo.processInfo.environment
+    return e["GITHUB_REF"]=="refs/heads/test/e2e-signed-macos-owner-diagnostic" &&
+        e["GE_MAC_OWNER_DIAGNOSTIC"]=="1" && e["GE_MAC_MATRIX_SCENARIO"]=="core-git-index-commit" &&
+        CommandLine.arguments.count==3 && CommandLine.arguments[1]=="ready"
+}
+func typedDiagnosticFailure(_ category:String,_ ownerDetail:String?=nil) {
+    var receipt:[String:Any]=["schemaVersion":1,"category":category,"attachmentProved":false,"readOnly":true]
+    if let ownerDetail=ownerDetail {receipt["ownerDetail"]=ownerDetail}
+    // Only fixed source categories and the already restricted owner tuple.
+    // Never write arbitrary error strings, process paths, or foreign AX data.
+    if let data=try? JSONSerialization.data(withJSONObject:receipt,options:[.sortedKeys]) {
+        FileHandle.standardOutput.write(data);FileHandle.standardOutput.write(Data([10]))
+    }
+    exit(1)
+}
+func diagnosticNeed(_ condition:Bool,_ category:String,_ detail:String) {
+    if !condition && ownerDiagnosticReady(){typedDiagnosticFailure(category)}
+    need(condition,detail)
+}
 func need(_ condition: Bool, _ detail: String) {
     if !condition {
+        if ownerDiagnosticReady(){typedDiagnosticFailure("other-helper-check")}
         FileHandle.standardError.write(Data(("Blocked signed DMG delivery: " + detail + "\n").utf8))
         exit(1)
     }
@@ -54,7 +75,7 @@ func appIdentity() -> NSRunningApplication {
           app.bundleIdentifier == bundleId, let exe = app.executableURL,
           let bundleURL = app.bundleURL, canonical(exe.path) == binary,
           canonical(bundleURL.path) == bundle else {
-        need(false, "not exact app process and bundle"); exit(1)
+        diagnosticNeed(false,"app-identity","not exact app process and bundle"); exit(1)
     }
     return app
 }
@@ -63,7 +84,7 @@ func kernelIdentityFor(_ target: Int32) -> [String: String] {
     guard ["core-open-restart-diagnostic","core-open-restart"].contains(env["GE_SIGNED_NATIVE_UI"] ?? ""),
           let parentText = env["GE_MAC_DIAGNOSTIC_PARENT_PID"],
           let parent = Int32(parentText), parent > 1 && parent == getppid() else {
-        need(false, "wrong exact diagnostic Python parent");exit(1)
+        diagnosticNeed(false,"kernel-parent","wrong exact diagnostic Python parent");exit(1)
     }
     var sec: UInt64=0, usec: UInt64=0
     var uid: UInt32=0, euid: UInt32=0
@@ -71,9 +92,9 @@ func kernelIdentityFor(_ target: Int32) -> [String: String] {
     let result=path.withUnsafeMutableBufferPointer { ptr in
         ge_diagnostic_identity(target,parent,&sec,&usec,&uid,&euid,ptr.baseAddress,UInt32(ptr.count))
     }
-    need(result==1 && sec>0 && usec<1000000,"exact native kernel process start unavailable")
+    diagnosticNeed(result==1 && sec>0 && usec<1000000,"kernel-start","exact native kernel process start unavailable")
     guard let raw=path.withUnsafeBufferPointer({ String(validatingUTF8:$0.baseAddress!) }), raw==binary && canonical(raw)==binary else {
-        need(false,"exact native owned executable unavailable");exit(1)
+        diagnosticNeed(false,"kernel-executable","exact native owned executable unavailable");exit(1)
     }
     return ["pid":String(target),"parentPid":String(parent),"uid":String(uid),"euid":String(euid),
             "startSeconds":String(sec),"startMicroseconds":String(usec),"binary":raw]
@@ -159,7 +180,7 @@ func windows(_ onScreen: Bool) -> [[String: Any]] {
     let options: CGWindowListOption = onScreen ? [.optionOnScreenOnly, .excludeDesktopElements] : .optionAll
     guard let rows = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]],
           !rows.isEmpty, CGDisplayIsActive(CGMainDisplayID()) != 0 else {
-        need(false, "actual GUI window server unavailable"); exit(1)
+        diagnosticNeed(false,"window-server","actual GUI window server unavailable"); exit(1)
     }
     return rows
 }
@@ -174,7 +195,7 @@ func ownedWindow() -> (UInt32, CGRect) {
               rect.width > 300, rect.height > 200 else { return nil }
         return (id, rect)
     }
-    need(owned.count == 1, "exact unique visible app window missing")
+    diagnosticNeed(owned.count == 1,"window-unique","exact unique visible app window missing")
     return owned[0]
 }
 // Same exact global Repositories AXRadioButton role as the earlier actual
@@ -226,14 +247,14 @@ func knownNativeChrome(_ row:OwnedAXNode,_ root:AXUIElement,_ rect:CGRect) -> [S
 }
 func walkOwnedAX(_ ax: AXUIElement,_ rect:CGRect) -> OwnedAXScan {
     guard let aw=attr(ax,kAXWindowsAttribute as String) as? [AXUIElement],aw.count==1 else {
-        need(false,"unique actual accessible window unavailable");exit(1)
+        diagnosticNeed(false,"ax-window-unique","unique actual accessible window unavailable");exit(1)
     }
     let root=aw[0],strict=env["GE_SIGNED_NATIVE_UI"]=="core-open-restart"
     var rootOwner:pid_t=0
     let rootStatus=AXUIElementGetPid(root,&rootOwner)
-    need(rootStatus == .success && rootOwner==pid,"AX root owner unavailable status="+String(rootStatus.rawValue)+" observedPid="+String(rootOwner))
+    diagnosticNeed(rootStatus == .success && rootOwner==pid,"ax-root-owner","AX root owner unavailable status="+String(rootStatus.rawValue)+" observedPid="+String(rootOwner))
     if strict {
-        need(attr(root,kAXRoleAttribute as String) as? String=="AXWindow" && bounds(root)==rect,"wrong exact owned AX root window geometry")
+        diagnosticNeed(attr(root,kAXRoleAttribute as String) as? String=="AXWindow" && bounds(root)==rect,"ax-root-geometry","wrong exact owned AX root window geometry")
     }
     var queue=aw.map{OwnedAXNode(item:$0,ancestors:[])},visited=[AXUIElement](),result=[OwnedAXNode](),at=0
     var pruned=[[String:Any]]()
@@ -268,30 +289,32 @@ func walkOwnedAX(_ ax: AXUIElement,_ rect:CGRect) -> OwnedAXScan {
 #if GE_KERNEL_IDENTITY
             if strict && ownerStatus == .success && owner>1 && owner != pid && row.ancestors.count==2 && safeParent=="AXGroup" && parentContained {
                 let beforeIdentity=exactCoreIdentity(),beforeWindow=ownedWindow()
-                need(beforeWindow.1==rect && NSWorkspace.shared.frontmostApplication?.processIdentifier==pid,"owner diagnostic exact window changed before metadata")
+                diagnosticNeed(beforeWindow.1==rect && NSWorkspace.shared.frontmostApplication?.processIdentifier==pid,"owner-window-before","owner diagnostic exact window changed before metadata")
                 diagnostic=rejectedOwnerDiagnostic(owner)
                 let afterIdentity=exactCoreIdentity(),afterWindow=ownedWindow()
-                need(afterIdentity==beforeIdentity && afterWindow.0==beforeWindow.0 && afterWindow.1==rect && NSWorkspace.shared.frontmostApplication?.processIdentifier==pid,"owner diagnostic exact window changed during metadata")
-                need(ownedParentNow().flatMap{attr($0,kAXRoleAttribute as String) as? String}=="AXGroup" &&
+                diagnosticNeed(afterIdentity==beforeIdentity && afterWindow.0==beforeWindow.0 && afterWindow.1==rect && NSWorkspace.shared.frontmostApplication?.processIdentifier==pid,"owner-window-after","owner diagnostic exact window changed during metadata")
+                diagnosticNeed(ownedParentNow().flatMap{attr($0,kAXRoleAttribute as String) as? String}=="AXGroup" &&
                      ownedParentNow().flatMap{bounds($0)}.map{rect.contains($0)}==true,
-                     "owner diagnostic admitted parent changed during metadata")
+                     "owner-parent-after","owner diagnostic admitted parent changed during metadata")
             }
 #endif
             // The owned group's geometry and role are safe categorical facts;
             // never query the failed node's role, text, identifiers or children.
-            need(false,"AX_OWNER_REJECT "+diagnostic+" parentContained="+String(parentContained)+" status="+String(ownerStatus.rawValue)+" observedPid="+String(owner)+" expectedPid="+String(pid)+" depth="+String(row.ancestors.count)+" admittedParentRole="+safeParent+" visited="+String(visited.count)+" prunedChrome="+String(pruned.count))
+            let ownerDetail="AX_OWNER_REJECT "+diagnostic+" parentContained="+String(parentContained)+" status="+String(ownerStatus.rawValue)+" observedPid="+String(owner)+" expectedPid="+String(pid)+" depth="+String(row.ancestors.count)+" admittedParentRole="+safeParent+" visited="+String(visited.count)+" prunedChrome="+String(pruned.count)
+            if ownerDiagnosticReady(){typedDiagnosticFailure("owner-rejection","Blocked signed DMG delivery: "+ownerDetail)}
+            need(false,ownerDetail)
         }
         result.append(row)
         var value:CFTypeRef?
         let status=AXUIElementCopyAttributeValue(row.item,kAXChildrenAttribute as CFString,&value)
         if status == .success,let children=value as? [AXUIElement] {
-            need(queue.count+children.count<=5000 && row.ancestors.count<100,"bounded AX traversal exceeded")
+            diagnosticNeed(queue.count+children.count<=5000 && row.ancestors.count<100,"ax-traversal-limit","bounded AX traversal exceeded")
             queue.append(contentsOf:children.map{OwnedAXNode(item:$0,ancestors:row.ancestors+[row.item])})
         } else {
-            need(status == .noValue || status == .attributeUnsupported,"incomplete owned AX traversal status="+String(status.rawValue)+" depth="+String(row.ancestors.count))
+            diagnosticNeed(status == .noValue || status == .attributeUnsupported,"ax-children","incomplete owned AX traversal status="+String(status.rawValue)+" depth="+String(row.ancestors.count))
         }
     }
-    need(at==queue.count && at<5000,"bounded AX traversal incomplete")
+    diagnosticNeed(at==queue.count && at<5000,"ax-traversal-incomplete","bounded AX traversal incomplete")
     return OwnedAXScan(rows:result,visited:visited.count,prunedNativeChrome:pruned)
 }
 func repositoryControl(_ row:OwnedAXNode,_ rect:CGRect) -> Bool {
@@ -311,7 +334,7 @@ func repositoryControl(_ row:OwnedAXNode,_ rect:CGRect) -> Bool {
     return groups.count==1
 }
 func actualReady(_ rect: CGRect) -> [String: Any] {
-    need(AXIsProcessTrusted() && CGPreflightPostEventAccess(), "existing native grants unavailable")
+    diagnosticNeed(AXIsProcessTrusted() && CGPreflightPostEventAccess(),"existing-grants","existing native grants unavailable")
     let scan=walkOwnedAX(AXUIElementCreateApplication(pid),rect)
     let rows=scan.rows
     let strict=env["GE_SIGNED_NATIVE_UI"]=="core-open-restart"
@@ -320,8 +343,8 @@ func actualReady(_ rect: CGRect) -> [String: Any] {
         let names=[kAXTitleAttribute,kAXDescriptionAttribute,kAXValueAttribute,kAXPlaceholderValueAttribute].compactMap{attr(row.item,$0 as String) as? String}
         return attr(row.item,kAXRoleAttribute as String) as? String=="AXRadioButton" && names.contains("Repositories") && bounds(row.item).map{rect.contains($0)}==true
     }
-    need(matches.count==1,"exact visible enabled owned Repositories control unavailable or ambiguous")
-    guard let box=bounds(matches[0].item) else {need(false,"missing exact repository control geometry");exit(1)}
+    diagnosticNeed(matches.count==1,"repositories-control","exact visible enabled owned Repositories control unavailable or ambiguous")
+    guard let box=bounds(matches[0].item) else {diagnosticNeed(false,"repositories-geometry","missing exact repository control geometry");exit(1)}
     var result:[String:Any]=["label":"Repositories","role":"AXRadioButton","bounds":[box.minX,box.minY,box.maxX,box.maxY],"existingGrant":true]
     if strict{result["domId"]="work-tab-repositories";result["group"]="Work documents";result["enabled"]=true;result["axTraversal"]=["visited":scan.visited,"ownedNodes":scan.rows.count,"windowRect":[rect.minX,rect.minY,rect.maxX,rect.maxY],"prunedNativeChrome":scan.prunedNativeChrome,"foreignContentTraversed":false]}
     return result
@@ -377,9 +400,9 @@ if env["GE_SIGNED_NATIVE_UI"] == "core-open-restart-diagnostic" {
         need(false,"diagnostic native kernel identity helper unavailable");exit(1)
         #endif
         let app = appIdentity()
-        need(ownedWindow().0 == expected, "original owned window changed")
+        diagnosticNeed(ownedWindow().0 == expected,"original-window","original owned window changed")
         if operation == "startup-activate" && NSWorkspace.shared.frontmostApplication?.processIdentifier != pid {
-            need(app.activate(options: []), "exact fixture activation refused")
+            diagnosticNeed(app.activate(options: []),"activation","exact fixture activation refused")
             for _ in 0..<30 {
                 if NSWorkspace.shared.frontmostApplication?.processIdentifier == pid { break }
                 usleep(100000)
@@ -487,30 +510,30 @@ if operation == "ready" {
     let readyIdentity=exactCoreIdentity()
     #endif
     let app = appIdentity()
-    need(ownedWindow().0 == expected, "original owned window changed")
-    need(AXIsProcessTrusted() && CGPreflightPostEventAccess(), "existing native input grants unavailable")
+    diagnosticNeed(ownedWindow().0 == expected,"original-window","original owned window changed")
+    diagnosticNeed(AXIsProcessTrusted() && CGPreflightPostEventAccess(),"existing-grants","existing native input grants unavailable")
     // Activate only the exact app before reading the actual WKWebView AX tree,
     // as the previously verified signed global Mac journey did.
     if NSWorkspace.shared.frontmostApplication?.processIdentifier != pid {
         #if GE_KERNEL_IDENTITY
-        need(exactCoreIdentity()==readyIdentity,"kernel changed before exact activation")
+        diagnosticNeed(exactCoreIdentity()==readyIdentity,"kernel-before-activation","kernel changed before exact activation")
         #endif
-        need(app.activate(options: []), "exact fixture activation refused")
+        diagnosticNeed(app.activate(options: []),"activation","exact fixture activation refused")
         for _ in 0..<30 {
             if NSWorkspace.shared.frontmostApplication?.processIdentifier == pid { break }
             usleep(100000)
         }
     }
     let (id, rect) = ownedWindow()
-    need(id == expected && NSWorkspace.shared.frontmostApplication?.processIdentifier == pid,
-         "original owned foreground window changed before readiness")
+    diagnosticNeed(id == expected && NSWorkspace.shared.frontmostApplication?.processIdentifier == pid,
+         "foreground-before-readiness","original owned foreground window changed before readiness")
     let readiness=actualReady(rect)
     let post=ownedWindow()
-    need(post.0==id && post.1==rect && NSWorkspace.shared.frontmostApplication?.processIdentifier==pid,"window changed during readiness")
+    diagnosticNeed(post.0==id && post.1==rect && NSWorkspace.shared.frontmostApplication?.processIdentifier==pid,"window-after-readiness","window changed during readiness")
     var receipt:[String:Any]=["pid":pid,"window":id,"binary":binary,"bundle":bundle,
         "bundleId":bundleId,"width":rect.width,"height":rect.height,"foregroundVerified":true,"ready":readiness]
     #if GE_KERNEL_IDENTITY
-    need(exactCoreIdentity()==readyIdentity,"kernel changed during readiness")
+    diagnosticNeed(exactCoreIdentity()==readyIdentity,"kernel-after-readiness","kernel changed during readiness")
     receipt["kernelIdentity"]=readyIdentity
     #endif
     emit(receipt)

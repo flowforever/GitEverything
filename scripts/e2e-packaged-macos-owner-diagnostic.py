@@ -25,6 +25,31 @@ def rejection_categories(raw,expected_pid):
         require(status==0 and observed>1 and observed!=expected and depth==2 and contained=="true" and role=="AXGroup","foreign diagnostic native scope mismatch")
         require((apple=="true")==(signature not in ("guest-unavailable","not-verified-exact-apple-webcontent")),"foreign diagnostic signature category mismatch")
     return {"foreignKernel":kernel,"parentClass":parent,"pathClass":path,"appleWebContent":None if apple is None else apple=="true","signatureClass":signature,"startRelation":start,"attachmentProved":False,"parentContained":contained=="true","status":status,"observedPid":observed,"expectedPid":expected,"depth":depth,"admittedParentRole":role,"visited":visited,"prunedChrome":pruned}
+STAGES={"app-identity","kernel-parent","kernel-start","kernel-executable","window-server","window-unique",
+        "ax-window-unique","ax-root-owner","ax-root-geometry","owner-window-before","owner-window-after",
+        "owner-parent-after","ax-traversal-limit","ax-children","ax-traversal-incomplete","repositories-control",
+        "repositories-geometry","existing-grants","original-window","activation","kernel-before-activation",
+        "foreground-before-readiness","window-after-readiness","kernel-after-readiness","other-helper-check"}
+def typed_failure(stdout,stderr,code,pid):
+    # Swift emits the fixed category at the exact failing source check.
+    # OS framework stderr may have unrelated lines; never interpret or retain
+    # those bytes, and no owner/admission authority follows this diagnostic.
+    require(code==1 and len(stdout)<=2048 and len(stderr)<=64*1024,"unrelated native readiness failure")
+    def unique(pairs):
+        result={}
+        for k,v in pairs:
+            require(k not in result,"duplicate typed diagnostic field");result[k]=v
+        return result
+    try: row=json.loads(stdout,object_pairs_hook=unique)
+    except (ValueError,UnicodeError) as e: raise ValueError("missing typed native readiness failure") from e
+    require(type(row) is dict and type(row.get("schemaVersion")) is int and row["schemaVersion"]==1 and row.get("attachmentProved") is False and row.get("readOnly") is True,"wrong typed diagnostic")
+    category=row.get("category")
+    base={"schemaVersion","category","attachmentProved","readOnly"}
+    if category=="owner-rejection":
+        require(set(row)==base|{"ownerDetail"} and isinstance(row["ownerDetail"],str),"wrong typed owner tuple")
+        return {"failureCategory":category,"rejection":rejection_categories(row["ownerDetail"],pid)}
+    require(type(category) is str and category in STAGES and set(row)==base,"unknown typed native failure category")
+    return {"failureCategory":category}
 def run():
     require(sys.argv[1:]==[] and os.environ.get("GE_MAC_OWNER_DIAGNOSTIC")=="1" and os.environ.get("GE_MAC_INDEX_ONLY")=="1" and os.environ.get("GE_MAC_INDEX_ACTION_ONLY") is None and os.environ.get("GITHUB_REF")=="refs/heads/test/e2e-signed-macos-owner-diagnostic","exact single signed Mac owner diagnosis only")
     temp,source,out=b.environment(os.environ,"core-open-restart")
@@ -95,11 +120,8 @@ def run():
                 row=checked(json.loads(probe.stdout),init);b.validate_window(row,app.pid,bundle,binary)
                 status={"readyObserved":True,"foreignAttachmentProved":False,"readOnlyObservation":True}
             else:
-                raw=probe.stderr.decode("utf8").strip()
-                # Only this fixed categorical diagnostic is retained. Never
-                # read a foreign AX role/name/child or log an arbitrary error.
-                require(probe.returncode==1 and len(raw)<=1024,"unrelated native readiness failure")
-                status={"readyObserved":False,"foreignAttachmentProved":False,"readOnlyObservation":True,"rejection":rejection_categories(raw,app.pid)}
+                status={"readyObserved":False,"foreignAttachmentProved":False,"readOnlyObservation":True,
+                        **typed_failure(probe.stdout,probe.stderr,probe.returncode,app.pid)}
             shot=out/f"owner-diagnostic-sample-{i}.png"
             b.subprocess_run(["screencapture","-x","-l",str(init["window"]),shot],timeout=10)
             live();require(checked(b.observe(helper,env,"window"),init)==init,"original window changed during screenshot")

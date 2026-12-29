@@ -229,7 +229,7 @@ class Tests(unittest.TestCase):
         for prohibited in ("AXUIElement","attr(","bounds(","AXPress","Process("):
             self.assertNotIn(prohibited,witness)
         branch=swift.split("if ownerStatus != .success || owner != pid {",1)[1].split("result.append(row)",1)[0]
-        self.assertIn('need(false,"AX_OWNER_REJECT',branch)
+        self.assertIn('typedDiagnosticFailure("owner-rejection"',branch);self.assertIn('need(false,ownerDetail)',branch)
         self.assertIn('AXUIElementGetPid(parent,&current) == .success,current==pid',branch)
         self.assertNotIn("attr(row.item",branch)
         self.assertNotIn("AXUIElementCopyAttributeValue(row.item",branch)
@@ -271,7 +271,7 @@ class Tests(unittest.TestCase):
         branch=swift.split("if ownerStatus != .success || owner != pid {",1)[1].split("result.append(row)",1)[0]
         self.assertIn('row.ancestors.count==2 && safeParent=="AXGroup" && parentContained',branch)
         self.assertIn('owner diagnostic admitted parent changed during metadata',branch)
-        self.assertIn('need(false,"AX_OWNER_REJECT',branch)
+        self.assertIn('typedDiagnosticFailure("owner-rejection"',branch);self.assertIn('need(false,ownerDetail)',branch)
         for banned in ("attr(row.item","AXUIElementCopyAttributeValue(row.item","continue","return true"):
             self.assertNotIn(banned,branch)
         c=header.split("static inline int ge_foreign_observation",1)[1]

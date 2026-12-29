@@ -1,5 +1,5 @@
 """Exact grouped matrix source/dispatch, no application or native launch."""
-import importlib.util,pathlib,unittest
+import importlib.util,json,pathlib,unittest
 ROOT=pathlib.Path(__file__).resolve().parent.parent
 def load(name):
     spec=importlib.util.spec_from_file_location(name,ROOT/"scripts"/(name+".py"));m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m);return m
@@ -47,8 +47,21 @@ class Tests(unittest.TestCase):
             with self.assertRaises(ValueError):driver.rejection_categories(prefix+bad+suffix,456)
         with self.assertRaises(ValueError):driver.rejection_categories(prefix+detailed+suffix,457)
         with self.assertRaises(ValueError):driver.rejection_categories(prefix+detailed+suffix.replace("depth=2","depth=3"),456)
+    def test_typed_source_categories_and_no_stderr_interpretation(self):
+        driver=load("e2e-packaged-macos-owner-diagnostic")
+        base={"schemaVersion":1,"category":"owner-window-before","attachmentProved":False,"readOnly":True}
+        self.assertEqual(driver.typed_failure(json.dumps(base).encode(),b"unretained arbitrary private framework line",1,456),{"failureCategory":"owner-window-before"})
+        for patch in ({"category":"foreign"},{"category":[]},{"schemaVersion":True},{"attachmentProved":True},{"raw":"private"}):
+            with self.assertRaises(ValueError):driver.typed_failure(json.dumps(dict(base,**patch)).encode(),b"",1,456)
+        with self.assertRaises(ValueError):driver.typed_failure(b"private stdout",b"",1,456)
+        with self.assertRaises(ValueError):driver.typed_failure(json.dumps(base).encode(),b"",0,456)
+        swift=(ROOT/"test/e2e/packaged/signed-macos-normal-quit.swift").read_text()
+        for cat in ("owner-window-before","owner-window-after","owner-parent-after","ax-root-owner","ax-root-geometry","repositories-control"):
+            self.assertIn('"'+cat+'"',swift)
+        self.assertIn('typedDiagnosticFailure("owner-rejection"',swift)
     def test_exact_failure_only_parent(self):
-        self.assertEqual(m.PREVIOUS_GROUP,"270abf1cb8b3bd14adf97f8d8746b29f73efc206")
+        self.assertEqual(m.PREVIOUS_GROUP,"3c8237afc90646bdcd1e1643ced12a0baa74d9cb")
+        self.assertEqual(m.ORIGINAL_GROUP,"270abf1cb8b3bd14adf97f8d8746b29f73efc206")
         m.validate_recovery(m.RECOVERY)
         for bad in (m.RECOVERY[:-1],m.RECOVERY+[m.RECOVERY[0]],m.RECOVERY+["src/product.ts"]):
             with self.assertRaises(ValueError):m.validate_recovery(bad)
