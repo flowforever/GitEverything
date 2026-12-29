@@ -9,6 +9,7 @@ use std::{fs::{self, File}, io::{Read, Seek, SeekFrom}, path::Path, time::System
 
 #[cfg(all(target_os="linux", any(target_arch="x86_64",target_arch="aarch64")))]
 mod linux_image;
+mod release_trust;
 
 const WORKER_VERSION: &str = "0.1.0";
 const MAX_MANIFEST: usize = 16 * 1024;

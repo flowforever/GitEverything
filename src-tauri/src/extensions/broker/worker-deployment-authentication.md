@@ -98,3 +98,108 @@ run all five. No real signing credential is needed or permitted for these.
    revoke, stale/duplicate/late output and process exit are separately
    verified. No arbitrary execution, OS sandbox or runtime activation is
    claimed by this authenticated receipt primitive.
+
+## Signed release trust policy and revocation (closed native loader)
+
+A separate private `worker_provenance/release_trust.rs` adds the bounded
+native trust-policy verifier and in-process rollback/revocation tracker.
+Production acquisition of the root, installed identity and independent local
+owner identity remains unavailable (fail closed). The signature domain is:
+
+```
+ASCII("GitEverything Installed Worker Trust Policy V1") || 0x00 ||
+u32_be(raw_policy_JSON_byte_length) || exact_raw_policy_JSON_bytes
+```
+
+A host-pinned, separately authenticated policy-root Ed25519 key must verify
+the exact raw bounded record before parsing. Strict duplicate/unknown field
+rejection; no algorithm, root-key selector, plugin path, network endpoint,
+renderer flag, configuration fallback, updater-key reuse, or owner key in
+the release record. The policy binds an independently observed exact
+installed app identifier, source/bundle version, source commit/tree, app
+identity, installer and independent installer inspection, Worker manifest
+and lock hashes, native OS/architecture. It selects only distinct Worker
+deployment and catalog signer public keys and a single exact deployment
+receipt SHA256. Root, catalog and Worker keys cannot be reused for a local
+owner. Zero role keys are rejected. A policy is metadata, not OS signature, installer verification,
+runtime isolation or authority to execute.
+
+Signed sequence is strictly monotonic in one tracker. Identical sequence
+and exact raw digest can be replayed without extending the monotonic lease;
+same sequence with changed bytes, lower sequence, or removal of a prior
+revoked key digest fails closed. Signed disabled status retires all existing
+leases; revoked signer digests accumulate (bounded, sorted, unique), cannot
+be named by an enabled record and cannot be removed. Policy is usable only
+within its signed UTC not-before/expiry interval (maximum 24h) and a native
+monotonic deadline. A backwards observed wall clock permanently retires
+this in-process tracker. The tracker retains a sticky bounded history of
+all authenticated current/retired catalog and Worker signer digests and all
+explicitly revoked digests, including across disabled/rotated records.
+Owner keys must never match any of these. No identity eviction/pruning is
+permitted; if a valid newer record would exceed the 128-entry history, the
+entire in-process tracker is permanently retired and old leases denied.
+Every lease binds exact policy sequence and raw
+digest plus signer/receipt identity. The existing detached signature +
+manifest + held-file verifier is the only deployment authentication path;
+the new policy joins those exact pins and its exact receipt digest. A
+second check rejects stale policy, expired/retired lease, changed held
+image or mismatched receipt signer. This does not broaden the existing
+static image or launch gates.
+
+The independent native-owner binding carries an independently enrolled
+public key and opaque generation; it is not a field of release policy,
+not inferred from OS login/environment, and cannot reuse policy-root,
+catalog or Worker signing keys. Recheck compares exact current owner
+generation/key and current release lease. No production owner issuer exists
+and there is no conversion to enrollment/operation consent or launch
+authority. A future trusted native owner identity must feed the already
+implemented exact per-operation consent challenge; release/owner policy
+generation must be part of that challenge and rechecked at approval,
+dispatch and publication.
+
+Seven focused actual-native test definitions use ephemeral policy/catalog
+and owner keys, existing signed **non-runnable** Worker fixture, real
+signature and immutable held file checks, policy/root/installed identity
+substitution, unknown/duplicate fields, exact receipt mismatch, monotonic
+sequence and sticky revocation, time rollback/expiry, independent owner
+rotation, former/explicitly revoked signer reuse as owner, zero signer keys
+and bounded-history retirement. Local cryptographic vector checks are separate; no installed
+application/Worker execution, signing service, production key issuance,
+provider or application build.
+
+### Required production acquisition before any authority
+
+- Trust root: deliberate approved distribution in a verified application
+  release or platform-protected trust service (never plugin, environment,
+  mutable configuration or fixture). Root transition/revocation needs its
+  own explicitly reviewed trust-chain policy; the loader rejects an attempt
+  to revoke its root within a record.
+- Installed identity: native immutable installer provenance and signed
+  exact resources, real platform package/code signature/ownership, exact
+  app source and Worker artifact closure. The resource root is supplied
+  only by the native trusted installation resolver; the private verifier
+  has no renderer/user-provided path and cannot substitute a receipt for
+  this resolver.
+- Rollback: the tracker is intentionally **in-memory only**. The actual
+  loader must initialize from a protected durable high-water sequence/raw
+  digest, accumulated revocations, complete current/retired release-role
+  signer digest history, permanent history-retired state and clock/reboot
+  trust state, atomically
+  persist an authenticated new policy before exposing it, and fail closed
+  on lost/corrupt state or an unprovisioned owner. No reset-to-empty on
+  restart, filesystem rollback, owner rotation or revocation. A trusted
+  native time source must feed the wall-time checks; the current private
+  tracker checks elapsed monotonic lifetime but cannot authenticate the
+  system clock. No offline claim of timely server-side revocation beyond
+  the signed validity interval.
+- Separate local owner enrollment/reauthentication and revocation in a
+  platform-protected identity/approval service. Current enrollment/intent
+  APIs remain default-deny; do not wire fixture keys or mutable local
+  owner paths into those APIs. No user/provider account is required here.
+- Installed Linux-x86_64 Worker sandbox with sealed static file, dedicated
+  trusted launcher, pre-input real syscall/filesystem/network/IPC/process
+  confinement and hard limits, exclusive FDs, atomic pidfd supervision,
+  actual in-flight cancellation, durable process-tree cleanup and typed
+  publication. #266 standalone OCI proof and this trust-policy verifier
+  cannot substitute for any installed launcher requirement. Other
+  platforms remain unsupported until their own native evidence.
