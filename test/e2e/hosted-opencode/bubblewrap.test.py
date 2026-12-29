@@ -1,6 +1,6 @@
 #!/usr/bin/python3
 """Synthetic local guard tests, no package install or executable launch."""
-import hashlib,io,os,pathlib,subprocess,tarfile,tempfile,unittest
+import datetime,fcntl,hashlib,io,os,pathlib,subprocess,tarfile,tempfile,unittest
 from unittest.mock import patch
 import bubblewrap as b
 class Tests(unittest.TestCase):
@@ -73,4 +73,40 @@ class Tests(unittest.TestCase):
         for raw in (b'',b'x'*b.DEB_SIZE,b'x'*(b.DEB_SIZE+1)):
             p=subprocess.run(['/usr/bin/python3','-I','-c',b.ROOT_INSTALL],input=raw,capture_output=True,timeout=10)
             self.assertNotEqual(p.returncode,0);self.assertIn(b'wrong privileged stdin package bytes',p.stderr)
+    def test_pinned_key_and_exact_fingerprint(self):
+        self.assertEqual(b.sha(b.pinned_key_bytes()),b.KEYRING_SHA)
+        valid=f'[GNUPG:] VALIDSIG {b.KEYRING_FPR} 2026-12-28 1 0 4 0 1 10 01 {b.KEYRING_FPR}\n'
+        self.assertEqual(b.signed_fingerprint(valid),b.KEYRING_FPR)
+        for bad in (valid.replace(b.KEYRING_FPR,'A'*40),valid+valid,valid+'[GNUPG:] REVKEYSIG bad\n',valid+'[GNUPG:] EXPKEYSIG bad\n',''):
+            with self.assertRaises(RuntimeError):b.signed_fingerprint(bad)
+        with patch.object(b,'KEYRING_BASE64','YWJj'):
+            with self.assertRaisesRegex(RuntimeError,'anchor digest mismatch'):b.pinned_key_bytes()
+    def test_anchor_file_refuses_substitution_and_ambient_ring_not_trusted(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=pathlib.Path(tmp);key=b.anchor_file(root);b.confirm_anchor_file(key)
+            key.write_bytes(b'foreign')
+            with self.assertRaises(RuntimeError):b.confirm_anchor_file(key)
+            key.unlink();local=root/'local';local.write_bytes(b.pinned_key_bytes());key.symlink_to(local)
+            with self.assertRaises(OSError):b.confirm_anchor_file(key)
+            with patch.object(b,'HOST_KEYRING',key):
+                d=b.host_keyring_diagnostic();self.assertFalse(d['usedForTrust']);self.assertTrue(d['symlink']);self.assertNotIn('actualSha256',d)
+    def test_independent_sealed_key_and_signature_body(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=pathlib.Path(tmp);raw=self.package().encode();release=root/'InRelease';release.write_text('inert synthetic input')
+            clear=self.release(raw)+'Date: Mon, 28 Dec 2026 13:30:21 UTC\n'
+            valid=f'[GNUPG:] VALIDSIG {b.KEYRING_FPR} 2026-12-28 1 0 4 0 1 10 01 {b.KEYRING_FPR}\n'
+            def fake(argv,**kw):
+                fd=kw['pass_fds'][0];self.assertEqual(os.pread(fd,b.KEYRING_SIZE,0),b.pinned_key_bytes())
+                self.assertEqual(fcntl.fcntl(fd,fcntl.F_GET_SEALS),fcntl.F_SEAL_SEAL|fcntl.F_SEAL_SHRINK|fcntl.F_SEAL_GROW|fcntl.F_SEAL_WRITE)
+                self.assertIn(f'/proc/self/fd/{fd}',argv)
+                with self.assertRaises(OSError):os.pwrite(fd,b'bad',0)
+                return subprocess.CompletedProcess(argv,0,clear.encode(),valid.encode())
+            with patch.object(b.subprocess,'run',side_effect=fake),patch.object(b,'release_age',return_value={'signedDate':'fixture'}):
+                self.assertEqual(b.verify_signed_release(release,root,raw)['signerFingerprint'],b.KEYRING_FPR)
+    def test_authenticated_release_age_and_expiry(self):
+        now=datetime.datetime(2026,12,29,tzinfo=datetime.timezone.utc)
+        row='Date: Mon, 28 Dec 2026 13:30:21 UTC\n'
+        self.assertEqual(b.release_age(row,now)['maxAgeDays'],7)
+        for bad in ('',row.replace('28 Dec','18 Dec'),row.replace('28 Dec','30 Dec'),row+'Valid-Until: Mon, 28 Dec 2026 14:00:00 UTC\n'):
+            with self.assertRaises(RuntimeError):b.release_age(bad,now)
 if __name__=='__main__':unittest.main(verbosity=2)
