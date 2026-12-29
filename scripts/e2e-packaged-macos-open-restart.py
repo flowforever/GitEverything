@@ -181,6 +181,35 @@ def run():
             else:
                 row=checked(b.wait_observe(helper,env,args,time.monotonic()+25,app),window)
             live(app);return row
+        def grid_diagnostic(window,phase,*,screenshot=False):
+            # Observational only. Never select another row, change layout, or
+            # retry a mutation when the production-native exact locator fails.
+            require(phase in ("before-repositories","after-repositories","grid-locator-failure"),"unexpected grid census stage")
+            locator_env=dict(env);locator_env["GE_MAC_RESTART_LOCATE_ONLY"]="1"
+            try:
+                live(app)
+                row=checked(b.observe(helper,locator_env,"restart-grid-diagnostic",str(window["window"]),timeout=12),window)
+                macproof.grid_diagnostic(row,str(repo),window["window"],identities[app.pid])
+                live(app)
+                b.emit(out,"restored-"+phase+"-grid-census.json",row)
+                if screenshot:
+                    shot=root/("restored-"+phase+"-owned.png")
+                    try:
+                        b.subprocess_run(["screencapture","-x","-l",str(window["window"]),shot])
+                        after=checked(b.observe(helper,locator_env,"restart-grid-diagnostic",str(window["window"]),timeout=12),window)
+                        macproof.grid_diagnostic(after,str(repo),window["window"],identities[app.pid])
+                        live(app)
+                        require(after["windowRect"]==row["windowRect"],"owned diagnostic window geometry changed")
+                        screenshot_receipt=b.png(shot)
+                        require(b.exact_absent(out/shot.name),"unexpected diagnostic screenshot path")
+                        shutil.move(shot,out/shot.name)
+                        b.emit(out,"restored-"+phase+"-screenshot.json",screenshot_receipt)
+                    finally:
+                        if not b.exact_absent(shot):shot.unlink()
+            except (ValueError,KeyError,OSError,subprocess.SubprocessError) as exc:
+                # Even a rejected census remains a real observation, not a
+                # substitute for the exact selector or an admission.
+                b.emit(out,"restored-"+phase+"-grid-census-rejected.json",{"phase":phase,"detail":str(exc)[:1500],"baselineAdmission":False})
         def selection(phase,window):
             row=op(window,"restart-selected");require(row["id"]==prooflib.ids(str(repo),"macos")["tab"],"wrong exact selected tab")
             shot=out/(phase+"-selected.png");b.subprocess_run(["screencapture","-x","-l",str(window["window"]),shot]);p=b.png(shot)
@@ -250,8 +279,15 @@ def run():
         profile_guard(root,home,env,prepared=True)
         require(first["pid"]!=restored["pid"] and first["start"]!=restored["start"] and first["exeSha256"]==restored["exeSha256"],"fresh same binary launch identity mismatch")
         registration(profile,repo,required=True)
+        grid_diagnostic(window,"before-repositories")
         op(window,"restart-repositories",once=True)
-        grid=op(window,"restart-grid",once=True);require(grid["id"]==prooflib.ids(str(repo),"macos")["grid"],"wrong exact persisted repo activation")
+        grid_diagnostic(window,"after-repositories")
+        try:
+            grid=op(window,"restart-grid",once=True)
+        except (ValueError,KeyError,OSError,subprocess.SubprocessError):
+            grid_diagnostic(window,"grid-locator-failure",screenshot=True)
+            raise
+        require(grid["id"]==prooflib.ids(str(repo),"macos")["grid"],"wrong exact persisted repo activation")
         selected=selection("restored",window);ex=close(window)
         after=oracle()
         require(after==before and registration(profile,repo,required=True),"restored exact Git/registration changed")

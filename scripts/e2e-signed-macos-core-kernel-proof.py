@@ -1,5 +1,5 @@
 """Exact Mac kernel/readiness receipt linkage; non-admitting external proof."""
-import json
+import json,re,urllib.parse
 from pathlib import Path
 
 KEYS={"pid","parentPid","uid","euid","startSeconds","startMicroseconds","binary"}
@@ -29,6 +29,30 @@ def traversal(t):
         box=row["bounds"];require(rect[0]<=box[0]<box[2]<=min(rect[2],rect[0]+96) and rect[1]<=box[1]<box[3]<=min(rect[3],rect[1]+48) and box[2]-box[0]<=32 and box[3]-box[1]<=32,"native chrome geometry outside exact titlebar")
         seen.update(row["references"])
     return t
+def grid_diagnostic(row,repo,window,identity):
+    """Bounded native census only; no outcome or selector admission."""
+    require(isinstance(row,dict) and set(row)=={"pid","window","operation","locatorOnly","readOnly","globalInputPosted","expectedGridId","expectedListId","expectedTabId","windowRect","visited","ownedNodes","prunedNativeChrome","listboxDescendants","candidates","foreignContentTraversed","kernelIdentity"},"unexpected grid census fields")
+    encode=lambda x:urllib.parse.quote(x,safe="~!*'()")
+    require(row["pid"]==int(identity["pid"]) and row["window"]==window and row["kernelIdentity"]==identity and
+            row["operation"]=="restart-grid-diagnostic" and row["locatorOnly"] is True and row["readOnly"] is True and row["globalInputPosted"] is False and
+            row["expectedGridId"]=="repo-grid-"+encode(repo) and row["expectedListId"]=="repo-list-"+re.sub(r"[^A-Za-z0-9_-]","_",repo) and
+            row["expectedTabId"]=="work-tab-"+encode(json.dumps(["repository",repo],ensure_ascii=False,separators=(",",":"))),"wrong exact native grid census identity or scope")
+    traversal({key:row[key] for key in ("visited","ownedNodes","windowRect","prunedNativeChrome","foreignContentTraversed")})
+    require(type(row["listboxDescendants"]) is int and 0<=row["listboxDescendants"]<=row["ownedNodes"] and isinstance(row["candidates"],list) and len(row["candidates"])<=64,"unbounded grid census")
+    keys={"role","identifiers","labels","enabled","selected","listboxAncestorCount","pressAvailable","actionStatus","insideWindow"}
+    identifiers={"repositoriesTab","fixtureTab","repositoriesPanel","repositoryPanel","listbox","gridOption","listOption","gridOptionAlternateEncoding","unavailable","other"}
+    names={"Repositories","Repository layout","Grid","List","FixtureRepo","No repositories yet.","No repositories match."}
+    for item in row["candidates"]:
+        require(isinstance(item,dict) and keys<=set(item)<=keys|{"bounds","binaryAXValue"} and
+                isinstance(item["role"],str) and (re.fullmatch(r"AX[A-Za-z0-9]{1,62}",item["role"]) is not None or item["role"]=="unavailable-or-other") and
+                isinstance(item["identifiers"],dict) and set(item["identifiers"])=={"dom","identifier"} and set(item["identifiers"].values())<=identifiers and
+                isinstance(item["labels"],list) and set(item["labels"])<=names and len(item["labels"])==len(set(item["labels"])) and
+                item["enabled"] in ("true","false","unavailable") and item["selected"] in ("true","false","unavailable") and
+                type(item["listboxAncestorCount"]) is int and 0<=item["listboxAncestorCount"]<=100 and
+                type(item["pressAvailable"]) is bool and type(item["actionStatus"]) is int and type(item["insideWindow"]) is bool and
+                ("bounds" not in item or geometry(item["bounds"])) and ("binaryAXValue" not in item or type(item["binaryAXValue"]) is int and item["binaryAXValue"] in (0,1)),
+                "unproven or foreign grid census candidate")
+    return row
 def verify(root):
     root=Path(root)
     def read(file):return json.loads((root/file).read_bytes())

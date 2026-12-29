@@ -520,6 +520,76 @@ if env["GE_SIGNED_NATIVE_UI"] == "core-open-restart" {
         let start=coreIdentity["startSeconds"]!+":"+coreIdentity["startMicroseconds"]!
         coreEmit(["pid":pid,"window":expected,"start":start,"binary":binary,"bundle":bundle]);exit(0)
     }
+    // Read-only targeted census. #261 proved registration and the Repositories
+    // AXPress, but retained no post-press AX tree. Do not infer a new selector
+    // from that failure. Expose only fixed synthetic controls, their geometry,
+    // ownership-checked ancestry and exact identifier/status comparisons.
+    if operation == "restart-grid-diagnostic" {
+        need(env["GE_MAC_RESTART_LOCATE_ONLY"]=="1","read-only grid diagnostic mode required")
+        let rect=ensureForeground(),ax=AXUIElementCreateApplication(pid)
+        let scan=walkOwnedAX(ax,rect)
+        let listId="repo-list-"+repo.replacingOccurrences(of:"[^A-Za-z0-9_-]",with:"_",options:.regularExpression)
+        let wanted:[String:String]=["repositoriesTab":"work-tab-repositories","fixtureTab":tabId,"repositoriesPanel":"work-repositories-panel","repositoryPanel":"work-repository-panel","listbox":"repo-list-listbox","gridOption":gridId,"listOption":listId]
+        let allowedNames:Set<String>=["Repositories","Repository layout","Grid","List","FixtureRepo","No repositories yet.","No repositories match."]
+        func readIDs(_ element:AXUIElement)->[String:String] {
+            var result=[String:String]()
+            for (type,attribute) in [("dom","AXDOMIdentifier"),("identifier",kAXIdentifierAttribute as String)] {
+                guard let raw=attr(element,attribute) as? String,!raw.isEmpty else {result[type]="unavailable";continue}
+                if let exact=wanted.first(where:{$0.value==raw}) {result[type]=exact.key}
+                else if raw.hasPrefix("repo-grid-") && String(raw.dropFirst("repo-grid-".count)).removingPercentEncoding==repo {result[type]="gridOptionAlternateEncoding"}
+                else {result[type]="other"}
+            }
+            return result
+        }
+        func knownNames(_ element:AXUIElement)->[String] {
+            let title=[kAXTitleAttribute,kAXDescriptionAttribute].compactMap { attr(element,$0 as String) as? String }
+            var names=Set(title.filter{allowedNames.contains($0)})
+            // The frozen card's accessible name can aggregate the branch
+            // label or exact title tooltip. Classify only the fixed fixture
+            // token; never emit arbitrary text or a containing string.
+            if title.contains(where:{$0=="FixtureRepo · "+repo || $0.hasPrefix("FixtureRepo ") || $0.hasPrefix("FixtureRepo,") || $0.hasPrefix("FixtureRepo\n")}) {
+                names.insert("FixtureRepo")
+            }
+            return Array(names).sorted()
+        }
+        func safeRole(_ element:AXUIElement)->String {
+            guard let role=attr(element,kAXRoleAttribute as String) as? String,role.count<=64,
+                  role.range(of:"^AX[A-Za-z0-9]+$",options:.regularExpression) != nil else{return "unavailable-or-other"}
+            return role
+        }
+        func boolean(_ element:AXUIElement,_ attribute:String)->String {
+            guard let value=attr(element,attribute) as? Bool else{return "unavailable"}
+            return value ? "true":"false"
+        }
+        var candidates=[[String:Any]](),listboxDescendants=0
+        for row in scan.rows {
+            let element=row.item,ids=readIDs(element),names=knownNames(element)
+            let listAncestors=row.ancestors.filter { element in
+                readIDs(element).values.contains("listbox") ||
+                (["AXList","AXListBox"].contains(safeRole(element)) && knownNames(element).contains("Repositories"))
+            }
+            if !listAncestors.isEmpty {listboxDescendants+=1}
+            let marked=ids.values.contains{ $0 != "other" && $0 != "unavailable" }
+            // Preserve every proven owned listbox descendant's role/status
+            // even when native accessibility omits its ID/label. No
+            // arbitrary node names/values or identifiers are logged.
+            if !marked && names.isEmpty && listAncestors.isEmpty {continue}
+            let role=safeRole(element),box=bounds(element)
+            var actions:CFArray?
+            let actionStatus=AXUIElementCopyActionNames(element,&actions)
+            let press=actionStatus == .success && ((actions as? [String])?.contains(kAXPressAction as String)==true)
+            var candidate:[String:Any]=["role":role,"identifiers":ids,"labels":names,"enabled":boolean(element,kAXEnabledAttribute as String),"selected":boolean(element,kAXSelectedAttribute as String),"listboxAncestorCount":listAncestors.count,"pressAvailable":press,"actionStatus":Int(actionStatus.rawValue),"insideWindow":box.map{rect.contains($0)} ?? false]
+            if let box=box {candidate["bounds"]=[box.minX,box.minY,box.maxX,box.maxY]}
+            // Radio and ARIA pressed buttons may expose state via AXValue.
+            // Record only numeric values 0 or 1, never arbitrary field text.
+            if let value=attr(element,kAXValueAttribute as String) as? NSNumber,
+               [0.0,1.0].contains(value.doubleValue) {candidate["binaryAXValue"]=value.intValue}
+            candidates.append(candidate)
+            need(candidates.count<=64,"bounded synthetic grid census exceeded")
+        }
+        need(ensureForeground()==rect,"foreground changed around read-only grid census")
+        coreEmit(["pid":pid,"window":expected,"operation":operation,"locatorOnly":true,"readOnly":true,"globalInputPosted":false,"expectedGridId":gridId,"expectedListId":listId,"expectedTabId":tabId,"windowRect":[rect.minX,rect.minY,rect.maxX,rect.maxY],"visited":scan.visited,"ownedNodes":scan.rows.count,"prunedNativeChrome":scan.prunedNativeChrome,"listboxDescendants":listboxDescendants,"candidates":candidates,"foreignContentTraversed":false]);exit(0)
+    }
     let allowedOps:Set<String> = ["restart-repositories","restart-create","restart-field-name","restart-field-path","restart-confirm-create","restart-grid","restart-selected"]
     if allowedOps.contains(operation) {
         let rect=ensureForeground()

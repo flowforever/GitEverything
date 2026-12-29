@@ -81,6 +81,10 @@ class Tests(unittest.TestCase):
     def test_exact_private_home_correction_scope(self):
         spec=importlib.util.spec_from_file_location("scope",ROOT/"scripts/e2e-signed-winmac-open-restart-scope.py")
         scope=importlib.util.module_from_spec(spec);spec.loader.exec_module(scope)
+        grid_paths=list(scope.GRID_CORRECTION_PATHS)
+        scope.validate_grid_correction_delta(grid_paths)
+        for bad in (grid_paths[:-1],grid_paths+["src/App.tsx"],grid_paths+[grid_paths[0]]):
+            with self.assertRaises(ValueError):scope.validate_grid_correction_delta(bad)
         paths=list(scope.HOME_CORRECTION_PATHS)
         scope.validate_home_correction_delta(paths)
         for bad in (paths[:-1],paths+["src/App.tsx"],paths+[paths[0]]):
@@ -100,6 +104,34 @@ class Tests(unittest.TestCase):
             with self.assertRaises(ValueError):driver.profile_guard(root,real,env,prepared=True)
             protected.rmdir();profile.rmdir();profile.symlink_to(real,target_is_directory=True)
             with self.assertRaises(ValueError):driver.profile_guard(root,real,env,prepared=True)
+    def test_grid_census_diagnostic_only_and_rejects_foreign_or_unbounded_rows(self):
+        identity=k(202,1777770010)
+        ids=driver.prooflib.ids(REPO,"macos")
+        scan=fixture()["restored-kernel-readiness.json"]["window"]["ready"]["axTraversal"]
+        candidate={"role":"AXStaticText","identifiers":{"dom":"gridOption","identifier":"unavailable"},"labels":["FixtureRepo"],"enabled":"unavailable","selected":"unavailable","listboxAncestorCount":1,"pressAvailable":False,"actionStatus":0,"insideWindow":True,"bounds":[100,100,200,150]}
+        row={"pid":202,"window":11,"operation":"restart-grid-diagnostic","locatorOnly":True,"readOnly":True,"globalInputPosted":False,"expectedGridId":ids["grid"],"expectedTabId":ids["tab"],"expectedListId":"repo-list-_private_fixture_FixtureRepo","listboxDescendants":1,"candidates":[candidate],"kernelIdentity":identity,**scan}
+        # Unknown actual native role may be *reported*, never authorized as
+        # a click target without a subsequent exact reviewed correction.
+        self.assertEqual(m.grid_diagnostic(row,REPO,11,identity),row)
+        for edit in ({"locatorOnly":False},{"globalInputPosted":True},{"foreignContentTraversed":True},{"window":10},{"expectedGridId":"other"},{"listboxDescendants":999},{"candidates":[candidate]*65},{"outcome":"passed"}):
+            with self.subTest(edit=edit),self.assertRaises(ValueError):m.grid_diagnostic({**row,**edit},REPO,11,identity)
+        for edit in ({"labels":["private data"]},{"identifiers":{"dom":"/foreign","identifier":"unavailable"}},{"binaryAXValue":4},{"pressAvailable":"true"},{"bounds":[1,2,1,3]}):
+            with self.subTest(edit=edit),self.assertRaises(ValueError):m.grid_diagnostic({**row,"candidates":[{**candidate,**edit}]},REPO,11,identity)
+        swift=(ROOT/"test/e2e/packaged/signed-macos-normal-quit.swift").read_text()
+        block=swift.split('if operation == "restart-grid-diagnostic" {',1)[1].split("let allowedOps:",1)[0]
+        self.assertIn('GE_MAC_RESTART_LOCATE_ONLY',block)
+        self.assertIn('walkOwnedAX(ax,rect)',block)
+        self.assertIn('ensureForeground()==rect',block)
+        self.assertNotIn('AXUIElementPerformAction',block)
+        self.assertNotIn('AXUIElementSetAttributeValue',block)
+        self.assertNotIn('postToPid',block)
+        self.assertIn('case "restart-grid": match=["AXRow","AXRadioButton","AXButton","AXListBoxOption","AXOption"].contains(role) && matchesId(item,gridId)',swift)
+        source=(ROOT/"scripts/e2e-packaged-macos-open-restart.py").read_text()
+        self.assertIn('grid_diagnostic(window,"before-repositories")',source)
+        self.assertIn('grid_diagnostic(window,"after-repositories")',source)
+        self.assertIn('grid_diagnostic(window,"grid-locator-failure",screenshot=True)\n            raise',source)
+        self.assertEqual(source.count('grid=op(window,"restart-grid",once=True)'),1)
+        self.assertIn('shot=root/("restored-"+phase+"-owned.png")',source)
     def test_driver_single_shot_and_bounded_owned_ax(self):
         swift=(ROOT/"test/e2e/packaged/signed-macos-normal-quit.swift").read_text()
         driver=(ROOT/"scripts/e2e-packaged-macos-open-restart.py").read_text()
