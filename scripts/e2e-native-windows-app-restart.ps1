@@ -1,12 +1,48 @@
 # Real frozen WebView2 lifecycle; no product build, seed, real account or provider.
+param([switch]$PreflightOnly)
 $ErrorActionPreference='Stop'
 if($env:GITHUB_ACTIONS -cne 'true' -or $env:RUNNER_ENVIRONMENT -cne 'github-hosted' -or $env:RUNNER_OS -cne 'Windows' -or $env:GITHUB_REPOSITORY -cne 'flowforever/GitEverything' -or $env:GITHUB_REF -cne 'refs/heads/test/e2e-native-functional-frozen-windows-app-lifecycle' -or $env:GITHUB_EVENT_NAME -cne 'workflow_dispatch' -or $env:GITHUB_RUN_ATTEMPT -cne '1' -or $env:GE_FROZEN_DESKTOP_SCENARIO -cne 'desktop-app-restart-windows' -or $env:GE_WIN_NATIVE_BUILD_ONCE -cne 'true' -or $env:GH_TOKEN -or $env:GITHUB_TOKEN){throw 'Wrong exact private Windows lifecycle route'}
 $out=$env:GE_E2E_OUTPUT_DIR
 if(!$out -or !(Test-Path -LiteralPath $out -PathType Container) -or $out -ine (Join-Path $env:RUNNER_TEMP 'ge-native-frozen-windows-app-restart-evidence')){throw 'Wrong actual evidence root'}
 $root=Join-Path $env:RUNNER_TEMP ('ge-native-e2e-'+[Guid]::NewGuid().ToString('n'))
-$bin=Join-Path $root 'gitdesktop.exe';$profile=Join-Path $root 'profile';$home=Join-Path $root 'home';$web=Join-Path $root 'webview2'
+$bin=Join-Path $root 'gitdesktop.exe';$fixtureProfile=Join-Path $root 'profile';$fixtureHome=Join-Path $root 'home';$web=Join-Path $root 'webview2'
 if(Test-Path -LiteralPath $root){throw 'Preexisting fixture root'}
-$env:GE_NATIVE_DIR=$root;$env:GE_NATIVE_BIN=$bin;$env:GE_NATIVE_PROFILE=$profile;$env:GD_SETTINGS_DIR=$profile;$env:WEBVIEW2_USER_DATA_FOLDER=$web;$env:GE_FROZEN_DESKTOP_RUNTIME='1';$env:TAURI_WEBDRIVER_PORT='4444'
+# Exercise exact local path initialization on the actual PowerShell runtime
+# before native payload staging, token/DPI changes or any process execution.
+if($PreflightOnly){
+ $scriptFiles=@('e2e-native-windows-app-restart.ps1','e2e-native-windows-app-restart-owner.ps1','e2e-native-windows-app-restart-window-proof.ps1','e2e-native-windows-app-restart-window-proof.test.ps1')
+ $reserved=@('HOME','PROFILE','PID','Host','Error','args','input','matches','MyInvocation','PSItem','PSBoundParameters','PSScriptRoot','PSCommandPath','PSVersionTable','PSEdition','PSHOME','ExecutionContext','ShellId','IsWindows','IsLinux','IsMacOS','true','false','null','LASTEXITCODE','StackTrace','NestedPromptLevel','PWD','foreach','switch','this','_','PSCulture','PSUICulture','PSDebugContext','PSCmdlet','PSNativeCommandArgumentPassing')
+ $reserved+=@(Get-Variable | Where-Object {($_.Options -band ([System.Management.Automation.ScopedItemOptions]::Constant -bor [System.Management.Automation.ScopedItemOptions]::ReadOnly)) -ne 0} | ForEach-Object {$_.Name})
+ function Assert-SafeWrites($ast){
+  $writes=@()
+  foreach($n in $ast.FindAll({param($a) $a -is [System.Management.Automation.Language.AssignmentStatementAst] -or $a -is [System.Management.Automation.Language.ParameterAst] -or $a -is [System.Management.Automation.Language.ForEachStatementAst] -or ($a -is [System.Management.Automation.Language.UnaryExpressionAst] -and $a.TokenKind.ToString() -in @('PlusPlus','MinusMinus','PostfixPlusPlus','PostfixMinusMinus'))},$true)){
+   if($n -is [System.Management.Automation.Language.AssignmentStatementAst]){$target=$n.Left;if($target -is [System.Management.Automation.Language.VariableExpressionAst] -and $target.VariablePath.UserPath -ceq 'null' -and $n.Operator.ToString() -ceq 'Equals'){continue}}
+   elseif($n -is [System.Management.Automation.Language.ParameterAst]){$target=$n.Name}
+   elseif($n -is [System.Management.Automation.Language.ForEachStatementAst]){$target=$n.Variable}
+   else{$target=$n.Child}
+   if($target -is [System.Management.Automation.Language.VariableExpressionAst]){$writes+=,$target}else{$writes+=@($target.FindAll({param($a) $a -is [System.Management.Automation.Language.VariableExpressionAst]},$true))}
+  }
+  foreach($v in $writes){$vn=$v.VariablePath.UserPath;if($vn -notmatch '^env:' -and ($vn -replace '^(?:script|local|global|private):','') -in $reserved){throw 'PowerShell reserved-variable write detected'}}
+ }
+ foreach($scriptFile in $scriptFiles){
+  $parseTokens=$null;$parseErrors=$null
+  $ast=[System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot $scriptFile),[ref]$parseTokens,[ref]$parseErrors)
+  if($parseErrors.Count -ne 0){throw 'Exact lifecycle PowerShell parse failed'}
+  Assert-SafeWrites $ast
+ }
+ foreach($bad in @('$HoMe=1','param($pId)','foreach($HOST in 1){}','$script:PROFILE++')){
+  $parseTokens=$null;$parseErrors=$null
+  $ast=[System.Management.Automation.Language.Parser]::ParseInput($bad,[ref]$parseTokens,[ref]$parseErrors)
+  if($parseErrors.Count -ne 0){throw 'Reserved-variable preflight negative parse failed'}
+  $rejected=$false;try{Assert-SafeWrites $ast}catch{if($_.Exception.Message -cne 'PowerShell reserved-variable write detected'){throw};$rejected=$true}
+  if(!$rejected){throw 'Reserved-variable preflight negative accepted'}
+ }
+ if($fixtureHome -ine (Join-Path $root 'home') -or $fixtureProfile -ine (Join-Path $root 'profile') -or $bin -ine (Join-Path $root 'gitdesktop.exe') -or $web -ine (Join-Path $root 'webview2') -or (Test-Path -LiteralPath $root)){throw 'Exact prelaunch path check failed'}
+ Write-Output 'Exact PowerShell parse, reserved-variable negatives and fresh fixture path initialization passed; no application or native execution'
+ return
+}
+
+$env:GE_NATIVE_DIR=$root;$env:GE_NATIVE_BIN=$bin;$env:GE_NATIVE_PROFILE=$fixtureProfile;$env:GD_SETTINGS_DIR=$fixtureProfile;$env:WEBVIEW2_USER_DATA_FOLDER=$web;$env:GE_FROZEN_DESKTOP_RUNTIME='1';$env:TAURI_WEBDRIVER_PORT='4444'
 $digest='cf056fa4bb7f0815376585847ff4e2e02315fc60af6494b797da86d5739dcfb0'
 $app=$null;$duplicate=$null;$retired=0;$passed=$false;$owner=$null;$dpi=[IntPtr]::Zero
 . ./scripts/e2e-native-windows-app-restart-owner.ps1
@@ -152,10 +188,10 @@ function Start-Fixture($label) {
  do{$p.Refresh();$w=@(Owned-Surface ([uint32]$p.Id) 'startup');if($w.Count -eq 1 -and $w[0].kind -ceq 'visible-content' -and $p.MainWindowHandle.ToInt64() -eq $w[0].hwnd -and (Test-Path -LiteralPath $web -PathType Container)){break};Start-Sleep -Milliseconds 200}while([DateTime]::UtcNow -lt $expire)
  if($w.Count -ne 1 -or $w[0].kind -cne 'visible-content' -or $p.MainWindowHandle.ToInt64() -ne $w[0].hwnd -or ![GEAppLifecycleWindows]::IsWindow([IntPtr]($w[0].hwnd)) -or !(Test-Path -LiteralPath $web -PathType Container)){throw 'Exact native window/WebView profile unavailable'}
  $env:GE_NATIVE_PID=[string]$p.Id;$env:GE_NATIVE_GENERATION=$generation
- Write-Receipt "runtime-$label.json" @{pid=$p.Id;generation=$generation;window=$w[0].hwnd;path=$bin;profile=$profile;webview2=$web;sha256=$digest;listener='127.0.0.1:4444'}
+ Write-Receipt "runtime-$label.json" @{pid=$p.Id;generation=$generation;window=$w[0].hwnd;path=$bin;profile=$fixtureProfile;webview2=$web;sha256=$digest;listener='127.0.0.1:4444'}
 }
 function Assert-ExitGit($phase) {
- $repo=Join-Path $home 'FreshLifecycleRepo'
+ $repo=Join-Path $fixtureHome 'FreshLifecycleRepo'
  if($phase.repo -ine $repo){throw 'Wrong actual native repository'}
  $heads=git --no-optional-locks -C $repo rev-parse HEAD
  if($LASTEXITCODE -ne 0 -or $heads -cne $phase.git.head){throw 'Actual post-exit HEAD changed'}
@@ -168,7 +204,7 @@ function Assert-ExitGit($phase) {
  $remote=@(git --no-optional-locks -C $repo remote)
  if($LASTEXITCODE -ne 0 -or $remote.Count -ne 0){throw 'Unexpected post-exit remote'}
  if([IO.File]::ReadAllText((Join-Path $repo 'README.md')) -cne $phase.git.readme){throw 'Actual post-exit README changed'}
- $settings=(Get-Content -Raw -LiteralPath (Join-Path $profile 'settings.json')|ConvertFrom-Json).settings
+ $settings=(Get-Content -Raw -LiteralPath (Join-Path $fixtureProfile 'settings.json')|ConvertFrom-Json).settings
  if(@($settings.recentRepos).Count -ne 1 -or $settings.recentRepos[0].path.Replace('/','\') -ine $repo -or $settings.closeToTray -ne $false){throw 'Exact post-exit persisted registration changed'}
  return @{head=$heads;tree=$tree;branch=$branch;clean=$true;noRemote=$true;readmeUnchanged=$true;durableExactRegistration=$true}
 }
@@ -215,7 +251,7 @@ try {
  if($dpi -eq [IntPtr]::Zero){throw 'Cannot establish exact thread-only physical pixel census'}
  $owner=Enter-HostedDiagnosticOwner
  New-HostedDiagnosticPrivateRoot $root $owner
- New-Item -ItemType Directory -Path $profile,$home,(Join-Path $root 'gh-config'),(Join-Path $root 'glab-config')|Out-Null
+ New-Item -ItemType Directory -Path $fixtureProfile,$fixtureHome,(Join-Path $root 'gh-config'),(Join-Path $root 'glab-config')|Out-Null
  $env:GH_CONFIG_DIR=Join-Path $root 'gh-config';$env:GLAB_CONFIG_DIR=Join-Path $root 'glab-config'
  foreach($n in @('GH_TOKEN','GITHUB_TOKEN','GH_ENTERPRISE_TOKEN','GITHUB_ENTERPRISE_TOKEN','GITLAB_TOKEN','GLAB_TOKEN','GITLAB_ACCESS_TOKEN','GLAB_ACCESS_TOKEN','GITHUB_PAT','GH_HOST','GH_REPO','GH_DEBUG','GITLAB_HOST','GL_HOST','GIT_DIR','GIT_WORK_TREE','GIT_COMMON_DIR','GIT_INDEX_FILE','GIT_OBJECT_DIRECTORY','GIT_ALTERNATE_OBJECT_DIRECTORIES','GIT_CONFIG','GIT_CONFIG_PARAMETERS','GIT_CONFIG_COUNT','GIT_CONFIG_SYSTEM')){Remove-Item -LiteralPath ('Env:'+$n) -ErrorAction SilentlyContinue}
  $env:GIT_CONFIG_NOSYSTEM='1';$env:GIT_ALLOW_PROTOCOL='file';$env:GIT_CONFIG_GLOBAL=Join-Path $root 'gitconfig'
@@ -226,7 +262,7 @@ try {
  if($LASTEXITCODE -ne 0){throw 'Immutable original artifact stage failed'}
  $config=Get-Content -Raw -LiteralPath (Join-Path $out 'test-config.json')|ConvertFrom-Json
  if($config.identifier -cne 'io.github.flowforever.giteverything.e2e'){throw 'Exact original instrumented helper identifier differs'}
- if(@(Get-ChildItem -LiteralPath $profile -Force).Count -ne 0 -or @(Get-ChildItem -LiteralPath $home -Force).Count -ne 0 -or (Test-Path -LiteralPath $web)){throw 'Fresh launch was seeded'}
+ if(@(Get-ChildItem -LiteralPath $fixtureProfile -Force).Count -ne 0 -or @(Get-ChildItem -LiteralPath $fixtureHome -Force).Count -ne 0 -or (Test-Path -LiteralPath $web)){throw 'Fresh launch was seeded'}
  Start-Fixture first
  node scripts/e2e-native-windows-app-restart.mjs first
  if($LASTEXITCODE -ne 0){throw 'Fresh native Welcome/Create/registration/close settings failed'}
@@ -254,7 +290,7 @@ try {
  node scripts/e2e-native-windows-app-restart.mjs duplicate
  if($LASTEXITCODE -ne 0){throw 'Actual primary UI/registration after duplicate changed'}
  Normal-Close first
- if(!(Test-Path -LiteralPath (Join-Path $profile 'settings.json')) -or !(Test-Path -LiteralPath (Join-Path $home 'FreshLifecycleRepo\.git'))){throw 'Durable native registration/repo missing'}
+ if(!(Test-Path -LiteralPath (Join-Path $fixtureProfile 'settings.json')) -or !(Test-Path -LiteralPath (Join-Path $fixtureHome 'FreshLifecycleRepo\.git'))){throw 'Durable native registration/repo missing'}
  Start-Fixture restored
  node scripts/e2e-native-windows-app-restart.mjs restored
  if($LASTEXITCODE -ne 0){throw 'Exact restart and repository reopening failed'}

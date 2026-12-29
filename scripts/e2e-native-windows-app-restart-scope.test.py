@@ -18,17 +18,37 @@ class Tests(unittest.TestCase):
   f=os.environ.get("GE_APP001_PRIOR_RAW")
   if not f:self.skipTest("actual prior raw archive only supplied to local review")
   raw=pathlib.Path(f).read_bytes()
-  run={"id":m.PRIOR_RUN,"head_sha":m.PARENT,"head_branch":m.BRANCH,"event":"workflow_dispatch","path":m.WORKFLOW,"run_attempt":1,"repository":{"id":m.RID},"head_repository":{"id":m.RID},"status":"completed","conclusion":"failure"}
-  common={"run_id":m.PRIOR_RUN,"run_attempt":1,"head_sha":m.PARENT,"status":"completed"}
+  run={"id":m.PRIOR_RUN,"head_sha":m.OLD_PARENT,"head_branch":m.BRANCH,"event":"workflow_dispatch","path":m.WORKFLOW,"run_attempt":1,"repository":{"id":m.RID},"head_repository":{"id":m.RID},"status":"completed","conclusion":"failure"}
+  common={"run_id":m.PRIOR_RUN,"run_attempt":1,"head_sha":m.OLD_PARENT,"status":"completed"}
   names={5:("Exact Windows checkout and fresh raw output","success"),6:("Exact synthetic helper census guard (no native execution)","success"),7:("Authenticate original immutable historical Windows WebView2 artifact","failure"),8:("Actual fresh profile, Welcome/Create, singleton, normal exit/restart/reopen","skipped"),9:("Run actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9","success")}
   jobs={"total_count":2,"jobs":[common|{"id":162390753301,"name":"scope","conclusion":"success"},common|{"id":162390955244,"name":"NON-ADMISSION native WebDriver functional E2E (windows / desktop-app-restart-windows)","conclusion":"failure","steps":[{"number":n,"name":v[0],"status":"completed","conclusion":v[1]} for n,v in names.items()]}]}
-  a={"id":m.PRIOR_ARTIFACT,"name":m.PRIOR_NAME,"size_in_bytes":441,"digest":"sha256:"+m.PRIOR_SHA,"expired":False,"workflow_run":{"id":m.PRIOR_RUN,"head_sha":m.PARENT,"head_branch":m.BRANCH,"repository_id":m.RID,"head_repository_id":m.RID}}
+  a={"id":m.PRIOR_ARTIFACT,"name":m.PRIOR_NAME,"size_in_bytes":441,"digest":"sha256:"+m.PRIOR_SHA,"expired":False,"workflow_run":{"id":m.PRIOR_RUN,"head_sha":m.OLD_PARENT,"head_branch":m.BRANCH,"repository_id":m.RID,"head_repository_id":m.RID}}
   aa={"total_count":1,"artifacts":[a]}
   m.verify_prior_failure(run,jobs,aa,raw)
   bad=copy.deepcopy(jobs);bad["jobs"][1]["steps"][3]["conclusion"]="success"
   with self.assertRaises(ValueError):m.verify_prior_failure(run,bad,aa,raw)
   with self.assertRaises(ValueError):m.verify_prior_failure(run,jobs,aa|{"total_count":2},raw)
   with self.assertRaises(ValueError):m.verify_prior_failure(run,jobs,aa,raw+b"x")
+ def test_actual_recovery_raw_with_fixture_metadata(self):
+  f=os.environ.get("GE_APP001_RECOVERY_RAW")
+  if not f:self.skipTest("actual recovery raw archive only supplied to local review")
+  raw=pathlib.Path(f).read_bytes()
+  run={"id":m.RECOVERY_RUN,"head_sha":m.PARENT,"head_branch":m.BRANCH,"event":"workflow_dispatch","path":m.WORKFLOW,"run_attempt":1,"repository":{"id":m.RID},"head_repository":{"id":m.RID},"status":"completed","conclusion":"failure"}
+  common={"run_id":m.RECOVERY_RUN,"run_attempt":1,"head_sha":m.PARENT,"status":"completed"}
+  names={3:("Run pnpm/action-setup@v6.1.1","success"),6:("Exact Windows checkout and fresh raw output","success"),7:("Exact synthetic helper census guard (no native execution)","success"),8:("Authenticate original immutable historical Windows WebView2 artifact","success"),9:("Actual fresh profile, Welcome/Create, singleton, normal exit/restart/reopen","failure"),10:("Run actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9","success")}
+  jobs={"total_count":2,"jobs":[common|{"id":162396945865,"name":"scope","conclusion":"success"},common|{"id":162397129889,"name":"NON-ADMISSION native WebDriver functional E2E (windows / desktop-app-restart-windows)","conclusion":"failure","steps":[{"number":n,"name":v[0],"status":"completed","conclusion":v[1]} for n,v in names.items()]}]}
+  a={"id":m.RECOVERY_ARTIFACT,"name":m.RECOVERY_NAME,"size_in_bytes":441,"digest":"sha256:"+m.RECOVERY_SHA,"expired":False,"workflow_run":{"id":m.RECOVERY_RUN,"head_sha":m.PARENT,"head_branch":m.BRANCH,"repository_id":m.RID,"head_repository_id":m.RID}}
+  aa={"total_count":1,"artifacts":[a]}
+  m.verify_recovery_failure(run,jobs,aa,raw)
+  bad=copy.deepcopy(jobs);bad["jobs"][1]["steps"][4]["conclusion"]="success"
+  with self.assertRaises(ValueError):m.verify_recovery_failure(run,bad,aa,raw)
+  with self.assertRaises(ValueError):m.verify_recovery_failure(run,jobs,aa,raw+b"x")
+  with self.assertRaises(ValueError):m.verify_recovery_failure(run,jobs,aa|{"total_count":2},raw)
+ def test_prelaunch_error_exact(self):
+  raw=os.environ.get("GE_APP001_RECOVERY_LOG")
+  if raw:m.verify_recovery_log(pathlib.Path(raw).read_bytes())
+  m.verify_recovery_log(b"WriteError: scripts\\e2e-native-windows-app-restart.ps1:7\n$home=Join-Path $root 'home'\nCannot overwrite variable HOME because it is read-only or constant.\n")
+  with self.assertRaises(ValueError):m.verify_recovery_log(b"Cannot overwrite variable HOME because it is read-only or constant.")
  def test_two_checks(self):
   h="b"*64;line=h.encode()+b"  "+m.SELF.encode()
   self.assertEqual(m.normalized(m.WORKFLOW,line+b"\n"+line,h).count(m.MARKER),2)
