@@ -85,6 +85,8 @@ const fixtures = [
   ["worktree-create-identity", "test/apple-repo-browser/worktree-create-identity-check.mjs"],
   ["worktree-manager-semantic", "test/apple-repo-browser/worktree-manager-semantic-check.mjs"],
   ["agent-remaining-semantic", "test/apple-repo-browser/agent-remaining-semantic-check.mjs"],
+  ["agent-hooks-tray-semantic", "test/apple-repo-browser/agent-hooks-tray-semantic-check.mjs"],
+  ["ai-context-semantic", "test/apple-review-browser/ai-context-semantic-check.mjs"],
 ];
 if (browserAvailable) {
   step("modal", process.execPath, [fixtures[0][1]], 180000);

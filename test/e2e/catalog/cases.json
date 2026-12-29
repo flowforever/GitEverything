@@ -2646,7 +2646,8 @@
         "src/test/finding-recheck.test.tsx",
         "src/test/review-definition-navigation.test.tsx",
         "src/test/ai-review-finding-semantic.test.tsx",
-        "src/test/pr-review-panel-post.test.tsx"
+        "src/test/pr-review-panel-post.test.tsx",
+        "test/apple-review-browser/ai-context-semantic-check.mjs"
       ],
       "verified_results": [],
       "gaps": [
@@ -2721,7 +2722,8 @@
       "candidate_evidence": [
         "src/test/pr-diff-context.test.tsx",
         "src/test/pr-diff-context-warmup.test.tsx",
-        "src/test/mr-chat.test.tsx"
+        "src/test/mr-chat.test.tsx",
+        "test/apple-review-browser/ai-context-semantic-check.mjs"
       ],
       "verified_results": [],
       "gaps": [
@@ -2796,7 +2798,8 @@
         "src/test/agent-file-progress.test.tsx",
         "src/test/agent-progress-work-tabs.test.tsx",
         "src/test/agent-session-resume.test.ts",
-        "src/test/hooks-dialog-managed.test.tsx"
+        "src/test/hooks-dialog-managed.test.tsx",
+        "test/apple-repo-browser/agent-hooks-tray-semantic-check.mjs"
       ],
       "verified_results": [],
       "gaps": [
@@ -2975,7 +2978,8 @@
         "src/test/tray-worktree-navigation.test.tsx",
         "src/test/repository-activity.test.ts",
         "src/test/agent-progress-work-tabs.test.tsx",
-        "src/test/agent-tray-semantic.test.tsx"
+        "src/test/agent-tray-semantic.test.tsx",
+        "test/apple-repo-browser/agent-hooks-tray-semantic-check.mjs"
       ],
       "verified_results": [],
       "gaps": [

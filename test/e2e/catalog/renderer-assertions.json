@@ -705,6 +705,78 @@
       "variants": [
         "chromium-ax-keyboard-only"
       ]
+    },
+    {
+      "id": "GE-AG-001",
+      "check": "codex-preview-cancel-no-write-claude-confirm-only",
+      "suite": "agent-hooks-tray-semantic",
+      "variants": [
+        "synthetic-IPC-real-Chromium"
+      ]
+    },
+    {
+      "id": "GE-AG-001",
+      "check": "installed-vs-actual-edit-exact-original-session-checkout",
+      "suite": "agent-hooks-tray-semantic",
+      "variants": [
+        "synthetic-IPC-real-Chromium"
+      ]
+    },
+    {
+      "id": "GE-AG-005",
+      "check": "tray-repositories-latest-generation-time-range-same-named-worktrees",
+      "suite": "agent-hooks-tray-semantic",
+      "variants": [
+        "synthetic-IPC-real-Chromium"
+      ]
+    },
+    {
+      "id": "GE-AG-005",
+      "check": "two-consumers-single-edit-wave-notification-exact-tray-route",
+      "suite": "agent-hooks-tray-semantic",
+      "variants": [
+        "synthetic-IPC-real-Chromium"
+      ]
+    },
+    {
+      "id": "GE-AI-003",
+      "check": "actual-finding-severity-side-line-private-evidence",
+      "suite": "ai-context-semantic",
+      "variants": [
+        "synthetic-IPC-real-Chromium"
+      ]
+    },
+    {
+      "id": "GE-AI-003",
+      "check": "actual-private-recheck-exact-revision-original-preserved-stale-blocked",
+      "suite": "ai-context-semantic",
+      "variants": [
+        "synthetic-IPC-real-Chromium"
+      ]
+    },
+    {
+      "id": "GE-AI-003",
+      "check": "actual-open-selected-immutable-historical-review-result",
+      "suite": "ai-context-semantic",
+      "variants": [
+        "synthetic-IPC-real-Chromium"
+      ]
+    },
+    {
+      "id": "GE-AI-005",
+      "check": "actual-current-checkout-skill-exact-renamed-old-side-and-foreign-stale-refusal",
+      "suite": "ai-context-semantic",
+      "variants": [
+        "synthetic-IPC-real-Chromium"
+      ]
+    },
+    {
+      "id": "GE-AI-005",
+      "check": "actual-production-diff-context-pending-read-deduplicated-late-old-discarded",
+      "suite": "ai-context-semantic",
+      "variants": [
+        "synthetic-IPC-real-Chromium"
+      ]
     }
   ]
 }
