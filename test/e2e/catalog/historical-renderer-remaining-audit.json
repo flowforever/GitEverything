@@ -1,0 +1,568 @@
+{
+  "schemaVersion": 1,
+  "baseMaster": "4f96949d91202bbd7b57c26a2caee21fad082305",
+  "baseMasterTree": "4282a65ae5e4cf75a166e3fc62720219f68278ba",
+  "baseline": {
+    "sha": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+    "tree": "bdaa0a50a89c8b4f76e02c0655bef056438c1043"
+  },
+  "scope": "Historical Renderer evidence review only. No product change/build, no signed native/physical credit, no repeat success. Exact artifact byte claims are validated offline against immutable actual GitHub digest pins.",
+  "actualArtifacts": [
+    {
+      "artifact": 18112124087,
+      "run": 52446456577,
+      "source": "e1d7e6ced41eea68263689ddc595731d0d135241",
+      "tree": "a2fd695378b0c0258873b02bd544697d5ae74f57",
+      "sourceKind": "frozen",
+      "archiveSHA256": "b290ff2cdfaf29fd7e0ff29f543b3e14213c1632e9434b4da7a51dcc27d51e54",
+      "fileCount": 15,
+      "markersBySuite": {
+        "agent-remaining-semantic": [
+          {
+            "id": "GE-AG-002",
+            "check": "actual-changes-checkout-duplicate-late-disconnect-recovery-original-session",
+            "variant": "synthetic-IPC-real-Chromium"
+          },
+          {
+            "id": "GE-AG-003",
+            "check": "actual-existing-session-composer-failure-explicit-retry-no-duplicate-or-new-thread",
+            "variant": "synthetic-IPC-real-Chromium"
+          },
+          {
+            "id": "GE-NAT-008",
+            "check": "actual-agent-session-accessible-labels-and-keyboard-reply-partial",
+            "variant": "synthetic-IPC-real-Chromium"
+          },
+          {
+            "id": "GE-AG-004",
+            "check": "actual-original-session-reported-cost-once-unknown-uninvented",
+            "variant": "synthetic-IPC-real-Chromium"
+          }
+        ],
+        "agent-hooks-tray-semantic": [
+          {
+            "id": "GE-AG-001",
+            "check": "codex-preview-cancel-no-write-claude-confirm-only",
+            "variant": "synthetic-IPC-real-Chromium"
+          },
+          {
+            "id": "GE-AG-001",
+            "check": "installed-vs-actual-edit-exact-original-session-checkout",
+            "variant": "synthetic-IPC-real-Chromium"
+          },
+          {
+            "id": "GE-AG-005",
+            "check": "tray-repositories-latest-generation-time-range-same-named-worktrees",
+            "variant": "synthetic-IPC-real-Chromium"
+          },
+          {
+            "id": "GE-AG-005",
+            "check": "two-consumers-single-edit-wave-notification-exact-tray-route",
+            "variant": "synthetic-IPC-real-Chromium"
+          }
+        ],
+        "ai-context-semantic": [
+          {
+            "id": "GE-AI-003",
+            "check": "actual-finding-severity-side-line-private-evidence",
+            "variant": "synthetic-IPC-real-Chromium"
+          },
+          {
+            "id": "GE-AI-003",
+            "check": "actual-private-recheck-exact-revision-original-preserved-stale-blocked",
+            "variant": "synthetic-IPC-real-Chromium"
+          },
+          {
+            "id": "GE-AI-003",
+            "check": "actual-open-selected-immutable-historical-review-result",
+            "variant": "synthetic-IPC-real-Chromium"
+          },
+          {
+            "id": "GE-AI-005",
+            "check": "actual-current-checkout-skill-exact-renamed-old-side-and-foreign-stale-refusal",
+            "variant": "synthetic-IPC-real-Chromium"
+          },
+          {
+            "id": "GE-AI-005",
+            "check": "actual-production-diff-context-pending-read-deduplicated-late-old-discarded",
+            "variant": "synthetic-IPC-real-Chromium"
+          }
+        ],
+        "modal": [
+          {
+            "id": "GE-NAT-008",
+            "check": "actual-confirmation-ax-names-tab-containment-escape-cancel",
+            "variant": "chromium-ax-keyboard-only"
+          }
+        ],
+        "config-handoff": [],
+        "performance-renderer": [
+          {
+            "id": "GE-PERF-001",
+            "check": "actual-104-file-renderer-bounded-mount-scroll-and-unpaired-samples-partial",
+            "variant": "synthetic-IPC-real-Chromium"
+          }
+        ],
+        "performance-concurrent": [
+          {
+            "id": "GE-PERF-002",
+            "check": "four-real-chromium-windows-overlapping-repo-mr-agent-pending-real-diff-scroll",
+            "variant": "synthetic-IPC-real-Chromium",
+            "caseAdmitted": false
+          }
+        ]
+      },
+      "completedSuites": [
+        "agent-remaining-semantic",
+        "agent-hooks-tray-semantic",
+        "ai-context-semantic",
+        "modal",
+        "performance-renderer",
+        "performance-concurrent"
+      ]
+    },
+    {
+      "artifact": 18113234150,
+      "run": 52449167050,
+      "source": "2d8a4574312aa86b639788aaa94fa7561e7bb059",
+      "tree": "75eff1fe0572e7e55b3def2424012ebae4b094ed",
+      "sourceKind": "frozen",
+      "archiveSHA256": "0eb3cc6e1e0812f43654ec286b3cc5e66a60895b16579bf353cad416a1032792",
+      "fileCount": 3,
+      "markersBySuite": {
+        "config-handoff": [
+          {
+            "id": "GE-NAT-006",
+            "check": "old-renderer-settings-heal-reload-exact-window-draft-and-stale-write-refusal-partial",
+            "variant": "synthetic-IPC-real-Chromium"
+          }
+        ]
+      },
+      "completedSuites": [
+        "config-handoff"
+      ]
+    },
+    {
+      "artifact": 18113456773,
+      "run": 52446456505,
+      "source": "c26a4a30449c04860447b86c065fe0a93118716e",
+      "tree": "639b09bb8e310cb0aef725699e3b86d921062270",
+      "sourceKind": "current",
+      "archiveSHA256": "c4ed24ed6aa24ccd75da2d7efec655e7995b95ef96bfe3ae9a59933feb7ebaa2",
+      "fileCount": 11,
+      "markersBySuite": {
+        "config-handoff": [],
+        "performance-renderer": [
+          {
+            "id": "GE-PERF-001",
+            "check": "actual-104-file-renderer-bounded-mount-scroll-and-unpaired-samples-partial",
+            "variant": "synthetic-IPC-real-Chromium"
+          }
+        ],
+        "performance-concurrent": [
+          {
+            "id": "GE-PERF-002",
+            "check": "four-real-chromium-windows-overlapping-repo-mr-agent-pending-real-diff-scroll",
+            "variant": "synthetic-IPC-real-Chromium",
+            "caseAdmitted": false
+          }
+        ]
+      },
+      "completedSuites": [
+        "performance-renderer",
+        "performance-concurrent"
+      ]
+    },
+    {
+      "artifact": 18113859571,
+      "run": 52449166338,
+      "source": "69ca8547eda4f2c3148d3d5130855aebe9ab9ca9",
+      "tree": "1ff98a7a63f4143ab233293dcc2fa34ce24552f1",
+      "sourceKind": "current",
+      "archiveSHA256": "f3bede9dc7df388840e24fd11d2fbdab247751a44ffdb85170ab263138b5ae9c",
+      "fileCount": 3,
+      "markersBySuite": {
+        "config-handoff": [
+          {
+            "id": "GE-NAT-006",
+            "check": "old-renderer-settings-heal-reload-exact-window-draft-and-stale-write-refusal-partial",
+            "variant": "synthetic-IPC-real-Chromium"
+          }
+        ]
+      },
+      "completedSuites": [
+        "config-handoff"
+      ]
+    }
+  ],
+  "sourcePins": [
+    {
+      "path": "test/apple-repo-browser/agent-remaining-semantic-check.mjs",
+      "actualFrozenTestBlob": "265a8febf8c21496791f4bad21054306466a97b1"
+    },
+    {
+      "path": "test/apple-repo-browser/agent-remaining-semantic.tsx",
+      "actualFrozenTestBlob": "51f0484c0279363083da0e486a8e7dc58d36ed79"
+    },
+    {
+      "path": "test/apple-repo-browser/agent-hooks-tray-semantic-check.mjs",
+      "actualFrozenTestBlob": "9709eaf4069c206bd2be496836e9850472ca0c96"
+    },
+    {
+      "path": "test/apple-repo-browser/agent-hooks-tray-semantic.tsx",
+      "actualFrozenTestBlob": "1ff729c51cafca001ab1259e10f15c662d1001e2"
+    },
+    {
+      "path": "src/lib/stores/notifications.ts",
+      "actualFrozenTestBlob": "3b5cb02b2f039465def3068c4a2825f7b10ac020"
+    },
+    {
+      "path": "src/features/agent-progress/use-tray-worktree-navigation.ts",
+      "actualFrozenTestBlob": "61b15d920c1b997008aa60abd54f420ad1e242af"
+    },
+    {
+      "path": "src/features/agent-progress/activity.ts",
+      "actualFrozenTestBlob": "de7984c9c540094c7292acf73d377b6fac06ead6"
+    },
+    {
+      "path": "src/features/agent-progress/TrayPopover.tsx",
+      "actualFrozenTestBlob": "1bc4792a3a8101ab4e7b136f6e66d5aca3a10b33"
+    },
+    {
+      "path": "src/features/diff/DiffSurface.tsx",
+      "actualFrozenTestBlob": "3c863e789c73f17e4a49711124722cf62a4fe0cc"
+    },
+    {
+      "path": "src/features/shortcuts/CommandPalette.tsx",
+      "actualFrozenTestBlob": "5999554f9759daa38a9d906185f6f7617b332584"
+    },
+    {
+      "path": "src/features/pulls/ReviewComposer.tsx",
+      "actualFrozenTestBlob": "c11cf736eb76b5b6afee609f31ac21c6d45bb3bb"
+    }
+  ],
+  "cells": [
+    {
+      "key": "GE-APP-008/renderer-e2e/linux",
+      "status": "frozen-product-gap",
+      "reason": "Current keyboard restoration later fixed; historical frozen no claim.",
+      "actualSuccessfulMarkers": [],
+      "caseAdmitted": false
+    },
+    {
+      "key": "GE-WT-004/renderer-e2e/linux",
+      "status": "frozen-product-gap",
+      "reason": "Current TrayPopover disconnect/end scope fix later; no historical claim.",
+      "actualSuccessfulMarkers": [],
+      "caseAdmitted": false
+    },
+    {
+      "key": "GE-MR-005/renderer-e2e/linux",
+      "status": "frozen-product-gap",
+      "reason": "Frozen known retained diff draft/anchor regression; no historical claim.",
+      "actualSuccessfulMarkers": [],
+      "caseAdmitted": false
+    },
+    {
+      "key": "GE-DIF-007/renderer-e2e/linux",
+      "status": "frozen-product-gap",
+      "reason": "Frozen actual 3/14 prior marker coverage, later keyboard precedence changes; no historical claim.",
+      "actualSuccessfulMarkers": [],
+      "caseAdmitted": false
+    },
+    {
+      "key": "GE-AI-003/renderer-e2e/linux",
+      "status": "partial-native-boundary",
+      "reason": "Frozen actual all3 renderer marker checks incl Open preserved immutable Review record; original CLI session identity not proved.",
+      "actualSuccessfulMarkers": [
+        {
+          "artifact": 18112124087,
+          "kind": "frozen",
+          "suite": "ai-context-semantic",
+          "marker": {
+            "id": "GE-AI-003",
+            "check": "actual-finding-severity-side-line-private-evidence",
+            "variant": "synthetic-IPC-real-Chromium"
+          }
+        },
+        {
+          "artifact": 18112124087,
+          "kind": "frozen",
+          "suite": "ai-context-semantic",
+          "marker": {
+            "id": "GE-AI-003",
+            "check": "actual-private-recheck-exact-revision-original-preserved-stale-blocked",
+            "variant": "synthetic-IPC-real-Chromium"
+          }
+        },
+        {
+          "artifact": 18112124087,
+          "kind": "frozen",
+          "suite": "ai-context-semantic",
+          "marker": {
+            "id": "GE-AI-003",
+            "check": "actual-open-selected-immutable-historical-review-result",
+            "variant": "synthetic-IPC-real-Chromium"
+          }
+        }
+      ],
+      "caseAdmitted": false
+    },
+    {
+      "key": "GE-AI-005/renderer-e2e/linux",
+      "status": "unsupported-product-interaction",
+      "reason": "Frozen actual both MR context markers, generalized Repo Chat interaction not established in frozen product.",
+      "actualSuccessfulMarkers": [
+        {
+          "artifact": 18112124087,
+          "kind": "frozen",
+          "suite": "ai-context-semantic",
+          "marker": {
+            "id": "GE-AI-005",
+            "check": "actual-current-checkout-skill-exact-renamed-old-side-and-foreign-stale-refusal",
+            "variant": "synthetic-IPC-real-Chromium"
+          }
+        },
+        {
+          "artifact": 18112124087,
+          "kind": "frozen",
+          "suite": "ai-context-semantic",
+          "marker": {
+            "id": "GE-AI-005",
+            "check": "actual-production-diff-context-pending-read-deduplicated-late-old-discarded",
+            "variant": "synthetic-IPC-real-Chromium"
+          }
+        }
+      ],
+      "caseAdmitted": false
+    },
+    {
+      "key": "GE-AG-001/renderer-e2e/linux",
+      "status": "partial-native-boundary",
+      "reason": "Frozen actual both renderer hook-control and original session route markers; provider hook execution and actual Worktree mutation not proven by this synthetic boundary.",
+      "actualSuccessfulMarkers": [
+        {
+          "artifact": 18112124087,
+          "kind": "frozen",
+          "suite": "agent-hooks-tray-semantic",
+          "marker": {
+            "id": "GE-AG-001",
+            "check": "codex-preview-cancel-no-write-claude-confirm-only",
+            "variant": "synthetic-IPC-real-Chromium"
+          }
+        },
+        {
+          "artifact": 18112124087,
+          "kind": "frozen",
+          "suite": "agent-hooks-tray-semantic",
+          "marker": {
+            "id": "GE-AG-001",
+            "check": "installed-vs-actual-edit-exact-original-session-checkout",
+            "variant": "synthetic-IPC-real-Chromium"
+          }
+        }
+      ],
+      "caseAdmitted": false
+    },
+    {
+      "key": "GE-AG-002/renderer-e2e/linux",
+      "status": "independent-renderer-review-candidate",
+      "reason": "Frozen actual exact 9-entry A/B route log plus production checkout-scoped renderer test checks duplicate file events, held A response while B active, disconnect and fresh resync, exact original session route; review whole Renderer-only semantics separately from native/provider.",
+      "actualSuccessfulMarkers": [
+        {
+          "artifact": 18112124087,
+          "kind": "frozen",
+          "suite": "agent-remaining-semantic",
+          "marker": {
+            "id": "GE-AG-002",
+            "check": "actual-changes-checkout-duplicate-late-disconnect-recovery-original-session",
+            "variant": "synthetic-IPC-real-Chromium"
+          }
+        }
+      ],
+      "caseAdmitted": false
+    },
+    {
+      "key": "GE-AG-003/renderer-e2e/linux",
+      "status": "partial-native-boundary",
+      "reason": "Frozen actual original-session resume/failure/retry/no new thread; external Review Comment/Followup and native session authority not proved.",
+      "actualSuccessfulMarkers": [
+        {
+          "artifact": 18112124087,
+          "kind": "frozen",
+          "suite": "agent-remaining-semantic",
+          "marker": {
+            "id": "GE-AG-003",
+            "check": "actual-existing-session-composer-failure-explicit-retry-no-duplicate-or-new-thread",
+            "variant": "synthetic-IPC-real-Chromium"
+          }
+        }
+      ],
+      "caseAdmitted": false
+    },
+    {
+      "key": "GE-AG-004/renderer-e2e/linux",
+      "status": "unsupported-product-interaction",
+      "reason": "Frozen actual reported cost counted once, unknown unestimated; no established Main/SubAgent accounting UI or native receipt.",
+      "actualSuccessfulMarkers": [
+        {
+          "artifact": 18112124087,
+          "kind": "frozen",
+          "suite": "agent-remaining-semantic",
+          "marker": {
+            "id": "GE-AG-004",
+            "check": "actual-original-session-reported-cost-once-unknown-uninvented",
+            "variant": "synthetic-IPC-real-Chromium"
+          }
+        }
+      ],
+      "caseAdmitted": false
+    },
+    {
+      "key": "GE-AG-005/renderer-e2e/linux",
+      "status": "frozen-product-limitation",
+      "reason": "Frozen actual two mounted consumers, current notification store explicitly documents separate per-window inbox copies. Cannot honestly claim single cross-window notification state.",
+      "actualSuccessfulMarkers": [
+        {
+          "artifact": 18112124087,
+          "kind": "frozen",
+          "suite": "agent-hooks-tray-semantic",
+          "marker": {
+            "id": "GE-AG-005",
+            "check": "tray-repositories-latest-generation-time-range-same-named-worktrees",
+            "variant": "synthetic-IPC-real-Chromium"
+          }
+        },
+        {
+          "artifact": 18112124087,
+          "kind": "frozen",
+          "suite": "agent-hooks-tray-semantic",
+          "marker": {
+            "id": "GE-AG-005",
+            "check": "two-consumers-single-edit-wave-notification-exact-tray-route",
+            "variant": "synthetic-IPC-real-Chromium"
+          }
+        }
+      ],
+      "caseAdmitted": false
+    },
+    {
+      "key": "GE-NAT-006/renderer-e2e/linux",
+      "status": "partial-native-boundary",
+      "reason": "Corrected exact frozen/current config retry actual pass. Renderer healer, reload, exact repo/draft, stale write refusal are proven, not full real profile migration/rollback/multi-window preservation.",
+      "actualSuccessfulMarkers": [
+        {
+          "artifact": 18113234150,
+          "kind": "frozen",
+          "suite": "config-handoff",
+          "marker": {
+            "id": "GE-NAT-006",
+            "check": "old-renderer-settings-heal-reload-exact-window-draft-and-stale-write-refusal-partial",
+            "variant": "synthetic-IPC-real-Chromium"
+          }
+        },
+        {
+          "artifact": 18113859571,
+          "kind": "current",
+          "suite": "config-handoff",
+          "marker": {
+            "id": "GE-NAT-006",
+            "check": "old-renderer-settings-heal-reload-exact-window-draft-and-stale-write-refusal-partial",
+            "variant": "synthetic-IPC-real-Chromium"
+          }
+        }
+      ],
+      "caseAdmitted": false
+    },
+    {
+      "key": "GE-NAT-008/renderer-e2e/linux",
+      "status": "physical-native-boundary",
+      "reason": "Frozen actual two real Chromium AX keyboard markers; native VoiceOver/NVDA/Orca and hardware validation are distinct.",
+      "actualSuccessfulMarkers": [
+        {
+          "artifact": 18112124087,
+          "kind": "frozen",
+          "suite": "agent-remaining-semantic",
+          "marker": {
+            "id": "GE-NAT-008",
+            "check": "actual-agent-session-accessible-labels-and-keyboard-reply-partial",
+            "variant": "synthetic-IPC-real-Chromium"
+          }
+        },
+        {
+          "artifact": 18112124087,
+          "kind": "frozen",
+          "suite": "modal",
+          "marker": {
+            "id": "GE-NAT-008",
+            "check": "actual-confirmation-ax-names-tab-containment-escape-cancel",
+            "variant": "chromium-ax-keyboard-only"
+          }
+        }
+      ],
+      "caseAdmitted": false
+    },
+    {
+      "key": "GE-PERF-001/renderer-e2e/linux",
+      "status": "partial-measurement-boundary",
+      "reason": "Frozen and current actual 104-file unpaired renderer measurements, not balanced old/new same-machine native package P50/P95 CPU RSS budget.",
+      "actualSuccessfulMarkers": [
+        {
+          "artifact": 18112124087,
+          "kind": "frozen",
+          "suite": "performance-renderer",
+          "marker": {
+            "id": "GE-PERF-001",
+            "check": "actual-104-file-renderer-bounded-mount-scroll-and-unpaired-samples-partial",
+            "variant": "synthetic-IPC-real-Chromium"
+          }
+        },
+        {
+          "artifact": 18113456773,
+          "kind": "current",
+          "suite": "performance-renderer",
+          "marker": {
+            "id": "GE-PERF-001",
+            "check": "actual-104-file-renderer-bounded-mount-scroll-and-unpaired-samples-partial",
+            "variant": "synthetic-IPC-real-Chromium"
+          }
+        }
+      ],
+      "caseAdmitted": false
+    },
+    {
+      "key": "GE-PERF-002/renderer-e2e/linux",
+      "status": "partial-measurement-boundary",
+      "reason": "Frozen/current actual four distinct concurrent Chromium windows, scoped pending/terminal and retirement; not native performance or OS-level absence of leaks.",
+      "actualSuccessfulMarkers": [
+        {
+          "artifact": 18112124087,
+          "kind": "frozen",
+          "suite": "performance-concurrent",
+          "marker": {
+            "id": "GE-PERF-002",
+            "check": "four-real-chromium-windows-overlapping-repo-mr-agent-pending-real-diff-scroll",
+            "variant": "synthetic-IPC-real-Chromium",
+            "caseAdmitted": false
+          }
+        },
+        {
+          "artifact": 18113456773,
+          "kind": "current",
+          "suite": "performance-concurrent",
+          "marker": {
+            "id": "GE-PERF-002",
+            "check": "four-real-chromium-windows-overlapping-repo-mr-agent-pending-real-diff-scroll",
+            "variant": "synthetic-IPC-real-Chromium",
+            "caseAdmitted": false
+          }
+        }
+      ],
+      "caseAdmitted": false
+    }
+  ],
+  "reviewCandidates": [
+    "GE-AG-002/renderer-e2e/linux"
+  ],
+  "caseAdmitted": false
+}

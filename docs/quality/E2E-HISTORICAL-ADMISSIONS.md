@@ -213,3 +213,37 @@ rerun and no product package is built. The associated exact scope may
 retain the already authenticated disposable DMG fixture through the
 actual #370 receipt chain; any missing evidence takes the normal fixture
 path, with no new release/native credit.
+
+### Exact seven functional-layer closure candidates
+
+One combined evidence-only cohort proposes six new Contract (L1) cells,
+GE-NAT-001, GE-NAT-002, GE-NAT-004, GE-NAT-008, GE-PERF-001 and
+GE-PERF-002, and the GE-AG-002 Renderer (L2) cell. The exact machine-readable
+roster, aggregate ledger and raw proof references are in
+`test/e2e/catalog/historical-functional-closure-candidates.json`.
+The executable aggregate reconstructs all 180 distinct historical functional
+keys in `test/e2e/catalog/historical-functional-ledger.json` from the unchanged
+173-cell snapshot plus the seven exact raw-validated rows. It requires reviewed
+merge before reporting formal historical coverage; canonical admission remains
+unchanged. The two isolated source-test jobs in actual run 52458234192 passed all
+six targeted Vitest cases, two shell-policy tests, one static
+updater-policy test and three method tests each (frozen and current).
+The immutable raw artifacts 18117374610 and 18118058212 are independently
+replayed alongside the prior frozen Contract and backend artifacts
+17968343465 (5815 checks) and 17968745350 (4761 checks), without re-running
+the successful full suites. The historical AG002 Renderer artifact
+18112124087 is independently validated for its specific successful
+four-check suite despite a separate failed sibling configuration.
+
+GE-NAT-004 is only the updater consent/configuration/data-preservation
+contract, including static signature requirements; not a new real
+signature or package install test. The PERF cells are only the
+state/fixture/interface and measurement contracts, not fresh runtime
+performance measurements. No cell adds native, physical-device, signed
+package, or whole-case evidence. The prior historical functional count
+173/288 would increase to 180/288 only after reviewed live proof and
+merge. Canonical coverage stays 15/288, historical native evidence
+31 cells, and signed-core evidence 19/27. No successful original
+scenario is rerun and no product or Worker is rebuilt. The disposable
+DMG fixture verification is retained exclusively from actual #371 with
+its independently authenticated direct predecessor receipt.
