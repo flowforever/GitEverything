@@ -44,3 +44,113 @@ jobs:
           path: ${{ env.GE_E2E_OUTPUT_DIR }}
           if-no-files-found: error
           retention-days: 14
+
+  pr380-horizontal-markdown-diagnostic:
+    if: github.event_name == 'workflow_dispatch' && github.ref_name == 'test/e2e-pr380-horizontal-markdown-diagnostic-v2' && github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
+    concurrency:
+      group: pr380-horizontal-markdown-diagnostic-v2
+      cancel-in-progress: false
+    env:
+      CHROME_BIN: google-chrome
+      VITE_POSTHOG_KEY: ""
+      VITE_POSTHOG_HOST: ""
+      VITE_GITDESKTOP_FORK_STABLE: "1"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Authenticate exact diagnostic overlay before dependency setup
+        env:
+          EXPECTED_PRODUCT: ${{ inputs.candidate_sha }}
+          GH_TOKEN: ${{ github.token }}
+          GE_REVIEW_PREFS_SCREENSHOT_DIR: ${{ runner.temp }}/ge-pr380-markdown-diagnostic/screenshots
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_EVENT_NAME" = workflow_dispatch
+          test "$GITHUB_REPOSITORY" = flowforever/GitEverything
+          test "$GITHUB_REPOSITORY_ID" = 1460836179
+          test "$GITHUB_REF" = refs/heads/test/e2e-pr380-horizontal-markdown-diagnostic-v2
+          test "$GITHUB_REF_NAME" = test/e2e-pr380-horizontal-markdown-diagnostic-v2
+          test "$EXPECTED_PRODUCT" = 2eaabcea9a5b0858d8efe780b51f58125843c559
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git show -s --format=%P HEAD)" = "$EXPECTED_PRODUCT"
+          test "$(git rev-parse "$EXPECTED_PRODUCT^{tree}")" = 6f334eefff91f72c1805d9e54117fc199cb8db30
+          test -z "$(git status --porcelain --untracked-files=all)"
+          mkdir -m 700 "$RUNNER_TEMP/ge-pr380-markdown-diagnostic"
+          mkdir -m 700 "$GE_REVIEW_PREFS_SCREENSHOT_DIR"
+          out="$RUNNER_TEMP/ge-pr380-markdown-diagnostic"
+          prior_meta=$(mktemp -d "$RUNNER_TEMP/ge-pr380-prior-meta.XXXXXX")
+          trap 'rm -rf -- "$prior_meta"' EXIT
+          gh api repos/flowforever/GitEverything/actions/runs/52570670973 > "$prior_meta/prior-run.json"
+          gh api repos/flowforever/GitEverything/actions/jobs/162661613359 > "$prior_meta/prior-job.json"
+          python3 - "$out" "$prior_meta" <<'PYTHON'
+          import hashlib, json, os, pathlib, subprocess, sys
+          out = pathlib.Path(sys.argv[1])
+          prior_meta = pathlib.Path(sys.argv[2])
+          root = pathlib.Path.cwd()
+          def git(*args): return subprocess.check_output(["git", *args]).decode().strip()
+          prior = "2eaabcea9a5b0858d8efe780b51f58125843c559"
+          rows = [
+            ("M", ".github/workflows/e2e-performance-pair.yml"),
+            ("M", "scripts/e2e-paired-renderer-performance.sh"),
+            ("M", "test/apple-review-browser/check-preferences.mjs"),
+            ("A", "test/apple-review-browser/markdown-quiet.mjs"),
+            ("A", "test/apple-review-browser/markdown-quiet.test.mjs"),
+          ]
+          assert git("diff", "--name-status", "--no-renames", prior, "HEAD") == "\n".join("\t".join(row) for row in rows)
+          pins = {
+            "scripts/e2e-paired-renderer-performance.sh": "e07aa019dcca2df31fbb9052757575052c1c981737d389bc699b10564b1589aa",
+            "test/apple-review-browser/check-preferences.mjs": "edff7031d479738e6e18ae290b29c77adda0028d870020b7c2a3c0c5dd3065e1",
+            "test/apple-review-browser/markdown-quiet.mjs": "5917320aa8d8b00c3547320a3ac0a0f278e3ef58b479792dda00addcc83511ee",
+            "test/apple-review-browser/markdown-quiet.test.mjs": "3a503f5e5175eedddf40a3c5ea0c2dcc4474eea916915f8c14c8cb1905ea75f3",
+
+          }
+          for path, sha in pins.items():
+              assert hashlib.sha256((root / path).read_bytes()).hexdigest() == sha
+          for _, path in rows:
+              entry = git("ls-tree", "HEAD", "--", path).split()
+              assert entry[:2] == ["100644", "blob"]
+          r = json.loads((prior_meta / "prior-run.json").read_text())
+          assert (r["id"], r["head_sha"], r["event"], r["run_attempt"], r["status"], r["conclusion"], r["path"]) == (52570670973, prior, "pull_request", 1, "completed", "failure", ".github/workflows/frontend.yml")
+          j = json.loads((prior_meta / "prior-job.json").read_text())
+          assert (j["id"], j["run_id"], j["name"], j["status"], j["conclusion"]) == (162661613359, 52570670973, "checks", "completed", "failure")
+          assert [(s["name"],s["conclusion"]) for s in j["steps"] if s["name"] == "Validate desktop, repository and review geometry in Chrome"] == [("Validate desktop, repository and review geometry in Chrome", "failure")]
+          receipt = {"schemaVersion":1, "diagnosticOnly":True, "formalAdmission":False, "productSourceSha":prior, "productTree":git("rev-parse",prior+"^{tree}"), "priorMergeSha":"f9af61a0c3d1b73111dc5689aa0fc90c3f85d65d", "actualOverlaySha":git("rev-parse","HEAD"), "actualOverlayTree":git("rev-parse","HEAD^{tree}"), "changedPaths":rows, "sha256":pins, "priorRun":r["id"],"priorJob":j["id"], "priorFailedCase":"horizontal Markdown Diff after actual Old reload; original candidateCount 0 and trusted click label null", "originalVisualArtifactId":18167170277}
+          (out / "source-identity.json").write_text(json.dumps(receipt,indent=2)+"\n")
+          # No unneeded prior job metadata (e.g. runner name) leaves this step.
+          (prior_meta / "prior-run.json").unlink()
+          (prior_meta / "prior-job.json").unlink()
+          PYTHON
+      - uses: pnpm/action-setup@v6.1.1
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - name: Install exact fixture dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Unit-check measured quiet and benchmark overlay consistency
+        run: node --test test/apple-review-browser/markdown-quiet.test.mjs
+      - name: One focused real Chromium fixture journey
+        env:
+          GE_REVIEW_PREFS_SCREENSHOT_DIR: ${{ runner.temp }}/ge-pr380-markdown-diagnostic/screenshots
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -z "$(git status --porcelain --untracked-files=all)"
+          unset GE_REVIEW_REUSE GE_REVIEW_FIXTURE_DIST GE_REVIEW_PERF_OUTPUT GE_PERF_PAIR_ID
+          node test/apple-review-browser/check-preferences.mjs --diagnostic-horizontal-markdown 2>&1 | tee "$RUNNER_TEMP/ge-pr380-markdown-diagnostic/diagnostic.log"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: pr380-horizontal-markdown-diagnostic-${{ github.run_id }}
+          path: ${{ runner.temp }}/ge-pr380-markdown-diagnostic
+          if-no-files-found: error
+          retention-days: 14
