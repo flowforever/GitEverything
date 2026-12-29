@@ -1,0 +1,386 @@
+{
+  "schemaVersion": 1,
+  "repository": "flowforever/GitEverything",
+  "repositoryId": 1460836179,
+  "baseline": {
+    "sha": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+    "tree": "bdaa0a50a89c8b4f76e02c0655bef056438c1043"
+  },
+  "policy": "native-frozen-app002-three-platform-v1",
+  "canonicalNativeDenominator": 96,
+  "canonicalAdmissionChanged": false,
+  "caseAdmitted": false,
+  "eligible": [
+    {
+      "caseId": "GE-APP-002",
+      "layer": "native",
+      "platform": "linux",
+      "scenarios": [
+        "linux/app-legacy-profile",
+        "linux/app-settings-damage",
+        "linux/app-optional-missing",
+        "linux/app-optional-empty",
+        "linux/app-optional-mixed",
+        "linux/profile-restart"
+      ]
+    },
+    {
+      "caseId": "GE-APP-002",
+      "layer": "native",
+      "platform": "macos",
+      "scenarios": [
+        "macos/missing",
+        "macos/empty",
+        "macos/mixed",
+        "macos/damage"
+      ]
+    },
+    {
+      "caseId": "GE-APP-002",
+      "layer": "native",
+      "platform": "windows",
+      "scenarios": [
+        "windows/missing",
+        "windows/empty",
+        "windows/mixed",
+        "windows/damage"
+      ]
+    }
+  ],
+  "rawScenarios": {
+    "linux/app-legacy-profile": {
+      "runId": 52445287496,
+      "runAttempt": 1,
+      "jobId": 162238174011,
+      "artifactId": 18113012854,
+      "size": 222928,
+      "sha256": "cfb5997b50e048a16e05d5477afdf5574bbaa8be4120bf93891a27ba98f8fcc0",
+      "sourceSha": "8293521f41191dad54faecc152bf8aa1d4967093",
+      "sourceTree": "61ed97825fc8ce1e0a90ad80a434b1101210e5f9"
+    },
+    "linux/app-settings-damage": {
+      "runId": 52445287496,
+      "runAttempt": 1,
+      "jobId": 162238173900,
+      "artifactId": 18111824097,
+      "size": 491698,
+      "sha256": "84144a04f7d6f4f2c369aca920e900720aa8d8741b3efdd7e555153ebeb48ca0",
+      "sourceSha": "8293521f41191dad54faecc152bf8aa1d4967093",
+      "sourceTree": "61ed97825fc8ce1e0a90ad80a434b1101210e5f9"
+    },
+    "linux/app-optional-missing": {
+      "runId": 52445287496,
+      "runAttempt": 1,
+      "jobId": 162238173952,
+      "artifactId": 18112911864,
+      "size": 224036,
+      "sha256": "ebec9e9d8720e6d6edb56875d744a4874199cf791ad8d9da0e19fc8323a9f21a",
+      "sourceSha": "8293521f41191dad54faecc152bf8aa1d4967093",
+      "sourceTree": "61ed97825fc8ce1e0a90ad80a434b1101210e5f9"
+    },
+    "linux/app-optional-empty": {
+      "runId": 52445287496,
+      "runAttempt": 1,
+      "jobId": 162238173919,
+      "artifactId": 18112303016,
+      "size": 223015,
+      "sha256": "f8a29cef4271f4ce3dd10ea0d8492bb50a946062c2d0c297e8d436de68488172",
+      "sourceSha": "8293521f41191dad54faecc152bf8aa1d4967093",
+      "sourceTree": "61ed97825fc8ce1e0a90ad80a434b1101210e5f9"
+    },
+    "linux/app-optional-mixed": {
+      "runId": 52445287496,
+      "runAttempt": 1,
+      "jobId": 162238173962,
+      "artifactId": 18112159753,
+      "size": 318809,
+      "sha256": "23263b83299e227b9a9f0fb07437bda17b25925814712a62b06d68a824d54b45",
+      "sourceSha": "8293521f41191dad54faecc152bf8aa1d4967093",
+      "sourceTree": "61ed97825fc8ce1e0a90ad80a434b1101210e5f9"
+    },
+    "linux/profile-restart": {
+      "runId": 52445287496,
+      "runAttempt": 1,
+      "jobId": 162238174014,
+      "artifactId": 18112018526,
+      "size": 419646,
+      "sha256": "16544d9a34ae43da6928f80b87acea256e5db986eaaba6c1b52fd03ac7f7b6d6",
+      "sourceSha": "8293521f41191dad54faecc152bf8aa1d4967093",
+      "sourceTree": "61ed97825fc8ce1e0a90ad80a434b1101210e5f9"
+    },
+    "macos/missing": {
+      "runId": 52445287496,
+      "runAttempt": 1,
+      "jobId": 162238174729,
+      "artifactId": 18114236469,
+      "size": 71249,
+      "sha256": "d3ed47d8773e45dce5dc0f7991957ee0cabf971320d79548d45f569d48af33f6",
+      "sourceSha": "8293521f41191dad54faecc152bf8aa1d4967093",
+      "sourceTree": "61ed97825fc8ce1e0a90ad80a434b1101210e5f9"
+    },
+    "macos/empty": {
+      "runId": 52445287496,
+      "runAttempt": 1,
+      "jobId": 162238174722,
+      "artifactId": 18114965087,
+      "size": 71241,
+      "sha256": "cd82de4323757f22611fbc100b747a08af8cc6c2c3f50bf196e444bc441bb019",
+      "sourceSha": "8293521f41191dad54faecc152bf8aa1d4967093",
+      "sourceTree": "61ed97825fc8ce1e0a90ad80a434b1101210e5f9"
+    },
+    "macos/mixed": {
+      "runId": 52445287496,
+      "runAttempt": 1,
+      "jobId": 162238174651,
+      "artifactId": 18113542615,
+      "size": 179083,
+      "sha256": "2906b831b68fc58d68393ecca1a6ee0435e508b7d18bda280cac24797f73215c",
+      "sourceSha": "8293521f41191dad54faecc152bf8aa1d4967093",
+      "sourceTree": "61ed97825fc8ce1e0a90ad80a434b1101210e5f9"
+    },
+    "macos/damage": {
+      "runId": 52445287496,
+      "runAttempt": 1,
+      "jobId": 162238174754,
+      "artifactId": 18113608341,
+      "size": 736977,
+      "sha256": "886f2fbdc8ec0a18555f963197386a552e8e15595f10c11a28e85b5a76c75a40",
+      "sourceSha": "8293521f41191dad54faecc152bf8aa1d4967093",
+      "sourceTree": "61ed97825fc8ce1e0a90ad80a434b1101210e5f9"
+    },
+    "windows/missing": {
+      "runId": 52203975449,
+      "runAttempt": 1,
+      "jobId": 161439176558,
+      "artifactId": 18012959920,
+      "size": 59771,
+      "sha256": "c90adf8717d7db28bcc7defe0e49b8a078aaaeaf84ce1085f7b3df55c3a29cf4",
+      "sourceSha": "794a41df26bed1a8e1751e2a702c7245c4ec8e9b",
+      "sourceTree": "17a9016adfee187b75c2ca9f795a109f6a41d499"
+    },
+    "windows/empty": {
+      "runId": 52203975449,
+      "runAttempt": 1,
+      "jobId": 161439176670,
+      "artifactId": 18014896150,
+      "size": 59663,
+      "sha256": "f8f5f81c5ef377c6475c468e92e191adc276bdefc83a058ff100f8b3ae0739fb",
+      "sourceSha": "794a41df26bed1a8e1751e2a702c7245c4ec8e9b",
+      "sourceTree": "17a9016adfee187b75c2ca9f795a109f6a41d499"
+    },
+    "windows/mixed": {
+      "runId": 52203975449,
+      "runAttempt": 1,
+      "jobId": 161439176643,
+      "artifactId": 18014741413,
+      "size": 124944,
+      "sha256": "8884550fa55cdf4ee6c1f2ea32c212418cd27c973b956eabedf8752baf02b086",
+      "sourceSha": "794a41df26bed1a8e1751e2a702c7245c4ec8e9b",
+      "sourceTree": "17a9016adfee187b75c2ca9f795a109f6a41d499"
+    },
+    "windows/damage": {
+      "runId": 52203975449,
+      "runAttempt": 1,
+      "jobId": 161439176603,
+      "artifactId": 18015075697,
+      "size": 324568,
+      "sha256": "1db7cfd04c7c7b37b2f790c45098ff093f9133de6e8a455bd47a349e3d9589c9",
+      "sourceSha": "794a41df26bed1a8e1751e2a702c7245c4ec8e9b",
+      "sourceTree": "17a9016adfee187b75c2ca9f795a109f6a41d499"
+    }
+  },
+  "rawProducers": {
+    "linux": {
+      "artifact": {
+        "artifactId": 17968088513,
+        "metadataSize": 31388175,
+        "name": "e2e-native-linux-build-shadow-52089505285-attempt-1",
+        "sha256": "c40f2b440d369fcffeba85e34cc214976c5f8345c9eaff2916678048671d74b9"
+      },
+      "binarySha256": "70541d7ff8c40bed9642b51774f4081c245ade5788bb10bb95daddcec2853779",
+      "context": {
+        "attempt": 1,
+        "head": "b2a6be1cf1b495a7c156af8b8f8893f53fba989b",
+        "run": 52089505285,
+        "source": "d0ae9725ba0f52e87448aaf6f60fdad9a0ff572a"
+      },
+      "driverSha256": "1a8a17d58e5bfa6652a234ec1e16e0f7f2e7031e6b6285daa589e5c733f743c5",
+      "job": {
+        "conclusion": "success",
+        "durationSeconds": 801.0,
+        "end": "2026-12-27T09:57:02Z",
+        "jobId": 161064704460,
+        "name": "Native Linux shadow build (not baseline admission)",
+        "start": "2026-12-27T09:43:41Z"
+      },
+      "manifestSha256": "060de4ed80b72c3a0c4474f5f3d48e0087d02aa04975cb8bffb522aae4a45131",
+      "tree": "090214a979472d9041f135bff4e88ebe3e944c11"
+    },
+    "macos": {
+      "artifact": {
+        "artifactId": 17978399962,
+        "metadataSize": 29110035,
+        "name": "nonadmission-frozen-desktop-build-macos-52113413746-attempt-1",
+        "sha256": "7f3015d77816b2872a819448faf13715481924f0f9d6e50742e14e4bce25c6c7"
+      },
+      "binarySha256": "363ac82c61cd18391d78126a4ca773cfb1eea8ed397bb25a391906a9a0770497",
+      "job": {
+        "conclusion": "success",
+        "durationSeconds": 1427.0,
+        "end": "2026-12-27T13:34:21Z",
+        "jobId": 161141641899,
+        "name": "NON-ADMISSION frozen desktop producer (macos)",
+        "start": "2026-12-27T13:10:34Z"
+      },
+      "manifestSha256": "084b93e1b95b6148e9e4dd645822cf8e19323d3c68d7fbbc64a40377ee817040",
+      "producer": {
+        "attempt": 1,
+        "run": 52113413746,
+        "source": "edf4e6300d27e44cb114235b9b1c8c244c596a01",
+        "tree": "6241a5b773eac06eed6c8af057de7a0e91a7e32b"
+      },
+      "sourceIdentity": {
+        "baselineSha": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+        "baselineTree": "bdaa0a50a89c8b4f76e02c0655bef056438c1043",
+        "checkedBase": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+        "nonTestChanges": [],
+        "productEquivalent": true,
+        "releaseVerified": false,
+        "sourceRelation": "exact-product-test-only-delta",
+        "sourceSha": "edf4e6300d27e44cb114235b9b1c8c244c596a01",
+        "sourceTree": "6241a5b773eac06eed6c8af057de7a0e91a7e32b"
+      }
+    },
+    "windows": {
+      "artifact": {
+        "artifactId": 18014103106,
+        "metadataSize": 30929354,
+        "name": "nonadmission-frozen-windows-seeded-build-52203975449-attempt-1",
+        "sha256": "407d27db6b45a07444a0ab791fb6f38fa6f6eb533721e6f00c164756b346e9fa"
+      },
+      "binarySha256": "31fb737ad17c7cd679dab6799d68f692440a39e6b560863a80652281d5f735fd",
+      "job": {
+        "conclusion": "success",
+        "durationSeconds": 1106.0,
+        "end": "2026-12-28T02:00:12Z",
+        "jobId": 161432272274,
+        "name": "NON-ADMISSION frozen Windows seeded-profile producer",
+        "start": "2026-12-28T01:41:46Z"
+      },
+      "manifestSha256": "34be77a1a45830bcb91fc66cd80b67e2d527158b483ac931945f5ee4033286a7",
+      "producer": {
+        "attempt": 1,
+        "run": 52203975449,
+        "source": "794a41df26bed1a8e1751e2a702c7245c4ec8e9b",
+        "tree": "17a9016adfee187b75c2ca9f795a109f6a41d499"
+      },
+      "sourceIdentity": {
+        "baselineSha": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+        "baselineTree": "bdaa0a50a89c8b4f76e02c0655bef056438c1043",
+        "checkedBase": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+        "nonTestChanges": [],
+        "productEquivalent": true,
+        "releaseVerified": false,
+        "sourceRelation": "exact-product-test-only-delta",
+        "sourceSha": "794a41df26bed1a8e1751e2a702c7245c4ec8e9b",
+        "sourceTree": "17a9016adfee187b75c2ca9f795a109f6a41d499"
+      }
+    }
+  },
+  "assertionSourceBlobs": {
+    "8293521f41191dad54faecc152bf8aa1d4967093": {
+      "scripts/e2e-native-app-optional-scope.py": "dfdb8d66482d8216a3d0bee45a622d2f39ca8262",
+      "scripts/e2e-native-app-settings-damage-scope.py": "5cb85ff17429794eb1d27390d2adf6bce2ce1de3",
+      "scripts/e2e-native-desktop-app-profile-scope.py": "a0e85eb5deb01b5e0434def78662d77d420f90ee",
+      "scripts/e2e-native-app-global.mjs": "38ff162956f5b4f1a4aac3251bb77ac26d9c5348",
+      "scripts/e2e-native-app-optional.mjs": "48414533d3a1262fe0684fa90d3604771e046668",
+      "scripts/e2e-native-profile-restart.mjs": "531fcc0eb3e0f5d9064bb2832eda4a3a32126600",
+      "scripts/e2e-native-desktop-app-profile.mjs": "71c3bdcc35b1b329cb899c02e9588cf64b44bcc3",
+      "scripts/e2e-native-frozen-reuse.py": "4e5f9e23a85c6d78f176414d0a46ee899ac38d89",
+      "scripts/e2e-native-frozen-desktop.py": "ec2f84f98938fe0869e927103fd4c3b10dc3df66",
+      ".github/workflows/e2e-regression.yml": "2249ded0a12d99dcc2d4ea11f787c5634d1a9efd"
+    },
+    "794a41df26bed1a8e1751e2a702c7245c4ec8e9b": {
+      "scripts/e2e-native-windows-seeded-raw.py": "f0e7e6b0a68bc0ff79c977c61ba0d54bdae53d38",
+      "scripts/e2e-native-windows-seeded-build.py": "2536410d23afed766f931d4a4fa30928312b9cc9",
+      "scripts/e2e-native-desktop-app-profile-scope.py": "a0e85eb5deb01b5e0434def78662d77d420f90ee",
+      "scripts/e2e-native-desktop-app-profile.mjs": "71c3bdcc35b1b329cb899c02e9588cf64b44bcc3",
+      "scripts/e2e-native-windows-seeded-consumer.ps1": "2af6359a2ad906a73f690c75d8b1b35ad6e960c5",
+      "test/e2e/native/windows-seeded-profile-guard.rs": "73a8a449493df6e40fe0c228ea771bfc74a1f3dd",
+      ".github/workflows/e2e-regression.yml": "46795de28ec43a13fa570795e803d02c2f413634"
+    }
+  },
+  "windowsSeededOverlayEncoding": "historical cp1252 guard read (three superscript device-name literals only); ASCII fixture; no device-name security credit",
+  "verifiedRaw": {
+    "linux/app-legacy-profile": {
+      "artifactId": 18113012854,
+      "archiveSha256": "cfb5997b50e048a16e05d5477afdf5574bbaa8be4120bf93891a27ba98f8fcc0",
+      "rawVerified": true
+    },
+    "linux/app-settings-damage": {
+      "artifactId": 18111824097,
+      "archiveSha256": "84144a04f7d6f4f2c369aca920e900720aa8d8741b3efdd7e555153ebeb48ca0",
+      "rawVerified": true
+    },
+    "linux/app-optional-missing": {
+      "artifactId": 18112911864,
+      "archiveSha256": "ebec9e9d8720e6d6edb56875d744a4874199cf791ad8d9da0e19fc8323a9f21a",
+      "rawVerified": true
+    },
+    "linux/app-optional-empty": {
+      "artifactId": 18112303016,
+      "archiveSha256": "f8a29cef4271f4ce3dd10ea0d8492bb50a946062c2d0c297e8d436de68488172",
+      "rawVerified": true
+    },
+    "linux/app-optional-mixed": {
+      "artifactId": 18112159753,
+      "archiveSha256": "23263b83299e227b9a9f0fb07437bda17b25925814712a62b06d68a824d54b45",
+      "rawVerified": true
+    },
+    "linux/profile-restart": {
+      "artifactId": 18112018526,
+      "archiveSha256": "16544d9a34ae43da6928f80b87acea256e5db986eaaba6c1b52fd03ac7f7b6d6",
+      "rawVerified": true
+    },
+    "macos/missing": {
+      "artifactId": 18114236469,
+      "archiveSha256": "d3ed47d8773e45dce5dc0f7991957ee0cabf971320d79548d45f569d48af33f6",
+      "rawVerified": true
+    },
+    "macos/empty": {
+      "artifactId": 18114965087,
+      "archiveSha256": "cd82de4323757f22611fbc100b747a08af8cc6c2c3f50bf196e444bc441bb019",
+      "rawVerified": true
+    },
+    "macos/mixed": {
+      "artifactId": 18113542615,
+      "archiveSha256": "2906b831b68fc58d68393ecca1a6ee0435e508b7d18bda280cac24797f73215c",
+      "rawVerified": true
+    },
+    "macos/damage": {
+      "artifactId": 18113608341,
+      "archiveSha256": "886f2fbdc8ec0a18555f963197386a552e8e15595f10c11a28e85b5a76c75a40",
+      "rawVerified": true
+    },
+    "windows/missing": {
+      "artifactId": 18012959920,
+      "archiveSha256": "c90adf8717d7db28bcc7defe0e49b8a078aaaeaf84ce1085f7b3df55c3a29cf4",
+      "rawVerified": true
+    },
+    "windows/empty": {
+      "artifactId": 18014896150,
+      "archiveSha256": "f8f5f81c5ef377c6475c468e92e191adc276bdefc83a058ff100f8b3ae0739fb",
+      "rawVerified": true
+    },
+    "windows/mixed": {
+      "artifactId": 18014741413,
+      "archiveSha256": "8884550fa55cdf4ee6c1f2ea32c212418cd27c973b956eabedf8752baf02b086",
+      "rawVerified": true
+    },
+    "windows/damage": {
+      "artifactId": 18015075697,
+      "archiveSha256": "1db7cfd04c7c7b37b2f790c45098ff093f9133de6e8a455bd47a349e3d9589c9",
+      "rawVerified": true
+    }
+  }
+}

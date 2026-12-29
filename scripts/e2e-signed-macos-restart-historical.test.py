@@ -11,7 +11,7 @@ class Tests(unittest.TestCase):
         self.assertTrue(p['eligible'][0]['sameLifecycleDuplicateRetired']);self.assertFalse(p['eligible'][0]['automaticTabRestoreClaim'])
         self.assertEqual(p['artifact']['sha256'],m.DIGEST);self.assertEqual(p['producer']['sha256'],m.P_DIGEST)
     def test_mixed_policy_and_foreign_platform(self):
-        d=json.loads((ROOT/a.SIGNED_LEDGER).read_bytes());rows=a.records('signed',d);self.assertEqual(len(rows),18)
+        d=json.loads((ROOT/a.SIGNED_LEDGER).read_bytes());rows=a.records('signed',d);self.assertEqual(len(rows),19)
         c=next(x for x in d['cells'] if x['id']==m.KEY[0]);self.assertEqual(c['admissionPolicy'],a.signed_win_restart.MIXED)
         self.assertEqual(c['verifiedResults'],[a.expected('signed',m.KEY[0],platform,ROOT) for platform in ('linux','macos','windows')])
         for mut in (lambda x:x.update(platform='windows'),lambda x:x.update(runAttempt=2),lambda x:x.update(proofSha256='0'*64),lambda x:x.update(policy='signed-open-restart-linux-historical-v1')):

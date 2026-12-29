@@ -55,10 +55,10 @@ class Guards(unittest.TestCase):
         for c in d['cells']:
             if c['id'] in p.SIGNED_PLATFORMS:
                 c['admissionPolicy']='signed-prior-delivery-v1';c['verifiedResults']=[p.expected('signed',c['id'],platform) for platform in p.SIGNED_PLATFORMS[c['id']]]
-            if c['id'] in p.SIGNED_EXTRA and c['id']!='delivery-install-launch-remove':
+            if c['id'] in p.SIGNED_EXTRA and c['id'] not in ('delivery-install-launch-remove','core-mr-review-diff'):
                 c['verifiedResults']=[p.expected('signed',c['id'],'linux')];c['admissionPolicy']=c['verifiedResults'][0]['policy']
         rows=p.records('signed',d);self.assertEqual(len(rows),10)
-        for c in (c for c in p.SIGNED_EXTRA if c!='delivery-install-launch-remove'):
+        for c in (c for c in p.SIGNED_EXTRA if c not in ('delivery-install-launch-remove','core-mr-review-diff')):
             a=p.signed_extra_proof(c,p.ROOT);self.assertIs(a['caseAdmitted'],False)
             calls=[]
             def good(*args):calls.append(args);return copy.deepcopy(a)
@@ -103,7 +103,7 @@ class Guards(unittest.TestCase):
     def test_signed_portable_mixed_policy_preserves_old_windows(self):
         c='delivery-install-launch-remove';doc=p.h.parse((p.ROOT/p.SIGNED_LEDGER).read_bytes());rows=p.records('signed',doc)
         windows=rows[(c,'windows')];linux=rows[(c,'linux')]
-        self.assertEqual(len(rows),18);self.assertEqual(windows['policy'],'signed-prior-delivery-v1')
+        self.assertEqual(len(rows),19);self.assertEqual(windows['policy'],'signed-prior-delivery-v1')
         self.assertEqual(linux['policy'],'signed-portable-linux-delivery-historical-v1')
         self.assertFalse(p.signed_extra_key((c,'windows')));self.assertTrue(p.signed_extra_key((c,'linux')))
         self.assertEqual(p.signed_policy(c,[windows,linux]),'signed-portable-linux-and-prior-windows-v1')
@@ -146,7 +146,7 @@ class Guards(unittest.TestCase):
 
 class TwoNative(unittest.TestCase):
     def test_two_exact_rows_append_and_mandatory_regeneration(self):
-        current=json.loads((p.ROOT/p.NATIVE_LEDGER).read_text());current['verifiedResults']=current['verifiedResults'][:-1];before=copy.deepcopy(current);before['verifiedResults']=before['verifiedResults'][:-2]
+        current=json.loads((p.ROOT/p.NATIVE_LEDGER).read_text());current['verifiedResults']=[r for r in current['verifiedResults'] if r['id']!='GE-APP-002'][:-1];before=copy.deepcopy(current);before['verifiedResults']=before['verifiedResults'][:-2]
         p.require_two_append(before,current)
         old=p.records('native',before);new=p.records('native',current)
         self.assertEqual(len(old),25);self.assertEqual(len(new),27);self.assertEqual(set(new)-set(old),set(p.NATIVE_TWO))
@@ -166,12 +166,14 @@ class DiagnosticsRestart(unittest.TestCase):
     def test_exact_new_append_mandatory_live_regeneration(self):
         for kind,name,key,module in [('native',p.NATIVE_LEDGER,p.NATIVE_DIAGNOSTICS_KEY,p.diagnostics),('signed',p.SIGNED_LEDGER,p.SIGNED_RESTART_KEY,p.signed_restart)]:
             current=json.loads((p.ROOT/name).read_text())
+            if kind=='native':current['verifiedResults']=[r for r in current['verifiedResults'] if r['id']!='GE-APP-002']
             if kind=='signed':
                 restart=next(c for c in current['cells'] if c['id']==p.SIGNED_RESTART_KEY[0]);restart['verifiedResults']=[r for r in restart['verifiedResults'] if r['platform']=='linux'];restart['admissionPolicy']=p.signed_restart.POLICY
                 historical=next(c for c in current['cells'] if c['id']==p.SIGNED_WINDOWS_KEY[0])
                 historical['verifiedResults']=[r for r in historical['verifiedResults'] if r['platform']!='windows']
                 historical['admissionPolicy']='signed-git-index-commit-linux-historical-v1'
                 agent=next(c for c in current['cells'] if c['id']==p.SIGNED_AGENT_KEY[0]);agent['admissionPolicy']='not-implemented';agent['verifiedResults']=[]
+                mr=next(c for c in current['cells'] if c['id']=='core-mr-review-diff');mr['admissionPolicy']='not-implemented';mr['verifiedResults']=[]
                 sync=next(c for c in current['cells'] if c['id']==p.SIGNED_WIN_SYNC_KEY[0]);sync['admissionPolicy']='signed-git-local-sync-linux-historical-v1';sync['verifiedResults']=[r for r in sync['verifiedResults'] if r['platform']=='linux']
             before=copy.deepcopy(current)
             if kind=='native':before['verifiedResults'].pop()

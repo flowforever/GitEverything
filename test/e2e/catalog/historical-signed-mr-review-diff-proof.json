@@ -1,0 +1,44 @@
+{
+  "artifact": {
+    "id": 18114627020,
+    "job": 162250956609,
+    "sha256": "05fbe102d01b6ca5166db431f574cb86e40033812b85f783c9b60d4cf57d8931",
+    "size": 1334393
+  },
+  "attempt": 1,
+  "caseAdmitted": false,
+  "eligible": [
+    {
+      "actualPrivateRequests": 81,
+      "actualSignatureReplay": true,
+      "coreId": "core-mr-review-diff",
+      "criteria": [
+        "actual-private-forge-host-repo-iid",
+        "changes-diff-exact-head-line-content",
+        "review-entry-retains-mr-scope"
+      ],
+      "forgeJournalSha256": "609989afc9e5cd241ab9b5a860545007ca1ff6d47cc1bf8967020cf57d8a2874",
+      "nativeObservationsSha256": "8b7e26dcad47a2919d7e85956e64fcc51481be9ef663e4c27bccfb00a44a10a0",
+      "nativeReceiptSha256": "5ad14dda8f480757c3a5b579f62fe54f18e8e86032af6b6441b43df723a3e45f",
+      "platform": "linux",
+      "pureAxClaim": false,
+      "readOnlySyntheticForge": true,
+      "visualReadOnlyObservation": true,
+      "wholeFunctionalCaseClaim": false
+    }
+  ],
+  "functionalCoverageSeparate": true,
+  "policy": "signed-mr-review-diff-linux-historical-v1",
+  "producer": {
+    "id": 17972805481,
+    "job": 161099105427,
+    "run": 52100149088,
+    "sha256": "5f4ba909246a5016228f1709475a6ae87268d5e2069914f487e914eef467471f",
+    "size": 212510138
+  },
+  "run": 52449166661,
+  "scope": "exact signed Linux MR read-only core candidate only; structural-native plus exact visual readback",
+  "signedCoreDenominator": 27,
+  "source": "a6a3f7844fed6ca9467e62c1eb3b146bc3798aed",
+  "tree": "b87e485cd5e6a63fe960dc31348608d596de60b8"
+}

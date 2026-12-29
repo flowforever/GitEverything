@@ -703,6 +703,197 @@
           "sourceTree": "0832e014f262a0bb16b4804b9485216242bfce6d"
         }
       ]
+    },
+    {
+      "id": "GE-APP-002",
+      "platform": "linux",
+      "conclusion": "passed",
+      "scope": "historical-native-instrumented-functional",
+      "baselineSha": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+      "baselineTree": "bdaa0a50a89c8b4f76e02c0655bef056438c1043",
+      "policy": "native-frozen-app002-three-platform-v1",
+      "runId": 52445287496,
+      "runAttempt": 1,
+      "testedSourceSha": "8293521f41191dad54faecc152bf8aa1d4967093",
+      "testedTree": "61ed97825fc8ce1e0a90ad80a434b1101210e5f9",
+      "proofFile": "test/e2e/catalog/historical-native-app002-cohort-proof.json",
+      "proofSha256": "bc37e0f18d4e2738976079c4b6e8d1f995782c0c35fed3beeb4cd8a7873ed335",
+      "sourceRuns": [
+        {
+          "runId": 52445287496,
+          "runAttempt": 1,
+          "jobId": 162238174011,
+          "artifactId": 18113012854,
+          "size": 222928,
+          "sha256": "cfb5997b50e048a16e05d5477afdf5574bbaa8be4120bf93891a27ba98f8fcc0",
+          "sourceSha": "8293521f41191dad54faecc152bf8aa1d4967093",
+          "sourceTree": "61ed97825fc8ce1e0a90ad80a434b1101210e5f9"
+        },
+        {
+          "runId": 52445287496,
+          "runAttempt": 1,
+          "jobId": 162238173900,
+          "artifactId": 18111824097,
+          "size": 491698,
+          "sha256": "84144a04f7d6f4f2c369aca920e900720aa8d8741b3efdd7e555153ebeb48ca0",
+          "sourceSha": "8293521f41191dad54faecc152bf8aa1d4967093",
+          "sourceTree": "61ed97825fc8ce1e0a90ad80a434b1101210e5f9"
+        },
+        {
+          "runId": 52445287496,
+          "runAttempt": 1,
+          "jobId": 162238173952,
+          "artifactId": 18112911864,
+          "size": 224036,
+          "sha256": "ebec9e9d8720e6d6edb56875d744a4874199cf791ad8d9da0e19fc8323a9f21a",
+          "sourceSha": "8293521f41191dad54faecc152bf8aa1d4967093",
+          "sourceTree": "61ed97825fc8ce1e0a90ad80a434b1101210e5f9"
+        },
+        {
+          "runId": 52445287496,
+          "runAttempt": 1,
+          "jobId": 162238173919,
+          "artifactId": 18112303016,
+          "size": 223015,
+          "sha256": "f8a29cef4271f4ce3dd10ea0d8492bb50a946062c2d0c297e8d436de68488172",
+          "sourceSha": "8293521f41191dad54faecc152bf8aa1d4967093",
+          "sourceTree": "61ed97825fc8ce1e0a90ad80a434b1101210e5f9"
+        },
+        {
+          "runId": 52445287496,
+          "runAttempt": 1,
+          "jobId": 162238173962,
+          "artifactId": 18112159753,
+          "size": 318809,
+          "sha256": "23263b83299e227b9a9f0fb07437bda17b25925814712a62b06d68a824d54b45",
+          "sourceSha": "8293521f41191dad54faecc152bf8aa1d4967093",
+          "sourceTree": "61ed97825fc8ce1e0a90ad80a434b1101210e5f9"
+        },
+        {
+          "runId": 52445287496,
+          "runAttempt": 1,
+          "jobId": 162238174014,
+          "artifactId": 18112018526,
+          "size": 419646,
+          "sha256": "16544d9a34ae43da6928f80b87acea256e5db986eaaba6c1b52fd03ac7f7b6d6",
+          "sourceSha": "8293521f41191dad54faecc152bf8aa1d4967093",
+          "sourceTree": "61ed97825fc8ce1e0a90ad80a434b1101210e5f9"
+        }
+      ]
+    },
+    {
+      "id": "GE-APP-002",
+      "platform": "macos",
+      "conclusion": "passed",
+      "scope": "historical-native-instrumented-functional",
+      "baselineSha": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+      "baselineTree": "bdaa0a50a89c8b4f76e02c0655bef056438c1043",
+      "policy": "native-frozen-app002-three-platform-v1",
+      "runId": 52445287496,
+      "runAttempt": 1,
+      "testedSourceSha": "8293521f41191dad54faecc152bf8aa1d4967093",
+      "testedTree": "61ed97825fc8ce1e0a90ad80a434b1101210e5f9",
+      "proofFile": "test/e2e/catalog/historical-native-app002-cohort-proof.json",
+      "proofSha256": "bc37e0f18d4e2738976079c4b6e8d1f995782c0c35fed3beeb4cd8a7873ed335",
+      "sourceRuns": [
+        {
+          "runId": 52445287496,
+          "runAttempt": 1,
+          "jobId": 162238174729,
+          "artifactId": 18114236469,
+          "size": 71249,
+          "sha256": "d3ed47d8773e45dce5dc0f7991957ee0cabf971320d79548d45f569d48af33f6",
+          "sourceSha": "8293521f41191dad54faecc152bf8aa1d4967093",
+          "sourceTree": "61ed97825fc8ce1e0a90ad80a434b1101210e5f9"
+        },
+        {
+          "runId": 52445287496,
+          "runAttempt": 1,
+          "jobId": 162238174722,
+          "artifactId": 18114965087,
+          "size": 71241,
+          "sha256": "cd82de4323757f22611fbc100b747a08af8cc6c2c3f50bf196e444bc441bb019",
+          "sourceSha": "8293521f41191dad54faecc152bf8aa1d4967093",
+          "sourceTree": "61ed97825fc8ce1e0a90ad80a434b1101210e5f9"
+        },
+        {
+          "runId": 52445287496,
+          "runAttempt": 1,
+          "jobId": 162238174651,
+          "artifactId": 18113542615,
+          "size": 179083,
+          "sha256": "2906b831b68fc58d68393ecca1a6ee0435e508b7d18bda280cac24797f73215c",
+          "sourceSha": "8293521f41191dad54faecc152bf8aa1d4967093",
+          "sourceTree": "61ed97825fc8ce1e0a90ad80a434b1101210e5f9"
+        },
+        {
+          "runId": 52445287496,
+          "runAttempt": 1,
+          "jobId": 162238174754,
+          "artifactId": 18113608341,
+          "size": 736977,
+          "sha256": "886f2fbdc8ec0a18555f963197386a552e8e15595f10c11a28e85b5a76c75a40",
+          "sourceSha": "8293521f41191dad54faecc152bf8aa1d4967093",
+          "sourceTree": "61ed97825fc8ce1e0a90ad80a434b1101210e5f9"
+        }
+      ]
+    },
+    {
+      "id": "GE-APP-002",
+      "platform": "windows",
+      "conclusion": "passed",
+      "scope": "historical-native-instrumented-functional",
+      "baselineSha": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+      "baselineTree": "bdaa0a50a89c8b4f76e02c0655bef056438c1043",
+      "policy": "native-frozen-app002-three-platform-v1",
+      "runId": 52203975449,
+      "runAttempt": 1,
+      "testedSourceSha": "794a41df26bed1a8e1751e2a702c7245c4ec8e9b",
+      "testedTree": "17a9016adfee187b75c2ca9f795a109f6a41d499",
+      "proofFile": "test/e2e/catalog/historical-native-app002-cohort-proof.json",
+      "proofSha256": "bc37e0f18d4e2738976079c4b6e8d1f995782c0c35fed3beeb4cd8a7873ed335",
+      "sourceRuns": [
+        {
+          "runId": 52203975449,
+          "runAttempt": 1,
+          "jobId": 161439176558,
+          "artifactId": 18012959920,
+          "size": 59771,
+          "sha256": "c90adf8717d7db28bcc7defe0e49b8a078aaaeaf84ce1085f7b3df55c3a29cf4",
+          "sourceSha": "794a41df26bed1a8e1751e2a702c7245c4ec8e9b",
+          "sourceTree": "17a9016adfee187b75c2ca9f795a109f6a41d499"
+        },
+        {
+          "runId": 52203975449,
+          "runAttempt": 1,
+          "jobId": 161439176670,
+          "artifactId": 18014896150,
+          "size": 59663,
+          "sha256": "f8f5f81c5ef377c6475c468e92e191adc276bdefc83a058ff100f8b3ae0739fb",
+          "sourceSha": "794a41df26bed1a8e1751e2a702c7245c4ec8e9b",
+          "sourceTree": "17a9016adfee187b75c2ca9f795a109f6a41d499"
+        },
+        {
+          "runId": 52203975449,
+          "runAttempt": 1,
+          "jobId": 161439176643,
+          "artifactId": 18014741413,
+          "size": 124944,
+          "sha256": "8884550fa55cdf4ee6c1f2ea32c212418cd27c973b956eabedf8752baf02b086",
+          "sourceSha": "794a41df26bed1a8e1751e2a702c7245c4ec8e9b",
+          "sourceTree": "17a9016adfee187b75c2ca9f795a109f6a41d499"
+        },
+        {
+          "runId": 52203975449,
+          "runAttempt": 1,
+          "jobId": 161439176603,
+          "artifactId": 18015075697,
+          "size": 324568,
+          "sha256": "1db7cfd04c7c7b37b2f790c45098ff093f9133de6e8a455bd47a349e3d9589c9",
+          "sourceSha": "794a41df26bed1a8e1751e2a702c7245c4ec8e9b",
+          "sourceTree": "17a9016adfee187b75c2ca9f795a109f6a41d499"
+        }
+      ]
     }
   ]
 }
