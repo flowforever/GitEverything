@@ -48,7 +48,7 @@ jobs:
       max-parallel: 1
       matrix:
         include:
-          - {platform: macos, runner: macos-26-intel, cryptography: '48.0.1', scenario: core-open-restart}
+          - {platform: macos, runner: macos-26-intel, cryptography: '48.0.1', scenario: core-open-restart-grid-only}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 35
     permissions:
@@ -97,7 +97,7 @@ jobs:
         if: matrix.platform == 'macos' && runner.os == 'macOS'
         env:
           GE_SIGNED_NATIVE_UI: core-open-restart
-        run: python -B scripts/e2e-packaged-macos-open-restart.py
+        run: python -B scripts/e2e-packaged-macos-open-restart.py --grid-only
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:

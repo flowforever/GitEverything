@@ -191,12 +191,12 @@ ConvertTo-Json -InputObject $result -Compress
         text=(P(__file__).resolve().parents[1]/".github/workflows/e2e-regression.yml").read_text()
         self.assertEqual(text.count("- {platform:"),1)
         self.assertNotIn("{platform: windows, runner: windows-2025, cryptography: '50.0.0', scenario: core-open-restart}",text)
-        self.assertIn("{platform: macos, runner: macos-26-intel, cryptography: '48.0.1', scenario: core-open-restart}",text)
+        self.assertIn("{platform: macos, runner: macos-26-intel, cryptography: '48.0.1', scenario: core-open-restart-grid-only}",text)
         self.assertIn("max-parallel: 1",text)
         self.assertEqual(text.count("scripts/e2e-packaged-pilot-artifacts.py download-prior"),1)
         self.assertEqual(text.count("GE_SIGNED_NATIVE_UI: core-open-restart\n"),2)
         self.assertIn("if: matrix.platform == 'windows' && runner.os == 'Windows'\n        shell: pwsh\n        env:\n          GE_SIGNED_NATIVE_UI: core-open-restart\n        run: scripts/e2e-packaged-windows-ui.ps1",text)
-        self.assertIn("if: matrix.platform == 'macos' && runner.os == 'macOS'\n        env:\n          GE_SIGNED_NATIVE_UI: core-open-restart\n        run: python -B scripts/e2e-packaged-macos-open-restart.py",text)
+        self.assertIn("if: matrix.platform == 'macos' && runner.os == 'macOS'\n        env:\n          GE_SIGNED_NATIVE_UI: core-open-restart\n        run: python -B scripts/e2e-packaged-macos-open-restart.py --grid-only",text)
         self.assertNotIn("scripts/e2e-packaged-macos-startup-diagnostic.py",text)
         for denied in ("\n  pull_request:","\n  schedule:","baseline-readiness:","scripts/e2e-packaged-download.mjs","pnpm","cargo build","tauri build","docker build","producer-linux:", "producer-windows:", "producer-macos:"):
             self.assertNotIn(denied,text)
@@ -209,6 +209,30 @@ ConvertTo-Json -InputObject $result -Compress
                 root=P(t);self.fixture(root,platform);row=p.verify(root)
                 self.assertEqual(row["platform"],platform);self.assertFalse(row["caseAdmitted"]);self.assertFalse(row["automaticTabRestoreClaim"])
                 if platform=="windows":self.assertEqual(row["windowsNativeRoster"]["rows"],6)
+    def test_grid_only_distinct_no_duplicate_no_integrated_admission(self):
+        marker={"mode":"macos-persisted-grid-only","duplicateAttempted":False,"duplicateClaim":False,"caseAdmitted":False,"baselineAdmission":False}
+        for platform in p.PLATFORMS:
+            with tempfile.TemporaryDirectory() as t:
+                root=P(t);self.fixture(root,platform)
+                (root/"restart-duplicate.json").unlink()
+                write(root/"grid-only-scope.json",marker)
+                with self.assertRaises((ValueError,OSError)):p.verify(root)
+                if platform=="windows":
+                    with self.assertRaises(ValueError):p.verify_grid_only(root)
+                    continue
+                result=p.verify_grid_only(root)
+                self.assertFalse(result["duplicateAttempted"]);self.assertFalse(result["caseAdmitted"])
+                self.assertNotIn("duplicate",result)
+                for key in marker:
+                    write(root/"grid-only-scope.json",{**marker,key:"foreign"})
+                    with self.assertRaises(ValueError):p.verify_grid_only(root)
+                write(root/"grid-only-scope.json",marker)
+                for name in ("duplicate-actual-app.log","restart-duplicate.json","signed-core-open-restart.json","macos-kernel-proof.json"):
+                    (root/name).write_text("synthetic")
+                    with self.assertRaises(ValueError):p.verify_grid_only(root)
+                    (root/name).unlink()
+                self.mutate(root,"restart-restored.json",["noArgumentLaunch"],False)
+                with self.assertRaises(ValueError):p.verify_grid_only(root)
     def mutate(self,root,file,field,value):
         path=root/file;d=json.loads(path.read_text())
         target=d

@@ -75,7 +75,7 @@ def grid_action_pair(locator,action,repo,window,identity,window_rect):
         return w
     require(locator["role"] in ("AXRow","AXRadioButton","AXButton","AXListBoxOption","AXOption") and "staticGrid" not in locator and "staticGrid" not in action,"unexpected generic grid role or AXStaticText exception")
     return None
-def verify(root):
+def _verify(root,*,grid_only):
     root=Path(root)
     def read(file):return json.loads((root/file).read_bytes())
     initial=read("restart-initial.json")
@@ -111,6 +111,12 @@ def verify(root):
         tuples.append(k)
     a,b=tuples
     require(a["pid"]!=b["pid"] and (a["startSeconds"],a["startMicroseconds"])!=(b["startSeconds"],b["startMicroseconds"]) and all(a[x]==b[x] for x in ("parentPid","uid","euid","binary")),"restart process start or owner unchanged")
+    if grid_only:
+        # Separate subcheck proof cannot be used by the integrated verifier.
+        expected={"mode":"macos-persisted-grid-only","duplicateAttempted":False,"duplicateClaim":False,"caseAdmitted":False,"baselineAdmission":False}
+        require(json.dumps(read("grid-only-scope.json"),sort_keys=True)==json.dumps(expected,sort_keys=True) and not any(root.glob("duplicate-*")) and not (root/"restart-duplicate.json").exists() and not (root/"signed-core-open-restart.json").exists() and not (root/"macos-kernel-proof.json").exists(),"mixed duplicate or integrated proof in grid-only route")
+        return {"schema":"macos-persisted-grid-kernel-subcheck-v1","primary":a,"restored":b,"normalBothExits":True,"exactReadiness":True,"duplicateAttempted":False,"duplicateClaim":False,"caseAdmitted":False,"baselineAdmission":False}
+    require(not (root/"grid-only-scope.json").exists(),"grid-only artifact cannot satisfy integrated kernel proof")
     d=read("restart-duplicate.json");dup=kernel(d["duplicateKernelIdentity"],d["duplicatePid"],a["binary"])
     require(d["primaryKernelIdentity"]==a and d["primaryPid"]==int(a["pid"]) and dup["pid"] not in (a["pid"],b["pid"]) and all(dup[x]==a[x] for x in ("parentPid","uid","euid","binary")) and d["exitCode"]==0 and type(d["observations"]) is int and d["observations"]>0 and all(d[x] is True for x in ("onlyPrimaryWindow","primaryIdentityUnchanged","duplicateAbsent","sameProfile")),"duplicate direct child kernel or live roster not proved")
     first_roster=read("duplicate-first-kernel-roster.json")
@@ -121,3 +127,6 @@ def verify(root):
     require(final_roster["kernelIdentity"]==a and final_roster["pid"]==int(a["pid"]) and final_roster["window"]==first_window and final_roster["duplicatePid"]==int(dup["pid"]) and final_roster["primaryLaunch"]==a["startSeconds"]+":"+a["startMicroseconds"] and final_roster["onlyPrimaryWindow"] is True and final_roster["duplicateRetired"] is True and final_roster["bundlePids"]==[int(a["pid"])] and "duplicateKernelIdentity" not in final_roster,"exact final retired duplicate roster absent")
     require(absent["pid"]==int(dup["pid"]) and type(absent["returnCode"]) is int and absent["returnCode"]==1 and absent["stdoutEmpty"] is True and absent["stderrEmpty"] is True,"exact duplicate PID absence not proved")
     return {"schema":"macos-core-kernel-proof-v1","primary":a,"duplicate":dup,"restored":b,"normalBothExits":True,"exactReadiness":True,"actualDuplicateObservations":d["observations"],"baselineAdmission":False}
+
+def verify(root):return _verify(root,grid_only=False)
+def verify_grid_only(root):return _verify(root,grid_only=True)

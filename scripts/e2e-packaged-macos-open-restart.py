@@ -58,7 +58,7 @@ def asset_unchanged(source,proof,binary,exe_sha):
     asset=b.exact_payload(source,proof)
     require(b.digest(binary)==exe_sha,"exact copied signed executable changed")
     return b.digest(asset)
-def run():
+def run(*,grid_only=False):
     temp,source,out=b.environment(os.environ,"core-open-restart")
     b.subprocess_run([sys.executable,"-B","scripts/e2e-packaged-external-native-proof.py","macos"],timeout=90)
     proof=json.loads((out/"native-ui-package-proof.json").read_bytes());asset=b.exact_payload(source,proof)
@@ -235,39 +235,44 @@ def run():
         b.emit(out,"first-registration-observed.json",{"profile":str(profile),"repo":str(repo),"settingsSha256":b.digest(profile/"settings.json"),"exactOneRegistration":True,"realProfileAbsent":True})
         before=wait(oracle,"actual clean newly created Git repo unavailable")
         selected=selection("first",window)
-        with (out/"duplicate-actual-app.log").open("xb") as log:
-            duplicate=subprocess.Popen([str(binary)],env=env,stdin=subprocess.DEVNULL,stdout=log,stderr=subprocess.STDOUT)
-        env["GE_MAC_RESTART_DUP_PID"]=str(duplicate.pid)
-        initial_duplicate=checked(b.observe(helper,env,"restart-duplicate-initial",str(window["window"])),window)
-        require(initial_duplicate["primaryLaunch"]==first["start"] and initial_duplicate["onlyPrimaryWindow"] is True and initial_duplicate["duplicatePid"]==duplicate.pid and initial_duplicate["duplicateRetired"] is False,"initial duplicate live roster missing")
-        duplicate_identity=diagnostic.kernel_identity({"kernelIdentity":initial_duplicate["duplicateKernelIdentity"]},duplicate.pid,os.getpid(),os.getuid(),os.geteuid(),binary)
-        identities[duplicate.pid]=duplicate_identity
-        require(duplicate_identity["pid"]!=first["kernelIdentity"]["pid"] and duplicate_identity["binary"]==first["kernelIdentity"]["binary"],"exact duplicate kernel identity mismatch")
-        env["GE_MAC_RESTART_DUP_START_SEC"]=duplicate_identity["startSeconds"]
-        env["GE_MAC_RESTART_DUP_START_USEC"]=duplicate_identity["startMicroseconds"]
-        observations=1;deadline=time.monotonic()+25
-        b.emit(out,"duplicate-first-kernel-roster.json",initial_duplicate)
-        # Additional live samples are bounded and read-only. If the exact
-        # child exited during a sample, fail rather than hide native errors.
-        while duplicate.poll() is None and time.monotonic()<deadline:
-            time.sleep(.05)
-            if duplicate.poll() is not None:break
-            r=checked(b.observe(helper,env,"restart-duplicate",str(window["window"])),window)
-            require(r["primaryLaunch"]==first["start"] and r["onlyPrimaryWindow"] is True and r["duplicatePid"]==duplicate.pid and r["duplicateRetired"] is False and r["duplicateKernelIdentity"]==duplicate_identity,"primary/duplicate actual identity changed")
-            observations+=1
-        require(duplicate.poll()==0 and duplicate.pid!=first["pid"] and observations>0,"duplicate actual app did not retire normally with live roster")
-        env["GE_MAC_RESTART_DUP_RETIRED"]="1"
-        r=wait(lambda:(lambda x:x if x["bundlePids"]==[first["pid"]] and x["primaryLaunch"]==first["start"] and x["duplicateRetired"] is True else None)(checked(b.observe(helper,env,"restart-duplicate",str(window["window"])),window)),"duplicate native bundle registration not retired",10)
-        duplicate_pid=duplicate.pid
-        absent=b.subprocess_run(["ps","-p",str(duplicate_pid),"-o","pid="],check=False)
-        require(absent.returncode==1 and not absent.stdout.strip(),"duplicate actual PID retained")
-        b.emit(out,"duplicate-final-kernel-roster.json",r)
-        b.emit(out,"duplicate-final-pid-absence.json",{"pid":duplicate_pid,"returnCode":absent.returncode,"stdoutEmpty":not absent.stdout.strip(),"stderrEmpty":not absent.stderr.strip()})
-        duplicate=None
-        for key in ("GE_MAC_RESTART_DUP_PID","GE_MAC_RESTART_DUP_START_SEC","GE_MAC_RESTART_DUP_START_USEC","GE_MAC_RESTART_DUP_RETIRED"):env.pop(key,None)
-        post_duplicate=op(window,"restart-selected");require(post_duplicate["selected"] is True and post_duplicate["id"]==selected["id"],"selected checkout changed after duplicate")
-        b.emit(out,"restart-duplicate.json",{"primaryPid":first["pid"],"duplicatePid":duplicate_pid,"exitCode":0,"observations":observations,"sameProfile":True,"onlyPrimaryWindow":True,"primaryIdentityUnchanged":True,"duplicateAbsent":True,"selectedAfterDuplicate":post_duplicate["id"],"primaryKernelIdentity":first["kernelIdentity"],"duplicateKernelIdentity":duplicate_identity})
-        require(oracle()==before and registration(profile,repo,required=True),"duplicate changed exact Git/registration")
+        if not grid_only:
+            with (out/"duplicate-actual-app.log").open("xb") as log:
+                duplicate=subprocess.Popen([str(binary)],env=env,stdin=subprocess.DEVNULL,stdout=log,stderr=subprocess.STDOUT)
+            env["GE_MAC_RESTART_DUP_PID"]=str(duplicate.pid)
+            initial_duplicate=checked(b.observe(helper,env,"restart-duplicate-initial",str(window["window"])),window)
+            require(initial_duplicate["primaryLaunch"]==first["start"] and initial_duplicate["onlyPrimaryWindow"] is True and initial_duplicate["duplicatePid"]==duplicate.pid and initial_duplicate["duplicateRetired"] is False,"initial duplicate live roster missing")
+            duplicate_identity=diagnostic.kernel_identity({"kernelIdentity":initial_duplicate["duplicateKernelIdentity"]},duplicate.pid,os.getpid(),os.getuid(),os.geteuid(),binary)
+            identities[duplicate.pid]=duplicate_identity
+            require(duplicate_identity["pid"]!=first["kernelIdentity"]["pid"] and duplicate_identity["binary"]==first["kernelIdentity"]["binary"],"exact duplicate kernel identity mismatch")
+            env["GE_MAC_RESTART_DUP_START_SEC"]=duplicate_identity["startSeconds"]
+            env["GE_MAC_RESTART_DUP_START_USEC"]=duplicate_identity["startMicroseconds"]
+            observations=1;deadline=time.monotonic()+25
+            b.emit(out,"duplicate-first-kernel-roster.json",initial_duplicate)
+            # Additional live samples are bounded and read-only. If the exact
+            # child exited during a sample, fail rather than hide native errors.
+            while duplicate.poll() is None and time.monotonic()<deadline:
+                time.sleep(.05)
+                if duplicate.poll() is not None:break
+                r=checked(b.observe(helper,env,"restart-duplicate",str(window["window"])),window)
+                require(r["primaryLaunch"]==first["start"] and r["onlyPrimaryWindow"] is True and r["duplicatePid"]==duplicate.pid and r["duplicateRetired"] is False and r["duplicateKernelIdentity"]==duplicate_identity,"primary/duplicate actual identity changed")
+                observations+=1
+            require(duplicate.poll()==0 and duplicate.pid!=first["pid"] and observations>0,"duplicate actual app did not retire normally with live roster")
+            env["GE_MAC_RESTART_DUP_RETIRED"]="1"
+            r=wait(lambda:(lambda x:x if x["bundlePids"]==[first["pid"]] and x["primaryLaunch"]==first["start"] and x["duplicateRetired"] is True else None)(checked(b.observe(helper,env,"restart-duplicate",str(window["window"])),window)),"duplicate native bundle registration not retired",10)
+            duplicate_pid=duplicate.pid
+            absent=b.subprocess_run(["ps","-p",str(duplicate_pid),"-o","pid="],check=False)
+            require(absent.returncode==1 and not absent.stdout.strip(),"duplicate actual PID retained")
+            b.emit(out,"duplicate-final-kernel-roster.json",r)
+            b.emit(out,"duplicate-final-pid-absence.json",{"pid":duplicate_pid,"returnCode":absent.returncode,"stdoutEmpty":not absent.stdout.strip(),"stderrEmpty":not absent.stderr.strip()})
+            duplicate=None
+            for key in ("GE_MAC_RESTART_DUP_PID","GE_MAC_RESTART_DUP_START_SEC","GE_MAC_RESTART_DUP_START_USEC","GE_MAC_RESTART_DUP_RETIRED"):env.pop(key,None)
+            post_duplicate=op(window,"restart-selected");require(post_duplicate["selected"] is True and post_duplicate["id"]==selected["id"],"selected checkout changed after duplicate")
+            b.emit(out,"restart-duplicate.json",{"primaryPid":first["pid"],"duplicatePid":duplicate_pid,"exitCode":0,"observations":observations,"sameProfile":True,"onlyPrimaryWindow":True,"primaryIdentityUnchanged":True,"duplicateAbsent":True,"selectedAfterDuplicate":post_duplicate["id"],"primaryKernelIdentity":first["kernelIdentity"],"duplicateKernelIdentity":duplicate_identity})
+            require(oracle()==before and registration(profile,repo,required=True),"duplicate changed exact Git/registration")
+        else:
+            # Dedicated failed-subcheck retest: no second-instance operation,
+            # no reused child receipt, no integrated core restart claim.
+            b.emit(out,"grid-only-scope.json",{"mode":"macos-persisted-grid-only","duplicateAttempted":False,"duplicateClaim":False,"caseAdmitted":False,"baselineAdmission":False})
         def close(window):
             nonlocal app
             exact=live(app)
@@ -306,9 +311,14 @@ def run():
         require(b.exact_absent(root) and b.exact_absent(profile),"owned fixture still present")
         b.no_existing_app(home);b.exact_payload(source,proof)
         b.emit(out,"restart-cleanup.json",{"realProfileAbsent":True,"fixtureRemoved":True,"profileRemoved":True,"bundleOrInstallRemoved":True,"signedAssetUnchanged":True,"gitUnchanged":True,"noFixtureAppRunning":True,"forcedCleanup":False})
-        b.emit(out,"macos-kernel-proof.json",macproof.verify(out))
-        prooflib.emit(out/"signed-core-open-restart.json",prooflib.verify(out))
-        rows=[{"caseId":"GE-APP-001","check":"actual signed native create and clean restart exact persisted checkout","result":"observed-passed-subcheck"}]
+        if grid_only:
+            b.emit(out,"macos-grid-kernel-subcheck.json",macproof.verify_grid_only(out))
+            prooflib.emit(out/"signed-macos-persisted-grid-subcheck.json",prooflib.verify_grid_only(out))
+            rows=[{"check":"actual signed Mac create, normal quit, no-argument restart, exact persisted grid and selected checkout only","result":"observed-passed-subcheck","duplicateAttempted":False,"caseAdmitted":False}]
+        else:
+            b.emit(out,"macos-kernel-proof.json",macproof.verify(out))
+            prooflib.emit(out/"signed-core-open-restart.json",prooflib.verify(out))
+            rows=[{"caseId":"GE-APP-001","check":"actual signed native create and clean restart exact persisted checkout","result":"observed-passed-subcheck"}]
         b.emit(out,"external-ui-report.json",{"platform":"macos","version":b.VERSION,"sourceSha":os.environ["GITHUB_SHA"],"run":os.environ["GITHUB_RUN_ID"],"outcome":"subchecks-passed","checks":rows,"baselineAdmission":False})
         succeeded=True
     finally:
@@ -343,4 +353,6 @@ def run():
         if all(child is None or child.poll() is not None for child in (duplicate,app)):
             if profile_owned:b.ensure_owned_directory(profile);shutil.rmtree(profile)
             if not b.exact_absent(root):b.ensure_owned_directory(root);shutil.rmtree(root)
-if __name__=="__main__":run()
+if __name__=="__main__":
+    require(sys.argv[1:] in ([],["--grid-only"]),"unknown signed Mac restart mode")
+    run(grid_only=sys.argv[1:]==["--grid-only"])

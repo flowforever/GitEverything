@@ -159,7 +159,7 @@ def verify_windows_rosters(root,first,restored,dup):
         if want[2]:
             require(sum(w["hwnd"]==want[2] and w["classification"]=="onscreen" for w in windows)==1,"primary not proven actual onscreen")
     return {"rows":len(rows),"sha256":digest(path),"classification":"no additional or ambiguous possible onscreen top-level windows"}
-def verify(root):
+def _verify(root,*,grid_only):
     root=P(root).resolve(strict=True)
     context=read(root/"native-ui-package-proof.json")
     platform=context["platform"]; require(platform in PLATFORMS and context["version"]==VERSION and context["releaseCommit"]==BASE and tuple(context["asset"][k] for k in ("name","bytes","digest"))==SLOTS[platform],"wrong signed input identity")
@@ -197,13 +197,23 @@ def verify(root):
         require(row["exactOneRegistration"] is True,"registration ambiguity")
     a,b=first["runtime"],restored["runtime"]
     require(a["pid"]!=b["pid"] and a["start"]!=b["start"] and a["exe"]==b["exe"] and a["exeSha256"]==b["exeSha256"] and first["git"]==restored["git"],"restart or exact Git state not proved")
-    dup=read(root/"restart-duplicate.json")
-    require(dup["primaryPid"]==a["pid"] and positive(dup["duplicatePid"]) and dup["duplicatePid"] not in (a["pid"],b["pid"]) and type(dup["exitCode"]) is int and dup["exitCode"]==0 and positive(dup["observations"]) and dup["selectedAfterDuplicate"]==expected["tab"] and all(dup[k] is True for k in ("sameProfile","onlyPrimaryWindow","primaryIdentityUnchanged","duplicateAbsent")),"duplicate instance proof missing")
+    if grid_only:
+        expected_scope={"mode":"macos-persisted-grid-only","duplicateAttempted":False,"duplicateClaim":False,"caseAdmitted":False,"baselineAdmission":False}
+        require(platform=="macos" and json.dumps(read(root/"grid-only-scope.json"),sort_keys=True)==json.dumps(expected_scope,sort_keys=True) and not any(root.glob("duplicate-*")) and not (root/"restart-duplicate.json").exists() and not (root/"signed-core-open-restart.json").exists() and not (root/"macos-kernel-proof.json").exists(),"mixed or foreign grid-only artifact")
+        dup=None
+    else:
+        require(not (root/"grid-only-scope.json").exists(),"grid-only artifact cannot satisfy integrated core proof")
+        dup=read(root/"restart-duplicate.json")
+        require(dup["primaryPid"]==a["pid"] and positive(dup["duplicatePid"]) and dup["duplicatePid"] not in (a["pid"],b["pid"]) and type(dup["exitCode"]) is int and dup["exitCode"]==0 and positive(dup["observations"]) and dup["selectedAfterDuplicate"]==expected["tab"] and all(dup[k] is True for k in ("sameProfile","onlyPrimaryWindow","primaryIdentityUnchanged","duplicateAbsent")),"duplicate instance proof missing")
     require(restored["reopenedFromPersistedGrid"] is True and restored["noArgumentLaunch"] is True and restored["gridId"]==ids(restored["registered"],platform)["grid"],"must reopen from persisted repository without native ingress replay")
     roster=verify_windows_rosters(root,first,restored,dup) if platform=="windows" else None
     end=read(root/"restart-cleanup.json")
     require(all(end[k] is True for k in ("fixtureRemoved","profileRemoved","bundleOrInstallRemoved","signedAssetUnchanged","gitUnchanged","noFixtureAppRunning")) and end["forcedCleanup"] is False,"exact successful cleanup not proved")
+    if grid_only:
+        return {"schemaVersion":1,"scope":"actual signed Mac persisted-grid subcheck only","platform":platform,"version":VERSION,"sourceSha":context["context"]["source"],"sourceTree":context["sourceTree"],"producer":context["producer"],"asset":context["asset"],"repo":repo,"profile":profile,"runtime":[a,b],"git":first["git"],"screenshots":shots,"normalBothExits":True,"duplicateAttempted":False,"duplicateClaim":False,"caseAdmitted":False,"baselineAdmission":False,"physicalClaim":False,"automaticTabRestoreClaim":False}
     return {"schemaVersion":1,"scope":"actual signed Win/macOS app core open/restart non-admission","platform":platform,"version":VERSION,"sourceSha":context["context"]["source"],"sourceTree":context["sourceTree"],"producer":context["producer"],"asset":context["asset"],"repo":repo,"profile":profile,"runtime":[a,b],"git":first["git"],"duplicate":dup,"screenshots":shots,"normalBothExits":True,"caseAdmitted":False,"baselineAdmission":False,"physicalClaim":False,"automaticTabRestoreClaim":False,**({"windowsNativeRoster":roster} if roster is not None else {})}
+def verify(root):return _verify(root,grid_only=False)
+def verify_grid_only(root):return _verify(root,grid_only=True)
 if __name__=="__main__":
     if sys.argv[1]=="snapshot":print(json.dumps(snapshot(sys.argv[3],sys.argv[2]),sort_keys=True))
     elif sys.argv[1]=="ids":print(json.dumps(ids(sys.argv[3],sys.argv[2])))

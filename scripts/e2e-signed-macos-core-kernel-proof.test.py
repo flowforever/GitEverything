@@ -38,12 +38,25 @@ def fixture():
     rows["duplicate-final-pid-absence.json"]={"pid":201,"returnCode":1,"stdoutEmpty":True,"stderrEmpty":True}
     return rows
 class Tests(unittest.TestCase):
-    def verify(self,rows):
+    def verify(self,rows,grid_only=False):
         with tempfile.TemporaryDirectory() as d:
             for n,r in rows.items():(Path(d)/n).write_text("\n".join(json.dumps(x) for x in r) if n.endswith(".jsonl") else json.dumps(r))
-            return m.verify(d)
+            return (m.verify_grid_only if grid_only else m.verify)(d)
     def test_linked_kernel_and_readiness_receipts(self):
         r=self.verify(fixture());self.assertTrue(r["exactReadiness"]);self.assertFalse(r["baselineAdmission"])
+    def test_grid_only_excludes_duplicate_and_retains_native_identity(self):
+        rows=fixture()
+        for name in list(rows):
+            if name.startswith("duplicate-") or name=="restart-duplicate.json":del rows[name]
+        rows["grid-only-scope.json"]={"mode":"macos-persisted-grid-only","duplicateAttempted":False,"duplicateClaim":False,"caseAdmitted":False,"baselineAdmission":False}
+        result=self.verify(rows,True)
+        self.assertFalse(result["duplicateClaim"]);self.assertFalse(result["caseAdmitted"]);self.assertNotIn("duplicate",result)
+        with self.assertRaises(ValueError):self.verify(rows)
+        for name in ("restart-duplicate.json","duplicate-first-kernel-roster.json","signed-core-open-restart.json","macos-kernel-proof.json"):
+            with self.assertRaises(ValueError):self.verify({**rows,name:{}},True)
+        for name,change in (("grid-only-scope.json",{"duplicateAttempted":True}),("202-restart-grid-action.json",{"globalInputPosted":True}),("restored-kernel-exit.json",{"exitCode":1})):
+            bad=copy.deepcopy(rows);bad[name].update(change)
+            with self.assertRaises(ValueError):self.verify(bad,True)
     def test_foreign_identity_disabled_wrong_group_and_bad_exit_rejected(self):
         cases=[
             ("restart-initial.json",lambda r:r.update(profile=REAL)),
