@@ -64,7 +64,7 @@ Supported reference sources:
 
 - GitHub repository URL, pinned commit, single-segment branch/tag, explicit
   subdirectory, or release tag. Exact commit SHA and tree/blob identity are
-  resolved; only regular non-executable allowlisted files in the selected
+  resolved. The returned tree entries are independently reconstructed in Git raw byte order and SHA-1 checked; only regular non-executable allowlisted files in the selected
   package directory are acquired.
 - GitHub release asset URL ending in `.geplugin`. Exact release/asset ID,
   expected size and GitHub-reported SHA-256 are required. Tag commit is an
@@ -80,7 +80,7 @@ Supported reference sources:
 Archive limits: 4 MiB compressed, 8 MiB expanded, 512 entries. Only strict
 USTAR tgz and conventional (stored/deflated, no extra fields, ZIP64, data
 descriptors or comments) ZIP containers are supported. Unsupported archive
-variants fail closed. No symlinks/hardlinks/special files, duplicate names
+variants fail closed. A gzip archive must contain exactly one member without trailing bytes; raw ZIP deflate streams must consume every compressed byte. TAR requires exact USTAR magic and zero link, name-tail and data-padding bytes. ZIP DOS reparse/volume flags are also rejected. No symlinks/hardlinks/special files, duplicate names
 including case-folded collisions, parent/absolute paths or executable files.
 The package SHA-256 matches Core's exact byte framing: manifest first then
 docs in sorted order; each 8-byte big-endian filename byte length, filename,

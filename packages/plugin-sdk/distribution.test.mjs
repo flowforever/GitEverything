@@ -28,13 +28,18 @@ function transport(routes){return async ({url})=>{
   const result=routes[url];return Buffer.isBuffer(result)?result:Buffer.from(JSON.stringify(result));
 };}
 function github(files){
-  const base="https://api.github.com/repos/example/demo",commit="a".repeat(40),tree="b".repeat(40);
-  const routes={[base]:{full_name:"example/demo",default_branch:"main"},[base+"/commits/"+commit]:{sha:commit,commit:{tree:{sha:tree}}}};
-  routes[base+"/git/trees/"+tree]={sha:tree,truncated:false,tree:Object.entries(files).map(([path,data])=>{
+  const base="https://api.github.com/repos/example/demo",commit="a".repeat(40);
+  const routes={[base]:{full_name:"example/demo",default_branch:"main"}};
+  const entries=Object.entries(files).map(([path,data])=>{
     const sha=hash(Buffer.concat([Buffer.from("blob "+data.length+"\0"),data]),"sha1");
     routes[base+"/git/blobs/"+sha]={sha,size:data.length,encoding:"base64",content:data.toString("base64")};
     return {path,mode:"100644",type:"blob",sha,size:data.length};
-  })};return {routes,source:"https://github.com/example/demo/tree/"+commit};
+  });
+  const raw=Buffer.concat([...entries].sort((a,b)=>Buffer.compare(Buffer.from(a.path),Buffer.from(b.path))).map(e=>Buffer.concat([Buffer.from("100644 "+e.path),Buffer.from([0]),Buffer.from(e.sha,"hex")])));
+  const tree=hash(Buffer.concat([Buffer.from("tree "+raw.length),Buffer.from([0]),raw]),"sha1");
+  routes[base+"/commits/"+commit]={sha:commit,commit:{tree:{sha:tree}}};
+  routes[base+"/git/trees/"+tree]={sha:tree,truncated:false,tree:entries};
+  return {routes,source:"https://github.com/example/demo/tree/"+commit};
 }
 function npm(a,name){const pkg="@giteverything/example-"+name,url="https://registry.npmjs.org/"+pkg+"/-/example-"+name+"-1.0.0.tgz";
   return {pkg,routes:{["https://registry.npmjs.org/"+encodeURIComponent(pkg)+"/1.0.0"]:{name:pkg,version:"1.0.0",dist:{tarball:url,integrity:a.receipt.integrity}},[url]:a.bytes},url};}

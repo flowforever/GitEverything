@@ -8,7 +8,20 @@ const manifest=readFileSync(new URL("../../examples/plugins/review-skill-pack/ma
 const appVersion="0.14.0";
 const sha=(algo,body)=>createHash(algo).update(body).digest("hex");
 const gitBlob=body=>sha("sha1",Buffer.concat([Buffer.from("blob "+body.length+"\0"),body]));
-const commit="a".repeat(40),root="b".repeat(40),blobSha=gitBlob(manifest),subtree="c".repeat(40);
+const commit="a".repeat(40),blobSha=gitBlob(manifest);
+const gitTree=entries=>{
+  const raw=Buffer.concat([...entries].sort((a,b)=>Buffer.compare(Buffer.from(a.path+(a.type==="tree"?"/":"")),Buffer.from(b.path+(b.type==="tree"?"/":"")))).map(e=>Buffer.concat([Buffer.from(e.mode.replace(/^0+/,"")+" "+e.path),Buffer.from([0]),Buffer.from(e.sha,"hex")])));
+  return sha("sha1",Buffer.concat([Buffer.from("tree "+raw.length),Buffer.from([0]),raw]));
+};
+const manifestEntry={path:"manifest.json",mode:"100644",type:"blob",sha:blobSha,size:manifest.length};
+const root=gitTree([manifestEntry]),subtree=root;
+function treeFixture(routes,entries,children=[]){
+  const base="https://api.github.com/repos/example/demo",tree=gitTree(entries);
+  for(const ref of ["main",commit])routes[base+"/commits/"+ref]={sha:commit,commit:{tree:{sha:tree}}};
+  routes[base+"/git/trees/"+tree]={sha:tree,truncated:false,tree:entries};
+  for(const child of children){const id=gitTree(child);routes[base+"/git/trees/"+id]={sha:id,truncated:false,tree:child};}
+  return tree;
+}
 function fixture(routes){
   const calls=[];
   return {calls,transport:async request=>{
@@ -36,8 +49,10 @@ function tar(entries) {
     const data=Buffer.from(e.data??"");
     h.write(data.length.toString(8).padStart(11,"0")+"\0",124);h.write("00000000000\0",136);
     h.fill(32,148,156);h.write(e.type??"0",156);h.write("ustar\0",257);h.write("00",263);
+    e.header?.(h);
     const sum=h.reduce((a,b)=>a+b,0);h.write(sum.toString(8).padStart(6,"0")+"\0 ",148);
-    blocks.push(h,data,Buffer.alloc((512-data.length%512)%512));
+    const padding=Buffer.alloc((512-data.length%512)%512);e.padding?.(padding);
+    blocks.push(h,data,padding);
   }
   blocks.push(Buffer.alloc(1024));return gzipSync(Buffer.concat(blocks));
 }
@@ -45,10 +60,10 @@ function crc32(data){let c=0xffffffff;for(const b of data){c^=b;for(let i=0;i<8;
 function zip(entries){
   const locals=[],central=[];let offset=0;
   for(const e of entries){
-    const name=Buffer.from(e.name),data=Buffer.from(e.data??""),compressed=e.deflate?deflateRawSync(data):data,method=e.deflate?8:0;
+    const name=Buffer.from(e.name),data=Buffer.from(e.data??""),compressed=e.deflate?Buffer.concat([deflateRawSync(data),e.deflateTail??Buffer.alloc(0)]):data,method=e.deflate?8:0;
     const local=Buffer.alloc(30);local.writeUInt32LE(0x04034b50,0);local.writeUInt16LE(20,4);local.writeUInt16LE(method,8);local.writeUInt32LE(crc32(data),14);local.writeUInt32LE(compressed.length,18);local.writeUInt32LE(data.length,22);local.writeUInt16LE(name.length,26);
     const row=Buffer.alloc(46);row.writeUInt32LE(0x02014b50,0);row.writeUInt16LE(0x314,4);row.writeUInt16LE(20,6);row.writeUInt16LE(method,10);
-    row.writeUInt32LE(crc32(data),16);row.writeUInt32LE(compressed.length,20);row.writeUInt32LE(data.length,24);row.writeUInt16LE(name.length,28);row.writeUInt32LE(((e.mode??0o100644)<<16)>>>0,38);row.writeUInt32LE(offset,42);
+    row.writeUInt32LE(crc32(data),16);row.writeUInt32LE(compressed.length,20);row.writeUInt32LE(data.length,24);row.writeUInt16LE(name.length,28);row.writeUInt32LE((((e.mode??0o100644)<<16)|(e.attrs??0))>>>0,38);row.writeUInt32LE(offset,42);
     locals.push(local,name,compressed);central.push(row,name);offset+=30+name.length+compressed.length;
   }
   const c=Buffer.concat(central),end=Buffer.alloc(22);
@@ -87,16 +102,16 @@ test("GitHub default branch and pinned directory yield identical exact SHA256 pa
 test("GitHub exact tree modes, path and blobs, no metadata-supplied URI followed",async()=>{
   const base="https://api.github.com/repos/example/demo";
   const routes=githubRoutes(),entry=routes[base+"/git/trees/"+root].tree[0];
-  routes[base+"/git/trees/"+root].tree=[{path:"plugins",type:"tree",mode:"040000",sha:subtree}];
-  routes[base+"/git/trees/"+subtree]={sha:subtree,truncated:false,tree:[entry]};
+  treeFixture(routes,[{path:"plugins",type:"tree",mode:"040000",sha:subtree}],[[entry]]);
   const f=fixture(routes);
   const preview=await acquirePluginPreview("https://github.com/example/demo/tree/"+commit+"/plugins",{appVersion,transport:f.transport});
   assert.equal(preview.sourceLock.resolvedCommit,commit);
   for(const mode of ["120000","100755","160000"]){
-    routes[base+"/git/trees/"+subtree].tree=[{...entry,mode}];
+    const child=[{...entry,mode,type:mode==="160000"?"commit":"blob"}];
+    treeFixture(routes,[{path:"plugins",type:"tree",mode:"040000",sha:gitTree(child)}],[child]);
     await assert.rejects(()=>acquirePluginPreview("https://github.com/example/demo/tree/"+commit+"/plugins",{appVersion,transport:f.transport}),/invalid-github-file/);
   }
-  routes[base+"/git/trees/"+subtree].tree=[entry];
+  treeFixture(routes,[{path:"plugins",type:"tree",mode:"040000",sha:subtree}],[[entry]]);
   routes[base+"/git/blobs/"+blobSha].content=Buffer.alloc(manifest.length,1).toString("base64");
   await assert.rejects(()=>acquirePluginPreview("https://github.com/example/demo/tree/"+commit+"/plugins",{appVersion,transport:f.transport}),/github-blob-integrity/);
 });
@@ -184,7 +199,7 @@ test("duplicate metadata keys and arbitrary redirect allowlists fail closed",asy
 test("real source resolver accepts exact inert v2 descriptor across GitHub/npm, never enables it",async()=>{
   const bytes=readFileSync(new URL("../../examples/plugins/harness-descriptor/manifest.json",import.meta.url));
   const routes=githubRoutes(),base="https://api.github.com/repos/example/demo",blob=gitBlob(bytes);
-  routes[base+"/git/trees/"+root].tree=[{path:"manifest.json",mode:"100644",type:"blob",sha:blob,size:bytes.length}];
+  treeFixture(routes,[{path:"manifest.json",mode:"100644",type:"blob",sha:blob,size:bytes.length}]);
   routes[base+"/git/blobs/"+blob]={sha:blob,size:bytes.length,encoding:"base64",content:bytes.toString("base64")};
   const gh=await acquirePluginPreview("https://github.com/example/demo",{appVersion,transport:fixture(routes).transport});
   const entries=npmEntries();entries[1].data=bytes;
@@ -198,4 +213,70 @@ test("real source resolver accepts exact inert v2 descriptor across GitHub/npm, 
     assert.throws(()=>verifyPreviewConsent(result,{approved:false,expectedLockDigest:result.lockDigest,expectedPackageDigest:result.sourceLock.packageDigest}));
     assert.deepEqual(verifyPreviewConsent(result,{approved:true,expectedLockDigest:result.lockDigest,expectedPackageDigest:result.sourceLock.packageDigest}).files["manifest.json"],bytes);
   }
+});
+
+
+test("Git tree canonical bytes reject forged sha echoes, malformed rows, and child substitution",async()=>{
+  const base="https://api.github.com/repos/example/demo",src="https://github.com/example/demo/tree/"+commit;
+  const readme={path:"README.md",type:"blob",mode:"100644",sha:gitBlob(Buffer.from("guide")),size:5};
+  const other={path:"plugins.test",type:"blob",mode:"100644",sha:"f".repeat(40)};
+  const directory={path:"plugins",type:"tree",mode:"040000",sha:root};
+  const routes=githubRoutes();
+  // Git's directory key has a slash; "plugins.test" sorts before "plugins/".
+  const exact=treeFixture(routes,[directory,other],[[manifestEntry]]);
+  assert.equal(root,"50e042fd86c06139b818fad0423469478a4ed845"); // independently computed git hash-object golden
+  assert.equal(exact,"824999fb52d4b43b149daeb360c8be5097fa8d3d");
+  assert.equal(exact,gitTree([other,directory]));
+  const f=fixture(routes);
+  assert.deepEqual((await acquirePluginPreview(src+"/plugins",{appVersion,transport:f.transport})).files["manifest.json"],manifest);
+  routes[base+"/git/trees/"+exact].tree.reverse();
+  assert.deepEqual((await acquirePluginPreview(src+"/plugins",{appVersion,transport:f.transport})).files["manifest.json"],manifest);
+  for(const rows of [[manifestEntry,readme],[{...manifestEntry,sha:"f".repeat(40)}],[{...manifestEntry,path:"bad/name"}],[manifestEntry,manifestEntry],[{...manifestEntry,type:"tree"}],[{...manifestEntry,path:"\ud800"}]]){
+    const bad=githubRoutes();bad[base+"/git/trees/"+root].tree=rows;const x=fixture(bad);
+    await assert.rejects(()=>acquirePluginPreview(src,{appVersion,transport:x.transport}),/github-tree-integrity|invalid-github-tree/);
+    assert.ok(x.calls.every(call=>!call.url.includes("/git/blobs/")));
+  }
+  const changed=githubRoutes();treeFixture(changed,[directory],[ [manifestEntry] ]);
+  changed[base+"/git/trees/"+root].tree=[readme];
+  const cf=fixture(changed);
+  await assert.rejects(()=>acquirePluginPreview(src+"/plugins",{appVersion,transport:cf.transport}),/github-tree-integrity/);
+  assert.ok(cf.calls.every(call=>!call.url.includes("/git/blobs/")));
+});
+
+test("ZIP refuses DOS reparse/volume attributes and exact deflate trailing bytes",()=>{
+  assert.deepEqual(readGepluginZip(zip([{name:"manifest.json",data:manifest,deflate:true}]))[0].data,manifest);
+  const boundary=["a".repeat(127),"b".repeat(127),"c".repeat(127),"d".repeat(128)].join("/");
+  assert.equal(boundary.length,512);
+  assert.equal(readGepluginZip(zip([{name:boundary+"/",mode:0o040755}]))[0].name,boundary);
+  assert.throws(()=>readGepluginZip(zip([{name:boundary.replace("a/","aa/")+"/",mode:0o040755}])));
+  for(const attrs of [0x8,0x400,0x408])assert.throws(()=>readGepluginZip(zip([{name:"manifest.json",data:manifest,attrs}])),/archive-special-file/);
+  assert.throws(()=>readGepluginZip(zip([{name:"manifest.json",data:manifest,deflate:true,deflateTail:Buffer.from([0x12,0x34])}])),/zip-entry-integrity/);
+});
+
+test("TAR and gzip native parity rejects hidden metadata, padding and extra members",()=>{
+  const entry={name:"package/manifest.json",data:manifest};
+  const valid=tar([entry]);
+  assert.deepEqual(readTgz(valid)[0].data,manifest);
+  const alternate=tar([{...entry,header:h=>h.write("ustar ",257)}]);
+  assert.deepEqual(readTgz(alternate)[0].data,manifest);
+  for(const row of [
+    {...entry,header:h=>h.write("not-a-link",157)},
+    {...entry,header:h=>h.write("ustarX",257)},
+    {...entry,header:h=>h[99]=65},
+    {...entry,padding:b=>b[b.length-1]=65},
+    {...entry,header:h=>h[499]=65},
+    {...entry,mode:0o100644},
+    {...entry,name:"package/.hidden"},
+  ])assert.throws(()=>readTgz(tar([row])));
+  for(const bytes of [Buffer.concat([valid,gzipSync(Buffer.alloc(0))]),Buffer.concat([valid,Buffer.alloc(8)])])
+    assert.throws(()=>readTgz(bytes),/invalid-tgz-integrity|invalid-tgz/);
+  // Optional valid GNU filename/comment/extra/header CRC fields do not expand
+  // authority. The CRC binds the exact header, then the same data/trailer.
+  const head=Buffer.from(valid.subarray(0,10));head[3]=2|4|8|16;
+  const extra=Buffer.from([2,0,1,2]),name=Buffer.from("example.tar\0"),comment=Buffer.from("inert\0");
+  const header=Buffer.concat([head,extra,name,comment]),checksum=Buffer.alloc(2);checksum.writeUInt16LE(crc32(header)&0xffff);
+  const optional=Buffer.concat([header,checksum,valid.subarray(10)]);
+  assert.deepEqual(readTgz(optional)[0].data,manifest);
+  const corrupt=Buffer.from(optional);corrupt[10+extra.length+1]^=1;
+  assert.throws(()=>readTgz(corrupt),/invalid-tgz-header/);
 });

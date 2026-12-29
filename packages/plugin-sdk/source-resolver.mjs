@@ -2,7 +2,7 @@
 // declarative package data. This code never installs, executes, or loads a
 // plugin. Core must independently validate the same package and grant consent.
 import { createHash, timingSafeEqual } from "node:crypto";
-import { gunzipSync, inflateRawSync } from "node:zlib";
+import { inflateRawSync } from "node:zlib";
 import { validateManifestText, assertUniqueKeys } from "./index.mjs";
 import { MANIFEST_LIMIT_BYTES, PLUGIN_API_VERSION, parseVersion } from "../plugin-api/index.mjs";
 
@@ -146,6 +146,23 @@ export function inspectLocalHarnessPackage(files,{appVersion}={}) {
   require(checked.manifest.schemaVersion===2&&!checked.enableEligible,"not-inert-harness-descriptor");
   return {manifest:checked.manifest,packageDigest:checked.digest,enableEligible:false,authority:false};
 }
+// Mirror the native raw Git tree object reconstruction, including Git's
+// bytewise directory-name sort. A JSON sha echo is not tree identity.
+function verifyGitTree(tree,expected) {
+  require(tree&&typeof tree==="object"&&tree.sha===expected&&tree.truncated===false&&Array.isArray(tree.tree)&&tree.tree.length<=10000,"invalid-github-tree");
+  const entries=[],seen=new Set();
+  for(const row of tree.tree){
+    require(row&&typeof row.path==="string"&&typeof row.mode==="string"&&typeof row.type==="string"&&typeof row.sha==="string","invalid-github-tree");
+    const name=Buffer.from(row.path,"utf8");
+    require(name.length>0&&name.length<=4096&&utf8.decode(name)===row.path&&row.path!=="."&&row.path!==".."&&!row.path.includes("/")&&!row.path.includes("\0")&&!seen.has(row.path),"invalid-github-tree");
+    require(((row.type==="tree"&&row.mode==="040000")||(row.type==="blob"&&["100644","100755","120000"].includes(row.mode))||(row.type==="commit"&&row.mode==="160000"))&&SHA1.test(row.sha),"invalid-github-tree");
+    seen.add(row.path);
+    entries.push({name,key:row.type==="tree"?Buffer.concat([name,Buffer.from("/")]):name,row});
+  }
+  entries.sort((a,b)=>Buffer.compare(a.key,b.key));
+  const raw=Buffer.concat(entries.map(({name,row})=>Buffer.concat([Buffer.from(row.mode.replace(/^0+/,"")+" "),name,Buffer.from([0]),Buffer.from(row.sha,"hex")])));
+  require(sha("sha1",Buffer.concat([Buffer.from("tree "+raw.length+"\0"),raw]))===expected,"github-tree-integrity");
+}
 async function acquireGithubDirectory(src,transport,appVersion){
   const resolved=await resolveCommit(src,transport), commit=resolved.commit;
   let treeSha=resolved.tree, tree;
@@ -156,7 +173,7 @@ async function acquireGithubDirectory(src,transport,appVersion){
       treeSha=matching[0].sha;
     }
     tree=await metadata(transport,githubBase(src)+"/git/trees/"+treeSha);
-    require(tree.sha===treeSha&&tree.truncated===false&&Array.isArray(tree.tree)&&tree.tree.length<=10000,"invalid-github-tree");
+    verifyGitTree(tree,treeSha);
   }
   require(tree.tree.length>=1&&tree.tree.length<=FILES.size,"invalid-package-layout");
   const files=Object.create(null);
@@ -181,9 +198,9 @@ async function acquireGithubDirectory(src,transport,appVersion){
 // Read archives only into capped memory. No extraction, links, special files,
 // duplicated case-folded names, absolute/parent paths or executable entries.
 function archiveName(raw,isDir) {
-  require(typeof raw==="string"&&raw.length<=512,"archive-path");
+  require(typeof raw==="string"&&raw.length<=513,"archive-path");
   const name=isDir&&raw.endsWith("/")?raw.slice(0,-1):raw;
-  require(allowedPath(name),"archive-path");return name;
+  require(allowedPath(name)&&name.split("/").every(part=>/^[A-Za-z0-9]/.test(part)),"archive-path");return name;
 }
 function archiveEntry(entries,seen,name,isDir,mode,data) {
   const folded=name.toLowerCase();
@@ -193,15 +210,35 @@ function archiveEntry(entries,seen,name,isDir,mode,data) {
   entries.push({name,isDir,data});
 }
 function tarString(buffer){
-  const end=buffer.indexOf(0);return utf8.decode(end<0?buffer:buffer.subarray(0,end));
+  const end=buffer.indexOf(0);
+  require(end<0||buffer.subarray(end).every(n=>n===0),"invalid-tar-text-padding");
+  return utf8.decode(end<0?buffer:buffer.subarray(0,end));
 }
 function tarNumber(buffer){
-  const field=tarString(buffer).trim();
-  require(/^[0-7]+$/.test(field),"archive-tar-number");return Number.parseInt(field,8);
+  const field=utf8.decode(buffer).replace(/^[ \0]+|[ \0]+$/g,"");
+  require(/^[0-7]+$/.test(field),"archive-tar-number");
+  const n=Number.parseInt(field,8);require(Number.isSafeInteger(n),"archive-tar-number");return n;
+}
+// One exact gzip member, matching the native bounded GzDecoder. Node's
+// gunzip accepts concatenated members and trailing zero bytes. Parse the
+// RFC1952 header, then require exact raw deflate consumption/CRC/ISIZE.
+function singleGzip(input){
+  require(input.length>=18&&input[0]===0x1f&&input[1]===0x8b&&input[2]===8&&(input[3]&0xe0)===0,"invalid-tgz");
+  const flags=input[3],end=input.length-8;let at=10;
+  const available=n=>require(at+n<=end,"invalid-tgz-header");
+  if(flags&4){available(2);const n=input.readUInt16LE(at);at+=2;available(n);at+=n;}
+  for(const flag of [8,16])if(flags&flag){const zero=input.indexOf(0,at);require(zero>=at&&zero<end,"invalid-tgz-header");at=zero+1;}
+  if(flags&2){available(2);require((crc32(input.subarray(0,at))&0xffff)===input.readUInt16LE(at),"invalid-tgz-header");at+=2;}
+  require(at<end,"invalid-tgz");
+  const body=input.subarray(at,end);
+  let result;try{result=inflateRawSync(body,{maxOutputLength:LIMITS.expanded,info:true});}catch{fail("invalid-tgz");}
+  require(result.engine.bytesWritten===body.length&&crc32(result.buffer)===input.readUInt32LE(end)&&result.buffer.length===input.readUInt32LE(end+4),"invalid-tgz-integrity");
+  return result.buffer;
 }
 export function readTgz(input) {
-  require(input.length<=LIMITS.archive,"archive-size");
-  let tar;try{tar=gunzipSync(input,{maxOutputLength:LIMITS.expanded});}catch{fail("invalid-tgz");}
+  require(input instanceof Uint8Array&&input.byteLength<=LIMITS.archive,"archive-size");
+  input=bytes(input);
+  const tar=singleGzip(input);
   require(tar.length%512===0,"invalid-tar-blocks");
   const entries=[],seen=new Set();let offset=0,terminated=false;
   while(offset+512<=tar.length){
@@ -209,18 +246,20 @@ export function readTgz(input) {
     if(header.every(n=>n===0)){
       require(offset+512<=tar.length&&tar.subarray(offset).every(n=>n===0),"invalid-tar-terminator");terminated=true;break;
     }
-    require(tarString(header.subarray(257,263)).startsWith("ustar"),"unsupported-tar-format");
+    require(header.subarray(257,263).equals(Buffer.from([117,115,116,97,114,0]))||header.subarray(257,263).equals(Buffer.from("ustar ")),"unsupported-tar-format");
     const stored=tarNumber(header.subarray(148,156));
     const checksum=header.reduce((sum,n,i)=>sum+(i>=148&&i<156?32:n),0);
     require(stored===checksum,"archive-tar-checksum");
     const kind=header[156],isDir=kind===53;
-    require(isDir||kind===48||kind===0,"archive-special-file");
+    require((isDir||kind===48||kind===0)&&header.subarray(157,257).every(n=>n===0),"archive-special-file");
     const prefix=tarString(header.subarray(345,500));
     const name=archiveName((prefix?prefix+"/":"")+tarString(header.subarray(0,100)),isDir);
     const size=tarNumber(header.subarray(124,136)),mode=tarNumber(header.subarray(100,108));
-    require(Number.isSafeInteger(size)&&size>=0&&size<=LIMITS.expanded&&(!isDir||size===0)&&offset+Math.ceil(size/512)*512<=tar.length,"archive-entry-size");
+    const padded=offset+Math.ceil(size/512)*512;
+    require(Number.isSafeInteger(size)&&size>=0&&size<=LIMITS.expanded&&mode<=0o7777&&(!isDir||size===0)&&padded<=tar.length,"archive-entry-size");
+    require(tar.subarray(offset+size,padded).every(n=>n===0),"invalid-tar-data-padding");
     archiveEntry(entries,seen,name,isDir,mode,Buffer.from(tar.subarray(offset,offset+size)));
-    offset+=Math.ceil(size/512)*512;
+    offset=padded;
   }
   require(terminated,"invalid-tar-terminator");return entries;
 }
@@ -230,8 +269,8 @@ function crc32(data) {
   return (crc^0xffffffff)>>>0;
 }
 export function readGepluginZip(input) {
+  require(input instanceof Uint8Array&&input.byteLength>=22&&input.byteLength<=LIMITS.archive,"archive-size");
   input=bytes(input);
-  require(input.length>=22&&input.length<=LIMITS.archive,"archive-size");
   // Strict conventional EOCD, no comment, split archive, ZIP64 or other
   // trailing metadata. Central directory must cover all exact local entries.
   const e=input.length-22;
@@ -251,7 +290,7 @@ export function readGepluginZip(input) {
     const nameBytes=input.subarray(offset+46,offset+46+len),raw=utf8.decode(nameBytes);
     const isDir=raw.endsWith("/"),name=archiveName(raw,isDir);
     const mode=(attrs>>>16)&0xffff,type=mode&0xf000;
-    require(type===0||(isDir?type===0x4000:type===0x8000),"archive-special-file");
+    require((attrs&0x408)===0&&(type===0||(isDir?type===0x4000:type===0x8000)),"archive-special-file");
     require((made>>>8)===3||(made>>>8)===0,"unsupported-zip-platform");
     require(input.readUInt32LE(local)===0x04034b50&&input.readUInt16LE(local+6)===flags&&
       input.readUInt16LE(local+8)===method&&input.readUInt32LE(local+14)===crc&&
@@ -261,7 +300,14 @@ export function readGepluginZip(input) {
     const dataStart=local+30+len,end=dataStart+compressed;
     require(end<=start&&size<=LIMITS.expanded-expanded&&(!isDir||size===0),"archive-entry-size");
     ranges.push([local,end]);expanded+=size;
-    let data;try{data=method===0?Buffer.from(input.subarray(dataStart,end)):inflateRawSync(input.subarray(dataStart,end),{maxOutputLength:Math.max(1,size)});}catch{fail("zip-inflate-failure");}
+    const body=input.subarray(dataStart,end);
+    let data;
+    if(method===0){require(compressed===size,"zip-entry-integrity");data=Buffer.from(body);}
+    else{
+      let result;try{result=inflateRawSync(body,{maxOutputLength:Math.max(1,size),info:true});}catch{fail("zip-inflate-failure");}
+      require(result.engine.bytesWritten===body.length,"zip-entry-integrity");
+      data=result.buffer;
+    }
     require(data.length===size&&crc32(data)===crc,"zip-entry-integrity");
     archiveEntry(entries,seen,name,isDir,mode,data);
     offset+=46+len;
