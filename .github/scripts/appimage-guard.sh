@@ -7,7 +7,19 @@
 # Check the pinned runtime input; CI also requires its pin exports.
 set -euo pipefail
 
-appimage=$(find src-tauri/target/release/bundle/appimage -maxdepth 1 -name '*.AppImage' -print -quit 2>/dev/null || true)
+if [[ "${GE_PREVIEW_WORKER_CANDIDATE:-}" == 1 ]]; then
+  [[ "${GE_V5_SOURCE_GATE:-}" == partial-linux-macos-52462601834 && "${GE_V5_PLATFORM_SCOPE:-}" == linux-macos-partial && "${GITDESKTOP_REFACTOR_PREVIEW_V5:-}" == 1 ]]
+  case "${GE_PREVIEW_WORKER_NATIVE_TARGET:-}" in
+    x86_64-unknown-linux-gnu|aarch64-unknown-linux-gnu) ;;
+    *) echo "Invalid exact V5 Linux thin target"; exit 1 ;;
+  esac
+  shopt -s nullglob
+  candidates=(src-tauri/target/"$GE_PREVIEW_WORKER_NATIVE_TARGET"/release/bundle/appimage/*.AppImage)
+  [[ "${#candidates[@]}" == 1 && -f "${candidates[0]}" && ! -L "${candidates[0]}" ]]
+  appimage="${candidates[0]}"
+else
+  appimage=$(find src-tauri/target/release/bundle/appimage -maxdepth 1 -name '*.AppImage' -print -quit 2>/dev/null || true)
+fi
 if [ -z "$appimage" ]; then
   echo "No AppImage found under src-tauri/target/release/bundle/appimage"
   exit 1

@@ -65,7 +65,7 @@ pub fn run() {
     let browser_start = browser_integration::enqueue_args(&args);
     let mut context = tauri::generate_context!();
     // Reject inconsistent bundle/compile identities before any plugin sees data.
-    assert_eq!(context.config_mut().identifier == app_identity::REFACTOR_PREVIEW_IDENTIFIER, app_identity::REFACTOR_PREVIEW, "Refactor preview bundle and runtime identity disagree");
+    assert!(app_identity::preview_bundle_matches(&context.config_mut().identifier), "Refactor preview bundle and runtime identity disagree");
     if browser_start == Some(false) {
         if let Some(window) = context
             .config_mut()

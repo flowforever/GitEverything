@@ -1,0 +1,170 @@
+"""Exact V5 package-only scope and successful pre-existing source CI gate.
+No deployment, no Worker execution, no release or signing privileges.
+"""
+import hashlib, io, json, os, pathlib, re, subprocess, sys, urllib.request, zipfile
+ROOT=pathlib.Path(__file__).resolve().parents[2]
+REPO="flowforever/GitEverything"
+REF="refs/heads/experiment/plugin-refactor-worker-candidate-linux-macos"
+WORKFLOW=".github/workflows/push-preview.yml"
+PRODUCT="f7c9e501d2d8cf3caaa3145ad71871f920ef1016"
+PRODUCT_TREE="4fdf56299d61ac514b4f90454ff5aea75f5a3a73"
+OLD_PRODUCT="db5c3363593415af5084eb7e9160f27db152dc5f"
+OLD_PRODUCT_TREE="932832c3277b36a126312f4f17b7d2ef0078c11a"
+IPC_PRODUCT="f6ba22dd6efee9b7e553c1e6a44cc7c0bcf91375"
+IPC_PRODUCT_TREE="50de521ad0ebbf4c3cd37956e723bc352f4a06f5"
+SOURCE="733ba0d326e6143ef252edbb59f1256a425e3ce2"
+SOURCE_TREE="bceaaa9018202b5df2f527527a7bd00687f817ad"
+SOURCE_RUN=52462601834
+SOURCE_BRANCH="test/plugin-integrated-native-dev-linux-windows-recovery"
+PARTIAL_TOKEN="partial-linux-macos-52462601834"
+FRONTEND={"run":52455675271,"job":162272364079,"source":"9d63cd12cd2d8d8f8b35efa56decf4ea68297fb5","tree":"3329bfd4bf29cf069a1127a36227a7e2e5e132ac","parent":OLD_PRODUCT,"branch":"test/plugin-integrated-full-software-source","artifact":18117696922,"size":344156,"sha256":"45293a245e9c3379b390372f8e2ed5f837950afdc86f28f1522db3177dddc569","name":"plugin-integrated-frontend-sdk-52455675271-attempt-1","members":12,"component":6018,"suites":1278,"sdk":105}
+MAC={"run":52459194879,"job":162283858823,"source":"e7d23721fc9ceb49e00268c2601e1334009feea7","tree":"338ed70f01bab27876295d443393ce3c1bf74378","parent":IPC_PRODUCT,"branch":"test/plugin-integrated-full-source-native-recovery","artifact":18119988202,"size":171573,"sha256":"093b733cd5cf994fa0753ced0f35fa91af222808efa2d31e98de141c8c1636ba","name":"plugin-integrated-native-macos-intel-52459194879-attempt-1","members":17,"platform":"macos-intel","compiled":5071,"selected":590,"rosterSha256":"ed7ba9d2688516d004a539551e232cfb65b4267bf5d22bb9846eef72c18c69f3"}
+LINUX={'run': 52462601834, 'job': 162295114372, 'source': '733ba0d326e6143ef252edbb59f1256a425e3ce2', 'tree': 'bceaaa9018202b5df2f527527a7bd00687f817ad', 'parent': 'f7c9e501d2d8cf3caaa3145ad71871f920ef1016', 'artifact': 18121056205, 'size': 181400, 'sha256': '066742a28107089f569247f626dadaadf7282f39c81723a2ff3d0f4bae60585c', 'name': 'plugin-integrated-native-linux-52462601834-attempt-1', 'members': 21, 'platform': 'linux', 'compiled': 5098, 'selected': 626, 'rosterSha256': 'b98e4eb6a63b7cf5caf5eedb91d482277e629d4084668d48bbdd0e8695387e79'}
+DEV_MOVE={"priorProduct":IPC_PRODUCT,"priorTree":IPC_PRODUCT_TREE,"oldBlob":"7de104ddd7931bacb7498cfa389fe3c99333a016","newBlob":"23ea0743b3ec9b6f7758e14d66e0b2b3fc07646e","lockBlob":"430fdd83159ea46a392586d8dc3e7900ea2e3b9e"}
+MAC_DEFERRED={"run":MAC["run"],"attempt":1,"job":MAC["job"],"source":MAC["source"],"sourceTree":MAC["tree"],"claimed":False}
+FILES={
+ WORKFLOW,".github/workflows/refactor-worker-preview-candidate.yml",
+ ".github/scripts/refactor-preview-v5-gate.py",".github/scripts/refactor-preview-v5-gate.test.py",
+ ".github/scripts/refactor-preview-config.mjs",".github/scripts/refactor-preview-config.test.mjs",
+ ".github/scripts/refactor-preview-artifact.mjs",".github/scripts/appimage-guard.sh",
+ "plugin-host/ci/preview_worker_package.py","plugin-host/ci/preview_worker_package.test.py",
+ "plugin-host/ci/preview_worker_resources.py","plugin-host/ci/preview_worker_v5_deb.py","plugin-host/ci/preview_worker_v5_deb.test.py",
+ "src-tauri/src/app_identity.rs","src-tauri/src/lib.rs","src-tauri/build.rs","src/lib/app-display-name.ts",
+}
+def need(v,msg):
+ if not v: raise ValueError(msg)
+def git(*args):
+ return subprocess.check_output(["git","-C",str(ROOT),*args],timeout=45).decode().strip()
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+ def redirect_request(self,*args,**kwargs):return None
+def api(path):
+ need(path.startswith("/") and not path.startswith("//") and "\r" not in path and "\n" not in path,"wrong GitHub path")
+ req=urllib.request.Request("https://api.github.com/repos/"+REPO+path,headers={"Authorization":"Bearer "+os.environ["GH_TOKEN"],"Accept":"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28","User-Agent":"GitEverything-V5-package-only"})
+ with urllib.request.build_opener(NoRedirect).open(req,timeout=45) as result:
+  raw=result.read(4*1024*1024+1);need(result.status==200 and len(raw)<=4*1024*1024,"unavailable bounded GitHub evidence")
+  return json.loads(raw)
+def digest(raw):return hashlib.sha256(raw).hexdigest()
+def verify_commit(request,sha,tree,parent=None):
+ obj=request("/git/commits/"+sha)
+ need(obj.get("sha")==sha and obj.get("tree",{}).get("sha")==tree and (parent is None or [x.get("sha") for x in obj.get("parents",[])]==[parent]),"wrong exact CI/product ancestry")
+def verify_run(request,run,source,branch,all_green):
+ obj=request(f"/actions/runs/{run}")
+ need(obj.get("id")==run and obj.get("repository",{}).get("id")==1460836179 and obj.get("head_repository",{}).get("id")==1460836179 and obj.get("event")=="workflow_dispatch" and obj.get("head_branch")==branch and obj.get("head_sha")==source and obj.get("path")==".github/workflows/e2e-regression.yml" and obj.get("run_attempt")==1 and obj.get("status")=="completed" and (obj.get("conclusion")=="success" if all_green else obj.get("conclusion") in ("success","failure")),"exact source CI not terminal/required successful")
+def verify_job(j,run,source,name,jid):
+ need(isinstance(j.get("id"),int) and (jid is None or j["id"]==jid) and j.get("name")==name and j.get("run_id")==run and j.get("head_sha")==source and j.get("status")=="completed" and j.get("conclusion")=="success" and j.get("steps") and all(s.get("status")=="completed" and s.get("conclusion") in ("success","skipped") for s in j["steps"]),"direct exact source job not successful")
+def verify_artifact(request,p):
+ a=request(f"/actions/artifacts/{p['artifact']}")
+ need(a.get("id")==p["artifact"] and a.get("name")==p["name"] and a.get("size_in_bytes")==p["size"] and a.get("digest")=="sha256:"+p["sha256"] and a.get("expired") is False and a.get("workflow_run",{}).get("id")==p["run"] and a.get("workflow_run",{}).get("head_sha")==p["source"],"exact authenticated artifact identity differs")
+def archive(p):
+ # Existing repository historical audit uses gh api GET for Actions artifact ZIP.
+ # Job-local default token only, exact numeric artifact, no provider/release route.
+ need(type(p["artifact"]) is int and 0<p["size"]<=2*1024*1024,"invalid bounded source artifact")
+ raw=subprocess.check_output(["gh","api","--method","GET",f"repos/{REPO}/actions/artifacts/{p['artifact']}/zip"],timeout=180)
+ need(len(raw)==p["size"] and digest(raw)==p["sha256"],"source artifact bytes changed")
+ return raw
+def open_proof(raw,p):
+ need(len(raw)==p["size"] and digest(raw)==p["sha256"],"source archive digest/size mismatch")
+ z=zipfile.ZipFile(io.BytesIO(raw));infos=z.infolist();names=z.namelist()
+ need(len(names)==len(set(names))==p["members"] and all(not x.is_dir() and not x.filename.startswith("/") and ".." not in pathlib.PurePosixPath(x.filename).parts for x in infos) and sum(x.file_size for x in infos)<=8*1024*1024 and z.testzip() is None,"wrong source archive members or CRC")
+ return z
+def scope(z,p,kind):
+ stem="plugin-integrated-"+kind+"-scope"
+ a=z.read(stem+".json")
+ need(a==z.read(stem+"-after.json"),"source scope before/after mismatch")
+ d=json.loads(a)
+ need(d["sourceSha"]==p["source"] and d["sourceTree"]==p["tree"] and d["integratedParent"]==p["parent"] and d["integratedParentTree"]==({PRODUCT:PRODUCT_TREE,OLD_PRODUCT:OLD_PRODUCT_TREE,IPC_PRODUCT:IPC_PRODUCT_TREE}[p["parent"]]) and all(d[k] is False for k in ("productionAppBuild","providerAuthority","releasePackaging","caseAdmission")),"wrong source scope receipt")
+ return d
+def replay_frontend(raw,p):
+ z=open_proof(raw,p);scope(z,p,"frontend");prefix="plugin-integrated-frontend-proof/"
+ j=lambda n:json.loads(z.read(prefix+n))
+ result=j("frontend-result.json");exits=j("actual-exits.json");component=j("component-tests.json")
+ keys={"sdkExit","componentExit","appTypeExit","testTypeExit","sdkTypeExit","packagingConfigExit","packagingPolicyExit"}
+ need(exits==result["actualExits"] and set(exits)==keys and all(type(x) is int and x==0 for x in exits.values()) and result["componentPassed"]==p["component"] and result["componentSuitesPassed"]==p["suites"] and result["sdkPassed"]==p["sdk"] and result["packagingConfigPassed"]==8 and result["packagingPolicyPassed"]==14 and result["applicationPackage"] is result["providerLaunch"] is False,"frontend complete receipt differs")
+ need(component["success"] is True and component["numTotalTests"]==component["numPassedTests"]==p["component"] and component["numTotalTestSuites"]==component["numPassedTestSuites"]==p["suites"] and all(component[k]==0 for k in ("numFailedTests","numPendingTests","numTodoTests","numFailedTestSuites","numPendingTestSuites")),"frontend raw component result differs")
+ for file,count in (("sdk-tests.log",p["sdk"]),("packaging-config-tests.log",8)):
+  text=z.read(prefix+file).decode();need(re.findall(r"(?m)^# tests (\d+)$",text)==[str(count)] and re.findall(r"(?m)^# pass (\d+)$",text)==[str(count)] and all(re.findall(r"(?m)^# "+k+r" (\d+)$",text)==["0"] for k in ("fail","cancelled","skipped","todo")),"frontend raw Node test counts differ")
+ py=z.read(prefix+"packaging-policy-tests.log").decode();need(re.findall(r"(?m)^Ran (\d+) tests? in ",py)==["3","6","5"] and len(re.findall(r"(?m)^OK$",py))==3,"frontend raw policy result differs")
+ return {"component":p["component"],"suites":p["suites"],"sdk":p["sdk"],"artifact":p["artifact"],"sha256":p["sha256"]}
+def replay_native(raw,p):
+ z=open_proof(raw,p);d=scope(z,p,"native");prefix="plugin-integrated-native-proof/"
+ if p["platform"] in ("linux","windows"):
+  need(d["devManifestMove"]==DEV_MOVE and d["deferredNativeMac"]==MAC_DEFERRED and d["retainedNativeMac"] is None and d["fullSourceGate"] is False and d["frontendReexecuted"] is False,"wrong actual partial native scope")
+ j=lambda n:json.loads(z.read(prefix+n))
+ roster=j("native-roster.json");result=j("native-result.json");selected=roster["selected"]
+ need(roster["platform"]==result["platform"]==p["platform"] and result["sourceSha"]==p["source"] and type(p["selected"]) is int and len(selected)==len(set(selected))==p["selected"]==result["selectedCount"]==result["passedCount"] and roster["compiledTotal"]==p["compiled"] and digest(("\n".join(sorted(selected))+"\n").encode())==p["rosterSha256"] and result["failures"]==[],"native exact selected roster differs")
+ need(all(roster[k] is False for k in ("actualApplicationLaunch","externalProvider","installedWorkerLaunch")) and all(result[k] is False for k in ("appPackage","installedWorkerLaunch","productionCapabilityAdmitted","providerLaunch")),"native source evidence not non-admitting")
+ listed=re.findall(r"(?m)^([A-Za-z0-9_:]+): test$",z.read(prefix+"native-listed.txt").decode().replace("\r\n","\n"));need(len(listed)==len(set(listed))==p["compiled"] and set(selected)<=set(listed),"compiled native listed roster differs")
+ special_name="extensions::confinement_fixture::trusted_synthetic_child_only_confines_fixture_and_reaps"
+ probe_name="extensions::confinement_probe::linux::tests::actual_query_preserves_current_thread_security_observation"
+ special=[n for n in selected if n in {special_name,probe_name}]
+ ordinary=[n for n in selected if n not in special]
+ ordered=[];capability=None
+ for i,g in enumerate(result["groups"],1):
+  out=z.read(prefix+f"native-tests-{i:02}.log");err=z.read(prefix+f"native-tests-{i:02}.stderr")
+  need(digest(out)==g["stdoutSha256"] and digest(err)==g["stderrSha256"],"native raw log digest differs")
+  names=g["testNames"];ordered+=names;text=out.decode().replace("\r\n","\n")
+  summary=re.findall(r"(?m)^test result: (ok|FAILED)\. (\d+) passed; (\d+) failed; (\d+) ignored; (\d+) measured; (\d+) filtered out(?:;.*)?$",text)
+  rows=re.findall(r"(?m)^test ([A-Za-z0-9_:]+) \.\.\. (ok|FAILED|ignored)(?:,.*)?$",text)
+  need(len(summary)==1 and summary[0][:5]==("ok",str(len(names)),"0","0","0") and g["receipt"]=={"passed":len(names),"failed":0,"ignored":0,"filtered":int(summary[0][5])},"native actual test result differs")
+  if len(names)==1 and names[0] in special:
+   need(re.search(r"(?m)^test "+re.escape(names[0])+r" \.\.\.",text) is not None,"missing exact special fixture result")
+   if names==[special_name]:
+    applied=text.count("GE_CONFINEMENT_FIXTURE_APPLIED landlock_tsync=true seccomp_tsync=true")==1 and "exact_child_killed_reaped=true; production_sandbox=false" in text
+    blocked=text.count("GE_CONFINEMENT_FIXTURE_UNAVAILABLE enforcement=false")==1
+    need(applied!=blocked,"ambiguous synthetic confinement capability receipt");capability="synthetic-only" if applied else "unavailable"
+   if names==[probe_name]:need(text.count("CONFINEMENT_PROBE_DENIED ")==1 and "enforcement=false" in text,"missing actual fail-closed capability observation")
+  else:
+   need(len(rows)==len(names)==len(set(names)) and {n for n,status in rows if status=="ok"}==set(names),"native actual exact roster differs")
+ need(ordered==ordinary+special and result["syntheticConfinement"]==capability,"native test group roster incomplete")
+ image=j("native-image.json");toolchain=j("native-toolchain-discovery.json")
+ need(image["applicationPackage"] is False and image["scope"]=="compiled libtest only" and toolchain["release"]=="1.98.0" and toolchain["privateHome"] is True and toolchain["productBuild"] is False,"native compiled toolchain/authority differs")
+ return {"platform":p["platform"],"selected":p["selected"],"artifact":p["artifact"],"sha256":p["sha256"],"rosterSha256":p["rosterSha256"]}
+def verify_ci(request,download=archive):
+ # Explicit partial-only package route. The Linux direct job was successful
+ # even though Windows and the former aggregate failed; no full source claim.
+ need(LINUX["run"]==SOURCE_RUN and LINUX["source"]==SOURCE and LINUX["tree"]==SOURCE_TREE and LINUX["parent"]==PRODUCT and LINUX["job"]==162295114372 and LINUX["artifact"]==18121056205 and LINUX["selected"]==626 and LINUX["sha256"]=="066742a28107089f569247f626dadaadf7282f39c81723a2ff3d0f4bae60585c","wrong exact Linux direct source proof")
+ verify_commit(request,OLD_PRODUCT,OLD_PRODUCT_TREE);verify_commit(request,IPC_PRODUCT,IPC_PRODUCT_TREE,OLD_PRODUCT);verify_commit(request,PRODUCT,PRODUCT_TREE,IPC_PRODUCT)
+ verify_commit(request,SOURCE,SOURCE_TREE,PRODUCT);verify_run(request,SOURCE_RUN,SOURCE,SOURCE_BRANCH,False)
+ prior={}
+ for p,name,branch,tree,parent in ((FRONTEND,"frontend-sdk",FRONTEND["branch"],FRONTEND["tree"],FRONTEND["parent"]),(MAC,"NON-ADMISSION integrated native Rust (macos-intel)",MAC["branch"],MAC["tree"],MAC["parent"]),(LINUX,"NON-ADMISSION integrated native Rust (linux)",SOURCE_BRANCH,LINUX["tree"],PRODUCT)):
+  verify_commit(request,p["source"],tree,parent);verify_run(request,p["run"],p["source"],branch,False)
+  verify_job(request(f"/actions/jobs/{p['job']}"),p["run"],p["source"],name,p["job"]);verify_artifact(request,p)
+  prior[name]=replay_frontend(download(p),p) if p is FRONTEND else replay_native(download(p),p)
+ return {"run":SOURCE_RUN,"source":SOURCE,"sourceTree":SOURCE_TREE,"product":PRODUCT,"productTree":PRODUCT_TREE,"prior":prior,"status":"partial-linux-macos-source-success","fullSourceGate":False,"platformScope":"linux-macos-partial","excludedPlatforms":["windows"],"nativeSourceTested":["linux-x86_64","macos-x86_64"],"armRuntimeVerified":False,"physicalCoexistenceVerified":False,"productionAuthority":False}
+def verify_local(env):
+ need(env.get("GITHUB_ACTIONS")=="true" and env.get("RUNNER_ENVIRONMENT")=="github-hosted" and env.get("GITHUB_REPOSITORY")==REPO and env.get("GITHUB_REPOSITORY_ID")=="1460836179" and env.get("GITHUB_EVENT_NAME")=="workflow_dispatch" and env.get("GITHUB_REF")==REF and env.get("GITHUB_WORKFLOW_REF")==REPO+"/"+WORKFLOW+"@"+REF and env.get("GITHUB_RUN_ATTEMPT")=="1","wrong isolated hosted workflow")
+ head,tree=git("rev-parse","HEAD"),git("rev-parse","HEAD^{tree}")
+ need(re.fullmatch("[0-9a-f]{40}",head) and re.fullmatch("[0-9a-f]{40}",tree) and head==env.get("GITHUB_SHA")==env.get("GITHUB_WORKFLOW_SHA")==env.get("GE_EXPECTED_SOURCE_SHA") and tree==env.get("GE_EXPECTED_SOURCE_TREE"),"wrong exact package candidate source/tree")
+ need(git("show","-s","--format=%P","HEAD")==PRODUCT and git("rev-parse",PRODUCT+"^{tree}")==PRODUCT_TREE,"wrong exact tested product parent")
+ need(set(git("diff","--name-only","--no-renames",PRODUCT,head).splitlines())==FILES and not git("status","--porcelain","--untracked-files=all"),"unreviewed package-only change or dirty source")
+ git("diff","--check",PRODUCT,head)
+ event=json.loads(pathlib.Path(env["GITHUB_EVENT_PATH"]).read_text())
+ need(event.get("repository",{}).get("id")==1460836179 and event.get("repository",{}).get("owner",{}).get("id")==1191872 and event.get("inputs")=={"expected_source":head,"expected_tree":tree,"candidate_only":"true"},"wrong exact candidate-only event")
+ return head,tree
+def identity_probe():
+ root=pathlib.Path(os.environ["RUNNER_TEMP"]).resolve(strict=True)/"v5-identity-probe"
+ root.mkdir()
+ impl=ROOT/"src-tauri/src/app_identity.rs"
+ test=root/"identity_test.rs"
+ test.write_text("mod error { pub enum AppError { Command(String) } pub type AppResult<T> = Result<T,AppError>; }\n"
+  +"#[path="+json.dumps(str(impl.resolve(strict=True)))+"] mod app_identity;\n"
+  +"#[test] fn exact_compiled_v5_profile() { assert_eq!(app_identity::APP_IDENTIFIER, app_identity::REFACTOR_PREVIEW_V5_IDENTIFIER); assert!(app_identity::preview_bundle_matches(app_identity::REFACTOR_PREVIEW_V5_IDENTIFIER)); assert!(!app_identity::preview_bundle_matches(app_identity::REFACTOR_PREVIEW_V3_IDENTIFIER)); assert!(!app_identity::preview_bundle_matches(app_identity::REFACTOR_PREVIEW_V4_IDENTIFIER)); assert!(!app_identity::preview_bundle_matches(app_identity::FORK_STABLE_IDENTIFIER)); assert!(app_identity::require_external_registration().is_err()); }\n",encoding="utf-8")
+ exe=root/("identity_test.exe" if os.name=="nt" else "identity_test")
+ env=dict(os.environ,GITDESKTOP_REFACTOR_PREVIEW="1",GITDESKTOP_REFACTOR_PREVIEW_V5="1")
+ subprocess.run(["rustc","+1.98.0","--edition=2021","--test",str(test),"-o",str(exe)],env=env,check=True,timeout=120)
+ result=subprocess.check_output([str(exe),"--test-threads=1"],env=env,timeout=30,text=True)
+ need("2 passed; 0 failed; 0 ignored" in result,"actual compiled V5 identity tests did not pass")
+ (root.parent/"refactor-preview-v5-identity-unit.log").write_text(result,encoding="utf-8")
+ print(result)
+def main():
+ need(sys.argv[1:] in (["scope"],["consumer"],["identity"]),"wrong exact package gate phase")
+ head,tree=verify_local(os.environ)
+ if sys.argv[1]=="scope":
+  receipt=verify_ci(api)
+  with pathlib.Path(os.environ["GITHUB_OUTPUT"]).open("a",encoding="utf-8",newline="\n") as f:f.write("source_gate="+PARTIAL_TOKEN+"\n")
+  print(json.dumps(receipt,sort_keys=True))
+ else:
+  need(os.environ.get("GE_V5_SOURCE_GATE")==PARTIAL_TOKEN and os.environ.get("GE_V5_PLATFORM_SCOPE")=="linux-macos-partial" and os.environ.get("RUNNER_OS") in ("Linux","macOS"),"partial platform source gate not passed")
+  if sys.argv[1]=="identity":identity_probe()
+  else:print(json.dumps({"candidate":head,"tree":tree,"sourceCiRun":SOURCE_RUN,"fullSourceGate":False,"platformScope":"linux-macos-partial","productionAuthority":False}))
+if __name__=="__main__":main()

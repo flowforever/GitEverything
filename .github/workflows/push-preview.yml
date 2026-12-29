@@ -1,191 +1,179 @@
 name: push-preview
-
-# Like MDE's release workflow, builds platform installers in Actions. Unlike a
-# tagged release, these on-push snapshots are test artifacts, not updates.
 on:
-  push:
-    branches: [master]
-  pull_request:
-    branches: [master]
-    paths:
-      - ".github/workflows/push-preview.yml"
-      - ".github/scripts/preview-config.mjs"
-      - ".github/scripts/preview-config.test.mjs"
-      - ".github/scripts/refactor-preview-config*.mjs"
-      - ".github/scripts/refactor-preview-artifact*.mjs"
   workflow_dispatch:
     inputs:
-      refactor_samples_only:
-        description: "Refactor preview only: package declarative plugin examples without any app build"
+      expected_source:
+        description: Exact independently reviewed candidate commit
+        required: true
+        type: string
+      expected_tree:
+        description: Exact independently reviewed candidate tree
+        required: true
+        type: string
+      candidate_only:
+        description: Build unsigned/non-authorizing isolated Preview candidate
+        required: true
         type: boolean
         default: false
-
 permissions:
   contents: read
-
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: refactor-worker-candidate-${{ github.ref }}
   cancel-in-progress: false
-
 jobs:
-  bundle:
-    if: github.repository_id == '1460836179' && (github.repository == 'flowforever/GitDesktop' || github.repository == 'flowforever/GitEverything') && !(github.ref == 'refs/heads/experiment/plugin-refactor-preview' && inputs.refactor_samples_only == true)
-    name: Preview installer (${{ matrix.platform }})
-    runs-on: ${{ matrix.platform }}
-    timeout-minutes: 55
+  source-gate:
+    if: github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/experiment/plugin-refactor-worker-candidate-linux-macos' && inputs.candidate_only == true && github.sha == inputs.expected_source && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    env:
+      GE_EXPECTED_SOURCE_SHA: ${{ inputs.expected_source }}
+      GE_EXPECTED_SOURCE_TREE: ${{ inputs.expected_tree }}
+    outputs:
+      source_gate: ${{ steps.gate.outputs.source_gate }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 2
+      - run: python3 -B .github/scripts/refactor-preview-v5-gate.test.py
+      - id: gate
+        name: Exact source CI actual successful jobs and product parent
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -B .github/scripts/refactor-preview-v5-gate.py scope > "$RUNNER_TEMP/refactor-preview-v5-composite-source.json"
+          cat "$RUNNER_TEMP/refactor-preview-v5-composite-source.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: V5-linux-macos-partial-source-gate-${{ github.run_id }}
+          path: ${{ runner.temp }}/refactor-preview-v5-composite-source.json
+          if-no-files-found: error
+  candidate:
+    needs: [source-gate]
+    if: github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/experiment/plugin-refactor-worker-candidate-linux-macos' && inputs.candidate_only == true && github.sha == inputs.expected_source && github.run_attempt == 1 && needs.source-gate.outputs.source_gate == 'partial-linux-macos-52462601834'
+    name: Partial Linux/macOS unsigned isolated Worker Preview V5 (${{ matrix.target }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
         include:
-          - platform: macos-26
-            targets: aarch64-apple-darwin,x86_64-apple-darwin
-            args: --target universal-apple-darwin
-            bundle: dmg
-            path: src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
-          - platform: windows-2025
-            bundle: nsis
-            path: src-tauri/target/release/bundle/nsis/*.exe
-          - platform: ubuntu-24.04
+          - runner: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+            platform: linux
+            arch: x86_64
             bundle: appimage
-            path: src-tauri/target/release/bundle/appimage/*.AppImage
-
+            extension: AppImage
+          - runner: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+            platform: linux
+            arch: aarch64
+            bundle: deb
+            extension: deb
+          - runner: macos-26-intel
+            target: x86_64-apple-darwin
+            platform: macos
+            arch: x86_64
+            bundle: dmg
+            extension: dmg
+          - runner: macos-26
+            target: aarch64-apple-darwin
+            platform: macos
+            arch: aarch64
+            bundle: dmg
+            extension: dmg
+    env:
+      GE_PREVIEW_WORKER_CANDIDATE: '1'
+      GE_V5_SOURCE_GATE: ${{ needs.source-gate.outputs.source_gate }}
+      GE_V5_PLATFORM_SCOPE: 'linux-macos-partial'
+      GE_EXPECTED_SOURCE_SHA: ${{ inputs.expected_source }}
+      GE_EXPECTED_SOURCE_TREE: ${{ inputs.expected_tree }}
+      GE_PREVIEW_WORKER_NATIVE_TARGET: ${{ matrix.target }}
+      PYTHONDONTWRITEBYTECODE: '1'
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          ref: ${{ github.sha }}
           persist-credentials: false
+          fetch-depth: 2
+      - name: Exact immutable source and scope
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GE_EXPECTED_SOURCE_SHA" =~ ^[0-9a-f]{40}$ && "$GE_EXPECTED_SOURCE_TREE" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$(git rev-parse HEAD)" = "$GITHUB_SHA" && "$GITHUB_SHA" = "$GITHUB_WORKFLOW_SHA" && "$GITHUB_SHA" = "$GE_EXPECTED_SOURCE_SHA" ]]
+          [[ "$(git rev-parse HEAD^{tree})" = "$GE_EXPECTED_SOURCE_TREE" && -z "$(git status --porcelain --untracked-files=all)" ]]
+          python -B .github/scripts/refactor-preview-v5-gate.py consumer
       - uses: pnpm/action-setup@v6.1.1
       - uses: actions/setup-node@v7.1.0
         with:
           node-version-file: .node-version
-          cache: pnpm
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ matrix.targets }}
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: "./src-tauri -> target"
-          # A PR can consume the trusted cache without writing one.
-          save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
-
-      - name: Install Linux dependencies
+      - name: Exact native Rust toolchain
+        shell: bash
+        run: rustup toolchain install 1.98.0 --profile minimal --target "${{ matrix.target }}"
+      - name: Actual compiled V5 identity and older/stable profile exclusion
+        shell: bash
+        run: python -B .github/scripts/refactor-preview-v5-gate.py identity
+      - name: Linux native musl prerequisites and exact Rust target
         if: runner.os == 'Linux'
+        shell: bash
         run: |
           sudo apt-get update
-          sudo apt-get install -y \
-            libwebkit2gtk-4.1-dev \
-            libayatana-appindicator3-dev \
-            librsvg2-dev \
-            patchelf \
-            build-essential \
-            libssl-dev \
-            file
-      - name: Pin AppImage tools
-        if: runner.os == 'Linux'
+          sudo apt-get install -y musl-tools libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf build-essential libssl-dev file
+          rustup target add --toolchain 1.98.0 "${{ matrix.arch }}-unknown-linux-musl"
+      - name: Pin x86_64 AppImage tools (ARM64 uses native Debian package)
+        if: matrix.target == 'x86_64-unknown-linux-gnu'
         uses: ./.github/actions/pin-linuxdeploy
-
+      - name: Local source guards
+        shell: bash
+        run: |
+          python -B plugin-host/ci/preview_worker_package.test.py
+          python -B plugin-host/ci/preview_worker_resources.test.py
+          python -B plugin-host/ci/preview_worker_linux_static.test.py
+          if [[ "${{ matrix.target }}" == "aarch64-unknown-linux-gnu" ]]; then python -B plugin-host/ci/preview_worker_v5_deb.test.py; fi
+          node --test .github/scripts/refactor-preview-config.test.mjs
+      - name: Prepare isolated candidate config
+        shell: bash
+        run: node .github/scripts/refactor-preview-config.mjs
+      - name: Plan and apply exact candidate resource mapping before staging
+        shell: bash
+        run: |
+          python -B plugin-host/ci/preview_worker_resources.py plan
+          python -B -c 'import os,pathlib; p=pathlib.Path(os.environ["RUNNER_TEMP"]); (p/"gitdesktop-preview.json").write_bytes((p/"preview-worker-resource-config-draft.json").read_bytes())'
+      - name: Build locked standalone Worker exactly once (never execute)
+        shell: bash
+        run: python -B plugin-host/ci/preview_worker_package.py stage
       - name: Install frontend dependencies
         run: pnpm install --frozen-lockfile
-      - name: Verify preview versioning
-        run: node --test .github/scripts/preview-config.test.mjs
-      - name: Prepare isolated preview version
-        id: preview
+      - name: Build isolated thin candidate installer exactly once
         shell: bash
         run: |
-          if [[ "$GITHUB_REF" == "refs/heads/experiment/plugin-refactor-preview" ]]; then
-            node .github/scripts/refactor-preview-config.mjs
-          else
-            node .github/scripts/preview-config.mjs
-          fi
-      - name: Build preview installer
-        run: pnpm tauri build --bundles ${{ matrix.bundle }} ${{ matrix.args }} --config "$RUNNER_TEMP/gitdesktop-preview.json"
-        shell: bash
-      - name: Guard the AppImage bundle and its startup environment
-        if: runner.os == 'Linux'
+          export RUSTUP_TOOLCHAIN=1.98.0
+          pnpm tauri build --target "${{ matrix.target }}" --bundles "${{ matrix.bundle }}" --config "$RUNNER_TEMP/gitdesktop-preview.json"
+      - name: Guard x86_64 Linux AppImage startup
+        if: matrix.target == 'x86_64-unknown-linux-gnu'
         run: bash .github/scripts/appimage-guard.sh
-      - name: Verify installer output
+      - name: Native package inspection / exact held resource bytes
         env:
-          INSTALLER_PATH: ${{ matrix.path }}
-        run: node --input-type=module -e 'import { globSync, statSync } from "node:fs"; const paths = globSync(process.env.INSTALLER_PATH); if (paths.length !== 1 || !statSync(paths[0]).size) throw new Error("Expected exactly one nonempty installer"); console.log(paths[0]);'
+          INSTALLER_PATH: src-tauri/target/${{ matrix.target }}/release/bundle/${{ matrix.bundle }}/*.${{ matrix.extension }}
         shell: bash
-      - name: Verify and label distinct refactor artifact
-        if: github.ref == 'refs/heads/experiment/plugin-refactor-preview'
-        env:
-          INSTALLER_PATH: ${{ matrix.path }}
         run: node .github/scripts/refactor-preview-artifact.mjs
-      - name: Upload preview
-        uses: actions/upload-artifact@v7
-        with:
-          name: ${{ github.ref == 'refs/heads/experiment/plugin-refactor-preview' && 'GitEverything-Refactor-Preview' || 'GitDesktop' }}-${{ steps.preview.outputs.version }}-${{ matrix.platform }}
-          path: |
-            ${{ matrix.path }}
-            ${{ runner.temp }}/gitdesktop-preview-build.json
-          if-no-files-found: error
-          retention-days: 14
-
-      - name: Preserve failed refactor package for inspection only
-        if: failure() && github.ref == 'refs/heads/experiment/plugin-refactor-preview'
-        uses: actions/upload-artifact@v7
-        with:
-          name: UNVERIFIED-Refactor-Preview-${{ matrix.platform }}-${{ github.run_id }}-attempt-${{ github.run_attempt }}
-          path: |
-            ${{ matrix.path }}
-            ${{ runner.temp }}/gitdesktop-preview-build.json
-          if-no-files-found: warn
-          retention-days: 7
-
-  refactor-samples:
-    if: github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/experiment/plugin-refactor-preview'
-    name: Refactor preview declarative example plugins (no app build)
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - name: Validate data-only manifests and create downloadable zip
-        run: |
-          python3 -B .github/scripts/refactor-preview-samples.test.py
-          python3 -B .github/scripts/refactor-preview-samples.py "$RUNNER_TEMP"
       - uses: actions/upload-artifact@v7
         with:
-          name: GitEverything-Refactor-Preview-Example-Plugins-${{ github.sha }}
+          name: PARTIAL-LINUX-MACOS-UNSIGNED-NONAUTHORITATIVE-GitEverything-Refactor-Preview-V5-Worker-${{ matrix.target }}-${{ github.sha }}
           path: |
-            ${{ runner.temp }}/giteverything-refactor-example-plugins.zip
-            ${{ runner.temp }}/giteverything-refactor-example-plugins.json
+            src-tauri/target/${{ matrix.target }}/release/bundle/${{ matrix.bundle }}/*.${{ matrix.extension }}
+            ${{ runner.temp }}/gitdesktop-preview-build.json
+            ${{ runner.temp }}/refactor-preview-v5-identity-unit.log
+            ${{ runner.temp }}/unsigned-preview-worker-inclusion-evidence.json
+            ${{ runner.temp }}/ge-preview-worker-stage-${{ matrix.platform }}-${{ matrix.arch }}/unsigned-stage-evidence.json
+            ${{ runner.temp }}/ge-preview-worker-stage-${{ matrix.platform }}-${{ matrix.arch }}/normal-runtime-tree.txt
+            ${{ runner.temp }}/ge-preview-worker-stage-${{ matrix.platform }}-${{ matrix.arch }}/candidate-resources/**
           if-no-files-found: error
           retention-days: 14
-
-  refactor-guards:
-    if: github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/experiment/plugin-refactor-preview' && inputs.refactor_samples_only != true
-    name: Refactor preview SDK, Extensions and Harness guards (no app package)
-    runs-on: ubuntu-24.04
-    timeout-minutes: 40
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: pnpm/action-setup@v6.1.1
-      - uses: actions/setup-node@v7.1.0
-        with:
-          node-version-file: .node-version
-          cache: pnpm
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: "./src-tauri -> target"
-          save-if: false
-      - name: Linux Rust test dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev build-essential libssl-dev file libgles2
-      - run: pnpm install --frozen-lockfile
-      - name: Exact source SDK and preview isolation guards
-        run: node --test packages/plugin-cli/cli.test.mjs .github/scripts/preview-config.test.mjs .github/scripts/refactor-preview-config.test.mjs
-      - name: Extensions and Harness renderer unit and integration tests
-        run: pnpm exec vitest run src/test/extensions-settings.test.tsx src/test/agent-harness-preview.test.ts
-      - name: Full TypeScript check (no app package)
-        run: pnpm exec tsc -p tsconfig.test.json --noEmit --incremental false
-      - name: Native registry and package lifecycle tests (no app package)
-        run: |
-          mkdir -p dist && echo '<!doctype html>' > dist/index.html
-          cargo test --manifest-path src-tauri/Cargo.toml --locked --lib extensions::

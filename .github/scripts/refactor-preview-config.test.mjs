@@ -4,14 +4,14 @@ import test from "node:test";
 import { REF, NAME, ID, BIN, assertScope, assertNoHostRegistrationConfig, isolatedConfig } from "./refactor-preview-config.mjs";
 const read=(path)=>readFileSync(new URL(`../../${path}`,import.meta.url),"utf8");
 const sha="a".repeat(40);
-const good={GITHUB_REPOSITORY:"flowforever/GitEverything",GITHUB_REPOSITORY_ID:"1460836179",GITHUB_ACTIONS:"true",RUNNER_ENVIRONMENT:"github-hosted",GITHUB_EVENT_NAME:"workflow_dispatch",GITHUB_REF:REF,GITHUB_WORKFLOW_REF:`flowforever/GitEverything/.github/workflows/push-preview.yml@${REF}`,GITHUB_SHA:sha,GITHUB_WORKFLOW_SHA:sha,GITHUB_ENV:"env",RUNNER_TEMP:"temp",GITHUB_OUTPUT:"out"};
+const good={GITHUB_REPOSITORY:"flowforever/GitEverything",GITHUB_REPOSITORY_ID:"1460836179",GITHUB_ACTIONS:"true",RUNNER_ENVIRONMENT:"github-hosted",GITHUB_EVENT_NAME:"workflow_dispatch",GITHUB_REF:REF,GITHUB_WORKFLOW_REF:`flowforever/GitEverything/.github/workflows/push-preview.yml@${REF}`,GITHUB_SHA:sha,GITHUB_WORKFLOW_SHA:sha,GE_PREVIEW_WORKER_CANDIDATE:"1",GE_EXPECTED_SOURCE_SHA:sha,GE_EXPECTED_SOURCE_TREE:"c".repeat(40),GE_V5_SOURCE_GATE:"partial-linux-macos-52462601834",GE_V5_PLATFORM_SCOPE:"linux-macos-partial",RUNNER_OS:"macOS",GITHUB_ENV:"env",RUNNER_TEMP:"temp",GITHUB_OUTPUT:"out"};
 test("exact manual preview identity; no stable event or credential flags",()=>{
   assert.doesNotThrow(()=>assertScope(good));
-  for(const mismatch of [{GITHUB_REF:"refs/heads/master"},{GITHUB_EVENT_NAME:"push"},{GITHUB_WORKFLOW_SHA:"b".repeat(40)},{GITHUB_REPOSITORY_ID:"1"},{RUNNER_ENVIRONMENT:"self-hosted"},{GITDESKTOP_FORK_STABLE:"1"},{GITDESKTOP_FORK_STABLE:""},{VITE_GITDESKTOP_PREVIEW_UPDATES:"1"},{TAURI_SIGNING_PRIVATE_KEY:"fixture"},{GITDESKTOP_PREVIEW_SIGNING_CHANNEL:"production"}])assert.throws(()=>assertScope({...good,...mismatch}));
+  for(const mismatch of [{GITHUB_REF:"refs/heads/master"},{GITHUB_EVENT_NAME:"push"},{GITHUB_WORKFLOW_SHA:"b".repeat(40)},{GITHUB_REPOSITORY_ID:"1"},{RUNNER_ENVIRONMENT:"self-hosted"},{GITDESKTOP_FORK_STABLE:"1"},{GITDESKTOP_FORK_STABLE:""},{VITE_GITDESKTOP_PREVIEW_UPDATES:"1"},{TAURI_SIGNING_PRIVATE_KEY:"fixture"},{GITDESKTOP_PREVIEW_SIGNING_CHANNEL:"production"},{GE_V5_SOURCE_GATE:"0"},{RUNNER_OS:"Windows"},{GE_V5_PLATFORM_SCOPE:"full"},{GITDESKTOP_REFACTOR_PREVIEW_V4:"1"},{GITDESKTOP_REFACTOR_PREVIEW_V5:"0"}])assert.throws(()=>assertScope({...good,...mismatch}));
 });
-test("three isolated installer overlays, no updater endpoints/keys or stable registration templates",()=>{
+test("two isolated platform installer overlays, no updater endpoints/keys or stable registration templates",()=>{
   const generic={version:"8.0.1",bundle:{createUpdaterArtifacts:false},plugins:{updater:{endpoints:[]}}};
-  for(const platform of ["Linux","macOS","Windows"]){
+  for(const platform of ["Linux","macOS"]){
     const windows=JSON.parse(read(platform==="macOS"?"src-tauri/tauri.macos.conf.json":"src-tauri/tauri.conf.json")).app.windows;
     const config=isolatedConfig(generic,windows,platform);
     assert.equal(config.productName,NAME);assert.equal(config.identifier,ID);assert.equal(config.mainBinaryName,BIN);
@@ -19,7 +19,7 @@ test("three isolated installer overlays, no updater endpoints/keys or stable reg
     assert.deepEqual(config.plugins.updater,{endpoints:[],pubkey:"",requireSignedVersion:true});assert.equal(config.bundle.createUpdaterArtifacts,false);
     assert.ok(!config.bundle.macOS?.infoPlist&&!config.bundle.windows?.nsis?.installerHooks);
     if(platform==="macOS")assert.equal(config.bundle.macOS.signingIdentity,"-");
-    if(platform==="Windows")assert.equal(config.bundle.windows.nsis.installMode,"currentUser");
+
   }
   assert.throws(()=>isolatedConfig({...generic,bundle:{createUpdaterArtifacts:true}},[{}],"Windows"));
   assert.throws(()=>isolatedConfig({...generic,plugins:{updater:{endpoints:["https://example.test/stable"]}}},[{}],"Linux"));
@@ -27,9 +27,9 @@ test("three isolated installer overlays, no updater endpoints/keys or stable reg
 test("build flags align Rust and frontend identities, reject accidental mixed Tauri profile",()=>{
   const rust=read("src-tauri/src/app_identity.rs");assert.ok(rust.includes(ID));assert.match(rust,/if REFACTOR_PREVIEW\s*\{\s*REFACTOR_PREVIEW_IDENTIFIER/);
   assert.match(read("src-tauri/build.rs"),/GITDESKTOP_REFACTOR_PREVIEW[\s\S]*Preview cannot use stable identity/);
-  assert.match(read("src-tauri/src/lib.rs"),/context.config_mut\(\).identifier == app_identity::REFACTOR_PREVIEW_IDENTIFIER/);
+  assert.match(read("src-tauri/src/lib.rs"),/app_identity::preview_bundle_matches\(&context.config_mut\(\).identifier\)/);
   assert.match(read("src-tauri/src/lib.rs"),/if !app_identity::REFACTOR_PREVIEW \{\s*app.handle\(\).plugin\(tauri_plugin_updater/);
-  assert.ok(read("src/lib/app-display-name.ts").includes(NAME));
+  assert.ok(read("src/lib/app-display-name.ts").includes(NAME));assert.match(rust,/REFACTOR_PREVIEW_V4_IDENTIFIER/); assert.match(read("src-tauri/build.rs"),/GITDESKTOP_REFACTOR_PREVIEW_V5/);
 });
 test("shared host registrations blocked before side effects, no inherited profile overrides",()=>{
   for(const [file,fn] of [["agent_progress","agent_progress_configure"],["mcp","mcp_json_write"],["mcp","mcp_global_install"],["mcp","mcp_global_remove"],["path_launcher","path_launcher_install"],["path_launcher","path_launcher_remove"]]){
@@ -56,18 +56,27 @@ test("preview automatic startup/listing housekeeping cannot mutate shared worktr
   assert.match(read("src-tauri/src/git/worktree.rs"),/fn prune_worktrees_if_free[^]*?REFACTOR_PREVIEW \{ return false; \}/);
   assert.match(read("src-tauri/src/git/ops.rs"),/fn git_cleanup_orphaned_resolve_worktrees[^]*?REFACTOR_PREVIEW \{ return Ok\(\(\)\); \}/);
   assert.match(read("src/features/sessions/store.ts"),/if \(!isRefactorPreview\)\s*await pruneWorktrees/);
-  assert.match(read(".github/workflows/push-preview.yml"),/mkdir -p dist && echo/);
+  assert.match(read(".github/workflows/push-preview.yml"),/candidate_only == true/);
 });
 test("Worker Preview manual branch exact source, no stable or generic fallback",()=>{
-  const ref="refs/heads/experiment/plugin-refactor-worker-candidate";
-  const expected={...good,GITHUB_REF:ref,GITHUB_WORKFLOW_REF:"flowforever/GitEverything/.github/workflows/refactor-worker-preview-candidate.yml@"+ref,GE_PREVIEW_WORKER_CANDIDATE:"1",GE_EXPECTED_SOURCE_SHA:sha,GE_EXPECTED_SOURCE_TREE:"c".repeat(40)};
+  const ref="refs/heads/experiment/plugin-refactor-worker-candidate-linux-macos";
+  const expected={...good,GITHUB_REF:ref,GITHUB_WORKFLOW_REF:"flowforever/GitEverything/.github/workflows/push-preview.yml@"+ref,GE_PREVIEW_WORKER_CANDIDATE:"1",GE_EXPECTED_SOURCE_SHA:sha,GE_EXPECTED_SOURCE_TREE:"c".repeat(40)};
   assert.doesNotThrow(()=>assertScope(expected));
-  for(const patch of [{GE_PREVIEW_WORKER_CANDIDATE:"0"},{GE_EXPECTED_SOURCE_SHA:"b".repeat(40)},{GE_EXPECTED_SOURCE_TREE:"foreign"},{GITHUB_REF:REF},{GITHUB_WORKFLOW_REF:good.GITHUB_WORKFLOW_REF},{GITHUB_EVENT_NAME:"push"},{TAURI_SIGNING_PRIVATE_KEY:"fixture"}])assert.throws(()=>assertScope({...expected,...patch}));
-  const workflow=read(".github/workflows/refactor-worker-preview-candidate.yml");
+  for(const patch of [{GE_PREVIEW_WORKER_CANDIDATE:"0"},{GE_EXPECTED_SOURCE_SHA:"b".repeat(40)},{GE_EXPECTED_SOURCE_TREE:"foreign"},{GITHUB_REF:"refs/heads/experiment/plugin-refactor-preview"},{GITHUB_WORKFLOW_REF:"flowforever/GitEverything/.github/workflows/refactor-worker-preview-candidate.yml@"+ref},{GITHUB_EVENT_NAME:"push"},{TAURI_SIGNING_PRIVATE_KEY:"fixture"}])assert.throws(()=>assertScope({...expected,...patch}));
+  const workflow=read(".github/workflows/push-preview.yml");
   assert.match(workflow,/workflow_dispatch:/);assert.ok(workflow.includes(ref));
   assert.doesNotMatch(workflow,/gh release|secrets\.|contents: write|universal-apple-darwin|^  push:/m);
   assert.equal((workflow.match(/preview_worker_package.py stage/g)||[]).length,1);
   assert.equal((workflow.match(/pnpm tauri build/g)||[]).length,1);
-  assert.match(workflow,/musl-tools[\s\S]*unknown-linux-musl/);
+  assert.match(workflow,/musl-tools[\s\S]*unknown-linux-musl/);assert.match(workflow,/needs: \[source-gate\]/);assert.match(workflow,/source_gate == 'partial-linux-macos-52462601834'/);
   assert.match(read("plugin-host/ci/preview_worker_resources.py"),/dynamic fallback refused/);
+});
+
+test("partial platform source package never claims Windows/physical coexistence and copies only isolated fixtures",()=>{
+ const workflow=read(".github/workflows/push-preview.yml"),artifact=read(".github/scripts/refactor-preview-artifact.mjs");
+ assert.equal((workflow.match(/            target:/g)||[]).length,4);assert.doesNotMatch(workflow,/runner: windows-/);
+ assert.match(artifact,/actualNativeFilePlacement:true/);assert.match(artifact,/physicalCoexistenceVerified:false/);
+ assert.match(artifact,/systemInstallNotTested:true/);assert.match(artifact,/actualAppLaunch:false/);
+ assert.match(artifact,/dpkg-deb",\["-x"/);assert.match(artifact,/\/usr\/bin\/ditto/);assert.match(artifact,/copyFileSync\(installer,dest\)/);
+ assert.doesNotMatch(artifact,/run\("open"|run\("sudo"|dpkg -i/);
 });

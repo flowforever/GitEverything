@@ -111,13 +111,13 @@ class PackageGuards(unittest.TestCase):
                 "plugins":{"updater":{"endpoints":[]}},"bundle":{"createUpdaterArtifacts":False}}
         source="a"*40;tree="b"*40
         build={"commit":source,"channel":"refactor-preview","identifier":m.ID,"binary":m.BIN,"productName":m.NAME,
-               "updaterEnabled":False,"externalRegistrationsEnabled":False,"stableRelease":False,
+               "updaterEnabled":False,"externalRegistrationsEnabled":False,"stableRelease":False,"previewGeneration":5,"sourceCiRun":52462601834,"fullSourceGate":False,"platformScope":"linux-macos-partial","excludedPlatforms":["windows"],"armRuntimeVerified":False,"physicalCoexistenceVerified":False,
                "version":"3.32.1","baseVersion":"0.14.0","runNumber":233,"runAttempt":1}
         args=(m.ROOT,config,build,source,tree,"macos","aarch64","c"*64)
         proof=m.app_identity(*args)
         self.assertEqual(proof["appConfigSha256"],"c"*64)
         self.assertEqual(proof["sourceTree"],tree)
-        for changes in ({"stableRelease":True},{"externalRegistrationsEnabled":True},{"commit":"d"*40},{"baseVersion":"9.9.9"}):
+        for changes in ({"stableRelease":True},{"externalRegistrationsEnabled":True},{"commit":"d"*40},{"baseVersion":"9.9.9"},{"previewGeneration":4},{"sourceCiRun":1},{"fullSourceGate":True},{"excludedPlatforms":[]},{"armRuntimeVerified":True}):
             with self.assertRaises(ValueError):m.app_identity(m.ROOT,config,dict(build,**changes),*args[3:])
         with self.assertRaises(ValueError):m.app_identity(m.ROOT,dict(config,identifier="stable"),build,*args[3:])
 

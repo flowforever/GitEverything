@@ -4,12 +4,12 @@ import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-export const WORKER_REF = "refs/heads/experiment/plugin-refactor-worker-candidate";
-export const WORKER_WORKFLOW = ".github/workflows/refactor-worker-preview-candidate.yml";
-export const REF = "refs/heads/experiment/plugin-refactor-preview";
-export const NAME = "GitEverything Refactor Preview";
-export const ID = "io.github.flowforever.giteverything.refactor-preview";
-export const BIN = "giteverything-refactor-preview";
+export const WORKER_REF = "refs/heads/experiment/plugin-refactor-worker-candidate-linux-macos";
+export const WORKER_WORKFLOW = ".github/workflows/push-preview.yml";
+export const REF = WORKER_REF;
+export const NAME = "GitEverything Refactor Preview V5";
+export const ID = "io.github.flowforever.giteverything.refactor-preview-v5";
+export const BIN = "giteverything-refactor-preview-v5";
 
 const conflicting = [
   "GITDESKTOP_FORK_STABLE", "VITE_GITDESKTOP_FORK_STABLE",
@@ -24,16 +24,18 @@ export function assertScope(env) {
   assert.equal(env.GITHUB_ACTIONS, "true");
   assert.equal(env.RUNNER_ENVIRONMENT, "github-hosted");
   assert.equal(env.GITHUB_EVENT_NAME, "workflow_dispatch");
-  if(env.GE_PREVIEW_WORKER_CANDIDATE==="1"){
-    assert.equal(env.GITHUB_REF,WORKER_REF);
-    assert.equal(env.GITHUB_WORKFLOW_REF,`flowforever/GitEverything/${WORKER_WORKFLOW}@${WORKER_REF}`);
-    assert.equal(env.GE_EXPECTED_SOURCE_SHA,env.GITHUB_SHA);
-    assert.match(env.GE_EXPECTED_SOURCE_TREE??"",/^[0-9a-f]{40}$/);
-  }else{
-    assert.equal(env.GE_PREVIEW_WORKER_CANDIDATE,undefined);
-    assert.equal(env.GITHUB_REF, REF);
-    assert.equal(env.GITHUB_WORKFLOW_REF, `flowforever/GitEverything/.github/workflows/push-preview.yml@${REF}`);
-  }
+  assert.equal(env.GE_PREVIEW_WORKER_CANDIDATE,"1");
+  assert.equal(env.GITHUB_REF,WORKER_REF);
+  assert.equal(env.GITHUB_WORKFLOW_REF,`flowforever/GitEverything/${WORKER_WORKFLOW}@${WORKER_REF}`);
+  assert.equal(env.GE_EXPECTED_SOURCE_SHA,env.GITHUB_SHA);
+  assert.match(env.GE_EXPECTED_SOURCE_TREE??"",/^[0-9a-f]{40}$/);
+  assert.equal(env.GE_V5_SOURCE_GATE,"partial-linux-macos-52462601834");
+  assert.equal(env.GE_V5_PLATFORM_SCOPE,"linux-macos-partial");
+  assert.ok(["Linux","macOS"].includes(env.RUNNER_OS),"Windows excluded from partial Preview");
+  assert.equal(env.GITDESKTOP_REFACTOR_PREVIEW_V4,undefined);
+  assert.equal(env.VITE_GITDESKTOP_REFACTOR_PREVIEW_V4,undefined);
+  for (const k of ["GITDESKTOP_REFACTOR_PREVIEW_V5","VITE_GITDESKTOP_REFACTOR_PREVIEW_V5"])
+    assert.ok(env[k]===undefined || env[k]==="1");
   assert.match(env.GITHUB_SHA ?? "", /^[0-9a-f]{40}$/);
   assert.equal(env.GITHUB_SHA, env.GITHUB_WORKFLOW_SHA);
   assert.ok(env.GITHUB_ENV && env.RUNNER_TEMP && env.GITHUB_OUTPUT);
@@ -49,6 +51,7 @@ export function assertNoHostRegistrationConfig(config) {
 }
 
 export function isolatedConfig(generic, windows, platform) {
+  assert.ok(["Linux","macOS"].includes(platform),"Windows excluded from partial Preview");
   assert.ok(Array.isArray(windows) && windows.length > 0);
   assert.equal(generic.bundle.createUpdaterArtifacts, false);
   assert.deepEqual(generic.plugins.updater.endpoints, []);
@@ -91,7 +94,7 @@ function prepare(env) {
   assert.ok(!existsSync(new URL("../../src-tauri/Info.plist", import.meta.url)), "Implicit Finder Info.plist is not allowed");
   const config = isolatedConfig(read(file), override.app?.windows ?? base.app.windows, env.RUNNER_OS);
   writeFileSync(file, JSON.stringify(config, null, 2)+"\n");
-  writeFileSync(manifestFile, JSON.stringify({ ...read(manifestFile), channel:"refactor-preview", identifier:ID, productName:NAME, binary:BIN, updaterEnabled:false, externalRegistrationsEnabled:false, signing: env.RUNNER_OS === "macOS" ? "ad-hoc-not-notarized" : "unsigned", stableRelease:false },null,2)+"\n");
-  appendFileSync(env.GITHUB_ENV, "GITDESKTOP_REFACTOR_PREVIEW=1\nVITE_GITDESKTOP_REFACTOR_PREVIEW=1\nVITE_POSTHOG_KEY=\nVITE_POSTHOG_HOST=\n");
+  writeFileSync(manifestFile, JSON.stringify({ ...read(manifestFile), channel:"refactor-preview", identifier:ID, productName:NAME, binary:BIN, updaterEnabled:false, externalRegistrationsEnabled:false, signing: env.RUNNER_OS === "macOS" ? "ad-hoc-not-notarized" : "unsigned", stableRelease:false, previewGeneration:5, sourceCiRun:52462601834,fullSourceGate:false,platformScope:"linux-macos-partial",excludedPlatforms:["windows"],armRuntimeVerified:false,physicalCoexistenceVerified:false },null,2)+"\n");
+  appendFileSync(env.GITHUB_ENV, "GITDESKTOP_REFACTOR_PREVIEW=1\nVITE_GITDESKTOP_REFACTOR_PREVIEW=1\nGITDESKTOP_REFACTOR_PREVIEW_V5=1\nVITE_GITDESKTOP_REFACTOR_PREVIEW_V5=1\nVITE_POSTHOG_KEY=\nVITE_POSTHOG_HOST=\n");
 }
 if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) prepare(process.env);

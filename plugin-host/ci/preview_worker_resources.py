@@ -275,12 +275,12 @@ def main():
             "candidate package inspector opt-in required")
     # Exact native inspector directory; no arbitrary installed/user path.
     extracted=dir_exact(args.extracted.absolute())
-    if platform=="linux":
+    if platform=="linux" and arch=="x86_64":
         require(extracted.name=="squashfs-root" and extracted.parent.parent==temp
                 and extracted.parent.name.startswith("refactor-preview-package-"),"wrong native AppImage extraction root")
     else:
         require(extracted.parent==temp and extracted.name.startswith("refactor-preview-package-"),
-                "wrong native NSIS extraction root")
+                "wrong native NSIS/DMG/Debian extraction root")
     installer=stage.regular(args.installer.absolute())
     require(stage.ROOT/"src-tauri/target" in installer.parents and installer.name==build["installer"]["filename"],
             "wrong package inspector path")
@@ -290,6 +290,10 @@ def main():
     ev=build.get("packageEvidence",{})
     require(ev.get("binary")==stage.BIN+(".exe" if platform=="windows" else "")
             and (ev.get("stableExecutableAbsent") is True or (platform=="macos" and ev.get("identifier")==stage.ID and ev.get("architectures")==["arm64" if arch=="aarch64" else arch] and ev.get("finderService") is False)),"missing prior native package inspector")
+    if platform=="linux" and arch=="aarch64":
+        require(installer.suffix==".deb" and ev.get("packageFormat")=="deb" and ev.get("architecture")=="arm64" and ev.get("package")=="git-everything-refactor-preview-v5" and ev.get("version")==config["version"] and ev.get("maintainerScriptsAbsent") is True and ev.get("actualInstallNotTested") is True,"missing exact native Debian identity")
+        binary=held(extracted/"usr/bin"/stage.BIN,INSTALLER_MAX)
+        require(stage.header_ok("linux","aarch64",binary["header"]) and binary["mode"]&0o111 and ev.get("appBinarySha256")==binary["sha256"] and ev.get("appBinaryBytes")==binary["bytes"],"exact extracted ARM64 app differs")
     result=inspect_candidate(stage_dir(temp,platform,arch),identity,extracted,platform,arch,[arch],installer,
                              build["installer"]["sha256"],build["installer"]["bytes"],stage.file_sha(build_path))
     stage_proof=verify_stage(stage_dir(temp,platform,arch),identity,platform,arch)["proof"]

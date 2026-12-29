@@ -48,12 +48,12 @@ LOCK_PROOF = {
     "manifestSha256": "248cc77e8b2fc5af20a0b1641720976ceb2e42fa8e7ce1ffce76e16cefa094fa",
     "releaseBuild": False, "deploymentAuthenticated": False,
 }
-ID = "io.github.flowforever.giteverything.refactor-preview"
-NAME = "GitEverything Refactor Preview"
-BIN = "giteverything-refactor-preview"
-REF = "refs/heads/experiment/plugin-refactor-preview"
-WORKER_REF = "refs/heads/experiment/plugin-refactor-worker-candidate"
-WORKER_WORKFLOW = ".github/workflows/refactor-worker-preview-candidate.yml"
+ID = "io.github.flowforever.giteverything.refactor-preview-v5"
+NAME = "GitEverything Refactor Preview V5"
+BIN = "giteverything-refactor-preview-v5"
+REF = "refs/heads/experiment/plugin-refactor-worker-candidate-linux-macos"
+WORKER_REF = "refs/heads/experiment/plugin-refactor-worker-candidate-linux-macos"
+WORKER_WORKFLOW = ".github/workflows/push-preview.yml"
 ABI, REQ, RESP = "1.0.0", "GEWASM1Q", "GEWASM1R"
 TARGETS = {
     (os_name, arch): f"{arch}-{suffix}"
@@ -170,7 +170,7 @@ def run(*args):
 def scope():
     e = os.environ
     candidate = e.get("GE_PREVIEW_WORKER_CANDIDATE")
-    require(candidate in (None,"1"), "invalid Worker candidate flag")
+    require(candidate=="1", "exact V5 Worker candidate flag required")
     ref,workflow = (WORKER_REF,WORKER_WORKFLOW) if candidate=="1" else (REF,".github/workflows/push-preview.yml")
     require(e.get("GITHUB_ACTIONS") == "true" and e.get("RUNNER_ENVIRONMENT") == "github-hosted"
             and e.get("GITHUB_REPOSITORY") == "flowforever/GitEverything"
@@ -178,7 +178,10 @@ def scope():
             and e.get("GITHUB_REF") == ref and e.get("GITHUB_EVENT_NAME") == "workflow_dispatch"
             and e.get("GITHUB_WORKFLOW_REF") == "flowforever/GitEverything/"+workflow+"@" + ref
             and e.get("GITDESKTOP_REFACTOR_PREVIEW") == "1"
-            and e.get("VITE_GITDESKTOP_REFACTOR_PREVIEW") == "1", "not exact hosted experimental preview")
+            and e.get("VITE_GITDESKTOP_REFACTOR_PREVIEW") == "1"
+            and e.get("GITDESKTOP_REFACTOR_PREVIEW_V5")=="1" and e.get("VITE_GITDESKTOP_REFACTOR_PREVIEW_V5")=="1"
+            and e.get("GE_V5_SOURCE_GATE")=="partial-linux-macos-52462601834" and e.get("GE_V5_PLATFORM_SCOPE")=="linux-macos-partial" and e.get("RUNNER_OS") in ("Linux","macOS")
+            and e.get("GITDESKTOP_REFACTOR_PREVIEW_V4") is None and e.get("VITE_GITDESKTOP_REFACTOR_PREVIEW_V4") is None, "not exact hosted experimental preview")
     for k in ("TAURI_SIGNING_PRIVATE_KEY", "TAURI_SIGNING_PRIVATE_KEY_PASSWORD", "APPLE_CERTIFICATE",
               "APPLE_SIGNING_IDENTITY", "APPLE_API_KEY", "GITDESKTOP_FORK_STABLE", "RUSTFLAGS",
               "CARGO_ENCODED_RUSTFLAGS", "RUSTC", "RUSTC_WRAPPER", "RUSTC_WORKSPACE_WRAPPER",
@@ -202,7 +205,7 @@ def app_identity(root, config, build, source, tree, os_name, arch, config_bytes_
     require(build["commit"] == source and build["channel"] == "refactor-preview" and build["identifier"] == ID
             and build["binary"] == BIN and build["productName"] == NAME
             and build["updaterEnabled"] is False and build["externalRegistrationsEnabled"] is False
-            and build["stableRelease"] is False and build["version"] == config["version"]
+            and build["stableRelease"] is False and build["previewGeneration"]==5 and build["sourceCiRun"]==52462601834 and build["fullSourceGate"] is False and build["platformScope"]=="linux-macos-partial" and build["excludedPlatforms"]==["windows"] and build["armRuntimeVerified"] is False and build["physicalCoexistenceVerified"] is False and os_name in ("linux","macos") and build["version"] == config["version"]
             and re.fullmatch(r"\d+\.\d+\.\d+", build["version"]), "wrong preview package identity")
     require(re.fullmatch("[0-9a-f]{64}", config_bytes_sha), "missing exact preview config bytes hash")
     source_version = tomllib.loads((root/"src-tauri/Cargo.toml").read_text())["package"]["version"]
