@@ -205,6 +205,147 @@ pub(in crate::extensions::broker) fn approve_enrollment(registry:&ExecutableRegi
     approve_with_policy(registry,offer,worker,owner_signature,host_policy())
 }
 
+// A separately signed, affine operation intent. Unlike enrollment this
+// authorizes one exact zero-import transform input and target, not installation.
+// No production owner issuer or native launcher exists; this receipt cannot be
+// converted to Consent, PrivateLaunch, TerminalCleanup or a wire frame.
+const EXECUTION_DOMAIN:&[u8]=b"GitEverything Owner Execution Consent V1\0";
+const EXECUTION_PURPOSE:&str="one-zero-import-transform";
+
+#[derive(Debug,Clone,Copy,PartialEq,Eq)]
+pub(in crate::extensions::broker) enum ExecutionConsentDenied{
+    TrustUnavailable, UnsupportedPlatform, InvalidInput, NotEnrolled,
+    WorkerUnavailable, OwnerConsentRequired, Stale, State,
+    EnforcedWorkerUnavailable,
+}
+type ExecutionResult<T>=std::result::Result<T,ExecutionConsentDenied>;
+
+#[derive(Serialize)]
+#[serde(rename_all="camelCase")]
+struct ExecutionTarget<'a>{
+    repository:&'a str,worktree:Option<&'a str>,mr:Option<&'a str>,
+    base:&'a str,head:&'a str,generation:u64,
+}
+impl<'a> From<&'a VerifiedContext> for ExecutionTarget<'a>{
+    fn from(scope:&'a VerifiedContext)->Self{
+        Self{repository:scope.repository(),worktree:scope.worktree(),mr:scope.mr(),
+            base:scope.base(),head:scope.head(),generation:scope.generation()}
+    }
+}
+#[derive(Serialize)]
+#[serde(rename_all="camelCase")]
+struct ExecutionChallenge<'a>{
+    schema_version:u32,purpose:&'static str,nonce:String,registry:String,epoch:String,
+    incarnation:String,catalog_sha256:String,enrollment_consent_sha256:String,
+    plugin:PluginIdentity,worker:WorkerIdentity,target:ExecutionTarget<'a>,
+    input_sha256:String,input_bytes:usize,lease_millis:u64,
+}
+/// Opaque offer for a future native owner UI, no Deserialize or clone.
+/// Exactly scoped to the same registry, enrollment and held Worker candidate.
+pub(in crate::extensions::broker) struct ExecutionOffer{
+    stamp:Stamp,scope:VerifiedContext,input_digest:[u8;32],input_len:usize,
+    worker:WorkerReleaseIdentity,policy:Policy,expires:Instant,challenge:Box<[u8]>,
+}
+impl ExecutionOffer{
+    pub(in crate::extensions::broker) fn challenge_bytes(&self)->&[u8]{&self.challenge}
+}
+/// Affine consent proof; intentionally no production launcher conversion.
+/// A valid signature is not OS containment, process ownership or publication.
+pub(in crate::extensions::broker) struct AuthorizedExecutionIntent{
+    offer:ExecutionOffer,
+}
+
+/// Verify exact inactive enrollment and live held candidate, not a caller
+/// asserted Worker digest or plugin-supplied path. Enrolled owner/catalog
+/// keys must still match current host policy (including revocation/change).
+fn execution_binding(registry:&ExecutableRegistry,stamp:&Stamp,policy:&Policy,
+    worker:&WorkerReleaseIdentity)->ExecutionResult<()>{
+    let binding=stamp.enrollment.as_ref().ok_or(ExecutionConsentDenied::NotEnrolled)?;
+    if binding.catalog_signer_sha256!=sha(&policy.catalog_key)||
+        binding.owner_signer_sha256!=sha(&policy.owner_key)||
+        worker.signer_sha256!=policy.worker_signer_sha256{
+        return Err(ExecutionConsentDenied::TrustUnavailable);
+    }
+    if &binding.worker!=worker{return Err(ExecutionConsentDenied::WorkerUnavailable);}
+    registry.with_current(stamp,|_|Ok(())).map_err(|_|ExecutionConsentDenied::Stale)
+}
+
+fn execution_offer_with_policy(registry:&ExecutableRegistry,identity:&InstalledComponentIdentity,
+    scope:VerifiedContext,input:&[u8],lifetime:Duration,worker:&mut AuthenticatedDeploymentCandidate,
+    policy:Option<Policy>)->ExecutionResult<ExecutionOffer>{
+    let policy=policy.filter(Policy::valid).ok_or(ExecutionConsentDenied::TrustUnavailable)?;
+    if !cfg!(all(target_os="linux",target_arch="x86_64")){return Err(ExecutionConsentDenied::UnsupportedPlatform);}
+    if input.len()>MAX_CONTEXT_BYTES||lifetime.is_zero()||lifetime>MAX_LIFETIME||
+        lifetime.subsec_nanos()%1_000_000!=0{return Err(ExecutionConsentDenied::InvalidInput);}
+    let stamp=registry.observe(identity).map_err(|_|ExecutionConsentDenied::NotEnrolled)?;
+    let worker=worker.rechecked_release_identity().map_err(|_|ExecutionConsentDenied::WorkerUnavailable)?;
+    execution_binding(registry,&stamp,&policy,&worker)?;
+    let binding=stamp.enrollment.as_ref().ok_or(ExecutionConsentDenied::NotEnrolled)?;
+    let expires=Instant::now().checked_add(lifetime).ok_or(ExecutionConsentDenied::State)?;
+    let input_digest=sha(input);
+    let challenge=serde_json::to_vec(&ExecutionChallenge{schema_version:1,purpose:EXECUTION_PURPOSE,
+        nonce:Uuid::new_v4().to_string(),registry:stamp.registry.to_string(),epoch:stamp.epoch.to_string(),
+        incarnation:stamp.incarnation.to_string(),catalog_sha256:hex(&binding.catalog_sha256),
+        enrollment_consent_sha256:hex(&binding.consent_challenge_sha256),plugin:PluginIdentity::from(&stamp.identity),
+        worker:WorkerIdentity::from(&worker),target:ExecutionTarget::from(&scope),input_sha256:hex(&input_digest),
+        input_bytes:input.len(),lease_millis:lifetime.as_millis() as u64}).map_err(|_|ExecutionConsentDenied::State)?;
+    if challenge.len()>MAX_RECORD{return Err(ExecutionConsentDenied::State);}
+    Ok(ExecutionOffer{stamp,scope,input_digest,input_len:input.len(),worker,policy,expires,challenge:challenge.into_boxed_slice()})
+}
+/// Native only. It must receive a host-observed current target and bounded
+/// exact input. This call is denied until a genuine host trust issuer exists.
+pub(in crate::extensions::broker) fn request_execution_consent(registry:&ExecutableRegistry,
+    identity:&InstalledComponentIdentity,scope:VerifiedContext,input:&[u8],lifetime:Duration,
+    worker:&mut AuthenticatedDeploymentCandidate)->ExecutionResult<ExecutionOffer>{
+    execution_offer_with_policy(registry,identity,scope,input,lifetime,worker,host_policy())
+}
+fn recheck_execution(registry:&ExecutableRegistry,offer:&ExecutionOffer,current:&VerifiedContext,
+    input:&[u8],worker:&mut AuthenticatedDeploymentCandidate,policy:Option<Policy>)->ExecutionResult<()>{
+    let policy=policy.filter(Policy::valid).ok_or(ExecutionConsentDenied::TrustUnavailable)?;
+    if policy!=offer.policy{return Err(ExecutionConsentDenied::TrustUnavailable);}
+    if Instant::now()>=offer.expires||current!=&offer.scope{
+        return Err(ExecutionConsentDenied::Stale);
+    }
+    if input.len()!=offer.input_len||sha(input)!=offer.input_digest{return Err(ExecutionConsentDenied::InvalidInput);}
+    let wi=worker.rechecked_release_identity().map_err(|_|ExecutionConsentDenied::WorkerUnavailable)?;
+    if wi!=offer.worker{return Err(ExecutionConsentDenied::WorkerUnavailable);}
+    execution_binding(registry,&offer.stamp,&policy,&wi)?;
+    // A slow held-file hash must not extend the monotonic decision lease.
+    if Instant::now()>=offer.expires{return Err(ExecutionConsentDenied::Stale);}
+    Ok(())
+}
+fn approve_execution_with_policy(registry:&ExecutableRegistry,offer:ExecutionOffer,current:&VerifiedContext,
+    input:&[u8],worker:&mut AuthenticatedDeploymentCandidate,signature:&[u8],
+    policy:Option<Policy>)->ExecutionResult<AuthorizedExecutionIntent>{
+    recheck_execution(registry,&offer,current,input,worker,policy)?;
+    if !valid_signature(&offer.policy.owner_key,EXECUTION_DOMAIN,&offer.challenge,signature){
+        return Err(ExecutionConsentDenied::OwnerConsentRequired);
+    }
+    if Instant::now()>=offer.expires{return Err(ExecutionConsentDenied::Stale);}
+    Ok(AuthorizedExecutionIntent{offer})
+}
+pub(in crate::extensions::broker) fn approve_execution_consent(registry:&ExecutableRegistry,
+    offer:ExecutionOffer,current:&VerifiedContext,input:&[u8],worker:&mut AuthenticatedDeploymentCandidate,
+    signature:&[u8])->ExecutionResult<AuthorizedExecutionIntent>{
+    approve_execution_with_policy(registry,offer,current,input,worker,signature,host_policy())
+}
+/// Final exact recheck before any future trusted launcher handoff. This
+/// deliberately consumes the intent and returns a denial, never a grant,
+/// frame, fd, arbitrary command or proof of installed OS confinement.
+fn execution_preflight_with_policy(registry:&ExecutableRegistry,authorized:AuthorizedExecutionIntent,
+    current:&VerifiedContext,input:&[u8],worker:&mut AuthenticatedDeploymentCandidate,
+    policy:Option<Policy>)->ExecutionConsentDenied{
+    match recheck_execution(registry,&authorized.offer,current,input,worker,policy){
+        Err(denied)=>denied,
+        Ok(())=>ExecutionConsentDenied::EnforcedWorkerUnavailable,
+    }
+}
+pub(in crate::extensions::broker) fn execution_preflight(registry:&ExecutableRegistry,
+    authorized:AuthorizedExecutionIntent,current:&VerifiedContext,input:&[u8],
+    worker:&mut AuthenticatedDeploymentCandidate)->ExecutionConsentDenied{
+    execution_preflight_with_policy(registry,authorized,current,input,worker,host_policy())
+}
+
 #[cfg(test)]
 mod tests{
     use super::*;
@@ -343,4 +484,107 @@ mod tests{
         std::fs::write(path,b"changed").unwrap();
         assert_eq!(approve_with_policy(&r,e,&mut w,&sig,Some(p)),Err(EnrollmentDenied::WorkerUnavailable));empty(&r);
     }
+    // These prove only joined signed inactive-enrollment and one-operation
+    // consent. The Worker fixture holds non-runnable header bytes.
+    #[cfg(all(target_os="linux",target_arch="x86_64"))]
+    fn execution_enrolled(r:&ExecutableRegistry,w:&mut AuthenticatedDeploymentCandidate)->(InstalledComponentIdentity,Policy){
+        let e=offer(r,w);let id=e.identity.clone();let p=e.policy.clone();let sig=consent(&e);
+        approve_with_policy(r,e,w,&sig,Some(p.clone())).unwrap();(id,p)
+    }
+    #[cfg(all(target_os="linux",target_arch="x86_64"))]
+    fn execution_scope(g:u64)->VerifiedContext{
+        VerifiedContext::verified("fixture-repo".into(),Some("fixture-worktree".into()),None,"a".repeat(40),"b".repeat(40),g).unwrap()
+    }
+    #[cfg(all(target_os="linux",target_arch="x86_64"))]
+    fn operation_offer(r:&ExecutableRegistry,id:&InstalledComponentIdentity,w:&mut AuthenticatedDeploymentCandidate,p:&Policy)->ExecutionOffer{
+        execution_offer_with_policy(r,id,execution_scope(1),b"exact fixture input",Duration::from_secs(5),w,Some(p.clone())).unwrap()
+    }
+    #[cfg(all(target_os="linux",target_arch="x86_64"))]
+    fn operation_signature(o:&ExecutionOffer)->Vec<u8>{signed(&signer(12),EXECUTION_DOMAIN,o.challenge_bytes())}
+    #[cfg(all(target_os="linux",target_arch="x86_64"))]
+    fn operation_authorized(r:&ExecutableRegistry,id:&InstalledComponentIdentity,w:&mut AuthenticatedDeploymentCandidate,p:&Policy)->AuthorizedExecutionIntent{
+        let o=operation_offer(r,id,w,p);let sig=operation_signature(&o);
+        approve_execution_with_policy(r,o,&execution_scope(1),b"exact fixture input",w,&sig,Some(p.clone())).unwrap()
+    }
+    #[test]
+    #[cfg(all(target_os="linux",target_arch="x86_64"))]
+    fn execution_signed_exact_enrollment_and_intent_never_grants_launch(){
+        let r=ExecutableRegistry::new();let(_temp,_path,mut w)=enrollment_worker_fixture();
+        let (id,p)=execution_enrolled(&r,&mut w);
+        assert_eq!(request_execution_consent(&r,&id,execution_scope(1),b"exact fixture input",Duration::from_secs(5),&mut w).err(),Some(ExecutionConsentDenied::TrustUnavailable));
+        let o=operation_offer(&r,&id,&mut w,&p);
+        let value:serde_json::Value=serde_json::from_slice(o.challenge_bytes()).unwrap();
+        assert_eq!(value["purpose"],EXECUTION_PURPOSE);assert_eq!(value["target"]["generation"],1);
+        assert_eq!(value["plugin"]["publisher"],id.publisher);assert_eq!(value["plugin"]["sourceLockSha256"],hex(&id.source_lock_digest));
+        assert_eq!(value["inputSha256"],hex(&sha(b"exact fixture input")));assert_eq!(value["leaseMillis"],5000);
+        let sig=operation_signature(&o);
+        assert_eq!(approve_execution_consent(&r,o,&execution_scope(1),b"exact fixture input",&mut w,&sig).err(),Some(ExecutionConsentDenied::TrustUnavailable));
+        let approved=operation_authorized(&r,&id,&mut w,&p);
+        assert_eq!(execution_preflight(&r,approved,&execution_scope(1),b"exact fixture input",&mut w),ExecutionConsentDenied::TrustUnavailable);
+        let approved=operation_authorized(&r,&id,&mut w,&p);
+        assert_eq!(execution_preflight_with_policy(&r,approved,&execution_scope(1),b"exact fixture input",&mut w,Some(p)),ExecutionConsentDenied::EnforcedWorkerUnavailable);
+        assert!(r.state.lock().unwrap().active.is_empty());
+    }
+    #[test]
+    #[cfg(all(target_os="linux",target_arch="x86_64"))]
+    fn execution_consent_denies_wrong_domain_nonce_or_issuer_and_bad_bounds(){
+        let r=ExecutableRegistry::new();let(_temp,_path,mut w)=enrollment_worker_fixture();
+        let (id,p)=execution_enrolled(&r,&mut w);
+        let first=operation_offer(&r,&id,&mut w,&p);let prior=operation_signature(&first);
+        let second=operation_offer(&r,&id,&mut w,&p);assert_ne!(first.challenge_bytes(),second.challenge_bytes());
+        assert_eq!(approve_execution_with_policy(&r,second,&execution_scope(1),b"exact fixture input",&mut w,&prior,Some(p.clone())).err(),Some(ExecutionConsentDenied::OwnerConsentRequired));
+        for domain in [CATALOG_DOMAIN,CONSENT_DOMAIN]{
+            let o=operation_offer(&r,&id,&mut w,&p);let sig=signed(&signer(12),domain,o.challenge_bytes());
+            assert_eq!(approve_execution_with_policy(&r,o,&execution_scope(1),b"exact fixture input",&mut w,&sig,Some(p.clone())).err(),Some(ExecutionConsentDenied::OwnerConsentRequired));
+        }
+        let o=operation_offer(&r,&id,&mut w,&p);let sig=signed(&signer(11),EXECUTION_DOMAIN,o.challenge_bytes());
+        assert_eq!(approve_execution_with_policy(&r,o,&execution_scope(1),b"exact fixture input",&mut w,&sig,Some(p.clone())).err(),Some(ExecutionConsentDenied::OwnerConsentRequired));
+        let mut changed=p.clone();changed.owner_key=key(&signer(13));
+        assert_eq!(execution_offer_with_policy(&r,&id,execution_scope(1),b"input",Duration::from_secs(1),&mut w,Some(changed)).err(),Some(ExecutionConsentDenied::TrustUnavailable));
+        for lifetime in [Duration::ZERO,MAX_LIFETIME+Duration::from_millis(1),Duration::from_nanos(1)]{
+            assert_eq!(execution_offer_with_policy(&r,&id,execution_scope(1),b"input",lifetime,&mut w,Some(p.clone())).err(),Some(ExecutionConsentDenied::InvalidInput));
+        }
+        assert_eq!(execution_offer_with_policy(&r,&id,execution_scope(1),&vec![0;MAX_CONTEXT_BYTES+1],Duration::from_secs(1),&mut w,Some(p)).err(),Some(ExecutionConsentDenied::InvalidInput));
+    }
+    #[test]
+    #[cfg(all(target_os="linux",target_arch="x86_64"))]
+    fn execution_consent_rechecks_current_target_input_registry_and_expiry(){
+        let r=ExecutableRegistry::new();let(_temp,_path,mut w)=enrollment_worker_fixture();
+        let (id,p)=execution_enrolled(&r,&mut w);
+        let o=operation_offer(&r,&id,&mut w,&p);let sig=operation_signature(&o);
+        assert_eq!(approve_execution_with_policy(&r,o,&execution_scope(2),b"exact fixture input",&mut w,&sig,Some(p.clone())).err(),Some(ExecutionConsentDenied::Stale));
+        let o=operation_offer(&r,&id,&mut w,&p);let sig=operation_signature(&o);
+        assert_eq!(approve_execution_with_policy(&r,o,&execution_scope(1),b"other fixture input",&mut w,&sig,Some(p.clone())).err(),Some(ExecutionConsentDenied::InvalidInput));
+        let o=operation_offer(&r,&id,&mut w,&p);let sig=operation_signature(&o);
+        assert_eq!(approve_execution_with_policy(&ExecutableRegistry::new(),o,&execution_scope(1),b"exact fixture input",&mut w,&sig,Some(p.clone())).err(),Some(ExecutionConsentDenied::Stale));
+        let mut o=operation_offer(&r,&id,&mut w,&p);let sig=operation_signature(&o);o.expires=Instant::now();
+        assert_eq!(approve_execution_with_policy(&r,o,&execution_scope(1),b"exact fixture input",&mut w,&sig,Some(p.clone())).err(),Some(ExecutionConsentDenied::Stale));
+        let approved=operation_authorized(&r,&id,&mut w,&p);
+        r.remove(&r.observe(&id).unwrap()).unwrap();let (new_id,_)=execution_enrolled(&r,&mut w);assert_eq!(new_id,id);
+        assert_eq!(execution_preflight_with_policy(&r,approved,&execution_scope(1),b"exact fixture input",&mut w,Some(p)),ExecutionConsentDenied::Stale);
+        assert!(r.state.lock().unwrap().active.is_empty());
+    }
+    #[test]
+    #[cfg(all(target_os="linux",target_arch="x86_64"))]
+    fn execution_consent_denies_substituted_identical_worker_and_held_mutation(){
+        let r=ExecutableRegistry::new();let(_temp,path,mut w)=enrollment_worker_fixture();
+        let (id,p)=execution_enrolled(&r,&mut w);
+        let (_other,_other_path,mut replacement)=enrollment_worker_fixture();
+        assert_eq!(execution_offer_with_policy(&r,&id,execution_scope(1),b"exact fixture input",Duration::from_secs(5),&mut replacement,Some(p.clone())).err(),Some(ExecutionConsentDenied::WorkerUnavailable));
+        let approved=operation_authorized(&r,&id,&mut w,&p);
+        assert_eq!(execution_preflight_with_policy(&r,approved,&execution_scope(1),b"exact fixture input",&mut replacement,Some(p.clone())),ExecutionConsentDenied::WorkerUnavailable);
+        let approved=operation_authorized(&r,&id,&mut w,&p);std::fs::write(path,b"changed").unwrap();
+        assert_eq!(execution_preflight_with_policy(&r,approved,&execution_scope(1),b"exact fixture input",&mut w,Some(p)),ExecutionConsentDenied::WorkerUnavailable);
+        assert!(r.state.lock().unwrap().active.is_empty());
+    }
+    #[test]
+    #[cfg(not(all(target_os="linux",target_arch="x86_64")))]
+    fn execution_consent_non_linux_x86_64_denies_even_signed_enrollment(){
+        let r=ExecutableRegistry::new();let(_temp,_path,mut w)=enrollment_worker_fixture();let e=offer(&r,&mut w);
+        let id=e.identity.clone();let p=e.policy.clone();let sig=consent(&e);approve_with_policy(&r,e,&mut w,&sig,Some(p.clone())).unwrap();
+        let scope=VerifiedContext::verified("fixture".into(),None,None,"a".repeat(40),"b".repeat(40),1).unwrap();
+        assert_eq!(execution_offer_with_policy(&r,&id,scope,b"input",Duration::from_secs(1),&mut w,Some(p)).err(),Some(ExecutionConsentDenied::UnsupportedPlatform));
+        assert!(r.state.lock().unwrap().active.is_empty());
+    }
+
 }
