@@ -3,8 +3,10 @@
 No git mutation, checkout creation, network, app start or acceptance here.
 The only fixture mutations during the native journey must be UI actions.
 """
-import hashlib,json,os,pathlib,re,shutil,subprocess,sys
+import hashlib,importlib.util,json,os,pathlib,re,shutil,subprocess,sys
 P=pathlib.Path
+spec=importlib.util.spec_from_file_location("restartproof",P(__file__).with_name("e2e-signed-winmac-open-restart-proof.py"))
+restartproof=importlib.util.module_from_spec(spec);spec.loader.exec_module(restartproof)
 FILE="e2e-file.txt";BASE=b"base\n";CHANGED=b"base\nchanged\n"
 MESSAGE="Released GUI commit fixture"
 def need(ok,msg):
@@ -57,25 +59,64 @@ def validate_phase(phase,before,actual,staged=None):
     elif phase=="unstaged":need(actual==before,"exact original state not yet restored")
     elif phase=="committed":verify(before,expected,before,expected,expected,actual)
     else:raise ValueError("unexpected phase")
+def verify_rosters(out,runtime,phases):
+    path=out/"restart-window-rosters.jsonl"
+    need(path.is_file() and not path.is_symlink() and path.resolve(strict=True)==path and path.stat().st_nlink==1 and 0<path.stat().st_size<=4_000_000,"missing/aliased/bounded native roster")
+    def pairs(kv):
+        row={}
+        for k,v in kv:need(k not in row,"duplicate raw roster key");row[k]=v
+        return row
+    rows=[json.loads(line,object_pairs_hook=pairs) for line in path.read_text(encoding="utf-8-sig").splitlines()]
+    expected=["index-"+phase+"-owner" for phase in phases]+["first-normal-close"]
+    need(len(rows)==len(expected),"missing or extra actual owned action roster")
+    frames={}
+    for row,stage in zip(rows,expected):
+        need(set(row)=={"stage","pid","expectedHwnd","desktop","windows","possibleOnscreen"} and row["stage"]==stage and row["pid"]==runtime["pid"] and row["expectedHwnd"]==runtime["window"],"wrong exact action roster stage/PID/window")
+        desk=restartproof.win_rect(row["desktop"]);windows=row["windows"]
+        need(restartproof.win_positive(desk) and isinstance(windows,list) and 0<len(windows)<=128 and len({w["hwnd"] for w in windows})==len(windows),"invalid/duplicate native roster")
+        kinds=[restartproof.win_classify(w,desk) for w in windows]
+        need(all(w["pid"]==runtime["pid"] and w["classification"]==kind for w,kind in zip(windows,kinds)) and all(kinds.count(k)<=1 for k in ("proven-helper-single-instance","proven-helper-tao-event-target")),"foreign or reclassified native HWND")
+        possible=[w["hwnd"] for w,kind in zip(windows,kinds) if kind in ("onscreen","unknown")]
+        primary=[w for w,kind in zip(windows,kinds) if w["hwnd"]==runtime["window"] and kind=="onscreen"]
+        need(possible==row["possibleOnscreen"]==[runtime["window"]] and len(primary)==1,"additional or unproved actual onscreen HWND")
+        frames[stage]=primary[0]["frame"]
+    return frames
 def verify_receipts(out):
     """Non-admitting structural and exact Git readback evidence only."""
-    def read(n):return json.loads((out/n).read_bytes())
+    def read(n):return restartproof.read(out/n)
     before,staged,unstaged,restaged,draft,after=[read("index-"+p+".json") for p in ("baseline","staged","unstaged","restaged","draft","committed")]
     result=verify(before,staged,unstaged,restaged,draft,after)
     ingress=read("index-actual-ingress.json");runtime=ingress["runtime"];selected=ingress["selected"]
     need(runtime["platform"]=="windows" and runtime["version"]=="0.15.111" and runtime["packageUnchanged"] is True and selected["selected"] is True and selected["foregroundOwned"] is True and selected["nativeAccessibility"] is True and selected["pid"]==runtime["pid"] and selected["window"]==runtime["window"] and ingress["baselineAdmission"] is False,"wrong actual signed checkout identity")
+    registered=ingress["registered"]
+    need(isinstance(registered,str) and re.fullmatch(r"[A-Za-z]:[\\/].*[\\/]ge-signed-win-ui-[a-f0-9]{32}[\\/]FixtureRepo",registered) and
+         selected["id"]==restartproof.ids(registered,"windows")["tab"] and selected["role"]=="ControlType.TabItem","wrong selected exact registered checkout")
+    package=read("native-ui-package-proof.json")
+    asset_name,asset_size,asset_digest=restartproof.SLOTS["windows"]
+    need(package["platform"]=="windows" and package["version"]=="0.15.111" and package["releaseCommit"]==restartproof.BASE and
+         package["asset"]=={"name":asset_name,"bytes":asset_size,"digest":asset_digest} and
+         package["asset"]["digest"]=="sha256:"+runtime["sourceAssetSha256"] and re.fullmatch(r"[a-f0-9]{64}",runtime["sourceAssetSha256"]) and
+         package["producer"]["jobId"]==161099105479 and package["producer"]["artifactId"]==17971993640 and package["producer"]["metadataSize"]==41310084 and
+         package["producer"]["sha256"]=="b8f6f39979b09aacf7b6712339407bc8b27752ab1bdc99f6c82e50e8f80f8af1","wrong exact signed package identity")
     owners=set(runtime["webviewDescendantIds"])|{runtime["pid"]}
-    def control(row,label,role):
+    need(selected["uiaPid"] in owners and selected["runtimeId"] and all(type(x) is int for x in selected["runtimeId"]),"foreign selected native element")
+    disclose=(out/"index-disclose-commit-action.json").is_file()
+    need(disclose==(out/"index-disclose-commit-locator.json").is_file(),"incomplete native disclosure receipt")
+    phases=["staged","unstaged","restaged"]+(["disclose-commit"] if disclose else [])+["title","committed"]
+    frames=verify_rosters(out,runtime,phases)
+    def control(row,label,role,phase):
         need(row["name"]==label and row["role"]==role and row["pid"]==runtime["pid"] and row["window"]==runtime["window"] and row["uiaPid"] in owners and row["enabled"] is True and isinstance(row["runtimeId"],list) and len(row["runtimeId"])>0 and len(row["bounds"])==4 and row["bounds"][0]<row["bounds"][2] and row["bounds"][1]<row["bounds"][3],"foreign or unproved native control")
-    for phase,label in (("staged","Stage all"),("unstaged","Unstage all"),("restaged","Stage all"),("committed","Commit (1) to main")):
+        frame=frames["index-"+phase+"-owner"];bounds=row["bounds"]
+        need(all(type(v) in (int,float) for v in bounds) and frame["left"]<=bounds[0]<bounds[2]<=frame["right"] and frame["top"]<=bounds[1]<bounds[3]<=frame["bottom"],"native control outside actual owned frame")
+    for phase,label in [("staged","Stage all"),("unstaged","Unstage all"),("restaged","Stage all")]+([("disclose-commit","Commit")] if disclose else [])+[("committed","Commit (1) to main")]:
         loc=read("index-"+phase+"-locator.json");action=read("index-"+phase+"-action.json")
-        control(loc,label,"ControlType.Button")
+        control(loc,label,"ControlType.Button",phase)
         need(action=={"control":loc,"operation":"InvokePattern","once":True,"noFallback":True},"wrong one-shot native action")
-    loc=read("index-title-locator.json");control(loc,"Commit title","ControlType.Edit")
+    loc=read("index-title-locator.json");control(loc,"Commit title","ControlType.Edit","title")
     need(read("index-title-action.json")=={"control":loc,"operation":"focused-native-text","once":True,"value":MESSAGE,"noFallback":True},"actual native text action not proved")
     def screen(name,hashvalue):
         need(isinstance(name,str) and P(name).name==name and name.endswith(".png"),"foreign screenshot name");p=out/name;need(p.is_file() and not p.is_symlink() and p.parent==out and p.name==name,"missing exact screenshot")
-        data=p.read_bytes();need(len(data)>1000 and data.startswith(b"\x89PNG\r\n\x1a\n") and hashlib.sha256(data).hexdigest()==hashvalue,"screenshot hash mismatch")
+        need(p.resolve(strict=True)==p and p.stat().st_nlink==1 and restartproof.png(p)["sha256"]==hashvalue,"screenshot CRC/hash mismatch")
     screen(selected["screenshot"],selected["screenshotSha256"])
     for phase in ("staged","unstaged","draft","committed"):
         shot=read("index-"+phase+"-screenshot.json")
@@ -92,6 +133,9 @@ def main():
         need(len(sys.argv)==3,"unexpected receipt arguments")
         out=P(sys.argv[2]).resolve(strict=True)
         need(out==P(os.environ["GE_E2E_OUTPUT_DIR"]).resolve(strict=True) and out.is_dir() and not out.is_symlink(),"foreign output directory")
+        package=json.loads((out/"native-ui-package-proof.json").read_bytes())
+        ctx=package["context"]
+        need(ctx["ref"]=="refs/heads/test/e2e-signed-windows-git-core" and ctx["source"]==ctx["head"]==os.environ["GITHUB_SHA"] and str(ctx["run"])==os.environ["GITHUB_RUN_ID"] and str(ctx["attempt"])==os.environ["GITHUB_RUN_ATTEMPT"] and ctx["profile"]=="daily","wrong current verified native package context")
         print(json.dumps(verify_receipts(out),sort_keys=True));return
     need(os.environ.get("GIT_ALLOW_PROTOCOL")=="file" and os.environ.get("GIT_CONFIG_NOSYSTEM")=="1","wrong Git isolation")
     for key in ("GIT_DIR","GIT_WORK_TREE","GIT_COMMON_DIR","GIT_INDEX_FILE","GIT_OBJECT_DIRECTORY","GIT_ALTERNATE_OBJECT_DIRECTORIES","GH_TOKEN","GITHUB_TOKEN","GITLAB_TOKEN","GLAB_TOKEN","SSH_AUTH_SOCK"):
