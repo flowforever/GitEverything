@@ -355,7 +355,12 @@ export interface UiState {
     patch: Partial<
       Pick<
         MrDocument,
-        "section" | "selectedPath" | "selectedCommitOid" | "title" | "url"
+        | "section"
+        | "selectedPath"
+        | "selectedCommitOid"
+        | "selectedRevisionStamp"
+        | "title"
+        | "url"
       >
     >,
   ) => void;

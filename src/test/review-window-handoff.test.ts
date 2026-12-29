@@ -15,6 +15,11 @@ import {
   useDetachedReviews,
 } from "@/features/review-windows/bridge";
 import {
+  closedReviewRevisionStamp,
+  rememberClosedReviewSelection,
+  takeClosedReviewSelection,
+} from "@/features/review-windows/closed-selection";
+import {
   receiveReturnedReview,
   relinquishMainReview,
 } from "@/features/review-windows/useReviewWindows";
@@ -105,6 +110,90 @@ describe("MR window transfer", () => {
     });
     forgetDetachedWindow("mr-review-1");
     expect(focusDetachedReview(id)).toBe(false);
+  });
+});
+
+describe("affirmative close selection", () => {
+  const base = "b".repeat(40);
+  const start = "c".repeat(40);
+  const head = "a".repeat(40);
+  const comparison = {
+    headSha: head,
+    targetBranch: "main",
+    refs: { baseSha: base, startSha: start, headSha: head },
+  };
+  const revision = closedReviewRevisionStamp("origin", comparison)!;
+  const selected = { ...doc, selectedRevisionStamp: revision };
+  const files = ["src/default.ts", "src/cart.ts"];
+
+  it("does not land a closed MR but retains exact selection for explicit reopening", async () => {
+    const original = useUiStore.getState();
+    try {
+      useUiStore.setState({
+        view: "mywork",
+        workDocuments: { activeId: null, documents: [] },
+      });
+      importMrDrafts(id, { [`${id}|comment`]: "Private draft" });
+      useMrChatStore.setState({ sessions: [chat] });
+      rememberReviewChatSelection(id, chat.id);
+      await receiveReturnedReview({
+        label: "mr-review-1",
+        snapshot: captureReview(selected),
+        dock: false,
+      });
+      expect(useUiStore.getState().workDocuments).toEqual({
+        activeId: null,
+        documents: [],
+      });
+      expect(exportMrDrafts(id)).toEqual({
+        [`${id}|comment`]: "Private draft",
+      });
+      expect(getReviewChatSelection(id)).toBe(chat.id);
+      expect(native.invoke).toHaveBeenLastCalledWith("review_window_destroy", {
+        label: "mr-review-1",
+      });
+      expect(takeClosedReviewSelection(doc, revision, files)).toBe(
+        "src/cart.ts",
+      );
+      expect(takeClosedReviewSelection(doc, revision, files)).toBeNull();
+    } finally {
+      useUiStore.setState(original);
+    }
+  });
+
+  it("never crosses identity, checkout, lens, revision or missing file", () => {
+    expect(
+      closedReviewRevisionStamp("origin", { ...comparison, refs: undefined }),
+    ).toBeNull();
+    expect(
+      closedReviewRevisionStamp("origin", { ...comparison, headSha: base }),
+    ).toBeNull();
+    for (const other of [
+      { ...doc, host: "foreign.example" },
+      { ...doc, repoFullName: "foreign/repo" },
+      { ...doc, repoPath: "/other/checkout" },
+      { ...doc, number: doc.number + 1 },
+    ]) {
+      rememberClosedReviewSelection(selected);
+      expect(takeClosedReviewSelection(other, revision, files)).toBeNull();
+      expect(takeClosedReviewSelection(doc, revision, files)).toBe(
+        "src/cart.ts",
+      );
+    }
+    const changed = closedReviewRevisionStamp("origin", {
+      ...comparison,
+      refs: { ...comparison.refs, baseSha: "d".repeat(40) },
+    })!;
+    const nextLens = closedReviewRevisionStamp("upstream", comparison)!;
+    for (const next of [changed, nextLens]) {
+      rememberClosedReviewSelection(selected);
+      expect(takeClosedReviewSelection(doc, next, files)).toBeNull();
+      expect(takeClosedReviewSelection(doc, revision, files)).toBeNull();
+    }
+    rememberClosedReviewSelection(selected);
+    expect(takeClosedReviewSelection(doc, revision, [files[0]])).toBeNull();
+    rememberClosedReviewSelection({ ...selected, selectedRevisionStamp: null });
+    expect(takeClosedReviewSelection(doc, revision, files)).toBeNull();
   });
 });
 

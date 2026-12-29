@@ -47,11 +47,25 @@ import {
 } from "./persistence";
 import { isWatchingAgentSurface } from "./watching";
 
-/** Fire-and-forget a transcript write: persistence must never break a session,
- *  so swallow + log failures. Per-session append ordering is preserved by the
- *  store calling these in sequence (and a process-wide lock in Rust). */
+/** Best-effort append for already-created sessions. Initial creation is awaited
+ *  separately: IPC invocation order is not native write order. */
 const persist = (p: Promise<unknown>) =>
   void p.catch((e) => console.error("[sessions] persist failed", e));
+
+// Hydration can overlap start(). A disk snapshot may contain the new header
+// before its first prompt is acknowledged. Such a session must not become
+// sendable via hydration either. Failed initializations remain unpublished for
+// this process; a later restart can inspect any retained on-disk record.
+const unpublishedTranscriptIds = new Set<string>();
+// Reserve each turn before publishing it to subscribers. A pending start
+// can be cancelled without sending a native cancel to a process not launched.
+type PendingLaunch = { seq: number; ready: Promise<void> };
+const pendingLaunches = new Map<string, PendingLaunch>();
+const cancellingLaunches = new Map<string, PendingLaunch>();
+const failedTurnPersistence = new Set<string>();
+const terminalWrites = new Set<string>();
+const cancellingActiveTurns = new Set<string>();
+const terminalKey = (id: string, seq: number) => `${id}:${seq}`;
 
 export type TurnStatus = "running" | "committing" | "done" | "error";
 
@@ -77,6 +91,8 @@ export interface SessionTurn {
 }
 
 export interface AgentSession {
+  /** False for a recoverable historical record with invalid sequence identity. */
+  transcriptWritable?: boolean;
   /** Stable id (the worktree dir name + branch suffix). */
   id: string;
   repoPath: string;
@@ -176,6 +192,7 @@ interface SessionsState {
    *  cleared by the activation composer. Crosses the tab/Activity boundary without an
    *  imperative ref; `repoPath` scopes it to that repo's composer. */
   pendingTask: PendingTask | null;
+  failedComposerDrafts: Record<string, { attempt: number; text: string }>;
   hydrate: () => Promise<void>;
   setActive: (id: string | null) => void;
   setPendingTask: (task: PendingTask | null) => void;
@@ -210,7 +227,11 @@ interface SessionsState {
      *  Settings → AI. */
     isolation?: "worktree" | "container",
   ) => Promise<string[]>;
-  send: (id: string, prompt: string) => Promise<void>;
+  send: (
+    id: string,
+    prompt: string,
+    onAcknowledged?: () => void,
+  ) => Promise<void>;
   setModel: (id: string, model: string) => void;
   setEffort: (id: string, effort: string) => void;
   /** Change a live session's opted-in MCP servers; applies from the next turn. */
@@ -269,6 +290,7 @@ function markInterrupted(s: AgentSession): AgentSession {
 
 /** Removes a session from the list, moving `activeId` to a survivor (or null). */
 function removeSession(get: Get, set: SetState, id: string) {
+  failedTurnPersistence.delete(id);
   const remaining = get().sessions.filter((s) => s.id !== id);
   const activeId =
     get().activeId === id
@@ -289,14 +311,25 @@ async function runTurn(
   id: string,
   prompt: string,
   resume: boolean,
+  reservation: PendingLaunch,
 ) {
   const find = () => get().sessions.find((s) => s.id === id);
+  const stillPending = () => {
+    const s = find();
+    return (
+      pendingLaunches.get(id) === reservation &&
+      s?.running === true &&
+      !s.kept &&
+      s.turns.length - 1 === reservation.seq &&
+      s.turns[reservation.seq]?.status === "running"
+    );
+  };
   const s0 = find();
-  if (!s0) return;
+  if (!s0 || !stillPending()) return;
   // The turn this run owns, captured before the first await: a cancel + a fresh
   // prompt appends a NEW last turn while this run is still live, and turns are
   // append-only, so this index addresses the owned turn for the whole run.
-  const turnIndex = s0.turns.length - 1;
+  const turnIndex = reservation.seq;
   const {
     claudeSessionId,
     worktreePath,
@@ -311,6 +344,37 @@ async function runTurn(
   // so editing a server applies next turn) and drop any no longer OFFERED in this repo —
   // re-scoping a server away or setting it per-repo "off" stops it applying, matching what
   // the picker would now offer. The backend resolves secrets from the keychain.
+  try {
+    await reservation.ready;
+  } catch (e) {
+    if (!stillPending()) return;
+    pendingLaunches.delete(id);
+    failedTurnPersistence.add(id);
+    console.error("[sessions] turn prompt persistence failed", e);
+    toast.error("Could not save the Agent turn. No agent was started.");
+    set({
+      sessions: get().sessions.map((s) =>
+        s.id === id && s.turns.length - 1 === turnIndex
+          ? {
+              ...s,
+              running: false,
+              turns: s.turns.map((t, i) =>
+                i === turnIndex
+                  ? {
+                      ...t,
+                      status: "error",
+                      statusText: "",
+                      error: "Could not save the turn.",
+                    }
+                  : t,
+              ),
+            }
+          : s,
+      ),
+    });
+    return;
+  }
+  if (!stillPending()) return;
   const mcpIds = s0.mcpServers ?? [];
   // Scope/override lookup keys for the session's repo (its worktree-stable
   // identity + the raw checkout path), so a server scoped/overridden from a
@@ -350,12 +414,14 @@ async function runTurn(
     });
   // End of a turn: persist this run's now-terminal turn (one append per turn) and,
   // unless you're watching this session live, fire an OS notification.
-  const endTurn = () => {
+  const endTurn = async () => {
     const s = find();
     const t = s?.turns[turnIndex];
     if (!s || !t) return;
-    persist(
-      appendResult(
+    const terminal = terminalKey(id, turnIndex);
+    terminalWrites.add(terminal);
+    try {
+      await appendResult(
         id,
         turnIndex,
         t.status,
@@ -364,8 +430,21 @@ async function runTurn(
         t.commitHash,
         t.costUsd,
         t.error,
-      ),
-    );
+      );
+    } catch (e) {
+      // Keep the memory result; exact sequence fold prevents late results from
+      // binding to another turn. An unconfirmed write blocks future Sends.
+      failedTurnPersistence.add(id);
+      console.error("[sessions] terminal turn persistence failed", e);
+      toast.error(
+        "Could not save the Agent result. The current transcript is unconfirmed.",
+      );
+    } finally {
+      terminalWrites.delete(terminal);
+      setSession((current) =>
+        ownsLastTurn(current) ? { ...current, running: false } : current,
+      );
+    }
     // "Watching" = focused + this session's repo open on its Agent tab + this session
     // selected; then the streamed result is already visible, so stay quiet. Notifying
     // otherwise covers multi-session, other-repo and other-tab cases. A user Cancel is
@@ -395,7 +474,10 @@ async function runTurn(
     });
   };
 
-  setSession((s) => ({ ...s, running: true }));
+  // No asynchronous gap between this final exact reservation check and
+  // entering the native invocation. Never resurrect a cancelled/replaced run.
+  if (!stillPending()) return;
+  pendingLaunches.delete(id);
   try {
     await runAgentSession({
       binPath: null,
@@ -445,7 +527,7 @@ async function runTurn(
         else if (ev.kind === "error")
           patchTurn({
             status: "error",
-            error: ev.message,
+            error: own.error === "Cancelled." ? own.error : ev.message,
             statusText: "",
             // Keep what a killed turn wrote — a whole-message agent (codex) delivers it
             // only here, so adopt it when nothing streamed, mirroring the done branch.
@@ -479,10 +561,13 @@ async function runTurn(
             ...(ev.isError
               ? {
                   status: "error",
-                  error: terminalErrorMessage(
-                    ev.text,
-                    "The agent reported an error.",
-                  ),
+                  error:
+                    own.error === "Cancelled."
+                      ? own.error
+                      : terminalErrorMessage(
+                          ev.text,
+                          "The agent reported an error.",
+                        ),
                 }
               : {}),
           });
@@ -491,19 +576,20 @@ async function runTurn(
   } catch (e) {
     patchTurn({
       status: "error",
-      error: presentError(e).summary,
+      error:
+        find()?.turns[turnIndex]?.error === "Cancelled."
+          ? "Cancelled."
+          : presentError(e).summary,
       statusText: "",
     });
-    setSession((s) => (ownsLastTurn(s) ? { ...s, running: false } : s));
-    endTurn();
+    await endTurn();
     return;
   }
 
   const s1 = find();
   if (!s1) return;
   if (s1.turns[turnIndex]?.status === "error") {
-    setSession((s) => (ownsLastTurn(s) ? { ...s, running: false } : s));
-    endTurn();
+    await endTurn();
     return;
   }
   patchTurn({ status: "committing", statusText: "Committing this turn…" });
@@ -523,19 +609,17 @@ async function runTurn(
       // whichever turn is last now.
       return {
         ...s,
-        running: ownsLastTurn(s) ? false : s.running,
         turns,
         headHash: hash ?? s.headHash,
       };
     });
-    endTurn();
+    await endTurn();
   } catch (e) {
     // Keep the raw text: commitWorktreeAll surfaces git's whole commit report
     // (a refusing commit reports on stdout; both streams ride the error) and
     // the turn status renders it untruncated.
     patchTurn({ status: "error", error: errorMessage(e), statusText: "" });
-    setSession((s) => (ownsLastTurn(s) ? { ...s, running: false } : s));
-    endTurn();
+    await endTurn();
   }
 }
 
@@ -563,6 +647,7 @@ export const useSessionsStore = create<SessionsState>((set, get) => ({
   busyId: null,
   hydrated: false,
   pendingTask: null,
+  failedComposerDrafts: {},
 
   hydrate: async () => {
     if (get().hydrated) return;
@@ -573,7 +658,9 @@ export const useSessionsStore = create<SessionsState>((set, get) => ({
       // No store yet / unreadable — start clean.
     }
     if (persisted.length) {
-      const idled = persisted.map(markInterrupted);
+      const idled = persisted
+        .filter((s) => !unpublishedTranscriptIds.has(s.id))
+        .map(markInterrupted);
       // Reconcile per repo: prune orphan admin entries, then keep only sessions
       // whose worktree still exists on disk (a crash/reload may have left some).
       const repos = [...new Set(idled.map((s) => s.repoPath))];
@@ -600,6 +687,7 @@ export const useSessionsStore = create<SessionsState>((set, get) => ({
       for (const s of idled) {
         if (
           !s.kept &&
+          !unpublishedTranscriptIds.has(s.id) &&
           live[s.repoPath] &&
           !live[s.repoPath].has(normPath(s.worktreePath))
         )
@@ -610,7 +698,9 @@ export const useSessionsStore = create<SessionsState>((set, get) => ({
       const created = new Set(get().sessions.map((s) => s.id));
       set({
         sessions: [
-          ...alive.filter((s) => !created.has(s.id)),
+          ...alive.filter(
+            (s) => !created.has(s.id) && !unpublishedTranscriptIds.has(s.id),
+          ),
           ...get().sessions,
         ],
       });
@@ -677,17 +767,17 @@ export const useSessionsStore = create<SessionsState>((set, get) => ({
         ? mcpServers
         : undefined,
       ensembleId,
-      running: false,
+      running: true,
       kept: false,
       turns: [newTurn(task)],
     };
-    set({
-      creating: false,
-      sessions: [...get().sessions, session],
-      activeId: wt.id,
-    });
-    persist(
-      createTranscript({
+    // The header must be acknowledged before any later event. Invoking two
+    // asynchronous IPC commands in sequence does NOT order their native lock
+    // acquisition. Do not expose a sendable session or launch an agent until
+    // both the header and its first prompt are on disk.
+    unpublishedTranscriptIds.add(wt.id);
+    try {
+      await createTranscript({
         id: session.id,
         repoPath: session.repoPath,
         worktreePath: session.worktreePath,
@@ -699,12 +789,30 @@ export const useSessionsStore = create<SessionsState>((set, get) => ({
         agent: session.agent,
         effort: session.effort,
         mcpServers: session.mcpServers,
-      }),
-    );
-    persist(appendTurn(wt.id, 0, task, model));
+      });
+      await appendTurn(wt.id, 0, task, model);
+    } catch (e) {
+      // An IPC failure may occur after a write committed. Never retry the
+      // header/turn automatically or delete a possibly valid transcript or
+      // worktree. The caller retains its prompt on a null result.
+      console.error("[sessions] initial transcript write failed", e);
+      toast.error(
+        "Could not save the new Agent session. No agent was started; the Worktree was retained.",
+      );
+      set({ creating: false });
+      return null;
+    }
+    const reservation: PendingLaunch = { seq: 0, ready: Promise.resolve() };
+    pendingLaunches.set(wt.id, reservation);
+    set({
+      creating: false,
+      sessions: [...get().sessions, session],
+      activeId: wt.id,
+    });
+    unpublishedTranscriptIds.delete(wt.id);
     // Fire the first turn in the background and return the new session id so a caller (e.g.
     // the plan "Implement") can link to it.
-    void runTurn(get, set, wt.id, task, false);
+    void runTurn(get, set, wt.id, task, false, reservation);
     return wt.id;
   },
 
@@ -740,20 +848,47 @@ export const useSessionsStore = create<SessionsState>((set, get) => ({
     return ids;
   },
 
-  send: async (id, prompt) => {
+  send: async (id, prompt, onAcknowledged) => {
     const s = get().sessions.find((x) => x.id === id);
     // A kept session has no worktree to run in — it must be resumed first.
-    if (!s || s.running || s.kept) return;
+    if (
+      !s ||
+      s.running ||
+      s.kept ||
+      terminalWrites.has(terminalKey(id, s.turns.length - 1)) ||
+      cancellingActiveTurns.has(terminalKey(id, s.turns.length - 1))
+    )
+      return;
+    if (s.transcriptWritable === false || failedTurnPersistence.has(id)) {
+      toast.error(
+        "This session has an unconfirmed transcript write. Start a new session instead.",
+      );
+      return;
+    }
     const task = prompt.trim();
     if (!task) return;
     const seq = s.turns.length;
+    const ready = Promise.resolve()
+      .then(() => appendTurn(id, seq, task, s.model))
+      .then(() => {
+        try {
+          onAcknowledged?.();
+        } catch (e) {
+          // A UI callback cannot revoke an already acknowledged prompt.
+          console.error("[sessions] prompt acknowledgement callback failed", e);
+        }
+      });
+    const reservation = { seq, ready };
+    pendingLaunches.set(id, reservation);
+    // runTurn (or an early cancellation) owns this promise and handles errors.
     set({
       sessions: get().sessions.map((x) =>
-        x.id === id ? { ...x, turns: [...x.turns, newTurn(task)] } : x,
+        x.id === id
+          ? { ...x, running: true, turns: [...x.turns, newTurn(task)] }
+          : x,
       ),
     });
-    persist(appendTurn(id, seq, task, s.model));
-    await runTurn(get, set, id, task, true);
+    await runTurn(get, set, id, task, true, reservation);
   },
 
   setModel: (id, model) => {
@@ -783,17 +918,79 @@ export const useSessionsStore = create<SessionsState>((set, get) => ({
 
   cancel: async (id) => {
     const s = get().sessions.find((x) => x.id === id);
-    if (!s || !s.running) return;
-    try {
-      await cancelAgentSession(s.claudeSessionId);
-    } catch (e) {
-      toastError(e);
+    if (!s || !s.running || cancellingLaunches.has(id)) return;
+    const i = s.turns.length - 1;
+    const key = terminalKey(id, i);
+    if (terminalWrites.has(key) || cancellingActiveTurns.has(key)) return;
+    const pending = pendingLaunches.get(id);
+    if (pending?.seq === i) {
+      pendingLaunches.delete(id);
+      cancellingLaunches.set(id, pending);
+      // Retire the reservation immediately, before awaiting persistence. Keep
+      // the UI reserved until the cancelled turn is recorded, so a new Send
+      // cannot overtake its initial append.
+      try {
+        await pending.ready;
+        await appendResult(
+          id,
+          i,
+          "error",
+          "",
+          undefined,
+          null,
+          null,
+          "Cancelled.",
+        );
+      } catch (e) {
+        failedTurnPersistence.add(id);
+        console.error(
+          "[sessions] cancelled pending turn persistence failed",
+          e,
+        );
+        toast.error("Could not save the cancelled Agent turn.");
+      } finally {
+        if (cancellingLaunches.get(id) === pending)
+          cancellingLaunches.delete(id);
+      }
+    } else {
+      // A native cancel acknowledgement alone does not mean the original
+      // process/result has retired. Keep the running reservation until
+      // runTurn persists its terminal event; block a new Send during either
+      // the cancel IPC or the terminal persistence IPC.
+      cancellingActiveTurns.add(key);
+      set({
+        sessions: get().sessions.map((x) =>
+          x.id === id && x.turns.length - 1 === i
+            ? {
+                ...x,
+                turns: x.turns.map((t, seq) =>
+                  seq === i &&
+                  (t.status === "running" || t.status === "committing")
+                    ? {
+                        ...t,
+                        status: "error",
+                        error: "Cancelled.",
+                        statusText: "",
+                      }
+                    : t,
+                ),
+              }
+            : x,
+        ),
+      });
+      try {
+        await cancelAgentSession(s.claudeSessionId);
+      } catch (e) {
+        toastError(e);
+      } finally {
+        cancellingActiveTurns.delete(key);
+      }
+      return;
     }
     set({
       sessions: get().sessions.map((x) => {
-        if (x.id !== id) return x;
+        if (x.id !== id || x.turns.length - 1 !== i) return x;
         const turns = x.turns.slice();
-        const i = turns.length - 1;
         if (
           i >= 0 &&
           (turns[i].status === "running" || turns[i].status === "committing")
@@ -917,6 +1114,48 @@ export const useSessionsStore = create<SessionsState>((set, get) => ({
     removeSession(get, set, id);
   },
 }));
+
+// Recovery is deliberately memory-only: the storage failure may affect all
+// durable writes. Exact repo and attempt ownership prevents a late failure or
+// success from overwriting a newer draft/attempt.
+let composerAttempt = 0;
+const latestComposerAttempts = new Map<string, number>();
+export function beginComposerAttempt(repoPath: string): number {
+  const attempt = ++composerAttempt;
+  latestComposerAttempts.set(repoPath, attempt);
+  return attempt;
+}
+export function finishComposerAttempt(
+  repoPath: string,
+  attempt: number,
+  text: string,
+  saved: boolean,
+) {
+  if (latestComposerAttempts.get(repoPath) !== attempt) return;
+  useSessionsStore.setState((s) => {
+    const failedComposerDrafts = { ...s.failedComposerDrafts };
+    if (saved) delete failedComposerDrafts[repoPath];
+    else failedComposerDrafts[repoPath] = { attempt, text };
+    return { failedComposerDrafts };
+  });
+}
+export function invalidateComposerDraft(repoPath: string) {
+  latestComposerAttempts.set(repoPath, ++composerAttempt);
+  useSessionsStore.setState((s) => {
+    if (!s.failedComposerDrafts[repoPath]) return s;
+    const failedComposerDrafts = { ...s.failedComposerDrafts };
+    delete failedComposerDrafts[repoPath];
+    return { failedComposerDrafts };
+  });
+}
+export function consumeComposerDraft(repoPath: string, attempt: number) {
+  useSessionsStore.setState((s) => {
+    if (s.failedComposerDrafts[repoPath]?.attempt !== attempt) return s;
+    const failedComposerDrafts = { ...s.failedComposerDrafts };
+    delete failedComposerDrafts[repoPath];
+    return { failedComposerDrafts };
+  });
+}
 
 // Persistence is event-sourced: each action appends the one transcript event it
 // produced (the `persist(...)` calls above) — no whole-list write to maintain.

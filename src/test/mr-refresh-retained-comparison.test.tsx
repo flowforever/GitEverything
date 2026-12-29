@@ -15,6 +15,12 @@ import { PanelPortalBoundary } from "@/components/panel-portal";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useMrChatStore } from "@/features/pulls/mr-chat/store";
 import { RemotePrView } from "@/features/pulls/RemotePrView";
+import { captureReview } from "@/features/review-windows/bridge";
+import { closedReviewRevisionStamp } from "@/features/review-windows/closed-selection";
+import {
+  receiveReturnedReview,
+  relinquishMainReview,
+} from "@/features/review-windows/useReviewWindows";
 import {
   branchRulesOptions,
   sharedBranchRulesOptions,
@@ -165,6 +171,11 @@ it("keeps the exact old selected file and unsent line draft read-only until expl
   mockIPC(
     (command, raw) => {
       const args = (raw ?? {}) as Record<string, unknown>;
+      if (
+        command === "review_window_destroy" &&
+        args.label === "mr-review-fixture"
+      )
+        return undefined;
       if (command === "plugin:store|load") {
         const name = String(args.path);
         if (
@@ -362,7 +373,7 @@ it("keeps the exact old selected file and unsent line draft read-only until expl
         }),
       );
     });
-    const { container } = render(
+    const { container, rerender } = render(
       <QueryClientProvider client={queryClient}>
         <TooltipProvider>
           <PanelPortalBoundary>
@@ -390,6 +401,72 @@ it("keeps the exact old selected file and unsent line draft read-only until expl
     const pick = container.querySelector('button[data-path="src/main.ts"]')!;
     fireEvent.click(pick);
     await waitFor(() => expect(picked()).toEqual([file]));
+    // Real nondefault selection is already painted. Model the main owner
+    // relinquishing to a detached window and its affirmative return receipt;
+    // only explicit reopening may restore that exact immutable selection.
+    await waitFor(() => {
+      expect(
+        useUiStore
+          .getState()
+          .workDocuments.documents.find((entry) => documentId(entry) === id)
+          ?.selectedRevisionStamp,
+      ).toBe(closedReviewRevisionStamp("origin", a));
+    });
+    const saved = useUiStore
+      .getState()
+      .workDocuments.documents.find((entry) => documentId(entry) === id)!;
+    const returned = captureReview(saved);
+    await act(async () => {
+      expect(await relinquishMainReview(id)).toBe(true);
+    });
+    rerender(<></>);
+    await act(async () => {
+      await receiveReturnedReview({
+        label: "mr-review-fixture",
+        snapshot: returned,
+        dock: false,
+      });
+    });
+    expect(
+      useUiStore
+        .getState()
+        .workDocuments.documents.some((entry) => documentId(entry) === id),
+    ).toBe(false);
+    await act(async () => {
+      await new Promise<void>((onApplied) =>
+        useUiStore.getState().openPr({
+          kind: "remote",
+          ref: String(identity.number),
+          repoPath,
+          repoName: "contract-revision",
+          section: "conversation",
+          document: {
+            ...identity,
+            title: "Contract revision",
+            repoPath,
+            repoName: "contract-revision",
+            url,
+          },
+          onApplied,
+        }),
+      );
+    });
+    rerender(
+      <QueryClientProvider client={queryClient}>
+        <TooltipProvider>
+          <PanelPortalBoundary>
+            <Host />
+          </PanelPortalBoundary>
+        </TooltipProvider>
+      </QueryClientProvider>,
+    );
+    await screen.findByText("Original revision");
+    expect(
+      screen.getByRole("textbox", { name: "Leave a comment" }),
+    ).toHaveValue("Private conversation draft");
+    fireEvent.click(screen.getByRole("button", { name: /^Changes/ }));
+    await waitFor(() => expect(picked()).toEqual([file]));
+
     const marker = () =>
       container.querySelector(`[data-diff-file-path="${file}"]`);
     function lineCell(line: number) {
@@ -601,6 +678,79 @@ it("keeps the exact old selected file and unsent line draft read-only until expl
         ),
       ),
     ).toEqual([]);
+
+    // Closing revision B then explicitly reopening a different complete
+    // revision must never reattach its saved nondefault selection.
+    await waitFor(() => {
+      expect(
+        useUiStore
+          .getState()
+          .workDocuments.documents.find((entry) => documentId(entry) === id)
+          ?.selectedRevisionStamp,
+      ).toBe(closedReviewRevisionStamp("origin", b));
+    });
+    const stale = captureReview(
+      useUiStore
+        .getState()
+        .workDocuments.documents.find((entry) => documentId(entry) === id)!,
+    );
+    await act(async () => {
+      expect(await relinquishMainReview(id)).toBe(true);
+    });
+    rerender(<></>);
+    await act(async () => {
+      await receiveReturnedReview({
+        label: "mr-review-fixture",
+        snapshot: stale,
+        dock: false,
+      });
+    });
+    serverHead = headA;
+    queryClient.clear();
+    queryClient.setQueryData(settingsKeys.settings, settings);
+    queryClient.setQueryData(
+      branchRulesOptions(repoPath).queryKey,
+      EMPTY_BRANCH_RULES,
+    );
+    queryClient.setQueryData(
+      sharedBranchRulesOptions(repoPath).queryKey,
+      EMPTY_BRANCH_RULES,
+    );
+    await act(async () => {
+      await new Promise<void>((onApplied) =>
+        useUiStore.getState().openPr({
+          kind: "remote",
+          ref: String(identity.number),
+          repoPath,
+          repoName: "contract-revision",
+          section: "conversation",
+          document: {
+            ...identity,
+            title: "Contract revision",
+            repoPath,
+            repoName: "contract-revision",
+            url,
+          },
+          onApplied,
+        }),
+      );
+    });
+    rerender(
+      <QueryClientProvider client={queryClient}>
+        <TooltipProvider>
+          <PanelPortalBoundary>
+            <Host />
+          </PanelPortalBoundary>
+        </TooltipProvider>
+      </QueryClientProvider>,
+    );
+    await screen.findByText("Original revision");
+    expect(
+      screen.getByRole("textbox", { name: "Leave a comment" }),
+    ).toHaveValue("Private conversation draft");
+    fireEvent.click(screen.getByRole("button", { name: /^Changes/ }));
+    await waitFor(() => expect(picked()).toEqual([decoy]));
+    expect(violations).toEqual([]);
   } finally {
     release();
     cleanup();
