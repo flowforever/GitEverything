@@ -230,6 +230,18 @@ pub(in crate::extensions::broker) struct QuarantinedEnrollmentOffer{
 }
 impl QuarantinedEnrollmentOffer{
     pub(in crate::extensions::broker) fn challenge_bytes(&self)->&[u8]{self.offer.challenge_bytes()}
+    pub(super) fn expires(&self)->Instant{self.offer.expires}
+    /// Display only the already independently authenticated immutable identity.
+    /// Never show caller text, raw catalog JSON, private paths, or owner keys.
+    pub(super) fn native_review_text(&self)->String{
+        let plugin=PluginIdentity::from(&self.offer.identity);
+        let worker=WorkerIdentity::from(&self.offer.worker);
+        format!("Admit exactly one signed extension as INACTIVE?\n\nPlugin: {} @ {}\nPublisher: {}\nPackage SHA-256: {}\nComponent SHA-256: {}\nSource lock SHA-256: {}\nSource locator SHA-256: {}\nResolved material SHA-256: {}\nApp source: {}\nApp bundle: {}\nWorker receipt SHA-256: {}\nWorker signer SHA-256: {}\nWorker binary SHA-256: {}\nCatalog SHA-256: {}\nConsent challenge SHA-256: {}\n\nThe durable package stays disabled. This decision alone grants no execution, installation permission, host operation, Git write, network, credentials or provider access. An independent owner signature is required.",
+            plugin.id,plugin.version,plugin.publisher,plugin.package_sha256,plugin.component_sha256,
+            plugin.source_lock_sha256,plugin.source_locator_sha256,plugin.resolved_material_sha256,plugin.app_source_version,
+            plugin.app_bundle_version,worker.receipt_sha256,worker.signer_sha256,worker.binary_sha256,
+            hex(&self.offer.catalog_sha256),hex(&sha(self.challenge_bytes())))
+    }
 }
 #[must_use="inactive owner consent only; not an installed or executable grant"]
 pub(in crate::extensions::broker) struct QuarantinedInactiveConsent{
@@ -313,6 +325,44 @@ fn quarantine_offer_with_policy(registry:&ExecutableRegistry,store:&Store,exact:
     let digest=stamp.challenge_digest().map_err(|_|EnrollmentDenied::SnapshotUnavailable)?;
     let offer=offer_with_policy_bound(registry,snapshot,worker,raw_catalog,catalog_signature,Some(policy),Some(digest))?;
     Ok(QuarantinedEnrollmentOffer{stamp,offer})
+}
+/// Read-only continuity check for the native review/signing interval. No
+/// synthetic receipt or caller-provided identity is accepted by the public
+/// broker path. The signed approval later repeats all mutation gates.
+fn recheck_quarantined_offer_with_policy(registry:&ExecutableRegistry,store:&Store,prepared:&QuarantinedEnrollmentOffer,
+    worker:&mut AuthenticatedDeploymentCandidate,policy:Option<Policy>)->EnrollmentResult<()>{
+    let offer=&prepared.offer;
+    let policy=policy.filter(Policy::valid).ok_or(EnrollmentDenied::TrustUnavailable)?;
+    if policy!=offer.policy{return Err(EnrollmentDenied::TrustUnavailable);}
+    if offer.registry!=registry.instance||Instant::now()>=offer.expires{return Err(EnrollmentDenied::Stale);}
+    if offer.snapshot.revalidate().map_err(|_|EnrollmentDenied::SnapshotUnavailable)?!=offer.identity{
+        return Err(EnrollmentDenied::SnapshotUnavailable);
+    }
+    if worker.rechecked_release_identity().map_err(|_|EnrollmentDenied::WorkerUnavailable)?!=offer.worker{
+        return Err(EnrollmentDenied::WorkerUnavailable);
+    }
+    let expected=prepared.stamp.challenge_digest().map_err(|_|EnrollmentDenied::SnapshotUnavailable)?;
+    if offer.quarantine_digest!=Some(expected){return Err(EnrollmentDenied::Stale);}
+    store.with_current_quarantine(prepared.stamp.exact(),|package,current,bundle|{
+        let identity=package.verified_current(bundle)?.revalidate().map_err(|_|crate::extensions::invalid("Quarantined snapshot unavailable."))?;
+        let state=registry.state.lock().map_err(|_|crate::extensions::invalid("Inactive registry unavailable."))?;
+        if current!=prepared.stamp||identity!=offer.identity||state.epoch!=offer.epoch||
+            Instant::now()>=offer.expires||current.challenge_digest()?!=expected||
+            state.installed.contains_key(&identity.id)||state.installed.len()>=MAX_INSTALLED{
+            return Err(crate::extensions::invalid("Inactive review stale."));
+        }
+        Ok(())
+    }).map_err(|_|EnrollmentDenied::Stale)?;
+    if Instant::now()>=offer.expires{return Err(EnrollmentDenied::Stale);}
+    Ok(())
+}
+pub(super) fn recheck_quarantined_trusted(registry:&ExecutableRegistry,store:&Store,prepared:&QuarantinedEnrollmentOffer,
+    trust:&mut crate::extensions::broker::worker_provenance::InstalledInvocationTrust,
+    expected:&crate::extensions::broker::worker_provenance::InvocationTrustView)->EnrollmentResult<()>{
+    trust.require_platform_provisioning().map_err(|_|EnrollmentDenied::TrustUnavailable)?;
+    let(view,worker)=trust.recheck().map_err(|_|EnrollmentDenied::TrustUnavailable)?;
+    if &view!=expected{return Err(EnrollmentDenied::Stale);}
+    recheck_quarantined_offer_with_policy(registry,store,prepared,worker,Some(invocation_policy(&view)))
 }
 fn quarantine_approve_with_policy(registry:&ExecutableRegistry,store:&Store,prepared:QuarantinedEnrollmentOffer,
     worker:&mut AuthenticatedDeploymentCandidate,owner_signature:&[u8],policy:Option<Policy>)
@@ -826,6 +876,38 @@ mod tests{
         let prepared=quarantined_offer(r,store,exact,w);let policy=prepared.offer.policy.clone();
         let signature=signed(&signer(12),CONSENT_DOMAIN,prepared.challenge_bytes());
         (quarantine_approve_with_policy(r,store,prepared,w,&signature,Some(policy.clone())).unwrap(),policy)
+    }
+    #[test]
+    fn quarantined_native_review_exact_text_and_read_only_continuity(){
+        let(_dir,store,exact)=quarantined_store();let r=ExecutableRegistry::new();let(_t,_path,mut w)=enrollment_worker_fixture();
+        let offer=quarantined_offer(&r,&store,&exact,&mut w);let policy=offer.offer.policy.clone();
+        let text=offer.native_review_text();
+        assert!(text.contains("INACTIVE")&&text.contains(&exact.identity.id)&&text.contains(&exact.identity.package_sha256)&&
+            text.contains(&exact.identity.source_lock_sha256)&&text.contains(&hex(&sha(offer.challenge_bytes()))));
+        assert!(text.contains("independent owner signature")&&text.contains("no execution"));
+        assert!(recheck_quarantined_offer_with_policy(&r,&store,&offer,&mut w,Some(policy.clone())).is_ok());
+        assert_eq!(store.quarantine_list().unwrap(),vec![exact.clone()]);empty(&r);
+        assert_eq!(recheck_quarantined_offer_with_policy(&ExecutableRegistry::new(),&store,&offer,&mut w,Some(policy.clone())),Err(EnrollmentDenied::Stale));
+        assert_eq!(recheck_quarantined_offer_with_policy(&r,&store,&offer,&mut w,None),Err(EnrollmentDenied::TrustUnavailable));
+        let(_other,_other_path,mut other)=enrollment_worker_fixture();
+        assert_eq!(recheck_quarantined_offer_with_policy(&r,&store,&offer,&mut other,Some(policy)),Err(EnrollmentDenied::WorkerUnavailable));
+        empty(&r);assert_eq!(store.quarantine_list().unwrap(),vec![exact]);
+    }
+    #[test]
+    fn quarantined_native_review_rejects_stale_row_epoch_and_deadline_without_mutation(){
+        let r=ExecutableRegistry::new();let(_t,_path,mut w)=enrollment_worker_fixture();
+        for case in 0..4{
+            let(_dir,store,exact)=quarantined_store();let mut offer=quarantined_offer(&r,&store,&exact,&mut w);let policy=offer.offer.policy.clone();
+            match case{
+                0=>{store.quarantine_revoke(&exact).unwrap();},
+                1=>{store.quarantine_install(quarantined_material("2.0.0"),Some(&exact)).unwrap();},
+                2=>{offer.offer.expires=Instant::now()-Duration::from_millis(1);},
+                3=>{r.state.lock().unwrap().invalidate();},_=>unreachable!()
+            }
+            let before=store.quarantine_list().unwrap();
+            assert_eq!(recheck_quarantined_offer_with_policy(&r,&store,&offer,&mut w,Some(policy)),Err(EnrollmentDenied::Stale));
+            assert_eq!(store.quarantine_list().unwrap(),before);empty(&r);
+        }
     }
     #[test]
     fn quarantined_signed_admission_durable_bound_inactive_duplicate_and_exact_retirement(){

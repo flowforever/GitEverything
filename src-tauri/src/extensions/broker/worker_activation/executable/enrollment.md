@@ -135,3 +135,28 @@ a1e22fdd16d7ed57b0fc8ea4c40284595b9abf26a2122ef9b25aaea3ef762a4e. Its
 network and cleanup observations. The timeout and cancellation cases were
 pre-input, not in-flight installed guest cancellation; supplementary groups
 were not recorded. This evidence cannot issue application launch authority.
+
+## Native inactive confirmation boundary (source only)
+
+The broker's native-only inactive request acquires the actual app-installed
+protected trust, retains the original native window generation and exact
+quarantine Store and verifies the independently signed catalog before opening
+the single shared physical confirmation slot. The native display is composed
+from the authenticated immutable offer, never caller text. After an affirmative
+answer, the affine native decision rechecks the exact owner, durable package,
+registry epoch, held Worker, protected trust and deadline before it exposes
+the existing exact owner challenge to the independent signer. Cancellation or
+drop retires the prompt; no durable package enable occurs. The signature is
+checked by the existing native approval/admission transaction, which retains
+the original Store/window/trust and only admits the exact inactive in-memory
+row. A retired prompt after admission drops that exact row. No renderer IPC,
+new key, alternate policy, operation right, Worker launch or result path.
+
+The real platform factory still denies before any modal. Release owners must
+supply independently authenticated release/installer/owner/state public
+anchors, a signed installed identity/deployment receipt, protected service
+endpoint/peer identity and session key, durable anti-rollback CAS state and
+a reviewed catalog distribution/owner signing service (the existing four-op
+wire does not implement signing). No fixture or developer mode can supply
+these prerequisites. Native modal/owner signing against a real installed
+service remains unverified, and Linux-only staged HEAD remains nonlaunchable.

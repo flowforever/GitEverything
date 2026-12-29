@@ -2,7 +2,7 @@
 //! key, arbitrary path, worker launch, or permission elevation. A real
 //! authenticated installed deployment and independently enrolled owner are
 //! prerequisites even to display an execution confirmation.
-use super::{enrollment::{self,AdmittedInactive,EnrollmentDenied,QuarantinedInactiveConsent,ExecutionConsentDenied,ExecutionOffer},*};
+use super::{enrollment::{self,AdmittedInactive,EnrollmentDenied,QuarantinedInactiveConsent,QuarantinedEnrollmentOffer,ExecutionConsentDenied,ExecutionOffer},*};
 use crate::extensions::broker::{
     harness_selection::host_context::live_target::{WorkerTargetLease,QuarantineOwner},
     worker_provenance::{InstalledInvocationTrust,InvocationTrustView},
@@ -133,6 +133,42 @@ impl NativeInvocationBroker{
         let store=crate::extensions::registry::Store::new(root,env!("CARGO_PKG_VERSION").into(),app.package_info().version.to_string());
         AdmittedInactive::admit(&self.registry,store,consent,trust,view,owner,window).map_err(NativeInvocationDenied::from)
     }
+    /// Native-only inactive enrollment confirmation. Signed catalog bytes
+    /// must be acquired by the independent native release provider, not a
+    /// renderer command. The app-installed protected trust factory denies
+    /// before any modal until genuinely provisioned. No signer is created.
+    pub(in crate::extensions::broker) async fn request_inactive<'a>(&'a self,window:&WebviewWindow,
+        exact:&crate::extensions::registry::executable_quarantine::Exact,
+        raw_catalog:&[u8],catalog_signature:&[u8])->NativeResult<NativeInactiveDecision<'a>>{
+        use tauri::Manager;
+        let owner=QuarantineOwner::capture(window).map_err(|_|NativeInvocationDenied::ContextUnavailable)?;
+        let app=window.app_handle();
+        let managed=app.try_state::<NativeInvocationBroker>().ok_or(NativeInvocationDenied::ContextUnavailable)?;
+        if !std::ptr::eq(&*managed,self)||app.config().identifier!=crate::app_identity::APP_IDENTIFIER{return Err(NativeInvocationDenied::ContextUnavailable);}
+        let root=app.path().app_data_dir().map_err(|_|NativeInvocationDenied::ContextUnavailable)?;
+        let store=crate::extensions::registry::Store::new(root,env!("CARGO_PKG_VERSION").into(),app.package_info().version.to_string());
+        let mut trust=InstalledInvocationTrust::from_installed_app(app).map_err(|_|NativeInvocationDenied::SignedDeploymentUnavailable)?;
+        trust.require_platform_provisioning().map_err(|_|NativeInvocationDenied::SignedDeploymentUnavailable)?;
+        let(offer,view)=enrollment::offer_quarantined_trusted(&self.registry,&store,exact,raw_catalog,catalog_signature,&mut trust).map_err(NativeInvocationDenied::from)?;
+        let deadline=offer.expires();
+        let reservation=self.slot.reserve(deadline)?;
+        let challenge=sha(offer.challenge_bytes());
+        let mut decision=NativeInactiveDecision{broker:self,reservation,owner,store,trust,view,offer,challenge};
+        decision.recheck(window)?;
+        let text=decision.offer.native_review_text();
+        let(tx,rx)=tokio::sync::oneshot::channel();
+        let slot=Arc::clone(&decision.reservation.slot);let token=decision.reservation.token;
+        slot.opened(token)?;
+        window.dialog().message(text).title("Approve exact inactive extension").kind(MessageDialogKind::Warning)
+            .buttons(MessageDialogButtons::OkCancelCustom("Approve inactive only".into(),"Cancel".into())).parent(window)
+            .show(move|approved|{slot.closed(token);let _=tx.send(approved);});
+        let approved=tokio::time::timeout_at(tokio::time::Instant::from_std(deadline),rx).await
+            .map_err(|_|NativeInvocationDenied::Expired)?.map_err(|_|NativeInvocationDenied::Cancelled)?;
+        if !approved{return Err(NativeInvocationDenied::Cancelled)}
+        decision.recheck(window)?;
+        Ok(decision)
+    }
+
     /// The only supported transform input is the exact prepared immutable
     /// checkout HEAD. No argument accepts a path, provider, account, guest
     /// bytes, arbitrary transform data or a renderer approval flag.
@@ -180,6 +216,49 @@ impl NativeInvocationBroker{
     }
 }
 fn hex(bytes:&[u8])->String{bytes.iter().map(|x|format!("{x:02x}")).collect()}
+
+/// A native affirmative inactive-only decision, bound to the original
+/// window generation, durable quarantine, protected trust, and one physical
+/// broker slot. It is not a signature, capability or executable grant. No
+/// renderer serialization, clone, or arbitrary input constructor.
+#[must_use="inactive decision only; dropping retires the exact native prompt"]
+pub(in crate::extensions::broker) struct NativeInactiveDecision<'a>{
+    broker:&'a NativeInvocationBroker,reservation:Reservation,owner:QuarantineOwner,
+    store:crate::extensions::registry::Store,trust:InstalledInvocationTrust,
+    view:InvocationTrustView,offer:QuarantinedEnrollmentOffer,challenge:[u8;32],
+}
+impl<'a> NativeInactiveDecision<'a>{
+    fn recheck(&mut self,window:&WebviewWindow)->NativeResult<()>{
+        self.reservation.slot.check(self.reservation.token)?;
+        self.owner.recheck(window).map_err(|_|NativeInvocationDenied::ContextUnavailable)?;
+        if sha(self.offer.challenge_bytes())!=self.challenge{return Err(NativeInvocationDenied::State);}
+        enrollment::recheck_quarantined_trusted(&self.broker.registry,&self.store,&self.offer,&mut self.trust,&self.view).map_err(NativeInvocationDenied::from)?;
+        self.owner.recheck(window).map_err(|_|NativeInvocationDenied::ContextUnavailable)?;
+        self.reservation.slot.check(self.reservation.token)
+    }
+    /// Only a real independently provisioned owner signer consumes these
+    /// exact challenge bytes; a native dialog result is not a signature.
+    pub(in crate::extensions::broker) fn challenge_bytes(&mut self,window:&WebviewWindow)->NativeResult<&[u8]>{
+        self.recheck(window)?;
+        Ok(self.offer.challenge_bytes())
+    }
+    pub(in crate::extensions::broker) fn cancel(self)->NativeResult<()>{self.reservation.slot.cancel(self.reservation.token)}
+    /// Consume exactly one affirmative native choice plus independent signed
+    /// owner receipt. The original window owner, Store and trust are retained,
+    /// not recaptured. Existing native admission checks the protected service
+    /// and atomically owns/retire the inactive row; durable quarantine stays
+    /// disabled. A retired prompt after admission drops the exact row.
+    pub(in crate::extensions::broker) fn finish(mut self,window:&WebviewWindow,owner_signature:&[u8])->NativeResult<AdmittedInactive<'a>>{
+        self.recheck(window)?;
+        let Self{broker,reservation,owner,store,mut trust,view,offer,challenge:_}=self;
+        let consent=enrollment::approve_quarantined_trusted(&broker.registry,&store,offer,owner_signature,&mut trust,&view).map_err(NativeInvocationDenied::from)?;
+        owner.recheck(window).map_err(|_|NativeInvocationDenied::ContextUnavailable)?;
+        reservation.slot.check(reservation.token)?;
+        let admitted=AdmittedInactive::admit(&broker.registry,store,consent,trust,&view,owner,window).map_err(NativeInvocationDenied::from)?;
+        reservation.slot.check(reservation.token)?;
+        Ok(admitted)
+    }
+}
 
 /// This affine native callback decision is not a release signature, owner
 /// signature, launch capability or completed operation. No Deserialize/Clone.
