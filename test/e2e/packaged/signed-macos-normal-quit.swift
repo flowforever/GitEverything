@@ -28,7 +28,7 @@ func canonical(_ path: String) -> String {
 let env = ProcessInfo.processInfo.environment
 let matrixFlags=["core-git-index-commit":"GE_MAC_INDEX_ONLY","core-git-local-sync":"GE_MAC_SYNC_ONLY","core-worktree-repo":"GE_MAC_WORKTREE_ONLY","core-mr-review-diff":"GE_MAC_MR_ONLY","core-agent-session":"GE_MAC_AGENT_ONLY"]
 guard let matrixLane=env["GE_MAC_MATRIX_SCENARIO"],let matrixFlag=matrixFlags[matrixLane] else{need(false,"exact grouped Mac scenario missing");exit(1)}
-need(["core-git-local-sync","core-worktree-repo"].contains(matrixLane) && env["GITHUB_REF"]=="refs/heads/test/e2e-signed-macos-locator-continuation" &&
+need(["core-git-local-sync","core-worktree-repo"].contains(matrixLane) && env["GITHUB_REF"]=="refs/heads/test/e2e-signed-macos-beta-cancel-recovery" &&
      matrixFlags.values.allSatisfy{env[$0]==($0==matrixFlag ? "1":nil)} &&
      (matrixLane=="core-git-index-commit" ? env["GE_MAC_INDEX_ACTION_ONLY"]=="1":env["GE_MAC_INDEX_ACTION_ONLY"]==nil) &&
      env["GE_MAC_INDEX_CENSUS_ONLY"]==nil && env["GE_MAC_LOCATOR_CONTINUATION"]=="1","wrong exact grouped Mac helper lane/flag")
@@ -297,7 +297,7 @@ need(args.count == 2 || args.count == 3, "wrong operation arity")
 let operation = args[1]
 let matrixCommon:Set<String> = ["restart-process","window","ready","quit","retired","restart-repositories"]
 let matrixOperations:[String:Set<String>] = [
-    "core-git-local-sync":["restart-grid","restart-selected","qual-sync-tools","sync-tools","sync-push","sync-pull","sync-offer","sync-cancel","qual-sync-menu","qual-sync-dialog"],
+    "core-git-local-sync":["restart-grid","restart-selected","sync-pull","qual-sync-dialog","sync-offer","sync-cancel"],
     "core-worktree-repo":["wt-manage","qual-worktree-list","wt-all","wt-open-alpha","wt-open-beta","wt-selected-alpha","wt-selected-beta"]
 ]
 need(matrixCommon.contains(operation) || matrixOperations[matrixLane]?.contains(operation)==true,"operation outside exact grouped native scenario")
@@ -930,7 +930,7 @@ if env["GE_SIGNED_NATIVE_UI"] == "core-open-restart" {
         let categories:[String:String]=[
             "Repository tools":"repository-tools","Tools":"tools-visible","Push in progress":"push-in-progress","Sync":"sync-group",
             "FixtureRepo":"fixture-alpha","FixtureBeta":"fixture-beta","All worktrees":"all-worktrees","Open worktree":"open-worktree","Remove":"remove-forbidden",
-            "FixtureWorktree":"fixture-branch","Linked":"linked","Current · Linked":"current-linked","Worktrees":"worktrees-tab",
+            "FixtureWorktree":"fixture-branch","Linked":"linked","Current · Linked":"current-linked","Current · ":"current-prefix-exact","Current ·":"current-prefix-trimmed","Worktrees":"worktrees-tab",
             root:"fixture-root",root+"/FixtureLinkedAlpha":"linked-alpha-full",root+"/FixtureLinkedBeta":"linked-beta-full",
             "/FixtureLinkedAlpha":"linked-alpha-tail","/FixtureLinkedBeta":"linked-beta-tail"
         ]
@@ -1025,7 +1025,7 @@ if env["GE_SIGNED_NATIVE_UI"] == "core-open-restart" {
     // Dedicated signed Git index/commit fixture only. No general action API.
     // Labels and ancestry are pinned to frozen ChangesPanel/CommitBox.
     if operation.hasPrefix("sync-") {
-        need(env["GE_MAC_SYNC_ONLY"]=="1" && env["GITHUB_REF"]=="refs/heads/test/e2e-signed-macos-locator-continuation" && env["GE_MAC_INDEX_ACTION_ONLY"]==nil,"dedicated signed local sync only")
+        need(env["GE_MAC_SYNC_ONLY"]=="1" && env["GITHUB_REF"]=="refs/heads/test/e2e-signed-macos-beta-cancel-recovery" && env["GE_MAC_INDEX_ACTION_ONLY"]==nil,"dedicated signed local sync only")
         let rect=ensureForeground(),ax=AXUIElementCreateApplication(pid)
         let pull="Pull — 1 commit to pull from origin/main",dialog="Stash your changes and pull?"
         let rules:[String:(String,String,String)]=[
@@ -1050,7 +1050,7 @@ if env["GE_SIGNED_NATIVE_UI"] == "core-open-restart" {
                 if !names(item).contains(ancestorLabel){return false}
                 if operation=="sync-tools"{return nodeRole(item)=="AXGroup" && sub(item)=="AXTabPanel"}
                 if operation=="sync-push"{return nodeRole(item)=="AXMenu"}
-                if popup{return nodeRole(item)=="AXGroup" && sub(item)=="AXDialog"}
+                if popup{return nodeRole(item)=="AXGroup" && ancestorLabel==dialog}
                 return nodeRole(item)=="AXGroup"
             }
             let owners=rows.filter{owner($0.item)},matches=rows.filter{nodeRole($0.item)==role && names($0.item).contains(label)}
@@ -1069,6 +1069,18 @@ if env["GE_SIGNED_NATIVE_UI"] == "core-open-restart" {
                      rows.filter{CFEqual($0.item,banners[0]) && $0.ancestors.filter{CFEqual($0,outer)}.count==1}.count==1,"exact qualified Tools header ancestry changed")
                 guard let bannerBox=bounds(banners[0]),let groupBox=bounds(item.ancestors.last!),outerBox.contains(bannerBox),bannerBox.contains(groupBox),groupBox.contains(box) else{need(false,"exact qualified Tools ancestry geometry changed");exit(1)}
             }
+            var protectedDialog:[String:Any]?=nil
+            if operation=="sync-offer" || operation=="sync-cancel" {
+                let heading=rows.filter{nodeRole($0.item)=="AXHeading" && (names($0.item).contains(dialog) || attr($0.item,kAXValueAttribute as String) as? String==dialog) && $0.ancestors.last.map{CFEqual($0,outer)}==true}
+                let cancel=rows.filter{nodeRole($0.item)=="AXButton" && names($0.item).contains("Cancel") && $0.ancestors.last.map{CFEqual($0,outer)}==true}
+                let forbidden=rows.filter{nodeRole($0.item)=="AXButton" && names($0.item).contains("Stash and reapply") && $0.ancestors.last.map{CFEqual($0,outer)}==true}
+                need(heading.count==1 && cancel.count==1 && forbidden.count==1 && !CFEqual(cancel[0].item,forbidden[0].item),"exact protected dialog heading/buttons changed")
+                guard let hb=bounds(heading[0].item),let cb=bounds(cancel[0].item),let fb=bounds(forbidden[0].item),outerBox.contains(hb),outerBox.contains(cb),outerBox.contains(fb),cb != fb else{need(false,"exact protected dialog geometry changed");exit(1)}
+                var ca:CFArray?
+                need(positive(cancel[0].item) && AXUIElementCopyActionNames(cancel[0].item,&ca) == .success && (ca as? [String])?.contains(kAXPressAction as String)==true,"exact protected Cancel unavailable")
+                need(operation=="sync-cancel" ? CFEqual(item.item,cancel[0].item):CFEqual(item.item,forbidden[0].item),"wrong protected dialog target")
+                protectedDialog=["headingRole":"AXHeading","headingLabel":dialog,"headingBounds":boundsRow(hb),"cancelRole":"AXButton","cancelLabel":"Cancel","cancelBounds":boundsRow(cb),"cancelEnabled":true,"cancelPressAvailable":true,"forbiddenRole":"AXButton","forbiddenLabel":"Stash and reapply","forbiddenBounds":boundsRow(fb)]
+            }
             if operation=="sync-push" {
                 let groups=item.ancestors.filter{nodeRole($0)=="AXGroup" && names($0).contains("Sync")}
                 need(groups.count==1,"exact Sync group missing")
@@ -1076,6 +1088,7 @@ if env["GE_SIGNED_NATIVE_UI"] == "core-open-restart" {
                 need(help.isEmpty || help=="Push — 1 commit to push to origin/main","foreign Push description")
             }
             var witness:[String:Any]=["pid":pid,"window":expected,"operation":operation,"label":label,"role":role,"ancestorLabel":ancestorLabel,"ancestorRole":nodeRole(outer),"ancestorSubrole":sub(outer),"bounds":boundsRow(box),"ancestorBounds":boundsRow(outerBox),"windowBounds":boundsRow(rect),"enabled":true,"unique":true,"pressAvailable":true,"actionStatus":Int(status.rawValue),"popup":popup]
+            if let d=protectedDialog{witness["protectedDialog"]=d}
             if operation=="sync-tools"{
                 let banner=item.ancestors[item.ancestors.count-2],group=item.ancestors.last!
                 witness["qualifiedProjection"]=["title":"Repository tools","description":"Repository tools","expanded":false,"bannerRole":"AXGroup","bannerSubrole":"AXLandmarkBanner","bannerBounds":boundsRow(bounds(banner)!),"groupRole":"AXGroup","groupBounds":boundsRow(bounds(group)!)]
@@ -1095,7 +1108,7 @@ if env["GE_SIGNED_NATIVE_UI"] == "core-open-restart" {
         coreEmit(["pid":pid,"window":expected,"operation":operation,"control":witness,"once":true,"globalInputPosted":false]);exit(0)
     }
     if operation.hasPrefix("wt-") {
-        need(env["GE_MAC_WORKTREE_ONLY"]=="1" && env["GITHUB_REF"]=="refs/heads/test/e2e-signed-macos-locator-continuation" && env["GE_MAC_INDEX_ACTION_ONLY"]==nil,"exact dedicated signed Mac Worktree lane only")
+        need(env["GE_MAC_WORKTREE_ONLY"]=="1" && env["GITHUB_REF"]=="refs/heads/test/e2e-signed-macos-beta-cancel-recovery" && env["GE_MAC_INDEX_ACTION_ONLY"]==nil,"exact dedicated signed Mac Worktree lane only")
         let rect=ensureForeground(),ax=AXUIElementCreateApplication(pid)
         func names(_ item:AXUIElement)->Set<String>{Set([kAXTitleAttribute,kAXDescriptionAttribute,kAXValueAttribute].compactMap{attr(item,$0 as String) as? String})}
         func sub(_ item:AXUIElement)->String{attr(item,kAXSubroleAttribute as String) as? String ?? ""}
@@ -1157,8 +1170,7 @@ if env["GE_SIGNED_NATIVE_UI"] == "core-open-restart" {
                     // Observe exact AXValue for five distinct source text
                     // leaves, and independent exact AXHelp owner group.
                     let vals=leaves.compactMap{attr($0.item,kAXValueAttribute as String) as? String}
-                    let kind=(operation=="wt-open-beta" && n=="FixtureLinkedAlpha" && vals.contains("Current · Linked")) ? "Current · Linked":"Linked"
-                    let expected=[o,"FixtureWorktree",kind,root,"/"+n]
+                    let expected=[o,"FixtureWorktree","Linked",root,"/"+n]
                     let foreign=o=="FixtureRepo" ? "FixtureBeta":"FixtureRepo"
                     let other=n=="FixtureLinkedAlpha" ? "/FixtureLinkedBeta":"/FixtureLinkedAlpha"
                     let ownGroup=direct.filter{nodeRole($0.item)=="AXGroup" && attr($0.item,kAXHelpAttribute as String) as? String==o}
@@ -1167,13 +1179,38 @@ if env["GE_SIGNED_NATIVE_UI"] == "core-open-restart" {
                 }
                 need(matches.count==1,"qualified two-repo same-branch identity changed")
                 let (owner,linked)=matches[0]
-                let isCurrent=operation=="wt-open-beta" && linked=="FixtureLinkedAlpha" && leaves.contains{attr($0.item,kAXValueAttribute as String) as? String=="Current · Linked"}
-                if isCurrent {
+                // Actual beta-phase prior census: exact Alpha row was disabled
+                // with no AXPress; its kind was separate exact Linked, not a
+                // combined Current · Linked value. Never infer unknown text.
+                let nonTargetDisabled=operation=="wt-open-beta" && linked=="FixtureLinkedAlpha"
+                var alphaTab:[String:Any]?=nil
+                var prefixWitness:[[String:Any]]=[]
+                if nonTargetDisabled {
                     let tid=fixtureID("FixtureLinkedAlpha"),alpha=rows.filter{claimsId($0.item,tid)}
-                    need(alpha.count==1 && matchesId(alpha[0].item,tid) && !actualSelected(alpha[0].item) && attr(button.item,kAXEnabledAttribute as String) as? Bool==false,"foreign or enabled current Alpha row")
+                    need(alpha.count==1 && matchesId(alpha[0].item,tid) && ["AXRadioButton","AXTab","AXTabButton"].contains(nodeRole(alpha[0].item)) && attr(alpha[0].item,kAXSelectedAttribute as String) as? Bool==false && positive(alpha[0].item) && attr(button.item,kAXEnabledAttribute as String) as? Bool==false,"foreign or enabled non-target Alpha row")
+                    guard let ab=bounds(alpha[0].item),rect.contains(ab) else{need(false,"non-target Alpha tab geometry changed");exit(1)}
+                    alphaTab=["id":tid,"role":nodeRole(alpha[0].item),"selected":false,"bounds":box(ab)]
+                    // Source exact Current prefix, only if actually observed
+                    // as a separate owned leaf. It is not an authorization.
+                    let kindLeaf=leaves.filter{attr($0.item,kAXValueAttribute as String) as? String=="Linked"}
+                    need(kindLeaf.count==1,"split Linked leaf unavailable")
+                    let kindParent=kindLeaf[0].ancestors.last!
+                    let prefixes=leaves.filter{leaf in
+                        let val=attr(leaf.item,kAXValueAttribute as String) as? String
+                        return (val=="Current · " || val=="Current ·") && leaf.ancestors.last.map{CFEqual($0,kindParent)}==true
+                    }
+                    need(prefixes.count<=1,"ambiguous actual Current prefix")
+                    for leaf in prefixes {
+                        guard let lb=bounds(leaf.item),let rb=bounds(row),rb.contains(lb) else{need(false,"actual Current prefix geometry changed");exit(1)}
+                        prefixWitness.append(["category":attr(leaf.item,kAXValueAttribute as String) as? String=="Current · " ? "current-prefix-exact":"current-prefix-trimmed","bounds":box(lb),"role":"AXStaticText"])
+                    }
+                    let removes=direct.filter{nodeRole($0.item)=="AXButton" && attr($0.item,kAXTitleAttribute as String) as? String=="Remove"}
+                    need(removes.count==1 && attr(removes[0].item,kAXEnabledAttribute as String) as? Bool==false,"non-target Alpha disabled Remove witness changed")
+                    var removeActions:CFArray?
+                    need(AXUIElementCopyActionNames(removes[0].item,&removeActions) == .success && !(removeActions as? [String] ?? []).contains(kAXPressAction as String),"non-target Alpha Remove action state changed")
                 }
                 guard let rb=bounds(row),let cb=bounds(button.item),let lb=bounds(container),let sb=bounds(section),rect.contains(sb),sb.contains(lb),lb.contains(rb),rb.contains(cb) else{need(false,"qualified row/button geometry changed");exit(1)}
-                let expected=Set([owner,"FixtureWorktree",isCurrent ? "Current · Linked":"Linked",root,"/"+linked])
+                let expected=Set([owner,"FixtureWorktree","Linked",root,"/"+linked])
                 let actualLeaves=leaves.filter{if let v=attr($0.item,kAXValueAttribute as String) as? String{return expected.contains(v)};return false}
                 need(actualLeaves.count==5,"qualified exact path leaves not distinct")
                 var leafReceipts=[[String:Any]]()
@@ -1183,11 +1220,15 @@ if env["GE_SIGNED_NATIVE_UI"] == "core-open-restart" {
                 }
                 let ownerGroups=direct.filter{nodeRole($0.item)=="AXGroup" && attr($0.item,kAXHelpAttribute as String) as? String==owner}
                 guard ownerGroups.count==1,let ob=bounds(ownerGroups[0].item),rb.contains(ob) else{need(false,"qualified owner group geometry changed");exit(1)}
-                var actions:CFArray?;let press=AXUIElementCopyActionNames(button.item,&actions) == .success && (actions as? [String])?.contains(kAXPressAction as String)==true
+                var actions:CFArray?;let status=AXUIElementCopyActionNames(button.item,&actions)
+                need(status == .success,"qualified row native action roster unavailable")
+                let press=(actions as? [String])?.contains(kAXPressAction as String)==true
                 let enabled=positive(button.item)
-                need(isCurrent ? !enabled : (enabled && press),"qualified linked native AXPress unavailable")
-                witnessed.append(["owner":owner,"linked":linked,"branch":"FixtureWorktree","kind":isCurrent ? "Current · Linked":"Linked","rowRole":"AXGroup","rowSubrole":"","rowBounds":box(rb),"controlRole":"AXButton","controlBounds":box(cb),"containerRole":"AXGroup","containerBounds":box(lb),"sectionRole":"AXGroup","sectionSubrole":"AXLandmarkRegion","sectionBounds":box(sb),"ownerGroupRole":"AXGroup","ownerGroupHelp":owner,"ownerGroupBounds":box(ob),"leaves":leafReceipts,"pressAvailable":press,"enabled":enabled])
-                if linked==targetName{need(target==nil && enabled && press && !isCurrent,"ambiguous or disabled exact linked target");target=button.item}
+                need(nonTargetDisabled ? (!enabled && !press) : (enabled && press),"qualified linked native AXPress unavailable")
+                var receipt:[String:Any]=["owner":owner,"linked":linked,"branch":"FixtureWorktree","kind":"Linked","rowRole":"AXGroup","rowSubrole":"","rowBounds":box(rb),"controlRole":"AXButton","controlBounds":box(cb),"containerRole":"AXGroup","containerBounds":box(lb),"sectionRole":"AXGroup","sectionSubrole":"AXLandmarkRegion","sectionBounds":box(sb),"ownerGroupRole":"AXGroup","ownerGroupHelp":owner,"ownerGroupBounds":box(ob),"leaves":leafReceipts,"pressAvailable":press,"actionStatus":Int(status.rawValue),"enabled":enabled,"nonTargetDisabledAfterAlpha":nonTargetDisabled,"currentPrefixWitness":prefixWitness]
+                if let alpha=alphaTab{receipt["alphaTab"]=alpha;receipt["removeDisabled"]=true;receipt["removePressAvailable"]=false;receipt["removeActionStatus"]=0}
+                witnessed.append(receipt)
+                if linked==targetName{need(target==nil && enabled && press && !nonTargetDisabled,"ambiguous or disabled exact linked target");target=button.item}
             }
             need(Set(witnessed.compactMap{$0["linked"] as? String})==Set(["FixtureLinkedAlpha","FixtureLinkedBeta"]),"wrong exact two-row roster")
             guard let selected=target else{need(false,"target linked checkout absent");exit(1)}

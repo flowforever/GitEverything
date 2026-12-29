@@ -11,7 +11,7 @@ verify=load("worktreefixture","e2e-signed-macos-worktree-fixture.py")
 require=b.require
 qualification=load("qualification","e2e-signed-macos-locator-qualification-scope.py")
 def run():
-    require(sys.argv[1:]==[] and os.environ.get("GE_MAC_WORKTREE_ONLY")=="1" and os.environ.get("GITHUB_REF")=="refs/heads/test/e2e-signed-macos-locator-continuation" and os.environ.get("GE_MAC_LOCATOR_CONTINUATION")=="1" and os.environ.get("GE_MAC_INDEX_ONLY") is None and os.environ.get("GE_MAC_INDEX_ACTION_ONLY") is None,"dedicated signed Mac Worktree only")
+    require(sys.argv[1:]==[] and os.environ.get("GE_MAC_WORKTREE_ONLY")=="1" and os.environ.get("GITHUB_REF")=="refs/heads/test/e2e-signed-macos-beta-cancel-recovery" and os.environ.get("GE_MAC_LOCATOR_CONTINUATION")=="1" and os.environ.get("GE_MAC_INDEX_ONLY") is None and os.environ.get("GE_MAC_INDEX_ACTION_ONLY") is None,"dedicated signed Mac Worktree only")
     temp,source,out=b.environment(os.environ,"core-open-restart")
     b.subprocess_run([sys.executable,"-B","scripts/e2e-packaged-external-native-proof.py","macos"],timeout=90)
     proof=json.loads((out/"native-ui-package-proof.json").read_bytes());asset=b.exact_payload(source,proof)
@@ -128,6 +128,7 @@ def run():
         second=qualification.verify_census(observe("qual-worktree-list",diagnostic),"qual-worktree-list",identity,window,"work-tab-all-worktrees")
         b.emit(out,"wt-qualification-second.json",second)
         require(first==second and first["noAction"] is True and first["locatorOnly"] is True and first["baselineAdmission"] is False,"native census changed or no-action proof absent")
+        b.emit(out,"wt-recovery-intent.json",{"priorAlphaActualRetained":True,"freshAlphaRequiredForExactBetaState":True,"priorAlphaCreditRepeated":False,"priorRun":52573329035,"priorArtifact":18164614786,"baselineAdmission":False})
         for phase in ("alpha","beta"):
             if phase=="beta":
                 action("wt-all","all")

@@ -220,16 +220,18 @@ def verify_receipts(out):
     need(copied["bundle"]==str(bundle) and copied["exactExecutableSha256"]==runtime["exeSha256"] and copied["nativeCodeSignVerified"] is True and copied["actualMountReadOnly"] is True and copied["readOnlyAttach"] is True and pkg["asset"]=={"name":name,"bytes":size,"digest":digest} and runtime["sourceAssetSha256"]==digest[7:] and tuple(pkg["producer"][x] for x in ("jobId","artifactId","metadataSize","sha256"))==rp.PRODUCERS["macos"],"wrong exact signed package")
     pull="Pull — 1 commit to pull from origin/main";dialog="Stash your changes and pull?"
     rules={
-      "tools":("sync-tools","Repository tools","AXPopUpButton","FixtureRepo","AXGroup",None),
-      "pushed":("sync-push","Push","AXMenuItem","Repository tools","AXMenu","tools"),
       "dirty-pull":("sync-pull",pull,"AXButton","Sync actions","AXGroup",None),
       "cancelled":("sync-cancel","Cancel","AXButton",dialog,"AXGroup","dirty-pull")}
     qualification=load("e2e-signed-macos-locator-qualification-scope")
-    first=read("sync-qualification-first.json");second=read("sync-qualification-second.json")
-    need(first==second,"wrong stable Tools census")
-    qualification.verify_census(first,"qual-sync-tools",k,win,tabid)
-    menu_census=read("sync-menu-census-first.json");dialog_census=read("sync-dialog-census-first.json")
-    need(menu_census==read("sync-menu-census-second.json") and dialog_census==read("sync-dialog-census-second.json") and owned(menu_census) and owned(dialog_census),"wrong exact stable popup census")
+    dialog_census=read("sync-dialog-census-first.json")
+    need(dialog_census==read("sync-dialog-census-second.json") and owned(dialog_census) and qualification.protected_dialog_ready(dialog_census,k,win),"wrong exact stable dialog census")
+    polls=sorted(out.glob("sync-dialog-readonly-*.json"));checks=sorted(out.glob("sync-dialog-git-*.json"))
+    need(2<=len(polls)==len(checks)<=24,"wrong bounded passive dialog roster")
+    need([p.name for p in polls]==["sync-dialog-readonly-%02d.json"%i for i in range(1,len(polls)+1)] and [p.name for p in checks]==["sync-dialog-git-%02d.json"%i for i in range(1,len(checks)+1)],"wrong exact passive dialog receipt sequence")
+    for p,g in zip(polls,checks):
+        row=rp.read(p);need(owned(row) and rp.read(g)==states["conflict-fetched"],"dirty Pull altered protected Git during passive wait")
+        qualification.protected_dialog_ready(row,k,win)
+    need(rp.read(polls[-2])==rp.read(polls[-1])==dialog_census,"final two dialog receipts not exact")
     history={}
     def control(x,rule):
         op,label,role,ancestor,ancestor_role,previous=rule
@@ -243,8 +245,6 @@ def verify_receipts(out):
         loc=read("sync-"+phase+"-locator.json");act=read("sync-"+phase+"-action.json");sel=read("sync-"+phase+"-selection.json")
         need(owned(loc) and owned(act) and loc["operation"]==act["operation"]==rule[0] and loc["locatorOnly"] is True and act["once"] is True and act["globalInputPosted"] is False and loc["control"]==act["control"],"wrong exact one-shot native control pair")
         control(loc["control"],rule)
-        if phase=="tools":qualification.match_census_action(first,loc["control"],"sync-tools",str(root))
-        if phase=="pushed":qualification.match_popup(menu_census,loc["control"],"qual-sync-menu",k)
         if phase=="cancelled":qualification.match_popup(dialog_census,loc["control"],"qual-sync-dialog",k)
         previous=rule[-1];need(sel["registered"]==repo and sel["previousPhase"]==previous and tab(sel["selected"]),"wrong exact popup/selection link")
         if previous:need(sel["selected"]==history[previous],"wrong preceding native selected fixture")
@@ -253,11 +253,13 @@ def verify_receipts(out):
     control(offer["control"],("sync-offer","Stash and reapply","AXButton",dialog,"AXGroup","dirty-pull"))
     qualification.match_popup(dialog_census,offer["control"],"qual-sync-dialog",k)
     need({p.name for p in out.glob("sync-*-action.json")}=={"sync-"+p+"-action.json" for p in rules}|{"sync-grid-action.json","sync-repositories-action.json"},"unexpected native action roster")
+    retired_first=read("sync-post-cancel-census-first.json");retired_second=read("sync-post-cancel-census-second.json")
+    need(retired_first==retired_second and owned(retired_first) and qualification.protected_dialog_absent(retired_first,k,win),"exact dirty consent dialog not conclusively retired")
     exit=read("sync-exit.json");need(exit["kernelIdentity"]==k and exit["request"]["kernelIdentity"]==k,"wrong quit lifetime")
     delivery.validate_exit(win,exit["request"],exit["retired"],exit["exitCode"],cleanup_signal_used=False)
     phase_verify("post-exit",states["cancelled"],exit["postExitGit"])
     cleanup=read("sync-cleanup.json")
     need(cleanup=={"fixtureRemoved":True,"profileRemoved":True,"bundleOrInstallRemoved":True,"noFixtureAppRunning":True,"forcedCleanup":False,"realProfileAbsent":True,"signedAssetUnchanged":True,"baselineAdmission":False},"exact cleanup missing")
-    setup=read("sync-diagnostic-setup.json")
-    need(setup=={"setupOnly":True,"nativeFetchPullRepeated":False,"baselineAdmission":False,"git":states["outgoing"]},"wrong synthetic preseed receipt")
-    return {"scope":"actual signed native missing Push and dirty Cancel only; receipt review required","baselineAdmission":False,"caseAdmitted":False,"criteria":["file-remote-push-exact-refs","cancel-dirty-protection-no-write"],"nativeFetchPullRepeated":False,"nativeActions":4}
+    intent=read("sync-recovery-intent.json")
+    need(intent=={"priorPushActualRetained":True,"nativeFetchPullPushRepeated":False,"freshDirtyPullRequiredForCancel":True,"priorPushCreditRepeated":False,"priorRun":52573329035,"priorArtifact":18166632914,"baselineAdmission":False},"wrong exact failure-only Sync intent")
+    return {"scope":"actual signed native dirty Pull Cancel only; prior Push retained; receipt review required","baselineAdmission":False,"caseAdmitted":False,"criteria":["cancel-dirty-protection-no-write"],"priorPushCreditRepeated":False,"nativeFetchPullPushRepeated":False,"nativeActions":2}

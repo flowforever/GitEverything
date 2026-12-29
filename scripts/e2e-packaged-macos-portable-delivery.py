@@ -61,7 +61,7 @@ def environment(env, scenario=SCENARIO):
     lane=env.get("GE_MAC_MATRIX_SCENARIO")
     require(scenario=="core-open-restart" and lane in ("core-git-local-sync","core-worktree-repo") and all(env.get(flag)==("1" if key==lane else None) for key,flag in flags.items()) and
             (env.get("GE_MAC_INDEX_ACTION_ONLY")=="1" if lane=="core-git-index-commit" else env.get("GE_MAC_INDEX_ACTION_ONLY") is None) and env.get("GE_MAC_INDEX_CENSUS_ONLY") is None and env.get("GE_MAC_LOCATOR_CONTINUATION")=="1" and
-            env.get("GITHUB_REF")=="refs/heads/test/e2e-signed-macos-locator-continuation" and env.get("GITHUB_EVENT_NAME")=="workflow_dispatch" and env.get("GITHUB_REPOSITORY")=="flowforever/GitEverything","wrong exact grouped signed Mac branch/scenario")
+            env.get("GITHUB_REF")=="refs/heads/test/e2e-signed-macos-beta-cancel-recovery" and env.get("GITHUB_EVENT_NAME")=="workflow_dispatch" and env.get("GITHUB_REPOSITORY")=="flowforever/GitEverything","wrong exact grouped signed Mac branch/scenario")
     temp = Path(env["RUNNER_TEMP"]).resolve(strict=True)
     source = Path(env["GE_PACKAGED_DIR"])
     out = Path(env["GE_E2E_OUTPUT_DIR"])

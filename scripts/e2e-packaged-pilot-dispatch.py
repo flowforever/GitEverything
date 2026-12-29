@@ -3,7 +3,7 @@ Never imported by the ordinary canonical admission auditor.
 """
 import re
 
-BRANCH="test/e2e-signed-macos-locator-continuation"
+BRANCH="test/e2e-signed-macos-beta-cancel-recovery"
 HISTORICAL_BRANCH="test/e2e-signed-package-pilot"
 HISTORICAL_REF="refs/heads/"+HISTORICAL_BRANCH
 REF="refs/heads/"+BRANCH

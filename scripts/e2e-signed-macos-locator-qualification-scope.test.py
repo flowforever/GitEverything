@@ -15,9 +15,9 @@ class Test(unittest.TestCase):
  def test_exact_missing_target_roster(self):
   s=(root/"test/e2e/packaged/signed-macos-normal-quit.swift").read_text()
   a=s[s.index("let matrixOperations:"):s.index("need(matrixCommon.contains")]
-  self.assertIn('"core-git-local-sync":["restart-grid","restart-selected","qual-sync-tools","sync-tools","sync-push","sync-pull","sync-offer","sync-cancel","qual-sync-menu","qual-sync-dialog"]',a)
+  self.assertIn('"core-git-local-sync":["restart-grid","restart-selected","sync-pull","qual-sync-dialog","sync-offer","sync-cancel"]',a)
   self.assertIn('"core-worktree-repo":["wt-manage","qual-worktree-list","wt-all","wt-open-alpha","wt-open-beta","wt-selected-alpha","wt-selected-beta"]',a)
-  for forbidden in ('"sync-fetch"','"index-stage"','"agent-send"','"mr-open-row"'):
+  for forbidden in ('"sync-fetch"','"sync-push"','"sync-tools"','"index-stage"','"agent-send"','"mr-open-row"'):
    self.assertNotIn(forbidden,a)
   b=s[s.index('if operation=="qual-sync-tools"'):s.index("// Dedicated signed Git index/commit fixture only.")]
   for f in ("AXUIElementPerformAction","postToPid","CGEvent","AXUIElementSetAttributeValue"):self.assertNotIn(f,b)
@@ -76,8 +76,49 @@ class Test(unittest.TestCase):
   for mutate in (lambda x:x.update(noAction=False),lambda x:x.update(kernelIdentity={"pid":"2"}),lambda x:x["candidates"][0]["path"][1].update(labels=["Cancel"]),lambda x:x["candidates"][0]["path"][-1].update(actionStatus=-1),lambda x:x["candidates"].append(x["candidates"][0]),lambda x:x["candidates"][0]["path"][-1].update(pid=2)):
    bad=copy.deepcopy(c);mutate(bad)
    with self.assertRaises(ValueError):q.match_popup(bad,a,"qual-sync-menu",identity)
+ def test_worktree_disabled_nontarget(self):
+  import copy
+  def node(slot,role,bounds,labels=None,enabled="yes",press=False,subrole=""):
+   return {"slot":slot,"role":role,"subrole":subrole,"bounds":bounds,"labels":labels or {"AXTitle":"empty","AXValue":"empty","AXHelp":"empty"},"enabled":enabled,"pressAvailable":press,"actionStatus":0,"contained":True,"ownerContained":True}
+  owner=node(1,"AXGroup",[0,0,100,100]);container=node(2,"AXGroup",[0,0,100,100])
+  paths=[];rows=[]
+  for idx,(name,linked,cat,tail) in enumerate((("FixtureRepo","FixtureLinkedAlpha","fixture-alpha","linked-alpha-tail"),("FixtureBeta","FixtureLinkedBeta","fixture-beta","linked-beta-tail"))):
+   y=idx*50;slot=10+idx*20;row=node(slot,"AXGroup",[0,y,100,y+50]);disabled=idx==0
+   b=node(slot+1,"AXButton",[70,y+5,80,y+15],{"AXTitle":"open-worktree","AXValue":"empty","AXHelp":"empty"},"no" if disabled else "yes",not disabled)
+   remove=node(slot+2,"AXButton",[81,y+5,90,y+15],{"AXTitle":"remove-forbidden","AXValue":"empty","AXHelp":"empty"},"no" if disabled else "yes",not disabled)
+   group=node(slot+3,"AXGroup",[0,y,10,y+10],{"AXTitle":"empty","AXValue":"empty","AXHelp":cat})
+   paths.extend([{"path":[owner,container,row,x]} for x in (b,remove,group)])
+   leaves=[]
+   for j,(label,c) in enumerate(((name,cat),("FixtureWorktree","fixture-branch"),("Linked","linked"),("root","fixture-root"),("/"+linked,tail))):
+    leaf=node(slot+4+j,"AXStaticText",[j*10,y+1,j*10+9,y+9],{"AXTitle":"empty","AXValue":c,"AXHelp":"empty"})
+    paths.append({"path":[owner,container,row,leaf]});leaves.append({"label":label,"bounds":leaf["bounds"]})
+   receipt={"owner":name,"linked":linked,"kind":"Linked","controlBounds":b["bounds"],"rowBounds":row["bounds"],"containerBounds":container["bounds"],"sectionBounds":owner["bounds"],"enabled":not disabled,"pressAvailable":not disabled,"actionStatus":0,"nonTargetDisabledAfterAlpha":disabled,"currentPrefixWitness":[],"ownerGroupBounds":group["bounds"],"leaves":leaves}
+   if disabled:receipt.update(alphaTab={"selected":False,"role":"AXRadioButton"},removeDisabled=True,removePressAvailable=False,removeActionStatus=0)
+   rows.append(receipt)
+  c={"owner":owner,"candidates":paths};a={"operation":"wt-open-beta","target":"FixtureLinkedBeta","projection":"qualified-direct-groups-v1","rows":rows}
+  q.match_census_action(c,a,"wt-open-beta","root")
+  for mutate in (lambda x:x["rows"][0].update(enabled=True),lambda x:x["rows"][0].update(pressAvailable=True),lambda x:x["rows"][1].update(nonTargetDisabledAfterAlpha=True),lambda x:x["rows"][0].update(kind="Current · Linked"),lambda x:x["rows"][0].update(currentPrefixWitness=[{"category":"current-prefix-exact","bounds":[1,2,3,4],"role":"AXStaticText"}]),lambda x:x.update(target="FixtureLinkedAlpha"),lambda x:x["rows"][0].update(removeDisabled=False),lambda x:x["rows"][0].update(removeActionStatus=-1),lambda x:x["rows"][0].update(actionStatus=-1),lambda x:x["rows"][0].update(removePressAvailable=True),lambda x:x["rows"][0].update(alphaTab={"selected":True,"role":"AXRadioButton"})):
+   bad=copy.deepcopy(a);mutate(bad)
+   with self.assertRaises(ValueError):q.match_census_action(c,bad,"wt-open-beta","root")
+ def test_dialog_transition(self):
+  import copy
+  frame=[0,0,100,100];identity={"pid":"7"};window={"pid":7,"window":3,"ready":{"axTraversal":{"windowRect":frame}}}
+  label="Stash your changes and pull?"
+  def node(slot,role,title,bounds,press=False):return {"slot":slot,"pid":7,"role":role,"subrole":"other" if role=="AXGroup" else "","labels":[title],"bounds":bounds,"contained":True,"enabled":True,"pressAvailable":press,"actionStatus":0}
+  owner=node(1,"AXGroup",label,[10,10,90,90]);heading=node(2,"AXHeading",label,[20,20,80,30]);cancel=node(3,"AXButton","Cancel",[50,50,60,60],True);forbidden=node(4,"AXButton","Stash and reapply",[65,50,85,60],True)
+  c={"operation":"qual-sync-dialog","kernelIdentity":identity,"pid":7,"window":3,"windowBounds":frame,"noAction":True,"locatorOnly":True,"foreignContentTraversed":False,"baselineAdmission":False,"candidates":[{"path":[owner]},{"path":[owner,heading]},{"path":[owner,cancel]},{"path":[owner,forbidden]}]}
+  self.assertFalse(q.protected_dialog_ready({**c,"candidates":[]},identity,window))
+  self.assertFalse(q.protected_dialog_ready({**c,"candidates":c["candidates"][:2]},identity,window))
+  self.assertTrue(q.protected_dialog_ready(c,identity,window))
+  self.assertTrue(q.protected_dialog_absent({**c,"candidates":[]},identity,window))
+  self.assertFalse(q.protected_dialog_absent(c,identity,window))
+  a={"operation":"sync-cancel","pid":7,"window":3,"windowBounds":frame,"role":"AXButton","label":"Cancel","bounds":cancel["bounds"],"ancestorRole":"AXGroup","ancestorLabel":label,"ancestorBounds":owner["bounds"],"protectedDialog":{"headingRole":"AXHeading","headingLabel":label,"headingBounds":heading["bounds"],"cancelRole":"AXButton","cancelLabel":"Cancel","cancelBounds":cancel["bounds"],"cancelEnabled":True,"cancelPressAvailable":True,"forbiddenRole":"AXButton","forbiddenLabel":"Stash and reapply","forbiddenBounds":forbidden["bounds"]}}
+  q.match_popup(c,a,"qual-sync-dialog",identity)
+  for mutate in (lambda x:x["candidates"][2]["path"][-1].update(pressAvailable=False),lambda x:x["candidates"].append({"path":[owner,node(5,"AXButton","Cancel",[30,50,40,60],True)]}),lambda x:x["candidates"][3]["path"][-1].update(labels=["Push"]),lambda x:x.update(pid=8),lambda x:x["candidates"][1]["path"][-1].update(bounds=[0,0,20,20])):
+   bad=copy.deepcopy(c);mutate(bad)
+   with self.assertRaises(ValueError):q.match_popup(bad,a,"qual-sync-dialog",identity)
  def test_wrappers(self):
-  for filename,op in (("local-sync","qual-sync-tools"),("worktree","qual-worktree-list")):
+  for filename,op in (("worktree","qual-worktree-list"),):
    s=(root/("scripts/e2e-packaged-macos-"+filename+".py")).read_text()
    self.assertEqual(s.count('observe("'+op+'",diagnostic)'),2 if filename=="local-sync" else 4)
    self.assertIn("first==second",s)
@@ -85,6 +126,9 @@ class Test(unittest.TestCase):
    self.assertIn('verify.verify_receipts(out)',s)
    self.assertNotIn('user("sync-fetch"',s)
    self.assertNotIn('action("sync-offer"',s)
+  sync=(root/"scripts/e2e-packaged-macos-local-sync.py").read_text()
+  self.assertNotIn('user("sync-push"',sync);self.assertNotIn('user("sync-fetch"',sync)
+  self.assertIn('current==protected_state',sync);self.assertIn('if previous==row:',sync);self.assertIn('attempts<24',sync)
 
 
 import io,urllib.error
