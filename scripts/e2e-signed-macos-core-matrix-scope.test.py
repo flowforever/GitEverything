@@ -87,4 +87,12 @@ class Tests(unittest.TestCase):
         with self.assertRaises(ValueError):m.validate_agent_recovery(m.AGENT_RECOVERY+["src/product.ts"])
         workflow=(ROOT/".github/workflows/e2e-regression.yml").read_text()
         self.assertEqual(workflow.count("- {scenario:"),1);self.assertNotIn("glab-darwin",workflow)
+    def test_child_failed_identity_diagnostic_closed_categories(self):
+        agent=load("e2e-packaged-macos-agent-session")
+        row={"stage":"initial-kernel-identity","info":True,"pid":True,"parentPid":True,"pgid":True,"uid":True,"start":True,"childImage":"same-root-framework-layout","parentImage":"exact"}
+        self.assertEqual(agent.kernel_child_diagnostic(json.dumps(row).encode()),row)
+        for bad in ({**row,"childImage":"exact"},{**row,"childImage":"/private/sensitive/path"},{**row,"parentImage":"same-root-framework-layout"},{**row,"info":1},{**row,"path":"private"}):
+            with self.assertRaises(ValueError):agent.kernel_child_diagnostic(json.dumps(bad).encode())
+        m.validate_child_recovery(m.CHILD_RECOVERY)
+        with self.assertRaises(ValueError):m.validate_child_recovery(m.CHILD_RECOVERY+["src/product.ts"])
 if __name__=="__main__":unittest.main()

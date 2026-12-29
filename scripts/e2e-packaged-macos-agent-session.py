@@ -33,6 +33,18 @@ def wait_selected_agent(census,selection,record,expected_id,*,clock=time.monoton
         require(final.get("id")==expected_id and final.get("selected") is True and final.get("role")==c["role"] and final.get("bounds")==box,"strict Agent selected receipt differs from census")
         return final
     raise ValueError("exact Agent selected readiness attempts exhausted")
+def kernel_child_diagnostic(raw):
+    require(type(raw) is bytes and 0<len(raw)<=2048,"wrong bounded child identity diagnostic")
+    def unique(rows):
+        result={}
+        for k,v in rows:require(k not in result,"duplicate child diagnostic field");result[k]=v
+        return result
+    row=json.loads(raw,object_pairs_hook=unique)
+    flags=("info","pid","parentPid","pgid","uid","start")
+    require(type(row) is dict and set(row)=={"stage","childImage","parentImage",*flags} and row["stage"]=="initial-kernel-identity" and all(type(row[k]) is bool for k in flags),"wrong child diagnostic shape")
+    require(row["childImage"] in ("exact","same-root-framework-layout","other","unavailable","not-checked") and row["parentImage"] in ("exact","other","unavailable","not-checked"),"foreign child diagnostic image category")
+    require(not (all(row[k] for k in flags) and row["childImage"]==row["parentImage"]=="exact"),"diagnostic contradicts exact identity failure")
+    return row
 def run():
     require(sys.argv[1:]==[] and os.environ.get("GE_MAC_AGENT_ONLY")=="1","dedicated signed Mac Agent lane required")
     temp,source,out=b.environment(os.environ,"core-open-restart")
@@ -146,9 +158,20 @@ def run():
         def proc(row,seq):
             live();pid=row["pid"];wt=P(row["cwd"])
             require(wt.resolve(strict=True)==wt and wt.parent.parent==profile/"worktrees" and row["ppid"]==app.pid,"foreign child context")
-            def once():
-                return json.loads(b.subprocess_run([child_helper,pid,app.pid,interpreter,binary,exe,wt,seq],env=env,timeout=5).stdout)
-            actual=once();f.verify_child(row,actual,seq,app.pid);require(once()==actual and live()==identity,"exact child kernel identity changed")
+            require(type(pid) is int and pid>1 and row["pgid"]==pid and f.argv_mode(row["argv"])==seq,"wrong exact native synthetic journal")
+            b.emit(out,f"agent-child-{seq}-journal-categorical.json",{"seq":seq,"parentExact":row["ppid"]==app.pid,"groupExact":row["pgid"]==pid,"cwdExactFixture":True,"argvModeExact":True,"baselineAdmission":False})
+            def once(attempt):
+                proc=b.subprocess_run([child_helper,pid,app.pid,interpreter,binary,exe,wt,seq],env=env,timeout=5,check=False)
+                if proc.returncode!=0:
+                    report={"seq":seq,"attempt":attempt,"exitCode":proc.returncode,"stderrEmpty":not proc.stderr,"diagnostic":None,"baselineAdmission":False}
+                    if proc.returncode==3 and proc.stdout:
+                        try:report["diagnostic"]=kernel_child_diagnostic(proc.stdout)
+                        except (ValueError,TypeError,KeyError,UnicodeError):report["diagnosticParseFailed"]=True
+                    b.emit(out,f"agent-child-{seq}-kernel-failure-{attempt}.json",report)
+                    raise ValueError("exact child kernel observer rejected identity or proof")
+                require(not proc.stderr and len(proc.stdout)<=2048,"wrong native child kernel receipt")
+                return json.loads(proc.stdout)
+            actual=once(0);f.verify_child(row,actual,seq,app.pid);require(once(1)==actual and live()==identity,"exact child kernel identity changed")
             require(f.digest(exe)==f.read(root/"agent-seed.json")["fixtureSha256"] and row["trackedSha256"]==tracked==tracked_read(wt)==tracked_read(repo),"fixture data changed")
             return actual
         def retired(pid):
