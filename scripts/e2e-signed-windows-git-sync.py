@@ -272,7 +272,7 @@ def run_main():
     if action=="setup" and len(sys.argv)==3:result=setup(root)
     elif action=="snapshot" and len(sys.argv)==3:result=snapshot(root)
     elif action in ("seed","check") and len(sys.argv)==5:
-        phase=sys.argv[3];before=json.loads(P(sys.argv[4]).read_text(encoding="utf8-sig"))
+        phase=sys.argv[3];before=json.loads(P(sys.argv[4]).read_text(encoding="utf-8-sig"))
         if action=="seed":result=seed(root,phase,before)
         else:result=snapshot(root);phase_verify(phase,before,result)
     else:raise ValueError("unknown exact fixture operation")

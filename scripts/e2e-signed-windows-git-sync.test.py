@@ -1,5 +1,6 @@
 """Offline disposable Git fixture transitions; no native UI or admission."""
-import copy,hashlib,json,importlib.util,pathlib,tempfile,unittest,uuid
+import copy,hashlib,json,importlib.util,pathlib,tempfile,unittest,uuid,contextlib,io,types
+from unittest.mock import patch
 P=pathlib.Path;rootdir=P(__file__).resolve().parent
 spec=importlib.util.spec_from_file_location("sync",rootdir/"e2e-signed-windows-git-sync.py");m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
 class Tests(unittest.TestCase):
@@ -32,6 +33,28 @@ class Tests(unittest.TestCase):
         for phase,previous,current in (("fetched",a,b),("pushed",d,e),("cancelled",g,g)):
             bad=copy.deepcopy(current);bad["bare"]["refs"]={"refs/heads/foreign":"0"*40}
             with self.assertRaises(ValueError):m.phase_verify(phase,previous,bad)
+    def test_cli_seed_check_utf8_receipts_with_and_without_bom(self):
+        # Exercise the real run_main receipt read/JSON/seed/check paths. Only
+        # the hosted environment identity is simulated for this offline fixture.
+        for encoding in ("utf-8","utf-8-sig"):
+            with self.subTest(encoding=encoding):
+                root,repo,base=self.fixture()
+                before=root/"before.json"
+                before.write_text(json.dumps(base),encoding=encoding)
+                fake_os=types.SimpleNamespace(name="nt",devnull=m.os.devnull,environ={**m.os.environ,"GITHUB_ACTIONS":"true","RUNNER_ENVIRONMENT":"github-hosted","GE_SIGNED_NATIVE_UI":"core-git-local-sync","GITHUB_REF":"refs/heads/test/e2e-signed-windows-git-sync","RUNNER_TEMP":str(root.parent)})
+                def cli(action,phase):
+                    out=io.StringIO()
+                    with patch.object(m,"os",fake_os),patch.object(m,"sys",types.SimpleNamespace(argv=["oracle",action,str(root),phase,str(before)])),contextlib.redirect_stdout(out):
+                        m.run_main()
+                    return json.loads(out.getvalue())
+                incoming=cli("seed","incoming")
+                before.write_text(json.dumps(incoming),encoding=encoding)
+                m.git(repo,"fetch","origin")
+                fetched=cli("check","fetched")
+                self.assertEqual(fetched,m.snapshot(root))
+                before.write_bytes(b"not valid JSON")
+                with self.assertRaises(json.JSONDecodeError):cli("seed","outgoing")
+                self.assertEqual(m.snapshot(root),fetched)
     def test_receipt_exact_proof_and_negatives(self):
         states=self.phases()
         registered="D:\\runner\\ge-signed-win-ui-"+("a"*32)+"\\FixtureRepo"
