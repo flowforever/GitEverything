@@ -18,7 +18,7 @@ class Tests(unittest.TestCase):
         self.old_source={"sha":s.OLD_SOURCE,"tree":s.OLD_TREE,"parents":[s.BASE,s.OLD_HEAD]}
         self.old_head={"sha":s.OLD_HEAD,"tree":s.OLD_TREE,"parents":[s.OLD_PARENT]}
         self.current={"sha":self.merge,"tree":self.tree,"parents":[s.BASE,self.new]}
-        self.current_head={"sha":self.new,"tree":self.tree,"parents":[s.OLD_HEAD]}
+        self.current_head={"sha":self.new,"tree":self.tree,"parents":[s.FAILED_SUCCESSOR]}
     def verify(self):
         s.exact_checkout(self.event,self.env,self.old_source,self.old_head,self.current,self.current_head)
     def test_exact(self):
@@ -49,6 +49,37 @@ class Tests(unittest.TestCase):
             with self.assertRaises(ValueError):s.exact_both_deltas(old,bad,old,bad,pins)
         with self.assertRaises(ValueError):s.exact_both_deltas(old,new,old,old,pins)
         with self.assertRaises(ValueError):s.exact_both_deltas(old,new,old,new,{})
+    def test_missing_old_synthetic_exact_fetch_and_mismatch(self):
+        import subprocess
+        from unittest.mock import patch
+        calls=[]
+        def fake_git(*args):
+            calls.append(args)
+            if args[:2]==("cat-file","-e"):raise subprocess.CalledProcessError(128,args)
+            return b""
+        exact={"sha":s.OLD_SOURCE,"tree":s.OLD_TREE,"parents":[s.BASE,s.OLD_HEAD]}
+        with patch.object(s,"git",side_effect=fake_git),patch.object(s,"commit",return_value=exact):
+            s.ensure_old_synthetic()
+        self.assertEqual(calls,[("cat-file","-e",s.OLD_SOURCE+"^{commit}"),
+            ("fetch","--no-tags","--filter=blob:none","--depth=1","https://github.com/"+s.REPO+".git",s.OLD_SOURCE)])
+        with patch.object(s,"git",side_effect=fake_git),patch.object(s,"commit",return_value={**exact,"tree":"a"*40}):
+            with self.assertRaises(ValueError):s.ensure_old_synthetic()
+        with patch.object(s,"git",side_effect=subprocess.CalledProcessError(128,("git",))):
+            with self.assertRaises(subprocess.CalledProcessError):s.ensure_old_synthetic()
+    def test_exact_workflow_no_redundant_fallback(self):
+        root=p.parent.parent
+        reg=(root/s.WORKFLOW).read_text();preview=(root/s.PREVIEW_WORKFLOW).read_text()
+        for kind in ("packaged","native"):
+            for slot in ("linux","windows","macos"):
+                token=f"needs.successor_retention.outputs.{kind}_{slot} != 'true'"
+                exact=f"(needs.successor_retention.result == 'skipped' || (needs.successor_retention.result == 'success' && {token}))"
+                self.assertEqual(reg.count(exact),1)
+        self.assertIn("Require all six authenticated old slot outputs",reg)
+        self.assertIn('test "$NATIVE_MACOS" = true',reg)
+        self.assertIn("github.event.pull_request.number == 378",preview)
+        self.assertIn("needs.proof_scope.result == 'success' && needs.proof_scope.outputs.exact_preview_mac_only == 'true'",preview)
+        block=preview.split("      - name: Authenticate exact #378 prior unsigned Linux and Windows previews",1)[1].split("  bundle:",1)[0]
+        self.assertNotIn("continue-on-error: true",block)
     def test_exact_checkout_log_command_and_result(self):
         head=s.OLD_SOURCE;stamp="2026-12-29T11:02:22.1234567Z "
         for command in ('/usr/bin/git','/usr/local/bin/git','"C:\\Program Files\\Git\\bin\\git.exe"'):

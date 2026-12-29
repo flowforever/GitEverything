@@ -35,7 +35,19 @@ class Guard(unittest.TestCase):
         self.assertFalse(triggers(one))
         for p in ('src/App.tsx','src-tauri/src/lib.rs','test/e2e/catalog/cases.json','scripts/e2e-native-linux.sh','test/apple-repo-browser/core.mjs','package.json','pnpm-lock.yaml',s.REGRESSION):
             self.assertTrue(triggers(one|{p}),p)
-        self.assertEqual(y.count("needs: [proof_scope]"),3)
+        # The reviewed #378 successor adds only its separate exact retention
+        # dependency. Original historical proof_scope remains mandatory.
+        original=subprocess.check_output(['git','-C',str(s.ROOT),'show','20c054cec1e8104ff07066819bd16c46a04b01de:'+s.REGRESSION],text=True)
+        self.assertEqual(original.count("needs: [proof_scope]"),3)
+        self.assertEqual(y.count("needs: [proof_scope, successor_retention]"),3)
+        import re
+        for slot in ("linux","windows","macos"):
+            block=re.search(r'^  native-'+slot+r':\n(.*?)(?=^  [a-zA-Z0-9_-]+:|\Z)',y,flags=re.M|re.S).group(1)
+            self.assertIn("needs: [proof_scope, successor_retention]",block)
+            self.assertIn("needs.proof_scope.result != 'success'",block)
+            self.assertIn("needs.proof_scope.outputs.skip_native_build != 'true'",block)
+            self.assertIn("needs.successor_retention.result == 'skipped'",block)
+        self.assertEqual(y.count("needs: [successor_retention]"),3)
         self.assertEqual(y.count("needs.proof_scope.result != 'success'"),3)
         for job in ('contract','renderer','packaged-linux','packaged-windows','packaged-macos'):
             import re

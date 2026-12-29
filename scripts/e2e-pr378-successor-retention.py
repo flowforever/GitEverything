@@ -21,6 +21,8 @@ OLD_PARENT="19404bb3400069f3f89c957f697cabe0c9fc9a33"
 OLD_PARENT_TREE="51f5b4e27d4422849e26972bd24cc0c77e00ca4a"
 OLD_SOURCE="cd3ae93a26c510472045267756ae965e0c006905"
 OLD_TREE="57cdf5e556e3454ceb5c2c9d6fd8f4a3b752f0d3"
+FAILED_SUCCESSOR="77ea3e262ccec0384352b8b284aacdf7c6a230b0"
+FAILED_SUCCESSOR_TREE="ec5f347a7cfe7367460098d32f798f609532c449"
 def require(ok,reason):
     if not ok:raise ValueError(reason)
 def exact_checkout(event, env, old_source, old_head, current, current_head):
@@ -47,7 +49,7 @@ def exact_checkout(event, env, old_source, old_head, current, current_head):
             "wrong immutable prior source")
     require(OID.fullmatch(current_head["sha"]) and OID.fullmatch(current_head["tree"]) and
             OID.fullmatch(current["sha"]) and p["head"]["sha"]==current_head["sha"] and
-            current_head["sha"]!=OLD_HEAD and current_head["parents"]==[OLD_HEAD] and
+            current_head["sha"]!=OLD_HEAD and current_head["parents"]==[FAILED_SUCCESSOR] and
             current["parents"]==[BASE,current_head["sha"]] and current["tree"]==current_head["tree"] and
             current["sha"]==env.get("GITHUB_SHA"),"wrong exact one-child checkout")
 
@@ -160,19 +162,32 @@ CORRECTIONS={
  "test/e2e/changes/agent-history-damaged-load.json":("8f96176c47ff8a795b80fb7502ff699268fa3366","6f04f7ce9271f75dd33a65443ac0efe52360af56"),
  "scripts/e2e-native-branch.mjs":("7c5428c96a6c04d6137f9a95e5d5a30206c04abe","37024dc17e00499c8179857bd5bb81ec3f23ec1e"),
  "scripts/e2e-native-branch-discard-diagnostic.mjs":(None,"90f849acad5a3d8658a2705ed5f125d67586cb3a"),
- "scripts/e2e-native-branch-discard-diagnostic.test.mjs":(None,"1bb36949ed5ff2bbf72c3f1b0fe267f9f013ff42")}
-WORKFLOW_NORMALIZED_SHA="c06c749e3f6795190c1285bcfb614f792f312f1bc993362f9376ca3558b86271"
-PREVIEW_NORMALIZED_SHA="0c82ed493db3b1e47993f6e615509cad0d800bb129df3d18e4c562e82ddbb6a7"
-TEST_SHA="342ff8c79a8cc0051d58cf2166c5dcd1820622a95d479535e68da03e1e5161cc"
+ "scripts/e2e-native-branch-discard-diagnostic.test.mjs":(None,"1bb36949ed5ff2bbf72c3f1b0fe267f9f013ff42"),
+ "scripts/e2e-historical-proof-scope.test.py":("3b13b81571dd9d76e64660145a190ff6ce932d82","93096d1774d10c766231c0cfda06e6a1ccc450d4")}
+WORKFLOW_NORMALIZED_SHA="0ac203159848342b0ec0999005c5f484842ec820896eb7ed6bf6ed76cabd8189"
+PREVIEW_NORMALIZED_SHA="45f300eba8e416fa4a8ecb339512aedbdec82b6bdce191e7848226db0c990f76"
+TEST_SHA="d41ddcc8b8f4f843547f3065b4635871448dd4aa64922036a84254c60a381368"
 PREFIX_SHA="7cdf570bc46cf57be440ecbca758cd0778d1a8cb5ddcf8f04cd475063533f5eb"
 def git(*a):
     env={k:v for k,v in os.environ.items() if not k.startswith("GIT_")}
     return subprocess.check_output(["git","-c","core.fsmonitor=false","-C",str(ROOT),*a],env=env,timeout=60)
 def commit(ref):
     require(OID.fullmatch(ref) is not None,"wrong source ref")
-    x=git("show","-s","--format=%H%n%T%n%P",ref).decode().strip().splitlines()
-    require(len(x)==3,"wrong exact commit")
-    return {"sha":x[0],"tree":x[1],"parents":x[2].split()}
+    # Raw commit headers retain ordered parents even on shallow checkout.
+    raw=git("cat-file","-p",ref).split(b"\n\n",1)[0].splitlines()
+    trees=[x[5:].decode("ascii") for x in raw if x.startswith(b"tree ")]
+    parents=[x[7:].decode("ascii") for x in raw if x.startswith(b"parent ")]
+    require(git("cat-file","-t",ref).strip()==b"commit" and len(trees)==1 and
+            OID.fullmatch(trees[0]) and all(OID.fullmatch(x) for x in parents),"wrong exact commit headers")
+    return {"sha":ref,"tree":trees[0],"parents":parents}
+def ensure_old_synthetic():
+    # Pull refs/378/merge can move. The original exact tested Git object
+    # is recoverable by its immutable SHA from the canonical public repo.
+    try:git("cat-file","-e",OLD_SOURCE+"^{commit}")
+    except subprocess.CalledProcessError:
+        git("fetch","--no-tags","--filter=blob:none","--depth=1","https://github.com/"+REPO+".git",OLD_SOURCE)
+    require(commit(OLD_SOURCE)=={"sha":OLD_SOURCE,"tree":OLD_TREE,"parents":[BASE,OLD_HEAD]},
+            "wrong original tested synthetic merge object")
 def tree(ref):
     result={}
     for row in git("ls-tree","-rz",ref).split(b"\0")[:-1]:
@@ -184,7 +199,9 @@ def tree(ref):
 def blob(ref,path):return git("show",ref+":"+path)
 def sha_path(path):return sha(path.read_bytes())
 def check_source(event,env):
+    ensure_old_synthetic()
     old=commit(OLD_HEAD);old_tested=commit(OLD_SOURCE)
+    require(commit(FAILED_SUCCESSOR)=={"sha":FAILED_SUCCESSOR,"tree":FAILED_SUCCESSOR_TREE,"parents":[OLD_HEAD]},"wrong exact failed source-only successor")
     require(commit(OLD_PARENT)=={"sha":OLD_PARENT,"tree":OLD_PARENT_TREE,"parents":[BASE]},"wrong original two-commit product parent")
     head=event["pull_request"]["head"]["sha"];current=env["GITHUB_SHA"]
     exact_checkout(event,env,old_tested,old,commit(current),commit(head))
@@ -202,6 +219,11 @@ def check_source(event,env):
         require(w.count(sc.encode())==1 and sha(w.replace(sc.encode(),b"__GUARD_SHA__"))==expected,"wrong exact normalized workflow gate")
     require(sha_path(ROOT/TEST)==TEST_SHA,"wrong exact guard test pin")
     exact_both_deltas(before,after,tree(OLD_SOURCE),tree(current),pins)
+    prior=tree(FAILED_SUCCESSOR)
+    require({n for n in prior.keys()|after.keys() if prior.get(n)!=after.get(n)}==
+            {SCRIPT,TEST,WORKFLOW,PREVIEW_WORKFLOW,"scripts/e2e-historical-proof-scope.test.py"},
+            "wrong exact five-path preflight correction")
+
     path="src-tauri/src/sessions.rs";a=blob(OLD_HEAD,path);b=blob(head,path);marker=b"#[cfg(test)]\nmod tests {"
     require(a.count(marker)==b.count(marker)==1 and a.split(marker)[0]==b.split(marker)[0] and
             sha(a.split(marker)[0])==PREFIX_SHA and
@@ -472,13 +494,16 @@ def main():
         with open(env["GITHUB_OUTPUT"],"a",encoding="utf-8") as f:f.write("exact_preview_mac_only=true\n")
         return
     jobs,artifacts=old_context(api.metadata_get)
+    receipts=[]
     for kind,rows in (("packaged",ROWS),("native",{"linux":None,**NATIVE})):
+        require(set(rows)=={"linux","windows","macos"},"incomplete exact six-slot reuse roster")
         for slot in rows:
-            try:receipt=verify_slot(kind,slot,jobs,artifacts,api.metadata_get,api.read_upload_job_log)
-            except (ValueError,KeyError,OSError,TypeError,zipfile.BadZipFile,subprocess.SubprocessError):
-                # Unknown/invalid old slot has no skip output. Preserve normal current lane.
-                print(f"Old {kind}-{slot} proof unavailable: normal current lane required")
-                continue
-            print(json.dumps(receipt,sort_keys=True))
-            with open(env["GITHUB_OUTPUT"],"a",encoding="utf-8") as f:f.write(f"{kind}_{slot}=true\n")
+            receipt=verify_slot(kind,slot,jobs,artifacts,api.metadata_get,api.read_upload_job_log)
+            receipts.append((f"{kind}_{slot}",receipt))
+    # Exact reviewed PR378 successor may not fall back to duplicate packages
+    # or native builds. Any proof failure above leaves a red gate, no outputs.
+    require(len(receipts)==6,"incomplete exact retained six-slot proof")
+    for name,receipt in receipts:print(json.dumps(receipt,sort_keys=True))
+    with open(env["GITHUB_OUTPUT"],"a",encoding="utf-8") as f:
+        for name,_ in receipts:f.write(f"{name}=true\n")
 if __name__=="__main__":main()
