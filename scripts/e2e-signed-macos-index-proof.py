@@ -109,6 +109,18 @@ def validate_census(row,runtime,frame,repo):
         targets.add(slots[-1])
     return row
 
+def validate_stage_census(row):
+    matches=[c for c in row["candidates"] if c["path"][-1]["labels"].get("AXTitle")=="Stage all"]
+    need(len(matches)==1,"missing unique actual Stage all native witness")
+    c=matches[0];path=c["path"];leaf=path[-1]
+    need(c["enabled"] is c["pressAvailable"] is True and c["actionStatus"]==0 and leaf["role"]=="AXButton" and leaf["contained"] is True,"wrong actual Stage native button")
+    def exact(n,sub,labels):return n["role"]=="AXGroup" and n["subrole"]==sub and n["labels"]==labels and n["contained"] is True
+    roles=[("AXTabPanel",{"AXTitle":"FixtureRepo","AXDescription":"FixtureRepo"}),("AXLandmarkComplementary",{}),("",{"AXTitle":"Changed files","AXDescription":"Changed files"})]
+    hits=[[i for i,n in enumerate(path[:-1]) if exact(n,sub,labels)] for sub,labels in roles]
+    need(all(len(x)==1 for x in hits) and hits[0][0]<hits[1][0]<hits[2][0],"wrong #304 exact Stage ancestor chain")
+    boxes=[path[x[0]]["bounds"] for x in hits]+[leaf["bounds"]]
+    need(all(mac.contained(a,b) for a,b in zip(boxes,boxes[1:])),"Stage outside exact ancestor geometry")
+    return leaf
 def verify_receipts(out):
     out=P(out).resolve(strict=True)
     def read(n):return restartproof.read(out/n)
@@ -171,6 +183,9 @@ def verify_receipts(out):
     scope_shot=read("index-scope-screenshot.json")
     need(scope_shot["pid"]==runtime["pid"] and scope_shot["window"]==runtime["window"] and scope_shot["kernelIdentity"]==k and scope_shot["path"]=="index-scope.png","wrong exact All files screenshot")
     shot(scope_shot["path"],scope_shot["sha256"])
+    native=read("index-native-census.json");validate_census(native,runtime,frame,repo);stage_leaf=validate_stage_census(native)
+    need(read("index-census-git.json")==before,"read-only census mutated Git")
+    cs=read("index-census-screenshot.json");need(cs["pid"]==runtime["pid"] and cs["window"]==runtime["window"] and cs["kernelIdentity"]==k and cs["path"]=="index-census.png","wrong census screenshot");shot(cs["path"],cs["sha256"])
     phases=[("staged","index-stage","Stage all"),("unstaged","index-unstage","Unstage all"),("restaged","index-stage","Stage all")]
     disclose=(out/"index-disclose-locator.json").is_file()
     need(disclose==(out/"index-disclose-action.json").is_file(),"half disclosure evidence")
@@ -183,7 +198,12 @@ def verify_receipts(out):
         need(loc["locatorOnly"] is True and act["once"] is True and act["globalInputPosted"] is False and act["control"]==c,"wrong actual single native control")
         stage=operation in ("index-stage","index-unstage")
         need(c["pid"]==runtime["pid"] and c["window"]==runtime["window"] and c["operation"]==operation and c["label"]==label and c["role"]==("AXTextField" if operation=="index-title" else "AXButton"),"wrong exact fixed control name/role")
-        need(c["ancestorLabel"]==("Changed files" if stage else "Commit form") and c["ancestorRole"] in (("AXList","AXListBox") if stage else ("AXGroup","AXLandmarkRegion")) and c["enabled"] is True and c["unique"] is True and c["exactSelectedRepo"] is True and c["windowBounds"]==frame and mac.contained(frame,c["ancestorBounds"]) and mac.contained(c["ancestorBounds"],c["bounds"]),"wrong exact owned control or geometry")
+        need(c["ancestorLabel"]==("Changed files" if stage else "Commit form") and c["ancestorRole"]=="AXGroup" and c["enabled"] is True and c["unique"] is True and c["exactSelectedRepo"] is True and c["windowBounds"]==frame and mac.contained(frame,c["ancestorBounds"]) and mac.contained(c["ancestorBounds"],c["bounds"]),"wrong exact owned control or geometry")
+        if stage:
+            panel=c["ownerPanel"];landmark=c["ownerLandmark"]
+            need(c["ancestorSubrole"]=="" and set(panel)=={"role","subrole","title","description","bounds"} and panel["role"]=="AXGroup" and panel["subrole"]=="AXTabPanel" and panel["title"]==panel["description"]=="FixtureRepo" and set(landmark)=={"role","subrole","bounds"} and landmark["role"]=="AXGroup" and landmark["subrole"]=="AXLandmarkComplementary" and mac.contained(frame,panel["bounds"]) and mac.contained(panel["bounds"],landmark["bounds"]) and mac.contained(landmark["bounds"],c["ancestorBounds"]),"wrong exact changed-files owner")
+            if phase=="staged":need(c["bounds"]==stage_leaf["bounds"],"first Stage control differs from exact same-run census")
+        else:need(c["ancestorSubrole"]=="AXLandmarkRegion","wrong exact Commit form landmark")
         tab=c["repoTab"]
         need(set(tab)=={"id","role","bounds","selected","enabled","pid","window","kernelIdentity"} and tab["id"]==restartproof.ids(repo,"macos")["tab"] and tab["role"] in ("AXRadioButton","AXTab","AXTabButton") and tab["selected"] is True and tab["enabled"] is True and tab["pid"]==runtime["pid"] and tab["window"]==runtime["window"] and tab["kernelIdentity"]==k and mac.contained(frame,tab["bounds"]),"wrong exact per-action owned selected tab")
         if operation=="index-title":need(act["nativeValue"]==MESSAGE,"wrong native title")

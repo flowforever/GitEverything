@@ -26,8 +26,15 @@ func canonical(_ path: String) -> String {
     URL(fileURLWithPath: path).resolvingSymlinksInPath().standardizedFileURL.path
 }
 let env = ProcessInfo.processInfo.environment
+let matrixFlags=["core-git-index-commit":"GE_MAC_INDEX_ONLY","core-git-local-sync":"GE_MAC_SYNC_ONLY","core-worktree-repo":"GE_MAC_WORKTREE_ONLY","core-mr-review-diff":"GE_MAC_MR_ONLY","core-agent-session":"GE_MAC_AGENT_ONLY"]
+guard let matrixLane=env["GE_MAC_MATRIX_SCENARIO"],let matrixFlag=matrixFlags[matrixLane] else{need(false,"exact grouped Mac scenario missing");exit(1)}
+need(env["GITHUB_REF"]=="refs/heads/test/e2e-signed-macos-core-matrix" &&
+     matrixFlags.values.allSatisfy{env[$0]==($0==matrixFlag ? "1":nil)} &&
+     (matrixLane=="core-git-index-commit" ? env["GE_MAC_INDEX_ACTION_ONLY"]=="1":env["GE_MAC_INDEX_ACTION_ONLY"]==nil) &&
+     env["GE_MAC_INDEX_CENSUS_ONLY"]==nil,"wrong exact grouped Mac helper lane/flag")
+
 need(env["GITHUB_ACTIONS"] == "true" && env["RUNNER_ENVIRONMENT"] == "github-hosted" &&
-     env["RUNNER_OS"] == "macOS" && ["macos-portable-delivery","core-open-restart","core-open-restart-diagnostic"].contains(env["GE_SIGNED_NATIVE_UI"] ?? ""),
+     env["RUNNER_OS"] == "macOS" && env["GE_SIGNED_NATIVE_UI"] == "core-open-restart",
      "controlled signed delivery consumer only")
 guard let temp = env["RUNNER_TEMP"], let root = env["GE_MAC_DELIVERY_ROOT"],
       let pidText = env["GE_MAC_DELIVERY_PID"], let pid = Int32(pidText), pid > 1 else {
@@ -283,6 +290,16 @@ func actualReady(_ rect: CGRect) -> [String: Any] {
 let args = CommandLine.arguments
 need(args.count == 2 || args.count == 3, "wrong operation arity")
 let operation = args[1]
+let matrixCommon:Set<String> = ["restart-process","window","ready","quit","retired","restart-repositories","restart-grid","restart-selected"]
+let matrixOperations:[String:Set<String>] = [
+    "core-git-index-commit":["index-census","index-scope","index-stage","index-unstage","index-disclose","index-title","index-commit"],
+    "core-git-local-sync":["sync-fetch","sync-pull","sync-tools","sync-push","sync-offer","sync-cancel"],
+    "core-worktree-repo":["wt-manage","wt-all","wt-open-alpha","wt-open-beta","wt-selected-alpha","wt-selected-beta"],
+    "core-mr-review-diff":["mr-repo-pulls","mr-open-row","mr-changes","mr-file","mr-review","mr-selected","mr-read-diff","mr-read-review"],
+    "core-agent-session":["agent-tools","agent-menu","agent-delegate","agent-first","agent-next","agent-send","agent-stop","agent-first-result","agent-next-result"]
+]
+need(matrixCommon.contains(operation) || matrixOperations[matrixLane]?.contains(operation)==true,"operation outside exact grouped native scenario")
+
 if operation == "restart-process" && args.count == 2 {
     #if GE_KERNEL_IDENTITY
     need(env["GE_SIGNED_NATIVE_UI"]=="core-open-restart","core process identity only")
@@ -827,7 +844,7 @@ if env["GE_SIGNED_NATIVE_UI"] == "core-open-restart" {
         }
         let (target,box,role,staticWitness)=locate()
         coreCheck()
-        let indexNavigation=env["GE_MAC_INDEX_ONLY"]=="1" && operation=="restart-repositories"
+        let indexNavigation=(env["GE_MAC_INDEX_ONLY"]=="1" || env["GE_MAC_SYNC_ONLY"]=="1" || env["GE_MAC_WORKTREE_ONLY"]=="1" || env["GE_MAC_MR_ONLY"]=="1" || env["GE_MAC_AGENT_ONLY"]=="1") && operation=="restart-repositories"
         let repositoryNavigation:[String:Any]=["id":"work-tab-repositories","label":"Repositories","role":"AXRadioButton","group":"Work documents","enabled":true,"bounds":[box.minX,box.minY,box.maxX,box.maxY]]
         if env["GE_MAC_RESTART_LOCATE_ONLY"]=="1" {
             need(ensureForeground()==rect,"foreground changed around read-only locator")
@@ -897,17 +914,327 @@ if env["GE_SIGNED_NATIVE_UI"] == "core-open-restart" {
     }
     // Dedicated signed Git index/commit fixture only. No general action API.
     // Labels and ancestry are pinned to frozen ChangesPanel/CommitBox.
+    if operation.hasPrefix("sync-") {
+        need(env["GE_MAC_SYNC_ONLY"]=="1" && env["GITHUB_REF"]=="refs/heads/test/e2e-signed-macos-core-matrix" && env["GE_MAC_INDEX_ACTION_ONLY"]==nil,"dedicated signed local sync only")
+        let rect=ensureForeground(),ax=AXUIElementCreateApplication(pid)
+        let pull="Pull — 1 commit to pull from origin/main",dialog="Stash your changes and pull?"
+        let rules:[String:(String,String,String)]=[
+            "sync-fetch":("Fetch","AXButton","Sync actions"),"sync-pull":(pull,"AXButton","Sync actions"),
+            "sync-tools":("Repository tools","AXButton","FixtureRepo"),"sync-push":("Push","AXMenuItem","Repository tools"),
+            "sync-offer":("Stash and reapply","AXButton",dialog),"sync-cancel":("Cancel","AXButton",dialog)]
+        guard let (label,role,ancestorLabel)=rules[operation] else{need(false,"unknown exact sync control");exit(1)}
+        func names(_ item:AXUIElement)->[String]{[kAXTitleAttribute,kAXDescriptionAttribute].compactMap{attr(item,$0 as String) as? String}}
+        func sub(_ item:AXUIElement)->String{attr(item,kAXSubroleAttribute as String) as? String ?? ""}
+        func boundsRow(_ box:CGRect)->[Double]{[Double(box.minX),Double(box.minY),Double(box.maxX),Double(box.maxY)]}
+        let popup=operation=="sync-push" || operation=="sync-offer" || operation=="sync-cancel"
+        func locate()->(AXUIElement,[String:Any]){
+            coreCheck();let scan=walkOwnedAX(ax,rect),rows=scan.rows
+            let tabs=rows.filter{claimsId($0.item,tabId)}
+            var selected:[String:Any]?=nil
+            if !popup {
+                need(tabs.count==1 && matchesId(tabs[0].item,tabId) && ["AXRadioButton","AXTab","AXTabButton"].contains(nodeRole(tabs[0].item)) && positive(tabs[0].item) && actualSelected(tabs[0].item),"sync exact selected checkout unavailable")
+                guard let box=bounds(tabs[0].item),rect.contains(box) else{need(false,"sync checkout geometry");exit(1)}
+                selected=["id":tabId,"role":nodeRole(tabs[0].item),"bounds":boundsRow(box),"selected":true,"pid":pid,"window":expected,"kernelIdentity":coreIdentity]
+            }
+            func owner(_ item:AXUIElement)->Bool{
+                if !names(item).contains(ancestorLabel){return false}
+                if operation=="sync-tools"{return nodeRole(item)=="AXGroup" && sub(item)=="AXTabPanel"}
+                if operation=="sync-push"{return nodeRole(item)=="AXMenu"}
+                if popup{return nodeRole(item)=="AXGroup" && sub(item)=="AXDialog"}
+                return nodeRole(item)=="AXGroup"
+            }
+            let owners=rows.filter{owner($0.item)},matches=rows.filter{nodeRole($0.item)==role && names($0.item).contains(label)}
+            need(owners.count==1 && matches.count==1,"sync exact owner/candidate count "+String(owners.count)+"/"+String(matches.count))
+            let item=matches[0],outer=owners[0].item
+            guard let box=bounds(item.item),let outerBox=bounds(outer) else{need(false,"sync control geometry missing");exit(1)}
+            need(positive(item.item) && rect.contains(outerBox) && outerBox.contains(box) && item.ancestors.filter{CFEqual($0,outer)}.count==1,"sync exact owner geometry/ancestry missing")
+            var a:CFArray?;let status=AXUIElementCopyActionNames(item.item,&a)
+            need(status == .success && (a as? [String])?.contains(kAXPressAction as String)==true,"sync native AXPress missing")
+            if operation=="sync-tools"{need(attr(item.item,kAXExpandedAttribute as String) as? Bool==false,"sync tools not conclusively collapsed")}
+            if operation=="sync-push" {
+                let groups=item.ancestors.filter{nodeRole($0)=="AXGroup" && names($0).contains("Sync")}
+                need(groups.count==1,"exact Sync group missing")
+                let help=attr(item.item,kAXHelpAttribute as String) as? String ?? ""
+                need(help.isEmpty || help=="Push — 1 commit to push to origin/main","foreign Push description")
+            }
+            var witness:[String:Any]=["pid":pid,"window":expected,"operation":operation,"label":label,"role":role,"ancestorLabel":ancestorLabel,"ancestorRole":nodeRole(outer),"ancestorSubrole":sub(outer),"bounds":boundsRow(box),"ancestorBounds":boundsRow(outerBox),"windowBounds":boundsRow(rect),"enabled":true,"unique":true,"pressAvailable":true,"actionStatus":Int(status.rawValue),"popup":popup]
+            if let sel=selected{witness["repoTab"]=sel}
+            coreCheck();return (item.item,witness)
+        }
+        let (target,witness)=locate()
+        if env["GE_MAC_RESTART_LOCATE_ONLY"]=="1"{coreEmit(["pid":pid,"window":expected,"operation":operation,"locatorOnly":true,"control":witness]);exit(0)}
+        need(operation != "sync-offer","dirty stash offer is read-only, never approve")
+        guard let raw=env["GE_MAC_RESTART_EXPECTED_CONTROL"],let data=raw.data(using:.utf8),let prior=(try? JSONSerialization.jsonObject(with:data)) as? [String:Any] else{need(false,"sync prior exact control missing");exit(1)}
+        need(NSDictionary(dictionary:prior).isEqual(NSDictionary(dictionary:witness)),"sync control changed since locate")
+        let (again,current)=locate()
+        need(CFEqual(target,again) && NSDictionary(dictionary:current).isEqual(NSDictionary(dictionary:witness)) && ensureForeground()==rect,"sync control identity changed before press")
+        coreCheck();need(AXUIElementPerformAction(target,kAXPressAction as CFString) == .success,"sync exact one-shot native action refused")
+        need(ensureForeground()==rect,"sync foreground changed after action")
+        coreEmit(["pid":pid,"window":expected,"operation":operation,"control":witness,"once":true,"globalInputPosted":false]);exit(0)
+    }
+    if operation.hasPrefix("wt-") {
+        need(env["GE_MAC_WORKTREE_ONLY"]=="1" && env["GITHUB_REF"]=="refs/heads/test/e2e-signed-macos-core-matrix" && env["GE_MAC_INDEX_ACTION_ONLY"]==nil,"exact dedicated signed Mac Worktree lane only")
+        let rect=ensureForeground(),ax=AXUIElementCreateApplication(pid)
+        func names(_ item:AXUIElement)->Set<String>{Set([kAXTitleAttribute,kAXDescriptionAttribute,kAXValueAttribute].compactMap{attr(item,$0 as String) as? String})}
+        func sub(_ item:AXUIElement)->String{attr(item,kAXSubroleAttribute as String) as? String ?? ""}
+        func box(_ r:CGRect)->[Double]{[Double(r.minX),Double(r.minY),Double(r.maxX),Double(r.maxY)]}
+        func fixtureID(_ name:String)->String {
+            need(["FixtureLinkedAlpha","FixtureLinkedBeta"].contains(name),"foreign linked fixture")
+            guard let raw=try? JSONSerialization.data(withJSONObject:["repository",root+"/"+name],options:[.withoutEscapingSlashes]),let identity=String(data:raw,encoding:.utf8) else{need(false,"fixture tab identity");exit(1)}
+            return "work-tab-"+encoded(identity)
+        }
+        let isAlpha=operation=="wt-open-alpha" || operation=="wt-selected-alpha"
+        let targetName=isAlpha ? "FixtureLinkedAlpha":"FixtureLinkedBeta"
+        let otherName=isAlpha ? "FixtureLinkedBeta":"FixtureLinkedAlpha"
+        if operation=="wt-selected-alpha" || operation=="wt-selected-beta" {
+            let rows=walkOwnedAX(ax,rect).rows
+            let target=fixtureID(targetName),other=fixtureID(otherName)
+            let matches=rows.filter{claimsId($0.item,target)},others=rows.filter{claimsId($0.item,other)}
+            need(matches.count==1 && matchesId(matches[0].item,target) && ["AXRadioButton","AXTab","AXTabButton"].contains(nodeRole(matches[0].item)) && actualSelected(matches[0].item) && positive(matches[0].item),"wrong exact linked selected tab")
+            guard let b=bounds(matches[0].item),rect.contains(b) else{need(false,"linked selected geometry");exit(1)}
+            need(isAlpha ? others.isEmpty : others.count==1,"wrong other linked tab cardinality")
+            if !isAlpha {need(matchesId(others[0].item,other) && ["AXRadioButton","AXTab","AXTabButton"].contains(nodeRole(others[0].item)) && attr(others[0].item,kAXSelectedAttribute as String) as? Bool==false,"other same-branch linked tab not conclusively unselected")}
+            coreEmit(["pid":pid,"window":expected,"operation":operation,"target":targetName,"id":target,"role":nodeRole(matches[0].item),"bounds":box(b),"selected":true,"otherId":other,"otherCount":others.count,"otherSelected":false,"globalInputPosted":false]);exit(0)
+        }
+        func locate()->(AXUIElement,[String:Any]){
+            coreCheck();let rows=walkOwnedAX(ax,rect).rows
+            if operation=="wt-manage" || operation=="wt-all" {
+                let label=operation=="wt-manage" ? "Manage all worktrees":"Worktrees"
+                let id=operation=="wt-manage" ? "":"work-tab-all-worktrees"
+                let found=rows.filter{ row in
+                    names(row.item).contains(label) && (operation=="wt-manage" ? nodeRole(row.item)=="AXButton" : ["AXRadioButton","AXTab","AXTabButton"].contains(nodeRole(row.item)) && matchesId(row.item,id))
+                }
+                need(found.count==1 && positive(found[0].item),"exact Worktree navigation unavailable")
+                guard let b=bounds(found[0].item),rect.contains(b) else{need(false,"Worktree navigation geometry");exit(1)}
+                var actions:CFArray?;need(AXUIElementCopyActionNames(found[0].item,&actions) == .success && (actions as? [String])?.contains(kAXPressAction as String)==true,"Worktree navigation AXPress absent")
+                return (found[0].item,["operation":operation,"label":label,"id":id,"role":nodeRole(found[0].item),"bounds":box(b),"windowBounds":box(rect),"unique":true,"pressAvailable":true])
+            }
+            need(operation=="wt-open-alpha" || operation=="wt-open-beta","unknown exact Worktree action")
+            // Frozen source: section All worktrees contains ul > li WorktreeEntry.
+            // Require unique AXList and actual exact source-derived row ownership,
+            // not a global text search or coordinate fallback.
+            let sections=rows.filter{nodeRole($0.item)=="AXGroup" && sub($0.item)=="AXLandmarkRegion" && names($0.item).contains("All worktrees")}
+            need(sections.count==1,"exact All worktrees landmark unavailable")
+            let lists=rows.filter{nodeRole($0.item)=="AXList" && $0.ancestors.filter{CFEqual($0,sections[0].item)}.count==1}
+            need(lists.count==1,"exact All worktrees list unavailable")
+            let list=lists[0].item
+            let buttons=rows.filter{nodeRole($0.item)=="AXButton" && names($0.item).contains("Open worktree") && $0.ancestors.filter{CFEqual($0,list)}.count==1}
+            need(buttons.count==2,"exact two linked worktree buttons unavailable")
+            var witnessed=[[String:Any]](),target:AXUIElement?=nil
+            for button in buttons {
+                guard let bi=button.ancestors.firstIndex(where:{CFEqual($0,list)}),bi+1<button.ancestors.count else{need(false,"exact native list child absent");exit(1)}
+                let row=button.ancestors[bi+1]
+                need(nodeRole(row)=="AXGroup" && sub(row)=="AXListItem","exact source listitem AX projection unavailable")
+                let leaves=rows.filter{nodeRole($0.item)=="AXStaticText" && $0.ancestors.filter{CFEqual($0,row)}.count==1}
+                let roster:[(String,String)]=[("FixtureRepo","FixtureLinkedAlpha"),("FixtureBeta","FixtureLinkedBeta")]
+                let matches=roster.filter{ pair in
+                    let (o,n)=pair
+                    let owner=leaves.filter{names($0.item).contains(o)},branch=leaves.filter{names($0.item).contains("FixtureWorktree")},kind=leaves.filter{names($0.item).contains("Linked")}
+                    let full=leaves.filter{names($0.item).contains(root+"/"+n)},base=leaves.filter{names($0.item).contains(root)},suffix=leaves.filter{names($0.item).contains("/"+n)}
+                    return owner.count==1 && branch.count==1 && kind.count==1 && ((full.count==1 && base.isEmpty && suffix.isEmpty) || (full.isEmpty && base.count==1 && suffix.count==1))
+                }
+                need(matches.count==1,"exact two-repo same-branch ownership missing")
+                let (owner,linked)=matches[0]
+                guard let rb=bounds(row),let cb=bounds(button.item),let lb=bounds(list),rect.contains(lb),lb.contains(rb),rb.contains(cb) else{need(false,"Worktree row/button geometry missing");exit(1)}
+                let actualLeaves=leaves.filter{!names($0.item).intersection([owner,"FixtureWorktree","Linked",root+"/"+linked,root,"/"+linked]).isEmpty}
+                need(actualLeaves.count==4 || actualLeaves.count==5,"exact worktree text leaves not distinct")
+                var leafReceipts=[[String:Any]]()
+                for leaf in actualLeaves {
+                    guard let b=bounds(leaf.item),rb.contains(b) else{need(false,"worktree text leaf geometry missing");exit(1)}
+                    let allowed=names(leaf.item).intersection([owner,"FixtureWorktree","Linked",root+"/"+linked,root,"/"+linked])
+                    need(allowed.count==1,"ambiguous exact leaf label")
+                    leafReceipts.append(["label":allowed.first!,"role":"AXStaticText","bounds":box(b)])
+                }
+                var actions:CFArray?;let press=AXUIElementCopyActionNames(button.item,&actions) == .success && (actions as? [String])?.contains(kAXPressAction as String)==true
+                need(press && positive(button.item),"linked native AXPress unavailable")
+                witnessed.append(["owner":owner,"linked":linked,"branch":"FixtureWorktree","kind":"Linked","rowRole":"AXGroup","rowSubrole":"AXListItem","rowBounds":box(rb),"controlRole":"AXButton","controlBounds":box(cb),"listBounds":box(lb),"leaves":leafReceipts,"pressAvailable":true])
+                if linked==targetName{need(target==nil,"duplicate exact linked target");target=button.item}
+            }
+            need(Set(witnessed.compactMap{$0["linked"] as? String})==Set(["FixtureLinkedAlpha","FixtureLinkedBeta"]),"wrong exact two-row roster")
+            guard let selected=target else{need(false,"target linked checkout absent");exit(1)}
+            return (selected,["operation":operation,"target":targetName,"rows":witnessed,"windowBounds":box(rect)])
+        }
+        let (target,witness)=locate()
+        if env["GE_MAC_RESTART_LOCATE_ONLY"]=="1"{coreEmit(["pid":pid,"window":expected,"operation":operation,"locatorOnly":true,"control":witness]);exit(0)}
+        guard let raw=env["GE_MAC_RESTART_EXPECTED_CONTROL"],let data=raw.data(using:.utf8),let prior=(try? JSONSerialization.jsonObject(with:data)) as? [String:Any] else{need(false,"Worktree prior exact locator missing");exit(1)}
+        need(NSDictionary(dictionary:prior).isEqual(NSDictionary(dictionary:witness)),"Worktree control changed after locator")
+        let (again,now)=locate();need(CFEqual(again,target) && NSDictionary(dictionary:now).isEqual(NSDictionary(dictionary:witness)) && ensureForeground()==rect,"Worktree control changed before press")
+        coreCheck();need(AXUIElementPerformAction(target,kAXPressAction as CFString) == .success,"exact Worktree one-shot native action refused")
+        need(ensureForeground()==rect,"Worktree foreground changed")
+        coreEmit(["pid":pid,"window":expected,"operation":operation,"control":witness,"once":true,"globalInputPosted":false]);exit(0)
+    }
+    if operation.hasPrefix("mr-") {
+        need(env["GE_MAC_MR_ONLY"]=="1" && env["GITHUB_REF"]=="refs/heads/test/e2e-signed-macos-core-matrix" && env["GE_MAC_INDEX_ACTION_ONLY"]==nil,"exact dedicated signed Mac MR only")
+        let rect=ensureForeground(),ax=AXUIElementCreateApplication(pid)
+        guard let head=env["GE_MAC_MR_HEAD"],head.range(of:"^[0-9a-f]{40}$",options:.regularExpression) != nil,
+              let raw=try? JSONSerialization.data(withJSONObject:["127.0.0.1","team/project",4],options:[.withoutEscapingSlashes]),let ident=String(data:raw,encoding:.utf8) else{need(false,"wrong exact synthetic MR identity");exit(1)}
+        let mrId="work-tab-"+encoded(ident),title="Fixture signed MR scope",file="fixture-mr.txt"
+        func names(_ item:AXUIElement)->Set<String>{Set([kAXTitleAttribute,kAXDescriptionAttribute,kAXValueAttribute].compactMap{attr(item,$0 as String) as? String})}
+        func sub(_ item:AXUIElement)->String{attr(item,kAXSubroleAttribute as String) as? String ?? ""}
+        func box(_ r:CGRect)->[Double]{[Double(r.minX),Double(r.minY),Double(r.maxX),Double(r.maxY)]}
+        func selected(_ rows:[OwnedAXNode],_ id:String)->[String:Any]{
+            let tabs=rows.filter{claimsId($0.item,id)}
+            need(tabs.count==1 && matchesId(tabs[0].item,id) && ["AXRadioButton","AXTab","AXTabButton"].contains(nodeRole(tabs[0].item)) && positive(tabs[0].item) && actualSelected(tabs[0].item),"exact selected MR/Repo tab absent")
+            guard let b=bounds(tabs[0].item),rect.contains(b) else{need(false,"exact selected MR/Repo geometry");exit(1)}
+            return ["id":id,"role":nodeRole(tabs[0].item),"bounds":box(b),"selected":true]
+        }
+        if operation=="mr-read-diff" || operation=="mr-read-review" || operation=="mr-selected" {
+            need(env["GE_MAC_RESTART_LOCATE_ONLY"]=="1","MR read-only operation only")
+            let rows=walkOwnedAX(ax,rect).rows,selection=selected(rows,mrId)
+            var witness:[String:Any]=["operation":operation,"pid":pid,"window":expected,"selected":selection,"windowBounds":box(rect),"locatorOnly":true,"noAction":true,"globalInputPosted":false]
+            if operation=="mr-read-diff" {
+                let groups=rows.filter{nodeRole($0.item)=="AXGroup" && names($0.item).contains("Diff of "+file)}
+                need(groups.count==1,"exact source diff group absent")
+                guard let outer=bounds(groups[0].item),rect.contains(outer) else{need(false,"diff group geometry");exit(1)}
+                var tokens=[[String:Any]]()
+                for token in ["FIXTURE_MR_OLD_LINE","FIXTURE_MR_NEW_HEAD_LINE"] {
+                    let nodes=rows.filter{ row in
+                        guard ["AXStaticText","AXTextArea"].contains(nodeRole(row.item)),row.ancestors.filter({CFEqual($0,groups[0].item)}).count==1 else{return false}
+                        return names(row.item).contains(where:{$0.split(separator:"\n").contains(where:{$0.trimmingCharacters(in:.whitespaces)==token})})
+                    }
+                    need(nodes.count==1,"exact read-only diff token unavailable or ambiguous")
+                    var settable=DarwinBoolean(false)
+                    let status=AXUIElementIsAttributeSettable(nodes[0].item,kAXValueAttribute as CFString,&settable)
+                    need((status == .success && !settable.boolValue) || (status == .attributeUnsupported && nodeRole(nodes[0].item)=="AXStaticText"),"diff token not conclusively read-only")
+                    guard let b=bounds(nodes[0].item),outer.contains(b) else{need(false,"diff token outside source group");exit(1)}
+                    tokens.append(["token":token,"role":nodeRole(nodes[0].item),"bounds":box(b),"readOnly":true])
+                }
+                witness["group"]="Diff of "+file;witness["groupBounds"]=box(outer);witness["tokens"]=tokens
+            }
+            if operation=="mr-read-review" {
+                let labels=rows.filter{nodeRole($0.item)=="AXHeading" && names($0.item).contains("Quick Run")}
+                let expectedText="Review 4 · 1 Changed files · HEAD "+String(head.prefix(8))
+                let text=rows.filter{nodeRole($0.item)=="AXStaticText" && names($0.item).contains(String(expectedText))}
+                need(labels.count==1 && text.count==1,"exact native review HEAD/file count absent")
+                guard let b=bounds(text[0].item),rect.contains(b) else{need(false,"review context geometry");exit(1)}
+                witness["reviewContext"]=String(expectedText);witness["bounds"]=box(b)
+            }
+            coreEmit(witness);exit(0)
+        }
+        func locate()->(AXUIElement,[String:Any]){
+            coreCheck();let rows=walkOwnedAX(ax,rect).rows
+            let repoScope=operation=="mr-repo-pulls" || operation=="mr-open-row",selection=selected(rows,repoScope ? tabId:mrId)
+            var found=[OwnedAXNode](),label="",ancestorLabel="",ancestorRole="",mode=""
+            if operation=="mr-repo-pulls" {
+                label="Merge Requests";ancestorLabel="FixtureRepo";ancestorRole="AXGroup"
+                found=rows.filter{row in ["AXRadioButton","AXTab","AXTabButton"].contains(nodeRole(row.item)) && names(row.item).contains(label) && row.ancestors.filter{nodeRole($0)=="AXGroup" && sub($0)=="AXTabPanel" && names($0).contains(ancestorLabel)}.count==1}
+            } else if operation=="mr-open-row" {
+                label=title;ancestorLabel="FixtureRepo";ancestorRole="AXGroup"
+                for row in rows where nodeRole(row.item)=="AXButton" && row.ancestors.filter({nodeRole($0)=="AXGroup" && sub($0)=="AXTabPanel" && names($0).contains(ancestorLabel)}).count==1 {
+                    let agg=names(row.item).contains{ value in
+                        let name=value.split(whereSeparator:{$0.isWhitespace}).joined(separator:" ")
+                        return name.range(of:"^Fixture signed MR scope ! ?4(?: (?:Pipeline: ?)?(?:Not available|—))?(?: (?:Author: ?)?@fixture-user Open(?: (?:Pipeline: ?)?(?:Not available|—))? 1 year ago (?:Target branch: ?)?main)?$",options:.regularExpression) != nil
+                    }
+                    let leaves=rows.filter{nodeRole($0.item)=="AXStaticText" && $0.ancestors.filter{CFEqual($0,row.item)}.count==1}
+                    let t=leaves.filter{names($0.item).contains(title)},i=leaves.filter{!names($0.item).intersection(["!4","! 4"]).isEmpty}
+                    if agg || (t.count==1 && i.count==1 && !CFEqual(t[0].item,i[0].item)){found.append(row);mode=agg ? "exact-aggregate":"two-distinct-leaves"}
+                }
+            } else if operation=="mr-changes" || operation=="mr-review" {
+                label=operation=="mr-changes" ? "Changes (1)":"Review";ancestorLabel="Review sections";ancestorRole="AXGroup"
+                found=rows.filter{row in nodeRole(row.item)=="AXButton" && names(row.item).contains(label) && row.ancestors.filter{nodeRole($0)=="AXGroup" && sub($0)=="AXLandmarkNavigation" && names($0).contains(ancestorLabel)}.count==1}
+            } else if operation=="mr-file" {
+                label=file;ancestorLabel="Changed files";ancestorRole="AXOutline"
+                found=rows.filter{row in nodeRole(row.item)=="AXRow" && names(row.item).contains(label) && row.ancestors.filter{nodeRole($0)=="AXOutline" && names($0).contains(ancestorLabel)}.count==1}
+            } else{need(false,"unknown signed MR operation")}
+            need(found.count==1 && positive(found[0].item),"exact source MR control absent or ambiguous")
+            guard let b=bounds(found[0].item),rect.contains(b) else{need(false,"MR native control geometry");exit(1)}
+            var actions:CFArray?;need(AXUIElementCopyActionNames(found[0].item,&actions) == .success && (actions as? [String])?.contains(kAXPressAction as String)==true,"exact source native MR AXPress absent")
+            return (found[0].item,["operation":operation,"label":label,"role":nodeRole(found[0].item),"ancestorLabel":ancestorLabel,"ancestorRole":ancestorRole,"mode":mode,"selected":selection,"bounds":box(b),"windowBounds":box(rect),"unique":true,"pressAvailable":true])
+        }
+        let (target,witness)=locate()
+        if env["GE_MAC_RESTART_LOCATE_ONLY"]=="1"{coreEmit(["pid":pid,"window":expected,"operation":operation,"locatorOnly":true,"control":witness]);exit(0)}
+        guard let raw=env["GE_MAC_RESTART_EXPECTED_CONTROL"],let data=raw.data(using:.utf8),let prior=(try? JSONSerialization.jsonObject(with:data)) as? [String:Any] else{need(false,"MR prior exact locator missing");exit(1)}
+        need(NSDictionary(dictionary:prior).isEqual(NSDictionary(dictionary:witness)),"MR control changed after locator")
+        let (again,current)=locate();need(CFEqual(target,again) && NSDictionary(dictionary:current).isEqual(NSDictionary(dictionary:witness)) && ensureForeground()==rect,"MR control changed before press")
+        coreCheck();need(AXUIElementPerformAction(target,kAXPressAction as CFString) == .success,"exact MR native one-shot action refused")
+        need(ensureForeground()==rect,"MR foreground changed")
+        coreEmit(["pid":pid,"window":expected,"operation":operation,"control":witness,"once":true,"globalInputPosted":false]);exit(0)
+    }
+    if operation.hasPrefix("agent-") {
+        need(env["GE_MAC_AGENT_ONLY"]=="1","exact signed Agent lane required")
+        let rect=ensureForeground(),ax=AXUIElementCreateApplication(pid)
+        let labels=["agent-tools":"Repository tools","agent-menu":"Agent","agent-delegate":"Delegate a task","agent-first":"Describe a task for the agent","agent-next":"Reply to the agent","agent-send":"Send","agent-stop":"Stop","agent-first-result":"Fixture first native session response","agent-next-result":"Fixture exact resumed native session response"]
+        guard let label=labels[operation] else{need(false,"unknown fixed Agent operation");exit(1)}
+        let inputs=["agent-first","agent-next"],reads=["agent-delegate","agent-stop","agent-first-result","agent-next-result"]
+        let roles=["agent-tools":["AXButton","AXPopUpButton"],"agent-menu":["AXMenuItem"],"agent-delegate":["AXRadioButton","AXTab","AXTabButton"],"agent-first":["AXTextArea"],"agent-next":["AXTextArea"],"agent-send":["AXButton"],"agent-stop":["AXButton"],"agent-first-result":["AXStaticText"],"agent-next-result":["AXStaticText"]]
+        func labelMatches(_ item:AXUIElement,_ exact:String)->Bool {
+            [kAXTitleAttribute,kAXDescriptionAttribute,kAXValueAttribute,kAXPlaceholderValueAttribute].compactMap{attr(item,$0 as String) as? String}.contains(exact)
+        }
+        func boxReceipt(_ box:CGRect)->[CGFloat]{[box.minX,box.minY,box.maxX,box.maxY]}
+        func locateAgent()->(AXUIElement,[String:Any]) {
+            coreCheck();let scan=walkOwnedAX(ax,rect),rows=scan.rows
+            let tabs=rows.filter{claimsId($0.item,tabId)}
+            need(tabs.count==1 && matchesId(tabs[0].item,tabId) && ["AXRadioButton","AXTab","AXTabButton"].contains(nodeRole(tabs[0].item)) && positive(tabs[0].item) && actualSelected(tabs[0].item),"exact selected Agent checkout unavailable")
+            guard let tabBox=bounds(tabs[0].item),rect.contains(tabBox) else{need(false,"exact Agent checkout geometry");exit(1)}
+            let matching=rows.filter{roles[operation]!.contains(nodeRole($0.item)) && labelMatches($0.item,label)}
+            need(matching.count==1,"exact Agent native label/role unavailable; count="+String(matching.count))
+            let row=matching[0],target=row.item
+            guard let box=bounds(target),rect.contains(box) else{need(false,"exact Agent control geometry unavailable");exit(1)}
+            let ancestors=row.ancestors.filter{item in
+                if operation=="agent-menu"{return nodeRole(item)=="AXMenu" && labelMatches(item,"Repository tools")}
+                return nodeRole(item)=="AXGroup" && (attr(item,kAXSubroleAttribute as String) as? String)=="AXTabPanel" && labelMatches(item,"FixtureRepo")
+            }
+            need(ancestors.count==1,"exact Agent containing menu/checkout panel unavailable")
+            guard let ownerBox=bounds(ancestors[0]),rect.contains(ownerBox),ownerBox.contains(box) else{need(false,"exact Agent containing geometry unavailable");exit(1)}
+            if operation=="agent-delegate"{need(actualSelected(target),"Delegate a task is not selected")}
+            if !operation.hasSuffix("-result"){need(positive(target),"exact Agent native control disabled")}
+            if inputs.contains(operation) {need((attr(target,kAXValueAttribute as String) as? String)=="","unexpected Agent composer contents")}
+            var actions:CFArray?
+            let actionStatus=AXUIElementCopyActionNames(target,&actions)
+            let press=actionStatus == .success && (actions as? [String])?.contains(kAXPressAction as String)==true
+            if !inputs.contains(operation) && !reads.contains(operation){need(press,"exact Agent AXPress unavailable")}
+            var receipt:[String:Any]=["operation":operation,"label":label,"role":nodeRole(target),"bounds":boxReceipt(box),"ownerRole":nodeRole(ancestors[0]),"ownerBounds":boxReceipt(ownerBox),"windowBounds":boxReceipt(rect),"tabId":tabId,"tabBounds":boxReceipt(tabBox),"tabSelected":true,"pressAvailable":press,"pid":pid,"window":expected,"unique":true]
+            if inputs.contains(operation){receipt["emptyDraft"]=(attr(target,kAXValueAttribute as String) as? String)==""}
+            coreCheck();return(target,receipt)
+        }
+        let (target,witness)=locateAgent()
+        if env["GE_MAC_RESTART_LOCATE_ONLY"]=="1" {
+            coreEmit(["pid":pid,"window":expected,"operation":operation,"locatorOnly":true,"control":witness]);exit(0)
+        }
+        need(!reads.contains(operation),"read-only Agent observation cannot act")
+        guard let raw=env["GE_MAC_RESTART_EXPECTED_CONTROL"],let data=raw.data(using:.utf8),let prior=(try? JSONSerialization.jsonObject(with:data)) as? [String:Any] else{need(false,"missing exact Agent locator witness");exit(1)}
+        need(NSDictionary(dictionary:prior).isEqual(NSDictionary(dictionary:witness)),"exact Agent control changed since locator")
+        let (again,current)=locateAgent()
+        need(CFEqual(again,target) && NSDictionary(dictionary:current).isEqual(NSDictionary(dictionary:witness)) && ensureForeground()==rect,"exact Agent control changed before input")
+        var targetOwner:pid_t=0
+        need(AXUIElementGetPid(target,&targetOwner) == .success && targetOwner==pid,"exact Agent target owner changed")
+        if inputs.contains(operation){
+            let value=operation=="agent-first" ? "FIXTURE_AGENT_START Inspect the private checkout without editing." : "FIXTURE_AGENT_CONTINUE Resume the exact prior session without editing."
+            need(witness["emptyDraft"] as? Bool==true,"nonempty Agent composer")
+            var settable=DarwinBoolean(false)
+            need(AXUIElementIsAttributeSettable(target,kAXFocusedAttribute as CFString,&settable) == .success && settable.boolValue && AXUIElementSetAttributeValue(target,kAXFocusedAttribute as CFString,kCFBooleanTrue) == .success,"exact native composer focus unavailable")
+            guard let focused=attr(ax,kAXFocusedUIElementAttribute as String),CFGetTypeID(focused)==AXUIElementGetTypeID() else{need(false,"exact composer focus unavailable");exit(1)}
+            need(CFEqual(focused,target) && ensureForeground()==rect,"exact composer focus changed")
+            guard let down=CGEvent(keyboardEventSource:nil,virtualKey:0,keyDown:true),let up=CGEvent(keyboardEventSource:nil,virtualKey:0,keyDown:false) else{need(false,"exact composer keypair unavailable");exit(1)}
+            let units=Array(value.utf16)
+            units.withUnsafeBufferPointer{data in
+                down.keyboardSetUnicodeString(stringLength:data.count,unicodeString:data.baseAddress)
+                up.keyboardSetUnicodeString(stringLength:data.count,unicodeString:data.baseAddress)
+            }
+            need(AXUIElementGetPid(target,&targetOwner) == .success && targetOwner==pid,"exact composer owner changed")
+            coreCheck();down.postToPid(pid);up.postToPid(pid);coreCheck()
+            for _ in 0..<30 {
+                if attr(target,kAXValueAttribute as String) as? String==value{break}
+                usleep(100000)
+            }
+            need(attr(target,kAXValueAttribute as String) as? String==value && ensureForeground()==rect,"exact composer value unavailable")
+            coreEmit(["pid":pid,"window":expected,"operation":operation,"control":witness,"nativeValue":value,"once":true,"globalInputPosted":false]);exit(0)
+        }
+        coreCheck();need(AXUIElementPerformAction(target,kAXPressAction as CFString) == .success,"exact native Agent press refused")
+        need(ensureForeground()==rect,"foreground changed after one Agent press")
+        coreEmit(["pid":pid,"window":expected,"operation":operation,"control":witness,"once":true,"globalInputPosted":false]);exit(0)
+    }
     if operation.hasPrefix("index-") {
         need(env["GE_MAC_INDEX_ONLY"]=="1","signed Git index scope required")
         if env["GE_MAC_INDEX_CENSUS_ONLY"]=="1" {
             need(operation=="index-scope" || operation=="index-census","diagnostic-only index operation refuses stage or commit controls")
-        }
+        } else {need(env["GE_MAC_INDEX_ACTION_ONLY"]=="1","exact reviewed action lane required")}
         let rect=ensureForeground(),ax=AXUIElementCreateApplication(pid)
         // #297 exact Stage all AXButton appeared after the observed All files
         // switch cleared, but the source listbox ancestor was not exposed as
         // expected. Observe only this owned synthetic checkout; no action.
         if operation=="index-census" {
-            need(env["GE_MAC_INDEX_CENSUS_ONLY"]=="1" && env["GE_MAC_RESTART_LOCATE_ONLY"]=="1","exact read-only index census scope required")
+            need(env["GE_MAC_INDEX_ACTION_ONLY"]=="1" && env["GE_MAC_INDEX_CENSUS_ONLY"]==nil && env["GE_MAC_RESTART_LOCATE_ONLY"]=="1","exact read-only grouped index census scope required")
             let scan=walkOwnedAX(ax,rect),rows=scan.rows
             let tabs=rows.filter{claimsId($0.item,tabId)}
             need(tabs.count==1 && matchesId(tabs[0].item,tabId) && ["AXRadioButton","AXTab","AXTabButton"].contains(nodeRole(tabs[0].item)) && positive(tabs[0].item) && actualSelected(tabs[0].item),"exact selected census checkout unavailable")
@@ -958,7 +1285,7 @@ if env["GE_SIGNED_NATIVE_UI"] == "core-open-restart" {
         // scope. Only its exact owned Working changes switch may clear it.
         let scopeControl=operation=="index-scope"
         let ancestorLabel=scopeControl ? "Working changes" : (listControl ? "Changed files":"Commit form")
-        let allowedAncestorRoles=scopeControl ? ["AXGroup"] : (listControl ? ["AXList","AXListBox"]:["AXGroup","AXLandmarkRegion"])
+        let allowedAncestorRoles=["AXGroup"] // #304 actual Changed files AXGroup, Commit form AXGroup/AXLandmarkRegion
         let wantedRoles=scopeControl ? ["AXCheckBox"] : [operation=="index-title" ? "AXTextField":"AXButton"]
         func names(_ item:AXUIElement)->[String]{
             [kAXTitleAttribute,kAXDescriptionAttribute,kAXPlaceholderValueAttribute].compactMap{attr(item,$0 as String) as? String}
@@ -987,6 +1314,28 @@ if env["GE_SIGNED_NATIVE_UI"] == "core-open-restart" {
             let press=actionStatus == .success && (actions as? [String])?.contains(kAXPressAction as String)==true
             if operation != "index-title" {need(press,"exact Git native AXPress unavailable")}
             var receipt:[String:Any]=["pid":pid,"window":expected,"operation":operation,"label":label,"role":nodeRole(row.item),"ancestorLabel":ancestorLabel,"ancestorRole":nodeRole(ancestor),"bounds":[box.minX,box.minY,box.maxX,box.maxY],"ancestorBounds":[outer.minX,outer.minY,outer.maxX,outer.maxY],"windowBounds":[rect.minX,rect.minY,rect.maxX,rect.maxY],"enabled":true,"unique":true,"exactSelectedRepo":true,"repoTab":repoTab,"pressAvailable":press,"actionStatus":Int(actionStatus.rawValue)]
+            if listControl {
+                // Actual #304 owned census: AXGroup/empty subrole Changed files,
+                // inside exact FixtureRepo AXTabPanel and complementary landmark.
+                func sub(_ item:AXUIElement)->String{(attr(item,kAXSubroleAttribute as String) as? String) ?? ""}
+                func dual(_ item:AXUIElement,_ value:String)->Bool{
+                    (attr(item,kAXTitleAttribute as String) as? String)==value &&
+                    (attr(item,kAXDescriptionAttribute as String) as? String)==value
+                }
+                let panels=row.ancestors.filter{nodeRole($0)=="AXGroup" && sub($0)=="AXTabPanel" && dual($0,"FixtureRepo")}
+                let landmarks=row.ancestors.filter{nodeRole($0)=="AXGroup" && sub($0)=="AXLandmarkComplementary" && names($0).allSatisfy{$0.isEmpty}}
+                need(sub(ancestor)=="" && dual(ancestor,"Changed files") && panels.count==1 && landmarks.count==1,"exact #304 changed-files ownership unavailable")
+                guard let panelBox=bounds(panels[0]),let landmarkBox=bounds(landmarks[0]) else{need(false,"changed-files owner geometry unavailable");exit(1)}
+                let path=row.ancestors
+                guard let panelIndex=path.firstIndex(where:{CFEqual($0,panels[0])}),let landmarkIndex=path.firstIndex(where:{CFEqual($0,landmarks[0])}),let groupIndex=path.firstIndex(where:{CFEqual($0,ancestor)}) else{need(false,"changed-files owner ancestry missing");exit(1)}
+                need(panelIndex<landmarkIndex && landmarkIndex<groupIndex && rect.contains(panelBox) && panelBox.contains(landmarkBox) && landmarkBox.contains(outer),"changed-files ancestor order or geometry differs")
+                receipt["ancestorSubrole"]=""
+                receipt["ownerPanel"]=["role":"AXGroup","subrole":"AXTabPanel","title":"FixtureRepo","description":"FixtureRepo","bounds":[panelBox.minX,panelBox.minY,panelBox.maxX,panelBox.maxY]]
+                receipt["ownerLandmark"]=["role":"AXGroup","subrole":"AXLandmarkComplementary","bounds":[landmarkBox.minX,landmarkBox.minY,landmarkBox.maxX,landmarkBox.maxY]]
+            } else if !scopeControl {
+                need((attr(ancestor,kAXSubroleAttribute as String) as? String)=="AXLandmarkRegion","exact #304 Commit form landmark unavailable")
+                receipt["ancestorSubrole"]="AXLandmarkRegion"
+            }
             if scopeControl {
                 // Core-AAM maps ARIA switch to AXCheckBox / AXSwitch subrole.
                 need(attr(row.item,kAXSubroleAttribute as String) as? String=="AXSwitch","exact All files native switch subrole unavailable")

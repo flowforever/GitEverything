@@ -89,9 +89,20 @@ class Test(unittest.TestCase):
             emit("index-scope-action.json",{**common,"operation":"index-scope","control":scope,"once":True,"globalInputPosted":False})
             emit("index-scope-git.json",before)
             emit("index-scope-screenshot.json",{**common,"path":"index-scope.png","sha256":screen("index-scope.png")})
+            def leaf(slot,role,subrole,labels,bounds):
+                return {"slot":slot,"pid":201,"role":role,"subrole":subrole,"labels":labels,"bounds":bounds,"contained":True}
+            panel=leaf(1,"AXGroup","AXTabPanel",{"AXTitle":"FixtureRepo","AXDescription":"FixtureRepo"},frame)
+            land=leaf(2,"AXGroup","AXLandmarkComplementary",{},rect)
+            group=leaf(3,"AXGroup","",{"AXTitle":"Changed files","AXDescription":"Changed files"},rect)
+            stageleaf=leaf(4,"AXButton","",{"AXTitle":"Stage all"},box)
+            census={**common,"schema":"macos-index-owned-census-v1","operation":"index-census","windowBounds":frame,"repoTab":scope["repoTab"],"ownedNodes":5,"visited":5,"prunedNativeChrome":[],"foreignContentTraversed":False,"candidates":[{"path":[leaf(0,"AXWindow","AXStandardWindow",{},frame),panel,land,group,stageleaf],"enabled":True,"pressAvailable":True,"actionStatus":0}],"locatorOnly":True,"noAction":True,"baselineAdmission":False}
+            emit("index-native-census.json",census);emit("index-census-git.json",before)
+            emit("index-census-screenshot.json",{**common,"path":"index-census.png","sha256":screen("index-census.png")})
             for phase,op,label in (("staged","index-stage","Stage all"),("unstaged","index-unstage","Unstage all"),("restaged","index-stage","Stage all"),("title","index-title","Commit title"),("committed","index-commit","Commit (1) to main")):
                 stage=op in ("index-stage","index-unstage")
-                c={"pid":201,"window":88,"operation":op,"label":label,"role":"AXTextField" if op=="index-title" else "AXButton","ancestorLabel":"Changed files" if stage else "Commit form","ancestorRole":"AXList" if stage else "AXGroup","enabled":True,"unique":True,"exactSelectedRepo":True,"repoTab":{**common,"id":tab,"role":"AXRadioButton","bounds":box,"selected":True,"enabled":True},"bounds":box,"ancestorBounds":rect,"windowBounds":frame,"pressAvailable":True,"actionStatus":0}
+                c={"pid":201,"window":88,"operation":op,"label":label,"role":"AXTextField" if op=="index-title" else "AXButton","ancestorLabel":"Changed files" if stage else "Commit form","ancestorRole":"AXGroup","ancestorSubrole":"" if stage else "AXLandmarkRegion","enabled":True,"unique":True,"exactSelectedRepo":True,"repoTab":{**common,"id":tab,"role":"AXRadioButton","bounds":box,"selected":True,"enabled":True},"bounds":box,"ancestorBounds":rect,"windowBounds":frame,"pressAvailable":True,"actionStatus":0}
+                if stage:
+                    c.update(ownerPanel={"role":"AXGroup","subrole":"AXTabPanel","title":"FixtureRepo","description":"FixtureRepo","bounds":frame},ownerLandmark={"role":"AXGroup","subrole":"AXLandmarkComplementary","bounds":rect})
                 emit("index-"+phase+"-locator.json",{**common,"operation":op,"locatorOnly":True,"control":c})
                 a={**common,"operation":op,"control":c,"once":True,"globalInputPosted":False}
                 if op=="index-title":a["nativeValue"]=m.MESSAGE
@@ -103,6 +114,12 @@ class Test(unittest.TestCase):
             emit("index-exit.json",{"kernelIdentity":k,"request":request,"retired":retired,"exitCode":0,"postExitGit":after})
             emit("index-cleanup.json",{"fixtureRemoved":True,"profileRemoved":True,"bundleOrInstallRemoved":True,"noFixtureAppRunning":True,"forcedCleanup":False,"realProfileAbsent":True,"signedAssetUnchanged":True,"baselineAdmission":False})
             self.assertTrue(m.verify_receipts(out)["nativeReceiptsVerified"])
+            for key,value in (("ancestorRole","AXList"),("ancestorSubrole","foreign"),("ownerPanel",{"role":"AXGroup","subrole":"AXTabPanel","title":"Foreign","description":"FixtureRepo","bounds":frame})):
+                files=("index-staged-locator.json","index-staged-action.json")
+                originals=[json.loads((out/f).read_text()) for f in files]
+                for f,row in zip(files,originals):emit(f,{**row,"control":{**row["control"],key:value}})
+                with self.assertRaises(ValueError):m.verify_receipts(out)
+                for f,row in zip(files,originals):emit(f,row)
             for key,value in (("checked",True),("checked",0),("role","AXButton"),("subrole","Unknown"),("ancestorRole","AXWindow"),("ancestorLabel","Foreign"),("label","Other"),("pressAvailable",False),("bounds",[900,900,950,950])):
                 emit("index-scope-after.json",{**scope_after,"control":{**scope_after["control"],key:value}})
                 with self.assertRaises(ValueError):m.verify_receipts(out)
@@ -139,14 +156,14 @@ class Test(unittest.TestCase):
             emit("index-actual-ingress.json",ingress)
     def test_workflow_exact_signed_mac_index_only(self):
         source=(ROOT/".github/workflows/e2e-regression.yml").read_text()
-        self.assertEqual(source.count("scenario: core-git-index-census}"),1)
+        self.assertEqual(source.count("scenario: core-git-index-commit, runner: macos-26-intel}"),1)
         self.assertNotIn("scenario: core-open-restart-grid-only}",source)
         self.assertNotIn("runner: windows-2025",source)
         self.assertIn('GE_MAC_INDEX_ONLY: "1"',source)
-        self.assertIn('GE_MAC_INDEX_CENSUS_ONLY: "1"',source)
-        self.assertIn("scripts/e2e-packaged-macos-index-commit.py --census",source)
+        self.assertIn('GE_MAC_INDEX_ACTION_ONLY: "1"',source);self.assertNotIn('GE_MAC_INDEX_CENSUS_ONLY: "1"',source)
+        self.assertIn("scripts/e2e-packaged-macos-index-commit.py",source);self.assertNotIn("--census",source)
         self.assertIn("download-prior",source)
-        self.assertEqual(source.count("python -B scripts/e2e-signed-macos-index-scope.py"),2)
+        self.assertEqual(source.count("python -B scripts/e2e-signed-macos-core-matrix-scope.py"),2)
         self.assertNotIn("cargo ",source);self.assertNotIn("tauri build",source)
     def test_diagnostic_census_owned_categorical_and_no_action(self):
         import copy
@@ -170,12 +187,15 @@ class Test(unittest.TestCase):
             changed=copy.deepcopy(row);changed["candidates"][0]["path"][-1][key]=val
             with self.assertRaises(ValueError):m.validate_census(changed,runtime,frame,repo)
         driver=(ROOT/"scripts/e2e-packaged-macos-index-commit.py").read_text()
-        branch=driver.split('        if census_only:',1)[1].split('        else:',1)[0]
+        branch='ce['+driver.split('        ce=dict(env);ce[',1)[1].split('        if not census_only:',1)[0]
         self.assertIn('observe("index-census",ce)',branch);self.assertNotIn('action(',branch)
+        self.assertIn('ce["GE_MAC_RESTART_LOCATE_ONLY"]="1"',branch);self.assertIn('ce.get("GE_MAC_INDEX_ACTION_ONLY")=="1"',branch);self.assertIn('ce.get("GE_MAC_INDEX_CENSUS_ONLY") is None',branch)
+        self.assertNotIn('ce.pop("GE_MAC_INDEX_ACTION_ONLY"',branch)
         self.assertIn('require(not census_only or op in ("restart-repositories","restart-grid","index-scope")',driver)
         swift=(ROOT/"test/e2e/packaged/signed-macos-normal-quit.swift").read_text()
         block=swift.split('if operation=="index-census" {',1)[1].split('let phaseLabels=',1)[0]
         self.assertNotIn('AXUIElementPerformAction',block);self.assertNotIn('postToPid',block)
+        self.assertIn('env["GE_MAC_INDEX_ACTION_ONLY"]=="1" && env["GE_MAC_INDEX_CENSUS_ONLY"]==nil && env["GE_MAC_RESTART_LOCATE_ONLY"]=="1"',block)
         self.assertIn('walkOwnedAX(ax,rect)',block);self.assertIn('labels.contains(value)',block)
         self.assertIn('r.minX<r.maxX,r.minY<r.maxY',block)
         self.assertIn('need(operation=="index-scope" || operation=="index-census"',swift)

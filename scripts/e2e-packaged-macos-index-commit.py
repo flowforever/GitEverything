@@ -11,7 +11,7 @@ verify=load("indexproof","e2e-signed-macos-index-proof.py")
 require=b.require
 def run():
     census_only=sys.argv[1:]==["--census"] and os.environ.get("GE_MAC_INDEX_CENSUS_ONLY")=="1"
-    require(census_only and os.environ.get("GE_MAC_INDEX_ONLY")=="1","dedicated read-only signed Mac index census scope required")
+    require(not census_only and sys.argv[1:]==[] and os.environ.get("GE_MAC_INDEX_ONLY")=="1" and os.environ.get("GE_MAC_INDEX_ACTION_ONLY")=="1" and os.environ.get("GE_MAC_INDEX_CENSUS_ONLY") is None,"dedicated actual signed Mac index action scope required")
     temp,source,out=b.environment(os.environ,"core-open-restart")
     b.subprocess_run([sys.executable,"-B","scripts/e2e-packaged-external-native-proof.py","macos"],timeout=90)
     proof=json.loads((out/"native-ui-package-proof.json").read_bytes());asset=b.exact_payload(source,proof)
@@ -25,7 +25,7 @@ def run():
     try:
         for p in (bundle.parent,mount,root/"gh-config",root/"glab-config",synthetic_home):p.mkdir()
         env=b.app_environment(os.environ,root,profile)
-        env.update(GE_MAC_DELIVERY_ROOT=str(root),GE_MAC_INDEX_ONLY="1",GIT_CONFIG_GLOBAL=str(root/"gitconfig"),HOME=str(synthetic_home),GIT_NO_REPLACE_OBJECTS="1")
+        env.update(GE_MAC_DELIVERY_ROOT=str(root),GE_MAC_INDEX_ONLY="1",GE_MAC_INDEX_ACTION_ONLY="1",GIT_CONFIG_GLOBAL=str(root/"gitconfig"),HOME=str(synthetic_home),GIT_NO_REPLACE_OBJECTS="1")
         for key in ("OPENAI_API_KEY","ANTHROPIC_API_KEY","CODEX_HOME","CLAUDE_CONFIG_DIR","GIT_CONFIG_COUNT","GIT_CONFIG_PARAMETERS","GIT_AUTHOR_NAME","GIT_AUTHOR_EMAIL","GIT_AUTHOR_DATE","GIT_COMMITTER_NAME","GIT_COMMITTER_EMAIL","GIT_COMMITTER_DATE","EMAIL"):env.pop(key,None)
         for key in list(env):
             if key.startswith(("GIT_CONFIG_KEY_","GIT_CONFIG_VALUE_","GE_MAC_DIAGNOSTIC_","GE_MAC_RESTART_")):env.pop(key)
@@ -134,16 +134,16 @@ def run():
         b.emit(out,"index-scope-git.json",state())
         b.emit(out,"index-scope-screenshot.json",screenshot("scope"))
         require(state()==before,"scope screenshot changed protected dirty Git")
-        if census_only:
-            ce=dict(env);ce["GE_MAC_RESTART_LOCATE_ONLY"]="1"
-            census=observe("index-census",ce)
-            verify.validate_census(census,runtime,window["ready"]["axTraversal"]["windowRect"],str(repo))
-            b.emit(out,"index-native-census.json",census)
-            b.emit(out,"index-census-screenshot.json",screenshot("census"))
-            require(state()==before,"read-only census changed dirty Git")
-            b.emit(out,"index-census-git.json",state())
-            after=before
-        else:
+        ce=dict(env);ce["GE_MAC_RESTART_LOCATE_ONLY"]="1"
+        require(ce.get("GE_MAC_INDEX_ACTION_ONLY")=="1" and ce.get("GE_MAC_INDEX_CENSUS_ONLY") is None,"wrong exact grouped read-only census environment")
+        census=observe("index-census",ce)
+        verify.validate_census(census,runtime,window["ready"]["axTraversal"]["windowRect"],str(repo))
+        verify.validate_stage_census(census)
+        b.emit(out,"index-native-census.json",census)
+        b.emit(out,"index-census-screenshot.json",screenshot("census"))
+        require(state()==before,"read-only census changed dirty Git")
+        b.emit(out,"index-census-git.json",state())
+        if not census_only:
             def phase(p):
                 def observe_state():
                     v=state();verify.validate_phase(p,before,v);return v
