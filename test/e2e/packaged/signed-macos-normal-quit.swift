@@ -301,7 +301,7 @@ let matrixOperations:[String:Set<String>] = [
     "core-git-local-sync":["sync-fetch","sync-pull","sync-tools","sync-push","sync-offer","sync-cancel"],
     "core-worktree-repo":["wt-manage","wt-all","wt-open-alpha","wt-open-beta","wt-selected-alpha","wt-selected-beta"],
     "core-mr-review-diff":["mr-repo-pulls","mr-open-row","mr-changes","mr-file","mr-review","mr-selected","mr-read-diff","mr-read-review"],
-    "core-agent-session":["agent-tools","agent-menu","agent-delegate","agent-first","agent-next","agent-send","agent-stop","agent-first-result","agent-next-result"]
+    "core-agent-session":["agent-selected-census","agent-tools","agent-menu","agent-delegate","agent-first","agent-next","agent-send","agent-stop","agent-first-result","agent-next-result"]
 ]
 need(matrixCommon.contains(operation) || matrixOperations[matrixLane]?.contains(operation)==true,"operation outside exact grouped native scenario")
 
@@ -791,6 +791,28 @@ if env["GE_SIGNED_NATIVE_UI"] == "core-open-restart" {
         }
         need(ensureForeground()==rect,"foreground changed around read-only grid census")
         coreEmit(["pid":pid,"window":expected,"operation":operation,"locatorOnly":true,"readOnly":true,"globalInputPosted":false,"expectedGridId":gridId,"expectedListId":listId,"expectedTabId":tabId,"windowRect":[rect.minX,rect.minY,rect.maxX,rect.maxY],"visited":scan.visited,"ownedNodes":scan.rows.count,"prunedNativeChrome":scan.prunedNativeChrome,"listboxDescendants":listboxDescendants,"candidates":candidates,"staticGridAssessments":gridAssessments(scan.rows,rect),"foreignContentTraversed":false]);exit(0)
+    }
+    // Read-only exact selected checkout census for the one Agent recovery.
+    // No generic AX fallback, arbitrary native names or values.
+    if operation=="agent-selected-census" {
+        need(matrixLane=="core-agent-session" && env["GE_MAC_AGENT_ONLY"]=="1","exact Agent census only")
+        let rect=ensureForeground(),ax=AXUIElementCreateApplication(pid)
+        let scan=walkOwnedAX(ax,rect)
+        let rows=scan.rows.filter{claimsId($0.item,tabId)}
+        need(rows.count<=16,"bounded exact Agent selected tab census")
+        let roles:Set<String>=["AXRadioButton","AXTab","AXTabButton"]
+        var candidates=[[String:Any]]()
+        for row in rows {
+            let item=row.item,role=nodeRole(item),box=bounds(item)
+            let contained=box.map{rect.contains($0)} ?? false
+            var value:[String:Any]=["exactId":matchesId(item,tabId),"role":roles.contains(role) ? role:"other",
+                "selected":actualSelected(item),"positive":positive(item),"contained":contained]
+            if let b=box,contained{value["bounds"]=[b.minX,b.minY,b.maxX,b.maxY]}
+            candidates.append(value)
+        }
+        need(ensureForeground()==rect,"foreground changed around read-only Agent census")
+        coreEmit(["pid":pid,"window":expected,"operation":operation,"expectedTabId":tabId,"readOnly":true,
+            "globalInputPosted":false,"foreignContentTraversed":false,"ownedNodes":scan.rows.count,"candidates":candidates]);exit(0)
     }
     let allowedOps:Set<String> = ["restart-repositories","restart-create","restart-field-name","restart-field-path","restart-confirm-create","restart-grid","restart-selected"]
     if allowedOps.contains(operation) {

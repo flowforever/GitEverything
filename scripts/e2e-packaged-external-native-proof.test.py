@@ -106,11 +106,13 @@ class Guard(unittest.TestCase):
         self.assertNotIn("Stop-Process -Name msedgewebview2",win)
     def test_distinct_optional_platform_external_lanes(self):
         text=pathlib.Path(".github/workflows/e2e-regression.yml").read_text()
-        self.assertEqual(text.count("- {scenario:"),5)
-        for scenario in ("core-git-index-commit","core-git-local-sync","core-worktree-repo","core-mr-review-diff","core-agent-session"):
-            self.assertIn("{scenario: "+scenario+", runner: macos-26-intel}",text)
-            self.assertEqual(text.count("if: matrix.scenario == '"+scenario+"'"),2 if scenario=="core-mr-review-diff" else 1)
-        self.assertIn("max-parallel: 5",text)
+        self.assertEqual(text.count("- {scenario:"),1)
+        self.assertIn("{scenario: core-agent-session, runner: macos-26-intel}",text)
+        self.assertEqual(text.count("if: matrix.scenario == 'core-agent-session'"),1)
+        for skipped in ("core-git-index-commit","core-git-local-sync","core-worktree-repo","core-mr-review-diff"):
+            self.assertNotIn("scenario: "+skipped,text)
+            self.assertNotIn("if: matrix.scenario == '"+skipped+"'",text)
+        self.assertIn("max-parallel: 1",text)
         self.assertNotIn("runner: windows-2025",text);self.assertNotIn("runner: ubuntu-24.04}",text)
         self.assertNotIn("scenario: global-app-external",text)
         self.assertNotIn("scenario: portable-delivery",text)

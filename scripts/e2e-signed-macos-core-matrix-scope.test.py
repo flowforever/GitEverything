@@ -10,7 +10,7 @@ class Tests(unittest.TestCase):
         event={"ref":d.BRANCH,"repository":{"id":d.REPO_ID,"full_name":d.REPO},"inputs":{"profile":"daily"}}
         m.verify_env(env,d,event)
         for lane in m.SCENARIOS:m.verify_env({**env,"RUNNER_OS":"macOS","GE_MAC_MATRIX_SCENARIO":lane},d,event)
-        for changes in ({"RUNNER_OS":"macOS"},{"RUNNER_OS":"macOS","GE_MAC_MATRIX_SCENARIO":"foreign"},{"GE_MAC_MATRIX_SCENARIO":"core-agent-session"},{"GE_MAC_AGENT_ONLY":"1"},{"GITHUB_REPOSITORY_ID":"1"},{"GITHUB_REF":d.HISTORICAL_REF}):
+        for changes in ({"RUNNER_OS":"macOS"},{"RUNNER_OS":"macOS","GE_MAC_MATRIX_SCENARIO":"foreign"},{"RUNNER_OS":"macOS","GE_MAC_MATRIX_SCENARIO":"core-git-local-sync"},{"GE_MAC_MATRIX_SCENARIO":"core-agent-session"},{"GE_MAC_AGENT_ONLY":"1"},{"GITHUB_REPOSITORY_ID":"1"},{"GITHUB_REF":d.HISTORICAL_REF}):
             with self.assertRaises(ValueError):m.verify_env({**env,**changes},d,event)
     def test_exact_file_scope(self):
         paths=list(m.PINS)+[m.SELF];m.validate_paths(paths)
@@ -68,4 +68,23 @@ class Tests(unittest.TestCase):
         with self.assertRaises(ValueError):d.validate_dispatch_run(run,commit,ctx,d.PRIOR_TREE)
         with self.assertRaises(ValueError):d.validate_prior_dispatch_run({**run,"head_branch":d.BRANCH},commit,ctx,d.PRIOR_TREE)
         with self.assertRaises(ValueError):d.validate_prior_dispatch_run(run,commit,{**ctx,"ref":d.REF},d.PRIOR_TREE)
+    def test_agent_only_exact_readiness_and_census(self):
+        agent=load("e2e-packaged-macos-agent-session")
+        target="work-tab-synthetic"
+        c={"exactId":True,"role":"AXRadioButton","selected":True,"positive":True,"contained":True,"bounds":[1,2,3,4]}
+        def row(candidates):return {"operation":"agent-selected-census","expectedTabId":target,"readOnly":True,"globalInputPosted":False,"foreignContentTraversed":False,"ownedNodes":10,"candidates":candidates}
+        result={"id":target,"selected":True,"role":"AXRadioButton","bounds":[1,2,3,4]}
+        def run(seq,final=result):
+            rows=iter(seq);records=[]
+            out=agent.wait_selected_agent(lambda:next(rows),lambda:final,lambda i,v:records.append((i,v)),target,clock=lambda:0,sleep=lambda _:None)
+            return out,records
+        out,records=run([row([]),row([{**c,"selected":False}]),row([c]),row([c])])
+        self.assertEqual(out,result);self.assertEqual(len(records),4)
+        for seq in ([row([c,c])],[row([{**c,"role":"other"}])],[row([c]),row([])],[row([c]),row([{**c,"selected":False}])],[row([c]),row([{**c,"bounds":[2,2,3,4]}])],[{**row([]),"foreignContentTraversed":True}]):
+            with self.assertRaises(ValueError):run(seq)
+        with self.assertRaises(ValueError):run([row([c]),row([c])],{**result,"id":"foreign"})
+        self.assertEqual(m.SCENARIOS,("core-agent-session",));m.validate_agent_recovery(m.AGENT_RECOVERY)
+        with self.assertRaises(ValueError):m.validate_agent_recovery(m.AGENT_RECOVERY+["src/product.ts"])
+        workflow=(ROOT/".github/workflows/e2e-regression.yml").read_text()
+        self.assertEqual(workflow.count("- {scenario:"),1);self.assertNotIn("glab-darwin",workflow)
 if __name__=="__main__":unittest.main()

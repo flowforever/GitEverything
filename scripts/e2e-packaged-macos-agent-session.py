@@ -7,6 +7,32 @@ common=load("common","e2e-packaged-macos-open-restart.py")
 b=common.b;mac=common.macproof
 f=load("fixture","e2e-packaged-macos-agent-fixture.py")
 require=b.require
+def wait_selected_agent(census,selection,record,expected_id,*,clock=time.monotonic,sleep=time.sleep):
+    """Only genuinely absent or not-yet-selected exact owned tab may settle.
+    The caller has already bound every observation to the same live process,
+    window, kernel start and foreground. Never retry ambiguous/foreign input.
+    """
+    deadline=clock()+35;previous=None
+    for attempt in range(40):
+        require(clock()<deadline,"exact Agent tab selection readiness deadline")
+        row=census();record(attempt,row)
+        require(row.get("operation")=="agent-selected-census" and row.get("expectedTabId")==expected_id and row.get("readOnly") is True and row.get("globalInputPosted") is False and row.get("foreignContentTraversed") is False,"wrong exact Agent selected census")
+        require(type(row.get("ownedNodes")) is int and 0<row["ownedNodes"]<=5000,"wrong bounded owned Agent inventory")
+        candidates=row.get("candidates");require(type(candidates) is list and len(candidates)<=1,"ambiguous exact Agent selected candidate")
+        if not candidates:
+            require(previous is None,"previous selected Agent tab disappeared");sleep(.5);continue
+        c=candidates[0];require(type(c) is dict and set(c)=={"exactId","role","selected","positive","contained","bounds"},"wrong exact Agent tab projection")
+        require(c["exactId"] is True and c["role"] in ("AXRadioButton","AXTab","AXTabButton") and c["positive"] is True and c["contained"] is True and type(c["selected"]) is bool,"foreign or unsupported exact Agent tab projection")
+        box=c["bounds"];require(type(box) is list and len(box)==4 and all(type(x) in (int,float) and x==x and abs(x)<=100000 for x in box) and box[0]<box[2] and box[1]<box[3],"wrong exact Agent tab bounds")
+        if not c["selected"]:
+            require(previous is None,"previous selected Agent tab became unselected");sleep(.5);continue
+        if previous is None:
+            previous=c;sleep(.5);continue
+        require(c==previous,"exact Agent selected tab changed between observations")
+        final=selection()
+        require(final.get("id")==expected_id and final.get("selected") is True and final.get("role")==c["role"] and final.get("bounds")==box,"strict Agent selected receipt differs from census")
+        return final
+    raise ValueError("exact Agent selected readiness attempts exhausted")
 def run():
     require(sys.argv[1:]==[] and os.environ.get("GE_MAC_AGENT_ONLY")=="1","dedicated signed Mac Agent lane required")
     temp,source,out=b.environment(os.environ,"core-open-restart")
@@ -144,7 +170,11 @@ def run():
             return rows
         action("restart-repositories","repositories")
         require(state(repo)==before and common.registration(profile,repo,required=True)==str(repo),"pre-grid Git or registration changed")
-        action("restart-grid","grid");selection()
+        action("restart-grid","grid")
+        expected_id=common.prooflib.ids(str(repo),"macos")["tab"]
+        selected=wait_selected_agent(lambda:observe("agent-selected-census"),selection,
+            lambda i,row:b.emit(out,f"agent-selected-census-{i:02d}.json",row),expected_id)
+        b.emit(out,"agent-selected-checkout.json",selected)
         action("agent-tools","tools");action("agent-menu","menu")
         b.emit(out,"agent-delegate-selected.json",locate("agent-delegate"))
         one=action("agent-first","first-draft");require(one["nativeValue"]==f.FIRST,"wrong first composer value")
