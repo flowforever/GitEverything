@@ -29,9 +29,10 @@ def traversal(t):
         box=row["bounds"];require(rect[0]<=box[0]<box[2]<=min(rect[2],rect[0]+96) and rect[1]<=box[1]<box[3]<=min(rect[3],rect[1]+48) and box[2]-box[0]<=32 and box[3]-box[1]<=32,"native chrome geometry outside exact titlebar")
         seen.update(row["references"])
     return t
-def grid_diagnostic(row,repo,window,identity):
+def grid_diagnostic(row,repo,window,identity,*,require_assessment=False):
     """Bounded native census only; no outcome or selector admission."""
-    require(isinstance(row,dict) and set(row)=={"pid","window","operation","locatorOnly","readOnly","globalInputPosted","expectedGridId","expectedListId","expectedTabId","windowRect","visited","ownedNodes","prunedNativeChrome","listboxDescendants","candidates","foreignContentTraversed","kernelIdentity"},"unexpected grid census fields")
+    fields={"pid","window","operation","locatorOnly","readOnly","globalInputPosted","expectedGridId","expectedListId","expectedTabId","windowRect","visited","ownedNodes","prunedNativeChrome","listboxDescendants","candidates","foreignContentTraversed","kernelIdentity"}
+    require(isinstance(row,dict) and (set(row)==fields|{"staticGridAssessments"} or not require_assessment and set(row)==fields),"unexpected grid census fields")
     encode=lambda x:urllib.parse.quote(x,safe="~!*'()")
     require(row["pid"]==int(identity["pid"]) and row["window"]==window and row["kernelIdentity"]==identity and
             row["operation"]=="restart-grid-diagnostic" and row["locatorOnly"] is True and row["readOnly"] is True and row["globalInputPosted"] is False and
@@ -52,7 +53,23 @@ def grid_diagnostic(row,repo,window,identity):
                 type(item["pressAvailable"]) is bool and type(item["actionStatus"]) is int and type(item["insideWindow"]) is bool and
                 ("bounds" not in item or geometry(item["bounds"])) and ("binaryAXValue" not in item or type(item["binaryAXValue"]) is int and item["binaryAXValue"] in (0,1)),
                 "unproven or foreign grid census candidate")
+    if "staticGridAssessments" in row:
+        assessments=row["staticGridAssessments"]
+        require(isinstance(assessments,list) and len(assessments)<=8 and len(assessments)==sum("gridOption" in item["identifiers"].values() for item in row["candidates"]),"wrong bounded exact grid assessments")
+        for assessment in assessments:static_grid_assessment(assessment)
     return row
+GRID_CHECKS={"targetRole","targetDom","targetIds","targetName","targetEnabled","targetInside","uniqueGrid","uniqueList","listRole","listDom","listIds","listName","listEnabled","listInside","listContainsTarget","oneListAncestor","oneExactCFAncestor","uniqueTab","tabRole","tabDom","tabIds","tabTitle","tabEnabled","tabInside","tabGroup","tabRepositoryControl","tabSelected","pressAvailable"}
+def static_grid_assessment(r):
+    fields={"titleClass","descriptionClass","checks","gridMatches","listMatches","listAncestorCount","cfAncestorCount","tabMatches","tabGroupCount","actionStatus","accepted"}
+    categories={"fixed-name","frozen-tooltip","aggregate-other","other","unavailable"}
+    require(isinstance(r,dict) and set(r)==fields and r["titleClass"] in categories and r["descriptionClass"] in categories,"unproven categorical grid name")
+    checks=r["checks"]
+    require(isinstance(checks,dict) and set(checks)==GRID_CHECKS and all(type(v) is bool for v in checks.values()),"wrong exact grid predicate roster")
+    for name,predicate in (("gridMatches","uniqueGrid"),("listMatches","uniqueList"),("listAncestorCount","oneListAncestor"),("cfAncestorCount","oneExactCFAncestor"),("tabMatches","uniqueTab"),("tabGroupCount","tabGroup")):
+        require(type(r[name]) is int and 0<=r[name]<=5000 and checks[predicate] is (r[name]==1),"wrong exact grid predicate count")
+    require(type(r["actionStatus"]) is int and (not checks["pressAvailable"] or r["actionStatus"]==0),"wrong exact grid native action status")
+    require(checks["targetName"] is bool({r["titleClass"],r["descriptionClass"]}&{"fixed-name","frozen-tooltip"}) and type(r["accepted"]) is bool and r["accepted"] is all(checks.values()),"wrong exact grid predicate result")
+    return r
 def contained(outer,inner):
     return geometry(outer) and geometry(inner) and all(math.isfinite(x) for x in outer+inner) and outer[0]<=inner[0]<inner[2]<=outer[2] and outer[1]<=inner[1]<inner[3]<=outer[3]
 def static_grid_locator(row,repo,window,identity,window_rect):
@@ -61,7 +78,7 @@ def static_grid_locator(row,repo,window,identity,window_rect):
     require(row["pid"]==int(identity["pid"]) and row["window"]==window and row["kernelIdentity"]==identity and row["operation"]=="restart-grid" and row["role"]=="AXStaticText" and row["locatorOnly"] is True,"wrong owned AXStaticText locator")
     w=row["staticGrid"]
     expected={"gridId":grid,"name":"FixtureRepo","role":"AXStaticText","listboxId":"repo-list-listbox","listboxName":"Repositories","listboxRole":"AXList","repositoryTabId":"work-tab-repositories","repositoryTabSelected":True,"ownedGridMatches":1,"ownedListboxMatches":1,"listboxAncestorCount":1,"enabled":True,"pressAvailable":True,"actionStatus":0}
-    require(set(w)==set(expected)|{"targetBounds","listboxBounds","repositoryTabBounds"} and all(type(w[k]) is type(v) and w[k]==v for k,v in expected.items()),"wrong exact AXStaticText identity, ownership or action availability")
+    require(set(w)==set(expected)|{"targetBounds","listboxBounds","repositoryTabBounds","nameClass"} and w["nameClass"] in ("fixed-name","frozen-tooltip") and all(type(w[k]) is type(v) and w[k]==v for k,v in expected.items()),"wrong exact AXStaticText identity, ownership or action availability")
     require(w["targetBounds"]==row["bounds"] and contained(window_rect,w["listboxBounds"]) and contained(w["listboxBounds"],w["targetBounds"]) and contained(window_rect,w["repositoryTabBounds"]),"wrong exact AXStaticText listbox geometry")
     return w
 def grid_action_pair(locator,action,repo,window,identity,window_rect):

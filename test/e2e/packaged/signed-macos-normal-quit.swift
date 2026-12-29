@@ -520,6 +520,121 @@ if env["GE_SIGNED_NATIVE_UI"] == "core-open-restart" {
         let start=coreIdentity["startSeconds"]!+":"+coreIdentity["startMicroseconds"]!
         coreEmit(["pid":pid,"window":expected,"start":start,"binary":binary,"bundle":bundle]);exit(0)
     }
+    func nodeRole(_ item:AXUIElement)->String {attr(item,kAXRoleAttribute as String) as? String ?? ""}
+    func positive(_ item:AXUIElement)->Bool { (attr(item,kAXEnabledAttribute as String) as? Bool)==true }
+    func matchesId(_ item:AXUIElement,_ id:String)->Bool {
+        // WKWebView may expose either accessibility identifier or DOM
+        // identifier. If both are present and conflict, refuse the node.
+        let values=["AXDOMIdentifier",kAXIdentifierAttribute as String].compactMap{attr(item,$0) as? String}.filter{ !$0.isEmpty }
+        return !values.isEmpty && values.allSatisfy{$0==id}
+    }
+    func actualSelected(_ item:AXUIElement)->Bool{
+        if let value=attr(item,kAXSelectedAttribute as String) as? Bool {return value}
+        if nodeRole(item)=="AXRadioButton",let value=attr(item,kAXValueAttribute as String) as? NSNumber {return value.intValue==1}
+        return false
+    }
+    // #263 actual owned WKWebView census exposed the exact FixtureRepo
+    // DOM option as AXStaticText. Never add this role to the generic list.
+    struct StaticGridWitness: Equatable {
+        let target: CGRect
+        let listbox: CGRect
+        let repositoryTab: CGRect
+        let gridId: String
+        let nameClass: String
+        func receipt()->[String:Any] {
+            func edges(_ r:CGRect)->[CGFloat]{[r.minX,r.minY,r.maxX,r.maxY]}
+            return ["gridId":gridId,"name":"FixtureRepo","nameClass":nameClass,"role":"AXStaticText",
+                "listboxId":"repo-list-listbox","listboxName":"Repositories","listboxRole":"AXList",
+                "repositoryTabId":"work-tab-repositories","repositoryTabSelected":true,
+                "targetBounds":edges(target),"listboxBounds":edges(listbox),"repositoryTabBounds":edges(repositoryTab),
+                "ownedGridMatches":1,"ownedListboxMatches":1,"listboxAncestorCount":1,
+                "enabled":true,"pressAvailable":true,"actionStatus":0]
+        }
+    }
+    func exactName(_ item:AXUIElement,_ name:String)->Bool {
+        [kAXTitleAttribute,kAXDescriptionAttribute].compactMap{attr(item,$0 as String) as? String}.contains(name)
+    }
+    func claimsId(_ item:AXUIElement,_ id:String)->Bool {
+        ["AXDOMIdentifier",kAXIdentifierAttribute as String].contains{attr(item,$0) as? String==id}
+    }
+    func possibleRepositoryList(_ item:AXUIElement)->Bool {
+        claimsId(item,"repo-list-listbox") || (nodeRole(item)=="AXList" && exactName(item,"Repositories"))
+    }
+    // Categorical only: the frozen RepoList option has the exact tooltip
+    // repoDisplayName(repo) + " · " + repo.path. Aggregated AX text is
+    // diagnostic-only, never an arbitrary prefix/name match for an action.
+    func gridNameCategory(_ item:AXUIElement,_ attribute:String)->String {
+        guard let name=attr(item,attribute) as? String,!name.isEmpty else{return "unavailable"}
+        if name=="FixtureRepo"{return "fixed-name"}
+        if name=="FixtureRepo · "+repo{return "frozen-tooltip"}
+        if name.hasPrefix("FixtureRepo ") || name.hasPrefix("FixtureRepo,") || name.hasPrefix("FixtureRepo\n"){return "aggregate-other"}
+        return "other"
+    }
+    func staticGridAssessment(_ row:OwnedAXNode,_ rows:[OwnedAXNode],_ rect:CGRect)->([String:Any],StaticGridWitness?) {
+        let item=row.item
+        let title=gridNameCategory(item,kAXTitleAttribute as String)
+        let description=gridNameCategory(item,kAXDescriptionAttribute as String)
+        let names=[title,description]
+        let nameClass:String?=names.contains("fixed-name") ? "fixed-name" : (names.contains("frozen-tooltip") ? "frozen-tooltip" : nil)
+        let box=bounds(item)
+        let gridMatches=rows.filter{claimsId($0.item,gridId)}.count
+        let lists=rows.filter{possibleRepositoryList($0.item)}
+        let list:AXUIElement?=lists.count==1 ? lists[0].item : nil
+        let listBox=list.flatMap{bounds($0)}
+        let listAncestorCount=row.ancestors.filter{possibleRepositoryList($0)}.count
+        let cfAncestorCount=list.map{candidate in row.ancestors.filter{CFEqual($0,candidate)}.count} ?? 0
+        let tabs=rows.filter{claimsId($0.item,"work-tab-repositories")}
+        let tab:OwnedAXNode?=tabs.count==1 ? tabs[0] : nil
+        let tabBox=tab.flatMap{bounds($0.item)}
+        let tabGroupCount=tab.map{candidate in candidate.ancestors.filter{a in
+            nodeRole(a)=="AXTabGroup" && attr(a,kAXTitleAttribute as String) as? String=="Work documents" && positive(a) &&
+            bounds(a).map{group in rect.contains(group) && tabBox.map{group.contains($0)}==true}==true
+        }.count} ?? 0
+        var actions:CFArray?
+        let actionStatus=AXUIElementCopyActionNames(item,&actions)
+        let press=actionStatus == .success && (actions as? [String])?.contains(kAXPressAction as String)==true
+        var checks=[String:Bool]()
+        checks["targetRole"]=nodeRole(item)=="AXStaticText"
+        checks["targetDom"]=attr(item,"AXDOMIdentifier") as? String==gridId
+        checks["targetIds"]=matchesId(item,gridId)
+        checks["targetName"]=nameClass != nil
+        checks["targetEnabled"]=positive(item)
+        checks["targetInside"]=box.map{rect.contains($0)}==true
+        checks["uniqueGrid"]=gridMatches==1
+        checks["uniqueList"]=lists.count==1
+        checks["listRole"]=list.map{nodeRole($0)=="AXList"}==true
+        checks["listDom"]=list.map{attr($0,"AXDOMIdentifier") as? String=="repo-list-listbox"}==true
+        checks["listIds"]=list.map{matchesId($0,"repo-list-listbox")}==true
+        checks["listName"]=list.map{exactName($0,"Repositories")}==true
+        checks["listEnabled"]=list.map{positive($0)}==true
+        checks["listInside"]=listBox.map{rect.contains($0)}==true
+        checks["listContainsTarget"]=listBox.map{outer in box.map{outer.contains($0)}==true}==true
+        checks["oneListAncestor"]=listAncestorCount==1
+        checks["oneExactCFAncestor"]=cfAncestorCount==1
+        checks["uniqueTab"]=tabs.count==1
+        checks["tabRole"]=tab.map{nodeRole($0.item)=="AXRadioButton"}==true
+        checks["tabDom"]=tab.map{attr($0.item,"AXDOMIdentifier") as? String=="work-tab-repositories"}==true
+        checks["tabIds"]=tab.map{matchesId($0.item,"work-tab-repositories")}==true
+        checks["tabTitle"]=tab.map{attr($0.item,kAXTitleAttribute as String) as? String=="Repositories"}==true
+        checks["tabEnabled"]=tab.map{positive($0.item)}==true
+        checks["tabInside"]=tabBox.map{rect.contains($0)}==true
+        checks["tabGroup"]=tabGroupCount==1
+        checks["tabRepositoryControl"]=tab.map{repositoryControl($0,rect)}==true
+        checks["tabSelected"]=tab.map{actualSelected($0.item)}==true
+        checks["pressAvailable"]=press
+        let accepted=checks.values.allSatisfy{$0}
+        let report:[String:Any]=["titleClass":title,"descriptionClass":description,"checks":checks,
+            "gridMatches":gridMatches,"listMatches":lists.count,"listAncestorCount":listAncestorCount,
+            "cfAncestorCount":cfAncestorCount,"tabMatches":tabs.count,"tabGroupCount":tabGroupCount,
+            "actionStatus":Int(actionStatus.rawValue),"accepted":accepted]
+        guard accepted,let box=box,let listBox=listBox,let tabBox=tabBox,let nameClass=nameClass else{return (report,nil)}
+        return (report,StaticGridWitness(target:box,listbox:listBox,repositoryTab:tabBox,gridId:gridId,nameClass:nameClass))
+    }
+    func gridAssessments(_ rows:[OwnedAXNode],_ rect:CGRect)->[[String:Any]] {
+        let candidates=rows.filter{claimsId($0.item,gridId)}
+        need(candidates.count<=8,"bounded exact grid assessments exceeded")
+        return candidates.map{staticGridAssessment($0,rows,rect).0}
+    }
     // Read-only targeted census. #261 proved registration and the Repositories
     // AXPress, but retained no post-press AX tree. Do not infer a new selector
     // from that failure. Expose only fixed synthetic controls, their geometry,
@@ -588,7 +703,7 @@ if env["GE_SIGNED_NATIVE_UI"] == "core-open-restart" {
             need(candidates.count<=64,"bounded synthetic grid census exceeded")
         }
         need(ensureForeground()==rect,"foreground changed around read-only grid census")
-        coreEmit(["pid":pid,"window":expected,"operation":operation,"locatorOnly":true,"readOnly":true,"globalInputPosted":false,"expectedGridId":gridId,"expectedListId":listId,"expectedTabId":tabId,"windowRect":[rect.minX,rect.minY,rect.maxX,rect.maxY],"visited":scan.visited,"ownedNodes":scan.rows.count,"prunedNativeChrome":scan.prunedNativeChrome,"listboxDescendants":listboxDescendants,"candidates":candidates,"foreignContentTraversed":false]);exit(0)
+        coreEmit(["pid":pid,"window":expected,"operation":operation,"locatorOnly":true,"readOnly":true,"globalInputPosted":false,"expectedGridId":gridId,"expectedListId":listId,"expectedTabId":tabId,"windowRect":[rect.minX,rect.minY,rect.maxX,rect.maxY],"visited":scan.visited,"ownedNodes":scan.rows.count,"prunedNativeChrome":scan.prunedNativeChrome,"listboxDescendants":listboxDescendants,"candidates":candidates,"staticGridAssessments":gridAssessments(scan.rows,rect),"foreignContentTraversed":false]);exit(0)
     }
     let allowedOps:Set<String> = ["restart-repositories","restart-create","restart-field-name","restart-field-path","restart-confirm-create","restart-grid","restart-selected"]
     if allowedOps.contains(operation) {
@@ -597,72 +712,15 @@ if env["GE_SIGNED_NATIVE_UI"] == "core-open-restart" {
         func nodeNames(_ item:AXUIElement)->[String] {
             [kAXTitleAttribute,kAXDescriptionAttribute,kAXPlaceholderValueAttribute].compactMap{attr(item,$0 as String) as? String}
         }
-        func nodeRole(_ item:AXUIElement)->String {attr(item,kAXRoleAttribute as String) as? String ?? ""}
-        func positive(_ item:AXUIElement)->Bool { (attr(item,kAXEnabledAttribute as String) as? Bool)==true }
-        func matchesId(_ item:AXUIElement,_ id:String)->Bool {
-            // WKWebView may expose either accessibility identifier or DOM
-            // identifier. If both are present and conflict, refuse the node.
-            let values=["AXDOMIdentifier",kAXIdentifierAttribute as String].compactMap{attr(item,$0) as? String}.filter{ !$0.isEmpty }
-            return !values.isEmpty && values.allSatisfy{$0==id}
-        }
         func insideDialog(_ ancestry:[AXUIElement])->Bool{
             return ancestry.contains{ a in
                 let role=nodeRole(a), subrole=attr(a,kAXSubroleAttribute as String) as? String
                 return (role=="AXDialog" || subrole=="AXDialog" || (role=="AXGroup" && nodeNames(a).contains("Create a new repository"))) && nodeNames(a).contains("Create a new repository")
             }
         }
-        func actualSelected(_ item:AXUIElement)->Bool{
-            if let value=attr(item,kAXSelectedAttribute as String) as? Bool {return value}
-            if nodeRole(item)=="AXRadioButton",let value=attr(item,kAXValueAttribute as String) as? NSNumber {return value.intValue==1}
-            return false
-        }
-        // #263 actual owned WKWebView census exposed the exact FixtureRepo
-        // DOM option as AXStaticText. Never add this role to the generic list.
-        struct StaticGridWitness: Equatable {
-            let target: CGRect
-            let listbox: CGRect
-            let repositoryTab: CGRect
-            let gridId: String
-            func receipt()->[String:Any] {
-                func edges(_ r:CGRect)->[CGFloat]{[r.minX,r.minY,r.maxX,r.maxY]}
-                return ["gridId":gridId,"name":"FixtureRepo","role":"AXStaticText",
-                    "listboxId":"repo-list-listbox","listboxName":"Repositories","listboxRole":"AXList",
-                    "repositoryTabId":"work-tab-repositories","repositoryTabSelected":true,
-                    "targetBounds":edges(target),"listboxBounds":edges(listbox),"repositoryTabBounds":edges(repositoryTab),
-                    "ownedGridMatches":1,"ownedListboxMatches":1,"listboxAncestorCount":1,
-                    "enabled":true,"pressAvailable":true,"actionStatus":0]
-            }
-        }
-        func exactName(_ item:AXUIElement,_ name:String)->Bool {
-            [kAXTitleAttribute,kAXDescriptionAttribute].compactMap{attr(item,$0 as String) as? String}.contains(name)
-        }
-        func claimsId(_ item:AXUIElement,_ id:String)->Bool {
-            ["AXDOMIdentifier",kAXIdentifierAttribute as String].contains{attr(item,$0) as? String==id}
-        }
-        func possibleRepositoryList(_ item:AXUIElement)->Bool {
-            claimsId(item,"repo-list-listbox") || (nodeRole(item)=="AXList" && exactName(item,"Repositories"))
-        }
         func staticGridException(_ row:OwnedAXNode,_ rows:[OwnedAXNode])->StaticGridWitness? {
-            let item=row.item
-            guard operation=="restart-grid",nodeRole(item)=="AXStaticText",
-                  attr(item,"AXDOMIdentifier") as? String==gridId,matchesId(item,gridId),
-                  exactName(item,"FixtureRepo"),positive(item),let box=bounds(item),rect.contains(box),
-                  rows.filter({claimsId($0.item,gridId)}).count==1 else{return nil}
-            let lists=rows.filter{possibleRepositoryList($0.item)}
-            guard lists.count==1 else{return nil}
-            let list=lists[0].item
-            guard nodeRole(list)=="AXList",attr(list,"AXDOMIdentifier") as? String=="repo-list-listbox",
-                  matchesId(list,"repo-list-listbox"),exactName(list,"Repositories"),positive(list),
-                  let listBox=bounds(list),rect.contains(listBox),listBox.contains(box),
-                  row.ancestors.filter({possibleRepositoryList($0)}).count==1,
-                  row.ancestors.filter({CFEqual($0,list)}).count==1 else{return nil}
-            let tabs=rows.filter{claimsId($0.item,"work-tab-repositories")}
-            guard tabs.count==1,repositoryControl(tabs[0],rect),actualSelected(tabs[0].item),
-                  let tabBox=bounds(tabs[0].item),rect.contains(tabBox) else{return nil}
-            var actions:CFArray?
-            let actionStatus=AXUIElementCopyActionNames(item,&actions)
-            guard actionStatus == .success,(actions as? [String])?.contains(kAXPressAction as String)==true else{return nil}
-            return StaticGridWitness(target:box,listbox:listBox,repositoryTab:tabBox,gridId:gridId)
+            guard operation=="restart-grid" else{return nil}
+            return staticGridAssessment(row,rows,rect).1
         }
         func locate()->(AXUIElement,CGRect,String,StaticGridWitness?) {
             coreCheck()
@@ -688,6 +746,17 @@ if env["GE_SIGNED_NATIVE_UI"] == "core-open-restart" {
                 if match,let box=bounds(item),rect.contains(box),positive(item){result.append((item,box,role,staticWitness))}
             }
             coreCheck()
+            if operation=="restart-grid" && result.count != 1 {
+                let reports=gridAssessments(rows,rect)
+                // Compact categorical reason list, no arbitrary labels or values.
+                let reasons=reports.map{r in
+                    let checks=r["checks"] as? [String:Bool] ?? [:]
+                    return ["titleClass":r["titleClass"] ?? "unavailable","descriptionClass":r["descriptionClass"] ?? "unavailable","failed":checks.filter{!$0.value}.keys.sorted()] as [String:Any]
+                }
+                if let data=try? JSONSerialization.data(withJSONObject:reasons,options:[.sortedKeys]) {
+                    FileHandle.standardError.write(Data("STATIC_GRID_PREDICATES ".utf8));FileHandle.standardError.write(data);FileHandle.standardError.write(Data([10]))
+                }
+            }
             need(result.count==1,"exact owned visible restart control missing or ambiguous")
             return result[0]
         }

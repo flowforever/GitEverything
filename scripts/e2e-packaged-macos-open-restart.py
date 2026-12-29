@@ -194,7 +194,7 @@ def run(*,grid_only=False):
             try:
                 live(app)
                 row=checked(b.observe(helper,locator_env,"restart-grid-diagnostic",str(window["window"]),timeout=12),window)
-                macproof.grid_diagnostic(row,str(repo),window["window"],identities[app.pid])
+                macproof.grid_diagnostic(row,str(repo),window["window"],identities[app.pid],require_assessment=True)
                 live(app)
                 b.emit(out,"restored-"+phase+"-grid-census.json",row)
                 if screenshot:
@@ -202,7 +202,7 @@ def run(*,grid_only=False):
                     try:
                         b.subprocess_run(["screencapture","-x","-l",str(window["window"]),shot])
                         after=checked(b.observe(helper,locator_env,"restart-grid-diagnostic",str(window["window"]),timeout=12),window)
-                        macproof.grid_diagnostic(after,str(repo),window["window"],identities[app.pid])
+                        macproof.grid_diagnostic(after,str(repo),window["window"],identities[app.pid],require_assessment=True)
                         live(app)
                         require(after["windowRect"]==row["windowRect"],"owned diagnostic window geometry changed")
                         screenshot_receipt=b.png(shot)

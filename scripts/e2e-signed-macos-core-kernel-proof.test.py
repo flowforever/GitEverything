@@ -134,6 +134,12 @@ class Tests(unittest.TestCase):
         # Unknown actual native role may be *reported*, never authorized as
         # a click target without a subsequent exact reviewed correction.
         self.assertEqual(m.grid_diagnostic(row,REPO,11,identity),row)
+        with self.assertRaises(ValueError):m.grid_diagnostic(row,REPO,11,identity,require_assessment=True)
+        report={"titleClass":"aggregate-other","descriptionClass":"unavailable","checks":{**dict.fromkeys(m.GRID_CHECKS,True),"targetName":False},"gridMatches":1,"listMatches":1,"listAncestorCount":1,"cfAncestorCount":1,"tabMatches":1,"tabGroupCount":1,"actionStatus":0,"accepted":False}
+        augmented={**row,"staticGridAssessments":[report]}
+        self.assertEqual(m.grid_diagnostic(augmented,REPO,11,identity,require_assessment=True),augmented)
+        for assessments in ([],[report,report],[{**report,"titleClass":"arbitrary text"}]):
+            with self.assertRaises(ValueError):m.grid_diagnostic({**row,"staticGridAssessments":assessments},REPO,11,identity,require_assessment=True)
         for edit in ({"locatorOnly":False},{"globalInputPosted":True},{"foreignContentTraversed":True},{"window":10},{"expectedGridId":"other"},{"listboxDescendants":999},{"candidates":[candidate]*65},{"outcome":"passed"}):
             with self.subTest(edit=edit),self.assertRaises(ValueError):m.grid_diagnostic({**row,**edit},REPO,11,identity)
         for edit in ({"labels":["private data"]},{"identifiers":{"dom":"/foreign","identifier":"unavailable"}},{"binaryAXValue":4},{"pressAvailable":"true"},{"bounds":[1,2,1,3]}):
@@ -157,22 +163,41 @@ class Tests(unittest.TestCase):
     def test_static_grid_exact_witness_and_negative_identity_geometry(self):
         identity=k(202,1777770010);grid=driver.prooflib.ids(REPO,"macos")["grid"]
         rect=[320,71,1600,871];tb=[346,258,647,310];lb=[333,212,1287,328];nav=[545,74,664,106]
-        witness={"gridId":grid,"name":"FixtureRepo","role":"AXStaticText","listboxId":"repo-list-listbox","listboxName":"Repositories","listboxRole":"AXList","repositoryTabId":"work-tab-repositories","repositoryTabSelected":True,"targetBounds":tb,"listboxBounds":lb,"repositoryTabBounds":nav,"ownedGridMatches":1,"ownedListboxMatches":1,"listboxAncestorCount":1,"enabled":True,"pressAvailable":True,"actionStatus":0}
+        witness={"gridId":grid,"name":"FixtureRepo","nameClass":"fixed-name","role":"AXStaticText","listboxId":"repo-list-listbox","listboxName":"Repositories","listboxRole":"AXList","repositoryTabId":"work-tab-repositories","repositoryTabSelected":True,"targetBounds":tb,"listboxBounds":lb,"repositoryTabBounds":nav,"ownedGridMatches":1,"ownedListboxMatches":1,"listboxAncestorCount":1,"enabled":True,"pressAvailable":True,"actionStatus":0}
         base={"pid":202,"window":11,"operation":"restart-grid","role":"AXStaticText","kernelIdentity":identity}
         loc={**base,"bounds":tb,"locatorOnly":True,"staticGrid":witness}
         action={**base,"id":grid,"globalInputPosted":False,"staticGrid":copy.deepcopy(witness)}
         self.assertEqual(m.grid_action_pair(loc,action,REPO,11,identity,rect),witness)
-        for key,value in (("gridId","foreign"),("name","FixtureRepo foreign"),("listboxId","other"),("listboxName","other"),("listboxRole","AXGroup"),("repositoryTabSelected",False),("ownedGridMatches",2),("ownedListboxMatches",2),("listboxAncestorCount",0),("enabled",False),("pressAvailable",False),("actionStatus",-25200),("listboxBounds",[333,212,500,328]),("repositoryTabBounds",[1,2,3,4])):
+        for key,value in (("gridId","foreign"),("name","FixtureRepo foreign"),("nameClass","aggregate-other"),("nameClass","other"),("nameClass","FixtureRepo · /foreign"),("listboxId","other"),("listboxName","other"),("listboxRole","AXGroup"),("repositoryTabSelected",False),("ownedGridMatches",2),("ownedListboxMatches",2),("listboxAncestorCount",0),("enabled",False),("pressAvailable",False),("actionStatus",-25200),("listboxBounds",[333,212,500,328]),("repositoryTabBounds",[1,2,3,4])):
             with self.subTest(key=key),self.assertRaises(ValueError):
                 m.grid_action_pair({**loc,"staticGrid":{**witness,key:value}},action,REPO,11,identity,rect)
         for bad in ({**action,"staticGrid":{**witness,"enabled":1}},{**action,"staticGrid":{**witness,"listboxBounds":[333,212,1286,328]}},{**action,"pid":203},{**action,"globalInputPosted":True},{**action,"role":"AXButton"}):
             with self.assertRaises(ValueError):m.grid_action_pair(loc,bad,REPO,11,identity,rect)
+        tooltip={**witness,"nameClass":"frozen-tooltip"}
+        self.assertEqual(m.grid_action_pair({**loc,"staticGrid":tooltip},{**action,"staticGrid":tooltip},REPO,11,identity,rect),tooltip)
+        with self.assertRaises(ValueError):m.grid_action_pair({**loc,"staticGrid":tooltip},action,REPO,11,identity,rect)
         swift=(ROOT/"test/e2e/packaged/signed-macos-normal-quit.swift").read_text()
-        block=swift.split("func staticGridException",1)[1].split("func locate",1)[0]
-        for guard in ('operation=="restart-grid"','nodeRole(item)=="AXStaticText"','attr(item,"AXDOMIdentifier") as? String==gridId','matchesId(item,gridId)','exactName(item,"FixtureRepo")','positive(item)','rows.filter({claimsId($0.item,gridId)}).count==1','lists.count==1','nodeRole(list)=="AXList"','matchesId(list,"repo-list-listbox")','exactName(list,"Repositories")','listBox.contains(box)','row.ancestors.filter({CFEqual($0,list)}).count==1','tabs.count==1','actualSelected(tabs[0].item)','actionStatus == .success','kAXPressAction'):
+        block=swift.split("func staticGridAssessment",1)[1].split("func gridAssessments",1)[0]
+        for guard in ('nodeRole(item)=="AXStaticText"','attr(item,"AXDOMIdentifier") as? String==gridId','matchesId(item,gridId)','nameClass != nil','positive(item)','gridMatches==1','lists.count==1','nodeRole($0)=="AXList"','matchesId($0,"repo-list-listbox")','exactName($0,"Repositories")','outer.contains($0)','CFEqual($0,candidate)','cfAncestorCount==1','tabs.count==1','actualSelected($0.item)','actionStatus == .success','kAXPressAction','repositoryControl($0,rect)','checks.values.allSatisfy'):
             self.assertIn(guard,block)
+        self.assertIn('if name=="FixtureRepo · "+repo{return "frozen-tooltip"}',swift)
+        self.assertIn('if name=="FixtureRepo"{return "fixed-name"}',swift)
+        self.assertIn('return "aggregate-other"',swift)
+        self.assertIn('return staticGridAssessment(row,rows,rect).1',swift)
+        self.assertIn('STATIC_GRID_PREDICATES',swift)
         self.assertNotIn("AXUIElementPerformAction",block);self.assertNotIn("postToPid",block)
         self.assertIn("newWitness==staticWitness",swift)
+    def test_categorical_grid_predicates_names_counts_and_failure_diagnostics(self):
+        row={"titleClass":"frozen-tooltip","descriptionClass":"unavailable","checks":dict.fromkeys(m.GRID_CHECKS,True),"gridMatches":1,"listMatches":1,"listAncestorCount":1,"cfAncestorCount":1,"tabMatches":1,"tabGroupCount":1,"actionStatus":0,"accepted":True}
+        self.assertEqual(m.static_grid_assessment(row),row)
+        for category in ("aggregate-other","other","unavailable"):
+            refused=copy.deepcopy(row);refused["titleClass"]=category;refused["checks"]["targetName"]=False;refused["accepted"]=False
+            self.assertEqual(m.static_grid_assessment(refused),refused)
+            with self.assertRaises(ValueError):m.static_grid_assessment({**refused,"accepted":True})
+        for change in ({"titleClass":"FixtureRepo /private"},{"gridMatches":2},{"listMatches":0},{"cfAncestorCount":2},{"tabGroupCount":0},{"actionStatus":-25200},{"accepted":False},{"checks":{**row["checks"],"tabSelected":False}},{"checks":{**row["checks"],"targetName":1}}):
+            with self.assertRaises(ValueError):m.static_grid_assessment({**row,**change})
+        rejected=copy.deepcopy(row);rejected["checks"]["tabRepositoryControl"]=False;rejected["accepted"]=False
+        self.assertEqual(m.static_grid_assessment(rejected),rejected)
     def test_driver_single_shot_and_bounded_owned_ax(self):
         swift=(ROOT/"test/e2e/packaged/signed-macos-normal-quit.swift").read_text()
         driver=(ROOT/"scripts/e2e-packaged-macos-open-restart.py").read_text()
