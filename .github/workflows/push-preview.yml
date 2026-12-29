@@ -22,7 +22,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   source-gate:
-    if: github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/experiment/plugin-refactor-worker-candidate-linux-macos' && inputs.candidate_only == true && github.sha == inputs.expected_source && github.run_attempt == 1
+    if: github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/experiment/plugin-refactor-worker-candidate-mac-arm-cross' && inputs.candidate_only == true && github.sha == inputs.expected_source && github.run_attempt == 1
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -33,6 +33,7 @@ jobs:
       GE_EXPECTED_SOURCE_TREE: ${{ inputs.expected_tree }}
     outputs:
       source_gate: ${{ steps.gate.outputs.source_gate }}
+      cross_gate: ${{ steps.gate.outputs.cross_gate }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -40,49 +41,32 @@ jobs:
           persist-credentials: false
           fetch-depth: 3
       - run: python3 -B .github/scripts/refactor-preview-v5-gate.test.py
+      - run: python3 -B .github/scripts/refactor-preview-v5-mac-cross.test.py
       - id: gate
-        name: Exact source CI actual successful jobs and product parent
+        name: Exact source CI and actual cancelled zero-step ARM allocation
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
-          python3 -B .github/scripts/refactor-preview-v5-gate.py scope > "$RUNNER_TEMP/refactor-preview-v5-composite-source.json"
+          python3 -B .github/scripts/refactor-preview-v5-mac-cross.py scope > "$RUNNER_TEMP/refactor-preview-v5-composite-source.json"
           cat "$RUNNER_TEMP/refactor-preview-v5-composite-source.json"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: V5-linux-macos-partial-source-gate-${{ github.run_id }}
+          name: V5-mac-arm-cross-source-gate-${{ github.run_id }}
           path: ${{ runner.temp }}/refactor-preview-v5-composite-source.json
           if-no-files-found: error
   candidate:
     needs: [source-gate]
-    if: github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/experiment/plugin-refactor-worker-candidate-linux-macos' && inputs.candidate_only == true && github.sha == inputs.expected_source && github.run_attempt == 1 && needs.source-gate.outputs.source_gate == 'partial-linux-macos-52462601834'
-    name: Partial Linux/macOS unsigned isolated Worker Preview V5 (${{ matrix.target }})
+    if: github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/experiment/plugin-refactor-worker-candidate-mac-arm-cross' && inputs.candidate_only == true && github.sha == inputs.expected_source && github.run_attempt == 1 && needs.source-gate.outputs.source_gate == 'partial-linux-macos-52462601834' && needs.source-gate.outputs.cross_gate == 'mac-arm-cross-zero-step-52471913220'
+    name: Partial unsigned isolated Worker Preview V5 (macOS Intel cross ARM64, no ARM runtime)
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
         include:
-          - runner: ubuntu-24.04
-            target: x86_64-unknown-linux-gnu
-            platform: linux
-            arch: x86_64
-            bundle: appimage
-            extension: AppImage
-          - runner: ubuntu-24.04-arm
-            target: aarch64-unknown-linux-gnu
-            platform: linux
-            arch: aarch64
-            bundle: deb
-            extension: deb
           - runner: macos-26-intel
-            target: x86_64-apple-darwin
-            platform: macos
-            arch: x86_64
-            bundle: dmg
-            extension: dmg
-          - runner: macos-26
             target: aarch64-apple-darwin
             platform: macos
             arch: aarch64
@@ -92,9 +76,10 @@ jobs:
       GE_PREVIEW_WORKER_CANDIDATE: '1'
       GE_V5_SOURCE_GATE: ${{ needs.source-gate.outputs.source_gate }}
       GE_V5_PLATFORM_SCOPE: 'linux-macos-partial'
+      GE_V5_CROSS_GATE: ${{ needs.source-gate.outputs.cross_gate }}
       GE_EXPECTED_SOURCE_SHA: ${{ inputs.expected_source }}
       GE_EXPECTED_SOURCE_TREE: ${{ inputs.expected_tree }}
-      GE_PREVIEW_WORKER_NATIVE_TARGET: ${{ matrix.target }}
+      GE_PREVIEW_WORKER_CROSS_TARGET: ${{ matrix.target }}
       PYTHONDONTWRITEBYTECODE: '1'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -109,34 +94,27 @@ jobs:
           [[ "$GE_EXPECTED_SOURCE_SHA" =~ ^[0-9a-f]{40}$ && "$GE_EXPECTED_SOURCE_TREE" =~ ^[0-9a-f]{40}$ ]]
           [[ "$(git rev-parse HEAD)" = "$GITHUB_SHA" && "$GITHUB_SHA" = "$GITHUB_WORKFLOW_SHA" && "$GITHUB_SHA" = "$GE_EXPECTED_SOURCE_SHA" ]]
           [[ "$(git rev-parse HEAD^{tree})" = "$GE_EXPECTED_SOURCE_TREE" && -z "$(git status --porcelain --untracked-files=all)" ]]
-          python -B .github/scripts/refactor-preview-v5-gate.py consumer
+          python -B .github/scripts/refactor-preview-v5-mac-cross.py consumer
       - uses: pnpm/action-setup@v6.1.1
       - uses: actions/setup-node@v7.1.0
         with:
           node-version-file: .node-version
-      - name: Exact native Rust toolchain
-        shell: bash
-        run: rustup toolchain install 1.98.0 --profile minimal --target "${{ matrix.target }}"
-      - name: Actual compiled V5 identity and older/stable profile exclusion
-        shell: bash
-        run: python -B .github/scripts/refactor-preview-v5-gate.py identity
-      - name: Linux native musl prerequisites and exact Rust target
-        if: runner.os == 'Linux'
+      - name: Exact Intel Rust and ARM target
         shell: bash
         run: |
-          sudo apt-get update
-          sudo apt-get install -y musl-tools libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf build-essential libssl-dev file
-          rustup target add --toolchain 1.98.0 "${{ matrix.arch }}-unknown-linux-musl"
-      - name: Pin x86_64 AppImage tools (ARM64 uses native Debian package)
-        if: matrix.target == 'x86_64-unknown-linux-gnu'
-        uses: ./.github/actions/pin-linuxdeploy
+          rustup toolchain install 1.98.0 --profile minimal
+          rustup target add --toolchain 1.98.0 aarch64-apple-darwin
+      - name: Prove exact Intel host and ARM cross-toolchain without executing ARM
+        shell: bash
+        run: python -B .github/scripts/refactor-preview-v5-mac-cross.py toolchain
+      - name: Actual compiled V5 identity on Intel and older/stable profile exclusion
+        shell: bash
+        run: python -B .github/scripts/refactor-preview-v5-mac-cross.py identity
       - name: Local source guards
         shell: bash
         run: |
           python -B plugin-host/ci/preview_worker_package.test.py
           python -B plugin-host/ci/preview_worker_resources.test.py
-          python -B plugin-host/ci/preview_worker_linux_static.test.py
-          if [[ "${{ matrix.target }}" == "aarch64-unknown-linux-gnu" ]]; then python -B plugin-host/ci/preview_worker_v5_deb.test.py; fi
           node --test .github/scripts/refactor-preview-config.test.mjs
       - name: Prepare isolated candidate config
         shell: bash
@@ -151,24 +129,22 @@ jobs:
         run: python -B plugin-host/ci/preview_worker_package.py stage
       - name: Install frontend dependencies
         run: pnpm install --frozen-lockfile
-      - name: Build isolated thin candidate installer exactly once
+      - name: Build isolated ARM64 thin candidate installer exactly once (cross; never execute)
         shell: bash
         run: |
           export RUSTUP_TOOLCHAIN=1.98.0
-          pnpm tauri build --target "${{ matrix.target }}" --bundles "${{ matrix.bundle }}" --config "$RUNNER_TEMP/gitdesktop-preview.json"
-      - name: Guard x86_64 Linux AppImage startup
-        if: matrix.target == 'x86_64-unknown-linux-gnu'
-        run: bash .github/scripts/appimage-guard.sh
-      - name: Native package inspection / exact held resource bytes
+          pnpm tauri build --target "${{ matrix.target }}" --bundles "${{ matrix.bundle }}" --config "$RUNNER_TEMP/gitdesktop-preview.json" -- --locked
+      - name: Cross package inspection / exact held ARM resources (no ARM runtime)
         env:
           INSTALLER_PATH: src-tauri/target/${{ matrix.target }}/release/bundle/${{ matrix.bundle }}/*.${{ matrix.extension }}
         shell: bash
         run: node .github/scripts/refactor-preview-artifact.mjs
       - uses: actions/upload-artifact@v7
         with:
-          name: PARTIAL-LINUX-MACOS-UNSIGNED-NONAUTHORITATIVE-GitEverything-Refactor-Preview-V5-Worker-${{ matrix.target }}-${{ github.sha }}
+          name: PARTIAL-MACOS-INTEL-CROSS-ARM64-NO-ARM-RUNTIME-UNSIGNED-NONAUTHORITATIVE-GitEverything-Refactor-Preview-V5-Worker-${{ matrix.target }}-${{ github.sha }}
           path: |
             src-tauri/target/${{ matrix.target }}/release/bundle/${{ matrix.bundle }}/*.${{ matrix.extension }}
+            ${{ runner.temp }}/v5-arm-cross-toolchain.json
             ${{ runner.temp }}/gitdesktop-preview-build.json
             ${{ runner.temp }}/refactor-preview-v5-identity-unit.log
             ${{ runner.temp }}/unsigned-preview-worker-inclusion-evidence.json

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { REF, NAME, ID, BIN, assertScope, assertNoHostRegistrationConfig, isolatedConfig } from "./refactor-preview-config.mjs";
+import { REF, CROSS_REF, CROSS_TARGET, CROSS_GATE, NAME, ID, BIN, assertScope, assertNoHostRegistrationConfig, isolatedConfig } from "./refactor-preview-config.mjs";
 const read=(path)=>readFileSync(new URL(`../../${path}`,import.meta.url),"utf8");
 const sha="a".repeat(40);
 const good={GITHUB_REPOSITORY:"flowforever/GitEverything",GITHUB_REPOSITORY_ID:"1460836179",GITHUB_ACTIONS:"true",RUNNER_ENVIRONMENT:"github-hosted",GITHUB_EVENT_NAME:"workflow_dispatch",GITHUB_REF:REF,GITHUB_WORKFLOW_REF:`flowforever/GitEverything/.github/workflows/push-preview.yml@${REF}`,GITHUB_SHA:sha,GITHUB_WORKFLOW_SHA:sha,GE_PREVIEW_WORKER_CANDIDATE:"1",GE_EXPECTED_SOURCE_SHA:sha,GE_EXPECTED_SOURCE_TREE:"c".repeat(40),GE_V5_SOURCE_GATE:"partial-linux-macos-52462601834",GE_V5_PLATFORM_SCOPE:"linux-macos-partial",RUNNER_OS:"macOS",GITHUB_ENV:"env",RUNNER_TEMP:"temp",GITHUB_OUTPUT:"out"};
@@ -43,7 +43,7 @@ test("shared host registrations blocked before side effects, no inherited profil
   for(const file of ["app_store","oplog","review_notes"])assert.match(read(`src-tauri/src/${file}.rs`),/if crate::app_identity::REFACTOR_PREVIEW \{ None \} else/);
 });
 test("existing preview workflow dispatch uses distinct direct artifact, read-only permissions",()=>{
-  const workflow=read(".github/workflows/push-preview.yml");assert.match(workflow,/permissions:\s*contents: read/);assert.ok(workflow.includes(REF));assert.match(workflow,/refactor-preview-config.mjs/);assert.match(workflow,/refactor-preview-artifact.mjs/);assert.match(workflow,/GitEverything-Refactor-Preview/);assert.doesNotMatch(workflow,/gh release|secrets\.|contents: write/);
+  const workflow=read(".github/workflows/push-preview.yml");assert.match(workflow,/permissions:\s*contents: read/);assert.ok(workflow.includes(CROSS_REF));assert.match(workflow,/refactor-preview-config.mjs/);assert.match(workflow,/refactor-preview-artifact.mjs/);assert.match(workflow,/GitEverything-Refactor-Preview/);assert.doesNotMatch(workflow,/gh release|secrets\.|contents: write/);
 });
 
 test("reject accidental inherited OS installer hooks, resources or host associations",()=>{
@@ -64,19 +64,25 @@ test("Worker Preview manual branch exact source, no stable or generic fallback",
   assert.doesNotThrow(()=>assertScope(expected));
   for(const patch of [{GE_PREVIEW_WORKER_CANDIDATE:"0"},{GE_EXPECTED_SOURCE_SHA:"b".repeat(40)},{GE_EXPECTED_SOURCE_TREE:"foreign"},{GITHUB_REF:"refs/heads/experiment/plugin-refactor-preview"},{GITHUB_WORKFLOW_REF:"flowforever/GitEverything/.github/workflows/refactor-worker-preview-candidate.yml@"+ref},{GITHUB_EVENT_NAME:"push"},{TAURI_SIGNING_PRIVATE_KEY:"fixture"}])assert.throws(()=>assertScope({...expected,...patch}));
   const workflow=read(".github/workflows/push-preview.yml");
-  assert.match(workflow,/workflow_dispatch:/);assert.ok(workflow.includes(ref));
+  assert.match(workflow,/workflow_dispatch:/);assert.ok(workflow.includes(CROSS_REF));
   assert.doesNotMatch(workflow,/gh release|secrets\.|contents: write|universal-apple-darwin|^  push:/m);
   assert.equal((workflow.match(/preview_worker_package.py stage/g)||[]).length,1);
   assert.equal((workflow.match(/pnpm tauri build/g)||[]).length,1);
-  assert.match(workflow,/musl-tools[\s\S]*unknown-linux-musl/);assert.match(workflow,/needs: \[source-gate\]/);assert.match(workflow,/source_gate == 'partial-linux-macos-52462601834'/);
+  assert.doesNotMatch(workflow,/musl-tools|unknown-linux-musl/);assert.match(workflow,/needs: \[source-gate\]/);assert.match(workflow,/source_gate == 'partial-linux-macos-52462601834'/);
   assert.match(read("plugin-host/ci/preview_worker_resources.py"),/dynamic fallback refused/);
 });
 
 test("partial platform source package never claims Windows/physical coexistence and copies only isolated fixtures",()=>{
  const workflow=read(".github/workflows/push-preview.yml"),artifact=read(".github/scripts/refactor-preview-artifact.mjs");
- assert.equal((workflow.match(/            target:/g)||[]).length,4);assert.doesNotMatch(workflow,/runner: windows-/);
+ assert.equal((workflow.match(/            target:/g)||[]).length,1);assert.doesNotMatch(workflow,/runner: windows-|runner: ubuntu-|runner: macos-26\s*$/m);assert.match(workflow,/runner: macos-26-intel/);assert.match(workflow,/target: aarch64-apple-darwin/);
  assert.match(artifact,/actualNativeFilePlacement:true/);assert.match(artifact,/physicalCoexistenceVerified:false/);
  assert.match(artifact,/systemInstallNotTested:true/);assert.match(artifact,/actualAppLaunch:false/);
  assert.match(artifact,/dpkg-deb",\["-x"/);assert.match(artifact,/\/usr\/bin\/ditto/);assert.match(artifact,/copyFileSync\(installer,dest\)/);
  assert.doesNotMatch(artifact,/run\("open"|run\("sudo"|dpkg -i/);
+});
+
+test("exact Intel ARM cross gate excludes wrong host, native route and signing",()=>{
+ const e={...good,GITHUB_REF:CROSS_REF,GITHUB_WORKFLOW_REF:"flowforever/GitEverything/.github/workflows/push-preview.yml@"+CROSS_REF,RUNNER_ARCH:"X64",GE_PREVIEW_WORKER_CROSS_TARGET:CROSS_TARGET,GE_V5_CROSS_GATE:CROSS_GATE};
+ assert.doesNotThrow(()=>assertScope(e));
+ for(const patch of [{RUNNER_ARCH:"ARM64"},{RUNNER_OS:"Linux"},{GITHUB_REF:REF},{GE_V5_CROSS_GATE:"other"},{GE_PREVIEW_WORKER_NATIVE_TARGET:CROSS_TARGET},{GE_PREVIEW_WORKER_CROSS_TARGET:undefined},{APPLE_SIGNING_IDENTITY:"fixture"}])assert.throws(()=>assertScope({...e,...patch}));
 });

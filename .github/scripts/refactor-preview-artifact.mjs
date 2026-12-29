@@ -3,10 +3,11 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { createReadStream, copyFileSync, globSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
-import { ID, NAME, BIN, REF, WORKER_REF, assertScope } from "./refactor-preview-config.mjs";
+import { ID, NAME, BIN, REF, WORKER_REF, CROSS_REF, CROSS_HOST, CROSS_TARGET, crossRoute, assertScope } from "./refactor-preview-config.mjs";
 const candidate = process.env.GE_PREVIEW_WORKER_CANDIDATE === "1";
 assert.ok(candidate,"V5 package candidate only");assertScope(process.env);
-assert.equal(process.env.GITHUB_REF,candidate?WORKER_REF:REF);
+const cross=crossRoute(process.env);
+assert.equal(process.env.GITHUB_REF,cross?CROSS_REF:(candidate?WORKER_REF:REF));
 assert.equal(process.env.GITHUB_EVENT_NAME, "workflow_dispatch");
 assert.equal(process.env.GITDESKTOP_REFACTOR_PREVIEW,"1");
 assert.equal(process.env.VITE_GITDESKTOP_REFACTOR_PREVIEW,"1");
@@ -26,11 +27,13 @@ if (!candidate) assert.deepEqual(config.bundle.resources,{"../LICENSE":"LICENSE"
 // The present Preview DMG is universal; a single-architecture Worker
 // manifest cannot truthfully describe both slices. No thin fallback.
 
-const candidateArch = { X64:"x86_64", ARM64:"aarch64" }[process.env.RUNNER_ARCH];
+const candidateArch = cross?"aarch64":{ X64:"x86_64", ARM64:"aarch64" }[process.env.RUNNER_ARCH];
+if(cross) assert.equal(process.arch,"x64");
 if (candidate) assert.ok(candidateArch,"exact native candidate architecture required");
 const metaPath=join(process.env.RUNNER_TEMP,"gitdesktop-preview-build.json");
 const meta=JSON.parse(readFileSync(metaPath,"utf8"));
 assert.equal(meta.commit,process.env.GITHUB_SHA);assert.equal(meta.identifier,ID);assert.equal(meta.channel,"refactor-preview");assert.equal(meta.previewGeneration,5);assert.equal(meta.sourceCiRun,52462601834);assert.equal(meta.fullSourceGate,false);assert.equal(meta.platformScope,"linux-macos-partial");assert.deepEqual(meta.excludedPlatforms,["windows"]);assert.equal(meta.armRuntimeVerified,false);assert.equal(meta.physicalCoexistenceVerified,false);
+if(cross) {assert.equal(meta.buildHost,CROSS_HOST);assert.equal(meta.packageTarget,CROSS_TARGET);assert.equal(meta.crossCompiled,true);}
 const run=(cmd,args,options={})=>{
   const r=spawnSync(cmd,args,{encoding:"utf8",timeout:120000,maxBuffer:16*1024*1024,...options});
   assert.equal(r.status,0,`${cmd} failed: ${r.stderr}`);return r.stdout;
@@ -100,6 +103,19 @@ try {
       const exe=join(app,"Contents","MacOS",BIN);assert.ok(statSync(exe).isFile());
       const arch=run("lipo",["-archs",exe]).trim().split(/\s+/).sort();assert.deepEqual(arch,candidate?[candidateArch==="aarch64"?"arm64":"x86_64"]:["arm64","x86_64"]);
       packageEvidence={identifier:ID,binary:BIN,architectures:arch,finderService:false,installCoexistence:await checkInstallCoexistence("macos",app,exe)};
+      if(cross) {const worker=join(app,"Contents","Resources","workers","ge-plugin-host-macos-aarch64");
+        assert.equal(run("/usr/bin/lipo",["-archs",worker]).trim(),"arm64");
+        run("/usr/bin/codesign",["--verify","--deep","--strict",app]);
+        run("/usr/bin/codesign",["--verify","--strict",worker]);
+        for(const signed of [app,worker]) {
+          const signature=spawnSync("/usr/bin/codesign",["-d","--verbose=4",signed],{encoding:"utf8",timeout:30000,maxBuffer:1024*1024});
+          assert.equal(signature.status,0);
+          assert.match(signature.stderr,/^Signature=adhoc$/m);
+          assert.match(signature.stderr,/^TeamIdentifier=not set$/m);
+          assert.doesNotMatch(signature.stderr,/^Authority=/m);
+        }
+        packageEvidence={...packageEvidence,buildHost:CROSS_HOST,packageTarget:CROSS_TARGET,crossCompiled:true,armRuntimeVerified:false,appBinarySha256:shaFile(exe),appBinaryBytes:statSync(exe).size,workerArchitectures:["arm64"],workerBinarySha256:shaFile(worker),adHocAppAndWorkerSignaturesVerified:true};
+      }
       if(candidate){candidateRoot=temp;await verifyCandidate();}
     } finally { run("hdiutil",["detach",temp]); }
   } else if (process.env.RUNNER_OS === "Linux" && candidateArch === "aarch64") {

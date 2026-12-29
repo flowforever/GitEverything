@@ -156,6 +156,11 @@ def verify_stage(output, identity, platform, arch):
                 "workerVersion": "0.1.0", "workerLockSha256": stage.LOCK, "platform": platform,
                 "arch": arch, "abi": stage.ABI, "requestMagic": stage.REQ, "responseMagic": stage.RESP,
                 "relativePath": paths[2], "bytes": binary["bytes"], "binarySha256": binary["sha256"]}
+    cross=stage.cross_route(os.environ)
+    if cross:
+        require(platform=="macos" and arch=="aarch64" and proof.get("crossTarget")==stage.CROSS_TARGET and proof.get("rustHost")==stage.CROSS_HOST and proof.get("armRuntimeVerified") is False and "nativeTarget" not in proof,"wrong exact cross worker proof")
+    else:
+        require("crossTarget" not in proof and "rustHost" not in proof,"unexpected cross proof in native route")
     linux_static = platform=="linux" and proof.get("nativeTarget")==arch+"-unknown-linux-musl"
     if linux_static:
         import preview_worker_linux_static as static
@@ -168,11 +173,11 @@ def verify_stage(output, identity, platform, arch):
     require(manifest == expected and proof.get("schemaVersion") == 1
             and proof.get("scope") == "untrusted-preview-worker-stage-only"
             and proof.get("sourceSha") == identity["sourceSha"] and proof.get("sourceTree") == identity["sourceTree"]
-            and proof.get("nativeTarget") == (arch+"-unknown-linux-musl" if linux_static else stage.TARGETS[(platform, arch)])
+            and (cross or proof.get("nativeTarget") == (arch+"-unknown-linux-musl" if linux_static else stage.TARGETS[(platform, arch)]))
             and type(proof.get("runId")) is int and proof["runId"] > 0
             and proof.get("runAttempt") == identity.get("runAttempt")
             and isinstance(proof.get("rustc"),str) and "release: 1.98.0" in proof["rustc"].splitlines()
-            and f"host: {stage.TARGETS[(platform, arch)]}" in proof["rustc"].splitlines()
+            and f"host: {stage.rust_host_for(platform,arch)}" in proof["rustc"].splitlines()
             and proof.get("runtimeTreeSha256") == graph["sha256"]
             and proof.get("initialWorkerLockResolver") == stage.INITIAL_LOCK_PROOF
             and proof.get("currentWorkerLockedCompilation") == stage.LOCK_PROOF
@@ -259,12 +264,12 @@ def main():
     ap.add_argument("--installer",type=Path)
     args=ap.parse_args()
     source,tree,temp=stage.scope()
-    platform,arch=stage.native_target();stage.verify_lock(stage.ROOT)
+    platform,arch=stage.package_target();stage.verify_lock(stage.ROOT)
     config_path=temp/"gitdesktop-preview.json";build_path=temp/"gitdesktop-preview-build.json"
     config=stage.exact_json(config_path);build=stage.exact_json(build_path)
     require(build["commit"]==source and build["identifier"]==stage.ID and build["channel"]=="refactor-preview"
             and build["stableRelease"] is False,"foreign preview metadata")
-    require(os.environ.get("GE_PREVIEW_WORKER_CANDIDATE")=="1" and os.environ.get("GE_PREVIEW_WORKER_NATIVE_TARGET")==stage.TARGETS[(platform,arch)],"exact dedicated native candidate required")
+    require(os.environ.get("GE_PREVIEW_WORKER_CANDIDATE")=="1" and stage.package_triple(platform,arch)==stage.TARGETS[(platform,arch)],"exact dedicated native candidate required")
 
     if args.operation=="plan":
         require(args.extracted is None and args.installer is None,"unexpected plan arguments")
@@ -294,12 +299,22 @@ def main():
         require(installer.suffix==".deb" and ev.get("packageFormat")=="deb" and ev.get("architecture")=="arm64" and ev.get("package")=="git-everything-refactor-preview-v5" and ev.get("version")==config["version"] and ev.get("maintainerScriptsAbsent") is True and ev.get("actualInstallNotTested") is True,"missing exact native Debian identity")
         binary=held(extracted/"usr/bin"/stage.BIN,INSTALLER_MAX)
         require(stage.header_ok("linux","aarch64",binary["header"]) and binary["mode"]&0o111 and ev.get("appBinarySha256")==binary["sha256"] and ev.get("appBinaryBytes")==binary["bytes"],"exact extracted ARM64 app differs")
+    if stage.cross_route(os.environ):
+        require(build.get("buildHost")==stage.CROSS_HOST and build.get("packageTarget")==stage.CROSS_TARGET and build.get("crossCompiled") is True and build.get("armRuntimeVerified") is False,"wrong cross app metadata")
+        exe=extracted/(stage.NAME+".app")/"Contents/MacOS"/stage.BIN
+        b=held(exe,INSTALLER_MAX)
+        require(stage.header_ok("macos","aarch64",b["header"]) and b["mode"]&0o111 and ev.get("appBinarySha256")==b["sha256"] and ev.get("appBinaryBytes")==b["bytes"] and ev.get("workerArchitectures")==["arm64"] and ev.get("adHocAppAndWorkerSignaturesVerified") is True and ev.get("buildHost")==stage.CROSS_HOST and ev.get("packageTarget")==stage.CROSS_TARGET and ev.get("crossCompiled") is True and ev.get("armRuntimeVerified") is False,"wrong held ARM app Mach-O")
     result=inspect_candidate(stage_dir(temp,platform,arch),identity,extracted,platform,arch,[arch],installer,
                              build["installer"]["sha256"],build["installer"]["bytes"],stage.file_sha(build_path))
     stage_proof=verify_stage(stage_dir(temp,platform,arch),identity,platform,arch)["proof"]
     require(stage_proof["runId"]==int(os.environ["GITHUB_RUN_ID"]) and stage_proof["runAttempt"]==int(os.environ["GITHUB_RUN_ATTEMPT"]), "foreign stage run")
     require(result["sourceSha"]==source and result["sourceTree"]==tree and stage.scope()[:2]==(source,tree),
             "candidate source changed during native inspection")
+    if stage.cross_route(os.environ):
+        worker_path="workers/"+stage.fixed_name(platform,arch)
+        observed=[x for x in result["files"] if x["relativePath"]==worker_path]
+        require(len(observed)==1 and observed[0]["sha256"]==ev.get("workerBinarySha256"),"wrong held ARM worker inspection digest")
+        result.update(buildHost=stage.CROSS_HOST,packageTarget=stage.CROSS_TARGET,crossCompiled=True,armRuntimeVerified=False)
     stage.write_new(temp/"unsigned-preview-worker-inclusion-evidence.json",stage.canonical(result))
 
 

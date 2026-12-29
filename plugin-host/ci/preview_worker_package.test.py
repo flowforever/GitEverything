@@ -29,6 +29,20 @@ def header(os_name, arch):
 
 
 class PackageGuards(unittest.TestCase):
+    def test_exact_mac_cross_target_distinguishes_actual_host(self):
+        e={"GE_PREVIEW_WORKER_CROSS_TARGET":m.CROSS_TARGET,"GE_V5_CROSS_GATE":m.CROSS_GATE,"GITHUB_REF":m.CROSS_REF,"GITHUB_WORKFLOW_REF":"flowforever/GitEverything/"+m.WORKER_WORKFLOW+"@"+m.CROSS_REF,"RUNNER_OS":"macOS","RUNNER_ARCH":"X64"}
+        with patch.dict(os.environ,e,clear=True),patch.object(m,"native_target",return_value=("macos","x86_64")):
+            self.assertEqual(m.package_target(),("macos","aarch64"))
+            self.assertEqual(m.package_triple("macos","aarch64"),m.CROSS_TARGET)
+            self.assertEqual(m.rust_host_for("macos","aarch64"),m.CROSS_HOST)
+            with self.assertRaises(ValueError):m.package_triple("macos","x86_64")
+        for bad in ({"RUNNER_ARCH":"ARM64"},{"RUNNER_OS":"Linux"},{"GITHUB_REF":m.WORKER_REF},{"GE_V5_CROSS_GATE":"forged"},{"GE_PREVIEW_WORKER_NATIVE_TARGET":m.CROSS_TARGET},{"GE_PREVIEW_WORKER_CROSS_TARGET":"x86_64-apple-darwin"}):
+            with self.assertRaises(ValueError):m.cross_route(e|bad)
+        with patch.dict(os.environ,e,clear=True),patch.object(m,"native_target",return_value=("macos","aarch64")):
+            with self.assertRaises(ValueError):m.package_target()
+        self.assertFalse(m.cross_route({}))
+        with self.assertRaises(ValueError):m.cross_route({"GITHUB_REF":m.CROSS_REF})
+
     def test_actual_committed_lock_resolver_identity(self):
         self.assertEqual(len(m.verify_lock(m.ROOT)), 138)
         self.assertEqual(m.file_sha(m.ROOT/"plugin-host/Cargo.lock"), m.LOCK)

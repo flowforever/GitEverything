@@ -54,6 +54,10 @@ BIN = "giteverything-refactor-preview-v5"
 REF = "refs/heads/experiment/plugin-refactor-worker-candidate-linux-macos"
 WORKER_REF = "refs/heads/experiment/plugin-refactor-worker-candidate-linux-macos"
 WORKER_WORKFLOW = ".github/workflows/push-preview.yml"
+CROSS_REF = "refs/heads/experiment/plugin-refactor-worker-candidate-mac-arm-cross"
+CROSS_GATE = "mac-arm-cross-zero-step-52471913220"
+CROSS_TARGET = "aarch64-apple-darwin"
+CROSS_HOST = "x86_64-apple-darwin"
 ABI, REQ, RESP = "1.0.0", "GEWASM1Q", "GEWASM1R"
 TARGETS = {
     (os_name, arch): f"{arch}-{suffix}"
@@ -162,6 +166,39 @@ def native_target():
     return os_name, arch
 
 
+def cross_route(e):
+    """Only the exact review-gated Intel host -> ARM package workflow."""
+    cross = e.get("GE_PREVIEW_WORKER_CROSS_TARGET")
+    if cross is None:
+        require(e.get("GE_V5_CROSS_GATE") is None and e.get("GITHUB_REF") != CROSS_REF, "incomplete cross route")
+        return False
+    require(cross == CROSS_TARGET and e.get("GE_V5_CROSS_GATE") == CROSS_GATE
+            and e.get("GITHUB_REF") == CROSS_REF
+            and e.get("GITHUB_WORKFLOW_REF") == "flowforever/GitEverything/"+WORKER_WORKFLOW+"@"+CROSS_REF
+            and e.get("RUNNER_OS") == "macOS" and e.get("RUNNER_ARCH") == "X64"
+            and e.get("GE_PREVIEW_WORKER_NATIVE_TARGET") is None, "wrong exact cross package route")
+    return True
+
+
+def package_target():
+    actual = native_target()
+    if cross_route(os.environ):
+        require(actual == ("macos", "x86_64"), "not actual Intel host")
+        return "macos", "aarch64"
+    return actual
+
+
+def package_triple(os_name, arch):
+    triple = TARGETS[(os_name, arch)]
+    key = "GE_PREVIEW_WORKER_CROSS_TARGET" if cross_route(os.environ) else "GE_PREVIEW_WORKER_NATIVE_TARGET"
+    require(os.environ.get(key) == triple, "foreign candidate app target")
+    return triple
+
+
+def rust_host_for(os_name,arch):
+    return CROSS_HOST if cross_route(os.environ) else TARGETS[(os_name,arch)]
+
+
 def run(*args):
     p = subprocess.run(args, cwd=ROOT, check=True, capture_output=True, text=True, timeout=7200)
     return p.stdout.strip()
@@ -171,7 +208,7 @@ def scope():
     e = os.environ
     candidate = e.get("GE_PREVIEW_WORKER_CANDIDATE")
     require(candidate=="1", "exact V5 Worker candidate flag required")
-    ref,workflow = (WORKER_REF,WORKER_WORKFLOW) if candidate=="1" else (REF,".github/workflows/push-preview.yml")
+    ref,workflow = (CROSS_REF if cross_route(e) else WORKER_REF),WORKER_WORKFLOW
     require(e.get("GITHUB_ACTIONS") == "true" and e.get("RUNNER_ENVIRONMENT") == "github-hosted"
             and e.get("GITHUB_REPOSITORY") == "flowforever/GitEverything"
             and e.get("GITHUB_REPOSITORY_ID") == "1460836179"
@@ -285,10 +322,8 @@ def copy_cargo_output(exe, staged, output, build_target, os_name):
 
 def stage():
     source, tree, temp = scope()
-    os_name, arch = native_target()
-    triple = TARGETS[(os_name, arch)]
-    if os.environ.get("GE_PREVIEW_WORKER_CANDIDATE")=="1":
-        require(os.environ.get("GE_PREVIEW_WORKER_NATIVE_TARGET")==triple,"foreign native candidate app target")
+    os_name, arch = package_target()
+    triple = package_triple(os_name, arch)
     verify_lock(ROOT)
     config = exact_json(temp/"gitdesktop-preview.json")
     build = exact_json(temp/"gitdesktop-preview-build.json")
@@ -305,7 +340,7 @@ def stage():
         build_target=linux_static["target"]
     else:
         rust = run("rustc", "+1.98.0", "-Vv")
-        require("release: 1.98.0" in rust.splitlines() and f"host: {triple}" in rust.splitlines(), "wrong native Rust toolchain")
+        require("release: 1.98.0" in rust.splitlines() and f"host: {rust_host_for(os_name,arch)}" in rust.splitlines(), "wrong actual Rust host toolchain")
         cargo = ("cargo", "+1.98.0")
         graph = run(*cargo, "tree", "--locked", "--manifest-path", "plugin-host/Cargo.toml", "--target", triple, "--edges", "normal")
         require("wasmtime v52.0.1" in graph and "wasmtime-wasi" not in graph, "unexpected normal runtime graph")
@@ -331,7 +366,9 @@ def stage():
     write_new(output/"unsigned-stage-evidence.json", canonical({
         "schemaVersion": 1, "scope": "untrusted-preview-worker-stage-only",
         "sourceSha": source, "sourceTree": tree, "runId": int(os.environ["GITHUB_RUN_ID"]),
-        "runAttempt": int(os.environ["GITHUB_RUN_ATTEMPT"]), "nativeTarget": build_target, "rustc": rust,
+        "runAttempt": int(os.environ["GITHUB_RUN_ATTEMPT"]), "rustc": rust,
+        **({"crossTarget":build_target,"rustHost":CROSS_HOST,"armRuntimeVerified":False}
+           if cross_route(os.environ) else {"nativeTarget":build_target}),
         **({"linuxStaticImage":linux_static} if linux_static is not None else {}),
         "initialWorkerLockResolver": INITIAL_LOCK_PROOF, "currentWorkerLockedCompilation": LOCK_PROOF, "workerManifestSha256": sha(canonical(expected)),
         "appIdentitySha256": sha(canonical(identity)), "runtimeTreeSha256": sha((graph+"\n").encode()),
@@ -344,7 +381,8 @@ def stage():
 def link_package():
     """Bind inspected actual app installer bytes; NOT proof worker was bundled."""
     source, tree, temp = scope()
-    os_name, arch = native_target()
+    os_name, arch = package_target()
+    package_triple(os_name,arch)
     output = temp/f"ge-preview-worker-stage-{os_name}-{arch}"
     require(output.resolve(strict=True) == output, "redirected stage")
     payload = output/"candidate-resources"

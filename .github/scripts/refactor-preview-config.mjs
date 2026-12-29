@@ -5,6 +5,10 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const WORKER_REF = "refs/heads/experiment/plugin-refactor-worker-candidate-linux-macos";
+export const CROSS_REF = "refs/heads/experiment/plugin-refactor-worker-candidate-mac-arm-cross";
+export const CROSS_TARGET = "aarch64-apple-darwin";
+export const CROSS_HOST = "x86_64-apple-darwin";
+export const CROSS_GATE = "mac-arm-cross-zero-step-52471913220";
 export const WORKER_WORKFLOW = ".github/workflows/push-preview.yml";
 export const REF = WORKER_REF;
 export const NAME = "GitEverything Refactor Preview V5";
@@ -18,6 +22,20 @@ const conflicting = [
   "TAURI_SIGNING_PRIVATE_KEY", "TAURI_SIGNING_PRIVATE_KEY_PASSWORD",
   "APPLE_CERTIFICATE", "APPLE_SIGNING_IDENTITY", "APPLE_API_KEY",
 ];
+export function crossRoute(env) {
+  if (env.GE_PREVIEW_WORKER_CROSS_TARGET===undefined) {
+    assert.equal(env.GE_V5_CROSS_GATE,undefined);
+    assert.notEqual(env.GITHUB_REF,CROSS_REF);
+    return false;
+  }
+  assert.equal(env.GE_PREVIEW_WORKER_CROSS_TARGET,CROSS_TARGET);
+  assert.equal(env.GE_V5_CROSS_GATE,CROSS_GATE);
+  assert.equal(env.GITHUB_REF,CROSS_REF);
+  assert.equal(env.GITHUB_WORKFLOW_REF,`flowforever/GitEverything/${WORKER_WORKFLOW}@${CROSS_REF}`);
+  assert.equal(env.RUNNER_OS,"macOS");assert.equal(env.RUNNER_ARCH,"X64");
+  assert.equal(env.GE_PREVIEW_WORKER_NATIVE_TARGET,undefined);
+  return true;
+}
 export function assertScope(env) {
   assert.equal(env.GITHUB_REPOSITORY, "flowforever/GitEverything");
   assert.equal(env.GITHUB_REPOSITORY_ID, "1460836179");
@@ -25,8 +43,9 @@ export function assertScope(env) {
   assert.equal(env.RUNNER_ENVIRONMENT, "github-hosted");
   assert.equal(env.GITHUB_EVENT_NAME, "workflow_dispatch");
   assert.equal(env.GE_PREVIEW_WORKER_CANDIDATE,"1");
-  assert.equal(env.GITHUB_REF,WORKER_REF);
-  assert.equal(env.GITHUB_WORKFLOW_REF,`flowforever/GitEverything/${WORKER_WORKFLOW}@${WORKER_REF}`);
+  const ref=crossRoute(env)?CROSS_REF:WORKER_REF;
+  assert.equal(env.GITHUB_REF,ref);
+  assert.equal(env.GITHUB_WORKFLOW_REF,`flowforever/GitEverything/${WORKER_WORKFLOW}@${ref}`);
   assert.equal(env.GE_EXPECTED_SOURCE_SHA,env.GITHUB_SHA);
   assert.match(env.GE_EXPECTED_SOURCE_TREE??"",/^[0-9a-f]{40}$/);
   assert.equal(env.GE_V5_SOURCE_GATE,"partial-linux-macos-52462601834");
@@ -94,7 +113,7 @@ function prepare(env) {
   assert.ok(!existsSync(new URL("../../src-tauri/Info.plist", import.meta.url)), "Implicit Finder Info.plist is not allowed");
   const config = isolatedConfig(read(file), override.app?.windows ?? base.app.windows, env.RUNNER_OS);
   writeFileSync(file, JSON.stringify(config, null, 2)+"\n");
-  writeFileSync(manifestFile, JSON.stringify({ ...read(manifestFile), channel:"refactor-preview", identifier:ID, productName:NAME, binary:BIN, updaterEnabled:false, externalRegistrationsEnabled:false, signing: env.RUNNER_OS === "macOS" ? "ad-hoc-not-notarized" : "unsigned", stableRelease:false, previewGeneration:5, sourceCiRun:52462601834,fullSourceGate:false,platformScope:"linux-macos-partial",excludedPlatforms:["windows"],armRuntimeVerified:false,physicalCoexistenceVerified:false },null,2)+"\n");
+  writeFileSync(manifestFile, JSON.stringify({ ...read(manifestFile), channel:"refactor-preview", identifier:ID, productName:NAME, binary:BIN, updaterEnabled:false, externalRegistrationsEnabled:false, signing: env.RUNNER_OS === "macOS" ? "ad-hoc-not-notarized" : "unsigned", stableRelease:false, previewGeneration:5, sourceCiRun:52462601834,fullSourceGate:false,platformScope:"linux-macos-partial",excludedPlatforms:["windows"],armRuntimeVerified:false,physicalCoexistenceVerified:false, ...(crossRoute(env)?{buildHost:CROSS_HOST,packageTarget:CROSS_TARGET,crossCompiled:true}:{}) },null,2)+"\n");
   appendFileSync(env.GITHUB_ENV, "GITDESKTOP_REFACTOR_PREVIEW=1\nVITE_GITDESKTOP_REFACTOR_PREVIEW=1\nGITDESKTOP_REFACTOR_PREVIEW_V5=1\nVITE_GITDESKTOP_REFACTOR_PREVIEW_V5=1\nVITE_POSTHOG_KEY=\nVITE_POSTHOG_HOST=\n");
 }
 if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) prepare(process.env);

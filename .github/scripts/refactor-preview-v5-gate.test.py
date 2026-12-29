@@ -100,6 +100,12 @@ class Checks(unittest.TestCase):
   self.assertNotIn("\n  push:",w);self.assertNotIn("\n  pull_request:",w);self.assertNotIn("contents: write",w)
   self.assertNotIn("gh release",w);self.assertEqual(w.count("pnpm tauri build"),1);self.assertEqual(w.count("preview_worker_package.py stage"),1)
   self.assertIn("needs: [source-gate]",w);self.assertNotIn("universal-apple-darwin",w)
-  self.assertEqual(w.count("            target:"),4);self.assertNotIn("runner: windows-",w);self.assertIn("partial-linux-macos-52462601834",w)
+  if "refs/heads/experiment/plugin-refactor-worker-candidate-mac-arm-cross" in w:
+   self.assertEqual(w.count("            target:"),1)
+   self.assertIn("runner: macos-26-intel",w);self.assertIn("target: aarch64-apple-darwin",w)
+   self.assertIn("mac-arm-cross-zero-step-52471913220",w);self.assertIn("refactor-preview-v5-mac-cross.py scope",w)
+   self.assertNotIn("runner: ubuntu-",w);self.assertNotIn("runner: macos-26\n",w)
+  else:self.assertEqual(w.count("            target:"),4)
+  self.assertNotIn("runner: windows-",w);self.assertIn("partial-linux-macos-52462601834",w)
   self.assertFalse((m.ROOT/".github/workflows/refactor-worker-preview-candidate.yml").exists())
 if __name__=="__main__":unittest.main()

@@ -55,7 +55,8 @@ class Candidate(unittest.TestCase):
         self.synthetic_env=patch.dict(os.environ)
         self.synthetic_env.start()
         self.addCleanup(self.synthetic_env.stop)
-        os.environ.pop("GE_PREVIEW_WORKER_CANDIDATE",None)
+        for k in ("GE_PREVIEW_WORKER_CANDIDATE","GE_PREVIEW_WORKER_CROSS_TARGET","GE_V5_CROSS_GATE","GITHUB_REF"):
+            os.environ.pop(k,None)
 
     @unittest.skipIf(os.name=="nt","POSIX Linux fixture")
     def test_candidate_rejects_synthetic_gnu_and_fake_musl_proofs(self):
@@ -72,6 +73,21 @@ class Candidate(unittest.TestCase):
                         m.inspect_candidate(*args)
                     self.assertEqual(os.environ["GE_PREVIEW_WORKER_CANDIDATE"],"1")
                 self.assertNotIn("GE_PREVIEW_WORKER_CANDIDATE",os.environ)
+    def test_cross_stage_proof_requires_intel_host_and_arm_binary_not_runtime(self):
+        e={"GE_PREVIEW_WORKER_CROSS_TARGET":s.CROSS_TARGET,"GE_V5_CROSS_GATE":s.CROSS_GATE,"GITHUB_REF":s.CROSS_REF,"GITHUB_WORKFLOW_REF":"flowforever/GitEverything/"+s.WORKER_WORKFLOW+"@"+s.CROSS_REF,"RUNNER_OS":"macOS","RUNNER_ARCH":"X64"}
+        with tempfile.TemporaryDirectory() as d:
+            args,_,_=fixture(Path(d).resolve(),"macos","aarch64")
+            proof=args[0]/"unsigned-stage-evidence.json";v=s.exact_json(proof);v.pop("nativeTarget")
+            v.update(crossTarget=s.CROSS_TARGET,rustHost=s.CROSS_HOST,armRuntimeVerified=False,rustc="release: 1.98.0\nhost: "+s.CROSS_HOST)
+            proof.write_bytes(s.canonical(v))
+            with patch.dict(os.environ,e,clear=True):
+                self.assertTrue(m.inspect_candidate(*args)["packageBytesMatched"])
+                for bad in ({"rustHost":s.CROSS_TARGET},{"crossTarget":s.CROSS_HOST},{"armRuntimeVerified":True},{"nativeTarget":s.CROSS_TARGET},{"rustc":"release: 1.98.0\nhost: "+s.CROSS_TARGET}):
+                    proof.write_bytes(s.canonical(v|bad))
+                    with self.assertRaises(ValueError):m.inspect_candidate(*args)
+                proof.write_bytes(s.canonical(v))
+            with self.assertRaises(ValueError):m.inspect_candidate(*args)
+
     def test_exact_all_six_layout_bytes_nonadmitting(self):
         for platform,arch in s.TARGETS:
             if os.name=="nt" and platform!="windows": continue
