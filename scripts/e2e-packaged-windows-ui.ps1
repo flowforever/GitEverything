@@ -515,7 +515,7 @@ function Restart-WindowClassification($row,$desktop) {
   return 'unknown'
 }
 function Restart-WindowRoster([string]$stage,[uint32]$owner,[long]$expectedWindow=0) {
-  if ([Array]::IndexOf(@('pre-duplicate','duplicate-poll-primary','duplicate-poll-child','post-duplicate','first-normal-close','restored-normal-close','index-staged-owner','index-unstaged-owner','index-restaged-owner','index-disclose-commit-owner','index-title-owner','index-committed-owner'),$stage) -lt 0) {throw 'Unknown restart window observation'}
+  if ([Array]::IndexOf(@('pre-duplicate','duplicate-poll-primary','duplicate-poll-child','post-duplicate','first-normal-close','restored-normal-close','index-staged-owner','index-unstaged-owner','index-restaged-owner','index-disclose-commit-owner','index-disclose-commit-expanded-owner','index-title-owner','index-committed-owner'),$stage) -lt 0) {throw 'Unknown restart window observation'}
   $desktop=Frame-Record (ActualDesktop)
   if (!(Restart-RectPositive $desktop)) {throw 'Actual desktop geometry unavailable'}
   $rows=@()

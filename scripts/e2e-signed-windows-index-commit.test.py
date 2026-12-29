@@ -1,5 +1,5 @@
 """Offline actual disposable Git oracle tests; no Windows UI, no admission."""
-import copy,hashlib,importlib.util,json,pathlib,shutil,subprocess,tempfile,unittest
+import copy,hashlib,importlib.util,json,pathlib,re,shutil,subprocess,tempfile,unittest
 ROOT=pathlib.Path(__file__).resolve().parent
 spec=importlib.util.spec_from_file_location("index",ROOT/"e2e-signed-windows-index-commit.py")
 m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
@@ -33,7 +33,10 @@ class Tests(unittest.TestCase):
     def test_exact_inert_scope_and_baseline_before_input(self):
         root=ROOT.parent
         git=lambda *args:subprocess.check_output(["git","-C",str(root),*args],text=True).strip()
-        handle=git("rev-parse","HEAD^")
+        expansion=git("rev-parse","HEAD^")
+        self.assertEqual(expansion,"c66200824846f477b9412ac56689b8a17ccee22a")
+        self.assertEqual(git("rev-parse",expansion+"^{tree}"),"273722fc0f313bd850ddf5b829fe1b513bcf7b78")
+        handle=git("rev-parse",expansion+"^")
         self.assertEqual(handle,"5efe89cac2f29780009546e8e793e39753c29b1e")
         self.assertEqual(git("rev-parse",handle+"^{tree}"),"11f6c772c13b67554d9729ad92a6a0108421ec68")
         activation=git("rev-parse",handle+"^")
@@ -43,8 +46,9 @@ class Tests(unittest.TestCase):
         self.assertEqual(git("rev-parse",inert+"^{tree}"),"098a8fe16582f41fdc378f6616d639aa84b269fc")
         self.assertEqual(set(git("diff","--name-only",base,inert).splitlines()),{"scripts/e2e-packaged-windows-ui.ps1","scripts/e2e-signed-windows-index-commit.ps1","scripts/e2e-signed-windows-index-commit.py","scripts/e2e-signed-windows-index-commit.test.py"})
         self.assertEqual(set(git("diff","--name-only",activation,handle).splitlines()),{"scripts/e2e-signed-windows-index-commit-scope.py","scripts/e2e-signed-windows-index-commit.test.py"})
-        self.assertEqual(set(git("diff","--name-only",handle,"HEAD").splitlines()),{"scripts/e2e-signed-windows-index-commit-scope.py","scripts/e2e-signed-windows-index-commit.test.py","scripts/e2e-signed-windows-index-commit.py","scripts/e2e-signed-windows-index-commit.ps1"})
-        for f in (".github/workflows/e2e-regression.yml","scripts/e2e-packaged-pilot-dispatch.py","scripts/e2e-packaged-windows-ui.ps1"):
+        self.assertEqual(set(git("diff","--name-only",handle,expansion).splitlines()),{"scripts/e2e-signed-windows-index-commit-scope.py","scripts/e2e-signed-windows-index-commit.test.py","scripts/e2e-signed-windows-index-commit.py","scripts/e2e-signed-windows-index-commit.ps1"})
+        self.assertEqual(set(git("diff","--name-only",expansion,"HEAD").splitlines()),{"scripts/e2e-signed-windows-index-commit-scope.py","scripts/e2e-signed-windows-index-commit.test.py","scripts/e2e-packaged-windows-ui.ps1"})
+        for f in (".github/workflows/e2e-regression.yml","scripts/e2e-packaged-pilot-dispatch.py"):
             self.assertEqual(git("rev-parse","HEAD:"+f),git("rev-parse",activation+":"+f))
         source=(ROOT/"e2e-signed-windows-index-commit.ps1").read_text()
         self.assertLess(source.index("$baseline=Index-Oracle baseline"),source.index("$runtime=Restart-Launch 'first'"))
@@ -176,6 +180,31 @@ class Tests(unittest.TestCase):
             with tempfile.TemporaryDirectory() as t:
                 f=pathlib.Path(t).resolve()/"exact.txt";f.write_bytes(b"data")
                 self.assertEqual(scope.regular(f.parent,f.name),b"data")
+    def test_exact_native_stage_producer_consumer_allowlist_agreement(self):
+        shared=(ROOT/"e2e-packaged-windows-ui.ps1").read_text()
+        native=(ROOT/"e2e-signed-windows-index-commit.ps1").read_text()
+        # Actual #277 reached post-expand owner check, but the shared
+        # roster allowlist lacked this newly emitted success-stage name.
+        line=next(x for x in shared.splitlines() if "Unknown restart window observation" in x)
+        stages=re.findall(r"'([a-z][a-z0-9-]+)'",line)
+        self.assertEqual(len(stages),len(set(stages)))
+        literal=set(re.findall(r"Restart-OnlyPrimary \$runtime '(index-[a-z-]+-owner)'",native))
+        calls=set(re.findall(r"Index-Invoke '[^']+' '([a-z-]+)'",native))
+        native_stages=literal|{"index-"+phase+"-owner" for phase in calls}
+        self.assertEqual(native_stages,{"index-staged-owner","index-unstaged-owner","index-restaged-owner","index-disclose-commit-owner","index-disclose-commit-expanded-owner","index-title-owner","index-committed-owner"})
+        self.assertEqual(native_stages,{s for s in stages if s.startswith("index-")})
+        self.assertEqual(set(stages)-native_stages,{"pre-duplicate","duplicate-poll-primary","duplicate-poll-child","post-duplicate","first-normal-close","restored-normal-close"})
+        # Ensure the only shared driver alteration is the exact single
+        # newly required stage, with every original roster guard unchanged.
+        before=subprocess.check_output(["git","-C",str(ROOT.parent),"show","HEAD^:scripts/e2e-packaged-windows-ui.ps1"],text=True)
+        old="'index-disclose-commit-owner','index-title-owner'"
+        new="'index-disclose-commit-owner','index-disclose-commit-expanded-owner','index-title-owner'"
+        self.assertEqual(before.count(old),1)
+        self.assertEqual(shared,before.replace(old,new))
+        # Both optional verifier paths are still exact, no stage wildcard.
+        oracle=(ROOT/"e2e-signed-windows-index-commit.py").read_text()
+        self.assertIn('["disclose-commit","disclose-commit-expanded"] if disclose else []',oracle)
+        self.assertIn('expected=["index-"+phase+"-owner" for phase in phases]+["first-normal-close"]',oracle)
     def test_native_scenario_has_no_git_writes_or_fuzzy_route(self):
         s=(ROOT/"e2e-signed-windows-index-commit.ps1").read_text()
         self.assertIn("Run-IndexScenario",s);self.assertIn("Restart-Launch 'first'",s);self.assertIn("Restart-NormalClose $runtime 'first'",s)
