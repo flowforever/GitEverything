@@ -1,7 +1,7 @@
 {
   "base": "e37e4e15549d2d05445eb21ccb4a8fc5ac0ce14b",
   "baseTree": "5d23251e368338ccad95e7bcedb1e52d536078c9",
-  "branch": "test/plugin-inactive-admission-head-native",
+  "branch": "test/plugin-inactive-admission-head-windows-retained",
   "entries": [
     {
       "cfg": "all",
@@ -905,6 +905,8 @@
   },
   "lockSha256": "5b4b11cdeeec56e010d73009ba7ac60b4b653ebfc9012d3eff918efdceb6a800",
   "noAppWorkerProviderOrAuthority": true,
+  "producerControl": "6f471a206a4894434dd0dcb3e051f733db54269e",
+  "producerTree": "9979d98b25635cd5e6438bd8ee75a61eddc362ff",
   "productBlobs": {
     "src-tauri/src/extensions/broker/harness_selection/host_context/live_target.rs": "90f80224007a1874646d244eef1ae721e0f6655f",
     "src-tauri/src/extensions/broker/worker_activation/executable/enrollment.rs": "5800587328c42bf0cfc3fd2c30d66cdbaf6c3444",
@@ -925,6 +927,85 @@
   },
   "productParent": "53cb85c0fdf6ecec891f20c9b4c2a9f75b461731",
   "productTree": "5b5def418a66113104eae6bbfed4a106e5b38153",
+  "qualifiedImage": {
+    "actualPE": {
+      "comctl32TaskDialogIndirect": true,
+      "delayImportDirectoryPresent": false,
+      "duplicateImports": {
+        "kernel32.dll": 2
+      },
+      "format": "PE32+",
+      "importDescriptors": 25,
+      "imports": [
+        "advapi32.dll",
+        "api-ms-win-core-handle-l1-1-0.dll",
+        "api-ms-win-core-synch-l1-2-0.dll",
+        "api-ms-win-crt-heap-l1-1-0.dll",
+        "api-ms-win-crt-locale-l1-1-0.dll",
+        "api-ms-win-crt-math-l1-1-0.dll",
+        "api-ms-win-crt-runtime-l1-1-0.dll",
+        "api-ms-win-crt-stdio-l1-1-0.dll",
+        "api-ms-win-crt-string-l1-1-0.dll",
+        "bcrypt.dll",
+        "bcryptprimitives.dll",
+        "combase.dll",
+        "comctl32.dll",
+        "dwmapi.dll",
+        "gdi32.dll",
+        "imm32.dll",
+        "kernel32.dll",
+        "ntdll.dll",
+        "ole32.dll",
+        "oleaut32.dll",
+        "shell32.dll",
+        "user32.dll",
+        "userenv.dll",
+        "ws2_32.dll"
+      ],
+      "machine": "AMD64",
+      "resourceDirectoryPresent": false,
+      "subsystem": 3
+    },
+    "actualPECanonicalSha256": "e6d31fb5220007495e6b1e3be036aea1832de1c5b71759276d681bd2664ab76f",
+    "imageArchiveBytes": 34542990,
+    "imageArchiveSha256": "4a7f14f613b58ae301a802a3b7c73700d72e2d6d9ee2dda462f68d7c9cb9861a",
+    "imageArtifact": 18152080918,
+    "job": 162540381439,
+    "rawArchiveBytes": 43916,
+    "rawArchiveSha256": "e7951926aff890e92cbc7a88e86af7b6a4b3914dbbe15c9b8022fcd9148493ea",
+    "rawArtifact": 18149519720,
+    "run": 52535670086,
+    "runnerImageVersion": "20261213.340.1",
+    "scopeJob": 162540211476,
+    "seal": {
+      "applicationPackage": false,
+      "bytes": 117289984,
+      "compiledName": "gitdesktop_lib-01f5bed8aa2d7838.exe",
+      "executedAtSeal": false,
+      "freshCompile": true,
+      "name": "admission-libtest.exe",
+      "nativeTestsExecutedAtSeal": 0,
+      "previousControl": "e37e4e15549d2d05445eb21ccb4a8fc5ac0ce14b",
+      "productParent": "53cb85c0fdf6ecec891f20c9b4c2a9f75b461731",
+      "productTree": "5b5def418a66113104eae6bbfed4a106e5b38153",
+      "productionAuthority": false,
+      "schema": 1,
+      "sha256": "26692f9f9cfd2b25ffd6e9e84e195709e575a7423d4f47712eaac3c03557f5dc",
+      "sourceSha": "6f471a206a4894434dd0dcb3e051f733db54269e",
+      "sourceTree": "9979d98b25635cd5e6438bd8ee75a61eddc362ff",
+      "workerLaunch": false
+    },
+    "toolchain": {
+      "cargoCacheKind": "existing-hosted-cache",
+      "cargoSha256": "197c9f582da4994c585b13366abc12e810de2708ce14ddcf0873a8f377f3954e",
+      "cargoVersion": "cargo 1.98.0 (797e8a9bc 2026-08-05)",
+      "host": "x86_64-pc-windows-msvc",
+      "privateHome": true,
+      "productBuild": false,
+      "release": "1.98.0",
+      "rustcSha256": "777119d5feeca3d9fc163dc0e0d8be896cfcb65c45255328cef214d833546c6a"
+    }
+  },
   "qualifiedWindowsPE": {
     "actualPE": {
       "comctl32TaskDialogIndirect": true,
@@ -1030,6 +1111,17 @@
       "rustcSha256": "777119d5feeca3d9fc163dc0e0d8be896cfcb65c45255328cef214d833546c6a"
     },
     "windowsVersion": "10.0.26100"
+  },
+  "retainedLinux46": {
+    "archiveBytes": 139108,
+    "archiveSha256": "576ae69988c186195ad560171d3aa460085de591bee5739f96452f8ceb4f697e",
+    "artifact": 18150722396,
+    "compiledListingCount": 5163,
+    "crcMembers": 15,
+    "imageSha256": "697cbe3e1320eba41ade5f867b0fd4ccc96841f26e13ebf19d4c88129cae0f09",
+    "job": 162540381382,
+    "passed": 46,
+    "platform": "linux"
   },
   "rosters": {
     "linux": [
