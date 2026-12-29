@@ -7,7 +7,7 @@ WORKFLOW=".github/workflows/e2e-regression.yml"
 SELF="scripts/plugin-next-dedicated-pipes-xpc-scope.py"
 RUNNER="scripts/plugin-next-dedicated-pipes-xpc-run.py"
 TEST="scripts/plugin-next-dedicated-pipes-xpc.test.py"
-PINS={'scripts/plugin-next-dedicated-pipes-xpc-run.py': 'ee66e0dc2b33e364334350b1040413f5168ad1250f811cecb8ba0b22261146f8', 'scripts/plugin-next-dedicated-pipes-xpc.test.py': 'e299f0017ebb689938f26b19d80c3a366761d6f4c83fc012d63da7f5aed89e10', 'test/e2e/native/plugin-next-dedicated-pipes-xpc-plan.json': 'bcea26728969ecc44376d925451c24629dede440221c6c2cb12dbde998a8547e', '.github/workflows/e2e-regression.yml': '5b6fff6d93aa36b246340c06140ff2971ef39d1514ee434323d7328d14dea523'}
+PINS={'scripts/plugin-next-dedicated-pipes-xpc-run.py': 'ca000f27060eb2d2a001d1abfe0990cedcbd267572035dc16e1aa72debf00f10', 'scripts/plugin-next-dedicated-pipes-xpc.test.py': '1fc0b02f1ffd8ce5508f5f8cccb10aa791503ae9e510755bf974fa090d75cc62', 'test/e2e/native/plugin-next-dedicated-pipes-xpc-plan.json': 'bdf1ce817e0227c3c8f9c5e19e224ef0d0e6de0eeb2ed7d801763e455b81dd80', '.github/workflows/e2e-regression.yml': '7b3373bb1e5b0bbe07def0b9422d1a75b377c1c13dc73b7cf968313048cf0427'}
 def need(ok,msg):
     if not ok:raise ValueError(msg)
 def sha(raw):return hashlib.sha256(raw).hexdigest()
@@ -83,11 +83,40 @@ def verify_prior(p,read=api):
         out[platform]=verify_prior_raw(read("actions/artifacts/"+str(row["artifact"])+"/zip"),row,p,platform)
     need(sum(x["passed"] for x in out.values())==118,"prior118 aggregate differs")
     return out
+def verify_pi_raw(raw,p):
+    row=p["retainedLinux3"]
+    with safe_zip(raw,row["archiveBytes"],row["archiveSha256"],row["crcMembers"]) as z:
+        prefix="plugin-next-dedicated-pipes-xpc-proof/"
+        def get(n):return json.loads(z.read(prefix+n))
+        d,r,ls,ts,img=(get(n) for n in ("native-result.json","native-roster.json","native-list-status.json","native-test-status.json","native-image.json"))
+        before=z.read("plugin-next-dedicated-pipes-xpc-scope.json");after=z.read("plugin-next-dedicated-pipes-xpc-scope-after.json");s=json.loads(before)
+        need(before==after and s["productTree"]==p["productTree"] and all(s[k]==d[k]==p[v] for k,v in (("sourceSha","producerControl"),("sourceTree","producerTree"),("productParent","productParent"))),"retained admission source differs")
+        names=p["rosters"]["linux"];need(r["selected"]==names and r["platform"]==d["platform"]=="linux" and d["selected"]==names and d["passed"]==len(set(names))==3 and d["failed"]==d["ignored"]==0 and d["compileCount"]==1 and r["unrelatedExecuted"] is False,"retained Linux3 roster differs")
+        need(all(d[k] is False for k in ("applicationPackage","workerLaunch","providerLaunch","productionAuthority","realInactivePlatformIssuer","realWorkerLaunchAuthority","fullRegression")),"retained Linux3 authority differs")
+        need(ls["exitCode"]==ts["exitCode"]==0 and ls["imageSha256"]==ts["imageSha256"]==d["imageSha256"]==img["sha256"]==row["imageSha256"],"retained Linux3 image/exit differs")
+        log=z.read(prefix+"native-tests.log");err=z.read(prefix+"native-tests.stderr");need(sha(log)==ts["stdoutSha256"] and sha(err)==ts["stderrSha256"],"retained Linux3 log differs")
+        rows=re.findall(r"(?m)^test ([A-Za-z0-9_:]+) \.\.\. (ok|FAILED|ignored)$",log.decode());need(len(rows)==3 and {n for n,_ in rows}==set(names) and all(v=="ok" for _,v in rows),"retained Linux3 results differ")
+        listed=re.findall(r"(?m)^([A-Za-z0-9_:]+): test$",z.read(prefix+"native-listed.txt").decode());need(len(listed)==len(set(listed))==r["compiledTotal"]==row["compiledListingCount"]==d["filtered"]+3 and set(names)<=set(listed) and canonical(sorted(listed))==p["platforms"]["linux"]["nextCompiledRosterCanonicalSha256"],"retained Linux3 listing differs")
+        return {"artifact":row["artifact"],"passed":3,"reexecuted":False,"historicalSource":p["producerControl"]}
+def verify_pi_producer(p,read=api):
+    q=p["qualifiedImage"];seal=q["seal"];row=p["retainedLinux3"]
+    def get(path):return json.loads(read(path))
+    run=get("actions/runs/"+str(q["run"]));commit=get("git/commits/"+p["producerControl"])
+    need(run.get("id")==q["run"] and run.get("head_sha")==p["producerControl"] and run.get("head_branch")=="test/plugin-pi-resume-fence-native" and run.get("repository",{}).get("id")==1460836179 and run.get("head_repository",{}).get("id")==1460836179 and run.get("run_attempt")==1 and run.get("event")=="workflow_dispatch" and run.get("path")==WORKFLOW and run.get("status")=="completed" and run.get("conclusion")=="failure","wrong exact terminal admission producer run")
+    need(commit.get("sha")==p["producerControl"]==seal["sourceSha"] and commit.get("tree",{}).get("sha")==p["producerTree"]==seal["sourceTree"] and [x["sha"] for x in commit.get("parents",[])]==[p["productParent"]],"wrong admission producer ancestry")
+    for id,name,conclusion in ((q["job"],"NON-ADMISSION Pi resume fence native (windows)","failure"),(q["scopeJob"],"scope","success"),(row["job"],"NON-ADMISSION Pi resume fence native (linux)","success")):
+        j=get("actions/jobs/"+str(id));need(j.get("id")==id and j.get("run_id")==q["run"] and j.get("head_sha")==p["producerControl"] and j.get("name")==name and j.get("status")=="completed" and j.get("conclusion")==conclusion and all(x.get("status")=="completed" for x in j.get("steps",[])),"wrong exact admission producer job")
+        if id==q["job"]:
+            steps={x["name"]:x["conclusion"] for x in j["steps"]}
+            need(steps.get("One locked libtest and exact affected Pi manager fixtures")=="failure" and steps.get("Verify exact fresh Windows seal before image upload")=="success" and steps.get("Verify exact candidate source and Rust toolchain")=="success","wrong preexecution failure/seal steps")
+    for id,name,size,digest in ((q["rawArtifact"],"plugin-next-dedicated-pipes-xpc-windows-52547594769-attempt-1",q["rawArchiveBytes"],q["rawArchiveSha256"]),(q["imageArtifact"],"pi-resume-windows-sealed-image-52547594769-attempt-1",q["imageArchiveBytes"],q["imageArchiveSha256"]),(row["artifact"],"plugin-next-dedicated-pipes-xpc-linux-52547594769-attempt-1",row["archiveBytes"],row["archiveSha256"])):
+        a=get("actions/artifacts/"+str(id));need(a.get("id")==id and a.get("name")==name and a.get("size_in_bytes")==size and a.get("digest")=="sha256:"+digest and a.get("expired") is False and a.get("workflow_run",{}).get("id")==q["run"] and a.get("workflow_run",{}).get("head_sha")==p["producerControl"],"wrong exact admission producer artifact")
+    return verify_pi_raw(read("actions/artifacts/"+str(row["artifact"])+"/zip"),p)
 def source(phase,e):
     p=json.loads((ROOT/PLAN).read_text());verify_event(e,json.loads(pathlib.Path(e["GITHUB_EVENT_PATH"]).read_text()),p)
     head=rev("rev-parse","HEAD");tree=rev("rev-parse","HEAD^{tree}")
-    need(head==e["GITHUB_SHA"] and rev("show","-s","--format=%P",head)==p["productParent"] and rev("rev-parse",p["productParent"]+"^{tree}")==p["productTree"] and rev("show","-s","--format=%P",p["productParent"])==p["base"] and rev("rev-parse",p["base"]+"^{tree}")==p["baseTree"] and not rev("status","--porcelain","--untracked-files=all"),"wrong exact reviewed source ancestry or dirty checkout")
-    need(set(rev("diff","--name-only","--no-renames",p["productParent"],head).splitlines())==set(PINS)|{SELF},"wrong exact control files")
+    need(head==e["GITHUB_SHA"] and rev("show","-s","--format=%P",head)==p["producerControl"] and rev("rev-parse",p["producerControl"]+"^{tree}")==p["producerTree"] and rev("show","-s","--format=%P",p["producerControl"])==p["productParent"] and rev("rev-parse",p["productParent"]+"^{tree}")==p["productTree"] and rev("show","-s","--format=%P",p["productParent"])==p["base"] and rev("rev-parse",p["base"]+"^{tree}")==p["baseTree"] and not rev("status","--porcelain","--untracked-files=all"),"wrong exact reviewed source ancestry or dirty checkout")
+    need(set(rev("diff","--name-only","--no-renames",p["producerControl"],head).splitlines())==set(PINS)|{SELF},"wrong exact control files")
     changed=rev("diff","--name-only","--no-renames",p["base"],p["productParent"]).splitlines()
     need(len(changed)==1 and changed==[p["sourcePath"]],"wrong exact reviewed product paths")
     path=p["sourcePath"]
@@ -101,13 +130,13 @@ def source(phase,e):
         if path==WORKFLOW:
             need(raw.count(marker)==2,"source guard not exactly pinned twice");raw=raw.replace(marker,b"__SCOPE_SHA__  "+SELF.encode())
         need(sha(raw)==digest,"wrong reviewed control file: "+path)
-    counts=roster(p,lambda path:git("show",head+":"+path),lambda path:git("show",p["base"]+":"+path));git("diff","--check",p["productParent"],head)
+    counts=roster(p,lambda path:git("show",head+":"+path),lambda path:git("show",p["base"]+":"+path));git("diff","--check",p["producerControl"],head)
     if phase=="scope":
         need(e.get("RUNNER_OS")=="Linux","scope must run on Linux")
-        historical=verify_prior(p)
+        historical=verify_prior(p);retained=verify_pi_producer(p)
         with pathlib.Path(e["GITHUB_OUTPUT"]).open("a",encoding="utf-8") as f:f.write("source_sha="+head+"\nsource_tree="+tree+"\n")
     else:
-        need(head==e.get("EXPECTED_SHA") and tree==e.get("EXPECTED_TREE") and {"linux":"Linux","windows":"Windows","macos-intel":"macOS"}.get(e.get("PLATFORM"))==e.get("RUNNER_OS"),"consumer source/platform differs from gate");historical=None
-    return {"sourceSha":head,"sourceTree":tree,"productParent":p["productParent"],"productTree":p["productTree"],"base":p["base"],"affectedCounts":counts,"prior118Historical":historical,"fullSourceGate":False,"applicationPackage":False,"workerLaunch":False,"providerLaunch":False,"productionAuthority":False,"caseAdmission":False,"realInactivePlatformIssuer":False,"realWorkerLaunchAuthority":False}
+        need(head==e.get("EXPECTED_SHA") and tree==e.get("EXPECTED_TREE") and {"linux":"Linux","windows":"Windows","macos-intel":"macOS"}.get(e.get("PLATFORM"))==e.get("RUNNER_OS"),"consumer source/platform differs from gate");historical=None;retained=None
+    return {"sourceSha":head,"sourceTree":tree,"productParent":p["productParent"],"productTree":p["productTree"],"base":p["base"],"affectedCounts":counts,"prior118Historical":historical,"retainedPiLinux3":retained,"fullSourceGate":False,"applicationPackage":False,"workerLaunch":False,"providerLaunch":False,"productionAuthority":False,"caseAdmission":False,"realInactivePlatformIssuer":False,"realWorkerLaunchAuthority":False}
 if __name__=="__main__":
     need(sys.argv[1:] in (["scope"],["consumer"]),"wrong exact phase");print(json.dumps(source(sys.argv[1],os.environ),sort_keys=True))

@@ -22,17 +22,19 @@ class Test(unittest.TestCase):
  def test_previous_raw_negative(self):
   for name,row in plan["prior118"]["rows"].items():
    with self.assertRaises(ValueError):scope.verify_prior_raw(b"wrong",row,plan,name)
- def test_seal_bound_and_mutation(self):
-  import os,tempfile,hashlib
-  from unittest.mock import patch
-  with tempfile.TemporaryDirectory() as root,patch.dict(os.environ,{"GITHUB_SHA":"a"*40,"EXPECTED_TREE":"b"*40}):
-   d=pathlib.Path(root).resolve()/"image";d.mkdir()
-   with self.assertRaises(ValueError):runner.verify_seal_directory(d,plan)
-   image=d/"pi-resume-libtest.exe";image.write_bytes(b"bounded-test-image")
-   seal={"schema":1,"sourceSha":"a"*40,"sourceTree":"b"*40,"productParent":plan["productParent"],"productTree":plan["productTree"],"previousControl":plan["base"],"sha256":hashlib.sha256(image.read_bytes()).hexdigest(),"bytes":image.stat().st_size,"name":image.name,"compiledName":"gitdesktop_lib-abc123.exe","freshCompile":True,"executedAtSeal":False,"nativeTestsExecutedAtSeal":0,"applicationPackage":False,"workerLaunch":False,"productionAuthority":False}
-   (d/"image-seal.json").write_text(json.dumps(seal));self.assertEqual(runner.verify_seal_directory(d,plan),seal)
-   image.write_bytes(b"changed")
-   with self.assertRaises(ValueError):runner.verify_seal_directory(d,plan)
+ def test_archive_negative(self):
+  import tempfile
+  with tempfile.TemporaryDirectory() as tmp:
+   a=pathlib.Path(tmp)/"a";a.write_bytes(b"wrong")
+   with self.assertRaises(ValueError):runner.verify_sealed_archives(a,a,plan["qualifiedImage"])
+  with self.assertRaises(ValueError):scope.verify_pi_raw(b"wrong",plan)
+ def test_exact_new_pe_pin(self):
+  p=plan["qualifiedImage"];image={**p["actualPE"],"symbolsByDescriptor":[]}
+  with self.assertRaises(ValueError):runner.exact_new_pe(image,p)
+  with self.assertRaises(ValueError):runner.exact_new_pe({**image,"imports":image["imports"]+["foreign.dll"]},p)
+ def test_no_compile(self):
+  s=(D/"plugin-next-dedicated-pipes-xpc-run.py").read_text()
+  self.assertNotIn("def cargo_image(",s);self.assertNotIn("def build_env(",s);self.assertIn("exact_new_pe(actual,p)",s)
  def test_event(self):
   ref="refs/heads/"+plan["branch"];h="a"*40
   e={"GITHUB_ACTIONS":"true","RUNNER_ENVIRONMENT":"github-hosted","RUNNER_OS":"Linux","GITHUB_REPOSITORY":"flowforever/GitEverything","GITHUB_REPOSITORY_ID":"1460836179","GITHUB_REPOSITORY_OWNER_ID":"1191872","GITHUB_EVENT_NAME":"workflow_dispatch","GITHUB_REF":ref,"GITHUB_RUN_ATTEMPT":"1","GITHUB_WORKFLOW_REF":"flowforever/GitEverything/"+scope.WORKFLOW+"@"+ref,"GITHUB_SHA":h,"GITHUB_WORKFLOW_SHA":h}
