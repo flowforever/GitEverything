@@ -38,11 +38,34 @@ def focused_filter_census(ui,core,expected):
     need(len(nodes)<=16 and len(values)<=16,"unbounded exact filter candidates")
     def shape(n):
         return {"role":n.role,"exactName":n.name==label,"focused":n.states.get("FOCUSED") is True,"editable":n.states.get("EDITABLE") is True,
-            "enabled":n.states.get("ENABLED") is True,"visible":n.states.get("VISIBLE") is True,"showing":n.states.get("SHOWING") is True,
+            "enabled":n.states.get("ENABLED") is True,"sensitive":n.states.get("SENSITIVE") is True,"visible":n.states.get("VISIBLE") is True,"showing":n.states.get("SHOWING") is True,
             "webkit":n.attrs.get("toolkit")=="WebKitGTK","declaredCombo":n.attrs.get("computed-role")=="combobox","inputTag":n.attrs.get("tag")=="input",
             "textClass":"expected" if n.text==expected else "other" if n.text is not None else "unavailable-or-empty"}
     return {"exactFocusedCount":len(core.exact_matches(nodes,{label},roles,positive=("EDITABLE","FOCUSED"))),
             "nodes":[shape(n) for n in nodes],"textNodes":[shape(n) for n in values],"readOnly":True}
+def exact_filter_readback(census):
+    # Actual 0.15.110 qualification proved the expected native text after
+    # the input lost focus. Read-only post-input proof does not require focus;
+    # each *new* native key input still requires exact unique focused owner.
+    need(census.get("readOnly") is True,"wrong exact filter readback")
+    nodes,values=census.get("nodes"),census.get("textNodes")
+    need(type(nodes) is list and type(values) is list and len(nodes)==len(values)==1,"ambiguous exact readback combo")
+    required=("exactName","editable","enabled","sensitive","visible","showing","webkit","declaredCombo","inputTag")
+    for row in (nodes[0],values[0]):
+        need(row.get("role")=="combo box" and all(row.get(k) is True for k in required) and type(row.get("focused")) is bool,"foreign or unsupported readback combo")
+    need(values[0].get("textClass")=="expected","wrong exact native filter value")
+    return True
+def exact_singleton_option(ui,core,area,expected):
+    # Bound all visible source-declared options under the actual unique
+    # Repositories listbox. Reject duplicates or other synthetic options;
+    # the subsequent exact id action re-observes the same native control.
+    nodes=ui.ax.scan(None,None)
+    ancestor=({"list box"},{"Repositories"})
+    options=[n for n in nodes if n.attrs.get("computed-role")=="option" and core.eligible(n,{n.role},area) and core.ancestry_has(n,*ancestor)]
+    matches=core.id_matches(nodes,expected,"option",area,ancestor=ancestor,tag="button")
+    proof={"visibleOptions":len(options),"exactExpectedOptions":len(matches),"readOnly":True}
+    need(len(options)==len(matches)==1 and options[0]==matches[0],"exact filtered singleton checkout unavailable")
+    return proof
 FILES=[f"example-{i:03d}.txt" for i in range(104)]
 SAMPLES=20
 OUT=P("/evidence")
@@ -240,7 +263,9 @@ def run_sample(root,version,app,package_sha,number,baseline,ticks,page,driver,ad
                 need(receipt["afterSelect"]["exactFocusedCount"]==1,"focused filter changed before key sequence")
                 receipt["typedOnce"]=True
                 d.keys(*keys)
-                ui.control("Filter repositories",core.ENTRY|{"combo box"},positive=("EDITABLE","FOCUSED"),value=text)
+                ui.control("Filter repositories",core.ENTRY|{"combo box"},positive=("EDITABLE","ENABLED","SENSITIVE"),value=text)
+                receipt["verifiedAfter"]=focused_filter_census(ui,core,text)
+                exact_filter_readback(receipt["verifiedAfter"])
                 receipt["readbackPassed"]=True
             finally:
                 try:receipt["after"]=focused_filter_census(ui,core,text)
@@ -250,6 +275,8 @@ def run_sample(root,version,app,package_sha,number,baseline,ticks,page,driver,ad
             option=exact_search_roster(root,version,text)
             filter_repo(text)
             area=ui.control_by_id("repo-list-listbox","listbox",tag="div")
+            singleton=exact_singleton_option(ui,core,area,option)
+            emit(directory/("search-option-"+("last" if text==REPO_NAMES[-1] else "primary")+".json"),singleton)
             ui.control_by_id(option,"option",region=area,click=click,ancestor=({"list box"},{"Repositories"}))
         exact_filtered(REPO_NAMES[-1]);repo_ready=time.monotonic_ns()
         stage="repo-landing"
@@ -262,6 +289,9 @@ def run_sample(root,version,app,package_sha,number,baseline,ticks,page,driver,ad
         ui._act(lambda:scope(False),"exact changed-only scope")
         ui.control("Changes (104)",core.BUTTON,positive=("VISIBLE","SHOWING"))
         files_ready=time.monotonic_ns()
+        # Oracle checks after the measured UI timestamps, not inside search
+        # latency. Both exact queried repositories must remain unchanged.
+        need(git_snapshot(primary,env)==baseline["FixtureRepo"] and git_snapshot(root/REPO_NAMES[-1],env)==baseline[REPO_NAMES[-1]],"exact queried Git state changed")
         stage="idle-owned-tree"
         d.verify();time.sleep(5);first=owned_tree(process.pid,identity,exe);time.sleep(5);last=owned_tree(process.pid,identity,exe)
         metrics=idle_metrics(first,last,ticks,page)

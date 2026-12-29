@@ -77,11 +77,11 @@ class Tests(unittest.TestCase):
         # Execute the Python orchestration with inert stand-ins, not app/UI proof.
         import contextlib,json,os,tempfile,unittest.mock as mock
         with tempfile.TemporaryDirectory(prefix="perf-unit-") as tmp:
-            root=P(tmp);out=root/"evidence";out.mkdir();repo=root/"FixtureRepo";repo.mkdir();base={"FixtureRepo":{"git":"snapshot"}}
+            root=P(tmp);out=root/"evidence";out.mkdir();repo=root/"FixtureRepo";repo.mkdir();base={"FixtureRepo":{"git":"snapshot"},p.REPO_NAMES[-1]:{"git":"other-snapshot"}}
             app=P("/tmp/ge-packaged-ui.Abc123/release/squashfs-root/AppRun")
             def setup(root,home):
                 profile=home/"profile";profile.mkdir();(profile/"settings.json").write_text(json.dumps({"settings":{"recentRepos":[{"name":n,"path":str(root/n)} for n in p.REPO_NAMES]}}));return {},profile
-            def snapshot(gitroot,env):self.assertEqual(gitroot,repo);return base["FixtureRepo"]
+            def snapshot(gitroot,env):self.assertIn(gitroot,(repo,root/p.REPO_NAMES[-1]));return base[gitroot.name]
             def make_process():
                 proc=mock.Mock(pid=42);proc.poll.return_value=None;return proc
             def common(stack,proc,fail=False):
@@ -91,6 +91,8 @@ class Tests(unittest.TestCase):
                 attrs={"OUT":out,"setup_env":setup,"git_snapshot":snapshot,"proc":lambda pid:{"start":77,"ppid":os.getpid(),"pgid":42,"session":42},"wait":lambda *a:(9,app),"owned_tree":lambda *a:{"rows":[],"timeNs":1},"idle_metrics":lambda *a:{},"digest":lambda *a:"fixture", "group_roster":mock.Mock(side_effect=RuntimeError("second exact synthetic cleanup error")) if fail else lambda *a:[]}
                 for k,v in attrs.items():stack.enter_context(mock.patch.object(p,k,v))
                 stack.enter_context(mock.patch.object(p,"focused_filter_census",return_value={"exactFocusedCount":1,"nodes":[],"textNodes":[],"readOnly":True}))
+                stack.enter_context(mock.patch.object(p,"exact_filter_readback",return_value=True))
+                stack.enter_context(mock.patch.object(p,"exact_singleton_option",return_value={"visibleOptions":1,"exactExpectedOptions":1,"readOnly":True}))
                 stack.enter_context(mock.patch.object(p.subprocess,"Popen",return_value=proc));stack.enter_context(mock.patch.object(p.subprocess,"run",return_value=mock.Mock(returncode=0)));stack.enter_context(mock.patch.object(p.time,"sleep",return_value=None));stack.enter_context(mock.patch.dict(os.environ,{},clear=False))
                 return life,driver,core
             with contextlib.ExitStack() as st:
@@ -129,4 +131,23 @@ class Tests(unittest.TestCase):
         self.assertIn('d.keys(*keys)',source);self.assertNotIn('d.type_text(text)',source)
         self.assertIn('focused_filter_census(ui,core,text)',source)
         self.assertIn('value=text)',source)
+    def test_post_input_blur_expected_text_strict_projection(self):
+        row={"role":"combo box","exactName":True,"editable":True,"enabled":True,"sensitive":True,"visible":True,"showing":True,"webkit":True,"declaredCombo":True,"inputTag":True,"focused":False,"textClass":"expected"}
+        census={"readOnly":True,"nodes":[{**row,"textClass":"unavailable-or-empty"}],"textNodes":[row]}
+        self.assertTrue(p.exact_filter_readback(census))
+        self.assertTrue(p.exact_filter_readback({**census,"nodes":[{**census["nodes"][0],"focused":True}],"textNodes":[{**row,"focused":True}]}))
+        for k,v in (("textClass","other"),("role","entry"),("exactName",False),("editable",False),("enabled",False),("visible",False),("webkit",False),("inputTag",False),("declaredCombo",False)):
+            with self.assertRaises(ValueError):p.exact_filter_readback({**census,"textNodes":[{**row,k:v}]})
+        for x in ({**census,"textNodes":[]},{**census,"nodes":census["nodes"]*2},{**census,"readOnly":False}):
+            with self.assertRaises(ValueError):p.exact_filter_readback(x)
+    def test_exact_singleton_option_requires_same_owned_identity(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        ui=Mock();core=Mock();a=SimpleNamespace(role="option",attrs={"computed-role":"option"});b=SimpleNamespace(role="option",attrs={"computed-role":"option","other":True})
+        core.eligible.return_value=True;core.ancestry_has.return_value=True;core.id_matches.return_value=[a]
+        ui.ax.scan.return_value=[a]
+        self.assertEqual(p.exact_singleton_option(ui,core,(0,0,10,10),"fixture"),{"visibleOptions":1,"exactExpectedOptions":1,"readOnly":True})
+        for nodes,matched in (([a,b],[a]),([a],[b]),([a],[])):
+            ui.ax.scan.return_value=nodes;core.id_matches.return_value=matched
+            with self.assertRaises(ValueError):p.exact_singleton_option(ui,core,(0,0,10,10),"fixture")
 if __name__=="__main__":unittest.main()
