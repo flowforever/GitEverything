@@ -29,7 +29,7 @@ class Tests(unittest.TestCase):
      with self.assertRaises(ValueError):a.transcript(bad,repo,wt,2,head)
     with self.assertRaises(ValueError):a.transcript(rows+[{"t":"meta","nativeSessionId":"duplicate"}],repo,wt,2,head)
  def test_owned_native_action_requires_same_runtime(self):
-    l={"pid":12,"window":99,"webviewDescendantIds":[12,13]}
+    l={"pid":12,"window":99,"start":"exact-start","webviewDescendantIds":[12,13]}
     b={"name":"Agent","role":"ControlType.MenuItem","pid":12,"window":99,"uiaPid":13,"enabled":True,"visible":True,"runtimeId":[1,2],"ownedPids":[12,13],"bounds":[10,10,20,20],"windowBounds":[0,0,100,100],"automationId":"tab"}
     r={"before":b,"after":copy.deepcopy(b),"operation":"InvokePattern","beforeState":None,"afterState":None,"once":True,"noFallback":True,"repositoryToolsMenu":True,"menuAncestor":{**b,"name":"Repository tools","role":"ControlType.Menu"},"repoScope":{"selected":True,"control":{**b,"role":"ControlType.TabItem"}}}
     a.action(r,"Agent",l,"ControlType.MenuItem","tab",True)
@@ -40,7 +40,17 @@ class Tests(unittest.TestCase):
      if k=="runtimeId":bad["after"][k]=[4]
      with self.assertRaises(ValueError):a.action(bad,"Agent",l,"ControlType.MenuItem","tab",True)
     button={**b,"name":"Repository tools","role":"ControlType.Button"};expand={**r,"operation":"ExpandCollapsePattern","beforeState":"Collapsed","afterState":"Expanded","menuAncestor":None,"repositoryToolsMenu":False,"before":button,"after":button}
+    held={"pid":12,"window":99,"start":"exact-start","heldOriginal":True}
+    ident={"sameNativeControl":True,"sameRuntime":True,"sameRoute":True,"sameOwner":True,"sameBounds":True,"currentGeometry":True,"identityExact":True}
+    expand["identityProof"]={"runBefore":held,"runAfter":copy.deepcopy(held),"sameRun":True,"tools":copy.deepcopy(ident),"repo":copy.deepcopy(ident)}
+    expand["repoAfter"]=copy.deepcopy(expand["repoScope"])
+    # A new unrelated descendant roster entry is not the native control identity.
+    expand["after"]=copy.deepcopy(expand["before"]);expand["after"]["ownedPids"].append(99)
+    expand["repoAfter"]["control"]["ownedPids"].append(99)
     a.action(expand,"Repository tools",l,"ControlType.Button","tab")
+    for change in (lambda x:x["after"].update(runtimeId=[999]),lambda x:x["repoAfter"]["control"].update(automationId="other"),lambda x:x["repoAfter"].update(selected=False),lambda x:x["after"].update(uiaPid=99),lambda x:x["identityProof"]["tools"].update(sameNativeControl=False),lambda x:x["identityProof"]["runAfter"].update(start="foreign"),lambda x:x["after"].update(bounds=[10,10,22,20]),lambda x:x["repoAfter"]["control"].update(ownedPids=[12,99])):
+     bad=copy.deepcopy(expand);change(bad)
+     with self.assertRaises(ValueError):a.action(bad,"Repository tools",l,"ControlType.Button","tab")
     with self.assertRaises(ValueError):a.action({**expand,"operation":"InvokePattern"},"Repository tools",l,"ControlType.Button","tab")
  def test_raw_worktree_roster(self):
     repo="C:/r";wt="C:/profile/worktrees/1234567890abcdef/abc";h="a"*40;b="gd/session/abc"
@@ -65,22 +75,20 @@ class Tests(unittest.TestCase):
     self.assertIn("closed private CODEX_HOME missing",cs)
     for category in ("foreign fixture temp/root canonical identity","foreign fixture root parent","foreign fixture root name","original roaming profile root unavailable","original roaming profile root disagrees with APPDATA","foreign fixture profile name or parent"):self.assertIn(category,cs)
     main=(p/"e2e-packaged-windows-ui.ps1").read_text();self.assertIn("Exact process absence not established",main);self.assertIn("Post-uninstall absence not established",main);self.assertIn("unsafe destructive cleanup withheld",main);self.assertIn("elseif($agentMode){$stages+=@('agent-tools','agent-agent-menu','agent-first-send','agent-resume-send','agent-child-0','agent-child-1')",main)
- def test_diagnostic_only_tools_and_no_case_admission(self):
+ def test_semantic_tools_comparator_only_agent_lane(self):
     p=Path(__file__).resolve().parent
     body=(p/"e2e-signed-windows-agent.ps1").read_text()
     action=body.split("function Agent-Action",1)[1].split("function Agent-Input",1)[0]
-    run=body.split("function Agent-Run",1)[1].split("function Agent-FailureCleanup",1)[0]
     self.assertEqual(action.count(".Expand()"),1)
+    self.assertIn("Agent-RunIdentity",action)
+    self.assertIn("Agent-CompareIdentity",action)
+    self.assertIn("Agent-RepoObservation",action)
     self.assertIn("agent-tools-expansion-diagnostic.json",action)
-    self.assertIn("sameNativeControl",action)
-    self.assertIn("sameSelectedRepo",action)
-    self.assertIn("agent-diagnostic-no-business.json",run)
-    self.assertNotIn("Agent-Input",run)
-    self.assertNotIn("Agent-Action 'Send'",run)
-    self.assertNotIn("Agent-Action 'Agent'",run)
+    self.assertIn("$toolCompare.identityExact",action)
+    self.assertIn("$repoCompare.identityExact",action)
     main=(p/"e2e-packaged-windows-ui.ps1").read_text()
-    self.assertIn("Write-Report 'diagnostic-complete'",main)
-    self.assertIn("if(!$restartSuccess -or ($agentMode -and $script:agentForcedCleanup) -or $checks.Count -ne 0",main)
-    self.assertNotIn("signed-agent-session-proof.json",main)
+    self.assertIn("$env:GE_SIGNED_NATIVE_UI -cne 'core-agent-session'",main)
+    self.assertIn("signed-agent-session-proof.json",main)
     self.assertIn("Observe-DiagnosticUninstall",main)
+    self.assertIn("$script:agentForcedCleanup",main)
 if __name__=="__main__":unittest.main()

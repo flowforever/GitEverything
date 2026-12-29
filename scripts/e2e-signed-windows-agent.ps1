@@ -130,16 +130,36 @@ function Agent-Control($e,[bool]$enabled=$true){
   $nums=@($b.Left,$b.Top,$b.Right,$b.Bottom);if($c.ProcessId -notin $owners -or $c.IsOffscreen -or ($enabled -and !$c.IsEnabled) -or !$rid.Count -or $rid.Count -gt 32 -or @($nums|Where-Object {[double]::IsNaN($_) -or [double]::IsInfinity($_)}).Count -or $b.Width -le 0 -or $b.Height -le 0 -or $b.Left -lt $rect.Left -or $b.Top -lt $rect.Top -or $b.Right -gt $rect.Right -or $b.Bottom -gt $rect.Bottom){throw 'Exact Agent native control not visible/owned'}
   return @{name=$c.Name;role=$c.ControlType.ProgrammaticName;uiaPid=$c.ProcessId;runtimeId=$rid;bounds=$nums;enabled=$c.IsEnabled;pid=$app.Id;window=$app.MainWindowHandle.ToInt64();automationId=$c.AutomationId;windowBounds=@($rect.Left,$rect.Top,$rect.Right,$rect.Bottom);visible=(!$c.IsOffscreen);ownedPids=@($owners|Sort-Object -Unique)}
 }
-function Agent-RepoScope {
-  $control=Restart-Exact $script:agentRepoTab @('ControlType.TabItem') $true
-  return @{control=(Agent-Control $control);selected=$true}
+function Agent-RunIdentity {
+  $app.Refresh()
+  $held=$script:agentStartupHandle
+  if($null -eq $held -or $held.IsInvalid -or $held.IsClosed -or ![Object]::ReferenceEquals($app.SafeHandle,$held) -or $app.HasExited -or $app.Id -ne $agentRun.pid -or $app.StartTime.ToUniversalTime().ToString('o') -cne $agentRun.start -or $app.MainWindowHandle.ToInt64() -ne $agentRun.window -or $app.Path -ine $agentRun.exe){throw 'Exact original held Agent run identity changed'}
+  $null=Verify-Window
+  return @{pid=$app.Id;start=$agentRun.start;window=$app.MainWindowHandle.ToInt64();heldOriginal=$true}
+}
+function Agent-RepoObservation {
+  $e=Restart-Exact $script:agentRepoTab @('ControlType.TabItem') $true
+  $w=Agent-Control $e;$p=$null
+  if($w.automationId -cne $script:agentRepoTab -or !$e.TryGetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern,[ref]$p) -or !([Windows.Automation.SelectionItemPattern]$p).Current.IsSelected){throw 'Exact selected repository identity changed during observation'}
+  return @{element=$e;scope=@{control=$w;selected=$true}}
+}
+function Agent-RepoScope {return (Agent-RepoObservation).scope}
+function Agent-CompareIdentity($before,$after,$beforeElement,$afterElement){
+  $sameRuntime=(@($before.runtimeId) -join ',') -ceq (@($after.runtimeId) -join ',')
+  $sameNative=[Windows.Automation.Automation]::Compare($beforeElement,$afterElement)
+  $sameRoute=$before.name -ceq $after.name -and $before.role -ceq $after.role -and $before.automationId -ceq $after.automationId
+  $sameOwner=$before.pid -eq $after.pid -and $before.window -eq $after.window -and $before.uiaPid -eq $after.uiaPid -and $before.uiaPid -in $before.ownedPids -and $after.uiaPid -in $after.ownedPids -and $before.pid -in $before.ownedPids -and $after.pid -in $after.ownedPids
+  $sameBounds=(@($before.bounds) -join ',') -ceq (@($after.bounds) -join ',')
+  $geometry=$before.visible -and $after.visible -and $before.enabled -and $after.enabled
+  return @{sameNativeControl=$sameNative;sameRuntime=$sameRuntime;sameRoute=$sameRoute;sameOwner=$sameOwner;sameBounds=$sameBounds;currentGeometry=$geometry;identityExact=($sameNative -and $sameRuntime -and $sameRoute -and $sameOwner -and $geometry)}
 }
 function Agent-Action([string]$label,[string[]]$roles,[string]$phase,[bool]$menu=$false){
   Restart-OnlyPrimary $agentRun ('agent-'+$phase)
-  $repoScope=Agent-RepoScope
+  $repoObservation=Agent-RepoObservation;$repoScope=$repoObservation.scope;$runBefore=Agent-RunIdentity
   $a=Find-VisibleExact $label $roles;$before=Agent-Control $a
   $b=Find-VisibleExact $label $roles;$after=Agent-Control $b
-  if((Restart-GitKey $before) -cne (Restart-GitKey $after)){throw 'Exact Agent target changed'}
+  $tools=($phase -ceq 'tools' -and $label -ceq 'Repository tools' -and !$menu)
+  if($tools){$initialCompare=Agent-CompareIdentity $before $after $a $b;if(!$initialCompare.identityExact -or !$initialCompare.sameBounds){throw 'Exact Agent tools before disclosure changed'}}elseif((Restart-GitKey $before) -cne (Restart-GitKey $after)){throw 'Exact Agent target changed'}
   $menuAncestor=$null
   if($menu){
     $walker=[Windows.Automation.TreeWalker]::RawViewWalker;$parent=$b;$found=$false;$owners=Own-ProcessIds
@@ -147,33 +167,36 @@ function Agent-Action([string]$label,[string[]]$roles,[string]$phase,[bool]$menu
     if(!$found){throw 'Exact source-owned Repository tools menu absent'}
   }
   $p=$null;$beforeState=$null;$afterState=$null;$operation='InvokePattern'
-  if($phase -ceq 'tools' -and $label -ceq 'Repository tools' -and !$menu){
-    # Actual signed #300 same frozen Repository tools control uses native disclosure, not Invoke.
+  $identityProof=$null;$repoAfter=$null
+  if($tools){
     if(!$b.TryGetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern,[ref]$p) -or ([Windows.Automation.ExpandCollapsePattern]$p).Current.ExpandCollapseState.ToString() -cne 'Collapsed'){throw 'Exact collapsed Repository tools unavailable'}
-    $beforeState='Collapsed';$null=Verify-Window;([Windows.Automation.ExpandCollapsePattern]$p).Expand()
-    # Exactly one existing native disclosure; subsequent reads only.
-    $observations=@();$after=$null;$same=$false;$state='Unavailable';$q=$null
+    $beforeState='Collapsed';$null=Agent-RunIdentity;([Windows.Automation.ExpandCollapsePattern]$p).Expand()
+    $observations=@();$after=$null;$state='Unavailable';$q=$null
     try{
       for($i=0;$i -lt 6;$i++){
         if($i){Start-Sleep -Milliseconds 250}
+        $runAfter=Agent-RunIdentity
         $expanded=Find-VisibleExact $label $roles;$after=Agent-Control $expanded;$q=$null
-        $same=((Restart-GitKey $before) -ceq (Restart-GitKey $after))
-        $sameNative=([Windows.Automation.Automation]::Compare($b,$expanded))
+        $toolCompare=Agent-CompareIdentity $before $after $a $expanded
+        $afterRepoObservation=Agent-RepoObservation;$repoAfter=$afterRepoObservation.scope
+        $repoCompare=Agent-CompareIdentity $repoScope.control $repoAfter.control $repoObservation.element $afterRepoObservation.element
+        $sameRun=($runBefore.pid -eq $runAfter.pid -and $runBefore.start -ceq $runAfter.start -and $runBefore.window -eq $runAfter.window -and $runBefore.heldOriginal -and $runAfter.heldOriginal)
         $hasPattern=$expanded.TryGetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern,[ref]$q)
         $state=if($hasPattern){([Windows.Automation.ExpandCollapsePattern]$q).Current.ExpandCollapseState.ToString()}else{'Unavailable'}
         if($state -cnotin @('Collapsed','Expanded','PartiallyExpanded','LeafNode','Unavailable')){throw 'Unexpected native disclosure state'}
-        $observations+=@{index=$i;state=$state;sameFullWitness=$same;sameNativeControl=$sameNative;sameRuntime=((Restart-GitKey $before.runtimeId) -ceq (Restart-GitKey $after.runtimeId));sameOwnerPid=($before.uiaPid -eq $after.uiaPid);sameBounds=((Restart-GitKey $before.bounds) -ceq (Restart-GitKey $after.bounds));sameSelectedRepo=((Restart-GitKey $repoScope) -ceq (Restart-GitKey (Agent-RepoScope)))}
-        if(!$same -or !$sameNative -or !$observations[-1].sameSelectedRepo -or !$hasPattern -or $state -notin @('Collapsed','Expanded')){break}
+        $identityProof=@{runBefore=$runBefore;runAfter=$runAfter;sameRun=$sameRun;tools=$toolCompare;repo=$repoCompare}
+        $observations+=@{index=$i;state=$state;identity=$identityProof}
+        if(!$sameRun -or !$toolCompare.identityExact -or !$toolCompare.sameBounds -or !$repoCompare.identityExact -or !$hasPattern -or $state -notin @('Collapsed','Expanded')){break}
         if($state -ceq 'Expanded'){break}
       }
     }finally{Restart-Emit 'agent-tools-expansion-diagnostic.json' @{once=$true;observations=$observations;baselineAdmission=$false;noSessionAction=$true}}
-    if(!$same -or !$sameNative -or !$observations[-1].sameSelectedRepo -or $state -cne 'Expanded'){throw 'Exact native Repository tools failed same-control expansion'}
+    if(!$sameRun -or !$toolCompare.identityExact -or !$toolCompare.sameBounds -or !$repoCompare.identityExact -or $state -cne 'Expanded'){throw 'Exact native Repository tools failed same-control expansion'}
     $afterState='Expanded';$operation='ExpandCollapsePattern'
   }else{
     if(!$b.TryGetCurrentPattern([Windows.Automation.InvokePattern]::Pattern,[ref]$p)){throw 'Exact Agent UIA Invoke unavailable'}
     $null=Verify-Window;([Windows.Automation.InvokePattern]$p).Invoke()
   }
-  Restart-Emit ('agent-'+$phase+'-action.json') @{before=$before;after=$after;operation=$operation;beforeState=$beforeState;afterState=$afterState;once=$true;noFallback=$true;repositoryToolsMenu=$menu;menuAncestor=$menuAncestor;repoScope=$repoScope}
+  Restart-Emit ('agent-'+$phase+'-action.json') @{before=$before;after=$after;operation=$operation;beforeState=$beforeState;afterState=$afterState;once=$true;noFallback=$true;repositoryToolsMenu=$menu;menuAncestor=$menuAncestor;repoScope=$repoScope;identityProof=$identityProof;repoAfter=$repoAfter}
 }
 function Agent-Input([string]$label,[string]$value,[string]$phase){
   if($value -cnotin @($firstPrompt,$nextPrompt)){throw 'Only exact synthetic prompt input'}
@@ -230,14 +253,44 @@ function Agent-Run {
   $script:agentRun=Restart-Launch 'first';Restart-Emit 'agent-launch.json' $agentRun
   $registration=Restart-Registration $true;$ids=Restart-Ids $registration;$script:agentRepoTab=$ids.tab
   $selected=Restart-Selected 'agent-repo' $ids.tab;Restart-Emit 'agent-repo-selected.json' $selected
-  try{Agent-Action 'Repository tools' @('ControlType.Button') 'tools'}
-  finally{
-    if((Restart-GitKey (Agent-Oracle @('snapshot',$repo))) -cne (Restart-GitKey $agentBefore) -or @(Get-ChildItem -LiteralPath $agentJournal).Count -or @(Get-CimInstance Win32_Process -Filter "Name='codex.exe'").Count){throw 'Diagnostic changed private Agent Git or CLI state'}
-    Restart-Emit 'agent-diagnostic-no-business.json' @{unchangedGit=$true;cliCount=0;journalCount=0;noAgentMenuAction=$true;baselineAdmission=$false}
-    $exit=Restart-NormalClose $agentRun 'first'
-    Restart-Emit 'agent-diagnostic-exit.json' @{normalExit=$exit;baselineAdmission=$false}
-  }
-
+  Agent-Action 'Repository tools' @('ControlType.Button') 'tools';Agent-Action 'Agent' @('ControlType.MenuItem') 'agent-menu' $true
+  $delegate=Find-VisibleExact 'Delegate a task' @('ControlType.TabItem');$p=$null
+  if(!$delegate.TryGetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern,[ref]$p) -or !([Windows.Automation.SelectionItemPattern]$p).Current.IsSelected){throw 'Exact native Delegate tab not selected'}
+  Restart-Emit 'agent-delegate-selected.json' @{control=(Agent-Control $delegate);selected=$true}
+  Agent-Input 'Describe a task for the agent' $firstPrompt 'first'
+  if((Restart-GitKey (Agent-Oracle @('snapshot',$repo))) -cne (Restart-GitKey $agentBefore) -or @(Get-ChildItem -LiteralPath $agentJournal).Count -or @(Get-CimInstance Win32_Process -Filter "Name='codex.exe'").Count){throw 'Unapproved Agent activity before Send'}
+  Restart-Emit 'agent-pre-send.json' @{git=(Agent-Oracle @('snapshot',$repo));journalCount=0;cliCount=0;noAction=$true}
+  Agent-Action 'Send' @('ControlType.Button') 'first-send'
+  $first=Agent-Wait {Agent-Read '0.start.json'} 'first actual CLI'
+  $proc0=Agent-Proc $first 0;$worktree=$first.cwd
+  $git0=Agent-Oracle @('linked',$repo,$worktree,$profile,$agentBefore.head)
+  $stop=Find-VisibleExact 'Stop' @('ControlType.Button');$stopId=Agent-Control $stop
+  if(Test-Path -LiteralPath (Join-Path $agentJournal '1.start.json')){throw 'Extra CLI while busy'}
+  Restart-Emit 'agent-first-exec.json' @{journal=$first;actualProcess=$proc0;linkedGit=$git0;stopControl=$stopId}
+  Agent-Release '0.release'
+  $done0=Agent-Wait {Agent-Read '0.done.json'} 'first local response';$tr0=Agent-Wait {Agent-Transcript $worktree 1} 'first actual App transcript'
+  $null=Agent-Wait {!(Get-Process -Id $first.pid -ErrorAction SilentlyContinue)} 'first exact CLI exit'
+  $response0=Agent-Control (Find-VisibleExact 'Fixture first native session response' @('ControlType.Text'))
+  Restart-Emit 'agent-first-terminal.json' @{localResult=$done0;transcript=$tr0;nativeResponse=$response0;exactChildExited=$true}
+  Agent-Input 'Reply to the agent' $nextPrompt 'resume'
+  if(@(Get-CimInstance Win32_Process -Filter "Name='codex.exe'").Count){throw 'Unexpected CLI before resume Send'}
+  Restart-Emit 'agent-pre-resume.json' @{linkedGit=(Agent-Oracle @('linked',$repo,$worktree,$profile,$agentBefore.head));cliCount=0;originalExited=$true;noAction=$true}
+  Agent-Action 'Send' @('ControlType.Button') 'resume-send'
+  $next=Agent-Wait {Agent-Read '1.start.json'} 'actual explicit resume CLI'
+  $proc1=Agent-Proc $next 1;if($next.pid -eq $first.pid -or $next.procStart -ceq $first.procStart -or $next.cwd -ine $worktree){throw 'Wrong resumed actual process or session checkout'}
+  $git1=Agent-Oracle @('linked',$repo,$worktree,$profile,$agentBefore.head)
+  if((Restart-GitKey $git1) -cne (Restart-GitKey $git0)){throw 'Actual resume changed Git'}
+  Restart-Emit 'agent-resume-exec.json' @{journal=$next;actualProcess=$proc1;linkedGit=$git1;originalExited=$true;stopControl=(Agent-Control (Find-VisibleExact 'Stop' @('ControlType.Button')))}
+  Agent-Release '1.release'
+  $done1=Agent-Wait {Agent-Read '1.done.json'} 'resumed local response';$tr1=Agent-Wait {Agent-Transcript $worktree 2} 'same actual App transcript resumed'
+  $null=Agent-Wait {!(Get-Process -Id $next.pid -ErrorAction SilentlyContinue)} 'resumed exact CLI exit'
+  $response1=Agent-Control (Find-VisibleExact 'Fixture exact resumed native session response' @('ControlType.Text'))
+  Restart-Emit 'agent-resume-terminal.json' @{localResult=$done1;transcript=$tr1;nativeResponse=$response1;exactChildExited=$true}
+  $git2=Agent-Oracle @('linked',$repo,$worktree,$profile,$agentBefore.head)
+  if((Restart-GitKey $git2) -cne (Restart-GitKey $git0) -or @(Get-CimInstance Win32_Process -Filter "Name='codex.exe'").Count -or @(Get-ChildItem -LiteralPath $agentJournal).Count -ne 6){throw 'Final local Git/CLI journal differs'}
+  $exit=Restart-NormalClose $agentRun 'first'
+  if((Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash.ToLowerInvariant() -cne $proof.asset.digest.Substring(7)){throw 'Signed release asset changed'}
+  Restart-Emit 'agent-final.json' @{linkedGit=$git2;normalExit=$exit;assetUnchanged=$true;syntheticOnly=$true;noExternalProvider=$true;noRealAccount=$true;noUnapprovedGitWrite=$true;baselineAdmission=$false}
 }
 
 function Agent-FailureCleanup {

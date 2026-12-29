@@ -18,7 +18,7 @@ concurrency:
 jobs:
   signed-pilot-scope:
     if: github.repository == 'flowforever/GitEverything' && github.repository_id == '1460836179' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/test/e2e-signed-windows-core-matrix' && inputs.profile == 'daily'
-    name: NON-ADMISSION exact signed Windows two-scenario failed-only matrix scope
+    name: NON-ADMISSION exact signed Windows Agent-only failed journey scope
     runs-on: ubuntu-24.04
     timeout-minutes: 8
     steps:
@@ -47,10 +47,9 @@ jobs:
     needs: [signed-pilot-scope]
     strategy:
       fail-fast: false
-      max-parallel: 2
+      max-parallel: 1
       matrix:
         include:
-          - {scenario: core-worktree-repo, runner: windows-2025}
           - {scenario: core-agent-session, runner: windows-2025}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 35
@@ -85,12 +84,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python -B scripts/e2e-packaged-pilot-artifacts.py download-prior windows
-      - name: Actual released Windows native linked Worktree exact identity
-        if: matrix.scenario == 'core-worktree-repo'
-        shell: pwsh
-        env:
-          GE_SIGNED_NATIVE_UI: core-worktree-repo
-        run: scripts/e2e-packaged-windows-ui.ps1
       - name: Actual released Windows native synthetic Agent session lifecycle
         if: matrix.scenario == 'core-agent-session'
         shell: pwsh

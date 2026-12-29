@@ -1,7 +1,7 @@
 # External UI Automation against exact published signed NSIS install ONLY.
 # Test profile and registry are preflight absent on disposable hosted runner.
 $ErrorActionPreference='Stop'
-if ($env:GITHUB_ACTIONS -cne 'true' -or $env:RUNNER_ENVIRONMENT -cne 'github-hosted' -or $env:RUNNER_OS -cne 'Windows' -or $env:GITHUB_REF -cne 'refs/heads/test/e2e-signed-windows-core-matrix' -or $env:GITHUB_REPOSITORY -cne 'flowforever/GitEverything' -or $env:GITHUB_EVENT_NAME -cne 'workflow_dispatch' -or $env:GE_WIN_MATRIX_SCENARIO -cne $env:GE_SIGNED_NATIVE_UI -or $env:GE_SIGNED_NATIVE_UI -cnotin @('core-worktree-repo','core-agent-session')) {throw 'Exact hosted grouped signed Windows fixture only'}
+if ($env:GITHUB_ACTIONS -cne 'true' -or $env:RUNNER_ENVIRONMENT -cne 'github-hosted' -or $env:RUNNER_OS -cne 'Windows' -or $env:GITHUB_REF -cne 'refs/heads/test/e2e-signed-windows-core-matrix' -or $env:GITHUB_REPOSITORY -cne 'flowforever/GitEverything' -or $env:GITHUB_EVENT_NAME -cne 'workflow_dispatch' -or $env:GE_WIN_MATRIX_SCENARIO -cne $env:GE_SIGNED_NATIVE_UI -or $env:GE_SIGNED_NATIVE_UI -cne 'core-agent-session') {throw 'Exact hosted grouped signed Windows fixture only'}
 python -B scripts/e2e-packaged-external-native-proof.py windows
 if ($LASTEXITCODE -ne 0) { throw 'Exact signed input proof failed' }
 $out=[IO.Path]::GetFullPath($env:GE_E2E_OUTPUT_DIR)
@@ -828,6 +828,10 @@ try {
     } finally {$null=[OwnedSignedWindow]::SetThreadDpiAwarenessContext($previousDpi)}
   }else{throw 'Unknown exact grouped cleanup scenario'}
 }
-# Exact diagnostic-only route: no case or business evidence can be admitted.
-if(!$restartSuccess -or ($agentMode -and $script:agentForcedCleanup) -or $checks.Count -ne 0 -or (Test-Path -LiteralPath $root) -or (Test-Path -LiteralPath $profile) -or (Test-Path -LiteralPath $binary) -or (Get-Process -Name gitdesktop-flowforever -ErrorAction SilentlyContinue) -or @($verbs|Where-Object {Test-Path -LiteralPath $_}).Count -ne 0){throw 'Diagnostic lifecycle and cleanup not established'}
-Write-Report 'diagnostic-complete'
+# Only the independently reviewed synthetic Agent journey is runnable.
+if (!$agentMode -or !$restartSuccess -or $script:agentForcedCleanup -or (Test-Path -LiteralPath $root) -or (Test-Path -LiteralPath $profile) -or (Test-Path -LiteralPath $binary) -or (Get-Process -Name gitdesktop-flowforever -ErrorAction SilentlyContinue) -or @(Get-CimInstance Win32_Process -Filter "Name='codex.exe'").Count -or @($verbs|Where-Object {Test-Path -LiteralPath $_}).Count -ne 0) {throw 'Actual Agent normal cleanup not proved'}
+Restart-Emit 'agent-cleanup.json' @{fixtureRemoved=$true;profileRemoved=$true;bundleOrInstallRemoved=$true;noFixtureAppRunning=$true;noFixtureCliRunning=$true;forcedCleanup=$false;baselineAdmission=$false}
+$raw=& python -B $agentOracle verify $out;if($LASTEXITCODE){throw 'Independent actual Agent receipt verification failed'}
+Restart-Emit 'signed-agent-session-proof.json' (($raw -join "`n")|ConvertFrom-Json)
+$checks+=@{caseId='GE-AG-001';check='actual signed native closed synthetic Agent session with exact prior-thread resume';result='observed-passed-subcheck';baselineAdmission=$false}
+Write-Report 'subchecks-passed'

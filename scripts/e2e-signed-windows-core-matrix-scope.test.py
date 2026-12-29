@@ -10,7 +10,7 @@ class Tests(unittest.TestCase):
         event={"ref":d.BRANCH,"repository":{"id":d.REPO_ID,"full_name":d.REPO},"inputs":{"profile":"daily"}}
         m.verify_env(env,d,event)
         for lane in m.SCENARIOS:m.verify_env({**env,"RUNNER_OS":"Windows","GE_WIN_MATRIX_SCENARIO":lane},d,event)
-        for changes in ({"RUNNER_OS":"Windows"},{"RUNNER_OS":"Windows","GE_WIN_MATRIX_SCENARIO":"foreign"},{"GE_WIN_MATRIX_SCENARIO":"core-agent-session"},{"GE_SIGNED_NATIVE_UI":"core-agent-session"},{"GITHUB_REPOSITORY_ID":"1"},{"GITHUB_REF":d.HISTORICAL_REF}):
+        for changes in ({"RUNNER_OS":"Windows"},{"RUNNER_OS":"Windows","GE_WIN_MATRIX_SCENARIO":"foreign"},{"RUNNER_OS":"Windows","GE_WIN_MATRIX_SCENARIO":"core-worktree-repo"},{"GE_WIN_MATRIX_SCENARIO":"core-agent-session"},{"GE_SIGNED_NATIVE_UI":"core-agent-session"},{"GITHUB_REPOSITORY_ID":"1"},{"GITHUB_REF":d.HISTORICAL_REF}):
             with self.assertRaises(ValueError):m.verify_env({**env,**changes},d,event)
     def test_exact_file_scope(self):
         paths=list(m.PINS)+[m.SELF];m.validate_paths(paths)
@@ -23,6 +23,8 @@ class Tests(unittest.TestCase):
         m.validate_recovery(m.RECOVERY)
         self.assertEqual(m.V4_GROUP,"2559cdeffdd794dfb0de5bacf937e28f67a40d48")
         self.assertEqual(len(m.DIAGNOSTIC_RECOVERY),7)
+        self.assertEqual(len(m.AGENT_RECOVERY),10)
+        self.assertEqual(m.SCENARIOS,("core-agent-session",))
         for bad in (m.RECOVERY[:-1],m.RECOVERY+[m.RECOVERY[0]],m.RECOVERY+["src/product.ts"]):
             with self.assertRaises(ValueError):m.validate_recovery(bad)
     def test_exact_prior_immutable_not_current(self):
@@ -36,17 +38,18 @@ class Tests(unittest.TestCase):
         body=(ROOT/"scripts/e2e-packaged-windows-ui.ps1").read_text()
         gate=body.split("python -B scripts/e2e-packaged-external-native-proof.py",1)[0]
         self.assertIn("$env:GE_WIN_MATRIX_SCENARIO -cne $env:GE_SIGNED_NATIVE_UI",gate)
-        self.assertIn("$env:GE_SIGNED_NATIVE_UI -cnotin @('core-worktree-repo','core-agent-session')",gate)
+        self.assertIn("$env:GE_SIGNED_NATIVE_UI -cne 'core-agent-session'",gate)
         stages=body.split("function Restart-WindowRoster",1)[1].split("$desktop=Frame-Record",1)[0]
         for forbidden in ("pre-duplicate","index-staged-owner","duplicate-poll-primary"):
             self.assertNotIn(forbidden,stages)
         for label in ("wt-alpha-open","wt-beta-selected","mr-native-owner","agent-tools","agent-agent-menu","agent-first-send","agent-resume-send","agent-child-0","agent-child-1"):
             self.assertIn("'"+label+"'",stages)
         workflow=(ROOT/".github/workflows/e2e-regression.yml").read_text()
-        self.assertIn("fail-fast: false",workflow);self.assertIn("max-parallel: 2",workflow)
-        self.assertEqual(workflow.count("run: scripts/e2e-packaged-windows-ui.ps1"),2)
+        self.assertIn("fail-fast: false",workflow);self.assertIn("max-parallel: 1",workflow)
+        self.assertEqual(workflow.count("run: scripts/e2e-packaged-windows-ui.ps1"),1)
         self.assertEqual(workflow.count("download-prior windows"),1)
         self.assertNotIn("scenario: core-mr-review-diff",workflow)
+        self.assertNotIn("scenario: core-worktree-repo",workflow)
         self.assertNotRegex(workflow,r"tauri build|cargo build|pnpm build|pull_request:|schedule:")
         cleanup=body.split("}elseif($worktreeMode){",1)[1].split("}else{",1)[0]
         for marker in ("$app.SafeHandle","$app.Kill()","Worktree process absence not established","Worktree WebView release not established","Worktree post-uninstall absence not established","unsafe destructive cleanup withheld"):

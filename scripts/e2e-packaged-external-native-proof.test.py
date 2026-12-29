@@ -107,11 +107,12 @@ class Guard(unittest.TestCase):
     def test_distinct_optional_platform_external_lanes(self):
         text=pathlib.Path(".github/workflows/e2e-regression.yml").read_text()
         self.assertIn("needs: [signed-pilot-scope]",text)
-        self.assertEqual(text.count("- {scenario:"),2)
-        for scenario in ("core-worktree-repo","core-agent-session"):
+        self.assertEqual(text.count("- {scenario:"),1)
+        for scenario in ("core-agent-session",):
             self.assertIn("{scenario: "+scenario+", runner: windows-2025}",text)
             self.assertEqual(text.count("if: matrix.scenario == '"+scenario+"'"),1)
-        self.assertIn("max-parallel: 2",text)
+        self.assertIn("max-parallel: 1",text)
+        self.assertNotIn("scenario: core-worktree-repo",text)
         self.assertNotIn("runner: macos-26-intel",text)
         self.assertNotIn("scenario: core-mr-review-diff",text)
         self.assertNotIn("scenario: global-app-external",text)

@@ -66,11 +66,26 @@ def control(b,name,role,launch,enabled=True):
     q=b["bounds"];w=b["windowBounds"];need(len(q)==len(w)==4 and all(type(x) in (int,float) and math.isfinite(x) for x in q+w) and w[0]<=q[0]<q[2]<=w[2] and w[1]<=q[1]<q[3]<=w[3],"foreign or unbounded control geometry")
 def selected_scope(row,launch,tab):
     b=row["control"];control(b,b["name"],"ControlType.TabItem",launch);need(row["selected"] is True and b["automationId"]==tab,"wrong actual selected repo context")
+def compared_identity(before,after,proof,launch,require_same_bounds=False):
+    need(type(proof) is dict and set(proof)=={"sameNativeControl","sameRuntime","sameRoute","sameOwner","sameBounds","currentGeometry","identityExact"} and all(type(x) is bool for x in proof.values()),"wrong exact semantic comparison receipt")
+    control(before,before["name"],before["role"],launch);control(after,after["name"],after["role"],launch)
+    expected={"sameNativeControl":True,"sameRuntime":before["runtimeId"]==after["runtimeId"],"sameRoute":all(before[k]==after[k] for k in ("name","role","automationId")),"sameOwner":all(before[k]==after[k] for k in ("pid","window","uiaPid")),"sameBounds":before["bounds"]==after["bounds"],"currentGeometry":True}
+    expected["identityExact"]=all(expected[k] for k in ("sameNativeControl","sameRuntime","sameRoute","sameOwner","currentGeometry"))
+    need(proof==expected and expected["identityExact"] and (not require_same_bounds or expected["sameBounds"]),"exact native identity/owner/route/span changed")
 def action(a,name,launch,role,tab,menu=False):
     b=a["before"];expected="ExpandCollapsePattern" if name=="Repository tools" else "InvokePattern"
-    need(a["before"]==a["after"] and a["operation"]==expected and a["once"] is a["noFallback"] is True and a["repositoryToolsMenu"] is menu,"unbound action")
+    need(a["operation"]==expected and a["once"] is a["noFallback"] is True and a["repositoryToolsMenu"] is menu,"unbound action")
     need((a["beforeState"],a["afterState"])==(("Collapsed","Expanded") if expected=="ExpandCollapsePattern" else (None,None)),"wrong exact action state")
-    control(b,name,role,launch);selected_scope(a["repoScope"],launch,tab)
+    control(b,name,role,launch);control(a["after"],name,role,launch);selected_scope(a["repoScope"],launch,tab)
+    if expected=="ExpandCollapsePattern":
+        p=a["identityProof"];need(type(p) is dict and set(p)=={"runBefore","runAfter","sameRun","tools","repo"} and p["sameRun"] is True,"missing exact held run comparison")
+        held={"pid":launch["pid"],"start":launch["start"],"window":launch["window"],"heldOriginal":True}
+        need(p["runBefore"]==p["runAfter"]==held and all(type(x["pid"]) is int and type(x["window"]) is int and x["pid"]>0 and x["window"]>0 and type(x["start"]) is str and x["heldOriginal"] is True for x in (p["runBefore"],p["runAfter"])),"different held Agent run")
+        selected_scope(a["repoAfter"],launch,tab)
+        compared_identity(b,a["after"],p["tools"],launch,True)
+        compared_identity(a["repoScope"]["control"],a["repoAfter"]["control"],p["repo"],launch)
+    else:
+        need(b==a["after"] and a.get("repoAfter") is None and a.get("identityProof") is None,"unexpected invoke comparison or changed target")
     if menu:control(a["menuAncestor"],"Repository tools","ControlType.Menu",launch,False)
     else:need(a["menuAncestor"] is None,"unexpected menu owner witness")
 def validate(d):
