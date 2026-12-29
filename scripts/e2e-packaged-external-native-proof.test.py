@@ -107,11 +107,12 @@ class Guard(unittest.TestCase):
     def test_distinct_optional_platform_external_lanes(self):
         text=pathlib.Path(".github/workflows/e2e-regression.yml").read_text()
         self.assertIn("needs: [signed-pilot-scope]",text)
-        if pkg.dispatch.BRANCH=="test/e2e-signed-windows-git-core":
+        if pkg.dispatch.BRANCH in ("test/e2e-signed-windows-git-core","test/e2e-signed-windows-git-sync"):
             self.assertEqual(text.count("- {platform:"),1)
-            self.assertIn("{platform: windows, runner: windows-2025, cryptography: '50.0.0', scenario: core-index-commit}",text)
+            scenario="core-git-local-sync" if pkg.dispatch.BRANCH.endswith("git-sync") else "core-index-commit"
+            self.assertIn("{platform: windows, runner: windows-2025, cryptography: '50.0.0', scenario: "+scenario+"}",text)
             self.assertIn("max-parallel: 1",text)
-            self.assertIn("if: matrix.platform == 'windows' && runner.os == 'Windows'\n        shell: pwsh\n        env:\n          GE_SIGNED_NATIVE_UI: core-index-commit\n        run: scripts/e2e-packaged-windows-ui.ps1",text)
+            self.assertIn("if: matrix.platform == 'windows' && runner.os == 'Windows'\n        shell: pwsh\n        env:\n          GE_SIGNED_NATIVE_UI: "+scenario+"\n        run: scripts/e2e-packaged-windows-ui.ps1",text)
             self.assertNotIn("platform: macos",text);self.assertNotIn("platform: linux",text);self.assertNotIn("run: python -B scripts/e2e-packaged-macos-open-restart.py",text)
         else:
             self.assertEqual(text.count("- {platform:"),2)
