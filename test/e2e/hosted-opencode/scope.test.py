@@ -53,13 +53,13 @@ class ScopeTests(unittest.TestCase):
                 line=[x for x in v.splitlines() if x.startswith('    if: ')][0];self.assertIn(s.BASE_CONDITION,line);self.assertEqual(new_jobs[k],v.replace(line,line+s.EXCLUSION,1))
             else:self.assertEqual(new_jobs[k],v)
         job=new_jobs[s.JOB];self.assertIn("github.event_name == 'workflow_dispatch'",job);self.assertIn("github.ref == '"+s.REF+"'",job);self.assertIn("inputs.profile == 'refactor-baseline'",job)
-        self.assertIn('runs-on: ubuntu-24.04',job);self.assertIn('fetch-depth: 6',job);self.assertIn('persist-credentials: false',job);self.assertIn('/usr/bin/python3 -I -B test/e2e/hosted-opencode/scope.py',job);self.assertIn('/usr/bin/bash --noprofile --norc test/e2e/hosted-opencode/run-hosted.sh',job)
-        self.assertEqual(job.count('uses:'),2);self.assertNotIn('secrets.',job);self.assertNotIn('cargo ',job);self.assertNotIn('pnpm ',job);self.assertNotIn('apt-get',job);self.assertNotIn('tauri',job);self.assertNotIn('needs:',job);self.assertEqual(job.count('if: always()'),1);self.assertIn("if: always() && steps.bubblewrap.outcome == 'success'",job);self.assertLess(job.index('scope.py --pre-install'),job.index('bubblewrap.py --install'));self.assertLess(job.index('bubblewrap.py --install'),job.index('run-hosted.sh'))
+        self.assertIn('runs-on: ubuntu-24.04',job);self.assertIn('fetch-depth: 7',job);self.assertIn('persist-credentials: false',job);self.assertIn('/usr/bin/python3 -I -S -B test/e2e/hosted-opencode/scope.py',job);self.assertIn('/usr/bin/python3 -I -S -B test/e2e/hosted-opencode/oci.py --hosted',job)
+        self.assertEqual(job.count('uses:'),2);self.assertNotIn('secrets.',job);self.assertNotIn('cargo ',job);self.assertNotIn('pnpm ',job);self.assertNotIn('apt-get',job);self.assertNotIn('tauri',job);self.assertNotIn('needs:',job);self.assertEqual(job.count('if: always()'),1);self.assertIn("steps.opencode_oci.outcome == 'success'",job);self.assertLess(job.index('scope.py --oci-preflight'),job.index('oci.py --hosted'));self.assertNotIn('bubblewrap.py --install',job);self.assertNotIn('run-hosted.sh',job)
     def test_exact_outer_bash_startup_environment_and_actual_bash_env_negative(self):
         job=job_parts(s.git_raw('show','HEAD:'+s.WORKFLOW))[1][s.JOB]
         blocks=re.split(r'^      - ',job,flags=re.M)[1:]
         shells=[block for block in blocks if '        shell: ' in block]
-        self.assertEqual(len(shells),4)
+        self.assertEqual(len(shells),3)
         required={'BASH_ENV':'/dev/null','ENV':'/dev/null','LD_PRELOAD':'','LD_LIBRARY_PATH':'','LD_AUDIT':''}
         expected_template='/usr/bin/bash --noprofile --norc -p -e -o pipefail {0}'
         with tempfile.TemporaryDirectory(prefix='ge-opencode-startup-') as temp:
@@ -91,10 +91,10 @@ class ScopeTests(unittest.TestCase):
                 fallback=subprocess.run(argv,env={**poison,**actual,'BASH_ENV':str(hook)},capture_output=True,text=True,timeout=10)
                 self.assertEqual((fallback.returncode,fallback.stdout,fallback.stderr),(0,'safe',''));self.assertFalse(marker.exists())
                 script.write_text('test "$BASH_ENV" = /dev/null\ntest "$ENV" = /dev/null\ntest "$LD_PRELOAD" = ""\ntest "$LD_LIBRARY_PATH" = ""\ntest "$LD_AUDIT" = ""\n[[ "$-" == *p* ]]\nprintf safe\n')
-        nested=job.split('/usr/bin/env -i PATH=/usr/bin:/bin',1)[1].split('/usr/bin/bash --noprofile --norc test/e2e/hosted-opencode/run-hosted.sh',1)[0]
-        keys=re.findall(r'([A-Z_]+)="\$([A-Z_]+)"',nested)
-        expected=set(hosted()[0])|{'GITHUB_EVENT_PATH','GITHUB_WORKSPACE','RUNNER_TEMP'}
-        self.assertEqual(len(keys),22);self.assertEqual(set(a for a,b in keys),expected);self.assertTrue(all(a==b for a,b in keys))
+        nested=job.split('/usr/bin/env -i PATH=/usr/bin:/bin',1)[1].split('/usr/bin/python3 -I -S -B test/e2e/hosted-opencode/oci.py --hosted',1)[0]
+        keys=re.findall(r'([A-Za-z_]+)="\$([A-Za-z_]+)"',nested)
+        expected=set(hosted()[0])|{'GITHUB_EVENT_PATH','GITHUB_WORKSPACE','RUNNER_TEMP','HOME','ImageOS','ImageVersion','RUNNER_NAME','RUNNER_TOOL_CACHE'}
+        self.assertEqual(len(keys),27);self.assertEqual(set(a for a,b in keys),expected);self.assertTrue(all(a==b for a,b in keys))
     def test_inert_script_sandbox_boundary_unchanged(self):
         code=s.git_raw('show','HEAD:'+s.REL+'run-hosted.sh').decode()
         self.assertLess(code.index('export PATH=/usr/bin:/bin'),code.index('/usr/bin/dirname'));self.assertLess(code.index('/usr/bin/python3 -I -B "$here/scope.py"'),code.index('get \'https://api.github.com'))
@@ -116,10 +116,10 @@ class ScopeTests(unittest.TestCase):
             hook=root/'bash-env';hook.write_text('printf hit >> '+str(marker)+'\n')
             script=str(s.ROOT/s.REL/'run-hosted.sh');env={'PATH':str(fake),'HOME':t,'PYTHONPATH':str(fake),'PYTHONHOME':str(fake),'PYTHONUSERBASE':str(fake),'RUNNER_TEMP':str(runner)}
             r=subprocess.run(['/usr/bin/bash','--noprofile','--norc',script],env=env,capture_output=True,text=True,timeout=25)
-            self.assertNotEqual(r.returncode,0);self.assertIn('invalid hosted event path',r.stderr);self.assertFalse(marker.exists());self.assertEqual(list(runner.iterdir()),[])
+            self.assertNotEqual(r.returncode,0);self.assertIn('historical bwrap route disabled',r.stderr);self.assertFalse(marker.exists());self.assertEqual(list(runner.iterdir()),[])
             # Model the exact workflow's env -i child boundary: a malicious
             # caller BASH_ENV is absent before the new Bash interpreter starts.
             r=subprocess.run(['/usr/bin/env','-i','PATH=/usr/bin:/bin','RUNNER_TEMP='+str(runner),'/usr/bin/bash','--noprofile','--norc',script],env={**env,'BASH_ENV':str(hook)},capture_output=True,text=True,timeout=25)
-            self.assertNotEqual(r.returncode,0);self.assertIn('invalid hosted event path',r.stderr);self.assertFalse(marker.exists());self.assertEqual(list(runner.iterdir()),[])
+            self.assertNotEqual(r.returncode,0);self.assertIn('historical bwrap route disabled',r.stderr);self.assertFalse(marker.exists());self.assertEqual(list(runner.iterdir()),[])
 
 if __name__=='__main__':unittest.main(verbosity=2)

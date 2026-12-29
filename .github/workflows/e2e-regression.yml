@@ -4615,7 +4615,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: ${{ github.sha }}
-          fetch-depth: 6
+          fetch-depth: 7
           persist-credentials: false
       - name: Exact activated source and local fixture guards
         shell: /usr/bin/bash --noprofile --norc -p -e -o pipefail {0}
@@ -4628,24 +4628,12 @@ jobs:
         run: |
           export PATH=/usr/bin:/bin
           unset BASH_ENV ENV CDPATH PYTHONPATH PYTHONHOME LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT
-          /usr/bin/python3 -I -B test/e2e/hosted-opencode/scope.py --pre-install
+          /usr/bin/python3 -I -S -B test/e2e/hosted-opencode/scope.py --oci-preflight
           /usr/bin/python3 -E -s -B test/e2e/hosted-opencode/scope.test.py
-          /usr/bin/python3 -E -s -B test/e2e/hosted-opencode/bubblewrap.test.py
+          /usr/bin/python3 -E -s -B test/e2e/hosted-opencode/oci.test.py
           /usr/bin/python3 -E -s -B test/e2e/hosted-opencode/probe.test.py
-      - name: Install only exact signed Ubuntu security bubblewrap dependency
-        id: bubblewrap
-        shell: /usr/bin/bash --noprofile --norc -p -e -o pipefail {0}
-        env:
-          BASH_ENV: /dev/null
-          ENV: /dev/null
-          LD_PRELOAD: ''
-          LD_LIBRARY_PATH: ''
-          LD_AUDIT: ''
-        run: |
-          export PATH=/usr/bin:/bin
-          unset BASH_ENV ENV CDPATH PYTHONPATH PYTHONHOME LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT
-          /usr/bin/python3 -I -B test/e2e/hosted-opencode/bubblewrap.py --install
-      - name: Actual immutable official OpenCode with private loopback mock
+      - name: Actual immutable official OpenCode in isolated OCI with private loopback mock
+        id: opencode_oci
         shell: /usr/bin/bash --noprofile --norc -p -e -o pipefail {0}
         env:
           BASH_ENV: /dev/null
@@ -4664,13 +4652,12 @@ jobs:
             RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" RUNNER_OS="$RUNNER_OS" RUNNER_ARCH="$RUNNER_ARCH" GE_OPENCODE_REAL_PROBE="$GE_OPENCODE_REAL_PROBE" \
             GITHUB_RUN_ID="$GITHUB_RUN_ID" GITHUB_RUN_ATTEMPT="$GITHUB_RUN_ATTEMPT" GITHUB_EVENT_PATH="$GITHUB_EVENT_PATH" \
             GITHUB_WORKSPACE="$GITHUB_WORKSPACE" RUNNER_TEMP="$RUNNER_TEMP" \
-            /usr/bin/bash --noprofile --norc test/e2e/hosted-opencode/run-hosted.sh
+            HOME="$HOME" ImageOS="$ImageOS" ImageVersion="$ImageVersion" RUNNER_NAME="$RUNNER_NAME" RUNNER_TOOL_CACHE="$RUNNER_TOOL_CACHE" \
+            /usr/bin/python3 -I -S -B test/e2e/hosted-opencode/oci.py --hosted
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: always() && steps.bubblewrap.outcome == 'success'
+        if: always() && (steps.opencode_oci.outcome == 'success' || steps.opencode_oci.outcome == 'failure')
         with:
           name: opencode-controlled-probe-${{ github.run_id }}-attempt-${{ github.run_attempt }}-${{ github.sha }}
-          path: |
-            ${{ runner.temp }}/ge-opencode-probe-evidence
-            ${{ runner.temp }}/ge-opencode-bwrap/receipt.json
+          path: ${{ runner.temp }}/ge-opencode-probe-evidence
           if-no-files-found: error
           retention-days: 14

@@ -321,7 +321,7 @@ def terminal(api,k,outcome):
 
 # All process arguments are fixed; no host files or environment propagated.
 def git(*args, cwd=ROOT):
-    return subprocess.check_output(['/usr/bin/git','-c','core.hooksPath=/dev/null',*args],cwd=cwd,env={'PATH':'/usr/bin:/bin','HOME':local_path('home'),'GIT_CONFIG_NOSYSTEM':'1','GIT_CONFIG_GLOBAL':'/dev/null','LANG':'C','GIT_AUTHOR_NAME':'GE fixture','GIT_AUTHOR_EMAIL':'ge@example.invalid','GIT_COMMITTER_NAME':'GE fixture','GIT_COMMITTER_EMAIL':'ge@example.invalid'},timeout=15,stderr=subprocess.STDOUT).decode().strip()
+    return subprocess.check_output(['/usr/bin/git','-c','core.hooksPath=/dev/null',*args],cwd=cwd,stdin=subprocess.DEVNULL,env={'PATH':'/usr/bin:/bin','HOME':local_path('home'),'GIT_CONFIG_NOSYSTEM':'1','GIT_CONFIG_GLOBAL':'/dev/null','LANG':'C','GIT_AUTHOR_NAME':'GE fixture','GIT_AUTHOR_EMAIL':'ge@example.invalid','GIT_COMMITTER_NAME':'GE fixture','GIT_COMMITTER_EMAIL':'ge@example.invalid'},timeout=15,stderr=subprocess.STDOUT).decode().strip()
 
 def worktrees():
     main=ROOT/'repo';main.mkdir();git('init','--template=','-b','main',cwd=main);(main/'marker.txt').write_text('GE synthetic only\n');git('add','marker.txt',cwd=main);git('commit','-m','fixture',cwd=main)
@@ -332,7 +332,7 @@ def run(witness_sha):
     mount=mount_guard(witness_sha);outer=decode(WITNESS.read_bytes());parent=outer['namespaces']['net'];expected=outer['executable'];proof=network_guard(parent);need(ROOT.resolve()==ROOT and ROOT.is_dir() and not list(ROOT.iterdir()),'fixture directory not empty')
     need(identity(BINARY)==expected and expected['uid']==os.getuid(),'wrong verified executable inode or owner')
     for p in ('home','config','data','cache','state','runtime'): (ROOT/p).mkdir(mode=0o700)
-    need(not pathlib.Path('/home/runner').exists() and not pathlib.Path('/root/.ssh').exists() and not pathlib.Path('/var/run/docker.sock').exists(),'host path leaked')
+    need(not pathlib.Path('/home/runner').exists() and not os.path.lexists('/root/.ssh') and not pathlib.Path('/var/run/docker.sock').exists(),'host path leaked')
     before=worktrees();need(all(not s['status'] for s in before.values()),'dirty fixture')
     mock=Mock();mt=threading.Thread(target=mock.serve_forever,daemon=True);mt.start();streams=[];process=None;api=None;success=False
     try:
@@ -341,10 +341,10 @@ def run(witness_sha):
         mock_fd={str(mock.fileno()):os.readlink('/proc/self/fd/'+str(mock.fileno()))}
         need(re.fullmatch(r'socket:\[\d+\]',next(iter(mock_fd.values()))) and mock.server_address[0]=='127.0.0.1','mock socket identity')
         need(mount_guard(witness_sha,mock_fd)==mount and network_guard(parent)==proof,'pre-version sandbox changed')
-        v=subprocess.check_output([str(BINARY),'--version'],env=env,cwd=ROOT,timeout=15,stderr=subprocess.STDOUT).decode().strip();need(v==VERSION,'wrong actual OpenCode version')
+        v=subprocess.check_output([str(BINARY),'--version'],stdin=subprocess.DEVNULL,env=env,cwd=ROOT,timeout=15,stderr=subprocess.STDOUT).decode().strip();need(v==VERSION,'wrong actual OpenCode version')
         need(identity(BINARY)==expected and mount_guard(witness_sha,mock_fd)==mount and network_guard(parent)==proof,'pre-server sandbox changed')
         with open(ROOT/'server.log','xb') as log:
-            process=subprocess.Popen([str(BINARY),'serve','--hostname','127.0.0.1','--port',str(port)],cwd=ROOT/'A',env=env,stdout=log,stderr=log,start_new_session=True)
+            process=subprocess.Popen([str(BINARY),'serve','--hostname','127.0.0.1','--port',str(port)],stdin=subprocess.DEVNULL,cwd=ROOT/'A',env=env,stdout=log,stderr=log,start_new_session=True)
             api=API(port)
             def ready():
                 need(process.poll() is None,'server exited during startup')
