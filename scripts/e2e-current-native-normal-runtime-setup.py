@@ -5,12 +5,11 @@ Call only after independently reviewed exact source/event/ref/artifact scope.
 import hashlib,json,os,re,stat,subprocess
 from pathlib import Path
 ROOT=Path(__file__).resolve().parent.parent
-ROSTER_PATH="test/e2e/current-native-normal-runtime-dpkg-roster.txt"
-ROSTER_SIZE=53348
-ROSTER_SHA="b4454d8ed901b6a3da413fd32f9ea2cc780cc497d94851a2a1ccfc8cbd12a98c"
+PRODUCER_ROSTER_SHA="b133a57fc05f3a9f4e93ac9ec797a50f75072690ac4c6e2554ec3a2d48898156"
+DIRECT_PINS=json.loads(r'''{"libwebkit2gtk-4.1-dev:amd64":"2.52.6-0ubuntu0.24.04.2","libayatana-appindicator3-dev:amd64":"0.5.93-1build3","librsvg2-dev:amd64":"2.58.0+dfsg-1ubuntu0.1","build-essential:amd64":"12.10ubuntu1","libssl-dev:amd64":"3.0.13-0ubuntu3.18","file:amd64":"1:5.45-3build1","libgles2:amd64":"1.7.0-1build1","webkit2gtk-driver:amd64":"2.52.6-0ubuntu0.24.04.2","xvfb:amd64":"2:21.1.12-1ubuntu1.9","xauth:amd64":"1:1.1.2-1build1","dbus-x11:amd64":"1.14.10-4ubuntu4.2","xdotool:amd64":"1:3.20160805.1-5build1","at-spi2-core:amd64":"2.52.0-1build1","python3-pyatspi:all":"2.46.1-1","imagemagick:amd64":"8:6.9.12.98+dfsg1-5.2build2","openbox:amd64":"3.6.1-12build5","xclip:amd64":"0.13-3","x11-utils:amd64":"7.7+6build2","tesseract-ocr:amd64":"5.3.4-1build5"}''')
 OS_SHA="87458b3b1f1ca0e5c693ade771de7007c3783bdc692fa6b39eb6414bf2af2763"
-PRODUCER_JOB=162867143116
-PRODUCER_LOG_SHA="3f8ad86463f59d67cba8ed4cc6f310fdb5d12f6370cc5bff5758ec3c70f38d5a"
+PRODUCER_JOB=162964867330
+PRODUCER_LOG_SHA="52f0fb507974e3f76e412e0fbc2a5852e1f519c9422352114757ad498e74dd88"
 DIRECT_NAMES=("libwebkit2gtk-4.1-dev","libayatana-appindicator3-dev","librsvg2-dev","build-essential","libssl-dev","file","libgles2","webkit2gtk-driver","xvfb","xauth","dbus-x11","xdotool","at-spi2-core","python3-pyatspi","imagemagick","openbox","xclip","x11-utils","tesseract-ocr")
 # Exact 269 actual Unpacking records, with architecture and target version
 # independently joined to the digest-identical complete producer roster.
@@ -40,13 +39,31 @@ def held(path,maxbytes):
         need(len(raw)==before.st_size and identity(before)==identity(os.fstat(fd))==identity(p.lstat()),"held input changed")
     finally:os.close(fd)
     return raw
-def read_expected(root):
-    raw=held(root/ROSTER_PATH,ROSTER_SIZE)
-    need(len(raw)==ROSTER_SIZE and sha(raw)==ROSTER_SHA,"wrong authenticated producer runtime roster")
-    expected=parse_roster(raw)
-    need(len(expected)==1451 and len(TRANSITIONS)==269 and sum(v[0] is None for v in TRANSITIONS.values())==238 and sum(v[0] is not None for v in TRANSITIONS.values())==31,"wrong exact reviewed producer transition roster")
-    need(all(k in expected and expected[k]==v[1] and v[0]!=v[1] for k,v in TRANSITIONS.items()),"wrong reviewed transition endpoints")
-    return expected
+def canonical_roster(rows):
+    need(type(rows) is dict and len(rows)>0,"wrong canonical roster map")
+    return "".join(k+"="+rows[k]+"\n" for k in sorted(rows,key=lambda x:tuple(x.rsplit(":",1)))).encode("ascii")
+def qualify_current_host(before):
+    # Distinct observed-current-host qualification, NOT producer host
+    # equivalence. Only known exact package transitions may change the host.
+    # Unrelated current packages are immutable across the test, not required
+    # to equal the unavailable original producer roster.
+    actual=parse_roster(before);need(canonical_roster(actual)==before,"noncanonical actual dpkg roster ordering/encoding")
+    names=[k.rsplit(":",1)[0] for k in actual]
+    need(len(names)==len(set(names)) and all(k.rsplit(":",1)[1] in ("amd64","all") for k in actual),"unexpected or ambiguous actual package architecture")
+    need(len(TRANSITIONS)==269 and sum(v[0] is None for v in TRANSITIONS.values())==238 and sum(v[0] is not None for v in TRANSITIONS.values())==31,"wrong exact reviewed producer transition roster")
+    expected=dict(actual)
+    for name,(old,target) in TRANSITIONS.items():
+        need(name.rsplit(":",1)[1] in ("amd64","all") and old!=target,"wrong reviewed transition endpoint")
+        aliases=[k for k in actual if k.rsplit(":",1)[0]==name.rsplit(":",1)[0] and k!=name]
+        need(not aliases,"unreviewed package architecture alias")
+        current=actual.get(name)
+        need(current==target or current==old,"unreviewed starting package state; no runtime changes")
+        expected[name]=target
+    predicted=canonical_roster(expected)
+    need(len(DIRECT_PINS)==19 and all(expected.get(k)==v for k,v in DIRECT_PINS.items()),"unsupported required current package version; no mutation")
+    plan=planned(expected,actual)
+    need(set(plan)<=set(TRANSITIONS),"unexpected predicted transition")
+    return expected,plan,predicted
 def direct_args(expected):
     result=[]
     for name in DIRECT_NAMES:
@@ -166,7 +183,7 @@ def verify_host(root):
     e=os.environ
     need(e.get("GITHUB_ACTIONS")=="true" and e.get("RUNNER_ENVIRONMENT")=="github-hosted" and e.get("RUNNER_OS")=="Linux" and e.get("RUNNER_ARCH")=="X64","not hosted Linux x64")
     need(e.get("GITHUB_REPOSITORY")=="flowforever/GitEverything" and e.get("GITHUB_REPOSITORY_ID")=="1460836179" and e.get("GITHUB_REPOSITORY_OWNER_ID")=="1191872" and e.get("GITHUB_RUN_ATTEMPT")=="1","wrong canonical repository and attempt")
-    need(e.get("GITHUB_EVENT_NAME") in ("pull_request","workflow_dispatch") and not any(e.get(k) for k in TOKENLESS),"wrong setup event or ambient auth")
+    need(e.get("GITHUB_EVENT_NAME")=="workflow_dispatch" and e.get("GITHUB_REF")=="refs/heads/test/e2e-current-linux-fresh-host-app006-app008-47b85579" and e.get("GITHUB_JOB")=="native" and e.get("GE_CURRENT_FORWARD_ROW") in ("app008","repo-dock") and not any(e.get(k) for k in TOKENLESS),"wrong exact setup event/row or ambient auth")
     need(root==ROOT and root.resolve(strict=True)==root and root==Path(e["GITHUB_WORKSPACE"]).resolve(strict=True),"wrong independently reviewed workspace")
     need(e.get("ImageOS")=="ubuntu24" and e.get("ImageVersion")=="20261129.29.1","different hosted image; no setup")
     need(sha(held(Path("/etc/os-release").resolve(strict=True),65536))==OS_SHA,"different OS release; no setup")
@@ -175,31 +192,33 @@ def system_program(path):
     st=p.lstat()
     need(stat.S_ISREG(st.st_mode) and st.st_uid==0 and not st.st_mode&0o022 and os.access(p,os.X_OK),"untrusted system tool")
     return str(p)
-def command(argv,timeout):
+def command(argv,timeout,quiet=False):
     e={"PATH":"/usr/bin:/bin:/usr/sbin:/sbin","LANG":"C","LC_ALL":"C","DEBIAN_FRONTEND":"noninteractive"}
     p=subprocess.run(argv,env=e,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=timeout,check=False)
     need(len(p.stdout)+len(p.stderr)<=4*1024*1024,"oversized prerequisite command output")
-    need(p.returncode==0,"exact prerequisite command failed (no fallback)")
+    need(p.returncode==0 and (not quiet or p.stderr==b""),"exact prerequisite command failed (no fallback)")
     return p.stdout
 def actual_roster():
     return command([system_program("/usr/bin/dpkg-query"),"-W","-f=${Package}:${Architecture}=${Version}\\n"],30)
+def dpkg_complete():
+    need(command([system_program("/usr/bin/dpkg"),"--audit"],30,True)==b"","unfinished dpkg package state; no runtime changes")
 def prepare_runtime(root):
     """Never runs before exact caller scope; no App/driver install, compiler or generic apt upgrade."""
-    root=Path(root);verify_host(root);expected=read_expected(root);before=actual_roster();actual=parse_roster(before);plan=planned(expected,actual)
-    out={"producerJob":PRODUCER_JOB,"producerLogSha256":PRODUCER_LOG_SHA,"expectedDpkgSha256":ROSTER_SHA,"initialDpkgSha256":sha(before),"setupOnly":True,"nativeLaunch":False,"caseAdmission":False}
+    root=Path(root);verify_host(root);dpkg_complete();before=actual_roster();expected,plan,predicted=qualify_current_host(before)
+    out={"producerJob":PRODUCER_JOB,"producerLogSha256":PRODUCER_LOG_SHA,"producerDpkgSha256":PRODUCER_ROSTER_SHA,"expectedDpkgSha256":sha(predicted),"initialDpkgSha256":sha(before),"predictedDpkgSha256":sha(predicted),"qualificationScope":"observed-current-host","producerRuntimeEquivalent":False,"setupOnly":True,"nativeLaunch":False,"caseAdmission":False}
     if not plan:
-        need(sha(before)==ROSTER_SHA,"exact row values but different actual roster bytes")
-        return {**out,"setupNeeded":False,"finalDpkgSha256":sha(before),"transitionCount":0}
+        need(before==predicted,"exact current row values but different actual roster bytes");dpkg_complete()
+        return {**out,"qualifiedCurrentHostSetup":True,"setupNeeded":False,"finalDpkgSha256":sha(before),"transitionCount":0}
     sudo=system_program("/usr/bin/sudo");apt=system_program("/usr/bin/apt-get");args=direct_args(expected)
     # Exact update and fixed versioned direct package set only. No upgrade
     # command, removals, downgrades, extra direct packages or cargo install.
     command([sudo,"-n",apt,"update"],180)
-    need(actual_roster()==before,"installed package roster changed during index update")
+    need(actual_roster()==before,"installed package roster changed during index update");dpkg_complete()
     simulated=command([sudo,"-n",apt,"--simulate","--no-remove","install","-y",*args],180)
     proof=decode_simulation(simulated,plan,expected)
-    need(actual_roster()==before,"installed package roster changed after simulation")
+    need(actual_roster()==before,"installed package roster changed after simulation");dpkg_complete()
     applied=command([sudo,"-n",apt,"--no-remove","install","-y",*args],600)
     actual_proof=decode_actual(applied,plan)
     after=actual_roster()
-    need(sha(after)==ROSTER_SHA and parse_roster(after)==expected,"post-setup runtime roster mismatch; no App or fallback")
-    return {**out,**proof,**actual_proof,"setupNeeded":True,"finalDpkgSha256":sha(after)}
+    dpkg_complete();need(after==predicted and sha(after)==sha(predicted) and parse_roster(after)==expected,"post-setup runtime roster mismatch; no App or fallback")
+    return {**out,**proof,**actual_proof,"qualifiedCurrentHostSetup":True,"setupNeeded":True,"finalDpkgSha256":sha(after)}
