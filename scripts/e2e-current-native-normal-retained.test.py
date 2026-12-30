@@ -24,6 +24,15 @@ class TestNormal(unittest.TestCase):
     for n in members:z.writestr(n,b"a")
    with zipfile.ZipFile(out) as z:
     with self.assertRaises(ValueError):M.rows(z)
+ def test_explicit_current_host_runtime_distinct_producer(self):
+  old=M.EXPECTED["runtime"]["dpkgRosterSha256"];new="a"*64
+  setup={"qualificationScope":"observed-current-host","producerRuntimeEquivalent":False,"producerJob":162964867330,"producerLogSha256":"52f0fb507974e3f76e412e0fbc2a5852e1f519c9422352114757ad498e74dd88","producerDpkgSha256":old,"setupOnly":True,"qualifiedCurrentHostSetup":True,"nativeLaunch":False,"caseAdmission":False,"finalDpkgSha256":new,"predictedDpkgSha256":new,"expectedDpkgSha256":new}
+  runtime={**M.EXPECTED["runtime"],"dpkgRosterSha256":new}
+  r=M.compare_current_runtime(runtime,setup);self.assertTrue(r["qualified"]);self.assertFalse(r["producerRuntimeEquivalent"]);self.assertEqual(r["qualificationScope"],"observed-current-host")
+  for change in ({"producerRuntimeEquivalent":True},{"producerDpkgSha256":new},{"qualifiedCurrentHostSetup":False},{"finalDpkgSha256":old}):
+   with self.assertRaises(ValueError):M.compare_current_runtime(runtime,{**setup,**change})
+  for change in ({"dpkgRosterSha256":old},{"webkitDriverSha256":"0"*64},{"imageVersion":"other"}):
+   self.assertFalse(M.compare_current_runtime({**runtime,**change},setup)["qualified"])
  def test_runtime_field_type(self):
   actual=dict(M.EXPECTED["runtime"]);actual["pnpm"]=True
   self.assertEqual(M.compare_runtime(actual)["mismatchedFields"],["pnpm"])
