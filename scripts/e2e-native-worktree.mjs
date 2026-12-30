@@ -18,6 +18,35 @@ const norm = (p) =>
     : p.replace(/\/+$/, "");
 const tabId = (p) => JSON.stringify(["repository", norm(p)]);
 
+// The linked .git entry can exist before the asynchronous app mutation has
+// resolved. Require the actual create form to hand off to the visible list
+// dialog before inspecting the resulting checkout; never retry the write.
+export function nativeWorktreeCreationComplete(doc, computedStyle) {
+  const visible = (element) => {
+    if (!element || element.closest("[hidden], [aria-hidden='true'], [inert]"))
+      return false;
+    const rect = element.getBoundingClientRect();
+    const style = computedStyle(element);
+    return (
+      rect.width > 0 &&
+      rect.height > 0 &&
+      element.getClientRects().length > 0 &&
+      style.visibility === "visible" &&
+      style.display !== "none"
+    );
+  };
+  const dialogs = Array.from(
+    doc.querySelectorAll('[data-slot="dialog-content"][data-open]'),
+  ).filter(visible);
+  if (dialogs.length !== 1 || doc.querySelector("#wt-new-branch")) return false;
+  const dialog = dialogs[0];
+  const title = dialog.querySelector('[data-slot="dialog-title"]');
+  const list = dialog.querySelector('[role="listbox"][aria-label="Worktrees"]');
+  return (
+    visible(title) && title.textContent.trim() === "Worktrees" && visible(list)
+  );
+}
+
 export async function testNativeWorktree(args) {
   await testOneNativeWorktree(args, "dirty");
   await testOneNativeWorktree(args, "clean");
@@ -250,6 +279,16 @@ async function testOneNativeWorktree(
   await textButton(
     "Create worktree",
     "//*[@data-slot='dialog-content' and @data-open]",
+  );
+  await until(
+    () =>
+      dom(
+        "return (" +
+          nativeWorktreeCreationComplete.toString() +
+          ")(document, element => window.getComputedStyle(element));",
+      ),
+    "actual Worktree creation mutation completed in visible list dialog",
+    60000,
   );
   await until(
     () =>

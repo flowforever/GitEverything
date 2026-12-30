@@ -105,7 +105,13 @@ jobs:
       native_windows: ${{ steps.retain.outputs.native_windows || steps.retain380.outputs.native_windows }}
       native_macos: ${{ steps.retain.outputs.native_macos }}
       macos_recovery_required: ${{ steps.retain380.outputs.macos_recovery_required }}
-      macos_same_source_reuse: ${{ steps.retain380.outputs.macos_same_source_reuse }}
+      macos_cross_successor_reuse: ${{ steps.retain380.outputs.macos_cross_successor_reuse }}
+      producerArtifactId: ${{ steps.retain380.outputs.producerArtifactId }}
+      producerArtifactDigest: ${{ steps.retain380.outputs.producerArtifactDigest }}
+      producerManifestSha256: ${{ steps.retain380.outputs.producerManifestSha256 }}
+      priorSource: ${{ steps.retain380.outputs.priorSource }}
+      priorMacChecks: ${{ steps.retain380.outputs.priorMacChecks }}
+      priorMacEvidenceDigest: ${{ steps.retain380.outputs.priorMacEvidenceDigest }}
       head: ${{ steps.retain380.outputs.head }}
       sourceSha: ${{ steps.retain380.outputs.sourceSha }}
       sourceTree: ${{ steps.retain380.outputs.sourceTree }}
@@ -145,14 +151,14 @@ jobs:
           test "$NATIVE_LINUX" = true
           test "$NATIVE_WINDOWS" = true
           test "$NATIVE_MACOS" = true
-      - name: Authenticate exact V7 seven successful slots and failed Mac Native no-seal boundary
+      - name: Authenticate exact V7 slots and successful V9 Mac seal and partial proof
         id: retain380
         if: github.event.pull_request.number == 380
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          echo '9280ace1d39f0185fa11bf93667fb59941db16602904e587fe143b04d87ba25a  scripts/e2e-pr380-v7-test-only-retention.py' | sha256sum -c
+          echo '5c595455a40c0a3c6aec04d8df4633ab18b90bb4fe654f44d8a34ccc1929fdc8  scripts/e2e-pr380-v7-test-only-retention.py' | sha256sum -c
           python3 -B scripts/e2e-pr380-v7-test-only-retention.test.py
           python3 -B scripts/e2e-pr380-v7-test-only-retention.py daily
       - name: Require exact seven retained slots, target proof and sole Mac Native recovery
@@ -164,7 +170,13 @@ jobs:
           NATIVE_LINUX: ${{ steps.retain380.outputs.native_linux }}
           NATIVE_WINDOWS: ${{ steps.retain380.outputs.native_windows }}
           MACOS_RECOVERY: ${{ steps.retain380.outputs.macos_recovery_required }}
-          SAME_SOURCE_REUSE: ${{ steps.retain380.outputs.macos_same_source_reuse }}
+          CROSS_SUCCESSOR_REUSE: ${{ steps.retain380.outputs.macos_cross_successor_reuse }}
+          PRODUCER_ARTIFACT_ID: ${{ steps.retain380.outputs.producerArtifactId }}
+          PRODUCER_ARTIFACT_DIGEST: ${{ steps.retain380.outputs.producerArtifactDigest }}
+          PRODUCER_MANIFEST_SHA: ${{ steps.retain380.outputs.producerManifestSha256 }}
+          PRIOR_SOURCE: ${{ steps.retain380.outputs.priorSource }}
+          PRIOR_MAC_CHECKS: ${{ steps.retain380.outputs.priorMacChecks }}
+          PRIOR_MAC_EVIDENCE_DIGEST: ${{ steps.retain380.outputs.priorMacEvidenceDigest }}
           PACKAGED_LINUX: ${{ steps.retain380.outputs.packaged_linux }}
           PACKAGED_WINDOWS: ${{ steps.retain380.outputs.packaged_windows }}
           PACKAGED_MACOS: ${{ steps.retain380.outputs.packaged_macos }}
@@ -172,13 +184,19 @@ jobs:
           PROOF_SHA: ${{ steps.retain380.outputs.receipt_sha }}
         run: |
           set -euo pipefail
-          for v in "$RETAINED" "$CONTRACT" "$RENDERER" "$NATIVE_LINUX" "$NATIVE_WINDOWS" "$MACOS_RECOVERY" "$SAME_SOURCE_REUSE" "$PACKAGED_LINUX" "$PACKAGED_WINDOWS" "$PACKAGED_MACOS" "$MR_CLOSE_VERIFIED"; do test "$v" = true; done
+          for v in "$RETAINED" "$CONTRACT" "$RENDERER" "$NATIVE_LINUX" "$NATIVE_WINDOWS" "$MACOS_RECOVERY" "$CROSS_SUCCESSOR_REUSE" "$PACKAGED_LINUX" "$PACKAGED_WINDOWS" "$PACKAGED_MACOS" "$MR_CLOSE_VERIFIED"; do test "$v" = true; done
           [[ "$PROOF_SHA" =~ ^[a-f0-9]{64}$ ]]
+          [[ "$PRODUCER_ARTIFACT_ID" =~ ^[0-9]+$ ]]
+          [[ "$PRODUCER_ARTIFACT_DIGEST" =~ ^[a-f0-9]{64}$ ]]
+          [[ "$PRODUCER_MANIFEST_SHA" =~ ^[a-f0-9]{64}$ ]]
+          [[ "$PRIOR_SOURCE" =~ ^[a-f0-9]{40}$ ]]
+          test "$PRIOR_MAC_CHECKS" = 9
+          test "$PRIOR_MAC_EVIDENCE_DIGEST" = 6b6055b02640f33b6590e2f2766633d22065eff6af871f64c87b09b74f6f770b
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: github.event.pull_request.number == 380
         with:
-          name: pr380-v7-test-only-daily-retention-${{ github.run_id }}
-          path: ${{ runner.temp }}/pr380-v7-test-only-daily-retention.json
+          name: pr380-v9-cross-successor-daily-retention-${{ github.run_id }}
+          path: ${{ runner.temp }}/pr380-v9-cross-successor-daily-retention.json
           if-no-files-found: error
           retention-days: 14
   proof_scope:
@@ -656,74 +674,21 @@ jobs:
           if-no-files-found: error
           retention-days: 14
   native-macos-seal:
+    # The exact V9 producer is immutable and already succeeded. This sentinel
+    # is never scheduled; the V10 consumer has no compile fallback.
     needs: [proof_scope, successor_retention]
-    if: ${{ always() && !cancelled() && ((github.event_name == 'pull_request' && github.event.pull_request.number == 380 && github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything') && needs.successor_retention.result == 'success' && needs.successor_retention.outputs.daily_retained == 'true' && needs.successor_retention.outputs.macos_recovery_required == 'true' && needs.proof_scope.result == 'success') && github.run_attempt == '1' }}
+    if: ${{ false }}
     runs-on: macos-26-intel
-    timeout-minutes: 120
     permissions:
       contents: read
-      actions: read
-    env:
-      GE_MAC_NATIVE_RECOVERY: ${{ needs.successor_retention.outputs.macos_recovery_required }}
-      GE_MAC_CURRENT_HEAD: ${{ needs.successor_retention.outputs.head }}
-      GE_MAC_CURRENT_SOURCE: ${{ needs.successor_retention.outputs.sourceSha }}
-      GE_MAC_CURRENT_TREE: ${{ needs.successor_retention.outputs.sourceTree }}
-      GE_MAC_CURRENT_BASE: ${{ needs.successor_retention.outputs.base }}
-      GE_MAC_SAME_SOURCE_REUSE: ${{ needs.successor_retention.outputs.macos_same_source_reuse }}
-    outputs:
-      artifact_id: ${{ steps.mac_native_seal_upload.outputs.artifact-id }}
-      artifact_digest: ${{ steps.mac_native_seal_upload.outputs.artifact-digest }}
-      manifest_sha256: ${{ steps.mac_native_seal_build.outputs.manifest_sha256 }}
     steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - name: Verify exact reviewed Mac seal helpers before tool setup
-        run: |
-          set -euo pipefail
-          echo '3958846f5e29196e07743158ebcef2c22319cf1bd323b5fc204bd7eb15cbb3bd  scripts/e2e-current-native-macos-seal.py' | shasum -a 256 -c
-          echo '68f4bb83fda037e8ba37def087f01b48fda27c4b0ea9318bb6e4a943a5e35dff  scripts/e2e-current-native-macos-seal.test.py' | shasum -a 256 -c
-          echo '4a8b29c9ea2086e9e10912d3ed7de72ae2ab22a25cd65a78813b4bb2d0156406  scripts/e2e-native-macos-sealed.sh' | shasum -a 256 -c
-      - uses: pnpm/action-setup@v6.1.1
-      - uses: actions/setup-node@v7.1.0
-        with:
-          node-version-file: .node-version
-          cache: pnpm
-      - uses: actions/setup-python@v6
-        with:
-          python-version: '3.12'
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: "./src-tauri -> target/ge-native-macos-embedded"
-          shared-key: e2e-native-macos-sealed-embedded-v1
-          cache-targets: false
-          cache-bin: false
-      - name: Test exact Mac seal producer controls before build
-        run: python3 -B scripts/e2e-current-native-macos-seal.test.py
-      - name: Build and seal exact Native macOS instrumented App
-        id: mac_native_seal_build
-        run: bash scripts/e2e-native-macos-sealed.sh build
-      - name: Upload exact Native macOS seal before GUI
-        id: mac_native_seal_upload
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: e2e-current-native-macos-sealed-${{ github.run_id }}-attempt-1
-          path: ${{ runner.temp }}/ge-native-mac-sealed.${{ github.run_id }}.1-bundle
-          if-no-files-found: error
-          retention-days: 14
-      - name: Bind actual early Mac Native upload
-        env:
-          GE_MAC_ARTIFACT_ID: ${{ steps.mac_native_seal_upload.outputs.artifact-id }}
-          GE_MAC_ARTIFACT_DIGEST: ${{ steps.mac_native_seal_upload.outputs.artifact-digest }}
-          GE_MAC_MANIFEST_SHA256: ${{ steps.mac_native_seal_build.outputs.manifest_sha256 }}
-        run: python3 -B scripts/e2e-current-native-macos-seal.py bind
+      - name: Refuse any new Mac Native build in this test-only recovery
+        run: exit 1
 
   native-macos:
     needs: [proof_scope, successor_retention, native-macos-seal]
     # Ordinary failed scope still runs native; exact #355 re-pin failure blocks the run without redundant builds.
-    if: ${{ always() && !cancelled() && ((always() && !cancelled() && ((!(github.event_name == 'pull_request' && github.event.pull_request.number == 380 && github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything') && ((github.event_name != 'pull_request' || github.head_ref != 'test/e2e-historical-sec002-linux-closure') && (github.event_name != 'pull_request' || github.head_ref != 'test/e2e-historical-int003-linux-closure') && (github.event_name != 'pull_request' || github.head_ref != 'test/e2e-historical-signed-macos-index') && always() && github.head_ref != 'test/e2e-historical-signed-core-windows-agent' && github.ref_name != 'test/e2e-historical-signed-core-windows-agent' && github.head_ref != 'test/e2e-historical-signed-core-macos-restart-windows-sync' && github.ref_name != 'test/e2e-historical-signed-core-macos-restart-windows-sync' && github.head_ref != 'test/e2e-historical-signed-mr-native-cohort' && github.ref_name != 'test/e2e-historical-signed-mr-native-cohort' && github.head_ref != 'test/e2e-historical-contract-renderer-closure' && github.ref_name != 'test/e2e-historical-contract-renderer-closure' && github.head_ref != 'test/e2e-historical-nat008-sec001-closure' && github.ref_name != 'test/e2e-historical-nat008-sec001-closure' && github.head_ref != 'test/e2e-current-ai-agent-interactions' && github.ref_name != 'test/e2e-current-ai-agent-interactions' && github.head_ref != 'test/e2e-current-agent-accessibility-maintenance' && github.ref_name != 'test/e2e-current-agent-accessibility-maintenance' && github.head_ref != 'test/e2e-historical-ten-additional-layers' && github.ref_name != 'test/e2e-historical-ten-additional-layers' && github.head_ref != 'test/e2e-historical-diagnostics-restart-maintenance' && github.ref_name != 'test/e2e-historical-diagnostics-restart-maintenance' && github.head_ref != 'test/e2e-current-mr-wt-diff-maintenance' && github.ref_name != 'test/e2e-current-mr-wt-diff-maintenance' && (!(( github.event_name == 'pull_request' && github.event.pull_request.number == 355 && github.event.pull_request.head.ref == 'fix/app008-command-palette-focus-return' && github.event.pull_request.base.sha == '84d6c16ebbbcd5b8db42c2984d3f0426ce257152') || (github.event_name == 'pull_request' && github.event.pull_request.number == 361 && github.event.pull_request.head.ref == 'test/e2e-historical-native-two-ledger' && github.event.pull_request.base.sha == 'def4cfaa2b3bb49619be2dfc78d7d120d5e56a08') || (github.event_name == 'pull_request' && github.event.pull_request.number == 362 && github.event.pull_request.head.ref == 'fix/e2e-review-navigation-tray-activity' && github.event.pull_request.base.sha == 'e40b43774b5e29bbb8bbe375f2233ae5c8b0d407')) || needs.proof_scope.result == 'success') && (needs.proof_scope.result != 'success' || needs.proof_scope.outputs.skip_native_build != 'true') && (needs.successor_retention.result == 'skipped' || (needs.successor_retention.result == 'success' && needs.successor_retention.outputs.native_macos != 'true')))))) || (((github.event_name == 'pull_request' && github.event.pull_request.number == 380 && github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything') && needs.successor_retention.result == 'success' && needs.successor_retention.outputs.daily_retained == 'true' && needs.successor_retention.outputs.macos_recovery_required == 'true' && needs.proof_scope.result == 'success') && needs.native-macos-seal.result == 'success' && (github.run_attempt == '1' || (github.run_attempt == '2' && needs.successor_retention.outputs.macos_same_source_reuse == 'true')))) }}
+    if: ${{ always() && !cancelled() && ((always() && !cancelled() && ((!(github.event_name == 'pull_request' && github.event.pull_request.number == 380 && github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything') && ((github.event_name != 'pull_request' || github.head_ref != 'test/e2e-historical-sec002-linux-closure') && (github.event_name != 'pull_request' || github.head_ref != 'test/e2e-historical-int003-linux-closure') && (github.event_name != 'pull_request' || github.head_ref != 'test/e2e-historical-signed-macos-index') && always() && github.head_ref != 'test/e2e-historical-signed-core-windows-agent' && github.ref_name != 'test/e2e-historical-signed-core-windows-agent' && github.head_ref != 'test/e2e-historical-signed-core-macos-restart-windows-sync' && github.ref_name != 'test/e2e-historical-signed-core-macos-restart-windows-sync' && github.head_ref != 'test/e2e-historical-signed-mr-native-cohort' && github.ref_name != 'test/e2e-historical-signed-mr-native-cohort' && github.head_ref != 'test/e2e-historical-contract-renderer-closure' && github.ref_name != 'test/e2e-historical-contract-renderer-closure' && github.head_ref != 'test/e2e-historical-nat008-sec001-closure' && github.ref_name != 'test/e2e-historical-nat008-sec001-closure' && github.head_ref != 'test/e2e-current-ai-agent-interactions' && github.ref_name != 'test/e2e-current-ai-agent-interactions' && github.head_ref != 'test/e2e-current-agent-accessibility-maintenance' && github.ref_name != 'test/e2e-current-agent-accessibility-maintenance' && github.head_ref != 'test/e2e-historical-ten-additional-layers' && github.ref_name != 'test/e2e-historical-ten-additional-layers' && github.head_ref != 'test/e2e-historical-diagnostics-restart-maintenance' && github.ref_name != 'test/e2e-historical-diagnostics-restart-maintenance' && github.head_ref != 'test/e2e-current-mr-wt-diff-maintenance' && github.ref_name != 'test/e2e-current-mr-wt-diff-maintenance' && (!(( github.event_name == 'pull_request' && github.event.pull_request.number == 355 && github.event.pull_request.head.ref == 'fix/app008-command-palette-focus-return' && github.event.pull_request.base.sha == '84d6c16ebbbcd5b8db42c2984d3f0426ce257152') || (github.event_name == 'pull_request' && github.event.pull_request.number == 361 && github.event.pull_request.head.ref == 'test/e2e-historical-native-two-ledger' && github.event.pull_request.base.sha == 'def4cfaa2b3bb49619be2dfc78d7d120d5e56a08') || (github.event_name == 'pull_request' && github.event.pull_request.number == 362 && github.event.pull_request.head.ref == 'fix/e2e-review-navigation-tray-activity' && github.event.pull_request.base.sha == 'e40b43774b5e29bbb8bbe375f2233ae5c8b0d407')) || needs.proof_scope.result == 'success') && (needs.proof_scope.result != 'success' || needs.proof_scope.outputs.skip_native_build != 'true') && (needs.successor_retention.result == 'skipped' || (needs.successor_retention.result == 'success' && needs.successor_retention.outputs.native_macos != 'true')))))) || (((github.event_name == 'pull_request' && github.event.pull_request.number == 380 && github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything') && needs.successor_retention.result == 'success' && needs.successor_retention.outputs.daily_retained == 'true' && needs.successor_retention.outputs.macos_recovery_required == 'true' && needs.proof_scope.result == 'success') && needs.native-macos-seal.result == 'skipped' && needs.successor_retention.outputs.macos_cross_successor_reuse == 'true' && github.run_attempt == '1')) }}
     # Hosted ARM64 allocation cancelled twice before any step; use the
     # existing release Intel runner. This does not cover ARM64 runtime.
     runs-on: macos-26-intel
@@ -737,7 +702,10 @@ jobs:
       GE_MAC_CURRENT_SOURCE: ${{ needs.successor_retention.outputs.sourceSha }}
       GE_MAC_CURRENT_TREE: ${{ needs.successor_retention.outputs.sourceTree }}
       GE_MAC_CURRENT_BASE: ${{ needs.successor_retention.outputs.base }}
-      GE_MAC_SAME_SOURCE_REUSE: ${{ needs.successor_retention.outputs.macos_same_source_reuse }}
+      GE_MAC_CROSS_SUCCESSOR_REUSE: ${{ needs.successor_retention.outputs.macos_cross_successor_reuse }}
+      GE_MAC_PRIOR_SOURCE: ${{ needs.successor_retention.outputs.priorSource }}
+      GE_MAC_PRIOR_CHECKS: ${{ needs.successor_retention.outputs.priorMacChecks }}
+      GE_MAC_PRIOR_EVIDENCE_DIGEST: ${{ needs.successor_retention.outputs.priorMacEvidenceDigest }}
     outputs:
       macos_recovery_verified: ${{ steps.verify_mac_result.outputs.macos_recovery_verified }}
     steps:
@@ -811,9 +779,12 @@ jobs:
         if: ${{ (github.event_name == 'pull_request' && github.event.pull_request.number == 380 && github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything') && needs.successor_retention.outputs.macos_recovery_required == 'true' }}
         run: |
           set -euo pipefail
-          echo '3958846f5e29196e07743158ebcef2c22319cf1bd323b5fc204bd7eb15cbb3bd  scripts/e2e-current-native-macos-seal.py' | shasum -a 256 -c
-          echo '68f4bb83fda037e8ba37def087f01b48fda27c4b0ea9318bb6e4a943a5e35dff  scripts/e2e-current-native-macos-seal.test.py' | shasum -a 256 -c
-          echo '4a8b29c9ea2086e9e10912d3ed7de72ae2ab22a25cd65a78813b4bb2d0156406  scripts/e2e-native-macos-sealed.sh' | shasum -a 256 -c
+          echo 'bb775e43d75bc1b4f7015c10e4cad27095dad1a4bab955d00de35a9b4edf1dd0  scripts/e2e-current-native-macos-seal.py' | shasum -a 256 -c
+          echo '689a8283eabad90f69bf2ea0e8b255e12470644c8d560ee7fc95e9e4b4905755  scripts/e2e-current-native-macos-seal.test.py' | shasum -a 256 -c
+          echo 'ce9779962d441944338945fd483be44f59a402a2ce60a42b12b93e6ae35202f7  scripts/e2e-native-macos-sealed.sh' | shasum -a 256 -c
+          echo '6bdfae1ebe692166674127ce15b1c48cd236f7ff9a1730e37550c3890357131d  scripts/e2e-native-macos.mjs' | shasum -a 256 -c
+          echo '69d0fda2244b6cef9b483331f3d4c27638f167dec15b9d6ec2863366296875cc  scripts/e2e-native-worktree.mjs' | shasum -a 256 -c
+          echo '41c0be14c3cbe41afa68567af5c7a5ba479b59295a25372ab71bb19ff8e4cc59  scripts/e2e-native-worktree-completion.test.mjs' | shasum -a 256 -c
       - name: Set up Node for sealed Mac consumer
         if: ${{ (github.event_name == 'pull_request' && github.event.pull_request.number == 380 && github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything') && needs.successor_retention.outputs.macos_recovery_required == 'true' }}
         uses: actions/setup-node@v7.1.0
@@ -826,30 +797,33 @@ jobs:
           python-version: '3.12'
       - name: Test exact Mac seal consumer controls before download
         if: ${{ (github.event_name == 'pull_request' && github.event.pull_request.number == 380 && github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything') && needs.successor_retention.outputs.macos_recovery_required == 'true' }}
-        run: python3 -B scripts/e2e-current-native-macos-seal.test.py
+        run: |
+          set -euo pipefail
+          python3 -B scripts/e2e-current-native-macos-seal.test.py
+          node --test scripts/e2e-native-worktree-completion.test.mjs
       - name: Authenticate and download exact prior Mac Native seal
         if: ${{ (github.event_name == 'pull_request' && github.event.pull_request.number == 380 && github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything') && needs.successor_retention.outputs.macos_recovery_required == 'true' }}
         env:
           GH_TOKEN: ${{ github.token }}
-          GE_MAC_ARTIFACT_ID: ${{ needs.native-macos-seal.outputs.artifact_id }}
-          GE_MAC_ARTIFACT_DIGEST: ${{ needs.native-macos-seal.outputs.artifact_digest }}
-          GE_MAC_MANIFEST_SHA256: ${{ needs.native-macos-seal.outputs.manifest_sha256 }}
+          GE_MAC_ARTIFACT_ID: ${{ needs.successor_retention.outputs.producerArtifactId }}
+          GE_MAC_ARTIFACT_DIGEST: ${{ needs.successor_retention.outputs.producerArtifactDigest }}
+          GE_MAC_MANIFEST_SHA256: ${{ needs.successor_retention.outputs.producerManifestSha256 }}
         run: python3 -B scripts/e2e-current-native-macos-seal.py download
       - name: Actual WKWebView GUI using exact retained Mac Native seal
         if: ${{ (github.event_name == 'pull_request' && github.event.pull_request.number == 380 && github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything') && needs.successor_retention.outputs.macos_recovery_required == 'true' }}
         id: consume_mac_seal
         env:
-          GE_MAC_ARTIFACT_ID: ${{ needs.native-macos-seal.outputs.artifact_id }}
-          GE_MAC_ARTIFACT_DIGEST: ${{ needs.native-macos-seal.outputs.artifact_digest }}
-          GE_MAC_MANIFEST_SHA256: ${{ needs.native-macos-seal.outputs.manifest_sha256 }}
+          GE_MAC_ARTIFACT_ID: ${{ needs.successor_retention.outputs.producerArtifactId }}
+          GE_MAC_ARTIFACT_DIGEST: ${{ needs.successor_retention.outputs.producerArtifactDigest }}
+          GE_MAC_MANIFEST_SHA256: ${{ needs.successor_retention.outputs.producerManifestSha256 }}
         run: bash scripts/e2e-native-macos-sealed.sh consume
       - name: Verify exact recovered Mac Native result and cleanup
         if: ${{ (github.event_name == 'pull_request' && github.event.pull_request.number == 380 && github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything') && needs.successor_retention.outputs.macos_recovery_required == 'true' }}
         id: verify_mac_result
         env:
-          GE_MAC_ARTIFACT_ID: ${{ needs.native-macos-seal.outputs.artifact_id }}
-          GE_MAC_ARTIFACT_DIGEST: ${{ needs.native-macos-seal.outputs.artifact_digest }}
-          GE_MAC_MANIFEST_SHA256: ${{ needs.native-macos-seal.outputs.manifest_sha256 }}
+          GE_MAC_ARTIFACT_ID: ${{ needs.successor_retention.outputs.producerArtifactId }}
+          GE_MAC_ARTIFACT_DIGEST: ${{ needs.successor_retention.outputs.producerArtifactDigest }}
+          GE_MAC_MANIFEST_SHA256: ${{ needs.successor_retention.outputs.producerManifestSha256 }}
         run: python3 -B scripts/e2e-current-native-macos-seal.py verify-result
       - name: Upload actual Mac Native recovery evidence
         if: ${{ always() && (github.event_name == 'pull_request' && github.event.pull_request.number == 380 && github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything') && needs.successor_retention.outputs.macos_recovery_required == 'true' && (steps.consume_mac_seal.outcome == 'success' || steps.consume_mac_seal.outcome == 'failure' || steps.consume_mac_seal.outcome == 'cancelled') }}
@@ -1343,6 +1317,9 @@ jobs:
           NATIVE_LINUX: ${{ needs.successor_retention.outputs.native_linux }}
           NATIVE_WINDOWS: ${{ needs.successor_retention.outputs.native_windows }}
           MACOS_RECOVERY: ${{ needs.successor_retention.outputs.macos_recovery_required }}
+          CROSS_SUCCESSOR_REUSE: ${{ needs.successor_retention.outputs.macos_cross_successor_reuse }}
+          PRIOR_MAC_CHECKS: ${{ needs.successor_retention.outputs.priorMacChecks }}
+          PRIOR_MAC_EVIDENCE_DIGEST: ${{ needs.successor_retention.outputs.priorMacEvidenceDigest }}
           MACOS_RECOVERY_VERIFIED: ${{ needs.native-macos.outputs.macos_recovery_verified }}
           MACOS_SEAL_RESULT: ${{ needs.native-macos-seal.result }}
           PACKAGED_LINUX: ${{ needs.successor_retention.outputs.packaged_linux }}
@@ -1362,12 +1339,14 @@ jobs:
           set -euo pipefail
           test "$SCOPE_RESULT" = success
           test "$RETENTION_RESULT" = success
-          for v in "$RETAINED" "$CONTRACT" "$RENDERER" "$NATIVE_LINUX" "$NATIVE_WINDOWS" "$MACOS_RECOVERY" "$MACOS_RECOVERY_VERIFIED" "$PACKAGED_LINUX" "$PACKAGED_WINDOWS" "$PACKAGED_MACOS" "$MR_CLOSE_VERIFIED"; do test "$v" = true; done
+          for v in "$RETAINED" "$CONTRACT" "$RENDERER" "$NATIVE_LINUX" "$NATIVE_WINDOWS" "$MACOS_RECOVERY" "$CROSS_SUCCESSOR_REUSE" "$MACOS_RECOVERY_VERIFIED" "$PACKAGED_LINUX" "$PACKAGED_WINDOWS" "$PACKAGED_MACOS" "$MR_CLOSE_VERIFIED"; do test "$v" = true; done
           for status in "$CONTRACT_RESULT" "$RENDERER_RESULT" "$NATIVE_LINUX_RESULT" "$NATIVE_WINDOWS_RESULT" "$PACKAGE_LINUX_RESULT" "$PACKAGE_WINDOWS_RESULT" "$PACKAGE_MACOS_RESULT"; do test "$status" = skipped; done
-          test "$MACOS_SEAL_RESULT" = success
+          test "$PRIOR_MAC_CHECKS" = 9
+          test "$PRIOR_MAC_EVIDENCE_DIGEST" = 6b6055b02640f33b6590e2f2766633d22065eff6af871f64c87b09b74f6f770b
+          test "$MACOS_SEAL_RESULT" = skipped
           test "$NATIVE_MACOS_RESULT" = success
           [[ "$PROOF_SHA" =~ ^[a-f0-9]{64}$ ]]
-          printf '%s\n' '{"sevenRetained":true,"priorRun":52659722116,"macNativeRecoveryVerified":true,"historicalAdmission":false,"productionRelease":false}'
+          printf '%s\n' '{"sevenRetained":true,"priorRun":52659722116,"priorMacChecks":9,"macNativeRecoveryVerified":true,"historicalAdmission":false,"productionRelease":false}'
           printf 'Exact verified retention receipt SHA256: %s\n' "$PROOF_SHA"
   baseline-readiness:
     needs: [renderer, contract, native-linux, native-windows, native-macos, packaged-linux, packaged-windows, packaged-macos]

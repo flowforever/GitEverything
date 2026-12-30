@@ -82,7 +82,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          echo '9280ace1d39f0185fa11bf93667fb59941db16602904e587fe143b04d87ba25a  scripts/e2e-pr380-v7-test-only-retention.py' | sha256sum -c
+          echo '5c595455a40c0a3c6aec04d8df4633ab18b90bb4fe654f44d8a34ccc1929fdc8  scripts/e2e-pr380-v7-test-only-retention.py' | sha256sum -c
           python3 -B scripts/e2e-pr380-v7-test-only-retention.test.py
           python3 -B scripts/e2e-pr380-v7-test-only-retention.py frontend
       - name: Require exact authenticated complete frontend prerequisites
@@ -99,8 +99,8 @@ jobs:
           [[ "$PROOF_SHA" =~ ^[a-f0-9]{64}$ ]]
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: pr380-v8-complete-frontend-retention-${{ github.run_id }}
-          path: ${{ runner.temp }}/pr380-v8-complete-frontend-retention.json
+          name: pr380-v9-complete-frontend-retention-${{ github.run_id }}
+          path: ${{ runner.temp }}/pr380-v9-complete-frontend-retention.json
           if-no-files-found: error
           retention-days: 14
 

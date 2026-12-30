@@ -11,7 +11,9 @@ PRODUCT_TREE="0145f2598e7d4ed070bbf3323fba34459c7ed897"
 DAILY_RUN=52659722116; FRONT_RUN=52659722220
 V8_HEAD="b657fd7ea4cce7d536779adc21c33c116e93f33e";V8_SOURCE="d1c7be097040a1d36b1b3efd9175ff7df0de81c4";V8_TREE="0d32ef33c74771064107b1396bcf71a7464e43a0"
 V8_DAILY=52672472539;V8_FRONT=52672472577
-CATALOG_TEST="scripts/e2e-historical-proof-scope.test.py";CATALOG_SHA="791d751c28694289cc2dea0e551a1c7b0585e35868630e9c7f535daa93b19eeb"
+V9_HEAD="4342a941ba8746a3b5987793582b2a9e617cd0d1";V9_SOURCE="936937602941c8b015f76659630b84c67088dabc";V9_TREE="bef1278599a29e6f87e5e27e45d4c1cccd6f9d5c"
+V9_DAILY=52674307561;V9_FRONT=52674307595
+CATALOG_TEST="scripts/e2e-historical-proof-scope.test.py";CATALOG_SHA="dbb22e2bf68d6e3a7e91f128e10589d70ad1638f7c3f89489643de8de082939f"
 DAILY=".github/workflows/e2e-regression.yml"; FRONT=".github/workflows/frontend.yml"
 SCRIPT="scripts/e2e-pr380-v7-test-only-retention.py"; TEST="scripts/e2e-pr380-v7-test-only-retention.test.py"
 CHANGED_TEST="src/test/mr-refresh-retained-comparison.test.tsx"
@@ -20,13 +22,15 @@ NEW_TEST_SHA="80ce3542a4e70f55ef85c383a930543bb43493fd0595cadb9c18aa1fdde691f1"
 FROM=b'import { DetachedReviewWindow } from "@/features/review-windows/DetachedReviewWindow";\nimport { closedReviewRevisionStamp } from "@/features/review-windows/closed-selection";'
 TO=b'import { closedReviewRevisionStamp } from "@/features/review-windows/closed-selection";\nimport { DetachedReviewWindow } from "@/features/review-windows/DetachedReviewWindow";'
 MAC_HELPER="scripts/e2e-current-native-macos-seal.py";MAC_TEST="scripts/e2e-current-native-macos-seal.test.py";MAC_SHELL="scripts/e2e-native-macos-sealed.sh"
-MAC_PINS={MAC_HELPER:"3958846f5e29196e07743158ebcef2c22319cf1bd323b5fc204bd7eb15cbb3bd",MAC_TEST:"68f4bb83fda037e8ba37def087f01b48fda27c4b0ea9318bb6e4a943a5e35dff",MAC_SHELL:"4a8b29c9ea2086e9e10912d3ed7de72ae2ab22a25cd65a78813b4bb2d0156406"}
+MAC_JOURNEY="scripts/e2e-native-macos.mjs";MAC_WORKTREE="scripts/e2e-native-worktree.mjs";MAC_WORKTREE_TEST="scripts/e2e-native-worktree-completion.test.mjs"
+MAC_PINS={MAC_HELPER:"bb775e43d75bc1b4f7015c10e4cad27095dad1a4bab955d00de35a9b4edf1dd0",MAC_TEST:"689a8283eabad90f69bf2ea0e8b255e12470644c8d560ee7fc95e9e4b4905755",MAC_SHELL:"ce9779962d441944338945fd483be44f59a402a2ce60a42b12b93e6ae35202f7",MAC_JOURNEY:"6bdfae1ebe692166674127ce15b1c48cd236f7ff9a1730e37550c3890357131d",MAC_WORKTREE:"69d0fda2244b6cef9b483331f3d4c27638f167dec15b9d6ec2863366296875cc",MAC_WORKTREE_TEST:"41c0be14c3cbe41afa68567af5c7a5ba479b59295a25372ab71bb19ff8e4cc59"}
 DIRECT_V8={DAILY,FRONT,SCRIPT,TEST,CHANGED_TEST,MAC_HELPER,MAC_TEST,MAC_SHELL}
-DIRECT={DAILY,FRONT,SCRIPT,TEST,MAC_HELPER,CATALOG_TEST}
+DIRECT_V9={DAILY,FRONT,SCRIPT,TEST,MAC_HELPER,CATALOG_TEST}
+DIRECT={DAILY,FRONT,SCRIPT,TEST,MAC_HELPER,MAC_TEST,MAC_SHELL,MAC_JOURNEY,MAC_WORKTREE,MAC_WORKTREE_TEST,CATALOG_TEST}
 AUDIT="scripts/e2e-historical-proof-primitives.py"; AUDIT_SHA="8604ddd1a5fcfd12f9989e3a372dccb7d1e8be80a39b0359c3bf258793fcd12a"
 OLD_HELPER="scripts/e2e-pr380-successor-retention.py"; OLD_HELPER_SHA="440cfd709c0d584a3dbbb59ddb312f7eed57f832ac1d467258832b41a376946e"
 TARGET="scripts/e2e-pr380-fresh-native-target.py"; TARGET_SHA="69bdbae9ece005e60b4c008d812018f69721ebb942df9d9cb8cd902f6f132ba4"
-TEST_SHA="dd8f4181095467f445bd63c3bb1bdc310e425d5ce9a8bec140cde21b4ef1376e"; DAILY_NORMAL="dce3068e93842b90e134419ec07f3b07a32c083a710e3d182bfb9090499fcf2f"; FRONT_NORMAL="9f8093bc69d167d0d2e98919b248486b3ab101416670e3c9dba4e0f21dece80f"
+TEST_SHA="7ba273943521efa1a4dd3e81178208cd59b79cd29a97c6ed41185d5e9e0c5c61"; DAILY_NORMAL="e1967e9a1a076086c4dcc5d4bbe989954344972a230170f6fbd16b5f6cbacd6b"; FRONT_NORMAL="8abaa96f3e9c0f7aedb8ec265ee8ddcf1a54557f6536dfe24dd5494c26b95d48"
 OID=re.compile(r"[0-9a-f]{40}\Z")
 def need(v,msg):
  if not v:raise ValueError(msg)
@@ -54,7 +58,7 @@ def exact_event(e,event,mode):
  need(event["number"]==p["number"]==PR and r["id"]==REPO_ID and r["full_name"]==REPO and r["owner"]["id"]==OWNER and p["head"]["repo"]["id"]==p["base"]["repo"]["id"]==REPO_ID and p["head"]["repo"]["full_name"]==p["base"]["repo"]["full_name"]==REPO and p["head"]["repo"]["owner"]["id"]==p["base"]["repo"]["owner"]["id"]==OWNER and p["head"]["ref"]==BRANCH and p["base"]["ref"]=="master" and p["base"]["sha"]==BASE,"wrong exact V8 PR event")
  need(not any(e.get(k) for k in ("OPENAI_API_KEY","ANTHROPIC_API_KEY","GLAB_TOKEN","GITLAB_TOKEN","TAURI_SIGNING_PRIVATE_KEY","TAURI_SIGNING_PRIVATE_KEY_PASSWORD")),"ambient provider/signing forbidden")
  h=p["head"]["sha"];s=e["GITHUB_SHA"]
- need(OID.fullmatch(h) and OID.fullmatch(s) and h not in (OLD_HEAD,V8_HEAD),"wrong exact successor")
+ need(OID.fullmatch(h) and OID.fullmatch(s) and h not in (OLD_HEAD,V8_HEAD,V9_HEAD),"wrong exact successor")
  return h,s
 def exact_delta(old,new,tested,old_bytes,new_bytes):
  need(new==tested,"new actual head and tested trees differ")
@@ -65,14 +69,19 @@ def exact_delta(old,new,tested,old_bytes,new_bytes):
 def exact_successor_delta(old,new,tested):
  need(new==tested,"new V9 head and tested trees differ")
  changed={p for p in old.keys()|new.keys() if old.get(p)!=new.get(p)}
- need(changed==DIRECT and all(p in new and new[p][0]=="100644" for p in DIRECT),"wrong exact V9 test-control-only direct scope")
+ need(changed==DIRECT_V9 and all(p in new and new[p][0]=="100644" for p in DIRECT_V9),"wrong exact V9 test-control-only direct scope")
+ return changed
+def exact_v10_delta(old,new,tested):
+ need(new==tested,"new V10 head and tested trees differ")
+ changed={p for p in old.keys()|new.keys() if old.get(p)!=new.get(p)}
+ need(changed==DIRECT and all(p in new and new[p][0]=="100644" for p in DIRECT),"wrong exact V10 test-control-only direct scope")
  return changed
 def checked_module(name,path,pin):
  p=ROOT/path;need(p.resolve(strict=True)==p and sha(p.read_bytes())==pin,"wrong exact reviewed helper "+path)
  spec=importlib.util.spec_from_file_location(name,p);m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m);return m
 def normalized(raw,own):
  need(raw.count(own)==1,"wrong exact reciprocal control occurrence")
- return sha(raw.replace(own,b"__V9_GUARD_SHA__"))
+ return sha(raw.replace(own,b"__V10_GUARD_SHA__"))
 def check_source(e,event,mode):
  h,s=exact_event(e,event,mode)
  try:git("cat-file","-e",OLD_SOURCE+"^{commit}")
@@ -81,13 +90,18 @@ def check_source(e,event,mode):
  try:git("cat-file","-e",V8_SOURCE+"^{commit}")
  except subprocess.CalledProcessError:git("fetch","--no-tags","--filter=blob:none","--depth=1","https://github.com/"+REPO+".git",V8_SOURCE)
  need(commit(V8_HEAD)==(V8_HEAD,V8_TREE,[OLD_HEAD]) and commit(V8_SOURCE)==(V8_SOURCE,V8_TREE,[BASE,V8_HEAD]),"wrong exact prior V8 ancestry")
- hc=commit(h);need(hc[2]==[V8_HEAD] and commit(s)==(s,hc[1],[BASE,h]) and git("rev-parse","HEAD").decode().strip()==s,"wrong exact V8 checkout raw ancestry")
+ try:git("cat-file","-e",V9_SOURCE+"^{commit}")
+ except subprocess.CalledProcessError:git("fetch","--no-tags","--filter=blob:none","--depth=1","https://github.com/"+REPO+".git",V9_SOURCE)
+ need(commit(V9_HEAD)==(V9_HEAD,V9_TREE,[V8_HEAD]) and commit(V9_SOURCE)==(V9_SOURCE,V9_TREE,[BASE,V9_HEAD]),"wrong exact prior V9 ancestry")
+ hc=commit(h);need(hc[2]==[V9_HEAD] and commit(s)==(s,hc[1],[BASE,h]) and git("rev-parse","HEAD").decode().strip()==s,"wrong exact V8 checkout raw ancestry")
  old=entries(OLD_HEAD);need(old==entries(OLD_SOURCE),"prior actual V7 source tree differs")
  prior=entries(V8_HEAD);need(prior==entries(V8_SOURCE),"prior actual V8 tree differs")
  new=entries(h)
  old_bytes=git("show",OLD_HEAD+":"+CHANGED_TEST);new_bytes=git("show",V8_HEAD+":"+CHANGED_TEST)
  exact_delta(old,prior,entries(V8_SOURCE),old_bytes,new_bytes)
- changed=exact_successor_delta(prior,new,entries(s))
+ v9=entries(V9_HEAD);need(v9==entries(V9_SOURCE),"wrong actual V9 tested tree")
+ exact_successor_delta(prior,v9,entries(V9_SOURCE))
+ changed=exact_v10_delta(v9,new,entries(s))
  need(new[CHANGED_TEST]==prior[CHANGED_TEST] and git("show",h+":"+CHANGED_TEST)==new_bytes,"wrong retained V8 corrected regression")
  need(not git("status","--porcelain","--untracked-files=all").strip() and not git("status","--porcelain","--ignored","--untracked-files=normal").strip(),"unexpected dirty/ignored scope")
  for p in changed:
@@ -95,8 +109,8 @@ def check_source(e,event,mode):
  need(sha((ROOT/TEST).read_bytes())==TEST_SHA and sha((ROOT/CATALOG_TEST).read_bytes())==CATALOG_SHA and all(sha((ROOT/p).read_bytes())==h for p,h in MAC_PINS.items()),"wrong exact scope test/Mac test infrastructure")
  own=sha((ROOT/SCRIPT).read_bytes()).encode()
  need(normalized((ROOT/DAILY).read_bytes(),own)==DAILY_NORMAL and normalized((ROOT/FRONT).read_bytes(),own)==FRONT_NORMAL,"wrong exact reciprocal workflows")
- return {"head":h,"source":s,"tree":hc[1],"base":BASE,"priorHead":OLD_HEAD,"priorSource":OLD_SOURCE,"priorTree":OLD_TREE,"v8Head":V8_HEAD,"v8Source":V8_SOURCE,"v8Tree":V8_TREE,"priorProductFixTree":PRODUCT_TREE,"sourceDelta":sorted(changed),"productInputsUnchanged":True,"freshBuild":False,"freshNativeLaunch":False,"historicalAdmission":False,"productionRelease":False}
-def context(run):return {"run":run,"attempt":1,"head":V8_HEAD if run in (V8_DAILY,V8_FRONT) else OLD_HEAD,"source":V8_SOURCE if run in (V8_DAILY,V8_FRONT) else OLD_SOURCE}
+ return {"head":h,"source":s,"tree":hc[1],"base":BASE,"priorHead":OLD_HEAD,"priorSource":OLD_SOURCE,"priorTree":OLD_TREE,"v8Head":V8_HEAD,"v8Source":V8_SOURCE,"v8Tree":V8_TREE,"v9Head":V9_HEAD,"v9Source":V9_SOURCE,"v9Tree":V9_TREE,"priorProductFixTree":PRODUCT_TREE,"sourceDelta":sorted(changed),"productInputsUnchanged":True,"freshBuild":False,"freshNativeLaunch":False,"historicalAdmission":False,"productionRelease":False}
+def context(run):return {"run":run,"attempt":1,"head":V9_HEAD if run in (V9_DAILY,V9_FRONT) else V8_HEAD if run in (V8_DAILY,V8_FRONT) else OLD_HEAD,"source":V9_SOURCE if run in (V9_DAILY,V9_FRONT) else V8_SOURCE if run in (V8_DAILY,V8_FRONT) else OLD_SOURCE}
 def verify_run(get,run,path,result):
  r=json.loads(get("actions/runs/"+str(run)))
  need((r["id"],r["run_attempt"],r["head_sha"],r["head_branch"],r["event"],r["path"].split("@")[0],r["status"],r["conclusion"])==(run,1,context(run)["head"],BRANCH,"pull_request",path,"completed",result) and r["repository"]["id"]==r["head_repository"]["id"]==REPO_ID,"wrong exact V7 terminal run")
@@ -137,7 +151,7 @@ V8_FRONT_RECEIPT=(18206629796,855,"774ce6b196852351ae46994b74aa7172678c9e8d259ca
 V8_FRONT_MEMBER="8e1338e53abb807b435433d754a3fcca66abd4fd8ea086ebca2f9303195e61de"
 V8_DAILY_EXPECTED={163006802837:("successor_retention","failure"),163006803156:("proof_scope","success"),163007042112:("retained-mr-readiness","failure"),163007042659:("packaged-windows","skipped"),163007042853:("contract","skipped"),163007043071:("native-macos-seal","skipped"),163007043182:("renderer","skipped"),163007043308:("native-windows","skipped"),163007043405:("packaged-linux","skipped"),163007043469:("native-linux","skipped"),163007043568:("packaged-macos","skipped"),163007044134:("native-macos","skipped"),163007044171:("baseline-readiness","skipped")}
 V8_DAILY_LOG_PINS={163006802837:(95847,"eae75a2f04582f86fe107124b5a73669921c39a27ea9be49f5c50a74737542e3"),163006803156:(93853,"e14ffc3add36557506f1036bbe2d8186f511c9a6b85f66fe1b03c5bca6a5437c"),163007042112:(4611,"468d10666022335be02ad97b4f87b4df31e534558966dab539b1841cd0f6bd45")}
-def verify_frontend(get,api,logs,old,opener=None):
+def verify_v8_frontend(get,api,logs,old,opener=None):
  prior=verify_v7_frontend(get,api,logs,old)
  verify_run(get,V8_FRONT,FRONT,"success");j=jobs(get,api,V8_FRONT,V8_FRONT_EXPECTED,logs,V8_FRONT_LOG_PINS)
  for _,log in j.values():old.checkout_log(log,V8_SOURCE)
@@ -285,7 +299,7 @@ def verify_package(sealed,consumer,slot,pins):
  profiles=[member(consumer,"profile-preservation-"+x+".json") for x in ("old","upgrade","rollback")]
  need(all(sum(v is True for v in p.values())==7 for p in profiles) and len({p["sessionSha256"] for p in profiles})==1,"wrong exact old installed profile preservation")
  return {"checks":pins["checks"],"freshPackageBuild":False,"freshConsumer":False}
-def verify_daily(get,api,logs,old,target,opener=stream_archive):
+def verify_v9_prior_daily(get,api,logs,old,target,opener=stream_archive):
  verify_v8_daily_boundary(get,api,logs,old)
  verify_run(get,DAILY_RUN,DAILY,"failure")
  j=jobs(get,api,DAILY_RUN,DAILY_EXPECTED,logs,DAILY_LOG_PINS)
@@ -321,12 +335,97 @@ def verify_daily(get,api,logs,old,target,opener=stream_archive):
   slot="packaged-"+platform;pin=DAILY_ARTIFACTS[slot]
   with raw(slot,pin["sealed"],f"unpublished-pr-candidate-{platform}-{DAILY_RUN}-attempt-1") as a,raw(slot,pin["consumer"],f"e2e-{slot}-{DAILY_RUN}-attempt-1") as b:info[slot]=verify_package(a,b,platform,pin)
  return {"daily_retained":True,"contract":True,"renderer":True,"native_linux":True,"native_windows":True,"macos_recovery_required":True,"macos_same_source_reuse":True,"packaged_linux":True,"packaged_windows":True,"packaged_macos":True,"mr_close_verified":True,"priorDailyRun":DAILY_RUN,"priorActualEvidence":info,"priorNativeMacFailure":{"jobId":162964867572,"terminal":"failure","startedAt":"2026-12-30T02:04:44Z","completedAt":"2026-12-30T02:51:45Z","canonicalLog":"unavailable-storage-404","instrumentedAppArtifact":False,"cause":"unknown"},"freshBuild":False,"freshNativeLaunch":False,"historicalAdmission":False}
+V9_FRONT_EXPECTED={163012791294:("pr380_frontend_retention","success"),163012987459:("checks","success"),163012987514:("vitest (1)","success"),163012987457:("vitest (2)","success"),163013085411:("build","success")}
+V9_FRONT_LOG_PINS={163012791294:(97436,"953b143fa49fdeb3e0bec8fb703d5f18f9de9e18c013c658bb7fc90ece55f37c"),163012987459:(18012,"709f1fd721bd757ca1b06814546c900692b8f0530b709f9c8f790a46ea5c9e22"),163012987514:(17938,"b2614f6bbe1ed4f8679f2b65df5010377a74fc971bcf67f3561918767affc564"),163012987457:(17942,"cec92d0a5a8423932a6b33f5be8008a888d9b41dcedebe093b2d6654c3807041"),163013085411:(16495,"8ca3c26c459ca1c23deca5a4ad47adad5b5851f5a454f843a26396bdf8429174")}
+V9_FRONT_RECEIPT=(18209406052,1005,"59da97db837c457d3e7d23babbebfb072c853ad3b292a0e2672b89d15193d1d5",1)
+V9_FRONT_MEMBER="59e3441fe0dc45ef27e7e3c6a5b122555a92323e37b344266cd5590e0e5eb5fe"
+V9_DAILY_EXPECTED={163012792623:("proof_scope","success"),163012793075:("successor_retention","success"),163013042636:("native-macos-seal","success"),163013044579:("contract","skipped"),163013044649:("native-windows","skipped"),163013044675:("native-linux","skipped"),163013044888:("renderer","skipped"),163013045343:("packaged-linux","skipped"),163013045617:("packaged-windows","skipped"),163013045733:("packaged-macos","skipped"),163031638981:("native-macos","failure"),163032405415:("retained-mr-readiness","failure"),163032408405:("baseline-readiness","skipped")}
+V9_DAILY_LOG_PINS={163012792623:(93990,"0e453191aab141f6fce00306a65e5f1bf2d7beef361d0ae21b28e78e1629ccf3"),163012793075:(99674,"d79490999e9774dca716373fef098a816f752154661781a55c376ae2b78bfe3a"),163013042636:(254830,"7de3b377eac12602152b4877d9c6d2fb9ef446b4818fb2672319f639b49a9563"),163031638981:(120305,"3c14d5849a353edeb0662489dfa56bc5fffd0ab585e0ee92e8e447fa7cfddb35"),163032405415:(4713,"159a3798d3213ca97cd12ae3aece4b1699a11e06dbca19175df795877ec32d32")}
+V9_DAILY_RECEIPT=(18209182909,1294,"93d3a8d92365b997fe09fec42f1e224de738ae85bb5b83c24e07894da37fec90",1)
+V9_DAILY_MEMBER="6023fcc3b5168fad993d220d38cc448961420ff7209b6085eb85715c20f98bd6"
+V9_MAC_SEAL=(18211087065,29092227,"da5a4a2e1249a962ee56c66cb6f806b6672c2a7fbd535a999852a0a49cc07578",6)
+V9_MAC_MANIFEST="297351b7673d905db9438952b50dd6f3d1ed09f6d511ccd14803ed8dae47fb16"
+V9_MAC_PARTIAL=(18212125282,818253,"6b6055b02640f33b6590e2f2766633d22065eff6af871f64c87b09b74f6f770b",31)
+V9_PARTIAL_ROWS={"current-mac-sealed-stage.json":"337c5ab6bae2ed482f9d4e57d117d8dd3a30c81da428f41ebebe8b5b07dc03ab","current-mac-post-stage.json":"c9bcbf1d8cedb6bbdcb6b3423916680bc5e1c17ee3716d04c4d463be4d05c12d","current-mac-pre-fresh.json":"c9bcbf1d8cedb6bbdcb6b3423916680bc5e1c17ee3716d04c4d463be4d05c12d","current-mac-pre-seeded.json":"c9bcbf1d8cedb6bbdcb6b3423916680bc5e1c17ee3716d04c4d463be4d05c12d","current-mac-cleanup.json":"5a00a877869d5624731d57ab0a7b638b1761bebecb2ac4636e065ddfc08dbe8f","actual-process-fresh.json":"73862deabf28844ad63489b090346b3f4e1562506c7b4b43644cedd40cfd1a9c","actual-process-seeded.json":"0548a68b6dab56b6179ab53b19525b3d2b8cfbf73db5cdee527927ee3fcdc8e6","native-fresh-case-evidence.json":"e2d4089d5151eb802bcb485d59e412b09d4d371973d235102b0b7c2bd9892b71","native-seeded-case-evidence.json":"b3642311b2540c388f94d87380e4984b51c191c96af2f963af8c3ae75bbb62a8"}
+def expected_v9_scope():
+ return {"base":BASE,"freshBuild":False,"freshNativeLaunch":False,"head":V9_HEAD,"historicalAdmission":False,"priorHead":OLD_HEAD,"priorProductFixTree":PRODUCT_TREE,"priorSource":OLD_SOURCE,"priorTree":OLD_TREE,"productInputsUnchanged":True,"productionRelease":False,"source":V9_SOURCE,"sourceDelta":sorted(DIRECT_V9),"tree":V9_TREE,"v8Head":V8_HEAD,"v8Source":V8_SOURCE,"v8Tree":V8_TREE}
+def verify_frontend(get,api,logs,old,opener=None):
+ verify_run(get,V9_FRONT,FRONT,"success");j=jobs(get,api,V9_FRONT,V9_FRONT_EXPECTED,logs,V9_FRONT_LOG_PINS)
+ for _,log in j.values():old.checkout_log(log,V9_SOURCE)
+ gate,log=j["pr380_frontend_retention"]
+ a=api.listed(get,f"actions/runs/{V9_FRONT}/artifacts","artifacts");need({r["id"] for r in a}=={V9_FRONT_RECEIPT[0]},"wrong exact V9 frontend artifact roster")
+ with bind_archive(get,api,old,a,log,V9_FRONT_RECEIPT,f"pr380-v8-complete-frontend-retention-{V9_FRONT}",opener or stream_archive,run=V9_FRONT) as z:
+  name="pr380-v8-complete-frontend-retention.json";need(z.namelist()==[name],"wrong prior exact frontend receipt roster");r=member(z,name,V9_FRONT_MEMBER)
+  need(r=={"prior":json.loads("{\"checks_prefix\":true,\"freshLint\":false,\"freshNode\":false,\"freshRegression\":false,\"frontend_complete\":true,\"frontend_retained\":true,\"historicalAdmission\":false,\"priorFrontendRun\":52672472577,\"priorReceiptSha256\":\"8e1338e53abb807b435433d754a3fcca66abd4fd8ea086ebca2f9303195e61de\",\"priorV7\":{\"checks_prefix\":true,\"frontend_retained\":true,\"oldShardTests\":[2938,2834],\"pendingFresh\":[\"lint\",\"node-suites\",\"corrected-regression\"],\"priorFailure\":\"exact test import ordering only\",\"priorFrontendRun\":52659722220,\"vitest1\":true,\"vitest2\":true},\"vitest1\":true,\"vitest2\":true}"),"scope":expected_v9_scope()},"wrong exact V9 complete frontend proof")
+ checks,clog=j["checks"]
+ step(gate,"Authenticate exact V8 complete successful frontend and required aggregate","success");step(gate,"Require exact authenticated complete frontend prerequisites","success");step(checks,"Record exact authenticated V8 complete frontend, not fresh execution","success")
+ for n in ("Install pnpm","Install Node","Install dependencies","Typecheck and bundle","Lint and format check","Node suites needing node_modules (enforced)"):step(checks,n,"skipped")
+ need(clog.count(b'"correctedRegressionComplete":true,"lintComplete":true,"nodeSuitesComplete":true')==2,"wrong actual V9 frontend complete marker")
+ for n,priorjob,shard in (("vitest (1)",163006966140,1),("vitest (2)",163006966183,2)):
+  job,log=j[n];step(job,"Component tests (Vitest)","skipped");step(job,"Record exact authenticated V8 Vitest shard, not fresh execution","success")
+  row=json.dumps({"retained":True,"freshExecution":False,"priorRun":V8_FRONT,"priorJob":priorjob,"shard":shard},separators=(",",":")).encode();need(log.count(row)==2,"wrong exact V9 retained shard marker")
+ step(j["build"][0],"Require every frontend job to succeed","success");need("checks=success" in j["build"][1].decode("utf8","strict"),"wrong exact V9 aggregate")
+ return {"frontend_retained":True,"checks_prefix":True,"vitest1":True,"vitest2":True,"frontend_complete":True,"priorFrontendRun":V9_FRONT,"priorReceiptSha256":V9_FRONT_MEMBER,"freshRegression":False,"freshLint":False,"freshNode":False,"historicalAdmission":False}
+def verify_partial_mac(z,manifest,mac):
+ rows={n:member(z,n,digest) for n,digest in V9_PARTIAL_ROWS.items()}
+ src=mac.CROSS_PRODUCER;stage=rows["current-mac-sealed-stage.json"];post=rows["current-mac-post-stage.json"]
+ need(stage["source"]==src and stage["consumerAttempt"]==1 and stage["manifest"]==manifest and stage["upload"]=={**mac.CROSS_UPLOAD,"size":V9_MAC_SEAL[1],"producerJobId":163013042636,"producerLogSha256":mac.CROSS_PRODUCER_LOG} and stage["stageOnly"] is True and stage["nativeLaunch"] is False,"wrong exact prior staged Mac source/seal")
+ expected=mac.verify_held(stage,src,1,stage["held"])
+ need(post==rows["current-mac-pre-fresh.json"]==rows["current-mac-pre-seeded.json"]==expected and rows["current-mac-cleanup.json"]=={"removedExactFixture":True,"childExitCode":1},"wrong exact failed prior Mac cleanup/held proof")
+ for n,p in manifest["files"].items():need(mac.content_pin(stage["held"][n])==p and stage["held"][n]["mode"]==("0500" if n=="gitdesktop" else "0400"),"wrong prior Mac staged member")
+ app=manifest["files"]["gitdesktop"]["sha256"];ids={"fresh":["GE-APP-001"],"seeded":["GE-REP-001"]+["GE-GIT-001"]*3+["GE-GIT-004"]*4};process=[]
+ instrumentation=member(z,"test-instrumentation.json",manifest["files"]["test-instrumentation.json"]["sha256"])
+ webview=z.read("test-webview-id.txt").decode().strip();need(re.fullmatch(r"[0-9a-f]{32}",webview),"wrong actual prior WebView fence")
+ for phase in ("fresh","seeded"):
+  proc=rows[f"actual-process-{phase}.json"];r=rows[f"native-{phase}-case-evidence.json"];process.append((proc["pid"],proc["start"]))
+  need(proc["source"]==src and proc["consumerAttempt"]==1 and proc["exe"]==manifest["profileRoot"]+"/gitdesktop" and proc["sha256"]==app and type(proc["pid"]) is int and proc["pid"]>0 and type(proc["uid"]) is int and proc["uid"]>0 and bool(proc["start"]),"wrong actual prior Mac process")
+  need(r["schemaVersion"]==1 and r["platform"]=="macos" and r["layer"]=="native" and r["phase"]==phase and r["sourceSha"]==src["sourceSha"] and r["sourceTree"]==src["sourceTree"] and r["githubRunId"]==str(src["run"]) and r["instrumentation"]==instrumentation and r["runtimeMacDataStoreIdentityApplied"] is True and r["nativePicker"]=="not-tested","wrong exact prior Mac phase source")
+  need(r["sourceIdentity"]["sourceSha"]==src["sourceSha"] and r["sourceIdentity"]["sourceTree"]==src["sourceTree"] and r["sourceIdentity"]["productEquivalent"] is False and r["sourceIdentity"]["releaseVerified"] is False and [x["id"] for x in r["checks"]]==ids[phase] and all(x["result"]=="passed" and isinstance(x["details"],dict) for x in r["checks"]),"wrong exact prior nine Mac check roster")
+  need(z.read(f"app-{phase}.log").decode().splitlines()==["GE_NATIVE_WEBVIEW_ID_APPLIED="+webview],"wrong actual prior Mac WebView identity")
+  if phase=="fresh":need(r["outcome"]=="subchecks-passed","wrong prior fresh Mac result")
+  else:
+   need(r["outcome"]=="failed" and r["error"]=="fatal: not a git repository: (null)\n\n\n128 !== 0\n" and r["checks"][3]["details"]["newHead"]=="ef8877d7321df8e9a8ba5fe11dd31daae9fa7250" and r["checks"][3]["details"]["stagedTree"]=="942bfc1855f0a2bfe7e278d7756d7149da45057d" and r["checks"][3]["details"]["oldHead"]=="cadfe9e5698cb32c80f037811533b793f3404403","wrong exact prior failed Mac seeded boundary/post-commit fixture")
+ need(len(set(process))==2,"wrong distinct prior actual Mac process phases")
+ return {"passed":9,"remaining":10,"nativeLaunchCount":2,"appSha256":app,"priorSource":src,"failedTemporaryWorktreeProbe":True,"historicalAdmission":False}
+def verify_daily(get,api,logs,old,target,opener=stream_archive):
+ verify_run(get,V9_DAILY,DAILY,"failure");j=jobs(get,api,V9_DAILY,V9_DAILY_EXPECTED,logs,V9_DAILY_LOG_PINS)
+ for n,(job,log) in j.items():
+  if n!="retained-mr-readiness":old.checkout_log(log,V9_SOURCE)
+ a=api.listed(get,f"actions/runs/{V9_DAILY}/artifacts","artifacts")
+ need({r["id"] for r in a}=={V9_DAILY_RECEIPT[0],V9_MAC_SEAL[0],V9_MAC_PARTIAL[0]},"wrong prior exact V9 Daily roster")
+ with bind_archive(get,api,old,a,j["successor_retention"][1],V9_DAILY_RECEIPT,f"pr380-v7-test-only-daily-retention-{V9_DAILY}",opener,run=V9_DAILY) as z:
+  name="pr380-v7-test-only-daily-retention.json";need(z.namelist()==[name],"wrong prior exact Daily receipt roster")
+  need(member(z,name,V9_DAILY_MEMBER)=={"scope":expected_v9_scope(),"prior":json.loads("{\"contract\":true,\"daily_retained\":true,\"freshBuild\":false,\"freshNativeLaunch\":false,\"historicalAdmission\":false,\"macos_recovery_required\":true,\"macos_same_source_reuse\":true,\"mr_close_verified\":true,\"native_linux\":true,\"native_windows\":true,\"packaged_linux\":true,\"packaged_macos\":true,\"packaged_windows\":true,\"priorActualEvidence\":{\"contract\":{\"cases\":85,\"tests\":5772},\"mr\":{\"freshNativeLaunch\":false,\"priorTarget\":{\"appSha256\":\"8775814f664db67a238f583ad37c7e7b28ed77008d4de4e49b0d6c77cf5b5643\",\"caseAdmission\":false,\"currentProductSha\":\"70072f20e7290b45b2196c8e273547212b9d658d\",\"currentProductTree\":\"21eaf800770ddc2695283ce17c9cd9e896dc22cf\",\"freshBuild\":true,\"historicalAdmission\":false,\"manifestSha256\":\"c209bb8569cb66e989f79e4f085007b6dc0deaa067edc2842360628d6722c308\",\"nativeLaunch\":true,\"nativeLaunchCount\":1,\"productionPackage\":false,\"target\":\"mr-close\"}},\"native-linux\":{\"checks\":19},\"native-windows\":{\"checks\":19},\"packaged-linux\":{\"checks\":3,\"freshConsumer\":false,\"freshPackageBuild\":false},\"packaged-macos\":{\"checks\":3,\"freshConsumer\":false,\"freshPackageBuild\":false},\"packaged-windows\":{\"checks\":5,\"freshConsumer\":false,\"freshPackageBuild\":false},\"renderer\":{\"checks\":188}},\"priorDailyRun\":52659722116,\"priorNativeMacFailure\":{\"canonicalLog\":\"unavailable-storage-404\",\"cause\":\"unknown\",\"completedAt\":\"2026-12-30T02:51:45Z\",\"instrumentedAppArtifact\":false,\"jobId\":162964867572,\"startedAt\":\"2026-12-30T02:04:44Z\",\"terminal\":\"failure\"},\"renderer\":true}")},"wrong exact V9 Daily seven old slot proof")
+ # Prior V7 raw bytes were fully authenticated by successful exact V9 gate;
+ # require same immutable live roster rather than re-downloading all13 again.
+ legacy=api.listed(get,f"actions/runs/{DAILY_RUN}/artifacts","artifacts")
+ need({r["id"] for r in legacy}==set(DAILY_ARTIFACTS["allIds"]),"wrong still-live V7 artifact roster")
+ def live(pin):
+  row=next(x for x in legacy if x["id"]==pin[0]);info=api.validate_artifact(row,row["name"],context(DAILY_RUN))
+  need(info["metadataSize"]==pin[1] and info["sha256"]==pin[2],"wrong live prior V7 artifact digest")
+ for n in ("contract","renderer","native-linux","native-windows"):live(DAILY_ARTIFACTS[n]["zip"])
+ for n in ("normal","audit","mr"):live(DAILY_ARTIFACTS[n])
+ for n in ("packaged-linux","packaged-windows","packaged-macos"):
+  for k in ("sealed","consumer"):live(DAILY_ARTIFACTS[n][k])
+ mac=checked_module("mac",MAC_HELPER,MAC_PINS[MAC_HELPER])
+ producer=j["native-macos-seal"]
+ for n in ("Build and seal exact Native macOS instrumented App","Upload exact Native macOS seal before GUI","Bind actual early Mac Native upload"):step(producer[0],n,"success")
+ with bind_archive(get,api,old,a,producer[1],V9_MAC_SEAL,mac.CROSS_UPLOAD["artifactName"],opener,run=V9_DAILY) as z:
+  manifest=mac.archive_manifest(z,mac.CROSS_UPLOAD)
+  need(manifest["producerSource"]==mac.CROSS_PRODUCER and manifest["producerJob"]=="native-macos-seal" and manifest["nativeLaunch"] is False and manifest["productionPackage"] is False and manifest["historicalAdmission"] is False,"wrong exact old Mac producer manifest")
+  for n,p in manifest["files"].items():need(z.getinfo(n).file_size==p["size"] and file_sha(z,n)==p["sha256"],"wrong exact old Mac sealed member")
+  with z.open("gitdesktop") as f:need(f.read(8)==bytes.fromhex("cffaedfe07000001"),"wrong exact old Mac x64 Mach-O")
+ consumer=j["native-macos"]
+ for n in ("Authenticate and download exact prior Mac Native seal","Upload actual Mac Native recovery evidence"):step(consumer[0],n,"success")
+ step(consumer[0],"Actual WKWebView GUI using exact retained Mac Native seal","failure");step(consumer[0],"Verify exact recovered Mac Native result and cleanup","skipped")
+ with bind_archive(get,api,old,a,consumer[1],V9_MAC_PARTIAL,f"e2e-current-native-macos-recovery-{V9_DAILY}-attempt-1",opener,run=V9_DAILY) as z:partial=verify_partial_mac(z,manifest,mac)
+ return {"daily_retained":True,"contract":True,"renderer":True,"native_linux":True,"native_windows":True,"macos_recovery_required":True,"macos_cross_successor_reuse":True,"packaged_linux":True,"packaged_windows":True,"packaged_macos":True,"mr_close_verified":True,"priorDailyRun":V9_DAILY,"priorReceiptSha256":V9_DAILY_MEMBER,"priorMacChecks":9,"priorMacEvidenceDigest":V9_MAC_PARTIAL[2],"priorSource":V9_SOURCE,"producerArtifactId":V9_MAC_SEAL[0],"producerArtifactDigest":V9_MAC_SEAL[2],"producerManifestSha256":V9_MAC_MANIFEST,"priorMacPartial":partial,"freshBuild":False,"freshNativeLaunch":False,"historicalAdmission":False}
 def pin64(v):need(type(v) is str and re.fullmatch(r"[0-9a-f]{64}",v),"wrong exact SHA256 pin shape")
 def pin40(v):need(type(v) is str and OID.fullmatch(v),"wrong exact Git SHA pin shape")
 def validate_pin_schema():
- for v in (BASE,OLD_HEAD,OLD_PARENT,OLD_SOURCE,OLD_TREE,PRODUCT_TREE,OLD_TEST,NEW_TEST,V8_HEAD,V8_SOURCE,V8_TREE):pin40(v)
- for v in (NEW_TEST_SHA,AUDIT_SHA,OLD_HELPER_SHA,TARGET_SHA,TEST_SHA,DAILY_NORMAL,FRONT_NORMAL,CATALOG_SHA,V8_FRONT_MEMBER,*MAC_PINS.values()):pin64(v)
- for row in (*DAILY_LOG_PINS.values(),*V8_DAILY_LOG_PINS.values(),*V8_FRONT_LOG_PINS.values()):pin64(row[1])
+ for v in (BASE,OLD_HEAD,OLD_PARENT,OLD_SOURCE,OLD_TREE,PRODUCT_TREE,OLD_TEST,NEW_TEST,V8_HEAD,V8_SOURCE,V8_TREE,V9_HEAD,V9_SOURCE,V9_TREE):pin40(v)
+ for v in (NEW_TEST_SHA,AUDIT_SHA,OLD_HELPER_SHA,TARGET_SHA,TEST_SHA,DAILY_NORMAL,FRONT_NORMAL,CATALOG_SHA,V8_FRONT_MEMBER,V9_FRONT_MEMBER,V9_DAILY_MEMBER,V9_MAC_MANIFEST,*V9_PARTIAL_ROWS.values(),*MAC_PINS.values()):pin64(v)
+ for row in (*DAILY_LOG_PINS.values(),*V8_DAILY_LOG_PINS.values(),*V8_FRONT_LOG_PINS.values(),*V9_FRONT_LOG_PINS.values(),*V9_DAILY_LOG_PINS.values()):pin64(row[1])
  def archive(row):
   need(len(row)==4 and type(row[0]) is int and type(row[1]) is int and type(row[3]) is int,"wrong pinned archive schema");pin64(row[2])
  a=DAILY_ARTIFACTS
@@ -340,14 +439,17 @@ def validate_pin_schema():
  for n in ("native-linux","native-windows"):
   for row in a[n]["reports"].values():pin64(row[0])
  archive(V8_FRONT_RECEIPT)
+ for row in (V9_FRONT_RECEIPT,V9_DAILY_RECEIPT,V9_MAC_SEAL,V9_MAC_PARTIAL):archive(row)
 def receipt(mode,e,scope,result):
- output=pathlib.Path(e["RUNNER_TEMP"]).resolve(strict=True)/("pr380-v8-complete-frontend-retention.json" if mode=="frontend" else "pr380-v7-test-only-daily-retention.json")
+ output=pathlib.Path(e["RUNNER_TEMP"]).resolve(strict=True)/("pr380-v9-complete-frontend-retention.json" if mode=="frontend" else "pr380-v9-cross-successor-daily-retention.json")
  raw=(json.dumps({"scope":scope,"prior":result},sort_keys=True,separators=(",",":"))+"\n").encode()
  with output.open("xb") as f:f.write(raw)
  output.chmod(0o400)
  with pathlib.Path(e["GITHUB_OUTPUT"]).open("a",encoding="utf8") as f:
   for k,v in result.items():
    if type(v) is bool and v is True:f.write(k+"=true\n")
+  if mode=="daily":
+   for k in ("priorMacChecks","priorMacEvidenceDigest","priorSource","producerArtifactId","producerArtifactDigest","producerManifestSha256"):f.write(k+"="+str(result[k])+"\n")
   for k,v in (("head",scope["head"]),("sourceSha",scope["source"]),("sourceTree",scope["tree"]),("base",scope["base"])):f.write(k+"="+v+"\n")
   f.write("receipt_sha="+sha(raw)+"\n")
  print(json.dumps({"mode":mode,"receiptSha256":sha(raw),"prior":result},sort_keys=True))

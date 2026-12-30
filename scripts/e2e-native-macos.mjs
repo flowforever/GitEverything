@@ -15,7 +15,9 @@ import { sourceIdentity } from "./e2e-source-identity.mjs";
 assert.equal(process.env.GITHUB_ACTIONS, "true");
 assert.equal(process.env.RUNNER_OS, "macOS");
 const phase = process.argv[2];
-assert.ok(["fresh", "seeded"].includes(phase));
+assert.ok(["fresh", "seeded", "continuation"].includes(phase));
+const continuation = phase === "continuation";
+if (continuation) assert.equal(process.env.GE_MAC_CROSS_SUCCESSOR_REUSE, "true");
 const {
   GE_NATIVE_DIR: dir,
   GE_NATIVE_REPO: repo,
@@ -48,7 +50,24 @@ report.sourceTree = report.sourceIdentity.sourceTree;
 assert.equal(report.sourceIdentity.sourceSha, report.sourceSha);
 // For ordinary feature PR CI, record actual source relation without refusing
 // new product code. Full baseline admission independently requires equivalence.
-assert.equal(instrumentation.sourceSha, report.sourceSha);
+if (continuation) {
+  const stage = JSON.parse(readFileSync(path.join(out, "current-mac-sealed-stage.json"), "utf8"));
+  const producer = stage.manifest.producerSource;
+  assert.equal(stage.source.sourceSha, report.sourceSha);
+  assert.equal(stage.source.sourceTree, report.sourceTree);
+  assert.equal(stage.source.run, Number(report.githubRunId));
+  assert.equal(producer.sourceSha, "936937602941c8b015f76659630b84c67088dabc");
+  assert.equal(producer.sourceTree, "bef1278599a29e6f87e5e27e45d4c1cccd6f9d5c");
+  assert.equal(producer.sourceSha, process.env.GE_MAC_PRIOR_SOURCE);
+  assert.equal(producer.run, 52674307561);
+  assert.equal(stage.upload.artifactId, 18211087065);
+  assert.equal(instrumentation.sourceSha, producer.sourceSha);
+  assert.equal(instrumentation.sourceTree, producer.sourceTree);
+  report.producerSource = producer;
+  report.scope = "actual WKWebView remaining worktree/branch/sync checks against exact retained producer app; synthetic equivalent setup only; prior nine rows not repeated or newly credited";
+} else {
+  assert.equal(instrumentation.sourceSha, report.sourceSha);
+}
 assert.equal(instrumentation.instrumented, true);
 assert.equal(instrumentation.existingPackageIdentitiesUnchanged, true);
 assert.equal(instrumentation.runtimeMacDataStoreIdentity, true);
@@ -75,6 +94,27 @@ const baseline = {
   branch: git("branch", "--show-current"),
   file: readFileSync(path.join(repo, "e2e-file.txt"), "utf8"),
 };
+const assertContinuationFixture = () => {
+  assert.deepEqual(baseline, {
+    head: "ef8877d7321df8e9a8ba5fe11dd31daae9fa7250",
+    index: "942bfc1855f0a2bfe7e278d7756d7149da45057d",
+    branch: "main",
+    file: "base\nchanged\n",
+  });
+  assert.equal(git("rev-parse", "HEAD"), baseline.head);
+  assert.equal(git("rev-parse", "HEAD^{tree}"), baseline.index);
+  assert.equal(git("write-tree"), baseline.index);
+  assert.equal(git("rev-parse", "HEAD^"), "cadfe9e5698cb32c80f037811533b793f3404403");
+  assert.equal(git("rev-list", "--count", "HEAD"), "2");
+  assert.equal(git("branch", "--show-current"), "main");
+  assert.equal(git("for-each-ref", "--format=%(refname)", "refs/heads"), "refs/heads/main");
+  assert.equal(git("status", "--porcelain"), "");
+  assert.equal(git("stash", "list", "--format=%H"), "");
+  assert.equal(git("remote"), "");
+  assert.equal(git("worktree", "list", "--porcelain").split(/\r?\n/).filter((l) => l.startsWith("worktree ")).length, 1);
+  assert.equal(readFileSync(path.join(repo, "e2e-file.txt"), "utf8"), baseline.file);
+};
+if (continuation) assertContinuationFixture();
 const call = async (method, endpoint, body) => {
   const r = await fetch("http://127.0.0.1:4444" + endpoint, {
     method,
@@ -227,6 +267,20 @@ try {
     );
     await screenshot("native-repositories.png");
     await click(selector);
+    if (continuation) {
+      const expectedTab = JSON.stringify(["repository", repo]);
+      await until(() => dom(`return [...document.querySelectorAll('[data-work-tab][role="tab"]')].some(b=>b.getAttribute("data-work-tab")===${JSON.stringify(expectedTab)}&&b.getAttribute("aria-selected")==="true"&&b.getClientRects().length>0)`), "exact active fixture repository tab");
+      assertContinuationFixture();
+      report.fixtureEquivalent = {
+        setupOnly: true, priorRowsCredited: false, head: baseline.head,
+        tree: baseline.index, parent: "cadfe9e5698cb32c80f037811533b793f3404403",
+        branch: "main", file: baseline.file, clean: true, noRemote: true,
+        noStash: true, primaryOnly: true, exactActiveRepo: true,
+      };
+      await testNativeWorktree({ api, dom, until, git, repo, out, record });
+      await testNativeBranch({ api, dom, until, git, repo, out, record });
+      await testNativeSync({ api, dom, until, repo, out, record });
+    } else {
     await until(
       () =>
         dom(
@@ -303,6 +357,7 @@ try {
     await testNativeWorktree({ api, dom, until, git, repo, out, record });
     await testNativeBranch({ api, dom, until, git, repo, out, record });
     await testNativeSync({ api, dom, until, repo, out, record });
+    }
   }
   report.outcome = "subchecks-passed";
 } catch (e) {

@@ -51,11 +51,21 @@ class Guard(unittest.TestCase):
             self.assertIn("needs.proof_scope.outputs.skip_native_build != 'true'",block)
             self.assertIn("needs.successor_retention.result == 'skipped'",block)
             if slot=="macos":
-                self.assertIn("needs.native-macos-seal.result == 'success'",block)
-                self.assertIn("needs.successor_retention.outputs.macos_recovery_required == 'true'",block)
+                positive="(((github.event_name == 'pull_request' && github.event.pull_request.number == 380 && github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything') && needs.successor_retention.result == 'success' && needs.successor_retention.outputs.daily_retained == 'true' && needs.successor_retention.outputs.macos_recovery_required == 'true' && needs.proof_scope.result == 'success') && needs.native-macos-seal.result == 'skipped' && needs.successor_retention.outputs.macos_cross_successor_reuse == 'true' && github.run_attempt == '1')"
+                self.assertIn(positive,block)
+                self.assertNotIn("needs.native-macos-seal.result == 'success'",block)
+                self.assertIn("!(github.event_name == 'pull_request' && github.event.pull_request.number == 380 && github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything')",block)
         producer=re.search(r'^  native-macos-seal:\n(.*?)(?=^  [a-zA-Z0-9_-]+:|\Z)',y,flags=re.M|re.S).group(1)
         self.assertEqual(re.findall(r'^    (needs: .*?)$',producer,flags=re.M),["needs: [proof_scope, successor_retention]"])
-        self.assertEqual(re.findall(r'^    (if: .*?)$',producer,flags=re.M),["if: ${{ always() && !cancelled() && ((github.event_name == 'pull_request' && github.event.pull_request.number == 380 && github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything') && needs.successor_retention.result == 'success' && needs.successor_retention.outputs.daily_retained == 'true' && needs.successor_retention.outputs.macos_recovery_required == 'true' && needs.proof_scope.result == 'success') && github.run_attempt == '1' }}"])
+        self.assertEqual(re.findall(r'^    (if: .*?)$',producer,flags=re.M),["if: ${{ false }}"])
+        self.assertEqual(producer.split("    steps:\n",1)[1].strip().splitlines(),[
+            "- name: Refuse any new Mac Native build in this test-only recovery",
+            "        run: exit 1",
+        ])
+        readiness=re.search(r'^  retained-mr-readiness:\n(.*?)(?=^  [a-zA-Z0-9_-]+:|\Z)',y,flags=re.M|re.S).group(1)
+        self.assertIn('test "$MACOS_SEAL_RESULT" = skipped',readiness)
+        self.assertIn('test "$NATIVE_MACOS_RESULT" = success',readiness)
+        self.assertIn('$CROSS_SUCCESSOR_REUSE',readiness)
         self.assertEqual(y.count("needs: [successor_retention]"),3)
         self.assertEqual(y.count("needs.proof_scope.result != 'success'"),3)
         for job in ('contract','renderer','packaged-linux','packaged-windows','packaged-macos'):

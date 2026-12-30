@@ -27,7 +27,7 @@ class Checks(unittest.TestCase):
    with self.assertRaises(ValueError):m.exact_delta(old,after,old,before,fixed)
  def test_reciprocal_occurrence(self):
   own=b"a"*64
-  self.assertEqual(m.normalized(b"x"+own,own),m.sha(b"x__V9_GUARD_SHA__"))
+  self.assertEqual(m.normalized(b"x"+own,own),m.sha(b"x__V10_GUARD_SHA__"))
   for bad in (b"x",own+own):
    with self.assertRaises(ValueError):m.normalized(bad,own)
  def front_rows(self):
@@ -64,9 +64,9 @@ class Checks(unittest.TestCase):
     with self.assertRaises(ValueError):m.jobs(None,api,rid,{jid:("native-macos","failure")},forbidden,{})
    finally:row[key]=original
  def test_exact_v9_control_scope(self):
-  old={p:("100644","a"*40) for p in m.DIRECT};old[m.CHANGED_TEST]=("100644",m.NEW_TEST)
-  new={**old,**{p:("100644","b"*40) for p in m.DIRECT}}
-  self.assertEqual(m.exact_successor_delta(old,new,new),m.DIRECT)
+  old={p:("100644","a"*40) for p in m.DIRECT_V9};old[m.CHANGED_TEST]=("100644",m.NEW_TEST)
+  new={**old,**{p:("100644","b"*40) for p in m.DIRECT_V9}}
+  self.assertEqual(m.exact_successor_delta(old,new,new),m.DIRECT_V9)
   for bad in ({**new,m.CHANGED_TEST:("100644","c"*40)},{**new,m.TEST:old[m.TEST]},{**new,m.MAC_HELPER:("100755","b"*40)}):
    with self.assertRaises(ValueError):m.exact_successor_delta(old,bad,bad)
  def test_all_pins_have_exact_shapes(self):
@@ -80,4 +80,16 @@ class Checks(unittest.TestCase):
   try:
    with self.assertRaises(ValueError):m.validate_pin_schema()
   finally:m.DAILY_ARTIFACTS["native-linux"]["reports"]["native-case-evidence.json"][0]=old
+ def test_exact_v10_test_control_scope(self):
+  old={p:("100644","a"*40) for p in m.DIRECT};old[m.CHANGED_TEST]=("100644",m.NEW_TEST);old.pop(m.MAC_WORKTREE_TEST)
+  new={**old,**{p:("100644","b"*40) for p in m.DIRECT}}
+  self.assertEqual(m.exact_v10_delta(old,new,new),m.DIRECT)
+  for bad in ({**new,m.CHANGED_TEST:("100644","c"*40)},{**new,m.TEST:old[m.TEST]},{**new,m.MAC_HELPER:("100755","b"*40)},{**new,"src/App.tsx":("100644","d"*40)}):
+   with self.assertRaises(ValueError):m.exact_v10_delta(old,bad,bad)
+ def test_all_new_cross_artifact_pins_exact(self):
+  for row in (m.V9_FRONT_RECEIPT,m.V9_DAILY_RECEIPT,m.V9_MAC_SEAL,m.V9_MAC_PARTIAL):
+   m.pin64(row[2])
+  for v in m.V9_PARTIAL_ROWS.values():m.pin64(v)
+  self.assertEqual(m.context(m.V9_DAILY),{"run":m.V9_DAILY,"attempt":1,"head":m.V9_HEAD,"source":m.V9_SOURCE})
+  self.assertEqual(m.expected_v9_scope()["sourceDelta"],sorted(m.DIRECT_V9))
 if __name__=="__main__":unittest.main()

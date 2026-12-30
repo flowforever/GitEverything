@@ -144,8 +144,19 @@ git -C "$GE_NATIVE_REPO" config commit.gpgsign false
 git -C "$GE_NATIVE_REPO" config core.autocrlf false
 printf 'base\n' > "$GE_NATIVE_REPO/e2e-file.txt"
 git -C "$GE_NATIVE_REPO" add e2e-file.txt
-git -C "$GE_NATIVE_REPO" commit -m 'fixture baseline'
-printf 'changed\n' >> "$GE_NATIVE_REPO/e2e-file.txt"
+if test "${GE_MAC_CROSS_SUCCESSOR_REUSE:-}" = true; then
+ GIT_AUTHOR_DATE='2026-12-30T04:35:49+00:00' GIT_COMMITTER_DATE='2026-12-30T04:35:49+00:00' git -C "$GE_NATIVE_REPO" commit -m 'fixture baseline'
+ test "$(git -C "$GE_NATIVE_REPO" rev-parse HEAD)" = cadfe9e5698cb32c80f037811533b793f3404403
+ printf 'changed\n' >> "$GE_NATIVE_REPO/e2e-file.txt"
+ git -C "$GE_NATIVE_REPO" add -- e2e-file.txt
+ GIT_AUTHOR_DATE='2026-12-30T04:36:07+00:00' GIT_COMMITTER_DATE='2026-12-30T04:36:07+00:00' git -C "$GE_NATIVE_REPO" commit -m 'E2E actual GUI commit'
+ test "$(git -C "$GE_NATIVE_REPO" rev-parse HEAD)" = ef8877d7321df8e9a8ba5fe11dd31daae9fa7250
+ test "$(git -C "$GE_NATIVE_REPO" write-tree)" = 942bfc1855f0a2bfe7e278d7756d7149da45057d
+ test -z "$(git -C "$GE_NATIVE_REPO" status --porcelain)"
+else
+ git -C "$GE_NATIVE_REPO" commit -m 'fixture baseline'
+ printf 'changed\n' >> "$GE_NATIVE_REPO/e2e-file.txt"
+fi
 export HOME="$GE_NATIVE_DIR/home" CFFIXED_USER_HOME="$GE_NATIVE_DIR/home"
 export GD_SETTINGS_DIR="$GE_NATIVE_PROFILE" TAURI_WEBDRIVER_PORT=4444 LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8
 start_app() {
@@ -179,9 +190,11 @@ start_app() {
   python3 -B scripts/e2e-current-native-macos-seal.py pid "$app_pid" > "$GE_E2E_OUTPUT_DIR/actual-process-$label.json"
 }
 test ! -e "$GE_NATIVE_PROFILE/settings.json"
-start_app fresh
-node scripts/e2e-native-macos.mjs fresh
-stop_app
+if test "${GE_MAC_CROSS_SUCCESSOR_REUSE:-}" != true; then
+ start_app fresh
+ node scripts/e2e-native-macos.mjs fresh
+ stop_app
+fi
 # Seed only the documented real settings store in the already verified test
 # profile to decouple Git GUI proof from native file picker/TCC automation.
 # This does not count as Add/Open Folder picker coverage.
@@ -196,7 +209,12 @@ assert (checkout/".git").is_dir()
     {"path": str(checkout), "name": "FixtureCheckout", "lastOpenedAt": datetime.datetime.now(datetime.timezone.utc).isoformat()}
 ]}}))
 PY
-start_app seeded
-node scripts/e2e-native-macos.mjs seeded
+if test "${GE_MAC_CROSS_SUCCESSOR_REUSE:-}" = true; then
+ start_app continuation
+ node scripts/e2e-native-macos.mjs continuation
+else
+ start_app seeded
+ node scripts/e2e-native-macos.mjs seeded
+fi
 stop_app
 

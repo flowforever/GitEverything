@@ -170,4 +170,48 @@ class Checks(unittest.TestCase):
    if change=="pre":d["seeded"]["privateStageUnchanged"]=False
    if change=="check_id":a["seeded"]["checks"][0]["id"]="GE-GIT-999"
    with self.assertRaises(ValueError):m.verify_result_rows(stage,d,post,c,b,a,ins,s,1,fixture,identity)
+ def cross(self):
+  e,event=self.event()
+  e={**e,"GITHUB_JOB":m.CONSUMER,"GE_MAC_CROSS_SUCCESSOR_REUSE":"true","GE_MAC_PRIOR_SOURCE":m.CROSS_PRODUCER["sourceSha"],"GE_MAC_PRIOR_CHECKS":"9","GE_MAC_PRIOR_EVIDENCE_DIGEST":m.CROSS_PRIOR_EVIDENCE,"GE_MAC_ARTIFACT_ID":str(m.CROSS_UPLOAD["artifactId"]),"GE_MAC_ARTIFACT_DIGEST":m.CROSS_UPLOAD["artifactDigest"],"GE_MAC_MANIFEST_SHA256":m.CROSS_UPLOAD["manifestSha256"]}
+  return e,event
+ def test_cross_only_exact_prior_upload_and_distinct_current_scope(self):
+  e,event=self.cross();source=m.event_scope(e,event,m.CONSUMER)
+  self.assertEqual(m.producer_source(e,source),m.CROSS_PRODUCER)
+  self.assertEqual(m.upload_identity(e,source),m.CROSS_UPLOAD)
+  for k,v in (("GE_MAC_PRIOR_SOURCE","d"*40),("GE_MAC_PRIOR_CHECKS","8"),("GE_MAC_PRIOR_EVIDENCE_DIGEST","c"*64),("GITHUB_RUN_ATTEMPT","2")):
+   with self.assertRaises(ValueError):m.event_scope({**e,k:v},event,m.CONSUMER)
+  with self.assertRaises(ValueError):m.event_scope({**e,"GITHUB_JOB":m.PRODUCER},event,m.PRODUCER)
+  for k,v in (("GE_MAC_ARTIFACT_ID","12"),("GE_MAC_ARTIFACT_DIGEST","a"*64),("GE_MAC_MANIFEST_SHA256","b"*64)):
+   with self.assertRaises(ValueError):m.upload_identity({**e,k:v},source)
+  with self.assertRaises(ValueError):m.producer_source(e,m.CROSS_PRODUCER)
+ def test_exact_continuation_requires_prior_nine_and_new_ten(self):
+  e,event=self.cross();source=m.event_scope(e,event,m.CONSUMER);v,_,fixture,_,_=self.manifest();v["producerSource"]=m.CROSS_PRODUCER
+  identity=m.upload_identity(e,source);held={n:{"sha256":x["sha256"],"size":x["size"],"mode":"0500" if n=="gitdesktop" else "0400","dev":1,"ino":i+1,"mtimeNs":2,"ctimeNs":3} for i,(n,x) in enumerate(v["files"].items())}
+  stage={"source":source,"consumerAttempt":1,"manifest":v,"upload":{**identity,"size":29092227,"producerJobId":163013042636,"producerLogSha256":m.CROSS_PRODUCER_LOG},"held":held,"stageOnly":True,"nativeLaunch":False}
+  post=m.verify_held(stage,source,1,held);clean={"removedExactFixture":True,"childExitCode":0};ins={"runtimeMacDataStoreIdentity":True}
+  proc={"source":source,"producerSource":m.CROSS_PRODUCER,"consumerAttempt":1,"exe":str(fixture/"gitdesktop"),"sha256":v["files"]["gitdesktop"]["sha256"],"pid":1,"uid":501,"start":"actual"}
+  r={"schemaVersion":1,"platform":"macos","layer":"native","phase":"continuation","sourceSha":source["sourceSha"],"sourceTree":source["sourceTree"],"githubRunId":str(source["run"]),"producerSource":m.CROSS_PRODUCER,"fixtureEquivalent":m.CROSS_FIXTURE,"outcome":"subchecks-passed","runtimeMacDataStoreIdentityApplied":True,"instrumentation":ins,"nativePicker":"not-tested","sourceIdentity":{"sourceSha":source["sourceSha"],"sourceTree":source["sourceTree"],"productEquivalent":False,"releaseVerified":False},"checks":[{"id":i,"result":"passed","details":{}} for i in m.CROSS_REMAINING]}
+  result=m.verify_continuation_rows(stage,post,post,clean,proc,r,ins,source,1,fixture,identity)
+  self.assertEqual((result["retainedPriorChecks"],result["newChecks"],result["combinedChecks"],result["nativeLaunchCount"]),(9,10,19,1))
+  for change in ("fixture","source","producer","check-count","check-id","check-result","cleanup","held","app"):
+   a,b,c,d=copy.deepcopy(r),copy.deepcopy(proc),copy.deepcopy(clean),copy.deepcopy(post)
+   if change=="fixture":a["fixtureEquivalent"]["head"]="f"*40
+   if change=="source":a["sourceSha"]=m.CROSS_PRODUCER["sourceSha"]
+   if change=="producer":b["producerSource"]=source
+   if change=="check-count":a["checks"].pop()
+   if change=="check-id":a["checks"][0]["id"]="GE-APP-001"
+   if change=="check-result":a["checks"][0]["result"]="failed"
+   if change=="cleanup":c["childExitCode"]=1
+   if change=="held":d["privateStageUnchanged"]=False
+   if change=="app":b["sha256"]="f"*64
+   with self.assertRaises(ValueError):m.verify_continuation_rows(stage,d,post,c,b,a,ins,source,1,fixture,identity)
+ def test_deterministic_prior_commit_objects(self):
+  def obj(kind,data):return m.hashlib.sha1(kind.encode()+b" "+str(len(data)).encode()+b"\0"+data).hexdigest()
+  def tree(data):return obj("tree",b"100644 e2e-file.txt\0"+bytes.fromhex(obj("blob",data)))
+  t1=tree(b"base\n");t2=tree(b"base\nchanged\n")
+  who="GitEverything Test <test@example.invalid>"
+  commit=lambda t,parent,stamp,msg:obj("commit",(f"tree {t}\n"+(f"parent {parent}\n" if parent else "")+f"author {who} {stamp} +0000\ncommitter {who} {stamp} +0000\n\n{msg}\n").encode())
+  root=commit(t1,None,1798605349,"fixture baseline")
+  self.assertEqual(root,m.CROSS_FIXTURE["parent"]);self.assertEqual(t2,m.CROSS_FIXTURE["tree"])
+  self.assertEqual(commit(t2,root,1798605367,"E2E actual GUI commit"),m.CROSS_FIXTURE["head"])
 if __name__=="__main__":unittest.main()

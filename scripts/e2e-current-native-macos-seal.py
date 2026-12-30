@@ -5,6 +5,11 @@ import contextlib,ctypes,hashlib,importlib.util,json,os,pathlib,re,selectors,shu
 ROOT=pathlib.Path(__file__).resolve().parent.parent
 REPO="flowforever/GitEverything";REPO_ID=1460836179;OWNER_ID=1191872;BRANCH="fix/mr-close-reopen-selection-retention"
 BASE="e8bbc5c983421d96f52da8076fc903ea77e4402c";OLD_HEAD="b657fd7ea4cce7d536779adc21c33c116e93f33e"
+CROSS_PARENT="4342a941ba8746a3b5987793582b2a9e617cd0d1"
+CROSS_PRODUCER={"attempt":1,"base":BASE,"prHead":CROSS_PARENT,"prNumber":380,"repository":REPO,"run":52674307561,"sourceSha":"936937602941c8b015f76659630b84c67088dabc","sourceTree":"bef1278599a29e6f87e5e27e45d4c1cccd6f9d5c"}
+CROSS_UPLOAD={"artifactId":18211087065,"artifactDigest":"da5a4a2e1249a962ee56c66cb6f806b6672c2a7fbd535a999852a0a49cc07578","artifactName":"e2e-current-native-macos-sealed-52674307561-attempt-1","manifestSha256":"297351b7673d905db9438952b50dd6f3d1ed09f6d511ccd14803ed8dae47fb16","source":CROSS_PRODUCER}
+CROSS_PRODUCER_LOG="7de3b377eac12602152b4877d9c6d2fb9ef446b4818fb2672319f639b49a9563"
+CROSS_PRIOR_EVIDENCE="6b6055b02640f33b6590e2f2766633d22065eff6af871f64c87b09b74f6f770b"
 API="scripts/e2e-historical-proof-primitives.py";API_SHA="8604ddd1a5fcfd12f9989e3a372dccb7d1e8be80a39b0359c3bf258793fcd12a"
 OLD="scripts/e2e-pr380-successor-retention.py";OLD_SHA="440cfd709c0d584a3dbbb59ddb312f7eed57f832ac1d467258832b41a376946e"
 OVERLAY="scripts/e2e-prepare-embedded.py";OVERLAY_SHA="b5994e0d9621597c2db24bdffd640607a8a63b6f4b58fcbc69ed8389976bc651"
@@ -27,8 +32,17 @@ def raw_commit(ref):
  ts=[x[5:] for x in lines if x.startswith("tree ")];ps=[x[7:] for x in lines if x.startswith("parent ")]
  need(len(ts)==1 and all(OID.fullmatch(x) for x in ts+ps),"wrong raw source commit")
  return ts[0],ps
+def cross_reuse(e):
+ return e.get("GE_MAC_CROSS_SUCCESSOR_REUSE")=="true"
+def producer_source(e,source):
+ if not cross_reuse(e):return source
+ need(e.get("GE_MAC_PRIOR_SOURCE")==CROSS_PRODUCER["sourceSha"] and e.get("GE_MAC_PRIOR_CHECKS")=="9" and e.get("GE_MAC_PRIOR_EVIDENCE_DIGEST")==CROSS_PRIOR_EVIDENCE,"wrong exact prior Mac nine-row proof")
+ need(source["run"]!=CROSS_PRODUCER["run"] and source["prHead"]!=CROSS_PARENT and source["sourceSha"]!=CROSS_PRODUCER["sourceSha"],"wrong exact distinct Mac continuation scope")
+ return CROSS_PRODUCER
 def consumer_attempt(e,role):
  a=e.get("GITHUB_RUN_ATTEMPT")
+ if cross_reuse(e):
+  need(role==CONSUMER and a=="1","cross-successor Mac must be attempt1 consumer only");return 1
  need(a=="1" or (role==CONSUMER and a=="2" and e.get("GE_MAC_SAME_SOURCE_REUSE")=="true"),"wrong exact same-source Mac attempt")
  return int(a)
 def event_scope(e,event,role):
@@ -40,10 +54,12 @@ def event_scope(e,event,role):
  run=e.get("GITHUB_RUN_ID","");head=p["head"]["sha"];source=e["GITHUB_SHA"];tree=e.get("GE_MAC_CURRENT_TREE","")
  need(re.fullmatch(r"[1-9][0-9]{0,17}",run) and all(OID.fullmatch(x) for x in (head,source,tree)) and head!=OLD_HEAD and e.get("GE_MAC_CURRENT_HEAD")==head and e.get("GE_MAC_CURRENT_SOURCE")==source and e.get("GE_MAC_CURRENT_BASE")==BASE,"wrong positive Mac current source receipt")
  need(not any(e.get(k) for k in ("OPENAI_API_KEY","ANTHROPIC_API_KEY","GLAB_TOKEN","GITLAB_TOKEN","TAURI_SIGNING_PRIVATE_KEY","TAURI_SIGNING_PRIVATE_KEY_PASSWORD")),"ambient provider/signing forbidden")
- return {"repository":REPO,"prNumber":380,"base":BASE,"prHead":head,"sourceSha":source,"sourceTree":tree,"run":int(run),"attempt":1}
+ current={"repository":REPO,"prNumber":380,"base":BASE,"prHead":head,"sourceSha":source,"sourceTree":tree,"run":int(run),"attempt":1}
+ if cross_reuse(e):producer_source(e,current)
+ return current
 def scope(e,role):
  source=event_scope(e,json.loads(pathlib.Path(e["GITHUB_EVENT_PATH"]).read_bytes()),role)
- need(pathlib.Path(e["GITHUB_WORKSPACE"]).resolve(strict=True)==ROOT and git("rev-parse","HEAD")==source["sourceSha"] and raw_commit(source["sourceSha"])==(source["sourceTree"],[BASE,source["prHead"]]) and raw_commit(source["prHead"])==(source["sourceTree"],[OLD_HEAD]),"wrong exact current Mac checkout")
+ need(pathlib.Path(e["GITHUB_WORKSPACE"]).resolve(strict=True)==ROOT and git("rev-parse","HEAD")==source["sourceSha"] and raw_commit(source["sourceSha"])==(source["sourceTree"],[BASE,source["prHead"]]) and raw_commit(source["prHead"])==(source["sourceTree"],[CROSS_PARENT if cross_reuse(e) else OLD_HEAD]),"wrong exact current Mac checkout")
  need(not git("status","--porcelain","--untracked-files=all"),"dirty Mac product source")
  return source
 def private_dir(p):
@@ -51,7 +67,7 @@ def private_dir(p):
 def paths(e,source):
  temp=pathlib.Path(e["RUNNER_TEMP"]).resolve(strict=True)
  need(temp.is_dir() and temp.lstat().st_uid==os.getuid(),"wrong runner temp owner")
- prefix=f"ge-native-mac-sealed.{source['run']}.1"
+ prefix=f"ge-native-mac-sealed.{producer_source(e,source)['run']}.1"
  return temp,temp/prefix,temp/(prefix+"-bundle"),temp/(prefix+".zip"),temp/(prefix+"-upload.json")
 def file_record(path,limit,mode=None):
  fd=os.open(path,os.O_RDONLY|os.O_NOFOLLOW)
@@ -155,7 +171,10 @@ def seal(e):
 def upload_identity(e,source):
  aid=e.get("GE_MAC_ARTIFACT_ID","");d=e.get("GE_MAC_ARTIFACT_DIGEST","");m=e.get("GE_MAC_MANIFEST_SHA256","")
  need(re.fullmatch(r"[1-9][0-9]{0,17}",aid) and DIGEST.fullmatch(d) and DIGEST.fullmatch(m),"wrong exact actual Mac upload output")
- return {"artifactId":int(aid),"artifactDigest":d,"artifactName":f"e2e-current-native-macos-sealed-{source['run']}-attempt-1","manifestSha256":m,"source":source}
+ source=producer_source(e,source)
+ identity={"artifactId":int(aid),"artifactDigest":d,"artifactName":f"e2e-current-native-macos-sealed-{source['run']}-attempt-1","manifestSha256":m,"source":source}
+ if cross_reuse(e):need(identity==CROSS_UPLOAD,"wrong exact cross-successor sealed upload")
+ return identity
 def verify_manifest(m,source,fixture,e):
  need(set(m)=={"schemaVersion","producerSource","producerJob","profileRoot","compiledProfilePath","runtime","build","macho","files","productionPackage","historicalAdmission","nativeLaunch"} and m["schemaVersion"]==1 and m["producerSource"]==source and m["producerJob"]==PRODUCER and m["profileRoot"]==str(fixture) and m["compiledProfilePath"]==str(fixture/"profile") and m["productionPackage"] is False and m["historicalAdmission"] is False and m["nativeLaunch"] is False,"wrong immutable Mac manifest scope/profile")
  need(m["runtime"]==runtime() and m["runtime"]["arch"]=="x86_64","wrong exact Mac runtime; no launch")
@@ -173,11 +192,12 @@ def module(name,path,digest):
  p=ROOT/path;need(p.resolve(strict=True)==p and sha(p.read_bytes())==digest,"wrong exact approved helper")
  spec=importlib.util.spec_from_file_location(name,p);m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m);return m
 def verify_upload(e,source,get,logs,api,old):
- identity=upload_identity(e,source);run=source["run"];ctx={"run":run,"attempt":1,"head":source["prHead"],"source":source["sourceSha"]}
+ identity=upload_identity(e,source);source=producer_source(e,source);run=source["run"];ctx={"run":run,"attempt":1,"head":source["prHead"],"source":source["sourceSha"]}
  r=json.loads(get(f"actions/runs/{run}"))
  need(r["id"]==run and r["run_attempt"]==consumer_attempt(e,CONSUMER) and r["head_sha"]==source["prHead"] and r["head_branch"]==BRANCH and r["event"]=="pull_request" and r["path"].split("@")[0]==".github/workflows/e2e-regression.yml" and r["repository"]["id"]==r["head_repository"]["id"]==REPO_ID,"wrong actual producer workflow")
  jobs=api.listed(get,f"actions/runs/{run}/attempts/1/jobs","jobs");job=api.exact_one(jobs,PRODUCER,"exact Mac producer")
  api.validate_job(job,PRODUCER,ctx)
+ if cross_reuse(e):need(r["status"]=="completed" and r["conclusion"]=="failure" and job["id"]==163013042636,"wrong exact prior completed Mac producer/run")
  for name in ("Build and seal exact Native macOS instrumented App","Upload exact Native macOS seal before GUI","Bind actual early Mac Native upload"):
   rows=[x for x in job["steps"] if x["name"]==name]
   need(len(rows)==1 and rows[0]["status"]=="completed" and rows[0]["conclusion"]=="success","wrong exact Mac producer step")
@@ -188,6 +208,7 @@ def verify_upload(e,source,get,logs,api,old):
  old.upload(raw,identity["artifactName"],identity["artifactId"],info["metadataSize"],identity["artifactDigest"])
  lines=[re.sub(r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d+Z ","",x) for x in raw.decode("utf8","strict").splitlines()]
  need(lines.count("manifest_sha256="+identity["manifestSha256"])==1 and [json.loads(x) for x in lines if x.startswith('{"artifactDigest": ') and '"artifactName":' in x]==[identity],"wrong exact actual Mac manifest/upload bind log")
+ if cross_reuse(e):need(info["metadataSize"]==29092227 and len(raw)==254830 and sha(raw)==CROSS_PRODUCER_LOG,"wrong exact prior Mac producer log/size")
  return {**identity,"size":info["metadataSize"],"producerJobId":job["id"],"producerLogSha256":sha(raw)}
 def download(e):
  source=scope(e,CONSUMER);temp,fixture,bundle,archive,receipt=paths(e,source)
@@ -226,8 +247,8 @@ def stage(e):
  need(content_pin(file_record(archive,MAX_ARCHIVE,0o400))=={"sha256":proof["artifactDigest"],"size":proof["size"]},"wrong held exact Mac archive")
  out=pathlib.Path(e["GE_E2E_OUTPUT_DIR"]);need(out.parent==temp and out.name=="ge-native-mac-evidence","wrong exact Mac consumer evidence root");private_dir(out)
  with zipfile.ZipFile(archive) as z:
-  m=archive_manifest(z,proof);verify_manifest(m,source,fixture,e)
-  verify_config(z.read("test-config.json"),fixture);verify_instrumentation(z.read("test-instrumentation.json"),z.read("test-instrumentation.patch"),z.read("instrumented-Cargo.lock"),source)
+  m=archive_manifest(z,proof);verify_manifest(m,producer_source(e,source),fixture,e)
+  verify_config(z.read("test-config.json"),fixture);verify_instrumentation(z.read("test-instrumentation.json"),z.read("test-instrumentation.patch"),z.read("instrumented-Cargo.lock"),producer_source(e,source))
   for name,pin in m["files"].items():
    need(z.getinfo(name).file_size==pin["size"],"wrong archive member size")
    with z.open(name) as f:need(hashlib.file_digest(f,"sha256").hexdigest()==pin["sha256"],"wrong archive member digest")
@@ -269,10 +290,12 @@ def pid_identity(pid,e):
  b=ctypes.create_string_buffer(4096);need(lib.proc_pidpath(int(pid),b,len(b))>0 and pathlib.Path(b.value.decode("utf8","strict")).resolve(strict=True)==fixture/"gitdesktop","wrong actual Mac app process executable")
  uid=command("/bin/ps","-p",pid,"-o","uid=");start=command("/bin/ps","-p",pid,"-o","lstart=")
  need(uid==str(os.getuid()) and bool(start),"wrong actual native Mac process uid/start identity")
- return {"pid":int(pid),"uid":int(uid),"start":start,"exe":str(fixture/"gitdesktop"),"source":source,"consumerAttempt":consumer_attempt(e,CONSUMER),"sha256":file_record(fixture/"gitdesktop",MAX_APP,0o500)["sha256"]}
+ row={"pid":int(pid),"uid":int(uid),"start":start,"exe":str(fixture/"gitdesktop"),"source":source,"consumerAttempt":consumer_attempt(e,CONSUMER),"sha256":file_record(fixture/"gitdesktop",MAX_APP,0o500)["sha256"]}
+ if cross_reuse(e):row["producerSource"]=producer_source(e,source)
+ return row
 def pid_verify(pid,proof,e):
  out=pathlib.Path(e["GE_E2E_OUTPUT_DIR"]);p=pathlib.Path(proof)
- need(p.parent==out and p.name in ("actual-process-fresh.json","actual-process-seeded.json"),"wrong exact Mac process proof path")
+ need(p.parent==out and p.name in (("actual-process-continuation.json",) if cross_reuse(e) else ("actual-process-fresh.json","actual-process-seeded.json")),"wrong exact Mac process proof path")
  previous=json.loads(read_small(p,0o600));need(previous==pid_identity(pid,e),"native Mac process identity changed")
 def verify_result_rows(stage,pre,post,cleanup,process,reports,instrumentation,source,attempt,fixture,identity):
  m=stage["manifest"];need(stage["source"]==source and stage["consumerAttempt"]==attempt and stage["upload"]["source"]==source and all(stage["upload"][k]==v for k,v in identity.items()) and m["producerSource"]==source and post==verify_held(stage,source,attempt,stage["held"]) and cleanup=={"removedExactFixture":True,"childExitCode":0},"wrong exact Mac stage/cleanup proof")
@@ -289,18 +312,34 @@ def verify_result_rows(stage,pre,post,cleanup,process,reports,instrumentation,so
   need(r["sourceIdentity"]["sourceSha"]==source["sourceSha"] and r["sourceIdentity"]["sourceTree"]==source["sourceTree"] and r["sourceIdentity"]["productEquivalent"] is False and r["sourceIdentity"]["releaseVerified"] is False and len(r["checks"])==count and [x["id"] for x in r["checks"]]==expected_ids and all(x["result"]=="passed" and isinstance(x["details"],dict) for x in r["checks"]),"wrong exact native Mac phase check roster")
  need((process["fresh"]["pid"],process["fresh"]["start"])!=(process["seeded"]["pid"],process["seeded"]["start"]),"Mac phases did not use separate actual app processes")
  return {"macosRecoveryVerified":True,"producerSource":source,"consumerAttempt":attempt,"appSha256":app,"manifestSha256":identity["manifestSha256"],"freshChecks":1,"seededChecks":18,"nativeLaunchCount":2,"nativePicker":"not-tested","physicalDevice":False,"arm64Runtime":False,"productionPackage":False,"historicalAdmission":False}
+CROSS_FIXTURE={"setupOnly":True,"priorRowsCredited":False,"head":"ef8877d7321df8e9a8ba5fe11dd31daae9fa7250","tree":"942bfc1855f0a2bfe7e278d7756d7149da45057d","parent":"cadfe9e5698cb32c80f037811533b793f3404403","branch":"main","file":"base\nchanged\n","clean":True,"noRemote":True,"noStash":True,"primaryOnly":True,"exactActiveRepo":True}
+CROSS_REMAINING=["GE-WT-001"]+["GE-WT-002"]*2+["GE-GIT-003"]*3+["GE-GIT-002"]*4
+def verify_continuation_rows(stage,pre,post,cleanup,proc,r,instrumentation,source,attempt,fixture,identity):
+ m=stage["manifest"];need(stage["source"]==source and stage["consumerAttempt"]==attempt==1 and identity==CROSS_UPLOAD and all(stage["upload"][k]==v for k,v in identity.items()) and stage["upload"]["producerJobId"]==163013042636 and stage["upload"]["producerLogSha256"]==CROSS_PRODUCER_LOG and stage["upload"]["size"]==29092227 and m["producerSource"]==CROSS_PRODUCER,"wrong cross-successor stage/producer identity")
+ expected=verify_held(stage,source,attempt,stage["held"])
+ need(pre==post==expected and cleanup=={"removedExactFixture":True,"childExitCode":0},"wrong exact continuation pre/post stage or cleanup")
+ for n,pin in m["files"].items():need(content_pin(stage["held"][n])==pin and stage["held"][n]["mode"]==("0500" if n=="gitdesktop" else "0400"),"wrong exact continuation held manifest member")
+ app=m["files"]["gitdesktop"]["sha256"]
+ need(proc["source"]==source and proc["producerSource"]==CROSS_PRODUCER and proc["consumerAttempt"]==1 and proc["exe"]==str(fixture/"gitdesktop") and proc["sha256"]==app and type(proc["pid"]) is int and proc["pid"]>0 and type(proc["uid"]) is int and proc["uid"]>0 and isinstance(proc["start"],str) and bool(proc["start"]),"wrong actual continuation Mac process")
+ need(r["schemaVersion"]==1 and r["platform"]=="macos" and r["layer"]=="native" and r["phase"]=="continuation" and r["sourceSha"]==source["sourceSha"] and r["sourceTree"]==source["sourceTree"] and r["githubRunId"]==str(source["run"]) and r["producerSource"]==CROSS_PRODUCER and r["fixtureEquivalent"]==CROSS_FIXTURE and r["outcome"]=="subchecks-passed" and r["runtimeMacDataStoreIdentityApplied"] is True and r["instrumentation"]==instrumentation and r["nativePicker"]=="not-tested","wrong actual continuation fixture/source")
+ need(r["sourceIdentity"]["sourceSha"]==source["sourceSha"] and r["sourceIdentity"]["sourceTree"]==source["sourceTree"] and r["sourceIdentity"]["productEquivalent"] is False and r["sourceIdentity"]["releaseVerified"] is False and [x["id"] for x in r["checks"]]==CROSS_REMAINING and all(x["result"]=="passed" and isinstance(x["details"],dict) for x in r["checks"]),"wrong exact remaining ten Mac checks")
+ return {"macosRecoveryVerified":True,"producerSource":CROSS_PRODUCER,"consumerSource":source,"consumerAttempt":1,"appSha256":app,"manifestSha256":identity["manifestSha256"],"retainedPriorChecks":9,"retainedPriorEvidenceSha256":CROSS_PRIOR_EVIDENCE,"newChecks":10,"combinedChecks":19,"nativeLaunchCount":1,"nativePicker":"not-tested","physicalDevice":False,"arm64Runtime":False,"productionPackage":False,"historicalAdmission":False}
 def verify_result(e):
  check_no_auth(e);source=scope(e,CONSUMER);temp,fixture,_,_,_=paths(e,source)
  need(not fixture.exists() and not fixture.is_symlink(),"Mac consumer fixture not removed")
  out=temp/"ge-native-mac-evidence";private_dir(out)
  def load(name,mode=0o600):return json.loads(read_small(out/name,mode))
- stage=load("current-mac-sealed-stage.json",0o400);pre={phase:load("current-mac-pre-"+phase+".json") for phase in ("fresh","seeded")};post=load("current-mac-post-stage.json");cleanup=load("current-mac-cleanup.json")
- identity=upload_identity(e,source);verify_manifest(stage["manifest"],source,fixture,e)
+ stage=load("current-mac-sealed-stage.json",0o400);post=load("current-mac-post-stage.json");cleanup=load("current-mac-cleanup.json")
+ identity=upload_identity(e,source);verify_manifest(stage["manifest"],producer_source(e,source),fixture,e)
  need(content_pin(file_record(out/"test-config.json",MAX_MEMBER))==stage["manifest"]["files"]["test-config.json"],"wrong copied exact compiled config evidence")
- process={phase:load("actual-process-"+phase+".json") for phase in ("fresh","seeded")}
- reports={phase:load("native-"+phase+"-case-evidence.json") for phase in ("fresh","seeded")}
  instrumentation=load("test-instrumentation.json",0o400)
- result=verify_result_rows(stage,pre,post,cleanup,process,reports,instrumentation,source,consumer_attempt(e,CONSUMER),fixture,identity)
+ if cross_reuse(e):
+  result=verify_continuation_rows(stage,load("current-mac-pre-continuation.json"),post,cleanup,load("actual-process-continuation.json"),load("native-continuation-case-evidence.json"),instrumentation,source,consumer_attempt(e,CONSUMER),fixture,identity)
+ else:
+  pre={phase:load("current-mac-pre-"+phase+".json") for phase in ("fresh","seeded")}
+  process={phase:load("actual-process-"+phase+".json") for phase in ("fresh","seeded")}
+  reports={phase:load("native-"+phase+"-case-evidence.json") for phase in ("fresh","seeded")}
+  result=verify_result_rows(stage,pre,post,cleanup,process,reports,instrumentation,source,consumer_attempt(e,CONSUMER),fixture,identity)
  atomic(out/"current-mac-recovery-verified.json",json_bytes(result));print(json.dumps(result,sort_keys=True));write_output("macos_recovery_verified","true")
 def main():
  os.umask(0o077)
