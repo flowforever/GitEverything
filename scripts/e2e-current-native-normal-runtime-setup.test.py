@@ -10,7 +10,9 @@ def fake_sim(plan):
  return ("\n".join(lines)+"\n").encode()
 class SetupTests(unittest.TestCase):
  def setUp(self):
-  self.expected=M.read_expected(M.ROOT);self.before=dict(self.expected)
+  raw=(M.ROOT/"test/e2e/current-native-normal-runtime-dpkg-roster.txt").read_bytes()
+  self.assertEqual(M.sha(raw),"b4454d8ed901b6a3da413fd32f9ea2cc780cc497d94851a2a1ccfc8cbd12a98c") # old exact roster is only a unit fixture
+  self.expected=M.parse_roster(raw);self.before=dict(self.expected)
   for k,(old,new) in M.TRANSITIONS.items():
    if old is None:self.before.pop(k)
    else:self.before[k]=old
@@ -99,14 +101,40 @@ class SetupTests(unittest.TestCase):
   plan=M.planned(self.expected,self.before);sim=fake_sim(plan)
   lines=["31 upgraded, 238 newly installed, 0 to remove and 226 not upgraded."]+["Unpacking "+k+" ("+v[1]+")"+(" over ("+v[0]+")" if v[0] is not None else "")+" ..." for k,v in plan.items()]
   applied=("\n".join(lines)+"\n").encode()
-  raw=lambda d:"".join(k+"="+v+"\n" for k,v in d.items()).encode()
-  before,expected=raw(self.before),raw(self.expected)
-  self.assertEqual(M.sha(expected),M.ROSTER_SHA)
-  with patch.object(M,"verify_host"),patch.object(M,"read_expected",return_value=self.expected),patch.object(M,"system_program",side_effect=lambda p:p),patch.object(M,"actual_roster",side_effect=[before,before,before,expected]),patch.object(M,"command",side_effect=[b"",sim,applied]) as cmd:
+  before,expected=M.canonical_roster(self.before),M.canonical_roster(self.expected)
+  with patch.object(M,"ROSTER_SHA",M.sha(expected)),patch.object(M,"verify_host"),patch.object(M,"dpkg_complete") as audit,patch.object(M,"system_program",side_effect=lambda p:p),patch.object(M,"actual_roster",side_effect=[before,before,before,expected]),patch.object(M,"command",side_effect=[b"",sim,applied]) as cmd:
    receipt=M.prepare_runtime(M.ROOT)
   args=M.direct_args(self.expected);base=["/usr/bin/sudo","-n","/usr/bin/apt-get"]
   self.assertEqual(cmd.call_args_list,[call(base+["update"],180),call(base+["--simulate","--no-remove","install","-y",*args],180),call(base+["--no-remove","install","-y",*args],600)])
-  self.assertEqual(receipt["finalDpkgSha256"],M.ROSTER_SHA)
+  self.assertEqual(audit.call_count,4)
+  self.assertEqual(receipt["finalDpkgSha256"],M.sha(expected));self.assertEqual(receipt["predictedDpkgSha256"],M.sha(expected))
+ def test_exact_prediction_and_subset(self):
+  before,expected=M.canonical_roster(self.before),M.canonical_roster(self.expected)
+  self.assertEqual(M.ROSTER_SHA,"b133a57fc05f3a9f4e93ac9ec797a50f75072690ac4c6e2554ec3a2d48898156")
+  # Previous actual roster must not masquerade as the new producer.
+  with self.assertRaisesRegex(ValueError,"predicted full dpkg roster differs"):M.qualify_prediction(before)
+  with patch.object(M,"ROSTER_SHA",M.sha(expected)):
+   a,plan,b=M.qualify_prediction(before);self.assertEqual((a,plan,b),(self.expected,M.TRANSITIONS,expected))
+   a,plan,b=M.qualify_prediction(expected);self.assertEqual((a,plan,b),(self.expected,{},expected))
+   p=dict(self.expected);k=next(iter(M.TRANSITIONS));p[k]=M.TRANSITIONS[k][0]
+   a,plan,b=M.qualify_prediction(M.canonical_roster(p));self.assertEqual((a,plan,b),(self.expected,{k:M.TRANSITIONS[k]},expected))
+ def test_prediction_refuses_extra_missing_different_duplicate_arch_order(self):
+  before=M.canonical_roster(self.before);expected=M.canonical_roster(self.expected)
+  idle=next(k for k in self.before if k not in M.TRANSITIONS);upgrade=next(k for k,v in M.TRANSITIONS.items() if v[0] is not None);new=next(k for k,v in M.TRANSITIONS.items() if v[0] is None)
+  wrong=[{**self.before,"extra:amd64":"1"},{k:v for k,v in self.before.items() if k!=idle},{**self.before,idle:"0-wrong"},{k:v for k,v in self.before.items() if k!=upgrade},{**self.before,upgrade:"0-wrong"},{**self.before,new:"0-wrong"},{**self.before,upgrade.split(":")[0]+":i386":"1"},{**self.before,new.split(":")[0]+":amd64":"1"}]
+  with patch.object(M,"ROSTER_SHA",M.sha(expected)):
+   for bad in wrong:
+    with self.assertRaises(ValueError):M.qualify_prediction(M.canonical_roster(bad))
+   for bad in (before+before.splitlines(keepends=True)[0],b"".join(reversed(before.splitlines(keepends=True))),before.replace(b"\n",b"\r\n"),before[:-1]):
+    with self.assertRaises(ValueError):M.qualify_prediction(bad)
+ def test_prediction_or_dpkg_audit_blocks_all_mutation(self):
+  before=M.canonical_roster(self.before)
+  with patch.object(M,"verify_host"),patch.object(M,"dpkg_complete"),patch.object(M,"actual_roster",return_value=before),patch.object(M,"command") as cmd:
+   with self.assertRaisesRegex(ValueError,"predicted full dpkg roster differs"):M.prepare_runtime(M.ROOT)
+   cmd.assert_not_called()
+  with patch.object(M,"verify_host"),patch.object(M,"system_program",side_effect=lambda p:p),patch.object(M,"actual_roster") as roster,patch.object(M,"command",return_value=b"unfinished") as cmd:
+   with self.assertRaisesRegex(ValueError,"unfinished dpkg"):M.prepare_runtime(M.ROOT)
+   cmd.assert_called_once_with(["/usr/bin/dpkg","--audit"],30,True);roster.assert_not_called()
  def test_duplicate_and_malformed_roster(self):
   for raw in (b"pkg:amd64=1\npkg:amd64=2\n",b"bad\n"):
    with self.assertRaises(ValueError):M.parse_roster(raw)
