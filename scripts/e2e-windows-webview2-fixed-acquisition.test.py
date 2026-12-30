@@ -1,4 +1,4 @@
-import email.message,importlib.util,io,pathlib,struct,types,unittest
+import email.message,importlib.util,io,os,pathlib,struct,tempfile,types,unittest
 from unittest.mock import patch,Mock
 P=pathlib.Path
 spec=importlib.util.spec_from_file_location("acquire",P(__file__).with_name("e2e-windows-webview2-fixed-acquisition.py"))
@@ -109,4 +109,56 @@ class Tests(unittest.TestCase):
       self.assertEqual(set(m.verify_expansion(root,roster,lambda p:None)),set(roster))
       with self.assertRaises(ValueError):m.verify_expansion(root,roster,lambda p:m.need(False,"named ADS"))
       with patch.object(m.os,"walk",return_value=[(str(root),[],["foreign.exe"])]),self.assertRaises(ValueError):m.verify_expansion(root,roster,lambda p:None)
+ def test_native_handle_identity_and_read_contract(self):
+    p=pathlib.PureWindowsPath(r"D:\private\fixture.bin");data=b"exact native fixture"
+    class Backend:
+      def __init__(self,mode="ok"):
+        self.mode=mode;self.held={};self.next=0;self.file_opens=0;self.reads=0
+      def open(self,path,directory):
+        self.next+=1;self.file_opens+=not directory;self.held[self.next]=(path,directory,self.file_opens);return self.next
+      def record(self,h):
+        path,dir_,generation=self.held[h]
+        row={"volume":123,"fileId":m.sha(str(path).encode())[:32],"creation":1,"lastWrite":2,"change":3,"attributes":16 if dir_ else 128,"size":0 if dir_ else len(data),"allocation":4096,"links":1,"directory":dir_}
+        if not dir_:
+          if self.mode=="different-id" and generation>1:row["fileId"]="f"*32
+          if self.mode=="different-volume" and generation>1:row["volume"]=456
+          if self.mode=="different-change" and generation>1:row["change"]=4
+          if self.mode=="changed-after-read" and self.reads:row["lastWrite"]=5
+          if self.mode=="reparse":row["attributes"]|=0x400
+          if self.mode=="linked":row["links"]=2
+          if self.mode=="wrong-type":row["directory"]=True
+        return row
+      def path(self,h):
+        path,directory,_=self.held[h]
+        return str(path)+(".different" if not directory and self.mode=="wrong-path" else "")
+      def chunk(self,h,n):
+        self.reads+=1
+        if self.reads>1:return b""
+        return data[:-1] if self.mode=="short-read" else data
+      def release(self,h):del self.held[h]
+    for mode in ("ok","different-id","different-volume","different-change","changed-after-read","reparse","linked","wrong-type","wrong-path","short-read"):
+      backend=Backend(mode)
+      with self.subTest(mode=mode),patch.object(m,"checked_entry",return_value=types.SimpleNamespace(st_mode=0o100644,st_nlink=1)),patch.object(m,"NativeFiles",return_value=backend):
+        if mode=="ok":self.assertEqual(m.hash_file(p),{"size":len(data),"sha256":m.sha(data)})
+        else:
+          with self.assertRaises(ValueError):m.hash_file(p)
+        self.assertEqual(backend.held,{})
+ @unittest.skipUnless(os.name=="nt","actual Windows native-held-file preflight only")
+ def test_actual_native_held_file_before_network(self):
+    root=P(os.environ["RUNNER_TEMP"]);m.pathcheck(root)
+    with tempfile.TemporaryDirectory(prefix="ge-fixed-native-preflight-",dir=root) as td:
+      p=P(td)/"identity.bin";q=P(td)/"renamed.bin";data=b"GitEverything fixed runtime native custody preflight"
+      p.write_bytes(data)
+      with m.native_hold(p) as (_api,_h,first,check):
+        self.assertEqual(m.hash_file(p),{"size":len(data),"sha256":m.sha(data)})
+        # These own tiny-file attempts must fail before a single byte is altered.
+        with self.assertRaises(OSError):
+          with p.open("r+b"):pass
+        with self.assertRaises(OSError):p.rename(q)
+        self.assertTrue(p.is_file());self.assertFalse(q.exists());check()
+      p.rename(q)
+      with m.native_hold(q) as (_api,_h,second,check):
+        self.assertEqual(m.native_key(first),m.native_key(second))
+        self.assertEqual(m.hash_file(q),{"size":len(data),"sha256":m.sha(data)});check()
+      self.assertFalse(p.exists())
 if __name__=="__main__":unittest.main()

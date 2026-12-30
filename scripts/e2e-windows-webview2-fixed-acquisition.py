@@ -1,5 +1,5 @@
 """Acquisition-only exact Microsoft Fixed Version CAB. No runtime/App launch or installation."""
-import ctypes, datetime, hashlib, json, os, pathlib, re, shutil, ssl, stat, struct, subprocess, tempfile, time, urllib.request, uuid
+import contextlib, ctypes, datetime, hashlib, json, os, pathlib, re, shutil, ssl, stat, struct, subprocess, tempfile, time, urllib.request, uuid
 P=pathlib.Path
 VERSION="159.0.4402.78"
 ARCH="x64"
@@ -67,15 +67,96 @@ def checked_entry(p):
     pathcheck(p);s=no_reparse(p)
     need(stat.S_ISDIR(s.st_mode) or (stat.S_ISREG(s.st_mode) and s.st_nlink==1),"directory or regular singly-linked file")
     return s
-def identity(s):return (s.st_dev,s.st_ino,s.st_size,s.st_nlink,s.st_mtime_ns,s.st_ctime_ns)
+# Win32 handle identities are deliberately not mixed with Python path stat.
+# Windows CPython has distinct path/fd timestamp implementations (gh-157671).
+# Keep an actual no-write/no-delete file handle, independently reopen the
+# canonical path with the same API, and compare native full records.
+class NativeFiles:
+    def __init__(self):
+        from ctypes import wintypes as w
+        self.w=w;self.k=ctypes.WinDLL(r"C:\Windows\System32\kernel32.dll",use_last_error=True)
+        class FileId(ctypes.Structure):
+            _fields_=[("volume",ctypes.c_ulonglong),("id",ctypes.c_ubyte*16)]
+        class Basic(ctypes.Structure):
+            _fields_=[("creation",ctypes.c_longlong),("access",ctypes.c_longlong),("write",ctypes.c_longlong),("change",ctypes.c_longlong),("attrs",w.DWORD)]
+        class Standard(ctypes.Structure):
+            _fields_=[("allocation",ctypes.c_longlong),("end",ctypes.c_longlong),("links",w.DWORD),("delete",ctypes.c_ubyte),("directory",ctypes.c_ubyte)]
+        class Tag(ctypes.Structure):
+            _fields_=[("attrs",w.DWORD),("tag",w.DWORD)]
+        self.FileId=FileId;self.Basic=Basic;self.Standard=Standard;self.Tag=Tag
+        self.create=self.k.CreateFileW;self.create.argtypes=[w.LPCWSTR,w.DWORD,w.DWORD,ctypes.c_void_p,w.DWORD,w.DWORD,w.HANDLE];self.create.restype=w.HANDLE
+        self.info=self.k.GetFileInformationByHandleEx;self.info.argtypes=[w.HANDLE,ctypes.c_int,ctypes.c_void_p,w.DWORD];self.info.restype=w.BOOL
+        self.ft=self.k.GetFileType;self.ft.argtypes=[w.HANDLE];self.ft.restype=w.DWORD
+        self.final=self.k.GetFinalPathNameByHandleW;self.final.argtypes=[w.HANDLE,w.LPWSTR,w.DWORD,w.DWORD];self.final.restype=w.DWORD
+        self.read=self.k.ReadFile;self.read.argtypes=[w.HANDLE,ctypes.c_void_p,w.DWORD,ctypes.POINTER(w.DWORD),ctypes.c_void_p];self.read.restype=w.BOOL
+        self.close=self.k.CloseHandle;self.close.argtypes=[w.HANDLE];self.close.restype=w.BOOL
+    def open(self,p,directory):
+        # Parent directory handles allow ordinary read/write data operations,
+        # but not deleting/renaming directory itself. File handles read-share
+        # only: existing writers or delete access make this open fail closed.
+        access=0x80 if directory else 0x80000000
+        share=3 if directory else 1
+        flags=0x00200000|(0x02000000 if directory else 0x80)
+        h=self.create(str(p),access,share,None,3,flags,None)
+        need(h not in (None,ctypes.c_void_p(-1).value),"native no-write/no-delete open")
+        return h
+    def record(self,h):
+        need(self.ft(h)==1,"native disk file type")
+        fid=self.FileId();basic=self.Basic();standard=self.Standard();tag=self.Tag()
+        for cls,obj in ((18,fid),(0,basic),(1,standard),(9,tag)):
+            need(self.info(h,cls,ctypes.byref(obj),ctypes.sizeof(obj)),"native file metadata")
+        need(fid.volume!=0 and any(fid.id) and not standard.delete and not tag.tag and not tag.attrs&0x400 and basic.attrs==tag.attrs,"native stable non-reparse identity")
+        return {"volume":int(fid.volume),"fileId":bytes(fid.id).hex(),"creation":int(basic.creation),"lastWrite":int(basic.write),"change":int(basic.change),"attributes":int(tag.attrs),"size":int(standard.end),"allocation":int(standard.allocation),"links":int(standard.links),"directory":bool(standard.directory)}
+    def path(self,h):
+        buf=ctypes.create_unicode_buffer(32768)
+        n=self.final(h,buf,len(buf),0)
+        need(0<n<len(buf) and buf.value.startswith("\\\\?\\") and re.fullmatch(r"[A-Za-z]:\\.*",buf.value[4:]) is not None,"native canonical local DOS path")
+        return buf.value[4:]
+    def chunk(self,h,n):
+        b=ctypes.create_string_buffer(n);count=self.w.DWORD()
+        need(self.read(h,b,n,ctypes.byref(count),None) and count.value<=n,"native file read")
+        return b.raw[:count.value]
+    def release(self,h):need(self.close(h),"close native held file")
+def native_validate(api,h,p,directory):
+    r=api.record(h)
+    need(type(r) is dict and bool(r.get("directory"))==directory and ((int(r["attributes"])&0x10)!=0)==directory and not r["attributes"]&0x400,"native path type")
+    need(r["volume"]>0 and re.fullmatch("[a-f0-9]{32}",r["fileId"]) is not None and int(r["fileId"],16)!=0,"native volume/file ID")
+    need(api.path(h).casefold()==str(p).casefold(),"native canonical path identity")
+    if not directory:need(r["links"]==1 and 0<=r["size"]<=MAX_EXPANDED,"native regular singly-linked file")
+    return r
+def native_key(row):return (row["volume"],row["fileId"])
+@contextlib.contextmanager
+def native_hold(p,api=None):
+    entry=checked_entry(p);need(stat.S_ISREG(entry.st_mode) and entry.st_nlink==1,"regular singly-linked acquisition file")
+    api=api or NativeFiles()
+    parents=[];h=None
+    try:
+        for parent in reversed(p.parents):
+            dh=api.open(parent,True)
+            try:row=native_validate(api,dh,parent,True)
+            except Exception:api.release(dh);raise
+            parents.append((parent,dh,row))
+        h=api.open(p,False);initial=native_validate(api,h,p,False)
+        def check():
+            for parent,dh,row in parents:
+                need(native_key(native_validate(api,dh,parent,True))==native_key(row),"native ancestor changed")
+            need(native_validate(api,h,p,False)==initial,"held native metadata changed")
+            probe=api.open(p,False)
+            try:need(native_validate(api,probe,p,False)==initial,"reopened native path differs")
+            finally:api.release(probe)
+        check()
+        yield api,h,initial,check
+        check()
+    finally:
+        if h is not None:api.release(h)
+        for _,dh,_ in reversed(parents):api.release(dh)
 def hash_file(p):
-    pathcheck(p);s=no_reparse(p);need(stat.S_ISREG(s.st_mode) and s.st_nlink==1,"regular singly-linked file")
-    h=hashlib.sha256()
-    with p.open("rb") as f:
-        need(identity(os.fstat(f.fileno()))==identity(s),"held initial identity")
-        for b in iter(lambda:f.read(1024*1024),b""):h.update(b)
-        need(identity(os.fstat(f.fileno()))==identity(s)==identity(p.lstat()),"file changed")
-    return {"size":s.st_size,"sha256":h.hexdigest()}
+    with native_hold(p) as (api,h,row,check):
+        digest=hashlib.sha256();total=0
+        for b in iter(lambda:api.chunk(h,1024*1024),b""):
+            total+=len(b);need(total<=row["size"],"native held read overflow");digest.update(b)
+        need(total==row["size"],"native held read length");check()
+        return {"size":total,"sha256":digest.hexdigest()}
 def safe_member(raw):
     need(type(raw) is bytes and len(raw)<=1024,"member name length")
     name=raw.decode("ascii","strict").replace("\\","/")
@@ -281,23 +362,28 @@ def acquire():
     stage="download";published=False
     try:
         acquired=download(cab);cab_pin={"size":acquired["size"],"sha256":acquired["sha256"]}
-        need(hash_file(cab)==cab_pin,"transport custody")
-        stage="authenticode";no_streams(cab);trust=signature(cab,system)
-        stage="cab-roster"
-        with cab.open("rb") as f:roster,base=cab_roster(f,acquired["size"])
-        need(hash_file(cab)==cab_pin,"CAB changed before expand")
-        stage="safe-extraction";expand=system/"expand.exe";pathcheck(expand)
-        r=subprocess.run([str(expand),str(cab),"-F:*",str(expanded)],cwd=scratch,env=system_env(system,scratch,"GE_FIXED_CAB_EXTRACT","1"),stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=180,check=False)
-        need(r.returncode==0 and len(r.stdout)+len(r.stderr)<=8*1024**2,"safe CAB extraction")
-        manifest=verify_expansion(expanded,roster)
-        stage="exact-runtime-metadata";exe=expanded/(base+"/msedgewebview2.exe" if base else "msedgewebview2.exe")
-        pe_version(exe,system)
-        need(verify_expansion(expanded,roster)==manifest,"expanded tree changed")
-        need(hash_file(cab)==cab_pin,"CAB changed after expand")
+        with native_hold(cab) as (_api,_h,cab_native,cab_check):
+            need(hash_file(cab)==cab_pin,"transport custody")
+            stage="authenticode";no_streams(cab);trust=signature(cab,system)
+            stage="cab-roster"
+            with cab.open("rb") as f:roster,base=cab_roster(f,acquired["size"])
+            need(hash_file(cab)==cab_pin,"CAB changed before expand")
+            stage="safe-extraction";expand=system/"expand.exe";pathcheck(expand)
+            r=subprocess.run([str(expand),str(cab),"-F:*",str(expanded)],cwd=scratch,env=system_env(system,scratch,"GE_FIXED_CAB_EXTRACT","1"),stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=180,check=False)
+            need(r.returncode==0 and len(r.stdout)+len(r.stderr)<=8*1024**2,"safe CAB extraction")
+            manifest=verify_expansion(expanded,roster)
+            stage="exact-runtime-metadata";exe=expanded/(base+"/msedgewebview2.exe" if base else "msedgewebview2.exe")
+            pe_version(exe,system)
+            need(verify_expansion(expanded,roster)==manifest,"expanded tree changed")
+            need(hash_file(cab)==cab_pin,"CAB changed after expand")
+            cab_check()
         stage="seal-cleanup";no_streams(cab)
-        cab.rename(seal/NAME);need(hash_file(seal/NAME)==cab_pin,"sealed CAB bytes differ")
+        cab.rename(seal/NAME)
+        with native_hold(seal/NAME) as (_api2,_h2,sealed_native,sealed_check):
+            need(native_key(sealed_native)==native_key(cab_native) and hash_file(seal/NAME)==cab_pin,"sealed CAB native identity or bytes differ")
+            sealed_check()
         shutil.rmtree(scratch);need(not scratch.exists(),"private expansion cleanup")
-        receipt={"schemaVersion":1,"scope":"fixed-webview2-acquisition-only","sourceSha":e["GITHUB_SHA"],"runId":e["GITHUB_RUN_ID"],"attempt":1,"version":VERSION,"architecture":ARCH,"acquisition":acquired,"authenticode":trust,"runtimeBase":base,"fileCount":len(manifest),"expandedBytes":sum(x["size"] for x in manifest.values()),"memberManifestSha256":sha(canonical_json(manifest)),"expansionRemoved":True,"runtimeQualified":False,"runtimeDeployed":False,"appLaunched":False,"appBuild":False,"installerExecuted":False,"systemRuntimeChanged":False,"baselineAdmission":False}
+        receipt={"schemaVersion":1,"scope":"fixed-webview2-acquisition-only","sourceSha":e["GITHUB_SHA"],"runId":e["GITHUB_RUN_ID"],"attempt":1,"version":VERSION,"architecture":ARCH,"acquisition":acquired,"authenticode":trust,"nativeCabCustody":{"initialFileId":cab_native["fileId"],"initialVolume":cab_native["volume"],"sealedFileId":sealed_native["fileId"],"sealedVolume":sealed_native["volume"],"readShareOnly":True,"noDeleteShare":True,"heldDuringSignatureAndExpansion":True,"sameNativeIdentityAfterRename":True},"runtimeBase":base,"fileCount":len(manifest),"expandedBytes":sum(x["size"] for x in manifest.values()),"memberManifestSha256":sha(canonical_json(manifest)),"expansionRemoved":True,"runtimeQualified":False,"runtimeDeployed":False,"appLaunched":False,"appBuild":False,"installerExecuted":False,"systemRuntimeChanged":False,"baselineAdmission":False}
         with (seal/"members.json").open("xb") as f:f.write(canonical_json(manifest))
         with (seal/"receipt.json").open("xb") as f:f.write(canonical_json(receipt))
         for p in seal.iterdir():

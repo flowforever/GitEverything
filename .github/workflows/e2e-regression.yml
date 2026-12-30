@@ -1,4 +1,4 @@
-# normalized-scope-sha256: bb3911589ca259d3fa40e72c5a4d68fe2e87cbec928e1ff95bc0ca37908e286f
+# normalized-scope-sha256: c95e30aaa82c3a9f4d7186de5fd8c788ad40c053d4c7e5dcd1d221b8748b8664
 # Acquisition only. Never merge or use as a production E2E/result.
 name: NON-ADMISSION official Windows fixed WebView2 runtime acquisition
 "on":
@@ -44,7 +44,7 @@ jobs:
           fetch-depth: 2
       - name: Exact immutable acquisition-only source scope
         run: python -B scripts/e2e-windows-webview2-fixed-acquisition-scope.py
-      - name: Local acquisition guard tests (no network or execution)
+      - name: Local acquisition guard and native held-file qualification (no network or runtime execution)
         run: python -B scripts/e2e-windows-webview2-fixed-acquisition.test.py
       - name: Acquire only the official signed FixedVersion CAB and seal verified member evidence
         run: python -B scripts/e2e-windows-webview2-fixed-acquisition.py

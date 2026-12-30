@@ -13,4 +13,5 @@ class Tests(unittest.TestCase):
  def test_no_product_paths(self):
   self.assertTrue(all(p.startswith("scripts/e2e-windows-webview2-fixed-acquisition") or p==m.WORKFLOW for p in m.PINS))
   self.assertEqual(m.RETAINED,{})
+  self.assertEqual((m.BASE,m.TREE),("993793428bf4eb42db9dbfd46f4ecba07d24214d","ea6ba77042c0134525bd9f7bfb4fd294f9dbc41f"))
 if __name__=="__main__":unittest.main()

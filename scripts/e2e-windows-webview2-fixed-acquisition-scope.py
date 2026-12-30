@@ -3,9 +3,9 @@ import hashlib,json,os,pathlib,re,stat,subprocess
 P=pathlib.Path;ROOT=P(__file__).resolve().parent.parent
 REPO="flowforever/GitEverything";BRANCH="test/e2e-windows-webview2-fixed-runtime-acquisition";REF="refs/heads/"+BRANCH
 WORKFLOW=".github/workflows/e2e-regression.yml"
-BASE="e8bbc5c983421d96f52da8076fc903ea77e4402c";TREE="d1a80624dd5c4a49caa88575d9b6ad9935122921"
+BASE="993793428bf4eb42db9dbfd46f4ecba07d24214d";TREE="ea6ba77042c0134525bd9f7bfb4fd294f9dbc41f"
 SELF="scripts/e2e-windows-webview2-fixed-acquisition-scope.py"
-PINS={'scripts/e2e-windows-webview2-fixed-acquisition.py': '1adb026b2c74883c60b425f1078815fda6ec2822bed012a055f91e35be845db8', 'scripts/e2e-windows-webview2-fixed-acquisition.test.py': 'c1adc9745fbb32dae9b3a7373732a658cf2829ed1f34c2871e5f4d18f9dc9502', 'scripts/e2e-windows-webview2-fixed-acquisition-scope.test.py': '521560aeefd4b92902770e0dbf55d17f290d0a394677f7390ab8971783230515', '.github/workflows/e2e-regression.yml': '9d3dfb89ca3c88c1d0fa5a834081f9f59ff1bf89c8a77b38761928796335e4a1'}
+PINS={'scripts/e2e-windows-webview2-fixed-acquisition.py': 'ecf2ba7192a051f1f7294b6f6af2a0d9938043dbe4a33fbe64d15b27b7e9689b', 'scripts/e2e-windows-webview2-fixed-acquisition.test.py': '1821c95e9a6fe520707db18a7a9df52c753d2257b08ef35a6f336e3a187e9280', 'scripts/e2e-windows-webview2-fixed-acquisition-scope.test.py': 'a848f007af1431eca839c5cb1f64dec6c40250fc9478e5b25c60595a72c18a1d', '.github/workflows/e2e-regression.yml': 'c62cae91a1c0f392e66b200609a10c1ff5c155700ec22e4895cfd84a9833a152'}
 RETAINED={}
 def need(v):
  if not v:raise ValueError("wrong exact fixed WebView2 acquisition source or dispatch")
