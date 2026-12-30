@@ -1,7 +1,7 @@
 # Standalone native Shell Link qualifier only, no product/ordinary Rust build.
-import hashlib, importlib.util, json, os, pathlib, shutil, subprocess
+import contextlib, ctypes, hashlib, importlib.util, json, os, pathlib, re, subprocess
 P=pathlib.Path
-BASE="b7221abe1ff64eafc452f18c4acce1e8a843d638"
+BASE="fdf3eeada72c85e35c14f7cc1a05c3f53327af24"
 BRANCH="refs/heads/test/pr382-windows-native-shell-link-qualifier-v1"
 PS_SHA="c604343dbc68f6c3816cb9595ef86cb39fdfbf5ee60342ca5349c9324767497e"
 def need(ok,msg):
@@ -16,6 +16,123 @@ def load_loader():
     spec=importlib.util.spec_from_file_location("loader",p)
     m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
     return m
+def cargo_executable(stdout, target, crate):
+    rows=[]
+    for line in stdout.splitlines():
+        try:row=json.loads(line)
+        except (ValueError,UnicodeDecodeError):raise ValueError("invalid Cargo JSON")
+        if row.get("reason")!="compiler-artifact" or row.get("executable") is None:continue
+        rows.append(row)
+    need(len(rows)==1,"wrong Cargo executable roster")
+    row=rows[0];t=row.get("target",{})
+    expected=target/"x86_64-pc-windows-msvc/debug/ge-shell-link-fixture-qualifier.exe"
+    need(t.get("name")=="ge-shell-link-fixture-qualifier" and t.get("kind")==["bin"] and P(t["src_path"])==crate/"src/main.rs","foreign Cargo executable target")
+    need(P(row["executable"])==expected and sum(P(x)==expected for x in row["filenames"])==1,"foreign Cargo executable path")
+    return expected
+# All three names (held, original and Cargo sibling) use the same Win32
+# metadata API. Python's path/fd stat timestamps are not interchangeable.
+class NativeFileApi:
+    def __init__(self):
+        from ctypes import wintypes as w
+        self.w=w;self.k=ctypes.WinDLL(r"C:\Windows\System32\kernel32.dll",use_last_error=True)
+        class FileId(ctypes.Structure):
+            _fields_=[("volume",ctypes.c_ulonglong),("id",ctypes.c_ubyte*16)]
+        class Basic(ctypes.Structure):
+            _fields_=[("creation",ctypes.c_longlong),("access",ctypes.c_longlong),("write",ctypes.c_longlong),("change",ctypes.c_longlong),("attrs",w.DWORD)]
+        class Standard(ctypes.Structure):
+            _fields_=[("allocation",ctypes.c_longlong),("end",ctypes.c_longlong),("links",w.DWORD),("delete",ctypes.c_ubyte),("directory",ctypes.c_ubyte)]
+        class Tag(ctypes.Structure):
+            _fields_=[("attrs",w.DWORD),("tag",w.DWORD)]
+        self.FileId=FileId;self.Basic=Basic;self.Standard=Standard;self.Tag=Tag
+        self.create=self.k.CreateFileW;self.create.argtypes=[w.LPCWSTR,w.DWORD,w.DWORD,ctypes.c_void_p,w.DWORD,w.DWORD,w.HANDLE];self.create.restype=w.HANDLE
+        self.info=self.k.GetFileInformationByHandleEx;self.info.argtypes=[w.HANDLE,ctypes.c_int,ctypes.c_void_p,w.DWORD];self.info.restype=w.BOOL
+        self.ft=self.k.GetFileType;self.ft.argtypes=[w.HANDLE];self.ft.restype=w.DWORD
+        self.final=self.k.GetFinalPathNameByHandleW;self.final.argtypes=[w.HANDLE,w.LPWSTR,w.DWORD,w.DWORD];self.final.restype=w.DWORD
+        self.read=self.k.ReadFile;self.read.argtypes=[w.HANDLE,ctypes.c_void_p,w.DWORD,ctypes.POINTER(w.DWORD),ctypes.c_void_p];self.read.restype=w.BOOL
+        self.seek=self.k.SetFilePointerEx;self.seek.argtypes=[w.HANDLE,ctypes.c_longlong,ctypes.POINTER(ctypes.c_longlong),w.DWORD];self.seek.restype=w.BOOL
+        self.close=self.k.CloseHandle;self.close.argtypes=[w.HANDLE];self.close.restype=w.BOOL
+    def open(self,p):
+        # Read-share only means no writer/deleter can modify or replace the
+        # private image while any qualifier handle is live; no reparse open.
+        h=self.create(str(p),0x80000000,1,None,3,0x00200000|0x80,None)
+        need(h not in (None,ctypes.c_void_p(-1).value),"native no-write/no-delete open")
+        return h
+    def record(self,h):
+        need(self.ft(h)==1,"native disk file type")
+        fid=self.FileId();basic=self.Basic();standard=self.Standard();tag=self.Tag()
+        for cls,obj in ((18,fid),(0,basic),(1,standard),(9,tag)):
+            need(self.info(h,cls,ctypes.byref(obj),ctypes.sizeof(obj)),"native file metadata")
+        need(fid.volume!=0 and any(fid.id) and not standard.delete and not tag.tag and not tag.attrs&0x400 and basic.attrs==tag.attrs,"native stable non-reparse identity")
+        return {"volume":int(fid.volume),"fileId":bytes(fid.id).hex(),"creation":int(basic.creation),"lastWrite":int(basic.write),"change":int(basic.change),"attributes":int(tag.attrs),"size":int(standard.end),"allocation":int(standard.allocation),"links":int(standard.links),"directory":bool(standard.directory)}
+    def path(self,h):
+        buf=ctypes.create_unicode_buffer(32768)
+        n=self.final(h,buf,len(buf),0)
+        value=buf.value
+        need(0<n<len(buf) and value.startswith("\\\\?\\") and re.fullmatch(r"[A-Za-z]:\\.*",value[4:]) is not None,"native canonical local DOS path")
+        return value[4:]
+    def chunk(self,h,n):
+        b=ctypes.create_string_buffer(n);count=self.w.DWORD()
+        need(self.read(h,b,n,ctypes.byref(count),None) and count.value<=n,"native file read")
+        return b.raw[:count.value]
+    def rewind(self,h):
+        result=ctypes.c_longlong()
+        need(self.seek(h,0,ctypes.byref(result),0) and result.value==0,"native held rewind")
+    def release(self,h):need(self.close(h),"close native held file")
+def native_identity(api,h,path,links):
+    row=api.record(h)
+    need(type(row) is dict and row.get("directory") is False and type(row.get("attributes")) is int and not row["attributes"]&0x410,"wrong generated fixture file identity")
+    need(type(row.get("volume")) is int and row["volume"]>0 and re.fullmatch("[a-f0-9]{32}",row.get("fileId","")) is not None and int(row["fileId"],16)!=0,"native volume/file ID")
+    need(type(row.get("links")) is int and row["links"] in links and type(row.get("size")) is int and 0<row["size"]<=64*1024*1024,"wrong generated fixture file identity")
+    need(api.path(h).casefold()==str(path).casefold(),"native canonical path identity")
+    return row
+@contextlib.contextmanager
+def native_hold(m,api,path,root,links):
+    m.checked_path(path,root)
+    h=api.open(path)
+    try:yield h,native_identity(api,h,path,links)
+    finally:api.release(h)
+def compare_named(m,api,held,path,root,initial,links):
+    need(native_identity(api,held,path,links)==initial,"held native metadata changed")
+    with native_hold(m,api,path,root,links) as (_,named):
+        need(named==initial,"generated fixture path changed")
+def hash_native(api,h,size,dst=None):
+    digest=hashlib.sha256();length=0;api.rewind(h)
+    while chunk:=api.chunk(h,1024*1024):
+        length+=len(chunk);need(length<=size,"native held read overflow")
+        digest.update(chunk)
+        if dst is not None:dst.write(chunk)
+    need(length==size,"native held read length")
+    return digest.hexdigest()
+def stage_generated(m, src, target, probe, record, api=None):
+    api=api or NativeFileApi()
+    record["stage"]="exact Cargo output path and held native identity"
+    links=(1,2)
+    with native_hold(m,api,src,target,links) as (held,initial):
+        compare_named(m,api,held,src,target,initial,links)
+        record["sourceLinks"]=initial["links"];record["sourceSize"]=initial["size"]
+        if initial["links"]==2:
+            deps=m.checked_path(src.parent/"deps",target,directory=True)
+            matching=[]
+            for path in deps.iterdir():
+                if not re.fullmatch(r"ge_shell_link_fixture_qualifier-[0-9a-f]{16}\.exe",path.name):continue
+                with native_hold(m,api,path,deps,links) as (_,other):
+                    if other==initial:matching.append(path)
+            need(len(matching)==1,"unattributed Cargo hardlink")
+        record["stage"]="exclusive private stage copy"
+        stage=probe/"launch";stage.mkdir(exist_ok=False);dst=stage/"fixture.exe"
+        with dst.open("xb") as f:expected=hash_native(api,held,initial["size"],f)
+        compare_named(m,api,held,src,target,initial,links)
+        need(hash_native(api,held,initial["size"])==expected,"generated held image changed")
+        record["stage"]="verify private singly-linked image"
+        with native_hold(m,api,dst,stage,(1,)) as (staged,staged_id):
+            need(staged_id["size"]==initial["size"] and hash_native(api,staged,staged_id["size"])==expected,"private staged image differs")
+            compare_named(m,api,staged,dst,stage,staged_id,(1,))
+            need(set(x.name for x in stage.iterdir())=={"fixture.exe"},"unexpected stage member")
+            record["stagedSingleLink"]=True;record["fixtureExeSha256"]=expected
+            record["stage"]="parse private staged PE"
+            m.pe_header_imports(dst)
+            compare_named(m,api,held,src,target,initial,links)
+            return dst,expected,staged_id
 def main():
     scope();m=load_loader();workspace,source=m.source_host()
     root=m.checked_path(os.environ["RUNNER_TEMP"],directory=True)/("ge-ordinary-nextest-"+os.environ["GITHUB_RUN_ID"]+"-"+os.environ["GITHUB_RUN_ATTEMPT"])
@@ -49,22 +166,32 @@ def main():
         home=probe/"cargo-home";home.mkdir();target=probe/"cargo-target";target.mkdir()
         compile_env=dict(env,CARGO_HOME=str(home),CARGO_TARGET_DIR=str(target),CARGO_REGISTRIES_CRATES_IO_PROTOCOL="sparse",RUSTC=str(rustc))
         record["stage"]="locked fixture-only Cargo compile"
-        result=subprocess.run([str(cargo),"build","--locked","--target","x86_64-pc-windows-msvc","--manifest-path",str(crate/"Cargo.toml")],env=compile_env,cwd=crate,stdin=subprocess.DEVNULL,capture_output=True,timeout=420,check=False)
+        result=subprocess.run([str(cargo),"build","--locked","--message-format=json-render-diagnostics","--target","x86_64-pc-windows-msvc","--manifest-path",str(crate/"Cargo.toml")],env=compile_env,cwd=crate,stdin=subprocess.DEVNULL,capture_output=True,timeout=420,check=False)
         record["compileExit"]=result.returncode;record["compileOutputSha256"]=hashlib.sha256(result.stdout+result.stderr).hexdigest()
         need(result.returncode==0,"tiny locked helper compile failed")
-        need(m.file_sha(cargo)==cargo_sha,"Cargo image changed");m.check_fixture_tool(tools,"rustc")
+        record["stage"]="postcompile exact Cargo image";need(m.file_sha(cargo)==cargo_sha,"Cargo image changed")
+        record["stage"]="postcompile exact rustc image";m.check_fixture_tool(tools,"rustc")
+        record["stage"]="postcompile exact source and lock"
         for relative,sha in observed.items():need(m.file_sha(crate/relative)==sha,"fixture source or lock changed")
-        executable=m.checked_path(target/"x86_64-pc-windows-msvc/debug/ge-shell-link-fixture-qualifier.exe",target,regular=True)
-        image_sha=m.file_sha(executable);record["fixtureExeSha256"]=image_sha
+        record["stage"]="actual Cargo JSON executable roster";src=cargo_executable(result.stdout,target,crate)
+        api=NativeFileApi();executable,image_sha,staged_id=stage_generated(m,src,target,probe,record,api)
         data=probe/"journeys";data.mkdir()
-        record["stage"]="actual native Shell Link create and fresh readback"
-        result=subprocess.run([str(executable),str(data)],env=env,cwd=probe,stdin=subprocess.DEVNULL,capture_output=True,timeout=60,check=False)
-        record["nativeExit"]=result.returncode;record["nativeOutputSha256"]=hashlib.sha256(result.stdout+result.stderr).hexdigest()
-        need(result.returncode==0 and result.stdout.strip()==b"ge-native-shell-link-fixture-verified","native fixture failed")
-        need(m.file_sha(executable)==image_sha,"fixture binary changed")
+        record["stage"]="prelaunch exact private image"
+        with native_hold(m,api,executable,probe,(1,)) as (staged,actual_id):
+            need(actual_id==staged_id and hash_native(api,staged,actual_id["size"])==image_sha,"fixture binary changed")
+            compare_named(m,api,staged,executable,probe,staged_id,(1,))
+            record["stage"]="actual native Shell Link create and fresh readback"
+            result=subprocess.run([str(executable),str(data)],env=env,cwd=probe,stdin=subprocess.DEVNULL,capture_output=True,timeout=60,check=False)
+            record["nativeExit"]=result.returncode;record["nativeOutputSha256"]=hashlib.sha256(result.stdout+result.stderr).hexdigest()
+            need(result.returncode==0 and result.stdout.strip()==b"ge-native-shell-link-fixture-verified","native fixture failed")
+            record["stage"]="postlaunch exact private image"
+            compare_named(m,api,staged,executable,probe,staged_id,(1,))
+            need(hash_native(api,staged,actual_id["size"])==image_sha,"fixture binary changed")
         record["actualNativeShellLink"]=True
     except Exception as error:
         record["failureType"]=type(error).__name__
+        reasons={"Cargo image changed","fixture source or lock changed","wrong Cargo executable roster","foreign Cargo executable target","foreign Cargo executable path","invalid Cargo JSON","wrong generated fixture file identity","generated fixture path changed","unattributed Cargo hardlink","generated fixture changed during copy","generated held image changed","private staged image differs","unexpected stage member","foreign lexical path","unsafe lexical local path","local drive path only","fixed local volume required","foreign ancestor/reparse","foreign leaf/reparse","regular singly-linked file","directory required","aliased canonical path","fixture binary changed","native fixture failed","native no-write/no-delete open","native disk file type","native file metadata","native stable non-reparse identity","native canonical local DOS path","native canonical path identity","native file read","native held rewind","close native held file","native volume/file ID","held native metadata changed","native held read overflow","native held read length"}
+        record["failureReason"]=str(error) if str(error) in reasons else "unclassified"
     finally:
         record["cleanup"]=m.cleanup_ordinary_profile(probe)
     need(m.source_host()[1]==source,"source changed")
