@@ -4,7 +4,7 @@ Private recovery draft; exact caller source gate and workflow authorization stil
 import contextlib,ctypes,hashlib,importlib.util,json,os,pathlib,re,selectors,shutil,stat,subprocess,sys,time,tomllib,zipfile
 ROOT=pathlib.Path(__file__).resolve().parent.parent
 REPO="flowforever/GitEverything";REPO_ID=1460836179;OWNER_ID=1191872;BRANCH="fix/mr-close-reopen-selection-retention"
-BASE="e8bbc5c983421d96f52da8076fc903ea77e4402c";OLD_HEAD="47b85579cc170c0932b02409cdd92df1eb5ddd08"
+BASE="e8bbc5c983421d96f52da8076fc903ea77e4402c";OLD_HEAD="b657fd7ea4cce7d536779adc21c33c116e93f33e"
 API="scripts/e2e-historical-proof-primitives.py";API_SHA="8604ddd1a5fcfd12f9989e3a372dccb7d1e8be80a39b0359c3bf258793fcd12a"
 OLD="scripts/e2e-pr380-successor-retention.py";OLD_SHA="440cfd709c0d584a3dbbb59ddb312f7eed57f832ac1d467258832b41a376946e"
 OVERLAY="scripts/e2e-prepare-embedded.py";OVERLAY_SHA="b5994e0d9621597c2db24bdffd640607a8a63b6f4b58fcbc69ed8389976bc651"

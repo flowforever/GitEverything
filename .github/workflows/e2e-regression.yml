@@ -152,7 +152,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          echo '6a5d3316e9af32461e13c73cfde6f9b57236774d7891fc2ab2be62527bb0d23e  scripts/e2e-pr380-v7-test-only-retention.py' | sha256sum -c
+          echo '9280ace1d39f0185fa11bf93667fb59941db16602904e587fe143b04d87ba25a  scripts/e2e-pr380-v7-test-only-retention.py' | sha256sum -c
           python3 -B scripts/e2e-pr380-v7-test-only-retention.test.py
           python3 -B scripts/e2e-pr380-v7-test-only-retention.py daily
       - name: Require exact seven retained slots, target proof and sole Mac Native recovery
@@ -682,7 +682,7 @@ jobs:
       - name: Verify exact reviewed Mac seal helpers before tool setup
         run: |
           set -euo pipefail
-          echo '85ec8e9be551df151a28f593e348bc640592ee4643c1b18e6d1323b40cce85eb  scripts/e2e-current-native-macos-seal.py' | shasum -a 256 -c
+          echo '3958846f5e29196e07743158ebcef2c22319cf1bd323b5fc204bd7eb15cbb3bd  scripts/e2e-current-native-macos-seal.py' | shasum -a 256 -c
           echo '68f4bb83fda037e8ba37def087f01b48fda27c4b0ea9318bb6e4a943a5e35dff  scripts/e2e-current-native-macos-seal.test.py' | shasum -a 256 -c
           echo '4a8b29c9ea2086e9e10912d3ed7de72ae2ab22a25cd65a78813b4bb2d0156406  scripts/e2e-native-macos-sealed.sh' | shasum -a 256 -c
       - uses: pnpm/action-setup@v6.1.1
@@ -811,7 +811,7 @@ jobs:
         if: ${{ (github.event_name == 'pull_request' && github.event.pull_request.number == 380 && github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything') && needs.successor_retention.outputs.macos_recovery_required == 'true' }}
         run: |
           set -euo pipefail
-          echo '85ec8e9be551df151a28f593e348bc640592ee4643c1b18e6d1323b40cce85eb  scripts/e2e-current-native-macos-seal.py' | shasum -a 256 -c
+          echo '3958846f5e29196e07743158ebcef2c22319cf1bd323b5fc204bd7eb15cbb3bd  scripts/e2e-current-native-macos-seal.py' | shasum -a 256 -c
           echo '68f4bb83fda037e8ba37def087f01b48fda27c4b0ea9318bb6e4a943a5e35dff  scripts/e2e-current-native-macos-seal.test.py' | shasum -a 256 -c
           echo '4a8b29c9ea2086e9e10912d3ed7de72ae2ab22a25cd65a78813b4bb2d0156406  scripts/e2e-native-macos-sealed.sh' | shasum -a 256 -c
       - name: Set up Node for sealed Mac consumer

@@ -16,10 +16,10 @@ class Checks(unittest.TestCase):
   with self.assertRaises(ValueError):m.exact_event(e,{**event,"number":381},"daily")
  def test_exact_import_only_delta(self):
   old={m.CHANGED_TEST:("100644",m.OLD_TEST),"src/features/pulls/RemotePrView.tsx":("100644","d"*40)}
-  after={**old,**{p:("100644","c"*40) for p in m.DIRECT},m.CHANGED_TEST:("100644",m.NEW_TEST)}
+  after={**old,**{p:("100644","c"*40) for p in m.DIRECT_V8},m.CHANGED_TEST:("100644",m.NEW_TEST)}
   before=b"prefix\\n"+m.FROM+b"\\nsuffix";fixed=before.replace(m.FROM,m.TO)
   with patch.object(m,"sha",return_value=m.NEW_TEST_SHA):
-   self.assertEqual(m.exact_delta(old,after,after,before,fixed),m.DIRECT)
+   self.assertEqual(m.exact_delta(old,after,after,before,fixed),m.DIRECT_V8)
    for bad in ({**after,"src/features/pulls/RemotePrView.tsx":("100644","e"*40)},{p:v for p,v in after.items() if p!=m.TEST},{**after,m.CHANGED_TEST:("100755",m.NEW_TEST)}):
     with self.assertRaises(ValueError):m.exact_delta(old,bad,bad,before,fixed)
    for bad in (before,fixed+b" changed",fixed.replace(b"prefix",b"other")):
@@ -27,7 +27,7 @@ class Checks(unittest.TestCase):
    with self.assertRaises(ValueError):m.exact_delta(old,after,old,before,fixed)
  def test_reciprocal_occurrence(self):
   own=b"a"*64
-  self.assertEqual(m.normalized(b"x"+own,own),m.sha(b"x__V8_GUARD_SHA__"))
+  self.assertEqual(m.normalized(b"x"+own,own),m.sha(b"x__V9_GUARD_SHA__"))
   for bad in (b"x",own+own):
    with self.assertRaises(ValueError):m.normalized(bad,own)
  def front_rows(self):
@@ -63,4 +63,21 @@ class Checks(unittest.TestCase):
    try:
     with self.assertRaises(ValueError):m.jobs(None,api,rid,{jid:("native-macos","failure")},forbidden,{})
    finally:row[key]=original
+ def test_exact_v9_control_scope(self):
+  old={p:("100644","a"*40) for p in m.DIRECT};old[m.CHANGED_TEST]=("100644",m.NEW_TEST)
+  new={**old,**{p:("100644","b"*40) for p in m.DIRECT}}
+  self.assertEqual(m.exact_successor_delta(old,new,new),m.DIRECT)
+  for bad in ({**new,m.CHANGED_TEST:("100644","c"*40)},{**new,m.TEST:old[m.TEST]},{**new,m.MAC_HELPER:("100755","b"*40)}):
+   with self.assertRaises(ValueError):m.exact_successor_delta(old,bad,bad)
+ def test_all_pins_have_exact_shapes(self):
+  m.validate_pin_schema()
+  for v in ("a"*63,"a"*65,"G"*64,"A"*64,"a"*40):
+   with self.assertRaises(ValueError):m.pin64(v)
+  for v in ("a"*39,"a"*41,"A"*40,"a"*64):
+   with self.assertRaises(ValueError):m.pin40(v)
+  old=m.DAILY_ARTIFACTS["native-linux"]["reports"]["native-case-evidence.json"][0]
+  m.DAILY_ARTIFACTS["native-linux"]["reports"]["native-case-evidence.json"][0]=old[:-1]
+  try:
+   with self.assertRaises(ValueError):m.validate_pin_schema()
+  finally:m.DAILY_ARTIFACTS["native-linux"]["reports"]["native-case-evidence.json"][0]=old
 if __name__=="__main__":unittest.main()
