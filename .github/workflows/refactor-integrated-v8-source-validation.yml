@@ -1,0 +1,194 @@
+name: Integrated refactor V8 source validation
+run-name: Exact integrated refactor source validation
+on:
+  push:
+    branches: ['test/refactor-integrated-v8-source-validation-20261230']
+    paths:
+      - '.github/workflows/refactor-integrated-v8-source-validation.yml'
+permissions:
+  contents: read
+env:
+  VITE_POSTHOG_KEY: ''
+  VITE_POSTHOG_HOST: ''
+jobs:
+  scope:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      source: ${{ steps.scope.outputs.source }}
+      tree: ${{ steps.scope.outputs.tree }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          ref: ${{ github.sha }}
+      - id: scope
+        name: Verify exact created branch, 59-path d57 source and untouched 22-workflow graph
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/refactor-combined-scope"
+          python3 scripts/refactor-integrated-v8-source-validation.py | tee "$RUNNER_TEMP/refactor-combined-scope/scope.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: refactor-combined-scope-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/refactor-combined-scope/
+          if-no-files-found: error
+          retention-days: 14
+  native:
+    needs: scope
+    if: ${{ github.run_attempt == '1' && needs.scope.result == 'success' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            platform: linux
+          - os: windows-2025
+            platform: windows
+          - os: macos-26-intel
+            platform: macos-intel
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    env:
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_INCREMENTAL: '0'
+      EXPECTED_SHA: ${{ needs.scope.outputs.source }}
+      EXPECTED_TREE: ${{ needs.scope.outputs.tree }}
+      GITDESKTOP_REFACTOR_PREVIEW: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          ref: ${{ needs.scope.outputs.source }}
+      - name: Verify source and Rust compiler
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          test "$(git rev-parse HEAD^{tree})" = "$EXPECTED_TREE"
+          test -z "$(git status --porcelain)"
+          test -z "${GE_NATIVE_HARNESS_SYNTHETIC_CHILD+x}"
+          test -z "${GE_INTERNAL_CONFINEMENT_FIXTURE_MODE+x}"
+          test -z "${GE_INTERNAL_CONFINEMENT_FIXTURE_ROOT+x}"
+          test -z "${GE_INTERNAL_CONFINEMENT_FIXTURE_ID+x}"
+          proof="$RUNNER_TEMP/refactor-combined-native"
+          mkdir -p "$proof"
+          printf '%s\n%s\n%s\n%s\n' "$EXPECTED_SHA" "$EXPECTED_TREE" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" > "$proof/source.txt"
+          rustup toolchain install 1.98.0 --profile minimal
+          rustc +1.98.0 -vV | tee "$proof/rust-version.txt"
+      - uses: Swatinem/rust-cache@v2
+        env:
+          RUSTUP_TOOLCHAIN: '1.98.0'
+        with:
+          workspaces: './src-tauri -> target'
+          shared-key: plugin-platform-compile-retry-native-v1
+          key: ${{ matrix.platform }}
+          cache-targets: true
+          cache-bin: false
+      - name: Linux native library dependencies; no application build
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev build-essential libssl-dev file libgles2
+      - name: Genuine Rust compile and exact named 41 unit tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          proof="$RUNNER_TEMP/refactor-combined-native"
+          git show "$GITHUB_SHA:test/e2e/refactor-integrated-v8-source-validation.json" > "$proof/manifest.json"
+          python -c 'import json,sys; m=json.load(open(sys.argv[1],encoding="utf8")); assert len(m["nativeTests"])==len(set(m["nativeTests"]))==41; print("\n".join(m["nativeTests"]))' "$proof/manifest.json" > "$proof/roster.txt"
+          mkdir -p dist
+          printf '<!doctype html><title>Native refactor unit tests only</title>\n' > dist/index.html
+          count=0
+          while IFS= read -r name; do
+            name="$(printf '%s' "$name" | tr -d '\r')"
+            log="$proof/${name##*::}.log"
+            cargo +1.98.0 test --locked --manifest-path src-tauri/Cargo.toml --lib "$name" --jobs 2 -- --exact --test-threads=1 2>&1 | tee "$log"
+            tr -d '\r' < "$log" > "$log.normalized"
+            grep -Fx "test $name ... ok" "$log.normalized"
+            grep -E '^test result: ok\. 1 passed; 0 failed; 0 ignored;' "$log.normalized"
+            count=$((count+1))
+          done < "$proof/roster.txt"
+          test "$count" = 41
+          git diff --exit-code HEAD --
+          printf 'Passed native exact named tests: 41/41\n' > "$proof/result.txt"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: refactor-combined-native-${{ matrix.platform }}-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/refactor-combined-native/
+          if-no-files-found: error
+          retention-days: 14
+  source:
+    needs: scope
+    if: ${{ github.run_attempt == '1' && needs.scope.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      EXPECTED_SHA: ${{ needs.scope.outputs.source }}
+      EXPECTED_TREE: ${{ needs.scope.outputs.tree }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          ref: ${{ needs.scope.outputs.source }}
+      - name: Pin exact source
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          test "$(git rev-parse HEAD^{tree})" = "$EXPECTED_TREE"
+          test -z "$(git status --porcelain)"
+          proof="$RUNNER_TEMP/refactor-combined-source"
+          mkdir -p "$proof"
+          printf '%s\n%s\n%s\n%s\n' "$EXPECTED_SHA" "$EXPECTED_TREE" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" > "$proof/source.txt"
+          git show "$GITHUB_SHA:test/e2e/refactor-integrated-v8-source-validation.json" > "$proof/manifest.json"
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Exact offline harness protocol, descriptor and focused behavior
+        shell: bash
+        run: |
+          set -euo pipefail
+          proof="$RUNNER_TEMP/refactor-combined-source"
+          NO_COLOR=1 FORCE_COLOR=0 node --test --test-reporter=spec packages/plugin-sdk/local-curated-harness-fixture.test.mjs 2>&1 | tee "$proof/harness-fixtures.log"
+          grep -Fx 'ℹ tests 4' "$proof/harness-fixtures.log"
+          grep -Fx 'ℹ pass 4' "$proof/harness-fixtures.log"
+          grep -Fx 'ℹ fail 0' "$proof/harness-fixtures.log"
+          node packages/plugin-cli/cli.mjs validate examples/plugins/pi-harness-descriptor --app-version 0.14.0 2>&1 | tee "$proof/descriptor-validate.log"
+          node packages/plugin-cli/cli.mjs test examples/plugins/pi-harness-descriptor --app-version 0.14.0 2>&1 | tee "$proof/descriptor-test.log"
+          NO_COLOR=1 FORCE_COLOR=0 pnpm exec vitest run src/test/curated-harness-native-session.test.ts src/test/extensions-settings.test.tsx src/test/agent-harness-adapter-conformance.test.ts src/test/agent-harness-native-route.test.ts src/test/agent-harness-preview.test.ts src/test/default-harness-settings.test.tsx src/test/mr-refresh-retained-comparison.test.tsx --maxWorkers=2 2>&1 | tee "$proof/vitest.log"
+          grep -E 'Test Files +7 passed \(7\)' "$proof/vitest.log"
+      - name: Both TypeScript, current source formatting, catalog, source scope and static Pages
+        shell: bash
+        run: |
+          set -euo pipefail
+          proof="$RUNNER_TEMP/refactor-combined-source"
+          { pnpm exec tsc -p tsconfig.app.json --noEmit --incremental false && echo 'Application TypeScript: PASS'; } 2>&1 | tee "$proof/tsc-app.log"
+          { pnpm exec tsc -p tsconfig.test.json --noEmit --incremental false && echo 'Test TypeScript: PASS'; } 2>&1 | tee "$proof/tsc-test.log"
+          mapfile -t paths < <(python3 -c 'import json,sys; print("\n".join(json.load(open(sys.argv[1],encoding="utf8"))["formatPaths"]))' "$proof/manifest.json")
+          test "${#paths[@]}" = 38
+          pnpm exec biome check --error-on-warnings "${paths[@]}" 2>&1 | tee "$proof/biome.log"
+          node scripts/check-e2e-catalog.mjs 2>&1 | tee "$proof/catalog.log"
+          GE_E2E_PR_BASE=d57a7285f1432c3021add6d38d1de92c1d357bcf node scripts/check-e2e-pr-scope.mjs 2>&1 | tee "$proof/scope.log"
+          node user-manual/build.mjs 2>&1 | tee "$proof/pages-source.log"
+          git diff --exit-code HEAD --
+          printf 'Targeted source validation complete; no app build or package.\n' > "$proof/result.txt"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: refactor-combined-source-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/refactor-combined-source/
+          if-no-files-found: error
+          retention-days: 14
