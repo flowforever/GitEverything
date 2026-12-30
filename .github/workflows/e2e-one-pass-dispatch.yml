@@ -1,0 +1,48 @@
+# One-time immutable official fixed WebView2 acquisition-only dispatch. Never merge or run from master.
+name: Exact official Windows fixed WebView2 runtime acquisition
+"on":
+  push:
+    branches: [test/e2e-windows-webview2-fixed-runtime-acquisition-dispatch-20261230]
+    paths: ['.github/workflows/e2e-one-pass-dispatch.yml']
+permissions: {}
+concurrency:
+  group: exact-windows-webview2-fixed-runtime-acquisition-20261230
+  cancel-in-progress: false
+jobs:
+  scope:
+    if: ${{ github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything' && github.ref == 'refs/heads/test/e2e-windows-webview2-fixed-runtime-acquisition-dispatch-20261230' && github.run_attempt == 1 }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+          ref: ${{ github.sha }}
+      - name: Verify exact one-time scope and mocks
+        run: |
+          echo "4818576ac5a95eb27ae8541a75bbec036f6170250851e4b95e39c677bb27d460  scripts/e2e-one-pass-dispatch.py" | sha256sum -c
+          python3 -B scripts/e2e-one-pass-dispatch.test.py
+          python3 -B scripts/e2e-one-pass-dispatch.py scope
+  dispatch:
+    needs: scope
+    if: ${{ needs.scope.result == 'success' && github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything' && github.ref == 'refs/heads/test/e2e-windows-webview2-fixed-runtime-acquisition-dispatch-20261230' && github.run_attempt == 1 }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+          ref: ${{ github.sha }}
+      - name: Verify exact source and dispatch only reviewed Windows fixed WebView2 acquisition
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "4818576ac5a95eb27ae8541a75bbec036f6170250851e4b95e39c677bb27d460  scripts/e2e-one-pass-dispatch.py" | sha256sum -c
+          python3 -B scripts/e2e-one-pass-dispatch.py dispatch
