@@ -5,12 +5,22 @@ import path from "node:path";
 import {createHash} from "node:crypto";
 import {ROOT,BASELINE,NATIVE_IDS,NATIVE_TWO_CELLS,NATIVE_DIAGNOSTICS_CELL,SIGNED_RESTART,SIGNED_MAC_RESTART,signedMacRestartProof,signedRestartProof,expectedDiagnostics,expectedSec001,expectedSec002,expectedInt003,DESKTOP_CELLS,SIGNED_CORE_PLATFORMS,SIGNED_CELL_PROOFS,signedAdmissionPolicy,signedProof,proof,expectedRecord,verifyHistoricalNative,verifyHistoricalSigned} from "./e2e-historical-admissions.mjs";
 import {blankCatalog,validate} from "./e2e-signed-core-readiness.mjs";
+function preCompositeSigned(current){
+ const previous=structuredClone(current);
+ const entries=[["core-git-local-sync","signed-git-local-sync-linux-windows-macos-historical-v1","signed-git-local-sync-linux-windows-historical-v1",3],["core-worktree-repo","signed-worktree-linux-macos-historical-v1","signed-worktree-linux-historical-v1",2]];
+ if(!entries.some(([id])=>previous.cells.find(x=>x.id===id).verifiedResults.some(x=>x.platform==="macos")))return previous;
+ for(const [id,policy,oldPolicy,n] of entries){
+  const c=previous.cells.find(x=>x.id===id);assert.equal(c.admissionPolicy,policy);assert.equal(c.verifiedResults.length,n);assert.deepEqual(c.verifiedResults.pop(),expectedRecord("signed",id,"macos"));c.admissionPolicy=oldPolicy;
+ }
+ const raw=Buffer.from(JSON.stringify(previous,null,2)+"\n");assert.equal(createHash("sha256").update(raw).digest("hex"),"77be53c26ab641fc180e925f4b2025ffd4eae4ffd77a3b8ed9afb5b095b4579b");assert.equal(validate(previous).verified,20);
+ return previous;
+}
 function priorSigned(current=JSON.parse(readFileSync(path.join(ROOT,"test/e2e/catalog/signed-core.json")))){
  // Quality/frontend guard self-tests run from shallow checkouts. Reconstruct
  // only the exact historical one-cell predecessor and authenticate its full
  // bytes against the independently reviewed c93 tree/blob. Catalog separately
  // reads that real Git snapshot in its full-history Python guard.
- const prior=structuredClone(current),c=prior.cells.find(x=>x.id==="core-git-index-commit");
+ current=preCompositeSigned(current);const prior=structuredClone(current),c=prior.cells.find(x=>x.id==="core-git-index-commit");
  const exactMac=expectedRecord("signed",c.id,"macos");
  if(c.verifiedResults.length===3){
   assert.equal(c.admissionPolicy,"signed-git-index-commit-linux-windows-macos-historical-v1");
@@ -64,7 +74,7 @@ test("three exact signed Linux cells add to original seven without cross-policy 
  assert.equal(validate(b).verified,10);assert.equal(validate(b).required,27);assert.equal(validate(b).complete,false);
  const exact=priorSigned();for(const c of b.cells.filter(c=>c.verifiedResults.length)){const actual=exact.cells.find(x=>x.id===c.id);for(const r of c.verifiedResults)assert.ok(actual.verifiedResults.some(a=>JSON.stringify(a)===JSON.stringify(r)));}
  for(const id of Object.keys(SIGNED_CELL_PROOFS).filter(id=>!["delivery-install-launch-remove","core-mr-review-diff"].includes(id))){
-  for(const platform of ["windows","macos"]){const known=platform==="windows"&&({"core-git-index-commit":"signed-git-index-commit-windows-historical-v1","core-git-local-sync":"signed-git-local-sync-windows-historical-v1"})[id];if(known){const r=expectedRecord("signed",id,platform);assert.equal(r.policy,known);assert.deepEqual(r,exact.cells.find(x=>x.id===id).verifiedResults.find(x=>x.platform===platform));}else if(id==="core-git-index-commit"&&platform==="macos")assert.ok(!exact.cells.find(x=>x.id===id).verifiedResults.some(r=>r.platform===platform));else assert.throws(()=>expectedRecord("signed",id,platform));}
+  for(const platform of ["windows","macos"]){const known=platform==="windows"&&({"core-git-index-commit":"signed-git-index-commit-windows-historical-v1","core-git-local-sync":"signed-git-local-sync-windows-historical-v1"})[id];if(known){const r=expectedRecord("signed",id,platform);assert.equal(r.policy,known);assert.deepEqual(r,exact.cells.find(x=>x.id===id).verifiedResults.find(x=>x.platform===platform));}else if(platform==="macos"&&["core-git-index-commit","core-git-local-sync","core-worktree-repo"].includes(id)){assert.ok(!exact.cells.find(x=>x.id===id).verifiedResults.some(r=>r.platform===platform));if(id!=="core-git-index-commit")assert.equal(expectedRecord("signed",id,platform).policy,"signed-macos-beta-cancel-composite-historical-v1");}else assert.throws(()=>expectedRecord("signed",id,platform));}
   for(const mut of [r=>r.policy="signed-prior-delivery-v1",r=>r.runAttempt=2,r=>r.proofSha256="0".repeat(64),r=>r.testedTree="0".repeat(40),r=>r.conclusion="failed",r=>r.platform="windows",r=>r.id="core-agent-session"]){
    const q=structuredClone(b);mut(q.cells.find(c=>c.id===id).verifiedResults[0]);assert.throws(()=>validate(q));
   }
@@ -180,7 +190,7 @@ test("exact signed Windows local Sync, no cross-platform or broad functional adm
  const c=d.cells.find(x=>x.id==="core-git-local-sync");
  assert.equal(c.admissionPolicy,"signed-git-local-sync-linux-windows-historical-v1");
  assert.deepEqual(c.verifiedResults,[expectedRecord("signed",c.id,"linux"),expectedRecord("signed",c.id,"windows")]);assert.equal(validate(d).verified,19);
- assert.throws(()=>expectedRecord("signed",c.id,"macos"));
+ assert.equal(expectedRecord("signed",c.id,"macos").policy,"signed-macos-beta-cancel-composite-historical-v1");
  for(const mut of [x=>x.verifiedResults[1].platform="macos",x=>x.verifiedResults[1].runAttempt=2,x=>x.verifiedResults[1].proofSha256="0".repeat(64),x=>x.requiredEvidence.pop(),x=>x.verifiedResults.push(x.verifiedResults[1])]){
   const q=structuredClone(d);mut(q.cells.find(y=>y.id===c.id));assert.throws(()=>validate(q));
  }
@@ -229,10 +239,20 @@ test("shallow-compatible prior reconstruction authenticates every unchanged byte
  ]){const q=structuredClone(current);mutate(q);assert.throws(()=>priorSigned(q));}
 });
 test("exact Mac signed index triple preserves prior Linux Windows and adds only approved Mac",()=>{
- const previous=priorSigned(), current=JSON.parse(readFileSync(path.join(ROOT,"test/e2e/catalog/signed-core.json")));
+ const previous=priorSigned(), current=preCompositeSigned(JSON.parse(readFileSync(path.join(ROOT,"test/e2e/catalog/signed-core.json"))));
  const expected=structuredClone(previous), c=expected.cells.find(x=>x.id==="core-git-index-commit");c.admissionPolicy="signed-git-index-commit-linux-windows-macos-historical-v1";c.verifiedResults.push(expectedRecord("signed",c.id,"macos"));
  assert.deepEqual(current,expected);assert.equal(validate(current).verified,20);
  for(const mutate of [x=>x.verifiedResults[2].runAttempt=2,x=>x.verifiedResults[2].proofSha256="0".repeat(64),x=>x.verifiedResults[2].platform="windows",x=>x.verifiedResults[2].testedTree="0".repeat(40),x=>x.verifiedResults.push(x.verifiedResults[2]),x=>x.admissionPolicy="signed-git-index-commit-linux-windows-historical-v1"]){
   const q=structuredClone(current);mutate(q.cells.find(x=>x.id===c.id));assert.throws(()=>validate(q));
+ }
+});
+
+test("exact signed Mac composite preserves prior 20 rows and admits only two Mac entries",()=>{
+ const current=JSON.parse(readFileSync(path.join(ROOT,"test/e2e/catalog/signed-core.json")));
+ assert.equal(validate(current).verified,22);assert.equal(validate(preCompositeSigned(current)).verified,20);
+ for(const id of ["core-git-local-sync","core-worktree-repo"]){
+  for(const mutate of [r=>r.proofSha256="0".repeat(64),r=>r.runAttempt=2,r=>r.testedTree="0".repeat(40),r=>r.platform="windows"]){
+   const q=structuredClone(current);mutate(q.cells.find(x=>x.id===id).verifiedResults.at(-1));assert.throws(()=>preCompositeSigned(q));assert.throws(()=>validate(q));
+  }
  }
 });

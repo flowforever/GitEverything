@@ -93,3 +93,19 @@ test("paired benchmark overlays and hashes the exact imported quiet helper", asy
 	assert.equal(hashPaths.filter((p) => p === "test/apple-review-browser/markdown-quiet.mjs").length, 1);
 	assert.match(harness, /from "\.\/markdown-quiet\.mjs";/);
 });
+
+test("final restored Markdown Diff uses the exact quiet guard in every layout", async () => {
+	const { readFile } = await import("node:fs/promises");
+	const harness = await readFile(
+		new URL("./check-preferences.mjs", import.meta.url),
+		"utf8",
+	);
+	assert.match(
+		harness,
+		/"remembered exact old snapshot"\);\s+await selectMode\("Markdown Diff", "diff", true\);\s+await until\(both, "restore default comparison"\);/,
+	);
+	assert.doesNotMatch(
+		harness,
+		/await selectMode\("Markdown Diff", "diff", [^)]*layout/,
+	);
+});

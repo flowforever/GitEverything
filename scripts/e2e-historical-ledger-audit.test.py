@@ -1,6 +1,6 @@
 import json
 """Local anti-false-pass guards only, no historical CI admission claim."""
-import copy,importlib.util,pathlib,unittest
+import copy,hashlib,importlib.util,pathlib,unittest
 spec=importlib.util.spec_from_file_location('ledger',pathlib.Path(__file__).with_name('e2e-historical-ledger-audit.py'))
 p=importlib.util.module_from_spec(spec);spec.loader.exec_module(p)
 class Guards(unittest.TestCase):
@@ -69,6 +69,8 @@ class Guards(unittest.TestCase):
                 with self.assertRaises(ValueError):p.verify_signed_extra(c,p.ROOT,{},rows,set(),lambda *_:bad)
             with self.assertRaises(ValueError):p.verify_signed_extra(c,p.ROOT,rows,{},set(),good)
             for platform in ('windows','macos'):
+                if (c,platform) in p.signed_mac_beta_cancel.KEYS:
+                    self.assertEqual(p.expected("signed",c,platform)["policy"],p.signed_mac_beta_cancel.POLICY);continue
                 if (c,platform) in (p.SIGNED_WINDOWS_KEY,p.SIGNED_AGENT_KEY,p.SIGNED_WIN_SYNC_KEY,p.SIGNED_MAC_INDEX_KEY):continue
                 with self.assertRaises(ValueError):p.expected('signed',c,platform)
             for field,value in [('platform','windows'),('proofSha256','0'*64),('runAttempt',2),('policy','signed-prior-delivery-v1'),('testedSourceSha','0'*40),('conclusion','failed')]:
@@ -76,6 +78,22 @@ class Guards(unittest.TestCase):
                 with self.assertRaises(ValueError):p.records('signed',q)
             q=copy.deepcopy(d);x=next(x for x in q['cells'] if x['id']==c);x['verifiedResults'].append(x['verifiedResults'][0])
             with self.assertRaises(ValueError):p.records('signed',q)
+    def test_exact_composite_append_preserves_all_twenty_old_rows(self):
+        current=p.h.parse((p.ROOT/p.SIGNED_LEDGER).read_bytes());prior=copy.deepcopy(current)
+        for cell in prior["cells"]:
+            if cell["id"] in p.signed_mac_beta_cancel.MIXED:
+                cell["verifiedResults"]=[r for r in cell["verifiedResults"] if r["platform"]!="macos"]
+                cell["admissionPolicy"]={"core-git-local-sync":"signed-git-local-sync-linux-windows-historical-v1","core-worktree-repo":"signed-worktree-linux-historical-v1"}[cell["id"]]
+        raw=(json.dumps(prior,ensure_ascii=False,indent=2)+"\n").encode()
+        self.assertEqual(hashlib.sha256(raw).hexdigest(),"77be53c26ab641fc180e925f4b2025ffd4eae4ffd77a3b8ed9afb5b095b4579b")
+        self.assertTrue(p.require_mac_beta_cancel_append(p.ROOT,prior,current))
+        self.assertEqual(len(p.records("signed",current)),22)
+        for field,value in (("platform","windows"),("runAttempt",2),("proofSha256","0"*64),("baselineSha","0"*40)):
+            bad=copy.deepcopy(current)
+            next(c for c in bad["cells"] if c["id"]=="core-worktree-repo")["verifiedResults"][-1][field]=value
+            with self.assertRaises(ValueError):p.require_mac_beta_cancel_append(p.ROOT,prior,bad)
+        bad=copy.deepcopy(current);bad["cells"][0]["verifiedResults"].pop()
+        with self.assertRaises(ValueError):p.require_mac_beta_cancel_append(p.ROOT,prior,bad)
     def test_exact_supplemental_scope_does_not_replay_unchanged_original_rows(self):
         legacy={('GE-GIT-002','linux'):p.expected('native','GE-GIT-002','linux')}
         changed={'scripts/e2e-historical-ledger-audit.py'}
@@ -103,7 +121,7 @@ class Guards(unittest.TestCase):
     def test_signed_portable_mixed_policy_preserves_old_windows(self):
         c='delivery-install-launch-remove';doc=p.h.parse((p.ROOT/p.SIGNED_LEDGER).read_bytes());rows=p.records('signed',doc)
         windows=rows[(c,'windows')];linux=rows[(c,'linux')]
-        self.assertEqual(len(rows),20);self.assertEqual(windows['policy'],'signed-prior-delivery-v1')
+        self.assertEqual(len(rows),22);self.assertEqual(windows['policy'],'signed-prior-delivery-v1')
         self.assertEqual(linux['policy'],'signed-portable-linux-delivery-historical-v1')
         self.assertFalse(p.signed_extra_key((c,'windows')));self.assertTrue(p.signed_extra_key((c,'linux')))
         self.assertEqual(p.signed_policy(c,[windows,linux]),'signed-portable-linux-and-prior-windows-v1')
@@ -175,6 +193,7 @@ class DiagnosticsRestart(unittest.TestCase):
                 agent=next(c for c in current['cells'] if c['id']==p.SIGNED_AGENT_KEY[0]);agent['admissionPolicy']='not-implemented';agent['verifiedResults']=[]
                 mr=next(c for c in current['cells'] if c['id']=='core-mr-review-diff');mr['admissionPolicy']='not-implemented';mr['verifiedResults']=[]
                 sync=next(c for c in current['cells'] if c['id']==p.SIGNED_WIN_SYNC_KEY[0]);sync['admissionPolicy']='signed-git-local-sync-linux-historical-v1';sync['verifiedResults']=[r for r in sync['verifiedResults'] if r['platform']=='linux']
+                worktree=next(c for c in current['cells'] if c['id']=='core-worktree-repo');worktree['admissionPolicy']='signed-worktree-linux-historical-v1';worktree['verifiedResults']=[r for r in worktree['verifiedResults'] if r['platform']=='linux']
             before=copy.deepcopy(current)
             if kind=='native':before['verifiedResults'].pop()
             else:
