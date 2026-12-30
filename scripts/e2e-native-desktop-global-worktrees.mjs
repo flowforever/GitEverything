@@ -18,6 +18,7 @@ import { createNativeClick } from "./e2e-native-click.mjs";
 import { prepareMacSortPassive } from "./e2e-native-macos-sort-passive.mjs";
 import {selectMacOldestByKeyboard} from "./e2e-native-macos-sort-keyboard.mjs";
 import { prepareDesktopFixedInput } from "./e2e-native-desktop-fixed-input.mjs";
+import { prepareMacJxaSort } from "./e2e-native-macos-jxa-sort.mjs";
 import {
   SECOND_BYTES,
   secondRepo,
@@ -583,7 +584,9 @@ export async function testNativeDesktopGlobalWorktrees({
   const passiveMac=process.platform==="darwin" && process.env.GE_NATIVE_MAC_SORT_PASSIVE_ONLY==="1";
   const keyboardMac=process.platform==="darwin" && process.env.GE_NATIVE_MAC_SORT_KEYBOARD_ONLY==="1";
   assert.ok(!(passiveMac&&keyboardMac),"exclusive Mac sort modes");
-  const nativeSort=passiveMac?prepareMacSortPassive(f.root):prepareDesktopFixedInput(f.root,"desktop-global-worktrees");
+  const jxaMac=process.env.GE_NATIVE_MAC_SORT_JXA==="1";
+  assert.ok(!jxaMac||(keyboardMac&&!passiveMac),"JXA only exact native Mac closed-select keyboard route");
+  const nativeSort=jxaMac?prepareMacJxaSort(f.root):passiveMac?prepareMacSortPassive(f.root):prepareDesktopFixedInput(f.root,"desktop-global-worktrees");
   if(keyboardMac){
     await selectMacOldestByKeyboard({click,dom,until,guard:f.guard,active:()=>active(all),input:nativeSort,
       diagnostic:proof=>writeFileSync(path.join(out,"native-desktop-global-sort-keyboard.json"),JSON.stringify(proof,null,2)+"\n")});

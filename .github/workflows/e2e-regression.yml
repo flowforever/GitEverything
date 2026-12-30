@@ -1,10 +1,10 @@
-# Dedicated INT003 three exact failed-only missing postchecks; never master.
-name: NON-ADMISSION frozen Linux INT003 native synthetic integration gap candidates
+# Exact Mac frozen All Worktrees closed-select JXA qualification/continuation.
+name: NON-ADMISSION frozen Mac All Worktrees JXA native candidate
 on:
   workflow_dispatch:
     inputs:
       profile:
-        description: daily only; no app build
+        description: daily only; immutable existing build
         type: choice
         required: true
         default: daily
@@ -12,95 +12,74 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: nonadmission-frozen-linux-int003-gaps-${{ github.ref }}
+  group: nonadmission-frozen-mac-global-worktrees-jxa-${{ github.ref }}
   cancel-in-progress: false
 jobs:
-  scope:
-    if: github.repository_id == '1460836179' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/test/e2e-native-functional-frozen' && inputs.profile == 'daily'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
+  native-mac-global-worktrees-jxa:
+    if: github.repository_id == '1460836179' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/test/e2e-native-functional-frozen' && inputs.profile == 'daily' && github.run_attempt == 1
+    runs-on: macos-26-intel
+    timeout-minutes: 35
     permissions:
       contents: read
       actions: read
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+      GE_MAC_RUNTIME_REUSE_PILOT: 'true'
+      GE_FROZEN_DESKTOP_SCENARIO: desktop-global-worktrees
+      GE_NATIVE_DESKTOP_GIT_SCENARIO: desktop-global-worktrees
+      GE_APP_PROFILE_MODE: ''
+      GE_NATIVE_MAC_SORT_JXA: '1'
+      GE_NATIVE_MAC_SORT_KEYBOARD_ONLY: '1'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
           fetch-depth: 0
-      - uses: actions/setup-node@v7.1.0
+      - name: Exact current source, direct parent, test-only scope and reciprocal pins
+        shell: bash
+        run: |
+          echo '545c958dae9fab1c4578bb89283e2f081d202364b25272b16e35b15c4a252d14  scripts/e2e-native-macos-jxa-sort-scope.py' | shasum -a 256 -c
+          python3 -B scripts/e2e-native-macos-jxa-sort-scope.py
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version-file: .node-version
-      - name: Exact source, retained historical Tools and all three failed-only proofs
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Exact frozen artifact plan and pure test controls
+        shell: bash
+        run: |
+          result=$(python3 -B scripts/e2e-native-frozen-desktop.py scope)
+          test "$result" = "$(printf 'windows_build=false\nmacos_build=false')"
+          python3 -B scripts/e2e-native-frozen-desktop.test.py
+          node --test scripts/e2e-native-macos-jxa-sort.test.mjs scripts/e2e-native-macos-sort-keyboard.test.mjs scripts/e2e-native-desktop-global-worktrees.test.mjs
+      - name: Read-only Apple-signed system JXA bridge qualification before artifact download
+        shell: bash
+        run: |
+          umask 077
+          out="$RUNNER_TEMP/ge-native-frozen-macos-desktop-global-worktrees-jxa-evidence"
+          test ! -e "$out"
+          mkdir "$out"
+          out=$(cd "$out" && pwd -P)
+          echo "GE_E2E_OUTPUT_DIR=$out" >> "$GITHUB_ENV"
+          root=$(mktemp -d "$RUNNER_TEMP/ge-jxa-host.XXXXXX")
+          root=$(cd "$root" && pwd -P)
+          trap 'rmdir "$root" 2>/dev/null || true' EXIT
+          GE_E2E_OUTPUT_DIR="$out" node scripts/e2e-native-macos-jxa-sort.mjs "$root" "$out"
+      - name: Authenticate exact immutable prior Mac WebDriver build; no compilation
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          echo '8fb9365dfb63bc404ed9abbd4b7dc0a387c8eff1dd0ba801bd9b8cf8e78ae468  scripts/e2e-native-integration-terminal-scope.py' | sha256sum -c
-          python3 -B scripts/e2e-native-integration-terminal-scope.py scope
-      - name: Focused integration fixture and isolation guards only (no application)
-        run: |
-          python3 -B scripts/e2e-native-integration-terminal-scope.test.py
-          node --test scripts/e2e-native-integration-terminal.test.mjs scripts/e2e-native-integration-agent.test.mjs scripts/e2e-native-supplemental.test.mjs
-          python3 -B scripts/e2e-native-integration-agent-fixture.test.py
-  native-functional:
-    if: ${{ needs.scope.result == 'success' }}
-    name: NON-ADMISSION native WebDriver functional E2E (${{ matrix.row }})
-    needs: [scope]
-    permissions:
-      contents: read
-      actions: read
-    runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      max-parallel: 3
-      matrix:
-        include:
-          - {row: int003-terminal, scenario: int003-terminal}
-          - {row: int003-research, scenario: int003-research}
-          - {row: int003-automation, scenario: int003-automation}
-    env:
-      GE_NATIVE_SCENARIO: ${{ matrix.scenario }}
-      GE_NATIVE_CASE_ROW: ${{ matrix.row }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-          fetch-depth: 0
-      - name: Exact held native row before acquisition or runtime setup
-        run: |
-          echo '8fb9365dfb63bc404ed9abbd4b7dc0a387c8eff1dd0ba801bd9b8cf8e78ae468  scripts/e2e-native-integration-terminal-scope.py' | sha256sum -c
-          python3 -B scripts/e2e-native-integration-terminal-scope.py row
-      - uses: pnpm/action-setup@v6.1.1
-      - uses: actions/setup-node@v7.1.0
-        with:
-          node-version-file: .node-version
-          cache: pnpm
-      - name: Set fresh private evidence and input directories
-        run: |
-          mkdir "$RUNNER_TEMP/ge-native-frozen-${{ matrix.row }}-evidence"
-          echo "GE_E2E_OUTPUT_DIR=$RUNNER_TEMP/ge-native-frozen-${{ matrix.row }}-evidence" >> "$GITHUB_ENV"
-          echo "GE_NATIVE_SHADOW_BUILD_DIR=$RUNNER_TEMP/ge-native-shadow-build-input" >> "$GITHUB_ENV"
-          case "$GE_NATIVE_CASE_ROW:$GE_NATIVE_SCENARIO" in int003-terminal:int003-terminal|int003-research:int003-research|int003-automation:int003-automation) ;; *) exit 1;; esac
-      - name: Install only exact-compatible runtime and driver dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev build-essential libssl-dev file libgles2 webkit2gtk-driver xvfb xauth dbus-x11 xdotool at-spi2-core python3-pyatspi imagemagick openbox xclip x11-utils tesseract-ocr iproute2 util-linux openssl dpkg curl git python3 libglib2.0-bin xterm
-          test -d "$HOME/.cargo/bin" || mkdir -p "$HOME/.cargo/bin"
-          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
-      - run: pnpm install --frozen-lockfile
-      - name: Authenticate immutable prior raw binary and current frozen test source, no build
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python3 -B scripts/e2e-native-frozen-reuse.py fetch "$GE_NATIVE_SHADOW_BUILD_DIR"
-      - name: Actual isolated INT003 distinct missing subcheck only
-        run: |
-          bash scripts/e2e-native-linux-frozen.sh
+        run: python3 -B scripts/e2e-native-frozen-desktop.py fetch macos "$RUNNER_TEMP/ge-frozen-desktop-input-macos"
+      - name: Actual owned frozen Mac Worktrees journey with qualified exact keyboard
+        shell: bash
+        run: bash scripts/e2e-native-macos-frozen.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
-          name: nonadmission-frozen-native-functional-${{ matrix.row }}-${{ github.run_id }}-attempt-${{ github.run_attempt }}
-          path: ${{ env.GE_E2E_OUTPUT_DIR }}
+          name: nonadmission-frozen-desktop-functional-macos-desktop-global-worktrees-jxa-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ge-native-frozen-macos-desktop-global-worktrees-jxa-evidence
           if-no-files-found: error
           retention-days: 14
