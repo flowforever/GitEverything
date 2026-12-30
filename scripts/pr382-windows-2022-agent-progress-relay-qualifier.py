@@ -1,7 +1,7 @@
 # Standalone Windows 2022 exact agent-progress relay qualification, no product/ordinary Rust build.
-import contextlib, ctypes, hashlib, importlib.util, json, os, pathlib, re, subprocess
+import contextlib, ctypes, hashlib, importlib.util, json, os, pathlib, re, subprocess, tomllib
 P=pathlib.Path
-BASE="b7221abe1ff64eafc452f18c4acce1e8a843d638"
+BASE="99fc11e54b10427930c8f48d7e132ee9adc25996"
 BRANCH="refs/heads/test/pr382-windows-2022-agent-progress-relay-qualifier-v1"
 def need(ok,msg):
     if not ok:raise ValueError(msg)
@@ -216,6 +216,109 @@ def extract_relay(source):
     pre="// Source-only hosted Windows agent-progress relay qualification.\n// The appended functions are byte-for-byte extracted from b722 agent_progress.rs.\n// Only this stand-alone error type is a scaffold; it is not exercised by the positive test.\nuse std::path::Path;\nuse serde::{Deserialize, Serialize};\nuse serde_json::Value;\n#[derive(Debug)]\nenum AppError { InvalidArgument(String) }\ntype AppResult<T> = Result<T, AppError>;\n"
     suffix="\nfn main() {\n    windows_launcher_relays_exact_hook_input_to_a_child_process();\n    println!(\"ge-agent-progress-relay-verified\");\n}\n"
     return (pre+"\n".join(chunks)+suffix).encode("utf-8")
+def cargo_diagnostics(stdout,stderr):
+    need(len(stdout)+len(stderr)<=32*1024*1024,"Cargo diagnostic output too large")
+    text=stderr.lower()
+    classes=[]
+    for label,markers in (
+        ("locked-resolution-update-required",(b"lock file",b"--locked",b"needs to be updated")),
+        ("version-selection-failure",(b"failed to select a version",)),
+        ("dependency-download-failure",(b"failed to download",)),
+        ("registry-index-failure",(b"failed to get",b"as a dependency")),
+        ("network-failure",(b"network failure",)),
+        ("manifest-parse-failure",(b"failed to parse manifest",)),
+        ("unsupported-rust-version",(b"requires rustc",)),
+        ("compiler-failure",(b"could not compile",)),
+        ("linker-failure",(b"linking with",b"failed")),
+    ):
+        if all(marker in text for marker in markers):classes.append(label)
+    codes=set();error_count=0
+    for line in stdout.splitlines():
+        if len(line)>4*1024*1024:continue
+        try:item=json.loads(line)
+        except (ValueError,UnicodeDecodeError):continue
+        if type(item) is not dict or item.get("reason")!="compiler-message":continue
+        message=item.get("message")
+        if type(message) is not dict or message.get("level") not in ("error","error: internal compiler error"):continue
+        error_count+=1
+        code=message.get("code")
+        if type(code) is dict and re.fullmatch(r"E[0-9]{4}",str(code.get("code",""))):codes.add(code["code"])
+    return {"classes":classes or ["unclassified"],"compilerErrorCount":error_count,"rustcCodes":sorted(codes)[:64],"stdoutSha256":hashlib.sha256(stdout).hexdigest(),"stderrSha256":hashlib.sha256(stderr).hexdigest()}
+def verify_locked_metadata(raw,crate,lock_text):
+    need(len(raw)<=32*1024*1024,"Cargo metadata output too large")
+    result=json.loads(raw)
+    lock=tomllib.loads(lock_text)
+    allowed={(x["name"],x["version"],x.get("source")) for x in lock["package"]}
+    packages=result.get("packages")
+    need(type(packages) is list and 0<len(packages)<=len(allowed),"Cargo metadata package roster")
+    seen=set()
+    for package in packages:
+        key=(package.get("name"),package.get("version"),package.get("source"))
+        need(key in allowed and key not in seen,"Cargo metadata package not in exact lock")
+        seen.add(key)
+        if key[2] is None:need(key[:2]==("ge-agent-progress-relay-qualifier","0.0.0") and P(package["manifest_path"])==crate/"Cargo.toml","Cargo metadata foreign root")
+        else:need(key[2]=="registry+https://github.com/rust-lang/crates.io-index","Cargo metadata foreign source")
+    need(("ge-agent-progress-relay-qualifier","0.0.0",None) in seen,"Cargo metadata missing exact root")
+    return {"packageCount":len(seen),"packageRosterSha256":hashlib.sha256(json.dumps(sorted((a,b,c or "") for a,b,c in seen),separators=(",",":")).encode()).hexdigest()}
+def lock_graph(text):
+    rows=tomllib.loads(text)["package"];providers={}
+    for row in rows:providers.setdefault(row["name"],[]).append(row)
+    def key(row):return (row["name"],row["version"],row.get("source"),row.get("checksum"))
+    def resolve(ref):
+        words=ref.split()
+        candidates=[row for row in providers.get(words[0],[]) if len(words)==1 or row["version"]==words[1]]
+        if len(words)>2:
+            source=" ".join(words[2:]).strip("()")
+            candidates=[row for row in candidates if row.get("source")==source]
+        need(len(candidates)==1,"lock dependency identity ambiguous")
+        return key(candidates[0])
+    result={}
+    for row in rows:
+        k=key(row);need(k not in result,"duplicate lock package")
+        result[k]=set(resolve(ref) for ref in row.get("dependencies",[]))
+    return result
+def summarize_lock_diff(original,reviewed,generated):
+    old=lock_graph(original);expected=lock_graph(reviewed);actual=lock_graph(generated)
+    root=("ge-agent-progress-relay-qualifier","0.0.0",None,None)
+    allowed={k for k in old if k[2]=="registry+https://github.com/rust-lang/crates.io-index" and k[3]}
+    unknown=set(actual)-allowed-{root}
+    foreign_edges=[]
+    for key,edges in actual.items():
+        permitted=expected.get(root,set()) if key==root else old.get(key,set())
+        foreign_edges.extend((key,dep) for dep in edges-permitted)
+    def display(k):
+        # Only exact package identities already in the authenticated product
+        # lock (or the one reviewed mini root) are shown; no arbitrary strings.
+        return k[0]+" "+k[1]
+    def limited(rows):
+        return [display(k) for k in sorted(rows,key=display)[:32]]
+    added=set(actual)-set(expected);removed=set(expected)-set(actual)
+    changed=[]
+    for key in ((set(actual)&set(expected))&allowed)|({root} if root in actual and root in expected else set()):
+        if actual[key]!=expected[key]:
+            changed.append({"package":display(key),"addedCount":len(actual[key]-expected[key]),"removedCount":len(expected[key]-actual[key]),"addedKnown":limited((actual[key]-expected[key])&allowed),"removedKnown":limited((expected[key]-actual[key])&allowed)})
+    return {"generatedPackageCount":len(actual),"knownPackageCount":len(set(actual)&allowed),"unknownPackageCount":len(unknown),"foreignEdgeCount":len(foreign_edges),"addedKnown":limited(added&allowed),"removedKnown":limited(removed&allowed),"changedKnownEdges":sorted(changed,key=lambda x:x["package"])[:32],"exactB722PackageAndEdgeAllowlist":not unknown and not foreign_edges and root in actual}
+def offline_lock_diagnostic(m,cargo,env,probe,crate,workspace,git,home,product_lock_sha):
+    # Only for the actual lock-update error; never use this throwaway lock to
+    # build, and never fetch in this diagnostic. Original exact lock untouched.
+    record={"diagnosticOnly":True,"offline":True,"usedForBuild":False}
+    index=home/"registry/index"
+    try:m.checked_path(index,home,directory=True)
+    except FileNotFoundError:
+        record["status"]="private registry metadata unavailable";return record
+    copy=probe/"lock-diagnostic";copy.mkdir(exist_ok=False);(copy/"src").mkdir()
+    for relative in ("Cargo.toml","Cargo.lock","src/main.rs"):
+        with (copy/relative).open("xb") as f:f.write((crate/relative).read_bytes())
+    result=subprocess.run([str(cargo),"generate-lockfile","--offline","--manifest-path",str(copy/"Cargo.toml")],env=env,cwd=copy,stdin=subprocess.DEVNULL,capture_output=True,timeout=60,check=False)
+    record["exit"]=result.returncode;record["diagnostics"]=cargo_diagnostics(result.stdout,result.stderr)
+    if result.returncode!=0:
+        record["status"]="offline registry metadata or resolution unavailable";return record
+    generated=(copy/"Cargo.lock").read_bytes();record["generatedLockSha256"]=hashlib.sha256(generated).hexdigest()
+    original=subprocess.check_output([str(git),"-C",str(workspace),"show","HEAD:src-tauri/Cargo.lock"])
+    need(hashlib.sha1(b"blob "+str(len(original)).encode()+b"\0"+original).hexdigest()==product_lock_sha,"wrong immutable original Cargo lock")
+    record["diff"]=summarize_lock_diff(original.decode("utf-8"),(crate/"Cargo.lock").read_text(encoding="utf-8"),generated.decode("utf-8"))
+    record["status"]="offline resolution compared; not used for build"
+    return record
 def main():
     scope();m=load_loader();workspace,source=source_host_2022(m)
     root=m.checked_path(os.environ["RUNNER_TEMP"],directory=True)/("ge-agent-progress-relay-qualifier-"+os.environ["GITHUB_RUN_ID"]+"-"+os.environ["GITHUB_RUN_ATTEMPT"])
@@ -254,9 +357,22 @@ def main():
         need(m.checked_path(target,probe,directory=True)==target and not any(target.iterdir()),"private Cargo target not fresh")
         record["freshPrivateTarget"]=True
         compile_env=dict(env,CARGO_HOME=str(home),CARGO_TARGET_DIR=str(target),CARGO_REGISTRIES_CRATES_IO_PROTOCOL="sparse",RUSTC=str(rustc))
+        record["stage"]="exact locked Cargo metadata"
+        metadata=subprocess.run([str(cargo),"metadata","--locked","--format-version","1","--filter-platform","x86_64-pc-windows-msvc","--manifest-path",str(crate/"Cargo.toml")],env=compile_env,cwd=crate,stdin=subprocess.DEVNULL,capture_output=True,timeout=120,check=False)
+        record["metadataExit"]=metadata.returncode
+        record["metadataDiagnostics"]=cargo_diagnostics(metadata.stdout,metadata.stderr)
+        if metadata.returncode!=0:
+            if "locked-resolution-update-required" in record["metadataDiagnostics"]["classes"]:
+                record["stage"]="offline diagnostic only, original lock retained"
+                record["offlineLockDiagnostic"]=offline_lock_diagnostic(m,cargo,compile_env,probe,crate,workspace,git,home,"430fdd83159ea46a392586d8dc3e7900ea2e3b9e")
+                need(m.file_sha(crate/"Cargo.lock")==observed["Cargo.lock"],"fixture source or lock changed")
+            raise ValueError("locked metadata qualification failed")
+        record["metadataRoster"]=verify_locked_metadata(metadata.stdout,crate,(crate/"Cargo.lock").read_text(encoding="utf-8"))
+        need(m.file_sha(crate/"Cargo.lock")==observed["Cargo.lock"],"fixture source or lock changed")
         record["stage"]="locked fixture-only Cargo compile"
         result=subprocess.run([str(cargo),"build","--locked","--message-format=json-render-diagnostics","--target","x86_64-pc-windows-msvc","--manifest-path",str(crate/"Cargo.toml")],env=compile_env,cwd=crate,stdin=subprocess.DEVNULL,capture_output=True,timeout=420,check=False)
         record["compileExit"]=result.returncode;record["compileOutputSha256"]=hashlib.sha256(result.stdout+result.stderr).hexdigest()
+        record["compileDiagnostics"]=cargo_diagnostics(result.stdout,result.stderr)
         need(result.returncode==0,"tiny locked helper compile failed")
         record["stage"]="postcompile exact Cargo image";need(m.file_sha(cargo)==cargo_sha,"Cargo image changed")
         record["stage"]="postcompile exact rustc image";m.check_fixture_tool(tools,"rustc")
@@ -278,7 +394,7 @@ def main():
         m.check_fixture_tool(tools,"powershell");record["actualProductRelay"]=True
     except Exception as error:
         record["failureType"]=type(error).__name__
-        reasons={"Cargo image changed","fixture source or lock changed","wrong Cargo executable roster","foreign Cargo executable target","foreign Cargo executable path","invalid Cargo JSON","wrong generated fixture file identity","generated fixture path changed","unattributed Cargo hardlink","generated fixture changed during copy","generated held image changed","private staged image differs","unexpected stage member","foreign lexical path","unsafe lexical local path","local drive path only","fixed local volume required","foreign ancestor/reparse","foreign leaf/reparse","regular singly-linked file","directory required","aliased canonical path","fixture binary changed","native fixture failed","native no-write/no-delete open","native disk file type","native file metadata","native stable non-reparse identity","native canonical local DOS path","native canonical path identity","native file read","native held rewind","close native held file","native volume/file ID","held native metadata changed","native held read overflow","native held read length","unexpected native qualifier PATH","missing exact private known folders","foreign private PowerShell resolution","wrong existing product relay source","relay test extraction differs","ambiguous product relay source anchor","wrong Windows 2022 image","native hardlink enumeration start","native hardlink name bounds","native hardlink enumeration failed","unexpected extra hardlink","native hardlink enumeration incomplete","close native hardlink enumeration","wrong native hardlink roster","unsafe native hardlink name","foreign native hardlink name","unsafe Cargo hardlink suffix","foreign private Cargo target","Cargo hardlink peer bytes differ","Cargo hardlink roster changed","private Cargo target not fresh"}
+        reasons={"Cargo image changed","fixture source or lock changed","wrong Cargo executable roster","foreign Cargo executable target","foreign Cargo executable path","invalid Cargo JSON","wrong generated fixture file identity","generated fixture path changed","unattributed Cargo hardlink","generated fixture changed during copy","generated held image changed","private staged image differs","unexpected stage member","foreign lexical path","unsafe lexical local path","local drive path only","fixed local volume required","foreign ancestor/reparse","foreign leaf/reparse","regular singly-linked file","directory required","aliased canonical path","fixture binary changed","native fixture failed","native no-write/no-delete open","native disk file type","native file metadata","native stable non-reparse identity","native canonical local DOS path","native canonical path identity","native file read","native held rewind","close native held file","native volume/file ID","held native metadata changed","native held read overflow","native held read length","unexpected native qualifier PATH","missing exact private known folders","foreign private PowerShell resolution","wrong existing product relay source","relay test extraction differs","ambiguous product relay source anchor","wrong Windows 2022 image","native hardlink enumeration start","native hardlink name bounds","native hardlink enumeration failed","unexpected extra hardlink","native hardlink enumeration incomplete","close native hardlink enumeration","wrong native hardlink roster","unsafe native hardlink name","foreign native hardlink name","unsafe Cargo hardlink suffix","foreign private Cargo target","Cargo hardlink peer bytes differ","Cargo hardlink roster changed","private Cargo target not fresh","locked metadata qualification failed","tiny locked helper compile failed","Cargo diagnostic output too large","Cargo metadata output too large","Cargo metadata package roster","Cargo metadata package not in exact lock","Cargo metadata foreign root","Cargo metadata foreign source","Cargo metadata missing exact root","lock dependency identity ambiguous","duplicate lock package","wrong immutable original Cargo lock"}
         record["failureReason"]=str(error) if str(error) in reasons else "unclassified"
     finally:
         record["cleanup"]=m.cleanup_ordinary_profile(probe)

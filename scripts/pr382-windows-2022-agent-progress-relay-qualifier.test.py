@@ -92,4 +92,26 @@ class Tests(unittest.TestCase):
         self.assertEqual(m.extract_relay(product),fixture)
         self.assertNotEqual(m.extract_relay(product.replace("agent-progress {} {HOOK_ARG}","different {} {HOOK_ARG}")),fixture)
         with self.assertRaisesRegex(ValueError,"ambiguous product relay source anchor"):m.extract_relay(product.replace("const HOOK_ARG:","const OTHER_HOOK_ARG:"))
+    def test_cargo_diagnostics_do_not_retain_raw_text(self):
+        secret="private-unknown-path"
+        stdout=json.dumps({"reason":"compiler-message","message":{"level":"error","code":{"code":"E0425"},"message":secret}}).encode()
+        stderr=("error: the lock file "+secret+" needs to be updated but --locked was passed").encode()
+        result=m.cargo_diagnostics(stdout,stderr)
+        self.assertEqual(result["classes"],["locked-resolution-update-required"])
+        self.assertEqual(result["rustcCodes"],["E0425"]);self.assertEqual(result["compilerErrorCount"],1)
+        self.assertNotIn(secret,json.dumps(result))
+    def test_locked_metadata_and_offline_diff_allowlist(self):
+        registry="registry+https://github.com/rust-lang/crates.io-index"
+        old='[[package]]\nname="known"\nversion="1.0.0"\nsource="'+registry+'"\nchecksum="'+("a"*64)+'"\n'
+        root='[[package]]\nname="ge-agent-progress-relay-qualifier"\nversion="0.0.0"\ndependencies=["known"]\n'
+        mini=old+"\n"+root
+        expected={"packages":[{"name":"known","version":"1.0.0","source":registry},{"name":"ge-agent-progress-relay-qualifier","version":"0.0.0","source":None,"manifest_path":str(self.crate/"Cargo.toml")}]}
+        self.assertEqual(m.verify_locked_metadata(json.dumps(expected).encode(),self.crate,mini)["packageCount"],2)
+        expected["packages"][0]["version"]="2.0.0"
+        with self.assertRaisesRegex(ValueError,"Cargo metadata package not in exact lock"):m.verify_locked_metadata(json.dumps(expected).encode(),self.crate,mini)
+        self.assertIs(m.summarize_lock_diff(old,mini,mini)["exactB722PackageAndEdgeAllowlist"],True)
+        foreign=old.replace('name="known"','name="foreign-secret"')+"\n"+root.replace('"known"','"foreign-secret"')
+        result=m.summarize_lock_diff(old,mini,foreign)
+        self.assertIs(result["exactB722PackageAndEdgeAllowlist"],False)
+        self.assertGreater(result["unknownPackageCount"],0);self.assertNotIn("foreign-secret",json.dumps(result))
 if __name__=="__main__":unittest.main()
