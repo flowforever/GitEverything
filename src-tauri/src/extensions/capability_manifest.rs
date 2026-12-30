@@ -5,7 +5,7 @@
 use super::{invalid, manifest, Result};
 use serde::{de::{self, MapAccess, Visitor}, Deserialize, Serialize};
 use serde_json::Value;
-use sha2::{Digest, Sha256};
+use ring::digest;
 use std::{collections::{BTreeMap, HashSet}, fmt};
 
 pub(crate) const CAPABILITY_MANIFEST_SCHEMA: u32 = 4;
@@ -246,8 +246,8 @@ pub(crate) fn capability_contract_digest(p:&CapabilityServiceDeclaration)->Resul
     operations.sort_by(|a,b|a.name.cmp(&b.name));
     let value=serde_json::json!({"capabilityId":p.capability_id,"version":p.version,"operations":operations});
     let mut canonical=String::new();canonical_json(&value,&mut canonical)?;
-    let mut digest=Sha256::new();digest.update(b"giteverything.capability-contract.v1\0");digest.update(canonical.as_bytes());
-    Ok(format!("{:x}",digest.finalize()))
+    let mut hash=digest::Context::new(&digest::SHA256);hash.update(b"giteverything.capability-contract.v1\0");hash.update(canonical.as_bytes());
+    Ok(hash.finish().as_ref().iter().map(|byte|format!("{byte:02x}")).collect())
 }
 pub(crate) fn validate_capability_declarations(provides:&[CapabilityServiceDeclaration],consumes:&[CapabilityConsumerDeclaration])->Result<()>{
     if provides.len()>16||consumes.len()>16||(provides.is_empty()&&consumes.is_empty()){

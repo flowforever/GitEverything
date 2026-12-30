@@ -937,6 +937,110 @@ mod tests{
         assert!(emitter.publish(json!("late"),Instant::now()).is_err());
     }
     #[test]
+    fn cross_platform_plugin_and_agent_same_read_contract_provider_update_revokes_both_until_explicit_rebind(){
+        let(_dir,b,ctx_a,binding_a)=broker();
+        let svc=service("example.repo-summary","1.0.0");
+        catalog(&b,&svc,OperationRisk::Read,Origin::Publisher("example".into())).unwrap();
+        let(provider_instance,res)=plugin(&b,"example.primary",ctx_a,&binding_a,vec![svc.clone()],vec![]);
+        let(_provider,port)=res.unwrap();let mut port=port.unwrap();
+        let(_,res)=plugin(&b,"example.consumer",ctx_a,&binding_a,vec![],vec![requirement(&svc.capability_id,"^1.0.0",false)]);
+        let(plugin_consumer,_)=res.unwrap();
+        let agent_consumer=agent(&b,ctx_a,&binding_a,vec![requirement(&svc.capability_id,"^1.0.0",false)]);
+        // Both independently discover the same platform contract and exact
+        // implicit single provider binding, not each other's grant or handle.
+        let plugin_discovery=b.cross_discover(plugin_consumer,&svc.capability_id,"^1.0.0").unwrap();
+        let agent_discovery=b.cross_discover(agent_consumer,&svc.capability_id,"^1.0.0").unwrap();
+        assert_ne!(plugin_discovery.wire_handle(),agent_discovery.wire_handle());
+        assert_eq!(plugin_discovery.version(),agent_discovery.version());
+        let (_,alternate)=plugin(&b,"other.alternate",ctx_a,&binding_a,vec![svc.clone()],vec![]);
+        let(_alternate_id,_alternate_port)=alternate.unwrap();
+        // An actual second native context cannot discover context A's
+        // provider; neither a plugin nor an Agent can borrow its handles.
+        let binding_b=context(2);let ctx_b=b.open_context(binding_b.clone()).unwrap();
+        let(_,res)=plugin(&b,"example.foreign",ctx_b,&binding_b,vec![],vec![requirement(&svc.capability_id,"^1.0.0",true)]);
+        let(foreign_plugin,_)=res.unwrap();
+        let foreign_agent=agent(&b,ctx_b,&binding_b,vec![requirement(&svc.capability_id,"^1.0.0",true)]);
+        assert_eq!(b.cross_discover(foreign_plugin,&svc.capability_id,"^1.0.0").err(),Some(CrossDenied::Missing));
+        assert_eq!(b.cross_discover(foreign_agent,&svc.capability_id,"^1.0.0").err(),Some(CrossDenied::Missing));
+        let plugin_payload=json!({"text":"plugin-owned"});
+        let agent_payload=json!({"text":"agent-owned"});
+        let plugin_grant=grant(&b,plugin_consumer,&plugin_discovery,"read-summary",Kind::Request,&plugin_payload,OperationRisk::Read).unwrap();
+        let agent_grant=grant(&b,agent_consumer,&agent_discovery,"read-summary",Kind::Request,&agent_payload,OperationRisk::Read).unwrap();
+        assert!(b.cross_invoke(foreign_plugin,plugin_discovery.handle,plugin_grant,"read-summary",plugin_payload.clone()).is_err());
+        assert!(b.cross_invoke(foreign_agent,agent_discovery.handle,agent_grant,"read-summary",agent_payload.clone()).is_err());
+        assert!(b.cross_invoke(agent_consumer,plugin_discovery.handle,plugin_grant,"read-summary",plugin_payload.clone()).is_err());
+        assert!(b.cross_invoke(plugin_consumer,agent_discovery.handle,agent_grant,"read-summary",agent_payload.clone()).is_err());
+        let old_plugin_call=b.cross_invoke(plugin_consumer,plugin_discovery.handle,plugin_grant,"read-summary",plugin_payload.clone()).unwrap();
+        let old_agent_call=b.cross_invoke(agent_consumer,agent_discovery.handle,agent_grant,"read-summary",agent_payload.clone()).unwrap();
+        let plugin_request=request(&mut port);assert_eq!(plugin_request.payload(),&plugin_payload);
+        let agent_request=request(&mut port);assert_eq!(agent_request.payload(),&agent_payload);
+        let plugin_event_grant=grant(&b,plugin_consumer,&plugin_discovery,"updates",Kind::Event,&Value::Null,OperationRisk::Read).unwrap();
+        let agent_event_grant=grant(&b,agent_consumer,&agent_discovery,"updates",Kind::Event,&Value::Null,OperationRisk::Read).unwrap();
+        let old_plugin_sub=b.cross_subscribe(plugin_consumer,plugin_discovery.handle,plugin_event_grant,"updates",Value::Null).unwrap();
+        let old_agent_sub=b.cross_subscribe(agent_consumer,agent_discovery.handle,agent_event_grant,"updates",Value::Null).unwrap();
+        let mut plugin_emitter=subscription(&mut port);let mut agent_emitter=subscription(&mut port);
+        // An event already accepted into each exact consumer queue must
+        // also disappear on provider retirement, not just later emissions.
+        b.cross_publish_event(plugin_emitter.publish(json!("old plugin event"),Instant::now()).unwrap()).unwrap();
+        b.cross_publish_event(agent_emitter.publish(json!("old agent event"),Instant::now()).unwrap()).unwrap();
+        let stale_plugin_event=plugin_emitter.publish(json!("late plugin event"),Instant::now()).unwrap();
+        let stale_agent_event=agent_emitter.publish(json!("late agent event"),Instant::now()).unwrap();
+        let unused_plugin_grant=grant(&b,plugin_consumer,&plugin_discovery,"read-summary",Kind::Request,&plugin_payload,OperationRisk::Read).unwrap();
+        let unused_agent_grant=grant(&b,agent_consumer,&agent_discovery,"read-summary",Kind::Request,&agent_payload,OperationRisk::Read).unwrap();
+
+        // Disable the exact provider while BOTH calls/subscriptions are live.
+        // Another compatible provider is active, but there is no silent failover.
+        b.deactivate(provider_instance).unwrap();
+        assert!(plugin_request.cancelled(Instant::now())&&agent_request.cancelled(Instant::now()));
+        assert!(plugin_emitter.cancelled(Instant::now())&&agent_emitter.cancelled(Instant::now()));
+        assert_eq!(port.try_next(Instant::now()).err(),Some(CrossDenied::Inactive));
+        assert!(b.cross_complete(plugin_request.respond(json!({"text":"stale plugin result"}))).is_err());
+        assert!(b.cross_complete(agent_request.respond(json!({"text":"stale agent result"}))).is_err());
+        assert!(b.cross_publish_event(stale_plugin_event).is_err()&&b.cross_publish_event(stale_agent_event).is_err());
+        assert!(plugin_emitter.publish(json!("after disable"),Instant::now()).is_err());
+        assert!(agent_emitter.publish(json!("after disable"),Instant::now()).is_err());
+        assert!(b.cross_take(plugin_consumer,&old_plugin_call).is_err()&&b.cross_take(agent_consumer,&old_agent_call).is_err());
+        assert!(b.cross_poll_event(plugin_consumer,&old_plugin_sub).is_err()&&b.cross_poll_event(agent_consumer,&old_agent_sub).is_err());
+        assert_eq!(b.cross_discover(plugin_consumer,&svc.capability_id,"^1.0.0").err(),Some(CrossDenied::Inactive));
+        assert_eq!(b.cross_discover(agent_consumer,&svc.capability_id,"^1.0.0").err(),Some(CrossDenied::Inactive));
+        // Same provider plugin ID with new installed version/digest and
+        // activation epoch still cannot inherit the tombstoned binding.
+        let(_,res)=plugin_version(&b,"example.primary","2.0.0","d",ctx_a,&binding_a,vec![svc.clone()],vec![]);
+        let(replacement,replacement_port)=res.unwrap();let mut replacement_port=replacement_port.unwrap();
+        assert_eq!(b.cross_discover(plugin_consumer,&svc.capability_id,"^1.0.0").err(),Some(CrossDenied::Inactive));
+        assert_eq!(b.cross_discover(agent_consumer,&svc.capability_id,"^1.0.0").err(),Some(CrossDenied::Inactive));
+        selected(&b,ctx_a,&binding_a,replacement,&svc).unwrap();
+        let plugin_fresh=b.cross_discover(plugin_consumer,&svc.capability_id,"^1.0.0").unwrap();
+        let agent_fresh=b.cross_discover(agent_consumer,&svc.capability_id,"^1.0.0").unwrap();
+        assert_ne!(plugin_discovery.wire_handle(),plugin_fresh.wire_handle());
+        assert_ne!(agent_discovery.wire_handle(),agent_fresh.wire_handle());
+        assert!(b.cross_invoke(plugin_consumer,plugin_fresh.handle,unused_plugin_grant,"read-summary",plugin_payload.clone()).is_err());
+        assert!(b.cross_invoke(agent_consumer,agent_fresh.handle,unused_agent_grant,"read-summary",agent_payload.clone()).is_err());
+        // Each consumer needs its own new operation approval and exact new
+        // handle. Fresh request and subscription deliveries are independent.
+        let pg=grant(&b,plugin_consumer,&plugin_fresh,"read-summary",Kind::Request,&plugin_payload,OperationRisk::Read).unwrap();
+        let ag=grant(&b,agent_consumer,&agent_fresh,"read-summary",Kind::Request,&agent_payload,OperationRisk::Read).unwrap();
+        let pc=b.cross_invoke(plugin_consumer,plugin_fresh.handle,pg,"read-summary",plugin_payload).unwrap();
+        let ac=b.cross_invoke(agent_consumer,agent_fresh.handle,ag,"read-summary",agent_payload).unwrap();
+        b.cross_complete(request(&mut replacement_port).respond(json!({"text":"fresh plugin result"}))).unwrap();
+        b.cross_complete(request(&mut replacement_port).respond(json!({"text":"fresh agent result"}))).unwrap();
+        assert!(b.cross_take(agent_consumer,&pc).is_err()&&b.cross_take(plugin_consumer,&ac).is_err());
+        assert_eq!(b.cross_take(plugin_consumer,&pc).unwrap().value,json!({"text":"fresh plugin result"}));
+        assert_eq!(b.cross_take(agent_consumer,&ac).unwrap().value,json!({"text":"fresh agent result"}));
+        let pg=grant(&b,plugin_consumer,&plugin_fresh,"updates",Kind::Event,&Value::Null,OperationRisk::Read).unwrap();
+        let ag=grant(&b,agent_consumer,&agent_fresh,"updates",Kind::Event,&Value::Null,OperationRisk::Read).unwrap();
+        let ps=b.cross_subscribe(plugin_consumer,plugin_fresh.handle,pg,"updates",Value::Null).unwrap();
+        let as_=b.cross_subscribe(agent_consumer,agent_fresh.handle,ag,"updates",Value::Null).unwrap();
+        let mut pe=subscription(&mut replacement_port);let mut ae=subscription(&mut replacement_port);
+        b.cross_publish_event(pe.publish(json!("fresh plugin event"),Instant::now()).unwrap()).unwrap();
+        b.cross_publish_event(ae.publish(json!("fresh agent event"),Instant::now()).unwrap()).unwrap();
+        assert!(b.cross_poll_event(agent_consumer,&ps).is_err()&&b.cross_poll_event(plugin_consumer,&as_).is_err());
+        assert_eq!(b.cross_poll_event(plugin_consumer,&ps).unwrap().unwrap().value,json!("fresh plugin event"));
+        assert_eq!(b.cross_poll_event(agent_consumer,&as_).unwrap().unwrap().value,json!("fresh agent event"));
+        b.cross_unsubscribe(plugin_consumer,&ps).unwrap();b.cross_unsubscribe(agent_consumer,&as_).unwrap();
+        assert!(pe.cancelled(Instant::now())&&ae.cancelled(Instant::now()));
+    }
+    #[test]
     fn cross_platform_explicit_binding_ambiguity_and_sticky_provider_retirement_no_fallback(){
         let(_dir,b,ctx,binding)=broker();let svc=service("example.repo-summary","1.0.0");
         catalog(&b,&svc,OperationRisk::Read,Origin::Publisher("example".into())).unwrap();
