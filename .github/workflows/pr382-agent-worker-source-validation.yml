@@ -1,0 +1,377 @@
+name: Exact Agent and Worker source validation
+run-name: Exact Agent and Worker source validation
+on:
+  push:
+    branches: ['test/refactor-agent-worker-source-validation-20261230']
+    paths:
+      - '.github/workflows/pr382-agent-worker-source-validation.yml'
+permissions:
+  contents: read
+jobs:
+  scope:
+    if: ${{ github.run_attempt == '1' && github.event.created == true && github.event.deleted == false && github.event.forced == false && github.repository_id == '1460836179' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      source: ${{ steps.scope.outputs.source }}
+      tree: ${{ steps.scope.outputs.tree }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          ref: ${{ github.sha }}
+      - name: Verify exact immutable source and validator scope
+        id: scope
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/pr382-agent-worker-scope"
+          echo 'ebdb2b44a00993c20339211d7bd36fed746358683147d996f36ebfadbc765865  scripts/pr382-agent-worker-source-validation.py' | sha256sum -c
+          python3 -B scripts/pr382-agent-worker-source-validation.py self-test | tee "$RUNNER_TEMP/pr382-agent-worker-scope/self-test.txt"
+          python3 -B scripts/pr382-agent-worker-source-validation.py scope | tee "$RUNNER_TEMP/pr382-agent-worker-scope/scope.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: pr382-agent-worker-scope-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/pr382-agent-worker-scope/
+          if-no-files-found: error
+          retention-days: 14
+  native:
+    needs: scope
+    if: ${{ github.run_attempt == '1' && needs.scope.result == 'success' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            platform: linux
+            rust_host: x86_64-unknown-linux-gnu
+          - os: macos-26-intel
+            platform: macos
+            rust_host: x86_64-apple-darwin
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    env:
+      EXPECTED_SHA: ${{ needs.scope.outputs.source }}
+      EXPECTED_TREE: ${{ needs.scope.outputs.tree }}
+      PLATFORM: ${{ matrix.platform }}
+      RUST_HOST: ${{ matrix.rust_host }}
+      RUSTUP_TOOLCHAIN: '1.98.0'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_INCREMENTAL: '0'
+      GITDESKTOP_REFACTOR_PREVIEW: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          ref: ${{ needs.scope.outputs.source }}
+      - uses: actions/setup-python@e797f83bcb11b83ae66e0230d6156d7c80228e7c
+        with:
+          python-version: '3.12'
+      - id: setup
+        name: Verify source and exact Rust toolchain, install official components only if missing
+        shell: bash
+        run: |
+          set -euo pipefail
+          proof="$RUNNER_TEMP/pr382-agent-worker-native"
+          mkdir -p "$proof"
+          git show "$GITHUB_SHA:scripts/pr382-agent-worker-source-validation.py" > "$proof/guard.py"
+          git show "$GITHUB_SHA:test/e2e/pr382-agent-worker-source-validation.json" > "$proof/manifest.json"
+          python -B "$proof/guard.py" verify-job "$PLATFORM" | tee "$proof/source.txt"
+          if ! rustup toolchain list | grep -Eq '^1\.98\.0(-[^ ]+)?( |$)'; then
+            rustup toolchain install 1.98.0 --profile minimal
+          fi
+          if ! rustup component list --toolchain 1.98.0 --installed | grep -Eq '^clippy(-[^ ]+)?$'; then
+            rustup component add clippy --toolchain 1.98.0
+          fi
+          rustc +1.98.0 -vV | tee "$proof/rust-version.txt"
+          grep -Fx 'release: 1.98.0' "$proof/rust-version.txt"
+          grep -Fx 'commit-hash: 88d9e12ae178fab0fb5cc050a94da85685d449ea' "$proof/rust-version.txt"
+          grep -Fx "host: $RUST_HOST" "$proof/rust-version.txt"
+          cargo +1.98.0 clippy --version | tee "$proof/clippy-version.txt"
+          grep -F 'clippy 0.1.98' "$proof/clippy-version.txt" >/dev/null
+          if [[ "${ImageVersion:-}" =~ ^[A-Za-z0-9._-]+$ ]]; then printf 'cache_image=%s\n' "$ImageVersion" >> "$GITHUB_OUTPUT"; fi
+          mkdir -p dist
+          printf '<!doctype html><title>Native source tests only</title>\n' > dist/index.html
+      - uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4
+        if: ${{ steps.setup.outputs.cache_image != '' }}
+        with:
+          workspaces: './src-tauri -> target'
+          shared-key: reviewed-agent-worker-native-dependencies-v1
+          key: ${{ matrix.os }}-rust-1.98.0-${{ steps.setup.outputs.cache_image }}-${{ hashFiles('src-tauri/Cargo.lock') }}
+          cache-targets: true
+          cache-bin: false
+          cache-workspace-crates: false
+      - id: native_deps
+        name: Native Linux libraries only
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf build-essential libssl-dev file libgles2
+      - name: Compile one exact fresh unit test executable (no App)
+        shell: bash
+        run: |
+          set -euo pipefail
+          proof="$RUNNER_TEMP/pr382-agent-worker-native"
+          cargo +1.98.0 test --locked --manifest-path src-tauri/Cargo.toml --lib --no-run --jobs 2 --message-format=json > "$proof/cargo.json" 2> "$proof/cargo.stderr"
+          git diff --exit-code HEAD --
+      - name: Seal and run exact affected native roster
+        shell: bash
+        run: |
+          set -euo pipefail
+          proof="$RUNNER_TEMP/pr382-agent-worker-native"
+          python -B "$proof/guard.py" unix-run "$PLATFORM" "$proof/cargo.json" "$proof/fixtures" "$proof/manifest.json"
+          git diff --exit-code HEAD --
+      - name: Actual locked Clippy for production and test targets
+        if: ${{ always() && !cancelled() && steps.setup.outcome == 'success' && (runner.os != 'Linux' || steps.native_deps.outcome == 'success') }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          proof="$RUNNER_TEMP/pr382-agent-worker-native"
+          python -B "$proof/guard.py" verify-job "$PLATFORM" >/dev/null
+          cargo +1.98.0 clippy --locked --manifest-path src-tauri/Cargo.toml --all-targets --jobs 2 -- -D warnings 2>&1 | tee "$proof/clippy-all-targets.log"
+          git diff --exit-code HEAD --
+      - name: Actual locked release-gated stable-mode Clippy (no packaging)
+        if: ${{ always() && !cancelled() && steps.setup.outcome == 'success' && (runner.os != 'Linux' || steps.native_deps.outcome == 'success') }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          proof="$RUNNER_TEMP/pr382-agent-worker-native"
+          python -B "$proof/guard.py" verify-job "$PLATFORM" >/dev/null
+          env -u GITDESKTOP_REFACTOR_PREVIEW GITDESKTOP_FORK_STABLE=1 cargo +1.98.0 clippy --release --locked --manifest-path src-tauri/Cargo.toml --jobs 2 -- -D warnings 2>&1 | tee "$proof/clippy-release-stable.log"
+          git diff --exit-code HEAD --
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: pr382-agent-worker-native-${{ matrix.platform }}-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/pr382-agent-worker-native/*.txt
+            ${{ runner.temp }}/pr382-agent-worker-native/*.log
+            ${{ runner.temp }}/pr382-agent-worker-native/cargo.json
+            ${{ runner.temp }}/pr382-agent-worker-native/cargo.stderr
+            ${{ runner.temp }}/pr382-agent-worker-native/manifest.json
+            ${{ runner.temp }}/pr382-agent-worker-native/fixtures/*.json
+            ${{ runner.temp }}/pr382-agent-worker-native/fixtures/*.txt
+            ${{ runner.temp }}/pr382-agent-worker-native/fixtures/*.stderr
+          if-no-files-found: error
+          retention-days: 14
+  windows:
+    needs: scope
+    if: ${{ github.run_attempt == '1' && needs.scope.result == 'success' }}
+    runs-on: windows-2025
+    timeout-minutes: 90
+    env:
+      EXPECTED_SHA: ${{ needs.scope.outputs.source }}
+      EXPECTED_TREE: ${{ needs.scope.outputs.tree }}
+      RUSTUP_TOOLCHAIN: '1.98.0'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_INCREMENTAL: '0'
+      GITDESKTOP_REFACTOR_PREVIEW: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        env:
+          GIT_CONFIG_COUNT: '1'
+          GIT_CONFIG_KEY_0: core.autocrlf
+          GIT_CONFIG_VALUE_0: 'false'
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          ref: ${{ needs.scope.outputs.source }}
+      - uses: actions/setup-python@e797f83bcb11b83ae66e0230d6156d7c80228e7c
+        with:
+          python-version: '3.12'
+      - name: Verify exact source, exact Windows helper and compiler
+        id: setup
+        shell: bash
+        run: |
+          set -euo pipefail
+          proof="$RUNNER_TEMP/pr382-agent-worker-windows"
+          mkdir -p "$proof"
+          git show "$GITHUB_SHA:scripts/pr382-agent-worker-source-validation.py" > "$proof/guard.py"
+          git show "$GITHUB_SHA:scripts/pr382-agent-worker-windows-libtest-seal-run.py" > "$proof/runner.py"
+          git show "$GITHUB_SHA:test/e2e/pr382-agent-worker-source-validation.json" > "$proof/manifest.json"
+          python -B "$proof/guard.py" verify-job windows | tee "$proof/source.txt"
+          python -B -c 'import hashlib,json,pathlib,sys; p=pathlib.Path(sys.argv[1]); m=json.loads((p/"manifest.json").read_bytes()); assert hashlib.sha256((p/"runner.py").read_bytes()).hexdigest()==m["windowsHelperSha256"]' "$proof"
+          if ! rustup toolchain list | grep -Eq '^1\.98\.0(-[^ ]+)?( |$)'; then
+            rustup toolchain install 1.98.0 --profile minimal
+          fi
+          if ! rustup component list --toolchain 1.98.0 --installed | grep -Eq '^clippy(-[^ ]+)?$'; then
+            rustup component add clippy --toolchain 1.98.0
+          fi
+          rustc +1.98.0 -vV | tee "$proof/rust-version.txt"
+          grep -Fx 'release: 1.98.0' "$proof/rust-version.txt"
+          grep -Fx 'commit-hash: 88d9e12ae178fab0fb5cc050a94da85685d449ea' "$proof/rust-version.txt"
+          grep -Fx 'host: x86_64-pc-windows-msvc' "$proof/rust-version.txt"
+          cargo +1.98.0 clippy --version | tee "$proof/clippy-version.txt"
+          grep -F 'clippy 0.1.98' "$proof/clippy-version.txt" >/dev/null
+          if [[ "${ImageVersion:-}" =~ ^[A-Za-z0-9._-]+$ ]]; then printf 'cache_image=%s\n' "$ImageVersion" >> "$GITHUB_OUTPUT"; fi
+          mkdir -p dist
+          printf '<!doctype html><title>Native source tests only</title>\n' > dist/index.html
+      - uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4
+        if: ${{ steps.setup.outputs.cache_image != '' }}
+        with:
+          workspaces: './src-tauri -> target'
+          shared-key: reviewed-agent-worker-native-dependencies-v1
+          key: windows-2025-rust-1.98.0-${{ steps.setup.outputs.cache_image }}-${{ hashFiles('src-tauri/Cargo.lock') }}
+          cache-targets: true
+          cache-bin: false
+          cache-workspace-crates: false
+      - name: Compile one exact fresh Rust libtest executable, no launch
+        shell: bash
+        run: |
+          set -euo pipefail
+          proof="$RUNNER_TEMP/pr382-agent-worker-windows"
+          cargo +1.98.0 test --locked --manifest-path src-tauri/Cargo.toml --lib --no-run --jobs 2 --message-format=json > "$proof/cargo.json" 2> "$proof/cargo.stderr"
+          git diff --exit-code HEAD --
+      - name: Seal and inspect exact native image before execution
+        shell: bash
+        run: |
+          set -euo pipefail
+          proof="$RUNNER_TEMP/pr382-agent-worker-windows"
+          python -B "$proof/runner.py" seal "$proof/cargo.json" "$proof/sealed-image" "$proof/seal-proof"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: pr382-agent-worker-windows-seal-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/pr382-agent-worker-windows/sealed-image/
+            ${{ runner.temp }}/pr382-agent-worker-windows/seal-proof/
+            ${{ runner.temp }}/pr382-agent-worker-windows/cargo.json
+            ${{ runner.temp }}/pr382-agent-worker-windows/cargo.stderr
+            ${{ runner.temp }}/pr382-agent-worker-windows/source.txt
+            ${{ runner.temp }}/pr382-agent-worker-windows/rust-version.txt
+            ${{ runner.temp }}/pr382-agent-worker-windows/manifest.json
+          if-no-files-found: error
+          retention-days: 14
+      - name: Exact qualified Windows native roster
+        shell: bash
+        run: |
+          set -euo pipefail
+          proof="$RUNNER_TEMP/pr382-agent-worker-windows"
+          python -B "$proof/runner.py" run "$proof/sealed-image" "$proof/actual-run" "$proof/seal-proof" "$proof/manifest.json"
+          git diff --exit-code HEAD --
+      - name: Actual locked Clippy for production and test targets
+        if: ${{ always() && !cancelled() && steps.setup.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          proof="$RUNNER_TEMP/pr382-agent-worker-windows"
+          python -B "$proof/guard.py" verify-job windows >/dev/null
+          cargo +1.98.0 clippy --locked --manifest-path src-tauri/Cargo.toml --all-targets --jobs 2 -- -D warnings 2>&1 | tee "$proof/clippy-all-targets.log"
+          git diff --exit-code HEAD --
+      - name: Actual locked release-gated stable-mode Clippy (no packaging)
+        if: ${{ always() && !cancelled() && steps.setup.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          proof="$RUNNER_TEMP/pr382-agent-worker-windows"
+          python -B "$proof/guard.py" verify-job windows >/dev/null
+          env -u GITDESKTOP_REFACTOR_PREVIEW GITDESKTOP_FORK_STABLE=1 cargo +1.98.0 clippy --release --locked --manifest-path src-tauri/Cargo.toml --jobs 2 -- -D warnings 2>&1 | tee "$proof/clippy-release-stable.log"
+          git diff --exit-code HEAD --
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: pr382-agent-worker-windows-results-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/pr382-agent-worker-windows/actual-run/
+            ${{ runner.temp }}/pr382-agent-worker-windows/source.txt
+            ${{ runner.temp }}/pr382-agent-worker-windows/*.log
+            ${{ runner.temp }}/pr382-agent-worker-windows/*-version.txt
+          if-no-files-found: error
+          retention-days: 14
+  node:
+    needs: scope
+    if: ${{ github.run_attempt == '1' && needs.scope.result == 'success' }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            platform: linux
+          - os: macos-26-intel
+            platform: macos
+          - os: windows-2025
+            platform: windows
+    env:
+      EXPECTED_SHA: ${{ needs.scope.outputs.source }}
+      EXPECTED_TREE: ${{ needs.scope.outputs.tree }}
+      PLATFORM: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        env:
+          GIT_CONFIG_COUNT: '1'
+          GIT_CONFIG_KEY_0: core.autocrlf
+          GIT_CONFIG_VALUE_0: 'false'
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          ref: ${{ needs.scope.outputs.source }}
+      - uses: actions/setup-python@e797f83bcb11b83ae66e0230d6156d7c80228e7c
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - id: setup
+        name: Verify exact source and Node fixture inputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          proof="$RUNNER_TEMP/pr382-agent-worker-node"
+          mkdir -p "$proof"
+          git show "$GITHUB_SHA:scripts/pr382-agent-worker-source-validation.py" > "$proof/guard.py"
+          git show "$GITHUB_SHA:test/e2e/pr382-agent-worker-source-validation.json" > "$proof/manifest.json"
+          python -B "$proof/guard.py" verify-job "$PLATFORM" | tee "$proof/source.txt"
+      - name: Actual exact Node staging and custody fixtures
+        shell: bash
+        run: |
+          set -euo pipefail
+          proof="$RUNNER_TEMP/pr382-agent-worker-node"
+          python -B "$proof/guard.py" node-run "$PLATFORM" "$proof/manifest.json" "$proof/results"
+          git diff --exit-code HEAD --
+      - name: Existing Rust source invariant scanner
+        if: ${{ always() && !cancelled() && steps.setup.outcome == 'success' && runner.os == 'Linux' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          proof="$RUNNER_TEMP/pr382-agent-worker-node"
+          node scripts/check-rust-invariants.mjs 2>&1 | tee "$proof/source-static.log"
+          git diff --exit-code HEAD --
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: pr382-agent-worker-node-${{ matrix.platform }}-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/pr382-agent-worker-node/source.txt
+            ${{ runner.temp }}/pr382-agent-worker-node/source-static.log
+            ${{ runner.temp }}/pr382-agent-worker-node/results/*.json
+            ${{ runner.temp }}/pr382-agent-worker-node/results/*.tap
+            ${{ runner.temp }}/pr382-agent-worker-node/results/*.stderr
+          if-no-files-found: error
+          retention-days: 14
+  readiness:
+    needs: [scope, native, windows, node]
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require all exact source fixture and Clippy jobs, no execution authority
+        env:
+          SCOPE: ${{ needs.scope.result }}
+          NATIVE: ${{ needs.native.result }}
+          WINDOWS: ${{ needs.windows.result }}
+          NODE: ${{ needs.node.result }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$SCOPE" = success
+          test "$NATIVE" = success
+          test "$WINDOWS" = success
+          test "$NODE" = success
+          printf '%s\n' '{"jobStatusOnly":true,"rawArtifactReviewRequired":true,"applicationPackage":false,"productionAuthority":false,"historicalAdmission":false}'
