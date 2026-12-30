@@ -6,6 +6,7 @@ import type {
   DeltaDiff,
   DiffStatEntry,
   FileDiff,
+  LocalReviewComparison,
   StagedDiff,
 } from "../types";
 
@@ -15,6 +16,34 @@ export const gitCompareBranches = (
   compare: string,
 ) =>
   invoke<BranchComparison>("git_compare_branches", { repoPath, base, compare });
+
+export const gitLocalReviewComparison = (
+  repoPath: string,
+  base: string,
+  head: string,
+) =>
+  invoke<LocalReviewComparison>("git_local_review_comparison", {
+    repoPath,
+    base,
+    head,
+  });
+
+export const gitLocalReviewDiff = (
+  repoPath: string,
+  base: string,
+  head: string,
+  baseSha: string,
+  headSha: string,
+  maxBytes: number,
+) =>
+  invoke<StagedDiff>("git_local_review_diff", {
+    repoPath,
+    base,
+    head,
+    baseSha,
+    headSha,
+    maxBytes,
+  });
 
 export const gitBranchAhead = (
   repoPath: string,

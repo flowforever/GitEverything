@@ -1,0 +1,11 @@
+{
+  "kind": "feature",
+  "rationale": "The refactor Preview lists Pi Agent readiness and local observation separately from OpenCode; native owner/checkout-bound observation is closed and retains no execution authority. Exact capability projection refuses unsupported provider claims. Register candidate source tests only; no historical baseline or production Agent activation credit.",
+  "fragments": ["changelog.d/changed-pi-preview-readiness.md"],
+  "cases": ["GE-AG-006"],
+  "assertions": [
+    "src/test/pi-observation-panel.test.tsx",
+    "src/test/pi-local-profile-observation.test.tsx",
+    "src/test/agent-harness-preview.test.ts"
+  ]
+}

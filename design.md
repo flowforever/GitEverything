@@ -201,3 +201,9 @@ live file-header position, then keeps the actual header aligned through lazy
 hydration. A new wheel, pointer or keyboard interaction takes control promptly.
 The Chromium fixture also stresses the Markdown tree jump under 4× CPU
 throttling, retaining the six successive anchor/visibility checks.
+
+### Host context on declarative extension surfaces
+
+- Enabled, exact-installed declarative Repo and My Work dashboards may show a compact, read-only **Host context** summary next to the package content. Keep the material neutral and opaque (semantic muted background, thin theme border, normal foreground, tabular numerals). No new tab, heading hierarchy, popup, animation or layout dependency on the plugin. This context is clearly labeled as visible only to the user, not shared with the extension.
+- Repo shows existing Core Git status file counts (changed, staged, unstaged); a file changed on both sides counts once in the changed total. My Work shows the current painted visible item count after provider/filter/collapse, not an invented result total; hide it for unknown/pending provider data or unsupported queues. A selected extension review profile shows the exact current comparison's known changed-file count only while the selection is still valid. Never show stale or placeholder values as current, and retire the profile scope on comparison changes until the user explicitly reselects.
+- Do not add permission grants, guest reads, arbitrary HTML, commands, callback or executable event ingress. A view's immutable registry identity, slot and current host scope must match at render. The host reads existing screen data only, does not start queries to populate a plugin view, and does not transmit repository/account/review data to an extension. Unsupported MR dashboard locations and external-worker ViewModel publication remain unavailable pending an independently authorized and verified native boundary.

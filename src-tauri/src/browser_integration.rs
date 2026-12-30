@@ -212,7 +212,7 @@ fn config_lock() -> Result<std::sync::MutexGuard<'static, ()>, String> {
 }
 
 fn supported() -> bool {
-    cfg!(any(target_os = "macos", windows))
+    !crate::app_identity::REFACTOR_PREVIEW && cfg!(any(target_os = "macos", windows))
 }
 
 fn manifest_path(browser: Browser) -> Result<PathBuf, String> {
@@ -393,6 +393,7 @@ fn status(known: &[String], config: BrowserConfig) -> BrowserStatus {
     }
 }
 fn main_only(window: &tauri::WebviewWindow) -> Result<(), String> {
+    if crate::app_identity::REFACTOR_PREVIEW { return Err("Browser integration is disabled in GitEverything Refactor Preview.".into()); }
     if window.label() != "main" {
         return Err("Use Browser Integration in the main window.".into());
     }
@@ -409,6 +410,9 @@ async fn blocking<T: Send + 'static>(
 pub async fn browser_integration_status(
     window: tauri::WebviewWindow,
 ) -> Result<BrowserStatus, String> {
+    if crate::app_identity::REFACTOR_PREVIEW && window.label() == "main" {
+        return Ok(BrowserStatus { supported: false, config: BrowserConfig::default(), known_hosts: Vec::new(), chrome_registered: false, edge_registered: false, chrome_last_seen: None, edge_last_seen: None, update_available: false });
+    }
     main_only(&window)?;
     let known = known_browser_hosts(crate::forge::gitlab_work::gitlab_work_hosts().await)?;
     blocking(move || {
@@ -719,6 +723,9 @@ fn process_request(request: Request) -> bool {
 }
 
 pub fn run_native_host(origin: &str) {
+    if crate::app_identity::REFACTOR_PREVIEW {
+        return;
+    }
     if origin != format!("chrome-extension://{EXTENSION_ID}/")
         && origin != format!("chrome-extension://{EXTENSION_ID}")
     {
@@ -734,7 +741,7 @@ pub(crate) fn enqueue_args(args: &[String]) -> Option<bool> {
     if args.get(1).map(String::as_str) != Some("--browser-open-mr") {
         return None;
     }
-    if args.len() != 5 {
+    if crate::app_identity::REFACTOR_PREVIEW || args.len() != 5 {
         return Some(false);
     }
     let browser = match args[2].as_str() {
@@ -766,6 +773,7 @@ pub(crate) fn enqueue_args(args: &[String]) -> Option<bool> {
 pub async fn browser_integration_take(
     window: tauri::WebviewWindow,
 ) -> Result<Vec<BrowserMr>, String> {
+    if crate::app_identity::REFACTOR_PREVIEW && window.label() == "main" { return Ok(Vec::new()); }
     main_only(&window)?;
     let pending = QUEUE
         .lock()

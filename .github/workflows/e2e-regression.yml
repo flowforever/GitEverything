@@ -675,7 +675,7 @@ jobs:
         with:
           python-version: '3.12'
       - name: Prepare Python overlay guard
-        run: python -m py_compile scripts/e2e-prepare-embedded.py
+        run: python -B scripts/e2e-prepare-embedded.test.py
       - name: Actual WebView2 GUI plus isolated Git index
         shell: pwsh
         run: scripts/e2e-native-windows.ps1

@@ -1,6 +1,6 @@
 import { useQueries } from "@tanstack/react-query";
 import { useMemo } from "react";
-import { jiraProjectCatalog } from "./api";
+import { hostJiraReads } from "@/lib/extensions/jira-read-adapter";
 import {
   jiraCredentialScope,
   useJiraCredentialScopeList,
@@ -69,11 +69,9 @@ async function loadProjects(
     scope.revision,
   );
   if (prior && projectCatalogIsFresh(prior.fetchedAt, Date.now())) return prior;
-  let catalog: Awaited<ReturnType<typeof jiraProjectCatalog>>;
+  let catalog: Awaited<ReturnType<typeof hostJiraReads.projectCatalog>>;
   try {
-    catalog = await withJiraCredentialScope(connection.site, scope, () =>
-      jiraProjectCatalog(connection.site),
-    );
+    catalog = await hostJiraReads.projectCatalog(connection.site, scope);
   } catch (error) {
     if (
       prior &&

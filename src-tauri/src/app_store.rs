@@ -93,7 +93,8 @@ fn store_path() -> Option<PathBuf> {
     if let Some(dir) = test_store_dir() {
         return Some(dir.join(STORE_FILE));
     }
-    let dir = resolve_store_dir(std::env::var("GD_SETTINGS_DIR").ok().as_deref(), cfg!(test))?;
+    let override_dir = if crate::app_identity::REFACTOR_PREVIEW { None } else { std::env::var("GD_SETTINGS_DIR").ok() };
+    let dir = resolve_store_dir(override_dir.as_deref(), cfg!(test))?;
     Some(dir.join(STORE_FILE))
 }
 

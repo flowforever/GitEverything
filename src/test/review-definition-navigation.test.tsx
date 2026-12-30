@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
+  act,
   createEvent,
   fireEvent,
   render,
@@ -12,15 +13,10 @@ import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DiffTextSearch } from "@/features/diff/DiffTextSearch";
+import { runHostCodeNavigation } from "@/features/pulls/definition/host-code-navigation-provider";
 import { DefinitionSourceOpenContext } from "@/features/pulls/definition/open-unchanged-source";
 import { RepositorySourcePanel } from "@/features/pulls/definition/RepositorySourcePanel";
 import { ReviewDefinitionNavigation } from "@/features/pulls/definition/ReviewDefinitionNavigation";
-import {
-  readReviewSymbols,
-  resolveReviewDefinition,
-} from "@/features/pulls/definition/review-definition-engine";
-import type { ReviewDefinitionInput } from "@/features/pulls/definition/review-definition-types";
-import { resolveReviewReferenceRequest } from "@/features/pulls/definition/review-reference-engine";
 import { definitionCandidate } from "@/features/pulls/definition/use-definition-hover";
 import { PrSourceFile } from "@/features/pulls/PrSourceFile";
 import { WorktreeFilePreview } from "@/features/repository/WorktreeFilePreview";
@@ -88,23 +84,9 @@ const headFiles = {
 class TestWorker {
   onmessage: ((event: { data: unknown }) => void) | null = null;
   onerror = null;
-  postMessage(
-    input:
-      | ReviewDefinitionInput
-      | { kind: "symbols"; path: string; text: string },
-  ) {
+  postMessage(input: unknown) {
     queueMicrotask(() =>
-      this.onmessage?.({
-        data:
-          "kind" in input
-            ? { symbols: readReviewSymbols(input.path, input.text) }
-            : {
-                result:
-                  input.mode === "references"
-                    ? resolveReviewReferenceRequest(input)
-                    : resolveReviewDefinition(input),
-              },
-      }),
+      this.onmessage?.({ data: runHostCodeNavigation(input) }),
     );
   }
   terminate() {
@@ -216,6 +198,146 @@ afterEach(() => {
   if (originalCaret)
     Object.defineProperty(document, "caretPositionFromPoint", originalCaret);
   else Reflect.deleteProperty(document, "caretPositionFromPoint");
+});
+
+describe("host language service request scope", () => {
+  it.each(["wrong reply", "disabled while pending"] as const)(
+    "does not land a definition from %s",
+    async (kind) => {
+      let release: (() => void) | undefined;
+      const posted = vi.fn();
+      class HeldWorker extends TestWorker {
+        postMessage(input: unknown) {
+          posted(input);
+          const original = this.onmessage;
+          release = () => {
+            const response = runHostCodeNavigation(input);
+            original?.({
+              data:
+                kind === "wrong reply"
+                  ? { ...response, requestId: -1 }
+                  : response,
+            });
+          };
+        }
+      }
+      vi.stubGlobal("Worker", HeldWorker);
+      const run = vi.fn(async (cmd: string, args?: Record<string, unknown>) => {
+        if (cmd === "git_pr_snapshot_files")
+          return track.map((path) => ({ path, undecodable: false }));
+        if (cmd === "git_pr_snapshot_file") {
+          expect(args?.headSha).toBe(HEAD);
+          const text =
+            headFiles[String(args?.filePath) as keyof typeof headFiles];
+          return { base64: btoa(text), size: text.length, tooLarge: false };
+        }
+        throw new Error("Unexpected command");
+      });
+      installTransport({
+        invoke: <T,>(cmd: string, args?: Record<string, unknown>) =>
+          run(cmd, args) as Promise<T>,
+      });
+      const client = new QueryClient();
+      const fixture = (enabled: boolean) => (
+        <QueryClientProvider client={client}>
+          <Fixture enabled={enabled} />
+        </QueryClientProvider>
+      );
+      const view = render(fixture(true));
+      const code = screen.getByTestId("new-code");
+      Object.defineProperty(document, "caretPositionFromPoint", {
+        configurable: true,
+        value: () => ({
+          offsetNode: code.firstChild,
+          offset: displayed.indexOf("total"),
+        }),
+      });
+      fireEvent.contextMenu(code);
+      fireEvent.click(screen.getByRole("button", { name: "Go to definition" }));
+      await waitFor(() =>
+        expect(posted).toHaveBeenCalledWith(
+          expect.objectContaining({
+            provider: "ge.code-navigation.typescript",
+            operation: "definition",
+            requestId: expect.any(Number),
+          }),
+        ),
+      );
+      if (kind === "disabled while pending") view.rerender(fixture(false));
+      await act(async () => release?.());
+      await waitFor(() =>
+        expect(navigationDiagnostic).toHaveBeenCalledWith(
+          expect.objectContaining({
+            stage: "result",
+            outcome: kind === "wrong reply" ? "failed" : "cancelled",
+          }),
+        ),
+      );
+      expect(screen.queryByRole("region", { name: "Definition" })).toBeNull();
+      expect(
+        screen.getByRole("textbox", { name: "Unsent review draft" }),
+      ).toHaveValue("Keep this draft");
+    },
+  );
+});
+
+it("Peek symbols refuse a mismatched worker reply without changing the selected source", async () => {
+  const posted = vi.fn();
+  class WrongSymbolWorker extends TestWorker {
+    postMessage(input: unknown) {
+      posted(input);
+      const response = runHostCodeNavigation(input);
+      queueMicrotask(() =>
+        this.onmessage?.({ data: { ...response, requestId: -1 } }),
+      );
+    }
+  }
+  vi.stubGlobal("Worker", WrongSymbolWorker);
+  const run = vi.fn(async (cmd: string, args?: Record<string, unknown>) => {
+    if (cmd === "git_pr_snapshot_files")
+      return track.map((path) => ({ path, undecodable: false }));
+    if (cmd === "git_pr_snapshot_file") {
+      expect(args?.headSha).toBe(HEAD);
+      const text = headFiles[String(args?.filePath) as keyof typeof headFiles];
+      return { base64: btoa(text), size: text.length, tooLarge: false };
+    }
+    throw new Error("Unexpected command");
+  });
+  installTransport({
+    invoke: <T,>(cmd: string, args?: Record<string, unknown>) =>
+      run(cmd, args) as Promise<T>,
+  });
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <Fixture />
+    </QueryClientProvider>,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Quick Open" }));
+  const input = await screen.findByRole("textbox", {
+    name: "Find a file by path",
+  });
+  fireEvent.change(input, { target: { value: "math.ts:2" } });
+  await screen.findByRole("button", { name: targetPath });
+  fireEvent.keyDown(input, { key: "Enter" });
+  const peek = await screen.findByRole("region", { name: "Definition" });
+  expect(peek).toHaveTextContent(`${targetPath}:2`);
+  fireEvent.change(
+    within(peek).getByRole("textbox", { name: "Find symbol in this file" }),
+    {
+      target: { value: "@total" },
+    },
+  );
+  expect(
+    await within(peek).findByText("Could not read symbols."),
+  ).toBeVisible();
+  expect(posted).toHaveBeenCalledWith(
+    expect.objectContaining({
+      provider: "ge.code-navigation.typescript",
+      operation: "symbols",
+    }),
+  );
+  expect(within(peek).queryByRole("button", { name: "total · 1" })).toBeNull();
+  expect(peek).toHaveTextContent(`${targetPath}:2`);
 });
 
 describe("snapshot budget and navigation diagnostics", () => {

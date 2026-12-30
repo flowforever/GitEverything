@@ -151,7 +151,7 @@ export function PrReviewPanel({
   stale?: boolean;
   /** Why the conversation won't take a comment (locked or archived): holds both
    *  Posts (live and history) with it. A post in flight outranks it; it outranks
-   *  `stale`. Local PRs pass none. */
+   *  `stale`. Local PRs also hold stale immutable comparisons. */
   conversationHoldReason?: string | null;
   changedFileCount?: number;
   onOpenFinding?: (record: PersistedReview, finding?: ReviewFinding) => void;
@@ -596,6 +596,7 @@ export function PrReviewPanel({
               scopeKey + ":" + (context.comparisonKey ?? context.headSha ?? "")
             }
             context={context}
+            comparisonStale={stale}
             promptAi={reviewAi}
             agent={cliKind}
             ready={reviewReady}

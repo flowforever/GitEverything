@@ -9,7 +9,15 @@ export const sections = [
   {
     zh: "本地 Git",
     en: "Local Git",
-    slugs: ["repository", "changes", "history", "branches", "syncing", "worktrees", "hooks"],
+    slugs: [
+      "repository",
+      "changes",
+      "history",
+      "branches",
+      "syncing",
+      "worktrees",
+      "hooks",
+    ],
   },
   {
     zh: "代码评审",
@@ -19,11 +27,21 @@ export const sections = [
   {
     zh: "仓库工具",
     en: "Repository tools",
-    slugs: ["issues-projects", "actions-releases", "insights-findings", "repo-settings"],
+    slugs: [
+      "issues-projects",
+      "actions-releases",
+      "insights-findings",
+      "repo-settings",
+    ],
   },
   {
     zh: "AI 与设置",
     en: "AI and preferences",
     slugs: ["agents-automations", "settings"],
+  },
+  {
+    zh: "开发者",
+    en: "Developers",
+    slugs: ["extension-development"],
   },
 ];

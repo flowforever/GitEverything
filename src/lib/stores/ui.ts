@@ -84,7 +84,8 @@ export type RepoTab =
   | "insights"
   | "code-todos"
   | "tasks"
-  | "agent";
+  | "agent"
+  | "extensions";
 /** Total over {@link RepoTab}, so the runtime check below can't drift from the union. */
 const REPO_TAB_KEYS: Record<RepoTab, true> = {
   changes: true,
@@ -102,6 +103,7 @@ const REPO_TAB_KEYS: Record<RepoTab, true> = {
   "code-todos": true,
   tasks: true,
   agent: true,
+  extensions: true,
 };
 /** Narrows an untrusted value (a hydrated notification's target) to a real tab. */
 export function isRepoTab(v: unknown): v is RepoTab {
@@ -146,7 +148,8 @@ export type SettingsPanel =
   | "syntax"
   | "commands"
   | "agent-integrations"
-  | "about";
+  | "about"
+  | "extensions";
 
 export type SettingsTarget = SettingsPanel | "updates";
 

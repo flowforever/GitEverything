@@ -143,6 +143,13 @@ export interface BranchComparison {
   behind: CommitSummary[];
 }
 
+/** Exact local branch tips and the ahead log from those immutable OIDs. */
+export interface LocalReviewComparison {
+  baseSha: string;
+  headSha: string;
+  ahead: CommitSummary[];
+}
+
 /** The revs a three-dot compare's whole-file reads pair with its diff. */
 export interface CompareSides {
   /** The fork point — the old side (not `base`'s tip). */

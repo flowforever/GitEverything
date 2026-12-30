@@ -6,7 +6,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { isLanguagePreference, LANGUAGE_PREFERENCES } from "@/lib/i18n/locale";
+import { hostLocaleResources } from "@/lib/extensions/appearance-locale-resources";
+import { isLanguagePreference } from "@/lib/i18n/locale";
 import { applyLanguage, useT } from "@/lib/i18n/runtime";
 import { useSaveSettingsPatch, useSettings } from "@/lib/settings/queries";
 
@@ -20,7 +21,10 @@ export function LanguagePreferenceRow() {
   const save = useSaveSettingsPatch();
   const writing = useRef(false);
   const [failed, setFailed] = useState(false);
-  const labels = { system: t("System"), en: "English", "zh-CN": "简体中文" };
+  const labels = {
+    ...hostLocaleResources.labels,
+    system: t(hostLocaleResources.labels.system),
+  };
 
   async function choose(value: unknown) {
     if (
@@ -62,7 +66,7 @@ export function LanguagePreferenceRow() {
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              {LANGUAGE_PREFERENCES.map((key) => (
+              {hostLocaleResources.preferences.map((key) => (
                 <SelectItem key={key} value={key}>
                   {labels[key]}
                 </SelectItem>

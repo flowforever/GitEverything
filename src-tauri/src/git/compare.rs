@@ -68,6 +68,123 @@ pub async fn git_compare_branches(
     Ok(BranchComparison { ahead, behind })
 }
 
+/// A local Review comparison is a pair of exact branch tips, not an
+/// expression or a same-named tag. The ahead list is read from these OIDs.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalReviewComparison {
+    pub base_sha: String,
+    pub head_sha: String,
+    pub ahead: Vec<CommitSummary>,
+}
+fn full_review_oid(oid: &str) -> bool {
+    matches!(oid.len(), 40 | 64)
+        && oid.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+async fn local_review_tips(
+    repo_path: &str,
+    base: &str,
+    head: &str,
+) -> AppResult<(String, String)> {
+    crate::git::branches::validate_branch_name(base)?;
+    crate::git::branches::validate_branch_name(head)?;
+    if base == head {
+        return Err(AppError::InvalidArgument(
+            "Local review requires different branches.".into(),
+        ));
+    }
+    let tips = git_branch_tips(repo_path.into(), vec![base.into(), head.into()]).await?;
+    let exact = |name: &str| {
+        tips.get(name)
+            .filter(|oid| full_review_oid(oid))
+            .cloned()
+            .ok_or_else(|| AppError::Command("Local review branch no longer resolves.".into()))
+    };
+    Ok((exact(base)?, exact(head)?))
+}
+async fn ensure_local_review_tips(
+    repo_path: &str,
+    base: &str,
+    head: &str,
+    expected: &(String, String),
+) -> AppResult<()> {
+    if local_review_tips(repo_path, base, head).await? != *expected {
+        return Err(AppError::Command(
+            "Local review comparison changed; refresh and choose the prompt again.".into(),
+        ));
+    }
+    Ok(())
+}
+#[tauri::command]
+pub async fn git_local_review_comparison(
+    repo_path: String,
+    base: String,
+    head: String,
+) -> AppResult<LocalReviewComparison> {
+    let pins = local_review_tips(&repo_path, &base, &head).await?;
+    // A full immutable object expression cannot be captured by a local branch
+    // named after a SHA. Ignore replace refs so the content actually belongs to
+    // the named objects, and do not consult mutable branch names for the log.
+    let range = format!("{}^{{commit}}..{}^{{commit}}", pins.0, pins.1);
+    let out = run_git(
+        Some(&repo_path),
+        &["--no-replace-objects", "log", LOG_FORMAT, &range],
+        DEFAULT_TIMEOUT,
+    )
+    .await?;
+    let ahead = parse_commit_log(&out.stdout_lossy());
+    ensure_local_review_tips(&repo_path, &base, &head, &pins).await?;
+    Ok(LocalReviewComparison {
+        base_sha: pins.0,
+        head_sha: pins.1,
+        ahead,
+    })
+}
+/// A user-triggered local review must still be comparing the same exact
+/// branch tips. Read a pinned three-dot diff, not mutable branch names;
+/// recheck both tips before and after the combined text/files read.
+#[tauri::command]
+pub async fn git_local_review_diff(
+    repo_path: String,
+    base: String,
+    head: String,
+    base_sha: String,
+    head_sha: String,
+    max_bytes: Option<usize>,
+) -> AppResult<StagedDiff> {
+    if !full_review_oid(&base_sha) || !full_review_oid(&head_sha) {
+        return Err(AppError::InvalidArgument(
+            "Local review requires full commit OIDs.".into(),
+        ));
+    }
+    let pins = (base_sha, head_sha);
+    ensure_local_review_tips(&repo_path, &base, &head, &pins).await?;
+    let range = format!("{}^{{commit}}...{}^{{commit}}", pins.0, pins.1);
+    let filtered = crate::git::ai_ignore::filtered_diff(
+        &repo_path,
+        &[
+            "--no-replace-objects",
+            "diff",
+            "--no-ext-diff",
+            "--no-color",
+            &range,
+        ],
+        &["--no-replace-objects", "diff", "--numstat", "-z", &range],
+        &[],
+        false,
+    )
+    .await?;
+    ensure_local_review_tips(&repo_path, &base, &head, &pins).await?;
+    let (text, truncated) = truncate_at_char_boundary(filtered.text, max_bytes.unwrap_or(1_000_000));
+    Ok(StagedDiff {
+        text,
+        truncated,
+        files: filtered.files,
+        excluded_files: filtered.excluded_files,
+        unreadable_files: filtered.unreadable_files,
+    })
+}
+
 /// The `ahead` half of [`git_compare_branches`] alone. Most callers discard
 /// `behind`, so its log walk is pure cost — the ahead-only form halves the
 /// spawns for the dialog and generation callers that propose or preview.
@@ -1358,6 +1475,49 @@ mod tests {
             .await
             .expect("read tips");
         assert!(tips.is_empty(), "{tips:?}");
+    }
+
+    #[tokio::test]
+    async fn local_review_comparison_uses_exact_branches_and_rejects_moved_tips() {
+        let (_base, repo) = seed_repo("local-review-pins").await;
+        let root = std::path::Path::new(&repo);
+        std::fs::write(root.join("seed.txt"), "seed\n").unwrap();
+        run(&repo, &["add", "-A"]).await;
+        run(&repo, &["commit", "-qm", "seed"]).await;
+        let base = run(&repo, &["rev-parse", "--abbrev-ref", "HEAD"]).await.trim().to_string();
+        run(&repo, &["tag", "feature"]).await;
+        run(&repo, &["checkout", "-qb", "feature"]).await;
+        std::fs::write(root.join("f.txt"), "feature\n").unwrap();
+        run(&repo, &["add", "-A"]).await;
+        run(&repo, &["commit", "-qm", "feature work"]).await;
+        let head_sha = run(&repo, &["rev-parse", "HEAD"]).await.trim().to_string();
+        run(&repo, &["checkout", "-q", &base]).await;
+        std::fs::write(root.join("b.txt"), "base\n").unwrap();
+        run(&repo, &["add", "-A"]).await;
+        run(&repo, &["commit", "-qm", "base work"]).await;
+        let base_sha = run(&repo, &["rev-parse", "HEAD"]).await.trim().to_string();
+        // Branch literally named like the head OID points at the wrong tree.
+        assert!(full_review_oid(&head_sha));
+        crate::git::branches::validate_ref_name(&head_sha).unwrap();
+        run(&repo, &["branch", &head_sha, &base_sha]).await;
+        // A replace ref must not substitute the reviewed commit's tree.
+        run(&repo, &["replace", &head_sha, &base_sha]).await;
+        let scope = git_local_review_comparison(repo.clone(), base.clone(), "feature".into()).await.unwrap();
+        assert_eq!(scope.base_sha, base_sha);
+        assert_eq!(scope.head_sha, head_sha);
+        assert_eq!(scope.ahead.len(), 1);
+        assert_eq!(scope.ahead[0].subject, "feature work");
+        let diff = git_local_review_diff(repo.clone(), base.clone(), "feature".into(), base_sha.clone(), head_sha.clone(), None).await.unwrap();
+        assert_eq!(diff.files.iter().map(|f|f.path.as_str()).collect::<Vec<_>>(), vec!["f.txt"]);
+        assert!(diff.text.contains("+feature"));
+        run(&repo, &["commit", "--allow-empty", "-qm", "base moved"]).await;
+        assert!(git_local_review_diff(repo.clone(), base.clone(), "feature".into(), base_sha, head_sha, None).await.is_err());
+        let pin = git_local_review_comparison(repo.clone(), base.clone(), "feature".into()).await.unwrap();
+        run(&repo, &["replace", "-d", &pin.head_sha]).await;
+        run(&repo, &["checkout", "-q", "feature"]).await;
+        run(&repo, &["commit", "--allow-empty", "-qm", "head moved"]).await;
+        assert!(git_local_review_diff(repo.clone(), base.clone(), "feature".into(), pin.base_sha, pin.head_sha, None).await.is_err());
+        assert!(git_local_review_comparison(repo, base, "feature~1".into()).await.is_err());
     }
 
     /// The Compare surfaces read the BRANCH a row names, never a same-named tag: the

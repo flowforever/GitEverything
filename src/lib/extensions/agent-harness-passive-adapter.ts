@@ -1,0 +1,176 @@
+import {
+  canonicalHarnessRef,
+  type HarnessCapability,
+  type HarnessEvent,
+  HarnessProtocolError,
+  type HarnessSessionRef,
+  harnessId,
+  isoTime,
+  refKey,
+  validateHarnessFrame,
+} from "./agent-harness-contract";
+
+/** An offline projection contract for a future host-owned provider adapter.
+ * No provider transport, installed-version probe, connection, process, command,
+ * account credential or native permission is present. The host must validate
+ * raw provider fields and bind exact identity BEFORE producing this record.
+ * In particular, Pi's uncorrelated stream cannot supply a Core run identity. */
+export type PassiveProvider = "opencode" | "pi";
+type Terminal = "completed" | "cancelled" | "failed";
+export type PassiveSignal =
+  | {
+      type:
+        | "session.execution.started"
+        | "session.execution.succeeded"
+        | "session.execution.failed"
+        | "session.execution.interrupted"
+        | "session.inbox.enqueued"
+        | "session.inbox.delivered"
+        | "session.idle"
+        | "agent_start"
+        | "agent_end"
+        | "prompt_response";
+    }
+  | { type: "agent_settled"; outcome: Terminal }
+  | { type: "assistant_text_delta"; text: string };
+
+export interface PassiveProviderBoundRun {
+  provider: PassiveProvider;
+  ref: HarnessSessionRef;
+  runId: string;
+  /** Host-owned verified transport identifier, not a provider payload field. */
+  transportId: string;
+}
+
+export interface HostProjectedObservation extends PassiveProviderBoundRun {
+  /** Sequence for accepted normalized events only (not raw provider offsets). */
+  seq: number;
+  eventId: string;
+  observedAt: string;
+  signal: PassiveSignal;
+}
+
+const terminalTypes: Record<string, Terminal> = Object.freeze({
+  "session.execution.succeeded": "completed",
+  "session.execution.failed": "failed",
+  "session.execution.interrupted": "cancelled",
+});
+const fixtureSignals: Record<
+  PassiveProvider,
+  readonly PassiveSignal["type"][]
+> = Object.freeze({
+  opencode: [
+    "session.execution.started",
+    "session.execution.succeeded",
+    "session.execution.failed",
+    "session.execution.interrupted",
+    "session.inbox.enqueued",
+    "session.inbox.delivered",
+    "session.idle",
+    "assistant_text_delta",
+  ],
+  pi: [
+    "agent_start",
+    "agent_end",
+    "agent_settled",
+    "prompt_response",
+    "assistant_text_delta",
+  ],
+});
+
+/** Nothing has been discovered from a real installed provider. A documented
+ * operation, fixture or normalization capability is not an executable grant. */
+export function passiveProviderAvailability(provider: PassiveProvider): {
+  available: readonly HarnessCapability[];
+  fixtureSignals: readonly PassiveSignal["type"][];
+  reason: "installed-version-and-host-transport-unverified";
+} {
+  if (!Object.hasOwn(fixtureSignals, provider))
+    throw new HarnessProtocolError("unsupported-passive-provider");
+  return {
+    available: [],
+    fixtureSignals: [...fixtureSignals[provider]],
+    reason: "installed-version-and-host-transport-unverified",
+  };
+}
+
+function exactFields(
+  signal: PassiveSignal,
+  fields: readonly string[],
+): boolean {
+  return (
+    Object.keys(signal).length === fields.length &&
+    fields.every((key) => Object.hasOwn(signal, key))
+  );
+}
+
+/** Map only bounded passive signals into the existing v1 frame validator.
+ * A null projection conveys no transition. Acknowledgments, idle hints and
+ * low-level Pi agent_end cannot prove a terminal run or a user action.
+ * The caller still must submit the frame to HarnessPreviewConnection, which
+ * owns capability checks, monotonic sequencing, dedupe, revoke and stale
+ * generation rejection. This function never advertises or invokes actions. */
+export function projectPassiveProviderEvent(
+  bound: PassiveProviderBoundRun,
+  observed: HostProjectedObservation,
+): HarnessEvent | null {
+  const descriptor = passiveProviderAvailability(bound.provider);
+  if (
+    observed.provider !== bound.provider ||
+    refKey(canonicalHarnessRef(observed.ref)) !==
+      refKey(canonicalHarnessRef(bound.ref)) ||
+    harnessId(observed.runId) !== harnessId(bound.runId) ||
+    harnessId(observed.transportId) !== harnessId(bound.transportId)
+  )
+    throw new HarnessProtocolError("passive-run-unverified");
+  harnessId(observed.eventId);
+  isoTime(observed.observedAt);
+  if (!Number.isSafeInteger(observed.seq) || observed.seq <= 0)
+    throw new HarnessProtocolError("invalid-passive-sequence");
+  const signal = observed.signal;
+  if (
+    !signal ||
+    typeof signal !== "object" ||
+    Array.isArray(signal) ||
+    !descriptor.fixtureSignals.includes(signal.type)
+  )
+    throw new HarnessProtocolError("unsupported-passive-signal");
+
+  let event: Pick<HarnessEvent, "kind" | "payload">;
+  if (signal.type === "assistant_text_delta") {
+    if (!exactFields(signal, ["type", "text"]))
+      throw new HarnessProtocolError("invalid-passive-signal");
+    event = { kind: "message.delta", payload: { text: signal.text } };
+  } else if (signal.type === "agent_settled") {
+    if (!exactFields(signal, ["type", "outcome"]))
+      throw new HarnessProtocolError("invalid-passive-signal");
+    // This outcome is a host-verified projection, never inferred from the
+    // mere presence of a settled event or an RPC/HTTP response.
+    event = { kind: "run.ended", payload: { state: signal.outcome } };
+  } else {
+    if (!exactFields(signal, ["type"]))
+      throw new HarnessProtocolError("invalid-passive-signal");
+    if (
+      signal.type === "session.execution.started" ||
+      signal.type === "agent_start"
+    ) {
+      event = { kind: "run.started", payload: {} };
+    } else if (Object.hasOwn(terminalTypes, signal.type)) {
+      event = {
+        kind: "run.ended",
+        payload: { state: terminalTypes[signal.type] },
+      };
+    } else {
+      return null;
+    }
+  }
+  return validateHarnessFrame({
+    ...canonicalHarnessRef(bound.ref),
+    type: "event",
+    runId: bound.runId,
+    seq: observed.seq,
+    eventId: observed.eventId,
+    observedAt: observed.observedAt,
+    ...event,
+  }) as HarnessEvent;
+}

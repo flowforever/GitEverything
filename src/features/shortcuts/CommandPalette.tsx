@@ -1,6 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import {
+  type DashboardPaletteEntry,
+  dispatchDashboardPaletteEntry,
+  useDashboardPaletteEntries,
+} from "@/features/extensions/dashboard-palette";
+import {
+  dispatchRepositoryRouteEntry,
+  type RepositoryRouteEntry,
+  useRepositoryRoutePaletteEntries,
+} from "@/features/extensions/repository-route-palette";
 import { recordDiagnostic } from "@/lib/diagnostics";
 import { formatBinding } from "@/lib/hotkeys/binding";
 import {
@@ -52,6 +62,8 @@ export function CommandPalette({
   origin: React.RefObject<PaletteOrigin | null>;
 }) {
   const available = useAvailableActions();
+  const dashboardEntries = useDashboardPaletteEntries();
+  const routeEntries = useRepositoryRoutePaletteEntries();
   const bindings = useEffectiveBindings();
   const [query, setQuery] = useState("");
   const [highlight, setHighlight] = useState(0);
@@ -108,10 +120,48 @@ export function CommandPalette({
   });
 
   const tokens = queryTokens(query);
-  const items = ACTIONS.filter((a) => {
-    if (a.id === "command-palette" || !available.has(a.id)) return false;
-    return matchesActionText(tokens, a.label, a.category);
-  });
+  const items = [
+    ...ACTIONS.filter((a) => {
+      if (a.id === "command-palette" || !available.has(a.id)) return false;
+      return matchesActionText(tokens, a.label, a.category);
+    }).map((action) => ({
+      kind: "builtin" as const,
+      key: action.id,
+      label: action.label,
+      category: action.category,
+      actionId: action.id,
+    })),
+    ...dashboardEntries
+      .filter((entry) =>
+        matchesActionText(
+          tokens,
+          entry.title,
+          `Extension · ${entry.owner} · ${entry.pluginId}`,
+        ),
+      )
+      .map((entry) => ({
+        kind: "dashboard" as const,
+        key: `dashboard:${entry.key}`,
+        label: entry.title,
+        category: `Extension · ${entry.owner} · ${entry.pluginId}`,
+        entry,
+      })),
+    ...routeEntries
+      .filter((entry) =>
+        matchesActionText(
+          tokens,
+          entry.title,
+          `Host destination: ${entry.destination} · Extension · ${entry.owner} · ${entry.pluginId}`,
+        ),
+      )
+      .map((entry) => ({
+        kind: "extensionRoute" as const,
+        key: `extension-route:${entry.key}`,
+        label: entry.title,
+        category: `Host destination: ${entry.destination} · Extension · ${entry.owner} · ${entry.pluginId}`,
+        entry,
+      })),
+  ];
   // The marker, Enter and the scroll read this ONE clamped cursor; the arrows
   // step from the same clamp inside stepHighlight. The list can shrink under
   // the open palette, and a raw index would leave Enter on an unmarked row.
@@ -126,7 +176,12 @@ export function CommandPalette({
       ?.scrollIntoView({ block: "nearest" });
   }, [active]);
 
-  function run(id: ActionId) {
+  function run(
+    item:
+      | { kind: "builtin"; actionId: ActionId }
+      | { kind: "dashboard"; entry: DashboardPaletteEntry }
+      | { kind: "extensionRoute"; entry: RepositoryRouteEntry },
+  ) {
     // A dispatched command owns its destination. Do not restore old source
     // selection even if it happens to leave the previous host focused.
     if (origin.current?.renderedSelection)
@@ -134,7 +189,12 @@ export function CommandPalette({
     onOpenChange(false);
     // Let the dialog finish closing first so focus restoration can't fight
     // with whatever the action opens (popovers, dialogs, focused inputs).
-    setTimeout(() => dispatchAction(id), 0);
+    setTimeout(() => {
+      if (item.kind === "builtin") dispatchAction(item.actionId);
+      else if (item.kind === "dashboard")
+        dispatchDashboardPaletteEntry(item.entry);
+      else void dispatchRepositoryRouteEntry(item.entry);
+    }, 0);
   }
 
   function onKeyDown(e: React.KeyboardEvent) {
@@ -146,7 +206,7 @@ export function CommandPalette({
       setHighlight(stepHighlight(highlight, items.length, -1));
     } else if (e.key === "Enter") {
       e.preventDefault();
-      if (highlighted) run(highlighted.id);
+      if (highlighted) run(highlighted);
     }
   }
 
@@ -180,9 +240,12 @@ export function CommandPalette({
         ) : (
           <ul ref={listRef} className="max-h-80 min-h-0 overflow-y-auto py-1">
             {items.map((action, index) => {
-              const binding = bindings.get(action.id);
+              const binding =
+                action.kind === "builtin"
+                  ? bindings.get(action.actionId)
+                  : null;
               return (
-                <li key={action.id}>
+                <li key={action.key}>
                   <button
                     type="button"
                     data-highlighted={index === active || undefined}
@@ -193,12 +256,24 @@ export function CommandPalette({
                         : "hover:bg-muted/60",
                     )}
                     onMouseMove={() => setHighlight(index)}
-                    onClick={() => run(action.id)}
+                    onClick={() => run(action)}
                   >
                     <span className="min-w-0 flex-1 truncate">
                       {action.label}
                     </span>
-                    <span className="shrink-0 text-[11px] text-muted-foreground">
+                    <span
+                      title={
+                        action.kind === "extensionRoute"
+                          ? action.category
+                          : undefined
+                      }
+                      className={cn(
+                        "text-[11px] text-muted-foreground",
+                        action.kind !== "builtin"
+                          ? "max-w-[55%] min-w-0 truncate"
+                          : "shrink-0",
+                      )}
+                    >
                       {action.category}
                     </span>
                     {binding && (

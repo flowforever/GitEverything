@@ -187,6 +187,8 @@ pub async fn git_worktree_list(repo_path: String) -> AppResult<Vec<WorktreeInfo>
 /// updates' orphaned checkouts, which prune itself cannot reach.
 /// `true` when the prune ran.
 pub(crate) async fn prune_worktrees_if_free(state: &AppState, repo_path: &str) -> bool {
+    // Passive preview listing must never prune another install's shared Git registry.
+    if crate::app_identity::REFACTOR_PREVIEW { return false; }
     let domain = state.worktree_admin_lock(repo_path).await;
     let Some(guard) = try_acquire_repo_lock(&domain, "a worktree operation") else {
         return false;

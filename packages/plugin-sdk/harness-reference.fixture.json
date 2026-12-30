@@ -1,0 +1,28 @@
+{
+  "binding": {
+    "ref": {
+      "adapterId": "fixture.cross-language",
+      "connectionId": "connection-A",
+      "accountId": "account-A",
+      "repoId": "repo-A",
+      "worktreeId": "tree-A",
+      "generation": "gen-A",
+      "sessionId": "session-A"
+    },
+    "transportId": "transport-A",
+    "runId": "run-A"
+  },
+  "available": ["startSession", "subscribeEvents", "sendMessage", "cancelRun"],
+  "steps": [
+    {"kind": "event", "observation": {"kind": "run.started", "payload": {}, "observedAt": "2026-01-01T00:00:01.000Z"}},
+    {"kind": "request", "request": {"operation": "sendMessage", "requestId": "send-A", "draftSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}},
+    {"kind": "receipt", "report": {"operation": "sendMessage", "requestId": "send-A", "state": "received"}},
+    {"kind": "event", "observation": {"kind": "message.delta", "payload": {"text": "Synthetic 你好 🧪\nSecond line"}, "observedAt": "2026-01-01T00:00:02.000Z"}},
+    {"kind": "receipt", "report": {"operation": "sendMessage", "requestId": "send-A", "state": "handled"}},
+    {"kind": "request", "request": {"operation": "cancelRun", "requestId": "cancel-A", "draftSha256": null}},
+    {"kind": "receipt", "report": {"operation": "cancelRun", "requestId": "cancel-A", "state": "received"}},
+    {"kind": "receipt", "report": {"operation": "cancelRun", "requestId": "cancel-A", "state": "handled"}},
+    {"kind": "event", "observation": {"kind": "run.ended", "payload": {"state": "cancelled"}, "observedAt": "2026-01-01T00:00:03.000Z"}}
+  ],
+  "comparison": {"baseOid": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "headOid": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}
+}

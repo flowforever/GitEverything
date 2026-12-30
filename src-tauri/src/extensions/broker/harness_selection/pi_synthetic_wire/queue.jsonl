@@ -1,0 +1,12 @@
+{"type":"response","command":"get_state","id":"synthetic-rpc-0","success":true,"data":{"sessionId":"11111111-2222-4333-8444-000000000105","isStreaming":false,"isCompacting":false,"pendingMessageCount":0,"messageCount":0}}
+{"type":"response","command":"get_state","id":"synthetic-rpc-1","success":true,"data":{"sessionId":"11111111-2222-4333-8444-000000000105","isStreaming":false,"isCompacting":false,"pendingMessageCount":0,"messageCount":0}}
+{"type":"response","command":"prompt","id":"synthetic-rpc-2","success":true,"data":{"disposition":"started"}}
+{"type":"agent_start"}
+{"type":"queue_update","steering":["synthetic queued item"],"followUp":[]}
+{"type":"queue_update","steering":[],"followUp":[]}
+{"type":"response","command":"clear_queue","id":"synthetic-rpc-3","success":true,"data":{"steering":[],"followUp":[]}}
+{"type":"response","command":"abort","id":"synthetic-rpc-4","success":true}
+{"type":"message_end","message":{"role":"assistant","stopReason":"aborted"}}
+{"type":"agent_end","messages":[{"role":"assistant","stopReason":"aborted"}],"willRetry":false}
+{"type":"agent_settled","aborted":true}
+{"type":"response","command":"get_state","id":"synthetic-rpc-5","success":true,"data":{"sessionId":"11111111-2222-4333-8444-000000000105","isStreaming":false,"isCompacting":false,"pendingMessageCount":0,"messageCount":2}}

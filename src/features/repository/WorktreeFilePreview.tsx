@@ -171,6 +171,8 @@ export function WorktreeFilePreview({
       {svg && (
         <SvgViewToggle
           image={!!image}
+          scope={[repoPath, path, revision, file.dataUpdatedAt]}
+          disabled={file.isPlaceholderData}
           onChange={(next) => {
             setSvgTextPath(next ? null : path);
             if (next) setFailedImage(null);

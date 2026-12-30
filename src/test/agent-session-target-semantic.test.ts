@@ -24,6 +24,13 @@ const worktree = vi.hoisted(() => ({
 }));
 const emit = vi.hoisted(() => vi.fn());
 const identity = vi.hoisted(() => vi.fn(async (repo: string) => repo));
+const preview = vi.hoisted(() => ({ enabled: false }));
+vi.mock("@/lib/app-display-name", async (original) => ({
+  ...(await original<typeof import("@/lib/app-display-name")>()),
+  get isRefactorPreview() {
+    return preview.enabled;
+  },
+}));
 vi.mock("@/lib/git/repo-identity", async (original) => ({
   ...(await original<typeof import("@/lib/git/repo-identity")>()),
   repoIdentity: identity,
@@ -97,6 +104,7 @@ const done = (costUsd: number | null): ReviewEvent => ({
   costUsd,
 });
 beforeEach(async () => {
+  preview.enabled = false;
   await useSessionsStore.getState().hydrate();
   bridge
     .mockReset()
@@ -295,6 +303,24 @@ describe("Agent session history recovery", () => {
       bridge.mock.calls.some(([command]) => command === "transcript_remove"),
     ).toBe(false);
   });
+});
+describe("Agent session worktree hydration policy", () => {
+  it.each([false, true])(
+    "normal hydration uses read-only list and prunes only outside Preview (%s)",
+    async (isPreview) => {
+      preview.enabled = isPreview;
+      useSessionsStore.setState({ hydrated: false, historyError: null });
+      bridge.mockImplementation(async (command) =>
+        command === "transcript_load_all"
+          ? [session("hydrated", "codex")]
+          : null,
+      );
+      await useSessionsStore.getState().hydrate();
+      expect(worktree.prune).toHaveBeenCalledTimes(isPreview ? 0 : 1);
+      expect(worktree.list).toHaveBeenCalledWith("/repo");
+      expect(useSessionsStore.getState().hydrated).toBe(true);
+    },
+  );
 });
 describe("new Agent transcript initialization", () => {
   const start = () =>

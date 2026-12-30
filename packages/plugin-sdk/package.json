@@ -1,0 +1,48 @@
+{
+  "name": "@giteverything/plugin-sdk",
+  "version": "1.0.0-preview.1",
+  "private": true,
+  "type": "module",
+  "license": "Apache-2.0",
+  "exports": {
+    ".": {
+      "types": "./index.d.mts",
+      "default": "./index.mjs"
+    },
+    "./source-resolver": {
+      "types": "./source-resolver.d.mts",
+      "default": "./source-resolver.mjs"
+    },
+    "./harness-reference": {
+      "types": "./harness-reference.d.mts",
+      "default": "./harness-reference.mjs"
+    },
+    "./harness-trust": {
+      "types": "./harness-trust.d.mts",
+      "default": "./harness-trust.mjs"
+    },
+    "./harness-release": {
+      "types": "./harness-release.d.mts",
+      "default": "./harness-release.mjs"
+    },
+    "./pi-rpc-reference": {
+      "types": "./pi-rpc-reference.d.mts",
+      "default": "./pi-rpc-reference.mjs"
+    },
+    "./opencode-v2-reference": {
+      "types": "./opencode-v2-reference.d.mts",
+      "default": "./opencode-v2-reference.mjs"
+    },
+    "./worker-invocation": {
+      "types": "./worker-invocation.d.mts",
+      "default": "./worker-invocation.mjs"
+    },
+    "./capability-services": {
+      "types": "./capability-services.d.mts",
+      "default": "./capability-services.mjs"
+    }
+  },
+  "bin": {
+    "ge-harness-release": "./harness-release-cli.mjs"
+  }
+}

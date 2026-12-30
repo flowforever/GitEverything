@@ -11,6 +11,10 @@ import {
   type LifecycleEvent,
 } from "@/lib/automations/types";
 import { presentError } from "@/lib/error-summary";
+import {
+  AUTOMATION_RULES_ID,
+  hostAutomationRules,
+} from "@/lib/extensions/automation-rules-adapter";
 import { withForm } from "@/lib/form";
 import { type ConfirmRequest, useConfirm } from "@/lib/stores/confirm";
 import { toastComposedError } from "@/lib/toast";
@@ -22,6 +26,8 @@ import {
   LifecycleEditor,
   sanitizeConditions,
 } from "./LifecycleEditor";
+
+const rules = hostAutomationRules.resolve(AUTOMATION_RULES_ID);
 
 type LifecycleDraft = Partial<Record<LifecycleEvent, LifecycleConfig>>;
 
@@ -145,11 +151,7 @@ export const AutomationsSection = withForm({
 
     function cellState(lifecycle: LifecycleEvent, action: ActionId): CellState {
       const cfg = draft[lifecycle]?.actions[action];
-      return {
-        enabled: cfg?.enabled ?? false,
-        conditions: cfg?.conditions,
-        overridden: false,
-      };
+      return rules.resolveCell(cfg);
     }
 
     function patchCell(

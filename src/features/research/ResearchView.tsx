@@ -21,6 +21,7 @@ import {
 } from "@/components/ui/select";
 import { usePlanStore } from "@/features/plan/store";
 import {
+  AGENT_LABELS,
   AgentPicker,
   ComposerOptions,
   ModelPicker,
@@ -58,15 +59,6 @@ import {
 const INTENT_LABEL: Record<ResearchDepth, string> = {
   brainstorm: "Brainstorm",
   deep: "Deep research",
-};
-
-/** Compact agent labels for the header / follow-up composer (which provider ran
- *  the research — surfaced so a failure can be traced to its CLI). */
-const AGENT_LABEL: Record<AgentKind, string> = {
-  claude: "Claude",
-  codex: "Codex",
-  copilot: "Copilot",
-  opencode: "opencode",
 };
 
 /** Per-intent copy: heading + textarea placeholder + a one-line read-only note. */
@@ -118,7 +110,7 @@ function ResearchHeader({ run }: { run: ResearchRun }) {
   const intent = run.depth === "deep" ? "Deep research" : "Brainstorm";
   // Which CLI + model ran this research — surfaced so a failure or odd behavior is
   // traceable to its provider (you can't otherwise tell which agent did what).
-  const provider = `${AGENT_LABEL[run.agent]}${run.model ? ` · ${run.model}` : ""}`;
+  const provider = `${AGENT_LABELS[run.agent]}${run.model ? ` · ${run.model}` : ""}`;
   return (
     <div className="flex shrink-0 items-center gap-2 border-b px-3 py-2.5">
       <BinocularsIcon className="size-4 shrink-0 text-primary" />
@@ -701,7 +693,7 @@ function ResearchFollowUp({ run }: { run: ResearchRun }) {
           className="shrink-0 text-[11px] text-muted-foreground"
           title="The agent can't change mid-conversation"
         >
-          {AGENT_LABEL[run.agent]}
+          {AGENT_LABELS[run.agent]}
         </span>
         <ModelPicker value={model} onChange={setModel} agent={run.agent} />
         <span className="hidden truncate text-[11px] text-muted-foreground sm:inline">

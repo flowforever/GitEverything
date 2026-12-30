@@ -241,7 +241,9 @@
         "test/apple-review-browser/check.mjs",
         "src/test/detached-review-navigation.test.ts",
         "src/test/repo-window-lifecycle.test.tsx",
-        "src/test/review-window-handoff.test.ts"
+        "src/test/review-window-handoff.test.ts",
+        "src/test/mr-refresh-retained-comparison.test.tsx",
+        "test/apple-review-browser/mr-refresh/check.mjs"
       ],
       "verified_results": [],
       "gaps": [
@@ -1730,7 +1732,8 @@
         "src/test/pr-continuous-widget.test.tsx",
         "test/apple-review-browser/mr-refresh/check.mjs",
         "src/test/attachment-pr-view.test.tsx",
-        "src/test/mr-refresh-retained-comparison.test.tsx"
+        "src/test/mr-refresh-retained-comparison.test.tsx",
+        "src/test/review-window-handoff.test.ts"
       ],
       "verified_results": [],
       "gaps": [
@@ -3013,7 +3016,7 @@
       "id": "GE-AG-006",
       "priority": "P0",
       "area": "ag",
-      "journey": "插件平台新增 OpenCode、Pi、Python Adapter 对照 Codex：统一体验、能力不足明确降级、不改 Core",
+      "journey": "插件平台新增 OpenCode、Pi Agent 及通用协议 Adapter 对照 Codex：统一体验、能力不足明确降级、不改 Core",
       "required_levels": [
         "contract",
         "renderer-e2e",
@@ -3026,7 +3029,13 @@
       ],
       "scope": "future-plugin",
       "status": "planned",
-      "candidate_evidence": [],
+      "candidate_evidence": [
+        "src/test/pi-observation-panel.test.tsx",
+        "src/test/pi-local-profile-observation.test.tsx",
+        "src/test/agent-harness-preview.test.ts",
+        "src/test/curated-harness-projection.test.ts",
+        "scripts/plugin-capability-services.test.mjs"
+      ],
       "verified_results": [],
       "gaps": [
         "Implement when plugin platform surface is available; preserve current Codex parity."
@@ -3834,7 +3843,13 @@
       ],
       "scope": "future-plugin",
       "status": "planned",
-      "candidate_evidence": [],
+      "candidate_evidence": [
+        "src/test/executable-quarantine-inspection.test.ts",
+        "src/test/executable-quarantine-panel.test.tsx",
+        "src/test/curated-harness-projection.test.ts",
+        "scripts/plugin-capability-services.test.mjs",
+        "scripts/worker-offline-review.test.mjs"
+      ],
       "verified_results": [],
       "gaps": [
         "Implement when plugin platform surface is available; preserve current Codex parity."

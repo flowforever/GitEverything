@@ -8,6 +8,7 @@ pub async fn preview_open_signed_dmg(
     app: tauri::AppHandle,
     expected_version: String,
 ) -> Result<bool, String> {
+    if crate::app_identity::REFACTOR_PREVIEW { return Err("Updater is disabled in GitEverything Refactor Preview.".into()); }
     #[cfg(target_os = "macos")]
     {
         macos::download_and_open(app, &expected_version).await

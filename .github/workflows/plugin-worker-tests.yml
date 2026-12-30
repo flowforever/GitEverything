@@ -1,0 +1,101 @@
+name: plugin-worker-tests
+
+# Standalone locked Worker and synthetic WAT/child fixtures. No App build,
+# provider account, download of external plugins, packaging or trust issuance.
+on:
+  pull_request:
+    paths:
+      - "plugin-host/**"
+      - "packages/plugin-sdk/worker-invocation.*"
+      - "src-tauri/src/extensions/broker/worker_activation/**"
+      - "src-tauri/src/extensions/broker/component_snapshot/**"
+      - "scripts/worker-offline-review.*"
+      - ".github/workflows/plugin-worker-tests.yml"
+  push:
+    branches: [master]
+    paths:
+      - "plugin-host/**"
+      - "packages/plugin-sdk/worker-invocation.*"
+      - "src-tauri/src/extensions/broker/worker_activation/**"
+      - "src-tauri/src/extensions/broker/component_snapshot/**"
+      - "scripts/worker-offline-review.*"
+      - ".github/workflows/plugin-worker-tests.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  worker:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            host: x86_64-unknown-linux-gnu
+            platform: linux
+          - runner: macos-26-intel
+            host: x86_64-apple-darwin
+            platform: macos
+          - runner: windows-2025
+            host: x86_64-pc-windows-msvc
+            platform: windows
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    env:
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_INCREMENTAL: '0'
+      EXPECTED_HOST: ${{ matrix.host }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact source and pinned Rust toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -z "$(git status --porcelain)"
+          proof="$RUNNER_TEMP/plugin-worker-tests"
+          mkdir -p "$proof"
+          printf '%s\n%s\n%s\n' "$(git rev-parse HEAD)" "$(git rev-parse HEAD^{tree})" "$GITHUB_RUN_ID" > "$proof/source.txt"
+          if ! rustup toolchain list | grep -Eq '^1\.98\.0(-[^ ]+)?( |$)'; then
+            rustup toolchain install 1.98.0 --profile minimal
+          fi
+          rustc +1.98.0 -vV | tee "$proof/rust-version.txt"
+          grep -Fx 'release: 1.98.0' "$proof/rust-version.txt"
+          grep -Fx 'commit-hash: 88d9e12ae178fab0fb5cc050a94da85685d449ea' "$proof/rust-version.txt"
+          grep -Fx "host: $EXPECTED_HOST" "$proof/rust-version.txt"
+      - uses: Swatinem/rust-cache@v2
+        env:
+          RUSTUP_TOOLCHAIN: '1.98.0'
+        with:
+          workspaces: './plugin-host -> target'
+          shared-key: plugin-worker-ordinary-locked-v1
+          key: ${{ matrix.platform }}
+          cache-targets: true
+          cache-bin: false
+      - name: Standalone locked Worker full synthetic tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          proof="$RUNNER_TEMP/plugin-worker-tests"
+          cargo +1.98.0 test --locked --manifest-path plugin-host/Cargo.toml --jobs 2 2>&1 | tee "$proof/test.log"
+          git diff --exit-code HEAD --
+      - name: Inspect normal runtime dependency graph without WASI
+        shell: bash
+        run: |
+          set -euo pipefail
+          proof="$RUNNER_TEMP/plugin-worker-tests"
+          cargo +1.98.0 tree --locked --manifest-path plugin-host/Cargo.toml --edges normal > "$proof/runtime-tree.txt"
+          cat "$proof/runtime-tree.txt"
+          if grep -E 'wasmtime-wasi([ -]|$)' "$proof/runtime-tree.txt"; then exit 1; fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: plugin-worker-tests-${{ matrix.platform }}-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/plugin-worker-tests/
+          if-no-files-found: error
+          retention-days: 14

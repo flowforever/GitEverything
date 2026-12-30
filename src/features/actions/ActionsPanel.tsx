@@ -43,6 +43,10 @@ import { ForgeNotReady } from "@/features/repository/ForgeNotReady";
 import { clipTitleFromText } from "@/lib/clip-title";
 import { suppressContextMenu } from "@/lib/context-menu";
 import {
+  hostCiProviders,
+  useCiRunListsContribution,
+} from "@/lib/extensions/ci-provider-adapter";
+import {
   forgeFeatureReady,
   forgeProbeReason,
   forgeProbeState,
@@ -55,12 +59,7 @@ import {
   writeAccessReason,
 } from "@/lib/git/queries";
 import type { CiRunPage, WorkflowRun } from "@/lib/github/actions";
-import {
-  useCancelRun,
-  useRerunRun,
-  useWorkflowRunPages,
-  useWorkflows,
-} from "@/lib/github/actions";
+import { useCancelRun, useRerunRun } from "@/lib/github/actions";
 import { useHotkeyAction } from "@/lib/hotkeys/hotkeys";
 import { listKeyboardNav } from "@/lib/list-keyboard-nav";
 import { pendingItemReason } from "@/lib/offline-writes";
@@ -181,7 +180,8 @@ export function ActionsPanel({
   // forgeFeatureReady` keeps GitHub's button up while forge-status is pending and
   // positively enables a ready GitLab repo (which runs a pipeline on a ref rather
   // than dispatching a workflow — the dialog adapts).
-  const ghReady = forgeFeatureReady(forge.data, "ci");
+  const ciRoute = hostCiProviders.scope(forge.data);
+  const ghReady = ciRoute.ready;
   const provider = forge.data?.provider;
   const isGitLab = provider === "gitlab";
   const isPipelines = isPipelineProvider(provider);
@@ -259,19 +259,19 @@ export function ActionsPanel({
   const menuRerun = rerunFamilyState(menuRunWrites);
 
   const filters = toRunFilters(facets, currentBranch);
-  const workflowsShown = provider === "github" && ghReady;
+  const workflowsShown = ciRoute.workflows;
   const glyphsMuted = anyFacetActive(withoutFacet(live, "workflow"));
   // The Workflows glyphs read the facet-free entry. Under a workflow drill-in
   // nothing else observes it, so this read fetches and polls it then (Refresh
   // and push rechecks reach active observers only); otherwise it stays off.
-  const baseRuns = useWorkflowRunPages(
+  const { baseRuns, runs, workflows } = useCiRunListsContribution({
     repoPath,
-    workflowsShown && live.workflow !== undefined && !glyphsMuted,
+    status: forge.data,
     active,
-    FACET_FREE,
-  );
-  const runs = useWorkflowRunPages(repoPath, ghReady, active, filters);
-  const workflows = useWorkflows(repoPath, active && workflowsShown);
+    filters,
+    facetFreeFilters: FACET_FREE,
+    needsFacetFree: live.workflow !== undefined && !glyphsMuted,
+  });
   const refreshReason = (() => {
     switch (true) {
       case probe !== null:

@@ -9,23 +9,44 @@ import os from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { build } from "vite";
-import { createMarkdownQuietWindow, exactQuietGeometry } from "./markdown-quiet.mjs";
 import {
   chromeTreeRss,
   metricMap,
   summarizeLayout,
 } from "../../scripts/e2e-performance-metrics.mjs";
+import {
+  createMarkdownQuietWindow,
+  exactQuietGeometry,
+} from "./markdown-quiet.mjs";
 
 // Explicit focused developer/diagnostic route only, never a formal full
 // geometry receipt. The normal no-option workflow still executes every test.
 const diagnosticHorizontalOnly =
-  process.argv.length === 3 && process.argv[2] === "--diagnostic-horizontal-markdown";
-assert.ok(process.argv.length === 2 || diagnosticHorizontalOnly, "Unknown review geometry option");
-assert.ok(!diagnosticHorizontalOnly || !process.env.GE_REVIEW_PERF_OUTPUT, "Diagnostic and performance modes are distinct");
+  process.argv.length === 3 &&
+  process.argv[2] === "--diagnostic-horizontal-markdown";
+assert.ok(
+  process.argv.length === 2 || diagnosticHorizontalOnly,
+  "Unknown review geometry option",
+);
+assert.ok(
+  !diagnosticHorizontalOnly || !process.env.GE_REVIEW_PERF_OUTPUT,
+  "Diagnostic and performance modes are distinct",
+);
 // Record only after the corresponding real renderer assertions have run.
 const evidence = (id, check, variant) =>
-  console.log((diagnosticHorizontalOnly ? "GE_RENDERER_DIAGNOSTIC " : "GE_RENDERER_CHECK ") +
-    JSON.stringify({ id, check, variant, ...(diagnosticHorizontalOnly?{diagnosticOnly:true,formalAdmission:false}:{}) }));
+  console.log(
+    (diagnosticHorizontalOnly
+      ? "GE_RENDERER_DIAGNOSTIC "
+      : "GE_RENDERER_CHECK ") +
+      JSON.stringify({
+        id,
+        check,
+        variant,
+        ...(diagnosticHorizontalOnly
+          ? { diagnosticOnly: true, formalAdmission: false }
+          : {}),
+      }),
+  );
 
 const scratch = await mkdtemp(path.join(os.tmpdir(), "gd-review-layout-"));
 // A persistent output directory makes it possible to reuse a successful
@@ -259,11 +280,13 @@ try {
   }
   const output = process.env.GE_REVIEW_PREFS_SCREENSHOT_DIR;
   if (output) await mkdir(output, { recursive: true });
-  for (const [layout, width, height, theme] of (diagnosticHorizontalOnly ? [] : [
-    ["vertical", 1440, 1000, "light"],
-    ["compact", 1024, 768, "dark"],
-    ["horizontal", 1440, 900, "light"],
-  ])) {
+  for (const [layout, width, height, theme] of diagnosticHorizontalOnly
+    ? []
+    : [
+        ["vertical", 1440, 1000, "light"],
+        ["compact", 1024, 768, "dark"],
+        ["horizontal", 1440, 900, "light"],
+      ]) {
     const url =
       fixture +
       `?mode=design-diff&layout=${layout}&theme=${theme}&docs=1&prefs-demo=1`;
@@ -645,11 +668,11 @@ try {
   // Separate actual Markdown mode journey: run after the original slow
   // anchor/Space/caret stress so changes in display mode cannot mask those
   // existing checks. Reset only the synthetic browser's relevant preference.
-  for (const [layout, width, height, theme] of ([
+  for (const [layout, width, height, theme] of [
     ["vertical", 1440, 1000, "light"],
     ["compact", 1024, 768, "dark"],
     ["horizontal", 1440, 900, "light"],
-  ].filter(([name]) => !diagnosticHorizontalOnly || name === "horizontal"))) {
+  ].filter(([name]) => !diagnosticHorizontalOnly || name === "horizontal")) {
     const url =
       fixture +
       `?mode=design-diff&layout=${layout}&theme=${theme}&docs=1&prefs-demo=1&md-modes=1`;
@@ -736,7 +759,8 @@ try {
     };
     // Bind the toolbar to the exact active README card, not whichever card
     // happens to become current while the continuous list reflows.
-    const active = '[data-flow-current="true"][data-review-flow-path="README.md"]';
+    const active =
+      '[data-flow-current="true"][data-review-flow-path="README.md"]';
     const mode = (label) =>
       active +
       ' [aria-label="Markdown view"] button[aria-label=' +
@@ -786,13 +810,22 @@ try {
               pointerEvents:state?.pointerEvents??[]}: {})};
         })()`;
       const observe = (hold = false, frame = false) =>
-        evaluate(frame ? `new Promise(resolve=>requestAnimationFrame(()=>resolve(${observation(hold)})))` : observation(hold));
+        evaluate(
+          frame
+            ? `new Promise(resolve=>requestAnimationFrame(()=>resolve(${observation(hold)})))`
+            : observation(hold),
+        );
       let armed = false;
       const quietWindow = quiet ? createMarkdownQuietWindow() : null;
       try {
         const ready = (s) =>
-          s.current.length === 1 && s.current[0] === "README.md" &&
-          s.candidateCount === 1 && s.visible && s.enabled && s.hit && s.heldMatch;
+          s.current.length === 1 &&
+          s.current[0] === "README.md" &&
+          s.candidateCount === 1 &&
+          s.visible &&
+          s.enabled &&
+          s.hit &&
+          s.heldMatch;
         // Hold the first qualifying actual DOM element in a passive fixture
         // observer; a same-label remount cannot silently replace it.
         // No product preference, focus, scroll, or synthetic event mutation.
@@ -828,46 +861,106 @@ try {
           // do not prove that geometry has settled. Observe real animation
           // frames against one same-node baseline before arming the sole
           // pointer interaction. No scroll, focus or UI write.
-          quietProof = await until(async () => quietWindow.observe(await observe(false,true)),
-            "measured quiet README Markdown control before any pointer input");
+          quietProof = await until(
+            async () => quietWindow.observe(await observe(false, true)),
+            "measured quiet README Markdown control before any pointer input",
+          );
         }
-        const before = quiet ? await observe(true,true) : await until(async () => {
-          const s = await observe(true);
-          return ready(s) && s;
-        }, "unique visible enabled held README Markdown " + label);
-        const again = await observe(false,quiet);
-        if(quiet){
-          assert.ok(ready(before)&&quietProof&&exactQuietGeometry(quietProof.ground,before)&&exactQuietGeometry(quietProof.ground,again),
-            "exact quiet README target changed after measured stability; no pointer input");
-          assert.equal(again.pointerEvents.length,0,"no pointer before exact quiet proof");
-          assert.equal(again.events.length,0,"no click before exact quiet proof");
+        const before = quiet
+          ? await observe(true, true)
+          : await until(async () => {
+              const s = await observe(true);
+              return ready(s) && s;
+            }, "unique visible enabled held README Markdown " + label);
+        const again = await observe(false, quiet);
+        if (quiet) {
+          assert.ok(
+            ready(before) &&
+              quietProof &&
+              exactQuietGeometry(quietProof.ground, before) &&
+              exactQuietGeometry(quietProof.ground, again),
+            "exact quiet README target changed after measured stability; no pointer input",
+          );
+          assert.equal(
+            again.pointerEvents.length,
+            0,
+            "no pointer before exact quiet proof",
+          );
+          assert.equal(
+            again.events.length,
+            0,
+            "no click before exact quiet proof",
+          );
         }
-        assert.ok(ready(again), "README toolbar target changed before pointer press");
+        assert.ok(
+          ready(again),
+          "README toolbar target changed before pointer press",
+        );
         // Actual fractional layout settling can move a still uniquely hit
         // toolbar center by less than half a CSS pixel (the latest point is
         // used). Larger movement, owner/visibility/hit changes fail closed.
         assert.ok(
           Math.abs(again.point.x - before.point.x) < 0.5 &&
-          Math.abs(again.point.y - before.point.y) < 0.5,
+            Math.abs(again.point.y - before.point.y) < 0.5,
           "README toolbar geometry changed before pointer press",
         );
         await send("Input.dispatchMouseEvent", {
-          type: "mousePressed", button: "left", clickCount: 1, ...again.point,
+          type: "mousePressed",
+          button: "left",
+          clickCount: 1,
+          ...again.point,
         });
         await send("Input.dispatchMouseEvent", {
-          type: "mouseReleased", button: "left", clickCount: 1, ...again.point,
+          type: "mouseReleased",
+          button: "left",
+          clickCount: 1,
+          ...again.point,
         });
         await until(() => pressed(label), "actual selected Markdown " + label);
         const after = await observe();
-        assert.deepEqual(after.current, ["README.md"], "exact selected file after mode change");
-        assert.deepEqual(after.events, [{trusted:true,label,path:"README.md",sameNode:true}],
-          "one trusted click on the exact Markdown control");
-        if(quiet){
-          assert.deepEqual(after.pointerEvents.map(({type,trusted,label,path,sameNode,current})=>({type,trusted,label,path,sameNode,current})),
-            ["pointerdown","pointerup"].map(type=>({type,trusted:true,label,path:"README.md",sameNode:true,current:["README.md"]})),
-            "actual pointer press/release stayed on exact held README control");
-          console.log("Markdown focused quiet receipt",JSON.stringify({layout,label,quietFrames:quietProof.frames,
-            quietMs:again.frameTime-quietProof.ground.frameTime,before:again.geometry,pointerEvents:after.pointerEvents}));
+        assert.deepEqual(
+          after.current,
+          ["README.md"],
+          "exact selected file after mode change",
+        );
+        assert.deepEqual(
+          after.events,
+          [{ trusted: true, label, path: "README.md", sameNode: true }],
+          "one trusted click on the exact Markdown control",
+        );
+        if (quiet) {
+          assert.deepEqual(
+            after.pointerEvents.map(
+              ({ type, trusted, label, path, sameNode, current }) => ({
+                type,
+                trusted,
+                label,
+                path,
+                sameNode,
+                current,
+              }),
+            ),
+            ["pointerdown", "pointerup"].map((type) => ({
+              type,
+              trusted: true,
+              label,
+              path: "README.md",
+              sameNode: true,
+              current: ["README.md"],
+            })),
+            "actual pointer press/release stayed on exact held README control",
+          );
+          console.log(
+            "Markdown focused quiet receipt",
+            JSON.stringify({
+              layout,
+              label,
+              quietFrames: quietProof.frames,
+              quietMs: again.frameTime - quietProof.ground.frameTime,
+              before: again.geometry,
+              pointerEvents: after.pointerEvents,
+            }),
+          );
         }
         assert.equal(after.stored, value);
       } catch (error) {
@@ -879,10 +972,22 @@ try {
             Buffer.from(shot.data, "base64"),
           );
         }
-        throw new Error(error.message + " " + JSON.stringify({layout,label,details,
-          ...(quietWindow?{quietObservation:quietWindow.summary()}: {})}), {cause:error});
+        throw new Error(
+          error.message +
+            " " +
+            JSON.stringify({
+              layout,
+              label,
+              details,
+              ...(quietWindow
+                ? { quietObservation: quietWindow.summary() }
+                : {}),
+            }),
+          { cause: error },
+        );
       } finally {
-        if (armed) await evaluate(`(()=>{const s=window.__geMarkdownModeClick;
+        if (armed)
+          await evaluate(`(()=>{const s=window.__geMarkdownModeClick;
           if(s){document.removeEventListener("click",s.listener,true);for(const type of ["pointerdown","pointerup"])document.removeEventListener(type,s.pointer,true);delete window.__geMarkdownModeClick;}return true;})()`);
       }
     };

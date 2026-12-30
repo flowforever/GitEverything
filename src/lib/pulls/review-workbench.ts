@@ -7,12 +7,23 @@ export interface ReviewFocus {
   name: string;
   text: string;
   scope?: "project" | "global";
+  /** Explicit user-loaded declarative prompt source, not a runtime capability. */
+  extension?: {
+    pluginId: string;
+    version: string;
+    digest: string;
+    // Absent only in previously persisted run metadata; new selections bind
+    // exact remote provenance or explicit null for local sources.
+    lockDigest?: string | null;
+    contributionId: string;
+    edited: boolean;
+  };
 }
 export interface WorkbenchRunMetadata {
   format: "finding-headings-v1";
   provider: AiProviderId;
   comparisonKey?: string;
-  focus?: Pick<ReviewFocus, "kind" | "name" | "scope">;
+  focus?: Pick<ReviewFocus, "kind" | "name" | "scope" | "extension">;
   suppliedFiles: number;
   /** Only paths supplied to the reviewer after AI exclusions. */
   eligiblePaths: string[];

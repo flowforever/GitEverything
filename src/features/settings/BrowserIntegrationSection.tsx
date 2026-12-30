@@ -5,38 +5,22 @@ import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { writeClipboard } from "@/lib/clipboard";
 import { recordDiagnostic } from "@/lib/diagnostics";
+import {
+  BROWSER_INTEGRATION_ID,
+  type Browser,
+  type BrowserConfig,
+  browserIntegrationStatusKey,
+  hostBrowserIntegration,
+  type InstallResult,
+} from "@/lib/extensions/browser-integration-adapter";
 import { useT } from "@/lib/i18n/runtime";
-import { invoke } from "@/lib/tauri/invoke";
 import { SettingsGroup, SettingsRow } from "./SettingsLayout";
 
-type Browser = "chrome" | "edge";
-type BrowserConfig = {
-  chrome: boolean;
-  edge: boolean;
-  hosts: string[];
-  automatic: boolean;
-  background: boolean;
-};
-type BrowserStatus = {
-  supported: boolean;
-  config: BrowserConfig;
-  knownHosts: string[];
-  chromeRegistered: boolean;
-  edgeRegistered: boolean;
-  chromeLastSeen: number | null;
-  edgeLastSeen: number | null;
-  updateAvailable: boolean;
-};
-type InstallResult = {
-  directory: string;
-  settingsPage: string;
-  browserOpened: boolean;
-};
-
-const statusKey = ["browser-integration"] as const;
+const adapter = hostBrowserIntegration.settings(BROWSER_INTEGRATION_ID);
+const statusKey = browserIntegrationStatusKey;
 async function loadStatus() {
   try {
-    const status = await invoke<BrowserStatus>("browser_integration_status");
+    const status = await adapter.status();
     recordDiagnostic("browser_status_loaded");
     return status;
   } catch (error) {
@@ -76,10 +60,7 @@ export function BrowserIntegrationSection() {
     setPending(true);
     setMessage("");
     try {
-      const result = await invoke<InstallResult>(
-        "browser_integration_install",
-        { browser },
-      );
+      const result = await adapter.install(browser);
       setGuide(result);
       await status.refetch();
       recordDiagnostic("browser_install_succeeded");
@@ -100,9 +81,7 @@ export function BrowserIntegrationSection() {
     setPending(true);
     setMessage("");
     try {
-      const next = await invoke<BrowserStatus>("browser_integration_remove", {
-        browser,
-      });
+      const next = await adapter.remove(browser);
       client.setQueryData(statusKey, next);
       setGuide(null);
       setMessage(
@@ -126,20 +105,8 @@ export function BrowserIntegrationSection() {
     recordDiagnostic("browser_settings_started");
     setPending(true);
     setMessage("");
-    const next = { ...data.config, ...patch };
-    const known = data.knownHosts.map((host) => host.toLowerCase());
-    next.hosts = next.hosts.filter((host) =>
-      known.includes(host.toLowerCase()),
-    );
     try {
-      const result = await invoke<BrowserStatus>(
-        "browser_integration_settings",
-        {
-          hosts: next.hosts,
-          automatic: next.automatic,
-          background: next.background,
-        },
-      );
+      const result = await adapter.save(data, patch);
       client.setQueryData(statusKey, result);
       recordDiagnostic("browser_settings_succeeded");
     } catch {

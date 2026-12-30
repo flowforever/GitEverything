@@ -18,6 +18,7 @@ import {
   PencilSimpleIcon,
   PulseIcon,
   PushPinIcon,
+  PuzzlePieceIcon,
   ShieldWarningIcon,
   SlidersHorizontalIcon,
   SparkleIcon,
@@ -210,6 +211,7 @@ export function RepoWorkbenchTabs({
   tools,
   onSelect,
   showAutomation,
+  showExtensions = false,
   taskRunning,
   repositoryActions,
   renderHeader,
@@ -219,6 +221,7 @@ export function RepoWorkbenchTabs({
   tools: Tool[];
   onSelect: (tab: RepoTab) => void;
   showAutomation: boolean;
+  showExtensions?: boolean;
   taskRunning: boolean;
   repositoryActions: RepositoryActions;
   renderHeader?: (
@@ -562,6 +565,15 @@ export function RepoWorkbenchTabs({
                 {t(label)}
               </TabsTrigger>
             ))}
+            {showExtensions && (
+              <TabsTrigger
+                value="extensions"
+                className="ge-repo-segment shrink-0 gap-1.5"
+              >
+                <PuzzlePieceIcon className="size-4" aria-hidden />
+                {t("Extensions")}
+              </TabsTrigger>
+            )}
             {pinnedTabs.map(({ tab: value, label, icon: Icon }) => (
               <TabsTrigger
                 key={value}

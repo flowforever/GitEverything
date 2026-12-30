@@ -90,6 +90,32 @@ In **Settings → Agent integrations**, choose **Connect** for Codex or Claude C
 
 Under **Tracked repositories**, turn on **Automatically track added repositories** to see edits in your GitEverything repositories and their linked worktrees, including repositories added later. Removing a repository excludes it unless another checkout from that same Git worktree group is still listed. The switch is off by default; turning it off restores your previous manual selections. An edit event never adds a repository.
 
+## Extension platform preview
+
+For extension authors, see the [Extension developer guide](extension-development.md). It describes the integrated Preview source and explicit unavailable runtime/Harness boundaries, not a stable release feature.
+
+The separate refactor Preview's **Settings → Extensions → Host-managed
+Harness integrations** lists the fixed OpenCode and Pi Agent readiness entries.
+Pi Agent shows **Pi Agent activation unavailable**; it has no executable
+integration or default-harness action yet. **Open AI settings** remains the
+existing OpenCode configuration entry. Preparing **Local companion context**
+uses the native checkout picker only, and expires after ten minutes or window
+closure. It does not verify a provider account, establish a connection, launch
+a process, or cancel a run. After preparing the context, choose **Refresh Pi
+observation** and **Select executable** in the Pi Agent row. The native picker
+and a separate **Observe only** confirmation retain metadata for the selected
+candidate; they do not certify that it is Pi or its Node dependencies. Refresh
+rechecks the exact candidate and checkout. **Revoke Pi observation** removes
+that observation. No process, provider or permission is enabled. This section
+applies to the isolated Preview, not to the stable version.
+
+In the OpenCode row, **Refresh OpenCode observation**, **Select OpenCode executable**
+and **Revoke OpenCode observation** provide the same metadata-only Preview
+flow. The native **Observe only** confirmation is independent of Pi; revoking
+one does not revoke the other. No Provider verification, connection or run
+is authorized, and the existing Core OpenCode integration and AI Settings
+remain unchanged.
+
 ## Browser Integration
 
 On macOS and Windows, choose **Settings → Browser Integration → Install** for

@@ -3,11 +3,15 @@ import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useEffect } from "react";
 import { recordDiagnostic } from "@/lib/diagnostics";
+import {
+  BROWSER_INTEGRATION_ID,
+  type BrowserMr,
+  hostBrowserIntegration,
+} from "@/lib/extensions/browser-integration-adapter";
 import { gitlabResolveMergeRequest } from "@/lib/git/api/gitlab-work";
 import type { RecentRepo } from "@/lib/settings/api";
 import { useUiStore } from "@/lib/stores/ui";
 import { documentId } from "@/lib/stores/work-documents";
-import { invoke } from "@/lib/tauri/invoke";
 import { useLatestRef } from "@/lib/use-latest-ref";
 import { matchLocalRepos } from "./mywork-utils";
 import {
@@ -15,7 +19,7 @@ import {
   reviewRepoCandidates,
 } from "./work-repo-checkout";
 
-type BrowserMr = { url: string; foreground: boolean };
+const browserHandoff = hostBrowserIntegration.handoff(BROWSER_INTEGRATION_ID);
 
 export async function openBrowserMr(
   request: BrowserMr,
@@ -112,9 +116,7 @@ export function useBrowserMrHandoff(
       try {
         do {
           pending = false;
-          const requests = await invoke<BrowserMr[]>(
-            "browser_integration_take",
-          );
+          const requests = await browserHandoff.take();
           for (const request of requests) {
             if (!alive) return;
             await openBrowserMr(

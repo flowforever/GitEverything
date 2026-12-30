@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "id": "example.neutral-ocean",
+  "publisher": "example",
+  "displayName": "Neutral Ocean",
+  "version": "1.0.0",
+  "engines": {
+    "gitEverything": ">=0.14.0 <1.0.0",
+    "pluginApi": "^1.0.0"
+  },
+  "runtime": { "kind": "declarative" },
+  "activationEvents": [],
+  "permissions": [],
+  "contributes": {
+    "themes": [
+      {
+        "resourceVersion": 1,
+        "id": "ocean-light",
+        "title": "Ocean Light",
+        "mode": "light",
+        "tokens": { "primary": "#24518B", "primaryForeground": "#FFFFFF", "accent": "#E4EFFA", "ring": "#376DA1" }
+      },
+      {
+        "resourceVersion": 1,
+        "id": "ocean-dark",
+        "title": "Ocean Dark",
+        "mode": "dark",
+        "tokens": { "primary": "#B3D4FF", "primaryForeground": "#111827", "accent": "#25354A", "ring": "#9BC9F8" }
+      }
+    ]
+  }
+}

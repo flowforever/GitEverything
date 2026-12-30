@@ -1,31 +1,30 @@
 import { Channel } from "@tauri-apps/api/core";
-import type { RemoteLens } from "@/lib/git/types/remote-lens";
 import type {
-  AgentRunDefaults,
-  AppSettings,
-  McpServer,
-} from "@/lib/settings/api";
-import { healAgentRunDefaults } from "@/lib/settings/heal";
+  NativeBuiltinControlEvent,
+  NativeBuiltinHarnessRoute,
+} from "@/lib/extensions/agent-harness-native-route";
+import {
+  AGENT_PROVIDERS_ID,
+  type AgentKind,
+  hostAgentProviders,
+} from "@/lib/extensions/agent-provider-adapter";
+import type { RemoteLens } from "@/lib/git/types/remote-lens";
+import type { McpServer } from "@/lib/settings/api";
 import { invoke } from "@/lib/tauri/invoke";
 import type { AgentPermissionMode } from "./agent-permissions";
 import { type ChannelGate, createChannelGate } from "./stream-settle";
-import type { AiProviderId } from "./types";
 
-const AGENT_KINDS = ["claude", "codex", "copilot", "opencode"] as const;
+// Existing callers keep their public Core imports; the fixed host selection
+// contribution is the single provider/default catalog. Native transport below
+// remains unchanged.
+export type { AgentKind } from "@/lib/extensions/agent-provider-adapter";
 
-/** Which agent CLI the Rust backend should drive. Derived from the list so a new
- *  entry widens the type and `isAgentKind` together. */
-export type AgentKind = (typeof AGENT_KINDS)[number];
-
-/** Whether a raw value names an agent CLI — a picker hands back its select's
- *  own value (`string | null`), and an unrecognized one falls back to a
- *  default. */
-export function isAgentKind(value: unknown): value is AgentKind {
-  return (
-    typeof value === "string" &&
-    (AGENT_KINDS as readonly string[]).includes(value)
-  );
-}
+const providerContribution = hostAgentProviders.resolve(AGENT_PROVIDERS_ID);
+export const agentDefaultsFor = providerContribution.agentDefaultsFor;
+export const defaultAgentKind = providerContribution.defaultAgentKind;
+export const isAgentKind = providerContribution.isAgentKind;
+export const kindProvider = providerContribution.kindProvider;
+export const providerKind = providerContribution.providerKind;
 
 /** Mirrors the Rust `AuthStatus`. `unreachable` = the sign-in check never got an
  *  answer on the credential (an outage); only About's gh/glab rows produce it. */
@@ -176,51 +175,6 @@ export type ReviewEvent =
     }
   | { kind: "approvalResolved"; id: string };
 
-/** The provider id each agent kind belongs to — a total map, so a new kind can't
- *  silently lose its provider. Both directions read it, so the relation has a
- *  single definition. */
-const KIND_PROVIDERS: Record<AgentKind, AiProviderId> = {
-  claude: "claude-cli",
-  codex: "codex-cli",
-  copilot: "copilot-cli",
-  opencode: "opencode-cli",
-};
-
-/** Maps a review provider id to its backend agent kind, or null if not a CLI. */
-export function providerKind(provider: AiProviderId): AgentKind | null {
-  return (
-    (Object.keys(KIND_PROVIDERS) as AgentKind[]).find(
-      (k) => KIND_PROVIDERS[k] === provider,
-    ) ?? null
-  );
-}
-
-/** The inverse of {@link providerKind}: the review provider id an agent kind is
- *  configured under. */
-export function kindProvider(kind: AgentKind): AiProviderId {
-  return KIND_PROVIDERS[kind];
-}
-
-/** The agent a NEW session, plan, research run, or MR chat starts on: the explicit
- *  Settings → AI default when set, else the main AI provider when it's an
- *  agent CLI, else Claude — including while settings are still loading. */
-export function defaultAgentKind(
-  settings?: Pick<AppSettings, "defaultAgent" | "ai">,
-): AgentKind {
-  if (!settings) return "claude";
-  return (
-    settings.defaultAgent ?? providerKind(settings.ai.provider) ?? "claude"
-  );
-}
-
-/** Defaults for a new conversation using this harness; callers retain overrides. */
-export function agentDefaultsFor(
-  settings: Pick<AppSettings, "agentDefaults"> | null | undefined,
-  agent: AgentKind,
-): AgentRunDefaults {
-  return healAgentRunDefaults(settings?.agentDefaults?.[agent]);
-}
-
 /** Resolves the CLI binary and reports version + login status for Settings. */
 export const detectAgentCli = (kind: AgentKind, path?: string) =>
   invoke<AgentInfo>("agent_detect", {
@@ -260,6 +214,8 @@ export interface AgentReviewArgs {
   timeoutConfigurable?: boolean;
   /** Caller-generated id used to cancel this run via `cancelAgentReview`. */
   reviewId: string;
+  /** Optional trusted Core observer; never serialized to native IPC. */
+  harnessObservation?: NativeBuiltinHarnessRoute;
   onEvent: (event: ReviewEvent) => void;
 }
 
@@ -297,8 +253,9 @@ function gatedChannel(onEvent: (event: ReviewEvent) => void): {
 export async function runAgentReview(
   args: AgentReviewArgs,
 ): Promise<ReviewEvent | null> {
-  const { channel, gate } = gatedChannel(args.onEvent);
-  const returned = await invoke<ReviewEvent | null>("agent_review", {
+  const observation = args.harnessObservation;
+  const onEvent = args.onEvent;
+  const payload = {
     kind: args.kind,
     binPath: args.binPath,
     model: args.model,
@@ -311,10 +268,49 @@ export async function runAgentReview(
     timeoutSecs: args.timeoutSecs ?? null,
     timeoutConfigurable: Boolean(args.timeoutConfigurable),
     reviewId: args.reviewId,
-    onEvent: channel,
-  });
-  await gate.finish(returned);
-  return returned;
+  };
+  // The opt-in authorization crosses an async native identity read. Keep a
+  // private deep copy of the complete transport DTO (no caller-owned nested
+  // arrays or MCP records) and use that same copy for bind and invoke.
+  // The unobserved legacy path remains synchronous, with its original payload.
+  const transport = observation
+    ? Object.freeze(structuredClone(payload))
+    : payload;
+  if (observation) {
+    await observation.bindNativeTurn({
+      provider: transport.kind,
+      mode: "review",
+      legacyRequestId: transport.reviewId,
+      checkoutPath: transport.repoPath,
+    });
+  }
+  const { channel, gate } = gatedChannel(
+    observation
+      ? (event) => {
+          observation.observeNativeEvent(event);
+          onEvent(event);
+        }
+      : onEvent,
+  );
+  const nativeControl = observation
+    ? new Channel<NativeBuiltinControlEvent>()
+    : undefined;
+  if (nativeControl && observation)
+    nativeControl.onmessage = (event) =>
+      observation.observeNativeControl(event);
+  try {
+    const returned = await invoke<ReviewEvent | null>("agent_review", {
+      ...transport,
+      onEvent: channel,
+      ...(nativeControl ? { nativeControl } : {}),
+    });
+    await gate.finish(returned);
+    if (observation) await observation.settleNativeReturn(returned);
+    return returned;
+  } catch (error) {
+    observation?.revoke();
+    throw error;
+  }
 }
 
 /** Signals an in-flight review to stop (kills the subprocess). */
@@ -376,6 +372,8 @@ export interface AgentSessionArgs {
   /** Opt in to an interactive Codex transport; other sessions retain their CLI. */
   liveSteering?: boolean;
   codexApproval?: "ask" | "auto-review";
+  /** Optional trusted Core observer; never serialized to native IPC. */
+  harnessObservation?: NativeBuiltinHarnessRoute;
   onEvent: (event: ReviewEvent) => void;
 }
 
@@ -393,18 +391,9 @@ export interface AgentSessionArgs {
 export async function runAgentSession(
   args: AgentSessionArgs,
 ): Promise<ReviewEvent | null> {
-  if (
-    args.agent === "codex" &&
-    args.resume &&
-    args.isolation !== "container" &&
-    !args.nativeSessionId?.trim()
-  ) {
-    throw new Error(
-      "This Codex conversation has no saved session ID. Start a new conversation to continue.",
-    );
-  }
-  const { channel, gate } = gatedChannel(args.onEvent);
-  const returned = await invoke<ReviewEvent | null>("agent_session", {
+  const observation = args.harnessObservation;
+  const onEvent = args.onEvent;
+  const payload = {
     agent: args.agent,
     binPath: args.binPath,
     model: args.model,
@@ -426,10 +415,59 @@ export async function runAgentSession(
     ...(args.inputImages?.length ? { inputImages: args.inputImages } : {}),
     ...(args.liveSteering ? { liveSteering: true } : {}),
     ...(args.codexApproval ? { codexApproval: args.codexApproval } : {}),
-    onEvent: channel,
-  });
-  await gate.finish(returned);
-  return returned;
+  };
+  // The opt-in authorization crosses an async native identity read. Keep a
+  // private deep copy of the complete transport DTO (no caller-owned nested
+  // arrays or MCP records) and use that same copy for bind and invoke.
+  // The unobserved legacy path remains synchronous, with its original payload.
+  const transport = observation
+    ? Object.freeze(structuredClone(payload))
+    : payload;
+  if (
+    transport.agent === "codex" &&
+    transport.resume &&
+    transport.isolation !== "container" &&
+    !transport.nativeSessionId?.trim()
+  ) {
+    throw new Error(
+      "This Codex conversation has no saved session ID. Start a new conversation to continue.",
+    );
+  }
+  if (observation) {
+    await observation.bindNativeTurn({
+      provider: transport.agent,
+      mode: "session",
+      legacyRequestId: transport.sessionId,
+      checkoutPath: transport.worktreePath,
+    });
+  }
+  const { channel, gate } = gatedChannel(
+    observation
+      ? (event) => {
+          observation.observeNativeEvent(event);
+          onEvent(event);
+        }
+      : onEvent,
+  );
+  const nativeControl = observation
+    ? new Channel<NativeBuiltinControlEvent>()
+    : undefined;
+  if (nativeControl && observation)
+    nativeControl.onmessage = (event) =>
+      observation.observeNativeControl(event);
+  try {
+    const returned = await invoke<ReviewEvent | null>("agent_session", {
+      ...transport,
+      onEvent: channel,
+      ...(nativeControl ? { nativeControl } : {}),
+    });
+    await gate.finish(returned);
+    if (observation) await observation.settleNativeReturn(returned);
+    return returned;
+  } catch (error) {
+    observation?.revoke();
+    throw error;
+  }
 }
 
 /** Signals an in-flight session to stop (shares the backend cancel registry). */

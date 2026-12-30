@@ -1,5 +1,5 @@
 import { MinusIcon, PlusIcon } from "@phosphor-icons/react";
-import { Fragment, useId } from "react";
+import { Fragment, useId, useSyncExternalStore } from "react";
 import { DisabledReasonButton } from "@/components/disabled-reason-button";
 import { ButtonGroup, ButtonGroupText } from "@/components/ui/button-group";
 import { Kbd } from "@/components/ui/kbd";
@@ -12,19 +12,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { hostThemeResources } from "@/lib/extensions/appearance-theme-resources";
+import { externalThemeHost } from "@/lib/extensions/external-theme-host";
 import { formatBinding } from "@/lib/hotkeys/binding";
 import { useEffectiveBindings } from "@/lib/hotkeys/hotkeys";
 import { useT } from "@/lib/i18n/runtime";
 import { useApplyTheme, useSettings } from "@/lib/settings/queries";
-import {
-  COLOR_LIGHT_THEMES,
-  DARK_THEMES,
-  THEME_LABELS,
-  THEME_ORDER,
-  THEME_SWATCHES,
-  type ThemeSetting,
-  WHITE_WORKSPACE_THEMES,
-} from "@/lib/theme";
+import { DARK_THEMES, type ThemeSetting } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 import {
   formatZoom,
@@ -129,9 +123,9 @@ export function AppearanceSection({
           control={
             <div className="w-68 max-w-full">
               <Select
-                items={THEME_ORDER.map((value) => ({
+                items={hostThemeResources.order.map((value) => ({
                   value,
-                  label: t(THEME_LABELS[value]),
+                  label: t(hostThemeResources.labels[value]),
                 }))}
                 value={theme}
                 onValueChange={(value) => selectTheme(value as ThemeSetting)}
@@ -144,16 +138,9 @@ export function AppearanceSection({
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="system">
-                    {t(THEME_LABELS.system)}
+                    {t(hostThemeResources.labels.system)}
                   </SelectItem>
-                  {[
-                    { label: "Light themes", themes: COLOR_LIGHT_THEMES },
-                    {
-                      label: "Light themes with white workspace",
-                      themes: WHITE_WORKSPACE_THEMES,
-                    },
-                    { label: "Dark themes", themes: DARK_THEMES },
-                  ].map(({ label, themes }) => (
+                  {hostThemeResources.groups.map(({ label, themes }) => (
                     <SelectGroup key={label} className="border-t">
                       <SelectLabel>{t(label)}</SelectLabel>
                       {themes.map((id) => (
@@ -161,9 +148,11 @@ export function AppearanceSection({
                           <span
                             aria-hidden
                             className="size-3.5 shrink-0 rounded-sm border border-foreground/25"
-                            style={{ background: THEME_SWATCHES[id] }}
+                            style={{
+                              background: hostThemeResources.swatches[id],
+                            }}
                           />
-                          {t(THEME_LABELS[id])}
+                          {t(hostThemeResources.labels[id])}
                         </SelectItem>
                       ))}
                     </SelectGroup>
@@ -184,16 +173,25 @@ export function AppearanceSection({
               {t("Light: {light} · Dark: {dark}")
                 .replace(
                   "{light}",
-                  t(THEME_LABELS[settings.data?.lightTheme ?? "light"]),
+                  t(
+                    hostThemeResources.labels[
+                      settings.data?.lightTheme ?? "light"
+                    ],
+                  ),
                 )
                 .replace(
                   "{dark}",
-                  t(THEME_LABELS[settings.data?.darkTheme ?? "dark"]),
+                  t(
+                    hostThemeResources.labels[
+                      settings.data?.darkTheme ?? "dark"
+                    ],
+                  ),
                 )}
             </p>
           )}
         </SettingsRow>
       </SettingsGroup>
+      <ExternalThemeChoices />
       {layoutPicker && <WorkTabLayoutPicker {...layoutPicker} />}
       <SettingsGroup title={t("Interface")}>
         <LanguagePreferenceRow />
@@ -308,5 +306,75 @@ function ZoomHint() {
         </>
       )}
     </p>
+  );
+}
+
+// External accents are a distinct, exact-version resource selection. The
+// regular built-in setting is retained as fallback and never stores tokens.
+function ExternalThemeChoices() {
+  const t = useT();
+  const { available, selected, loading } = useSyncExternalStore(
+    externalThemeHost.subscribe,
+    externalThemeHost.getSnapshot,
+  );
+  if (!available.length && !selected && !loading) return null;
+  return (
+    <SettingsGroup title={t("Extension themes")}>
+      <div className="space-y-2 p-3">
+        <p className="text-xs text-muted-foreground">
+          {t(
+            "Enabled extension color resources. Your built-in theme remains the fallback.",
+          )}
+        </p>
+        {loading && (
+          <p role="status" className="text-xs text-muted-foreground">
+            {t("Checking extension registry…")}
+          </p>
+        )}
+        {available.map((entry) => {
+          const active =
+            selected !== null &&
+            JSON.stringify(selected.reference) ===
+              JSON.stringify(entry.reference);
+          return (
+            <button
+              key={JSON.stringify(entry.reference)}
+              type="button"
+              className={cn(
+                "flex w-full items-center gap-2 rounded-md border p-2 text-left text-xs",
+                active
+                  ? "border-primary/60 bg-accent"
+                  : "bg-background hover:bg-muted/50",
+              )}
+              aria-pressed={active}
+              disabled={loading}
+              onClick={() => void externalThemeHost.select(entry.reference)}
+            >
+              <span
+                aria-hidden
+                className="size-4 shrink-0 rounded border border-foreground/25"
+                style={{ backgroundColor: entry.resource.tokens.primary }}
+              />
+              <span className="min-w-0 flex-1 break-words">
+                {entry.resource.title}
+                <span className="block text-muted-foreground">
+                  {entry.name} · {entry.reference.version} ·{" "}
+                  {t(entry.resource.mode === "light" ? "Light" : "Dark")}
+                </span>
+              </span>
+            </button>
+          );
+        })}
+        {selected && (
+          <button
+            type="button"
+            className="rounded-md border px-2 py-1 text-xs"
+            onClick={externalThemeHost.clear}
+          >
+            {t("Use built-in theme")}
+          </button>
+        )}
+      </div>
+    </SettingsGroup>
   );
 }

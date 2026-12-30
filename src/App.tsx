@@ -55,7 +55,7 @@ import { GitMissingScreen } from "@/features/welcome/GitMissingScreen";
 import { useRepoDrop } from "@/features/welcome/useRepoDrop";
 import { WelcomeScreen } from "@/features/welcome/WelcomeScreen";
 import { syncAnalytics, track } from "@/lib/analytics";
-import { appDisplayName } from "@/lib/app-display-name";
+import { appDisplayName, isRefactorPreview } from "@/lib/app-display-name";
 import { useBackgroundPrSync } from "@/lib/automations/useBackgroundPrSync";
 import { refreshRepoOnFocus, useGitInstalled } from "@/lib/git/queries";
 import { useGitHubWorkBackground } from "@/lib/git/queries/github-work";
@@ -514,10 +514,14 @@ function App() {
   return (
     <PreviewUpdateNotice
       enabled={
-        import.meta.env.VITE_GITDESKTOP_FORK_STABLE === "1" ||
-        import.meta.env.VITE_GITDESKTOP_PREVIEW_UPDATES === "1"
+        !isRefactorPreview &&
+        (import.meta.env.VITE_GITDESKTOP_FORK_STABLE === "1" ||
+          import.meta.env.VITE_GITDESKTOP_PREVIEW_UPDATES === "1")
       }
-      forkStable={import.meta.env.VITE_GITDESKTOP_FORK_STABLE === "1"}
+      forkStable={
+        !isRefactorPreview &&
+        import.meta.env.VITE_GITDESKTOP_FORK_STABLE === "1"
+      }
     >
       {/* The window chrome is outside the page's scrollable panels. Clip the
           page frame without making it a scroll container that focus can shift. */}

@@ -1,5 +1,267 @@
 // App-owned strings only. Keep the English key stable when editing a translation.
 export const zhCN = {
+  "Installed snapshot conflict": "已安装快照冲突",
+  "This snapshot is already installed.": "此快照已经安装。",
+  "An extension with this ID is already installed.": "相同 ID 的扩展已安装。",
+  "View the installed extension to manage its enabled state.":
+    "查看已安装扩展，管理其启用状态。",
+  "The installed snapshot will not be replaced. Review it and uninstall explicitly before reinstalling.":
+    "不会替换已安装快照。请先查看并明确卸载，再重新安装。",
+  "A newer version can be installed.": "可以安装更新版本。",
+  "Update replaces only the exact installed snapshot, disables it and requires new approval before enabling. Source code and settings are not changed.":
+    "更新只替换当前确认的已安装快照，更新后默认禁用，需要重新确认才能启用。不会修改来源代码或设置。",
+  "New local source directory": "新的本地来源目录",
+  "New snapshot identity": "新快照标识",
+  "New package SHA-256": "新包 SHA-256",
+  "Update disabled": "更新并保持禁用",
+  "Installed version": "已安装版本",
+  "Installed source": "已安装来源",
+  "Installed package SHA-256": "已安装包 SHA-256",
+  "Installed source lock SHA-256": "已安装来源锁 SHA-256",
+  "GitHub release asset": "GitHub Release 附件",
+  "GitHub repository directory": "GitHub 仓库目录",
+  "Installation requires a current extension registry and Developer mode.":
+    "安装需要最新的扩展注册信息，并开启开发者模式。",
+  "View installed extension": "查看已安装扩展",
+  "Canonical source": "规范来源地址",
+  "Publisher (manifest-declared)": "发布者（清单声明）",
+  "Resolved commit": "锁定 Commit",
+  "Release ID": "Release ID",
+  "Asset ID": "Asset ID",
+  "Package name": "包名",
+  "Resolved version": "锁定版本",
+  "Content integrity": "内容完整性",
+  "Archive SHA-256": "压缩包 SHA-256",
+  "Package SHA-256": "包 SHA-256",
+  "Source lock SHA-256": "来源锁 SHA-256",
+  "Source identity": "来源身份",
+  "Content integrity verified. Publisher signature is unverified.":
+    "已验证内容完整性。发布者签名尚未验证。",
+  "Extension source preview expired. Preview again.":
+    "扩展来源预览已过期，请重新预览。",
+  "Install validated declarative extensions from a folder, GitHub or npm. Existing Git and AI features stay available.":
+    "从目录、GitHub 或 npm 安装经过验证的声明式扩展，现有 Git 和 AI 功能保持可用。",
+  "Executable runtimes and permission grants are not available in this preview.":
+    "当前预览暂不支持可执行运行时与权限授权。",
+  "Install from GitHub or npm": "从 GitHub 或 npm 安装",
+  "Off by default. Turning this off disables installed extensions without deleting them.":
+    "默认关闭。关闭后会禁用已安装扩展，但不会删除它们。",
+  "Enable Developer mode to activate extensions.": "开启开发者模式以启用扩展。",
+  "Enter a public GitHub URL or npm package. Only explicit preview approval contacts the public source. No code or install scripts run.":
+    "输入公开 GitHub 地址或 npm 包名。只有明确批准预览才会访问公开来源，不执行代码或安装脚本。",
+  "GitHub URL or npm package": "GitHub 地址或 npm 包名",
+  "The exact resolved source and content hashes are shown before installation. No account credentials are used.":
+    "安装前显示锁定的来源及内容哈希，不使用账号凭证。",
+  "Allow network and preview": "允许联网并预览",
+  "Only the installed snapshot is removed. The original source and existing GitEverything settings remain unchanged.":
+    "仅删除已安装快照，原始来源与现有 GitEverything 设置不受影响。",
+  "Host destination": "宿主目标",
+  "To-dos": "待办",
+  "My merge requests": "我的合并请求",
+  "Repository Worktrees": "仓库 Worktree",
+  "Repository History": "仓库历史",
+  "Repository Changes": "仓库改动",
+  "Structured view": "结构化视图",
+  "Search table": "搜索表格",
+  "No matching rows.": "没有匹配的行。",
+  "Unsupported extension view.": "不支持的扩展视图。",
+  "Package-provided data. Search and sort locally; buttons can only open permitted host views.":
+    "数据由插件包提供。搜索和排序仅在本地进行；按钮只能打开允许的宿主视图。",
+  "Extension action is no longer available. Refresh and try again.":
+    "扩展操作已不可用。请刷新后重试。",
+  "My Work dashboard": "我的工作仪表板",
+  "My Work extension dashboards": "我的工作扩展仪表板",
+  "No enabled My Work dashboards.": "没有已启用的我的工作仪表板。",
+  "Static informational dashboards. They do not read work queues, accounts or repository data, or run code.":
+    "静态信息仪表板，不读取工作队列、账户或仓库数据，也不运行代码。",
+  "Hide extension dashboards": "隐藏扩展仪表板",
+  "Repository extensions": "仓库扩展",
+  "Host context": "当前上下文",
+  "Shown only to you, not shared with the extension.":
+    "仅向你显示，不会分享给扩展。",
+  "Visible work items": "当前可见事项",
+  "Static extension dashboards. They do not read repository data or run code.":
+    "静态扩展仪表板，不读取仓库数据或执行代码。",
+  "Extension dashboards": "扩展仪表板",
+  "No enabled repository dashboards.": "没有已启用的仓库仪表板。",
+  "Checking extension registry…": "正在验证扩展注册状态…",
+  "Extension themes": "扩展主题",
+  "Enabled extension color resources. Your built-in theme remains the fallback.":
+    "已启用扩展的配色资源。原内置主题仍作为备用主题。",
+  "Use built-in theme": "使用内置主题",
+  "Theme resource": "主题资源",
+  "Extension review profiles": "扩展 Review 配置",
+  "This profile exceeds the review prompt limit.":
+    "此配置超出 Review 提示词长度限制。",
+  "Wait for the current review operation to finish.":
+    "等待当前 Review 操作完成。",
+  "Use profile": "使用配置",
+  "Loads an editable review prompt. Nothing is sent or run until you explicitly run it.":
+    "加载可编辑的 Review 提示词，只有明确点击运行时才会发送或执行。",
+  "The exact extension profile is no longer available. Choose another prompt.":
+    "该版本的扩展配置已不可用，请选择其他提示词。",
+  Extensions: "扩展",
+  "Choose extension directory": "选择扩展目录",
+  Declarative: "声明式",
+  "Declared contributions": "声明的扩展能力",
+  "Developer mode": "开发者模式",
+  "Developer preview": "开发者预览",
+  Disable: "禁用",
+  Disabled: "已禁用",
+  Enable: "启用",
+  Enabled: "已启用",
+  "Enable Developer mode to activate local extensions.":
+    "开启开发者模式才能启用本地扩展。",
+  "Enable Developer mode to choose a local extension folder.":
+    "开启开发者模式后，可选择本地扩展目录。",
+  "Extension changes are saved immediately; other Settings drafts are unaffected.":
+    "扩展操作立即保存，不影响其他设置草稿。",
+  "Extension details": "扩展详情",
+  "Harness descriptor status unavailable.": "无法确认 Harness 描述符状态。",
+  "Not paired · activation unavailable": "未配对 · 暂不可激活",
+  "Retired Harness descriptor · removal only":
+    "已停用的 Harness 描述 · 仅可移除",
+  "This legacy descriptor is no longer supported. It cannot be installed, paired or activated.":
+    "此旧版描述已不再受支持，无法安装、配对或激活。",
+  "This descriptor declares capabilities only. It cannot start a process, connect to a companion, send context or grant execution.":
+    "描述符仅声明能力，无法启动进程、连接 Companion、发送上下文或授予执行权限。",
+  "An existing extension has the same ID. This descriptor is isolated and cannot be activated.":
+    "已有扩展使用相同 ID。此描述符已隔离，不能激活。",
+  "Harness provider": "Harness Provider",
+  "Declared provider version": "声明的 Provider 版本",
+  "Declared transport": "声明的传输方式",
+  "Declared profile SHA-256 (unverified)": "声明的 Profile SHA-256（未验证）",
+  "Declared Harness capabilities (not granted)":
+    "声明的 Harness 能力（未授予）",
+  "Installed Harness descriptors": "已安装的 Harness 描述符",
+  "No Harness descriptors installed. Use the existing folder, GitHub or npm installation action.":
+    "尚未安装 Harness 描述符。可通过现有目录、GitHub 或 npm 安装。",
+  "Uninstall descriptor": "卸载描述符",
+  "Host-managed Harness integrations": "宿主管理的 Harness 集成",
+  "OpenCode (Core adapter)": "OpenCode（Core Adapter）",
+  "Pi Agent (adapter preview)": "Pi Agent（Adapter 预览）",
+  "Pi Agent activation unavailable": "Pi Agent 激活暂不可用",
+  "Checking Pi observation…": "正在检查 Pi 观察状态…",
+  "Pi observation unavailable": "Pi 观察状态暂不可用",
+  "Candidate executable observed": "已观察候选可执行文件",
+  "No candidate executable observed": "尚未观察候选可执行文件",
+  "Prepare local context, then refresh Pi observation":
+    "先准备本地上下文，再刷新 Pi 观察状态",
+  "Observe a candidate in the native picker only. This does not verify Pi, connect a provider, or authorize execution.":
+    "仅通过系统文件选择器观察候选文件，不验证 Pi、不连接 Provider，也不授权执行。",
+  "Select executable": "选择可执行文件",
+  "Revoke Pi observation": "撤销 Pi 观察",
+  "Refresh Pi observation": "刷新 Pi 观察状态",
+  "Checking OpenCode observation…": "正在检查 OpenCode 观察状态…",
+  "OpenCode observation unavailable": "OpenCode 观察状态暂不可用",
+  "OpenCode candidate executable observed": "已观察 OpenCode 候选可执行文件",
+  "No OpenCode candidate executable observed":
+    "尚未观察 OpenCode 候选可执行文件",
+  "Prepare local context, then refresh OpenCode observation":
+    "先准备本地上下文，再刷新 OpenCode 观察状态",
+  "Observe an OpenCode candidate in the native picker only. This does not verify OpenCode, connect a provider, authorize execution, or change the existing Core adapter.":
+    "仅通过系统文件选择器观察 OpenCode 候选文件，不验证 OpenCode、不连接 Provider、不授权执行，也不会改变现有 Core adapter。",
+  "Select OpenCode executable": "选择 OpenCode 可执行文件",
+  "Revoke OpenCode observation": "撤销 OpenCode 观察",
+  "Refresh OpenCode observation": "刷新 OpenCode 观察状态",
+  "Pi Agent has no built-in execution route. Preparing a local context does not connect a provider or authorize a run.":
+    "Pi Agent 尚无内置执行入口。准备本地上下文不会连接 Provider 或授权执行。",
+  "Local companion context": "本地 Companion 上下文",
+  "Isolated Worker runtime": "隔离 Worker 运行时",
+  "Check native executable plugin support. This does not start a Worker or grant permissions.":
+    "检查原生可执行插件支持情况。不会启动 Worker 或授予权限。",
+  "Check Worker runtime": "检查 Worker 运行时",
+  "Checking Worker runtime…": "正在检查 Worker 运行时…",
+  "Worker runtime status unavailable": "无法获取 Worker 运行时状态",
+  "Worker execution unavailable": "Worker 执行功能暂不可用",
+  "Worker runtime not checked": "尚未检查 Worker 运行时",
+  "Signed installed deployment unavailable": "缺少签名的已安装部署凭证",
+  "Independent native owner issuer unavailable": "缺少独立的原生所有者签名机构",
+  "Installed executable plugin unavailable": "缺少已安装的可执行插件",
+  "OS confinement unavailable": "缺少操作系统隔离",
+  "Hard resource limits unavailable": "缺少强制资源限制",
+  "Verified output publication unavailable": "缺少经验证的输出发布机制",
+  "Choose a checkout in the native folder picker and confirm the exact local account and revision. This prepares local context only.":
+    "通过原生文件夹选择器选择 Checkout，并确认具体本地账号和版本。此操作仅准备本地上下文。",
+  "Checking native context…": "正在检查原生上下文…",
+  "Local checkout prepared": "本地 Checkout 已准备",
+  "No local checkout prepared": "尚未准备本地 Checkout",
+  "Local context status unavailable": "无法确认本地上下文状态",
+  "Connection unavailable. Provider account is not verified; no process or data access is authorized.":
+    "暂不可连接。Provider 账号尚未验证，未授权进程或数据访问。",
+  "Prepare local context": "准备本地上下文",
+  "Revoke local context": "撤销本地上下文",
+  "The prepared selection expires after 10 minutes or when the main window closes. Refresh checks the current checkout.":
+    "准备的选择将在 10 分钟后或主窗口关闭时失效。刷新将检查当前 Checkout。",
+  "Host catalog": "宿主目录",
+  "Plugin activation unavailable": "插件激活暂不可用",
+  "Activation status unavailable.": "无法确认激活状态。",
+  "Native session operations unavailable": "原生 Session 操作暂不可用",
+  "Local Pi developer profile": "本地 Pi 开发者 Profile",
+  "Checking local profile…": "正在检查本地 Profile…",
+  "Local profile observation unavailable": "本地 Profile 观察暂不可用",
+  "Private local profile observation is unavailable on this platform.":
+    "此平台暂不支持私有本地 Profile 观察。",
+  "Pinned local profile observed (metadata only)":
+    "已观察固定本地 Profile（仅元数据）",
+  "No local profile observed": "尚未观察本地 Profile",
+  "Prepare local context before selecting a profile.":
+    "选择 Profile 前，请先准备本地上下文。",
+  "Select a private profile folder through the native picker. This checks declared file identities only; no provider, sandbox or execution authority is verified.":
+    "通过原生选择器选择私有 Profile 文件夹。仅检查声明的文件身份，不验证 Provider、沙箱或执行权限。",
+  "Select local profile": "选择本地 Profile",
+  "Revoke local profile observation": "撤销本地 Profile 观察",
+  "Refresh local profile": "刷新本地 Profile",
+  "Local Pi launch awaits independent native launch authority; unavailable.":
+    "本地 Pi 启动仍需独立原生启动授权，暂不可用。",
+  "External OpenCode is attach-only; verified isolated startup is unavailable.":
+    "外部 OpenCode 仅设计为 Attach；已验证的隔离启动暂不可用。",
+  "Native account, signed provider profile and authenticated bounded peer are required before session operations can be enabled.":
+    "启用会话操作前，必须验证本机账户、已签名 Provider 配置与有界可信连接。",
+  "The signed, version-pinned adapter and native selection authority are not available.":
+    "已签名的固定版本 Adapter 与原生选择授权暂不可用。",
+  "The signed, version-pinned adapter and exact native execution grant are not verified.":
+    "尚未验证已签名的固定版本 Adapter 与精确的原生执行授权。",
+  "Existing OpenCode integration remains available from AI settings when configured.":
+    "配置后，现有 OpenCode 集成仍可通过 AI 设置使用。",
+  "Installing or enabling declarative extensions does not grant Harness execution.":
+    "安装或启用声明式扩展不会授予 Harness 执行权限。",
+  "Open AI settings": "打开 AI 设置",
+  "Extension platform": "扩展平台",
+  "Extension preview is no longer valid.": "扩展预览已失效。",
+  "GitHub, npm, executable runtimes and permission grants are not available in this preview.":
+    "当前预览暂不支持 GitHub、npm、可执行运行时和权限授权。",
+  "Install a validated local declarative extension. Existing Git and AI features stay available.":
+    "安装经过验证的本地声明式扩展，现有 Git 和 AI 功能保持可用。",
+  "Install disabled": "安装（默认禁用）",
+  "Install from folder": "从目录安装",
+  "Installed extensions": "已安装扩展",
+  "Installing creates a validated local snapshot, disabled by default. It does not run code or grant permissions.":
+    "安装会创建通过验证的本地快照，默认禁用，不执行代码或授予权限。",
+  "Local directory": "本地目录",
+  "No contributions declared.": "未声明扩展能力。",
+  "No extensions installed": "尚未安装扩展",
+  "No matching extensions": "没有匹配的扩展",
+  "No permissions requested.": "未请求权限。",
+  "Off by default. Turning this off disables installed local extensions without deleting them.":
+    "默认关闭。关闭后会禁用已安装的本地扩展，但不会删除它们。",
+  "Only the installed snapshot is removed. The original folder and existing GitEverything settings remain unchanged.":
+    "仅移除已安装的快照，原始目录和现有 GitEverything 设置不受影响。",
+  "Permission grants are not available in this preview. Extensions requesting permissions cannot be enabled.":
+    "当前预览不支持权限授权，因此请求权限的扩展无法启用。",
+  "Repository dashboard": "仓库仪表板",
+  "Requested permissions": "请求的权限",
+  "Review extension before installing": "安装前审查扩展",
+  "Review profile": "Review 配置",
+  "Search extensions": "搜索扩展",
+  "These declarations are preview metadata; unsupported actions are not executed.":
+    "此处显示声明的预览元数据，不会执行未支持的操作。",
+  "Try a different search.": "尝试其他关键词。",
+  Uninstall: "卸载",
+  "Uninstall extension?": "卸载扩展？",
+  "Verified manifest digest": "已验证的清单摘要",
+  "Working…": "处理中…",
+  items: "项",
   "Open original result": "打开原始结果",
   "Hide original result": "隐藏原始结果",
   "Back to latest review": "返回最近 Review",

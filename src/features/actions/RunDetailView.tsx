@@ -39,6 +39,11 @@ import {
 import { APPROVE_RUN_CONFIRM } from "@/features/pulls/ChecksRollup";
 import { presentError } from "@/lib/error-summary";
 import {
+  useCiSelectedJobLogsContribution,
+  useCiSelectedRunContribution,
+  useCiSelectedRunLogsContribution,
+} from "@/lib/extensions/ci-provider-adapter";
+import {
   forgeFeatureReady,
   pendingJobState,
   pendingRunState,
@@ -62,12 +67,9 @@ import type { RunJob } from "@/lib/github/actions";
 import {
   isRunActive,
   useCancelRun,
-  useJobLogs,
   usePlayCiJob,
   useRerunJob,
   useRerunRun,
-  useRunDetail,
-  useRunFailedLogs,
 } from "@/lib/github/actions";
 import { useHotkeyAction } from "@/lib/hotkeys/hotkeys";
 import {
@@ -212,7 +214,11 @@ function JobRow({
   const jobActive = isRunActive(job.status);
   // The archived log only exists once the job finishes, so don't fetch while it
   // runs (gh would just return a "still in progress" line).
-  const logs = useJobLogs(repoPath, job, open && showLogs && !jobActive);
+  const logs = useCiSelectedJobLogsContribution(
+    repoPath,
+    job,
+    open && showLogs && !jobActive,
+  );
   const jobRunning = jobActive && !!job.startedAt;
   const jobSince = new Date(job.startedAt).getTime();
   const elapsed = formatDurationBetween(job.startedAt, job.completedAt);
@@ -718,7 +724,7 @@ export function RunDetailView({
    *  locally to avoid clashing with the run's own `active` (is-in-flight) flag. */
   active: boolean;
 }) {
-  const detail = useRunDetail(repoPath, runId, tabActive);
+  const detail = useCiSelectedRunContribution(repoPath, runId, tabActive);
   const rerun = useRerunRun(repoPath);
   const cancel = useCancelRun(repoPath);
   const playJob = usePlayCiJob(repoPath);
@@ -780,7 +786,7 @@ export function RunDetailView({
   // and returning within the bound must not re-pop it.
   if (!interactive && debugOpen) setDebugOpen(false);
   const [showLogs, setShowLogs] = useState(false);
-  const logs = useRunFailedLogs(repoPath, runId, showLogs);
+  const logs = useCiSelectedRunLogsContribution(repoPath, runId, showLogs);
   // Jobs re-run from this view, each against the completion it carried at the
   // click. The offer returns only on EVIDENCE of a new finished attempt — a
   // different completion, which on both forges means a different job id — never

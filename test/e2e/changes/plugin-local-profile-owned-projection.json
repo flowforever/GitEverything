@@ -1,0 +1,11 @@
+{
+  "kind": "internal",
+  "rationale": "Preview-only local developer profile metadata observation, native-owned projection lifecycle guards and private bounded native owner loop. Exact owner change/deadline/queue wake and affine native inbox acceptance and acknowledgement are tested as fixture behavior; no production provider, launch, sandbox, external execution, renderer delivery or Host grant authority is admitted. Track future-plugin behavior without historical admission.",
+  "fragments": [],
+  "cases": ["GE-AG-006", "GE-SEC-003"],
+  "assertions": [
+    "src/test/pi-local-profile-observation.test.tsx",
+    "src/test/curated-harness-projection.test.ts",
+    "src/test/curated-harness-native-session.test.ts"
+  ]
+}

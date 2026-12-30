@@ -1,8 +1,13 @@
-import { useCallback, useState, useSyncExternalStore } from "react";
+import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
 import { recordDiagnostic } from "@/lib/diagnostics";
+import {
+  hostMarkdownDiff,
+  MARKDOWN_DIFF_ID,
+  type MarkdownDiffView,
+} from "@/lib/extensions/markdown-diff-adapter";
+import { useLatestRef } from "@/lib/use-latest-ref";
 import type { DiffContentRevs } from "./DiffSurface";
 import { useDiffPaneHold } from "./diff-pane-hold";
-import type { MarkdownDiffView } from "./MarkdownPreview";
 import { MARKDOWN_SOURCE_REQUEST } from "./markdown-preview";
 import { lineComposerOpen } from "./whitespace-mode";
 
@@ -10,6 +15,7 @@ export const FILE_VIEW_KEY = "gitdesktop.review.file-view.v1";
 export const MARKDOWN_VIEW_KEY = "gitdesktop.review.markdown-view.v1";
 const EVENT = "gitdesktop-review-view-preferences";
 const memory = new Map<string, string>();
+const markdown = hostMarkdownDiff.resolve(MARKDOWN_DIFF_ID);
 
 function subscribe(listener: () => void) {
   window.addEventListener(EVENT, listener);
@@ -85,48 +91,65 @@ export function effectiveMarkdownView(
   preferred: MarkdownDiffView,
   revs: DiffContentRevs | undefined,
 ): MarkdownDiffView {
-  if (preferred === "raw") return "raw";
-  const old = revs?.oldRev !== undefined;
-  const next = revs?.newRev !== undefined;
-  if (preferred === "diff" && old && next) return "diff";
-  if (preferred === "old" && old) return "old";
-  return next ? "preview" : old ? "old" : "raw";
+  return markdown.effectiveView(preferred, revs);
 }
 
 export function useMarkdownFileView(
   identity: string,
   revs: DiffContentRevs | undefined,
+  enabled = true,
 ) {
   const [preferred, setPreferred] = useMarkdownPreference();
   const { interactive } = useDiffPaneHold();
+  const oldRev = revs?.oldRev;
+  const newRev = revs?.newRev;
+  const action = useMemo(
+    () => ({ identity, revs: { oldRev, newRev }, interactive, enabled }),
+    [identity, oldRev, newRev, interactive, enabled],
+  );
+  const scopeKey = JSON.stringify({ identity, oldRev, newRev });
+  const current = useLatestRef({ ...action, preferred });
   const [forced, setForced] = useState<{
-    identity: string;
+    scopeKey: string;
     preferred: MarkdownDiffView;
   } | null>(null);
   if (
     forced &&
     (!interactive ||
-      forced.identity !== identity ||
+      !enabled ||
+      forced.scopeKey !== scopeKey ||
       forced.preferred !== preferred)
   )
     setForced(null);
   const view =
-    forced?.identity === identity && forced.preferred === preferred
+    forced?.scopeKey === scopeKey && forced.preferred === preferred
       ? "raw"
       : effectiveMarkdownView(preferred, revs);
   const onChange = (next: MarkdownDiffView) => {
-    if (lineComposerOpen()) return;
+    if (
+      !markdown.validView(next) ||
+      !markdown.currentAction(action, current.current) ||
+      lineComposerOpen()
+    )
+      return false;
     setForced(null);
     setPreferred(next);
+    return true;
   };
   const requestRaw = useCallback(
     (node: HTMLDivElement | null) => {
       if (!node) return;
-      const reveal = () => setForced({ identity, preferred });
+      const reveal = () => {
+        if (
+          markdown.currentAction(action, current.current) &&
+          current.current.preferred === preferred
+        )
+          setForced({ scopeKey, preferred });
+      };
       node.addEventListener(MARKDOWN_SOURCE_REQUEST, reveal);
       return () => node.removeEventListener(MARKDOWN_SOURCE_REQUEST, reveal);
     },
-    [identity, preferred],
+    [action, scopeKey, preferred],
   );
   return [view, onChange, requestRaw] as const;
 }

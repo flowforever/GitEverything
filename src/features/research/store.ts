@@ -6,24 +6,16 @@ import {
   appendTranscriptText,
   appendTranscriptTool,
   type ContextPack,
-  cancelAgentSession,
   ensureTranscriptText,
   extractContextPack,
-  runAgentSession,
   type TranscriptSegment,
 } from "@/lib/ai/agent";
-import {
-  buildResearchDistillPrompt,
-  buildResearchFollowUp,
-  buildResearchPrompt,
-  extractResearchReport,
-} from "@/lib/ai/prompt";
+import { extractResearchReport } from "@/lib/ai/prompt";
 import { terminalErrorMessage } from "@/lib/ai/terminal-error";
 import { presentError } from "@/lib/error-summary";
-import { readRepoInstructions } from "@/lib/git/api";
+import { hostResearch, RESEARCH_ID } from "@/lib/extensions/research-adapter";
 import { emitNotification } from "@/lib/notifications/emit";
 import { norm } from "@/lib/repo-key";
-import { loadSettings } from "@/lib/settings/api";
 import { repoNameFromPath } from "@/lib/stores/notifications";
 import { invoke } from "@/lib/tauri/invoke";
 import { loadPersistedResearch, savePersistedResearch } from "./persistence";
@@ -329,94 +321,78 @@ export const useResearchStore = create<ResearchState>((set, get) => {
       });
     };
     try {
-      await runAgentSession({
-        binPath: null,
-        agent: run0.agent,
-        model: run0.model,
-        effort: run0.effort,
-        systemPrompt: system,
-        userPrompt,
-        // Read-only: runs in the live repo, never a worktree, and can't write.
-        worktreePath: run0.repoPath,
-        sessionId: run0.sessionId,
-        resume,
-        readOnly: true,
-        // The web-enabled read-only profile — adds WebSearch/WebFetch, still no writes.
-        web: true,
-        isolation: "worktree",
-        nativeSessionId: run0.nativeSessionId,
-        onEvent: (ev) => {
-          if (ev.kind === "nativeSession") {
-            const cur = get().runs.find((r) => r.id === id);
-            if (cur && !cur.nativeSessionId)
-              patch(id, { nativeSessionId: ev.id });
-          } else if (ev.kind === "delta") {
-            finalText += ev.text;
+      hostResearch.resolve(RESEARCH_ID);
+      await hostResearch.runTurn(run0, system, userPrompt, resume, (ev) => {
+        if (ev.kind === "nativeSession") {
+          const cur = get().runs.find((r) => r.id === id);
+          if (cur && !cur.nativeSessionId)
+            patch(id, { nativeSessionId: ev.id });
+        } else if (ev.kind === "delta") {
+          finalText += ev.text;
+          const cur = get().runs.find((r) => r.id === id);
+          patch(id, {
+            text: finalText,
+            segments: appendTranscriptText(cur?.segments ?? [], ev.text),
+            status: "",
+          });
+        } else if (ev.kind === "status") {
+          patch(id, { status: ev.text });
+        } else if (ev.kind === "tool") {
+          const cur = get().runs.find((r) => r.id === id);
+          patch(id, {
+            segments: appendTranscriptTool(
+              cur?.segments ?? [],
+              ev.tool,
+              ev.target,
+            ),
+            status: "",
+          });
+        } else if (ev.kind === "done") {
+          // Prefer the terminal event's authoritative full text — except on an
+          // errored Done, whose text is the failure reason and must not fold
+          // into the transcript (visible on the superseded path).
+          if (!ev.isError && ev.text.length > finalText.length)
+            finalText = ev.text;
+          if (ev.costUsd != null) patch(id, { costUsd: ev.costUsd });
+          // Whole-message agents (e.g. Codex) stream no deltas — fold the final
+          // text in so the transcript shows it after its tool steps (uniform with
+          // the other surfaces).
+          const cur = get().runs.find((r) => r.id === id);
+          patch(id, {
+            segments: ensureTranscriptText(cur?.segments ?? [], finalText),
+          });
+          if (ev.isError) {
+            errored = true;
+            // Don't paint an error onto a run the user just stopped (or a turn a
+            // restart superseded) — a killed process may emit one on the way out.
+            if (!superseded())
+              patch(id, {
+                // The terminal event's OWN text — never the delta accumulation,
+                // whose narration could pass the error-shape net as the "reason".
+                error: terminalErrorMessage(
+                  ev.text,
+                  "The research agent reported an error.",
+                ),
+              });
+          }
+        } else if (ev.kind === "error") {
+          errored = true;
+          // Keep what a killed run wrote — a whole-message agent (codex) delivers it
+          // only here, so adopt it when nothing streamed and fold it in exactly as the
+          // done branch does. `errored` returns before `extractResearchReport` below,
+          // so a truncated report can still never become the saved report. Superseded-
+          // guarded like the error patch: a stopped or restarted run's dying event
+          // must not write into the transcript that replaced it.
+          if (!superseded() && ev.partialText?.trim() && !finalText) {
+            finalText = ev.partialText;
             const cur = get().runs.find((r) => r.id === id);
             patch(id, {
               text: finalText,
-              segments: appendTranscriptText(cur?.segments ?? [], ev.text),
-              status: "",
-            });
-          } else if (ev.kind === "status") {
-            patch(id, { status: ev.text });
-          } else if (ev.kind === "tool") {
-            const cur = get().runs.find((r) => r.id === id);
-            patch(id, {
-              segments: appendTranscriptTool(
-                cur?.segments ?? [],
-                ev.tool,
-                ev.target,
-              ),
-              status: "",
-            });
-          } else if (ev.kind === "done") {
-            // Prefer the terminal event's authoritative full text — except on an
-            // errored Done, whose text is the failure reason and must not fold
-            // into the transcript (visible on the superseded path).
-            if (!ev.isError && ev.text.length > finalText.length)
-              finalText = ev.text;
-            if (ev.costUsd != null) patch(id, { costUsd: ev.costUsd });
-            // Whole-message agents (e.g. Codex) stream no deltas — fold the final
-            // text in so the transcript shows it after its tool steps (uniform with
-            // the other surfaces).
-            const cur = get().runs.find((r) => r.id === id);
-            patch(id, {
               segments: ensureTranscriptText(cur?.segments ?? [], finalText),
             });
-            if (ev.isError) {
-              errored = true;
-              // Don't paint an error onto a run the user just stopped (or a turn a
-              // restart superseded) — a killed process may emit one on the way out.
-              if (!superseded())
-                patch(id, {
-                  // The terminal event's OWN text — never the delta accumulation,
-                  // whose narration could pass the error-shape net as the "reason".
-                  error: terminalErrorMessage(
-                    ev.text,
-                    "The research agent reported an error.",
-                  ),
-                });
-            }
-          } else if (ev.kind === "error") {
-            errored = true;
-            // Keep what a killed run wrote — a whole-message agent (codex) delivers it
-            // only here, so adopt it when nothing streamed and fold it in exactly as the
-            // done branch does. `errored` returns before `extractResearchReport` below,
-            // so a truncated report can still never become the saved report. Superseded-
-            // guarded like the error patch: a stopped or restarted run's dying event
-            // must not write into the transcript that replaced it.
-            if (!superseded() && ev.partialText?.trim() && !finalText) {
-              finalText = ev.partialText;
-              const cur = get().runs.find((r) => r.id === id);
-              patch(id, {
-                text: finalText,
-                segments: ensureTranscriptText(cur?.segments ?? [], finalText),
-              });
-            }
-            if (!superseded()) patch(id, { error: ev.message });
           }
-        },
+          if (!superseded()) patch(id, { error: ev.message });
+        }
       });
     } catch (e) {
       if (superseded()) return;
@@ -449,18 +425,7 @@ export const useResearchStore = create<ResearchState>((set, get) => {
   /** Build turn 1's system + user prompt (grounded in the repo's instructions),
    *  then stream it. */
   const runFirstTurn = async (id: string, args: ResearchGenerateArgs) => {
-    const { repoPath, topic, depth } = args;
-    const [repoInstructions, settings] = await Promise.all([
-      readRepoInstructions(repoPath).catch(() => null),
-      loadSettings().catch(() => null),
-    ]);
-    const { system, prompt } = buildResearchPrompt({
-      depth,
-      topic,
-      repoName: repoNameFromPath(repoPath),
-      repoInstructions,
-      globalInstructions: settings?.globalInstructions ?? "",
-    });
+    const { system, prompt } = await hostResearch.initialPrompt(args);
     await runTurn(id, system, prompt, false);
   };
 
@@ -567,7 +532,7 @@ export const useResearchStore = create<ResearchState>((set, get) => {
         // The model for this turn onward (runTurn reads the run's current model).
         model,
       });
-      const userPrompt = buildResearchFollowUp({
+      const userPrompt = hostResearch.followUpPrompt({
         message: text,
         depth,
         switched,
@@ -621,44 +586,24 @@ export const useResearchStore = create<ResearchState>((set, get) => {
       // distill (the raw fallback would mask it).
       let wasSuperseded = true;
       try {
-        await runAgentSession({
-          binPath: null,
-          agent: run0.agent,
-          model: run0.model,
-          effort: run0.effort,
-          // Resume: system prompt is set only on turn 1 (empty here, like a follow-up).
-          systemPrompt: "",
-          userPrompt: buildResearchDistillPrompt(),
-          worktreePath: run0.repoPath,
-          sessionId: run0.sessionId,
-          resume: true,
-          // Fork the resumed conversation to a throwaway session: the distill reads
-          // the full research context but never appends to the original transcript,
-          // so a later follow-up resumes a clean conversation (no distill turn in it).
-          fork: true,
-          readOnly: true,
-          web: true,
-          isolation: "worktree",
-          nativeSessionId: run0.nativeSessionId,
-          // Deliberately DON'T touch text/segments/report/status/reportPath: this is
-          // a background synthesis turn, the visible transcript must stay byte-identical.
-          onEvent: (ev) => {
-            if (ev.kind === "delta") {
-              finalText += ev.text;
-            } else if (ev.kind === "done") {
-              // The distill has web tools, so its deltas are working narration ahead of the
-              // synthesized report — the terminal event's text is the authoritative answer.
-              // Adopt it whenever present (deltas only for a degenerate empty terminal event).
-              if (ev.text.trim()) finalText = ev.text;
-              // The distill IS the latest turn, so its cost is the run's latest cost.
-              if (ev.costUsd != null) patch(id, { costUsd: ev.costUsd });
-              if (ev.isError) errored = true;
-            } else if (ev.kind === "error") {
-              // A killed distill's `partialText` is deliberately dropped: the errored
-              // path hands off the RAW report, which beats a truncated synthesis of it.
-              errored = true;
-            }
-          },
+        // The contribution uses the existing read-only Claude-only fork;
+        // never alter the visible transcript for a background synthesis.
+        await hostResearch.distillPlanBrief(run0, (ev) => {
+          if (ev.kind === "delta") {
+            finalText += ev.text;
+          } else if (ev.kind === "done") {
+            // The distill has web tools, so its deltas are working narration ahead of the
+            // synthesized report — the terminal event's text is the authoritative answer.
+            // Adopt it whenever present (deltas only for a degenerate empty terminal event).
+            if (ev.text.trim()) finalText = ev.text;
+            // The distill IS the latest turn, so its cost is the run's latest cost.
+            if (ev.costUsd != null) patch(id, { costUsd: ev.costUsd });
+            if (ev.isError) errored = true;
+          } else if (ev.kind === "error") {
+            // A killed distill's `partialText` is deliberately dropped: the errored
+            // path hands off the RAW report, which beats a truncated synthesis of it.
+            errored = true;
+          }
         });
       } catch {
         // A killed/failed process (incl. cancel) — fall through to the null return.
@@ -681,12 +626,12 @@ export const useResearchStore = create<ResearchState>((set, get) => {
       // session makes the in-flight runAgentSession error → distillPlanBrief
       // resolves null → the handoff proceeds with the raw fallback.
       if (run?.distilling) {
-        void cancelAgentSession(run.sessionId);
+        void hostResearch.cancel(run.sessionId);
         patch(id, { distilling: false });
         return;
       }
       if (!run?.generating) return;
-      void cancelAgentSession(run.sessionId);
+      void hostResearch.cancel(run.sessionId);
       // Settle to a clear stopped state right away; the in-flight turn sees
       // `stopped` when its killed process returns and bails without overwriting.
       patch(id, { generating: false, status: "", stopped: true });
@@ -720,7 +665,7 @@ export const useResearchStore = create<ResearchState>((set, get) => {
 
     remove: (id) => {
       const run = get().runs.find((r) => r.id === id);
-      if (run?.generating) void cancelAgentSession(run.sessionId);
+      if (run?.generating) void hostResearch.cancel(run.sessionId);
       set({
         runs: get().runs.filter((r) => r.id !== id),
         activeResearchId:

@@ -623,6 +623,7 @@ pub async fn mcp_json_write(
     entry: Value,
     overwrite: bool,
 ) -> AppResult<McpJsonWriteResult> {
+    crate::app_identity::require_external_registration()?;
     let path = Path::new(&repo_path).join(".mcp.json");
 
     // The entry must be a JSON object — anything else (null, number, array) would write an
@@ -762,6 +763,7 @@ pub async fn mcp_global_install(
     args: Vec<String>,
     overwrite: bool,
 ) -> AppResult<McpGlobalInstallResult> {
+    crate::app_identity::require_external_registration()?;
     match client.as_str() {
         "claude" => claude_global_install(&command, &args, overwrite).await,
         "copilot" => copilot_global_install(&command, &args, overwrite).await,
@@ -967,6 +969,9 @@ fn read_global_config(path: &Path) -> Option<Value> {
 #[tauri::command]
 pub async fn mcp_global_status(app: tauri::AppHandle) -> AppResult<McpGlobalStatus> {
     use tauri::Manager;
+    if crate::app_identity::REFACTOR_PREVIEW {
+        return Ok(McpGlobalStatus { claude: McpGlobalClientStatus::not_installed(), copilot: McpGlobalClientStatus::not_installed() });
+    }
 
     // Zero-write: resolve the launcher path WITHOUT ensuring the copy.
     let launcher = crate::mcp_launcher::resolved_launcher_path()?
@@ -1001,6 +1006,7 @@ pub async fn mcp_global_status(app: tauri::AppHandle) -> AppResult<McpGlobalStat
 /// UI only offers Remove when installed; a race just yields the CLI's message).
 #[tauri::command]
 pub async fn mcp_global_remove(client: String) -> AppResult<()> {
+    crate::app_identity::require_external_registration()?;
     let (stdout, stderr, code) = match client.as_str() {
         "claude" => claude_global_remove().await?,
         "copilot" => copilot_global_remove().await?,

@@ -35,6 +35,7 @@ export const NAV_SELECTION_FIELDS: Record<RepoTab, readonly NavSelectionKey[]> =
     "code-todos": ["selectedTodo"],
     tasks: [],
     agent: [],
+    extensions: [],
   };
 
 export type NavSelection = Partial<Pick<UiState, NavSelectionKey>>;

@@ -1,0 +1,29 @@
+"""Offline policy checks only; the native Rust shim/Worker build remains unrun."""
+import os
+from pathlib import Path
+import tempfile
+import unittest
+import preview_worker_linux_static as m
+class Static(unittest.TestCase):
+    def test_exact_parser_bytes_targets_and_flags(self):
+        root=Path(__file__).resolve().parents[2]
+        self.assertEqual(m.sha(root/m.PARSER),m.PARSER_SHA)
+        for arch in ("x86_64","aarch64"):
+            self.assertEqual(m.targets(arch),(arch+"-unknown-linux-gnu",arch+"-unknown-linux-musl"))
+        self.assertIn("target-feature=+crt-static",m.FLAGS)
+        self.assertIn("relocation-model=static",m.FLAGS)
+        self.assertIn("link-arg=-no-pie",m.FLAGS)
+        self.assertIn("link-arg=-static",m.FLAGS)
+        with self.assertRaises(ValueError):m.targets("foreign")
+    def test_no_ambient_compilers_or_flags(self):
+        m.check_env({"PATH":"/usr/bin"})
+        for k in ("RUSTFLAGS","CARGO_ENCODED_RUSTFLAGS","CC","CFLAGS","LD_PRELOAD","CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER","CARGO_PROFILE_RELEASE_LTO","CC_aarch64_unknown_linux_musl"):
+            with self.assertRaises(ValueError):m.check_env({k:"foreign"})
+    @unittest.skipIf(os.name!="posix","POSIX held fd policy")
+    def test_held_rejects_alias_or_short_before_runner(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d).resolve();f=root/"fixture";f.write_bytes(b"bad");f.chmod(0o755)
+            with self.assertRaises(ValueError):m.held(f,root/"never", "x86_64",4096,root,{})
+            f.write_bytes(bytes(128));a=root/"alias";a.symlink_to(f)
+            with self.assertRaises(ValueError):m.held(a,root/"never","x86_64",4096,root,{})
+if __name__=="__main__":unittest.main()
