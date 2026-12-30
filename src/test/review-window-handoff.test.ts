@@ -16,6 +16,8 @@ import {
 } from "@/features/review-windows/bridge";
 import {
   closedReviewRevisionStamp,
+  expireClosedReviewSelection,
+  peekClosedReviewSelection,
   rememberClosedReviewSelection,
   takeClosedReviewSelection,
 } from "@/features/review-windows/closed-selection";
@@ -194,6 +196,35 @@ describe("affirmative close selection", () => {
     expect(takeClosedReviewSelection(doc, revision, [files[0]])).toBeNull();
     rememberClosedReviewSelection({ ...selected, selectedRevisionStamp: null });
     expect(takeClosedReviewSelection(doc, revision, files)).toBeNull();
+  });
+  it("expires only the exact pending closed selection, not a newer close or foreign checkout", () => {
+    const revision = closedReviewRevisionStamp("origin", {
+      targetBranch: "main",
+      headSha: "a".repeat(40),
+      refs: {
+        baseSha: "b".repeat(40),
+        startSha: "c".repeat(40),
+        headSha: "a".repeat(40),
+      },
+    })!;
+    const selected = {
+      ...doc,
+      selectedPath: "src/cart.ts",
+      selectedRevisionStamp: revision,
+    };
+    rememberClosedReviewSelection(selected);
+    const first = peekClosedReviewSelection(doc)!;
+    expect(
+      peekClosedReviewSelection({ ...doc, repoPath: "/foreign" }),
+    ).toBeNull();
+    rememberClosedReviewSelection(selected);
+    const successor = peekClosedReviewSelection(doc)!;
+    expect(expireClosedReviewSelection(first)).toBe(false);
+    expect(peekClosedReviewSelection(doc)).toBe(successor);
+    expect(expireClosedReviewSelection(successor)).toBe(true);
+    expect(
+      takeClosedReviewSelection(doc, revision, ["src/cart.ts"]),
+    ).toBeNull();
   });
 });
 

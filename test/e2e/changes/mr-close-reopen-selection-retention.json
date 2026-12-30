@@ -1,0 +1,11 @@
+{
+  "kind": "fix",
+  "rationale": "Preserve the selected nondefault file when reopening an explicitly closed detached MR window, waiting for the exact loaded comparison and retaining the same revision, private draft and Session. A newer explicit Changes or All Files selection takes precedence over restoration. Registered contract and Renderer assertions concern current source only; the separate MR-close Native assertion is pending actual verification. No historical, signed-package, platform-wide, or complete Case admission is claimed.",
+  "fragments": ["changelog.d/fixed-review-window-reopen-selection.md"],
+  "cases": ["GE-APP-006", "GE-MR-005"],
+  "assertions": [
+    "src/test/review-window-handoff.test.ts",
+    "src/test/mr-refresh-retained-comparison.test.tsx",
+    "test/apple-review-browser/mr-refresh/check.mjs"
+  ]
+}

@@ -215,10 +215,12 @@ function findingKey(f: SelectedFinding): string {
 export function RepositoryView({
   detailOnly = false,
   actionsOnly = false,
+  detachedReviewDocument = false,
   titlebarHost,
 }: {
   detailOnly?: boolean;
   actionsOnly?: boolean;
+  detachedReviewDocument?: boolean;
   titlebarHost?: HTMLElement | null;
 }) {
   const t = useT();
@@ -1159,6 +1161,7 @@ export function RepositoryView({
                 repoPath={repoPath}
                 number={Number(deferredPr.id)}
                 windowTitleSuffix={detailOnly ? APP_TITLE : undefined}
+                detachedReviewDocument={detailOnly && detachedReviewDocument}
                 titlebarHost={detailOnly ? titlebarHost : undefined}
               />
             ) : deferredPr?.kind === "local" ? (

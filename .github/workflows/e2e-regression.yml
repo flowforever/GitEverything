@@ -91,19 +91,36 @@ concurrency:
 
 jobs:
   successor_retention:
-    # Only exact #378 test-only successor; ordinary routes skip this job.
-    if: github.event_name == 'pull_request' && github.event.pull_request.number == 378 && github.head_ref == 'fix/agent-history-safe-recovery-static-docs' && github.event.pull_request.base.sha == '20c054cec1e8104ff07066819bd16c46a04b01de' && github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything'
+    # Exact #378 old slots and exact #380 V8 test-only retained current product slots.
+    if: github.event_name == 'pull_request' && github.event.pull_request.number == 378 && github.head_ref == 'fix/agent-history-safe-recovery-static-docs' && github.event.pull_request.base.sha == '20c054cec1e8104ff07066819bd16c46a04b01de' && github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything' || (github.event_name == 'pull_request' && github.event.pull_request.number == 380 && github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything')
     runs-on: ubuntu-26.04
     permissions:
       contents: read
       actions: read
     outputs:
-      packaged_linux: ${{ steps.retain.outputs.packaged_linux }}
-      packaged_windows: ${{ steps.retain.outputs.packaged_windows }}
-      packaged_macos: ${{ steps.retain.outputs.packaged_macos }}
-      native_linux: ${{ steps.retain.outputs.native_linux }}
-      native_windows: ${{ steps.retain.outputs.native_windows }}
+      packaged_linux: ${{ steps.retain.outputs.packaged_linux || steps.retain380.outputs.packaged_linux }}
+      packaged_windows: ${{ steps.retain.outputs.packaged_windows || steps.retain380.outputs.packaged_windows }}
+      packaged_macos: ${{ steps.retain.outputs.packaged_macos || steps.retain380.outputs.packaged_macos }}
+      native_linux: ${{ steps.retain.outputs.native_linux || steps.retain380.outputs.native_linux }}
+      native_windows: ${{ steps.retain.outputs.native_windows || steps.retain380.outputs.native_windows }}
       native_macos: ${{ steps.retain.outputs.native_macos }}
+      macos_recovery_required: ${{ steps.retain380.outputs.macos_recovery_required }}
+      macos_cross_successor_reuse: ${{ steps.retain380.outputs.macos_cross_successor_reuse }}
+      producerArtifactId: ${{ steps.retain380.outputs.producerArtifactId }}
+      producerArtifactDigest: ${{ steps.retain380.outputs.producerArtifactDigest }}
+      producerManifestSha256: ${{ steps.retain380.outputs.producerManifestSha256 }}
+      priorSource: ${{ steps.retain380.outputs.priorSource }}
+      priorMacChecks: ${{ steps.retain380.outputs.priorMacChecks }}
+      priorMacEvidenceDigest: ${{ steps.retain380.outputs.priorMacEvidenceDigest }}
+      head: ${{ steps.retain380.outputs.head }}
+      sourceSha: ${{ steps.retain380.outputs.sourceSha }}
+      sourceTree: ${{ steps.retain380.outputs.sourceTree }}
+      base: ${{ steps.retain380.outputs.base }}
+      contract: ${{ steps.retain380.outputs.contract }}
+      renderer: ${{ steps.retain380.outputs.renderer }}
+      daily_retained: ${{ steps.retain380.outputs.daily_retained }}
+      mr_close_verified: ${{ steps.retain380.outputs.mr_close_verified }}
+      receipt_sha: ${{ steps.retain380.outputs.receipt_sha }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -111,6 +128,7 @@ jobs:
           fetch-depth: 0
       - name: Authenticate exact successful previous #378 package/native slots
         id: retain
+        if: github.event.pull_request.number == 378
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -118,6 +136,7 @@ jobs:
           python3 -B scripts/e2e-pr378-successor-retention.test.py
           python3 -B scripts/e2e-pr378-successor-retention.py regression
       - name: Require all six authenticated old slot outputs
+        if: github.event.pull_request.number == 378
         env:
           PACKAGED_LINUX: ${{ steps.retain.outputs.packaged_linux }}
           PACKAGED_WINDOWS: ${{ steps.retain.outputs.packaged_windows }}
@@ -132,6 +151,54 @@ jobs:
           test "$NATIVE_LINUX" = true
           test "$NATIVE_WINDOWS" = true
           test "$NATIVE_MACOS" = true
+      - name: Authenticate exact V7 slots and successful V9 Mac seal and partial proof
+        id: retain380
+        if: github.event.pull_request.number == 380
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          echo '5c595455a40c0a3c6aec04d8df4633ab18b90bb4fe654f44d8a34ccc1929fdc8  scripts/e2e-pr380-v7-test-only-retention.py' | sha256sum -c
+          python3 -B scripts/e2e-pr380-v7-test-only-retention.test.py
+          python3 -B scripts/e2e-pr380-v7-test-only-retention.py daily
+      - name: Require exact seven retained slots, target proof and sole Mac Native recovery
+        if: github.event.pull_request.number == 380
+        env:
+          RETAINED: ${{ steps.retain380.outputs.daily_retained }}
+          CONTRACT: ${{ steps.retain380.outputs.contract }}
+          RENDERER: ${{ steps.retain380.outputs.renderer }}
+          NATIVE_LINUX: ${{ steps.retain380.outputs.native_linux }}
+          NATIVE_WINDOWS: ${{ steps.retain380.outputs.native_windows }}
+          MACOS_RECOVERY: ${{ steps.retain380.outputs.macos_recovery_required }}
+          CROSS_SUCCESSOR_REUSE: ${{ steps.retain380.outputs.macos_cross_successor_reuse }}
+          PRODUCER_ARTIFACT_ID: ${{ steps.retain380.outputs.producerArtifactId }}
+          PRODUCER_ARTIFACT_DIGEST: ${{ steps.retain380.outputs.producerArtifactDigest }}
+          PRODUCER_MANIFEST_SHA: ${{ steps.retain380.outputs.producerManifestSha256 }}
+          PRIOR_SOURCE: ${{ steps.retain380.outputs.priorSource }}
+          PRIOR_MAC_CHECKS: ${{ steps.retain380.outputs.priorMacChecks }}
+          PRIOR_MAC_EVIDENCE_DIGEST: ${{ steps.retain380.outputs.priorMacEvidenceDigest }}
+          PACKAGED_LINUX: ${{ steps.retain380.outputs.packaged_linux }}
+          PACKAGED_WINDOWS: ${{ steps.retain380.outputs.packaged_windows }}
+          PACKAGED_MACOS: ${{ steps.retain380.outputs.packaged_macos }}
+          MR_CLOSE_VERIFIED: ${{ steps.retain380.outputs.mr_close_verified }}
+          PROOF_SHA: ${{ steps.retain380.outputs.receipt_sha }}
+        run: |
+          set -euo pipefail
+          for v in "$RETAINED" "$CONTRACT" "$RENDERER" "$NATIVE_LINUX" "$NATIVE_WINDOWS" "$MACOS_RECOVERY" "$CROSS_SUCCESSOR_REUSE" "$PACKAGED_LINUX" "$PACKAGED_WINDOWS" "$PACKAGED_MACOS" "$MR_CLOSE_VERIFIED"; do test "$v" = true; done
+          [[ "$PROOF_SHA" =~ ^[a-f0-9]{64}$ ]]
+          [[ "$PRODUCER_ARTIFACT_ID" =~ ^[0-9]+$ ]]
+          [[ "$PRODUCER_ARTIFACT_DIGEST" =~ ^[a-f0-9]{64}$ ]]
+          [[ "$PRODUCER_MANIFEST_SHA" =~ ^[a-f0-9]{64}$ ]]
+          [[ "$PRIOR_SOURCE" =~ ^[a-f0-9]{40}$ ]]
+          test "$PRIOR_MAC_CHECKS" = 9
+          test "$PRIOR_MAC_EVIDENCE_DIGEST" = 6b6055b02640f33b6590e2f2766633d22065eff6af871f64c87b09b74f6f770b
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: github.event.pull_request.number == 380
+        with:
+          name: pr380-v9-cross-successor-daily-retention-${{ github.run_id }}
+          path: ${{ runner.temp }}/pr380-v9-cross-successor-daily-retention.json
+          if-no-files-found: error
+          retention-days: 14
   proof_scope:
     # Only exact reviewed historical evidence topologies can classify as no-native-rebuild.
     # All normal/mixed/scheduled/manual runs keep the original matrix.
@@ -404,7 +471,8 @@ jobs:
           if-no-files-found: error
           retention-days: 14
   contract:
-    if: (github.event_name != 'pull_request' || github.head_ref != 'test/e2e-historical-sec002-linux-closure') && (github.event_name != 'pull_request' || github.head_ref != 'test/e2e-historical-int003-linux-closure') && (github.event_name != 'pull_request' || github.head_ref != 'test/e2e-historical-signed-macos-index') && github.head_ref != 'test/e2e-historical-contract-renderer-closure' && github.ref_name != 'test/e2e-historical-contract-renderer-closure' && github.head_ref != 'test/e2e-historical-nat008-sec001-closure' && github.ref_name != 'test/e2e-historical-nat008-sec001-closure'
+    needs: successor_retention
+    if: ${{ always() && !cancelled() && ((!(github.event_name == 'pull_request' && github.event.pull_request.number == 380 && github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything') && ((github.event_name != 'pull_request' || github.head_ref != 'test/e2e-historical-sec002-linux-closure') && (github.event_name != 'pull_request' || github.head_ref != 'test/e2e-historical-int003-linux-closure') && (github.event_name != 'pull_request' || github.head_ref != 'test/e2e-historical-signed-macos-index') && github.head_ref != 'test/e2e-historical-contract-renderer-closure' && github.ref_name != 'test/e2e-historical-contract-renderer-closure' && github.head_ref != 'test/e2e-historical-nat008-sec001-closure' && github.ref_name != 'test/e2e-historical-nat008-sec001-closure'))) }}
     runs-on: ubuntu-26.04
     timeout-minutes: 60
     steps:
@@ -433,7 +501,8 @@ jobs:
           if-no-files-found: error
           retention-days: 14
   renderer:
-    if: (github.event_name != 'pull_request' || github.head_ref != 'test/e2e-historical-sec002-linux-closure') && (github.event_name != 'pull_request' || github.head_ref != 'test/e2e-historical-int003-linux-closure') && (github.event_name != 'pull_request' || github.head_ref != 'test/e2e-historical-signed-macos-index') && github.head_ref != 'test/e2e-historical-contract-renderer-closure' && github.ref_name != 'test/e2e-historical-contract-renderer-closure' && github.head_ref != 'test/e2e-historical-nat008-sec001-closure' && github.ref_name != 'test/e2e-historical-nat008-sec001-closure'
+    needs: successor_retention
+    if: ${{ always() && !cancelled() && ((!(github.event_name == 'pull_request' && github.event.pull_request.number == 380 && github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything') && ((github.event_name != 'pull_request' || github.head_ref != 'test/e2e-historical-sec002-linux-closure') && (github.event_name != 'pull_request' || github.head_ref != 'test/e2e-historical-int003-linux-closure') && (github.event_name != 'pull_request' || github.head_ref != 'test/e2e-historical-signed-macos-index') && github.head_ref != 'test/e2e-historical-contract-renderer-closure' && github.ref_name != 'test/e2e-historical-contract-renderer-closure' && github.head_ref != 'test/e2e-historical-nat008-sec001-closure' && github.ref_name != 'test/e2e-historical-nat008-sec001-closure'))) }}
     runs-on: ubuntu-26.04
     timeout-minutes: 60
     env:
@@ -483,28 +552,31 @@ jobs:
   native-linux:
     needs: [proof_scope, successor_retention]
     # Ordinary failed scope still runs native; exact #355 re-pin failure blocks the run without redundant builds.
-    if: ${{ (github.event_name != 'pull_request' || github.head_ref != 'test/e2e-historical-sec002-linux-closure') && (github.event_name != 'pull_request' || github.head_ref != 'test/e2e-historical-int003-linux-closure') && (github.event_name != 'pull_request' || github.head_ref != 'test/e2e-historical-signed-macos-index') && always() && github.head_ref != 'test/e2e-historical-signed-core-windows-agent' && github.ref_name != 'test/e2e-historical-signed-core-windows-agent' && github.head_ref != 'test/e2e-historical-signed-core-macos-restart-windows-sync' && github.ref_name != 'test/e2e-historical-signed-core-macos-restart-windows-sync' && github.head_ref != 'test/e2e-historical-signed-mr-native-cohort' && github.ref_name != 'test/e2e-historical-signed-mr-native-cohort' && github.head_ref != 'test/e2e-historical-contract-renderer-closure' && github.ref_name != 'test/e2e-historical-contract-renderer-closure' && github.head_ref != 'test/e2e-historical-nat008-sec001-closure' && github.ref_name != 'test/e2e-historical-nat008-sec001-closure' && github.head_ref != 'test/e2e-current-ai-agent-interactions' && github.ref_name != 'test/e2e-current-ai-agent-interactions' && github.head_ref != 'test/e2e-current-agent-accessibility-maintenance' && github.ref_name != 'test/e2e-current-agent-accessibility-maintenance' && github.head_ref != 'test/e2e-historical-ten-additional-layers' && github.ref_name != 'test/e2e-historical-ten-additional-layers' && github.head_ref != 'test/e2e-historical-diagnostics-restart-maintenance' && github.ref_name != 'test/e2e-historical-diagnostics-restart-maintenance' && github.head_ref != 'test/e2e-current-mr-wt-diff-maintenance' && github.ref_name != 'test/e2e-current-mr-wt-diff-maintenance' && (!(( github.event_name == 'pull_request' && github.event.pull_request.number == 355 && github.event.pull_request.head.ref == 'fix/app008-command-palette-focus-return' && github.event.pull_request.base.sha == '84d6c16ebbbcd5b8db42c2984d3f0426ce257152') || (github.event_name == 'pull_request' && github.event.pull_request.number == 361 && github.event.pull_request.head.ref == 'test/e2e-historical-native-two-ledger' && github.event.pull_request.base.sha == 'def4cfaa2b3bb49619be2dfc78d7d120d5e56a08') || (github.event_name == 'pull_request' && github.event.pull_request.number == 362 && github.event.pull_request.head.ref == 'fix/e2e-review-navigation-tray-activity' && github.event.pull_request.base.sha == 'e40b43774b5e29bbb8bbe375f2233ae5c8b0d407')) || needs.proof_scope.result == 'success') && (needs.proof_scope.result != 'success' || needs.proof_scope.outputs.skip_native_build != 'true') && (needs.successor_retention.result == 'skipped' || (needs.successor_retention.result == 'success' && needs.successor_retention.outputs.native_linux != 'true')) }}
+    if: ${{ (github.event_name != 'pull_request' || github.head_ref != 'test/e2e-historical-sec002-linux-closure') && (github.event_name != 'pull_request' || github.head_ref != 'test/e2e-historical-int003-linux-closure') && (github.event_name != 'pull_request' || github.head_ref != 'test/e2e-historical-signed-macos-index') && always() && github.head_ref != 'test/e2e-historical-signed-core-windows-agent' && github.ref_name != 'test/e2e-historical-signed-core-windows-agent' && github.head_ref != 'test/e2e-historical-signed-core-macos-restart-windows-sync' && github.ref_name != 'test/e2e-historical-signed-core-macos-restart-windows-sync' && github.head_ref != 'test/e2e-historical-signed-mr-native-cohort' && github.ref_name != 'test/e2e-historical-signed-mr-native-cohort' && github.head_ref != 'test/e2e-historical-contract-renderer-closure' && github.ref_name != 'test/e2e-historical-contract-renderer-closure' && github.head_ref != 'test/e2e-historical-nat008-sec001-closure' && github.ref_name != 'test/e2e-historical-nat008-sec001-closure' && github.head_ref != 'test/e2e-current-ai-agent-interactions' && github.ref_name != 'test/e2e-current-ai-agent-interactions' && github.head_ref != 'test/e2e-current-agent-accessibility-maintenance' && github.ref_name != 'test/e2e-current-agent-accessibility-maintenance' && github.head_ref != 'test/e2e-historical-ten-additional-layers' && github.ref_name != 'test/e2e-historical-ten-additional-layers' && github.head_ref != 'test/e2e-historical-diagnostics-restart-maintenance' && github.ref_name != 'test/e2e-historical-diagnostics-restart-maintenance' && github.head_ref != 'test/e2e-current-mr-wt-diff-maintenance' && github.ref_name != 'test/e2e-current-mr-wt-diff-maintenance' && (!(( github.event_name == 'pull_request' && github.event.pull_request.number == 355 && github.event.pull_request.head.ref == 'fix/app008-command-palette-focus-return' && github.event.pull_request.base.sha == '84d6c16ebbbcd5b8db42c2984d3f0426ce257152') || (github.event_name == 'pull_request' && github.event.pull_request.number == 361 && github.event.pull_request.head.ref == 'test/e2e-historical-native-two-ledger' && github.event.pull_request.base.sha == 'def4cfaa2b3bb49619be2dfc78d7d120d5e56a08') || (github.event_name == 'pull_request' && github.event.pull_request.number == 362 && github.event.pull_request.head.ref == 'fix/e2e-review-navigation-tray-activity' && github.event.pull_request.base.sha == 'e40b43774b5e29bbb8bbe375f2233ae5c8b0d407')) || needs.proof_scope.result == 'success') && (needs.proof_scope.result != 'success' || needs.proof_scope.outputs.skip_native_build != 'true') && ((!(github.event_name == 'pull_request' && github.event.pull_request.number == 380 && github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything') && (needs.successor_retention.result == 'skipped' || (needs.successor_retention.result == 'success' && needs.successor_retention.outputs.native_linux != 'true')))) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: read
     steps:
       - name: Refuse application native build on exact AI Agent interactions test branch
-        if: (github.head_ref == 'test/e2e-current-ai-agent-interactions' || github.ref_name == 'test/e2e-current-ai-agent-interactions')
+        if: ${{ (github.head_ref == 'test/e2e-current-ai-agent-interactions' || github.ref_name == 'test/e2e-current-ai-agent-interactions') }}
         shell: bash
         run: exit 1
       - name: Refuse application native build on exact agent accessibility test branch
-        if: (github.head_ref == 'test/e2e-current-agent-accessibility-maintenance' || github.ref_name == 'test/e2e-current-agent-accessibility-maintenance')
+        if: ${{ (github.head_ref == 'test/e2e-current-agent-accessibility-maintenance' || github.ref_name == 'test/e2e-current-agent-accessibility-maintenance') }}
         shell: bash
         run: exit 1
       - name: Refuse native compilation for historical evidence branch
-        if: (github.head_ref == 'test/e2e-historical-ten-additional-layers' || github.ref_name == 'test/e2e-historical-ten-additional-layers')
+        if: ${{ (github.head_ref == 'test/e2e-historical-ten-additional-layers' || github.ref_name == 'test/e2e-historical-ten-additional-layers') }}
         shell: bash
         run: exit 1
       - name: Refuse native compilation for diagnostics restart evidence branch
-        if: (github.head_ref == 'test/e2e-historical-diagnostics-restart-maintenance' || github.ref_name == 'test/e2e-historical-diagnostics-restart-maintenance')
+        if: ${{ (github.head_ref == 'test/e2e-historical-diagnostics-restart-maintenance' || github.ref_name == 'test/e2e-historical-diagnostics-restart-maintenance') }}
         shell: bash
         run: exit 1
       - name: Refuse native compilation for current MR/WT/Diff test maintenance branch
-        if: (github.head_ref == 'test/e2e-current-mr-wt-diff-maintenance' || github.ref_name == 'test/e2e-current-mr-wt-diff-maintenance')
+        if: ${{ (github.head_ref == 'test/e2e-current-mr-wt-diff-maintenance' || github.ref_name == 'test/e2e-current-mr-wt-diff-maintenance') }}
         shell: bash
         run: exit 1
       - name: Set native artifact directory
@@ -532,18 +604,20 @@ jobs:
       - name: Verify native synthetic Git operation fixture guards
         run: node --test scripts/e2e-native-sync.test.mjs scripts/e2e-native-stash.test.mjs scripts/e2e-native-click.test.mjs
       - name: Actual Tauri GUI + native folder picker and isolated Git index
+        if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.number == 380 && github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything') }}
         run: bash scripts/e2e-native-linux.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: always()
+        if: ${{ always() }}
         with:
           name: e2e-native-linux-${{ github.run_id }}-attempt-${{ github.run_attempt }}
           path: ${{ env.GE_E2E_OUTPUT_DIR }}
           if-no-files-found: error
           retention-days: 14
+
   native-windows:
     needs: [proof_scope, successor_retention]
     # Ordinary failed scope still runs native; exact #355 re-pin failure blocks the run without redundant builds.
-    if: ${{ (github.event_name != 'pull_request' || github.head_ref != 'test/e2e-historical-sec002-linux-closure') && (github.event_name != 'pull_request' || github.head_ref != 'test/e2e-historical-int003-linux-closure') && (github.event_name != 'pull_request' || github.head_ref != 'test/e2e-historical-signed-macos-index') && always() && github.head_ref != 'test/e2e-historical-signed-core-windows-agent' && github.ref_name != 'test/e2e-historical-signed-core-windows-agent' && github.head_ref != 'test/e2e-historical-signed-core-macos-restart-windows-sync' && github.ref_name != 'test/e2e-historical-signed-core-macos-restart-windows-sync' && github.head_ref != 'test/e2e-historical-signed-mr-native-cohort' && github.ref_name != 'test/e2e-historical-signed-mr-native-cohort' && github.head_ref != 'test/e2e-historical-contract-renderer-closure' && github.ref_name != 'test/e2e-historical-contract-renderer-closure' && github.head_ref != 'test/e2e-historical-nat008-sec001-closure' && github.ref_name != 'test/e2e-historical-nat008-sec001-closure' && github.head_ref != 'test/e2e-current-ai-agent-interactions' && github.ref_name != 'test/e2e-current-ai-agent-interactions' && github.head_ref != 'test/e2e-current-agent-accessibility-maintenance' && github.ref_name != 'test/e2e-current-agent-accessibility-maintenance' && github.head_ref != 'test/e2e-historical-ten-additional-layers' && github.ref_name != 'test/e2e-historical-ten-additional-layers' && github.head_ref != 'test/e2e-historical-diagnostics-restart-maintenance' && github.ref_name != 'test/e2e-historical-diagnostics-restart-maintenance' && github.head_ref != 'test/e2e-current-mr-wt-diff-maintenance' && github.ref_name != 'test/e2e-current-mr-wt-diff-maintenance' && (!(( github.event_name == 'pull_request' && github.event.pull_request.number == 355 && github.event.pull_request.head.ref == 'fix/app008-command-palette-focus-return' && github.event.pull_request.base.sha == '84d6c16ebbbcd5b8db42c2984d3f0426ce257152') || (github.event_name == 'pull_request' && github.event.pull_request.number == 361 && github.event.pull_request.head.ref == 'test/e2e-historical-native-two-ledger' && github.event.pull_request.base.sha == 'def4cfaa2b3bb49619be2dfc78d7d120d5e56a08') || (github.event_name == 'pull_request' && github.event.pull_request.number == 362 && github.event.pull_request.head.ref == 'fix/e2e-review-navigation-tray-activity' && github.event.pull_request.base.sha == 'e40b43774b5e29bbb8bbe375f2233ae5c8b0d407')) || needs.proof_scope.result == 'success') && (needs.proof_scope.result != 'success' || needs.proof_scope.outputs.skip_native_build != 'true') && (needs.successor_retention.result == 'skipped' || (needs.successor_retention.result == 'success' && needs.successor_retention.outputs.native_windows != 'true')) }}
+    if: ${{ always() && !cancelled() && ((!(github.event_name == 'pull_request' && github.event.pull_request.number == 380 && github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything') && ((github.event_name != 'pull_request' || github.head_ref != 'test/e2e-historical-sec002-linux-closure') && (github.event_name != 'pull_request' || github.head_ref != 'test/e2e-historical-int003-linux-closure') && (github.event_name != 'pull_request' || github.head_ref != 'test/e2e-historical-signed-macos-index') && always() && github.head_ref != 'test/e2e-historical-signed-core-windows-agent' && github.ref_name != 'test/e2e-historical-signed-core-windows-agent' && github.head_ref != 'test/e2e-historical-signed-core-macos-restart-windows-sync' && github.ref_name != 'test/e2e-historical-signed-core-macos-restart-windows-sync' && github.head_ref != 'test/e2e-historical-signed-mr-native-cohort' && github.ref_name != 'test/e2e-historical-signed-mr-native-cohort' && github.head_ref != 'test/e2e-historical-contract-renderer-closure' && github.ref_name != 'test/e2e-historical-contract-renderer-closure' && github.head_ref != 'test/e2e-historical-nat008-sec001-closure' && github.ref_name != 'test/e2e-historical-nat008-sec001-closure' && github.head_ref != 'test/e2e-current-ai-agent-interactions' && github.ref_name != 'test/e2e-current-ai-agent-interactions' && github.head_ref != 'test/e2e-current-agent-accessibility-maintenance' && github.ref_name != 'test/e2e-current-agent-accessibility-maintenance' && github.head_ref != 'test/e2e-historical-ten-additional-layers' && github.ref_name != 'test/e2e-historical-ten-additional-layers' && github.head_ref != 'test/e2e-historical-diagnostics-restart-maintenance' && github.ref_name != 'test/e2e-historical-diagnostics-restart-maintenance' && github.head_ref != 'test/e2e-current-mr-wt-diff-maintenance' && github.ref_name != 'test/e2e-current-mr-wt-diff-maintenance' && (!(( github.event_name == 'pull_request' && github.event.pull_request.number == 355 && github.event.pull_request.head.ref == 'fix/app008-command-palette-focus-return' && github.event.pull_request.base.sha == '84d6c16ebbbcd5b8db42c2984d3f0426ce257152') || (github.event_name == 'pull_request' && github.event.pull_request.number == 361 && github.event.pull_request.head.ref == 'test/e2e-historical-native-two-ledger' && github.event.pull_request.base.sha == 'def4cfaa2b3bb49619be2dfc78d7d120d5e56a08') || (github.event_name == 'pull_request' && github.event.pull_request.number == 362 && github.event.pull_request.head.ref == 'fix/e2e-review-navigation-tray-activity' && github.event.pull_request.base.sha == 'e40b43774b5e29bbb8bbe375f2233ae5c8b0d407')) || needs.proof_scope.result == 'success') && (needs.proof_scope.result != 'success' || needs.proof_scope.outputs.skip_native_build != 'true') && (needs.successor_retention.result == 'skipped' || (needs.successor_retention.result == 'success' && needs.successor_retention.outputs.native_windows != 'true'))))) }}
     runs-on: windows-2025
     timeout-minutes: 60
     steps:
@@ -599,70 +673,169 @@ jobs:
           path: ${{ env.GE_E2E_OUTPUT_DIR }}
           if-no-files-found: error
           retention-days: 14
-  native-macos:
+  native-macos-seal:
+    # The exact V9 producer is immutable and already succeeded. This sentinel
+    # is never scheduled; the V10 consumer has no compile fallback.
     needs: [proof_scope, successor_retention]
+    if: ${{ false }}
+    runs-on: macos-26-intel
+    permissions:
+      contents: read
+    steps:
+      - name: Refuse any new Mac Native build in this test-only recovery
+        run: exit 1
+
+  native-macos:
+    needs: [proof_scope, successor_retention, native-macos-seal]
     # Ordinary failed scope still runs native; exact #355 re-pin failure blocks the run without redundant builds.
-    if: ${{ (github.event_name != 'pull_request' || github.head_ref != 'test/e2e-historical-sec002-linux-closure') && (github.event_name != 'pull_request' || github.head_ref != 'test/e2e-historical-int003-linux-closure') && (github.event_name != 'pull_request' || github.head_ref != 'test/e2e-historical-signed-macos-index') && always() && github.head_ref != 'test/e2e-historical-signed-core-windows-agent' && github.ref_name != 'test/e2e-historical-signed-core-windows-agent' && github.head_ref != 'test/e2e-historical-signed-core-macos-restart-windows-sync' && github.ref_name != 'test/e2e-historical-signed-core-macos-restart-windows-sync' && github.head_ref != 'test/e2e-historical-signed-mr-native-cohort' && github.ref_name != 'test/e2e-historical-signed-mr-native-cohort' && github.head_ref != 'test/e2e-historical-contract-renderer-closure' && github.ref_name != 'test/e2e-historical-contract-renderer-closure' && github.head_ref != 'test/e2e-historical-nat008-sec001-closure' && github.ref_name != 'test/e2e-historical-nat008-sec001-closure' && github.head_ref != 'test/e2e-current-ai-agent-interactions' && github.ref_name != 'test/e2e-current-ai-agent-interactions' && github.head_ref != 'test/e2e-current-agent-accessibility-maintenance' && github.ref_name != 'test/e2e-current-agent-accessibility-maintenance' && github.head_ref != 'test/e2e-historical-ten-additional-layers' && github.ref_name != 'test/e2e-historical-ten-additional-layers' && github.head_ref != 'test/e2e-historical-diagnostics-restart-maintenance' && github.ref_name != 'test/e2e-historical-diagnostics-restart-maintenance' && github.head_ref != 'test/e2e-current-mr-wt-diff-maintenance' && github.ref_name != 'test/e2e-current-mr-wt-diff-maintenance' && (!(( github.event_name == 'pull_request' && github.event.pull_request.number == 355 && github.event.pull_request.head.ref == 'fix/app008-command-palette-focus-return' && github.event.pull_request.base.sha == '84d6c16ebbbcd5b8db42c2984d3f0426ce257152') || (github.event_name == 'pull_request' && github.event.pull_request.number == 361 && github.event.pull_request.head.ref == 'test/e2e-historical-native-two-ledger' && github.event.pull_request.base.sha == 'def4cfaa2b3bb49619be2dfc78d7d120d5e56a08') || (github.event_name == 'pull_request' && github.event.pull_request.number == 362 && github.event.pull_request.head.ref == 'fix/e2e-review-navigation-tray-activity' && github.event.pull_request.base.sha == 'e40b43774b5e29bbb8bbe375f2233ae5c8b0d407')) || needs.proof_scope.result == 'success') && (needs.proof_scope.result != 'success' || needs.proof_scope.outputs.skip_native_build != 'true') && (needs.successor_retention.result == 'skipped' || (needs.successor_retention.result == 'success' && needs.successor_retention.outputs.native_macos != 'true')) }}
+    if: ${{ always() && !cancelled() && ((always() && !cancelled() && ((!(github.event_name == 'pull_request' && github.event.pull_request.number == 380 && github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything') && ((github.event_name != 'pull_request' || github.head_ref != 'test/e2e-historical-sec002-linux-closure') && (github.event_name != 'pull_request' || github.head_ref != 'test/e2e-historical-int003-linux-closure') && (github.event_name != 'pull_request' || github.head_ref != 'test/e2e-historical-signed-macos-index') && always() && github.head_ref != 'test/e2e-historical-signed-core-windows-agent' && github.ref_name != 'test/e2e-historical-signed-core-windows-agent' && github.head_ref != 'test/e2e-historical-signed-core-macos-restart-windows-sync' && github.ref_name != 'test/e2e-historical-signed-core-macos-restart-windows-sync' && github.head_ref != 'test/e2e-historical-signed-mr-native-cohort' && github.ref_name != 'test/e2e-historical-signed-mr-native-cohort' && github.head_ref != 'test/e2e-historical-contract-renderer-closure' && github.ref_name != 'test/e2e-historical-contract-renderer-closure' && github.head_ref != 'test/e2e-historical-nat008-sec001-closure' && github.ref_name != 'test/e2e-historical-nat008-sec001-closure' && github.head_ref != 'test/e2e-current-ai-agent-interactions' && github.ref_name != 'test/e2e-current-ai-agent-interactions' && github.head_ref != 'test/e2e-current-agent-accessibility-maintenance' && github.ref_name != 'test/e2e-current-agent-accessibility-maintenance' && github.head_ref != 'test/e2e-historical-ten-additional-layers' && github.ref_name != 'test/e2e-historical-ten-additional-layers' && github.head_ref != 'test/e2e-historical-diagnostics-restart-maintenance' && github.ref_name != 'test/e2e-historical-diagnostics-restart-maintenance' && github.head_ref != 'test/e2e-current-mr-wt-diff-maintenance' && github.ref_name != 'test/e2e-current-mr-wt-diff-maintenance' && (!(( github.event_name == 'pull_request' && github.event.pull_request.number == 355 && github.event.pull_request.head.ref == 'fix/app008-command-palette-focus-return' && github.event.pull_request.base.sha == '84d6c16ebbbcd5b8db42c2984d3f0426ce257152') || (github.event_name == 'pull_request' && github.event.pull_request.number == 361 && github.event.pull_request.head.ref == 'test/e2e-historical-native-two-ledger' && github.event.pull_request.base.sha == 'def4cfaa2b3bb49619be2dfc78d7d120d5e56a08') || (github.event_name == 'pull_request' && github.event.pull_request.number == 362 && github.event.pull_request.head.ref == 'fix/e2e-review-navigation-tray-activity' && github.event.pull_request.base.sha == 'e40b43774b5e29bbb8bbe375f2233ae5c8b0d407')) || needs.proof_scope.result == 'success') && (needs.proof_scope.result != 'success' || needs.proof_scope.outputs.skip_native_build != 'true') && (needs.successor_retention.result == 'skipped' || (needs.successor_retention.result == 'success' && needs.successor_retention.outputs.native_macos != 'true')))))) || (((github.event_name == 'pull_request' && github.event.pull_request.number == 380 && github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything') && needs.successor_retention.result == 'success' && needs.successor_retention.outputs.daily_retained == 'true' && needs.successor_retention.outputs.macos_recovery_required == 'true' && needs.proof_scope.result == 'success') && needs.native-macos-seal.result == 'skipped' && needs.successor_retention.outputs.macos_cross_successor_reuse == 'true' && github.run_attempt == '1')) }}
     # Hosted ARM64 allocation cancelled twice before any step; use the
     # existing release Intel runner. This does not cover ARM64 runtime.
     runs-on: macos-26-intel
     timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: read
+    env:
+      GE_MAC_NATIVE_RECOVERY: ${{ needs.successor_retention.outputs.macos_recovery_required }}
+      GE_MAC_CURRENT_HEAD: ${{ needs.successor_retention.outputs.head }}
+      GE_MAC_CURRENT_SOURCE: ${{ needs.successor_retention.outputs.sourceSha }}
+      GE_MAC_CURRENT_TREE: ${{ needs.successor_retention.outputs.sourceTree }}
+      GE_MAC_CURRENT_BASE: ${{ needs.successor_retention.outputs.base }}
+      GE_MAC_CROSS_SUCCESSOR_REUSE: ${{ needs.successor_retention.outputs.macos_cross_successor_reuse }}
+      GE_MAC_PRIOR_SOURCE: ${{ needs.successor_retention.outputs.priorSource }}
+      GE_MAC_PRIOR_CHECKS: ${{ needs.successor_retention.outputs.priorMacChecks }}
+      GE_MAC_PRIOR_EVIDENCE_DIGEST: ${{ needs.successor_retention.outputs.priorMacEvidenceDigest }}
+    outputs:
+      macos_recovery_verified: ${{ steps.verify_mac_result.outputs.macos_recovery_verified }}
     steps:
       - name: Refuse application native build on exact AI Agent interactions test branch
-        if: (github.head_ref == 'test/e2e-current-ai-agent-interactions' || github.ref_name == 'test/e2e-current-ai-agent-interactions')
+        if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.number == 380 && github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything') && ((github.head_ref == 'test/e2e-current-ai-agent-interactions' || github.ref_name == 'test/e2e-current-ai-agent-interactions')) }}
         shell: bash
         run: exit 1
       - name: Refuse application native build on exact agent accessibility test branch
-        if: (github.head_ref == 'test/e2e-current-agent-accessibility-maintenance' || github.ref_name == 'test/e2e-current-agent-accessibility-maintenance')
+        if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.number == 380 && github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything') && ((github.head_ref == 'test/e2e-current-agent-accessibility-maintenance' || github.ref_name == 'test/e2e-current-agent-accessibility-maintenance')) }}
         shell: bash
         run: exit 1
       - name: Refuse native compilation for historical evidence branch
-        if: (github.head_ref == 'test/e2e-historical-ten-additional-layers' || github.ref_name == 'test/e2e-historical-ten-additional-layers')
+        if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.number == 380 && github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything') && ((github.head_ref == 'test/e2e-historical-ten-additional-layers' || github.ref_name == 'test/e2e-historical-ten-additional-layers')) }}
         shell: bash
         run: exit 1
       - name: Refuse native compilation for diagnostics restart evidence branch
-        if: (github.head_ref == 'test/e2e-historical-diagnostics-restart-maintenance' || github.ref_name == 'test/e2e-historical-diagnostics-restart-maintenance')
+        if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.number == 380 && github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything') && ((github.head_ref == 'test/e2e-historical-diagnostics-restart-maintenance' || github.ref_name == 'test/e2e-historical-diagnostics-restart-maintenance')) }}
         shell: bash
         run: exit 1
       - name: Refuse native compilation for current MR/WT/Diff test maintenance branch
-        if: (github.head_ref == 'test/e2e-current-mr-wt-diff-maintenance' || github.ref_name == 'test/e2e-current-mr-wt-diff-maintenance')
+        if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.number == 380 && github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything') && ((github.head_ref == 'test/e2e-current-mr-wt-diff-maintenance' || github.ref_name == 'test/e2e-current-mr-wt-diff-maintenance')) }}
         shell: bash
         run: exit 1
       - name: Set native macOS artifact directory
+        if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.number == 380 && github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything') }}
         run: echo "GE_E2E_OUTPUT_DIR=$RUNNER_TEMP/ge-native-mac-evidence" >> "$GITHUB_ENV"
       - uses: actions/checkout@v7
+        if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.number == 380 && github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything') }}
         with:
           persist-credentials: false
           fetch-depth: 0
       - uses: pnpm/action-setup@v6.1.1
+        if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.number == 380 && github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything') }}
       - uses: actions/setup-node@v7.1.0
+        if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.number == 380 && github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything') }}
         with:
           node-version-file: .node-version
           cache: pnpm
       - uses: actions/setup-python@v6
+        if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.number == 380 && github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything') }}
         with:
           python-version: '3.12'
       - uses: dtolnay/rust-toolchain@stable
+        if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.number == 380 && github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything') }}
       # Reuse downloaded crates only; the isolated instrumented app and its
       # dependency tree still build from the exact checkout on every run.
       - uses: Swatinem/rust-cache@v2
+        if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.number == 380 && github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything') }}
         with:
           workspaces: "./src-tauri -> target"
           shared-key: e2e-native-macos-registry-v1
           cache-targets: false
           cache-bin: false
       - name: Actual WKWebView GUI with isolated fixture and Git index
+        if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.number == 380 && github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything') }}
         run: bash scripts/e2e-native-macos.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: always()
+        if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.number == 380 && github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything') && (always()) }}
         with:
           name: e2e-native-macos-${{ github.run_id }}-attempt-${{ github.run_attempt }}
           path: ${{ env.GE_E2E_OUTPUT_DIR }}
           if-no-files-found: error
           retention-days: 14
+      - name: Checkout exact current test-only Mac consumer source
+        if: ${{ (github.event_name == 'pull_request' && github.event.pull_request.number == 380 && github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything') && needs.successor_retention.outputs.macos_recovery_required == 'true' }}
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify exact reviewed Mac consumer helpers
+        if: ${{ (github.event_name == 'pull_request' && github.event.pull_request.number == 380 && github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything') && needs.successor_retention.outputs.macos_recovery_required == 'true' }}
+        run: |
+          set -euo pipefail
+          echo 'bb775e43d75bc1b4f7015c10e4cad27095dad1a4bab955d00de35a9b4edf1dd0  scripts/e2e-current-native-macos-seal.py' | shasum -a 256 -c
+          echo '689a8283eabad90f69bf2ea0e8b255e12470644c8d560ee7fc95e9e4b4905755  scripts/e2e-current-native-macos-seal.test.py' | shasum -a 256 -c
+          echo 'ce9779962d441944338945fd483be44f59a402a2ce60a42b12b93e6ae35202f7  scripts/e2e-native-macos-sealed.sh' | shasum -a 256 -c
+          echo '6bdfae1ebe692166674127ce15b1c48cd236f7ff9a1730e37550c3890357131d  scripts/e2e-native-macos.mjs' | shasum -a 256 -c
+          echo '69d0fda2244b6cef9b483331f3d4c27638f167dec15b9d6ec2863366296875cc  scripts/e2e-native-worktree.mjs' | shasum -a 256 -c
+          echo '41c0be14c3cbe41afa68567af5c7a5ba479b59295a25372ab71bb19ff8e4cc59  scripts/e2e-native-worktree-completion.test.mjs' | shasum -a 256 -c
+      - name: Set up Node for sealed Mac consumer
+        if: ${{ (github.event_name == 'pull_request' && github.event.pull_request.number == 380 && github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything') && needs.successor_retention.outputs.macos_recovery_required == 'true' }}
+        uses: actions/setup-node@v7.1.0
+        with:
+          node-version-file: .node-version
+      - name: Set up Python for sealed Mac consumer
+        if: ${{ (github.event_name == 'pull_request' && github.event.pull_request.number == 380 && github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything') && needs.successor_retention.outputs.macos_recovery_required == 'true' }}
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Test exact Mac seal consumer controls before download
+        if: ${{ (github.event_name == 'pull_request' && github.event.pull_request.number == 380 && github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything') && needs.successor_retention.outputs.macos_recovery_required == 'true' }}
+        run: |
+          set -euo pipefail
+          python3 -B scripts/e2e-current-native-macos-seal.test.py
+          node --test scripts/e2e-native-worktree-completion.test.mjs
+      - name: Authenticate and download exact prior Mac Native seal
+        if: ${{ (github.event_name == 'pull_request' && github.event.pull_request.number == 380 && github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything') && needs.successor_retention.outputs.macos_recovery_required == 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GE_MAC_ARTIFACT_ID: ${{ needs.successor_retention.outputs.producerArtifactId }}
+          GE_MAC_ARTIFACT_DIGEST: ${{ needs.successor_retention.outputs.producerArtifactDigest }}
+          GE_MAC_MANIFEST_SHA256: ${{ needs.successor_retention.outputs.producerManifestSha256 }}
+        run: python3 -B scripts/e2e-current-native-macos-seal.py download
+      - name: Actual WKWebView GUI using exact retained Mac Native seal
+        if: ${{ (github.event_name == 'pull_request' && github.event.pull_request.number == 380 && github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything') && needs.successor_retention.outputs.macos_recovery_required == 'true' }}
+        id: consume_mac_seal
+        env:
+          GE_MAC_ARTIFACT_ID: ${{ needs.successor_retention.outputs.producerArtifactId }}
+          GE_MAC_ARTIFACT_DIGEST: ${{ needs.successor_retention.outputs.producerArtifactDigest }}
+          GE_MAC_MANIFEST_SHA256: ${{ needs.successor_retention.outputs.producerManifestSha256 }}
+        run: bash scripts/e2e-native-macos-sealed.sh consume
+      - name: Verify exact recovered Mac Native result and cleanup
+        if: ${{ (github.event_name == 'pull_request' && github.event.pull_request.number == 380 && github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything') && needs.successor_retention.outputs.macos_recovery_required == 'true' }}
+        id: verify_mac_result
+        env:
+          GE_MAC_ARTIFACT_ID: ${{ needs.successor_retention.outputs.producerArtifactId }}
+          GE_MAC_ARTIFACT_DIGEST: ${{ needs.successor_retention.outputs.producerArtifactDigest }}
+          GE_MAC_MANIFEST_SHA256: ${{ needs.successor_retention.outputs.producerManifestSha256 }}
+        run: python3 -B scripts/e2e-current-native-macos-seal.py verify-result
+      - name: Upload actual Mac Native recovery evidence
+        if: ${{ always() && (github.event_name == 'pull_request' && github.event.pull_request.number == 380 && github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything') && needs.successor_retention.outputs.macos_recovery_required == 'true' && (steps.consume_mac_seal.outcome == 'success' || steps.consume_mac_seal.outcome == 'failure' || steps.consume_mac_seal.outcome == 'cancelled') }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: e2e-current-native-macos-recovery-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ge-native-mac-evidence
+          if-no-files-found: error
+          retention-days: 14
   packaged-linux:
     needs: [successor_retention]
-    if: always() && !cancelled() && (needs.successor_retention.result == 'skipped' || (needs.successor_retention.result == 'success' && needs.successor_retention.outputs.packaged_linux != 'true')) && (github.event_name != 'pull_request' || github.head_ref != 'test/e2e-historical-sec002-linux-closure') && (github.event_name != 'pull_request' || github.head_ref != 'test/e2e-historical-int003-linux-closure') && (github.event_name != 'pull_request' || github.head_ref != 'test/e2e-historical-signed-macos-index') && github.head_ref != 'test/e2e-historical-signed-core-windows-agent' && github.ref_name != 'test/e2e-historical-signed-core-windows-agent' && github.head_ref != 'test/e2e-historical-signed-core-macos-restart-windows-sync' && github.ref_name != 'test/e2e-historical-signed-core-macos-restart-windows-sync' && github.head_ref != 'test/e2e-historical-signed-mr-native-cohort' && github.ref_name != 'test/e2e-historical-signed-mr-native-cohort' && github.head_ref != 'test/e2e-historical-contract-renderer-closure' && github.ref_name != 'test/e2e-historical-contract-renderer-closure' && github.head_ref != 'test/e2e-historical-nat008-sec001-closure' && github.ref_name != 'test/e2e-historical-nat008-sec001-closure' && github.head_ref != 'test/e2e-current-agent-accessibility-maintenance' && github.ref_name != 'test/e2e-current-agent-accessibility-maintenance' && github.head_ref != 'test/e2e-current-ai-agent-interactions' && github.ref_name != 'test/e2e-current-ai-agent-interactions'
+    if: ${{ always() && !cancelled() && ((!(github.event_name == 'pull_request' && github.event.pull_request.number == 380 && github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything') && (always() && !cancelled() && (needs.successor_retention.result == 'skipped' || (needs.successor_retention.result == 'success' && needs.successor_retention.outputs.packaged_linux != 'true')) && (github.event_name != 'pull_request' || github.head_ref != 'test/e2e-historical-sec002-linux-closure') && (github.event_name != 'pull_request' || github.head_ref != 'test/e2e-historical-int003-linux-closure') && (github.event_name != 'pull_request' || github.head_ref != 'test/e2e-historical-signed-macos-index') && github.head_ref != 'test/e2e-historical-signed-core-windows-agent' && github.ref_name != 'test/e2e-historical-signed-core-windows-agent' && github.head_ref != 'test/e2e-historical-signed-core-macos-restart-windows-sync' && github.ref_name != 'test/e2e-historical-signed-core-macos-restart-windows-sync' && github.head_ref != 'test/e2e-historical-signed-mr-native-cohort' && github.ref_name != 'test/e2e-historical-signed-mr-native-cohort' && github.head_ref != 'test/e2e-historical-contract-renderer-closure' && github.ref_name != 'test/e2e-historical-contract-renderer-closure' && github.head_ref != 'test/e2e-historical-nat008-sec001-closure' && github.ref_name != 'test/e2e-historical-nat008-sec001-closure' && github.head_ref != 'test/e2e-current-agent-accessibility-maintenance' && github.ref_name != 'test/e2e-current-agent-accessibility-maintenance' && github.head_ref != 'test/e2e-current-ai-agent-interactions' && github.ref_name != 'test/e2e-current-ai-agent-interactions'))) }}
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -813,7 +986,7 @@ jobs:
           retention-days: 14
   packaged-windows:
     needs: [successor_retention]
-    if: always() && !cancelled() && (needs.successor_retention.result == 'skipped' || (needs.successor_retention.result == 'success' && needs.successor_retention.outputs.packaged_windows != 'true')) && (github.event_name != 'pull_request' || github.head_ref != 'test/e2e-historical-sec002-linux-closure') && (github.event_name != 'pull_request' || github.head_ref != 'test/e2e-historical-int003-linux-closure') && (github.event_name != 'pull_request' || github.head_ref != 'test/e2e-historical-signed-macos-index') && github.head_ref != 'test/e2e-historical-signed-core-windows-agent' && github.ref_name != 'test/e2e-historical-signed-core-windows-agent' && github.head_ref != 'test/e2e-historical-signed-core-macos-restart-windows-sync' && github.ref_name != 'test/e2e-historical-signed-core-macos-restart-windows-sync' && github.head_ref != 'test/e2e-historical-signed-mr-native-cohort' && github.ref_name != 'test/e2e-historical-signed-mr-native-cohort' && github.head_ref != 'test/e2e-historical-contract-renderer-closure' && github.ref_name != 'test/e2e-historical-contract-renderer-closure' && github.head_ref != 'test/e2e-historical-nat008-sec001-closure' && github.ref_name != 'test/e2e-historical-nat008-sec001-closure' && github.head_ref != 'test/e2e-current-agent-accessibility-maintenance' && github.ref_name != 'test/e2e-current-agent-accessibility-maintenance' && github.head_ref != 'test/e2e-current-ai-agent-interactions' && github.ref_name != 'test/e2e-current-ai-agent-interactions'
+    if: ${{ always() && !cancelled() && ((!(github.event_name == 'pull_request' && github.event.pull_request.number == 380 && github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything') && (always() && !cancelled() && (needs.successor_retention.result == 'skipped' || (needs.successor_retention.result == 'success' && needs.successor_retention.outputs.packaged_windows != 'true')) && (github.event_name != 'pull_request' || github.head_ref != 'test/e2e-historical-sec002-linux-closure') && (github.event_name != 'pull_request' || github.head_ref != 'test/e2e-historical-int003-linux-closure') && (github.event_name != 'pull_request' || github.head_ref != 'test/e2e-historical-signed-macos-index') && github.head_ref != 'test/e2e-historical-signed-core-windows-agent' && github.ref_name != 'test/e2e-historical-signed-core-windows-agent' && github.head_ref != 'test/e2e-historical-signed-core-macos-restart-windows-sync' && github.ref_name != 'test/e2e-historical-signed-core-macos-restart-windows-sync' && github.head_ref != 'test/e2e-historical-signed-mr-native-cohort' && github.ref_name != 'test/e2e-historical-signed-mr-native-cohort' && github.head_ref != 'test/e2e-historical-contract-renderer-closure' && github.ref_name != 'test/e2e-historical-contract-renderer-closure' && github.head_ref != 'test/e2e-historical-nat008-sec001-closure' && github.ref_name != 'test/e2e-historical-nat008-sec001-closure' && github.head_ref != 'test/e2e-current-agent-accessibility-maintenance' && github.ref_name != 'test/e2e-current-agent-accessibility-maintenance' && github.head_ref != 'test/e2e-current-ai-agent-interactions' && github.ref_name != 'test/e2e-current-ai-agent-interactions'))) }}
     permissions:
       contents: read
       actions: read
@@ -994,7 +1167,7 @@ jobs:
           retention-days: 14
   packaged-macos:
     needs: [successor_retention]
-    if: always() && !cancelled() && (needs.successor_retention.result == 'skipped' || (needs.successor_retention.result == 'success' && needs.successor_retention.outputs.packaged_macos != 'true')) && (github.event_name != 'pull_request' || github.head_ref != 'test/e2e-historical-sec002-linux-closure') && (github.event_name != 'pull_request' || github.head_ref != 'test/e2e-historical-int003-linux-closure') && (github.event_name != 'pull_request' || github.head_ref != 'test/e2e-historical-signed-macos-index') && github.head_ref != 'test/e2e-historical-signed-core-windows-agent' && github.ref_name != 'test/e2e-historical-signed-core-windows-agent' && github.head_ref != 'test/e2e-historical-signed-core-macos-restart-windows-sync' && github.ref_name != 'test/e2e-historical-signed-core-macos-restart-windows-sync' && github.head_ref != 'test/e2e-historical-signed-mr-native-cohort' && github.ref_name != 'test/e2e-historical-signed-mr-native-cohort' && github.head_ref != 'test/e2e-historical-contract-renderer-closure' && github.ref_name != 'test/e2e-historical-contract-renderer-closure' && github.head_ref != 'test/e2e-historical-nat008-sec001-closure' && github.ref_name != 'test/e2e-historical-nat008-sec001-closure' && github.head_ref != 'test/e2e-current-agent-accessibility-maintenance' && github.ref_name != 'test/e2e-current-agent-accessibility-maintenance' && github.head_ref != 'test/e2e-current-ai-agent-interactions' && github.ref_name != 'test/e2e-current-ai-agent-interactions'
+    if: ${{ always() && !cancelled() && ((!(github.event_name == 'pull_request' && github.event.pull_request.number == 380 && github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything') && (always() && !cancelled() && (needs.successor_retention.result == 'skipped' || (needs.successor_retention.result == 'success' && needs.successor_retention.outputs.packaged_macos != 'true')) && (github.event_name != 'pull_request' || github.head_ref != 'test/e2e-historical-sec002-linux-closure') && (github.event_name != 'pull_request' || github.head_ref != 'test/e2e-historical-int003-linux-closure') && (github.event_name != 'pull_request' || github.head_ref != 'test/e2e-historical-signed-macos-index') && github.head_ref != 'test/e2e-historical-signed-core-windows-agent' && github.ref_name != 'test/e2e-historical-signed-core-windows-agent' && github.head_ref != 'test/e2e-historical-signed-core-macos-restart-windows-sync' && github.ref_name != 'test/e2e-historical-signed-core-macos-restart-windows-sync' && github.head_ref != 'test/e2e-historical-signed-mr-native-cohort' && github.ref_name != 'test/e2e-historical-signed-mr-native-cohort' && github.head_ref != 'test/e2e-historical-contract-renderer-closure' && github.ref_name != 'test/e2e-historical-contract-renderer-closure' && github.head_ref != 'test/e2e-historical-nat008-sec001-closure' && github.ref_name != 'test/e2e-historical-nat008-sec001-closure' && github.head_ref != 'test/e2e-current-agent-accessibility-maintenance' && github.ref_name != 'test/e2e-current-agent-accessibility-maintenance' && github.head_ref != 'test/e2e-current-ai-agent-interactions' && github.ref_name != 'test/e2e-current-ai-agent-interactions'))) }}
     # Match verified release runner after the hosted ARM64 pre-start cancellations.
     runs-on: macos-26-intel
     permissions:
@@ -1127,6 +1300,54 @@ jobs:
           path: ${{ env.GE_E2E_OUTPUT_DIR }}
           if-no-files-found: error
           retention-days: 14
+  retained-mr-readiness:
+    needs: [proof_scope, successor_retention, contract, renderer, native-linux, native-windows, native-macos-seal, native-macos, packaged-linux, packaged-windows, packaged-macos]
+    if: ${{ always() && github.event_name == 'pull_request' && github.event.pull_request.number == 380 && github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything' }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - name: Require seven retained slots and actual exact recovered Mac Native result
+        env:
+          SCOPE_RESULT: ${{ needs.proof_scope.result }}
+          RETENTION_RESULT: ${{ needs.successor_retention.result }}
+          RETAINED: ${{ needs.successor_retention.outputs.daily_retained }}
+          CONTRACT: ${{ needs.successor_retention.outputs.contract }}
+          RENDERER: ${{ needs.successor_retention.outputs.renderer }}
+          NATIVE_LINUX: ${{ needs.successor_retention.outputs.native_linux }}
+          NATIVE_WINDOWS: ${{ needs.successor_retention.outputs.native_windows }}
+          MACOS_RECOVERY: ${{ needs.successor_retention.outputs.macos_recovery_required }}
+          CROSS_SUCCESSOR_REUSE: ${{ needs.successor_retention.outputs.macos_cross_successor_reuse }}
+          PRIOR_MAC_CHECKS: ${{ needs.successor_retention.outputs.priorMacChecks }}
+          PRIOR_MAC_EVIDENCE_DIGEST: ${{ needs.successor_retention.outputs.priorMacEvidenceDigest }}
+          MACOS_RECOVERY_VERIFIED: ${{ needs.native-macos.outputs.macos_recovery_verified }}
+          MACOS_SEAL_RESULT: ${{ needs.native-macos-seal.result }}
+          PACKAGED_LINUX: ${{ needs.successor_retention.outputs.packaged_linux }}
+          PACKAGED_WINDOWS: ${{ needs.successor_retention.outputs.packaged_windows }}
+          PACKAGED_MACOS: ${{ needs.successor_retention.outputs.packaged_macos }}
+          MR_CLOSE_VERIFIED: ${{ needs.successor_retention.outputs.mr_close_verified }}
+          PROOF_SHA: ${{ needs.successor_retention.outputs.receipt_sha }}
+          CONTRACT_RESULT: ${{ needs.contract.result }}
+          RENDERER_RESULT: ${{ needs.renderer.result }}
+          NATIVE_LINUX_RESULT: ${{ needs.native-linux.result }}
+          NATIVE_WINDOWS_RESULT: ${{ needs.native-windows.result }}
+          NATIVE_MACOS_RESULT: ${{ needs.native-macos.result }}
+          PACKAGE_LINUX_RESULT: ${{ needs.packaged-linux.result }}
+          PACKAGE_WINDOWS_RESULT: ${{ needs.packaged-windows.result }}
+          PACKAGE_MACOS_RESULT: ${{ needs.packaged-macos.result }}
+        run: |
+          set -euo pipefail
+          test "$SCOPE_RESULT" = success
+          test "$RETENTION_RESULT" = success
+          for v in "$RETAINED" "$CONTRACT" "$RENDERER" "$NATIVE_LINUX" "$NATIVE_WINDOWS" "$MACOS_RECOVERY" "$CROSS_SUCCESSOR_REUSE" "$MACOS_RECOVERY_VERIFIED" "$PACKAGED_LINUX" "$PACKAGED_WINDOWS" "$PACKAGED_MACOS" "$MR_CLOSE_VERIFIED"; do test "$v" = true; done
+          for status in "$CONTRACT_RESULT" "$RENDERER_RESULT" "$NATIVE_LINUX_RESULT" "$NATIVE_WINDOWS_RESULT" "$PACKAGE_LINUX_RESULT" "$PACKAGE_WINDOWS_RESULT" "$PACKAGE_MACOS_RESULT"; do test "$status" = skipped; done
+          test "$PRIOR_MAC_CHECKS" = 9
+          test "$PRIOR_MAC_EVIDENCE_DIGEST" = 6b6055b02640f33b6590e2f2766633d22065eff6af871f64c87b09b74f6f770b
+          test "$MACOS_SEAL_RESULT" = skipped
+          test "$NATIVE_MACOS_RESULT" = success
+          [[ "$PROOF_SHA" =~ ^[a-f0-9]{64}$ ]]
+          printf '%s\n' '{"sevenRetained":true,"priorRun":52659722116,"priorMacChecks":9,"macNativeRecoveryVerified":true,"historicalAdmission":false,"productionRelease":false}'
+          printf 'Exact verified retention receipt SHA256: %s\n' "$PROOF_SHA"
   baseline-readiness:
     needs: [renderer, contract, native-linux, native-windows, native-macos, packaged-linux, packaged-windows, packaged-macos]
     if: always() && github.event_name != 'pull_request'

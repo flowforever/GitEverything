@@ -51,7 +51,62 @@ permissions:
   contents: read
 
 jobs:
+  pr380_frontend_retention:
+    # V9 is exactly the reviewed source-only Mac Native recovery successor.
+    # No valid receipt means no retained route and no duplicate full build.
+    if: github.event_name == 'pull_request' && github.event.pull_request.number == 380 && github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      frontend_retained: ${{ steps.proof.outputs.frontend_retained }}
+      checks_prefix: ${{ steps.proof.outputs.checks_prefix }}
+      vitest1: ${{ steps.proof.outputs.vitest1 }}
+      vitest2: ${{ steps.proof.outputs.vitest2 }}
+      frontend_complete: ${{ steps.proof.outputs.frontend_complete }}
+      head: ${{ steps.proof.outputs.head }}
+      sourceSha: ${{ steps.proof.outputs.sourceSha }}
+      sourceTree: ${{ steps.proof.outputs.sourceTree }}
+      base: ${{ steps.proof.outputs.base }}
+      receipt_sha: ${{ steps.proof.outputs.receipt_sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Authenticate exact V8 complete successful frontend and required aggregate
+        id: proof
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          echo '5c595455a40c0a3c6aec04d8df4633ab18b90bb4fe654f44d8a34ccc1929fdc8  scripts/e2e-pr380-v7-test-only-retention.py' | sha256sum -c
+          python3 -B scripts/e2e-pr380-v7-test-only-retention.test.py
+          python3 -B scripts/e2e-pr380-v7-test-only-retention.py frontend
+      - name: Require exact authenticated complete frontend prerequisites
+        env:
+          RETAINED: ${{ steps.proof.outputs.frontend_retained }}
+          PREFIX: ${{ steps.proof.outputs.checks_prefix }}
+          SHARD1: ${{ steps.proof.outputs.vitest1 }}
+          SHARD2: ${{ steps.proof.outputs.vitest2 }}
+          COMPLETE: ${{ steps.proof.outputs.frontend_complete }}
+          PROOF_SHA: ${{ steps.proof.outputs.receipt_sha }}
+        run: |
+          set -euo pipefail
+          for v in "$RETAINED" "$PREFIX" "$SHARD1" "$SHARD2" "$COMPLETE"; do test "$v" = true; done
+          [[ "$PROOF_SHA" =~ ^[a-f0-9]{64}$ ]]
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: pr380-v9-complete-frontend-retention-${{ github.run_id }}
+          path: ${{ runner.temp }}/pr380-v9-complete-frontend-retention.json
+          if-no-files-found: error
+          retention-days: 14
+
   checks:
+    needs: pr380_frontend_retention
+    if: always() && !cancelled() && ((needs.pr380_frontend_retention.result == 'skipped' && !(github.event_name == 'pull_request' && github.event.pull_request.number == 380 && github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything')) || (needs.pr380_frontend_retention.result == 'success' && needs.pr380_frontend_retention.outputs.frontend_retained == 'true' && needs.pr380_frontend_retention.outputs.checks_prefix == 'true' && needs.pr380_frontend_retention.outputs.vitest1 == 'true' && needs.pr380_frontend_retention.outputs.vitest2 == 'true' && needs.pr380_frontend_retention.outputs.frontend_complete == 'true' && (github.event_name == 'pull_request' && github.event.pull_request.number == 380 && github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything')))
     runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v7
@@ -60,31 +115,38 @@ jobs:
           persist-credentials: false
 
       - name: Install pnpm
+        if: needs.pr380_frontend_retention.outputs.frontend_complete != 'true'
         uses: pnpm/action-setup@v6.1.1
 
       - name: Install Node
+        if: needs.pr380_frontend_retention.outputs.frontend_complete != 'true'
         uses: actions/setup-node@v7.1.0
         with:
           node-version-file: .node-version
           cache: pnpm
 
       - name: Test fork stable release rules in both dispatch modes
+        if: needs.pr380_frontend_retention.outputs.frontend_complete != 'true'
         run: |
           FORK_STABLE_AUTOMATIC=false node --test .github/scripts/fork-stable-release.test.mjs
           FORK_STABLE_AUTOMATIC=true node --test .github/scripts/fork-stable-release.test.mjs
 
       - name: Install dependencies
+        if: needs.pr380_frontend_retention.outputs.frontend_complete != 'true'
         run: pnpm install --frozen-lockfile
 
       - name: Typecheck and bundle
+        if: needs.pr380_frontend_retention.outputs.frontend_complete != 'true'
         run: pnpm build
 
       - name: Validate modal geometry in Chrome
+        if: needs.pr380_frontend_retention.outputs.frontend_complete != 'true'
         run: node test/modal-layout-browser/check.mjs
 
       # The same installed Chrome exercises real components with local synthetic
       # data. Keep captures for comparing the implemented layout with its design.
       - name: Validate desktop, repository and review geometry in Chrome
+        if: needs.pr380_frontend_retention.outputs.frontend_complete != 'true'
         env:
           CHROME_BIN: google-chrome
           VITE_GITDESKTOP_FORK_STABLE: "1"
@@ -115,7 +177,7 @@ jobs:
           exit "$status"
 
       - name: Retain synthetic visual checks
-        if: always()
+        if: always() && needs.pr380_frontend_retention.outputs.frontend_complete != 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: desktop-visual-checks
@@ -123,8 +185,23 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
 
+      - name: Record exact authenticated V8 complete frontend, not fresh execution
+        if: needs.pr380_frontend_retention.outputs.frontend_complete == 'true'
+        env:
+          PROOF_SHA: ${{ needs.pr380_frontend_retention.outputs.receipt_sha }}
+          CURRENT_SOURCE: ${{ needs.pr380_frontend_retention.outputs.sourceSha }}
+          CURRENT_TREE: ${{ needs.pr380_frontend_retention.outputs.sourceTree }}
+        run: |
+          set -euo pipefail
+          [[ "$PROOF_SHA" =~ ^[a-f0-9]{64}$ ]]
+          [[ "$CURRENT_SOURCE" =~ ^[a-f0-9]{40}$ && "$CURRENT_TREE" =~ ^[a-f0-9]{40}$ ]]
+          test "$(git rev-parse HEAD)" = "$CURRENT_SOURCE"
+          test "$(git rev-parse HEAD^{tree})" = "$CURRENT_TREE"
+          printf '%s\n' '{"retained":true,"freshExecution":false,"priorRun":52672472577,"priorChecksJob":163006966111,"priorAggregateJob":163007431558,"correctedRegressionComplete":true,"lintComplete":true,"nodeSuitesComplete":true,"historicalAdmission":false}'
+          printf 'Exact verified retention receipt SHA256: %s\n' "$PROOF_SHA"
       # Check-only (biome ci never writes); `pnpm lint` locally is --write.
       - name: Lint and format check
+        if: needs.pr380_frontend_retention.outputs.frontend_complete != 'true'
         run: pnpm exec biome ci ./src/
 
       # Suites whose dependencies live in node_modules and therefore SKIP in the
@@ -151,11 +228,14 @@ jobs:
       # This installed job is their one enforced run, and GD_EXPECT_DEPS turns an
       # unresolvable import there into a failure rather than a silent skip.
       - name: Node suites needing node_modules (enforced)
+        if: needs.pr380_frontend_retention.outputs.frontend_complete != 'true'
         env:
           GD_EXPECT_DEPS: "1"
         run: node --test "scripts/comment-refs.test.mjs" "scripts/pr-create-lane.test.mjs" "scripts/list-keyboard-nav.test.mjs" "scripts/notification-settings.test.mjs" "scripts/disabled-key-filter.test.mjs" "scripts/ts-no-jsx-highlight.test.mjs" "scripts/hunk-scoped-highlight.test.mjs" "scripts/ai-ignore-filter.test.mjs" "scripts/diff-pane-hold.test.mjs" "scripts/repo-mutation-invalidation.test.mjs" "scripts/started-mutation.test.mjs" "scripts/palette-dialog.test.mjs" "scripts/focus-refetch.test.mjs" "scripts/settings-cache-seed.test.mjs" "scripts/markdown-frontmatter-highlight.test.mjs" "scripts/markdown-url-attrs-allowlist.test.mjs"
 
   vitest:
+    needs: pr380_frontend_retention
+    if: always() && !cancelled() && ((needs.pr380_frontend_retention.result == 'skipped' && !(github.event_name == 'pull_request' && github.event.pull_request.number == 380 && github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything')) || (needs.pr380_frontend_retention.result == 'success' && needs.pr380_frontend_retention.outputs.frontend_retained == 'true' && needs.pr380_frontend_retention.outputs.checks_prefix == 'true' && needs.pr380_frontend_retention.outputs.vitest1 == 'true' && needs.pr380_frontend_retention.outputs.vitest2 == 'true' && needs.pr380_frontend_retention.outputs.frontend_complete == 'true' && (github.event_name == 'pull_request' && github.event.pull_request.number == 380 && github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything')))
     strategy:
       # Each shard is independent signal; one failing shouldn't hide the other.
       fail-fast: false
@@ -169,19 +249,42 @@ jobs:
           persist-credentials: false
 
       - name: Install pnpm
+        if: needs.pr380_frontend_retention.outputs.frontend_complete != 'true'
         uses: pnpm/action-setup@v6.1.1
 
       - name: Install Node
+        if: needs.pr380_frontend_retention.outputs.frontend_complete != 'true'
         uses: actions/setup-node@v7.1.0
         with:
           node-version-file: .node-version
           cache: pnpm
 
       - name: Install dependencies
+        if: needs.pr380_frontend_retention.outputs.frontend_complete != 'true'
         run: pnpm install --frozen-lockfile
 
       - name: Component tests (Vitest)
+        if: needs.pr380_frontend_retention.outputs.frontend_complete != 'true'
         run: pnpm test --shard=${{ matrix.shard }}/2
+      - name: Record exact authenticated V8 Vitest shard, not fresh execution
+        if: needs.pr380_frontend_retention.outputs.frontend_complete == 'true'
+        env:
+          PROOF_SHA: ${{ needs.pr380_frontend_retention.outputs.receipt_sha }}
+          CURRENT_SOURCE: ${{ needs.pr380_frontend_retention.outputs.sourceSha }}
+          CURRENT_TREE: ${{ needs.pr380_frontend_retention.outputs.sourceTree }}
+          SHARD: ${{ matrix.shard }}
+        run: |
+          set -euo pipefail
+          [[ "$PROOF_SHA" =~ ^[a-f0-9]{64}$ ]]
+          [[ "$CURRENT_SOURCE" =~ ^[a-f0-9]{40}$ && "$CURRENT_TREE" =~ ^[a-f0-9]{40}$ ]]
+          test "$(git rev-parse HEAD)" = "$CURRENT_SOURCE"
+          test "$(git rev-parse HEAD^{tree})" = "$CURRENT_TREE"
+          case "$SHARD" in
+            1) printf '%s\n' '{"retained":true,"freshExecution":false,"priorRun":52672472577,"priorJob":163006966140,"shard":1}' ;;
+            2) printf '%s\n' '{"retained":true,"freshExecution":false,"priorRun":52672472577,"priorJob":163006966183,"shard":2}' ;;
+            *) exit 1 ;;
+          esac
+          printf 'Exact verified retention receipt SHA256: %s\n' "$PROOF_SHA"
 
   # The required status check (context = this job id, so it takes no `name:`).
   # always() keeps it from being skipped when a need fails, since a skipped

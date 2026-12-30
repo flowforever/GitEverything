@@ -44,6 +44,7 @@ export CHROME_BIN="${CHROME_BIN:-google-chrome}"
 # other production source or dependency lock is copied from master.
 harness=(
   test/apple-review-browser/check-preferences.mjs
+  test/apple-review-browser/markdown-quiet.mjs
   test/apple-review-browser/fixture.html
   test/apple-review-browser/fixture.tsx
   test/apple-review-browser/conversation-fixture-data.ts

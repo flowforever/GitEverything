@@ -142,7 +142,7 @@ const FILE_PICKS = {
     closedRestore: true,
     automatic: [
       /^\s*setSelectedPath\(null\);$/,
-      /^\s*if \(selectedPath === null && saved !== null\) setSelectedPath\(saved\);$/,
+      /^\s*setSelectedPath\(saved\);$/,
     ],
   },
   "src/features/pulls/ResolveConflictsView.tsx": {
@@ -170,22 +170,66 @@ const PATH_HELPER =
 // interaction and before setting the selected path. Other views keep their
 // original stricter helper signatures.
 const CLOSED_PATH_HELPER =
-  /const pickPath = \(path: string\) => \{\n\s*useUiStore\.getState\(\)\.noteUserInteraction\(\);\n\s*const doc = savedDocument\(\);\n\s*if \(doc\) forgetClosedReviewSelection\(doc\);\n\s*setSelectedPath\(path\);\n\s*\};/;
+  /const pickPath = \(path: string\) => \{\n\s*useUiStore\.getState\(\)\.noteUserInteraction\(\);\n\s*const doc = savedDocument\(\);\n\s*if \(doc\) forgetClosedReviewSelection\(doc\);\n\s*setClosedFileRestore\(null\);\n\s*setSelectedPath\(path\);\n\s*\};/;
 // The one additional raw setter is allowed only in this exact active,
 // revision-bound, complete comparison observation. Do not treat a user pick
 // or a stale/foreign document as automatic, and never override a direct pick.
-const CLOSED_RESTORE = `  useLayoutEffect(() => {
+const CLOSED_RESTORE = `  const [, redrawClosedSelection] = useState(0);
+  const closeOwner =
+    !detailsStale && details.data?.number === number
+      ? repoReviewDocument(
+          details.data,
+          repoPath,
+          useUiStore.getState().repoName ?? repoPath,
+        )
+      : null;
+  const pendingClosedSelection =
+    retainedDocument &&
+    panelActive &&
+    isSelectedPr &&
+    selectedPath === null &&
+    closeOwner &&
+    documentId(closeOwner) === useUiStore.getState().workDocuments.activeId
+      ? peekClosedReviewSelection(closeOwner)
+      : null;
+  // A source-only or local Worktree choice belongs to its own existing pane
+  // state, not selectedPath. Only retire the exact pending close receipt.
+  const cancelClosedRestoreForNonChangedNavigation = useCallback(() => {
+    if (
+      pendingClosedSelection &&
+      expireClosedReviewSelection(pendingClosedSelection)
+    )
+      redrawClosedSelection((n) => n + 1);
+    setClosedFileRestore(null);
+  }, [pendingClosedSelection]);
+  // Cached details can paint before the actual fresh CLI read settles. Do
+  // not present a misleading default selection while the exact closed file
+  // is still awaiting verification; the file rail itself remains interactive.
+  const waitingClosedSelection =
+    pendingClosedSelection !== null &&
+    targetDetails.isFetching &&
+    !targetDetails.isError &&
+    !targetDetails.isPaused;
+  useEffect(() => {
+    if (!pendingClosedSelection || !waitingClosedSelection) return;
+    // Fail-open to the ordinary file list, never to unverified old selection.
+    // Retire only this exact pending object, not a successor close receipt.
+    const timer = window.setTimeout(() => {
+      if (expireClosedReviewSelection(pendingClosedSelection))
+        redrawClosedSelection((n) => n + 1);
+    }, 20000);
+    return () => window.clearTimeout(timer);
+  }, [pendingClosedSelection, waitingClosedSelection]);
+  useLayoutEffect(() => {
     if (
       !panelActive ||
       !isSelectedPr ||
       detailsStale ||
       !details.data ||
       details.data.number !== number ||
-      details.data.filesUnknown ||
-      details.data.filesTruncated ||
-      targetDetails.isFetching ||
-      targetDetails.isError ||
-      !selectedRevisionStamp
+      (targetDetails.isFetching &&
+        !targetDetails.isError &&
+        !targetDetails.isPaused)
     )
       return;
     const state = useUiStore.getState();
@@ -196,6 +240,18 @@ const CLOSED_RESTORE = `  useLayoutEffect(() => {
     );
     if (!current || documentId(current) !== state.workDocuments.activeId)
       return;
+    if (
+      targetDetails.isError ||
+      targetDetails.isPaused ||
+      details.data.filesUnknown ||
+      details.data.filesTruncated ||
+      !selectedRevisionStamp
+    ) {
+      const pending = peekClosedReviewSelection(current);
+      if (pending && expireClosedReviewSelection(pending))
+        redrawClosedSelection((n) => n + 1);
+      return;
+    }
     // A direct current file selection always wins over a remembered close.
     // Consume only after exact identity and the complete comparison settle.
     const saved = takeClosedReviewSelection(
@@ -203,7 +259,14 @@ const CLOSED_RESTORE = `  useLayoutEffect(() => {
       selectedRevisionStamp,
       details.data.files.map((file) => file.path),
     );
-    if (selectedPath === null && saved !== null) setSelectedPath(saved);
+    if (selectedPath === null && saved !== null) {
+      setSelectedPath(saved);
+      setClosedFileRestore({
+        path: saved,
+        revision: selectedRevisionStamp,
+        document: documentId(current),
+      });
+    }
   }, [`;
 const PATH_HELPER_SET = /^\s*setSelectedPath\(path\);$/;
 
@@ -212,10 +275,11 @@ function auditPaths(source, expected) {
   const text = source.replace(/\r\n/g, "\n");
   const problems = [];
   const helper = expected.closedRestore ? CLOSED_PATH_HELPER : PATH_HELPER;
-  if (!helper.test(text))
-    problems.push("pickPath helper missing or reshaped");
+  if (!helper.test(text)) problems.push("pickPath helper missing or reshaped");
   if (expected.closedRestore && text.split(CLOSED_RESTORE).length !== 2)
-    problems.push("closed MR restore must stay exact, silent and selection-safe");
+    problems.push(
+      "closed MR restore must stay exact, silent and selection-safe",
+    );
   const seen = expected.automatic.map(() => 0);
   for (const [i, line] of text.split("\n").entries()) {
     if (!/\bsetSelectedPath\(/.test(line)) continue;
@@ -301,6 +365,21 @@ test("PrFilesPane routes tree picks through its user selection handler", () => {
   );
 });
 
+test("accepted source-only and local file choices retire pending close without a changed-path write", () => {
+  const text = read("src/features/pulls/RemotePrViewParts.tsx");
+  assert.match(
+    text,
+    /if \(visit\.kind === "change"\) onSelectPath\(visit\.path\);\s*else onNonChangedUserNavigation\?\.\(\);/,
+  );
+  assert.match(
+    text,
+    /if \(!localWorktree\.status\.entries\.some\(\(entry\) => entry\.path === path\)\)\s*return;[\s\S]*?noteUserInteraction\(\);\s*onNonChangedUserNavigation\?\.\(\);\s*setLocalSelection\(/,
+  );
+  assert.equal(
+    (text.match(/onNonChangedUserNavigation\?\.\(\);/g) ?? []).length,
+    2,
+  );
+});
 test("MR import activation claims the navigation epoch before snapshot reads", () => {
   const text = read("src/features/pulls/usePrImportNavigation.ts");
   assert.match(
@@ -333,12 +412,31 @@ test("mutation control: closed MR restore remains silent, exact and does not ove
   const file = "src/features/pulls/RemotePrView.tsx";
   const source = read(file).replace(/\r\n/g, "\n");
   const mutations = [
-    ["    useUiStore.getState().noteUserInteraction();\n    const doc = savedDocument();", "    const doc = savedDocument();"],
+    [
+      "    useUiStore.getState().noteUserInteraction();\n    const doc = savedDocument();",
+      "    const doc = savedDocument();",
+    ],
     ["    if (doc) forgetClosedReviewSelection(doc);", ""],
-    ["if (selectedPath === null && saved !== null) setSelectedPath(saved);", "if (selectedPath === null && saved !== null) pickPath(saved);"],
-    ["if (selectedPath === null && saved !== null) setSelectedPath(saved);", "if (saved !== null) setSelectedPath(saved);"],
-    ["if (!current || documentId(current) !== state.workDocuments.activeId)", "if (!current)"],
-    ["      selectedRevisionStamp,\n      details.data.files.map((file) => file.path),", "      null,\n      details.data.files.map((file) => file.path),"],
+    ["    setClosedFileRestore(null);", ""],
+    ["    selectedPath === null &&", ""],
+    [
+      "    documentId(closeOwner) === useUiStore.getState().workDocuments.activeId",
+      "    true",
+    ],
+    ["    !targetDetails.isPaused;", "    true;"],
+    ["expireClosedReviewSelection(pendingClosedSelection)", "true"],
+
+    ["revision: selectedRevisionStamp,", "revision: 'foreign',"],
+    ["      setSelectedPath(saved);", "      pickPath(saved);"],
+    ["if (selectedPath === null && saved !== null) {", "if (saved !== null) {"],
+    [
+      "if (!current || documentId(current) !== state.workDocuments.activeId)",
+      "if (!current)",
+    ],
+    [
+      "      selectedRevisionStamp,\n      details.data.files.map((file) => file.path),",
+      "      null,\n      details.data.files.map((file) => file.path),",
+    ],
   ];
   for (const [before, after] of mutations) {
     const changed = source.replace(before, after);

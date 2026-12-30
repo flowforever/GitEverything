@@ -35,18 +35,37 @@ class Guard(unittest.TestCase):
         self.assertFalse(triggers(one))
         for p in ('src/App.tsx','src-tauri/src/lib.rs','test/e2e/catalog/cases.json','scripts/e2e-native-linux.sh','test/apple-repo-browser/core.mjs','package.json','pnpm-lock.yaml',s.REGRESSION):
             self.assertTrue(triggers(one|{p}),p)
-        # The reviewed #378 successor adds only its separate exact retention
-        # dependency. Original historical proof_scope remains mandatory.
+        # The reviewed #378 successor adds its separate exact retention
+        # dependency; #380 additionally splits the Mac seal producer from
+        # its consumer. Original historical proof_scope remains mandatory.
         original=subprocess.check_output(['git','-C',str(s.ROOT),'show','20c054cec1e8104ff07066819bd16c46a04b01de:'+s.REGRESSION],text=True)
         self.assertEqual(original.count("needs: [proof_scope]"),3)
         self.assertEqual(y.count("needs: [proof_scope, successor_retention]"),3)
+        self.assertEqual(y.count("needs: [proof_scope, successor_retention, native-macos-seal]"),1)
         import re
         for slot in ("linux","windows","macos"):
             block=re.search(r'^  native-'+slot+r':\n(.*?)(?=^  [a-zA-Z0-9_-]+:|\Z)',y,flags=re.M|re.S).group(1)
-            self.assertIn("needs: [proof_scope, successor_retention]",block)
+            expected="needs: [proof_scope, successor_retention, native-macos-seal]" if slot=="macos" else "needs: [proof_scope, successor_retention]"
+            self.assertEqual(re.findall(r'^    (needs: .*?)$',block,flags=re.M),[expected],slot)
             self.assertIn("needs.proof_scope.result != 'success'",block)
             self.assertIn("needs.proof_scope.outputs.skip_native_build != 'true'",block)
             self.assertIn("needs.successor_retention.result == 'skipped'",block)
+            if slot=="macos":
+                positive="(((github.event_name == 'pull_request' && github.event.pull_request.number == 380 && github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything') && needs.successor_retention.result == 'success' && needs.successor_retention.outputs.daily_retained == 'true' && needs.successor_retention.outputs.macos_recovery_required == 'true' && needs.proof_scope.result == 'success') && needs.native-macos-seal.result == 'skipped' && needs.successor_retention.outputs.macos_cross_successor_reuse == 'true' && github.run_attempt == '1')"
+                self.assertIn(positive,block)
+                self.assertNotIn("needs.native-macos-seal.result == 'success'",block)
+                self.assertIn("!(github.event_name == 'pull_request' && github.event.pull_request.number == 380 && github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything')",block)
+        producer=re.search(r'^  native-macos-seal:\n(.*?)(?=^  [a-zA-Z0-9_-]+:|\Z)',y,flags=re.M|re.S).group(1)
+        self.assertEqual(re.findall(r'^    (needs: .*?)$',producer,flags=re.M),["needs: [proof_scope, successor_retention]"])
+        self.assertEqual(re.findall(r'^    (if: .*?)$',producer,flags=re.M),["if: ${{ false }}"])
+        self.assertEqual(producer.split("    steps:\n",1)[1].strip().splitlines(),[
+            "- name: Refuse any new Mac Native build in this test-only recovery",
+            "        run: exit 1",
+        ])
+        readiness=re.search(r'^  retained-mr-readiness:\n(.*?)(?=^  [a-zA-Z0-9_-]+:|\Z)',y,flags=re.M|re.S).group(1)
+        self.assertIn('test "$MACOS_SEAL_RESULT" = skipped',readiness)
+        self.assertIn('test "$NATIVE_MACOS_RESULT" = success',readiness)
+        self.assertIn('$CROSS_SUCCESSOR_REUSE',readiness)
         self.assertEqual(y.count("needs: [successor_retention]"),3)
         self.assertEqual(y.count("needs.proof_scope.result != 'success'"),3)
         for job in ('contract','renderer','packaged-linux','packaged-windows','packaged-macos'):
