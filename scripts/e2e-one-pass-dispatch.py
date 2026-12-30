@@ -4,8 +4,13 @@ No product/current-branch equivalence, App build, package, provider or admission
 import hashlib,json,os,pathlib,subprocess,sys,urllib.error,urllib.parse,urllib.request
 ROOT=pathlib.Path(__file__).resolve().parent.parent
 REPO="flowforever/GitEverything"
-PARENT="e8bbc5c983421d96f52da8076fc903ea77e4402c"
-PARENT_TREE="d1a80624dd5c4a49caa88575d9b6ad9935122921"
+PARENT="ef9b3ae055416bbd644f632c18e61a00ee3b1725"
+PARENT_TREE="c547a15580dd6cfcd8cf6be10a6c1fb3938b6003"
+SEED="e8bbc5c983421d96f52da8076fc903ea77e4402c"
+SEED_TREE="d1a80624dd5c4a49caa88575d9b6ad9935122921"
+SEED_PARENT="c93e12e7f69605f8c0b6f54a551969469971a1ce"
+PRIOR_COORD_RUN=52696001831
+PRIOR_COORD_JOB=163083907498
 REF="refs/heads/test/e2e-macos-agent-clt-fixture-qualification-dispatch-20261230"
 TARGET="test/e2e-macos-agent-clt-fixture-qualification"
 TARGET_SHA="f37305469fbb0396fc142f6b7ee7ab483ca7cd96"
@@ -18,7 +23,7 @@ REPO_ID=1460836179;OWNER_ID=1191872
 WORKFLOW=".github/workflows/e2e-one-pass-dispatch.yml"
 SELF="scripts/e2e-one-pass-dispatch.py";TEST="scripts/e2e-one-pass-dispatch.test.py"
 FILES={WORKFLOW,SELF,TEST}
-TEST_SHA="a4c29814a418df83caa6da9ddb099bc55b72b437c2c6a9669ccb056f20ed9229"
+TEST_SHA="0127c6dd18623e9afa40db541581018af069607641da1adee61e898e85c526dc"
 WORKFLOW_NORMALIZED_SHA="51f9d75a073771b46017ea06289d659e68f93100a628e6f606ee9bcd174ae336"
 TARGET_PINS=json.loads(r'''{"scripts/e2e-mac-agent-clt-inventory.py":["100644","902b9212770a86dc7cdcd6af76d25e6e89c85e50"],"scripts/e2e-mac-agent-clt-fixture.py":["100644","13fe3fb5f6b812ba422c6b91ad2716e29823c32c"],"scripts/e2e-mac-agent-clt-fixture-qualification.test.py":["100644","d4a09943721005116d6f273b8c8636a13f73d610"],".github/workflows/e2e-regression.yml":["100644","496171e077506f876aeaacb46c458d8abe43ee5a"],"scripts/e2e-mac-agent-clt-fixture-qualification-scope.py":["100644","72f42a94bbf5d67b9cd2f025ca1d896f0c2ff2fd"],"scripts/e2e-mac-agent-fixture-qualification.py":["100644","ca12195f8499f0dc7cf55c09615252c170fbc0a8"],"test/e2e/packaged/signed-macos-agent-fixture.swift":["100644","cabe4d546d1b066b342a771268dc4435f1357d6e"],"test/e2e/packaged/signed-macos-diagnostic-identity.h":["100644","007643acf6b6d0a030a996366f5d001022c4a821"]}''')
 TARGET_DELTA=json.loads(r'''{"scripts/e2e-mac-agent-clt-inventory.py":[null,["100644","902b9212770a86dc7cdcd6af76d25e6e89c85e50"]],"scripts/e2e-mac-agent-clt-fixture.py":[null,["100644","13fe3fb5f6b812ba422c6b91ad2716e29823c32c"]],"scripts/e2e-mac-agent-clt-fixture-qualification.test.py":[null,["100644","d4a09943721005116d6f273b8c8636a13f73d610"]],".github/workflows/e2e-regression.yml":[["100644","eea32f47ef1e192d3bc0dbac7c21ec01ac9a14ea"],["100644","496171e077506f876aeaacb46c458d8abe43ee5a"]],"scripts/e2e-mac-agent-clt-fixture-qualification-scope.py":[null,["100644","72f42a94bbf5d67b9cd2f025ca1d896f0c2ff2fd"]]}''')
@@ -27,7 +32,7 @@ DISPATCH="/actions/workflows/e2e-regression.yml/dispatches"
 ALL_ZERO="/actions/runs?"+urllib.parse.urlencode({"head_sha":TARGET_SHA,"per_page":2})
 MANUAL_ZERO="/actions/workflows/e2e-regression.yml/runs?"+urllib.parse.urlencode({"event":"workflow_dispatch","head_sha":TARGET_SHA,"per_page":2})
 TARGET_REF="/git/ref/heads/"+TARGET
-COMMITS={PARENT:(PARENT_TREE,["c93e12e7f69605f8c0b6f54a551969471971a1ce"]),OLD_SHA:(OLD_TREE,["36c1ccea1ceb92782009112d51469822869f0ac4"]),TARGET_SHA:(TARGET_TREE,[OLD_SHA])}
+COMMITS={SEED:(SEED_TREE,[SEED_PARENT]),PARENT:(PARENT_TREE,[SEED]),OLD_SHA:(OLD_TREE,["36c1ccea1ceb92782009112d51469822869f0ac4"]),TARGET_SHA:(TARGET_TREE,[OLD_SHA])}
 TREES=(OLD_TREE,TARGET_TREE)
 GETS={"",TARGET_REF,ALL_ZERO,MANUAL_ZERO}|{"/git/commits/"+k for k in COMMITS}|{"/git/trees/"+k+"?recursive=1" for k in TREES}
 BODY={"ref":TARGET,"inputs":{"profile":"daily"}}
@@ -86,7 +91,7 @@ def live_scope(request):
     ref_pin(request,TARGET_REF,"refs/heads/"+TARGET,TARGET_SHA)
 def raw_commit(request,ref):
     o=get(request,"/git/commits/"+ref);tree,parents=COMMITS[ref]
-    need(o.get("sha")==ref and o.get("tree",{}).get("sha")==tree and [p["sha"] for p in o.get("parents",[])]==parents,"wrong immutable source parent/tree")
+    need(o.get("sha")==ref and o.get("tree",{}).get("sha")==tree and [p["sha"] for p in o.get("parents",[])]==parents,"wrong immutable source parent/tree: "+ref)
 def full_tree(request,ref):
     o=get(request,"/git/trees/"+ref+"?recursive=1");need(o.get("sha")==ref and o.get("truncated") is False,"incomplete source tree")
     result={}
@@ -111,7 +116,7 @@ def dispatch_once(request=api):
     try:status,_=request(DISPATCH,BODY)
     except (OSError,TimeoutError,ValueError) as exc:
         print(json.dumps({"requested":False,"ambiguous":True,"errorType":type(exc).__name__}),flush=True);raise ValueError("dispatch unverified; inspect exact runs, no retry") from None
-    receipt={"target":TARGET_SHA,"profile":"daily","httpStatus":status,"requested":status==204,"ambiguous":status==429 or status>=500,"fixtureQualificationOnly":True,"currentBranchEquivalent":False,"historicalAdmission":False,"productionPackage":False,"actualExecutionNotYetVerified":True,"appBuild":False,"provider":False,"priorFailureProvenance":PRIOR}
+    receipt={"target":TARGET_SHA,"profile":"daily","httpStatus":status,"requested":status==204,"ambiguous":status==429 or status>=500,"fixtureQualificationOnly":True,"currentBranchEquivalent":False,"historicalAdmission":False,"productionPackage":False,"actualExecutionNotYetVerified":True,"appBuild":False,"provider":False,"priorFailureProvenance":PRIOR,"priorCoordinatorFailedBeforePost":True,"priorCoordinatorRun":PRIOR_COORD_RUN,"priorCoordinatorJob":PRIOR_COORD_JOB}
     print(json.dumps(receipt),flush=True);need(status==204,"dispatch not verified; inspect exact runs, no retry")
 def main():
     need(sys.argv[1:] in (["scope"],["dispatch"]),"wrong sole mode")
