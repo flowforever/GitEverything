@@ -68,6 +68,10 @@ The current external Pi and OpenCode [provider mapping](https://github.com/flowf
 
 A separate executable Component schema supports only disabled quarantine. [Worker readiness](https://github.com/flowforever/GitEverything/blob/d57a7285f1432c3021add6d38d1de92c1d357bcf/src-tauri/src/extensions/worker_readiness.rs) is deliberately unavailable; independent signed deployment, launch, OS confinement, hard limits, consent and lifecycle publication are missing. No arbitrary external native binary, guest runtime or host shell API is provided.
 
+### Local Pi profile observation in a newer Preview
+
+In a matching Preview build, enable Developer Mode in Settings → Extensions, prepare the local checkout context, then select **Pi Agent → Local Pi developer profile → Select local profile**. The native folder picker and separate Observe only confirmation validate a private macOS/Linux folder and explicit SHA-256/size file inventory. Revoke discards observation; Developer Mode or owner/checkout-generation changes invalidate it. Windows remains unavailable until private-directory ACL verification exists. This does not start a process, validate runtime dependency closure, connect a provider or grant execution. See the [developer guide](https://github.com/flowforever/GitEverything/blob/master/docs/extension-development.md) for the manifest shape.
+
 ## Reference and testing
 
 - [Full developer guide](https://github.com/flowforever/GitEverything/blob/master/docs/extension-development.md) — detailed manifest, UI schema, distribution, permissions, Rust and Harness reference. It describes source capabilities, not a release promise.

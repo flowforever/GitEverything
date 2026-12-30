@@ -333,6 +333,27 @@ The fixed built-in catalog IDs are reserved. Preview Pi/OpenCode observation UI 
 
 **Current implementation boundary (not just hardware verification):** the exact [provider mapping](https://github.com/flowforever/GitEverything/blob/d57a7285f1432c3021add6d38d1de92c1d357bcf/src/lib/extensions/agent-harness-provider-mapping.ts) declares an empty supported capability list for both external Pi and OpenCode. The [native session-manager contract](https://github.com/flowforever/GitEverything/blob/d57a7285f1432c3021add6d38d1de92c1d357bcf/src-tauri/src/extensions/broker/harness_selection/native_approval/external_slot/adapter_transaction/session-manager.md) explicitly says that external process creation/start is not implemented; attach is closed because account/owner/catalog and actual authenticated peer deadline issuers are missing. Send, Cancel, Stream, Completion and Resume are closed until those authority boundaries exist. Production endpoint/Pin/NativePeerInput issuers remain uninhabited, and native normalized session projection delivery to the exact UI owner is not wired. These are actual implementation/authority gaps. Offline adapter references, Pi official protocol fixtures, the observe-only panel and SDK tests do not establish real Codex-equivalent integration or a provider session. Legacy Core OpenCode behavior is not changed by this descriptor mechanism.
 
+### Local Pi developer profile observation (newer Preview source only)
+
+In a matching Preview build, open **Settings → Extensions**, enable Developer Mode, prepare the local checkout context, then use **Host-managed Harness integrations → Pi Agent → Local Pi developer profile → Select local profile**. The native folder picker and separate **Observe only** confirmation own the candidate. The renderer supplies no path, executable hash, credentials, session ID or launch argument. Use **Revoke local profile observation** to discard metadata. Developer Mode, native window or checkout-generation changes also invalidate it.
+
+On macOS/Linux select a dedicated folder owned by your current OS user with mode `0700`. Its only direct regular files must be those listed in `giteverything-local-profile.json` plus the JSON file itself. Flat ASCII basenames only; no symlinks, hardlinks, extra files, foreign-writable files or duplicate names. Limits: manifest 64 KiB, at most 64 pinned files and 512 MiB aggregate. The executable candidate must have executable permission. Every file needs exact lowercase SHA-256 and byte count.
+
+```json
+{
+  "schemaVersion": 1,
+  "provider": "pi",
+  "providerVersion": "1.12.0",
+  "profileKind": "isolated-local-dev",
+  "executable": {"path": "node", "sha256": "<actual SHA-256>", "bytes": 123},
+  "entrypoint": {"path": "entry.mjs", "sha256": "<actual SHA-256>", "bytes": 123},
+  "dependencies": [{"path": "deps.bin", "sha256": "<actual SHA-256>", "bytes": 123}],
+  "permissions": []
+}
+```
+
+The hashes and sizes above are illustrative placeholders, intentionally invalid until replaced. Use `shasum -a 256` (macOS) or `sha256sum` (Linux), and `wc -c`, on each file. The pinned inventory does not prove a working Pi installation, runtime dependency closure, a provider account, an isolated runtime or permission. Windows observation stays unavailable until a native private-directory ACL verifier exists. No process is launched and the separate native issuer/Attach/real Session transport remains unavailable.
+
 ### Adapter authoring protocol
 
 ```sh

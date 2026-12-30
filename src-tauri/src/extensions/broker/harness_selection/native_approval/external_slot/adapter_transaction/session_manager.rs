@@ -340,7 +340,7 @@ impl<T:Read+Write> SessionManager<T>{
         c.projection.check_binding(id)?;
         let stamp=c.stamp.clone();let expires=c.transaction.transport.expires;let inbox=&mut c.projection;
         let claimed=c.transaction.consent.claim_current(window,current,store,query,artifacts,expires,||inbox.bind(id));
-        match claimed{Ok(value)=>Ok(value),Err(e)=>{self.retire_exact(handle,&stamp);Err(e)}}
+        match claimed{Ok(value)=>value,Err(e)=>{self.retire_exact(handle,&stamp);Err(e)}}
     }
     pub(super) fn peek_projection_subscriber(&mut self,handle:SessionHandle,run:Uuid,id:Uuid,window:&WebviewWindow,current:&NativeContext,store:&Store,query:&DescriptorQuery<'_>,artifacts:&Artifacts<'_>)->Result<Option<Delivery>>{
         self.verify_projection_target(handle,run,window,current,store,query,artifacts)?;
@@ -348,7 +348,7 @@ impl<T:Read+Write> SessionManager<T>{
         c.projection.check_subscriber(id)?;
         let stamp=c.stamp.clone();let expires=c.transaction.transport.expires;let inbox=&mut c.projection;
         let claimed=c.transaction.consent.claim_current(window,current,store,query,artifacts,expires,||inbox.peek(handle,run,id));
-        match claimed{Ok(value)=>Ok(value),Err(e)=>{self.retire_exact(handle,&stamp);Err(e)}}
+        match claimed{Ok(value)=>value,Err(e)=>{self.retire_exact(handle,&stamp);Err(e)}}
     }
     pub(super) fn acknowledge_projection_subscriber(&mut self,handle:SessionHandle,run:Uuid,id:Uuid,sequence:u64,window:&WebviewWindow,current:&NativeContext,store:&Store,query:&DescriptorQuery<'_>,artifacts:&Artifacts<'_>)->Result<()>{
         self.verify_projection_target(handle,run,window,current,store,query,artifacts)?;
@@ -356,7 +356,7 @@ impl<T:Read+Write> SessionManager<T>{
         c.projection.check_subscriber(id)?;c.projection.check_pending(handle,run,sequence)?;
         let stamp=c.stamp.clone();let expires=c.transaction.transport.expires;let inbox=&mut c.projection;
         let claimed=c.transaction.consent.claim_current(window,current,store,query,artifacts,expires,||inbox.acknowledge(handle,run,id,sequence));
-        match claimed{Ok(value)=>Ok(value),Err(e)=>{self.retire_exact(handle,&stamp);Err(e)}}
+        match claimed{Ok(value)=>value,Err(e)=>{self.retire_exact(handle,&stamp);Err(e)}}
     }
     /// Releasing observation retains even an unacknowledged terminal frame in
     /// the original mailbox. A fresh, exact owner can subscribe again.
@@ -366,7 +366,7 @@ impl<T:Read+Write> SessionManager<T>{
         c.projection.check_subscriber(id)?;
         let stamp=c.stamp.clone();let expires=c.transaction.transport.expires;let inbox=&mut c.projection;
         let claimed=c.transaction.consent.claim_current(window,current,store,query,artifacts,expires,||inbox.release(id));
-        match claimed{Ok(value)=>Ok(value),Err(e)=>{self.retire_exact(handle,&stamp);Err(e)}}
+        match claimed{Ok(value)=>value,Err(e)=>{self.retire_exact(handle,&stamp);Err(e)}}
     }
     /// Exact native owner retirement; never process cancellation or normal
     /// terminal proof. A foreign handle/window cannot retire another session.

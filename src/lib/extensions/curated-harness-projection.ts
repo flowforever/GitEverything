@@ -258,14 +258,18 @@ export class CuratedProjectionSubscription {
           if (!sameBinding(identity, this.binding)) return; // Foreign generation/run has no effect.
           frame = parseCuratedProjectionFrame(value);
         } catch {
-          void this.dispose().catch(() => {});
+          void this.dispose().catch(() => {
+            /* The local observation is already revoked; no renderer retry. */
+          });
           return;
         }
         const last = this.latest;
         if (last !== null && frame.deliverySequence === last.deliverySequence) {
           // Native delivery retry is idempotent iff the exact normalized bytes agree.
           if (JSON.stringify(frame) !== JSON.stringify(last))
-            void this.dispose().catch(() => {});
+            void this.dispose().catch(() => {
+              /* The local observation is already revoked; no renderer retry. */
+            });
           return;
         }
         if (
@@ -274,14 +278,18 @@ export class CuratedProjectionSubscription {
             (last.outcome !== null ||
               frame.nativeSequence <= last.nativeSequence))
         ) {
-          void this.dispose().catch(() => {});
+          void this.dispose().catch(() => {
+            /* The local observation is already revoked; no renderer retry. */
+          });
           return;
         }
         this.latest = snapshot(frame);
         try {
           onSnapshot(snapshot(frame));
         } catch {
-          void this.dispose().catch(() => {});
+          void this.dispose().catch(() => {
+            /* The local observation is already revoked; no renderer retry. */
+          });
         }
       });
       // Listen may synchronously emit a malformed frame and retire us.

@@ -99,7 +99,9 @@ test("foreign run, generation and subscription never alter exact owner route", a
 test("gaps and nonmonotonic provider sequence fail closed, no false terminal", async () => {
   const f = fixture(),
     sub = new CuratedProjectionSubscription();
-  await sub.start(f.source, () => {});
+  await sub.start(f.source, () => {
+    /* Intentionally no observation callback in this fixture. */
+  });
   f.emit(frame(1, 10));
   f.emit(frame(3, 11, "completed"));
   assert.equal(sub.read(), null);
@@ -107,7 +109,9 @@ test("gaps and nonmonotonic provider sequence fail closed, no false terminal", a
   assert.deepEqual(f.counts(), [1, 1]);
   const g = fixture(),
     u = new CuratedProjectionSubscription();
-  await u.start(g.source, () => {});
+  await u.start(g.source, () => {
+    /* Intentionally no observation callback in this fixture. */
+  });
   g.emit(frame(1, 2));
   g.emit(frame(2, 2, "cancelled"));
   assert.equal(u.read(), null);
@@ -149,7 +153,9 @@ test("strict normalized fields, bounded text paths and duplicate tool identities
 test("dispose before native open resolves closes exact owner without registering a callback", async () => {
   let release: (
     value: Awaited<ReturnType<ReturnType<typeof fixture>["source"]["open"]>>,
-  ) => void = () => {};
+  ) => void = () => {
+    /* Intentionally no observation callback in this fixture. */
+  };
   const f = fixture(),
     sub = new CuratedProjectionSubscription();
   const pending = sub.start(

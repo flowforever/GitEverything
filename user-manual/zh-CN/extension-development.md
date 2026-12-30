@@ -68,6 +68,14 @@ node packages/plugin-cli/cli.mjs pack ./my-dashboard --app-version 0.14.0 --out 
 
 独立 Executable Component Schema 当前仅支持禁用隔离安装。[Worker Readiness](https://github.com/flowforever/GitEverything/blob/d57a7285f1432c3021add6d38d1de92c1d357bcf/src-tauri/src/extensions/worker_readiness.rs)明确不可用；独立签名部署、启动身份、系统隔离、硬资源限制、同意和生命周期发布等生产边界未完成。不允许任意外部 native binary、Guest Runtime 或 Host Shell API。
 
+### 本地 Pi 开发者 Profile 观察（仅适用于包含此功能的新 Preview）
+
+在对应 Preview 中进入 **Settings → Extensions**，开启 Developer Mode，准备本地 Checkout Context，再选择 **Pi Agent → Local Pi developer profile → Select local profile**。必须通过原生文件夹选择器和单独的 **Observe only** 确认。使用 **Revoke local profile observation** 撤销观察；Developer Mode、窗口或 Checkout Generation 变化时旧观察也失效。
+
+macOS/Linux 要求专用文件夹属于当前系统用户且权限为 `0700`。根目录仅允许 `giteverything-local-profile.json` 与其中逐项声明 SHA-256 和大小的普通文件（直接 ASCII 文件名、不得有符号链接、硬链接、额外文件、外部可写文件或重名）。清单固定 Pi `1.12.0`，类型 `isolated-local-dev`，包含 executable、entrypoint、dependencies，权限必须为 `[]`。清单最大 64 KiB，其余最多 64 个文件、总计 512 MiB。详见 [开发者指南](https://github.com/flowforever/GitEverything/blob/master/docs/extension-development.md)。
+
+这是元数据和实际文件身份观察，不验证运行时依赖闭包、Provider 账号、沙箱或执行权限，不启动进程。Windows 等待原生私有目录 ACL 验证，暂不可用。正式签名权限、Attach 和真实 Session 仍关闭。
+
 ## API 参考与测试
 
 - [完整开发者文档](https://github.com/flowforever/GitEverything/blob/master/docs/extension-development.md)：manifest、UI Schema、分发、权限、Rust 和 Harness 参考。文档描述源码能力，不表示已发布。
