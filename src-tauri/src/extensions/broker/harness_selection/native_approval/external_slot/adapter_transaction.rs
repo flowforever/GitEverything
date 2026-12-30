@@ -17,6 +17,7 @@ use super::super::super::host_context::{verify_adapter_operation_window,with_ada
 mod provider_ingress;
 mod session;
 mod session_manager;
+mod local_curated_actor;
 use session::{OwnerKey,OwnedSessions,Candidate};
 use provider_ingress::{ProviderIngress,ReplyKind,BootstrapVerifier,AssistantMetadata};
 use crate::extensions::broker::harness_process::{AdapterPacketReceiver,AdapterPacket,AdapterPacketReplyKind,AdapterTransportProof};

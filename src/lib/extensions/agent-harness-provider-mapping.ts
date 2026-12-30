@@ -212,3 +212,23 @@ export function documentedHarnessMapping(
     throw new Error("unsupported-documented-provider");
   return structuredClone(provider === "opencode" ? opencode : pi);
 }
+
+/** Source implementation status, not capability advertisement or a native grant. */
+export function curatedLocalHarnessLifecycleStatus(
+  provider: "opencode" | "pi",
+) {
+  if (provider !== "opencode" && provider !== "pi")
+    throw new Error("unsupported-documented-provider");
+  return Object.freeze({
+    provider,
+    hostSessionManager: "implemented-private" as const,
+    ownerBoundProjection: "implemented-private" as const,
+    localDeveloperLaunch:
+      provider === "pi"
+        ? ("fixed-recipe-awaiting-independent-native-launch-authority" as const)
+        : ("attach-only-no-verified-isolated-startup" as const),
+    productionAttachAvailable: false as const,
+    productionLaunchAvailable: false as const,
+    developerExecutionAuthorized: false as const,
+  });
+}

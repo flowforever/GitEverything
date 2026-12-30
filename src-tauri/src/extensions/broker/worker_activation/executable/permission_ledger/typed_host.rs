@@ -36,6 +36,20 @@ impl Selector{
     fn permission(&self)->Permission{
         match self{Self::Snapshot{..}=>Permission::SnapshotRead,Self::Diff{..}=>Permission::DiffRead,Self::Storage{..}=>Permission::StorageOwn}
     }
+    // Budget the maximum authorized content, not the actual returned metadata.
+    // Read costs are conservative; writes bind the exact validated value size.
+    // Delete consumes a call slot even though it carries no content bytes.
+    fn reserved_bytes(&self)->u32{
+        match self{
+            Self::Snapshot{..}=>MAX_BLOB_BYTES,
+            Self::Diff{..}=>2*MAX_BLOB_BYTES,
+            Self::Storage{action,..}=>match action{
+                StorageAction::Read=>MAX_STORAGE_VALUE_BYTES,
+                StorageAction::Write{value}=>value.bytes,
+                StorageAction::Delete=>0,
+            },
+        }
+    }
     fn valid(&self)->bool{
         match self{
             Self::Snapshot{selection,..}|Self::Diff{selection}=>!selection.is_nil(),
@@ -205,6 +219,17 @@ impl HostCall{
         let expires=match row.status{Status::FixtureGranted{expires} if expires>now=>expires,_=>return Err(Error::Denied)};
         let deadline=expires.min(row.expires).min(op.deadline).min(current.deadline);
         if now>=deadline{return Err(Error::Stale);}
+        // Registry -> operation -> budget, all bounded in-memory transitions.
+        // Invalid/foreign/replayed approval never reaches reservation. A
+        // limit refusal retires this exact grant; no retry/refund or host IO.
+        let mut budget=op.host_budget.lock().map_err(|_|Error::State)?;
+        if let Err(error)=budget.reserve(intent.selector.reserved_bytes()){
+            row.status=Status::Revoked;
+            return Err(error);
+        }
+        if op.signal.is_cancelled()||Instant::now()>=deadline{
+            row.status=Status::Revoked;return Err(Error::Stale);
+        }
         let call=Uuid::new_v4();
         row.status=Status::FixtureHostBound{expires:deadline,call};
         Ok(Self{key:HostCallKey{request:a.request,call},binding:a.binding,invocation:a.invocation,target:a.target,intent:a.intent,
@@ -489,5 +514,102 @@ mod tests{
         let no_wt=VerifiedContext::verified("repo-fixture".into(),None,None,"a".repeat(40),"b".repeat(40),1).unwrap();
         let selection=Uuid::new_v4();assert!(project(&snapshot(selection),Permission::SnapshotRead,&other,&no_wt,observation(selection)).is_err());
         let _=ctx;
+    }
+
+    #[test]
+    fn typed_host_operation_budget_reserves_maximum_before_binding_and_never_refunds(){
+        let r=ExecutableRegistry::new();let s=install(&r,1);let ctx=context(1);
+        let op=operation(&r,&s,&ctx);let t=target(&ctx);
+        let selection=Uuid::new_v4();
+        let i=Intent{version:VERSION,selector:Selector::Diff{selection}};
+        let a=approved(&op,&t,&i);let replay=duplicate(&a);
+        let mut first=HostCall::bind(&op,HostApproval::Fixture(a),&t,&i).unwrap();
+        assert_eq!(*op.host_budget.lock().unwrap(),HostCallBudget{calls:1,reserved_bytes:2*MAX_BLOB_BYTES});
+        assert!(HostCall::bind(&op,HostApproval::Fixture(replay),&t,&i).is_err());
+        assert_eq!(*op.host_budget.lock().unwrap(),HostCallBudget{calls:1,reserved_bytes:2*MAX_BLOB_BYTES});
+        // A very small result still consumes the full granted read ceiling.
+        first.complete(&op,&t,receipt(&first,Observation::Diff{selection,base:ctx.base().into(),head:ctx.head().into(),before:None,after:Some(blob('c',1))})).unwrap();
+        let key=first.key;first.take(&op,&t,key).unwrap();
+        let mut second=HostCall::bind(&op,HostApproval::Fixture(approved(&op,&t,&i)),&t,&i).unwrap();
+        assert_eq!(*op.host_budget.lock().unwrap(),HostCallBudget{calls:2,reserved_bytes:MAX_TYPED_HOST_BYTES});
+        // A malformed result retires the grant but cannot refill the budget.
+        let wrong=receipt(&second,Observation::Diff{selection,base:"0".repeat(40),head:ctx.head().into(),before:None,after:Some(blob('c',1))});
+        assert!(second.complete(&op,&t,wrong).is_err());
+        let refused=approved(&op,&t,&i);let refused_id=refused.request;
+        assert!(matches!(HostCall::bind(&op,HostApproval::Fixture(refused),&t,&i),Err(Error::Denied)));
+        assert_eq!(r.state.lock().unwrap().permissions.rows.get(&refused_id).unwrap().status,Status::Revoked);
+        assert_eq!(*op.host_budget.lock().unwrap(),HostCallBudget{calls:2,reserved_bytes:MAX_TYPED_HOST_BYTES});
+        // A new operation is distinct, while a foreign approval cannot move quota.
+        let other=operation(&r,&s,&ctx);let foreign=approved(&op,&t,&i);
+        assert!(HostCall::bind(&other,HostApproval::Fixture(foreign),&t,&i).is_err());
+        assert_eq!(*other.host_budget.lock().unwrap(),HostCallBudget::default());
+        assert!(HostCall::bind(&other,HostApproval::Fixture(approved(&other,&t,&i)),&t,&i).is_ok());
+    }
+
+    #[test]
+    fn typed_host_operation_budget_counts_zero_byte_calls_and_exact_storage_value(){
+        let r=ExecutableRegistry::new();let s=install(&r,1);let ctx=context(1);
+        let op=operation(&r,&s,&ctx);let t=target(&ctx);
+        let i=Intent{version:VERSION,selector:Selector::Storage{schema:1,key:"bounded".into(),action:StorageAction::Delete}};
+        for _ in 0..MAX_TYPED_HOST_CALLS{
+            let mut call=HostCall::bind(&op,HostApproval::Fixture(approved(&op,&t,&i)),&t,&i).unwrap();
+            let obs=Observation::Storage{namespace:storage_namespace(&s),schema:1,key:"bounded".into(),outcome:StorageOutcome::Deleted};
+            call.complete(&op,&t,receipt(&call,obs)).unwrap();
+            let key=call.key;call.take(&op,&t,key).unwrap();
+        }
+        let refused=approved(&op,&t,&i);let refused_id=refused.request;
+        assert!(matches!(HostCall::bind(&op,HostApproval::Fixture(refused),&t,&i),Err(Error::Denied)));
+        assert_eq!(r.state.lock().unwrap().permissions.rows.get(&refused_id).unwrap().status,Status::Revoked);
+        assert_eq!(*op.host_budget.lock().unwrap(),HostCallBudget{calls:MAX_TYPED_HOST_CALLS,reserved_bytes:0});
+        let other=operation(&r,&s,&ctx);let value=StorageValueMeta{sha256:sha(b"exact fixture value"),bytes:19};
+        let i=Intent{version:VERSION,selector:Selector::Storage{schema:1,key:"bounded".into(),action:StorageAction::Write{value:value.clone()}}};
+        let call=HostCall::bind(&other,HostApproval::Fixture(approved(&other,&t,&i)),&t,&i).unwrap();
+        assert_eq!(*other.host_budget.lock().unwrap(),HostCallBudget{calls:1,reserved_bytes:value.bytes});
+        drop(call);
+        assert_eq!(*other.host_budget.lock().unwrap(),HostCallBudget{calls:1,reserved_bytes:value.bytes});
+    }
+
+    #[test]
+    fn typed_host_concurrent_calls_share_only_their_own_operation_budget(){
+        let r=ExecutableRegistry::new();let s=install(&r,1);let ctx=context(1);
+        let first=operation(&r,&s,&ctx);let second=operation(&r,&s,&ctx);let t=target(&ctx);
+        let i=Intent{version:VERSION,selector:Selector::Diff{selection:Uuid::new_v4()}};
+        let mut requests=Vec::new();
+        for (op,count) in [(&first,3usize),(&second,2usize)]{
+            for _ in 0..count{requests.push((op,approved(op,&t,&i)));}
+        }
+        let barrier=std::sync::Barrier::new(requests.len());
+        let results=std::thread::scope(|scope|{
+            let mut jobs=Vec::new();
+            for (op,a) in requests{
+                let barrier=&barrier;let target=&t;let intent=&i;
+                jobs.push(scope.spawn(move||{
+                    barrier.wait();
+                    (op.key,HostCall::bind(op,HostApproval::Fixture(a),target,intent).is_ok())
+                }));
+            }
+            jobs.into_iter().map(|job|job.join().unwrap()).collect::<Vec<_>>()
+        });
+        assert_eq!(results.iter().filter(|(key,ok)|*key==first.key&&*ok).count(),2);
+        assert_eq!(results.iter().filter(|(key,ok)|*key==first.key&&!*ok).count(),1);
+        assert_eq!(results.iter().filter(|(key,ok)|*key==second.key&&*ok).count(),2);
+        assert_eq!(*first.host_budget.lock().unwrap(),HostCallBudget{calls:2,reserved_bytes:MAX_TYPED_HOST_BYTES});
+        assert_eq!(*second.host_budget.lock().unwrap(),HostCallBudget{calls:2,reserved_bytes:MAX_TYPED_HOST_BYTES});
+    }
+
+    #[test]
+    fn typed_host_budget_arithmetic_overflow_and_failed_reserve_are_atomic(){
+        let mut budget=HostCallBudget{calls:u32::MAX,reserved_bytes:0};
+        let initial=budget;assert!(budget.reserve(0).is_err());assert_eq!(budget,initial);
+        let mut budget=HostCallBudget{calls:0,reserved_bytes:u32::MAX};
+        let initial=budget;assert!(budget.reserve(1).is_err());assert_eq!(budget,initial);
+        let mut budget=HostCallBudget::default();
+        assert!(budget.reserve(MAX_TYPED_HOST_CALL_BYTES+1).is_err());
+        assert_eq!(budget,HostCallBudget::default());
+        assert!(budget.reserve(MAX_TYPED_HOST_CALL_BYTES).is_ok());
+        assert!(budget.reserve(MAX_TYPED_HOST_CALL_BYTES).is_ok());
+        let initial=budget;
+        assert!(budget.reserve(1).is_err());assert_eq!(budget,initial);
+        assert!(budget.reserve(0).is_ok());
     }
 }

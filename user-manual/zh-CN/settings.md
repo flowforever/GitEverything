@@ -92,6 +92,8 @@ CLI 未登录会影响对应远端操作，但 GitEverything 正式版检查更�
 
 ## 扩展平台预览
 
+扩展开发者请查看[扩展开发者指南](extension-development.md)。该页说明集成 Preview 源码及明确不可用的 Runtime/Harness 边界，不表示正式版已支持。
+
 独立重构 Preview 的 **Settings → Extensions → 宿主管理的 Harness 集成**
 展示固定的 OpenCode 和 Pi Agent 就绪状态。Pi Agent 显示 **Pi Agent 激活暂不可用**，
 尚无可执行入口或默认 Harness 设置操作。**打开 AI 设置** 仍是现有 OpenCode

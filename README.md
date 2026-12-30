@@ -10,6 +10,7 @@ activity from Codex and Claude Code.
 [Download the latest release](https://github.com/flowforever/GitEverything/releases/latest)
 · [English user manual](https://flowforever.github.io/GitEverything/en/)
 · [简体中文用户手册](https://flowforever.github.io/GitEverything/)
+· [Extension development (Preview source)](docs/extension-development.md)
 
 ## What you can do
 

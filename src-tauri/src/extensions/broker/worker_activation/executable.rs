@@ -15,6 +15,24 @@ pub(in crate::extensions::broker) mod enrollment;
 
 const MAX_INSTALLED:usize=32;
 const MAX_ACTIVE:usize=64;
+// Per-operation ceiling for future independently authorized typed Host calls.
+// Reserve the worst-case data exposure before binding a one-use approval;
+// never refund a reservation on a later failure, cancellation, or short result.
+// This is a bounded native counter, not permission or production authority.
+const MAX_TYPED_HOST_CALLS:u32=16;
+const MAX_TYPED_HOST_BYTES:u32=256*1024;
+const MAX_TYPED_HOST_CALL_BYTES:u32=128*1024;
+#[derive(Debug,Default,Clone,Copy,PartialEq,Eq)]
+struct HostCallBudget{calls:u32,reserved_bytes:u32}
+impl HostCallBudget{
+    fn reserve(&mut self,bytes:u32)->Result<()>{
+        if bytes>MAX_TYPED_HOST_CALL_BYTES{return Err(Error::Denied);}
+        let calls=self.calls.checked_add(1).ok_or(Error::Denied)?;
+        let reserved_bytes=self.reserved_bytes.checked_add(bytes).ok_or(Error::Denied)?;
+        if calls>MAX_TYPED_HOST_CALLS||reserved_bytes>MAX_TYPED_HOST_BYTES{return Err(Error::Denied);}
+        *self=Self{calls,reserved_bytes};Ok(())
+    }
+}
 #[derive(Debug,Clone,PartialEq,Eq)]
 struct Stamp{registry:Uuid,epoch:Uuid,incarnation:Uuid,identity:InstalledComponentIdentity,enrollment:Option<enrollment::EnrollmentBinding>}
 struct Installed{incarnation:Uuid,snapshot:VerifiedExecutable,enrollment:Option<enrollment::EnrollmentBinding>}
@@ -131,6 +149,9 @@ struct HostTransformResult{
 struct ExecutableOperation<'a>{
     registry:&'a ExecutableRegistry,stamp:Stamp,scope:VerifiedContext,key:SessionKey,
     pipe:Uuid,worker:WorkerPins,deadline:Instant,state:Mutex<Lifecycle>,signal:Arc<OperationSignal>,
+    // Always created with the exact operation; a new permission or result
+    // cannot reset this counter. Only the native typed Host contract may reserve.
+    host_budget:Mutex<HostCallBudget>,
 }
 impl ExecutableOperation<'_>{
     fn retire(state:&mut Lifecycle){
@@ -221,7 +242,8 @@ fn prepare<'a>(registry:&'a ExecutableRegistry,approved:ApprovedOperation,launch
         launch.pipe.is_nil()||approved.key.session.is_nil()||approved.key.run.nonce.is_nil()||approved.expires<=Instant::now()||approved.expires.saturating_duration_since(Instant::now())>MAX_LIFETIME{return Err(Error::Denied);}
     let(frame,signal)=registry.bind_operation(&approved.stamp,approved.key,&approved.input)?;
     Ok(ExecutableOperation{registry,stamp:approved.stamp,scope:approved.scope,key:approved.key,pipe:launch.pipe,
-        worker:approved.worker,deadline:approved.expires,state:Mutex::new(Lifecycle::Prepared(frame)),signal})
+        worker:approved.worker,deadline:approved.expires,state:Mutex::new(Lifecycle::Prepared(frame)),signal,
+        host_budget:Mutex::new(HostCallBudget::default())})
 }
 
 #[cfg(test)]

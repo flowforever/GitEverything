@@ -92,6 +92,8 @@ Under **Tracked repositories**, turn on **Automatically track added repositories
 
 ## Extension platform preview
 
+For extension authors, see the [Extension developer guide](extension-development.md). It describes the integrated Preview source and explicit unavailable runtime/Harness boundaries, not a stable release feature.
+
 The separate refactor Preview's **Settings → Extensions → Host-managed
 Harness integrations** lists the fixed OpenCode and Pi Agent readiness entries.
 Pi Agent shows **Pi Agent activation unavailable**; it has no executable

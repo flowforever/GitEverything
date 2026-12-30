@@ -17,6 +17,14 @@ These examples are development data, not public marketplace packages.
 
 - `markdown-stack-guide`: source-only permission-free Markdown and grouped read-only widgets in Repo, MR Review and My Work. Requires a host built with the new DSL; the delivered V5 Preview does not support these new node types.
 
+- `theme-resource`: two permission-free color resource examples, light and dark, selected explicitly in Settings → Appearance after install and enable. Only the four bounded color tokens are used; no custom CSS or code.
+
+- `harness-descriptor`: inert schema-2 metadata for an unverified example OpenCode adapter. Install for inspection only; it remains disabled/Not paired and cannot start an agent. Pi and OpenCode production adapter execution is not implemented in the current source.
+
+- `pi-harness-descriptor`: a separate inert Pi metadata example matching the offline reference version; synthetic profile digest and capabilities are illustrative, not runtime authority. Validate/inspect only; remains Not paired and unavailable.
+
+- `rust-worktree-status-reference`: standalone Rust Component/Sidecar pure-transform authoring and test reference. Not an ordinary manifest package or a supported user-installed native runtime.
+
 ## Packaging the private developer examples
 
 Run `node packages/plugin-sdk/distribution.mjs --out /absolute/new/ge-sdk-dist`
@@ -32,9 +40,10 @@ example package has only `manifest.json`, `README.md` and safe npm metadata;
   view. For the Harness descriptor, use the corresponding directory; it is
   metadata only and cannot be enabled to execute an agent.
 - **GitHub URL:** The corresponding directory URL pinned at an actual commit,
-  e.g. `https://github.com/flowforever/GitEverything/tree/<commit>/examples/plugins/structured-dashboard`,
+  e.g. `https://github.com/flowforever/GitEverything/tree/d57a7285f1432c3021add6d38d1de92c1d357bcf/examples/plugins/structured-dashboard`,
   can resolve via the existing source preview mechanism; it must contain only
-  the allowed inert files. Use a real commit SHA, not the example placeholder.
+  the allowed inert files. This exact source link does not imply a real native
+  installation receipt or support in an earlier downloaded Preview.
 - **npm:** The tarball metadata uses `@giteverything/example-structured-dashboard`
   (or `@giteverything/example-harness-descriptor`) at `1.0.0`. The npm-name
   installer resolves a registry package; **these private tarballs are not

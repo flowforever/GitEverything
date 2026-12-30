@@ -222,10 +222,12 @@ function findingKey(f: SelectedFinding): string {
 export function RepositoryView({
   detailOnly = false,
   actionsOnly = false,
+  detachedReviewDocument = false,
   titlebarHost,
 }: {
   detailOnly?: boolean;
   actionsOnly?: boolean;
+  detachedReviewDocument?: boolean;
   titlebarHost?: HTMLElement | null;
 }) {
   const t = useT();
@@ -799,6 +801,7 @@ export function RepositoryView({
       .setTitle(`${title} — ${APP_TITLE}`)
       .catch(() => undefined);
   }, [repoName, alias, headLabel, detailOnly]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the handoff depends only on a committed sidebar transition.
   useLayoutEffect(() => {
     if (refocusToggleRef.current === null) return;
     const matched = refocusToggleRef.current === sidebarCollapsed;
@@ -813,7 +816,6 @@ export function RepositoryView({
       if (sidebarCollapsed) sidebarFlyout.focusTrigger();
       else sidebarToggleRef.current?.focus();
     });
-    // biome-ignore lint/correctness/useExhaustiveDependencies: the handoff depends only on a committed sidebar transition.
   }, [sidebarCollapsed]);
 
   // Reset to the bare title only when the repo view unmounts (repo closed).
@@ -1309,6 +1311,7 @@ export function RepositoryView({
                 repoPath={repoPath}
                 number={Number(deferredPr.id)}
                 windowTitleSuffix={detailOnly ? APP_TITLE : undefined}
+                detachedReviewDocument={detailOnly && detachedReviewDocument}
                 titlebarHost={detailOnly ? titlebarHost : undefined}
               />
             ) : deferredPr?.kind === "local" ? (
