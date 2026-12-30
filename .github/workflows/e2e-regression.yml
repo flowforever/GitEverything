@@ -28,7 +28,7 @@ jobs:
           fetch-depth: 0
       - name: Exact reviewed test-only source before any native execution
         run: |
-          echo '018a0575176401b33c1610ece6a01140dce791616bf03a2de3363ec6279e24ec  scripts/e2e-native-windows-app-restart-scope.py' | sha256sum -c
+          echo '736ee3a59a82afed8b34807ceb7fea4d8d853e5e7b90d3bf7ae7dbb1eb9ad936  scripts/e2e-native-windows-app-restart-scope.py' | sha256sum -c
           python3 -B scripts/e2e-native-windows-app-restart-scope.py scope
           python3 -B scripts/e2e-native-windows-app-restart-scope.test.py
           node --test scripts/e2e-native-windows-app-restart.test.mjs
@@ -65,7 +65,7 @@ jobs:
         shell: pwsh
         run: |
           $actual=(Get-FileHash -Algorithm SHA256 -LiteralPath scripts/e2e-native-windows-app-restart-scope.py).Hash.ToLowerInvariant()
-          $expected=('018a0575176401b33c1610ece6a01140dce791616bf03a2de3363ec6279e24ec  scripts/e2e-native-windows-app-restart-scope.py').Split(' ')[0]
+          $expected=('736ee3a59a82afed8b34807ceb7fea4d8d853e5e7b90d3bf7ae7dbb1eb9ad936  scripts/e2e-native-windows-app-restart-scope.py').Split(' ')[0]
           if ($actual -cne $expected) {throw 'Wrong exact scope byte hash'}
           python -B scripts/e2e-native-windows-app-restart-scope.py scope
           if ($LASTEXITCODE -ne 0) {throw 'Exact Windows source refusal'}
@@ -79,7 +79,7 @@ jobs:
         shell: pwsh
         run: |
           & scripts/e2e-native-windows-app-restart.ps1 -PreflightOnly
-          & scripts/e2e-native-windows-app-restart-window-proof.test.ps1'
+          & scripts/e2e-native-windows-app-restart-window-proof.test.ps1
       - name: Authenticate original immutable historical Windows WebView2 artifact
         shell: pwsh
         env:
