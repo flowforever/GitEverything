@@ -1,0 +1,279 @@
+name: Integrated refactor capability native correction validation
+run-name: Exact integrated refactor capability native correction validation
+on:
+  push:
+    branches: ['test/refactor-integrated-capability-native-fix-validation-20261230']
+    paths:
+      - '.github/workflows/refactor-integrated-capability-native-fix-source-validation.yml'
+permissions:
+  contents: read
+env:
+  VITE_POSTHOG_KEY: ''
+  VITE_POSTHOG_HOST: ''
+jobs:
+  scope:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      source: ${{ steps.scope.outputs.source }}
+      tree: ${{ steps.scope.outputs.tree }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          ref: ${{ github.sha }}
+      - id: scope
+        name: Verify exact created branch, 130-path d57 source and untouched 22-workflow graph
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/refactor-capability-native-fix-scope"
+          python3 scripts/refactor-integrated-capability-native-fix-source-validation.py | tee "$RUNNER_TEMP/refactor-capability-native-fix-scope/scope.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: refactor-capability-native-fix-scope-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/refactor-capability-native-fix-scope/
+          if-no-files-found: error
+          retention-days: 14
+  native:
+    needs: scope
+    if: ${{ github.run_attempt == '1' && needs.scope.result == 'success' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            platform: linux
+          - os: macos-26-intel
+            platform: macos
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    env:
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_INCREMENTAL: '0'
+      EXPECTED_SHA: ${{ needs.scope.outputs.source }}
+      EXPECTED_TREE: ${{ needs.scope.outputs.tree }}
+      PLATFORM: ${{ matrix.platform }}
+      GITDESKTOP_REFACTOR_PREVIEW: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          ref: ${{ needs.scope.outputs.source }}
+      - name: Exact source and pinned Rust compiler
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          test "$(git rev-parse HEAD^{tree})" = "$EXPECTED_TREE"
+          test -z "$(git status --porcelain)"
+          test -z "${GE_NATIVE_HARNESS_SYNTHETIC_CHILD+x}"
+          test -z "${GE_INTERNAL_CONFINEMENT_FIXTURE_MODE+x}"
+          test -z "${GE_INTERNAL_CONFINEMENT_FIXTURE_ROOT+x}"
+          test -z "${GE_INTERNAL_CONFINEMENT_FIXTURE_ID+x}"
+          proof="$RUNNER_TEMP/refactor-capability-native-fix-native"
+          mkdir -p "$proof"
+          printf '%s\n%s\n%s\n%s\n' "$EXPECTED_SHA" "$EXPECTED_TREE" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" > "$proof/source.txt"
+          if ! rustup toolchain list | grep -Eq '^1\.98\.0(-[^ ]+)?( |$)'; then
+            rustup toolchain install 1.98.0 --profile minimal
+          fi
+          rustc +1.98.0 -vV | tee "$proof/rust-version.txt"
+          grep -Fx 'release: 1.98.0' "$proof/rust-version.txt"
+          grep -Fx 'commit-hash: 88d9e12ae178fab0fb5cc050a94da85685d449ea' "$proof/rust-version.txt"
+          case "$RUNNER_OS" in
+            Linux) expected_host=x86_64-unknown-linux-gnu ;;
+            macOS) expected_host=x86_64-apple-darwin ;;
+            Windows) expected_host=x86_64-pc-windows-msvc ;;
+            *) exit 1 ;;
+          esac
+          grep -Fx "host: $expected_host" "$proof/rust-version.txt"
+      - uses: Swatinem/rust-cache@v2
+        env:
+          RUSTUP_TOOLCHAIN: '1.98.0'
+        with:
+          workspaces: './src-tauri -> target'
+          shared-key: plugin-platform-compile-retry-native-v1
+          key: ${{ matrix.platform == 'macos' && 'macos-intel' || matrix.platform }}
+          cache-targets: true
+          cache-bin: false
+      - name: Linux native libraries only
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev build-essential libssl-dev file libgles2
+      - name: Genuine one Rust compile and exact affected native roster
+        shell: bash
+        run: |
+          set -euo pipefail
+          proof="$RUNNER_TEMP/refactor-capability-native-fix-native"
+          git show "$GITHUB_SHA:test/e2e/refactor-integrated-capability-native-fix-source-validation.json" > "$proof/manifest.json"
+          python3 -c 'import json,sys; m=json.load(open(sys.argv[1],encoding="utf8")); names=m["nativeTestsByPlatform"][sys.argv[2]]; assert len(names)==len(set(names))==m["nativeCounts"][sys.argv[2]]==19; print("\n".join(names))' "$proof/manifest.json" "$PLATFORM" > "$proof/roster.txt"
+          tests=()
+          while IFS= read -r name; do tests+=("$name"); done < "$proof/roster.txt"
+          test "${#tests[@]}" = 19
+          mkdir -p dist
+          printf '<!doctype html><title>Native refactor unit tests only</title>\n' > dist/index.html
+          cargo +1.98.0 test --locked --manifest-path src-tauri/Cargo.toml --lib --jobs 2 -- --exact --test-threads=1 "${tests[@]}" 2>&1 | tee "$proof/native-tests.log"
+          python3 -c 'import json,re,sys; m=json.load(open(sys.argv[1],encoding="utf8")); wanted=m["nativeTestsByPlatform"][sys.argv[2]]; s=open(sys.argv[3],encoding="utf8").read(); rows=re.findall(r"(?m)^test ([A-Za-z0-9_:]+) \.\.\. (ok|FAILED|ignored)$",s); assert len(rows)==len(wanted)==19 and len(set(n for n,_ in rows))==19 and set(n for n,_ in rows)==set(wanted) and all(v=="ok" for _,v in rows); assert len(re.findall(r"(?m)^test result: ok\. 19 passed; 0 failed; 0 ignored;",s))==1; print("Passed native exact named tests: 19/19")' "$proof/manifest.json" "$PLATFORM" "$proof/native-tests.log" | tee "$proof/result.txt"
+          git diff --exit-code HEAD --
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: refactor-capability-native-fix-native-${{ matrix.platform }}-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/refactor-capability-native-fix-native/
+          if-no-files-found: error
+          retention-days: 14
+  windows:
+    needs: scope
+    if: ${{ github.run_attempt == '1' && needs.scope.result == 'success' }}
+    runs-on: windows-2025
+    timeout-minutes: 60
+    env:
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_INCREMENTAL: '0'
+      EXPECTED_SHA: ${{ needs.scope.outputs.source }}
+      EXPECTED_TREE: ${{ needs.scope.outputs.tree }}
+      GITDESKTOP_REFACTOR_PREVIEW: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        env:
+          GIT_CONFIG_COUNT: '1'
+          GIT_CONFIG_KEY_0: core.autocrlf
+          GIT_CONFIG_VALUE_0: 'false'
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          ref: ${{ needs.scope.outputs.source }}
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Pin exact source and prior-review-derived runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          test "$(git rev-parse HEAD^{tree})" = "$EXPECTED_TREE"
+          test -z "$(git status --porcelain)"
+          proof="$RUNNER_TEMP/refactor-capability-native-fix-windows"
+          mkdir -p "$proof"
+          git show "$GITHUB_SHA:scripts/refactor-integrated-capability-native-fix-windows-libtest-seal-run.py" > "$proof/runner.py"
+          git show "$GITHUB_SHA:test/e2e/refactor-integrated-capability-native-fix-source-validation.json" > "$proof/manifest.json"
+          python -c 'import hashlib,pathlib,sys; p=pathlib.Path(sys.argv[1]); assert hashlib.sha256(p.read_bytes()).hexdigest()=="c03a1171b101ec39a7c47c9e73c96b4aba5779a0d56af6dbd28bf0f23dab672f"' "$proof/runner.py"
+          printf '%s\n%s\n%s\n%s\n' "$EXPECTED_SHA" "$EXPECTED_TREE" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" > "$proof/source.txt"
+          if ! rustup toolchain list | grep -Eq '^1\.98\.0(-[^ ]+)?( |$)'; then
+            rustup toolchain install 1.98.0 --profile minimal
+          fi
+          rustc +1.98.0 -vV | tee "$proof/rust-version.txt"
+          grep -Fx 'release: 1.98.0' "$proof/rust-version.txt"
+          grep -Fx 'commit-hash: 88d9e12ae178fab0fb5cc050a94da85685d449ea' "$proof/rust-version.txt"
+          case "$RUNNER_OS" in
+            Linux) expected_host=x86_64-unknown-linux-gnu ;;
+            macOS) expected_host=x86_64-apple-darwin ;;
+            Windows) expected_host=x86_64-pc-windows-msvc ;;
+            *) exit 1 ;;
+          esac
+          grep -Fx "host: $expected_host" "$proof/rust-version.txt"
+      - uses: Swatinem/rust-cache@v2
+        env:
+          RUSTUP_TOOLCHAIN: '1.98.0'
+        with:
+          workspaces: './src-tauri -> target'
+          shared-key: plugin-platform-compile-retry-native-v1
+          key: windows
+          cache-targets: true
+          cache-bin: false
+      - name: Compile exact Rust unit executable once; do not launch
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -z "${GE_NATIVE_HARNESS_SYNTHETIC_CHILD+x}"
+          test -z "${GE_INTERNAL_CONFINEMENT_FIXTURE_MODE+x}"
+          test -z "${GE_INTERNAL_CONFINEMENT_FIXTURE_ROOT+x}"
+          test -z "${GE_INTERNAL_CONFINEMENT_FIXTURE_ID+x}"
+          proof="$RUNNER_TEMP/refactor-capability-native-fix-windows"
+          mkdir -p dist
+          printf '<!doctype html><title>Native refactor unit tests only</title>\n' > dist/index.html
+          cargo +1.98.0 test --locked --manifest-path src-tauri/Cargo.toml --lib --no-run --jobs 2 --message-format=json > "$proof/cargo.json" 2> "$proof/cargo.stderr"
+          git diff --exit-code HEAD --
+      - name: Seal actual compiler-produced EXE and inspect all PE imports; no launch
+        shell: bash
+        run: |
+          set -euo pipefail
+          proof="$RUNNER_TEMP/refactor-capability-native-fix-windows"
+          python -B "$proof/runner.py" seal "$proof/cargo.json" "$proof/sealed-image" "$proof/seal-proof"
+      - name: Retain sealed libtest before any unit execution
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: refactor-capability-native-fix-windows-libtest-sealed-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/refactor-capability-native-fix-windows/sealed-image/
+            ${{ runner.temp }}/refactor-capability-native-fix-windows/seal-proof/
+            ${{ runner.temp }}/refactor-capability-native-fix-windows/cargo.json
+            ${{ runner.temp }}/refactor-capability-native-fix-windows/cargo.stderr
+            ${{ runner.temp }}/refactor-capability-native-fix-windows/source.txt
+            ${{ runner.temp }}/refactor-capability-native-fix-windows/rust-version.txt
+            ${{ runner.temp }}/refactor-capability-native-fix-windows/manifest.json
+          if-no-files-found: error
+          retention-days: 14
+      - name: Exact sealed-image Windows libtest; qualified Common Controls and private runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+          proof="$RUNNER_TEMP/refactor-capability-native-fix-windows"
+          python -B "$proof/runner.py" run "$proof/sealed-image" "$proof/actual-run" "$proof/seal-proof" "$proof/manifest.json"
+          git diff --exit-code HEAD --
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: refactor-capability-native-fix-windows-tests-raw-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/refactor-capability-native-fix-windows/actual-run/
+            ${{ runner.temp }}/refactor-capability-native-fix-windows/source.txt
+          if-no-files-found: error
+          retention-days: 14
+  source:
+    needs: scope
+    if: ${{ github.run_attempt == '1' && needs.scope.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      EXPECTED_SHA: ${{ needs.scope.outputs.source }}
+      EXPECTED_TREE: ${{ needs.scope.outputs.tree }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          ref: ${{ needs.scope.outputs.source }}
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version-file: .node-version
+      - name: Exact source and affected Rust static invariants only
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          test "$(git rev-parse HEAD^{tree})" = "$EXPECTED_TREE"
+          test -z "$(git status --porcelain)"
+          proof="$RUNNER_TEMP/refactor-capability-native-fix-source"
+          mkdir -p "$proof"
+          printf '%s\n%s\n%s\n%s\n' "$EXPECTED_SHA" "$EXPECTED_TREE" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" > "$proof/source.txt"
+          git show "$GITHUB_SHA:test/e2e/refactor-integrated-capability-native-fix-source-validation.json" > "$proof/manifest.json"
+          node scripts/check-rust-invariants.mjs 2>&1 | tee "$proof/rust-static.log"
+          git diff --exit-code HEAD --
+          printf 'Affected Rust static check complete; prior exact SDK/source proof retained.\n' > "$proof/result.txt"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: refactor-capability-native-fix-source-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/refactor-capability-native-fix-source/
+          if-no-files-found: error
+          retention-days: 14
