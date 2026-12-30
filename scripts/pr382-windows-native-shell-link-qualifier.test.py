@@ -72,4 +72,16 @@ class Tests(unittest.TestCase):
         with patch.object(P,"iterdir",return_value=iter(())),patch.object(P,"mkdir") as mkdir:
             with self.assertRaisesRegex(ValueError,"unattributed Cargo hardlink"):m.stage_generated(loader,src,self.target,P("probe"),{},api)
             mkdir.assert_not_called()
+    def test_native_only_environment_no_powershell(self):
+        loader=Mock();root=P("root");ws=P("workspace");system=P("System32");git=P("Git/git.exe");tools={"rustc":"fixed-rustc","rustcSha":"digest","programFiles":"program-files","programFilesX86":"program-files-x86"}
+        import os
+        loader.child_env.return_value={"PATH":os.pathsep.join([str(system),str(git.parent)]),"HOME":"private"}
+        loader.check_fixture_tool.return_value=P("fixed-rustc")
+        result=m.private_native_env(loader,root,ws,system,git,tools)
+        self.assertEqual(result["RUSTC"],str(P("fixed-rustc")));self.assertEqual(result["HOME"],"private")
+        self.assertEqual(result["PATH"],os.pathsep.join([str(system),str(git.parent)]))
+        loader.check_fixture_tool.assert_called_once_with(tools,"rustc")
+        self.assertEqual(loader.child_env.call_args.kwargs,{"probe_only":True})
+        loader.child_env.return_value={"PATH":"unexpected"}
+        with self.assertRaisesRegex(ValueError,"unexpected native qualifier PATH"):m.private_native_env(loader,root,ws,system,git,tools)
 if __name__=="__main__":unittest.main()

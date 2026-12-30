@@ -1,9 +1,8 @@
 # Standalone native Shell Link qualifier only, no product/ordinary Rust build.
 import contextlib, ctypes, hashlib, importlib.util, json, os, pathlib, re, subprocess
 P=pathlib.Path
-BASE="fdf3eeada72c85e35c14f7cc1a05c3f53327af24"
+BASE="b52bf625453c76d70e721779f7fbedb0c82657d9"
 BRANCH="refs/heads/test/pr382-windows-native-shell-link-qualifier-v1"
-PS_SHA="c604343dbc68f6c3816cb9595ef86cb39fdfbf5ee60342ca5349c9324767497e"
 def need(ok,msg):
     if not ok:raise ValueError(msg)
 def scope():
@@ -133,20 +132,43 @@ def stage_generated(m, src, target, probe, record, api=None):
             m.pe_header_imports(dst)
             compare_named(m,api,held,src,target,initial,links)
             return dst,expected,staged_id
+def fixed_native_tools(m,system):
+    # Actual canonical GitHub-hosted 2025 Rust installation used by the
+    # existing stable rust-toolchain setup; no rustup proxy in child PATH.
+    host_profile=m.checked_path(system.parent.parent/"Users/runneradmin",directory=True)
+    need(m.checked_path(os.environ["CARGO_HOME"],directory=True)==host_profile/".cargo","wrong hosted Cargo tool root")
+    rustup=m.checked_path(host_profile/".cargo/bin/rustup.exe",host_profile)
+    need(rustup.is_file(),"missing fixed Rustup executable")
+    rustup_home=m.checked_path(host_profile/".rustup",host_profile,directory=True)
+    rustc=m.checked_path(rustup_home/"toolchains/stable-x86_64-pc-windows-msvc/bin/rustc.exe",rustup_home)
+    need(rustc.is_file(),"missing fixed Rust compiler")
+    version_env={"SYSTEMROOT":str(system.parent),"WINDIR":str(system.parent),"PATH":str(system),"RUSTUP_HOME":str(rustup_home)}
+    selected=subprocess.check_output([str(rustup),"which","--toolchain","stable","rustc"],env=version_env,text=True,timeout=30).strip()
+    need(m.checked_path(selected,rustup_home)==rustc,"actual stable compiler selection differs")
+    version=subprocess.check_output([str(rustc),"--version","--verbose"],env=version_env,text=True,timeout=30)
+    need(re.search(r"(?m)^host: x86_64-pc-windows-msvc$",version) is not None and re.search(r"(?m)^commit-hash: [0-9a-f]{40}$",version) is not None,"wrong exact hosted compiler")
+    program_files=m.checked_path(system.parent.parent/"Program Files",directory=True)
+    program_files_x86=m.checked_path(system.parent.parent/"Program Files (x86)",directory=True)
+    return {"rustc":str(rustc),"rustcSha":m.file_sha(rustc),"rustcVersion":version,"programFiles":str(program_files),"programFilesX86":str(program_files_x86)}
+def private_native_env(m,probe,workspace,system,git,tools):
+    # No ordinary test-name authority or PowerShell executable/PATH in this
+    # standalone qualifier. The same private profile plus explicitly pinned
+    # compiler and fixed MSVC roots are sufficient for its tiny Cargo crate.
+    env=m.child_env(probe,workspace,workspace/"src-tauri/target",system,git,workspace/"src-tauri",{"outDir":None,"nonTest":{}},probe_only=True)
+    need(env["PATH"]==os.pathsep.join([str(system),str(git.parent)]),"unexpected native qualifier PATH")
+    env.update({"RUSTC":str(m.check_fixture_tool(tools,"rustc")),"ProgramFiles":tools["programFiles"],"ProgramFiles(x86)":tools["programFilesX86"]})
+    return env
 def main():
     scope();m=load_loader();workspace,source=m.source_host()
     root=m.checked_path(os.environ["RUNNER_TEMP"],directory=True)/("ge-ordinary-nextest-"+os.environ["GITHUB_RUN_ID"]+"-"+os.environ["GITHUB_RUN_ATTEMPT"])
     root.mkdir(exist_ok=False);probe=root/"fixture-env-probe";probe.mkdir(exist_ok=False)
     record={"source":source,"actualNativeShellLink":False,"applicationPackage":False,"ordinaryRustCompiled":False,"qualifierOnly":True}
     try:
-        record["stage"]="private OS profile and toolchain";system,git=m.system_paths();tools=m.fixed_fixture_tools(system)
-        need(tools["powershellSha"]==PS_SHA,"previous fixed PowerShell bytes changed")
-        env=m.child_env(probe,workspace,workspace/"src-tauri/target",system,git,workspace/"src-tauri",{"outDir":None,"nonTest":{}},tools,m.WINDOWS_COMPILER_TEST,probe_only=True)
+        record["stage"]="native-only private OS profile and toolchain";system,git=m.system_paths();tools=fixed_native_tools(m,system)
+        env=private_native_env(m,probe,workspace,system,git,tools)
         record["privateKnownFoldersExact"]=bool(m.verify_private_known_folders(env,probe,system))
-        powershell=m.check_fixture_tool(tools,"powershell")
-        record["stage"]="basic fixed PowerShell only"
-        need(subprocess.check_output([str(powershell),"-NoLogo","-NoProfile","-NonInteractive","-Command","$ErrorActionPreference='Stop'; Write-Output 'ge-private-fixture'"],env=env,cwd=probe,text=True,timeout=30).strip()=="ge-private-fixture","fixed PowerShell failed")
-        m.check_fixture_tool(tools,"powershell");record["basicPowerShell"]=True
+        need(record["privateKnownFoldersExact"] is True,"missing exact private known folders")
+        record["powerShellExecuted"]=False;record["ordinaryPowerShellTestsQualified"]=False
         rustc=m.check_fixture_tool(tools,"rustc");cargo=m.checked_path(rustc.parent/"cargo.exe",rustc.parent)
         need(cargo.is_file(),"fixed toolchain Cargo missing");cargo_sha=m.file_sha(cargo)
         record["cargoSha256"]=cargo_sha
@@ -190,11 +212,11 @@ def main():
         record["actualNativeShellLink"]=True
     except Exception as error:
         record["failureType"]=type(error).__name__
-        reasons={"Cargo image changed","fixture source or lock changed","wrong Cargo executable roster","foreign Cargo executable target","foreign Cargo executable path","invalid Cargo JSON","wrong generated fixture file identity","generated fixture path changed","unattributed Cargo hardlink","generated fixture changed during copy","generated held image changed","private staged image differs","unexpected stage member","foreign lexical path","unsafe lexical local path","local drive path only","fixed local volume required","foreign ancestor/reparse","foreign leaf/reparse","regular singly-linked file","directory required","aliased canonical path","fixture binary changed","native fixture failed","native no-write/no-delete open","native disk file type","native file metadata","native stable non-reparse identity","native canonical local DOS path","native canonical path identity","native file read","native held rewind","close native held file","native volume/file ID","held native metadata changed","native held read overflow","native held read length"}
+        reasons={"Cargo image changed","fixture source or lock changed","wrong Cargo executable roster","foreign Cargo executable target","foreign Cargo executable path","invalid Cargo JSON","wrong generated fixture file identity","generated fixture path changed","unattributed Cargo hardlink","generated fixture changed during copy","generated held image changed","private staged image differs","unexpected stage member","foreign lexical path","unsafe lexical local path","local drive path only","fixed local volume required","foreign ancestor/reparse","foreign leaf/reparse","regular singly-linked file","directory required","aliased canonical path","fixture binary changed","native fixture failed","native no-write/no-delete open","native disk file type","native file metadata","native stable non-reparse identity","native canonical local DOS path","native canonical path identity","native file read","native held rewind","close native held file","native volume/file ID","held native metadata changed","native held read overflow","native held read length","unexpected native qualifier PATH","missing exact private known folders"}
         record["failureReason"]=str(error) if str(error) in reasons else "unclassified"
     finally:
         record["cleanup"]=m.cleanup_ordinary_profile(probe)
     need(m.source_host()[1]==source,"source changed")
     m.write(root/"native-shell-link-qualifier-result.json",record)
-    need(record.get("actualNativeShellLink") is True and record.get("basicPowerShell") is True and m.ordinary_cleanup_passed(record["cleanup"]),"qualification incomplete")
+    need(record.get("actualNativeShellLink") is True and record.get("privateKnownFoldersExact") is True and record.get("powerShellExecuted") is False and record.get("ordinaryPowerShellTestsQualified") is False and m.ordinary_cleanup_passed(record["cleanup"]),"qualification incomplete")
 if __name__=="__main__":main()
