@@ -4,30 +4,32 @@ No product/current-branch equivalence, App build, package, provider or admission
 import hashlib,json,os,pathlib,subprocess,sys,urllib.error,urllib.parse,urllib.request
 ROOT=pathlib.Path(__file__).resolve().parent.parent
 REPO="flowforever/GitEverything"
-PARENT="e8bbc5c983421d96f52da8076fc903ea77e4402c"
-PARENT_TREE="d1a80624dd5c4a49caa88575d9b6ad9935122921"
+PARENT="e505943ebc2ccdc30e640a51a8194730353bbac3"
+PARENT_TREE="1bedf57cf03e851deb36c5cae8e877a5e7091d70"
+SEED="e8bbc5c983421d96f52da8076fc903ea77e4402c"
+SEED_TREE="d1a80624dd5c4a49caa88575d9b6ad9935122921"
 REF="refs/heads/test/e2e-windows-webview2-fixed-runtime-acquisition-dispatch-20261230"
 TARGET="test/e2e-windows-webview2-fixed-runtime-acquisition"
-TARGET_SHA="993793428bf4eb42db9dbfd46f4ecba07d24214d"
-TARGET_TREE="ea6ba77042c0134525bd9f7bfb4fd294f9dbc41f"
-OLD_SHA=PARENT
-OLD_TREE=PARENT_TREE
+TARGET_SHA="a5ce2f2cea15c5a226a521af4bb84ba394fd126f"
+TARGET_TREE="8a6d8c79b9299a291bc0fa2c036e505be4dd0aea"
+OLD_SHA="993793428bf4eb42db9dbfd46f4ecba07d24214d"
+OLD_TREE="ea6ba77042c0134525bd9f7bfb4fd294f9dbc41f"
 # Acquisition-only, exact official source; no prior App or runtime result is reused.
 CAB_VERSION="159.0.4402.78"
 REPO_ID=1460836179;OWNER_ID=1191872
 WORKFLOW=".github/workflows/e2e-one-pass-dispatch.yml"
 SELF="scripts/e2e-one-pass-dispatch.py";TEST="scripts/e2e-one-pass-dispatch.test.py"
 FILES={WORKFLOW,SELF,TEST}
-TEST_SHA="a5095a8cddb7a6f57c416e94a09ab5c8a9553b71e7437c6b8aa7f20a24dc4613"
+TEST_SHA="38d0c0a7bfbd153d6aa1e08baf7c57de68e9ba6b5dcdd073707591df97dd97c6"
 WORKFLOW_NORMALIZED_SHA="d020f48eb16ca0f1f8f0993606e0316472daabad4e43f1b2b10856a3fa1efdaa"
-TARGET_PINS=json.loads(r'''{"scripts/e2e-windows-webview2-fixed-acquisition.py":["100644","b5c25be76743ce6cfd947bd3e4fde7f4d43a5bad"],"scripts/e2e-windows-webview2-fixed-acquisition.test.py":["100644","56df0e14e956e14b21b34d0ffff5bf8ee6749412"],"scripts/e2e-windows-webview2-fixed-acquisition-scope.py":["100644","948f13b03047e94475b78197d9db65416dacfd1b"],"scripts/e2e-windows-webview2-fixed-acquisition-scope.test.py":["100644","0c8ed702564792255256ed145f71c98e51a53f42"],".github/workflows/e2e-regression.yml":["100644","25443cef6ef98b58fab90635fc911dae759c8d4d"]}''')
-TARGET_DELTA=json.loads(r'''{"scripts/e2e-windows-webview2-fixed-acquisition.py":[null,["100644","b5c25be76743ce6cfd947bd3e4fde7f4d43a5bad"]],"scripts/e2e-windows-webview2-fixed-acquisition.test.py":[null,["100644","56df0e14e956e14b21b34d0ffff5bf8ee6749412"]],"scripts/e2e-windows-webview2-fixed-acquisition-scope.py":[null,["100644","948f13b03047e94475b78197d9db65416dacfd1b"]],"scripts/e2e-windows-webview2-fixed-acquisition-scope.test.py":[null,["100644","0c8ed702564792255256ed145f71c98e51a53f42"]],".github/workflows/e2e-regression.yml":[["100644","0af78f7753533a4de8b0e94d930b5b9c49194ef3"],["100644","25443cef6ef98b58fab90635fc911dae759c8d4d"]]}''')
+TARGET_PINS=json.loads(r'''{"scripts/e2e-windows-webview2-fixed-acquisition.py":["100644","6efe49f303188993f662096953d380f054989c76"],"scripts/e2e-windows-webview2-fixed-acquisition.test.py":["100644","ab7c3e62b1ff675d3d4ff2ece54628d9b575d836"],"scripts/e2e-windows-webview2-fixed-acquisition-scope.py":["100644","ce04bf8b369d6238ee6fa4119ead22e59b84dfbd"],"scripts/e2e-windows-webview2-fixed-acquisition-scope.test.py":["100644","ce43447e53f3fcb27725d4e6d8d297b0e8cfbb0c"],".github/workflows/e2e-regression.yml":["100644","dbd56fc9bb6fb0e2c09d516d4f0f9c75af72462b"]}''')
+TARGET_DELTA=json.loads(r'''{"scripts/e2e-windows-webview2-fixed-acquisition.py":[["100644","b5c25be76743ce6cfd947bd3e4fde7f4d43a5bad"],["100644","6efe49f303188993f662096953d380f054989c76"]],"scripts/e2e-windows-webview2-fixed-acquisition.test.py":[["100644","56df0e14e956e14b21b34d0ffff5bf8ee6749412"],["100644","ab7c3e62b1ff675d3d4ff2ece54628d9b575d836"]],"scripts/e2e-windows-webview2-fixed-acquisition-scope.py":[["100644","948f13b03047e94475b78197d9db65416dacfd1b"],["100644","ce04bf8b369d6238ee6fa4119ead22e59b84dfbd"]],"scripts/e2e-windows-webview2-fixed-acquisition-scope.test.py":[["100644","0c8ed702564792255256ed145f71c98e51a53f42"],["100644","ce43447e53f3fcb27725d4e6d8d297b0e8cfbb0c"]],".github/workflows/e2e-regression.yml":[["100644","25443cef6ef98b58fab90635fc911dae759c8d4d"],["100644","dbd56fc9bb6fb0e2c09d516d4f0f9c75af72462b"]]}''')
 API="https://api.github.com/repos/"+REPO
 DISPATCH="/actions/workflows/e2e-regression.yml/dispatches"
 ALL_ZERO="/actions/runs?"+urllib.parse.urlencode({"head_sha":TARGET_SHA,"per_page":2})
 MANUAL_ZERO="/actions/workflows/e2e-regression.yml/runs?"+urllib.parse.urlencode({"event":"workflow_dispatch","head_sha":TARGET_SHA,"per_page":2})
 TARGET_REF="/git/ref/heads/"+TARGET
-COMMITS={PARENT:(PARENT_TREE,["c93e12e7f69605f8c0b6f54a551969469971a1ce"]),TARGET_SHA:(TARGET_TREE,[PARENT])}
+COMMITS={SEED:(SEED_TREE,["c93e12e7f69605f8c0b6f54a551969469971a1ce"]),PARENT:(PARENT_TREE,[SEED]),OLD_SHA:(OLD_TREE,[SEED]),TARGET_SHA:(TARGET_TREE,[OLD_SHA])}
 TREES=(OLD_TREE,TARGET_TREE)
 GETS={"",TARGET_REF,ALL_ZERO,MANUAL_ZERO}|{"/git/commits/"+k for k in COMMITS}|{"/git/trees/"+k+"?recursive=1" for k in TREES}
 BODY={"ref":TARGET,"inputs":{"profile":"daily"}}
@@ -99,7 +101,7 @@ def delta(a,b):return {k:[a.get(k),b.get(k)] for k in a.keys()|b.keys() if a.get
 def verify_trees(request):
     for ref in COMMITS:raw_commit(request,ref)
     a,t=(full_tree(request,k) for k in TREES)
-    need(len(t)==len(a)+4 and delta(a,t)==TARGET_DELTA and len(TARGET_DELTA)==5 and len(TARGET_PINS)==5 and all(t.get(k)==v for k,v in TARGET_PINS.items()),"wrong exact target fixture/control scope")
+    need(len(t)==len(a) and delta(a,t)==TARGET_DELTA and len(TARGET_DELTA)==5 and len(TARGET_PINS)==5 and all(t.get(k)==v for k,v in TARGET_PINS.items()),"wrong exact target fixture/control scope")
 def zero(request):
     for path in (ALL_ZERO,MANUAL_ZERO):
         r=get(request,path);need(r.get("total_count")==0 and r.get("workflow_runs")==[],"existing or unavailable target dispatch; no repeat")

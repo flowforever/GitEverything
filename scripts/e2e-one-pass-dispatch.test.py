@@ -67,8 +67,13 @@ class Checks(unittest.TestCase):
   d=metadata();d["/git/trees/"+M.OLD_TREE+"?recursive=1"]["tree"].append({"path":"src/new-product.ts","mode":"100644","sha":"0"*40,"type":"blob"});self.fail(d)
   d=metadata();d["/git/trees/"+M.TARGET_TREE+"?recursive=1"]["tree"][0]["sha"]="0"*40;self.fail(d)
  def test_actual_historical_parent_exact(self):
-  self.assertEqual(M.COMMITS[M.PARENT],(M.PARENT_TREE,["c93e12e7f69605f8c0b6f54a551969469971a1ce"]))
-  d=metadata();d["/git/commits/"+M.PARENT]["parents"]=[{"sha":"c93e12e7f69605f8c0b6f54a551969471971a1ce"}];self.fail(d)
+  self.assertEqual(M.COMMITS[M.SEED],(M.SEED_TREE,["c93e12e7f69605f8c0b6f54a551969469971a1ce"]))
+  self.assertEqual(M.COMMITS[M.PARENT],(M.PARENT_TREE,[M.SEED]))
+  self.assertEqual(M.COMMITS[M.OLD_SHA],(M.OLD_TREE,[M.SEED]))
+  self.assertEqual(M.COMMITS[M.TARGET_SHA],(M.TARGET_TREE,[M.OLD_SHA]))
+  d=metadata();d["/git/commits/"+M.SEED]["parents"]=[{"sha":"c93e12e7f69605f8c0b6f54a551969471971a1ce"}];self.fail(d)
+  for ref in (M.PARENT,M.OLD_SHA):
+   d=metadata();d["/git/commits/"+ref]["parents"]=[{"sha":"e"*40}];self.fail(d)
  def test_raw_target_pins_and_complete_tree(self):
   d=metadata();d["/git/trees/"+M.TARGET_TREE+"?recursive=1"]["truncated"]=True;self.fail(d)
   d=metadata();d["/git/commits/"+M.TARGET_SHA]["parents"].append({"sha":"a"*40});self.fail(d)

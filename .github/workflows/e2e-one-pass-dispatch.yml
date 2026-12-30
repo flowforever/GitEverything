@@ -23,7 +23,7 @@ jobs:
           ref: ${{ github.sha }}
       - name: Verify exact one-time scope and mocks
         run: |
-          echo "4818576ac5a95eb27ae8541a75bbec036f6170250851e4b95e39c677bb27d460  scripts/e2e-one-pass-dispatch.py" | sha256sum -c
+          echo "d9eff57ce165e97542aef7cdc8c65c99fa704430636ea9e5856d0f8adb1077d5  scripts/e2e-one-pass-dispatch.py" | sha256sum -c
           python3 -B scripts/e2e-one-pass-dispatch.test.py
           python3 -B scripts/e2e-one-pass-dispatch.py scope
   dispatch:
@@ -44,5 +44,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          echo "4818576ac5a95eb27ae8541a75bbec036f6170250851e4b95e39c677bb27d460  scripts/e2e-one-pass-dispatch.py" | sha256sum -c
+          echo "d9eff57ce165e97542aef7cdc8c65c99fa704430636ea9e5856d0f8adb1077d5  scripts/e2e-one-pass-dispatch.py" | sha256sum -c
           python3 -B scripts/e2e-one-pass-dispatch.py dispatch
