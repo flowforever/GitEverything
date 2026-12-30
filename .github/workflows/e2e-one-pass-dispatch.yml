@@ -1,0 +1,48 @@
+# One-time immutable installed CLT fixture-only dispatch. Never merge or run from master.
+name: Exact historical Mac Agent installed CLT fixture qualification
+"on":
+  push:
+    branches: [test/e2e-macos-agent-clt-fixture-qualification-dispatch-20261230]
+    paths: ['.github/workflows/e2e-one-pass-dispatch.yml']
+permissions: {}
+concurrency:
+  group: exact-macos-agent-clt-fixture-qualification-20261230
+  cancel-in-progress: false
+jobs:
+  scope:
+    if: ${{ github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything' && github.ref == 'refs/heads/test/e2e-macos-agent-clt-fixture-qualification-dispatch-20261230' && github.run_attempt == 1 }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+          ref: ${{ github.sha }}
+      - name: Verify exact one-time scope and mocks
+        run: |
+          echo "85efa3aac9a968425c9495cd7cd1ccb07c337f47d47349a1fdebd3f763c90a87  scripts/e2e-one-pass-dispatch.py" | sha256sum -c
+          python3 -B scripts/e2e-one-pass-dispatch.test.py
+          python3 -B scripts/e2e-one-pass-dispatch.py scope
+  dispatch:
+    needs: scope
+    if: ${{ needs.scope.result == 'success' && github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything' && github.ref == 'refs/heads/test/e2e-macos-agent-clt-fixture-qualification-dispatch-20261230' && github.run_attempt == 1 }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+          ref: ${{ github.sha }}
+      - name: Verify exact source and dispatch only reviewed CLT fixture qualification
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "85efa3aac9a968425c9495cd7cd1ccb07c337f47d47349a1fdebd3f763c90a87  scripts/e2e-one-pass-dispatch.py" | sha256sum -c
+          python3 -B scripts/e2e-one-pass-dispatch.py dispatch
