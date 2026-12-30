@@ -25311,13 +25311,41 @@ detached
             std::fs::write(folder.join("f"), b"inside").unwrap();
             std::fs::write(outside.path().join("f"), b"outside").unwrap();
             if variant != "bare" {
-                let output = std::process::Command::new("powershell.exe")
-                    .args(["-NoProfile", "-NonInteractive", "-Command", "$ErrorActionPreference = 'Stop'; $shell = New-Object -ComObject WScript.Shell; $shortcut = $shell.CreateShortcut($env:LNK_PATH); $shortcut.TargetPath = $env:LNK_TARGET; $shortcut.Save()"])
-                    .env("LNK_PATH", folder.join("target.lnk"))
-                    .env("LNK_TARGET", outside.path())
+                let fixture = std::path::PathBuf::from(
+                    std::env::var_os("GE_TEST_NATIVE_SHELL_LINK_EXE")
+                        .expect("ordinary Windows native shell link fixture must be qualified"),
+                );
+                let temp = std::env::temp_dir();
+                assert!(temp.is_absolute() && fixture.is_absolute());
+                let profiles = temp.parent().unwrap().parent().unwrap();
+                assert_eq!(temp.file_name().unwrap(), "tmp");
+                assert_eq!(profiles.file_name().unwrap(), "profiles");
+                assert!(temp
+                    .parent()
+                    .unwrap()
+                    .file_name()
+                    .unwrap()
+                    .to_str()
+                    .unwrap()
+                    .starts_with("profile-"));
+                assert_eq!(
+                    fixture,
+                    profiles
+                        .parent()
+                        .unwrap()
+                        .join("shell-link-fixture")
+                        .join("launch")
+                        .join("fixture.exe")
+                );
+                let output = std::process::Command::new(fixture)
+                    .args([folder.join("target.lnk").as_path(), outside.path()])
                     .output()
                     .unwrap();
                 assert!(output.status.success(), "{output:?}");
+                assert_eq!(
+                    String::from_utf8(output.stdout).unwrap().trim(),
+                    "ge-native-shell-link-fixture-verified"
+                );
             }
             if variant == "full" {
                 std::fs::write(

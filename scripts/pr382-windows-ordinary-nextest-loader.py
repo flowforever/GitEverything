@@ -1,7 +1,12 @@
 # CI-only ordinary Windows nextest adapter; no product binary mutation.
-import ctypes,hashlib,json,os,pathlib,platform as host_platform,re,shutil,struct,subprocess,sys,tempfile,uuid,collections
+import importlib.util,ctypes,hashlib,json,os,pathlib,platform as host_platform,re,shutil,struct,subprocess,sys,tempfile,uuid,collections
 P=pathlib.Path
 MAX_LOG=120_000_000
+QUALIFIED_WINDOWS_IMAGE="20261213.394.1"
+QUALIFIED_WINDOWS_OS="win22"
+QUALIFIED_WINDOWS_BUILD=20348
+QUALIFIED_POWERSHELL_SHA="38f4384643b3fa0de714d2367b712c2e0fa1c89e2cfd131ae6b831ad962b1033"
+QUALIFIED_RUSTC_SHA="e2a1cbf58a95db9fbbcd7d5086fa993626f1abab4d882425b9a4bf023966c996"
 def need(ok,msg):
     if not ok:raise ValueError(msg)
 
@@ -253,8 +258,8 @@ def source_host():
     e=os.environ;need(e.get("GITHUB_ACTIONS")=="true" and e.get("RUNNER_ENVIRONMENT")=="github-hosted" and e.get("RUNNER_OS")=="Windows" and e.get("GITHUB_REPOSITORY_ID")=="1460836179" and e.get("GITHUB_REPOSITORY_OWNER_ID")=="1191872","wrong ordinary repository")
     workspace=checked_path(e["GITHUB_WORKSPACE"],directory=True);git=lambda *a:subprocess.check_output(["git","-C",str(workspace),*a],text=True).strip()
     need(git("rev-parse","HEAD")==e["GITHUB_SHA"] and not git("status","--porcelain","--untracked-files=no"),"wrong checkout")
-    v=sys.getwindowsversion();need((v.major,v.minor,v.build)==(10,0,26100) and bool(e.get("ImageVersion")),"wrong Windows 2025 image")
-    return workspace,{"sha":e["GITHUB_SHA"],"tree":git("rev-parse","HEAD^{tree}"),"run":e["GITHUB_RUN_ID"],"attempt":e["GITHUB_RUN_ATTEMPT"],"image":e["ImageVersion"]}
+    v=sys.getwindowsversion();need((v.major,v.minor,v.build)==(10,0,QUALIFIED_WINDOWS_BUILD) and e.get("ImageOS")==QUALIFIED_WINDOWS_OS and e.get("ImageVersion")==QUALIFIED_WINDOWS_IMAGE,"wrong qualified Windows 2022 ordinary image")
+    return workspace,{"sha":e["GITHUB_SHA"],"tree":git("rev-parse","HEAD^{tree}"),"run":e["GITHUB_RUN_ID"],"attempt":e["GITHUB_RUN_ATTEMPT"],"image":e["ImageVersion"],"imageOS":e["ImageOS"],"windowsBuild":v.build}
 def system_paths():
     buf=ctypes.create_unicode_buffer(32768);fn=ctypes.WinDLL("kernel32",use_last_error=True).GetSystemDirectoryW
     fn.argtypes=[ctypes.c_wchar_p,ctypes.c_uint];fn.restype=ctypes.c_uint
@@ -298,7 +303,6 @@ def matching_non_test_names(name,non_test,windows):
     return [(n,path) for n,path in non_test.items() if normalized(name) in (normalized(n),normalized(n.replace("-","_")))]
 # Exact existing ordinary cases which need OS facilities omitted by V5.
 WINDOWS_PS_TESTS={
- "git::ops::tests::discard_paths_refuses_windows_shell_namespace_folders",
  "git::runner::job_tests::armed_job_close_kills_the_grandchild",
  "git::runner::job_tests::disarmed_job_close_leaves_the_grandchild_running",
  "git::runner::job_tests::disarmed_job_without_release_exits_autonomously",
@@ -321,7 +325,7 @@ def fixed_fixture_tools(system):
     # Serviced OS executables may be linked to WinSxS. Keep canonical
     # non-reparse/regular-file identity, but do not deny legitimate hardlinks.
     need(powershell.is_file(),"missing fixed system PowerShell")
-    # Actual canonical GitHub-hosted 2025 Rust installation used by the
+    # Actual canonical GitHub-hosted 2022 Rust installation used by the
     # existing stable rust-toolchain setup; no rustup proxy in child PATH.
     host_profile=checked_path(system.parent.parent/"Users/runneradmin",directory=True)
     need(checked_path(os.environ["CARGO_HOME"],directory=True)==host_profile/".cargo","wrong hosted Cargo tool root")
@@ -337,7 +341,9 @@ def fixed_fixture_tools(system):
     need(re.search(r"(?m)^host: x86_64-pc-windows-msvc$",version) is not None and re.search(r"(?m)^commit-hash: [0-9a-f]{40}$",version) is not None,"wrong exact hosted compiler")
     program_files=checked_path(system.parent.parent/"Program Files",directory=True)
     program_files_x86=checked_path(system.parent.parent/"Program Files (x86)",directory=True)
-    return {"powershell":str(powershell),"powershellSha":file_sha(powershell),"rustc":str(rustc),"rustcSha":file_sha(rustc),"rustcVersion":version,"programFiles":str(program_files),"programFilesX86":str(program_files_x86)}
+    ps_sha=file_sha(powershell);rustc_sha=file_sha(rustc)
+    need(ps_sha==QUALIFIED_POWERSHELL_SHA and rustc_sha==QUALIFIED_RUSTC_SHA,"qualified Windows 2022 fixture tools changed")
+    return {"powershell":str(powershell),"powershellSha":ps_sha,"rustc":str(rustc),"rustcSha":rustc_sha,"rustcVersion":version,"programFiles":str(program_files),"programFilesX86":str(program_files_x86)}
 def check_fixture_tool(tools,key):
     p=checked_path(tools[key]);need(p.is_file() and file_sha(p)==tools[key+"Sha"],"fixed fixture tool changed: "+key)
     return p
@@ -379,21 +385,25 @@ def fixture_env_probe(root,workspace,system,git,tools):
     probe=root/"fixture-env-probe";probe.mkdir(exist_ok=False)
     env=child_env(probe,workspace,workspace/"src-tauri/target",system,git,workspace/"src-tauri",{"outDir":None,"nonTest":{}},tools,WINDOWS_COMPILER_TEST,probe_only=True)
     received=verify_private_known_folders(env,probe,system)
+    system_exports=system_export_probe(system)
     script=probe/"fixture.rs";script.write_text('fn main(){println!("ge-private-fixture");}\n',encoding="utf-8")
     executable=probe/"fixture.exe";rustc=check_fixture_tool(tools,"rustc");powershell=check_fixture_tool(tools,"powershell")
     result=subprocess.run([str(rustc),str(script),"-o",str(executable)],env=env,cwd=probe,capture_output=True,text=True,timeout=90,check=False)
     need(result.returncode==0,"exact private Rust fixture compile failed: "+result.stderr[-4000:])
     checked_path(executable,probe,regular=True)
     output=subprocess.check_output([str(executable)],env=env,cwd=probe,text=True,timeout=15).strip()
+    # Qualify the exact side-by-side XML context on this host before the
+    # expensive full Rust compile. This is NOT actual libtest loader success.
+    manifest=exact_manifest(executable);proof=probe/"sxs-preflight";proof.mkdir(exist_ok=False)
+    sxs=sxs_readonly_probe(executable,manifest,proof,file_sha(executable))
     cmd=checked_path(system/"cmd.exe",system);where=checked_path(system/"where.exe",system)
     located=subprocess.check_output([str(cmd),"/d","/c",str(where),"powershell.exe"],env=env,cwd=probe,text=True,timeout=15).splitlines()
     need(len(located)==1 and checked_path(located[0],system)==powershell,"private cmd PATH PowerShell differs")
-    shortcut=probe/"fixture.lnk";fixture_env=dict(env,GE_FIXTURE_LNK=str(shortcut),GE_FIXTURE_TARGET=str(executable))
-    ps_command="$ErrorActionPreference='Stop'; $s=New-Object -ComObject WScript.Shell; $l=$s.CreateShortcut($env:GE_FIXTURE_LNK); $l.TargetPath=$env:GE_FIXTURE_TARGET; $l.Save(); if ($s.CreateShortcut($env:GE_FIXTURE_LNK).TargetPath -ne $env:GE_FIXTURE_TARGET) { throw 'wrong target' }; Write-Output 'ge-private-fixture'"
-    ps_output=subprocess.check_output([str(powershell),"-NoLogo","-NoProfile","-NonInteractive","-Command",ps_command],env=fixture_env,cwd=probe,text=True,timeout=30).strip()
-    checked_path(shortcut,probe,regular=True)
+    # Shell-link setup is a separate native fixture, not a PowerShell prerequisite.
+    ps_command="$ErrorActionPreference='Stop'; Write-Output 'ge-private-fixture'"
+    ps_output=subprocess.check_output([str(powershell),"-NoLogo","-NoProfile","-NonInteractive","-Command",ps_command],env=env,cwd=probe,text=True,timeout=30).strip()
     need(output==ps_output=="ge-private-fixture","private fixture execution failed")
-    write(root/"fixture-env-probe.json",{"knownFolders":received,"toolchain":tools,"rustcFixture":True,"powershellFixture":True,"cmdPowerShellPath":located[0],"privateShortcutFixture":True,"profilePrivate":True})
+    write(root/"fixture-env-probe.json",{"knownFolders":received,"toolchain":tools,"rustcFixture":True,"powershellFixture":True,"cmdPowerShellPath":located[0],"profilePrivate":True,"systemExports":system_exports,"sxsContextReadOnly":sxs})
     shutil.rmtree(probe)
 def child_env(root,workspace,target,system,git,cwd,row,tools=None,name=None,probe_only=False):
     inherited={"SystemRoot","SYSTEMROOT","WINDIR","ComSpec","COMSPEC","PATHEXT","OS","NUMBER_OF_PROCESSORS","PROCESSOR_ARCHITECTURE","LANG","LC_ALL","TZ"}
@@ -468,6 +478,17 @@ def ordinary_terminal_status(native_exit,cleanup):
     return 0 if native_exit==0 and type(native_exit) is int and ordinary_cleanup_passed(cleanup) else 1
 def ordinary_invocation_passed(row):
     return type(row.get("nativeExit")) is int and row["nativeExit"]==0 and ordinary_cleanup_passed(row.get("cleanup")) and "executionError" in row and row["executionError"] is None and type(row.get("exit")) is int and row["exit"]==0
+SHELL_LINK_TEST="git::ops::tests::discard_paths_refuses_windows_shell_namespace_folders"
+def shell_link_module():
+    p=checked_path(P(__file__).with_name("pr382-windows-native-shell-link-fixture.py"),P(__file__).parent,regular=True)
+    spec=importlib.util.spec_from_file_location("shell_link_fixture",p)
+    m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
+    return m
+def shell_link_plan(plan,plan_path):
+    row=plan["shellLinkFixture"]
+    need(type(row) is dict and row.get("path")==str(plan_path.parent/"shell-link-fixture/launch/fixture.exe"),"foreign ordinary shell link fixture")
+    return row
+
 def run_wrapper(plan_path,plan_sha,original,args):
     plan=pinned_json(plan_path,plan_sha);workspace=P(plan["workspace"]);target=P(plan["target"]);phase=os.environ["GE_NEXTTEST_ORDINARY_PHASE"]
     need(phase in ("list-full","list-1","list-2","run-1","run-2"),"unexpected wrapper phase")
@@ -484,7 +505,12 @@ def run_wrapper(plan_path,plan_sha,original,args):
     try:
         env=child_env(root,workspace,target,P(plan["system"]),P(plan["git"]),P(row["cwd"]),row,plan["fixtureTools"],name)
         if name in WINDOWS_KNOWN_FOLDER_TESTS:known_folders=verify_private_known_folders(env,root,P(plan["system"]))
-        native_exit=subprocess.run([str(exe),*args],cwd=P(row["cwd"]),env=env,check=False).returncode
+        if name==SHELL_LINK_TEST:
+            native=shell_link_module();fixture=shell_link_plan(plan,plan_path)
+            with native.held_image(sys.modules[__name__],fixture):
+                env["GE_TEST_NATIVE_SHELL_LINK_EXE"]=fixture["path"]
+                native_exit=subprocess.run([str(exe),*args],cwd=P(row["cwd"]),env=env,check=False).returncode
+        else:native_exit=subprocess.run([str(exe),*args],cwd=P(row["cwd"]),env=env,check=False).returncode
     except Exception as error:
         execution_error=type(error).__name__
         print("ordinary invocation did not return an exact native exit: "+execution_error,file=sys.stderr)
@@ -514,43 +540,54 @@ def orchestrate():
     try:system,git=system_paths();tools=fixed_fixture_tools(system);fixture_env_probe(root,workspace,system,git,tools)
     except Exception as exc:
         write(root/"fixture-env-preflight-failure.json",{"source":source,"failure":type(exc).__name__+": "+str(exc)[:4000],"ordinaryFullRun":False,"applicationPackage":False});raise
-    cargo=shutil.which("cargo");need(cargo,"cargo unavailable");cargo=str(P(cargo).resolve(strict=True))
-    def call(args,stdout,env=None,require_success=True):
-        with stdout.open("xb") as out:r=subprocess.run([cargo,*args],cwd=workspace,env=env,stdout=out,check=False)
-        if require_success:need(r.returncode==0,"ordinary cargo/nextest stage failed: "+args[0])
-        return r.returncode
-    need("cargo-nextest 0.9.151 " in subprocess.check_output([cargo,"nextest","--version"],cwd=workspace,text=True),"wrong nextest version")
-    binaries=root/"binaries.json";metadata=root/"cargo.json"
-    call(["metadata","--format-version","1","--manifest-path","src-tauri/Cargo.toml"],metadata)
-    call(["nextest","list","--manifest-path","src-tauri/Cargo.toml","--list-type","binaries-only","--message-format","json"],binaries)
-    rows=binary_roster(parse_json(binaries),parse_json(metadata),workspace,checked_path(target,directory=True))
-    plan=root/"plan.json"
-    write(plan,{"source":source,"workspace":str(workspace),"target":str(target),"system":str(system),"git":str(git),"fixtureTools":tools,"rows":stage(rows,root/"images",system)})
-    plan_sha=file_sha(plan)
-    runner=[sys.executable,"-B",str(checked_path(P(__file__),regular=True)),"wrap",str(plan),plan_sha]
-    need(all(not any(c.isspace() for c in x) for x in runner),"ambiguous target runner token")
-    env=dict(os.environ);need(not env.get(RUNNER_ENV),"ambient target runner forbidden");env[RUNNER_ENV]=" ".join(runner)
-    reuse=["--binaries-metadata",str(binaries),"--cargo-metadata",str(metadata)];lists={}
-    for phase,part in (("list-full",[]),("list-1",["--partition","slice:1/2"]),("list-2",["--partition","slice:2/2"])):
-        p=root/(phase+".json");env["GE_NEXTTEST_ORDINARY_PHASE"]=phase
-        call(["nextest","list",*reuse,*part,"--message-format","json"],p,env);lists[phase]=test_roster(parse_json(p),rows)
-    for phase in ("list-full","list-1","list-2"):
-        actual=[parse_json(p) for p in (root/"invocations").iterdir()]
-        actual=[x for x in actual if x["phase"]==phase]
-        need(actual and all(x["list"] and ordinary_invocation_passed(x) for x in actual) and {x["binary"] for x in actual}==set(rows),"actual wrapper discovery missing/failed")
-    full=partition_check(lists["list-full"],lists["list-1"],lists["list-2"])
-    failures=[]
-    for i in (1,2):
-        phase=f"run-{i}";env["GE_NEXTTEST_ORDINARY_PHASE"]=phase;expected=lists[f"list-{i}"][1];expected_path=root/(phase+"-expected.json");write(expected_path,sorted(expected));expected_sha=file_sha(expected_path)
-        env["GE_NEXTTEST_ORDINARY_EXPECTED_SHA"]=expected_sha
-        code=call(["nextest","run",*reuse,"--partition",f"slice:{i}/2","--no-fail-fast"],root/(phase+".stdout"),env,require_success=False)
-        observed=[parse_json(p) for p in (root/"invocations").iterdir()]
-        got=collections.Counter((x["binary"],x["name"]) for x in observed if x["phase"]==phase and not x["list"] and ordinary_invocation_passed(x))
-        attempts=[x for x in observed if x["phase"]==phase and not x["list"]]
-        pinned_json(expected_path,expected_sha);pinned_json(plan,plan_sha)
-        if code!=0 or got!=collections.Counter(expected) or len(attempts)!=len(expected):failures.append(phase)
-    need(not failures,"ordinary actual execution missing/duplicate/failing: "+",".join(failures))
-    for row in pinned_json(plan,plan_sha)["rows"].values():check_image(row)
+    try:fixture=shell_link_module().prepare(sys.modules[__name__],root,workspace,system,git,tools)
+    except Exception as exc:
+        cleanup=cleanup_ordinary_profile(root/"shell-link-fixture") if (root/"shell-link-fixture").exists() else {"removed":True}
+        write(root/"shell-link-fixture-failure.json",{"source":source,"failure":type(exc).__name__+": "+str(exc)[:400],"cleanup":cleanup,"ordinaryFullRun":False,"applicationPackage":False});raise
+    try:
+        cargo=shutil.which("cargo");need(cargo,"cargo unavailable");cargo=str(P(cargo).resolve(strict=True))
+        def call(args,stdout,env=None,require_success=True):
+            with stdout.open("xb") as out:r=subprocess.run([cargo,*args],cwd=workspace,env=env,stdout=out,check=False)
+            if require_success:need(r.returncode==0,"ordinary cargo/nextest stage failed: "+args[0])
+            return r.returncode
+        need("cargo-nextest 0.9.151 " in subprocess.check_output([cargo,"nextest","--version"],cwd=workspace,text=True),"wrong nextest version")
+        binaries=root/"binaries.json";metadata=root/"cargo.json"
+        call(["metadata","--format-version","1","--manifest-path","src-tauri/Cargo.toml"],metadata)
+        call(["nextest","list","--manifest-path","src-tauri/Cargo.toml","--list-type","binaries-only","--message-format","json"],binaries)
+        rows=binary_roster(parse_json(binaries),parse_json(metadata),workspace,checked_path(target,directory=True))
+        plan=root/"plan.json"
+        write(plan,{"source":source,"workspace":str(workspace),"target":str(target),"system":str(system),"git":str(git),"fixtureTools":tools,"shellLinkFixture":fixture,"rows":stage(rows,root/"images",system)})
+        plan_sha=file_sha(plan)
+        runner=[sys.executable,"-B",str(checked_path(P(__file__),regular=True)),"wrap",str(plan),plan_sha]
+        need(all(not any(c.isspace() for c in x) for x in runner),"ambiguous target runner token")
+        env=dict(os.environ);need(not env.get(RUNNER_ENV),"ambient target runner forbidden");env[RUNNER_ENV]=" ".join(runner)
+        reuse=["--binaries-metadata",str(binaries),"--cargo-metadata",str(metadata)];lists={}
+        for phase,part in (("list-full",[]),("list-1",["--partition","slice:1/2"]),("list-2",["--partition","slice:2/2"])):
+            p=root/(phase+".json");env["GE_NEXTTEST_ORDINARY_PHASE"]=phase
+            call(["nextest","list",*reuse,*part,"--message-format","json"],p,env);lists[phase]=test_roster(parse_json(p),rows)
+        for phase in ("list-full","list-1","list-2"):
+            actual=[parse_json(p) for p in (root/"invocations").iterdir()]
+            actual=[x for x in actual if x["phase"]==phase]
+            need(actual and all(x["list"] and ordinary_invocation_passed(x) for x in actual) and {x["binary"] for x in actual}==set(rows),"actual wrapper discovery missing/failed")
+        full=partition_check(lists["list-full"],lists["list-1"],lists["list-2"])
+        need(sum(name==SHELL_LINK_TEST for _,name in full)==1,"missing exact native shell link discard test")
+        failures=[]
+        for i in (1,2):
+            phase=f"run-{i}";env["GE_NEXTTEST_ORDINARY_PHASE"]=phase;expected=lists[f"list-{i}"][1];expected_path=root/(phase+"-expected.json");write(expected_path,sorted(expected));expected_sha=file_sha(expected_path)
+            env["GE_NEXTTEST_ORDINARY_EXPECTED_SHA"]=expected_sha
+            code=call(["nextest","run",*reuse,"--partition",f"slice:{i}/2","--no-fail-fast"],root/(phase+".stdout"),env,require_success=False)
+            observed=[parse_json(p) for p in (root/"invocations").iterdir()]
+            got=collections.Counter((x["binary"],x["name"]) for x in observed if x["phase"]==phase and not x["list"] and ordinary_invocation_passed(x))
+            attempts=[x for x in observed if x["phase"]==phase and not x["list"]]
+            pinned_json(expected_path,expected_sha);pinned_json(plan,plan_sha)
+            if code!=0 or got!=collections.Counter(expected) or len(attempts)!=len(expected):failures.append(phase)
+        need(not failures,"ordinary actual execution missing/duplicate/failing: "+",".join(failures))
+        for row in pinned_json(plan,plan_sha)["rows"].values():check_image(row)
+        with shell_link_module().held_image(sys.modules[__name__],shell_link_plan(pinned_json(plan,plan_sha),plan)):pass
+    finally:
+        cleanup=cleanup_ordinary_profile(root/"shell-link-fixture")
+        write(root/"shell-link-fixture-cleanup.json",cleanup)
+        need(ordinary_cleanup_passed(cleanup),"native shell link fixture cleanup failed")
     need(source_host()[1]==source,"ordinary source changed")
     write(root/"ordinary-result.json",{"source":source,"fullCount":len(full),"ignoredCount":len(lists["list-full"][2]),"shardCounts":[len(lists["list-1"][1]),len(lists["list-2"][1])],"oneBuild":True,"allOrdinarySelectedPassed":True,"historicalAdmission":False,"applicationPackage":False})
 if __name__=="__main__":

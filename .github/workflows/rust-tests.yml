@@ -56,6 +56,9 @@ on:
       - ".github/scripts/canonicalize-rust.py"
       - "scripts/pr382-windows-ordinary-nextest-loader.py"
       - "scripts/pr382-windows-ordinary-nextest-loader.test.py"
+      - "scripts/pr382-windows-native-shell-link-fixture.py"
+      - "scripts/pr382-windows-native-shell-link-fixture.test.py"
+      - "scripts/windows-native-shell-link-fixture/**"
   push:
     branches:
       - master
@@ -65,6 +68,9 @@ on:
       - ".github/scripts/canonicalize-rust.py"
       - "scripts/pr382-windows-ordinary-nextest-loader.py"
       - "scripts/pr382-windows-ordinary-nextest-loader.test.py"
+      - "scripts/pr382-windows-native-shell-link-fixture.py"
+      - "scripts/pr382-windows-native-shell-link-fixture.test.py"
+      - "scripts/windows-native-shell-link-fixture/**"
 
 # One in-flight run per ref; a force-push cancels the superseded run instead of
 # stacking a second one.
@@ -132,6 +138,9 @@ jobs:
           cur_wf=$(git rev-parse "${sha}:.github/workflows/rust-tests.yml" 2>/dev/null || true)
           cur_loader=$(git rev-parse "${sha}:scripts/pr382-windows-ordinary-nextest-loader.py" 2>/dev/null || true)
           cur_loader_test=$(git rev-parse "${sha}:scripts/pr382-windows-ordinary-nextest-loader.test.py" 2>/dev/null || true)
+          cur_shell_link=$(git rev-parse "${sha}:scripts/windows-native-shell-link-fixture" 2>/dev/null || true)
+          cur_shell_driver=$(git rev-parse "${sha}:scripts/pr382-windows-native-shell-link-fixture.py" 2>/dev/null || true)
+          cur_shell_test=$(git rev-parse "${sha}:scripts/pr382-windows-native-shell-link-fixture.test.py" 2>/dev/null || true)
           # The canonicalizer's own blob, as of this commit — used in pass 2 to
           # require chained greens share identical equivalence semantics.
           cur_canon=$(git rev-parse "${sha}:.github/scripts/canonicalize-rust.py" 2>/dev/null || true)
@@ -149,14 +158,17 @@ jobs:
           # --- Pass 1: exact tree+wf signature. Strictly stronger evidence than
           # pass 2 (carries none of its accepted risk), so scan ALL candidates
           # for an exact hit before attempting any equivalence. ---
-          if [ -n "$cur_tree" ] && [ -n "$cur_wf" ] && [ -n "$cur_loader" ] && [ -n "$cur_loader_test" ]; then
+          if [ -n "$cur_tree" ] && [ -n "$cur_wf" ] && [ -n "$cur_loader" ] && [ -n "$cur_loader_test" ] && [ -n "$cur_shell_link" ] && [ -n "$cur_shell_driver" ] && [ -n "$cur_shell_test" ]; then
             while read -r past; do
               [ -z "$past" ] && continue
               pt=$(git rev-parse "${past}:src-tauri" 2>/dev/null || true)
               pw=$(git rev-parse "${past}:.github/workflows/rust-tests.yml" 2>/dev/null || true)
               pl=$(git rev-parse "${past}:scripts/pr382-windows-ordinary-nextest-loader.py" 2>/dev/null || true)
               plt=$(git rev-parse "${past}:scripts/pr382-windows-ordinary-nextest-loader.test.py" 2>/dev/null || true)
-              if [ -n "$pt" ] && [ "$pt" = "$cur_tree" ] && [ "$pw" = "$cur_wf" ] && [ "$pl" = "$cur_loader" ] && [ "$plt" = "$cur_loader_test" ]; then
+              psl=$(git rev-parse "${past}:scripts/windows-native-shell-link-fixture" 2>/dev/null || true)
+              psd=$(git rev-parse "${past}:scripts/pr382-windows-native-shell-link-fixture.py" 2>/dev/null || true)
+              pst=$(git rev-parse "${past}:scripts/pr382-windows-native-shell-link-fixture.test.py" 2>/dev/null || true)
+              if [ -n "$pt" ] && [ "$pt" = "$cur_tree" ] && [ "$pw" = "$cur_wf" ] && [ "$pl" = "$cur_loader" ] && [ "$plt" = "$cur_loader_test" ] && [ "$psl" = "$cur_shell_link" ] && [ "$psd" = "$cur_shell_driver" ] && [ "$pst" = "$cur_shell_test" ]; then
                 echo "Identical Rust content already passed in ${past:0:8} — skipping the matrix."
                 decision=false
                 break
@@ -169,7 +181,7 @@ jobs:
           # have a src-tauri tree + a canonicalizer blob for this commit, and
           # that canonicalizer's own self-test passes (a self-test failure in CI
           # means environment drift → fail open by running the matrix). ---
-          if [ "$decision" = "true" ] && [ -n "$cur_tree" ] && [ -n "$cur_loader" ] && [ -n "$cur_loader_test" ]; then
+          if [ "$decision" = "true" ] && [ -n "$cur_tree" ] && [ -n "$cur_loader" ] && [ -n "$cur_loader_test" ] && [ -n "$cur_shell_link" ] && [ -n "$cur_shell_driver" ] && [ -n "$cur_shell_test" ]; then
             if [ -z "$cur_canon" ]; then
               echo "Pass 2 skipped: no canonicalizer blob at this commit."
             else
@@ -234,8 +246,11 @@ jobs:
                   pw=$(git rev-parse "${past}:.github/workflows/rust-tests.yml" 2>/dev/null || true)
               pl=$(git rev-parse "${past}:scripts/pr382-windows-ordinary-nextest-loader.py" 2>/dev/null || true)
               plt=$(git rev-parse "${past}:scripts/pr382-windows-ordinary-nextest-loader.test.py" 2>/dev/null || true)
+              psl=$(git rev-parse "${past}:scripts/windows-native-shell-link-fixture" 2>/dev/null || true)
+              psd=$(git rev-parse "${past}:scripts/pr382-windows-native-shell-link-fixture.py" 2>/dev/null || true)
+              pst=$(git rev-parse "${past}:scripts/pr382-windows-native-shell-link-fixture.test.py" 2>/dev/null || true)
                   # Same workflow file (the matrix definition must match).
-                  [ -n "$pt" ] && [ "$pw" = "$cur_wf" ] && [ "$pl" = "$cur_loader" ] && [ "$plt" = "$cur_loader_test" ] || continue
+                  [ -n "$pt" ] && [ "$pw" = "$cur_wf" ] && [ "$pl" = "$cur_loader" ] && [ "$plt" = "$cur_loader_test" ] && [ "$psl" = "$cur_shell_link" ] && [ "$psd" = "$cur_shell_driver" ] && [ "$pst" = "$cur_shell_test" ] || continue
                   # Candidate's canonicalizer blob must equal ours. This keeps
                   # CHAINS sound: a pass-2 skip concludes "success" and joins the
                   # greens set, so equivalence is transitive only while every
@@ -316,7 +331,9 @@ jobs:
       # run of the doctests. One leg per platform runs clippy.
       matrix:
         include:
-          - platform: windows-2025
+          # The exact ordinary PowerShell environment passed on the supported
+          # Windows Server 2022 image. Native/package E2E remain Windows 2025.
+          - platform: windows-2022
             windows_full: true
             clippy: true
           # Hosted ARM jobs on this fork repeatedly canceled before starting.
@@ -401,6 +418,10 @@ jobs:
         if: matrix.windows_full
         run: python -B scripts/pr382-windows-ordinary-nextest-loader.test.py
 
+      - name: Windows native shell link fixture custody guard (pure tests)
+        if: matrix.windows_full
+        run: python -B scripts/pr382-windows-native-shell-link-fixture.test.py
+
       - name: Full Windows nextest roster, single build, both partitions
         id: windows_ordinary_nextest
         if: matrix.windows_full
@@ -415,6 +436,9 @@ jobs:
             ${{ runner.temp }}/ge-ordinary-nextest-${{ github.run_id }}-${{ github.run_attempt }}/plan.json
             ${{ runner.temp }}/ge-ordinary-nextest-${{ github.run_id }}-${{ github.run_attempt }}/fixture-env-probe.json
             ${{ runner.temp }}/ge-ordinary-nextest-${{ github.run_id }}-${{ github.run_attempt }}/fixture-env-preflight-failure.json
+            ${{ runner.temp }}/ge-ordinary-nextest-${{ github.run_id }}-${{ github.run_attempt }}/shell-link-fixture-result.json
+            ${{ runner.temp }}/ge-ordinary-nextest-${{ github.run_id }}-${{ github.run_attempt }}/shell-link-fixture-failure.json
+            ${{ runner.temp }}/ge-ordinary-nextest-${{ github.run_id }}-${{ github.run_attempt }}/shell-link-fixture-cleanup.json
             ${{ runner.temp }}/ge-ordinary-nextest-${{ github.run_id }}-${{ github.run_attempt }}/cargo.json
             ${{ runner.temp }}/ge-ordinary-nextest-${{ github.run_id }}-${{ github.run_attempt }}/binaries.json
             ${{ runner.temp }}/ge-ordinary-nextest-${{ github.run_id }}-${{ github.run_attempt }}/images/
