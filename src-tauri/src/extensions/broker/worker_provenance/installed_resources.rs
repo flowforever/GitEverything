@@ -4,15 +4,61 @@
 //! state and native owner issuer must authenticate them before use.
 use super::*;
 use tauri::{AppHandle,Manager};
+use std::path::PathBuf;
 const IDENTITY:&str="app-identity.json";
 const WORKER_MANIFEST:&str="worker-manifest.json";
 const TRUST_DIRECTORY:&str="worker-trust-input-v1";
+const STABLE_RESOURCE_DIRECTORY:&str="worker-resources-v1";
 const SIGNED_NAMES:[&str;4]=["release-policy.json","release-policy.sig","deployment-receipt.json","deployment-receipt.sig"];
 const WORKER_LOCK:&[u8]=include_bytes!("../../../../../plugin-host/Cargo.lock");
 const APP_MANIFEST:&[u8]=include_bytes!("../../../../Cargo.toml");
 const APP_LOCK:&[u8]=include_bytes!("../../../../Cargo.lock");
 const FRONTEND_PACKAGE:&[u8]=include_bytes!("../../../../../package.json");
 const FRONTEND_LOCK:&[u8]=include_bytes!("../../../../../pnpm-lock.yaml");
+
+/// Host-selected acquisition mode only; never inferred from unsigned resource
+/// bytes. Even a matching candidate needs the independent protected issuer and
+/// signed installation/Worker/release receipts before it can be used.
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+enum InstalledChannel{RefactorPreview,ForkStable}
+impl InstalledChannel{
+    fn from_host(preview:bool,stable:bool,identifier:&str)->Result<Self>{
+        use crate::app_identity::{REFACTOR_PREVIEW_IDENTIFIER,FORK_STABLE_IDENTIFIER};
+        match (preview,stable,identifier){
+            (true,false,REFACTOR_PREVIEW_IDENTIFIER)=>Ok(Self::RefactorPreview),
+            (false,true,FORK_STABLE_IDENTIFIER)=>Ok(Self::ForkStable),
+            _=>Err(ProvenanceError::SigningMetadataUnavailable),
+        }
+    }
+    fn label(self)->&'static str{match self{Self::RefactorPreview=>"refactor-preview",Self::ForkStable=>"fork-stable"}}
+    fn identifier(self)->&'static str{match self{
+        Self::RefactorPreview=>crate::app_identity::REFACTOR_PREVIEW_IDENTIFIER,
+        Self::ForkStable=>crate::app_identity::FORK_STABLE_IDENTIFIER,
+    }}
+    /// Strictly the current stable release target matrix. A universal macOS
+    /// App carries two *thin* Worker resource roots, with distinct detached
+    /// inputs for the running native architecture (including Rosetta).
+    fn stable_target_key(target:Target)->Result<&'static str>{match (target.platform,target.arch){
+        (Platform::Linux,Arch::X86_64)=>Ok("linux-x86_64"),
+        (Platform::Windows,Arch::X86_64)=>Ok("windows-x86_64"),
+        (Platform::Macos,Arch::X86_64)=>Ok("macos-x86_64"),
+        (Platform::Macos,Arch::Aarch64)=>Ok("macos-aarch64"),
+        _=>Err(ProvenanceError::UnsupportedTarget),
+    }}
+    fn installed_paths(self,target:Target,resources:&Path,app_data:&Path)->Result<(PathBuf,PathBuf)>{
+        let trust=app_data.join(TRUST_DIRECTORY);
+        match self{
+            Self::RefactorPreview=>Ok((resources.to_path_buf(),trust)),
+            Self::ForkStable=>{
+                let key=Self::stable_target_key(target)?;
+                // Both roots remain untrusted until existing held-directory,
+                // signed installation and protected role checks succeed. No
+                // generic/other-architecture/Preview fallback.
+                Ok((resources.join(STABLE_RESOURCE_DIRECTORY).join(key),trust.join(key)))
+            }
+        }
+    }
+}
 
 #[derive(Deserialize)]
 #[serde(rename_all="camelCase",deny_unknown_fields)]
@@ -129,18 +175,29 @@ pub(super) struct UntrustedInstalledResources{
 }
 impl UntrustedInstalledResources{
     pub(super) fn from_app(app:&AppHandle)->Result<Self>{
-        if !crate::app_identity::REFACTOR_PREVIEW||app.config().identifier!=crate::app_identity::REFACTOR_PREVIEW_IDENTIFIER{return Err(ProvenanceError::SigningMetadataUnavailable);}
+        let identifier=&app.config().identifier;
+        let channel=InstalledChannel::from_host(crate::app_identity::REFACTOR_PREVIEW,
+            option_env!("GITDESKTOP_FORK_STABLE").is_some(),identifier)?;
         let resources=app.path().resource_dir().map_err(|_|file_error())?;
-        let trust=app.path().app_data_dir().map_err(|_|file_error())?.join(TRUST_DIRECTORY);
-        Self::read(&resources,&trust,&app.config().identifier,&app.package_info().version.to_string())
+        let app_data=app.path().app_data_dir().map_err(|_|file_error())?;
+        let (resources,trust)=channel.installed_paths(Target::current()?,&resources,&app_data)?;
+        Self::read_for_channel(&resources,&trust,&app.package_info().version.to_string(),channel)
     }
+    // Existing deterministic synthetic Preview fixture, never a host selector.
+    #[cfg(test)]
     pub(super) fn read(resources:&Path,trust:&Path,identifier:&str,bundle:&str)->Result<Self>{
+        Self::read_untrusted_bytes(resources,trust,identifier,bundle,InstalledChannel::RefactorPreview.label())
+    }
+    fn read_for_channel(resources:&Path,trust:&Path,bundle:&str,channel:InstalledChannel)->Result<Self>{
+        Self::read_untrusted_bytes(resources,trust,channel.identifier(),bundle,channel.label())
+    }
+    fn read_untrusted_bytes(resources:&Path,trust:&Path,identifier:&str,bundle:&str,channel:&str)->Result<Self>{
         let root=ExactDirectory::capture(resources).map_err(|_|file_error())?;
         let identity=HeldMetadata::acquire(&root,IDENTITY,MAX_MANIFEST)?.ok_or_else(file_error)?;
         let manifest=HeldMetadata::acquire(&root,WORKER_MANIFEST,MAX_MANIFEST)?.ok_or_else(file_error)?;
         let i:AppIdentity=serde_json::from_slice(&identity.bytes).map_err(|_|ProvenanceError::ManifestMismatch)?;
         let target=Target::current()?;
-        if i.schema_version!=1||i.channel!="refactor-preview"||i.app_identifier!=identifier||i.bundle_version!=bundle||
+        if i.schema_version!=1||i.channel!=channel||i.app_identifier!=identifier||i.bundle_version!=bundle||
             i.source_version!=env!("CARGO_PKG_VERSION")||i.platform!=target.platform||i.arch!=target.arch||
             !git_object_id(&i.source_sha)||!git_object_id(&i.source_tree)||i.source_sha.len()!=i.source_tree.len()||
             i.run_number==0||i.run_attempt==0||!exact_sha(&i.app_config_sha256)||
@@ -200,6 +257,71 @@ pub(super) mod tests{
         m.app_manifest_sha256=hex(&sha(&id));m.worker_lock_sha256=hex(&sha(WORKER_LOCK));
         fs::write(root.join(IDENTITY),id).unwrap();fs::write(root.join(WORKER_MANIFEST),serde_json::to_vec(&m).unwrap()).unwrap();
         (temp,root,m.app_identifier,m.bundle_version)
+    }
+    #[test]
+    fn installed_worker_channel_selection_requires_one_exact_fork_mode(){
+        use crate::app_identity::{REFACTOR_PREVIEW_IDENTIFIER as PREVIEW,FORK_STABLE_IDENTIFIER as STABLE};
+        assert_eq!(InstalledChannel::from_host(true,false,PREVIEW).unwrap(),InstalledChannel::RefactorPreview);
+        assert_eq!(InstalledChannel::from_host(false,true,STABLE).unwrap(),InstalledChannel::ForkStable);
+        for (preview,stable,identifier) in [(true,true,PREVIEW),(true,true,STABLE),
+            (false,false,PREVIEW),(false,false,STABLE),(true,false,STABLE),(false,true,PREVIEW),
+            (false,true,"com.thebguy.gitdesktop"),(true,false,"synthetic.app")]{
+            assert!(InstalledChannel::from_host(preview,stable,identifier).is_err());
+        }
+    }
+    #[test]
+    fn installed_worker_stable_paths_are_exact_per_arch_with_no_preview_fallback(){
+        let resources=Path::new("resources");let app_data=Path::new("app-data");
+        for (platform,arch,key) in [(Platform::Linux,Arch::X86_64,"linux-x86_64"),
+            (Platform::Windows,Arch::X86_64,"windows-x86_64"),(Platform::Macos,Arch::X86_64,"macos-x86_64"),
+            (Platform::Macos,Arch::Aarch64,"macos-aarch64")]{
+            let target=Target{platform,arch};
+            let (root,trust)=InstalledChannel::ForkStable.installed_paths(target,resources,app_data).unwrap();
+            assert_eq!(root,resources.join(STABLE_RESOURCE_DIRECTORY).join(key));
+            assert_eq!(trust,app_data.join(TRUST_DIRECTORY).join(key));
+            assert_eq!(InstalledChannel::RefactorPreview.installed_paths(target,resources,app_data).unwrap(),
+                (resources.to_path_buf(),app_data.join(TRUST_DIRECTORY)));
+        }
+        for platform in [Platform::Linux,Platform::Windows]{
+            assert_eq!(InstalledChannel::ForkStable.installed_paths(Target{platform,arch:Arch::Aarch64},resources,app_data).err(),
+                Some(ProvenanceError::UnsupportedTarget));
+        }
+    }
+    #[test]
+    fn installed_worker_stable_candidate_is_distinct_from_preview_and_not_authority(){
+        use crate::app_identity::{REFACTOR_PREVIEW_IDENTIFIER as PREVIEW,FORK_STABLE_IDENTIFIER as STABLE};
+        let (_temp,root,_fixture_id,bundle)=fixture();
+        let trust=root.join(TRUST_DIRECTORY);
+        let id=root.join(IDENTITY);let manifest_path=root.join(WORKER_MANIFEST);
+        let mut identity:serde_json::Value=serde_json::from_slice(&fs::read(&id).unwrap()).unwrap();
+        identity["channel"]=serde_json::json!("fork-stable");
+        identity["appIdentifier"]=serde_json::json!(STABLE);
+        let raw=serde_json::to_vec(&identity).unwrap();
+        let mut m:Manifest=serde_json::from_slice(&fs::read(&manifest_path).unwrap()).unwrap();
+        m.app_identifier=STABLE.into();m.app_manifest_sha256=hex(&sha(&raw));
+        fs::write(&id,raw).unwrap();
+        fs::write(&manifest_path,serde_json::to_vec(&m).unwrap()).unwrap();
+        let stable=InstalledChannel::from_host(false,true,STABLE).unwrap();
+        let preview=InstalledChannel::from_host(true,false,PREVIEW).unwrap();
+        let mut v=UntrustedInstalledResources::read_for_channel(&root,&trust,&bundle,stable).unwrap();
+        assert_eq!(v.observation().unwrap().app_identifier,STABLE);
+        assert!(matches!(&v.detached,DetachedStatus::Missing));
+        assert_eq!(require_installed_worker_provenance(),Err(ProvenanceError::SigningMetadataUnavailable));
+        assert!(UntrustedInstalledResources::read_for_channel(&root,&trust,&bundle,preview).is_err());
+        drop(v); // Windows keeps held metadata handles read-only until dropped.
+        // Even a recomputed manifest identity digest cannot override the
+        // independently host-selected channel; no signature evaluation here.
+        identity["channel"]=serde_json::json!("refactor-preview");
+        let raw=serde_json::to_vec(&identity).unwrap();m.app_manifest_sha256=hex(&sha(&raw));
+        fs::write(&id,raw).unwrap();fs::write(&manifest_path,serde_json::to_vec(&m).unwrap()).unwrap();
+        assert!(UntrustedInstalledResources::read_for_channel(&root,&trust,&bundle,stable).is_err());
+        assert!(UntrustedInstalledResources::read_for_channel(&root,&trust,&bundle,preview).is_err());
+        // Also deny the converse: Preview identity with stable channel.
+        identity["channel"]=serde_json::json!("fork-stable");identity["appIdentifier"]=serde_json::json!(PREVIEW);
+        let raw=serde_json::to_vec(&identity).unwrap();m.app_identifier=PREVIEW.into();m.app_manifest_sha256=hex(&sha(&raw));
+        fs::write(&id,raw).unwrap();fs::write(&manifest_path,serde_json::to_vec(&m).unwrap()).unwrap();
+        assert!(UntrustedInstalledResources::read_for_channel(&root,&trust,&bundle,stable).is_err());
+        assert!(UntrustedInstalledResources::read_for_channel(&root,&trust,&bundle,preview).is_err());
     }
     #[test]
     fn installed_worker_inputs_only_fixed_candidate_bytes_and_no_detached_authority(){

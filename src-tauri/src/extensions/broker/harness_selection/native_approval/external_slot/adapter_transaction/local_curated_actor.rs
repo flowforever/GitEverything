@@ -7,7 +7,7 @@ use super::*;
 use super::session_manager::{Delivery,SessionHandle,SessionManager};
 use super::super::super::super::host_context::HostContexts;
 use tokio::sync::watch;
-use crate::extensions::broker::harness_process::NativePeerDeadline;
+use crate::extensions::broker::{Broker,capability_registry::{AgentCapabilitySession,NativeAgentRunOwner,NativeParticipantRegistration},harness_process::NativePeerDeadline};
 use std::{collections::BTreeMap,ffi::OsString,path::PathBuf};
 
 #[derive(Clone,PartialEq,Eq)]
@@ -253,6 +253,23 @@ impl<T:Read+Write,G:OwnedLocalProcess> LocalCuratedHost<T,G>{
     #[allow(clippy::too_many_arguments)]
     pub(super) async fn receive(&mut self,handle:LocalActorHandle,run:Uuid,window:&WebviewWindow,current:&NativeContext,store:&Store,query:&DescriptorQuery<'_>,artifacts:&Artifacts<'_>)->Result<()>{
         let session=self.attached(handle,current)?;let result=self.manager.receive_into_projection(session,run,window,current,store,query,artifacts).await;self.after_operation(handle,session,result)
+    }
+    /// Refresh the exact owner/consent before every native capability step.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn fresh_capability_owner(&mut self,handle:LocalActorHandle,run:Uuid,window:&WebviewWindow,current:&NativeContext,
+        store:&Store,query:&DescriptorQuery<'_>,artifacts:&Artifacts<'_>,native_host:&HostContexts)->Result<NativeAgentRunOwner>{
+        let session=self.attached(handle,current)?;
+        let result=self.manager.prepare_capability_owner(session,run,window,current,store,query,artifacts,native_host);
+        self.after_operation(handle,session,result)
+    }
+    /// The actual native actor route, not an SDK/renderer registration API.
+    /// An independently issued registration receipt remains mandatory.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn open_agent_capabilities<'a>(&mut self,handle:LocalActorHandle,run:Uuid,window:&WebviewWindow,current:&NativeContext,
+        store:&Store,query:&DescriptorQuery<'_>,artifacts:&Artifacts<'_>,native_host:&HostContexts,
+        broker:&'a Broker,receipt:NativeParticipantRegistration)->Result<AgentCapabilitySession<'a>>{
+        let owner=self.fresh_capability_owner(handle,run,window,current,store,query,artifacts,native_host)?;
+        broker.open_agent_capabilities(owner,receipt).map_err(|_|AdapterError::Denied)
     }
     /// Recheck exact native owner/run and consent before projecting or
     /// retrying a retained normalized frame; never consume the manager inbox.

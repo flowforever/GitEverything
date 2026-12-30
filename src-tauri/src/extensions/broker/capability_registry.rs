@@ -11,7 +11,7 @@ use crate::extensions::capability_manifest::{
     CapabilityOperationReference as OperationRef,CapabilityManifest,
     parse_capability_manifest,validate_capability_declarations,capability_contract_digest,capability_version_matches,
 };
-use std::collections::{BTreeMap,VecDeque};
+use std::{collections::{BTreeMap,VecDeque},time::SystemTime};
 use tokio::sync::mpsc;
 const MAX_PARTICIPANTS:usize=32;
 const MAX_CONTRACTS:usize=128;
@@ -26,6 +26,8 @@ const MAX_LIFETIME_REQUEST_BYTES:usize=8*1024*1024;
 const MAX_SUBSCRIPTIONS:usize=32;
 const MAX_PROVIDER_QUEUE:usize=16;
 const MAX_EVENT_QUEUE:usize=16;
+const MAX_AGENT_DELIVERIES:usize=64;
+const MAX_AGENT_DELIVERIES_PER_CONSUMER:usize=4;
 const MAX_EVENTS:u64=256;
 const MAX_EVENT_TOTAL:usize=1024*1024;
 const MAX_AUDIT:usize=512;
@@ -115,16 +117,105 @@ pub(super) struct NativeOperationApproval{
 #[derive(Clone,Copy,Debug,PartialEq,Eq,Hash)]
 pub(super) struct CrossGrant(Uuid);
 struct Approval{handle:ServiceHandle,resolved:Resolved,operation:String,kind:Kind,risk:OperationRisk,payload_digest:[u8;32],expires:Instant}
-struct Participant{
-    identity:Identity,provides:Vec<Service>,consumes:Vec<Requirement>,
-    endpoint:Option<mpsc::Sender<ProviderCommand>>,live:Arc<AtomicBool>,calls_started:usize,request_bytes:usize,
+/// A latch minted by the exact native adapter run registry. Closing the
+/// run or losing its owner irreversibly cancels all mediated work.
+#[derive(Clone,Copy,PartialEq,Eq)]
+pub(super) struct NativeAgentSignedValidity{
+    pub(super) expires:Instant,pub(super) valid_from:u64,pub(super) valid_until:u64,
+}
+struct NativeAgentRunValidity{
+    policy:NativeAgentSignedValidity,deadline:Instant,last_wall:Mutex<Duration>,
+}
+impl NativeAgentRunValidity{
+    fn bind(policy:NativeAgentSignedValidity)->Checked<Self>{
+        let now=Instant::now();
+        let wall=SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_err(|_|CrossDenied::Expired)?;
+        if policy.expires<=now||!(policy.valid_from..policy.valid_until).contains(&wall.as_secs()){return Err(CrossDenied::Expired);}
+        // Fixed monotonic deadline from the initial signed wall interval;
+        // never rebase on a later clock reading or extend after rollback.
+        let remaining=Duration::from_secs(policy.valid_until).checked_sub(wall).ok_or(CrossDenied::Expired)?;
+        let deadline=now.checked_add(remaining.min(policy.expires.saturating_duration_since(now))).ok_or(CrossDenied::Expired)?;
+        Ok(Self{policy,deadline,last_wall:Mutex::new(wall)})
+    }
+    fn checked_wall(&self,now:Instant,wall:Duration,last:&mut Duration)->bool{
+        if now>=self.deadline||wall<*last||!(self.policy.valid_from..self.policy.valid_until).contains(&wall.as_secs()){return false;}
+        *last=wall;true
+    }
+    fn live_with(&self,now:Instant,wall:impl FnOnce()->Option<Duration>)->bool{
+        // Sample wall time inside the high-water lock so concurrent checks
+        // cannot report an older observation merely from scheduling order.
+        let Ok(mut last)=self.last_wall.lock() else{return false};
+        let Some(wall)=wall() else{return false};
+        self.checked_wall(now.max(Instant::now()),wall,&mut last)
+    }
+    fn live(&self,now:Instant)->bool{self.live_with(now,||SystemTime::now().duration_since(std::time::UNIX_EPOCH).ok())}
+}
+pub(super) struct NativeAgentRunLatch{live:AtomicBool,claimed:AtomicBool,validity:Mutex<Option<Arc<NativeAgentRunValidity>>>}
+impl NativeAgentRunLatch{
+    pub(super) fn new()->Self{Self{live:AtomicBool::new(true),claimed:AtomicBool::new(false),validity:Mutex::new(None)}}
+    pub(super) fn retire(&self){self.live.store(false,Ordering::Release);}
+    pub(super) fn live(&self)->bool{self.live.load(Ordering::Acquire)}
+    fn claim(&self)->bool{self.live()&&self.claimed.compare_exchange(false,true,Ordering::AcqRel,Ordering::Acquire).is_ok()&&self.live()}
+    fn bind_validity(&self,policy:NativeAgentSignedValidity)->Checked<Arc<NativeAgentRunValidity>>{
+        if !self.live(){return Err(CrossDenied::Inactive);}
+        let result=(||{
+            let mut slot=self.validity.lock().map_err(|_|CrossDenied::State)?;
+            if let Some(existing)=slot.as_ref(){
+                if existing.policy!=policy||!existing.live(Instant::now()){return Err(CrossDenied::Expired);}
+                return Ok(existing.clone());
+            }
+            let validity=Arc::new(NativeAgentRunValidity::bind(policy)?);
+            *slot=Some(validity.clone());Ok(validity)
+        })();
+        if result.is_err(){self.retire();}result
+    }
+}
+/// Host-only immutable run identity. Connection generation is the
+/// session epoch; never substitute a provider's reusable session ID.
+#[derive(PartialEq,Eq)]
+pub(super) struct NativeAgentStamp{
+    pub(super) session:Uuid,pub(super) account:Uuid,pub(super) window:Uuid,
+    pub(super) run:Uuid,pub(super) session_epoch:Uuid,
 }
 #[derive(Clone)]
-struct Signal{cancelled:Arc<AtomicBool>,provider_live:Arc<AtomicBool>,consumer_live:Arc<AtomicBool>,deadline:Instant}
+pub(super) struct NativeAgentRunOwner{
+    stamp:Arc<NativeAgentStamp>,binding:VerifiedContext,latch:Arc<NativeAgentRunLatch>,
+    window:tokio::sync::watch::Receiver<Option<Uuid>>,validity:Arc<NativeAgentRunValidity>,
+}
+impl NativeAgentRunOwner{
+    pub(super) fn from_native_run(stamp:NativeAgentStamp,binding:VerifiedContext,latch:Arc<NativeAgentRunLatch>,
+        window:tokio::sync::watch::Receiver<Option<Uuid>>,policy:NativeAgentSignedValidity)->Checked<Self>{
+        if [stamp.session,stamp.account,stamp.window,stamp.run,stamp.session_epoch].iter().any(Uuid::is_nil){return Err(CrossDenied::Denied);}
+        let validity=latch.bind_validity(policy)?;
+        let owner=Self{stamp:Arc::new(stamp),binding,latch,window,validity};
+        if !owner.live(Instant::now()){return Err(CrossDenied::Inactive);}Ok(owner)
+    }
+    fn live_with(&self,now:Instant,wall:impl FnOnce()->Option<Duration>)->bool{
+        if !self.latch.live(){return false;}
+        if !self.validity.live_with(now,wall)||self.window.has_changed().is_err()||*self.window.borrow()!=Some(self.stamp.window){
+            self.latch.retire();return false;
+        }true
+    }
+    fn live(&self,now:Instant)->bool{self.live_with(now,||SystemTime::now().duration_since(std::time::UNIX_EPOCH).ok())}
+    fn same_live(&self,fresh:&Self)->bool{
+        Arc::ptr_eq(&self.latch,&fresh.latch)&&self.stamp==fresh.stamp&&self.binding==fresh.binding&&Arc::ptr_eq(&self.validity,&fresh.validity)&&
+            self.live(Instant::now())&&fresh.live(Instant::now())
+    }
+    fn matches(&self,p:&Principal,binding:&VerifiedContext)->bool{
+        binding==&self.binding&&matches!(p,Principal::Agent{session,account,window,run,session_epoch}
+            if *session==self.stamp.session&&*account==self.stamp.account&&*window==self.stamp.window&&*run==self.stamp.run&&*session_epoch==self.stamp.session_epoch)
+    }
+}
+struct Participant{
+    identity:Identity,provides:Vec<Service>,consumes:Vec<Requirement>,
+    endpoint:Option<mpsc::Sender<ProviderCommand>>,live:Arc<AtomicBool>,agent_owner:Option<NativeAgentRunOwner>,calls_started:usize,request_bytes:usize,
+}
+#[derive(Clone)]
+struct Signal{cancelled:Arc<AtomicBool>,provider_live:Arc<AtomicBool>,consumer_live:Arc<AtomicBool>,consumer_owner:Option<NativeAgentRunOwner>,deadline:Instant}
 impl Signal{
-    fn new(deadline:Instant,provider_live:Arc<AtomicBool>,consumer_live:Arc<AtomicBool>)->Self{Self{cancelled:Arc::new(AtomicBool::new(false)),provider_live,consumer_live,deadline}}
+    fn new(deadline:Instant,provider_live:Arc<AtomicBool>,consumer_live:Arc<AtomicBool>,consumer_owner:Option<NativeAgentRunOwner>)->Self{Self{cancelled:Arc::new(AtomicBool::new(false)),provider_live,consumer_live,consumer_owner,deadline}}
     fn cancel(&self){self.cancelled.store(true,Ordering::Release);}
-    fn live(&self,now:Instant)->bool{!self.cancelled.load(Ordering::Acquire)&&self.provider_live.load(Ordering::Acquire)&&self.consumer_live.load(Ordering::Acquire)&&now<self.deadline}
+    fn live(&self,now:Instant)->bool{!self.cancelled.load(Ordering::Acquire)&&self.provider_live.load(Ordering::Acquire)&&self.consumer_live.load(Ordering::Acquire)&&now<self.deadline&&self.consumer_owner.as_ref().is_none_or(|owner|owner.live(now))}
 }
 #[derive(Clone,Copy,Debug,PartialEq,Eq,Hash)]
 pub(super) struct CrossCallId(Uuid);
@@ -136,6 +227,8 @@ pub(super) struct AuditRecord{
     consumer:ParticipantId,provider:ParticipantId,caller_kind:&'static str,capability_id:String,version:String,
     operation:String,risk:OperationRisk,context_generation:u64,phase:&'static str,trace:Uuid,observed:Instant,
 }
+struct AgentDeliveryRow{resolved:Resolved,grant:CrossGrant,deadline:Instant,token:Uuid,subscription:Option<CrossSubscriptionId>}
+struct AgentDeliverySeal{id:Uuid,token:Uuid,consumer:Identity}
 struct SubscriptionRow{
     resolved:Resolved,operation:Operation,risk:OperationRisk,grant:CrossGrant,token:Uuid,signal:Signal,
     sequence:u64,total_bytes:usize,queue:VecDeque<CrossEvent>,
@@ -239,7 +332,7 @@ pub(super) struct CrossState{
     contracts:HashMap<ContractKey,Contract>,participants:HashMap<ParticipantId,Participant>,
     bindings:HashMap<BindingKey,StickyBinding>,handles:HashMap<ServiceHandle,HandleRow>,
     approvals:HashMap<CrossGrant,Approval>,calls:HashMap<CrossCallId,CallRow>,
-    subs:HashMap<CrossSubscriptionId,SubscriptionRow>,audit:VecDeque<AuditRecord>,
+    subs:HashMap<CrossSubscriptionId,SubscriptionRow>,deliveries:HashMap<Uuid,AgentDeliveryRow>,audit:VecDeque<AuditRecord>,
 }
 impl Drop for CrossState{
     fn drop(&mut self){
@@ -313,7 +406,7 @@ impl CrossState{
         self.contracts.insert(key,Contract{descriptor:service,risks,origin});Ok(())
     }
     fn current(&self,id:ParticipantId)->Checked<&Participant>{
-        self.participants.get(&id).filter(|p|p.live.load(Ordering::Acquire)).ok_or(CrossDenied::Inactive)
+        self.participants.get(&id).filter(|p|p.live.load(Ordering::Acquire)&&p.agent_owner.as_ref().is_none_or(|owner|owner.live(Instant::now()))).ok_or(CrossDenied::Inactive)
     }
     fn exact(&self,identity:&Identity)->Checked<&Participant>{
         self.current(identity.id).and_then(|p|if &p.identity==identity{Ok(p)}else{Err(CrossDenied::Inactive)})
@@ -397,7 +490,7 @@ impl CrossState{
             let(tx,receiver)=mpsc::channel(MAX_PROVIDER_QUEUE);
             (Some(tx),Some(ProviderPort{identity:identity.clone(),live:live.clone(),receiver}))
         };
-        self.participants.insert(id,Participant{identity:identity.clone(),provides,consumes,endpoint,live,calls_started:0,request_bytes:0});
+        self.participants.insert(id,Participant{identity:identity.clone(),provides,consumes,endpoint,live,agent_owner:None,calls_started:0,request_bytes:0});
         let check=(||{
             let p=self.current(id)?;
             for r in &p.consumes{if !r.optional{self.resolve(&p.identity,r)?;}}
@@ -518,7 +611,7 @@ impl CrossState{
         let sender=self.exact(&resolved.provider)?.endpoint.clone().ok_or(CrossDenied::Inactive)?;
         let id=CrossCallId(Uuid::new_v4());let token=Uuid::new_v4();
         let deadline=(now+Duration::from_millis(operation.timeout_ms as u64)).min(expires);
-        let signal=Signal::new(deadline,self.exact(&resolved.provider)?.live.clone(),self.exact(&resolved.consumer)?.live.clone());
+        let signal=Signal::new(deadline,self.exact(&resolved.provider)?.live.clone(),self.exact(&resolved.consumer)?.live.clone(),self.exact(&resolved.consumer)?.agent_owner.clone());
         let command=ProviderCommand::Request(ProviderRequest{id,provider:resolved.provider.clone(),token,operation:operation.name.clone(),payload:value,signal:signal.clone()});
         let ticket=CrossCallTicket{id,consumer:resolved.consumer.clone()};
         self.record(&resolved,&operation.name,risk,"dispatch",id.0);
@@ -547,6 +640,60 @@ impl CrossState{
         self.record(&row.resolved,&row.operation.name,row.risk,"consumer-took",ticket.id.0);
         Ok(CrossResult{value:row.result.take().ok_or(CrossDenied::State)?})
     }
+    // Reserve a short-lived affine delivery before removing a raw value
+    // from the queue. The registry retains metadata only, not payload bytes.
+    fn reserve_agent_delivery(&mut self,resolved:Resolved,grant:CrossGrant,deadline:Instant,subscription:Option<CrossSubscriptionId>,now:Instant)->Checked<AgentDeliverySeal>{
+        self.resolve_live(&resolved)?;
+        if !matches!(&resolved.consumer.principal,Principal::Agent{..})||deadline<=now{return Err(CrossDenied::Denied);}
+        if self.deliveries.len()>=MAX_AGENT_DELIVERIES||self.deliveries.values().filter(|d|d.resolved.consumer==resolved.consumer).count()>=MAX_AGENT_DELIVERIES_PER_CONSUMER{return Err(CrossDenied::Limit);}
+        if subscription.is_some_and(|id|self.deliveries.values().any(|d|d.subscription==Some(id))){return Err(CrossDenied::State);}
+        let id=Uuid::new_v4();let token=Uuid::new_v4();
+        if self.deliveries.contains_key(&id){return Err(CrossDenied::State);}
+        let seal=AgentDeliverySeal{id,token,consumer:resolved.consumer.clone()};
+        self.deliveries.insert(id,AgentDeliveryRow{resolved,grant,deadline,token,subscription});Ok(seal)
+    }
+    fn discard_agent_delivery(&mut self,seal:&AgentDeliverySeal){
+        if self.deliveries.get(&seal.id).is_some_and(|d|d.token==seal.token&&d.resolved.consumer==seal.consumer){
+            // An abandoned event cannot silently create a sequence gap.
+            // Retire only this exact subscription; unrelated streams remain.
+            if let Some(id)=self.deliveries.remove(&seal.id).and_then(|d|d.subscription){self.cancel_sub(id);}
+        }
+    }
+    fn accept_agent_delivery(&mut self,seal:&AgentDeliverySeal,now:Instant)->Checked<()>{
+        let row=self.deliveries.get(&seal.id).ok_or(CrossDenied::Cancelled)?;
+        if row.token!=seal.token||row.resolved.consumer!=seal.consumer{return Err(CrossDenied::Denied);}
+        if row.deadline<=now{return Err(CrossDenied::Expired);}
+        self.resolve_live(&row.resolved)?;
+        if row.subscription.is_some_and(|id|!self.subs.get(&id).is_some_and(|sub|sub.grant==row.grant&&sub.resolved==row.resolved&&sub.signal.live(now))){
+            return Err(CrossDenied::Cancelled);
+        }
+        self.deliveries.remove(&seal.id);Ok(())
+    }
+    fn take_agent_call(&mut self,consumer:ParticipantId,ticket:&CrossCallTicket,now:Instant)->Checked<(CrossResult,AgentDeliverySeal)>{
+        let row=self.calls.get(&ticket.id).ok_or(CrossDenied::Cancelled)?;
+        if row.resolved.consumer!=ticket.consumer||consumer!=ticket.consumer.id{return Err(CrossDenied::Denied);}
+        if !row.signal.live(now){return Err(CrossDenied::Expired);}
+        if row.result.is_none(){return Err(CrossDenied::State);}
+        let(resolved,grant,deadline)=(row.resolved.clone(),row.grant,row.signal.deadline);
+        let seal=self.reserve_agent_delivery(resolved,grant,deadline,None,now)?;
+        match self.take_call(consumer,ticket,now){Ok(result)=>Ok((result,seal)),Err(e)=>{self.discard_agent_delivery(&seal);Err(e)}}
+    }
+    fn take_agent_event(&mut self,consumer:ParticipantId,ticket:&CrossSubscriptionTicket,now:Instant)->Checked<Option<(CrossEvent,AgentDeliverySeal)>>{
+        let row=self.subs.get(&ticket.id).ok_or(CrossDenied::Cancelled)?;
+        if row.resolved.consumer!=ticket.consumer||consumer!=ticket.consumer.id{return Err(CrossDenied::Denied);}
+        if !row.signal.live(now){return Err(CrossDenied::Expired);}
+        self.resolve_live(&row.resolved)?;
+        // Backpressure: no later sequence is removed while its predecessor
+        // is held unaccepted. An empty result does not retire this stream.
+        if row.queue.is_empty()||self.deliveries.values().any(|d|d.subscription==Some(ticket.id)){return Ok(None);}
+        let(resolved,grant,deadline)=(row.resolved.clone(),row.grant,row.signal.deadline);
+        let seal=self.reserve_agent_delivery(resolved,grant,deadline,Some(ticket.id),now)?;
+        match self.poll_event(consumer,ticket,now){
+            Ok(Some(event))=>Ok(Some((event,seal))),
+            Ok(None)=>{self.discard_agent_delivery(&seal);Err(CrossDenied::State)},
+            Err(e)=>{self.discard_agent_delivery(&seal);Err(e)}
+        }
+    }
     fn cancel_call(&mut self,id:CrossCallId){if let Some(row)=self.calls.remove(&id){row.signal.cancel();self.record(&row.resolved,&row.operation.name,row.risk,"cancelled-or-revoked",id.0);}}
     fn cancel_owned_call(&mut self,consumer:ParticipantId,ticket:&CrossCallTicket)->Checked<()>{
         if !self.calls.get(&ticket.id).is_some_and(|r|r.resolved.consumer==ticket.consumer&&consumer==ticket.consumer.id){return Err(CrossDenied::Denied);}
@@ -560,7 +707,7 @@ impl CrossState{
         let sender=self.exact(&resolved.provider)?.endpoint.clone().ok_or(CrossDenied::Inactive)?;
         let id=CrossSubscriptionId(Uuid::new_v4());let token=Uuid::new_v4();
         let deadline=(now+MAX_SUBSCRIPTION.min(Duration::from_millis(operation.timeout_ms as u64))).min(expires);
-        let signal=Signal::new(deadline,self.exact(&resolved.provider)?.live.clone(),self.exact(&resolved.consumer)?.live.clone());
+        let signal=Signal::new(deadline,self.exact(&resolved.provider)?.live.clone(),self.exact(&resolved.consumer)?.live.clone(),self.exact(&resolved.consumer)?.agent_owner.clone());
         let command=ProviderCommand::Subscribe(ProviderSubscription{id,provider:resolved.provider.clone(),token,operation:operation.name.clone(),filter,
             signal:signal.clone(),sequence:0});
         let ticket=CrossSubscriptionTicket{id,consumer:resolved.consumer.clone()};
@@ -586,7 +733,10 @@ impl CrossState{
         self.resolve_live(&row.resolved)?;
         Ok(self.subs.get_mut(&ticket.id).ok_or(CrossDenied::Cancelled)?.queue.pop_front())
     }
-    fn cancel_sub(&mut self,id:CrossSubscriptionId){if let Some(row)=self.subs.remove(&id){row.signal.cancel();self.record(&row.resolved,&row.operation.name,row.risk,"unsubscribed-or-revoked",id.0);}}
+    fn cancel_sub(&mut self,id:CrossSubscriptionId){
+        self.deliveries.retain(|_,d|d.subscription!=Some(id));
+        if let Some(row)=self.subs.remove(&id){row.signal.cancel();self.record(&row.resolved,&row.operation.name,row.risk,"unsubscribed-or-revoked",id.0);}
+    }
     fn unsubscribe(&mut self,consumer:ParticipantId,ticket:&CrossSubscriptionTicket)->Checked<()>{
         if !self.subs.get(&ticket.id).is_some_and(|r|r.resolved.consumer==ticket.consumer&&consumer==ticket.consumer.id){return Err(CrossDenied::Denied);}
         self.cancel_sub(ticket.id);Ok(())
@@ -594,9 +744,11 @@ impl CrossState{
     fn revoke_grant(&mut self,consumer:ParticipantId,grant:CrossGrant)->Checked<()>{
         let valid=self.approvals.get(&grant).is_some_and(|r|r.resolved.consumer.id==consumer)||
             self.calls.values().any(|r|r.grant==grant&&r.resolved.consumer.id==consumer)||
-            self.subs.values().any(|r|r.grant==grant&&r.resolved.consumer.id==consumer);
+            self.subs.values().any(|r|r.grant==grant&&r.resolved.consumer.id==consumer)||
+            self.deliveries.values().any(|r|r.grant==grant&&r.resolved.consumer.id==consumer);
         if !valid{return Err(CrossDenied::Denied);}
         self.approvals.remove(&grant);
+        self.deliveries.retain(|_,r|r.grant!=grant);
         let calls=self.calls.iter().filter(|(_,r)|r.grant==grant).map(|(id,_)|*id).collect::<Vec<_>>();
         let subs=self.subs.iter().filter(|(_,r)|r.grant==grant).map(|(id,_)|*id).collect::<Vec<_>>();
         for id in calls{self.cancel_call(id);}for id in subs{self.cancel_sub(id);}
@@ -605,6 +757,7 @@ impl CrossState{
     fn revoke_where(&mut self,mut predicate:impl FnMut(&Resolved)->bool){
         self.handles.retain(|_,r|!predicate(&r.resolved));
         self.approvals.retain(|_,r|!predicate(&r.resolved));
+        self.deliveries.retain(|_,r|!predicate(&r.resolved));
         let calls=self.calls.iter().filter(|(_,r)|predicate(&r.resolved)).map(|(id,_)|*id).collect::<Vec<_>>();
         let subs=self.subs.iter().filter(|(_,r)|predicate(&r.resolved)).map(|(id,_)|*id).collect::<Vec<_>>();
         for id in calls{self.cancel_call(id);}for id in subs{self.cancel_sub(id);}
@@ -625,12 +778,14 @@ impl CrossState{
         self.bindings.retain(|k,_|k.context!=id);
     }
     fn prune(&mut self,instances:&HashMap<InstanceId,Instance>,contexts:&HashMap<ContextId,VerifiedContext>,now:Instant){
-        let stale=self.participants.values().filter(|p|!p.live.load(Ordering::Acquire)||
+        let stale=self.participants.values().filter(|p|!p.live.load(Ordering::Acquire)||p.agent_owner.as_ref().is_some_and(|owner|!owner.live(now))||
             contexts.get(&p.identity.context)!=Some(&p.identity.binding)||
             matches!(&p.identity.principal,Principal::Plugin{instance,package,..} if instances.get(instance).is_none_or(|i|&i.package!=package)))
             .map(|p|p.identity.id).collect::<Vec<_>>();
         for id in stale{self.retire_participant(id);}
         self.approvals.retain(|_,a|a.expires>now);
+        let stale_deliveries=self.deliveries.iter().filter(|(_,d)|d.deadline<=now||self.resolve_live(&d.resolved).is_err()).map(|(id,_)|*id).collect::<Vec<_>>();
+        for id in stale_deliveries{if let Some(sub)=self.deliveries.remove(&id).and_then(|d|d.subscription){self.cancel_sub(sub);}}
         let calls=self.calls.iter().filter(|(_,r)|!r.signal.live(now)).map(|(id,_)|*id).collect::<Vec<_>>();
         let subs=self.subs.iter().filter(|(_,r)|!r.signal.live(now)).map(|(id,_)|*id).collect::<Vec<_>>();
         for id in calls{self.cancel_call(id);}for id in subs{self.cancel_sub(id);}
@@ -716,6 +871,10 @@ impl Broker{
         self.with_cross(|cross,_,_,_|cross.register_contract(receipt))
     }
     pub(super) fn cross_register_participant(&self,receipt:NativeParticipantRegistration)->Checked<(ParticipantId,Option<ProviderPort>)>{
+        // The live native Agent route must bind the actual adapter run latch.
+        // Historic pure fixtures may still exercise the generic registry.
+        #[cfg(not(test))]
+        if matches!(&receipt.principal,Principal::Agent{..}){return Err(CrossDenied::Denied);}
         self.with_cross(|cross,instances,contexts,_|{
             if contexts.get(&receipt.context)!=Some(&receipt.binding)||
                 matches!(&receipt.principal,Principal::Plugin{instance,package,..} if instances.get(instance).is_none_or(|i|&i.package!=package)){
@@ -792,6 +951,180 @@ impl Broker{
     /// only exist in the host registry and are never accepted from renderer.
     pub(super) fn cross_retire(&self,id:ParticipantId)->Checked<()>{
         self.with_cross(|cross,_,_,_|{cross.retire_participant(id);Ok(())})
+    }
+}
+
+/// Actual native Agent owner session. This owns one registered participant,
+/// not a provider handle. An inactive/retired run cannot be re-opened.
+pub(super) struct AgentCapabilitySession<'a>{
+    broker:&'a Broker,identity:Identity,live:Arc<AtomicBool>,owner:NativeAgentRunOwner,
+}
+/// A prepared native operation is not consent. Its opaque provider resolution
+/// and exact payload remain held here; only metadata is exposed for review.
+pub(super) struct AgentCapabilityOffer{
+    handle:ServiceHandle,resolved:Resolved,operation:String,kind:Kind,risk:OperationRisk,
+    payload_digest:[u8;32],payload:Value,
+}
+#[derive(serde::Serialize)]
+#[serde(rename_all="camelCase")]
+pub(super) struct AgentCapabilityReview<'a>{
+    capability_id:&'a str,version:&'a str,operation:&'a str,kind:Kind,risk:OperationRisk,payload_sha256:String,
+}
+impl AgentCapabilityOffer{
+    pub(super) fn review(&self)->AgentCapabilityReview<'_>{
+        AgentCapabilityReview{capability_id:&self.resolved.contract.capability_id,version:&self.resolved.contract.version,
+            operation:&self.operation,kind:self.kind,risk:self.risk,payload_sha256:self.payload_digest.iter().map(|b|format!("{b:02x}")).collect()}
+    }
+    // Native approval issuer must review the exact validated value, not
+    // merely a digest or an externally furnished provider ID.
+    pub(super) fn native_value(&self)->&Value{&self.payload}
+    fn matches_approval(&self,a:&NativeOperationApproval)->bool{
+        self.handle==a.handle&&self.resolved==a.resolved&&self.operation==a.operation&&self.kind==a.kind&&self.risk==a.risk&&self.payload_digest==a.payload_digest
+    }
+}
+pub(super) enum AgentCapabilityInvocation<'a>{Request(AgentCapabilityCall<'a>),Event(AgentCapabilitySubscription<'a>)}
+/// Native typed delivery only; no provider callback or renderer route.
+pub(super) enum AgentCapabilityOutput<'a>{Pending,EmptyEvent,Delivery(Box<AgentCapabilityDelivery<'a>>)}
+/// Raw value becomes available ONLY after a native recipient's separate
+/// fresh acceptance. No serialization or extraction API on the held packet.
+pub(super) enum AgentCapabilityValue{Result(CrossResult),Event(CrossEvent)}
+pub(super) struct AgentCapabilityDelivery<'a>{
+    broker:&'a Broker,owner:NativeAgentRunOwner,seal:AgentDeliverySeal,value:Option<AgentCapabilityValue>,
+}
+pub(super) struct AgentCapabilityDeliveryIntent{id:Uuid,token:Uuid,owner:NativeAgentRunOwner}
+pub(super) struct AgentCapabilityAcceptance{id:Uuid,token:Uuid,owner:NativeAgentRunOwner}
+impl AgentCapabilityDeliveryIntent{
+    pub(super) fn authorize(self,fresh:NativeAgentRunOwner)->Checked<AgentCapabilityAcceptance>{
+        if !self.owner.same_live(&fresh){return Err(CrossDenied::Inactive);}
+        Ok(AgentCapabilityAcceptance{id:self.id,token:self.token,owner:fresh})
+    }
+}
+impl AgentCapabilityDelivery<'_>{
+    pub(super) fn acceptance_intent(&self)->AgentCapabilityDeliveryIntent{
+        AgentCapabilityDeliveryIntent{id:self.seal.id,token:self.seal.token,owner:self.owner.clone()}
+    }
+    /// The native recipient consumes its one-use acceptance after the
+    /// actual owner recheck. Never return raw value through an actor queue.
+    pub(super) fn accept(mut self,acceptance:AgentCapabilityAcceptance)->Checked<AgentCapabilityValue>{
+        if acceptance.id!=self.seal.id||acceptance.token!=self.seal.token||!self.owner.same_live(&acceptance.owner){return Err(CrossDenied::Denied);}
+        self.broker.with_cross(|cross,_,_,now|cross.accept_agent_delivery(&self.seal,now))?;
+        if !self.owner.same_live(&acceptance.owner){return Err(CrossDenied::Inactive);}
+        self.value.take().ok_or(CrossDenied::Cancelled)
+    }
+}
+impl Drop for AgentCapabilityDelivery<'_>{
+    fn drop(&mut self){
+        if self.value.is_some(){let _=self.broker.with_cross(|cross,_,_,_|{cross.discard_agent_delivery(&self.seal);Ok(())});}
+    }
+}
+pub(super) struct AgentCapabilityCall<'a>{broker:&'a Broker,consumer:ParticipantId,ticket:Option<CrossCallTicket>,owner:NativeAgentRunOwner}
+impl<'a> AgentCapabilityCall<'a>{
+    fn take(&mut self,fresh:&NativeAgentRunOwner)->Checked<AgentCapabilityDelivery<'a>>{
+        if !self.owner.same_live(fresh){return Err(CrossDenied::Inactive);}
+        let ticket=self.ticket.as_ref().ok_or(CrossDenied::Cancelled)?;
+        let(value,seal)=self.broker.with_cross(|cross,_,_,now|cross.take_agent_call(self.consumer,ticket,now))?;
+        let _=self.ticket.take();Ok(AgentCapabilityDelivery{broker:self.broker,owner:self.owner.clone(),seal,value:Some(AgentCapabilityValue::Result(value))})
+    }
+}
+impl Drop for AgentCapabilityCall<'_>{
+    fn drop(&mut self){if let Some(ticket)=self.ticket.take(){let _=self.broker.cross_cancel(self.consumer,&ticket);}}
+}
+pub(super) struct AgentCapabilitySubscription<'a>{broker:&'a Broker,consumer:ParticipantId,ticket:Option<CrossSubscriptionTicket>,owner:NativeAgentRunOwner}
+impl<'a> AgentCapabilitySubscription<'a>{
+    fn poll(&self,fresh:&NativeAgentRunOwner)->Checked<Option<AgentCapabilityDelivery<'a>>>{
+        if !self.owner.same_live(fresh){return Err(CrossDenied::Inactive);}
+        let ticket=self.ticket.as_ref().ok_or(CrossDenied::Cancelled)?;
+        self.broker.with_cross(|cross,_,_,now|cross.take_agent_event(self.consumer,ticket,now))
+            .map(|output|output.map(|(event,seal)|AgentCapabilityDelivery{broker:self.broker,owner:self.owner.clone(),seal,value:Some(AgentCapabilityValue::Event(event))}))
+    }
+}
+impl Drop for AgentCapabilitySubscription<'_>{
+    fn drop(&mut self){if let Some(ticket)=self.ticket.take(){let _=self.broker.cross_unsubscribe(self.consumer,&ticket);}}
+}
+impl<'a> AgentCapabilityInvocation<'a>{
+    /// A fresh native run recheck is required even when only taking a
+    /// delivery. Its exact private value stays sealed until acceptance.
+    pub(super) fn poll(mut self,fresh:NativeAgentRunOwner)->Checked<(Option<Self>,AgentCapabilityOutput<'a>)>{
+        let output=match &mut self{
+            Self::Request(call)=>match call.take(&fresh){
+                Ok(value)=>return Ok((None,AgentCapabilityOutput::Delivery(Box::new(value)))),
+                Err(CrossDenied::State)=>AgentCapabilityOutput::Pending,Err(e)=>return Err(e),
+            },
+            Self::Event(sub)=>match sub.poll(&fresh)?{
+                Some(value)=>AgentCapabilityOutput::Delivery(Box::new(value)),None=>AgentCapabilityOutput::EmptyEvent,
+            },
+        };Ok((Some(self),output))
+    }
+}
+/// Bounded native queue request; broker validates the exact operation schema
+/// again after discovery. No provider/handle/session/authority fields.
+pub(super) struct AgentCapabilityRequest{capability_id:String,version_range:String,operation:String,kind:Kind,payload:Value}
+impl AgentCapabilityRequest{
+    pub(super) fn new(capability_id:String,version_range:String,operation:String,kind:Kind,payload:Value)->Checked<Self>{
+        if capability_id.len()>128||version_range.len()>64||operation.len()>64||capability_id.is_empty()||version_range.is_empty()||operation.is_empty(){return Err(CrossDenied::InvalidPayload);}
+        payload_bytes(&payload,MAX_PAYLOAD)?;
+        Ok(Self{capability_id,version_range,operation,kind,payload})
+    }
+}
+impl Broker{
+    /// Called only from the native curated actor with its current run owner
+    /// and independent Agent registration receipt. No issuer exists in
+    /// production; this must never mint an approval from an SDK request.
+    pub(super) fn open_agent_capabilities(&self,owner:NativeAgentRunOwner,receipt:NativeParticipantRegistration)->Checked<AgentCapabilitySession<'_>>{
+        let(identity,live)=self.with_cross(|cross,_,contexts,now|{
+            if !owner.live(now)||!owner.matches(&receipt.principal,&receipt.binding)||
+                !matches!(&receipt.material,RegistrationMaterial::Agent{..})||!receipt.endorsements.is_empty()||
+                contexts.get(&receipt.context)!=Some(&receipt.binding){return Err(CrossDenied::Denied);}
+            // This latch is shared with the exact native run; even failed
+            // registration after claim cannot be replayed on the same run.
+            if !owner.latch.claim(){return Err(CrossDenied::Inactive);}
+            let(id,port)=cross.register(receipt)?;
+            if port.is_some(){cross.retire_participant(id);return Err(CrossDenied::Denied);}
+            let row=cross.participants.get_mut(&id).ok_or(CrossDenied::State)?;
+            row.agent_owner=Some(owner.clone());
+            Ok((row.identity.clone(),row.live.clone()))
+        })?;
+        Ok(AgentCapabilitySession{broker:self,identity,live,owner})
+    }
+}
+impl<'a> AgentCapabilitySession<'a>{
+    pub(super) fn catalog(&self,fresh:NativeAgentRunOwner)->Checked<Vec<CatalogTool>>{
+        if !self.owner.same_live(&fresh){return Err(CrossDenied::Inactive);}
+        self.broker.with_cross(|cross,_,_,_|{cross.exact(&self.identity)?;cross.filtered_catalog(self.identity.id)})
+    }
+    pub(super) fn prepare(&self,fresh:NativeAgentRunOwner,request:AgentCapabilityRequest)->Checked<AgentCapabilityOffer>{
+        if !self.owner.same_live(&fresh){return Err(CrossDenied::Inactive);}
+        let AgentCapabilityRequest{capability_id,version_range,operation,kind,payload}=request;
+        self.broker.with_cross(|cross,_,_,_|{
+            cross.exact(&self.identity)?;
+            let discovered=cross.discover(self.identity.id,&capability_id,&version_range)?;
+            let(resolved,op,risk)=cross.operation(discovered.handle,self.identity.id,&operation,kind)?;
+            let raw=checked_payload(&op,&payload,false)?;
+            Ok(AgentCapabilityOffer{handle:discovered.handle,resolved,operation,kind,risk,payload_digest:hex_digest(&raw),payload})
+        })
+    }
+    pub(super) fn begin(&self,fresh:NativeAgentRunOwner,offer:AgentCapabilityOffer,approval:NativeOperationApproval)->Checked<AgentCapabilityInvocation<'a>>{
+        if !self.owner.same_live(&fresh){return Err(CrossDenied::Inactive);}
+        if offer.resolved.consumer!=self.identity||!offer.matches_approval(&approval){return Err(CrossDenied::Denied);}
+        // The original broker independently revalidates exact scope/risk and
+        // consumes consent against exact payload. Revocation racing enqueue
+        // is checked again in the provider signal and result path.
+        let grant=self.broker.cross_approve(approval)?;
+        let result=match offer.kind{
+            Kind::Request=>self.broker.cross_invoke(self.identity.id,offer.handle,grant,&offer.operation,offer.payload)
+                .map(|ticket|AgentCapabilityInvocation::Request(AgentCapabilityCall{broker:self.broker,consumer:self.identity.id,ticket:Some(ticket),owner:self.owner.clone()})),
+            Kind::Event=>self.broker.cross_subscribe(self.identity.id,offer.handle,grant,&offer.operation,offer.payload)
+                .map(|ticket|AgentCapabilityInvocation::Event(AgentCapabilitySubscription{broker:self.broker,consumer:self.identity.id,ticket:Some(ticket),owner:self.owner.clone()})),
+        };
+        if result.is_err(){let _=self.broker.cross_revoke_grant(self.identity.id,grant);}
+        result
+    }
+}
+impl Drop for AgentCapabilitySession<'_>{
+    fn drop(&mut self){
+        // Immediate signal invalidation even if registry lock is poisoned.
+        self.live.store(false,Ordering::Release);
+        let _=self.broker.cross_retire(self.identity.id);
     }
 }
 
@@ -1167,5 +1500,230 @@ mod tests{
         let active=request(&mut port);assert!(b.cross_complete(active.respond(json!({"secret":"not in schema"}))).is_err());
         assert!(b.cross_take(consumer,&tickets[1]).is_err());
         assert_eq!(b.cross_discover(consumer,&svc.capability_id,"1.0.0").err(),Some(CrossDenied::Inactive));
+    }
+
+    fn mediation_validity()->NativeAgentSignedValidity{
+        let wall=SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
+        NativeAgentSignedValidity{expires:Instant::now()+Duration::from_secs(60),valid_from:wall.saturating_sub(60),valid_until:wall+120}
+    }
+    fn mediation_request(id:&str,operation:&str,kind:Kind,payload:Value)->AgentCapabilityRequest{
+        AgentCapabilityRequest::new(id.into(),"1.0.0".into(),operation.into(),kind,payload).unwrap()
+    }
+    fn mediation_stamp()->NativeAgentStamp{
+        NativeAgentStamp{session:Uuid::new_v4(),account:Uuid::new_v4(),window:Uuid::new_v4(),run:Uuid::new_v4(),session_epoch:Uuid::new_v4()}
+    }
+    fn mediation_receipt(stamp:&NativeAgentStamp,context:ContextId,binding:&VerifiedContext,requirement:Requirement)->NativeParticipantRegistration{
+        NativeParticipantRegistration{principal:Principal::Agent{session:stamp.session,account:stamp.account,window:stamp.window,
+            run:stamp.run,session_epoch:stamp.session_epoch},context,binding:binding.clone(),
+            material:RegistrationMaterial::Agent{consumes:vec![requirement]},endorsements:Vec::new()}
+    }
+    fn mediation_approval(offer:&AgentCapabilityOffer)->NativeOperationApproval{
+        NativeOperationApproval{handle:offer.handle,resolved:offer.resolved.clone(),operation:offer.operation.clone(),kind:offer.kind,risk:offer.risk,
+            payload_digest:offer.payload_digest,expires:Instant::now()+Duration::from_secs(20)}
+    }
+    #[test]
+    fn native_agent_mediation_requires_exact_run_receipt_payload_and_affine_delivery(){
+        let(_dir,b,ctx,binding)=broker();let svc=service("example.agent-summary","1.0.0");
+        catalog(&b,&svc,OperationRisk::Read,Origin::Publisher("example".into())).unwrap();
+        let(_,p)=plugin(&b,"example.provider",ctx,&binding,vec![svc.clone()],vec![]);
+        let(_,port)=p.unwrap();let mut port=port.unwrap();
+        let stamp=mediation_stamp();let req=requirement(&svc.capability_id,"1.0.0",false);
+        let(window_tx,window_rx)=tokio::sync::watch::channel(Some(stamp.window));
+        let latch=Arc::new(NativeAgentRunLatch::new());
+        let receipt=mediation_receipt(&stamp,ctx,&binding,req.clone());
+        let reopen=mediation_receipt(&stamp,ctx,&binding,req.clone());
+        let mut foreign=mediation_receipt(&stamp,ctx,&binding,req);
+        if let Principal::Agent{account,..}=&mut foreign.principal{*account=Uuid::new_v4();}
+        let owner=NativeAgentRunOwner::from_native_run(stamp,binding.clone(),latch.clone(),window_rx,mediation_validity()).unwrap();
+        assert_eq!(b.open_agent_capabilities(owner.clone(),foreign).err(),Some(CrossDenied::Denied));assert!(latch.live());
+        let agent=b.open_agent_capabilities(owner.clone(),receipt).unwrap();
+        assert_eq!(b.open_agent_capabilities(owner.clone(),reopen).err(),Some(CrossDenied::Inactive));
+        // A current native check from a different run latch must never
+        // list the rightful owner's tools, even with identical scalar IDs.
+        let foreign_owner=NativeAgentRunOwner::from_native_run(NativeAgentStamp{session:owner.stamp.session,account:owner.stamp.account,
+            window:owner.stamp.window,run:owner.stamp.run,session_epoch:owner.stamp.session_epoch},binding.clone(),Arc::new(NativeAgentRunLatch::new()),owner.window.clone(),owner.validity.policy).unwrap();
+        assert_eq!(agent.catalog(foreign_owner).err(),Some(CrossDenied::Inactive));
+        assert!(AgentCapabilityRequest::new("x".repeat(129),"1.0.0".into(),"read-summary".into(),Kind::Request,Value::Null).is_err());
+        let tools=serde_json::to_value(agent.catalog(owner.clone()).unwrap()).unwrap();
+        assert_eq!(tools.as_array().unwrap().len(),2);assert!(!tools.to_string().contains("providerId"));assert!(!tools.to_string().contains("handle"));
+        assert!(agent.prepare(owner.clone(),mediation_request(&svc.capability_id,"read-summary",Kind::Request,json!({"foreign":"x"}))).is_err());
+        let payload=json!({"text":"approved"});
+        let offer=agent.prepare(owner.clone(),mediation_request(&svc.capability_id,"read-summary",Kind::Request,payload.clone())).unwrap();
+        let review=serde_json::to_value(offer.review()).unwrap();
+        assert_eq!(review["capabilityId"],svc.capability_id);assert_eq!(review["operation"],"read-summary");
+        assert!(review.get("handle").is_none()&&review.get("providerId").is_none());assert_eq!(offer.native_value(),&payload);
+        let mut wrong=mediation_approval(&offer);wrong.payload_digest=[9;32];
+        assert_eq!(agent.begin(owner.clone(),offer,wrong).err(),Some(CrossDenied::Denied));assert!(port.try_next(Instant::now()).unwrap().is_none());
+        let offer=agent.prepare(owner.clone(),mediation_request(&svc.capability_id,"read-summary",Kind::Request,payload.clone())).unwrap();
+        let mut wrong=mediation_approval(&offer);wrong.risk=OperationRisk::Destructive;
+        assert_eq!(agent.begin(owner.clone(),offer,wrong).err(),Some(CrossDenied::Denied));assert!(port.try_next(Instant::now()).unwrap().is_none());
+        let offer=agent.prepare(owner.clone(),mediation_request(&svc.capability_id,"read-summary",Kind::Request,payload.clone())).unwrap();
+        let approval=mediation_approval(&offer);
+        let invocation=agent.begin(owner.clone(),offer,approval).unwrap();
+        let(next,output)=invocation.poll(owner.clone()).unwrap();assert!(matches!(output,AgentCapabilityOutput::Pending));
+        let delivered=request(&mut port);assert_eq!(delivered.payload(),&payload);
+        b.cross_complete(delivered.respond(json!({"text":"result"}))).unwrap();
+        let(next,output)=next.unwrap().poll(owner.clone()).unwrap();assert!(next.is_none());
+        let AgentCapabilityOutput::Delivery(delivery)=output else{panic!("exact sealed result required")};
+        let acceptance=delivery.acceptance_intent().authorize(owner.clone()).unwrap();
+        let AgentCapabilityValue::Result(result)=(*delivery).accept(acceptance).unwrap() else{panic!("exact result required")};assert_eq!(result.value,json!({"text":"result"}));
+        drop(agent);assert!(latch.live()); // closing capability scope does not cancel the actual harness run
+        drop(window_tx);
+    }
+    #[test]
+    fn native_agent_mediation_owner_change_and_run_retirement_cancel_held_provider_work(){
+        let(_dir,b,ctx,binding)=broker();let svc=service("example.agent-owner","1.0.0");
+        catalog(&b,&svc,OperationRisk::Read,Origin::Publisher("example".into())).unwrap();
+        let(_,p)=plugin(&b,"example.provider",ctx,&binding,vec![svc.clone()],vec![]);
+        let(_,port)=p.unwrap();let mut port=port.unwrap();
+        let stamp=mediation_stamp();let req=requirement(&svc.capability_id,"1.0.0",false);
+        let(window_tx,window_rx)=tokio::sync::watch::channel(Some(stamp.window));
+        let latch=Arc::new(NativeAgentRunLatch::new());let receipt=mediation_receipt(&stamp,ctx,&binding,req);
+        let owner=NativeAgentRunOwner::from_native_run(stamp,binding.clone(),latch.clone(),window_rx,mediation_validity()).unwrap();
+        let agent=b.open_agent_capabilities(owner.clone(),receipt).unwrap();
+        let request_one=||{
+            let offer=agent.prepare(owner.clone(),mediation_request(&svc.capability_id,"read-summary",Kind::Request,json!({"text":"run 1"}))).unwrap();
+            let approval=mediation_approval(&offer);agent.begin(owner.clone(),offer,approval).unwrap()
+        };
+        let dropped=request_one();drop(dropped);assert!(port.try_next(Instant::now()).unwrap().is_none());
+        let inflight=request_one();let pending=request(&mut port);
+        let queued=request_one();
+        let offer=agent.prepare(owner.clone(),mediation_request(&svc.capability_id,"updates",Kind::Event,Value::Null)).unwrap();
+        let approval=mediation_approval(&offer);let sub=agent.begin(owner.clone(),offer,approval).unwrap();
+        let delivered=request(&mut port);
+        let mut publisher=subscription(&mut port);
+        // Exiting the owned window immediately cancels already dequeued
+        // provider work, even before another broker/native actor poll.
+        let _=window_tx.send_replace(Some(Uuid::new_v4()));
+        assert!(pending.cancelled(Instant::now()));assert!(delivered.cancelled(Instant::now()));assert!(publisher.cancelled(Instant::now()));
+        assert!(publisher.publish(json!("late"),Instant::now()).is_err());
+        assert!(b.cross_complete(pending.respond(json!({"text":"late"}))).is_err());
+        assert!(b.cross_complete(delivered.respond(json!({"text":"late"}))).is_err());
+        assert!(agent.catalog(owner.clone()).is_err());assert!(!latch.live());
+        drop((inflight,queued,sub,agent));
+        // A separate native run with a new exact receipt, not a rebind.
+        let stamp=mediation_stamp();let(window_tx,window_rx)=tokio::sync::watch::channel(Some(stamp.window));
+        let latch=Arc::new(NativeAgentRunLatch::new());
+        let receipt=mediation_receipt(&stamp,ctx,&binding,requirement(&svc.capability_id,"1.0.0",false));
+        let owner=NativeAgentRunOwner::from_native_run(stamp,binding.clone(),latch.clone(),window_rx,mediation_validity()).unwrap();
+        let agent=b.open_agent_capabilities(owner.clone(),receipt).unwrap();
+        let offer=agent.prepare(owner.clone(),mediation_request(&svc.capability_id,"updates",Kind::Event,Value::Null)).unwrap();
+        let approval=mediation_approval(&offer);let AgentCapabilityInvocation::Event(sub)=agent.begin(owner.clone(),offer,approval).unwrap() else{panic!("event required")};
+        let mut publisher=subscription(&mut port);
+        b.cross_publish_event(publisher.publish(json!("authorized"),Instant::now()).unwrap()).unwrap();
+        let delivery=sub.poll(&owner).unwrap().unwrap();let acceptance=delivery.acceptance_intent().authorize(owner.clone()).unwrap();
+        let AgentCapabilityValue::Event(event)=delivery.accept(acceptance).unwrap() else{panic!("exact event required")};assert_eq!(event.value,json!("authorized"));
+        latch.retire();assert!(publisher.cancelled(Instant::now()));assert!(sub.poll(&owner).is_err());assert!(agent.catalog(owner.clone()).is_err());
+        drop(window_tx);
+    }
+
+    #[test]
+    fn native_agent_held_result_acceptance_refuses_window_session_run_provider_and_grant_retirement(){
+        for cause in ["window","session","run","provider","grant"]{
+            let(_dir,b,ctx,binding)=broker();let svc=service("example.held-result","1.0.0");
+            catalog(&b,&svc,OperationRisk::Read,Origin::Publisher("example".into())).unwrap();
+            let(_,p)=plugin(&b,"example.provider",ctx,&binding,vec![svc.clone()],vec![]);
+            let(provider,port)=p.unwrap();let mut port=port.unwrap();
+            let stamp=mediation_stamp();let(window_tx,window_rx)=tokio::sync::watch::channel(Some(stamp.window));
+            let latch=Arc::new(NativeAgentRunLatch::new());
+            let receipt=mediation_receipt(&stamp,ctx,&binding,requirement(&svc.capability_id,"1.0.0",false));
+            let owner=NativeAgentRunOwner::from_native_run(stamp,binding.clone(),latch.clone(),window_rx,mediation_validity()).unwrap();
+            let mut agent=Some(b.open_agent_capabilities(owner.clone(),receipt).unwrap());
+            let session=agent.as_ref().unwrap();
+            let consumer=session.identity.id;
+            let offer=session.prepare(owner.clone(),mediation_request(&svc.capability_id,"read-summary",Kind::Request,json!({"text":"held"}))).unwrap();
+            let approval=mediation_approval(&offer);let invocation=session.begin(owner.clone(),offer,approval).unwrap();
+            b.cross_complete(request(&mut port).respond(json!({"text":"secret until accepted"}))).unwrap();
+            let(next,output)=invocation.poll(owner.clone()).unwrap();assert!(next.is_none());
+            let AgentCapabilityOutput::Delivery(delivery)=output else{panic!("held result required")};
+            let acceptance=delivery.acceptance_intent().authorize(owner.clone()).unwrap();
+            let grant=b.with_cross(|cross,_,_,_|Ok(cross.deliveries.get(&delivery.seal.id).unwrap().grant)).unwrap();
+            match cause{
+                "window"=>{let _=window_tx.send_replace(Some(Uuid::new_v4()));}
+                "session"=>{drop(agent.take());}
+                "run"=>latch.retire(),
+                "provider"=>b.cross_retire(provider).unwrap(),
+                "grant"=>b.cross_revoke_grant(consumer,grant).unwrap(),
+                _=>panic!("unknown fixture")
+            }
+            assert!((*delivery).accept(acceptance).is_err(),"{cause} must prevent held result delivery");
+            assert!(b.with_cross(|cross,_,_,_|Ok(cross.deliveries.is_empty())).unwrap());
+        }
+    }
+    #[test]
+    fn native_agent_held_event_requires_its_exact_affine_receipt_and_live_subscription(){
+        let(_dir,b,ctx,binding)=broker();let svc=service("example.held-events","1.0.0");
+        catalog(&b,&svc,OperationRisk::Read,Origin::Publisher("example".into())).unwrap();
+        let(_,p)=plugin(&b,"example.provider",ctx,&binding,vec![svc.clone()],vec![]);
+        let(_,port)=p.unwrap();let mut port=port.unwrap();
+        let stamp=mediation_stamp();let(_window_tx,window_rx)=tokio::sync::watch::channel(Some(stamp.window));
+        let receipt=mediation_receipt(&stamp,ctx,&binding,requirement(&svc.capability_id,"1.0.0",false));
+        let owner=NativeAgentRunOwner::from_native_run(stamp,binding.clone(),Arc::new(NativeAgentRunLatch::new()),window_rx,mediation_validity()).unwrap();
+        let agent=b.open_agent_capabilities(owner.clone(),receipt).unwrap();
+        let subscribe=||{
+            let offer=agent.prepare(owner.clone(),mediation_request(&svc.capability_id,"updates",Kind::Event,Value::Null)).unwrap();
+            let approval=mediation_approval(&offer);
+            let AgentCapabilityInvocation::Event(sub)=agent.begin(owner.clone(),offer,approval).unwrap() else{panic!("event required")};sub
+        };
+        let first_sub=subscribe();let mut first_publisher=subscription(&mut port);
+        let second_sub=subscribe();let mut second_publisher=subscription(&mut port);
+        for value in ["first","first-later"]{b.cross_publish_event(first_publisher.publish(json!(value),Instant::now()).unwrap()).unwrap();}
+        for value in ["second","third"]{b.cross_publish_event(second_publisher.publish(json!(value),Instant::now()).unwrap()).unwrap();}
+        let first=first_sub.poll(&owner).unwrap().unwrap();
+        assert!(first_sub.poll(&owner).unwrap().is_none()); // one held event, no gap or retire
+        let second=second_sub.poll(&owner).unwrap().unwrap();
+        assert!(second_sub.poll(&owner).unwrap().is_none());
+        let foreign=second.acceptance_intent().authorize(owner.clone()).unwrap();
+        assert!(first.accept(foreign).is_err()); // abandoning first retires exactly its stream
+        assert!(first_publisher.cancelled(Instant::now()));assert!(first_sub.poll(&owner).is_err());
+        assert!(!second_publisher.cancelled(Instant::now()));
+        let own=second.acceptance_intent().authorize(owner.clone()).unwrap();
+        let AgentCapabilityValue::Event(event)=second.accept(own).unwrap() else{panic!("event required")};
+        assert_eq!(event.value,json!("second"));assert_eq!(event.sequence,1);
+        let third=second_sub.poll(&owner).unwrap().unwrap();let acceptance=third.acceptance_intent().authorize(owner.clone()).unwrap();
+        drop(second_sub);assert!(second_publisher.cancelled(Instant::now()));assert!(third.accept(acceptance).is_err());
+        assert!(b.with_cross(|cross,_,_,_|Ok(cross.deliveries.is_empty())).unwrap());
+    }
+
+    #[test]
+    fn native_agent_shorter_lease_expiry_and_signed_wall_guard_terminate_queued_or_held_values(){
+        for cause in ["short-lease","wall-expiry","wall-rollback"]{
+            let(_dir,b,ctx,binding)=broker();let svc=service("example.expiring-agent","1.0.0");
+            catalog(&b,&svc,OperationRisk::Read,Origin::Publisher("example".into())).unwrap();
+            let(_,p)=plugin(&b,"example.provider",ctx,&binding,vec![svc.clone()],vec![]);
+            let(_,port)=p.unwrap();let mut port=port.unwrap();
+            let stamp=mediation_stamp();let(_window_tx,window_rx)=tokio::sync::watch::channel(Some(stamp.window));
+            let latch=Arc::new(NativeAgentRunLatch::new());
+            let receipt=mediation_receipt(&stamp,ctx,&binding,requirement(&svc.capability_id,"1.0.0",false));
+            let now=Instant::now();let lease=now+Duration::from_secs(5);let transport=now+Duration::from_secs(60);
+            let mut policy=mediation_validity();if cause=="short-lease"{policy.expires=lease.min(transport);}
+            let owner=NativeAgentRunOwner::from_native_run(stamp,binding.clone(),latch.clone(),window_rx,policy).unwrap();
+            // Repeated fresh native checks retain the original monotonic
+            // deadline and exact signed interval, never recompute from wall.
+            let fresh=NativeAgentRunOwner::from_native_run(NativeAgentStamp{session:owner.stamp.session,account:owner.stamp.account,
+                window:owner.stamp.window,run:owner.stamp.run,session_epoch:owner.stamp.session_epoch},binding.clone(),
+                latch.clone(),owner.window.clone(),policy).unwrap();
+            assert!(owner.same_live(&fresh));assert!(Arc::ptr_eq(&owner.validity,&fresh.validity));
+            let agent=b.open_agent_capabilities(owner.clone(),receipt).unwrap();
+            let offer=agent.prepare(owner.clone(),mediation_request(&svc.capability_id,"read-summary",Kind::Request,json!({"text":"bounded"}))).unwrap();
+            let approval=mediation_approval(&offer);let invocation=agent.begin(owner.clone(),offer,approval).unwrap();
+            if cause=="short-lease"{
+                // Operation deadline is 10s, approval deadline 20s; the
+                // native lease is 5s. Simulate the later queue observation.
+                assert!(port.try_next(lease+Duration::from_millis(1)).unwrap().is_none());
+                assert!(!latch.live());drop(invocation);continue;
+            }
+            b.cross_complete(request(&mut port).respond(json!({"text":"held"}))).unwrap();
+            let(_,output)=invocation.poll(owner.clone()).unwrap();
+            let AgentCapabilityOutput::Delivery(delivery)=output else{panic!("held delivery required")};
+            let acceptance=delivery.acceptance_intent().authorize(owner.clone()).unwrap();
+            let observed=if cause=="wall-expiry"{Duration::from_secs(policy.valid_until)}else{
+                owner.validity.last_wall.lock().unwrap().checked_sub(Duration::from_nanos(1)).unwrap()
+            };
+            // Deterministic wall sample uses the exact production checker;
+            // a rollback cannot rebase or extend the fixed deadline.
+            assert!(!owner.live_with(Instant::now(),||Some(observed)));
+            assert!(!latch.live());assert!((*delivery).accept(acceptance).is_err());
+        }
     }
 }
