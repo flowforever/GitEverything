@@ -36,6 +36,10 @@
     "./worker-invocation": {
       "types": "./worker-invocation.d.mts",
       "default": "./worker-invocation.mjs"
+    },
+    "./capability-services": {
+      "types": "./capability-services.d.mts",
+      "default": "./capability-services.mjs"
     }
   },
   "bin": {

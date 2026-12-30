@@ -1,0 +1,71 @@
+{
+  "schemaVersion": 4,
+  "id": "example.summary-provider",
+  "displayName": "Offline capability contract fixture",
+  "publisher": "example",
+  "version": "1.0.0",
+  "engines": {
+    "gitEverything": "^3.44.0",
+    "pluginApi": "1.0.0"
+  },
+  "runtime": {
+    "kind": "capability-descriptor"
+  },
+  "activationEvents": [],
+  "permissions": [],
+  "contributes": {},
+  "provides": [
+    {
+      "capabilityId": "example.repo-summary",
+      "version": "1.0.0",
+      "operations": [
+        {
+          "name": "read-summary",
+          "kind": "request",
+          "request": {
+            "type": "null"
+          },
+          "response": {
+            "type": "object",
+            "properties": {
+              "hasChanges": {
+                "type": "boolean"
+              },
+              "total": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100
+              }
+            },
+            "required": ["total", "hasChanges"]
+          },
+          "maxRequestBytes": 16,
+          "maxResponseBytes": 1024,
+          "timeoutMs": 1000
+        },
+        {
+          "name": "changes",
+          "kind": "event",
+          "request": {
+            "type": "null"
+          },
+          "response": {
+            "type": "object",
+            "properties": {
+              "count": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100
+              }
+            },
+            "required": ["count"]
+          },
+          "maxRequestBytes": 16,
+          "maxResponseBytes": 1024,
+          "timeoutMs": 1000
+        }
+      ],
+      "schemaDigest": "e17a4514e0efda43a9412ec5eb1f28680756ed95a7d6ca5d54e00ef1818a7ff3"
+    }
+  ]
+}

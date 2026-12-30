@@ -1,0 +1,10 @@
+{
+  "kind": "internal",
+  "rationale": "Separate schema-4 inactive platform Capability Provider/Consumer manifest and SDK; exact typed immutable contract digest, host-side provider binding and distinct Plugin/Core/Agent principal paths in native fixtures, no caller provider/identity/approval or direct dependency. Managed native catalog/registry and read-only repo-context fixture only; no public activation, live external Agent, production launcher or grant, no historical E2E admission.",
+  "fragments": [],
+  "cases": ["GE-AG-006", "GE-SEC-003"],
+  "assertions": [
+    "scripts/plugin-capability-services.test.mjs",
+    "scripts/plugin-capability-types.test.mjs"
+  ]
+}

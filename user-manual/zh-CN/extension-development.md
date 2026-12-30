@@ -83,6 +83,15 @@ macOS/Linux 要求专用文件夹属于当前系统用户且权限为 `0700`。�
 
 这是元数据和实际文件身份观察，不验证运行时依赖闭包、Provider 账号、沙箱或执行权限，不启动进程。Windows 等待原生私有目录 ACL 验证，暂不可用。正式签名权限、Attach 和真实 Session 仍关闭。
 
+
+### 平台 Capability Provider / Consumer（独立 Schema 4）
+
+新私有源码定义独立、默认未启用的 Schema 4 能力描述文件。Consumer 声明稳定的 Publisher 范围 Capability ID、精确／Caret 版本要求、可选／必需依赖和操作名称；Provider 声明相同 Contract ID／Version、类型化操作 Schema 与规范化 SHA-256 Digest。不直接调用或依赖其他插件 ID。若多方实现同一个受信任契约，必须由原生平台明确绑定；缺失、不兼容、冲突或已撤销时不能悄悄切换 Provider，Core 保留的契约不可伪造。
+
+开发 SDK 通过 Host 中介提供 `discover`、`invoke`、`subscribe`，使用不透明 Reference、受限 JSON Payload 与精确事件序列。Provider 和 Consumer 均需独立原生授权；插件不能自行声明授权或借用对方更大的权限。Plugin、Core、Agent 属于同一目录中的不同原生身份。`projectCapabilityToolCatalog` 只投影已经由 Host 筛选的 MCP／Harness 类型化工具元数据；原生 Agent Adapter 仍须认证 Account／Session／Checkout、使用现有审批并检查撤销。Read、Write、Destructive 风险分类由可信目录决定，不由调用方指定；不会因此开放任意 Git 写入、删除或合并。
+
+Schema 4 不走现有普通插件安装路径。既有 GitHub、npm、原生本地目录声明式安装方式保持不变；新源码和受控 Fixture 尚不代表生产 Provider、Launcher、真实 Agent Bridge 或广泛权限。可参考独立的 `examples/capability-platform/` 离线 Manifest，并运行 `node --test scripts/plugin-capability-services.test.mjs scripts/plugin-capability-types.test.mjs`。
+
 ## API 参考与测试
 
 - [完整开发者文档](https://github.com/flowforever/GitEverything/blob/master/docs/extension-development.md)：manifest、UI Schema、分发、权限、Rust 和 Harness 参考。文档描述源码能力，不表示已发布。

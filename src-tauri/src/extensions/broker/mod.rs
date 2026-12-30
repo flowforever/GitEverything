@@ -4,6 +4,8 @@
 //! filesystem paths, credentials, or an ambient service object.
 // Native notification transaction contract; real profile/storage/window issuer remains unavailable.
 mod notification_inbox;
+// Platform capability contracts and native provider/consumer registry.
+mod capability_registry;
 // Passive native profile qualification; no durable inbox issuer or IPC.
 mod notification_profile;
 mod storage;
@@ -303,6 +305,7 @@ struct State{
     contexts:HashMap<ContextId,VerifiedContext>,
     grants:HashMap<GrantId,Grant>,
     pending:HashMap<CallId,Pending>,
+    cross:capability_registry::CrossState,
 }
 impl State {
     fn cancel_where(&mut self,predicate:impl Fn(&Pending)->bool){
@@ -315,6 +318,7 @@ impl State {
         self.cancel_where(|pending|pending.grant==grant);
     }
     fn close_context(&mut self,context:ContextId){
+        self.cross.revoke_context(context);
         self.contexts.remove(&context);
         self.grants.retain(|_,grant|grant.scope!=Scope::Context(context));
         self.cancel_where(|pending|pending.context==Some(context));
@@ -361,6 +365,7 @@ impl Broker{
     pub(crate) fn deactivate(&self,instance:InstanceId)->BrokerResult<()>{
         let mut state=self.lock()?;
         if state.instances.remove(&instance).is_none(){return Err(fail(ErrorCode::NotFound,"Extension instance is not active."));}
+        state.cross.revoke_instance(instance);
         state.grants.retain(|_,g|g.instance!=instance);
         state.cancel_where(|p|p.instance==instance);
         Ok(())

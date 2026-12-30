@@ -10,6 +10,9 @@ pub(crate) mod broker;
 #[allow(dead_code)]
 pub(crate) mod acquisition;
 mod manifest;
+// Separate schema-4 metadata; never a legacy registry or runtime grant.
+#[allow(dead_code)]
+pub(crate) mod capability_manifest;
 mod theme_tokens;
 mod curated_harness;
 mod package;

@@ -79,6 +79,15 @@ The newer source also has a **private ABI2 signed compatibility and one-use snap
 
 In a matching Preview build, enable Developer Mode in Settings → Extensions, prepare the local checkout context, then select **Pi Agent → Local Pi developer profile → Select local profile**. The native folder picker and separate Observe only confirmation validate a private macOS/Linux folder and explicit SHA-256/size file inventory. Revoke discards observation; Developer Mode or owner/checkout-generation changes invalidate it. Windows remains unavailable until private-directory ACL verification exists. This does not start a process, validate runtime dependency closure, connect a provider or grant execution. See the [developer guide](https://github.com/flowforever/GitEverything/blob/master/docs/extension-development.md) for the manifest shape.
 
+
+### Platform Capability Provider / Consumer (new schema 4)
+
+The private source defines an inactive, separate schema 4 capability descriptor. Consumers name a stable publisher-scoped Capability ID, exact/caret version requirement, optional/required flag and operation names. Providers declare the same contract ID/version, typed operation schemas and canonical SHA-256 digest. They do not call one another directly. If two trusted providers implement the same contract, the native host uses an explicit configured binding; a missing, incompatible, ambiguous or revoked binding never silently falls back. Core-reserved contracts cannot be spoofed.
+
+The developer SDK exposes host-mediated `discover`, `invoke` and `subscribe` through opaque references, closed bounded JSON payloads and an exact event sequence. Both provider and consumer require independent native grants; caller metadata cannot grant authority or borrow a provider's permissions. Plugin, Core and Agent are separate native principals of the same catalog. `projectCapabilityToolCatalog` produces host-filtered MCP/Harness-friendly typed tool metadata only; the native Agent adapter must still authenticate account/session/checkout, enforce existing approvals and recheck revocation. Read, write and destructive risks are defined by the trusted catalog, not the caller. This does not enable unrestricted Git writes, deletion or merge.
+
+Schema 4 is not accepted by the legacy ordinary installation path; existing GitHub/npm/native directory declarative installation is unchanged. The new private source and managed fixtures do not establish a production provider/launcher, live Agent bridge or broad permissions. See the separate offline manifests under `examples/capability-platform/`; the developer SDK test command is `node --test scripts/plugin-capability-services.test.mjs scripts/plugin-capability-types.test.mjs`.
+
 ## Reference and testing
 
 - [Full developer guide](https://github.com/flowforever/GitEverything/blob/master/docs/extension-development.md) — detailed manifest, UI schema, distribution, permissions, Rust and Harness reference. It describes source capabilities, not a release promise.

@@ -191,6 +191,19 @@ impl<'a> HostGitReadContext<'a>{
         Ok(Self{broker,context,binding,dirs,base_tree,head_tree,paths:approved})
     }
     pub(crate) fn id(&self)->ContextId{self.context}
+    /// Existing native Git checkout authorization is the only input to this
+    /// compiled read-only platform capability; no path or new Host grant.
+    pub(super) fn platform_context_provider(&self)->super::capability_registry::Checked<super::capability_registry::CoreRepoContextProvider<'_,'a>>{
+        self.broker.cross_repo_context_provider(self)
+    }
+    pub(super) fn platform_context_identity(&self)->(&Broker,ContextId,&VerifiedContext){(self.broker,self.context,&self.binding)}
+    pub(super) async fn platform_context_recheck(&self,cancel:&Cancellation)->BrokerResult<()>{
+        cancel.check()?;
+        if verify_checkout(&self.dirs,Some(cancel)).await?!=self.binding.head().len(){return Err(stale());}
+        self.dirs.verify()?;cancel.check()?;
+        let state=self.broker.lock()?;
+        if state.contexts.get(&self.context)!=Some(&self.binding){return Err(stale());}Ok(())
+    }
     async fn blob(&self,tree:&str,path:&str,cancel:&Cancellation)->BrokerResult<Option<ImmutableBlob>>{
         let parts=path_parts(path)?;
         if !self.paths.contains(path){return Err(super::denied());}

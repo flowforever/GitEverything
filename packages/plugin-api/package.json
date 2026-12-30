@@ -1,1 +1,34 @@
-{"name":"@giteverything/plugin-api","version":"1.0.0-preview.1","private":true,"type":"module","license":"Apache-2.0","exports":{".":{"types":"./index.d.mts","default":"./index.mjs"},"./manifest.schema.json":"./manifest.schema.json","./theme-resource.mjs":{"types":"./theme-resource.d.mts","default":"./theme-resource.mjs"}},"files":["index.mjs","index.d.mts","manifest.schema.json","README.md","theme-resource.mjs","theme-resource.d.mts"]}
+{
+  "name": "@giteverything/plugin-api",
+  "version": "1.0.0-preview.1",
+  "private": true,
+  "type": "module",
+  "license": "Apache-2.0",
+  "exports": {
+    ".": {
+      "types": "./index.d.mts",
+      "default": "./index.mjs"
+    },
+    "./manifest.schema.json": "./manifest.schema.json",
+    "./theme-resource.mjs": {
+      "types": "./theme-resource.d.mts",
+      "default": "./theme-resource.mjs"
+    },
+    "./capability-manifest": {
+      "types": "./capability-manifest.d.mts",
+      "default": "./capability-manifest.mjs"
+    },
+    "./capability-manifest.schema.json": "./capability-manifest.schema.json"
+  },
+  "files": [
+    "index.mjs",
+    "index.d.mts",
+    "manifest.schema.json",
+    "README.md",
+    "theme-resource.mjs",
+    "theme-resource.d.mts",
+    "capability-manifest.mjs",
+    "capability-manifest.d.mts",
+    "capability-manifest.schema.json"
+  ]
+}

@@ -360,3 +360,24 @@ This validates reproducible bytes, offline npm installation in a disposable
 consumer, every existing SDK export, exact source/member digests, and synthetic
 GitHub/npm/local package identity and tamper/consent rejection. It does not run
 an AI Provider, build the app or admit release evidence.
+
+## Separate platform capability descriptor (schema 4)
+
+This private SDK's `@giteverything/plugin-sdk/capability-services` entry is a host-mediated client, not a bridge factory or an executable plugin runtime. Validate an inactive schema 4 descriptor with `@giteverything/plugin-api/capability-manifest` (async exact digest validation). Legacy schema 1/2 validation and installation are unchanged. Optional/required contracts are named by publisher-scoped Capability ID and stable version; the consumer never names a provider plugin. The native host owns exact provider binding, trusted operation risk and both principal grants.
+
+```ts
+import { createCapabilityClient, projectCapabilityToolCatalog } from "@giteverything/plugin-sdk/capability-services";
+import type { InferCapabilityPayload } from "@giteverything/plugin-api/capability-manifest";
+
+// hostTransport is already bound to the exact authenticated native principal.
+const client = createCapabilityClient(hostTransport, manifest.consumes ?? []);
+const selection = await client.discover("example.repo-summary", "^1.0.0");
+if (selection.status === "available") {
+  const result = await client.invoke(selection.reference, "read-summary", null);
+  const subscription = await client.subscribe(selection.reference, "changes", null, onEvent);
+  await subscription.unsubscribe();
+}
+const metadata = projectCapabilityToolCatalog(hostFilteredCatalog);
+```
+
+Known contract schemas can use `InferCapabilityPayload` for developer TypeScript shapes; runtime schemas and byte limits are always checked independently. An Agent's host-filtered metadata is an MCP/Harness projection only; it is not an executor or permission grant. The exact native identity, current context, trusted contract and dual permissions remain authoritative. Synthetic examples under `examples/capability-platform/` deliberately do not activate a production provider.

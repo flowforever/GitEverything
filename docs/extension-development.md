@@ -386,6 +386,45 @@ Read [OpenCode V2](https://github.com/flowforever/GitEverything/blob/d57a7285f14
 
 A future real external adapter launch requires validated independently signed provider/profile/package binding (not a digest/hash cycle), real approved native owner/account/checkout/session/transport proof, exact capability intersection and one-use consent, OS resource/confinement/cleanup, revocation/late result isolation and real provider interoperability. Never use the fixture or metadata path as a production workaround.
 
+
+### Platform Capability Provider / Consumer (separate schema 4)
+
+GitEverything's private platform capability contract allows a consumer to depend on a stable **Capability ID**, not another plugin's identity or private code. A provider declares an implementation under `provides`: exact `capabilityId`, stable version, `schemaDigest` and typed operations. A consumer declares `consumes`: Capability ID, exact or canonical caret version range, explicit optional/required flag and operation names/kinds. There is no consumer-facing `providerId`, no import of another package's private module, and no automatic replacement provider.
+
+The separate schema 4 manifest is `runtime: { "kind": "capability-descriptor" }`, with empty permissions, activation events and contributions. Use the standalone SDK validation path; it is intentionally not accepted by existing schema 1/2 ordinary installation or the schema 3 executable ABI. The current source supports inert declarations, strict closed JSON schema/size limits, a private native catalog/registry fixture and an SDK host adapter contract. It does not silently migrate an old registry or give a schema 4 package a callable runtime. A new immutable managed admission and independently trusted active provider remain prerequisites.
+
+Contract IDs are publisher-scoped (for example `example.repo-summary`), stable versions use exact or caret ranges, and `giteverything.*` names are reserved to native Core catalog authority. A foreign publisher may implement a trusted contract only after the host authenticates its endorsement and exact matching digest; it cannot define the other publisher's schema. Matching ID/version with a conflicting digest fails closed. Multiple compatible providers require an explicit host configuration or user/context binding; discovery does not silently choose, fall back after revocation, or allow dependency cycles. An unavailable optional capability is returned explicitly; required availability is not inferred.
+
+Schemas are closed recursive JSON values: null/boolean, bounded safe integer, UTF-8 byte-limited string, bounded array and exact object with declared properties/required keys. The manifest is bounded, schemas depth ≤4, provider/consumer contracts and operations ≤16, arrays ≤64 entries, object fields ≤16, request/response ≤64 KiB and timeout ≤10 seconds. A stable digest covers the exact capability ID/version/operation contracts and limits, canonical sorted keys/operations/required fields and the domain `giteverything.capability-contract.v1` followed by NUL. Strict signed/installed identity and native catalog membership are different from syntactic digest validation.
+
+```ts
+import { validateCapabilityManifestText } from "@giteverything/plugin-api/capability-manifest";
+import { createCapabilityClient } from "@giteverything/plugin-sdk/capability-services";
+
+const result = await validateCapabilityManifestText(manifestText, { appVersion: "3.44.1" });
+if (!result.ok) throw new Error(result.issues[0].code);
+
+// hostTransport is supplied only by the authenticated native host adapter.
+// There is intentionally no SDK factory for obtaining a live production bridge.
+const client = createCapabilityClient(hostTransport, result.manifest.consumes ?? []);
+const selection = await client.discover("example.repo-summary", "^1.0.0");
+if (selection.status === "available") {
+  const summary = await client.invoke(selection.reference, "read-summary", null);
+  const sub = await client.subscribe(selection.reference, "changes", null, event => {
+    console.log(event);
+  });
+  await sub.unsubscribe();
+}
+```
+
+The SDK checks declared operations, bounded JSON requests and responses and exact subscription ID/monotonic contiguous sequence. The reference is opaque, native-owned and context/version-bound; no provider identity, principal, credential, scope, risk category or claimed approval comes from the caller. Native Core independently enforces the exact installed identities, active catalog, current registry/window/checkout/session, revocation, bounded deadline and the separate consumer **and** provider grants. A consumer cannot borrow the provider's wider permissions, launder a restricted operation or turn a declarative package into executable code. The trusted catalog classifies read, write and destructive operations; existing native authorization and exact per-operation approval still apply. No broad Git stage/commit/delete/merge/write permission is inherited or automatically approved.
+
+Plugin, Core and Agent are distinct host-bound consumer principals of the same contract. A future authenticated Codex/Pi/OpenCode/MCP/Harness adapter uses the same catalog and invocation path, not a plugin impersonation or duplicate permission system. `projectCapabilityToolCatalog` turns an already host-filtered catalog into deterministic tool/event metadata (closed `payload` input and `value` output objects, risk hints, limits). It is not a tool executor or a live MCP server and does not determine trust. A native adapter must authenticate the Agent account/session/context, enforce existing approvals and expose only its permitted contracts. The private read-only native `giteverything.repo-context@1.0.0` / `read-context` fixture illustrates an exact checkout-bound capability: only opaque repository, worktree, base, head and generation metadata, not ambient paths, file contents, credentials or unrestricted writes. The actual native fixture and issuer boundaries require independent validation. The intent is that other GitEverything contracts can be exposed through the same platform, not that every API is already callable by an Agent.
+
+Offline examples: `examples/capability-platform/provider/manifest.json`, `alternate-provider/manifest.json` and `consumer/manifest.json` show two interchangeable providers with the same contract/digest, and a consumer that names neither provider. Run `node --test scripts/plugin-capability-services.test.mjs scripts/plugin-capability-types.test.mjs` for deterministic schema/digest, binding/ambiguity, stale reference, event and Agent metadata tests. Synthetic SDK transports and native fixtures are not production grants or actual external Agent access. A real provider still requires independently approved trusted deployment and an authenticated managed host bridge.
+
+**中文摘要：** 插件通过 Capability ID 声明提供与消费，不直接依赖其他插件 ID；多 Provider 需由平台明确绑定，不能自行 fallback。插件、Core、Agent 使用同一原生授权模型；SDK 的类型校验与工具目录投影并不代表已开放实际运行、任意 Git 写入或外部 Harness 的生产权限。
+
 ## 9. Test, debug and ship safely
 
 From the exact checkout, Node 24 (no app package rebuild):
