@@ -5,8 +5,10 @@
 use super::{enrollment::{self,AdmittedInactive,EnrollmentDenied,QuarantinedInactiveConsent,QuarantinedEnrollmentOffer,ExecutionConsentDenied,ExecutionOffer},*};
 use crate::extensions::broker::{
     harness_selection::host_context::live_target::{WorkerTargetLease,QuarantineOwner},
-    worker_provenance::{InstalledInvocationTrust,InvocationTrustView},
+    worker_provenance::{InstalledInvocationTrust,InvocationTrustView,AuthenticatedDeploymentCandidate},
+    component_snapshot::abi2_catalog::{CompatibleAbi2Package,inactive_admission::{Abi2InactiveRegistry,AdmissionDenied,NativeOffer,AdmittedAbi2Inactive,SnapshotInvocationGrant}},
 };
+use super::{output_publication::NativeStatusRequest,registered_snapshot_transport::{RegisteredSnapshotTransport,RegisteredLaunch,RegisteredPublicationPermit}};
 use std::sync::Arc;
 use tauri::WebviewWindow;
 use tauri_plugin_dialog::{DialogExt,MessageDialogButtons,MessageDialogKind};
@@ -21,6 +23,14 @@ pub(in crate::extensions::broker) enum NativeInvocationDenied{
     OsEnforcementUnavailable,
 }
 type NativeResult<T>=std::result::Result<T,NativeInvocationDenied>;
+impl From<AdmissionDenied> for NativeInvocationDenied{
+    fn from(e:AdmissionDenied)->Self{match e{
+        AdmissionDenied::TrustUnavailable=>Self::SignedDeploymentUnavailable,
+        AdmissionDenied::Owner=>Self::ContextUnavailable,AdmissionDenied::Signature=>Self::OwnerConsentUnavailable,
+        AdmissionDenied::Stale=>Self::Expired,AdmissionDenied::Package=>Self::InstalledComponentUnavailable,
+        AdmissionDenied::State=>Self::State,
+    }}
+}
 impl From<EnrollmentDenied> for NativeInvocationDenied{
     fn from(e:EnrollmentDenied)->Self{match e{
         EnrollmentDenied::TrustUnavailable|EnrollmentDenied::WorkerUnavailable=>Self::SignedDeploymentUnavailable,
@@ -97,17 +107,19 @@ impl Drop for Reservation{fn drop(&mut self){self.slot.retire(self.token)}}
 /// consent slot. No substitute registry or cloned native offer can be bound.
 pub(crate) struct NativeInvocationBroker{
     registry:ExecutableRegistry,
+    abi2_inactive:Abi2InactiveRegistry,
     slot:Arc<PromptSlot>,
     output:super::output_publication::PublicationGate,
 }
 impl NativeInvocationBroker{
     pub(crate) fn new()->Self{
-        Self{registry:ExecutableRegistry::new(),slot:Arc::new(PromptSlot::default()),output:super::output_publication::PublicationGate::default()}
+        Self{registry:ExecutableRegistry::new(),abi2_inactive:Abi2InactiveRegistry::new(),slot:Arc::new(PromptSlot::default()),output:super::output_publication::PublicationGate::default()}
     }
     // Native window/context teardown retires the current exact slot. The
     // physical dialog remains occupied until its callback actually closes.
     pub(crate) fn retire_context(&self){
         self.output.retire_context();
+        self.abi2_inactive.retire_context();
         if let Ok(mut slot)=self.slot.0.lock(){
             if let Some(s)=slot.as_mut(){s.cancelled=true;}
         }
@@ -169,6 +181,65 @@ impl NativeInvocationBroker{
         Ok(decision)
     }
 
+    /// Separate native ABI2 inactive admission. The exact compatible
+    /// package must already be authenticated by the protected ABI2 catalog.
+    /// No renderer route or owner signer is provided here; unavailable
+    /// protected policy denies before the shared native dialog is opened.
+    pub(in crate::extensions::broker) async fn request_abi2_inactive<'a>(&'a self,window:&WebviewWindow,
+        package:CompatibleAbi2Package,worker:&mut AuthenticatedDeploymentCandidate)->NativeResult<NativeAbi2InactiveDecision<'a>>{
+        use tauri::Manager;
+        let app=window.app_handle();
+        let managed=app.try_state::<NativeInvocationBroker>().ok_or(NativeInvocationDenied::ContextUnavailable)?;
+        if !std::ptr::eq(&*managed,self)||app.config().identifier!=crate::app_identity::APP_IDENTIFIER{
+            return Err(NativeInvocationDenied::ContextUnavailable);
+        }
+        let offer=self.abi2_inactive.begin_native(window,package,worker)?;
+        let deadline=offer.expires();let reservation=self.slot.reserve(deadline)?;
+        let challenge=sha(offer.challenge_bytes(window)?);
+        let decision=NativeAbi2InactiveDecision{broker:self,reservation,offer,challenge};
+        decision.recheck(window)?;
+        let text=decision.offer.native_review_text();let(tx,rx)=tokio::sync::oneshot::channel();
+        let slot=Arc::clone(&decision.reservation.slot);let token=decision.reservation.token;
+        slot.opened(token)?;
+        window.dialog().message(text).title("Approve exact inactive ABI2 extension").kind(MessageDialogKind::Warning)
+            .buttons(MessageDialogButtons::OkCancelCustom("Approve inactive only".into(),"Cancel".into())).parent(window)
+            .show(move|approved|{slot.closed(token);let _=tx.send(approved);});
+        let approved=tokio::time::timeout_at(tokio::time::Instant::from_std(deadline),rx).await
+            .map_err(|_|NativeInvocationDenied::Expired)?.map_err(|_|NativeInvocationDenied::Cancelled)?;
+        if !approved{return Err(NativeInvocationDenied::Cancelled);}
+        decision.recheck(window)?;Ok(decision)
+    }
+
+    /// Actual native status capture step for ABI2. The independently issued
+    /// snapshot permission is opaque and uninhabited today. No renderer
+    /// path, counts, bytes or owner token are accepted.
+    pub(super) async fn capture_abi2_status(&self,window:&WebviewWindow,
+        permission:crate::extensions::broker::harness_selection::host_context::live_target::status_capture::StatusSnapshotPermit)
+        ->NativeResult<(WorkerTargetLease,NativeStatusRequest)>{
+        use tauri::Manager;
+        let app=window.app_handle();
+        let managed=app.try_state::<NativeInvocationBroker>().ok_or(NativeInvocationDenied::ContextUnavailable)?;
+        if !std::ptr::eq(&*managed,self)||app.config().identifier!=crate::app_identity::APP_IDENTIFIER{return Err(NativeInvocationDenied::ContextUnavailable);}
+        let target=WorkerTargetLease::capture(window).await.map_err(|_|NativeInvocationDenied::ContextUnavailable)?;
+        let status=RegisteredSnapshotTransport::capture_native(window,&target,permission).await.map_err(|_|NativeInvocationDenied::ContextUnavailable)?;
+        Ok((target,status))
+    }
+    /// Join only the broker's own distinct ABI2 inactive admission to
+    /// actual native status, separate invocation/launch/publication grants.
+    /// This prepares an exact private frame; no OS launch or worker output
+    /// delivery is authorized by this application bridge.
+    pub(super) async fn prepare_abi2_registered<'a>(&self,window:&WebviewWindow,
+        admitted:&'a AdmittedAbi2Inactive<'_>,worker:&mut AuthenticatedDeploymentCandidate,
+        target:&WorkerTargetLease,status:NativeStatusRequest,grant:SnapshotInvocationGrant,
+        launch:RegisteredLaunch,publication:RegisteredPublicationPermit)->NativeResult<RegisteredSnapshotTransport<'a>>{
+        use tauri::Manager;
+        let app=window.app_handle();let managed=app.try_state::<NativeInvocationBroker>().ok_or(NativeInvocationDenied::ContextUnavailable)?;
+        if !std::ptr::eq(&*managed,self)||app.config().identifier!=crate::app_identity::APP_IDENTIFIER||
+            !admitted.is_for(&self.abi2_inactive){return Err(NativeInvocationDenied::ContextUnavailable);}
+        RegisteredSnapshotTransport::prepare_native(admitted,worker,window,target,status,grant,launch,publication).await
+            .map_err(|_|NativeInvocationDenied::OsEnforcementUnavailable)
+    }
+
     /// The only supported transform input is the exact prepared immutable
     /// checkout HEAD. No argument accepts a path, provider, account, guest
     /// bytes, arbitrary transform data or a renderer approval flag.
@@ -216,6 +287,32 @@ impl NativeInvocationBroker{
     }
 }
 fn hex(bytes:&[u8])->String{bytes.iter().map(|x|format!("{x:02x}")).collect()}
+
+/// Affirmative native inactive-only choice still requires the independent
+/// exact owner signature. Dropping the result retires the exact new row.
+#[must_use="inactive ABI2 choice only; not an execution grant"]
+pub(in crate::extensions::broker) struct NativeAbi2InactiveDecision<'a>{
+    broker:&'a NativeInvocationBroker,reservation:Reservation,offer:NativeOffer,challenge:[u8;32],
+}
+impl<'a> NativeAbi2InactiveDecision<'a>{
+    fn recheck(&self,window:&WebviewWindow)->NativeResult<()>{
+        self.reservation.slot.check(self.reservation.token)?;
+        if sha(self.offer.challenge_bytes(window)?)!=self.challenge{return Err(NativeInvocationDenied::State);}
+        self.reservation.slot.check(self.reservation.token)
+    }
+    pub(in crate::extensions::broker) fn challenge_bytes(&self,window:&WebviewWindow)->NativeResult<&[u8]>{
+        self.recheck(window)?;Ok(self.offer.challenge_bytes(window)?)
+    }
+    pub(in crate::extensions::broker) fn cancel(self)->NativeResult<()>{self.reservation.slot.cancel(self.reservation.token)}
+    pub(in crate::extensions::broker) fn finish(self,window:&WebviewWindow,
+        worker:&mut AuthenticatedDeploymentCandidate,signature:&[u8])->NativeResult<AdmittedAbi2Inactive<'a>>{
+        self.recheck(window)?;
+        let Self{broker,reservation,offer,challenge:_}=self;
+        let inactive=broker.abi2_inactive.approve_native(window,offer,worker,signature)?;
+        reservation.slot.check(reservation.token)?;
+        Ok(inactive)
+    }
+}
 
 /// A native affirmative inactive-only decision, bound to the original
 /// window generation, durable quarantine, protected trust, and one physical

@@ -1,6 +1,6 @@
 {
   "kind": "internal",
-  "rationale": "Private ABI2 typed snapshot transport and signed package compatibility fixtures, including owner-bound one-use response custody, authenticated exact catalog and component policy, separate default ABI1 rejection, and immutable held-native-candidate checks. Inline Rust fixture tests are recorded in the private source and Worker/Core validation rosters; no production issuer, launch, executable activation or historical E2E admission.",
+  "rationale": "Private ABI2 typed snapshot transport and signed package compatibility fixtures, including owner-bound one-use response custody, authenticated exact catalog and component policy, separate default ABI1 rejection, immutable held-native-candidate checks, exact signed native owner challenge and inactive registry, and registered native transport retirement, replay and terminal cleanup. Inline Rust fixtures are recorded in the private source and Worker/Core validation rosters. No production issuer, launch, executable activation, live renderer delivery or historical E2E admission.",
   "fragments": [],
   "cases": ["GE-SEC-003"],
   "assertions": []

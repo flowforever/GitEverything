@@ -6,7 +6,7 @@ use crate::extensions::worker_readiness::{MAX_COMPONENT_BYTES, WORKER_ABI};
 use ring::digest;
 use serde::{Deserialize, Serialize};
 
-mod abi2_catalog;
+pub(super) mod abi2_catalog;
 
 const SCHEMA:u32=2;
 const PLUGIN_API:&str="1.0.0";

@@ -572,6 +572,8 @@ impl QuarantineOwner{
         let(h,w)=owner(window,false).map_err(str::to_owned)?;
         if h.owner!=self.0.owner||w!=self.1{return Err("Native window changed.".into());}Ok(())
     }
+    /// Exact native owner window nonce; no renderer input or authority.
+    pub(in crate::extensions::broker) fn window_nonce(&self)->Uuid{self.1.nonce}
     /// Linearize the actual native mutation against window retirement. No
     /// renderer, provider, network or native UI call is allowed inside action.
     pub(crate) fn with_commit<T>(&self,action:impl FnOnce()->std::result::Result<T,String>)->std::result::Result<T,String>{

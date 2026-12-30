@@ -4,6 +4,8 @@
 use super::*;
 use crate::extensions::broker::worker_provenance::{AuthenticatedDeploymentCandidate,WorkerReleaseIdentity};
 
+pub(in crate::extensions::broker) mod inactive_admission;
+
 const ABI:&str="2.0.0";
 const WORLD_ABI2:&str="giteverything:extension/authorized-transform@1.0.0";
 const IMPORT:&str="giteverything:extension/authorized-snapshot@1.0.0";
@@ -132,7 +134,7 @@ fn validate_material(manifest:&[u8],component:&[u8],raw_lock:&[u8],p:&Expected)-
 
 /// Separate inactive bytes. Deliberately not VerifiedExecutable, no
 /// conversion into the ABI1 registry/consent, no methods exposing raw bytes.
-pub(super) struct CompatibleAbi2Package{
+pub(in crate::extensions::broker) struct CompatibleAbi2Package{
     manifest:Box<[u8]>,component:Box<[u8]>,source_lock:Box<[u8]>,
     catalog:Catalog,catalog_digest:[u8;32],policy:Policy,held:WorkerReleaseIdentity,
 }
@@ -175,7 +177,7 @@ fn authenticate(entries:Vec<Entry>,raw_lock:Vec<u8>,raw_catalog:&[u8],signature:
 mod tests{
     use super::*;
     use ring::signature::{Ed25519KeyPair,KeyPair};
-    fn signer(value:u8)->Ed25519KeyPair{Ed25519KeyPair::from_seed_unchecked(&[value;32]).unwrap()}
+    pub(super) fn signer(value:u8)->Ed25519KeyPair{Ed25519KeyPair::from_seed_unchecked(&[value;32]).unwrap()}
     fn seal(raw:&[u8],key:&Ed25519KeyPair)->Vec<u8>{key.sign(&signature_message(raw).unwrap()).as_ref().to_vec()}
     fn policy(held:&WorkerReleaseIdentity)->Policy{
         Policy{abi2_catalog_key:signer(17).public_key().as_ref().try_into().unwrap(),
@@ -211,6 +213,11 @@ mod tests{
     }
     fn signed(c:&Catalog)->(Vec<u8>,Vec<u8>){
         let raw=serde_json::to_vec(c).unwrap();let sig=seal(&raw,&signer(17));(raw,sig)
+    }
+    pub(super) fn compatible_fixture(worker:&mut AuthenticatedDeploymentCandidate)->(CompatibleAbi2Package,Policy){
+        let held=worker.rechecked_release_identity().unwrap();let policy=policy(&held);
+        let(m,body,mut c)=fixture(&held);let(e,l)=material(&m,&body,&mut c);let(raw,sig)=signed(&c);
+        (authenticate_with(e,l,&raw,&sig,worker,Some(policy.clone())).unwrap(),policy)
     }
     #[test]
     fn abi2_exact_signed_material_is_inactive_and_abi1_never_accepts_it(){

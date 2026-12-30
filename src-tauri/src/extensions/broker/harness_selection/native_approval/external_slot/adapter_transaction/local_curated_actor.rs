@@ -107,7 +107,16 @@ enum LocalState<T,G:OwnedLocalProcess>{
     Pending(LaunchedLocal<T,G>),
     Attached{session:SessionHandle,owned:Option<G>},
 }
-struct LocalActor<T,G:OwnedLocalProcess>{owner:LocalOwner,state:LocalState<T,G>}
+#[derive(Clone)]
+pub(super) struct ActorProjectionLiveness(Arc<AtomicBool>);
+impl ActorProjectionLiveness{
+    fn new()->Self{Self(Arc::new(AtomicBool::new(true)))}
+    pub(super) fn live(&self)->bool{self.0.load(Ordering::Acquire)}
+    fn retire(&self){self.0.store(false,Ordering::Release);}
+    #[cfg(test)] pub(super) fn fixture()->Self{Self::new()}
+    #[cfg(test)] pub(super) fn retire_fixture(&self){self.retire()}
+}
+struct LocalActor<T,G:OwnedLocalProcess>{owner:LocalOwner,state:LocalState<T,G>,projection_liveness:ActorProjectionLiveness}
 /// Owner maintenance is scheduled by the native actor event loop, never
 /// by a renderer IPC or an extension. The watcher originates in HostContexts.
 /// Call refresh before accepting commands, then select wait() against the
@@ -117,6 +126,9 @@ pub(super) struct LocalOwnerMaintenance{owner:watch::Receiver<Option<Uuid>>}
 pub(super) enum MaintenanceWake{WindowChanged,Deadline,OwnerSourceClosed}
 impl LocalOwnerMaintenance{
     pub(super) fn from_native_host(host:&HostContexts)->Self{Self{owner:host.watch_window_generation()}}
+    pub(super) fn current_generation(&self)->Option<Uuid>{if self.owner.has_changed().is_err(){None}else{*self.owner.borrow()}}
+    #[cfg(test)]
+    pub(super) fn fixture_receiver(owner:watch::Receiver<Option<Uuid>>)->Self{Self{owner}}
     pub(super) fn refresh<T:Read+Write,G:OwnedLocalProcess>(&mut self,host:&mut LocalCuratedHost<T,G>)->bool{
         if self.owner.has_changed().is_err(){host.reconcile_current_window(None);return false}
         let current=*self.owner.borrow_and_update();
@@ -149,7 +161,7 @@ impl<T:Read+Write,G:OwnedLocalProcess> LocalCuratedHost<T,G>{
     /// Pending companion: separate launch permit first, separate actual
     /// authenticated peer attach consent afterward. No provider traffic is
     /// accepted before attach; refusal tears down only our own process.
-    pub(super) fn launch_pi(&mut self,window:&WebviewWindow,current:&NativeContext,permit:LocalLaunchPermit,launcher:&mut impl TrustedLocalLauncher<T,G>)->Result<LocalActorHandle>{
+    pub(super) fn launch_pi(&mut self,window:&WebviewWindow,current:&NativeContext,permit:LocalLaunchPermit,launcher:&mut (impl TrustedLocalLauncher<T,G> + ?Sized))->Result<LocalActorHandle>{
         self.sweep_pending_expired();
         let owner=LocalOwner::current(current)?;
         if !verify_adapter_operation_window(window,owner.window,true){return Err(AdapterError::Denied)}
@@ -162,7 +174,7 @@ impl<T:Read+Write,G:OwnedLocalProcess> LocalCuratedHost<T,G>{
             !verify_adapter_operation_window(window,owner.window,false){
             launched.guard.retire_owned();self.ledger.retire(handle);return Err(AdapterError::Stale)
         }
-        self.actors.insert(handle.0,LocalActor{owner,state:LocalState::Pending(launched)});Ok(handle)
+        self.actors.insert(handle.0,LocalActor{owner,state:LocalState::Pending(launched),projection_liveness:ActorProjectionLiveness::new()});Ok(handle)
     }
     fn actor(&self,handle:LocalActorHandle,current:&NativeContext)->Result<&LocalActor<T,G>>{
         let row=self.actors.get(&handle.0).ok_or(AdapterError::Stale)?;
@@ -177,8 +189,8 @@ impl<T:Read+Write,G:OwnedLocalProcess> LocalCuratedHost<T,G>{
         let row=self.actors.remove(&handle.0).ok_or(AdapterError::Stale)?;
         let LocalState::Pending(LaunchedLocal{peer,deadline,transport,provider_session,expires,mut guard})=row.state else{return Err(AdapterError::State)};
         match self.manager.attach(window,current,store,query,artifacts,consent,peer,transport,provider_session,expires,deadline){
-            Ok(session)=>{self.actors.insert(handle.0,LocalActor{owner:row.owner,state:LocalState::Attached{session,owned:Some(guard)}});Ok(())},
-            Err(e)=>{guard.retire_owned();self.ledger.retire(handle);Err(e)}
+            Ok(session)=>{self.actors.insert(handle.0,LocalActor{owner:row.owner,state:LocalState::Attached{session,owned:Some(guard)},projection_liveness:row.projection_liveness});Ok(())},
+            Err(e)=>{row.projection_liveness.retire();guard.retire_owned();self.ledger.retire(handle);Err(e)}
         }
     }
     pub(super) fn attach_existing(&mut self,window:&WebviewWindow,current:&NativeContext,store:&Store,query:&DescriptorQuery<'_>,artifacts:&Artifacts<'_>,
@@ -189,7 +201,7 @@ impl<T:Read+Write,G:OwnedLocalProcess> LocalCuratedHost<T,G>{
         let handle=LocalActorHandle(new_id());self.ledger.reserve_slot(handle)?;
         if let Err(e)=self.ledger.reserve_transport(transport){self.ledger.retire(handle);return Err(e)}
         match self.manager.attach(window,current,store,query,artifacts,consent,peer,transport,provider_session,expires,deadline){
-            Ok(session)=>{self.actors.insert(handle.0,LocalActor{owner,state:LocalState::Attached{session,owned:None}});Ok(handle)},
+            Ok(session)=>{self.actors.insert(handle.0,LocalActor{owner,state:LocalState::Attached{session,owned:None},projection_liveness:ActorProjectionLiveness::new()});Ok(handle)},
             Err(e)=>{self.ledger.retire(handle);Err(e)}
         }
     }
@@ -255,6 +267,9 @@ impl<T:Read+Write,G:OwnedLocalProcess> LocalCuratedHost<T,G>{
         self.after_operation(handle,session,result)
     }
     pub(super) fn contains_projection_actor(&self,handle:LocalActorHandle)->bool{self.actors.contains_key(&handle.0)}
+    pub(super) fn projection_liveness(&self,handle:LocalActorHandle,current:&NativeContext)->Result<ActorProjectionLiveness>{
+        let row=self.actor(handle,current)?;if !row.projection_liveness.live(){return Err(AdapterError::Stale)}Ok(row.projection_liveness.clone())
+    }
     pub(super) fn pull(&mut self,handle:LocalActorHandle,run:Uuid,window:&WebviewWindow,current:&NativeContext,store:&Store,query:&DescriptorQuery<'_>,artifacts:&Artifacts<'_>)->Result<Option<Delivery>>{
         let session=self.attached(handle,current)?;let result=self.manager.take_projection(session,run,window,current,store,query,artifacts);self.after_operation(handle,session,result)
     }
@@ -286,8 +301,17 @@ impl<T:Read+Write,G:OwnedLocalProcess> LocalCuratedHost<T,G>{
         }
         self.retire_actor(handle);Ok(())
     }
+    /// A failed native reply can orphan a newly attached/started actor.
+    /// Retire only the exact actor whose owned context was verified when the
+    /// command ran, no foreign session or process can be selected.
+    pub(super) fn retire_abandoned_reply(&mut self,handle:LocalActorHandle,current:&NativeContext){
+        let session=match self.actor(handle,current){Ok(row)=>match &row.state{LocalState::Attached{session,..}=>Some(*session),LocalState::Pending(_)=>None},Err(_)=>return};
+        if let Some(session)=session{self.manager.retire_abandoned_session(session);}
+        self.retire_actor(handle);
+    }
     fn retire_actor(&mut self,handle:LocalActorHandle){
         if let Some(row)=self.actors.remove(&handle.0){
+            row.projection_liveness.retire();
             match row.state{LocalState::Pending(mut p)=>p.guard.retire_owned(),LocalState::Attached{owned:Some(mut g),..}=>g.retire_owned(),LocalState::Attached{owned:None,..}=>{}}
             self.ledger.retire(handle);
         }

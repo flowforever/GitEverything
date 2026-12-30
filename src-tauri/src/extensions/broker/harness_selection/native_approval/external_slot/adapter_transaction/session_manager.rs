@@ -402,6 +402,11 @@ impl<T:Read+Write> SessionManager<T>{
     fn retire_exact(&mut self,handle:SessionHandle,stamp:&Stamp){
         if self.registry.retire(handle,stamp).is_ok(){self.connections.remove(&handle.0);}
     }
+    /// Exact native inbox orphan only. The sole host actor owns this opaque
+    /// handle; no caller transport/session identifier or renderer authority.
+    pub(super) fn retire_abandoned_session(&mut self,handle:SessionHandle){
+        if let Some(stamp)=self.connections.get(&handle.0).map(|c|c.stamp.clone()){self.retire_exact(handle,&stamp);}
+    }
     /// Host actor-only exact opaque-handle presence after a forwarded operation.
     /// No native context, renderer identifier or grant can be reconstructed here.
     pub(super) fn contains_exact_session(&self,handle:SessionHandle)->bool{

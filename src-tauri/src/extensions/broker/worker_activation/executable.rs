@@ -10,7 +10,11 @@ use std::{collections::BTreeMap,sync::{Arc,Weak,atomic::{AtomicBool,Ordering}}};
 pub(crate) mod invocation;
 pub(crate) mod native_broker;
 mod output_publication;
+// The ABI1-backed synthetic transport remains test-only; the actual native
+// ABI2 registered path must never convert a legacy installed registry row.
+#[cfg(test)]
 mod snapshot_transport;
+mod registered_snapshot_transport;
 pub(in crate::extensions::broker) mod permission_ledger;
 pub(in crate::extensions::broker) mod enrollment;
 

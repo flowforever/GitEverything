@@ -3,7 +3,7 @@
 //! delivery. No renderer credential, raw provider event, IPC registration,
 //! plugin-accessible subscription constructor or production issuer.
 use super::*;
-use super::local_curated_actor::{LocalActorHandle,LocalCuratedHost,OwnedLocalProcess};
+use super::local_curated_actor::{ActorProjectionLiveness,LocalActorHandle,LocalCuratedHost,OwnedLocalProcess};
 use super::session_manager::{Delivery,SessionHandle,TranscriptSnapshot};
 use std::collections::BTreeMap;
 
@@ -67,7 +67,15 @@ impl Sequence{
         self.session=Some(session);self.native=native;self.delivery=delivery;self.terminal=terminal;Ok(delivery)
     }
 }
-struct Subscription{owner:ProjectionOwner,actor:LocalActorHandle,run:Uuid,sequence:Sequence,pending:Option<ProjectionFrame>}
+#[derive(Clone)]
+struct InboxLiveness{subscription:Arc<AtomicBool>,actor:ActorProjectionLiveness}
+impl InboxLiveness{
+    fn new(actor:ActorProjectionLiveness)->Self{Self{subscription:Arc::new(AtomicBool::new(true)),actor}}
+    fn live(&self)->bool{self.subscription.load(Ordering::Acquire)&&self.actor.live()}
+    fn retire(&self){self.subscription.store(false,Ordering::Release);}
+}
+struct Subscription{owner:ProjectionOwner,actor:LocalActorHandle,run:Uuid,sequence:Sequence,pending:Option<ProjectionFrame>,liveness:InboxLiveness}
+impl Drop for Subscription{fn drop(&mut self){self.liveness.retire();}}
 impl Subscription{
     fn binding(&self,id:ProjectionHandle)->Result<ProjectionBinding>{Ok(ProjectionBinding{subscription_id:id.0,run_id:self.run,generation:self.owner.generation.to_string(),provider:provider(self.owner.provider)?})}
     fn offer(&mut self,id:ProjectionHandle,d:Delivery)->Result<()>{
@@ -87,6 +95,20 @@ impl Subscription{
         let terminal=self.pending.as_ref().is_some_and(|p|p.outcome.is_some());self.pending.take();Ok(terminal)
     }
 }
+
+/// A private native inbox delivery, not a renderer event or acknowledgment.
+/// The exact owner is retained until native code accepts the frame for the
+/// same current window. Dropping it leaves the manager mailbox untouched.
+pub(super) struct NativeInboxDelivery{owner:ProjectionOwner,id:ProjectionHandle,frame:ProjectionFrame,liveness:InboxLiveness}
+pub(super) struct NativeInboxAck{owner:ProjectionOwner,id:ProjectionHandle,sequence:u64,liveness:InboxLiveness}
+impl NativeInboxDelivery{
+    pub(super) fn accept(self,window:&WebviewWindow,current:&NativeContext)->Result<(ProjectionFrame,NativeInboxAck)>{
+        if !self.liveness.live()||!self.owner.matches(current)||!verify_adapter_operation_window(window,self.owner.window,false)||!self.liveness.live(){return Err(AdapterError::Stale)}
+        let ack=NativeInboxAck{owner:self.owner,id:self.id,sequence:self.frame.delivery_sequence,liveness:self.liveness};
+        Ok((self.frame,ack))
+    }
+}
+
 pub(super) struct ProjectionSubscriptions{active:BTreeMap<Uuid,Subscription>,issued:HashSet<Uuid>}
 impl ProjectionSubscriptions{
     /// Exactly one native lifetime controller. It is not a renderer API.
@@ -103,13 +125,14 @@ impl ProjectionSubscriptions{
         host.verify_projection_target(actor,run,window,current,store,query,artifacts)?;
         let id=ProjectionHandle(new_id());
         if !self.issued.insert(id.0){return Err(AdapterError::Stale)}
+        let liveness=InboxLiveness::new(host.projection_liveness(actor,current)?);
         host.bind_projection_subscriber(actor,run,id.0,window,current,store,query,artifacts)?;
-        let row=Subscription{owner,actor,run,sequence:Sequence::default(),pending:None};
+        let row=Subscription{owner,actor,run,sequence:Sequence::default(),pending:None,liveness};
         let binding=row.binding(id)?;self.active.insert(id.0,row);Ok((id,binding))
     }
     fn exact(&self,id:ProjectionHandle,window:&WebviewWindow,current:&NativeContext)->Result<&Subscription>{
         let row=self.active.get(&id.0).ok_or(AdapterError::Stale)?;
-        if !row.owner.matches(current)||!verify_adapter_operation_window(window,row.owner.window,false){return Err(AdapterError::Stale)}
+        if !row.liveness.live()||!row.owner.matches(current)||!verify_adapter_operation_window(window,row.owner.window,false){return Err(AdapterError::Stale)}
         Ok(row)
     }
     pub(super) fn pull<T:Read+Write,G:OwnedLocalProcess>(&mut self,host:&mut LocalCuratedHost<T,G>,id:ProjectionHandle,
@@ -134,10 +157,28 @@ impl ProjectionSubscriptions{
             Err(e)=>{if !host.contains_projection_actor(actor){self.active.remove(&id.0);}Err(e)}
         }
     }
-    /// Called only by the native delivery owner after successfully publishing
-    /// the exact frame to its selected window, never by a renderer/plugin.
-    /// A failed delivery leaves the frame retained, including verified terminal.
-    pub(super) fn acknowledge_native_delivery<T:Read+Write,G:OwnedLocalProcess>(&mut self,host:&mut LocalCuratedHost<T,G>,id:ProjectionHandle,sequence:u64,
+    /// Send an affine pending delivery through a trusted native inbox only.
+    /// No global Tauri event, callback, raw provider bytes or automatic ack.
+    pub(super) fn native_inbox<T:Read+Write,G:OwnedLocalProcess>(&mut self,host:&mut LocalCuratedHost<T,G>,id:ProjectionHandle,
+        window:&WebviewWindow,current:&NativeContext,store:&Store,query:&DescriptorQuery<'_>,artifacts:&Artifacts<'_>)->Result<Option<NativeInboxDelivery>>{
+        let Some(frame)=self.pull(host,id,window,current,store,query,artifacts)? else{return Ok(None)};
+        let row=self.exact(id,window,current)?;
+        Ok(Some(NativeInboxDelivery{owner:row.owner.clone(),id,frame,liveness:row.liveness.clone()}))
+    }
+    pub(super) fn acknowledge_inbox<T:Read+Write,G:OwnedLocalProcess>(&mut self,host:&mut LocalCuratedHost<T,G>,ack:NativeInboxAck,
+        window:&WebviewWindow,current:&NativeContext,store:&Store,query:&DescriptorQuery<'_>,artifacts:&Artifacts<'_>)->Result<()>{
+        if !ack.liveness.live()||!ack.owner.matches(current)||!verify_adapter_operation_window(window,ack.owner.window,false)||!ack.liveness.live(){return Err(AdapterError::Stale)}
+        self.acknowledge_native_delivery(host,ack.id,ack.sequence,window,current,store,query,artifacts)
+    }
+    /// Reconcile observer slots with the actual singleton owner and live
+    /// actors. Coalesced close/reopen may never retain old-generation frames.
+    pub(super) fn reconcile<T:Read+Write,G:OwnedLocalProcess>(&mut self,host:&LocalCuratedHost<T,G>,current:Option<Uuid>){
+        self.active.retain(|_,row|Some(row.owner.window)==current&&row.liveness.live()&&host.contains_projection_actor(row.actor));
+    }
+    /// Called only after the exact selected native inbox accepted the frame.
+    /// This is not a renderer receipt/display claim. A failed native delivery
+    /// leaves the frame retained, including verified terminal.
+    fn acknowledge_native_delivery<T:Read+Write,G:OwnedLocalProcess>(&mut self,host:&mut LocalCuratedHost<T,G>,id:ProjectionHandle,sequence:u64,
         window:&WebviewWindow,current:&NativeContext,store:&Store,query:&DescriptorQuery<'_>,artifacts:&Artifacts<'_>)->Result<()>{
         let (actor,run,native)={let row=self.exact(id,window,current)?;let frame=row.pending.as_ref().ok_or(AdapterError::Stale)?;
             if frame.delivery_sequence!=sequence{return Err(AdapterError::Stale)}(row.actor,row.run,frame.native_sequence)};
@@ -159,6 +200,13 @@ impl ProjectionSubscriptions{
 #[cfg(test)]
 mod tests{
     use super::*;
+    #[test]
+    fn native_inbox_delivery_liveness_rejects_retired_subscription_or_actor(){
+        let actor=ActorProjectionLiveness::fixture();let current=InboxLiveness::new(actor.clone());let held=current.clone();
+        assert!(held.live());current.retire();assert!(!held.live());
+        let successor=InboxLiveness::new(actor.clone());let held2=successor.clone();assert!(held2.live());
+        actor.retire_fixture();assert!(!held2.live());assert!(!successor.live());
+    }
     #[test]
     fn exact_generation_run_sequence_and_terminal_are_monotonic(){
         let session=SessionHandle::test_mint();let other=SessionHandle::test_mint();let run=new_id();let mut s=Sequence::default();

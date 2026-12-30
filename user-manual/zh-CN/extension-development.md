@@ -68,6 +68,13 @@ node packages/plugin-cli/cli.mjs pack ./my-dashboard --app-version 0.14.0 --out 
 
 独立 Executable Component Schema 当前仅支持禁用隔离安装。[Worker Readiness](https://github.com/flowforever/GitEverything/blob/d57a7285f1432c3021add6d38d1de92c1d357bcf/src-tauri/src/extensions/worker_readiness.rs)明确不可用；独立签名部署、启动身份、系统隔离、硬资源限制、同意和生命周期发布等生产边界未完成。不允许任意外部 native binary、Guest Runtime 或 Host Shell API。
 
+
+### 在新 Preview 中检查不可变禁用安装包
+
+开启 Developer Mode 后进入 **Settings → Extensions → Executable plugins**。通过现有 GitHub、npm 或原生本地目录入口获取 ABI1 包，在当前禁用记录上点击 **Inspect package**。它重新核验该安装记录对应的不可变材料，显示插件 ID/版本、来源类型、Runtime/ABI、Schema/API、World、大小、Component/Manifest SHA-256、声明的 Imports/Exports/Permissions/Events 和 App 版本锁。被替换的记录或过期结果会被拒绝，刷新或移除会清除旧详情。包始终处于禁用状态。这里验证的是材料与 Component Header 元数据，不代表 Runtime 类型校验、Publisher 信任、Host 授权或执行成功，也不会暴露原始包字节、原生路径或凭据。
+
+新源码另有**私有 ABI2 签名兼容与单次 Snapshot 契约**。公开获取、Developer Mode 检查仍仅接受 ABI1；独立的原生 ABI2 Fixture 将签名包与 Worker 的精确兼容性、限量不可变 Snapshot 单次读取和 Owner/Lease 绑定的类型化结果联系起来，Guest 原始字节不会进入 Renderer。这还不是公开的可执行安装、启动、Provider 或权限 API。实际生产仍需要独立保护的签名策略、原生同意、启动隔离和可信 Owner 结果交付。可阅读 [Inspector 源码文档](https://github.com/flowforever/GitEverything/blob/7bed459c0eefba4e0ea8c7492120196911ceede9/src/features/extensions/executable-quarantine-inspection.md) 与 [私有 ABI2 兼容文档](https://github.com/flowforever/GitEverything/blob/7bed459c0eefba4e0ea8c7492120196911ceede9/src-tauri/src/extensions/broker/component_snapshot/abi2-catalog.md)。
+
 ### 本地 Pi 开发者 Profile 观察（仅适用于包含此功能的新 Preview）
 
 在对应 Preview 中进入 **Settings → Extensions**，开启 Developer Mode，准备本地 Checkout Context，再选择 **Pi Agent → Local Pi developer profile → Select local profile**。必须通过原生文件夹选择器和单独的 **Observe only** 确认。使用 **Revoke local profile observation** 撤销观察；Developer Mode、窗口或 Checkout Generation 变化时旧观察也失效。
