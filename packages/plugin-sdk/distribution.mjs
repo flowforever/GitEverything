@@ -6,7 +6,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { gzipSync } from "node:zlib";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
-const SDK = ["index", "source-resolver", "harness-reference", "harness-trust", "harness-release", "pi-rpc-reference", "opencode-v2-reference", "worker-invocation"];
+const SDK = ["index", "source-resolver", "harness-reference", "harness-trust", "harness-release", "pi-rpc-reference", "opencode-v2-reference", "worker-invocation", "capability-services"];
 const DOCS = ["README.md", "HARNESS-ADAPTER-CONFORMANCE.md", "HARNESS-EXCLUSIVE-PI-QUEUE-REFERENCE.md", "HARNESS-LIFECYCLE-REFERENCE.md", "HARNESS-TRUST.md", "OPENCODE-V2-REFERENCE.md", "PI-RPC-REFERENCE.md", "WORKER-INVOCATION.md"];
 const EXAMPLES = ["structured-dashboard", "harness-descriptor", "passive-workflow-guide"];
 const sha = (bytes, algorithm = "sha256") => createHash(algorithm).update(bytes).digest("hex");
@@ -55,7 +55,7 @@ function sdkPackage(root) {
   files.push(entry("sdk/harness-release-cli.mjs", readSource(root, "packages/plugin-sdk/harness-release-cli.mjs"), 0o755));
   files.push(entry("sdk/harness-trust.schema.json", readSource(root, "packages/plugin-sdk/harness-trust.schema.json")));
   for (const n of DOCS) files.push(entry(n, readSource(root, "packages/plugin-sdk/" + n)));
-  for (const n of ["index.mjs", "index.d.mts", "manifest.schema.json", "theme-resource.mjs", "theme-resource.d.mts"]) files.push(entry("plugin-api/" + n, readSource(root, "packages/plugin-api/" + n)));
+  for (const n of ["index.mjs", "index.d.mts", "manifest.schema.json", "theme-resource.mjs", "theme-resource.d.mts", "capability-manifest.mjs", "capability-manifest.d.mts", "capability-manifest.schema.json"]) files.push(entry("plugin-api/" + n, readSource(root, "packages/plugin-api/" + n)));
   for (const n of ["LICENSE", "NOTICE"]) files.push(entry(n, readSource(root, n)));
   const exports = Object.fromEntries(Object.entries(pkg.exports).map(([name, target]) => [name, { types: "./sdk/" + target.types.slice(2), default: "./sdk/" + target.default.slice(2) }]));
   const metadata = { ...pkg, exports, bin: { "ge-harness-release": "./sdk/harness-release-cli.mjs" }, files: files.map(f => f.name).sort() };

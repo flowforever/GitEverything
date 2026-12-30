@@ -462,11 +462,71 @@ mod tests{
             .expect("Linux filesystem AF_UNIX/SO_PEERPIDFD/SO_PASSPIDFD capability required; no fallback");
         (root,binary,endpoint)
     }
+    // Explicitly own and close the destination writer before any exec. Keep
+    // the exact ELF/bytes and distinct inode witnesses (both are test fixtures).
+    fn copy_fixture(source:&Path,target:&Path){
+        let mut reader=OpenOptions::new().read(true).custom_flags(libc::O_NOFOLLOW|libc::O_CLOEXEC).open(source).unwrap();
+        let original=image_stamp(&reader).unwrap();let expected=image_hash(&mut reader,original).unwrap();
+        reader.seek(SeekFrom::Start(0)).unwrap();
+        {
+            let mut writer=OpenOptions::new().write(true).create_new(true).mode(0o700)
+                .custom_flags(libc::O_NOFOLLOW|libc::O_CLOEXEC).open(target).unwrap();
+            writer.set_permissions(fs::Permissions::from_mode(0o700)).unwrap();
+            assert_eq!(io::copy(&mut reader,&mut writer).unwrap(),original.len);
+            writer.sync_all().unwrap();
+        } // The only destination writer is closed here, before validation/exec.
+        assert_eq!(image_stamp(&reader).unwrap(),original);
+        let mut copied=OpenOptions::new().read(true).custom_flags(libc::O_NOFOLLOW|libc::O_CLOEXEC).open(target).unwrap();
+        let node=image_stamp(&copied).unwrap();
+        assert_ne!((node.dev,node.ino),(original.dev,original.ino));
+        assert_eq!(image_hash(&mut copied,node).unwrap(),expected);
+    }
+    const FIXTURE_SPAWN_MAX_RETRIES:usize=20;
+    fn retry_fixture_spawn<T>(mut spawn:impl FnMut()->io::Result<T>,mut pause:impl FnMut()->bool)->io::Result<T>{
+        let mut retries=0;
+        loop{
+            match spawn(){
+                // Err means no live Child was returned. Never retry a peer,
+                // packet, failed assertion, process exit or any other errno.
+                Err(e) if e.raw_os_error()==Some(libc::ETXTBSY)&&retries<FIXTURE_SPAWN_MAX_RETRIES&&pause()=>{retries+=1;}
+                result=>return result,
+            }
+        }
+    }
     fn start(binary:&Path,endpoint:&Endpoint,mode:&str)->ChildGuard{
-        // This is the fixed user-started substitute in tests only; product
-        // never launches a selected companion. No ambient credentials.
-        ChildGuard(Command::new(binary).arg(endpoint.guard.path()).arg(std::process::id().to_string()).arg(mode)
-            .env_clear().stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap())
+        // Fixed test-only substitute, never a production launcher. The
+        // compiler has exited and explicitly copied fixture writers closed.
+        // ETXTBSY can still transiently precede exec on the hosted filesystem;
+        // allow only that pre-Child error within both an attempt/time bound.
+        let mut cmd=Command::new(binary);
+        cmd.arg(endpoint.guard.path()).arg(std::process::id().to_string()).arg(mode)
+            .env_clear().stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+        let deadline=Instant::now()+Duration::from_millis(500);
+        let child=retry_fixture_spawn(||cmd.spawn(),||{
+            let remaining=deadline.saturating_duration_since(Instant::now());
+            if remaining.is_zero(){return false;}
+            thread::sleep(remaining.min(Duration::from_millis(10)));
+            Instant::now()<deadline
+        }).unwrap_or_else(|e|panic!("exact synthetic fixture pre-exec failed ({mode}, {}): {e}",binary.display()));
+        ChildGuard(child)
+    }
+    #[test]
+    fn fixture_spawn_retries_only_pre_child_text_busy_with_bounded_budget(){
+        let(mut attempts,mut pauses)=(0,0);
+        let result=retry_fixture_spawn(||{
+            attempts+=1;if attempts==1{Err(io::Error::from_raw_os_error(libc::ETXTBSY))}else{Ok(7)}
+        },||{pauses+=1;true});
+        assert_eq!(result.unwrap(),7);assert_eq!((attempts,pauses),(2,1));
+        let(mut attempts,mut pauses)=(0,0);
+        let result=retry_fixture_spawn(||{attempts+=1;Err::<(),_>(io::Error::from_raw_os_error(libc::EACCES))},||{pauses+=1;true});
+        assert_eq!(result.unwrap_err().raw_os_error(),Some(libc::EACCES));assert_eq!((attempts,pauses),(1,0));
+        let mut attempts=0;
+        let result=retry_fixture_spawn(||{attempts+=1;Err::<(),_>(io::Error::from_raw_os_error(libc::ETXTBSY))},||false);
+        assert_eq!(result.unwrap_err().raw_os_error(),Some(libc::ETXTBSY));assert_eq!(attempts,1);
+        let(mut attempts,mut pauses)=(0,0);
+        let result=retry_fixture_spawn(||{attempts+=1;Err::<(),_>(io::Error::from_raw_os_error(libc::ETXTBSY))},||{pauses+=1;true});
+        assert_eq!(result.unwrap_err().raw_os_error(),Some(libc::ETXTBSY));
+        assert_eq!((attempts,pauses),(FIXTURE_SPAWN_MAX_RETRIES+1,FIXTURE_SPAWN_MAX_RETRIES));
     }
     fn end()->Instant{Instant::now()+Duration::from_secs(10)}
     #[test]
@@ -504,11 +564,11 @@ mod tests{
     #[test]
     fn real_linux_same_bytes_other_inode_selected_replacement_and_exit_deny(){
         let (root,binary,endpoint)=prepare();let clone=root.path().join("other");
-        fs::copy(&binary,&clone).unwrap();let _child=start(&clone,&endpoint,"normal");
+        copy_fixture(&binary,&clone);let _child=start(&clone,&endpoint,"normal");
         assert!(endpoint.accept(end()).is_err());
         let (root,binary,endpoint)=prepare();let _child=start(&binary,&endpoint,"normal");
         let mut peer=endpoint.accept(end()).unwrap();assert_eq!(peer.receive(end()).unwrap(),b"ready");
-        let old=root.path().join("old");fs::rename(&binary,&old).unwrap();fs::copy(&old,&binary).unwrap();
+        let old=root.path().join("old");fs::rename(&binary,&old).unwrap();copy_fixture(&old,&binary);
         assert_eq!(peer.send(b"no",end()),Err(Error::Changed));
         let (_root,binary,endpoint)=prepare();let mut child=start(&binary,&endpoint,"exit");
         let mut peer=endpoint.accept(end()).unwrap();assert_eq!(peer.receive(end()).unwrap(),b"ready");

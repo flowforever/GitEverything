@@ -413,6 +413,8 @@ jobs:
           name: windows-ordinary-nextest-${{ github.run_id }}-attempt-${{ github.run_attempt }}
           path: |
             ${{ runner.temp }}/ge-ordinary-nextest-${{ github.run_id }}-${{ github.run_attempt }}/plan.json
+            ${{ runner.temp }}/ge-ordinary-nextest-${{ github.run_id }}-${{ github.run_attempt }}/fixture-env-probe.json
+            ${{ runner.temp }}/ge-ordinary-nextest-${{ github.run_id }}-${{ github.run_attempt }}/fixture-env-preflight-failure.json
             ${{ runner.temp }}/ge-ordinary-nextest-${{ github.run_id }}-${{ github.run_attempt }}/cargo.json
             ${{ runner.temp }}/ge-ordinary-nextest-${{ github.run_id }}-${{ github.run_attempt }}/binaries.json
             ${{ runner.temp }}/ge-ordinary-nextest-${{ github.run_id }}-${{ github.run_attempt }}/images/
