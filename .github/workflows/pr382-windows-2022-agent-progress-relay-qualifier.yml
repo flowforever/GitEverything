@@ -1,4 +1,4 @@
-name: PR382 Windows 2022 agent-progress relay qualifier (no ordinary build)
+name: PR382 Windows 2022 PowerShell environment qualifier (no Cargo or ordinary build)
 
 on:
   push:
@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   scope:
-    if: ${{ github.repository_id == '1460836179' && github.repository_owner_id == '1191872' && github.event_name == 'push' && github.run_attempt == 1 && github.ref == 'refs/heads/test/pr382-windows-2022-agent-progress-relay-qualifier-v1' && github.event.before == '99fc11e54b10427930c8f48d7e132ee9adc25996' && !github.event.created && !github.event.deleted && !github.event.forced }}
+    if: ${{ github.repository_id == '1460836179' && github.repository_owner_id == '1191872' && github.event_name == 'push' && github.run_attempt == 1 && github.ref == 'refs/heads/test/pr382-windows-2022-agent-progress-relay-qualifier-v1' && github.event.before == '93f44b5016d33dffed4ef341fe43bcd09ce470f3' && !github.event.created && !github.event.deleted && !github.event.forced }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -19,7 +19,7 @@ jobs:
           ref: ${{ github.sha }}
           fetch-depth: 3
           persist-credentials: false
-      - name: Verify exact direct-three diagnostic source scope
+      - name: Verify exact direct-three environment source scope
         shell: bash
         run: |
           python -B - <<'PY'
@@ -28,7 +28,7 @@ jobs:
           def need(ok,msg):
               if not ok:raise SystemExit(msg)
           def git(*a):return subprocess.check_output(["git","-C",str(root),*a],text=True).strip()
-          base="99fc11e54b10427930c8f48d7e132ee9adc25996"
+          base="93f44b5016d33dffed4ef341fe43bcd09ce470f3"
           branch="refs/heads/test/pr382-windows-2022-agent-progress-relay-qualifier-v1"
           event=json.loads(pathlib.Path(e["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))
           need(e["GITHUB_EVENT_NAME"]=="push" and e["GITHUB_RUN_ATTEMPT"]=="1" and e["GITHUB_REF"]==branch and e["GITHUB_REPOSITORY_ID"]=="1460836179" and e["GITHUB_REPOSITORY_OWNER_ID"]=="1191872","wrong exact repo/event")
@@ -36,8 +36,8 @@ jobs:
           need(git("rev-parse","HEAD")==e["GITHUB_SHA"] and git("show","-s","--format=%P","HEAD")==base and not git("status","--porcelain","--untracked-files=all"),"wrong exact checkout")
           workflow=".github/workflows/pr382-windows-2022-agent-progress-relay-qualifier.yml"
           paths={
-           "scripts/pr382-windows-2022-agent-progress-relay-qualifier.py":("2f59331814ae5985864e823a59624acf74233a35","5d8c2350098514fcbf9d98bf97451e283e9e6b42849839bdf8900f1d4db3d436"),
-           "scripts/pr382-windows-2022-agent-progress-relay-qualifier.test.py":("212d15180314eae3ccc3595370853ae11f44769c","cb9c88068899a5d759bfeeb7ab2d7f724be97c5730513ca6b7ae34ee6f2362df"),
+           "scripts/pr382-windows-2022-agent-progress-relay-qualifier.py":("c71a02b7ee20e2d70a722d919eba2ad729af2f39","53adb4cd11d80547e897a96f023e26df090a972b2aa8eb674c2fbba87ecd629f"),
+           "scripts/pr382-windows-2022-agent-progress-relay-qualifier.test.py":("0f4ca86c64d1aa82227506fd5fe7f90f531bbcf8","a0438e4c188237c83c64b5e1e591100767d23c9e390fafdc7996577a0e6b8085"),
            "scripts/windows-2022-agent-progress-relay-fixture/Cargo.toml":("ec302e0475817977709a35ebec6d2e8894cedc5b","d3aa92d08c3f53d3f6cf8ceebda1eedb877719f876da58704e39061a03d5593d"),
            "scripts/windows-2022-agent-progress-relay-fixture/Cargo.lock":("150e95a22cc6884c65c3946fd02f1f8a8a556e11","948978fc69583376ce94efcfcb78214175ead5fd80dbf5d1fe3c4db8de5ca1d6"),
            "scripts/windows-2022-agent-progress-relay-fixture/src/main.rs":("569b9612ce0d32348eb442bba2daadd21b54bb78","a9e8de359a0dbfe205523e760f7176129e568d17bf5c43184392ef9e0a822a81"),
@@ -45,21 +45,21 @@ jobs:
            "src-tauri/src/agent_progress.rs":("e106460b625679d33ea1616e8dfc6bb610d56f83","d711a51049be31a732f86b6dbc9bc974c7682a45ff8a2de65c9b465ce9b45a06"),
           }
           need(git("rev-parse","HEAD:src-tauri/Cargo.lock")=="430fdd83159ea46a392586d8dc3e7900ea2e3b9e","wrong immutable original Cargo lock")
-          need(git("show","-s","--format=%P",base)=="b7221abe1ff64eafc452f18c4acce1e8a843d638" and git("rev-parse",base+"^{tree}")=="258d4269f71563e57b561a78e26d59726415aa74","wrong immutable prior qualifier")
-          need(set(git("diff-tree","--no-commit-id","--name-status","-r",base,"HEAD").splitlines())=={"M\t"+workflow,"M\tscripts/pr382-windows-2022-agent-progress-relay-qualifier.py","M\tscripts/pr382-windows-2022-agent-progress-relay-qualifier.test.py"},"wrong exact direct-three diagnostic")
+          need(git("show","-s","--format=%P",base)=="99fc11e54b10427930c8f48d7e132ee9adc25996" and git("rev-parse",base+"^{tree}")=="b8a908063e6abc9d0e1eab654be11a1083767e6d","wrong immutable prior qualifier")
+          need(set(git("diff-tree","--no-commit-id","--name-status","-r",base,"HEAD").splitlines())=={"M\t"+workflow,"M\tscripts/pr382-windows-2022-agent-progress-relay-qualifier.py","M\tscripts/pr382-windows-2022-agent-progress-relay-qualifier.test.py"},"wrong exact direct-three environment")
           for path,(blob,sha) in paths.items():
               b=subprocess.check_output(["git","-C",str(root),"cat-file","blob",blob]); working=(root/path).read_bytes()
               need(git("rev-parse","HEAD:"+path)==blob and hashlib.sha256(b).hexdigest()==sha,"wrong exact source: "+path)
               need(working==b or (os.name=="nt" and working==b.replace(b"\n",b"\r\n")),"wrong checked source bytes: "+path)
-          digest="33e6c3e082695b34524ebf1cb320bb04677e798bc06a96561c3b7ff88f42a606"
+          digest="5a852c8c6654ae8b10b76e39ac3837d4eae58447e40dfeff31540e36d0302042"
           b=subprocess.check_output(["git","-C",str(root),"show","HEAD:"+workflow]); working=(root/workflow).read_bytes()
           need(working==b or (os.name=="nt" and working==b.replace(b"\n",b"\r\n")),"wrong checked workflow bytes")
           need(b.count(digest.encode())==2 and hashlib.sha256(b.replace(digest.encode(),b"__SELF_"+b"SHA__")).hexdigest()==digest,"wrong exact self-normalized workflow")
           print("exact Windows 2022 agent-progress relay qualifier source scope verified")
           PY
-  windows-2022-product-relay:
+  windows-2022-powershell-environment:
     needs: scope
-    if: ${{ needs.scope.result == 'success' && github.repository_id == '1460836179' && github.repository_owner_id == '1191872' && github.event_name == 'push' && github.run_attempt == 1 && github.ref == 'refs/heads/test/pr382-windows-2022-agent-progress-relay-qualifier-v1' && github.event.before == '99fc11e54b10427930c8f48d7e132ee9adc25996' && !github.event.created && !github.event.deleted && !github.event.forced }}
+    if: ${{ needs.scope.result == 'success' && github.repository_id == '1460836179' && github.repository_owner_id == '1191872' && github.event_name == 'push' && github.run_attempt == 1 && github.ref == 'refs/heads/test/pr382-windows-2022-agent-progress-relay-qualifier-v1' && github.event.before == '93f44b5016d33dffed4ef341fe43bcd09ce470f3' && !github.event.created && !github.event.deleted && !github.event.forced }}
     runs-on: windows-2022
     timeout-minutes: 15
     steps:
@@ -80,7 +80,7 @@ jobs:
           def need(ok,msg):
               if not ok:raise SystemExit(msg)
           def git(*a):return subprocess.check_output(["git","-C",str(root),*a],text=True).strip()
-          base="99fc11e54b10427930c8f48d7e132ee9adc25996"
+          base="93f44b5016d33dffed4ef341fe43bcd09ce470f3"
           branch="refs/heads/test/pr382-windows-2022-agent-progress-relay-qualifier-v1"
           event=json.loads(pathlib.Path(e["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))
           need(e["GITHUB_EVENT_NAME"]=="push" and e["GITHUB_RUN_ATTEMPT"]=="1" and e["GITHUB_REF"]==branch and e["GITHUB_REPOSITORY_ID"]=="1460836179" and e["GITHUB_REPOSITORY_OWNER_ID"]=="1191872","wrong exact repo/event")
@@ -88,8 +88,8 @@ jobs:
           need(git("rev-parse","HEAD")==e["GITHUB_SHA"] and git("show","-s","--format=%P","HEAD")==base and not git("status","--porcelain","--untracked-files=all"),"wrong exact checkout")
           workflow=".github/workflows/pr382-windows-2022-agent-progress-relay-qualifier.yml"
           paths={
-           "scripts/pr382-windows-2022-agent-progress-relay-qualifier.py":("2f59331814ae5985864e823a59624acf74233a35","5d8c2350098514fcbf9d98bf97451e283e9e6b42849839bdf8900f1d4db3d436"),
-           "scripts/pr382-windows-2022-agent-progress-relay-qualifier.test.py":("212d15180314eae3ccc3595370853ae11f44769c","cb9c88068899a5d759bfeeb7ab2d7f724be97c5730513ca6b7ae34ee6f2362df"),
+           "scripts/pr382-windows-2022-agent-progress-relay-qualifier.py":("c71a02b7ee20e2d70a722d919eba2ad729af2f39","53adb4cd11d80547e897a96f023e26df090a972b2aa8eb674c2fbba87ecd629f"),
+           "scripts/pr382-windows-2022-agent-progress-relay-qualifier.test.py":("0f4ca86c64d1aa82227506fd5fe7f90f531bbcf8","a0438e4c188237c83c64b5e1e591100767d23c9e390fafdc7996577a0e6b8085"),
            "scripts/windows-2022-agent-progress-relay-fixture/Cargo.toml":("ec302e0475817977709a35ebec6d2e8894cedc5b","d3aa92d08c3f53d3f6cf8ceebda1eedb877719f876da58704e39061a03d5593d"),
            "scripts/windows-2022-agent-progress-relay-fixture/Cargo.lock":("150e95a22cc6884c65c3946fd02f1f8a8a556e11","948978fc69583376ce94efcfcb78214175ead5fd80dbf5d1fe3c4db8de5ca1d6"),
            "scripts/windows-2022-agent-progress-relay-fixture/src/main.rs":("569b9612ce0d32348eb442bba2daadd21b54bb78","a9e8de359a0dbfe205523e760f7176129e568d17bf5c43184392ef9e0a822a81"),
@@ -97,13 +97,13 @@ jobs:
            "src-tauri/src/agent_progress.rs":("e106460b625679d33ea1616e8dfc6bb610d56f83","d711a51049be31a732f86b6dbc9bc974c7682a45ff8a2de65c9b465ce9b45a06"),
           }
           need(git("rev-parse","HEAD:src-tauri/Cargo.lock")=="430fdd83159ea46a392586d8dc3e7900ea2e3b9e","wrong immutable original Cargo lock")
-          need(git("show","-s","--format=%P",base)=="b7221abe1ff64eafc452f18c4acce1e8a843d638" and git("rev-parse",base+"^{tree}")=="258d4269f71563e57b561a78e26d59726415aa74","wrong immutable prior qualifier")
-          need(set(git("diff-tree","--no-commit-id","--name-status","-r",base,"HEAD").splitlines())=={"M\t"+workflow,"M\tscripts/pr382-windows-2022-agent-progress-relay-qualifier.py","M\tscripts/pr382-windows-2022-agent-progress-relay-qualifier.test.py"},"wrong exact direct-three diagnostic")
+          need(git("show","-s","--format=%P",base)=="99fc11e54b10427930c8f48d7e132ee9adc25996" and git("rev-parse",base+"^{tree}")=="b8a908063e6abc9d0e1eab654be11a1083767e6d","wrong immutable prior qualifier")
+          need(set(git("diff-tree","--no-commit-id","--name-status","-r",base,"HEAD").splitlines())=={"M\t"+workflow,"M\tscripts/pr382-windows-2022-agent-progress-relay-qualifier.py","M\tscripts/pr382-windows-2022-agent-progress-relay-qualifier.test.py"},"wrong exact direct-three environment")
           for path,(blob,sha) in paths.items():
               b=subprocess.check_output(["git","-C",str(root),"cat-file","blob",blob]); working=(root/path).read_bytes()
               need(git("rev-parse","HEAD:"+path)==blob and hashlib.sha256(b).hexdigest()==sha,"wrong exact source: "+path)
               need(working==b or (os.name=="nt" and working==b.replace(b"\n",b"\r\n")),"wrong checked source bytes: "+path)
-          digest="33e6c3e082695b34524ebf1cb320bb04677e798bc06a96561c3b7ff88f42a606"
+          digest="5a852c8c6654ae8b10b76e39ac3837d4eae58447e40dfeff31540e36d0302042"
           b=subprocess.check_output(["git","-C",str(root),"show","HEAD:"+workflow]); working=(root/workflow).read_bytes()
           need(working==b or (os.name=="nt" and working==b.replace(b"\n",b"\r\n")),"wrong checked workflow bytes")
           need(b.count(digest.encode())==2 and hashlib.sha256(b.replace(digest.encode(),b"__SELF_"+b"SHA__")).hexdigest()==digest,"wrong exact self-normalized workflow")
@@ -112,9 +112,9 @@ jobs:
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1
         with:
           toolchain: stable
-      - name: Exact Cargo output custody pure guards
+      - name: Exact source template and receiver pure guards
         run: python -B scripts/pr382-windows-2022-agent-progress-relay-qualifier.test.py
-      - name: Actual isolated Windows 2022 product relay fixture (no product build)
+      - name: Actual fixed Windows 2022 PowerShell environment relay only
         id: diagnostic
         run: python -B scripts/pr382-windows-2022-agent-progress-relay-qualifier.py
       - name: Verify exact diagnostic receipt exists
