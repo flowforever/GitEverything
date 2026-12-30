@@ -531,7 +531,11 @@ async function runTurn(
           // Capture once (turn 1) + persist, so a host resume targets this session.
           // Only the run still owning the last turn may capture: a stale run's late id
           // would rebind later resumes to a dead conversation and block the live one.
-          if (ownsLastTurn(s) && own.status === "running" && !s.nativeSessionId) {
+          if (
+            ownsLastTurn(s) &&
+            own.status === "running" &&
+            !s.nativeSessionId
+          ) {
             setSession((x) => ({ ...x, nativeSessionId: ev.id }));
             persist(appendNativeSession(id, ev.id));
           }

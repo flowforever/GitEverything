@@ -9383,6 +9383,7 @@ const PLAIN_RUNNERS = [
   "run_git_raw_env",
   "run_git_raw_input_env",
   "run_git_spawn",
+  "run_git_broker_read",
 ];
 const WRAPPER_RUNNERS = [
   "run_git_mutating",

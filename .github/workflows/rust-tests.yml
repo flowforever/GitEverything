@@ -402,11 +402,12 @@ jobs:
         run: python -B scripts/pr382-windows-ordinary-nextest-loader.test.py
 
       - name: Full Windows nextest roster, single build, both partitions
+        id: windows_ordinary_nextest
         if: matrix.windows_full
         run: python -B scripts/pr382-windows-ordinary-nextest-loader.py orchestrate
 
       - name: Retain exact ordinary Windows loader and test evidence
-        if: ${{ always() && matrix.windows_full }}
+        if: ${{ always() && matrix.windows_full && (steps.windows_ordinary_nextest.outcome == 'success' || steps.windows_ordinary_nextest.outcome == 'failure') }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: windows-ordinary-nextest-${{ github.run_id }}-attempt-${{ github.run_attempt }}

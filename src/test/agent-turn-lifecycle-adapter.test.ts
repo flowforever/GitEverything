@@ -285,7 +285,12 @@ describe("host-owned native turn lifecycle presentation", () => {
     // The durable prompt append must finish before the native launch.
     await arrivals[0].promise;
     expect(pending).toHaveLength(1);
-    expect(external.appendTurn).toHaveBeenCalledExactlyOnceWith(session.id, 1, "A", session.model);
+    expect(external.appendTurn).toHaveBeenCalledExactlyOnceWith(
+      session.id,
+      1,
+      "A",
+      session.model,
+    );
     await useSessionsStore.getState().cancel(session.id);
     expect(external.cancel).toHaveBeenCalledExactlyOnceWith(
       session.claudeSessionId,
@@ -299,16 +304,25 @@ describe("host-owned native turn lifecycle presentation", () => {
     expect(useSessionsStore.getState().sessions[0].turns).toHaveLength(2);
 
     pending[0].args.onEvent({ kind: "nativeSession", id: "cancelled-id" });
-    expect(useSessionsStore.getState().sessions[0].nativeSessionId).toBeUndefined();
+    expect(
+      useSessionsStore.getState().sessions[0].nativeSessionId,
+    ).toBeUndefined();
     pending[0].args.onEvent(error("late partial"));
     pending[0].finish();
     await terminalWriteStarted.promise;
-    const terminalWhileWriting = structuredClone(useSessionsStore.getState().sessions[0].turns[1]);
+    const terminalWhileWriting = structuredClone(
+      useSessionsStore.getState().sessions[0].turns[1],
+    );
     // The native promise settled, but the durable terminal write has not.
     // A delayed packet must not rewrite the terminal snapshot being stored.
     pending[0].args.onEvent({ kind: "delta", text: "stale during write" });
-    pending[0].args.onEvent({ kind: "nativeSession", id: "stale-during-write" });
-    expect(useSessionsStore.getState().sessions[0].turns[1]).toEqual(terminalWhileWriting);
+    pending[0].args.onEvent({
+      kind: "nativeSession",
+      id: "stale-during-write",
+    });
+    expect(useSessionsStore.getState().sessions[0].turns[1]).toEqual(
+      terminalWhileWriting,
+    );
     await useSessionsStore.getState().send(session.id, "still too early");
     expect(pending).toHaveLength(1);
     expect(external.appendTurn).toHaveBeenCalledTimes(1);
@@ -325,7 +339,10 @@ describe("host-owned native turn lifecycle presentation", () => {
     });
     expect(external.appendResult).toHaveBeenCalledTimes(1);
     expect(external.appendResult.mock.calls[0].slice(0, 4)).toEqual([
-      session.id, 1, "error", "late partial",
+      session.id,
+      1,
+      "error",
+      "late partial",
     ]);
     expect(external.appendResult.mock.calls[0].at(-1)).toBe("Cancelled.");
     expect(external.commit).not.toHaveBeenCalled();
@@ -352,7 +369,10 @@ describe("host-owned native turn lifecycle presentation", () => {
     expect(external.appendResult).toHaveBeenCalledTimes(1);
     expect(external.appendNativeSession).not.toHaveBeenCalled();
     expect(external.commit).not.toHaveBeenCalled();
-    pending[1].args.onEvent({ kind: "nativeSession", id: "replacement-native" });
+    pending[1].args.onEvent({
+      kind: "nativeSession",
+      id: "replacement-native",
+    });
     pending[1].args.onEvent({ kind: "delta", text: "replacement" });
     pending[1].args.onEvent(done("replacement"));
     pending[1].finish();
@@ -365,7 +385,10 @@ describe("host-owned native turn lifecycle presentation", () => {
       status: "done",
       commitHash: "checkpoint",
     });
-    expect(external.appendNativeSession).toHaveBeenCalledExactlyOnceWith(session.id, "replacement-native");
+    expect(external.appendNativeSession).toHaveBeenCalledExactlyOnceWith(
+      session.id,
+      "replacement-native",
+    );
     expect(external.appendResult).toHaveBeenCalledTimes(2);
     expect(external.commit).toHaveBeenCalledExactlyOnceWith(
       "/fixture/linked",

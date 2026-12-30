@@ -291,6 +291,11 @@ def resolve_invocation(plan,arg,cwd):
     need(len(matches)==1,"nextest invoked different path; no fallback")
     row=matches[0];need(cwd==P(row["cwd"]) and not any(y.is_file() and y.suffix.lower()==".dll" for y in cwd.iterdir()),"package cwd changed/foreign DLL")
     return row
+def matching_non_test_names(name,non_test,windows):
+    # Windows environment names are case-insensitive and Python normalizes
+    # os.environ keys to uppercase. Never collapse ambiguous metadata rows.
+    def normalized(value):return value.upper() if windows else value
+    return [(n,path) for n,path in non_test.items() if normalized(name) in (normalized(n),normalized(n.replace("-","_")))]
 def child_env(root,workspace,target,system,git,cwd,row):
     inherited={"SystemRoot","SYSTEMROOT","WINDIR","ComSpec","COMSPEC","PATHEXT","OS","NUMBER_OF_PROCESSORS","PROCESSOR_ARCHITECTURE","LANG","LC_ALL","TZ"}
     plain={"NEXTEST","NEXTEST_RUN_ID","NEXTEST_PROFILE","NEXTEST_VERSION","NEXTEST_EXECUTION_MODE","NEXTEST_ATTEMPT","NEXTEST_TEST_GROUP","NEXTEST_GLOBAL_SLOT","NEXTEST_TEST_GROUP_SLOT","NEXTEST_TEST_NAME","NEXTEST_BINARY_ID","CARGO_PKG_NAME","CARGO_PKG_VERSION","CARGO_PKG_VERSION_MAJOR","CARGO_PKG_VERSION_MINOR","CARGO_PKG_VERSION_PATCH","CARGO_PKG_VERSION_PRE","CARGO_PKG_AUTHORS","CARGO_PKG_DESCRIPTION","CARGO_PKG_HOMEPAGE","CARGO_PKG_REPOSITORY","CARGO_PKG_LICENSE","CARGO_PKG_LICENSE_FILE","CARGO_PKG_RUST_VERSION","CARGO_PKG_README","CARGO_CRATE_NAME","CARGO_BIN_NAME"}
@@ -312,8 +317,8 @@ def child_env(root,workspace,target,system,git,cwd,row):
             env[k]=v
         elif k.startswith("CARGO_BIN_EXE_") or k.startswith("NEXTEST_BIN_EXE_"):
             p=canonical_under(target,v);prefix="CARGO_BIN_EXE_" if k.startswith("CARGO_BIN_EXE_") else "NEXTEST_BIN_EXE_"
-            name=k[len(prefix):];matches={P(path) for n,path in row["nonTest"].items() if name in (n,n.replace("-","_"))}
-            need(matches=={p},"non-test executable differs from actual metadata");env[k]=v
+            name=k[len(prefix):];matches=matching_non_test_names(name,row["nonTest"],os.name=="nt")
+            need(len(matches)==1 and P(matches[0][1])==p,"non-test executable differs from actual metadata");env[k]=v
     for n in ("home","config","data","cache","runtime","tmp","appdata","localappdata"):(root/n).mkdir(exist_ok=False)
     cfg=root/"gitconfig";cfg.write_bytes(b"")
     env.update({"PATH":os.pathsep.join([str(system),str(git.parent)]),"HOME":str(root/"home"),"USERPROFILE":str(root/"home"),"XDG_CONFIG_HOME":str(root/"config"),"XDG_DATA_HOME":str(root/"data"),"XDG_CACHE_HOME":str(root/"cache"),"XDG_RUNTIME_DIR":str(root/"runtime"),"TMPDIR":str(root/"tmp"),"TMP":str(root/"tmp"),"TEMP":str(root/"tmp"),"APPDATA":str(root/"appdata"),"LOCALAPPDATA":str(root/"localappdata"),"GIT_CONFIG_NOSYSTEM":"1","GIT_CONFIG_GLOBAL":str(cfg),"GIT_ALLOW_PROTOCOL":"file","GIT_TERMINAL_PROMPT":"0","RUST_BACKTRACE":"0","NO_COLOR":"1"})

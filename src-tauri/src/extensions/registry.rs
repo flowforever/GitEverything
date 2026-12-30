@@ -324,6 +324,8 @@ impl PassiveEpoch{
         if Self::secure_file(&file,path)?!=id{return Err(epoch_error());}
         Ok(Some(Self{file,identity:EpochIdentity{file:id,token}}))
     }
+    // Only the test and explicitly enabled native-companion fixture can initialize an epoch.
+    #[cfg(any(test,feature="native-companion-fixture"))]
     fn create(path:&Path)->Result<Self>{
         // Exclusive create only after a verified installed package and
         // explicit host admission, never ordinary read/enable.

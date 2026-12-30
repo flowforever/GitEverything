@@ -183,7 +183,10 @@ describe("normalized Core Worktree status to structured host fixture", () => {
         context: { ...context, generation: "18446744073709551616" },
       },
       { ...binding, context: { ...context, generation: "01" } },
-      { ...binding, context: { ...context, head: "0".repeat(context.head.length) } },
+      {
+        ...binding,
+        context: { ...context, head: "0".repeat(context.head.length) },
+      },
       { ...binding, context: { ...context, base: "a".repeat(64) } },
       { ...binding, snapshot: { ...snapshot, call: "0".repeat(32) } },
       { ...binding, snapshot: { ...snapshot, staged: 4096 } },

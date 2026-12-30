@@ -3,9 +3,12 @@ from unittest.mock import patch
 p=pathlib.Path(__file__).with_name("pr382-windows-ordinary-nextest-loader.py")
 spec=importlib.util.spec_from_file_location("loader",p);m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
 P=pathlib.Path
+# Pure fixtures use a native absolute drive-rooted spelling on Windows.
+ROOT=P("C:/") if os.name=="nt" else P("/")
+def fixture(value):return ROOT/value.lstrip("/")
 class Tests(unittest.TestCase):
  def setUp(self):
-  self.ws=P("/virtual/work");self.target=self.ws/"src-tauri/target";self.cwd=self.ws/"src-tauri"
+  self.ws=fixture("/virtual/work");self.target=self.ws/"src-tauri/target";self.cwd=self.ws/"src-tauri"
   self.path1=self.target/"debug/build/gitdesktop/out/gitdesktop_lib-abc.exe";self.path2=self.target/"debug/deps/gitdesktop-def.exe"
   self.meta={"rust-build-meta":{"target-directory":str(self.target)},"rust-binaries":{"lib":{"binary-id":"lib","binary-path":str(self.path1),"package-id":"pkg","build-platform":"target","kind":"lib"},"bin":{"binary-id":"bin","binary-path":str(self.path2),"package-id":"pkg","build-platform":"target","kind":"bin"}}}
   self.cargo={"workspace_root":str(self.cwd),"target_directory":str(self.target),"packages":[{"id":"pkg","manifest_path":str(self.cwd/"Cargo.toml")}]}
@@ -19,7 +22,7 @@ class Tests(unittest.TestCase):
    with self.assertRaises(ValueError):m.resolve_invocation({"rows":rows,"target":str(self.target)},str(self.target/"debug/deps/gitdesktop_lib-abc.exe"),self.cwd)
    with self.assertRaises(ValueError):m.resolve_invocation({"rows":rows,"target":str(self.target)},str(self.path1),self.ws)
  def test_exact_plan_and_partition_digest(self):
-  p=P("/virtual/plan.json");digest="a"*64
+  p=fixture("/virtual/plan.json");digest="a"*64
   with patch.object(m,"checked_path",return_value=p),patch.object(m,"file_sha",return_value=digest),patch.object(m,"parse_json",return_value={"exact":True}):
    self.assertEqual(m.pinned_json(p,digest),{"exact":True})
    with self.assertRaises(ValueError):m.pinned_json(p,"b"*64)
@@ -51,11 +54,11 @@ class Tests(unittest.TestCase):
    bad=copy.deepcopy(suites);bad["lib"]["status"]="skipped"
    with self.assertRaises(ValueError):m.test_roster({"rust-suites":bad},rows)
  def test_lexical_path_rejects_before_resolve_or_read(self):
-  path=P("/root/private/a.exe");otherwise=P("/outside/a.exe")
+  path=fixture("/root/private/a.exe");otherwise=fixture("/outside/a.exe")
   with patch.object(P,"resolve",side_effect=AssertionError("resolve touched early")),patch.object(P,"lstat",side_effect=AssertionError("lookup touched early")):
-   with self.assertRaises(ValueError):m.checked_path(otherwise,P("/root/private"),regular=True)
+   with self.assertRaises(ValueError):m.checked_path(otherwise,fixture("/root/private"),regular=True)
   def lstat(p):
-   if p==P("/root"):return types.SimpleNamespace(st_mode=0o120777,st_file_attributes=0x400)
+   if p==fixture("/root"):return types.SimpleNamespace(st_mode=0o120777,st_file_attributes=0x400)
    return types.SimpleNamespace(st_mode=0o40755,st_file_attributes=0)
   with patch.object(P,"resolve",side_effect=AssertionError("resolve touched reparse")),patch.object(P,"lstat",lstat):
    with self.assertRaises(ValueError):m.checked_path(path,regular=True)
@@ -65,18 +68,37 @@ class Tests(unittest.TestCase):
   rows=self.rows();row=rows["lib"];self.assertEqual(row["nonTest"],{"gitdesktop":str(self.target/"debug/gitdesktop.exe")});self.assertEqual(row["outDir"],str(self.target/"debug/build/gitdesktop/out"))
   e={"NEXTEST_BIN_EXE_gitdesktop":row["nonTest"]["gitdesktop"],"OUT_DIR":row["outDir"]}
   with patch.dict(os.environ,e,clear=True),patch.object(m,"checked_path",side_effect=lambda p,*a,**k:P(p)),patch.object(P,"resolve",lambda self,strict=True:self),patch.object(P,"mkdir"),patch.object(P,"write_bytes"),patch.object(m,"canonical_under",side_effect=lambda root,p,file=True:P(p)):
-   self.assertEqual(m.child_env(P("/private"),self.ws,self.target,P("/System32"),P("/Git/cmd/git.exe"),self.cwd,row)["NEXTEST_BIN_EXE_gitdesktop"],e["NEXTEST_BIN_EXE_gitdesktop"])
+   self.assertEqual(m.child_env(fixture("/private"),self.ws,self.target,fixture("/System32"),fixture("/Git/cmd/git.exe"),self.cwd,row)[("NEXTEST_BIN_EXE_gitdesktop".upper() if os.name=="nt" else "NEXTEST_BIN_EXE_gitdesktop")],e["NEXTEST_BIN_EXE_gitdesktop"])
    with patch.dict(os.environ,{"NEXTEST_BIN_EXE_gitdesktop":str(self.target/"other.exe")}):
-    with self.assertRaises(ValueError):m.child_env(P("/private"),self.ws,self.target,P("/System32"),P("/Git/cmd/git.exe"),self.cwd,row)
+    with self.assertRaises(ValueError):m.child_env(fixture("/private"),self.ws,self.target,fixture("/System32"),fixture("/Git/cmd/git.exe"),self.cwd,row)
   self.meta["rust-build-meta"]["non-test-binaries"]["pkg"][0]["path"]="../other.exe"
   with self.assertRaises(ValueError):self.rows()
+ def test_windows_environment_case_exact_unique_metadata(self):
+  rows={"gitdesktop":"path1","test-helper":"path2"}
+  self.assertEqual(m.matching_non_test_names("GITDESKTOP",rows,True),[("gitdesktop","path1")]);self.assertEqual(m.matching_non_test_names("TEST_HELPER",rows,True),[("test-helper","path2")])
+  self.assertEqual(m.matching_non_test_names("GITDESKTOP",rows,False),[])
+  self.assertEqual(m.matching_non_test_names("TEST_HELPER",{"test-helper":"same","test_helper":"same"},True),[("test-helper","same"),("test_helper","same")])
+  self.assertEqual(m.matching_non_test_names("GITDESKTOP",{"gitdesktop":"same","GitDesktop":"same"},True),[("gitdesktop","same"),("GitDesktop","same")])
+ def test_windows_uppercase_actual_child_environment_and_rejections(self):
+  executable= self.target/"debug/gitdesktop.exe"
+  row={"outDir":None,"nonTest":{"gitdesktop":str(executable)}}
+  env={"NEXTEST_BIN_EXE_GITDESKTOP":str(executable)}
+  # Model Windows Python os.environ's uppercase keys even on POSIX hosts.
+  win_os=types.SimpleNamespace(name="nt",environ=env,path=os.path,pathsep=os.pathsep)
+  with patch.object(m,"os",win_os),patch.object(m,"canonical_under",side_effect=lambda root,p,file=True:P(p)),patch.object(P,"mkdir"),patch.object(P,"write_bytes"):
+   args=(fixture("/private"),self.ws,self.target,fixture("/System32"),fixture("/Git/cmd/git.exe"),self.cwd)
+   self.assertEqual(m.child_env(*args,row)["NEXTEST_BIN_EXE_GITDESKTOP"],str(executable))
+   env["NEXTEST_BIN_EXE_GITDESKTOP"]=str(self.target/"foreign.exe")
+   with self.assertRaises(ValueError):m.child_env(*args,row)
+   env["NEXTEST_BIN_EXE_GITDESKTOP"]=str(executable)
+   with self.assertRaises(ValueError):m.child_env(*args,{"outDir":None,"nonTest":{"gitdesktop":str(executable),"GitDesktop":str(executable)}})
  def test_private_ordinary_environment(self):
   env={"GH_TOKEN":"forbidden","OPENAI_API_KEY":"forbidden","GITDESKTOP_REFACTOR_PREVIEW":"1","NEXTEST":"1","CARGO_MANIFEST_DIR":str(self.cwd),"OUT_DIR":str(self.target/"debug/build/gitdesktop/out"),"CARGO_PKG_NAME":"gitdesktop","USERPROFILE":"foreign"}
   with patch.dict(os.environ,env,clear=True),patch.object(m,"checked_path",side_effect=lambda p,*a,**k:P(p)),patch.object(P,"resolve",lambda self,strict=True:self),patch.object(P,"mkdir"),patch.object(P,"write_bytes"):
-   out=m.child_env(P("/private"),self.ws,self.target,P("/System32"),P("/Git/cmd/git.exe"),self.cwd,{"outDir":env["OUT_DIR"],"nonTest":{}})
+   out=m.child_env(fixture("/private"),self.ws,self.target,fixture("/System32"),fixture("/Git/cmd/git.exe"),self.cwd,{"outDir":env["OUT_DIR"],"nonTest":{}})
    self.assertEqual(out["CARGO_MANIFEST_DIR"],str(self.cwd));self.assertEqual(out["NEXTEST"],"1")
    self.assertNotIn("GH_TOKEN",out);self.assertNotIn("OPENAI_API_KEY",out);self.assertNotIn("GITDESKTOP_REFACTOR_PREVIEW",out)
-   self.assertEqual(out["USERPROFILE"],"/private/home")
-   with patch.dict(os.environ,{"OUT_DIR":"/foreign"}):
-    with self.assertRaises(ValueError):m.child_env(P("/private"),self.ws,self.target,P("/System32"),P("/Git/cmd/git.exe"),self.cwd,{"outDir":env["OUT_DIR"],"nonTest":{}})
+   self.assertEqual(out["USERPROFILE"],str(fixture("/private/home")))
+   with patch.dict(os.environ,{"OUT_DIR":str(fixture("/foreign"))}):
+    with self.assertRaises(ValueError):m.child_env(fixture("/private"),self.ws,self.target,fixture("/System32"),fixture("/Git/cmd/git.exe"),self.cwd,{"outDir":env["OUT_DIR"],"nonTest":{}})
 if __name__=="__main__":unittest.main()

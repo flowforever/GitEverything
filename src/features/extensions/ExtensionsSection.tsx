@@ -1234,7 +1234,9 @@ export function ExtensionsSection({
         {sourceOpen && (
           <DialogContent className="sm:max-w-lg">
             <DialogHeader>
-              <DialogTitle className="pr-8">{t("Install from GitHub or npm")}</DialogTitle>
+              <DialogTitle className="pr-8">
+                {t("Install from GitHub or npm")}
+              </DialogTitle>
               <DialogDescription>
                 {t(
                   "Enter a public GitHub URL or npm package. Only explicit preview approval contacts the public source. No code or install scripts run.",
@@ -1456,7 +1458,9 @@ export function ExtensionsSection({
         {uninstall && (
           <DialogContent className="sm:max-w-md">
             <DialogHeader>
-              <DialogTitle className="pr-8">{t("Uninstall extension?")}</DialogTitle>
+              <DialogTitle className="pr-8">
+                {t("Uninstall extension?")}
+              </DialogTitle>
               <DialogDescription>{uninstall.displayName}</DialogDescription>
             </DialogHeader>
             <p className="text-sm text-muted-foreground">
