@@ -8,7 +8,13 @@ import "@/features/pulls/review-workbench.css";
 import { PanelPortalBoundary } from "@/components/panel-portal";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useMrChatStore } from "@/features/pulls/mr-chat/store";
+import { rememberReviewChatSelection } from "@/features/pulls/mr-chat/window-selection";
 import { RemotePrView } from "@/features/pulls/RemotePrView";
+import { captureReview } from "@/features/review-windows/bridge";
+import {
+  receiveReturnedReview,
+  relinquishMainReview,
+} from "@/features/review-windows/useReviewWindows";
 import {
   branchRulesOptions,
   sharedBranchRulesOptions,
@@ -240,6 +246,14 @@ mockWindows("main");
 mockIPC(
   (command, raw) => {
     const args = (raw ?? {}) as Record<string, unknown>;
+    if (command === "review_window_destroy") {
+      expect(
+        args.label === "mr-review-close-fixture",
+        "foreign window destroy",
+      );
+      root.dataset.closedNativeReceipt = "true";
+      return;
+    }
     if (command === "plugin:store|load") {
       const name = String(args.path);
       expect(
@@ -425,9 +439,37 @@ queryClient.setQueryData(
   EMPTY_BRANCH_RULES,
 );
 useDiffLayoutStore.setState({ mrChatCollapsed: true });
-useMrChatStore.setState({ hydrated: true });
+const fixtureChat = {
+  id: "close-reopen-fixture-chat",
+  mr: identity,
+  repoPath,
+  agent: "codex" as const,
+  model: "",
+  effort: "",
+  readOnly: true,
+  nativeSessionId: "close-reopen-fixture-native",
+  state: "active" as const,
+  running: false,
+  turns: [
+    {
+      prompt: "Fixed synthetic prompt",
+      narration: "Fixed synthetic completed answer",
+      status: "done" as const,
+      statusText: "",
+      commitHash: null,
+      costUsd: null,
+      error: null,
+    },
+  ],
+};
+useMrChatStore.setState({ hydrated: true, sessions: [fixtureChat] });
+rememberReviewChatSelection(documentId(identity), fixtureChat.id);
 function Fixture() {
   useHotkeysListener();
+  const active = useUiStore(
+    (state) => state.workDocuments.activeId === documentId(identity),
+  );
+  if (!active) return <div data-fixture-review-closed />;
   return (
     <div className="flex h-dvh min-h-0 min-w-0 flex-col overflow-hidden">
       <MrDocumentDraftScope id={documentId(identity)}>
@@ -464,6 +506,86 @@ async function startFixture() {
       onApplied,
     }),
   );
+  // Model only the dedicated native return and explicit subsequent open.
+  // The actual persisted file choice, draft, and restored geometry remain
+  // production renderer behavior; neither event chooses any file or scroll.
+  window.addEventListener("fixture-affirmative-close", async () => {
+    try {
+      delete root.dataset.closeComplete;
+      delete root.dataset.closedNativeReceipt;
+      delete root.dataset.reopenComplete;
+      delete root.dataset.reopenedSessionExact;
+      const doc = useUiStore
+        .getState()
+        .workDocuments.documents.find(
+          (entry) => documentId(entry) === documentId(identity),
+        );
+      if (!doc || doc.selectedPath !== file || !doc.selectedRevisionStamp)
+        return violation(
+          "fixture close lacks settled nondefault immutable file",
+        );
+      const snapshot = captureReview(doc);
+      expect(
+        await relinquishMainReview(documentId(identity)),
+        "review removal refused",
+      );
+      await receiveReturnedReview({
+        label: "mr-review-close-fixture",
+        snapshot,
+        dock: false,
+      });
+      root.dataset.closeComplete = "true";
+    } catch (error) {
+      violation(String(error));
+    }
+  });
+  window.addEventListener("fixture-explicit-reopen", async () => {
+    try {
+      expect(
+        root.dataset.closeComplete === "true" &&
+          !useUiStore
+            .getState()
+            .workDocuments.documents.some(
+              (entry) => documentId(entry) === documentId(identity),
+            ),
+        "review already reopened",
+      );
+      await new Promise<void>((onApplied) =>
+        useUiStore.getState().openPr({
+          kind: "remote",
+          ref: String(identity.number),
+          repoPath,
+          repoName: "revision",
+          section: "files",
+          document: {
+            ...identity,
+            title: "Retained revision",
+            repoPath,
+            repoName: "revision",
+            url,
+          },
+          onApplied,
+        }),
+      );
+      const doc = useUiStore
+        .getState()
+        .workDocuments.documents.find(
+          (entry) => documentId(entry) === documentId(identity),
+        );
+      if (!doc) return violation("missing reopened exact owner");
+      const snapshot = captureReview(doc);
+      expect(
+        snapshot.selectedChat === fixtureChat.id &&
+          JSON.stringify(snapshot.chatSessions) ===
+            JSON.stringify([fixtureChat]),
+        "reopened synthetic session drift",
+      );
+      root.dataset.reopenedSessionExact = "true";
+      root.dataset.reopenComplete = "true";
+    } catch (error) {
+      violation(String(error));
+    }
+  });
   const mount = document.getElementById("root");
   if (!mount) throw Error("missing mount");
   createRoot(mount).render(

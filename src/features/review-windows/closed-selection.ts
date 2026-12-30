@@ -35,10 +35,22 @@ export function closedReviewRevisionStamp(
 const selectionKey = (doc: MrDocument) =>
   JSON.stringify([documentId(doc), doc.repoPath]);
 
-const closedSelections = new Map<
-  string,
-  { path: string; revision: RevisionStamp }
->();
+type PendingClosedSelection = Readonly<{
+  key: string;
+  path: string;
+  revision: RevisionStamp;
+}>;
+const closedSelections = new Map<string, PendingClosedSelection>();
+// Read-only pending state, scoped to the exact review and checkout. Expiry
+// consumes only this exact object, never a later close of the same document.
+export function peekClosedReviewSelection(doc: MrDocument) {
+  return closedSelections.get(selectionKey(doc)) ?? null;
+}
+export function expireClosedReviewSelection(saved: PendingClosedSelection) {
+  if (closedSelections.get(saved.key) !== saved) return false;
+  closedSelections.delete(saved.key);
+  return true;
+}
 
 /** Session-local only. Closing never creates or selects a main-window tab. */
 export function rememberClosedReviewSelection(doc: MrDocument) {
@@ -46,6 +58,7 @@ export function rememberClosedReviewSelection(doc: MrDocument) {
   closedSelections.delete(key);
   if (doc.selectedPath && doc.selectedRevisionStamp)
     closedSelections.set(key, {
+      key,
       path: doc.selectedPath,
       revision: doc.selectedRevisionStamp,
     });

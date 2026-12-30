@@ -290,7 +290,11 @@ export function DetachedReviewWindow() {
         <div inert={moving} className="flex min-h-0 flex-1 flex-col">
           <ReviewScrollScope id={id}>
             <MrDocumentDraftScope id={id}>
-              <RepositoryView detailOnly titlebarHost={toolbarHost} />
+              <RepositoryView
+                detailOnly
+                detachedReviewDocument
+                titlebarHost={toolbarHost}
+              />
             </MrDocumentDraftScope>
           </ReviewScrollScope>
         </div>

@@ -51,7 +51,36 @@ permissions:
   contents: read
 
 jobs:
+  pr380_frontend_retention:
+    # Exact current product source; never retain prior frontend receipts.
+    if: github.event_name == 'pull_request' && github.event.pull_request.number == 380 && github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    outputs:
+      fresh_product: ${{ steps.proof.outputs.fresh_product }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Authenticate exact new product source before fresh frontend CI
+        id: proof
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo 'fc8a9a984cd4bd0dfd4fdebf225e1b39f6d2195b39d2e120c19796e284d4d01f  scripts/e2e-pr380-fresh-product-scope.py' | sha256sum -c
+          python3 -B scripts/e2e-pr380-fresh-product-scope.test.py
+          python3 -B scripts/e2e-pr380-fresh-product-scope.py
+      - name: Require positive exact fresh product source
+        env:
+          FRESH: ${{ steps.proof.outputs.fresh_product }}
+        run: test "$FRESH" = true
+
   checks:
+    needs: pr380_frontend_retention
+    if: always() && !cancelled() && ((needs.pr380_frontend_retention.result == 'skipped' && !(github.event_name == 'pull_request' && github.event.pull_request.number == 380 && github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything')) || (needs.pr380_frontend_retention.result == 'success' && needs.pr380_frontend_retention.outputs.fresh_product == 'true' && (github.event_name == 'pull_request' && github.event.pull_request.number == 380 && github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything')))
     runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v7
@@ -156,6 +185,8 @@ jobs:
         run: node --test "scripts/comment-refs.test.mjs" "scripts/pr-create-lane.test.mjs" "scripts/list-keyboard-nav.test.mjs" "scripts/notification-settings.test.mjs" "scripts/disabled-key-filter.test.mjs" "scripts/ts-no-jsx-highlight.test.mjs" "scripts/hunk-scoped-highlight.test.mjs" "scripts/ai-ignore-filter.test.mjs" "scripts/diff-pane-hold.test.mjs" "scripts/repo-mutation-invalidation.test.mjs" "scripts/started-mutation.test.mjs" "scripts/palette-dialog.test.mjs" "scripts/focus-refetch.test.mjs" "scripts/settings-cache-seed.test.mjs" "scripts/markdown-frontmatter-highlight.test.mjs" "scripts/markdown-url-attrs-allowlist.test.mjs"
 
   vitest:
+    needs: pr380_frontend_retention
+    if: always() && !cancelled() && ((needs.pr380_frontend_retention.result == 'skipped' && !(github.event_name == 'pull_request' && github.event.pull_request.number == 380 && github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything')) || (needs.pr380_frontend_retention.result == 'success' && needs.pr380_frontend_retention.outputs.fresh_product == 'true' && (github.event_name == 'pull_request' && github.event.pull_request.number == 380 && github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything')))
     strategy:
       # Each shard is independent signal; one failing shouldn't hide the other.
       fail-fast: false
