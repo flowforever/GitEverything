@@ -116,7 +116,7 @@ class Tests(unittest.TestCase):
     self.assertNotIn("PSModulePath",env);self.assertNotIn("GH_TOKEN",env)
     if name==m.WINDOWS_COMPILER_TEST:self.assertEqual(env["RUSTC"],str(names["rustc"]))
     else:self.assertNotIn("RUSTC",env)
-   self.assertEqual(len(m.WINDOWS_PS_TESTS),4);self.assertEqual(len(m.WINDOWS_KNOWN_FOLDER_TESTS),9);self.assertFalse(m.WINDOWS_PS_TESTS&m.WINDOWS_KNOWN_FOLDER_TESTS)
+   self.assertEqual(len(m.WINDOWS_PS_TESTS),5);self.assertIn("git::runner::job_tests::disarmed_job_without_release_exits_autonomously",m.WINDOWS_PS_TESTS);self.assertEqual(len(m.WINDOWS_KNOWN_FOLDER_TESTS),9);self.assertFalse(m.WINDOWS_PS_TESTS&m.WINDOWS_KNOWN_FOLDER_TESTS)
  def test_exact_fixed_toolchain_identity_and_foreign_result(self):
   system=fixture("/System32");host=system.parent.parent/"Users/runneradmin";rust=host/".rustup/toolchains/stable-x86_64-pc-windows-msvc/bin/rustc.exe"
   ver="rustc 1.101.0\ncommit-hash: "+"a"*40+"\nhost: x86_64-pc-windows-msvc\n"
@@ -135,4 +135,29 @@ class Tests(unittest.TestCase):
   for actual in ({**env,"APPDATA":str(fixture("/real-user/AppData/Roaming"))},{"APPDATA":env["APPDATA"]}, {**env,"LOCALAPPDATA":str(root/"wrong")}):
    with patch.object(m,"checked_path",side_effect=lambda p,*a,**k:P(p)),patch.object(m.subprocess,"check_output",return_value=m.json.dumps(actual)):
     with self.assertRaises(ValueError):m.verify_private_known_folders(env,root,system)
+ def test_ordinary_cleanup_failure_is_exact_terminal_nonadmission(self):
+  root=fixture("/private");held=root/"tmp/gd-job-disarmed/held.lock";err=PermissionError(13,"sharing violation",str(held));err.winerror=32
+  with patch.object(m.shutil,"rmtree",side_effect=err) as remove:
+   cleanup=m.cleanup_ordinary_profile(root);remove.assert_called_once_with(root)
+  self.assertEqual(cleanup,{"removed":False,"errorType":"PermissionError","errno":13,"winerror":32,"relativePath":str(P("tmp/gd-job-disarmed/held.lock"))})
+  self.assertEqual(m.ordinary_terminal_status(101,cleanup),101)
+  self.assertEqual(m.ordinary_terminal_status(0,cleanup),1)
+  self.assertEqual(m.ordinary_terminal_status(None,{"removed":True}),1)
+  self.assertEqual(m.ordinary_terminal_status(0,{"removed":1}),1)
+  with patch.object(m.shutil,"rmtree") as remove,patch.object(P,"lstat",side_effect=FileNotFoundError):
+   clean=m.cleanup_ordinary_profile(root);remove.assert_called_once_with(root);self.assertEqual(clean,{"removed":True})
+  with patch.object(m.shutil,"rmtree"),patch.object(P,"lstat",return_value=object()):
+   self.assertFalse(m.cleanup_ordinary_profile(root)["removed"])
+  good={"nativeExit":0,"cleanup":clean,"executionError":None,"exit":0}
+  self.assertTrue(m.ordinary_invocation_passed(good))
+  for bad in ({**good,"nativeExit":101},{**good,"cleanup":cleanup},{**good,"cleanup":{"removed":1}},{**good,"executionError":"OSError"},{**good,"exit":1},{k:v for k,v in good.items() if k!="executionError"},{**good,"nativeExit":False}):
+   self.assertFalse(m.ordinary_invocation_passed(bad))
+ def test_actual_failed_native_exit_receipt_survives_locked_cleanup(self):
+  name="git::runner::job_tests::disarmed_job_close_leaves_the_grandchild_running";plan_path=fixture("/private/plan.json");row={"id":"lib","cwd":str(self.cwd),"sha256":"a"*64};plan={"workspace":str(self.ws),"target":str(self.target),"system":str(fixture("/System32")),"git":str(fixture("/Git/cmd/git.exe")),"fixtureTools":{},"rows":{"lib":row}}
+  cleanup={"removed":False,"errorType":"PermissionError","errno":13,"winerror":32,"relativePath":str(P("tmp/gd-job-disarmed/held.lock"))}
+  def pin(path,digest):return plan if path==plan_path else [["lib",name]]
+  with patch.dict(os.environ,{"GE_NEXTTEST_ORDINARY_PHASE":"run-2","GE_NEXTTEST_ORDINARY_EXPECTED_SHA":"c"*64},clear=True),patch.object(m,"pinned_json",side_effect=pin) as pinned,patch.object(m,"checked_path",return_value=self.cwd),patch.object(m,"resolve_invocation",return_value=row),patch.object(m,"check_image",return_value=self.path1) as image,patch.object(m.tempfile,"mkdtemp",return_value=str(fixture("/private/profiles/profile-owned"))),patch.object(m,"child_env",return_value={}),patch.object(m.subprocess,"run",return_value=types.SimpleNamespace(returncode=101)) as native,patch.object(m,"cleanup_ordinary_profile",return_value=cleanup) as remove,patch.object(m,"check_fixture_tool"),patch.object(m,"write") as receipt:
+   exit=m.run_wrapper(plan_path,"b"*64,str(self.path1),["--exact",name,"--nocapture"])
+   self.assertEqual(exit,101);native.assert_called_once();remove.assert_called_once();receipt.assert_called_once()
+   observed=receipt.call_args.args[1];self.assertEqual(observed["nativeExit"],101);self.assertEqual(observed["exit"],101);self.assertEqual(observed["cleanup"],cleanup);self.assertFalse(m.ordinary_invocation_passed(observed));self.assertIsNone(observed["executionError"]);self.assertEqual(image.call_count,2);self.assertEqual(pinned.call_count,4)
 if __name__=="__main__":unittest.main()

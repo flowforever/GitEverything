@@ -477,7 +477,8 @@ impl Store {
         if !package::plain_dir(&parent) {return Err(invalid("Extension storage directory is redirected."));}
         let dir=self.dir();
         if create {
-            let mut builder=fs::DirBuilder::new();
+            #[cfg(unix)] let mut builder=fs::DirBuilder::new();
+            #[cfg(not(unix))] let builder=fs::DirBuilder::new();
             #[cfg(unix)] {use std::os::unix::fs::DirBuilderExt;builder.mode(0o700);}
             match builder.create(&dir) {
                 Ok(())=>{},
@@ -657,7 +658,7 @@ impl Store {
         let bytes=serde_json::to_vec(registry).map_err(|_|invalid("Cannot serialize extension registry."))?;
         if bytes.len()>MAX_REGISTRY{return Err(invalid("Extension registry exceeds storage limit."));}
         #[cfg(windows)]
-        {return windows_commit::commit(self,&bytes);}
+        {windows_commit::commit(self,&bytes)}
         #[cfg(not(windows))]
         {
         let mut staged=tempfile::NamedTempFile::new_in(self.dir()).map_err(|_|invalid("Cannot stage extension registry."))?;

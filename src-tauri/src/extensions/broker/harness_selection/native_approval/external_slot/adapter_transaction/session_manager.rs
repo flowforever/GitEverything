@@ -7,6 +7,8 @@
 //! OS peer/current-context issuer and bounded transport controller remain
 //! unavailable; an implementation must not substitute a fixture.
 use super::*;
+use crate::extensions::broker::capability_registry::{NativeAgentRunLatch,NativeAgentRunOwner,NativeAgentSignedValidity,NativeAgentStamp};
+use super::super::super::super::host_context::HostContexts;
 use std::collections::BTreeMap;
 const MAX_CONNECTIONS:usize=16;
 const MAX_TRANSPORTS:usize=128;
@@ -40,7 +42,10 @@ impl Stamp{
     }
 }
 #[derive(Default)]
-struct Registry{live:BTreeMap<Uuid,(Stamp,Life)>,used:HashSet<Uuid>}
+struct Registry{live:BTreeMap<Uuid,(Stamp,Life)>,used:HashSet<Uuid>,capability_runs:BTreeMap<Uuid,Arc<NativeAgentRunLatch>>}
+impl Drop for Registry{
+    fn drop(&mut self){for latch in self.capability_runs.values(){latch.retire();}}
+}
 impl Registry{
     /// Reserve transport before any provider bootstrap. An unsuccessful
     /// attach still consumes its transport identity; no automatic retry.
@@ -67,18 +72,26 @@ impl Registry{
         Ok(*life)
     }
     fn start(&mut self,handle:SessionHandle,stamp:&Stamp,run:Uuid)->Result<()>{
-        if run.is_nil()||self.exact(handle,stamp)?!=Life::Ready{return Err(AdapterError::State)}
-        self.live.get_mut(&handle.0).ok_or(AdapterError::Stale)?.1=Life::Running(run);Ok(())
+        if run.is_nil()||self.exact(handle,stamp)?!=Life::Ready||self.capability_runs.contains_key(&handle.0){return Err(AdapterError::State)}
+        self.live.get_mut(&handle.0).ok_or(AdapterError::Stale)?.1=Life::Running(run);
+        self.capability_runs.insert(handle.0,Arc::new(NativeAgentRunLatch::new()));Ok(())
     }
     fn running(&self,handle:SessionHandle,stamp:&Stamp,run:Uuid)->Result<()>{
         if self.exact(handle,stamp)?!=Life::Running(run){return Err(AdapterError::Stale)} Ok(())
     }
-    fn finish(&mut self,handle:SessionHandle,stamp:&Stamp,run:Uuid)->Result<()>{
+    fn capability_latch(&self,handle:SessionHandle,stamp:&Stamp,run:Uuid)->Result<Arc<NativeAgentRunLatch>>{
         self.running(handle,stamp,run)?;
+        self.capability_runs.get(&handle.0).cloned().ok_or(AdapterError::Stale)
+    }
+    fn revoke_capabilities(&mut self,handle:SessionHandle){
+        if let Some(latch)=self.capability_runs.remove(&handle.0){latch.retire();}
+    }
+    fn finish(&mut self,handle:SessionHandle,stamp:&Stamp,run:Uuid)->Result<()>{
+        self.running(handle,stamp,run)?;self.revoke_capabilities(handle);
         self.live.get_mut(&handle.0).ok_or(AdapterError::Stale)?.1=Life::Taken(run);Ok(())
     }
     fn retire(&mut self,handle:SessionHandle,stamp:&Stamp)->Result<()>{
-        self.exact(handle,stamp)?;self.live.remove(&handle.0);Ok(())
+        self.exact(handle,stamp)?;self.revoke_capabilities(handle);self.live.remove(&handle.0);Ok(())
     }
 }
 
@@ -244,6 +257,9 @@ impl<T:Read+Write> SessionManager<T>{
             (c.stamp.clone(),command)
         };
         self.registry.running(handle,&stamp,run)?;
+        // Exact confirmed native cancel revokes capability work immediately;
+        // it does not synthesize a provider terminal result.
+        self.registry.revoke_capabilities(handle);
         let result={
             let c=self.connections.get_mut(&handle.0).ok_or(AdapterError::Stale)?;
             let peer=c.peer.as_mut().ok_or(AdapterError::Closed)?;
@@ -343,6 +359,24 @@ impl<T:Read+Write> SessionManager<T>{
             c.transaction.consent.claim_current(window,current,store,query,artifacts,expires,||inbox.take(handle,run))
         };
         match claimed{Ok(value)=>value,Err(e)=>{self.retire_exact(handle,&stamp);Err(e)}}
+    }
+    /// Only the live native adapter run may supply the Agent capability
+    /// owner proof. The exact original consent/window/transport is rechecked
+    /// before minting an inert structural token; no issuer is created.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn prepare_capability_owner(&mut self,handle:SessionHandle,run:Uuid,window:&WebviewWindow,current:&NativeContext,
+        store:&Store,query:&DescriptorQuery<'_>,artifacts:&Artifacts<'_>,native_host:&HostContexts)->Result<NativeAgentRunOwner>{
+        let stamp=self.lookup(handle,window,current,store,query,artifacts)?.stamp.clone();
+        let latch=self.registry.capability_latch(handle,&stamp,run)?;
+        let c=self.connections.get_mut(&handle.0).ok_or(AdapterError::Stale)?;
+        let consent=&c.transaction.consent;
+        let expires=c.transaction.transport.expires.min(consent._lease.expires);
+        let policy=NativeAgentSignedValidity{expires,valid_from:consent.proof.valid_from,valid_until:consent.proof.valid_until};
+        let native_stamp=NativeAgentStamp{session:stamp.session,account:stamp.account,window:stamp.window,run,session_epoch:stamp.connection};
+        let binding=current.scope.context.clone();let watch=native_host.watch_window_generation();
+        let claimed=c.transaction.consent.claim_current(window,current,store,query,artifacts,expires,||
+            NativeAgentRunOwner::from_native_run(native_stamp,binding,latch,watch,policy));
+        match claimed{Ok(value)=>value.map_err(|_|AdapterError::Denied),Err(e)=>{self.retire_exact(handle,&stamp);Err(e)}}
     }
     /// Revalidate an already attached native owner/run without consuming its
     /// one-slot normalized mailbox. Only the native projection actor uses this.
@@ -541,5 +575,25 @@ mod tests{
         ];
         for v in variations{assert!(r.exact(s.handle,&v).is_err());assert!(r.retire(s.handle,&v).is_err());}
         assert_eq!(r.exact(s.handle,&s),Ok(Life::Ready));r.retire(s.handle,&s).unwrap();assert!(r.exact(s.handle,&s).is_err());
+    }
+
+    #[test]
+    fn native_adapter_capability_latch_retires_on_cancel_terminal_close_and_registry_drop(){
+        let mut registry=Registry::default();let row=stamp();let run=new_id();let handle=row.handle;
+        registry.reserve(row.clone(),None).unwrap();registry.start(handle,&row,run).unwrap();
+        let latch=registry.capability_latch(handle,&row,run).unwrap();assert!(latch.live());
+        assert!(registry.capability_latch(handle,&row,new_id()).is_err());
+        registry.revoke_capabilities(handle);assert!(!latch.live());assert!(registry.capability_latch(handle,&row,run).is_err());
+        registry.finish(handle,&row,run).unwrap();registry.retire(handle,&row).unwrap();
+        let row=stamp();let handle=row.handle;let run=new_id();
+        registry.reserve(row.clone(),None).unwrap();registry.start(handle,&row,run).unwrap();
+        let terminal=registry.capability_latch(handle,&row,run).unwrap();registry.finish(handle,&row,run).unwrap();assert!(!terminal.live());
+        registry.retire(handle,&row).unwrap();
+        let row=stamp();let handle=row.handle;let run=new_id();
+        registry.reserve(row.clone(),None).unwrap();registry.start(handle,&row,run).unwrap();
+        let closed=registry.capability_latch(handle,&row,run).unwrap();registry.retire(handle,&row).unwrap();assert!(!closed.live());
+        let row=stamp();let handle=row.handle;let run=new_id();
+        registry.reserve(row.clone(),None).unwrap();registry.start(handle,&row,run).unwrap();
+        let dropped=registry.capability_latch(handle,&row,run).unwrap();drop(registry);assert!(!dropped.live());
     }
 }

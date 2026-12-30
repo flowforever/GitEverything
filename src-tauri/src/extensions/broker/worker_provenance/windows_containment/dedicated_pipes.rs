@@ -10,8 +10,10 @@
 //! until its exact completion (including after CancelIoEx). Neither a raw
 //! handle nor these read-only observations constructs such an authority.
 use super::*;
-use std::{sync::Arc,time::{Duration,Instant}};
-use crate::extensions::worker_readiness::{MAX_COMPONENT_BYTES,MAX_CONTEXT_BYTES,MAX_OUTPUT_BYTES,MAX_WALL_MILLIS};
+use std::{sync::Arc,time::Instant};
+#[cfg(test)] use std::time::Duration;
+use crate::extensions::worker_readiness::MAX_OUTPUT_BYTES;
+#[cfg(test)] use crate::extensions::worker_readiness::{MAX_COMPONENT_BYTES,MAX_CONTEXT_BYTES,MAX_WALL_MILLIS};
 use windows_sys::Win32::{
     Foundation::CompareObjectHandles,
     Storage::FileSystem::{GetFileType,FILE_TYPE_PIPE},
@@ -20,7 +22,7 @@ use windows_sys::Win32::{
 
 // Exact existing standalone Worker request/response envelope, same bounds as
 // Linux supervisor transport. Stderr is not a second protocol or output path.
-const MAX_REQUEST:usize=8+16+16+32+32+4+4+MAX_COMPONENT_BYTES+MAX_CONTEXT_BYTES;
+#[cfg(test)] const MAX_REQUEST:usize=8+16+16+32+32+4+4+MAX_COMPONENT_BYTES+MAX_CONTEXT_BYTES;
 const MAX_RESPONSE:usize=8+16+16+32+32+1+4+MAX_OUTPUT_BYTES;
 const MAX_IO_STEP:usize=16*1024;
 const PIPE_SERVER_END:u32=1; // winbase.h, byte type=0
@@ -93,8 +95,14 @@ struct ExchangeState{
     input_closed:bool,output_eof:bool,error_eof:bool,
 }
 impl ExchangeState{
+    #[cfg(not(test))]
+    fn new(authority:IoAuthority,_binding:uuid::Uuid,_request:usize,_now:Instant,_deadline:Instant)->std::result::Result<Self,IoError>{
+        // Production has no issuer; the impossible authority cannot reach any state construction.
+        match authority{IoAuthority::Production(x)=>match x{}}
+    }
+    #[cfg(test)]
     fn new(authority:IoAuthority,binding:uuid::Uuid,request:usize,now:Instant,deadline:Instant)->std::result::Result<Self,IoError>{
-        match authority{IoAuthority::Production(x)=>match x{},#[cfg(test)] IoAuthority::FixedSynthetic=>{}}
+        match authority{IoAuthority::Production(x)=>match x{},IoAuthority::FixedSynthetic=>{}}
         if binding.get_version_num()!=4||binding.get_variant()!=uuid::Variant::RFC4122||request==0||request>MAX_REQUEST||deadline<=now||deadline.duration_since(now)>Duration::from_millis(MAX_WALL_MILLIS){return Err(IoError::Bound);}
         Ok(Self{binding,instance:Arc::new(()),deadline,phase:Phase::Live,next:0,pending:[None;3],request,sent:0,received:0,input_closed:false,output_eof:false,error_eof:false})
     }

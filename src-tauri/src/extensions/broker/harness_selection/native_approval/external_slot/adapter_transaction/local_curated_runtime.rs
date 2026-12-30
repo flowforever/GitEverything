@@ -6,7 +6,7 @@ use super::*;
 use super::local_curated_actor::{LocalActorHandle,LocalCuratedHost,LocalLaunchPermit,LocalOwnerMaintenance,MaintenanceWake,OwnedLocalProcess,TrustedLocalLauncher};
 use super::local_curated_projection::{NativeInboxAck,NativeInboxDelivery,NativeRendererDelivery,ProjectionBinding,ProjectionHandle,ProjectionSubscriptions,RendererProjectionAcknowledgement};
 use super::super::super::super::host_context::HostContexts;
-use crate::extensions::broker::harness_process::NativePeerDeadline;
+use crate::extensions::broker::{Broker,capability_registry::{AgentCapabilitySession,AgentCapabilityRequest,AgentCapabilityOffer,AgentCapabilityInvocation,AgentCapabilityOutput,AgentCapabilityDeliveryIntent,AgentCapabilityAcceptance,CatalogTool,NativeOperationApproval,NativeParticipantRegistration},harness_process::NativePeerDeadline};
 use tokio::sync::{mpsc,oneshot};
 
 const COMMAND_CAPACITY:usize=32;
@@ -32,6 +32,17 @@ pub(super) enum NativeCommand<'a,T:Read+Write>{
     RequestCancel{input:NativeInputs<'a>,actor:LocalActorHandle,run:Uuid,reply:Reply<ActionId>},
     ConfirmCancel{input:NativeInputs<'a>,actor:LocalActorHandle,run:Uuid,action:ActionId,reply:Reply<()>},
     Receive{input:NativeInputs<'a>,actor:LocalActorHandle,run:Uuid,reply:Reply<()>},
+    OpenCapabilities{input:NativeInputs<'a>,actor:LocalActorHandle,run:Uuid,broker:&'a Broker,
+        receipt:Box<NativeParticipantRegistration>,reply:Reply<Box<AgentCapabilitySession<'a>>>},
+    CapabilityCatalog{input:NativeInputs<'a>,actor:LocalActorHandle,run:Uuid,session:Box<AgentCapabilitySession<'a>>,
+        reply:oneshot::Sender<(Box<AgentCapabilitySession<'a>>,Result<Vec<CatalogTool>>)>},
+    PrepareCapability{input:NativeInputs<'a>,actor:LocalActorHandle,run:Uuid,session:Box<AgentCapabilitySession<'a>>,request:Box<AgentCapabilityRequest>,
+        reply:oneshot::Sender<(Box<AgentCapabilitySession<'a>>,Result<Box<AgentCapabilityOffer>>)>},
+    BeginCapability{input:NativeInputs<'a>,actor:LocalActorHandle,run:Uuid,session:Box<AgentCapabilitySession<'a>>,offer:Box<AgentCapabilityOffer>,approval:Box<NativeOperationApproval>,
+        reply:oneshot::Sender<(Box<AgentCapabilitySession<'a>>,Result<Box<AgentCapabilityInvocation<'a>>>)>},
+    PollCapability{input:NativeInputs<'a>,actor:LocalActorHandle,run:Uuid,invocation:Box<AgentCapabilityInvocation<'a>>,
+        reply:Reply<(Option<Box<AgentCapabilityInvocation<'a>>>,AgentCapabilityOutput<'a>)>},
+    AuthorizeCapabilityOutput{input:NativeInputs<'a>,actor:LocalActorHandle,run:Uuid,intent:Box<AgentCapabilityDeliveryIntent>,reply:Reply<AgentCapabilityAcceptance>},
     Subscribe{input:NativeInputs<'a>,actor:LocalActorHandle,run:Uuid,reply:Reply<(ProjectionHandle,ProjectionBinding)>},
     PullNativeInbox{input:NativeInputs<'a>,subscription:ProjectionHandle,reply:Reply<Option<NativeInboxDelivery>>},
     AcknowledgeNativeInbox{input:NativeInputs<'a>,receipt:NativeInboxAck,reply:Reply<()>},
@@ -99,7 +110,7 @@ pub(super) async fn run_native<'a,T:Read+Write,G:OwnedLocalProcess>(
                 // Actual controller checks owner again within every operation.
                 if !maintenance.refresh(&mut host){projections.reconcile(&host,None);return Ok(());}
                 projections.reconcile(&host,maintenance.current_generation());
-                execute(&mut host,&mut projections,&mut launcher,command).await;
+                execute(native_host,&mut host,&mut projections,&mut launcher,command).await;
                 // Never cancel an in-flight bounded native operation midway
                 // and leave its protocol state ambiguous; its native peer
                 // owns the absolute I/O deadline and internal owner checks.
@@ -114,7 +125,7 @@ fn orphan<T:Read+Write,G:OwnedLocalProcess,R>(host:&mut LocalCuratedHost<T,G>,in
     reply:Reply<R>,result:Result<R>){
     if let Err(Ok(_))=reply.send(result){host.retire_abandoned_reply(actor,input.current);}
 }
-async fn execute<T:Read+Write,G:OwnedLocalProcess>(host:&mut LocalCuratedHost<T,G>,projections:&mut ProjectionSubscriptions,
+async fn execute<T:Read+Write,G:OwnedLocalProcess>(native_host:&HostContexts,host:&mut LocalCuratedHost<T,G>,projections:&mut ProjectionSubscriptions,
     launcher:&mut Option<&mut dyn TrustedLocalLauncher<T,G>>,command:NativeCommand<'_,T>){
     match command{
         NativeCommand::LaunchPi{input,permit,reply}=>{
@@ -150,6 +161,39 @@ async fn execute<T:Read+Write,G:OwnedLocalProcess>(host:&mut LocalCuratedHost<T,
             // A receive is only a native scheduler turn. The normalized
             // mailbox retains results even if the native poller disappears.
             let result=host.receive(actor,run,input.window,input.current,input.store,input.query,input.artifacts).await;
+            let _=reply.send(result);
+        }
+        NativeCommand::OpenCapabilities{input,actor,run,broker,receipt,reply}=>{
+            let result=host.open_agent_capabilities(actor,run,input.window,input.current,input.store,input.query,input.artifacts,native_host,broker,*receipt).map(Box::new);
+            // A vanished native requester drops the returned session and its
+            // grants/calls/subscriptions; it does not retire unrelated peers.
+            let _=reply.send(result);
+        }
+        NativeCommand::CapabilityCatalog{input,actor,run,session,reply}=>{
+            let result=host.fresh_capability_owner(actor,run,input.window,input.current,input.store,input.query,input.artifacts,native_host)
+                .and_then(|owner|session.catalog(owner).map_err(|_|AdapterError::Denied));
+            let _=reply.send((session,result));
+        }
+        NativeCommand::PrepareCapability{input,actor,run,session,request,reply}=>{
+            let result=host.fresh_capability_owner(actor,run,input.window,input.current,input.store,input.query,input.artifacts,native_host)
+                .and_then(|owner|session.prepare(owner,*request).map(Box::new).map_err(|_|AdapterError::Denied));
+            let _=reply.send((session,result));
+        }
+        NativeCommand::BeginCapability{input,actor,run,session,offer,approval,reply}=>{
+            let result=host.fresh_capability_owner(actor,run,input.window,input.current,input.store,input.query,input.artifacts,native_host)
+                .and_then(|owner|session.begin(owner,*offer,*approval).map(Box::new).map_err(|_|AdapterError::Denied));
+            let _=reply.send((session,result));
+        }
+        NativeCommand::PollCapability{input,actor,run,invocation,reply}=>{
+            let result=host.fresh_capability_owner(actor,run,input.window,input.current,input.store,input.query,input.artifacts,native_host)
+                .and_then(|owner|(*invocation).poll(owner).map(|(next,value)|(next.map(Box::new),value)).map_err(|_|AdapterError::Denied));
+            let _=reply.send(result);
+        }
+        NativeCommand::AuthorizeCapabilityOutput{input,actor,run,intent,reply}=>{
+            // Only an affine acceptance token crosses this queue. The actual
+            // native recipient must consume its own still-live held value.
+            let result=host.fresh_capability_owner(actor,run,input.window,input.current,input.store,input.query,input.artifacts,native_host)
+                .and_then(|owner|(*intent).authorize(owner).map_err(|_|AdapterError::Denied));
             let _=reply.send(result);
         }
         NativeCommand::Subscribe{input,actor,run,reply}=>{

@@ -125,7 +125,8 @@ impl Storage{
         }
         let dir=self.dir();
         if create{
-            let mut builder=fs::DirBuilder::new();
+            #[cfg(unix)] let mut builder=fs::DirBuilder::new();
+            #[cfg(not(unix))] let builder=fs::DirBuilder::new();
             #[cfg(unix)]
             {use std::os::unix::fs::DirBuilderExt;builder.mode(0o700);}
             match builder.create(&dir){

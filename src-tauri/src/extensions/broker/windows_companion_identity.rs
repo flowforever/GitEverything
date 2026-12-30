@@ -8,7 +8,7 @@ mod overlapped_io;
 pub(in crate::extensions::broker) use overlapped_io::NativeWindowsPeerIo;
 use super::git_identity::{ExactDirectory,check_handle_path};
 use ring::digest;
-use std::{ffi::{c_void,OsString},fs::{self,File,OpenOptions},io::{Read,Seek,SeekFrom},
+use std::{ffi::{c_void,OsString},fs::{File,OpenOptions},io::{Read,Seek,SeekFrom},
     mem::{size_of,MaybeUninit},os::windows::{ffi::OsStringExt,fs::{MetadataExt,OpenOptionsExt},io::{AsRawHandle,FromRawHandle,OwnedHandle}},
     path::{Path,PathBuf},ptr,time::{Duration,Instant,SystemTime}};
 use uuid::Uuid;
@@ -284,7 +284,7 @@ pub(crate) fn production_windows_companion_available()->bool{false}
 #[cfg(test)]
 mod tests{
     use super::*;
-    use std::process::{Child,Command,Stdio};
+    use std::{fs,process::{Child,Command,Stdio}};
     const MARKER:&str="GE_TEST_WINDOWS_COMPANION_ORIGIN";
     const CHILD_TEST:&str="extensions::broker::windows_companion_identity::tests::windows_companion_fixed_fixture_child";
     struct ChildGuard(Child);

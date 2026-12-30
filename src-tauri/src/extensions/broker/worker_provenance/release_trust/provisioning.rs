@@ -5,6 +5,7 @@
 //! service is provisioned in this Preview; the explicit factory denies.
 use super::*;
 mod protected_wire;
+mod protected_service;
 use crate::extensions::broker::worker_provenance::installed_resources::{DetachedStatus,UntrustedInstalledResources};
 #[cfg(test)]
 use crate::extensions::broker::worker_provenance::installed_resources;

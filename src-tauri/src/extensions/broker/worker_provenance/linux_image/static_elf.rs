@@ -29,7 +29,7 @@ pub(super) fn inspect(image:&mut (impl Read+Seek),bytes:u64,arch:Arch,page:u64)-
         return Err(denied());
     }
     let entry=u64at(&h,24);let phoff=u64at(&h,32);let phnum=u16at(&h,56);
-    if entry==0||phoff<64||phoff%8!=0||phnum==0||phnum>MAX_HEADERS||
+    if entry==0||phoff<64||!phoff.is_multiple_of(8)||phnum==0||phnum>MAX_HEADERS||
         end(phoff,u64::from(phnum)*56)?>bytes{return Err(denied());}
     image.seek(SeekFrom::Start(phoff)).map_err(|_|denied())?;
     let mut segments:Vec<(u64,u64)>=Vec::new();

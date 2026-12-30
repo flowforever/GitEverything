@@ -301,6 +301,7 @@ WINDOWS_PS_TESTS={
  "git::ops::tests::discard_paths_refuses_windows_shell_namespace_folders",
  "git::runner::job_tests::armed_job_close_kills_the_grandchild",
  "git::runner::job_tests::disarmed_job_close_leaves_the_grandchild_running",
+ "git::runner::job_tests::disarmed_job_without_release_exits_autonomously",
  "agent_progress::tests::windows_launcher_relays_exact_hook_input_to_a_child_process",
 }
 WINDOWS_COMPILER_TEST="agent_progress::tests::windows_launcher_relays_exact_hook_input_to_a_child_process"
@@ -444,6 +445,29 @@ def pinned_json(path,expected):
     need(type(expected) is str and re.fullmatch("[a-f0-9]{64}",expected) is not None,"missing exact pinned JSON digest")
     checked_path(path,regular=True);need(file_sha(path)==expected,"pinned JSON changed");result=parse_json(path)
     need(file_sha(path)==expected,"pinned JSON changed while reading");return result
+def cleanup_ordinary_profile(root):
+    # Exactly one private cleanup attempt. Never kill an unowned descendant,
+    # retry a held deletion, or turn an unresolved profile into a passing row.
+    try:
+        shutil.rmtree(root)
+        try:root.lstat()
+        except FileNotFoundError:return {"removed":True}
+        return {"removed":False,"errorType":"profile still exists","errno":None,"winerror":None,"relativePath":None}
+    except OSError as error:
+        relative=None
+        if error.filename:
+            try:relative=str(P(error.filename).relative_to(root))
+            except (TypeError,ValueError):pass
+        return {"removed":False,"errorType":type(error).__name__,"errno":error.errno,
+                "winerror":getattr(error,"winerror",None),"relativePath":relative}
+def ordinary_cleanup_passed(cleanup):
+    return type(cleanup) is dict and set(cleanup)=={"removed"} and cleanup["removed"] is True
+def ordinary_terminal_status(native_exit,cleanup):
+    # Preserve the actual nonzero libtest result even when cleanup fails.
+    if type(native_exit) is int and native_exit!=0:return native_exit
+    return 0 if native_exit==0 and type(native_exit) is int and ordinary_cleanup_passed(cleanup) else 1
+def ordinary_invocation_passed(row):
+    return type(row.get("nativeExit")) is int and row["nativeExit"]==0 and ordinary_cleanup_passed(row.get("cleanup")) and "executionError" in row and row["executionError"] is None and type(row.get("exit")) is int and row["exit"]==0
 def run_wrapper(plan_path,plan_sha,original,args):
     plan=pinned_json(plan_path,plan_sha);workspace=P(plan["workspace"]);target=P(plan["target"]);phase=os.environ["GE_NEXTTEST_ORDINARY_PHASE"]
     need(phase in ("list-full","list-1","list-2","run-1","run-2"),"unexpected wrapper phase")
@@ -456,17 +480,22 @@ def run_wrapper(plan_path,plan_sha,original,args):
         need(len(hits)==1,"unexpected/unselected ordinary test");name=hits[0]
     exact_args(args,name)
     root=P(tempfile.mkdtemp(prefix="profile-",dir=plan_path.parent/"profiles"))
-    env=child_env(root,workspace,target,P(plan["system"]),P(plan["git"]),P(row["cwd"]),row,plan["fixtureTools"],name)
-    known_folders=None
+    known_folders=None;native_exit=None;execution_error=None
     try:
+        env=child_env(root,workspace,target,P(plan["system"]),P(plan["git"]),P(row["cwd"]),row,plan["fixtureTools"],name)
         if name in WINDOWS_KNOWN_FOLDER_TESTS:known_folders=verify_private_known_folders(env,root,P(plan["system"]))
-        status=subprocess.run([str(exe),*args],cwd=P(row["cwd"]),env=env,check=False).returncode
-    finally:shutil.rmtree(root)
+        native_exit=subprocess.run([str(exe),*args],cwd=P(row["cwd"]),env=env,check=False).returncode
+    except Exception as error:
+        execution_error=type(error).__name__
+        print("ordinary invocation did not return an exact native exit: "+execution_error,file=sys.stderr)
+    finally:cleanup=cleanup_ordinary_profile(root)
     if name in WINDOWS_PS_TESTS:check_fixture_tool(plan["fixtureTools"],"powershell")
     if name==WINDOWS_COMPILER_TEST:check_fixture_tool(plan["fixtureTools"],"rustc")
     check_image(row);pinned_json(plan_path,plan_sha)
     if not list_call:pinned_json(expected_path,expected_sha)
-    write(plan_path.parent/"invocations"/(uuid.uuid4().hex+".json"),{"phase":phase,"binary":row["id"],"name":name,"list":list_call,"exit":status,"sha256":row["sha256"],"knownFolders":known_folders})
+    status=ordinary_terminal_status(native_exit,cleanup)
+    write(plan_path.parent/"invocations"/(uuid.uuid4().hex+".json"),{"phase":phase,"binary":row["id"],"name":name,"list":list_call,"exit":status,"nativeExit":native_exit,"executionError":execution_error,"cleanup":cleanup,"sha256":row["sha256"],"knownFolders":known_folders})
+    if not ordinary_cleanup_passed(cleanup):print("ordinary owned private profile cleanup failed: "+json.dumps(cleanup,sort_keys=True),file=sys.stderr)
     return status
 def standalone_fixture_preflight():
     workspace,source=source_host()
@@ -508,7 +537,7 @@ def orchestrate():
     for phase in ("list-full","list-1","list-2"):
         actual=[parse_json(p) for p in (root/"invocations").iterdir()]
         actual=[x for x in actual if x["phase"]==phase]
-        need(actual and all(x["list"] and x["exit"]==0 for x in actual) and {x["binary"] for x in actual}==set(rows),"actual wrapper discovery missing/failed")
+        need(actual and all(x["list"] and ordinary_invocation_passed(x) for x in actual) and {x["binary"] for x in actual}==set(rows),"actual wrapper discovery missing/failed")
     full=partition_check(lists["list-full"],lists["list-1"],lists["list-2"])
     failures=[]
     for i in (1,2):
@@ -516,7 +545,7 @@ def orchestrate():
         env["GE_NEXTTEST_ORDINARY_EXPECTED_SHA"]=expected_sha
         code=call(["nextest","run",*reuse,"--partition",f"slice:{i}/2","--no-fail-fast"],root/(phase+".stdout"),env,require_success=False)
         observed=[parse_json(p) for p in (root/"invocations").iterdir()]
-        got=collections.Counter((x["binary"],x["name"]) for x in observed if x["phase"]==phase and not x["list"] and x["exit"]==0)
+        got=collections.Counter((x["binary"],x["name"]) for x in observed if x["phase"]==phase and not x["list"] and ordinary_invocation_passed(x))
         attempts=[x for x in observed if x["phase"]==phase and not x["list"]]
         pinned_json(expected_path,expected_sha);pinned_json(plan,plan_sha)
         if code!=0 or got!=collections.Counter(expected) or len(attempts)!=len(expected):failures.append(phase)

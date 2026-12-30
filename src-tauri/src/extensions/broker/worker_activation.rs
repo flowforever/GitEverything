@@ -311,7 +311,8 @@ mod tests{
     const INPUT:&[u8]=b"fixture-context";
 
     fn fixture()->(tempfile::TempDir,PathBuf,Store,String){
-        let mut builder=tempfile::Builder::new();
+        #[cfg(unix)] let mut builder=tempfile::Builder::new();
+        #[cfg(not(unix))] let builder=tempfile::Builder::new();
         #[cfg(unix)] {
             use std::os::unix::fs::PermissionsExt;
             builder.permissions(fs::Permissions::from_mode(0o700));

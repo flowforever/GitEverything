@@ -201,12 +201,16 @@ impl<T:ProtectedTransport> NativeProtectedBackend for ProtectedClient<T>{
     }
 }
 
-// Test-only service-side dispatch through the *existing* protected backend
-// contract; no alternate trust, CAS semantics or service implementation.
-#[cfg(test)]
-struct FixtureServer<B>{backend:B,key:hmac::Key,binding:Binding,replay:Replay}
-#[cfg(test)]
-impl<B:NativeProtectedBackend> FixtureServer<B>{
+// Shared service-side bounded dispatch. Production construction requires
+// a real native authenticated service authority; fixture construction exists
+// only in tests. The backend issues independently signed committed receipts.
+struct ProtectedServer<B>{backend:B,key:hmac::Key,binding:Binding,replay:Replay}
+impl<B:NativeProtectedBackend> ProtectedServer<B>{
+    fn from_authenticated(authority:MissingNativeAuthenticatedServiceAuthority,_backend:B,
+        _key:[u8;32],_binding:Binding,_deadline:Instant)->TrustResult<Self>{
+        match authority{}
+    }
+    #[cfg(test)]
     fn new(backend:B,key:[u8;32],binding:Binding,deadline:Instant)->TrustResult<Self>{
         if key==[0;32]||!binding.valid()||[binding.session,binding.client,binding.service].contains(&key){return Err(TrustError::Invalid);}
         Ok(Self{backend,key:hmac::Key::new(hmac::HMAC_SHA256,&key),binding,replay:Replay::new(deadline)?})
@@ -236,6 +240,8 @@ impl<B:NativeProtectedBackend> FixtureServer<B>{
         out
     }
 }
+#[cfg(test)]
+type FixtureServer<B> = ProtectedServer<B>;
 #[cfg(test)]
 struct InMemory<B>{server:FixtureServer<B>}
 #[cfg(test)]

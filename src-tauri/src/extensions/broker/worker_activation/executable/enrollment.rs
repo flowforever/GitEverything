@@ -672,7 +672,7 @@ fn execution_offer_with_policy(registry:&ExecutableRegistry,identity:&InstalledC
     let policy=policy.filter(Policy::valid).ok_or(ExecutionConsentDenied::TrustUnavailable)?;
     if !cfg!(all(target_os="linux",target_arch="x86_64")){return Err(ExecutionConsentDenied::UnsupportedPlatform);}
     if input.len()>MAX_CONTEXT_BYTES||lifetime.is_zero()||lifetime>MAX_LIFETIME||
-        lifetime.subsec_nanos()%1_000_000!=0{return Err(ExecutionConsentDenied::InvalidInput);}
+        !lifetime.subsec_nanos().is_multiple_of(1_000_000){return Err(ExecutionConsentDenied::InvalidInput);}
     let stamp=registry.observe(identity).map_err(|_|ExecutionConsentDenied::NotEnrolled)?;
     let worker=worker.rechecked_release_identity().map_err(|_|ExecutionConsentDenied::WorkerUnavailable)?;
     execution_binding(registry,&stamp,&policy,&worker)?;
