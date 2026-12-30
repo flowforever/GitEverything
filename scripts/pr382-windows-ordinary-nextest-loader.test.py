@@ -101,4 +101,38 @@ class Tests(unittest.TestCase):
    self.assertEqual(out["USERPROFILE"],str(fixture("/private/home")))
    with patch.dict(os.environ,{"OUT_DIR":str(fixture("/foreign"))}):
     with self.assertRaises(ValueError):m.child_env(fixture("/private"),self.ws,self.target,fixture("/System32"),fixture("/Git/cmd/git.exe"),self.cwd,{"outDir":env["OUT_DIR"],"nonTest":{}})
+ def test_nested_private_profile_and_exact_fixture_tool_scope(self):
+  names={"powershell":fixture("/System32/WindowsPowerShell/v1.0/powershell.exe"),"rustc":fixture("/tools/rustc.exe")}
+  with patch.dict(os.environ,{"GH_TOKEN":"credential","RUSTC":"foreign","PATH":"foreign","PSModulePath":"foreign","APPDATA":"foreign","USERPROFILE":"foreign"},clear=True),patch.object(P,"mkdir"),patch.object(P,"write_bytes"),patch.object(m,"check_fixture_tool",side_effect=lambda tools,key:names[key]) as check:
+   args=(fixture("/private"),self.ws,self.target,fixture("/System32"),fixture("/Git/cmd/git.exe"),self.cwd,{"outDir":None,"nonTest":{}},{"programFiles":str(fixture("/Program Files")),"programFilesX86":str(fixture("/Program Files (x86)"))})
+   for name in ("unrelated",None):
+    env=m.child_env(*args,name)
+    self.assertEqual(env["APPDATA"],str(fixture("/private/home/AppData/Roaming")));self.assertEqual(env["LOCALAPPDATA"],str(fixture("/private/home/AppData/Local")))
+    self.assertEqual(env["PATH"],os.pathsep.join([str(fixture("/System32")),str(fixture("/Git/cmd"))]));self.assertNotIn("RUSTC",env);self.assertNotIn("GH_TOKEN",env)
+   check.assert_not_called()
+   for name in m.WINDOWS_PS_TESTS:
+    env=m.child_env(*args,name)
+    self.assertEqual(env["PATH"],os.pathsep.join([str(fixture("/System32")),str(names["powershell"].parent),str(fixture("/Git/cmd"))]))
+    self.assertNotIn("PSModulePath",env);self.assertNotIn("GH_TOKEN",env)
+    if name==m.WINDOWS_COMPILER_TEST:self.assertEqual(env["RUSTC"],str(names["rustc"]))
+    else:self.assertNotIn("RUSTC",env)
+   self.assertEqual(len(m.WINDOWS_PS_TESTS),4);self.assertEqual(len(m.WINDOWS_KNOWN_FOLDER_TESTS),9);self.assertFalse(m.WINDOWS_PS_TESTS&m.WINDOWS_KNOWN_FOLDER_TESTS)
+ def test_exact_fixed_toolchain_identity_and_foreign_result(self):
+  system=fixture("/System32");host=system.parent.parent/"Users/runneradmin";rust=host/".rustup/toolchains/stable-x86_64-pc-windows-msvc/bin/rustc.exe"
+  ver="rustc 1.101.0\ncommit-hash: "+"a"*40+"\nhost: x86_64-pc-windows-msvc\n"
+  with patch.dict(os.environ,{"CARGO_HOME":str(host/".cargo")},clear=True),patch.object(m,"checked_path",side_effect=lambda p,*a,**k:P(p)),patch.object(P,"is_file",return_value=True),patch.object(m,"file_sha",return_value="b"*64),patch.object(m.subprocess,"check_output",side_effect=[str(rust),ver]):
+   tools=m.fixed_fixture_tools(system);self.assertEqual(tools["rustc"],str(rust));self.assertEqual(tools["rustcSha"],"b"*64);self.assertEqual(tools["powershell"],str(system/"WindowsPowerShell/v1.0/powershell.exe"))
+  for selection,version in ((str(fixture("/foreign/rustc.exe")),ver),(str(rust),ver.replace("x86_64-pc-windows-msvc","aarch64-pc-windows-msvc"))):
+   with patch.dict(os.environ,{"CARGO_HOME":str(host/".cargo")},clear=True),patch.object(m,"checked_path",side_effect=lambda p,*a,**k:P(p)),patch.object(P,"is_file",return_value=True),patch.object(m.subprocess,"check_output",side_effect=[selection,version]):
+    with self.assertRaises(ValueError):m.fixed_fixture_tools(system)
+  with patch.object(m,"checked_path",side_effect=lambda p,*a,**k:P(p)),patch.object(P,"is_file",return_value=True),patch.object(m,"file_sha",return_value="c"*64):
+   with self.assertRaises(ValueError):m.check_fixture_tool({"rustc":str(rust),"rustcSha":"b"*64},"rustc")
+ def test_known_folder_requires_exact_actual_private_paths(self):
+  root=fixture("/private");system=fixture("/System32");env={"APPDATA":str(root/"home/AppData/Roaming"),"LOCALAPPDATA":str(root/"home/AppData/Local")}
+  with patch.object(m,"checked_path",side_effect=lambda p,*a,**k:P(p)),patch.object(m.subprocess,"check_output",return_value=m.json.dumps(env)) as call:
+   self.assertEqual(m.verify_private_known_folders(env,root,system),env)
+   self.assertEqual(call.call_args.kwargs["env"],env);self.assertIn("-I",call.call_args.args[0])
+  for actual in ({**env,"APPDATA":str(fixture("/real-user/AppData/Roaming"))},{"APPDATA":env["APPDATA"]}, {**env,"LOCALAPPDATA":str(root/"wrong")}):
+   with patch.object(m,"checked_path",side_effect=lambda p,*a,**k:P(p)),patch.object(m.subprocess,"check_output",return_value=m.json.dumps(actual)):
+    with self.assertRaises(ValueError):m.verify_private_known_folders(env,root,system)
 if __name__=="__main__":unittest.main()

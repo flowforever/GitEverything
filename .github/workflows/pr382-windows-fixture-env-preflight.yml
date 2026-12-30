@@ -1,0 +1,118 @@
+name: PR382 Windows private environment preflight
+
+on:
+  push:
+    branches:
+      - test/pr382-windows-ordinary-env-preflight-v6
+
+permissions:
+  contents: read
+
+jobs:
+  scope:
+    if: ${{ github.repository_id == '1460836179' && github.repository_owner_id == '1191872' && github.event_name == 'push' && github.run_attempt == 1 && github.ref == 'refs/heads/test/pr382-windows-ordinary-env-preflight-v6' && github.event.before == '8e3137cca61d83d4ca5650894bded3ffc3b6ee0d' && !github.event.created && !github.event.deleted && !github.event.forced }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify exact direct-three source scope
+        shell: bash
+        run: |
+          python -B - <<'PY'
+          import hashlib,json,os,pathlib,subprocess
+          e=os.environ; root=pathlib.Path(e["GITHUB_WORKSPACE"])
+          def git(*a):return subprocess.check_output(["git","-C",str(root),*a],text=True).strip()
+          def need(ok,msg):
+              if not ok:raise SystemExit(msg)
+          base="8e3137cca61d83d4ca5650894bded3ffc3b6ee0d"
+          branch="refs/heads/test/pr382-windows-ordinary-env-preflight-v6"
+          event=json.loads(pathlib.Path(e["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))
+          need(e["GITHUB_EVENT_NAME"]=="push" and e["GITHUB_RUN_ATTEMPT"]=="1" and e["GITHUB_REF"]==branch and e["GITHUB_REPOSITORY_ID"]=="1460836179" and e["GITHUB_REPOSITORY_OWNER_ID"]=="1191872","wrong repository/event")
+          need(event["before"]==base and event["after"]==e["GITHUB_SHA"] and event["ref"]==branch and event["created"] is False and event["deleted"] is False and event["forced"] is False,"wrong exact nonforce successor")
+          need(git("rev-parse","HEAD")==e["GITHUB_SHA"] and git("show","-s","--format=%P","HEAD")==base and not git("status","--porcelain","--untracked-files=all"),"wrong checkout")
+          paths={
+           "scripts/pr382-windows-ordinary-nextest-loader.py":("4ba39852a27bdd32f3114cea36bb3e05f1260902","2dadf1b95eb655e32ee67b2fee5ed3bdc98291b393f82de1076741994f0781e3"),
+           "scripts/pr382-windows-ordinary-nextest-loader.test.py":("0a1ffd30216ff20af303a8f695881670b3c7c33e","cc0bd15b3f12bb018189cedc2d4c1739a7abb57e36b684cb3083b2e09959a9d5"),
+          }
+          workflow=".github/workflows/pr382-windows-fixture-env-preflight.yml"
+          needed=set(paths)|{workflow}
+          need(set(git("diff-tree","--no-commit-id","--name-only","-r",base,"HEAD").splitlines())==needed,"wrong direct scope")
+          for path,(blob,sha) in paths.items():
+              b=subprocess.check_output(["git","-C",str(root),"cat-file","blob",blob]); working=(root/path).read_bytes()
+              need(git("rev-parse","HEAD:"+path)==blob and hashlib.sha256(b).hexdigest()==sha,"wrong exact source: "+path)
+              need(working==b or (os.name=="nt" and working==b.replace(b"\n",b"\r\n")),"wrong checked source bytes: "+path)
+          digest="92841f3aff74a637d9c0665c16cb9cc7c7da296c9be5f95f5071bbbfa8045c17"
+          b=subprocess.check_output(["git","-C",str(root),"show","HEAD:"+workflow]); working=(root/workflow).read_bytes()
+          need(working==b or (os.name=="nt" and working==b.replace(b"\n",b"\r\n")),"wrong checked workflow bytes")
+          need(b.count(digest.encode())==2 and hashlib.sha256(b.replace(digest.encode(),b"__SELF_"+b"SHA__")).hexdigest()==digest,"wrong exact self-normalized workflow")
+          print("exact private fixture-only source scope verified")
+          PY
+  windows-preflight:
+    needs: scope
+    if: ${{ needs.scope.result == 'success' && github.repository_id == '1460836179' && github.repository_owner_id == '1191872' && github.event_name == 'push' && github.run_attempt == 1 && github.ref == 'refs/heads/test/pr382-windows-ordinary-env-preflight-v6' && github.event.before == '8e3137cca61d83d4ca5650894bded3ffc3b6ee0d' && !github.event.created && !github.event.deleted && !github.event.forced }}
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: "3.12"
+      - name: Verify exact source again on actual host
+        shell: bash
+        run: |
+          python -B - <<'PY'
+          import hashlib,json,os,pathlib,subprocess
+          e=os.environ; root=pathlib.Path(e["GITHUB_WORKSPACE"])
+          def git(*a):return subprocess.check_output(["git","-C",str(root),*a],text=True).strip()
+          def need(ok,msg):
+              if not ok:raise SystemExit(msg)
+          base="8e3137cca61d83d4ca5650894bded3ffc3b6ee0d"
+          branch="refs/heads/test/pr382-windows-ordinary-env-preflight-v6"
+          event=json.loads(pathlib.Path(e["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))
+          need(e["GITHUB_EVENT_NAME"]=="push" and e["GITHUB_RUN_ATTEMPT"]=="1" and e["GITHUB_REF"]==branch and e["GITHUB_REPOSITORY_ID"]=="1460836179" and e["GITHUB_REPOSITORY_OWNER_ID"]=="1191872","wrong repository/event")
+          need(event["before"]==base and event["after"]==e["GITHUB_SHA"] and event["ref"]==branch and event["created"] is False and event["deleted"] is False and event["forced"] is False,"wrong exact nonforce successor")
+          need(git("rev-parse","HEAD")==e["GITHUB_SHA"] and git("show","-s","--format=%P","HEAD")==base and not git("status","--porcelain","--untracked-files=all"),"wrong checkout")
+          paths={
+           "scripts/pr382-windows-ordinary-nextest-loader.py":("4ba39852a27bdd32f3114cea36bb3e05f1260902","2dadf1b95eb655e32ee67b2fee5ed3bdc98291b393f82de1076741994f0781e3"),
+           "scripts/pr382-windows-ordinary-nextest-loader.test.py":("0a1ffd30216ff20af303a8f695881670b3c7c33e","cc0bd15b3f12bb018189cedc2d4c1739a7abb57e36b684cb3083b2e09959a9d5"),
+          }
+          workflow=".github/workflows/pr382-windows-fixture-env-preflight.yml"
+          needed=set(paths)|{workflow}
+          need(set(git("diff-tree","--no-commit-id","--name-only","-r",base,"HEAD").splitlines())==needed,"wrong direct scope")
+          for path,(blob,sha) in paths.items():
+              b=subprocess.check_output(["git","-C",str(root),"cat-file","blob",blob]); working=(root/path).read_bytes()
+              need(git("rev-parse","HEAD:"+path)==blob and hashlib.sha256(b).hexdigest()==sha,"wrong exact source: "+path)
+              need(working==b or (os.name=="nt" and working==b.replace(b"\n",b"\r\n")),"wrong checked source bytes: "+path)
+          digest="92841f3aff74a637d9c0665c16cb9cc7c7da296c9be5f95f5071bbbfa8045c17"
+          b=subprocess.check_output(["git","-C",str(root),"show","HEAD:"+workflow]); working=(root/workflow).read_bytes()
+          need(working==b or (os.name=="nt" and working==b.replace(b"\n",b"\r\n")),"wrong checked workflow bytes")
+          need(b.count(digest.encode())==2 and hashlib.sha256(b.replace(digest.encode(),b"__SELF_"+b"SHA__")).hexdigest()==digest,"wrong exact self-normalized workflow")
+          print("exact private fixture-only source scope verified")
+          PY
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1
+        with:
+          toolchain: stable
+      - name: Run pure fixture environment guards
+        run: python -B scripts/pr382-windows-ordinary-nextest-loader.test.py
+      - name: Actual private known folders and exact tiny fixture tools only
+        id: preflight
+        run: python -B scripts/pr382-windows-ordinary-nextest-loader.py fixture-preflight
+      - name: Retain exact fixture environment result
+        if: ${{ always() && (steps.preflight.outcome == 'success' || steps.preflight.outcome == 'failure') }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: pr382-windows-private-fixture-env-preflight-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/ge-ordinary-nextest-${{ github.run_id }}-${{ github.run_attempt }}/fixture-env-probe.json
+            ${{ runner.temp }}/ge-ordinary-nextest-${{ github.run_id }}-${{ github.run_attempt }}/fixture-env-preflight-result.json
+            ${{ runner.temp }}/ge-ordinary-nextest-${{ github.run_id }}-${{ github.run_attempt }}/fixture-env-preflight-failure.json
+          if-no-files-found: error
+          retention-days: 14

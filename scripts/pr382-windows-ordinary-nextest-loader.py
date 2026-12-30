@@ -296,11 +296,109 @@ def matching_non_test_names(name,non_test,windows):
     # os.environ keys to uppercase. Never collapse ambiguous metadata rows.
     def normalized(value):return value.upper() if windows else value
     return [(n,path) for n,path in non_test.items() if normalized(name) in (normalized(n),normalized(n.replace("-","_")))]
-def child_env(root,workspace,target,system,git,cwd,row):
+# Exact existing ordinary cases which need OS facilities omitted by V5.
+WINDOWS_PS_TESTS={
+ "git::ops::tests::discard_paths_refuses_windows_shell_namespace_folders",
+ "git::runner::job_tests::armed_job_close_kills_the_grandchild",
+ "git::runner::job_tests::disarmed_job_close_leaves_the_grandchild_running",
+ "agent_progress::tests::windows_launcher_relays_exact_hook_input_to_a_child_process",
+}
+WINDOWS_COMPILER_TEST="agent_progress::tests::windows_launcher_relays_exact_hook_input_to_a_child_process"
+WINDOWS_KNOWN_FOLDER_TESTS={
+ "app_store::tests::store_dir_resolution_arms",
+ "git::ops::tests::worktree_root_dir_uses_the_shipped_bundle_identifier",
+ "git::update_marker::tests::sibling_worktrees_resolve_one_marker_root",
+ "oplog::tests::store_paths_are_keyed_by_repo_under_test",
+ "oplog::tests::store_path_honors_gd_oplog_dir_override",
+ "review_notes::tests::store_path_honors_gd_review_notes_dir_override",
+ "local_issues::tests::store_path_under_test_never_resolves_to_the_real_app_data_dir",
+ "local_prs::tests::store_path_under_test_never_resolves_to_the_real_app_data_dir",
+ "store_lock_commands::tests::store_lock_rust_writers_share_the_plugins_app_data_dir",
+}
+def fixed_fixture_tools(system):
+    powershell=checked_path(system/"WindowsPowerShell/v1.0/powershell.exe",system)
+    # Serviced OS executables may be linked to WinSxS. Keep canonical
+    # non-reparse/regular-file identity, but do not deny legitimate hardlinks.
+    need(powershell.is_file(),"missing fixed system PowerShell")
+    # Actual canonical GitHub-hosted 2025 Rust installation used by the
+    # existing stable rust-toolchain setup; no rustup proxy in child PATH.
+    host_profile=checked_path(system.parent.parent/"Users/runneradmin",directory=True)
+    need(checked_path(os.environ["CARGO_HOME"],directory=True)==host_profile/".cargo","wrong hosted Cargo tool root")
+    rustup=checked_path(host_profile/".cargo/bin/rustup.exe",host_profile)
+    need(rustup.is_file(),"missing fixed Rustup executable")
+    rustup_home=checked_path(host_profile/".rustup",host_profile,directory=True)
+    rustc=checked_path(rustup_home/"toolchains/stable-x86_64-pc-windows-msvc/bin/rustc.exe",rustup_home)
+    need(rustc.is_file(),"missing fixed Rust compiler")
+    version_env={"SYSTEMROOT":str(system.parent),"WINDIR":str(system.parent),"PATH":str(system),"RUSTUP_HOME":str(rustup_home)}
+    selected=subprocess.check_output([str(rustup),"which","--toolchain","stable","rustc"],env=version_env,text=True,timeout=30).strip()
+    need(checked_path(selected,rustup_home)==rustc,"actual stable compiler selection differs")
+    version=subprocess.check_output([str(rustc),"--version","--verbose"],env=version_env,text=True,timeout=30)
+    need(re.search(r"(?m)^host: x86_64-pc-windows-msvc$",version) is not None and re.search(r"(?m)^commit-hash: [0-9a-f]{40}$",version) is not None,"wrong exact hosted compiler")
+    program_files=checked_path(system.parent.parent/"Program Files",directory=True)
+    program_files_x86=checked_path(system.parent.parent/"Program Files (x86)",directory=True)
+    return {"powershell":str(powershell),"powershellSha":file_sha(powershell),"rustc":str(rustc),"rustcSha":file_sha(rustc),"rustcVersion":version,"programFiles":str(program_files),"programFilesX86":str(program_files_x86)}
+def check_fixture_tool(tools,key):
+    p=checked_path(tools[key]);need(p.is_file() and file_sha(p)==tools[key+"Sha"],"fixed fixture tool changed: "+key)
+    return p
+KNOWN_FOLDER_CODE=r"""import ctypes,json,sys,uuid
+from ctypes import wintypes
+class GUID(ctypes.Structure):
+    _fields_=[("a",ctypes.c_uint32),("b",ctypes.c_uint16),("c",ctypes.c_uint16),("d",ctypes.c_ubyte*8)]
+shell=ctypes.WinDLL(sys.argv[1],use_last_error=True)
+ole=ctypes.WinDLL(sys.argv[2],use_last_error=True)
+fn=shell.SHGetKnownFolderPath
+fn.argtypes=[ctypes.POINTER(GUID),wintypes.DWORD,wintypes.HANDLE,ctypes.POINTER(ctypes.c_wchar_p)]
+fn.restype=ctypes.c_long
+free=ole.CoTaskMemFree
+free.argtypes=[ctypes.c_void_p]
+free.restype=None
+result={}
+for key,value in (("APPDATA","3eb685db-65f9-4cf6-a03a-e3ef65729f3d"),("LOCALAPPDATA","f1b32785-6fba-4fcf-9d55-7b8e7f157091")):
+    guid=GUID.from_buffer_copy(uuid.UUID(value).bytes_le)
+    p=ctypes.c_wchar_p()
+    hr=fn(ctypes.byref(guid),0,None,ctypes.byref(p))
+    try:
+        if hr!=0 or p.value is None:raise RuntimeError("known folder failed: %s %#x"%(key,hr&0xffffffff))
+        result[key]=p.value
+    finally:
+        if p:free(ctypes.cast(p,ctypes.c_void_p))
+print(json.dumps(result,sort_keys=True))
+"""
+def verify_private_known_folders(env,root,system):
+    shell=checked_path(system/"shell32.dll",system);ole=checked_path(system/"ole32.dll",system)
+    raw=subprocess.check_output([sys.executable,"-I","-B","-c",KNOWN_FOLDER_CODE,str(shell),str(ole)],env=env,text=True,timeout=30)
+    actual=json.loads(raw);need(set(actual)=={"APPDATA","LOCALAPPDATA"},"wrong known-folder roster")
+    for key in actual:
+        expected=P(env[key]);need(P(actual[key])==expected and checked_path(actual[key],root,directory=True)==expected,"known folder escaped private profile: "+key)
+    return actual
+def fixture_env_probe(root,workspace,system,git,tools):
+    # This is a tiny test fixture only, not an application/product build.
+    # Exercise the same exact private environment and native Rust compiler
+    # before the expensive ordinary compilation, including the real linker.
+    probe=root/"fixture-env-probe";probe.mkdir(exist_ok=False)
+    env=child_env(probe,workspace,workspace/"src-tauri/target",system,git,workspace/"src-tauri",{"outDir":None,"nonTest":{}},tools,WINDOWS_COMPILER_TEST,probe_only=True)
+    received=verify_private_known_folders(env,probe,system)
+    script=probe/"fixture.rs";script.write_text('fn main(){println!("ge-private-fixture");}\n',encoding="utf-8")
+    executable=probe/"fixture.exe";rustc=check_fixture_tool(tools,"rustc");powershell=check_fixture_tool(tools,"powershell")
+    result=subprocess.run([str(rustc),str(script),"-o",str(executable)],env=env,cwd=probe,capture_output=True,text=True,timeout=90,check=False)
+    need(result.returncode==0,"exact private Rust fixture compile failed: "+result.stderr[-4000:])
+    checked_path(executable,probe,regular=True)
+    output=subprocess.check_output([str(executable)],env=env,cwd=probe,text=True,timeout=15).strip()
+    cmd=checked_path(system/"cmd.exe",system);where=checked_path(system/"where.exe",system)
+    located=subprocess.check_output([str(cmd),"/d","/c",str(where),"powershell.exe"],env=env,cwd=probe,text=True,timeout=15).splitlines()
+    need(len(located)==1 and checked_path(located[0],system)==powershell,"private cmd PATH PowerShell differs")
+    shortcut=probe/"fixture.lnk";fixture_env=dict(env,GE_FIXTURE_LNK=str(shortcut),GE_FIXTURE_TARGET=str(executable))
+    ps_command="$ErrorActionPreference='Stop'; $s=New-Object -ComObject WScript.Shell; $l=$s.CreateShortcut($env:GE_FIXTURE_LNK); $l.TargetPath=$env:GE_FIXTURE_TARGET; $l.Save(); if ($s.CreateShortcut($env:GE_FIXTURE_LNK).TargetPath -ne $env:GE_FIXTURE_TARGET) { throw 'wrong target' }; Write-Output 'ge-private-fixture'"
+    ps_output=subprocess.check_output([str(powershell),"-NoLogo","-NoProfile","-NonInteractive","-Command",ps_command],env=fixture_env,cwd=probe,text=True,timeout=30).strip()
+    checked_path(shortcut,probe,regular=True)
+    need(output==ps_output=="ge-private-fixture","private fixture execution failed")
+    write(root/"fixture-env-probe.json",{"knownFolders":received,"toolchain":tools,"rustcFixture":True,"powershellFixture":True,"cmdPowerShellPath":located[0],"privateShortcutFixture":True,"profilePrivate":True})
+    shutil.rmtree(probe)
+def child_env(root,workspace,target,system,git,cwd,row,tools=None,name=None,probe_only=False):
     inherited={"SystemRoot","SYSTEMROOT","WINDIR","ComSpec","COMSPEC","PATHEXT","OS","NUMBER_OF_PROCESSORS","PROCESSOR_ARCHITECTURE","LANG","LC_ALL","TZ"}
     plain={"NEXTEST","NEXTEST_RUN_ID","NEXTEST_PROFILE","NEXTEST_VERSION","NEXTEST_EXECUTION_MODE","NEXTEST_ATTEMPT","NEXTEST_TEST_GROUP","NEXTEST_GLOBAL_SLOT","NEXTEST_TEST_GROUP_SLOT","NEXTEST_TEST_NAME","NEXTEST_BINARY_ID","CARGO_PKG_NAME","CARGO_PKG_VERSION","CARGO_PKG_VERSION_MAJOR","CARGO_PKG_VERSION_MINOR","CARGO_PKG_VERSION_PATCH","CARGO_PKG_VERSION_PRE","CARGO_PKG_AUTHORS","CARGO_PKG_DESCRIPTION","CARGO_PKG_HOMEPAGE","CARGO_PKG_REPOSITORY","CARGO_PKG_LICENSE","CARGO_PKG_LICENSE_FILE","CARGO_PKG_RUST_VERSION","CARGO_PKG_README","CARGO_CRATE_NAME","CARGO_BIN_NAME"}
     env={k:v for k,v in os.environ.items() if k in inherited|plain}
-    for k,v in os.environ.items():
+    for k,v in (() if probe_only else os.environ.items()):
         if k=="CARGO_MANIFEST_DIR":
             need(checked_path(v,directory=True)==cwd,"foreign manifest cwd");env[k]=v
         elif k=="CARGO_MANIFEST_PATH":
@@ -319,9 +417,19 @@ def child_env(root,workspace,target,system,git,cwd,row):
             p=canonical_under(target,v);prefix="CARGO_BIN_EXE_" if k.startswith("CARGO_BIN_EXE_") else "NEXTEST_BIN_EXE_"
             name=k[len(prefix):];matches=matching_non_test_names(name,row["nonTest"],os.name=="nt")
             need(len(matches)==1 and P(matches[0][1])==p,"non-test executable differs from actual metadata");env[k]=v
-    for n in ("home","config","data","cache","runtime","tmp","appdata","localappdata"):(root/n).mkdir(exist_ok=False)
+    for n in ("home","home/AppData","home/AppData/Roaming","home/AppData/Local","config","data","cache","runtime","tmp"):(root/n).mkdir(exist_ok=False)
     cfg=root/"gitconfig";cfg.write_bytes(b"")
-    env.update({"PATH":os.pathsep.join([str(system),str(git.parent)]),"HOME":str(root/"home"),"USERPROFILE":str(root/"home"),"XDG_CONFIG_HOME":str(root/"config"),"XDG_DATA_HOME":str(root/"data"),"XDG_CACHE_HOME":str(root/"cache"),"XDG_RUNTIME_DIR":str(root/"runtime"),"TMPDIR":str(root/"tmp"),"TMP":str(root/"tmp"),"TEMP":str(root/"tmp"),"APPDATA":str(root/"appdata"),"LOCALAPPDATA":str(root/"localappdata"),"GIT_CONFIG_NOSYSTEM":"1","GIT_CONFIG_GLOBAL":str(cfg),"GIT_ALLOW_PROTOCOL":"file","GIT_TERMINAL_PROMPT":"0","RUST_BACKTRACE":"0","NO_COLOR":"1"})
+    paths=[str(system),str(git.parent)]
+    if name in WINDOWS_PS_TESTS:
+        need(tools is not None,"missing exact fixture tools");paths.insert(1,str(check_fixture_tool(tools,"powershell").parent))
+    if name==WINDOWS_COMPILER_TEST:
+        env["RUSTC"]=str(check_fixture_tool(tools,"rustc"))
+        # Two fixed installed software roots needed by MSVC discovery,
+        # not ambient PATH/INCLUDE/LIB/VCINSTALLDIR.
+        env["ProgramFiles"]=tools["programFiles"];env["ProgramFiles(x86)"]=tools["programFilesX86"]
+    home=root/"home"
+    if os.name=="nt":env.update({"SYSTEMROOT":str(system.parent),"WINDIR":str(system.parent),"SYSTEMDRIVE":system.drive,"COMSPEC":str(system/"cmd.exe"),"HOMEDRIVE":home.drive,"HOMEPATH":str(home)[len(home.drive):]})
+    env.update({"PATH":os.pathsep.join(paths),"HOME":str(home),"USERPROFILE":str(home),"XDG_CONFIG_HOME":str(root/"config"),"XDG_DATA_HOME":str(root/"data"),"XDG_CACHE_HOME":str(root/"cache"),"XDG_RUNTIME_DIR":str(root/"runtime"),"TMPDIR":str(root/"tmp"),"TMP":str(root/"tmp"),"TEMP":str(root/"tmp"),"APPDATA":str(home/"AppData/Roaming"),"LOCALAPPDATA":str(home/"AppData/Local"),"GIT_CONFIG_NOSYSTEM":"1","GIT_CONFIG_GLOBAL":str(cfg),"GIT_ALLOW_PROTOCOL":"file","GIT_TERMINAL_PROMPT":"0","RUST_BACKTRACE":"0","NO_COLOR":"1"})
     need("GITDESKTOP_REFACTOR_PREVIEW" not in env and not any(k in env for k in ("GH_TOKEN","GITHUB_TOKEN","OPENAI_API_KEY","GITLAB_TOKEN","GLAB_TOKEN")),"ordinary identity/credential leak")
     return env
 def exact_args(args,name=None):
@@ -348,17 +456,35 @@ def run_wrapper(plan_path,plan_sha,original,args):
         need(len(hits)==1,"unexpected/unselected ordinary test");name=hits[0]
     exact_args(args,name)
     root=P(tempfile.mkdtemp(prefix="profile-",dir=plan_path.parent/"profiles"))
-    env=child_env(root,workspace,target,P(plan["system"]),P(plan["git"]),P(row["cwd"]),row)
-    try:status=subprocess.run([str(exe),*args],cwd=P(row["cwd"]),env=env,check=False).returncode
+    env=child_env(root,workspace,target,P(plan["system"]),P(plan["git"]),P(row["cwd"]),row,plan["fixtureTools"],name)
+    known_folders=None
+    try:
+        if name in WINDOWS_KNOWN_FOLDER_TESTS:known_folders=verify_private_known_folders(env,root,P(plan["system"]))
+        status=subprocess.run([str(exe),*args],cwd=P(row["cwd"]),env=env,check=False).returncode
     finally:shutil.rmtree(root)
+    if name in WINDOWS_PS_TESTS:check_fixture_tool(plan["fixtureTools"],"powershell")
+    if name==WINDOWS_COMPILER_TEST:check_fixture_tool(plan["fixtureTools"],"rustc")
     check_image(row);pinned_json(plan_path,plan_sha)
     if not list_call:pinned_json(expected_path,expected_sha)
-    write(plan_path.parent/"invocations"/(uuid.uuid4().hex+".json"),{"phase":phase,"binary":row["id"],"name":name,"list":list_call,"exit":status,"sha256":row["sha256"]})
+    write(plan_path.parent/"invocations"/(uuid.uuid4().hex+".json"),{"phase":phase,"binary":row["id"],"name":name,"list":list_call,"exit":status,"sha256":row["sha256"],"knownFolders":known_folders})
     return status
+def standalone_fixture_preflight():
+    workspace,source=source_host()
+    root=checked_path(os.environ["RUNNER_TEMP"],directory=True)/("ge-ordinary-nextest-"+os.environ["GITHUB_RUN_ID"]+"-"+os.environ["GITHUB_RUN_ATTEMPT"])
+    root.mkdir(exist_ok=False)
+    try:
+        system,git=system_paths();tools=fixed_fixture_tools(system);fixture_env_probe(root,workspace,system,git,tools)
+        need(source_host()[1]==source,"ordinary preflight source changed")
+        write(root/"fixture-env-preflight-result.json",{"source":source,"fixtureEnvProbeSha256":file_sha(root/"fixture-env-probe.json"),"ordinaryFullRun":False,"applicationPackage":False})
+    except Exception as exc:
+        write(root/"fixture-env-preflight-failure.json",{"source":source,"failure":type(exc).__name__+": "+str(exc)[:4000],"ordinaryFullRun":False,"applicationPackage":False});raise
 def orchestrate():
     workspace,source=source_host();target=workspace/"src-tauri/target"
     root=checked_path(os.environ["RUNNER_TEMP"],directory=True)/("ge-ordinary-nextest-"+os.environ["GITHUB_RUN_ID"]+"-"+os.environ["GITHUB_RUN_ATTEMPT"])
     root.mkdir(exist_ok=False);(root/"profiles").mkdir();(root/"invocations").mkdir()
+    try:system,git=system_paths();tools=fixed_fixture_tools(system);fixture_env_probe(root,workspace,system,git,tools)
+    except Exception as exc:
+        write(root/"fixture-env-preflight-failure.json",{"source":source,"failure":type(exc).__name__+": "+str(exc)[:4000],"ordinaryFullRun":False,"applicationPackage":False});raise
     cargo=shutil.which("cargo");need(cargo,"cargo unavailable");cargo=str(P(cargo).resolve(strict=True))
     def call(args,stdout,env=None,require_success=True):
         with stdout.open("xb") as out:r=subprocess.run([cargo,*args],cwd=workspace,env=env,stdout=out,check=False)
@@ -369,8 +495,8 @@ def orchestrate():
     call(["metadata","--format-version","1","--manifest-path","src-tauri/Cargo.toml"],metadata)
     call(["nextest","list","--manifest-path","src-tauri/Cargo.toml","--list-type","binaries-only","--message-format","json"],binaries)
     rows=binary_roster(parse_json(binaries),parse_json(metadata),workspace,checked_path(target,directory=True))
-    system,git=system_paths();plan=root/"plan.json"
-    write(plan,{"source":source,"workspace":str(workspace),"target":str(target),"system":str(system),"git":str(git),"rows":stage(rows,root/"images",system)})
+    plan=root/"plan.json"
+    write(plan,{"source":source,"workspace":str(workspace),"target":str(target),"system":str(system),"git":str(git),"fixtureTools":tools,"rows":stage(rows,root/"images",system)})
     plan_sha=file_sha(plan)
     runner=[sys.executable,"-B",str(checked_path(P(__file__),regular=True)),"wrap",str(plan),plan_sha]
     need(all(not any(c.isspace() for c in x) for x in runner),"ambiguous target runner token")
@@ -400,5 +526,6 @@ def orchestrate():
     write(root/"ordinary-result.json",{"source":source,"fullCount":len(full),"ignoredCount":len(lists["list-full"][2]),"shardCounts":[len(lists["list-1"][1]),len(lists["list-2"][1])],"oneBuild":True,"allOrdinarySelectedPassed":True,"historicalAdmission":False,"applicationPackage":False})
 if __name__=="__main__":
     if sys.argv[1:]==["orchestrate"]:orchestrate()
+    elif sys.argv[1:]==["fixture-preflight"]:standalone_fixture_preflight()
     elif len(sys.argv)>=6 and sys.argv[1]=="wrap":sys.exit(run_wrapper(P(sys.argv[2]),sys.argv[3],sys.argv[4],sys.argv[5:]))
     else:raise SystemExit("exact orchestrator/wrapper")
