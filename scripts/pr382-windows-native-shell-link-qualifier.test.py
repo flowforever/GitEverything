@@ -5,7 +5,7 @@ spec=importlib.util.spec_from_file_location("qualifier",p);m=importlib.util.modu
 P=pathlib.Path
 class Tests(unittest.TestCase):
     def setUp(self):
-        self.target=P("target");self.crate=P("crate")
+        self.target=P("probe/cargo-target");self.crate=P("crate")
         self.expected=self.target/"x86_64-pc-windows-msvc/debug/ge-shell-link-fixture-qualifier.exe"
         self.row={"reason":"compiler-artifact","target":{"name":"ge-shell-link-fixture-qualifier","kind":["bin"],"src_path":str(self.crate/"src/main.rs")},"executable":str(self.expected),"filenames":[str(self.expected)]}
     def wire(self,*rows):return b"\n".join(json.dumps(x).encode() for x in rows)
@@ -31,11 +31,11 @@ class Tests(unittest.TestCase):
         data=b"native-bytes";digest=hashlib.sha256(data).hexdigest()
         src=self.expected;probe=P("probe");stage=probe/"launch";dst=stage/"fixture.exe"
         sibling=src.parent/"deps/ge_shell_link_fixture_qualifier-0123456789abcdef.exe"
-        for links,wrong in ((1,None),(2,None),(2,"foreign-sibling"),(1,"wrong-copy"),(1,"named-drift")):
+        for links,wrong in ((1,None),(2,None),(2,"foreign-sibling"),(2,"peer-bytes"),(1,"wrong-copy"),(1,"named-drift")):
             with self.subTest(links=links,wrong=wrong):
                 loader=Mock();loader.checked_path.side_effect=lambda path,*args,**kwargs:path
                 record={};source={"directory":False,"attributes":0x20,"volume":1,"fileId":"1"*32,"links":links,"size":len(data),"change":7}
-                actual={src:(source,data),sibling:(source|({"fileId":"3"*32} if wrong=="foreign-sibling" else {}),data)}
+                actual={src:(source,data),sibling:(source|({"fileId":"3"*32} if wrong=="foreign-sibling" else {}),b"z"*len(data) if wrong=="peer-bytes" else data)}
                 opened=[];positions={}
                 class Api:
                     def open(self,path):
@@ -59,7 +59,7 @@ class Tests(unittest.TestCase):
                     raise AssertionError("unexpected Python file open")
                 with patch.object(P,"open",autospec=True,side_effect=fopen),patch.object(P,"mkdir"),patch.object(P,"iterdir",autospec=True,side_effect=lambda path:iter([dst])),patch.object(m,"attributed_hardlink_names",return_value=sibling):
                     if wrong:
-                        reason={"foreign-sibling":"unattributed Cargo hardlink","wrong-copy":"private staged image differs","named-drift":"generated fixture path changed"}[wrong]
+                        reason={"foreign-sibling":"unattributed Cargo hardlink","peer-bytes":"Cargo hardlink peer bytes differ","wrong-copy":"private staged image differs","named-drift":"generated fixture path changed"}[wrong]
                         with self.assertRaisesRegex(ValueError,reason):m.stage_generated(loader,src,self.target,probe,record,Api())
                         loader.pe_header_imports.assert_not_called()
                     else:
@@ -90,10 +90,10 @@ class Tests(unittest.TestCase):
         W=pathlib.PureWindowsPath
         root=W(r"D:\private\cargo-target")
         src=root/"x86_64-pc-windows-msvc/debug/ge-shell-link-fixture-qualifier.exe"
-        peer=root/"different-private-cargo-output/deps/ge_shell_link_fixture_qualifier-0123456789abcdef.exe"
+        peer=root/"different-private-cargo-output/exact-cargo-alias.exe"
         names=[str(src)[2:],str(peer)[2:]]
         self.assertEqual(m.attributed_hardlink_names(src,root,names),peer)
-        for bad in ([names[0],names[0]],names+["extra"],[names[0],r"\outside\deps\ge_shell_link_fixture_qualifier-0123456789abcdef.exe"],[names[0],r"\private\cargo-target\..\else\deps\ge_shell_link_fixture_qualifier-0123456789abcdef.exe"],[names[0],r"\private\cargo-target\deps\foreign.exe"],[names[0],r"\\other\share\file"]):
+        for bad in ([names[0],names[0]],names+["extra"],[names[0],r"\outside\deps\ge_shell_link_fixture_qualifier-0123456789abcdef.exe"],[names[0],r"\private\cargo-target\..\else\deps\ge_shell_link_fixture_qualifier-0123456789abcdef.exe"],[names[0],r"\private\cargo-target\deps\unsafe alias.exe"],[names[0],r"\\other\share\file"]):
             with self.subTest(bad=bad):
                 with self.assertRaises(ValueError):m.attributed_hardlink_names(src,root,bad)
 if __name__=="__main__":unittest.main()

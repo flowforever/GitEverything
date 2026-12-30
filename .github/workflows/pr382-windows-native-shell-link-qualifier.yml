@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   scope:
-    if: ${{ github.repository_id == '1460836179' && github.repository_owner_id == '1191872' && github.event_name == 'push' && github.run_attempt == 1 && github.ref == 'refs/heads/test/pr382-windows-native-shell-link-qualifier-v1' && github.event.before == 'de6943793f01e24e4f3c1ee8277a64f92763434d' && !github.event.created && !github.event.deleted && !github.event.forced }}
+    if: ${{ github.repository_id == '1460836179' && github.repository_owner_id == '1191872' && github.event_name == 'push' && github.run_attempt == 1 && github.ref == 'refs/heads/test/pr382-windows-native-shell-link-qualifier-v1' && github.event.before == '2b323639faea2f5ca21cdcaf894c11b4a1b1ff7b' && !github.event.created && !github.event.deleted && !github.event.forced }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -28,7 +28,7 @@ jobs:
           def need(ok,msg):
               if not ok:raise SystemExit(msg)
           def git(*a):return subprocess.check_output(["git","-C",str(root),*a],text=True).strip()
-          base="de6943793f01e24e4f3c1ee8277a64f92763434d"
+          base="2b323639faea2f5ca21cdcaf894c11b4a1b1ff7b"
           branch="refs/heads/test/pr382-windows-native-shell-link-qualifier-v1"
           event=json.loads(pathlib.Path(e["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))
           need(e["GITHUB_EVENT_NAME"]=="push" and e["GITHUB_RUN_ATTEMPT"]=="1" and e["GITHUB_REF"]==branch and e["GITHUB_REPOSITORY_ID"]=="1460836179" and e["GITHUB_REPOSITORY_OWNER_ID"]=="1191872","wrong exact repo/event")
@@ -36,21 +36,21 @@ jobs:
           need(git("rev-parse","HEAD")==e["GITHUB_SHA"] and git("show","-s","--format=%P","HEAD")==base and not git("status","--porcelain","--untracked-files=all"),"wrong exact checkout")
           workflow=".github/workflows/pr382-windows-native-shell-link-qualifier.yml"
           paths={
-           "scripts/pr382-windows-native-shell-link-qualifier.py":("dfea65895d32ca03203c5671ebce3d931bd9e3e8","c0b801e0867dd68e3e442cc506ee29bb235c09d258b1016398dcf08cdc226773"),
-           "scripts/pr382-windows-native-shell-link-qualifier.test.py":("1cfc67a3ae6a0a3aff37f69f313147e98cceeb8b","bbe4c22a1b293762b7bbeb08f5b67dc13f4ca3e0d65a469374f1c962ca2b74e7"),
+           "scripts/pr382-windows-native-shell-link-qualifier.py":("9f9f007db2a57b1889ebe7a2c03757ab4d6ff44a","366a296848245612b5d04c549894362fd9791b1a2947efb1c21ddb40501ca9c9"),
+           "scripts/pr382-windows-native-shell-link-qualifier.test.py":("51d1b6f57f6437038c197f17d4b26286e87f714f","e85789d2733ebfbf47fa28d0a0eab72b9fe6a7964445242133b49871449a1f78"),
            "scripts/windows-native-shell-link-fixture/Cargo.toml":("75ec7a55ee4c0a67fc0f5b6a5f3dde1b7b9748fc","cdfc604b4ee9a795fa01a0f893a39b9000ace5ac32cdc92b10d334aa5cb20a9a"),
            "scripts/windows-native-shell-link-fixture/Cargo.lock":("cff347be362a6e2075374c2849ca522d474f9e53","cbee23447c438ae3a4a7414289f658b37ce9b027de4cb3387ab27c70cfe08e23"),
            "scripts/windows-native-shell-link-fixture/src/main.rs":("eba071afc8195b5e8d384e7db4b6725226322fbd","9048dc10021348825700e1acde6653b4ca8489056c7b1a5b0fbf8e5c488c5e0c"),
            "scripts/windows-native-shell-link-fixture/src/windows_shell_link_fixture.rs":("a86b40cfb65c2794383456f01a0afbb77b39c507","a01f5d58da60660379a6560e764a59d7f368749b9aad93ce69efbe5f8ec05420"),
            "scripts/pr382-windows-ordinary-nextest-loader.py":("e67c907825c05e1704e004ff29a04d9d7011e7b8","34bb990617c0f16f00a5bc255d9a9eb86757cdce7160dddb9d738cc2a3dcc79b"),
           }
-          need(git("show","-s","--format=%P",base)=="b52bf625453c76d70e721779f7fbedb0c82657d9" and git("rev-parse",base+"^{tree}")=="ce7b14e554f49f5483a11ae33bd1a286f018560b","wrong immutable prior qualifier")
+          need(git("show","-s","--format=%P",base)=="de6943793f01e24e4f3c1ee8277a64f92763434d" and git("rev-parse",base+"^{tree}")=="d725f94b18f2ceb964d3b97e629b9c9d789037cd","wrong immutable prior qualifier")
           need(set(git("diff-tree","--no-commit-id","--name-status","-r",base,"HEAD").splitlines())=={"M\t"+workflow,"M\tscripts/pr382-windows-native-shell-link-qualifier.py","M\tscripts/pr382-windows-native-shell-link-qualifier.test.py"},"wrong exact direct-three recovery")
           for path,(blob,sha) in paths.items():
               b=subprocess.check_output(["git","-C",str(root),"cat-file","blob",blob]); working=(root/path).read_bytes()
               need(git("rev-parse","HEAD:"+path)==blob and hashlib.sha256(b).hexdigest()==sha,"wrong exact source: "+path)
               need(working==b or (os.name=="nt" and working==b.replace(b"\n",b"\r\n")),"wrong checked source bytes: "+path)
-          digest="41b5e052ce24b7c9b2253b19bdc5dba6f850f5bfd361b3cb039e90757a9dd740"
+          digest="4ef0fe5e2a14d7b1bfae62a9a2277c8e2fc57d702080ceaa8b8caf31d440023f"
           b=subprocess.check_output(["git","-C",str(root),"show","HEAD:"+workflow]); working=(root/workflow).read_bytes()
           need(working==b or (os.name=="nt" and working==b.replace(b"\n",b"\r\n")),"wrong checked workflow bytes")
           need(b.count(digest.encode())==2 and hashlib.sha256(b.replace(digest.encode(),b"__SELF_"+b"SHA__")).hexdigest()==digest,"wrong exact self-normalized workflow")
@@ -58,7 +58,7 @@ jobs:
           PY
   windows-native-shell-link:
     needs: scope
-    if: ${{ needs.scope.result == 'success' && github.repository_id == '1460836179' && github.repository_owner_id == '1191872' && github.event_name == 'push' && github.run_attempt == 1 && github.ref == 'refs/heads/test/pr382-windows-native-shell-link-qualifier-v1' && github.event.before == 'de6943793f01e24e4f3c1ee8277a64f92763434d' && !github.event.created && !github.event.deleted && !github.event.forced }}
+    if: ${{ needs.scope.result == 'success' && github.repository_id == '1460836179' && github.repository_owner_id == '1191872' && github.event_name == 'push' && github.run_attempt == 1 && github.ref == 'refs/heads/test/pr382-windows-native-shell-link-qualifier-v1' && github.event.before == '2b323639faea2f5ca21cdcaf894c11b4a1b1ff7b' && !github.event.created && !github.event.deleted && !github.event.forced }}
     runs-on: windows-2025
     timeout-minutes: 15
     steps:
@@ -79,7 +79,7 @@ jobs:
           def need(ok,msg):
               if not ok:raise SystemExit(msg)
           def git(*a):return subprocess.check_output(["git","-C",str(root),*a],text=True).strip()
-          base="de6943793f01e24e4f3c1ee8277a64f92763434d"
+          base="2b323639faea2f5ca21cdcaf894c11b4a1b1ff7b"
           branch="refs/heads/test/pr382-windows-native-shell-link-qualifier-v1"
           event=json.loads(pathlib.Path(e["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))
           need(e["GITHUB_EVENT_NAME"]=="push" and e["GITHUB_RUN_ATTEMPT"]=="1" and e["GITHUB_REF"]==branch and e["GITHUB_REPOSITORY_ID"]=="1460836179" and e["GITHUB_REPOSITORY_OWNER_ID"]=="1191872","wrong exact repo/event")
@@ -87,21 +87,21 @@ jobs:
           need(git("rev-parse","HEAD")==e["GITHUB_SHA"] and git("show","-s","--format=%P","HEAD")==base and not git("status","--porcelain","--untracked-files=all"),"wrong exact checkout")
           workflow=".github/workflows/pr382-windows-native-shell-link-qualifier.yml"
           paths={
-           "scripts/pr382-windows-native-shell-link-qualifier.py":("dfea65895d32ca03203c5671ebce3d931bd9e3e8","c0b801e0867dd68e3e442cc506ee29bb235c09d258b1016398dcf08cdc226773"),
-           "scripts/pr382-windows-native-shell-link-qualifier.test.py":("1cfc67a3ae6a0a3aff37f69f313147e98cceeb8b","bbe4c22a1b293762b7bbeb08f5b67dc13f4ca3e0d65a469374f1c962ca2b74e7"),
+           "scripts/pr382-windows-native-shell-link-qualifier.py":("9f9f007db2a57b1889ebe7a2c03757ab4d6ff44a","366a296848245612b5d04c549894362fd9791b1a2947efb1c21ddb40501ca9c9"),
+           "scripts/pr382-windows-native-shell-link-qualifier.test.py":("51d1b6f57f6437038c197f17d4b26286e87f714f","e85789d2733ebfbf47fa28d0a0eab72b9fe6a7964445242133b49871449a1f78"),
            "scripts/windows-native-shell-link-fixture/Cargo.toml":("75ec7a55ee4c0a67fc0f5b6a5f3dde1b7b9748fc","cdfc604b4ee9a795fa01a0f893a39b9000ace5ac32cdc92b10d334aa5cb20a9a"),
            "scripts/windows-native-shell-link-fixture/Cargo.lock":("cff347be362a6e2075374c2849ca522d474f9e53","cbee23447c438ae3a4a7414289f658b37ce9b027de4cb3387ab27c70cfe08e23"),
            "scripts/windows-native-shell-link-fixture/src/main.rs":("eba071afc8195b5e8d384e7db4b6725226322fbd","9048dc10021348825700e1acde6653b4ca8489056c7b1a5b0fbf8e5c488c5e0c"),
            "scripts/windows-native-shell-link-fixture/src/windows_shell_link_fixture.rs":("a86b40cfb65c2794383456f01a0afbb77b39c507","a01f5d58da60660379a6560e764a59d7f368749b9aad93ce69efbe5f8ec05420"),
            "scripts/pr382-windows-ordinary-nextest-loader.py":("e67c907825c05e1704e004ff29a04d9d7011e7b8","34bb990617c0f16f00a5bc255d9a9eb86757cdce7160dddb9d738cc2a3dcc79b"),
           }
-          need(git("show","-s","--format=%P",base)=="b52bf625453c76d70e721779f7fbedb0c82657d9" and git("rev-parse",base+"^{tree}")=="ce7b14e554f49f5483a11ae33bd1a286f018560b","wrong immutable prior qualifier")
+          need(git("show","-s","--format=%P",base)=="de6943793f01e24e4f3c1ee8277a64f92763434d" and git("rev-parse",base+"^{tree}")=="d725f94b18f2ceb964d3b97e629b9c9d789037cd","wrong immutable prior qualifier")
           need(set(git("diff-tree","--no-commit-id","--name-status","-r",base,"HEAD").splitlines())=={"M\t"+workflow,"M\tscripts/pr382-windows-native-shell-link-qualifier.py","M\tscripts/pr382-windows-native-shell-link-qualifier.test.py"},"wrong exact direct-three recovery")
           for path,(blob,sha) in paths.items():
               b=subprocess.check_output(["git","-C",str(root),"cat-file","blob",blob]); working=(root/path).read_bytes()
               need(git("rev-parse","HEAD:"+path)==blob and hashlib.sha256(b).hexdigest()==sha,"wrong exact source: "+path)
               need(working==b or (os.name=="nt" and working==b.replace(b"\n",b"\r\n")),"wrong checked source bytes: "+path)
-          digest="41b5e052ce24b7c9b2253b19bdc5dba6f850f5bfd361b3cb039e90757a9dd740"
+          digest="4ef0fe5e2a14d7b1bfae62a9a2277c8e2fc57d702080ceaa8b8caf31d440023f"
           b=subprocess.check_output(["git","-C",str(root),"show","HEAD:"+workflow]); working=(root/workflow).read_bytes()
           need(working==b or (os.name=="nt" and working==b.replace(b"\n",b"\r\n")),"wrong checked workflow bytes")
           need(b.count(digest.encode())==2 and hashlib.sha256(b.replace(digest.encode(),b"__SELF_"+b"SHA__")).hexdigest()==digest,"wrong exact self-normalized workflow")

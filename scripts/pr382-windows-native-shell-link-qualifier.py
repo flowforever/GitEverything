@@ -1,7 +1,7 @@
 # Standalone native Shell Link qualifier only, no product/ordinary Rust build.
 import contextlib, ctypes, hashlib, importlib.util, json, os, pathlib, re, subprocess
 P=pathlib.Path
-BASE="de6943793f01e24e4f3c1ee8277a64f92763434d"
+BASE="2b323639faea2f5ca21cdcaf894c11b4a1b1ff7b"
 BRANCH="refs/heads/test/pr382-windows-native-shell-link-qualifier-v1"
 def need(ok,msg):
     if not ok:raise ValueError(msg)
@@ -140,28 +140,41 @@ def attributed_hardlink_names(src,target,raw_names):
         paths.append(path)
     need(len(set(paths))==2 and src in paths,"wrong native hardlink roster")
     peer=next(path for path in paths if path!=src)
-    need(peer.parent.name=="deps" and re.fullmatch(r"ge_shell_link_fixture_qualifier-[0-9a-f]{16}\.exe",peer.name) is not None,"unattributed Cargo hardlink")
+    # Cargo may choose different internal alias names; require both names
+    # to be in the freshly created private target and validate their native
+    # identity and bytes. Only bounded target-relative suffixes enter evidence.
+    suffix=peer.relative_to(target)
+    need(0<len(suffix.parts)<=12 and len(suffix.as_posix())<=256 and all(re.fullmatch(r"[A-Za-z0-9_.-]{1,128}",part) is not None for part in suffix.parts),"unsafe Cargo hardlink suffix")
     return peer
 def stage_generated(m, src, target, probe, record, api=None):
     api=api or NativeFileApi()
     record["stage"]="exact Cargo output path and held native identity"
     links=(1,2)
-    with native_hold(m,api,src,target,links) as (held,initial):
+    need(target.parent==probe,"foreign private Cargo target")
+    m.checked_path(target,probe,directory=True)
+    with native_hold(m,api,src,target,links) as (held,initial), contextlib.ExitStack() as aliases:
         compare_named(m,api,held,src,target,initial,links)
         record["sourceLinks"]=initial["links"];record["sourceSize"]=initial["size"]
+        peer=None;peer_hash=None
         if initial["links"]==2:
             record["stage"]="enumerate exact native Cargo hardlinks"
             peer=attributed_hardlink_names(src,target,api.link_names(src))
             record["sourceSiblingSuffix"]=peer.relative_to(target).as_posix()
             record["stage"]="authenticate native Cargo hardlink peer"
-            with native_hold(m,api,peer,target,links) as (_,other):
-                need(other==initial,"unattributed Cargo hardlink")
+            peer_handle,other=aliases.enter_context(native_hold(m,api,peer,target,links))
+            need(other==initial,"unattributed Cargo hardlink")
+            peer_hash=hash_native(api,peer_handle,other["size"])
             compare_named(m,api,held,src,target,initial,links)
         record["stage"]="exclusive private stage copy"
         stage=probe/"launch";stage.mkdir(exist_ok=False);dst=stage/"fixture.exe"
         with dst.open("xb") as f:expected=hash_native(api,held,initial["size"],f)
         compare_named(m,api,held,src,target,initial,links)
         need(hash_native(api,held,initial["size"])==expected,"generated held image changed")
+        if peer is not None:
+            need(peer_hash==expected and hash_native(api,peer_handle,initial["size"])==expected,"Cargo hardlink peer bytes differ")
+            compare_named(m,api,peer_handle,peer,target,initial,links)
+            need(attributed_hardlink_names(src,target,api.link_names(src))==peer,"Cargo hardlink roster changed")
+            record["sourceSiblingVerified"]=True
         record["stage"]="verify private singly-linked image"
         with native_hold(m,api,dst,stage,(1,)) as (staged,staged_id):
             need(staged_id["size"]==initial["size"] and hash_native(api,staged,staged_id["size"])==expected,"private staged image differs")
@@ -225,7 +238,9 @@ def main():
             with dst.open("xb") as f:f.write(blob)
             observed[relative]=hashlib.sha256(blob).hexdigest()
         record["sourceHashes"]=observed
-        home=probe/"cargo-home";home.mkdir();target=probe/"cargo-target";target.mkdir()
+        home=probe/"cargo-home";home.mkdir(exist_ok=False);target=probe/"cargo-target";target.mkdir(exist_ok=False)
+        need(m.checked_path(target,probe,directory=True)==target and not any(target.iterdir()),"private Cargo target not fresh")
+        record["freshPrivateTarget"]=True
         compile_env=dict(env,CARGO_HOME=str(home),CARGO_TARGET_DIR=str(target),CARGO_REGISTRIES_CRATES_IO_PROTOCOL="sparse",RUSTC=str(rustc))
         record["stage"]="locked fixture-only Cargo compile"
         result=subprocess.run([str(cargo),"build","--locked","--message-format=json-render-diagnostics","--target","x86_64-pc-windows-msvc","--manifest-path",str(crate/"Cargo.toml")],env=compile_env,cwd=crate,stdin=subprocess.DEVNULL,capture_output=True,timeout=420,check=False)
@@ -252,11 +267,11 @@ def main():
         record["actualNativeShellLink"]=True
     except Exception as error:
         record["failureType"]=type(error).__name__
-        reasons={"Cargo image changed","fixture source or lock changed","wrong Cargo executable roster","foreign Cargo executable target","foreign Cargo executable path","invalid Cargo JSON","wrong generated fixture file identity","generated fixture path changed","unattributed Cargo hardlink","generated fixture changed during copy","generated held image changed","private staged image differs","unexpected stage member","foreign lexical path","unsafe lexical local path","local drive path only","fixed local volume required","foreign ancestor/reparse","foreign leaf/reparse","regular singly-linked file","directory required","aliased canonical path","fixture binary changed","native fixture failed","native no-write/no-delete open","native disk file type","native file metadata","native stable non-reparse identity","native canonical local DOS path","native canonical path identity","native file read","native held rewind","close native held file","native volume/file ID","held native metadata changed","native held read overflow","native held read length","unexpected native qualifier PATH","missing exact private known folders","native hardlink enumeration start","native hardlink name bounds","native hardlink enumeration failed","unexpected extra hardlink","native hardlink enumeration incomplete","close native hardlink enumeration","wrong native hardlink roster","unsafe native hardlink name","foreign native hardlink name"}
+        reasons={"Cargo image changed","fixture source or lock changed","wrong Cargo executable roster","foreign Cargo executable target","foreign Cargo executable path","invalid Cargo JSON","wrong generated fixture file identity","generated fixture path changed","unattributed Cargo hardlink","generated fixture changed during copy","generated held image changed","private staged image differs","unexpected stage member","foreign lexical path","unsafe lexical local path","local drive path only","fixed local volume required","foreign ancestor/reparse","foreign leaf/reparse","regular singly-linked file","directory required","aliased canonical path","fixture binary changed","native fixture failed","native no-write/no-delete open","native disk file type","native file metadata","native stable non-reparse identity","native canonical local DOS path","native canonical path identity","native file read","native held rewind","close native held file","native volume/file ID","held native metadata changed","native held read overflow","native held read length","unexpected native qualifier PATH","missing exact private known folders","native hardlink enumeration start","native hardlink name bounds","native hardlink enumeration failed","unexpected extra hardlink","native hardlink enumeration incomplete","close native hardlink enumeration","wrong native hardlink roster","unsafe native hardlink name","foreign native hardlink name","unsafe Cargo hardlink suffix","foreign private Cargo target","Cargo hardlink peer bytes differ","Cargo hardlink roster changed","private Cargo target not fresh"}
         record["failureReason"]=str(error) if str(error) in reasons else "unclassified"
     finally:
         record["cleanup"]=m.cleanup_ordinary_profile(probe)
     need(m.source_host()[1]==source,"source changed")
     m.write(root/"native-shell-link-qualifier-result.json",record)
-    need(record.get("actualNativeShellLink") is True and record.get("privateKnownFoldersExact") is True and record.get("powerShellExecuted") is False and record.get("ordinaryPowerShellTestsQualified") is False and m.ordinary_cleanup_passed(record["cleanup"]),"qualification incomplete")
+    need(record.get("actualNativeShellLink") is True and record.get("freshPrivateTarget") is True and record.get("privateKnownFoldersExact") is True and record.get("powerShellExecuted") is False and record.get("ordinaryPowerShellTestsQualified") is False and m.ordinary_cleanup_passed(record["cleanup"]),"qualification incomplete")
 if __name__=="__main__":main()
