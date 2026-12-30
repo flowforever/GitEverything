@@ -8,6 +8,12 @@ class Tests(unittest.TestCase):
   p={"number":381,"repository":repo,"pull_request":{"number":381,"head":{"repo":repo,"ref":m.BRANCH,"sha":"a"*40},"base":{"repo":repo,"ref":"master","sha":m.MERGED}}}
   e={"GITHUB_JOB":"proof_scope","GITHUB_ACTIONS":"true","RUNNER_ENVIRONMENT":"github-hosted","GITHUB_EVENT_NAME":"pull_request","GITHUB_REPOSITORY":m.REPO,"GITHUB_REPOSITORY_ID":str(m.REPO_ID),"GITHUB_REPOSITORY_OWNER_ID":str(m.OWNER),"GITHUB_HEAD_REF":m.BRANCH,"GITHUB_BASE_REF":"master","GITHUB_RUN_ATTEMPT":"1","GITHUB_REF":"refs/pull/381/merge","GE_E2E_PR_BASE":m.MERGED,"GITHUB_SHA":"b"*40}
   return e,p
+ def test_geometry_wait_only_stronger_restore(self):
+  old=b'prefix\n    await selectMode("Markdown Diff", "diff", layout === "horizontal");\nsuffix\n'
+  new=b'prefix\n    await selectMode("Markdown Diff", "diff", true);\nsuffix\n'
+  m.geometry_wait_equivalent(old,new)
+  for invalid in (old,new+b"extra",new.replace(b"true",b"false"),new.replace(b"suffix",b"changed")):
+   with self.assertRaises(ValueError):m.geometry_wait_equivalent(old,invalid)
  def test_pins(self):
   m.validate_pins()
   with patch.object(m,"GATE_RECEIPT",(1,2,"x",1)),self.assertRaises(ValueError):m.validate_pins()
@@ -18,6 +24,47 @@ class Tests(unittest.TestCase):
    with self.subTest(k=k),self.assertRaises(ValueError):m.exact_event({**e,k:v},p)
   p["pull_request"]["base"]["sha"]=m.BASE
   with self.assertRaises(ValueError):m.exact_event(e,p)
+ def test_only_exact_merged_pr_metadata_route(self):
+  # Test actual primitive transport adapter boundaries, no external calls.
+  class Base:
+   def __call__(self,endpoint):
+    if endpoint.startswith("pulls/"):raise ValueError("unexpected API endpoint")
+    return endpoint.encode()
+  base=Base()
+  answer=types.SimpleNamespace(returncode=0,stdout=b'{"merged":true}',stderr=b"")
+  with patch.dict(m.os.environ,{"GH_TOKEN":"test-token","GH_DEBUG":"api","DEBUG":"1","GH_HOST":"foreign","GH_PROMPT_DISABLED":"0"},clear=True),patch.object(m.subprocess,"run",return_value=answer) as run:
+   self.assertEqual(m.retained_metadata_get(base,"pulls/380"),answer.stdout)
+   run.assert_called_once_with(["gh","api","--method","GET","repos/flowforever/GitEverything/pulls/380"],stdout=m.subprocess.PIPE,stderr=m.subprocess.PIPE,timeout=180,env={"GH_TOKEN":"test-token","GH_HOST":"github.com","GH_PROMPT_DISABLED":"1"})
+   for endpoint in ("pulls/381","pulls/380?per_page=100&page=1","pulls/380/","pulls/0380"):
+    with self.assertRaises(ValueError):m.retained_metadata_get(base,endpoint)
+   for endpoint in ("actions/runs/52682799524","actions/runs/52682799524/attempts/1/jobs?per_page=100&page=1","actions/runs/52682799524/artifacts?per_page=100&page=1","actions/artifacts/18213220069","git/commits/"+m.HEAD):
+    self.assertEqual(m.retained_metadata_get(base,endpoint),endpoint.encode())
+   self.assertEqual(run.call_count,1)
+  with patch.object(m.subprocess,"run",return_value=types.SimpleNamespace(returncode=1,stdout=b"untrusted",stderr=b"secret")):
+   with self.assertRaises(ValueError):m.retained_metadata_get(base,"pulls/380")
+ def test_actual_primitive_transport_boundaries(self):
+  api=m.module("actual_primitives","8604ddd1a5fcfd12f9989e3a372dccb7d1e8be80a39b0359c3bf258793fcd12a","scripts/e2e-historical-proof-primitives.py")
+  endpoints=["pulls/380",f"actions/runs/{m.RUN}",f"actions/runs/{m.RUN}/attempts/1/jobs?per_page=100&page=1",f"actions/runs/{m.RUN}/artifacts?per_page=100&page=1",f"actions/artifacts/{m.GATE_RECEIPT[0]}",f"actions/artifacts/{m.MAC_ART[0]}","actions/runs/52674307561","actions/runs/52674307561/attempts/1/jobs?per_page=100&page=1","actions/runs/52674307561/artifacts?per_page=100&page=1","actions/artifacts/18209182909","actions/artifacts/18211087065","actions/artifacts/18212125282","actions/runs/52659722116/artifacts?per_page=100&page=1","git/commits/"+m.HEAD]
+  answer=types.SimpleNamespace(returncode=0,stdout=b"exact",stderr=b"")
+  with patch.dict(m.os.environ,{"GH_TOKEN":"test-only","GH_DEBUG":"api","DEBUG":"1","GH_HOST":"wrong","GH_PROMPT_DISABLED":"0"},clear=True),patch.object(m.subprocess,"run",return_value=answer) as run:
+   for endpoint in endpoints:
+    self.assertEqual(m.retained_metadata_get(api.metadata_get,endpoint),b"exact")
+   for endpoint in ("pulls/381","pulls/380?per_page=100&page=1","pulls/380/","pulls/0380"):
+    with self.assertRaises(ValueError):m.retained_metadata_get(api.metadata_get,endpoint)
+   self.assertEqual(run.call_count,len(endpoints))
+   for call,endpoint in zip(run.call_args_list,endpoints):
+    self.assertEqual(call.args[0],["gh","api","--method","GET",f"repos/flowforever/GitEverything/{endpoint}"])
+    self.assertEqual(call.kwargs["env"],{"GH_TOKEN":"test-only","GH_HOST":"github.com","GH_PROMPT_DISABLED":"1"})
+    self.assertEqual(call.kwargs["timeout"],180)
+ def test_exact_381_successor_checkout_ancestry(self):
+  h="a"*40;s="b"*40;tree="c"*40;v9="d"*40
+  commits={m.MERGED:(m.MERGED,m.TREE,m.MERGED_PARENTS),m.HEAD:(m.HEAD,m.TREE,[v9]),m.SOURCE:(m.SOURCE,m.TREE,[m.BASE,m.HEAD]),m.PR381_PARENT:(m.PR381_PARENT,m.PR381_PRIOR_TREE,[m.MERGED]),m.PR381_PRIOR_SOURCE:(m.PR381_PRIOR_SOURCE,m.PR381_PRIOR_TREE,[m.MERGED,m.PR381_PARENT]),h:(h,tree,[m.PR381_PARENT]),s:(s,tree,[m.MERGED,h])}
+  v=types.SimpleNamespace(V9_HEAD=v9,commit=lambda x:commits[x],entries=lambda x:{'tree':commits[x][1]},git=lambda *args:s.encode())
+  self.assertEqual(m.verify_checkout_ancestry(v,h,s),(h,tree,[m.PR381_PARENT]))
+  for ref,parents in ((m.PR381_PARENT,[m.BASE]),(m.PR381_PRIOR_SOURCE,[m.PR381_PARENT,m.MERGED]),(h,[m.MERGED]),(s,[h,m.MERGED])):
+   value=commits[ref];commits[ref]=(ref,value[1],parents)
+   with self.assertRaises(ValueError):m.verify_checkout_ancestry(v,h,s)
+   commits[ref]=value
  def test_exact_merge_pr(self):
   repo={"id":m.REPO_ID,"full_name":m.REPO}
   p={"number":380,"merged":True,"state":"closed","merge_commit_sha":m.MERGED,"head":{"sha":m.HEAD,"ref":m.OLD_BRANCH,"repo":repo},"base":{"ref":"master","repo":repo}}

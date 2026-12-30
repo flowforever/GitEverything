@@ -35,10 +35,10 @@ class Tests(unittest.TestCase):
         env={"GITHUB_EVENT_NAME":"pull_request","GITHUB_ACTIONS":"true","RUNNER_ENVIRONMENT":"github-hosted","GITHUB_REPOSITORY":s.REPO,"GITHUB_REPOSITORY_ID":str(s.REPO_ID),"GITHUB_REPOSITORY_OWNER_ID":"1191872","GITHUB_SHA":head,"GITHUB_HEAD_REF":s.BRANCH,"GITHUB_BASE_REF":"master","GITHUB_REF":"refs/pull/381/merge","GE_E2E_PR_BASE":s.BASE,"GITHUB_EVENT_PATH":"/exact-event.json"}
         return head,child,repo,event,env
     def test_exact_ordered_independent_pr_ancestry_only(self):
-        head,child,repo,event,env=self.event();exact=[head.encode(),(s.BASE+" "+child).encode(),s.BASE.encode(),b"tree",b"tree"]
+        head,child,repo,event,env=self.event();exact=[head.encode(),(s.BASE+" "+child).encode(),s.PRIOR_HEAD.encode(),s.BASE.encode(),s.PRIOR_TREE.encode(),b"tree",b"tree"]
         with patch.object(pathlib.Path,"read_text",return_value=json.dumps(event)),patch.object(s,"git",side_effect=exact),patch.object(s,"payload") as body:
             self.assertTrue(s.classify(ROOT,env));body.assert_called_once_with(ROOT,s.BASE,head)
-        for at,val in ((1,b"foreign"),(1,(child+" "+s.BASE).encode()),(2,b"foreign"),(2,(s.BASE+" "+head).encode()),(4,b"foreign-tree")):
+        for at,val in ((1,b"foreign"),(1,(child+" "+s.BASE).encode()),(2,b"foreign"),(2,s.BASE.encode()),(2,(s.BASE+" "+head).encode()),(3,b"foreign"),(4,b"foreign-prior-tree"),(6,b"foreign-tree")):
             invalid=list(exact);invalid[at]=val
             with patch.object(pathlib.Path,"read_text",return_value=json.dumps(event)),patch.object(s,"git",side_effect=invalid),patch.object(s,"payload") as body:
                 with self.assertRaises(ValueError):s.classify(ROOT,env)

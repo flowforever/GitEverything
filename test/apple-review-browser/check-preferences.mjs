@@ -915,7 +915,7 @@ try {
       "remembered Old selection after real reload",
     );
     await until(() => correctSide("Old"), "remembered exact old snapshot");
-    await selectMode("Markdown Diff", "diff", layout === "horizontal");
+    await selectMode("Markdown Diff", "diff", true);
     await until(both, "restore default comparison");
     evidence(
       "GE-DIF-009",

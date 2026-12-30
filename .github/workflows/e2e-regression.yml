@@ -318,7 +318,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GE_E2E_PR_BASE: ${{ github.event.pull_request.base.sha }}
         run: |
-          echo 'b0d01089ee466fab6cde410cea10c9f8e1cbef437cce34d5f83b9af117257fad  scripts/e2e-post379-mac-signed-evidence-scope.py' | sha256sum -c
+          echo '98b36479dad58232a56628038938048cac2a3615273680f4d5aedcc2a166da60  scripts/e2e-post379-mac-signed-evidence-scope.py' | sha256sum -c
           python3 -B scripts/e2e-post379-mac-signed-evidence-scope.py require-pr
           python3 -B scripts/e2e-post379-mac-signed-evidence-scope.test.py
           python3 -B scripts/e2e-post379-mac-signed-retained-regression.test.py

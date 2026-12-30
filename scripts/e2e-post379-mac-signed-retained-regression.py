@@ -8,6 +8,9 @@ BRANCH="test/e2e-historical-signed-macos-beta-cancel"
 OLD_BRANCH="fix/mr-close-reopen-selection-retention"
 MERGED="c329954d38b851d22cd8e932d3fbde5263aef755";MERGED_PARENTS=["e8bbc5c983421d96f52da8076fc903ea77e4402c"]
 BASE="e8bbc5c983421d96f52da8076fc903ea77e4402c"
+PR381_PARENT="a71644124756a717c813f674f688109bc47fd778"
+PR381_PRIOR_SOURCE="f43dbe038693abc7e1b7440e84e1487a0d9a94d8"
+PR381_PRIOR_TREE="8ffc825b745edf153857cb9f9c1915bb63ba7a16"
 HEAD="945a0220c0f2d1827242ebaf178248b11287734b"
 SOURCE="6cce33a467e82e8e6b830391b2d1994a7dd702bb"
 TREE="cefacad67a1a5b572d1fd0b8a76071b7e03c6392"
@@ -46,9 +49,20 @@ def v10_scope(v):
 def exact_event(e,event):
  need(e.get("GITHUB_JOB")=="proof_scope" and e.get("GITHUB_ACTIONS")=="true" and e.get("RUNNER_ENVIRONMENT")=="github-hosted" and e.get("GITHUB_EVENT_NAME")=="pull_request" and e.get("GITHUB_REPOSITORY")==REPO and e.get("GITHUB_REPOSITORY_ID")==str(REPO_ID) and e.get("GITHUB_REPOSITORY_OWNER_ID")==str(OWNER) and e.get("GITHUB_HEAD_REF")==BRANCH and e.get("GITHUB_BASE_REF")=="master" and e.get("GITHUB_RUN_ATTEMPT")=="1","wrong exact signed-only hosted gate")
  p=event["pull_request"];r=event["repository"];h=p["head"]["sha"];s=e["GITHUB_SHA"]
- need(type(p["number"]) is int and p["number"]>380 and event["number"]==p["number"] and e.get("GITHUB_REF")==f"refs/pull/{p['number']}/merge" and r["id"]==REPO_ID and r["full_name"]==REPO and r["owner"]["id"]==OWNER and p["head"]["repo"]["id"]==p["base"]["repo"]["id"]==REPO_ID and p["head"]["repo"]["full_name"]==p["base"]["repo"]["full_name"]==REPO and p["head"]["repo"]["owner"]["id"]==p["base"]["repo"]["owner"]["id"]==OWNER and p["head"]["ref"]==BRANCH and p["base"]["ref"]=="master" and p["base"]["sha"]==MERGED and e.get("GE_E2E_PR_BASE")==MERGED and oid(h) and oid(s),"wrong exact signed-only event/source")
+ need(type(p["number"]) is int and p["number"]==381 and event["number"]==p["number"] and e.get("GITHUB_REF")==f"refs/pull/{p['number']}/merge" and r["id"]==REPO_ID and r["full_name"]==REPO and r["owner"]["id"]==OWNER and p["head"]["repo"]["id"]==p["base"]["repo"]["id"]==REPO_ID and p["head"]["repo"]["full_name"]==p["base"]["repo"]["full_name"]==REPO and p["head"]["repo"]["owner"]["id"]==p["base"]["repo"]["owner"]["id"]==OWNER and p["head"]["ref"]==BRANCH and p["base"]["ref"]=="master" and p["base"]["sha"]==MERGED and e.get("GE_E2E_PR_BASE")==MERGED and oid(h) and oid(s),"wrong exact signed-only event/source")
  need(not any(e.get(k) for k in ("OPENAI_API_KEY","ANTHROPIC_API_KEY","GLAB_TOKEN","GITLAB_TOKEN","TAURI_SIGNING_PRIVATE_KEY","TAURI_SIGNING_PRIVATE_KEY_PASSWORD")),"ambient provider/signing forbidden")
  return h,s
+def verify_checkout_ancestry(v,h,s):
+ need(v.commit(MERGED)==(MERGED,TREE,MERGED_PARENTS) and v.commit(HEAD)==(HEAD,TREE,[v.V9_HEAD]) and v.commit(SOURCE)==(SOURCE,TREE,[BASE,HEAD]),"wrong exact merged #380 raw ancestry")
+ need(v.entries(MERGED)==v.entries(HEAD)==v.entries(SOURCE),"wrong exact merged #380 tested tree")
+ need(v.commit(PR381_PARENT)==(PR381_PARENT,PR381_PRIOR_TREE,[MERGED]) and v.commit(PR381_PRIOR_SOURCE)==(PR381_PRIOR_SOURCE,PR381_PRIOR_TREE,[MERGED,PR381_PARENT]) and v.entries(PR381_PARENT)==v.entries(PR381_PRIOR_SOURCE),"wrong exact prior #381 tested ancestry")
+ hc=v.commit(h);need(hc[2]==[PR381_PARENT] and v.commit(s)==(s,hc[1],[MERGED,h]) and v.git("rev-parse","HEAD").decode().strip()==s and v.entries(s)==v.entries(h),"wrong new signed-only tested source ancestry")
+ return hc
+GEOMETRY="test/apple-review-browser/check-preferences.mjs"
+def geometry_wait_equivalent(old,new):
+ marker=b'    await selectMode("Markdown Diff", "diff", layout === "horizontal");\n'
+ stronger=b'    await selectMode("Markdown Diff", "diff", true);\n'
+ need(old.count(marker)==1 and new==old.replace(marker,stronger,1),"geometry fixture delta outside exact stronger final restore wait")
 def source_check(v,e,event):
  h,s=exact_event(e,event)
  # Scope helper is independently sha-pinned in the workflow and must have
@@ -57,15 +71,25 @@ def source_check(v,e,event):
  scope_path=ROOT/SCOPE;need(scope_path.resolve(strict=True)==scope_path,"wrong signed-only scope helper path")
  spec=importlib.util.spec_from_file_location("signed_scope",scope_path);scope=importlib.util.module_from_spec(spec);spec.loader.exec_module(scope)
  need(scope.classify(ROOT,e) is True,"wrong exact signed-only source classification")
- for x in (MERGED,HEAD,SOURCE):
+ for x in (MERGED,HEAD,SOURCE,PR381_PARENT,PR381_PRIOR_SOURCE):
   try:v.git("cat-file","-e",x+"^{commit}")
   except subprocess.CalledProcessError:v.git("fetch","--no-tags","--filter=blob:none","--depth=1","https://github.com/"+REPO+".git",x)
- need(v.commit(MERGED)==(MERGED,TREE,MERGED_PARENTS) and v.commit(HEAD)==(HEAD,TREE,[v.V9_HEAD]) and v.commit(SOURCE)==(SOURCE,TREE,[BASE,HEAD]),"wrong exact merged #380 raw ancestry")
- need(v.entries(MERGED)==v.entries(HEAD)==v.entries(SOURCE),"wrong exact merged #380 tested tree")
- hc=v.commit(h);need(hc[2]==[MERGED] and v.commit(s)==(s,hc[1],[MERGED,h]) and v.git("rev-parse","HEAD").decode().strip()==s and v.entries(s)==v.entries(h),"wrong new signed-only tested source ancestry")
+ hc=verify_checkout_ancestry(v,h,s)
  for name,pin in ((V10,V10_SHA),(MAC,MAC_SHA),(v.AUDIT,v.AUDIT_SHA),(v.OLD_HELPER,v.OLD_HELPER_SHA),(v.TARGET,v.TARGET_SHA)):
   path=ROOT/name;need(path.resolve(strict=True)==path and sha(path.read_bytes())==pin and path.read_bytes()==v.git("show",MERGED+":"+name)==v.git("show",s+":"+name),"wrong unchanged prior review source")
- return {"head":h,"source":s,"base":MERGED,"tree":hc[1],"priorHead":HEAD,"priorSource":SOURCE,"priorTree":TREE}
+ geometry_wait_equivalent(v.git("show",MERGED+":"+GEOMETRY),v.git("show",s+":"+GEOMETRY))
+ return {"head":h,"source":s,"base":MERGED,"tree":hc[1],"priorHead":HEAD,"priorSource":SOURCE,"priorTree":TREE,"originalRendererFixtureSource":SOURCE,"freshGeometryRequiredInFrontend":True}
+def retained_metadata_get(get,endpoint):
+ # Extend only this reviewed caller for the single canonical merged #380
+ # check. The shared historical primitive remains unchanged and still
+ # rejects every other pull-request endpoint or query.
+ if endpoint!="pulls/380":return get(endpoint)
+ env={k:v for k,v in os.environ.items() if k not in ("GH_DEBUG","DEBUG")}
+ env.update(GH_HOST="github.com",GH_PROMPT_DISABLED="1")
+ result=subprocess.run(["gh","api","--method","GET","repos/flowforever/GitEverything/pulls/380"],
+                       stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=180,env=env)
+ need(result.returncode==0,"read-only exact merged #380 API GET failed")
+ return result.stdout
 def verify_pr(get):
  p=json.loads(get("pulls/380"))
  need(p["number"]==380 and p["merged"] is True and p["state"]=="closed" and p["merge_commit_sha"]==MERGED and p["head"]["sha"]==HEAD and p["head"]["ref"]==OLD_BRANCH and p["base"]["ref"]=="master" and p["head"]["repo"]["id"]==p["base"]["repo"]["id"]==REPO_ID and p["base"]["repo"]["full_name"]==p["head"]["repo"]["full_name"]==REPO,"wrong canonical merged #380")
@@ -126,7 +150,7 @@ def verify(get,api,logs,old,v,mac,target,opener):
   need(z.getinfo(n).file_size==2729 and v.member(z,n,GATE_MEMBER)=={"scope":v10_scope(v),"prior":prior},"wrong actual V10 replayed gate receipt")
  with bound(get,api,old,a,jobs["native-macos"][1],MAC_ART,f"e2e-current-native-macos-recovery-{RUN}-attempt-1",opener) as z:
   mac_result=verify_mac(z,mac)
- return {"priorDailyRun":RUN,"requiredReadinessJob":READY,"retentionReceiptSha256":GATE_MEMBER,"priorMacEvidenceSha256":MAC_ART[2],"retainedContractRenderer":2,"retainedNativePlatforms":3,"retainedPackagedPlatforms":3,"priorMrCloseVerified":True,"macResult":mac_result,"freshBuild":False,"freshNativeLaunch":False,"historicalAdmission":False}
+ return {"priorDailyRun":RUN,"requiredReadinessJob":READY,"retentionReceiptSha256":GATE_MEMBER,"priorMacEvidenceSha256":MAC_ART[2],"retainedContractRenderer":2,"originalRendererEvidenceOnly":True,"freshGeometryRequiredInFrontend":True,"retainedNativePlatforms":3,"retainedPackagedPlatforms":3,"priorMrCloseVerified":True,"macResult":mac_result,"freshBuild":False,"freshNativeLaunch":False,"historicalAdmission":False}
 def validate_pins():
  need(oid(MERGED) and all(oid(x) for x in MERGED_PARENTS) and len(MERGED_PARENTS) in (1,2),"unsealed exact merged ancestry")
  need(type(GATE_RECEIPT) is tuple and len(GATE_RECEIPT)==4 and type(GATE_RECEIPT[0]) is int and type(GATE_RECEIPT[1]) is int and GATE_RECEIPT[1]>0 and digest(GATE_RECEIPT[2]) and GATE_RECEIPT[3]==1,"unsealed exact gate receipt")
@@ -138,6 +162,6 @@ def main():
  e=os.environ;source=source_check(v,e,json.loads(pathlib.Path(e["GITHUB_EVENT_PATH"]).read_bytes()))
  v.validate_pin_schema()
  api=v.checked_module("api",v.AUDIT,v.AUDIT_SHA);old=v.checked_module("old",v.OLD_HELPER,v.OLD_HELPER_SHA);target=v.checked_module("target",v.TARGET,v.TARGET_SHA)
- result=verify(api.metadata_get,api,api.read_upload_job_log,old,v,mac,target,v.stream_archive)
+ result=verify(lambda endpoint:retained_metadata_get(api.metadata_get,endpoint),api,api.read_upload_job_log,old,v,mac,target,v.stream_archive)
  print(json.dumps({"scope":source,"retainedRegression":result},sort_keys=True))
 if __name__=="__main__":main()
