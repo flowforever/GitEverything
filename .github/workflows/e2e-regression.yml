@@ -39,7 +39,7 @@ jobs:
       - name: Exact current source, direct parent, test-only scope and reciprocal pins
         shell: bash
         run: |
-          echo '545c958dae9fab1c4578bb89283e2f081d202364b25272b16e35b15c4a252d14  scripts/e2e-native-macos-jxa-sort-scope.py' | shasum -a 256 -c
+          echo '2ebdce303e085266754cf79aca9f6e3c8eb60ce8070c098aaed901e3869b1d6b  scripts/e2e-native-macos-jxa-sort-scope.py' | shasum -a 256 -c
           python3 -B scripts/e2e-native-macos-jxa-sort-scope.py
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
@@ -76,8 +76,19 @@ jobs:
       - name: Actual owned frozen Mac Worktrees journey with qualified exact keyboard
         shell: bash
         run: bash scripts/e2e-native-macos-frozen.sh
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      - name: Check exact preflight proof exists before upload
+        id: evidence
         if: always()
+        shell: bash
+        run: |
+          out="$RUNNER_TEMP/ge-native-frozen-macos-desktop-global-worktrees-jxa-evidence"
+          if test -d "$out" && test ! -L "$out" && test -f "$out/mac-jxa-host-preflight.json" && test ! -L "$out/mac-jxa-host-preflight.json"; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: ${{ always() && steps.evidence.outputs.exists == 'true' }}
         with:
           name: nonadmission-frozen-desktop-functional-macos-desktop-global-worktrees-jxa-${{ github.run_id }}-attempt-${{ github.run_attempt }}
           path: ${{ runner.temp }}/ge-native-frozen-macos-desktop-global-worktrees-jxa-evidence

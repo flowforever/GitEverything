@@ -28,11 +28,34 @@ class Test(unittest.TestCase):
   for change in [{'builderJobId':9},{'runtime':{'arch':'arm64'}},{'locks':{}},{'overlay':{}},{'producer':{**ctx,'sourceIdentity':{'wrong':True}}}]:
    self.assertRaises(ValueError,m.verify_members,p,{**files,'manifest.json':m.canonical({**manifest,**change})},ctx,job,ident,locks,expected,runtime)
   self.assertRaises(ValueError,m.verify_members,p,{**files,'gitdesktop.exe':bytes(pe)+b'x'},ctx,job,ident,locks,expected,runtime)
+ def assert_exact_jxa_workflow(self,w):
+  import re
+  self.assertTrue(w.startswith('# Exact Mac frozen All Worktrees closed-select JXA qualification/continuation.\n'))
+  jobs=w.split('jobs:\n',1)[1]
+  self.assertEqual(re.findall(r'^  ([a-z][a-z0-9-]*):\s*$',jobs,re.M),['native-mac-global-worktrees-jxa'])
+  for marker in ("github.event_name == 'workflow_dispatch'","github.ref == 'refs/heads/test/e2e-native-functional-frozen'","inputs.profile == 'daily'","github.run_attempt == 1","runs-on: macos-26-intel","GE_FROZEN_DESKTOP_SCENARIO: desktop-global-worktrees","GE_NATIVE_MAC_SORT_JXA: '1'","GE_NATIVE_MAC_SORT_KEYBOARD_ONLY: '1'"):
+   self.assertEqual(w.count(marker),1,marker)
+  for forbidden in ('first-build-guard','desktop-build-','produce-once','tauri build','pnpm build','cargo build','cargo install','e2e-native-macos-frozen-build.sh','e2e-native-windows-frozen.ps1'):
+   self.assertNotIn(forbidden,w)
+  phase=("node scripts/e2e-native-macos-jxa-sort.mjs","e2e-native-frozen-desktop.py fetch macos","bash scripts/e2e-native-macos-frozen.sh")
+  for marker in phase:self.assertEqual(w.count(marker),1,marker)
+  self.assertEqual([w.index(x) for x in phase],sorted(w.index(x) for x in phase))
+  self.assertEqual(w.count('GH_TOKEN:'),1)
+  self.assertIn("if: ${{ always() && steps.evidence.outputs.exists == 'true' }}",w)
+  self.assertIn('test -f "$out/mac-jxa-host-preflight.json"',w)
  def test_actual_desktop_consumer_no_compile_and_all_cases_separate(self):
-  w=Path('.github/workflows/e2e-regression.yml').read_text();self.assertIn('first-build-guard windows',w);self.assertIn('first-build-guard macos',w)
-  for p,c in m.SCENARIOS.items():
-   expected=(*c,'desktop-app-restart') if p=='macos' else c
-   self.assertIn('scenario: ['+', '.join(expected)+']',w);self.assertIn('nonadmission-frozen-desktop-build-'+p,w);self.assertIn('desktop-build-'+p+".result == 'skipped'",w)
+  w=Path('.github/workflows/e2e-regression.yml').read_text()
+  if w.startswith('# Exact Mac frozen All Worktrees closed-select JXA qualification/continuation.\n'):
+   self.assert_exact_jxa_workflow(w)
+   # A dedicated no-build continuation must not reintroduce broad matrix jobs,
+   # skip the read-only qualification, or unconditionally upload absent proof.
+   for bad in (w+'\n  foreign-job:\n',w.replace('e2e-native-frozen-desktop.py fetch macos','cargo build'),w.replace('node scripts/e2e-native-macos-jxa-sort.mjs','other'),w.replace("github.run_attempt == 1","github.run_attempt == 2"),w.replace("steps.evidence.outputs.exists == 'true'","true")):
+    self.assertRaises((AssertionError,IndexError),self.assert_exact_jxa_workflow,bad)
+  else:
+   self.assertIn('first-build-guard windows',w);self.assertIn('first-build-guard macos',w)
+   for p,c in m.SCENARIOS.items():
+    expected=(*c,'desktop-app-restart') if p=='macos' else c
+    self.assertIn('scenario: ['+', '.join(expected)+']',w);self.assertIn('nonadmission-frozen-desktop-build-'+p,w);self.assertIn('desktop-build-'+p+".result == 'skipped'",w)
   for name in ('scripts/e2e-native-windows-frozen.ps1','scripts/e2e-native-macos-frozen.sh'):
    t=Path(name).read_text();self.assertNotIn('tauri build',t);self.assertNotIn('pnpm build',t);self.assertIn('e2e-native-frozen-desktop.py stage',t)
 if __name__=='__main__':unittest.main()

@@ -2,17 +2,21 @@
 import hashlib,json,os,re,subprocess
 from pathlib import Path
 
-PARENT="7ff462cc701fc47e4cdfb67f7ec6decb508f8165"
+ORIGIN="7ff462cc701fc47e4cdfb67f7ec6decb508f8165"
+PARENT="f961cca56d96ca1e1ed703a248998c5a0661a355"
+PARENT_TREE="bc50aa8bd3260d560ee0138eb259427f49ee0654"
+FIXTURE_TEST="scripts/e2e-native-frozen-desktop.test.py"
 BRANCH="refs/heads/test/e2e-native-functional-frozen"
 REPO="flowforever/GitEverything"
 WORKFLOW=".github/workflows/e2e-regression.yml"
 SELF="scripts/e2e-native-macos-jxa-sort-scope.py"
-NORMAL_WORKFLOW="363871a45951adaaaec051b7f64efb633d1631fce968e2ba5cd3960a809f8ba4"
+NORMAL_WORKFLOW="c3b66903e1a8119794a047c273b4f66782758544a5afed6108aa4d77cd78225b"
 PINS={
   "scripts/e2e-native-macos-jxa-sort.mjs": "926bedd10ba03891b8e3fa117e6791e4908ec6e47c3f8c65e9273b7dceeb346e",
   "scripts/e2e-native-macos-jxa-sort.test.mjs": "83cf9496bc57b352f22c77a77eab1ae9e33b92707d0ea0329827779c1e02d500",
   "test/e2e/native/macos-jxa-sort.js": "d6498da10576823bd12d3691e4086f75d57558d3183a7db316cb98a0b37c6941",
-  "scripts/e2e-native-desktop-global-worktrees.mjs": "88dd84616854ea54d5b80f384fbc455942d525d194941e60cddeccda98730052"
+  "scripts/e2e-native-desktop-global-worktrees.mjs": "88dd84616854ea54d5b80f384fbc455942d525d194941e60cddeccda98730052",
+  "scripts/e2e-native-frozen-desktop.test.py": "55d35e8c33bd06eb2fa2a7006a2e7f710c5f43421460b2281d465b2ed14ad9bb"
 }
 UNCHANGED={
     "test/e2e/native/frozen-desktop-build-pins.json":"93a0a58a0ff26866bed8485e58a69802e5a327e2",
@@ -53,8 +57,11 @@ def main():
         git("rev-parse","HEAD").decode().strip()==head,"wrong held current commit")
     need(git("rev-list","--parents","-n","1",head).decode().split()==[head,PARENT],"not exact direct child")
     need(git("diff","--name-only","HEAD")==b"" and git("diff","--cached","--name-only")==b"","dirty tracked source")
+    need(git("rev-list","--parents","-n","1",PARENT).decode().split()==[PARENT,ORIGIN] and git("rev-parse",PARENT+"^{tree}").decode().strip()==PARENT_TREE,"wrong exact prior source")
     changed=git("diff","--name-only","--no-renames","-z",PARENT,head).decode().split("\x00")
-    need(set(filter(None,changed))==set(PINS)|{WORKFLOW,SELF} and len(changed)==len(PINS)+3,"unexpected exact direct paths")
+    need(set(filter(None,changed))=={WORKFLOW,SELF,FIXTURE_TEST} and len(changed)==4,"unexpected exact direct paths")
+    cumulative=git("diff","--name-only","--no-renames","-z",ORIGIN,head).decode().split("\x00")
+    need(set(filter(None,cumulative))==set(PINS)|{WORKFLOW,SELF} and len(cumulative)==len(PINS)+3,"unexpected exact cumulative paths")
     for p,h in PINS.items():
         data=raw(p)
         need(sha(data)==h and git("show",head+":"+p)==data,"wrong exact source bytes")
