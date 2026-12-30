@@ -1,10 +1,10 @@
 """Exact #380 normal Linux seal, reader only. No stage, launch, fetch, build or admission."""
 import hashlib, json, os, stat, zipfile
 from pathlib import Path
-OUTER_SIZE=31398730
-OUTER_SHA="69f1fadca561780cab1ab5e73a96c97dc61b98c7eec86af71aa71abbcecba9fb"
-MANIFEST_SHA="baed3480d38ada39c3a687de653a543e6181e9fdbbe0ac5272da4d3b32b1f0dd"
-EXPECTED=json.loads(r'''{"build":{"cargoLock":"3deac46d3a005b2b162f00722456e39ba26d6f415091aa84323d8a11ec1ba5c5","configSha256":"051dedb0c60ac30a7ad5fc2eec2fd7049adf82092f84bc36cddb654e3b75fe8c","driverRegistration":"tauri-driver v2.1.0:\n    tauri-driver","flavor":"Linux x64 profile-neutral Native no-bundle","pnpmLock":"746c57aa5ecd15ed5bef66f3ce080e789049057fa3b0198bad3df6786f509a15"},"files":{"gitdesktop":{"sha256":"e281e16c7bffd4170aa1b04eba08d27b942c71bc9ef254933a1284bc7cd22d4a","size":100943576},"tauri-driver":{"sha256":"1a8a17d58e5bfa6652a234ec1e16e0f7f2e7031e6b6285daa589e5c733f743c5","size":2379664},"test-config.json":{"sha256":"051dedb0c60ac30a7ad5fc2eec2fd7049adf82092f84bc36cddb654e3b75fe8c","size":193}},"historicalAdmission":false,"productionPackage":false,"runtime":{"cargo":"cargo 1.101.0 (6b5fa4792 2026-12-16)","cargoSha256":"94932ba64f36893d35c9045b92e0e2412dd99f2d088af9398e5e44bbb347278b","dpkgRosterSha256":"b4454d8ed901b6a3da413fd32f9ea2cc780cc497d94851a2a1ccfc8cbd12a98c","imageOS":"ubuntu24","imageVersion":"20261129.29.1","node":"v24.22.3","osReleaseSha256":"87458b3b1f1ca0e5c693ade771de7007c3783bdc692fa6b39eb6414bf2af2763","pnpm":"11.18.0","rustc":"rustc 1.101.0 (4fe83d837 2026-12-22)\nbinary: rustc\ncommit-hash: 4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25\ncommit-date: 2026-12-22\nhost: x86_64-unknown-linux-gnu\nrelease: 1.101.0\nLLVM version: 23.1.8","rustcSha256":"f7e796f38a878f4be6f05a8cea03f77e5eee535c0a0746589d6f93d1a534526b","webkitDriverSha256":"18f4fcab95f3c59e53296614e863677b3f9ba67783365ac27bd9ea99cc3378c6"},"schemaVersion":1,"source":{"attempt":1,"base":"e8bbc5c983421d96f52da8076fc903ea77e4402c","prHead":"e532c429af8a1e6adc6c31216496d31a6fec4046","prNumber":380,"productFixTree":"46b3c3ebb5f1fdb95e622a9094381d381559bffe","repository":"flowforever/GitEverything","run":52630338797,"sourceSha":"9ca5fabdc1c7eccdfd8dbb3d8ca317980371f4ab","sourceTree":"849e465a610ec48d012249b3393ef8ae3f9ee1bb"}}''')
+OUTER_SIZE=31397770
+OUTER_SHA="af653fd0057bd034ed9686a2b4fcfb8de3e8c4ce35f09f6a1b081e2d736631a7"
+MANIFEST_SHA="c209bb8569cb66e989f79e4f085007b6dc0deaa067edc2842360628d6722c308"
+EXPECTED=json.loads(r'''{"build":{"cargoLock":"3deac46d3a005b2b162f00722456e39ba26d6f415091aa84323d8a11ec1ba5c5","configSha256":"051dedb0c60ac30a7ad5fc2eec2fd7049adf82092f84bc36cddb654e3b75fe8c","driverRegistration":"tauri-driver v2.1.0:\n    tauri-driver","flavor":"Linux x64 profile-neutral Native no-bundle","pnpmLock":"746c57aa5ecd15ed5bef66f3ce080e789049057fa3b0198bad3df6786f509a15"},"files":{"gitdesktop":{"sha256":"8775814f664db67a238f583ad37c7e7b28ed77008d4de4e49b0d6c77cf5b5643","size":100942640},"tauri-driver":{"sha256":"1a8a17d58e5bfa6652a234ec1e16e0f7f2e7031e6b6285daa589e5c733f743c5","size":2379664},"test-config.json":{"sha256":"051dedb0c60ac30a7ad5fc2eec2fd7049adf82092f84bc36cddb654e3b75fe8c","size":193}},"historicalAdmission":false,"productionPackage":false,"runtime":{"cargo":"cargo 1.101.0 (6b5fa4792 2026-12-16)","cargoSha256":"94932ba64f36893d35c9045b92e0e2412dd99f2d088af9398e5e44bbb347278b","dpkgRosterSha256":"b133a57fc05f3a9f4e93ac9ec797a50f75072690ac4c6e2554ec3a2d48898156","imageOS":"ubuntu24","imageVersion":"20261129.29.1","node":"v24.22.3","osReleaseSha256":"87458b3b1f1ca0e5c693ade771de7007c3783bdc692fa6b39eb6414bf2af2763","pnpm":"11.18.0","rustc":"rustc 1.101.0 (4fe83d837 2026-12-22)\nbinary: rustc\ncommit-hash: 4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25\ncommit-date: 2026-12-22\nhost: x86_64-unknown-linux-gnu\nrelease: 1.101.0\nLLVM version: 23.1.8","rustcSha256":"f7e796f38a878f4be6f05a8cea03f77e5eee535c0a0746589d6f93d1a534526b","webkitDriverSha256":"18f4fcab95f3c59e53296614e863677b3f9ba67783365ac27bd9ea99cc3378c6"},"schemaVersion":1,"source":{"attempt":1,"base":"e8bbc5c983421d96f52da8076fc903ea77e4402c","prHead":"47b85579cc170c0932b02409cdd92df1eb5ddd08","prNumber":380,"productFixTree":"0145f2598e7d4ed070bbf3323fba34459c7ed897","repository":"flowforever/GitEverything","run":52659722116,"sourceSha":"70072f20e7290b45b2196c8e273547212b9d658d","sourceTree":"21eaf800770ddc2695283ce17c9cd9e896dc22cf"}}''')
 MAX_MANIFEST=65536
 NAMES={"manifest.json","gitdesktop","tauri-driver","test-config.json"}
 CONFIG=b'{"productName":"GitEverything E2E","identifier":"io.github.flowforever.giteverything.e2e","bundle":{"active":false},"plugins":{"updater":{"endpoints":["https://127.0.0.1:18443/latest.json"]}}}\n'
@@ -30,7 +30,19 @@ def compare_runtime(actual):
     expected=EXPECTED["runtime"]
     need(type(actual) is dict and set(actual)==set(expected),"wrong exact runtime field roster")
     mismatch=[key for key in sorted(expected) if type(actual[key]) is not str or actual[key]!=expected[key]]
-    return {"qualified":not mismatch,"mismatchedFields":mismatch,"fields":{key:{"matches":key not in mismatch,"expected":expected[key],"actual":actual[key] if type(actual[key]) is str else None} for key in sorted(expected)},"artifactId":18191057934,"nativeLaunch":False,"caseAdmission":False}
+    return {"qualified":not mismatch,"mismatchedFields":mismatch,"fields":{key:{"matches":key not in mismatch,"expected":expected[key],"actual":actual[key] if type(actual[key]) is str else None} for key in sorted(expected)},"artifactId":18204081796,"nativeLaunch":False,"caseAdmission":False}
+def compare_current_runtime(actual,setup):
+    # Exact current-host setup is bound to the authenticated producer, but
+    # its dpkg bytes describe this observed runner, not the original host.
+    need(type(setup) is dict and setup.get("qualificationScope")=="observed-current-host" and setup.get("producerRuntimeEquivalent") is False and setup.get("producerJob")==162964867330 and setup.get("producerLogSha256")=="52f0fb507974e3f76e412e0fbc2a5852e1f519c9422352114757ad498e74dd88" and setup.get("producerDpkgSha256")==EXPECTED["runtime"]["dpkgRosterSha256"] and setup.get("setupOnly") is True and setup.get("qualifiedCurrentHostSetup") is True and setup.get("nativeLaunch") is False and setup.get("caseAdmission") is False,"wrong explicit current-host setup receipt")
+    import re
+    digest=setup.get("finalDpkgSha256")
+    need(type(digest) is str and re.fullmatch(r"[0-9a-f]{64}",digest) and setup.get("predictedDpkgSha256")==setup.get("expectedDpkgSha256")==digest,"wrong exact observed current host final roster receipt")
+    expected={**EXPECTED["runtime"],"dpkgRosterSha256":digest}
+    need(type(actual) is dict and set(actual)==set(expected),"wrong exact current runtime field roster")
+    mismatch=[key for key in sorted(expected) if type(actual[key]) is not str or actual[key]!=expected[key]]
+    return {"qualified":not mismatch,"mismatchedFields":mismatch,"fields":{key:{"matches":key not in mismatch,"expected":expected[key],"actual":actual[key] if type(actual[key]) is str else None} for key in sorted(expected)},"artifactId":18204081796,"qualificationScope":"observed-current-host","producerRuntimeEquivalent":False,"nativeLaunch":False,"caseAdmission":False}
+
 def rows(z):
     members=z.infolist()
     need(len(members)==4 and {i.filename for i in members}==NAMES,"wrong exact ZIP names/count")
@@ -69,7 +81,7 @@ def verify_normal_archive(path):
                 for name in ("gitdesktop","tauri-driver","test-config.json"):streamcheck(z,name)
         need(identity(before)==identity(os.fstat(fd))==identity(path.lstat()),"held outer archive changed")
     finally:os.close(fd)
-    return {"artifactId":18191057934,"outerSha256":OUTER_SHA,"manifestSha256":MANIFEST_SHA,"crcMembers":4,"nativeLaunch":False,"caseAdmission":False,"productionPackage":False,"historicalAdmission":False}
+    return {"artifactId":18204081796,"outerSha256":OUTER_SHA,"manifestSha256":MANIFEST_SHA,"crcMembers":4,"nativeLaunch":False,"caseAdmission":False,"productionPackage":False,"historicalAdmission":False}
 
 def verify_host(root):
     e=os.environ
@@ -139,13 +151,13 @@ def private_receipt(path,receipt):
         with os.fdopen(fd,"wb") as f:f.write(raw)
         need(identity(os.fstat(parent_fd))[:5]==identity(path.parent.lstat())[:5]==identity(st)[:5],"receipt parent changed")
     finally:os.close(parent_fd)
-def stage_normal_archive(archive,root,runtime_receipt):
+def stage_current_host_archive(archive,root,runtime_receipt,setup):
     """Caller separately verifies exact API/upload, source and its row. Common module cannot grant native launch authority."""
     root,temp,root_id=verify_host(root);archive=Path(archive);runtime_receipt=Path(runtime_receipt)
     need(archive==temp/"ge-current-native-normal-retained.zip","wrong sole fixed retained artifact path")
     need(runtime_receipt.parent.parent==temp and runtime_receipt.parent!=root and runtime_receipt.name=="current-normal-retained-runtime.json","wrong independent receipt path")
     for n in EXPECTED["files"]:need(not os.path.lexists(root/n),"staged destination already exists")
-    first=compare_runtime(observe_runtime())
+    first=compare_current_runtime(observe_runtime(),setup)
     # Record exact runtime mismatch before any copied bytes or App launch. No guessed dpkg roster or host retry.
     private_receipt(runtime_receipt,first)
     need(first["qualified"],"actual retained runtime differs; no App or fallback")
@@ -181,6 +193,6 @@ def stage_normal_archive(archive,root,runtime_receipt):
         need(identity(before)==identity(os.fstat(fd))==identity(archive.lstat()),"archive changed during copy")
         need(identity(os.fstat(rootfd))[:5]==identity(root.lstat())[:5]==root_id[:5],"stage root replaced after copy")
     finally:os.close(fd);os.close(rootfd)
-    need(compare_runtime(observe_runtime())["qualified"],"actual runtime changed during stage")
+    need(compare_current_runtime(observe_runtime(),setup)["qualified"],"actual runtime changed during stage")
     files=assert_staged(root)
-    return {**proof,"files":files,"stageOnly":True,"nativeLaunch":False,"caseAdmission":False}
+    return {**proof,"files":files,"stageOnly":True,"qualificationScope":"observed-current-host","producerRuntimeEquivalent":False,"nativeLaunch":False,"caseAdmission":False}
