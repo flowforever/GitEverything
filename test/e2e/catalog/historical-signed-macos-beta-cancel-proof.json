@@ -1,0 +1,110 @@
+{
+  "artifacts": {
+    "alpha": {
+      "crcMembers": 33,
+      "id": 18164614786,
+      "job": 162671053670,
+      "originalJobConclusion": "failure",
+      "run": 52573329035,
+      "sha256": "21baf2c645146204442fa05b7e01c1e2f279593b750e6574074bcd26288dd4fa",
+      "size": 190587,
+      "source": "d48e02ff8e13e823db1aaa42ace522635b052aad",
+      "tree": "fb18daff93b662f1cf79f8add3557a23b546bb5f"
+    },
+    "beta": {
+      "crcMembers": 40,
+      "id": 18189739552,
+      "job": 162861709648,
+      "originalJobConclusion": "success",
+      "run": 52628785902,
+      "sha256": "ff9d11d693a70f68d41a55299f52019edb782a545c196ae82a48a4c91413bcf9",
+      "size": 342539,
+      "source": "74808fa009c32e5ecac8e388aea5297ccade3694",
+      "tree": "425fb253ca947056cd72d7bd202492274548efc5"
+    },
+    "cancel": {
+      "crcMembers": 54,
+      "id": 18190042498,
+      "job": 162861709554,
+      "originalJobConclusion": "success",
+      "run": 52628785902,
+      "sha256": "6b2c9914c202f77b92f43bf6836f3246d5328516351bb83643144a7346aceed9",
+      "size": 260515,
+      "source": "74808fa009c32e5ecac8e388aea5297ccade3694",
+      "tree": "425fb253ca947056cd72d7bd202492274548efc5"
+    },
+    "fetch-pull": {
+      "crcMembers": 35,
+      "id": 18117995718,
+      "job": 162271283496,
+      "originalJobConclusion": "failure",
+      "run": 52455330269,
+      "sha256": "6ebf3a2d66c5e744bfb38f531927e89108aa854a4d5d143c753217d266bda871",
+      "size": 133402,
+      "source": "e9acb9cc80383bc6b50c6528767ca629dcaf719d",
+      "tree": "54dc46c1261dc2d340d71aa620ca68043e23189a"
+    },
+    "push": {
+      "crcMembers": 48,
+      "id": 18166632914,
+      "job": 162671053678,
+      "originalJobConclusion": "failure",
+      "run": 52573329035,
+      "sha256": "5746175bc9ca57d2d686a4f082fb869cd27c13fa30bef05043a047bbd1623da2",
+      "size": 159291,
+      "source": "d48e02ff8e13e823db1aaa42ace522635b052aad",
+      "tree": "fb18daff93b662f1cf79f8add3557a23b546bb5f"
+    }
+  },
+  "attempt": 1,
+  "caseAdmitted": false,
+  "eligible": [
+    {
+      "actualSignatureReplay": true,
+      "coreId": "core-git-local-sync",
+      "criteria": [
+        "file-remote-fetch-pull-push-exact-refs",
+        "cancel-dirty-protection-no-write"
+      ],
+      "exactNativeReceipts": true,
+      "nativeFetchPullPushRepeated": false,
+      "nativeReceiptSha256": "883a8a957edda88251c940def305583d26996c2f7e5d41648c3ba464314d375b",
+      "normalExitDirtyGitUnchanged": true,
+      "platform": "macos",
+      "priorNativeActionSha256": {
+        "fetched": "6ec051a3dfa0511cef00397d02bd0d1781c5cebfe06fe04baa43b9d86bea1c36",
+        "pulled": "4cb363ea55ca8562e5db24d6cdbb65ad4af95b2c02b4aa8863c4839d0e3feff3",
+        "pushed": "61594148603305b25577d2eaf94779fa1d9dfdba105828a1ca8cf811ed6e2ed8"
+      }
+    },
+    {
+      "actualSignatureReplay": true,
+      "coreId": "core-worktree-repo",
+      "criteria": [
+        "actual-linked-checkout-exact-common-git-dir",
+        "same-branch-other-repo-no-cross-selection",
+        "actual-open-linked-worktree"
+      ],
+      "exactNativeReceipts": true,
+      "nativeReceiptSha256": "5c4a26e8c8a1b197f679ec2d79fd6a03300f9ae64973737c1507072dbd032b99",
+      "normalExitGitUnchanged": true,
+      "platform": "macos",
+      "priorAlphaCreditRepeated": false,
+      "priorAlphaNativeActionSha256": "c1ec55bbc698e80f32f4582a1ae935193cb658f0fb9c3154ee0cb7410e07001d"
+    }
+  ],
+  "functionalCoverageSeparate": true,
+  "policy": "signed-macos-beta-cancel-composite-historical-v1",
+  "producer": {
+    "id": 17972436745,
+    "job": 161099105469,
+    "run": 52100149088,
+    "sha256": "336daf16c14e0f3cec5f277c7e7d7baa29e8d472e6bc1b420918e542ded2ac97",
+    "size": 109381455
+  },
+  "run": 52628785902,
+  "scope": "exact composite signed Mac Worktree and local Sync only; prior partial native successes retained, never count seeded operations",
+  "signedCoreDenominator": 27,
+  "source": "74808fa009c32e5ecac8e388aea5297ccade3694",
+  "tree": "425fb253ca947056cd72d7bd202492274548efc5"
+}

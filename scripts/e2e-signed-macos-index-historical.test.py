@@ -1,5 +1,5 @@
 """Exact signed Mac index admission policy and raw identity guards."""
-import copy,hashlib,importlib.util,json,pathlib,unittest
+import copy,hashlib,importlib.util,json,pathlib,subprocess,unittest
 ROOT=pathlib.Path(__file__).resolve().parent.parent
 def load(name):
     s=importlib.util.spec_from_file_location(name,ROOT/'scripts'/(name+'.py'));m=importlib.util.module_from_spec(s);s.loader.exec_module(m);return m
@@ -11,7 +11,11 @@ class Tests(unittest.TestCase):
         self.assertEqual(p['artifact'],{'job':m.JOB,'id':m.ART,'size':m.SIZE,'sha256':m.DIGEST})
         self.assertEqual(p['producer'],{'run':m.s.RUN,'job':m.P_JOB,'id':m.P_ART,'size':m.P_SIZE,'sha256':m.P_DIGEST})
     def test_exact_current_append_only(self):
-        before=json.loads(old.prior_bytes(ROOT));current=json.loads((ROOT/a.SIGNED_LEDGER).read_bytes())
+        before=json.loads(old.prior_bytes(ROOT,a));current=json.loads((ROOT/a.SIGNED_LEDGER).read_bytes())
+        if any((c['id'],r['platform']) in a.signed_mac_beta_cancel.KEYS for c in current['cells'] for r in c['verifiedResults']):
+            raw=subprocess.check_output(["git","-C",str(ROOT),"show","c329954d38b851d22cd8e932d3fbde5263aef755:"+a.SIGNED_LEDGER],timeout=30)
+            self.assertEqual(hashlib.sha256(raw).hexdigest(),"77be53c26ab641fc180e925f4b2025ffd4eae4ffd77a3b8ed9afb5b095b4579b")
+            previous=json.loads(raw);self.assertTrue(a.require_mac_beta_cancel_append(ROOT,previous,current));current=previous
         self.assertTrue(a.require_mac_index_append(ROOT,before,current));self.assertEqual(len(a.records('signed',current)),20)
         for patch in (dict(runAttempt=2),dict(platform='windows'),dict(testedTree='0'*40),dict(proofSha256='0'*64),dict(policy='foreign')):
             d=copy.deepcopy(current);next(c for c in d['cells'] if c['id']==m.KEY[0])['verifiedResults'][-1].update(patch)

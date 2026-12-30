@@ -344,7 +344,7 @@
         "file-remote-fetch-pull-push-exact-refs",
         "cancel-dirty-protection-no-write"
       ],
-      "admissionPolicy": "signed-git-local-sync-linux-windows-historical-v1",
+      "admissionPolicy": "signed-git-local-sync-linux-windows-macos-historical-v1",
       "verifiedResults": [
         {
           "id": "core-git-local-sync",
@@ -375,6 +375,21 @@
           "testedTree": "c57aadfafe2a95538080028552cfd267adb79ba4",
           "proofFile": "test/e2e/catalog/historical-signed-windows-sync-proof.json",
           "proofSha256": "2bfa8c836af4e1a04828bc2b30460d6ea84f08e56ed46beaca472208a1092ea2"
+        },
+        {
+          "id": "core-git-local-sync",
+          "platform": "macos",
+          "conclusion": "passed",
+          "scope": "signed-production-critical-delivery",
+          "baselineSha": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+          "baselineTree": "bdaa0a50a89c8b4f76e02c0655bef056438c1043",
+          "policy": "signed-macos-beta-cancel-composite-historical-v1",
+          "runId": 52628785902,
+          "runAttempt": 1,
+          "testedSourceSha": "74808fa009c32e5ecac8e388aea5297ccade3694",
+          "testedTree": "425fb253ca947056cd72d7bd202492274548efc5",
+          "proofFile": "test/e2e/catalog/historical-signed-macos-beta-cancel-proof.json",
+          "proofSha256": "8e8ac69e8c86ed92cd39af471087cdba5b9ca326130d7872811d30e28dfab8d1"
         }
       ]
     },
@@ -395,7 +410,7 @@
         "same-branch-other-repo-no-cross-selection",
         "actual-open-linked-worktree"
       ],
-      "admissionPolicy": "signed-worktree-linux-historical-v1",
+      "admissionPolicy": "signed-worktree-linux-macos-historical-v1",
       "verifiedResults": [
         {
           "id": "core-worktree-repo",
@@ -411,6 +426,21 @@
           "testedTree": "8c3d2a7ac142d8974cccb9c7d380ea7d7b35e7d2",
           "proofFile": "test/e2e/catalog/historical-signed-worktree-proof.json",
           "proofSha256": "4fed984084efe5a382a2c723ec68275e4def2265d6d71e8c92930db543a66bdc"
+        },
+        {
+          "id": "core-worktree-repo",
+          "platform": "macos",
+          "conclusion": "passed",
+          "scope": "signed-production-critical-delivery",
+          "baselineSha": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+          "baselineTree": "bdaa0a50a89c8b4f76e02c0655bef056438c1043",
+          "policy": "signed-macos-beta-cancel-composite-historical-v1",
+          "runId": 52628785902,
+          "runAttempt": 1,
+          "testedSourceSha": "74808fa009c32e5ecac8e388aea5297ccade3694",
+          "testedTree": "425fb253ca947056cd72d7bd202492274548efc5",
+          "proofFile": "test/e2e/catalog/historical-signed-macos-beta-cancel-proof.json",
+          "proofSha256": "8e8ac69e8c86ed92cd39af471087cdba5b9ca326130d7872811d30e28dfab8d1"
         }
       ]
     },

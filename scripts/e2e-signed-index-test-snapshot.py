@@ -11,5 +11,9 @@ def prior_bytes(root,audit=None):
     if hashlib.sha256(raw).hexdigest()!=SHA:raise ValueError("wrong previous exact signed snapshot")
     if audit is not None:
         current=json.loads((root/FILE).read_bytes())
+        if any((x['id'],r['platform']) in audit.signed_mac_beta_cancel.KEYS for x in current['cells'] for r in x['verifiedResults']):
+            previous=git("show","c329954d38b851d22cd8e932d3fbde5263aef755:"+FILE)
+            if git("rev-parse","c329954d38b851d22cd8e932d3fbde5263aef755^{tree}").decode().strip()!="cefacad67a1a5b572d1fd0b8a76071b7e03c6392" or hashlib.sha256(previous).hexdigest()!="77be53c26ab641fc180e925f4b2025ffd4eae4ffd77a3b8ed9afb5b095b4579b":raise ValueError("wrong exact pre-composite signed snapshot")
+            audit.require_mac_beta_cancel_append(root,json.loads(previous),current);current=json.loads(previous)
         if current!=json.loads(raw):audit.require_mac_index_append(root,json.loads(raw),current)
     return raw

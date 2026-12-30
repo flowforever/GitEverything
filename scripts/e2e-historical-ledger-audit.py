@@ -60,6 +60,7 @@ SIGNED_WINDOWS_KEY=('core-git-index-commit','windows')
 SIGNED_WINDOWS_FILE='test/e2e/catalog/historical-signed-windows-index-proof.json'
 SIGNED_WINDOWS_SHA='ed478d8f8341fa41ea058ff81a3dbfa1f4a7726647bdffa6fe880979c9c24cc8'
 signed_windows=load_signed('windows-index')
+signed_mac_beta_cancel=load_signed('macos-beta-cancel')
 signed_mac_index=load_signed('macos-index')
 SIGNED_MAC_INDEX_KEY=signed_mac_index.KEY
 def signed_windows_proof(root):
@@ -170,6 +171,7 @@ def expected(kind,c,platform,root=ROOT):
     if kind=='signed' and (c,platform)==SIGNED_WIN_SYNC_KEY:
         a=signed_win_sync_proof(root)
         return {'id':c,'platform':platform,'conclusion':'passed','scope':'signed-production-critical-delivery','baselineSha':h.B,'baselineTree':h.BT,'policy':a['policy'],'runId':a['run'],'runAttempt':1,'testedSourceSha':a['source'],'testedTree':a['tree'],'proofFile':SIGNED_WIN_SYNC_FILE,'proofSha256':SIGNED_WIN_SYNC_SHA}
+    if kind=='signed' and (c,platform) in signed_mac_beta_cancel.KEYS:return signed_mac_beta_cancel.expected(root,c,platform)
     if kind=='signed' and (c,platform)==SIGNED_MAC_INDEX_KEY:return signed_mac_index.expected(root,c,platform)
     if kind=='signed' and (c,platform)==SIGNED_WINDOWS_KEY:
         a=signed_windows_proof(root)
@@ -199,6 +201,10 @@ def signed_policy(c,rows,root=ROOT):
         req({r['platform'] for r in rows}=={'linux','windows','macos'} and policies=={signed_restart.POLICY,signed_mac_restart.POLICY,signed_win_restart.POLICY},'unreviewed restart triple policy');return signed_win_restart.MIXED
     if c==SIGNED_MAC_RESTART_KEY[0]:
         req(len(rows)==2 and {r['platform'] for r in rows}=={'linux','macos'} and policies=={signed_restart.POLICY,signed_mac_restart.POLICY},'unreviewed Mac restart mixed policy');return signed_mac_restart.MIXED
+    if c==SIGNED_WIN_SYNC_KEY[0] and len(rows)==3:
+        req({r['platform'] for r in rows}=={'linux','windows','macos'} and policies=={'signed-git-local-sync-linux-historical-v1',signed_win_sync.POLICY,signed_mac_beta_cancel.POLICY},'unreviewed Mac Sync triple policy');return signed_mac_beta_cancel.MIXED[c]
+    if c=='core-worktree-repo':
+        req(len(rows)==2 and {r['platform'] for r in rows}=={'linux','macos'} and policies=={'signed-worktree-linux-historical-v1',signed_mac_beta_cancel.POLICY},'unreviewed Mac Worktree mixed policy');return signed_mac_beta_cancel.MIXED[c]
     if c==SIGNED_WIN_SYNC_KEY[0]:
         req(len(rows)==2 and {r['platform'] for r in rows}=={'linux','windows'} and policies=={'signed-git-local-sync-linux-historical-v1',signed_win_sync.POLICY},'unreviewed Windows Sync mixed policy');return signed_win_sync.MIXED
     if c==SIGNED_MAC_INDEX_KEY[0] and len(rows)==3:
@@ -332,6 +338,16 @@ def guard_int003_unchanged(old,current,changed):
     after={k:v for k,v in current.items() if k in int003.KEYS}
     relevant={int003.FILE,'scripts/e2e-historical-native-int003-linux-audit.py','scripts/e2e-historical-native-int003-linux-audit.test.py'}
     req(before==after and not (after and relevant&changed),'INT003 proof changes require separately reviewed exact cohort route')
+def require_mac_beta_cancel_append(root,old_s,new_s):
+    old=records('signed',old_s,root);new=records('signed',new_s,root)
+    req(len(old)==20 and len(new)==22 and set(new)-set(old)==signed_mac_beta_cancel.KEYS and all(new[k]==v for k,v in old.items()),'wrong exact signed-only Mac composite append')
+    expected_doc=json.loads(json.dumps(old_s))
+    for c,p in sorted(signed_mac_beta_cancel.KEYS):
+        cell=next(x for x in expected_doc['cells'] if x['id']==c)
+        cell['admissionPolicy']=signed_mac_beta_cancel.MIXED[c];cell['verifiedResults'].append(signed_mac_beta_cancel.expected(root,c,p))
+    req(expected_doc==new_s,'old signed ledger scope or ordered rows changed')
+    return True
+
 def require_mac_index_append(root,old_s,new_s):
     old=records('signed',old_s,root);new=records('signed',new_s,root)
     req(len(old)==19 and len(new)==20 and set(new)-set(old)=={SIGNED_MAC_INDEX_KEY} and all(new[k]==v for k,v in old.items()),'wrong exact signed-only Mac index append')
@@ -354,6 +370,17 @@ def audit(root,base,*,native=h.native_audit,signed=h.signed_audit,desktop_native
         if (actual_base,actual_head,actual_paths)==(base,head,changed):
             exact_new_context=bool(same and tied)
             exact_supp=scope_guard.supplemental_skip(root,changed,base,tree,same,tied,scope_guard.supplemental_product_equal(root,base,head),'pull_request')
+    if base=='c329954d38b851d22cd8e932d3fbde5263aef755' and os.environ.get('GITHUB_HEAD_REF')=='test/e2e-historical-signed-macos-beta-cancel':
+        spec=importlib.util.spec_from_file_location('post379_signed_scope',HERE/'e2e-post379-mac-signed-evidence-scope.py')
+        signed_scope=importlib.util.module_from_spec(spec);spec.loader.exec_module(signed_scope)
+        req(exact_new_context and signed_scope.classify(root,os.environ),'exact post379 signed-only evidence audit route required')
+        old_n=read_base(root,base,NATIVE_LEDGER);new_n=h.parse((root/NATIVE_LEDGER).read_bytes())
+        req(old_n==new_n and len(records('native',new_n,root))==34,'native ledger changed')
+        old_s=read_base(root,base,SIGNED_LEDGER);new_s=h.parse((root/SIGNED_LEDGER).read_bytes())
+        require_mac_beta_cancel_append(root,old_s,new_s)
+        actual=signed_mac_beta_cancel.audit(root,root/PRIOR)
+        req(actual==signed_mac_beta_cancel.proof(root) and actual['caseAdmitted'] is False,'independent Mac composite replay differs')
+        return {'native':{'newOrChangedAuditPerformed':False,'newRows':0,'verifiedLedgerRows':34},'signed':{'newOrChangedAuditPerformed':True,'newRows':2,'verifiedLedgerRows':22}}
     if base=='c93e12e7f69605f8c0b6f54a551969469971a1ce' and os.environ.get('GITHUB_HEAD_REF')=='test/e2e-historical-signed-macos-index':
         spec=importlib.util.spec_from_file_location('post378_signed_scope',HERE/'e2e-post378-signed-evidence-scope.py')
         signed_scope=importlib.util.module_from_spec(spec);spec.loader.exec_module(signed_scope)
@@ -434,6 +461,7 @@ def audit(root,base,*,native=h.native_audit,signed=h.signed_audit,desktop_native
         return {'native':{'newOrChangedAuditPerformed':False,'newRows':0,'verifiedLedgerRows':28},'signed':{'newOrChangedAuditPerformed':True,'newRows':2,'verifiedLedgerRows':15}}
     old_mac=read_base(root,base,SIGNED_LEDGER);new_mac=h.parse((root/SIGNED_LEDGER).read_bytes())
     old_rows=records('signed',old_mac,root) if old_mac is not None else {};new_rows=records('signed',new_mac,root)
+    req(all(old_rows.get(k)==new_rows.get(k) for k in signed_mac_beta_cancel.KEYS) and not ({signed_mac_beta_cancel.FILE,'scripts/e2e-signed-macos-beta-cancel-historical.py','scripts/e2e-signed-macos-beta-cancel-historical.test.py'}&changed),'Mac composite changes require exact separately reviewed signed audit route')
     req(old_rows.get(SIGNED_MAC_INDEX_KEY)==new_rows.get(SIGNED_MAC_INDEX_KEY) and not ({signed_mac_index.FILE,'scripts/e2e-signed-macos-index-historical.py','scripts/e2e-signed-macos-index-historical.test.py'}&changed),'Mac index changes require exact separately reviewed signed audit route')
     next_exact=exact_supp and base==scope_guard.NEXT_SUPPLEMENTAL_BASE
     v3_exact=exact_supp and base==scope_guard.GIT_DIFF_BASE

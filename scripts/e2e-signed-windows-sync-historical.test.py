@@ -17,7 +17,8 @@ class Tests(unittest.TestCase):
         d=json.loads(snapshot.prior_bytes(ROOT,a));rows=a.records('signed',d);self.assertEqual(len(rows),19)
         c=next(x for x in d['cells'] if x['id']==m.KEY[0]);self.assertEqual(c['admissionPolicy'],m.MIXED)
         self.assertEqual(c['verifiedResults'],[a.expected('signed',m.KEY[0],p,ROOT) for p in ('linux','windows')])
-        with self.assertRaises(ValueError):a.expected('signed',m.KEY[0],'macos',ROOT)
+        mac=a.expected('signed',m.KEY[0],'macos',ROOT)
+        self.assertEqual(mac['policy'],a.signed_mac_beta_cancel.POLICY);self.assertNotEqual(mac['proofSha256'],c['verifiedResults'][1]['proofSha256'])
         for mut in (lambda x:x.update(platform='macos'),lambda x:x.update(runAttempt=2),lambda x:x.update(proofSha256='0'*64),lambda x:x.update(policy='signed-git-local-sync-linux-historical-v1')):
             q=copy.deepcopy(d);mut(next(x for x in q['cells'] if x['id']==m.KEY[0])['verifiedResults'][1])
             with self.assertRaises(ValueError):a.records('signed',q)
