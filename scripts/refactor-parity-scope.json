@@ -308,13 +308,20 @@
     }
   ],
   "controlPins": {
-    "scripts/refactor-parity-scope.py": "816f8788d2e26c8f929a50031bb4fb66cb46b98cfa9ba005a10ff40331df5ef7",
+    "scripts/refactor-parity-scope.py": "a57ee2ce3279a6cce5c7537331390246d4dd20ef31f96787490fcad25c0d95de",
     "scripts/refactor-parity-source-renderer.mjs": "23e3f9bd32dbdb8afcbb7a6ad49fd45cb3918e6fd7de394585f91c2976430f81",
     "scripts/refactor-parity-criteria-map.json": "7532d975284ad4817cfbae0ebeab355edbc688b36c477c416e91419b5fa6f0b2",
-    ".github/workflows/e2e-regression.yml": "3b77c909c1c4d4347b96973f7bbcfe9fcefa5f0cbd25f6fd654ca0e0f3fa4b18"
+    ".github/workflows/e2e-regression.yml": "571c2f7ae6f4edca24f70ff58b2d82962873d772bd0cc17dc23b2d8efb484a97"
   },
-  "provisionalWorkflowNormalizedSha256": "3b77c909c1c4d4347b96973f7bbcfe9fcefa5f0cbd25f6fd654ca0e0f3fa4b18",
-  "provisionalWorkflowNormalizedBytes": 361806,
-  "provisionalWorkflowValidation": "Full YAML parsed against exact local d57 workflow blob. Nine prior job guards only changed; every dependent source-only job requires attempt1 before installation, aggregate fails any retry. Actual control workflow pin remains null and reviewed=false pending exact authenticated full tree and independent final review.",
-  "sourceTreeClosure": "Full d57 raw recursive tree authenticated and all 334 directories independently reconstructed; content-only tree 0e60f26ab4d9dc84bb4bb5b10d89108b05828504. Actual final isolated source-control tree recorded externally to avoid self-reference."
+  "provisionalWorkflowNormalizedSha256": "571c2f7ae6f4edca24f70ff58b2d82962873d772bd0cc17dc23b2d8efb484a97",
+  "provisionalWorkflowNormalizedBytes": 361964,
+  "provisionalWorkflowValidation": "Full YAML parsed, exact original nine branch-only guards; failed push run52674254102 had zero jobs/artifacts/check runs due runner.temp job env; corrective source moves exactly two output directory assignments to step-local shell GITHUB_ENV and verifies sole immediate prior candidate. Seven local gate boundary tests pass; no actual hosted runtime proof.",
+  "sourceTreeClosure": "Full d57 raw recursive tree authenticated and all 334 directories independently reconstructed; content-only tree 0e60f26ab4d9dc84bb4bb5b10d89108b05828504. Actual final isolated source-control tree recorded externally to avoid self-reference.",
+  "correctiveParent": {
+    "commit": "7cd60b6dd4b78d6a8a629f3a06610d58c3b3ee73",
+    "tree": "546f26f3535b40f00f3d4bbd42c320b90bc9b0e1",
+    "soleParent": "d57a7285f1432c3021add6d38d1de92c1d357bcf",
+    "inertInvalidPushRun": 52674254102,
+    "workflowId": 469074850
+  }
 }

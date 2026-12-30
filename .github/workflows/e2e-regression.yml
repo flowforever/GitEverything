@@ -5571,7 +5571,7 @@ jobs:
       GE_PARITY_EXPECTED_SOURCE: ${{ inputs.expected_source }}
       GE_PARITY_EXPECTED_TREE: ${{ inputs.expected_tree }}
       GE_PARITY_PROFILE: ${{ inputs.profile }}
-      GE_PARITY_MANIFEST_SHA256: 712d3c4b66b8b4b40fb8f1201e10d20b4525cd708f7238b0b3688fccb15524d5
+      GE_PARITY_MANIFEST_SHA256: a97c062108d5699c67a11c34d771089b054114709578f3102d7ba482f0dd1fed
     steps:
       - uses: actions/checkout@v7
         with:
@@ -5580,7 +5580,7 @@ jobs:
           fetch-depth: 0
       - name: Immutable reviewed source-only scope
         run: |
-          echo '816f8788d2e26c8f929a50031bb4fb66cb46b98cfa9ba005a10ff40331df5ef7  scripts/refactor-parity-scope.py' | sha256sum -c
+          echo 'a57ee2ce3279a6cce5c7537331390246d4dd20ef31f96787490fcad25c0d95de  scripts/refactor-parity-scope.py' | sha256sum -c
           python3 -B scripts/refactor-parity-scope.py
 
   isolated-parity-contract:
@@ -5591,8 +5591,9 @@ jobs:
     env:
       GE_PARITY_EXPECTED_SOURCE: ${{ inputs.expected_source }}
       GE_PARITY_EXPECTED_TREE: ${{ inputs.expected_tree }}
-      GE_E2E_OUTPUT_DIR: ${{ runner.temp }}/ge-parity-contract
     steps:
+      - name: Set exact source-only evidence directory
+        run: echo "GE_E2E_OUTPUT_DIR=$RUNNER_TEMP/ge-parity-contract" >> "$GITHUB_ENV"
       - uses: actions/checkout@v7
         with:
           ref: ${{ github.sha }}
@@ -5695,9 +5696,10 @@ jobs:
     env:
       GE_PARITY_EXPECTED_SOURCE: ${{ inputs.expected_source }}
       GE_PARITY_EXPECTED_TREE: ${{ inputs.expected_tree }}
-      GE_E2E_OUTPUT_DIR: ${{ runner.temp }}/ge-parity-renderer
       CHROME_BIN: google-chrome
     steps:
+      - name: Set exact source-only evidence directory
+        run: echo "GE_E2E_OUTPUT_DIR=$RUNNER_TEMP/ge-parity-renderer" >> "$GITHUB_ENV"
       - uses: actions/checkout@v7
         with:
           ref: ${{ github.sha }}

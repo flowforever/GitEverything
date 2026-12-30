@@ -6,6 +6,8 @@ import hashlib,json,os,pathlib,re,subprocess,sys
 from pathlib import Path
 BRANCH="refs/heads/test/refactor-current-parity-only"
 BASE="d57a7285f1432c3021add6d38d1de92c1d357bcf"
+PREVIOUS="7cd60b6dd4b78d6a8a629f3a06610d58c3b3ee73"
+PREVIOUS_TREE="546f26f3535b40f00f3d4bbd42c320b90bc9b0e1"
 WORKFLOW=".github/workflows/e2e-regression.yml"
 MANIFEST="scripts/refactor-parity-scope.json"
 SELF="scripts/refactor-parity-scope.py"
@@ -40,7 +42,8 @@ def main():
     source=e.get("GE_PARITY_EXPECTED_SOURCE","");tree=e.get("GE_PARITY_EXPECTED_TREE","")
     need(HEX40.fullmatch(source) and HEX40.fullmatch(tree),"missing externally independently reviewed source/tree")
     need(source==rev("rev-parse","HEAD")==e.get("GITHUB_SHA")==e.get("GITHUB_WORKFLOW_SHA") and tree==rev("rev-parse",source+"^{tree}"),"wrong actual source/checkout/workflow tree")
-    need(rev("show","-s","--format=%P",source)==BASE,"not exact single child of reviewed experimental source")
+    need(rev("rev-parse",PREVIOUS+"^{tree}")==PREVIOUS_TREE and rev("show","-s","--format=%P",PREVIOUS)==BASE,"wrong exact prior isolated validation candidate")
+    need(rev("show","-s","--format=%P",source)==PREVIOUS,"not exact single corrective child of prior isolated candidate")
     ev=json.loads(Path(e["GITHUB_EVENT_PATH"]).read_text())
     need(ev["repository"]["id"]==1460836179 and ev["repository"]["owner"]["id"]==1191872 and ev["ref"] in (BRANCH,BRANCH.removeprefix("refs/heads/")) and ev["inputs"]["profile"]=="refactor-baseline" and ev["inputs"]["expected_source"]==source and ev["inputs"]["expected_tree"]==tree,"wrong exact dispatch input/repository")
     need(not git("status","--porcelain","--untracked-files=all").strip(),"dirty admitted source")
