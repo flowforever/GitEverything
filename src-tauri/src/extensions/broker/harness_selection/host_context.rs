@@ -4,6 +4,7 @@ use super::{ExactScope,LaunchReadiness};
 use std::{sync::{Arc,Mutex},time::Instant};
 use uuid::Uuid;
 use tauri::{WebviewWindow,WindowEvent};
+use tokio::sync::{watch,Mutex as AsyncMutex,OwnedMutexGuard,Semaphore,OwnedSemaphorePermit};
 pub(crate) mod live_target;
 pub(crate) mod pi_selection;
 /// Exact owned Preview native window generation for the operation consent callback.
@@ -38,9 +39,9 @@ struct NativeSessionSeed{
 struct Session{generation:SessionGeneration,seed:NativeSessionSeed}
 struct State{sequence:u64,window:Option<WindowGeneration>,session:Option<Session>,live:live_target::LiveState,observations:pi_selection::ObservationSlots}
 #[derive(Clone)]
-pub(crate) struct HostContexts{owner:Uuid,state:Arc<Mutex<State>>}
+pub(crate) struct HostContexts{owner:Uuid,state:Arc<Mutex<State>>,window_generation:watch::Sender<Option<Uuid>>,local_profile_transition:Arc<AsyncMutex<()>>,local_profile_io:Arc<Semaphore>}
 impl Default for HostContexts{
-    fn default()->Self{Self{owner:Uuid::new_v4(),state:Arc::new(Mutex::new(State{sequence:0,window:None,session:None,live:live_target::LiveState::default(),observations:pi_selection::ObservationSlots::default()}))}}
+    fn default()->Self{let(window_generation,_)=watch::channel(None);Self{owner:Uuid::new_v4(),state:Arc::new(Mutex::new(State{sequence:0,window:None,session:None,live:live_target::LiveState::default(),observations:pi_selection::ObservationSlots::default()})),window_generation,local_profile_transition:Arc::new(AsyncMutex::new(())),local_profile_io:Arc::new(Semaphore::new(1))}}
 }
 impl HostContexts{
     fn next(s:&mut State)->Result<u64>{s.sequence=s.sequence.checked_add(1).ok_or(Error::Internal)?;Ok(s.sequence)}
@@ -48,7 +49,7 @@ impl HostContexts{
         let mut s=self.state.lock().map_err(|_|Error::Internal)?;
         if s.window.is_some(){return Err(Error::Conflict)}
         let id=WindowGeneration{owner:self.owner,sequence:Self::next(&mut s)?,nonce:Uuid::new_v4()};
-        s.window=Some(id);Ok(id)
+        s.window=Some(id);let _=self.window_generation.send_replace(Some(id.nonce));Ok(id)
     }
     /// Called only from genuine native setup, not an IPC route. Each
     /// per-window event closure captures its own generation.
@@ -63,6 +64,17 @@ impl HostContexts{
     #[cfg(test)]
     pub(super) fn fixture_open_window(&self)->WindowGeneration{self.open_window().unwrap()}
     pub(super) fn current_window(&self)->Option<WindowGeneration>{self.state.lock().ok()?.window}
+    /// Native observer only. A coalesced watch value is sufficient because
+    /// an actor must reconcile against the current generation, never replay
+    /// stale Destroyed events or trust a renderer-supplied window ID.
+    pub(super) fn watch_window_generation(&self)->watch::Receiver<Option<Uuid>>{self.window_generation.subscribe()}
+    /// Orders the actual native Developer Mode mutation and metadata receipt
+    /// commits. Never hold this gate across a picker, Git or profile file scan.
+    pub(crate) async fn lock_local_profile_transition(&self)->OwnedMutexGuard<()>{Arc::clone(&self.local_profile_transition).lock_owned().await}
+    /// One blocking profile scan per host. A timed-out OS read retains this
+    /// slot until the worker actually returns; repeated UI requests cannot
+    /// spawn unlimited orphaned reads or create authority.
+    pub(super) fn try_local_profile_io(&self)->Option<OwnedSemaphorePermit>{Arc::clone(&self.local_profile_io).try_acquire_owned().ok()}
     /// Owner-first lock ordering for bounded native commit work. No nested
     /// host lookup, UI, provider I/O or async operation inside action.
     pub(super) fn with_window_generation<T>(&self,expected:WindowGeneration,action:impl FnOnce()->T)->Option<T>{
@@ -73,7 +85,8 @@ impl HostContexts{
     fn retire_window(&self,id:WindowGeneration)->Result<()>{
         let mut s=self.state.lock().map_err(|_|Error::Internal)?;
         if s.window!=Some(id){return Err(Error::Stale)}
-        s.session=None;s.window=None;s.live=live_target::LiveState::default();s.observations=pi_selection::ObservationSlots::default();Ok(())
+        s.session=None;s.window=None;s.live=live_target::LiveState::default();s.observations=pi_selection::ObservationSlots::default();
+        let _=self.window_generation.send_replace(None);Ok(())
     }
     fn verify_seed(seed:&NativeSessionSeed,lease:&mut LaunchReadiness,now:Instant)->Result<()>{
         if !seed.scope.valid()||seed.scope.context.worktree().is_none()||
@@ -143,6 +156,19 @@ mod tests{
         h.retire_window(first).unwrap();let next=h.open_window().unwrap();
         assert!(first!=next);assert_eq!(h.retire_window(first),Err(Error::Stale));
         h.retire_window(next).unwrap();
+    }
+    #[tokio::test]
+    async fn native_window_watch_tracks_only_current_exact_generation(){
+        let host=HostContexts::default();let mut observer=host.watch_window_generation();
+        assert_eq!(*observer.borrow_and_update(),None);
+        let first=host.open_window().unwrap();observer.changed().await.unwrap();
+        assert_eq!(*observer.borrow_and_update(),Some(first.nonce));
+        let foreign=HostContexts::default().open_window().unwrap();
+        assert_eq!(host.retire_window(foreign),Err(Error::Stale));assert!(!observer.has_changed().unwrap());
+        host.retire_window(first).unwrap();let next=host.open_window().unwrap();
+        observer.changed().await.unwrap();assert_eq!(*observer.borrow_and_update(),Some(next.nonce));
+        assert_eq!(host.retire_window(first),Err(Error::Stale));assert!(!observer.has_changed().unwrap());
+        host.retire_window(next).unwrap();observer.changed().await.unwrap();assert_eq!(*observer.borrow_and_update(),None);
     }
     #[test]
     fn native_host_context_session_requires_exact_selection_and_retirement(){

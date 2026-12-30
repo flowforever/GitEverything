@@ -16,6 +16,8 @@ const MAX_TRANSPORTS:usize=128;
 /// an operation handle.
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 pub(super) struct SessionHandle(Uuid);
+#[cfg(test)]
+impl SessionHandle{pub(super) fn test_mint()->Self{Self(new_id())}}
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 enum Life{Ready,Running(Uuid),Taken(Uuid)}
 #[derive(Clone,PartialEq,Eq)]
@@ -102,17 +104,21 @@ impl<T> Drop for Connection<T>{fn drop(&mut self){self.close();}}
 /// absolute file path is returned. Text is exact user-authorized assistant
 /// content from the verified native connection, not a plugin event source.
 /// File progress is scoped Git difference, not tool causation.
+#[derive(Clone)]
 pub(super) struct TranscriptSnapshot{
     pub(super) session:SessionHandle,pub(super) run:Uuid,pub(super) sequence:u64,
     pub(super) assistant_text:String,pub(super) tools:Vec<ToolObservation>,
     pub(super) checkout_changes:Option<Vec<String>>,
 }
+#[derive(Clone)]
 pub(super) struct CompletedSnapshot{
     pub(super) snapshot:TranscriptSnapshot,pub(super) outcome:Outcome,
     pub(super) model_usage:Option<Vec<AssistantMetadata>>,
 }
+#[derive(Clone)]
 pub(super) enum Delivery{Pending(TranscriptSnapshot),Terminal(CompletedSnapshot)}
 impl Delivery{
+    fn sequence(&self)->u64{match self{Self::Pending(s)=>s.sequence,Self::Terminal(s)=>s.snapshot.sequence}}
     fn target(&self)->(SessionHandle,Uuid){
         let s=match self{Self::Pending(s)=>s,Self::Terminal(s)=>&s.snapshot};(s.session,s.run)
     }
@@ -121,16 +127,31 @@ impl Delivery{
 /// plugin callback or renderer-selected recipient. A foreign pull does not
 /// consume the rightful owner's projection. Dropping Connection retires it.
 #[derive(Default)]
-struct ProjectionInbox{pending:Option<Delivery>}
+struct ProjectionInbox{pending:Option<Delivery>,subscriber:Option<Uuid>}
 impl ProjectionInbox{
     fn empty(&self)->bool{self.pending.is_none()}
-    fn can_resume(&self,life:Life)->bool{self.empty()&&matches!(life,Life::Taken(_))}
+    fn can_resume(&self,life:Life)->bool{self.empty()&&self.subscriber.is_none()&&matches!(life,Life::Taken(_))}
+    fn check_binding(&self,id:Uuid)->Result<()>{if id.is_nil()||self.subscriber.is_some(){return Err(AdapterError::State)}Ok(())}
+    fn check_subscriber(&self,id:Uuid)->Result<()>{if self.subscriber!=Some(id)||id.is_nil(){return Err(AdapterError::Stale)}Ok(())}
+    fn check_pending(&self,handle:SessionHandle,run:Uuid,sequence:u64)->Result<()>{if self.pending.as_ref().is_none_or(|d|d.target()!=(handle,run)||d.sequence()!=sequence){return Err(AdapterError::Stale)}Ok(())}
+    fn bind(&mut self,id:Uuid)->Result<()>{self.check_binding(id)?;self.subscriber=Some(id);Ok(())}
+    fn peek(&self,handle:SessionHandle,run:Uuid,id:Uuid)->Result<Option<Delivery>>{
+        self.check_subscriber(id)?;if self.pending.as_ref().is_some_and(|d|d.target()!=(handle,run)){return Err(AdapterError::Stale)}
+        Ok(self.pending.clone())
+    }
+    fn acknowledge(&mut self,handle:SessionHandle,run:Uuid,id:Uuid,sequence:u64)->Result<()>{
+        self.check_subscriber(id)?;self.check_pending(handle,run,sequence)?;
+        let terminal=self.pending.as_ref().is_some_and(|d|matches!(d,Delivery::Terminal(_)));
+        self.pending.take();if terminal{self.subscriber=None;}Ok(())
+    }
+    fn release(&mut self,id:Uuid)->Result<()>{self.check_subscriber(id)?;self.subscriber=None;Ok(())}
     fn put(&mut self,handle:SessionHandle,run:Uuid,delivery:Delivery)->Result<()>{
         if delivery.target()!=(handle,run)||run.is_nil(){return Err(AdapterError::Stale)}
         if self.pending.is_some(){return Err(AdapterError::State)}
         self.pending=Some(delivery);Ok(())
     }
     fn take(&mut self,handle:SessionHandle,run:Uuid)->Result<Option<Delivery>>{
+        if self.subscriber.is_some(){return Err(AdapterError::State)}
         if self.pending.as_ref().is_some_and(|d|d.target()!=(handle,run)){return Err(AdapterError::Stale)}
         Ok(self.pending.take())
     }
@@ -298,9 +319,54 @@ impl<T:Read+Write> SessionManager<T>{
             let c=self.connections.get_mut(&handle.0).ok_or(AdapterError::Stale)?;
             let expires=c.transaction.transport.expires;
             let inbox=&mut c.projection;
+            if inbox.subscriber.is_some(){return Err(AdapterError::State)}
             c.transaction.consent.claim_current(window,current,store,query,artifacts,expires,||inbox.take(handle,run))
         };
         match claimed{Ok(value)=>value,Err(e)=>{self.retire_exact(handle,&stamp);Err(e)}}
+    }
+    /// Revalidate an already attached native owner/run without consuming its
+    /// one-slot normalized mailbox. Only the native projection actor uses this.
+    pub(super) fn verify_projection_target(&mut self,handle:SessionHandle,run:Uuid,window:&WebviewWindow,current:&NativeContext,store:&Store,query:&DescriptorQuery<'_>,artifacts:&Artifacts<'_>)->Result<()>{
+        let stamp=self.lookup(handle,window,current,store,query,artifacts)?.stamp.clone();
+        let life=self.registry.exact(handle,&stamp)?;
+        if life!=Life::Running(run)&&life!=Life::Taken(run){return Err(AdapterError::Stale)}
+        Ok(())
+    }
+    /// Reserve the original inbox for one exact native subscription. Nothing
+    /// is consumed until native delivery is explicitly acknowledged.
+    pub(super) fn bind_projection_subscriber(&mut self,handle:SessionHandle,run:Uuid,id:Uuid,window:&WebviewWindow,current:&NativeContext,store:&Store,query:&DescriptorQuery<'_>,artifacts:&Artifacts<'_>)->Result<()>{
+        self.verify_projection_target(handle,run,window,current,store,query,artifacts)?;
+        let c=self.connections.get_mut(&handle.0).ok_or(AdapterError::Stale)?;
+        c.projection.check_binding(id)?;
+        let stamp=c.stamp.clone();let expires=c.transaction.transport.expires;let inbox=&mut c.projection;
+        let claimed=c.transaction.consent.claim_current(window,current,store,query,artifacts,expires,||inbox.bind(id));
+        match claimed{Ok(value)=>Ok(value),Err(e)=>{self.retire_exact(handle,&stamp);Err(e)}}
+    }
+    pub(super) fn peek_projection_subscriber(&mut self,handle:SessionHandle,run:Uuid,id:Uuid,window:&WebviewWindow,current:&NativeContext,store:&Store,query:&DescriptorQuery<'_>,artifacts:&Artifacts<'_>)->Result<Option<Delivery>>{
+        self.verify_projection_target(handle,run,window,current,store,query,artifacts)?;
+        let c=self.connections.get_mut(&handle.0).ok_or(AdapterError::Stale)?;
+        c.projection.check_subscriber(id)?;
+        let stamp=c.stamp.clone();let expires=c.transaction.transport.expires;let inbox=&mut c.projection;
+        let claimed=c.transaction.consent.claim_current(window,current,store,query,artifacts,expires,||inbox.peek(handle,run,id));
+        match claimed{Ok(value)=>Ok(value),Err(e)=>{self.retire_exact(handle,&stamp);Err(e)}}
+    }
+    pub(super) fn acknowledge_projection_subscriber(&mut self,handle:SessionHandle,run:Uuid,id:Uuid,sequence:u64,window:&WebviewWindow,current:&NativeContext,store:&Store,query:&DescriptorQuery<'_>,artifacts:&Artifacts<'_>)->Result<()>{
+        self.verify_projection_target(handle,run,window,current,store,query,artifacts)?;
+        let c=self.connections.get_mut(&handle.0).ok_or(AdapterError::Stale)?;
+        c.projection.check_subscriber(id)?;c.projection.check_pending(handle,run,sequence)?;
+        let stamp=c.stamp.clone();let expires=c.transaction.transport.expires;let inbox=&mut c.projection;
+        let claimed=c.transaction.consent.claim_current(window,current,store,query,artifacts,expires,||inbox.acknowledge(handle,run,id,sequence));
+        match claimed{Ok(value)=>Ok(value),Err(e)=>{self.retire_exact(handle,&stamp);Err(e)}}
+    }
+    /// Releasing observation retains even an unacknowledged terminal frame in
+    /// the original mailbox. A fresh, exact owner can subscribe again.
+    pub(super) fn release_projection_subscriber(&mut self,handle:SessionHandle,run:Uuid,id:Uuid,window:&WebviewWindow,current:&NativeContext,store:&Store,query:&DescriptorQuery<'_>,artifacts:&Artifacts<'_>)->Result<()>{
+        self.verify_projection_target(handle,run,window,current,store,query,artifacts)?;
+        let c=self.connections.get_mut(&handle.0).ok_or(AdapterError::Stale)?;
+        c.projection.check_subscriber(id)?;
+        let stamp=c.stamp.clone();let expires=c.transaction.transport.expires;let inbox=&mut c.projection;
+        let claimed=c.transaction.consent.claim_current(window,current,store,query,artifacts,expires,||inbox.release(id));
+        match claimed{Ok(value)=>Ok(value),Err(e)=>{self.retire_exact(handle,&stamp);Err(e)}}
     }
     /// Exact native owner retirement; never process cancellation or normal
     /// terminal proof. A foreign handle/window cannot retire another session.
@@ -368,6 +434,19 @@ mod tests{
         m.put(a.handle,run,terminal).unwrap();assert!(!m.can_resume(Life::Taken(run)));
         assert!(matches!(m.take(a.handle,run).unwrap(),Some(Delivery::Terminal(_))));assert!(m.take(a.handle,run).unwrap().is_none());
         assert!(m.can_resume(Life::Taken(run)));assert!(!m.can_resume(Life::Running(run)));assert!(!m.can_resume(Life::Ready));
+    }
+    #[test]
+    fn native_curated_subscriber_terminal_is_not_drained_by_peek_or_unsubscribe(){
+        let a=stamp();let run=new_id();let sub=new_id();let other=new_id();let mut inbox=ProjectionInbox::default();
+        let terminal=Delivery::Terminal(CompletedSnapshot{snapshot:TranscriptSnapshot{session:a.handle,run,sequence:4,assistant_text:"done".into(),tools:Vec::new(),checkout_changes:None},outcome:Outcome::Completed,model_usage:None});
+        inbox.bind(sub).unwrap();inbox.put(a.handle,run,terminal).unwrap();
+        assert!(inbox.bind(other).is_err());assert!(inbox.peek(a.handle,run,other).is_err());
+        assert!(inbox.take(a.handle,run).is_err());assert!(!inbox.can_resume(Life::Taken(run)));
+        for _ in 0..2{assert!(matches!(inbox.peek(a.handle,run,sub).unwrap(),Some(Delivery::Terminal(_))));}
+        assert!(inbox.acknowledge(a.handle,run,sub,3).is_err());assert!(inbox.release(other).is_err());
+        inbox.release(sub).unwrap();assert!(!inbox.empty());assert!(!inbox.can_resume(Life::Taken(run)));
+        inbox.bind(other).unwrap();inbox.acknowledge(a.handle,run,other,4).unwrap();
+        assert!(inbox.can_resume(Life::Taken(run)));assert!(inbox.acknowledge(a.handle,run,other,4).is_err());
     }
     #[test]
     fn native_adapter_manager_registry_rejects_duplicate_send_foreign_run_and_transport_reuse(){

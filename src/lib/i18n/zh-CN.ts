@@ -196,6 +196,26 @@ export const zhCN = {
   "Host catalog": "宿主目录",
   "Plugin activation unavailable": "插件激活暂不可用",
   "Activation status unavailable.": "无法确认激活状态。",
+  "Native session operations unavailable": "原生 Session 操作暂不可用",
+  "Local Pi developer profile": "本地 Pi 开发者 Profile",
+  "Checking local profile…": "正在检查本地 Profile…",
+  "Local profile observation unavailable": "本地 Profile 观察暂不可用",
+  "Private local profile observation is unavailable on this platform.":
+    "此平台暂不支持私有本地 Profile 观察。",
+  "Pinned local profile observed (metadata only)":
+    "已观察固定本地 Profile（仅元数据）",
+  "No local profile observed": "尚未观察本地 Profile",
+  "Prepare local context before selecting a profile.":
+    "选择 Profile 前，请先准备本地上下文。",
+  "Select a private profile folder through the native picker. This checks declared file identities only; no provider, sandbox or execution authority is verified.":
+    "通过原生选择器选择私有 Profile 文件夹。仅检查声明的文件身份，不验证 Provider、沙箱或执行权限。",
+  "Select local profile": "选择本地 Profile",
+  "Revoke local profile observation": "撤销本地 Profile 观察",
+  "Refresh local profile": "刷新本地 Profile",
+  "Local Pi launch awaits independent native launch authority; unavailable.":
+    "本地 Pi 启动仍需独立原生启动授权，暂不可用。",
+  "External OpenCode is attach-only; verified isolated startup is unavailable.":
+    "外部 OpenCode 仅设计为 Attach；已验证的隔离启动暂不可用。",
   "Native account, signed provider profile and authenticated bounded peer are required before session operations can be enabled.":
     "启用会话操作前，必须验证本机账户、已签名 Provider 配置与有界可信连接。",
   "The signed, version-pinned adapter and native selection authority are not available.":

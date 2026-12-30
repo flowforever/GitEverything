@@ -1,5 +1,7 @@
 import { Button } from "@/components/ui/button";
+import { curatedLocalHarnessLifecycleStatus } from "@/lib/extensions/agent-harness-provider-mapping";
 import { useT } from "@/lib/i18n/runtime";
+import { PiLocalProfileObservationPanel } from "./PiLocalProfileObservationPanel";
 import {
   OpenCodeObservationPanel,
   PiObservationPanel,
@@ -82,14 +84,72 @@ export function curatedHarnessStatus(raw: unknown) {
   return pi ? { opencode, pi } : null;
 }
 
+// Presentation only: source policy never upgrades the exact native closed receipt.
+// Existing or malformed host receipts must not reveal invented session state.
+export function curatedClosedSessionPresentation(
+  raw: unknown,
+  provider: "opencode" | "pi",
+) {
+  const status = curatedHarnessStatus(raw)?.[provider];
+  if (!status?.nativeSessionUnavailable) return null;
+  const policy = curatedLocalHarnessLifecycleStatus(provider);
+  if (
+    policy.productionAttachAvailable !== false ||
+    policy.productionLaunchAvailable !== false ||
+    policy.developerExecutionAuthorized !== false
+  )
+    return null;
+  return Object.freeze({
+    operations: ["Attach", "Send", "Cancel", "Stream", "Resume"] as const,
+    localDeveloperLaunch: policy.localDeveloperLaunch,
+  });
+}
+
+function ClosedNativeSessionDetails({
+  raw,
+  provider,
+}: {
+  raw: unknown;
+  provider: "opencode" | "pi";
+}) {
+  const t = useT();
+  const state = curatedClosedSessionPresentation(raw, provider);
+  if (!state) return null;
+  return (
+    <div className="space-y-1 text-xs text-muted-foreground">
+      <p>
+        {t(
+          "Native account, signed provider profile and authenticated bounded peer are required before session operations can be enabled.",
+        )}
+      </p>
+      <p>
+        {t("Native session operations unavailable")}:{" "}
+        {state.operations.join(" · ")}
+      </p>
+      <p>
+        {state.localDeveloperLaunch ===
+        "fixed-recipe-awaiting-independent-native-launch-authority"
+          ? t(
+              "Local Pi launch awaits independent native launch authority; unavailable.",
+            )
+          : t(
+              "External OpenCode is attach-only; verified isolated startup is unavailable.",
+            )}
+      </p>
+    </div>
+  );
+}
+
 export function CuratedHarnessPanel({
   status,
   onOpenAiSettings,
   previewObservation = false,
+  localDeveloperProfile = false,
 }: {
   status: unknown;
   onOpenAiSettings?: () => void;
   previewObservation?: boolean;
+  localDeveloperProfile?: boolean;
 }) {
   const t = useT();
   const catalog = curatedHarnessStatus(status);
@@ -139,13 +199,7 @@ export function CuratedHarnessPanel({
               "Existing OpenCode integration remains available from AI settings when configured.",
             )}
           </p>
-          {opencode?.nativeSessionUnavailable && (
-            <p className="text-xs text-muted-foreground">
-              {t(
-                "Native account, signed provider profile and authenticated bounded peer are required before session operations can be enabled.",
-              )}
-            </p>
-          )}
+          <ClosedNativeSessionDetails raw={status} provider="opencode" />
           {previewObservation && opencode && <OpenCodeObservationPanel />}
         </div>
         {onOpenAiSettings && (
@@ -185,14 +239,11 @@ export function CuratedHarnessPanel({
               "Pi Agent has no built-in execution route. Preparing a local context does not connect a provider or authorize a run.",
             )}
           </p>
-          {pi.nativeSessionUnavailable && (
-            <p className="text-xs text-muted-foreground">
-              {t(
-                "Native account, signed provider profile and authenticated bounded peer are required before session operations can be enabled.",
-              )}
-            </p>
-          )}
+          <ClosedNativeSessionDetails raw={status} provider="pi" />
           {previewObservation && <PiObservationPanel />}
+          {previewObservation && localDeveloperProfile && (
+            <PiLocalProfileObservationPanel />
+          )}
         </div>
       )}
     </section>

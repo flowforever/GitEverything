@@ -1,0 +1,11 @@
+{
+  "kind": "internal",
+  "rationale": "Preview-only local developer profile metadata observation and native-owned projection lifecycle guards. The user-facing preview can observe pinned metadata but no production provider, launch, sandbox, external execution or host grant authority is admitted. Track future-plugin behavior without historical admission.",
+  "fragments": [],
+  "cases": ["GE-AG-006", "GE-SEC-003"],
+  "assertions": [
+    "src/test/pi-local-profile-observation.test.tsx",
+    "src/test/curated-harness-projection.test.ts",
+    "src/test/curated-harness-native-session.test.ts"
+  ]
+}

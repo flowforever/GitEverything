@@ -75,7 +75,12 @@ pub async fn extension_list(app:AppHandle)->Result<RegistryState>{
 pub async fn extension_set_dev_mode(app:AppHandle,window:tauri::WebviewWindow,enabled:bool)->Result<RegistryState>{
     management_window(window.label())?;
     app.state::<source_ipc::SourcePreviews>().clear();
-    mutation(app,move |store|store.set_dev_mode(enabled)).await
+    let host=app.try_state::<broker::harness_selection::host_context::HostContexts>().map(|state|state.inner().clone());
+    let _transition=match host.as_ref(){Some(host)=>Some(host.lock_local_profile_transition().await),None=>None};
+    if let Some(host)=host.as_ref(){host.clear_local_profile_observation();}
+    let result=mutation(app,move |store|store.set_dev_mode(enabled)).await;
+    if let Some(host)=host.as_ref(){host.clear_local_profile_observation();}
+    result
 }
 #[tauri::command]
 pub async fn extension_preview_directory(app:AppHandle,window:tauri::WebviewWindow,path:String)->Result<ExtensionSummary>{

@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { curatedHarnessStatus } from "@/features/extensions/CuratedHarnessPanel";
+import {
+  curatedClosedSessionPresentation,
+  curatedHarnessStatus,
+} from "@/features/extensions/CuratedHarnessPanel";
 
 const opencode = {
   id: "giteverything.opencode",
@@ -76,6 +79,31 @@ describe("host native Harness lifecycle availability", () => {
         { ...opencode, nativeSession },
         { ...pi, nativeSession: { ...nativeSession, send: true } },
       ]),
+    ).toBeNull();
+  });
+  it("projects only exact closed native lifecycle status and source-local launch policy", () => {
+    expect(curatedClosedSessionPresentation([opencode, pi], "pi")).toBeNull();
+    const closed = [
+      { ...opencode, nativeSession },
+      { ...pi, nativeSession },
+    ];
+    expect(curatedClosedSessionPresentation(closed, "pi")).toEqual({
+      operations: ["Attach", "Send", "Cancel", "Stream", "Resume"],
+      localDeveloperLaunch:
+        "fixed-recipe-awaiting-independent-native-launch-authority",
+    });
+    expect(curatedClosedSessionPresentation(closed, "opencode")).toEqual({
+      operations: ["Attach", "Send", "Cancel", "Stream", "Resume"],
+      localDeveloperLaunch: "attach-only-no-verified-isolated-startup",
+    });
+    expect(
+      curatedClosedSessionPresentation(
+        [{ ...opencode, nativeSession: { ...nativeSession, send: true } }],
+        "opencode",
+      ),
+    ).toBeNull();
+    expect(
+      curatedClosedSessionPresentation([{ ...opencode, nativeSession }], "pi"),
     ).toBeNull();
   });
 });

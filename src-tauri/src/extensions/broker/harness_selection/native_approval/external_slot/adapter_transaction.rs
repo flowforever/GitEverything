@@ -18,6 +18,7 @@ mod provider_ingress;
 mod session;
 mod session_manager;
 mod local_curated_actor;
+mod local_curated_projection;
 use session::{OwnerKey,OwnedSessions,Candidate};
 use provider_ingress::{ProviderIngress,ReplyKind,BootstrapVerifier,AssistantMetadata};
 use crate::extensions::broker::harness_process::{AdapterPacketReceiver,AdapterPacket,AdapterPacketReplyKind,AdapterTransportProof};

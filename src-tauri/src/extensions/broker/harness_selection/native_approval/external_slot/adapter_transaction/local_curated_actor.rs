@@ -5,6 +5,8 @@
 //! concrete OS receiver deadline. Never obtain it from DeveloperMetadata.
 use super::*;
 use super::session_manager::{Delivery,SessionHandle,SessionManager};
+use super::super::super::super::host_context::HostContexts;
+use tokio::sync::watch;
 use crate::extensions::broker::harness_process::NativePeerDeadline;
 use std::{collections::BTreeMap,ffi::OsString,path::PathBuf};
 
@@ -106,6 +108,36 @@ enum LocalState<T,G:OwnedLocalProcess>{
     Attached{session:SessionHandle,owned:Option<G>},
 }
 struct LocalActor<T,G:OwnedLocalProcess>{owner:LocalOwner,state:LocalState<T,G>}
+/// Owner maintenance is scheduled by the native actor event loop, never
+/// by a renderer IPC or an extension. The watcher originates in HostContexts.
+/// Call refresh before accepting commands, then select wait() against the
+/// bounded native command receiver; apply() is synchronous, never provider I/O.
+pub(super) struct LocalOwnerMaintenance{owner:watch::Receiver<Option<Uuid>>}
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+pub(super) enum MaintenanceWake{WindowChanged,Deadline,OwnerSourceClosed}
+impl LocalOwnerMaintenance{
+    pub(super) fn from_native_host(host:&HostContexts)->Self{Self{owner:host.watch_window_generation()}}
+    pub(super) fn refresh<T:Read+Write,G:OwnedLocalProcess>(&mut self,host:&mut LocalCuratedHost<T,G>)->bool{
+        if self.owner.has_changed().is_err(){host.reconcile_current_window(None);return false}
+        let current=*self.owner.borrow_and_update();
+        host.reconcile_current_window(current);host.sweep_pending_expired();true
+    }
+    pub(super) async fn wait(&mut self,deadline:Option<Instant>)->MaintenanceWake{
+        if let Some(deadline)=deadline{
+            tokio::select!{
+                result=self.owner.changed()=>if result.is_ok(){MaintenanceWake::WindowChanged}else{MaintenanceWake::OwnerSourceClosed},
+                _=tokio::time::sleep_until(tokio::time::Instant::from_std(deadline))=>MaintenanceWake::Deadline,
+            }
+        }else if self.owner.changed().await.is_ok(){MaintenanceWake::WindowChanged}else{MaintenanceWake::OwnerSourceClosed}
+    }
+    /// A stale wake is only a signal; reread the actual current native
+    /// generation. If the sole source disappears, retire everything and
+    /// report false so the enclosing event loop must stop accepting commands.
+    pub(super) fn apply<T:Read+Write,G:OwnedLocalProcess>(&mut self,host:&mut LocalCuratedHost<T,G>,wake:MaintenanceWake)->bool{
+        if wake==MaintenanceWake::OwnerSourceClosed{host.reconcile_current_window(None);return false}
+        self.refresh(host)
+    }
+}
 pub(super) struct LocalCuratedHost<T:Read+Write,G:OwnedLocalProcess>{
     manager:SessionManager<T>,ledger:LocalLedger,actors:BTreeMap<Uuid,LocalActor<T,G>>,
 }
@@ -195,6 +227,34 @@ impl<T:Read+Write,G:OwnedLocalProcess> LocalCuratedHost<T,G>{
     pub(super) async fn receive(&mut self,handle:LocalActorHandle,run:Uuid,window:&WebviewWindow,current:&NativeContext,store:&Store,query:&DescriptorQuery<'_>,artifacts:&Artifacts<'_>)->Result<()>{
         let session=self.attached(handle,current)?;let result=self.manager.receive_into_projection(session,run,window,current,store,query,artifacts).await;self.after_operation(handle,session,result)
     }
+    /// Recheck exact native owner/run and consent before projecting or
+    /// retrying a retained normalized frame; never consume the manager inbox.
+    pub(super) fn verify_projection_target(&mut self,handle:LocalActorHandle,run:Uuid,window:&WebviewWindow,current:&NativeContext,store:&Store,query:&DescriptorQuery<'_>,artifacts:&Artifacts<'_>)->Result<()>{
+        let session=self.attached(handle,current)?;
+        let result=self.manager.verify_projection_target(session,run,window,current,store,query,artifacts);
+        self.after_operation(handle,session,result)
+    }
+    pub(super) fn bind_projection_subscriber(&mut self,handle:LocalActorHandle,run:Uuid,id:Uuid,window:&WebviewWindow,current:&NativeContext,store:&Store,query:&DescriptorQuery<'_>,artifacts:&Artifacts<'_>)->Result<()>{
+        let session=self.attached(handle,current)?;
+        let result=self.manager.bind_projection_subscriber(session,run,id,window,current,store,query,artifacts);
+        self.after_operation(handle,session,result)
+    }
+    pub(super) fn peek_projection_subscriber(&mut self,handle:LocalActorHandle,run:Uuid,id:Uuid,window:&WebviewWindow,current:&NativeContext,store:&Store,query:&DescriptorQuery<'_>,artifacts:&Artifacts<'_>)->Result<Option<Delivery>>{
+        let session=self.attached(handle,current)?;
+        let result=self.manager.peek_projection_subscriber(session,run,id,window,current,store,query,artifacts);
+        self.after_operation(handle,session,result)
+    }
+    pub(super) fn acknowledge_projection_subscriber(&mut self,handle:LocalActorHandle,run:Uuid,id:Uuid,sequence:u64,window:&WebviewWindow,current:&NativeContext,store:&Store,query:&DescriptorQuery<'_>,artifacts:&Artifacts<'_>)->Result<()>{
+        let session=self.attached(handle,current)?;
+        let result=self.manager.acknowledge_projection_subscriber(session,run,id,sequence,window,current,store,query,artifacts);
+        self.after_operation(handle,session,result)
+    }
+    pub(super) fn release_projection_subscriber(&mut self,handle:LocalActorHandle,run:Uuid,id:Uuid,window:&WebviewWindow,current:&NativeContext,store:&Store,query:&DescriptorQuery<'_>,artifacts:&Artifacts<'_>)->Result<()>{
+        let session=self.attached(handle,current)?;
+        let result=self.manager.release_projection_subscriber(session,run,id,window,current,store,query,artifacts);
+        self.after_operation(handle,session,result)
+    }
+    pub(super) fn contains_projection_actor(&self,handle:LocalActorHandle)->bool{self.actors.contains_key(&handle.0)}
     pub(super) fn pull(&mut self,handle:LocalActorHandle,run:Uuid,window:&WebviewWindow,current:&NativeContext,store:&Store,query:&DescriptorQuery<'_>,artifacts:&Artifacts<'_>)->Result<Option<Delivery>>{
         let session=self.attached(handle,current)?;let result=self.manager.take_projection(session,run,window,current,store,query,artifacts);self.after_operation(handle,session,result)
     }
@@ -232,6 +292,13 @@ impl<T:Read+Write,G:OwnedLocalProcess> LocalCuratedHost<T,G>{
             self.ledger.retire(handle);
         }
     }
+    /// Native current generation is an identity, not a caller window label.
+    /// Coalesced close/reopen events retire only old owners and cannot retire
+    /// a successor whose exact native generation is still current.
+    fn reconcile_current_window(&mut self,current:Option<Uuid>){
+        let stale:HashSet<_>=self.actors.values().filter_map(|row|if Some(row.owner.window)!=current{Some(row.owner.window)}else{None}).collect();
+        for generation in stale{self.retire_window(generation)}
+    }
     pub(super) fn retire_window(&mut self,generation:Uuid){
         let exact:Vec<_>=self.actors.iter().filter(|(_,r)|r.owner.window==generation).map(|(id,_)|LocalActorHandle(*id)).collect();
         self.manager.retire_window(generation);for handle in exact{self.retire_actor(handle)}
@@ -266,6 +333,20 @@ mod tests{
         let expired=LocalLedger::expired_pending(now,[(a,now),(b,now+Duration::from_secs(1))].into_iter());
         assert!(expired==vec![a]);for h in expired{l.retire(h)}
         assert!(!l.slots.contains(&a.0));assert!(l.slots.contains(&b.0));assert!(l.reserve_transport(transport).is_err());
+    }
+    #[tokio::test]
+    async fn local_owner_maintenance_timer_and_coalesced_window_wakes(){
+        let first=new_id();let successor=new_id();let(sender,owner)=watch::channel(Some(first));
+        let mut maintenance=LocalOwnerMaintenance{owner};
+        let _=sender.send_replace(None);let _=sender.send_replace(Some(successor));
+        assert_eq!(maintenance.wait(None).await,MaintenanceWake::WindowChanged);
+        assert_eq!(*maintenance.owner.borrow_and_update(),Some(successor));
+        assert_eq!(maintenance.wait(Some(Instant::now())).await,MaintenanceWake::Deadline);
+        let _=sender.send_replace(None);
+        assert_eq!(maintenance.wait(None).await,MaintenanceWake::WindowChanged);
+        assert_eq!(*maintenance.owner.borrow_and_update(),None);
+        drop(sender);
+        assert_eq!(maintenance.wait(None).await,MaintenanceWake::OwnerSourceClosed);
     }
     #[test]
     fn local_pi_recipe_is_fixed_no_provider_or_host_tool_authority(){

@@ -10,6 +10,7 @@ mod external_trust;
 pub(crate) mod native_fixture;
 pub(crate) mod host_context;
 mod pi_observation;
+mod local_dev_profile;
 mod pi_receipt;
 pub(in crate::extensions) mod native_approval;
 use ring::digest;
@@ -48,13 +49,14 @@ impl ExactScope{
 }
 #[derive(Debug,Clone,Copy,PartialEq,Eq)]
 struct Stamp{volume:u64,id:[u8;16],bytes:u64,modified:SystemTime}
-fn check_regular(meta:&fs::Metadata)->Result<()>{
+fn check_regular_for(meta:&fs::Metadata,executable:bool)->Result<()>{
+    #[cfg(windows)] let _=executable;
     if !meta.is_file()||meta.file_type().is_symlink()||meta.len()==0||meta.len()>MAX_BINARY{
         return Err(Error::InvalidSelection);
     }
     #[cfg(unix)]{
         use std::os::unix::fs::MetadataExt;
-        if meta.nlink()!=1||meta.mode()&0o111==0||meta.ino()==0{return Err(Error::InvalidSelection);}
+        if meta.nlink()!=1||(executable&&meta.mode()&0o111==0)||meta.ino()==0{return Err(Error::InvalidSelection);}
     }
     #[cfg(windows)]{
         use std::os::windows::fs::MetadataExt;
@@ -63,18 +65,18 @@ fn check_regular(meta:&fs::Metadata)->Result<()>{
     Ok(())
 }
 #[cfg(unix)]
-fn stamp(file:&File)->Result<Stamp>{
+fn stamp_for(file:&File,executable:bool)->Result<Stamp>{
     use std::os::unix::fs::MetadataExt;
     let m=file.metadata().map_err(|_|Error::IdentityChanged)?;
-    check_regular(&m)?;
+    check_regular_for(&m,executable)?;
     let mut id=[0;16];id[..8].copy_from_slice(&m.ino().to_be_bytes());
     Ok(Stamp{volume:m.dev(),id,bytes:m.len(),modified:m.modified().map_err(|_|Error::IdentityChanged)?})
 }
 #[cfg(windows)]
-fn stamp(file:&File)->Result<Stamp>{
+fn stamp_for(file:&File,executable:bool)->Result<Stamp>{
     use std::{ffi::c_void,mem::{size_of,MaybeUninit},os::windows::io::AsRawHandle};
     use windows_sys::Win32::Storage::FileSystem::{FILE_ID_INFO,FileIdInfo,FILE_STANDARD_INFO,FileStandardInfo,GetFileInformationByHandleEx};
-    let m=file.metadata().map_err(|_|Error::IdentityChanged)?;check_regular(&m)?;
+    let m=file.metadata().map_err(|_|Error::IdentityChanged)?;check_regular_for(&m,executable)?;
     let mut id=MaybeUninit::<FILE_ID_INFO>::uninit();let mut standard=MaybeUninit::<FILE_STANDARD_INFO>::uninit();
     // SAFETY: exact initialized-on-success buffers and live borrowed handle.
     if unsafe{GetFileInformationByHandleEx(file.as_raw_handle(),FileIdInfo,id.as_mut_ptr().cast::<c_void>(),size_of::<FILE_ID_INFO>() as u32)}==0||
@@ -85,7 +87,7 @@ fn stamp(file:&File)->Result<Stamp>{
     if id.VolumeSerialNumber==0||id.FileId.Identifier==[0;16]||standard.NumberOfLinks!=1{return Err(Error::InvalidSelection);}
     Ok(Stamp{volume:id.VolumeSerialNumber,id:id.FileId.Identifier,bytes:m.len(),modified:m.modified().map_err(|_|Error::IdentityChanged)?})
 }
-fn open_selected(parent:&ExactDirectory,name:&std::ffi::OsStr)->Result<File>{
+fn open_regular_for(parent:&ExactDirectory,name:&std::ffi::OsStr,executable:bool)->Result<File>{
     if !matches!(Path::new(name).components().collect::<Vec<_>>().as_slice(),[Component::Normal(_)]){
         return Err(Error::InvalidSelection);
     }
@@ -99,7 +101,7 @@ fn open_selected(parent:&ExactDirectory,name:&std::ffi::OsStr)->Result<File>{
     }
     parent.verify().map_err(|_|Error::IdentityChanged)?;
     let path=parent.path().join(name);
-    check_regular(&fs::symlink_metadata(&path).map_err(|_|Error::InvalidSelection)?)?;
+    check_regular_for(&fs::symlink_metadata(&path).map_err(|_|Error::InvalidSelection)?,executable)?;
     #[cfg(unix)]
     let file={
         use std::{ffi::CString,os::{fd::{AsRawFd,FromRawFd},unix::ffi::OsStrExt}};
@@ -119,23 +121,32 @@ fn open_selected(parent:&ExactDirectory,name:&std::ffi::OsStr)->Result<File>{
         super::git_identity::check_handle_path(&file,&path).map_err(|_|Error::IdentityChanged)?;
         file
     };
-    stamp(&file)?;
+    stamp_for(&file,executable)?;
     parent.verify().map_err(|_|Error::IdentityChanged)?;
     Ok(file)
 }
-fn hash_exact(file:&mut File,expected:Stamp)->Result<[u8;32]>{
-    if stamp(file)?!=expected{return Err(Error::IdentityChanged);}
+fn hash_regular_for(file:&mut File,expected:Stamp,executable:bool,deadline:Option<Instant>)->Result<[u8;32]>{
+    if deadline.is_some_and(|d|Instant::now()>=d){return Err(Error::Expired)}
+    if stamp_for(file,executable)?!=expected{return Err(Error::IdentityChanged);}
     file.seek(SeekFrom::Start(0)).map_err(|_|Error::IdentityChanged)?;
     let mut hash=digest::Context::new(&digest::SHA256);let mut buf=[0u8;64*1024];let mut total=0u64;
     loop{
+        if deadline.is_some_and(|d|Instant::now()>=d){return Err(Error::Expired)}
         let n=file.read(&mut buf).map_err(|_|Error::ContentChanged)?;
+        if deadline.is_some_and(|d|Instant::now()>=d){return Err(Error::Expired)}
         if n==0{break;}
         total=total.checked_add(n as u64).filter(|n|*n<=expected.bytes&&*n<=MAX_BINARY).ok_or(Error::ContentChanged)?;
         hash.update(&buf[..n]);
     }
-    if total!=expected.bytes||stamp(file)?!=expected{return Err(Error::ContentChanged);}
+    if total!=expected.bytes||stamp_for(file,executable)?!=expected{return Err(Error::ContentChanged);}
     Ok(hash.finish().as_ref().try_into().expect("SHA256 length"))
 }
+// Existing executable observation and signed profile paths retain their
+// exact policy; the metadata-only developer picker uses explicit false.
+fn check_regular(meta:&fs::Metadata)->Result<()>{check_regular_for(meta,true)}
+fn stamp(file:&File)->Result<Stamp>{stamp_for(file,true)}
+fn open_selected(parent:&ExactDirectory,name:&std::ffi::OsStr)->Result<File>{open_regular_for(parent,name,true)}
+fn hash_exact(file:&mut File,expected:Stamp)->Result<[u8;32]>{hash_regular_for(file,expected,true,None)}
 /// Native picker authority is a private affine value; no renderer, installed
 /// manifest, path setting, environment variable or discovery can mint it.
 struct PickerSelection{
