@@ -241,7 +241,9 @@
         "test/apple-review-browser/check.mjs",
         "src/test/detached-review-navigation.test.ts",
         "src/test/repo-window-lifecycle.test.tsx",
-        "src/test/review-window-handoff.test.ts"
+        "src/test/review-window-handoff.test.ts",
+        "src/test/mr-refresh-retained-comparison.test.tsx",
+        "test/apple-review-browser/mr-refresh/check.mjs"
       ],
       "verified_results": [],
       "gaps": [
@@ -1710,7 +1712,10 @@
       "status": "candidate-mapped",
       "candidate_evidence": [
         "src/test/watch-pr-heads.test.tsx",
-        "src/test/pr-file-history.test.tsx"
+        "src/test/pr-file-history.test.tsx",
+        "src/test/review-window-handoff.test.ts",
+        "src/test/mr-refresh-retained-comparison.test.tsx",
+        "test/apple-review-browser/mr-refresh/check.mjs"
       ],
       "verified_results": [],
       "gaps": [

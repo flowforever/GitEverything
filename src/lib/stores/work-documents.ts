@@ -12,6 +12,8 @@ export interface MrDocument {
   url?: string;
   section?: PrSection;
   selectedPath?: string | null;
+  /** Exact immutable comparison of the selected file (session handoff only). */
+  selectedRevisionStamp?: string | null;
   selectedCommitOid?: string | null;
 }
 

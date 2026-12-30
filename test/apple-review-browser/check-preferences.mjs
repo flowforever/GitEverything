@@ -9,15 +9,23 @@ import os from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { build } from "vite";
+import { createMarkdownQuietWindow, exactQuietGeometry } from "./markdown-quiet.mjs";
 import {
   chromeTreeRss,
   metricMap,
   summarizeLayout,
 } from "../../scripts/e2e-performance-metrics.mjs";
 
+// Explicit focused developer/diagnostic route only, never a formal full
+// geometry receipt. The normal no-option workflow still executes every test.
+const diagnosticHorizontalOnly =
+  process.argv.length === 3 && process.argv[2] === "--diagnostic-horizontal-markdown";
+assert.ok(process.argv.length === 2 || diagnosticHorizontalOnly, "Unknown review geometry option");
+assert.ok(!diagnosticHorizontalOnly || !process.env.GE_REVIEW_PERF_OUTPUT, "Diagnostic and performance modes are distinct");
 // Record only after the corresponding real renderer assertions have run.
 const evidence = (id, check, variant) =>
-  console.log("GE_RENDERER_CHECK " + JSON.stringify({ id, check, variant }));
+  console.log((diagnosticHorizontalOnly ? "GE_RENDERER_DIAGNOSTIC " : "GE_RENDERER_CHECK ") +
+    JSON.stringify({ id, check, variant, ...(diagnosticHorizontalOnly?{diagnosticOnly:true,formalAdmission:false}:{}) }));
 
 const scratch = await mkdtemp(path.join(os.tmpdir(), "gd-review-layout-"));
 // A persistent output directory makes it possible to reuse a successful
@@ -251,11 +259,11 @@ try {
   }
   const output = process.env.GE_REVIEW_PREFS_SCREENSHOT_DIR;
   if (output) await mkdir(output, { recursive: true });
-  for (const [layout, width, height, theme] of [
+  for (const [layout, width, height, theme] of (diagnosticHorizontalOnly ? [] : [
     ["vertical", 1440, 1000, "light"],
     ["compact", 1024, 768, "dark"],
     ["horizontal", 1440, 900, "light"],
-  ]) {
+  ])) {
     const url =
       fixture +
       `?mode=design-diff&layout=${layout}&theme=${theme}&docs=1&prefs-demo=1`;
@@ -637,11 +645,11 @@ try {
   // Separate actual Markdown mode journey: run after the original slow
   // anchor/Space/caret stress so changes in display mode cannot mask those
   // existing checks. Reset only the synthetic browser's relevant preference.
-  for (const [layout, width, height, theme] of [
+  for (const [layout, width, height, theme] of ([
     ["vertical", 1440, 1000, "light"],
     ["compact", 1024, 768, "dark"],
     ["horizontal", 1440, 900, "light"],
-  ]) {
+  ].filter(([name]) => !diagnosticHorizontalOnly || name === "horizontal"))) {
     const url =
       fixture +
       `?mode=design-diff&layout=${layout}&theme=${theme}&docs=1&prefs-demo=1&md-modes=1`;
@@ -726,7 +734,9 @@ try {
         );
       });
     };
-    const active = '[data-flow-current="true"]';
+    // Bind the toolbar to the exact active README card, not whichever card
+    // happens to become current while the continuous list reflows.
+    const active = '[data-flow-current="true"][data-review-flow-path="README.md"]';
     const mode = (label) =>
       active +
       ' [aria-label="Markdown view"] button[aria-label=' +
@@ -734,21 +744,147 @@ try {
       "]";
     const pressed = (label) =>
       evaluate(
-        `document.querySelector(${JSON.stringify(mode(label))})?.getAttribute("aria-pressed")==="true"`,
+        `(()=>{const rows=document.querySelectorAll(${JSON.stringify(mode(label))});return rows.length===1&&rows[0].getAttribute("aria-pressed")==="true";})()`,
       );
     const both = () =>
       evaluate(
         `(()=>{const c=document.querySelector('[data-flow-current="true"]');return !!c?.querySelector('[data-markdown-comparison]') && c.innerText.includes("Old first paragraph")&&c.innerText.includes("New first paragraph");})()`,
       );
-    const selectMode = async (label, value) => {
-      await evaluate(
-        `document.querySelector(${JSON.stringify(mode(label))}).click()`,
-      );
-      await until(() => pressed(label), "actual selected Markdown " + label);
-      assert.equal(
-        await evaluate(`localStorage.getItem(${JSON.stringify(key)})`),
-        value,
-      );
+    const selectMode = async (label, value, quiet = false) => {
+      const selector = mode(label);
+      const observation = (hold = false) => `(()=> {
+          const current=[...document.querySelectorAll('[data-flow-current="true"]')];
+          const candidates=[...document.querySelectorAll(${JSON.stringify(selector)})];
+          const button=candidates[0], rect=button?.getBoundingClientRect();
+          const point=rect?{x:rect.left+rect.width/2,y:rect.top+rect.height/2}:null;
+          const visible=!!rect&&rect.width>0&&rect.height>0&&getComputedStyle(button).visibility==="visible"&&
+            !button.closest('[hidden],[inert]')&&point.x>=0&&point.y>=0&&point.x<innerWidth&&point.y<innerHeight;
+          const enabled=!!button&&!button.disabled&&button.getAttribute("aria-disabled")!=="true";
+          const hit=visible&&button.contains(document.elementFromPoint(point.x,point.y));
+          const state=window.__geMarkdownModeClick;
+          const flow=${quiet}?button?.closest('[data-mr-review-flow][data-follow-content="true"]'):null;
+          const card=current.length===1?current[0]:null;
+          const box=el=>{const r=el?.getBoundingClientRect();return r?[r.left,r.top,r.width,r.height]:[];};
+          const geometry=flow&&card&&flow.contains(card)&&card.contains(button)?
+            [...box(flow),...box(card),...box(card.querySelector('[data-review-file-header]')),...box(button),flow.scrollTop,flow.scrollHeight,flow.clientHeight]:[];
+          const loading=flow?.querySelectorAll('[data-review-file-loading]').length??-1;
+          const qualifies=current.length===1&&current[0].dataset.reviewFlowPath==="README.md"&&
+            candidates.length===1&&visible&&enabled&&hit&&button.isConnected;
+          if(${quiet}&&state){
+            const candidate=qualifies&&geometry.length===19&&loading===0?button:null;
+            if(state.quietNode!==candidate){state.quietNode=candidate;state.quietGeneration++;}
+          }
+          if(${hold}&&state&&!state.held&&qualifies&&(!${quiet}||state.quietNode===button))state.held=button;
+          const heldMatch=!!state?.held&&state.held===button&&state.held.isConnected;
+          const controls=current.length===1?[...current[0].querySelectorAll('[aria-label="Markdown view"] button')].map(b=>({
+            label:b.getAttribute("aria-label"),pressed:b.getAttribute("aria-pressed"),disabled:b.disabled
+          })).slice(0,8):[];
+          return {current:current.map(c=>c.dataset.reviewFlowPath).slice(0,8),candidateCount:candidates.length,
+            visible,enabled,hit,heldMatch,point,controls,stored:localStorage.getItem(${JSON.stringify(key)}),
+            events:window.__geMarkdownModeClick?.events??[],
+            ...(${quiet}?{geometry,loading,frameTime:performance.now(),quietGeneration:state?.quietGeneration,
+              pointerEvents:state?.pointerEvents??[]}: {})};
+        })()`;
+      const observe = (hold = false, frame = false) =>
+        evaluate(frame ? `new Promise(resolve=>requestAnimationFrame(()=>resolve(${observation(hold)})))` : observation(hold));
+      let armed = false;
+      const quietWindow = quiet ? createMarkdownQuietWindow() : null;
+      try {
+        const ready = (s) =>
+          s.current.length === 1 && s.current[0] === "README.md" &&
+          s.candidateCount === 1 && s.visible && s.enabled && s.hit && s.heldMatch;
+        // Hold the first qualifying actual DOM element in a passive fixture
+        // observer; a same-label remount cannot silently replace it.
+        // No product preference, focus, scroll, or synthetic event mutation.
+        armed = await evaluate(`(()=> {
+          if(window.__geMarkdownModeClick)return false;
+          const s={events:[],held:null,quietNode:null,quietGeneration:0,pointerEvents:[]};s.listener=e=>{
+            if(s.events.length>=8)return;
+            const b=e.target instanceof Element?e.target.closest('button'):null;
+            s.events.push({trusted:e.isTrusted,label:b?.getAttribute("aria-label")??null,
+              path:b?.closest('[data-review-flow-path]')?.dataset.reviewFlowPath??null,
+              sameNode:!!s.held&&b===s.held&&s.held.isConnected});
+          };
+          s.pointer=e=>{
+            if(s.pointerEvents.length>=4)return;
+            const b=e.target instanceof Element?e.target.closest('button'):null,flow=s.held?.closest('[data-mr-review-flow]');
+            const rect=s.held?.getBoundingClientRect();
+            s.pointerEvents.push({type:e.type,trusted:e.isTrusted,label:b?.getAttribute("aria-label")??null,
+              path:b?.closest('[data-review-flow-path]')?.dataset.reviewFlowPath??null,sameNode:!!s.held&&b===s.held&&s.held.isConnected,
+              current:[...document.querySelectorAll('[data-flow-current="true"]')].map(n=>n.dataset.reviewFlowPath).slice(0,8),
+              point:[e.clientX,e.clientY],heldRect:rect?[rect.left,rect.top,rect.width,rect.height]:[],scrollTop:flow?.scrollTop??null,
+              frameTime:performance.now()});
+          };
+          window.__geMarkdownModeClick=s;
+          document.addEventListener("click",s.listener,{capture:true,passive:true});
+          if(${quiet})for(const type of ["pointerdown","pointerup"])document.addEventListener(type,s.pointer,{capture:true,passive:true});
+          return true;
+        })()`);
+        assert.equal(armed, true);
+        let quietProof = null;
+        if (quiet) {
+          // The production tree jump holds its target through late body
+          // measurements until 650ms of stability. Two immediate DOM reads
+          // do not prove that geometry has settled. Observe real animation
+          // frames against one same-node baseline before arming the sole
+          // pointer interaction. No scroll, focus or UI write.
+          quietProof = await until(async () => quietWindow.observe(await observe(false,true)),
+            "measured quiet README Markdown control before any pointer input");
+        }
+        const before = quiet ? await observe(true,true) : await until(async () => {
+          const s = await observe(true);
+          return ready(s) && s;
+        }, "unique visible enabled held README Markdown " + label);
+        const again = await observe(false,quiet);
+        if(quiet){
+          assert.ok(ready(before)&&quietProof&&exactQuietGeometry(quietProof.ground,before)&&exactQuietGeometry(quietProof.ground,again),
+            "exact quiet README target changed after measured stability; no pointer input");
+          assert.equal(again.pointerEvents.length,0,"no pointer before exact quiet proof");
+          assert.equal(again.events.length,0,"no click before exact quiet proof");
+        }
+        assert.ok(ready(again), "README toolbar target changed before pointer press");
+        // Actual fractional layout settling can move a still uniquely hit
+        // toolbar center by less than half a CSS pixel (the latest point is
+        // used). Larger movement, owner/visibility/hit changes fail closed.
+        assert.ok(
+          Math.abs(again.point.x - before.point.x) < 0.5 &&
+          Math.abs(again.point.y - before.point.y) < 0.5,
+          "README toolbar geometry changed before pointer press",
+        );
+        await send("Input.dispatchMouseEvent", {
+          type: "mousePressed", button: "left", clickCount: 1, ...again.point,
+        });
+        await send("Input.dispatchMouseEvent", {
+          type: "mouseReleased", button: "left", clickCount: 1, ...again.point,
+        });
+        await until(() => pressed(label), "actual selected Markdown " + label);
+        const after = await observe();
+        assert.deepEqual(after.current, ["README.md"], "exact selected file after mode change");
+        assert.deepEqual(after.events, [{trusted:true,label,path:"README.md",sameNode:true}],
+          "one trusted click on the exact Markdown control");
+        if(quiet){
+          assert.deepEqual(after.pointerEvents.map(({type,trusted,label,path,sameNode,current})=>({type,trusted,label,path,sameNode,current})),
+            ["pointerdown","pointerup"].map(type=>({type,trusted:true,label,path:"README.md",sameNode:true,current:["README.md"]})),
+            "actual pointer press/release stayed on exact held README control");
+          console.log("Markdown focused quiet receipt",JSON.stringify({layout,label,quietFrames:quietProof.frames,
+            quietMs:again.frameTime-quietProof.ground.frameTime,before:again.geometry,pointerEvents:after.pointerEvents}));
+        }
+        assert.equal(after.stored, value);
+      } catch (error) {
+        const details = await observe();
+        if (output) {
+          const shot = await send("Page.captureScreenshot", { format: "png" });
+          await writeFile(
+            path.join(output, `markdown-mode-${value}-failure-${layout}.png`),
+            Buffer.from(shot.data, "base64"),
+          );
+        }
+        throw new Error(error.message + " " + JSON.stringify({layout,label,details,
+          ...(quietWindow?{quietObservation:quietWindow.summary()}: {})}), {cause:error});
+      } finally {
+        if (armed) await evaluate(`(()=>{const s=window.__geMarkdownModeClick;
+          if(s){document.removeEventListener("click",s.listener,true);for(const type of ["pointerdown","pointerup"])document.removeEventListener(type,s.pointer,true);delete window.__geMarkdownModeClick;}return true;})()`);
+      }
     };
     const correctSide = (side) =>
       evaluate(
@@ -779,7 +915,7 @@ try {
       "remembered Old selection after real reload",
     );
     await until(() => correctSide("Old"), "remembered exact old snapshot");
-    await selectMode("Markdown Diff", "diff");
+    await selectMode("Markdown Diff", "diff", layout === "horizontal");
     await until(both, "restore default comparison");
     evidence(
       "GE-DIF-009",
@@ -808,6 +944,7 @@ try {
     const harness = createHash("sha256");
     for (const name of [
       "test/apple-review-browser/check-preferences.mjs",
+      "test/apple-review-browser/markdown-quiet.mjs",
       "test/apple-review-browser/fixture.html",
       "test/apple-review-browser/fixture.tsx",
       "test/apple-review-browser/conversation-fixture-data.ts",

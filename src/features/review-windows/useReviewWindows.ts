@@ -24,6 +24,10 @@ import {
   useDetachedReviews,
 } from "./bridge";
 
+import {
+  forgetClosedReviewSelection,
+  rememberClosedReviewSelection,
+} from "./closed-selection";
 import type { ReviewDestination } from "./navigation-handoff";
 
 /** Apply a navigation only in the detached editor that still owns this MR.
@@ -80,6 +84,7 @@ export async function receiveReturnedReview({
 }: Returned) {
   if (!dock) {
     hydrateReview(snapshot);
+    rememberClosedReviewSelection(snapshot.document);
     await invoke("review_window_destroy", { label });
     return;
   }
@@ -132,6 +137,7 @@ export async function receiveReturnedReview({
     await invoke("review_window_cancel_dock", { label, message: refusal });
     return;
   }
+  forgetClosedReviewSelection(snapshot.document);
   forgetDetachedWindow(label);
   await invoke("review_window_destroy", { label });
 }

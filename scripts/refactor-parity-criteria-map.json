@@ -1,0 +1,973 @@
+{
+  "schemaVersion": 1,
+  "reference": {
+    "master": "c93e12e7f69605f8c0b6f54a551969469971a1ce",
+    "source": "422313d89d9e6bf0c9464882e0c7846e2bfbb3ca",
+    "tree": "eb666eefccda6119383b02f05f05236fba5480eb",
+    "run": 52533592766,
+    "ledgerSha256": "65e251ffd6b48643ac688fbda8a6e537e5cd56eb0a1dfc97a39698371437b094",
+    "artifacts": {
+      "18149413594": {
+        "role": "current exact Contract",
+        "artifact": 18149413594,
+        "run": 52533592766,
+        "bytes": 275655,
+        "sha256": "64bb2045b5f95bd8398b6b78731f2e67287b5d2f0c3efdeadac9ff685b98b4c8",
+        "crcMembers": 3,
+        "link": "https://github.com/flowforever/GitEverything/actions/runs/52533592766/artifacts/18149413594"
+      },
+      "18149398108": {
+        "role": "current exact Chromium Renderer",
+        "artifact": 18149398108,
+        "run": 52533592766,
+        "bytes": 15447130,
+        "sha256": "4a8520f49c5afed20df1acd2eefb3dc9ab447621a869b54842da57a239a6219a",
+        "crcMembers": 120,
+        "link": "https://github.com/flowforever/GitEverything/actions/runs/52533592766/artifacts/18149398108"
+      }
+    }
+  },
+  "newHistoricalCredit": 0,
+  "rows": [
+    {
+      "key": "GE-APP-008/contract/linux",
+      "criteria": [
+        "platform default/action conflict and remapping",
+        "exact input draft and row focus restoration",
+        "menu precedence, code caret and backwards selection, stale/foreign focus refusal"
+      ],
+      "names": [
+        {
+          "path": "src/test/default-binding.test.ts",
+          "name": "resolveDefaultBinding gives Back and Forward their per-platform chords"
+        },
+        {
+          "path": "src/test/default-binding.test.ts",
+          "name": "resolveDefaultBinding gives every other action the same default on both platforms"
+        },
+        {
+          "path": "src/test/default-binding.test.ts",
+          "name": "resolveDefaultBinding returns the row's own value off macOS and for ids the table lacks"
+        },
+        {
+          "path": "src/test/default-binding.test.ts",
+          "name": "resolveDefaultBinding resolves no two actions to the same default on either platform"
+        },
+        {
+          "path": "src/test/default-binding.test.ts",
+          "name": "resolveDefaultBinding matches what the key-event converter makes of Cmd+[ and Cmd+]"
+        },
+        {
+          "path": "src/test/default-binding.test.ts",
+          "name": "resolveDefaultBinding defaultBindingOf reads this platform's default"
+        },
+        {
+          "path": "src/test/default-binding.test.ts",
+          "name": "effectiveBindings gives every action its default with no overrides"
+        },
+        {
+          "path": "src/test/default-binding.test.ts",
+          "name": "effectiveBindings lets another action's override take the chord; the default yields"
+        },
+        {
+          "path": "src/test/default-binding.test.ts",
+          "name": "effectiveBindings leaves an action Unbound when it is reset while another override holds its default"
+        },
+        {
+          "path": "src/test/default-binding.test.ts",
+          "name": "effectiveBindings returns an action's own override as stored, null included"
+        },
+        {
+          "path": "src/test/default-binding.test.ts",
+          "name": "effectiveBindings lets a null override shadow nothing"
+        },
+        {
+          "path": "src/test/default-binding.test.ts",
+          "name": "effectiveBindings lets an override under an id that is no action shadow nothing"
+        },
+        {
+          "path": "src/test/keyboard-section-nav-defaults.test.tsx",
+          "name": "Settings → Keyboard over an override that takes Go back's default reads Go back as unbound, with nothing to reset"
+        },
+        {
+          "path": "src/test/keyboard-section-nav-defaults.test.tsx",
+          "name": "Settings → Keyboard over an override that takes Go back's default recording Alt+Left on Go back takes it from Show branches"
+        },
+        {
+          "path": "src/test/keyboard-section-nav-defaults.test.tsx",
+          "name": "Settings → Keyboard over an override that takes Go back's default clearing Go back stores an explicit unbound; its reset leaves it yielding"
+        },
+        {
+          "path": "src/test/keyboard-section-nav-defaults.test.tsx",
+          "name": "Settings → Keyboard over an override that takes Go back's default a reset that leaves Go back yielding says which action holds its key"
+        },
+        {
+          "path": "src/test/keyboard-section-nav-defaults.test.tsx",
+          "name": "Settings → Keyboard over an override that takes Go back's default a reset whose default is free posts no note"
+        },
+        {
+          "path": "src/test/keyboard-section-nav-defaults.test.tsx",
+          "name": "Settings → Keyboard over an override that takes Go back's default the reset's note goes away once the draft changes again"
+        },
+        {
+          "path": "src/test/keyboard-section-nav-defaults.test.tsx",
+          "name": "the user guide's Go back token reads as unbound while Go back yields its default to another action"
+        },
+        {
+          "path": "src/test/keyboard-section-nav-defaults.test.tsx",
+          "name": "Settings → Keyboard active tab shortcut shows the platform's close shortcut without sharing it with navigation"
+        },
+        {
+          "path": "src/test/keyboard-section-nav-defaults.test.tsx",
+          "name": "Settings → Keyboard active tab shortcut allows unbinding and restoring Close active tab"
+        },
+        {
+          "path": "src/test/command-palette-focus.test.tsx",
+          "name": "Command palette focus restoration returns to the exact changed-file row in horizontal layout"
+        },
+        {
+          "path": "src/test/command-palette-focus.test.tsx",
+          "name": "Command palette focus restoration returns to the exact changed-file row in vertical layout"
+        },
+        {
+          "path": "src/test/command-palette-focus.test.tsx",
+          "name": "Command palette focus restoration returns to the exact changed-file row in compact layout"
+        },
+        {
+          "path": "src/test/command-palette-focus.test.tsx",
+          "name": "Command palette focus restoration preserves the actual editable field and its draft across repeated opens"
+        },
+        {
+          "path": "src/test/command-palette-focus.test.tsx",
+          "name": "Command palette focus restoration does not let palette closure steal focus from the selected command"
+        },
+        {
+          "path": "src/test/command-palette-focus.test.tsx",
+          "name": "Command palette focus restoration does not restore to another window's formerly focused row"
+        },
+        {
+          "path": "src/test/command-palette-focus.test.tsx",
+          "name": "Command palette focus restoration does not restore into a concealed retained panel"
+        },
+        {
+          "path": "src/test/palette-rendered-selection.test.ts",
+          "name": "Command Palette rendered source selection guard restores the exact collapsed source caret only after original host owns focus"
+        },
+        {
+          "path": "src/test/palette-rendered-selection.test.ts",
+          "name": "Command Palette rendered source selection guard preserves a backwards multi-region selection and direction exactly"
+        },
+        {
+          "path": "src/test/palette-rendered-selection.test.ts",
+          "name": "Command Palette rendered source selection guard does not restore a detached or same-text replacement node"
+        },
+        {
+          "path": "src/test/palette-rendered-selection.test.ts",
+          "name": "Command Palette rendered source selection guard does not restore when an exact text endpoint changed in place"
+        },
+        {
+          "path": "src/test/palette-rendered-selection.test.ts",
+          "name": "Command Palette rendered source selection guard does not restore after caret installation was recreated on a new revision"
+        },
+        {
+          "path": "src/test/palette-rendered-selection.test.ts",
+          "name": "Command Palette rendered source selection guard does not restore into another focused control or inactive native window"
+        },
+        {
+          "path": "src/test/palette-rendered-selection.test.ts",
+          "name": "Command Palette rendered source selection guard does not overwrite a new user source selection or hidden host"
+        },
+        {
+          "path": "src/test/palette-rendered-selection.test.ts",
+          "name": "Command Palette rendered source selection guard never captures arbitrary input, menu or non-source text"
+        },
+        {
+          "path": "src/test/palette-rendered-selection.test.ts",
+          "name": "Command Palette rendered source selection guard refuses nested Markdown buttons, links and widgets even under an outer text region"
+        },
+        {
+          "path": "src/test/palette-rendered-selection.test.ts",
+          "name": "Command Palette rendered source selection guard never overwrites an existing noncollapsed selection outside the source"
+        },
+        {
+          "path": "src/test/palette-rendered-selection.test.ts",
+          "name": "Command Palette rendered source selection guard does not capture a cross-side range outside the existing readonly caret contract"
+        },
+        {
+          "path": "src/test/go-back-forward.test.tsx",
+          "name": "Go back / Go forward keys an open App dialog consumes the chord without stepping"
+        },
+        {
+          "path": "src/test/go-back-forward.test.tsx",
+          "name": "Go back / Go forward keys focus inside an open modal stands both directions down"
+        },
+        {
+          "path": "src/test/go-back-forward.test.tsx",
+          "name": "text fields and repeats a held key steps once: repeats are neither dispatched nor consumed"
+        },
+        {
+          "path": "src/test/go-back-forward.test.tsx",
+          "name": "another action's override on the chord, at the listener Alt+Left runs the override's action and never Go back"
+        },
+        {
+          "path": "src/test/go-back-forward.test.tsx",
+          "name": "the help guide's shortcut tokens names a current action in every kbd token"
+        },
+        {
+          "path": "src/test/chorded-arrows.test.tsx",
+          "name": "PunchCard passes a chorded horizontal arrow through"
+        },
+        {
+          "path": "src/test/chorded-arrows.test.tsx",
+          "name": "PunchCard still steps on a bare arrow"
+        },
+        {
+          "path": "src/test/chorded-arrows.test.tsx",
+          "name": "the composer's segmented control passes a chorded horizontal arrow through"
+        },
+        {
+          "path": "src/test/chorded-arrows.test.tsx",
+          "name": "the composer's segmented control still moves the selection on a bare arrow"
+        }
+      ],
+      "markers": [],
+      "sourceReviewRequiredOnChangedTests": true,
+      "testSources": [
+        {
+          "path": "src/test/default-binding.test.ts",
+          "referenceBlob": "f35e923a2de5673fd1524e7d7160331c1eed1c24",
+          "refactorCandidateBlob": "f35e923a2de5673fd1524e7d7160331c1eed1c24",
+          "priorReviewedBlob": "f35e923a2de5673fd1524e7d7160331c1eed1c24",
+          "originalReferenceBlob": "f35e923a2de5673fd1524e7d7160331c1eed1c24"
+        },
+        {
+          "path": "src/test/keyboard-section-nav-defaults.test.tsx",
+          "referenceBlob": "ace447ad561a8de430b31a7707ccc887a5f3d046",
+          "refactorCandidateBlob": "ace447ad561a8de430b31a7707ccc887a5f3d046",
+          "priorReviewedBlob": "ace447ad561a8de430b31a7707ccc887a5f3d046",
+          "originalReferenceBlob": "ace447ad561a8de430b31a7707ccc887a5f3d046"
+        },
+        {
+          "path": "src/test/command-palette-focus.test.tsx",
+          "referenceBlob": "05f439b174e551562864604649ed277803a87a00",
+          "refactorCandidateBlob": "05f439b174e551562864604649ed277803a87a00",
+          "priorReviewedBlob": "05f439b174e551562864604649ed277803a87a00",
+          "originalReferenceBlob": "05f439b174e551562864604649ed277803a87a00"
+        },
+        {
+          "path": "src/test/palette-rendered-selection.test.ts",
+          "referenceBlob": "d6ed621889ac8dddbd4decda1e7e9ac40b895b0a",
+          "refactorCandidateBlob": "d6ed621889ac8dddbd4decda1e7e9ac40b895b0a",
+          "priorReviewedBlob": "d6ed621889ac8dddbd4decda1e7e9ac40b895b0a",
+          "originalReferenceBlob": "d6ed621889ac8dddbd4decda1e7e9ac40b895b0a"
+        },
+        {
+          "path": "src/test/go-back-forward.test.tsx",
+          "referenceBlob": "a876f697d64d85705ca365056dfdafe3cb6ab462",
+          "refactorCandidateBlob": "a876f697d64d85705ca365056dfdafe3cb6ab462",
+          "priorReviewedBlob": "a876f697d64d85705ca365056dfdafe3cb6ab462",
+          "originalReferenceBlob": "a876f697d64d85705ca365056dfdafe3cb6ab462"
+        },
+        {
+          "path": "src/test/chorded-arrows.test.tsx",
+          "referenceBlob": "181942a836730fb2f98ac7cefe1c9822818355b2",
+          "refactorCandidateBlob": "181942a836730fb2f98ac7cefe1c9822818355b2",
+          "priorReviewedBlob": "181942a836730fb2f98ac7cefe1c9822818355b2",
+          "originalReferenceBlob": "181942a836730fb2f98ac7cefe1c9822818355b2"
+        }
+      ]
+    },
+    {
+      "key": "GE-APP-008/renderer-e2e/linux",
+      "criteria": [
+        "platform default/action conflict and remapping",
+        "exact input draft and row focus restoration",
+        "menu precedence, code caret and backwards selection, stale/foreign focus refusal"
+      ],
+      "names": [],
+      "markers": [
+        {
+          "suite": "palette-focus",
+          "id": "GE-APP-008",
+          "check": "actual-settings-remap-conflict-palette-draft-and-row-focus",
+          "variant": "light",
+          "result": "passed"
+        },
+        {
+          "suite": "palette-focus",
+          "id": "GE-APP-008",
+          "check": "actual-settings-remap-conflict-palette-draft-and-row-focus",
+          "variant": "dark",
+          "result": "passed"
+        },
+        {
+          "suite": "palette-focus",
+          "id": "GE-APP-008",
+          "check": "actual-file-context-menu-key-precedence",
+          "variant": "light",
+          "result": "passed"
+        },
+        {
+          "suite": "palette-focus",
+          "id": "GE-APP-008",
+          "check": "actual-file-context-menu-key-precedence",
+          "variant": "dark",
+          "result": "passed"
+        },
+        {
+          "suite": "palette-focus",
+          "id": "GE-APP-008",
+          "check": "actual-code-backwards-selection-preserved",
+          "variant": "light",
+          "result": "passed"
+        },
+        {
+          "suite": "palette-focus",
+          "id": "GE-APP-008",
+          "check": "actual-code-backwards-selection-preserved",
+          "variant": "dark",
+          "result": "passed"
+        },
+        {
+          "suite": "palette-focus",
+          "id": "GE-APP-008",
+          "check": "actual-code-caret-preserved-by-remapped-palette",
+          "variant": "light",
+          "result": "passed"
+        },
+        {
+          "suite": "palette-focus",
+          "id": "GE-APP-008",
+          "check": "actual-code-caret-preserved-by-remapped-palette",
+          "variant": "dark",
+          "result": "passed"
+        }
+      ],
+      "sourceReviewRequiredOnChangedTests": true,
+      "testSources": [
+        {
+          "path": "test/apple-repo-browser/palette-focus-journey.mjs",
+          "referenceBlob": "5cfb499a363b071e63c93985955352fe76c0b621",
+          "refactorCandidateBlob": null,
+          "priorReviewedBlob": "5cfb499a363b071e63c93985955352fe76c0b621",
+          "originalReferenceBlob": "5cfb499a363b071e63c93985955352fe76c0b621"
+        },
+        {
+          "path": "test/apple-repo-browser/palette-focus-regression.mjs",
+          "referenceBlob": "0c727cef2ddc3ea0854226a3308af5cc2ba9d035",
+          "refactorCandidateBlob": null,
+          "priorReviewedBlob": "0c727cef2ddc3ea0854226a3308af5cc2ba9d035",
+          "originalReferenceBlob": "0c727cef2ddc3ea0854226a3308af5cc2ba9d035"
+        }
+      ]
+    },
+    {
+      "key": "GE-WT-004/contract/linux",
+      "criteria": [
+        "start/end editing pulse without fabricated changes",
+        "Follow pause not tracking scope withdrawal; exact stop/resume and late-event suppression",
+        "disconnect/reconnect, verified generation, time filter, refresh and exact original routing"
+      ],
+      "names": [
+        {
+          "path": "src/test/repository-activity.test.ts",
+          "name": "repository activity sections keeps a four-hour window and never substitutes a same-name checkout"
+        },
+        {
+          "path": "src/test/repository-activity.test.ts",
+          "name": "repository activity sections returns an expired pinned checkout without duplicating a row"
+        },
+        {
+          "path": "src/test/agent-file-progress.test.tsx",
+          "name": "distinguishes an edit in progress, Git evidence, and overlapping sessions"
+        },
+        {
+          "path": "src/test/agent-file-progress.test.tsx",
+          "name": "shows a shell-observed Git change without claiming confirmed authorship"
+        },
+        {
+          "path": "src/test/agent-file-progress.test.tsx",
+          "name": "shows the edit pulse only until the tool is no longer editing"
+        },
+        {
+          "path": "src/test/agent-file-progress.test.tsx",
+          "name": "can pause Follow latest and opens only diff-confirmed history rows"
+        },
+        {
+          "path": "src/test/agent-file-progress.test.tsx",
+          "name": "GE-AG-002 keeps late checkout reads isolated and resynchronizes the exact visible checkout after disconnect"
+        },
+        {
+          "path": "src/test/agent-file-progress.test.tsx",
+          "name": "GE-AG-002 deduplicates repeated file events inside one exact checkout and never turns multi-actor claims into Follow Latest"
+        },
+        {
+          "path": "src/test/tray-worktree-navigation.test.tsx",
+          "name": "tray worktree navigation opens the exact checkout in Changes and ignores stale or invalid events"
+        },
+        {
+          "path": "src/test/tray-worktree-navigation.test.tsx",
+          "name": "tray worktree navigation sends edit-wave notification through the existing settings-aware producer"
+        },
+        {
+          "path": "src/test/tray-activity-generation-lifecycle.test.tsx",
+          "name": "actual tray window's activity generation keeps the exact new generation, ends an edit, remembers the range, and routes the original index"
+        },
+        {
+          "path": "src/test/tray-activity-generation-lifecycle.test.tsx",
+          "name": "actual tray window's activity generation does not invent an active edit when the first refresh fails, then reconnects to an ended snapshot"
+        },
+        {
+          "path": "src/test/tray-activity-generation-lifecycle.test.tsx",
+          "name": "actual tray window's activity generation clears an unverified editing pulse during disconnection, not merely after a later snapshot"
+        },
+        {
+          "path": "src/test/tray-activity-generation-lifecycle.test.tsx",
+          "name": "actual tray window's activity generation hides uncertain active rows without renumbering last-known destinations, and recovers only a newer verified snapshot"
+        },
+        {
+          "path": "src/test/agent-observation-scope.test.tsx",
+          "name": "keeps Follow pause distinct from exact observation scope withdrawal, rejects late pending read and resumes with only fresh linked-checkout activity"
+        }
+      ],
+      "markers": [],
+      "sourceReviewRequiredOnChangedTests": true,
+      "testSources": [
+        {
+          "path": "src/test/repository-activity.test.ts",
+          "referenceBlob": "3a3b67e01aef1e22d55fb3b6786eaa801e5a8500",
+          "refactorCandidateBlob": "3a3b67e01aef1e22d55fb3b6786eaa801e5a8500",
+          "priorReviewedBlob": "3a3b67e01aef1e22d55fb3b6786eaa801e5a8500",
+          "originalReferenceBlob": "3a3b67e01aef1e22d55fb3b6786eaa801e5a8500"
+        },
+        {
+          "path": "src/test/agent-file-progress.test.tsx",
+          "referenceBlob": "ac639022d850c00032321ed977cfd3e1f3e9bc25",
+          "refactorCandidateBlob": "ac639022d850c00032321ed977cfd3e1f3e9bc25",
+          "priorReviewedBlob": "ac639022d850c00032321ed977cfd3e1f3e9bc25",
+          "originalReferenceBlob": "ac639022d850c00032321ed977cfd3e1f3e9bc25"
+        },
+        {
+          "path": "src/test/tray-worktree-navigation.test.tsx",
+          "referenceBlob": "abacf1339cbd9210f06b07e796683b01d1de9ec4",
+          "refactorCandidateBlob": "abacf1339cbd9210f06b07e796683b01d1de9ec4",
+          "priorReviewedBlob": "abacf1339cbd9210f06b07e796683b01d1de9ec4",
+          "originalReferenceBlob": "abacf1339cbd9210f06b07e796683b01d1de9ec4"
+        },
+        {
+          "path": "src/test/tray-activity-generation-lifecycle.test.tsx",
+          "referenceBlob": "e51b22be4ab51f36a920eb5f1f8502786e9bfb1b",
+          "refactorCandidateBlob": "e51b22be4ab51f36a920eb5f1f8502786e9bfb1b",
+          "priorReviewedBlob": "e51b22be4ab51f36a920eb5f1f8502786e9bfb1b",
+          "originalReferenceBlob": "e51b22be4ab51f36a920eb5f1f8502786e9bfb1b"
+        },
+        {
+          "path": "src/test/agent-observation-scope.test.tsx",
+          "referenceBlob": "f6ad05c39f059d09cd760fa2a15f56b0d6caa680",
+          "refactorCandidateBlob": "f6ad05c39f059d09cd760fa2a15f56b0d6caa680",
+          "priorReviewedBlob": "f6ad05c39f059d09cd760fa2a15f56b0d6caa680",
+          "originalReferenceBlob": "f6ad05c39f059d09cd760fa2a15f56b0d6caa680"
+        }
+      ]
+    },
+    {
+      "key": "GE-WT-004/renderer-e2e/linux",
+      "criteria": [
+        "start/end editing pulse without fabricated changes",
+        "Follow pause not tracking scope withdrawal; exact stop/resume and late-event suppression",
+        "disconnect/reconnect, verified generation, time filter, refresh and exact original routing"
+      ],
+      "names": [],
+      "markers": [
+        {
+          "suite": "tray-activity-semantic",
+          "id": "GE-WT-004",
+          "check": "actual-tray-disconnect-no-false-edit-recover-time-filter-exact-route",
+          "variant": "synthetic-IPC-real-Chromium",
+          "result": "passed"
+        },
+        {
+          "suite": "tray-activity-semantic",
+          "id": "GE-WT-004",
+          "check": "actual-observation-scope-stop-resume-distinct-from-follow-switch",
+          "variant": "synthetic-IPC-real-Chromium",
+          "result": "passed"
+        }
+      ],
+      "sourceReviewRequiredOnChangedTests": true,
+      "testSources": [
+        {
+          "path": "test/apple-repo-browser/tray-activity-semantic-check.mjs",
+          "referenceBlob": "ed717d63a5b51f7b788830c0f95311821754d93b",
+          "refactorCandidateBlob": null,
+          "priorReviewedBlob": "ed717d63a5b51f7b788830c0f95311821754d93b",
+          "originalReferenceBlob": "ed717d63a5b51f7b788830c0f95311821754d93b"
+        },
+        {
+          "path": "test/apple-repo-browser/agent-observation-scope-journey.mjs",
+          "referenceBlob": "93af64a5fa2867013dc0bd18f36449a6569e65db",
+          "refactorCandidateBlob": null,
+          "priorReviewedBlob": "93af64a5fa2867013dc0bd18f36449a6569e65db",
+          "originalReferenceBlob": "93af64a5fa2867013dc0bd18f36449a6569e65db"
+        }
+      ]
+    },
+    {
+      "key": "GE-MR-005/contract/linux",
+      "criteria": [
+        "silent head comparison refresh/reconnect",
+        "old selected file/viewport and line draft held with write gating until explicit adoption",
+        "new comparison clears old anchor, preserves unsent conversation, no incorrect line rebind"
+      ],
+      "names": [
+        {
+          "path": "src/test/watch-pr-heads.test.tsx",
+          "name": "useWatchPrHeads never reads an inherited member as the tip of a head named like an Object.prototype key"
+        },
+        {
+          "path": "src/test/watch-pr-heads.test.tsx",
+          "name": "useWatchPrHeads pins, with no fix to revert: a tips read that rejects after a success fires nothing more"
+        },
+        {
+          "path": "src/test/watch-pr-heads.test.tsx",
+          "name": "useWatchPrHeads a first tips read that rejects fires nothing and reads once per poll"
+        },
+        {
+          "path": "src/test/attachment-pr-view.test.tsx",
+          "name": "keeps the Review tab and draft through new source head (Fit file height: false)"
+        },
+        {
+          "path": "src/test/attachment-pr-view.test.tsx",
+          "name": "keeps the Review tab and draft through new source head (Fit file height: true)"
+        },
+        {
+          "path": "src/test/attachment-pr-view.test.tsx",
+          "name": "keeps the Review tab and draft through same-head retarget (Fit file height: false)"
+        },
+        {
+          "path": "src/test/attachment-pr-view.test.tsx",
+          "name": "keeps the Review tab and draft through same-head retarget (Fit file height: true)"
+        },
+        {
+          "path": "src/test/attachment-pr-view.test.tsx",
+          "name": "keeps the Review tab and draft through same-head updated base (Fit file height: false)"
+        },
+        {
+          "path": "src/test/attachment-pr-view.test.tsx",
+          "name": "keeps the Review tab and draft through same-head updated base (Fit file height: true)"
+        },
+        {
+          "path": "src/test/diff-prebuilt-rows.test.tsx",
+          "name": "RenderedDiff prebuilt rows keeps the multi-select table mounted but removes every add-widget affordance during a held comparison"
+        },
+        {
+          "path": "src/test/pr-continuous-widget.test.tsx",
+          "name": "gives a simultaneously mounted second file its own patch and old-side composer"
+        },
+        {
+          "path": "src/test/mr-refresh-retained-comparison.test.tsx",
+          "name": "keeps the exact old selected file and unsent line draft read-only until explicit adoption of the next comparison, then never rebinds old text to the shifted line"
+        },
+        {
+          "path": "src/test/pr-file-history.test.tsx",
+          "name": "MR visited-file history resets history when request identity changes: {\"repo\":\"/other\"}"
+        },
+        {
+          "path": "src/test/pr-file-history.test.tsx",
+          "name": "MR visited-file history resets history when request identity changes: {\"lens\":\"upstream\"}"
+        },
+        {
+          "path": "src/test/pr-file-history.test.tsx",
+          "name": "MR visited-file history resets history when request identity changes: {\"number\":8}"
+        },
+        {
+          "path": "src/test/pr-file-history.test.tsx",
+          "name": "MR visited-file history resets history when request identity changes: {\"head\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}"
+        }
+      ],
+      "markers": [],
+      "sourceReviewRequiredOnChangedTests": true,
+      "testSources": [
+        {
+          "path": "src/test/watch-pr-heads.test.tsx",
+          "referenceBlob": "667f2b9111ba57fbd800665da5d33300d35cbbee",
+          "refactorCandidateBlob": "667f2b9111ba57fbd800665da5d33300d35cbbee",
+          "priorReviewedBlob": "667f2b9111ba57fbd800665da5d33300d35cbbee",
+          "originalReferenceBlob": "667f2b9111ba57fbd800665da5d33300d35cbbee"
+        },
+        {
+          "path": "src/test/attachment-pr-view.test.tsx",
+          "referenceBlob": "f9679347b352491ead1da4646ddd9e98e985b15c",
+          "refactorCandidateBlob": "f9679347b352491ead1da4646ddd9e98e985b15c",
+          "priorReviewedBlob": "f9679347b352491ead1da4646ddd9e98e985b15c",
+          "originalReferenceBlob": "f9679347b352491ead1da4646ddd9e98e985b15c"
+        },
+        {
+          "path": "src/test/diff-prebuilt-rows.test.tsx",
+          "referenceBlob": "4aaf8d02d4d0be824862fd6ed2be2d71a5e68cb7",
+          "refactorCandidateBlob": "4aaf8d02d4d0be824862fd6ed2be2d71a5e68cb7",
+          "priorReviewedBlob": "4aaf8d02d4d0be824862fd6ed2be2d71a5e68cb7",
+          "originalReferenceBlob": "4aaf8d02d4d0be824862fd6ed2be2d71a5e68cb7"
+        },
+        {
+          "path": "src/test/pr-continuous-widget.test.tsx",
+          "referenceBlob": "2cf64aa1b8ada96a461708221e99e9e2557e9ad4",
+          "refactorCandidateBlob": "2cf64aa1b8ada96a461708221e99e9e2557e9ad4",
+          "priorReviewedBlob": "2cf64aa1b8ada96a461708221e99e9e2557e9ad4",
+          "originalReferenceBlob": "2cf64aa1b8ada96a461708221e99e9e2557e9ad4"
+        },
+        {
+          "path": "src/test/mr-refresh-retained-comparison.test.tsx",
+          "referenceBlob": "6a489082750c215de128b1c779c40ab41415832f",
+          "refactorCandidateBlob": "1e5c992796cc1362bf7b9fa6c3dcbaa2c3654c6c",
+          "priorReviewedBlob": "3c137aaa04acaedbd6ff651bafd03e7e56b6814c",
+          "originalReferenceBlob": "04447667561b11c024934cd63b8edaf89b058e10"
+        },
+        {
+          "path": "src/test/pr-file-history.test.tsx",
+          "referenceBlob": "bc37b44752c9b99df37488890ef337ec6e5ddb6f",
+          "refactorCandidateBlob": "bc37b44752c9b99df37488890ef337ec6e5ddb6f",
+          "priorReviewedBlob": "bc37b44752c9b99df37488890ef337ec6e5ddb6f",
+          "originalReferenceBlob": "bc37b44752c9b99df37488890ef337ec6e5ddb6f"
+        }
+      ]
+    },
+    {
+      "key": "GE-MR-005/renderer-e2e/linux",
+      "criteria": [
+        "silent head comparison refresh/reconnect",
+        "old selected file/viewport and line draft held with write gating until explicit adoption",
+        "new comparison clears old anchor, preserves unsent conversation, no incorrect line rebind"
+      ],
+      "names": [],
+      "markers": [
+        {
+          "suite": "mr-refresh",
+          "id": "GE-MR-005",
+          "check": "incoming-head-held-diff-and-scoped-old-draft-write-gated-until-explicit-load",
+          "variant": "split/light",
+          "result": "passed"
+        },
+        {
+          "suite": "mr-refresh",
+          "id": "GE-MR-005",
+          "check": "actual-browser-reconnect-auto-refresh-held-comparison-and-private-draft-without-manual-reload",
+          "variant": "split/light",
+          "result": "passed"
+        },
+        {
+          "suite": "mr-refresh",
+          "id": "GE-MR-005",
+          "check": "actual-reconnect-retains-nonzero-visible-line-anchor-and-selected-file-with-readonly-old-composer",
+          "variant": "split/light",
+          "result": "passed"
+        },
+        {
+          "suite": "mr-refresh",
+          "id": "GE-MR-005",
+          "check": "explicit-new-comparison-clears-old-line-anchor-preserves-unsent-conversation",
+          "variant": "split/light",
+          "result": "passed"
+        }
+      ],
+      "sourceReviewRequiredOnChangedTests": true,
+      "testSources": [
+        {
+          "path": "test/apple-review-browser/mr-refresh/check.mjs",
+          "referenceBlob": "00e268853b92c219fbddf5e523d1f9a07c277a11",
+          "refactorCandidateBlob": null,
+          "priorReviewedBlob": "7fd885b5806d7db91dba65b70db76e04e9fc2ae9",
+          "originalReferenceBlob": "7fd885b5806d7db91dba65b70db76e04e9fc2ae9"
+        }
+      ]
+    },
+    {
+      "key": "GE-DIF-007/contract/linux",
+      "criteria": [
+        "code Space/Shift+Space both Fit modes and boundary no file paging",
+        "changed-file up/down and left/right history, exact unchanged source and scope restoration",
+        "Markdown forward/reverse and editable/button/menu/caret/tree/IME/chord precedence"
+      ],
+      "names": [
+        {
+          "path": "src/test/pr-change-keyboard-navigation.test.tsx",
+          "name": "navigates changes without paging at either boundary (fit: false)"
+        },
+        {
+          "path": "src/test/pr-change-keyboard-navigation.test.tsx",
+          "name": "navigates changes without paging at either boundary (fit: true)"
+        },
+        {
+          "path": "src/test/pr-change-keyboard-navigation.test.tsx",
+          "name": "leaves interactive controls, IME and other hotkeys alone"
+        },
+        {
+          "path": "src/test/diff-row-focus.test.tsx",
+          "name": "shared diff row focus opens at the first change without moving and keeps a unified multi-row stripe on its own run"
+        },
+        {
+          "path": "src/test/diff-row-focus.test.tsx",
+          "name": "shared diff row focus marks only one split side, and clicking the paired old code moves focus without extending a range"
+        },
+        {
+          "path": "src/test/diff-row-focus.test.tsx",
+          "name": "shared diff row focus starts Space navigation after the already focused first change, and the arrow returns to it"
+        },
+        {
+          "path": "src/test/markdown-change-nav.test.tsx",
+          "name": "navigates actual rendered Markdown diff regions and stops at boundary"
+        },
+        {
+          "path": "src/test/pr-file-history.test.tsx",
+          "name": "MR visited-file history walks A → B → C backward and forward without adding history entries"
+        },
+        {
+          "path": "src/test/pr-file-history.test.tsx",
+          "name": "MR visited-file history drops the forward branch after a new file and coalesces repeated picks"
+        },
+        {
+          "path": "src/test/pr-file-history.test.tsx",
+          "name": "MR visited-file history uses only the focused file navigation group for unmodified arrows and retains history boundaries"
+        },
+        {
+          "path": "src/test/pr-file-history.test.tsx",
+          "name": "MR visited-file history navigates changed neighbors from an unchanged All Files source and restores exact source and scope with arrows"
+        },
+        {
+          "path": "src/test/pr-file-history.test.tsx",
+          "name": "MR visited-file history keeps editable inputs and tree keyboard handling independent of the navigation toolbar"
+        },
+        {
+          "path": "src/test/pr-file-history.test.tsx",
+          "name": "MR visited-file history checks a newly opened comment editor before consuming history"
+        },
+        {
+          "path": "src/test/chorded-arrows.test.tsx",
+          "name": "PunchCard passes a chorded horizontal arrow through"
+        },
+        {
+          "path": "src/test/chorded-arrows.test.tsx",
+          "name": "PunchCard still steps on a bare arrow"
+        },
+        {
+          "path": "src/test/chorded-arrows.test.tsx",
+          "name": "the composer's segmented control passes a chorded horizontal arrow through"
+        },
+        {
+          "path": "src/test/chorded-arrows.test.tsx",
+          "name": "the composer's segmented control still moves the selection on a bare arrow"
+        }
+      ],
+      "markers": [],
+      "sourceReviewRequiredOnChangedTests": true,
+      "testSources": [
+        {
+          "path": "src/test/pr-change-keyboard-navigation.test.tsx",
+          "referenceBlob": "3f7f10b420f1a1272d50d6bb3df4ad49b0d1fc20",
+          "refactorCandidateBlob": "3f7f10b420f1a1272d50d6bb3df4ad49b0d1fc20",
+          "priorReviewedBlob": "3f7f10b420f1a1272d50d6bb3df4ad49b0d1fc20",
+          "originalReferenceBlob": "3f7f10b420f1a1272d50d6bb3df4ad49b0d1fc20"
+        },
+        {
+          "path": "src/test/diff-row-focus.test.tsx",
+          "referenceBlob": "2c46bb6a8fbb7044d7a06f3ab396156e35de2ee8",
+          "refactorCandidateBlob": "2c46bb6a8fbb7044d7a06f3ab396156e35de2ee8",
+          "priorReviewedBlob": "2c46bb6a8fbb7044d7a06f3ab396156e35de2ee8",
+          "originalReferenceBlob": "2c46bb6a8fbb7044d7a06f3ab396156e35de2ee8"
+        },
+        {
+          "path": "src/test/markdown-change-nav.test.tsx",
+          "referenceBlob": "e6245149325794ed8c5cf4fe935e34ab10f1ab4e",
+          "refactorCandidateBlob": "e6245149325794ed8c5cf4fe935e34ab10f1ab4e",
+          "priorReviewedBlob": "e6245149325794ed8c5cf4fe935e34ab10f1ab4e",
+          "originalReferenceBlob": "e6245149325794ed8c5cf4fe935e34ab10f1ab4e"
+        },
+        {
+          "path": "src/test/pr-file-history.test.tsx",
+          "referenceBlob": "bc37b44752c9b99df37488890ef337ec6e5ddb6f",
+          "refactorCandidateBlob": "bc37b44752c9b99df37488890ef337ec6e5ddb6f",
+          "priorReviewedBlob": "bc37b44752c9b99df37488890ef337ec6e5ddb6f",
+          "originalReferenceBlob": "bc37b44752c9b99df37488890ef337ec6e5ddb6f"
+        },
+        {
+          "path": "src/test/chorded-arrows.test.tsx",
+          "referenceBlob": "181942a836730fb2f98ac7cefe1c9822818355b2",
+          "refactorCandidateBlob": "181942a836730fb2f98ac7cefe1c9822818355b2",
+          "priorReviewedBlob": "181942a836730fb2f98ac7cefe1c9822818355b2",
+          "originalReferenceBlob": "181942a836730fb2f98ac7cefe1c9822818355b2"
+        }
+      ]
+    },
+    {
+      "key": "GE-DIF-007/renderer-e2e/linux",
+      "criteria": [
+        "code Space/Shift+Space both Fit modes and boundary no file paging",
+        "changed-file up/down and left/right history, exact unchanged source and scope restoration",
+        "Markdown forward/reverse and editable/button/menu/caret/tree/IME/chord precedence"
+      ],
+      "names": [],
+      "markers": [
+        {
+          "suite": "preferences",
+          "id": "GE-DIF-007",
+          "check": "rendered-markdown-space-next-change",
+          "variant": "vertical/light",
+          "result": "passed"
+        },
+        {
+          "suite": "preferences",
+          "id": "GE-DIF-007",
+          "check": "rendered-markdown-space-next-change",
+          "variant": "compact/dark",
+          "result": "passed"
+        },
+        {
+          "suite": "preferences",
+          "id": "GE-DIF-007",
+          "check": "rendered-markdown-space-next-change",
+          "variant": "horizontal/light",
+          "result": "passed"
+        },
+        {
+          "suite": "review",
+          "id": "GE-DIF-007",
+          "check": "actual-code-space-hunk-boundary-no-file-page",
+          "variant": "vertical/light",
+          "result": "passed"
+        },
+        {
+          "suite": "review",
+          "id": "GE-DIF-007",
+          "check": "actual-code-space-hunk-boundary-no-file-page",
+          "variant": "compact/dark",
+          "result": "passed"
+        },
+        {
+          "suite": "review",
+          "id": "GE-DIF-007",
+          "check": "actual-code-space-hunk-boundary-no-file-page",
+          "variant": "horizontal/light",
+          "result": "passed"
+        },
+        {
+          "suite": "review",
+          "id": "GE-DIF-007",
+          "check": "focused-file-navigation-arrows-tree-filter-caret-precedence",
+          "variant": "vertical/light/1440",
+          "result": "passed"
+        },
+        {
+          "suite": "review",
+          "id": "GE-DIF-007",
+          "check": "focused-file-navigation-arrows-tree-filter-caret-precedence",
+          "variant": "compact/dark/1440",
+          "result": "passed"
+        },
+        {
+          "suite": "review",
+          "id": "GE-DIF-007",
+          "check": "focused-file-navigation-arrows-tree-filter-caret-precedence",
+          "variant": "horizontal/light/1440",
+          "result": "passed"
+        },
+        {
+          "suite": "review",
+          "id": "GE-DIF-007",
+          "check": "focused-file-navigation-arrows-tree-filter-caret-precedence",
+          "variant": "compact/dark/1024",
+          "result": "passed"
+        },
+        {
+          "suite": "review",
+          "id": "GE-DIF-007",
+          "check": "all-files-arrow-skips-unchanged-and-history-restores-source",
+          "variant": "vertical/light",
+          "result": "passed"
+        },
+        {
+          "suite": "review",
+          "id": "GE-DIF-007",
+          "check": "actual-markdown-both-side-bare-caret-and-space-reverse",
+          "variant": "vertical/light",
+          "result": "passed"
+        },
+        {
+          "suite": "two-code-hunks",
+          "id": "GE-DIF-007",
+          "check": "actual-code-two-distinct-hunks-space-shift-space",
+          "variant": "vertical/light",
+          "result": "passed"
+        },
+        {
+          "suite": "two-code-hunks",
+          "id": "GE-DIF-007",
+          "check": "actual-code-two-distinct-hunks-space-shift-space",
+          "variant": "compact/dark",
+          "result": "passed"
+        }
+      ],
+      "sourceReviewRequiredOnChangedTests": true,
+      "testSources": [
+        {
+          "path": "test/apple-review-browser/check-preferences.mjs",
+          "referenceBlob": "4d717a546adf32953b4491a831e28280bf8f22c2",
+          "refactorCandidateBlob": "96a1c02f71374a9cfbf672a5472d890ed6cdafe8",
+          "priorReviewedBlob": "96a1c02f71374a9cfbf672a5472d890ed6cdafe8",
+          "originalReferenceBlob": "7ae7794bdc3701d274e54a8c0d6ebbf0a49ba51b"
+        },
+        {
+          "path": "test/apple-review-browser/check.mjs",
+          "referenceBlob": "4976e7e0d73f2175c27f78f3664bc127e8ad31df",
+          "refactorCandidateBlob": "c6f23ce7661d2e87496db4cc37474dcc11be6b35",
+          "priorReviewedBlob": "4976e7e0d73f2175c27f78f3664bc127e8ad31df",
+          "originalReferenceBlob": "4976e7e0d73f2175c27f78f3664bc127e8ad31df"
+        },
+        {
+          "path": "test/apple-review-browser/file-navigation-keys.mjs",
+          "referenceBlob": "fa7ab0e1aa606f6ac8619f9f5198a461785f8d41",
+          "refactorCandidateBlob": null,
+          "priorReviewedBlob": "fa7ab0e1aa606f6ac8619f9f5198a461785f8d41",
+          "originalReferenceBlob": "fa7ab0e1aa606f6ac8619f9f5198a461785f8d41"
+        },
+        {
+          "path": "test/apple-review-browser/two-code-hunks-check.mjs",
+          "referenceBlob": "431645ac8f9b728f3d41557d88db7ff910b691c5",
+          "refactorCandidateBlob": null,
+          "priorReviewedBlob": "431645ac8f9b728f3d41557d88db7ff910b691c5",
+          "originalReferenceBlob": "431645ac8f9b728f3d41557d88db7ff910b691c5"
+        },
+        {
+          "path": "test/apple-review-browser/two-code-hunks-journey.mjs",
+          "referenceBlob": "ffcd72e903331610477817ff57f5d86aa081e3a8",
+          "refactorCandidateBlob": null,
+          "priorReviewedBlob": "ffcd72e903331610477817ff57f5d86aa081e3a8",
+          "originalReferenceBlob": "ffcd72e903331610477817ff57f5d86aa081e3a8"
+        }
+      ]
+    }
+  ],
+  "localRefactorComparison": {
+    "source": "c99c7f8bcb8002ef62d4c8816f2380712258690d",
+    "tree": "4fdf56299d61ac514b4f90454ff5aea75f5a3a73",
+    "scope": "local immutable source tree only; not current deployed V5, not successful fresh CI receipt",
+    "contractSources": {
+      "unchanged": 21,
+      "changed": 1
+    },
+    "rendererSources": {
+      "unchanged": 0,
+      "changed": 2,
+      "missingExactPath": 8
+    }
+  },
+  "target380": {
+    "status": "await actual terminal successful exact source run + raw C/R provenance; no fixture source reviewed or whole cell admitted for #380 yet"
+  },
+  "candidateSource": {
+    "base": "d57a7285f1432c3021add6d38d1de92c1d357bcf",
+    "baseTree": "5be89c5001ead7853ea4ac9c580827f866ba1259",
+    "contentOnlyTree": "0e60f26ab4d9dc84bb4bb5b10d89108b05828504",
+    "finalTreeExternal": true,
+    "status": "Exact private candidate fixture source pins only; actual source-only C/R proof not executed and no historical/release/native credit."
+  }
+}

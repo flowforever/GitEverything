@@ -19,6 +19,14 @@ on:
         required: true
         default: daily
         options: [daily, weekly, refactor-baseline]
+      expected_source:
+        description: Exact independently reviewed isolated source parity commit only
+        required: false
+        type: string
+      expected_tree:
+        description: Exact independently reviewed isolated source parity tree only
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -38,7 +46,7 @@ concurrency:
 
 jobs:
   contract:
-    if: github.ref != 'refs/heads/test/plugin-platform-v1.1-compile'
+    if: github.ref != 'refs/heads/test/plugin-platform-v1.1-compile' && github.ref != 'refs/heads/test/refactor-current-parity-only' && github.head_ref != 'test/refactor-current-parity-only'
     runs-on: ubuntu-26.04
     timeout-minutes: 60
     steps:
@@ -67,7 +75,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
   renderer:
-    if: github.ref != 'refs/heads/test/plugin-platform-v1.1-compile'
+    if: github.ref != 'refs/heads/test/plugin-platform-v1.1-compile' && github.ref != 'refs/heads/test/refactor-current-parity-only' && github.head_ref != 'test/refactor-current-parity-only'
     runs-on: ubuntu-26.04
     timeout-minutes: 60
     env:
@@ -115,7 +123,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
   native-linux:
-    if: github.ref != 'refs/heads/test/plugin-platform-v1.1-compile'
+    if: github.ref != 'refs/heads/test/plugin-platform-v1.1-compile' && github.ref != 'refs/heads/test/refactor-current-parity-only' && github.head_ref != 'test/refactor-current-parity-only'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -153,7 +161,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
   native-windows:
-    if: github.ref != 'refs/heads/test/plugin-platform-v1.1-compile'
+    if: github.ref != 'refs/heads/test/plugin-platform-v1.1-compile' && github.ref != 'refs/heads/test/refactor-current-parity-only' && github.head_ref != 'test/refactor-current-parity-only'
     runs-on: windows-2025
     timeout-minutes: 60
     steps:
@@ -190,7 +198,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
   native-macos:
-    if: github.ref != 'refs/heads/test/plugin-platform-v1.1-compile'
+    if: github.ref != 'refs/heads/test/plugin-platform-v1.1-compile' && github.ref != 'refs/heads/test/refactor-current-parity-only' && github.head_ref != 'test/refactor-current-parity-only'
     # Hosted ARM64 allocation cancelled twice before any step; use the
     # existing release Intel runner. This does not cover ARM64 runtime.
     runs-on: macos-26-intel
@@ -229,7 +237,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
   packaged-linux:
-    if: github.ref != 'refs/heads/test/plugin-platform-v1.1-compile'
+    if: github.ref != 'refs/heads/test/plugin-platform-v1.1-compile' && github.ref != 'refs/heads/test/refactor-current-parity-only' && github.head_ref != 'test/refactor-current-parity-only'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -275,7 +283,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
   packaged-windows:
-    if: github.ref != 'refs/heads/test/plugin-platform-v1.1-compile'
+    if: github.ref != 'refs/heads/test/plugin-platform-v1.1-compile' && github.ref != 'refs/heads/test/refactor-current-parity-only' && github.head_ref != 'test/refactor-current-parity-only'
     runs-on: windows-2025
     timeout-minutes: 30
     steps:
@@ -319,7 +327,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
   packaged-macos:
-    if: github.ref != 'refs/heads/test/plugin-platform-v1.1-compile'
+    if: github.ref != 'refs/heads/test/plugin-platform-v1.1-compile' && github.ref != 'refs/heads/test/refactor-current-parity-only' && github.head_ref != 'test/refactor-current-parity-only'
     # Match verified release runner after the hosted ARM64 pre-start cancellations.
     runs-on: macos-26-intel
     timeout-minutes: 30
@@ -354,7 +362,7 @@ jobs:
           retention-days: 14
   baseline-readiness:
     needs: [renderer, contract, native-linux, native-windows, native-macos, packaged-linux, packaged-windows, packaged-macos]
-    if: always() && github.event_name != 'pull_request' && github.ref != 'refs/heads/test/plugin-platform-v1.1-compile'
+    if: always() && github.event_name != 'pull_request' && github.ref != 'refs/heads/test/plugin-platform-v1.1-compile' && github.ref != 'refs/heads/test/refactor-current-parity-only' && github.head_ref != 'test/refactor-current-parity-only'
     runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v7
@@ -5554,3 +5562,180 @@ jobs:
           test "$OLD_56" = skipped
           test "$OLD_57" = skipped
           echo 'Exact private native Pi receipt projection passed; hand-authored synthetic input only, no fresh Pi/provider/Worker/app launch, production authority or E2E admission.' >> "$GITHUB_STEP_SUMMARY"
+
+  isolated-parity-scope:
+    if: github.ref == 'refs/heads/test/refactor-current-parity-only' || github.head_ref == 'test/refactor-current-parity-only'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    env:
+      GE_PARITY_EXPECTED_SOURCE: ${{ inputs.expected_source }}
+      GE_PARITY_EXPECTED_TREE: ${{ inputs.expected_tree }}
+      GE_PARITY_PROFILE: ${{ inputs.profile }}
+      GE_PARITY_MANIFEST_SHA256: 712d3c4b66b8b4b40fb8f1201e10d20b4525cd708f7238b0b3688fccb15524d5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Immutable reviewed source-only scope
+        run: |
+          echo '816f8788d2e26c8f929a50031bb4fb66cb46b98cfa9ba005a10ff40331df5ef7  scripts/refactor-parity-scope.py' | sha256sum -c
+          python3 -B scripts/refactor-parity-scope.py
+
+  isolated-parity-contract:
+    needs: isolated-parity-scope
+    if: needs.isolated-parity-scope.result == 'success' && github.run_attempt == 1
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    env:
+      GE_PARITY_EXPECTED_SOURCE: ${{ inputs.expected_source }}
+      GE_PARITY_EXPECTED_TREE: ${{ inputs.expected_tree }}
+      GE_E2E_OUTPUT_DIR: ${{ runner.temp }}/ge-parity-contract
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Exact checked C source
+        run: |
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          test "$(git rev-parse HEAD)" = "$GE_PARITY_EXPECTED_SOURCE"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$GE_PARITY_EXPECTED_TREE"
+      - uses: pnpm/action-setup@v6.1.1
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: node --test scripts/e2e-contract-evidence.test.mjs
+      - name: Full Contract and exact repaired named criteria
+        run: |
+          node scripts/run-e2e-contract.mjs
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {readFileSync} from 'node:fs';
+          const root=process.env.GE_E2E_OUTPUT_DIR;
+          const c=JSON.parse(readFileSync(root+'/contract-case-evidence.json'));
+          const v=JSON.parse(readFileSync(root+'/vitest-report.json'));
+          const m=JSON.parse(readFileSync('scripts/refactor-parity-criteria-map.json'));
+          assert.equal(c.sourceSha,process.env.GE_PARITY_EXPECTED_SOURCE);
+          assert.equal(c.sourceTree,process.env.GE_PARITY_EXPECTED_TREE);
+          assert.equal(String(c.githubRunId),process.env.GITHUB_RUN_ID);
+          assert.equal(c.outcome,'passed');
+          assert.equal(v.success,true);assert.equal(v.numTotalTests,v.numPassedTests);
+          const prefix='/home/runner/work/GitEverything/GitEverything/';
+          const counts=new Map();
+          for(const t of v.testResults){assert.ok(t.name.startsWith(prefix));for(const a of t.assertionResults){assert.equal(a.status,'passed');const k=JSON.stringify([t.name.slice(prefix.length),a.fullName]);counts.set(k,(counts.get(k)??0)+1);}}
+          const wanted=m.rows.flatMap(r=>r.names);assert.equal(wanted.length,96);
+          for(const a of wanted)assert.equal(counts.get(JSON.stringify([a.path,a.name])),1,a.path+' '+a.name);
+          console.log('96 exact current Contract assertion names matched once');
+          JS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: parity-contract-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: ${{ env.GE_E2E_OUTPUT_DIR }}/
+          if-no-files-found: error
+          retention-days: 14
+
+  isolated-parity-static:
+    needs: isolated-parity-scope
+    if: needs.isolated-parity-scope.result == 'success' && github.run_attempt == 1
+    runs-on: ubuntu-26.04
+    timeout-minutes: 40
+    env:
+      GE_PARITY_EXPECTED_SOURCE: ${{ inputs.expected_source }}
+      GE_PARITY_EXPECTED_TREE: ${{ inputs.expected_tree }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Exact checked source-only controls
+        run: |
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          test "$(git rev-parse HEAD)" = "$GE_PARITY_EXPECTED_SOURCE"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$GE_PARITY_EXPECTED_TREE"
+      - uses: pnpm/action-setup@v6.1.1
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: node --test scripts/pr-section-pick.test.mjs test/apple-review-browser/markdown-quiet.test.mjs
+      - name: Typecheck source and tests without package build
+        run: |
+          pnpm exec tsc --noEmit -p tsconfig.app.json
+          pnpm exec tsc --noEmit -p tsconfig.test.json
+      - name: Static checks of exact source/test delta
+        run: |
+          node scripts/check-e2e-catalog.mjs
+          GE_E2E_PR_BASE=d57a7285f1432c3021add6d38d1de92c1d357bcf node scripts/check-e2e-pr-scope.mjs
+          node --input-type=module <<'JS'
+          import {readFileSync} from 'node:fs';
+          import {spawnSync} from 'node:child_process';
+          const m=JSON.parse(readFileSync('scripts/refactor-parity-scope.json'));
+          const files=m.contentRoster.map(r=>r.path).filter(p=>/\.(ts|tsx|mjs|json)$/.test(p));
+          const r=spawnSync('pnpm',['exec','biome','check',...files],{stdio:'inherit'});
+          if(r.status!==0)process.exit(r.status??1);
+          JS
+
+  isolated-parity-renderer:
+    needs: isolated-parity-scope
+    if: needs.isolated-parity-scope.result == 'success' && github.run_attempt == 1
+    runs-on: ubuntu-26.04
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [palette-focus, tray-activity-semantic, mr-refresh, review]
+    env:
+      GE_PARITY_EXPECTED_SOURCE: ${{ inputs.expected_source }}
+      GE_PARITY_EXPECTED_TREE: ${{ inputs.expected_tree }}
+      GE_E2E_OUTPUT_DIR: ${{ runner.temp }}/ge-parity-renderer
+      CHROME_BIN: google-chrome
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Exact checked R source
+        run: |
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          test "$(git rev-parse HEAD)" = "$GE_PARITY_EXPECTED_SOURCE"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$GE_PARITY_EXPECTED_TREE"
+      - uses: pnpm/action-setup@v6.1.1
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: google-chrome --version
+      - name: Exact affected Chromium source fixtures only
+        run: node scripts/refactor-parity-source-renderer.mjs "${{ matrix.group }}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: parity-renderer-${{ matrix.group }}-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: ${{ env.GE_E2E_OUTPUT_DIR }}/
+          if-no-files-found: error
+          retention-days: 14
+
+  isolated-parity-result:
+    if: always() && (github.ref == 'refs/heads/test/refactor-current-parity-only' || github.head_ref == 'test/refactor-current-parity-only')
+    needs: [isolated-parity-scope, isolated-parity-contract, isolated-parity-static, isolated-parity-renderer]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    steps:
+      - name: Require every scoped job successful (job status only, not raw verification/admission)
+        run: |
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          test "${{ needs.isolated-parity-scope.result }}" = success
+          test "${{ needs.isolated-parity-contract.result }}" = success
+          test "${{ needs.isolated-parity-static.result }}" = success
+          test "${{ needs.isolated-parity-renderer.result }}" = success
+          echo "Scoped jobs succeeded only. Independent exact raw C/R source/criteria verification remains required; no full Renderer, native, release, or historical admission."
