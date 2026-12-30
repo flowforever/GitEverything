@@ -1,0 +1,133 @@
+name: PR382 Windows COM shortcut diagnostic (no ordinary build)
+
+on:
+  push:
+    branches:
+      - test/pr382-windows-com-shortcut-diagnostic-v1
+
+permissions:
+  contents: read
+
+jobs:
+  scope:
+    if: ${{ github.repository_id == '1460836179' && github.repository_owner_id == '1191872' && github.event_name == 'push' && github.run_attempt == 1 && github.ref == 'refs/heads/test/pr382-windows-com-shortcut-diagnostic-v1' && github.event.before == 'b7221abe1ff64eafc452f18c4acce1e8a843d638' && !github.event.created && !github.event.deleted && !github.event.forced }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify exact direct-three source scope
+        shell: bash
+        run: |
+          python -B - <<'PY'
+          import hashlib,json,os,pathlib,subprocess
+          e=os.environ; root=pathlib.Path(e["GITHUB_WORKSPACE"])
+          def need(ok,msg):
+              if not ok:raise SystemExit(msg)
+          def git(*a):return subprocess.check_output(["git","-C",str(root),*a],text=True).strip()
+          base="b7221abe1ff64eafc452f18c4acce1e8a843d638"
+          branch="refs/heads/test/pr382-windows-com-shortcut-diagnostic-v1"
+          event=json.loads(pathlib.Path(e["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))
+          need(e["GITHUB_EVENT_NAME"]=="push" and e["GITHUB_RUN_ATTEMPT"]=="1" and e["GITHUB_REF"]==branch and e["GITHUB_REPOSITORY_ID"]=="1460836179" and e["GITHUB_REPOSITORY_OWNER_ID"]=="1191872","wrong exact repo/event")
+          need(event["before"]==base and event["after"]==e["GITHUB_SHA"] and event["ref"]==branch and event["created"] is False and event["deleted"] is False and event["forced"] is False,"wrong exact nonforce successor")
+          need(git("rev-parse","HEAD")==e["GITHUB_SHA"] and git("show","-s","--format=%P","HEAD")==base and not git("status","--porcelain","--untracked-files=all"),"wrong exact checkout")
+          workflow=".github/workflows/pr382-windows-com-shortcut-diagnostic.yml"
+          paths={
+           "scripts/pr382-windows-com-shortcut-diagnostic.py":("e953e21d2df32508f685f95b2f366b3eb2125292","fde3be0e027df3ebbe8999384c37811dfbf98a28784be89de12fa1a23052130e"),
+           "scripts/pr382-windows-com-shortcut-diagnostic.test.py":("8d65db15a3bef1db871e11b75876168ccf0da5a0","d094adb588a3d10912369a07e956f2344deceadff4983f8da3fbb8602f19852b"),
+           "scripts/pr382-windows-ordinary-nextest-loader.py":("e67c907825c05e1704e004ff29a04d9d7011e7b8","34bb990617c0f16f00a5bc255d9a9eb86757cdce7160dddb9d738cc2a3dcc79b"),
+          }
+          need(set(git("diff-tree","--no-commit-id","--name-status","-r",base,"HEAD").splitlines())=={"A\t"+workflow,"A\tscripts/pr382-windows-com-shortcut-diagnostic.py","A\tscripts/pr382-windows-com-shortcut-diagnostic.test.py"},"wrong exact direct additions")
+          for path,(blob,sha) in paths.items():
+              b=subprocess.check_output(["git","-C",str(root),"cat-file","blob",blob]); working=(root/path).read_bytes()
+              need(git("rev-parse","HEAD:"+path)==blob and hashlib.sha256(b).hexdigest()==sha,"wrong exact source: "+path)
+              need(working==b or (os.name=="nt" and working==b.replace(b"\n",b"\r\n")),"wrong checked source bytes: "+path)
+          digest="116baeb899f1894ddd782c06df944579941e2d17bfa412da0b314ddaeeb8f462"
+          b=subprocess.check_output(["git","-C",str(root),"show","HEAD:"+workflow]); working=(root/workflow).read_bytes()
+          need(working==b or (os.name=="nt" and working==b.replace(b"\n",b"\r\n")),"wrong checked workflow bytes")
+          need(b.count(digest.encode())==2 and hashlib.sha256(b.replace(digest.encode(),b"__SELF_"+b"SHA__")).hexdigest()==digest,"wrong exact self-normalized workflow")
+          print("exact Windows COM diagnostic source scope verified")
+          PY
+  windows-com-diagnostic:
+    needs: scope
+    if: ${{ needs.scope.result == 'success' && github.repository_id == '1460836179' && github.repository_owner_id == '1191872' && github.event_name == 'push' && github.run_attempt == 1 && github.ref == 'refs/heads/test/pr382-windows-com-shortcut-diagnostic-v1' && github.event.before == 'b7221abe1ff64eafc452f18c4acce1e8a843d638' && !github.event.created && !github.event.deleted && !github.event.forced }}
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: "3.12"
+      - name: Verify exact source again on actual host
+        shell: bash
+        run: |
+          python -B - <<'PY'
+          import hashlib,json,os,pathlib,subprocess
+          e=os.environ; root=pathlib.Path(e["GITHUB_WORKSPACE"])
+          def need(ok,msg):
+              if not ok:raise SystemExit(msg)
+          def git(*a):return subprocess.check_output(["git","-C",str(root),*a],text=True).strip()
+          base="b7221abe1ff64eafc452f18c4acce1e8a843d638"
+          branch="refs/heads/test/pr382-windows-com-shortcut-diagnostic-v1"
+          event=json.loads(pathlib.Path(e["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))
+          need(e["GITHUB_EVENT_NAME"]=="push" and e["GITHUB_RUN_ATTEMPT"]=="1" and e["GITHUB_REF"]==branch and e["GITHUB_REPOSITORY_ID"]=="1460836179" and e["GITHUB_REPOSITORY_OWNER_ID"]=="1191872","wrong exact repo/event")
+          need(event["before"]==base and event["after"]==e["GITHUB_SHA"] and event["ref"]==branch and event["created"] is False and event["deleted"] is False and event["forced"] is False,"wrong exact nonforce successor")
+          need(git("rev-parse","HEAD")==e["GITHUB_SHA"] and git("show","-s","--format=%P","HEAD")==base and not git("status","--porcelain","--untracked-files=all"),"wrong exact checkout")
+          workflow=".github/workflows/pr382-windows-com-shortcut-diagnostic.yml"
+          paths={
+           "scripts/pr382-windows-com-shortcut-diagnostic.py":("e953e21d2df32508f685f95b2f366b3eb2125292","fde3be0e027df3ebbe8999384c37811dfbf98a28784be89de12fa1a23052130e"),
+           "scripts/pr382-windows-com-shortcut-diagnostic.test.py":("8d65db15a3bef1db871e11b75876168ccf0da5a0","d094adb588a3d10912369a07e956f2344deceadff4983f8da3fbb8602f19852b"),
+           "scripts/pr382-windows-ordinary-nextest-loader.py":("e67c907825c05e1704e004ff29a04d9d7011e7b8","34bb990617c0f16f00a5bc255d9a9eb86757cdce7160dddb9d738cc2a3dcc79b"),
+          }
+          need(set(git("diff-tree","--no-commit-id","--name-status","-r",base,"HEAD").splitlines())=={"A\t"+workflow,"A\tscripts/pr382-windows-com-shortcut-diagnostic.py","A\tscripts/pr382-windows-com-shortcut-diagnostic.test.py"},"wrong exact direct additions")
+          for path,(blob,sha) in paths.items():
+              b=subprocess.check_output(["git","-C",str(root),"cat-file","blob",blob]); working=(root/path).read_bytes()
+              need(git("rev-parse","HEAD:"+path)==blob and hashlib.sha256(b).hexdigest()==sha,"wrong exact source: "+path)
+              need(working==b or (os.name=="nt" and working==b.replace(b"\n",b"\r\n")),"wrong checked source bytes: "+path)
+          digest="116baeb899f1894ddd782c06df944579941e2d17bfa412da0b314ddaeeb8f462"
+          b=subprocess.check_output(["git","-C",str(root),"show","HEAD:"+workflow]); working=(root/workflow).read_bytes()
+          need(working==b or (os.name=="nt" and working==b.replace(b"\n",b"\r\n")),"wrong checked workflow bytes")
+          need(b.count(digest.encode())==2 and hashlib.sha256(b.replace(digest.encode(),b"__SELF_"+b"SHA__")).hexdigest()==digest,"wrong exact self-normalized workflow")
+          print("exact Windows COM diagnostic source scope verified")
+          PY
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1
+        with:
+          toolchain: stable
+      - name: Exact pure COM stage and owned cleanup guards
+        run: python -B scripts/pr382-windows-com-shortcut-diagnostic.test.py
+      - name: Actual isolated fixed PowerShell COM stages (tiny target fixture only)
+        id: diagnostic
+        run: python -B scripts/pr382-windows-com-shortcut-diagnostic.py
+      - name: Verify exact diagnostic receipt exists
+        id: receipt
+        if: ${{ always() && (steps.diagnostic.outcome == 'success' || steps.diagnostic.outcome == 'failure') }}
+        shell: bash
+        env:
+          DIAGNOSTIC_OUTCOME: ${{ steps.diagnostic.outcome }}
+        run: |
+          python -B - <<'PY'
+          import os, pathlib, stat
+          root=pathlib.Path(os.environ["RUNNER_TEMP"])/("ge-ordinary-nextest-"+os.environ["GITHUB_RUN_ID"]+"-"+os.environ["GITHUB_RUN_ATTEMPT"])
+          file=root/"com-shortcut-diagnostic-result.json"
+          try:
+              info=file.lstat(); parent=root.lstat()
+              exists=stat.S_ISREG(info.st_mode) and not stat.S_ISLNK(info.st_mode) and not getattr(info,"st_file_attributes",0)&0x400 and stat.S_ISDIR(parent.st_mode) and not stat.S_ISLNK(parent.st_mode) and not getattr(parent,"st_file_attributes",0)&0x400
+          except FileNotFoundError:exists=False
+          with open(os.environ["GITHUB_OUTPUT"],"a",encoding="utf-8") as out:out.write("exists="+str(exists).lower()+"\n")
+          if os.environ["DIAGNOSTIC_OUTCOME"]=="success" and not exists:raise SystemExit("successful diagnosis lacks exact receipt")
+          PY
+      - name: Retain exact private COM stage receipt only
+        if: ${{ always() && steps.receipt.outputs.exists == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: pr382-windows-com-shortcut-diagnostic-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ge-ordinary-nextest-${{ github.run_id }}-${{ github.run_attempt }}/com-shortcut-diagnostic-result.json
+          if-no-files-found: error
+          retention-days: 14
