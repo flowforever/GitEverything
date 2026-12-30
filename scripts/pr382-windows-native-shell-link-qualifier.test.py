@@ -49,6 +49,7 @@ class Tests(unittest.TestCase):
                     def chunk(self,h,n):
                         b=actual[opened[h]][1][positions[h]:positions[h]+n];positions[h]+=len(b);return b
                     def release(self,h):pass
+                    def link_names(self,path):return ["first","peer"]
                 class Output(io.BytesIO):
                     def __exit__(self,*a):
                         b=self.getvalue();actual[dst]=(source|{"links":1,"fileId":"2"*32},b if wrong!="wrong-copy" else b"z"*len(b))
@@ -56,7 +57,7 @@ class Tests(unittest.TestCase):
                 def fopen(path,mode):
                     if path==dst and mode=="xb":return Output()
                     raise AssertionError("unexpected Python file open")
-                with patch.object(P,"open",autospec=True,side_effect=fopen),patch.object(P,"mkdir"),patch.object(P,"iterdir",autospec=True,side_effect=lambda path:iter([dst]) if path==stage else iter([sibling])):
+                with patch.object(P,"open",autospec=True,side_effect=fopen),patch.object(P,"mkdir"),patch.object(P,"iterdir",autospec=True,side_effect=lambda path:iter([dst])),patch.object(m,"attributed_hardlink_names",return_value=sibling):
                     if wrong:
                         reason={"foreign-sibling":"unattributed Cargo hardlink","wrong-copy":"private staged image differs","named-drift":"generated fixture path changed"}[wrong]
                         with self.assertRaisesRegex(ValueError,reason):m.stage_generated(loader,src,self.target,probe,record,Api())
@@ -69,7 +70,8 @@ class Tests(unittest.TestCase):
         src=self.expected;row={"directory":False,"attributes":0x20,"volume":1,"fileId":"1"*32,"links":2,"size":12}
         loader=Mock();loader.checked_path.side_effect=lambda path,*args,**kwargs:path
         api=Mock();api.open.return_value=19;api.record.return_value=row;api.path.return_value=str(src)
-        with patch.object(P,"iterdir",return_value=iter(())),patch.object(P,"mkdir") as mkdir:
+        api.link_names.return_value=["foreign"]
+        with patch.object(m,"attributed_hardlink_names",side_effect=ValueError("unattributed Cargo hardlink")),patch.object(P,"mkdir") as mkdir:
             with self.assertRaisesRegex(ValueError,"unattributed Cargo hardlink"):m.stage_generated(loader,src,self.target,P("probe"),{},api)
             mkdir.assert_not_called()
     def test_native_only_environment_no_powershell(self):
@@ -84,4 +86,14 @@ class Tests(unittest.TestCase):
         self.assertEqual(loader.child_env.call_args.kwargs,{"probe_only":True})
         loader.child_env.return_value={"PATH":"unexpected"}
         with self.assertRaisesRegex(ValueError,"unexpected native qualifier PATH"):m.private_native_env(loader,root,ws,system,git,tools)
+    def test_actual_volume_relative_hardlink_roster(self):
+        W=pathlib.PureWindowsPath
+        root=W(r"D:\private\cargo-target")
+        src=root/"x86_64-pc-windows-msvc/debug/ge-shell-link-fixture-qualifier.exe"
+        peer=root/"different-private-cargo-output/deps/ge_shell_link_fixture_qualifier-0123456789abcdef.exe"
+        names=[str(src)[2:],str(peer)[2:]]
+        self.assertEqual(m.attributed_hardlink_names(src,root,names),peer)
+        for bad in ([names[0],names[0]],names+["extra"],[names[0],r"\outside\deps\ge_shell_link_fixture_qualifier-0123456789abcdef.exe"],[names[0],r"\private\cargo-target\..\else\deps\ge_shell_link_fixture_qualifier-0123456789abcdef.exe"],[names[0],r"\private\cargo-target\deps\foreign.exe"],[names[0],r"\\other\share\file"]):
+            with self.subTest(bad=bad):
+                with self.assertRaises(ValueError):m.attributed_hardlink_names(src,root,bad)
 if __name__=="__main__":unittest.main()

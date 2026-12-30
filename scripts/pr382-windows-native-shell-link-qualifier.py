@@ -1,7 +1,7 @@
 # Standalone native Shell Link qualifier only, no product/ordinary Rust build.
 import contextlib, ctypes, hashlib, importlib.util, json, os, pathlib, re, subprocess
 P=pathlib.Path
-BASE="b52bf625453c76d70e721779f7fbedb0c82657d9"
+BASE="de6943793f01e24e4f3c1ee8277a64f92763434d"
 BRANCH="refs/heads/test/pr382-windows-native-shell-link-qualifier-v1"
 def need(ok,msg):
     if not ok:raise ValueError(msg)
@@ -49,6 +49,9 @@ class NativeFileApi:
         self.final=self.k.GetFinalPathNameByHandleW;self.final.argtypes=[w.HANDLE,w.LPWSTR,w.DWORD,w.DWORD];self.final.restype=w.DWORD
         self.read=self.k.ReadFile;self.read.argtypes=[w.HANDLE,ctypes.c_void_p,w.DWORD,ctypes.POINTER(w.DWORD),ctypes.c_void_p];self.read.restype=w.BOOL
         self.seek=self.k.SetFilePointerEx;self.seek.argtypes=[w.HANDLE,ctypes.c_longlong,ctypes.POINTER(ctypes.c_longlong),w.DWORD];self.seek.restype=w.BOOL
+        self.first_link=self.k.FindFirstFileNameW;self.first_link.argtypes=[w.LPCWSTR,w.DWORD,ctypes.POINTER(w.DWORD),w.LPWSTR];self.first_link.restype=w.HANDLE
+        self.next_link=self.k.FindNextFileNameW;self.next_link.argtypes=[w.HANDLE,ctypes.POINTER(w.DWORD),w.LPWSTR];self.next_link.restype=w.BOOL
+        self.close_link=self.k.FindClose;self.close_link.argtypes=[w.HANDLE];self.close_link.restype=w.BOOL
         self.close=self.k.CloseHandle;self.close.argtypes=[w.HANDLE];self.close.restype=w.BOOL
     def open(self,p):
         # Read-share only means no writer/deleter can modify or replace the
@@ -76,6 +79,29 @@ class NativeFileApi:
     def rewind(self,h):
         result=ctypes.c_longlong()
         need(self.seek(h,0,ctypes.byref(result),0) and result.value==0,"native held rewind")
+    def link_names(self,path):
+        # Win32 returns volume-relative names. Do not guess Cargo's internal
+        # path or accept extra aliases: count and end-of-enumeration are exact.
+        buf=ctypes.create_unicode_buffer(32768);n=self.w.DWORD(len(buf))
+        handle=self.first_link(str(path),0,ctypes.byref(n),buf)
+        need(handle not in (None,ctypes.c_void_p(-1).value),"native hardlink enumeration start")
+        names=[]
+        try:
+            need(0<n.value<=len(buf) and bool(buf.value),"native hardlink name bounds")
+            names.append(buf.value)
+            for _ in range(2):
+                buf=ctypes.create_unicode_buffer(32768);n=self.w.DWORD(len(buf))
+                ctypes.set_last_error(0)
+                hit=self.next_link(handle,ctypes.byref(n),buf)
+                if not hit:
+                    need(ctypes.get_last_error()==38,"native hardlink enumeration failed")
+                    break
+                need(0<n.value<=len(buf) and bool(buf.value),"native hardlink name bounds")
+                names.append(buf.value)
+                need(len(names)<=2,"unexpected extra hardlink")
+            else:raise ValueError("native hardlink enumeration incomplete")
+        finally:need(self.close_link(handle),"close native hardlink enumeration")
+        return names
     def release(self,h):need(self.close(h),"close native held file")
 def native_identity(api,h,path,links):
     row=api.record(h)
@@ -102,6 +128,20 @@ def hash_native(api,h,size,dst=None):
         if dst is not None:dst.write(chunk)
     need(length==size,"native held read length")
     return digest.hexdigest()
+def attributed_hardlink_names(src,target,raw_names):
+    need(type(raw_names) is list and len(raw_names)==2 and len(set(raw_names))==2,"wrong native hardlink roster")
+    paths=[]
+    for raw in raw_names:
+        need(type(raw) is str and raw.startswith("\\") and not raw.startswith("\\\\") and ":" not in raw,"unsafe native hardlink name")
+        w=pathlib.PureWindowsPath(raw)
+        need(w.drive=="" and w.root=="\\" and all(part not in (".","..") for part in w.parts[1:]) and raw=="\\"+"\\".join(w.parts[1:]),"unsafe native hardlink name")
+        path=type(src)(src.drive+raw)
+        need(path.is_absolute() and target in path.parents,"foreign native hardlink name")
+        paths.append(path)
+    need(len(set(paths))==2 and src in paths,"wrong native hardlink roster")
+    peer=next(path for path in paths if path!=src)
+    need(peer.parent.name=="deps" and re.fullmatch(r"ge_shell_link_fixture_qualifier-[0-9a-f]{16}\.exe",peer.name) is not None,"unattributed Cargo hardlink")
+    return peer
 def stage_generated(m, src, target, probe, record, api=None):
     api=api or NativeFileApi()
     record["stage"]="exact Cargo output path and held native identity"
@@ -110,13 +150,13 @@ def stage_generated(m, src, target, probe, record, api=None):
         compare_named(m,api,held,src,target,initial,links)
         record["sourceLinks"]=initial["links"];record["sourceSize"]=initial["size"]
         if initial["links"]==2:
-            deps=m.checked_path(src.parent/"deps",target,directory=True)
-            matching=[]
-            for path in deps.iterdir():
-                if not re.fullmatch(r"ge_shell_link_fixture_qualifier-[0-9a-f]{16}\.exe",path.name):continue
-                with native_hold(m,api,path,deps,links) as (_,other):
-                    if other==initial:matching.append(path)
-            need(len(matching)==1,"unattributed Cargo hardlink")
+            record["stage"]="enumerate exact native Cargo hardlinks"
+            peer=attributed_hardlink_names(src,target,api.link_names(src))
+            record["sourceSiblingSuffix"]=peer.relative_to(target).as_posix()
+            record["stage"]="authenticate native Cargo hardlink peer"
+            with native_hold(m,api,peer,target,links) as (_,other):
+                need(other==initial,"unattributed Cargo hardlink")
+            compare_named(m,api,held,src,target,initial,links)
         record["stage"]="exclusive private stage copy"
         stage=probe/"launch";stage.mkdir(exist_ok=False);dst=stage/"fixture.exe"
         with dst.open("xb") as f:expected=hash_native(api,held,initial["size"],f)
@@ -212,7 +252,7 @@ def main():
         record["actualNativeShellLink"]=True
     except Exception as error:
         record["failureType"]=type(error).__name__
-        reasons={"Cargo image changed","fixture source or lock changed","wrong Cargo executable roster","foreign Cargo executable target","foreign Cargo executable path","invalid Cargo JSON","wrong generated fixture file identity","generated fixture path changed","unattributed Cargo hardlink","generated fixture changed during copy","generated held image changed","private staged image differs","unexpected stage member","foreign lexical path","unsafe lexical local path","local drive path only","fixed local volume required","foreign ancestor/reparse","foreign leaf/reparse","regular singly-linked file","directory required","aliased canonical path","fixture binary changed","native fixture failed","native no-write/no-delete open","native disk file type","native file metadata","native stable non-reparse identity","native canonical local DOS path","native canonical path identity","native file read","native held rewind","close native held file","native volume/file ID","held native metadata changed","native held read overflow","native held read length","unexpected native qualifier PATH","missing exact private known folders"}
+        reasons={"Cargo image changed","fixture source or lock changed","wrong Cargo executable roster","foreign Cargo executable target","foreign Cargo executable path","invalid Cargo JSON","wrong generated fixture file identity","generated fixture path changed","unattributed Cargo hardlink","generated fixture changed during copy","generated held image changed","private staged image differs","unexpected stage member","foreign lexical path","unsafe lexical local path","local drive path only","fixed local volume required","foreign ancestor/reparse","foreign leaf/reparse","regular singly-linked file","directory required","aliased canonical path","fixture binary changed","native fixture failed","native no-write/no-delete open","native disk file type","native file metadata","native stable non-reparse identity","native canonical local DOS path","native canonical path identity","native file read","native held rewind","close native held file","native volume/file ID","held native metadata changed","native held read overflow","native held read length","unexpected native qualifier PATH","missing exact private known folders","native hardlink enumeration start","native hardlink name bounds","native hardlink enumeration failed","unexpected extra hardlink","native hardlink enumeration incomplete","close native hardlink enumeration","wrong native hardlink roster","unsafe native hardlink name","foreign native hardlink name"}
         record["failureReason"]=str(error) if str(error) in reasons else "unclassified"
     finally:
         record["cleanup"]=m.cleanup_ordinary_profile(probe)
