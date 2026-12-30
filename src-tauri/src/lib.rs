@@ -248,6 +248,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             extensions::extension_list,
             extensions::executable_ipc::executable_quarantine_list,
+            extensions::executable_ipc::executable_quarantine_inspect,
             extensions::executable_ipc::executable_quarantine_install,
             extensions::executable_ipc::executable_quarantine_revoke,
             extensions::executable_ipc::executable_quarantine_request_enable,

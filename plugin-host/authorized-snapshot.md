@@ -1,8 +1,6 @@
 # Private authorized-snapshot Component ABI2 (not app-integrated)
 
-The existing 52.0.1 Wasmtime worker remains a pure ABI1 transform. Its public
-GEWASM1Q/R stdio route still rejects every import; the default worker cannot
-select this ABI2. No package, renderer, environment, input frame or developer
+The existing 52.0.1 Wasmtime worker's public GEWASM1Q/R stdio route remains a pure ABI1 transform that rejects every import; the default worker cannot select this private ABI2. No package, renderer, environment, input frame or developer
 metadata can mint the new capability. A future independently authenticated
 native issuer must prove signed executable installation identity, actual OS
 containment and hard resources, exact owner consent, one-time issuance,
@@ -47,3 +45,42 @@ worker crate CI, without app packaging or authentic external plugins.
 Reference: Wasmtime 52.0.1 Component Linker and typed LinkerInstance
 func_wrap documentation; WebAssembly Component Model canonical ABI. No new
 dependency or lockfile change.
+
+## Private ABI2 transport and owner completion prerequisites
+
+The Core and worker contain byte-identical, separately compiled GEWASM2Q/R
+codecs with independently calculated golden frame SHA-256 fixtures. They bind
+native run, window generation and one-time transport lease nonce, component
+digest, empty-input digest and immutable snapshot digest. Request and response
+lengths are bounded before allocation, exact magic/digests/EOF and worker
+status are checked, failure responses carry no bytes. No raw byte Debug,
+serde, path, token or authority is exposed. The frame's opaque identity is
+not a capability and no untrusted frame can select the worker's ABI2 entry.
+
+The private worker wire entry requires a separate independently held affine
+WireSnapshotGrant with exact same frame identity and held immutable snapshot
+copy; it rejects wrong lease, generation, digest or malformed frame before
+calling the existing privately authorized Wasmtime ABI2 entry. The runtime
+rechecks the original grant again. The production signer/issuer is still
+uninhabited and no stdio/IPC/main switch, deployment or guest-controlled host
+call is added.
+
+Core's private OwnedSnapshotTransport uses the actual immutable executable
+registry bytes and existing registry lock/active capacity/revocation signal.
+It requires a distinct ABI2 native approval (not reusable ABI1 grant), exact
+worker pins, current owner/context/stamp/window generation/lease and separate
+private launch receipt. It allows one dispatch and one bounded terminal raw
+take only after an exact private pipe cleanup receipt. Stale generation/epoch,
+expiry, cancellation, foreign pipe/owner, malformed response and replay cannot
+publish data. Cancellation remains cleanup-needed until the exact reaped
+receipt, never a fake completion. Raw output is native-only and still needs
+the existing typed PublicationGate validation and actual owner-bound send;
+no UI or process launch route is installed. The current ABI1-only manifest
+registry and signed deployment policy are unchanged; actual ABI2 installation
+requires an explicit future compatible signed package schema and issuer,
+not a test flag.
+
+Additional shared codec, private worker wire roundtrip and Core transport
+tests are authored, not compiled or executed locally; the two golden frame
+digests were independently calculated with Python. Compile both existing
+crates and run their focused native suites after exact source review.

@@ -25,6 +25,33 @@ pub(crate) struct Identity{
     pub(crate) app_bundle_version:String,
     pub(crate) enabled:bool,
 }
+/// Verified immutable material metadata only. Never raw package bytes,
+/// acquisition paths, credential, publisher trust, capability grant or execution.
+#[derive(Debug,Serialize)]
+#[serde(rename_all="camelCase")]
+pub(crate) struct PackageInspection{
+    pub(crate) identity:Identity,
+    source_kind:&'static str,
+    schema_version:u32,
+    plugin_api_version:String,
+    runtime_kind:String,
+    abi:String,
+    world:String,
+    component_entry:String,
+    manifest_bytes:usize,
+    component_bytes:usize,
+    manifest_sha256:String,
+    component_sha256:String,
+    declared_imports:Vec<String>,
+    declared_exports:Vec<String>,
+    declared_permissions:Vec<String>,
+    declared_activation_events:Vec<String>,
+    app_version_matches:bool,
+    material_verified:bool,
+    component_validation:&'static str,
+    publisher_verified:bool,
+    execution_enabled:bool,
+}
 fn envelope(origin:&str,manifest:&[u8],component:&[u8],lock:&[u8])->String{
     let mut c=digest::Context::new(&digest::SHA256);
     c.update(b"GitEverything disabled component envelope v1\0");
@@ -87,6 +114,21 @@ impl DisabledPackage{
             source_lock_sha256:hex(&p.source_lock_digest),origin_sha256:self.origin_sha256.clone(),app_source_version:p.app_source_version.clone(),app_bundle_version:p.app_bundle_version.clone(),enabled:false};
         Ok((identity,p,manifest,component,raw))
     }
+    /// Bounded read-only inspection from the exact validated persisted material.
+    /// Header sanity does not establish Component types or Wasmtime compatibility.
+    pub(in crate::extensions) fn inspect(&self,bundle:&str)->HostResult<PackageInspection>{
+        let (identity,p,manifest,component,_)=self.validated_material()?;
+        let m:ExecutableManifest=serde_json::from_slice(&manifest).map_err(|_|denied())?;
+        let source_kind=match p.source_kind{SourceKind::Github=>"github",SourceKind::Npm=>"npm",SourceKind::LocalDirectory=>"local-directory"};
+        let app_version_matches=p.app_source_version==env!("CARGO_PKG_VERSION")&&p.app_bundle_version==bundle;
+        Ok(PackageInspection{identity,source_kind,schema_version:m.schema_version,plugin_api_version:m.plugin_api_version,
+            runtime_kind:m.runtime.kind,abi:m.runtime.abi,world:m.runtime.world,component_entry:m.runtime.entry,
+            manifest_bytes:manifest.len(),component_bytes:component.len(),manifest_sha256:hex(&p.manifest_digest),
+            component_sha256:hex(&p.component_digest),declared_imports:m.runtime.imports,declared_exports:m.runtime.exports,
+            declared_permissions:m.permissions,declared_activation_events:m.activation_events,app_version_matches,
+            material_verified:true,component_validation:"header-only",publisher_verified:false,execution_enabled:false})
+    }
+
     /// Native byte-validation only. Never runs a Component or grants
     /// enrollment. Reuse original exact persisted lock; no current-version
     /// relock, new origin, editable source path or synthetic validation.

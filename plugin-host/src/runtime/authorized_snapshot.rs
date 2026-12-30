@@ -17,6 +17,12 @@ pub(crate) struct SnapshotGrant{
     _missing_native_issuer:std::convert::Infallible,
 }
 impl SnapshotGrant{
+    /// Exact immutable copy equality from an independently held grant, never
+    /// a grant constructed from the transport. The wire's lease nonce is
+    /// checked separately by its native transport authorization.
+    pub(super) fn matches_snapshot(&self,bytes:&[u8],expected:[u8;32])->bool{
+        self.expected_snapshot_digest==expected&&self.bytes.as_slice()==bytes&&digest(bytes)==expected
+    }
     pub(super) fn consume(self,request:&Request,now:Instant)->Result<SnapshotState,Status>{
         if self.expires<=now{return Err(Status::GuestTimeout);}
         if self.expires.duration_since(now)>MAX_GRANT||self.identity!=request.identity()||

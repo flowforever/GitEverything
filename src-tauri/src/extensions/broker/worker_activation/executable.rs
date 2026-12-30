@@ -10,6 +10,7 @@ use std::{collections::BTreeMap,sync::{Arc,Weak,atomic::{AtomicBool,Ordering}}};
 pub(crate) mod invocation;
 pub(crate) mod native_broker;
 mod output_publication;
+mod snapshot_transport;
 pub(in crate::extensions::broker) mod permission_ledger;
 pub(in crate::extensions::broker) mod enrollment;
 

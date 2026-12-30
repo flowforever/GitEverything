@@ -507,6 +507,8 @@ impl WorkerTargetLease {
         &self.observation.context
     }
     pub(in crate::extensions::broker) fn deadline(&self)->Instant {self.observation.expires}
+    /// Exact native generation, not a renderer-supplied owner identifier or grant.
+    pub(in crate::extensions::broker) fn window_nonce(&self)->Uuid {self.window.nonce}
     pub(in crate::extensions::broker) async fn recheck(&self,window:&WebviewWindow)->Result<()> {
         let (host,generation)=owner(window,false)?;
         if host.owner!=self.host.owner||generation!=self.window||

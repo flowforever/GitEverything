@@ -1,23 +1,85 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import {
+  decodeExecutablePackageInspection,
+  type DisabledExecutableExact as Exact,
+  type ExecutablePackageInspection,
+  sameDisabledExecutable,
+} from "@/lib/extensions/executable-quarantine-inspection";
 import { invoke } from "@/lib/tauri/invoke";
 
-type Exact = {
-  identity: {
-    id: string;
-    publisher: string;
-    version: string;
-    packageSha256: string;
-    sourceLockSha256: string;
-    originSha256: string;
-    appSourceVersion: string;
-    appBundleVersion: string;
-    enabled: false;
-  };
-  incarnation: string;
-  epoch: string;
-};
+function DeclaredList({ values }: { values: readonly string[] }) {
+  return <span>{values.length ? values.join(", ") : "None"}</span>;
+}
+
+function PackageInspectionDetails({
+  report,
+}: {
+  report: ExecutablePackageInspection;
+}) {
+  const p = report.package;
+  return (
+    <section
+      aria-label="Verified disabled package details"
+      className="space-y-2 rounded-lg border bg-background p-3 text-xs"
+    >
+      <div>
+        <p className="text-sm font-medium">
+          {report.exact.identity.id} @ {report.exact.identity.version}
+        </p>
+        <p className="text-muted-foreground">
+          Immutable package material verified. Component header only; runtime
+          types and publisher trust are not verified. Package stays disabled.
+        </p>
+      </div>
+      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1">
+        <dt>Source</dt>
+        <dd>{p.sourceKind}</dd>
+        <dt>Runtime</dt>
+        <dd>
+          {p.runtimeKind} · ABI {p.abi}
+        </dd>
+        <dt>Plugin API</dt>
+        <dd>
+          {p.pluginApiVersion} · manifest schema {p.schemaVersion}
+        </dd>
+        <dt>World</dt>
+        <dd className="break-all">{p.world}</dd>
+        <dt>Component</dt>
+        <dd>
+          {p.componentEntry} · {p.componentBytes.toLocaleString()} bytes
+        </dd>
+        <dt>Component SHA-256</dt>
+        <dd className="break-all font-mono">{p.componentSha256}</dd>
+        <dt>Manifest SHA-256</dt>
+        <dd className="break-all font-mono">{p.manifestSha256}</dd>
+        <dt>Declared imports</dt>
+        <dd>
+          <DeclaredList values={p.declaredImports} />
+        </dd>
+        <dt>Declared exports</dt>
+        <dd>
+          <DeclaredList values={p.declaredExports} />
+        </dd>
+        <dt>Declared permissions</dt>
+        <dd>
+          <DeclaredList values={p.declaredPermissions} />
+        </dd>
+        <dt>Activation events</dt>
+        <dd>
+          <DeclaredList values={p.declaredActivationEvents} />
+        </dd>
+        <dt>App/version lock</dt>
+        <dd>
+          {p.appVersionMatches
+            ? "Matches this app"
+            : "Different app version; stays disabled"}
+        </dd>
+      </dl>
+    </section>
+  );
+}
 
 export function ExecutableQuarantinePanel() {
   const [rows, setRows] = useState<Exact[]>([]);
@@ -26,16 +88,29 @@ export function ExecutableQuarantinePanel() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
   const [activation, setActivation] = useState<string>("");
+  const [inspection, setInspection] =
+    useState<ExecutablePackageInspection | null>(null);
   const pending = useRef(false);
+  const generation = useRef(0);
+  useEffect(
+    () => () => {
+      generation.current++;
+      pending.current = false;
+    },
+    [],
+  );
 
   async function run(action: () => Promise<Exact[]>) {
     if (pending.current) return;
     pending.current = true;
+    const request = ++generation.current;
+    setInspection(null);
     setBusy(true);
     setError(false);
     setActivation("");
     try {
       const next = await action();
+      if (generation.current !== request) return;
       if (
         !Array.isArray(next) ||
         next.some((row) => row.identity.enabled !== false)
@@ -44,15 +119,19 @@ export function ExecutableQuarantinePanel() {
       setRows(next);
       setReplace("");
     } catch {
-      setError(true);
+      if (generation.current === request) setError(true);
     } finally {
-      pending.current = false;
-      setBusy(false);
+      if (generation.current === request) {
+        pending.current = false;
+        setBusy(false);
+      }
     }
   }
   async function requestEnable(identity: Exact) {
     if (pending.current) return;
     pending.current = true;
+    const request = ++generation.current;
+    setInspection(null);
     setBusy(true);
     setError(false);
     setActivation("");
@@ -61,16 +140,44 @@ export function ExecutableQuarantinePanel() {
         "executable_quarantine_request_enable",
         { identity },
       );
+      if (generation.current !== request) return;
       if (status.enabled !== false || status.kind !== "unavailable")
         throw new Error("Invalid activation status");
       setActivation(
         "Activation unavailable: verified publisher, owner issuer, signed Worker deployment, confinement and output authority are required. No permission was remembered.",
       );
     } catch {
-      setError(true);
+      if (generation.current === request) setError(true);
     } finally {
-      pending.current = false;
-      setBusy(false);
+      if (generation.current === request) {
+        pending.current = false;
+        setBusy(false);
+      }
+    }
+  }
+  async function inspect(identity: Exact) {
+    if (pending.current) return;
+    pending.current = true;
+    const request = ++generation.current;
+    setBusy(true);
+    setError(false);
+    setActivation("");
+    setInspection(null);
+    try {
+      const raw = await invoke<unknown>("executable_quarantine_inspect", {
+        identity,
+      });
+      if (generation.current !== request) return;
+      const report = decodeExecutablePackageInspection(raw, identity);
+      if (!report) throw new Error("Invalid exact disabled package inspection");
+      setInspection(report);
+    } catch {
+      if (generation.current === request) setError(true);
+    } finally {
+      if (generation.current === request) {
+        pending.current = false;
+        setBusy(false);
+      }
     }
   }
   const previous = rows.find((row) => row.incarnation === replace);
@@ -169,6 +276,14 @@ export function ExecutableQuarantinePanel() {
                   size="sm"
                   variant="outline"
                   disabled={busy}
+                  onClick={() => void inspect(row)}
+                >
+                  Inspect package
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={busy}
                   onClick={() => void requestEnable(row)}
                 >
                   Request enable
@@ -187,6 +302,12 @@ export function ExecutableQuarantinePanel() {
                 >
                   Remove
                 </Button>
+                {inspection &&
+                  sameDisabledExecutable(inspection.exact, row) && (
+                    <div className="basis-full">
+                      <PackageInspectionDetails report={inspection} />
+                    </div>
+                  )}
               </li>
             ))}
           </ul>

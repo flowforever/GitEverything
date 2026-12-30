@@ -1,6 +1,6 @@
 //! A separate disabled-only durable quarantine. No executable/lease constructor.
 use super::*;
-use crate::extensions::broker::component_snapshot::quarantine::{DisabledPackage,Identity};
+use crate::extensions::broker::component_snapshot::quarantine::{DisabledPackage,Identity,PackageInspection};
 
 const DIRECTORY:&str="executable-plugins-quarantine-v1";
 const LIMIT:u64=24*1024*1024;
@@ -30,6 +30,16 @@ pub(crate) struct Exact{
     pub(crate) identity:Identity,
     pub(crate) incarnation:String,
     pub(crate) epoch:String,
+}
+/// A read-only snapshot of one current disabled installation under the same
+/// exact registry epoch/incarnation boundary as inactive enrollment.
+#[derive(Debug,Serialize)]
+#[serde(rename_all="camelCase")]
+pub(crate) struct QuarantineInspection{exact:Exact,package:PackageInspection}
+fn inspect_exact(package:&DisabledPackage,stamp:QuarantineStamp,bundle:&str)->Result<QuarantineInspection>{
+    let inspection=package.inspect(bundle)?;
+    if inspection.identity!=stamp.exact.identity{return Err(unavailable());}
+    Ok(QuarantineInspection{exact:stamp.exact,package:inspection})
 }
 #[derive(Serialize,Deserialize)]
 #[serde(rename_all="camelCase",deny_unknown_fields)]
@@ -449,6 +459,9 @@ impl Store{
         if legacy.contains_id(id)?||self.descriptor_store().read()?.contains_id(id)?||self.passive_store().read()?.contains_id(id)?{return Err(unavailable());}
         Quarantine::new(self.app_data.clone()).with_exact(expected,|p,stamp|action(p,stamp,&self.app_version))
     }
+    pub(crate) fn quarantine_inspect(&self,expected:&Exact)->Result<QuarantineInspection>{
+        self.with_current_quarantine(expected,inspect_exact)
+    }
     pub(crate) fn quarantine_revoke(&self,expected:&Exact)->Result<Vec<Exact>>{
         if !self.directory(false)?{return Err(unavailable());}
         let guard=crate::store_lock::lock_store(&self.path());
@@ -472,6 +485,40 @@ mod tests{
             "componentSha256":hash,"imports":[],"exports":["abi-version","run"]},"permissions":[],"activationEvents":[]});
         DisabledPackage::from_material(Material{kind:Kind::Npm,origin:[origin;32],locator:[2;32],resolved:[3;32],version:Some(version.into()),
             files:[("manifest.json".into(),serde_json::to_vec(&manifest).unwrap()),("component.wasm".into(),bytes)].into_iter().collect()},"3.44.1").unwrap()
+    }
+    #[test]
+    fn executable_quarantine_inspection_uses_current_immutable_material_and_never_grants_authority(){
+        let root=tempfile::tempdir().unwrap();let path=fs::canonicalize(root.path()).unwrap();
+        let store=Store::new(path.clone(),env!("CARGO_PKG_VERSION").into(),"3.44.1".into());
+        store.set_dev_mode(true).unwrap();
+        let original=store.quarantine_install(candidate("1.0.0",1),None).unwrap().pop().unwrap();
+        let registry=path.join(DIRECTORY).join("registry.json");let before=fs::read(&registry).unwrap();
+        let observed=store.quarantine_inspect(&original).unwrap();
+        assert_eq!(observed.exact,original);assert_eq!(observed.package.identity,original.identity);
+        let json=serde_json::to_value(observed).unwrap();let p=&json["package"];
+        assert_eq!(p["sourceKind"],"npm");assert_eq!(p["schemaVersion"],2);
+        assert_eq!(p["runtimeKind"],"wasm-component");assert_eq!(p["abi"],"1.0.0");
+        assert_eq!(p["componentBytes"],8);assert_eq!(p["componentValidation"],"header-only");
+        assert_eq!(p["materialVerified"],true);assert_eq!(p["publisherVerified"],false);assert_eq!(p["executionEnabled"],false);
+        assert_eq!(p["appVersionMatches"],true);assert_eq!(p["declaredImports"],serde_json::json!([]));
+        assert_eq!(p["declaredExports"],serde_json::json!(["abi-version","run"]));
+        assert_eq!(p["declaredPermissions"],serde_json::json!([]));assert_eq!(p["declaredActivationEvents"],serde_json::json!([]));
+        let component_hash=ring::digest::digest(&ring::digest::SHA256,&[0,b'a',b's',b'm',0x0d,0,1,0]).as_ref().iter().map(|b|format!("{b:02x}")).collect::<String>();
+        assert_eq!(p["componentSha256"],component_hash);
+        let rendered=serde_json::to_string(&json).unwrap();
+        for forbidden in ["manifestB64","componentB64","sourceLockB64","sourceLocator","resolvedMaterial","registryId","stateDigest","guardId"]{assert!(!rendered.contains(forbidden));}
+        assert_eq!(fs::read(&registry).unwrap(),before);
+        assert_eq!(store.quarantine_list().unwrap(),vec![original.clone()]);
+        let foreign=Store::new(path.clone(),env!("CARGO_PKG_VERSION").into(),"3.45.0".into());
+        assert_eq!(serde_json::to_value(foreign.quarantine_inspect(&original).unwrap()).unwrap()["package"]["appVersionMatches"],false);
+        let next=store.quarantine_install(candidate("2.0.0",1),Some(&original)).unwrap().pop().unwrap();
+        assert!(store.quarantine_inspect(&original).is_err());assert!(store.quarantine_inspect(&next).is_ok());
+        store.quarantine_revoke(&next).unwrap();
+        let reinstalled=store.quarantine_install(candidate("1.0.0",1),None).unwrap().pop().unwrap();
+        assert_eq!(reinstalled.identity,original.identity);
+        assert_ne!(reinstalled.incarnation,original.incarnation);assert_ne!(reinstalled.epoch,original.epoch);
+        assert!(store.quarantine_inspect(&original).is_err());assert!(store.quarantine_inspect(&reinstalled).is_ok());
+        store.set_dev_mode(false).unwrap();assert!(store.quarantine_inspect(&reinstalled).is_err());
     }
     #[test]
     fn executable_quarantine_restart_upgrade_stale_revoke_and_enable_denied(){

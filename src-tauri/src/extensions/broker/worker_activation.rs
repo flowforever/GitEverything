@@ -16,6 +16,7 @@ use uuid::Uuid;
 // Executable-only registry and lifecycle shares this module's exact wire
 // codec; old declarative diagnostic and fixtures remain unchanged.
 pub(crate) mod executable;
+mod snapshot_wire;
 
 const COMPONENT_MAGIC:&[u8;8]=b"\0asm\x0d\0\x01\0";
 const MAX_REQUEST:usize=8+16+16+32+32+4+4+MAX_COMPONENT_BYTES+MAX_CONTEXT_BYTES;

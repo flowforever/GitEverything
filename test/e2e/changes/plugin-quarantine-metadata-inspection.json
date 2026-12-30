@@ -1,0 +1,10 @@
+{
+  "kind": "internal",
+  "rationale": "Preview-only owner-bound read-only metadata inspection of a verified immutable executable package. The Inspector reports the current package, source and component declaration identities; it does not expose code bytes, paths, credentials, executable activation, runtime grants or process launch. Track future-plugin behavior without historical admission.",
+  "fragments": [],
+  "cases": ["GE-SEC-003"],
+  "assertions": [
+    "src/test/executable-quarantine-inspection.test.ts",
+    "src/test/executable-quarantine-panel.test.tsx"
+  ]
+}

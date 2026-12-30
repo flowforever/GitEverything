@@ -5,6 +5,7 @@ use crate::{Request,Response,Status,MAX_OUTPUT};
 use std::{sync::{Arc,atomic::{AtomicBool,Ordering},mpsc},thread,time::Duration};
 use wasmtime::{Config,Engine,Store,StoreContextMut,StoreLimits,StoreLimitsBuilder,Trap};
 mod authorized_snapshot;
+mod snapshot_transport;
 use authorized_snapshot::{SnapshotGrant,SnapshotState,IMPORT_NAME};
 use wasmtime::component::{Component,Linker};
 

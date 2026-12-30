@@ -59,7 +59,25 @@ impl Snapshot{
 }
 
 /// New operation input, not an authorization or renderer-supplied payload.
-struct NativeStatusRequest{snapshot:Snapshot,context:VerifiedContext,input:[u8;REQUEST_SIZE],digest:[u8;32]}
+pub(super) struct NativeStatusRequest{snapshot:Snapshot,context:VerifiedContext,input:[u8;REQUEST_SIZE],digest:[u8;32]}
+impl NativeStatusRequest{
+    pub(super) fn from_native(receipt:crate::extensions::broker::harness_selection::host_context::live_target::status_capture::NativeStatusSnapshot)->Result<Self>{Snapshot::from_native(receipt)}
+    pub(super) fn abi2_binding(&self)->Option<(Uuid,Uuid,Instant)>{
+        Some((Uuid::from_bytes(self.snapshot.call),self.snapshot.revision?,self.snapshot.expires?))
+    }
+    pub(super) fn context(&self)->&VerifiedContext{&self.context}
+    pub(super) fn digest(&self)->[u8;32]{self.digest}
+    pub(super) fn input(&self)->&[u8]{&self.input}
+    pub(super) fn consistent(&self)->bool{sha(&self.input)==self.digest&&self.input==self.snapshot.request()}
+    pub(super) fn verify_output(&self,raw:&[u8])->Result<()>{self.snapshot.verify_output(raw)}
+    pub(super) fn summary(&self)->([u32;4], &'static str){(self.snapshot.counts,self.snapshot.status().0)}
+    #[cfg(test)]
+    pub(super) fn fixture(context:VerifiedContext,call:Uuid,revision:Uuid,counts:[u32;4],expires:Instant)->Self{
+        let(head_len,head)=head_bytes(context.head()).unwrap();
+        let snapshot=Snapshot{call:*call.as_bytes(),head_len,head,generation:context.generation(),counts,expires:Some(expires),revision:Some(revision)};
+        let input=snapshot.request();let digest=sha(&input);Self{snapshot,context,input,digest}
+    }
+}
 
 // Only the future authenticated owner/permission/contribution resolver can
 // supply a production slot approval. There is no public or release fixture.

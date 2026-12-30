@@ -1,6 +1,6 @@
 //! Preview main-window only, native consent to acquire/install disabled bytes.
 //! No renderer path, signer, agent, credential, command or execution authority.
-use super::{acquisition::executable,broker::{component_snapshot::quarantine::DisabledPackage,harness_selection::host_context::live_target::QuarantineOwner},registry::executable_quarantine::{Exact,EnableUnavailable},operation,invalid,Result};
+use super::{acquisition::executable,broker::{component_snapshot::quarantine::DisabledPackage,harness_selection::host_context::live_target::QuarantineOwner},registry::executable_quarantine::{Exact,EnableUnavailable,QuarantineInspection},operation,invalid,Result};
 use tauri::{Manager,WebviewWindow};
 use tauri_plugin_dialog::{DialogExt,MessageDialogButtons,MessageDialogKind};
 use std::{sync::{Arc,Mutex,atomic::{AtomicBool,Ordering}},time::{Duration,Instant}};
@@ -36,6 +36,19 @@ pub(crate) async fn executable_quarantine_list(window:WebviewWindow)->Result<Vec
     let owner=QuarantineOwner::capture(&window)?;
     let rows=operation(window.app_handle().clone(),|store|store.quarantine_list()).await?;
     owner.recheck(&window)?;Ok(rows)
+}
+/// Read only exact immutable package metadata in the existing native owner
+/// and registry generation. No consent request, signer or process is invoked.
+#[tauri::command]
+pub(crate) async fn executable_quarantine_inspect(window:WebviewWindow,identity:Exact)->Result<QuarantineInspection>{
+    let owner=QuarantineOwner::capture(&window)?;
+    let app=window.app_handle().clone();
+    operation(app,move|store|{
+        owner.recheck(&window)?;
+        let inspection=owner.with_commit(||store.quarantine_inspect(&identity))?;
+        owner.recheck(&window)?;
+        Ok(inspection)
+    }).await
 }
 #[tauri::command]
 pub(crate) async fn executable_quarantine_install(window:WebviewWindow,source:Option<String>,replace:Option<Exact>)->Result<Vec<Exact>>{

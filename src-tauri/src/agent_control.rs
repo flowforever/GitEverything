@@ -194,7 +194,7 @@ pub(super) async fn control(window:WebviewWindow,state:&AppState,handle:String,a
 #[cfg(test)]
 mod tests{
     #[tauri::command]
-    fn native_optional_channel_probe(native_control: super::OptionalNativeControl) -> Option<u32> {
+    async fn native_optional_channel_probe(native_control: super::OptionalNativeControl) -> Option<u32> {
         native_control.into_inner().map(|channel| channel.id())
     }
     #[test]
