@@ -1,0 +1,993 @@
+{
+  "base": "d57a7285f1432c3021add6d38d1de92c1d357bcf",
+  "baseTree": "5be89c5001ead7853ea4ac9c580827f866ba1259",
+  "parent": "a64246eca8a04f70caf79903e7590a5305dd21f8",
+  "parentTree": "7e215c6e6a90b4598a2f5edb059ab7b8e2192958",
+  "sourceTree": "f744b162bdbc523c0ce92ce0030dbeb74df563ff",
+  "sourcePaths": 104,
+  "directPaths": 28,
+  "branch": "test/refactor-integrated-compatibility-validation-20261230",
+  "workflow": ".github/workflows/refactor-integrated-compatibility-source-validation.yml",
+  "guard": "scripts/refactor-integrated-compatibility-source-validation.py",
+  "manifest": "test/e2e/refactor-integrated-compatibility-source-validation.json",
+  "windowsRunner": "scripts/refactor-integrated-compatibility-windows-libtest-seal-run.py",
+  "paths": [
+    {
+      "path": "changelog.d/fixed-review-window-reopen-selection.md",
+      "old": "0000000000000000000000000000000000000000",
+      "new": "92aac58a332f6ab7c2a2a28a5bb6c09d49d0ebad"
+    },
+    {
+      "path": "scripts/e2e-paired-renderer-performance.sh",
+      "old": "b472ab6724c082069a748b2a0a92d7bb607de08b",
+      "new": "9c52fc003bbade366ad06173d0d2799508d9841e"
+    },
+    {
+      "path": "scripts/pr-section-pick.test.mjs",
+      "old": "3ac1131fe4291726967ab4890df817b91d201492",
+      "new": "4b1225b5d0fc1087588936f1ca2092946033cd03"
+    },
+    {
+      "path": "src/features/pulls/RemotePrView.tsx",
+      "old": "41a8672dda251a97891850c3037663e60185de3f",
+      "new": "439b307972b9e56436d38e681f8f96260b4b7852"
+    },
+    {
+      "path": "src/features/pulls/RemotePrViewParts.tsx",
+      "old": "4dea934177f5e851da862d134f311f067c1ce5b1",
+      "new": "b065ab31e567a65ee8ae3bc8bdccdb424753edea"
+    },
+    {
+      "path": "src/features/repository/RepositoryView.tsx",
+      "old": "a1da1521f48c6be91bb5b3cf829b2d3964533ca9",
+      "new": "eb27f43ffe658a160fd07051433fad3d3ee7e075"
+    },
+    {
+      "path": "src/features/review-windows/closed-selection.ts",
+      "old": "0000000000000000000000000000000000000000",
+      "new": "ad6a1d2de88cd7472bd7f5a9e214983c204058f2"
+    },
+    {
+      "path": "src/features/review-windows/DetachedReviewWindow.tsx",
+      "old": "ff8e1091ec82120b15f6f46ef90139dc606ce7cb",
+      "new": "f82685a4d2a155b6cd37f32a7a023026336f1a65"
+    },
+    {
+      "path": "src/features/review-windows/useReviewWindows.ts",
+      "old": "b9e3b90ac1cad037e62ca4eb87a0b864c46bce08",
+      "new": "6f88ab031a3543c50fde86fd36a5084932e75ee1"
+    },
+    {
+      "path": "src/lib/i18n/zh-CN.ts",
+      "old": "7eb36e43016b73d797abbe8547458542fdc6a65e",
+      "new": "44bd63d7319080d11b68a3b6fad9b7c828a02183"
+    },
+    {
+      "path": "src/lib/stores/ui.ts",
+      "old": "7edd31d4accbc501c809d62ef9c4f20f6de90937",
+      "new": "2b5a2240bdc91543a9808389e1f9cb39e9e95ac4"
+    },
+    {
+      "path": "src/lib/stores/work-documents.ts",
+      "old": "eaa75932bfe3f098f80b314421dc91d9df8ae4ab",
+      "new": "0c51409a54a337707aa491bbd08f7de5f172ee12"
+    },
+    {
+      "path": "src/test/mr-refresh-retained-comparison.test.tsx",
+      "old": "1e5c992796cc1362bf7b9fa6c3dcbaa2c3654c6c",
+      "new": "cc358858ce5c4b8f993210d2f92a2fd69ae1e889"
+    },
+    {
+      "path": "src/test/review-window-handoff.test.ts",
+      "old": "a0899c9037b2d0eef296c1a73c42fbb675bc64ef",
+      "new": "8493daf4ae83cbf52aa92cf65e366235843a1f62"
+    },
+    {
+      "path": "test/apple-repo-browser/agent-observation-scope-fixture.html",
+      "old": "0000000000000000000000000000000000000000",
+      "new": "d8ffcb986061e6f88e2988c7619f56939a649715"
+    },
+    {
+      "path": "test/apple-repo-browser/agent-observation-scope-fixture.tsx",
+      "old": "0000000000000000000000000000000000000000",
+      "new": "c6f9f3e8c2a7589602840062c78e1330ab9d583a"
+    },
+    {
+      "path": "test/apple-repo-browser/agent-observation-scope-journey.mjs",
+      "old": "0000000000000000000000000000000000000000",
+      "new": "93af64a5fa2867013dc0bd18f36449a6569e65db"
+    },
+    {
+      "path": "test/apple-repo-browser/palette-focus-check.mjs",
+      "old": "0000000000000000000000000000000000000000",
+      "new": "c6d3c0c5dc7e91bb6e6faea40e350cad9c90189e"
+    },
+    {
+      "path": "test/apple-repo-browser/palette-focus-journey.mjs",
+      "old": "0000000000000000000000000000000000000000",
+      "new": "cf221ebc8bb6b20df7f3123e359cebf3d8228757"
+    },
+    {
+      "path": "test/apple-repo-browser/palette-focus-regression.mjs",
+      "old": "0000000000000000000000000000000000000000",
+      "new": "0c727cef2ddc3ea0854226a3308af5cc2ba9d035"
+    },
+    {
+      "path": "test/apple-repo-browser/tools-integrations-journey-fixture-data.ts",
+      "old": "0000000000000000000000000000000000000000",
+      "new": "99325c8d1f9b781745ec182217d41d074da9fc7c"
+    },
+    {
+      "path": "test/apple-repo-browser/tools-integrations-journey-fixture.html",
+      "old": "0000000000000000000000000000000000000000",
+      "new": "1419110bcdafae4d49a42ea45d67ef59f95e5856"
+    },
+    {
+      "path": "test/apple-repo-browser/tools-integrations-journey-fixture.tsx",
+      "old": "0000000000000000000000000000000000000000",
+      "new": "c259e5bdd74a85473461c1b6fa6b8488dec6327b"
+    },
+    {
+      "path": "test/apple-repo-browser/tray-activity-semantic-check.mjs",
+      "old": "0000000000000000000000000000000000000000",
+      "new": "ed717d63a5b51f7b788830c0f95311821754d93b"
+    },
+    {
+      "path": "test/apple-repo-browser/tray-activity-semantic.html",
+      "old": "0000000000000000000000000000000000000000",
+      "new": "2d653d1c5d4681e46bc9dcdb7c3454ca8dacda04"
+    },
+    {
+      "path": "test/apple-repo-browser/tray-activity-semantic.tsx",
+      "old": "0000000000000000000000000000000000000000",
+      "new": "454d4d58feab91534b473bd10906124430f67a70"
+    },
+    {
+      "path": "test/apple-review-browser/check-preferences.mjs",
+      "old": "96a1c02f71374a9cfbf672a5472d890ed6cdafe8",
+      "new": "95f6410da5bbba00917db5e63366dd77ec62cec8"
+    },
+    {
+      "path": "test/apple-review-browser/check.mjs",
+      "old": "c6f23ce7661d2e87496db4cc37474dcc11be6b35",
+      "new": "4976e7e0d73f2175c27f78f3664bc127e8ad31df"
+    },
+    {
+      "path": "test/apple-review-browser/file-navigation-keys.mjs",
+      "old": "0000000000000000000000000000000000000000",
+      "new": "fa7ab0e1aa606f6ac8619f9f5198a461785f8d41"
+    },
+    {
+      "path": "test/apple-review-browser/fixture.tsx",
+      "old": "9ce590c4e7508757981530fd7d4771c3f7e28ed6",
+      "new": "03c829161481b89f55756c2357a922d1c821421a"
+    },
+    {
+      "path": "test/apple-review-browser/markdown-quiet.mjs",
+      "old": "0000000000000000000000000000000000000000",
+      "new": "b2a626a9bb866f74925ab113a894a9573a289374"
+    },
+    {
+      "path": "test/apple-review-browser/markdown-quiet.test.mjs",
+      "old": "0000000000000000000000000000000000000000",
+      "new": "cf0bc9447813bffb8736edfc1ada9c8919fb92b8"
+    },
+    {
+      "path": "test/apple-review-browser/mr-refresh/check.mjs",
+      "old": "0000000000000000000000000000000000000000",
+      "new": "00e268853b92c219fbddf5e523d1f9a07c277a11"
+    },
+    {
+      "path": "test/apple-review-browser/mr-refresh/fixture.html",
+      "old": "0000000000000000000000000000000000000000",
+      "new": "d0ea8b00682bb06f98bd1ae1679b21908e3a2da7"
+    },
+    {
+      "path": "test/apple-review-browser/mr-refresh/fixture.tsx",
+      "old": "0000000000000000000000000000000000000000",
+      "new": "1f4fb66f1b82589f01f20cfc822a42c55ebe1bb8"
+    },
+    {
+      "path": "test/apple-review-browser/two-code-hunks-check.mjs",
+      "old": "0000000000000000000000000000000000000000",
+      "new": "431645ac8f9b728f3d41557d88db7ff910b691c5"
+    },
+    {
+      "path": "test/apple-review-browser/two-code-hunks-journey.mjs",
+      "old": "0000000000000000000000000000000000000000",
+      "new": "a0f95509525e4b73f9e8aa23b651c6e9c853a6e8"
+    },
+    {
+      "path": "test/e2e/catalog/cases.json",
+      "old": "280028e17564f05020517086cc0cee6d30c21c10",
+      "new": "507805463e57c03e92e5a90e08da7e39b4aaa27e"
+    },
+    {
+      "path": "test/e2e/changes/mr-close-reopen-selection-retention.json",
+      "old": "0000000000000000000000000000000000000000",
+      "new": "fbae6e0f12aba8673f62a7f106613802d270b563"
+    },
+    {
+      "path": "docs/extension-development.md",
+      "old": "2a3644689544ed48161ab4326e68c440a9796dfe",
+      "new": "5a69f6ccd09f93c690d477818eb98238bce79d86"
+    },
+    {
+      "path": "examples/plugins/README.md",
+      "old": "6741c669008fcb0ca67516847c9fe5f4de2c0674",
+      "new": "3b9f2a2be7f2c66c3670171519e50c4302b727b7"
+    },
+    {
+      "path": "user-manual/navigation.mjs",
+      "old": "4623696c4afe7f2c10db36a5b06eda4deb15ba51",
+      "new": "992d37af7bdf5a55f0be3aec6030c700c472cde6"
+    },
+    {
+      "path": "user-manual/en/extension-development.md",
+      "old": "0000000000000000000000000000000000000000",
+      "new": "9751407eb33f989bedaf8b99937d954b71791895"
+    },
+    {
+      "path": "user-manual/zh-CN/extension-development.md",
+      "old": "0000000000000000000000000000000000000000",
+      "new": "c601bce40062763dc9b2bd63ddd23858f504383a"
+    },
+    {
+      "path": "user-manual/en/settings.md",
+      "old": "d63b4a5d970b36ef5dc355a544bd7fac0c6cf159",
+      "new": "e98d01f530dcd665782ae3e2aa7cb1e2ddc8873a"
+    },
+    {
+      "path": "user-manual/zh-CN/settings.md",
+      "old": "f1c233ee7458b08109562404b979d7975a421600",
+      "new": "01458bd7fb6599864c98fed822ebdb564ab96c61"
+    },
+    {
+      "path": "README.md",
+      "old": "2576af730bbfa834e912335a6af7765882405853",
+      "new": "98a3b16c3d1466671fc6b23502831869950c99f0"
+    },
+    {
+      "path": "examples/plugins/pi-harness-descriptor/manifest.json",
+      "old": "0000000000000000000000000000000000000000",
+      "new": "956a6a1e93eb877429119ad49526e5851f8df6ec"
+    },
+    {
+      "path": "examples/plugins/pi-harness-descriptor/README.md",
+      "old": "0000000000000000000000000000000000000000",
+      "new": "0452f5dcd5ec8fd8b62170ca9e676e79937196b4"
+    },
+    {
+      "path": "src-tauri/src/extensions/broker/worker_activation/executable.rs",
+      "old": "0bb1b5d8e0b31ebec8d3643e26cd71638eef5139",
+      "new": "414d9dabc8f1bc1876f1d387355be307a537b49a"
+    },
+    {
+      "path": "src-tauri/src/extensions/broker/worker_activation/executable/permission_ledger/typed_host.rs",
+      "old": "86894efc606687a85266a2ace693d98337055b01",
+      "new": "4e07da7fce63ba30ac81c404c231d0345123240e"
+    },
+    {
+      "path": "src-tauri/src/extensions/broker/harness_selection/native_approval/external_slot/adapter_transaction.rs",
+      "old": "fabf54c72db5a7e0af5c81bd8ab481ab25c84ca7",
+      "new": "a2beb00d43183227e012f604f97f0ab5e74c3cd7"
+    },
+    {
+      "path": "src/lib/extensions/agent-harness-provider-mapping.ts",
+      "old": "7516571a4041f2e1038c4aeea9deabeedcf0e189",
+      "new": "0a87c7013852cdf76dbe477f965ea0e747150828"
+    },
+    {
+      "path": "packages/plugin-sdk/local-curated-harness-fixture.mjs",
+      "old": "0000000000000000000000000000000000000000",
+      "new": "127714c7045e75ffd767edeb365ba1c1ae9a8aa0"
+    },
+    {
+      "path": "packages/plugin-sdk/local-curated-harness-fixture.test.mjs",
+      "old": "0000000000000000000000000000000000000000",
+      "new": "3ed9543b60cfab6822e3fd0881024e2665db6253"
+    },
+    {
+      "path": "src-tauri/src/extensions/broker/harness_selection/native_approval/external_slot/adapter_transaction/session_manager.rs",
+      "old": "549d08ef7fb122bd274c58ea24a0a86d86707727",
+      "new": "4c71e134d4e98baca9c14dc434485abe9062cff9"
+    },
+    {
+      "path": "src-tauri/src/extensions/broker/harness_selection/native_approval/external_slot/adapter_transaction/local_curated_actor.rs",
+      "old": "0000000000000000000000000000000000000000",
+      "new": "dbfc316f5e45e2527982c5edae7c86ccc3ee648e"
+    },
+    {
+      "path": "src-tauri/src/extensions/broker/harness_selection/native_approval/external_slot/adapter_transaction/session-manager.md",
+      "old": "d52818d63f40b94f751b238078341a08b072983a",
+      "new": "b40d6f1ee953072ce770baae1e8dc33e9a79638d"
+    },
+    {
+      "path": "src/features/extensions/curated-harness.md",
+      "old": "c36258d7c393ce129435c39328a46b34276b8e8e",
+      "new": "54c61376fab40d048fcce71967f641f03a83dfc0"
+    },
+    {
+      "path": "src-tauri/src/extensions/broker/harness_selection/host_context.rs",
+      "old": "a127d00adbe69434132ab5e7668b33fee955b064",
+      "new": "ff476690eef8f05cc079dd2361efcf4f0a62f768"
+    },
+    {
+      "path": "src/features/extensions/CuratedHarnessPanel.tsx",
+      "old": "15e4cf1d349a11c2640b837d3e3863c97bc1b6e4",
+      "new": "14359a3f5c6bff4ea8c71a9151873775cd988e6c"
+    },
+    {
+      "path": "src/test/curated-harness-native-session.test.ts",
+      "old": "65763234a1f79ed82a762ed23cc70eadb070bce2",
+      "new": "b81569b94720f8e743a75434fae826099daa3aaf"
+    },
+    {
+      "path": "src/test/extensions-settings.test.tsx",
+      "old": "5222d1df65bd8bcb09e102e0b40c646b515a4217",
+      "new": "c64580e515fdd0460ed20ea786a58c1c8db2bf46"
+    },
+    {
+      "path": "src-tauri/src/extensions/broker/harness_selection.rs",
+      "old": "4fa54cc57920f08645fb14890403e75b6724b831",
+      "new": "f20208d0a87bf501f99ec4df0775f57d9d044650"
+    },
+    {
+      "path": "src-tauri/src/extensions/broker/harness_selection/local_dev_profile.rs",
+      "old": "0000000000000000000000000000000000000000",
+      "new": "37c6019e5a28617cb567309392073b61da05c3c3"
+    },
+    {
+      "path": "src-tauri/src/extensions/broker/harness_selection/host_context/pi_selection.rs",
+      "old": "fe02057ab869c62d8f9fd0a543e642412fb233c9",
+      "new": "7809a16426b7c7928cc11e8d11a6479eacffa811"
+    },
+    {
+      "path": "src-tauri/src/extensions/mod.rs",
+      "old": "15bf71422601268ed5b9bf65a68e295372cbb45f",
+      "new": "58d74077b5355e87370fa3a701339df8c493a886"
+    },
+    {
+      "path": "src-tauri/src/lib.rs",
+      "old": "900ad256587c5ad16cf8db607f227a3ed6e7cf99",
+      "new": "ba886329123eb8a4f20da8c41db0c82e6fafc003"
+    },
+    {
+      "path": "src/features/extensions/PiLocalProfileObservationPanel.tsx",
+      "old": "0000000000000000000000000000000000000000",
+      "new": "496c22fd9ae4c5d12aa728e62cf270aa4d7d369b"
+    },
+    {
+      "path": "src/features/extensions/ExtensionsSection.tsx",
+      "old": "72507828d8e2069fc4e01bb42513f8460bff0845",
+      "new": "dbf290f8307eab4055b33ec9d7f33423d60ad5b7"
+    },
+    {
+      "path": "src/test/pi-local-profile-observation.test.tsx",
+      "old": "0000000000000000000000000000000000000000",
+      "new": "de1e522d12895373a6fea814bd971625d3446b80"
+    },
+    {
+      "path": "src-tauri/src/extensions/broker/harness_selection/native_approval/external_slot/adapter_transaction/local_curated_projection.rs",
+      "old": "0000000000000000000000000000000000000000",
+      "new": "82834ca66dcfd64321f533d108a43b9d51ebffe6"
+    },
+    {
+      "path": "src/lib/extensions/curated-harness-projection.ts",
+      "old": "0000000000000000000000000000000000000000",
+      "new": "5a3d45b2a8b0ea5d5305b745ff7166cfd37643d3"
+    },
+    {
+      "path": "src/test/curated-harness-projection.test.ts",
+      "old": "0000000000000000000000000000000000000000",
+      "new": "2e9566ac83e1b002764cbd349bf2ce607d084215"
+    },
+    {
+      "path": "src-tauri/src/extensions/broker/harness_selection/native_approval/external_slot/adapter_transaction/local-curated-projection.md",
+      "old": "0000000000000000000000000000000000000000",
+      "new": "8659aa999af01ece96b8a817782a31f17b9c562a"
+    },
+    {
+      "path": "test/e2e/changes/plugin-local-profile-owned-projection.json",
+      "old": "0000000000000000000000000000000000000000",
+      "new": "c871c9e91262381ef80e71095b282dd3326a3ec9"
+    },
+    {
+      "path": "plugin-host/src/runtime.rs",
+      "old": "40976b2f95db832436aa8a51bde23981827a1a12",
+      "new": "e1e86b5b0ccd850245d631f5355fc429594fbf7d"
+    },
+    {
+      "path": "plugin-host/src/runtime/authorized_snapshot.rs",
+      "old": "0000000000000000000000000000000000000000",
+      "new": "294d6421a40deea91de07c6667eddee4be4279d7"
+    },
+    {
+      "path": "plugin-host/tests/fixtures/authorized-snapshot.wat",
+      "old": "0000000000000000000000000000000000000000",
+      "new": "597d1317328dfa37d4ab1e65ee4b3d4dfa9add55"
+    },
+    {
+      "path": "plugin-host/wit/authorized-transform.wit",
+      "old": "0000000000000000000000000000000000000000",
+      "new": "207c5959e00427bb8e8151619f1f8f22c5d09b4c"
+    },
+    {
+      "path": "plugin-host/authorized-snapshot.md",
+      "old": "0000000000000000000000000000000000000000",
+      "new": "dc5354dd5b74c2e2cbf7d7e28b9bdfc3352f783c"
+    },
+    {
+      "path": "src-tauri/src/extensions/broker/component_snapshot/quarantine.rs",
+      "old": "4d7a6fbfacda3a1847428ac77b95826b04c0d3b3",
+      "new": "abd4c6af8de0f3a46cba1b156497fba3d6831379"
+    },
+    {
+      "path": "src-tauri/src/extensions/registry/executable_quarantine.rs",
+      "old": "8e9cdd7836e8d7ee64740df3dd8815ef3cc6bb0d",
+      "new": "eb0d68d31aaee71b5338581d50646015faac0665"
+    },
+    {
+      "path": "src-tauri/src/extensions/executable_ipc.rs",
+      "old": "28319f7e9f2fc14ea271766d5269dc6aee542595",
+      "new": "aed0d7176fa1bc080130e4c417a52e27c47eccee"
+    },
+    {
+      "path": "src/lib/extensions/executable-quarantine-inspection.ts",
+      "old": "0000000000000000000000000000000000000000",
+      "new": "545f76153dea8ef5b48df82f4d24cfa68fdfb27f"
+    },
+    {
+      "path": "src/features/extensions/ExecutableQuarantinePanel.tsx",
+      "old": "082a05f22aee0b42293f8e0e30801b401a3626cf",
+      "new": "9df11868acfdf139af55c55329d482badeb4cbd8"
+    },
+    {
+      "path": "src/test/executable-quarantine-inspection.test.ts",
+      "old": "0000000000000000000000000000000000000000",
+      "new": "8987a581401ae413225c579eec9456345562afca"
+    },
+    {
+      "path": "src/test/executable-quarantine-panel.test.tsx",
+      "old": "4117ab9bcd5c357596152741635c2b3d388a2ea5",
+      "new": "fb18f920972959d0b459fd7579d5f962189e7b1c"
+    },
+    {
+      "path": "src/features/extensions/executable-quarantine-inspection.md",
+      "old": "0000000000000000000000000000000000000000",
+      "new": "f2a5b2b73991c48de305c0288b77ccfcb97813c9"
+    },
+    {
+      "path": "plugin-host/src/lib.rs",
+      "old": "f3abdce59b64296237d2400b75393c48d7b45588",
+      "new": "b772a9332d3494368341815497775ad4a0154d05"
+    },
+    {
+      "path": "plugin-host/src/runtime/snapshot_transport.rs",
+      "old": "0000000000000000000000000000000000000000",
+      "new": "e87f6f59b754b5d1716c43a2c1e317bc521cc979"
+    },
+    {
+      "path": "plugin-host/src/snapshot_wire.rs",
+      "old": "0000000000000000000000000000000000000000",
+      "new": "ad5185061227427b918f136168560d7d1dc0334b"
+    },
+    {
+      "path": "src-tauri/src/extensions/broker/worker_activation.rs",
+      "old": "fc4f8315b210b918db9b436286f7824e83f0b89d",
+      "new": "1e815d0fd2b810e8c53602fcaf3b47bc8c826aac"
+    },
+    {
+      "path": "src-tauri/src/extensions/broker/worker_activation/snapshot_wire.rs",
+      "old": "0000000000000000000000000000000000000000",
+      "new": "ad5185061227427b918f136168560d7d1dc0334b"
+    },
+    {
+      "path": "src-tauri/src/extensions/broker/worker_activation/executable/snapshot_transport.rs",
+      "old": "0000000000000000000000000000000000000000",
+      "new": "f0978281abe69b5aa71ae72c7838316650c3c7d8"
+    },
+    {
+      "path": "src-tauri/src/agent_control.rs",
+      "old": "af6af0493905e2bf27c4596baa78a8d71f921412",
+      "new": "9b8ed6b06da95b15395d7010df719d43dac9bb46"
+    },
+    {
+      "path": "test/e2e/changes/plugin-quarantine-metadata-inspection.json",
+      "old": "0000000000000000000000000000000000000000",
+      "new": "1a2474d013ce6975db02931d1f5475d59da45f39"
+    },
+    {
+      "path": "src-tauri/src/extensions/broker/component_snapshot.rs",
+      "old": "6754fe1df4e550fd3e143620ee3f8f4dc49f0650",
+      "new": "70ca7983072ad6dfc845093476e549ada2e8312d"
+    },
+    {
+      "path": "src-tauri/src/extensions/broker/component_snapshot/abi2_catalog.rs",
+      "old": "0000000000000000000000000000000000000000",
+      "new": "55b382c8b1183a5c0d5de1a7ef7b2ab08aaa0e3e"
+    },
+    {
+      "path": "src-tauri/src/extensions/broker/component_snapshot/abi2-catalog.md",
+      "old": "0000000000000000000000000000000000000000",
+      "new": "4b6028637312b8a9feecc9519ab94652cf6e9e14"
+    },
+    {
+      "path": "test/e2e/changes/plugin-abi2-private-snapshot-transport.json",
+      "old": "0000000000000000000000000000000000000000",
+      "new": "cee94d1e0017e820104c9197583bd60817dcb711"
+    },
+    {
+      "path": "src-tauri/src/extensions/broker/worker_activation/executable/output_publication.rs",
+      "old": "8c730310fd5cfe7017732e9f9c92c16d2fe176ab",
+      "new": "6850e652e2bfb8a7630f137dc2575a417fea1e1f"
+    },
+    {
+      "path": "src-tauri/src/extensions/broker/harness_selection/host_context/live_target.rs",
+      "old": "90f80224007a1874646d244eef1ae721e0f6655f",
+      "new": "c631cfc081a33eee3fdb24de9c0c14050ebcea3d"
+    },
+    {
+      "path": "src-tauri/src/extensions/broker/worker_activation/executable/snapshot_transport/typed_publication.rs",
+      "old": "0000000000000000000000000000000000000000",
+      "new": "7cf9139a77b7cdc3f7789e7ae185761e82ba8755"
+    }
+  ],
+  "direct": [
+    {
+      "path": "src-tauri/src/extensions/broker/component_snapshot/quarantine.rs",
+      "old": "4d7a6fbfacda3a1847428ac77b95826b04c0d3b3",
+      "new": "abd4c6af8de0f3a46cba1b156497fba3d6831379"
+    },
+    {
+      "path": "src-tauri/src/extensions/registry/executable_quarantine.rs",
+      "old": "8e9cdd7836e8d7ee64740df3dd8815ef3cc6bb0d",
+      "new": "eb0d68d31aaee71b5338581d50646015faac0665"
+    },
+    {
+      "path": "src-tauri/src/extensions/executable_ipc.rs",
+      "old": "28319f7e9f2fc14ea271766d5269dc6aee542595",
+      "new": "aed0d7176fa1bc080130e4c417a52e27c47eccee"
+    },
+    {
+      "path": "src-tauri/src/lib.rs",
+      "old": "de3e1631d7975cc2a182e84749dd6153ceb56bcb",
+      "new": "ba886329123eb8a4f20da8c41db0c82e6fafc003"
+    },
+    {
+      "path": "src/lib/extensions/executable-quarantine-inspection.ts",
+      "old": "0000000000000000000000000000000000000000",
+      "new": "545f76153dea8ef5b48df82f4d24cfa68fdfb27f"
+    },
+    {
+      "path": "src/features/extensions/ExecutableQuarantinePanel.tsx",
+      "old": "082a05f22aee0b42293f8e0e30801b401a3626cf",
+      "new": "9df11868acfdf139af55c55329d482badeb4cbd8"
+    },
+    {
+      "path": "src/test/executable-quarantine-inspection.test.ts",
+      "old": "0000000000000000000000000000000000000000",
+      "new": "8987a581401ae413225c579eec9456345562afca"
+    },
+    {
+      "path": "src/test/executable-quarantine-panel.test.tsx",
+      "old": "4117ab9bcd5c357596152741635c2b3d388a2ea5",
+      "new": "fb18f920972959d0b459fd7579d5f962189e7b1c"
+    },
+    {
+      "path": "src/features/extensions/executable-quarantine-inspection.md",
+      "old": "0000000000000000000000000000000000000000",
+      "new": "f2a5b2b73991c48de305c0288b77ccfcb97813c9"
+    },
+    {
+      "path": "plugin-host/src/runtime.rs",
+      "old": "9ead4487dcc806bccac45f3f3db4fde36bc23e73",
+      "new": "e1e86b5b0ccd850245d631f5355fc429594fbf7d"
+    },
+    {
+      "path": "plugin-host/src/runtime/authorized_snapshot.rs",
+      "old": "b72f417b4372a64ea5dfe6294f1095719599cf0b",
+      "new": "294d6421a40deea91de07c6667eddee4be4279d7"
+    },
+    {
+      "path": "plugin-host/authorized-snapshot.md",
+      "old": "c42a74c337f7d577e35bb2bd2c8f0804a869eb65",
+      "new": "dc5354dd5b74c2e2cbf7d7e28b9bdfc3352f783c"
+    },
+    {
+      "path": "plugin-host/src/lib.rs",
+      "old": "f3abdce59b64296237d2400b75393c48d7b45588",
+      "new": "b772a9332d3494368341815497775ad4a0154d05"
+    },
+    {
+      "path": "plugin-host/src/runtime/snapshot_transport.rs",
+      "old": "0000000000000000000000000000000000000000",
+      "new": "e87f6f59b754b5d1716c43a2c1e317bc521cc979"
+    },
+    {
+      "path": "plugin-host/src/snapshot_wire.rs",
+      "old": "0000000000000000000000000000000000000000",
+      "new": "ad5185061227427b918f136168560d7d1dc0334b"
+    },
+    {
+      "path": "src-tauri/src/extensions/broker/worker_activation.rs",
+      "old": "fc4f8315b210b918db9b436286f7824e83f0b89d",
+      "new": "1e815d0fd2b810e8c53602fcaf3b47bc8c826aac"
+    },
+    {
+      "path": "src-tauri/src/extensions/broker/worker_activation/snapshot_wire.rs",
+      "old": "0000000000000000000000000000000000000000",
+      "new": "ad5185061227427b918f136168560d7d1dc0334b"
+    },
+    {
+      "path": "src-tauri/src/extensions/broker/worker_activation/executable.rs",
+      "old": "c91fed668d0bcd8b9429061e357030a150a4d5ea",
+      "new": "414d9dabc8f1bc1876f1d387355be307a537b49a"
+    },
+    {
+      "path": "src-tauri/src/extensions/broker/worker_activation/executable/snapshot_transport.rs",
+      "old": "0000000000000000000000000000000000000000",
+      "new": "f0978281abe69b5aa71ae72c7838316650c3c7d8"
+    },
+    {
+      "path": "src-tauri/src/agent_control.rs",
+      "old": "af6af0493905e2bf27c4596baa78a8d71f921412",
+      "new": "9b8ed6b06da95b15395d7010df719d43dac9bb46"
+    },
+    {
+      "path": "test/e2e/changes/plugin-quarantine-metadata-inspection.json",
+      "old": "0000000000000000000000000000000000000000",
+      "new": "1a2474d013ce6975db02931d1f5475d59da45f39"
+    },
+    {
+      "path": "src-tauri/src/extensions/broker/component_snapshot.rs",
+      "old": "6754fe1df4e550fd3e143620ee3f8f4dc49f0650",
+      "new": "70ca7983072ad6dfc845093476e549ada2e8312d"
+    },
+    {
+      "path": "src-tauri/src/extensions/broker/component_snapshot/abi2_catalog.rs",
+      "old": "0000000000000000000000000000000000000000",
+      "new": "55b382c8b1183a5c0d5de1a7ef7b2ab08aaa0e3e"
+    },
+    {
+      "path": "src-tauri/src/extensions/broker/component_snapshot/abi2-catalog.md",
+      "old": "0000000000000000000000000000000000000000",
+      "new": "4b6028637312b8a9feecc9519ab94652cf6e9e14"
+    },
+    {
+      "path": "test/e2e/changes/plugin-abi2-private-snapshot-transport.json",
+      "old": "0000000000000000000000000000000000000000",
+      "new": "cee94d1e0017e820104c9197583bd60817dcb711"
+    },
+    {
+      "path": "src-tauri/src/extensions/broker/worker_activation/executable/output_publication.rs",
+      "old": "8c730310fd5cfe7017732e9f9c92c16d2fe176ab",
+      "new": "6850e652e2bfb8a7630f137dc2575a417fea1e1f"
+    },
+    {
+      "path": "src-tauri/src/extensions/broker/harness_selection/host_context/live_target.rs",
+      "old": "90f80224007a1874646d244eef1ae721e0f6655f",
+      "new": "c631cfc081a33eee3fdb24de9c0c14050ebcea3d"
+    },
+    {
+      "path": "src-tauri/src/extensions/broker/worker_activation/executable/snapshot_transport/typed_publication.rs",
+      "old": "0000000000000000000000000000000000000000",
+      "new": "7cf9139a77b7cdc3f7789e7ae185761e82ba8755"
+    }
+  ],
+  "workflowGraph": [
+    {
+      "path": ".github/workflows/appimage-check.yml",
+      "blob": "7c8b8c9adca952f5a22c2c874e9febb0e3dede6d"
+    },
+    {
+      "path": ".github/workflows/changelog.yml",
+      "blob": "91d851c5106ed01c86443333c4c05f00fdddee61"
+    },
+    {
+      "path": ".github/workflows/deploy-user-manual.yml",
+      "blob": "8b6f5c27b18861a9ed33cd879fcd9416b76a4a15"
+    },
+    {
+      "path": ".github/workflows/e2e-catalog.yml",
+      "blob": "46b45987565bf60e93b68613ca18d4c2619aa4d4"
+    },
+    {
+      "path": ".github/workflows/e2e-performance-pair.yml",
+      "blob": "1c6ff2eccec539c09c7cbbfa9931f32ea9a81b48"
+    },
+    {
+      "path": ".github/workflows/e2e-regression.yml",
+      "blob": "55bbb2994e050742150a63b61e3c782be140d4e9"
+    },
+    {
+      "path": ".github/workflows/e2e-schedule-audit.yml",
+      "blob": "03d54e7663fbcac6f57d0ec7006e7128c5623695"
+    },
+    {
+      "path": ".github/workflows/fork-stable-release.yml",
+      "blob": "c9ddc7af571b061566e5cc15f386adf2b976de43"
+    },
+    {
+      "path": ".github/workflows/frontend.yml",
+      "blob": "9c83833482fb88e42146ddc5a5a03f838f3da4c3"
+    },
+    {
+      "path": ".github/workflows/homebrew.yml",
+      "blob": "5258ded4a44c847211b9ed2b3e7edbcf62dc98ea"
+    },
+    {
+      "path": ".github/workflows/preview-updater-check.yml",
+      "blob": "59ef3fd99d2e69135498b0e7a4749482c5ba91a1"
+    },
+    {
+      "path": ".github/workflows/preview-updater-native.yml",
+      "blob": "a040d56f441f1c6c5ea2d6b9a0011480cb4c1d22"
+    },
+    {
+      "path": ".github/workflows/preview-updater-windows.yml",
+      "blob": "d44ab34338f1d29f72bb9f88fad530905fbdbcb1"
+    },
+    {
+      "path": ".github/workflows/push-preview.yml",
+      "blob": "df832fee7d8cb9f88bef653e177ea7e2e08237ab"
+    },
+    {
+      "path": ".github/workflows/quality.yml",
+      "blob": "a1dc8ddbecd00f1071b33a219e08a260fb5e3c37"
+    },
+    {
+      "path": ".github/workflows/refactor-worker-preview-candidate.yml",
+      "blob": "bc73d4dafc94b9f9ff694038b9c589f93847e2dc"
+    },
+    {
+      "path": ".github/workflows/release.yml",
+      "blob": "4ad38dcc2f63d4872bf4f61ccef8e4cfa2fc7deb"
+    },
+    {
+      "path": ".github/workflows/rust-tests.yml",
+      "blob": "72f69396d9da406b56a1d16a6347f161083344df"
+    },
+    {
+      "path": ".github/workflows/signed-preview.yml",
+      "blob": "0a01ad433e55aae347e8ef8758b5b2ad6e986099"
+    },
+    {
+      "path": ".github/workflows/site-rebuild.yml",
+      "blob": "9672707459b0b543fe49fb13ba2ffee4f39510a6"
+    },
+    {
+      "path": ".github/workflows/site-scheduled-publish.yml",
+      "blob": "9c304b36400d4dfc4a4ff43bb204251316830e35"
+    },
+    {
+      "path": ".github/workflows/site.yml",
+      "blob": "c19cb9fbb899fbb65e805dd3fa7e44b2b45507d7"
+    }
+  ],
+  "nativeTestsByPlatform": {
+    "linux": [
+      "extensions::registry::executable_quarantine::tests::executable_quarantine_inspection_uses_current_immutable_material_and_never_grants_authority",
+      "extensions::registry::executable_quarantine::tests::executable_quarantine_restart_upgrade_stale_revoke_and_enable_denied",
+      "extensions::registry::executable_quarantine::tests::executable_quarantine_rollback_corruption_duplicate_and_busy_fail_closed",
+      "extensions::registry::executable_quarantine::tests::executable_quarantine_absent_list_does_not_create_and_partial_epoch_denies",
+      "extensions::registry::executable_quarantine::tests::executable_quarantine_forward_initial_interruption_reopens_disabled_once",
+      "extensions::registry::executable_quarantine::tests::executable_quarantine_forward_upgrade_and_revoke_never_restore_old_grant",
+      "extensions::registry::executable_quarantine::tests::executable_quarantine_forward_missing_foreign_corrupt_or_wrong_epoch_stage_denied",
+      "extensions::registry::executable_quarantine::tests::executable_quarantine_forward_hardlink_denied",
+      "extensions::registry::executable_quarantine::tests::executable_quarantine_forward_link_or_nonprivate_stage_denied",
+      "extensions::registry::executable_quarantine::tests::executable_quarantine_held_directory_move_never_redirects_write",
+      "extensions::executable_ipc::executable_quarantine_cancelled_or_expired_queued_operation_cannot_commit",
+      "extensions::broker::worker_activation::snapshot_wire::tests::snapshot_wire_exact_shared_frame_and_no_abi1_confusion",
+      "extensions::broker::worker_activation::snapshot_wire::tests::snapshot_wire_rejects_digest_mismatch_bounds_trailing_wrong_owner_and_failure_bytes",
+      "extensions::broker::worker_activation::executable::snapshot_transport::tests::snapshot_transport_exact_owner_one_dispatch_reaped_terminal_and_one_raw_take",
+      "extensions::broker::worker_activation::executable::snapshot_transport::tests::snapshot_transport_cancel_expiry_and_registry_change_never_publish",
+      "agent::agent_control::tests::native_optional_channel_ipc_preserves_legacy_and_rejects_malformed",
+      "extensions::broker::component_snapshot::abi2_catalog::tests::abi2_exact_signed_material_is_inactive_and_abi1_never_accepts_it",
+      "extensions::broker::component_snapshot::abi2_catalog::tests::abi2_rejects_catalog_signature_key_scope_and_worker_wire_tamper",
+      "extensions::broker::component_snapshot::abi2_catalog::tests::abi2_rejects_even_correctly_signed_wrong_manifest_version_import_and_tampered_bytes",
+      "extensions::broker::component_snapshot::abi2_catalog::tests::abi2_rechecks_same_held_native_candidate_and_no_catalog_api_downgrade",
+      "extensions::broker::worker_activation::executable::snapshot_transport::typed_publication::tests::abi2_publication_exact_typed_native_summary_never_serializes_guest_bytes",
+      "extensions::broker::worker_activation::executable::snapshot_transport::typed_publication::tests::abi2_publication_foreign_owner_input_tamper_and_registry_retirement_fail_closed",
+      "extensions::broker::worker_activation::executable::snapshot_transport::typed_publication::tests::abi2_publication_expired_status_revision_denies_even_when_transport_still_live"
+    ],
+    "macos": [
+      "extensions::registry::executable_quarantine::tests::executable_quarantine_inspection_uses_current_immutable_material_and_never_grants_authority",
+      "extensions::registry::executable_quarantine::tests::executable_quarantine_restart_upgrade_stale_revoke_and_enable_denied",
+      "extensions::registry::executable_quarantine::tests::executable_quarantine_rollback_corruption_duplicate_and_busy_fail_closed",
+      "extensions::registry::executable_quarantine::tests::executable_quarantine_absent_list_does_not_create_and_partial_epoch_denies",
+      "extensions::registry::executable_quarantine::tests::executable_quarantine_forward_initial_interruption_reopens_disabled_once",
+      "extensions::registry::executable_quarantine::tests::executable_quarantine_forward_upgrade_and_revoke_never_restore_old_grant",
+      "extensions::registry::executable_quarantine::tests::executable_quarantine_forward_missing_foreign_corrupt_or_wrong_epoch_stage_denied",
+      "extensions::registry::executable_quarantine::tests::executable_quarantine_forward_hardlink_denied",
+      "extensions::registry::executable_quarantine::tests::executable_quarantine_forward_link_or_nonprivate_stage_denied",
+      "extensions::registry::executable_quarantine::tests::executable_quarantine_held_directory_move_never_redirects_write",
+      "extensions::executable_ipc::executable_quarantine_cancelled_or_expired_queued_operation_cannot_commit",
+      "extensions::broker::worker_activation::snapshot_wire::tests::snapshot_wire_exact_shared_frame_and_no_abi1_confusion",
+      "extensions::broker::worker_activation::snapshot_wire::tests::snapshot_wire_rejects_digest_mismatch_bounds_trailing_wrong_owner_and_failure_bytes",
+      "extensions::broker::worker_activation::executable::snapshot_transport::tests::snapshot_transport_exact_owner_one_dispatch_reaped_terminal_and_one_raw_take",
+      "extensions::broker::worker_activation::executable::snapshot_transport::tests::snapshot_transport_cancel_expiry_and_registry_change_never_publish",
+      "agent::agent_control::tests::native_optional_channel_ipc_preserves_legacy_and_rejects_malformed",
+      "extensions::broker::component_snapshot::abi2_catalog::tests::abi2_exact_signed_material_is_inactive_and_abi1_never_accepts_it",
+      "extensions::broker::component_snapshot::abi2_catalog::tests::abi2_rejects_catalog_signature_key_scope_and_worker_wire_tamper",
+      "extensions::broker::component_snapshot::abi2_catalog::tests::abi2_rejects_even_correctly_signed_wrong_manifest_version_import_and_tampered_bytes",
+      "extensions::broker::component_snapshot::abi2_catalog::tests::abi2_rechecks_same_held_native_candidate_and_no_catalog_api_downgrade",
+      "extensions::broker::worker_activation::executable::snapshot_transport::typed_publication::tests::abi2_publication_exact_typed_native_summary_never_serializes_guest_bytes",
+      "extensions::broker::worker_activation::executable::snapshot_transport::typed_publication::tests::abi2_publication_foreign_owner_input_tamper_and_registry_retirement_fail_closed",
+      "extensions::broker::worker_activation::executable::snapshot_transport::typed_publication::tests::abi2_publication_expired_status_revision_denies_even_when_transport_still_live"
+    ],
+    "windows": [
+      "extensions::registry::executable_quarantine::tests::executable_quarantine_inspection_uses_current_immutable_material_and_never_grants_authority",
+      "extensions::registry::executable_quarantine::tests::executable_quarantine_restart_upgrade_stale_revoke_and_enable_denied",
+      "extensions::registry::executable_quarantine::tests::executable_quarantine_rollback_corruption_duplicate_and_busy_fail_closed",
+      "extensions::registry::executable_quarantine::tests::executable_quarantine_absent_list_does_not_create_and_partial_epoch_denies",
+      "extensions::registry::executable_quarantine::tests::executable_quarantine_forward_initial_interruption_reopens_disabled_once",
+      "extensions::registry::executable_quarantine::tests::executable_quarantine_forward_upgrade_and_revoke_never_restore_old_grant",
+      "extensions::registry::executable_quarantine::tests::executable_quarantine_forward_missing_foreign_corrupt_or_wrong_epoch_stage_denied",
+      "extensions::registry::executable_quarantine::tests::executable_quarantine_forward_hardlink_denied",
+      "extensions::executable_ipc::executable_quarantine_cancelled_or_expired_queued_operation_cannot_commit",
+      "extensions::broker::worker_activation::snapshot_wire::tests::snapshot_wire_exact_shared_frame_and_no_abi1_confusion",
+      "extensions::broker::worker_activation::snapshot_wire::tests::snapshot_wire_rejects_digest_mismatch_bounds_trailing_wrong_owner_and_failure_bytes",
+      "extensions::broker::worker_activation::executable::snapshot_transport::tests::snapshot_transport_exact_owner_one_dispatch_reaped_terminal_and_one_raw_take",
+      "extensions::broker::worker_activation::executable::snapshot_transport::tests::snapshot_transport_cancel_expiry_and_registry_change_never_publish",
+      "agent::agent_control::tests::native_optional_channel_ipc_preserves_legacy_and_rejects_malformed",
+      "extensions::broker::component_snapshot::abi2_catalog::tests::abi2_exact_signed_material_is_inactive_and_abi1_never_accepts_it",
+      "extensions::broker::component_snapshot::abi2_catalog::tests::abi2_rejects_catalog_signature_key_scope_and_worker_wire_tamper",
+      "extensions::broker::component_snapshot::abi2_catalog::tests::abi2_rejects_even_correctly_signed_wrong_manifest_version_import_and_tampered_bytes",
+      "extensions::broker::component_snapshot::abi2_catalog::tests::abi2_rechecks_same_held_native_candidate_and_no_catalog_api_downgrade",
+      "extensions::broker::worker_activation::executable::snapshot_transport::typed_publication::tests::abi2_publication_exact_typed_native_summary_never_serializes_guest_bytes",
+      "extensions::broker::worker_activation::executable::snapshot_transport::typed_publication::tests::abi2_publication_foreign_owner_input_tamper_and_registry_retirement_fail_closed",
+      "extensions::broker::worker_activation::executable::snapshot_transport::typed_publication::tests::abi2_publication_expired_status_revision_denies_even_when_transport_still_live"
+    ]
+  },
+  "nativeCounts": {
+    "linux": 23,
+    "macos": 23,
+    "windows": 21
+  },
+  "formatPaths": [
+    "src/lib/extensions/executable-quarantine-inspection.ts",
+    "src/features/extensions/ExecutableQuarantinePanel.tsx",
+    "src/test/executable-quarantine-inspection.test.ts",
+    "src/test/executable-quarantine-panel.test.tsx",
+    "test/e2e/changes/plugin-quarantine-metadata-inspection.json",
+    "test/e2e/changes/plugin-abi2-private-snapshot-transport.json"
+  ],
+  "sourceTests": [
+    "src/test/executable-quarantine-inspection.test.ts",
+    "src/test/executable-quarantine-panel.test.tsx"
+  ],
+  "priorVerified": {
+    "source": {
+      "id": 18216040861,
+      "sha256": "2040de577688aa7802e57c3385f450d40f7924531eed788ffa415ff66927789c",
+      "vitestPassed": 81,
+      "failed": 1,
+      "offlineFixturePassed": 4,
+      "descriptorValidateAndTestPassed": true
+    },
+    "tree": "a4a71b9ad8f38c8e112451fd4b57d38f5b78b948",
+    "run": 52689909712,
+    "attempt": 1,
+    "linux": {
+      "id": 18215868185,
+      "sha256": "a92ab2edabc1bd31877d5c844fd5f3a6b8dfb68e0982b6e038284c49528f09eb",
+      "namedPass": 41
+    },
+    "macos": {
+      "id": 18216092635,
+      "sha256": "31adfa4c658d1e11aff46dbb74f7e9b63afb26981568bdc84543401f880970e5",
+      "namedPass": 41
+    },
+    "windows": {
+      "id": 18215768159,
+      "sha256": "a68b36832b4608bbfc27ed6514fba59e472799d5d60fa5e2ac8b548cf416dca4",
+      "compiled": true,
+      "executedNamedTests": 0,
+      "binaryRetained": false
+    },
+    "reuseBoundary": "Previous exact59 Linux/Mac typed Host22 tests source+dependency unchanged; no new source admission. New native selected affected42 actual per platform; Windows61 encompasses prior unexecuted plus affected. Source old 81 not rerun except exact changed tests, full TS/quality/Pages not previously reached."
+  },
+  "earlierParent": "f947deb893504f0db3391d5642e10d1c9f1d103c",
+  "earlierTree": "da757fb212ec2f3af268209322e6616f9b251060",
+  "ancestor59": "1849dad59cfe58360050d4ef23df0c5d8c23c848",
+  "ancestor59Tree": "a4a71b9ad8f38c8e112451fd4b57d38f5b78b948",
+  "priorNext": {
+    "source": "f947deb893504f0db3391d5642e10d1c9f1d103c",
+    "tree": "da757fb212ec2f3af268209322e6616f9b251060",
+    "run": 52694177603,
+    "attempt": 1,
+    "sourceActual": {
+      "id": 18216429868,
+      "sha256": "14ca98af3877bd56b6287572027b180e969dadf87ee1b0b5fae74a070c04c3dc",
+      "focusedVitest": 57,
+      "appTS": true,
+      "testTS": true,
+      "lintOnlyErrors": 7
+    },
+    "linux": {
+      "id": 18216539859,
+      "sha256": "59eaf5e1049381813f037974de747e5ad50ae54e19f383c8e21fee5ad29f2507",
+      "nativeExecuted": 0,
+      "compilerErrors": "4 E0308 nested Result exact lines343/351/359/369"
+    },
+    "windows": {
+      "id": 18217383924,
+      "sha256": "5a4494941fcfe45638889ced29e783ffcc84918d8cad03cdd0224b800f61679c",
+      "nativeExecuted": 0,
+      "compilerErrors": "4 same E0308",
+      "exeRetained": false
+    },
+    "scope": "source semantic prior TS/Vitest unchanged (exact comment-only TS+native type fix+documentation), re-run actual missing Biome/catalog/scope/Pages and all affected native."
+  },
+  "priorCorrected": {
+    "source": "a64246eca8a04f70caf79903e7590a5305dd21f8",
+    "tree": "7e215c6e6a90b4598a2f5edb059ab7b8e2192958",
+    "run": 52696788704,
+    "attempt": 1,
+    "scope": {
+      "artifact": 18219035244,
+      "sha256": "34e14bce83b146899bf0b929800440b6c6989a17aa3ab0e9024b055ef25fab72"
+    },
+    "linux": {
+      "artifact": 18218088360,
+      "sha256": "58ea3db9516181b39cd1f5f4171003ef5c2e762e7afd7e63514ae574375d3633",
+      "named": 42
+    },
+    "windows": {
+      "seal": 18218922614,
+      "sealSha256": "c518ff89cf4199bdb1f1603d663989142da2480e95b1ebc058aa7fd90f7d132d",
+      "raw": 18217619703,
+      "rawSha256": "752aa35fed84e76f6774e4dae1d2f537c8e9fa6c080e9b554394bd6996593ab8",
+      "imageSha256": "487e806a1c69304c556ef0a58e3121eb30d112381196573bfd97ba4537f47dff",
+      "named": 61
+    },
+    "worker": {
+      "artifact": 18217179270,
+      "sha256": "0ee6ae78b25233b2c83c325e146d333cb8037d57b16b01466036732a2e29391b",
+      "named": 11
+    },
+    "sourceStatic": {
+      "artifact": 18218432287,
+      "sha256": "592780d6850a9bb59460352eb15b63c8379329a724713f0b7e5c01840f8cecac",
+      "biome47": true,
+      "fullStaticOneFailure": "cfg(test) native_optional_channel_probe synchronous; exact async correction next",
+      "laterGatesNotReached": true
+    },
+    "macos": "still active at manifest composition; no assumption",
+    "reuseBoundary": "Actual corrected81 projection/Profile native and prior source57+both TSC behavior unchanged by new targeted files; new native focused 23/23/21, worker affected9, source Inspector two test files and new affected TypeScript/Biome6 plus outstanding static/catalog/Pages. Later final unified normal CI mandatory."
+  },
+  "workerTests": [
+    "runtime::tests::actual_private_abi2_read_and_abi1_default_import_denial",
+    "runtime::tests::actual_private_abi2_wrong_or_additional_import_and_wrong_version_fail_closed",
+    "runtime::tests::actual_private_abi2_only_one_read_during_typed_run",
+    "runtime::tests::actual_private_abi2_keeps_independent_fuel_and_epoch_limits",
+    "runtime::authorized_snapshot::tests::exact_run_generation_module_input_snapshot_digest_and_expiry_are_independent",
+    "runtime::authorized_snapshot::tests::pre_run_double_read_missing_read_and_expiry_poison_even_if_guest_returns",
+    "snapshot_wire::tests::snapshot_wire_exact_shared_frame_and_no_abi1_confusion",
+    "snapshot_wire::tests::snapshot_wire_rejects_digest_mismatch_bounds_trailing_wrong_owner_and_failure_bytes",
+    "runtime::snapshot_transport::tests::actual_authorized_abi2_wire_roundtrip_requires_same_native_held_lease"
+  ],
+  "workerUnchanged": [
+    {
+      "key": "Cargo",
+      "blob": "5740f116fa33cbc95c3ca7fb20ce59c111862781"
+    },
+    {
+      "key": "CargoLock",
+      "blob": "2368a59d353ce31fa642405d47886cfde67e18e7"
+    },
+    {
+      "key": "wire",
+      "blob": "9058c39661aed981af246dd4210a617f089199fe"
+    },
+    {
+      "key": "main",
+      "blob": "139c2530bfaad3cb3730fbea3f59d18df76444d6"
+    },
+    {
+      "key": "supervisor",
+      "blob": "cdca8935e24ecedb5abe08ce67f450fbcb782021"
+    }
+  ]
+}
