@@ -1,0 +1,48 @@
+# One-time immutable observed-host-only dispatch. Never merge or run from master.
+name: Exact immutable Linux retained APP008 nested pane continuation observed host CI
+"on":
+  push:
+    branches: [test/e2e-current-linux-fresh-host-app008-47b85579-pane-v5-dispatch-20261230]
+    paths: ['.github/workflows/e2e-one-pass-dispatch.yml']
+permissions: {}
+concurrency:
+  group: exact-linux-immutable-observed-host-47b85579-pane-v5-app008-20261230
+  cancel-in-progress: false
+jobs:
+  scope:
+    if: ${{ github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything' && github.ref == 'refs/heads/test/e2e-current-linux-fresh-host-app008-47b85579-pane-v5-dispatch-20261230' && github.run_attempt == 1 }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+          ref: ${{ github.sha }}
+      - name: Verify exact one-time scope and mocks
+        run: |
+          echo "102a4b31808c3ab6a10022b90c26c0a348eda565274e9d7fb77702cd3c190cb8  scripts/e2e-one-pass-dispatch.py" | sha256sum -c
+          python3 -B scripts/e2e-one-pass-dispatch.test.py
+          python3 -B scripts/e2e-one-pass-dispatch.py scope
+  dispatch:
+    needs: scope
+    if: ${{ needs.scope.result == 'success' && github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything' && github.ref == 'refs/heads/test/e2e-current-linux-fresh-host-app008-47b85579-pane-v5-dispatch-20261230' && github.run_attempt == 1 }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+          ref: ${{ github.sha }}
+      - name: Verify exact source and dispatch only reviewed APP008-only candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "102a4b31808c3ab6a10022b90c26c0a348eda565274e9d7fb77702cd3c190cb8  scripts/e2e-one-pass-dispatch.py" | sha256sum -c
+          python3 -B scripts/e2e-one-pass-dispatch.py dispatch
