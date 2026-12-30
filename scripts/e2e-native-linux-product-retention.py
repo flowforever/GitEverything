@@ -5,15 +5,15 @@ No existing user account, real provider, signing, release or historical admissio
 import hashlib,json,math,os,pathlib,re,stat,subprocess,sys,tempfile
 ROOT=pathlib.Path(__file__).resolve().parent.parent
 BASE="e8bbc5c983421d96f52da8076fc903ea77e4402c"
-PRODUCT_FIX_TREE="46b3c3ebb5f1fdb95e622a9094381d381559bffe"
+PRODUCT_FIX_TREE="0145f2598e7d4ed070bbf3323fba34459c7ed897"
 BRANCH="fix/mr-close-reopen-selection-retention"
-PRODUCT={'changelog.d/fixed-review-window-reopen-selection.md': '92aac58a332f6ab7c2a2a28a5bb6c09d49d0ebad', 'scripts/pr-section-pick.test.mjs': '4b1225b5d0fc1087588936f1ca2092946033cd03', 'src/features/pulls/RemotePrView.tsx': '28e887140ad6e39a8f1b5ba77b8a4ec3101e2332', 'src/features/pulls/RemotePrViewParts.tsx': 'b065ab31e567a65ee8ae3bc8bdccdb424753edea', 'src/features/review-windows/closed-selection.ts': 'ad6a1d2de88cd7472bd7f5a9e214983c204058f2', 'src/lib/i18n/zh-CN.ts': 'bd1b134c46d2aabebd9aa79a7fa34c82a1abc5b0', 'src/test/mr-refresh-retained-comparison.test.tsx': '0839b11f7d583eacece69b142b20dec69ec345a5', 'src/test/review-window-handoff.test.ts': '8493daf4ae83cbf52aa92cf65e366235843a1f62', 'test/apple-review-browser/mr-refresh/check.mjs': '00e268853b92c219fbddf5e523d1f9a07c277a11', 'test/apple-review-browser/mr-refresh/fixture.tsx': '1f4fb66f1b82589f01f20cfc822a42c55ebe1bb8'}
+PRODUCT={"src/features/pulls/RemotePrView.tsx":"feb615588d5d92d52a949007ca775e6a13085f0e","src/features/repository/RepositoryView.tsx":"bdf62ec3638a4f7bfebff330121bc77a16847e10","src/features/review-windows/DetachedReviewWindow.tsx":"f82685a4d2a155b6cd37f32a7a023026336f1a65","src/test/mr-refresh-retained-comparison.test.tsx":"737a8cdbe1fcd215052a3352cb32d789eee49152","changelog.d/fixed-review-window-reopen-selection.md":"92aac58a332f6ab7c2a2a28a5bb6c09d49d0ebad","scripts/pr-section-pick.test.mjs":"4b1225b5d0fc1087588936f1ca2092946033cd03","src/features/pulls/RemotePrViewParts.tsx":"b065ab31e567a65ee8ae3bc8bdccdb424753edea","src/features/review-windows/closed-selection.ts":"ad6a1d2de88cd7472bd7f5a9e214983c204058f2","src/lib/i18n/zh-CN.ts":"bd1b134c46d2aabebd9aa79a7fa34c82a1abc5b0","src/test/review-window-handoff.test.ts":"8493daf4ae83cbf52aa92cf65e366235843a1f62","test/apple-review-browser/mr-refresh/check.mjs":"00e268853b92c219fbddf5e523d1f9a07c277a11","test/apple-review-browser/mr-refresh/fixture.tsx":"1f4fb66f1b82589f01f20cfc822a42c55ebe1bb8"}
 CONTROL={".github/workflows/e2e-regression.yml","scripts/e2e-native-linux.sh","scripts/e2e-native-linux-product-retention.py","scripts/e2e-native-linux-product-retention.test.py"}
 CONFIG=b'{"productName":"GitEverything E2E","identifier":"io.github.flowforever.giteverything.e2e","bundle":{"active":false},"plugins":{"updater":{"endpoints":["https://127.0.0.1:18443/latest.json"]}}}\n'
 MAX_APP=256*1024*1024
 MAX_DRIVER=16*1024*1024
-CONTROL_HASHES={"scripts/e2e-native-linux.sh":"a0cc2bd481f5fbb2e028036a0d14ca95ee7e9bf01bc96396fa3602ab83b62109","scripts/e2e-native-linux-product-retention.test.py":"1e1d4c3f135fc677acdac58146201c21db9a5032852010cbbdaeff84d0599573"}
-WORKFLOW_NORMALIZED_SHA="aa4ad2c2694c974260f9acdbb2c87031a088da17b4b6bb262dfbefacfe642ba2"
+CONTROL_HASHES={"scripts/e2e-native-linux.sh":"a0cc2bd481f5fbb2e028036a0d14ca95ee7e9bf01bc96396fa3602ab83b62109","scripts/e2e-native-linux-product-retention.test.py":"9d1df63bccd97d207727292dc4cde521458cea718839e828afcdb816a8708b76"}
+WORKFLOW_NORMALIZED_SHA="87a91b4d8c661fd4f7de93b31f86fb4a85505a38329effafcbe14a201b16237d"
 IGNORED_GENERATED={"node_modules/","site/node_modules/","dist/","src-tauri/target/","src-tauri/gen/schemas/"}
 def need(x,msg):
  if not x:raise ValueError(msg)
@@ -85,36 +85,24 @@ def check_controls():
  w=ROOT/".github/workflows/e2e-regression.yml";need(w.resolve(strict=True)==w,"wrong workflow path")
  raw=w.read_bytes();need(raw.count(own)==1 and sha(raw.replace(own,b"__HELPER_SHA__"))==WORKFLOW_NORMALIZED_SHA,"wrong normalized exact workflow")
 def source_identity(e=os.environ):
- need(e.get("GITHUB_ACTIONS")=="true" and e.get("RUNNER_ENVIRONMENT")=="github-hosted" and e.get("RUNNER_OS")=="Linux" and e.get("RUNNER_ARCH")=="X64","wrong hosted producer")
+ need(e.get("GITHUB_ACTIONS")=="true" and e.get("RUNNER_ENVIRONMENT")=="github-hosted" and e.get("RUNNER_OS")=="Linux" and e.get("RUNNER_ARCH")=="X64" and e.get("GITHUB_JOB")=="native-linux" and e.get("GE_FRESH_PRODUCT")=="true","wrong exact fresh hosted producer")
  need(e.get("GITHUB_REPOSITORY")=="flowforever/GitEverything" and e.get("GITHUB_REPOSITORY_ID")=="1460836179" and e.get("GITHUB_REPOSITORY_OWNER_ID")=="1191872" and e.get("GITHUB_EVENT_NAME")=="pull_request" and e.get("GITHUB_RUN_ATTEMPT")=="1" and e.get("GITHUB_HEAD_REF")==BRANCH and e.get("GITHUB_BASE_REF")=="master","wrong exact product PR")
  event=json.loads(pathlib.Path(e["GITHUB_EVENT_PATH"]).read_text());pr=event["pull_request"];repo=event["repository"]
- need(repo["id"]==1460836179 and repo["owner"]["id"]==1191872 and pr["head"]["repo"]["id"]==1460836179 and pr["base"]["repo"]["id"]==1460836179 and pr["head"]["ref"]==BRANCH and pr["base"]["ref"]=="master" and pr["base"]["sha"]==BASE,"wrong exact PR source")
- need(pathlib.Path(e["GITHUB_WORKSPACE"]).resolve(strict=True)==ROOT and e.get("GITHUB_REF")==f"refs/pull/{pr['number']}/merge","wrong exact actual product checkout/ref")
+ need(event["number"]==pr["number"]==380 and repo["id"]==1460836179 and repo["owner"]["id"]==1191872 and pr["head"]["repo"]["id"]==1460836179 and pr["base"]["repo"]["id"]==1460836179 and pr["head"]["ref"]==BRANCH and pr["base"]["ref"]=="master" and pr["base"]["sha"]==BASE,"wrong exact PR source")
+ need(pathlib.Path(e["GITHUB_WORKSPACE"]).resolve(strict=True)==ROOT and e.get("GITHUB_REF")=="refs/pull/380/merge","wrong exact actual product checkout/ref")
  head=pr["head"]["sha"];merge=git("rev-parse","HEAD");tree=git("rev-parse","HEAD^{tree}")
- old_head="2eaabcea9a5b0858d8efe780b51f58125843c559"
  need(merge==e.get("GITHUB_SHA") and git("show","-s","--format=%P",merge).split()==[BASE,head],"wrong exact merge ancestry")
- if head!=old_head:
-  import importlib.util
-  path=ROOT/"scripts/e2e-pr380-successor-retention.py"
-  spec=importlib.util.spec_from_file_location("successor_scope",path);m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
-  receipt=m.check_source(event,e)
-  need(receipt["head"]==head and receipt["source"]==merge and receipt["tree"]==tree,"wrong successor source receipt")
- else:
-  need(git("show","-s","--format=%P",head).split()==[BASE],"wrong exact original ancestry")
- if head==old_head:
-  expected=set(PRODUCT)|CONTROL
-  for ref in (head,merge):
-   need(set(git("diff","--name-only","--no-renames",BASE,ref).splitlines())==expected,"unexpected product/control scope")
-   for p,h in PRODUCT.items():
-    need(git("ls-tree",ref,"--",p).split("\t")[0]==f"100644 blob {h}","wrong reviewed V4 product blob")
-  for p in CONTROL:
-   need(git("ls-tree",head,"--",p)==git("ls-tree",merge,"--",p),"control changed in merge")
+ import importlib.util
+ path=ROOT/"scripts/e2e-pr380-fresh-product-scope.py"
+ spec=importlib.util.spec_from_file_location("fresh_scope",path);m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
+ receipt=m.check_source(event,e,producer=True)
+ need(receipt["head"]==head and receipt["source"]==merge and receipt["tree"]==tree and receipt["base"]==BASE and receipt["productFixTree"]==PRODUCT_FIX_TREE,"wrong exact fresh source receipt")
  for ref in (head,merge):
   for p,h in PRODUCT.items():
-   need(git("ls-tree",ref,"--",p).split("\t")[0]==f"100644 blob {h}","wrong reviewed V4 product blob")
+   need(git("ls-tree",ref,"--",p).split("\t")[0]==f"100644 blob {h}","wrong reviewed fresh product blob")
  need(not git("status","--porcelain","--untracked-files=all"),"dirty/untracked product source");check_controls()
- need(not any(e.get(k) for k in ("GH_TOKEN","GITHUB_TOKEN","OPENAI_API_KEY","ANTHROPIC_API_KEY","TAURI_SIGNING_PRIVATE_KEY","TAURI_SIGNING_PRIVATE_KEY_PASSWORD")),"auth/signing environment forbidden")
- return {"sourceSha":merge,"sourceTree":tree,"prHead":head,"base":BASE,"productFixTree":PRODUCT_FIX_TREE,"prNumber":pr["number"],"repository":repo["full_name"],"run":int(e["GITHUB_RUN_ID"]),"attempt":1}
+ need(not any(e.get(k) for k in ("GH_TOKEN","GITHUB_TOKEN","OPENAI_API_KEY","ANTHROPIC_API_KEY","TAURI_SIGNING_PRIVATE_KEY","TAURI_SIGNING_PRIVATE_KEY_PASSWORD","GLAB_TOKEN","GITLAB_TOKEN")),"auth/signing environment forbidden")
+ return {"sourceSha":merge,"sourceTree":tree,"prHead":head,"base":BASE,"productFixTree":PRODUCT_FIX_TREE,"prNumber":380,"repository":repo["full_name"],"run":int(e["GITHUB_RUN_ID"]),"attempt":1}
 def scope(e=os.environ):
  source=source_identity(e);report,_=actual_ignored();need(report["qualified"],"unexpected or unsafe ignored product path")
  return source

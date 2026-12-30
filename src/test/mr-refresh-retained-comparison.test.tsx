@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClientProvider } from "@tanstack/react-query";
+import { emit } from "@tauri-apps/api/event";
 import { clearMocks, mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import {
   act,
@@ -13,9 +14,20 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 import { PanelPortalBoundary } from "@/components/panel-portal";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { useMrChatStore } from "@/features/pulls/mr-chat/store";
+import {
+  type MrChatSession,
+  useMrChatStore,
+} from "@/features/pulls/mr-chat/store";
+import {
+  getReviewChatSelection,
+  rememberReviewChatSelection,
+} from "@/features/pulls/mr-chat/window-selection";
 import { RemotePrView } from "@/features/pulls/RemotePrView";
-import { captureReview } from "@/features/review-windows/bridge";
+import {
+  captureReview,
+  type ReviewSnapshot,
+} from "@/features/review-windows/bridge";
+import { DetachedReviewWindow } from "@/features/review-windows/DetachedReviewWindow";
 import { closedReviewRevisionStamp } from "@/features/review-windows/closed-selection";
 import {
   receiveReturnedReview,
@@ -128,6 +140,32 @@ it("keeps the exact old selected file and unsent line draft read-only until expl
   const priorTransport = getTransport();
   const priorLayout = useDiffLayoutStore.getState();
   const priorChat = useMrChatStore.getState();
+  const previousSelectedChat = getReviewChatSelection(id);
+  const detachedChat: MrChatSession = {
+    id: "detached-review-session",
+    mr: identity,
+    repoPath,
+    agent: "codex",
+    model: "",
+    effort: "",
+    readOnly: true,
+    nativeSessionId: "detached-native-session",
+    state: "active",
+    running: false,
+    turns: [
+      {
+        prompt: "Review immutable selection",
+        narration: "Exact review context",
+        status: "done",
+        statusText: "",
+        commitHash: null,
+        costUsd: null,
+        error: null,
+      },
+    ],
+  };
+  let bootSnapshot: ReviewSnapshot | undefined;
+  let returnedSnapshot: ReviewSnapshot | undefined;
   const previousDrafts = exportMrDrafts(id);
   const initial = readFixture();
   const detailA = {
@@ -172,10 +210,27 @@ it("keeps the exact old selected file and unsent line draft read-only until expl
     ],
   };
   const stores = new Map<number, string>();
-  mockWindows("main");
+  const storeValues = new Map<string, Map<string, unknown>>([
+    ["settings.json", new Map([["settings", settings]])],
+  ]);
+  mockWindows("mr-review-fixture", "main");
   mockIPC(
     (command, raw) => {
       const args = (raw ?? {}) as Record<string, unknown>;
+      if (command === "review_window_boot" && bootSnapshot)
+        return structuredClone(bootSnapshot);
+      if (
+        command === "review_window_ready" ||
+        command === "review_window_set_parked" ||
+        command === "plugin:window|set_title"
+      )
+        return undefined;
+      if (command === "review_window_return") {
+        if (args.dock !== false || !args.snapshot)
+          return fail("Wrong affirmative close receipt");
+        returnedSnapshot = structuredClone(args.snapshot as ReviewSnapshot);
+        return undefined;
+      }
       if (
         command === "review_window_destroy" &&
         args.label === "mr-review-fixture"
@@ -184,7 +239,7 @@ it("keeps the exact old selected file and unsent line draft read-only until expl
       if (command === "plugin:store|load") {
         const name = String(args.path);
         if (
-          !/^(settings|pr-reviews|notifications|notification-overrides|analytics|pr-review-drafts|jira-links|repo-lens|mr-chat|agent-sessions)\.json$/.test(
+          !/^(settings|pr-reviews|notifications|notification-overrides|analytics|pr-review-drafts|jira-links|repo-lens|mr-chat|agent-sessions|local-prs|scripts|automations|mr-chats)\.json$/.test(
             name,
           )
         )
@@ -194,15 +249,33 @@ it("keeps the exact old selected file and unsent line draft read-only until expl
         return rid;
       }
       const store = stores.get(Number(args.rid));
-      if (command === "plugin:store|get")
-        return store === "settings.json" && args.key === "settings"
-          ? [settings, true]
+      const values = store
+        ? (storeValues.get(store) ?? new Map<string, unknown>())
+        : null;
+      if (values && command === "plugin:store|get")
+        return values.has(String(args.key))
+          ? [structuredClone(values.get(String(args.key))), true]
           : [null, false];
-      if (command === "plugin:store|has")
-        return store === "settings.json" && args.key === "settings";
-      if (command === "plugin:store|entries")
-        return store === "settings.json" ? [["settings", settings]] : [];
-      if (command === "plugin:store|reload") return undefined;
+      if (values && command === "plugin:store|has")
+        return values.has(String(args.key));
+      if (values && command === "plugin:store|entries")
+        return [...values.entries()];
+      if (values && command === "plugin:store|reload") return undefined;
+      if (
+        values &&
+        command === "plugin:store|set" &&
+        ["settings.json", "local-prs.json", "mr-chats.json"].includes(store!)
+      ) {
+        values.set(String(args.key), structuredClone(args.value));
+        storeValues.set(store!, values);
+        return undefined;
+      }
+      if (
+        values &&
+        command === "plugin:store|save" &&
+        ["settings.json", "local-prs.json", "mr-chats.json"].includes(store!)
+      )
+        return undefined;
       return fail("Unexpected isolated IPC action " + command);
     },
     { shouldMockEvents: true },
@@ -290,6 +363,83 @@ it("keeps the exact old selected file and unsent line draft read-only until expl
           )
             return fail("Wrong immutable unchanged source identity");
           return bytes("export const unchanged = 17;\n") as T;
+        // RepositoryView's detached shell keeps its repo health/read-only
+        // background queries. Mock only these named exact fixture reads.
+        case "git_oplog_check":
+        case "git_log":
+        case "forge_pr_poll":
+        case "forge_ci_run_list":
+          if (args?.repoPath !== repoPath)
+            return fail("Wrong detached repository read");
+          return [] as T;
+        case "forge_repo_visibility":
+          if (args?.repoPath !== repoPath)
+            return fail("Wrong detached visibility identity");
+          return { visibility: "private", isFork: false, parent: null } as T;
+        case "app_store_lock_acquire":
+          if (
+            !["local-prs.json", "mr-chats.json", "settings.json"].includes(
+              String(args?.store),
+            )
+          )
+            return fail("Wrong detached fixture store lock");
+          return ("fixture-lock-" + String(args?.store)) as T;
+        case "app_store_lock_release":
+          if (
+            !/^fixture-lock-(local-prs|mr-chats|settings)\.json$/.test(
+              String(args?.id),
+            )
+          )
+            return fail("Wrong detached fixture store unlock");
+          return undefined as T;
+        case "git_cleanup_orphaned_resolve_worktrees":
+          if (
+            args?.repoPath !== repoPath ||
+            !Array.isArray(args.keepPaths) ||
+            args.keepPaths.length !== 0
+          )
+            return fail("Unexpected detached fixture cleanup");
+          return undefined as T;
+        case "git_close_abandoned_local_pr_updates":
+          if (
+            args?.repoPath !== repoPath ||
+            !Array.isArray(args.keepOpIds) ||
+            args.keepOpIds.length !== 0
+          )
+            return fail("Unexpected detached fixture abandoned-update cleanup");
+          return 0 as T;
+        case "git_refs_stamp":
+          if (args?.repoPath !== repoPath)
+            return fail("Wrong detached refs identity");
+          return "fixture-refs" as T;
+        case "git_repo_owners":
+          if (
+            !Array.isArray(args?.repoPaths) ||
+            args.repoPaths.some((path) => path !== repoPath)
+          )
+            return fail("Wrong detached owner identity");
+          return args.repoPaths.map((path) => ({
+            path,
+            owner: "team",
+            host: identity.host,
+            provider: "gitlab",
+            repoName: "contract-revision",
+          })) as T;
+        case "forge_session_health":
+          if (args?.repoPath !== repoPath)
+            return fail("Wrong detached forge session identity");
+          return {
+            provider: "gitlab",
+            host: identity.host,
+            state: "healthy",
+            login: "fixture",
+            active: null,
+            detail: null,
+            method: "token",
+            expiresAt: null,
+            daysLeft: null,
+            resetAt: null,
+          } as T;
         case "git_repo_identity":
           return (repoPath + "/.git") as T;
         case "repo_origin_path":
@@ -395,11 +545,17 @@ it("keeps the exact old selected file and unsent line draft read-only until expl
         }),
       );
     });
+    const bootDoc = useUiStore
+      .getState()
+      .workDocuments.documents.find((entry) => documentId(entry) === id)!;
+    useMrChatStore.setState({ sessions: [detachedChat] });
+    rememberReviewChatSelection(id, detachedChat.id);
+    bootSnapshot = captureReview(bootDoc);
     const { container, rerender } = render(
       <QueryClientProvider client={queryClient}>
         <TooltipProvider>
           <PanelPortalBoundary>
-            <Host />
+            <DetachedReviewWindow />
           </PanelPortalBoundary>
         </TooltipProvider>
       </QueryClientProvider>,
@@ -423,7 +579,16 @@ it("keeps the exact old selected file and unsent line draft read-only until expl
     const pick = container.querySelector('button[data-path="src/main.ts"]')!;
     fireEvent.click(pick);
     await waitFor(() => expect(picked()).toEqual([file]));
-    // Real nondefault selection is already painted. Model the main owner
+    expect(
+      calls.some(
+        ({ command, args }) =>
+          command === "forge_pr_diff" &&
+          JSON.stringify(args?.expectedComparison) === JSON.stringify(a),
+      ),
+    ).toBe(true);
+    // The actual detached composition has painted the nondefault selection.
+    // Capture the actual affirmative-close snapshot at the mocked native IPC boundary.
+    // Model the main owner
     // relinquishing to a detached window and its affirmative return receipt;
     // only explicit reopening may restore that exact immutable selection.
     await waitFor(() => {
@@ -437,7 +602,26 @@ it("keeps the exact old selected file and unsent line draft read-only until expl
     const saved = useUiStore
       .getState()
       .workDocuments.documents.find((entry) => documentId(entry) === id)!;
-    const returned = captureReview(saved);
+    expect(captureReview(saved).document.selectedRevisionStamp).toBe(
+      closedReviewRevisionStamp("origin", a),
+    );
+    await act(async () => {
+      await emit("review-window-close-requested");
+    });
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Close window" }),
+    );
+    await waitFor(() => expect(returnedSnapshot).toBeDefined());
+    const returned = returnedSnapshot!;
+    expect(returned.document.selectedPath).toBe(file);
+    expect(returned.document.selectedRevisionStamp).toBe(
+      closedReviewRevisionStamp("origin", a),
+    );
+    expect(returned.chatSessions).toEqual([detachedChat]);
+    expect(returned.selectedChat).toBe(detachedChat.id);
+    expect(Object.values(returned.drafts)).toContain(
+      "Private conversation draft",
+    );
     await act(async () => {
       expect(await relinquishMainReview(id)).toBe(true);
     });
@@ -454,6 +638,8 @@ it("keeps the exact old selected file and unsent line draft read-only until expl
         .getState()
         .workDocuments.documents.some((entry) => documentId(entry) === id),
     ).toBe(false);
+    expect(useMrChatStore.getState().sessions).toEqual([detachedChat]);
+    expect(getReviewChatSelection(id)).toBe(detachedChat.id);
     await act(async () => {
       await new Promise<void>((onApplied) =>
         useUiStore.getState().openPr({
@@ -982,6 +1168,7 @@ it("keeps the exact old selected file and unsent line draft read-only until expl
     queryClient.clear();
     useDiffLayoutStore.setState(priorLayout, true);
     useMrChatStore.setState(priorChat, true);
+    rememberReviewChatSelection(id, previousSelectedChat);
     installTransport(priorTransport);
     if (scrollDescriptor)
       Object.defineProperty(

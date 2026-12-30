@@ -703,12 +703,14 @@ export function RemotePrView({
   number,
   windowTitleSuffix,
   retainedDocument = false,
+  detachedReviewDocument = false,
   titlebarHost,
 }: {
   repoPath: string;
   number: number;
   windowTitleSuffix?: string;
   retainedDocument?: boolean;
+  detachedReviewDocument?: boolean;
   titlebarHost?: HTMLElement | null;
 }) {
   const t = useT();
@@ -853,7 +855,12 @@ export function RemotePrView({
   const incomingDetails = targetDetails.isPlaceholderData
     ? undefined
     : targetDetails.data;
-  const usesRevisionDiff = retainedDocument && shown === "gitlab";
+  // A detached GitLab MR is a real review owner, not the ordinary embedded
+  // repo PR pane. Its selected file must refer to the same immutable
+  // comparison as its displayed diff before the affirmative close snapshot.
+  const immutableReviewContext =
+    retainedDocument || (detachedReviewDocument && shown === "gitlab");
+  const usesRevisionDiff = immutableReviewContext && shown === "gitlab";
   const incomingComparison = usesRevisionDiff
     ? reviewComparison(incomingDetails)
     : undefined;
@@ -3848,7 +3855,7 @@ export function RemotePrView({
     (mergeState.data !== undefined && refreshFailed(mergeState)) ||
     (newRevision && refreshFailed(targetRevisionDiff));
   const quietRefreshing = useQuietRefreshSpinner(
-    retainedDocument &&
+    immutableReviewContext &&
       isSelectedPr &&
       details.data !== undefined &&
       (details.isFetching ||
@@ -5018,7 +5025,7 @@ export function RemotePrView({
             />
             {sectionTabs}
           </div>
-          {retainedDocument && (
+          {immutableReviewContext && (
             <>
               <span className="inline-flex size-3 shrink-0 items-center justify-center">
                 {quietRefreshing && (

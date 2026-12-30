@@ -37,24 +37,29 @@ class Tests(unittest.TestCase):
     with self.assertRaises(ValueError):m.verify_upload("0"*64)
     with self.assertRaises(FileExistsError):m.bind_upload(digest)
  def test_actual_pr_scope_and_wrong_ref_head_control(self):
+  from types import SimpleNamespace
   with tempfile.TemporaryDirectory() as d:
-   root=pathlib.Path(d);head="2eaabcea9a5b0858d8efe780b51f58125843c559";merge="b"*40
-   event={"repository":{"id":1460836179,"owner":{"id":1191872},"full_name":"flowforever/GitEverything"},"pull_request":{"number":77,"head":{"repo":{"id":1460836179},"ref":m.BRANCH,"sha":head},"base":{"repo":{"id":1460836179},"ref":"master","sha":m.BASE}}}
+   root=pathlib.Path(d);head="a"*40;merge="b"*40;tree="c"*40
+   event={"number":380,"repository":{"id":1460836179,"owner":{"id":1191872},"full_name":"flowforever/GitEverything"},"pull_request":{"number":380,"head":{"repo":{"id":1460836179},"ref":m.BRANCH,"sha":head},"base":{"repo":{"id":1460836179},"ref":"master","sha":m.BASE}}}
    ep=root/"event.json";ep.write_text(json.dumps(event))
-   env={"GITHUB_ACTIONS":"true","RUNNER_ENVIRONMENT":"github-hosted","RUNNER_OS":"Linux","RUNNER_ARCH":"X64","GITHUB_REPOSITORY":"flowforever/GitEverything","GITHUB_REPOSITORY_ID":"1460836179","GITHUB_REPOSITORY_OWNER_ID":"1191872","GITHUB_EVENT_NAME":"pull_request","GITHUB_RUN_ATTEMPT":"1","GITHUB_HEAD_REF":m.BRANCH,"GITHUB_BASE_REF":"master","GITHUB_EVENT_PATH":str(ep),"GITHUB_WORKSPACE":str(root),"GITHUB_REF":"refs/pull/77/merge","GITHUB_SHA":merge,"GITHUB_RUN_ID":"123"}
+   env={"GITHUB_ACTIONS":"true","RUNNER_ENVIRONMENT":"github-hosted","RUNNER_OS":"Linux","RUNNER_ARCH":"X64","GITHUB_JOB":"native-linux","GE_FRESH_PRODUCT":"true","GITHUB_REPOSITORY":"flowforever/GitEverything","GITHUB_REPOSITORY_ID":"1460836179","GITHUB_REPOSITORY_OWNER_ID":"1191872","GITHUB_EVENT_NAME":"pull_request","GITHUB_RUN_ATTEMPT":"1","GITHUB_HEAD_REF":m.BRANCH,"GITHUB_BASE_REF":"master","GITHUB_EVENT_PATH":str(ep),"GITHUB_WORKSPACE":str(root),"GITHUB_REF":"refs/pull/380/merge","GITHUB_SHA":merge,"GITHUB_RUN_ID":"123"}
    def git(*args):
     if args==("rev-parse","HEAD"):return merge
-    if args==("rev-parse","HEAD^{tree}"):return "c"*40
-    if args[:3]==("show","-s","--format=%P"):return m.BASE+(" "+head if args[3]==merge else "")
-    if args[:3]==("diff","--name-only","--no-renames"):return "\n".join(sorted(set(m.PRODUCT)|m.CONTROL))
+    if args==("rev-parse","HEAD^{tree}"):return tree
+    if args[:3]==("show","-s","--format=%P"):return m.BASE+" "+head
     if args[0]=="ls-tree":
-     f=args[-1];return f"100644 blob {m.PRODUCT.get(f,'d'*40)}\t{f}"
+     f=args[-1];return f"100644 blob {m.PRODUCT[f]}\t{f}"
     if args[0]=="status":return ""
     raise AssertionError(args)
-   with patch.object(m,"ROOT",root),patch.object(m,"git",side_effect=git),patch.object(m,"check_controls"):
+   src=SimpleNamespace(check_source=lambda event,e,producer:{"head":head,"source":merge,"tree":tree,"base":m.BASE,"productFixTree":m.PRODUCT_FIX_TREE})
+   spec=SimpleNamespace(loader=SimpleNamespace(exec_module=lambda _:None))
+   with patch.object(m,"ROOT",root),patch.object(m,"git",side_effect=git),patch.object(m,"check_controls"),patch("importlib.util.spec_from_file_location",return_value=spec),patch("importlib.util.module_from_spec",return_value=src):
     self.assertEqual(m.scope(env)["sourceSha"],merge)
-    for k,v in [("GITHUB_REF","refs/pull/78/merge"),("GITHUB_HEAD_REF","other"),("GITHUB_SHA","0"*40),("GITHUB_EVENT_NAME","workflow_dispatch")]:
+    for k,v in [("GITHUB_REF","refs/pull/77/merge"),("GITHUB_HEAD_REF","other"),("GITHUB_SHA","0"*40),("GITHUB_EVENT_NAME","workflow_dispatch"),("GITHUB_JOB","other"),("GE_FRESH_PRODUCT","false")]:
      with self.assertRaises(ValueError):m.scope({**env,k:v})
+    ep.write_text(json.dumps({**event,"number":77}))
+    with self.assertRaises(ValueError):m.scope(env)
+    ep.write_text(json.dumps(event))
     with patch.object(m,"check_controls",side_effect=ValueError("bad control")):
      with self.assertRaises(ValueError):m.scope(env)
  def test_actual_ignore_rules_exact_matching_no_widening_and_quarantine_boundary(self):
