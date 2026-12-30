@@ -1,4 +1,4 @@
-# normalized-scope-sha256: c95e30aaa82c3a9f4d7186de5fd8c788ad40c053d4c7e5dcd1d221b8748b8664
+# normalized-scope-sha256: 3fec86b0637cede3c260c04a4c0d88b838303bfad48fd21f8b314492902749a9
 # Acquisition only. Never merge or use as a production E2E/result.
 name: NON-ADMISSION official Windows fixed WebView2 runtime acquisition
 "on":
