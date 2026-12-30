@@ -346,7 +346,8 @@ impl CrossState{
     }
     fn graph_cyclic(&self)->bool{
         fn visit(state:&CrossState,id:ParticipantId,visiting:&mut HashSet<ParticipantId>,done:&mut HashSet<ParticipantId>)->bool{
-            if done.contains(&id){return false;}if !visiting.insert(id){return true;}
+            if done.contains(&id){return false;}
+            if !visiting.insert(id){return true;}
             if let Ok(p)=state.current(id){
                 for r in &p.consumes{
                     if let Ok((provider,_))=state.resolve(&p.identity,r){
@@ -471,7 +472,7 @@ impl CrossState{
         Ok((row.resolved.clone(),op.clone(),risk))
     }
     fn approve(&mut self,receipt:NativeOperationApproval,now:Instant)->Checked<CrossGrant>{
-        let(resolved,op,risk)=self.operation(receipt.handle,receipt.resolved.consumer.id,&receipt.operation,receipt.kind.clone())?;
+        let(resolved,op,risk)=self.operation(receipt.handle,receipt.resolved.consumer.id,&receipt.operation,receipt.kind)?;
         if resolved!=receipt.resolved||risk!=receipt.risk||op.kind!=receipt.kind||
             receipt.payload_digest==[0;32]||receipt.expires<=now||receipt.expires.saturating_duration_since(now)>MAX_NATIVE_APPROVAL{
             return Err(CrossDenied::Denied);
@@ -482,9 +483,11 @@ impl CrossState{
         self.approvals.insert(grant,Approval{handle:receipt.handle,resolved,operation:receipt.operation,kind:receipt.kind,
             risk,payload_digest:receipt.payload_digest,expires:receipt.expires});Ok(grant)
     }
+    // Keep the discrete affine grant, handle, participant and payload checks explicit at the consumption boundary.
+    #[allow(clippy::too_many_arguments)]
     fn consume_approval(&mut self,consumer:ParticipantId,handle:ServiceHandle,grant:CrossGrant,name:&str,kind:Kind,
         value:&Value,now:Instant)->Checked<(Resolved,Operation,OperationRisk,Instant)>{
-        let(resolved,op,risk)=self.operation(handle,consumer,name,kind.clone())?;
+        let(resolved,op,risk)=self.operation(handle,consumer,name,kind)?;
         let raw=checked_payload(&op,value,false)?;
         let a=self.approvals.get(&grant).ok_or(CrossDenied::Denied)?;
         if a.handle!=handle||a.resolved!=resolved||a.operation!=name||a.kind!=kind||a.risk!=risk||
@@ -824,6 +827,8 @@ mod tests{
     }
     fn plugin(b:&Broker,id:&str,context:ContextId,binding:&VerifiedContext,provides:Vec<Service>,consumes:Vec<Requirement>)
         ->(InstanceId,Checked<(ParticipantId,Option<ProviderPort>)>){plugin_version(b,id,"1.0.0","c",context,binding,provides,consumes)}
+    // Fixture dimensions remain explicit to preserve independent identity and capability test cases.
+    #[allow(clippy::too_many_arguments)]
     fn plugin_version(b:&Broker,id:&str,version:&str,digest_char:&str,context:ContextId,binding:&VerifiedContext,provides:Vec<Service>,consumes:Vec<Requirement>)
         ->(InstanceId,Checked<(ParticipantId,Option<ProviderPort>)>){
         let publisher=id.split_once('.').unwrap().0;

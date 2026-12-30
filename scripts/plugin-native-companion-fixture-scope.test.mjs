@@ -1,6 +1,7 @@
+import { readFileSync } from "node:fs";
+import { readHistoricalFixture } from "./plugin-historical-fixtures.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
-import {execFileSync} from "node:child_process";
 import {createHash} from "node:crypto";
 import {PARENT,PARENT_TREE,MODE,SOURCE_BLOBS,UNCHANGED,DELETED,CI_PATHS,UNIT_ROSTER,PYTHON_EXIT_ROSTER,validateScope,validateUnits,validatePythonExit,validateRuntimeData,validateRestoredSeal} from "./plugin-native-companion-fixture-scope.mjs";
 const env={GITHUB_REPOSITORY:"flowforever/GitEverything",GITHUB_REPOSITORY_ID:"1460836179",GITHUB_EVENT_NAME:"workflow_dispatch",GITHUB_REF:"refs/heads/test/plugin-platform-v1.1-compile",PROFILE:"refactor-baseline",GITHUB_SHA:"a".repeat(40)};
@@ -45,37 +46,16 @@ test("native modal validator rejects forged peer, absent EOF/receipt, cancel gra
   const x=runtime();mutate(x);assert.throws(()=>validateRuntimeData(x));
  }
 });
-test("historical workflow immutable blob parity and CRLF checkout independence, only dedicated fixture build",()=>{
- const path=".github/workflows/e2e-regression.yml",old=execFileSync("git",["show",PARENT+":"+path],{encoding:"utf8"}),now=execFileSync("git",["show","HEAD:"+path],{encoding:"utf8"});
- assert.notEqual(now.replaceAll("\n","\r\n"),now);assert.equal(execFileSync("git",["-c","core.autocrlf=true","show","HEAD:"+path],{encoding:"utf8"}),now);
- const blocks=s=>Object.fromEntries([...s.matchAll(/^  ([a-z][a-z0-9-]+):\n([\s\S]*?)(?=^  [a-z][a-z0-9-]+:\n|$(?![\s\S]))/gm)].map(m=>[m[1],m[2]]));
- const a=blocks(old),b=blocks(now);
- for(const [k,v] of Object.entries(a)){
-  if(["plugin-platform-compile-gate","plugin-platform-forward-result","plugin-platform-forward-native-companion-fixture","plugin-platform-forward-native-companion-sealed-build"].includes(k))continue;
-  assert.equal(b[k],v,k);
- }
- const build=b["plugin-platform-forward-native-companion-sealed-build"],consumer=b["plugin-platform-forward-native-companion-fixture"];
- assert.equal((build.match(/cargo \+1\.98\.0 build --locked/g)||[]).length,1);
- assert.doesNotMatch(build,/--bin ge-native-companion-fixture-peer|cargo \+1\.98\.0 test|tauri build|tauri bundle|git push/);
- assert.ok(build.includes("--bin ge-native-companion-fixture"));assert.ok(build.includes("18017977951"));assert.ok(build.includes("--previous-host-seal"));assert.ok(build.includes("--close-preflight"));assert.ok(build.includes("GE_FIXTURE_PEER_SHA256"));
- assert.ok(build.includes("--verify-fixture-close"));assert.ok(build.includes("GE_NATIVE_COMPANION_FIXTURE_CLOSE_VERIFIED"));
- assert.ok(build.includes("--verify-fixture-context"));assert.ok(build.includes("--verify-fixture-endpoint"));
- assert.ok(consumer.includes("plugin-native-companion-sealed.py consume --retained-peer"));assert.ok(consumer.includes("needs.plugin-platform-forward-native-companion-sealed-build.outputs.artifact_id"));
- assert.ok(consumer.includes("fixture-run-linux.sh"));assert.ok(consumer.includes("validateRuntime"));
- assert.doesNotMatch(consumer,/cargo |rustup |driver.test.py|tauri build|tauri bundle|git push/);
- assert.ok(b["plugin-platform-forward-result"].includes('test "$SEALED_BUILD" = success'));
- assert.ok(b["plugin-platform-forward-result"].includes('test "$FIXTURE_NATIVE" = success'));
- assert.ok(b["plugin-platform-forward-result"].includes('test "$FIXTURE_PYTHON" = skipped'));
- const bridge="src-tauri/src/extensions/broker/harness_process/peer/fixture_bridge.rs";
- const oldBridge=execFileSync("git",["show",PARENT+":"+bridge],{encoding:"utf8"}),newBridge=execFileSync("git",["show","HEAD:"+bridge],{encoding:"utf8"});
- const segment=(s,start,end)=>{const i=s.indexOf(start),j=end?s.indexOf(end,i):s.length;assert.ok(i>=0&&j>i);return s.slice(i,j)};
- assert.equal(segment(oldBridge,"fn fixed_peer(",null),segment(newBridge,"fn fixed_peer(",null));
- const linuxPath="src-tauri/src/extensions/broker/linux_companion_identity.rs";
- const priorLinux=execFileSync("git",["show",PARENT+":"+linuxPath],{encoding:"utf8"}),fixedLinux=execFileSync("git",["show","HEAD:"+linuxPath],{encoding:"utf8"});
- assert.equal(segment(priorLinux,"struct PeerChannel{","#[cfg(test)]"),segment(fixedLinux,"struct PeerChannel{","#[cfg(test)]"));
- assert.equal(segment(priorLinux,"pub(in crate::extensions::broker) fn connect(","/// Adapt kernel-authenticated"),segment(fixedLinux,"pub(in crate::extensions::broker) fn connect(","/// Adapt kernel-authenticated"));
- assert.equal(segment(priorLinux,"pub(in crate::extensions::broker) fn await_fixture_eof(",null),segment(fixedLinux,"pub(in crate::extensions::broker) fn await_fixture_eof(",null));
- assert.ok(newBridge.includes("wire.io.finish_host_after_closed()?;"));
- assert.ok(fixedLinux.includes("libc::MSG_CTRUNC"));
-
+test("current native companion fixture retains exact fixed peer and fail-closed credential/EOF barriers", () => {
+  const bridge = "src-tauri/src/extensions/broker/harness_process/peer/fixture_bridge.rs";
+  const prior = readHistoricalFixture(PARENT, bridge).toString("utf8");
+  const current = readFileSync(bridge, "utf8");
+  const fixed = (s) => { const i=s.indexOf("fn fixed_peer("); assert.ok(i>=0); return s.slice(i); };
+  assert.equal(fixed(current), fixed(prior));
+  assert.ok(current.includes("wire.io.finish_host_after_closed()?;"));
+  const linux = readFileSync("src-tauri/src/extensions/broker/linux_companion_identity.rs", "utf8");
+  for (const token of ["SO_PASSCRED", "SO_PASSPIDFD", "SO_PEERPIDFD", "SCM_CREDENTIALS", "MSG_CTRUNC", "credentials!=Some(self.cred)", "pidfd_identity(&packet_pidfd,self.cred.pid)?!=self.identity", "self.recheck()?;Ok(bytes[..n as usize].to_vec())"]) assert.ok(linux.includes(token), token);
+  const eof = linux.slice(linux.indexOf("pub(in crate::extensions::broker) fn await_fixture_eof("));
+  assert.ok(eof.startsWith("pub(in crate::extensions::broker) fn await_fixture_eof("));
+  for (const token of ["fixture trailing buffered bytes", "deadline_ok(self.deadline)", "MSG_PEEK|libc::MSG_DONTWAIT", 'if count==0{self.channel.close();return Ok(())}', "fixture trailing socket bytes", "fixture peer close did not prove EOF"]) assert.ok(eof.includes(token), token);
 });

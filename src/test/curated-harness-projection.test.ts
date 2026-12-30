@@ -2,11 +2,11 @@ import assert from "node:assert/strict";
 import { test } from "vitest";
 import {
   CuratedProjectionSubscription,
-  CuratedRendererAckSubscription,
   type CuratedRendererAcknowledgement,
-  parseCuratedRendererPacket,
+  CuratedRendererAckSubscription,
   parseCuratedProjectionBinding,
   parseCuratedProjectionFrame,
+  parseCuratedRendererPacket,
 } from "@/lib/extensions/curated-harness-projection";
 
 const binding = {
@@ -355,7 +355,9 @@ test("asynchronous renderer callback resolves before any ack, rejection does not
   let rejectCallback: () => void = () => {
     throw new Error("missing callback");
   };
-  const f = rendererFixture(() => {});
+  const f = rendererFixture(() => {
+    /* This fixture accepts the acknowledgment without any additional action. */
+  });
   const sub = new CuratedRendererAckSubscription();
   let callbacks = 0;
   await sub.start(f.source, () => {

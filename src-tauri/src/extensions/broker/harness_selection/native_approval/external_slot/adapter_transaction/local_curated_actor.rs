@@ -104,7 +104,7 @@ impl LocalLedger{
     fn expired_pending(now:Instant,rows:impl Iterator<Item=(LocalActorHandle,Instant)>)->Vec<LocalActorHandle>{rows.filter_map(|(h,expires)|(expires<=now).then_some(h)).collect()}
 }
 enum LocalState<T,G:OwnedLocalProcess>{
-    Pending(LaunchedLocal<T,G>),
+    Pending(Box<LaunchedLocal<T,G>>),
     Attached{session:SessionHandle,owned:Option<G>},
 }
 #[derive(Clone)]
@@ -174,7 +174,7 @@ impl<T:Read+Write,G:OwnedLocalProcess> LocalCuratedHost<T,G>{
             !verify_adapter_operation_window(window,owner.window,false){
             launched.guard.retire_owned();self.ledger.retire(handle);return Err(AdapterError::Stale)
         }
-        self.actors.insert(handle.0,LocalActor{owner,state:LocalState::Pending(launched),projection_liveness:ActorProjectionLiveness::new()});Ok(handle)
+        self.actors.insert(handle.0,LocalActor{owner,state:LocalState::Pending(Box::new(launched)),projection_liveness:ActorProjectionLiveness::new()});Ok(handle)
     }
     fn actor(&self,handle:LocalActorHandle,current:&NativeContext)->Result<&LocalActor<T,G>>{
         let row=self.actors.get(&handle.0).ok_or(AdapterError::Stale)?;
@@ -183,16 +183,21 @@ impl<T:Read+Write,G:OwnedLocalProcess> LocalCuratedHost<T,G>{
     fn attached(&self,handle:LocalActorHandle,current:&NativeContext)->Result<SessionHandle>{
         match &self.actor(handle,current)?.state{LocalState::Attached{session,..}=>Ok(*session),LocalState::Pending(_)=>Err(AdapterError::State)}
     }
+    // Keep native owner, exact session/action and fresh registry/artifact proofs explicit.
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn attach_launched(&mut self,handle:LocalActorHandle,window:&WebviewWindow,current:&NativeContext,store:&Store,query:&DescriptorQuery<'_>,artifacts:&Artifacts<'_>,consent:ExternalConsent)->Result<()>{
         self.sweep_pending_expired();
         if &consent.context!=current||!matches!(&self.actor(handle,current)?.state,LocalState::Pending(_)){return Err(AdapterError::Stale)}
         let row=self.actors.remove(&handle.0).ok_or(AdapterError::Stale)?;
-        let LocalState::Pending(LaunchedLocal{peer,deadline,transport,provider_session,expires,mut guard})=row.state else{return Err(AdapterError::State)};
+        let LocalState::Pending(launched)=row.state else{return Err(AdapterError::State)};
+        let LaunchedLocal{peer,deadline,transport,provider_session,expires,mut guard}=*launched;
         match self.manager.attach(window,current,store,query,artifacts,consent,peer,transport,provider_session,expires,deadline){
             Ok(session)=>{self.actors.insert(handle.0,LocalActor{owner:row.owner,state:LocalState::Attached{session,owned:Some(guard)},projection_liveness:row.projection_liveness});Ok(())},
             Err(e)=>{row.projection_liveness.retire();guard.retire_owned();self.ledger.retire(handle);Err(e)}
         }
     }
+    // Keep native owner, exact session/action and fresh registry/artifact proofs explicit.
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn attach_existing(&mut self,window:&WebviewWindow,current:&NativeContext,store:&Store,query:&DescriptorQuery<'_>,artifacts:&Artifacts<'_>,
         consent:ExternalConsent,peer:AdapterPacketReceiver<T>,transport:Uuid,provider_session:String,expires:Instant,deadline:NativePeerDeadline)->Result<LocalActorHandle>{
         self.sweep_pending_expired();
@@ -224,43 +229,63 @@ impl<T:Read+Write,G:OwnedLocalProcess> LocalCuratedHost<T,G>{
         let expired=LocalLedger::expired_pending(now,self.actors.iter().filter_map(|(id,r)|match &r.state{LocalState::Pending(p)=>Some((LocalActorHandle(*id),p.expires)),LocalState::Attached{..}=>None}));
         for handle in expired{self.retire_actor(handle)}
     }
+    // Keep native owner, exact session/action and fresh registry/artifact proofs explicit.
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn request_send(&mut self,handle:LocalActorHandle,window:&WebviewWindow,current:&NativeContext,store:&Store,query:&DescriptorQuery<'_>,artifacts:&Artifacts<'_>,message:&str)->Result<ActionId>{
         let session=self.attached(handle,current)?;let result=self.manager.request_send(session,window,current,store,query,artifacts,message);self.after_operation(handle,session,result)
     }
+    // Keep native owner, exact session/action and fresh registry/artifact proofs explicit.
+    #[allow(clippy::too_many_arguments)]
     pub(super) async fn send_confirmed(&mut self,handle:LocalActorHandle,window:&WebviewWindow,current:&NativeContext,store:&Store,query:&DescriptorQuery<'_>,artifacts:&Artifacts<'_>,action:ActionId,message:String)->Result<Uuid>{
         let session=self.attached(handle,current)?;let result=self.manager.send_confirmed(session,window,current,store,query,artifacts,action,message).await;self.after_operation(handle,session,result)
     }
+    // Keep native owner, exact session/action and fresh registry/artifact proofs explicit.
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn request_cancel(&mut self,handle:LocalActorHandle,run:Uuid,window:&WebviewWindow,current:&NativeContext,store:&Store,query:&DescriptorQuery<'_>,artifacts:&Artifacts<'_>)->Result<ActionId>{
         let session=self.attached(handle,current)?;let result=self.manager.request_cancel(session,run,window,current,store,query,artifacts);self.after_operation(handle,session,result)
     }
+    // Keep native owner, exact session/action and fresh registry/artifact proofs explicit.
+    #[allow(clippy::too_many_arguments)]
     pub(super) async fn cancel_confirmed(&mut self,handle:LocalActorHandle,run:Uuid,window:&WebviewWindow,current:&NativeContext,store:&Store,query:&DescriptorQuery<'_>,artifacts:&Artifacts<'_>,action:ActionId)->Result<()>{
         let session=self.attached(handle,current)?;let result=self.manager.cancel_confirmed(session,run,window,current,store,query,artifacts,action).await;self.after_operation(handle,session,result)
     }
+    // Keep native owner, exact session/action and fresh registry/artifact proofs explicit.
+    #[allow(clippy::too_many_arguments)]
     pub(super) async fn receive(&mut self,handle:LocalActorHandle,run:Uuid,window:&WebviewWindow,current:&NativeContext,store:&Store,query:&DescriptorQuery<'_>,artifacts:&Artifacts<'_>)->Result<()>{
         let session=self.attached(handle,current)?;let result=self.manager.receive_into_projection(session,run,window,current,store,query,artifacts).await;self.after_operation(handle,session,result)
     }
     /// Recheck exact native owner/run and consent before projecting or
     /// retrying a retained normalized frame; never consume the manager inbox.
+    // Keep native owner, exact session/action and fresh registry/artifact proofs explicit.
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn verify_projection_target(&mut self,handle:LocalActorHandle,run:Uuid,window:&WebviewWindow,current:&NativeContext,store:&Store,query:&DescriptorQuery<'_>,artifacts:&Artifacts<'_>)->Result<()>{
         let session=self.attached(handle,current)?;
         let result=self.manager.verify_projection_target(session,run,window,current,store,query,artifacts);
         self.after_operation(handle,session,result)
     }
+    // Keep native owner, exact session/action and fresh registry/artifact proofs explicit.
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn bind_projection_subscriber(&mut self,handle:LocalActorHandle,run:Uuid,id:Uuid,window:&WebviewWindow,current:&NativeContext,store:&Store,query:&DescriptorQuery<'_>,artifacts:&Artifacts<'_>)->Result<()>{
         let session=self.attached(handle,current)?;
         let result=self.manager.bind_projection_subscriber(session,run,id,window,current,store,query,artifacts);
         self.after_operation(handle,session,result)
     }
+    // Keep native owner, exact session/action and fresh registry/artifact proofs explicit.
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn peek_projection_subscriber(&mut self,handle:LocalActorHandle,run:Uuid,id:Uuid,window:&WebviewWindow,current:&NativeContext,store:&Store,query:&DescriptorQuery<'_>,artifacts:&Artifacts<'_>)->Result<Option<Delivery>>{
         let session=self.attached(handle,current)?;
         let result=self.manager.peek_projection_subscriber(session,run,id,window,current,store,query,artifacts);
         self.after_operation(handle,session,result)
     }
+    // Keep native owner, exact session/action and fresh registry/artifact proofs explicit.
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn acknowledge_projection_subscriber(&mut self,handle:LocalActorHandle,run:Uuid,id:Uuid,sequence:u64,window:&WebviewWindow,current:&NativeContext,store:&Store,query:&DescriptorQuery<'_>,artifacts:&Artifacts<'_>)->Result<()>{
         let session=self.attached(handle,current)?;
         let result=self.manager.acknowledge_projection_subscriber(session,run,id,sequence,window,current,store,query,artifacts);
         self.after_operation(handle,session,result)
     }
+    // Keep native owner, exact session/action and fresh registry/artifact proofs explicit.
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn release_projection_subscriber(&mut self,handle:LocalActorHandle,run:Uuid,id:Uuid,window:&WebviewWindow,current:&NativeContext,store:&Store,query:&DescriptorQuery<'_>,artifacts:&Artifacts<'_>)->Result<()>{
         let session=self.attached(handle,current)?;
         let result=self.manager.release_projection_subscriber(session,run,id,window,current,store,query,artifacts);
@@ -270,6 +295,8 @@ impl<T:Read+Write,G:OwnedLocalProcess> LocalCuratedHost<T,G>{
     pub(super) fn projection_liveness(&self,handle:LocalActorHandle,current:&NativeContext)->Result<ActorProjectionLiveness>{
         let row=self.actor(handle,current)?;if !row.projection_liveness.live(){return Err(AdapterError::Stale)}Ok(row.projection_liveness.clone())
     }
+    // Keep native owner, exact session/action and fresh registry/artifact proofs explicit.
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn pull(&mut self,handle:LocalActorHandle,run:Uuid,window:&WebviewWindow,current:&NativeContext,store:&Store,query:&DescriptorQuery<'_>,artifacts:&Artifacts<'_>)->Result<Option<Delivery>>{
         let session=self.attached(handle,current)?;let result=self.manager.take_projection(session,run,window,current,store,query,artifacts);self.after_operation(handle,session,result)
     }
@@ -280,6 +307,8 @@ impl<T:Read+Write,G:OwnedLocalProcess> LocalCuratedHost<T,G>{
         if !matches!(&self.actor(handle,current)?.state,LocalState::Attached{owned:None,..}){return Err(AdapterError::Denied)}
         let result=self.manager.request_resume(session,window,current,store,query,artifacts);self.after_operation(handle,session,result)
     }
+    // Keep native owner, exact session/action and fresh registry/artifact proofs explicit.
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn resume_confirmed(&mut self,handle:LocalActorHandle,window:&WebviewWindow,current:&NativeContext,fresh:&NativeContext,store:&Store,query:&DescriptorQuery<'_>,artifacts:&Artifacts<'_>,fresh_query:&DescriptorQuery<'_>,fresh_artifacts:&Artifacts<'_>,action:ActionId,consent:ExternalConsent,peer:AdapterPacketReceiver<T>,transport:Uuid,expires:Instant,deadline:NativePeerDeadline)->Result<()>{
         let session=self.attached(handle,current)?;
         let row=self.actor(handle,current)?;

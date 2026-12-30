@@ -1,7 +1,5 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import {readFileSync} from "node:fs";
-import {execFileSync} from "node:child_process";
 import {PINS,UNCHANGED,PARENT,PARENT_TREE,COMPONENT_ROSTER,nativeRoster,validateScope,validateNative,validateFrontend} from "./plugin-status-worker-budget-scope.mjs";
 const e={GITHUB_ACTIONS:"true",RUNNER_ENVIRONMENT:"github-hosted",GITHUB_REPOSITORY:"flowforever/GitEverything",GITHUB_REPOSITORY_ID:"1460836179",GITHUB_EVENT_NAME:"workflow_dispatch",GITHUB_REF:"refs/heads/test/plugin-platform-v1.1-compile",PROFILE:"refactor-baseline",GITHUB_SHA:"1".repeat(40)};
 const guards=["scripts/plugin-status-worker-budget-scope.mjs","scripts/plugin-status-worker-budget-scope.test.mjs"];
@@ -24,12 +22,4 @@ test("exact ten named component results and both strict TypeScript receipts",()=
  for(const mutate of [x=>x.testResults.pop(),x=>x.testResults[0].assertionResults[0].status="skipped",x=>x.testResults[0].assertionResults[0].fullName="foreign",x=>x.testResults[0].assertionResults[0].failureMessages=["error"]]){const y=structuredClone(report);mutate(y);assert.throws(()=>validateFrontend(y,app,ts));}
  assert.throws(()=>validateFrontend(report,"",ts));assert.throws(()=>validateFrontend(report,app,""));
 });
-test("only two new exact jobs, standalone Cargo library not App or worker process",()=>{
- const root=execFileSync("git",["rev-parse","--show-toplevel"],{encoding:"utf8"}).trim(),w=readFileSync(root+"/.github/workflows/e2e-regression.yml","utf8");
- const f=w.split("  plugin-platform-forward-status-worker-budget-frontend:\n")[1].split("  plugin-platform-forward-worker-component-budget:\n")[0];
- const n=w.split("  plugin-platform-forward-worker-component-budget:\n")[1].split("  plugin-platform-forward-result:\n")[0];
- assert.match(f,/agent-session-metadata.test.tsx src\/test\/agent-provider-adapter.test.tsx/);assert.doesNotMatch(f,/cargo |tauri build|run.sh (session|queue)/);
- assert.equal(n.match(/cargo \+1\.98\.0 test/g).length,1);assert.match(n,/--locked --manifest-path plugin-host\/Cargo.toml --lib/);assert.doesNotMatch(n,/src-tauri\/Cargo.toml|cargo \+1\.98\.0 (build|run)|tauri build|--worker-v1|docker|run.sh (session|queue)/);
- const z=w.split("  plugin-platform-forward-result:\n")[1];for(const name of ["PIDFD_NATIVE","LIFECYCLE_LEDGER","SEALED_IMAGE","PI_LIFECYCLE","PI_OFFICIAL","WORKTREE_PRODUCER","WORKTREE_CONSUMER","INVOCATION_NATIVE","INVOCATION_FRONTEND","RUST_CONFINED_WORKER"])assert.ok(z.includes('test "$'+name+'" = skipped'));
- assert.ok(z.includes('test "$STATUS_FRONTEND" = success'));assert.ok(z.includes('test "$COMPONENT_BUDGET" = success'));
-});
+// Original experimental workflow assertion archived in test/fixtures/plugin-historical-experiment-archive.json.

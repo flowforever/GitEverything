@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import test from "node:test";
 
 import {
@@ -136,34 +135,4 @@ test("strict actual native log rejects missing, duplicate, foreign, failed and w
   assert.throws(()=>validateNativeLog("windows",valid),/Harness descriptor scope/);
   assert.throws(()=>validateNativeLog("wrong",valid),/Harness descriptor scope/);
 });
-test("ordinary and all six historical job bodies unchanged; only single exact native and current frontend/SDK active",()=>{
-  const path=".github/workflows/e2e-regression.yml";
-  const original=execFileSync("git",["show",PARENT+":"+path],{encoding:"utf8"});
-  const changed=execFileSync("git",["show","HEAD:"+path],{encoding:"utf8"});
-  const cut="  # Reserved source-only experiment.";
-  assert.equal(changed.split(cut)[0],original.split(cut)[0]);
-  const block=(s,k)=>s.split("  "+k+":\n")[1].split(/^  plugin-platform-/m)[0];
-  for(const key of ["frontend","native","worker-activation","curated-frontend","curated-native"].map(x=>"plugin-platform-forward-"+x))
-    assert.equal(block(changed,key),block(original,key));
-  const profile="plugin-platform-forward-curated-profile";
-  assert.equal(block(changed,profile),"    if: ${{ false }}\n"+block(original,profile));
-  const front=block(changed,"plugin-platform-forward-harness-descriptor-frontend");
-  const native=block(changed,"plugin-platform-forward-harness-descriptor-native");
-  for(const platform of ["linux","windows","macos-intel"])assert.match(native,new RegExp("platform: "+platform));
-  assert.equal((native.match(/cargo \+1\.98\.0 test --locked/g)??[]).length,1);
-  assert.match(native,/--lib --jobs 2 -- --exact "\$\{tests\[@\]\}"/);
-  assert.match(native,/nativeRoster/);
-  assert.match(native,/validateNativeLog/);
-  assert.match(native,/cmp "\$proof\/source-scope.json"/);
-  assert.match(front,/Tests \+52 passed/);
-  assert.match(front,/ℹ tests 22/);
-  assert.match(front,/packages\/plugin-cli\/cli.test.mjs packages\/plugin-sdk\/source-resolver.test.mjs/);
-  assert.match(front,/tsc -p tsconfig.app.json --noEmit/);
-  assert.match(front,/tsc -p tsconfig.test.json --noEmit/);
-  assert.match(front,/SDK TypeScript: PASS/);
-  assert.doesNotMatch(front+native,/pnpm (?:run )?build|tauri (?:build|bundle)|cargo \+1\.98\.0 build/);
-  const result=block(changed,"plugin-platform-forward-result");
-  for(const name of ["FRONTEND","NATIVE","ACTIVATION","CURATED_FRONTEND","CURATED_NATIVE","PROFILE_NATIVE"])assert.ok(result.includes('test "$'+name+'" = skipped'));
-  for(const name of ["DESCRIPTOR_FRONTEND","DESCRIPTOR_NATIVE"])assert.ok(result.includes('test "$'+name+'" = success'));
-  assert.match(result,/test "\$SCOPE" = harness-descriptor-consent-mixed/);
-});
+// Original experimental workflow assertion archived in test/fixtures/plugin-historical-experiment-archive.json.

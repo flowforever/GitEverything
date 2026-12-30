@@ -1,6 +1,6 @@
+import { readHistoricalFixture } from "./plugin-historical-fixtures.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
-import {execFileSync} from "node:child_process";
 import {mkdtempSync,mkdirSync,writeFileSync,readFileSync,rmSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join,dirname} from "node:path";
@@ -43,7 +43,7 @@ test("native exact Linux/Mac36 Windows34 including two new cases, wrong platform
 test("actual prior pinned SDK rejects new slot while accepting old repo dashboard; current SDK accepts both (native downgrade remains unsupported)",async()=>{
   const files=["packages/plugin-sdk/index.mjs","packages/plugin-api/index.mjs","packages/plugin-api/manifest.schema.json"];
   const tmp=mkdtempSync(join(tmpdir(),"ge-old-sdk-mywork-dashboard-"));
-  const old=(p)=>execFileSync("git",["show",PARENT+":"+p],{encoding:"utf8"});
+  const old=(p)=>readHistoricalFixture(PARENT,p).toString("utf8");
   try{
     for(const p of files){const path=join(tmp,p);mkdirSync(dirname(path),{recursive:true});writeFileSync(path,old(p));}
     const {validateManifestText:oldValidate}=await import(pathToFileURL(join(tmp,files[0])).href);

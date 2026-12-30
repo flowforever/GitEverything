@@ -1141,7 +1141,20 @@ test("the transcript diff's notice sits above its scroller, which the host wraps
 
 test("a TODO's untracked fallback opens only on a blame with nothing loaded", () => {
   const file = "src/features/code-todos/CodeTodoDetailView.tsx";
-  const { raw, masked } = load(file);
+  const { masked: view } = load(file);
+  // The Core-owned extension adapter now owns the fallback query and result.
+  // Pin the actual selected-item call and the exact predicate at its new home.
+  assert.match(view,
+    /\bconst\s*\{\s*blame\s*,\s*untracked\s*,\s*fileText\s*,\s*rescan\s*\}\s*=\s*useCodeTodoDetailContribution\s*\(\s*repoPath\s*,\s*path\s*,?\s*\)/,
+    `${file}: selected TODO must consume the Core detail contribution`,
+  );
+  const adapter = "src/lib/extensions/code-todos-adapter.ts";
+  const adapterSource = load(adapter);
+  const span = componentBody(adapter, adapterSource.masked, "useCodeTodoDetailContribution");
+  const raw = adapterSource.raw.slice(span.open, span.close);
+  const masked = adapterSource.masked.slice(span.open, span.close);
+  assert.match(masked, /\breturn\s*\{\s*blame\s*,\s*untracked\s*,\s*fileText\s*,\s*rescan\s*\}/,
+    `${adapter}: detail contribution returns exact selected fallback state`);
   const m = /\bconst\s+untracked\s*=\s*/.exec(masked);
   assert.ok(m, `${file}: anchor \`const untracked =\` missing`);
   const at = m.index + m[0].length;
@@ -1160,8 +1173,8 @@ test("a TODO's untracked fallback opens only on a blame with nothing loaded", ()
     `${file}: the disk read must be enabled on \`untracked\` alone`,
   );
   const excerpt =
-    /\bconst\s+excerptLines\s*:[^=]*=\s*untracked\s*\?/.test(masked) &&
-    /\{\s*untracked\s*&&\s*\(/.test(masked);
+    /\bconst\s+excerptLines\s*:[^=]*=\s*untracked\s*\?/.test(view) &&
+    /\{\s*untracked\s*&&\s*\(/.test(view);
   assert.ok(
     excerpt,
     `${file}: the excerpt source and the untracked note must gate on \`untracked\``,

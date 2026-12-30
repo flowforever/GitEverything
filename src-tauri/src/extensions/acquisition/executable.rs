@@ -51,7 +51,7 @@ async fn github_directory<T:Transport>(transport:&T,owner:&str,repo:&str,referen
     }
     let origin=format!("github-directory:{owner}/{repo}/{directory}");
     let locator=format!("github-directory:{owner}/{repo}/{commit}/{tree_sha}/{directory}");
-    Ok(Material::new(Kind::Github,origin.as_bytes(),locator.as_bytes(),&tree_sha.as_bytes(),files,None))
+    Ok(Material::new(Kind::Github,origin.as_bytes(),locator.as_bytes(),tree_sha.as_bytes(),files,None))
 }
 async fn npm<T:Transport>(transport:&T,name:&str,selector:&str)->Result<Material>{
     let metadata=meta(transport,url_segments("https://registry.npmjs.org/",&[name,selector])?).await?;

@@ -1,0 +1,82 @@
+import unittest,types,pathlib,importlib.util,os,copy
+from unittest.mock import patch
+p=pathlib.Path(__file__).with_name("pr382-windows-ordinary-nextest-loader.py")
+spec=importlib.util.spec_from_file_location("loader",p);m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
+P=pathlib.Path
+class Tests(unittest.TestCase):
+ def setUp(self):
+  self.ws=P("/virtual/work");self.target=self.ws/"src-tauri/target";self.cwd=self.ws/"src-tauri"
+  self.path1=self.target/"debug/build/gitdesktop/out/gitdesktop_lib-abc.exe";self.path2=self.target/"debug/deps/gitdesktop-def.exe"
+  self.meta={"rust-build-meta":{"target-directory":str(self.target)},"rust-binaries":{"lib":{"binary-id":"lib","binary-path":str(self.path1),"package-id":"pkg","build-platform":"target","kind":"lib"},"bin":{"binary-id":"bin","binary-path":str(self.path2),"package-id":"pkg","build-platform":"target","kind":"bin"}}}
+  self.cargo={"workspace_root":str(self.cwd),"target_directory":str(self.target),"packages":[{"id":"pkg","manifest_path":str(self.cwd/"Cargo.toml")}]}
+ def rows(self):
+  with patch.object(m,"checked_path",side_effect=lambda p,*a,**k:P(p)),patch.object(P,"resolve",lambda self,strict=True:self),patch.object(P,"iterdir",return_value=[]),patch.object(m,"canonical_under",side_effect=lambda root,p,file=True:P(p)):
+   return m.binary_roster(self.meta,self.cargo,self.ws,self.target)
+ def test_actual_metadata_paths_not_guesses(self):
+  rows=self.rows();self.assertEqual(rows["lib"]["path"],str(self.path1));self.assertEqual(rows["bin"]["path"],str(self.path2))
+  with patch.object(m,"checked_path",side_effect=lambda p,*a,**k:P(p)),patch.object(P,"resolve",lambda self,strict=True:self),patch.object(P,"iterdir",return_value=[]):
+   self.assertEqual(m.resolve_invocation({"rows":rows,"target":str(self.target)},str(self.path1),self.cwd)["id"],"lib")
+   with self.assertRaises(ValueError):m.resolve_invocation({"rows":rows,"target":str(self.target)},str(self.target/"debug/deps/gitdesktop_lib-abc.exe"),self.cwd)
+   with self.assertRaises(ValueError):m.resolve_invocation({"rows":rows,"target":str(self.target)},str(self.path1),self.ws)
+ def test_exact_plan_and_partition_digest(self):
+  p=P("/virtual/plan.json");digest="a"*64
+  with patch.object(m,"checked_path",return_value=p),patch.object(m,"file_sha",return_value=digest),patch.object(m,"parse_json",return_value={"exact":True}):
+   self.assertEqual(m.pinned_json(p,digest),{"exact":True})
+   with self.assertRaises(ValueError):m.pinned_json(p,"b"*64)
+  with patch.object(m,"checked_path",return_value=p),patch.object(m,"file_sha",side_effect=[digest,"b"*64]),patch.object(m,"parse_json",return_value={}):
+   with self.assertRaises(ValueError):m.pinned_json(p,digest)
+ def test_exact_native_libtest_args_no_skip(self):
+  m.exact_args(["--list","--format","terse","--ignored"]);m.exact_args(["--exact","test::name","--nocapture"],"test::name")
+  for args in (["--exact","test::name","--nocapture","--skip","test::name"],["--exact","test::name","--ignored"],["--exact","test::name","--nocapture","test::name"]):
+   with self.assertRaises(ValueError):m.exact_args(args,"test::name")
+ def test_only_exact_eligible_sxs(self):
+  row={"imports":["comctl32.dll","kernel32.dll"],"delayImportDirectoryPresent":False,"resourceDirectoryPresent":False,"comctl32TaskDialogIndirect":True}
+  self.assertTrue(m.manifest_required(row));self.assertFalse(m.manifest_required({**row,"comctl32TaskDialogIndirect":False,"resourceDirectoryPresent":True}))
+  for bad in ({"imports":["foreign.dll"]},{"delayImportDirectoryPresent":True},{"resourceDirectoryPresent":True}):
+   with self.assertRaises(ValueError):m.manifest_required({**row,**bad})
+ def test_full_partition_no_reduction(self):
+  alltests={("lib","a"),("bin","b"),("lib","i")};ignored={("lib","i")};select=alltests-ignored
+  full=(alltests,select,ignored);left=(alltests,{("lib","a")},ignored);right=(alltests,{("bin","b")},ignored)
+  self.assertEqual(m.partition_check(full,left,right),select)
+  for bad in ((alltests,{("lib","a")},ignored),(alltests,set(),ignored),(alltests-{("bin","b")},{("bin","b")},ignored)):
+   with self.assertRaises(ValueError):m.partition_check(full,left,bad)
+  with self.assertRaises(ValueError):m.partition_check((alltests,{("lib","a")},ignored),left,right)
+ def test_actual_discovery_full_metadata(self):
+  rows=self.rows();suites={}
+  for key,row in rows.items():
+   suites[key]={"binary-id":key,"binary-path":row["path"],"cwd":row["cwd"],"status":"listed","testcases":{"a":{"ignored":False,"filter-match":{"status":"matches"}}}}
+  with patch.object(m,"checked_path",side_effect=lambda p,*a,**k:P(p)),patch.object(P,"resolve",lambda self,strict=True:self):
+   self.assertEqual(m.test_roster({"rust-suites":suites},rows)[1],{("lib","a"),("bin","a")})
+   with self.assertRaises(ValueError):m.test_roster({"rust-suites":{"lib":suites["lib"]}},rows)
+   bad=copy.deepcopy(suites);bad["lib"]["status"]="skipped"
+   with self.assertRaises(ValueError):m.test_roster({"rust-suites":bad},rows)
+ def test_lexical_path_rejects_before_resolve_or_read(self):
+  path=P("/root/private/a.exe");otherwise=P("/outside/a.exe")
+  with patch.object(P,"resolve",side_effect=AssertionError("resolve touched early")),patch.object(P,"lstat",side_effect=AssertionError("lookup touched early")):
+   with self.assertRaises(ValueError):m.checked_path(otherwise,P("/root/private"),regular=True)
+  def lstat(p):
+   if p==P("/root"):return types.SimpleNamespace(st_mode=0o120777,st_file_attributes=0x400)
+   return types.SimpleNamespace(st_mode=0o40755,st_file_attributes=0)
+  with patch.object(P,"resolve",side_effect=AssertionError("resolve touched reparse")),patch.object(P,"lstat",lstat):
+   with self.assertRaises(ValueError):m.checked_path(path,regular=True)
+ def test_exact_non_test_and_build_output_metadata(self):
+  self.meta["rust-build-meta"]["non-test-binaries"]={"pkg":[{"name":"gitdesktop","kind":"bin-exe","path":"debug/gitdesktop.exe"}]}
+  self.meta["rust-build-meta"]["build-script-out-dirs"]={"pkg":"debug/build/gitdesktop/out"}
+  rows=self.rows();row=rows["lib"];self.assertEqual(row["nonTest"],{"gitdesktop":str(self.target/"debug/gitdesktop.exe")});self.assertEqual(row["outDir"],str(self.target/"debug/build/gitdesktop/out"))
+  e={"NEXTEST_BIN_EXE_gitdesktop":row["nonTest"]["gitdesktop"],"OUT_DIR":row["outDir"]}
+  with patch.dict(os.environ,e,clear=True),patch.object(m,"checked_path",side_effect=lambda p,*a,**k:P(p)),patch.object(P,"resolve",lambda self,strict=True:self),patch.object(P,"mkdir"),patch.object(P,"write_bytes"),patch.object(m,"canonical_under",side_effect=lambda root,p,file=True:P(p)):
+   self.assertEqual(m.child_env(P("/private"),self.ws,self.target,P("/System32"),P("/Git/cmd/git.exe"),self.cwd,row)["NEXTEST_BIN_EXE_gitdesktop"],e["NEXTEST_BIN_EXE_gitdesktop"])
+   with patch.dict(os.environ,{"NEXTEST_BIN_EXE_gitdesktop":str(self.target/"other.exe")}):
+    with self.assertRaises(ValueError):m.child_env(P("/private"),self.ws,self.target,P("/System32"),P("/Git/cmd/git.exe"),self.cwd,row)
+  self.meta["rust-build-meta"]["non-test-binaries"]["pkg"][0]["path"]="../other.exe"
+  with self.assertRaises(ValueError):self.rows()
+ def test_private_ordinary_environment(self):
+  env={"GH_TOKEN":"forbidden","OPENAI_API_KEY":"forbidden","GITDESKTOP_REFACTOR_PREVIEW":"1","NEXTEST":"1","CARGO_MANIFEST_DIR":str(self.cwd),"OUT_DIR":str(self.target/"debug/build/gitdesktop/out"),"CARGO_PKG_NAME":"gitdesktop","USERPROFILE":"foreign"}
+  with patch.dict(os.environ,env,clear=True),patch.object(m,"checked_path",side_effect=lambda p,*a,**k:P(p)),patch.object(P,"resolve",lambda self,strict=True:self),patch.object(P,"mkdir"),patch.object(P,"write_bytes"):
+   out=m.child_env(P("/private"),self.ws,self.target,P("/System32"),P("/Git/cmd/git.exe"),self.cwd,{"outDir":env["OUT_DIR"],"nonTest":{}})
+   self.assertEqual(out["CARGO_MANIFEST_DIR"],str(self.cwd));self.assertEqual(out["NEXTEST"],"1")
+   self.assertNotIn("GH_TOKEN",out);self.assertNotIn("OPENAI_API_KEY",out);self.assertNotIn("GITDESKTOP_REFACTOR_PREVIEW",out)
+   self.assertEqual(out["USERPROFILE"],"/private/home")
+   with patch.dict(os.environ,{"OUT_DIR":"/foreign"}):
+    with self.assertRaises(ValueError):m.child_env(P("/private"),self.ws,self.target,P("/System32"),P("/Git/cmd/git.exe"),self.cwd,{"outDir":env["OUT_DIR"],"nonTest":{}})
+if __name__=="__main__":unittest.main()

@@ -42,6 +42,8 @@ static ACTIVE:OnceLock<Mutex<HashMap<Uuid,Entry>>>=OnceLock::new();
 fn active()->&'static Mutex<HashMap<Uuid,Entry>>{ACTIVE.get_or_init(||Mutex::new(HashMap::new()))}
 pub(super) struct Offer<'a>{window:WebviewWindow,scope:Arc<LegacyAgentScope>,state:&'a AppState,legacy_id:String,generation:Uuid,notify:Arc<Notify>,provider:&'static str,mode:&'static str,events:Channel<NativeControlEvent>}
 impl<'a> Offer<'a>{
+    // Keep exact native run generation, cancellation and owner/event bindings explicit.
+    #[allow(clippy::too_many_arguments)]
     pub(super) async fn prepare(window:&WebviewWindow,path:&str,state:&'a AppState,legacy_id:&str,generation:Uuid,notify:Arc<Notify>,kind:AgentKind,mode:&'static str,events:Option<Channel<NativeControlEvent>>)->Option<Self>{
         let events=events?;
         let provider=match kind{AgentKind::Codex=>"codex",AgentKind::Claude=>"claude",_=>return None};

@@ -97,6 +97,8 @@ impl DetachedSignedInputs{
         (&self.files[0].bytes,&self.files[1].bytes,&self.files[2].bytes,&self.files[3].bytes)
     }
 }
+// Present owns the held signed inputs directly; retain the affine custody transfer.
+#[allow(clippy::large_enum_variant)]
 pub(super) enum DetachedStatus{Missing,Present(DetachedSignedInputs)}
 fn signed_inputs(path:&Path)->Result<DetachedStatus>{
     match fs::symlink_metadata(path){Err(e)if e.kind()==std::io::ErrorKind::NotFound=>return Ok(DetachedStatus::Missing),Ok(_)=>{},Err(_)=>return Err(file_error())}
@@ -104,7 +106,7 @@ fn signed_inputs(path:&Path)->Result<DetachedStatus>{
     let mut files=Vec::new();
     for(i,name)in SIGNED_NAMES.into_iter().enumerate(){
         let limit=if i%2==0{MAX_DEPLOYMENT_RECEIPT}else{64};
-        match HeldMetadata::acquire(&root,name,limit)?{Some(f)=>{if i%2==1&&f.bytes.len()!=64{return Err(file_error());}files.push(f)},None=>{}}
+        if let Some(f)=HeldMetadata::acquire(&root,name,limit)?{if i%2==1&&f.bytes.len()!=64{return Err(file_error());}files.push(f)}
     }
     if files.is_empty(){return Ok(DetachedStatus::Missing);}
     let files=files.try_into().map_err(|_|file_error())?;

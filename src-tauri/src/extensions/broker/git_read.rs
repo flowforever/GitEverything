@@ -173,6 +173,8 @@ pub(crate) struct HostGitReadContext<'a>{
     paths:BTreeSet<String>,
 }
 impl<'a> HostGitReadContext<'a>{
+    // Explicit checkout, comparison, generation and consent are independent read-authority inputs.
+    #[allow(clippy::too_many_arguments)]
     pub(crate) async fn open(broker:&'a Broker,checkout:&Path,expected_common:&Path,
         base:&str,head:&str,generation:u64,paths:&[String],explicit_consent:bool)->BrokerResult<Self>{
         if !explicit_consent{return Err(super::denied());}

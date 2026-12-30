@@ -496,6 +496,9 @@ export function ExtensionsSection({
     scope: { id: "extension-manager" },
     onMutate: () => queryClient.cancelQueries({ queryKey: extensionKey }),
     mutationFn: changeExtensions,
+    // Acquisition network I/O is completed before installSource; this mutation
+    // only commits a validated local snapshot or changes local registry state.
+    networkMode: "always",
     onSuccess: (state) => queryClient.setQueryData(extensionKey, state),
     // A backend failure could have occurred after a durable state transition.
     // Refresh before allowing another write; never invent optimistic state.
@@ -1231,7 +1234,7 @@ export function ExtensionsSection({
         {sourceOpen && (
           <DialogContent className="sm:max-w-lg">
             <DialogHeader>
-              <DialogTitle>{t("Install from GitHub or npm")}</DialogTitle>
+              <DialogTitle className="pr-8">{t("Install from GitHub or npm")}</DialogTitle>
               <DialogDescription>
                 {t(
                   "Enter a public GitHub URL or npm package. Only explicit preview approval contacts the public source. No code or install scripts run.",
@@ -1297,7 +1300,7 @@ export function ExtensionsSection({
         {picked && (
           <DialogContent className="flex max-h-[min(80vh,44rem)] min-w-0 flex-col sm:max-w-lg">
             <DialogHeader>
-              <DialogTitle>
+              <DialogTitle className="pr-8">
                 {t("Review extension before installing")}
               </DialogTitle>
               <DialogDescription>
@@ -1453,7 +1456,7 @@ export function ExtensionsSection({
         {uninstall && (
           <DialogContent className="sm:max-w-md">
             <DialogHeader>
-              <DialogTitle>{t("Uninstall extension?")}</DialogTitle>
+              <DialogTitle className="pr-8">{t("Uninstall extension?")}</DialogTitle>
               <DialogDescription>{uninstall.displayName}</DialogDescription>
             </DialogHeader>
             <p className="text-sm text-muted-foreground">

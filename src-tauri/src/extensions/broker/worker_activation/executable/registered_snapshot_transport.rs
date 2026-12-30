@@ -64,6 +64,8 @@ impl<'a> RegisteredSnapshotTransport<'a>{
     /// Actual native target and status receipt; one-shot invocation grant
     /// and private launch permit must already be independently authenticated.
     /// No OS/worker/provider work inside target generation/registry locks.
+    // Separate native target, request and one-shot invocation/launch/publication permits remain explicit.
+    #[allow(clippy::too_many_arguments)]
     pub(super) async fn prepare_native(admitted:&'a AdmittedAbi2Inactive<'_>,worker:&mut AuthenticatedDeploymentCandidate,
         window:&tauri::WebviewWindow,target:&WorkerTargetLease,request:NativeStatusRequest,
         grant:SnapshotInvocationGrant,launch:RegisteredLaunch,publication:RegisteredPublicationPermit)->Result<Self>{

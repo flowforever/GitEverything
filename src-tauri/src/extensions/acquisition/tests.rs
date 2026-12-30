@@ -62,6 +62,7 @@ async fn github_preview()->Preview{
     let preview=acquire_with("https://github.com/example/plugin","0.14.0",&transport).await.unwrap();
     transport.done();preview
 }
+#[cfg(test)]
 #[tokio::test]
 async fn github_exact_tree_blob_framing_and_source_lock_consent(){
     assert_eq!(git_hash("blob",MANIFEST.as_bytes()),MANIFEST_BLOB);
@@ -98,6 +99,7 @@ async fn github_exact_tree_blob_framing_and_source_lock_consent(){
     std::fs::write(registry,serde_json::to_vec(&data).unwrap()).unwrap();
     assert!(restarted.list().is_err(),"tampered provenance must fail closed");
 }
+#[cfg(test)]
 #[tokio::test]
 async fn remote_declarative_lifecycle_requires_exact_source_lock_not_local_or_other_origin(){
     use crate::extensions::registry::{DeclarativeSnapshotIdentity,Store};
@@ -156,6 +158,7 @@ async fn remote_declarative_lifecycle_requires_exact_source_lock_not_local_or_ot
     assert_eq!(serde_json::to_value(other.set_enabled_exact(&fresh,true).unwrap()).unwrap()["plugins"][0]["enabled"],true);
     assert_eq!(serde_json::to_value(other.uninstall_exact(&fresh).unwrap()).unwrap()["plugins"],json!([]));
 }
+#[cfg(test)]
 #[tokio::test]
 async fn github_bad_tree_blob_and_unapproved_network_fail_before_install(){
     assert!(acquire("https://github.com/example/plugin",false,"0.14.0").await.is_err());
@@ -225,6 +228,7 @@ fn github_descriptor_transport(manifest:&[u8])->Synthetic {
         json_reply(gh(&format!("/git/blobs/{blob}")),json!({"encoding":"base64","sha":blob,"size":manifest.len(),"content":STANDARD.encode(manifest)})),
     ])
 }
+#[cfg(test)]
 #[tokio::test]
 async fn github_harness_descriptor_exact_source_token_and_install() {
     let manifest=github_descriptor_fixture_lf();
@@ -249,6 +253,7 @@ async fn github_harness_descriptor_exact_source_token_and_install() {
     assert_eq!(result["harnessDescriptors"][0]["source"],"github-directory");
     assert_eq!(std::fs::read(&legacy).unwrap(),prior);
 }
+#[cfg(test)]
 #[tokio::test]
 async fn github_harness_descriptor_crlf_bytes_are_not_lf_approval() {
     let lf=github_descriptor_fixture_lf();
@@ -270,6 +275,7 @@ async fn github_harness_descriptor_crlf_bytes_are_not_lf_approval() {
     assert!(c.approve(true,&lr.lock_digest,&lr.source_lock.package_digest).is_err());
     assert!(l.approve(true,&lr.lock_digest,&lr.source_lock.package_digest).is_ok());
 }
+#[cfg(test)]
 #[tokio::test]
 async fn npm_harness_descriptor_exact_preview_consent_and_separate_install() {
     let mut descriptor=manifest::tests::descriptor_manifest();
@@ -296,6 +302,7 @@ async fn npm_harness_descriptor_exact_preview_consent_and_separate_install() {
     assert_eq!(std::fs::read(&legacy).unwrap(),prior);
 }
 
+#[cfg(test)]
 #[tokio::test]
 async fn npm_pinned_tarball_sri_identity_and_no_lifecycle_execution(){
     let bytes=npm_bytes();
@@ -339,6 +346,7 @@ pub(super) fn zip(entries:&[(&str,&[u8],u32,bool)])->Vec<u8>{
     u16push(&mut out,entries.len() as u16);u16push(&mut out,entries.len() as u16);
     u32push(&mut out,central_size);u32push(&mut out,central_start);u16push(&mut out,0);out
 }
+#[cfg(test)]
 #[tokio::test]
 async fn github_release_asset_exact_id_archive_integrity_and_lock(){
     let bytes=zip(&[("manifest.json",MANIFEST.as_bytes(),0o100644,true),("README.md",README,0o100644,false)]);
@@ -394,6 +402,7 @@ async fn update_preview(kind:&str,name:&str,version:&str)->Preview{
     }
 }
 fn approved_update(p:Preview)->Approved{let r=p.receipt().unwrap();p.approve(true,&r.lock_digest,&r.source_lock.package_digest).unwrap()}
+#[cfg(test)]
 #[tokio::test]
 async fn remote_declarative_atomic_update_requires_same_source_and_consumes_exact_target(){
     use crate::extensions::registry::{DeclarativeSnapshotIdentity,Store};
@@ -422,6 +431,7 @@ async fn remote_declarative_atomic_update_requires_same_source_and_consumes_exac
         let restarted=Store::new(root,"0.14.0".into(),"1.0.0-preview".into());assert_eq!(serde_json::to_value(restarted.list().unwrap()).unwrap(),next);
     }
 }
+#[cfg(test)]
 #[test]
 fn archives_fail_closed_on_traversal_executable_special_duplicate_tamper_and_trailing(){
     for name in ["../manifest.json","/manifest.json","package\\manifest.json"]{
@@ -441,6 +451,7 @@ fn archives_fail_closed_on_traversal_executable_special_duplicate_tamper_and_tra
     let bytes=zip(&[("manifest.json",b"x",0o100644,false),("script.js",b"evil",0o100644,false)]);
     assert!(archive::selected(archive::read_zip(&bytes).unwrap(),"",None).is_err());
 }
+#[cfg(test)]
 #[test]
 fn sources_reject_untrusted_hosts_ambiguous_refs_and_unsafe_names(){
     for bad in ["http://github.com/example/plugin","https://github.com.evil.invalid/example/plugin",
@@ -451,6 +462,7 @@ fn sources_reject_untrusted_hosts_ambiguous_refs_and_unsafe_names(){
     assert!(matches!(parse_source("npm:@scope/name@1.0.0").unwrap(),Source::Npm{selector,..} if selector=="1.0.0"));
 }
 
+#[cfg(test)]
 #[tokio::test]
 async fn actual_host_preview_token_binds_exact_source_window_action_and_single_use() {
     use crate::extensions::source_ipc::SourcePreviews;
@@ -486,6 +498,7 @@ async fn actual_host_preview_token_binds_exact_source_window_action_and_single_u
     sessions.finish("main",&token,github_preview().await,now).unwrap();
     assert!(sessions.take("main",&token,now+Duration::from_secs(120)).is_err(),"expiry exact boundary");
 }
+#[cfg(test)]
 #[tokio::test]
 async fn actual_host_preview_cancel_clear_and_late_result_are_isolated() {
     use crate::extensions::source_ipc::SourcePreviews;
@@ -507,6 +520,7 @@ async fn actual_host_preview_cancel_clear_and_late_result_are_isolated() {
     assert!(sessions.take("main",&token,now).is_err());
 }
 
+#[cfg(test)]
 #[tokio::test]
 async fn executable_real_resolver_npm_exact_tarball_and_no_scripts(){
     let package=br#"{"name":"fixture-plugin","version":"1.0.0"}"#;
@@ -525,6 +539,7 @@ async fn executable_real_resolver_npm_exact_tarball_and_no_scripts(){
     let mock=Synthetic::new(npm_replies(bytes,integrity));
     assert!(executable::acquire_with("npm:fixture-plugin",&mock).await.is_err());mock.done();
 }
+#[cfg(test)]
 #[tokio::test]
 async fn executable_real_resolver_release_exact_asset_and_extra_member_denied(){
     let bytes=zip(&[("manifest.json",b"{}",0o100644,true),("component.wasm",b"\0asm\x0d\0\x01\0",0o100644,false)]);
@@ -537,6 +552,7 @@ async fn executable_real_resolver_release_exact_asset_and_extra_member_denied(){
     assert!(executable::acquire_with("https://github.com/example/plugin/releases/download/v1/plugin.geplugin",&mock).await.is_err());mock.done();
 }
 #[cfg(unix)]
+#[cfg(test)]
 #[test]
 fn executable_real_local_acquisition_exact_bytes_no_link(){
     let tmp=tempfile::tempdir().unwrap();let path=std::fs::canonicalize(tmp.path()).unwrap();
@@ -548,6 +564,7 @@ fn executable_real_local_acquisition_exact_bytes_no_link(){
 }
 
 
+#[cfg(test)]
 #[tokio::test]
 async fn executable_real_resolver_github_exact_tree_and_blob_mode(){
     let component=b"\0asm\x0d\0\x01\0";

@@ -98,7 +98,8 @@ export function deriveContributions(
     if (
       plugin.enabled !== true ||
       conflictedIds.has(plugin.id) ||
-      (plugin.passiveSlotSessionOnly === true && state.passiveSlotRegistryAvailable === false) ||
+      (plugin.passiveSlotSessionOnly === true &&
+        state.passiveSlotRegistryAvailable === false) ||
       snapshot === null ||
       !Array.isArray(plugin.permissions) ||
       plugin.permissions.length !== 0 ||

@@ -1009,7 +1009,7 @@ mod tests{
     }
     #[test]
     fn quarantined_exact_synthetic_inactive_insert_rechecks_durable_before_commit(){
-        let r=ExecutableRegistry::new();let(_dir,store,exact,stamp)=durable_fixture_inactive_install(&r);
+        let r=ExecutableRegistry::new();let(_dir,_store,exact,stamp)=durable_fixture_inactive_install(&r);
         assert_eq!(stamp.identity.id,exact.identity.id);assert!(!exact.identity.enabled);
         let scope=VerifiedContext::verified("synthetic".into(),None,None,"a".repeat(40),"b".repeat(40),1).unwrap();
         assert_eq!(invocation::request_invocation(&r,&stamp.identity,scope,b"fixture",Duration::from_secs(1)),invocation::InvocationDenied::NativeConsentUnavailable);

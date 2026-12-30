@@ -1,6 +1,7 @@
+import { readFileSync } from "node:fs";
+import { readHistoricalFixture } from "./plugin-historical-fixtures.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
-import {execFileSync} from "node:child_process";
 import {PARENT,PARENT_TREE,MODE,GUARDS,PRIOR,PINNED_ENTRIES,DELETED,UNCHANGED,TREES,COMPONENT_ROSTER,COMPONENT_FILES,SDK_ROSTER,SDK_COUNT,nativeRoster,validateScope,validateFrontend,validateNative} from "./plugin-dynamic-worktree-adapters-scope.mjs";
 const sha="a".repeat(40), env={GITHUB_ACTIONS:"true",RUNNER_ENVIRONMENT:"github-hosted",GITHUB_REPOSITORY:"flowforever/GitEverything",GITHUB_REPOSITORY_ID:"1460836179",GITHUB_EVENT_NAME:"workflow_dispatch",GITHUB_REF:"refs/heads/test/plugin-platform-v1.1-compile",PROFILE:"refactor-baseline",GITHUB_SHA:sha};
 const obs=()=>({head:sha,tree:"b".repeat(40),parent:PARENT,parentTree:PARENT_TREE,dirty:"",paths:[...Object.keys(PINNED_ENTRIES),...DELETED,...GUARDS],entries:{...PINNED_ENTRIES,...Object.fromEntries(DELETED.map(p=>[p,""])),...Object.fromEntries(GUARDS.map(p=>[p,"100644 blob "+sha+"\t"+p]))},unchanged:{...UNCHANGED},trees:{...TREES}});
@@ -49,44 +50,58 @@ test("exact named native Core acquisition and retirement regressions; wrong plat
  const raw=native("linux");assert.throws(()=>validateNative("windows",raw));assert.throws(()=>validateNative("macos",raw));
  for(const bad of [raw.replace(" ... ok"," ... ignored"),raw.replace("0 failed","1 failed"),raw+"\ntest "+nativeRoster("linux")[0]+" ... ok",raw.replace(nativeRoster("linux")[0],"foreign"),raw.split("\n").slice(0,-1).join("\n")])assert.throws(()=>validateNative("linux",bad));
 });
-test("new exact workflow only reserved scoped jobs and one app libtest per target; producer-only and no old Python invocation",()=>{
- const p=".github/workflows/e2e-regression.yml",old=execFileSync("git",["show",PARENT+":"+p],{encoding:"utf8"}),now=execFileSync("git",["show","HEAD:"+p],{encoding:"utf8"});
- const parse=s=>Object.fromEntries([...s.matchAll(/^  ([a-z][a-z0-9-]+):\n([\s\S]*?)(?=^  [a-z][a-z0-9-]+:\n|$(?![\s\S]))/gm)].map(m=>[m[1],m[2]]));
- assert.equal(old.split("  plugin-platform-compile-gate:\n")[0],now.split("  plugin-platform-compile-gate:\n")[0]);
- const a=parse(old),b=parse(now);
- const allowed=new Set(["plugin-platform-compile-gate","plugin-platform-forward-result","plugin-platform-forward-structured-worker-python-frontend-sdk","plugin-platform-forward-structured-worker-python-native","plugin-platform-forward-rust-confined-worker"]);
- for(const [name,body] of Object.entries(a))if(!allowed.has(name))assert.equal(b[name],body,name);
- for(const name of ["plugin-platform-forward-structured-worker-python-frontend-sdk","plugin-platform-forward-structured-worker-python-native","plugin-platform-forward-rust-confined-worker"])assert.match(b[name],/if: \$\{\{ false \}\}/);
- assert.doesNotMatch(now,/run: \/bin\/bash scripts\/plugin-python-native-reference-hosted\.sh/);
- const fresh=Object.keys(b).filter(k=>!Object.hasOwn(a,k)).sort();
- assert.deepEqual(fresh,["plugin-platform-forward-dynamic-worktree-adapters-frontend-sdk","plugin-platform-forward-dynamic-worktree-adapters-native","plugin-platform-forward-worktree-reference-producer"]);
- const nativeBody=b["plugin-platform-forward-dynamic-worktree-adapters-native"],producer=b["plugin-platform-forward-worktree-reference-producer"],front=b["plugin-platform-forward-dynamic-worktree-adapters-frontend-sdk"],result=b["plugin-platform-forward-result"];
- assert.equal((nativeBody.match(/cargo \+1\.98\.0 test --locked/g)||[]).length,1);
- assert.doesNotMatch(nativeBody,/cargo .*build|--ignored|tauri build|plugin-python-native-reference-hosted/);
- assert.doesNotMatch(front,/cargo |tauri build|pnpm (?:run )?build/);
- assert.match(producer,/plugin-worktree-reference-producer\.sh/);assert.doesNotMatch(producer,/tauri build|src-tauri\/Cargo.toml|reference-runner\.py/);
- for(const marker of ['test "$DYNAMIC_FRONTEND" = success','test "$DYNAMIC_NATIVE" = success','test "$WORKTREE_PRODUCER" = success','test "$STRUCTURED_FRONTEND" = skipped','test "$STRUCTURED_NATIVE" = skipped','test "$RUST_CONFINED_WORKER" = skipped'])assert.ok(result.includes(marker),marker);
+// Original experimental workflow assertion archived in test/fixtures/plugin-historical-experiment-archive.json.
+test("fixed first-party producer and reviewed consumer bytes stay separately scoped; no App or production launcher", () => {
+  const script = readFileSync("scripts/plugin-worktree-reference-producer.sh", "utf8");
+  const runner = readFileSync("examples/plugins/rust-worktree-status-reference/reference-runner.py", "utf8");
+  const pins = JSON.parse(readFileSync("scripts/plugin-worktree-consumer-pins.json", "utf8"));
+  assert.match(script, /test "\$\{PLATFORM:\?\}" = windows/);
+  assert.equal((script.match(/cargo \+1\.98\.0 test --locked/g) || []).length, 1);
+  assert.equal((script.match(/-p ge-worktree-status-guest --target wasm32-unknown-unknown/g) || []).length, 1);
+  assert.match(script, /cp -- "\$sidecar" "\$proof\/ge-worktree-status-sidecar\$ext"/);
+  assert.doesNotMatch(script, /--bin ge-worktree-status-sidecar|tauri build|src-tauri\/Cargo.toml|reference-runner\.py/);
+  assert.match(script, /cmp "\$proof\/source-scope.json" "\$proof\/source-scope-after.json"/);
+  assert.match(script, /cmp "\$proof\/windows-acl-before.json" "\$proof\/windows-acl-after.json"/);
+  assert.equal(pins.schemaVersion, 1);
+  assert.equal(pins.reviewedProducerParent, runner.match(/^REVIEWED_PRODUCER_PARENT="([a-f0-9]{40})"$/m)?.[1]);
+  assert.equal(pins.reviewedProducerParentTree, runner.match(/^REVIEWED_PRODUCER_TREE="([a-f0-9]{40})"$/m)?.[1]);
+  assert.deepEqual(Object.keys(pins.producers).sort(), ["linux", "macos-intel", "windows"]);
+  const targets = {linux:"x86_64-unknown-linux-gnu", windows:"x86_64-pc-windows-msvc", "macos-intel":"x86_64-apple-darwin"};
+  for (const [lane, row] of Object.entries(pins.producers)) {
+    assert.equal(row.receipt.nativeTarget, targets[lane]);
+    assert.match(row.archiveSha256, /^[a-f0-9]{64}$/);
+    assert.match(row.sourceSha, /^[a-f0-9]{40}$/);
+    assert.match(row.sourceTree, /^[a-f0-9]{40}$/);
+    for (const key of ["artifactId", "runId", "jobId", "runAttempt"]) assert.ok(Number.isSafeInteger(row[key]) && row[key] > 0, key);
+  }
+  assert.match(runner, /not exact synthetic hosted reference/);
+  assert.match(runner, /wrong exact reviewed producer parent/);
+  assert.match(runner, /need\('GH_TOKEN' not in e and 'GITHUB_TOKEN' not in e/);
+  assert.match(runner, /proof\.native_format/);
+  assert.match(runner, /proof\.verify_parity/);
 });
-test("actual fixed source-only producer recipe has one Linux shared WASM and exact tested sidecar, consumer remains closed",()=>{
- const g=p=>execFileSync("git",["show","HEAD:"+p],{encoding:"utf8"});
- const script=g("scripts/plugin-worktree-reference-producer.sh"),runner=g("examples/plugins/rust-worktree-status-reference/reference-runner.py");
- assert.match(runner,/^REVIEWED_PRODUCERS=\{\}$/m);assert.match(runner,/no independently reviewed actual reference producer pins yet/);
- assert.equal((script.match(/cargo \+1\.98\.0 test --locked/g)||[]).length,1);
- assert.equal((script.match(/-p ge-worktree-status-guest --target wasm32-unknown-unknown/g)||[]).length,1);
- assert.match(script,/if test "\$PLATFORM" = linux; then/);assert.match(script,/cp -- "\$sidecar" "\$proof\/ge-worktree-status-sidecar\$ext"/);
- assert.doesNotMatch(script,/--bin ge-worktree-status-sidecar|tauri build|src-tauri\/Cargo.toml|reference-runner\.py/);
- assert.match(script,/plugin-worktree-reference-producer\.py/);assert.match(script,/cmp "\$proof\/source-scope.json" "\$proof\/source-scope-after.json"/);
-});
-test("only user-corrected future-agent journey wording changes; catalog matrix, denominator and evidence remain identical",()=>{
- const p="test/e2e/catalog/cases.json",g=(rev,path)=>execFileSync("git",["show",rev+":"+path],{encoding:"utf8"});
- const before=JSON.parse(g(PARENT,p)),after=JSON.parse(g("HEAD",p));
- const old=before.cases.find(c=>c.id==="GE-AG-006"),current=after.cases.find(c=>c.id==="GE-AG-006");
- assert.equal(old.journey,"插件平台新增 OpenCode、Pi、Python Adapter 对照 Codex：统一体验、能力不足明确降级、不改 Core");
- assert.equal(current.journey,"插件平台新增 OpenCode、Pi Agent 及通用协议 Adapter 对照 Codex：统一体验、能力不足明确降级、不改 Core");
- assert.equal(current.status,"planned");assert.deepEqual(current.verified_results,[]);assert.deepEqual(current.candidate_evidence,[]);assert.equal(current.required_matrix.length,5);
- old.journey=current.journey;assert.deepEqual(after,before);
- const doc="docs/quality/E2E-MASTER-TEST-PLAN.md",note="GE-AG-006 产品范围按用户确认更正：不再将 Python Adapter 作为集成目标；既往 Python Harness synthetic fixture 仅是其原始 source/run 的历史协议证据，不等同于 Pi Agent 或 OpenCode 实际 Provider 验收。Case ID、层级、平台、验收语义与分母不变，不新增任何正式通过记录；通用协议和非 Harness 的自动化基础设施不受影响。";
- const anchor="| GE-INT-004 | P1 | Security Findings、Code TODO、Pipeline、CI Artifacts：来源、状态、分页、partial/error 真实 |\n";
- const expected=g(PARENT,doc).replace("Codex/Claude/OpenCode/Pi/Python 合成 Session/事件","Codex/Claude/OpenCode/Pi Agent 及通用协议合成 Session/事件").replace("插件平台新增 OpenCode、Pi、Python Adapter 对照 Codex：统一体验、能力不足明确降级、不改 Core",current.journey).replace(anchor,anchor+"\n"+note+"\n");
- assert.equal(g("HEAD",doc),expected);
+test("user-corrected future-agent scope retains the exact planned matrix and no verified evidence", () => {
+  const before = JSON.parse(readHistoricalFixture(PARENT, "test/e2e/catalog/cases.json").toString("utf8"));
+  const after = JSON.parse(readFileSync("test/e2e/catalog/cases.json", "utf8"));
+  const prior = before.cases.find(c => c.id === "GE-AG-006");
+  const current = after.cases.find(c => c.id === "GE-AG-006");
+  assert.equal(prior.journey, "插件平台新增 OpenCode、Pi、Python Adapter 对照 Codex：统一体验、能力不足明确降级、不改 Core");
+  const journey = "插件平台新增 OpenCode、Pi Agent 及通用协议 Adapter 对照 Codex：统一体验、能力不足明确降级、不改 Core";
+  assert.equal(current.journey, journey);
+  assert.equal(current.status, "planned");
+  assert.equal(current.scope, "future-plugin");
+  assert.deepEqual(current.verified_results, []);
+  assert.equal(current.required_matrix.length, 5);
+  const evidence = current.candidate_evidence;
+  assert.ok(Array.isArray(evidence) && evidence.length === new Set(evidence).size);
+  for (const path of ["src/test/pi-observation-panel.test.tsx", "src/test/pi-local-profile-observation.test.tsx", "src/test/agent-harness-preview.test.ts", "src/test/curated-harness-projection.test.ts", "scripts/plugin-capability-services.test.mjs"]) assert.ok(evidence.includes(path), path);
+  assert.deepEqual({...current, journey: prior.journey, candidate_evidence: prior.candidate_evidence}, prior);
+  assert.equal(after.cases.length, before.cases.length);
+  const doc = readFileSync("docs/quality/E2E-MASTER-TEST-PLAN.md", "utf8");
+  const historicalDoc = readHistoricalFixture(PARENT, "docs/quality/E2E-MASTER-TEST-PLAN.md").toString("utf8");
+  assert.ok(historicalDoc.includes(prior.journey));
+  assert.ok(doc.includes(journey));
+  assert.doesNotMatch(doc, /Codex\/Claude\/OpenCode\/Pi\/Python 合成 Session\/事件/);
+  assert.ok(doc.includes("Codex/Claude/OpenCode/Pi Agent 及通用协议合成 Session/事件"));
+  assert.ok(doc.includes("GE-AG-006 产品范围按用户确认更正：不再将 Python Adapter 作为集成目标；既往 Python Harness synthetic fixture 仅是其原始 source/run 的历史协议证据，不等同于 Pi Agent 或 OpenCode 实际 Provider 验收。Case ID、层级、平台、验收语义与分母不变，不新增任何正式通过记录；通用协议和非 Harness 的自动化基础设施不受影响。"));
 });

@@ -42,6 +42,10 @@ const ROSTER = {
 const ROW_ALLOWLIST = {
   "src/features/settings/McpServersSection.tsx":
     "settings section header with a card's actions, not a PR/issue detail header",
+  "src/features/extensions/CuratedHarnessPanel.tsx":
+    "settings integration card heading with its host-managed status and actions, not a PR/issue detail header",
+  "src/features/extensions/ExtensionsSection.tsx":
+    "settings extension platform heading with its installation/filter actions, not a PR/issue detail header",
 };
 
 const ROW_TOKENS = ["flex", "flex-wrap", "items-start"];

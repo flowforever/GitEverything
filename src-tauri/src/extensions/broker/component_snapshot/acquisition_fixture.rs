@@ -91,6 +91,7 @@ pub(in crate::extensions::broker) fn github_fixture_preview(epoch:Uuid,now:Insta
     github(&raw,lock,p,epoch,now).unwrap()
 }
 
+#[cfg(test)]
 #[test]
 fn executable_acquisition_github_exact_bytes_and_one_shot_approval(){
     let now=Instant::now();let epoch=Uuid::new_v4();
@@ -105,6 +106,7 @@ fn executable_acquisition_github_exact_bytes_and_one_shot_approval(){
     assert_eq!(approved.snapshot.component(),COMPONENT_MAGIC.as_slice());
     assert_eq!(require_executable_snapshot(),Err(SnapshotError::ExecutableSnapshotUnavailable));
 }
+#[cfg(test)]
 #[test]
 fn executable_acquisition_github_rejects_archive_mismatch_and_nonregular_entries(){
     let(p,m,b)=fixture_material();let raw=raw_github(&m,&b);
@@ -118,6 +120,7 @@ fn executable_acquisition_github_rejects_archive_mismatch_and_nonregular_entries
         assert!(github(&raw,lock,p,Uuid::new_v4(),Instant::now()).is_err());
     }
 }
+#[cfg(test)]
 #[test]
 fn executable_acquisition_npm_integrity_identity_and_no_lifecycle(){
     let(_p,m,b)=fixture_material();let manifest=serde_json::to_vec(&m).unwrap();
@@ -135,6 +138,7 @@ fn executable_acquisition_npm_integrity_identity_and_no_lifecycle(){
     }
 }
 #[cfg(unix)]
+#[cfg(test)]
 #[test]
 fn executable_acquisition_local_owned_bytes_links_extra_and_no_live_reload(){
     use std::{fs,os::unix::{ffi::OsStrExt,fs::symlink}};

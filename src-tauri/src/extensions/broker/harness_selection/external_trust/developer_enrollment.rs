@@ -77,6 +77,8 @@ pub(super) struct EnrollmentSlot{namespace:Uuid,state:Mutex<State>}
 pub(super) struct DeveloperMetadata{_proof:VerifiedExternal}
 impl EnrollmentSlot{
     pub(super) fn new()->Self{Self{namespace:Uuid::new_v4(),state:Mutex::new(State::default())}}
+    // Keep independent signed-candidate, native owner, scope and freshness proofs explicit.
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn reserve(&self,host:&HostContexts,candidate:Candidate,mut lease:LaunchReadiness,
         store:&Store,q:&DescriptorQuery<'_>,scope:&ExactScope,now:Instant,wall:SystemTime)->Result<(EnrollmentId,String)>{
         let owner=host.current_window().ok_or(Error::Denied)?;
@@ -99,6 +101,8 @@ impl EnrollmentSlot{
     }
     // Actual native dialog seam. No frontend command registered; the host
     // selection route is intentionally not integrated until reviewed.
+    // Keep independent signed-candidate, native owner, scope and freshness proofs explicit.
+    #[allow(clippy::too_many_arguments)]
     fn request_native(self:&Arc<Self>,window:&WebviewWindow,host:&HostContexts,candidate:Candidate,lease:LaunchReadiness,
         store:&Store,q:&DescriptorQuery<'_>,scope:&ExactScope)->Result<EnrollmentId>{
         if window.label()!="main"||!window.is_visible().unwrap_or(false)||!window.is_focused().unwrap_or(false){return Err(Error::Denied)}
@@ -124,6 +128,8 @@ impl EnrollmentSlot{
         if s.pending.as_ref().is_none_or(|p|p.id!=id||p.owner!=owner){return Err(Error::Closed)}
         s.pending=None;Ok(())
     }
+    // Keep independent signed-candidate, native owner, scope and freshness proofs explicit.
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn consume(&self,id:EnrollmentId,host:&HostContexts,store:&Store,q:&DescriptorQuery<'_>,
         scope:&ExactScope,now:Instant,wall:SystemTime)->Result<DeveloperMetadata>{
         let owner=host.current_window().ok_or(Error::Closed)?;

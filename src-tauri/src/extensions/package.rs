@@ -38,13 +38,14 @@ fn private_regular(meta: &Metadata) -> bool {
     true
 }
 pub fn plain_dir(meta: &Metadata) -> bool {
-    if !meta.is_dir() || meta.file_type().is_symlink() { return false; }
+    let directory = meta.is_dir() && !meta.file_type().is_symlink();
     #[cfg(windows)]
     {
         use std::os::windows::fs::MetadataExt;
-        if meta.file_attributes()&0x400 != 0 { return false; }
+        directory && meta.file_attributes()&0x400 == 0
     }
-    true
+    #[cfg(not(windows))]
+    { directory }
 }
 pub fn plain_file(meta:&Metadata)->bool { private_regular(meta) }
 

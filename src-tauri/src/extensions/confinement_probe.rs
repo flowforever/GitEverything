@@ -12,6 +12,8 @@ pub(crate) enum Platform {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+// Keep the exact diagnostic name for the missing syscall instead of erasing its meaning.
+#[allow(clippy::enum_variant_names)]
 pub(crate) enum Unavailable {
     NotImplemented,
     SyscallUnavailable,
@@ -43,6 +45,8 @@ pub(crate) enum SeccompMode {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+// Every listed condition is explicitly unverified, never production confinement authority.
+#[allow(clippy::enum_variant_names)]
 pub(crate) enum Blocker {
     PlatformEnforcementUnverified,
     AuthenticatedImmutableLaunchUnverified,

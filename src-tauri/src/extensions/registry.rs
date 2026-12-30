@@ -97,6 +97,7 @@ struct Registry {
     developer_mode: bool,
     packages: Vec<Installed>,
 }
+type OwnedRegistry = (Registry, File, Option<[u8;32]>);
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Installed {
@@ -268,7 +269,7 @@ impl Drop for LockedEpochFile{
 }
 struct PassiveEpoch{file:LockedEpochFile,identity:EpochIdentity}
 #[derive(Clone,Copy)]
-pub(super) enum PassiveEpochMode{RequireExisting,CreateIfAbsent}
+pub(super) enum PassiveEpochMode{RequireExisting,#[cfg(test)] CreateIfAbsent}
 fn epoch_error()->String{invalid("Passive registry epoch unavailable.")}
 impl PassiveEpoch{
     fn options()->OpenOptions{
@@ -494,7 +495,7 @@ impl Store {
     }
     // Read exact immutable registry bytes and retain the opened file only
     // within the current trusted transaction to capture native identity.
-    fn read_owned(&self,with_identity:bool)->Result<Option<(Registry,File,Option<[u8;32]>)>> {
+    fn read_owned(&self,with_identity:bool)->Result<Option<OwnedRegistry>> {
         if !self.directory(false)? {return Ok(None);}
         let path=self.path();
         let meta=match fs::symlink_metadata(&path) {
@@ -554,6 +555,7 @@ impl Store {
             .map_err(|_|invalid("Passive package unavailable."))?;
         let mut epoch=match existing_epoch{
             Some(epoch)=>epoch,
+            #[cfg(test)]
             None if matches!(mode,PassiveEpochMode::CreateIfAbsent)=>PassiveEpoch::create(&self.epoch_path())?,
             None=>return Err(epoch_error()),
         };
@@ -611,8 +613,8 @@ impl Store {
         let stamps=match (&mut legacy_epoch,&mut descriptor_epoch){
             (Some(a),Some(b))=>{
                 a.verify(&self.epoch_path())?;b.verify(&descriptor.epoch_path())?;
-                Some((RegistryStamp::new(&legacy_file,legacy_digest.ok_or_else(||epoch_error())?,a)?,
-                      RegistryStamp::new(&descriptor_file,descriptor_digest.ok_or_else(||epoch_error())?,b)?))
+                Some((RegistryStamp::new(&legacy_file,legacy_digest.ok_or_else(epoch_error)?,a)?,
+                      RegistryStamp::new(&descriptor_file,descriptor_digest.ok_or_else(epoch_error)?,b)?))
             },_=>None,
         };
         drop(legacy_file);drop(descriptor_file);

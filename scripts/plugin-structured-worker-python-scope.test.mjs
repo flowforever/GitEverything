@@ -1,6 +1,6 @@
+import { readHistoricalFixture } from "./plugin-historical-fixtures.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
-import {execFileSync} from "node:child_process";
 import {mkdtempSync,mkdirSync,writeFileSync,readFileSync,rmSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join,dirname} from "node:path";
@@ -43,7 +43,7 @@ test("native exact Linux/Mac43 Windows41 including two new structured cases and 
 test("actual prior pinned SDKs reject new slot or structured kind; current SDK accepts both (native downgrade remains unsupported)",async()=>{
   const files=["packages/plugin-sdk/index.mjs","packages/plugin-api/index.mjs","packages/plugin-api/manifest.schema.json"];
   const tmp=mkdtempSync(join(tmpdir(),"ge-old-sdk-structured-worker-"));
-  const old=(rev,p)=>execFileSync("git",["show",rev+":"+p],{encoding:"utf8"});
+  const old=(rev,p)=>readHistoricalFixture(rev,p).toString("utf8");
   const beforeMyWork="13bedd07b5dfa2904723c43c7471a360d889797e";
   try{
     for(const [name,rev] of [["old-slot",beforeMyWork],["old-structured",PARENT]])for(const p of files){

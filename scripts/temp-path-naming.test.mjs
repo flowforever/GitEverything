@@ -61,6 +61,45 @@ const EXCLUDED = [
   },
 ];
 
+// Exact counted literal sites, limited to dedicated synthetic test/feature
+// code. No general /tmp exception, no path prefix, no whole-file exemption.
+const LITERAL_EXCLUDED = [
+  {
+    "file": "extensions/broker/harness_selection/native_fixture.rs",
+    "line": "let temp=tempfile::Builder::new().prefix(\"ge-native-companion-fixture-\").permissions(fs::Permissions::from_mode(0o700)).tempdir_in(\"/tmp\").map_err(|_|\"fixture temp root failed\")?;",
+    "fn": "new",
+    "literal": "\"/tmp\"",
+    "reason": "Dedicated feature-only native fixture creates random exclusive 0700 directory under pinned Linux /tmp, no arbitrary path."
+  },
+  {
+    "file": "extensions/broker/harness_selection/native_fixture.rs",
+    "line": "if root.parent()!=Some(Path::new(\"/tmp\"))||!meta.is_dir()||meta.mode()&0o777!=0o700||",
+    "fn": "new",
+    "literal": "\"/tmp\"",
+    "reason": "Dedicated feature-only fixture compares canonical private root parent; does not create a path."
+  },
+  {
+    "file": "extensions/broker/linux_companion_identity.rs",
+    "line": "if path.parent()!=Some(Path::new(\"/tmp\"))||!path.file_name().and_then(|n|n.to_str()).is_some_and(|s|s.starts_with(ROOT_PREFIX))||",
+    "fn": "private_root",
+    "literal": "\"/tmp\"",
+    "reason": "Feature-only fixture checks actual canonical root/UID/mode/name before kernel peer operations; does not mint a path."
+  },
+  {
+    "file": "extensions/confinement_fixture.rs",
+    "line": "assert_eq!(root.parent(),Some(Path::new(\"/tmp\")),\"GE_FIXTURE_PRECHECK root-parent\");",
+    "fn": "exact_fixture",
+    "literal": "\"/tmp\"",
+    "reason": "Libtest-only fixture validates exact private root parent and owner/name before confinement."
+  },
+  {
+    "file": "extensions/confinement_fixture.rs",
+    "line": "let tmp=tempfile::Builder::new().prefix(\"ge-native-confinement-\").permissions(fs::Permissions::from_mode(0o700)).tempdir_in(\"/tmp\").unwrap();",
+    "fn": "trusted_synthetic_child_only_confines_fixture_and_reaps",
+    "literal": "\"/tmp\"",
+    "reason": "Libtest-only fixture creates random exclusive 0700 root using tempfile::Builder; fixed Linux test scope."
+  }
+];
 const REMEDY =
   "create it with tempfile::Builder (random name, exclusive create, owner-only on unix), as agent_sandbox::private_temp_dir / write_temp_script do";
 
@@ -88,6 +127,7 @@ function checkTempPaths(
 ) {
   const problems = [];
   const counts = new Map(EXCLUDED.map((entry) => [entry, 0]));
+  const literalCounts = new Map(LITERAL_EXCLUDED.map((entry) => [entry, 0]));
   if (Object.keys(sources).length === 0) problems.push("empty corpus");
   for (const [file, text] of Object.entries(sources)) {
     if (typeof text !== "string") {
@@ -103,6 +143,7 @@ function checkTempPaths(
     const inTest = (index) =>
       spans.some(([start, end]) => index >= start && index <= end);
     const codeLines = v.code.split("\n");
+    const sourceLines = text.split(/\r?\n/);
     const lineAt = (index) => v.code.slice(0, index).split("\n").length;
     for (const match of v.masked.matchAll(/\btemp_dir\b/g)) {
       if (inTest(match.index)) continue;
@@ -140,8 +181,15 @@ function checkTempPaths(
           )
             continue;
         }
-        problems.push(
-          `${file}:${lineAt(match.index)} uses shared-temp literal ${match[0]}; ${REMEDY}`,
+        const line = lineAt(match.index);
+        const excluded = LITERAL_EXCLUDED.find((entry) =>
+          entry.file === file && entry.literal === match[0] &&
+          entry.fn === enclosingFn(codeLines, line - 1) &&
+          entry.line === sourceLines[line - 1]?.trim()
+        );
+        if (excluded) literalCounts.set(excluded, literalCounts.get(excluded) + 1);
+        else problems.push(
+          `${file}:${line} uses shared-temp literal ${match[0]}; ${REMEDY}`,
         );
       }
     }
@@ -153,6 +201,11 @@ function checkTempPaths(
       problems.push(
         `stale exclusion ${entry.file}/${entry.fn}: expected ${entry.count}, saw ${count}${missing ? " (missing file)" : ""}`,
       );
+  }
+  for (const entry of LITERAL_EXCLUDED) {
+    const count = literalCounts.get(entry);
+    if (count !== 1)
+      problems.push(`stale literal exclusion ${entry.file}/${entry.fn}: ${entry.line}; expected 1, saw ${count}`);
   }
   return problems;
 }
@@ -401,4 +454,20 @@ test("T15: a lowercase tmp as a tuple's first element is refused", () => {
   refusesBothTuples(TMP_KEY_ARMS);
   // The env-call arm alone lets both tuples through.
   assert.throws(() => refusesBothTuples(TMP_KEY_ARMS.slice(0, 1)));
+});
+
+test("T16: exact synthetic /tmp literal exceptions neither cover new lines nor silently retire", () => {
+  const sources = realSources();
+  const first = LITERAL_EXCLUDED[0];
+  const added = mutate(sources, first.file, (text) =>
+    text.replace(first.line, `${first.line}\n        let unexpected = Path::new("/tmp");`)
+  );
+  const problems = checkTempPaths(added);
+  assert.equal(problems.length, 1);
+  assert.match(problems[0], /uses shared-temp literal "\/tmp"/);
+  const changed = mutate(sources, first.file, (text) =>
+    text.replace(first.line, first.line.replace('"/tmp"', '"/not-the-fixture-root"'))
+  );
+  assert.equal(checkTempPaths(changed).length, 1);
+  assert.match(checkTempPaths(changed)[0], /stale literal exclusion/);
 });

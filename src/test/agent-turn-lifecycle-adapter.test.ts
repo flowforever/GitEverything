@@ -255,49 +255,118 @@ describe("host-owned native turn lifecycle presentation", () => {
     expect(external.appendNativeSession).not.toHaveBeenCalled();
   });
   it("actual late cancelled turn cannot rebind or finish the replacement turn", async () => {
-    const session = seeded("opencode");
+    const session = { ...seeded("opencode"), nativeSessionId: undefined };
     useSessionsStore.setState({ sessions: [session], activeId: session.id });
     const pending: { args: AgentSessionArgs; finish: () => void }[] = [];
+    const deferred = () => {
+      let resolve: () => void = () => {
+        throw new Error("Deferred fixture was not initialized.");
+      };
+      const promise = new Promise<void>((done) => {
+        resolve = done;
+      });
+      return { promise, resolve };
+    };
+    const arrivals = [deferred(), deferred()];
+    const terminalWriteStarted = deferred();
+    const terminalWriteReleased = deferred();
+    external.appendResult.mockImplementationOnce(async () => {
+      terminalWriteStarted.resolve();
+      await terminalWriteReleased.promise;
+    });
     external.run.mockImplementation(
       (args: AgentSessionArgs) =>
-        new Promise<void>((finish) => pending.push({ args, finish })),
+        new Promise<void>((finish) => {
+          pending.push({ args, finish });
+          arrivals[pending.length - 1]?.resolve();
+        }),
     );
     const first = useSessionsStore.getState().send(session.id, "A");
+    // The durable prompt append must finish before the native launch.
+    await arrivals[0].promise;
     expect(pending).toHaveLength(1);
+    expect(external.appendTurn).toHaveBeenCalledExactlyOnceWith(session.id, 1, "A", session.model);
     await useSessionsStore.getState().cancel(session.id);
     expect(external.cancel).toHaveBeenCalledExactlyOnceWith(
       session.claudeSessionId,
     );
-    const replacement = useSessionsStore.getState().send(session.id, "B");
-    expect(pending).toHaveLength(2);
-    pending[0].args.onEvent({ kind: "nativeSession", id: "late-id" });
+    expect(useSessionsStore.getState().sessions[0].running).toBe(true);
+    // A native cancel acknowledgment is NOT retirement: do not launch or
+    // append another turn until the original terminal is durably recorded.
+    await useSessionsStore.getState().send(session.id, "too early");
+    expect(pending).toHaveLength(1);
+    expect(external.appendTurn).toHaveBeenCalledTimes(1);
+    expect(useSessionsStore.getState().sessions[0].turns).toHaveLength(2);
+
+    pending[0].args.onEvent({ kind: "nativeSession", id: "cancelled-id" });
+    expect(useSessionsStore.getState().sessions[0].nativeSessionId).toBeUndefined();
     pending[0].args.onEvent(error("late partial"));
     pending[0].finish();
+    await terminalWriteStarted.promise;
+    const terminalWhileWriting = structuredClone(useSessionsStore.getState().sessions[0].turns[1]);
+    // The native promise settled, but the durable terminal write has not.
+    // A delayed packet must not rewrite the terminal snapshot being stored.
+    pending[0].args.onEvent({ kind: "delta", text: "stale during write" });
+    pending[0].args.onEvent({ kind: "nativeSession", id: "stale-during-write" });
+    expect(useSessionsStore.getState().sessions[0].turns[1]).toEqual(terminalWhileWriting);
+    await useSessionsStore.getState().send(session.id, "still too early");
+    expect(pending).toHaveLength(1);
+    expect(external.appendTurn).toHaveBeenCalledTimes(1);
+    terminalWriteReleased.resolve();
     await first;
-    const current = useSessionsStore.getState().sessions[0];
-    expect(current.running).toBe(true);
-    expect(current.nativeSessionId).toBe(session.nativeSessionId);
-    expect(current.turns[1]).toMatchObject({
+    const retired = useSessionsStore.getState().sessions[0];
+    expect(retired.running).toBe(false);
+    expect(retired.nativeSessionId).toBeUndefined();
+    expect(retired.turns[1]).toMatchObject({
       prompt: "A",
       status: "error",
+      error: "Cancelled.",
       narration: "late partial",
     });
+    expect(external.appendResult).toHaveBeenCalledTimes(1);
+    expect(external.appendResult.mock.calls[0].slice(0, 4)).toEqual([
+      session.id, 1, "error", "late partial",
+    ]);
+    expect(external.appendResult.mock.calls[0].at(-1)).toBe("Cancelled.");
+    expect(external.commit).not.toHaveBeenCalled();
+    const previousTerminal = structuredClone(retired.turns[1]);
+
+    const replacement = useSessionsStore.getState().send(session.id, "B");
+    await arrivals[1].promise;
+    expect(pending).toHaveLength(2);
+    // A retired native command may still deliver channel callbacks. These
+    // cannot rebind the new turn, finish it, or mutate the persisted old turn.
+    pending[0].args.onEvent({ kind: "nativeSession", id: "late-id" });
+    pending[0].args.onEvent({ kind: "delta", text: "stale delta" });
+    pending[0].args.onEvent(error("stale terminal"));
+    pending[0].args.onEvent(done("stale success"));
+    const current = useSessionsStore.getState().sessions[0];
+    expect(current.running).toBe(true);
+    expect(current.nativeSessionId).toBeUndefined();
+    expect(current.turns[1]).toEqual(previousTerminal);
     expect(current.turns[2]).toMatchObject({
       prompt: "B",
       status: "running",
       narration: "",
     });
+    expect(external.appendResult).toHaveBeenCalledTimes(1);
+    expect(external.appendNativeSession).not.toHaveBeenCalled();
     expect(external.commit).not.toHaveBeenCalled();
+    pending[1].args.onEvent({ kind: "nativeSession", id: "replacement-native" });
     pending[1].args.onEvent({ kind: "delta", text: "replacement" });
     pending[1].args.onEvent(done("replacement"));
     pending[1].finish();
     await replacement;
-    expect(useSessionsStore.getState().sessions[0].turns[2]).toMatchObject({
+    const completed = useSessionsStore.getState().sessions[0];
+    expect(completed.nativeSessionId).toBe("replacement-native");
+    expect(completed.turns[2]).toMatchObject({
       prompt: "B",
       narration: "replacement",
       status: "done",
       commitHash: "checkpoint",
     });
+    expect(external.appendNativeSession).toHaveBeenCalledExactlyOnceWith(session.id, "replacement-native");
+    expect(external.appendResult).toHaveBeenCalledTimes(2);
     expect(external.commit).toHaveBeenCalledExactlyOnceWith(
       "/fixture/linked",
       "B",

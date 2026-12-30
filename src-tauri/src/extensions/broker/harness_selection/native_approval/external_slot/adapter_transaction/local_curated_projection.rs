@@ -55,10 +55,10 @@ fn tool(t:&ToolObservation)->ProjectedTool{
 fn normalized(d:Delivery)->(TranscriptSnapshot,Option<&'static str>){
     match d{Delivery::Pending(s)=>(s,None),Delivery::Terminal(s)=>(s.snapshot,Some(match s.outcome{Outcome::Completed=>"completed",Outcome::Failed=>"failed",Outcome::Cancelled=>"cancelled"}))}
 }
+#[derive(Default)]
 struct Sequence{
     session:Option<SessionHandle>,native:u64,delivery:u64,terminal:bool,
 }
-impl Default for Sequence{fn default()->Self{Self{session:None,native:0,delivery:0,terminal:false}}}
 impl Sequence{
     fn accept(&mut self,session:SessionHandle,run:Uuid,expected_run:Uuid,native:u64,terminal:bool)->Result<u64>{
         if self.terminal||run!=expected_run||run.is_nil()||native==0||native>MAX_EVENTS||native<=self.native||
@@ -193,6 +193,8 @@ impl ProjectionSubscriptions{
         if CREATED.swap(true,Ordering::AcqRel){return Err(AdapterError::State)}
         Ok(Self{active:BTreeMap::new(),issued:HashSet::new()})
     }
+    // Keep native owner, exact session/action and fresh registry/artifact proofs explicit.
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn subscribe<T:Read+Write,G:OwnedLocalProcess>(&mut self,host:&mut LocalCuratedHost<T,G>,actor:LocalActorHandle,run:Uuid,
         window:&WebviewWindow,current:&NativeContext,store:&Store,query:&DescriptorQuery<'_>,artifacts:&Artifacts<'_>)->Result<(ProjectionHandle,ProjectionBinding)>{
         if self.active.len()>=MAX_SUBSCRIPTIONS||self.issued.len()>=MAX_ISSUED{return Err(AdapterError::Limit)}
@@ -211,6 +213,8 @@ impl ProjectionSubscriptions{
         if !row.liveness.live()||!row.owner.matches(current)||!verify_adapter_operation_window(window,row.owner.window,false){return Err(AdapterError::Stale)}
         Ok(row)
     }
+    // Keep native owner, exact session/action and fresh registry/artifact proofs explicit.
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn pull<T:Read+Write,G:OwnedLocalProcess>(&mut self,host:&mut LocalCuratedHost<T,G>,id:ProjectionHandle,
         window:&WebviewWindow,current:&NativeContext,store:&Store,query:&DescriptorQuery<'_>,artifacts:&Artifacts<'_>)->Result<Option<ProjectionFrame>>{
         let (actor,run,has_pending)={let row=self.exact(id,window,current)?;(row.actor,row.run,row.pending.is_some())};
@@ -235,6 +239,8 @@ impl ProjectionSubscriptions{
     }
     /// Send an affine pending delivery through a trusted native inbox only.
     /// No global Tauri event, callback, raw provider bytes or automatic ack.
+    // Keep native owner, exact session/action and fresh registry/artifact proofs explicit.
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn native_inbox<T:Read+Write,G:OwnedLocalProcess>(&mut self,host:&mut LocalCuratedHost<T,G>,id:ProjectionHandle,
         window:&WebviewWindow,current:&NativeContext,store:&Store,query:&DescriptorQuery<'_>,artifacts:&Artifacts<'_>)->Result<Option<NativeInboxDelivery>>{
         self.exact(id,window,current)?;
@@ -243,6 +249,8 @@ impl ProjectionSubscriptions{
         let row=self.exact(id,window,current)?;
         Ok(Some(NativeInboxDelivery{owner:row.owner.clone(),id,frame,liveness:row.liveness.clone()}))
     }
+    // Keep native owner, exact session/action and fresh registry/artifact proofs explicit.
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn acknowledge_inbox<T:Read+Write,G:OwnedLocalProcess>(&mut self,host:&mut LocalCuratedHost<T,G>,ack:NativeInboxAck,
         window:&WebviewWindow,current:&NativeContext,store:&Store,query:&DescriptorQuery<'_>,artifacts:&Artifacts<'_>)->Result<()>{
         if !ack.liveness.live()||!ack.owner.matches(current)||!verify_adapter_operation_window(window,ack.owner.window,false)||!ack.liveness.live(){return Err(AdapterError::Stale)}
@@ -252,6 +260,8 @@ impl ProjectionSubscriptions{
     /// Packet preparation is observation only. Even a successfully queued
     /// Tauri channel send (or a vanished receiver) must not consume the
     /// native mailbox. The renderer route is exclusive for this subscription.
+    // Keep native owner, exact session/action and fresh registry/artifact proofs explicit.
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn renderer_packet<T:Read+Write,G:OwnedLocalProcess>(&mut self,host:&mut LocalCuratedHost<T,G>,id:ProjectionHandle,
         window:&WebviewWindow,current:&NativeContext,store:&Store,query:&DescriptorQuery<'_>,artifacts:&Artifacts<'_>)->Result<Option<NativeRendererDelivery>>{
         self.exact(id,window,current)?;
@@ -269,6 +279,8 @@ impl ProjectionSubscriptions{
     /// The underlying consent/current descriptor and mailbox are rechecked
     /// independently before consuming a matching delivery. Terminal ack
     /// retires the subscription; old/foreign tokens cannot resurrect it.
+    // Keep native owner, exact session/action and fresh registry/artifact proofs explicit.
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn acknowledge_renderer<T:Read+Write,G:OwnedLocalProcess>(&mut self,host:&mut LocalCuratedHost<T,G>,id:ProjectionHandle,
         receipt:RendererProjectionAcknowledgement,window:&WebviewWindow,current:&NativeContext,
         store:&Store,query:&DescriptorQuery<'_>,artifacts:&Artifacts<'_>)->Result<()>{
@@ -298,6 +310,8 @@ impl ProjectionSubscriptions{
     /// Called only after the exact selected native inbox accepted the frame.
     /// This is not a renderer receipt/display claim. A failed native delivery
     /// leaves the frame retained, including verified terminal.
+    // Keep native owner, exact session/action and fresh registry/artifact proofs explicit.
+    #[allow(clippy::too_many_arguments)]
     fn acknowledge_native_delivery<T:Read+Write,G:OwnedLocalProcess>(&mut self,host:&mut LocalCuratedHost<T,G>,id:ProjectionHandle,sequence:u64,
         window:&WebviewWindow,current:&NativeContext,store:&Store,query:&DescriptorQuery<'_>,artifacts:&Artifacts<'_>)->Result<()>{
         let (actor,run,native)={let row=self.exact(id,window,current)?;let frame=row.pending.as_ref().ok_or(AdapterError::Stale)?;
@@ -307,6 +321,8 @@ impl ProjectionSubscriptions{
     }
     /// Local unsubscription drops only observation. No process cancellation,
     /// provider operation, successful terminal synthesis or ownership transfer.
+    // Keep native owner, exact session/action and fresh registry/artifact proofs explicit.
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn unsubscribe<T:Read+Write,G:OwnedLocalProcess>(&mut self,host:&mut LocalCuratedHost<T,G>,id:ProjectionHandle,window:&WebviewWindow,current:&NativeContext,store:&Store,query:&DescriptorQuery<'_>,artifacts:&Artifacts<'_>)->Result<()>{
         let (actor,run)={let row=self.exact(id,window,current)?;(row.actor,row.run)};
         if let Err(e)=host.release_projection_subscriber(actor,run,id.0,window,current,store,query,artifacts){if !host.contains_projection_actor(actor){self.active.remove(&id.0);}return Err(e)}

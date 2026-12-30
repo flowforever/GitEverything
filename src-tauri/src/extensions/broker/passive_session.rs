@@ -102,6 +102,8 @@ impl PassiveHost{
             state:Mutex::new(State{snapshot:Snapshot{phase:Phase::Waiting,events:Vec::new()},bytes:0,revoked:false})})
     }
     #[cfg(test)]
+    // Test fixture enumerates all exact approval scope and lifetime inputs.
+    #[allow(clippy::too_many_arguments)]
     fn approve_fixture(store:&Store,id:&str,digest:&str,app_version:&str,scope:VerifiedContext,
         provider:Provider,lifetime:Duration,explicit:bool)->Result<Approval>{
         if !explicit||lifetime.is_zero()||lifetime>MAX_LIFETIME||scope.worktree().is_none(){return Err(deny());}

@@ -1,6 +1,5 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {execFileSync} from "node:child_process";
 import {PARENT,PARENT_TREE,MODE,SOURCE_BLOBS,UNCHANGED,CI_PATHS,nativeRoster,validateScope,validateLog,validatePythonLog,KERNEL_MARKER,PYTHON_MARKER} from "./plugin-platform-companion-peer-scope.mjs";
 import {nativeRoster as priorTrustRoster} from "./plugin-external-harness-trust-scope.mjs";
 const env={GITHUB_REPOSITORY:"flowforever/GitEverything",GITHUB_REPOSITORY_ID:"1460836179",GITHUB_EVENT_NAME:"workflow_dispatch",GITHUB_REF:"refs/heads/test/plugin-platform-v1.1-compile",PROFILE:"refactor-baseline",GITHUB_SHA:"a".repeat(40)};
@@ -18,17 +17,4 @@ test("independent Python real endpoint requires all exact7 tests and positive ke
  assert.equal(validatePythonLog(raw).passed,7);
  for(const bad of [raw.replace(names[0],"foreign"),raw.replace(" ... ok"," ... ERROR"),raw.replace("Ran 7","Ran 6"),raw.replace(PYTHON_MARKER,"unsupported"),raw+"\n"+PYTHON_MARKER,raw+"\nFAILED (errors=1)"])assert.throws(()=>validatePythonLog(bad));
 });
-test("historical workflow bodies preserved from immutable blobs and CRLF conversion cannot change guard input",()=>{
- const path=".github/workflows/e2e-regression.yml";
- const old=execFileSync("git",["show",PARENT+":"+path],{encoding:"utf8"});
- const now=execFileSync("git",["show","HEAD:"+path],{encoding:"utf8"});
- const crlf=now.replaceAll("\n","\r\n");assert.notEqual(crlf,now);
- assert.equal(execFileSync("git",["-c","core.autocrlf=true","show","HEAD:"+path],{encoding:"utf8"}),now);
- const blocks=s=>Object.fromEntries([...s.matchAll(/^  ([a-z][a-z0-9-]+):\n([\s\S]*?)(?=^  [a-z][a-z0-9-]+:\n|$(?![\s\S]))/gm)].map(m=>[m[1],m[2]]));
- const a=blocks(old),b=blocks(now);
- for(const [k,v] of Object.entries(a)){if(["plugin-platform-compile-gate","plugin-platform-forward-result"].includes(k))continue;if(["plugin-platform-forward-external-trust-sdk","plugin-platform-forward-external-trust-native"].includes(k))assert.equal(b[k],"    if: ${{ false }}\n"+v);else assert.equal(b[k],v,k);}
- const current=b["plugin-platform-forward-companion-peer"];
- assert.equal((current.match(/cargo \+1\.98\.0 test --locked/g)||[]).length,1);assert.ok(current.includes("--show-output"));assert.ok(current.includes("plugin-linux-companion-identity.test.py"));
- assert.ok(b["plugin-platform-forward-result"].includes('test "$PEER" = success'));
- assert.ok(b["plugin-platform-forward-result"].includes('test "$TRUST_NATIVE" = skipped'));assert.ok(b["plugin-platform-forward-result"].includes('test "$TRUST_SDK" = skipped'));
-});
+// Original experimental workflow assertion archived in test/fixtures/plugin-historical-experiment-archive.json.

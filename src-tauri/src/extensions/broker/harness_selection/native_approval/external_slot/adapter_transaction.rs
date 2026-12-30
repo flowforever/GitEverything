@@ -242,7 +242,7 @@ struct Run{
     enqueued:bool,delivered:bool,text_started:bool,text_ended:bool,assistant_message_id:Option<String>,pi_end:Option<PiEnd>,settled:bool,execution:Option<Outcome>,
     readback:Option<Uuid>,verified:Option<Outcome>,abort:Option<(Uuid,bool)>,tools:Vec<ToolObservation>,
 }
-enum Phase{Ready,Running(Run),Taken,Retired}
+enum Phase{Ready,Running(Box<Run>),Taken,Retired}
 struct Machine{binding:Binding,caps:Capabilities,sequence:u64,phase:Phase}
 impl Machine{
     fn bind(binding:Binding,caps:Capabilities)->Result<Self>{
@@ -269,8 +269,8 @@ impl Machine{
         // Validate serialized provider request size/shape before mutating phase.
         // E.g. an otherwise permitted short Pi string can exceed the JSONL limit after escaping.
         command.wire_requests()?;
-        self.phase=Phase::Running(Run{id,prompt,prompt_digest,message_id,prompt_ack:false,started:false,stream:Vec::new(),
-            enqueued:false,delivered:false,text_started:false,text_ended:false,assistant_message_id:None,pi_end:None,settled:false,execution:None,readback:None,verified:None,abort:None,tools:Vec::new()});
+        self.phase=Phase::Running(Box::new(Run{id,prompt,prompt_digest,message_id,prompt_ack:false,started:false,stream:Vec::new(),
+            enqueued:false,delivered:false,text_started:false,text_ended:false,assistant_message_id:None,pi_end:None,settled:false,execution:None,readback:None,verified:None,abort:None,tools:Vec::new()}));
         Ok((id,command))
     }
     fn abort(&mut self,permit:ActionPermit,run:Uuid,now:Instant)->Result<Command>{
@@ -413,6 +413,8 @@ impl ExternalConsent{
     fn revalidate_for_adapter(&mut self,current:&NativeContext,store:&Store,query:&DescriptorQuery<'_>,artifacts:&Artifacts<'_>,now:Instant,wall:SystemTime)->Result<()>{
         self.with_current_adapter(current,store,query,artifacts,now,wall,||())
     }
+    // Keep native owner, exact session/action and fresh registry/artifact proofs explicit.
+    #[allow(clippy::too_many_arguments)]
     fn with_current_adapter<T>(&mut self,current:&NativeContext,store:&Store,query:&DescriptorQuery<'_>,artifacts:&Artifacts<'_>,now:Instant,wall:SystemTime,action:impl FnOnce()->T)->Result<T>{
         if &self.context!=current{return Err(AdapterError::Stale)}
         let catalog=TrustedCatalog::current_for(self.context.scope.provider,self.proof.observation.app_release()).map_err(|_|AdapterError::Denied)?;
@@ -433,6 +435,8 @@ impl ExternalConsent{
     /// verification is bounded and performed under the Store fence. Release
     /// all locks before actual transport I/O. This claim is the dispatch
     /// linearization point, not a promise that the provider completes.
+    // Keep native owner, exact session/action and fresh registry/artifact proofs explicit.
+    #[allow(clippy::too_many_arguments)]
     fn claim_current<T>(&mut self,window:&WebviewWindow,current:&NativeContext,store:&Store,query:&DescriptorQuery<'_>,artifacts:&Artifacts<'_>,expires:Instant,action:impl FnOnce()->T)->Result<T>{
         let expected=self.context.window_generation;
         with_adapter_operation_window(window,expected,||{
@@ -497,6 +501,8 @@ impl NativeAdapterTransaction{
     }
     /// Only an already native-approved previous session is a candidate.
     /// Source transaction must have consumed terminal before a new approval.
+    // Keep native owner, exact session/action and fresh registry/artifact proofs explicit.
+    #[allow(clippy::too_many_arguments)]
     fn request_resume_confirmation(&mut self,window:&WebviewWindow,current:&NativeContext,store:&Store,query:&DescriptorQuery<'_>,artifacts:&Artifacts<'_>,index:&OwnedSessions,session:&str)->Result<ActionId>{
         self.revalidate(current,store,query,artifacts)?;
         if !matches!(&self.machine.phase,Phase::Taken){return Err(AdapterError::Denied)}
@@ -504,6 +510,8 @@ impl NativeAdapterTransaction{
         let display=format!("Resume this previously verified local Harness session?\n\nAccount: {}\nCheckout: {}\nSession: {}",self.consent.context.account_display,self.consent.context.checkout_display,candidate.session());
         self.action_slot.request(window,self.consent.context.window_generation,&self.machine.binding,Action::Resume(candidate.approval_digest()),display)
     }
+    // Keep native owner, exact session/action and fresh registry/artifact proofs explicit.
+    #[allow(clippy::too_many_arguments)]
     fn confirm_resume(&mut self,window:&WebviewWindow,current:&NativeContext,store:&Store,query:&DescriptorQuery<'_>,artifacts:&Artifacts<'_>,index:&OwnedSessions,session:&str,id:ActionId)->Result<ResumeIntent>{
         self.revalidate(current,store,query,artifacts)?;
         if !matches!(&self.machine.phase,Phase::Taken){return Err(AdapterError::Denied)}
@@ -564,11 +572,15 @@ impl NativeAdapterTransaction{
             self.machine.binding.protocol.version(),self.consent.context.account_display,self.consent.context.checkout_display,run);
         self.action_slot.request(window,self.consent.context.window_generation,&self.machine.binding,Action::Abort(run),display)
     }
+    // Keep native owner, exact session/action and fresh registry/artifact proofs explicit.
+    #[allow(clippy::too_many_arguments)]
     fn begin_confirmed(&mut self,window:&WebviewWindow,current:&NativeContext,store:&Store,query:&DescriptorQuery<'_>,artifacts:&Artifacts<'_>,id:ActionId,text:String)->Result<(Uuid,Command)>{
         self.revalidate(current,store,query,artifacts)?;
         let permit=self.action_slot.consume(window,self.consent.context.window_generation,id,&self.machine.binding,Action::Prompt(sha(text.as_bytes())),Instant::now())?;
         self.begin(current,store,query,artifacts,permit,text)
     }
+    // Keep native owner, exact session/action and fresh registry/artifact proofs explicit.
+    #[allow(clippy::too_many_arguments)]
     fn abort_confirmed(&mut self,window:&WebviewWindow,current:&NativeContext,store:&Store,query:&DescriptorQuery<'_>,artifacts:&Artifacts<'_>,id:ActionId,run:Uuid)->Result<Command>{
         self.revalidate(current,store,query,artifacts)?;
         let permit=self.action_slot.consume(window,self.consent.context.window_generation,id,&self.machine.binding,Action::Abort(run),Instant::now())?;
@@ -603,6 +615,8 @@ impl NativeAdapterTransaction{
     }
     /// The native HTTP owner correlates these fixed request kinds to the
     /// exact selected authenticated provider connection, not a caller URL.
+    // Keep native owner, exact session/action and fresh registry/artifact proofs explicit.
+    #[allow(clippy::too_many_arguments)]
     fn accept_provider_reply(&mut self,current:&NativeContext,store:&Store,query:&DescriptorQuery<'_>,artifacts:&Artifacts<'_>,
         kind:ReplyKind,request:Uuid,status:u16,raw:&[u8])->Result<()>{
         if self.transport.binding!=self.machine.binding{return Err(AdapterError::Stale)}
@@ -614,6 +628,8 @@ impl NativeAdapterTransaction{
         self.revalidate(current,store,query,artifacts)?;
         let command=self.machine.readback(run)?;self.register_ingress_command(&command)?;Ok(command)
     }
+    // Keep native owner, exact session/action and fresh registry/artifact proofs explicit.
+    #[allow(clippy::too_many_arguments)]
     fn attach_authenticated<T:Read+Write>(window:&WebviewWindow,mut consent:ExternalConsent,bridge:&mut AdapterPacketReceiver<T>,transport:Uuid,provider_session:String,
         expires:Instant,current:&NativeContext,store:&Store,query:&DescriptorQuery<'_>,artifacts:&Artifacts<'_>)->Result<Self>{
         let now=Instant::now();consent.revalidate_for_adapter(current,store,query,artifacts,now,SystemTime::now())?;
@@ -626,6 +642,8 @@ impl NativeAdapterTransaction{
     }
     /// The initial state is actual correlated provider readback on this
     /// authenticated native transport, never a caller-supplied idle flag.
+    // Keep native owner, exact session/action and fresh registry/artifact proofs explicit.
+    #[allow(clippy::too_many_arguments)]
     fn bootstrap_authenticated<T:Read+Write>(window:&WebviewWindow,consent:&mut ExternalConsent,binding:&Binding,proof:&AdapterTransportProof,
         bridge:&mut AdapterPacketReceiver<T>,expires:Instant,current:&NativeContext,store:&Store,query:&DescriptorQuery<'_>,artifacts:&Artifacts<'_>)->Result<InitialState>{
         let directory=consent._lease.selected.checkout.checkout.path().to_str().ok_or(AdapterError::Denied)?.to_owned();
@@ -693,6 +711,8 @@ impl NativeAdapterTransaction{
         check(consent)?;let initial=verifier.finish()?;
         bridge.finish_bootstrap(bootstrap_run).map_err(|_|AdapterError::Denied)?;Ok(initial)
     }
+    // Keep native owner, exact session/action and fresh registry/artifact proofs explicit.
+    #[allow(clippy::too_many_arguments)]
     async fn dispatch_authenticated<T:Read+Write>(&mut self,window:&WebviewWindow,current:&NativeContext,store:&Store,query:&DescriptorQuery<'_>,artifacts:&Artifacts<'_>,
         bridge:&mut AdapterPacketReceiver<T>,run:Uuid,command:Command)->Result<()>{
         self.revalidate(current,store,query,artifacts)?;
@@ -743,6 +763,8 @@ impl NativeAdapterTransaction{
         let Some(request)=self.consent.claim_current(window,current,store,query,artifacts,self.transport.expires,||pending.pop_front())? else{return Ok(())};
         if bridge.send_approved(request).is_err(){self.pending_bridge.clear();self.machine.retire();return Err(AdapterError::Closed)} Ok(())
     }
+    // Keep native owner, exact session/action and fresh registry/artifact proofs explicit.
+    #[allow(clippy::too_many_arguments)]
     fn receive_authenticated<T:Read+Write>(&mut self,window:&WebviewWindow,current:&NativeContext,store:&Store,query:&DescriptorQuery<'_>,artifacts:&Artifacts<'_>,
         bridge:&mut AdapterPacketReceiver<T>,run:Uuid)->Result<()>{
         self.revalidate(current,store,query,artifacts)?;

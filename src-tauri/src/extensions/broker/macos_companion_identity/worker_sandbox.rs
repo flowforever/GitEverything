@@ -89,7 +89,7 @@ fn helper_info(code:&OwnedCf,team:&str,executable:&Path)->Result<()>{
     let url=read(unsafe{kSecCodeInfoMainExecutable});let mut path=[0u8;4096];
     if url.is_null()||unsafe{CFGetTypeID(url)}!=unsafe{CFURLGetTypeID()}||unsafe{CFURLGetFileSystemRepresentation(url,1,path.as_mut_ptr(),path.len() as isize)}==0{return Err(Error::SignatureInvalid);}
     let end=path.iter().position(|&b|b==0).filter(|&n|n>0).ok_or(Error::SignatureInvalid)?;
-    if PathBuf::from(OsString::from_vec(path[..end].to_vec()))!=executable{return Err(Error::IdentityChanged);}
+    if Path::new(std::ffi::OsStr::from_bytes(&path[..end]))!=executable{return Err(Error::IdentityChanged);}
     Ok(())
 }
 enum MissingInstalledHelperAuthority{}

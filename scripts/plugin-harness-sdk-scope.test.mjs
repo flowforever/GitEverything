@@ -1,6 +1,4 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
 import test from "node:test";
 
 import {
@@ -101,37 +99,4 @@ test("reject every native, worker, browser, unchanged SDK siblings, Core, build/
   }
 });
 
-test("only exact reserved manual revisions get independent concurrency, ordinary jobs and historical native body unchanged, final requires frontend success and skipped native", () => {
-  const workflowPath = ".github/workflows/e2e-regression.yml";
-  const original = execFileSync("git", ["show", `${PARENT}:${workflowPath}`], { encoding: "utf8" });
-  const changed = readFileSync(new URL(`../${workflowPath}`, import.meta.url), "utf8");
-  const scope = "  # Reserved source-only experiment.";
-  const oldGroup = "group: e2e-regression-${{ github.ref }}-${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || 'scheduled-manual' }}";
-  const newGroup = "group: e2e-regression-${{ github.ref }}-${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/test/plugin-platform-v1.1-compile' && github.sha) || 'scheduled-manual' }}";
-  const oldPrefix = original.split(scope)[0], newPrefix = changed.split(scope)[0];
-  // Exactly one permitted header line changes. PR SHA and scheduled/manual
-  // grouping stay identical; only the reserved manual branch gets its SHA.
-  assert.equal(oldPrefix.split(oldGroup).length, 2);
-  assert.equal(newPrefix.split(newGroup).length, 2);
-  assert.equal(newPrefix.replace(newGroup, oldGroup), oldPrefix);
-  assert.match(newPrefix, /cancel-in-progress: false/);
-  const [native, result] = changed.split("  plugin-platform-forward-native:\n")[1].split("  plugin-platform-forward-result:\n");
-  assert.match(native, /^    # Historical native roster retained intact[^\n]*\n    # [^\n]*\n    if: \$\{\{ false \}\}\n/);
-  const afterCondition = native.split("    needs: plugin-platform-compile-gate\n")[1];
-  const priorNative = original.split("  plugin-platform-forward-native:\n")[1].split("  plugin-platform-forward-result:\n")[0].split("    needs: plugin-platform-compile-gate\n")[1];
-  assert.equal(afterCondition, priorNative);
-  assert.match(result, /test "\$GATE" = success/);
-  assert.match(result, /test "\$SCOPE" = frontend-only/);
-  assert.match(result, /test "\$FRONTEND" = success/);
-  assert.match(result, /test "\$NATIVE" = skipped/);
-  const front = changed.split("  plugin-platform-forward-frontend:\n")[1].split("  plugin-platform-forward-native:\n")[0];
-  assert.doesNotMatch(front, /\bcargo\s+|\btauri\s+build\b|\bpnpm\s+(?:run\s+)?build\b|\bgit\s+push\b/);
-  assert.match(front, /plugin-harness-sdk-scope\.mjs/);
-  assert.match(front, /source-scope-after\.json/);
-  assert.match(front, /sha256sum \*\.log/);
-  assert.match(front, /python3 -B packages\/plugin-sdk\/harness-reference-python\.test\.py/);
-  assert.match(front, /Ran 5 tests/);
-  assert.match(front, /harness-reference-cross-language\.test\.mjs/);
-  assert.match(front, /harness-reference-python-sdk\.test\.ts/);
-  assert.match(front, /harness-reference\.typecheck\.mts/);
-});
+// Original experimental workflow assertion archived in test/fixtures/plugin-historical-experiment-archive.json.

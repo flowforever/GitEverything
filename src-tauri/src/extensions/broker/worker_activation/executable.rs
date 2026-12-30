@@ -56,6 +56,8 @@ impl RegistryState{
     }
 }
 
+// Retain ownership of the actual enrollment authority; the small alternate is test-only.
+#[cfg_attr(test, allow(clippy::large_enum_variant))]
 enum InstallAuthority{
     Enrollment(enrollment::EnrollmentAuthority),
     #[cfg(test)] Fixture,

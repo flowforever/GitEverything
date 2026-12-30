@@ -1,0 +1,399 @@
+# CI-only ordinary Windows nextest adapter; no product binary mutation.
+import ctypes,hashlib,json,os,pathlib,platform as host_platform,re,shutil,struct,subprocess,sys,tempfile,uuid,collections
+P=pathlib.Path
+MAX_LOG=120_000_000
+def need(ok,msg):
+    if not ok:raise ValueError(msg)
+
+def file_sha(path):
+    h=hashlib.sha256()
+    with path.open("rb") as f:
+        for b in iter(lambda:f.read(1024*1024),b""):h.update(b)
+    return h.hexdigest()
+
+def write(path,data):
+    with path.open("x",encoding="utf-8",newline="\n") as f:json.dump(data,f,indent=2,sort_keys=True);f.write("\n")
+
+SXS_MANIFEST=(b'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
+ b'<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">\n'
+ b'  <assemblyIdentity type="win32" name="GitEverything.OfflineLibtest" version="1.0.0.0" processorArchitecture="amd64"/>\n'
+ b'  <dependency><dependentAssembly>\n'
+ b'    <assemblyIdentity type="win32" name="Microsoft.Windows.Common-Controls" version="6.0.0.0" processorArchitecture="amd64" publicKeyToken="6595b64144ccf1df" language="*"/>\n'
+ b'  </dependentAssembly></dependency>\n</assembly>\n')
+
+SXS_SHA="9b815a8d4c30691d765464bb05d7f420bb469cb9cfcca8973832996eeab17b65"
+
+WINDOWS_SYSTEM_IMPORTS=["advapi32.dll","api-ms-win-core-synch-l1-2-0.dll","api-ms-win-crt-heap-l1-1-0.dll","api-ms-win-crt-locale-l1-1-0.dll","api-ms-win-crt-math-l1-1-0.dll","api-ms-win-crt-runtime-l1-1-0.dll","api-ms-win-crt-stdio-l1-1-0.dll","api-ms-win-crt-string-l1-1-0.dll","bcrypt.dll","bcryptprimitives.dll","combase.dll","comctl32.dll","dwmapi.dll","gdi32.dll","imm32.dll","kernel32.dll","ntdll.dll","ole32.dll","oleaut32.dll","shell32.dll","user32.dll","userenv.dll","ws2_32.dll"]
+
+def pe_header_imports(path,executable=True,include_symbols=False):
+    """Read-only bounded PE32+ AMD64 normal imports; never load a module."""
+    size=path.stat().st_size;need(0<size<=256*1024*1024,"invalid PE image size")
+    raw=path.read_bytes();need(len(raw)==size and raw[:2]==b"MZ" and len(raw)>=64,"invalid DOS image")
+    def unpack(fmt,offset):
+        width=struct.calcsize(fmt);need(0<=offset<=len(raw)-width,"truncated PE field")
+        return struct.unpack_from(fmt,raw,offset)
+    pe,=unpack("<I",60);need(raw[pe:pe+4]==b"PE\0\0","invalid PE signature")
+    machine,nsec,_,_,_,optsize,flags=unpack("<HHIIIHH",pe+4);opt=pe+24
+    need(machine==0x8664 and 0<nsec<=96 and optsize>=128 and opt+optsize<=len(raw) and unpack("<H",opt)[0]==0x20b,"wrong native AMD64 PE32+ image")
+    subsystem,=unpack("<H",opt+68)
+    need((executable and subsystem==3 and not flags&0x2000) or (not executable and flags&0x2000),"wrong libtest console executable or local DLL image")
+    directories,=unpack("<I",opt+108);need(directories>=2,"missing PE import data directory")
+    imp_rva,imp_size=unpack("<II",opt+120)
+    sections=[]
+    for i in range(nsec):
+        sec=opt+optsize+40*i;virtual_size,va,raw_size,raw_offset=unpack("<IIII",sec+8)
+        need(raw_offset+raw_size<=len(raw),"invalid PE section bounds")
+        sections.append((va,virtual_size,raw_size,raw_offset))
+    def mapped(rva,n):
+        hits=[offset+rva-va for va,virt,nraw,offset in sections if va<=rva and rva-va+n<=nraw and rva-va+n<=max(virt,nraw)]
+        need(len(hits)==1 and hits[0]+n<=len(raw),"invalid/ambiguous PE import RVA")
+        return hits[0]
+    imports=[];task_dialog=False;symbol_rows=[]
+    if imp_rva or imp_size:
+        need(imp_rva>0 and 20<=imp_size<=2*1024*1024,"invalid PE import directory")
+        for i in range(min(imp_size//20,256)):
+            fields=unpack("<IIIII",mapped(imp_rva+i*20,20))
+            if not any(fields):break
+            name=mapped(fields[3],1);end=raw.find(b"\0",name,name+129)
+            need(end>name,"unterminated PE DLL name")
+            dll=raw[name:end].decode("ascii").lower()
+            need(re.fullmatch(r"[a-z0-9_.-]{1,124}\.dll",dll) is not None and imports.count(dll)<4,"unsafe or excessively repeated PE DLL name")
+            imports.append(dll)
+            if dll=="comctl32.dll" or include_symbols:
+                thunk=fields[0] or fields[4];need(thunk>0,"missing exact COMCTL32 import thunk")
+                symbols=[]
+                for j in range(4096):
+                    entry,=unpack("<Q",mapped(thunk+j*8,8))
+                    if not entry:break
+                    if entry&(1<<63):
+                        need(entry&~((1<<63)|0xffff)==0,"invalid ordinal import")
+                        symbols.append({"ordinal":entry&0xffff});continue
+                    need(entry<=0xffffffff,"invalid import symbol RVA")
+                    sym=mapped(entry+2,1);stop=raw.find(b"\0",sym,sym+257)
+                    need(stop>sym,"unterminated import symbol")
+                    mapped(entry+2,stop-sym+1)
+                    name=raw[sym:stop].decode("ascii");need(re.fullmatch(r"[A-Za-z0-9_?@$.-]{1,256}",name) is not None,"unsafe import symbol")
+                    symbols.append({"name":name})
+                    if dll=="comctl32.dll" and name=="TaskDialogIndirect":task_dialog=True
+                else:raise ValueError("unterminated PE import thunk")
+                if include_symbols:symbol_rows.append({"dll":dll,"entries":symbols})
+        else:raise ValueError("unterminated PE import directory")
+    need(imports or not executable,"native console libtest imports absent")
+    delay=unpack("<II",opt+112+13*8) if directories>13 and optsize>=112+14*8 else (0,0)
+    result={"machine":"AMD64","format":"PE32+","subsystem":subsystem,"imports":sorted(set(imports)),"importDescriptors":len(imports),"duplicateImports":{n:imports.count(n) for n in sorted(set(imports)) if imports.count(n)>1},"delayImportDirectoryPresent":any(delay),"resourceDirectoryPresent":any(unpack("<II",opt+128)) if directories>2 and optsize>=136 else False,"comctl32TaskDialogIndirect":task_dialog}
+    if include_symbols:
+        need(len(symbol_rows)==len(imports) and sum(len(row["entries"]) for row in symbol_rows)<=16384,"too many exact import symbols")
+        result["symbolsByDescriptor"]=symbol_rows
+    return result
+
+def plain_reuse_file(path):
+    checked_path(path,regular=True)
+
+def windows_exit(code):
+    unsigned=code&0xffffffff
+    names={0:"success",0xc0000135:"STATUS_DLL_NOT_FOUND",0xc000007b:"STATUS_INVALID_IMAGE_FORMAT",0xc0000142:"STATUS_DLL_INIT_FAILED",0xc0000139:"STATUS_ENTRYPOINT_NOT_FOUND",0xc0000005:"STATUS_ACCESS_VIOLATION"}
+    return {"exitCode":code,"unsignedHex":f"0x{unsigned:08x}","category":names.get(unsigned,"other-nonzero")}
+
+def exact_manifest(exe):
+    import xml.etree.ElementTree as ET
+    need(hashlib.sha256(SXS_MANIFEST).hexdigest()==SXS_SHA,"manifest literal drift")
+    ns="{urn:schemas-microsoft-com:asm.v1}";root=ET.fromstring(SXS_MANIFEST)
+    need(root.tag==ns+"assembly" and root.attrib=={"manifestVersion":"1.0"} and [x.tag for x in root]==[ns+"assemblyIdentity",ns+"dependency"],"unexpected manifest authority")
+    dep=root[1];need(not dep.attrib and len(dep)==1 and dep[0].tag==ns+"dependentAssembly" and not dep[0].attrib and len(dep[0])==1 and dep[0][0].tag==ns+"assemblyIdentity","wrong exact manifest dependency")
+    need(root[0].attrib=={"type":"win32","name":"GitEverything.OfflineLibtest","version":"1.0.0.0","processorArchitecture":"amd64"} and dep[0][0].attrib=={"type":"win32","name":"Microsoft.Windows.Common-Controls","version":"6.0.0.0","processorArchitecture":"amd64","publicKeyToken":"6595b64144ccf1df","language":"*"} and not list(root[0]) and not list(dep[0][0]),"unexpected manifest assembly")
+    manifest=exe.with_name(exe.name+".manifest")
+    with manifest.open("xb") as out:out.write(SXS_MANIFEST)
+    plain_reuse_file(manifest);need(file_sha(manifest)==SXS_SHA and manifest.read_bytes()==SXS_MANIFEST,"manifest bytes changed")
+    return manifest
+
+def sxs_readonly_probe(exe,manifest,proof,expected_digest):
+    # The documented CreateActCtxW accepts the exact sibling manifest path.
+    # This qualifies the XML context, not the executable loader discovery.
+    # QueryActCtxW reads the returned context, never activate it,
+    # load COMCTL32, modify machine registry, or alter process-wide policy.
+    from ctypes import wintypes as w
+    class Act(ctypes.Structure):
+        _fields_=[("cbSize",w.ULONG),("dwFlags",w.DWORD),("lpSource",w.LPCWSTR),("wProcessorArchitecture",w.USHORT),("wLangId",w.USHORT),("lpAssemblyDirectory",w.LPCWSTR),("lpResourceName",w.LPCWSTR),("lpApplicationName",w.LPCWSTR),("hModule",w.HMODULE)]
+    class Detail(ctypes.Structure):
+        _fields_=[(n,w.DWORD) for n in ("flags","format","count","rootPathType","rootPathChars","configPathType","configPathChars","appDirPathType","appDirPathChars")]+[(n,ctypes.c_void_p) for n in ("rootPath","configPath","appDirPath")]
+    dll=ctypes.WinDLL("kernel32",use_last_error=True)
+    create=dll.CreateActCtxW;create.argtypes=[ctypes.POINTER(Act)];create.restype=w.HANDLE
+    release=dll.ReleaseActCtx;release.argtypes=[w.HANDLE];release.restype=None
+    query=dll.QueryActCtxW;query.argtypes=[w.DWORD,w.HANDLE,ctypes.c_void_p,w.ULONG,ctypes.c_void_p,ctypes.c_size_t,ctypes.POINTER(ctypes.c_size_t)];query.restype=w.BOOL
+    obj=Act();obj.cbSize=ctypes.sizeof(obj);obj.lpSource=str(manifest)
+    handle=create(ctypes.byref(obj));invalid=ctypes.c_void_p(-1).value
+    result={"manifestSha256":SXS_SHA,"sameNameSibling":manifest.name==exe.name+".manifest","imageSha256":file_sha(exe),"assemblyDependency":"Microsoft.Windows.Common-Controls/6.0.0.0/amd64","probeInput":"exact-sibling-manifest-path","exeLoaderDiscoveryNotYetVerified":True,"createActCtx":False,"queryActCtx":False,"activated":False,"globalChanged":False,"loaderSuccessNotYetVerified":True}
+    try:
+        result["createActCtx"]=handle not in (None,0,invalid)
+        if not result["createActCtx"]:result["winError"]=ctypes.get_last_error();raise ValueError("cannot create exact PE activation context")
+        b=ctypes.create_string_buffer(65536);written=ctypes.c_size_t()
+        ok=query(0,handle,None,2,b,len(b),ctypes.byref(written))
+        if not ok:result["winError"]=ctypes.get_last_error();raise ValueError("cannot query exact PE activation context")
+        need(ctypes.sizeof(Detail)<=written.value<=len(b),"invalid activation context buffer")
+        q=Detail.from_buffer(b);base=ctypes.addressof(b)
+        need(q.rootPath and 0<q.rootPathChars<=4096 and base<=q.rootPath and q.rootPath+2*q.rootPathChars<=base+written.value,"invalid activation root manifest pointer")
+        root=ctypes.wstring_at(q.rootPath,q.rootPathChars)
+        result.update(queryActCtx=True,assemblyCount=q.count,rootManifestExact=P(root).resolve(strict=True)==manifest)
+        need(result["rootManifestExact"] and 2<=q.count<=16,"queried context is not exact sibling manifest dependency scope")
+    finally:
+        if handle not in (None,0,invalid):release(handle)
+        write(proof/"windows-sxs-context.json",result)
+    need(file_sha(exe)==expected_digest and file_sha(manifest)==SXS_SHA,"image or manifest changed during SxS probe")
+    return result
+
+def canonical_sha(obj):
+    return hashlib.sha256(json.dumps(obj,sort_keys=True,separators=(",",":")).encode()).hexdigest()
+
+def system_export_probe(system):
+    # No arbitrary DLL loading: inspect already-loaded exact standard modules
+    # and three source-backed exports, without calling those functions.
+    k=ctypes.WinDLL("kernel32",use_last_error=True)
+    get=k.GetModuleHandleW;get.argtypes=[ctypes.c_wchar_p];get.restype=ctypes.c_void_p
+    fn=k.GetModuleFileNameW;fn.argtypes=[ctypes.c_void_p,ctypes.c_wchar_p,ctypes.c_uint];fn.restype=ctypes.c_uint
+    proc=k.GetProcAddress;proc.argtypes=[ctypes.c_void_p,ctypes.c_char_p];proc.restype=ctypes.c_void_p
+    out=[]
+    for dll,exports in (("kernelbase.dll",("CompareObjectHandles",)),("kernel32.dll",("CreatePipe","GetNamedPipeInfo"))):
+        h=get(dll);need(h,"expected existing standard module not loaded");buf=ctypes.create_unicode_buffer(32768);n=fn(h,buf,len(buf));need(0<n<len(buf),"actual loaded module path missing")
+        path=checked_path(P(buf.value));need(str(path).casefold()==str(system/dll).casefold() and path.is_file() and not getattr(path.lstat(),"st_file_attributes",0)&0x400,"loaded standard module not exact System32 file")
+        for name in exports:
+            need(proc(h,name.encode("ascii")),"expected exact source-backed system export absent")
+        out.append({"module":dll,"exports":list(exports),"system32PathVerified":True})
+    return out
+
+
+# Exact PE, manifest, SxS and system probes above from actual focused runner
+# SHA256 c03a1171b101ec39a7c47c9e73c96b4aba5779a0d56af6dbd28bf0f23dab672f.
+# Ordinary coverage is full nextest metadata, not the previous selected 19.
+RUNNER_ENV="CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUNNER"
+ALLOWED_IMPORTS=set(WINDOWS_SYSTEM_IMPORTS+["api-ms-win-core-handle-l1-1-0.dll"])
+def parse_json(path):
+    need(path.stat().st_size<=MAX_LOG,"bounded exact JSON")
+    def unique(rows):
+        result={}
+        for k,v in rows:
+            need(k not in result,"duplicate JSON key");result[k]=v
+        return result
+    return json.loads(path.read_text(encoding="utf-8"),object_pairs_hook=unique)
+def checked_path(path,root=None,regular=False,directory=False):
+    import stat
+    p=P(path)
+    need(p.is_absolute() and p==P(os.path.abspath(p)) and all(x not in (".","..") for x in p.parts),"unsafe lexical local path")
+    if os.name=="nt":
+        w=pathlib.PureWindowsPath(str(p))
+        need(re.fullmatch("[A-Za-z]:",w.drive) is not None and w.root=="\\" and all(":" not in x and x==x.strip(" ") and not x.endswith(".") for x in w.parts[1:]),"local drive path only")
+        from ctypes import wintypes as win
+        drive=ctypes.WinDLL(r"C:\Windows\System32\kernel32.dll",use_last_error=True).GetDriveTypeW
+        drive.argtypes=[win.LPCWSTR];drive.restype=win.UINT
+        need(drive(w.anchor)==3,"fixed local volume required")
+    if root is not None:need(root in p.parents,"foreign lexical path")
+    for q in reversed(p.parents):
+        st=q.lstat();need(stat.S_ISDIR(st.st_mode) and not stat.S_ISLNK(st.st_mode) and not getattr(st,"st_file_attributes",0)&0x400,"foreign ancestor/reparse")
+    st=p.lstat();need(not stat.S_ISLNK(st.st_mode) and not getattr(st,"st_file_attributes",0)&0x400,"foreign leaf/reparse")
+    if regular:need(stat.S_ISREG(st.st_mode) and st.st_nlink==1,"regular singly-linked file")
+    elif directory:need(stat.S_ISDIR(st.st_mode),"directory required")
+    need(p.resolve(strict=True)==p,"aliased canonical path")
+    return p
+def canonical_under(root,value,file=True):
+    return checked_path(value,root,regular=file,directory=not file)
+def binary_roster(meta,cargo,workspace,target):
+    need(P(meta["rust-build-meta"]["target-directory"])==target and checked_path(meta["rust-build-meta"]["target-directory"],directory=True)==target,"wrong nextest target")
+    need(P(cargo["workspace_root"])==workspace/"src-tauri" and P(cargo["target_directory"])==target and checked_path(cargo["workspace_root"],directory=True)==workspace/"src-tauri" and checked_path(cargo["target_directory"],directory=True)==target,"wrong cargo roots")
+    packages={x["id"]:x for x in cargo["packages"]};rows={}
+    for key,x in meta["rust-binaries"].items():
+        need(key==x["binary-id"] and x["package-id"] in packages and x["build-platform"] in ("target","host"),"wrong binary identity")
+        src=canonical_under(target,x["binary-path"])
+        need(src.suffix.lower()==".exe" and x["kind"] in ("lib","bin","test","example","bench"),"unsupported binary")
+        manifest=canonical_under(workspace,packages[x["package-id"]]["manifest_path"]);cwd=manifest.parent
+        need(manifest.name=="Cargo.toml" and (cwd==workspace/"src-tauri" or workspace/"src-tauri" in cwd.parents),"foreign package")
+        need(not any(y.is_file() and y.suffix.lower()==".dll" for y in cwd.iterdir()),"foreign package cwd DLL")
+        build_meta=meta["rust-build-meta"]
+        non_test={}
+        for item in build_meta.get("non-test-binaries",{}).get(x["package-id"],[]):
+            if item["kind"]!="bin-exe":continue
+            rel=P(item["path"]);need(not rel.is_absolute() and ".." not in rel.parts,"foreign non-test binary relative path")
+            name=item["name"];need(type(name) is str and name not in non_test,"duplicate non-test binary")
+            non_test[name]=str(canonical_under(target,target/rel))
+        relative_out=build_meta.get("build-script-out-dirs",{}).get(x["package-id"])
+        out_dir=None
+        if relative_out is not None:
+            rel=P(relative_out);need(not rel.is_absolute() and ".." not in rel.parts,"foreign build script directory")
+            build_root=checked_path(build_meta.get("build-directory") or target,directory=True)
+            need(build_root==target,"separate unqualified build directory")
+            out_dir=str(canonical_under(target,build_root/rel,file=False))
+        rows[key]={"id":key,"path":str(src),"cwd":str(cwd),"kind":x["kind"],"packageId":x["package-id"],"nonTest":non_test,"outDir":out_dir}
+    need(rows and len(rows)<=64 and len({r["path"].casefold() for r in rows.values()})==len(rows),"empty/duplicate full binary roster")
+    return rows
+def manifest_required(actual):
+    need(set(actual["imports"])<=ALLOWED_IMPORTS and not actual["delayImportDirectoryPresent"],"unreviewed PE imports/delay; stop")
+    if actual["comctl32TaskDialogIndirect"]:
+        need(not actual["resourceDirectoryPresent"],"TaskDialog PE embedded resource unqualified")
+        return True
+    return False
+def test_roster(obj,rows):
+    need(set(obj["rust-suites"])==set(rows),"ordinary binary discovery roster differs")
+    alltests=set();selected=set();ignored=set()
+    for key,suite in obj["rust-suites"].items():
+        row=rows[key]
+        need(suite["binary-id"]==key and P(suite["binary-path"])==P(row["path"]) and P(suite["cwd"])==P(row["cwd"]) and checked_path(suite["binary-path"],regular=True)==P(row["path"]) and checked_path(suite["cwd"],directory=True)==P(row["cwd"]) and suite["status"]=="listed","actual discovery not exact metadata")
+        for name,test in suite["testcases"].items():
+            need(type(name) is str and 0<len(name)<=1000 and type(test["ignored"]) is bool,"invalid testcase")
+            t=(key,name);alltests.add(t)
+            if test["ignored"]:ignored.add(t)
+            elif test["filter-match"]["status"]=="matches":selected.add(t)
+    need(alltests and selected,"empty actual discovery")
+    return alltests,selected,ignored
+def partition_check(full,left,right):
+    universe,selected,ignored=full
+    need(selected==universe-ignored,"ordinary full run has unexpected filter")
+    need((left[0],left[2])==(universe,ignored)==(right[0],right[2]),"shard discovery changed")
+    need(left[1] and right[1] and not left[1]&right[1] and left[1]|right[1]==selected,"shard omission/overlap")
+    return selected
+def source_host():
+    need(sys.platform=="win32" and host_platform.machine().lower() in ("amd64","x86_64"),"wrong Windows host")
+    e=os.environ;need(e.get("GITHUB_ACTIONS")=="true" and e.get("RUNNER_ENVIRONMENT")=="github-hosted" and e.get("RUNNER_OS")=="Windows" and e.get("GITHUB_REPOSITORY_ID")=="1460836179" and e.get("GITHUB_REPOSITORY_OWNER_ID")=="1191872","wrong ordinary repository")
+    workspace=checked_path(e["GITHUB_WORKSPACE"],directory=True);git=lambda *a:subprocess.check_output(["git","-C",str(workspace),*a],text=True).strip()
+    need(git("rev-parse","HEAD")==e["GITHUB_SHA"] and not git("status","--porcelain","--untracked-files=no"),"wrong checkout")
+    v=sys.getwindowsversion();need((v.major,v.minor,v.build)==(10,0,26100) and bool(e.get("ImageVersion")),"wrong Windows 2025 image")
+    return workspace,{"sha":e["GITHUB_SHA"],"tree":git("rev-parse","HEAD^{tree}"),"run":e["GITHUB_RUN_ID"],"attempt":e["GITHUB_RUN_ATTEMPT"],"image":e["ImageVersion"]}
+def system_paths():
+    buf=ctypes.create_unicode_buffer(32768);fn=ctypes.WinDLL("kernel32",use_last_error=True).GetSystemDirectoryW
+    fn.argtypes=[ctypes.c_wchar_p,ctypes.c_uint];fn.restype=ctypes.c_uint
+    n=fn(buf,len(buf));need(0<n<len(buf),"system directory unavailable")
+    system=checked_path(buf.value,directory=True);need(system==checked_path(os.environ.get("SystemRoot",os.environ.get("SYSTEMROOT","")),directory=True)/"System32","foreign system")
+    git=system.parent.parent/"Program Files"/"Git"/"cmd"/"git.exe"
+    checked_path(git);need(git.is_file() and not git.is_symlink() and not getattr(git.lstat(),"st_file_attributes",0)&0x400 and str(git.resolve(strict=True)).casefold()==str(git).casefold(),"exact hosted Git executable unavailable")
+    return system,git
+def stage(rows,root,system):
+    root.mkdir(exist_ok=False);system_export_probe(system);result={}
+    for key,row in rows.items():
+        src=P(row["path"]);d=root/hashlib.sha256(key.encode()).hexdigest();d.mkdir(exist_ok=False)
+        dst=d/src.name;shutil.copyfile(src,dst);plain_reuse_file(dst);digest=file_sha(dst)
+        need(digest==file_sha(src) and dst.stat().st_size==src.stat().st_size,"compiled bytes differ")
+        actual=pe_header_imports(dst,include_symbols=True);needed=manifest_required(actual)
+        need(all((system/n).is_file() for n in actual["imports"] if not n.startswith("api-ms-win-")),"missing exact system DLL")
+        if needed:
+            manifest=exact_manifest(dst);proof=root.parent/("sxs-"+d.name);proof.mkdir(exist_ok=False)
+            sxs_readonly_probe(dst,manifest,proof,digest)
+        result[key]={**row,"staged":str(dst),"sha256":digest,"manifest":needed,"imports":actual}
+    need(set(result)==set(rows),"staging omitted binary")
+    return result
+def check_image(row):
+    src=P(row["path"]);exe=P(row["staged"]);plain_reuse_file(src);plain_reuse_file(exe)
+    need(file_sha(src)==file_sha(exe)==row["sha256"],"exact image changed")
+    expected={exe}
+    if row["manifest"]:
+        manifest=exe.with_name(exe.name+".manifest");plain_reuse_file(manifest)
+        need(file_sha(manifest)==SXS_SHA,"manifest changed");expected.add(manifest)
+    need(set(exe.parent.iterdir())==expected,"foreign file beside executable")
+    return exe
+def resolve_invocation(plan,arg,cwd):
+    original=canonical_under(P(plan["target"]),arg);matches=[r for r in plan["rows"].values() if P(r["path"])==original]
+    need(len(matches)==1,"nextest invoked different path; no fallback")
+    row=matches[0];need(cwd==P(row["cwd"]) and not any(y.is_file() and y.suffix.lower()==".dll" for y in cwd.iterdir()),"package cwd changed/foreign DLL")
+    return row
+def child_env(root,workspace,target,system,git,cwd,row):
+    inherited={"SystemRoot","SYSTEMROOT","WINDIR","ComSpec","COMSPEC","PATHEXT","OS","NUMBER_OF_PROCESSORS","PROCESSOR_ARCHITECTURE","LANG","LC_ALL","TZ"}
+    plain={"NEXTEST","NEXTEST_RUN_ID","NEXTEST_PROFILE","NEXTEST_VERSION","NEXTEST_EXECUTION_MODE","NEXTEST_ATTEMPT","NEXTEST_TEST_GROUP","NEXTEST_GLOBAL_SLOT","NEXTEST_TEST_GROUP_SLOT","NEXTEST_TEST_NAME","NEXTEST_BINARY_ID","CARGO_PKG_NAME","CARGO_PKG_VERSION","CARGO_PKG_VERSION_MAJOR","CARGO_PKG_VERSION_MINOR","CARGO_PKG_VERSION_PATCH","CARGO_PKG_VERSION_PRE","CARGO_PKG_AUTHORS","CARGO_PKG_DESCRIPTION","CARGO_PKG_HOMEPAGE","CARGO_PKG_REPOSITORY","CARGO_PKG_LICENSE","CARGO_PKG_LICENSE_FILE","CARGO_PKG_RUST_VERSION","CARGO_PKG_README","CARGO_CRATE_NAME","CARGO_BIN_NAME"}
+    env={k:v for k,v in os.environ.items() if k in inherited|plain}
+    for k,v in os.environ.items():
+        if k=="CARGO_MANIFEST_DIR":
+            need(checked_path(v,directory=True)==cwd,"foreign manifest cwd");env[k]=v
+        elif k=="CARGO_MANIFEST_PATH":
+            need(canonical_under(workspace,v)==cwd/"Cargo.toml","foreign manifest");env[k]=v
+        elif k in ("OUT_DIR","CARGO_TARGET_TMPDIR"):
+            p=P(v);need(p.is_absolute() and p==P(os.path.abspath(p)) and target in p.parents,"foreign lexical target directory")
+            if k=="OUT_DIR":need(row["outDir"] is not None and checked_path(p,directory=True)==P(row["outDir"]),"OUT_DIR differs from actual metadata")
+            else:
+                need(p==target/"tmp","unexpected target temporary path")
+                checked_path(target,directory=True)
+                try:p.lstat()
+                except FileNotFoundError:pass
+                else:checked_path(p,directory=True)
+            env[k]=v
+        elif k.startswith("CARGO_BIN_EXE_") or k.startswith("NEXTEST_BIN_EXE_"):
+            p=canonical_under(target,v);prefix="CARGO_BIN_EXE_" if k.startswith("CARGO_BIN_EXE_") else "NEXTEST_BIN_EXE_"
+            name=k[len(prefix):];matches={P(path) for n,path in row["nonTest"].items() if name in (n,n.replace("-","_"))}
+            need(matches=={p},"non-test executable differs from actual metadata");env[k]=v
+    for n in ("home","config","data","cache","runtime","tmp","appdata","localappdata"):(root/n).mkdir(exist_ok=False)
+    cfg=root/"gitconfig";cfg.write_bytes(b"")
+    env.update({"PATH":os.pathsep.join([str(system),str(git.parent)]),"HOME":str(root/"home"),"USERPROFILE":str(root/"home"),"XDG_CONFIG_HOME":str(root/"config"),"XDG_DATA_HOME":str(root/"data"),"XDG_CACHE_HOME":str(root/"cache"),"XDG_RUNTIME_DIR":str(root/"runtime"),"TMPDIR":str(root/"tmp"),"TMP":str(root/"tmp"),"TEMP":str(root/"tmp"),"APPDATA":str(root/"appdata"),"LOCALAPPDATA":str(root/"localappdata"),"GIT_CONFIG_NOSYSTEM":"1","GIT_CONFIG_GLOBAL":str(cfg),"GIT_ALLOW_PROTOCOL":"file","GIT_TERMINAL_PROMPT":"0","RUST_BACKTRACE":"0","NO_COLOR":"1"})
+    need("GITDESKTOP_REFACTOR_PREVIEW" not in env and not any(k in env for k in ("GH_TOKEN","GITHUB_TOKEN","OPENAI_API_KEY","GITLAB_TOKEN","GLAB_TOKEN")),"ordinary identity/credential leak")
+    return env
+def exact_args(args,name=None):
+    # Actual pinned nextest normal libtest command, no additional selector,
+    # skip, ignored mode or duplicate name. List may request ignored roster.
+    if name is None:
+        expected=collections.Counter(["--list","--format","terse"])
+        need(collections.Counter(args) in (expected,expected+collections.Counter(["--ignored"])) and args.index("--format")+1<len(args) and args[args.index("--format")+1]=="terse","unqualified discovery args")
+    else:
+        need(collections.Counter(args)==collections.Counter(["--exact",name,"--nocapture"]),"unexpected ordinary libtest arguments")
+def pinned_json(path,expected):
+    need(type(expected) is str and re.fullmatch("[a-f0-9]{64}",expected) is not None,"missing exact pinned JSON digest")
+    checked_path(path,regular=True);need(file_sha(path)==expected,"pinned JSON changed");result=parse_json(path)
+    need(file_sha(path)==expected,"pinned JSON changed while reading");return result
+def run_wrapper(plan_path,plan_sha,original,args):
+    plan=pinned_json(plan_path,plan_sha);workspace=P(plan["workspace"]);target=P(plan["target"]);phase=os.environ["GE_NEXTTEST_ORDINARY_PHASE"]
+    need(phase in ("list-full","list-1","list-2","run-1","run-2"),"unexpected wrapper phase")
+    row=resolve_invocation(plan,original,checked_path(P.cwd(),directory=True));exe=check_image(row)
+    list_call="--list" in args;name=None
+    if not list_call:
+        need(phase in ("run-1","run-2") and "--exact" in args,"nonordinary invocation")
+        expected_path=plan_path.parent/(phase+"-expected.json");expected_sha=os.environ["GE_NEXTTEST_ORDINARY_EXPECTED_SHA"]
+        selected=pinned_json(expected_path,expected_sha);hits=[n for k,n in selected if k==row["id"] and n in args]
+        need(len(hits)==1,"unexpected/unselected ordinary test");name=hits[0]
+    exact_args(args,name)
+    root=P(tempfile.mkdtemp(prefix="profile-",dir=plan_path.parent/"profiles"))
+    env=child_env(root,workspace,target,P(plan["system"]),P(plan["git"]),P(row["cwd"]),row)
+    try:status=subprocess.run([str(exe),*args],cwd=P(row["cwd"]),env=env,check=False).returncode
+    finally:shutil.rmtree(root)
+    check_image(row);pinned_json(plan_path,plan_sha)
+    if not list_call:pinned_json(expected_path,expected_sha)
+    write(plan_path.parent/"invocations"/(uuid.uuid4().hex+".json"),{"phase":phase,"binary":row["id"],"name":name,"list":list_call,"exit":status,"sha256":row["sha256"]})
+    return status
+def orchestrate():
+    workspace,source=source_host();target=workspace/"src-tauri/target"
+    root=checked_path(os.environ["RUNNER_TEMP"],directory=True)/("ge-ordinary-nextest-"+os.environ["GITHUB_RUN_ID"]+"-"+os.environ["GITHUB_RUN_ATTEMPT"])
+    root.mkdir(exist_ok=False);(root/"profiles").mkdir();(root/"invocations").mkdir()
+    cargo=shutil.which("cargo");need(cargo,"cargo unavailable");cargo=str(P(cargo).resolve(strict=True))
+    def call(args,stdout,env=None,require_success=True):
+        with stdout.open("xb") as out:r=subprocess.run([cargo,*args],cwd=workspace,env=env,stdout=out,check=False)
+        if require_success:need(r.returncode==0,"ordinary cargo/nextest stage failed: "+args[0])
+        return r.returncode
+    need("cargo-nextest 0.9.151 " in subprocess.check_output([cargo,"nextest","--version"],cwd=workspace,text=True),"wrong nextest version")
+    binaries=root/"binaries.json";metadata=root/"cargo.json"
+    call(["metadata","--format-version","1","--manifest-path","src-tauri/Cargo.toml"],metadata)
+    call(["nextest","list","--manifest-path","src-tauri/Cargo.toml","--list-type","binaries-only","--message-format","json"],binaries)
+    rows=binary_roster(parse_json(binaries),parse_json(metadata),workspace,checked_path(target,directory=True))
+    system,git=system_paths();plan=root/"plan.json"
+    write(plan,{"source":source,"workspace":str(workspace),"target":str(target),"system":str(system),"git":str(git),"rows":stage(rows,root/"images",system)})
+    plan_sha=file_sha(plan)
+    runner=[sys.executable,"-B",str(checked_path(P(__file__),regular=True)),"wrap",str(plan),plan_sha]
+    need(all(not any(c.isspace() for c in x) for x in runner),"ambiguous target runner token")
+    env=dict(os.environ);need(not env.get(RUNNER_ENV),"ambient target runner forbidden");env[RUNNER_ENV]=" ".join(runner)
+    reuse=["--binaries-metadata",str(binaries),"--cargo-metadata",str(metadata)];lists={}
+    for phase,part in (("list-full",[]),("list-1",["--partition","slice:1/2"]),("list-2",["--partition","slice:2/2"])):
+        p=root/(phase+".json");env["GE_NEXTTEST_ORDINARY_PHASE"]=phase
+        call(["nextest","list",*reuse,*part,"--message-format","json"],p,env);lists[phase]=test_roster(parse_json(p),rows)
+    for phase in ("list-full","list-1","list-2"):
+        actual=[parse_json(p) for p in (root/"invocations").iterdir()]
+        actual=[x for x in actual if x["phase"]==phase]
+        need(actual and all(x["list"] and x["exit"]==0 for x in actual) and {x["binary"] for x in actual}==set(rows),"actual wrapper discovery missing/failed")
+    full=partition_check(lists["list-full"],lists["list-1"],lists["list-2"])
+    failures=[]
+    for i in (1,2):
+        phase=f"run-{i}";env["GE_NEXTTEST_ORDINARY_PHASE"]=phase;expected=lists[f"list-{i}"][1];expected_path=root/(phase+"-expected.json");write(expected_path,sorted(expected));expected_sha=file_sha(expected_path)
+        env["GE_NEXTTEST_ORDINARY_EXPECTED_SHA"]=expected_sha
+        code=call(["nextest","run",*reuse,"--partition",f"slice:{i}/2","--no-fail-fast"],root/(phase+".stdout"),env,require_success=False)
+        observed=[parse_json(p) for p in (root/"invocations").iterdir()]
+        got=collections.Counter((x["binary"],x["name"]) for x in observed if x["phase"]==phase and not x["list"] and x["exit"]==0)
+        attempts=[x for x in observed if x["phase"]==phase and not x["list"]]
+        pinned_json(expected_path,expected_sha);pinned_json(plan,plan_sha)
+        if code!=0 or got!=collections.Counter(expected) or len(attempts)!=len(expected):failures.append(phase)
+    need(not failures,"ordinary actual execution missing/duplicate/failing: "+",".join(failures))
+    for row in pinned_json(plan,plan_sha)["rows"].values():check_image(row)
+    need(source_host()[1]==source,"ordinary source changed")
+    write(root/"ordinary-result.json",{"source":source,"fullCount":len(full),"ignoredCount":len(lists["list-full"][2]),"shardCounts":[len(lists["list-1"][1]),len(lists["list-2"][1])],"oneBuild":True,"allOrdinarySelectedPassed":True,"historicalAdmission":False,"applicationPackage":False})
+if __name__=="__main__":
+    if sys.argv[1:]==["orchestrate"]:orchestrate()
+    elif len(sys.argv)>=6 and sys.argv[1]=="wrap":sys.exit(run_wrapper(P(sys.argv[2]),sys.argv[3],sys.argv[4],sys.argv[5:]))
+    else:raise SystemExit("exact orchestrator/wrapper")

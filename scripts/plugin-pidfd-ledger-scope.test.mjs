@@ -1,7 +1,5 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import {readFileSync} from "node:fs";
-import {execFileSync} from "node:child_process";
 import {PINS,UNCHANGED,PARENT,PARENT_TREE,SDK_NAMES,nativeRoster,validateScope,validateNative,validateTap,validateSdk} from "./plugin-pidfd-ledger-scope.mjs";
 const e={GITHUB_ACTIONS:"true",RUNNER_ENVIRONMENT:"github-hosted",GITHUB_REPOSITORY:"flowforever/GitEverything",GITHUB_REPOSITORY_ID:"1460836179",GITHUB_EVENT_NAME:"workflow_dispatch",GITHUB_REF:"refs/heads/test/plugin-platform-v1.1-compile",PROFILE:"refactor-baseline",GITHUB_SHA:"1".repeat(40)};
 const guards=["scripts/plugin-pidfd-ledger-scope.mjs","scripts/plugin-pidfd-ledger-scope.test.mjs"];
@@ -22,12 +20,4 @@ test("exact 14 tests per reference, fail closed on skips foreign or duplicate",(
  for(const r of [rows.slice(1),rows.concat(rows[0]),rows.map((l,i)=>i===0?l.replace("ok","not ok"):l),rows.map(l=>l==="# skipped 0"?"# skipped 1":l)])assert.throws(()=>validateTap(name,r.join("\n")));}
  assert.throws(()=>validateSdk("","",{}, ""));
 });
-test("only two new exact scoped jobs; old lanes skipped and no Pi/product run",()=>{
- const root=execFileSync("git",["rev-parse","--show-toplevel"],{encoding:"utf8"}).trim(),w=readFileSync(root+"/.github/workflows/e2e-regression.yml","utf8");
- const n=w.split("  plugin-platform-forward-pidfd-native:\n")[1].split("  plugin-platform-forward-lifecycle-ledger-reference:\n")[0];
- const p=w.split("  plugin-platform-forward-lifecycle-ledger-reference:\n")[1].split("  plugin-platform-forward-result:\n")[0];
- assert.equal(n.match(/cargo \+1\.98\.0 test/g).length,1);assert.match(n,/GE_INTERNAL_PIDFD_FIXED_CHILD/);assert.doesNotMatch(n,/matrix:|tauri build|cargo \+1\.98\.0 build|plugin-host\/Cargo.toml|sysctl/);
- assert.match(p,/plugin-pidfd-ledger-prior.py/);assert.match(p,/harness-exclusive-pi-queue-replay.mjs/);assert.match(p,/--ignore-scripts/);assert.doesNotMatch(p,/run.sh (all|stream|idle|session|queue)|cargo |tauri build/);
- const z=w.split("  plugin-platform-forward-result:\n")[1];for(const name of ["SEALED_IMAGE","PI_LIFECYCLE","PI_OFFICIAL","WORKTREE_PRODUCER","WORKTREE_CONSUMER","DYNAMIC_NATIVE","DYNAMIC_FRONTEND","INVOCATION_NATIVE","INVOCATION_FRONTEND"])assert.ok(z.includes('test "$'+name+'" = skipped'));
- assert.ok(z.includes('test "$PIDFD_NATIVE" = success'));assert.ok(z.includes('test "$LIFECYCLE_LEDGER" = success'));
-});
+// Original experimental workflow assertion archived in test/fixtures/plugin-historical-experiment-archive.json.

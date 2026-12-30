@@ -147,7 +147,7 @@ fn receive(fd:RawFd,expected:SocketIdentity,max:usize)->TrustResult<Vec<u8>>{
     let mut off=0usize;let total=msg.msg_controllen.min(std::mem::size_of_val(&control));
     while off+header<=total{
         let c=unsafe{&*control.as_ptr().cast::<u8>().add(off).cast::<libc::cmsghdr>()};
-        let len=c.cmsg_len as usize;
+        let len=c.cmsg_len;
         if len<header||len>total-off{invalid=true;break;}
         let data=unsafe{control.as_ptr().cast::<u8>().add(off+header)};
         let payload=len-header;

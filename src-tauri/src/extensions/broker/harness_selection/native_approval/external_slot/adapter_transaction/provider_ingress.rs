@@ -70,7 +70,7 @@ impl Decoder{
         let mut out=Vec::new();
         for byte in chunk{
             if *byte!=b'\n'{
-                if self.line.len()>=MAX_FRAME+1{return Err(AdapterError::Limit)}
+                if self.line.len()>MAX_FRAME{return Err(AdapterError::Limit)}
                 self.line.push(*byte);continue
             }
             let mut line=std::mem::take(&mut self.line);

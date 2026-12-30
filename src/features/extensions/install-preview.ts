@@ -90,11 +90,20 @@ export function installPreviewDisposition(
   const passiveConflicts = state.passiveSlotConflicts ?? [];
   if (
     !Array.isArray(passiveConflicts) ||
-    passiveConflicts.some((p) => p.passiveSlotSessionOnly !== true || p.enabled !== false || !validExtensionSource(p) || p.id === preview.id)
-  ) return { kind: "unavailable" };
-  const matches = [...state.plugins, ...descriptors, ...passiveConflicts].filter(
-    (plugin) => plugin?.id === preview.id,
-  );
+    passiveConflicts.some(
+      (p) =>
+        p.passiveSlotSessionOnly !== true ||
+        p.enabled !== false ||
+        !validExtensionSource(p) ||
+        p.id === preview.id,
+    )
+  )
+    return { kind: "unavailable" };
+  const matches = [
+    ...state.plugins,
+    ...descriptors,
+    ...passiveConflicts,
+  ].filter((plugin) => plugin?.id === preview.id);
   if (matches.length === 0) return { kind: "installable" };
   if (matches.length !== 1) return { kind: "unavailable" };
   const installed = matches[0];

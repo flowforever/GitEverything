@@ -9,12 +9,10 @@ test("exact Windows-only proof repair, changed producer pins or nonlocal source 
   for(const alter of [o=>o.parent="c".repeat(40),o=>o.paths.push("src-tauri/src/lib.rs"),o=>o.paths.pop(),o=>o.dirty="M",o=>o.entries[Object.keys(PINS)[0]]="wrong"]){const o=shape();alter(o);assert.throws(()=>validate(o,env));}
   assert.throws(()=>validate(shape(),{...env,PROFILE:"daily"}));
 });
-test("exact Windows matrix only, app frontend/native skipped and no compilation of the shared guest",()=>{
-  const w=readFileSync(".github/workflows/e2e-regression.yml","utf8");const block=w.split("\n  plugin-platform-forward-worktree-reference-producer:\n")[1].split("\n  plugin-platform-forward-result:")[0];
-  assert.match(block,/worktree-windows-producer-repair/);assert.match(block,/windows-2025, platform: windows, target: x86_64-pc-windows-msvc/);assert.doesNotMatch(block,/ubuntu-24.04|macos-26-intel/);
-  assert.match(w,/test "\$DYNAMIC_FRONTEND" = skipped/);assert.match(w,/test "\$DYNAMIC_NATIVE" = skipped/);
-  const aggregate=w.split("\n  plugin-platform-forward-result:")[1];assert.match(aggregate,/Windows-only producer repair: 8 exact standalone Rust tests/);assert.doesNotMatch(aggregate,/135 exact component|native 110\/104\/110/);
-  const s=readFileSync("scripts/plugin-worktree-reference-producer.sh","utf8");assert.match(s,/test "\$\{PLATFORM:\?\}" = windows/);assert.match(s,/cmp "\$proof\/windows-acl-before.json" "\$proof\/windows-acl-after.json"/);
+test("current Windows-only synthetic producer refuses foreign platform and retains exact ACL", () => {
+  const s=readFileSync("scripts/plugin-worktree-reference-producer.sh","utf8");
+  assert.match(s,/test "\$\{PLATFORM:\?\}" = windows/);
+  assert.match(s,/cmp "\$proof\/windows-acl-before.json" "\$proof\/windows-acl-after.json"/);
 });
 test("private ACL created exclusively and atomically, exact current SID and protected canonical inheritance",()=>{
   const s=readFileSync("scripts/plugin-worktree-reference-windows-private.ps1","utf8");

@@ -113,6 +113,8 @@ impl Abi2InactiveRegistry{
         if !Arc::ptr_eq(&held,&row.package){return Err(AdmissionDenied::Stale);}Ok(())
     }
 
+    // Keep the consumed invocation grant, owner/context, snapshot and policy separately bound.
+    #[allow(clippy::too_many_arguments)]
     fn register_run_with<'a>(&'a self,stamp:&InactiveStamp,worker:&mut AuthenticatedDeploymentCandidate,
         grant:SnapshotInvocationGrant,current_owner:Uuid,current_context:&VerifiedContext,snapshot_sha:[u8;32],
         now:Instant,policy:Option<Policy>)->Admission<SnapshotRunLease<'a>>{

@@ -228,6 +228,8 @@ impl NativeInvocationBroker{
     /// actual native status, separate invocation/launch/publication grants.
     /// This prepares an exact private frame; no OS launch or worker output
     /// delivery is authorized by this application bridge.
+    // Distinct affine invocation, launch and publication inputs stay explicit in the broker.
+    #[allow(clippy::too_many_arguments)]
     pub(super) async fn prepare_abi2_registered<'a>(&self,window:&WebviewWindow,
         admitted:&'a AdmittedAbi2Inactive<'_>,worker:&mut AuthenticatedDeploymentCandidate,
         target:&WorkerTargetLease,status:NativeStatusRequest,grant:SnapshotInvocationGrant,
@@ -408,7 +410,11 @@ impl<'a> NativeOwnerDecision<'a>{
             NativeStagedHead{broker,reservation,target,admitted,view,input,prepared,image}.recheck(window).await
         }
         #[cfg(not(all(target_os="linux",target_arch="x86_64")))]
-        {Err(admitted.deny_head_preflight(window,authorized,target.context(),&input,&view).into())}
+        {
+            // This platform has no native staging authority; retain the exact denial.
+            let _ = broker;
+            Err(admitted.deny_head_preflight(window,authorized,target.context(),&input,&view).into())
+        }
     }
 
 }
@@ -444,6 +450,31 @@ impl<'a> NativeStagedHead<'a>{
 #[cfg(not(all(target_os="linux",target_arch="x86_64")))]
 pub(in crate::extensions::broker) struct NativeStagedHead<'a>{
     _unavailable:std::convert::Infallible,_lifetime:std::marker::PhantomData<&'a NativeInvocationBroker>,
+}
+
+/// Public-to-host diagnostic for the current executable-disabled release.
+/// Fixed ABI/limits, no execution result variant, no trust receipt or handle.
+/// This is never consulted as an authority by the broker.
+#[derive(Debug,serde::Serialize)]
+#[serde(rename_all="camelCase")]
+pub(crate) struct InvocationAvailability{
+    schema_version:u8,kind:&'static str,purpose:&'static str,abi:&'static str,
+    max_input_bytes:usize,max_output_bytes:usize,max_wall_millis:u64,
+    blockers:Vec<&'static str>,
+}
+impl InvocationAvailability{
+    pub(crate) fn read()->Self{
+        let mut blockers=Vec::with_capacity(6);
+        if InstalledInvocationTrust::from_installed_host().is_err(){blockers.push("signed-deployment-unavailable")}
+        // These independent production authorities remain absent; a valid
+        // static binary, OS probe or SDK manifest cannot make them true.
+        blockers.extend(["native-owner-issuer-unavailable","installed-executable-unavailable",
+            "os-enforcement-unavailable","hard-resource-limits-unavailable","output-publication-unavailable"]);
+        Self{schema_version:1,kind:"unavailable",purpose:"immutable-head-transform",
+            abi:crate::extensions::worker_readiness::WORKER_ABI,
+            max_input_bytes:MAX_CONTEXT_BYTES,max_output_bytes:MAX_OUTPUT_BYTES,
+            max_wall_millis:crate::extensions::worker_readiness::MAX_WALL_MILLIS,blockers}
+    }
 }
 
 #[cfg(test)]
@@ -482,30 +513,5 @@ mod tests{
             "abi":"1.0.0","maxInputBytes":65536,"maxOutputBytes":65536,"maxWallMillis":10000,
             "blockers":["signed-deployment-unavailable","native-owner-issuer-unavailable","installed-executable-unavailable",
                 "os-enforcement-unavailable","hard-resource-limits-unavailable","output-publication-unavailable"]}));
-    }
-}
-
-/// Public-to-host diagnostic for the current executable-disabled release.
-/// Fixed ABI/limits, no execution result variant, no trust receipt or handle.
-/// This is never consulted as an authority by the broker.
-#[derive(Debug,serde::Serialize)]
-#[serde(rename_all="camelCase")]
-pub(crate) struct InvocationAvailability{
-    schema_version:u8,kind:&'static str,purpose:&'static str,abi:&'static str,
-    max_input_bytes:usize,max_output_bytes:usize,max_wall_millis:u64,
-    blockers:Vec<&'static str>,
-}
-impl InvocationAvailability{
-    pub(crate) fn read()->Self{
-        let mut blockers=Vec::with_capacity(6);
-        if InstalledInvocationTrust::from_installed_host().is_err(){blockers.push("signed-deployment-unavailable")}
-        // These independent production authorities remain absent; a valid
-        // static binary, OS probe or SDK manifest cannot make them true.
-        blockers.extend(["native-owner-issuer-unavailable","installed-executable-unavailable",
-            "os-enforcement-unavailable","hard-resource-limits-unavailable","output-publication-unavailable"]);
-        Self{schema_version:1,kind:"unavailable",purpose:"immutable-head-transform",
-            abi:crate::extensions::worker_readiness::WORKER_ABI,
-            max_input_bytes:MAX_CONTEXT_BYTES,max_output_bytes:MAX_OUTPUT_BYTES,
-            max_wall_millis:crate::extensions::worker_readiness::MAX_WALL_MILLIS,blockers}
     }
 }

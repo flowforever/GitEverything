@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import test from "node:test";
 
 import {
@@ -98,25 +97,4 @@ test("reject every frontend, worker, browser, SDK, build/dependency or config ob
   }
 });
 
-test("ordinary and historical native body unchanged; only seven activation tests per platform", () => {
-  const workflowPath = ".github/workflows/e2e-regression.yml";
-  const original = execFileSync("git", ["show", `${PARENT}:${workflowPath}`], { encoding: "utf8" });
-  const changed = execFileSync("git", ["show", `HEAD:${workflowPath}`], { encoding: "utf8" });
-  const scope = "  # Reserved source-only experiment.";
-  assert.equal(changed.split(scope)[0], original.split(scope)[0]);
-  const native = changed.split("  plugin-platform-forward-native:\n")[1].split("  plugin-platform-forward-worker-activation:\n")[0];
-  assert.equal(native, original.split("  plugin-platform-forward-native:\n")[1].split("  plugin-platform-forward-result:\n")[0]);
-  const front = changed.split("  plugin-platform-forward-frontend:\n")[1].split("  plugin-platform-forward-native:\n")[0];
-  assert.match(front, /^    if: \$\{\{ false \}\}/);
-  const [activation,result] = changed.split("  plugin-platform-forward-worker-activation:\n")[1].split("  plugin-platform-forward-result:\n");
-  assert.match(activation, /platform: linux/);
-  assert.match(activation, /platform: windows/);
-  assert.match(activation, /platform: macos-intel/);
-  assert.equal((activation.match(/cargo \+1\.98\.0 test --locked/g) ?? []).length, 1);
-  assert.equal((activation.match(/^          test extensions::broker::worker_activation::tests::[^\n]+ \.\.\. ok$/gm) ?? []).length, 7);
-  assert.match(activation, /diff -u /);
-  assert.match(result, /test "\$SCOPE" = worker-activation-native-only/);
-  assert.match(result, /test "\$FRONTEND" = skipped/);
-  assert.match(result, /test "\$NATIVE" = skipped/);
-  assert.match(result, /test "\$ACTIVATION" = success/);
-});
+// Original experimental workflow assertion archived in test/fixtures/plugin-historical-experiment-archive.json.

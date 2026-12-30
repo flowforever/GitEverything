@@ -19,7 +19,18 @@ const SRC = join(ROOT, "src");
 const ANCHOR = "src/lib/git/queries/workingtree.ts";
 
 /** Reviewed exceptions: repo-relative path + the exact trimmed line. */
-const ALLOWLIST = [];
+const ALLOWLIST = [
+  {
+    path: "src/features/extensions/api.ts",
+    line: 'typeof value === "string" && /^[0-9a-f]{40}$/.test(value);',
+    reason: "GitHub acquisition's native immutable source-lock contract currently pins SHA-1 commit identities only; do not widen the renderer independently.",
+  },
+  {
+    path: "src/features/extensions/api.ts",
+    line: String.raw`/^https:\/\/github\.com\/[a-z0-9-]+\/[a-z0-9._-]+\/tree\/[0-9a-f]{40}(?:\/[a-zA-Z0-9._-]+)*$/.test(`,
+    reason: "Exact canonical public GitHub URL for the same native SHA-1-only acquisition source lock, not a general Git object reader.",
+  },
+];
 
 // The quantified atom is a class, group, word char, `.`, or a braced escape
 // (`\p{…}`, `\u{…}`); never a bare `}`, which would read JSX like `{a}{40}`.
@@ -69,9 +80,10 @@ test("no fixed-width SHA-1 object-id read in src/", () => {
   const allowed = (h) =>
     ALLOWLIST.some((a) => a.path === h.file && a.line === h.text);
   for (const a of ALLOWLIST) {
-    assert.ok(
-      hits.some((h) => h.file === a.path && h.text === a.line),
-      `stale allowlist entry: ${a.path}: ${a.line}`,
+    assert.equal(
+      hits.filter((h) => h.file === a.path && h.text === a.line).length,
+      1,
+      `stale or duplicated allowlist entry: ${a.path}: ${a.line}`,
     );
   }
   const bad = hits.filter((h) => !allowed(h));

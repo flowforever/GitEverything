@@ -276,6 +276,8 @@ impl WorkerActivationHost {
             deadline:approval.expires,state:Mutex::new(Phase::Prepared(frame))})
     }
     #[cfg(test)]
+    // Fixture controls independently exercise identity, scope, bytes, lifetime and consent.
+    #[allow(clippy::too_many_arguments)]
     fn fixture_approval(store:&Store,id:&str,digest:&str,version:&str,scope:VerifiedContext,
         component:Vec<u8>,expected_component:[u8;32],input:Vec<u8>,lifetime:Duration,consent:bool)->Result<Approval>{
         if !consent||scope.worktree().is_none()||lifetime.is_zero()||lifetime>MAX_LIFETIME||

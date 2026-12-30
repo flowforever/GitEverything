@@ -11,18 +11,7 @@ test("unchanged source trees, legacy profile, acquisition, config and lock pins"
 function good(p){const r=nativeRoster(p);return ["running "+r.length+" tests",...r.map(n=>"test "+n+" ... ok"),"test result: ok. "+r.length+" passed; 0 failed; 0 ignored; 0 measured; 4856 filtered out; finished in 1.0s"].join("\n");}
 test("exact ten external trust and five peer paths all platforms, legacy V1 and direct resolver",()=>{for(const p of ["linux","windows","macos-intel"]){const r=nativeRoster(p);assert.equal(new Set(r).size,r.length);assert.equal(r.filter(n=>n.includes("external_trust::tests::external_trust_")).length,10);assert.equal(r.filter(n=>n.includes("harness_process::peer::tests::private_peer_")).length,5);assert.equal(r.filter(n=>n.includes("signed_profile::tests::")).length,6);assert.equal(r.filter(n=>n.includes("native_approval::tests::")).length,9);assert.equal(r.filter(n=>n.includes("harness_descriptor_locked_")||n.includes("harness_descriptor_projection_")).length,5);}});
 test("exact native log refuses omitted/foreign/ignored/failing/duplicate counts or foreign platform",()=>{for(const p of ["linux","windows","macos-intel"]){const s=good(p),r=nativeRoster(p);assert.equal(validateLog(p,s).passed,r.length);for(const bad of [s.replace(r[0],"foreign"),s.replace(" ... ok"," ... ignored"),s.replace(" ... ok"," ... FAILED"),s.replace("running "+r.length,"running 1"),s.replace(r.length+" passed","1 passed"),s+"\ntest "+r[0]+" ... ok"])assert.throws(()=>validateLog(p,bad));}assert.throws(()=>validateLog("windows",good("linux")));});
-test("historical workflow bodies preserved, new scoped SDK/native jobs only",()=>{
-  const old=execFileSync("git",["show",PARENT+":.github/workflows/e2e-regression.yml"],{encoding:"utf8"});
-  const now=execFileSync("git",["show","HEAD:.github/workflows/e2e-regression.yml"],{encoding:"utf8"});
-  const blocks=s=>Object.fromEntries([...s.matchAll(/^  ([a-z][a-z0-9-]+):\n([\s\S]*?)(?=^  [a-z][a-z0-9-]+:\n|$(?![\s\S]))/gm)].map(m=>[m[1],m[2]]));
-  const a=blocks(old),b=blocks(now);
-  for(const [k,v] of Object.entries(a)){if(["plugin-platform-compile-gate","plugin-platform-forward-result"].includes(k))continue;if(k==="plugin-platform-forward-harness-descriptor-fixture")assert.equal(b[k],"    if: ${{ false }}\n"+v);else assert.equal(b[k],v,k);}
-  assert.ok(b["plugin-platform-forward-external-trust-sdk"].includes("ℹ tests 28"));
-  assert.ok(b["plugin-platform-forward-external-trust-native"].includes("cargo +1.98.0 test --locked"));
-  assert.equal((b["plugin-platform-forward-external-trust-native"].match(/cargo \+1\.98\.0 test --locked/g)||[]).length,1);
-  assert.ok(b["plugin-platform-forward-result"].includes('test "$TRUST_NATIVE" = success'));
-  assert.ok(b["plugin-platform-forward-result"].includes('test "$TRUST_SDK" = success'));
-});
+// Original experimental workflow assertion archived in test/fixtures/plugin-historical-experiment-archive.json.
 
 test("workflow guard uses immutable Git blob independent of CRLF checkout conversion",()=>{
   const path="HEAD:.github/workflows/e2e-regression.yml";

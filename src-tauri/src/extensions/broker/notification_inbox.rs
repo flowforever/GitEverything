@@ -370,32 +370,38 @@ struct Inbox<D> {
     state: Mutex<State<D>>,
 }
 impl<D: DurableInbox> Inbox<D> {
-    fn open(issuer: InboxIssuer, profile: Profile, mut durable: D) -> Result<Self> {
+    fn open(issuer: InboxIssuer, _profile: Profile, _durable: D) -> Result<Self> {
         match issuer {
             InboxIssuer::Production(sealed) => match sealed {},
-            #[cfg(test)] InboxIssuer::Fixture => {}
+            #[cfg(test)] InboxIssuer::Fixture => {
+                let profile = _profile;
+                let mut durable = _durable;
+                if !profile.valid() { return Err(Error::Denied); }
+                let snapshot = durable.read()?;
+                snapshot.validate()?;
+                if snapshot.profile != profile { return Err(Error::Denied); }
+                Ok(Self { profile, owner: Arc::new(()),
+                    state: Mutex::new(State { durable, snapshot, windows: BTreeMap::new(), faulted: false }) })
+            }
         }
-        if !profile.valid() { return Err(Error::Denied); }
-        let snapshot = durable.read()?;
-        snapshot.validate()?;
-        if snapshot.profile != profile { return Err(Error::Denied); }
-        Ok(Self { profile, owner: Arc::new(()),
-            state: Mutex::new(State { durable, snapshot, windows: BTreeMap::new(), faulted: false }) })
     }
-    fn register(&self, issuer: WindowIssuer, profile: &Profile, role: WindowRole) -> Result<WindowLease> {
+    fn register(&self, issuer: WindowIssuer, _profile: &Profile, _role: WindowRole) -> Result<WindowLease> {
         match issuer {
             WindowIssuer::Production(sealed) => match sealed {},
-            #[cfg(test)] WindowIssuer::Fixture => {}
+            #[cfg(test)] WindowIssuer::Fixture => {
+                let profile = _profile;
+                let role = _role;
+                if profile != &self.profile { return Err(Error::Denied); }
+                let mut s = self.state.lock().map_err(|_| Error::Unavailable)?;
+                if s.faulted { return Err(Error::Unavailable); }
+                s.windows.retain(|_, w| w.strong_count() > 0);
+                if s.windows.len() >= MAX_WINDOWS { return Err(Error::Unavailable); }
+                let window = Arc::new(WindowIdentity { id: Uuid::new_v4(), role });
+                if s.windows.contains_key(&window.id) { return Err(Error::Unavailable); }
+                s.windows.insert(window.id, Arc::downgrade(&window));
+                Ok(WindowLease { profile: self.profile.clone(), owner: Arc::clone(&self.owner), window })
+            }
         }
-        if profile != &self.profile { return Err(Error::Denied); }
-        let mut s = self.state.lock().map_err(|_| Error::Unavailable)?;
-        if s.faulted { return Err(Error::Unavailable); }
-        s.windows.retain(|_, w| w.strong_count() > 0);
-        if s.windows.len() >= MAX_WINDOWS { return Err(Error::Unavailable); }
-        let window = Arc::new(WindowIdentity { id: Uuid::new_v4(), role });
-        if s.windows.contains_key(&window.id) { return Err(Error::Unavailable); }
-        s.windows.insert(window.id, Arc::downgrade(&window));
-        Ok(WindowLease { profile: self.profile.clone(), owner: Arc::clone(&self.owner), window })
     }
     fn authorize(&self, s: &State<D>, lease: &WindowLease) -> Result<()> {
         if lease.profile != self.profile || !Arc::ptr_eq(&lease.owner, &self.owner)

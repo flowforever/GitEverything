@@ -5,7 +5,9 @@
 //! service is provisioned in this Preview; the explicit factory denies.
 use super::*;
 mod protected_wire;
-use crate::extensions::broker::worker_provenance::installed_resources::{self,DetachedStatus,UntrustedInstalledResources};
+use crate::extensions::broker::worker_provenance::installed_resources::{DetachedStatus,UntrustedInstalledResources};
+#[cfg(test)]
+use crate::extensions::broker::worker_provenance::installed_resources;
 use ring::rand::SecureRandom;
 const SIGNED_MAX:usize=32*1024;
 const FRESH_SECONDS:u64=120;

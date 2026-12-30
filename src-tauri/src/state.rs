@@ -318,6 +318,7 @@ impl AppState {
     /// REPLACED instead, permit discarded: it can only be a Stop aimed at a run that
     /// already ended, and session turns reuse one id, so adopting it would silently
     /// blank the next turn.
+    #[cfg(test)]
     pub fn register_agent_cancel(&self, id: &str) -> Arc<Notify> {
         let mut map = self
             .agent_cancels
@@ -394,6 +395,7 @@ impl AppState {
     }
 
     /// Remove `id` from the registry (idempotent — safe on every exit path).
+    #[cfg(test)]
     pub fn clear_agent_cancel(&self, id: &str) {
         self.agent_cancels
             .lock()

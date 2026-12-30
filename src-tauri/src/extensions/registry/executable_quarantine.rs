@@ -265,7 +265,7 @@ impl QuarantineStamp{
         hash.update(&(raw.len()as u64).to_be_bytes());hash.update(&raw);
         for id in [&self.guard_id,&self.registry_id]{hash.update(&id.volume.to_be_bytes());hash.update(&id.file);}
         hash.update(&self.state_digest);
-        Ok(hash.finish().as_ref().try_into().map_err(|_|unavailable())?)
+        hash.finish().as_ref().try_into().map_err(|_|unavailable())
     }
 }
 struct Observation{guard_id:RegistryFileId,registry_id:RegistryFileId,state_digest:[u8;32]}

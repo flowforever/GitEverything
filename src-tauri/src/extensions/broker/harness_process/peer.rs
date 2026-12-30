@@ -276,7 +276,7 @@ mod tests{
                 wire.send(&session.shutdown().unwrap()).unwrap();session.accept(wire.receive().unwrap()).unwrap();
                 assert_eq!(session.phase,Phase::Closed);assert_eq!(join.join().unwrap(),Ok(()));
             },
-            1|2|3=>{
+            1..=3=>{
                 match mode{1=>peer_pin.profile.profile_id="other-valid-artifact-binding".into(),
                     2=>peer_pin.key=key(nonce()),_=>peer_pin.binding.generation="foreign-generation".into()}
                 let join=thread::spawn(move||authenticate_peer(peer,peer_pin,nonce()).err());

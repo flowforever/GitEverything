@@ -108,7 +108,7 @@ fn procfs(f:&File)->Result<()>{
     let mut info=MaybeUninit::<libc::statfs>::uninit();
     // SAFETY: exact output on success.
     if unsafe{libc::fstatfs(f.as_raw_fd(),info.as_mut_ptr())}!=0{return Err(Error::Unsupported)}
-    if unsafe{info.assume_init()}.f_type as i64!=0x9fa0{return Err(Error::Unsupported)} Ok(())
+    if unsafe{info.assume_init()}.f_type!=0x9fa0{return Err(Error::Unsupported)} Ok(())
 }
 fn pidfd_identity(fd:&OwnedFd,pid:i32)->Result<(u64,u64)>{
     if !live(fd.as_raw_fd()){return Err(Error::Closed)}
@@ -352,7 +352,8 @@ impl PeerChannel{
         self.recheck()?;wait_fd(self.fd.as_raw_fd(),libc::POLLOUT,deadline,Some(&self.pfd))?;
         // SAFETY: initialized bounded bytes, MSG_NOSIGNAL prevents SIGPIPE.
         let n=unsafe{libc::send(self.fd.as_raw_fd(),bytes.as_ptr().cast(),bytes.len(),libc::MSG_NOSIGNAL)};
-        if n<0{return Err(io())}if n as usize!=bytes.len(){return Err(Error::Io)}self.recheck()
+        if n<0{return Err(io())}
+        if n as usize!=bytes.len(){return Err(Error::Io)}self.recheck()
     }
 }
 
@@ -449,10 +450,11 @@ mod tests{
             "transport":"local-companion","capabilities":["subscribe_events"],"executableSha256":sha.iter().map(|b|format!("{b:02x}")).collect::<String>(),
             "notBeforeUnix":1800000000_u64,"notAfterUnix":1800003000_u64})).unwrap();
         let msg=[b"GitEverything External Harness Provider Profile V2\0".as_slice(),&(signed.len() as u32).to_be_bytes(),signed.as_slice()].concat();
-        let pkcs8=Ed25519KeyPair::generate_pkcs8(&SystemRandom::new()).unwrap();
-        let key=Ed25519KeyPair::from_pkcs8(pkcs8.as_ref()).unwrap();let sig=key.sign(&msg);
-        UnparsedPublicKey::new(&ED25519,key.public_key().as_ref()).verify(&msg,sig.as_ref()).unwrap();
-        drop(key);drop(pkcs8);
+        {
+            let pkcs8=Ed25519KeyPair::generate_pkcs8(&SystemRandom::new()).unwrap();
+            let key=Ed25519KeyPair::from_pkcs8(pkcs8.as_ref()).unwrap();let sig=key.sign(&msg);
+            UnparsedPublicKey::new(&ED25519,key.public_key().as_ref()).verify(&msg,sig.as_ref()).unwrap();
+        }
         let directory_path=root_path.join("slot");
         fs::DirBuilder::new().mode(0o700).create(&directory_path).unwrap();
         let directory=ExactDirectory::capture(&directory_path).unwrap();

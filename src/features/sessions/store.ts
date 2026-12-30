@@ -502,6 +502,10 @@ async function runTurn(
   // entering the native invocation. Never resurrect a cancelled/replaced run.
   if (!stillPending()) return;
   pendingLaunches.delete(id);
+  // Native cancellation can resolve without a terminal event; the channel
+  // may still deliver late packets. Freeze this run's event ownership before
+  // persisting its terminal result, so delayed packets cannot mutate it.
+  let acceptingEvents = true;
   try {
     await runAgentSession({
       binPath: null,
@@ -518,20 +522,21 @@ async function runTurn(
       nativeSessionId: nativeSessionId ?? null,
       mcpServers,
       onEvent: (ev) => {
+        if (!acceptingEvents) return;
         const s = find();
         if (!s) return;
+        const own = s.turns[turnIndex];
+        if (!own) return;
         if (ev.kind === "nativeSession") {
           // Capture once (turn 1) + persist, so a host resume targets this session.
           // Only the run still owning the last turn may capture: a stale run's late id
           // would rebind later resumes to a dead conversation and block the live one.
-          if (ownsLastTurn(s) && !s.nativeSessionId) {
+          if (ownsLastTurn(s) && own.status === "running" && !s.nativeSessionId) {
             setSession((x) => ({ ...x, nativeSessionId: ev.id }));
             persist(appendNativeSession(id, ev.id));
           }
           return;
         }
-        const own = s.turns[turnIndex];
-        if (!own) return;
         // Presentation is contributed by the fixed Host adapter; Core retains
         // ownership and cancellation state, including a terminal callback after
         // an explicit Cancel. Persistence and checkpoint completion stay here.
@@ -545,6 +550,7 @@ async function runTurn(
       },
     });
   } catch (e) {
+    acceptingEvents = false;
     patchTurn({
       status: "error",
       error:
@@ -556,6 +562,7 @@ async function runTurn(
     await endTurn();
     return;
   }
+  acceptingEvents = false;
 
   const s1 = find();
   if (!s1) return;

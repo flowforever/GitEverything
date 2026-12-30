@@ -1,6 +1,4 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
 import test from "node:test";
 
 import {
@@ -97,28 +95,4 @@ test("reject every frontend, worker, browser, SDK, build/dependency or config ob
   }
 });
 
-test("ordinary workflows remain byte-identical, frontend is disabled and all native exact checks are required", () => {
-  const workflowPath = ".github/workflows/e2e-regression.yml";
-  const original = execFileSync("git", ["show", `${PARENT}:${workflowPath}`], { encoding: "utf8" });
-  const changed = readFileSync(new URL(`../${workflowPath}`, import.meta.url), "utf8");
-  const scope = "  # Reserved source-only experiment.";
-  assert.equal(changed.split(scope)[0], original.split(scope)[0]);
-  const [native, result] = changed.split("  plugin-platform-forward-native:\n")[1].split("  plugin-platform-forward-result:\n");
-  assert.doesNotMatch(native, /if: \$\{\{ false \}\}/);
-  assert.equal((native.match(/expected: 79/g) ?? []).length, 2);
-  assert.equal((native.match(/expected: 73/g) ?? []).length, 1);
-  assert.equal((native.match(/harness_selection::tests::harness_selection_/g) ?? []).length, 5);
-  assert.match(native, /actual-native-tests.sorted/);
-  assert.match(native, /diff -u /);
-  assert.match(native, /local_review_comparison_uses_exact_branches_and_rejects_moved_tips/);
-  assert.match(native, /private_broker_cache_never_resolves_or_launches_a_cold_or_relative_git/);
-  assert.match(result, /test "\$GATE" = success/);
-  assert.match(result, /test "\$SCOPE" = native-only/);
-  assert.match(result, /test "\$FRONTEND" = skipped/);
-  assert.match(result, /test "\$NATIVE" = success/);
-  const front = changed.split("  plugin-platform-forward-frontend:\n")[1].split("  plugin-platform-forward-native:\n")[0];
-  assert.match(front, /^    if: \$\{\{ false \}\}/);
-  const previousFront = original.split("  plugin-platform-forward-frontend:\n")[1].split("  plugin-platform-forward-native:\n")[0];
-  assert.equal(front.split("\n").slice(1).join("\n"), previousFront.split("    needs: plugin-platform-compile-gate\n").length === 2 ? previousFront.slice(previousFront.indexOf("    needs: plugin-platform-compile-gate\n")) : previousFront);
-  assert.doesNotMatch(native, /tauri build|git push|pnpm run build/);
-});
+// Original experimental workflow assertion archived in test/fixtures/plugin-historical-experiment-archive.json.

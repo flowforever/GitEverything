@@ -2,7 +2,9 @@
 //! installed descriptor/retained file identity. No actual host context
 //! authority exists in this build, so a production prompt cannot open.
 use super::{Error,Result,PromptId,PROMPT_TTL,label,hex};
-use super::super::{ExactScope,LaunchReadiness,Provider,external_trust::{Artifacts,TrustedCatalog,VerifiedExternal}};
+use super::super::{ExactScope,LaunchReadiness,external_trust::{Artifacts,TrustedCatalog,VerifiedExternal}};
+#[cfg(any(test,feature="native-companion-fixture"))]
+use super::super::Provider;
 use crate::extensions::registry::{DescriptorQuery,Store};
 use std::{sync::{Arc,Mutex},time::{Instant,SystemTime,UNIX_EPOCH}};
 use tauri::WebviewWindow;
@@ -136,6 +138,8 @@ impl ExternalSlot{
         let catalog=TrustedCatalog::current_for(current.scope.provider,query.app_release).map_err(|_|Error::ProfileBindingUnavailable)?;
         self.consume_current(id,current,store,query,&catalog,artifacts,Instant::now(),SystemTime::now())
     }
+    // Keep native owner, exact session/action and fresh registry/artifact proofs explicit.
+    #[allow(clippy::too_many_arguments)]
     pub(in crate::extensions::broker::harness_selection) fn consume_current(&self,id:PromptId,current:NativeContext,store:&Store,query:&DescriptorQuery<'_>,
         catalog:&TrustedCatalog<'_>,artifacts:&Artifacts<'_>,now:Instant,wall:SystemTime)->Result<ExternalConsent>{
         // Global order: ordinary -> descriptor -> existing epoch identities

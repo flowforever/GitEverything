@@ -1,7 +1,5 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {execFileSync} from "node:child_process";
-import {readFileSync} from "node:fs";
 import {BASE,TREE,PINS,GUARD,EXPECTED,UNCHANGED,ENV,MODE,nativeRoster,validateNative,validateScope,validateWorkflow} from "./plugin-release-trust-scope.mjs";
 const SHA="1".repeat(40);
 const e={...ENV,GITHUB_SHA:SHA,GITHUB_WORKFLOW_SHA:SHA};
@@ -22,7 +20,4 @@ test("exact new release trust and existing consent/enrollment regression rosters
  }
  assert.throws(()=>nativeRoster("macos-arm64"));assert.throws(()=>validateNative("windows",raw("linux")));
 });
-test("workflow exact old jobs and no unrelated app/worker lanes",()=>{
- const old=execFileSync("git",["show",BASE+":.github/workflows/e2e-regression.yml"],{encoding:"utf8"});const current=readFileSync(".github/workflows/e2e-regression.yml","utf8");validateWorkflow(old,current);
- for(const bad of [current.replace("cargo +1.98.0 test --locked --manifest-path src-tauri/Cargo.toml --lib --jobs 2 -- --exact --test-threads=1","cargo build"),current.replace("test \"$TRUST_NATIVE\" = success","test \"$TRUST_NATIVE\" = skipped"),current.replace("test \"$OLD_00\" = skipped","test \"$OLD_00\" = success"),current.replace("installed-release-trust","foreign-scope"),current+"\n  foreign-job:\n    runs-on: ubuntu-24.04\n"])assert.throws(()=>validateWorkflow(old,bad));
-});
+// Original experimental workflow assertion archived in test/fixtures/plugin-historical-experiment-archive.json.

@@ -220,6 +220,95 @@ fn recheck_join(loader:&mut TrustLoader,joined:&JoinedTrust,current_owner:&Local
     Ok(())
 }
 
+// Native invocation owns the exact authenticated deployment, release policy
+// and separate owner lease in one affine session. A bare held image/receipt
+// is insufficient. No production signer/owner loader or persisted high-water
+// is synthesized. This is not OS enforcement or grant authority.
+pub(in crate::extensions::broker) struct InstalledInvocationTrust{
+    loader:TrustLoader,owner:LocalOwnerBinding,joined:JoinedTrust,held:TrustedDeployment,
+    provisioning:Option<provisioning::Session>,
+}
+#[derive(Clone,PartialEq,Eq)]
+pub(in crate::extensions::broker) struct InvocationTrustView{
+    release_digest:[u8;32],owner_generation:[u8;32],catalog_key:[u8;32],
+    owner_key:[u8;32],worker_signer:[u8;32],
+}
+impl InvocationTrustView{
+    pub(in crate::extensions::broker) fn role_keys(&self)->([u8;32],[u8;32],[u8;32]){
+        (self.catalog_key,self.owner_key,self.worker_signer)
+    }
+}
+impl InstalledInvocationTrust{
+    // A real installed app source and durable trust loader are mandatory.
+    // No candidate, path, public key or claim may be supplied by renderer.
+    pub(in crate::extensions::broker) fn from_installed_host()->std::result::Result<Self,ProvenanceError>{
+        let _loader=TrustLoader::from_installed_host().map_err(|_|ProvenanceError::SigningMetadataUnavailable)?;
+        let _owner=LocalOwnerBinding::from_native_owner().map_err(|_|ProvenanceError::SigningMetadataUnavailable)?;
+        // The actual signed installed resource resolver is not provisioned.
+        // Even if the above two loaders are later added, do not silently
+        // promote their existence into a held deployment or owner grant.
+        Err(ProvenanceError::SigningMetadataUnavailable)
+    }
+    /// Actual app-held inputs and a separately provisioned native backend.
+    /// The platform factory is unavailable until independent trust roots and
+    /// protected CAS/owner services are provisioned; no renderer fallback.
+    pub(in crate::extensions::broker) fn from_installed_app(app:&tauri::AppHandle)->std::result::Result<Self,ProvenanceError>{
+        provisioning::from_app(app).map_err(|_|ProvenanceError::SigningMetadataUnavailable)
+    }
+    // Private trusted acquisition join, reachable from the real independently
+    // pinned loader or native tests; never from a receipt alone.
+    fn join(mut loader:TrustLoader,owner:LocalOwnerBinding,mut held:TrustedDeployment,now:u64)->TrustResult<Self>{
+        loader.recheck_candidate(&mut held,now)?;
+        let joined=join_current_owner(&mut loader,&held.lease,&owner,now)?;
+        Ok(Self{loader,owner,joined,held,provisioning:None})
+    }
+    fn recheck_at(&mut self,now:u64)->TrustResult<InvocationTrustView>{
+        let result=(||{
+            let now=if let Some(session)=self.provisioning.as_mut(){session.recheck(&mut self.loader,&self.owner,now)?}else{now};
+            recheck_join(&mut self.loader,&self.joined,&self.owner,now)?;
+            self.loader.recheck_candidate(&mut self.held,now)?;
+            Ok(InvocationTrustView{release_digest:self.joined.release.record_sha256,
+                owner_generation:self.joined.owner_generation,catalog_key:self.joined.release.catalog_key,
+                owner_key:self.joined.owner_key,worker_signer:self.joined.release.worker_signer_sha256})
+        })();
+        if result.is_err(){if let Some(session)=self.provisioning.as_mut(){session.retire();}}
+        result
+    }
+    /// Exact production platform route, not the synthetic protected CAS
+    /// fixtures or the bare signed candidate join. No constructor or fallback.
+    pub(in crate::extensions::broker) fn require_platform_provisioning(&self)->std::result::Result<(),ProvenanceError>{
+        if !self.provisioning.as_ref().is_some_and(provisioning::Session::is_platform_source){return Err(ProvenanceError::SigningMetadataUnavailable);}Ok(())
+    }
+    // Actual protected session remains required, including in test builds.
+    // The synthetic join without provisioning can never stage via this route.
+    #[cfg(all(target_os="linux",target_arch="x86_64"))]
+    pub(in crate::extensions::broker) fn stage_current(&mut self,expected:&InvocationTrustView)
+        ->std::result::Result<super::TrustBoundStagedImage,ProvenanceError>{
+        self.require_platform_provisioning()?;
+        let mut stage={
+            let (view,source)=self.recheck()?;
+            if &view!=expected{return Err(ProvenanceError::SigningMetadataUnavailable);}
+            super::TrustBoundStagedImage::stage(source)?
+        };
+        self.recheck_staged(expected,&mut stage)?;Ok(stage)
+    }
+    #[cfg(all(target_os="linux",target_arch="x86_64"))]
+    pub(in crate::extensions::broker) fn recheck_staged(&mut self,expected:&InvocationTrustView,
+        stage:&mut super::TrustBoundStagedImage)->std::result::Result<(),ProvenanceError>{
+        self.require_platform_provisioning()?;
+        let(view,source)=self.recheck()?;
+        if &view!=expected{return Err(ProvenanceError::SigningMetadataUnavailable);}
+        stage.recheck(source)
+    }
+    pub(in crate::extensions::broker) fn recheck(&mut self)
+        ->std::result::Result<(InvocationTrustView,&mut AuthenticatedDeploymentCandidate),ProvenanceError>{
+        let now=SystemTime::now().duration_since(std::time::UNIX_EPOCH)
+            .map_err(|_|ProvenanceError::SigningMetadataUnavailable)?.as_secs();
+        let policy=self.recheck_at(now).map_err(|_|ProvenanceError::SigningMetadataUnavailable)?;
+        Ok((policy,&mut self.held.candidate))
+    }
+}
+
 #[cfg(test)]
 mod tests{
     use super::*;
@@ -422,93 +511,4 @@ mod tests{
         assert_eq!(accept(&mut l,&anchor,&prior,102),Err(TrustError::Revoked));
     }
 
-}
-
-// Native invocation owns the exact authenticated deployment, release policy
-// and separate owner lease in one affine session. A bare held image/receipt
-// is insufficient. No production signer/owner loader or persisted high-water
-// is synthesized. This is not OS enforcement or grant authority.
-pub(in crate::extensions::broker) struct InstalledInvocationTrust{
-    loader:TrustLoader,owner:LocalOwnerBinding,joined:JoinedTrust,held:TrustedDeployment,
-    provisioning:Option<provisioning::Session>,
-}
-#[derive(Clone,PartialEq,Eq)]
-pub(in crate::extensions::broker) struct InvocationTrustView{
-    release_digest:[u8;32],owner_generation:[u8;32],catalog_key:[u8;32],
-    owner_key:[u8;32],worker_signer:[u8;32],
-}
-impl InvocationTrustView{
-    pub(in crate::extensions::broker) fn role_keys(&self)->([u8;32],[u8;32],[u8;32]){
-        (self.catalog_key,self.owner_key,self.worker_signer)
-    }
-}
-impl InstalledInvocationTrust{
-    // A real installed app source and durable trust loader are mandatory.
-    // No candidate, path, public key or claim may be supplied by renderer.
-    pub(in crate::extensions::broker) fn from_installed_host()->std::result::Result<Self,ProvenanceError>{
-        let _loader=TrustLoader::from_installed_host().map_err(|_|ProvenanceError::SigningMetadataUnavailable)?;
-        let _owner=LocalOwnerBinding::from_native_owner().map_err(|_|ProvenanceError::SigningMetadataUnavailable)?;
-        // The actual signed installed resource resolver is not provisioned.
-        // Even if the above two loaders are later added, do not silently
-        // promote their existence into a held deployment or owner grant.
-        Err(ProvenanceError::SigningMetadataUnavailable)
-    }
-    /// Actual app-held inputs and a separately provisioned native backend.
-    /// The platform factory is unavailable until independent trust roots and
-    /// protected CAS/owner services are provisioned; no renderer fallback.
-    pub(in crate::extensions::broker) fn from_installed_app(app:&tauri::AppHandle)->std::result::Result<Self,ProvenanceError>{
-        provisioning::from_app(app).map_err(|_|ProvenanceError::SigningMetadataUnavailable)
-    }
-    // Private trusted acquisition join, reachable from the real independently
-    // pinned loader or native tests; never from a receipt alone.
-    fn join(mut loader:TrustLoader,owner:LocalOwnerBinding,mut held:TrustedDeployment,now:u64)->TrustResult<Self>{
-        loader.recheck_candidate(&mut held,now)?;
-        let joined=join_current_owner(&mut loader,&held.lease,&owner,now)?;
-        Ok(Self{loader,owner,joined,held,provisioning:None})
-    }
-    fn recheck_at(&mut self,now:u64)->TrustResult<InvocationTrustView>{
-        let result=(||{
-            let now=if let Some(session)=self.provisioning.as_mut(){session.recheck(&mut self.loader,&self.owner,now)?}else{now};
-            recheck_join(&mut self.loader,&self.joined,&self.owner,now)?;
-            self.loader.recheck_candidate(&mut self.held,now)?;
-            Ok(InvocationTrustView{release_digest:self.joined.release.record_sha256,
-                owner_generation:self.joined.owner_generation,catalog_key:self.joined.release.catalog_key,
-                owner_key:self.joined.owner_key,worker_signer:self.joined.release.worker_signer_sha256})
-        })();
-        if result.is_err(){if let Some(session)=self.provisioning.as_mut(){session.retire();}}
-        result
-    }
-    /// Exact production platform route, not the synthetic protected CAS
-    /// fixtures or the bare signed candidate join. No constructor or fallback.
-    pub(in crate::extensions::broker) fn require_platform_provisioning(&self)->std::result::Result<(),ProvenanceError>{
-        if !self.provisioning.as_ref().is_some_and(provisioning::Session::is_platform_source){return Err(ProvenanceError::SigningMetadataUnavailable);}Ok(())
-    }
-    // Actual protected session remains required, including in test builds.
-    // The synthetic join without provisioning can never stage via this route.
-    #[cfg(all(target_os="linux",target_arch="x86_64"))]
-    pub(in crate::extensions::broker) fn stage_current(&mut self,expected:&InvocationTrustView)
-        ->std::result::Result<super::TrustBoundStagedImage,ProvenanceError>{
-        self.require_platform_provisioning()?;
-        let mut stage={
-            let (view,source)=self.recheck()?;
-            if &view!=expected{return Err(ProvenanceError::SigningMetadataUnavailable);}
-            super::TrustBoundStagedImage::stage(source)?
-        };
-        self.recheck_staged(expected,&mut stage)?;Ok(stage)
-    }
-    #[cfg(all(target_os="linux",target_arch="x86_64"))]
-    pub(in crate::extensions::broker) fn recheck_staged(&mut self,expected:&InvocationTrustView,
-        stage:&mut super::TrustBoundStagedImage)->std::result::Result<(),ProvenanceError>{
-        self.require_platform_provisioning()?;
-        let(view,source)=self.recheck()?;
-        if &view!=expected{return Err(ProvenanceError::SigningMetadataUnavailable);}
-        stage.recheck(source)
-    }
-    pub(in crate::extensions::broker) fn recheck(&mut self)
-        ->std::result::Result<(InvocationTrustView,&mut AuthenticatedDeploymentCandidate),ProvenanceError>{
-        let now=SystemTime::now().duration_since(std::time::UNIX_EPOCH)
-            .map_err(|_|ProvenanceError::SigningMetadataUnavailable)?.as_secs();
-        let policy=self.recheck_at(now).map_err(|_|ProvenanceError::SigningMetadataUnavailable)?;
-        Ok((policy,&mut self.held.candidate))
-    }
 }

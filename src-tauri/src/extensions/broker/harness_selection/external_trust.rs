@@ -194,6 +194,8 @@ impl LaunchReadiness{
         )).map_err(|_|Error::RegistryUnavailable)?
     }
     #[cfg(test)]
+    // Fixture verification binds independent catalog, artifacts, scope and both clocks.
+    #[allow(clippy::too_many_arguments)]
     fn verify_external_test_catalog(&mut self,store:&Store,query:&DescriptorQuery<'_>,scope:&ExactScope,
         now:Instant,catalog:&TrustedCatalog<'_>,artifacts:&Artifacts<'_>,wall:SystemTime)->Result<VerifiedExternal>{
         self.check(scope,now).map_err(Error::Selection)?;

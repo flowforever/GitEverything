@@ -5,7 +5,7 @@ use super::opaque_label;
 // Separate closed authenticated peer framing and loopback fixtures.
 mod peer;
 pub(in crate::extensions::broker) use peer::adapter_packets::{AdapterPacketReceiver,Received as AdapterPacket,ReplyKind as AdapterPacketReplyKind,AdapterTransportProof,NativePeerDeadline};
-#[cfg(any(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64")),target_os="macos",windows))]
+#[cfg(all(feature="native-companion-fixture",any(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64")),target_os="macos",windows)))]
 pub(in crate::extensions::broker) use peer::adapter_packets::NativeDeadlineIo;
 #[cfg(all(feature="native-companion-fixture",target_os="linux",any(target_arch="x86_64",target_arch="aarch64")))]
 pub(in crate::extensions::broker) use peer::fixture_bridge::{fixture_binding_sha,fixture_host_exchange,FixtureSessionReceipt};

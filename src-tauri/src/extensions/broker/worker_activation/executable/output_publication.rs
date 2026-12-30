@@ -15,7 +15,7 @@ fn hex(bytes:&[u8])->String{bytes.iter().map(|b|format!("{b:02x}")).collect()}
 fn head_bytes(head:&str)->Result<(u8,[u8;32])>{
     if !matches!(head.len(),40|64)||!head.bytes().all(|b|b.is_ascii_digit()||matches!(b,b'a'..=b'f')){return Err(Error::Denied);}
     let mut out=[0;32];
-    for(i,pair)in head.as_bytes().chunks_exact(2).enumerate(){out[i]=u8::from_str_radix(std::str::from_utf8(pair).map_err(|_|Error::Denied)?,16).map_err(|_|Error::Denied)?;}
+    for(i,pair)in head.as_bytes().as_chunks::<2>().0.iter().enumerate(){out[i]=u8::from_str_radix(std::str::from_utf8(pair).map_err(|_|Error::Denied)?,16).map_err(|_|Error::Denied)?;}
     if out==[0;32]{return Err(Error::Denied);}Ok(((head.len()/2)as u8,out))
 }
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
@@ -97,6 +97,8 @@ struct Bound{
     key:SlotKey,stamp:Stamp,operation:SessionKey,context:VerifiedContext,snapshot:Snapshot,
     signal:Arc<OperationSignal>,deadline:Instant,phase:Phase,
 }
+// The ready state owns the exact publication proof directly; retain its affine ownership.
+#[allow(clippy::large_enum_variant)]
 enum Phase{Awaiting,Ready(PublishedWorktreeStatus)}
 impl Bound{
     fn owns(&self,key:SlotKey,op:&ExecutableOperation<'_>)->bool{

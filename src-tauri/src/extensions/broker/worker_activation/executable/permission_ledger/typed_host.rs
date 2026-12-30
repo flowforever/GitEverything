@@ -156,6 +156,8 @@ fn project(intent:&Intent,permission:Permission,stamp:&Stamp,target:&VerifiedCon
 // join the signed installed Worker, exact operation and prepared target
 // with an explicit declared/owner-approved capability and host selector.
 enum MissingExecutableHostIssuer{}
+// The test-only fixture owns the complete affine approval; production remains uninhabited.
+#[cfg_attr(test, allow(clippy::large_enum_variant))]
 enum HostApproval{
     Production(MissingExecutableHostIssuer),
     #[cfg(test)] Fixture(FixtureApproval),

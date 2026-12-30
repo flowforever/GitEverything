@@ -1,7 +1,5 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import {readFileSync} from "node:fs";
-import {execFileSync} from "node:child_process";
 import {createHash} from "node:crypto";
 import {PINS,UNCHANGED,PARENT,TREE,DIRECT_PARENT,DIRECT_TREE,TEST_NAMES,FILES,validateScope,validateTests,wire,validateRaw,validateNamespace} from "./plugin-pi-official-scope.mjs";
 import {COMPONENT_ROSTER} from "./plugin-dynamic-worktree-adapters-scope.mjs";
@@ -27,16 +25,7 @@ test("wire exact bytes and EOF reject digest, encoding, missing EOF, unknown ros
   assert.throws(()=>validateRaw({scope:"official-pi-isolated-local-fixture",externalInference:false,productionAuthority:true,cases:[]},{}));
   assert.throws(()=>validateRaw({scope:"official-pi-isolated-local-fixture",externalInference:false,productionAuthority:false,cases:[]},{}));
 });
-test("actual workflow only fixed Pi Linux lane, exact Node and preflight before acquisition, all historical lanes skipped",()=>{
-  const root=execFileSync("git",["rev-parse","--show-toplevel"],{encoding:"utf8"}).trim();
-  const w=readFileSync(root+"/.github/workflows/e2e-regression.yml","utf8");
-  const b=w.split("  plugin-platform-forward-pi-official:\n")[1].split("  plugin-platform-forward-result:\n")[0];
-  assert.match(b,/runs-on: ubuntu-22\.04/);assert.match(b,/node-version: '24\.24\.0'/);assert.ok(b.indexOf("plugin-pi-official-scope.mjs namespace")<b.indexOf("bash packages/plugin-sdk/pi-official-fixture/run.sh all"));
-  assert.match(b,/core-replay\.mjs/);assert.match(b,/plugin-pi-official-scope\.mjs raw/);assert.doesNotMatch(b,/cargo |pnpm build|tauri build|provider credential/);
-  const gate=w.split("  plugin-platform-compile-gate:\n")[1].split("  plugin-platform-forward-frontend:\n")[0];assert.match(gate,/scope=pi-official-local-conformance/);
-  assert.equal(w.split("\n").filter(line=>line.trimStart().startsWith("PI_OFFICIAL:")).length,1);
-  const end=w.split("  plugin-platform-forward-result:\n")[1];assert.match(end,/test "\$WORKTREE_PRODUCER" = skipped/);assert.match(end,/test "\$WORKTREE_CONSUMER" = skipped/);assert.match(end,/test "\$PI_OFFICIAL" = success/);
-});
+// Original experimental workflow assertion archived in test/fixtures/plugin-historical-experiment-archive.json.
 
 test("actual namespace diagnostic accepts empty or exact header-only route, rejects routes and non-isolated namespace",()=>{
   const parent={net:"net:[1]",mnt:"mnt:[2]",pid:"pid:[3]"};

@@ -7,6 +7,7 @@ import * as api from "@/lib/git/api";
 import {
   issueDetailsOptions,
   prDetailsOptions,
+  repoKeys,
   useIssueDetails,
   useIssueList,
   usePrDetails,
@@ -259,9 +260,7 @@ it("retains exact provider-neutral PR page horizon, filter, checkout identity an
   ]);
   expect(
     client.getQueryData([
-      "repo",
-      GL,
-      "pr-list",
+      ...repoKeys.prList(GL),
       "origin",
       "open",
       200,

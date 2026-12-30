@@ -68,9 +68,10 @@ fn decode(s:&str,max:usize)->HostResult<Vec<u8>>{
 fn parse_sha(s:&str)->HostResult<[u8;32]>{
     if s.len()!=64||!s.bytes().all(|b|b.is_ascii_digit()||matches!(b,b'a'..=b'f')){return Err(denied());}
     let mut out=[0;32];
-    for(i,pair)in s.as_bytes().chunks_exact(2).enumerate(){out[i]=u8::from_str_radix(std::str::from_utf8(pair).map_err(|_|denied())?,16).map_err(|_|denied())?;}
+    for(i,pair)in s.as_bytes().as_chunks::<2>().0.iter().enumerate(){out[i]=u8::from_str_radix(std::str::from_utf8(pair).map_err(|_|denied())?,16).map_err(|_|denied())?;}
     if out==[0;32]{return Err(denied());}Ok(out)
 }
+type ValidatedMaterial = (Identity, Expected, Vec<u8>, Vec<u8>, Vec<u8>);
 impl DisabledPackage{
     pub(crate) fn from_material(mut input:Material,bundle:&str)->HostResult<Self>{
         if input.files.len()!=2{return Err(denied());}
@@ -93,7 +94,7 @@ impl DisabledPackage{
     /// Persisted historical packages remain disabled on a newer app. Validate
     /// all material but do not manufacture current execution compatibility.
     pub(crate) fn identity(&self)->HostResult<Identity>{self.validated_material().map(|(identity,_,_,_,_)|identity)}
-    fn validated_material(&self)->HostResult<(Identity,Expected,Vec<u8>,Vec<u8>,Vec<u8>)>{
+    fn validated_material(&self)->HostResult<ValidatedMaterial>{
         parse_sha(&self.origin_sha256)?;
         let manifest=decode(&self.manifest_b64,MAX_MANIFEST_BYTES)?;
         let component=decode(&self.component_b64,MAX_COMPONENT_BYTES)?;

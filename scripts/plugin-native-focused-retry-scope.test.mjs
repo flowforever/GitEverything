@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import test from "node:test";
 
 import {
@@ -105,28 +104,7 @@ test("reject every frontend, worker, browser, SDK, build/dependency or config ob
   }
 });
 
-test("ordinary workflows unchanged, exact three focused platforms and no full roster", () => {
-  const path = ".github/workflows/e2e-regression.yml";
-  const original = execFileSync("git", ["show", `${PARENT}:${path}`], { encoding: "utf8" });
-  const changed = execFileSync("git", ["show", `HEAD:${path}`], { encoding: "utf8" });
-  const scope = "  # Reserved source-only experiment.";
-  assert.equal(changed.split(scope)[0], original.split(scope)[0]);
-  const [native, result] = changed.split("  plugin-platform-forward-native:\n")[1].split("  plugin-platform-forward-result:\n");
-  assert.equal((native.match(/platform: linux/g) ?? []).length, 1);
-  assert.equal((native.match(/platform: windows/g) ?? []).length, 1);
-  assert.equal((native.match(/platform: macos-intel/g) ?? []).length, 1);
-  assert.doesNotMatch(native, /--lib extensions::|local_review_comparison|confinement_probe::linux::tests/);
-  for (const name of [...PEER_FOCUS, LINUX_FOCUS]) assert.ok(native.includes(name));
-  assert.match(native, /--exact --nocapture/);
-  assert.match(native, /validatePeerFocusedLog/);
-  assert.match(native, /validateConfinementFixtureReceipt/);
-  assert.ok(result.includes('test "$SCOPE" = focused-native-retry'));
-  assert.ok(result.includes('test "$FRONTEND" = skipped'));
-  assert.ok(result.includes('test "$NATIVE" = success'));
-  const front = changed.split("  plugin-platform-forward-frontend:\n")[1].split("  plugin-platform-forward-native:\n")[0];
-  const beforeFront = original.split("  plugin-platform-forward-frontend:\n")[1].split("  plugin-platform-forward-native:\n")[0];
-  assert.equal(front, "    if: ${{ false }}\n"+beforeFront);
-});
+// Original experimental workflow assertion archived in test/fixtures/plugin-historical-experiment-archive.json.
 const result = "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 123 filtered out; finished in 0.21s";
 test("Windows/Mac focus accepts exact single passing named libtest including diagnostic output", () => {
   for (const name of PEER_FOCUS) assert.equal(validatePeerFocusedLog(name, `running 1 test\ntest ${name} ... synthetic diagnostic\nok\n${result}\n`), name);

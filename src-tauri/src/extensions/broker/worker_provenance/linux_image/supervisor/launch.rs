@@ -4,7 +4,9 @@
 //! the already authenticated immutable image, never a path or caller FD.
 use super::*;
 use super::super::{PreparedTransport,SealedCandidate};
-use super::{host_guard::ParentWatch,reaper::{Registry,Ticket},transport::{Exchange,TransportError}};
+use super::{host_guard::ParentWatch,reaper::{Registry,Ticket},transport::Exchange};
+#[cfg(test)]
+use super::transport::TransportError;
 use std::os::fd::FromRawFd;
 
 const READY:&[u8;8]=b"GEWRDY1\n";

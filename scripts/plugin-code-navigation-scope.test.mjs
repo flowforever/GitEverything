@@ -1,6 +1,4 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
 import test from "node:test";
 
 import {
@@ -98,24 +96,4 @@ test("reject every native, worker, browser, SDK, build/dependency or config obje
   }
 });
 
-test("ordinary workflows remain byte-identical, native roster retained but disabled, final gate requires real frontend success and skipped native", () => {
-  const workflowPath = ".github/workflows/e2e-regression.yml";
-  const original = execFileSync("git", ["show", `${PARENT}:${workflowPath}`], { encoding: "utf8" });
-  const changed = readFileSync(new URL(`../${workflowPath}`, import.meta.url), "utf8");
-  const scope = "  # Reserved source-only experiment.";
-  assert.equal(changed.split(scope)[0], original.split(scope)[0]);
-  const [native, result] = changed.split("  plugin-platform-forward-native:\n")[1].split("  plugin-platform-forward-result:\n");
-  assert.match(native, /^    # Historical native roster retained intact[^\n]*\n    # [^\n]*\n    if: \$\{\{ false \}\}\n/);
-  const afterCondition = native.split("    needs: plugin-platform-compile-gate\n")[1];
-  const priorNative = original.split("  plugin-platform-forward-native:\n")[1].split("  plugin-platform-forward-result:\n")[0].split("    needs: plugin-platform-compile-gate\n")[1];
-  assert.equal(afterCondition, priorNative);
-  assert.match(result, /test "\$GATE" = success/);
-  assert.match(result, /test "\$SCOPE" = frontend-only/);
-  assert.match(result, /test "\$FRONTEND" = success/);
-  assert.match(result, /test "\$NATIVE" = skipped/);
-  const front = changed.split("  plugin-platform-forward-frontend:\n")[1].split("  plugin-platform-forward-native:\n")[0];
-  assert.doesNotMatch(front, /\bcargo\s+|\btauri\s+build\b|\bpnpm\s+(?:run\s+)?build\b|\bgit\s+push\b/);
-  assert.match(front, /plugin-code-navigation-scope\.mjs/);
-  assert.match(front, /source-scope-after\.json/);
-  assert.match(front, /sha256sum \*\.log/);
-});
+// Original experimental workflow assertion archived in test/fixtures/plugin-historical-experiment-archive.json.

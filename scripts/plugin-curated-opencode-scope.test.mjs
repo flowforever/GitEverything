@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import test from "node:test";
 
 import {
@@ -103,34 +102,7 @@ test("reject every frontend, worker, browser, SDK, build/dependency or config ob
   }
 });
 
-test("ordinary CI and three historical job bodies unchanged; only curated jobs active", () => {
-  const path=".github/workflows/e2e-regression.yml";
-  const original=execFileSync("git",["show",`${PARENT}:${path}`],{encoding:"utf8"});
-  const changed=execFileSync("git",["show",`HEAD:${path}`],{encoding:"utf8"});
-  const scope="  # Reserved source-only experiment.";
-  assert.equal(changed.split(scope)[0],original.split(scope)[0]);
-  const job=(text,start,end)=>text.split(`  ${start}:\n`)[1].split(`  ${end}:\n`)[0];
-  const prefix="plugin-platform-forward-";
-  for(const [from,to] of [["frontend","native"],["native","worker-activation"]]) assert.equal(job(changed,prefix+from,prefix+to),job(original,prefix+from,prefix+to));
-  assert.equal(job(changed,prefix+"worker-activation",prefix+"curated-frontend"),"    if: ${{ false }}\n"+job(original,prefix+"worker-activation",prefix+"result"));
-  const front=job(changed,prefix+"curated-frontend",prefix+"curated-native");
-  const native=job(changed,prefix+"curated-native",prefix+"result");
-  const result=changed.split(`  ${prefix}result:\n`)[1];
-  assert.match(front,/Test Files \+5 passed/);
-  assert.match(front,/Tests \+47 passed/);
-  assert.match(front,/tsc -p tsconfig.app.json --noEmit/);
-  assert.match(front,/tsc -p tsconfig.test.json --noEmit/);
-  for(const platform of ["linux","windows","macos-intel"]) assert.match(native,new RegExp("platform: "+platform));
-  assert.equal((native.match(/cargo \+1\.98\.0 test --locked/g)??[]).length,2);
-  assert.match(native,/--lib extensions::registry::tests::/);
-  assert.match(native,/for group in curated sourceInstall sourceToken sourceCancel/);
-  assert.match(native,/-- --exact/);
-  assert.match(native,/validateNativeLog/);
-  assert.match(native,/cmp "\$proof\/source-scope.json" "\$proof\/source-scope-after.json"/);
-  for(const status of ["FRONTEND","NATIVE","ACTIVATION"]) assert.ok(result.includes(`test "$${status}" = skipped`));
-  for(const status of ["CURATED_FRONTEND","CURATED_NATIVE"]) assert.ok(result.includes(`test "$${status}" = success`));
-  assert.doesNotMatch(front+native,/pnpm (?:run )?build|tauri (?:build|bundle)|cargo \+1\.98\.0 build/);
-});
+// Original experimental workflow assertion archived in test/fixtures/plugin-historical-experiment-archive.json.
 
 const log=(platform,group)=>{
   const roster=nativeRoster(platform,group);

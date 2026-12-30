@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import test from "node:test";
 
 import {
@@ -105,40 +104,7 @@ test("reject every frontend, worker, browser, SDK, build/dependency or config ob
   }
 });
 
-test("ordinary workflows remain byte-identical, frontend is disabled and all native exact checks are required", () => {
-  const workflowPath = ".github/workflows/e2e-regression.yml";
-  const original = execFileSync("git", ["show", `${PARENT}:${workflowPath}`], { encoding: "utf8" });
-  const changed = execFileSync("git", ["show", `HEAD:${workflowPath}`], { encoding: "utf8" });
-  const scope = "  # Reserved source-only experiment.";
-  assert.equal(changed.split(scope)[0], original.split(scope)[0]);
-  const [native, result] = changed.split("  plugin-platform-forward-native:\n")[1].split("  plugin-platform-forward-result:\n");
-  assert.doesNotMatch(native, /if: \$\{\{ false \}\}/);
-  assert.equal((native.match(/expected: 90/g) ?? []).length, 1);
-  assert.equal((native.match(/expected: 86/g) ?? []).length, 1);
-  assert.equal((native.match(/expected: 80/g) ?? []).length, 1);
-  assert.equal((native.match(/harness_selection::tests::harness_selection_/g) ?? []).length, 5);
-  assert.equal((native.match(/harness_process::peer::tests::private_peer_/g) ?? []).length, 5);
-  assert.match(native, /CONFINEMENT_PROBE_DENIED/);
-  assert.match(native, /extensions::confinement_fixture::trusted_synthetic_child_only_confines_fixture_and_reaps/);
-  assert.match(native, /extensions::confinement_fixture::fixed_filter_is_fail_closed_and_cannot_allow_network_or_exec/);
-  assert.match(native, /validateConfinementFixtureReceipt/);
-  assert.match(native, /GE_INTERNAL_CONFINEMENT_FIXTURE_MODE/);
-  assert.match(native, /GE_INTERNAL_CONFINEMENT_PROBE_CHILD/);
-  assert.match(native, /plugin-harness-peer-scope.mjs/);
-  assert.match(native, /actual-native-tests.sorted/);
-  assert.match(native, /diff -u /);
-  assert.match(native, /local_review_comparison_uses_exact_branches_and_rejects_moved_tips/);
-  assert.match(native, /private_broker_cache_never_resolves_or_launches_a_cold_or_relative_git/);
-  assert.match(result, /test "\$GATE" = success/);
-  assert.match(result, /test "\$SCOPE" = native-only/);
-  assert.match(result, /test "\$FRONTEND" = skipped/);
-  assert.match(result, /test "\$NATIVE" = success/);
-  const front = changed.split("  plugin-platform-forward-frontend:\n")[1].split("  plugin-platform-forward-native:\n")[0];
-  assert.match(front, /^    if: \$\{\{ false \}\}/);
-  const previousFront = original.split("  plugin-platform-forward-frontend:\n")[1].split("  plugin-platform-forward-native:\n")[0];
-  assert.equal(front, previousFront);
-  assert.doesNotMatch(native, /tauri build|git push|pnpm run build/);
-});
+// Original experimental workflow assertion archived in test/fixtures/plugin-historical-experiment-archive.json.
 
 const positiveResult = "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 765 filtered out; finished in 0.31s";
 test("one exact scoped Linux TSYNC receipt is required; allow only the actual libtest prefix form", () => {

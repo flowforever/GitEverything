@@ -270,6 +270,7 @@ fn held_process_status(pid:u32)->bool{
     n>0
 }
 
+#[cfg(test)]
 #[test]
 fn trusted_synthetic_child_only_confines_fixture_and_reaps(){
     if let Some(mode)=env::var_os(MODE){child(mode.to_str().expect("exact mode"));}
@@ -331,12 +332,13 @@ fn trusted_synthetic_child_only_confines_fixture_and_reaps(){
     println!("{PROOF}; all_threads_nnp_seccomp_no_children=true; exact_child_killed_reaped=true; production_sandbox=false");
 }
 
+#[cfg(test)]
 #[test]
 fn fixed_filter_is_fail_closed_and_cannot_allow_network_or_exec(){
     let v=filter_program();assert_eq!(v[0].code,LD_W_ABS);assert_eq!(v[0].k,4);
     assert_eq!(v[1].k,AUDIT_ARCH);assert_eq!(v[2].k,KILL_PROCESS);
     let pairs=&v[4..v.len()-1];assert_eq!(pairs.len(),12);
-    let allow:Vec<u32>=pairs.chunks_exact(2).map(|x|{
+    let allow:Vec<u32>=pairs.as_chunks::<2>().0.iter().map(|x|{
         assert_eq!((x[0].code,x[0].jt,x[0].jf),(JMP_JEQ_K,0,1));
         assert_eq!((x[1].code,x[1].k),(RET_K,ALLOW));x[0].k}).collect();
     assert_eq!(allow,[libc::SYS_openat,libc::SYS_read,libc::SYS_write,libc::SYS_close,libc::SYS_exit,libc::SYS_exit_group].map(|n|n as u32));

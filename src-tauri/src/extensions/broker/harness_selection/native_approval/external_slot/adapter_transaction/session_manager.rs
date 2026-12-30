@@ -169,10 +169,14 @@ fn normalized_snapshot<T>(connection:&Connection<T>,run:Uuid,changes:Option<Vec<
 pub(super) struct SessionManager<T>{registry:Registry,connections:BTreeMap<Uuid,Connection<T>>}
 impl<T:Read+Write> SessionManager<T>{
     pub(super) fn new()->Self{Self{registry:Registry::default(),connections:BTreeMap::new()}}
+    // Keep native owner, exact session/action and fresh registry/artifact proofs explicit.
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn attach(&mut self,window:&WebviewWindow,current:&NativeContext,store:&Store,query:&DescriptorQuery<'_>,artifacts:&Artifacts<'_>,
         consent:ExternalConsent,peer:AdapterPacketReceiver<T>,transport:Uuid,provider_session:String,expires:Instant,deadline:NativePeerDeadline)->Result<SessionHandle>{
         self.attach_inner(window,current,store,query,artifacts,consent,peer,transport,provider_session,expires,deadline,None,None)
     }
+    // Keep native owner, exact session/action and fresh registry/artifact proofs explicit.
+    #[allow(clippy::too_many_arguments)]
     fn attach_inner(&mut self,window:&WebviewWindow,current:&NativeContext,store:&Store,query:&DescriptorQuery<'_>,artifacts:&Artifacts<'_>,
         consent:ExternalConsent,mut peer:AdapterPacketReceiver<T>,transport:Uuid,provider_session:String,expires:Instant,
         deadline:NativePeerDeadline,replace:Option<SessionHandle>,intent:Option<ResumeIntent>)->Result<SessionHandle>{
@@ -203,9 +207,13 @@ impl<T:Read+Write> SessionManager<T>{
         if let Err(e)=check{self.retire_exact(handle,&stamp);return Err(e)}
         self.connections.get_mut(&handle.0).ok_or(AdapterError::Stale)
     }
+    // Keep native owner, exact session/action and fresh registry/artifact proofs explicit.
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn request_send(&mut self,handle:SessionHandle,window:&WebviewWindow,current:&NativeContext,store:&Store,query:&DescriptorQuery<'_>,artifacts:&Artifacts<'_>,text:&str)->Result<ActionId>{
         self.lookup(handle,window,current,store,query,artifacts)?.transaction.request_prompt_confirmation(window,current,store,query,artifacts,text)
     }
+    // Keep native owner, exact session/action and fresh registry/artifact proofs explicit.
+    #[allow(clippy::too_many_arguments)]
     pub(super) async fn send_confirmed(&mut self,handle:SessionHandle,window:&WebviewWindow,current:&NativeContext,store:&Store,query:&DescriptorQuery<'_>,artifacts:&Artifacts<'_>,action:ActionId,text:String)->Result<Uuid>{
         let (stamp,run,command)={
             let c=self.lookup(handle,window,current,store,query,artifacts)?;
@@ -221,10 +229,14 @@ impl<T:Read+Write> SessionManager<T>{
         if let Err(e)=result{self.retire_exact(handle,&stamp);return Err(e)}
         Ok(run)
     }
+    // Keep native owner, exact session/action and fresh registry/artifact proofs explicit.
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn request_cancel(&mut self,handle:SessionHandle,run:Uuid,window:&WebviewWindow,current:&NativeContext,store:&Store,query:&DescriptorQuery<'_>,artifacts:&Artifacts<'_>)->Result<ActionId>{
         let c=self.lookup(handle,window,current,store,query,artifacts)?;
         c.transaction.request_abort_confirmation(window,current,store,query,artifacts,run)
     }
+    // Keep native owner, exact session/action and fresh registry/artifact proofs explicit.
+    #[allow(clippy::too_many_arguments)]
     pub(super) async fn cancel_confirmed(&mut self,handle:SessionHandle,run:Uuid,window:&WebviewWindow,current:&NativeContext,store:&Store,query:&DescriptorQuery<'_>,artifacts:&Artifacts<'_>,action:ActionId)->Result<()>{
         let (stamp,command)={
             let c=self.lookup(handle,window,current,store,query,artifacts)?;
@@ -243,6 +255,8 @@ impl<T:Read+Write> SessionManager<T>{
     /// Receive at most one authenticated packet, then derive bounded native
     /// projection and, when actual terminal evidence exists, exact readback.
     /// Invoked by the native actor; I/O deadline authority is mandatory.
+    // Keep native owner, exact session/action and fresh registry/artifact proofs explicit.
+    #[allow(clippy::too_many_arguments)]
     pub(super) async fn receive_once(&mut self,handle:SessionHandle,run:Uuid,window:&WebviewWindow,current:&NativeContext,store:&Store,query:&DescriptorQuery<'_>,artifacts:&Artifacts<'_>)->Result<Delivery>{
         let stamp=self.lookup(handle,window,current,store,query,artifacts)?.stamp.clone();
         self.registry.running(handle,&stamp,run)?;
@@ -255,6 +269,8 @@ impl<T:Read+Write> SessionManager<T>{
             Err(e)=>{self.retire_exact(handle,&stamp);Err(e)}
         }
     }
+    // Keep native owner, exact session/action and fresh registry/artifact proofs explicit.
+    #[allow(clippy::too_many_arguments)]
     async fn receive_inner(&mut self,handle:SessionHandle,run:Uuid,window:&WebviewWindow,current:&NativeContext,store:&Store,query:&DescriptorQuery<'_>,artifacts:&Artifacts<'_>)->Result<Delivery>{
         let c=self.connections.get_mut(&handle.0).ok_or(AdapterError::Stale)?;
         let peer=c.peer.as_mut().ok_or(AdapterError::Closed)?;
@@ -295,6 +311,8 @@ impl<T:Read+Write> SessionManager<T>{
     /// single owner-bound mailbox. Backpressure stops further reads until the
     /// owning UI route pulls it. Neither packet acceptance nor a pending
     /// snapshot is a terminal result.
+    // Keep native owner, exact session/action and fresh registry/artifact proofs explicit.
+    #[allow(clippy::too_many_arguments)]
     pub(super) async fn receive_into_projection(&mut self,handle:SessionHandle,run:Uuid,window:&WebviewWindow,current:&NativeContext,store:&Store,query:&DescriptorQuery<'_>,artifacts:&Artifacts<'_>)->Result<()>{
         let stamp={
             let c=self.lookup(handle,window,current,store,query,artifacts)?;
@@ -311,6 +329,8 @@ impl<T:Read+Write> SessionManager<T>{
     /// under the owner/store locks; the return belongs to this exact caller.
     /// No raw account, provider session, transport or recipient identifier is
     /// accepted from renderer or guest code.
+    // Keep native owner, exact session/action and fresh registry/artifact proofs explicit.
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn take_projection(&mut self,handle:SessionHandle,run:Uuid,window:&WebviewWindow,current:&NativeContext,store:&Store,query:&DescriptorQuery<'_>,artifacts:&Artifacts<'_>)->Result<Option<Delivery>>{
         let stamp=self.lookup(handle,window,current,store,query,artifacts)?.stamp.clone();
         let life=self.registry.exact(handle,&stamp)?;
@@ -326,6 +346,8 @@ impl<T:Read+Write> SessionManager<T>{
     }
     /// Revalidate an already attached native owner/run without consuming its
     /// one-slot normalized mailbox. Only the native projection actor uses this.
+    // Keep native owner, exact session/action and fresh registry/artifact proofs explicit.
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn verify_projection_target(&mut self,handle:SessionHandle,run:Uuid,window:&WebviewWindow,current:&NativeContext,store:&Store,query:&DescriptorQuery<'_>,artifacts:&Artifacts<'_>)->Result<()>{
         let stamp=self.lookup(handle,window,current,store,query,artifacts)?.stamp.clone();
         let life=self.registry.exact(handle,&stamp)?;
@@ -334,6 +356,8 @@ impl<T:Read+Write> SessionManager<T>{
     }
     /// Reserve the original inbox for one exact native subscription. Nothing
     /// is consumed until native delivery is explicitly acknowledged.
+    // Keep native owner, exact session/action and fresh registry/artifact proofs explicit.
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn bind_projection_subscriber(&mut self,handle:SessionHandle,run:Uuid,id:Uuid,window:&WebviewWindow,current:&NativeContext,store:&Store,query:&DescriptorQuery<'_>,artifacts:&Artifacts<'_>)->Result<()>{
         self.verify_projection_target(handle,run,window,current,store,query,artifacts)?;
         let c=self.connections.get_mut(&handle.0).ok_or(AdapterError::Stale)?;
@@ -342,6 +366,8 @@ impl<T:Read+Write> SessionManager<T>{
         let claimed=c.transaction.consent.claim_current(window,current,store,query,artifacts,expires,||inbox.bind(id));
         match claimed{Ok(value)=>value,Err(e)=>{self.retire_exact(handle,&stamp);Err(e)}}
     }
+    // Keep native owner, exact session/action and fresh registry/artifact proofs explicit.
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn peek_projection_subscriber(&mut self,handle:SessionHandle,run:Uuid,id:Uuid,window:&WebviewWindow,current:&NativeContext,store:&Store,query:&DescriptorQuery<'_>,artifacts:&Artifacts<'_>)->Result<Option<Delivery>>{
         self.verify_projection_target(handle,run,window,current,store,query,artifacts)?;
         let c=self.connections.get_mut(&handle.0).ok_or(AdapterError::Stale)?;
@@ -350,6 +376,8 @@ impl<T:Read+Write> SessionManager<T>{
         let claimed=c.transaction.consent.claim_current(window,current,store,query,artifacts,expires,||inbox.peek(handle,run,id));
         match claimed{Ok(value)=>value,Err(e)=>{self.retire_exact(handle,&stamp);Err(e)}}
     }
+    // Keep native owner, exact session/action and fresh registry/artifact proofs explicit.
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn acknowledge_projection_subscriber(&mut self,handle:SessionHandle,run:Uuid,id:Uuid,sequence:u64,window:&WebviewWindow,current:&NativeContext,store:&Store,query:&DescriptorQuery<'_>,artifacts:&Artifacts<'_>)->Result<()>{
         self.verify_projection_target(handle,run,window,current,store,query,artifacts)?;
         let c=self.connections.get_mut(&handle.0).ok_or(AdapterError::Stale)?;
@@ -360,6 +388,8 @@ impl<T:Read+Write> SessionManager<T>{
     }
     /// Releasing observation retains even an unacknowledged terminal frame in
     /// the original mailbox. A fresh, exact owner can subscribe again.
+    // Keep native owner, exact session/action and fresh registry/artifact proofs explicit.
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn release_projection_subscriber(&mut self,handle:SessionHandle,run:Uuid,id:Uuid,window:&WebviewWindow,current:&NativeContext,store:&Store,query:&DescriptorQuery<'_>,artifacts:&Artifacts<'_>)->Result<()>{
         self.verify_projection_target(handle,run,window,current,store,query,artifacts)?;
         let c=self.connections.get_mut(&handle.0).ok_or(AdapterError::Stale)?;
@@ -385,6 +415,8 @@ impl<T:Read+Write> SessionManager<T>{
         let session=c.transaction.machine.binding.provider_session.clone();
         c.transaction.request_resume_confirmation(window,current,store,query,artifacts,&c.index,&session)
     }
+    // Keep native owner, exact session/action and fresh registry/artifact proofs explicit.
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn resume_confirmed(&mut self,old:SessionHandle,window:&WebviewWindow,current:&NativeContext,fresh:&NativeContext,store:&Store,query:&DescriptorQuery<'_>,artifacts:&Artifacts<'_>,
         fresh_query:&DescriptorQuery<'_>,fresh_artifacts:&Artifacts<'_>,action:ActionId,consent:ExternalConsent,peer:AdapterPacketReceiver<T>,transport:Uuid,expires:Instant,deadline:NativePeerDeadline)->Result<SessionHandle>{
         let old_stamp=self.lookup(old,window,current,store,query,artifacts)?.stamp.clone();

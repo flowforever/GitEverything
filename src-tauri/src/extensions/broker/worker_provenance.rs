@@ -164,7 +164,7 @@ fn executable_header(target:Target,bytes:&[u8])->bool{
         Platform::Windows=>{
             if bytes.get(..2)!=Some(&b"MZ"[..]){return false;}
             let Some(at)=le32(bytes,0x3c).map(|v|v as usize) else{return false;};
-            if at<64 || at>MAX_HEADER-26 || bytes.get(at..at+4)!=Some(&b"PE\0\0"[..]){return false;}
+            if !(64..=MAX_HEADER-26).contains(&at) || bytes.get(at..at+4)!=Some(&b"PE\0\0"[..]){return false;}
             let machine=match target.arch{Arch::X86_64=>0x8664,Arch::Aarch64=>0xaa64};
             le16(bytes,at+4)==Some(machine)&&le16(bytes,at+20).is_some_and(|v|v>=2)&&
                 le16(bytes,at+22).is_some_and(|v|v&0x0002!=0&&v&0x2000==0)&&

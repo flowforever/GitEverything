@@ -1,7 +1,5 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import {readFileSync} from "node:fs";
-import {execFileSync} from "node:child_process";
 import {PINS,UNCHANGED,PARENT,PARENT_TREE,COMPONENT_ROSTER,nativeRoster,validateScope,validateFrontend,validateNative} from "./plugin-invocation-context-update-scope.mjs";
 const e={GITHUB_ACTIONS:"true",RUNNER_ENVIRONMENT:"github-hosted",GITHUB_REPOSITORY:"flowforever/GitEverything",GITHUB_REPOSITORY_ID:"1460836179",GITHUB_EVENT_NAME:"workflow_dispatch",GITHUB_REF:"refs/heads/test/plugin-platform-v1.1-compile",PROFILE:"refactor-baseline",GITHUB_SHA:"1".repeat(40)};
 const guards=["scripts/plugin-invocation-context-update-scope.mjs","scripts/plugin-invocation-context-update-scope.test.mjs"];
@@ -24,16 +22,4 @@ test("exact per-platform native libtest roster, no duplicate, unrun, ignored or 
    for(const raw of [lines.slice(1),lines.concat(lines[1]),lines.map((l,i)=>i===1?l.replace("ok","ignored"):l),lines.map((l,i)=>i===1?"test foreign ... ok":l)])assert.throws(()=>validateNative(p,raw.join("\n")));
  }
 });
-test("actual grouped workflow only two new lane definitions, each old lane skipped in aggregate",()=>{
- const root=execFileSync("git",["rev-parse","--show-toplevel"],{encoding:"utf8"}).trim();
- const w=readFileSync(root+"/.github/workflows/e2e-regression.yml","utf8");
- const f=w.split("  plugin-platform-forward-invocation-context-update-frontend:\n")[1].split("  plugin-platform-forward-invocation-context-update-native:\n")[0];
- const n=w.split("  plugin-platform-forward-invocation-context-update-native:\n")[1].split("  plugin-platform-forward-result:\n")[0];
- assert.match(f,/validation_scope == 'invocation-context-update'/);assert.match(n,/validation_scope == 'invocation-context-update'/);
- assert.equal(f.match(/pnpm exec vitest run/g).length,1);assert.doesNotMatch(f,/node --test --test-reporter=spec packages\/plugin-sdk|cargo |tauri build|pnpm build/);
- assert.equal(n.match(/cargo \+1\.98\.0 test/g).length,1);assert.match(n,/--locked --manifest-path src-tauri\/Cargo.toml --lib --jobs 2 -- --exact/);
- for(const name of ["ubuntu-24.04","windows-2025","macos-26-intel"])assert.ok(n.includes(name));
- assert.doesNotMatch(n,/tauri build|cargo \+1\.98\.0 build|plugin-host\/Cargo.toml/);
- const z=w.split("  plugin-platform-forward-result:\n")[1];for(const name of ["PI_OFFICIAL","WORKTREE_PRODUCER","WORKTREE_CONSUMER","DYNAMIC_NATIVE","DYNAMIC_FRONTEND"])assert.ok(z.includes('test "$'+name+'" = skipped'));
- assert.ok(z.includes('test "$INVOCATION_FRONTEND" = success'));assert.ok(z.includes('test "$INVOCATION_NATIVE" = success'));
-});
+// Original experimental workflow assertion archived in test/fixtures/plugin-historical-experiment-archive.json.

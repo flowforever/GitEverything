@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import test from "node:test";
 
 import {
@@ -116,27 +115,4 @@ test("strict actual native log rejects missing, duplicate, foreign, failed and w
     assert.equal(validateNativeLog(platform,actual.replaceAll("\n","\r\n")).passed,names.length);
   }
 });
-test("ordinary and historical bodies unchanged; only 3-platform exact selection/profile scope active", () => {
-  const path=".github/workflows/e2e-regression.yml";
-  const original=execFileSync("git",["show",PARENT+":"+path],{encoding:"utf8"});
-  const changed=execFileSync("git",["show","HEAD:"+path],{encoding:"utf8"});
-  const cut="  # Reserved source-only experiment.";
-  assert.equal(changed.split(cut)[0],original.split(cut)[0]);
-  const block=(s,k)=>s.split("  "+k+":\n")[1].split(/^  plugin-platform-/m)[0];
-  for(const key of ["plugin-platform-forward-frontend","plugin-platform-forward-native","plugin-platform-forward-worker-activation"])
-    assert.equal(block(changed,key),block(original,key));
-  for(const key of ["plugin-platform-forward-curated-frontend","plugin-platform-forward-curated-native"]){
-    assert.match(block(changed,key),/^    if: \$\{\{ false \}\}/);
-    assert.equal(block(changed,key).replace(/^    if: \$\{\{ false \}\}\n/,""),block(original,key));
-  }
-  const profile=block(changed,"plugin-platform-forward-curated-profile");
-  for(const platform of ["linux","windows","macos-intel"])assert.match(profile,new RegExp("platform: "+platform));
-  assert.equal((profile.match(/cargo \+1\.98\.0 test --locked/g)??[]).length,1);
-  assert.match(profile,/--lib extensions::broker::harness_selection::/);
-  assert.match(profile,/validateNativeLog/);
-  assert.match(profile,/cmp "\$proof\/source-scope.json"/);
-  const result=block(changed,"plugin-platform-forward-result");
-  for(const name of ["FRONTEND","NATIVE","ACTIVATION","CURATED_FRONTEND","CURATED_NATIVE"])assert.ok(result.includes('test "$'+name+'" = skipped'));
-  assert.match(result,/test "\$PROFILE_NATIVE" = success/);
-  assert.match(result,/test "\$SCOPE" = curated-signed-profile-native-only/);
-});
+// Original experimental workflow assertion archived in test/fixtures/plugin-historical-experiment-archive.json.

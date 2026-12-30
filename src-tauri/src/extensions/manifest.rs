@@ -474,7 +474,8 @@ pub(super) mod tests {
         let parsed=parse(&m.to_string()).unwrap();
         assert!(parsed.is_harness_descriptor());
         assert_eq!(parsed.contributes.agent_adapters.unwrap()[0].provider,"opencode");
-        for provider in ["pi"] {
+        {
+            let provider="pi";
             let mut p=m.clone();p["contributes"]["agentAdapters"][0]["provider"]=json!(provider);
             assert!(parse(&p.to_string()).is_ok());
         }
@@ -534,7 +535,7 @@ pub(super) mod tests {
         assert_eq!(parsed.contributes.views[0].nodes.as_ref().unwrap().len(),4);
         assert!(parsed.contributes.views[0].sections.is_none());
         assert!(parse(&valid_manifest().to_string()).is_ok());
-        let original=serde_json::to_value(&parse(&valid_manifest().to_string()).unwrap()).unwrap();
+        let original=serde_json::to_value(parse(&valid_manifest().to_string()).unwrap()).unwrap();
         assert!(original["contributes"]["views"][0].get("nodes").is_none());
         for (path,value) in [
             ("/contributes/views/0/nodes/0/type",json!("html")),

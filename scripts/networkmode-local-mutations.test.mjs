@@ -103,6 +103,8 @@ const NETWORK_CALLEE_FAMILIES = ["forge", "gh", "jira"];
  *  git command is classified on purpose, not by prefix), plus local writes whose
  *  names fit no family or sit under a network one. */
 const LOCAL_CALLEES = [
+  // Source previews fetch before this mutation; approved token commits are local.
+  "changeExtensions",
   "setRepoPinned",
   // Working tree, index and commits.
   "gitStage",

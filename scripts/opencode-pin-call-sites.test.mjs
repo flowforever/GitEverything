@@ -1117,8 +1117,8 @@ test("P15: pinned parameters, env vectors and self_names admit no ordinary edit"
     [
       "review spawn env &[]",
       swap(
-        "        &extra_env,\n        &on_event,",
-        "        &[],\n        &on_event,",
+        "        &extra_env,\n        native_offer.as_ref(),\n        &on_event,",
+        "        &[],\n        native_offer.as_ref(),\n        &on_event,",
       ),
       [
         "agent_review must spawn stream_agent with &extra_env, got &[]",
