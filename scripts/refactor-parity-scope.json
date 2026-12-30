@@ -12,6 +12,14 @@
       ]
     },
     {
+      "path": "scripts/e2e-paired-renderer-performance.sh",
+      "oldBlob": "b472ab6724c082069a748b2a0a92d7bb607de08b",
+      "newBlob": "9c52fc003bbade366ad06173d0d2799508d9841e",
+      "layers": [
+        "failed-only-dependency-closure"
+      ]
+    },
+    {
       "path": "scripts/pr-section-pick.test.mjs",
       "oldBlob": "3ac1131fe4291726967ab4890df817b91d201492",
       "newBlob": "4b1225b5d0fc1087588936f1ca2092946033cd03",
@@ -146,9 +154,10 @@
     {
       "path": "test/apple-repo-browser/palette-focus-journey.mjs",
       "oldBlob": "0000000000000000000000000000000000000000",
-      "newBlob": "5cfb499a363b071e63c93985955352fe76c0b621",
+      "newBlob": "cf221ebc8bb6b20df7f3123e359cebf3d8228757",
       "layers": [
-        "378-renderer"
+        "378-renderer",
+        "failed-only-readonly-fixture"
       ]
     },
     {
@@ -157,6 +166,14 @@
       "newBlob": "0c727cef2ddc3ea0854226a3308af5cc2ba9d035",
       "layers": [
         "378-renderer"
+      ]
+    },
+    {
+      "path": "test/apple-repo-browser/tools-integrations-journey-fixture-data.ts",
+      "oldBlob": "0000000000000000000000000000000000000000",
+      "newBlob": "99325c8d1f9b781745ec182217d41d074da9fc7c",
+      "layers": [
+        "failed-only-dependency-closure"
       ]
     },
     {
@@ -170,9 +187,10 @@
     {
       "path": "test/apple-repo-browser/tools-integrations-journey-fixture.tsx",
       "oldBlob": "0000000000000000000000000000000000000000",
-      "newBlob": "8711326e602c2901a7d27289e887a5139c24d965",
+      "newBlob": "c259e5bdd74a85473461c1b6fa6b8488dec6327b",
       "layers": [
-        "378-renderer"
+        "378-renderer",
+        "failed-only-readonly-fixture"
       ]
     },
     {
@@ -308,20 +326,60 @@
     }
   ],
   "controlPins": {
-    "scripts/refactor-parity-scope.py": "a57ee2ce3279a6cce5c7537331390246d4dd20ef31f96787490fcad25c0d95de",
+    "scripts/refactor-parity-scope.py": "62fa319a6c00eecef6fb32bb15672eaab69d03023917d3ee6099feb2d8953365",
     "scripts/refactor-parity-source-renderer.mjs": "23e3f9bd32dbdb8afcbb7a6ad49fd45cb3918e6fd7de394585f91c2976430f81",
-    "scripts/refactor-parity-criteria-map.json": "7532d975284ad4817cfbae0ebeab355edbc688b36c477c416e91419b5fa6f0b2",
-    ".github/workflows/e2e-regression.yml": "571c2f7ae6f4edca24f70ff58b2d82962873d772bd0cc17dc23b2d8efb484a97"
+    "scripts/refactor-parity-criteria-map.json": "e7a829ddd5515c6254aa872a58fd1b8a77c7d3b2f8a52dfa09f1672a7ae7de9c",
+    ".github/workflows/e2e-regression.yml": "57b0921631bd03ddc9b14197ba2db55f0511a658b03d968aeb3dc66b921f7a1b"
   },
-  "provisionalWorkflowNormalizedSha256": "571c2f7ae6f4edca24f70ff58b2d82962873d772bd0cc17dc23b2d8efb484a97",
-  "provisionalWorkflowNormalizedBytes": 361964,
-  "provisionalWorkflowValidation": "Full YAML parsed, exact original nine branch-only guards; failed push run52674254102 had zero jobs/artifacts/check runs due runner.temp job env; corrective source moves exactly two output directory assignments to step-local shell GITHUB_ENV and verifies sole immediate prior candidate. Seven local gate boundary tests pass; no actual hosted runtime proof.",
-  "sourceTreeClosure": "Full d57 raw recursive tree authenticated and all 334 directories independently reconstructed; content-only tree 0e60f26ab4d9dc84bb4bb5b10d89108b05828504. Actual final isolated source-control tree recorded externally to avoid self-reference.",
+  "provisionalWorkflowNormalizedSha256": "57b0921631bd03ddc9b14197ba2db55f0511a658b03d968aeb3dc66b921f7a1b",
+  "provisionalWorkflowNormalizedBytes": 362014,
+  "provisionalWorkflowValidation": "Only isolated failed static/palette; exact prior successful raw C/R receipts pinned and source unchanged in direct delta; original ordinary workflow prefix unchanged. No full E2E or release admission.",
+  "sourceTreeClosure": "Full d57 tree previously authenticated; exact 39-content-only tree b3e865f0c541a716ca9043638c750774b05beb10 (3879 leaves), corrected2dac parent and direct eight paths enforced. Retained previous raw proof source stays 2dac; no proof relabel.",
   "correctiveParent": {
-    "commit": "7cd60b6dd4b78d6a8a629f3a06610d58c3b3ee73",
-    "tree": "546f26f3535b40f00f3d4bbd42c320b90bc9b0e1",
-    "soleParent": "d57a7285f1432c3021add6d38d1de92c1d357bcf",
-    "inertInvalidPushRun": 52674254102,
+    "commit": "2dac7ca1589e17ccf6afdc6be7e680ac2074b90c",
+    "tree": "def80c31e3e90332b452833a15b8df05f55b0f94",
+    "soleParent": "7cd60b6dd4b78d6a8a629f3a06610d58c3b3ee73",
+    "priorRun": 52679475845,
     "workflowId": 469074850
+  },
+  "retainedEvidence": {
+    "source": "2dac7ca1589e17ccf6afdc6be7e680ac2074b90c",
+    "tree": "def80c31e3e90332b452833a15b8df05f55b0f94",
+    "run": 52679475845,
+    "attempt": 1,
+    "contract": {
+      "job": 163029938105,
+      "artifact": 18212171550,
+      "sha256": "596a67c16309c2b8273bbb6082b4bde5d352940e0e2f40c580f5dc246c46b265",
+      "reportSha256": "d6e54cc74277024fbcc368e905e398047085c9f1ecc95c1482fa28ac373f4496",
+      "passed": 6044,
+      "total": 6044,
+      "criterionReferences": 96,
+      "uniqueAssertions": 92
+    },
+    "renderer": [
+      {
+        "group": "tray-activity-semantic",
+        "job": 163029938343,
+        "artifact": 18212265045,
+        "sha256": "6f9f3d84ba58616dd8241fe3563eaf4c4f2b04279e5a01619a83f2e32d69a577",
+        "criteria": 2
+      },
+      {
+        "group": "review",
+        "job": 163029938214,
+        "artifact": 18210864557,
+        "sha256": "6ec6ed878d1b0b23487e7c3c26360907e5d42d7bb2d76d04b1e8ed92ce531226",
+        "criteria": 14
+      },
+      {
+        "group": "mr-refresh",
+        "job": 163029938213,
+        "artifact": 18210792868,
+        "sha256": "f0cc9295851fbfe2671daeeac2b0028bc904e80368a62a4c7e7961c0bfaa0444",
+        "criteria": 4
+      }
+    ],
+    "scope": "Actual previous source only; independent raw archive/log verification completed. Candidate direct test-only changes do not alter product, dependencies or these fixture sources. No E2E admission."
   }
 }

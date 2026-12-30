@@ -347,7 +347,7 @@
       "testSources": [
         {
           "path": "test/apple-repo-browser/palette-focus-journey.mjs",
-          "referenceBlob": "5cfb499a363b071e63c93985955352fe76c0b621",
+          "referenceBlob": "cf221ebc8bb6b20df7f3123e359cebf3d8228757",
           "refactorCandidateBlob": null,
           "priorReviewedBlob": "5cfb499a363b071e63c93985955352fe76c0b621",
           "originalReferenceBlob": "5cfb499a363b071e63c93985955352fe76c0b621"
@@ -358,6 +358,34 @@
           "refactorCandidateBlob": null,
           "priorReviewedBlob": "0c727cef2ddc3ea0854226a3308af5cc2ba9d035",
           "originalReferenceBlob": "0c727cef2ddc3ea0854226a3308af5cc2ba9d035"
+        },
+        {
+          "path": "test/apple-repo-browser/tools-integrations-journey-fixture.tsx",
+          "referenceBlob": "c259e5bdd74a85473461c1b6fa6b8488dec6327b",
+          "refactorCandidateBlob": null,
+          "priorReviewedBlob": "8711326e602c2901a7d27289e887a5139c24d965",
+          "originalReferenceBlob": "8711326e602c2901a7d27289e887a5139c24d965"
+        },
+        {
+          "path": "test/apple-repo-browser/tools-integrations-journey-fixture-data.ts",
+          "referenceBlob": "99325c8d1f9b781745ec182217d41d074da9fc7c",
+          "refactorCandidateBlob": null,
+          "priorReviewedBlob": null,
+          "originalReferenceBlob": "99325c8d1f9b781745ec182217d41d074da9fc7c"
+        },
+        {
+          "path": "test/apple-repo-browser/palette-focus-check.mjs",
+          "referenceBlob": "c6d3c0c5dc7e91bb6e6faea40e350cad9c90189e",
+          "refactorCandidateBlob": null,
+          "priorReviewedBlob": "c6d3c0c5dc7e91bb6e6faea40e350cad9c90189e",
+          "originalReferenceBlob": "c6d3c0c5dc7e91bb6e6faea40e350cad9c90189e"
+        },
+        {
+          "path": "test/apple-repo-browser/tools-integrations-journey-fixture.html",
+          "referenceBlob": "1419110bcdafae4d49a42ea45d67ef59f95e5856",
+          "refactorCandidateBlob": null,
+          "priorReviewedBlob": "1419110bcdafae4d49a42ea45d67ef59f95e5856",
+          "originalReferenceBlob": "1419110bcdafae4d49a42ea45d67ef59f95e5856"
         }
       ]
     },
@@ -966,8 +994,8 @@
   "candidateSource": {
     "base": "d57a7285f1432c3021add6d38d1de92c1d357bcf",
     "baseTree": "5be89c5001ead7853ea4ac9c580827f866ba1259",
-    "contentOnlyTree": "0e60f26ab4d9dc84bb4bb5b10d89108b05828504",
+    "contentOnlyTree": "b3e865f0c541a716ca9043638c750774b05beb10",
     "finalTreeExternal": true,
-    "status": "Exact private candidate fixture source pins only; actual source-only C/R proof not executed and no historical/release/native credit."
+    "status": "Exact private focused successor fixture source pins only. Actual prior 2dac current-source Contract 6044/6044 (96 mapped references, 92 unique names) and three Renderer groups 20/28 named criteria are independently authenticated and retained, with their original source unchanged. New focused palette/static not executed. No historical/release/native credit."
   }
 }
