@@ -27,8 +27,8 @@ import {
   captureReview,
   type ReviewSnapshot,
 } from "@/features/review-windows/bridge";
-import { DetachedReviewWindow } from "@/features/review-windows/DetachedReviewWindow";
 import { closedReviewRevisionStamp } from "@/features/review-windows/closed-selection";
+import { DetachedReviewWindow } from "@/features/review-windows/DetachedReviewWindow";
 import {
   receiveReturnedReview,
   relinquishMainReview,
