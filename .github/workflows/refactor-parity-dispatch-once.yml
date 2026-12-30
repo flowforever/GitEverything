@@ -1,0 +1,31 @@
+name: isolated refactor parity dispatch coordinator
+on:
+  push:
+    branches: [test/refactor-current-parity-dispatch-2dac7ca]
+permissions:
+  contents: read
+concurrency:
+  group: refactor-current-parity-dispatch-once-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  dispatch:
+    if: github.repository == 'flowforever/GitEverything' && github.repository_id == '1460836179' && github.event_name == 'push' && github.run_attempt == 1 && github.ref == 'refs/heads/test/refactor-current-parity-dispatch-2dac7ca'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 6
+    permissions:
+      contents: read
+      actions: write
+      checks: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Exact reviewed one-shot source-only dispatch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          echo '0f26b9d0a17fb2fcd764d5788ec03661f2708cdb3739b89d2be37754c3cf1989  scripts/refactor-parity-dispatch-once.py' | sha256sum -c
+          python3 -B scripts/refactor-parity-dispatch-once.py
