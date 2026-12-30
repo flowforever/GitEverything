@@ -17,8 +17,8 @@ import {
   lstatSync,
   mkdirSync,
   openSync,
-  readSync,
   readdirSync,
+  readSync,
   realpathSync,
   rmdirSync,
   unlinkSync,
@@ -474,13 +474,33 @@ function cleanupOwned(scope, directories, created) {
 export function materializeStableWorkerResources(root, input, pins) {
   const held = snapshot(input, pins);
   const plan = planStableWorkerResources(held);
-  const scope = privateBuildRoot(root);
+  return materializePlan(privateBuildRoot(root), plan);
+}
+function verifyBuildRootScope(scope) {
+  assert.deepEqual(
+    dirStat(scope.root, true),
+    scope.rootId,
+    "Target root identity changed",
+  );
+  assert.deepEqual(
+    dirStat(scope.resources),
+    scope.resourcesId,
+    "Target resources identity changed",
+  );
+  assert.deepEqual(
+    ancestorChain(scope.root),
+    scope.ancestors,
+    "Target ancestor changed",
+  );
+}
+function materializePlan(scope, plan) {
   const expected = expectedTree(plan, scope);
   const directories = new Map(),
     created = new Map(),
     stamps = new Map();
   // Reservation is exclusive and outside cleanup's catch. An already
   // existing destination is never adopted, replaced, or removed.
+  verifyBuildRootScope(scope);
   mkdirSync(scope.stage, { mode: 0o700 });
   try {
     directories.set(scope.stage, dirStat(scope.stage, true));
@@ -560,4 +580,197 @@ export function materializeStableWorkerResources(root, input, pins) {
       }
     },
   });
+}
+
+// Fixed pre-bundle input spool. The protected CI caller supplies independent
+// authenticated source/build pins out-of-band (not a file in this spool).
+// It must populate the private spool from its verified immutable checkout,
+// generated config and exact thin Worker build outputs. Windows requires the
+// same independently private ACL as staging. No installer or trust receipt
+// can exist yet; never infer authority from this unsigned file handoff.
+const SPOOL_INPUTS = Object.freeze({
+  stableConfig: "stable-config.json",
+  appCargoManifest: "app-Cargo.toml",
+  appCargoLock: "app-Cargo.lock",
+  frontendPackage: "frontend-package.json",
+  frontendLock: "frontend-lock.yaml",
+  workerCargoManifest: "worker-Cargo.toml",
+  workerLock: "worker-Cargo.lock",
+});
+const SPOOL_ARCHES = Object.freeze({
+  linux: Object.freeze(["x86_64"]),
+  windows: Object.freeze(["x86_64"]),
+  macos: Object.freeze(["aarch64", "x86_64"]),
+});
+function spoolPin(pin, max) {
+  exactKeys(pin, ["size", "sha256"]);
+  assert.ok(Number.isSafeInteger(pin.size) && pin.size > 0 && pin.size <= max);
+  assert.ok(
+    typeof pin.sha256 === "string" &&
+      SHA.test(pin.sha256) &&
+      !/^0+$/.test(pin.sha256),
+  );
+}
+function spoolScope(root, spool, names) {
+  assert.ok(
+    typeof spool === "string" &&
+      spool.length <= 4096 &&
+      !spool.includes("\0") &&
+      isAbsolute(spool) &&
+      spool === resolve(spool),
+    "Absolute canonical input spool required",
+  );
+  if (WINDOWS) assert.match(parse(spool).root, /^[A-Za-z]:\\$/);
+  const scope = privateBuildRoot(root);
+  const id = dirStat(spool, true),
+    ancestors = ancestorChain(spool);
+  assert.ok(
+    !samePath(root, spool) &&
+      !sameIdentity(id, scope.rootId) &&
+      !sameIdentity(id, scope.resourcesId),
+  );
+  assert.ok(![...ancestors.keys()].some((p) => samePath(p, root)));
+  assert.ok(![...scope.ancestors.keys()].some((p) => samePath(p, spool)));
+  // Compare actual root/ancestor identities as well as lexical nesting.
+  assert.ok(
+    ![...ancestors.values()].some(
+      (a) =>
+        sameIdentity(a, scope.rootId) || sameIdentity(a, scope.resourcesId),
+    ),
+  );
+  assert.ok(![...scope.ancestors.values()].some((a) => sameIdentity(a, id)));
+  function check() {
+    verifyBuildRootScope(scope);
+    assert.deepEqual(dirStat(spool, true), id, "Input spool identity changed");
+    assert.deepEqual(
+      ancestorChain(spool),
+      ancestors,
+      "Input spool ancestor changed",
+    );
+    assert.deepEqual(
+      readdirSync(spool).sort(),
+      names,
+      "Unexpected or missing input spool file",
+    );
+  }
+  check();
+  return { check, target: scope };
+}
+function inputStamp(path, pin) {
+  const info = lstatSync(path, { bigint: true });
+  // Source file permissions need not be executable; they must remain
+  // private-owner/non-group-writable and must not be privileged files.
+  if (!WINDOWS) assert.equal(info.mode & 0o7022n, 0n, "Unsafe input file mode");
+  const mode = (info.mode & 0o777n).toString(8);
+  return { stamp: fileStamp(info, mode, pin.size), mode };
+}
+function readPinnedInput(path, pin, scope) {
+  scope.check();
+  const before = inputStamp(path, pin);
+  const fd = openSync(path, constants.O_RDONLY | noFollow | nonblock);
+  try {
+    // Bound allocation only after exact held/named identity and size check.
+    assert.ok(
+      sameStamp(
+        fileStamp(fstatSync(fd, { bigint: true }), before.mode, pin.size),
+        before.stamp,
+      ),
+    );
+    assert.ok(sameStamp(inputStamp(path, pin).stamp, before.stamp));
+    const raw = Buffer.alloc(pin.size);
+    let offset = 0;
+    while (offset < raw.length) {
+      const n = readSync(fd, raw, offset, raw.length - offset, offset);
+      assert.ok(n > 0, "Input spool file truncated");
+      offset += n;
+    }
+    assert.equal(digest(raw), pin.sha256, "Input spool digest mismatch");
+    // Existing held-file verifier checks hash, whole bytes, mode, size,
+    // named identity and EOF before returning a stable file stamp.
+    const stamp = verifyOpenFile(
+      fd,
+      path,
+      { raw, sha256: pin.sha256, size: pin.size, mode: before.mode },
+      before.stamp,
+    );
+    scope.check();
+    return { raw, stamp, mode: before.mode };
+  } finally {
+    closeSync(fd);
+  }
+}
+
+/** Materialize from fixed input files using independently authenticated CI
+ * pins. This is a same-process unsigned build custody handoff, not a
+ * signature/release/installer/activation authorization. The caller must keep
+ * the returned object and recheck immediately before bundling; a serialized
+ * receipt alone is not a valid handoff. No arbitrary filename or plug-in
+ * executable is accepted and no file from the spool is ever executed.
+ */
+export function materializeStableWorkerResourcesFromBuildFiles(
+  root,
+  spool,
+  trustedPins,
+) {
+  exactKeys(trustedPins, [...IDENTITY, "inputs", "workers"]);
+  exactKeys(trustedPins.inputs, INPUTS);
+  assert.ok(
+    typeof trustedPins.slot === "string" &&
+      Object.hasOwn(SPOOL_ARCHES, trustedPins.slot),
+  );
+  const arches = SPOOL_ARCHES[trustedPins.slot];
+  assert.ok(
+    Array.isArray(trustedPins.workers) &&
+      trustedPins.workers.length === arches.length,
+  );
+  const byArch = new Map();
+  for (const pin of trustedPins.workers) {
+    exactKeys(pin, ["arch", "size", "sha256"]);
+    assert.ok(arches.includes(pin.arch) && !byArch.has(pin.arch));
+    const bytesPin = { size: pin.size, sha256: pin.sha256 };
+    spoolPin(bytesPin, MAX_WORKER);
+    byArch.set(pin.arch, bytesPin);
+  }
+  for (const key of INPUTS) spoolPin(trustedPins.inputs[key], MAX_SOURCE);
+  const names = [
+    ...Object.values(SPOOL_INPUTS),
+    ...arches.map((arch) => "worker-" + arch + ".bin"),
+  ].sort();
+  const scope = spoolScope(root, spool, names);
+  const records = [];
+  function read(name, pin) {
+    const path = join(spool, name);
+    const held = readPinnedInput(path, pin, scope);
+    records.push({ path, pin, ...held });
+    return held.raw;
+  }
+  const input = Object.fromEntries(
+    IDENTITY.map((key) => [key, trustedPins[key]]),
+  );
+  for (const key of INPUTS)
+    input[key] = read(SPOOL_INPUTS[key], trustedPins.inputs[key]);
+  input.workers = arches.map((arch) => {
+    const pin = byArch.get(arch);
+    return {
+      arch,
+      expectedSize: pin.size,
+      expectedSha256: pin.sha256,
+      bytes: read("worker-" + arch + ".bin", pin),
+    };
+  });
+  scope.check();
+  for (const { path, pin, stamp, mode } of records) {
+    const current = inputStamp(path, pin);
+    assert.ok(
+      current.mode === mode && sameStamp(current.stamp, stamp),
+      "Input spool file changed after read",
+    );
+  }
+  scope.check();
+  // The held buffers are already independent of input names. Reuse the
+  // original observed destination identity; do not recapture a new target
+  // if it is replaced during the source-to-stage transition.
+  const plan = planStableWorkerResources(snapshot(input, trustedPins));
+  scope.check();
+  return materializePlan(scope.target, plan);
 }

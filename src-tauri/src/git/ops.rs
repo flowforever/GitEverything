@@ -25300,6 +25300,11 @@ detached
     }
 
     #[cfg(windows)]
+    mod windows_shell_link_fixture {
+        include!("windows_shell_link_fixture.rs");
+    }
+
+    #[cfg(windows)]
     #[tokio::test]
     async fn discard_paths_refuses_windows_shell_namespace_folders() {
         for variant in ["full", "shortcut-only", "bare"] {
@@ -25311,13 +25316,10 @@ detached
             std::fs::write(folder.join("f"), b"inside").unwrap();
             std::fs::write(outside.path().join("f"), b"outside").unwrap();
             if variant != "bare" {
-                let output = std::process::Command::new("powershell.exe")
-                    .args(["-NoProfile", "-NonInteractive", "-Command", "$ErrorActionPreference = 'Stop'; $shell = New-Object -ComObject WScript.Shell; $shortcut = $shell.CreateShortcut($env:LNK_PATH); $shortcut.TargetPath = $env:LNK_TARGET; $shortcut.Save()"])
-                    .env("LNK_PATH", folder.join("target.lnk"))
-                    .env("LNK_TARGET", outside.path())
-                    .output()
-                    .unwrap();
-                assert!(output.status.success(), "{output:?}");
+                windows_shell_link_fixture::create_verified_directory_shortcut(
+                    &folder.join("target.lnk"),
+                    outside.path(),
+                );
             }
             if variant == "full" {
                 std::fs::write(

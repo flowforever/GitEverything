@@ -7,8 +7,8 @@ import {
   lstatSync,
   mkdirSync,
   mkdtempSync,
-  readFileSync,
   readdirSync,
+  readFileSync,
   realpathSync,
   renameSync,
   rmSync,
@@ -19,7 +19,10 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { materializeStableWorkerResources } from "../.github/scripts/fork-stable-worker-custody.mjs";
+import {
+  materializeStableWorkerResources,
+  materializeStableWorkerResourcesFromBuildFiles,
+} from "../.github/scripts/fork-stable-worker-custody.mjs";
 import { planStableWorkerResources } from "../.github/scripts/fork-stable-worker-resources.mjs";
 
 const WINDOWS = process.platform === "win32";
@@ -323,4 +326,144 @@ test("stable custody input preflight fails before touching a nonexistent root", 
       ),
     (e) => !String(e.message).includes("Absolute canonical build root"),
   );
+});
+
+const SPOOL_INPUTS = {
+  stableConfig: "stable-config.json",
+  appCargoManifest: "app-Cargo.toml",
+  appCargoLock: "app-Cargo.lock",
+  frontendPackage: "frontend-package.json",
+  frontendLock: "frontend-lock.yaml",
+  workerCargoManifest: "worker-Cargo.toml",
+  workerLock: "worker-Cargo.lock",
+};
+function buildSpool(t, input) {
+  const path = privateRoot(t, false);
+  for (const key of INPUTS)
+    writeFileSync(join(path, SPOOL_INPUTS[key]), input[key], { mode: 0o600 });
+  for (const w of input.workers)
+    writeFileSync(join(path, "worker-" + w.arch + ".bin"), w.bytes, {
+      mode: 0o600,
+    });
+  return path;
+}
+test("fixed pre-bundle caller reads exact private files and returns only a recheckable staging handoff", (t) => {
+  for (const slot of ["linux", "windows", "macos"]) {
+    const root = privateRoot(t),
+      { input, pins } = fixture(slot);
+    const spool = buildSpool(t, input);
+    const plan = planStableWorkerResources(input);
+    const handoff = materializeStableWorkerResourcesFromBuildFiles(
+      root,
+      spool,
+      pins,
+    );
+    assert.equal(handoff.receipt.authority, false);
+    assert.equal(handoff.receipt.configSha256, hash(plan.config));
+    assert.deepEqual(readFileSync(handoff.receipt.config), plan.config);
+    for (const file of plan.files)
+      assert.deepEqual(
+        readFileSync(join(root, ...file.source.split("/"))),
+        file.bytes,
+      );
+    assert.equal(handoff.recheck(), handoff.receipt);
+    // Input bytes remain immutable from the caller's perspective.
+    for (const key of INPUTS)
+      assert.deepEqual(
+        readFileSync(join(spool, SPOOL_INPUTS[key])),
+        input[key],
+      );
+  }
+});
+test("fixed pre-bundle caller rejects tamper, extra input, missing file, hard link, alias and wrong target pins before staging", (t) => {
+  for (const cause of [
+    "bytes",
+    "extra",
+    "missing",
+    "link",
+    "alias",
+    "nest",
+    "target",
+  ]) {
+    const root = privateRoot(t),
+      { input, pins } = fixture("macos");
+    let spool = buildSpool(t, input);
+    const config = join(spool, SPOOL_INPUTS.stableConfig);
+    if (cause === "bytes") {
+      const raw = Buffer.from(input.stableConfig);
+      raw[0] ^= 1;
+      writeFileSync(config, raw);
+    } else if (cause === "extra") {
+      writeFileSync(join(spool, "extra"), "foreign");
+    } else if (cause === "missing") {
+      unlinkSync(config);
+    } else if (cause === "link") {
+      const sibling = privateRoot(t, false);
+      const external = join(sibling, "foreign");
+      renameSync(config, external);
+      linkSync(external, config);
+    } else if (cause === "alias") {
+      const sibling = privateRoot(t, false);
+      const alias = join(sibling, "alias");
+      symlinkSync(spool, alias, WINDOWS ? "junction" : "dir");
+      spool = alias;
+    } else if (cause === "nest") {
+      const nested = join(root, "spool");
+      renameSync(spool, nested);
+      spool = nested;
+    } else {
+      pins.workers[0].arch = "unsupported";
+    }
+    assert.throws(() =>
+      materializeStableWorkerResourcesFromBuildFiles(root, spool, pins),
+    );
+    assert.ok(!existsSync(stagePath(root)));
+  }
+});
+test("fixed pre-bundle caller rejects unbounded or malformed pins before filesystem read", () => {
+  const { pins } = fixture("macos");
+  pins.inputs.stableConfig.size = Number.MAX_SAFE_INTEGER;
+  assert.throws(
+    () =>
+      materializeStableWorkerResourcesFromBuildFiles(
+        "no-root",
+        "no-spool",
+        pins,
+      ),
+    (e) =>
+      !String(e.message).includes("Absolute canonical input spool required"),
+  );
+});
+
+test("fixed pre-bundle caller rejects destination identity replacement at source-to-stage handoff", (t) => {
+  const parent = privateRoot(t, false),
+    root = join(parent, "target");
+  mkdirSync(root, { mode: 0o700 });
+  mkdirSync(join(root, "resources"), { mode: 0o700 });
+  const { input, pins } = fixture("linux");
+  const spool = buildSpool(t, input),
+    original = pins.sourceCommit;
+  const old = join(parent, "old-target");
+  let reads = 0;
+  // Synthetic synchronous race trigger, not an accepted provenance source.
+  // The second identity access occurs during snapshot after spool custody;
+  // any newly captured destination would wrongly adopt the replacement.
+  Object.defineProperty(pins, "sourceCommit", {
+    enumerable: true,
+    get() {
+      if (++reads === 2) {
+        renameSync(root, old);
+        mkdirSync(root, { mode: 0o700 });
+        mkdirSync(join(root, "resources"), { mode: 0o700 });
+      }
+      return original;
+    },
+  });
+  assert.throws(
+    () => materializeStableWorkerResourcesFromBuildFiles(root, spool, pins),
+    /Target root identity changed/,
+  );
+  assert.equal(reads, 2);
+  assert.ok(!existsSync(stagePath(root)));
+  assert.ok(!existsSync(stagePath(old)));
 });

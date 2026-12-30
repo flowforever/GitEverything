@@ -316,7 +316,9 @@ jobs:
       # run of the doctests. One leg per platform runs clippy.
       matrix:
         include:
-          - platform: windows-2025
+          # The exact ordinary PowerShell environment passed on the supported
+          # Windows Server 2022 image. Native/package E2E remain Windows 2025.
+          - platform: windows-2022
             windows_full: true
             clippy: true
           # Hosted ARM jobs on this fork repeatedly canceled before starting.

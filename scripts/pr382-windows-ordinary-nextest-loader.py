@@ -2,6 +2,11 @@
 import ctypes,hashlib,json,os,pathlib,platform as host_platform,re,shutil,struct,subprocess,sys,tempfile,uuid,collections
 P=pathlib.Path
 MAX_LOG=120_000_000
+QUALIFIED_WINDOWS_IMAGE="20261213.394.1"
+QUALIFIED_WINDOWS_OS="win22"
+QUALIFIED_WINDOWS_BUILD=20348
+QUALIFIED_POWERSHELL_SHA="38f4384643b3fa0de714d2367b712c2e0fa1c89e2cfd131ae6b831ad962b1033"
+QUALIFIED_RUSTC_SHA="e2a1cbf58a95db9fbbcd7d5086fa993626f1abab4d882425b9a4bf023966c996"
 def need(ok,msg):
     if not ok:raise ValueError(msg)
 
@@ -253,8 +258,8 @@ def source_host():
     e=os.environ;need(e.get("GITHUB_ACTIONS")=="true" and e.get("RUNNER_ENVIRONMENT")=="github-hosted" and e.get("RUNNER_OS")=="Windows" and e.get("GITHUB_REPOSITORY_ID")=="1460836179" and e.get("GITHUB_REPOSITORY_OWNER_ID")=="1191872","wrong ordinary repository")
     workspace=checked_path(e["GITHUB_WORKSPACE"],directory=True);git=lambda *a:subprocess.check_output(["git","-C",str(workspace),*a],text=True).strip()
     need(git("rev-parse","HEAD")==e["GITHUB_SHA"] and not git("status","--porcelain","--untracked-files=no"),"wrong checkout")
-    v=sys.getwindowsversion();need((v.major,v.minor,v.build)==(10,0,26100) and bool(e.get("ImageVersion")),"wrong Windows 2025 image")
-    return workspace,{"sha":e["GITHUB_SHA"],"tree":git("rev-parse","HEAD^{tree}"),"run":e["GITHUB_RUN_ID"],"attempt":e["GITHUB_RUN_ATTEMPT"],"image":e["ImageVersion"]}
+    v=sys.getwindowsversion();need((v.major,v.minor,v.build)==(10,0,QUALIFIED_WINDOWS_BUILD) and e.get("ImageOS")==QUALIFIED_WINDOWS_OS and e.get("ImageVersion")==QUALIFIED_WINDOWS_IMAGE,"wrong qualified Windows 2022 ordinary image")
+    return workspace,{"sha":e["GITHUB_SHA"],"tree":git("rev-parse","HEAD^{tree}"),"run":e["GITHUB_RUN_ID"],"attempt":e["GITHUB_RUN_ATTEMPT"],"image":e["ImageVersion"],"imageOS":e["ImageOS"],"windowsBuild":v.build}
 def system_paths():
     buf=ctypes.create_unicode_buffer(32768);fn=ctypes.WinDLL("kernel32",use_last_error=True).GetSystemDirectoryW
     fn.argtypes=[ctypes.c_wchar_p,ctypes.c_uint];fn.restype=ctypes.c_uint
@@ -298,7 +303,6 @@ def matching_non_test_names(name,non_test,windows):
     return [(n,path) for n,path in non_test.items() if normalized(name) in (normalized(n),normalized(n.replace("-","_")))]
 # Exact existing ordinary cases which need OS facilities omitted by V5.
 WINDOWS_PS_TESTS={
- "git::ops::tests::discard_paths_refuses_windows_shell_namespace_folders",
  "git::runner::job_tests::armed_job_close_kills_the_grandchild",
  "git::runner::job_tests::disarmed_job_close_leaves_the_grandchild_running",
  "git::runner::job_tests::disarmed_job_without_release_exits_autonomously",
@@ -321,7 +325,7 @@ def fixed_fixture_tools(system):
     # Serviced OS executables may be linked to WinSxS. Keep canonical
     # non-reparse/regular-file identity, but do not deny legitimate hardlinks.
     need(powershell.is_file(),"missing fixed system PowerShell")
-    # Actual canonical GitHub-hosted 2025 Rust installation used by the
+    # Actual canonical GitHub-hosted 2022 Rust installation used by the
     # existing stable rust-toolchain setup; no rustup proxy in child PATH.
     host_profile=checked_path(system.parent.parent/"Users/runneradmin",directory=True)
     need(checked_path(os.environ["CARGO_HOME"],directory=True)==host_profile/".cargo","wrong hosted Cargo tool root")
@@ -337,7 +341,9 @@ def fixed_fixture_tools(system):
     need(re.search(r"(?m)^host: x86_64-pc-windows-msvc$",version) is not None and re.search(r"(?m)^commit-hash: [0-9a-f]{40}$",version) is not None,"wrong exact hosted compiler")
     program_files=checked_path(system.parent.parent/"Program Files",directory=True)
     program_files_x86=checked_path(system.parent.parent/"Program Files (x86)",directory=True)
-    return {"powershell":str(powershell),"powershellSha":file_sha(powershell),"rustc":str(rustc),"rustcSha":file_sha(rustc),"rustcVersion":version,"programFiles":str(program_files),"programFilesX86":str(program_files_x86)}
+    ps_sha=file_sha(powershell);rustc_sha=file_sha(rustc)
+    need(ps_sha==QUALIFIED_POWERSHELL_SHA and rustc_sha==QUALIFIED_RUSTC_SHA,"qualified Windows 2022 fixture tools changed")
+    return {"powershell":str(powershell),"powershellSha":ps_sha,"rustc":str(rustc),"rustcSha":rustc_sha,"rustcVersion":version,"programFiles":str(program_files),"programFilesX86":str(program_files_x86)}
 def check_fixture_tool(tools,key):
     p=checked_path(tools[key]);need(p.is_file() and file_sha(p)==tools[key+"Sha"],"fixed fixture tool changed: "+key)
     return p
@@ -379,21 +385,25 @@ def fixture_env_probe(root,workspace,system,git,tools):
     probe=root/"fixture-env-probe";probe.mkdir(exist_ok=False)
     env=child_env(probe,workspace,workspace/"src-tauri/target",system,git,workspace/"src-tauri",{"outDir":None,"nonTest":{}},tools,WINDOWS_COMPILER_TEST,probe_only=True)
     received=verify_private_known_folders(env,probe,system)
+    system_exports=system_export_probe(system)
     script=probe/"fixture.rs";script.write_text('fn main(){println!("ge-private-fixture");}\n',encoding="utf-8")
     executable=probe/"fixture.exe";rustc=check_fixture_tool(tools,"rustc");powershell=check_fixture_tool(tools,"powershell")
     result=subprocess.run([str(rustc),str(script),"-o",str(executable)],env=env,cwd=probe,capture_output=True,text=True,timeout=90,check=False)
     need(result.returncode==0,"exact private Rust fixture compile failed: "+result.stderr[-4000:])
     checked_path(executable,probe,regular=True)
     output=subprocess.check_output([str(executable)],env=env,cwd=probe,text=True,timeout=15).strip()
+    # Qualify the exact side-by-side XML context on this host before the
+    # expensive full Rust compile. This is NOT actual libtest loader success.
+    manifest=exact_manifest(executable);proof=probe/"sxs-preflight";proof.mkdir(exist_ok=False)
+    sxs=sxs_readonly_probe(executable,manifest,proof,file_sha(executable))
     cmd=checked_path(system/"cmd.exe",system);where=checked_path(system/"where.exe",system)
     located=subprocess.check_output([str(cmd),"/d","/c",str(where),"powershell.exe"],env=env,cwd=probe,text=True,timeout=15).splitlines()
     need(len(located)==1 and checked_path(located[0],system)==powershell,"private cmd PATH PowerShell differs")
-    shortcut=probe/"fixture.lnk";fixture_env=dict(env,GE_FIXTURE_LNK=str(shortcut),GE_FIXTURE_TARGET=str(executable))
-    ps_command="$ErrorActionPreference='Stop'; $s=New-Object -ComObject WScript.Shell; $l=$s.CreateShortcut($env:GE_FIXTURE_LNK); $l.TargetPath=$env:GE_FIXTURE_TARGET; $l.Save(); if ($s.CreateShortcut($env:GE_FIXTURE_LNK).TargetPath -ne $env:GE_FIXTURE_TARGET) { throw 'wrong target' }; Write-Output 'ge-private-fixture'"
-    ps_output=subprocess.check_output([str(powershell),"-NoLogo","-NoProfile","-NonInteractive","-Command",ps_command],env=fixture_env,cwd=probe,text=True,timeout=30).strip()
-    checked_path(shortcut,probe,regular=True)
+    # Shell-link setup is a separate native fixture, not a PowerShell prerequisite.
+    ps_command="$ErrorActionPreference='Stop'; Write-Output 'ge-private-fixture'"
+    ps_output=subprocess.check_output([str(powershell),"-NoLogo","-NoProfile","-NonInteractive","-Command",ps_command],env=env,cwd=probe,text=True,timeout=30).strip()
     need(output==ps_output=="ge-private-fixture","private fixture execution failed")
-    write(root/"fixture-env-probe.json",{"knownFolders":received,"toolchain":tools,"rustcFixture":True,"powershellFixture":True,"cmdPowerShellPath":located[0],"privateShortcutFixture":True,"profilePrivate":True})
+    write(root/"fixture-env-probe.json",{"knownFolders":received,"toolchain":tools,"rustcFixture":True,"powershellFixture":True,"cmdPowerShellPath":located[0],"profilePrivate":True,"systemExports":system_exports,"sxsContextReadOnly":sxs})
     shutil.rmtree(probe)
 def child_env(root,workspace,target,system,git,cwd,row,tools=None,name=None,probe_only=False):
     inherited={"SystemRoot","SYSTEMROOT","WINDIR","ComSpec","COMSPEC","PATHEXT","OS","NUMBER_OF_PROCESSORS","PROCESSOR_ARCHITECTURE","LANG","LC_ALL","TZ"}

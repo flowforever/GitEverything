@@ -116,12 +116,12 @@ class Tests(unittest.TestCase):
     self.assertNotIn("PSModulePath",env);self.assertNotIn("GH_TOKEN",env)
     if name==m.WINDOWS_COMPILER_TEST:self.assertEqual(env["RUSTC"],str(names["rustc"]))
     else:self.assertNotIn("RUSTC",env)
-   self.assertEqual(len(m.WINDOWS_PS_TESTS),5);self.assertIn("git::runner::job_tests::disarmed_job_without_release_exits_autonomously",m.WINDOWS_PS_TESTS);self.assertEqual(len(m.WINDOWS_KNOWN_FOLDER_TESTS),9);self.assertFalse(m.WINDOWS_PS_TESTS&m.WINDOWS_KNOWN_FOLDER_TESTS)
+   self.assertEqual(len(m.WINDOWS_PS_TESTS),4);self.assertNotIn("git::ops::tests::discard_paths_refuses_windows_shell_namespace_folders",m.WINDOWS_PS_TESTS);self.assertIn("git::runner::job_tests::disarmed_job_without_release_exits_autonomously",m.WINDOWS_PS_TESTS);self.assertEqual(len(m.WINDOWS_KNOWN_FOLDER_TESTS),9);self.assertFalse(m.WINDOWS_PS_TESTS&m.WINDOWS_KNOWN_FOLDER_TESTS)
  def test_exact_fixed_toolchain_identity_and_foreign_result(self):
   system=fixture("/System32");host=system.parent.parent/"Users/runneradmin";rust=host/".rustup/toolchains/stable-x86_64-pc-windows-msvc/bin/rustc.exe"
   ver="rustc 1.101.0\ncommit-hash: "+"a"*40+"\nhost: x86_64-pc-windows-msvc\n"
-  with patch.dict(os.environ,{"CARGO_HOME":str(host/".cargo")},clear=True),patch.object(m,"checked_path",side_effect=lambda p,*a,**k:P(p)),patch.object(P,"is_file",return_value=True),patch.object(m,"file_sha",return_value="b"*64),patch.object(m.subprocess,"check_output",side_effect=[str(rust),ver]):
-   tools=m.fixed_fixture_tools(system);self.assertEqual(tools["rustc"],str(rust));self.assertEqual(tools["rustcSha"],"b"*64);self.assertEqual(tools["powershell"],str(system/"WindowsPowerShell/v1.0/powershell.exe"))
+  with patch.dict(os.environ,{"CARGO_HOME":str(host/".cargo")},clear=True),patch.object(m,"checked_path",side_effect=lambda p,*a,**k:P(p)),patch.object(P,"is_file",return_value=True),patch.object(m,"file_sha",side_effect=lambda p:m.QUALIFIED_RUSTC_SHA if p==rust else m.QUALIFIED_POWERSHELL_SHA),patch.object(m.subprocess,"check_output",side_effect=[str(rust),ver]):
+   tools=m.fixed_fixture_tools(system);self.assertEqual(tools["rustc"],str(rust));self.assertEqual(tools["rustcSha"],m.QUALIFIED_RUSTC_SHA);self.assertEqual(tools["powershell"],str(system/"WindowsPowerShell/v1.0/powershell.exe"))
   for selection,version in ((str(fixture("/foreign/rustc.exe")),ver),(str(rust),ver.replace("x86_64-pc-windows-msvc","aarch64-pc-windows-msvc"))):
    with patch.dict(os.environ,{"CARGO_HOME":str(host/".cargo")},clear=True),patch.object(m,"checked_path",side_effect=lambda p,*a,**k:P(p)),patch.object(P,"is_file",return_value=True),patch.object(m.subprocess,"check_output",side_effect=[selection,version]):
     with self.assertRaises(ValueError):m.fixed_fixture_tools(system)
@@ -160,4 +160,31 @@ class Tests(unittest.TestCase):
    exit=m.run_wrapper(plan_path,"b"*64,str(self.path1),["--exact",name,"--nocapture"])
    self.assertEqual(exit,101);native.assert_called_once();remove.assert_called_once();receipt.assert_called_once()
    observed=receipt.call_args.args[1];self.assertEqual(observed["nativeExit"],101);self.assertEqual(observed["exit"],101);self.assertEqual(observed["cleanup"],cleanup);self.assertFalse(m.ordinary_invocation_passed(observed));self.assertIsNone(observed["executionError"]);self.assertEqual(image.call_count,2);self.assertEqual(pinned.call_count,4)
+ def test_exact_qualified_windows_2022_host_scope(self):
+  import sys
+  env={"GITHUB_ACTIONS":"true","RUNNER_ENVIRONMENT":"github-hosted","RUNNER_OS":"Windows","GITHUB_REPOSITORY_ID":"1460836179","GITHUB_REPOSITORY_OWNER_ID":"1191872","GITHUB_WORKSPACE":str(self.ws),"GITHUB_SHA":"a"*40,"GITHUB_RUN_ID":"1","GITHUB_RUN_ATTEMPT":"1","ImageOS":"win22","ImageVersion":"20261213.394.1"}
+  for changes,build,allowed in (({},20348,True),({},26100,False),({"ImageOS":"win25"},20348,False),({"ImageVersion":"wrong"},20348,False),({"RUNNER_ENVIRONMENT":"self-hosted"},20348,False)):
+   with patch.dict(os.environ,env|changes,clear=True),patch.object(sys,"platform","win32"),patch.object(sys,"getwindowsversion",return_value=types.SimpleNamespace(major=10,minor=0,build=build),create=True),patch.object(m.host_platform,"machine",return_value="AMD64"),patch.object(m,"checked_path",return_value=self.ws),patch.object(m.subprocess,"check_output",side_effect=["a"*40+"\n","\n","b"*40+"\n"]):
+    if allowed:
+     _,source=m.source_host();self.assertEqual(source["windowsBuild"],20348);self.assertEqual(source["imageOS"],"win22")
+    else:
+     with self.assertRaises(ValueError):m.source_host()
+ def test_exact_qualified_fixture_tool_hash_drift(self):
+  system=fixture("/System32");host=system.parent.parent/"Users/runneradmin";rust=host/".rustup/toolchains/stable-x86_64-pc-windows-msvc/bin/rustc.exe"
+  ver="rustc 1.101.0\ncommit-hash: "+"a"*40+"\nhost: x86_64-pc-windows-msvc\n"
+  for ps,rustsha in (("0"*64,m.QUALIFIED_RUSTC_SHA),(m.QUALIFIED_POWERSHELL_SHA,"0"*64)):
+   with patch.dict(os.environ,{"CARGO_HOME":str(host/".cargo")},clear=True),patch.object(m,"checked_path",side_effect=lambda p,*a,**k:P(p)),patch.object(P,"is_file",return_value=True),patch.object(m,"file_sha",side_effect=lambda p:rustsha if p==rust else ps),patch.object(m.subprocess,"check_output",side_effect=[str(rust),ver]):
+    with self.assertRaisesRegex(ValueError,"qualified Windows 2022 fixture tools changed"):m.fixed_fixture_tools(system)
+ def test_qualified_2022_preflight_retains_sxs_and_export_probe(self):
+  root=fixture("/private");system=fixture("/System32");git=fixture("/Git/git.exe");probe=root/"fixture-env-probe";exe=probe/"fixture.exe";ps=system/"WindowsPowerShell/v1.0/powershell.exe";rust=fixture("/fixed/rustc.exe")
+  exports=[{"module":"kernelbase.dll","exports":["CompareObjectHandles"],"system32PathVerified":True}]
+  sxs={"createActCtx":True,"queryActCtx":True,"rootManifestExact":True,"activated":False,"globalChanged":False,"loaderSuccessNotYetVerified":True}
+  with patch.object(P,"mkdir"),patch.object(P,"write_text"),patch.object(m,"child_env",return_value={}),patch.object(m,"verify_private_known_folders",return_value={"known":"private"}),patch.object(m,"system_export_probe",return_value=exports) as exp,patch.object(m,"check_fixture_tool",side_effect=[rust,ps]),patch.object(m.subprocess,"run",return_value=types.SimpleNamespace(returncode=0,stderr="")) as run,patch.object(m,"checked_path",side_effect=lambda p,*a,**k:P(p)),patch.object(m.subprocess,"check_output",side_effect=["ge-private-fixture",str(ps),"ge-private-fixture"]),patch.object(m,"exact_manifest",return_value=exe.with_name("fixture.exe.manifest")) as manifest,patch.object(m,"sxs_readonly_probe",return_value=sxs) as context,patch.object(m,"file_sha",return_value="a"*64),patch.object(m,"write") as write,patch.object(m.shutil,"rmtree"):
+   m.fixture_env_probe(root,self.ws,system,git,{})
+   exp.assert_called_once_with(system);run.assert_called_once();manifest.assert_called_once_with(exe);context.assert_called_once()
+   receipt=write.call_args.args[1];self.assertEqual(receipt["systemExports"],exports);self.assertEqual(receipt["sxsContextReadOnly"],sxs)
+   self.assertTrue(receipt["sxsContextReadOnly"]["loaderSuccessNotYetVerified"])
+  with patch.object(P,"mkdir"),patch.object(m,"child_env",return_value={}),patch.object(m,"verify_private_known_folders",return_value={}),patch.object(m,"system_export_probe",side_effect=ValueError("missing system export")),patch.object(m.subprocess,"run") as run:
+   with self.assertRaisesRegex(ValueError,"missing system export"):m.fixture_env_probe(root,self.ws,system,git,{})
+   run.assert_not_called()
 if __name__=="__main__":unittest.main()
