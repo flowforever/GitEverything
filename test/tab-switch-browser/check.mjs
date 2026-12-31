@@ -478,8 +478,61 @@ try {
     await writeFile(output, JSON.stringify(report, null, 2) + "\n");
   }
 } finally {
-  socket?.close();
-  chrome?.kill();
-  await new Promise((resolve) => (server ? server.close(resolve) : resolve()));
-  await rm(scratch, { recursive: true, force: true });
+  // Chromium can still flush storage after the WebSocket closes. Wait for
+  // actual exit before removing the isolated test profile, including bounded
+  // fallback signals; never turn cleanup failure into successful evidence.
+  const exited = () =>
+    !chrome ||
+    chrome.pid === undefined ||
+    chrome.exitCode !== null ||
+    chrome.signalCode !== null;
+  async function waitForChromeExit(timeout) {
+    if (exited()) return true;
+    return new Promise((resolve) => {
+      const finish = (success) => {
+        clearTimeout(timer);
+        chrome.removeListener("exit", onExit);
+        resolve(success);
+      };
+      const onExit = () => finish(true);
+      const timer = setTimeout(() => finish(exited()), timeout);
+      chrome.once("exit", onExit);
+    });
+  }
+  try {
+    if (!exited()) {
+      if (socket?.readyState === WebSocket.OPEN) {
+        socket.send(
+          JSON.stringify({
+            id: Number.MAX_SAFE_INTEGER,
+            method: "Browser.close",
+          }),
+        );
+        await waitForChromeExit(3000);
+      }
+      if (!exited()) {
+        chrome.kill("SIGTERM");
+        await waitForChromeExit(3000);
+      }
+      if (!exited()) {
+        chrome.kill("SIGKILL");
+        assert.ok(
+          await waitForChromeExit(3000),
+          "Chromium failed to exit during fixture cleanup",
+        );
+      }
+    }
+  } finally {
+    socket?.close();
+    server?.closeAllConnections();
+    await new Promise((resolve) =>
+      server ? server.close(resolve) : resolve(),
+    );
+  }
+  await rm(scratch, {
+    recursive: true,
+    force: true,
+    maxRetries: 5,
+    retryDelay: 200,
+  });
 }

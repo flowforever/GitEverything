@@ -31,19 +31,24 @@ export async function checkHistoryScroll({
     );
   const namedBox = (label) =>
     evaluate(
-      `(()=>{const e=[...document.querySelectorAll('button')].find(b=>b.getClientRects().length && !b.closest('[inert]') && b.textContent.trim()===${JSON.stringify(label)});if(!e)return null;const r=e.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2};})()`,
+      `(()=>{const e=[...document.querySelectorAll('button')].find(b=>b.getClientRects().length && !b.closest('[inert]') && b.textContent.trim()===${JSON.stringify(label)});if(!e)return null;const r=e.getBoundingClientRect();const x=r.left+r.width/2,y=r.top+r.height/2;return {x,y,hit:e.contains(document.elementFromPoint(x,y))};})()`,
     );
   async function clickAt(point) {
     assert.ok(point, "missing visible hit target");
+    if (point.hit !== undefined)
+      assert.equal(point.hit, true, "named control must be reachable");
+    const { x, y } = point;
     await send("Input.dispatchMouseEvent", {
       type: "mousePressed",
-      ...point,
+      x,
+      y,
       button: "left",
       clickCount: 1,
     });
     await send("Input.dispatchMouseEvent", {
       type: "mouseReleased",
-      ...point,
+      x,
+      y,
       button: "left",
       clickCount: 1,
     });
@@ -144,7 +149,16 @@ export async function checkHistoryScroll({
       "real repository workspace",
       30000,
     );
-    await clickAt(await until(() => namedBox("View history"), "View history"));
+    const historyTab = await until(
+      () => namedBox("View history"),
+      "View history",
+    );
+    assert.equal(
+      historyTab.hit,
+      true,
+      "View history must be directly reachable in compact chrome",
+    );
+    await clickAt({ x: historyTab.x, y: historyTab.y });
     await until(
       () =>
         evaluate(

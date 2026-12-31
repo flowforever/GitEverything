@@ -156,13 +156,15 @@ export function PublishRepoControl({
               <DisabledReasonButton
                 variant="outline"
                 size="sm"
+                data-repo-publish-action
+                aria-label={label}
                 disabled={!!busyReason || !!identityHold}
                 reason={busyReason ?? identityHold}
               />
             }
           >
             {lead}
-            {label}
+            <span className="ge-repo-publish-label">{label}</span>
             <CaretDownIcon data-icon="inline-end" />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
@@ -177,6 +179,8 @@ export function PublishRepoControl({
         <DisabledReasonButton
           variant="outline"
           size="sm"
+          data-repo-publish-action
+          aria-label={label}
           disabled={!soleTarget || !!busyReason || !!identityHold}
           // A structural reason (no provider) outranks the identity hold.
           reason={busyReason ?? (soleTarget ? identityHold : disabledTitle)}
@@ -190,7 +194,7 @@ export function PublishRepoControl({
           }
         >
           {lead}
-          {label}
+          <span className="ge-repo-publish-label">{label}</span>
           {caretSpace}
         </DisabledReasonButton>
       ) : null}
