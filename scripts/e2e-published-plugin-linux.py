@@ -412,20 +412,23 @@ class Driver:
         # In hosted run 53016657539 Ctrl+, did not switch the actual AppImage
         # view; the captured owned AX tree had a Settings toolbar button.
         # Subsequent visits can use an existing Settings document page tab.
-        self.focus(self.window)
-        def nav():
-            root=self.main()
-            if root is None:return None
-            for role in (self.A.Role.PAGE_TAB,self.A.Role.PUSH_BUTTON):
-                n=self.btn(root,"Settings",roles=(role,),missing=True)
-                if n is not None:
-                    if not self.showing(n):self.expose(n);return None
-                    return n
-            return None
-        n=wait(nav,"owned visible Settings page tab or toolbar button")
-        need(command("xdotool","getactivewindow")==self.window,"Settings navigation lost focus")
-        self.action(n)
-        self.saw("Settings sections","Personalize GitEverything and manage integrations")
+        if self.current=="declarative-disable-remove":
+            self.navigate_known_nonconsent("settings-return")
+        else:
+            self.focus(self.window)
+            def nav():
+                root=self.main()
+                if root is None:return None
+                for role in (self.A.Role.PAGE_TAB,self.A.Role.PUSH_BUTTON):
+                    n=self.btn(root,"Settings",roles=(role,),missing=True)
+                    if n is not None:
+                        if not self.showing(n):self.expose(n);return None
+                        return n
+                return None
+            n=wait(nav,"owned visible Settings page tab or toolbar button")
+            need(command("xdotool","getactivewindow")==self.window,"Settings navigation lost focus")
+            self.action(n)
+            self.saw("Settings sections","Personalize GitEverything and manage integrations")
         self.click("Extensions",roles=(self.A.Role.PUSH_BUTTON,self.A.Role.PAGE_TAB,self.A.Role.RADIO_BUTTON))
         self.saw("Extension platform","Developer mode")
     def open_repositories_tab(self):
@@ -476,11 +479,123 @@ class Driver:
         wait(lambda:(lambda n:qualified(n) and self.states(n).contains(self.A.StateType.SELECTED))(target()),
              "Repositories selected after verified Enter")
         self.saw("Local repositories","FixtureRepo")
+    def navigate_known_nonconsent(self,kind):
+        # Only these three source-supported, read-only navigation controls.
+        # The real V6 capture 53023376585 showed FixtureRepo main LIST_ITEM
+        # and a sole unnamed action. Exact stable RepoList.tsx
+        # (SHA d104d8409c88ec1ffd930efa10f41257981063032b0fd83ab82814c961cde131)
+        # implements it as button role=option and handles Enter using its
+        # concrete data-repo-path. Exact stable RepoWorkbenchTabs.tsx
+        # (SHA c31fa011c8b8910789ec948bc5e3c8be8d38c7b4270c96854e4fef556b07ff9e)
+        # renders Extensions within CORE tabs, via native Base UI 1.9.0
+        # button role=tab. WorkDocumentBar UtilityWorkTab similarly renders
+        # Settings as native HTML button role=tab with activateWorkTab.
+        repo_titles={"FixtureRepo — GitEverything","FixtureRepo • main — GitEverything"}
+        specs={
+            "fixture-repo":("repository-dashboard",{"GitEverything"},"FixtureRepo main",self.A.Role.LIST_ITEM),
+            "repo-extensions":("repository-dashboard",repo_titles,"Extensions",self.A.Role.PAGE_TAB),
+            "settings-return":("declarative-disable-remove",repo_titles,"Settings",self.A.Role.PAGE_TAB),
+        }
+        need(kind in specs,"unapproved non-consent navigation")
+        stage,titles,name,role=specs[kind]
+        need(self.current==stage and self.main_title() in titles,"navigation stage/window mismatch")
+        self.verify_picker_fixture("Select exact local companion checkout",self.repo)
+        self.focus(self.window)
+        def target():
+            root=self.main()
+            if root is None:return None
+            if kind=="fixture-repo":
+                group=unique([n for n in self.descendants(root) if n.get_role()==self.A.Role.LIST_BOX
+                              and self.name(n)=="Repositories" and self.showing(n)],
+                             "exact Repositories listbox",missing=True)
+                if group is None:return None
+                # Observed synthetic folder group has one repo and exact
+                # parent path. Refuse a similarly-named repo elsewhere.
+                folder_name=f"{self.root.name} 1 {self.root}"
+                unique([n for n in self.descendants(group) if n.get_role()==self.A.Role.PUSH_BUTTON
+                        and self.name(n)==folder_name and self.showing(n)],
+                       "exact one-repo synthetic path group")
+                candidates=[n for n in self.descendants(group) if n.get_role()==role and self.name(n)==name]
+            elif kind=="settings-return":
+                group=unique([n for n in self.descendants(root) if n.get_role()==self.A.Role.PAGE_TAB_LIST
+                              and self.name(n)=="Work documents" and self.showing(n)],
+                             "exact Work documents",missing=True)
+                if group is None:return None
+                candidates=[n for n in self.descendants(group) if n.get_role()==role and self.name(n)==name]
+            else:
+                groups=[]
+                for g in self.descendants(root):
+                    if g.get_role()!=self.A.Role.PAGE_TAB_LIST or not self.showing(g):continue
+                    items=[n for n in self.descendants(g) if n.get_role()==self.A.Role.PAGE_TAB and self.showing(n)]
+                    labels=[self.name(n) for n in items]
+                    if all(labels.count(x)==1 for x in ("Changes","Merge Requests","Worktrees","Extensions")):
+                        groups.append(g)
+                group=unique(groups,"exact CORE repository tab group",missing=True)
+                if group is None:return None
+                candidates=[n for n in self.descendants(group) if n.get_role()==role and self.name(n)==name]
+            return unique([n for n in candidates if self.showing(n) and self.enabled(n)],
+                          "exact navigation "+kind,missing=True)
+        def qualified(n):
+            return (n is not None and self.current==stage and self.main_title() in titles
+                    and self.owner(n.get_process_id()) and n.get_role()==role and self.name(n)==name
+                    and self.showing(n) and self.enabled(n)
+                    and command("xdotool","getactivewindow")==self.window)
+        n=wait(target,"exact owned navigation "+kind)
+        need(qualified(n),"navigation target changed")
+        a=n.get_action_iface()
+        need(a is not None and 1<=a.get_n_actions()<=3,"navigation action interface unqualified")
+        actions=[a.get_action_name(i) for i in range(a.get_n_actions())]
+        if sum(x in ("click","press","activate") for x in actions)==1:
+            # Existing named action path, already permitted; no policy change.
+            need(qualified(n),"named navigation identity changed")
+            self.action(n)
+        else:
+            need(actions==[""] and self.states(n).contains(self.A.StateType.FOCUSABLE),
+                 "unqualified action for known navigation")
+            component=n.get_component_iface()
+            need(component is not None and component.grab_focus(),"known navigation focus failed")
+            def focused():
+                fresh=target()
+                return fresh if qualified(fresh) and self.states(fresh).contains(self.A.StateType.FOCUSED) else None
+            fresh=wait(focused,"fresh focused "+kind)
+            a=fresh.get_action_iface()
+            need(qualified(fresh) and self.states(fresh).contains(self.A.StateType.FOCUSED)
+                 and a is not None and a.get_n_actions()==1 and a.get_action_name(0)=="",
+                 "known navigation identity/focus/action changed")
+            # Base UI can activate a tab on focus. If so, do not activate
+            # it again. No unnamed action is ever invoked.
+            if role!=self.A.Role.PAGE_TAB or not self.states(fresh).contains(self.A.StateType.SELECTED):
+                self.verify_picker_fixture("Select exact local companion checkout",self.repo)
+                need(qualified(fresh) and self.states(fresh).contains(self.A.StateType.FOCUSED)
+                     and a.get_n_actions()==1 and a.get_action_name(0)=="",
+                     "navigation changed before Enter")
+                command("xdotool","key","--clearmodifiers","Return")
+        # User-visible readback only; all cases still guarded by existing
+        # assertions. No install, consent, permission or execution fallback.
+        if kind=="fixture-repo":
+            wait(lambda:self.main_title() in repo_titles,"exact fixture repository title")
+            self.saw("FixtureRepo")
+        elif kind=="repo-extensions":
+            wait(lambda:(lambda n:qualified(n) and self.states(n).contains(self.A.StateType.SELECTED))(target()),
+                 "repository Extensions tab selected")
+            self.saw("Repository extensions")
+        else:
+            # RepositoryView may remain mounted while Settings is selected.
+            # Stable source resets the OS title only on repository unmount;
+            # retain exact known title custody and prove selected Settings.
+            def settings_selected():
+                fresh=target()
+                return (fresh is not None and self.owner(fresh.get_process_id())
+                        and self.name(fresh)=="Settings" and fresh.get_role()==self.A.Role.PAGE_TAB
+                        and self.showing(fresh) and self.enabled(fresh)
+                        and self.states(fresh).contains(self.A.StateType.SELECTED)
+                        and self.main_title() in repo_titles|{"GitEverything"}
+                        and command("xdotool","getactivewindow")==self.window)
+            wait(settings_selected,"owned selected Settings tab")
+            self.saw("Settings sections","Personalize GitEverything and manage integrations")
     def open_repo(self):
         self.open_repositories_tab()
-        self.click("FixtureRepo",roles=(self.A.Role.LIST_ITEM,self.A.Role.PUSH_BUTTON,self.A.Role.TABLE_CELL),prefix=True)
-        self.saw("FixtureRepo")
-        wait(lambda:self.main_title().startswith("FixtureRepo"),"native repo title")
+        self.navigate_known_nonconsent("fixture-repo")
     def enable_developer_mode(self):
         # Exact real role/action observed on signed 0.15.112 by hosted
         # 53017404170: unchecked toggle-button "Developer mode", ["check"].
@@ -543,7 +658,7 @@ class Driver:
         self.click("Enable");self.saw(DASH,"Enabled")
         self.record("declarative-enabled")
         self.current="repository-dashboard"
-        self.open_repo();self.click("Extensions",roles=(self.A.Role.PUSH_BUTTON,self.A.Role.PAGE_TAB,self.A.Role.RADIO_BUTTON))
+        self.open_repo();self.navigate_known_nonconsent("repo-extensions")
         self.saw("Repository extensions","Project guide","Review policy","Read-only review; publish only after confirmation")
         self.record("declarative-dashboard-rendered")
         self.current="declarative-disable-remove"

@@ -28,8 +28,13 @@ jobs:
           attempt3="0b814cc21e6fc3dab2f35f44a7ae35b09f9f8529"
           attempt4="3684b5c0c7b2562c601fb4d3b1ab8c9a13ed37cd"
           attempt5="c0c1b1fcf44c6441190ef43dcf3cef5d35315e23"
-          assert git("rev-parse","HEAD^")==attempt5 and git("rev-parse","HEAD^^")==attempt4 and git("rev-parse","HEAD^^^")==attempt3 and git("rev-parse","HEAD^^^^")==attempt2 and git("rev-parse","HEAD^^^^^")==attempt1 and git("rev-parse","HEAD^^^^^^")==source
-          assert set(git("diff","--name-only",attempt5,"HEAD").splitlines())=={
+          attempt6="ec125d51bf248ee4dba8a608810293cd29455ed4"
+          assert git("rev-parse","HEAD^")==attempt6 and git("rev-parse","HEAD^^")==attempt5 and git("rev-parse","HEAD^^^")==attempt4 and git("rev-parse","HEAD^^^^")==attempt3 and git("rev-parse","HEAD^^^^^")==attempt2 and git("rev-parse","HEAD^^^^^^")==attempt1 and git("rev-parse","HEAD^^^^^^^")==source
+          assert set(git("diff","--name-only",attempt6,"HEAD").splitlines())=={
+              ".github/workflows/e2e-published-plugin-smoke-015112.yml",
+              "scripts/e2e-published-plugin-linux.py",
+          }
+          assert set(git("diff","--name-only",attempt5,attempt6).splitlines())=={
               ".github/workflows/e2e-published-plugin-smoke-015112.yml",
               "scripts/e2e-published-plugin-linux.py",
           }
