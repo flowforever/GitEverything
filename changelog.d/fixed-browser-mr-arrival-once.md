@@ -1,0 +1,1 @@
+- Chrome and Edge integration opens a newly visited GitLab merge request only once per browser tab. Refocusing, refreshing or changing views within the same MR no longer brings GitEverything forward again. Update and reload the extension in Browser Integration settings to apply the fix.
