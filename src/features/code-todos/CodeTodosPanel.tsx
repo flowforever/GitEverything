@@ -23,7 +23,7 @@ import {
 } from "@/features/conversations/ConversationListPanel";
 import { refreshFailed } from "@/features/conversations/remote-section-state";
 import { presentError } from "@/lib/error-summary";
-import { useTodoScan } from "@/lib/git/queries";
+import { useCodeTodosContribution } from "@/lib/extensions/code-todos-adapter";
 import type { TodoScanItem } from "@/lib/git/types";
 import { listKeyboardNav } from "@/lib/list-keyboard-nav";
 import { useUiStore } from "@/lib/stores/ui";
@@ -82,20 +82,10 @@ export function CodeTodosPanel({
   // Derived in DEFAULT_MARKERS order so the query key (which includes `markers`)
   // is stable regardless of toggle order — per-set results just cache. All-off
   // is guarded below: the Rust side rejects an empty markers vec.
-  const markers = useMemo(
-    () => DEFAULT_MARKERS.filter((m) => enabledMarkers.has(m)),
-    [enabledMarkers],
-  );
-  const noMarkers = markers.length === 0;
-
-  // Heavy git-grep scan; the tab-active gate is a backstop (a hidden <Activity>
-  // already holds no query observers, same as InsightsPanel), and at least one
-  // marker must be selected (an empty vec errors server-side).
-  const scan = useTodoScan(
+  const { markers, noMarkers, scan, rescan } = useCodeTodosContribution(
     repoPath,
-    markers,
-    TODO_SCAN_CAP,
-    active && !noMarkers,
+    enabledMarkers,
+    active,
   );
   const allItems = scan.data?.items ?? [];
 
@@ -269,7 +259,7 @@ export function CodeTodosPanel({
           disabled={busy || noMarkers}
           focusableWhenDisabled={!noMarkers}
           render={heldButtonRender(busy && !noMarkers)}
-          onClick={() => scan.refetch()}
+          onClick={() => rescan()}
         >
           <ArrowClockwiseIcon className={cn(busy && "animate-spin")} />
         </Button>
@@ -294,7 +284,7 @@ export function CodeTodosPanel({
             : "Couldn't rescan for TODOs."
         }
         retryLabel="Retry scanning for TODOs"
-        onRetry={rescanFailed ? () => void scan.refetch() : undefined}
+        onRetry={rescanFailed ? () => void rescan() : undefined}
         className="shrink-0 border-b px-3 py-1.5"
       />
 
@@ -315,7 +305,7 @@ export function CodeTodosPanel({
             variant="outline"
             size="xs"
             className="mt-3"
-            onClick={() => scan.refetch()}
+            onClick={() => rescan()}
           >
             Retry
           </Button>

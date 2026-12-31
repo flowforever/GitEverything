@@ -3,6 +3,7 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
+import { hostJiraReads } from "@/lib/extensions/jira-read-adapter";
 import {
   keepPreviousDataForRepo,
   type PendingRepoWrite,
@@ -21,7 +22,6 @@ import {
   jiraIssueAssign,
   jiraIssueComment,
   jiraIssueCreate,
-  jiraIssueList,
   jiraIssueSetDueDate,
   jiraIssueSetLabels,
   jiraIssueSetOriginalEstimate,
@@ -31,7 +31,6 @@ import {
   jiraIssueTransitions,
   jiraIssueTransitionTo,
   jiraIssueTypes,
-  jiraIssueView,
   jiraLabels,
   jiraPermissions,
   jiraPriorities,
@@ -46,7 +45,6 @@ import {
   jiraKeyMatchesScope,
   jiraScopedKey,
   useJiraCredentialScope,
-  withJiraCredentialScope,
 } from "./credential-scope";
 import {
   clearJiraLink,
@@ -266,10 +264,7 @@ export function useJiraIssues(
       [...jiraIssuesKey(repo), site, project, state] as const,
       scope,
     ),
-    queryFn: () =>
-      withJiraCredentialScope(site, scope, () =>
-        jiraIssueList(site, project, state),
-      ),
+    queryFn: () => hostJiraReads.issueQueue(site, scope, project, state),
     enabled: !!link && scope.phase === "active",
     networkMode: "online",
     staleTime: 30_000,
@@ -290,10 +285,7 @@ export function useJiraIssue(
       ["repo", repo, "jira-issue", site, key] as const,
       scope,
     ),
-    queryFn: () =>
-      withJiraCredentialScope(site, scope, () =>
-        jiraIssueView(site, key as string),
-      ),
+    queryFn: () => hostJiraReads.issueDetail(site, scope, key as string),
     enabled: !!link && key !== null && scope.phase === "active",
     networkMode: "online",
     placeholderData: (previous, previousQuery) =>

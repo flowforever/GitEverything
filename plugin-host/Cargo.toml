@@ -1,0 +1,33 @@
+[package]
+name = "ge-plugin-host"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.98.0"
+license = "Apache-2.0"
+publish = false
+
+# Deliberately independent from src-tauri and its dependency lock/build.
+[workspace]
+
+[dependencies]
+# Release 52.0.1 (2026-12-22) includes security fixes. No default WASI,
+# cache, async/threads, GC, debugger, profiler or precompiled artifact loader.
+wasmtime = { version = "=52.0.1", default-features = false, features = ["std", "runtime", "component-model", "cranelift"] }
+ring = "=0.17.14"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = "=0.2.192"
+
+[dev-dependencies]
+# Match Wasmtime's exact tagged wasm-tools dependency line. WAT is for
+# compiled synthetic fixtures only, not accepted by the worker protocol.
+wat = "=1.264.0"
+# Existing exact wasm-tools lock packages, fixture-only Component encoding.
+wit-component = "=0.264.0"
+wit-parser = "=0.264.0"
+wasmparser = "=0.264.0"
+
+[profile.dev]
+debug = 0
+[profile.test]
+debug = 0

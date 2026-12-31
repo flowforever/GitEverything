@@ -3076,6 +3076,8 @@ export const PLAIN_GIT_RUNNERS = new Set([
   "run_git_raw_env",
   "run_git_raw_input_env",
   "run_git_spawn",
+  // Fixed credential-free broker read: direct spawn on the caller budget.
+  "run_git_broker_read",
 ]);
 export const UNGUARDED_GIT_RUNNERS = new Set([
   "run_git_mutating",

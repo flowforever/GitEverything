@@ -1,65 +1,26 @@
+import { hostForgeRepositoryReads } from "@/lib/extensions/forge-repository-read-adapter";
 import { invoke } from "@/lib/tauri/invoke";
 import type {
   AttachmentRefs,
   CommentOutcome,
   CreatedRef,
   EditOutcome,
-  ForgeTimelineEvent,
   ForgeUserList,
   GitLabLinkedIssue,
   IssueDependencies,
-  IssueDetails,
   IssueDevelopment,
-  IssueInfo,
   IssueRelation,
   IssueRelations,
   IssueType,
   Milestone,
   RemoteLens,
-  RemoteListFilter,
 } from "../types";
 
-/** An issue's activity timeline (labels, assignment, milestones, cross-references,
- *  state changes) for the issue view. Provider-neutral — the backend dispatches
- *  (GitHub GraphQL, GitLab resource events + system notes; Bitbucket issues are
- *  unsupported). */
-export const forgeIssueTimeline = (
-  repoPath: string,
-  number: number,
-  lens: RemoteLens,
-) =>
-  invoke<ForgeTimelineEvent[]>("forge_issue_timeline", {
-    repoPath,
-    number,
-    lens,
-  });
-
-export type IssueStateFilter = "open" | "closed";
-
-// Provider-neutral issue reads — the backend resolves the repo's provider and
-// dispatches, returning the same neutral `IssueInfo`/`IssueDetails` shapes. Most writes
-// are neutral too; the GitHub-only ones keep their `gh_issue_*` names (pin/unpin, issue
-// type, sub-issues/dependencies, linked branch) — trust the prefix, not this list.
-export const forgeIssueList = (
-  repoPath: string,
-  state: IssueStateFilter,
-  limit: number | undefined,
-  lens: RemoteLens,
-  filter: RemoteListFilter | null = null,
-) =>
-  invoke<IssueInfo[]>("forge_issue_list", {
-    repoPath,
-    state,
-    limit,
-    lens,
-    filter,
-  });
-
-export const forgeIssueView = (
-  repoPath: string,
-  number: number,
-  lens: RemoteLens,
-) => invoke<IssueDetails>("forge_issue_view", { repoPath, number, lens });
+// Existing Core issue queries and mutations preserve their exact native wire.
+export type { IssueStateFilter } from "@/lib/extensions/forge-repository-read-adapter";
+export const forgeIssueTimeline = hostForgeRepositoryReads.issue.timeline;
+export const forgeIssueList = hostForgeRepositoryReads.issue.list;
+export const forgeIssueView = hostForgeRepositoryReads.issue.details;
 
 /** Create an issue. Provider-neutral: `milestone` is the provider's milestone key
  *  (whatever `forgeMilestones` returned as `number`); only `issueType` is

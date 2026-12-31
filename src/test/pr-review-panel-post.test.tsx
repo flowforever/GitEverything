@@ -69,6 +69,13 @@ vi.mock("@/lib/stores/reviews", () => ({
   useReviewRun: vi.fn(),
   reviewRunSeq: vi.fn(),
 }));
+// Existing ReviewQuickRun mounts the native Extensions registry. Keep the
+// posting tests independent of that host boundary without suppressing other
+// unexpected IPC calls or changing their existing afterAll assertion.
+vi.mock("@/features/extensions/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/features/extensions/api")>()),
+  listExtensions: vi.fn(async () => ({ developerMode: false, plugins: [] })),
+}));
 vi.mock("@/lib/settings/queries", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/settings/queries")>()),
   useSettings: () => ({ data: DEFAULT_SETTINGS }),

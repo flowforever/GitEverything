@@ -100,10 +100,9 @@ export const OUTCOME_SOURCES: readonly OutcomeSource[] =
  *  roster — never a member of {@link OUTCOME_FILTERS}. */
 export const AUTOMATION_KIND_FILTERS = ["all", "failures"] as const;
 
-/** The agent CLIs offerable as the Default agent, in render order. Spelled out here
- *  rather than reusing lib/ai's identical `AgentKind` list because `lib/ai/agent.ts`
- *  imports `@tauri-apps/api/core` at load, which would break this module's
- *  no-install test. (The lib/ai leaves imported above import nothing at runtime.) */
+/** The existing host agent CLI identities in render order. Keep this
+ *  dependency-free leaf for healing/no-install tests; the fixed host provider
+ *  contribution derives its AgentKind and picker ordering from this tuple. */
 export const DEFAULT_AGENT_IDS = [
   "claude",
   "codex",
@@ -189,16 +188,16 @@ export const DEFAULT_SETTINGS: AppSettings = {
   showSelectionHint: true,
   showBoardSelectionHint: true,
   showLineStageHint: true,
-  autoCheckUpdates: true,
-  autoFetch: true,
+  autoCheckUpdates: import.meta.env.VITE_GITDESKTOP_REFACTOR_PREVIEW !== "1",
+  autoFetch: import.meta.env.VITE_GITDESKTOP_REFACTOR_PREVIEW !== "1",
   autoFetchInterval: "10",
   reviewDraftPrs: false,
   createPrsAsDraft: false,
   fetchLinkPreviews: true,
   seenGuideNudge: false,
-  analyticsEnabled: true,
+  analyticsEnabled: import.meta.env.VITE_GITDESKTOP_REFACTOR_PREVIEW !== "1",
   recordReplay: false,
-  seenAnalyticsNotice: false,
+  seenAnalyticsNotice: import.meta.env.VITE_GITDESKTOP_REFACTOR_PREVIEW === "1",
   lastSeenVersion: "",
   syntaxMap: {},
   customLanguages: [],

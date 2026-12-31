@@ -63,6 +63,9 @@ fn folder_arg(mut args: impl Iterator<Item = String>) -> Option<String> {
 
 #[cfg(windows)]
 pub fn open_from_args(app: &AppHandle, args: impl Iterator<Item = String>) {
+    if crate::app_identity::REFACTOR_PREVIEW {
+        return;
+    }
     if let Some(path) = folder_arg(args) {
         open_folder(app, path);
     }
@@ -70,6 +73,9 @@ pub fn open_from_args(app: &AppHandle, args: impl Iterator<Item = String>) {
 
 #[cfg(target_os = "macos")]
 pub fn register_finder_service(app: &AppHandle) {
+    if crate::app_identity::REFACTOR_PREVIEW {
+        return;
+    }
     use std::ffi::{c_char, CStr};
     use std::sync::OnceLock;
 

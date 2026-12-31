@@ -479,6 +479,16 @@ it("keeps the exact old selected file and unsent line draft read-only until expl
           if (args?.repoPath !== repoPath)
             return fail("Wrong synthetic syntax checkout");
           return null as T;
+        case "extension_list":
+          if (args !== undefined)
+            return fail("Unexpected extension registry read arguments");
+          return {
+            developerMode: false,
+            plugins: [],
+            harnessDescriptors: [],
+            passiveSlotRegistryAvailable: true,
+            passiveSlotConflicts: [],
+          } as T;
         case "agent_progress_settings":
           return {
             scopeRoots: [],
@@ -796,12 +806,33 @@ it("keeps the exact old selected file and unsent line draft read-only until expl
     const unchangedRow = await screen.findByRole("treeitem", {
       name: /unchanged.ts/,
     });
-    fireEvent.click(unchangedRow);
+    // The first source-only view resolves its actual lazy component here.
+    // Await that module under act so runner transform speed cannot race
+    // the immutable source query or the real selected-file DOM assertion.
+    await act(async () => {
+      fireEvent.click(unchangedRow);
+      await import("@/features/pulls/PrSourceFile");
+    });
+    await waitFor(
+      () =>
+        expect(calls).toContainEqual({
+          command: "git_pr_snapshot_file",
+          args: expect.objectContaining({
+            repoPath,
+            lens: "origin",
+            headSha: headA,
+            filePath: unchanged,
+          }),
+        }),
+      { timeout: 12000 },
+    );
     const unchangedMarker = () =>
       container.querySelector(
         `[data-diff-file-path="${unchanged}"][data-diff-head-sha="${headA}"][data-diff-content-side="new"]`,
       );
-    await waitFor(() => expect(unchangedMarker()).toBeInTheDocument());
+    await waitFor(() => expect(unchangedMarker()).toBeInTheDocument(), {
+      timeout: 12000,
+    });
     expect(
       screen.queryByText("Restoring selected file…"),
     ).not.toBeInTheDocument();
@@ -1057,6 +1088,16 @@ it("keeps the exact old selected file and unsent line draft read-only until expl
       screen.getByRole("textbox", { name: "Leave a comment" }),
     ).toHaveValue("Private conversation draft");
     expect(violations).toEqual([]);
+    const extensionReads = calls.filter(({ command }) =>
+      command.startsWith("extension_"),
+    );
+    expect(extensionReads.length).toBeGreaterThan(0);
+    expect(extensionReads).toEqual(
+      extensionReads.map(() => ({
+        command: "extension_list",
+        args: undefined,
+      })),
+    );
     console.log(
       "MR005 contract adopted",
       JSON.stringify({

@@ -1,0 +1,52 @@
+{
+  "schemaVersion": 1,
+  "id": "example.mywork-dashboard",
+  "displayName": "My Work Dashboard",
+  "publisher": "example",
+  "version": "1.0.0",
+  "engines": {
+    "gitEverything": ">=0.14.0 <1.0.0",
+    "pluginApi": "^1.0.0"
+  },
+  "runtime": {
+    "kind": "declarative"
+  },
+  "activationEvents": [],
+  "permissions": [],
+  "contributes": {
+    "reviewProfiles": [],
+    "views": [
+      {
+        "id": "mywork-dashboard",
+        "title": "My Work Guide",
+        "location": "myWork.queue",
+        "kind": "dashboard",
+        "description": "Static guidance beside the existing work queues.",
+        "sections": [
+          {
+            "title": "Review checklist",
+            "items": [
+              {
+                "label": "Before review",
+                "value": "Confirm the exact comparison and review scope"
+              },
+              {
+                "label": "Before publishing",
+                "value": "Recheck findings and confirm publication explicitly"
+              }
+            ]
+          },
+          {
+            "title": "Data access",
+            "items": [
+              {
+                "label": "Work queues and accounts",
+                "value": "No live data access in this declarative dashboard"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

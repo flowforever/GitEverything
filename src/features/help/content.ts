@@ -5144,6 +5144,18 @@ you typed, and a failed save says so and keeps the bar up until one succeeds.
 
 Sections:
 
+{{ai}}In the separate extension-platform Preview, **Extensions → Host-managed
+Harness integrations** shows OpenCode and Pi Agent readiness. Pi Agent remains
+unavailable for execution. After preparing the local companion checkout,
+refresh Pi observation, then select a candidate executable in the native
+picker and explicitly confirm Observe only. This retains metadata and never
+verifies Pi or starts a provider. Refresh rechecks the candidate and checkout;
+revoke removes the observation. Existing OpenCode settings and Codex sessions
+are unchanged.{{/ai}}
+OpenCode provides its own metadata-only Preview candidate observation with
+independent refresh, selection and revocation. Existing Core OpenCode settings
+and execution policy are unchanged; no provider connection or run is granted.
+
 - **General** — hide AI features (which also hides finished AI activity in the activity
   dock and notification inbox, mutes AI desktop notifications, and pauses your automations
   until you show them again — your rules are kept), keep running in the **system tray** on

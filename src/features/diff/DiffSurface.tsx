@@ -2600,6 +2600,10 @@ export function DiffContent({
   const fullAvailable =
     fullAvailability?.identity === fullChoiceIdentity &&
     fullAvailability.available;
+  const canPreview =
+    showsToolbar &&
+    !dataIsPlaceholder &&
+    canPreviewMarkdown(filePath, repoPath, previewRevs);
   const [mdView, setMdView, requestMarkdownRaw] = useMarkdownFileView(
     JSON.stringify([
       repoPath,
@@ -2609,11 +2613,8 @@ export function DiffContent({
       previewRevs?.newRev,
     ]),
     previewRevs,
+    canPreview,
   );
-  const canPreview =
-    showsToolbar &&
-    !dataIsPlaceholder &&
-    canPreviewMarkdown(filePath, repoPath, previewRevs);
   const canSwitchSvg =
     isSvgDiffPath(filePath) &&
     !isPending &&
@@ -2825,7 +2826,20 @@ export function DiffContent({
           </span>
         )}
         {canSwitchSvg && (
-          <SvgViewToggle image={svgImage} onChange={setSvgImage} />
+          <SvgViewToggle
+            image={svgImage}
+            scope={[
+              repoPath,
+              filePath,
+              anchorCommit,
+              imageRevs?.old,
+              imageRevs?.new,
+              data?.oldPath,
+              data?.text,
+            ]}
+            protectComposer
+            onChange={setSvgImage}
+          />
         )}
         {/* The picker and the options sheet configure the raw diff, so they
             leave the cluster while Preview is up (the same swap this row

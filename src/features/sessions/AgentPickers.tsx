@@ -29,9 +29,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { type AgentKind, isAgentKind } from "@/lib/ai/agent";
+import type { AgentKind } from "@/lib/ai/agent";
 import { modelPickerEmptyText, useAgentModels } from "@/lib/ai/models";
 import { EFFORT_LEVEL_LABELS, EFFORT_LEVELS } from "@/lib/ai/review-effort";
+import {
+  AGENT_PROVIDERS_ID,
+  hostAgentProviders,
+} from "@/lib/extensions/agent-provider-adapter";
 import { hasChordModifier } from "@/lib/hotkeys/binding";
 import type { McpServer } from "@/lib/settings/api";
 import { useUiStore } from "@/lib/stores/ui";
@@ -42,13 +46,9 @@ import { cn } from "@/lib/utils";
 // their own module so those surfaces don't import each other (the composer imports
 // the ensemble dialog, which needs the pickers — a cycle if they lived together).
 
-/** Compact display labels for each agent CLI — for list rows, headers, badges. */
-export const AGENT_LABELS: Record<AgentKind, string> = {
-  claude: "Claude",
-  codex: "Codex",
-  copilot: "Copilot",
-  opencode: "opencode",
-};
+const providerContribution = hostAgentProviders.resolve(AGENT_PROVIDERS_ID);
+/** Existing compact labels across session, MR Chat and research headers. */
+export const AGENT_LABELS = providerContribution.compactLabels;
 
 /** The warning shown when a container session's agent isn't baked into the image.
  *  One source so the composer's isolation note and the best-of-N arms can't drift. */
@@ -565,15 +565,8 @@ export function ComposerOptions({
   );
 }
 
-/** Trigger + popup labels for the agent Select. Deliberately not AGENT_LABELS:
- *  this picker spells Copilot out ("GitHub Copilot") where the compact list-row
- *  label doesn't. One source so the trigger can never drift from the popup. */
-const AGENT_PICKER_ITEMS: Record<AgentKind, string> = {
-  claude: "Claude",
-  codex: "Codex",
-  copilot: "GitHub Copilot",
-  opencode: "opencode",
-};
+// The shared actual host Select uses the same immutable catalog as Settings.
+const AGENT_PICKER_ITEMS = providerContribution.pickerItems;
 
 /** Picks the CLI for a NEW session (fixed once it starts). Every agent runs either
  *  way — host (worktree-confined; Codex adds its own OS-enforced sandbox) or
@@ -590,7 +583,7 @@ export function AgentPicker({
     <Select
       items={AGENT_PICKER_ITEMS}
       value={value}
-      onValueChange={(v) => onChange(isAgentKind(v) ? v : "claude")}
+      onValueChange={(v) => onChange(providerContribution.selectNew(v))}
     >
       <SelectTrigger
         size="sm"

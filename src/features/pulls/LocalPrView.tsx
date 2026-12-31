@@ -66,7 +66,6 @@ import {
 } from "@/lib/branch-rules/queries";
 import { copyText } from "@/lib/clipboard";
 import {
-  gitBranchDiff,
   type LocalPrMergeAbortOutcome,
   type MergeStrategy,
 } from "@/lib/git/api";
@@ -93,6 +92,7 @@ import {
   useDefaultBranch,
   useDiscardLocalPrUpdate,
   useForgeStatus,
+  useLocalReviewComparison,
   useMergeLocalPr,
   usePendingLocalPrWrites,
   usePendingRepoWrites,
@@ -100,10 +100,15 @@ import {
   useStartLocalPrUpdate,
   useUpdateBranchFrom,
 } from "@/lib/git/queries";
-import { providerLabel } from "@/lib/git/types";
+import { type LocalReviewComparison, providerLabel } from "@/lib/git/types";
 import { useHotkeyAction } from "@/lib/hotkeys/hotkeys";
 import { useGenerateChordHint } from "@/lib/hotkeys/useGenerateChord";
 import { type LocalPr, openPendingUpdate } from "@/lib/pulls/local";
+import {
+  localReviewComparisonKey,
+  localReviewContext,
+  validLocalReviewComparison,
+} from "@/lib/pulls/local-review-comparison";
 import type { PrSection } from "@/lib/pulls/pr-section";
 import {
   LOCAL_PR_RECORD_WRITES_FAMILY,
@@ -568,6 +573,12 @@ export function LocalPrView({
   // Everything from here to the early return feeds a hook argument, so it is
   // declared above that return (a const below it would be in its dead zone).
   const isSelectedPr = selectedPr?.kind === "local" && selectedPr.id === id;
+  const reviewComparison = useLocalReviewComparison(
+    repoPath,
+    pr?.base ?? null,
+    pr?.head ?? null,
+    isSelectedPr && aiEnabled && section === "review",
+  );
   // A promotion pull request (main → staging) stays permanently behind its base,
   // and "Update branch" would merge the base back INTO the head, inverting the
   // flow. The head IS the default branch (a name comparison: a topology probe
@@ -1090,6 +1101,18 @@ export function LocalPrView({
         },
         { cancelRefetch: false },
       ),
+      queryClient.refetchQueries(
+        {
+          queryKey: repoKeys.localReviewComparison(
+            moved.repo,
+            moved.base,
+            moved.head,
+          ),
+          exact: true,
+          type: "all",
+        },
+        { cancelRefetch: false },
+      ),
     ]);
   }
 
@@ -1483,23 +1506,43 @@ export function LocalPrView({
         <PrReviewPanel
           prKind="local"
           prRef={id}
-          context={{
+          stale={
+            !isSelectedPr ||
+            reviewComparison.isFetching ||
+            !reviewComparison.isSuccess ||
+            !validLocalReviewComparison(reviewComparison.data)
+          }
+          context={localReviewContext({
+            repoPath,
+            base: pr.base,
+            head: pr.head,
             title: pr.title,
             body: pr.body,
-            commitSubjects: ahead.map((c) => c.subject),
-            repoPath,
-            // A local PR has no forge lens; "origin" keeps its per-PR review stores
-            // on the keys they used before the lens dimension existed.
-            lens: "origin",
-            // `ahead` (git log) is newest-first, so the head is the first entry.
-            headSha: ahead[0]?.hash,
-            loadDiff: () =>
-              gitBranchDiff(repoPath, pr.base, pr.head, 200000).then((d) => ({
-                text: d.text,
-                truncated: d.truncated,
-                files: d.files,
-              })),
-          }}
+            pins:
+              isSelectedPr && reviewComparison.isSuccess
+                ? reviewComparison.data
+                : undefined,
+            isCurrent: (pins) => {
+              const live = useUiStore.getState();
+              const key = repoKeys.localReviewComparison(
+                repoPath,
+                pr.base,
+                pr.head,
+              );
+              const current =
+                queryClient.getQueryState<LocalReviewComparison>(key);
+              return (
+                live.repoPath === repoPath &&
+                live.selectedPr?.kind === "local" &&
+                live.selectedPr.id === id &&
+                current?.status === "success" &&
+                current.fetchStatus === "idle" &&
+                validLocalReviewComparison(current.data) &&
+                localReviewComparisonKey(current.data) ===
+                  localReviewComparisonKey(pins)
+              );
+            },
+          })}
           posting={reviewPosting}
           // The body arrives pre-branded from the panel; stamp the synthetic
           // author so it renders as a GitDesktop-posted review, not authorless.

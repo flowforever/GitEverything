@@ -256,7 +256,7 @@ fn sweep_stale_fallback_dirs(
 /// Store path: tests with a Git admin directory under temp use `gd-oplog-test.json`;
 /// overrides, hashed test bases and the app-data base use `opslog.json`.
 pub fn store_path(repo: &str) -> AppResult<PathBuf> {
-    let override_dir = std::env::var("GD_OPLOG_DIR").ok().filter(|d| !d.is_empty());
+    let override_dir = if crate::app_identity::REFACTOR_PREVIEW { None } else { std::env::var("GD_OPLOG_DIR").ok().filter(|d| !d.is_empty()) };
     if cfg!(test) && override_dir.is_none() {
         let (base, name) = resolve_test_store(repo);
         return Ok(base.join(name));

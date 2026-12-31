@@ -1,5 +1,10 @@
 import { CheckCircleIcon, WarningCircleIcon } from "@phosphor-icons/react";
 import { Spinner } from "@/components/ui/spinner";
+import {
+  AGENT_SESSION_METADATA_ID,
+  hostAgentSessionMetadata,
+  type SessionStatusKind,
+} from "@/lib/extensions/agent-session-metadata";
 import { cn } from "@/lib/utils";
 import type { AgentSession } from "./store";
 
@@ -13,25 +18,27 @@ import type { AgentSession } from "./store";
  *  - review   — there are checkpoint commits to keep/discard (filled dot)
  *  - idle     — nothing to review yet (hollow dot)
  */
-export type SessionStatusKind =
-  | "working"
-  | "error"
-  | "review"
-  | "idle"
-  | "kept";
+export type { SessionStatusKind } from "@/lib/extensions/agent-session-metadata";
+
+const sessionMetadata = hostAgentSessionMetadata.resolve(
+  AGENT_SESSION_METADATA_ID,
+);
 
 export function sessionStatus(s: AgentSession): {
   kind: SessionStatusKind;
   label: string;
 } {
-  if (s.running) return { kind: "working", label: "Working…" };
-  if (s.kept) return { kind: "kept", label: "Kept" };
+  // Reduce the already-selected host record before crossing the contribution
+  // boundary. It never receives session IDs, paths, transcript, model, native
+  // resume ID, commit SHA, raw error text, MCP servers or credential data.
   const last = s.turns[s.turns.length - 1];
-  if (last?.status === "error" && last.error !== "Cancelled.")
-    return { kind: "error", label: "Failed" };
-  if (s.headHash !== s.base)
-    return { kind: "review", label: "Ready to review" };
-  return { kind: "idle", label: "No changes yet" };
+  return sessionMetadata.project({
+    provider: s.agent,
+    running: s.running,
+    kept: s.kept,
+    lastTurnFailed: last?.status === "error" && last.error !== "Cancelled.",
+    hasCheckpointChanges: s.headHash !== s.base,
+  }).status;
 }
 
 function StatusGlyph({ kind }: { kind: SessionStatusKind }) {

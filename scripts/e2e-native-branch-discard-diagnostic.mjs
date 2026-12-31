@@ -17,6 +17,19 @@ export function qualifiesDiscardTarget(s) {
 export function qualifiesDiscardClick(e) {
   return Array.isArray(e)&&e.length===1&&e[0]?.trusted===true&&e[0]?.sameNode===true&&e[0]?.label===LABEL&&e[0]?.title===TITLE;
 }
+// Git may temporarily unlink a tracked file while restoring index bytes.
+// Only the exact post-confirm ENOENT is observational; no mutation/retry.
+export function readDiscardBytes(file, actionRequested, read = readFileSync) {
+  try {
+    return createHash("sha256").update(read(file)).digest("hex");
+  } catch (error) {
+    if (actionRequested && error?.code === "ENOENT" && error.path === file) return null;
+    throw error;
+  }
+}
+export function discardGitRestored(state, expectedCleanBytes) {
+  return state.status === "" && state.bytes === expectedCleanBytes;
+}
 export async function diagnosticFinalBranchDiscard({api,dom,until,git,repo,out,head,cleanBytes,dirtyBytes,expectState,shot}) {
   assert.equal(process.env.GITHUB_ACTIONS,"true");
   assert.equal(process.env.RUNNER_OS,"Linux");
@@ -43,7 +56,7 @@ export async function diagnosticFinalBranchDiscard({api,dom,until,git,repo,out,h
   `;
   const target=() => dom(targetScript+"return t;");
   const sample=async phase=>{
-    const status=git("status","--porcelain"),bytes=sha(readFileSync(file));
+    const status=git("status","--porcelain"),bytes=readDiscardBytes(file,actionRequested);
     const ui=await dom(`const s=window[${JSON.stringify(STATE)}];
       return {clicks:s?.clicks??[],toasts:s?.toasts??[],errors:s?.errors??[],overflow:s?.overflow??false,
         titles:[...document.querySelectorAll('[data-slot="dialog-content"][data-open] [data-slot="dialog-title"]')].map(n=>n.textContent.trim()).slice(0,8),
@@ -97,7 +110,7 @@ export async function diagnosticFinalBranchDiscard({api,dom,until,git,repo,out,h
     await api("POST","/element/"+rows[0][ELEMENT]+"/click",{});
     const after=await sample("after-confirm");
     assert.ok(qualifiesDiscardClick(after.ui.clicks),"actual trusted exact held confirm click absent");
-    await until(async()=>{const s=await sample("after-confirm");return s.status==="";},"actual branch fixture clean",60000);
+    await until(async()=>{const s=await sample("after-confirm");return discardGitRestored(s,expectedCleanBytes);},"actual branch fixture clean with exact restored tracked bytes",60000);
     const done=await sample("complete");
     assert.ok(qualifiesDiscardClick(done.ui.clicks)&&!done.ui.overflow,"actual confirm evidence invalid or truncated");
     assert.equal(done.bytes,expectedCleanBytes);

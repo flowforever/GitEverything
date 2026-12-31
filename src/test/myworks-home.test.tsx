@@ -12,6 +12,11 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  type ExtensionState,
+  type ExtensionSummary,
+  extensionKey,
+} from "@/features/extensions/api";
 import { MyWorkScreen } from "@/features/mywork/MyWorkScreen";
 import { WorkDocumentBar } from "@/features/mywork/WorkDocumentBar";
 import { TabPanel } from "@/features/repository/TabPanel";
@@ -22,6 +27,7 @@ import type { WorkTodo } from "@/lib/git/types/gitlab-work";
 import { type AppSettings, DEFAULT_SETTINGS } from "@/lib/settings/api";
 import { useUiStore } from "@/lib/stores/ui";
 import { installTransport } from "@/lib/transport";
+import { structuredPlugin } from "./structured-view-fixture";
 
 let settings: AppSettings;
 let calls: { command: string; args: Record<string, unknown> | undefined }[];
@@ -29,6 +35,8 @@ let todos: WorkTodo[];
 let failCompletion = false;
 let cloneWait: Promise<string> | null = null;
 let viewer = "first-user";
+let extensions: ExtensionState;
+let extensionRead: Promise<ExtensionState> | null;
 vi.mock("@/lib/settings/queries", async (original) => ({
   ...(await original<typeof import("@/lib/settings/queries")>()),
   useSettings: () => ({ data: settings, isPending: false }),
@@ -47,6 +55,8 @@ beforeEach(() => {
   failCompletion = false;
   cloneWait = null;
   viewer = "first-user";
+  extensions = { developerMode: false, plugins: [] };
+  extensionRead = null;
   todos = ["git.one.test", "git.two.test"].map((host) => ({
     id: "9007199254740993",
     host,
@@ -65,6 +75,8 @@ beforeEach(() => {
       args?: Record<string, unknown>,
     ): Promise<T> => {
       calls.push({ command, args });
+      if (command === "extension_list")
+        return (extensionRead ? await extensionRead : extensions) as T;
       if (command === "github_work_accounts") return [] as T;
       if (command === "gitlab_work_hosts")
         return ["git.one.test", "git.two.test"] as T;
@@ -398,4 +410,281 @@ describe("GitLab work home", () => {
     );
     expect(screen.getByText("Review git.one.test")).toBeVisible();
   });
+});
+
+const staticDashboard: ExtensionSummary = {
+  id: "fixture.work",
+  displayName: "Fixture Work",
+  version: "1.0.0",
+  publisher: "fixture",
+  source: "local-directory",
+  runtimeKind: "declarative",
+  digest: "a".repeat(64),
+  enabled: true,
+  builtIn: false,
+  permissions: [],
+  contributes: {
+    views: [
+      {
+        id: "work",
+        title: "Fixture work guide",
+        location: "myWork.queue",
+        kind: "dashboard",
+        sections: [
+          {
+            title: "Static",
+            items: [{ label: "Guide", value: "<img src=x onerror=alert(1)>" }],
+          },
+        ],
+      },
+      {
+        id: "repo",
+        title: "Repository-only guide",
+        location: "repo.tab",
+        kind: "dashboard",
+        sections: [
+          {
+            title: "Static",
+            items: [{ label: "Guide", value: "Repository-only information" }],
+          },
+        ],
+      },
+    ],
+  },
+};
+function showExtensionWork(verticalTabs = false, active = true) {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  const renderView = (active: boolean) => (
+    <QueryClientProvider client={client}>
+      <MyWorkScreen active={active} verticalTabs={verticalTabs} />
+    </QueryClientProvider>
+  );
+  const view = render(renderView(active));
+  return {
+    ...view,
+    client,
+    setActive: (active: boolean) => view.rerender(renderView(active)),
+  };
+}
+describe("declarative My Work static dashboard host", () => {
+  it.each([false, true])(
+    "opens a static guide alongside unchanged work queues and filters (vertical=%s)",
+    async (vertical) => {
+      extensions = { developerMode: true, plugins: [staticDashboard] };
+      const { container } = showExtensionWork(vertical);
+      await screen.findByText("No open items in this category.");
+      const toggle = await screen.findByRole("button", {
+        name: "Extension dashboards",
+      });
+      expect(toggle).toHaveAttribute("aria-expanded", "false");
+      expect(screen.queryByText("<img src=x onerror=alert(1)>")).toBeNull();
+      const category = useUiStore.getState().workCategory;
+      const filter = screen.getByRole("combobox", { name: "Filter your work" });
+      fireEvent.change(filter, { target: { value: "search unchanged" } });
+      fireEvent.click(toggle);
+      await screen.findByRole("article", { name: "Fixture work guide" });
+      expect(screen.getByText("<img src=x onerror=alert(1)>")).toBeVisible();
+      expect(container.querySelector("img")).toBeNull();
+      expect(screen.queryByText("Repository-only information")).toBeNull();
+      expect(useUiStore.getState().workCategory).toBe(category);
+      expect(filter).toHaveValue("search unchanged");
+      expect(
+        calls
+          .filter(({ command }) => command === "extension_list")
+          .every(({ args }) => args === undefined),
+      ).toBe(true);
+      fireEvent.click(
+        screen.getByRole("button", { name: "Hide extension dashboards" }),
+      );
+      expect(
+        screen.queryByRole("article", { name: "Fixture work guide" }),
+      ).toBeNull();
+      expect(filter).toHaveValue("search unchanged");
+    },
+  );
+
+  it("hides static content during native verification, removes it on revocation and requires a new explicit open", async () => {
+    extensions = { developerMode: true, plugins: [staticDashboard] };
+    const { client } = showExtensionWork();
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Extension dashboards" }),
+    );
+    await screen.findByRole("article", { name: "Fixture work guide" });
+    let finish!: (state: ExtensionState) => void;
+    extensionRead = new Promise((resolve) => {
+      finish = resolve;
+    });
+    act(() => {
+      void client.invalidateQueries({ queryKey: extensionKey, exact: true });
+    });
+    await screen.findByText("Checking extension registry…");
+    expect(
+      screen.queryByRole("article", { name: "Fixture work guide" }),
+    ).toBeNull();
+    extensions = {
+      developerMode: true,
+      plugins: [{ ...staticDashboard, enabled: false }],
+    };
+    await act(async () => finish(extensions));
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("button", { name: "Extension dashboards" }),
+      ).toBeNull(),
+    );
+    expect(
+      screen.queryByRole("button", { name: "Hide extension dashboards" }),
+    ).toBeNull();
+    expect(
+      screen.queryByRole("article", { name: "Fixture work guide" }),
+    ).toBeNull();
+    extensionRead = null;
+    extensions = { developerMode: true, plugins: [staticDashboard] };
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: extensionKey, exact: true });
+    });
+    expect(
+      await screen.findByRole("button", { name: "Extension dashboards" }),
+    ).toHaveAttribute("aria-expanded", "false");
+    expect(
+      screen.queryByRole("article", { name: "Fixture work guide" }),
+    ).toBeNull();
+  });
+
+  it("does not mount repo-only, ungranted, disabled, or inactive contributions in My Work", async () => {
+    const repoOnly = {
+      ...staticDashboard,
+      id: "fixture.repo",
+      contributes: { views: [staticDashboard.contributes.views![1]!] },
+    };
+    const denied = {
+      ...staticDashboard,
+      id: "fixture.denied",
+      permissions: [{ capability: "forge.read", scope: "activeAccount" }],
+    };
+    const disabled = {
+      ...staticDashboard,
+      id: "fixture.disabled",
+      enabled: false,
+    };
+    extensions = { developerMode: true, plugins: [repoOnly, denied, disabled] };
+    const { client, setActive } = showExtensionWork();
+    await waitFor(() =>
+      expect(calls.some(({ command }) => command === "extension_list")).toBe(
+        true,
+      ),
+    );
+    expect(
+      screen.queryByRole("button", { name: "Extension dashboards" }),
+    ).toBeNull();
+    extensions = { developerMode: true, plugins: [staticDashboard] };
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: extensionKey, exact: true });
+    });
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Extension dashboards" }),
+    );
+    await screen.findByRole("article", { name: "Fixture work guide" });
+    setActive(false);
+    expect(
+      screen.queryByRole("article", { name: "Fixture work guide" }),
+    ).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Extension dashboards" }),
+    ).toBeNull();
+    setActive(true);
+    expect(
+      await screen.findByRole("button", { name: "Extension dashboards" }),
+    ).toHaveAttribute("aria-expanded", "false");
+  });
+});
+
+it("opens the exact existing My Work queue only through an explicit structured button and a fresh native declaration", async () => {
+  extensions = {
+    developerMode: true,
+    plugins: [structuredPlugin("myWork.queue")],
+  };
+  showExtensionWork();
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Extension dashboards" }),
+  );
+  await screen.findByRole("article", { name: "Fixture structured view" });
+  expect(screen.getByRole("table", { name: "Fixture records" })).toBeVisible();
+  expect(useUiStore.getState().workCategory).toBe("mine");
+  const reads = calls.filter(
+    ({ command }) => command === "extension_list",
+  ).length;
+  fireEvent.click(
+    screen.getByRole("button", { name: "Open fixture Mentioned" }),
+  );
+  await waitFor(() =>
+    expect(useUiStore.getState().workCategory).toBe("mentioned"),
+  );
+  expect(
+    screen.queryByRole("article", { name: "Fixture structured view" }),
+  ).toBeNull();
+  expect(
+    calls.filter(({ command }) => command === "extension_list"),
+  ).toHaveLength(reads + 1);
+  expect(
+    calls
+      .filter(({ command }) => command === "extension_list")
+      .every(({ args }) => args === undefined),
+  ).toBe(true);
+});
+
+it("rejects a late structured My Work click after the user selected a different queue", async () => {
+  const plugin = structuredPlugin("myWork.queue");
+  extensions = { developerMode: true, plugins: [plugin] };
+  showExtensionWork();
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Extension dashboards" }),
+  );
+  await screen.findByRole("article", { name: "Fixture structured view" });
+  let finish!: (state: ExtensionState) => void;
+  extensionRead = new Promise((resolve) => {
+    finish = resolve;
+  });
+  fireEvent.click(
+    screen.getByRole("button", { name: "Open fixture Mentioned" }),
+  );
+  expect(
+    screen.getByRole("button", { name: "Open fixture Mentioned" }),
+  ).toBeDisabled();
+  act(() => useUiStore.getState().setWorkCategory("watched"));
+  await act(async () => finish(extensions));
+  await screen.findByText(
+    "Extension action is no longer available. Refresh and try again.",
+  );
+  expect(useUiStore.getState().workCategory).toBe("watched");
+});
+
+it("retiring a pending structured action is irreversible when the work queue changes away and back", async () => {
+  const plugin = structuredPlugin("myWork.queue");
+  extensions = { developerMode: true, plugins: [plugin] };
+  showExtensionWork();
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Extension dashboards" }),
+  );
+  await screen.findByRole("article", { name: "Fixture structured view" });
+  let finish!: (state: ExtensionState) => void;
+  extensionRead = new Promise((resolve) => {
+    finish = resolve;
+  });
+  fireEvent.click(
+    screen.getByRole("button", { name: "Open fixture Mentioned" }),
+  );
+  expect(
+    screen.getByRole("button", { name: "Open fixture Mentioned" }),
+  ).toBeDisabled();
+  act(() => {
+    useUiStore.getState().setWorkCategory("watched");
+    useUiStore.getState().setWorkCategory("mine");
+  });
+  await act(async () => finish(extensions));
+  await screen.findByText(
+    "Extension action is no longer available. Refresh and try again.",
+  );
+  expect(useUiStore.getState().workCategory).toBe("mine");
 });

@@ -9,8 +9,11 @@ signed_audit=load_signed_fixture('e2e-historical-ledger-audit')
 class Tests(unittest.TestCase):
  def test_exact_disjoint_historical_one_cell_requires_merge(self):
   p=m.int003.proof(ROOT);signedpath=ROOT/snapshot.FILE;signedprior=snapshot.prior_bytes(ROOT,signed_audit)
+  # This positive replay verifies the historical merged catalog, not the
+  # current product catalog, which may legitimately add new candidate evidence.
+  catalogpath=ROOT/"test/e2e/catalog/cases.json";catalogprior=m.raw(ROOT,m.BASE,"test/e2e/catalog/cases.json")
   read=pathlib.Path.read_bytes
-  with patch.object(pathlib.Path,"read_bytes",lambda self:signedprior if self==signedpath else read(self)):
+  with patch.object(pathlib.Path,"read_bytes",lambda self:catalogprior if self==catalogpath else signedprior if self==signedpath else read(self)):
    r=m.combined(ROOT,p)
   self.assertEqual((r['verifiedHistoricalFunctionalCount'],r['canonicalCount'],r['historicalNativeCount'],r['combinedNativeCount'],r['signedCoreCount']),(184,15,34,37,19))
   self.assertEqual(len(set(r['historicalFunctionalKeys'])),184);self.assertEqual(r['newRows'],[{'key':m.KEY,'level':'native','platform':'linux','policy':m.int003.POLICY,'proofSha256':m.int003.SHA}]);self.assertTrue(r['mergeRequired'])

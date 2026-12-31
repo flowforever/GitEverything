@@ -461,6 +461,161 @@ pub(crate) async fn run_git_raw_input_env(
     run_git_spawn(repo_path, args, input.map(str::as_bytes), envs, timeout).await
 }
 
+fn broker_cached_git(cache:&OnceCell<PathBuf>)->AppResult<PathBuf>{
+    let git=cache.get().filter(|path|path.is_absolute()).ok_or(AppError::GitNotFound)?;
+    Ok(git.clone())
+}
+
+#[cfg(test)]
+mod broker_cache_tests {
+    use super::*;
+    #[test]
+    fn private_broker_cache_never_resolves_or_launches_a_cold_or_relative_git(){
+        let cold=OnceCell::new();
+        assert!(matches!(broker_cached_git(&cold),Err(AppError::GitNotFound)));
+        let relative=OnceCell::new();
+        relative.set(PathBuf::from("git")).unwrap();
+        assert!(matches!(broker_cached_git(&relative),Err(AppError::GitNotFound)));
+        let trusted=OnceCell::new();
+        let absolute=std::env::current_dir().unwrap().join("synthetic-fixed-git");
+        trusted.set(absolute.clone()).unwrap();
+        assert_eq!(broker_cached_git(&trusted).unwrap(),absolute);
+    }
+}
+/// Fixed local-only native extension read operations. No caller-provided argv,
+/// shell, config, pathspec or ref syntax reaches this boundary.
+pub(crate) enum BrokerGitRead<'a> {
+    TopLevel,
+    CommonDir,
+    GitDir,
+    HeadCommit,
+    HeadBranch,
+    ObjectFormat,
+    UserModeStatus,
+    Object(&'a str),
+}
+
+/// Private broker reads deliberately use a separate, credential-free command
+/// environment. Ordinary Git operations keep their existing runner and PATH.
+pub(crate) async fn run_git_broker_read(
+    checkout: &std::path::Path,
+    operation: BrokerGitRead<'_>,
+    output_limit: usize,
+    timeout: Duration,
+) -> AppResult<Vec<u8>> {
+    if output_limit == 0 || output_limit > 256 * 1024 || timeout.is_zero() {
+        return Err(AppError::InvalidArgument("Invalid immutable read budget.".into()));
+    }
+    let mut input = None;
+    let args: &[&str] = match operation {
+        BrokerGitRead::TopLevel => &["rev-parse", "--show-toplevel"],
+        BrokerGitRead::CommonDir => &["rev-parse", "--path-format=absolute", "--git-common-dir"],
+        BrokerGitRead::GitDir => &["rev-parse", "--absolute-git-dir"],
+        BrokerGitRead::HeadCommit => &["rev-parse", "--verify", "HEAD^{commit}"],
+        BrokerGitRead::HeadBranch => &["symbolic-ref", "--quiet", "HEAD"],
+        BrokerGitRead::ObjectFormat => &["rev-parse", "--show-object-format"],
+        // Native fixed read of the prepared checkout. No guest path/flags,
+        // no rename inference or recursive submodule access, no index write.
+        BrokerGitRead::UserModeStatus => &["-c","status.aheadBehind=true","-c","status.renames=false",
+            "status","--porcelain=v2","--branch","--untracked-files=all","--ignore-submodules=all","--no-renames","-z"],
+        BrokerGitRead::Object(oid) => {
+            if !matches!(oid.len(), 40 | 64) || !oid.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)) {
+                return Err(AppError::InvalidArgument("Invalid immutable object identity.".into()));
+            }
+            input = Some(format!("{oid}\n"));
+            &["cat-file", "--batch"]
+        }
+    };
+    // Only reuse an already-resolved trusted app Git executable. This private
+    // service must not trigger cold discovery (which can launch a login shell
+    // on macOS). Ordinary app Git resolution remains unchanged.
+    let git = broker_cached_git(&GIT_BIN)?;
+    let mut cmd = Command::new(git);
+    cmd.env_clear();
+    // Windows process loader and Git-for-Windows shim need OS system paths,
+    // not user PATH or credentials. Fail closed if the installed Git cannot run.
+    #[cfg(windows)]
+    for key in ["SYSTEMROOT", "WINDIR"] {
+        if let Some(value) = std::env::var_os(key) { cmd.env(key, value); }
+    }
+    #[cfg(windows)]
+    let null_config = "NUL";
+    #[cfg(not(windows))]
+    let null_config = "/dev/null";
+    cmd.current_dir(checkout)
+        .args(["--no-pager", "--no-replace-objects", "-c", "core.longpaths=true",
+            "-c", "protocol.allow=never", "-c", "core.fsmonitor=false",
+            "-c", "credential.helper="])
+        .args(args)
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_CONFIG_GLOBAL", null_config)
+        .env("GIT_ATTR_NOSYSTEM", "1")
+        // A promisor object must never trigger network/helper access even on
+        // Git versions that don't implement GIT_NO_LAZY_FETCH.
+        .env("GIT_NO_LAZY_FETCH", "1")
+        .env("GIT_ALLOW_PROTOCOL", "")
+        .env("GIT_PROTOCOL_FROM_USER", "0")
+        .env("GIT_OPTIONAL_LOCKS", "0")
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .env("LC_ALL", "C")
+        .stdin(if input.is_some() { Stdio::piped() } else { Stdio::null() })
+        .stdout(Stdio::piped()).stderr(Stdio::piped())
+        .kill_on_drop(true);
+    #[cfg(windows)]
+    cmd.creation_flags(0x0800_0000);
+    #[cfg(unix)]
+    cmd.process_group(0);
+    let run = async {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let mut child = cmd.spawn()?;
+        #[cfg(windows)]
+        let job = child.raw_handle().and_then(GitJob::arm)
+            .ok_or_else(|| AppError::Command("Cannot isolate immutable Git child.".into()))?;
+        #[cfg(unix)]
+        let group = child.id().map(GitGroup);
+        let stdin = child.stdin.take();
+        let stdout = child.stdout.take().ok_or_else(|| AppError::Command("Immutable Git output unavailable.".into()))?;
+        let stderr = child.stderr.take().ok_or_else(|| AppError::Command("Immutable Git error stream unavailable.".into()))?;
+        let write = async {
+            if let (Some(mut pipe), Some(input)) = (stdin, input) {
+                pipe.write_all(input.as_bytes()).await?;
+            }
+            Ok::<(), AppError>(())
+        };
+        let read = async {
+            let mut output = Vec::new();
+            stdout.take(output_limit as u64 + 1).read_to_end(&mut output).await?;
+            if output.len() > output_limit {
+                return Err(AppError::InvalidArgument("Immutable Git output exceeds limit.".into()));
+            }
+            Ok::<Vec<u8>, AppError>(output)
+        };
+        let errors = async {
+            let mut bytes = Vec::new();
+            stderr.take(4097).read_to_end(&mut bytes).await?;
+            if bytes.len() > 4096 {
+                return Err(AppError::InvalidArgument("Immutable Git diagnostic exceeds limit.".into()));
+            }
+            // Git diagnostics can include absolute paths and user config.
+            // Never retain/return them to this extension-facing read service.
+            Ok::<(), AppError>(())
+        };
+        // Unlike the ordinary runner this immediately abandons an overflowing
+        // stream. Dropping the armed process guard kills the whole child group.
+        let (_, output, _) = tokio::try_join!(write, read, errors)?;
+        let status = child.wait().await?;
+        #[cfg(windows)]
+        job.disarm();
+        #[cfg(unix)]
+        if let Some(group) = group { group.disarm(); }
+        if !status.success() {
+            return Err(AppError::Command("Immutable local Git read failed.".into()));
+        }
+        Ok(output)
+    };
+    tokio::time::timeout(timeout, run).await.map_err(|_| AppError::Timeout(timeout.as_secs()))?
+}
+
 /// The one spawn path under every raw runner. An abandoned run (a timeout, a failed
 /// wait) kills git's whole process tree on both platforms (`GitJob`, `GitGroup`).
 async fn run_git_spawn(
@@ -1905,38 +2060,94 @@ mod group_tests {
 #[cfg(all(test, windows))]
 mod job_tests {
     use super::GitJob;
-    use std::os::windows::io::AsRawHandle;
+    use std::fs::{File, OpenOptions};
+    use std::io;
+    use std::os::windows::fs::OpenOptionsExt;
+    use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
     use std::os::windows::process::CommandExt;
     use std::path::{Path, PathBuf};
+    use windows_sys::Win32::Foundation::{ERROR_SHARING_VIOLATION, WAIT_OBJECT_0, WAIT_TIMEOUT};
+    use windows_sys::Win32::System::JobObjects::IsProcessInJob;
+    use windows_sys::Win32::System::Threading::{
+        GetExitCodeProcess, OpenProcess, TerminateProcess, WaitForSingleObject,
+        PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_TERMINATE,
+    };
 
-    /// How long the grandchild holds its lock. Bounds the whole fixture: even a
-    /// failing assertion can only leave a process around for this long.
     const HOLD_SECS: u32 = 10;
+    const AUTONOMOUS_SECS: u32 = 8;
+    const EXIT_TIMEOUT_MS: u32 = 15_000;
+    // Standard Win32 SYNCHRONIZE access right, needed to wait on our held process.
+    const SYNCHRONIZE_ACCESS: u32 = 0x0010_0000;
 
-    /// A `cmd.exe` parent whose PowerShell GRANDCHILD opens a file with no sharing.
-    /// "Is the grandchild alive?" is then answerable by trying to open that file —
-    /// an observable scoped to this test, unlike a process-name search, which also
-    /// matches the prober and other sessions' processes.
-    fn spawn_locking_tree(dir: &Path) -> (std::process::Child, PathBuf) {
-        let lock = dir.join("held.lock");
+    struct FixturePaths {
+        lock: PathBuf,
+        pid: PathBuf,
+        release: PathBuf,
+        completion: PathBuf,
+    }
+
+    enum HolderFinish {
+        OnRelease,
+        Autonomous,
+    }
+
+    /// A cmd parent and a PowerShell grandchild that holds one private file.
+    /// The holder publishes its PID only after acquiring the exclusive lock;
+    /// it closes normally either on the explicit release or at its own planned
+    /// monotonic completion time. The hard deadline still bounds failures.
+    fn spawn_locking_tree(dir: &Path, finish: HolderFinish) -> (std::process::Child, FixturePaths) {
+        let paths = FixturePaths {
+            lock: dir.join("held.lock"),
+            pid: dir.join("holder.pid"),
+            release: dir.join("release"),
+            completion: dir.join("completion"),
+        };
         let script = dir.join("hold.ps1");
-        // PowerShell escapes a single quote inside a single-quoted string by doubling
-        // it; an apostrophe in the temp path (a `C:\Users\O'Brien` profile) would
-        // otherwise close the literal and fail the test for the wrong reason.
-        let quoted = lock.display().to_string().replace('\'', "''");
+        let pending = dir.join("holder.pid.pending");
+        // PowerShell single-quoted strings escape apostrophes by doubling them.
+        let quote = |p: &Path| p.display().to_string().replace('\'', "''");
+        let lock = quote(&paths.lock);
+        let pid = quote(&paths.pid);
+        let pending = quote(&pending);
+        let release = quote(&paths.release);
+        let completion = quote(&paths.completion);
+        let autonomous = match finish {
+            HolderFinish::OnRelease => "$false",
+            HolderFinish::Autonomous => "$true",
+        };
         std::fs::write(
             &script,
             format!(
-                "$f=[IO.File]::Open('{quoted}','OpenOrCreate','ReadWrite','None')\n\
-                 Start-Sleep -Seconds {HOLD_SECS}\n\
-                 $f.Close()\n"
+                "$ErrorActionPreference='Stop'\n\
+                 $f=$null\n\
+                 $released=$false\n\
+                 $finished=$false\n\
+                 $autonomous={autonomous}\n\
+                 try {{\n\
+                   try {{\n\
+                   $f=[IO.File]::Open('{lock}','OpenOrCreate','ReadWrite','None')\n\
+                   $clock=[Diagnostics.Stopwatch]::StartNew()\n\
+                   [IO.File]::WriteAllText('{pending}',$PID.ToString([Globalization.CultureInfo]::InvariantCulture))\n\
+                   [IO.File]::Move('{pending}','{pid}')\n\
+                   while (-not [IO.File]::Exists('{release}') -and $clock.ElapsedMilliseconds -lt {limit} -and (-not $autonomous -or $clock.ElapsedMilliseconds -lt {planned})) {{\n\
+                     [Threading.Thread]::Sleep(25)\n\
+                   }}\n\
+                   $released=[IO.File]::Exists('{release}') -and $clock.ElapsedMilliseconds -lt {limit}\n\
+                   $finished=$autonomous -and -not [IO.File]::Exists('{release}') -and $clock.ElapsedMilliseconds -ge {planned} -and $clock.ElapsedMilliseconds -lt {limit}\n\
+                 }} finally {{\n\
+                   if ($null -ne $f) {{ $f.Dispose() }}\n\
+                 }}\n\
+                 if ($released -and -not $autonomous) {{ [IO.File]::WriteAllText('{completion}','released'); exit 0 }}\n\
+                 if ($finished) {{ [IO.File]::WriteAllText('{completion}','autonomous'); exit 0 }}\n\
+                 [IO.File]::WriteAllText('{completion}','deadline'); exit 2\n\
+                 }} catch {{ [IO.File]::WriteAllText('{completion}','error'); exit 1 }}\n",
+                limit = HOLD_SECS * 1000,
+                planned = AUTONOMOUS_SECS * 1000
             ),
         )
         .expect("write the holder script");
-        // A delay in front of the launch puts the grandchild strictly AFTER `arm()`,
-        // so neither test races the assignment. `ping` rather than `timeout`, which
-        // this fixture's null stdin breaks; and ONE raw argument, because std's
-        // quoting would escape the `&` that chains the two commands.
+        // Preserve the original cmd shim fixture and its initial launch delay.
+        // The test additionally verifies actual job membership before closing.
         let command = format!(
             "ping -n 2 127.0.0.1 >nul & powershell -NoProfile -NonInteractive \
              -ExecutionPolicy Bypass -File \"{}\"",
@@ -1950,17 +2161,27 @@ mod job_tests {
             .stderr(std::process::Stdio::null())
             .spawn()
             .expect("spawn the locking tree");
-        (child, lock)
+        (child, paths)
     }
 
-    /// Whether someone still holds the lock file exclusively. A file that doesn't
-    /// exist yet counts as unheld — the grandchild hasn't reached the open.
-    fn lock_held(lock: &Path) -> bool {
-        match std::fs::OpenOptions::new().write(true).open(lock) {
-            Ok(_) => false,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => false,
-            Err(_) => true,
+    /// Only a real Windows sharing violation proves that the existing file is
+    /// held. Access denied, missing path, or any other I/O error is a failure.
+    fn classify_lock_probe(result: io::Result<File>) -> io::Result<bool> {
+        match result {
+            Ok(_) => Ok(false),
+            Err(e) if e.raw_os_error() == Some(ERROR_SHARING_VIOLATION as i32) => Ok(true),
+            Err(e) => Err(e),
         }
+    }
+
+    fn lock_held(lock: &Path) -> io::Result<bool> {
+        classify_lock_probe(
+            OpenOptions::new()
+                .read(true)
+                .write(true)
+                .share_mode(0)
+                .open(lock),
+        )
     }
 
     fn wait_until(mut cond: impl FnMut() -> bool, secs: u64) -> bool {
@@ -1974,59 +2195,207 @@ mod job_tests {
         cond()
     }
 
-    /// Closing an ARMED job kills descendants the direct child spawned — the
-    /// behavior a timed-out `git` needs, since the Git-for-Windows shim runs the
-    /// real git as a child of its own.
+    fn reap_direct_child(child: &mut std::process::Child) {
+        if !wait_until(|| child.try_wait().expect("poll direct child").is_some(), 15) {
+            // The Child handle is ours; cleanup cannot turn a timeout into a pass.
+            let _ = child.kill();
+            let _ = wait_until(|| child.try_wait().ok().flatten().is_some(), 5);
+            panic!("the exact direct child did not exit");
+        }
+    }
+
+    /// An exact live process proven to be in our newly armed job. Hold its
+    /// kernel handle across disarm and never re-open a PID for cleanup.
+    struct HeldGrandchild(OwnedHandle);
+
+    impl HeldGrandchild {
+        fn open(paths: &FixturePaths, child: &std::process::Child, job: &GitJob) -> Self {
+            assert!(
+                wait_until(|| paths.pid.try_exists().expect("check holder marker"), 30),
+                "the grandchild published its private lock-held marker"
+            );
+            let raw_pid = std::fs::read_to_string(&paths.pid).expect("read holder PID");
+            let pid: u32 = raw_pid.parse().expect("numeric holder PID");
+            assert_eq!(raw_pid, pid.to_string());
+            assert!(pid != 0 && pid != child.id() && pid != std::process::id());
+
+            // SAFETY: OpenProcess returns a handle to the specified live PID;
+            // transfer it to OwnedHandle, then verify exact fresh-job ownership
+            // before granting the cleanup wrapper authority to terminate.
+            let handle = unsafe {
+                OpenProcess(
+                    PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_TERMINATE | SYNCHRONIZE_ACCESS,
+                    0,
+                    pid,
+                )
+            };
+            assert!(!handle.is_null(), "open exact fixture grandchild");
+            // SAFETY: non-null owned handle returned by OpenProcess.
+            let handle = unsafe { OwnedHandle::from_raw_handle(handle) };
+            let mut member = 0;
+            // SAFETY: both held handles are valid, and member is a writable BOOL.
+            let queried = unsafe { IsProcessInJob(handle.as_raw_handle(), job.0, &mut member) };
+            assert!(queried != 0 && member != 0, "grandchild is in our exact job");
+            let owned = Self(handle);
+            assert!(owned.running(), "the exact grandchild is live");
+            assert!(lock_held(&paths.lock).expect("probe exclusive holder lock"));
+            owned
+        }
+
+        fn running(&self) -> bool {
+            // SAFETY: the owned handle has SYNCHRONIZE and we do not close it here.
+            let state = unsafe { WaitForSingleObject(self.0.as_raw_handle(), 0) };
+            match state {
+                WAIT_TIMEOUT => true,
+                WAIT_OBJECT_0 => false,
+                _ => panic!("unexpected holder wait state: {state}"),
+            }
+        }
+
+        fn exited(&self) -> u32 {
+            // SAFETY: the owned handle remains valid throughout the bounded wait.
+            let state = unsafe { WaitForSingleObject(self.0.as_raw_handle(), EXIT_TIMEOUT_MS) };
+            assert_eq!(state, WAIT_OBJECT_0, "the exact holder process exited");
+            let mut code = 0;
+            // SAFETY: the held process handle has query access and code is writable.
+            assert_ne!(
+                unsafe { GetExitCodeProcess(self.0.as_raw_handle(), &mut code) },
+                0,
+                "read exact holder exit code"
+            );
+            code
+        }
+    }
+
+    impl Drop for HeldGrandchild {
+        fn drop(&mut self) {
+            // On assertion failure, clean up only the exact job-member handle.
+            // A successful natural/killed exit is already signaled and untouched.
+            // SAFETY: membership was confirmed before constructing this wrapper;
+            // the same owned handle remains valid, never a name or re-opened PID.
+            unsafe {
+                let handle = self.0.as_raw_handle();
+                if WaitForSingleObject(handle, 0) == WAIT_TIMEOUT {
+                    let _ = TerminateProcess(handle, 1);
+                    let _ = WaitForSingleObject(handle, 5_000);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn sharing_violation_is_the_only_held_lock_error() {
+        assert!(classify_lock_probe(Err(io::Error::from_raw_os_error(
+            ERROR_SHARING_VIOLATION as i32
+        )))
+        .unwrap());
+        for code in [2, 3, 5, 33] {
+            assert_eq!(
+                classify_lock_probe(Err(io::Error::from_raw_os_error(code)))
+                    .unwrap_err()
+                    .raw_os_error(),
+                Some(code)
+            );
+        }
+    }
+
+    /// Closing an armed job kills descendants, not only the direct cmd shim.
     #[test]
     fn armed_job_close_kills_the_grandchild() {
         let dir = tempfile::Builder::new()
             .prefix("gd-job-armed-")
             .tempdir()
             .expect("create temp dir");
-        let (mut child, lock) = spawn_locking_tree(dir.path());
+        let (mut child, paths) = spawn_locking_tree(dir.path(), HolderFinish::OnRelease);
         let job = GitJob::arm(child.as_raw_handle()).expect("job object armed");
-        assert!(
-            wait_until(|| lock_held(&lock), 30),
-            "the grandchild took the lock"
-        );
+        let holder = HeldGrandchild::open(&paths, &child, &job);
 
-        drop(job);
-        let _ = child.wait();
         assert!(
-            wait_until(|| !lock_held(&lock), 15),
-            "the lock is released, so the grandchild died with the tree"
+            holder.running(),
+            "the exact job member is still live before armed close"
         );
+        assert!(lock_held(&paths.lock).expect("probe exact holder before close"));
+        assert!(!paths.completion.try_exists().expect("check normal completion marker"));
+        drop(job);
+        reap_direct_child(&mut child);
+        let code = holder.exited();
+        // KILL_ON_JOB_CLOSE promises termination, not a specific exit code.
+        // The kernel can report zero without the holder's own successful
+        // completion. The private protocol distinguishes it.
+        assert_ne!(code, 2, "holder timed out instead of being killed");
+        assert!(!paths.release.try_exists().expect("check release marker"));
+        assert!(
+            !paths.completion.try_exists().expect("check normal completion marker"),
+            "armed close terminated the held job member, not a normal or error-path completion"
+        );
+        assert!(!lock_held(&paths.lock).expect("reacquire the exact lock"));
     }
 
-    /// The control that proves the observable can fail: on the success path the job
-    /// is DISARMED before it closes, and Windows never cascades a kill on its own,
-    /// so the grandchild outlives the parent (git's detached `gc --auto` relies on
-    /// exactly this).
+    /// Disarming the job allows the same grandchild to outlive its parent.
+    /// The explicit release marker then lets the holder exit naturally.
     #[test]
     fn disarmed_job_close_leaves_the_grandchild_running() {
         let dir = tempfile::Builder::new()
             .prefix("gd-job-disarmed-")
             .tempdir()
             .expect("create temp dir");
-        let (mut child, lock) = spawn_locking_tree(dir.path());
+        let (mut child, paths) = spawn_locking_tree(dir.path(), HolderFinish::OnRelease);
         let job = GitJob::arm(child.as_raw_handle()).expect("job object armed");
-        assert!(
-            wait_until(|| lock_held(&lock), 30),
-            "the grandchild took the lock"
-        );
+        let holder = HeldGrandchild::open(&paths, &child, &job);
 
         job.disarm();
         child.kill().expect("kill the direct child");
-        let _ = child.wait();
+        reap_direct_child(&mut child);
+        assert!(holder.running(), "the exact grandchild survives disarmed close");
         assert!(
-            lock_held(&lock),
+            lock_held(&paths.lock).expect("probe surviving exclusive lock"),
             "the grandchild survives a disarmed close plus a direct parent kill"
         );
 
-        // No leaked process: the holder's bounded sleep expires on its own.
-        assert!(
-            wait_until(|| !lock_held(&lock), u64::from(HOLD_SECS) + 15),
-            "the orphaned holder exits on its own"
+        // This is a normal fixture release, not a kill or repeated assertion.
+        // Exit zero proves the holder completed its own release path.
+        let release = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&paths.release)
+            .expect("signal the exact fixture release");
+        drop(release);
+        assert_eq!(holder.exited(), 0, "the orphaned holder exits on its own");
+        assert_eq!(
+            std::fs::read_to_string(&paths.completion).expect("read holder completion marker"),
+            "released"
         );
+        assert!(!lock_held(&paths.lock).expect("reacquire the exact lock"));
+    }
+
+    /// The original no-release behavior is a separate control: the disarmed
+    /// grandchild survives its direct parent, then reaches its own planned
+    /// completion time successfully, without any release marker from us.
+    #[test]
+    fn disarmed_job_without_release_exits_autonomously() {
+        let dir = tempfile::Builder::new()
+            .prefix("gd-job-autonomous-")
+            .tempdir()
+            .expect("create temp dir");
+        let started = std::time::Instant::now();
+        let (mut child, paths) = spawn_locking_tree(dir.path(), HolderFinish::Autonomous);
+        let job = GitJob::arm(child.as_raw_handle()).expect("job object armed");
+        let holder = HeldGrandchild::open(&paths, &child, &job);
+
+        job.disarm();
+        child.kill().expect("kill the direct child");
+        reap_direct_child(&mut child);
+        assert!(holder.running(), "the exact grandchild survives disarmed close");
+        assert!(lock_held(&paths.lock).expect("probe surviving exclusive lock"));
+        assert!(!paths.release.try_exists().expect("check release marker"));
+
+        assert_eq!(holder.exited(), 0, "the orphan exits on its own");
+        assert_eq!(
+            std::fs::read_to_string(&paths.completion).expect("read holder completion marker"),
+            "autonomous"
+        );
+        assert!(started.elapsed() >= std::time::Duration::from_secs(u64::from(AUTONOMOUS_SECS)));
+        assert!(!paths.release.try_exists().expect("check release marker"));
+        assert!(!lock_held(&paths.lock).expect("reacquire the exact lock"));
     }
 }

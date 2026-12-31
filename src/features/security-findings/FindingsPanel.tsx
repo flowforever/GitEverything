@@ -61,14 +61,15 @@ import {
   bbResultLabel,
   bbResultLevel,
   linkOutLabel,
-  useBitbucketFindings,
 } from "@/lib/bitbucket/security-findings";
+import {
+  hostSecurityFindings,
+  useSecurityFindingsContribution,
+} from "@/lib/extensions/security-findings-adapter";
 import {
   forgeFeatureReady,
   forgeProbeReason,
   forgeProbeState,
-  forgeReady,
-  forgeSupports,
   repoKeys,
   useForgeStatus,
   useRepoAdmin,
@@ -82,12 +83,6 @@ import type {
   RepoAdvisoryOut,
   SecretScanningAlertOut,
 } from "@/lib/github/security-findings";
-import {
-  useCodeScanningAlerts,
-  useDependabotAlerts,
-  useRepoAdvisories,
-  useSecretScanningAlerts,
-} from "@/lib/github/security-findings";
 import type {
   GlCodeQualityFindingOut,
   GlFindingAvailability,
@@ -98,7 +93,6 @@ import type {
 import {
   codeQualityFindingId,
   secureFindingId,
-  useGitLabFindings,
 } from "@/lib/gitlab/security-findings";
 import { useHotkeyAction } from "@/lib/hotkeys/hotkeys";
 import { listKeyboardNav } from "@/lib/list-keyboard-nav";
@@ -1910,14 +1904,13 @@ export function FindingsPanel({
   // Bitbucket's Code Insights reports published against one commit. The
   // capability gates whether the tab has anything at all; the provider picks
   // which set of queries runs, so the other providers' fire not at all.
-  const provider = forge.data?.provider;
-  const ready = forgeReady(forge.data);
+  const { provider, ready, supported, enabled } = hostSecurityFindings.scope(
+    forge.data,
+  );
   // ForgeNotReady's Retry resets the never-loaded probe to pending, which swaps
   // the card for skeletons below. Keyed on the card being mounted, a superset of
   // its Retry being mounted: the edge still rescues only a Retry that held focus.
   const forgeRescue = useRetryFocusRescue(!forge.isPending && !ready);
-  const supported = forgeSupports(forge.data, "securityFindings");
-  const enabled = ready && supported;
   // Mirrors RepositoryMenu's gate on the "Repository settings…" item: the deep
   // link opens that same admin-only dialog, so offering it to a non-admin would
   // land them on a permissions error. Same query key, so no extra fetch.
@@ -1940,43 +1933,20 @@ export function FindingsPanel({
   const glGuard = useFindingsLoadMore(repoPath, "gitlab");
   const bbGuard = useFindingsLoadMore(repoPath, "bitbucket");
 
-  const onGitHub = enabled && provider === "github";
-  const alerts = useDependabotAlerts(
-    repoPath,
-    onGitHub,
-    active,
-    alertsGuard.limit,
-  );
-  const codeScanning = useCodeScanningAlerts(
-    repoPath,
-    onGitHub,
-    active,
-    codeScanningGuard.limit,
-  );
-  const secrets = useSecretScanningAlerts(
-    repoPath,
-    onGitHub,
-    active,
-    secretsGuard.limit,
-  );
-  const advisories = useRepoAdvisories(
-    repoPath,
-    onGitHub,
-    active,
-    advisoriesGuard.limit,
-  );
-  const gl = useGitLabFindings(
-    repoPath,
-    enabled && provider === "gitlab",
-    active,
-    glGuard.limit,
-  );
-  const bb = useBitbucketFindings(
-    repoPath,
-    enabled && provider === "bitbucket",
-    active,
-    bbGuard.limit,
-  );
+  const { alerts, codeScanning, secrets, advisories, gl, bb } =
+    useSecurityFindingsContribution({
+      repoPath,
+      status: forge.data,
+      active,
+      limits: {
+        alerts: alertsGuard.limit,
+        codeScanning: codeScanningGuard.limit,
+        secretScanning: secretsGuard.limit,
+        advisories: advisoriesGuard.limit,
+        gitlab: glGuard.limit,
+        bitbucket: bbGuard.limit,
+      },
+    });
 
   const alertsPane = findingsPane(alerts);
   const codeScanningPane = findingsPane(codeScanning);

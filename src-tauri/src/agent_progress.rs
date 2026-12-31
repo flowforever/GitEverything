@@ -599,13 +599,32 @@ async fn git_read(path: &Path, args: &[&str]) -> AppResult<String> {
     }
     command.env("GIT_OPTIONAL_LOCKS", "0");
     let timeout = if cfg!(test) { Duration::from_secs(10) } else { GIT_TIMEOUT };
-    let out = tokio::time::timeout(timeout, command.output())
-        .await
-        .map_err(|_| invalid("Worktree lookup took too long."))??;
-    if !out.status.success() || out.stdout.len() > MAX_CONFIG {
-        return Err(invalid("Could not identify the current Git worktree."));
+    let mut child=command.spawn()?;
+    let result=tokio::time::timeout(timeout,async{
+        let stdout=child.stdout.take().ok_or_else(||invalid("Could not read Git output."))?;
+        let bytes=read_bounded_git_output(stdout,MAX_CONFIG).await?;
+        let status=child.wait().await?;
+        if !status.success(){return Err(invalid("Could not identify the current Git worktree."))}
+        String::from_utf8(bytes).map_err(|_|invalid("This worktree path is not UTF-8."))
+    }).await;
+    match result{
+        Ok(Ok(value))=>Ok(value),
+        failure=>{
+            // Exact owned child only; on overflow, I/O failure or timeout
+            // never wait on an unbounded pipe. kill_on_drop remains fallback.
+            let _=child.start_kill();let _=tokio::time::timeout(Duration::from_secs(2),child.wait()).await;
+            match failure{Ok(Err(error))=>Err(error),Err(_)=>Err(invalid("Worktree lookup took too long.")),_=>unreachable!()}
+        }
     }
-    String::from_utf8(out.stdout).map_err(|_| invalid("This worktree path is not UTF-8."))
+}
+
+async fn read_bounded_git_output<R:tokio::io::AsyncRead+Unpin>(reader:R,limit:usize)->AppResult<Vec<u8>>{
+    use tokio::io::AsyncReadExt;
+    let max=limit.checked_add(1).ok_or_else(||invalid("Invalid Git output limit."))?;
+    let mut bytes=Vec::new();
+    reader.take(max as u64).read_to_end(&mut bytes).await?;
+    if bytes.len()>limit{return Err(invalid("Git output exceeded the permitted limit."))}
+    Ok(bytes)
 }
 
 async fn worktree(cwd: &Path, check_registered: bool) -> AppResult<Worktree> {
@@ -751,6 +770,10 @@ fn explicitly_named_paths(
 // than guessing paths from commands or assigning every pre-existing dirty file.
 async fn dirty_snapshot(root: &Path) -> Option<BTreeMap<String, DirtyFile>> {
     let output = git_read(root, &["status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames", "--ignore-submodules=all"]).await.ok()?;
+    parse_dirty_snapshot(root, &output)
+}
+
+fn parse_dirty_snapshot(root: &Path, output:&str)->Option<BTreeMap<String,DirtyFile>>{
     let mut result = BTreeMap::new();
     for (index, entry) in output.split_terminator('\0').enumerate() {
         if index >= MAX_SHELL_SNAPSHOT_FILES {
@@ -773,6 +796,29 @@ async fn dirty_snapshot(root: &Path) -> Option<BTreeMap<String, DirtyFile>> {
 fn observed_paths(before: &BTreeMap<String, DirtyFile>, after: &BTreeMap<String, DirtyFile>) -> Vec<String> {
     after.iter().filter(|(path, meta)| before.get(*path) != Some(*meta))
         .map(|(path, _)| path.clone()).take(MAX_FILES).collect()
+}
+
+/// Opaque native-only metadata observation. No serialization, constructor
+/// from provider data, path inference or claim of process authorship.
+pub(crate) struct ExternalHarnessSnapshot{root:PathBuf,common:PathBuf,dirty:BTreeMap<String,DirtyFile>}
+pub(crate) async fn capture_external_harness_snapshot(root:&Path)->Option<ExternalHarnessSnapshot>{
+    let selected=worktree(root,true).await.ok()?;
+    if selected.root!=root{return None}
+    // Disable the executable fsmonitor hook for this fixed read-only call.
+    // git_read clears ambient GIT_* overrides and sets GIT_OPTIONAL_LOCKS=0.
+    let output=git_read(root,&["-c","core.fsmonitor=false","status","--porcelain=v1","-z","--untracked-files=all","--no-renames","--ignore-submodules=all"]).await.ok()?;
+    let dirty=parse_dirty_snapshot(root,&output)?;
+    let after=worktree(root,true).await.ok()?;
+    if after.root!=selected.root||after.common!=selected.common{return None}
+    Some(ExternalHarnessSnapshot{root:selected.root,common:selected.common,dirty})
+}
+impl ExternalHarnessSnapshot{
+    pub(crate) fn changed_since(&self,previous:&Self)->Option<Vec<String>>{
+        if self.root!=previous.root||self.common!=previous.common{return None}
+        // Independent current checkout observation, not tool attribution.
+        // Existing dirty baseline entries that are unchanged do not count.
+        Some(observed_paths(&previous.dirty,&self.dirty))
+    }
 }
 
 fn event_file_key(provider: Provider, common: &Path, root: &str, session: &str, call: &str) -> String {
@@ -1013,6 +1059,10 @@ fn scope_roots(prefs: &Preferences) -> Vec<String> {
 
 #[tauri::command]
 pub(crate) async fn agent_progress_settings() -> AppResult<SettingsView> {
+    if crate::app_identity::REFACTOR_PREVIEW {
+        let providers = [Provider::Codex, Provider::Claude].into_iter().map(|provider| ProviderInfo { provider, config_path: String::new(), installed: false, last_event_at: None, supported: false, changes: Vec::new() }).collect();
+        return Ok(SettingsView { auto_track_registered: false, scope_roots: Vec::new(), providers });
+    }
     let data = data_root()?;
     let prefs = preferences(&data)?;
     let providers = [Provider::Codex, Provider::Claude].into_iter().map(|provider| {
@@ -1027,6 +1077,7 @@ pub(crate) async fn agent_progress_configure(
     action: ConfigureAction,
     config_root: Option<String>,
 ) -> AppResult<ProviderInfo> {
+    crate::app_identity::require_external_registration()?;
     configure(
         &data_root()?,
         provider,
@@ -1423,6 +1474,28 @@ pub fn run_agent_progress_hook(provider: Option<&str>, marker: Option<&str>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[tokio::test]
+    async fn external_harness_git_output_bounded_before_allocation(){
+        let exact=std::io::Cursor::new(vec![b'x';8]);
+        assert_eq!(read_bounded_git_output(exact,8).await.unwrap(),vec![b'x';8]);
+        let oversized=std::io::Cursor::new(vec![b'x';1024]);
+        assert!(read_bounded_git_output(oversized,8).await.is_err());
+    }
+
+    #[test]
+    fn external_harness_snapshot_correlates_only_same_checkout_metadata(){
+        use std::{collections::BTreeMap,path::PathBuf};
+        let dirty=|size|DirtyFile{status:" M".into(),size:Some(size),modified_ns:Some(100)};
+        let before=ExternalHarnessSnapshot{root:PathBuf::from("/synthetic/repo"),common:PathBuf::from("/synthetic/common"),
+            dirty:BTreeMap::from([("same.txt".into(),dirty(1)),("changed.txt".into(),dirty(1)),("reverted.txt".into(),dirty(1))])};
+        let snapshot=|root:&str,common:&str|ExternalHarnessSnapshot{root:PathBuf::from(root),common:PathBuf::from(common),
+            dirty:BTreeMap::from([("same.txt".into(),dirty(1)),("changed.txt".into(),dirty(2)),("new.txt".into(),dirty(3))])};
+        assert_eq!(snapshot("/synthetic/repo","/synthetic/common").changed_since(&before),Some(vec!["changed.txt".to_owned(),"new.txt".to_owned()]));
+        assert!(snapshot("/synthetic/peer","/synthetic/common").changed_since(&before).is_none());
+        assert!(snapshot("/synthetic/repo","/synthetic/foreign").changed_since(&before).is_none());
+        assert_eq!(before.changed_since(&before),Some(Vec::<String>::new()));
+    }
+
 
     #[test]
     fn tray_groups_distinct_files_by_exact_worktree_and_sorts_newest_first() {
@@ -1557,7 +1630,9 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn windows_launcher_relays_exact_hook_input_to_a_child_process() {
-        use std::io::Write as _;
+        use std::fs::OpenOptions;
+        use std::io::{Read as _, Write as _};
+        use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
         use std::process::{Command, Stdio};
         use std::time::{Duration, Instant};
 
@@ -1597,26 +1672,78 @@ fn main() -> std::io::Result<()> {
         let command = launcher_command(&executable, Provider::Codex).unwrap();
         let mut args = command.split_ascii_whitespace();
         assert_eq!(args.next(), Some("powershell.exe"));
+        // The real same-host preflight uses ordinary private files for
+        // diagnostics, not the inherited nextest capture pipes. Keep the
+        // actual stdin pipe and exact production launcher command unchanged.
+        let stdout_path = dir.join("relay.stdout");
+        let stderr_path = dir.join("relay.stderr");
+        let new_output = |path: &Path| {
+            OpenOptions::new().write(true).create_new(true)
+                .share_mode(1) // FILE_SHARE_READ; no other writer or delete.
+                .open(path).expect("exclusive private relay diagnostic")
+        };
         let mut launcher = Command::new("powershell.exe")
             .args(args)
             .stdin(Stdio::piped())
+            .stdout(Stdio::from(new_output(&stdout_path)))
+            .stderr(Stdio::from(new_output(&stderr_path)))
             .spawn()
             .unwrap();
         let event = "{\"tool_name\":\"apply_patch\",\"path\":\"测试.rs\"}\r\n".as_bytes();
-        launcher.stdin.take().unwrap().write_all(event).unwrap();
+        let mut input = launcher.stdin.take().expect("actual launcher stdin pipe");
+        let sent = input.write_all(event);
+        drop(input); // Explicitly close the same real anonymous pipe (EOF).
         let deadline = Instant::now() + Duration::from_secs(30);
-        loop {
-            if let Some(status) = launcher.try_wait().unwrap() {
-                assert!(status.success(), "the PowerShell launcher failed");
-                break;
+        let status = if sent.is_ok() {
+            loop {
+                if let Some(status) = launcher.try_wait().expect("poll exact launcher") {
+                    break Some(status);
+                }
+                if Instant::now() >= deadline { break None; }
+                std::thread::sleep(Duration::from_millis(25));
             }
-            if Instant::now() >= deadline {
-                let _ = launcher.kill();
-                let _ = launcher.wait();
-                panic!("the hook relay did not close its child's input");
+        } else { None };
+        let reaped = if status.is_none() {
+            // Only the exact Child we own; cleanup never changes failure
+            // into success. The extra bound is solely for failed cleanup.
+            let _ = launcher.kill();
+            let cleanup = Instant::now() + Duration::from_secs(5);
+            loop {
+                if launcher.try_wait().ok().flatten().is_some() { break true; }
+                if Instant::now() >= cleanup { break false; }
+                std::thread::sleep(Duration::from_millis(25));
             }
-            std::thread::sleep(Duration::from_millis(25));
-        }
+        } else { true };
+        let diagnostic = |path: &Path| -> std::io::Result<usize> {
+            // Fail if any inherited output handle is still open. Read only
+            // bounded diagnostics; never print their contents into CI logs.
+            let mut file = OpenOptions::new().read(true).share_mode(0).open(path)?;
+            let meta = file.metadata()?;
+            if !meta.is_file() || meta.file_attributes() & 0x400 != 0 || meta.len() > 65_536 {
+                return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, "relay diagnostic file bound"));
+            }
+            let mut bytes = Vec::new();
+            (&mut file).take(65_537).read_to_end(&mut bytes)?;
+            if bytes.len() as u64 != meta.len() || file.metadata()?.len() != meta.len() {
+                return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, "relay diagnostic file changed"));
+            }
+            Ok(bytes.len())
+        };
+        let stdout_len = diagnostic(&stdout_path).map_err(|error| error.kind());
+        let stderr_len = diagnostic(&stderr_path).map_err(|error| error.kind());
+        // Every reaped=true path has already observed Some(exit status)
+        // from this exact Child::try_wait. Only then call wait for the
+        // cached terminal observation; never block on an unreaped child.
+        assert!(reaped, "the exact launcher cleanup timed out; diagnostics bytes={stdout_len:?}/{stderr_len:?}");
+        let cached_exit = launcher.wait().expect("read already observed launcher exit");
+        assert!(sent.is_ok(), "the exact hook input could not be sent; direct reaped={reaped}; diagnostics bytes={stdout_len:?}/{stderr_len:?}");
+        let status = status.unwrap_or_else(|| panic!(
+            "the hook relay did not close its child's input; direct reaped={reaped}; diagnostics bytes={stdout_len:?}/{stderr_len:?}; receiver files present={}/{}",
+            dir.join("received.bin").is_file(), dir.join("received.args").is_file()
+        ));
+        assert_eq!(status, cached_exit, "the exact launcher terminal observation changed");
+        assert!(status.success(), "the PowerShell launcher failed; diagnostics bytes={stdout_len:?}/{stderr_len:?}");
+        assert!(reaped && stdout_len.is_ok() && stderr_len.is_ok(), "relay output writer still held or diagnostics unavailable");
         let received = std::fs::read(dir.join("received.bin")).unwrap();
         assert_eq!(hook_json_bytes(&received), event);
         assert_eq!(

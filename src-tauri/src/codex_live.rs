@@ -164,9 +164,12 @@ struct FollowUp {
     // Keep validated local files alive until the turn finishes.
     images: Option<tempfile::TempDir>,
     ack: oneshot::Sender<AppResult<()>>,
+    native_generation:Option<super::agent_control::QueuedSteer>,
 }
 
 struct TurnHandle {
+    registration:uuid::Uuid,
+    native_generation:Option<uuid::Uuid>,
     turn_id: String,
     followups: mpsc::Sender<FollowUp>,
 }
@@ -178,13 +181,11 @@ fn registry() -> &'static Mutex<Registry> {
     ACTIVE.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
-struct Registered<'a>(&'a str);
+struct Registered<'a>{session:&'a str,registration:uuid::Uuid}
 impl Drop for Registered<'_> {
     fn drop(&mut self) {
-        registry()
-            .lock()
-            .unwrap_or_else(|p| p.into_inner())
-            .remove(self.0);
+        let mut active=registry().lock().unwrap_or_else(|p|p.into_inner());
+        if active.get(self.session).is_some_and(|entry|entry.registration==self.registration){active.remove(self.session);}
     }
 }
 
@@ -222,6 +223,7 @@ pub(super) async fn steer(
         input: user_input(user_prompt, &staging_args),
         images,
         ack,
+        native_generation:None,
     })
     .map_err(|_| unavailable())?;
     match tokio::time::timeout(ACK_TIMEOUT, receiver).await {
@@ -231,6 +233,17 @@ pub(super) async fn steer(
                 .into(),
         )),
     }
+}
+
+/// Native-only exact operation queue. Caller holds actual run-generation
+/// admission lock and has an affine native callback decision.
+pub(super) fn enqueue_native_steer(session:&str,operation:super::agent_control::QueuedSteer,turn:&str,draft:String)->AppResult<oneshot::Receiver<AppResult<()>>>{
+    if !valid_cancel_id(session)||!valid_cancel_id(turn)||(operation.generation.is_nil()||operation.handle.is_nil()||operation.token.is_nil())||draft.trim().is_empty()||draft.len()>4096{return Err(unavailable())}
+    let active=registry().lock().map_err(|_|unavailable())?;
+    let entry=active.get(session).filter(|e|e.turn_id==turn&&e.native_generation==Some(operation.generation)).ok_or_else(unavailable)?;
+    let(ack,rx)=oneshot::channel();
+    entry.followups.try_send(FollowUp{input:user_input(draft,&[]),images:None,ack,native_generation:Some(operation)}).map_err(|_|unavailable())?;
+    Ok(rx)
 }
 
 fn user_input(prompt: String, exec_args: &[String]) -> Vec<Value> {
@@ -463,11 +476,12 @@ pub(super) async fn run(
     trusted_self: bool,
     approval: Option<ApprovalMode>,
     cancel: Arc<Notify>,
+    native_offer:Option<&super::agent_control::Offer<'_>>,
     sink: &dyn EventSink,
 ) -> AppResult<Outcome> {
     let first = run_attempt(
         binary, exec_args, cwd, session_id, resume, model, effort, read_only, prompt,
-        trusted_self, approval, cancel.clone(), sink, &[],
+        trusted_self, approval, cancel.clone(), native_offer, sink, &[],
     )
     .await?;
     let Outcome::RetryWithoutAmbientMcp(names) = first else {
@@ -475,7 +489,7 @@ pub(super) async fn run(
     };
     let retry = run_attempt(
         binary, exec_args, cwd, session_id, resume, model, effort, read_only, prompt,
-        trusted_self, approval, cancel, sink, &names,
+        trusted_self, approval, cancel, native_offer, sink, &names,
     )
     .await?;
     Ok(match retry {
@@ -498,6 +512,7 @@ async fn run_attempt(
     trusted_self: bool,
     approval: Option<ApprovalMode>,
     cancel: Arc<Notify>,
+    native_offer:Option<&super::agent_control::Offer<'_>>,
     sink: &dyn EventSink,
     disabled_ambient: &[String],
 ) -> AppResult<Outcome> {
@@ -615,7 +630,7 @@ async fn run_attempt(
                 params["effort"] = e.into();
             }
             write(&mut stdin, request(START_TURN_ID, "turn/start", params)).await?;
-            drive_turn(&mut stdin, &mut wire, session_id, &thread, approval.is_some(), sink)
+            drive_turn(&mut stdin, &mut wire, session_id, &thread, approval.is_some(), native_offer, sink)
                 .await.map(|event| Outcome::Finished(Some(event)))
         } => result,
     };
@@ -643,10 +658,12 @@ async fn drive_turn(
     session_id: &str,
     thread: &str,
     approvals_enabled: bool,
+    native_offer:Option<&super::agent_control::Offer<'_>>,
     sink: &dyn EventSink,
 ) -> AppResult<ReviewEvent> {
     let (tx, mut followups) = mpsc::channel::<FollowUp>(1);
     let mut registration = None;
+    let mut native_control=None;
     let mut turn = String::new();
     let mut next_rpc = START_TURN_ID;
     let mut waiting: Option<(u64, oneshot::Sender<AppResult<()>>)> = None;
@@ -680,16 +697,20 @@ async fn drive_turn(
                         if registration.is_none()
                             && result.pointer("/turn/status").and_then(Value::as_str) == Some("inProgress")
                         {
+                            {
                             let mut active = registry().lock().unwrap_or_else(|p| p.into_inner());
                             if active.contains_key(session_id) {
                                 return Err(invalid("This Codex turn is already registered."));
                             }
+                            let token=uuid::Uuid::new_v4();
                             active.insert(session_id.into(), TurnHandle {
+                                registration:token,native_generation:native_offer.map(|offer|offer.generation()),
                                 turn_id: turn.clone(),
                                 followups: tx.clone(),
                             });
-                            registration = Some(Registered(session_id));
-                            drop(active);
+                            registration = Some(Registered{session:session_id,registration:token});
+                            }
+                            native_control=match native_offer { Some(offer) if offer.recheck_active().await => offer.activate(Some(&turn)), _=>None };
                             sink.send(ReviewEvent::SteeringReady {turn_id:turn.clone()});
                         }
                     } else if waiting.as_ref().is_some_and(|(rpc, _)| *rpc == id) {
@@ -761,6 +782,8 @@ async fn drive_turn(
                         }
                     }
                     "turn/completed" => {
+                        drop(native_control.take());
+                        drop(registration.take());
                         let status = params.pointer("/turn/status").and_then(Value::as_str);
                         return Ok(if status == Some("completed") {
                             ReviewEvent::Done {text:final_text,is_error:false,cost_usd:None}
@@ -777,6 +800,15 @@ async fn drive_turn(
                 if followup.ack.is_closed() {
                     continue;
                 }
+                if let Some(operation)=followup.native_generation{
+                    let current=match (native_offer,native_control.as_ref()){
+                        (Some(offer),Some(lease)) if offer.generation()==operation.generation=>{
+                            offer.recheck_active().await&&offer.claim_steer(lease,operation,&turn,&followup.ack)
+                        },
+                        _=>false
+                    };
+                    if !current{let _=followup.ack.send(Err(unavailable()));continue;}
+                }
                 if followup.images.is_some() && images.len() >= 12 {
                     let _ = followup.ack.send(Err(invalid("Too many image follow-ups in one turn.")));
                     continue;
@@ -792,6 +824,27 @@ async fn drive_turn(
 
 #[cfg(test)]
 mod tests {
+    #[tokio::test]
+    async fn native_generation_steer_rejects_foreign_and_stale_guard(){
+        let session=uuid::Uuid::new_v4().to_string();
+        let old=uuid::Uuid::new_v4();let generation=uuid::Uuid::new_v4();
+        let replacement=uuid::Uuid::new_v4();
+        let (tx,mut rx)=mpsc::channel(1);
+        let stale=Registered{session:&session,registration:old};
+        registry().lock().unwrap().insert(session.clone(),TurnHandle{registration:replacement,native_generation:Some(generation),turn_id:"turn-test-exact".into(),followups:tx});
+        drop(stale);
+        let _live=Registered{session:&session,registration:replacement};
+        let operation=super::super::agent_control::QueuedSteer{handle:uuid::Uuid::new_v4(),generation,token:uuid::Uuid::new_v4()};
+        assert!(enqueue_native_steer(&session,super::super::agent_control::QueuedSteer{generation:old,..operation},"turn-test-exact","draft".into()).is_err());
+        assert!(enqueue_native_steer(&session,operation,"turn-test-other","draft".into()).is_err());
+        let ack=enqueue_native_steer(&session,operation,"turn-test-exact","draft".into()).unwrap();
+        let followup=rx.recv().await.unwrap();
+        assert_eq!(followup.native_generation,Some(operation));
+        assert_eq!(followup.input[0]["text"],"draft");
+        followup.ack.send(Ok(())).unwrap();
+        assert!(ack.await.unwrap().is_ok());
+    }
+
     use super::*;
 
     #[test]
@@ -826,10 +879,11 @@ mod tests {
             .lock()
             .unwrap()
             .insert(session.into(), TurnHandle {
+                registration:uuid::Uuid::nil(),native_generation:None,
                 turn_id: "new-turn-id".into(),
                 followups: tx,
             });
-        let _registered = Registered(session);
+        let _registered = Registered{session,registration:uuid::Uuid::nil()};
         assert!(steer(session.into(), "old-turn-id".into(), "wrong turn".into(), vec![])
             .await.is_err());
         assert!(rx.try_recv().is_err());
@@ -897,7 +951,7 @@ printf '%s\n' '{"method":"turn/completed","params":{"threadId":"thread-test","tu
         let result = tokio::time::timeout(Duration::from_secs(5), async {
             tokio::join!(
                 run(&binary, &[], cwd, "fixture-session", None, "", "", true,
-                    "Review this change", false, None, cancel, &sink),
+                    "Review this change", false, None, cancel, None, &sink),
                 async {
                     assert!(matches!(rx.recv().await, Some(ReviewEvent::NativeSession { .. })));
                     let Some(ReviewEvent::SteeringReady { turn_id }) = rx.recv().await else {

@@ -1,0 +1,1 @@
+- The isolated extension-platform Preview lists Pi Agent readiness separately from OpenCode; local context verification rejects superseded selections. Pi Agent execution is not enabled.

@@ -116,6 +116,8 @@ import {
   DiffTextSearch,
 } from "@/features/diff/DiffTextSearch";
 import { PersistentReviewSearchHighlights } from "@/features/diff/PersistentReviewSearchHighlights";
+import { LivePassiveExtensionShelf } from "@/features/extensions/PassiveExtensionShelf";
+import { UserModeActionSlot } from "@/features/extensions/UserModeActions";
 import { AssigneesPopover } from "@/features/issues/IssueMetaPickers";
 import {
   ReviewJiraProvider,
@@ -5063,6 +5065,16 @@ export function RemotePrView({
             </>
           )}
           {sectionFind}
+          <UserModeActionSlot
+            surface="mr"
+            contextKey={JSON.stringify([repoPath, number, reviewSearchKey])}
+            active={
+              isSelectedPr &&
+              panelActive &&
+              !detachedReviewDocument &&
+              hold.interactive
+            }
+          />
           {/* MR-wide search is independent of the current Review section. */}
           <PrDiffSearch
             ref={allFind}
@@ -5886,6 +5898,23 @@ export function RemotePrView({
 
   return framed(
     <GitLabReviewUrl value={provider === "gitlab" ? pr.url : undefined}>
+      {isSelectedPr &&
+        hold.interactive &&
+        !detailsPlaceholder &&
+        (section === "conversation" ||
+          section === "files" ||
+          (section === "review" && aiEnabled && canComment)) && (
+          <LivePassiveExtensionShelf
+            key={JSON.stringify([hold.shownKey, section])}
+            slot={
+              section === "conversation"
+                ? "mr.conversation"
+                : section === "files"
+                  ? "mr.diff"
+                  : "mr.review"
+            }
+          />
+        )}
       {aiEnabled && canComment && section === "review" && (
         <PrReviewPanel
           prKind="remote"

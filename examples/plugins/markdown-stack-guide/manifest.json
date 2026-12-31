@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "id": "example.markdown-stack-guide",
+  "publisher": "example",
+  "displayName": "Markdown & Stack Guide",
+  "version": "1.0.0",
+  "engines": {"gitEverything": ">=0.14.0 <1.0.0", "pluginApi": "^1.0.0"},
+  "runtime": {"kind": "declarative"},
+  "activationEvents": [],
+  "permissions": [],
+  "contributes": {
+    "views": [
+      {
+        "id": "repo-guide", "title": "Repo Guide", "location": "repo.tab", "kind": "structured",
+        "nodes": [
+          {"type": "stack", "id": "repo-group", "label": "Project checklist", "children": [
+            {"type": "markdown", "id": "repo-notes", "label": "Read-only project guide", "content": "# Prepare review\n- Check **current branch**\n- Read the `README.md`\n\nPackage-provided guidance only; no live repository access."},
+            {"type": "progress", "id": "repo-progress", "label": "Example progress", "value": 35}
+          ]}
+        ]
+      },
+      {
+        "id": "work-guide", "title": "My Work Guide", "location": "myWork.queue", "kind": "structured",
+        "nodes": [{"type": "markdown", "id": "work-notes", "label": "Review queue notes", "content": "**Before reviewing**\n- Confirm comparison\n- Use the existing work queue controls"}]
+      },
+      {
+        "id": "review-guide", "title": "Review Guide", "location": "mr.review", "kind": "structured",
+        "nodes": [
+          {"type": "stack", "id": "review-group", "label": "Evidence checklist", "children": [
+            {"type": "markdown", "id": "review-notes", "label": "Review evidence", "content": "# Report only verified findings\n- Record file and line\n- Preserve the private draft"},
+            {"type": "table", "id": "review-table", "label": "Example review stages", "columns": [{"id": "phase", "label": "Stage"}], "rows": [{"id": "inspect", "cells": ["Inspect changes"]}, {"id": "recheck", "cells": ["Recheck finding"]}]}
+          ]}
+        ]
+      }
+    ]
+  }
+}

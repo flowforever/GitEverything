@@ -2,6 +2,8 @@
 import importlib.util
 import pathlib
 import unittest
+import os
+from unittest.mock import patch
 
 spec = importlib.util.spec_from_file_location("overlay", pathlib.Path(__file__).with_name("e2e-prepare-embedded.py"))
 overlay = importlib.util.module_from_spec(spec)
@@ -27,6 +29,32 @@ class InstrumentationGuard(unittest.TestCase):
         for bad in ("", base * 2):
             with self.assertRaises(RuntimeError):
                 overlay.macos_data_store_context(bad)
+
+    def test_windows_overlay_preserves_nonempty_profile_duplicate_and_restart_path(self):
+        # A former historical overlay injected an unconditional empty-profile
+        # and absent WebView2-UDF assertion before the single-instance plugin.
+        # This current test overlay must preserve *every* source byte of that
+        # startup path and add only the documented embedded WebDriver plugin.
+        # This is a source-instrumentation guard, not native lifecycle evidence.
+        context = "    let mut context = tauri::generate_context!();\n"
+        singleton = "    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {\n        let _ = (app, argv);\n    }));\n"
+        anchor = "    builder\n        .plugin(tauri_plugin_clipboard_manager::init())"
+        lib = context + singleton + anchor + "\n"
+        files = {
+            "HEAD:src-tauri/Cargo.toml": "[dependencies]\n",
+            "HEAD:src-tauri/src/lib.rs": lib,
+            "HEAD:src-tauri/capabilities/default.json": '    "core:default",\n',
+        }
+        def exact_git(_source, *args):
+            self.assertEqual(args[:1], ("show",))
+            return files[args[1]].encode()
+        with patch.dict(os.environ, {"RUNNER_OS": "Windows"}), patch.object(overlay, "git", side_effect=exact_git):
+            actual = overlay.expected_contents(pathlib.Path("."))
+        documented = anchor.replace("    builder\n", "    builder\n        .plugin(tauri_plugin_wdio_webdriver::init())\n")
+        self.assertEqual(actual["src-tauri/src/lib.rs"], lib.replace(anchor, documented))
+        self.assertTrue(actual["src-tauri/src/lib.rs"].startswith(context + singleton))
+        self.assertNotIn("fixture profile read", actual["src-tauri/src/lib.rs"])
+        self.assertNotIn("WEBVIEW2_USER_DATA_FOLDER", actual["src-tauri/src/lib.rs"])
 
     def test_pinned_plugin_added_without_replacing_existing_packages(self):
         old = {"package": [package("tauri", "2.12.2")]}

@@ -1,5 +1,6 @@
 [package]
 name = "gitdesktop"
+default-run = "gitdesktop"
 version = "0.14.0"
 description = "A fast, native desktop Git client"
 authors = ["theBGuy"]
@@ -14,6 +15,21 @@ license = "Apache-2.0"
 # This seems to be only an issue on Windows, see https://github.com/rust-lang/cargo/issues/8519
 name = "gitdesktop_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
+
+# Never used by the shipped application; dedicated synthetic Linux fixture
+# binaries only. build.rs additionally requires the isolated preview identity.
+[features]
+native-companion-fixture = []
+
+[[bin]]
+name = "ge-native-companion-fixture"
+path = "src/bin/ge-native-companion-fixture.rs"
+required-features = ["native-companion-fixture"]
+
+[[bin]]
+name = "ge-native-companion-fixture-peer"
+path = "src/bin/ge-native-companion-fixture-peer.rs"
+required-features = ["native-companion-fixture"]
 
 [workspace]
 members = ["ci/windows-updater-driver"]
@@ -44,7 +60,7 @@ serde_json = "1"
 serde-saphyr = { version = "2.1.1", default-features = false, features = ["deserialize"] }
 keyring = { version = "3", features = ["windows-native", "apple-native", "sync-secret-service"] }
 trash = "5"
-tokio = { version = "1", features = ["process", "time", "macros", "sync", "rt-multi-thread", "io-std", "net"] }
+tokio = { version = "1", features = ["process", "time", "macros", "sync", "rt-multi-thread", "io-std", "io-util", "net"] }
 thiserror = "2"
 base64 = "0.23.1"
 tauri-plugin-notification = "2.3.3"
@@ -67,6 +83,9 @@ chrono = { version = "0.4", default-features = false, features = ["clock"] }
 # RustCrypto sha1 — hashing only, no extra default features needed.
 sha1 = "0.11"
 ring = "0.17.14"
+# Native inert plugin archive validation uses the already locked pure-Rust
+# DEFLATE/gzip implementation; no shell or extractor process.
+flate2 = "1.1.9"
 zeroize = "1"
 # The AI-ignore gitignore engine evaluates patterns in a throwaway EMPTY repo, so
 # only the user's patterns apply (git::ai_ignore). TempDir gives it an
@@ -84,9 +103,12 @@ dunce = "1"
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 tauri-plugin-updater = "2"
 
+# The native mock IPC regression uses Tauri's test-only runtime on every platform.
+[dev-dependencies]
+tauri = { version = "2", features = ["test"] }
+
 # The Mac acceptance test uses an ephemeral, client-local HTTPS root.
 [target.'cfg(target_os = "macos")'.dev-dependencies]
-tauri = { version = "2", features = ["test"] }
 reqwest = { version = "0.13.4", default-features = false }
 
 # Windows-only: re-read the live user/system PATH from the registry so the CLI
@@ -99,6 +121,12 @@ winreg = "0.56"
 # job objects so a timed-out git takes its whole process tree with it (runner.rs).
 windows-sys = { version = "0.61", features = [
   "Win32_Foundation",
+  "Win32_Security",
+  "Win32_Security_Authorization",
+  "Win32_System_Pipes",
+  "Win32_System_Threading",
+  "Win32_System_IO",
+  "Win32_Storage_FileSystem",
   "Win32_System_JobObjects",
   "Win32_UI_WindowsAndMessaging",
 ] }

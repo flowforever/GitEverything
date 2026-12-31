@@ -9,6 +9,7 @@ import {
   PaintBrushIcon,
   PencilSimpleIcon,
   PlugsIcon,
+  PuzzlePieceIcon,
   SlidersHorizontalIcon,
   SparkleIcon,
   TerminalWindowIcon,
@@ -42,6 +43,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { AutomationsSection } from "@/features/automations/AutomationsSection";
+import { ExtensionsSection } from "@/features/extensions/ExtensionsSection";
 import { repoOpenWatermark } from "@/features/repository/useOpenRepoByPath";
 import { presentError } from "@/lib/error-summary";
 import { useAppForm } from "@/lib/form";
@@ -137,6 +139,7 @@ const PANEL_GROUPS = [
         label: "Browser Integration",
         icon: PlugsIcon,
       },
+      { id: "extensions", label: "Extensions", icon: PuzzlePieceIcon },
       { id: "git", label: "Git", icon: GitBranchIcon },
       { id: "syntax", label: "Syntax", icon: BracketsAngleIcon },
       { id: "editor", label: "External editor", icon: PencilSimpleIcon },
@@ -874,6 +877,13 @@ export function SettingsScreen({
                   <BrowserIntegrationSection />
                 )}
                 {activePanel === "accounts" && <AccountsSection />}
+                {activePanel === "extensions" && (
+                  <ExtensionsSection
+                    onOpenAiSettings={
+                      aiEnabled ? () => setPanel("ai") : undefined
+                    }
+                  />
+                )}
                 {activePanel === "git" && (
                   <>
                     <GitSection />

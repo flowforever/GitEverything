@@ -1,0 +1,70 @@
+{
+  "schemaVersion": 1,
+  "id": "example.local-checklist",
+  "publisher": "example",
+  "displayName": "Local Review Checklist",
+  "version": "1.0.0",
+  "engines": {
+    "gitEverything": ">=0.14.0 <1.0.0",
+    "pluginApi": "^1.0.0"
+  },
+  "runtime": {
+    "kind": "declarative"
+  },
+  "activationEvents": [],
+  "permissions": [],
+  "contributes": {
+    "views": [
+      {
+        "id": "repo-guide",
+        "title": "Repo Review Steps",
+        "location": "repo.tab",
+        "kind": "structured",
+        "nodes": [
+          {
+            "type": "checklist",
+            "id": "review-steps",
+            "label": "Review steps",
+            "items": [
+              {
+                "id": "comparison",
+                "label": "Confirm comparison",
+                "checked": false
+              },
+              {
+                "id": "draft",
+                "label": "Inspect draft",
+                "checked": true
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "work-guide",
+        "title": "My Work Review Steps",
+        "location": "myWork.queue",
+        "kind": "structured",
+        "nodes": [
+          {
+            "type": "checklist",
+            "id": "review-steps",
+            "label": "Review steps",
+            "items": [
+              {
+                "id": "comparison",
+                "label": "Confirm comparison",
+                "checked": false
+              },
+              {
+                "id": "draft",
+                "label": "Inspect draft",
+                "checked": true
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,5 @@
+{"type":"response","command":"get_state","id":"synthetic-rpc-0","success":true,"data":{"sessionId":"11111111-2222-4333-8444-000000000104","isStreaming":false,"isCompacting":false,"pendingMessageCount":0,"messageCount":0}}
+{"type":"queue_update","steering":[],"followUp":[]}
+{"type":"response","command":"clear_queue","id":"synthetic-rpc-3","success":true,"data":{"steering":[],"followUp":[]}}
+{"type":"response","command":"abort","id":"synthetic-rpc-4","success":true}
+{"type":"response","command":"get_state","id":"synthetic-rpc-5","success":true,"data":{"sessionId":"11111111-2222-4333-8444-000000000104","isStreaming":false,"isCompacting":false,"pendingMessageCount":0,"messageCount":0}}

@@ -78,6 +78,10 @@ enum Resolution {
 /// `data_local_dir()/<identifier>/bin` → `None` (inactive). `data_local_dir()`
 /// (Local), NOT `data_dir()` (Roaming) — a ~50MB exe must not roam.
 pub(crate) fn managed_bin_dir() -> Option<PathBuf> {
+    // Ignore inherited shared override; preview does not create managed launchers.
+    if crate::app_identity::REFACTOR_PREVIEW {
+        return None;
+    }
     if let Some(dir) = std::env::var_os(LAUNCHER_DIR_ENV) {
         if !dir.is_empty() {
             return Some(PathBuf::from(dir));
@@ -343,6 +347,7 @@ fn ensure_in_dir(source: &Path, dest: &Path, want: &Marker) -> AppResult<()> {
 /// copy in `spawn_blocking` so the main thread never stalls.
 #[tauri::command]
 pub async fn mcp_launcher_path(app: tauri::AppHandle) -> AppResult<String> {
+    crate::app_identity::require_external_registration()?;
     let version = app.package_info().version.to_string();
     let path = tauri::async_runtime::spawn_blocking(move || ensure(&version))
         .await

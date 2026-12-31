@@ -1,15 +1,17 @@
 import { toast } from "sonner";
 import { create } from "zustand";
 import {
-  appendTranscriptText,
-  appendTranscriptTool,
   cancelAgentSession,
   runAgentSession,
   type TranscriptSegment,
 } from "@/lib/ai/agent";
 import { cleanupContainerSandbox, stopTestContainer } from "@/lib/ai/sandbox";
-import { terminalErrorMessage } from "@/lib/ai/terminal-error";
+import { isRefactorPreview } from "@/lib/app-display-name";
 import { presentError } from "@/lib/error-summary";
+import {
+  AGENT_TURN_LIFECYCLE_ID,
+  hostAgentTurnLifecycle,
+} from "@/lib/extensions/agent-turn-lifecycle-adapter";
 import { normPath } from "@/lib/git/path";
 import { repoIdentity } from "@/lib/git/repo-identity";
 import {
@@ -46,6 +48,10 @@ import {
   setKept,
 } from "./persistence";
 import { isWatchingAgentSurface } from "./watching";
+
+const hostTurnLifecycle = hostAgentTurnLifecycle.resolve(
+  AGENT_TURN_LIFECYCLE_ID,
+);
 
 /** Best-effort append for already-created sessions. Initial creation is awaited
  *  separately: IPC invocation order is not native write order. */
@@ -496,6 +502,10 @@ async function runTurn(
   // entering the native invocation. Never resurrect a cancelled/replaced run.
   if (!stillPending()) return;
   pendingLaunches.delete(id);
+  // Native cancellation can resolve without a terminal event; the channel
+  // may still deliver late packets. Freeze this run's event ownership before
+  // persisting its terminal result, so delayed packets cannot mutate it.
+  let acceptingEvents = true;
   try {
     await runAgentSession({
       binPath: null,
@@ -512,86 +522,39 @@ async function runTurn(
       nativeSessionId: nativeSessionId ?? null,
       mcpServers,
       onEvent: (ev) => {
+        if (!acceptingEvents) return;
         const s = find();
         if (!s) return;
+        const own = s.turns[turnIndex];
+        if (!own) return;
         if (ev.kind === "nativeSession") {
           // Capture once (turn 1) + persist, so a host resume targets this session.
           // Only the run still owning the last turn may capture: a stale run's late id
           // would rebind later resumes to a dead conversation and block the live one.
-          if (ownsLastTurn(s) && !s.nativeSessionId) {
+          if (
+            ownsLastTurn(s) &&
+            own.status === "running" &&
+            !s.nativeSessionId
+          ) {
             setSession((x) => ({ ...x, nativeSessionId: ev.id }));
             persist(appendNativeSession(id, ev.id));
           }
           return;
         }
-        const own = s.turns[turnIndex];
-        if (!own) return;
-        if (ev.kind === "delta")
-          patchTurn({
-            narration: own.narration + ev.text,
-            segments: appendTranscriptText(own.segments ?? [], ev.text),
-            statusText: "",
-          });
-        else if (ev.kind === "status") patchTurn({ statusText: ev.text });
-        else if (ev.kind === "tool")
-          patchTurn({
-            segments: appendTranscriptTool(
-              own.segments ?? [],
-              ev.tool,
-              ev.target,
-            ),
-            statusText: "",
-          });
-        else if (ev.kind === "error")
-          patchTurn({
-            status: "error",
-            error: own.error === "Cancelled." ? own.error : ev.message,
-            statusText: "",
-            // Keep what a killed turn wrote — a whole-message agent (codex) delivers it
-            // only here, so adopt it when nothing streamed, mirroring the done branch.
-            // A dying event after cancel + a new prompt must never write into the
-            // replacement turn.
-            ...(ev.partialText?.trim() && !own.narration
-              ? {
-                  narration: ev.partialText,
-                  segments: appendTranscriptText(
-                    own.segments ?? [],
-                    ev.partialText,
-                  ),
-                }
-              : {}),
-          });
-        else if (ev.kind === "done")
-          patchTurn({
-            costUsd: ev.costUsd,
-            statusText: "",
-            // Codex delivers its whole message in the done event, not as `delta`s, so adopt
-            // `ev.text` when nothing was streamed — otherwise the turn shows blank. Added as
-            // a text segment too so the transcript shows it after its tool steps; streaming
-            // agents already have both. Never on an errored Done, whose text is the failure
-            // REASON — adopting it would render the reason as the agent's own message.
-            ...(ev.text && !own.narration && !ev.isError
-              ? {
-                  narration: ev.text,
-                  segments: appendTranscriptText(own.segments ?? [], ev.text),
-                }
-              : {}),
-            ...(ev.isError
-              ? {
-                  status: "error",
-                  error:
-                    own.error === "Cancelled."
-                      ? own.error
-                      : terminalErrorMessage(
-                          ev.text,
-                          "The agent reported an error.",
-                        ),
-                }
-              : {}),
-          });
+        // Presentation is contributed by the fixed Host adapter; Core retains
+        // ownership and cancellation state, including a terminal callback after
+        // an explicit Cancel. Persistence and checkpoint completion stay here.
+        const projected = hostTurnLifecycle.session(own, ev);
+        if (projected)
+          patchTurn(
+            projected.status === "error" && own.error === "Cancelled."
+              ? { ...projected, error: own.error }
+              : projected,
+          );
       },
     });
   } catch (e) {
+    acceptingEvents = false;
     patchTurn({
       status: "error",
       error:
@@ -603,6 +566,7 @@ async function runTurn(
     await endTurn();
     return;
   }
+  acceptingEvents = false;
 
   const s1 = find();
   if (!s1) return;
@@ -698,7 +662,7 @@ export const useSessionsStore = create<SessionsState>((set, get) => ({
             try {
               // A busy prune mustn't drop the repo: the list read takes no lock and
               // itself skips entries whose folder is gone.
-              if (!recovering)
+              if (!recovering && !isRefactorPreview)
                 await pruneWorktrees(repo).catch(() => undefined);
               const list = await listWorktrees(repo);
               live[repo] = new Set(list.map((w) => normPath(w.path)));

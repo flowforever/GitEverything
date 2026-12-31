@@ -142,8 +142,10 @@ export async function verifyFileNavigationKeys({
     await expectFile(order[1]);
     await key("ArrowLeft");
     await expectFile(order[0]);
+    assert.equal(await focused(), true);
     await key("ArrowRight");
     await expectFile(order[1]);
+    assert.equal(await focused(), true);
     await key("ArrowDown");
     await expectFile(order[2]);
     await key("ArrowUp");

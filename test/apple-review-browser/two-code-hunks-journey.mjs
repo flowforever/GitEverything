@@ -132,11 +132,14 @@ export async function verifyTwoCodeHunks({ fixture, send, evaluate, until }) {
     await key(true);
     assert.deepEqual(await marker(), first);
     assert.equal(await selected(), file);
-    console.log("GE_RENDERER_CHECK " + JSON.stringify({
-      id: "GE-DIF-007",
-      check: "actual-code-two-distinct-hunks-space-shift-space",
-      variant: `${layout}/${theme}`,
-    }));
+    console.log(
+      "GE_RENDERER_CHECK " +
+        JSON.stringify({
+          id: "GE-DIF-007",
+          check: "actual-code-two-distinct-hunks-space-shift-space",
+          variant: `${layout}/${theme}`,
+        }),
+    );
     console.log(
       "CURRENT_PRODUCT_RENDERER_CHECK " +
         JSON.stringify({

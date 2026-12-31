@@ -1,0 +1,9 @@
+// First bounded Component ABI; no imports, no WASI, no live broker calls.
+// Input is the exact host-approved immutable context copy. Output is untrusted
+// bytes, validated by the caller before they can become any UI contribution.
+package giteverything:plugin-transform@1.0.0;
+
+world isolated-transform {
+    export abi-version: func() -> u32;
+    export run: func(request: list<u8>) -> list<u8>;
+}

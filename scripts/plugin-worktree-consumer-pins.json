@@ -1,0 +1,423 @@
+{
+  "producers": {
+    "linux": {
+      "archiveBytes": 55871507,
+      "archiveSha256": "50d25d1c0c1733b8b9c80455f7ae857b6f48e0187e92a4dd69cd1f1e5bbef8b7",
+      "artifactId": 18042610012,
+      "artifactName": "plugin-worktree-reference-producer-linux-52274385362-attempt-1",
+      "jobId": 161659158171,
+      "jobName": "plugin-platform-forward-worktree-reference-producer (ubuntu-24.04, linux, x86_64-unknown-linux-gnu)",
+      "members": {
+        "SHA256SUMS": {
+          "bytes": 1436,
+          "sha256": "3f15a9db8bebc4a56c7b9dcddcbd4274db0371864b658ebf71ae3f41f1249b3e"
+        },
+        "cargo-version.txt": {
+          "bytes": 36,
+          "sha256": "fb3f25aefd6d5441842d285f5a9b125b3f0f0b0bf2013d9a32677f9e99c6c854"
+        },
+        "export_fixture": {
+          "bytes": 528768,
+          "sha256": "4483f0ff2373f733b3cee5de5778568a4f94e18982185f18783818e9ded2a93c"
+        },
+        "exporter-build.log": {
+          "bytes": 215,
+          "sha256": "4f71bc059d96b8779a1675b1ab5c9a53753932bf52dfad9ed3297ab6555ebcb8"
+        },
+        "ge-plugin-host": {
+          "bytes": 54745176,
+          "sha256": "2b7cd491ce0de92dfbd10952548337ac533cd65da9be1497d5c76a5f524ab338"
+        },
+        "ge-worktree-status-sidecar": {
+          "bytes": 522720,
+          "sha256": "93496557681e0e542f3f101bb91cc15e2b5b5ea5e7093f69d2e6261757f3c458"
+        },
+        "guest-build.log": {
+          "bytes": 362,
+          "sha256": "7ff4b131fd06af7cac0c01623d2a4178a826186747c0c31540c758e57efdb056"
+        },
+        "guest.component.wasm": {
+          "bytes": 1928,
+          "sha256": "b70b8364f8dc902291a168dc2658a84a0c5ba7ea5d28bd04525afdef886eb705"
+        },
+        "guest.core.wasm": {
+          "bytes": 1657,
+          "sha256": "26a71cb8edb0740a3ef74741b4dee53eb69e3c42003bbca607a97df68857db6a"
+        },
+        "producer-guards.log": {
+          "bytes": 101,
+          "sha256": "2c37d50a88147ca2ebd5197d74ee37d462dab650d793512e849814c28d5a38f0"
+        },
+        "receipt.json": {
+          "bytes": 2084,
+          "sha256": "ef14700c2a0ad98291f766a72d8dd02277fd9a4ed8ea4cfe967ebb0edaf6f27a"
+        },
+        "reference-proof-guards.log": {
+          "bytes": 100,
+          "sha256": "fe008aab760eb03ccac7578e2b84665b1b50b0d7f855b17a0c7a8d039435b658"
+        },
+        "reference-tests.log": {
+          "bytes": 2829,
+          "sha256": "33a977bce0596e74ea532fe2b8aa1a29d93e8f0db69d904c89accbd1c4919d0b"
+        },
+        "rust-version.txt": {
+          "bytes": 196,
+          "sha256": "3975d062e234a9f3921955bf6ae5b90f5819df94fa825d057f76b34a35ed0f4d"
+        },
+        "source-scope-after.json": {
+          "bytes": 26900,
+          "sha256": "f3314e6919296be186ac6e8285bcce1edd6305433494b889e8ce2f73176ec04a"
+        },
+        "source-scope.json": {
+          "bytes": 26900,
+          "sha256": "f3314e6919296be186ac6e8285bcce1edd6305433494b889e8ce2f73176ec04a"
+        },
+        "source.txt": {
+          "bytes": 82,
+          "sha256": "c640e0173e92a178e1f3985567fec6c9f83d5d75b9bb50badf80dd9e8fa6605c"
+        },
+        "worker-build.log": {
+          "bytes": 7725,
+          "sha256": "72b158bbd3d180d685f0c18af8bdeaf5009c45218de12d2f54e784eaa8eac710"
+        }
+      },
+      "receipt": {
+        "actualCrossPlatformComponentSidecarParity": false,
+        "appPackage": false,
+        "exampleLockSha256": "07622e5c14c6f6befc0759fb343afeb9e16e791e23c4e26e603cbe444825dc0c",
+        "installedSandboxVerified": false,
+        "lane": "linux",
+        "nativeBinaries": {
+          "export_fixture": {
+            "bytes": 528768,
+            "format": "elf",
+            "sha256": "4483f0ff2373f733b3cee5de5778568a4f94e18982185f18783818e9ded2a93c",
+            "target": "x86_64-unknown-linux-gnu"
+          },
+          "ge-plugin-host": {
+            "bytes": 54745176,
+            "format": "elf",
+            "sha256": "2b7cd491ce0de92dfbd10952548337ac533cd65da9be1497d5c76a5f524ab338",
+            "target": "x86_64-unknown-linux-gnu"
+          },
+          "ge-worktree-status-sidecar": {
+            "bytes": 522720,
+            "format": "elf",
+            "sha256": "93496557681e0e542f3f101bb91cc15e2b5b5ea5e7093f69d2e6261757f3c458",
+            "target": "x86_64-unknown-linux-gnu"
+          }
+        },
+        "nativeTarget": "x86_64-unknown-linux-gnu",
+        "producerArtifactIdentityOnly": true,
+        "productionAuthority": false,
+        "providerExecution": false,
+        "schemaVersion": 1,
+        "sharedGuest": {
+          "component": {
+            "bytes": 1928,
+            "sha256": "b70b8364f8dc902291a168dc2658a84a0c5ba7ea5d28bd04525afdef886eb705"
+          },
+          "core": {
+            "bytes": 1657,
+            "sha256": "26a71cb8edb0740a3ef74741b4dee53eb69e3c42003bbca607a97df68857db6a"
+          },
+          "producerTarget": "wasm32-unknown-unknown"
+        },
+        "sourceSha": "1b02ea865bf2599a94f2da8892f63db9d7ac1e02",
+        "sourceTree": "31b7781043753f1a89d5daff4a02bf1e890bd616",
+        "standaloneRustTests": {
+          "actualFixedNativeChildTests": 3,
+          "passed": 8,
+          "tests": [
+            "actual_native_sidecar_matches_shared_typed_transform",
+            "actual_sidecar_crash_does_not_kill_host_or_next_child",
+            "actual_stalled_sidecar_deadline_kills_reaps_no_result_then_fresh_child",
+            "tests::actual_cancel_during_pending_host_call_retires_before_late_reply",
+            "tests::actual_host_stall_deadline_is_not_guest_compute_budget",
+            "tests::cancellation_revoke_and_new_scope_reject_late_result_once",
+            "tests::compute_budget_exhaustion_and_malformed_foreign_output",
+            "tests::typed_roundtrip_clean_dirty_conflicted_and_sha256"
+          ]
+        },
+        "workerLockSha256": "a1298f15c08922baa356f32d5a9558fec2982647463aa1bbd82e370e90c7e9d5",
+        "workerWitSha256": "9591f0485b9d9f9d474f0d2103fc9166f827a3acfda72a6301c83f2cacf448ed"
+      },
+      "requiredStep": "Actual locked first-party native producer tests, fixed binaries and one shared Linux WASM Component",
+      "runAttempt": 1,
+      "runConclusion": "failure",
+      "runId": 52274385362,
+      "sourceSha": "1b02ea865bf2599a94f2da8892f63db9d7ac1e02",
+      "sourceTree": "31b7781043753f1a89d5daff4a02bf1e890bd616"
+    },
+    "macos-intel": {
+      "archiveBytes": 57110270,
+      "archiveSha256": "fa061f7eeb65a8b8d6116cdec916d8ebe7a1919991768a6361c9bbfebde18b99",
+      "artifactId": 18041593687,
+      "artifactName": "plugin-worktree-reference-producer-macos-intel-52274385362-attempt-1",
+      "jobId": 161659158228,
+      "jobName": "plugin-platform-forward-worktree-reference-producer (macos-26-intel, macos-intel, x86_64-apple-da...",
+      "members": {
+        "SHA256SUMS": {
+          "bytes": 1185,
+          "sha256": "c81591bee149e5b3e5855686357aee5a8cba93fdd1787fe1349c7db34535a7e3"
+        },
+        "cargo-version.txt": {
+          "bytes": 36,
+          "sha256": "fb3f25aefd6d5441842d285f5a9b125b3f0f0b0bf2013d9a32677f9e99c6c854"
+        },
+        "export_fixture": {
+          "bytes": 485928,
+          "sha256": "731fab3b489bee27e446bedf6e7a085221d37447a5115541f650ff6dfabb7321"
+        },
+        "exporter-build.log": {
+          "bytes": 216,
+          "sha256": "e9d9d4a2db2b143ff96b781abcd679143ced473a1f00559ca2912d8404d93bdf"
+        },
+        "ge-plugin-host": {
+          "bytes": 56068008,
+          "sha256": "c245ddb6a7a2aa775d5d0301df52aedf4ff2ae205e04f841dec7b12160376515"
+        },
+        "ge-worktree-status-sidecar": {
+          "bytes": 486560,
+          "sha256": "b4a781b61d6a51b1bc7b2d1c1f7b41147c704eb7b2ad70975e6a7dc98139a95a"
+        },
+        "producer-guards.log": {
+          "bytes": 101,
+          "sha256": "58976e1ebef02b28fad1bcf93e82831c9ac8cc4bf93fac3ea64e4eed88432c50"
+        },
+        "receipt.json": {
+          "bytes": 1825,
+          "sha256": "effc0daa44e18d1b0e3fec695cad193ef5427cb374aed1e3bc32a5e3e7bb423a"
+        },
+        "reference-proof-guards.log": {
+          "bytes": 100,
+          "sha256": "fe008aab760eb03ccac7578e2b84665b1b50b0d7f855b17a0c7a8d039435b658"
+        },
+        "reference-tests.log": {
+          "bytes": 2813,
+          "sha256": "cd0c9144f8d0adfe517044aecce1b00669ab7809384eb106cc87c29276a41b9a"
+        },
+        "rust-version.txt": {
+          "bytes": 191,
+          "sha256": "5c57701fafd052933302131eba17f86df67d25b5eaffd18ca76680d3e13de5ed"
+        },
+        "source-scope-after.json": {
+          "bytes": 26900,
+          "sha256": "f3314e6919296be186ac6e8285bcce1edd6305433494b889e8ce2f73176ec04a"
+        },
+        "source-scope.json": {
+          "bytes": 26900,
+          "sha256": "f3314e6919296be186ac6e8285bcce1edd6305433494b889e8ce2f73176ec04a"
+        },
+        "source.txt": {
+          "bytes": 82,
+          "sha256": "c640e0173e92a178e1f3985567fec6c9f83d5d75b9bb50badf80dd9e8fa6605c"
+        },
+        "worker-build.log": {
+          "bytes": 7509,
+          "sha256": "5f96e41c038e6d9d306ab26e3504e45fa2eff3e3df5bd6431e6946eba4127931"
+        }
+      },
+      "receipt": {
+        "actualCrossPlatformComponentSidecarParity": false,
+        "appPackage": false,
+        "exampleLockSha256": "07622e5c14c6f6befc0759fb343afeb9e16e791e23c4e26e603cbe444825dc0c",
+        "installedSandboxVerified": false,
+        "lane": "macos-intel",
+        "nativeBinaries": {
+          "export_fixture": {
+            "bytes": 485928,
+            "format": "macho",
+            "sha256": "731fab3b489bee27e446bedf6e7a085221d37447a5115541f650ff6dfabb7321",
+            "target": "x86_64-apple-darwin"
+          },
+          "ge-plugin-host": {
+            "bytes": 56068008,
+            "format": "macho",
+            "sha256": "c245ddb6a7a2aa775d5d0301df52aedf4ff2ae205e04f841dec7b12160376515",
+            "target": "x86_64-apple-darwin"
+          },
+          "ge-worktree-status-sidecar": {
+            "bytes": 486560,
+            "format": "macho",
+            "sha256": "b4a781b61d6a51b1bc7b2d1c1f7b41147c704eb7b2ad70975e6a7dc98139a95a",
+            "target": "x86_64-apple-darwin"
+          }
+        },
+        "nativeTarget": "x86_64-apple-darwin",
+        "producerArtifactIdentityOnly": true,
+        "productionAuthority": false,
+        "providerExecution": false,
+        "schemaVersion": 1,
+        "sharedGuest": null,
+        "sourceSha": "1b02ea865bf2599a94f2da8892f63db9d7ac1e02",
+        "sourceTree": "31b7781043753f1a89d5daff4a02bf1e890bd616",
+        "standaloneRustTests": {
+          "actualFixedNativeChildTests": 3,
+          "passed": 8,
+          "tests": [
+            "actual_native_sidecar_matches_shared_typed_transform",
+            "actual_sidecar_crash_does_not_kill_host_or_next_child",
+            "actual_stalled_sidecar_deadline_kills_reaps_no_result_then_fresh_child",
+            "tests::actual_cancel_during_pending_host_call_retires_before_late_reply",
+            "tests::actual_host_stall_deadline_is_not_guest_compute_budget",
+            "tests::cancellation_revoke_and_new_scope_reject_late_result_once",
+            "tests::compute_budget_exhaustion_and_malformed_foreign_output",
+            "tests::typed_roundtrip_clean_dirty_conflicted_and_sha256"
+          ]
+        },
+        "workerLockSha256": "a1298f15c08922baa356f32d5a9558fec2982647463aa1bbd82e370e90c7e9d5",
+        "workerWitSha256": "9591f0485b9d9f9d474f0d2103fc9166f827a3acfda72a6301c83f2cacf448ed"
+      },
+      "requiredStep": "Actual locked first-party native producer tests, fixed binaries and one shared Linux WASM Component",
+      "runAttempt": 1,
+      "runConclusion": "failure",
+      "runId": 52274385362,
+      "sourceSha": "1b02ea865bf2599a94f2da8892f63db9d7ac1e02",
+      "sourceTree": "31b7781043753f1a89d5daff4a02bf1e890bd616"
+    },
+    "windows": {
+      "archiveBytes": 26175680,
+      "archiveSha256": "b8edd283420224b8941933c610607a7cc4ff941da87892e288180bc93743903d",
+      "artifactId": 18041354488,
+      "artifactName": "plugin-worktree-reference-producer-windows-52278335302-attempt-1",
+      "jobId": 161672291756,
+      "jobName": "plugin-platform-forward-worktree-reference-producer (windows-2025, windows, x86_64-pc-windows-msvc)",
+      "members": {
+        "SHA256SUMS": {
+          "bytes": 1376,
+          "sha256": "31b1af9f6391d450f2620813ede87fd4d9f45a7e3d7860cdf12c12e22ace940b"
+        },
+        "cargo-version.txt": {
+          "bytes": 36,
+          "sha256": "fb3f25aefd6d5441842d285f5a9b125b3f0f0b0bf2013d9a32677f9e99c6c854"
+        },
+        "export_fixture.exe": {
+          "bytes": 176128,
+          "sha256": "2a7e63432ac3bbb64139fc857c27f450456b83fdda5198838ba67d416880ec3e"
+        },
+        "exporter-build.log": {
+          "bytes": 202,
+          "sha256": "5866b327ad4abb746241812f09d9a168293dd41e9fcbb9b7eba4f65f558e5aa6"
+        },
+        "ge-plugin-host.exe": {
+          "bytes": 25799168,
+          "sha256": "a4de44c290085fcc1a826146adf01cd1d3d55dacfc836a54a7692106ef65e2b8"
+        },
+        "ge-worktree-status-sidecar.exe": {
+          "bytes": 181760,
+          "sha256": "ef898cffee2ebdce3f41b25fb7e1ed5966a7f68c0a78b176f93575783b2bd6d5"
+        },
+        "producer-guards.log": {
+          "bytes": 107,
+          "sha256": "fd5335fdc384400a16a1f62aed1927e7e8d43db25a6c20e55a864401f38a7bf6"
+        },
+        "receipt.json": {
+          "bytes": 2176,
+          "sha256": "e31b081837cdf3ba4fd3e862f1345fa5561a60ed40448a56184bed2a0d8a117d"
+        },
+        "reference-proof-guards.log": {
+          "bytes": 105,
+          "sha256": "354c3d828acda6a2a7353175af6f47b9a6ade35a84756ca5433e46f76b8d8b55"
+        },
+        "reference-tests.log": {
+          "bytes": 2735,
+          "sha256": "25a6a4966a1c1cf76fef065494bc708ea379ac0d4bb3a173733496ed877ca479"
+        },
+        "rust-version.txt": {
+          "bytes": 194,
+          "sha256": "1fb10dcd2dd67ff767f95bad0b2d205e34c03d0a346f60593f2cbc35abf4bf52"
+        },
+        "source-scope-after.json": {
+          "bytes": 643,
+          "sha256": "e42a85f57ef8b21bcf3a76d9a3e1c11a653d066f1ed6b9f1836acfc6c3e99a0e"
+        },
+        "source-scope.json": {
+          "bytes": 643,
+          "sha256": "e42a85f57ef8b21bcf3a76d9a3e1c11a653d066f1ed6b9f1836acfc6c3e99a0e"
+        },
+        "source.txt": {
+          "bytes": 82,
+          "sha256": "2e43ec4baab33355829143ff54f10a8fc6ad319874f37916dcc2c93d728406f6"
+        },
+        "windows-acl-after.json": {
+          "bytes": 316,
+          "sha256": "3ba896aea05477e79de6391270d4538d71a37f27b79f1b9b4b5de6329f594c4f"
+        },
+        "windows-acl-before.json": {
+          "bytes": 316,
+          "sha256": "3ba896aea05477e79de6391270d4538d71a37f27b79f1b9b4b5de6329f594c4f"
+        },
+        "worker-build.log": {
+          "bytes": 7479,
+          "sha256": "2496704a55fbe968053bf26151f7acf288adda07906fffc9111a56b9f1672aaf"
+        }
+      },
+      "receipt": {
+        "actualCrossPlatformComponentSidecarParity": false,
+        "appPackage": false,
+        "exampleLockSha256": "60fd9e5633ff8420347eb3335469ed0c125b12e9548596dbf57190b41f1b405a",
+        "installedSandboxVerified": false,
+        "lane": "windows",
+        "nativeBinaries": {
+          "export_fixture": {
+            "bytes": 176128,
+            "format": "pe",
+            "sha256": "2a7e63432ac3bbb64139fc857c27f450456b83fdda5198838ba67d416880ec3e",
+            "target": "x86_64-pc-windows-msvc"
+          },
+          "ge-plugin-host": {
+            "bytes": 25799168,
+            "format": "pe",
+            "sha256": "a4de44c290085fcc1a826146adf01cd1d3d55dacfc836a54a7692106ef65e2b8",
+            "target": "x86_64-pc-windows-msvc"
+          },
+          "ge-worktree-status-sidecar": {
+            "bytes": 181760,
+            "format": "pe",
+            "sha256": "ef898cffee2ebdce3f41b25fb7e1ed5966a7f68c0a78b176f93575783b2bd6d5",
+            "target": "x86_64-pc-windows-msvc"
+          }
+        },
+        "nativeTarget": "x86_64-pc-windows-msvc",
+        "producerArtifactIdentityOnly": true,
+        "producerParentSha": "1b02ea865bf2599a94f2da8892f63db9d7ac1e02",
+        "producerParentTree": "31b7781043753f1a89d5daff4a02bf1e890bd616",
+        "productionAuthority": false,
+        "providerExecution": false,
+        "repairParentSha": "43195337c8fd0a11f0376f37b76172c84af2a3f2",
+        "repairParentTree": "9571b52d11b8e0e38e50d74b9c3556a1329f3404",
+        "schemaVersion": 1,
+        "sharedGuest": null,
+        "sourceSha": "74572e4b63f7620c4315b087ec7f85f652f8ab52",
+        "sourceTree": "9e535389c85af6347d9014e06cd482c79b6eca87",
+        "standaloneRustTests": {
+          "actualFixedNativeChildTests": 3,
+          "passed": 8,
+          "tests": [
+            "actual_native_sidecar_matches_shared_typed_transform",
+            "actual_sidecar_crash_does_not_kill_host_or_next_child",
+            "actual_stalled_sidecar_deadline_kills_reaps_no_result_then_fresh_child",
+            "tests::actual_cancel_during_pending_host_call_retires_before_late_reply",
+            "tests::actual_host_stall_deadline_is_not_guest_compute_budget",
+            "tests::cancellation_revoke_and_new_scope_reject_late_result_once",
+            "tests::compute_budget_exhaustion_and_malformed_foreign_output",
+            "tests::typed_roundtrip_clean_dirty_conflicted_and_sha256"
+          ]
+        },
+        "windowsProofAclSha256": "3ba896aea05477e79de6391270d4538d71a37f27b79f1b9b4b5de6329f594c4f",
+        "workerLockSha256": "d436955bae489d3558b95d551f8587285e3cbaf1ff033931ff0e88b2803abb7a",
+        "workerWitSha256": "a48766e0e58b36a913eff116b970734b1b30979007f5aa3dd94922ced20f012c"
+      },
+      "requiredStep": "Actual locked Windows first-party producer tests with private owner-only proof DACL",
+      "runAttempt": 1,
+      "runConclusion": "success",
+      "runId": 52278335302,
+      "sourceSha": "74572e4b63f7620c4315b087ec7f85f652f8ab52",
+      "sourceTree": "9e535389c85af6347d9014e06cd482c79b6eca87"
+    }
+  },
+  "reviewedProducerParent": "74572e4b63f7620c4315b087ec7f85f652f8ab52",
+  "reviewedProducerParentTree": "9e535389c85af6347d9014e06cd482c79b6eca87",
+  "schemaVersion": 1
+}

@@ -23,27 +23,22 @@ import {
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
 import { clipTitle } from "@/lib/clip-title";
+import { useRepoTaskContribution } from "@/lib/extensions/repo-task-adapter";
 import { listKeyboardNav } from "@/lib/list-keyboard-nav";
 import {
   useAddTask,
   useRemoveTask,
-  useScripts,
   useSetTasksEnabled,
-  useTaskRepoKeys,
   useUpdateTask,
 } from "@/lib/scripts/queries";
 import {
   scopeRepoLabel,
   TASK_SCOPE_GLOBAL,
   TASK_SCOPE_UNKNOWN,
-  taskInScope,
   taskScope,
-  taskScopedElsewhere,
 } from "@/lib/scripts/scope";
 import { INTERPRETERS, type TaskDef } from "@/lib/scripts/types";
 import { useConfirm } from "@/lib/stores/confirm";
-import { useTaskRunStore } from "@/lib/stores/taskRun";
-import { useUiStore } from "@/lib/stores/ui";
 import { toastError } from "@/lib/toast";
 import {
   ARIA_DISABLED_CLASS,
@@ -89,17 +84,12 @@ function navRowKey(row: NavRow): string {
 }
 
 export function TasksPanel() {
-  const scripts = useScripts();
+  const { scripts, repoPath, settled, inScope, elsewhere, request } =
+    useRepoTaskContribution();
   const setEnabled = useSetTasksEnabled();
   const addTask = useAddTask();
   const updateTask = useUpdateTask();
   const removeTask = useRemoveTask();
-  const request = useTaskRunStore((s) => s.request);
-  const repoPath = useUiStore((s) => s.repoPath);
-  // Scope classification waits for `settled`: the identity key resolves a beat
-  // after open, and classifying against the raw path alone would flash an
-  // identity-scoped task through the other-repositories group.
-  const { keys, settled } = useTaskRepoKeys(repoPath);
 
   // One object per open: a settling write compares sessions by identity, so
   // even two back-to-back "New task" sessions never match each other.
@@ -118,8 +108,6 @@ export function TasksPanel() {
 
   const enabled = scripts.data?.enabled ?? false;
   const tasks = scripts.data?.tasks ?? [];
-  const inScope = tasks.filter((t) => taskInScope(t, keys));
-  const elsewhere = tasks.filter((t) => taskScopedElsewhere(t, keys));
 
   // A settled write closes the editor only while it still shows the session
   // that submitted it — the panel survives repo switches, and the user may have
@@ -312,7 +300,7 @@ export function TasksPanel() {
                     data-row={task.id}
                     tabIndex={index === tabStop ? 0 : -1}
                     onFocus={() => setActiveIndex(index)}
-                    onClick={() => void request(task)}
+                    onClick={() => void request(task.id)}
                     // A held Enter (an editor closing back onto this row) never
                     // runs the task.
                     onKeyDown={ignoreHeldEnter}
@@ -375,7 +363,7 @@ export function TasksPanel() {
                       <DotsThreeVerticalIcon />
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
-                      <DropdownMenuItem onClick={() => void request(task)}>
+                      <DropdownMenuItem onClick={() => void request(task.id)}>
                         <PlayIcon data-icon="inline-start" />
                         Run
                       </DropdownMenuItem>

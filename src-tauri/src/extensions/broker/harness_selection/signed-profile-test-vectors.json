@@ -1,0 +1,383 @@
+{
+  "public_key": "49e83fbcc59cb8d43173efd80cfca7a6157c38be48679000fd206d9556a22d5a",
+  "profiles": [
+    {
+      "os": "linux",
+      "arch": "x86_64",
+      "kind": "valid",
+      "body": "{\"schemaVersion\":1,\"signer\":\"synthetic-fixture-only\",\"catalogEpoch\":17,\"profileId\":\"giteverything.opencode\",\"provider\":\"opencode\",\"providerVersion\":\"1.2.3\",\"appRelease\":\"0.14.0\",\"os\":\"linux\",\"arch\":\"x86_64\",\"protocol\":1,\"capabilities\":[\"subscribe_events\",\"send_message\",\"cancel_run\"],\"packageId\":\"giteverything.opencode\",\"packageVersion\":\"1.0.0\",\"packageDigest\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"executableSha256\":\"2969d8f3d468cdb876404e443c1f9ee92e2e2fe4afc9edea49caf4d21e65369f\",\"notBeforeUnix\":1800000000,\"notAfterUnix\":1800000200}",
+      "signature": "4977cb8d57b5d0c514b436e68d09a2c15da31434af1029498ea7098c98607dc1d2d69e2fe9d09b6adf6767ff3ad3d1f51dd3ca42b8c67f1e9a15fe630aaeb808"
+    },
+    {
+      "os": "linux",
+      "arch": "x86_64",
+      "kind": "wrong-protocol",
+      "body": "{\"schemaVersion\":1,\"signer\":\"synthetic-fixture-only\",\"catalogEpoch\":17,\"profileId\":\"giteverything.opencode\",\"provider\":\"opencode\",\"providerVersion\":\"1.2.3\",\"appRelease\":\"0.14.0\",\"os\":\"linux\",\"arch\":\"x86_64\",\"protocol\":2,\"capabilities\":[\"subscribe_events\",\"send_message\",\"cancel_run\"],\"packageId\":\"giteverything.opencode\",\"packageVersion\":\"1.0.0\",\"packageDigest\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"executableSha256\":\"2969d8f3d468cdb876404e443c1f9ee92e2e2fe4afc9edea49caf4d21e65369f\",\"notBeforeUnix\":1800000000,\"notAfterUnix\":1800000200}",
+      "signature": "fea58ed949bd479b267818ab366d2973682918059a3b4586eadc2567a96fe6a37d9f05e4658eca84d64883b61af297724dfaac9c654ebae8538cfc06acde9b00"
+    },
+    {
+      "os": "linux",
+      "arch": "x86_64",
+      "kind": "extra-capability",
+      "body": "{\"schemaVersion\":1,\"signer\":\"synthetic-fixture-only\",\"catalogEpoch\":17,\"profileId\":\"giteverything.opencode\",\"provider\":\"opencode\",\"providerVersion\":\"1.2.3\",\"appRelease\":\"0.14.0\",\"os\":\"linux\",\"arch\":\"x86_64\",\"protocol\":1,\"capabilities\":[\"subscribe_events\",\"send_message\",\"cancel_run\",\"host_command\"],\"packageId\":\"giteverything.opencode\",\"packageVersion\":\"1.0.0\",\"packageDigest\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"executableSha256\":\"2969d8f3d468cdb876404e443c1f9ee92e2e2fe4afc9edea49caf4d21e65369f\",\"notBeforeUnix\":1800000000,\"notAfterUnix\":1800000200}",
+      "signature": "dd8766c069d0e131aceb1116f420a38f893bec77dcdcbbeb711100d673f7c35a3976a9170a94b3e9c70f2b9c4ed8ce826fcaf196b9adb2ddbc8cc5233ac44809"
+    },
+    {
+      "os": "linux",
+      "arch": "x86_64",
+      "kind": "duplicate-capability",
+      "body": "{\"schemaVersion\":1,\"signer\":\"synthetic-fixture-only\",\"catalogEpoch\":17,\"profileId\":\"giteverything.opencode\",\"provider\":\"opencode\",\"providerVersion\":\"1.2.3\",\"appRelease\":\"0.14.0\",\"os\":\"linux\",\"arch\":\"x86_64\",\"protocol\":1,\"capabilities\":[\"subscribe_events\",\"subscribe_events\",\"cancel_run\"],\"packageId\":\"giteverything.opencode\",\"packageVersion\":\"1.0.0\",\"packageDigest\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"executableSha256\":\"2969d8f3d468cdb876404e443c1f9ee92e2e2fe4afc9edea49caf4d21e65369f\",\"notBeforeUnix\":1800000000,\"notAfterUnix\":1800000200}",
+      "signature": "ea48b80b05e13edaaa5f3c4fe0a0551fd967c04be3a43958e771e5f5f0986780cbdfe9cccc433dc8d7a401674cd1fb12acd20650c4759935775c4687e532280d"
+    },
+    {
+      "os": "linux",
+      "arch": "x86_64",
+      "kind": "extra-field",
+      "body": "{\"schemaVersion\":1,\"signer\":\"synthetic-fixture-only\",\"catalogEpoch\":17,\"profileId\":\"giteverything.opencode\",\"provider\":\"opencode\",\"providerVersion\":\"1.2.3\",\"appRelease\":\"0.14.0\",\"os\":\"linux\",\"arch\":\"x86_64\",\"protocol\":1,\"capabilities\":[\"subscribe_events\",\"send_message\",\"cancel_run\"],\"packageId\":\"giteverything.opencode\",\"packageVersion\":\"1.0.0\",\"packageDigest\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"executableSha256\":\"2969d8f3d468cdb876404e443c1f9ee92e2e2fe4afc9edea49caf4d21e65369f\",\"notBeforeUnix\":1800000000,\"notAfterUnix\":1800000200,\"argv\":[\"arbitrary\"]}",
+      "signature": "a7ec1432865a345229a6d67b306382a44dad993d13a49c97cc1076619a428198e04fb25a039ad93c25c38f0b98177465870b314726bff643206773be12989206"
+    },
+    {
+      "os": "linux",
+      "arch": "x86_64",
+      "kind": "duplicate-field",
+      "body": "{\"schemaVersion\":1,\"signer\":\"synthetic-fixture-only\",\"catalogEpoch\":17,\"profileId\":\"giteverything.opencode\",\"provider\":\"opencode\",\"providerVersion\":\"1.2.3\",\"appRelease\":\"0.14.0\",\"os\":\"linux\",\"arch\":\"x86_64\",\"protocol\":1,\"capabilities\":[\"subscribe_events\",\"send_message\",\"cancel_run\"],\"packageId\":\"giteverything.opencode\",\"packageVersion\":\"1.0.0\",\"packageDigest\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"executableSha256\":\"2969d8f3d468cdb876404e443c1f9ee92e2e2fe4afc9edea49caf4d21e65369f\",\"notBeforeUnix\":1800000000,\"notAfterUnix\":1800000200,\"protocol\":1}",
+      "signature": "bc60a32a49472709e31aede7d049ffbcdc7b313dbbf4c016894ee35c9c9837ffe4f505340be94228c6ea78089da138b4e281f5d91a38226249cd2146afa91109"
+    },
+    {
+      "os": "linux",
+      "arch": "x86_64",
+      "kind": "wrong-epoch",
+      "body": "{\"schemaVersion\":1,\"signer\":\"synthetic-fixture-only\",\"catalogEpoch\":16,\"profileId\":\"giteverything.opencode\",\"provider\":\"opencode\",\"providerVersion\":\"1.2.3\",\"appRelease\":\"0.14.0\",\"os\":\"linux\",\"arch\":\"x86_64\",\"protocol\":1,\"capabilities\":[\"subscribe_events\",\"send_message\",\"cancel_run\"],\"packageId\":\"giteverything.opencode\",\"packageVersion\":\"1.0.0\",\"packageDigest\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"executableSha256\":\"2969d8f3d468cdb876404e443c1f9ee92e2e2fe4afc9edea49caf4d21e65369f\",\"notBeforeUnix\":1800000000,\"notAfterUnix\":1800000200}",
+      "signature": "8ec4bff50d7a516b386568b2e00ad64c5a04aa33502c127235235d91eed1fb0a0972cc3ca80a025f589a3a8a13c8287e8d07ed9f2c56c91c0a4fd1ba84f1120c"
+    },
+    {
+      "os": "linux",
+      "arch": "x86_64",
+      "kind": "wrong-profile",
+      "body": "{\"schemaVersion\":1,\"signer\":\"synthetic-fixture-only\",\"catalogEpoch\":17,\"profileId\":\"example.opencode\",\"provider\":\"opencode\",\"providerVersion\":\"1.2.3\",\"appRelease\":\"0.14.0\",\"os\":\"linux\",\"arch\":\"x86_64\",\"protocol\":1,\"capabilities\":[\"subscribe_events\",\"send_message\",\"cancel_run\"],\"packageId\":\"giteverything.opencode\",\"packageVersion\":\"1.0.0\",\"packageDigest\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"executableSha256\":\"2969d8f3d468cdb876404e443c1f9ee92e2e2fe4afc9edea49caf4d21e65369f\",\"notBeforeUnix\":1800000000,\"notAfterUnix\":1800000200}",
+      "signature": "3b8f942b093c4b26f568a9c47b0a4cca9c74fe891d8e7d7de1d3927bf5065bc22331d421ca85b61f2768a3cff4bbfecbe6cd8c39e74278186ba7db6fc8e05902"
+    },
+    {
+      "os": "linux",
+      "arch": "x86_64",
+      "kind": "wrong-signer",
+      "body": "{\"schemaVersion\":1,\"signer\":\"foreign\",\"catalogEpoch\":17,\"profileId\":\"giteverything.opencode\",\"provider\":\"opencode\",\"providerVersion\":\"1.2.3\",\"appRelease\":\"0.14.0\",\"os\":\"linux\",\"arch\":\"x86_64\",\"protocol\":1,\"capabilities\":[\"subscribe_events\",\"send_message\",\"cancel_run\"],\"packageId\":\"giteverything.opencode\",\"packageVersion\":\"1.0.0\",\"packageDigest\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"executableSha256\":\"2969d8f3d468cdb876404e443c1f9ee92e2e2fe4afc9edea49caf4d21e65369f\",\"notBeforeUnix\":1800000000,\"notAfterUnix\":1800000200}",
+      "signature": "b9ff7a85e0fdfce6c82af7799e0c0d81bfd4ff82e6a03ca7168e4c8732f940890a7e70c2340532884029efe333d3611d4b621c15e56b160c8e7255ef4efd9002"
+    },
+    {
+      "os": "linux",
+      "arch": "aarch64",
+      "kind": "valid",
+      "body": "{\"schemaVersion\":1,\"signer\":\"synthetic-fixture-only\",\"catalogEpoch\":17,\"profileId\":\"giteverything.opencode\",\"provider\":\"opencode\",\"providerVersion\":\"1.2.3\",\"appRelease\":\"0.14.0\",\"os\":\"linux\",\"arch\":\"aarch64\",\"protocol\":1,\"capabilities\":[\"subscribe_events\",\"send_message\",\"cancel_run\"],\"packageId\":\"giteverything.opencode\",\"packageVersion\":\"1.0.0\",\"packageDigest\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"executableSha256\":\"2969d8f3d468cdb876404e443c1f9ee92e2e2fe4afc9edea49caf4d21e65369f\",\"notBeforeUnix\":1800000000,\"notAfterUnix\":1800000200}",
+      "signature": "58f359852dc25c62b6af421dc94fb6c08b1f6b09fd6a318a24e144d7c29c6d350184dc10813281fd2ce45bd36b2978e34ae2a7a86ba5fa05aefacbddfbfe330f"
+    },
+    {
+      "os": "linux",
+      "arch": "aarch64",
+      "kind": "wrong-protocol",
+      "body": "{\"schemaVersion\":1,\"signer\":\"synthetic-fixture-only\",\"catalogEpoch\":17,\"profileId\":\"giteverything.opencode\",\"provider\":\"opencode\",\"providerVersion\":\"1.2.3\",\"appRelease\":\"0.14.0\",\"os\":\"linux\",\"arch\":\"aarch64\",\"protocol\":2,\"capabilities\":[\"subscribe_events\",\"send_message\",\"cancel_run\"],\"packageId\":\"giteverything.opencode\",\"packageVersion\":\"1.0.0\",\"packageDigest\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"executableSha256\":\"2969d8f3d468cdb876404e443c1f9ee92e2e2fe4afc9edea49caf4d21e65369f\",\"notBeforeUnix\":1800000000,\"notAfterUnix\":1800000200}",
+      "signature": "c976778f63f2a801ce7ff76fa2b991726dd78fb63b5b1e44907081aa4a3d4828296b021d00038c779df9aa0986f22c8a836dacf3eb9715da66151f7125ac250c"
+    },
+    {
+      "os": "linux",
+      "arch": "aarch64",
+      "kind": "extra-capability",
+      "body": "{\"schemaVersion\":1,\"signer\":\"synthetic-fixture-only\",\"catalogEpoch\":17,\"profileId\":\"giteverything.opencode\",\"provider\":\"opencode\",\"providerVersion\":\"1.2.3\",\"appRelease\":\"0.14.0\",\"os\":\"linux\",\"arch\":\"aarch64\",\"protocol\":1,\"capabilities\":[\"subscribe_events\",\"send_message\",\"cancel_run\",\"host_command\"],\"packageId\":\"giteverything.opencode\",\"packageVersion\":\"1.0.0\",\"packageDigest\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"executableSha256\":\"2969d8f3d468cdb876404e443c1f9ee92e2e2fe4afc9edea49caf4d21e65369f\",\"notBeforeUnix\":1800000000,\"notAfterUnix\":1800000200}",
+      "signature": "d513fb6fa0bed393fd36cf5a548d14fad220edf8d8559f1b0d360902f250363ea89b4fc4f13c567c26a39a410a13671c96de2802bd5c8e16a97acd42ed02ff09"
+    },
+    {
+      "os": "linux",
+      "arch": "aarch64",
+      "kind": "duplicate-capability",
+      "body": "{\"schemaVersion\":1,\"signer\":\"synthetic-fixture-only\",\"catalogEpoch\":17,\"profileId\":\"giteverything.opencode\",\"provider\":\"opencode\",\"providerVersion\":\"1.2.3\",\"appRelease\":\"0.14.0\",\"os\":\"linux\",\"arch\":\"aarch64\",\"protocol\":1,\"capabilities\":[\"subscribe_events\",\"subscribe_events\",\"cancel_run\"],\"packageId\":\"giteverything.opencode\",\"packageVersion\":\"1.0.0\",\"packageDigest\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"executableSha256\":\"2969d8f3d468cdb876404e443c1f9ee92e2e2fe4afc9edea49caf4d21e65369f\",\"notBeforeUnix\":1800000000,\"notAfterUnix\":1800000200}",
+      "signature": "42dfae01efde5c47686abb52a98cdcb0b6ea397d0fa506688902f5de645ec849520938083aca8fc0e93deab0452b85fb05374c05c4e1e887b798fd78be095904"
+    },
+    {
+      "os": "linux",
+      "arch": "aarch64",
+      "kind": "extra-field",
+      "body": "{\"schemaVersion\":1,\"signer\":\"synthetic-fixture-only\",\"catalogEpoch\":17,\"profileId\":\"giteverything.opencode\",\"provider\":\"opencode\",\"providerVersion\":\"1.2.3\",\"appRelease\":\"0.14.0\",\"os\":\"linux\",\"arch\":\"aarch64\",\"protocol\":1,\"capabilities\":[\"subscribe_events\",\"send_message\",\"cancel_run\"],\"packageId\":\"giteverything.opencode\",\"packageVersion\":\"1.0.0\",\"packageDigest\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"executableSha256\":\"2969d8f3d468cdb876404e443c1f9ee92e2e2fe4afc9edea49caf4d21e65369f\",\"notBeforeUnix\":1800000000,\"notAfterUnix\":1800000200,\"argv\":[\"arbitrary\"]}",
+      "signature": "1c35b05e5af7710d8905e9b5afe0f995d0adef5624822ab1de3f17c1fc7e7eee238c69231364ff77d77da907b613fcd986ddeef10ad212d45b59dcf9a34b1508"
+    },
+    {
+      "os": "linux",
+      "arch": "aarch64",
+      "kind": "duplicate-field",
+      "body": "{\"schemaVersion\":1,\"signer\":\"synthetic-fixture-only\",\"catalogEpoch\":17,\"profileId\":\"giteverything.opencode\",\"provider\":\"opencode\",\"providerVersion\":\"1.2.3\",\"appRelease\":\"0.14.0\",\"os\":\"linux\",\"arch\":\"aarch64\",\"protocol\":1,\"capabilities\":[\"subscribe_events\",\"send_message\",\"cancel_run\"],\"packageId\":\"giteverything.opencode\",\"packageVersion\":\"1.0.0\",\"packageDigest\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"executableSha256\":\"2969d8f3d468cdb876404e443c1f9ee92e2e2fe4afc9edea49caf4d21e65369f\",\"notBeforeUnix\":1800000000,\"notAfterUnix\":1800000200,\"protocol\":1}",
+      "signature": "82171edd5b77e5c5d6e29dd379c70248e3cbc3a8910f95f9ec72a8cec5c16ded1e0016a5d817b7061ed7dc821f767d064a4e17c3d95c8ff439f8bd5dfe313709"
+    },
+    {
+      "os": "linux",
+      "arch": "aarch64",
+      "kind": "wrong-epoch",
+      "body": "{\"schemaVersion\":1,\"signer\":\"synthetic-fixture-only\",\"catalogEpoch\":16,\"profileId\":\"giteverything.opencode\",\"provider\":\"opencode\",\"providerVersion\":\"1.2.3\",\"appRelease\":\"0.14.0\",\"os\":\"linux\",\"arch\":\"aarch64\",\"protocol\":1,\"capabilities\":[\"subscribe_events\",\"send_message\",\"cancel_run\"],\"packageId\":\"giteverything.opencode\",\"packageVersion\":\"1.0.0\",\"packageDigest\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"executableSha256\":\"2969d8f3d468cdb876404e443c1f9ee92e2e2fe4afc9edea49caf4d21e65369f\",\"notBeforeUnix\":1800000000,\"notAfterUnix\":1800000200}",
+      "signature": "11bfd4fe16f4be2b104cd9802f3e95dec095ef52ea00ab0eeb67d6477a305237c2ea44ec08014f6dd3454638c6568f07d2a221708f9858fa21b8f14c9fcd8504"
+    },
+    {
+      "os": "linux",
+      "arch": "aarch64",
+      "kind": "wrong-profile",
+      "body": "{\"schemaVersion\":1,\"signer\":\"synthetic-fixture-only\",\"catalogEpoch\":17,\"profileId\":\"example.opencode\",\"provider\":\"opencode\",\"providerVersion\":\"1.2.3\",\"appRelease\":\"0.14.0\",\"os\":\"linux\",\"arch\":\"aarch64\",\"protocol\":1,\"capabilities\":[\"subscribe_events\",\"send_message\",\"cancel_run\"],\"packageId\":\"giteverything.opencode\",\"packageVersion\":\"1.0.0\",\"packageDigest\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"executableSha256\":\"2969d8f3d468cdb876404e443c1f9ee92e2e2fe4afc9edea49caf4d21e65369f\",\"notBeforeUnix\":1800000000,\"notAfterUnix\":1800000200}",
+      "signature": "21faaa9e1d34c9587ef9aa95b5a9e3b00c75cbc3fccb23a4dbe218c7fdce7a4077d678b043482f0fb14e1913e656c47ec9cf6a9b765179606f2ec63d70ca650e"
+    },
+    {
+      "os": "linux",
+      "arch": "aarch64",
+      "kind": "wrong-signer",
+      "body": "{\"schemaVersion\":1,\"signer\":\"foreign\",\"catalogEpoch\":17,\"profileId\":\"giteverything.opencode\",\"provider\":\"opencode\",\"providerVersion\":\"1.2.3\",\"appRelease\":\"0.14.0\",\"os\":\"linux\",\"arch\":\"aarch64\",\"protocol\":1,\"capabilities\":[\"subscribe_events\",\"send_message\",\"cancel_run\"],\"packageId\":\"giteverything.opencode\",\"packageVersion\":\"1.0.0\",\"packageDigest\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"executableSha256\":\"2969d8f3d468cdb876404e443c1f9ee92e2e2fe4afc9edea49caf4d21e65369f\",\"notBeforeUnix\":1800000000,\"notAfterUnix\":1800000200}",
+      "signature": "c2c54ffd5868299b6fbe8dc0a64e956efbeb23ca048a91d41570da31f83dfc3d48e442100ef9d8ffec69c701a304ff0afc20bdea0166d9f86170cdf49a506e03"
+    },
+    {
+      "os": "windows",
+      "arch": "x86_64",
+      "kind": "valid",
+      "body": "{\"schemaVersion\":1,\"signer\":\"synthetic-fixture-only\",\"catalogEpoch\":17,\"profileId\":\"giteverything.opencode\",\"provider\":\"opencode\",\"providerVersion\":\"1.2.3\",\"appRelease\":\"0.14.0\",\"os\":\"windows\",\"arch\":\"x86_64\",\"protocol\":1,\"capabilities\":[\"subscribe_events\",\"send_message\",\"cancel_run\"],\"packageId\":\"giteverything.opencode\",\"packageVersion\":\"1.0.0\",\"packageDigest\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"executableSha256\":\"2969d8f3d468cdb876404e443c1f9ee92e2e2fe4afc9edea49caf4d21e65369f\",\"notBeforeUnix\":1800000000,\"notAfterUnix\":1800000200}",
+      "signature": "55f5cf792536991cf67385ea45e7230608e0b8a0ffe31aa549f00e9032de6dde6a7e73b2279dc3bfd9023e753263dfb87082890c321fda1f79cd49ee0c4c4d07"
+    },
+    {
+      "os": "windows",
+      "arch": "x86_64",
+      "kind": "wrong-protocol",
+      "body": "{\"schemaVersion\":1,\"signer\":\"synthetic-fixture-only\",\"catalogEpoch\":17,\"profileId\":\"giteverything.opencode\",\"provider\":\"opencode\",\"providerVersion\":\"1.2.3\",\"appRelease\":\"0.14.0\",\"os\":\"windows\",\"arch\":\"x86_64\",\"protocol\":2,\"capabilities\":[\"subscribe_events\",\"send_message\",\"cancel_run\"],\"packageId\":\"giteverything.opencode\",\"packageVersion\":\"1.0.0\",\"packageDigest\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"executableSha256\":\"2969d8f3d468cdb876404e443c1f9ee92e2e2fe4afc9edea49caf4d21e65369f\",\"notBeforeUnix\":1800000000,\"notAfterUnix\":1800000200}",
+      "signature": "67ed64a8fb9f658a1a52ee95892e4f14d2896057dc921d8068470872cda516c8a3d244b240c254f47d73e6ede20c12d0f01e3da520dfb2929ca5295809997d00"
+    },
+    {
+      "os": "windows",
+      "arch": "x86_64",
+      "kind": "extra-capability",
+      "body": "{\"schemaVersion\":1,\"signer\":\"synthetic-fixture-only\",\"catalogEpoch\":17,\"profileId\":\"giteverything.opencode\",\"provider\":\"opencode\",\"providerVersion\":\"1.2.3\",\"appRelease\":\"0.14.0\",\"os\":\"windows\",\"arch\":\"x86_64\",\"protocol\":1,\"capabilities\":[\"subscribe_events\",\"send_message\",\"cancel_run\",\"host_command\"],\"packageId\":\"giteverything.opencode\",\"packageVersion\":\"1.0.0\",\"packageDigest\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"executableSha256\":\"2969d8f3d468cdb876404e443c1f9ee92e2e2fe4afc9edea49caf4d21e65369f\",\"notBeforeUnix\":1800000000,\"notAfterUnix\":1800000200}",
+      "signature": "9140f5b002fb35569d91452f42c6035274d08061cab3a226dc3170990bb6330af86beb105edca32ebf26cdfff0140cbf1f97b4d5be3cb95bd5d46f506b38be0a"
+    },
+    {
+      "os": "windows",
+      "arch": "x86_64",
+      "kind": "duplicate-capability",
+      "body": "{\"schemaVersion\":1,\"signer\":\"synthetic-fixture-only\",\"catalogEpoch\":17,\"profileId\":\"giteverything.opencode\",\"provider\":\"opencode\",\"providerVersion\":\"1.2.3\",\"appRelease\":\"0.14.0\",\"os\":\"windows\",\"arch\":\"x86_64\",\"protocol\":1,\"capabilities\":[\"subscribe_events\",\"subscribe_events\",\"cancel_run\"],\"packageId\":\"giteverything.opencode\",\"packageVersion\":\"1.0.0\",\"packageDigest\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"executableSha256\":\"2969d8f3d468cdb876404e443c1f9ee92e2e2fe4afc9edea49caf4d21e65369f\",\"notBeforeUnix\":1800000000,\"notAfterUnix\":1800000200}",
+      "signature": "76741f90c8d43ab425ef31728adc3d5d0b0c2e284203af05b2db0eb6ae775a6d719db9cfbd168cf46a1f21229c462b39f5e33449605708543ad01592c59eff0d"
+    },
+    {
+      "os": "windows",
+      "arch": "x86_64",
+      "kind": "extra-field",
+      "body": "{\"schemaVersion\":1,\"signer\":\"synthetic-fixture-only\",\"catalogEpoch\":17,\"profileId\":\"giteverything.opencode\",\"provider\":\"opencode\",\"providerVersion\":\"1.2.3\",\"appRelease\":\"0.14.0\",\"os\":\"windows\",\"arch\":\"x86_64\",\"protocol\":1,\"capabilities\":[\"subscribe_events\",\"send_message\",\"cancel_run\"],\"packageId\":\"giteverything.opencode\",\"packageVersion\":\"1.0.0\",\"packageDigest\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"executableSha256\":\"2969d8f3d468cdb876404e443c1f9ee92e2e2fe4afc9edea49caf4d21e65369f\",\"notBeforeUnix\":1800000000,\"notAfterUnix\":1800000200,\"argv\":[\"arbitrary\"]}",
+      "signature": "d7d2ed2744620413d2172f63cb477499a544c9b86e0614b566ee56d4caa14ebdd89ede36ee5ca81f0d2e9e3314fedce0853cac1774cc1ebacb3bf1ec1f619c02"
+    },
+    {
+      "os": "windows",
+      "arch": "x86_64",
+      "kind": "duplicate-field",
+      "body": "{\"schemaVersion\":1,\"signer\":\"synthetic-fixture-only\",\"catalogEpoch\":17,\"profileId\":\"giteverything.opencode\",\"provider\":\"opencode\",\"providerVersion\":\"1.2.3\",\"appRelease\":\"0.14.0\",\"os\":\"windows\",\"arch\":\"x86_64\",\"protocol\":1,\"capabilities\":[\"subscribe_events\",\"send_message\",\"cancel_run\"],\"packageId\":\"giteverything.opencode\",\"packageVersion\":\"1.0.0\",\"packageDigest\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"executableSha256\":\"2969d8f3d468cdb876404e443c1f9ee92e2e2fe4afc9edea49caf4d21e65369f\",\"notBeforeUnix\":1800000000,\"notAfterUnix\":1800000200,\"protocol\":1}",
+      "signature": "eba6d2173435d199bc59b7005bea213e70e52790b2599dc84f1f5391557c3cee4b95f63fabfd12598f9b0841e4f443743b84f313b28de9075482b96ab2d16602"
+    },
+    {
+      "os": "windows",
+      "arch": "x86_64",
+      "kind": "wrong-epoch",
+      "body": "{\"schemaVersion\":1,\"signer\":\"synthetic-fixture-only\",\"catalogEpoch\":16,\"profileId\":\"giteverything.opencode\",\"provider\":\"opencode\",\"providerVersion\":\"1.2.3\",\"appRelease\":\"0.14.0\",\"os\":\"windows\",\"arch\":\"x86_64\",\"protocol\":1,\"capabilities\":[\"subscribe_events\",\"send_message\",\"cancel_run\"],\"packageId\":\"giteverything.opencode\",\"packageVersion\":\"1.0.0\",\"packageDigest\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"executableSha256\":\"2969d8f3d468cdb876404e443c1f9ee92e2e2fe4afc9edea49caf4d21e65369f\",\"notBeforeUnix\":1800000000,\"notAfterUnix\":1800000200}",
+      "signature": "d3287eabd7b987d432953497f2750df9e51e9258bd923905e483ddad24d1f0827f4d69731ef6eac2b920437bb5d37e6f508a230ba683d68c8554045db9dad80d"
+    },
+    {
+      "os": "windows",
+      "arch": "x86_64",
+      "kind": "wrong-profile",
+      "body": "{\"schemaVersion\":1,\"signer\":\"synthetic-fixture-only\",\"catalogEpoch\":17,\"profileId\":\"example.opencode\",\"provider\":\"opencode\",\"providerVersion\":\"1.2.3\",\"appRelease\":\"0.14.0\",\"os\":\"windows\",\"arch\":\"x86_64\",\"protocol\":1,\"capabilities\":[\"subscribe_events\",\"send_message\",\"cancel_run\"],\"packageId\":\"giteverything.opencode\",\"packageVersion\":\"1.0.0\",\"packageDigest\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"executableSha256\":\"2969d8f3d468cdb876404e443c1f9ee92e2e2fe4afc9edea49caf4d21e65369f\",\"notBeforeUnix\":1800000000,\"notAfterUnix\":1800000200}",
+      "signature": "2657bd140b481917c48f068a30721becdef227b68ebb7f3017ec8ebb0fe685797501ac49111fff78debf66c376278c2f82454d4266fba5115f7865aefafe0f0c"
+    },
+    {
+      "os": "windows",
+      "arch": "x86_64",
+      "kind": "wrong-signer",
+      "body": "{\"schemaVersion\":1,\"signer\":\"foreign\",\"catalogEpoch\":17,\"profileId\":\"giteverything.opencode\",\"provider\":\"opencode\",\"providerVersion\":\"1.2.3\",\"appRelease\":\"0.14.0\",\"os\":\"windows\",\"arch\":\"x86_64\",\"protocol\":1,\"capabilities\":[\"subscribe_events\",\"send_message\",\"cancel_run\"],\"packageId\":\"giteverything.opencode\",\"packageVersion\":\"1.0.0\",\"packageDigest\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"executableSha256\":\"2969d8f3d468cdb876404e443c1f9ee92e2e2fe4afc9edea49caf4d21e65369f\",\"notBeforeUnix\":1800000000,\"notAfterUnix\":1800000200}",
+      "signature": "60534bf8cc757c7571b090ce24e51ce8179f428b8337d7a1c504bbb550daa004bd3e5a7457255e3b62519936b25ba37aff0f7b45e3a8fc922952ec724b0c110a"
+    },
+    {
+      "os": "windows",
+      "arch": "aarch64",
+      "kind": "valid",
+      "body": "{\"schemaVersion\":1,\"signer\":\"synthetic-fixture-only\",\"catalogEpoch\":17,\"profileId\":\"giteverything.opencode\",\"provider\":\"opencode\",\"providerVersion\":\"1.2.3\",\"appRelease\":\"0.14.0\",\"os\":\"windows\",\"arch\":\"aarch64\",\"protocol\":1,\"capabilities\":[\"subscribe_events\",\"send_message\",\"cancel_run\"],\"packageId\":\"giteverything.opencode\",\"packageVersion\":\"1.0.0\",\"packageDigest\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"executableSha256\":\"2969d8f3d468cdb876404e443c1f9ee92e2e2fe4afc9edea49caf4d21e65369f\",\"notBeforeUnix\":1800000000,\"notAfterUnix\":1800000200}",
+      "signature": "4cb92b2129b063d1564d51353f53bb3cac06a2fd21c11ce336c0f06bb6d399afb7b5ceba6567957f5897f358802ee9917fe4937609de4a01105dc22b7ec49c03"
+    },
+    {
+      "os": "windows",
+      "arch": "aarch64",
+      "kind": "wrong-protocol",
+      "body": "{\"schemaVersion\":1,\"signer\":\"synthetic-fixture-only\",\"catalogEpoch\":17,\"profileId\":\"giteverything.opencode\",\"provider\":\"opencode\",\"providerVersion\":\"1.2.3\",\"appRelease\":\"0.14.0\",\"os\":\"windows\",\"arch\":\"aarch64\",\"protocol\":2,\"capabilities\":[\"subscribe_events\",\"send_message\",\"cancel_run\"],\"packageId\":\"giteverything.opencode\",\"packageVersion\":\"1.0.0\",\"packageDigest\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"executableSha256\":\"2969d8f3d468cdb876404e443c1f9ee92e2e2fe4afc9edea49caf4d21e65369f\",\"notBeforeUnix\":1800000000,\"notAfterUnix\":1800000200}",
+      "signature": "9bd06e9e79463426c093c5a809bd3a7bb84cc524de48fc51fecb6ab8e71d959f5e4b6b0aa9079eeb5bd93593c7049a7c14c71d931b8b88fcaf25d8bce249de05"
+    },
+    {
+      "os": "windows",
+      "arch": "aarch64",
+      "kind": "extra-capability",
+      "body": "{\"schemaVersion\":1,\"signer\":\"synthetic-fixture-only\",\"catalogEpoch\":17,\"profileId\":\"giteverything.opencode\",\"provider\":\"opencode\",\"providerVersion\":\"1.2.3\",\"appRelease\":\"0.14.0\",\"os\":\"windows\",\"arch\":\"aarch64\",\"protocol\":1,\"capabilities\":[\"subscribe_events\",\"send_message\",\"cancel_run\",\"host_command\"],\"packageId\":\"giteverything.opencode\",\"packageVersion\":\"1.0.0\",\"packageDigest\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"executableSha256\":\"2969d8f3d468cdb876404e443c1f9ee92e2e2fe4afc9edea49caf4d21e65369f\",\"notBeforeUnix\":1800000000,\"notAfterUnix\":1800000200}",
+      "signature": "69f818974edf77f384d0e6a53885863b6b365647a138c646434a4f5f645cf291c8340486fc347b5d6375fd9d6ac8b638f2c849e8859bb19f16a28149ba1b2802"
+    },
+    {
+      "os": "windows",
+      "arch": "aarch64",
+      "kind": "duplicate-capability",
+      "body": "{\"schemaVersion\":1,\"signer\":\"synthetic-fixture-only\",\"catalogEpoch\":17,\"profileId\":\"giteverything.opencode\",\"provider\":\"opencode\",\"providerVersion\":\"1.2.3\",\"appRelease\":\"0.14.0\",\"os\":\"windows\",\"arch\":\"aarch64\",\"protocol\":1,\"capabilities\":[\"subscribe_events\",\"subscribe_events\",\"cancel_run\"],\"packageId\":\"giteverything.opencode\",\"packageVersion\":\"1.0.0\",\"packageDigest\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"executableSha256\":\"2969d8f3d468cdb876404e443c1f9ee92e2e2fe4afc9edea49caf4d21e65369f\",\"notBeforeUnix\":1800000000,\"notAfterUnix\":1800000200}",
+      "signature": "d372357a278ee3a74face9e31b0807f05f35939ec4482d7486b2ca1bdf87639caa29cbc067518a7ebd75b2ed4a33b523b7489c6941c972ea9520dec5db63e30c"
+    },
+    {
+      "os": "windows",
+      "arch": "aarch64",
+      "kind": "extra-field",
+      "body": "{\"schemaVersion\":1,\"signer\":\"synthetic-fixture-only\",\"catalogEpoch\":17,\"profileId\":\"giteverything.opencode\",\"provider\":\"opencode\",\"providerVersion\":\"1.2.3\",\"appRelease\":\"0.14.0\",\"os\":\"windows\",\"arch\":\"aarch64\",\"protocol\":1,\"capabilities\":[\"subscribe_events\",\"send_message\",\"cancel_run\"],\"packageId\":\"giteverything.opencode\",\"packageVersion\":\"1.0.0\",\"packageDigest\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"executableSha256\":\"2969d8f3d468cdb876404e443c1f9ee92e2e2fe4afc9edea49caf4d21e65369f\",\"notBeforeUnix\":1800000000,\"notAfterUnix\":1800000200,\"argv\":[\"arbitrary\"]}",
+      "signature": "c9ff2dddf2b00c03a2e43fb1caa8a30ebdde268584dfb3864f75f56dd88fb414ca861e507a8f212ad88a74b936e75ad812ac4bdac0acc6de596f3bfa99608702"
+    },
+    {
+      "os": "windows",
+      "arch": "aarch64",
+      "kind": "duplicate-field",
+      "body": "{\"schemaVersion\":1,\"signer\":\"synthetic-fixture-only\",\"catalogEpoch\":17,\"profileId\":\"giteverything.opencode\",\"provider\":\"opencode\",\"providerVersion\":\"1.2.3\",\"appRelease\":\"0.14.0\",\"os\":\"windows\",\"arch\":\"aarch64\",\"protocol\":1,\"capabilities\":[\"subscribe_events\",\"send_message\",\"cancel_run\"],\"packageId\":\"giteverything.opencode\",\"packageVersion\":\"1.0.0\",\"packageDigest\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"executableSha256\":\"2969d8f3d468cdb876404e443c1f9ee92e2e2fe4afc9edea49caf4d21e65369f\",\"notBeforeUnix\":1800000000,\"notAfterUnix\":1800000200,\"protocol\":1}",
+      "signature": "839c828aa18926f1da938b3c8aa9c1ac352928e651c98bc2d19d91b5b30c81ef1943db4604f477624487931c3d0f63a73550e426b493e13a2ee346c0c778380a"
+    },
+    {
+      "os": "windows",
+      "arch": "aarch64",
+      "kind": "wrong-epoch",
+      "body": "{\"schemaVersion\":1,\"signer\":\"synthetic-fixture-only\",\"catalogEpoch\":16,\"profileId\":\"giteverything.opencode\",\"provider\":\"opencode\",\"providerVersion\":\"1.2.3\",\"appRelease\":\"0.14.0\",\"os\":\"windows\",\"arch\":\"aarch64\",\"protocol\":1,\"capabilities\":[\"subscribe_events\",\"send_message\",\"cancel_run\"],\"packageId\":\"giteverything.opencode\",\"packageVersion\":\"1.0.0\",\"packageDigest\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"executableSha256\":\"2969d8f3d468cdb876404e443c1f9ee92e2e2fe4afc9edea49caf4d21e65369f\",\"notBeforeUnix\":1800000000,\"notAfterUnix\":1800000200}",
+      "signature": "0712ece9ff273a8d4f7790d4b5e10872f47c1d179ab3a904ba0b28a722ca59e0366d73e61cd9a331d95e9e778c9c00bf545ea9fc58b4e75ff82f217417b80507"
+    },
+    {
+      "os": "windows",
+      "arch": "aarch64",
+      "kind": "wrong-profile",
+      "body": "{\"schemaVersion\":1,\"signer\":\"synthetic-fixture-only\",\"catalogEpoch\":17,\"profileId\":\"example.opencode\",\"provider\":\"opencode\",\"providerVersion\":\"1.2.3\",\"appRelease\":\"0.14.0\",\"os\":\"windows\",\"arch\":\"aarch64\",\"protocol\":1,\"capabilities\":[\"subscribe_events\",\"send_message\",\"cancel_run\"],\"packageId\":\"giteverything.opencode\",\"packageVersion\":\"1.0.0\",\"packageDigest\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"executableSha256\":\"2969d8f3d468cdb876404e443c1f9ee92e2e2fe4afc9edea49caf4d21e65369f\",\"notBeforeUnix\":1800000000,\"notAfterUnix\":1800000200}",
+      "signature": "4ca96939fc42b10b6e153e8e91f02cb89f15617585d0634d8be091e853b64b6d5d9c4d15a999f7f6cfc4e24bc9c0078892a2345241f2e96322d9605e03b59d05"
+    },
+    {
+      "os": "windows",
+      "arch": "aarch64",
+      "kind": "wrong-signer",
+      "body": "{\"schemaVersion\":1,\"signer\":\"foreign\",\"catalogEpoch\":17,\"profileId\":\"giteverything.opencode\",\"provider\":\"opencode\",\"providerVersion\":\"1.2.3\",\"appRelease\":\"0.14.0\",\"os\":\"windows\",\"arch\":\"aarch64\",\"protocol\":1,\"capabilities\":[\"subscribe_events\",\"send_message\",\"cancel_run\"],\"packageId\":\"giteverything.opencode\",\"packageVersion\":\"1.0.0\",\"packageDigest\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"executableSha256\":\"2969d8f3d468cdb876404e443c1f9ee92e2e2fe4afc9edea49caf4d21e65369f\",\"notBeforeUnix\":1800000000,\"notAfterUnix\":1800000200}",
+      "signature": "ab56207545bc94beb545816d2b3a46480822ebc530f0751f3195245554b0cb27bd3e248d22a375ce9f48b50b3bc614c96029c8b51858d0350427e52f7c38dc09"
+    },
+    {
+      "os": "macos",
+      "arch": "x86_64",
+      "kind": "valid",
+      "body": "{\"schemaVersion\":1,\"signer\":\"synthetic-fixture-only\",\"catalogEpoch\":17,\"profileId\":\"giteverything.opencode\",\"provider\":\"opencode\",\"providerVersion\":\"1.2.3\",\"appRelease\":\"0.14.0\",\"os\":\"macos\",\"arch\":\"x86_64\",\"protocol\":1,\"capabilities\":[\"subscribe_events\",\"send_message\",\"cancel_run\"],\"packageId\":\"giteverything.opencode\",\"packageVersion\":\"1.0.0\",\"packageDigest\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"executableSha256\":\"2969d8f3d468cdb876404e443c1f9ee92e2e2fe4afc9edea49caf4d21e65369f\",\"notBeforeUnix\":1800000000,\"notAfterUnix\":1800000200}",
+      "signature": "9d736fc586e7855b1b6b44ccd62cd3034c74b7c6c4c6ca4bccf065e225c384718f358ea1072d9f7ea64c03f65e9576bcb8aea8e7deccace96e95ca2080b9f704"
+    },
+    {
+      "os": "macos",
+      "arch": "x86_64",
+      "kind": "wrong-protocol",
+      "body": "{\"schemaVersion\":1,\"signer\":\"synthetic-fixture-only\",\"catalogEpoch\":17,\"profileId\":\"giteverything.opencode\",\"provider\":\"opencode\",\"providerVersion\":\"1.2.3\",\"appRelease\":\"0.14.0\",\"os\":\"macos\",\"arch\":\"x86_64\",\"protocol\":2,\"capabilities\":[\"subscribe_events\",\"send_message\",\"cancel_run\"],\"packageId\":\"giteverything.opencode\",\"packageVersion\":\"1.0.0\",\"packageDigest\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"executableSha256\":\"2969d8f3d468cdb876404e443c1f9ee92e2e2fe4afc9edea49caf4d21e65369f\",\"notBeforeUnix\":1800000000,\"notAfterUnix\":1800000200}",
+      "signature": "e778f085d189d45e386f8e522455b988c0457827c6f8848a84b1606aead625bddcd4c54eb453525ccb8e08c5ee6293c4e643bb2bc979bc56e5d7715823441309"
+    },
+    {
+      "os": "macos",
+      "arch": "x86_64",
+      "kind": "extra-capability",
+      "body": "{\"schemaVersion\":1,\"signer\":\"synthetic-fixture-only\",\"catalogEpoch\":17,\"profileId\":\"giteverything.opencode\",\"provider\":\"opencode\",\"providerVersion\":\"1.2.3\",\"appRelease\":\"0.14.0\",\"os\":\"macos\",\"arch\":\"x86_64\",\"protocol\":1,\"capabilities\":[\"subscribe_events\",\"send_message\",\"cancel_run\",\"host_command\"],\"packageId\":\"giteverything.opencode\",\"packageVersion\":\"1.0.0\",\"packageDigest\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"executableSha256\":\"2969d8f3d468cdb876404e443c1f9ee92e2e2fe4afc9edea49caf4d21e65369f\",\"notBeforeUnix\":1800000000,\"notAfterUnix\":1800000200}",
+      "signature": "dfe865afe21252c83481b927ac2ca3f8a24ef4118563907822604ce348c87c926765082ec5549318408e943dc7201f154252366cf7b925760e065bf70577720f"
+    },
+    {
+      "os": "macos",
+      "arch": "x86_64",
+      "kind": "duplicate-capability",
+      "body": "{\"schemaVersion\":1,\"signer\":\"synthetic-fixture-only\",\"catalogEpoch\":17,\"profileId\":\"giteverything.opencode\",\"provider\":\"opencode\",\"providerVersion\":\"1.2.3\",\"appRelease\":\"0.14.0\",\"os\":\"macos\",\"arch\":\"x86_64\",\"protocol\":1,\"capabilities\":[\"subscribe_events\",\"subscribe_events\",\"cancel_run\"],\"packageId\":\"giteverything.opencode\",\"packageVersion\":\"1.0.0\",\"packageDigest\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"executableSha256\":\"2969d8f3d468cdb876404e443c1f9ee92e2e2fe4afc9edea49caf4d21e65369f\",\"notBeforeUnix\":1800000000,\"notAfterUnix\":1800000200}",
+      "signature": "e771ef7e2cacbe3ac4dcae649031efce8875648146a20d378d016dcebeb408d42122bdb66564b228faa5416c73a6be38e53f68050c174143aed73188a4464202"
+    },
+    {
+      "os": "macos",
+      "arch": "x86_64",
+      "kind": "extra-field",
+      "body": "{\"schemaVersion\":1,\"signer\":\"synthetic-fixture-only\",\"catalogEpoch\":17,\"profileId\":\"giteverything.opencode\",\"provider\":\"opencode\",\"providerVersion\":\"1.2.3\",\"appRelease\":\"0.14.0\",\"os\":\"macos\",\"arch\":\"x86_64\",\"protocol\":1,\"capabilities\":[\"subscribe_events\",\"send_message\",\"cancel_run\"],\"packageId\":\"giteverything.opencode\",\"packageVersion\":\"1.0.0\",\"packageDigest\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"executableSha256\":\"2969d8f3d468cdb876404e443c1f9ee92e2e2fe4afc9edea49caf4d21e65369f\",\"notBeforeUnix\":1800000000,\"notAfterUnix\":1800000200,\"argv\":[\"arbitrary\"]}",
+      "signature": "68af8cc93bccc5a6e3e498ccc298fb7adfbba243a12a7571f6c655d3be31206b1c4a9bf605f4c536f2b6b09f259aced3d0231a9afab549a44b33940e6da08106"
+    },
+    {
+      "os": "macos",
+      "arch": "x86_64",
+      "kind": "duplicate-field",
+      "body": "{\"schemaVersion\":1,\"signer\":\"synthetic-fixture-only\",\"catalogEpoch\":17,\"profileId\":\"giteverything.opencode\",\"provider\":\"opencode\",\"providerVersion\":\"1.2.3\",\"appRelease\":\"0.14.0\",\"os\":\"macos\",\"arch\":\"x86_64\",\"protocol\":1,\"capabilities\":[\"subscribe_events\",\"send_message\",\"cancel_run\"],\"packageId\":\"giteverything.opencode\",\"packageVersion\":\"1.0.0\",\"packageDigest\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"executableSha256\":\"2969d8f3d468cdb876404e443c1f9ee92e2e2fe4afc9edea49caf4d21e65369f\",\"notBeforeUnix\":1800000000,\"notAfterUnix\":1800000200,\"protocol\":1}",
+      "signature": "02bb6a6cebc2dbd2b365072d85b99fac1c533b9bc42dd1dbba964d13f2d3a9591a6b14e67986bc1f227def978ae2f4380f8219a51ef08eb98bbccd21e2c5d80a"
+    },
+    {
+      "os": "macos",
+      "arch": "x86_64",
+      "kind": "wrong-epoch",
+      "body": "{\"schemaVersion\":1,\"signer\":\"synthetic-fixture-only\",\"catalogEpoch\":16,\"profileId\":\"giteverything.opencode\",\"provider\":\"opencode\",\"providerVersion\":\"1.2.3\",\"appRelease\":\"0.14.0\",\"os\":\"macos\",\"arch\":\"x86_64\",\"protocol\":1,\"capabilities\":[\"subscribe_events\",\"send_message\",\"cancel_run\"],\"packageId\":\"giteverything.opencode\",\"packageVersion\":\"1.0.0\",\"packageDigest\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"executableSha256\":\"2969d8f3d468cdb876404e443c1f9ee92e2e2fe4afc9edea49caf4d21e65369f\",\"notBeforeUnix\":1800000000,\"notAfterUnix\":1800000200}",
+      "signature": "be1b66bb71116f0cdf3e7a4aed8140d76397fea4bc7e4ac9e33fa8cc1fcee0d80aece416a798d4f1c7e4e32b5814ab7da0483d048946ce75a4e4f07dd6c8860a"
+    },
+    {
+      "os": "macos",
+      "arch": "x86_64",
+      "kind": "wrong-profile",
+      "body": "{\"schemaVersion\":1,\"signer\":\"synthetic-fixture-only\",\"catalogEpoch\":17,\"profileId\":\"example.opencode\",\"provider\":\"opencode\",\"providerVersion\":\"1.2.3\",\"appRelease\":\"0.14.0\",\"os\":\"macos\",\"arch\":\"x86_64\",\"protocol\":1,\"capabilities\":[\"subscribe_events\",\"send_message\",\"cancel_run\"],\"packageId\":\"giteverything.opencode\",\"packageVersion\":\"1.0.0\",\"packageDigest\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"executableSha256\":\"2969d8f3d468cdb876404e443c1f9ee92e2e2fe4afc9edea49caf4d21e65369f\",\"notBeforeUnix\":1800000000,\"notAfterUnix\":1800000200}",
+      "signature": "c41b6cf8bc227977df188387972eb586101525e1a1622eda911af88a1c8dd90a91bf5e0cc806b9f3aaf316c8e72b5df70743b8d2385463e1a79dca7c625ef105"
+    },
+    {
+      "os": "macos",
+      "arch": "x86_64",
+      "kind": "wrong-signer",
+      "body": "{\"schemaVersion\":1,\"signer\":\"foreign\",\"catalogEpoch\":17,\"profileId\":\"giteverything.opencode\",\"provider\":\"opencode\",\"providerVersion\":\"1.2.3\",\"appRelease\":\"0.14.0\",\"os\":\"macos\",\"arch\":\"x86_64\",\"protocol\":1,\"capabilities\":[\"subscribe_events\",\"send_message\",\"cancel_run\"],\"packageId\":\"giteverything.opencode\",\"packageVersion\":\"1.0.0\",\"packageDigest\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"executableSha256\":\"2969d8f3d468cdb876404e443c1f9ee92e2e2fe4afc9edea49caf4d21e65369f\",\"notBeforeUnix\":1800000000,\"notAfterUnix\":1800000200}",
+      "signature": "739b2882a58742cf2652654bc090d679eaa64824ef90a2d9bac029b1706d9d1a9ec58d478cd072692d64aa9d722eb004dbfd773890d35ad5831eaa7c2e59160a"
+    },
+    {
+      "os": "macos",
+      "arch": "aarch64",
+      "kind": "valid",
+      "body": "{\"schemaVersion\":1,\"signer\":\"synthetic-fixture-only\",\"catalogEpoch\":17,\"profileId\":\"giteverything.opencode\",\"provider\":\"opencode\",\"providerVersion\":\"1.2.3\",\"appRelease\":\"0.14.0\",\"os\":\"macos\",\"arch\":\"aarch64\",\"protocol\":1,\"capabilities\":[\"subscribe_events\",\"send_message\",\"cancel_run\"],\"packageId\":\"giteverything.opencode\",\"packageVersion\":\"1.0.0\",\"packageDigest\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"executableSha256\":\"2969d8f3d468cdb876404e443c1f9ee92e2e2fe4afc9edea49caf4d21e65369f\",\"notBeforeUnix\":1800000000,\"notAfterUnix\":1800000200}",
+      "signature": "01de738c9c1f25c5888883ced8b35af3b61b68298016a3d6633477a89f4d39d05329c9c3d3b2d7fb495a6fbea6f6f8308b0f7749a7b00edcb67369ec0b99b70f"
+    },
+    {
+      "os": "macos",
+      "arch": "aarch64",
+      "kind": "wrong-protocol",
+      "body": "{\"schemaVersion\":1,\"signer\":\"synthetic-fixture-only\",\"catalogEpoch\":17,\"profileId\":\"giteverything.opencode\",\"provider\":\"opencode\",\"providerVersion\":\"1.2.3\",\"appRelease\":\"0.14.0\",\"os\":\"macos\",\"arch\":\"aarch64\",\"protocol\":2,\"capabilities\":[\"subscribe_events\",\"send_message\",\"cancel_run\"],\"packageId\":\"giteverything.opencode\",\"packageVersion\":\"1.0.0\",\"packageDigest\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"executableSha256\":\"2969d8f3d468cdb876404e443c1f9ee92e2e2fe4afc9edea49caf4d21e65369f\",\"notBeforeUnix\":1800000000,\"notAfterUnix\":1800000200}",
+      "signature": "75dd448b539797b855d135cdd65d6ed1d6c7902869f0c99ad438729497decc94bde8ca4fd75e2f6d04baf1917e95b5fdc71fae17a0b9c3e168efb70d11a9ad03"
+    },
+    {
+      "os": "macos",
+      "arch": "aarch64",
+      "kind": "extra-capability",
+      "body": "{\"schemaVersion\":1,\"signer\":\"synthetic-fixture-only\",\"catalogEpoch\":17,\"profileId\":\"giteverything.opencode\",\"provider\":\"opencode\",\"providerVersion\":\"1.2.3\",\"appRelease\":\"0.14.0\",\"os\":\"macos\",\"arch\":\"aarch64\",\"protocol\":1,\"capabilities\":[\"subscribe_events\",\"send_message\",\"cancel_run\",\"host_command\"],\"packageId\":\"giteverything.opencode\",\"packageVersion\":\"1.0.0\",\"packageDigest\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"executableSha256\":\"2969d8f3d468cdb876404e443c1f9ee92e2e2fe4afc9edea49caf4d21e65369f\",\"notBeforeUnix\":1800000000,\"notAfterUnix\":1800000200}",
+      "signature": "b584ad86b3eceb75b42bfa79434e246bf2b58790688c60843a8616728088b8a14c7bff7bc83f040919416f37b78dbad5e67b910cb170b740f5fe3500093c7505"
+    },
+    {
+      "os": "macos",
+      "arch": "aarch64",
+      "kind": "duplicate-capability",
+      "body": "{\"schemaVersion\":1,\"signer\":\"synthetic-fixture-only\",\"catalogEpoch\":17,\"profileId\":\"giteverything.opencode\",\"provider\":\"opencode\",\"providerVersion\":\"1.2.3\",\"appRelease\":\"0.14.0\",\"os\":\"macos\",\"arch\":\"aarch64\",\"protocol\":1,\"capabilities\":[\"subscribe_events\",\"subscribe_events\",\"cancel_run\"],\"packageId\":\"giteverything.opencode\",\"packageVersion\":\"1.0.0\",\"packageDigest\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"executableSha256\":\"2969d8f3d468cdb876404e443c1f9ee92e2e2fe4afc9edea49caf4d21e65369f\",\"notBeforeUnix\":1800000000,\"notAfterUnix\":1800000200}",
+      "signature": "c27877162865e6f1fb0650cae7844f045250f159d2d2e8d1d2228503f0b18a4f5832b5c5d27ab13400b2fb82916da13301e79fdb5fc2cf4b0979042e0e6c2000"
+    },
+    {
+      "os": "macos",
+      "arch": "aarch64",
+      "kind": "extra-field",
+      "body": "{\"schemaVersion\":1,\"signer\":\"synthetic-fixture-only\",\"catalogEpoch\":17,\"profileId\":\"giteverything.opencode\",\"provider\":\"opencode\",\"providerVersion\":\"1.2.3\",\"appRelease\":\"0.14.0\",\"os\":\"macos\",\"arch\":\"aarch64\",\"protocol\":1,\"capabilities\":[\"subscribe_events\",\"send_message\",\"cancel_run\"],\"packageId\":\"giteverything.opencode\",\"packageVersion\":\"1.0.0\",\"packageDigest\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"executableSha256\":\"2969d8f3d468cdb876404e443c1f9ee92e2e2fe4afc9edea49caf4d21e65369f\",\"notBeforeUnix\":1800000000,\"notAfterUnix\":1800000200,\"argv\":[\"arbitrary\"]}",
+      "signature": "757d7b901d81ca807cb30dc0c6db9bf30699f5e554e08fa3f8dab5d03b433484ecad68bd24618a90176aa4412badebf16079eee883a4fb448b2420a8e3342208"
+    },
+    {
+      "os": "macos",
+      "arch": "aarch64",
+      "kind": "duplicate-field",
+      "body": "{\"schemaVersion\":1,\"signer\":\"synthetic-fixture-only\",\"catalogEpoch\":17,\"profileId\":\"giteverything.opencode\",\"provider\":\"opencode\",\"providerVersion\":\"1.2.3\",\"appRelease\":\"0.14.0\",\"os\":\"macos\",\"arch\":\"aarch64\",\"protocol\":1,\"capabilities\":[\"subscribe_events\",\"send_message\",\"cancel_run\"],\"packageId\":\"giteverything.opencode\",\"packageVersion\":\"1.0.0\",\"packageDigest\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"executableSha256\":\"2969d8f3d468cdb876404e443c1f9ee92e2e2fe4afc9edea49caf4d21e65369f\",\"notBeforeUnix\":1800000000,\"notAfterUnix\":1800000200,\"protocol\":1}",
+      "signature": "0ebae6ce4daf5a18013d5adc6831a27dcccd4f8efb0cc5c88a9240733086c0f97529184bb1cc9f09d35421e6360e5275b48615680456f5f899016132fe86dc01"
+    },
+    {
+      "os": "macos",
+      "arch": "aarch64",
+      "kind": "wrong-epoch",
+      "body": "{\"schemaVersion\":1,\"signer\":\"synthetic-fixture-only\",\"catalogEpoch\":16,\"profileId\":\"giteverything.opencode\",\"provider\":\"opencode\",\"providerVersion\":\"1.2.3\",\"appRelease\":\"0.14.0\",\"os\":\"macos\",\"arch\":\"aarch64\",\"protocol\":1,\"capabilities\":[\"subscribe_events\",\"send_message\",\"cancel_run\"],\"packageId\":\"giteverything.opencode\",\"packageVersion\":\"1.0.0\",\"packageDigest\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"executableSha256\":\"2969d8f3d468cdb876404e443c1f9ee92e2e2fe4afc9edea49caf4d21e65369f\",\"notBeforeUnix\":1800000000,\"notAfterUnix\":1800000200}",
+      "signature": "0f721b1f8e2ebc85c6e0c6d8c744016749c02c8d930246e7b1b54ffb1264f9be887e0f39851d87693982a3896807a87bb0e001bb702d08f94551158208278908"
+    },
+    {
+      "os": "macos",
+      "arch": "aarch64",
+      "kind": "wrong-profile",
+      "body": "{\"schemaVersion\":1,\"signer\":\"synthetic-fixture-only\",\"catalogEpoch\":17,\"profileId\":\"example.opencode\",\"provider\":\"opencode\",\"providerVersion\":\"1.2.3\",\"appRelease\":\"0.14.0\",\"os\":\"macos\",\"arch\":\"aarch64\",\"protocol\":1,\"capabilities\":[\"subscribe_events\",\"send_message\",\"cancel_run\"],\"packageId\":\"giteverything.opencode\",\"packageVersion\":\"1.0.0\",\"packageDigest\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"executableSha256\":\"2969d8f3d468cdb876404e443c1f9ee92e2e2fe4afc9edea49caf4d21e65369f\",\"notBeforeUnix\":1800000000,\"notAfterUnix\":1800000200}",
+      "signature": "168cc0ffb8768f4cf2f5eebd6b0666255abf9c66e654530898c0f583a20cc57c6e40797c1e5431f4d6c2a4614802bed36679497a7fb4c2e4cead85d96b528c04"
+    },
+    {
+      "os": "macos",
+      "arch": "aarch64",
+      "kind": "wrong-signer",
+      "body": "{\"schemaVersion\":1,\"signer\":\"foreign\",\"catalogEpoch\":17,\"profileId\":\"giteverything.opencode\",\"provider\":\"opencode\",\"providerVersion\":\"1.2.3\",\"appRelease\":\"0.14.0\",\"os\":\"macos\",\"arch\":\"aarch64\",\"protocol\":1,\"capabilities\":[\"subscribe_events\",\"send_message\",\"cancel_run\"],\"packageId\":\"giteverything.opencode\",\"packageVersion\":\"1.0.0\",\"packageDigest\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"executableSha256\":\"2969d8f3d468cdb876404e443c1f9ee92e2e2fe4afc9edea49caf4d21e65369f\",\"notBeforeUnix\":1800000000,\"notAfterUnix\":1800000200}",
+      "signature": "8efc571a1ca2957cfcdad2d3ce15af3a8deaffc7663359911363ce048d842bf28fec42c218ec79e161c803f31df3763a355ede3b0d171a990869f8672146160b"
+    }
+  ]
+}

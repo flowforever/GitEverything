@@ -7,7 +7,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import {
   automaticNotes, automaticReleaseNotes, compareVersions, configFor, endpoint, identifier, manifestFor, nextRelease,
-  productName, releasePlan, shipsInApp, stableReleaseNotes,
+  productName, releasePlan, shipsInApp, stableReleaseNotes, verifyWorkerReceipt, verifyStableConfigScope,
 } from "./fork-stable-release.mjs";
 
 const upstream = JSON.parse(readFileSync(new URL("../../src-tauri/tauri.conf.json", import.meta.url)));
@@ -110,24 +110,23 @@ test("publish CLI rejects any run without explicit publication and OS disclosure
   }
 });
 
-test("installer config fails closed before building when the protected key is missing", () => {
-  const script = fileURLToPath(new URL("./fork-stable-release.mjs", import.meta.url));
-  const result = spawnSync(process.execPath, [script, "config", "macos"], {
-    encoding: "utf8",
-    env: {
-      ...process.env,
-      GITHUB_REPOSITORY: "flowforever/GitDesktop", GITHUB_REPOSITORY_ID: "1460836179",
-      GITHUB_REF: "refs/heads/master",
-      GITHUB_EVENT_NAME: "workflow_dispatch",
-      GITHUB_SHA: "a".repeat(40),
-      FORK_STABLE_AUTOMATIC: "false",
-      FORK_STABLE_VERSION: "0.15.0",
-      RUNNER_OS: "macOS",
-      TAURI_SIGNING_PRIVATE_KEY: "",
-    },
-  });
-  assert.equal(result.status, 1);
-  assert.match(result.stderr, /Missing protected fork stable signing key/);
+test("stable config is exact plan scoped and must never receive a signing secret", () => {
+  const env = {
+    GITHUB_ACTIONS:"true",RUNNER_ENVIRONMENT:"github-hosted",GITHUB_REPOSITORY:"flowforever/GitEverything",
+    GITHUB_REPOSITORY_ID:"1460836179",GITHUB_REPOSITORY_OWNER_ID:"1191872",GITHUB_ACTOR_ID:"1191872",
+    GITHUB_REF:"refs/heads/master",GITHUB_EVENT_NAME:"workflow_dispatch",
+    GITHUB_WORKFLOW_REF:"flowforever/GitEverything/.github/workflows/fork-stable-release.yml@refs/heads/master",
+    GE_STABLE_USER_WORKER_SLOT:"macos",RUNNER_OS:"macOS",FORK_STABLE_SOURCE_TREE:"b".repeat(40),
+    FORK_STABLE_WORKFLOW_BLOB:"c".repeat(40),
+  };
+  const observed={commit:"a".repeat(40),tree:env.FORK_STABLE_SOURCE_TREE,workflow:env.FORK_STABLE_WORKFLOW_BLOB};
+  assert.doesNotThrow(()=>verifyStableConfigScope(env,"macos",observed.commit,observed));
+  for (const [key,value] of [["GITHUB_ACTOR_ID","2"],["GITHUB_REF","refs/heads/other"],["GE_STABLE_USER_WORKER_SLOT","windows"],
+    ["TAURI_SIGNING_PRIVATE_KEY","fixture-forbidden"],["TAURI_SIGNING_PRIVATE_KEY_PASSWORD","fixture-forbidden"]]) {
+    assert.throws(()=>verifyStableConfigScope({...env,[key]:value},"macos",observed.commit,observed));
+  }
+  assert.throws(()=>verifyStableConfigScope(env,"macos",observed.commit,{...observed,tree:"d".repeat(40)}));
+  assert.throws(()=>verifyStableConfigScope(env,"macos",observed.commit,{...observed,workflow:"d".repeat(40)}));
 });
 
 test("stable release notes must be specific to the version", (t) => {
@@ -200,10 +199,17 @@ test("product scope excludes tests, documents, docs media and workflow-only edit
   for (const path of [
     "AGENTS.md", ".github/workflows/fork-stable-release.yml", "user-manual/assets/screenshot.webp",
     "site/public/preview.png", "src/guide.md", "src/test/feature.ts", "src/example.test.tsx",
-    "src-tauri/src/fixtures/sample.json", "changelog.d/fixed-label.md",
+    "src-tauri/src/fixtures/sample.json", "changelog.d/fixed-label.md", "plugin-host/ci/stable_user_worker_package.py",
+    "plugin-host/tests/fixtures/user-mode-host.wat", "plugin-host/README.md",
+    "examples/plugins/rust-worktree-status-reference/guest/src/lib.rs", "examples/plugins/rust-worktree-status-reference/sidecar/tests/reference.rs",
+    "src-tauri/native/opencode-repo-context-plugin.test.mjs",
   ]) assert.equal(shipsInApp(path), false, path);
   for (const path of ["src/App.tsx", "src-tauri/tauri.conf.json", "src-tauri/src/main.rs", "pnpm-lock.yaml",
-    "src/features/action/labels.json", "src-tauri/icons/icon.icns"]) {
+    "src/features/action/labels.json", "src-tauri/icons/icon.icns", "plugin-host/src/runtime.rs",
+    "plugin-host/wit/user-mode-host/plugin.wit", "plugin-host/Cargo.toml", "plugin-host/Cargo.lock",
+    "src-tauri/native/opencode-repo-context-plugin.mjs", "src-tauri/native/opencode-peer.macos.c",
+    "examples/plugins/rust-worktree-status-reference/Cargo.lock", "examples/plugins/rust-worktree-status-reference/sidecar/src/linux_confined.rs",
+    "examples/plugins/rust-worktree-status-reference/contract/src/lib.rs"]) {
     assert.equal(shipsInApp(path), true, path);
   }
 });
@@ -362,4 +368,51 @@ test("the renamed release job still generates the exact legacy updater URLs", ()
   for (const { url } of Object.values(result.feed.platforms)) {
     assert.match(url, /^https:\/\/github\.com\/flowforever\/GitDesktop\/releases\/download\/fork-v0\.15\.99\//);
   }
+});
+
+test("stable Worker inclusion receipt binds exact source/run/installer and all thin Mac targets", () => {
+  const binding = { commit: "a".repeat(40), tree: "b".repeat(40), version: "0.15.112",
+    slot: "macos", runId: 123, attempt: 1, installerSha: "c".repeat(64), installerBytes: 1000 };
+  const row = (arch, target, m, i, b) => ({ platform: "macos", arch, nativeTarget: target,
+    manifestSha256: m.repeat(64), identitySha256: i.repeat(64), binarySha256: b.repeat(64), binaryBytes: 100 });
+  const receipt = { schemaVersion: 1, scope: "fork-stable-user-worker-inclusion-v1",
+    sourceSha: binding.commit, sourceTree: binding.tree, slot: binding.slot, version: binding.version,
+    runId: binding.runId, attempt: binding.attempt, appConfigSha256: "d".repeat(64), installerSha256: binding.installerSha,
+    installerBytes: binding.installerBytes, targets: [row("x86_64", "x86_64-apple-darwin", "1", "2", "3"),
+      row("aarch64", "aarch64-apple-darwin", "4", "5", "6")],
+    linuxSidecar: null, packageInclusionVerified: true, compileInputPinsVerified: true, nativeRuntimeVerified: false,
+    protectedTrust: false, executionAuthorizedByReceipt: false };
+  assert.doesNotThrow(() => verifyWorkerReceipt(receipt, binding));
+  for (const replacement of [
+    { sourceTree: "e".repeat(40) }, { installerSha256: "f".repeat(64) }, { runId: 124 }, { attempt: 2 },
+    { packageInclusionVerified: 1 }, { nativeRuntimeVerified: true }, { protectedTrust: true },
+    { executionAuthorizedByReceipt: true }, { targets: [receipt.targets[0]] },
+    { targets: [receipt.targets[1], receipt.targets[0]] },
+    { targets: [receipt.targets[0], { ...receipt.targets[1], manifestSha256: receipt.targets[0].manifestSha256 }] },
+    { extra: "forbidden" },
+  ]) assert.throws(() => verifyWorkerReceipt({ ...receipt, ...replacement }, binding));
+  assert.throws(() => verifyWorkerReceipt(receipt, { ...binding, installerBytes: 1001 }));
+  const linuxBinding={...binding,slot:"linux"};
+  const sidecar={target:"linux-x86_64",nativeTarget:"x86_64-unknown-linux-musl",manifestSha256:"7".repeat(64),binarySha256:"8".repeat(64),binaryBytes:100};
+  const linux={...receipt,slot:"linux",targets:[{...receipt.targets[0],platform:"linux",nativeTarget:"x86_64-unknown-linux-musl"}],linuxSidecar:sidecar};
+  assert.doesNotThrow(()=>verifyWorkerReceipt(linux,linuxBinding));
+  for(const bad of [null,{...sidecar,target:"windows-x86_64"},{...sidecar,binaryBytes:16*1024*1024+1},{...sidecar,manifestSha256:"0".repeat(64)}])assert.throws(()=>verifyWorkerReceipt({...linux,linuxSidecar:bad},linuxBinding));
+  assert.throws(()=>verifyWorkerReceipt({...receipt,linuxSidecar:sidecar},binding));
+});
+test("stable Worker release keeps one protected App build and separate compile-only authorities", () => {
+  const workflow = readFileSync(new URL("../workflows/fork-stable-release.yml", import.meta.url), "utf8")
+    .replace(/\r\n/g, "\n");
+  assert.equal((workflow.match(/pnpm tauri build --bundles/g) ?? []).length, 1);
+  assert.match(workflow, /environment: fork-stable-signing/);
+  assert.match(workflow, /environment: fork-stable-publish/);
+  assert.match(workflow, /FORK_STABLE_SOURCE_TREE: \$\{\{ needs\.plan\.outputs\.source_tree \}\}/);
+  assert.match(workflow, /stable_user_worker_package\.py stage/);
+  assert.match(workflow, /Generate exact canonical stable App config without signing secrets\n\s+run: node/);
+  assert.match(workflow, /Build pinned fork stable installer and updater signature[\s\S]*test -n "\$\{TAURI_SIGNING_PRIVATE_KEY/);
+  assert.match(workflow, /GITDESKTOP_USER_LOCAL_HARNESS: '1'/);
+  assert.match(workflow, /GE_USER_WORKER_MANIFEST_SHA256_MACOS_X64/);
+  assert.match(workflow, /GE_USER_WORKER_MANIFEST_SHA256_MACOS_ARM64/);
+  assert.match(workflow, /linux\) pin "\$GE_USER_WORKER_MANIFEST_SHA256_LINUX_X64"; pin "\$GE_USER_SIDECAR_MANIFEST_SHA256_LINUX_X64"/);
+  assert.match(workflow, /stable_user_worker_package\.py inspect[\s\S]*Sign the verified existing universal DMG/);
+  assert.doesNotMatch(workflow, /stable_user_worker_package\.py (?:launch|install|publish|execute)/);
 });

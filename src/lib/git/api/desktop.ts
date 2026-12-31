@@ -1,4 +1,5 @@
 import { toast } from "sonner";
+import { hostDesktopLaunchers } from "@/lib/extensions/desktop-launcher-adapter";
 import { invoke, isAppError } from "@/lib/tauri/invoke";
 import { toastError } from "@/lib/toast";
 
@@ -36,35 +37,13 @@ export const pathKind = (repoPath: string, relPath: string) =>
 export const openNearestFolder = (repoPath: string, relPath: string) =>
   invoke<void>("open_nearest_folder", { repoPath, relPath });
 
-export const openInTerminal = (
-  path: string,
-  terminal?: string,
-  program?: string,
-  command?: string,
-) =>
-  invoke<void>("open_in_terminal", {
-    path,
-    terminal: terminal || null,
-    program: program || null,
-    command: command || null,
-  });
-
-export const openWithProgram = (program: string, path: string) =>
-  invoke<void>("open_with_program", { program, path });
-
-export interface DetectedEditor {
-  name: string;
-  path: string;
-}
-
-export const detectEditors = () => invoke<DetectedEditor[]>("detect_editors");
-
-export interface DetectedTerminal {
-  /** Known kind id the launcher dispatches on, e.g. "powershell". */
-  id: string;
-  name: string;
-  path: string;
-}
-
-export const detectTerminals = () =>
-  invoke<DetectedTerminal[]>("detect_terminals");
+// Compatibility façade for every existing repo, file, Settings and session
+// host action. Default open/reveal safety remains in Core above.
+export type {
+  DetectedEditor,
+  DetectedTerminal,
+} from "@/lib/extensions/desktop-launcher-adapter";
+export const openInTerminal = hostDesktopLaunchers.terminal.open;
+export const openWithProgram = hostDesktopLaunchers.editor.open;
+export const detectEditors = hostDesktopLaunchers.editor.detect;
+export const detectTerminals = hostDesktopLaunchers.terminal.detect;

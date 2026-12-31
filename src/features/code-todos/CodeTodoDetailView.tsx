@@ -25,11 +25,7 @@ import { CreateLocalIssueDialog } from "@/features/issues/CreateLocalIssueDialog
 import { useOpenFile } from "@/features/sessions/useOpenFile";
 import { copyText } from "@/lib/clipboard";
 import { presentError } from "@/lib/error-summary";
-import {
-  useBlame,
-  useFileText,
-  useTodoScanInvalidate,
-} from "@/lib/git/queries";
+import { useCodeTodoDetailContribution } from "@/lib/extensions/code-todos-adapter";
 import type { BlameLine } from "@/lib/git/types";
 import { validEpochMs } from "@/lib/time";
 import { cn } from "@/lib/utils";
@@ -55,7 +51,10 @@ export function CodeTodoDetailView({
   /** The scan's authoritative comment text after the marker (may be `""`). */
   text: string;
 }) {
-  const blame = useBlame(repoPath, path);
+  const { blame, untracked, fileText, rescan } = useCodeTodoDetailContribution(
+    repoPath,
+    path,
+  );
   // "Not tracked yet" only when blame says the file has no history (git
   // refusing an untracked path, or a repository with no commits yet); any
   // other blame failure (a damaged repository, say) is a failed read that says
@@ -79,10 +78,7 @@ export function CodeTodoDetailView({
   // failed refresh keeps its blame, never pays the read. Any such failure takes
   // the disk read, so the excerpt still shows; `notTracked` decides what the
   // header says about it.
-  const untracked = blame.isError && blame.data === undefined;
-  const fileText = useFileText(repoPath, path, untracked);
   const openFile = useOpenFile();
-  const rescan = useTodoScanInvalidate(repoPath);
   const [promoteOpen, setPromoteOpen] = useState(false);
 
   const blameLines = blame.data ?? [];

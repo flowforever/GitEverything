@@ -1,0 +1,12 @@
+// Private ABI2, not registered on the shipped worker's stdio route.
+// The native issuer is deliberately unavailable; an already-authorized
+// immutable snapshot is the only typed import. There is no WASI or live IO.
+package giteverything:extension@1.0.0;
+interface authorized-snapshot {
+    read: func() -> list<u8>;
+}
+world authorized-transform {
+    import authorized-snapshot;
+    export abi-version: func() -> u32;
+    export run: func() -> list<u8>;
+}

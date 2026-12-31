@@ -469,6 +469,17 @@ async function mount() {
     ): Promise<T> {
       if (command.includes("diagnostic")) return undefined as T;
       switch (command) {
+        case "extension_list":
+          expect(
+            args === undefined ||
+              (typeof args === "object" &&
+                args !== null &&
+                !Array.isArray(args) &&
+                Object.keys(args).length === 0),
+            "Unexpected extension registry read arguments",
+          );
+          entry("fixture_read_extension_registry");
+          return { developerMode: false, plugins: [] } as T;
         case "git_commit_authors":
           if (paletteFocusDemo) {
             expect(

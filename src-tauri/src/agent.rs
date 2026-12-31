@@ -26,6 +26,8 @@ use crate::state::AppState;
 
 #[path = "codex_live.rs"]
 mod codex_live;
+#[path = "agent_control.rs"]
+pub(crate) mod agent_control;
 
 pub(crate) const DETECT_TIMEOUT: Duration = Duration::from_secs(20);
 /// A warm `opencode models` returns in ~1.5s (measured); the catalog resolves
@@ -811,6 +813,9 @@ const SHELL_PATH_CAPTURE_CAP: usize = 1024 * 1024;
 /// into every later git spawn in the test binary.
 #[cfg(not(windows))]
 pub(crate) async fn prime_shell_path() {
+    // Login shells execute arbitrary user startup scripts. Preview inherits its
+    // launch PATH; an explicit executable path remains available in Settings.
+    if crate::app_identity::REFACTOR_PREVIEW { return; }
     // Boxed: a `#[tauri::command]` awaits this, and command futures must stay small.
     let _ = Box::pin(init_holding_flag(
         &SHELL_PATH,
@@ -4178,22 +4183,20 @@ fn valid_cancel_id(id: &str) -> bool {
 struct AgentCancelGuard<'a> {
     state: &'a AppState,
     id: String,
+    token:uuid::Uuid,
     notify: Arc<Notify>,
 }
 
 impl<'a> AgentCancelGuard<'a> {
-    fn register(state: &'a AppState, id: &str) -> Self {
-        Self {
-            state,
-            id: id.to_string(),
-            notify: state.register_agent_cancel(id),
-        }
+    fn register(state: &'a AppState, id: &str, exclusive:bool) -> AppResult<Self> {
+        let(token,notify)=state.register_agent_run(id,exclusive)?;
+        Ok(Self{state,id:id.to_owned(),token,notify})
     }
 }
 
 impl Drop for AgentCancelGuard<'_> {
     fn drop(&mut self) {
-        self.state.clear_agent_cancel(&self.id);
+        self.state.clear_agent_run(&self.id,self.token,&self.notify);
     }
 }
 
@@ -4234,6 +4237,7 @@ async fn stream_agent(
     // `-e COPILOT_GITHUB_TOKEN` with no value, so the token is inherited here and
     // never appears in argv / `docker inspect`).
     extra_env: &[(&str, String)],
+    native_offer:Option<&agent_control::Offer<'_>>,
     on_event: &dyn EventSink,
 ) -> AppResult<Option<ReviewEvent>> {
     #[cfg(not(unix))]
@@ -4269,6 +4273,7 @@ async fn stream_agent(
         }
     })?;
 
+    let mut native_control=match native_offer { Some(offer) if offer.recheck_active().await => offer.activate(None), _=>None };
     // Write the prompt on a detached task so a large diff can't deadlock
     // against stdout filling its pipe while we're still writing stdin.
     if let Some(mut stdin) = child.stdin.take() {
@@ -4348,6 +4353,7 @@ async fn stream_agent(
                             }
                         };
                         if let Some(ev) = ev {
+                            if matches!(ev,ReviewEvent::Done{..}|ReviewEvent::Error{..}){drop(native_control.take());}
                             send_noting_terminal(on_event, &mut terminal, ev);
                         }
                     }
@@ -4358,6 +4364,7 @@ async fn stream_agent(
         }
     }
 
+    drop(native_control.take()); // no late control during process cleanup
     // On a review run (`kill_group_on_exit`), group kill on every exit: wait (bounded)
     // for the leader WITHOUT reaping it, kill its process group, then reap.
     // Kill-before-reap is the invariant — an unreaped zombie pins its pid and pgid, so
@@ -4449,6 +4456,7 @@ async fn stream_agent(
 #[allow(clippy::too_many_arguments)]
 pub async fn agent_review(
     app: tauri::AppHandle,
+    window:tauri::WebviewWindow,
     state: tauri::State<'_, AppState>,
     kind: AgentKind,
     bin_path: Option<String>,
@@ -4474,6 +4482,7 @@ pub async fn agent_review(
     // setting. Only gates the timeout message's "adjust the limit" hint.
     timeout_configurable: Option<bool>,
     review_id: String,
+    native_control:agent_control::OptionalNativeControl,
     on_event: Channel<ReviewEvent>,
 ) -> AppResult<Option<ReviewEvent>> {
     if !valid_cancel_id(&review_id) {
@@ -4482,7 +4491,10 @@ pub async fn agent_review(
     // Register BEFORE the setup below (binary resolve, MCP config writes): a racing
     // cancel then lands its permit on this entry — or leaves a tombstone this
     // register adopts. The guard clears the entry on every exit path.
-    let cancel = AgentCancelGuard::register(&state, &review_id);
+    let native_control=native_control.into_inner();
+    let exclusive=native_control.is_some()&&matches!(kind,AgentKind::Codex|AgentKind::Claude);
+    let cancel = AgentCancelGuard::register(&state, &review_id,exclusive)?;
+    let native_offer=if exclusive{agent_control::Offer::prepare(&window,&repo_path,&state,&review_id,cancel.token,cancel.notify.clone(),kind,"review",native_control).await}else{None};
 
     let binary = resolve(kind, bin_path.as_deref()).await.ok_or_else(|| {
         AppError::Command(format!(
@@ -4605,6 +4617,7 @@ pub async fn agent_review(
         None,
         true,
         &extra_env,
+        native_offer.as_ref(),
         &on_event,
     )
     .await;
@@ -4627,6 +4640,14 @@ pub async fn agent_review_cancel(
     }
     state.cancel_agent(&review_id);
     Ok(())
+}
+
+/// Optional exact-run control. Native window and explicit per-operation
+/// consent; no new provider run or external plugin authority.
+#[tauri::command]
+pub async fn agent_native_run_control(window:tauri::WebviewWindow,state:tauri::State<'_,AppState>,
+    handle:String,action:agent_control::NativeControlAction)->AppResult<agent_control::NativeControlReceipt>{
+    agent_control::control(window,&state,handle,action).await
 }
 
 const MAX_HOST_CODEX_IMAGES: usize = 3;
@@ -4737,6 +4758,7 @@ fn stage_host_codex_images(
 #[allow(clippy::too_many_arguments)]
 pub async fn agent_session(
     app: tauri::AppHandle,
+    window:tauri::WebviewWindow,
     state: tauri::State<'_, AppState>,
     bin_path: Option<String>,
     // "claude" (default), "codex", "copilot", or "opencode".
@@ -4784,6 +4806,7 @@ pub async fn agent_session(
     input_images: Option<Vec<AgentSessionImage>>,
     live_steering: Option<bool>,
     codex_approval: Option<String>,
+    native_control:agent_control::OptionalNativeControl,
     on_event: Channel<ReviewEvent>,
 ) -> AppResult<Option<ReviewEvent>> {
     if !valid_cancel_id(&session_id) {
@@ -4792,7 +4815,9 @@ pub async fn agent_session(
     // Register BEFORE the setup below (the container path runs several runtime
     // probes): a racing cancel then lands its permit on this entry — or leaves a
     // tombstone this register adopts. The guard clears the entry on every exit path.
-    let cancel = AgentCancelGuard::register(&state, &session_id);
+    let native_control=native_control.into_inner();
+    let exclusive=native_control.is_some()&&matches!(agent.as_str(),"codex"|"claude")&&isolation.as_deref()!=Some("container");
+    let cancel = AgentCancelGuard::register(&state, &session_id,exclusive)?;
 
     // Strict: reject an unknown agent rather than silently coercing it.
     let kind = match agent.as_str() {
@@ -4806,6 +4831,7 @@ pub async fn agent_session(
             )));
         }
     };
+    let native_offer=if exclusive{agent_control::Offer::prepare(&window,&worktree_path,&state,&session_id,cancel.token,cancel.notify.clone(),kind,"session",native_control).await}else{None};
     validate_session_permission_mode(kind, permission_mode.as_deref(), read_only)?;
     let codex_approval = match codex_approval.as_deref() {
         None => None,
@@ -5184,6 +5210,7 @@ pub async fn agent_session(
             Some((runtime.clone(), name)),
             false,
             &extra_env,
+            None, // no exact native controller for container wrapper
             &on_event,
         )
         .await;
@@ -5214,6 +5241,7 @@ pub async fn agent_session(
             mcp_self,
             codex_approval,
             cancel.notify.clone(),
+            native_offer.as_ref(),
             &on_event,
         )
         .await?
@@ -5258,6 +5286,7 @@ pub async fn agent_session(
         None,
         false,
         &host_extra_env,
+        native_offer.as_ref(),
         &on_event,
     )
     .await
@@ -10006,6 +10035,7 @@ opencode/x-preview-f-free
             None,
             true,
             &[],
+            None,
             &sink,
         )
         .await;
@@ -10069,6 +10099,7 @@ opencode/x-preview-f-free
             None,
             true,
             &[],
+            None,
             &sink,
         )
         .await;
@@ -10131,6 +10162,7 @@ opencode/x-preview-f-free
             None,
             true,
             &[],
+            None,
             &sink,
         )
         .await;

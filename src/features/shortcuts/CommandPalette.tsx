@@ -1,7 +1,26 @@
 import { useEffect, useRef, useState } from "react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import {
+  type DashboardPaletteEntry,
+  dispatchDashboardPaletteEntry,
+  useDashboardPaletteEntries,
+} from "@/features/extensions/dashboard-palette";
+import {
+  dispatchRepositoryRouteEntry,
+  type RepositoryRouteEntry,
+  useRepositoryRoutePaletteEntries,
+} from "@/features/extensions/repository-route-palette";
+import {
+  UserModeActionForm,
+  userModeActionsFor,
+  useUserModeActionCatalog,
+} from "@/features/extensions/UserModeActions";
 import { recordDiagnostic } from "@/lib/diagnostics";
+import {
+  type UserModeActionEntry,
+  userModeActionKey,
+} from "@/lib/extensions/user-mode-actions";
 import { formatBinding } from "@/lib/hotkeys/binding";
 import {
   dispatchAction,
@@ -52,7 +71,16 @@ export function CommandPalette({
   origin: React.RefObject<PaletteOrigin | null>;
 }) {
   const available = useAvailableActions();
+  const dashboardEntries = useDashboardPaletteEntries();
+  const routeEntries = useRepositoryRoutePaletteEntries();
   const bindings = useEffectiveBindings();
+  const { catalog, generation } = useUserModeActionCatalog(open);
+  const [actionSelection, setActionSelection] = useState<{
+    entry: UserModeActionEntry;
+    generation: number;
+  } | null>(null);
+  const actionEntry =
+    actionSelection?.generation === generation ? actionSelection.entry : null;
   const [query, setQuery] = useState("");
   const [highlight, setHighlight] = useState(0);
   const listRef = useRef<HTMLUListElement>(null);
@@ -105,13 +133,67 @@ export function CommandPalette({
   useSeedOnOpen(open, () => {
     setQuery("");
     setHighlight(0);
+    setActionSelection(null);
   });
 
   const tokens = queryTokens(query);
-  const items = ACTIONS.filter((a) => {
-    if (a.id === "command-palette" || !available.has(a.id)) return false;
-    return matchesActionText(tokens, a.label, a.category);
-  });
+  const items = [
+    ...ACTIONS.filter((a) => {
+      if (a.id === "command-palette" || !available.has(a.id)) return false;
+      return matchesActionText(tokens, a.label, a.category);
+    }).map((action) => ({
+      kind: "builtin" as const,
+      key: action.id,
+      label: action.label,
+      category: action.category,
+      actionId: action.id,
+    })),
+    ...dashboardEntries
+      .filter((entry) =>
+        matchesActionText(
+          tokens,
+          entry.title,
+          `Extension · ${entry.owner} · ${entry.pluginId}`,
+        ),
+      )
+      .map((entry) => ({
+        kind: "dashboard" as const,
+        key: `dashboard:${entry.key}`,
+        label: entry.title,
+        category: `Extension · ${entry.owner} · ${entry.pluginId}`,
+        entry,
+      })),
+    ...userModeActionsFor(catalog, "palette")
+      .filter((entry) =>
+        matchesActionText(
+          tokens,
+          entry.action.title,
+          `Extension action · ${entry.exact.identity.id}`,
+        ),
+      )
+      .map((entry) => ({
+        kind: "userModeAction" as const,
+        key: `user-mode-action:${userModeActionKey(entry)}`,
+        label: entry.action.title,
+        category: `Extension action · ${entry.exact.identity.id}`,
+        entry,
+      })),
+    ...routeEntries
+      .filter((entry) =>
+        matchesActionText(
+          tokens,
+          entry.title,
+          `Host destination: ${entry.destination} · Extension · ${entry.owner} · ${entry.pluginId}`,
+        ),
+      )
+      .map((entry) => ({
+        kind: "extensionRoute" as const,
+        key: `extension-route:${entry.key}`,
+        label: entry.title,
+        category: `Host destination: ${entry.destination} · Extension · ${entry.owner} · ${entry.pluginId}`,
+        entry,
+      })),
+  ];
   // The marker, Enter and the scroll read this ONE clamped cursor; the arrows
   // step from the same clamp inside stepHighlight. The list can shrink under
   // the open palette, and a raw index would leave Enter on an unmarked row.
@@ -126,7 +208,17 @@ export function CommandPalette({
       ?.scrollIntoView({ block: "nearest" });
   }, [active]);
 
-  function run(id: ActionId) {
+  function run(
+    item:
+      | { kind: "builtin"; actionId: ActionId }
+      | { kind: "dashboard"; entry: DashboardPaletteEntry }
+      | { kind: "extensionRoute"; entry: RepositoryRouteEntry }
+      | { kind: "userModeAction"; entry: UserModeActionEntry },
+  ) {
+    if (item.kind === "userModeAction") {
+      setActionSelection({ entry: item.entry, generation });
+      return;
+    }
     // A dispatched command owns its destination. Do not restore old source
     // selection even if it happens to leave the previous host focused.
     if (origin.current?.renderedSelection)
@@ -134,7 +226,12 @@ export function CommandPalette({
     onOpenChange(false);
     // Let the dialog finish closing first so focus restoration can't fight
     // with whatever the action opens (popovers, dialogs, focused inputs).
-    setTimeout(() => dispatchAction(id), 0);
+    setTimeout(() => {
+      if (item.kind === "builtin") dispatchAction(item.actionId);
+      else if (item.kind === "dashboard")
+        dispatchDashboardPaletteEntry(item.entry);
+      else void dispatchRepositoryRouteEntry(item.entry);
+    }, 0);
   }
 
   function onKeyDown(e: React.KeyboardEvent) {
@@ -146,7 +243,7 @@ export function CommandPalette({
       setHighlight(stepHighlight(highlight, items.length, -1));
     } else if (e.key === "Enter") {
       e.preventDefault();
-      if (highlighted) run(highlighted.id);
+      if (highlighted) run(highlighted);
     }
   }
 
@@ -160,57 +257,88 @@ export function CommandPalette({
         finalFocus={finalFocus}
       >
         <DialogTitle className="sr-only">Command palette</DialogTitle>
-        <div className="shrink-0 border-b p-2">
-          <Input
-            ref={inputRef}
-            value={query}
-            onChange={(e) => {
-              setQuery(e.target.value);
-              setHighlight(0);
+        {open && actionEntry ? (
+          <UserModeActionForm
+            key={userModeActionKey(actionEntry)}
+            entry={actionEntry}
+            onBack={() => {
+              setActionSelection(null);
+              requestAnimationFrame(() => inputRef.current?.focus());
             }}
-            onKeyDown={onKeyDown}
-            placeholder="Type a command…"
-            aria-label="Search commands"
           />
-        </div>
-        {items.length === 0 ? (
-          <p className="px-3 py-6 text-center text-xs text-muted-foreground break-all">
-            No matching commands here.
-          </p>
         ) : (
-          <ul ref={listRef} className="max-h-80 min-h-0 overflow-y-auto py-1">
-            {items.map((action, index) => {
-              const binding = bindings.get(action.id);
-              return (
-                <li key={action.id}>
-                  <button
-                    type="button"
-                    data-highlighted={index === active || undefined}
-                    className={cn(
-                      "flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs",
-                      index === active
-                        ? "bg-accent text-accent-foreground"
-                        : "hover:bg-muted/60",
-                    )}
-                    onMouseMove={() => setHighlight(index)}
-                    onClick={() => run(action.id)}
-                  >
-                    <span className="min-w-0 flex-1 truncate">
-                      {action.label}
-                    </span>
-                    <span className="shrink-0 text-[11px] text-muted-foreground">
-                      {action.category}
-                    </span>
-                    {binding && (
-                      <kbd className="shrink-0 rounded-none border bg-muted px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground">
-                        {formatBinding(binding)}
-                      </kbd>
-                    )}
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
+          <>
+            <div className="shrink-0 border-b p-2">
+              <Input
+                ref={inputRef}
+                value={query}
+                onChange={(e) => {
+                  setQuery(e.target.value);
+                  setHighlight(0);
+                }}
+                onKeyDown={onKeyDown}
+                placeholder="Type a command…"
+                aria-label="Search commands"
+              />
+            </div>
+            {items.length === 0 ? (
+              <p className="px-3 py-6 text-center text-xs text-muted-foreground break-all">
+                No matching commands here.
+              </p>
+            ) : (
+              <ul
+                ref={listRef}
+                className="max-h-80 min-h-0 overflow-y-auto py-1"
+              >
+                {items.map((action, index) => {
+                  const binding =
+                    action.kind === "builtin"
+                      ? bindings.get(action.actionId)
+                      : null;
+                  return (
+                    <li key={action.key}>
+                      <button
+                        type="button"
+                        data-highlighted={index === active || undefined}
+                        className={cn(
+                          "flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs",
+                          index === active
+                            ? "bg-accent text-accent-foreground"
+                            : "hover:bg-muted/60",
+                        )}
+                        onMouseMove={() => setHighlight(index)}
+                        onClick={() => run(action)}
+                      >
+                        <span className="min-w-0 flex-1 truncate">
+                          {action.label}
+                        </span>
+                        <span
+                          title={
+                            action.kind === "extensionRoute"
+                              ? action.category
+                              : undefined
+                          }
+                          className={cn(
+                            "text-[11px] text-muted-foreground",
+                            action.kind !== "builtin"
+                              ? "max-w-[55%] min-w-0 truncate"
+                              : "shrink-0",
+                          )}
+                        >
+                          {action.category}
+                        </span>
+                        {binding && (
+                          <kbd className="shrink-0 rounded-none border bg-muted px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground">
+                            {formatBinding(binding)}
+                          </kbd>
+                        )}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </>
         )}
       </DialogContent>
     </Dialog>

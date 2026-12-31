@@ -140,9 +140,15 @@ describe("actual tray window's activity generation", () => {
     });
     render(<TrayPopoverWindow />);
     expect(await screen.findByText("Editing now")).toBeVisible();
+    expect(within(recent()).getByText("older · 2 changed files")).toBeVisible();
     act(() => window.dispatchEvent(new Event("focus")));
     expect(await screen.findByText("Activity unavailable")).toBeVisible();
     expect(screen.queryByText("Editing now")).toBeNull();
+    expect(
+      within(active()).getByText("Active edits unavailable"),
+    ).toBeVisible();
+    expect(within(recent()).getByText("older · 2 changed files")).toBeVisible();
+    expect(within(recent()).queryByText("active · 1 changed file")).toBeNull();
   });
   it("hides uncertain active rows without renumbering last-known destinations, and recovers only a newer verified snapshot", async () => {
     const next = [

@@ -21,6 +21,9 @@ pub const WINDOW_STATE_FLAGS: StateFlags = StateFlags::SIZE
 /// tray icon, and otherwise the tooltip/window title are identical. The stable
 /// fork uses its display brand independently of the Windows installer name.
 pub fn app_display_name() -> &'static str {
+    if crate::app_identity::REFACTOR_PREVIEW {
+        return "GitEverything Refactor Preview";
+    }
     match (option_env!("GITDESKTOP_FORK_STABLE"), tauri::is_dev()) {
         (Some("1"), true) => "GitEverything (Dev)",
         (Some("1"), false) => "GitEverything",

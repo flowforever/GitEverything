@@ -191,7 +191,13 @@ function mount(initial: HarnessProps = {}) {
 describe("MR import navigation", () => {
   it("opens a changed import and reveals it without eagerly loading the source tree", async () => {
     mount();
-    const link = await screen.findByRole("link", { name: "./next" });
+    // Cold syntax rendering may exceed RTL's default one-second wait. Wait
+    // for the actual accessible import link, not a fixed sleep or a fake link.
+    const link = await screen.findByRole(
+      "link",
+      { name: "./next" },
+      { timeout: 4000 },
+    );
     expect(snapshot).not.toHaveBeenCalled();
     await userEvent.click(link);
     await waitFor(() =>

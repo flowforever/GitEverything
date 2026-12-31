@@ -26,6 +26,10 @@ import {
   repoEntry,
 } from "@/lib/automations/types";
 import { presentError } from "@/lib/error-summary";
+import {
+  AUTOMATION_RULES_ID,
+  hostAutomationRules,
+} from "@/lib/extensions/automation-rules-adapter";
 import { useRepoIdentity } from "@/lib/git/queries";
 import { useUiStore } from "@/lib/stores/ui";
 import { toastComposedError } from "@/lib/toast";
@@ -37,6 +41,7 @@ import {
   sanitizeConditions,
 } from "./LifecycleEditor";
 
+const rules = hostAutomationRules.resolve(AUTOMATION_RULES_ID);
 const EMPTY_OVERRIDE: RepoOverride = { lifecycles: {} };
 
 function sortedJson(value: unknown): string {
@@ -146,10 +151,7 @@ export function RepoAutomationsDialog({
   function cellState(lifecycle: LifecycleEvent, action: ActionId): CellState {
     const base = globalCfg(lifecycle, action);
     const override = draft.lifecycles[lifecycle]?.[action];
-    const enabled = override?.enabled ?? base?.enabled ?? false;
-    const conditions = override?.conditions ?? base?.conditions;
-    const overridden = override !== undefined && override !== null;
-    return { enabled, conditions, overridden };
+    return rules.resolveCell(base, override);
   }
 
   function patchCell(

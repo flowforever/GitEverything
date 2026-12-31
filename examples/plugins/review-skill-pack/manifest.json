@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "id": "example.review-skill-pack",
+  "displayName": "Review Skill Pack",
+  "publisher": "example",
+  "version": "1.0.0",
+  "engines": {
+    "gitEverything": ">=0.14.0 <1.0.0",
+    "pluginApi": "^1.0.0"
+  },
+  "runtime": {
+    "kind": "declarative"
+  },
+  "activationEvents": [],
+  "permissions": [],
+  "contributes": {
+    "reviewProfiles": [
+      {
+        "id": "code-review",
+        "title": "Code review",
+        "description": "Draft a review prompt for the selected MR.",
+        "prompt": "Review the selected immutable MR comparison. Identify correctness risks, regressions and missing tests. For each issue, provide severity, evidence, exact file and line when verified, and a concrete recommendation. Report coverage gaps separately. Do not edit files or publish comments."
+      }
+    ],
+    "views": []
+  }
+}

@@ -372,7 +372,7 @@ function SvgSourceModes({
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex shrink-0 justify-end border-b px-3 py-1">
-        <SvgViewToggle image={image} onChange={setImage} />
+        <SvgViewToggle image={image} scope={[path, src]} onChange={setImage} />
       </div>
       <div className="min-h-0 flex-1 overflow-auto">
         {image ? <SourceImage key={src} path={path} src={src} /> : children}

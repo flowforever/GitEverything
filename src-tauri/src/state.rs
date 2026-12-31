@@ -18,6 +18,9 @@ type AgentCancels = SyncMutex<HashMap<String, CancelEntry>>;
 struct CancelEntry {
     notify: Arc<Notify>,
     tombstoned_at: Option<Instant>,
+    runs: HashMap<uuid::Uuid,Arc<Notify>>,
+    exclusive: Option<uuid::Uuid>,
+    native_cancelled: bool,
 }
 
 impl CancelEntry {
@@ -26,6 +29,7 @@ impl CancelEntry {
         Self {
             notify: Arc::new(Notify::new()),
             tombstoned_at: None,
+            runs:HashMap::new(),exclusive:None,native_cancelled:false,
         }
     }
 
@@ -35,6 +39,7 @@ impl CancelEntry {
         Self {
             notify: Arc::new(Notify::new()),
             tombstoned_at: Some(Instant::now()),
+            runs:HashMap::new(),exclusive:None,native_cancelled:false,
         }
     }
 
@@ -313,6 +318,7 @@ impl AppState {
     /// REPLACED instead, permit discarded: it can only be a Stop aimed at a run that
     /// already ended, and session turns reuse one id, so adopting it would silently
     /// blank the next turn.
+    #[cfg(test)]
     pub fn register_agent_cancel(&self, id: &str) -> Arc<Notify> {
         let mut map = self
             .agent_cancels
@@ -334,7 +340,62 @@ impl AppState {
         }
     }
 
+    /// Actual RAII agent run registration. Ordinary single-run/tombstone
+    /// semantics are retained. An opt-in exact native controller refuses
+    /// duplicate reentry before any provider launch.
+    pub(crate) fn register_agent_run(&self,id:&str,exclusive:bool)->AppResult<(uuid::Uuid,Arc<Notify>)>{
+        let mut map=self.agent_cancels.lock().unwrap_or_else(|p|p.into_inner());
+        let e=map.entry(id.to_owned()).or_insert_with(CancelEntry::live);
+        if e.is_stale_tombstone(){*e=CancelEntry::live();}
+        if e.exclusive.is_some()||(exclusive&&!e.runs.is_empty()){
+            return Err(AppError::InvalidArgument("This agent run is already active.".into()));
+        }
+        let token=uuid::Uuid::new_v4();
+        if e.runs.contains_key(&token){return Err(AppError::Command("Agent run identity unavailable.".into()));}
+        // The first actual run adopts the exact existing early-cancel permit.
+        // Concurrent old legacy calls get separate notifications; legacy Stop
+        // can still signal all of its currently registered calls.
+        let notify=if e.runs.is_empty(){Arc::clone(&e.notify)}else{Arc::new(Notify::new())};
+        e.tombstoned_at=None;e.runs.insert(token,Arc::clone(&notify));
+        if exclusive{e.exclusive=Some(token);}
+        Ok((token,notify))
+    }
+    pub(crate) fn clear_agent_run(&self,id:&str,token:uuid::Uuid,notify:&Arc<Notify>){
+        let mut map=self.agent_cancels.lock().unwrap_or_else(|p|p.into_inner());
+        let Some(e)=map.get_mut(id)else{return};
+        if !e.runs.get(&token).is_some_and(|n|Arc::ptr_eq(n,notify)){return}
+        e.runs.remove(&token);
+        if e.exclusive==Some(token){e.exclusive=None;}
+        if e.runs.is_empty(){map.remove(id);}
+    }
+    /// Separate exact native operation gate; never manufactures a tombstone,
+    /// never adopts or looks up a successor by legacy string alone.
+    pub(crate) fn native_agent_run_current(&self,id:&str,token:uuid::Uuid,notify:&Arc<Notify>)->bool{
+        self.agent_cancels.lock().ok().and_then(|map|map.get(id).map(|e|
+            e.exclusive==Some(token)&&!e.native_cancelled&&e.runs.len()==1&&e.runs.get(&token).is_some_and(|n|Arc::ptr_eq(n,notify)))).unwrap_or(false)
+    }
+    pub(crate) fn with_native_agent_run<T>(&self,id:&str,token:uuid::Uuid,notify:&Arc<Notify>,action:impl FnOnce()->AppResult<T>)->AppResult<T>{
+        let map=self.agent_cancels.lock().map_err(|_|AppError::Command("Native agent registry unavailable.".into()))?;
+        let e=map.get(id).ok_or_else(||AppError::Command("Native agent run is no longer active.".into()))?;
+        if e.exclusive!=Some(token)||e.native_cancelled||e.runs.len()!=1||!e.runs.get(&token).is_some_and(|n|Arc::ptr_eq(n,notify)){
+            return Err(AppError::Command("Native agent run is no longer active.".into()));
+        }
+        let result=action();drop(map);result
+    }
+    pub(crate) fn cancel_native_agent_run(&self,id:&str,token:uuid::Uuid,notify:&Arc<Notify>)->AppResult<()>{
+        let mut map=self.agent_cancels.lock().map_err(|_|AppError::Command("Native agent registry unavailable.".into()))?;
+        let e=map.get_mut(id).ok_or_else(||AppError::Command("Native agent run is no longer active.".into()))?;
+        if e.exclusive!=Some(token)||e.native_cancelled||e.runs.len()!=1||!e.runs.get(&token).is_some_and(|n|Arc::ptr_eq(n,notify)){
+            return Err(AppError::Command("Native agent run is no longer active.".into()));
+        }
+        e.native_cancelled=true;
+        // Signal under the same registry lock; a successor cannot adopt this
+        // notification because it is attached only to the exact live entry.
+        notify.notify_one();Ok(())
+    }
+
     /// Remove `id` from the registry (idempotent — safe on every exit path).
+    #[cfg(test)]
     pub fn clear_agent_cancel(&self, id: &str) {
         self.agent_cancels
             .lock()
@@ -358,7 +419,15 @@ impl AppState {
         let (notify, created) = match map.entry(id.to_string()) {
             // A live run already registered here → fire its handle (do NOT sweep: the
             // command's RAII guard removes the entry when it returns).
-            Entry::Occupied(e) => (Arc::clone(&e.get().notify), false),
+            Entry::Occupied(mut e) => {
+                let entry=e.get_mut();
+                if !entry.runs.is_empty(){
+                    entry.native_cancelled=true;
+                    for notify in entry.runs.values(){notify.notify_one();}
+                    return;
+                }
+                (Arc::clone(&entry.notify), false)
+            },
             // Absent → leave a tombstone for a registration racing just behind (or for
             // the sweep below to reclaim if none arrives).
             Entry::Vacant(e) => (Arc::clone(&e.insert(CancelEntry::tombstone()).notify), true),
@@ -988,6 +1057,25 @@ mod lock_key_tests {
 
 #[cfg(test)]
 mod agent_cancel_tests {
+    #[test]
+    fn native_exact_agent_cancel_rejects_duplicate_stale_and_successor(){
+        let s=AppState::default();let id="native-generation-test";
+        let (a,notify)=s.register_agent_run(id,true).unwrap();
+        assert!(s.register_agent_run(id,true).is_err());assert!(s.register_agent_run(id,false).is_err());
+        assert!(s.native_agent_run_current(id,a,&notify));
+        assert!(s.cancel_native_agent_run(id,uuid::Uuid::new_v4(),&notify).is_err());
+        assert!(s.cancel_native_agent_run(id,a,&Arc::new(Notify::new())).is_err());
+        assert!(s.cancel_native_agent_run(id,a,&notify).is_ok());
+        assert!(s.cancel_native_agent_run(id,a,&notify).is_err());
+        s.clear_agent_run(id,a,&notify);
+        let (b,next)=s.register_agent_run(id,true).unwrap();
+        assert_ne!(a,b);assert!(!Arc::ptr_eq(&notify,&next));
+        s.clear_agent_run(id,a,&notify);
+        assert!(s.native_agent_run_current(id,b,&next));assert!(s.cancel_native_agent_run(id,a,&notify).is_err());
+        s.clear_agent_run(id,b,&next);
+        assert!(s.cancel_native_agent_run(id,b,&next).is_err());
+    }
+
     use super::*;
 
     /// The cancel-before-register race: the frontend can fire a cancel before the

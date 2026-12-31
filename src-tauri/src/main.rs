@@ -1,6 +1,9 @@
 // Prevents additional console window on Windows in release, DO NOT REMOVE!!
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+#[cfg(feature="native-companion-fixture")]
+compile_error!("Synthetic companion fixture must use its dedicated binary, never the normal application");
+
 fn main() {
     // Chromium starts its native host with the calling extension origin.
     if let Some(origin) = std::env::args()

@@ -19,11 +19,13 @@ import {
   refreshFailed,
   resolveDetailPane,
 } from "@/features/conversations/remote-section-state";
-import {
-  recordDiagnostic,
-  recordMarkdownPreviewDiagnostic,
-} from "@/lib/diagnostics";
+import { recordMarkdownPreviewDiagnostic } from "@/lib/diagnostics";
 import { presentError } from "@/lib/error-summary";
+import {
+  hostMarkdownDiff,
+  MARKDOWN_DIFF_ID,
+  type MarkdownDiffView,
+} from "@/lib/extensions/markdown-diff-adapter";
 import { decodeBase64Utf8 } from "@/lib/git/api";
 import { useFileAtRev } from "@/lib/git/queries";
 import { hasChordModifier } from "@/lib/hotkeys/binding";
@@ -32,49 +34,31 @@ import { isAppError } from "@/lib/tauri/invoke";
 import "./diff-toolbar.css";
 import { DiffPlaceholder } from "./DiffPlaceholder";
 import type { DiffContentRevs } from "./DiffSurface";
-import { useReportPaneSettled } from "./diff-pane-hold";
+import { useDiffPaneHold, useReportPaneSettled } from "./diff-pane-hold";
 import { useLineComposerOpen } from "./line-composer-store";
 import { alignMarkdown, type MarkdownUnit } from "./markdown-comparison";
 import {
   cleanMarkdownForPreview,
-  isMarkdownPath,
   isMdxPath,
   PREVIEW_MAX_CHARS,
 } from "./markdown-preview";
 import { MarkdownTextCaret, useRenderedTextCaret } from "./rendered-text-caret";
-import { lineComposerOpen } from "./whitespace-mode";
 
-/** Raw source or a rendered new, old, or paired snapshot. */
-export type MarkdownDiffView = "raw" | "preview" | "old" | "diff";
+export type { MarkdownDiffView } from "@/lib/extensions/markdown-diff-adapter";
 
-/** Preview needs somewhere to read the file's text from — surfaces that supply
- *  neither a rev pair nor a new-side preview rev keep the plain raw diff, with
- *  no inert control. */
+const contributor = hostMarkdownDiff.resolve(MARKDOWN_DIFF_ID);
+
+/** Existing host API: no renderer unless Core has supplied a declared side. */
 export function canPreviewMarkdown(
   filePath: string,
   repoPath: string | undefined,
   revs: DiffContentRevs | undefined,
 ): boolean {
-  return (
-    isMarkdownPath(filePath) &&
-    !!repoPath &&
-    revs !== undefined &&
-    (revs.oldRev !== undefined || revs.newRev !== undefined)
-  );
+  return contributor.eligible({ filePath, repoPath, revs });
 }
 
-export function chooseMarkdownPreview(
-  view: MarkdownDiffView,
-  onChange: (view: MarkdownDiffView) => void,
-) {
-  recordMarkdownPreviewDiagnostic("switch", view, "started");
-  if (lineComposerOpen()) {
-    recordDiagnostic("diff_toolbar_preference_blocked");
-    return;
-  }
-  onChange(view);
-  recordMarkdownPreviewDiagnostic("switch", view, "success");
-}
+export const chooseMarkdownPreview = contributor.choose;
+
 /** A single group: Raw and all available rendered snapshots are direct picks. */
 export function MarkdownViewToggle({
   view,
@@ -82,20 +66,14 @@ export function MarkdownViewToggle({
   revs,
 }: {
   view: MarkdownDiffView;
-  onChange: (v: MarkdownDiffView) => void;
+  onChange: (v: MarkdownDiffView) => void | boolean;
   revs: DiffContentRevs;
 }) {
   const t = useT();
   const held = useLineComposerOpen();
-  const hasOld = revs.oldRev !== undefined;
-  const hasNew = revs.newRev !== undefined;
-  const modes: MarkdownDiffView[] = ["raw"];
-  if (hasNew) modes.push("preview");
-  if (hasOld) modes.push("old");
-  if (hasOld && hasNew) modes.push("diff");
-  // A deleted file's preview hotkey still uses "preview"; reflect that
-  // fallback as Old, rather than showing no selected segment.
-  const active = view === "preview" && !hasNew && hasOld ? "old" : view;
+  const { interactive } = useDiffPaneHold();
+  const modes = contributor.availableModes(revs);
+  const active = contributor.displayedMode(view, revs);
   return (
     <div
       role="group"
@@ -121,7 +99,7 @@ export function MarkdownViewToggle({
             aria-label={accessible}
             title={accessible}
             aria-pressed={active === mode}
-            disabled={held}
+            disabled={held || !interactive}
             onClick={() => chooseMarkdownPreview(mode, onChange)}
           >
             {label}
@@ -454,14 +432,10 @@ interface PreviewProps {
   snapshot?: { old: string | null; new: string | null };
 }
 export function MarkdownDocPreview(props: PreviewProps) {
-  const both =
-    props.revs.oldRev !== undefined && props.revs.newRev !== undefined;
-  if (props.view === "diff" && both)
-    return <MarkdownComparePreview {...props} />;
-  // A retained mode may outlive its verified pair. Never read an unspecified
-  // old revision as the live working tree.
-  const view =
-    props.view === "old" && props.revs.oldRev !== undefined ? "old" : "preview";
+  const plan = contributor.renderPlan(props, props.view);
+  if (!plan) return null;
+  if (plan.kind === "compare") return <MarkdownComparePreview {...props} />;
+  const view = plan.view;
   if (props.snapshot)
     return (
       <MarkdownVerifiedSingle
@@ -481,7 +455,11 @@ function MarkdownVerifiedSingle({
   view,
 }: PreviewProps & { snapshot: NonNullable<PreviewProps["snapshot"]> }) {
   const t = useT();
-  const showOld = view === "old" || snapshot.new === null;
+  // Snapshot text alone is not authority to read images at an unspecified
+  // revision. Select only an old side that Core actually declared.
+  const showOld =
+    revs.oldRev !== undefined &&
+    (view === "old" || revs.newRev === undefined || snapshot.new === null);
   const path = showOld ? oldPath : filePath,
     raw = showOld ? snapshot.old : snapshot.new;
   const text = useMemo(() => cleanedText(raw, path), [raw, path]);

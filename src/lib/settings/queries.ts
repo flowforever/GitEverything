@@ -3,6 +3,7 @@ import { useCallback, useMemo } from "react";
 import { PROVIDERS_REQUIRING_KEY } from "@/lib/ai/providers";
 import type { AiProviderId } from "@/lib/ai/types";
 import { recordDiagnostic } from "@/lib/diagnostics";
+import { externalThemeHost } from "@/lib/extensions/external-theme-host";
 import { getSecret } from "@/lib/git/api";
 import { repoIdentityQueryOptions } from "@/lib/git/repo-identity-query";
 import { useMutation } from "@/lib/started-mutation";
@@ -161,6 +162,7 @@ export function useApplyTheme() {
     (current: AppSettings, next: ThemeSetting) => {
       const previous =
         queryClient.getQueryData<AppSettings>(settingsKeys.settings) ?? current;
+      externalThemeHost.clear(); // explicit built-in selection retires any external reference
       if (next === previous.theme) return;
       recordDiagnostic("workspace_theme_started");
       const choice = selectTheme(previous, next);

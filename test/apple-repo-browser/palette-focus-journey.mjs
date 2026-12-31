@@ -111,6 +111,15 @@ export async function verifyPaletteFocus({ fixture, send, evaluate, until }) {
     "real repo Changes",
     30000,
   );
+  // The refactored Repo reads the extension registry even with no extensions.
+  // Verify the exact isolated read occurred; do not mask any other Host IPC.
+  await until(
+    () =>
+      evaluate(
+        `JSON.parse(document.documentElement.dataset.fixtureTrace??"[]").some(r=>r.command==="fixture_read_extension_registry")`,
+      ),
+    "actual empty extension registry read",
+  );
   const row = '[data-row="unstaged:src/navigation/resolve.ts"]';
   await click(css(row), "exact file row");
   const initial = await origin();

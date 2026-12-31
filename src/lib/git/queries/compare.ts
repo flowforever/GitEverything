@@ -21,6 +21,23 @@ export function useCompareBranches(
   });
 }
 
+/** No placeholder comparison: a stale branch/PR cannot supply a Review scope. */
+export function useLocalReviewComparison(
+  repo: string,
+  base: string | null,
+  head: string | null,
+  active: boolean,
+) {
+  return useQuery({
+    queryKey: repoKeys.localReviewComparison(repo, base ?? "", head ?? ""),
+    queryFn: () => api.gitLocalReviewComparison(repo, base ?? "", head ?? ""),
+    enabled: active && base !== null && head !== null && base !== head,
+    networkMode: "always",
+    refetchOnMount: "always",
+    refetchOnWindowFocus: "always",
+  });
+}
+
 /** `base..compare` only, for the callers that never read `behind` — one log
  *  walk instead of two. Same enabled gate as {@link useCompareBranches}. */
 export function useBranchAhead(

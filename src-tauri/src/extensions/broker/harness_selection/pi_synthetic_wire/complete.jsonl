@@ -1,0 +1,8 @@
+{"type":"response","command":"get_state","id":"synthetic-rpc-0","success":true,"data":{"sessionId":"11111111-2222-4333-8444-000000000101","isStreaming":false,"isCompacting":false,"pendingMessageCount":0,"messageCount":0}}
+{"type":"response","command":"get_state","id":"synthetic-rpc-1","success":true,"data":{"sessionId":"11111111-2222-4333-8444-000000000101","isStreaming":false,"isCompacting":false,"pendingMessageCount":0,"messageCount":0}}
+{"type":"agent_start"}
+{"type":"response","command":"prompt","id":"synthetic-rpc-2","success":true,"data":{"disposition":"started"}}
+{"type":"message_end","message":{"role":"assistant","stopReason":"stop"}}
+{"type":"agent_end","messages":[{"role":"assistant","stopReason":"stop"}],"willRetry":false}
+{"type":"agent_settled","aborted":false}
+{"type":"response","command":"get_state","id":"synthetic-rpc-3","success":true,"data":{"sessionId":"11111111-2222-4333-8444-000000000101","isStreaming":false,"isCompacting":false,"pendingMessageCount":0,"messageCount":3}}

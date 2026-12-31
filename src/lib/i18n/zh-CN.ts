@@ -1,5 +1,275 @@
 // App-owned strings only. Keep the English key stable when editing a translation.
 export const zhCN = {
+  "Installed snapshot conflict": "已安装快照冲突",
+  "This snapshot is already installed.": "此快照已经安装。",
+  "An extension with this ID is already installed.": "相同 ID 的扩展已安装。",
+  "View the installed extension to manage its enabled state.":
+    "查看已安装扩展，管理其启用状态。",
+  "The installed snapshot will not be replaced. Review it and uninstall explicitly before reinstalling.":
+    "不会替换已安装快照。请先查看并明确卸载，再重新安装。",
+  "A newer version can be installed.": "可以安装更新版本。",
+  "Update replaces only the exact installed snapshot, disables it and requires new approval before enabling. Source code and settings are not changed.":
+    "更新只替换当前确认的已安装快照，更新后默认禁用，需要重新确认才能启用。不会修改来源代码或设置。",
+  "New local source directory": "新的本地来源目录",
+  "New snapshot identity": "新快照标识",
+  "New package SHA-256": "新包 SHA-256",
+  "Update disabled": "更新并保持禁用",
+  "Installed version": "已安装版本",
+  "Installed source": "已安装来源",
+  "Installed package SHA-256": "已安装包 SHA-256",
+  "Installed source lock SHA-256": "已安装来源锁 SHA-256",
+  "GitHub release asset": "GitHub Release 附件",
+  "GitHub repository directory": "GitHub 仓库目录",
+  "Installation requires a current extension registry and Developer mode.":
+    "安装需要最新的扩展注册信息，并开启开发者模式。",
+  "View installed extension": "查看已安装扩展",
+  "Canonical source": "规范来源地址",
+  "Publisher (manifest-declared)": "发布者（清单声明）",
+  "Resolved commit": "锁定 Commit",
+  "Release ID": "Release ID",
+  "Asset ID": "Asset ID",
+  "Package name": "包名",
+  "Resolved version": "锁定版本",
+  "Content integrity": "内容完整性",
+  "Archive SHA-256": "压缩包 SHA-256",
+  "Package SHA-256": "包 SHA-256",
+  "Source lock SHA-256": "来源锁 SHA-256",
+  "Source identity": "来源身份",
+  "Content integrity verified. Publisher signature is unverified.":
+    "已验证内容完整性。发布者签名尚未验证。",
+  "Extension source preview expired. Preview again.":
+    "扩展来源预览已过期，请重新预览。",
+  "Install validated declarative extensions from a folder, GitHub or npm. Existing Git and AI features stay available.":
+    "从目录、GitHub 或 npm 安装经过验证的声明式扩展，现有 Git 和 AI 功能保持可用。",
+  "Executable runtimes and permission grants are not available in this preview.":
+    "当前预览暂不支持可执行运行时与权限授权。",
+  "Install from GitHub or npm": "从 GitHub 或 npm 安装",
+  "Off by default. Turning this off disables installed extensions without deleting them.":
+    "默认关闭。关闭后会禁用已安装扩展，但不会删除它们。",
+  "Enable Developer mode to activate extensions.": "开启开发者模式以启用扩展。",
+  "Enter a public GitHub URL or npm package. Only explicit preview approval contacts the public source. No code or install scripts run.":
+    "输入公开 GitHub 地址或 npm 包名。只有明确批准预览才会访问公开来源，不执行代码或安装脚本。",
+  "GitHub URL or npm package": "GitHub 地址或 npm 包名",
+  "The exact resolved source and content hashes are shown before installation. No account credentials are used.":
+    "安装前显示锁定的来源及内容哈希，不使用账号凭证。",
+  "Allow network and preview": "允许联网并预览",
+  "Only the installed snapshot is removed. The original source and existing GitEverything settings remain unchanged.":
+    "仅删除已安装快照，原始来源与现有 GitEverything 设置不受影响。",
+  "Host destination": "宿主目标",
+  "To-dos": "待办",
+  "My merge requests": "我的合并请求",
+  "Repository Worktrees": "仓库 Worktree",
+  "Repository History": "仓库历史",
+  "Repository Changes": "仓库改动",
+  "Structured view": "结构化视图",
+  "Search table": "搜索表格",
+  "No matching rows.": "没有匹配的行。",
+  "Unsupported extension view.": "不支持的扩展视图。",
+  "Package-provided data. Search and sort locally; buttons can only open permitted host views.":
+    "数据由插件包提供。搜索和排序仅在本地进行；按钮只能打开允许的宿主视图。",
+  "Extension action is no longer available. Refresh and try again.":
+    "扩展操作已不可用。请刷新后重试。",
+  "My Work dashboard": "我的工作仪表板",
+  "My Work extension dashboards": "我的工作扩展仪表板",
+  "No enabled My Work dashboards.": "没有已启用的我的工作仪表板。",
+  "Static informational dashboards. They do not read work queues, accounts or repository data, or run code.":
+    "静态信息仪表板，不读取工作队列、账户或仓库数据，也不运行代码。",
+  "Hide extension dashboards": "隐藏扩展仪表板",
+  "Repository extensions": "仓库扩展",
+  "Host context": "当前上下文",
+  "Shown only to you, not shared with the extension.":
+    "仅向你显示，不会分享给扩展。",
+  "Visible work items": "当前可见事项",
+  "Static extension dashboards. They do not read repository data or run code.":
+    "静态扩展仪表板，不读取仓库数据或执行代码。",
+  "Extension dashboards": "扩展仪表板",
+  "No enabled repository dashboards.": "没有已启用的仓库仪表板。",
+  "Checking extension registry…": "正在验证扩展注册状态…",
+  "Extension themes": "扩展主题",
+  "Enabled extension color resources. Your built-in theme remains the fallback.":
+    "已启用扩展的配色资源。原内置主题仍作为备用主题。",
+  "Use built-in theme": "使用内置主题",
+  "Theme resource": "主题资源",
+  "Extension review profiles": "扩展 Review 配置",
+  "This profile exceeds the review prompt limit.":
+    "此配置超出 Review 提示词长度限制。",
+  "Wait for the current review operation to finish.":
+    "等待当前 Review 操作完成。",
+  "Use profile": "使用配置",
+  "Loads an editable review prompt. Nothing is sent or run until you explicitly run it.":
+    "加载可编辑的 Review 提示词，只有明确点击运行时才会发送或执行。",
+  "The exact extension profile is no longer available. Choose another prompt.":
+    "该版本的扩展配置已不可用，请选择其他提示词。",
+  Extensions: "扩展",
+  "Choose extension directory": "选择扩展目录",
+  Declarative: "声明式",
+  "Declared contributions": "声明的扩展能力",
+  "Developer mode": "开发者模式",
+  "Developer preview": "开发者预览",
+  Disable: "禁用",
+  Disabled: "已禁用",
+  Enable: "启用",
+  Enabled: "已启用",
+  "Enable Developer mode to activate local extensions.":
+    "开启开发者模式才能启用本地扩展。",
+  "Enable Developer mode to choose a local extension folder.":
+    "开启开发者模式后，可选择本地扩展目录。",
+  "Extension changes are saved immediately; other Settings drafts are unaffected.":
+    "扩展操作立即保存，不影响其他设置草稿。",
+  "Extension details": "扩展详情",
+  "Harness descriptor status unavailable.": "无法确认 Harness 描述符状态。",
+  "Not paired · activation unavailable": "未配对 · 暂不可激活",
+  "Retired Harness descriptor · removal only":
+    "已停用的 Harness 描述 · 仅可移除",
+  "This legacy descriptor is no longer supported. It cannot be installed, paired or activated.":
+    "此旧版描述已不再受支持，无法安装、配对或激活。",
+  "This descriptor declares capabilities only. It cannot start a process, connect to a companion, send context or grant execution.":
+    "描述符仅声明能力，无法启动进程、连接 Companion、发送上下文或授予执行权限。",
+  "An existing extension has the same ID. This descriptor is isolated and cannot be activated.":
+    "已有扩展使用相同 ID。此描述符已隔离，不能激活。",
+  "Harness provider": "Harness Provider",
+  "Declared provider version": "声明的 Provider 版本",
+  "Declared transport": "声明的传输方式",
+  "Declared profile SHA-256 (unverified)": "声明的 Profile SHA-256（未验证）",
+  "Declared Harness capabilities (not granted)":
+    "声明的 Harness 能力（未授予）",
+  "Installed Harness descriptors": "已安装的 Harness 描述符",
+  "No Harness descriptors installed. Use the existing folder, GitHub or npm installation action.":
+    "尚未安装 Harness 描述符。可通过现有目录、GitHub 或 npm 安装。",
+  "Uninstall descriptor": "卸载描述符",
+  "Host-managed Harness integrations": "宿主管理的 Harness 集成",
+  "OpenCode (Core adapter)": "OpenCode（Core Adapter）",
+  "Pi Agent (adapter preview)": "Pi Agent（Adapter 预览）",
+  "Pi Agent activation unavailable": "Pi Agent 激活暂不可用",
+  "Checking Pi observation…": "正在检查 Pi 观察状态…",
+  "Pi observation unavailable": "Pi 观察状态暂不可用",
+  "Candidate executable observed": "已观察候选可执行文件",
+  "No candidate executable observed": "尚未观察候选可执行文件",
+  "Prepare local context, then refresh Pi observation":
+    "先准备本地上下文，再刷新 Pi 观察状态",
+  "Observe a candidate in the native picker only. This does not verify Pi, connect a provider, or authorize execution.":
+    "仅通过系统文件选择器观察候选文件，不验证 Pi、不连接 Provider，也不授权执行。",
+  "Select executable": "选择可执行文件",
+  "Revoke Pi observation": "撤销 Pi 观察",
+  "Refresh Pi observation": "刷新 Pi 观察状态",
+  "Checking OpenCode observation…": "正在检查 OpenCode 观察状态…",
+  "OpenCode observation unavailable": "OpenCode 观察状态暂不可用",
+  "OpenCode candidate executable observed": "已观察 OpenCode 候选可执行文件",
+  "No OpenCode candidate executable observed":
+    "尚未观察 OpenCode 候选可执行文件",
+  "Prepare local context, then refresh OpenCode observation":
+    "先准备本地上下文，再刷新 OpenCode 观察状态",
+  "Observe an OpenCode candidate in the native picker only. This does not verify OpenCode, connect a provider, authorize execution, or change the existing Core adapter.":
+    "仅通过系统文件选择器观察 OpenCode 候选文件，不验证 OpenCode、不连接 Provider、不授权执行，也不会改变现有 Core adapter。",
+  "Select OpenCode executable": "选择 OpenCode 可执行文件",
+  "Revoke OpenCode observation": "撤销 OpenCode 观察",
+  "Refresh OpenCode observation": "刷新 OpenCode 观察状态",
+  "Pi Agent has no built-in execution route. Preparing a local context does not connect a provider or authorize a run.":
+    "Pi Agent 尚无内置执行入口。准备本地上下文不会连接 Provider 或授权执行。",
+  "Local companion context": "本地 Companion 上下文",
+  "Isolated Worker runtime": "隔离 Worker 运行时",
+  "Check native executable plugin support. This does not start a Worker or grant permissions.":
+    "检查原生可执行插件支持情况。不会启动 Worker 或授予权限。",
+  "Check Worker runtime": "检查 Worker 运行时",
+  "Checking Worker runtime…": "正在检查 Worker 运行时…",
+  "Worker runtime status unavailable": "无法获取 Worker 运行时状态",
+  "Worker execution unavailable": "Worker 执行功能暂不可用",
+  "Worker runtime not checked": "尚未检查 Worker 运行时",
+  "Signed installed deployment unavailable": "缺少签名的已安装部署凭证",
+  "Independent native owner issuer unavailable": "缺少独立的原生所有者签名机构",
+  "Installed executable plugin unavailable": "缺少已安装的可执行插件",
+  "OS confinement unavailable": "缺少操作系统隔离",
+  "Hard resource limits unavailable": "缺少强制资源限制",
+  "Verified output publication unavailable": "缺少经验证的输出发布机制",
+  "Choose a checkout in the native folder picker and confirm the exact local account and revision. This prepares local context only.":
+    "通过原生文件夹选择器选择 Checkout，并确认具体本地账号和版本。此操作仅准备本地上下文。",
+  "Checking native context…": "正在检查原生上下文…",
+  "Local checkout prepared": "本地 Checkout 已准备",
+  "No local checkout prepared": "尚未准备本地 Checkout",
+  "Local context status unavailable": "无法确认本地上下文状态",
+  "Connection unavailable. Provider account is not verified; no process or data access is authorized.":
+    "暂不可连接。Provider 账号尚未验证，未授权进程或数据访问。",
+  "Connection unavailable. Provider account is not verified; preparing context alone authorizes no file contents, provider or process access.":
+    "暂不可连接。Provider 账号尚未验证；准备上下文本身不授权文件内容、Provider 或进程访问。",
+  "Read prepared repository metadata": "读取已准备的 Repo 元数据",
+  "Verified local repository metadata": "已验证的本地 Repo 元数据",
+  Revision: "版本",
+  "Context generation": "上下文代次",
+  "Metadata only; no file contents, provider or execution access.":
+    "仅限元数据；不授权文件内容、Provider 或执行访问。",
+  "Prepare local context": "准备本地上下文",
+  "Revoke local context": "撤销本地上下文",
+  "The prepared selection expires after 10 minutes or when the main window closes. Refresh checks the current checkout.":
+    "准备的选择将在 10 分钟后或主窗口关闭时失效。刷新将检查当前 Checkout。",
+  "Host catalog": "宿主目录",
+  "Plugin activation unavailable": "插件激活暂不可用",
+  "Activation status unavailable.": "无法确认激活状态。",
+  "Native session operations unavailable": "原生 Session 操作暂不可用",
+  "Local Pi developer profile": "本地 Pi 开发者 Profile",
+  "Checking local profile…": "正在检查本地 Profile…",
+  "Local profile observation unavailable": "本地 Profile 观察暂不可用",
+  "Private local profile observation is unavailable on this platform.":
+    "此平台暂不支持私有本地 Profile 观察。",
+  "Pinned local profile observed (metadata only)":
+    "已观察固定本地 Profile（仅元数据）",
+  "No local profile observed": "尚未观察本地 Profile",
+  "Prepare local context before selecting a profile.":
+    "选择 Profile 前，请先准备本地上下文。",
+  "Select a private profile folder through the native picker. This checks declared file identities only; no provider, sandbox or execution authority is verified.":
+    "通过原生选择器选择私有 Profile 文件夹。仅检查声明的文件身份，不验证 Provider、沙箱或执行权限。",
+  "Select local profile": "选择本地 Profile",
+  "Revoke local profile observation": "撤销本地 Profile 观察",
+  "Refresh local profile": "刷新本地 Profile",
+  "Local Pi launch awaits independent native launch authority; unavailable.":
+    "本地 Pi 启动仍需独立原生启动授权，暂不可用。",
+  "External OpenCode is attach-only; verified isolated startup is unavailable.":
+    "外部 OpenCode 仅设计为 Attach；已验证的隔离启动暂不可用。",
+  "Native account, signed provider profile and authenticated bounded peer are required before session operations can be enabled.":
+    "启用会话操作前，必须验证本机账户、已签名 Provider 配置与有界可信连接。",
+  "The signed, version-pinned adapter and native selection authority are not available.":
+    "已签名的固定版本 Adapter 与原生选择授权暂不可用。",
+  "The signed, version-pinned adapter and exact native execution grant are not verified.":
+    "尚未验证已签名的固定版本 Adapter 与精确的原生执行授权。",
+  "Existing OpenCode integration remains available from AI settings when configured.":
+    "配置后，现有 OpenCode 集成仍可通过 AI 设置使用。",
+  "Installing or enabling declarative extensions does not grant Harness execution.":
+    "安装或启用声明式扩展不会授予 Harness 执行权限。",
+  "Open AI settings": "打开 AI 设置",
+  "Extension platform": "扩展平台",
+  "Extension preview is no longer valid.": "扩展预览已失效。",
+  "GitHub, npm, executable runtimes and permission grants are not available in this preview.":
+    "当前预览暂不支持 GitHub、npm、可执行运行时和权限授权。",
+  "Install a validated local declarative extension. Existing Git and AI features stay available.":
+    "安装经过验证的本地声明式扩展，现有 Git 和 AI 功能保持可用。",
+  "Install disabled": "安装（默认禁用）",
+  "Install from folder": "从目录安装",
+  "Installed extensions": "已安装扩展",
+  "Installing creates a validated local snapshot, disabled by default. It does not run code or grant permissions.":
+    "安装会创建通过验证的本地快照，默认禁用，不执行代码或授予权限。",
+  "Local directory": "本地目录",
+  "No contributions declared.": "未声明扩展能力。",
+  "No extensions installed": "尚未安装扩展",
+  "No matching extensions": "没有匹配的扩展",
+  "No permissions requested.": "未请求权限。",
+  "Off by default. Turning this off disables installed local extensions without deleting them.":
+    "默认关闭。关闭后会禁用已安装的本地扩展，但不会删除它们。",
+  "Only the installed snapshot is removed. The original folder and existing GitEverything settings remain unchanged.":
+    "仅移除已安装的快照，原始目录和现有 GitEverything 设置不受影响。",
+  "Permission grants are not available in this preview. Extensions requesting permissions cannot be enabled.":
+    "当前预览不支持权限授权，因此请求权限的扩展无法启用。",
+  "Repository dashboard": "仓库仪表板",
+  "Requested permissions": "请求的权限",
+  "Review extension before installing": "安装前审查扩展",
+  "Review profile": "Review 配置",
+  "Search extensions": "搜索扩展",
+  "These declarations are preview metadata; unsupported actions are not executed.":
+    "此处显示声明的预览元数据，不会执行未支持的操作。",
+  "Try a different search.": "尝试其他关键词。",
+  Uninstall: "卸载",
+  "Uninstall extension?": "卸载扩展？",
+  "Verified manifest digest": "已验证的清单摘要",
+  "Working…": "处理中…",
+  items: "项",
   "Open original result": "打开原始结果",
   "Hide original result": "隐藏原始结果",
   "Back to latest review": "返回最近 Review",
@@ -1164,4 +1434,240 @@ export const zhCN = {
   "Review: Changes": "评审：更改",
   "Full file context is unavailable for this comparison; showing Diff.":
     "当前对比无法安全显示全文，已显示 Diff。",
+  "Cancel run": "取消运行",
+  "Cancellation requested. Waiting for a native terminal event.":
+    "已请求取消，正在等待原生终态事件。",
+  "Coding tools may read or modify files using your user account. The selected checkout is a host scope, not a filesystem sandbox. No provider credentials are collected here.":
+    "Coding tools 可能使用你的系统用户权限读取或修改文件。选中的 checkout 是 Host 请求范围，不是文件系统 Sandbox。这里不会收集 Provider 凭据。",
+  "Coding tools requested": "已请求 Coding tools",
+  "Component SHA-256": "Component SHA-256",
+  "Declared guest permissions": "声明的 Guest 权限",
+  "Developer Mode is required for this local-directory package. Revoke remains available.":
+    "此本地目录插件需要 Developer Mode。仍可撤销。",
+  "Disconnect local session": "断开本地 Session",
+  "Enable user-mode": "启用 User-mode",
+  "Entrypoint SHA-256": "入口 SHA-256",
+  "Executable SHA-256": "可执行文件 SHA-256",
+  Generation: "Generation",
+  "Inspect the current exact package to review its runtime and declared permissions before enable or run.":
+    "启用或运行前，请检查当前精确插件包的 Runtime 和声明权限。",
+  "Language sandbox only. Not OS confinement, publisher trust, or protected execution.":
+    "仅语言级 Sandbox，不代表 OS 隔离、Publisher 信任或受保护执行。",
+  "Maximum session lifetime (seconds)": "Session 最长有效期（秒）",
+  "Native Harness result": "原生 Harness 结果",
+  "Native selection decides whether the current platform and local adapter are supported. An unavailable adapter does not start a session.":
+    "由原生选择流程判断当前平台与本地 Adapter 是否受支持；不可用时不会启动 Session。",
+  No: "否",
+  None: "无",
+  "Not independently verified": "未独立验证",
+  "Origin SHA-256": "来源 SHA-256",
+  Prompt: "Prompt",
+  Provider: "Provider",
+  "Provider account": "Provider 账号",
+  Publisher: "Publisher",
+  "Refresh user-mode status": "刷新 User-mode 状态",
+  "Refresh user-mode status before enabling or running.":
+    "启用或运行前，请刷新 User-mode 状态。",
+  "Request coding tools": "请求 Coding tools",
+  "Result operation": "结果操作",
+  "Resume same live session": "恢复当前 Session",
+  "Revoke user-mode": "撤销 User-mode",
+  "Run worktree status": "运行 Worktree 状态",
+  Runtime: "Runtime",
+  "Select and approve local session": "选择并确认本地 Session",
+  "Separate from protected and legacy integrations. Native selection and approval are required. These adapters run with your OS user rights, not OS-level confinement.":
+    "独立于受保护和旧版集成，需要原生选择和授权。Adapter 以你的 OS 用户权限运行，不具备 OS 级隔离。",
+  Session: "Session",
+  "Signed extension": "已签名插件",
+  "The native host selects the current prepared checkout and requests separate approval for each run.":
+    "原生 Host 选择当前已准备的 checkout，并逐次请求运行授权。",
+  "This is the protected Host catalog. User-local adapters, when available, use a separate native approval and do not activate this catalog.":
+    "这是受保护的 Host 目录。可用的 User-local Adapter 使用独立原生授权，不会启用此目录。",
+  "Untrusted plugin summary": "未受信任的插件摘要",
+  "User-local Harness adapters": "User-local Harness Adapter",
+  "User-mode WASM sandbox": "User-mode WASM Sandbox",
+  "User-mode Worker unavailable.": "User-mode Worker 不可用。",
+  "User-mode execution disabled.": "User-mode 执行已禁用。",
+  "User-mode execution enabled. Each run requires native approval.":
+    "User-mode 执行已启用。每次运行都需要原生确认。",
+  "User-mode worktree status result": "User-mode Worktree 状态结果",
+  "Waiting for native selection and approval…": "正在等待原生选择与授权…",
+  Yes: "是",
+  "Acquire user-mode package": "获取 User-mode 插件包",
+  "User-mode operation cancelled, unavailable or stale. Refresh the exact package before retrying.":
+    "User-mode 操作已取消、不可用或过期。重试前请刷新当前精确插件包。",
+  "Disconnected - terminal outcome unverified": "已断开，终态未验证",
+  "Invalid or stale native event. Session delivery stopped; no further outcome inferred.":
+    "原生事件无效或已过期；Session 交付已停止，不推断进一步结果。",
+  "Native session disconnected after the terminal event.":
+    "原生 Session 已在终态事件后断开。",
+  "Native session disconnected. Terminal outcome is unverified.":
+    "原生 Session 已断开，终态未验证。",
+  "Native event acknowledgement failed; no further outcome inferred.":
+    "原生事件确认失败，不推断进一步结果。",
+  "Native session receipt unavailable or invalid.":
+    "原生 Session 回执不可用或无效。",
+  "Native selection cancelled or user-local session unavailable.":
+    "原生选择已取消或本地 Session 不可用。",
+  "Native run receipt unavailable or invalid.": "原生 Run 回执不可用或无效。",
+  "Native prompt rejected or session unavailable. Terminal outcome is unverified.":
+    "原生 Prompt 被拒绝或 Session 不可用，终态未验证。",
+  "Native cancellation not confirmed.": "原生取消尚未确认。",
+  "Native resume not approved or unavailable.": "原生恢复未获授权或不可用。",
+  "Native disconnect not confirmed. No further outcome inferred.":
+    "原生断开未确认，不推断进一步结果。",
+  "User-mode cancellation requested; waiting for native run settlement.":
+    "已请求取消 User-mode，等待原生运行结束。",
+  "Waiting for native user-mode run…": "正在等待原生 User-mode 运行…",
+  "Platform capability provider binding": "Platform Capability Provider 绑定",
+  "Native host-mediated request contracts only. Choose an exact compatible provider; native approval is required. No automatic fallback, direct plugin calls, events or general write grant.":
+    "仅原生 Host 中介的 Request 契约。选择精确兼容的 Provider，必须经原生授权；不自动回退、不直接调用插件、不提供事件或通用写权限。",
+  "Refresh compatible providers": "刷新兼容 Provider",
+  "No enabled compatible provider requests are available.":
+    "没有已启用且兼容的 Provider Request。",
+  "Contract schema SHA-256": "契约 Schema SHA-256",
+  "Selected for this app session": "已为当前 App Session 选择",
+  "Not selected": "未选择",
+  "Revoke provider binding": "撤销 Provider 绑定",
+  "Select and approve provider": "选择并确认 Provider",
+  "Profile role": "Profile 角色",
+  "Pure transform": "纯 Transform",
+  "Typed consumer": "Typed Consumer",
+  "Provider-only": "仅 Provider",
+  "Unsupported mixed profile": "不支持混合 Profile",
+  "Prepared native checkout": "原生准备的 checkout",
+  "Observed - rechecked at run": "已观察，运行时重新验证",
+  "Not prepared": "未准备",
+  "Provider-only packages run only through an explicitly approved consumer binding, never directly.":
+    "Provider-only 插件只能通过明确授权的 Consumer 绑定调用，不能直接运行。",
+  "Provider enabled for explicit consumer selection; no direct run.":
+    "Provider 已启用供 Consumer 明确选择，不可直接运行。",
+  "Package incompatible with the current app or source lock.":
+    "插件包与当前 App 或 Source lock 不兼容。",
+  "Unsupported mixed profile; no user-mode execution.":
+    "不支持混合 Profile，不允许 User-mode 执行。",
+  "Prepare exact checkout": "准备当前精确 checkout",
+  "User-mode executable plugins": "User-mode 可执行插件",
+  "Separate user-approved WASM execution. Native availability depends on the exact installed Worker and current host. No protected trust or OS confinement is implied.":
+    "独立用户授权的 WASM 执行。原生可用性取决于实际安装的 Worker 和当前 Host，不代表受保护信任或 OS 隔离。",
+  "Native registry read. Refresh an exact package status to check Worker availability.":
+    "已读取原生注册信息；刷新当前精确插件状态以检查 Worker 可用性。",
+  "Native user-mode availability has not been verified.":
+    "原生 User-mode 可用性尚未验证。",
+  "Refresh installed user-mode packages": "刷新已安装 User-mode 插件",
+  "Choose local user-mode directory": "选择本地 User-mode 目录",
+  "Public GitHub/npm acquisition requires native approval. Local directory acquisition requires Developer Mode.":
+    "公开 GitHub/npm 获取需要原生授权；本地目录获取需要 Developer Mode。",
+  "Public user-mode package source": "公开 User-mode 插件来源",
+  "Install or upgrade": "安装或升级",
+  "Upgrade exact user-mode package": "升级当前精确 User-mode 插件",
+  "Install new package": "安装新插件",
+  "Inspect package": "检查插件包",
+  "Remove user-mode package": "移除 User-mode 插件",
+  "Waiting for native user-mode operation…": "正在等待原生 User-mode 操作…",
+  "Verified user-mode package details": "已验证的 User-mode 插件详情",
+  "Immutable package metadata verified; component header only, no publisher trust or execution grant.":
+    "已验证不可变插件包元数据；仅 Component Header，不代表 Publisher 信任或执行授权。",
+  World: "World",
+  "Manifest SHA-256": "Manifest SHA-256",
+  "Declared imports": "声明 Imports",
+  "Declared exports": "声明 Exports",
+  "App/version lock": "App/版本锁",
+  "Matches this app": "与当前 App 匹配",
+  "Incompatible with this app": "与当前 App 不兼容",
+  "Revoke prepared checkout": "撤销已准备 checkout",
+  "Native user-local availability has not been checked.":
+    "尚未检查原生 User-local 可用性。",
+  "Native owner available; local adapter selection and approval are still required.":
+    "原生 Owner 可用，仍需选择并授权本地 Adapter。",
+  "User-local Harness unavailable on this native host.":
+    "当前原生 Host 的 User-local Harness 不可用。",
+  "Check native Harness availability": "检查原生 Harness 可用性",
+  "Prepare local Harness checkout": "准备本地 Harness checkout",
+  "Revoke local Harness checkout": "撤销本地 Harness checkout",
+  "Local Harness checkout prepared - native rechecks at start.":
+    "本地 Harness checkout 已准备，启动时由原生重新验证。",
+  "Local Harness checkout not prepared.": "本地 Harness checkout 未准备。",
+  "Native user-local availability or context could not be verified.":
+    "无法验证原生 User-local 可用性或 Context。",
+  "OpenCode sign-in method": "OpenCode 登录方式",
+  "A native OpenCode connection may require the selected official sign-in in a separate native dialog. No credentials or device code enter this renderer.":
+    "原生 OpenCode 连接可能需要通过独立原生对话框完成所选官方登录；凭据和 Device code 不会进入渲染层。",
+  "Waiting for native context verification…": "正在等待原生 Context 验证…",
+  "GitHub Copilot (device sign-in)": "GitHub Copilot（设备登录）",
+  "OpenAI Codex (device sign-in)": "OpenAI Codex（设备登录）",
+  "Request read-only Repo-context bridge": "请求只读 Repo-context Bridge",
+  "Repo-context bridge": "Repo-context Bridge",
+  "Native confirmed read-only": "原生已确认只读",
+  "Not requested": "未请求",
+  "Optional user-local Repo-context bridge: native verification and separate approval for read-only current checkout metadata only; ordinary coding tools disabled. Approved metadata may reach the selected model. No file content or general Host access.":
+    "可选本地用户 Repo-context Bridge：由原生验证与独立授权，仅当前 checkout 的只读元数据；普通 Coding tools 禁用。已授权元数据可能发送给所选模型，不提供文件内容或通用 Host 访问。",
+  "Native bundled bridge eligible for separate approval.":
+    "原生内置 Bridge 已符合独立授权条件。",
+  "Native bundled Repo-context bridge unavailable.":
+    "原生内置 Repo-context Bridge 不可用。",
+  "Native Repo-context bridge availability has not been checked.":
+    "尚未检查原生 Repo-context Bridge 可用性。",
+  "Model provider": "模型 Provider",
+  "Model ID": "模型 ID",
+  "Extension actions unavailable. Refresh the catalog and prepare the exact checkout in Extensions.":
+    "Extension actions 不可用。刷新目录，并在 Extensions 中准备准确的 checkout。",
+  "Filter result": "筛选结果",
+  "Extension result": "Extension 结果",
+  Previous: "上一页",
+  Next: "下一页",
+  "Extension action": "Extension action",
+  "Back to extension actions": "返回 Extension actions",
+  "Runs in the language sandbox against the separately prepared checkout after native confirmation. This is not OS containment or protected mode.":
+    "经原生确认后，在 Language Sandbox 内针对另行准备的 checkout 执行。不属于 OS containment 或 Protected mode。",
+  "Choose…": "请选择…",
+  "Submit for native confirmation": "提交原生确认",
+  "Cancel request": "请求取消",
+  "Awaiting native action…": "正在等待原生 Action…",
+  "Action result": "Action 结果",
+  "Refresh extension actions": "刷新 Extension actions",
+  "No extension actions for this surface.":
+    "此界面没有可用的 Extension actions。",
+  "Extension actions": "Extension actions",
+  "Action could not complete. Refresh the catalog and check the native confirmation.":
+    "Action 未完成。刷新目录并检查原生确认。",
+  "Cancellation requested; awaiting native completion.":
+    "已请求取消，正在等待原生执行结束。",
+  "Cancellation could not be confirmed.": "未能确认取消请求。",
+  "Action-only": "仅 Action",
+  "Use Extension actions to submit a typed form with native confirmation.":
+    "在 Extension actions 中提交 Typed form，并进行原生确认。",
+  "Action stopped before native invocation.": "Action 已在原生调用前停止。",
+  "The plugin proposed creating a local branch review note. The native confirmation will show the exact text. This creates only an absent note; no overwrite or remote submission.":
+    "Extension 建议创建本地分支 Review note。原生确认将显示准确文本。仅创建不存在的 Note；不会覆盖，也不会提交到远程。",
+  "Create proposed review note": "创建建议的 Review note",
+  "Dismiss review note proposal": "取消 Review note 建议",
+  "Local branch review note created. Nothing submitted remotely.":
+    "本地分支 Review note 已创建。未提交到远程。",
+  "Review note proposal dismissed.": "已取消 Review note 建议。",
+  "Review note outcome not confirmed. Check the current local note before trying again.":
+    "Review note 操作结果未确认。再次尝试前，请检查当前本地 Note。",
+  "Fixed native Sidecar reference": "固定原生 Sidecar 参考实现",
+  "Separate first-party read-only Worktree status reference. Native package verification and explicit confirmation are required; no paths, commands, credentials or generic native plugins. Linux syscall confinement after verified startup, not protected mode or protection against a compromised OS account.":
+    "独立的一方只读 Worktree 状态参考实现。必须经原生包校验和明确确认；不提供路径、命令、凭据或通用原生插件。经验证启动后的 Linux 系统调用隔离，并非 Protected Mode，也不防护已被攻陷的 OS 账户。",
+  "Native Sidecar availability has not been checked.":
+    "尚未检查原生 Sidecar 可用性。",
+  "Fixed native Sidecar reference available; execution still requires a prepared checkout and separate native approval.":
+    "固定原生 Sidecar 参考实现可用；执行仍要求已准备 checkout 和独立原生授权。",
+  "Fixed native Sidecar unavailable on this host. Use Rust WASM instead.":
+    "此 Host 的固定原生 Sidecar 不可用。请使用 Rust WASM。",
+  "Prepare the local Harness checkout above before running this reference.":
+    "运行此参考实现前，请在上方准备本地 Harness checkout。",
+  "Check native Sidecar availability": "检查原生 Sidecar 可用性",
+  "Run read-only Worktree Sidecar": "运行只读 Worktree Sidecar",
+  "Checking native Sidecar package…": "正在校验原生 Sidecar 包…",
+  "Waiting for native Sidecar confirmation and result…":
+    "等待原生 Sidecar 确认与结果…",
+  "Native Sidecar operation not confirmed. Check availability and the prepared checkout before trying again.":
+    "原生 Sidecar 操作未确认。重试前请检查可用性及已准备的 checkout。",
+  "Native Sidecar result": "原生 Sidecar 结果",
+  "Native confirmed Linux syscall confinement; protected mode false.":
+    "原生确认 Linux 系统调用隔离；Protected Mode 未启用。",
+  Dirty: "有改动",
+  Conflicted: "有冲突",
 } as const;

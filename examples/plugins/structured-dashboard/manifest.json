@@ -1,0 +1,114 @@
+{
+  "schemaVersion": 1,
+  "id": "example.structured-dashboard",
+  "displayName": "Structured Dashboard",
+  "publisher": "example",
+  "version": "1.0.0",
+  "engines": {
+    "gitEverything": ">=0.14.0 <1.0.0",
+    "pluginApi": "^1.0.0"
+  },
+  "runtime": {
+    "kind": "declarative"
+  },
+  "activationEvents": [],
+  "permissions": [],
+  "contributes": {
+    "reviewProfiles": [],
+    "views": [
+      {
+        "id": "repo-guide",
+        "title": "Structured Repo Guide",
+        "location": "repo.tab",
+        "kind": "structured",
+        "nodes": [
+          {
+            "id": "steps",
+            "type": "table",
+            "label": "Review steps",
+            "columns": [
+              {
+                "id": "step",
+                "label": "Step"
+              },
+              {
+                "id": "status",
+                "label": "Status"
+              }
+            ],
+            "rows": [
+              {
+                "id": "prepare",
+                "cells": [
+                  "Prepare comparison",
+                  "Example pending"
+                ]
+              },
+              {
+                "id": "inspect",
+                "cells": [
+                  "Inspect changes",
+                  "Example ready"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "example-progress",
+            "type": "progress",
+            "label": "Example progress",
+            "value": 50
+          },
+          {
+            "id": "history",
+            "type": "button",
+            "label": "Open repository History",
+            "commandId": "repo.history",
+            "enabled": true
+          },
+          {
+            "id": "disabled",
+            "type": "button",
+            "label": "Open Worktrees (disabled example)",
+            "commandId": "repo.worktrees",
+            "enabled": false
+          }
+        ]
+      },
+      {
+        "id": "work-guide",
+        "title": "Structured My Work Guide",
+        "location": "myWork.queue",
+        "kind": "structured",
+        "nodes": [
+          {
+            "id": "steps",
+            "type": "table",
+            "label": "Work guide",
+            "columns": [
+              {
+                "id": "task",
+                "label": "Task"
+              }
+            ],
+            "rows": [
+              {
+                "id": "review",
+                "cells": [
+                  "Review assigned changes"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "mentioned",
+            "type": "button",
+            "label": "Open Mentioned Me",
+            "commandId": "myWork.mentioned",
+            "enabled": true
+          }
+        ]
+      }
+    ]
+  }
+}

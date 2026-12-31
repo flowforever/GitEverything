@@ -5,7 +5,12 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { createNativeClick } from "./e2e-native-click.mjs";
+import { linuxNativeObserverOptions } from "./e2e-native-git-observer.mjs";
+import {
+  createNativeClick,
+  nativeWorktreesKeys,
+  openObservedNativeWorktreesKeyboard,
+} from "./e2e-native-click.mjs";
 import {
   clearNativeWorktreeSearch,
   macWorktreeSelectedBackspace,
@@ -121,9 +126,13 @@ async function testOneNativeWorktree(
       });
       assert.equal(b.status, 0, b.stderr);
       assert.equal(b.stdout.trim(), branch);
-      const st = spawnSync("git", ["-C", linked, "status", "--porcelain"], {
-        encoding: "utf8",
-      });
+      const st = spawnSync(
+        "git",
+        ["-C", linked, "status", "--porcelain"],
+        process.platform === "linux"
+          ? linuxNativeObserverOptions({ encoding: "utf8" })
+          : { encoding: "utf8" },
+      );
       assert.equal(st.status, 0, st.stderr);
       assert.ok(
         clean
@@ -209,16 +218,155 @@ async function testOneNativeWorktree(
   // React Activity keeps hidden panels mounted. Mere DOM presence is not
   // proof that the Worktrees tab is visible, especially after Stash returns
   // to Changes. Require a rendered, non-empty page before its controls.
-  const visibleWorktrees = () =>
+  const legacyVisibleWorktrees = () =>
     dom(`
     return [...document.querySelectorAll(".ge-worktrees-page")].some(page => {
       const r=page.getBoundingClientRect();
       return r.width > 0 && r.height > 0 && getComputedStyle(page).visibility === "visible" &&
         !page.closest("[hidden]") && page.getClientRects().length > 0;
     });`);
+  const visibleWorktrees = () => dom(navigationState + "return worktrees;");
+  // This passive witness is confined to the native test page. It observes
+  // real trusted input in the capture phase and never dispatches a DOM event,
+  // changes an application store, or touches Git. Prior native mouse delivery
+  // reached foreign targets despite an exact DOM hit. Use real keyboard focus
+  // and activation, and retain bounded diagnostic event summaries.
+  const witnessKey = "__geNativeWorktreesKeyboardWitnessV1";
+  const navigationState = `
+    const visible = e => {
+      if (!e || !e.isConnected || e.closest("[hidden],[aria-hidden='true']")) return false;
+      const r=e.getBoundingClientRect(), s=getComputedStyle(e);
+      return r.width>0&&r.height>0&&e.getClientRects().length>0&&s.visibility==="visible"&&s.display!=="none";
+    };
+    const overlays='[data-slot="dialog-content"],[data-slot="dropdown-menu-content"],[data-slot="popover-content"],[role="dialog"][aria-modal="true"]';
+    const focus=document.activeElement;
+    const focusReady=document.hasFocus()&&![...document.querySelectorAll(overlays)].some(visible)&&
+      (focus===document.body||visible(focus))&&!focus?.closest(overlays);
+    const pages=[...document.querySelectorAll(".repo-workbench-split[data-repo-tab]")].filter(visible);
+    const triggers=[...document.querySelectorAll('button[data-slot="tabs-trigger"]')].filter(visible);
+    const named=name=>triggers.filter(b=>b.textContent.trim()===name);
+    const targets=named("Worktrees"), changes=named("Changes");
+    const target=targets.length===1?targets[0]:null;
+    const targetReady=!!target&&target.getAttribute("role")==="tab"&&
+      !target.disabled&&target.getAttribute("aria-disabled")!=="true";
+    const worktrees=pages.length===1&&pages[0].getAttribute("data-repo-tab")==="worktrees"&&
+      target?.getAttribute("aria-selected")==="true"&&[...pages[0].querySelectorAll(".ge-worktrees-page")].some(visible);
+    const changesReady=focusReady&&pages.length===1&&pages[0].getAttribute("data-repo-tab")==="changes"&&
+      changes.length===1&&changes[0].getAttribute("aria-selected")==="true"&&targetReady&&
+      target.getAttribute("aria-selected")==="false"&&!worktrees;
+  `;
   const openWorktrees = async () => {
-    if (!(await visibleWorktrees())) await textButton("Worktrees");
-    await until(visibleWorktrees, "actual visible Worktrees page");
+    if (process.platform !== "linux") {
+      if (!(await legacyVisibleWorktrees())) await textButton("Worktrees");
+      await until(legacyVisibleWorktrees, "actual visible Worktrees page");
+      return;
+    }
+    const keys = nativeWorktreesKeys({
+      api,
+      guard,
+      verify: (reference, step) =>
+        api("POST", "/execute/sync", {
+          script:
+            navigationState +
+            `
+            const witness=window[${JSON.stringify(witnessKey)}];
+            const active=[...document.querySelectorAll('[data-work-tab][role="tab"]')].filter(b=>visible(b)&&b.getAttribute("aria-selected")==="true");
+            if(active.length!==1||active[0].getAttribute("data-work-tab")!==${JSON.stringify(tabId(repo))}||
+              !changesReady||!witness||witness.target!==target||arguments[0]!==target||
+              witness.foreignEvents!==0||witness.unexpectedEvents!==0)return false;
+            if(arguments[1]==="focus")return witness.phase==="focus"&&witness.shiftDown===0&&witness.shiftUp===0&&
+              witness.enterDown===0&&witness.enterUp===0&&witness.keyboardClicks===0;
+            if(arguments[1]!=="enter"||witness.phase!=="focus"||focus!==target||
+              witness.shiftDown!==1||witness.shiftUp!==1||witness.enterDown!==0||witness.enterUp!==0||
+              witness.keyboardClicks!==0)return false;
+            witness.phase="enter";
+            return true;
+            `,
+          args: [reference, step],
+        }),
+    });
+    await openObservedNativeWorktreesKeyboard({
+      until,
+      guard,
+      isActive: () =>
+        dom(
+          navigationState +
+            `
+            const active=[...document.querySelectorAll('[data-work-tab][role="tab"]')].filter(b=>visible(b)&&b.getAttribute("aria-selected")==="true");
+            return active.length===1&&active[0].getAttribute("data-work-tab")===${JSON.stringify(tabId(repo))};
+            `,
+        ),
+      visibleWorktrees,
+      ready: () => dom(navigationState + "return changesReady;"),
+      arm: () =>
+        dom(
+          navigationState +
+            `
+        const key=${JSON.stringify(witnessKey)};
+        if(!changesReady||Object.hasOwn(window,key))return false;
+        const witness={target,phase:"focus",framesSettled:false,foreignEvents:0,unexpectedEvents:0,
+          shiftDown:0,shiftUp:0,enterDown:0,enterUp:0,keyboardClicks:0,events:[]};
+        const types=["keydown","keyup","pointerdown","pointerup","mousedown","mouseup","click"];
+        const observe=e=>{
+          if(!e.isTrusted)return;
+          const exact=e.composedPath().includes(witness.target), focused=document.activeElement===witness.target;
+          const key=e.key==="Shift"||e.key==="Enter"?e.key:"other";
+          if(witness.events.length<16)witness.events.push({
+            type:e.type,key,exact,focused,target:e.target?.tagName??"none",
+            role:e.target?.getAttribute?.("role")?.slice(0,32)??null
+          });
+          if(!exact||!focused){witness.foreignEvents++;return;}
+          if(e.type==="click"&&witness.phase==="enter"&&e.detail===0){witness.keyboardClicks++;return;}
+          if(e.type!=="keydown"&&e.type!=="keyup"||e.repeat||e.ctrlKey||e.altKey||e.metaKey){witness.unexpectedEvents++;return;}
+          if(witness.phase==="focus"&&key==="Shift"){
+            if(e.type==="keydown")witness.shiftDown++;else witness.shiftUp++;
+          }else if(witness.phase==="enter"&&key==="Enter"&&!e.shiftKey){
+            if(e.type==="keydown")witness.enterDown++;else witness.enterUp++;
+          }else witness.unexpectedEvents++;
+        };
+        witness.dispose=()=>{for(const type of types)window.removeEventListener(type,observe,true);};
+        for(const type of types)window.addEventListener(type,observe,{capture:true,passive:true});
+        window[key]=witness;
+        return true;
+      `,
+        ),
+      keys,
+      settle: async () =>
+        assert.equal(
+          await dom(`
+        const witness=window[${JSON.stringify(witnessKey)}];
+        if(!witness)return false;
+        witness.framesSettled=false;
+        requestAnimationFrame(()=>requestAnimationFrame(()=>{witness.framesSettled=true;}));
+        return true;
+      `),
+          true,
+          "native Worktrees paint witness unavailable",
+        ),
+      observe: () =>
+        dom(
+          navigationState +
+            `
+        const witness=window[${JSON.stringify(witnessKey)}];
+        if(!witness)return null;
+        return {framesSettled:witness.framesSettled,foreignEvents:witness.foreignEvents,unexpectedEvents:witness.unexpectedEvents,
+          shiftDown:witness.shiftDown,shiftUp:witness.shiftUp,enterDown:witness.enterDown,enterUp:witness.enterUp,
+          keyboardClicks:witness.keyboardClicks,changesReady,worktrees,targetFocused:focus===target&&target===witness.target,
+          events:witness.events};
+      `,
+        ),
+      clear: async () =>
+        assert.equal(
+          await dom(`
+        const key=${JSON.stringify(witnessKey)};
+        const witness=window[key];
+        if(!witness)return false;
+        witness.dispose();delete window[key];return true;
+      `),
+          true,
+          "native Worktrees keyboard witness not cleared",
+        ),
+    });
   };
   await openWorktrees();
   // The primary checkout must have a correctly disabled Remove action.
@@ -299,7 +447,13 @@ async function testOneNativeWorktree(
     "actual linked checkout creation",
   );
   const linkedGit = (...args) => {
-    const r = spawnSync("git", ["-C", linked, ...args], { encoding: "utf8" });
+    const r = spawnSync(
+      "git",
+      ["-C", linked, ...args],
+      process.platform === "linux"
+        ? linuxNativeObserverOptions({ encoding: "utf8" })
+        : { encoding: "utf8" },
+    );
     assert.equal(r.status, 0, r.stderr);
     return r.stdout.trim();
   };

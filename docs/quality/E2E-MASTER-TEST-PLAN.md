@@ -37,7 +37,7 @@ L2 mock invoke 不是 Rust/OS 真实交互验证。Native 选择 Tauri 官方 We
 | diff-large | 100+ 文件、Markdown/TSX/JSON/图片/SVG、大文件、LF/CRLF、慢加载与空版本 |
 | forge-fake | 本地模拟 GitHub/GitLab/Bitbucket HTTP，身份、权限、MR/PR/Issue、200+ 分页、Labels、Pipeline、LGTM/Approve、401/403/429/5xx、Watch |
 | ai-fake | 确定性模型响应、流式输出、Skill、tool calls、usage、取消、失败、超时、权限 |
-| agent-fake | Codex/Claude/OpenCode/Pi/Python 合成 Session/事件，真实隔离 Worktree 修改，重复/乱序/断连 |
+| agent-fake | Codex/Claude/OpenCode/Pi Agent 及通用协议合成 Session/事件，真实隔离 Worktree 修改，重复/乱序/断连 |
 | migration-old | 脱敏合成旧 config、Repo aliases、Watch、Review/Chat/Session、Tab/Layout、Saved Prompt、Updater |
 | security-negative | 恶意 ZIP/schema/path/HTML/Prompt、superseded revision、越权、死循环/慢 Host call |
 
@@ -140,11 +140,13 @@ Case 必须使用隔离 profile、临时目录、唯一端口及确定 fixture c
 | GE-AG-003 | P0 | 原 Session 发 Review Comment/Followup：明确目标确认、失败不创建新 session，不重复 |
 | GE-AG-004 | P1 | Token、Main/SubAgent、费用：真实 usage 与估算/unknown 区分、重试不重复计数 |
 | GE-AG-005 | P1 | Tray/Repositories 活动、时间过滤、状态更新、多窗口：单一状态、不重复通知 |
-| GE-AG-006 | P0 | 插件平台新增 OpenCode、Pi、Python Adapter 对照 Codex：统一体验、能力不足明确降级、不改 Core |
+| GE-AG-006 | P0 | 插件平台新增 OpenCode、Pi Agent 及通用协议 Adapter 对照 Codex：统一体验、能力不足明确降级、不改 Core |
 | GE-INT-001 | P0 | Jira link/hover/字段、不同 host/account、未授权失败；不误发送敏感信息 |
 | GE-INT-002 | P0 | Chrome/Edge extension→GitEverything：授权 URL 自动前台打开 exact MR；拒绝未允许 host |
 | GE-INT-003 | P1 | Tools/Scripts/Research/Terminal/Automation：用户确认命令/范围与实际结果、无隐式写入 |
 | GE-INT-004 | P1 | Security Findings、Code TODO、Pipeline、CI Artifacts：来源、状态、分页、partial/error 真实 |
+
+GE-AG-006 产品范围按用户确认更正：不再将 Python Adapter 作为集成目标；既往 Python Harness synthetic fixture 仅是其原始 source/run 的历史协议证据，不等同于 Pi Agent 或 OpenCode 实际 Provider 验收。Case ID、层级、平台、验收语义与分母不变，不新增任何正式通过记录；通用协议和非 Harness 的自动化基础设施不受影响。
 
 ### F. 系统、原生、升级、数据、性能、安全
 

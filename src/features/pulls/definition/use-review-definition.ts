@@ -3,6 +3,11 @@ import { useContext, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { lineComposerOpen } from "@/features/diff/whitespace-mode";
 import { recordNavigationDiagnostic } from "@/lib/diagnostics";
+import {
+  definitionRequest,
+  readDefinitionResponse,
+  supportsCodeNavigation,
+} from "@/lib/extensions/code-navigation-contract";
 import type { FileBytes } from "@/lib/git/api";
 import {
   gitCodeSnapshotFile,
@@ -176,17 +181,19 @@ function resolveInWorker(
       reject(signal.reason);
     };
     signal.addEventListener("abort", abort, { once: true });
+    const request = definitionRequest(input);
     worker.onmessage = ({ data }) => {
       clear();
-      if (data.error)
+      const result = readDefinitionResponse(request, data);
+      if (!result)
         reject(new Error("Language service did not resolve the file."));
-      else resolve(data.result);
+      else resolve(result);
     };
     worker.onerror = () => {
       clear();
       reject(new Error("Language service could not start."));
     };
-    worker.postMessage(input);
+    worker.postMessage(request);
   });
 }
 
@@ -301,7 +308,7 @@ export function useReviewDefinition(scope: DefinitionScope) {
     if (
       !scope.enabled ||
       lineComposerOpen() ||
-      !DEFINITION_FILE_RE.test(position.path)
+      !supportsCodeNavigation(position.path)
     ) {
       declined("unsupported");
       return;

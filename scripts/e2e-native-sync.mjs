@@ -6,9 +6,16 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { readLinuxNativeFixtureGit } from "./e2e-native-git-observer.mjs";
 import { createNativeClick } from "./e2e-native-click.mjs";
+import { activateLinuxNativeTab } from "./e2e-native-tab-navigation.mjs";
 
 const gitAt = (dir, ...args) => {
+  if (
+    process.platform === "linux" &&
+    ["status", "write-tree"].includes(args[0])
+  )
+    return readLinuxNativeFixtureGit(dir, args, true).trimEnd();
   const r = spawnSync("git", ["-C", dir, ...args], {
     encoding: "utf8",
     timeout: 30000,
@@ -129,11 +136,24 @@ export async function testNativeSync({ api, dom, until, repo, out, record }) {
   // this precondition.
   const norm = (v) =>
     process.platform === "win32" ? v.replace(/\\/g, "/").toLowerCase() : v;
-  const repoTab =
-    "[data-work-tab=" +
-    JSON.stringify(JSON.stringify(["repository", norm(repo)])) +
-    "]";
-  await clickSelector('[data-work-tab="repositories"]');
+  const repoKey = JSON.stringify(["repository", norm(repo)]);
+  const repoTab = "[data-work-tab=" + JSON.stringify(repoKey) + "]";
+  const selectWorkTab = (from, to, selector, focusSelected = false) =>
+    process.platform === "linux"
+      ? activateLinuxNativeTab({
+          api,
+          dom,
+          until,
+          guard,
+          route: { kind: "work-tab", from, to },
+          focusSelected,
+        })
+      : clickSelector(selector);
+  await selectWorkTab(
+    repoKey,
+    "repositories",
+    '[data-work-tab="repositories"]',
+  );
   await until(
     () =>
       dom(
@@ -141,7 +161,7 @@ export async function testNativeSync({ api, dom, until, repo, out, record }) {
       ),
     "Repositories tab selected",
   );
-  await clickSelector(repoTab);
+  await selectWorkTab("repositories", repoKey, repoTab);
   await until(
     () =>
       dom(
@@ -190,7 +210,7 @@ export async function testNativeSync({ api, dom, until, repo, out, record }) {
     // invalidating all repository reads (including remotes); it's not F5
     // Fetch. In Linux WebKit use the same native keyboard path already used
     // by Worktree. Other platforms use the WebDriver key chord.
-    const focusedTab = await clickSelector(repoTab);
+    const focusedTab = await selectWorkTab(repoKey, repoKey, repoTab, true);
     await until(
       () => dom("return document.hasFocus()"),
       "focused actual repository before refresh",
