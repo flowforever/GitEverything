@@ -8,7 +8,8 @@ import subprocess
 import sys
 
 PARSER="src-tauri/src/extensions/broker/worker_provenance/linux_image/static_elf.rs"
-PARSER_SHA="9f97aae6bced0d56b3894e0e1131ec40417da7af66f7a4008e9631f60cf14bd9"
+# Exact parser reviewed and merged in #382 (including page-alias rejection).
+PARSER_SHA="b62f693f598ba56e648cf5e18ea4927e64be63aa7551c290aa74f98fadfb4959"
 SHIM="plugin-host/ci/preview_worker_static_elf.rs"
 MAX=256*1024*1024
 # 64K maximum-page layout allows independently testing all supported kernel

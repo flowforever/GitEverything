@@ -407,6 +407,10 @@ test("stable Worker release keeps one protected App build and separate compile-o
   assert.equal((workflow.match(/pnpm tauri build --bundles/g) ?? []).length, 1);
   assert.match(workflow, /environment: fork-stable-signing/);
   const bundle = workflow.slice(workflow.indexOf("  bundle:\n"), workflow.indexOf("  validate:\n"));
+  assert.match(bundle, /GE_RELEASE_PYTHON: .*\/usr\/bin\/python3/);
+  assert.match(bundle, /Verify Linux system Python and unmodified static compiler environment[\s\S]*?m\.check_env\(os\.environ\)/);
+  assert.match(bundle, /uses: actions\/setup-python@[^\n]+\n        if: runner\.os != 'Linux'/);
+  assert.match(bundle, /run: \|\n\s+"\$GE_RELEASE_PYTHON" -B plugin-host\/ci\/stable_user_worker_package\.py stage/);
   assert.match(bundle, /Preserve exact source bytes on Windows before checkout[\s\S]*?git config --global core\.autocrlf false\n      - uses: actions\/checkout@/);
   assert.match(bundle, /Verify exact checked-out release compilation inputs[\s\S]*?git hash-object --no-filters[\s\S]*?git rev-parse/);
   assert.match(workflow, /environment: fork-stable-publish/);

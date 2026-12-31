@@ -11,6 +11,7 @@ on:
       - "examples/plugins/**"
       - "src-tauri/src/extensions/broker/worker_activation/**"
       - "src-tauri/src/extensions/broker/component_snapshot/**"
+      - "src-tauri/src/extensions/broker/worker_provenance/linux_image/static_elf.rs"
       - "scripts/worker-offline-review.*"
       - ".github/workflows/plugin-worker-tests.yml"
   push:
@@ -22,6 +23,7 @@ on:
       - "examples/plugins/**"
       - "src-tauri/src/extensions/broker/worker_activation/**"
       - "src-tauri/src/extensions/broker/component_snapshot/**"
+      - "src-tauri/src/extensions/broker/worker_provenance/linux_image/static_elf.rs"
       - "scripts/worker-offline-review.*"
       - ".github/workflows/plugin-worker-tests.yml"
   # This registered workflow can produce only the SDK artifact on an exact
@@ -85,6 +87,15 @@ jobs:
           for path in plugin-host/Cargo.toml plugin-host/Cargo.lock; do
             test "$(git hash-object --no-filters -- "$path")" = "$(git rev-parse "HEAD:$path")"
           done
+      - name: Exact Linux static Worker parser and clean environment guards (no build)
+        if: matrix.platform == 'linux'
+        shell: bash
+        env:
+          # Ordinary Rust tests use this profile override; the release does not.
+          CARGO_PROFILE_DEV_DEBUG: ''
+        run: |
+          /usr/bin/python3 -I -B -c 'import os, sys; assert sys.version_info[:2] == (3, 12); sys.path.insert(0, "plugin-host/ci"); import preview_worker_linux_static as m; m.check_env(os.environ)'
+          /usr/bin/python3 -B plugin-host/ci/preview_worker_linux_static.test.py
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
           python-version: "3.12"
