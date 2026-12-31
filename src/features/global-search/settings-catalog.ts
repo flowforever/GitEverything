@@ -1,4 +1,5 @@
-import { ACTIONS } from "@/lib/hotkeys/registry";
+import { effectiveBindings } from "@/lib/hotkeys/default-binding";
+import { ACTIONS, type ActionId } from "@/lib/hotkeys/registry";
 import type { SettingsPanel } from "@/lib/stores/ui";
 import type { GlobalResult } from "./results";
 
@@ -9,6 +10,7 @@ type Setting = {
   description: string;
   anchor?: string;
   terms?: string;
+  shortcut?: ActionId;
   needs?: "autoFetch" | "analyticsEnabled";
 };
 type Panel = {
@@ -166,7 +168,8 @@ export const SEARCH_SETTINGS: readonly Panel[] = [
         anchor: `keyboard:${action.id}`,
         label: `Shortcut for ${action.label}`,
         description: "Configure this keyboard shortcut.",
-        terms: `${action.category} ${action.label} ${action.defaultBinding ?? "unbound"}`,
+        terms: `${action.category} ${action.label}`,
+        shortcut: action.id,
       })),
     ],
   },
@@ -278,7 +281,7 @@ export const SEARCH_SETTINGS: readonly Panel[] = [
         terms: "CRLF LF autocrlf",
       },
       {
-        anchor: "repo-identity",
+        anchor: "repository-git-identity",
         label: "This repository's identity",
         description: "Configure repository-specific Git author name and email.",
       },
@@ -518,9 +521,15 @@ export const SEARCH_SETTINGS: readonly Panel[] = [
 export function settingResults(
   t: (s: string) => string,
   state:
-    | { hideAi?: boolean; autoFetch?: boolean; analyticsEnabled?: boolean }
+    | {
+        hideAi?: boolean;
+        autoFetch?: boolean;
+        analyticsEnabled?: boolean;
+        hotkeys?: Record<string, string | null>;
+      }
     | undefined,
 ): GlobalResult[] {
+  const bindings = effectiveBindings(state?.hotkeys);
   return SEARCH_SETTINGS.filter(
     (panel) => !panel.ai || state?.hideAi === false,
   ).flatMap((panel) => [
@@ -538,7 +547,7 @@ export function settingResults(
         key: `setting:${panel.id}:${item.anchor ?? item.label}`,
         label: t(item.label),
         detail: `${t(panel.label)} · ${t(item.description)}`,
-        keywords: `${panel.label} ${item.label} ${item.description} ${item.terms ?? ""}`,
+        keywords: `${panel.label} ${item.label} ${item.description} ${item.terms ?? ""} ${item.shortcut ? (bindings.get(item.shortcut) ?? "unbound") : ""}`,
         category: "Settings" as const,
         target: {
           kind: "settings" as const,

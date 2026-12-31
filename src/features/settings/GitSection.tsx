@@ -319,7 +319,7 @@ export function RepoIdentitySection({ repoPath }: { repoPath: string }) {
     <section className="space-y-4">
       <div>
         <h2
-          data-settings-anchor="repo-identity"
+          data-settings-anchor="repository-git-identity"
           className="text-sm font-medium"
         >
           This repository's identity

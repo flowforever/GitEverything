@@ -171,13 +171,14 @@ export function useGlobalSearch(
     report: SearchReport;
     pending: boolean;
   } | null>(null);
-  const workScope = settings.data;
   const hasQuery = !!query.trim();
+  // An inactive search has no request scope. Cleanup retires the previous
+  // request and its ephemeral results; these effects never seed form drafts.
+  const workScope = open && hasQuery ? settings.data : undefined;
+  const repositoryQuery =
+    open && query.trim().length >= 2 && scoped.length ? query : null;
   useEffect(() => {
-    if (!open || !hasQuery || !workScope) {
-      setWork(null);
-      return;
-    }
+    if (!workScope) return;
     const controller = new AbortController();
     const timer = window.setTimeout(() => {
       setWork({ scope: workScope, report: EMPTY, pending: true });
@@ -191,7 +192,7 @@ export function useGlobalSearch(
       controller.abort();
       setWork(null);
     };
-  }, [hasQuery, open, workScope]);
+  }, [workScope]);
   const [remote, setRemote] = useState<{
     query: string;
     scope: typeof scoped;
@@ -202,10 +203,8 @@ export function useGlobalSearch(
   } | null>(null);
   const remoteNext = useRef<(() => void) | null>(null);
   useEffect(() => {
-    if (!open || query.trim().length < 2 || !scoped.length) {
-      setRemote(null);
-      return;
-    }
+    if (repositoryQuery === null) return;
+    const query = repositoryQuery;
     const controller = new AbortController();
     const generator = remoteRepositoryWaves(
       scoped,
@@ -267,8 +266,9 @@ export function useGlobalSearch(
       remoteNext.current = null;
       setRemote(null);
     };
-  }, [open, query, scoped, discussions]);
+  }, [repositoryQuery, scoped, discussions]);
   const activeRemote =
+    repositoryQuery !== null &&
     remote?.scope === scoped &&
     remote.query === query &&
     remote.discussions === discussions
@@ -282,11 +282,9 @@ export function useGlobalSearch(
   } | null>(null);
   const localNext = useRef<(() => void) | null>(null);
   useEffect(() => {
+    if (repositoryQuery === null) return;
+    const query = repositoryQuery;
     const trimmed = query.trim();
-    if (!open || trimmed.length < 2 || !scoped.length) {
-      setLocal(null);
-      return;
-    }
     const controller = new AbortController();
     const timer = window.setTimeout(() => {
       const publish = (report: SearchReport, pending = true) => {
@@ -323,9 +321,11 @@ export function useGlobalSearch(
       localNext.current = null;
       setLocal(null);
     };
-  }, [open, query, scoped]);
+  }, [repositoryQuery, scoped]);
   const activeLocal =
-    local?.query === query && local.scope === scoped ? local : null;
+    repositoryQuery !== null && local?.query === query && local.scope === scoped
+      ? local
+      : null;
   const activeWork = work?.scope === workScope ? work : null;
   const allResults = useMemo(
     () =>

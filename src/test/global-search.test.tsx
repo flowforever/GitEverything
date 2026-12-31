@@ -76,6 +76,16 @@ describe("global search result scope", () => {
       ),
     ).toBe(false);
   });
+  it("indexes the effective shortcut, not a displaced platform default", () => {
+    const find = (hotkeys: Record<string, string | null>) =>
+      settingResults(t, { ...DEFAULT_SETTINGS, hotkeys }).find(
+        (entry) => entry.key === "setting:keyboard:keyboard:show-shortcuts",
+      );
+    expect(find({ "show-shortcuts": "Control+Alt+F12" })?.keywords).toContain(
+      "Control+Alt+F12",
+    );
+    expect(find({ "show-shortcuts": null })?.keywords).toContain("unbound");
+  });
   it("orders title matches before secondary matches and deduplicates identical identities", () => {
     const entries: GlobalResult[] = [
       {
