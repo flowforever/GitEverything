@@ -62,12 +62,17 @@ def normalize(value):
 
 def children(node, maximum=1500):
     count=node.get_child_count()
-    need(type(count) is int and 0<=count<=maximum,"unexpected accessibility child bound")
+    if not (type(count) is int and 0<=count<=maximum):
+        # Preserve the exact original bound, but retain specific context for a
+        # transient negative/invalid child count on a live owned accessible.
+        try: identity=(node.get_role().value_nick,normalize(node.get_name())[:80])
+        except Exception: identity=("unavailable","")
+        raise Unqualified(f"unexpected accessibility child bound count={count!r} max={maximum} node={identity!r}")
     for i in range(count):
         child=node.get_child_at_index(i)
         if child is not None: yield child
 
-def walk(node,max_nodes=7000,max_depth=36):
+def walk(node,max_nodes=7000,max_depth=36,prune=None):
     # No recursion into other applications. A bound violation is not absence.
     stack=[(node,0)]
     count=0
@@ -76,7 +81,8 @@ def walk(node,max_nodes=7000,max_depth=36):
         count+=1
         need(count<=max_nodes and depth<=max_depth,"accessibility traversal bound exceeded")
         yield row
-        stack.extend((n,depth+1) for n in reversed(list(children(row))))
+        if prune is None or not prune(row):
+            stack.extend((n,depth+1) for n in reversed(list(children(row))))
 
 def pgroup(pid):
     # Linux /proc stat process name may contain spaces and parentheses.
@@ -160,7 +166,12 @@ class Driver:
     def descendants(self,root):
         need(root is not None,"AX root unavailable")
         out=[]
-        for n in walk(root):
+        def defunct(n):return self.states(n).contains(self.A.StateType.DEFUNCT)
+        for n in walk(root,prune=defunct):
+            # A defunct node cannot supply an action or count as evidence.
+            # All live (even offscreen) descendants retain the original owner
+            # and safety checks and the exact original node/depth/child bounds.
+            if defunct(n):continue
             need(self.owner(n.get_process_id()),"foreign AX descendant in owned tree")
             if self.visible(n): out.append(n)
         return out
@@ -295,11 +306,28 @@ class Driver:
         self.focus(self.window)
         return evidence
     def settings(self):
-        self.key(self.window,"ctrl+comma")
+        # In hosted run 53016657539 Ctrl+, did not switch the actual AppImage
+        # view; the captured owned AX tree had a Settings toolbar button.
+        # Subsequent visits can use an existing Settings document page tab.
+        self.focus(self.window)
+        def nav():
+            root=self.main()
+            if root is None:return None
+            for role in (self.A.Role.PAGE_TAB,self.A.Role.PUSH_BUTTON):
+                n=self.btn(root,"Settings",roles=(role,),missing=True)
+                if n is not None:
+                    if not self.showing(n):self.expose(n);return None
+                    return n
+            return None
+        n=wait(nav,"owned visible Settings page tab or toolbar button")
+        need(command("xdotool","getactivewindow")==self.window,"Settings navigation lost focus")
+        self.action(n)
+        self.saw("Settings sections","Personalize GitEverything and manage integrations")
         self.click("Extensions",roles=(self.A.Role.PUSH_BUTTON,self.A.Role.PAGE_TAB,self.A.Role.RADIO_BUTTON))
         self.saw("Extension platform","Developer mode")
     def open_repo(self):
-        self.key(self.window,"ctrl+t")
+        # The same actual AX capture exposed Repositories as a separate tab.
+        self.click("Repositories",roles=(self.A.Role.PAGE_TAB,))
         self.click("FixtureRepo",roles=(self.A.Role.LIST_ITEM,self.A.Role.PUSH_BUTTON,self.A.Role.TABLE_CELL),prefix=True)
         self.saw("FixtureRepo")
         wait(lambda:self.main_title().startswith("FixtureRepo"),"native repo title")

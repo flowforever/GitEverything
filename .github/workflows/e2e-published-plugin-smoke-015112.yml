@@ -24,8 +24,13 @@ jobs:
           def git(*args):return subprocess.check_output(["git",*args],text=True).strip()
           assert git("rev-parse","HEAD")==os.environ["GITHUB_SHA"]
           attempt1="59d6647b0a0e5d1b4799327412a145e5ffd18b0e"
-          assert git("rev-parse","HEAD^")==attempt1 and git("rev-parse","HEAD^^")==source
-          assert set(git("diff","--name-only",attempt1,"HEAD").splitlines())=={
+          attempt2="470cb03789e325e3b26d4ef085fb55a8d8c2afa5"
+          assert git("rev-parse","HEAD^")==attempt2 and git("rev-parse","HEAD^^")==attempt1 and git("rev-parse","HEAD^^^")==source
+          assert set(git("diff","--name-only",attempt2,"HEAD").splitlines())=={
+              ".github/workflows/e2e-published-plugin-smoke-015112.yml",
+              "scripts/e2e-published-plugin-linux.py",
+          }
+          assert set(git("diff","--name-only",attempt1,attempt2).splitlines())=={
               ".github/workflows/e2e-published-plugin-smoke-015112.yml",
               "scripts/e2e-published-plugin-linux.sh",
               "test/e2e/published-plugin-smoke/Dockerfile",
