@@ -1,4 +1,4 @@
-name: Published package smoke 0.15.112
+name: Published package smoke 0.15.112 (macOS recovery)
 
 # One exact post-publication regression branch. No App build, no PR-candidate
 # authorization, no historical baseline admission, no signing key or publish.
@@ -18,10 +18,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - platform: linux
-            runner: ubuntu-24.04
-          - platform: windows
-            runner: windows-2025
+          # Linux/Windows completed on the original exact smoke source.
+          # Recover the failed macOS job only; the prior receipts stay separate.
           - platform: macos
             runner: macos-26-intel
     env:
@@ -48,6 +46,9 @@ jobs:
           def git(*args):
               return subprocess.check_output(["git",*args],text=True).strip()
           assert git("rev-parse","HEAD")==os.environ["GITHUB_SHA"]
+          original="90ddf265096a44ac1ca567ff7c485cdd20c32d48"
+          assert git("rev-parse","HEAD^")==original
+          assert git("diff","--name-only",original,"HEAD")==".github/workflows/e2e-published-smoke-015112.yml"
           subprocess.run(["git","merge-base","--is-ancestor",base,"HEAD"],check=True)
           expected={
               ".github/workflows/e2e-published-smoke-015112.yml",
@@ -74,9 +75,27 @@ jobs:
       - name: Validate smoke and existing fixture contracts
         shell: python
         run: |
-          import subprocess,sys
+          import importlib.metadata,json,os,pathlib,platform,subprocess,sys
+          assert sys.platform=="darwin" and platform.machine()=="x86_64" and sys.version_info[:2]==(3,12)
+          # cryptography 50.0.0 has no macOS Intel wheel. These exact official
+          # 48.0.1 / cffi / pycparser wheels were downloaded with hash and
+          # CPython 3.12 x86_64 compatibility checks before this recovery.
+          wheels=[
+              "https://files.pythonhosted.org/packages/1b/bc/ee4137cbbe105652c0ee4252792b78fc8e7afa4b8e61d9d5dc05a7f45731/cryptography-48.0.1-cp311-abi3-macosx_10_9_universal2.whl#sha256=3e4a1a3232eef2e6c732827d5722db29a0cc8b27af2a4d865b094cf954be9ca1",
+              "https://files.pythonhosted.org/packages/10/69/43965eccfdead3b9220015fd1320e117be8c6ed01a62ffab76eeb752f5d5/cffi-2.1.1-cp312-cp312-macosx_10_15_x86_64.whl#sha256=c8c69575568085ba0b1b10c0249d779a214aea6f6522e949a0fc9fb0fcb449d0",
+              "https://files.pythonhosted.org/packages/b6/ae/315bbeee126a769cbde43cf4908acb4b40408d8bf8bbf334dd7368d8dadf/pycparser-3.12-py3-none-any.whl#sha256=a076f3f489b39b43ed13563a1dafe42447445bec2e294154ec5c57fcdda4c85e",
+          ]
+          subprocess.run([sys.executable,"-m","pip","install","--disable-pip-version-check",
+                          "--no-index","--no-deps","--force-reinstall","--require-hashes",
+                          "--only-binary=:all:",*wheels],check=True)
+          versions={k:importlib.metadata.version(k) for k in ("cryptography","cffi","pycparser")}
+          assert versions=={"cryptography":"48.0.1","cffi":"2.1.1","pycparser":"3.12"}
+          receipt={"scope":"macos-intel-compatible-hash-pinned-verifier-dependencies",
+                   "sourceSha":os.environ["GITHUB_SHA"],"runId":os.environ["GITHUB_RUN_ID"],
+                   "architecture":platform.machine(),"versions":versions,
+                   "wheelSha256":[url.split("#sha256=")[1] for url in wheels],"caseAdmitted":False}
+          pathlib.Path(os.environ["GE_E2E_OUTPUT_DIR"],"mac-crypto-wheel-receipt.json").write_text(json.dumps(receipt,indent=2))
           for cmd in [
-              ["-m","pip","install","--disable-pip-version-check","--only-binary=:all:","cryptography==50.0.0"],
               ["scripts/e2e-published-smoke.test.py"],
               ["scripts/e2e-packaged-pair.test.py"],
               ["scripts/e2e-packaged-performance.test.py"],
