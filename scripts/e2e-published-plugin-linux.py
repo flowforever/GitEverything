@@ -260,34 +260,137 @@ class Driver:
            "fixtureRevision":self.head,"outcome":outcome,"checks":self.steps}
         if error:r.update(stage=self.current,error=error)
         (self.output/"plugin-smoke-result.json").write_text(json.dumps(r,indent=2)+"\n")
+    def picker_geometry(self,xid):
+        raw=command("xdotool","getwindowgeometry","--shell",xid)
+        fields=dict(line.split("=",1) for line in raw.splitlines() if "=" in line)
+        need(all(k in fields and re.fullmatch(r"-?[0-9]+",fields[k])
+                 for k in ("X","Y","WIDTH","HEIGHT")),"invalid picker X11 geometry")
+        geometry=tuple(int(fields[k]) for k in ("X","Y","WIDTH","HEIGHT"))
+        need(geometry[2]>0 and geometry[3]>0,"invalid picker client dimensions")
+        return geometry
+    def picker_extents(self,n):
+        c=n.get_component_iface()
+        need(c is not None,"picker AX component unavailable")
+        r=c.get_extents(self.A.CoordType.SCREEN)
+        return (r.x,r.y,r.width,r.height)
+    def picker_root(self,title,xid):
+        # Hosted diagnostic 53020265753: the exact owned GTK chooser root
+        # is FILE_CHOOSER, not DIALOG/FRAME. Only this picker-specific
+        # method recognizes that role; native consent top() is unchanged.
+        need(title in NATIVE_PICKERS,"unexpected picker title")
+        need(self.native_xid(title)==xid and command("xdotool","getactivewindow")==xid,
+             "picker XID/title/owner/focus changed")
+        app=self.application()
+        if app is None:return None
+        d=unique([n for n in children(app,64) if n.get_process_id()==self.pid
+                  and n.get_role()==self.A.Role.FILE_CHOOSER and self.name(n)==title
+                  and self.showing(n) and self.enabled(n)
+                  and self.states(n).contains(self.A.StateType.ACTIVE)],
+                 "owned active exact FILE_CHOOSER root",missing=True)
+        if d is None:return None
+        client=self.picker_geometry(xid)
+        outer=self.picker_extents(d)
+        x,y,w,h=client;ox,oy,ow,oh=outer
+        need(ow>0 and oh>0 and ox<=x and oy<=y and x+w<=ox+ow and y+h<=oy+oh,
+             "AX chooser bounds do not contain exact X11 client")
+        # Both actual snapshots show one visible direct FILLER child whose
+        # geometry is exactly the X11 client rectangle. Do not use guessed
+        # decoration offsets or merely overlapping window rectangles.
+        unique([n for n in children(d,64) if n.get_process_id()==self.pid
+                and n.get_role()==self.A.Role.FILLER and self.showing(n)
+                and self.picker_extents(n)==client],"exact AX chooser client rectangle")
+        need(self.native_xid(title)==xid and command("xdotool","getactivewindow")==xid,
+             "picker identity changed during qualification")
+        return d
+    def verify_picker_fixture(self,title,path):
+        # Keep every existing smoke picker within its exact synthetic folder
+        # and known title. This does not authorize another title or source.
+        allowed={
+            "Choose extension directory":{"dashboard","negative"},
+            "Select local user-mode WASM package directory":{"status-consumer"},
+            "Select exact local companion checkout":{"FixtureRepo"},
+        }
+        need(title in allowed and path.parent==self.root and path.name in allowed[title]
+             and path.is_dir() and not path.is_symlink() and path.resolve(strict=True)==path,
+             "nonfixture folder or mismatched picker title")
+        pins={
+            "dashboard":{"manifest.json":"c00c823b73ae88ec577a95e54a2cf352861444b631f85000fca1fec87c3e0fd2"},
+            "negative":{"manifest.json":"8858aa58d3234c74407a0856640c0bc6808c9e6739886512565d2d0592797230"},
+            "status-consumer":{"manifest.json":"0b876a0ca50d1187f6b3dcf9dacae2265ac39da411bfe46cb436eb4377903abf",
+                               "component.wasm":COMPONENT_SHA},
+        }
+        if path.name=="FixtureRepo":
+            need((path/".git").is_dir() and not (path/".git").is_symlink()
+                 and command("git","-C",str(path),"rev-parse","HEAD")==self.head,
+                 "synthetic companion checkout identity changed")
+        else:
+            expected=pins[path.name]
+            need({p.name for p in path.iterdir()}==set(expected),"unexpected fixture package contents")
+            for name,sha in expected.items():
+                p=path/name
+                need(p.is_file() and not p.is_symlink() and p.stat().st_size<=16384
+                     and hashlib.sha256(p.read_bytes()).hexdigest()==sha,
+                     "synthetic fixture package identity changed")
+        return path
     def picker(self,title,path):
-        path=path.resolve(strict=True)
-        need(path.parent==self.root and path.name in {"FixtureRepo","dashboard","negative","status-consumer"},"nonfixture folder")
+        path=self.verify_picker_fixture(title,path)
         xid=wait(lambda:self.native_xid(title),"owned native chooser "+title)
         self.focus(xid)
-        dialog=wait(lambda:self.top(title,True),"native chooser AX tree")
-        self.key(xid,"ctrl+l")
+        dialog=wait(lambda:self.picker_root(title,xid),"qualified FILE_CHOOSER AX root")
+        # The actual two snapshots exposed a single owned child
+        # File Chooser Widget with one show_location action. This is the
+        # only permitted special picker action, not a generic consent action.
+        widget=unique([n for n in self.descendants(dialog) if n.get_process_id()==self.pid
+                       and n.get_role()==self.A.Role.FILE_CHOOSER and self.name(n)=="File Chooser Widget"
+                       and self.showing(n) and self.enabled(n)],"exact File Chooser Widget")
+        iface=widget.get_action_iface()
+        need(iface is not None and iface.get_n_actions()==1
+             and iface.get_action_name(0)=="show_location","unexpected chooser widget action")
+        need(self.picker_root(title,xid) is not None and widget.get_process_id()==self.pid
+             and widget.get_role()==self.A.Role.FILE_CHOOSER and self.name(widget)=="File Chooser Widget"
+             and self.showing(widget) and self.enabled(widget)
+             and iface.get_n_actions()==1 and iface.get_action_name(0)=="show_location",
+             "chooser widget changed before showing location")
+        need(iface.do_action(0),"show_location action failed")
         def location():
-            d=self.top(title,True)
+            d=self.picker_root(title,xid)
             if d is None:return None
-            return unique([n for n in self.descendants(d) if n.get_role() in (self.A.Role.ENTRY,self.A.Role.TEXT)
+            return unique([n for n in self.descendants(d) if n.get_process_id()==self.pid
+                           and n.get_role() in (self.A.Role.ENTRY,self.A.Role.TEXT)
                            and self.showing(n) and self.enabled(n) and self.states(n).contains(self.A.StateType.EDITABLE)
                            and self.states(n).contains(self.A.StateType.FOCUSED)],"editable focused picker path",missing=True)
         entry=wait(location,"focused location entry")
         edit=entry.get_editable_text_iface();need(edit is not None,"picker edit unavailable")
+        need(self.picker_root(title,xid) is not None and entry.get_process_id()==self.pid
+             and entry.get_role() in (self.A.Role.ENTRY,self.A.Role.TEXT) and self.showing(entry) and self.enabled(entry)
+             and self.states(entry).contains(self.A.StateType.EDITABLE) and self.states(entry).contains(self.A.StateType.FOCUSED),
+             "picker entry changed before exact synthetic path")
         need(edit.set_text_contents(str(path)),"picker path not written")
-        need(self.content(entry)==str(path),"picker path readback mismatch")
+        def exact_path():
+            fresh=location()
+            return fresh if fresh is not None and self.content(fresh)==str(path) else None
+        wait(exact_path,"exact synthetic path readback")
         self.shot("picker-"+path.name,xid)
-        self.key(xid,"Return")
-        time.sleep(.5)
-        if self.native_xid(title) is not None:
-            # GTK may enter a directory first. Accept only verified location.
-            d=self.top(title,True); e=location()
-            labels={self.name(n) for n in self.descendants(d) if self.showing(n) and n.get_role() in (self.A.Role.PUSH_BUTTON,self.A.Role.TOGGLE_BUTTON)}
-            need((e is not None and self.content(e)==str(path)) or {path.parent.name,path.name}.issubset(labels),"picker did not verify selected location")
-            button=unique([n for n in self.descendants(d) if self.name(n) in ("Open","Select","Choose") and self.showing(n) and self.enabled(n) and n.get_role()==self.A.Role.PUSH_BUTTON],"picker accept")
-            need(self.native_xid(title)==xid,"picker changed before accept")
-            self.action(button)
+        def accept():
+            d=self.picker_root(title,xid)
+            if d is None or exact_path() is None:return None
+            return unique([n for n in self.descendants(d) if n.get_process_id()==self.pid
+                           and n.get_role()==self.A.Role.PUSH_BUTTON and self.name(n)=="Open"
+                           and self.showing(n) and self.enabled(n)],"exact enabled Open",missing=True)
+        # Initial Open was visibly disabled in the actual diagnostic. Act
+        # only if it becomes enabled while exact path is freshly confirmed.
+        # Never press Return or infer a path from loose breadcrumb labels.
+        button=wait(accept,"qualified enabled Open for exact synthetic path")
+        action=button.get_action_iface()
+        need(action is not None and action.get_n_actions()==1
+             and action.get_action_name(0)=="click","unexpected picker Open action")
+        self.verify_picker_fixture(title,path)
+        need(self.picker_root(title,xid) is not None and exact_path() is not None
+             and button.get_process_id()==self.pid and self.name(button)=="Open"
+             and button.get_role()==self.A.Role.PUSH_BUTTON and self.showing(button) and self.enabled(button)
+             and action.get_n_actions()==1 and action.get_action_name(0)=="click",
+             "picker identity/path/button changed before Open")
+        self.action(button)
         wait(lambda:self.native_xid(title) is None,"exact picker closed")
     def consent(self,title,button,required,shot):
         xid=wait(lambda:self.native_xid(title),"owned native consent "+title)

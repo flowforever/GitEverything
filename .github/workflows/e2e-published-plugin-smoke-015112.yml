@@ -26,8 +26,13 @@ jobs:
           attempt1="59d6647b0a0e5d1b4799327412a145e5ffd18b0e"
           attempt2="470cb03789e325e3b26d4ef085fb55a8d8c2afa5"
           attempt3="0b814cc21e6fc3dab2f35f44a7ae35b09f9f8529"
-          assert git("rev-parse","HEAD^")==attempt3 and git("rev-parse","HEAD^^")==attempt2 and git("rev-parse","HEAD^^^")==attempt1 and git("rev-parse","HEAD^^^^")==source
-          assert set(git("diff","--name-only",attempt3,"HEAD").splitlines())=={
+          attempt4="3684b5c0c7b2562c601fb4d3b1ab8c9a13ed37cd"
+          assert git("rev-parse","HEAD^")==attempt4 and git("rev-parse","HEAD^^")==attempt3 and git("rev-parse","HEAD^^^")==attempt2 and git("rev-parse","HEAD^^^^")==attempt1 and git("rev-parse","HEAD^^^^^")==source
+          assert set(git("diff","--name-only",attempt4,"HEAD").splitlines())=={
+              ".github/workflows/e2e-published-plugin-smoke-015112.yml",
+              "scripts/e2e-published-plugin-linux.py",
+          }
+          assert set(git("diff","--name-only",attempt3,attempt4).splitlines())=={
               ".github/workflows/e2e-published-plugin-smoke-015112.yml",
               "scripts/e2e-published-plugin-linux.py",
           }
