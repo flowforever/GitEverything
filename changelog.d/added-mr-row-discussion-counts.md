@@ -1,0 +1,1 @@
+- Show a compact published inline discussion-thread count in MR lists. A dash denotes unavailable or incomplete provider data rather than zero.

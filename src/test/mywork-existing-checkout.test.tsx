@@ -160,7 +160,9 @@ beforeEach(() => {
       if (command === "github_work_accounts") return [] as T;
       if (command === "gitlab_work_hosts") return [ITEM.host] as T;
       if (command === "gitlab_work_accounts")
-        return [{ host: ITEM.host, login: "reviewer" }] as T;
+        return [{ host: ITEM.host, login: "reviewer", accountId: "42" }] as T;
+      if (command === "forge_work_discussion_counts")
+        return [{ url: ITEM.url, count: 3 }] as T;
       if (command === "gitlab_work_items")
         return {
           items: args?.section === "issues" ? [ISSUE, SECOND_ISSUE] : [ITEM],
@@ -260,11 +262,18 @@ describe("My works existing checkout discovery", () => {
     originWait = pending.promise;
     settings.recentRepos = [registeredCheckout()];
     show(<MyWorkScreen />);
-    const row = await screen.findByText(ITEM.title);
+    const row = (await screen.findByText(ITEM.title)).closest(
+      '[role="option"]',
+    )!;
+    expect(row).toHaveAttribute("aria-selected", "false");
+    expect(
+      await screen.findByRole("img", { name: "3 discussion threads" }),
+    ).toBeInTheDocument();
     let now = Date.now();
     vi.spyOn(Date, "now").mockImplementation(() => now);
     fireEvent.click(row);
     await waitFor(() => expect(originReads).toBe(1));
+    expect(row).toHaveAttribute("aria-selected", "false");
 
     now += 2000;
     await act(async () => pending.resolve(ORIGIN));

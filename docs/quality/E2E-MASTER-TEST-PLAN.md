@@ -58,7 +58,7 @@ Case 必须使用隔离 profile、临时目录、唯一端口及确定 fixture c
 | GE-APP-005 | P1 | Hover Popover、My Work queues、快速切换、Pin、Esc：焦点恢复，不误切 Tab |
 | GE-APP-006 | P0 | Detached MR/Repo、Move to Main、关闭窗口：原 revision/选区/草稿/Session 保留 |
 | GE-APP-007 | P1 | 全部 Light/Dark 主题，逐页视觉断言（My Work、MR/Repo Detail、Repositories 等）、Liquid Glass、reduced motion |
-| GE-APP-008 | P1 | 快捷键和 Command Palette，输入框/菜单/代码焦点：最终已配置键位正确、不劫持输入/冲突 |
+| GE-APP-008 | P1 | 快捷键和 Command Palette，输入框/菜单/代码焦点：最终已配置键位正确、不劫持输入/冲突；全局搜索聚合范围、分页、准确控件跳转和焦点恢复 |
 | GE-APP-009 | P1 | Skeleton/empty/error/retry、慢请求：几何和最终布局一致、不伪造状态、不闪旧数据 |
 | GE-APP-010 | P1 | English/中文、窗口宽度、缩放、Help 搜索、文档跳转：可读无裁切、内容同步 |
 
@@ -133,7 +133,7 @@ Case 必须使用隔离 profile、临时目录、唯一端口及确定 fixture c
 | GE-AI-002 | P0 | Review progress/流式/取消/失败/结果、切 Tab/重启：真实状态、历史、partial、stale |
 | GE-AI-003 | P0 | Finding severity/evidence/side/path/line、recheck/Open Session：精确 anchor、真实原会话 |
 | GE-AI-004 | P0 | Review draft→Post Comment：默认私有、用户确认后向正确 MR 发送一次 |
-| GE-AI-005 | P0 | Chat 当前 MR/Repo/file/selection context、Skill/slash：受控数据、exact revision |
+| GE-AI-005 | P0 | Chat 当前 MR/Repo/file/selection context、Skill/slash：受控数据、exact revision；Repo Agent 入口与 HTTP Settings 类型化 proposal、确认、Save/readback（CLI transport 待接入） |
 | GE-AI-006 | P0 | Chat send/补充消息/Copy/取消/恢复：实际 session、先后次序及 queued/steer/unsupported 明确 |
 | GE-AG-001 | P0 | Codex/Claude session discovery、Hook、隔离真实 Worktree 修改、Open Session |
 | GE-AG-002 | P0 | 多 Agent 同 repo/branch/多 worktree、重复/丢失/乱序/断连事件：准确认领、去重/resync |

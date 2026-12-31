@@ -177,6 +177,19 @@ export function invalidateRepoAfterWrite(
   repo: string,
 ): Promise<void> {
   void queryClient.invalidateQueries({ queryKey: ["gitlab-work"] });
+  // Discussion summary reads have their own viewer/host scope and may be
+  // observing an initial fetch when a comment/review write lands.
+  for (const provider of ["github-work", "gitlab-work"]) {
+    const filters = { queryKey: [provider, "discussion-counts"] };
+    healStraddlers(
+      queryClient,
+      queryClient.getQueryCache().findAll({
+        ...filters,
+        predicate: readStraddlesSettle,
+      }),
+    );
+    void queryClient.invalidateQueries(filters);
+  }
   const queryKey = repoKeys.all(repo);
   const boards = projectItemsRepoKey(repo);
   const straddling = queryClient.getQueryCache().findAll({

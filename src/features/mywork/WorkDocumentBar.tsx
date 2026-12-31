@@ -1108,33 +1108,6 @@ export function WorkDocumentBar({
       {!vertical && onSwitchLayout && (
         <WorkLayoutButton onClick={onSwitchLayout} />
       )}
-      {vertical && (
-        <button
-          type="button"
-          className="work-sidebar-search"
-          aria-label={t("Command palette")}
-          aria-keyshortcuts={shortcutAria(bindings.get("command-palette"))}
-          title={shortcutTitle(
-            t("Command palette"),
-            bindings.get("command-palette"),
-          )}
-          onClick={() => openSidebarEntry("command-palette")}
-        >
-          <MagnifyingGlassIcon className="size-4 shrink-0" aria-hidden />
-          {!collapsed && (
-            <>
-              <span className="min-w-0 flex-1 truncate text-left">
-                {t("Quick search")}
-              </span>
-              {bindings.get("command-palette") && (
-                <span className="work-sidebar-shortcut">
-                  {formatBinding(bindings.get("command-palette")!)}
-                </span>
-              )}
-            </>
-          )}
-        </button>
-      )}
       {vertical ? (
         <div
           className="work-vertical-fixed"
@@ -1482,36 +1455,6 @@ export function WorkDocumentBar({
           )}
         </div>
       </div>
-      {vertical && (
-        <div className="work-vertical-footer">
-          <button
-            type="button"
-            className="work-sidebar-footer-button"
-            aria-label={t("Open user guide")}
-            title={shortcutTitle(
-              t("Open user guide"),
-              bindings.get("show-help"),
-            )}
-            onClick={() => openSidebarEntry("show-help")}
-          >
-            <BookOpenIcon className="size-4 shrink-0" aria-hidden />
-            {!collapsed && <span className="truncate">{t("User guide")}</span>}
-          </button>
-          <button
-            type="button"
-            className="work-sidebar-footer-button"
-            aria-label={t("Open settings")}
-            title={shortcutTitle(
-              t("Open settings"),
-              bindings.get("open-settings"),
-            )}
-            onClick={() => openSidebarEntry("open-settings")}
-          >
-            <GearIcon className="size-4 shrink-0" aria-hidden />
-            {!collapsed && <span className="truncate">{t("Settings")}</span>}
-          </button>
-        </div>
-      )}
       {vertical && !collapsed && onResizeRail && (
         <div
           role="separator"
@@ -1630,6 +1573,21 @@ export function WorkDocumentBar({
           </DropdownMenu>
         )}
       {!vertical && <TitleBarUpdateReminder />}
+      {!vertical && (
+        <button
+          type="button"
+          className="work-titlebar-more work-global-search"
+          aria-label={t("Global search")}
+          aria-keyshortcuts={shortcutAria(bindings.get("command-palette"))}
+          title={shortcutTitle(
+            t("Global search"),
+            bindings.get("command-palette"),
+          )}
+          onClick={() => openSidebarEntry("command-palette")}
+        >
+          <MagnifyingGlassIcon className="size-4" aria-hidden />
+        </button>
+      )}
       {!vertical && activityControl}
       {!vertical && (
         <button
@@ -1925,6 +1883,19 @@ export function VerticalWorkTitleBar({
         </span>
       )}
       <TitleBarUpdateReminder />
+      <button
+        type="button"
+        className="work-titlebar-more work-global-search"
+        aria-label={t("Global search")}
+        aria-keyshortcuts={shortcutAria(bindings.get("command-palette"))}
+        title={shortcutTitle(
+          t("Global search"),
+          bindings.get("command-palette"),
+        )}
+        onClick={() => openSidebarEntry("command-palette")}
+      >
+        <MagnifyingGlassIcon className="size-4" aria-hidden />
+      </button>
       {activityControl}
       <button
         type="button"

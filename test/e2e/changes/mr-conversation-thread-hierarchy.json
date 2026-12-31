@@ -1,0 +1,7 @@
+{
+  "kind": "fix",
+  "rationale": "Preserve all Conversation controls and drafts while unifying the reading surface and clearly delineating full-width threads. The real fixture checks expanded Pipeline/Stack, layout geometry and unresolved navigation through collapsed, open and resolved threads. These are current-source Chromium assertions, not expanded historical or native evidence.",
+  "fragments": ["changelog.d/fixed-mr-conversation-hierarchy.md"],
+  "cases": ["GE-MR-007"],
+  "assertions": ["test/apple-review-browser/check.mjs"]
+}

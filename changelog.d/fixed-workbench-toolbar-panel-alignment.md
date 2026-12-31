@@ -1,0 +1,1 @@
+- Normalize workbench toolbar control heights and align page and sidebar panel origins across layouts.

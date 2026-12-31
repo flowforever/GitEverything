@@ -114,7 +114,7 @@ export function AgentIntegrationsSection() {
 
   return (
     <div className="space-y-6">
-      <SettingsGroup title={t("Local agents")}>
+      <SettingsGroup searchId="local-agents" title={t("Local agents")}>
         {settings.isPending && (
           <div
             role="status"
@@ -184,6 +184,7 @@ export function AgentIntegrationsSection() {
             provider.provider === "codex" && provider.supported !== false,
         ) && (
           <SettingsRow
+            searchId="codex-home"
             control={
               <Input
                 id="agent-codex-home"
@@ -207,6 +208,7 @@ export function AgentIntegrationsSection() {
       </SettingsGroup>
       <SettingsGroup title={t("Tracked repositories")}>
         <SettingsRow
+          searchId="agent-auto-track"
           control={
             <Switch
               id="agent-auto-track"

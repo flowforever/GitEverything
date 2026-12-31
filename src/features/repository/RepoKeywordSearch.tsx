@@ -15,6 +15,10 @@ import {
   revealDiffMatch,
 } from "@/features/diff/text-search";
 import {
+  consumeGlobalDiffLanding,
+  useGlobalDiffLanding,
+} from "@/features/global-search/diff-landing";
+import {
   type MinimizedReviewSearch,
   PrDiffSearch,
   type PrDiffSearchHandle,
@@ -189,6 +193,58 @@ export function RepoKeywordSearch({
     () => repoUnchangedScope(snapshot),
     [snapshot],
   );
+  const pendingGlobal = useGlobalDiffLanding((state) => state.pending);
+  useEffect(() => {
+    if (
+      !enabled ||
+      !pendingGlobal ||
+      pendingGlobal.key !== key ||
+      snapshot.kind !== "worktree"
+    )
+      return;
+    let cancelled = false;
+    const current = () =>
+      !cancelled &&
+      active.current &&
+      live.current.key === key &&
+      live.current.enabled &&
+      useUiStore.getState().interactionEpoch === pendingGlobal.epoch &&
+      useGlobalDiffLanding.getState().pending === pendingGlobal;
+    void (async () => {
+      const match = pendingGlobal.match;
+      const valid = await validateRepoSearchMatch(snapshot, match);
+      if (!current()) return;
+      if (!valid) {
+        consumeGlobalDiffLanding(pendingGlobal);
+        toast.info(
+          "This search result has changed. Close the search and run it again.",
+        );
+        return;
+      }
+      await client.invalidateQueries({
+        queryKey: repoKeys.diff(
+          snapshot.repoPath,
+          match.path,
+          match.staged === true,
+        ),
+        refetchType: "active",
+      });
+      if (!current()) return;
+      consumeGlobalDiffLanding(pendingGlobal);
+      live.current.onNavigate(match);
+      setLanding({ match, epoch: useUiStore.getState().interactionEpoch });
+    })().catch(() => {
+      if (current()) {
+        consumeGlobalDiffLanding(pendingGlobal);
+        toast.info(
+          "The matching line is no longer visible. Search again or switch to source view.",
+        );
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [client, enabled, key, pendingGlobal, snapshot]);
   useEffect(() => {
     if (!landing || !enabled) return;
     let canceled = false;

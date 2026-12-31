@@ -1,0 +1,12 @@
+{
+  "kind": "feature",
+  "rationale": "Expose existing isolated Repo Agent with a fixed UI entry route; broaden MR questions while preserving identity and permission boundaries. Settings HTTP-provider assistant returns only untrusted typed public preference proposals, requires human staging and normal Save, and reflects actual persisted value; no live CLI Settings capability transport. These are current-source regression candidates, not execution evidence.",
+  "fragments": ["changelog.d/added-repository-ai-chat-entry.md"],
+  "cases": ["GE-AI-005"],
+  "assertions": [
+    "src/test/session-defaults.test.tsx",
+    "src/test/mr-chat.test.tsx",
+    "src/test/settings-agent-capability.test.ts",
+    "src/test/settings-leave-guard.test.tsx"
+  ]
+}

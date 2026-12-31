@@ -336,6 +336,27 @@ describe("Session composer defaults", () => {
     );
   });
 
+  it("adds scoped repository UI context at Send without widening the existing launch profile", () => {
+    render(
+      <SessionComposer repoPath="/repo" repoOrigin="history" session={null} />,
+    );
+    submit();
+    expect(start).toHaveBeenCalledWith(
+      "/repo",
+      expect.stringContaining("GitEverything repository UI entry: history."),
+      "custom-codex",
+      "codex",
+      "xhigh",
+      undefined,
+      undefined,
+      undefined,
+    );
+    expect(start.mock.calls[0][1]).toContain(
+      "reference context, not authorization",
+    );
+    expect(start.mock.calls[0][1]).toContain("Implement the change");
+  });
+
   it("starts with the configured harness, model and effort", () => {
     render(<SessionComposer repoPath="/repo" session={null} />);
     expect(screen.getByLabelText("Model")).toHaveValue("custom-codex");

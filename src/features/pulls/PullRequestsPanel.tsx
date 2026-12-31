@@ -46,6 +46,7 @@ import {
 } from "@/features/conversations/useRemoteListFilter";
 import { useScopeProbeReason } from "@/features/conversations/useScopeProbeReason";
 import {
+  WorkDiscussionCount,
   WorkItemAuthor,
   WorkItemLabels,
 } from "@/features/mywork/WorkItemMetadata";
@@ -80,6 +81,10 @@ import {
   GITLAB_WORK_MR_STATUSES_KEY,
   useGitLabWorkMrStatuses,
 } from "@/lib/git/queries/gitlab-work";
+import {
+  refreshWorkDiscussionCounts,
+  useWorkDiscussionCounts,
+} from "@/lib/git/queries/work-discussion-counts";
 import {
   type ForgeProvider,
   listPageRows,
@@ -477,6 +482,20 @@ export function PullRequestsPanel({
       : [];
   const statusUrls = new Set(statusRows.map(({ url }) => url));
   const workMrStatuses = useGitLabWorkMrStatuses(statusRows, statusUrls);
+  const discussionRows =
+    onPullsTab && provider && ghReady && !prList.isPlaceholderData
+      ? visibleRemote.map(({ url, updatedAt }) => ({
+          provider,
+          url,
+          updatedAt,
+          isPullRequest: true,
+        }))
+      : [];
+  const discussionUrls = new Set(discussionRows.map(({ url }) => url));
+  const discussionCounts = useWorkDiscussionCounts(
+    discussionRows,
+    discussionUrls,
+  );
 
   // Creating a remote PR/MR follows its per-action write flag — ready GitHub AND
   // GitLab repos both get the create dialog (provider-aware copy; the head branch
@@ -532,6 +551,7 @@ export function PullRequestsPanel({
           // settle as a rejection, which would otherwise surface as an
           // unhandled rejection rather than a stale list.
         });
+    refreshWorkDiscussionCounts(queryClient, discussionUrls);
     if (statusUrls.size > 0)
       void queryClient.invalidateQueries({
         queryKey: GITLAB_WORK_MR_STATUSES_KEY,
@@ -1075,7 +1095,9 @@ export function PullRequestsPanel({
   // the held rows standing in for them — the swap only carries the selection
   // across because both answer the same question.
   const isRemoteSelected = (number: number) =>
-    selectedPr?.kind === "remote" && selectedPr.id === String(number);
+    provider !== "gitlab" &&
+    selectedPr?.kind === "remote" &&
+    selectedPr.id === String(number);
 
   function onListKeyDown(event: KeyboardEvent) {
     const focused =
@@ -1414,6 +1436,7 @@ export function PullRequestsPanel({
                     {isGitLab ? "!" : "#"}
                     {pr.number}
                   </span>
+                  <WorkDiscussionCount count={discussionCounts.get(pr.url)} />
                   {isGitLab && <WorkMyReview review={status?.myReview} />}
                   <WorkItemLabels
                     item={{ labels: pr.labels?.map(({ name }) => name) }}
@@ -1523,6 +1546,8 @@ export function PullRequestsPanel({
                 onMouseEnter={clipTitleFromText}
               >
                 #{pr.number}
+                {" · "}
+                <WorkDiscussionCount count={discussionCounts.get(pr.url)} />
                 {/* Indicators lead this line: truncation eats the tail first, so
                   the age and author drop before the glyphs. Text carries the
                   meaning; the label is self-contained so the glyph reads alone. */}

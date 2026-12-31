@@ -900,6 +900,7 @@ export function ExtensionsSection({
               size="sm"
               variant="outline"
               disabled={!state?.developerMode || busy}
+              data-settings-anchor="extension-install-remote"
               onClick={() => {
                 setSourceOpen(true);
                 setError(null);
@@ -911,6 +912,7 @@ export function ExtensionsSection({
               size="sm"
               variant="outline"
               disabled={!state?.developerMode || busy}
+              data-settings-anchor="extension-install-local"
               onClick={() => void chooseDirectory()}
             >
               {reading ? (
@@ -941,6 +943,7 @@ export function ExtensionsSection({
           </div>
           <Switch
             id="extensions-developer-mode"
+            data-settings-anchor="extension-developer-mode"
             aria-describedby="extensions-developer-hint"
             checked={state?.developerMode ?? false}
             disabled={!state || busy}
@@ -1064,6 +1067,7 @@ export function ExtensionsSection({
                 {visible.map((plugin) => (
                   <button
                     key={plugin.id}
+                    data-settings-anchor={`extension:${plugin.id}:${plugin.digest}`}
                     type="button"
                     aria-pressed={selected?.id === plugin.id}
                     className={`flex w-full min-w-0 items-center gap-2 rounded-lg px-3 py-2.5 text-left text-xs focus-visible:outline-2 focus-visible:outline-ring ${selected?.id === plugin.id ? "bg-accent text-accent-foreground" : "hover:bg-muted/60"}`}

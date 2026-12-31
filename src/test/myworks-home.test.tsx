@@ -10,6 +10,7 @@ import {
   renderHook,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -102,13 +103,13 @@ beforeEach(() => {
   });
 });
 
-function show() {
+function show(verticalTabs = false) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
   return render(
     <QueryClientProvider client={client}>
-      <MyWorkScreen />
+      <MyWorkScreen verticalTabs={verticalTabs} />
     </QueryClientProvider>,
   );
 }
@@ -126,6 +127,105 @@ function WorkTabsHost() {
 }
 
 describe("GitLab work home", () => {
+  it("opens directly to the unchanged scopes and work controls without summary cards or card-only reads", async () => {
+    settings.hideAi = false;
+    settings.recentRepos = [
+      {
+        path: "/Demo/Atlas",
+        name: "Atlas",
+        lastOpenedAt: "2026-12-26T01:00:00Z",
+      },
+    ];
+    const { container } = show(true);
+    await screen.findByText("No open items in this category.");
+
+    const scope = screen.getByRole("group", {
+      name: "Personal merge request scope",
+    });
+    expect(scope).toHaveAttribute("data-workspace-toolbar-align");
+    expect(scope.parentElement).toHaveClass("flex-col");
+    expect(container.querySelector(".ge-work-overview")).toBeNull();
+    expect(container.querySelector(".ge-overview-grid")).toBeNull();
+    expect(container.querySelector(".ge-overview-card")).toBeNull();
+    for (const name of [
+      "Review requests",
+      "Your merge requests",
+      "Recently active",
+      "Worktrees",
+    ]) {
+      expect(screen.queryByRole("heading", { name })).toBeNull();
+    }
+    expect(
+      within(scope)
+        .getAllByRole("button")
+        .map((button) => button.textContent),
+    ).toEqual(["All my work", "Assigned to me", "Reviewing", "My MRs", "Team"]);
+    expect(
+      within(scope).getByRole("button", { name: "All my work" }),
+    ).toHaveAttribute("aria-pressed", "true");
+    expect(
+      screen.getByRole("group", { name: "My Work controls" }),
+    ).toBeVisible();
+    expect(
+      screen.getByRole("combobox", { name: "Filter your work" }),
+    ).toBeVisible();
+    const fetchedScopes = () =>
+      calls
+        .filter(({ command }) => command === "gitlab_work_items")
+        .map(({ args }) => args?.section);
+    expect(fetchedScopes()).toContain("mine");
+    expect(fetchedScopes()).not.toContain("reviewing");
+    expect(fetchedScopes()).not.toContain("authored");
+    expect(calls.map(({ command }) => command)).not.toContain(
+      "agent_progress_recent_repositories",
+    );
+    expect(calls.map(({ command }) => command)).not.toContain(
+      "agent_progress_active",
+    );
+    expect(calls.map(({ command }) => command)).not.toContain(
+      "git_worktree_list_user",
+    );
+
+    for (const [name, section] of [
+      ["Assigned to me", "assigned"],
+      ["Reviewing", "reviewing"],
+      ["My MRs", "authored"],
+    ]) {
+      fireEvent.click(within(scope).getByRole("button", { name }));
+      await waitFor(() => expect(fetchedScopes()).toContain(section));
+      expect(within(scope).getByRole("button", { name })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
+    }
+    fireEvent.click(screen.getByRole("button", { name: "Merged" }));
+    await waitFor(() =>
+      expect(
+        calls.some(
+          ({ command, args }) =>
+            command === "gitlab_work_items" &&
+            args?.section === "authored" &&
+            args?.status === "merged",
+        ),
+      ).toBe(true),
+    );
+    fireEvent.click(within(scope).getByRole("button", { name: "Team" }));
+    expect(screen.getByRole("combobox", { name: "Work queues" })).toHaveValue(
+      "team",
+    );
+    expect(within(scope).getByRole("button", { name: "Team" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    fireEvent.change(screen.getByRole("combobox", { name: "Work queues" }), {
+      target: { value: "watched" },
+    });
+    expect(
+      screen.queryByRole("group", { name: "Personal merge request scope" }),
+    ).toBeNull();
+    expect(screen.getByRole("button", { name: "Add Watch" })).toBeVisible();
+  });
+
   it("creates, edits, and removes a custom queue without changing Team labels", async () => {
     settings.myWorkTeamLabels = ["team::platform"];
     show();

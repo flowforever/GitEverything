@@ -5,6 +5,8 @@ import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ActivityDock } from "@/features/activity/ActivityDock";
 import { WorkDocumentBar } from "@/features/mywork/WorkDocumentBar";
 import { SettingsScreen } from "@/features/settings/SettingsScreen";
+import { createAiClient } from "@/lib/ai/client";
+import type { AiStreamRequest } from "@/lib/ai/types";
 import { emitNotification } from "@/lib/notifications/emit";
 import {
   type AppSettings,
@@ -24,6 +26,10 @@ vi.mock("@/lib/settings/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/settings/api")>()),
   loadSettings: vi.fn(),
   saveSettingsMerged: vi.fn(),
+}));
+vi.mock("@/lib/ai/client", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/ai/client")>()),
+  createAiClient: vi.fn(),
 }));
 vi.mock("@/lib/automations/store", async (importOriginal) => {
   const actual =
@@ -66,6 +72,8 @@ const prompt = () => screen.findByRole("dialog", { name: "Unsaved changes" });
 
 beforeEach(() => {
   stored = structuredClone(DEFAULT_SETTINGS);
+  vi.mocked(createAiClient).mockReset();
+  vi.mocked(saveSettingsMerged).mockClear();
   vi.mocked(loadSettings).mockImplementation(async () =>
     structuredClone(stored),
   );
@@ -104,6 +112,194 @@ async function makeDirty(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByText("Create pull requests as drafts"));
   await screen.findByText("You have unsaved changes");
 }
+
+describe("Settings HTTP AI assistance", () => {
+  function modelReply(
+    stream: (request: AiStreamRequest) => AsyncIterable<string>,
+  ) {
+    vi.mocked(createAiClient).mockResolvedValue({
+      stream,
+      testConnection: async () => ({ ok: true }),
+    });
+  }
+  const answer = JSON.stringify({
+    answer: "Start new pull requests as drafts.",
+    proposal: {
+      capabilityId: "giteverything.settings-public-preferences",
+      version: "1.0.0",
+      key: "createPrsAsDraft",
+      value: true,
+    },
+  });
+
+  async function openAssistant() {
+    const user = await openSettings();
+    await user.click(screen.getByRole("button", { name: "AI Chat" }));
+    return {
+      user,
+      panel: screen.getByRole("complementary", { name: "Settings AI Chat" }),
+    };
+  }
+
+  it("opens Settings AI Chat, discloses only public preferences, stages on explicit consent, and reads back after Save", async () => {
+    stored.ai = { ...stored.ai, provider: "openai", model: "synthetic-model" };
+    stored.createPrsAsDraft = false;
+    stored.globalInstructions = "synthetic-private-settings-marker";
+    let captured: AiStreamRequest | undefined;
+    modelReply(async function* (request) {
+      captured = request;
+      yield answer;
+    });
+    const { user, panel } = await openAssistant();
+    await user.type(
+      within(panel).getByRole("textbox", { name: "Ask about Settings" }),
+      "Start PRs as draft",
+    );
+    await user.click(within(panel).getByRole("button", { name: "Send" }));
+    await within(panel).findByRole("button", { name: "Stage change" });
+    expect(captured?.repoPath).toBeUndefined();
+    expect(captured?.prompt).not.toContain("synthetic-private-settings-marker");
+    expect(
+      Object.keys(JSON.parse(captured!.prompt).preferences).sort(),
+    ).toEqual([
+      "closeToTray",
+      "createPrsAsDraft",
+      "showBoardSelectionHint",
+      "showLineStageHint",
+      "showSelectionHint",
+    ]);
+    expect(stored.createPrsAsDraft).toBe(false);
+    expect(vi.mocked(saveSettingsMerged)).not.toHaveBeenCalled();
+    await user.click(
+      within(panel).getByRole("button", { name: "Stage change" }),
+    );
+    await screen.findByText("You have unsaved changes");
+    expect(stored.createPrsAsDraft).toBe(false);
+    expect(within(panel).getByText("Saved value: false")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(stored.createPrsAsDraft).toBe(true));
+    expect(await within(panel).findByText("Saved value: true")).toBeVisible();
+    expect(stored.globalInstructions).toBe("synthetic-private-settings-marker");
+  });
+
+  it("rejects a stale Settings proposal if the target draft changed before consent", async () => {
+    stored.ai = { ...stored.ai, provider: "openai", model: "synthetic-model" };
+    stored.createPrsAsDraft = false;
+    modelReply(async function* () {
+      yield answer;
+    });
+    const { user, panel } = await openAssistant();
+    await user.type(
+      within(panel).getByRole("textbox", { name: "Ask about Settings" }),
+      "Start PRs as draft",
+    );
+    await user.click(within(panel).getByRole("button", { name: "Send" }));
+    await within(panel).findByRole("button", { name: "Stage change" });
+    await user.click(
+      within(screen.getByRole("main")).getByText(
+        "Create pull requests as drafts",
+      ),
+    );
+    await user.click(
+      within(panel).getByRole("button", { name: "Stage change" }),
+    );
+    expect(await within(panel).findByRole("alert")).toHaveTextContent(
+      "draft changed",
+    );
+    expect(stored.createPrsAsDraft).toBe(false);
+    expect(vi.mocked(saveSettingsMerged)).not.toHaveBeenCalled();
+  });
+
+  it("does not substitute a provider or launch a CLI Settings session", async () => {
+    stored.ai = { ...stored.ai, provider: "codex-cli" };
+    const { panel } = await openAssistant();
+    expect(within(panel).getByRole("status")).toHaveTextContent(
+      "selected CLI harness does not yet support Settings tools",
+    );
+    expect(within(panel).queryByRole("button", { name: "Send" })).toBeNull();
+    expect(createAiClient).not.toHaveBeenCalled();
+  });
+
+  it("changing the active Settings section retires the previous request before its late reply", async () => {
+    stored.ai = { ...stored.ai, provider: "openai", model: "synthetic-model" };
+    const pending = deferred<string>();
+    let captured: AiStreamRequest | undefined;
+    modelReply(async function* (request) {
+      captured = request;
+      yield await pending.promise;
+    });
+    const { user, panel } = await openAssistant();
+    await user.type(
+      within(panel).getByRole("textbox", { name: "Ask about Settings" }),
+      "Enable draft PRs",
+    );
+    await user.click(within(panel).getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(captured).toBeDefined());
+    await user.click(
+      within(
+        screen.getByRole("navigation", { name: "Settings sections" }),
+      ).getByRole("button", { name: "Appearance" }),
+    );
+    expect(captured?.abortSignal?.aborted).toBe(true);
+    await act(async () => pending.resolve(answer));
+    expect(
+      within(panel).queryByRole("button", { name: "Stage change" }),
+    ).toBeNull();
+    expect(vi.mocked(saveSettingsMerged)).not.toHaveBeenCalled();
+  });
+
+  it("rejects a model response targeting a credential or unsupported Settings field", async () => {
+    stored.ai = { ...stored.ai, provider: "openai", model: "synthetic-model" };
+    modelReply(async function* () {
+      yield JSON.stringify({
+        answer: "Unsupported change",
+        proposal: {
+          capabilityId: "giteverything.settings-public-preferences",
+          version: "1.0.0",
+          key: "mcpServers",
+          value: true,
+        },
+      });
+    });
+    const { user, panel } = await openAssistant();
+    await user.type(
+      within(panel).getByRole("textbox", { name: "Ask about Settings" }),
+      "Inspect integrations",
+    );
+    await user.click(within(panel).getByRole("button", { name: "Send" }));
+    expect(await within(panel).findByRole("alert")).toHaveTextContent(
+      "invalid or unsupported proposal",
+    );
+    expect(
+      within(panel).queryByRole("button", { name: "Stage change" }),
+    ).toBeNull();
+    expect(vi.mocked(saveSettingsMerged)).not.toHaveBeenCalled();
+  });
+
+  it("cancelled Settings generation cannot stage a late proposal", async () => {
+    stored.ai = { ...stored.ai, provider: "openai", model: "synthetic-model" };
+    const pending = deferred<string>();
+    let captured: AiStreamRequest | undefined;
+    modelReply(async function* (request) {
+      captured = request;
+      yield await pending.promise;
+    });
+    const { user, panel } = await openAssistant();
+    await user.type(
+      within(panel).getByRole("textbox", { name: "Ask about Settings" }),
+      "Enable draft PRs",
+    );
+    await user.click(within(panel).getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(captured).toBeDefined());
+    await user.click(within(panel).getByRole("button", { name: "Cancel" }));
+    expect(captured?.abortSignal?.aborted).toBe(true);
+    await act(async () => pending.resolve(answer));
+    expect(
+      within(panel).queryByRole("button", { name: "Stage change" }),
+    ).toBeNull();
+    expect(vi.mocked(saveSettingsMerged)).not.toHaveBeenCalled();
+  });
+});
 
 describe("Settings leave guard", () => {
   it("remembers the Settings section across work tabs and retargets the same tab from a deep link", async () => {

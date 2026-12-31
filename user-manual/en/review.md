@@ -64,7 +64,7 @@ The compact Review toolbar puts the author, source branch, and target branch bes
 
 The **Description** card is full width and can be collapsed with the caret; its
 copy icon copies the Markdown. In **Discussion**, each code thread groups the
-author, file and line, diff, comments and replies. Use **Discussion only** to
+author, file and line, diff, comments and replies. Conversation uses one rounded reading surface for MR details, Pipeline, Stack, Description and the full-width, individually distinguished threads. Select the unresolved count to expand and focus the first unresolved thread; repeat to visit the next unresolved thread, wrapping at the end. The activity filter and unsent drafts are preserved; jumping never resolves a thread. Use **Discussion only** to
 hide system events and **All activity** to restore them. Large images in
 Description and Discussion stay within a compact preview; selecting an
 unlinked image opens the full-resolution viewer and its fit / 100% toggle.

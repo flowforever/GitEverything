@@ -4,6 +4,7 @@ import { PlanComposer } from "@/features/plan/PlanView";
 import { type PlanSeed, usePlanStore } from "@/features/plan/store";
 import { ResearchComposer } from "@/features/research/ResearchView";
 import { type ResearchSeed, useResearchStore } from "@/features/research/store";
+import type { RepoTab } from "@/lib/stores/ui";
 import { useToastClearance } from "@/lib/use-toast-clearance";
 import { SessionComposer } from "./SessionComposer";
 import { useSessionsStore } from "./store";
@@ -24,7 +25,13 @@ type Mode = "delegate" | "plan" | "research";
  * (Brainstorm) or investigates (Deep research) and streams a cited report. Plan
  * and Research never write (no worktree); they sit upstream of Delegate.
  */
-export function SessionActivation({ repoPath }: { repoPath: string }) {
+export function SessionActivation({
+  repoPath,
+  repoOrigin,
+}: {
+  repoPath: string;
+  repoOrigin?: RepoTab;
+}) {
   const [mode, setMode] = useState<Mode>("delegate");
   // Only the delegate arm docks its composer here; the plan and research arms
   // render composers that clear the toasts themselves.
@@ -126,6 +133,7 @@ export function SessionActivation({ repoPath }: { repoPath: string }) {
           <div ref={composerBarRef} className="shrink-0 border-t p-2">
             <SessionComposer
               repoPath={repoPath}
+              repoOrigin={repoOrigin}
               session={null}
               examples={EXAMPLES}
               autoFocus

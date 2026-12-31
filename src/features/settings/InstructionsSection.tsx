@@ -14,19 +14,21 @@ export const InstructionsSection = withForm({
             not implementation."
           </p>
         </div>
-        <form.AppField name="globalInstructions">
-          {(field) => (
-            <field.TextareaField
-              label="Global instructions"
-              rows={6}
-              className="max-h-64"
-              placeholder={
-                "You must follow Conventional Commits.\nAlways explain the business context in the body."
-              }
-            />
-          )}
-        </form.AppField>
-        <div className="space-y-2">
+        <div data-settings-anchor="global-instructions">
+          <form.AppField name="globalInstructions">
+            {(field) => (
+              <field.TextareaField
+                label="Global instructions"
+                rows={6}
+                className="max-h-64"
+                placeholder={
+                  "You must follow Conventional Commits.\nAlways explain the business context in the body."
+                }
+              />
+            )}
+          </form.AppField>
+        </div>
+        <div data-settings-anchor="ai-ignore" className="space-y-2">
           <form.AppField name="aiIgnorePatterns">
             {(field) => (
               <field.TextareaField

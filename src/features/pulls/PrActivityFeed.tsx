@@ -371,8 +371,32 @@ export function PrActivityFeed({
     setDiscussionOnly(only);
     recordDiagnostic("conversation_scope_selected");
   }
-  const unresolved =
-    claims.visibleThreads?.filter((thread) => !thread.isResolved).length ?? 0;
+  const unresolvedIds = new Set(
+    claims.visibleThreads
+      ?.filter((thread) => !thread.isResolved)
+      .map((thread) => thread.id),
+  );
+  const unresolved = unresolvedIds.size;
+  const discussionRef = useRef<HTMLElement>(null);
+  const lastUnresolved = useRef<string | null>(null);
+  const [unresolvedJumpId, setUnresolvedJumpId] = useState<string | null>(null);
+  function jumpToUnresolved() {
+    // Use the actual visible document order, including threads claimed by reviews.
+    // Never jump to a pending draft or change the current activity filter.
+    const ordered = Array.from(
+      discussionRef.current?.querySelectorAll<HTMLButtonElement>(
+        "[data-thread-id]",
+      ) ?? [],
+    )
+      .map((button) => button.dataset.threadId ?? "")
+      .filter((id) => unresolvedIds.has(id));
+    if (ordered.length === 0) return;
+    const current = ordered.indexOf(lastUnresolved.current ?? "");
+    const target = ordered[(current + 1) % ordered.length];
+    lastUnresolved.current = target;
+    setUnresolvedJumpId(target);
+    setRevealThreadId(target);
+  }
   const roleFor = (author: string) =>
     author && author === pr.author
       ? ("Author" as const)
@@ -520,7 +544,7 @@ export function PrActivityFeed({
             // (a 1px border-l rail). GitLab/Bitbucket never reach
             // here — their threads carry no reviewId, so nothing is
             // claimed.
-            <div className="mt-2 border-l pl-3">
+            <div className="conversation-claimed-threads mt-2">
               <ReviewThreadList
                 threads={ownThreads}
                 onQuote={onQuote}
@@ -539,7 +563,13 @@ export function PrActivityFeed({
                 fileDiffLookup={fileDiffLookup}
                 mentions={mentions}
                 revealThreadId={revealThreadId}
-                onRevealed={() => setRevealThreadId(null)}
+                focusRevealId={unresolvedJumpId}
+                timeline
+                authorRoleFor={roleFor}
+                onRevealed={() => {
+                  setRevealThreadId(null);
+                  setUnresolvedJumpId(null);
+                }}
               />
             </div>
           )}
@@ -638,7 +668,11 @@ export function PrActivityFeed({
           }
           editHeld={editHeld}
           revealTarget={thread.id === revealThreadId}
-          onRevealed={() => setRevealThreadId(null)}
+          focusReveal={thread.id === unresolvedJumpId}
+          onRevealed={() => {
+            setRevealThreadId(null);
+            setUnresolvedJumpId(null);
+          }}
         />
       ),
     });
@@ -698,7 +732,11 @@ export function PrActivityFeed({
   // The notice mounts even over an empty feed: its live region only announces
   // text arriving after it is in the DOM, and its wrapper catches a Retry's focus.
   return (
-    <section className="review-workbench-discussion" aria-label="Discussion">
+    <section
+      ref={discussionRef}
+      className="review-workbench-discussion"
+      aria-label="Discussion"
+    >
       <div className="conversation-discussion-header mb-3 flex flex-wrap items-center justify-between gap-2">
         <h3 className="flex min-w-0 flex-wrap items-center gap-2 text-base font-semibold">
           {t("Discussion")}
@@ -706,9 +744,15 @@ export function PrActivityFeed({
             {discussionCount}
           </span>
           {unresolved > 0 && (
-            <span className="text-xs font-medium text-warning tabular-nums">
+            <button
+              type="button"
+              className="conversation-unresolved-jump cursor-pointer text-xs font-medium text-warning tabular-nums"
+              aria-label={t("Jump to unresolved discussion")}
+              title={t("Jump to unresolved discussion")}
+              onClick={jumpToUnresolved}
+            >
               {unresolved} {t("unresolved")}
-            </span>
+            </button>
           )}
         </h3>
         <div

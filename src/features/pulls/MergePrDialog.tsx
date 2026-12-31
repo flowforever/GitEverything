@@ -57,8 +57,7 @@ export function MergePrDialog({
   /** Holds the confirm with this reason (offline) while the dialog stays open. */
   heldReason?: string;
   onConfirm: () => void;
-  /** Arms merge-when-pipeline-succeeds instead of merging now (GitLab-only) —
-   *  reframes the copy + confirm button; the delete-branch checkbox rides the arm. */
+  /** Arms provider-native auto-merge after explicit confirmation. */
   auto?: boolean;
   /** Extra scope this merge takes with it, shown above the options. Absent =
    *  nothing extra to disclose: unstacked, a host whose stacked merges don't
@@ -80,16 +79,18 @@ export function MergePrDialog({
       <DialogContent>
         <DialogHeader>
           <DialogTitle className="pr-8">
-            {auto ? "Auto-merge" : "Merge"} {prNoun} #{number}?
+            {auto ? t("Enable auto-merge") : "Merge"} {prNoun} #{number}?
           </DialogTitle>
           <DialogDescription>
             {auto ? (
               <>
-                {strategyLabel} when the pipeline passes — merges{" "}
+                {strategyLabel} — {t("Merge automatically")}{" "}
                 <span className="font-mono break-all">{headRefName}</span> into{" "}
                 <span className="font-mono break-all">{baseRefName}</span> on{" "}
-                {host} once the running pipeline succeeds. This cannot be easily
-                undone once it merges.
+                {host}.{" "}
+                {t(
+                  "The provider will merge when required checks and approvals are satisfied, possibly immediately. This cannot be easily undone once it merges.",
+                )}
               </>
             ) : (
               <>
@@ -147,7 +148,7 @@ export function MergePrDialog({
             onClick={onConfirm}
           >
             {pending && <Spinner data-icon="inline-start" />}
-            {auto ? "Enable auto-merge" : (confirmLabel ?? strategyLabel)}
+            {auto ? t("Enable auto-merge") : (confirmLabel ?? strategyLabel)}
           </DisabledReasonButton>
         </DialogFooter>
       </DialogContent>

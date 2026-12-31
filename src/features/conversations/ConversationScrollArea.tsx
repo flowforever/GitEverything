@@ -178,6 +178,7 @@ export function ConversationScrollArea({
       className={cn(
         "relative min-h-0 overflow-hidden",
         VIEWPORT_FOCUS_RING_CLASS,
+        reviewScroll && "ge-rounded-scroll-shell",
         className,
       )}
     >

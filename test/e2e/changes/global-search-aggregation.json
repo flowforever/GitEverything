@@ -1,0 +1,11 @@
+{
+  "kind": "feature",
+  "rationale": "Extend the existing Command Palette into local and connected-repository search without changing established keyboard focus or titlebar height; prove exact Settings controls, real continuation and stale HEAD rejection. These candidate subchecks are not complete historical Case/native/package admission; full scope limitations and provider validation remain documented.",
+  "fragments": ["changelog.d/added-global-search.md"],
+  "cases": ["GE-APP-008"],
+  "assertions": [
+    "src/test/global-search.test.tsx",
+    "src/test/global-search-provider.test.ts",
+    "test/desktop-layout-browser/check.mjs"
+  ]
+}

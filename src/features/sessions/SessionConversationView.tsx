@@ -4,9 +4,16 @@ import {
   SparkleIcon,
 } from "@phosphor-icons/react";
 import { AnimatePresence, m } from "motion/react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { CopyIconButton } from "@/components/CopyIconButton";
 import { Spinner } from "@/components/ui/spinner";
+import { useSearchSessionLanding } from "@/features/global-search/deep-links";
 import { useT } from "@/lib/i18n/runtime";
 import { quickTransition } from "@/lib/motion";
 import { useToastClearance } from "@/lib/use-toast-clearance";
@@ -18,6 +25,7 @@ import type { SessionTurn } from "./store";
 /** Shared transcript and scroll behavior for task sessions and read-only chats. */
 export function SessionConversationView({
   turns,
+  searchSessionId,
   baseDir,
   editDiffBase,
   editDiffLive,
@@ -30,6 +38,7 @@ export function SessionConversationView({
   footer,
 }: {
   turns: SessionTurn[];
+  searchSessionId?: string;
   baseDir: string;
   editDiffBase?: string;
   editDiffLive?: boolean;
@@ -103,6 +112,11 @@ export function SessionConversationView({
     if (stick.current || grew) el.scrollTop = el.scrollHeight;
   }, [streamSig]);
 
+  const unpin = useCallback(() => {
+    stick.current = false;
+    setAtBottom(false);
+  }, []);
+  useSearchSessionLanding(searchSessionId, turns, scrollRef, unpin);
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="relative min-h-0 flex-1">
@@ -116,6 +130,7 @@ export function SessionConversationView({
               <TurnView
                 key={`${i}:${turn.prompt.slice(0, 32)}`}
                 turn={turn}
+                searchTurnIndex={searchSessionId ? i : undefined}
                 baseDir={baseDir}
                 // Inline edit-step diffs need the live worktree (freed once kept)
                 // and the base to diff against; omitted for kept sessions. While the
@@ -188,6 +203,7 @@ function RoleLabel({
 
 function TurnView({
   turn,
+  searchTurnIndex,
   baseDir,
   editDiffBase,
   editDiffLive,
@@ -198,6 +214,7 @@ function TurnView({
   copyMessages,
 }: {
   turn: SessionTurn;
+  searchTurnIndex?: number;
   baseDir: string;
   /** Session base commit for inline edit-step diffs (undefined = kept session). */
   editDiffBase?: string;
@@ -219,7 +236,10 @@ function TurnView({
     !running &&
     (turn.status === "error" || (!turn.commitHash && !turn.narration));
   return (
-    <div className="flex flex-col gap-3 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-1">
+    <div
+      data-global-search-turn={searchTurnIndex}
+      className="flex flex-col gap-3 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-1"
+    >
       <div className="flex flex-col gap-1.5">
         <RoleLabel copy={copyMessages ? turn.prompt : undefined}>You</RoleLabel>
         <div className="bg-muted/50 px-3 py-2 text-xs leading-relaxed break-words whitespace-pre-wrap">

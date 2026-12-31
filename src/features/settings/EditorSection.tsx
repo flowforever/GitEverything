@@ -108,7 +108,11 @@ export const EditorSection = withForm({
               }
             }}
           >
-            <SelectTrigger id="editor-select" className="w-full">
+            <SelectTrigger
+              data-settings-anchor="editor"
+              id="editor-select"
+              className="w-full"
+            >
               <SelectValue />
             </SelectTrigger>
             <SelectContent>

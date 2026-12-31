@@ -1,0 +1,1 @@
+- Unify shared glass button, menu, tab, field, checkbox, switch and dialog materials with complete edges, theme colors and preserved keyboard focus, including reduced motion and transparency.

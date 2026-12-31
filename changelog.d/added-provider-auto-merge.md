@@ -1,0 +1,1 @@
+- Enable and cancel provider-native auto-merge from the Merge menu for eligible GitHub pull requests and GitLab merge requests, with live server status and confirmation.

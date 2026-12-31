@@ -104,6 +104,7 @@ function LocalDiagnostics() {
         )}
       </p>
       <fieldset
+        data-settings-anchor="diagnostic-range"
         disabled={working}
         className="flex flex-wrap items-center gap-x-4 gap-y-2"
       >
@@ -160,6 +161,7 @@ function LocalDiagnostics() {
         size="sm"
         variant="outline"
         disabled={working}
+        data-settings-anchor="diagnostic-report"
         onClick={() => void generate()}
       >
         {t("Generate log report")}

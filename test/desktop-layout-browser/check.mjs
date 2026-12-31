@@ -2098,10 +2098,17 @@ try {
     ["mywork", "vertical", 1440, 900, false],
     ["mywork", "compact", 1440, 900, false],
     ["mywork", "compact", 1024, 768, false],
+    ["mywork", "vertical", 1440, 900, true],
+    ["mywork", "compact", 1024, 768, true],
     ["repositories", "vertical", 1440, 900, false],
     ["repositories", "compact", 1440, 900, false],
     ["settings", "vertical", 1440, 900, false],
     ["settings", "compact", 1024, 768, true],
+    ["settings", "vertical", 1440, 900, true],
+    ["settings", "compact", 1440, 900, false],
+    ["settings", "horizontal", 1440, 900, false],
+    ["repositories", "horizontal", 1440, 900, false],
+    ["all-worktrees", "horizontal", 1440, 900, false],
     ["help", "horizontal", 1024, 768, false],
     ["help", "vertical", 1440, 900, false],
     ["help", "compact", 1440, 900, false],
@@ -2238,7 +2245,18 @@ try {
         const status = [...header.querySelectorAll('.work-status-switch button')].filter(shown);
         const search = [...header.querySelectorAll('[data-work-filter]')].filter(shown);
         const queues = [...header.querySelectorAll('select[aria-label="Work queues"]')].filter(shown);
-        return { status:status.map(inspect), search:search.map(inspect), queues:queues.map(inspect), header:inspect(header), unified:[...header.querySelectorAll(".ge-workbench-control")].filter(shown).map(inspect) };
+        const scope = document.querySelector('.my-work-design [aria-label="Personal merge request scope"]');
+        const list = document.querySelector(".my-work-design .work-list");
+        const parent = scope?.parentElement;
+        const scopeGeometry = scope && list && parent ? {
+          buttons: [...scope.querySelectorAll("button")].map(b => b.textContent.trim()),
+          direct: parent === list.parentElement,
+          fromTop: scope.getBoundingClientRect().top - parent.getBoundingClientRect().top,
+          padding: parseFloat(getComputedStyle(parent).paddingTop),
+          toList: list.getBoundingClientRect().top - scope.getBoundingClientRect().bottom,
+          gap: parseFloat(getComputedStyle(parent).rowGap),
+        } : null;
+        return { status:status.map(inspect), search:search.map(inspect), queues:queues.map(inspect), header:inspect(header), unified:[...header.querySelectorAll(".ge-workbench-control")].filter(shown).map(inspect), scopeGeometry, summaryWrappers:document.querySelectorAll(".my-work-design .ge-work-overview, .my-work-design .ge-overview-grid, .my-work-design .ge-overview-card").length };
       })()`);
       const noOverlap = (boxes) =>
         boxes.every((a, i) =>
@@ -2281,6 +2299,27 @@ try {
           "only one visible My Work filter",
         );
         assert.equal(controls.queues.length, layout !== "horizontal" ? 1 : 0);
+        assert.equal(
+          controls.summaryWrappers,
+          0,
+          "no My Work summary cards or wrapper",
+        );
+        if (layout !== "horizontal") {
+          const scope = controls.scopeGeometry;
+          assert.ok(scope?.direct, JSON.stringify(scope));
+          assert.deepEqual(scope.buttons, [
+            "All my work",
+            "Assigned to me",
+            "Reviewing",
+            "My MRs",
+            "Team",
+          ]);
+          assert.ok(
+            Math.abs(scope.fromTop - scope.padding) <= 1 &&
+              Math.abs(scope.toList - scope.gap) <= 1,
+            JSON.stringify(scope),
+          );
+        } else assert.equal(controls.scopeGeometry, null);
         assert.ok(controls.unified.length >= 7, JSON.stringify(controls));
         assert.ok(
           controls.unified.every(
@@ -2346,6 +2385,85 @@ try {
       assert.equal(geometry.railBorder, "0px");
       assert.notEqual(geometry.railRadius, "0px");
     } else assert.equal(geometry.rail, null);
+    // Check the actual workspace and body origin, not hardcoded per-page offsets.
+    const shellAlignment = await evaluate(`(() => {
+      const frame=document.querySelector(".gd-desktop-content");
+      const rail=document.querySelector(".work-vertical-tabs");
+      const r=frame.getBoundingClientRect();
+      const origin=r.top+parseFloat(getComputedStyle(frame).paddingTop);
+      const layout=${JSON.stringify(layout)};
+      const surface=${JSON.stringify(surface)};
+      const selector={
+        mywork:".my-work-design > section",
+        repositories:layout==="horizontal"?".repositories-frame":".repositories-layout",
+        settings:".ge-page-heading",
+        help:layout==="horizontal"?".ge-help-toolbar":".gd-section-rail",
+        "all-worktrees":layout==="horizontal"?".ge-all-worktrees-toolbar":"[data-workspace-toolbar-align]"
+      }[surface];
+      const primary=frame.querySelector(selector);
+      return {origin, frameTop:r.top, rail:rail?.getBoundingClientRect().top, primary:primary?.getBoundingClientRect().top};
+    })()`);
+    assert.ok(
+      Math.abs(shellAlignment.origin - shellAlignment.frameTop - 6) <= 1,
+      JSON.stringify(shellAlignment),
+    );
+    if (layout !== "horizontal") {
+      assert.ok(
+        Math.abs(shellAlignment.rail - shellAlignment.origin) <= 1,
+        JSON.stringify(shellAlignment),
+      );
+      const selected = await evaluate(`(() => {
+        const rail=document.querySelector(".work-vertical-tabs");
+        const layer=rail.querySelector("[data-glass-selection]");
+        const active=rail.querySelector('[data-work-tab][aria-selected="true"]');
+        const pill=active.closest(".work-document-pill");
+        const p=pill.getBoundingClientRect(), l=layer.getBoundingClientRect(), r=rail.getBoundingClientRect();
+        const style=getComputedStyle(layer);
+        return {same:["x","y","width","height"].every(k=>Math.abs(p[k]-l[k])<2),
+          contained:l.top>=r.top && l.left>=r.left && l.right<=r.right+1 && l.bottom<=r.bottom+1,
+          radius:parseFloat(style.borderTopLeftRadius), shadow:style.boxShadow,
+          clickable:active.contains(document.elementFromPoint(p.x+p.width/2,p.y+p.height/2)),
+          pointer:style.pointerEvents};
+      })()`);
+      assert.ok(
+        selected.same &&
+          selected.contained &&
+          selected.radius > 0 &&
+          selected.clickable,
+        JSON.stringify(selected),
+      );
+      assert.equal(selected.pointer, "none");
+      assert.ok(
+        selected.shadow.indexOf("0px 0px 0px 1px") >= 0 &&
+          selected.shadow.indexOf("0px 0px 0px 1px") <
+            selected.shadow.indexOf("0px 2px 0px"),
+        selected.shadow,
+      );
+    }
+    if (surface === "settings" || surface === "help") {
+      const panelGeometry = await evaluate(`(() => {
+        const shell=document.querySelector(".ge-rounded-scroll-shell");
+        const root=shell.querySelector(':scope > [data-slot="scroll-area"]');
+        const viewport=root.querySelector('[data-slot="scroll-area-viewport"]');
+        const s=shell.getBoundingClientRect(), v=root.getBoundingClientRect();
+        const inset=[v.top-s.top,v.left-s.left,s.right-v.right,s.bottom-v.bottom];
+        return {inset,radius:parseFloat(getComputedStyle(shell).borderRadius),overflow:getComputedStyle(viewport).overflowY};
+      })()`);
+      assert.ok(
+        panelGeometry.radius > 0 && panelGeometry.inset.every((n) => n >= 4),
+        JSON.stringify(panelGeometry),
+      );
+      assert.ok(
+        Math.max(...panelGeometry.inset) - Math.min(...panelGeometry.inset) <=
+          1,
+        JSON.stringify(panelGeometry),
+      );
+      assert.match(panelGeometry.overflow, /auto|scroll/);
+    }
+    assert.ok(
+      Math.abs(shellAlignment.primary - shellAlignment.origin) <= 1,
+      JSON.stringify(shellAlignment),
+    );
     const titlebarControls = await evaluate(`(() => {
       const toggle = document.querySelector(".work-layout-toggle");
       const keyboard = document.querySelector('.work-titlebar-tabs button[aria-label="Keyboard shortcuts"]');
@@ -2412,13 +2530,13 @@ try {
     }
     if (layout !== "horizontal") {
       const rail = await evaluate(`(() => {
-        const search = document.querySelector(".work-sidebar-search");
+        const search = document.querySelector(".work-global-search");
         const footer = document.querySelector(".work-vertical-footer");
         const queues = document.querySelector(".work-sidebar-queues");
-        return { search:!!search, footer:!!footer, queueTransparent:!queues || getComputedStyle(queues).backgroundColor === "rgba(0, 0, 0, 0)" };
+        return { search:!!search && !document.querySelector(".work-sidebar-search"), footer:!!footer, queueTransparent:!queues || getComputedStyle(queues).backgroundColor === "rgba(0, 0, 0, 0)" };
       })()`);
       assert.ok(
-        rail.search && rail.footer && rail.queueTransparent,
+        rail.search && !rail.footer && rail.queueTransparent,
         JSON.stringify(rail),
       );
     }
@@ -2426,6 +2544,81 @@ try {
     assert.ok(!geometry.uiFont.includes("JetBrains"), geometry.uiFont);
     console.log(
       `${surface} / ${layout} ${width}x${height}: ${JSON.stringify(geometry)}`,
+    );
+  }
+  // The global search control belongs to existing chrome in every layout.
+  // This journey uses the actual command palette and Settings screen, not a mock.
+  for (const [layout, width, dark] of [
+    ["vertical", 1440, false],
+    ["compact", 1024, true],
+    ["horizontal", 1440, false],
+  ]) {
+    const url =
+      fixture +
+      `?page=repositories&layout=${layout}&dark=${dark ? 1 : 0}&global-search=1`;
+    await send("Emulation.setDeviceMetricsOverride", {
+      width,
+      height: 900,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    await send("Page.navigate", { url });
+    await until(
+      () =>
+        evaluate(
+          `location.href===${JSON.stringify(url)} && !!document.querySelector(".work-global-search")`,
+        ),
+      "global search chrome",
+    );
+    const chrome = await evaluate(
+      `(()=>{const control=document.querySelector(".work-global-search");return {right:control.getBoundingClientRect().right,top:control.getBoundingClientRect().top,height:control.getBoundingClientRect().height,rail:!!document.querySelector(".work-sidebar-search"),count:document.querySelectorAll(".work-global-search").length}})()`,
+    );
+    assert.equal(chrome.rail, false, JSON.stringify(chrome));
+    assert.equal(chrome.count, 1, JSON.stringify(chrome));
+    assert.ok(
+      chrome.right > width - 150 && Math.abs(chrome.height - 32) < 1,
+      JSON.stringify(chrome),
+    );
+    await evaluate('document.querySelector(".work-global-search").click()');
+    await until(
+      () =>
+        evaluate(
+          `!!document.querySelector('[role="dialog"] input[aria-label="Search commands"]')`,
+        ),
+      "global search open",
+    );
+    await evaluate(
+      `document.querySelector('[role="dialog"] input[aria-label="Search commands"]').focus()`,
+    );
+    await send("Input.insertText", { text: "interface zoom" });
+    await until(
+      () =>
+        evaluate(
+          `[...document.querySelectorAll('[role="dialog"] button')].some(el=>el.innerText.includes("Interface zoom")&&el.innerText.includes("Appearance"))`,
+        ),
+      "settings search result",
+    );
+    await evaluate(
+      `[...document.querySelectorAll('[role="dialog"] button')].find(el=>el.innerText.includes("Interface zoom")&&el.innerText.includes("Appearance")).click()`,
+    );
+    await until(
+      () =>
+        evaluate(
+          `document.activeElement?.dataset.settingsAnchor==="zoom"&&document.activeElement?.dataset.globalSearchHighlight==="true"`,
+        ),
+      "exact Settings control revealed",
+    );
+    console.log(
+      "Global search real renderer",
+      layout,
+      width,
+      dark,
+      JSON.stringify(chrome),
+    );
+    evidence(
+      "GE-APP-008",
+      "global-search-titlebar-and-exact-settings-control",
+      `${layout}/${dark ? "dark" : "light"}`,
     );
   }
   // Real production My Works with two providers on the same repository path.
@@ -2899,6 +3092,181 @@ try {
       evidence("GE-REP-003", "search-geometry-stable-on-type-clear", layout);
     console.log("Workspace loading " + page + "/" + layout + " passed");
   }
+
+  // Shared control material uses actual production Settings/Repositories
+  // controls. No replacement markup or CSS. Native packaged verification is separate.
+  for (const dark of [false, true]) {
+    const url =
+      fixture +
+      `?page=settings&layout=vertical&panel=general&dark=${dark ? 1 : 0}`;
+    await send("Page.navigate", { url });
+    const toggle = '[data-slot="switch"]:not([data-disabled])';
+    await until(
+      () =>
+        evaluate(
+          `location.href === ${JSON.stringify(url)} && !!document.querySelector(${JSON.stringify(toggle)})`,
+        ),
+      "shared glass switch " + (dark ? "dark" : "light"),
+    );
+    const read = () =>
+      evaluate(`(() => {
+        const e = document.querySelector(${JSON.stringify(toggle)});
+        const s = getComputedStyle(e);
+        const b = e.getBoundingClientRect();
+        const ctx=document.createElement("canvas").getContext("2d",{willReadFrequently:true});
+        const rgb=(css,under)=>{ctx.clearRect(0,0,1,1);ctx.fillStyle=under;ctx.fillRect(0,0,1,1);ctx.fillStyle=css;ctx.fillRect(0,0,1,1);return [...ctx.getImageData(0,0,1,1).data].slice(0,3)};
+        const lum=(v)=>v.map(c=>c/255).map(c=>c<=.04045?c/12.92:((c+.055)/1.055)**2.4).reduce((a,c,i)=>a+c*[.2126,.7152,.0722][i],0);
+        const contrast=(a,b)=>(Math.max(lum(a),lum(b))+.05)/(Math.min(lum(a),lum(b))+.05);
+        const track=rgb(s.backgroundColor,getComputedStyle(document.documentElement).getPropertyValue("--background").trim());
+        const trackCss="rgb("+track.join(",")+")";
+        const thumb=rgb(getComputedStyle(e.querySelector('[data-slot="switch-thumb"]')).backgroundColor,trackCss);
+        return {checked:e.getAttribute("aria-checked"), contrast:contrast(track,thumb),radius:parseFloat(s.borderTopLeftRadius),
+          sheen:s.backgroundImage, shadow:s.boxShadow, focus:e.matches(":focus-visible"),
+          w:b.width,h:b.height, filter:s.filter, backdrop:s.backdropFilter};
+      })()`);
+    const before = await read();
+    assert.ok(before.radius >= 7);
+    assert.notEqual(before.sheen, "none");
+    assert.notEqual(before.shadow, "none");
+    assert.equal(before.filter, "none");
+    assert.equal(before.backdrop, "none");
+    assert.ok(
+      before.contrast >= 3,
+      "switch thumb contrast " + JSON.stringify(before),
+    );
+    await evaluate(`document.querySelector(${JSON.stringify(toggle)}).focus()`);
+    await send("Input.dispatchKeyEvent", {
+      type: "rawKeyDown",
+      key: " ",
+      code: "Space",
+      windowsVirtualKeyCode: 32,
+    });
+    await send("Input.dispatchKeyEvent", {
+      type: "keyUp",
+      key: " ",
+      code: "Space",
+      windowsVirtualKeyCode: 32,
+    });
+    await until(
+      async () => (await read()).checked !== before.checked,
+      "switch keyboard toggle",
+    );
+    const focused = await read();
+    assert.equal(focused.w, before.w);
+    assert.equal(focused.h, before.h);
+    assert.equal(focused.focus, true);
+    assert.ok(
+      focused.contrast >= 3,
+      "switch thumb contrast " + JSON.stringify(focused),
+    );
+    assert.notEqual(focused.shadow, "none", "keyboard focus ring retained");
+    // Restore the draft using the same real keyboard action before navigation.
+    await send("Input.dispatchKeyEvent", {
+      type: "rawKeyDown",
+      key: " ",
+      code: "Space",
+      windowsVirtualKeyCode: 32,
+    });
+    await send("Input.dispatchKeyEvent", {
+      type: "keyUp",
+      key: " ",
+      code: "Space",
+      windowsVirtualKeyCode: 32,
+    });
+    await until(
+      async () => (await read()).checked === before.checked,
+      "switch draft restored",
+    );
+    await send("Emulation.setEmulatedMedia", {
+      features: [
+        { name: "prefers-reduced-transparency", value: "reduce" },
+        { name: "prefers-reduced-motion", value: "reduce" },
+      ],
+    });
+    if (
+      await evaluate(
+        'matchMedia("(prefers-reduced-transparency: reduce)").matches',
+      )
+    ) {
+      assert.equal((await read()).sheen, "none");
+    }
+    assert.equal(
+      await evaluate(
+        `getComputedStyle(document.querySelector(${JSON.stringify(toggle)})).transitionDuration`,
+      ),
+      "0s",
+    );
+    await send("Emulation.setEmulatedMedia", { features: [] });
+    const rulesUrl =
+      fixture +
+      `?page=settings&layout=vertical&panel=automations&dark=${dark ? 1 : 0}`;
+    await send("Page.navigate", { url: rulesUrl });
+    const checkbox = '[data-slot="checkbox"]:not([data-disabled])';
+    await until(
+      () =>
+        evaluate(
+          `location.href === ${JSON.stringify(rulesUrl)} && !!document.querySelector(${JSON.stringify(checkbox)})`,
+        ),
+      "real automation checkbox",
+    );
+    const checkPaint = await evaluate(`(() => {
+      const e=document.querySelector(${JSON.stringify(checkbox)});
+      const s=getComputedStyle(e);
+      const bounds=e.getBoundingClientRect();
+      return {radii:[s.borderTopLeftRadius,s.borderTopRightRadius,s.borderBottomLeftRadius,s.borderBottomRightRadius],
+        sheen:s.backgroundImage, filter:s.filter, backdrop:s.backdropFilter, w:bounds.width,h:bounds.height};
+    })()`);
+    assert.ok(
+      checkPaint.radii.every((r) => parseFloat(r) > 0),
+      "checkbox corners " + JSON.stringify(checkPaint),
+    );
+    assert.notEqual(checkPaint.sheen, "none");
+    assert.equal(checkPaint.filter, "none");
+    assert.equal(checkPaint.backdrop, "none");
+    assert.ok(checkPaint.w > 0 && checkPaint.h > 0);
+    const commandUrl =
+      fixture +
+      `?page=settings&layout=vertical&panel=commands&dark=${dark ? 1 : 0}`;
+    await send("Page.navigate", { url: commandUrl });
+    await until(
+      () =>
+        evaluate(
+          `location.href === ${JSON.stringify(commandUrl)} && [...document.querySelectorAll(".gd-desktop-content main button")].some(e=>e.textContent.trim()==="Add command")`,
+        ),
+      "real command settings",
+    );
+    await evaluate(
+      `[...document.querySelectorAll(".gd-desktop-content main button")].find(e=>e.textContent.trim()==="Add command").click()`,
+    );
+    await until(
+      () =>
+        evaluate(
+          `!!document.querySelector('[data-slot="dialog-content"][data-open] [data-slot="input"]')`,
+        ),
+      "real shared dialog input",
+    );
+    const dialogPaint = await evaluate(`(() => {
+      const d=document.querySelector('[data-slot="dialog-content"][data-open]');
+      const i=d.querySelector('[data-slot="input"]');
+      const ds=getComputedStyle(d),is=getComputedStyle(i);
+      return {dialogSheen:ds.backgroundImage,inputSheen:is.backgroundImage,dialogBlur:ds.backdropFilter,inputBlur:is.backdropFilter,filter:ds.filter,radius:parseFloat(ds.borderTopLeftRadius)};
+    })()`);
+    assert.notEqual(dialogPaint.dialogSheen, "none");
+    assert.notEqual(dialogPaint.inputSheen, "none");
+    assert.equal(dialogPaint.dialogBlur, "none");
+    assert.equal(dialogPaint.inputBlur, "none");
+    assert.equal(dialogPaint.filter, "none");
+    assert.ok(dialogPaint.radius > 0);
+    evidence(
+      "GE-APP-007",
+      "shared-control-material-and-keyboard",
+      dark ? "vertical/dark" : "vertical/light",
+    );
+    console.log(
+      "Shared glass controls " + (dark ? "dark" : "light") + " passed",
+    );
+  }
+
   const docsDir = process.env.GE_DESKTOP_DOCS_SCREENSHOT_DIR;
   if (docsDir) {
     await mkdir(docsDir, { recursive: true });

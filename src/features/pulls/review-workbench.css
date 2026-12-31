@@ -57,7 +57,7 @@
   align-items: center;
   gap: 0.5rem;
   width: 100%;
-  height: var(--mr-review-nav-height, 36px);
+  height: var(--mr-review-nav-height, var(--ge-toolbar-row-height, 36px));
   min-width: 0;
   /* Extreme widths scroll in one row instead of clipping actions or wrapping. */
   overflow: auto hidden;
@@ -90,7 +90,8 @@
 .review-workbench-tab {
   flex: none;
   width: auto;
-  height: 100%;
+  block-size: var(--ge-toolbar-segment-height, 26px);
+  min-block-size: var(--ge-toolbar-segment-height, 26px);
   gap: 0.25rem;
   padding-inline: 0.5rem;
   border: 0;
@@ -125,12 +126,12 @@
 }
 
 .review-workbench-panes {
-  --mr-review-nav-height: calc(var(--ge-toolbar-height, 32px) + 4px);
+  --mr-review-nav-height: var(--ge-toolbar-row-height, 36px);
   --mr-review-file-header-height: var(--ge-toolbar-height, 32px);
 }
 
 .review-workbench-chat-header {
-  height: var(--mr-review-nav-height, 36px);
+  height: var(--mr-review-nav-height, var(--ge-toolbar-row-height, 36px));
   border-color: var(--ge-line, var(--border));
 }
 
@@ -170,9 +171,17 @@
 }
 
 .review-workbench-link-group {
+  box-sizing: border-box;
+  block-size: var(--ge-toolbar-height, 32px);
+  padding-block: 3px;
   gap: 0.125rem;
   border-radius: var(--ge-control-radius, 0.5rem);
   background: var(--review-raised);
+}
+
+.review-workbench-link-group button {
+  block-size: var(--ge-toolbar-segment-height, 26px);
+  min-block-size: var(--ge-toolbar-segment-height, 26px);
 }
 
 .review-workbench-nav-author,
@@ -1103,4 +1112,182 @@
 }
 [data-loading-rail-collapsed] + main [data-diff-path-row] {
   position: relative;
+}
+
+/* Conversation owns a single reading surface. Its outer radius also clips
+   the local scroll viewport; no theme/body or sibling tab styling changes. */
+.review-conversation-panel {
+  border: 1px solid var(--ge-line, var(--border));
+  border-radius: var(--ge-panel-radius, 0.75rem);
+  background: var(--review-panel);
+  --conversation-thread-fill: color-mix(
+    in oklch,
+    var(--review-panel) 82%,
+    var(--review-raised)
+  );
+}
+
+.review-conversation-panel .review-workbench-header,
+.review-conversation-panel .review-conversation-content,
+.review-conversation-panel .conversation-description,
+.review-conversation-panel .conversation-description-header {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+}
+
+.review-conversation-panel .review-workbench-pipeline-section {
+  padding-inline: 0;
+}
+
+/* Keep the disclosure controls and bounded nested scroll regions, but do not
+   add another competing card around pipeline jobs or stack members. */
+.review-conversation-panel
+  :is(
+    .review-workbench-conversation-pipeline,
+    .review-workbench-conversation-stack
+  )
+  :is(.max-h-64, .max-h-48) {
+  border: 0;
+  margin-block-start: 0.25rem;
+  padding-inline: 0.5rem;
+}
+
+.review-conversation-panel .conversation-description-header {
+  padding-inline: 0;
+}
+
+.review-conversation-panel .conversation-description-body:not([hidden]) {
+  border: 0;
+  padding: 0.375rem 0 0.75rem;
+}
+
+.review-conversation-panel .review-workbench-discussion {
+  border-top: 1px solid var(--ge-line, var(--border));
+  padding-block-start: 0.75rem;
+}
+
+.review-conversation-panel .discussion-timeline > li {
+  padding-inline-start: 0;
+  padding-block-end: 0.75rem;
+}
+
+.review-conversation-panel .discussion-timeline > li::before {
+  display: none;
+}
+
+.review-conversation-panel
+  .discussion-timeline
+  :is([data-discussion-card], .conversation-code-thread) {
+  background: var(--conversation-thread-fill);
+}
+
+.review-conversation-panel
+  .discussion-timeline
+  :is([data-discussion-card], [data-discussion-row="root"])
+  > [data-discussion-header] {
+  min-height: 2.5rem;
+  border: 0;
+  background: transparent;
+  padding: 0.5rem 0.875rem;
+  padding-inline-start: 3.125rem;
+}
+
+.review-conversation-panel
+  .discussion-timeline
+  :is([data-discussion-card], .conversation-code-thread)
+  .discussion-timeline-avatar {
+  inset-inline-start: 0.625rem;
+  inset-block-start: 0.375rem;
+  background: transparent;
+}
+
+.review-conversation-panel .discussion-timeline .conversation-comment-body {
+  padding: 0.25rem 0.875rem 0.75rem;
+  padding-inline-start: 3.125rem;
+}
+
+.review-conversation-panel
+  .conversation-code-thread
+  [data-discussion-file-header] {
+  margin-inline: 3.125rem 0.875rem;
+  min-height: 2rem;
+  border: 1px solid var(--ge-line, var(--border));
+  border-radius: 0.375rem;
+  background: var(--review-panel);
+}
+
+.review-conversation-panel
+  .conversation-code-thread:has([aria-expanded="false"])
+  > [data-discussion-file-header] {
+  margin: 0;
+  border: 0;
+  background: transparent;
+}
+
+.review-conversation-panel .conversation-code-excerpt {
+  padding-inline: 3.125rem 0.875rem;
+}
+
+.review-conversation-panel
+  .conversation-code-thread
+  [data-discussion-row="reply"] {
+  margin: 0.25rem 0.875rem 0.5rem 3.125rem;
+  border: 0;
+  border-inline-start: 2px solid var(--ge-line, var(--border));
+  padding-inline-start: 0.625rem;
+}
+
+.review-conversation-panel
+  .discussion-timeline
+  [data-discussion-row="reply"]
+  > [data-discussion-header] {
+  padding: 0.25rem 0.375rem 0;
+}
+
+.review-conversation-panel
+  .discussion-timeline
+  [data-discussion-row="reply"]
+  .conversation-comment-body {
+  padding-inline: 2.125rem 0.375rem;
+}
+
+.review-conversation-panel .conversation-thread-footer {
+  background: transparent;
+}
+
+.review-conversation-panel .discussion-timeline [data-timeline-event-icon],
+.review-conversation-panel
+  .discussion-timeline
+  > li
+  > div:not([data-discussion-card]):not(.conversation-code-thread)
+  > .discussion-timeline-avatar {
+  position: static;
+  width: 1.75rem;
+  height: 1.75rem;
+  flex: 0 0 1.75rem;
+  background: transparent;
+}
+
+.review-conversation-panel
+  .discussion-timeline
+  li:has([data-timeline-event-icon]) {
+  min-height: 1.75rem;
+  padding-inline: 0.5rem;
+  padding-block-end: 0.25rem;
+}
+
+.review-conversation-panel .conversation-unresolved-jump {
+  border-radius: 0.25rem;
+  padding: 0.125rem 0.375rem;
+}
+
+.review-conversation-panel .conversation-unresolved-jump:hover {
+  background: var(--review-raised);
+}
+
+.review-conversation-panel
+  :is(.conversation-unresolved-jump:focus-visible, [data-unresolved-jump]) {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
 }

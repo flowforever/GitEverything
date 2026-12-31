@@ -1,0 +1,10 @@
+{
+  "kind": "fix",
+  "rationale": "Remove the redundant expanded and compact Settings and Help sidebar footer buttons, keeping command/keyboard and native menu Settings access with exactly one reusable tab, and preserve titlebar global search in every layout. Local actual candidate assertions concern current source only and do not represent historical/native/package admission.",
+  "fragments": ["changelog.d/changed-workspace-utility-navigation.md"],
+  "cases": ["GE-APP-004"],
+  "assertions": [
+    "src/test/work-document-tabs.test.tsx",
+    "test/desktop-layout-browser/check.mjs"
+  ]
+}

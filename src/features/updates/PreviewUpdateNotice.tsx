@@ -241,7 +241,7 @@ function TitleBarUpdatePopover({ update }: { update: TitleBarUpdate }) {
       <PopoverTrigger
         aria-label={`${label}: ${update.version}`}
         title={`${label}: ${update.version}`}
-        className="flex h-7 shrink-0 items-center gap-1.5 rounded-md border border-primary/30 bg-primary/10 px-2 text-xs font-semibold whitespace-nowrap text-primary hover:bg-primary/15 focus-visible:outline-2 focus-visible:outline-ring"
+        className="flex h-[var(--ge-toolbar-height)] shrink-0 items-center gap-1.5 rounded-md border border-primary/30 bg-primary/10 px-2 text-xs font-semibold whitespace-nowrap text-primary hover:bg-primary/15 focus-visible:outline-2 focus-visible:outline-ring"
       >
         <UploadSimpleIcon aria-hidden className="size-3.5" />
         <span className="hidden min-[520px]:inline">{label}</span>

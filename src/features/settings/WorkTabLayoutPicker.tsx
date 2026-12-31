@@ -35,7 +35,7 @@ export function WorkTabLayoutPicker({
   const t = useT();
   const name = useId();
   return (
-    <SettingsGroup title={t("Workspace layout")}>
+    <SettingsGroup searchId="workspace-layout" title={t("Workspace layout")}>
       <div className="@container/layout-picker">
         <fieldset className="grid grid-cols-1 gap-2 p-3">
           <legend className="sr-only">{t("Workspace layout")}</legend>

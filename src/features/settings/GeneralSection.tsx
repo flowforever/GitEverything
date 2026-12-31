@@ -17,12 +17,14 @@ import { settingsFormOpts } from "./settings-form";
 
 function ToggleRow({
   label,
+  searchId,
   children,
   checked,
   onCheckedChange,
   onBlur,
 }: {
   label: string;
+  searchId: string;
   children: ReactNode;
   checked: boolean;
   onCheckedChange: (checked: boolean) => void;
@@ -31,6 +33,7 @@ function ToggleRow({
   const id = useId();
   return (
     <SettingsRow
+      searchId={searchId}
       control={
         <Switch
           id={id}
@@ -83,6 +86,7 @@ export const GeneralSection = withForm({
           <form.AppField name="closeToTray">
             {(field) => (
               <ToggleRow
+                searchId="close-to-tray"
                 label={t("Keep running in the tray when the window is closed")}
                 checked={field.state.value}
                 onCheckedChange={field.handleChange}
@@ -98,6 +102,7 @@ export const GeneralSection = withForm({
           <form.AppField name="myWorkIncludeGitHub">
             {(field) => (
               <ToggleRow
+                searchId="github-work"
                 label={t("Include GitHub pull requests in My Works")}
                 checked={field.state.value}
                 onCheckedChange={(value) => {
@@ -117,6 +122,7 @@ export const GeneralSection = withForm({
           <form.AppField name="openClipboardMergeRequests">
             {(field) => (
               <ToggleRow
+                searchId="clipboard-mr"
                 label={t("Open GitLab MR links from the clipboard")}
                 checked={field.state.value}
                 onCheckedChange={field.handleChange}
@@ -136,6 +142,7 @@ export const GeneralSection = withForm({
           <form.AppField name="hideAi">
             {(field) => (
               <ToggleRow
+                searchId="hide-ai"
                 label={t("Hide AI features")}
                 checked={field.state.value}
                 onCheckedChange={field.handleChange}
@@ -169,6 +176,7 @@ export const GeneralSection = withForm({
           <form.AppField name="autoFetch">
             {(field) => (
               <ToggleRow
+                searchId="auto-fetch"
                 label={t("Automatically fetch from your remotes")}
                 checked={field.state.value}
                 onCheckedChange={field.handleChange}
@@ -186,6 +194,7 @@ export const GeneralSection = withForm({
           </form.AppField>
           {autoFetchOn && (
             <SettingsRow
+              searchId="fetch-interval"
               control={
                 <div className="w-40 [&_[data-slot=select-trigger]]:rounded-lg">
                   <form.AppField name="autoFetchInterval">
@@ -212,6 +221,7 @@ export const GeneralSection = withForm({
           <form.AppField name="autoStashOnPull">
             {(field) => (
               <ToggleRow
+                searchId="auto-stash"
                 label={t(
                   "Automatically stash and reapply on pull, merge, rebase, and branch updates",
                 )}
@@ -229,6 +239,7 @@ export const GeneralSection = withForm({
           <form.AppField name="reapplyStashOnSwitch">
             {(field) => (
               <ToggleRow
+                searchId="reapply-stash"
                 label={t("Reapply stashed changes after switching branches")}
                 checked={field.state.value}
                 onCheckedChange={field.handleChange}
@@ -243,6 +254,7 @@ export const GeneralSection = withForm({
           <form.AppField name="createPrsAsDraft">
             {(field) => (
               <ToggleRow
+                searchId="draft-prs"
                 label={t("Create pull requests as drafts")}
                 checked={field.state.value}
                 onCheckedChange={field.handleChange}
@@ -262,6 +274,7 @@ export const GeneralSection = withForm({
           <form.AppField name="fetchLinkPreviews">
             {(field) => (
               <ToggleRow
+                searchId="link-previews"
                 label={t("Fetch link previews")}
                 checked={field.state.value}
                 onCheckedChange={field.handleChange}
@@ -279,6 +292,7 @@ export const GeneralSection = withForm({
           <form.AppField name="analyticsEnabled">
             {(field) => (
               <ToggleRow
+                searchId="analytics"
                 label={t("Send anonymous usage data")}
                 checked={field.state.value}
                 onCheckedChange={field.handleChange}
@@ -295,6 +309,7 @@ export const GeneralSection = withForm({
           <form.AppField name="recordReplay">
             {(field) => (
               <ToggleRow
+                searchId="record-replay"
                 label={t("Allow masked session recordings")}
                 checked={field.state.value}
                 onCheckedChange={field.handleChange}

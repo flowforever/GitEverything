@@ -5,7 +5,7 @@
   display: inline-grid;
   flex: none;
   inline-size: 36px;
-  block-size: 30px;
+  block-size: var(--ge-toolbar-height, 32px);
   place-items: center;
   border-radius: var(--ge-control-radius, 7px);
   color: var(--muted-foreground);

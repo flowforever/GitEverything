@@ -354,6 +354,180 @@ pub async fn work_repo_page(mut request: RepoPageRequest) -> AppResult<RepoPage>
     }
 }
 
+
+/// Global search deliberately has no My Works membership restriction. It
+/// searches a proved local origin using the active provider account, one real
+/// repository page at a time. Search text never leaves the local process.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GlobalRepoSearchRequest {
+    repo_path: String,
+    provider: Provider,
+    host: String,
+    repo_full_name: String,
+    login: String,
+    review: bool,
+    query: String,
+    cursor: Option<String>,
+    #[serde(default)]
+    discussions: bool,
+}
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GlobalRepoSearchPage {
+    items: Vec<GlobalRepoSearchHit>,
+    next_cursor: Option<String>,
+    partial: bool,
+}
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct GlobalRepoSearchHit {
+    item: MyWorkItem,
+    content_match: bool,
+}
+impl GlobalRepoSearchRequest {
+    fn identity(&self, item: &MyWorkItem) -> bool {
+        item.provider == self.provider && item.is_pull_request == self.review
+            && item.host.eq_ignore_ascii_case(&self.host)
+            && item.repo_full_name.eq_ignore_ascii_case(&self.repo_full_name)
+    }
+    fn matches_text(&self, text: &str) -> bool {
+        let haystack = text.to_lowercase().replace('-', "");
+        let mut tokens = self.query.split_whitespace().map(|q| q.to_lowercase().replace('-', "")).filter(|q| !q.is_empty()).peekable();
+        tokens.peek().is_some() && tokens.all(|q| haystack.contains(&q))
+    }
+    fn matches(&self, item: &MyWorkItem) -> bool {
+        self.identity(item) && self.matches_text(&format!("{} {} {} #{} !{} {} {}", item.title, item.repo_full_name,
+            item.host, item.number, item.number, item.author_login.as_deref().unwrap_or(""),
+            item.labels.join(" ")))
+    }
+    fn hit(&self, item: MyWorkItem, content: bool) -> Option<GlobalRepoSearchHit> {
+        (self.identity(&item) && (content || self.matches(&item))).then(|| GlobalRepoSearchHit {item, content_match:content})
+    }
+}
+
+#[tauri::command]
+pub async fn forge_global_repo_search_page(request: GlobalRepoSearchRequest) -> AppResult<GlobalRepoSearchPage> {
+    if request.query.trim().is_empty() || request.query.len() > 512
+        || request.login.is_empty()
+        || request.cursor.as_ref().is_some_and(|c| c.is_empty() || c.len() > 2048) {
+        return Err(invalid("Invalid global search request."));
+    }
+    let origin = crate::git::repo::repo_origin_path(request.repo_path.clone()).await?;
+    // Nonstandard web ports are not safely handled by these CLI adapters.
+    if origin.host != origin.authority || !origin.host.eq_ignore_ascii_case(&request.host)
+        || !origin.path.eq_ignore_ascii_case(&request.repo_full_name) {
+        return Err(invalid("Repository identity changed or unsupported origin."));
+    }
+    let viewer = match request.provider {
+        Provider::GitHub if origin.provider == "github" => {
+            if !gh_work_hosts().await.contains(&request.host) {
+                return Err(invalid("Connect the GitHub host first."));
+            }
+            gh_viewer(&request.host).await?
+        }
+        Provider::GitLab if origin.provider == "gitlab" => {
+            if !gitlab_work::gitlab_work_hosts().await.contains(&request.host) {
+                return Err(invalid("Connect the GitLab host first."));
+            }
+            let row = gitlab_work::read_json(&request.host, "user").await?;
+            string(&row, "/username").ok_or_else(|| invalid("GitLab did not report your username."))?.to_owned()
+        }
+        _ => return Err(invalid("Global repository search does not support this provider.")),
+    };
+    if !viewer.eq_ignore_ascii_case(&request.login) {
+        return Err(invalid("The active account changed."));
+    }
+    let mut partial = false;
+    let page_size = if request.discussions {10} else {REMOTE_PAGE};
+    let (items, next_cursor) = match request.provider {
+        Provider::GitHub => {
+            let (owner, name) = request.repo_full_name.split_once('/').ok_or_else(|| invalid("Invalid repository."))?;
+            let kind = if request.review {"pullRequests"} else {"issues"};
+            let fields = if request.review {PR_FIELDS} else {
+                "number title url state updatedAt createdAt author { login } repository { nameWithOwner } labels(first:100) { nodes { name color } }"
+            };
+            let comments = if request.discussions {"comments(first:100) { nodes { bodyText } pageInfo { hasNextPage } }"} else {""};
+            let reviews = if request.discussions && request.review {"reviews(first:20) { nodes { bodyText comments(first:20) { nodes { body } pageInfo { hasNextPage } } } pageInfo { hasNextPage } }"} else {""};
+            let query = format!("query($owner:String!,$name:String!,$cursor:String) {{ repository(owner:$owner,name:$name) {{ {kind}(first:{page_size},after:$cursor,orderBy:{{field:UPDATED_AT,direction:DESC}}) {{ nodes {{ {fields} bodyText {comments} {reviews} }} pageInfo {{ hasNextPage endCursor }} }} }} }}");
+            let data = graphql(&request.host, &query, &[("owner",owner),("name",name)], request.cursor.as_deref()).await?;
+            let (rows, next) = connection(&data, &format!("/data/repository/{kind}"))?;
+            if next.is_some() && next == request.cursor { return Err(gh_error("Search cursor did not advance.")); }
+            let rows = rows.iter().map(|row| {
+                let mut item = gh_item(row, &request.host).ok_or_else(|| gh_error("Unreadable repository result."))?;
+                item.is_pull_request = request.review;
+                let mut content = string(row, "/bodyText").is_some_and(|body| request.matches_text(body));
+                if request.discussions {
+                    for field in ["/comments", "/reviews"] {
+                        if let Some(connection) = row.pointer(field) {
+                            partial |= connection.pointer("/pageInfo/hasNextPage").and_then(Value::as_bool) != Some(false);
+                            for note in connection.get("nodes").and_then(Value::as_array).into_iter().flatten() {
+                                content |= string(note, "/bodyText").is_some_and(|body| request.matches_text(body));
+                                if let Some(inline) = note.get("comments") {
+                                    partial |= inline.pointer("/pageInfo/hasNextPage").and_then(Value::as_bool) != Some(false);
+                                    content |= inline.get("nodes").and_then(Value::as_array).into_iter().flatten()
+                                        .any(|comment| string(comment, "/body").is_some_and(|body| request.matches_text(body)));
+                                }
+                            }
+                        }
+                    }
+                }
+                Ok((item,content))
+            }).collect::<AppResult<Vec<_>>>()?;
+            (rows, next)
+        }
+        Provider::GitLab => {
+            let kind = if request.review {"merge_requests"} else {"issues"};
+            let page: u32 = match &request.cursor {
+                Some(cursor) => cursor.parse().map_err(|_| invalid("Invalid search page."))?,
+                None => 1,
+            };
+            if page == 0 || page == u32::MAX { return Err(invalid("Invalid search page.")); }
+            let url = format!("projects/{}/{kind}?scope=all&order_by=updated_at&sort=desc&per_page={page_size}&page={page}", encode_query_value(&request.repo_full_name));
+            let data = gitlab_work::read_json(&request.host, &url).await?;
+            let rows = data.as_array().ok_or_else(|| invalid("GitLab returned an unreadable search page."))?;
+            let mut items = Vec::new();
+            for row in rows {
+                let item = gitlab::my_work_item_from_value(row,request.review).ok_or_else(|| invalid("GitLab returned an unreadable search result."))?;
+                let mut content = string(row, "/description").is_some_and(|body| request.matches_text(body));
+                // Do not use a guessed route or read a cross-project row.
+                if request.discussions && request.identity(&item)
+                    && row.get("user_notes_count").and_then(Value::as_u64) != Some(0) {
+                    let notes = format!("projects/{}/{kind}/{}/notes?per_page=100&page=1", encode_query_value(&request.repo_full_name), item.number);
+                    match gitlab_work::read_json(&request.host,&notes).await {
+                        Ok(value) => if let Some(notes) = value.as_array() {
+                            partial |= notes.len() >= REMOTE_PAGE;
+                            content |= notes.iter().any(|note| note.get("system").and_then(Value::as_bool) != Some(true)
+                                && string(note,"/body").is_some_and(|body| request.matches_text(body)));
+                        } else { partial = true; },
+                        Err(_) => partial = true,
+                    }
+                }
+                items.push((item,content));
+            }
+            (items, (rows.len() == page_size).then(|| (page + 1).to_string()))
+        }
+        Provider::Bitbucket => unreachable!(),
+    };
+    let after = match request.provider {
+        Provider::GitHub => gh_viewer(&request.host).await?,
+        Provider::GitLab => {
+            let row = gitlab_work::read_json(&request.host, "user").await?;
+            string(&row, "/username").ok_or_else(|| invalid("GitLab did not report your username."))?.to_owned()
+        }
+        Provider::Bitbucket => unreachable!(),
+    };
+    let current_origin = crate::git::repo::repo_origin_path(request.repo_path.clone()).await?;
+    if !after.eq_ignore_ascii_case(&viewer) || current_origin.host != origin.host ||
+        current_origin.authority != origin.authority || current_origin.path != origin.path ||
+        current_origin.provider != origin.provider {
+        return Err(invalid("Search account or repository identity changed."));
+    }
+    Ok(GlobalRepoSearchPage {items: items.into_iter().filter(|(item,_)|
+        super::remote_authority(&item.url).is_some_and(|a| a.eq_ignore_ascii_case(&origin.authority)))
+        .filter_map(|(item,content)| request.hit(item,content)).collect(), next_cursor, partial})
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -372,6 +546,24 @@ mod tests {
         let mut tail=Vec::new();
         for i in 190..=260 {assert!(!accept(&request,item(i),&mut seen,&mut tail));}
         assert_eq!(tail.len(),60);
+    }
+    #[test]
+    fn global_repository_search_is_literal_and_identity_scoped() {
+        let request = GlobalRepoSearchRequest {
+            repo_path: "/checkout".into(), provider: Provider::GitHub,
+            host: "github.com".into(), repo_full_name: "team/project".into(),
+            login: "me".into(), review: true, query: "resolve pkg-source".into(), cursor: None, discussions:false,
+        };
+        let item = gh_item(&json!({"repository":{"nameWithOwner":"team/project"},"url":"https://github.com/team/project/pull/1","number":1,"title":"Resolve the pkg source","author":{"login":"other"}}),"github.com").unwrap();
+        assert!(!request.matches(&item)); // Literal normalized tokens, not fuzzy.
+        let mut request = request;
+        request.query = "resolve source".into();
+        assert!(request.matches(&item)); // No personal-inbox membership restriction.
+        request.query = "description-only".into();
+        assert!(request.hit(item.clone(),true).unwrap().content_match);
+        assert!(request.hit(item.clone(),false).is_none());
+        request.repo_full_name = "other/project".into();
+        assert!(!request.matches(&item));
     }
     #[test]
     fn state_and_authority_are_exact() {

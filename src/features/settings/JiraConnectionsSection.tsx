@@ -132,6 +132,7 @@ export function JiraConnectionsSection() {
           type="button"
           size="sm"
           disabled={busy || editing !== null}
+          data-settings-anchor="jira-add"
           onClick={() => openForm()}
         >
           {t("Add Jira connection")}

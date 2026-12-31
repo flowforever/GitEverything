@@ -1,5 +1,6 @@
 import { useRef } from "react";
 import { Button } from "@/components/ui/button";
+import type { RepoTab } from "@/lib/stores/ui";
 import { SessionComposer, type SessionComposerHandle } from "./SessionComposer";
 import { SessionConversationView } from "./SessionConversationView";
 import { type AgentSession, useSessionsStore } from "./store";
@@ -8,10 +9,12 @@ export function SessionConversation({
   session,
   repoPath,
   terminalOpen,
+  repoOrigin,
 }: {
   session: AgentSession;
   repoPath: string;
   terminalOpen: boolean;
+  repoOrigin?: RepoTab;
 }) {
   const resume = useSessionsStore((state) => state.resume);
   const busy = useSessionsStore((state) => state.busyId === session.id);
@@ -19,6 +22,7 @@ export function SessionConversation({
   return (
     <SessionConversationView
       turns={session.turns}
+      searchSessionId={session.id}
       baseDir={session.kept ? session.repoPath : session.worktreePath}
       editDiffBase={session.kept ? undefined : session.base}
       editDiffLive={session.running}
@@ -44,6 +48,7 @@ export function SessionConversation({
         ) : (
           <SessionComposer
             repoPath={repoPath}
+            repoOrigin={repoOrigin}
             session={session}
             handleRef={composerRef}
           />

@@ -21,6 +21,10 @@ import {
 } from "@/features/mywork/WorkDocumentBar";
 import { workTabColor } from "@/features/mywork/work-tab-color";
 import { useWorkTabLayout } from "@/features/mywork/work-tab-layout";
+import {
+  CommandPalette,
+  useCommandPalette,
+} from "@/features/shortcuts/CommandPalette";
 import { repoOriginPath, validateRepo } from "@/lib/git/api/repo";
 import { hasLiveHandler } from "@/lib/hotkeys/handler-registry";
 import {
@@ -39,6 +43,13 @@ import {
   repositoryDocumentId,
 } from "@/lib/stores/work-documents";
 
+// These tests exercise the command dispatcher and tab lifecycle, not the
+// global result router. Importing its real repo navigation module also
+// installs the asynchronous shell warmup process-wide; that lifecycle is
+// covered separately by review-window-handoff and global search tests.
+vi.mock("@/features/global-search/navigate", () => ({
+  navigateSearch: vi.fn(),
+}));
 const dragMainWindow = vi.hoisted(() => vi.fn(async () => undefined));
 vi.mock("@tauri-apps/api/window", async (original) => ({
   ...(await original<typeof import("@tauri-apps/api/window")>()),
@@ -1335,25 +1346,137 @@ it("keeps a read-only source tab distinct from the origin MR and checkout tab", 
 });
 
 it.each([false, true])(
-  "opens persistent sidebar actions in vertical layout (compact=%s)",
+  "opens global search from the vertical titlebar (compact=%s)",
   async (compact) => {
     const user = userEvent.setup();
     const search = vi.fn();
-    const help = vi.fn();
-    const settings = vi.fn();
     function SidebarActions() {
       useHotkeyAction("command-palette", search);
-      useHotkeyAction("show-help", help);
-      useHotkeyAction("open-settings", settings);
-      return <WorkDocumentBar vertical collapsed={compact} />;
+      return (
+        <>
+          <VerticalWorkTitleBar
+            native={false}
+            collapsed={compact}
+            title=""
+            bindings={new Map()}
+            onSwitchLayout={() => undefined}
+            dockDragActive={false}
+          />
+          <WorkDocumentBar vertical collapsed={compact} />
+        </>
+      );
     }
     render(<SidebarActions />);
-    await user.click(screen.getByRole("button", { name: "Command palette" }));
-    await user.click(screen.getByRole("button", { name: "Open user guide" }));
-    await user.click(screen.getByRole("button", { name: "Open settings" }));
+    await user.click(screen.getByRole("button", { name: "Global search" }));
     expect(search).toHaveBeenCalledOnce();
-    expect(help).toHaveBeenCalledOnce();
-    expect(settings).toHaveBeenCalledOnce();
+  },
+);
+
+it.each(["horizontal", "vertical", "compact"] as const)(
+  "opens and reuses Settings and Help from commands without sidebar duplicates (%s)",
+  async (layout) => {
+    const user = userEvent.setup();
+    const client = new QueryClient({
+      defaultOptions: { queries: { enabled: false } },
+    });
+    client.setQueryData(settingsKeys.settings, DEFAULT_SETTINGS);
+    function UtilityCommands() {
+      const palette = useCommandPalette();
+      const active = useUiStore((s) =>
+        s.view === "settings" || s.view === "help" ? s.view : null,
+      );
+      useHotkeysListener();
+      useCloseActiveWorkTabShortcut(active);
+      useHotkeyAction("command-palette", palette.show);
+      useHotkeyAction("show-help", store().openHelp);
+      useHotkeyAction("open-settings", store().openSettings);
+      return (
+        <>
+          <WorkDocumentBar
+            vertical={layout !== "horizontal"}
+            collapsed={layout === "compact"}
+          />
+          <CommandPalette
+            open={palette.open}
+            onOpenChange={palette.onOpenChange}
+            origin={palette.origin}
+          />
+        </>
+      );
+    }
+    const { container } = render(
+      <QueryClientProvider client={client}>
+        <UtilityCommands />
+      </QueryClientProvider>,
+    );
+    expect(container.querySelector(".work-vertical-footer")).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Open user guide" }),
+    ).toBeNull();
+    expect(screen.queryByRole("button", { name: "Open settings" })).toBeNull();
+    expect(
+      screen.getAllByRole("tab").map((entry) => entry.textContent),
+    ).toHaveLength(2);
+
+    await user.keyboard("{Control>},{/Control}");
+    const settings = tab("Settings");
+    expect(settings).toHaveAttribute("aria-selected", "true");
+    await user.click(tab("Repositories"));
+    // This is also the action dispatched by the native Settings menu.
+    act(() => expect(dispatchAction("open-settings")).toBe(true));
+    expect(tab("Settings")).toBe(settings);
+    expect(settings).toHaveAttribute("aria-selected", "true");
+    settings.focus();
+    await user.keyboard("{Meta>},{/Meta}");
+    expect(screen.getAllByRole("tab", { name: "Settings" })).toHaveLength(1);
+    expect(settings).toHaveFocus();
+    await user.keyboard("{Control>}w{/Control}");
+    await waitFor(() =>
+      expect(screen.queryByRole("tab", { name: "Settings" })).toBeNull(),
+    );
+    expect(tab("Repositories")).toHaveAttribute("aria-selected", "true");
+
+    // Reopen Settings from the real command palette after closing its tab.
+    await user.keyboard("{Control>}k{/Control}");
+    const settingsSearch = await screen.findByRole("textbox", {
+      name: "Search commands",
+    });
+    await user.type(settingsSearch, "Open settings");
+    await user.keyboard("{Enter}");
+    await waitFor(() =>
+      expect(tab("Settings")).toHaveAttribute("aria-selected", "true"),
+    );
+    expect(screen.getAllByRole("tab", { name: "Settings" })).toHaveLength(1);
+    tab("Settings").focus();
+    await user.keyboard("{Control>}w{/Control}");
+    await waitFor(() =>
+      expect(screen.queryByRole("tab", { name: "Settings" })).toBeNull(),
+    );
+    expect(tab("Repositories")).toHaveFocus();
+
+    // Find Help in the real shared command palette, even without the footer.
+    await user.keyboard("{Control>}k{/Control}");
+    const search = await screen.findByRole("textbox", {
+      name: "Search commands",
+    });
+    await user.type(search, "Open user guide");
+    await user.keyboard("{Enter}");
+    await waitFor(() =>
+      expect(tab("Help")).toHaveAttribute("aria-selected", "true"),
+    );
+    const help = tab("Help");
+    await user.keyboard("{F1}");
+    expect(screen.getAllByRole("tab", { name: "Help" })).toHaveLength(1);
+    await user.click(tab("Repositories"));
+    await user.keyboard("{F1}");
+    expect(tab("Help")).toBe(help);
+    expect(help).toHaveAttribute("aria-selected", "true");
+    help.focus();
+    await user.keyboard("{Meta>}w{/Meta}");
+    await waitFor(() =>
+      expect(screen.queryByRole("tab", { name: "Help" })).toBeNull(),
+    );
+    expect(tab("Repositories")).toHaveAttribute("aria-selected", "true");
   },
 );
 

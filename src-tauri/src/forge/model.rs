@@ -201,8 +201,7 @@ pub struct Implemented {
     /// Merging a merge/pull request (strategy + delete-source-branch). A shared
     /// control on all three providers.
     pub mr_merge: bool,
-    /// Arming/cancelling GitLab auto-merge (merge-when-pipeline-succeeds).
-    /// GitLab-only — this app has no in-app GitHub PR auto-merge control.
+    /// Arming/canceling provider-native auto-merge (GitHub and GitLab).
     pub mr_auto_merge: bool,
     /// Editing labels on an issue — a shared control (GitHub by node id, GitLab by
     /// name), so true for both.
@@ -387,7 +386,7 @@ impl Implemented {
             issue_comment_edit: true,
             mr_approve: false,
             mr_merge: true,
-            mr_auto_merge: false,
+            mr_auto_merge: true,
             issue_labels: true,
             mr_labels: true,
             issue_assignees: true,
@@ -1549,8 +1548,8 @@ mod tests {
         // toggle is GitLab + Bitbucket — GitHub approves through the review flow, not
         // this toggle.
         assert!(gh.mr_merge && !gh.mr_approve);
-        // Auto-merge is GitLab-only (no in-app GitHub PR auto-merge).
-        assert!(!gh.mr_auto_merge);
+        // Native auto-merge is available on GitHub and GitLab.
+        assert!(gh.mr_auto_merge);
         let bb = Implemented::for_provider(Provider::Bitbucket);
         // Bitbucket reads that ARE built: PRs, CI pipelines, repo actions.
         assert!(bb.pull_requests && bb.ci && bb.repo_actions);

@@ -221,6 +221,41 @@ try {
       target: '[data-review-section="conversation"]',
       name: `review-return-${layout}-${theme}`,
     });
+    const conversationPanel = await until(
+      () =>
+        evaluate(`(() => {
+        const shell=document.querySelector("[data-mr-discussion-scroll].ge-rounded-scroll-shell");
+        const root=shell?.querySelector(':scope > [data-slot="scroll-area"]');
+        if(!root || !root.getBoundingClientRect().height)return null;
+        const viewport=root.querySelector('[data-slot="scroll-area-viewport"]');
+        const s=shell.getBoundingClientRect(),v=root.getBoundingClientRect();
+        const nav=document.querySelector(".review-workbench-nav");
+        return {inset:[v.top-s.top,v.left-s.left,s.right-v.right,s.bottom-v.bottom],
+          radius:parseFloat(getComputedStyle(shell).borderRadius),
+          overflow:getComputedStyle(viewport).overflowY,
+          nav:nav.getBoundingClientRect().height,
+          tabs:[...nav.querySelectorAll(".review-workbench-tab")].map(e=>e.getBoundingClientRect().height)};
+      })()`),
+      "real Conversation panel geometry",
+    );
+    assert.ok(
+      conversationPanel.radius > 0 &&
+        conversationPanel.inset.every((n) => n >= 4),
+    );
+    assert.ok(
+      Math.max(...conversationPanel.inset) -
+        Math.min(...conversationPanel.inset) <=
+        1,
+    );
+    assert.match(conversationPanel.overflow, /auto|scroll/);
+    assert.ok(
+      Math.abs(conversationPanel.nav - 36) <= 1,
+      JSON.stringify(conversationPanel),
+    );
+    assert.ok(
+      conversationPanel.tabs.every((n) => Math.abs(n - 26) <= 1),
+      JSON.stringify(conversationPanel),
+    );
   }
   const measure = `(() => {
     const rect = e => { const r = e.getBoundingClientRect(); return { x:r.x, y:r.y, width:r.width, height:r.height, bottom:r.bottom, right:r.right }; };
@@ -1247,6 +1282,129 @@ try {
       );
       await capture(`mr-chat-agent-picker-${layout}`);
     }
+  }
+
+  // A fully rendered Conversation must share one reading surface, with
+  // independently bounded equal-width discussion cards. Exercise both typical
+  // and compact sidebar layouts and theme variants with real fixture threads.
+  for (const [layout, theme, width, height] of [
+    ["vertical", "light", 1440, 1000],
+    ["compact", "dark", 1024, 768],
+  ]) {
+    const url =
+      fixture +
+      `?mode=conversation&layout=${layout}&theme=${theme}&docs=1&hierarchy=1`;
+    await send("Emulation.setDeviceMetricsOverride", {
+      width,
+      height,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    await send("Page.navigate", { url });
+    await waitForDocumentation(
+      () =>
+        evaluate(`location.href === ${JSON.stringify(url)} &&
+        !!document.querySelector(".review-conversation-panel .conversation-description") &&
+        !!document.querySelector('[data-thread-id="fixture-next-unresolved"]') &&
+        !!document.querySelector('[data-thread-id="fixture-resolved-discussion"]')`),
+      "Conversation thread hierarchy",
+    );
+    const geometry = await evaluate(`(() => {
+      const surface = document.querySelector(".review-conversation-panel");
+      const description = surface.querySelector(".conversation-description");
+      const section = surface.querySelector(".review-workbench-discussion");
+      const summary = surface.querySelector(".review-workbench-header");
+      const pipeline = surface.querySelector(".review-workbench-conversation-pipeline");
+      const stack = surface.querySelector(".review-workbench-conversation-stack");
+      const cards = [...section.querySelectorAll("[data-discussion-card], .conversation-code-thread")];
+      const box = e => { const {left,right,width} = e.getBoundingClientRect(); return {left,right,width}; };
+      const css = getComputedStyle(surface);
+      return { panel: box(surface), description: box(description), discussion: box(section),
+        cards: cards.map(box), fill: css.backgroundColor, radius: parseFloat(css.borderTopLeftRadius),
+        transparent: getComputedStyle(description).backgroundColor === "rgba(0, 0, 0, 0)",
+        reviewSections: [summary, pipeline, stack, description, section].every(e => surface.contains(e)),
+        railRemoved: getComputedStyle(section.querySelector("li"), "::before").display === "none",
+      };
+    })()`);
+    assert.ok(
+      geometry.reviewSections &&
+        geometry.railRemoved &&
+        geometry.transparent &&
+        geometry.radius > 0,
+      JSON.stringify(geometry),
+    );
+    assert.ok(
+      geometry.cards.length >= 5 &&
+        geometry.description.left - geometry.panel.left >= 16,
+      JSON.stringify(geometry),
+    );
+    for (const card of geometry.cards) {
+      assert.ok(
+        Math.abs(card.left - geometry.description.left) <= 1 &&
+          Math.abs(card.right - geometry.description.right) <= 1,
+        JSON.stringify(geometry),
+      );
+    }
+    // Expand pipeline/stack without changing the hierarchy and preserve the
+    // selected member. Do not click merge, resolve, reply submit or any writes.
+    await evaluate(`(() => {
+      for (const selector of [".review-workbench-conversation-pipeline", ".review-workbench-conversation-stack"]) {
+        const expanded = document.querySelector(selector + ' button[aria-expanded="false"]');
+        expanded?.click();
+      }
+    })()`);
+    await until(
+      () =>
+        evaluate(`document.querySelector(".review-workbench-conversation-pipeline").innerText.includes("Frontend tests") &&
+      !!document.querySelector(".review-workbench-conversation-stack [aria-current=true]")`),
+      "expanded pipeline and stack",
+    );
+    const out = process.env.GE_REVIEW_CONVERSATION_SCREENSHOT_DIR;
+    if (out) {
+      await mkdir(out, { recursive: true });
+      const image = await send("Page.captureScreenshot", { format: "png" });
+      await writeFile(
+        path.join(out, `mr-conversation-hierarchy-${layout}-${theme}.png`),
+        Buffer.from(image.data, "base64"),
+      );
+    }
+    // Collapse the first thread; jumping must expand, focus and mark it,
+    // then next must skip the resolved thread and wrap back to the first.
+    await evaluate(
+      `document.querySelector('[data-thread-id="fixture-inline-discussion"]').click()`,
+    );
+    await until(
+      () =>
+        evaluate(
+          `document.querySelector('[data-thread-id="fixture-inline-discussion"]')?.getAttribute("aria-expanded") === "false"`,
+        ),
+      "collapsed first thread",
+    );
+    await evaluate(
+      `document.querySelector(".conversation-scope button").click()`,
+    );
+    for (const id of [
+      "fixture-inline-discussion",
+      "fixture-next-unresolved",
+      "fixture-inline-discussion",
+    ]) {
+      await evaluate(
+        `document.querySelector(".conversation-unresolved-jump").click()`,
+      );
+      await until(
+        () =>
+          evaluate(`document.activeElement?.dataset.threadId === ${JSON.stringify(id)} &&
+        document.activeElement.getAttribute("aria-expanded") === "true" &&
+        !!document.activeElement.closest("[data-unresolved-jump]") &&
+        document.querySelector(".conversation-scope button").getAttribute("aria-pressed")==="true"`),
+        "unresolved navigation " + id,
+      );
+    }
+    evidence(
+      "GE-MR-007",
+      "conversation-surface-and-unresolved-navigation",
+      layout + "/" + theme,
+    );
   }
 
   // Independent opt-in: the full production RemotePrView, not an imitation of

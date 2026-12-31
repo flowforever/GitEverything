@@ -1,0 +1,1 @@
+- Keep the selected vertical workspace tab's complete rounded outline and inset rounded panel scroll regions so their corners stay visible.

@@ -1,0 +1,1 @@
+- Remove duplicate Help and Settings buttons from the vertical workspace sidebar. Open either from the command palette or its shortcut and reuse the existing utility tab.

@@ -599,6 +599,7 @@ export function ReviewThreadCard({
   fileDiffLookup,
   mentions,
   revealTarget = false,
+  focusReveal = false,
   onRevealed,
 }: {
   thread: ReviewThreadOut;
@@ -615,6 +616,8 @@ export function ReviewThreadCard({
    *  card that only just mounted still scrolls on the first click; then it calls
    *  `onRevealed`. */
   revealTarget?: boolean;
+  /** Focus and briefly mark a Conversation jump, not an ordinary reveal. */
+  focusReveal?: boolean;
   /** Cleared by the card once it has scrolled itself into view for a reveal. */
   onRevealed?: () => void;
   /** The fence author's forge — disambiguates bare-fence Apply scope (GitHub =
@@ -654,13 +657,33 @@ export function ReviewThreadCard({
   // resolved-group expander just opened) — no frame racing. Cleared via `onRevealed`
   // only once the scroll actually ran.
   const rootRef = useRef<HTMLDivElement>(null);
+  const [jumpHighlighted, setJumpHighlighted] = useState(false);
+  const highlightTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (highlightTimer.current !== null) clearTimeout(highlightTimer.current);
+    },
+    [],
+  );
   useLayoutEffect(() => {
-    if (!revealTarget) return;
+    // A collapsed line card must expand before focusing its final header.
+    if (!revealTarget || (focusReveal && !expanded)) return;
     const node = rootRef.current;
     if (!node) return;
     node.scrollIntoView({ block: "nearest", behavior: "auto" });
+    if (focusReveal) {
+      node
+        .querySelector<HTMLButtonElement>("[data-thread-id]")
+        ?.focus({ preventScroll: true });
+      setJumpHighlighted(true);
+      if (highlightTimer.current !== null) clearTimeout(highlightTimer.current);
+      highlightTimer.current = setTimeout(
+        () => setJumpHighlighted(false),
+        1600,
+      );
+    }
     onRevealed?.();
-  }, [revealTarget, onRevealed]);
+  }, [revealTarget, focusReveal, expanded, onRevealed]);
   const focusAfterToggle = useRef(false);
   useLayoutEffect(() => {
     if (!focusAfterToggle.current) return;
@@ -866,6 +889,7 @@ export function ReviewThreadCard({
   return (
     <div
       ref={rootRef}
+      data-unresolved-jump={jumpHighlighted || undefined}
       className={cn(
         compact ? "review-inline-thread relative text-xs" : "border",
         timeline && "conversation-code-thread relative min-w-0 rounded-lg",
@@ -1138,6 +1162,9 @@ export function ReviewThreadList({
   fileDiffLookup,
   mentions,
   revealThreadId,
+  focusRevealId,
+  timeline = false,
+  authorRoleFor,
   onRevealed,
 }: {
   threads: ReviewThreadOut[];
@@ -1158,6 +1185,9 @@ export function ReviewThreadList({
    *  resolved-group expander + expands the card so a resolved/collapsed target isn't
    *  a dead click. Ignored when the id isn't in this list. */
   revealThreadId?: string | null;
+  focusRevealId?: string | null;
+  timeline?: boolean;
+  authorRoleFor?: (author: string) => "Author" | "Reviewer" | undefined;
   /** Called once this list has acted on `revealThreadId`, so the parent can clear
    *  the request and it never re-fires. Only the list that owns the id calls it. */
   onRevealed?: () => void;
@@ -1309,6 +1339,9 @@ export function ReviewThreadList({
                   fileDiffLookup={fileDiffLookup}
                   mentions={mentions}
                   revealTarget={t.id === revealThreadId}
+                  focusReveal={t.id === focusRevealId}
+                  timeline={timeline}
+                  authorRoleFor={authorRoleFor}
                   onRevealed={onRevealed}
                 />
               ))}
@@ -1343,6 +1376,9 @@ export function ReviewThreadList({
                         fileDiffLookup={fileDiffLookup}
                         mentions={mentions}
                         revealTarget={t.id === revealThreadId}
+                        focusReveal={t.id === focusRevealId}
+                        timeline={timeline}
+                        authorRoleFor={authorRoleFor}
                         onRevealed={onRevealed}
                       />
                     ))}

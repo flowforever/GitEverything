@@ -356,6 +356,7 @@ export const McpServersSection = withForm({
             <Button
               variant="ghost"
               size="sm"
+              data-settings-anchor="mcp-browse"
               onClick={() => setBrowseOpen(true)}
               title="Browse the MCP registry and GitHub for servers"
             >
@@ -364,6 +365,7 @@ export const McpServersSection = withForm({
             <Button
               variant="ghost"
               size="sm"
+              data-settings-anchor="mcp-import"
               onClick={() => setImportOpen(true)}
               title="Import servers you've already configured (.mcp.json / global)"
             >
@@ -374,6 +376,7 @@ export const McpServersSection = withForm({
               data-confirm-fallback
               variant="outline"
               size="sm"
+              data-settings-anchor="mcp-add"
               onClick={() => setEditing("new")}
               onKeyDown={ignoreHeldEnter}
             >

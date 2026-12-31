@@ -446,6 +446,10 @@ export function RepositoryView({
   // opened, then keep it mounted so <Activity> preserves session state. Keeps
   // the agent chunk off the boot path until the user opens the Agent tab.
   const [agentSeen, setAgentSeen] = useState(false);
+  const [chatOrigin, setChatOrigin] = useState<{
+    repoPath: string;
+    tab: RepoTab;
+  } | null>(null);
   if (repoTab === "agent" && !agentSeen) setAgentSeen(true);
   // Palette "Blame file…": the picker (open state) and, once a file is picked,
   // the path to blame (worktree blame — no rev). Kept here (always mounted) so
@@ -576,6 +580,8 @@ export function RepositoryView({
   useRepoVisibilityProbe(repoPath);
 
   function changeTab(tab: RepoTab) {
+    if (tab === "agent" && repoTab !== "agent" && repoPath)
+      setChatOrigin({ repoPath, tab: repoTab });
     startTabTransition(() => setRepoTab(tab));
   }
   useRepositoryDashboardPalette({
@@ -912,6 +918,21 @@ export function RepositoryView({
                   navigation={
                     <>
                       {navigation}
+                      {aiEnabled && (
+                        <Button
+                          size="sm"
+                          variant={repoTab === "agent" ? "secondary" : "ghost"}
+                          aria-label={t("AI Chat")}
+                          title={t("AI Chat")}
+                          onClick={() => changeTab("agent")}
+                          className="ge-repo-ai-chat"
+                        >
+                          <RobotIcon data-icon="inline-start" />
+                          <span className="ge-repo-ai-chat-label">
+                            {t("AI Chat")}
+                          </span>
+                        </Button>
+                      )}
                       <UserModeActionSlot
                         surface="repo"
                         contextKey={repoPath}
@@ -1468,7 +1489,14 @@ export function RepositoryView({
                     />
                   }
                 >
-                  <SessionView repoPath={repoPath} />
+                  <SessionView
+                    repoPath={repoPath}
+                    repoOrigin={
+                      chatOrigin?.repoPath === repoPath
+                        ? chatOrigin.tab
+                        : undefined
+                    }
+                  />
                 </Suspense>
               )}
             </TabPanel>

@@ -31,7 +31,7 @@ import { formatUsd } from "@/lib/ai/cost";
 import { openContainerShell } from "@/lib/ai/sandbox";
 import { useHotkeyAction } from "@/lib/hotkeys/hotkeys";
 import { usePrAuditByBranch } from "@/lib/pulls/audit";
-import { useUiStore } from "@/lib/stores/ui";
+import { type RepoTab, useUiStore } from "@/lib/stores/ui";
 import { toastError } from "@/lib/toast";
 import { ContainerLaunchPanel } from "./ContainerLaunchPanel";
 import { PrAuditChip } from "./PrAuditChip";
@@ -52,7 +52,13 @@ type Segment = "conversation" | "changes";
  * (title, status, branch, Keep / Discard) over a segmented Conversation |
  * Changes view. Keyed by session id upstream so per-session view state resets.
  */
-export function SessionView({ repoPath }: { repoPath: string }) {
+export function SessionView({
+  repoPath,
+  repoOrigin,
+}: {
+  repoPath: string;
+  repoOrigin?: RepoTab;
+}) {
   const sessions = useSessionsStore((s) => s.sessions);
   const activeId = useSessionsStore((s) => s.activeId);
   // The read-only plan canvas takes over the surface when a plan run for this
@@ -75,9 +81,14 @@ export function SessionView({ repoPath }: { repoPath: string }) {
   if (planActive) return <PlanView repoPath={repoPath} />;
   if (researchActive) return <ResearchView />;
   const content = active ? (
-    <SessionCanvas key={active.id} session={active} repoPath={repoPath} />
+    <SessionCanvas
+      key={active.id}
+      session={active}
+      repoPath={repoPath}
+      repoOrigin={repoOrigin}
+    />
   ) : (
-    <SessionActivation repoPath={repoPath} />
+    <SessionActivation repoPath={repoPath} repoOrigin={repoOrigin} />
   );
   // Keep the same wrapper when recovery appears/disappears so an unsent
   // draft or selected session is not unmounted by a history-read failure.
@@ -92,9 +103,11 @@ export function SessionView({ repoPath }: { repoPath: string }) {
 function SessionCanvas({
   session,
   repoPath,
+  repoOrigin,
 }: {
   session: AgentSession;
   repoPath: string;
+  repoOrigin?: RepoTab;
 }) {
   const busyId = useSessionsStore((s) => s.busyId);
   const keep = useSessionsStore((s) => s.keep);
@@ -404,6 +417,7 @@ function SessionCanvas({
             session={session}
             repoPath={repoPath}
             terminalOpen={terminalOpen}
+            repoOrigin={repoOrigin}
           />
         ) : (
           <SessionChanges session={session} />
