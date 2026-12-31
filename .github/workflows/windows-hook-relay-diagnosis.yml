@@ -1,0 +1,32 @@
+name: Windows hook relay diagnostics (non-admitting)
+on:
+  push:
+    branches: ['test/diagnose-windows-hook-relay-409']
+    paths: ['.github/workflows/windows-hook-relay-diagnosis.yml', 'scripts/diagnose-windows-hook-relay.py']
+permissions:
+  contents: read
+jobs:
+  relay-diagnostics:
+    runs-on: windows-2022
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [exact, receiver, launcher]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Diagnose fixed synthetic input, never approve ordinary roster
+        run: python -B scripts/diagnose-windows-hook-relay.py ${{ matrix.mode }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: relay-diagnosis-${{ matrix.mode }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ge-relay-diagnosis-${{ github.run_id }}-${{ github.run_attempt }}/diagnosis.json
+          if-no-files-found: error
+          retention-days: 14
