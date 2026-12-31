@@ -53,7 +53,7 @@ Repo 中的 **Mine** 是分配给我或请求我评审，不等于「我发起�
 
 ![剪贴板 Watch 确认](../assets/screenshots/watch-clipboard-dark.webp)
 
-可在 **Settings → General** 关闭剪贴板自动打开。系统拒绝剪贴板访问时，可以从列表手动打开；只有需要持续关注时才用 **Watch MR**。 macOS 和 Windows 也可在 **设置 → 浏览器集成** 安装 Chrome 或 Edge 本地插件，从已授权 GitLab MR 页面自动打开或复用 Tab，默认唤醒 GitEverything 到前台并切换到对应 Tab，也可选择后台打开。未连接本地 clone 时点击 MR Tab 选择，不会自动 clone。
+可在 **Settings → General** 关闭剪贴板自动打开。系统拒绝剪贴板访问时，可以从列表手动打开；只有需要持续关注时才用 **Watch MR**。 macOS 和 Windows 也可在 **设置 → 浏览器集成** 安装 Chrome 或 Edge 本地插件，首次进入已授权 GitLab MR 页面时自动打开或复用 Tab，仅唤醒 GitEverything 一次；切回、刷新或切换同一 MR 的内部视图不会再次打开。仍可选择后台打开或从插件弹窗手动打开。未连接本地 clone 时点击 MR Tab 选择，不会自动 clone。
 
 下一步：[Review Page 与 AI Chat](review.md)
 

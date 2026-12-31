@@ -17,8 +17,9 @@ activity from Codex and Claude Code.
 
 - **Review GitLab MRs across projects.** Open a review from My Works, a
   notification, or an MR link. Activity & notifications stay at the top-right next to keyboard shortcuts in every workspace layout. On macOS and Windows, install the local Chrome or Edge
-  integration to automatically open MRs from configured GitLab sites after
-  local extension setup, without a browser store.
+  integration to open newly visited MRs from configured GitLab sites once per
+  browser-tab arrival, without a browser store. Returning to or refreshing the
+  same MR does not bring the app forward again.
   My Works combines personal GitHub PRs with GitLab MRs by default (Settings → General to opt out), with a provider filter and per-repository Load more batches of 200. Mentioned Me uses the same grouped MR table and stable columns as other MR queues. My Works Issues opens the matched Repo tab and reveals the selected issue, with browser fallback when no verified checkout exists. See pipeline and approval status in My Works. Scroll through Changes with sticky file headers,
   search across the MR, preview changed images, and share direct links to inline discussions.
   The Review tab offers Quick Run for installed CLI skills and locally saved
