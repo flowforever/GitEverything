@@ -1,0 +1,12 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { validateUserModeHostManifest } from "../../../packages/plugin-sdk/user-mode-host.mjs";
+const root=new URL("./fixtures/status-consumer/",import.meta.url);
+const component=readFileSync(new URL("component.wasm",root));
+const manifest=readFileSync(new URL("manifest.json",root),"utf8");
+assert.equal(createHash("sha256").update(component).digest("hex"),"33fbbce1b342c007f7d618b9807375257eab3e5fdd2e2a6184ca56261142c2eb");
+const parsed=await validateUserModeHostManifest(manifest,component);
+assert.equal(parsed.ok,true);
+assert.equal(parsed.executionAuthorized,false);
+console.log(JSON.stringify({scope:"offline guest identity only",manifestSha256:parsed.manifestSha256,componentSha256:parsed.componentSha256,packageSha256:parsed.packageSha256,executionAuthorized:false}));

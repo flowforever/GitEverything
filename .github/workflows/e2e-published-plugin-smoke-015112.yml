@@ -1,0 +1,113 @@
+name: Published plugin smoke 0.15.112
+on:
+  push:
+    branches: ['test/e2e-published-plugin-smoke-015112']
+permissions:
+  contents: read
+jobs:
+  smoke:
+    if: github.repository == 'flowforever/GitEverything' && github.repository_id == '1460836179' && github.ref == 'refs/heads/test/e2e-published-plugin-smoke-015112'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Exact test-only closure
+        shell: python
+        run: |
+          import os,pathlib,subprocess
+          source="aac2f540665f6c282ac2887d21b29e463c2ac0cd"
+          def git(*args):return subprocess.check_output(["git",*args],text=True).strip()
+          assert git("rev-parse","HEAD")==os.environ["GITHUB_SHA"]
+          assert git("rev-parse","HEAD^")==source
+          expected={
+              ".github/workflows/e2e-published-plugin-smoke-015112.yml",
+              "scripts/e2e-published-plugin-input.py",
+              "scripts/e2e-published-plugin-linux.py",
+              "scripts/e2e-published-plugin-linux.sh",
+              "test/e2e/published-plugin-smoke/Dockerfile",
+              "test/e2e/published-plugin-smoke/README.md",
+              "test/e2e/published-plugin-smoke/fixtures/status-consumer/component.wasm",
+              "test/e2e/published-plugin-smoke/fixtures/status-consumer/manifest.json",
+              "test/e2e/published-plugin-smoke/status-consumer.wat",
+              "test/e2e/published-plugin-smoke/test-guest.py",
+              "test/e2e/published-plugin-smoke/validate-guest.mjs",
+          }
+          assert set(git("diff","--name-only",source,"HEAD").splitlines())==expected
+          for name in expected:
+              assert subprocess.check_output(["git","show","HEAD:"+name])==pathlib.Path(name).read_bytes(),name
+          out=pathlib.Path(os.environ["RUNNER_TEMP"])/"ge-published-plugin-evidence"
+          out.mkdir()
+      - uses: actions/checkout@v7
+        with:
+          ref: 90ddf265096a44ac1ca567ff7c485cdd20c32d48
+          path: prior-smoke
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version-file: .node-version
+      - name: Verify fixture contracts and exact .112 published asset
+        run: |
+          python -m pip install --disable-pip-version-check --only-binary=:all: cryptography==50.0.0
+          node test/e2e/published-plugin-smoke/validate-guest.mjs > "$RUNNER_TEMP/ge-published-plugin-evidence/sdk-fixture.json"
+          python scripts/e2e-published-plugin-input.py prior-smoke "$RUNNER_TEMP/ge-published-plugin-input" > "$RUNNER_TEMP/ge-published-plugin-evidence/published-input.json"
+      - name: Build isolated runtime dependencies only (no application compilation)
+        run: |
+          docker build -f test/e2e/published-plugin-smoke/Dockerfile -t ge-published-plugin-runtime test/e2e/published-plugin-smoke
+          docker image inspect ge-published-plugin-runtime --format '{{.Id}}' > "$RUNNER_TEMP/ge-published-plugin-evidence/container-image.txt"
+      - name: Actual published plugin GUI tests with synthetic checkout over AT-SPI
+        run: |
+          docker run --rm --network none \
+            -e GE_PLUGIN_SMOKE_CONTAINER=offline-fixture \
+            -e GITHUB_REPOSITORY -e GITHUB_REPOSITORY_ID -e GITHUB_REF -e GITHUB_SHA \
+            -e GITHUB_RUN_ID -e GITHUB_RUN_ATTEMPT -e GITHUB_EVENT_NAME -e GITHUB_JOB \
+            -v "$RUNNER_TEMP/ge-published-plugin-input:/packages:ro" \
+            -v "$RUNNER_TEMP/ge-published-plugin-evidence:/evidence" \
+            -v "$GITHUB_WORKSPACE/examples/plugins/repo-dashboard:/dashboard:ro" \
+            -v "$GITHUB_WORKSPACE/test/e2e/published-plugin-smoke/fixtures/status-consumer:/guest:ro" \
+            -v "$GITHUB_WORKSPACE/scripts/e2e-published-plugin-linux.sh:/script.sh:ro" \
+            -v "$GITHUB_WORKSPACE/scripts/e2e-published-plugin-linux.py:/driver.py:ro" \
+            ge-published-plugin-runtime bash /script.sh
+      - name: Verify actual case and evidence closure (non-admitting)
+        shell: python
+        run: |
+          import hashlib,json,os,pathlib
+          out=pathlib.Path(os.environ["RUNNER_TEMP"])/"ge-published-plugin-evidence"
+          result=json.loads((out/"plugin-smoke-result.json").read_text())
+          assert result["outcome"]=="complete" and result["caseAdmitted"] is False
+          assert result["sourceSha"]==os.environ["GITHUB_SHA"] and result["runId"]==os.environ["GITHUB_RUN_ID"] and result["attempt"]==os.environ["GITHUB_RUN_ATTEMPT"]
+          assert result["layer"]=="packaged-published-plugin-smoke"
+          expected=[
+              "ax-qualified-and-developer-default-off","declarative-installed-disabled",
+              "declarative-enabled","declarative-dashboard-rendered","declarative-disabled",
+              "declarative-confirmed-uninstall","declarative-permissions-fail-closed",
+              "typed-installed-disabled","typed-enable-denied","typed-enable-approved",
+              "typed-checkout-prepared","typed-run-cancelled-no-result","typed-worktree-status-executed",
+              "typed-revoke-removes-run-authority","typed-confirmed-remove","fixture-git-state-preserved",
+          ]
+          assert [case["id"] for case in result["checks"]]==expected
+          assert sum("nativeConsent" in case for case in result["checks"])==7
+          for case in result["checks"]:
+              assert case["result"]=="passed"
+              for evidence in [case["evidence"]]+([case["nativeConsent"]] if "nativeConsent" in case else []):
+                  p=out/evidence["name"]
+                  assert p.parent==out and p.name.endswith(".png") and p.is_file() and not p.is_symlink()
+                  assert hashlib.sha256(p.read_bytes()).hexdigest()==evidence["sha256"]
+          assert json.loads((out/"fixture-package-integrity.json").read_text())["sourceFilesUnchanged"] is True
+          assert (out/"fixture-git-before.txt").read_bytes()==(out/"fixture-git-after.txt").read_bytes()
+          print("16 actual signed published plugin smoke checks; no historical admission")
+      - name: Upload exact attempt evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: ge-published-plugin-smoke-linux-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ge-published-plugin-evidence
+          if-no-files-found: error
+          retention-days: 7

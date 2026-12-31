@@ -1,0 +1,43 @@
+{
+  "schemaVersion": 5,
+  "id": "example.stable-status-smoke",
+  "publisher": "example",
+  "displayName": "Synthetic status smoke",
+  "version": "1.0.0",
+  "pluginApiVersion": "1.0.0",
+  "runtime": {
+    "kind": "user-mode-wasm",
+    "abi": "user-mode-host-v1",
+    "world": "giteverything:extension/user-mode-host@1.0.0",
+    "entry": "component.wasm",
+    "componentBytes": 1706,
+    "componentSha256": "33fbbce1b342c007f7d618b9807375257eab3e5fdd2e2a6184ca56261142c2eb",
+    "imports": [
+      "giteverything:extension/host-operations@1.0.0"
+    ],
+    "exports": [
+      "abi-version",
+      "run"
+    ]
+  },
+  "permissions": [
+    {
+      "capability": "platform.capability",
+      "scope": "approved-platform-contracts"
+    }
+  ],
+  "activationEvents": [],
+  "consumes": [
+    {
+      "capabilityId": "giteverything.worktree-status",
+      "versionRange": "^1.0.0",
+      "optional": false,
+      "operations": [
+        {
+          "name": "read-status",
+          "kind": "request"
+        }
+      ]
+    }
+  ]
+}

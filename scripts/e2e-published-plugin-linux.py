@@ -1,0 +1,440 @@
+#!/usr/bin/env python3
+"""Actual semantic GUI inputs against exact published Linux portable package.
+
+No devtools, WebDriver, injected DOM/IPC, OCR, direct worker invocation, profile
+pre-enable or external account. Every UI action is bounded by the owned window.
+If the packaged WebKit/AT-SPI tree cannot be qualified, fail and keep evidence.
+"""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import time
+
+PACKAGE_SHA="deea8fb001aa2b6c80788385fbe014fad747ad954a31ec3e4f8160ba27f06e01"
+COMPONENT_SHA="33fbbce1b342c007f7d618b9807375257eab3e5fdd2e2a6184ca56261142c2eb"
+SUMMARY="Synthetic checked status: staged=1 unstaged=1 untracked=1 conflicted=0"
+PLUGIN="example.stable-status-smoke @ 1.0.0"
+DASH="Repo Dashboard"
+NEG="Synthetic permission denial"
+NOTE="Permission grants are not available in this preview. Extensions requesting permissions cannot be enabled."
+NATIVE_PICKERS={
+    "Choose extension directory",
+    "Select local user-mode WASM package directory",
+    "Select exact local companion checkout",
+}
+NATIVE_CONSENTS={
+    "Install disabled local user-mode plugin",
+    "Enable user-mode WASM plugin",
+    "Prepare local companion context",
+    "Run user-mode WASM plugin",
+    "Remove user-mode WASM package",
+}
+
+class Unqualified(RuntimeError):
+    pass
+
+def need(value,message):
+    if not value: raise Unqualified(message)
+
+def command(*args,timeout=10):
+    return subprocess.check_output(args,text=True,stderr=subprocess.STDOUT,timeout=timeout).strip()
+
+def wait(fn, label, timeout=25):
+    end=time.monotonic()+timeout
+    last=None
+    while time.monotonic()<end:
+        try:
+            value=fn()
+            if value is not None and value is not False: return value
+        except (Unqualified,RuntimeError,ValueError) as exc:
+            # A stale accessible is re-read from the verified root, never
+            # reused or replaced by visual coordinates.
+            last=str(exc)[:250]
+        time.sleep(.25)
+    raise Unqualified(f"Timed out: {label}" + (f"; {last}" if last else ""))
+
+def normalize(value):
+    return " ".join((value or "").split())
+
+def children(node, maximum=1500):
+    count=node.get_child_count()
+    need(type(count) is int and 0<=count<=maximum,"unexpected accessibility child bound")
+    for i in range(count):
+        child=node.get_child_at_index(i)
+        if child is not None: yield child
+
+def walk(node,max_nodes=7000,max_depth=36):
+    # No recursion into other applications. A bound violation is not absence.
+    stack=[(node,0)]
+    count=0
+    while stack:
+        row,depth=stack.pop()
+        count+=1
+        need(count<=max_nodes and depth<=max_depth,"accessibility traversal bound exceeded")
+        yield row
+        stack.extend((n,depth+1) for n in reversed(list(children(row))))
+
+def pgroup(pid):
+    # Linux /proc stat process name may contain spaces and parentheses.
+    raw=Path(f"/proc/{pid}/stat").read_text()
+    fields=raw.rsplit(")",1)[1].split()
+    return int(fields[2])
+
+def unique(rows, label, missing=False):
+    need(len(rows)<=1,"ambiguous target: "+label)
+    if rows: return rows[0]
+    if missing: return None
+    raise Unqualified("target unavailable: "+label)
+
+class Driver:
+    def __init__(self, a, atspi):
+        self.a=a; self.A=atspi; self.pid=a.pid; self.window=a.xid
+        self.root=a.root.resolve(strict=True); self.repo=self.root/"FixtureRepo"
+        self.output=a.output; self.current="qualify"; self.steps=[]
+        self.app_root=a.app_root.resolve(strict=True)
+        need(self.root.is_dir() and self.root.name.startswith("ge-published-plugin."),"not private fixture")
+        need(self.repo.is_dir() and (self.repo/".git").is_dir(),"no fixture repo")
+        self.head=command("git","-C",str(self.repo),"rev-parse","HEAD")
+        need(re.fullmatch("[a-f0-9]{40}",self.head),"unexpected fixture object format")
+        need(pgroup(self.pid)==self.pid,"app not isolated process group")
+    def owner(self,pid):
+        try: return pid==self.pid or pgroup(pid)==self.pid
+        except (FileNotFoundError,ValueError,IndexError): return False
+    def owns_xid(self,xid,title=None):
+        need(xid.isdecimal(),"invalid XID")
+        pid=int(command("xdotool","getwindowpid",xid))
+        need(pid==self.pid and self.owner(pid),"foreign window")
+        exe=Path(os.readlink(f"/proc/{pid}/exe"))
+        need(self.app_root in exe.parents,"X11 window not owned by pinned AppImage")
+        if title is not None:
+            need(command("xdotool","getwindowname",xid)==title,"window title changed")
+        return xid
+    def native_xid(self,title):
+        need(title in NATIVE_PICKERS|NATIVE_CONSENTS,"unexpected expected native title")
+        result=subprocess.run(["xdotool","search","--onlyvisible","--name","^"+re.escape(title)+"$"],
+                              text=True,capture_output=True,timeout=7)
+        if result.returncode==1 and not result.stdout.strip(): return None
+        need(result.returncode==0,"cannot identify native dialog window")
+        match=unique(result.stdout.splitlines(),title,missing=True)
+        return self.owns_xid(match,title) if match else None
+    def focus(self,xid):
+        self.owns_xid(xid)
+        if command("xdotool","getactivewindow")!=xid:
+            command("xdotool","windowactivate","--sync",xid)
+        need(command("xdotool","getactivewindow")==xid,"target not foreground")
+    def main_title(self):
+        self.owns_xid(self.window)
+        title=command("xdotool","getwindowname",self.window)
+        need(title in ("GitEverything","FixtureRepo — GitEverything","FixtureRepo • main — GitEverything"),"unexpected main window title")
+        return title
+    def application(self):
+        desktop=self.A.get_desktop(0)
+        return unique([a for a in children(desktop,64) if a.get_process_id()==self.pid],"exact AppImage AX application",missing=True)
+    def top(self,title,native=False):
+        app=self.application()
+        if app is None:return None
+        roles={self.A.Role.DIALOG,self.A.Role.FRAME,self.A.Role.WINDOW,self.A.Role.ALERT}
+        match=[]
+        for node in children(app,64):
+            if not self.owner(node.get_process_id()): continue
+            role=node.get_role(); name=node.get_name() or ""
+            if role not in roles:continue
+            if not native and name==title:match.append(node)
+            elif native and (name==title or (title in NATIVE_CONSENTS and role==self.A.Role.ALERT and name=="Warning")):
+                match.append(node)
+        return unique(match,"exact owned top-level AX "+title,missing=True)
+    def main(self):
+        return self.top(self.main_title())
+    def states(self,node):
+        return node.get_state_set()
+    def visible(self,node):
+        s=self.states(node); return s.contains(self.A.StateType.VISIBLE) and not s.contains(self.A.StateType.DEFUNCT)
+    def showing(self,node):
+        return self.visible(node) and self.states(node).contains(self.A.StateType.SHOWING)
+    def enabled(self,node):
+        return self.states(node).contains(self.A.StateType.ENABLED)
+    def descendants(self,root):
+        need(root is not None,"AX root unavailable")
+        out=[]
+        for n in walk(root):
+            need(self.owner(n.get_process_id()),"foreign AX descendant in owned tree")
+            if self.visible(n): out.append(n)
+        return out
+    def name(self,node):
+        return normalize(node.get_name())
+    def content(self,node):
+        iface=node.get_text_iface()
+        if iface is None: return ""
+        length=self.A.Text.get_character_count(iface)
+        need(type(length) is int and 0<=length<=32768,"unbounded AX text")
+        return normalize(self.A.Text.get_text(iface,0,length))
+    def text(self,root,showing=True):
+        parts=[]
+        for n in self.descendants(root):
+            if showing and not self.showing(n):continue
+            name=self.name(n)
+            if name: parts.append(name)
+            # Avoid reading a whole WebKit document as a single text range;
+            # use semantic leaf/label nodes and bounded text interfaces.
+            if n.get_role() in (self.A.Role.LABEL,self.A.Role.TEXT,self.A.Role.PARAGRAPH,self.A.Role.STATIC):
+                v=self.content(n)
+                if v and v!=name:parts.append(v)
+        return normalize(" ".join(parts))
+    def saw(self,*expected):
+        def check():
+            root=self.main()
+            if root is None:return None
+            text=self.text(root,showing=False)
+            return text if all(normalize(x) in text for x in expected) else None
+        return wait(check,"rendered AX text "+", ".join(expected))
+    def btn(self,root,name,roles=None,enabled=True,missing=False,prefix=False):
+        if root is None:return None
+        if roles is None:
+            roles=(self.A.Role.PUSH_BUTTON,self.A.Role.TOGGLE_BUTTON,self.A.Role.PAGE_TAB)
+        rows=[]
+        for n in self.descendants(root):
+            label=self.name(n)
+            if n.get_role() in roles and (label.startswith(name) if prefix else label==name):
+                if enabled and not self.enabled(n):continue
+                rows.append(n)
+        return unique(rows,name,missing=missing)
+    def expose(self,node):
+        if self.showing(node):return
+        comp=node.get_component_iface()
+        need(comp is not None and comp.scroll_to(self.A.ScrollType.ANYWHERE),"offscreen target cannot be exposed semantically")
+    def action(self,node):
+        need(self.owner(node.get_process_id()) and self.showing(node) and self.enabled(node),"target not visibly actionable")
+        iface=node.get_action_iface(); need(iface is not None,"no semantic action interface")
+        actions=[iface.get_action_name(i) for i in range(iface.get_n_actions())]
+        # AT-SPI/WebKit may advertise press, click or activate; never choose arbitrary index.
+        allowed=[i for i,a in enumerate(actions) if a in ("click","press","activate")]
+        need(len(allowed)==1,"ambiguous accessibility action: "+str(actions))
+        need(iface.do_action(allowed[0]),"semantic action failed")
+    def click(self,name,roles=None,prefix=False,dialog_title=None):
+        self.focus(self.window)
+        def target():
+            root=self.main()
+            if dialog_title:
+                root=self.web_modal(dialog_title)
+            n=self.btn(root,name,roles=roles,missing=True,prefix=prefix)
+            if n is not None and not self.showing(n):self.expose(n);return None
+            return n
+        n=wait(target,"unique visible "+name)
+        need(command("xdotool","getactivewindow")==self.window,"main focus changed before action")
+        self.action(n)
+    def web_modal(self,title):
+        root=self.main()
+        if root is None:return None
+        rows=[n for n in self.descendants(root) if n.get_role()==self.A.Role.DIALOG and self.name(n)==title]
+        return unique(rows,title,missing=True)
+    def key(self,xid,*keys):
+        self.focus(xid); command("xdotool","key","--clearmodifiers",*keys)
+    def shot(self,label,xid=None):
+        xid=xid or self.window;self.owns_xid(xid)
+        p=self.output/(label+".png")
+        subprocess.run(["import","-window",xid,str(p)],check=True,timeout=10)
+        need(p.stat().st_size>0,"empty screenshot")
+        return {"name":p.name,"sha256":hashlib.sha256(p.read_bytes()).hexdigest()}
+    def record(self,label,details=None):
+        row={"id":label,"result":"passed","evidence":self.shot(label)}
+        if details:row.update(details)
+        self.steps.append(row);self.receipt("running")
+    def receipt(self,outcome,error=None):
+        r={"schemaVersion":1,"layer":"packaged-published-plugin-smoke","scope":"signed .112 AppImage extracted AppRun, offline isolated synthetic GUI; not physical, FUSE, external account or historical admission",
+           "caseAdmitted":False,"sourceSha":os.environ["GITHUB_SHA"],"runId":os.environ["GITHUB_RUN_ID"],"attempt":os.environ["GITHUB_RUN_ATTEMPT"],
+           "fixtureRevision":self.head,"outcome":outcome,"checks":self.steps}
+        if error:r.update(stage=self.current,error=error)
+        (self.output/"plugin-smoke-result.json").write_text(json.dumps(r,indent=2)+"\n")
+    def picker(self,title,path):
+        path=path.resolve(strict=True)
+        need(path.parent==self.root and path.name in {"FixtureRepo","dashboard","negative","status-consumer"},"nonfixture folder")
+        xid=wait(lambda:self.native_xid(title),"owned native chooser "+title)
+        self.focus(xid)
+        dialog=wait(lambda:self.top(title,True),"native chooser AX tree")
+        self.key(xid,"ctrl+l")
+        def location():
+            d=self.top(title,True)
+            if d is None:return None
+            return unique([n for n in self.descendants(d) if n.get_role() in (self.A.Role.ENTRY,self.A.Role.TEXT)
+                           and self.showing(n) and self.enabled(n) and self.states(n).contains(self.A.StateType.EDITABLE)
+                           and self.states(n).contains(self.A.StateType.FOCUSED)],"editable focused picker path",missing=True)
+        entry=wait(location,"focused location entry")
+        edit=entry.get_editable_text_iface();need(edit is not None,"picker edit unavailable")
+        need(edit.set_text_contents(str(path)),"picker path not written")
+        need(self.content(entry)==str(path),"picker path readback mismatch")
+        self.shot("picker-"+path.name,xid)
+        self.key(xid,"Return")
+        time.sleep(.5)
+        if self.native_xid(title) is not None:
+            # GTK may enter a directory first. Accept only verified location.
+            d=self.top(title,True); e=location()
+            labels={self.name(n) for n in self.descendants(d) if self.showing(n) and n.get_role() in (self.A.Role.PUSH_BUTTON,self.A.Role.TOGGLE_BUTTON)}
+            need((e is not None and self.content(e)==str(path)) or {path.parent.name,path.name}.issubset(labels),"picker did not verify selected location")
+            button=unique([n for n in self.descendants(d) if self.name(n) in ("Open","Select","Choose") and self.showing(n) and self.enabled(n) and n.get_role()==self.A.Role.PUSH_BUTTON],"picker accept")
+            need(self.native_xid(title)==xid,"picker changed before accept")
+            self.action(button)
+        wait(lambda:self.native_xid(title) is None,"exact picker closed")
+    def consent(self,title,button,required,shot):
+        xid=wait(lambda:self.native_xid(title),"owned native consent "+title)
+        self.focus(xid)
+        def observed():
+            d=self.top(title,True)
+            if d is None:return None
+            text=self.text(d)
+            return d if all(normalize(x) in text for x in required) else None
+        d=wait(observed,"exact native consent identity "+title)
+        n=self.btn(d,button,roles=(self.A.Role.PUSH_BUTTON,),missing=False)
+        need(self.showing(n) and self.native_xid(title)==xid and command("xdotool","getactivewindow")==xid,"native consent changed")
+        evidence=self.shot(shot,xid)
+        self.action(n)
+        wait(lambda:self.native_xid(title) is None,"native consent dismissed")
+        self.focus(self.window)
+        return evidence
+    def settings(self):
+        self.key(self.window,"ctrl+comma")
+        self.click("Extensions",roles=(self.A.Role.PUSH_BUTTON,self.A.Role.PAGE_TAB,self.A.Role.RADIO_BUTTON))
+        self.saw("Extension platform","Developer mode")
+    def open_repo(self):
+        self.key(self.window,"ctrl+t")
+        self.click("FixtureRepo",roles=(self.A.Role.LIST_ITEM,self.A.Role.PUSH_BUTTON,self.A.Role.TABLE_CELL),prefix=True)
+        self.saw("FixtureRepo")
+        wait(lambda:self.main_title().startswith("FixtureRepo"),"native repo title")
+    def package_status(self,inspection=False):
+        if inspection:
+            self.click("Inspect package")
+            self.saw("Verified user-mode package details",COMPONENT_SHA)
+        self.click("Refresh user-mode status")
+    def no_result(self):
+        # Determine actual accessible absence only after a qualified main tree
+        # and the exact status text are available.
+        text=self.text(self.main(),showing=False)
+        need(SUMMARY not in text and "User-mode worktree status result" not in text,"unexpected result after cancelled/revoked execution")
+    def run(self):
+        self.current="qualify-main-and-settings"
+        self.focus(self.window)
+        wait(self.main,"packaged WebKit AX main")
+        self.settings()
+        # Developer mode initially off: folder install disabled and switch available.
+        s=self.btn(self.main(),"Developer mode",roles=(self.A.Role.TOGGLE_BUTTON,self.A.Role.CHECK_BOX,self.A.Role.SWITCH),missing=False)
+        need(not self.states(s).contains(self.A.StateType.CHECKED),"developer mode unexpectedly pre-enabled")
+        folder=self.btn(self.main(),"Install from folder",enabled=False)
+        need(not self.enabled(folder),"installation unexpectedly enabled before consent")
+        self.record("ax-qualified-and-developer-default-off")
+        self.current="declarative-install"
+        self.click("Developer mode",roles=(self.A.Role.TOGGLE_BUTTON,self.A.Role.CHECK_BOX,self.A.Role.SWITCH))
+        self.click("Install from folder");self.picker("Choose extension directory",self.root/"dashboard")
+        self.saw("Review extension before installing",DASH,"No permissions requested.")
+        self.click("Install disabled",dialog_title="Review extension before installing")
+        self.saw(DASH,"Disabled")
+        self.record("declarative-installed-disabled")
+        self.click("Enable");self.saw(DASH,"Enabled")
+        self.record("declarative-enabled")
+        self.current="repository-dashboard"
+        self.open_repo();self.click("Extensions",roles=(self.A.Role.PUSH_BUTTON,self.A.Role.PAGE_TAB,self.A.Role.RADIO_BUTTON))
+        self.saw("Repository extensions","Project guide","Review policy","Read-only review; publish only after confirmation")
+        self.record("declarative-dashboard-rendered")
+        self.current="declarative-disable-remove"
+        self.settings();self.saw(DASH,"Enabled");self.click("Disable");self.saw(DASH,"Disabled")
+        self.record("declarative-disabled")
+        self.click("Uninstall");self.saw("Uninstall extension?",DASH);self.click("Uninstall",dialog_title="Uninstall extension?")
+        self.saw("No extensions installed")
+        self.record("declarative-confirmed-uninstall")
+        self.current="declarative-permissions-negative"
+        self.click("Install from folder");self.picker("Choose extension directory",self.root/"negative")
+        self.saw("Review extension before installing",NEG,"snapshot.read",NOTE);self.click("Install disabled",dialog_title="Review extension before installing")
+        self.saw(NEG,"Disabled",NOTE)
+        need(not self.enabled(self.btn(self.main(),"Enable",enabled=False)),"permission-requesting plugin enabled")
+        self.record("declarative-permissions-fail-closed")
+        self.click("Uninstall");self.saw("Uninstall extension?",NEG);self.click("Uninstall",dialog_title="Uninstall extension?");self.saw("No extensions installed")
+        self.current="typed-local-install"
+        self.click("Choose local user-mode directory")
+        self.picker("Select local user-mode WASM package directory",self.root/"status-consumer")
+        ev=self.consent("Install disabled local user-mode plugin","Install disabled",(PLUGIN,PACKAGE_SHA,"Copy exact local material only","no source-directory execution or capability grant"),"typed-install-consent")
+        self.saw(PLUGIN,PACKAGE_SHA);self.package_status(True);self.saw("User-mode execution disabled.")
+        self.record("typed-installed-disabled",{"nativeConsent":ev})
+        self.current="typed-enable-denial"
+        self.click("Enable user-mode")
+        ev=self.consent("Enable user-mode WASM plugin","Cancel",(PLUGIN,PACKAGE_SHA,"Declared typed permissions","Language sandbox only"),"typed-enable-denied-dialog")
+        self.saw("User-mode operation cancelled, unavailable or stale.")
+        self.package_status(True);self.saw("User-mode execution disabled.");self.no_result()
+        self.record("typed-enable-denied",{"nativeConsent":ev})
+        self.current="typed-enable-approval"
+        self.click("Enable user-mode")
+        ev=self.consent("Enable user-mode WASM plugin","Enable user mode",(PLUGIN,PACKAGE_SHA,"Declared typed permissions","Language sandbox only"),"typed-enable-approved-dialog")
+        self.saw("User-mode execution enabled. Each run requires native approval.")
+        self.record("typed-enable-approved",{"nativeConsent":ev})
+        self.package_status(True);self.saw("User-mode execution enabled.")
+        self.current="typed-prepare-exact-checkout"
+        self.click("Prepare exact checkout");self.picker("Select exact local companion checkout",self.repo)
+        ev=self.consent("Prepare local companion context","Prepare only",(str(self.repo),self.head,"local context selection only","no connection or data access is granted"),"typed-prepare-checkout")
+        self.saw("Observed - rechecked at run");self.record("typed-checkout-prepared",{"nativeConsent":ev})
+        self.current="typed-run-denial"
+        self.click("Run worktree status")
+        required=(PLUGIN,PACKAGE_SHA,str(self.repo),self.head,"giteverything.worktree-status","read-status","No ambient filesystem","Language sandbox")
+        ev=self.consent("Run user-mode WASM plugin","Cancel",required,"typed-run-cancel-dialog")
+        self.saw("User-mode operation cancelled, unavailable or stale.")
+        self.package_status(True);self.saw("Observed - rechecked at run");self.no_result()
+        self.record("typed-run-cancelled-no-result",{"nativeConsent":ev})
+        self.current="typed-run-status"
+        self.click("Run worktree status")
+        ev=self.consent("Run user-mode WASM plugin","Run once",required,"typed-run-approved-dialog")
+        self.saw("User-mode worktree status result","Untrusted plugin summary",SUMMARY,self.head)
+        self.record("typed-worktree-status-executed",{"nativeConsent":ev})
+        self.current="typed-revoke"
+        self.click("Revoke prepared checkout");self.saw("Not prepared")
+        need(not self.enabled(self.btn(self.main(),"Run worktree status",enabled=False)),"run unexpectedly possible without target")
+        self.no_result()
+        self.click("Revoke user-mode");self.saw("User-mode execution disabled.")
+        self.package_status(True);self.saw("User-mode execution disabled.")
+        self.record("typed-revoke-removes-run-authority")
+        self.current="typed-remove"
+        self.click("Remove user-mode package")
+        ev=self.consent("Remove user-mode WASM package","Remove",(PACKAGE_SHA,PLUGIN,"only this stored material is removed"),"typed-remove-confirm")
+        self.saw("Native registry read.")
+        need(PLUGIN not in self.text(self.main(),showing=False),"removed package present")
+        self.record("typed-confirmed-remove",{"nativeConsent":ev})
+        self.current="fixture-integrity"
+        self.package_integrity()
+        self.receipt("complete")
+    def package_integrity(self):
+        # actual immutable git HEAD, staged/unstaged/untracked independently
+        # checked outside the plugin; no user profile or provider access.
+        need(command("git","-C",str(self.repo),"rev-parse","HEAD")==self.head,"synthetic HEAD changed")
+        status=subprocess.check_output(["git","-C",str(self.repo),"status","--porcelain=v1"],text=True,timeout=10)
+        need(status.splitlines()==[" M tracked.txt","A  staged.txt","?? untracked.txt"] or status.splitlines()==["A  staged.txt"," M tracked.txt","?? untracked.txt"],"synthetic worktree status unexpectedly changed")
+        self.record("fixture-git-state-preserved")
+    def diagnostics(self,error):
+        try:self.shot("failure-main")
+        except Exception:pass
+        try:
+            root=self.main(); rows=[]
+            if root:
+                for n in self.descendants(root):
+                    if len(rows)>=120: break
+                    if self.showing(n): rows.append({"role":str(n.get_role()),"name":self.name(n)[:160]})
+            (self.output/"qualified-main-ax-last.json").write_text(json.dumps(rows,indent=2)+"\n")
+        except Exception:pass
+        self.receipt("blocked-or-failed",str(error)[:500])
+
+def main():
+    import gi
+    gi.require_version("Atspi","2.0")
+    from gi.repository import Atspi
+    p=argparse.ArgumentParser()
+    p.add_argument("--pid",type=int,required=True)
+    p.add_argument("--xid",required=True)
+    p.add_argument("--root",type=Path,required=True)
+    p.add_argument("--app-root",type=Path,required=True)
+    p.add_argument("--output",type=Path,required=True)
+    a=p.parse_args()
+    need(os.environ.get("GE_PLUGIN_SMOKE_CONTAINER")=="offline-fixture" and os.environ.get("GITHUB_JOB")=="smoke","outside published fixture runtime")
+    need(Atspi.init()==0,"AT-SPI unavailable")
+    d=Driver(a,Atspi)
+    try:d.run()
+    except Exception as exc:
+        d.diagnostics(exc);raise
+if __name__=="__main__":main()
