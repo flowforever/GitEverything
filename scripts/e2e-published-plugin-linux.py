@@ -340,7 +340,10 @@ class Driver:
             "enabled":({"typed-enable-approval"},"User-mode WASM sandbox",self.A.Role.STATUS_BAR,
                        "User-mode execution enabled. Each run requires native approval."),
             "summary":({"typed-run-status"},"User-mode worktree status result",self.A.Role.STATUS_BAR,SUMMARY),
-            "cancelled":({"typed-enable-denial","typed-run-denial"},"User-mode executable plugins",self.A.Role.ALERT,
+            # V9 actual cancellation screenshot and AX roster (role101, name empty)
+            # qualify WebKit GTK's NOTIFICATION mapping of the source role=alert.
+            # Only this exact cancellation field uses NOTIFICATION, no fallback.
+            "cancelled":({"typed-enable-denial","typed-run-denial"},"User-mode executable plugins",self.A.Role.NOTIFICATION,
                          "User-mode operation cancelled, unavailable or stale. Refresh the exact package before retrying."),
             "registry":({"typed-remove"},"User-mode executable plugins",self.A.Role.STATUS_BAR,
                         "Native registry read. Refresh an exact package status to check Worker availability."),
@@ -387,10 +390,17 @@ class Driver:
             # Visible semantic text may sit outside the current scrolling
             # viewport, like existing saw(..., showing=False) assertions.
             # Never scroll/click a status field or read hidden/defunct nodes.
-            nodes=[n for n in rows if n.get_role()==role and self.visible(n)]
+            if kind=="cancelled":
+                # Observed empty-name NOTIFICATION outside the exact package row.
+                # The source places the alert after the row list in this panel.
+                package_nodes=self.descendants(exact)
+                rows=[n for n in rows if n!=exact and n not in package_nodes]
+            nodes=[n for n in rows if n.get_role()==role and self.visible(n)
+                   and (kind!="cancelled" or not self.name(n))]
             node=unique(nodes,"exact visible status field "+kind,missing=True)
             if node is None:return None
-            need(self.owner(node.get_process_id()) and self.visible(node) and node.get_role()==role,
+            need(self.owner(node.get_process_id()) and self.visible(node) and node.get_role()==role
+                 and (kind!="cancelled" or not self.name(node)),
                  "unqualified typed status node")
             iface=node.get_text_iface()
             need(iface is not None,"typed status text interface unavailable")
