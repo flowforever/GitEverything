@@ -134,6 +134,12 @@ export const useConfirm = create<ConfirmState>()((set, get) => {
   };
 });
 
+/** Read-only signal for commands that must stay disabled while a confirmation
+ * is open. App-level callers still use explicit-scoped imperative asks. */
+export function useConfirmOpen(): boolean {
+  return useConfirm((state) => state.request !== null);
+}
+
 // The host outlives a repo switch, so an open prompt would otherwise answer into
 // whatever repository is open by then. A separate store, so CROSS_REPO_RESET can't
 // reach it; the listener runs inside the view-transition apply, hence the deferred

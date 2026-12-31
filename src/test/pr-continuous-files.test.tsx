@@ -15,6 +15,7 @@ import {
   PrContinuousFiles,
   usePrFollowFileContent,
 } from "@/features/pulls/PrContinuousFiles";
+import { TabPanel } from "@/features/repository/TabPanel";
 
 const noOp = () => undefined;
 
@@ -418,4 +419,39 @@ it("stops a fling, previews a fresh push and switches only after release; revers
   } finally {
     vi.useRealTimers();
   }
+});
+
+it("retains the file viewport offset when the same Activity panel returns, but resets for a different path", () => {
+  const files = [{ path: "a.ts" }, { path: "b.ts" }];
+  function Fixture({ active, path }: { active: boolean; path: string }) {
+    const scroll = useRef<HTMLDivElement>(null);
+    return (
+      <TabPanel active={active}>
+        <PrContinuousFiles
+          rows={files}
+          active={path}
+          follow={false}
+          enabled
+          jump={null}
+          scrollRef={scroll}
+          onVisible={noOp}
+          onClosePreview={noOp}
+          renderFile={(row) => <p>Body {row.path}</p>}
+        />
+      </TabPanel>
+    );
+  }
+  const { container, rerender } = render(<Fixture active path="a.ts" />);
+  const pane = container.querySelector<HTMLElement>(
+    "[data-mr-review-scroller]",
+  )!;
+  expect(pane).toBeVisible();
+  pane.scrollTop = 130;
+  rerender(<Fixture active={false} path="a.ts" />);
+  expect(pane).not.toBeVisible();
+  rerender(<Fixture active path="a.ts" />);
+  expect(container.querySelector("[data-mr-review-scroller]")).toBe(pane);
+  expect(pane.scrollTop).toBe(130);
+  rerender(<Fixture active path="b.ts" />);
+  expect(pane.scrollTop).toBe(0);
 });

@@ -522,7 +522,7 @@ From a row menu, choose **Use as default Review clone** to pick which checkout n
 use for that remote. **Review default** marks that row; without a choice, the
 first matching checkout in recent-open order is used.
 
-In repository History, the graph connects exact Git parents within the loaded commit list. Select a commit for **Commit details**, including message, author, changed files and parent commits. Select **Open commit changes** (or a file) for the diff; **Back to commit details** returns.
+In repository History, the graph connects exact Git parents within the loaded commit list. Select a commit for **Commit details**, including message, author, changed files and parent commits. Select **Open commit changes** (or a file) for the diff; **Back to commit details** returns. The commit list, details, changed-file list and diff scroll independently; selecting a different commit starts its details at the top.
 
 **Reviewed by me** marks your approval or recent comment with an LGTM line
 in My Works and GitLab MR Detail. Formal **Approval requirements** remain in
@@ -534,7 +534,9 @@ On macOS, work tabs share the title bar with the window controls. My Works and
 Repositories stay fixed while the page scrolls; the selected MR widens and
 scrolls into view without moving those entries. Click a pinned tab to switch pages, or drag it to move
 the main window. {{kbd:work-close-review}} closes the selected repository or
-Review tab, or the standalone Review window. In the collapsed rail, right-click
+Review tab, or the standalone Review window. It also closes an unconnected MR
+tab while the connection prompt is open, without cloning a repository.
+In the collapsed rail, right-click
 a repository or Review tab and choose **Close Tab**. A normal click only switches
 tabs. Change the shortcut in **Settings → Keyboard**.
 

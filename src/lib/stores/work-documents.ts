@@ -234,6 +234,19 @@ export function openRepositoryDocument(
   };
 }
 
+/** A connection request can be opened by a link that has no tab yet. Only
+ * an existing document with the exact remote identity is a closeable tab. */
+export function pendingWorkDocumentConnectionId(
+  state: Pick<UiState, "workDocumentConnection" | "workDocuments">,
+): string | null {
+  const connection = state.workDocumentConnection;
+  if (!connection) return null;
+  const id = documentId(connection.document);
+  return state.workDocuments.documents.some((doc) => documentId(doc) === id)
+    ? id
+    : null;
+}
+
 export function focusedWorkDocument(
   state: Pick<
     UiState,

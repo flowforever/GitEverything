@@ -1,0 +1,26 @@
+{
+  "kind": "fix",
+  "rationale": "Close a remote-only GitLab MR tab from its existing checkout prompt without cloning or losing its draft; retain the visited MR Changes pane, scroll and keyboard focus and avoid deferred skipped snapshot tasks in workspace navigation; bound History and Commit Details independent scroll surfaces, including long file lists and detached/resized layouts. These are exact current-source contract and Renderer regression assertions only, not historical admission, production installer, native hardware, or universal latency claims.",
+  "fragments": [
+    "changelog.d/fixed-remote-mr-close-shortcut.md",
+    "changelog.d/changed-responsive-tab-switching.md",
+    "changelog.d/fixed-history-independent-scroll.md"
+  ],
+  "cases": [
+    "GE-APP-004",
+    "GE-MR-005",
+    "GE-DIF-006",
+    "GE-GIT-005",
+    "GE-APP-006"
+  ],
+  "assertions": [
+    "src/test/remote-mr-close-tab.test.tsx",
+    "test/desktop-layout-browser/check.mjs",
+    "test/tab-switch-browser/check.mjs",
+    "src/test/review-window-handoff.test.ts",
+    "src/test/attachment-pr-view.test.tsx",
+    "src/test/pr-continuous-files.test.tsx",
+    "test/apple-repo-browser/check.mjs",
+    "test/apple-repo-browser/history-scroll-check.mjs"
+  ]
+}

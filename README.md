@@ -19,7 +19,8 @@ activity from Codex and Claude Code.
   notification, or an MR link. Activity & notifications stay at the top-right next to keyboard shortcuts in every workspace layout. On macOS and Windows, install the local Chrome or Edge
   integration to open newly visited MRs from configured GitLab sites once per
   browser-tab arrival, without a browser store. Returning to or refreshing the
-  same MR does not bring the app forward again.
+  same MR does not bring the app forward again. Close an unconnected Review
+  tab from its checkout prompt using the normal close-tab shortcut.
   My Works combines personal GitHub PRs with GitLab MRs by default (Settings → General to opt out), with a provider filter and per-repository Load more batches of 200. Mentioned Me uses the same grouped MR table and stable columns as other MR queues. My Works Issues opens the matched Repo tab and reveals the selected issue, with browser fallback when no verified checkout exists. See pipeline and approval status in My Works. Scroll through Changes with sticky file headers,
   search across the MR, preview changed images, and share direct links to inline discussions.
   The Review tab offers Quick Run for installed CLI skills and locally saved
@@ -53,6 +54,7 @@ activity from Codex and Claude Code.
   Markdown remembers its independent Raw / New / Old / Diff mode, defaulting to side-by-side rendered Diff when both versions are available.
   All Files highlights changed folders with recursively aggregated changed-file counts.
   Right-click unchanged files in All Files, or browse the exact snapshot from Commit Changes.
+  Scroll History, Commit details, the changed-file list and diff independently in resized windows.
   Focus code or rendered Markdown Diff and use Space or Shift+Space to review changes within the active file. Click real text to place a read-only caret and select or copy on either comparison side. [Review screenshot](user-manual/assets/screenshots/review-markdown-preference-vertical.webp).
 - **Find help without leaving your work.** The dedicated User Guide tab has
   searchable, grouped topics and current shortcuts.

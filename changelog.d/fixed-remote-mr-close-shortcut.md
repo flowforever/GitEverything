@@ -1,0 +1,1 @@
+- Close an unconnected GitLab MR tab with the usual close-tab shortcut while its local-checkout prompt is open, without cloning a repository.

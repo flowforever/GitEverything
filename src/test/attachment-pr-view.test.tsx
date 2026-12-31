@@ -1046,9 +1046,19 @@ describe("RemotePrView header disclosure", () => {
     expect(viewport).not.toBeNull();
     if (viewport) viewport.scrollTop = 120;
     expect(screen.getByRole("group", { name: "MR chat pane" })).toBe(chat);
+    expect(document.querySelector("[data-review-changes-panel]")).toBeNull();
     fireEvent.click(button("Changes (0)"));
     expect(screen.getByRole("group", { name: "MR chat pane" })).toBe(chat);
     expect(composer).not.toBeVisible();
+    const changes = document.querySelector("[data-review-changes-panel]");
+    expect(changes).toBeVisible();
+    expect(changes).not.toHaveAttribute("inert");
+    fireEvent.click(button("Conversation (0)"));
+    expect(changes).not.toBeVisible();
+    expect(changes).toHaveAttribute("inert");
+    fireEvent.click(button("Changes (0)"));
+    expect(document.querySelector("[data-review-changes-panel]")).toBe(changes);
+    expect(changes).toBeVisible();
     fireEvent.click(button("Conversation (0)"));
     expect(box()).toBe(composer);
     expect(

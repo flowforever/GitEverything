@@ -54,7 +54,7 @@ Switching back to the app with a copied GitLab MR link can open its review if th
 
 ![Clipboard Watch confirmation](../assets/screenshots/watch-clipboard-light.webp)
 
- Configure this behavior under **Settings → General**. Configure **Browser Integration** to open authorized GitLab MRs from Chrome or Edge on macOS and Windows. A new MR arrival in a browser tab brings GitEverything to the foreground and reuses or opens the matching review tab once. Focusing, refreshing or switching views within the same MR does not reopen it; background opening and manual popup handoff remain available. Select an unconnected MR tab to choose a local checkout; nothing is cloned automatically.
+ Configure this behavior under **Settings → General**. Configure **Browser Integration** to open authorized GitLab MRs from Chrome or Edge on macOS and Windows. A new MR arrival in a browser tab brings GitEverything to the foreground and reuses or opens the matching review tab once. Focusing, refreshing or switching views within the same MR does not reopen it; background opening and manual popup handoff remain available. Select an unconnected MR tab to choose a local checkout; nothing is cloned automatically. To close that tab instead, use **⌘W / Ctrl+W** (or your configured Close active tab shortcut) while the connection prompt is open.
 
 ### My Works keyboard controls
 

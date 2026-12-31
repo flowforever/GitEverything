@@ -12,6 +12,8 @@ For a repository tab that shows a list and detail side by side, drag the divider
 
 Select a branch and search commits in **History**. The graph connects exact Git parents present in the loaded history; a dashed continuation indicates a parent outside the visible results. Select a commit to see its author, message, changed files, and parent commits in the right-hand **Commit details** panel. Click **Open commit changes** or a changed file to open the Diff, then **Back to commit details** to return. In supported file views, open **Blame** to trace a line back to its commit.
 
+Scroll the History list, Commit details, Commit Changes file list, and diff independently, even in a smaller window. Scrolling does not change the selected commit or file. Selecting a different commit starts its details at the top.
+
 
 Commit and stash diffs use the same gutter marker: the first change is marked by default, click a row to focus it, and use the arrows or Space / Shift+Space from the code area to navigate changes in the file.
 

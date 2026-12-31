@@ -1057,6 +1057,7 @@ function PrPagedFiles({
   } | null>(null);
   const wheel = useRef(emptyFileEdgeGesture);
   const lastJumpSequence = useRef<number | undefined>(undefined);
+  const lastPositionedPath = useRef<string | undefined>(undefined);
   const quietTimer = useRef(0);
   const detachPin = useRef<(() => void) | null>(null);
   const started = useRef(false);
@@ -1264,7 +1265,15 @@ function PrPagedFiles({
     setCue(null);
     const pending = landing.current;
     const explicitJump = lastJumpSequence.current !== jump?.sequence;
+    const changedFile = lastPositionedPath.current !== path;
     lastJumpSequence.current = jump?.sequence;
+    lastPositionedPath.current = path;
+    // Activity re-shows the same DOM and restarts layout effects; do not
+    // discard the reviewer's offset unless a new path or jump was requested.
+    if (!changedFile && !explicitJump) {
+      cancelGesture();
+      return;
+    }
     if (explicitJump || !pending || pending.path !== path) {
       landing.current = null;
       cancelGesture();

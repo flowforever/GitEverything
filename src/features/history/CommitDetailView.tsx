@@ -577,7 +577,7 @@ export function CommitDetailView({
       tabIndex={-1}
       // History's rewritten-row landing treats focus here as an app move.
       data-commit-detail-focus-host=""
-      className="flex h-full flex-col outline-none"
+      className="flex h-full min-h-0 flex-1 flex-col outline-none"
     >
       {content}
     </div>

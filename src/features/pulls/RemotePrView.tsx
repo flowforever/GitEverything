@@ -812,6 +812,11 @@ export function RemotePrView({
   );
   if (section === "conversation" && !conversationVisited)
     setConversationVisited(true);
+  // The heavy Diff surface has already paid its parsing, tree and editor mount
+  // cost after a visit. Keep that state behind the existing Activity + portal
+  // boundary instead of rebuilding every time a reviewer's tab changes.
+  const [filesVisited, setFilesVisited] = useState(section === "files");
+  if (section === "files" && !filesVisited) setFilesVisited(true);
   const [reviewRequest, setReviewRequest] = useState<string>();
   // A section pick is a user action whose state lives here, so it claims the
   // epoch first and a pending continuation yields to it. The automatic
@@ -6497,168 +6502,177 @@ export function RemotePrView({
           );
         })()}
 
-      {section === "files" && (
-        <div className="flex min-h-0 flex-1 flex-col">
-          {/* Pending-review status bar — hidden until a draft exists. */}
-          <PendingReviewBar
-            repoPath={repoPath}
-            lens={lens}
-            number={shownNumber}
-            onSubmit={() => setSubmitOpen(true)}
-          />
-          {/* The files ride a sub-fetch of the details read that can fail or come
+      {filesVisited && (
+        <div
+          className="flex min-h-0 flex-1 flex-col"
+          data-review-changes-panel=""
+          hidden={section !== "files"}
+          inert={section !== "files"}
+        >
+          <TabPanel active={section === "files"}>
+            {/* Pending-review status bar — hidden until a draft exists. */}
+            <PendingReviewBar
+              repoPath={repoPath}
+              lens={lens}
+              number={shownNumber}
+              onSubmit={() => setSubmitOpen(true)}
+            />
+            {/* The files ride a sub-fetch of the details read that can fail or come
               back capped. With none loaded the notice takes the pane's place, so
               an empty rail never reads as a PR without changes; it stays mounted
               across both arms, so a Retry that lands hands focus to its wrapper. */}
-          <DegradedListNotice
-            noun="files"
-            degraded={pr.filesUnknown}
-            {...unknownListNotice({
-              prNoun,
-              list: "files",
-              truncated: pr.filesTruncated,
-              paused: details.isPaused,
-              onRetry: () => void details.refetch(),
-            })}
-            className={
-              filesMissing
-                ? "flex-1 justify-center px-4"
-                : "shrink-0 border-b px-4 py-1.5"
-            }
-          />
-          {verifiedFindings.length > 0 && (
-            <div className="flex shrink-0 items-center justify-between px-3 py-1 text-xs text-muted-foreground">
-              <span>
-                {t("AI Review")} · {verifiedFindings.length}{" "}
-                {t("verified finding locations")}
-              </span>
-              <Button
-                size="xs"
-                variant="secondary"
-                onClick={() => {
-                  if (activeFindingView?.panel)
-                    setFindingView({ ...activeFindingView, panel: false });
-                  else if (findingRecord) openFinding(findingRecord);
-                }}
-              >
-                {activeFindingView?.panel ? t("Hide findings") : t("Findings")}
-              </Button>
-            </div>
-          )}
-          {!filesMissing && (
-            <div className="flex min-h-0 flex-1 gap-1">
-              <PrFilesPane
-                aiFindings={findingAnnotations}
-                aiFindingCounts={aiFindingCounts}
-                key={visibleComparisonKey}
-                files={pr.files}
-                localWorktree={localWorktree}
-                fileRailWidth={
-                  aiEnabled && chatIdentity && !chatCollapsed ? 220 : 258
-                }
-                interactionEnabled={
-                  isSelectedPr && !detailsStale && hold.interactive
-                }
-                changesIncomplete={pr.filesUnknown || pr.filesTruncated}
-                binaryPaths={binaryPaths}
-                effectivePath={effectivePath}
-                waitingClosedSelection={waitingClosedSelection}
-                onSelectPath={pickPath}
-                onNonChangedUserNavigation={
-                  cancelClosedRestoreForNonChangedNavigation
-                }
-                restoredClosedPath={
-                  closedFileRestore &&
-                  closedFileRestore.path === effectivePath &&
-                  closedFileRestore.revision === selectedRevisionStamp &&
-                  closedFileRestore.document ===
-                    useUiStore.getState().workDocuments.activeId &&
-                  !detailsStale
-                    ? closedFileRestore.path
-                    : null
-                }
-                onClosedPathRestored={finishClosedFileRestore}
-                fileHistory={fileHistory}
-                navigationRequest={chatFiles.request}
-                onNavigationConsumed={chatFiles.consume}
-                fileDiff={fileDiff}
-                isPending={prDiff.data === undefined && prDiff.isPending}
-                isError={prDiff.data === undefined && prDiff.isError}
-                isPaused={prDiff.isPaused}
-                isFetching={prDiff.isFetching}
-                onRetry={() => {
-                  void details.refetch();
-                  void prDiff.refetch();
-                }}
-                dataIsPlaceholder={prDiff.isPlaceholderData}
-                // The same threads + handlers/gates the Conversation block uses — one
-                // filtered list off the top-level read, not a second fetch, so an
-                // unsubmitted GitHub review's drafts stay out of BOTH tabs rather than
-                // anchoring here as ordinary Reply/Resolve threads. The app's own drafts
-                // arrive separately below, badged. Quoting from a diff card feeds the
-                // view-level composer (persists to Conversation).
-                threads={threadClaims.visibleThreads}
-                drafts={drafts.data}
-                repoPath={repoPath}
-                lens={lens}
-                number={shownNumber}
-                continuous={{
-                  follow: followFileContent,
-                  onToggleHeight: toggleFollowFileContent,
-                  lineWidgetFor: reviewLineWidget,
-                  comparisonHeld:
-                    newRevision &&
-                    !hold.holding &&
-                    !diffStale &&
-                    !!visibleComparison,
-                }}
-                onQuote={quoteHeld ? undefined : quoteReply}
-                onReply={
-                  canThreadReply
-                    ? (threadId, body) =>
-                        threadReply.mutateAsync({
-                          number,
-                          lens,
-                          threadId,
-                          body,
-                        })
-                    : undefined
-                }
-                onResolve={
-                  canThreadResolve
-                    ? (threadId, resolved) =>
-                        threadResolve.mutateAsync({
-                          number,
-                          lens,
-                          threadId,
-                          resolved,
-                        })
-                    : undefined
-                }
-                pendingWrites={pendingThreadWrites}
-                provider={providerKey}
-                apply={suggestionApply}
-                fileDiffLookup={fileDiffLookup}
-                mentions={mentions}
-                // Pin the file-row Blame at the forge-reported tip: GitHub's capped
-                // commits list can end short of it.
-                blameRev={fileHeadSha}
-              />
-              {activeFindingView?.panel &&
-                findingRecord &&
-                verifiedFindings.length > 0 && (
-                  <ReviewFindingsPanel
-                    findings={verifiedFindings}
-                    selectedId={activeFindingView.selected}
-                    onSelect={(f) => openFinding(findingRecord, f)}
-                    onClose={() =>
-                      setFindingView({ ...activeFindingView, panel: false })
-                    }
-                    onReview={() => pickSection("review")}
-                  />
-                )}
-            </div>
-          )}
+            <DegradedListNotice
+              noun="files"
+              degraded={pr.filesUnknown}
+              {...unknownListNotice({
+                prNoun,
+                list: "files",
+                truncated: pr.filesTruncated,
+                paused: details.isPaused,
+                onRetry: () => void details.refetch(),
+              })}
+              className={
+                filesMissing
+                  ? "flex-1 justify-center px-4"
+                  : "shrink-0 border-b px-4 py-1.5"
+              }
+            />
+            {verifiedFindings.length > 0 && (
+              <div className="flex shrink-0 items-center justify-between px-3 py-1 text-xs text-muted-foreground">
+                <span>
+                  {t("AI Review")} · {verifiedFindings.length}{" "}
+                  {t("verified finding locations")}
+                </span>
+                <Button
+                  size="xs"
+                  variant="secondary"
+                  onClick={() => {
+                    if (activeFindingView?.panel)
+                      setFindingView({ ...activeFindingView, panel: false });
+                    else if (findingRecord) openFinding(findingRecord);
+                  }}
+                >
+                  {activeFindingView?.panel
+                    ? t("Hide findings")
+                    : t("Findings")}
+                </Button>
+              </div>
+            )}
+            {!filesMissing && (
+              <div className="flex min-h-0 flex-1 gap-1">
+                <PrFilesPane
+                  aiFindings={findingAnnotations}
+                  aiFindingCounts={aiFindingCounts}
+                  key={visibleComparisonKey}
+                  files={pr.files}
+                  localWorktree={localWorktree}
+                  fileRailWidth={
+                    aiEnabled && chatIdentity && !chatCollapsed ? 220 : 258
+                  }
+                  interactionEnabled={
+                    isSelectedPr && !detailsStale && hold.interactive
+                  }
+                  changesIncomplete={pr.filesUnknown || pr.filesTruncated}
+                  binaryPaths={binaryPaths}
+                  effectivePath={effectivePath}
+                  waitingClosedSelection={waitingClosedSelection}
+                  onSelectPath={pickPath}
+                  onNonChangedUserNavigation={
+                    cancelClosedRestoreForNonChangedNavigation
+                  }
+                  restoredClosedPath={
+                    closedFileRestore &&
+                    closedFileRestore.path === effectivePath &&
+                    closedFileRestore.revision === selectedRevisionStamp &&
+                    closedFileRestore.document ===
+                      useUiStore.getState().workDocuments.activeId &&
+                    !detailsStale
+                      ? closedFileRestore.path
+                      : null
+                  }
+                  onClosedPathRestored={finishClosedFileRestore}
+                  fileHistory={fileHistory}
+                  navigationRequest={chatFiles.request}
+                  onNavigationConsumed={chatFiles.consume}
+                  fileDiff={fileDiff}
+                  isPending={prDiff.data === undefined && prDiff.isPending}
+                  isError={prDiff.data === undefined && prDiff.isError}
+                  isPaused={prDiff.isPaused}
+                  isFetching={prDiff.isFetching}
+                  onRetry={() => {
+                    void details.refetch();
+                    void prDiff.refetch();
+                  }}
+                  dataIsPlaceholder={prDiff.isPlaceholderData}
+                  // The same threads + handlers/gates the Conversation block uses — one
+                  // filtered list off the top-level read, not a second fetch, so an
+                  // unsubmitted GitHub review's drafts stay out of BOTH tabs rather than
+                  // anchoring here as ordinary Reply/Resolve threads. The app's own drafts
+                  // arrive separately below, badged. Quoting from a diff card feeds the
+                  // view-level composer (persists to Conversation).
+                  threads={threadClaims.visibleThreads}
+                  drafts={drafts.data}
+                  repoPath={repoPath}
+                  lens={lens}
+                  number={shownNumber}
+                  continuous={{
+                    follow: followFileContent,
+                    onToggleHeight: toggleFollowFileContent,
+                    lineWidgetFor: reviewLineWidget,
+                    comparisonHeld:
+                      newRevision &&
+                      !hold.holding &&
+                      !diffStale &&
+                      !!visibleComparison,
+                  }}
+                  onQuote={quoteHeld ? undefined : quoteReply}
+                  onReply={
+                    canThreadReply
+                      ? (threadId, body) =>
+                          threadReply.mutateAsync({
+                            number,
+                            lens,
+                            threadId,
+                            body,
+                          })
+                      : undefined
+                  }
+                  onResolve={
+                    canThreadResolve
+                      ? (threadId, resolved) =>
+                          threadResolve.mutateAsync({
+                            number,
+                            lens,
+                            threadId,
+                            resolved,
+                          })
+                      : undefined
+                  }
+                  pendingWrites={pendingThreadWrites}
+                  provider={providerKey}
+                  apply={suggestionApply}
+                  fileDiffLookup={fileDiffLookup}
+                  mentions={mentions}
+                  // Pin the file-row Blame at the forge-reported tip: GitHub's capped
+                  // commits list can end short of it.
+                  blameRev={fileHeadSha}
+                />
+                {activeFindingView?.panel &&
+                  findingRecord &&
+                  verifiedFindings.length > 0 && (
+                    <ReviewFindingsPanel
+                      findings={verifiedFindings}
+                      selectedId={activeFindingView.selected}
+                      onSelect={(f) => openFinding(findingRecord, f)}
+                      onClose={() =>
+                        setFindingView({ ...activeFindingView, panel: false })
+                      }
+                      onReview={() => pickSection("review")}
+                    />
+                  )}
+              </div>
+            )}
+          </TabPanel>
         </div>
       )}
 

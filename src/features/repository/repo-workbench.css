@@ -83,7 +83,18 @@
 
 @container repo-header (max-width: 64rem) {
   .ge-repo-toolbar .ge-repo-context {
-    max-width: 25%;
+    max-width: 16%;
+  }
+
+  /* Compact titlebars give primary navigation room without removing the
+     accessible publish action or moving context outside the workbench. */
+  .ge-repo-toolbar .ge-repo-publish-label {
+    display: none;
+  }
+
+  .ge-repo-toolbar [data-repo-publish-action] {
+    min-block-size: var(--ge-toolbar-height, 32px);
+    padding-inline: 8px;
   }
 
   .ge-repo-segment {

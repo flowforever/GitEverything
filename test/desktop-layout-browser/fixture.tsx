@@ -1,6 +1,7 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { ConfirmDialogHost } from "@/components/confirm-dialog-host";
 import { useGlassRouteFade } from "@/components/glass-motion";
 import { useClipboardMergeRequest } from "@/features/mywork/useClipboardMergeRequest";
 import { WatchMrDialog } from "@/features/mywork/WatchMrDialog";
@@ -16,8 +17,11 @@ import { ActivityDock } from "@/features/activity/ActivityDock";
 import { HelpScreen } from "@/features/help/HelpScreen";
 import { IssuesPanel } from "@/features/issues/IssuesPanel";
 import { RemoteIssueView } from "@/features/issues/RemoteIssueView";
+import { ConnectWorkRepoDialog } from "@/features/mywork/ConnectWorkRepoDialog";
 import { MyWorkScreen, WorkQueuesFlyout } from "@/features/mywork/MyWorkScreen";
 import {
+  closeableWorkTab,
+  useWorkspaceTabCloseActions,
   VerticalWorkTitleBar,
   WorkDocumentBar,
   type WorkQueueFlyoutHost,
@@ -28,11 +32,13 @@ import { SettingsScreen } from "@/features/settings/SettingsScreen";
 import { ShortcutsDialog } from "@/features/shortcuts/ShortcutsDialog";
 import { PreviewUpdateNotice } from "@/features/updates/PreviewUpdateNotice";
 import { WelcomeScreen } from "@/features/welcome/WelcomeScreen";
+import { useHotkeysListener } from "@/lib/hotkeys/hotkeys";
 import { queryClient } from "@/lib/query-client";
 import { DEFAULT_SETTINGS } from "@/lib/settings/heal";
 import { settingsKeys } from "@/lib/settings/queries";
 import { pushNotification } from "@/lib/stores/notifications";
 import { useUiStore } from "@/lib/stores/ui";
+import { workItemFromDocument } from "@/lib/stores/work-documents";
 import { commitTheme, THEME_ORDER } from "@/lib/theme";
 
 const params = new URLSearchParams(location.search);
@@ -146,12 +152,12 @@ if (params.has("tabfit")) {
   ] as const) {
     store.addBackgroundWorkDocument({
       host: "git.example.test",
-      repoFullName: "demo/orbit-ui",
+      repoFullName: "demo/lantern-studio",
       number,
       title,
       repoPath: repos[0].path,
       repoName: repos[0].name,
-      url: `https://git.example.test/demo/orbit-ui/-/merge_requests/${number}`,
+      url: `https://git.example.test/demo/lantern-studio/-/merge_requests/${number}`,
     });
   }
 }
@@ -161,6 +167,42 @@ else if (page === "help") store.openHelp();
 else if (page === "all-worktrees") store.openAllWorktrees();
 else store.openRepositories();
 if (issueRoute) store.setWorkCategory("issues");
+
+if (params.has("close-remote")) {
+  const add = () =>
+    store.addBackgroundWorkDocument({
+      host: "git.example.test",
+      repoFullName: "demo/uncloned",
+      number: 901,
+      title: "Unconnected review fixture",
+      repoPath: "",
+      repoName: "uncloned",
+    });
+  add();
+  window.addEventListener("fixture-reopen-remote-mr", add);
+}
+
+function WorkCloseHarness() {
+  const id = useUiStore(closeableWorkTab);
+  const pending = useUiStore((state) => state.workDocumentConnection);
+  const modal = useModalGateOpen();
+  useHotkeysListener();
+  useWorkspaceTabCloseActions(id, !modal);
+  return (
+    <>
+      <ConfirmDialogHost />
+      {pending && (
+        <ConnectWorkRepoDialog
+          item={workItemFromDocument(pending.document)}
+          onClose={() => useUiStore.getState().clearWorkDocumentConnection()}
+          onConnected={async () => {
+            throw new Error("Unexpected fixture checkout");
+          }}
+        />
+      )}
+    </>
+  );
+}
 
 function WatchClipboardHarness() {
   const blocked = useModalGateOpen();
@@ -210,6 +252,7 @@ function Fixture() {
       <TooltipProvider>
         <PanelPortalBoundary>
           {params.has("watch") && <WatchClipboardHarness />}
+          {params.has("close-remote") && <WorkCloseHarness />}
           {/* About borrows the actual app-wide updater context. Only enable
               its native synthetic no-update fixture for documentation. */}
           <PreviewUpdateNotice

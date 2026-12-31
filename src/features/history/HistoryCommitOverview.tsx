@@ -57,7 +57,10 @@ export function HistoryCommitOverview({
     recordDiagnostic("history_changes_open_requested");
   }
   return (
-    <ScrollArea className="ge-history-overview flex min-h-0 flex-1 overflow-hidden">
+    <ScrollArea
+      key={JSON.stringify([repoPath, hash])}
+      className="ge-history-overview flex min-h-0 flex-1 overflow-hidden"
+    >
       <section
         aria-label={t("Commit details")}
         className="flex min-w-0 flex-col gap-4 p-4"

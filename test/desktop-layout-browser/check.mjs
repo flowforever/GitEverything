@@ -162,6 +162,87 @@ try {
     return result.value;
   }
 
+  // Drive the actual close-tab commands and local-checkout prompt in
+  // Chromium, across all tab layouts. A synthetic MR has no checkout.
+  for (const [layout, dark, width, modifiers] of [
+    ["horizontal", false, 1440, 2],
+    ["vertical", true, 1440, 4],
+    ["compact", false, 1024, 2],
+  ]) {
+    const url =
+      fixture +
+      `?page=mywork&close-remote=1&layout=${layout}&dark=${dark ? 1 : 0}`;
+    await send("Emulation.setDeviceMetricsOverride", {
+      width,
+      height: 900,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    await send("Page.navigate", { url });
+    const remote = `[...document.querySelectorAll("[data-work-tab]")].find(e=>e.textContent.includes("Unconnected review fixture") || e.getAttribute("aria-label")?.includes("Unconnected review fixture"))`;
+    const choose = `[...document.querySelectorAll("button")].find(e=>e.textContent.trim()==="Choose local repository")`;
+    await until(
+      () =>
+        evaluate(
+          `location.href===${JSON.stringify(url)} && !!(${remote}) && document.querySelector("#work-tab-home")?.getAttribute("aria-selected")==="true"`,
+        ),
+      "unconnected MR tab and workspace",
+    );
+    const initialTabs = await evaluate(
+      'document.querySelectorAll("[data-work-document]").length',
+    );
+    for (let round = 0; round < 2; round++) {
+      await evaluate(`(${remote}).click()`);
+      await until(
+        () =>
+          evaluate(
+            `!!(${choose}) && document.querySelector('[data-slot="dialog-content"][data-open]')?.textContent.includes("Connect a local repository")`,
+          ),
+        "local-checkout prompt",
+      );
+      await evaluate(`(${choose}).focus()`);
+      await send("Input.dispatchKeyEvent", {
+        type: "rawKeyDown",
+        key: "w",
+        code: "KeyW",
+        modifiers,
+        windowsVirtualKeyCode: 87,
+      });
+      await send("Input.dispatchKeyEvent", {
+        type: "keyUp",
+        key: "w",
+        code: "KeyW",
+        modifiers,
+        windowsVirtualKeyCode: 87,
+      });
+      await until(
+        () =>
+          evaluate(
+            `!(${remote}) && !document.querySelector('[data-slot="dialog-content"][data-open]') && document.activeElement?.id==="work-tab-home"`,
+          ),
+        "remote MR closed with focus restored",
+      );
+      assert.equal(
+        await evaluate(
+          'document.querySelectorAll("[data-work-document]").length',
+        ),
+        initialTabs - 1,
+        "only the unconnected MR closed",
+      );
+      if (round === 0) {
+        await evaluate(
+          'window.dispatchEvent(new Event("fixture-reopen-remote-mr"))',
+        );
+        await until(() => evaluate(`!!(${remote})`), "same MR tab reopened");
+      }
+    }
+    evidence(
+      "GE-APP-004",
+      "remote-mr-keyboard-close-reopen-focus",
+      `${layout}/${dark ? "dark" : "light"}`,
+    );
+  }
+
   // Watched uses the real My Work table; the Add popup never contains management rows.
   for (const [layout, dark, width] of [
     ["vertical", false, 1440],
@@ -226,7 +307,7 @@ try {
       ),
     );
     const candidate =
-      "https://git.example.test/demo/orbit-ui/-/merge_requests/142";
+      "https://git.example.test/demo/lantern-studio/-/merge_requests/142";
     await evaluate(
       `window.dispatchEvent(new CustomEvent("fixture-set-watch-url",{detail:${JSON.stringify(candidate)}}));${button("Paste")}.click()`,
     );
@@ -416,7 +497,7 @@ try {
     // Exercise the actual clipboard focus hook in the same fixture. It must
     // offer the same Add popup for a verified nonparticipant MR only.
     const qualifying =
-      "https://git.example.test/demo/api-gateway/-/merge_requests/96";
+      "https://git.example.test/demo/lighthouse-api/-/merge_requests/96";
     await evaluate(
       `window.dispatchEvent(new CustomEvent("fixture-clipboard-watch",{detail:{url:${JSON.stringify(qualifying)},participant:false}}))`,
     );
@@ -456,7 +537,7 @@ try {
       "Not now never writes",
     );
     const participating =
-      "https://git.example.test/demo/api-gateway/-/merge_requests/104";
+      "https://git.example.test/demo/lighthouse-api/-/merge_requests/104";
     await evaluate(
       `window.dispatchEvent(new CustomEvent("fixture-clipboard-watch",{detail:{url:${JSON.stringify(participating)},participant:true}}))`,
     );
@@ -468,7 +549,7 @@ try {
       "participating MR does not prompt",
     );
     const another =
-      "https://git.example.test/demo/design-system/-/merge_requests/31";
+      "https://git.example.test/demo/paper-components/-/merge_requests/31";
     await evaluate(
       `window.dispatchEvent(new CustomEvent("fixture-clipboard-watch",{detail:{url:${JSON.stringify(another)},participant:false}}))`,
     );
@@ -552,11 +633,11 @@ try {
     await evaluate(
       `document.querySelector(${JSON.stringify(workFilter)}).focus()`,
     );
-    await send("Input.insertText", { text: "orbit" });
+    await send("Input.insertText", { text: "lantern" });
     await until(
       () =>
         evaluate(
-          `document.querySelector(${JSON.stringify(workFilter)}).value==="orbit"`,
+          `document.querySelector(${JSON.stringify(workFilter)}).value==="lantern"`,
         ),
       "typed Work filter",
     );
@@ -705,7 +786,7 @@ try {
     await until(
       () =>
         evaluate(
-          `document.querySelector(${JSON.stringify(workFilter)})?.value==="orbit"`,
+          `document.querySelector(${JSON.stringify(workFilter)})?.value==="lantern"`,
         ),
       "retained Work filter after page switch",
     );
@@ -1011,18 +1092,18 @@ try {
           prior,
       );
       const first = await evaluate(
-        `(()=>{document.activeElement.blur();const card=document.querySelector('[data-repo-path="/Projects/orbit-ui"]'); card.scrollIntoView({block:"nearest"}); const r=card.getBoundingClientRect();return{x:r.x+r.width/2,y:r.y+r.height/2};})()`,
+        `(()=>{document.activeElement.blur();const card=document.querySelector('[data-repo-path="/Demo/Juniper/lantern-studio"]'); card.scrollIntoView({block:"nearest"}); const r=card.getBoundingClientRect();return{x:r.x+r.width/2,y:r.y+r.height/2};})()`,
       );
       await send("Input.dispatchMouseEvent", { type: "mouseMoved", ...first });
       await until(
         () =>
           evaluate(
-            `Number(getComputedStyle(document.querySelector('[data-repo-path="/Projects/orbit-ui"] .repositories-grid-menu')).opacity)===1`,
+            `Number(getComputedStyle(document.querySelector('[data-repo-path="/Demo/Juniper/lantern-studio"] .repositories-grid-menu')).opacity)===1`,
           ),
         "hover ellipsis",
       );
       const menuCard = await evaluate(
-        `(()=>{const b=document.querySelector('[data-repo-path="/Projects/orbit-ui"] .repositories-grid-menu'), r=b.getBoundingClientRect();return{x:r.x+r.width/2,y:r.y+r.height/2};})()`,
+        `(()=>{const b=document.querySelector('[data-repo-path="/Demo/Juniper/lantern-studio"] .repositories-grid-menu'), r=b.getBoundingClientRect();return{x:r.x+r.width/2,y:r.y+r.height/2};})()`,
       );
       await send("Input.dispatchMouseEvent", {
         type: "mousePressed",
@@ -1039,7 +1120,7 @@ try {
       await until(
         () =>
           evaluate(
-            '!!document.querySelector("[role=menu]") && document.querySelector("[role=menu]").innerText.includes("Copy repo path") && document.querySelector("[role=menu]").innerText.includes("feat/nav")',
+            '!!document.querySelector("[role=menu]") && document.querySelector("[role=menu]").innerText.includes("Copy repo path") && document.querySelector("[role=menu]").innerText.includes("feat/sample-navigation")',
           ),
         "shared Grid actions",
       );
@@ -1219,7 +1300,7 @@ try {
         ),
       "pin fixture Grid",
     );
-    const target = "/Projects/api-gateway";
+    const target = "/Demo/Juniper/lighthouse-api";
     const pinState = (count, pinned) =>
       evaluate(
         '(()=>{const list=document.querySelector("#repo-list-listbox");if(!list)return false;const rows=[...list.querySelectorAll("[data-repo-path]")], matches=rows.filter(r=>r.dataset.repoPath===' +
@@ -1244,7 +1325,7 @@ try {
       const rect = await evaluate(
         '(()=>{const card=[...document.querySelectorAll("[data-repo-path]")].find(r=>r.dataset.repoPath===' +
           JSON.stringify(target) +
-          ');const b=[...card.querySelectorAll("button")].find(n=>n.getAttribute("aria-label")==="Actions for api-gateway");b.scrollIntoView({block:"nearest"});const r=b.getBoundingClientRect();return{x:r.x+r.width/2,y:r.y+r.height/2};})()',
+          ');const b=[...card.querySelectorAll("button")].find(n=>n.getAttribute("aria-label")==="Actions for lighthouse-api");b.scrollIntoView({block:"nearest"});const r=b.getBoundingClientRect();return{x:r.x+r.width/2,y:r.y+r.height/2};})()',
       );
       await send("Input.dispatchMouseEvent", { type: "mouseMoved", ...rect });
       await send("Input.dispatchMouseEvent", {
@@ -1329,10 +1410,11 @@ try {
       mobile: false,
     });
     await send("Page.navigate", { url });
-    const main = "/Projects/orbit-ui",
+    const main = "/Demo/Juniper/lantern-studio",
       linked = main + "/.worktrees/nav",
-      prior = "/Projects/api-gateway";
-    const locator = '[data-repo-path="/Projects/orbit-ui"] [role=option]';
+      prior = "/Demo/Juniper/lighthouse-api";
+    const locator =
+      '[data-repo-path="/Demo/Juniper/lantern-studio"] [role=option]';
     await until(
       () =>
         evaluate(
@@ -1551,7 +1633,7 @@ try {
     await until(
       () =>
         evaluate(
-          `!!document.querySelector('[data-fixture-issue-repository="/Projects/orbit-ui"]') && !!document.querySelector('[data-row="remote:807"]') && document.body.innerText.includes("Detailed issue body for the exact selected record.")`,
+          `!!document.querySelector('[data-fixture-issue-repository="/Demo/Juniper/lantern-studio"]') && !!document.querySelector('[data-row="remote:807"]') && document.body.innerText.includes("Detailed issue body for the exact selected record.")`,
         ),
       "exact issue revealed in repository",
       35000,
@@ -2055,7 +2137,7 @@ try {
       await until(
         () =>
           evaluate(
-            `!!document.querySelector('ul[aria-label="All worktrees"]') && document.querySelector('ul[aria-label="All worktrees"]').textContent.includes("feat/nav")`,
+            `!!document.querySelector('ul[aria-label="All worktrees"]') && document.querySelector('ul[aria-label="All worktrees"]').textContent.includes("feat/sample-navigation")`,
           ),
         "actual linked Worktree row",
       );
@@ -2368,13 +2450,13 @@ try {
     await until(
       () =>
         evaluate(
-          `location.href === ${JSON.stringify(url)} && !!document.querySelector('button[aria-label="Load more · demo/orbit-ui"]') && !!document.querySelector('select[aria-label="Work provider"]')`,
+          `location.href === ${JSON.stringify(url)} && !!document.querySelector('button[aria-label="Load more · demo/lantern-studio"]') && !!document.querySelector('select[aria-label="Work provider"]')`,
         ),
       "aggregated My Works",
     );
     await waitForCompositor("My Works providers");
     const geometry = await evaluate(
-      `(() => {const filter=document.querySelector('select[aria-label="Work provider"]'),host=filter.closest('header'), footer=document.querySelector('button[aria-label="Load more · demo/orbit-ui"]');return {width:document.body.scrollWidth, height:host.getBoundingClientRect().height,controlHeight:filter.getBoundingClientRect().height,footerHeight:footer.getBoundingClientRect().height,groups:[...document.querySelectorAll('button[aria-expanded]')].map(x=>x.getAttribute('aria-label')).filter(x=>x&&x.includes('demo/orbit-ui on'))}})()`,
+      `(() => {const filter=document.querySelector('select[aria-label="Work provider"]'),host=filter.closest('header'), footer=document.querySelector('button[aria-label="Load more · demo/lantern-studio"]');return {width:document.body.scrollWidth, height:host.getBoundingClientRect().height,controlHeight:filter.getBoundingClientRect().height,footerHeight:footer.getBoundingClientRect().height,groups:[...document.querySelectorAll('button[aria-expanded]')].map(x=>x.getAttribute('aria-label')).filter(x=>x&&x.includes('demo/lantern-studio on'))}})()`,
     );
     assert.ok(geometry.width <= width + 1, JSON.stringify(geometry));
     assert.ok(
@@ -2397,12 +2479,12 @@ try {
       );
     }
     await evaluate(
-      `document.querySelector('button[aria-label="Load more · demo/orbit-ui"]').click()`,
+      `document.querySelector('button[aria-label="Load more · demo/lantern-studio"]').click()`,
     );
     await until(
       () =>
         evaluate(
-          `document.body.textContent.includes('Add pagination regression') && !document.querySelector('button[aria-label="Load more · demo/orbit-ui"]')`,
+          `document.body.textContent.includes('Add pagination regression') && !document.querySelector('button[aria-label="Load more · demo/lantern-studio"]')`,
         ),
       "repository continuation",
     );
@@ -2756,11 +2838,11 @@ try {
       await until(() => evaluate(`!!(${search})`), "real repository filter");
       const initial = await measureSearch();
       await evaluate(`${search}.focus()`);
-      await send("Input.insertText", { text: "orbit" });
+      await send("Input.insertText", { text: "lantern" });
       await until(
         () =>
           evaluate(
-            `${search}.value==="orbit" && !!${search}.getAttribute("aria-activedescendant")`,
+            `${search}.value==="lantern" && !!${search}.getAttribute("aria-activedescendant")`,
           ),
         "selected filtered repository",
       );

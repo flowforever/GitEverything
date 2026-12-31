@@ -12,6 +12,7 @@ import { claimRepoOpen } from "@/features/repository/useOpenRepoByPath";
 import { CloneRepoDialog } from "@/features/welcome/CloneRepoDialog";
 import { repoOriginPath, validateRepo } from "@/lib/git/api";
 import type { MyWorkItem, RepoInfo } from "@/lib/git/types";
+import { useModalGateRegistration } from "@/lib/hotkeys/modal-gate";
 import { useT } from "@/lib/i18n/runtime";
 import type { RecentRepo } from "@/lib/settings/api";
 import { useAddRecentRepo } from "@/lib/settings/queries";
@@ -30,6 +31,9 @@ export function ConnectWorkRepoDialog({
   const t = useT();
   const [cloning, setCloning] = useState(false);
   const [picking, setPicking] = useState(false);
+  // The idle prompt belongs to the MR tab and can be closed with the tab.
+  // Do not interrupt an explicit clone or the native checkout picker.
+  useModalGateRegistration(cloning || picking);
   const connectionOwner = useRef<object | null>(null);
   const addRecent = useAddRecentRepo();
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new MR identity retires the previous dialog's proof.

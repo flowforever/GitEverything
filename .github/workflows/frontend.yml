@@ -168,6 +168,8 @@ jobs:
           APPLE_REPO_DOCS_DIR: ${{ runner.temp }}/giteverything-visuals/docs/repo
           GE_REVIEW_DOCS_SCREENSHOT_DIR: ${{ runner.temp }}/giteverything-visuals/docs/review
           GE_REVIEW_CONVERSATION_SCREENSHOT_DIR: ${{ runner.temp }}/giteverything-visuals/docs/conversation
+          GE_TAB_PERF_OUTPUT: ${{ runner.temp }}/giteverything-visuals/tab-switch-perf.json
+          GE_TAB_PERF_CAPTURE_DIR: ${{ runner.temp }}/giteverything-visuals/tab-switch
         run: |
           node test/desktop-layout-browser/build-all.mjs
           status=0
@@ -175,6 +177,7 @@ jobs:
           node test/apple-repo-browser/check.mjs || status=1
           node test/apple-review-browser/check.mjs || status=1
           node test/apple-review-browser/check-preferences.mjs || status=1
+          node test/tab-switch-browser/check.mjs || status=1
           exit "$status"
 
       - name: Retain synthetic visual checks

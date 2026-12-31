@@ -1,6 +1,6 @@
 // Install the offline synthetic backend before feature modules can read IPC.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { useRef, useState } from "react";
+import { lazy, Suspense, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { useGlassRouteFade } from "@/components/glass-motion";
 import {
@@ -44,6 +44,25 @@ import { useUiStore } from "@/lib/stores/ui";
 import { commitTheme } from "@/lib/theme";
 
 const docs = params.has("docs");
+const historyScroll = params.has("history-scroll");
+const RealRepository = lazy(() =>
+  import("@/features/repository/RepositoryView").then(({ RepositoryView }) => ({
+    default: RepositoryView,
+  })),
+);
+function RepositoryFixture({
+  titlebarHost,
+}: {
+  titlebarHost?: HTMLElement | null;
+} = {}) {
+  return historyScroll ? (
+    <Suspense fallback={null}>
+      <RealRepository titlebarHost={titlebarHost} />
+    </Suspense>
+  ) : (
+    <Fixture titlebarHost={titlebarHost} />
+  );
+}
 const detached = params.has("detached");
 if (detached && params.get("platform") === "mac")
   document.documentElement.dataset.reviewMac = "";
@@ -69,7 +88,7 @@ if (docs) {
   localStorage.setItem(
     "giteverything.work-tab-layout",
     JSON.stringify({
-      vertical: true,
+      vertical: !historyScroll || params.get("layout") !== "horizontal",
       railCollapsed: params.get("layout") === "compact",
       railWidth: 216,
       queuesCollapsed: false,
@@ -219,14 +238,14 @@ function DocsShell() {
         />
         <div className="gd-desktop-frame flex min-h-0 flex-1">
           <WorkDocumentBar
-            vertical={true}
+            vertical={!historyScroll || layout.vertical}
             collapsed={layout.railCollapsed}
             railWidth={layout.railWidth}
             onResizeRail={layout.setRailWidth}
             onSwitchLayout={layout.cycleLayout}
           />
           <div className="gd-desktop-content flex min-h-0 min-w-0 flex-1 flex-col overflow-clip">
-            <Fixture titlebarHost={host} />
+            <RepositoryFixture titlebarHost={host} />
           </div>
         </div>
       </div>
@@ -250,7 +269,7 @@ function DetachedRepoFixture() {
           }}
         />
         <div className="flex min-h-0 flex-1 flex-col">
-          <Fixture titlebarHost={host} />
+          <RepositoryFixture titlebarHost={host} />
         </div>
       </div>
     </PanelPortalBoundary>
@@ -259,7 +278,13 @@ function DetachedRepoFixture() {
 createRoot(document.getElementById("root")!).render(
   <QueryClientProvider client={client}>
     <TooltipProvider>
-      {detached ? <DetachedRepoFixture /> : docs ? <DocsShell /> : <Fixture />}
+      {detached ? (
+        <DetachedRepoFixture />
+      ) : docs ? (
+        <DocsShell />
+      ) : (
+        <RepositoryFixture />
+      )}
     </TooltipProvider>
   </QueryClientProvider>,
 );

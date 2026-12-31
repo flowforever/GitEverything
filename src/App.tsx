@@ -20,11 +20,8 @@ import { useBrowserMrHandoff } from "@/features/mywork/useBrowserMrHandoff";
 import { useClipboardMergeRequest } from "@/features/mywork/useClipboardMergeRequest";
 import { WatchMrDialog } from "@/features/mywork/WatchMrDialog";
 import {
-  ALL_WORKTREES_TAB_ID,
-  closeDocumentTab,
-  HELP_WORK_TAB_ID,
-  SETTINGS_WORK_TAB_ID,
-  useCloseActiveWorkTabShortcut,
+  closeableWorkTab,
+  useWorkspaceTabCloseActions,
   useWorkTabNavigation,
   VerticalWorkTitleBar,
   WorkDocumentBar,
@@ -117,15 +114,7 @@ function App() {
     workspaceContent,
     `${view}:${focusedTab ?? ""}:${sourceTabId ?? ""}`,
   );
-  const closeableTab =
-    sourceTabId ??
-    (view === "settings"
-      ? SETTINGS_WORK_TAB_ID
-      : view === "help"
-        ? HELP_WORK_TAB_ID
-        : view === "all-worktrees"
-          ? ALL_WORKTREES_TAB_ID
-          : focusedTab);
+  const closeableTab = useUiStore(closeableWorkTab);
   const layout = useWorkTabLayout();
   const [workspaceHeaderHost, setWorkspaceHeaderHost] =
     useState<HTMLDivElement | null>(null);
@@ -190,7 +179,7 @@ function App() {
   const { detach, dragActive, moving } = useReviewWindows();
   const repoWindows = useRepoWindows();
   const titleBar = isTauri() && /Mac/.test(navigator.platform);
-  useCloseActiveWorkTabShortcut(
+  useWorkspaceTabCloseActions(
     closeableTab,
     !dialogOpen &&
       moving !== closeableTab &&
@@ -446,13 +435,6 @@ function App() {
     view === "help" ||
     view === "all-worktrees";
   useWorkTabNavigation(workTabsVisible && !dialogOpen, layout.vertical);
-  useHotkeyAction(
-    "work-close-document",
-    () => {
-      if (closeableTab) void closeDocumentTab(closeableTab);
-    },
-    closeableTab !== null && !dialogOpen,
-  );
   useHotkeyAction("toggle-notifications", toggleActivity);
   useHotkeyAction("show-shortcuts", () => setShortcutsOpen(true));
   useHotkeyAction("command-palette", palette.show);

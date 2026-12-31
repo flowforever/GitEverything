@@ -39,7 +39,7 @@ My Works、Repositories 与 Repo Detail 加载时仍保持实际工作台的工�
 
 ## 排列工作标签
 
-侧栏收起时，右键点击仓库或评审标签，选择 **关闭标签页**。普通点击只会切换标签。macOS 按 **⌘W**、Windows/Linux 按 **Ctrl+W** 可关闭当前仓库或评审标签。
+侧栏收起时，右键点击仓库或评审标签，选择 **关闭标签页**。普通点击只会切换标签。macOS 按 **⌘W**、Windows/Linux 按 **Ctrl+W** 可关闭当前仓库或评审标签；未连接本地仓库的 GitLab MR 标签打开连接提示时也能关闭。
 
 ![竖排标签与 My Works 队列选择器](../assets/screenshots/vertical-tabs-my-works.webp)
 

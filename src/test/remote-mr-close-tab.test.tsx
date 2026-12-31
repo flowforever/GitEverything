@@ -1,0 +1,326 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ConfirmDialogHost } from "@/components/confirm-dialog-host";
+import { ConnectWorkRepoDialog } from "@/features/mywork/ConnectWorkRepoDialog";
+import {
+  closeableWorkTab,
+  useWorkspaceTabCloseActions,
+  WorkDocumentBar,
+} from "@/features/mywork/WorkDocumentBar";
+import { repoOriginPath, validateRepo } from "@/lib/git/api/repo";
+import { useHotkeysListener } from "@/lib/hotkeys/hotkeys";
+import { useModalGateOpen } from "@/lib/hotkeys/modal-gate";
+import { exportMrDrafts, importMrDrafts } from "@/lib/pulls/mr-document-drafts";
+import { DEFAULT_SETTINGS } from "@/lib/settings/heal";
+import { settingsKeys } from "@/lib/settings/queries";
+import { useConfirm } from "@/lib/stores/confirm";
+import { useUiStore } from "@/lib/stores/ui";
+import { documentId, workItemFromDocument } from "@/lib/stores/work-documents";
+
+const native = vi.hoisted(() => ({
+  chooseDirectory: vi.fn(),
+  diagnostics: vi.fn(),
+}));
+
+vi.mock("@tauri-apps/plugin-dialog", async (original) => ({
+  ...(await original<typeof import("@tauri-apps/plugin-dialog")>()),
+  open: native.chooseDirectory,
+}));
+vi.mock("@/lib/diagnostics", async (original) => ({
+  ...(await original<typeof import("@/lib/diagnostics")>()),
+  recordDiagnostic: native.diagnostics,
+}));
+vi.mock("@/lib/git/api/repo", async (original) => ({
+  ...(await original<typeof import("@/lib/git/api/repo")>()),
+  validateRepo: vi.fn(),
+  repoOriginPath: vi.fn(),
+}));
+// The test drives the real connection dialog, not a native repo warm-up
+// against an actual checkout. Use its current-open claim seam without
+// installing asynchronous repository prefetch in this tab-only fixture.
+vi.mock("@/features/repository/useOpenRepoByPath", () => ({
+  claimRepoOpen: () => () => true,
+  useOpenRecordedRepo: vi.fn(),
+}));
+
+const store = () => useUiStore.getState();
+const FIRST = {
+  host: "git.test",
+  repoFullName: "team/repo",
+  number: 7,
+  title: "First merge request",
+  repoPath: "/repos/repo",
+  repoName: "repo",
+};
+const SECOND = { ...FIRST, number: 8, title: "Second merge request" };
+
+function openDocuments() {
+  for (const document of [FIRST, SECOND]) {
+    store().openPr({
+      kind: "remote",
+      ref: String(document.number),
+      repoPath: document.repoPath,
+      repoName: document.repoName,
+      section: "conversation",
+      document,
+    });
+  }
+}
+
+beforeEach(() => {
+  useUiStore.setState(useUiStore.getInitialState(), true);
+  vi.mocked(validateRepo).mockResolvedValue({
+    root: FIRST.repoPath,
+    name: FIRST.repoName,
+  });
+  vi.mocked(repoOriginPath).mockResolvedValue({
+    provider: "gitlab",
+    host: FIRST.host,
+    authority: FIRST.host,
+    path: FIRST.repoFullName,
+  });
+});
+
+const tab = (name: string | RegExp) => screen.getByRole("tab", { name });
+
+const UNCLONED = {
+  ...FIRST,
+  repoFullName: "team/uncloned",
+  number: 91,
+  title: "Uncloned merge request",
+  repoPath: "",
+  repoName: "uncloned",
+};
+const unclonedId = documentId(UNCLONED);
+const layoutModes = [
+  { vertical: false, collapsed: false },
+  { vertical: true, collapsed: false },
+  { vertical: true, collapsed: true },
+];
+
+function CloseWorkspaceHost({
+  vertical = false,
+  collapsed = false,
+}: {
+  vertical?: boolean;
+  collapsed?: boolean;
+}) {
+  const closeable = useUiStore(closeableWorkTab);
+  const pending = useUiStore((state) => state.workDocumentConnection);
+  const modal = useModalGateOpen();
+  useHotkeysListener();
+  useWorkspaceTabCloseActions(closeable, !modal);
+  return (
+    <>
+      <WorkDocumentBar vertical={vertical} collapsed={collapsed} />
+      <textarea aria-label="Review editor" />
+      <ConfirmDialogHost />
+      {pending && (
+        <ConnectWorkRepoDialog
+          item={workItemFromDocument(pending.document)}
+          onClose={() => store().clearWorkDocumentConnection()}
+          onConnected={async () => {
+            throw new Error("Unexpected checkout connection");
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+function renderCloseWorkspace(
+  layout = layoutModes[0],
+  hotkeys: Record<string, string | null> = {},
+) {
+  const client = new QueryClient({
+    defaultOptions: { queries: { staleTime: Infinity } },
+  });
+  client.setQueryData(settingsKeys.settings, { ...DEFAULT_SETTINGS, hotkeys });
+  return render(
+    <QueryClientProvider client={client}>
+      <CloseWorkspaceHost {...layout} />
+    </QueryClientProvider>,
+  );
+}
+
+async function chooseUnclonedTab(user = userEvent.setup()) {
+  await user.click(tab(/Uncloned merge request/));
+  return screen.findByRole("dialog", { name: "Connect a local repository" });
+}
+
+function pressClose(target: EventTarget, init: KeyboardEventInit) {
+  const event = new KeyboardEvent("keydown", {
+    key: "w",
+    code: "KeyW",
+    bubbles: true,
+    cancelable: true,
+    ...init,
+  });
+  act(() => void target.dispatchEvent(event));
+  return event;
+}
+
+describe("Close work tab with an unconnected MR", () => {
+  beforeEach(() => {
+    importMrDrafts(unclonedId, {});
+    useConfirm.getState().answer(false);
+    native.chooseDirectory.mockReset();
+  });
+
+  it.each(
+    layoutModes.flatMap((layout) =>
+      [{ metaKey: true }, { ctrlKey: true }].map((modifier) => ({
+        layout,
+        modifier,
+      })),
+    ),
+  )(
+    "closes only the unconnected MR tab via $modifier in $layout",
+    async ({ layout, modifier }) => {
+      openDocuments();
+      store().openMyWork();
+      store().addBackgroundWorkDocument(UNCLONED);
+      renderCloseWorkspace(layout);
+      await chooseUnclonedTab();
+      const choose = screen.getByRole("button", {
+        name: "Choose local repository",
+      });
+      choose.focus();
+      expect(store().workDocumentConnection?.document).toEqual(UNCLONED);
+      expect(pressClose(choose, modifier).defaultPrevented).toBe(true);
+      await waitFor(() => {
+        expect(store().workDocumentConnection).toBeNull();
+        expect(
+          screen.queryByRole("tab", { name: /Uncloned merge request/ }),
+        ).toBeNull();
+        expect(tab("My works")).toHaveAttribute("aria-selected", "true");
+        expect(tab("My works")).toHaveFocus();
+      });
+      expect(store().workDocuments.documents).toEqual([FIRST, SECOND]);
+      expect(validateRepo).not.toHaveBeenCalled();
+      expect(repoOriginPath).not.toHaveBeenCalled();
+      expect(native.chooseDirectory).not.toHaveBeenCalled();
+      expect(native.diagnostics).toHaveBeenCalledWith(
+        "mr_connection_tab_close_started",
+      );
+      expect(native.diagnostics).toHaveBeenCalledWith(
+        "mr_connection_tab_closed",
+      );
+      expect(
+        pressClose(window, { ...modifier, repeat: true }).defaultPrevented,
+      ).toBe(true);
+      expect(store().workDocuments.documents).toHaveLength(2);
+      act(() => store().addBackgroundWorkDocument(UNCLONED));
+      await chooseUnclonedTab();
+      expect(store().workDocumentConnection?.document).toEqual(UNCLONED);
+      expect(
+        screen.getAllByRole("tab", {
+          name: /Uncloned merge request/,
+          hidden: true,
+        }),
+      ).toHaveLength(1);
+    },
+  );
+
+  it("supports the configured Close work tab action and consumes a held chord", async () => {
+    store().addBackgroundWorkDocument(UNCLONED);
+    renderCloseWorkspace(layoutModes[2], {
+      "work-close-document": "mod+shift+w",
+    });
+    await chooseUnclonedTab();
+    expect(
+      pressClose(window, { ctrlKey: true, shiftKey: true }).defaultPrevented,
+    ).toBe(true);
+    await waitFor(() =>
+      expect(store().workDocuments.documents).toHaveLength(0),
+    );
+    expect(
+      pressClose(window, { ctrlKey: true, shiftKey: true, repeat: true })
+        .defaultPrevented,
+    ).toBe(true);
+    expect(store().view).toBe("mywork");
+  });
+
+  it("keeps the existing draft confirmation, cancel, confirm and retained draft lifecycle", async () => {
+    importMrDrafts(unclonedId, { [`${unclonedId}|comment`]: "unfinished" });
+    store().addBackgroundWorkDocument(UNCLONED);
+    renderCloseWorkspace();
+    await chooseUnclonedTab();
+    pressClose(window, { ctrlKey: true });
+    await screen.findByText("Close MR tab?");
+    const request = useConfirm.getState().request;
+    expect(request).not.toBeNull();
+    expect(pressClose(window, { ctrlKey: true }).defaultPrevented).toBe(true);
+    expect(useConfirm.getState().request).toBe(request);
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(useConfirm.getState().request).toBeNull());
+    expect(store().workDocuments.documents).toHaveLength(1);
+    expect(store().workDocumentConnection?.document).toEqual(UNCLONED);
+    expect(native.diagnostics).toHaveBeenCalledWith(
+      "mr_connection_tab_close_cancelled",
+    );
+    pressClose(window, { metaKey: true });
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Close tab" }),
+    );
+    await waitFor(() =>
+      expect(store().workDocuments.documents).toHaveLength(0),
+    );
+    expect(exportMrDrafts(unclonedId)).toEqual({
+      [`${unclonedId}|comment`]: "unfinished",
+    });
+  });
+
+  it("does not close a different tab for a connection prompt without a tab", async () => {
+    openDocuments();
+    store().openMyWork();
+    await store().activateWorkDocument(UNCLONED);
+    renderCloseWorkspace();
+    await screen.findByRole("dialog", { name: "Connect a local repository" });
+    expect(pressClose(window, { ctrlKey: true }).defaultPrevented).toBe(true);
+    expect(store().workDocuments.documents).toEqual([FIRST, SECOND]);
+    expect(store().workDocumentConnection?.document).toEqual(UNCLONED);
+  });
+
+  it("blocks close during an explicit native checkout picker", async () => {
+    let finishPicker: (path: string | null) => void = () => {
+      throw new Error("Picker not opened");
+    };
+    native.chooseDirectory.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finishPicker = resolve;
+        }),
+    );
+    store().addBackgroundWorkDocument(UNCLONED);
+    renderCloseWorkspace();
+    await chooseUnclonedTab();
+    await userEvent.click(
+      screen.getByRole("button", { name: "Choose local repository" }),
+    );
+    await screen.findByRole("button", { name: "Opening…" });
+    expect(pressClose(window, { ctrlKey: true }).defaultPrevented).toBe(true);
+    expect(store().workDocuments.documents).toHaveLength(1);
+    await act(async () => finishPicker(null));
+    await screen.findByRole("button", { name: "Choose local repository" });
+    pressClose(window, { ctrlKey: true });
+    await waitFor(() =>
+      expect(store().workDocuments.documents).toHaveLength(0),
+    );
+  });
+
+  it("still closes a cloned MR from its focused draft editor", async () => {
+    openDocuments();
+    renderCloseWorkspace();
+    const editor = screen.getByRole("textbox", { name: "Review editor" });
+    editor.focus();
+    expect(pressClose(editor, { ctrlKey: true }).defaultPrevented).toBe(true);
+    await waitFor(() =>
+      expect(store().workDocuments.documents).toHaveLength(1),
+    );
+    expect(tab(/First merge request/)).toHaveAttribute("aria-selected", "true");
+    expect(store().workDocumentConnection).toBeNull();
+  });
+});

@@ -97,13 +97,10 @@ vi.mock("@/features/mywork/MyWorkScreen", () => ({
   MyWorkScreen: () => null,
 }));
 vi.mock("@/features/mywork/WorkDocumentBar", () => ({
-  HELP_WORK_TAB_ID: "help",
-  ALL_WORKTREES_TAB_ID: "all-worktrees",
-  SETTINGS_WORK_TAB_ID: "settings",
-  useCloseActiveWorkTabShortcut: vi.fn(),
+  closeableWorkTab: () => null,
+  useWorkspaceTabCloseActions: vi.fn(),
   WorkDocumentBar: () => null,
   useWorkTabNavigation: () => undefined,
-  closeDocumentTab: async () => undefined,
 }));
 vi.mock("@/features/mywork/ConnectWorkRepoDialog", () => ({
   ConnectWorkRepoDialog: () => null,
