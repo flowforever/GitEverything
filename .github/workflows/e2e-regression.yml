@@ -1384,7 +1384,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          echo 'a11f198fc522e58af6771507926a493882368417a94a30783b48cda41e95d286  scripts/e2e-pr382-exact-retention.py' | sha256sum -c
+          echo '996b04b8e462e5aa19f6fbd14acb2ea1de295c206b3f95a0dbb4beeef2a28187  scripts/e2e-pr382-exact-retention.py' | sha256sum -c
           python3 -B scripts/e2e-pr382-exact-retention.test.py
           python3 -B scripts/e2e-pr382-exact-retention.py
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9

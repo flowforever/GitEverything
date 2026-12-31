@@ -1,5 +1,5 @@
 # CI-only ordinary Windows nextest adapter; no product binary mutation.
-import importlib.util,ctypes,hashlib,json,os,pathlib,platform as host_platform,re,shutil,struct,subprocess,sys,tempfile,uuid,collections
+import base64,importlib.util,ctypes,hashlib,json,os,pathlib,platform as host_platform,re,shutil,struct,subprocess,sys,tempfile,uuid,collections
 P=pathlib.Path
 MAX_LOG=120_000_000
 QUALIFIED_WINDOWS_IMAGE="20261213.394.1"
@@ -378,33 +378,115 @@ def verify_private_known_folders(env,root,system):
     for key in actual:
         expected=P(env[key]);need(P(actual[key])==expected and checked_path(actual[key],root,directory=True)==expected,"known folder escaped private profile: "+key)
     return actual
-def fixture_env_probe(root,workspace,system,git,tools):
-    # This is a tiny test fixture only, not an application/product build.
-    # Exercise the same exact private environment and native Rust compiler
-    # before the expensive ordinary compilation, including the real linker.
-    probe=root/"fixture-env-probe";probe.mkdir(exist_ok=False)
-    env=child_env(probe,workspace,workspace/"src-tauri/target",system,git,workspace/"src-tauri",{"outDir":None,"nonTest":{}},tools,WINDOWS_COMPILER_TEST,probe_only=True)
-    received=verify_private_known_folders(env,probe,system)
-    system_exports=system_export_probe(system)
-    script=probe/"fixture.rs";script.write_text('fn main(){println!("ge-private-fixture");}\n',encoding="utf-8")
-    executable=probe/"fixture.exe";rustc=check_fixture_tool(tools,"rustc");powershell=check_fixture_tool(tools,"powershell")
-    result=subprocess.run([str(rustc),str(script),"-o",str(executable)],env=env,cwd=probe,capture_output=True,text=True,timeout=90,check=False)
-    need(result.returncode==0,"exact private Rust fixture compile failed: "+result.stderr[-4000:])
-    checked_path(executable,probe,regular=True)
-    output=subprocess.check_output([str(executable)],env=env,cwd=probe,text=True,timeout=15).strip()
-    # Qualify the exact side-by-side XML context on this host before the
-    # expensive full Rust compile. This is NOT actual libtest loader success.
-    manifest=exact_manifest(executable);proof=probe/"sxs-preflight";proof.mkdir(exist_ok=False)
-    sxs=sxs_readonly_probe(executable,manifest,proof,file_sha(executable))
+PRODUCT_RELAY_GIT="e106460b625679d33ea1616e8dfc6bb610d56f83"
+PRODUCT_RELAY_TEMPLATE_SHA="0b779a480505b41d8e966227ab6e7841c32bddabf68a1646ec1fa0f66212fa45"
+PRODUCT_RELAY_CHILD_SHA="5ef6e949e8e0c28d4f1c6ef9a627d62da13626ea6b6d149ec42f34541872c023"
+def product_extraction(source):
+    # Extract literal from the real b722 product function, not a rewritten
+    # shell relay. Rust's escaped newline consumes following indentation;
+    # doubled format braces and the three original substitutions are exact.
+    begin='#[cfg(windows)]\nfn windows_launcher_command'
+    need(source.count(begin)==1,"ambiguous product relay function")
+    start=source.index(begin);end=source.index("\nfn launcher_command",start)
+    function=source[start:end]
+    need("let path = exe.replace('\\\'', \"''\");" in function,"product path escaping differs")
+    need('base64::engine::general_purpose::STANDARD.encode(utf16)' in function and 'script.encode_utf16().flat_map(u16::to_le_bytes)' in function,"product encoding differs")
+    need('"powershell.exe -NoLogo -NoProfile -NonInteractive -EncodedCommand {}"' in function,"product launcher flags differ")
+    matched=re.search(r'let script = format!\(\n        "(.*?)",\n        provider.name\(\)\n    \);',function,flags=re.S)
+    need(matched is not None,"product script template missing")
+    template=re.sub(r"\\\n[ \t]*","",matched.group(1))
+    need("\\" not in template and "\n" not in template and template.count("{path}")==1 and template.count("{HOOK_ARG}")==1,"unexpected product script escape")
+    hook=re.search(r'^const HOOK_ARG: &str = "([a-z0-9-]+)";$',source,flags=re.M)
+    need(hook is not None and 'Self::Codex => "codex",' in source,"product Codex literal missing")
+    marker='    fn windows_launcher_relays_exact_hook_input_to_a_child_process()'
+    need(source.count(marker)==1,"ambiguous original test")
+    start=source.index(marker);end=source.index("\n    #[cfg(unix)]",start)
+    test=source[start:end]
+    fixture=re.search(r'r#"(.*?)"#,',test,flags=re.S)
+    event=re.search(r'let event = ("(?:[^"\\]|\\.)*")\.as_bytes\(\);',test)
+    args=re.search(r'format!\(("agent-progress\\ncodex\\n\{HOOK_ARG\}")\),',test)
+    need(fixture is not None and event is not None and args is not None,"original child fixture/event/args missing")
+    need('sandbox.path().join("Judd\'s & tools")' in test and 'dir.join("Hook receiver.exe")' in test,"original literal path differs")
+    need('Duration::from_secs(30)' in test and 'hook_json_bytes(&received), event' in test and '"测试.rs"' in test,"original assertions differ")
+    return {"template":template,"hook":hook.group(1),"fixture":fixture.group(1).encode("utf-8"),"event":json.loads(event.group(1)).encode("utf-8"),"args":json.loads(args.group(1)).replace("{HOOK_ARG}",hook.group(1)).encode("utf-8")}
+def encoded_command(extraction,executable):
+    path=str(executable).replace("'","''")
+    script=extraction["template"].format("codex",path=path,HOOK_ARG=extraction["hook"])
+    return base64.b64encode(script.encode("utf-16-le")).decode("ascii")
+def exact_received(extraction,wire,args):
+    payload=wire[3:] if wire.startswith(b"\xef\xbb\xbf") else wire
+    need(payload==extraction["event"] and json.loads(payload)["path"]=="测试.rs","real PowerShell binary input differs")
+    need(args==extraction["args"],"real PowerShell child args differ")
+    return {"binaryInputExact":True,"utf8PathExact":True,"crlfExact":True,"oneBOMRemoved":wire.startswith(b"\xef\xbb\xbf"),"argumentsExact":True}
+
+def real_relay_environment(probe,workspace,system,git,tools,env,record):
+    powershell=check_fixture_tool(tools,"powershell");rustc=check_fixture_tool(tools,"rustc")
+    record["stage"]="exact fixed private PowerShell resolution"
     cmd=checked_path(system/"cmd.exe",system);where=checked_path(system/"where.exe",system)
     located=subprocess.check_output([str(cmd),"/d","/c",str(where),"powershell.exe"],env=env,cwd=probe,text=True,timeout=15).splitlines()
-    need(len(located)==1 and checked_path(located[0],system)==powershell,"private cmd PATH PowerShell differs")
-    # Shell-link setup is a separate native fixture, not a PowerShell prerequisite.
-    ps_command="$ErrorActionPreference='Stop'; Write-Output 'ge-private-fixture'"
-    ps_output=subprocess.check_output([str(powershell),"-NoLogo","-NoProfile","-NonInteractive","-Command",ps_command],env=env,cwd=probe,text=True,timeout=30).strip()
-    need(output==ps_output=="ge-private-fixture","private fixture execution failed")
-    write(root/"fixture-env-probe.json",{"knownFolders":received,"toolchain":tools,"rustcFixture":True,"powershellFixture":True,"cmdPowerShellPath":located[0],"profilePrivate":True,"systemExports":system_exports,"sxsContextReadOnly":sxs})
-    shutil.rmtree(probe)
+    need(len(located)==1 and checked_path(located[0],system)==powershell,"foreign private PowerShell resolution")
+    record["cmdPowerShellPath"]=located[0]
+    record["stage"]="extract exact existing product relay and child"
+    product=subprocess.check_output([str(git),"-C",str(workspace),"show","HEAD:src-tauri/src/agent_progress.rs"])
+    need(hashlib.sha1(b"blob "+str(len(product)).encode()+b"\0"+product).hexdigest()==PRODUCT_RELAY_GIT,"wrong existing product relay source")
+    ext=product_extraction(product.decode("utf-8"))
+    record.update(productGit=PRODUCT_RELAY_GIT,templateSha256=hashlib.sha256(ext["template"].encode()).hexdigest(),childSourceSha256=hashlib.sha256(ext["fixture"]).hexdigest())
+    need(record["templateSha256"]==PRODUCT_RELAY_TEMPLATE_SHA and record["childSourceSha256"]==PRODUCT_RELAY_CHILD_SHA,"qualified product relay fixture changed")
+    directory=probe/"Judd's & tools";directory.mkdir(exist_ok=False)
+    source_file=directory/"relay.rs";exe=directory/"Hook receiver.exe"
+    with source_file.open("xb") as f:f.write(ext["fixture"])
+    record["stage"]="fixed direct rustc receiver only"
+    result=subprocess.run([str(rustc),str(source_file),"-o",str(exe)],env=env,cwd=probe,stdin=subprocess.DEVNULL,capture_output=True,timeout=90,check=False)
+    record["compileExit"]=result.returncode;record["compileOutputSha256"]=hashlib.sha256(result.stdout+result.stderr).hexdigest()
+    need(result.returncode==0,"direct Rust receiver compile failed")
+    need(file_sha(source_file)==PRODUCT_RELAY_CHILD_SHA,"receiver source changed");check_fixture_tool(tools,"rustc")
+    native=shell_link_module();api=native.NativeFileApi();module=sys.modules[__name__]
+    record["stage"]="held private single-link receiver image"
+    with native.native_hold(module,api,exe,directory,(1,)) as (held,identity):
+        digest=native.hash_native(api,held,identity["size"]);record["receiverExeSha256"]=digest
+        native.compare_named(module,api,held,exe,directory,identity,(1,))
+        pe_header_imports(exe)
+        record["stage"]="actual fixed PowerShell encoded environment relay with explicit input EOF"
+        encoded=encoded_command(ext,exe)
+        result=subprocess.run([str(powershell),"-NoLogo","-NoProfile","-NonInteractive","-EncodedCommand",encoded],env=env,cwd=probe,input=ext["event"],capture_output=True,timeout=30,check=False)
+        record["powershellExit"]=result.returncode;record["powershellOutputSha256"]=hashlib.sha256(result.stdout+result.stderr).hexdigest()
+        need(result.returncode==0,"real PowerShell environment execution failed")
+        record["stage"]="actual receiver binary input and args"
+        received=checked_path(directory/"received.bin",directory,regular=True);args=checked_path(directory/"received.args",directory,regular=True)
+        need(received.stat().st_size<=4096 and args.stat().st_size<=4096,"receiver output too large")
+        record["assertions"]=exact_received(ext,received.read_bytes(),args.read_bytes())
+        native.compare_named(module,api,held,exe,directory,identity,(1,))
+        need(native.hash_native(api,held,identity["size"])==digest,"receiver image changed")
+        check_fixture_tool(tools,"powershell");check_fixture_tool(tools,"rustc")
+        record["actualPowerShellEnvironmentRelay"]=True
+        # Read-only SxS follows the qualified relay, and still holds the exact
+        # receiver (no activation or system policy change).
+        record["stage"]="read-only exact SxS context"
+        manifest=exact_manifest(exe);proof=probe/"sxs-preflight";proof.mkdir(exist_ok=False)
+        record["sxsContextReadOnly"]=sxs_readonly_probe(exe,manifest,proof,digest)
+        native.compare_named(module,api,held,exe,directory,identity,(1,))
+        need(native.hash_native(api,held,identity["size"])==digest,"receiver image changed")
+def fixture_env_probe(root,workspace,system,git,tools):
+    # Actual relay environment only; original Rust product launcher and all
+    # ordinary tests remain mandatory, no product compile in this preflight.
+    probe=root/"fixture-env-probe";probe.mkdir(exist_ok=False)
+    record={"actualPowerShellEnvironmentRelay":False,"actualProductRustLauncher":False,"ordinaryRustCompiled":False,"applicationPackage":False,"cargoExecuted":False}
+    try:
+        record["stage"]="private environment and system exports";env=child_env(probe,workspace,workspace/"src-tauri/target",system,git,workspace/"src-tauri",{"outDir":None,"nonTest":{}},tools,WINDOWS_COMPILER_TEST,probe_only=True)
+        record["knownFolders"]=verify_private_known_folders(env,probe,system)
+        need(bool(record["knownFolders"]),"missing exact private known folders")
+        record["systemExports"]=system_export_probe(system)
+        record["toolchain"]=tools
+        real_relay_environment(probe,workspace,system,git,tools,env,record)
+        need(record["actualPowerShellEnvironmentRelay"] is True and record["sxsContextReadOnly"]["loaderSuccessNotYetVerified"] is True,"incomplete relay/SxS environment qualification")
+    except Exception as exc:
+        record["failureType"]=type(exc).__name__
+        raise
+    finally:
+        record["cleanup"]=cleanup_ordinary_profile(probe)
+        write(root/"fixture-env-probe.json",record)
+        need(ordinary_cleanup_passed(record["cleanup"]),"private relay profile cleanup failed")
+
 def child_env(root,workspace,target,system,git,cwd,row,tools=None,name=None,probe_only=False):
     inherited={"SystemRoot","SYSTEMROOT","WINDIR","ComSpec","COMSPEC","PATHEXT","OS","NUMBER_OF_PROCESSORS","PROCESSOR_ARCHITECTURE","LANG","LC_ALL","TZ"}
     plain={"NEXTEST","NEXTEST_RUN_ID","NEXTEST_PROFILE","NEXTEST_VERSION","NEXTEST_EXECUTION_MODE","NEXTEST_ATTEMPT","NEXTEST_TEST_GROUP","NEXTEST_GLOBAL_SLOT","NEXTEST_TEST_GROUP_SLOT","NEXTEST_TEST_NAME","NEXTEST_BINARY_ID","CARGO_PKG_NAME","CARGO_PKG_VERSION","CARGO_PKG_VERSION_MAJOR","CARGO_PKG_VERSION_MINOR","CARGO_PKG_VERSION_PATCH","CARGO_PKG_VERSION_PRE","CARGO_PKG_AUTHORS","CARGO_PKG_DESCRIPTION","CARGO_PKG_HOMEPAGE","CARGO_PKG_REPOSITORY","CARGO_PKG_LICENSE","CARGO_PKG_LICENSE_FILE","CARGO_PKG_RUST_VERSION","CARGO_PKG_README","CARGO_CRATE_NAME","CARGO_BIN_NAME"}

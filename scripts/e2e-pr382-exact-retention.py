@@ -1,4 +1,4 @@
-"""Exact reviewed V10 isolated test/SDK-only successor. The six retained
+"""Exact reviewed V11 test-only correction after the authenticated V10 successor. The six retained
 raw slots belong to prior b722 only; no fresh build, binary identity,
 physical/historical or release claim. Fresh C/R and ordinary CI are required.
 """
@@ -13,11 +13,19 @@ PRIOR_PARENT="e2ca62ac3c89ba1aca40293eb442e38d1efe479f"
 PRIOR_SOURCE="367a3d986355027432b9e2682d8fa571d010563e"
 PRIOR_TREE="c8eb116e201c5047d70b2d579da3f61cadf28629"
 RUN=52763501282
+CURRENT_HEAD="2a6df21ce43179dfe11db0a23e4eb29ffe8a7d88"
+CURRENT_SOURCE="fae3410342a054e844743f788829e6b15f0f1c7b"
+CURRENT_TREE="a309fba651620157102213220a9bbf81955af0eb"
+CURRENT_RUN=52866653978
+CURRENT_SOURCE_ONLY="7602095aad7601ab04606a82586a16c0121ff378"
+CURRENT_SCOPE_DELTA=[".github/scripts/fork-stable-worker-custody.mjs",".github/workflows/e2e-regression.yml",".github/workflows/rust-tests.yml","packages/plugin-sdk/pi-native-repo-context.mjs","packages/plugin-sdk/pi-native-repo-context.test.mjs","scripts/e2e-pr382-exact-retention-pins.json","scripts/e2e-pr382-exact-retention.py","scripts/e2e-pr382-exact-retention.test.py","scripts/fork-stable-worker-custody.test.mjs","scripts/pr382-windows-native-shell-link-fixture.py","scripts/pr382-windows-native-shell-link-fixture.test.py","scripts/pr382-windows-ordinary-nextest-loader.py","scripts/pr382-windows-ordinary-nextest-loader.test.py","scripts/windows-native-shell-link-fixture/Cargo.lock","scripts/windows-native-shell-link-fixture/Cargo.toml","scripts/windows-native-shell-link-fixture/src/main.rs","scripts/windows-native-shell-link-fixture/src/windows_shell_link_fixture.rs","src-tauri/src/git/ops.rs"]
+CURRENT_DIRECT=set([".github/workflows/e2e-regression.yml","scripts/e2e-historical-proof-scope.test.py","scripts/e2e-pr382-exact-retention-pins.json","scripts/e2e-pr382-exact-retention.py","scripts/e2e-pr382-exact-retention.test.py","scripts/pr382-windows-ordinary-nextest-loader.py","scripts/pr382-windows-ordinary-nextest-loader.test.py"])
+CURRENT_CONTEXT={"run":CURRENT_RUN,"attempt":1,"head":CURRENT_HEAD,"source":CURRENT_SOURCE}
 WORKFLOW=".github/workflows/e2e-regression.yml"
 SCRIPT="scripts/e2e-pr382-exact-retention.py"
 TEST="scripts/e2e-pr382-exact-retention.test.py"
 PINS="scripts/e2e-pr382-exact-retention-pins.json"
-TEST_SHA="9c0564f75ae484066993ea9f9a8f3fec6f1dc71ae46ff23ed07cac352ecb3bee"; PINS_SHA="46da0968a6f1d56eb2f061d3e9fcff8decb26332afea6bed177191ecaa736339"; NORMAL_WORKFLOW="e8840487bae029289c260541e1ce965c3e161d7049692ca7bbbb9a0207fcbda5"
+TEST_SHA="ec28645939897f7e9f3e76f7e44f24fd0f3699cfc42484a5110824cd534af44e"; PINS_SHA="f44e03a15677ffc35b74a407184203ae5830cf670f9f88c24420c2602bb58906"; NORMAL_WORKFLOW="e8840487bae029289c260541e1ce965c3e161d7049692ca7bbbb9a0207fcbda5"
 OLD_WORKFLOW="30c2a31f3fa042381eec2172c5381d450263e820"
 AUDIT="scripts/e2e-historical-proof-primitives.py"
 AUDIT_SHA="8604ddd1a5fcfd12f9989e3a372dccb7d1e8be80a39b0359c3bf258793fcd12a"
@@ -28,8 +36,8 @@ ZIP_HELPER_SHA="5c595455a40c0a3c6aec04d8df4633ab18b90bb4fe654f44d8a34ccc1929fdc8
 # Exact V10 V3 isolated test-only and developer SDK/custody source pins.
 SOURCE_DELTA={
  "src-tauri/src/git/ops.rs":("bef3badc60b91458bcc836848dd460f74fb96bc6","e63b9059bb5e7655b355daed36092486ef25f741","d4df2c977f3e9bcaf3b553ec541f8c31973da3e4ee6c4c49f6b49ce7a62a489e",1177726),
- "scripts/pr382-windows-ordinary-nextest-loader.py":("e67c907825c05e1704e004ff29a04d9d7011e7b8","15a9f7ffec42cfbb1cf94f83fd4b321a4ee9f12f","01c70854776e62adb4f788fa36b301ce2140ab84563381d16d0b6a7589a2ab18",47768),
- "scripts/pr382-windows-ordinary-nextest-loader.test.py":("174427bf3a2918d342fe5eb5a6cc84ca43967382","4289ee60be657202519740c6f225182dd84daab3","5cc6b399d0730fab211bf3f46f6b33db079614b1fa5bb1ab44fc43bf6dca15d6",23157),
+ "scripts/pr382-windows-ordinary-nextest-loader.py":("e67c907825c05e1704e004ff29a04d9d7011e7b8","9ace51e6f518110893f734358a60e22867e19ef2","21e9323af48a4a0f91d241023859517ed550523ec2fc3576bd314a47c701ccb4",54479),
+ "scripts/pr382-windows-ordinary-nextest-loader.test.py":("174427bf3a2918d342fe5eb5a6cc84ca43967382","de68b08d632c0e2aa35d7b0ed3a36283147d4354","11d391947f7ecc2bee57247e62118822eed65de3ef33e8cb3f5a93f48d49168e",28446),
  ".github/workflows/rust-tests.yml":("a25c8f08e97bed106433c79508812ad74263ae5f","3e9006f5f029db6cc817037ddcc079c8664b4def","4612cd45e79ff6067527007850790c8abeb0937cb455e3d8308fae7dbb5b369e",26192),
  "scripts/pr382-windows-native-shell-link-fixture.py":(None,"7821bbab8636ebcb30870a7eb4bf24b2bd3ef16b","6e897d889f65184da45968125f9adba3fe737aadf3863cee392b6a7af8558c6b",17954),
  "scripts/pr382-windows-native-shell-link-fixture.test.py":(None,"522b5f37792b351adcc720f9e04e259660a55e32","9ef84825b107eb0e870b047955a5e871ab5c441b07ec3c73e0bff159b2887f25",8195),
@@ -41,10 +49,11 @@ SOURCE_DELTA={
  "packages/plugin-sdk/pi-native-repo-context.test.mjs":(None,"47cc7c4a0c7ccf2cac3a611b809df69aec340757","ad80d3345581cd25b152c23a9193dfe5a31ba6a6150879f2a18331de7eee01f1",10517),
  ".github/scripts/fork-stable-worker-custody.mjs":("b6bbe694b0e4f39bfefd49ef1f44e7f74e54ba32","fd4d01b8d3259b024bbec457bb9444099708ae14","b5e038ffa62ca308de7eb15b003d05fbb48744904fa8e24a58f3efa6f37561ac",25332),
  "scripts/fork-stable-worker-custody.test.mjs":("82e9347d69fdc3e3ff14be00cf5c17cf49cc5d09","e21c5a1ef8a6e34d9964d070da6cff36ff1cc659","e7e6af93f0692d9ecab120d6bebc1b6b1bd2d6ed0b2ce8be5ec50e879f27a37a",16283),
+ "scripts/e2e-historical-proof-scope.test.py":("c36923c2bb5049dbab8302b7899bdcf65107531c","8d31c893a024046c3833029fd8ba002ee1877995","3bc2ba2776a8c4f737d70637fafb087830e80d325e3b907c8b1e134de16b74b8",13445),
 }
 REVIEWED=True
 FINAL_QUALIFIER_RECEIPT={"nativeShellLink":{"run":52857970896,"job":163632092778,"head":"04ebb790e6bcdba813d07cf1db4457b3b9b10498","tree":"bc9537845987898fb1fdf0e57e6d461ab1619e1d","artifact":18284618189,"zipSha256":"002f1eda5141f5c9df4e805ae3c69a741ed0064e4ae8d2954c11854446936caf","memberSha256":"de7812440ea39b211ff0118ac61efa6a9ec4c488f50e92ef884a4ce7ea98846c","helperSha256":"a01f5d58da60660379a6560e764a59d7f368749b9aad93ce69efbe5f8ec05420","manifestSha256":"cdfc604b4ee9a795fa01a0f893a39b9000ace5ac32cdc92b10d334aa5cb20a9a","lockSha256":"cbee23447c438ae3a4a7414289f658b37ce9b027de4cb3387ab27c70cfe08e23","actualNativeShellLink":True,"ordinaryRustCompiled":False},"windows2022Environment":{"run":52860489966,"job":163640582527,"head":"b4e33ffeed807e22f1817d297c272a09d9ff8ef4","tree":"e259b83dc41eed066caee3dfd9acb70c78f377a5","artifact":18286666802,"zipSha256":"016af653ea611a7116d2c66eb32d4f9553d99f9602f4e955519e2f06b39f5bac","memberSha256":"2d4b7658a7758c2908f2bfaed5d7712fbf470502787cae92e09d9da780627bd1","image":"20261213.394.1","build":20348,"actualPowerShellEnvironmentRelay":True,"actualProductRustLauncher":False,"windows2025Coverage":False},"freshOrdinaryRustRequired":True}
-FINAL_SOURCE_TREE="7602095aad7601ab04606a82586a16c0121ff378"
+FINAL_SOURCE_TREE="d9fc7858fd02b80f6d74df4674a428d75e0d716d"
 FINAL_LEAVES=4291
 OPS="src-tauri/src/git/ops.rs"
 MARK=b"#[cfg(test)]\nmod tests {"
@@ -88,7 +97,7 @@ def exact_event(e,event):
     need(p["merged"] is False and p["state"]=="open","wrong exact open #382")
     need(not any(e.get(k) for k in ("OPENAI_API_KEY","ANTHROPIC_API_KEY","GLAB_TOKEN","GITLAB_TOKEN","TAURI_SIGNING_PRIVATE_KEY","TAURI_SIGNING_PRIVATE_KEY_PASSWORD")),"ambient provider/signing forbidden")
     h=p["head"]["sha"];s=e["GITHUB_SHA"]
-    need(OID.fullmatch(h) and OID.fullmatch(s) and e.get("GITHUB_WORKFLOW_SHA")==s and h!=PRIOR_HEAD and re.fullmatch(r"[1-9][0-9]*",e.get("GITHUB_RUN_ID","")) and e["GITHUB_RUN_ID"]!=str(RUN),"wrong successor identity")
+    need(OID.fullmatch(h) and OID.fullmatch(s) and e.get("GITHUB_WORKFLOW_SHA")==s and h not in (PRIOR_HEAD,CURRENT_HEAD) and re.fullmatch(r"[1-9][0-9]*",e.get("GITHUB_RUN_ID","")) and e["GITHUB_RUN_ID"] not in (str(RUN),str(CURRENT_RUN)),"wrong successor identity")
     return h,s
 def normalized_workflow(raw,own):
     need(raw.count(own)==1,"wrong single reciprocal workflow script pin")
@@ -145,12 +154,16 @@ def exact_delta(old,new,tested):
 def check_source(e,event):
     need(REVIEWED is True,"private conditional draft cannot grant retention")
     h,s=exact_event(e,event)
-    try: git("cat-file","-e",PRIOR_SOURCE+"^{commit}")
-    except subprocess.CalledProcessError: git("fetch","--no-tags","--filter=blob:none","--depth=1","https://github.com/"+REPO+".git",PRIOR_SOURCE)
+    for previous in (PRIOR_SOURCE,CURRENT_SOURCE):
+        try: git("cat-file","-e",previous+"^{commit}")
+        except subprocess.CalledProcessError: git("fetch","--no-tags","--filter=blob:none","--depth=1","https://github.com/"+REPO+".git",previous)
     need(commit(PRIOR_HEAD)==(PRIOR_HEAD,PRIOR_TREE,[PRIOR_PARENT]) and commit(PRIOR_SOURCE)==(PRIOR_SOURCE,PRIOR_TREE,[BASE,PRIOR_HEAD]),"wrong exact prior current ancestry")
-    hc=commit(h);need(hc[2]==[PRIOR_HEAD] and commit(s)==(s,hc[1],[BASE,h]) and git("rev-parse","HEAD").decode().strip()==s,"wrong exact successor synthetic ancestry")
+    need(commit(CURRENT_HEAD)==(CURRENT_HEAD,CURRENT_TREE,[PRIOR_HEAD]) and commit(CURRENT_SOURCE)==(CURRENT_SOURCE,CURRENT_TREE,[BASE,CURRENT_HEAD]),"wrong exact intermediate tested ancestry")
+    hc=commit(h);need(hc[2]==[CURRENT_HEAD] and commit(s)==(s,hc[1],[BASE,h]) and git("rev-parse","HEAD").decode().strip()==s,"wrong exact successor synthetic ancestry")
     old=tree(PRIOR_HEAD);need(old==tree(PRIOR_SOURCE),"prior actual tested tree differs")
+    current=tree(CURRENT_HEAD);need(current==tree(CURRENT_SOURCE) and tree_oid(current)==CURRENT_TREE,"wrong actual intermediate tested tree")
     new=tree(h);changed=exact_delta(old,new,tree(s))
+    need({p for p in current.keys()|new.keys() if current.get(p)!=new.get(p)}==CURRENT_DIRECT,"wrong exact seven-path intermediate successor")
     need(not git("status","--porcelain","--untracked-files=all").strip() and not git("status","--porcelain","--ignored","--untracked-files=normal").strip(),"unexpected dirty/ignored scope")
     for p in changed:
         f=ROOT/p;need(f.resolve(strict=True)==f and f.read_bytes()==git("show",h+":"+p),"wrong exact checked-out bytes")
@@ -162,7 +175,7 @@ def check_source(e,event):
     need(digest((ROOT/TEST).read_bytes())==TEST_SHA and digest((ROOT/PINS).read_bytes())==PINS_SHA,"wrong reviewed test or evidence manifest bytes")
     own=digest((ROOT/SCRIPT).read_bytes()).encode()
     need(normalized_workflow((ROOT/WORKFLOW).read_bytes(),own)==NORMAL_WORKFLOW,"wrong exact reciprocal workflow")
-    return {"head":h,"sourceSha":s,"sourceTree":hc[1],"reviewedSourceOnlyTree":FINAL_SOURCE_TREE,"base":BASE,"priorHead":PRIOR_HEAD,"priorSource":PRIOR_SOURCE,"priorTree":PRIOR_TREE,"sourceDelta":sorted(changed),"reviewedNormalBuildInputsUnchanged":True,"byteIdenticalNewBinaryProved":False,"rawSourceTreeUnchanged":False,"retainedSlotsFreshBuild":False,"retainedSlotsFreshNativeLaunch":False,"historicalAdmission":False,"productionRelease":False,"priorFixtureQualifier":FINAL_QUALIFIER_RECEIPT}
+    return {"head":h,"sourceSha":s,"sourceTree":hc[1],"reviewedSourceOnlyTree":FINAL_SOURCE_TREE,"base":BASE,"priorHead":PRIOR_HEAD,"priorSource":PRIOR_SOURCE,"priorTree":PRIOR_TREE,"intermediateHead":CURRENT_HEAD,"intermediateSource":CURRENT_SOURCE,"intermediateTree":CURRENT_TREE,"sourceDelta":sorted(changed),"reviewedNormalBuildInputsUnchanged":True,"byteIdenticalNewBinaryProved":False,"rawSourceTreeUnchanged":False,"retainedSlotsFreshBuild":False,"retainedSlotsFreshNativeLaunch":False,"historicalAdmission":False,"productionRelease":False,"priorFixtureQualifier":FINAL_QUALIFIER_RECEIPT}
 def member(z,name,pin):
     need(SHA.fullmatch(pin),"wrong exact member pin")
     raw=z.read(name);need(digest(raw)==pin,"wrong exact raw member: "+name)
@@ -177,11 +190,11 @@ def passed_checks(r,n):
 def source_report(r,platform,layer,tree_required=True):
     need(r["schemaVersion"]==1 and r["platform"]==platform and r["layer"]==layer and r["githubRunId"]==str(RUN) and r["sourceSha"]==PRIOR_SOURCE,"wrong exact prior report scope")
     if tree_required: need(r["sourceTree"]==PRIOR_TREE,"wrong exact prior report tree")
-def read_artifact(api,old,ziphelper,get,artifacts,log,pin):
+def read_artifact(api,old,ziphelper,get,artifacts,log,pin,context=CONTEXT):
     aid,size,sha,count=pin["zip"]
     expected={"artifactId":aid,"metadataSize":size,"sha256":sha,"name":pin["name"]}
     a=api.exact_one(artifacts,pin["name"],"exact prior artifact");b=json.loads(get(f"actions/artifacts/{aid}"))
-    need(api.validate_artifact(a,pin["name"],CONTEXT)==api.validate_artifact(b,pin["name"],CONTEXT)==expected and a["workflow_run"]["head_repository_id"]==b["workflow_run"]["head_repository_id"]==REPO_ID,"wrong exact prior artifact metadata")
+    need(api.validate_artifact(a,pin["name"],context)==api.validate_artifact(b,pin["name"],context)==expected and a["workflow_run"]["head_repository_id"]==b["workflow_run"]["head_repository_id"]==REPO_ID,"wrong exact prior artifact metadata")
     old.upload(log,pin["name"],aid,size,sha)
     return ziphelper.stream_archive(pin["zip"])
 def verify_native(z,platform,pin):
@@ -258,6 +271,76 @@ def verify_prior(pins,api,old,ziphelper,get,logs):
             with read_artifact(api,old,ziphelper,get,artifacts,log,p) as z:
                 result[name]=verify_native(z,name.removeprefix("native-"),p)
     return result
+def verify_intermediate_receipt(r,pins):
+    # Current 2a6d run proved fresh C/R but retained six *b722* raw slots.
+    # Never represent these as a new package/native run on 2a6d or this successor.
+    scope=r["scope"]
+    exact={"head":CURRENT_HEAD,"sourceSha":CURRENT_SOURCE,"sourceTree":CURRENT_TREE,
+           "reviewedSourceOnlyTree":CURRENT_SOURCE_ONLY,"base":BASE,"priorHead":PRIOR_HEAD,
+           "priorSource":PRIOR_SOURCE,"priorTree":PRIOR_TREE,"sourceDelta":CURRENT_SCOPE_DELTA,
+           "reviewedNormalBuildInputsUnchanged":True,"byteIdenticalNewBinaryProved":False,
+           "rawSourceTreeUnchanged":False,"retainedSlotsFreshBuild":False,
+           "retainedSlotsFreshNativeLaunch":False,"historicalAdmission":False,"productionRelease":False,
+           "priorFixtureQualifier":FINAL_QUALIFIER_RECEIPT}
+    need(scope==exact,"wrong intermediate exact scope/old attribution")
+    need(r["schemaVersion"]==1 and r["priorRun"]==RUN and r["priorAttempt"]==1
+         and r["freshContractRequired"] is True and r["freshRendererRequired"] is True
+         and r["historicalAdmission"] is False and r["productionRelease"] is False
+         and r["retainedSlotsFreshBuild"] is False and r["retainedSlotsFreshNativeLaunch"] is False
+         and r["artefactPins"]==pins["artifactIds"] and set(r["slots"])==set(SLOTS),
+         "wrong intermediate retained-only evidence boundary")
+    expected={name:({"checks":19} if name.startswith("native-") else
+                   {"checks":pins["slots"][name]["checks"],"freshPackageBuild":False,"freshConsumer":False})
+              for name in SLOTS}
+    need(r["slots"]==expected,"wrong intermediate six old slot counts")
+    return r["slots"]
+def verify_intermediate(pins,api,old,ziphelper,get,logs):
+    q=pins["intermediate"]
+    need((q["run"],q["head"],q["source"],q["tree"])==(CURRENT_RUN,CURRENT_HEAD,CURRENT_SOURCE,CURRENT_TREE)
+         and q["freshContractRenderer"]["retainedInSuccessor"] is False,"wrong exact intermediate receipt pins")
+    r=json.loads(get(f"actions/runs/{CURRENT_RUN}"))
+    need((r["id"],r["run_attempt"],r["head_sha"],r["head_branch"],r["event"],r["path"].split("@")[0],r["status"],r["conclusion"])==(CURRENT_RUN,1,CURRENT_HEAD,BRANCH,"pull_request",WORKFLOW,"completed","success")
+         and r["repository"]["id"]==r["head_repository"]["id"]==REPO_ID,"wrong exact intermediate terminal workflow")
+    rows=api.listed(get,f"actions/runs/{CURRENT_RUN}/attempts/1/jobs","jobs");expected=q["jobs"]
+    need(len(rows)==len(expected)==15 and {str(j["id"]) for j in rows}==set(expected),"wrong complete intermediate job roster")
+    success={"proof_scope","contract","renderer","pr382_exact_retention","pr382_retained_readiness"}
+    active={}
+    logs_expected={"proof_scope","pr382_exact_retention","pr382_retained_readiness"}
+    need(set(q["logs"])==logs_expected,"wrong intermediate canonical log roster")
+    for j in rows:
+        p=expected[str(j["id"])];name=p["name"]
+        conclusion="success" if name in success else "skipped"
+        need((j["name"],j["status"],j["conclusion"],j["run_id"],j["run_attempt"])==(name,"completed",conclusion,CURRENT_RUN,1)
+             and p["conclusion"]==conclusion
+             and [[x["name"],x["status"],x["conclusion"]] for x in j.get("steps",[])]==p["stepRoster"],"wrong intermediate job/step status")
+        if conclusion=="skipped":
+            need(not j.get("steps"),"unexpected old slot execution")
+            continue
+        api.validate_job(j,name,CURRENT_CONTEXT)
+        if name not in logs_expected:continue  # Current C/R are fresh metadata only; new C/R must rerun.
+        pin=q["logs"][name];need(pin["id"]==j["id"],"wrong intermediate canonical log ID")
+        raw=logs(f"actions/jobs/{j['id']}/logs").replace(b"\r\n",b"\n")
+        need(len(raw)==pin["bytes"] and digest(raw)==pin["sha256"],"wrong exact intermediate canonical log: "+name)
+        if name!="pr382_retained_readiness":old.checkout_log(raw,CURRENT_SOURCE)
+        active[name]=raw
+    need(set(active)==logs_expected and {j["name"] for j in rows if j["conclusion"]=="success"}==success,"wrong exact intermediate success/skip roster")
+    artifacts=api.listed(get,f"actions/runs/{CURRENT_RUN}/artifacts","artifacts")
+    expected={x["id"]:x for x in q["artifactMetadata"]}
+    need(len(artifacts)==len(expected)==3 and {a["id"] for a in artifacts}==set(expected),"wrong intermediate complete artifact roster")
+    for a in artifacts:
+        p=expected[a["id"]];w=a["workflow_run"]
+        need((a["name"],a["size_in_bytes"],a["digest"],a["expires_at"],a["expired"])==(p["name"],p["size"],p["digest"],p["expiry"],False)
+             and (w["id"],w["repository_id"],w["head_repository_id"],w["head_sha"],w["head_branch"])==(CURRENT_RUN,REPO_ID,REPO_ID,CURRENT_HEAD,BRANCH),"wrong intermediate artifact metadata")
+    pin=q["receipt"]
+    need(pin["name"]=="pr382-exact-current-product-retention-"+str(CURRENT_RUN)+"-attempt-1" and pin["member"]=="pr382-exact-retention.json","wrong intermediate receipt name")
+    with read_artifact(api,old,ziphelper,get,artifacts,active["pr382_exact_retention"],pin,CURRENT_CONTEXT) as z:
+        need(z.namelist()==[pin["member"]] and z.getinfo(pin["member"]).file_size==pin["memberBytes"],"wrong intermediate receipt sole member")
+        receipt=member(z,pin["member"],pin["memberSha256"])
+    need(pin["memberSha256"].encode() in active["pr382_exact_retention"] and
+         ("Exact prior six current-product Native/package slots retained: "+pin["memberSha256"]).encode() in active["pr382_retained_readiness"],
+         "wrong exact intermediate receipt/aggregate log join")
+    need(receipt==pin["expected"],"wrong exact intermediate parsed raw receipt")
+    return verify_intermediate_receipt(receipt,pins)
 def main():
     e=os.environ;event=json.loads(pathlib.Path(e["GITHUB_EVENT_PATH"]).read_bytes())
     scope=check_source(e,event)
@@ -266,8 +349,10 @@ def main():
     old=checked_module("pr382_old",OLD_HELPER,OLD_HELPER_SHA)
     ziphelper=checked_module("pr382_zip",ZIP_HELPER,ZIP_HELPER_SHA)
     pins=json.loads((ROOT/PINS).read_bytes())
+    nested=verify_intermediate(pins,audit.api,old,ziphelper,audit.api.github_get,audit.github_get)
     slots=verify_prior(pins,audit.api,old,ziphelper,audit.api.github_get,audit.github_get)
-    receipt={"schemaVersion":1,"freshContractRequired":True,"freshRendererRequired":True,"scope":scope,"priorRun":RUN,"priorAttempt":1,"slots":slots,"artefactPins":pins["artifactIds"],"historicalAdmission":False,"productionRelease":False,"retainedSlotsFreshBuild":False,"retainedSlotsFreshNativeLaunch":False}
+    need(nested==slots,"intermediate receipt mismatch with independently reauthenticated b722 raw")
+    receipt={"schemaVersion":1,"freshContractRequired":True,"freshRendererRequired":True,"scope":scope,"priorRun":RUN,"priorAttempt":1,"verifiedIntermediateRun":CURRENT_RUN,"verifiedIntermediateReceiptSha256":pins["intermediate"]["receipt"]["memberSha256"],"intermediateCFresh":True,"intermediateRFresh":True,"intermediateCRetained":False,"intermediateRRetained":False,"slots":slots,"artefactPins":pins["artifactIds"],"historicalAdmission":False,"productionRelease":False,"retainedSlotsFreshBuild":False,"retainedSlotsFreshNativeLaunch":False}
     raw=(json.dumps(receipt,sort_keys=True,separators=(",",":"))+"\n").encode()
     out=pathlib.Path(e["RUNNER_TEMP"])/"pr382-exact-retention.json";need(not out.exists(),"retention receipt already exists")
     with out.open("xb") as f:f.write(raw)

@@ -66,4 +66,33 @@ class Tests(unittest.TestCase):
             elif name=="head":b[0]["workflow_run"]["head_sha"]="f"*40
             else:b.pop()
             with self.subTest(name=name),self.assertRaises(ValueError):c.verify_artifact_roster(b,pins)
+    def test_exact_intermediate_receipt_nested_old_attribution(self):
+        pins=json.loads(pathlib.Path(__file__).with_name("e2e-pr382-exact-retention-pins.json").read_bytes())
+        r=pins["intermediate"]["receipt"]["expected"]
+        self.assertEqual(c.verify_intermediate_receipt(r,pins),r["slots"])
+        self.assertEqual(r["scope"]["priorHead"],c.PRIOR_HEAD)
+        self.assertEqual(r["scope"]["head"],c.CURRENT_HEAD)
+        self.assertEqual(len(c.CURRENT_DIRECT),7)
+        for name in ("wrongPrior","wrongCurrent","freshNative","fakeHistory","wrongCount","wrongC","wrongSourceTree"):
+            x=copy.deepcopy(r)
+            if name=="wrongPrior":x["scope"]["priorHead"]=c.CURRENT_HEAD
+            elif name=="wrongCurrent":x["scope"]["head"]=c.PRIOR_HEAD
+            elif name=="freshNative":x["retainedSlotsFreshNativeLaunch"]=True
+            elif name=="fakeHistory":x["historicalAdmission"]=True
+            elif name=="wrongCount":x["slots"]["native-linux"]["checks"]=20
+            elif name=="wrongC":x["freshContractRequired"]=False
+            else:x["scope"]["sourceTree"]=c.PRIOR_TREE
+            with self.subTest(name=name),self.assertRaises(ValueError):c.verify_intermediate_receipt(x,pins)
+    def test_intermediate_non_success_refuses_before_raw_fetch(self):
+        pins=json.loads(pathlib.Path(__file__).with_name("e2e-pr382-exact-retention-pins.json").read_bytes())
+        import types
+        run={"id":c.CURRENT_RUN,"run_attempt":1,"head_sha":c.CURRENT_HEAD,"head_branch":c.BRANCH,
+             "event":"pull_request","path":c.WORKFLOW,"status":"completed","conclusion":"failure",
+             "repository":{"id":c.REPO_ID},"head_repository":{"id":c.REPO_ID}}
+        def get(path):
+            self.assertEqual(path,f"actions/runs/{c.CURRENT_RUN}")
+            return json.dumps(run).encode()
+        def not_called(*_args):self.fail("no logs, artifacts or jobs after bad intermediate run")
+        with self.assertRaises(ValueError):
+            c.verify_intermediate(pins,types.SimpleNamespace(listed=not_called),None,None,get,not_called)
 if __name__=="__main__":unittest.main()

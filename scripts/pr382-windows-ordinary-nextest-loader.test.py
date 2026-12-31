@@ -1,4 +1,4 @@
-import unittest,types,pathlib,importlib.util,os,copy
+import unittest,types,pathlib,importlib.util,os,copy,base64,subprocess,hashlib,sys,contextlib,io
 from unittest.mock import patch
 p=pathlib.Path(__file__).with_name("pr382-windows-ordinary-nextest-loader.py")
 spec=importlib.util.spec_from_file_location("loader",p);m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
@@ -176,21 +176,75 @@ class Tests(unittest.TestCase):
    with patch.dict(os.environ,{"CARGO_HOME":str(host/".cargo")},clear=True),patch.object(m,"checked_path",side_effect=lambda p,*a,**k:P(p)),patch.object(P,"is_file",return_value=True),patch.object(m,"file_sha",side_effect=lambda p:rustsha if p==rust else ps),patch.object(m.subprocess,"check_output",side_effect=[str(rust),ver]):
     with self.assertRaisesRegex(ValueError,"qualified Windows 2022 fixture tools changed"):m.fixed_fixture_tools(system)
  def test_qualified_2022_preflight_retains_sxs_and_export_probe(self):
-  root=fixture("/private");system=fixture("/System32");git=fixture("/Git/git.exe");probe=root/"fixture-env-probe";exe=probe/"fixture.exe";ps=system/"WindowsPowerShell/v1.0/powershell.exe";rust=fixture("/fixed/rustc.exe")
+  root=fixture("/private");system=fixture("/System32");git=fixture("/Git/git.exe")
   exports=[{"module":"kernelbase.dll","exports":["CompareObjectHandles"],"system32PathVerified":True}]
   sxs={"createActCtx":True,"queryActCtx":True,"rootManifestExact":True,"activated":False,"globalChanged":False,"loaderSuccessNotYetVerified":True}
-  with patch.object(P,"mkdir"),patch.object(P,"write_text"),patch.object(m,"child_env",return_value={}),patch.object(m,"verify_private_known_folders",return_value={"known":"private"}),patch.object(m,"system_export_probe",return_value=exports) as exp,patch.object(m,"check_fixture_tool",side_effect=[rust,ps]),patch.object(m.subprocess,"run",return_value=types.SimpleNamespace(returncode=0,stderr="")) as run,patch.object(m,"checked_path",side_effect=lambda p,*a,**k:P(p)),patch.object(m.subprocess,"check_output",side_effect=["ge-private-fixture",str(ps),"ge-private-fixture"]),patch.object(m,"exact_manifest",return_value=exe.with_name("fixture.exe.manifest")) as manifest,patch.object(m,"sxs_readonly_probe",return_value=sxs) as context,patch.object(m,"file_sha",return_value="a"*64),patch.object(m,"write") as write,patch.object(m.shutil,"rmtree"):
+  def relay(probe,workspace,system,git,tools,env,record):
+   self.assertEqual(record["systemExports"],exports);self.assertFalse(record["actualPowerShellEnvironmentRelay"])
+   record.update(actualPowerShellEnvironmentRelay=True,sxsContextReadOnly=sxs)
+  with patch.object(P,"mkdir"),patch.object(m,"child_env",return_value={}),patch.object(m,"verify_private_known_folders",return_value={"known":"private"}),patch.object(m,"system_export_probe",return_value=exports) as exp,patch.object(m,"real_relay_environment",side_effect=relay) as real,patch.object(m,"cleanup_ordinary_profile",return_value={"removed":True}) as cleanup,patch.object(m,"write") as write:
    m.fixture_env_probe(root,self.ws,system,git,{})
-   exp.assert_called_once_with(system);run.assert_called_once();manifest.assert_called_once_with(exe);context.assert_called_once()
+   exp.assert_called_once_with(system);real.assert_called_once();cleanup.assert_called_once_with(root/"fixture-env-probe")
    receipt=write.call_args.args[1];self.assertEqual(receipt["systemExports"],exports);self.assertEqual(receipt["sxsContextReadOnly"],sxs)
-   self.assertTrue(receipt["sxsContextReadOnly"]["loaderSuccessNotYetVerified"])
-  with patch.object(P,"mkdir"),patch.object(m,"child_env",return_value={}),patch.object(m,"verify_private_known_folders",return_value={}),patch.object(m,"system_export_probe",side_effect=ValueError("missing system export")),patch.object(m.subprocess,"run") as run:
+   self.assertTrue(receipt["sxsContextReadOnly"]["loaderSuccessNotYetVerified"]);self.assertFalse(receipt["actualProductRustLauncher"]);self.assertFalse(receipt["cargoExecuted"])
+  with patch.object(P,"mkdir"),patch.object(m,"child_env",return_value={}),patch.object(m,"verify_private_known_folders",return_value={"known":"private"}),patch.object(m,"system_export_probe",side_effect=ValueError("missing system export")),patch.object(m,"real_relay_environment") as real,patch.object(m,"cleanup_ordinary_profile",return_value={"removed":True}) as cleanup,patch.object(m,"write"):
    with self.assertRaisesRegex(ValueError,"missing system export"):m.fixture_env_probe(root,self.ws,system,git,{})
-   run.assert_not_called()
+   real.assert_not_called();cleanup.assert_called_once()
  def test_shell_link_fixture_plan_exact_private_path(self):
   plan=fixture("/private")/"plan.json"
   valid={"path":str(plan.parent/"shell-link-fixture/launch/fixture.exe")}
   self.assertEqual(m.shell_link_plan({"shellLinkFixture":valid},plan),valid)
   for row in ({},{"path":str(fixture("/foreign/fixture.exe"))},"bad"):
    with self.assertRaisesRegex(ValueError,"foreign ordinary shell link fixture"):m.shell_link_plan({"shellLinkFixture":row},plan)
+class RelayTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        root=pathlib.Path(__file__).resolve().parent.parent
+        cls.product=subprocess.check_output(["git","-C",str(root),"show","HEAD:src-tauri/src/agent_progress.rs"]).decode("utf-8")
+        cls.actual=m.product_extraction(cls.product)
+        raw=cls.product.encode('utf-8')
+        assert hashlib.sha1(b'blob '+str(len(raw)).encode()+b'\0'+raw).hexdigest()==m.PRODUCT_RELAY_GIT
+    def test_exact_product_encoded_template(self):
+        path=r"C:\Program Files\Judd's & Tools\GitEverything.exe"
+        encoded=m.encoded_command(self.actual,path)
+        script=base64.b64decode(encoded,validate=True).decode("utf-16-le")
+        expected="$ErrorActionPreference='Stop';try{$info=New-Object System.Diagnostics.ProcessStartInfo;$info.FileName='C:\\Program Files\\Judd''s & Tools\\GitEverything.exe';$info.Arguments='agent-progress codex giteverything-agent-progress-v1';$info.UseShellExecute=$false;$info.CreateNoWindow=$true;$info.RedirectStandardInput=$true;$child=[System.Diagnostics.Process]::Start($info);try{[Console]::OpenStandardInput().CopyTo($child.StandardInput.BaseStream)}finally{$child.StandardInput.Close()};$child.WaitForExit()}catch{}"
+        self.assertEqual(script,expected)
+        self.assertEqual(self.actual["event"],'{"tool_name":"apply_patch","path":"测试.rs"}\r\n'.encode())
+        self.assertEqual(self.actual["args"],b"agent-progress\ncodex\ngiteverything-agent-progress-v1")
+        self.assertTrue(self.actual["fixture"].startswith(b"\nuse std::io::Read;\n"))
+    def test_exact_native_receiver_bytes_and_one_bom(self):
+        ext=self.actual
+        for wire in (ext["event"],b"\xef\xbb\xbf"+ext["event"]):
+            self.assertIs(m.exact_received(ext,wire,ext["args"])["binaryInputExact"],True)
+        for bad in (b"\xef\xbb\xbf"*2+ext["event"],ext["event"].replace(b"\r\n",b"\n"),b"{}"):
+            with self.assertRaises(ValueError):m.exact_received(ext,bad,ext["args"])
+        with self.assertRaises(ValueError):m.exact_received(ext,ext["event"],b"wrong")
+    def test_exact_extraction_rejects_changed_anchors(self):
+        for before,after in (("const HOOK_ARG:","const OTHER_HOOK_ARG:"),("script.encode_utf16().flat_map(u16::to_le_bytes)","script.bytes()"),("Duration::from_secs(30)","Duration::from_secs(29)")):
+            with self.subTest(before=before):
+                with self.assertRaises(ValueError):m.product_extraction(self.product.replace(before,after))
+    def test_actual_relay_uses_binary_pipe_before_sxs_and_no_fallback(self):
+        root=fixture("/private");system=fixture("/System32");git=fixture("/Git/git.exe");probe=root/"fixture-env-probe";ps=system/"WindowsPowerShell/v1.0/powershell.exe";rust=fixture("/fixed/rustc.exe");exe=probe/"Judd's & tools/Hook receiver.exe"
+        native=types.SimpleNamespace(NativeFileApi=lambda:object(),native_hold=lambda *a:contextlib.nullcontext((object(),{"size":123})),hash_native=lambda *a:"a"*64,compare_named=lambda *a:None)
+        values={"received.bin":b"\xef\xbb\xbf"+self.actual["event"],"received.args":self.actual["args"]}
+        for fail in (False,True):
+            record={"actualPowerShellEnvironmentRelay":False};order=[]
+            def run(args,**kw):
+                order.append("compile" if args[0]==str(rust) else "relay")
+                if args[0]==str(ps):
+                    self.assertEqual(args[1:5],["-NoLogo","-NoProfile","-NonInteractive","-EncodedCommand"])
+                    self.assertEqual(kw["input"],self.actual["event"]);self.assertTrue(kw["capture_output"])
+                    self.assertNotIn("stdin",kw)
+                    if fail:raise subprocess.TimeoutExpired(args,30)
+                return types.SimpleNamespace(returncode=0,stdout=b"",stderr=b"")
+            def sxs(*a):
+                order.append("sxs");return {"loaderSuccessNotYetVerified":True}
+            with patch.dict(sys.modules,{m.__name__:m}),patch.object(m,"check_fixture_tool",side_effect=lambda tools,key:ps if key=="powershell" else rust),patch.object(m,"checked_path",side_effect=lambda p,*a,**k:P(p)),patch.object(m.subprocess,"check_output",side_effect=[str(ps),self.product.encode()]),patch.object(m.subprocess,"run",side_effect=run),patch.object(P,"mkdir"),patch.object(P,"open",return_value=io.BytesIO()),patch.object(P,"stat",return_value=types.SimpleNamespace(st_size=100)),patch.object(P,"read_bytes",lambda p:values[p.name]),patch.object(m,"file_sha",return_value=m.PRODUCT_RELAY_CHILD_SHA),patch.object(m,"shell_link_module",return_value=native),patch.object(m,"pe_header_imports"),patch.object(m,"exact_manifest",return_value=exe.with_name("Hook receiver.exe.manifest")),patch.object(m,"sxs_readonly_probe",side_effect=sxs):
+                if fail:
+                    with self.assertRaises(subprocess.TimeoutExpired):m.real_relay_environment(probe,root,system,git,{}, {},record)
+                    self.assertEqual(order,["compile","relay"]);self.assertFalse(record["actualPowerShellEnvironmentRelay"])
+                else:
+                    m.real_relay_environment(probe,root,system,git,{}, {},record)
+                    self.assertEqual(order,["compile","relay","sxs"]);self.assertTrue(record["actualPowerShellEnvironmentRelay"]);self.assertTrue(record["assertions"]["oneBOMRemoved"])
 if __name__=="__main__":unittest.main()
