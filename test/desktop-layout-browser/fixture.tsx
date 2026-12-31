@@ -146,12 +146,12 @@ if (params.has("tabfit")) {
   ] as const) {
     store.addBackgroundWorkDocument({
       host: "git.example.test",
-      repoFullName: "demo/orbit-ui",
+      repoFullName: "demo/lantern-studio",
       number,
       title,
       repoPath: repos[0].path,
       repoName: repos[0].name,
-      url: `https://git.example.test/demo/orbit-ui/-/merge_requests/${number}`,
+      url: `https://git.example.test/demo/lantern-studio/-/merge_requests/${number}`,
     });
   }
 }
