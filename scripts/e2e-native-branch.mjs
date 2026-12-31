@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync, realpathSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { createNativeClick } from "./e2e-native-click.mjs";
+import { activateLinuxNativeTab } from "./e2e-native-tab-navigation.mjs";
 import { diagnosticFinalBranchDiscard } from "./e2e-native-branch-discard-diagnostic.mjs";
 
 export async function testNativeBranch({
@@ -112,6 +113,17 @@ export async function testNativeBranch({
       ? repo.replace(/\\/g, "/").toLowerCase()
       : repo;
   const expectedTab = JSON.stringify(["repository", repoKey]);
+  const openChanges = (focusSelected = false) =>
+    process.platform === "linux"
+      ? activateLinuxNativeTab({
+          api,
+          dom,
+          until,
+          guard,
+          route: { kind: "changes", checkout: expectedTab },
+          focusSelected,
+        })
+      : textButton("Changes");
   const observations = [];
   const inspect = (name) =>
     dom(`
@@ -174,7 +186,7 @@ export async function testNativeBranch({
         30000,
       );
     }
-    if (!initial.focused) await textButton("Changes");
+    if (!initial.focused) await openChanges(true);
     let stableSince = 0;
     await until(
       async () => {
@@ -230,7 +242,7 @@ export async function testNativeBranch({
     writeFileSync(path.join(out, name), png);
   };
   // Prior real Worktree test removed linked checkout and retained exact branch.
-  await textButton("Changes");
+  await openChanges();
   await waitCleanUi("main");
   await selectBranch("main", branch);
   await waitBranch(branch);

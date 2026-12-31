@@ -60,10 +60,20 @@ export function createNativeClick({ api, dom, until, guard, label }) {
 // Keep the exact WebDriver reference through the focus-only modifier phase
 // and one activation, with native fixture and passive focus checks before
 // each command. No command error is retryable.
-export function nativeWorktreesKeys({ api, guard, verify }) {
-  const using = "xpath";
-  const value =
-    '//button[@data-slot="tabs-trigger" and normalize-space(.)="Worktrees" and not(@disabled) and not(@aria-disabled="true")]';
+export function nativeWorktreesKeys({
+  api,
+  guard,
+  verify,
+  locator = {
+    using: "xpath",
+    value:
+      '//button[@data-slot="tabs-trigger" and normalize-space(.)="Worktrees" and not(@disabled) and not(@aria-disabled="true")]',
+  },
+  label = "Worktrees",
+}) {
+  const { using, value } = locator;
+  assert.ok(["xpath", "css selector"].includes(using));
+  assert.equal(typeof value, "string");
   let id;
   let phase = 0;
   return async (step) => {
@@ -73,13 +83,13 @@ export function nativeWorktreesKeys({ api, guard, verify }) {
     if (step === "focus") {
       const result = await api("POST", "/element", { using, value });
       id = result?.[ELEMENT];
-      assert.ok(id, "Exact WebDriver Worktrees element missing");
+      assert.ok(id, "Exact WebDriver " + label + " element missing");
     }
     guard();
     assert.equal(
       await verify({ [ELEMENT]: id }, step),
       true,
-      "Exact Worktrees keyboard witness/focus changed before native keys",
+      "Exact " + label + " keyboard witness/focus changed before native keys",
     );
     // W3C Element Send Keys releases modifiers at command completion.
     // The actual Linux WebKit driver delivered NULL as an extra key pair;

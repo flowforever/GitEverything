@@ -5,6 +5,11 @@ import {
   nativeWorktreesKeys,
   openObservedNativeWorktreesKeyboard,
 } from "./e2e-native-click.mjs";
+import {
+  nativeTabState,
+  verifyNativeTabEvidence,
+  activateLinuxNativeTab,
+} from "./e2e-native-tab-navigation.mjs";
 
 function fixture({
   interceptions = 0,
@@ -103,10 +108,7 @@ test("Linux Worktrees native keys hold one exact element reference and use only 
         return reference;
       }
       assert.equal(endpoint, "/element/held/value");
-      assert.equal(
-        body.text,
-        calls.includes("enter") ? "\uE007" : "\uE008",
-      );
+      assert.equal(body.text, calls.includes("enter") ? "\uE007" : "\uE008");
       assert.deepEqual(body.value, [...body.text]);
       assert.equal(body.text.includes("\uE000"), false);
     },
@@ -464,4 +466,338 @@ test("delete refuses changed visible page or filtered row after successful selec
     await assert.rejects(f.run());
     assert.equal(f.calls.includes("real-backspace"), false);
   }
+});
+
+function tabStateFixture({
+  scope = "worktrees",
+  ready = true,
+  duplicate = false,
+  other = false,
+  top = false,
+} = {}) {
+  const node = (attrs = {}, children = {}) => ({
+    id: attrs.id,
+    textContent: attrs.text ?? "",
+    isConnected: true,
+    disabled: false,
+    getAttribute: (k) => attrs[k] ?? null,
+    closest: () => null,
+    getBoundingClientRect: () => ({ width: 10, height: 10 }),
+    getClientRects: () => [1],
+    querySelectorAll: (s) => children[s] ?? [],
+  });
+  const checkout = '["repository","/fixture"]';
+  const work = node({
+    id: "repo-tab",
+    "data-work-tab": checkout,
+    "aria-selected": top ? "false" : "true",
+  });
+  const repos = node({
+    id: "repos-tab",
+    "data-work-tab": "repositories",
+    "aria-selected": top ? "true" : "false",
+  });
+  const otherTab = node({
+    id: "wrong",
+    "data-work-tab": "wrong",
+    "aria-selected": "true",
+  });
+  const changes = node({
+    text: "Changes",
+    "aria-selected": scope === "changes" ? "true" : "false",
+  });
+  const worktrees = node({
+    text: "Worktrees",
+    "aria-selected": scope === "worktrees" ? "true" : "false",
+  });
+  const allFiles = node({ "aria-checked": "false" });
+  const worktreesPage = node();
+  const pane = node(
+    { "data-repo-tab": scope },
+    {
+      '[role="switch"][aria-label="All files"]': ready ? [allFiles] : [],
+      ".ge-worktrees-page": ready ? [worktreesPage] : [],
+    },
+  );
+  const repositoryPanel = node({
+    id: "work-repository-panel",
+    "aria-labelledby": work.id,
+  });
+  const repositoriesPanel = node({
+    id: "work-repositories-panel",
+    "aria-labelledby": repos.id,
+  });
+  const doc = {
+    activeElement: changes,
+    body: node(),
+    hasFocus: () => true,
+    querySelectorAll: (selector) =>
+      ({
+        'button[data-work-tab][role="tab"]': [
+          work,
+          repos,
+          ...(other ? [otherTab] : []),
+        ],
+        '[role="tabpanel"]': [top ? repositoriesPanel : repositoryPanel],
+        'button[data-slot="tabs-trigger"][role="tab"]': [
+          changes,
+          worktrees,
+          ...(duplicate ? [changes] : []),
+        ],
+        ".repo-workbench-split[data-repo-tab]": [pane],
+      })[selector] ?? [],
+  };
+  return {
+    doc,
+    checkout,
+    style: () => ({ visibility: "visible", display: "block" }),
+    changes,
+    repos,
+    work,
+  };
+}
+
+test("exact Linux tab state distinguishes real visible scope, selected wrong content and ambiguity", () => {
+  for (const opts of [
+    {},
+    { scope: "changes" },
+    { scope: "changes", ready: false },
+    { duplicate: true },
+    { other: true },
+  ]) {
+    const f = tabStateFixture(opts);
+    const s = nativeTabState(f.doc, f.style, {
+      kind: "changes",
+      checkout: f.checkout,
+    });
+    assert.equal(s.originReady, !opts.scope && !opts.duplicate && !opts.other);
+    assert.equal(
+      s.targetVisible,
+      opts.scope === "changes" &&
+        opts.ready !== false &&
+        !opts.duplicate &&
+        !opts.other,
+    );
+  }
+  const f = tabStateFixture({ top: true, scope: "changes" });
+  const s = nativeTabState(f.doc, f.style, {
+    kind: "work-tab",
+    from: f.checkout,
+    to: "repositories",
+  });
+  assert.equal(s.targetVisible, true);
+  assert.equal(
+    nativeTabState(f.doc, f.style, {
+      kind: "work-tab",
+      from: "repositories",
+      to: f.checkout,
+    }).originReady,
+    true,
+  );
+  const c = tabStateFixture({ scope: "changes", ready: false });
+  assert.equal(
+    nativeTabState(c.doc, c.style, {
+      kind: "work-tab",
+      from: "repositories",
+      to: c.checkout,
+    }).targetVisible,
+    false,
+  );
+});
+
+test("Linux exact tab evidence denies misdelivered mouse, wrong destination and unready scope", () => {
+  const focused = {
+    framesSettled: true,
+    foreignEvents: 0,
+    unexpectedEvents: 0,
+    shiftDown: 1,
+    shiftUp: 1,
+    enterDown: 0,
+    enterUp: 0,
+    keyboardClicks: 0,
+    targetFocused: true,
+    targetSelected: false,
+    originReady: true,
+    targetVisible: false,
+  };
+  const selected = {
+    ...focused,
+    enterDown: 1,
+    enterUp: 1,
+    keyboardClicks: 1,
+    targetSelected: true,
+    targetVisible: true,
+  };
+  verifyNativeTabEvidence(focused, "focus");
+  verifyNativeTabEvidence(selected, "enter");
+  for (const update of [
+    { foreignEvents: 3 },
+    { unexpectedEvents: 2 },
+    { targetFocused: false },
+    { originReady: false },
+    { targetSelected: true },
+  ])
+    assert.throws(() =>
+      verifyNativeTabEvidence({ ...focused, ...update }, "focus"),
+    );
+  for (const update of [
+    { foreignEvents: 3 },
+    { unexpectedEvents: 2 },
+    { targetSelected: false },
+    { targetVisible: false },
+    { enterDown: 0 },
+    { keyboardClicks: 2 },
+  ])
+    assert.throws(() =>
+      verifyNativeTabEvidence({ ...selected, ...update }, "enter"),
+    );
+});
+
+test("Linux exact read-only tab activation uses one held reference, Shift then Enter; no mouse or fallback", async () => {
+  const route = { kind: "changes", checkout: '["repository","/fixture"]' };
+  const calls = [];
+  const pre = {
+    settled: true,
+    originReady: true,
+    targetSelected: false,
+    targetVisible: false,
+  };
+  const focused = {
+    ...pre,
+    framesSettled: true,
+    targetFocused: true,
+    foreignEvents: 0,
+    unexpectedEvents: 0,
+    shiftDown: 1,
+    shiftUp: 1,
+    enterDown: 0,
+    enterUp: 0,
+    keyboardClicks: 0,
+  };
+  const selected = {
+    ...focused,
+    originReady: false,
+    targetSelected: true,
+    targetVisible: true,
+    enterDown: 1,
+    enterUp: 1,
+    keyboardClicks: 1,
+  };
+  const ref = { "element-6066-11e4-a52e-4f735466cecf": "held" };
+  let phase = 0;
+  await activateLinuxNativeTab({
+    route,
+    guard: () => {},
+    until: async (fn) => {
+      const state = await fn();
+      assert.ok(state);
+      return state;
+    },
+    dom: async (script) => {
+      if (script.includes("return plain;")) return pre;
+      if (
+        script.includes("witness.dispose") ||
+        script.includes("requestAnimationFrame") ||
+        script.includes("w.dispose()")
+      )
+        return true;
+      if (script.includes("targetFocused:state.targetFocused"))
+        return phase === 1 ? focused : selected;
+      throw new Error("unexpected observer script");
+    },
+    api: async (method, endpoint, body) => {
+      assert.equal(method, "POST");
+      calls.push(endpoint);
+      if (endpoint === "/element") {
+        assert.match(body.value, /Changes/);
+        return ref;
+      }
+      if (endpoint === "/execute/sync") {
+        assert.deepEqual(body.args, [ref, phase === 0 ? "focus" : "enter"]);
+        return true;
+      }
+      assert.equal(endpoint, "/element/held/value");
+      assert.equal(body.text, phase === 0 ? "\uE008" : "\uE007");
+      phase++;
+    },
+  });
+  assert.deepEqual(calls, [
+    "/element",
+    "/execute/sync",
+    "/element/held/value",
+    "/execute/sync",
+    "/element/held/value",
+  ]);
+});
+
+test("selected sync fixture tab uses native Shift-only focus and no Enter", async () => {
+  const checkout = '["repository","/fixture"]',
+    route = { kind: "work-tab", from: checkout, to: checkout };
+  const calls = [],
+    ref = { "element-6066-11e4-a52e-4f735466cecf": "owned" };
+  const selected = {
+    settled: true,
+    targetSelected: true,
+    targetVisible: true,
+    originReady: false,
+  };
+  const focused = {
+    ...selected,
+    framesSettled: true,
+    targetFocused: true,
+    foreignEvents: 0,
+    unexpectedEvents: 0,
+    shiftDown: 1,
+    shiftUp: 1,
+    enterDown: 0,
+    enterUp: 0,
+    keyboardClicks: 0,
+  };
+  await activateLinuxNativeTab({
+    route,
+    focusSelected: true,
+    guard: () => {},
+    until: async (fn) => {
+      const s = await fn();
+      assert.ok(s);
+      return s;
+    },
+    dom: async (script) => {
+      if (script.includes("return plain;")) return selected;
+      if (
+        script.includes("witness.dispose") ||
+        script.includes("requestAnimationFrame") ||
+        script.includes("w.dispose()")
+      )
+        return true;
+      if (script.includes("targetFocused:state.targetFocused")) return focused;
+      throw new Error("unexpected native tab observer");
+    },
+    api: async (_, endpoint, body) => {
+      calls.push(endpoint);
+      if (endpoint === "/element") {
+        assert.equal(body.using, "css selector");
+        assert.ok(body.value.includes("data-work-tab"));
+        return ref;
+      }
+      if (endpoint === "/execute/sync") {
+        assert.deepEqual(body.args, [ref, "focus"]);
+        return true;
+      }
+      assert.equal(endpoint, "/element/owned/value");
+      assert.equal(body.text, "\uE008");
+    },
+  });
+  assert.deepEqual(calls, [
+    "/element",
+    "/execute/sync",
+    "/element/owned/value",
+  ]);
+  await assert.rejects(
+    activateLinuxNativeTab({
+      route: { kind: "work-tab", from: "home", to: checkout },
+      focusSelected: true,
+    }),
+    /unsupported native read-only tab transition/,
+  );
 });
