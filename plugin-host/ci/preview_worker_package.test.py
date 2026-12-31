@@ -53,23 +53,32 @@ class PackageGuards(unittest.TestCase):
     def test_manifest_exact_rust_contract_and_input_binding(self):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d).resolve()
-            path = root/"fixture"
-            path.write_bytes(header("linux", "aarch64"))
-            path.chmod(0o755)
+            # Windows cannot represent POSIX executable mode bits via chmod.
+            # Run the same strict manifest/header/hash contract on a native PE
+            # fixture there; retain the actual POSIX executable-mode check elsewhere.
+            os_name, arch = ("windows", "x86_64") if os.name == "nt" else ("linux", "aarch64")
+            path = root/m.fixed_name(os_name, arch)
+            path.write_bytes(header(os_name, arch))
+            if os.name != "nt":
+                path.chmod(0o755)
             identity = {"appIdentifier": m.ID, "bundleVersion": "3.32.1", "sourceVersion": "0.14.0",
-                        "channel": "refactor-preview", "platform": "linux", "arch": "aarch64"}
-            proof = m.worker_manifest(identity, path, "linux", "aarch64")
+                        "channel": "refactor-preview", "platform": os_name, "arch": arch}
+            proof = m.worker_manifest(identity, path, os_name, arch)
             self.assertEqual(set(proof), {"appIdentifier","bundleVersion","sourceVersion","appManifestSha256",
                 "workerVersion","workerLockSha256","platform","arch","abi","requestMagic","responseMagic",
                 "relativePath","bytes","binarySha256"})
             self.assertEqual(proof["appManifestSha256"], m.sha(m.canonical(identity)))
-            self.assertEqual(proof["relativePath"], "workers/ge-plugin-host-linux-aarch64")
+            self.assertEqual(proof["relativePath"], "workers/"+m.fixed_name(os_name, arch))
             self.assertEqual(proof["binarySha256"], m.sha(path.read_bytes()))
             self.assertEqual((proof["abi"], proof["requestMagic"], proof["responseMagic"]), ("1.0.0","GEWASM1Q","GEWASM1R"))
-            for bad in ({"appIdentifier":"foreign"}, {"channel":"stable"}, {"arch":"x86_64"}):
-                with self.assertRaises(ValueError):m.worker_manifest(dict(identity, **bad), path, "linux","aarch64")
+            for bad in ({"appIdentifier":"foreign"}, {"channel":"stable"}, {"arch":"aarch64" if arch=="x86_64" else "x86_64"}):
+                with self.assertRaises(ValueError):m.worker_manifest(dict(identity, **bad), path, os_name, arch)
+            if os.name != "nt":
+                path.chmod(0o644)
+                with self.assertRaises(ValueError):m.worker_manifest(identity, path, os_name, arch)
+                path.chmod(0o755)
             path.write_bytes(header("macos", "aarch64"))
-            with self.assertRaises(ValueError):m.worker_manifest(identity, path, "linux","aarch64")
+            with self.assertRaises(ValueError):m.worker_manifest(identity, path, os_name, arch)
 
     @unittest.skipIf(os.name == "nt", "POSIX link policy fixture")
     def test_redirected_and_linked_payload_rejected(self):

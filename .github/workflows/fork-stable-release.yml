@@ -125,6 +125,7 @@ jobs:
       FORK_STABLE_SOURCE_TREE: ${{ needs.plan.outputs.source_tree }}
       FORK_STABLE_WORKFLOW_BLOB: ${{ needs.plan.outputs.workflow_blob }}
       GE_STABLE_USER_WORKER_SLOT: ${{ matrix.slot }}
+      GE_RELEASE_PYTHON: ${{ matrix.slot == 'linux' && '/usr/bin/python3' || 'python' }}
     environment: fork-stable-signing
     runs-on: ${{ matrix.os }}
     # The universal DMG builds both architectures on the Intel host.
@@ -140,10 +141,22 @@ jobs:
             bundle: dmg
             targets: aarch64-apple-darwin,x86_64-apple-darwin
     steps:
+      # The stable Worker lock and App identity bind exact checked-out bytes.
+      - name: Preserve exact source bytes on Windows before checkout
+        if: runner.os == 'Windows'
+        shell: bash
+        run: git config --global core.autocrlf false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ needs.plan.outputs.commit }}
           persist-credentials: false
+      - name: Verify exact checked-out release compilation inputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          for path in plugin-host/Cargo.toml plugin-host/Cargo.lock src-tauri/Cargo.toml src-tauri/Cargo.lock package.json pnpm-lock.yaml; do
+            test "$(git hash-object --no-filters -- "$path")" = "$(git rev-parse "HEAD:$path")"
+          done
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
@@ -164,18 +177,34 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf build-essential libssl-dev file musl-tools
       - uses: ./.github/actions/pin-linuxdeploy
         if: runner.os == 'Linux'
+      # Linux static compilation rejects every ambient dynamic loader override.
+      # setup-python sets LD_LIBRARY_PATH on Linux; use Ubuntu 24.04 system Python instead.
+      - name: Verify Linux system Python and unmodified static compiler environment
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          /usr/bin/python3 -I -B -c 'import os, sys; assert sys.version_info[:2] == (3, 12); sys.path.insert(0, "plugin-host/ci"); import preview_worker_linux_static as m; m.check_env(os.environ)'
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        if: runner.os != 'Linux'
         with:
           python-version: "3.12"
       - name: Existing Worker stage custody guards
-        run: python -B plugin-host/ci/preview_worker_package.test.py
+        shell: bash
+        run: |
+          "$GE_RELEASE_PYTHON" -B plugin-host/ci/preview_worker_package.test.py
       - name: Existing Worker resource custody guards
-        run: python -B plugin-host/ci/preview_worker_resources.test.py
+        shell: bash
+        run: |
+          "$GE_RELEASE_PYTHON" -B plugin-host/ci/preview_worker_resources.test.py
       - name: Stable fixed Worker packaging guard tests
-        run: python -B plugin-host/ci/stable_user_worker_package.test.py
+        shell: bash
+        run: |
+          "$GE_RELEASE_PYTHON" -B plugin-host/ci/stable_user_worker_package.test.py
       - name: Existing static Linux Worker guards
         if: runner.os == 'Linux'
-        run: python -B plugin-host/ci/preview_worker_linux_static.test.py
+        shell: bash
+        run: |
+          "$GE_RELEASE_PYTHON" -B plugin-host/ci/preview_worker_linux_static.test.py
       - name: Exact pinned independent Worker toolchain
         shell: bash
         run: |
@@ -193,7 +222,9 @@ jobs:
         run: node .github/scripts/fork-stable-release.mjs config "${{ matrix.slot }}"
       - run: pnpm install --frozen-lockfile
       - name: Build and stage exact locked Worker and Linux-only Sidecar without signing secrets
-        run: python -B plugin-host/ci/stable_user_worker_package.py stage "${{ matrix.slot }}"
+        shell: bash
+        run: |
+          "$GE_RELEASE_PYTHON" -B plugin-host/ci/stable_user_worker_package.py stage "${{ matrix.slot }}"
       - name: Build pinned fork stable installer and updater signature
         shell: bash
         env:
@@ -219,7 +250,9 @@ jobs:
           if [[ "$SLOT" == macos ]]; then args+=(--target universal-apple-darwin); fi
           pnpm tauri build --bundles "$BUNDLE" "${args[@]}" --config "$RUNNER_TEMP/fork-stable-worker-config.json"
       - name: Inspect exact native stable package and every compiled Worker or Sidecar resource
-        run: python -B plugin-host/ci/stable_user_worker_package.py inspect "${{ matrix.slot }}"
+        shell: bash
+        run: |
+          "$GE_RELEASE_PYTHON" -B plugin-host/ci/stable_user_worker_package.py inspect "${{ matrix.slot }}"
       - name: Sign the verified existing universal DMG for updater
         if: matrix.slot == 'macos'
         shell: bash
