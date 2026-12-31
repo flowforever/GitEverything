@@ -100,6 +100,26 @@ describe("provider-native auto-merge confirmation", () => {
     expect(
       autoMergeChange(target, state, "b".repeat(40), true, "merge"),
     ).toBeUndefined();
+    const sha256 = "c".repeat(64);
+    expect(
+      autoMergeChange(
+        target,
+        { ...state, headSha: sha256 },
+        sha256,
+        true,
+        "merge",
+      )?.headSha,
+    ).toBe(sha256);
+    const abbreviated = "c".repeat(12);
+    expect(
+      autoMergeChange(
+        target,
+        { ...state, headSha: abbreviated },
+        abbreviated,
+        true,
+        "merge",
+      ),
+    ).toBeUndefined();
     expect(sameAutoMergeTarget(target, { ...target, lens: "upstream" })).toBe(
       false,
     );

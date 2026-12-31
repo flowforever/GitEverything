@@ -274,7 +274,8 @@ const KNOWN_GLOBALS = [
 /** Tauri commands a mutationFn may `invoke` directly, classified. An unlisted command
  *  fails the guard: a raw invoke carries no name for the vocabularies to match. */
 const LOCAL_COMMANDS = [];
-const NETWORK_COMMANDS = [];
+// Native provider auto-merge writes GitHub/GitLab, not local Git state.
+const NETWORK_COMMANDS = ["forge_pr_set_auto_merge"];
 
 /** Justified exceptions, keyed on the file and the hook that constructs the mutation
  *  (most mutations carry no key to name them by), each with its reason. An entry

@@ -391,10 +391,7 @@ export function CommandPalette({
                   : t("No matching commands here.")}
               </p>
             ) : (
-              <ul
-                ref={listRef}
-                className="max-h-[55vh] min-h-0 overflow-y-auto py-1"
-              >
+              <ul ref={listRef} className="min-h-0 flex-1 overflow-y-auto py-1">
                 {items.map((action, index) => {
                   const binding =
                     action.kind === "builtin"

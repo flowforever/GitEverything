@@ -935,10 +935,17 @@ export function MyWorkScreen({
           .getState()
           .workDocuments.documents.some((doc) => documentId(doc) === id)
       ) {
-        await useUiStore.getState().activateWorkDocument(id);
-        const live = useUiStore.getState();
-        if (live.view === "repo" && live.workDocuments.activeId === id)
-          clearOpenedSelection();
+        // This redispatch is not a new checkout lookup: the store navigator
+        // owns its synchronous open claim, origin proof and epoch validation.
+        // No continuation in this screen may navigate after delegating.
+        void useUiStore
+          .getState()
+          .activateWorkDocument(id)
+          .then(() => {
+            const live = useUiStore.getState();
+            if (live.view === "repo" && live.workDocuments.activeId === id)
+              clearOpenedSelection();
+          });
         return;
       }
     }

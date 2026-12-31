@@ -144,7 +144,9 @@ for (const file of CALL_SITES) {
     assert.equal(contents.length, 1, "expected exactly one DialogContent");
     assert.match(
       contents[0],
-      /className=\{PALETTE_DIALOG_CLASS\}/,
+      file.endsWith("CommandPalette.tsx")
+        ? /className=\{cn\(PALETTE_DIALOG_CLASS, "sm:max-w-\[42rem\]"\)\}/
+        : /className=\{PALETTE_DIALOG_CLASS\}/,
       "DialogContent must take PALETTE_DIALOG_CLASS",
     );
     assert.match(

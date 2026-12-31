@@ -219,7 +219,7 @@ pub struct AutoMergeChange {
 }
 
 fn check_change(change: &AutoMergeChange, current: &AutoMergeState) -> AppResult<()> {
-    if change.head_sha.len() != 40 || !change.head_sha.bytes().all(|b| b.is_ascii_hexdigit())
+    if !matches!(change.head_sha.len(), 40 | 64) || !change.head_sha.bytes().all(|b| b.is_ascii_hexdigit())
         || change.head_sha != current.head_sha || change.request_key != current.request_key
     {
         return Err(refused("The auto-merge state or revision changed; refresh and confirm again"));
@@ -321,6 +321,10 @@ mod tests {
         let state=github_state(&target,&d).unwrap(); assert!(!state.can_enable && state.can_disable);
         let mut change=AutoMergeChange{target,enable:false,strategy:String::new(),delete_branch:false,head_sha:"a".repeat(40),request_key:"old".into()};
         assert!(check_change(&change,&state).is_err()); change.request_key="new".into(); assert!(check_change(&change,&state).is_ok());
+        let mut sha256_state = state; sha256_state.head_sha = "b".repeat(64);
+        change.head_sha = sha256_state.head_sha.clone(); assert!(check_change(&change, &sha256_state).is_ok());
+        sha256_state.head_sha = "b".repeat(12); change.head_sha = sha256_state.head_sha.clone();
+        assert!(check_change(&change, &sha256_state).is_err());
         assert!(decode(r#"{"data":{},"errors":[{"message":"Denied"}]}"#).is_err());
         assert!(decode(r#"{"status":"error","message":"Denied"}"#).is_err());
     }

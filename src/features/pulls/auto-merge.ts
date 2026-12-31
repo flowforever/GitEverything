@@ -19,7 +19,7 @@ export function autoMergeChange(
     target.viewer.toLowerCase() !== state.viewer.toLowerCase() ||
     state.state !== "OPEN" ||
     !headSha ||
-    !/^[a-f0-9]{40}$/i.test(headSha) ||
+    !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i.test(headSha) ||
     headSha !== state.headSha ||
     (enable
       ? !state.canEnable || state.enabled
