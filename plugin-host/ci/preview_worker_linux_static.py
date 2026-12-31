@@ -31,6 +31,13 @@ def check_env(env):
 def run(args,root,env,**kw):
     out=subprocess.run([str(x) for x in args],cwd=root,env=env,check=True,capture_output=True,text=True,timeout=7200,**kw)
     return out.stdout.strip()
+def compile_inspector(root,shim,env):
+    """Compile the exact App parser adapter before the expensive Worker build."""
+    need(sha(root/PARSER)==PARSER_SHA,"unexpected app static ELF parser bytes")
+    try:
+        run(["rustc","+1.98.0","--edition=2024",root/SHIM,"-o",shim],root,env)
+    except subprocess.CalledProcessError as exc:
+        raise ValueError("static ELF inspector compilation failed:\n"+(exc.stderr or "")[-8192:]) from exc
 def held(path,shim,arch,page,root,env):
     path=Path(path);need(path.is_absolute() and path.resolve(strict=True)==path,"foreign static candidate path")
     before=path.lstat();fd=os.open(path,os.O_RDONLY|os.O_NOFOLLOW|os.O_CLOEXEC)
@@ -70,9 +77,9 @@ def build(root,output,arch):
     fixed_env={"CARGO_ENCODED_RUSTFLAGS":"\x1f".join(FLAGS),cc_key:"/usr/bin/musl-gcc",ar_key:"/usr/bin/ar"}
     cargo_env=dict(env,**fixed_env)
     argv=["cargo","+1.98.0","build","--locked","--release","--manifest-path","plugin-host/Cargo.toml","--target",target,"--target-dir",str(output/"cargo-target"),"--bin","ge-plugin-host","--jobs","2"]
-    run(argv,root,cargo_env)
     shim=output/"static-elf-inspector"
-    run(["rustc","+1.98.0","--edition=2024",root/SHIM,"-o",shim],root,env)
+    compile_inspector(root,shim,env)
+    run(argv,root,cargo_env)
     exe=output/"cargo-target"/target/"release/ge-plugin-host"
     # Cargo can give the exact output its standard second hardlink. The
     # caller holds/copies it to an exclusive single-link staged file, then
