@@ -130,6 +130,16 @@ jobs:
           rustup target add --toolchain 1.98.0 x86_64-unknown-linux-musl
           /usr/bin/python3 -B plugin-host/ci/preview_worker_linux_static.native.py | tee "$RUNNER_TEMP/plugin-worker-tests/static-worker-native.log"
           git diff --exit-code HEAD --
+      - uses: ./.github/actions/pin-linuxdeploy
+        if: matrix.platform == 'linux'
+      - name: Qualify sealed Sidecar bytes with the actual pinned Linux AppDir bundler
+        if: matrix.platform == 'linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          unset CARGO_PROFILE_DEV_DEBUG
+          /usr/bin/python3 -B plugin-host/ci/stable_sidecar_linuxdeploy.native.py | tee "$RUNNER_TEMP/plugin-worker-tests/static-sidecar-linuxdeploy.log"
+          git diff --exit-code HEAD --
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
           python-version: "3.12"
@@ -163,6 +173,7 @@ jobs:
           set -euo pipefail
           proof="$RUNNER_TEMP/plugin-worker-tests"
           rustup target add --toolchain 1.98.0 x86_64-unknown-linux-musl
+          export CARGO_ENCODED_RUSTFLAGS="$(python -B -c 'import sys; sys.path.insert(0,"plugin-host/ci"); from stable_user_worker_package import SIDECAR_FLAGS; print("\x1f".join(SIDECAR_FLAGS),end="")')"
           cargo +1.98.0 test --locked --offline --release --manifest-path examples/plugins/rust-worktree-status-reference/sidecar/Cargo.toml --package ge-worktree-status-sidecar --target x86_64-unknown-linux-musl --target-dir "$RUNNER_TEMP/ge-native-sidecar-tests" --jobs 2 2>&1 | tee "$proof/linux-sidecar-native-test.log"
           git diff --exit-code HEAD --
       - name: Inspect normal runtime dependency graph without WASI
