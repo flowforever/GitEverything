@@ -77,7 +77,7 @@ class StableTests(unittest.TestCase):
                 for p,a in stable.expected_targets(slot):bad[stable.PINS[p,a]]="c"*64
                 with self.assertRaises(ValueError):stable.scope_env(bad,slot,"inspect")
         raw=bytearray(120);raw[:7]=b"\x7fELF\x02\x01\x01"
-        struct.pack_into("<HH",raw,16,3,62);struct.pack_into("<Q",raw,32,64)
+        struct.pack_into("<HH",raw,16,2,62);struct.pack_into("<Q",raw,32,64)
         struct.pack_into("<HHH",raw,52,64,56,1);struct.pack_into("<I",raw,64,1)
         b={"raw":bytes(raw),"bytes":len(raw),"sha256":stable.sha(raw),"mode":0o755}
         m=stable.sidecar_manifest(b)
@@ -86,7 +86,12 @@ class StableTests(unittest.TestCase):
             "sha256":b["sha256"],"bytes":b["bytes"]})
         for bad in [dict(b,mode=0o644),dict(b,sha256="a"*64),dict(b,bytes=1)]:
             with self.assertRaises(ValueError):stable.sidecar_manifest(bad)
-        struct.pack_into("<I",raw,64,3)
+        for kind in (2,3):
+            # PT_DYNAMIC and PT_INTERP are rejected, even with no imported libraries.
+            struct.pack_into("<I",raw,64,kind)
+            with self.assertRaises(ValueError):stable.sidecar_elf(bytes(raw))
+        struct.pack_into("<I",raw,64,1)
+        struct.pack_into("<H",raw,16,3)
         with self.assertRaises(ValueError):stable.sidecar_elf(bytes(raw))
     def test_wrong_preview_or_stable_registration_and_pubkey_denied(self):
         for slot in stable.SLOTS:

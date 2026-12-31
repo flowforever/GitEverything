@@ -36,6 +36,11 @@ SIDECAR_RESOURCE="sidecar-resources-v1/linux-x86_64"
 SIDECAR_NAME="ge-worktree-status-sidecar"
 SIDECAR_PIN="GE_USER_SIDECAR_MANIFEST_SHA256_LINUX_X64"
 SIDECAR_TARGET="x86_64-unknown-linux-musl"
+# The pinned linuxdeploy treats Rust's default static PIE (PT_DYNAMIC,
+# no PT_INTERP) as dynamic and rewrites its RPATH after manifest sealing.
+# Compile a genuinely static ET_EXEC before sealing, never reseal a
+# modified packaged file or change the original manifest after packaging.
+SIDECAR_FLAGS=("-C","target-feature=+crt-static","-C","relocation-model=static","-C","link-arg=-no-pie")
 SIDECAR_MAX=16*1024*1024
 SIDECAR_WORKSPACE="examples/plugins/rust-worktree-status-reference"
 SIDECAR_LOCK_GIT="627613b2cfd7bfe66c2592faa44c6bb9a1c98d0c"
@@ -241,10 +246,10 @@ def sidecar_elf(raw):
     kind,machine=struct.unpack_from("<HH",raw,16)
     off=struct.unpack_from("<Q",raw,32)[0]
     size,entry,count=struct.unpack_from("<HHH",raw,52)
-    require(kind in (2,3) and machine==62 and size==64 and entry==56 and 0<count<=128 and off>=64 and
+    require(kind==2 and machine==62 and size==64 and entry==56 and 0<count<=128 and off>=64 and
             off+entry*count<=len(raw),"invalid Sidecar ELF program headers")
     types=[struct.unpack_from("<I",raw,off+entry*i)[0] for i in range(count)]
-    require(1 in types and 3 not in types,"Sidecar must have no external ELF interpreter")
+    require(1 in types and 2 not in types and 3 not in types,"Sidecar must be static without dynamic segment or external ELF interpreter")
 def sidecar_manifest(binary):
     raw=binary["raw"];sidecar_elf(raw)
     require(binary["bytes"]==len(raw) and 0<len(raw)<=SIDECAR_MAX and binary["sha256"]==sha(raw) and
@@ -284,9 +289,14 @@ def stage_sidecar(temp):
     require("release: 1.98.0" in rust.splitlines() and "commit-hash: 88d9e12ae178fab0fb5cc050a94da85685d449ea" in rust.splitlines() and
             "host: x86_64-unknown-linux-gnu" in rust.splitlines(),"wrong Sidecar compiler")
     require(SIDECAR_TARGET in stage.run("rustup","target","list","--toolchain","1.98.0","--installed").splitlines(),"missing Sidecar target")
-    stage.run("cargo","+1.98.0","build","--locked","--offline","--release","--manifest-path",
-              str(ws/"sidecar/Cargo.toml"),"--package",SIDECAR_NAME,"--bin",SIDECAR_NAME,
-              "--target",SIDECAR_TARGET,"--target-dir",str(out/"cargo-target"),"--jobs","2")
+    env=dict(os.environ);static.check_env(env)
+    cargo_env=dict(env,CARGO_ENCODED_RUSTFLAGS="\x1f".join(SIDECAR_FLAGS))
+    try:
+        static.run(["cargo","+1.98.0","build","--locked","--offline","--release","--manifest-path",
+                    str(ws/"sidecar/Cargo.toml"),"--package",SIDECAR_NAME,"--bin",SIDECAR_NAME,
+                    "--target",SIDECAR_TARGET,"--target-dir",str(out/"cargo-target"),"--jobs","2"],ROOT,cargo_env)
+    except subprocess.CalledProcessError as exc:
+        raise ValueError("locked static Sidecar compilation failed:\n"+(exc.stderr or "")[-8192:]) from exc
     sidecar_inputs()
     dest=payload/SIDECAR_NAME
     copy_sidecar(out/"cargo-target"/SIDECAR_TARGET/"release"/SIDECAR_NAME,dest,out)
@@ -310,7 +320,7 @@ def inspect_sidecar(root,temp,row):
                               (SIDECAR_NAME,row["binarySha256"],SIDECAR_MAX)]:
         staged=custody.held(sidecar_payload(temp)/rel,limit,contents=True)
         packaged=custody.held(sub/rel,limit,contents=True)
-        require(staged["sha256"]==digest==packaged["sha256"] and staged["raw"]==packaged["raw"],"packaged Sidecar differs")
+        require(staged["sha256"]==digest==packaged["sha256"] and staged["raw"]==packaged["raw"],f"packaged Sidecar differs: {rel}, staged={staged['sha256']}, packaged={packaged['sha256']}")
         if rel==SIDECAR_NAME:sidecar_manifest(packaged)
 
 def base_config(temp,slot):
