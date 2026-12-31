@@ -202,6 +202,131 @@ class Driver:
             text=self.text(root,showing=False)
             return text if all(normalize(x) in text for x in expected) else None
         return wait(check,"rendered AX text "+", ".join(expected))
+    def scoped_description_text(self,node):
+        # GTK AT-SPI roles 121/122/123: DESCRIPTION_LIST, DESCRIPTION_TERM,
+        # DESCRIPTION_VALUE. Only use this from exact named synthetic
+        # description scopes below, not general UI or native consent text.
+        need(self.owner(node.get_process_id()) and self.visible(node)
+             and node.get_role() in (self.A.Role.DESCRIPTION_LIST,self.A.Role.DESCRIPTION_TERM,self.A.Role.DESCRIPTION_VALUE),
+             "unqualified description node")
+        iface=node.get_text_iface()
+        if iface is None:return ""
+        length=self.A.Text.get_character_count(iface)
+        need(type(length) is int and 0<=length<=1024,"description text bound")
+        if not length:return ""
+        return normalize(self.A.Text.get_text(iface,0,length))
+    def scoped_description_pair(self,lists,label,value,exact_list_text=None):
+        need(0<len(lists)<=8,"description-list scope unavailable or ambiguous")
+        found=[];unreadable=0
+        for dl in lists:
+            need(self.owner(dl.get_process_id()) and self.visible(dl)
+                 and dl.get_role()==self.A.Role.DESCRIPTION_LIST,"unqualified description-list scope")
+            nodes=[n for n in self.descendants(dl) if n.get_role() in
+                   (self.A.Role.DESCRIPTION_TERM,self.A.Role.DESCRIPTION_VALUE)]
+            need(0<len(nodes)<=32 and len(nodes)%2==0,"description term/value structure unavailable")
+            for term,description in zip(nodes[::2],nodes[1::2]):
+                need(term.get_role()==self.A.Role.DESCRIPTION_TERM
+                     and description.get_role()==self.A.Role.DESCRIPTION_VALUE,"description term/value order changed")
+                actual_label=self.scoped_description_text(term)
+                if not actual_label:
+                    unreadable+=1
+                elif actual_label==label:
+                    actual_value=self.scoped_description_text(description)
+                    if not actual_value:unreadable+=1
+                    else:found.append(actual_value)
+        need(len(found)<=1 and all(x==value for x in found),"exact description value differs/ambiguous")
+        if unreadable==0:
+            need(len(found)==1,"exact description label unavailable")
+            return True
+        # Some WebKit implementations expose the complete text on the list
+        # rather than individual terms. Only the exact two-row synthetic
+        # dashboard list has a fully pinned expected complete text. Accept it
+        # only when a real nonempty bounded AT-SPI text interface matches the
+        # entire expected list exactly; never infer absent text from fixture.
+        if exact_list_text is not None:
+            need(len(lists)==1 and len(nodes)==4,"unexpected Project guide description structure")
+            whole=self.scoped_description_text(lists[0])
+            need(bool(whole) and whole==exact_list_text,"exact complete description list text unavailable/differs")
+            return True
+        raise Unqualified("description term/value text interface unavailable")
+    def verify_repository_dashboard(self):
+        # Actual V7 screenshot and AX roles establish the rendered card; the
+        # old generic text() omitted DESCRIPTION_TERM/DESCRIPTION_VALUE.
+        # Source aac2 ExtensionDashboardPanel.tsx SHA ab54cb464112086acc4d33fb31ed1c38cffc0e8a1d32d95b72cb2a85e4285e23
+        # renders Project guide h4 followed by dl/dt/dd inside Repo Dashboard.
+        # Read only the exact visible synthetic card and its one h4-linked list.
+        need(self.current=="repository-dashboard"
+             and self.main_title() in ("FixtureRepo — GitEverything","FixtureRepo • main — GitEverything"),
+             "dashboard description outside exact fixture view")
+        self.verify_picker_fixture("Select exact local companion checkout",self.repo)
+        def check():
+            root=self.main()
+            if root is None:return None
+            region=unique([n for n in self.descendants(root) if n.get_role()==self.A.Role.LANDMARK
+                           and self.name(n)=="Repository extensions" and self.showing(n)],
+                          "visible Repository extensions",missing=True)
+            if region is None:return None
+            article=unique([n for n in self.descendants(region) if n.get_role()==self.A.Role.ARTICLE
+                            and self.name(n)==DASH and self.showing(n)],
+                           "visible exact Repo Dashboard article",missing=True)
+            if article is None:return None
+            rows=[n for n in self.descendants(article) if self.showing(n)]
+            starts=[i for i,n in enumerate(rows) if n.get_role()==self.A.Role.HEADING and self.name(n)=="Project guide"]
+            if len(starts)!=1:return None
+            start=starts[0]
+            end=next((i for i in range(start+1,len(rows)) if rows[i].get_role()==self.A.Role.HEADING),len(rows))
+            dl=unique([n for n in rows[start+1:end] if n.get_role()==self.A.Role.DESCRIPTION_LIST],
+                      "exact Project guide description list",missing=True)
+            if dl is None:return None
+            return self.scoped_description_pair([dl],"Review policy","Read-only review; publish only after confirmation",
+                                                exact_list_text="Review policy Read-only review; publish only after confirmation Git workflow Inspect changes before staging or committing")
+        wait(check,"actual Repo Dashboard Project guide description pair")
+    def verify_user_mode_description(self,kind):
+        # Exact source-known dl/dt/dd fields in UserModeWasmControls.tsx
+        # (stable SHA a1ae999499ba7c4bb25b689b8014d2e4713c3edff1146c01baad4495aa7dbe4b).
+        # Same observed WebKit description roles, but no new runtime claim
+        # until these exact fields are actually readable. No arbitrary scope.
+        spec={
+            "component":({"typed-local-install","typed-enable-denial","typed-enable-approval","typed-run-denial","typed-revoke"},
+                         "Verified user-mode package details","Component SHA-256",COMPONENT_SHA),
+            "prepared":({"typed-prepare-exact-checkout","typed-run-denial"},
+                        "User-mode WASM sandbox","Prepared native checkout","Observed - rechecked at run"),
+            "revoked":({"typed-revoke"},"User-mode WASM sandbox","Prepared native checkout","Not prepared"),
+            "revision":({"typed-run-status"},"User-mode worktree status result","Revision",self.head),
+        }
+        need(kind in spec,"unsupported description read")
+        stages,section,label,value=spec[kind]
+        need(self.current in stages,"description read outside exact typed stage")
+        def check():
+            root=self.main()
+            if root is None:return None
+            panel=unique([n for n in self.descendants(root) if n.get_role()==self.A.Role.LANDMARK
+                          and self.name(n)=="User-mode executable plugins"],
+                         "exact user-mode executable panel",missing=True)
+            if panel is None:return None
+            matching=[]
+            for row in self.descendants(panel):
+                if row.get_role()!=self.A.Role.LIST_ITEM:continue
+                identity=self.text(row,showing=False)
+                if PLUGIN in identity and PACKAGE_SHA in identity:matching.append(row)
+            exact=unique(matching,"exact installed synthetic row with package digest",missing=True)
+            if exact is None:return None
+            scope=unique([n for n in self.descendants(exact) if n.get_role()==self.A.Role.LANDMARK
+                          and self.name(n)==section],"exact typed description scope "+section,missing=True)
+            if scope is None:return None
+            rows=self.descendants(scope)
+            if section=="User-mode WASM sandbox":
+                # Its one own dl precedes the nested named inspection/result
+                # sections. Do not read other nested description material.
+                end=next((i for i,n in enumerate(rows) if self.name(n) in
+                          ("Verified user-mode package details","User-mode worktree status result")
+                          and n.get_role()==self.A.Role.LANDMARK),len(rows))
+                rows=rows[:end]
+            dl=unique([n for n in rows if n.get_role()==self.A.Role.DESCRIPTION_LIST],
+                      "exact typed description list",missing=True)
+            if dl is None:return None
+            return self.scoped_description_pair([dl],label,value)
+        wait(check,"actual typed description pair "+kind)
     def btn(self,root,name,roles=None,enabled=True,missing=False,prefix=False):
         if root is None:return None
         if roles is None:
@@ -630,7 +755,7 @@ class Driver:
     def package_status(self,inspection=False):
         if inspection:
             self.click("Inspect package")
-            self.saw("Verified user-mode package details",COMPONENT_SHA)
+            self.saw("Verified user-mode package details");self.verify_user_mode_description("component")
         self.click("Refresh user-mode status")
     def no_result(self):
         # Determine actual accessible absence only after a qualified main tree
@@ -659,7 +784,7 @@ class Driver:
         self.record("declarative-enabled")
         self.current="repository-dashboard"
         self.open_repo();self.navigate_known_nonconsent("repo-extensions")
-        self.saw("Repository extensions","Project guide","Review policy","Read-only review; publish only after confirmation")
+        self.verify_repository_dashboard()
         self.record("declarative-dashboard-rendered")
         self.current="declarative-disable-remove"
         self.settings();self.saw(DASH,"Enabled");self.click("Disable");self.saw(DASH,"Disabled")
@@ -695,21 +820,21 @@ class Driver:
         self.current="typed-prepare-exact-checkout"
         self.click("Prepare exact checkout");self.picker("Select exact local companion checkout",self.repo)
         ev=self.consent("Prepare local companion context","Prepare only",(str(self.repo),self.head,"local context selection only","no connection or data access is granted"),"typed-prepare-checkout")
-        self.saw("Observed - rechecked at run");self.record("typed-checkout-prepared",{"nativeConsent":ev})
+        self.verify_user_mode_description("prepared");self.record("typed-checkout-prepared",{"nativeConsent":ev})
         self.current="typed-run-denial"
         self.click("Run worktree status")
         required=(PLUGIN,PACKAGE_SHA,str(self.repo),self.head,"giteverything.worktree-status","read-status","No ambient filesystem","Language sandbox")
         ev=self.consent("Run user-mode WASM plugin","Cancel",required,"typed-run-cancel-dialog")
         self.saw("User-mode operation cancelled, unavailable or stale.")
-        self.package_status(True);self.saw("Observed - rechecked at run");self.no_result()
+        self.package_status(True);self.verify_user_mode_description("prepared");self.no_result()
         self.record("typed-run-cancelled-no-result",{"nativeConsent":ev})
         self.current="typed-run-status"
         self.click("Run worktree status")
         ev=self.consent("Run user-mode WASM plugin","Run once",required,"typed-run-approved-dialog")
-        self.saw("User-mode worktree status result","Untrusted plugin summary",SUMMARY,self.head)
+        self.saw("User-mode worktree status result","Untrusted plugin summary",SUMMARY);self.verify_user_mode_description("revision")
         self.record("typed-worktree-status-executed",{"nativeConsent":ev})
         self.current="typed-revoke"
-        self.click("Revoke prepared checkout");self.saw("Not prepared")
+        self.click("Revoke prepared checkout");self.verify_user_mode_description("revoked")
         need(not self.enabled(self.btn(self.main(),"Run worktree status",enabled=False)),"run unexpectedly possible without target")
         self.no_result()
         self.click("Revoke user-mode");self.saw("User-mode execution disabled.")
