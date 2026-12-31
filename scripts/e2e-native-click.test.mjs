@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { JSDOM } from "jsdom";
 import {
   createNativeClick,
   nativeWorktreesKeys,
@@ -654,80 +655,104 @@ test("Linux exact tab evidence denies misdelivered mouse, wrong destination and 
 });
 
 test("Linux exact read-only tab activation uses one held reference, Shift then Enter; no mouse or fallback", async () => {
-  const route = { kind: "changes", checkout: '["repository","/fixture"]' };
-  const calls = [];
-  const pre = {
-    settled: true,
-    originReady: true,
-    targetSelected: false,
-    targetVisible: false,
-  };
-  const focused = {
-    ...pre,
-    framesSettled: true,
-    targetFocused: true,
-    foreignEvents: 0,
-    unexpectedEvents: 0,
-    shiftDown: 1,
-    shiftUp: 1,
-    enterDown: 0,
-    enterUp: 0,
-    keyboardClicks: 0,
-  };
-  const selected = {
-    ...focused,
-    originReady: false,
-    targetSelected: true,
-    targetVisible: true,
-    enterDown: 1,
-    enterUp: 1,
-    keyboardClicks: 1,
-  };
-  const ref = { "element-6066-11e4-a52e-4f735466cecf": "held" };
-  let phase = 0;
-  await activateLinuxNativeTab({
-    route,
-    guard: () => {},
-    until: async (fn) => {
-      const state = await fn();
-      assert.ok(state);
-      return state;
-    },
-    dom: async (script) => {
-      if (script.includes("return plain;")) return pre;
-      if (
-        script.includes("witness.dispose") ||
-        script.includes("requestAnimationFrame") ||
-        script.includes("w.dispose()")
-      )
-        return true;
-      if (script.includes("targetFocused:state.targetFocused"))
-        return phase === 1 ? focused : selected;
-      throw new Error("unexpected observer script");
-    },
-    api: async (method, endpoint, body) => {
-      assert.equal(method, "POST");
-      calls.push(endpoint);
-      if (endpoint === "/element") {
-        assert.match(body.value, /Changes/);
-        return ref;
-      }
-      if (endpoint === "/execute/sync") {
-        assert.deepEqual(body.args, [ref, phase === 0 ? "focus" : "enter"]);
-        return true;
-      }
-      assert.equal(endpoint, "/element/held/value");
-      assert.equal(body.text, phase === 0 ? "\uE008" : "\uE007");
-      phase++;
-    },
-  });
-  assert.deepEqual(calls, [
-    "/element",
-    "/execute/sync",
-    "/element/held/value",
-    "/execute/sync",
-    "/element/held/value",
-  ]);
+  const checkout = '["repository","/fixture"]';
+  for (const route of [
+    { kind: "changes", checkout },
+    { kind: "work-tab", from: checkout, to: "repositories" },
+    { kind: "work-tab", from: "repositories", to: checkout },
+  ]) {
+    const calls = [];
+    const pre = {
+      settled: true,
+      originReady: true,
+      targetSelected: false,
+      targetVisible: false,
+    };
+    const focused = {
+      ...pre,
+      framesSettled: true,
+      targetFocused: true,
+      foreignEvents: 0,
+      unexpectedEvents: 0,
+      shiftDown: 1,
+      shiftUp: 1,
+      enterDown: 0,
+      enterUp: 0,
+      keyboardClicks: 0,
+    };
+    const selected = {
+      ...focused,
+      originReady: false,
+      targetSelected: true,
+      targetVisible: true,
+      enterDown: 1,
+      enterUp: 1,
+      keyboardClicks: 1,
+    };
+    const ref = { "element-6066-11e4-a52e-4f735466cecf": "held" };
+    let phase = 0;
+    await activateLinuxNativeTab({
+      route,
+      guard: () => {},
+      until: async (fn) => {
+        const state = await fn();
+        assert.ok(state);
+        return state;
+      },
+      dom: async (script) => {
+        new Function(script);
+        if (script.includes("return plain;")) {
+          // Reproduce the actual hosted duplicate lexical binding regression
+          // using the generated script itself, not a hand-written mock.
+          assert.throws(
+            () =>
+              new Function(script.replace("target: omittedTarget", "target")),
+            SyntaxError,
+          );
+          return pre;
+        }
+        if (
+          script.includes("witness.dispose") ||
+          script.includes("requestAnimationFrame") ||
+          script.includes("w.dispose()")
+        )
+          return true;
+        if (script.includes("targetFocused:state.targetFocused")) {
+          assert.throws(
+            () =>
+              new Function(script.replace("target: omittedTarget", "target")),
+            SyntaxError,
+          );
+          return phase === 1 ? focused : selected;
+        }
+        throw new Error("unexpected observer script");
+      },
+      api: async (method, endpoint, body) => {
+        assert.equal(method, "POST");
+        calls.push(endpoint);
+        if (endpoint === "/element") {
+          if (route.kind === "changes") assert.match(body.value, /Changes/);
+          else assert.match(body.value, /data-work-tab/);
+          return ref;
+        }
+        if (endpoint === "/execute/sync") {
+          new Function(body.script);
+          assert.deepEqual(body.args, [ref, phase === 0 ? "focus" : "enter"]);
+          return true;
+        }
+        assert.equal(endpoint, "/element/held/value");
+        assert.equal(body.text, phase === 0 ? "\uE008" : "\uE007");
+        phase++;
+      },
+    });
+    assert.deepEqual(calls, [
+      "/element",
+      "/execute/sync",
+      "/element/held/value",
+      "/execute/sync",
+      "/element/held/value",
+    ]);
+  }
 });
 
 test("selected sync fixture tab uses native Shift-only focus and no Enter", async () => {
@@ -763,6 +788,7 @@ test("selected sync fixture tab uses native Shift-only focus and no Enter", asyn
       return s;
     },
     dom: async (script) => {
+      new Function(script);
       if (script.includes("return plain;")) return selected;
       if (
         script.includes("witness.dispose") ||
@@ -781,6 +807,7 @@ test("selected sync fixture tab uses native Shift-only focus and no Enter", asyn
         return ref;
       }
       if (endpoint === "/execute/sync") {
+        new Function(body.script);
         assert.deepEqual(body.args, [ref, "focus"]);
         return true;
       }
@@ -800,4 +827,72 @@ test("selected sync fixture tab uses native Shift-only focus and no Enter", asyn
     }),
     /unsupported native read-only tab transition/,
   );
+});
+
+test("generated native tab scripts execute on real DOM and reject synthetic input", async () => {
+  const fixture = new JSDOM(
+    '<button id="repo" role="tab" aria-selected="true"></button><div id="work-repository-panel" role="tabpanel" aria-labelledby="repo"><button id="origin" data-slot="tabs-trigger" role="tab" aria-selected="true">Worktrees</button><button id="target" data-slot="tabs-trigger" role="tab" aria-selected="false">Changes</button><div class="repo-workbench-split" data-repo-tab="worktrees"><div class="ge-worktrees-page"></div></div></div>',
+    { runScripts: "outside-only", pretendToBeVisual: true },
+  );
+  const { window } = fixture;
+  const { document } = window;
+  const checkout = '["repository","/fixture"]';
+  document.getElementById("repo").setAttribute("data-work-tab", checkout);
+  // JSDOM has actual DOM/focus/events but no layout engine. Only supply
+  // fixture geometry, not selection, keyboard, witness or trusted events.
+  window.Element.prototype.getBoundingClientRect = () => ({
+    width: 100,
+    height: 30,
+  });
+  window.Element.prototype.getClientRects = () => [{}];
+  const target = document.getElementById("target");
+  document.getElementById("origin").focus();
+  const ref = { "element-6066-11e4-a52e-4f735466cecf": "held" };
+  const calls = [];
+  const evaluate = (script, ...args) => window.Function(script)(...args);
+  try {
+    await assert.rejects(
+      activateLinuxNativeTab({
+        route: { kind: "changes", checkout },
+        guard: () => {},
+        until: async (fn) => {
+          for (let i = 0; i < 20; i++) {
+            const result = await fn();
+            if (result) return result;
+            await new Promise((r) => setTimeout(r, 10));
+          }
+          throw Error("fixture timeout");
+        },
+        dom: async (script) => evaluate(script),
+        api: async (_, endpoint, body) => {
+          calls.push(endpoint);
+          if (endpoint === "/element") return ref;
+          if (endpoint === "/execute/sync") {
+            assert.deepEqual(body.args, [ref, "focus"]);
+            return evaluate(body.script, target, "focus");
+          }
+          assert.equal(endpoint, "/element/held/value");
+          assert.equal(body.text, "\uE008");
+          target.focus();
+          for (const type of ["keydown", "keyup"]) {
+            const event = new window.KeyboardEvent(type, {
+              key: "Shift",
+              bubbles: true,
+            });
+            assert.equal(event.isTrusted, false);
+            target.dispatchEvent(event);
+          }
+        },
+      }),
+      /missing exact trusted Shift down/,
+    );
+    assert.deepEqual(calls, [
+      "/element",
+      "/execute/sync",
+      "/element/held/value",
+    ]);
+    assert.equal(Object.hasOwn(window, "__geNativeExactTabKeyboardV1"), false);
+  } finally {
+    window.close();
+  }
 });

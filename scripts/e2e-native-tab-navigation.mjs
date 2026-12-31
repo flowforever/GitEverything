@@ -221,7 +221,7 @@ export async function activateLinuxNativeTab({
   const key = "__geNativeExactTabKeyboardV1";
   const prelude = `const state=(${nativeTabState.toString()})(document,e=>getComputedStyle(e),${JSON.stringify(route)});const target=state.target;`;
   const read = () =>
-    dom(prelude + "const {target,...plain}=state;return plain;");
+    dom(prelude + "const {target: omittedTarget,...plain}=state;return plain;");
   const selected = !!(await read()).targetSelected;
   if (selected && !focusSelected) {
     await until(
@@ -298,7 +298,7 @@ export async function activateLinuxNativeTab({
       prelude +
         `
     const w=window[${JSON.stringify(key)}];if(!w)return null;
-    const {target,...plain}=state;
+    const {target: omittedTarget,...plain}=state;
     return {...plain,targetFocused:state.targetFocused&&state.target===w.target,framesSettled:w.framesSettled,foreignEvents:w.foreignEvents,unexpectedEvents:w.unexpectedEvents,shiftDown:w.shiftDown,shiftUp:w.shiftUp,enterDown:w.enterDown,enterUp:w.enterUp,keyboardClicks:w.keyboardClicks,events:w.events};
   `,
     );
