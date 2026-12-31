@@ -234,19 +234,64 @@ class RelayTests(unittest.TestCase):
                 order.append("compile" if args[0]==str(rust) else "relay")
                 if args[0]==str(ps):
                     self.assertEqual(args[1:5],["-NoLogo","-NoProfile","-NonInteractive","-EncodedCommand"])
-                    self.assertEqual(kw["input"],self.actual["event"]);self.assertTrue(kw["capture_output"])
-                    self.assertNotIn("stdin",kw)
+                    self.assertEqual(kw["input"],self.actual["event"]);self.assertNotIn("capture_output",kw)
+                    self.assertIsInstance(kw["stdout"],io.BytesIO);self.assertIsInstance(kw["stderr"],io.BytesIO)
+                    self.assertNotIn("stdin",kw);self.assertEqual(kw["timeout"],30)
                     if fail:raise subprocess.TimeoutExpired(args,30)
                 return types.SimpleNamespace(returncode=0,stdout=b"",stderr=b"")
             def sxs(*a):
                 order.append("sxs");return {"loaderSuccessNotYetVerified":True}
-            with patch.dict(sys.modules,{m.__name__:m}),patch.object(m,"check_fixture_tool",side_effect=lambda tools,key:ps if key=="powershell" else rust),patch.object(m,"checked_path",side_effect=lambda p,*a,**k:P(p)),patch.object(m.subprocess,"check_output",side_effect=[str(ps),self.product.encode()]),patch.object(m.subprocess,"run",side_effect=run),patch.object(P,"mkdir"),patch.object(P,"open",return_value=io.BytesIO()),patch.object(P,"stat",return_value=types.SimpleNamespace(st_size=100)),patch.object(P,"read_bytes",lambda p:values[p.name]),patch.object(m,"file_sha",return_value=m.PRODUCT_RELAY_CHILD_SHA),patch.object(m,"shell_link_module",return_value=native),patch.object(m,"pe_header_imports"),patch.object(m,"exact_manifest",return_value=exe.with_name("Hook receiver.exe.manifest")),patch.object(m,"sxs_readonly_probe",side_effect=sxs):
+            with patch.dict(sys.modules,{m.__name__:m}),patch.object(m,"check_fixture_tool",side_effect=lambda tools,key:ps if key=="powershell" else rust),patch.object(m,"checked_path",side_effect=lambda p,*a,**k:P(p)),patch.object(m.subprocess,"check_output",side_effect=[str(ps),self.product.encode()]),patch.object(m.subprocess,"run",side_effect=run),patch.object(P,"mkdir"),patch.object(P,"open",return_value=io.BytesIO()),patch.object(P,"stat",return_value=types.SimpleNamespace(st_size=100)),patch.object(P,"read_bytes",lambda p:values[p.name]),patch.object(m,"file_sha",return_value=m.PRODUCT_RELAY_CHILD_SHA),patch.object(m,"shell_link_module",return_value=native),patch.object(m,"relay_log_writer",side_effect=lambda *a:contextlib.nullcontext((io.BytesIO(),{}))),patch.object(m,"relay_log_after_write",return_value={}),patch.object(m,"relay_log_read",return_value=b""),patch.object(m,"pe_header_imports"),patch.object(m,"exact_manifest",return_value=exe.with_name("Hook receiver.exe.manifest")),patch.object(m,"sxs_readonly_probe",side_effect=sxs):
                 if fail:
                     with self.assertRaises(subprocess.TimeoutExpired):m.real_relay_environment(probe,root,system,git,{}, {},record)
                     self.assertEqual(order,["compile","relay"]);self.assertFalse(record["actualPowerShellEnvironmentRelay"])
                 else:
                     m.real_relay_environment(probe,root,system,git,{}, {},record)
                     self.assertEqual(order,["compile","relay","sxs"]);self.assertTrue(record["actualPowerShellEnvironmentRelay"]);self.assertTrue(record["assertions"]["oneBOMRemoved"])
+                    self.assertEqual(record["powershellDiagnostics"],"private native output files, both inherited writer handles closed")
+    def test_private_relay_output_close_before_read_and_no_retry(self):
+        root=fixture("/private/probe/fixture");ps=fixture("/System32/powershell.exe")
+        for fail in ("none","timeout","writer"):
+            open_writers=set();events=[]
+            @contextlib.contextmanager
+            def writer(api,path,parent):
+                self.assertEqual(parent,root);self.assertNotIn(path.name,open_writers)
+                open_writers.add(path.name)
+                try:yield io.BytesIO(),{"name":path.name}
+                finally:open_writers.remove(path.name)
+            def run(argv,**kw):
+                events.append("run")
+                self.assertEqual(open_writers,{"relay.stdout","relay.stderr"})
+                self.assertEqual(kw["input"],self.actual["event"]);self.assertEqual(kw["timeout"],30)
+                self.assertIsInstance(kw["stdout"],io.BytesIO);self.assertIsInstance(kw["stderr"],io.BytesIO)
+                self.assertNotIn("capture_output",kw)
+                if fail=="timeout":raise subprocess.TimeoutExpired(argv,30)
+                return types.SimpleNamespace(returncode=0)
+            def read(api,path,parent,identity):
+                self.assertEqual(open_writers,set());events.append(path.name)
+                if fail=="writer":raise ValueError("native no-write/no-delete open")
+                return path.name.encode()
+            with patch.object(m,"relay_log_writer",side_effect=writer),patch.object(m,"relay_log_after_write",side_effect=lambda api,file,path,row:row),patch.object(m,"relay_log_read",side_effect=read),patch.object(m.subprocess,"run",side_effect=run):
+                if fail=="timeout":
+                    with self.assertRaises(subprocess.TimeoutExpired):m.relay_environment_pipe(object(),ps,"fixed-encoded",self.actual["event"],{},root.parent,root)
+                    self.assertEqual(events,["run"])
+                elif fail=="writer":
+                    with self.assertRaisesRegex(ValueError,"native no-write/no-delete open"):m.relay_environment_pipe(object(),ps,"fixed-encoded",self.actual["event"],{},root.parent,root)
+                    self.assertEqual(events,["run","relay.stdout"])
+                else:
+                    self.assertEqual(m.relay_environment_pipe(object(),ps,"fixed-encoded",self.actual["event"],{},root.parent,root),(0,hashlib.sha256(b"relay.stdoutrelay.stderr").hexdigest()))
+                    self.assertEqual(events,["run","relay.stdout","relay.stderr"])
+                self.assertEqual(open_writers,set())
+    def test_relay_native_diagnostic_identity_and_bounds(self):
+        path=fixture("/private/probe/relay.stdout");identity={"directory":False,"attributes":0,"links":1,"volume":7,"fileId":"a"*32,"creation":10,"size":0}
+        api=types.SimpleNamespace(record=lambda h:identity,path=lambda h:str(path))
+        self.assertEqual(m.relay_log_identity(api,object(),path),identity)
+        for key,value in (("size",m.RELAY_LOG_LIMIT+1),("links",2),("fileId","0"*32),("attributes",0x400),("directory",True)):
+            with patch.object(api,"record",return_value={**identity,key:value}):
+                with self.assertRaises(ValueError):m.relay_log_identity(api,object(),path)
+        with patch.object(api,"path",return_value=str(path.with_name("foreign"))):
+            with self.assertRaises(ValueError):m.relay_log_identity(api,object(),path)
+        self.assertFalse(m.same_relay_log(identity,{**identity,"fileId":"b"*32}))
 class CleanFirstTests(unittest.TestCase):
  def setUp(self):
   self.temp=fixture("/private/temp");self.root=self.temp/"ge-ordinary-nextest-123-1";self.ws=fixture("/virtual/work")
@@ -255,7 +300,7 @@ class CleanFirstTests(unittest.TestCase):
   self.bind={"policy":m.PREFLIGHT_MODE,"source":self.source,"job":"test","runnerName":self.env["RUNNER_NAME"],"root":str(self.root),"workspace":str(self.ws)}
   self.tools={"powershell":str(fixture("/System32/WindowsPowerShell/v1.0/powershell.exe")),"powershellSha":m.QUALIFIED_POWERSHELL_SHA,"rustc":str(fixture("/fixed/rustc.exe")),"rustcSha":m.QUALIFIED_RUSTC_SHA}
   home=self.root/"fixture-env-probe"/"home"/"AppData"
-  self.probe={"actualPowerShellEnvironmentRelay":True,"actualProductRustLauncher":False,"ordinaryRustCompiled":False,"applicationPackage":False,"cargoExecuted":False,"stage":"read-only exact SxS context","knownFolders":{"APPDATA":str(home/"Roaming"),"LOCALAPPDATA":str(home/"Local")},"systemExports":[{"module":"kernelbase.dll","exports":["CompareObjectHandles"],"system32PathVerified":True},{"module":"kernel32.dll","exports":["CreatePipe","GetNamedPipeInfo"],"system32PathVerified":True}],"toolchain":self.tools,"cmdPowerShellPath":self.tools["powershell"],"productGit":m.PRODUCT_RELAY_GIT,"templateSha256":m.PRODUCT_RELAY_TEMPLATE_SHA,"childSourceSha256":m.PRODUCT_RELAY_CHILD_SHA,"compileExit":0,"compileOutputSha256":"a"*64,"receiverExeSha256":"b"*64,"powershellExit":0,"powershellOutputSha256":"c"*64,"assertions":{"binaryInputExact":True,"utf8PathExact":True,"crlfExact":True,"oneBOMRemoved":True,"argumentsExact":True},"sxsContextReadOnly":{"manifestSha256":m.SXS_SHA,"sameNameSibling":True,"imageSha256":"b"*64,"assemblyDependency":"Microsoft.Windows.Common-Controls/6.0.0.0/amd64","probeInput":"exact-sibling-manifest-path","exeLoaderDiscoveryNotYetVerified":True,"createActCtx":True,"queryActCtx":True,"activated":False,"globalChanged":False,"loaderSuccessNotYetVerified":True,"assemblyCount":2,"rootManifestExact":True},"cleanup":{"removed":True}}
+  self.probe={"actualPowerShellEnvironmentRelay":True,"actualProductRustLauncher":False,"ordinaryRustCompiled":False,"applicationPackage":False,"cargoExecuted":False,"stage":"read-only exact SxS context","knownFolders":{"APPDATA":str(home/"Roaming"),"LOCALAPPDATA":str(home/"Local")},"systemExports":[{"module":"kernelbase.dll","exports":["CompareObjectHandles"],"system32PathVerified":True},{"module":"kernel32.dll","exports":["CreatePipe","GetNamedPipeInfo"],"system32PathVerified":True}],"toolchain":self.tools,"cmdPowerShellPath":self.tools["powershell"],"productGit":m.PRODUCT_RELAY_GIT,"templateSha256":m.PRODUCT_RELAY_TEMPLATE_SHA,"childSourceSha256":m.PRODUCT_RELAY_CHILD_SHA,"compileExit":0,"compileOutputSha256":"a"*64,"receiverExeSha256":"b"*64,"powershellExit":0,"powershellOutputSha256":"c"*64,"powershellDiagnostics":"private native output files, both inherited writer handles closed","assertions":{"binaryInputExact":True,"utf8PathExact":True,"crlfExact":True,"oneBOMRemoved":True,"argumentsExact":True},"sxsContextReadOnly":{"manifestSha256":m.SXS_SHA,"sameNameSibling":True,"imageSha256":"b"*64,"assemblyDependency":"Microsoft.Windows.Common-Controls/6.0.0.0/amd64","probeInput":"exact-sibling-manifest-path","exeLoaderDiscoveryNotYetVerified":True,"createActCtx":True,"queryActCtx":True,"activated":False,"globalChanged":False,"loaderSuccessNotYetVerified":True,"assemblyCount":2,"rootManifestExact":True},"cleanup":{"removed":True}}
   self.receipt_sha="d"*64;self.probe_sha="e"*64;self.consumed_sha="f"*64;self.nonce="1"*32
   self.outputs={"GE_WINDOWS_PREFLIGHT_RECEIPT_SHA":self.receipt_sha,"GE_WINDOWS_PREFLIGHT_PROBE_SHA":self.probe_sha,"GE_WINDOWS_PREFLIGHT_NONCE":self.nonce}
   self.receipt={"binding":self.bind,"nonce":self.nonce,"fixtureEnvProbeSha256":self.probe_sha,"ordinaryFullRun":False,"applicationPackage":False}

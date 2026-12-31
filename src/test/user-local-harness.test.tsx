@@ -606,3 +606,57 @@ it("uses provider-specific native bridge proof with fresh explicit opt-in after 
     ),
   ).toBeNull();
 });
+
+it("exposes only the fixed Sidecar reference against the shared prepared native checkout and retires its result on revoke", async () => {
+  let complete: (value: unknown) => void = () => undefined;
+  invoke
+    .mockResolvedValueOnce(true)
+    .mockResolvedValueOnce(prepared)
+    .mockResolvedValueOnce(false)
+    .mockResolvedValueOnce(false)
+    .mockResolvedValueOnce(true)
+    .mockImplementationOnce(
+      () =>
+        new Promise((done) => {
+          complete = done;
+        }),
+    )
+    .mockResolvedValueOnce(emptyContext);
+  const user = userEvent.setup();
+  render(<UserLocalHarnessPanel />);
+  expect(
+    screen.getByRole("button", { name: "Run read-only Worktree Sidecar" }),
+  ).toBeDisabled();
+  await checkAvailable(user);
+  await user.click(
+    screen.getByRole("button", { name: "Check native Sidecar availability" }),
+  );
+  await user.click(
+    screen.getByRole("button", { name: "Run read-only Worktree Sidecar" }),
+  );
+  expect(
+    screen.getByText("Waiting for native Sidecar confirmation and result…"),
+  ).toBeVisible();
+  expect(invoke).toHaveBeenCalledWith("user_local_sidecar_available");
+  expect(invoke).toHaveBeenCalledWith("user_local_sidecar_run");
+  await user.click(
+    screen.getByRole("button", { name: "Revoke local Harness checkout" }),
+  );
+  await screen.findByText("Local Harness checkout not prepared.");
+  await act(async () =>
+    complete({
+      revision: "a".repeat(40),
+      generation: "7",
+      summary: "clean",
+      osContainment: true,
+      protectedMode: false,
+    }),
+  );
+  expect(
+    screen.queryByRole("region", { name: "Native Sidecar result" }),
+  ).toBeNull();
+  expect(
+    screen.getByRole("button", { name: "Run read-only Worktree Sidecar" }),
+  ).toBeDisabled();
+  expect(invoke).toHaveBeenCalledWith("user_local_revoke_context");
+});

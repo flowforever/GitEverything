@@ -106,7 +106,7 @@ pub(super) fn environment(profile:&Path,session_dir:&Path)->Result<WinEnvironmen
     let home=private_subdir(session_dir,"home",true)?;
     let appdata=private_subdir(session_dir,"appdata",true)?;
     let local=private_subdir(session_dir,"local",true)?;
-    let temp=private_subdir(session_dir,"temp",true)?;
+    let temp=private_subdir(session_dir,"private-scratch",true)?;
     let comspec=system.join("cmd.exe");
     let meta=fs::symlink_metadata(&comspec).map_err(|_|"native Windows system shell unavailable")?;
     use std::os::windows::fs::MetadataExt;

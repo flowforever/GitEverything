@@ -1647,4 +1647,27 @@ export const zhCN = {
   "Review note proposal dismissed.": "已取消 Review note 建议。",
   "Review note outcome not confirmed. Check the current local note before trying again.":
     "Review note 操作结果未确认。再次尝试前，请检查当前本地 Note。",
+  "Fixed native Sidecar reference": "固定原生 Sidecar 参考实现",
+  "Separate first-party read-only Worktree status reference. Native package verification and explicit confirmation are required; no paths, commands, credentials or generic native plugins. Linux syscall confinement after verified startup, not protected mode or protection against a compromised OS account.":
+    "独立的一方只读 Worktree 状态参考实现。必须经原生包校验和明确确认；不提供路径、命令、凭据或通用原生插件。经验证启动后的 Linux 系统调用隔离，并非 Protected Mode，也不防护已被攻陷的 OS 账户。",
+  "Native Sidecar availability has not been checked.":
+    "尚未检查原生 Sidecar 可用性。",
+  "Fixed native Sidecar reference available; execution still requires a prepared checkout and separate native approval.":
+    "固定原生 Sidecar 参考实现可用；执行仍要求已准备 checkout 和独立原生授权。",
+  "Fixed native Sidecar unavailable on this host. Use Rust WASM instead.":
+    "此 Host 的固定原生 Sidecar 不可用。请使用 Rust WASM。",
+  "Prepare the local Harness checkout above before running this reference.":
+    "运行此参考实现前，请在上方准备本地 Harness checkout。",
+  "Check native Sidecar availability": "检查原生 Sidecar 可用性",
+  "Run read-only Worktree Sidecar": "运行只读 Worktree Sidecar",
+  "Checking native Sidecar package…": "正在校验原生 Sidecar 包…",
+  "Waiting for native Sidecar confirmation and result…":
+    "等待原生 Sidecar 确认与结果…",
+  "Native Sidecar operation not confirmed. Check availability and the prepared checkout before trying again.":
+    "原生 Sidecar 操作未确认。重试前请检查可用性及已准备的 checkout。",
+  "Native Sidecar result": "原生 Sidecar 结果",
+  "Native confirmed Linux syscall confinement; protected mode false.":
+    "原生确认 Linux 系统调用隔离；Protected Mode 未启用。",
+  Dirty: "有改动",
+  Conflicted: "有冲突",
 } as const;

@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  clickObservedWorktreesOnce,
   createNativeClick,
-  openObservedNativeWorktrees,
+  nativeWorktreesKeys,
+  openObservedNativeWorktreesKeyboard,
 } from "./e2e-native-click.mjs";
 
 function fixture({
@@ -84,97 +84,108 @@ test("invisible controls and invalid fixture never click", async () => {
   }
 });
 
-test("observed Linux Worktrees one-shot never retries intercepted or uncertain native commands", async () => {
-  for (const failure of [
-    'WebDriver: {"error":"element click intercepted"}',
-    "socket closed after dispatch",
-    null,
-  ]) {
-    const calls = [];
-    const reference = { "element-6066-11e4-a52e-4f735466cecf": "held" };
-    const run = () =>
-      clickObservedWorktreesOnce({
-        guard: () => calls.push("guard"),
-        verify: async (value) => {
-          assert.deepEqual(value, reference);
-          calls.push("verify");
-          return true;
-        },
-        api: async (method, endpoint, body) => {
-          assert.equal(method, "POST");
-          calls.push(endpoint);
-          if (endpoint === "/element") {
-            assert.ok(body.value.includes('@data-slot="tabs-trigger"'));
-            assert.ok(body.value.includes('normalize-space(.)="Worktrees"'));
-            return reference;
-          }
-          assert.equal(endpoint, "/element/held/click");
-          assert.deepEqual(body, {});
-          if (failure) throw new Error(failure);
-        },
-      });
-    if (failure) await assert.rejects(run());
-    else await run();
-    assert.deepEqual(calls, [
-      "/element",
-      "guard",
-      "verify",
-      "/element/held/click",
-    ]);
-  }
+test("Linux Worktrees native keys hold one exact element reference and use only Shift then Enter", async () => {
+  const calls = [];
+  const reference = { "element-6066-11e4-a52e-4f735466cecf": "held" };
+  const keys = nativeWorktreesKeys({
+    guard: () => calls.push("guard"),
+    verify: async (value, step) => {
+      assert.deepEqual(value, reference);
+      calls.push(step);
+      return true;
+    },
+    api: async (method, endpoint, body) => {
+      assert.equal(method, "POST");
+      calls.push(endpoint);
+      if (endpoint === "/element") {
+        assert.ok(body.value.includes('@data-slot="tabs-trigger"'));
+        assert.ok(body.value.includes('normalize-space(.)="Worktrees"'));
+        return reference;
+      }
+      assert.equal(endpoint, "/element/held/value");
+      assert.equal(
+        body.text,
+        calls.includes("enter") ? "\uE007" : "\uE008\uE000",
+      );
+      assert.deepEqual(body.value, [...body.text]);
+    },
+  });
+  await keys("focus");
+  await keys("enter");
+  await assert.rejects(keys("enter"));
+  assert.deepEqual(calls, [
+    "/element",
+    "guard",
+    "focus",
+    "/element/held/value",
+    "guard",
+    "enter",
+    "/element/held/value",
+  ]);
 });
-test("observed Linux Worktrees never clicks stale hit, late input, or a foreign fixture", async () => {
-  for (const failGuard of [false, true]) {
+test("Linux Worktrees keys stop on stale focus or native error, never mouse fallback", async () => {
+  for (const mode of ["guard", "focus", "enter", "native"]) {
     const calls = [];
-    await assert.rejects(
-      clickObservedWorktreesOnce({
-        guard: () => {
-          if (failGuard) throw new Error("foreign fixture");
-        },
-        verify: async () => false,
-        api: async (method, endpoint) => {
-          calls.push(endpoint);
+    const keys = nativeWorktreesKeys({
+      guard: () => {
+        if (mode === "guard") throw new Error("foreign checkout");
+      },
+      verify: async (_, step) => step !== mode,
+      api: async (_, endpoint) => {
+        calls.push(endpoint);
+        if (endpoint === "/element")
           return { "element-6066-11e4-a52e-4f735466cecf": "held" };
-        },
-      }),
+        if (mode === "native") throw new Error("native key failed");
+      },
+    });
+    if (mode === "enter") {
+      await keys("focus");
+      await assert.rejects(keys("enter"));
+    } else await assert.rejects(keys("focus"));
+    assert.deepEqual(
+      calls,
+      mode === "native" || mode === "enter"
+        ? ["/element", "/element/held/value"]
+        : ["/element"],
     );
-    assert.deepEqual(calls, ["/element"]);
   }
 });
 
-const settledNoInput = {
+const focusedState = {
   framesSettled: true,
-  trustedEvents: 0,
-  exactClicks: 0,
   foreignEvents: 0,
+  unexpectedEvents: 0,
+  shiftDown: 1,
+  shiftUp: 1,
+  enterDown: 0,
+  enterUp: 0,
+  keyboardClicks: 0,
   changesReady: true,
   worktrees: false,
-  focusUnchanged: true,
+  targetFocused: true,
+  events: [],
 };
-const exactInput = {
-  ...settledNoInput,
-  trustedEvents: 5,
-  exactClicks: 1,
+const activatedState = {
+  ...focusedState,
+  enterDown: 1,
+  enterUp: 1,
+  keyboardClicks: 1,
   changesReady: false,
   worktrees: true,
-  focusUnchanged: false,
 };
-function navigationFixture(
+function keyboardFixture(
   states,
   {
     active = true,
     ready = true,
     visible = false,
     guardError = false,
-    clickError = false,
+    keyError = null,
   } = {},
 ) {
-  let clicks = 0,
-    armed = 0,
-    cleared = 0;
-  const observations = [...states];
+  const calls = [];
   const run = () =>
-    openObservedNativeWorktrees({
+    openObservedNativeWorktreesKeyboard({
       until: async (fn, label) => {
         const result = await fn();
         if (!result) throw new Error(label);
@@ -183,94 +194,89 @@ function navigationFixture(
       guard: () => {
         if (guardError) throw new Error("foreign checkout");
       },
-      isActive: async () => active,
+      isActive: async () => (typeof active === "function" ? active() : active),
       visibleWorktrees: async () => visible,
       ready: async () => ready,
       arm: async () => {
-        armed++;
+        calls.push("arm");
         return true;
       },
-      click: async () => {
-        clicks++;
-        if (clickError) throw new Error("uncertain native click");
+      keys: async (step) => {
+        calls.push(step);
+        if (step === keyError) throw new Error("native key failure");
       },
       settle: async () => {},
-      observe: async () => observations.shift() ?? settledNoInput,
+      observe: async () => states.shift() ?? focusedState,
       clear: async () => {
-        cleared++;
+        calls.push("clear");
       },
     });
-  return { run, counts: () => ({ clicks, armed, cleared }) };
+  return { run, calls };
 }
-test("observed exact trusted Worktrees navigation needs no retry", async () => {
-  const f = navigationFixture([exactInput, exactInput]);
+test("Linux Worktrees requires real Shift focus then actual trusted Enter and selected page", async () => {
+  const f = keyboardFixture([focusedState, activatedState]);
   await f.run();
-  assert.deepEqual(f.counts(), { clicks: 1, armed: 1, cleared: 1 });
+  assert.deepEqual(f.calls, ["arm", "focus", "enter", "clear"]);
+  const existing = keyboardFixture([], { visible: true });
+  await existing.run();
+  assert.deepEqual(existing.calls, []);
 });
-test("only explicit zero trusted input and unchanged active focus permits one idempotent Worktrees retry", async () => {
-  const f = navigationFixture([
-    settledNoInput,
-    settledNoInput,
-    exactInput,
-    exactInput,
-  ]);
-  await f.run();
-  assert.deepEqual(f.counts(), { clicks: 2, armed: 1, cleared: 1 });
-  const stopped = navigationFixture([
-    settledNoInput,
-    settledNoInput,
-    settledNoInput,
-  ]);
-  await assert.rejects(stopped.run(), /one allowed Worktrees retry/);
-  assert.deepEqual(stopped.counts(), { clicks: 2, armed: 1, cleared: 1 });
-});
-test("late trusted input observed before the retry remains failure, no second click", async () => {
-  const f = navigationFixture([
-    settledNoInput,
-    { ...exactInput, worktrees: false },
-  ]);
-  await assert.rejects(f.run(), /trusted native input arrived before retry/);
-  assert.deepEqual(f.counts(), { clicks: 1, armed: 1, cleared: 1 });
-});
-test("never repeats observed, partial, foreign or ambiguous native Worktrees input", async () => {
-  for (const [states, reason] of [
-    [
-      [{ ...exactInput, worktrees: false }, settledNoInput],
-      /actual visible Worktrees page after trusted native input/,
-    ],
-    [
-      [
-        { ...exactInput, exactClicks: 0 },
-        { ...exactInput, exactClicks: 0 },
-      ],
-      /missing exact trusted Worktrees click/,
-    ],
-    [[{ ...exactInput, foreignEvents: 1 }], /foreign target/],
-    [[{ ...settledNoInput, focusUnchanged: false }], /ambiguous native focus/],
-    [[{ ...settledNoInput, changesReady: false }], /navigation state changed/],
-    [
-      [{ ...settledNoInput, worktrees: true }],
-      /without observed trusted click/,
-    ],
+test("Linux Worktrees refuses missing, foreign, ambiguous focus or navigation during modifier-only key", async () => {
+  for (const state of [
+    { ...focusedState, shiftDown: 0 },
+    { ...focusedState, shiftUp: 0 },
+    { ...focusedState, foreignEvents: 1 },
+    { ...focusedState, unexpectedEvents: 1 },
+    { ...focusedState, targetFocused: false },
+    { ...focusedState, changesReady: false },
+    { ...focusedState, worktrees: true },
+    { ...focusedState, enterDown: 1 },
   ]) {
-    const f = navigationFixture(states);
-    await assert.rejects(f.run(), reason);
-    assert.deepEqual(f.counts(), { clicks: 1, armed: 1, cleared: 1 });
+    const f = keyboardFixture([state]);
+    await assert.rejects(f.run());
+    assert.deepEqual(f.calls, ["arm", "focus", "clear"]);
   }
 });
-test("native Worktrees witness requires exact active checkout and settled UI; uncertain click errors do not retry", async () => {
+test("Linux Worktrees refuses missing Enter, foreign keys, duplicate activation and missing actual page", async () => {
+  for (const state of [
+    { ...activatedState, enterDown: 0 },
+    { ...activatedState, enterUp: 0 },
+    { ...activatedState, foreignEvents: 1 },
+    { ...activatedState, unexpectedEvents: 1 },
+    { ...activatedState, keyboardClicks: 2 },
+    { ...activatedState, worktrees: false },
+  ]) {
+    const f = keyboardFixture([focusedState, state]);
+    await assert.rejects(f.run());
+    assert.deepEqual(f.calls, ["arm", "focus", "enter", "clear"]);
+  }
+});
+test("Linux Worktrees exact active checkout and settled focus required; native failures do not retry", async () => {
   for (const opts of [
     { active: false },
     { ready: false },
     { guardError: true },
   ]) {
-    const f = navigationFixture([], opts);
+    const f = keyboardFixture([], opts);
     await assert.rejects(f.run());
-    assert.deepEqual(f.counts(), { clicks: 0, armed: 0, cleared: 0 });
+    assert.deepEqual(f.calls, []);
   }
-  const f = navigationFixture([], { clickError: true });
-  await assert.rejects(f.run(), /uncertain native click/);
-  assert.deepEqual(f.counts(), { clicks: 1, armed: 1, cleared: 1 });
+  let checks = 0;
+  const switched = keyboardFixture([focusedState, activatedState], {
+    active: () => ++checks < 4,
+  });
+  await assert.rejects(switched.run(), /switched checkout/);
+  assert.deepEqual(switched.calls, ["arm", "focus", "enter", "clear"]);
+  for (const step of ["focus", "enter"]) {
+    const f = keyboardFixture([focusedState], { keyError: step });
+    await assert.rejects(f.run());
+    assert.deepEqual(
+      f.calls,
+      step === "focus"
+        ? ["arm", "focus", "clear"]
+        : ["arm", "focus", "enter", "clear"],
+    );
+  }
 });
 
 import {

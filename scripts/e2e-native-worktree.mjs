@@ -6,9 +6,9 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import {
-  clickObservedWorktreesOnce,
   createNativeClick,
-  openObservedNativeWorktrees,
+  nativeWorktreesKeys,
+  openObservedNativeWorktreesKeyboard,
 } from "./e2e-native-click.mjs";
 import {
   clearNativeWorktreeSearch,
@@ -223,9 +223,10 @@ async function testOneNativeWorktree(
   const visibleWorktrees = () => dom(navigationState + "return worktrees;");
   // This passive witness is confined to the native test page. It observes
   // real trusted input in the capture phase and never dispatches a DOM event,
-  // changes an application store, or touches Git. WebKit may acknowledge a
-  // WebDriver click while a previous dialog's native focus is still settling.
-  const witnessKey = "__geNativeWorktreesClickWitnessV1";
+  // changes an application store, or touches Git. Prior native mouse delivery
+  // reached foreign targets despite an exact DOM hit. Use real keyboard focus
+  // and activation, and retain bounded diagnostic event summaries.
+  const witnessKey = "__geNativeWorktreesKeyboardWitnessV1";
   const navigationState = `
     const visible = e => {
       if (!e || !e.isConnected || e.closest("[hidden],[aria-hidden='true']")) return false;
@@ -241,9 +242,7 @@ async function testOneNativeWorktree(
     const named=name=>triggers.filter(b=>b.textContent.trim()===name);
     const targets=named("Worktrees"), changes=named("Changes");
     const target=targets.length===1?targets[0]:null;
-    const r=target?.getBoundingClientRect();
-    const hit=r&&document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);
-    const targetReady=!!target&&!!hit&&(target===hit||target.contains(hit))&&
+    const targetReady=!!target&&target.getAttribute("role")==="tab"&&
       !target.disabled&&target.getAttribute("aria-disabled")!=="true";
     const worktrees=pages.length===1&&pages[0].getAttribute("data-repo-tab")==="worktrees"&&
       target?.getAttribute("aria-selected")==="true"&&[...pages[0].querySelectorAll(".ge-worktrees-page")].some(visible);
@@ -257,10 +256,41 @@ async function testOneNativeWorktree(
       await until(legacyVisibleWorktrees, "actual visible Worktrees page");
       return;
     }
-    await openObservedNativeWorktrees({
+    const keys = nativeWorktreesKeys({
+      api,
+      guard,
+      verify: (reference, step) =>
+        api("POST", "/execute/sync", {
+          script:
+            navigationState +
+            `
+            const witness=window[${JSON.stringify(witnessKey)}];
+            const active=[...document.querySelectorAll('[data-work-tab][role="tab"]')].filter(b=>visible(b)&&b.getAttribute("aria-selected")==="true");
+            if(active.length!==1||active[0].getAttribute("data-work-tab")!==${JSON.stringify(tabId(repo))}||
+              !changesReady||!witness||witness.target!==target||arguments[0]!==target||
+              witness.foreignEvents!==0||witness.unexpectedEvents!==0)return false;
+            if(arguments[1]==="focus")return witness.phase==="focus"&&witness.shiftDown===0&&witness.shiftUp===0&&
+              witness.enterDown===0&&witness.enterUp===0&&witness.keyboardClicks===0;
+            if(arguments[1]!=="enter"||witness.phase!=="focus"||focus!==target||
+              witness.shiftDown!==1||witness.shiftUp!==1||witness.enterDown!==0||witness.enterUp!==0||
+              witness.keyboardClicks!==0)return false;
+            witness.phase="enter";
+            return true;
+            `,
+          args: [reference, step],
+        }),
+    });
+    await openObservedNativeWorktreesKeyboard({
       until,
       guard,
-      isActive: () => isActive(tabId(repo)),
+      isActive: () =>
+        dom(
+          navigationState +
+            `
+            const active=[...document.querySelectorAll('[data-work-tab][role="tab"]')].filter(b=>visible(b)&&b.getAttribute("aria-selected")==="true");
+            return active.length===1&&active[0].getAttribute("data-work-tab")===${JSON.stringify(tabId(repo))};
+            `,
+        ),
       visibleWorktrees,
       ready: () => dom(navigationState + "return changesReady;"),
       arm: () =>
@@ -269,13 +299,25 @@ async function testOneNativeWorktree(
             `
         const key=${JSON.stringify(witnessKey)};
         if(!changesReady||Object.hasOwn(window,key))return false;
-        const witness={target,focus,framesSettled:false,trustedEvents:0,exactClicks:0,foreignEvents:0};
-        const types=["pointerdown","pointerup","mousedown","mouseup","click"];
+        const witness={target,phase:"focus",framesSettled:false,foreignEvents:0,unexpectedEvents:0,
+          shiftDown:0,shiftUp:0,enterDown:0,enterUp:0,keyboardClicks:0,events:[]};
+        const types=["keydown","keyup","pointerdown","pointerup","mousedown","mouseup","click"];
         const observe=e=>{
           if(!e.isTrusted)return;
-          witness.trustedEvents++;
-          if(!e.composedPath().includes(witness.target)){witness.foreignEvents++;return;}
-          if(e.type==="click")witness.exactClicks++;
+          const exact=e.composedPath().includes(witness.target), focused=document.activeElement===witness.target;
+          const key=e.key==="Shift"||e.key==="Enter"?e.key:"other";
+          if(witness.events.length<16)witness.events.push({
+            type:e.type,key,exact,focused,target:e.target?.tagName??"none",
+            role:e.target?.getAttribute?.("role")?.slice(0,32)??null
+          });
+          if(!exact||!focused){witness.foreignEvents++;return;}
+          if(e.type==="click"&&witness.phase==="enter"&&e.detail===0){witness.keyboardClicks++;return;}
+          if(e.type!=="keydown"&&e.type!=="keyup"||e.repeat||e.ctrlKey||e.altKey||e.metaKey){witness.unexpectedEvents++;return;}
+          if(witness.phase==="focus"&&key==="Shift"){
+            if(e.type==="keydown")witness.shiftDown++;else witness.shiftUp++;
+          }else if(witness.phase==="enter"&&key==="Enter"&&!e.shiftKey){
+            if(e.type==="keydown")witness.enterDown++;else witness.enterUp++;
+          }else witness.unexpectedEvents++;
         };
         witness.dispose=()=>{for(const type of types)window.removeEventListener(type,observe,true);};
         for(const type of types)window.addEventListener(type,observe,{capture:true,passive:true});
@@ -283,24 +325,7 @@ async function testOneNativeWorktree(
         return true;
       `,
         ),
-      click: () =>
-        clickObservedWorktreesOnce({
-          api,
-          guard,
-          verify: (reference) =>
-            api("POST", "/execute/sync", {
-              script:
-                navigationState +
-                `
-                const witness=window[${JSON.stringify(witnessKey)}];
-                const active=[...document.querySelectorAll('[data-work-tab][role="tab"]')].filter(b=>visible(b)&&b.getAttribute("aria-selected")==="true");
-                return active.length===1&&active[0].getAttribute("data-work-tab")===${JSON.stringify(tabId(repo))}&&
-                  changesReady&&!!witness&&witness.target===target&&arguments[0]===target&&
-                  witness.trustedEvents===0&&witness.foreignEvents===0&&witness.exactClicks===0&&focus===witness.focus;
-              `,
-              args: [reference],
-            }),
-        }),
+      keys,
       settle: async () =>
         assert.equal(
           await dom(`
@@ -319,9 +344,10 @@ async function testOneNativeWorktree(
             `
         const witness=window[${JSON.stringify(witnessKey)}];
         if(!witness)return null;
-        return {framesSettled:witness.framesSettled,trustedEvents:witness.trustedEvents,
-          exactClicks:witness.exactClicks,foreignEvents:witness.foreignEvents,
-          changesReady,worktrees,focusUnchanged:focus===witness.focus};
+        return {framesSettled:witness.framesSettled,foreignEvents:witness.foreignEvents,unexpectedEvents:witness.unexpectedEvents,
+          shiftDown:witness.shiftDown,shiftUp:witness.shiftUp,enterDown:witness.enterDown,enterUp:witness.enterUp,
+          keyboardClicks:witness.keyboardClicks,changesReady,worktrees,targetFocused:focus===target&&target===witness.target,
+          events:witness.events};
       `,
         ),
       clear: async () =>
@@ -333,7 +359,7 @@ async function testOneNativeWorktree(
         witness.dispose();delete window[key];return true;
       `),
           true,
-          "native Worktrees click witness not cleared",
+          "native Worktrees keyboard witness not cleared",
         ),
     });
   };

@@ -56,37 +56,65 @@ export function createNativeClick({ api, dom, until, guard, label }) {
   };
 }
 
-// Linux Worktrees owns its retry decision outside this helper. Even an
-// intercepted WebDriver command is terminal here; no generic retry loop.
-export async function clickObservedWorktreesOnce({ api, guard, verify }) {
+// Linux Worktrees uses the W3C keyboard path, not another mouse attempt.
+// Keep the exact WebDriver reference through the focus-only modifier phase
+// and one activation, with native fixture and passive focus checks before
+// each command. No command error is retryable.
+export function nativeWorktreesKeys({ api, guard, verify }) {
   const using = "xpath";
   const value =
     '//button[@data-slot="tabs-trigger" and normalize-space(.)="Worktrees" and not(@disabled) and not(@aria-disabled="true")]';
-  const result = await api("POST", "/element", { using, value });
-  const id = result?.[ELEMENT];
-  assert.ok(id, "Exact WebDriver Worktrees element missing");
-  guard();
-  assert.equal(
-    await verify({ [ELEMENT]: id }),
-    true,
-    "Exact Worktrees witness/hit target changed before native click",
-  );
-  await api("POST", "/element/" + id + "/click", {});
+  let id;
+  let phase = 0;
+  return async (step) => {
+    assert.equal(step, phase === 0 ? "focus" : "enter");
+    assert.ok(phase < 2);
+    phase++;
+    if (step === "focus") {
+      const result = await api("POST", "/element", { using, value });
+      id = result?.[ELEMENT];
+      assert.ok(id, "Exact WebDriver Worktrees element missing");
+    }
+    guard();
+    assert.equal(
+      await verify({ [ELEMENT]: id }, step),
+      true,
+      "Exact Worktrees keyboard witness/focus changed before native keys",
+    );
+    const text = step === "focus" ? "\uE008\uE000" : "\uE007";
+    await api("POST", "/element/" + id + "/value", { text, value: [...text] });
+  };
 }
 
-// Worktrees is a read-only idempotent tab, not a Git action. A successful
-// WebDriver command alone is not proof that WebKit delivered the click.
-// Never retry an observed (or ambiguous) trusted input; only one attempt
-// may be repeated after an explicit zero-event witness with the exact
-// original active Changes page, unchanged focus and settled overlay.
-export async function openObservedNativeWorktrees({
+function assertKeyboardEvidence(state, step) {
+  assert.equal(state?.framesSettled, true);
+  assert.equal(state.foreignEvents, 0, "foreign trusted Worktrees input");
+  assert.equal(state.unexpectedEvents, 0, "unexpected trusted Worktrees input");
+  assert.equal(state.shiftDown, 1, "missing exact trusted Shift focus key");
+  assert.equal(state.shiftUp, 1, "missing exact trusted Shift release");
+  if (step === "focus") {
+    assert.equal(state.enterDown, 0);
+    assert.equal(state.enterUp, 0);
+    assert.equal(state.keyboardClicks, 0);
+    assert.equal(state.changesReady, true, "focus changed the Changes page");
+    assert.equal(state.worktrees, false);
+    assert.equal(state.targetFocused, true, "real Worktrees focus unavailable");
+  } else {
+    assert.equal(state.enterDown, 1, "missing exact trusted Enter activation");
+    assert.equal(state.enterUp, 1, "missing exact trusted Enter release");
+    assert.ok(state.keyboardClicks <= 1, "repeat Worktrees activation");
+    assert.equal(state.worktrees, true, "actual Worktrees page not selected");
+  }
+}
+
+export async function openObservedNativeWorktreesKeyboard({
   until,
   guard,
   isActive,
   visibleWorktrees,
   ready,
   arm,
-  click,
+  keys,
   settle,
   observe,
   clear,
@@ -100,107 +128,61 @@ export async function openObservedNativeWorktrees({
     guard();
     return;
   }
-  const prepare = async () => {
-    await until(
-      async () => (await isActive()) && (await ready()),
-      "settled exact Changes navigation and foreground focus",
-    );
-    guard();
-    assert.equal(await isActive(), true);
-  };
-  const noDispatch = (state) => {
-    assert.equal(
-      state.trustedEvents,
-      0,
-      "trusted native input arrived before retry",
-    );
-    assert.equal(state.foreignEvents, 0);
-    assert.equal(state.exactClicks, 0);
-    assert.equal(
-      state.worktrees,
-      false,
-      "page changed without observed trusted click",
-    );
-    assert.equal(
-      state.changesReady,
-      true,
-      "navigation state changed without trusted delivery",
-    );
-    assert.equal(
-      state.focusUnchanged,
-      true,
-      "ambiguous native focus change without click",
-    );
-  };
-  await prepare();
-  assert.equal(await arm(), true, "exact native Worktrees witness not armed");
+  await until(
+    async () => (await isActive()) && (await ready()),
+    "settled exact Changes navigation and foreground focus",
+  );
+  guard();
+  assert.equal(await isActive(), true);
+  assert.equal(
+    await arm(),
+    true,
+    "exact native Worktrees keyboard witness not armed",
+  );
   try {
-    for (let attempt = 1; attempt <= 2; attempt++) {
-      if (attempt === 2) {
-        await prepare();
-        // Keep the same passive listener alive across the retry boundary:
-        // a delayed trusted event cannot silently disappear with a reset.
-        noDispatch(await observe());
-      }
-      await click();
-      await settle();
-      const initial = await until(async () => {
-        const state = await observe();
-        return state?.framesSettled === true && state;
-      }, "actual native Worktrees click observation");
-      console.log(
-        "Native Worktrees click witness",
-        JSON.stringify({ attempt, ...initial }),
+    await keys("focus");
+    await settle();
+    const focus = await until(async () => {
+      const state = await observe();
+      return state?.framesSettled === true && state;
+    }, "actual native Worktrees keyboard focus observation");
+    console.log(
+      "Native Worktrees keyboard focus witness",
+      JSON.stringify(focus),
+    );
+    assertKeyboardEvidence(focus, "focus");
+    assert.equal(await isActive(), true);
+    guard();
+    await keys("enter");
+    await settle();
+    let last;
+    const activated = await until(async () => {
+      const state = await observe();
+      if (!state?.framesSettled) return false;
+      last = state;
+      // Surface actual invalid delivery immediately rather than waiting or
+      // attempting another action. A complete truthful navigation is needed.
+      return (
+        (state.worktrees || state.foreignEvents || state.unexpectedEvents) &&
+        state
       );
-      assert.equal(
-        initial.foreignEvents,
-        0,
-        "trusted input reached a foreign target",
-      );
-      assert.ok(
-        initial.exactClicks <= 1,
-        "unexpected repeat trusted Worktrees click",
-      );
-      if (initial.trustedEvents > 0) {
-        // If delivery occurred (or even a partial trusted input was seen),
-        // the real navigation must complete without another click.
-        const final = await until(async () => {
-          const state = await observe();
-          return state?.worktrees === true && state;
-        }, "actual visible Worktrees page after trusted native input");
+    }, "actual visible Worktrees page after trusted native Enter").catch(
+      (error) => {
         console.log(
-          "Native Worktrees final click witness",
-          JSON.stringify({ attempt, ...final }),
+          "Native Worktrees keyboard activation timeout witness",
+          JSON.stringify(last ?? null),
         );
-        assert.equal(final.foreignEvents, 0);
-        assert.equal(
-          final.exactClicks,
-          1,
-          "missing exact trusted Worktrees click",
-        );
-        assert.equal(
-          await isActive(),
-          true,
-          "native Worktrees switched checkout",
-        );
-        guard();
-        return;
-      }
-      noDispatch(initial);
-      assert.equal(
-        await isActive(),
-        true,
-        "checkout changed without trusted delivery",
-      );
-      guard();
-      assert.equal(
-        attempt,
-        1,
-        "native driver did not deliver the one allowed Worktrees retry",
-      );
-    }
+        throw error;
+      },
+    );
+    console.log(
+      "Native Worktrees keyboard activation witness",
+      JSON.stringify(activated),
+    );
+    assertKeyboardEvidence(activated, "enter");
+    assert.equal(await isActive(), true, "native Worktrees switched checkout");
+    guard();
   } finally {
     await clear();
   }
-  throw new Error("unreachable native Worktrees navigation");
 }

@@ -14,6 +14,7 @@ import {
 import { useT } from "@/lib/i18n/runtime";
 import { invoke } from "@/lib/tauri/invoke";
 import { parseLocalCompanionStatus } from "./LocalCompanionContextPanel";
+import { UserLocalSidecarPanel } from "./UserLocalSidecarPanel";
 
 type Pending =
   | "availability"
@@ -71,6 +72,7 @@ export function UserLocalHarnessPanel() {
   const bridgeAvailable = bridgeEligibility[provider];
   const [context, setContext] =
     useState<ReturnType<typeof parseLocalCompanionStatus>>(null);
+  const [sidecarContextGeneration, setSidecarContextGeneration] = useState(0);
   const canStart = available === true && context?.prepared === true;
   const [codingTools, setCodingTools] = useState(false);
   const [repoContext, setRepoContext] = useState(false);
@@ -150,6 +152,7 @@ export function UserLocalHarnessPanel() {
     if (lock.current || live.current) return;
     if (action !== "availability" && available !== true) return;
     const request = ++contextRequest.current;
+    setSidecarContextGeneration((value) => value + 1);
     const current = () => mounted.current && contextRequest.current === request;
     markPending(action);
     setError("");
@@ -839,6 +842,11 @@ export function UserLocalHarnessPanel() {
           {t(error)}
         </p>
       )}
+      <UserLocalSidecarPanel
+        key={`${sidecarContextGeneration}:${context?.prepared === true}`}
+        prepared={context?.prepared === true}
+        blocked={pending !== null || session !== null}
+      />
     </section>
   );
 }

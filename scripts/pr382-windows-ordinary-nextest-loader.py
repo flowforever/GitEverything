@@ -1,5 +1,5 @@
 # CI-only ordinary Windows nextest adapter; no product binary mutation.
-import base64,importlib.util,ctypes,hashlib,json,os,pathlib,platform as host_platform,re,shutil,struct,subprocess,sys,tempfile,uuid,collections
+import base64,importlib.util,ctypes,hashlib,json,os,pathlib,platform as host_platform,re,shutil,struct,subprocess,sys,tempfile,uuid,collections,contextlib
 P=pathlib.Path
 MAX_LOG=120_000_000
 QUALIFIED_WINDOWS_IMAGE="20261213.394.1"
@@ -419,6 +419,78 @@ def exact_received(extraction,wire,args):
     need(args==extraction["args"],"real PowerShell child args differ")
     return {"binaryInputExact":True,"utf8PathExact":True,"crlfExact":True,"oneBOMRemoved":wire.startswith(b"\xef\xbb\xbf"),"argumentsExact":True}
 
+# The actual PowerShell relay is still a pipe-fed original product script.
+# Capture its non-authoritative diagnostics in two private native files,
+# not pipes which can wait for a descendant's output-handle EOF. CPython
+# 3.12.10 _communicate line 1630 was the actual stdout reader join timeout.
+# Open write-share denied on CREATE_NEW; after direct process wait and our
+# writer close, a read-share-only open proves no child write handle remains.
+RELAY_LOG_LIMIT=64*1024
+def relay_log_identity(api,handle,path):
+    row=api.record(handle)
+    need(type(row) is dict and row.get("directory") is False and type(row.get("attributes")) is int and not row["attributes"]&0x410 and row.get("links")==1,"unsafe private relay diagnostic file")
+    need(type(row.get("volume")) is int and row["volume"]>0 and re.fullmatch("[a-f0-9]{32}",row.get("fileId","")) is not None and int(row["fileId"],16)!=0,"relay diagnostic native file ID")
+    need(type(row.get("creation")) is int and type(row.get("size")) is int and 0<=row["size"]<=RELAY_LOG_LIMIT,"relay diagnostic output bound")
+    need(api.path(handle).casefold()==str(path).casefold(),"relay diagnostic canonical path")
+    return row
+def same_relay_log(before,after):
+    # Times other than creation can settle when the final writer closes.
+    return all(before.get(key)==after.get(key) for key in ("volume","fileId","creation","links","directory"))
+@contextlib.contextmanager
+def relay_log_writer(api,path,root):
+    import msvcrt
+    need(path.parent==root and path.name in ("relay.stdout","relay.stderr"),"foreign relay diagnostic path")
+    checked_path(root,directory=True)
+    # GENERIC_READ|GENERIC_WRITE, FILE_SHARE_READ, CREATE_NEW,
+    # FILE_FLAG_OPEN_REPARSE_POINT|FILE_ATTRIBUTE_NORMAL.
+    handle=api.create(str(path),0xc0000000,1,None,1,0x00200080,None)
+    need(handle not in (None,ctypes.c_void_p(-1).value),"exclusive relay diagnostic create")
+    fd=None
+    try:
+        checked_path(path,root)
+        initial=relay_log_identity(api,handle,path);need(initial["size"]==0,"relay diagnostic not empty before spawn")
+        fd=msvcrt.open_osfhandle(handle,os.O_RDWR|os.O_BINARY);handle=None
+        file=os.fdopen(fd,"r+b",buffering=0);fd=None
+        with file:
+            yield file,initial
+    finally:
+        if fd is not None:os.close(fd)
+        if handle is not None:api.release(handle)
+def relay_log_after_write(api,file,path,initial):
+    import msvcrt
+    file.flush();row=relay_log_identity(api,msvcrt.get_osfhandle(file.fileno()),path)
+    need(same_relay_log(initial,row),"relay diagnostic writer identity changed")
+    return row
+def relay_log_read(api,path,root,initial):
+    checked_path(path,root)
+    handle=api.open(path) # no-write/no-delete share; fail if an inherited writer is still alive
+    try:
+        row=relay_log_identity(api,handle,path)
+        need(same_relay_log(initial,row) and row["size"]==initial["size"],"relay diagnostic file replacement or mutation")
+        api.rewind(handle);data=bytearray()
+        while chunk:=api.chunk(handle,4096):
+            data.extend(chunk);need(len(data)<=row["size"] and len(data)<=RELAY_LOG_LIMIT,"relay diagnostic read overflow")
+        need(len(data)==row["size"] and relay_log_identity(api,handle,path)==row,"relay diagnostic output unstable")
+        checked_path(path,root)
+        auth=api.open(path)
+        try:need(relay_log_identity(api,auth,path)==row,"relay diagnostic named identity changed")
+        finally:api.release(auth)
+        return bytes(data)
+    finally:api.release(handle)
+def relay_environment_pipe(api,powershell,encoded,event,env,probe,root):
+    out=root/"relay.stdout";err=root/"relay.stderr"
+    with relay_log_writer(api,out,root) as (stdout,out_id),relay_log_writer(api,err,root) as (stderr,err_id):
+        # input= keeps subprocess's actual anonymous stdin PIPE, exact bytes,
+        # explicit stdin EOF; with no reader pipes communicate waits directly
+        # for the same owned PowerShell process. Same 30-second bound, no retry.
+        result=subprocess.run([str(powershell),"-NoLogo","-NoProfile","-NonInteractive","-EncodedCommand",encoded],
+            env=env,cwd=probe,input=event,stdout=stdout,stderr=stderr,timeout=30,check=False)
+        out_id=relay_log_after_write(api,stdout,out,out_id);err_id=relay_log_after_write(api,stderr,err,err_id)
+    # Our writer handles are closed. Successful native no-write-share reopen
+    # proves inherited output writers are also closed; otherwise deny.
+    output=relay_log_read(api,out,root,out_id);errors=relay_log_read(api,err,root,err_id)
+    return result.returncode,hashlib.sha256(output+errors).hexdigest()
+
 def real_relay_environment(probe,workspace,system,git,tools,env,record):
     powershell=check_fixture_tool(tools,"powershell");rustc=check_fixture_tool(tools,"rustc")
     record["stage"]="exact fixed private PowerShell resolution"
@@ -448,9 +520,10 @@ def real_relay_environment(probe,workspace,system,git,tools,env,record):
         pe_header_imports(exe)
         record["stage"]="actual fixed PowerShell encoded environment relay with explicit input EOF"
         encoded=encoded_command(ext,exe)
-        result=subprocess.run([str(powershell),"-NoLogo","-NoProfile","-NonInteractive","-EncodedCommand",encoded],env=env,cwd=probe,input=ext["event"],capture_output=True,timeout=30,check=False)
-        record["powershellExit"]=result.returncode;record["powershellOutputSha256"]=hashlib.sha256(result.stdout+result.stderr).hexdigest()
-        need(result.returncode==0,"real PowerShell environment execution failed")
+        exit_code,output_sha=relay_environment_pipe(api,powershell,encoded,ext["event"],env,probe,directory)
+        record["powershellExit"]=exit_code;record["powershellOutputSha256"]=output_sha
+        record["powershellDiagnostics"]="private native output files, both inherited writer handles closed"
+        need(exit_code==0,"real PowerShell environment execution failed")
         record["stage"]="actual receiver binary input and args"
         received=checked_path(directory/"received.bin",directory,regular=True);args=checked_path(directory/"received.args",directory,regular=True)
         need(received.stat().st_size<=4096 and args.stat().st_size<=4096,"receiver output too large")
@@ -641,7 +714,7 @@ def preflight_sha(value):
     return type(value) is str and re.fullmatch(r"[a-f0-9]{64}",value) is not None and value!="0"*64
 
 def validate_preflight_probe(probe,root,tools):
-    need(type(probe) is dict and set(probe)=={"actualPowerShellEnvironmentRelay","actualProductRustLauncher","ordinaryRustCompiled","applicationPackage","cargoExecuted","stage","knownFolders","systemExports","toolchain","cmdPowerShellPath","productGit","templateSha256","childSourceSha256","compileExit","compileOutputSha256","receiverExeSha256","powershellExit","powershellOutputSha256","assertions","sxsContextReadOnly","cleanup"},"incomplete or foreign ordinary preflight report")
+    need(type(probe) is dict and set(probe)=={"actualPowerShellEnvironmentRelay","actualProductRustLauncher","ordinaryRustCompiled","applicationPackage","cargoExecuted","stage","knownFolders","systemExports","toolchain","cmdPowerShellPath","productGit","templateSha256","childSourceSha256","compileExit","compileOutputSha256","receiverExeSha256","powershellExit","powershellOutputSha256","powershellDiagnostics","assertions","sxsContextReadOnly","cleanup"},"incomplete or foreign ordinary preflight report")
     need(probe["actualPowerShellEnvironmentRelay"] is True and all(probe[k] is False for k in ("actualProductRustLauncher","ordinaryRustCompiled","applicationPackage","cargoExecuted")),"preflight execution scope not exact")
     need(probe["stage"]=="read-only exact SxS context" and ordinary_cleanup_passed(probe["cleanup"]),"preflight stage or cleanup incomplete")
     need(probe["toolchain"]==tools and tools["powershellSha"]==QUALIFIED_POWERSHELL_SHA and tools["rustcSha"]==QUALIFIED_RUSTC_SHA and P(probe["cmdPowerShellPath"])==P(tools["powershell"]),"preflight toolchain changed")
@@ -651,6 +724,7 @@ def validate_preflight_probe(probe,root,tools):
     need(type(exports) is list and exports==[{"module":"kernelbase.dll","exports":["CompareObjectHandles"],"system32PathVerified":True},{"module":"kernel32.dll","exports":["CreatePipe","GetNamedPipeInfo"],"system32PathVerified":True}] and all(type(x) is dict and x["system32PathVerified"] is True for x in exports),"preflight System32 exports incomplete")
     need(probe["productGit"]==PRODUCT_RELAY_GIT and probe["templateSha256"]==PRODUCT_RELAY_TEMPLATE_SHA and probe["childSourceSha256"]==PRODUCT_RELAY_CHILD_SHA,"preflight product/receiver source changed")
     need(type(probe["compileExit"]) is int and probe["compileExit"]==0 and type(probe["powershellExit"]) is int and probe["powershellExit"]==0 and all(preflight_sha(probe[k]) for k in ("compileOutputSha256","receiverExeSha256","powershellOutputSha256")),"preflight actual receiver or relay incomplete")
+    need(probe["powershellDiagnostics"]=="private native output files, both inherited writer handles closed","preflight diagnostic writers not closed")
     assertions=probe["assertions"]
     need(type(assertions) is dict and set(assertions)=={"binaryInputExact","utf8PathExact","crlfExact","oneBOMRemoved","argumentsExact"} and all(assertions[k] is True for k in ("binaryInputExact","utf8PathExact","crlfExact","argumentsExact")) and type(assertions["oneBOMRemoved"]) is bool,"preflight real relay assertions incomplete")
     sxs=probe["sxsContextReadOnly"]

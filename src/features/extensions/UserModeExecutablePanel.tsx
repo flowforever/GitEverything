@@ -340,12 +340,16 @@ export function UserModeExecutablePanel({
     setUserModeError(false);
     setUserMode({ ...prior, result, noteOutcome: undefined });
     try {
-      const raw = await invoke<unknown>(
+      const raw =
         action === "create"
-          ? "executable_user_mode_review_note_create"
-          : "executable_user_mode_review_note_dismiss",
-        { identity, token: proposal.token },
-      );
+          ? await invoke<unknown>("executable_user_mode_review_note_create", {
+              identity,
+              token: proposal.token,
+            })
+          : await invoke<unknown>("executable_user_mode_review_note_dismiss", {
+              identity,
+              token: proposal.token,
+            });
       if (!current()) return;
       if (
         action === "create"

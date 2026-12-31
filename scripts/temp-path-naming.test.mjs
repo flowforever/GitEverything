@@ -59,10 +59,17 @@ const EXCLUDED = [
     reason:
       "This fn joins a store's cfg!(test) fallback dir, suffixed with the process id so each test process gets its own; the oplog, review-notes, local-PR and local-issue stores each resolve theirs through it. Its only caller is test_fallback_dir. In cfg(test) builds, that fn's first call per store name also removes a leftover dir with this process's pid and, outside nextest's process-per-test mode, sweeps other processes' day-old dirs; both take the returned dir's parent as their base, so they add no temp_dir() call. test_fallback_dir is reached only from resolve_test_store and the is_test arms of local_prs::resolve_store_dir, local_issues::resolve_store_dir and review_notes::resolve_store_base, which callers take only under cfg!(test), so release builds never build this path.",
   },
+  {
+    "file": "extensions/broker/harness_selection/native_approval/external_slot/adapter_transaction/user_local_open_code/bridge_ipc.rs",
+    "fn": "create",
+    "line": "#[cfg(windows)]let tmp=map(fs::canonicalize(std::env::temp_dir()))?;",
+    "count": 1,
+    "reason": "Windows OpenCode bridge only canonicalizes the OS temp parent before tempfile::Builder creates an exclusive random directory; root ownership and ACL are checked and captured before any child, file or pipe is created."
+  },
 ];
 
 // Exact counted literal sites, limited to dedicated synthetic test/feature
-// code. No general /tmp exception, no path prefix, no whole-file exemption.
+// code and explicitly verified private runtime sites. No general /tmp\n// exception, no path prefix, no whole-file exemption.
 const LITERAL_EXCLUDED = [
   {
     "file": "extensions/broker/harness_selection/native_fixture.rs",
@@ -98,6 +105,48 @@ const LITERAL_EXCLUDED = [
     "fn": "trusted_synthetic_child_only_confines_fixture_and_reaps",
     "literal": "\"/tmp\"",
     "reason": "Libtest-only fixture creates random exclusive 0700 root using tempfile::Builder; fixed Linux test scope."
+  },
+  {
+    "file": "extensions/broker/harness_selection/native_approval/external_slot/adapter_transaction/user_local_open_code/bridge_ipc.rs",
+    "fn": "create",
+    "line": "#[cfg(unix)]let tmp=map(fs::canonicalize(\"/tmp\"))?;",
+    "literal": "\"/tmp\"",
+    "reason": "Unix OpenCode bridge uses the canonical short AF_UNIX temp parent; tempfile::Builder creates an exclusive random root, which is owner-only checked and held before constructing private socket and files."
+  },
+  {
+    "file": "extensions/broker/harness_selection/native_approval/external_slot/adapter_transaction/user_local_open_code/owned_child.rs",
+    "fn": "launch_scoped",
+    "line": ".env(\"HOME\",home.path()).env(\"TMPDIR\",&tmp).env(\"TMP\",&tmp).env(\"TEMP\",&tmp)",
+    "literal": "\"TMPDIR\"",
+    "reason": "Owned OpenCode child clears inherited environment and sets this key only to a fresh private tempfile::Builder home/tmp; the home and child directory are both checked for owner-only mode or Windows ACL before spawn."
+  },
+  {
+    "file": "extensions/broker/harness_selection/native_approval/external_slot/adapter_transaction/user_local_open_code/owned_child.rs",
+    "fn": "launch_scoped",
+    "line": ".env(\"HOME\",home.path()).env(\"TMPDIR\",&tmp).env(\"TMP\",&tmp).env(\"TEMP\",&tmp)",
+    "literal": "\"TMP\"",
+    "reason": "Owned OpenCode child clears inherited environment and sets this key only to a fresh private tempfile::Builder home/tmp; the home and child directory are both checked for owner-only mode or Windows ACL before spawn."
+  },
+  {
+    "file": "extensions/broker/harness_selection/native_approval/external_slot/adapter_transaction/user_local_open_code/owned_child.rs",
+    "fn": "launch_scoped",
+    "line": ".env(\"HOME\",home.path()).env(\"TMPDIR\",&tmp).env(\"TMP\",&tmp).env(\"TEMP\",&tmp)",
+    "literal": "\"TEMP\"",
+    "reason": "Owned OpenCode child clears inherited environment and sets this key only to a fresh private tempfile::Builder home/tmp; the home and child directory are both checked for owner-only mode or Windows ACL before spawn."
+  },
+  {
+    "file": "extensions/broker/harness_selection/native_approval/external_slot/adapter_transaction/local_user_pi/windows_child.rs",
+    "fn": "environment",
+    "literal": "\"TEMP\"",
+    "line": "(\"SystemRoot\",windows.clone().into_os_string()),(\"TEMP\",temp.clone().into_os_string()),",
+    "reason": "Owned Pi child-only native environment maps the Windows standard key to an exclusive private child directory under the held per-session tempfile; current principal ACL, root and directory identity are verified before each spawn. It never inherits an ambient temp path."
+  },
+  {
+    "file": "extensions/broker/harness_selection/native_approval/external_slot/adapter_transaction/local_user_pi/windows_child.rs",
+    "fn": "environment",
+    "literal": "\"TMP\"",
+    "line": "(\"TERM\",OsString::from(\"dumb\")),(\"TMP\",temp.into_os_string()),(\"USERPROFILE\",home.into_os_string()),",
+    "reason": "Owned Pi child-only native environment maps the Windows standard key to an exclusive private child directory under the held per-session tempfile; current principal ACL, root and directory identity are verified before each spawn. It never inherits an ambient temp path."
   }
 ];
 const REMEDY =
@@ -156,7 +205,8 @@ function checkTempPaths(
       }
       const fn = enclosingFn(codeLines, line - 1);
       const excluded = EXCLUDED.find(
-        (entry) => entry.file === file && entry.fn === fn,
+        (entry) => entry.file === file && entry.fn === fn &&
+          (entry.line === undefined || entry.line === sourceLines[line - 1]?.trim()),
       );
       if (excluded) counts.set(excluded, counts.get(excluded) + 1);
       else
@@ -470,4 +520,45 @@ test("T16: exact synthetic /tmp literal exceptions neither cover new lines nor s
   );
   assert.equal(checkTempPaths(changed).length, 1);
   assert.match(checkTempPaths(changed)[0], /stale literal exclusion/);
+});
+
+test("T17: verified private provider temp entries are exact, counted and fail closed on mutation", () => {
+  const exact = [
+    ...EXCLUDED.filter(entry => entry.line !== undefined),
+    ...LITERAL_EXCLUDED.filter(entry =>
+      entry.file.endsWith("/user_local_open_code/bridge_ipc.rs") ||
+      entry.file.endsWith("/user_local_open_code/owned_child.rs") ||
+      entry.file.endsWith("/local_user_pi/windows_child.rs")
+    ),
+  ];
+  assert.equal(exact.length, 7);
+  const lines = new Map();
+  for (const entry of exact) {
+    const key = JSON.stringify([entry.file, entry.line]);
+    lines.set(key, entry);
+  }
+  function editAll(edit) {
+    let next = sources;
+    for (const entry of lines.values()) {
+      next = mutate(next, entry.file, text => {
+        assert.equal(text.split(entry.line).length, 2);
+        return text.replace(entry.line, edit(entry.line));
+      });
+    }
+    return next;
+  }
+  const duplicate = checkTempPaths(editAll(line => line + "\n" + line));
+  assert.equal(duplicate.length, exact.length);
+  assert.ok(duplicate.every(problem =>
+    problem.startsWith("stale ") && problem.includes("expected 1, saw 2")
+  ));
+  const changed = checkTempPaths(editAll(line => line + " // changed site"));
+  assert.equal(changed.length, exact.length * 2);
+  assert.equal(changed.filter(problem =>
+    problem.startsWith("stale ") && problem.includes("expected 1, saw 0")
+  ).length, exact.length);
+  assert.equal(changed.filter(problem =>
+    problem.includes("uses shared-temp literal") ||
+    problem.includes("builds a path under std::env::temp_dir()")
+  ).length, exact.length);
 });

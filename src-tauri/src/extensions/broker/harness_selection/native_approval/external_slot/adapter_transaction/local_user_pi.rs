@@ -307,7 +307,7 @@ impl PiClient{
         admission.verify(window).await?;
         Ok(Self{admission,child,stdin:Some(stdin),reader,_session_dir:session_dir,environment:{
             #[cfg(windows)]{native_env}
-            #[cfg(unix)]{()}
+            #[cfg(unix)]{}
         },session,message_count,model,transport:Uuid::new_v4(),active:None,bridge})
     }
     fn input(&mut self)->Result<&mut NativeInput>{self.stdin.as_mut().ok_or_else(||"local Pi input closed".into())}

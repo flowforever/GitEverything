@@ -606,7 +606,7 @@ function ActionSlotInner({ surface }: { surface: UserModeActionSurface }) {
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-h-[85vh] overflow-auto">
-          <DialogTitle>{t("Extension actions")}</DialogTitle>
+          <DialogTitle className="pr-8">{t("Extension actions")}</DialogTitle>
           {open && (
             <UserModeActionMenu
               key={generation}
