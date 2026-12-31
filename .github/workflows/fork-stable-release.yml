@@ -140,10 +140,22 @@ jobs:
             bundle: dmg
             targets: aarch64-apple-darwin,x86_64-apple-darwin
     steps:
+      # The stable Worker lock and App identity bind exact checked-out bytes.
+      - name: Preserve exact source bytes on Windows before checkout
+        if: runner.os == 'Windows'
+        shell: bash
+        run: git config --global core.autocrlf false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ needs.plan.outputs.commit }}
           persist-credentials: false
+      - name: Verify exact checked-out release compilation inputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          for path in plugin-host/Cargo.toml plugin-host/Cargo.lock src-tauri/Cargo.toml src-tauri/Cargo.lock package.json pnpm-lock.yaml; do
+            test "$(git hash-object --no-filters -- "$path")" = "$(git rev-parse "HEAD:$path")"
+          done
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:

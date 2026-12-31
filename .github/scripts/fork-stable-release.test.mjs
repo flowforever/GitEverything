@@ -406,6 +406,9 @@ test("stable Worker release keeps one protected App build and separate compile-o
     .replace(/\r\n/g, "\n");
   assert.equal((workflow.match(/pnpm tauri build --bundles/g) ?? []).length, 1);
   assert.match(workflow, /environment: fork-stable-signing/);
+  const bundle = workflow.slice(workflow.indexOf("  bundle:\n"), workflow.indexOf("  validate:\n"));
+  assert.match(bundle, /Preserve exact source bytes on Windows before checkout[\s\S]*?git config --global core\.autocrlf false\n      - uses: actions\/checkout@/);
+  assert.match(bundle, /Verify exact checked-out release compilation inputs[\s\S]*?git hash-object --no-filters[\s\S]*?git rev-parse/);
   assert.match(workflow, /environment: fork-stable-publish/);
   assert.match(workflow, /FORK_STABLE_SOURCE_TREE: \$\{\{ needs\.plan\.outputs\.source_tree \}\}/);
   assert.match(workflow, /stable_user_worker_package\.py stage/);

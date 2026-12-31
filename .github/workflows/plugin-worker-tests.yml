@@ -71,9 +71,30 @@ jobs:
       CARGO_INCREMENTAL: '0'
       EXPECTED_HOST: ${{ matrix.host }}
     steps:
+      - name: Preserve exact source bytes on Windows before checkout
+        if: runner.os == 'Windows'
+        shell: bash
+        run: git config --global core.autocrlf false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+      - name: Verify exact checked-out release compilation inputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          for path in plugin-host/Cargo.toml plugin-host/Cargo.lock src-tauri/Cargo.toml src-tauri/Cargo.lock package.json pnpm-lock.yaml; do
+            test "$(git hash-object --no-filters -- "$path")" = "$(git rev-parse "HEAD:$path")"
+          done
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: "3.12"
+      - name: Exact stable Worker packaging guard tests (no build)
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -B plugin-host/ci/preview_worker_package.test.py
+          python -B plugin-host/ci/preview_worker_resources.test.py
+          python -B plugin-host/ci/stable_user_worker_package.test.py
       - name: Exact source and pinned Rust toolchain
         shell: bash
         run: |
