@@ -5,6 +5,7 @@ import { spawnSync } from "node:child_process";
 import { writeFileSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+import { readLinuxNativeFixtureGit } from "./e2e-native-git-observer.mjs";
 import { testNativeCommit } from "./e2e-native-commit.mjs";
 import { testNativeStash } from "./e2e-native-stash.mjs";
 import { testNativeWorktree } from "./e2e-native-worktree.mjs";
@@ -21,10 +22,7 @@ const report = {
   githubRunId: process.env.GITHUB_RUN_ID ?? null,
   sourceSha: process.env.GITHUB_SHA, checks: []
 };
-const git = (...args) => {
-  const r = spawnSync("git", ["-C", repo, ...args], { encoding: "utf8" });
-  assert.equal(r.status, 0, r.stderr); return r.stdout.trim();
-};
+const git = (...args) => readLinuxNativeFixtureGit(repo, args).trim();
 const tested = spawnSync("git", ["rev-parse","HEAD"], {encoding:"utf8"});
 assert.equal(tested.status,0);
 assert.match(report.sourceSha ?? "",/^[a-f0-9]{40}$/);

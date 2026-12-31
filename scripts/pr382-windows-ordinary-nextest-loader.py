@@ -378,7 +378,7 @@ def verify_private_known_folders(env,root,system):
     for key in actual:
         expected=P(env[key]);need(P(actual[key])==expected and checked_path(actual[key],root,directory=True)==expected,"known folder escaped private profile: "+key)
     return actual
-PRODUCT_RELAY_GIT="2672a512679e3ce30888d9e6109eb9c4c38198f0"
+PRODUCT_RELAY_GIT="dd4fa005220de98e9a38bb415c274b7931658d60"
 PRODUCT_RELAY_TEMPLATE_SHA="0b779a480505b41d8e966227ab6e7841c32bddabf68a1646ec1fa0f66212fa45"
 PRODUCT_RELAY_CHILD_SHA="5ef6e949e8e0c28d4f1c6ef9a627d62da13626ea6b6d149ec42f34541872c023"
 def product_extraction(source):

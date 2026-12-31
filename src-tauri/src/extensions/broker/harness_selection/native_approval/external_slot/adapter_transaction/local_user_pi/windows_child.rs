@@ -132,7 +132,8 @@ fn pipe()->Result<(OwnedHandle,OwnedHandle)>{
     let(mut read,mut write)=(ptr::null_mut(),ptr::null_mut());
     // SAFETY: two exclusive returned handles and a valid noninheritable SA.
     if unsafe{CreatePipe(&mut read,&mut write,&sa(),0)}==0{
-        if let Ok(h)=owned(read){drop(h)}if let Ok(h)=owned(write){drop(h)}
+        if let Ok(h)=owned(read){drop(h)}
+        if let Ok(h)=owned(write){drop(h)}
         return Err("native Windows pipe creation failed".into())
     }
     let read=owned(read)?;let write=owned(write)?;Ok((read,write))

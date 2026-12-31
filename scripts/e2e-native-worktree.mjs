@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { linuxNativeObserverOptions } from "./e2e-native-git-observer.mjs";
 import {
   createNativeClick,
   nativeWorktreesKeys,
@@ -125,9 +126,13 @@ async function testOneNativeWorktree(
       });
       assert.equal(b.status, 0, b.stderr);
       assert.equal(b.stdout.trim(), branch);
-      const st = spawnSync("git", ["-C", linked, "status", "--porcelain"], {
-        encoding: "utf8",
-      });
+      const st = spawnSync(
+        "git",
+        ["-C", linked, "status", "--porcelain"],
+        process.platform === "linux"
+          ? linuxNativeObserverOptions({ encoding: "utf8" })
+          : { encoding: "utf8" },
+      );
       assert.equal(st.status, 0, st.stderr);
       assert.ok(
         clean
@@ -442,7 +447,13 @@ async function testOneNativeWorktree(
     "actual linked checkout creation",
   );
   const linkedGit = (...args) => {
-    const r = spawnSync("git", ["-C", linked, ...args], { encoding: "utf8" });
+    const r = spawnSync(
+      "git",
+      ["-C", linked, ...args],
+      process.platform === "linux"
+        ? linuxNativeObserverOptions({ encoding: "utf8" })
+        : { encoding: "utf8" },
+    );
     assert.equal(r.status, 0, r.stderr);
     return r.stdout.trim();
   };

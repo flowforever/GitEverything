@@ -1731,11 +1731,17 @@ fn main() -> std::io::Result<()> {
         };
         let stdout_len = diagnostic(&stdout_path).map_err(|error| error.kind());
         let stderr_len = diagnostic(&stderr_path).map_err(|error| error.kind());
+        // Every reaped=true path has already observed Some(exit status)
+        // from this exact Child::try_wait. Only then call wait for the
+        // cached terminal observation; never block on an unreaped child.
+        assert!(reaped, "the exact launcher cleanup timed out; diagnostics bytes={stdout_len:?}/{stderr_len:?}");
+        let cached_exit = launcher.wait().expect("read already observed launcher exit");
         assert!(sent.is_ok(), "the exact hook input could not be sent; direct reaped={reaped}; diagnostics bytes={stdout_len:?}/{stderr_len:?}");
         let status = status.unwrap_or_else(|| panic!(
             "the hook relay did not close its child's input; direct reaped={reaped}; diagnostics bytes={stdout_len:?}/{stderr_len:?}; receiver files present={}/{}",
             dir.join("received.bin").is_file(), dir.join("received.args").is_file()
         ));
+        assert_eq!(status, cached_exit, "the exact launcher terminal observation changed");
         assert!(status.success(), "the PowerShell launcher failed; diagnostics bytes={stdout_len:?}/{stderr_len:?}");
         assert!(reaped && stdout_len.is_ok() && stderr_len.is_ok(), "relay output writer still held or diagnostics unavailable");
         let received = std::fs::read(dir.join("received.bin")).unwrap();

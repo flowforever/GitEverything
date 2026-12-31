@@ -6,9 +6,15 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { readLinuxNativeFixtureGit } from "./e2e-native-git-observer.mjs";
 import { createNativeClick } from "./e2e-native-click.mjs";
 
 const gitAt = (dir, ...args) => {
+  if (
+    process.platform === "linux" &&
+    ["status", "write-tree"].includes(args[0])
+  )
+    return readLinuxNativeFixtureGit(dir, args, true).trimEnd();
   const r = spawnSync("git", ["-C", dir, ...args], {
     encoding: "utf8",
     timeout: 30000,

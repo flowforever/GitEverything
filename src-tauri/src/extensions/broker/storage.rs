@@ -97,13 +97,13 @@ fn private_dir(meta:&Metadata)->bool{
     true
 }
 fn private_file(meta:&Metadata)->bool{
-    if !package::plain_file(meta){return false;}
     #[cfg(unix)]
     {
         use std::os::unix::fs::MetadataExt;
-        if meta.mode()&0o077!=0||meta.uid()!=unsafe{libc::geteuid()}{return false;}
+        package::plain_file(meta)&&meta.mode()&0o077==0&&meta.uid()==unsafe{libc::geteuid()}
     }
-    true
+    #[cfg(not(unix))]
+    {package::plain_file(meta)}
 }
 
 pub(super) struct Storage{

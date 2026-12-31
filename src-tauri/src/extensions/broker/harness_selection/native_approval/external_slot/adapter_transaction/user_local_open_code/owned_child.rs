@@ -90,7 +90,7 @@ mod win{
         // Aligned DWORD buffer; both owner-PID row layouts are DWORD aligned.
         // Bounded headroom handles ordinary unrelated connections appearing between the two calls.
         let capacity=(size as usize).saturating_add(64*1024).min(MAX_TABLE);
-        let mut buf=vec![0u32;(capacity+3)/4];size=u32::try_from(buf.len()*4).map_err(|_|AdapterError::Limit)?;
+        let mut buf=vec![0u32;capacity.div_ceil(4)];size=u32::try_from(buf.len()*4).map_err(|_|AdapterError::Limit)?;
         let status=unsafe{GetExtendedTcpTable(buf.as_mut_ptr().cast(),&mut size,0,af,5,0)};
         require(status==0&&(size as usize)>=4&&(size as usize)<=buf.len()*4,AdapterError::Stale)?;
         let count=buf[0]as usize;let bytes=count.checked_mul(size_of::<T>()).and_then(|v|v.checked_add(4)).ok_or(AdapterError::Limit)?;
