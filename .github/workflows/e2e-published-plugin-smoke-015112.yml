@@ -33,17 +33,21 @@ jobs:
           attempt8="0d0f04cb9a7df3f951c094e69277d563c465c209"
           attempt9="bea8f0a7964ccd256fc8428e5e4dabe84ec34f06"
           attempt10="cf7fa97817a1acd5b6a4a5c1d7ff5791fba2d93b"
-          assert git("rev-parse","HEAD^")==attempt10 and git("rev-parse","HEAD^^")==attempt9 and git("rev-parse","HEAD^^^")==attempt8 and git("rev-parse","HEAD^^^^")==attempt7 and git("rev-parse","HEAD^^^^^")==attempt6 and git("rev-parse","HEAD^^^^^^")==attempt5 and git("rev-parse","HEAD^^^^^^^")==attempt4 and git("rev-parse","HEAD^^^^^^^^")==attempt3 and git("rev-parse","HEAD^^^^^^^^^")==attempt2 and git("rev-parse","HEAD^^^^^^^^^^")==attempt1 and git("rev-parse","HEAD^^^^^^^^^^^")==source
-          assert set(git("diff","--name-only",attempt10,"HEAD").splitlines())=={
+          attempt11="a9ebb8d78dab101a57b8139077525b8c10aeb511"
+          assert git("rev-parse","HEAD^")==attempt11 and git("rev-parse","HEAD^^")==attempt10 and git("rev-parse","HEAD^^^")==attempt9 and git("rev-parse","HEAD^^^^")==attempt8 and git("rev-parse","HEAD^^^^^")==attempt7 and git("rev-parse","HEAD^^^^^^")==attempt6 and git("rev-parse","HEAD^^^^^^^")==attempt5 and git("rev-parse","HEAD^^^^^^^^")==attempt4 and git("rev-parse","HEAD^^^^^^^^^")==attempt3 and git("rev-parse","HEAD^^^^^^^^^^")==attempt2 and git("rev-parse","HEAD^^^^^^^^^^^")==attempt1 and git("rev-parse","HEAD^^^^^^^^^^^^")==source
+          assert set(git("diff","--name-only",attempt11,"HEAD").splitlines())=={
+              ".github/workflows/e2e-published-plugin-smoke-015112.yml",
+          }
+          assert set(git("diff","--name-only",attempt10,attempt11).splitlines())=={
               ".github/workflows/e2e-published-plugin-smoke-015112.yml",
               "scripts/e2e-published-plugin-linux.sh",
               "test/e2e/published-plugin-smoke/Dockerfile",
           }
-          assert set(git("diff","--name-only",attempt9,"HEAD").splitlines())=={
+          assert set(git("diff","--name-only",attempt9,attempt10).splitlines())=={
               ".github/workflows/e2e-published-plugin-smoke-015112.yml",
               "scripts/e2e-published-plugin-linux.py",
           }
-          assert set(git("diff","--name-only",attempt8,"HEAD").splitlines())=={
+          assert set(git("diff","--name-only",attempt8,attempt9).splitlines())=={
               ".github/workflows/e2e-published-plugin-smoke-015112.yml",
               "scripts/e2e-published-plugin-linux.py",
           }
@@ -89,6 +93,7 @@ jobs:
               "test/e2e/published-plugin-smoke/test-guest.py",
               "test/e2e/published-plugin-smoke/validate-guest.mjs",
           }
+          assert set(git("diff","--name-only",source,attempt1).splitlines())==expected
           assert set(git("diff","--name-only",source,"HEAD").splitlines())==expected
           for name in expected:
               assert subprocess.check_output(["git","show","HEAD:"+name])==pathlib.Path(name).read_bytes(),name
