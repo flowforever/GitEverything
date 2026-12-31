@@ -331,6 +331,37 @@ class Driver:
         self.click("FixtureRepo",roles=(self.A.Role.LIST_ITEM,self.A.Role.PUSH_BUTTON,self.A.Role.TABLE_CELL),prefix=True)
         self.saw("FixtureRepo")
         wait(lambda:self.main_title().startswith("FixtureRepo"),"native repo title")
+    def enable_developer_mode(self):
+        # Exact real role/action observed on signed 0.15.112 by hosted
+        # 53017404170: unchecked toggle-button "Developer mode", ["check"].
+        # This does not extend the generic action allowlist or native consent.
+        self.focus(self.window)
+        def toggle():
+            root=self.main()
+            if root is None:return None
+            n=self.btn(root,"Developer mode",roles=(self.A.Role.TOGGLE_BUTTON,),missing=True)
+            if n is not None and not self.showing(n):self.expose(n);return None
+            return n
+        n=wait(toggle,"exact visible Developer mode toggle")
+        need(self.owner(n.get_process_id()) and self.name(n)=="Developer mode"
+             and n.get_role()==self.A.Role.TOGGLE_BUTTON and self.showing(n) and self.enabled(n)
+             and not self.states(n).contains(self.A.StateType.CHECKED)
+             and command("xdotool","getactivewindow")==self.window,
+             "Developer mode control/state/owner/focus changed")
+        iface=n.get_action_iface()
+        need(iface is not None and iface.get_n_actions()==1
+             and iface.get_action_name(0)=="check","unexpected Developer mode action")
+        need(iface.do_action(0),"Developer mode check action failed")
+        def checked():
+            root=self.main()
+            if root is None:return None
+            fresh=self.btn(root,"Developer mode",roles=(self.A.Role.TOGGLE_BUTTON,),missing=True)
+            folder=self.btn(root,"Install from folder",missing=True)
+            return (fresh is not None and folder is not None
+                    and self.owner(fresh.get_process_id()) and self.showing(fresh)
+                    and self.states(fresh).contains(self.A.StateType.CHECKED)
+                    and self.enabled(folder))
+        wait(checked,"Developer mode checked and folder install available")
     def package_status(self,inspection=False):
         if inspection:
             self.click("Inspect package")
@@ -353,7 +384,7 @@ class Driver:
         need(not self.enabled(folder),"installation unexpectedly enabled before consent")
         self.record("ax-qualified-and-developer-default-off")
         self.current="declarative-install"
-        self.click("Developer mode",roles=(self.A.Role.TOGGLE_BUTTON,self.A.Role.CHECK_BOX,self.A.Role.SWITCH))
+        self.enable_developer_mode()
         self.click("Install from folder");self.picker("Choose extension directory",self.root/"dashboard")
         self.saw("Review extension before installing",DASH,"No permissions requested.")
         self.click("Install disabled",dialog_title="Review extension before installing")
