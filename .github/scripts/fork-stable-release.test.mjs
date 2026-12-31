@@ -400,7 +400,8 @@ test("stable Worker inclusion receipt binds exact source/run/installer and all t
   assert.throws(()=>verifyWorkerReceipt({...receipt,linuxSidecar:sidecar},binding));
 });
 test("stable Worker release keeps one protected App build and separate compile-only authorities", () => {
-  const workflow = readFileSync(new URL("../workflows/fork-stable-release.yml", import.meta.url), "utf8");
+  const workflow = readFileSync(new URL("../workflows/fork-stable-release.yml", import.meta.url), "utf8")
+    .replace(/\r\n/g, "\n");
   assert.equal((workflow.match(/pnpm tauri build --bundles/g) ?? []).length, 1);
   assert.match(workflow, /environment: fork-stable-signing/);
   assert.match(workflow, /environment: fork-stable-publish/);

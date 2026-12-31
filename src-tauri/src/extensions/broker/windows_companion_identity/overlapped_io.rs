@@ -311,7 +311,7 @@ mod tests{
         struct Child(std::process::Child);impl Drop for Child{fn drop(&mut self){let _=self.0.kill();let _=self.0.wait();}}
         fn fixed_peer(root:&Path)->(OverlappedPeer,Child){
         let endpoint=OverlappedEndpoint::create(EndpointAuthority{}).unwrap();
-        let exe=fs::canonicalize(std::env::current_exe().unwrap()).unwrap();
+        let exe=std::fs::canonicalize(std::env::current_exe().unwrap()).unwrap();
         let mut file=open_exact(&exe).unwrap();let st=stamp(&file).unwrap();let sha=file_hash(&mut file,st).unwrap();drop(file);
         let image=ExpectedImage::capture(&exe,sha).unwrap();
         let mut command=Command::new(&exe);

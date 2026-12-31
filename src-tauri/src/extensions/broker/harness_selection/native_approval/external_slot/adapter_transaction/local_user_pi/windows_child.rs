@@ -100,7 +100,7 @@ impl WinEnvironment{
 pub(super) fn environment(profile:&Path,session_dir:&Path)->Result<WinEnvironment>{
     let root=ExactDirectory::capture(session_dir).map_err(|_|"native Windows owned session directory invalid")?;
     windows_companion_identity::verify_local_profile_owner(&root)?;
-    let windows=os_directory(GetWindowsDirectoryW)?;
+    let windows=os_directory(GetSystemWindowsDirectoryW)?;
     let system=os_directory(GetSystemDirectoryW)?;
     if !system.starts_with(&windows){return Err("native Windows system directory scope invalid".into())}
     let home=private_subdir(session_dir,"home",true)?;

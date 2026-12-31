@@ -340,6 +340,56 @@ describe("bounded native user-mode actions", () => {
     ).toBeNull();
     expect(invoke).not.toHaveBeenCalled();
   });
+
+  it("keeps a free scoped Alt+9 chord out of focused typeahead and editable targets, but opens the form from the ordinary button", () => {
+    const catalog = decodeUserModeActionCatalog({
+      ...catalogRaw,
+      actions: [{ exact, action: { ...declaration, shortcut: "alt+9" } }],
+    });
+    if (!catalog) throw Error("fixture catalog");
+    const options = { altKey: true, key: "9", code: "Digit9" };
+    const view = render(
+      <div role="menu">
+        <UserModeActionMenu
+          catalog={catalog}
+          surface="settings"
+          onRefresh={() => undefined}
+        />
+      </div>,
+    );
+    let button = screen.getByRole("button", { name: /Inspect.*demo.action/ });
+    button.focus();
+    expect(fireEvent.keyDown(button, options)).toBe(true);
+    expect(
+      screen.queryByRole("button", { name: "Submit for native confirmation" }),
+    ).toBeNull();
+    view.rerender(
+      <UserModeActionMenu
+        catalog={catalog}
+        surface="settings"
+        onRefresh={() => undefined}
+      />,
+    );
+    // A future host-owned filter/input under this scoped menu must keep its
+    // editable input semantics. Dispatch through the actual ancestor handler.
+    const region = screen.getByRole("region", { name: "Extension actions" });
+    const input = document.createElement("input");
+    input.setAttribute("aria-label", "Test editable target");
+    region.append(input);
+    input.focus();
+    expect(fireEvent.keyDown(input, options)).toBe(true);
+    expect(
+      screen.queryByRole("button", { name: "Submit for native confirmation" }),
+    ).toBeNull();
+    input.remove();
+    button = screen.getByRole("button", { name: /Inspect.*demo.action/ });
+    button.focus();
+    expect(fireEvent.keyDown(button, options)).toBe(false);
+    expect(
+      screen.getByRole("button", { name: "Submit for native confirmation" }),
+    ).toBeVisible();
+    expect(invoke).not.toHaveBeenCalled();
+  });
   it("invalidates the current catalog and coalesces scoped events without admitting stale read or running a guest", async () => {
     const pending: Array<(value: unknown) => void> = [];
     invoke.mockImplementation(() => new Promise((done) => pending.push(done)));

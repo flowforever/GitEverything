@@ -21,6 +21,8 @@ import {
   formatBinding,
   isEditableTarget,
   isMac,
+  isTypeaheadKey,
+  isTypeaheadTarget,
 } from "@/lib/hotkeys/binding";
 import { useEffectiveBindings } from "@/lib/hotkeys/hotkeys";
 import {
@@ -510,11 +512,16 @@ export function UserModeActionMenu({
           isEditableTarget(event.target)
         )
           return;
-        const entry = uniqueScopedAction(
-          entries,
-          eventToBinding(event),
-          occupied,
-        );
+        const binding = eventToBinding(event);
+        // This opt-in extension shortcut is intentionally stricter than Core:
+        // a printable chord inside a menu/combobox belongs to that typeahead
+        // surface, even if Alt is held. Never steal its focused interaction.
+        if (
+          !binding ||
+          (isTypeaheadKey(binding) && isTypeaheadTarget(event.target))
+        )
+          return;
+        const entry = uniqueScopedAction(entries, binding, occupied);
         if (entry) {
           event.preventDefault();
           event.stopPropagation();

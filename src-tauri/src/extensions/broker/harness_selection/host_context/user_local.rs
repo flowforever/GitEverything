@@ -354,7 +354,7 @@ pub(crate) async fn confirm_action(admission:&LocalAdmission,window:&WebviewWind
     if body.is_empty()||body.len()>8192||body.chars().any(|c|!matches!(c,'\n'|'\t')&&(c.is_control()||matches!(c,'\u{061c}'|'\u{200e}'|'\u{200f}'|'\u{202a}'..='\u{202e}'|'\u{2066}'..='\u{2069}'))){
         return Err("local Harness action display invalid".into())
     }
-    let _guard=PickerGuard::take()?;
+    let guard=PickerGuard::take()?;
     admission.verify(window).await?;
     if !scope_current(&admission.host,admission.window,&admission.context,window,true){return Err("local Harness window is not focused".into())}
     choose(window,title,body,button,admission.expires.min(Instant::now()+PICK_TTL),&guard).await?;

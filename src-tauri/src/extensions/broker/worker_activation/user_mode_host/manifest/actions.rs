@@ -58,7 +58,7 @@ impl ActionField{
             Self::Text{max_bytes,..}=>(1..=256).contains(max_bytes),
             Self::Textarea{max_bytes,..}=>(1..=1024).contains(max_bytes),
             Self::Boolean{..}=>true,
-            Self::Integer{minimum,maximum}=>*minimum>=-1_000_000&&*maximum<=1_000_000&&minimum<=maximum,
+            Self::Integer{minimum,maximum,..}=>*minimum>=-1_000_000&&*maximum<=1_000_000&&minimum<=maximum,
             Self::Choice{options,..}=>(2..=8).contains(&options.len())&&
                 options.iter().all(|v|visible(v,64))&&options.iter().collect::<BTreeSet<_>>().len()==options.len(),
         }

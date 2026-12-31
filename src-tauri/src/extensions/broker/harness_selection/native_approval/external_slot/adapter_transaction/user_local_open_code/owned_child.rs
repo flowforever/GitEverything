@@ -303,7 +303,8 @@ impl OwnedPeer{
         let home=tempfile::Builder::new().prefix("giteverything-local-opencode-").tempdir().map_err(|_|AdapterError::State)?;
         use crate::extensions::broker::harness_selection::host_context::user_local::verify_private_local_directory;
         let tmp=home.path().join("tmp");
-        let mut builder=fs::DirBuilder::new();
+        #[cfg(unix)] let mut builder=fs::DirBuilder::new();
+        #[cfg(not(unix))] let builder=fs::DirBuilder::new();
         #[cfg(unix)]{use std::os::unix::fs::DirBuilderExt;builder.mode(0o700);}
         builder.create(&tmp).map_err(|_|AdapterError::State)?;
         verify_private_local_directory(home.path()).map_err(|_|AdapterError::Denied)?;

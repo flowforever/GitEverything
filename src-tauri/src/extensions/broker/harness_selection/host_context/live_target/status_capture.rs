@@ -169,7 +169,7 @@ impl WorkerTargetLease{
 /// Snapshot excludes submodule internals by explicit native Git policy.
 impl WorkerTargetLease{
     pub(in crate::extensions::broker) async fn capture_user_mode_status(&self,window:&WebviewWindow,
-        permit:&crate::extensions::broker::worker_activation::user_mode::UserModeInvocationContext)->Result<[u32;4]>{
+        permit:&crate::extensions::broker::worker_activation::user_mode::UserModeInvocationContext<'_>)->Result<[u32;4]>{
         if !std::ptr::eq(self,permit.target()){return Err("native Worker target mismatch");}
         permit.confirm_current().map_err(|_|"native Worker target changed")?;
         self.recheck_user_mode(window).await?;

@@ -94,7 +94,11 @@ const result = {
   generation: "7",
   summary: "literal <b>status</b>",
 };
-beforeEach(() => invoke.mockReset());
+beforeEach(() => {
+  // Vitest treats a returned function as a hook cleanup. Do not return the
+  // native mock itself: the cleanup would invoke it without a command.
+  invoke.mockReset();
+});
 afterEach(cleanup);
 
 it("strictly decodes only language-sandbox status and typed untrusted Worker result", () => {
@@ -363,8 +367,15 @@ it("accepts only the exact schema5 user-mode Host inspection profile and unique 
   expect(
     decodeExecutablePackageInspection(typed, exact)?.package.schemaVersion,
   ).toBe(5);
+  // Action-only schema5 packages may declare zero host permissions. The
+  // metadata receipt remains explicitly disabled and grants no direct run.
+  const actionOnly = decodeExecutablePackageInspection(
+    { ...typed, package: { ...typed.package, declaredPermissions: [] } },
+    exact,
+  );
+  expect(actionOnly?.package.declaredPermissions).toEqual([]);
+  expect(actionOnly?.package.executionEnabled).toBe(false);
   for (const patch of [
-    { declaredPermissions: [] },
     { declaredPermissions: ["ambient filesystem"] },
     {
       declaredPermissions: [
@@ -511,7 +522,7 @@ it("lists and explicitly binds/revokes only an exact native compatible capabilit
   );
   expect(await screen.findByText("Not selected")).toBeVisible();
 });
-it("never directly runs provider-only or unprepared native status", async () => {
+it("never directly runs provider-only, unprepared or action-only native status", async () => {
   invoke
     .mockResolvedValueOnce([exact])
     .mockResolvedValueOnce(typedInspection(exact))
@@ -520,7 +531,12 @@ it("never directly runs provider-only or unprepared native status", async () => 
       ...status(exact, true),
       role: "typed-consumer",
       targetPrepared: false,
-    });
+    })
+    .mockResolvedValueOnce({
+      ...typedInspection(exact),
+      package: { ...typedInspection(exact).package, declaredPermissions: [] },
+    })
+    .mockResolvedValueOnce({ ...status(exact, true), role: "action-only" });
   const user = userEvent.setup();
   render(<UserModeExecutablePanel />);
   await user.click(
@@ -547,6 +563,21 @@ it("never directly runs provider-only or unprepared native status", async () => 
     screen.getByRole("button", { name: "Refresh user-mode status" }),
   );
   expect(await screen.findByText("Not prepared")).toBeVisible();
+  expect(
+    screen.getByRole("button", { name: "Run worktree status" }),
+  ).toBeDisabled();
+  await user.click(screen.getByRole("button", { name: "Inspect package" }));
+  await screen.findByRole("region", {
+    name: "Verified user-mode package details",
+  });
+  await user.click(
+    screen.getByRole("button", { name: "Refresh user-mode status" }),
+  );
+  expect(
+    await screen.findByText(
+      "Use Extension actions to submit a typed form with native confirmation.",
+    ),
+  ).toBeVisible();
   expect(
     screen.getByRole("button", { name: "Run worktree status" }),
   ).toBeDisabled();

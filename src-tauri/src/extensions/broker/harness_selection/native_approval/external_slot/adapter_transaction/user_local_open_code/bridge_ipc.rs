@@ -404,4 +404,4 @@ mod tests{
 #[cfg(any(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64")),target_os="macos",windows))]
 pub(super) use platform::{BridgeStage,BridgeWorker};
 #[cfg(any(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64")),target_os="macos",windows))]
-pub(crate) use platform::{BridgeEvent,BridgeChannel,Invocation};
+pub(crate) use platform::{BridgeEvent,Invocation};

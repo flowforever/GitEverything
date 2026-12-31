@@ -1,0 +1,11 @@
+{
+  "kind": "fix",
+  "rationale": "The existing review/navigation/tray changelog is carried into this refactor with formatting only. Preserve the current candidate's exact old comparison and unsent draft until adoption, focus-bound file-history arrows, and uncertain activity suppression with recent known worktrees retained across a failed refresh. Existing product journeys only; registration is not an execution or historical baseline admission.",
+  "fragments": ["changelog.d/fixed-review-navigation-and-tray-activity.md"],
+  "cases": ["GE-MR-005", "GE-DIF-007", "GE-WT-004"],
+  "assertions": [
+    "src/test/mr-refresh-retained-comparison.test.tsx",
+    "test/apple-review-browser/file-navigation-keys.mjs",
+    "src/test/tray-activity-generation-lifecycle.test.tsx"
+  ]
+}
