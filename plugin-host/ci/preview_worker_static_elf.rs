@@ -1,6 +1,7 @@
 // Standalone read-only adapter around the *unchanged* app ELF parser.
 // This process inspects a held FD supplied by the candidate producer;
 // neither this shim nor the producer executes the Worker bytes.
+use std::io::SeekFrom;
 const MAX_BINARY:u64=256*1024*1024;
 #[derive(Clone,Copy)] enum Arch{X86_64,Aarch64}
 #[derive(Debug)] enum ProvenanceError{StaticImageProfileUnavailable}

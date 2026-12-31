@@ -96,16 +96,6 @@ jobs:
         run: |
           /usr/bin/python3 -I -B -c 'import os, sys; assert sys.version_info[:2] == (3, 12); sys.path.insert(0, "plugin-host/ci"); import preview_worker_linux_static as m; m.check_env(os.environ)'
           /usr/bin/python3 -B plugin-host/ci/preview_worker_linux_static.test.py
-      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
-        with:
-          python-version: "3.12"
-      - name: Exact stable Worker packaging guard tests (no build)
-        shell: bash
-        run: |
-          set -euo pipefail
-          python -B plugin-host/ci/preview_worker_package.test.py
-          python -B plugin-host/ci/preview_worker_resources.test.py
-          python -B plugin-host/ci/stable_user_worker_package.test.py
       - name: Exact source and pinned Rust toolchain
         shell: bash
         run: |
@@ -121,6 +111,35 @@ jobs:
           grep -Fx 'release: 1.98.0' "$proof/rust-version.txt"
           grep -Fx 'commit-hash: 88d9e12ae178fab0fb5cc050a94da85685d449ea' "$proof/rust-version.txt"
           grep -Fx "host: $EXPECTED_HOST" "$proof/rust-version.txt"
+      - name: Compile and exercise exact Linux static ELF inspector on held fixtures
+        if: matrix.platform == 'linux'
+        shell: bash
+        env:
+          CARGO_PROFILE_DEV_DEBUG: ''
+        run: /usr/bin/python3 -B plugin-host/ci/preview_worker_static_elf.native.test.py
+      - name: Qualify exact static Linux Worker build and held binary before stable release
+        if: matrix.platform == 'linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Cargo parses an empty profile variable as invalid. Match stable's
+          # absent variable without changing the ordinary test job's profile.
+          unset CARGO_PROFILE_DEV_DEBUG
+          test -z "${CARGO_PROFILE_DEV_DEBUG+x}"
+          sudo apt-get update && sudo apt-get install -y musl-tools
+          rustup target add --toolchain 1.98.0 x86_64-unknown-linux-musl
+          /usr/bin/python3 -B plugin-host/ci/preview_worker_linux_static.native.py | tee "$RUNNER_TEMP/plugin-worker-tests/static-worker-native.log"
+          git diff --exit-code HEAD --
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: "3.12"
+      - name: Exact stable Worker packaging guard tests (no build)
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -B plugin-host/ci/preview_worker_package.test.py
+          python -B plugin-host/ci/preview_worker_resources.test.py
+          python -B plugin-host/ci/stable_user_worker_package.test.py
       - uses: Swatinem/rust-cache@v2
         env:
           RUSTUP_TOOLCHAIN: '1.98.0'
