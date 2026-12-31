@@ -73,9 +73,11 @@ chmod 700 "$root/app.AppImage"
 test -x "$root/squashfs-root/AppRun"
 # All input is synthetic. No external account, credentials, ambient network,
 # test bridge or worker execution outside the actual user-visible prompts.
-dbus-run-session -- xvfb-run -a -s '-screen 0 1440x900x24' bash -c '
+xvfb-run -a -s '-screen 0 1440x900x24' dbus-run-session -- bash -c '
  set -euo pipefail
  root="$GE_PLUGIN_ROOT"
+ test -n "${DISPLAY:-}" && test -n "${XAUTHORITY:-}"
+ dbus-update-activation-environment DISPLAY XAUTHORITY
  openbox --sm-disable >/evidence/window-manager.log 2>&1 & wm=$!
  app=""
  cleanup() {
