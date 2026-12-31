@@ -115,6 +115,11 @@ def read_pair(root, platform, env=os.environ, verify_files=True):
     root=pathlib.Path(root)
     require(platform in NAMES and root.is_dir() and not root.is_symlink())
     route=env.get("GE_PACKAGED_ROUTE")
+    if route=="published-smoke":
+        # Separate public version pair; never classify as frozen or PR candidate.
+        import runpy
+        helper=runpy.run_path(str(pathlib.Path(__file__).with_name("e2e-published-smoke.py")))
+        return helper["read_pair"](root,platform,env,verify_files)
     require(route in ("frozen","candidate"))
     descriptor=root/"pr-candidate-pair.json"
     if not descriptor.exists():

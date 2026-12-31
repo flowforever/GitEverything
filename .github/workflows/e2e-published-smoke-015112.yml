@@ -1,0 +1,146 @@
+name: Published package smoke 0.15.112
+
+# One exact post-publication regression branch. No App build, no PR-candidate
+# authorization, no historical baseline admission, no signing key or publish.
+on:
+  push:
+    branches: ['test/e2e-published-smoke-015112']
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    if: github.repository == 'flowforever/GitEverything' && github.repository_id == '1460836179' && github.ref == 'refs/heads/test/e2e-published-smoke-015112'
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux
+            runner: ubuntu-24.04
+          - platform: windows
+            runner: windows-2025
+          - platform: macos
+            runner: macos-26-intel
+    env:
+      GE_PACKAGED_ROUTE: published-smoke
+      GE_SMOKE_PLATFORM: ${{ matrix.platform }}
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@v7
+        env:
+          GIT_CONFIG_COUNT: '1'
+          GIT_CONFIG_KEY_0: core.autocrlf
+          GIT_CONFIG_VALUE_0: 'false'
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Verify exact source closure and set fixture paths
+        shell: python
+        run: |
+          import os, pathlib, subprocess
+          base="aac2f540665f6c282ac2887d21b29e463c2ac0cd"
+          def git(*args):
+              return subprocess.check_output(["git",*args],text=True).strip()
+          assert git("rev-parse","HEAD")==os.environ["GITHUB_SHA"]
+          subprocess.run(["git","merge-base","--is-ancestor",base,"HEAD"],check=True)
+          expected={
+              ".github/workflows/e2e-published-smoke-015112.yml",
+              "scripts/e2e-published-smoke-pins.json",
+              "scripts/e2e-published-smoke.py",
+              "scripts/e2e-published-smoke.test.py",
+              "scripts/e2e-packaged-pair.py",
+              "scripts/e2e-packaged-performance.py",
+              "scripts/e2e-packaged-linux.sh",
+              "scripts/e2e-packaged-macos.sh",
+              "scripts/e2e-packaged-windows.ps1",
+          }
+          assert set(git("diff","--name-only",base,"HEAD").splitlines())==expected, "Unexpected source change"
+          # Exact canonical bytes of every changed source file; no Windows CRLF rewrite.
+          for name in expected:
+              assert subprocess.check_output(["git","show","HEAD:"+name])==pathlib.Path(name).read_bytes(), name
+          temp=pathlib.Path(os.environ["RUNNER_TEMP"])
+          inp=temp/"ge-published-input"
+          out=temp/"ge-published-smoke-evidence"
+          assert not inp.exists()
+          out.mkdir()
+          with open(os.environ["GITHUB_ENV"],"a",encoding="utf-8") as f:
+              f.write(f"GE_PACKAGED_DIR={inp}\nGE_E2E_OUTPUT_DIR={out}\n")
+      - name: Validate smoke and existing fixture contracts
+        shell: python
+        run: |
+          import subprocess,sys
+          for cmd in [
+              ["-m","pip","install","--disable-pip-version-check","--only-binary=:all:","cryptography==50.0.0"],
+              ["scripts/e2e-published-smoke.test.py"],
+              ["scripts/e2e-packaged-pair.test.py"],
+              ["scripts/e2e-packaged-performance.test.py"],
+              ["scripts/e2e-packaged-profile.test.py"],
+          ]:
+              subprocess.run([sys.executable,*cmd], check=True)
+      - name: Download exact signed published pair and verify updater signatures
+        shell: python
+        run: |
+          import os,pathlib,subprocess,sys
+          out=pathlib.Path(os.environ["GE_E2E_OUTPUT_DIR"])/"published-download.json"
+          with out.open("xb") as f:
+              subprocess.run([sys.executable,"scripts/e2e-published-smoke.py","download",
+                              os.environ["GE_PACKAGED_DIR"],os.environ["GE_SMOKE_PLATFORM"]],stdout=f,check=True)
+      - name: Build isolated Linux runtime dependencies only (no application compilation)
+        if: matrix.platform == 'linux'
+        run: |
+          docker build -t ge-e2e-package-linux -f test/e2e/packaged/Dockerfile test/e2e/packaged
+          docker image inspect ge-e2e-package-linux --format '{{.Id}}' > "$GE_E2E_OUTPUT_DIR/container-image.txt"
+      - name: Launch the two actual signed AppImages in offline fixture
+        if: matrix.platform == 'linux'
+        run: |
+          docker run --rm --network none \
+            -e GE_PACKAGED_CONTAINER=offline-fixture -e GE_PACKAGED_ROUTE \
+            -e RUNNER_ENVIRONMENT -e GITHUB_REPOSITORY -e GITHUB_REPOSITORY_ID -e GITHUB_REF \
+            -e GITHUB_SHA -e GITHUB_RUN_ID -e GITHUB_RUN_ATTEMPT -e GITHUB_EVENT_NAME -e GITHUB_JOB \
+            -v "$GE_PACKAGED_DIR:/packages:ro" \
+            -v "$GE_E2E_OUTPUT_DIR:/evidence" \
+            -v "$GITHUB_WORKSPACE/scripts/e2e-packaged-linux.sh:/test.sh:ro" \
+            -v "$GITHUB_WORKSPACE/scripts/e2e-packaged-profile.py:/profile-fixture.py:ro" \
+            -v "$GITHUB_WORKSPACE/scripts/e2e-packaged-performance.py:/performance.py:ro" \
+            -v "$GITHUB_WORKSPACE/scripts/e2e-packaged-pair.py:/package-pair.py:ro" \
+            -v "$GITHUB_WORKSPACE/scripts/e2e-published-smoke.py:/e2e-published-smoke.py:ro" \
+            -v "$GITHUB_WORKSPACE/scripts/e2e-published-smoke-pins.json:/e2e-published-smoke-pins.json:ro" \
+            ge-e2e-package-linux bash /test.sh
+      - name: Actual NSIS install, in-place upgrade, launch, rollback and uninstall
+        if: matrix.platform == 'windows'
+        shell: pwsh
+        run: scripts/e2e-packaged-windows.ps1
+      - name: Actual DMG copy, replace, launch and rollback
+        if: matrix.platform == 'macos'
+        run: bash scripts/e2e-packaged-macos.sh
+      - name: Check actual result scope and roster without historical admission
+        shell: python
+        run: |
+          import json,os,pathlib
+          p=os.environ["GE_SMOKE_PLATFORM"]
+          out=pathlib.Path(os.environ["GE_E2E_OUTPUT_DIR"])
+          receipt=json.loads((out/"published-download.json").read_text(encoding="utf-8"))
+          evidence=json.loads((out/f"packaged-{p}-evidence.json").read_text(encoding="utf-8-sig"))
+          assert receipt["stableUpdaterSignaturesVerified"] is True
+          pair=evidence["packagePair"]
+          assert evidence["sourceSha"]==os.environ["GITHUB_SHA"] and str(evidence["githubRunId"])==os.environ["GITHUB_RUN_ID"]
+          assert evidence["platform"]==p and evidence["layer"]=="packaged-published-smoke"
+          assert pair["caseAdmitted"] is False and pair["candidate"] is False
+          assert pair["releasePins"]==receipt["releasePins"]
+          assert pair["oldVersion"]=="0.15.111" and pair["candidateVersion"]=="0.15.112"
+          assert len(evidence["checks"])=={"linux":3,"windows":5,"macos":3}[p]
+          assert all(x["result"]=="passed" for x in evidence["checks"])
+          print(f"{p}: {len(evidence['checks'])} actual published-package smoke subchecks passed; no historical admission")
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: e2e-published-smoke-${{ matrix.platform }}-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: ${{ env.GE_E2E_OUTPUT_DIR }}
+          if-no-files-found: error
+          retention-days: 14
