@@ -11,7 +11,16 @@ import {
   type RepositoryRouteEntry,
   useRepositoryRoutePaletteEntries,
 } from "@/features/extensions/repository-route-palette";
+import {
+  UserModeActionForm,
+  userModeActionsFor,
+  useUserModeActionCatalog,
+} from "@/features/extensions/UserModeActions";
 import { recordDiagnostic } from "@/lib/diagnostics";
+import {
+  type UserModeActionEntry,
+  userModeActionKey,
+} from "@/lib/extensions/user-mode-actions";
 import { formatBinding } from "@/lib/hotkeys/binding";
 import {
   dispatchAction,
@@ -65,6 +74,13 @@ export function CommandPalette({
   const dashboardEntries = useDashboardPaletteEntries();
   const routeEntries = useRepositoryRoutePaletteEntries();
   const bindings = useEffectiveBindings();
+  const { catalog, generation } = useUserModeActionCatalog(open);
+  const [actionSelection, setActionSelection] = useState<{
+    entry: UserModeActionEntry;
+    generation: number;
+  } | null>(null);
+  const actionEntry =
+    actionSelection?.generation === generation ? actionSelection.entry : null;
   const [query, setQuery] = useState("");
   const [highlight, setHighlight] = useState(0);
   const listRef = useRef<HTMLUListElement>(null);
@@ -117,6 +133,7 @@ export function CommandPalette({
   useSeedOnOpen(open, () => {
     setQuery("");
     setHighlight(0);
+    setActionSelection(null);
   });
 
   const tokens = queryTokens(query);
@@ -144,6 +161,21 @@ export function CommandPalette({
         key: `dashboard:${entry.key}`,
         label: entry.title,
         category: `Extension · ${entry.owner} · ${entry.pluginId}`,
+        entry,
+      })),
+    ...userModeActionsFor(catalog, "palette")
+      .filter((entry) =>
+        matchesActionText(
+          tokens,
+          entry.action.title,
+          `Extension action · ${entry.exact.identity.id}`,
+        ),
+      )
+      .map((entry) => ({
+        kind: "userModeAction" as const,
+        key: `user-mode-action:${userModeActionKey(entry)}`,
+        label: entry.action.title,
+        category: `Extension action · ${entry.exact.identity.id}`,
         entry,
       })),
     ...routeEntries
@@ -180,8 +212,13 @@ export function CommandPalette({
     item:
       | { kind: "builtin"; actionId: ActionId }
       | { kind: "dashboard"; entry: DashboardPaletteEntry }
-      | { kind: "extensionRoute"; entry: RepositoryRouteEntry },
+      | { kind: "extensionRoute"; entry: RepositoryRouteEntry }
+      | { kind: "userModeAction"; entry: UserModeActionEntry },
   ) {
+    if (item.kind === "userModeAction") {
+      setActionSelection({ entry: item.entry, generation });
+      return;
+    }
     // A dispatched command owns its destination. Do not restore old source
     // selection even if it happens to leave the previous host focused.
     if (origin.current?.renderedSelection)
@@ -220,72 +257,88 @@ export function CommandPalette({
         finalFocus={finalFocus}
       >
         <DialogTitle className="sr-only">Command palette</DialogTitle>
-        <div className="shrink-0 border-b p-2">
-          <Input
-            ref={inputRef}
-            value={query}
-            onChange={(e) => {
-              setQuery(e.target.value);
-              setHighlight(0);
+        {open && actionEntry ? (
+          <UserModeActionForm
+            key={userModeActionKey(actionEntry)}
+            entry={actionEntry}
+            onBack={() => {
+              setActionSelection(null);
+              requestAnimationFrame(() => inputRef.current?.focus());
             }}
-            onKeyDown={onKeyDown}
-            placeholder="Type a command…"
-            aria-label="Search commands"
           />
-        </div>
-        {items.length === 0 ? (
-          <p className="px-3 py-6 text-center text-xs text-muted-foreground break-all">
-            No matching commands here.
-          </p>
         ) : (
-          <ul ref={listRef} className="max-h-80 min-h-0 overflow-y-auto py-1">
-            {items.map((action, index) => {
-              const binding =
-                action.kind === "builtin"
-                  ? bindings.get(action.actionId)
-                  : null;
-              return (
-                <li key={action.key}>
-                  <button
-                    type="button"
-                    data-highlighted={index === active || undefined}
-                    className={cn(
-                      "flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs",
-                      index === active
-                        ? "bg-accent text-accent-foreground"
-                        : "hover:bg-muted/60",
-                    )}
-                    onMouseMove={() => setHighlight(index)}
-                    onClick={() => run(action)}
-                  >
-                    <span className="min-w-0 flex-1 truncate">
-                      {action.label}
-                    </span>
-                    <span
-                      title={
-                        action.kind === "extensionRoute"
-                          ? action.category
-                          : undefined
-                      }
-                      className={cn(
-                        "text-[11px] text-muted-foreground",
-                        action.kind !== "builtin"
-                          ? "max-w-[55%] min-w-0 truncate"
-                          : "shrink-0",
-                      )}
-                    >
-                      {action.category}
-                    </span>
-                    {binding && (
-                      <kbd className="shrink-0 rounded-none border bg-muted px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground">
-                        {formatBinding(binding)}
-                      </kbd>
-                    )}
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
+          <>
+            <div className="shrink-0 border-b p-2">
+              <Input
+                ref={inputRef}
+                value={query}
+                onChange={(e) => {
+                  setQuery(e.target.value);
+                  setHighlight(0);
+                }}
+                onKeyDown={onKeyDown}
+                placeholder="Type a command…"
+                aria-label="Search commands"
+              />
+            </div>
+            {items.length === 0 ? (
+              <p className="px-3 py-6 text-center text-xs text-muted-foreground break-all">
+                No matching commands here.
+              </p>
+            ) : (
+              <ul
+                ref={listRef}
+                className="max-h-80 min-h-0 overflow-y-auto py-1"
+              >
+                {items.map((action, index) => {
+                  const binding =
+                    action.kind === "builtin"
+                      ? bindings.get(action.actionId)
+                      : null;
+                  return (
+                    <li key={action.key}>
+                      <button
+                        type="button"
+                        data-highlighted={index === active || undefined}
+                        className={cn(
+                          "flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs",
+                          index === active
+                            ? "bg-accent text-accent-foreground"
+                            : "hover:bg-muted/60",
+                        )}
+                        onMouseMove={() => setHighlight(index)}
+                        onClick={() => run(action)}
+                      >
+                        <span className="min-w-0 flex-1 truncate">
+                          {action.label}
+                        </span>
+                        <span
+                          title={
+                            action.kind === "extensionRoute"
+                              ? action.category
+                              : undefined
+                          }
+                          className={cn(
+                            "text-[11px] text-muted-foreground",
+                            action.kind !== "builtin"
+                              ? "max-w-[55%] min-w-0 truncate"
+                              : "shrink-0",
+                          )}
+                        >
+                          {action.category}
+                        </span>
+                        {binding && (
+                          <kbd className="shrink-0 rounded-none border bg-muted px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground">
+                            {formatBinding(binding)}
+                          </kbd>
+                        )}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </>
         )}
       </DialogContent>
     </Dialog>

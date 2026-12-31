@@ -176,7 +176,7 @@ impl ExactDirectory {
         Ok(result)
     }
     pub(super) fn path(&self) -> &Path { &self.path }
-    #[cfg(unix)]
+    #[cfg(any(unix,windows))]
     pub(super) fn held_file(&self) -> &File { &self.held }
     pub(super) fn verify(&self) -> BrokerResult<()> {
         if canonical_directory(&self.path)? != self.path || directory_id(&self.held)? != self.id {

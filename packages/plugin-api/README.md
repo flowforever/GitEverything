@@ -1,5 +1,7 @@
 # GitEverything Plugin API, declarative preview
 
+The package version 1.0.0-preview.2 is available through the exact canonical master SDK workflow artifact as `giteverything-plugin-api-1.0.0-preview.2.tgz`; see [offline distribution and verification](https://github.com/flowforever/GitEverything/blob/master/packages/plugin-sdk/DISTRIBUTION.md). Plugin API contract version remains 1.0.0. The distinct `./user-mode-host.schema.json` export is the typed executable schema 5 declaration for the user-mode runtime, not a grant, activation, or evidence of a native installed Worker. Use the SDK `user-mode-host` typed validator for its separate contract.
+
 API version 1.0.0, manifest schema version 1. This package describes the narrow
 preview accepted by the host, not the complete proposed platform. No plugin
 runtime, RPC transport, tool execution or third-party package registry is

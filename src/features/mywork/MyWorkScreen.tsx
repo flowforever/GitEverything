@@ -70,6 +70,7 @@ import {
 import { ExtensionDashboardPanel } from "@/features/extensions/ExtensionDashboardPanel";
 import { PassiveExtensionShelf } from "@/features/extensions/PassiveExtensionShelf";
 import { useExtensionContributions } from "@/features/extensions/registry";
+import { UserModeActionSlot } from "@/features/extensions/UserModeActions";
 import { claimRepoOpen } from "@/features/repository/useOpenRepoByPath";
 import {
   detachedReviewKey,
@@ -1553,6 +1554,11 @@ export function MyWorkScreen({
                   {t("Watch MR")}
                 </Button>
               )}
+              <UserModeActionSlot
+                surface="myWork"
+                contextKey={category}
+                active={active}
+              />
               <Button
                 variant="ghost"
                 size="sm"

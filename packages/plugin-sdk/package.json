@@ -1,6 +1,6 @@
 {
   "name": "@giteverything/plugin-sdk",
-  "version": "1.0.0-preview.1",
+  "version": "1.0.0-preview.2",
   "private": true,
   "type": "module",
   "license": "Apache-2.0",
@@ -40,6 +40,10 @@
     "./capability-services": {
       "types": "./capability-services.d.mts",
       "default": "./capability-services.mjs"
+    },
+    "./user-mode-host": {
+      "types": "./user-mode-host.d.mts",
+      "default": "./user-mode-host.mjs"
     }
   },
   "bin": {

@@ -1,10 +1,15 @@
 //! Fixed first-party native Sidecar reference. No filesystem/Git, environment,
 //! account, provider, shell, arbitrary command or production IPC. Stdio only.
-#![forbid(unsafe_code)]
+#![deny(unsafe_code)]
+#[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64")))]
+#[allow(unsafe_code)]
+mod linux_confined;
 use ge_worktree_status_contract::{transform,Budget,COMPUTE_STEPS,REQUEST_SIZE};
 use std::{io::{self,Read,Write},process::ExitCode};
 fn main()->ExitCode{
     let args:Vec<_>=std::env::args_os().collect();
+    #[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64")))]
+    if args.len()==2&&args[1]=="--worktree-status-confined-v1"{linux_confined::run();}
     // Deliberate fixed fault modes exist only in this reference binary; no
     // external executable launch, no OS sandbox or production registration.
     if args.len()==2&&args[1]=="--synthetic-crash"{panic!("fixed synthetic sidecar panic");}

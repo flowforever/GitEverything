@@ -13,6 +13,7 @@ mod linux_image;
 pub(in crate::extensions::broker) use linux_image::TrustBoundStagedImage;
 mod release_trust;
 mod installed_resources;
+pub(in crate::extensions::broker) use installed_resources::{UserModeWorker,user_mode_worker_compile_pin};
 pub(in crate::extensions::broker) use release_trust::{InstalledInvocationTrust,InvocationTrustView};
 #[cfg(windows)]
 mod windows_containment;

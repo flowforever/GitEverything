@@ -18,6 +18,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
+import { UserModeActionSlot } from "@/features/extensions/UserModeActions";
 import { isRefactorPreview } from "@/lib/app-display-name";
 import { recordDiagnostic } from "@/lib/diagnostics";
 import { useT } from "@/lib/i18n/runtime";
@@ -51,6 +52,8 @@ import {
 import { LocalCompanionContextPanel } from "./LocalCompanionContextPanel";
 import { useExtensionRegistry } from "./registry";
 import { StructuredViewContent } from "./StructuredViewContent";
+import { UserLocalHarnessPanel } from "./UserLocalHarnessPanel";
+import { UserModeExecutablePanel } from "./UserModeExecutablePanel";
 import { WorkerInvocationStatusPanel } from "./WorkerInvocationStatusPanel";
 
 type PickedExtension =
@@ -971,6 +974,9 @@ export function ExtensionsSection({
           developerMode={state?.developerMode === true}
         />
       )}
+      <UserModeExecutablePanel developerMode={state?.developerMode === true} />
+      <UserModeActionSlot surface="settings" contextKey="extensions-settings" />
+      <UserLocalHarnessPanel />
       {isRefactorPreview && <WorkerInvocationStatusPanel />}
       {isRefactorPreview && <ExecutableQuarantinePanel />}
 

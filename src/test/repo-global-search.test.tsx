@@ -12,6 +12,7 @@ import { useMemo, useRef, useState } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { DiffViewer } from "@/features/diff/DiffViewer";
 import {
+  type ExtensionState,
   type ExtensionSummary,
   extensionKey,
   listExtensions,
@@ -576,7 +577,17 @@ it("removes a revoked dashboard palette action while open and keeps the other pl
   await act(async () => {
     await client.invalidateQueries({ queryKey: extensionKey, exact: true });
   });
-  expect(dialog.queryByRole("button", { name: /fixture.beta/ })).toBeNull();
+  await waitFor(() => {
+    const state = client.getQueryState<ExtensionState>(extensionKey);
+    expect(state?.status).toBe("success");
+    expect(state?.fetchStatus).toBe("idle");
+    expect(state?.isInvalidated).toBe(false);
+    expect(
+      state?.data?.plugins.find((plugin) => plugin.id === palettePlugins[1]!.id)
+        ?.enabled,
+    ).toBe(false);
+    expect(dialog.queryByRole("button", { name: /fixture.beta/ })).toBeNull();
+  });
   expect(dialog.getByRole("button", { name: /fixture.alpha/ })).toBeVisible();
   fireEvent.change(dialog.getByRole("textbox", { name: "Search commands" }), {
     target: { value: "Changes" },

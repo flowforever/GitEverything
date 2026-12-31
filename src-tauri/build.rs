@@ -30,6 +30,9 @@ fn main() {
             .flag("-fobjc-arc")
             .compile("ge_finder_service");
         println!("cargo:rustc-link-lib=framework=AppKit");
+        println!("cargo:rerun-if-changed=native/opencode-peer.macos.c");
+        cc::Build::new().file("native/opencode-peer.macos.c").compile("ge_opencode_peer");
+        println!("cargo:rustc-link-lib=proc");
     }
     tauri_build::build()
 }

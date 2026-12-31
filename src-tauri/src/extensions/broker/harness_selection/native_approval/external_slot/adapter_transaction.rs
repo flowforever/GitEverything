@@ -13,13 +13,17 @@ use std::time::{Duration,Instant,SystemTime};
 use uuid::Uuid;
 use tauri::WebviewWindow;
 use tauri_plugin_dialog::{DialogExt,MessageDialogButtons,MessageDialogKind};
-use super::super::super::host_context::{verify_adapter_operation_window,with_adapter_operation_window};
+use super::super::super::host_context::{verify_adapter_operation_window,verify_user_local_operation_window,with_adapter_operation_window};
 mod provider_ingress;
 mod session;
 mod session_manager;
 mod local_curated_actor;
 mod local_curated_projection;
 mod local_curated_runtime;
+pub(crate) mod local_user_pi;
+mod local_user_pi_bridge;
+pub(crate) mod user_local_open_code;
+pub(crate) mod user_local_runtime;
 use session::{OwnerKey,OwnedSessions,Candidate};
 use provider_ingress::{ProviderIngress,ReplyKind,BootstrapVerifier,AssistantMetadata};
 use crate::extensions::broker::harness_process::{AdapterPacketReceiver,AdapterPacket,AdapterPacketReplyKind,AdapterTransportProof};
@@ -132,7 +136,10 @@ impl NativeDialogGate{
         Ok(NativeDialogLease(Arc::clone(self)))
     }
 }
-struct NativeDialogLease(Arc<NativeDialogGate>);
+pub(in crate::extensions::broker) struct NativeDialogLease(Arc<NativeDialogGate>);
+pub(in crate::extensions::broker) fn acquire_local_dialog_lease()->std::result::Result<NativeDialogLease,&'static str>{
+    NativeDialogGate::global().acquire().map_err(|_|"finish the current native Harness dialog first")
+}
 impl Drop for NativeDialogLease{fn drop(&mut self){self.0.0.store(false,Ordering::Release);}}
 struct NativeActionSlot{owner:Uuid,pending:Mutex<Option<PendingAction>>}
 impl NativeActionSlot{
@@ -146,6 +153,13 @@ impl NativeActionSlot{
     }
     fn request(self:&Arc<Self>,window:&WebviewWindow,window_generation:Uuid,binding:&Binding,action:Action,text:String)->Result<ActionId>{
         if !verify_adapter_operation_window(window,window_generation,true)||!bounded_text(&text,8192){return Err(AdapterError::Denied)}
+        self.request_dialog(window,binding,action,text)
+    }
+    fn request_local(self:&Arc<Self>,window:&WebviewWindow,window_generation:Uuid,binding:&Binding,action:Action,text:String)->Result<ActionId>{
+        if !verify_user_local_operation_window(window,window_generation,true)||!bounded_text(&text,8192){return Err(AdapterError::Denied)}
+        self.request_dialog(window,binding,action,text)
+    }
+    fn request_dialog(self:&Arc<Self>,window:&WebviewWindow,binding:&Binding,action:Action,text:String)->Result<ActionId>{
         let held=NativeDialogGate::global().acquire()?;
         let id=self.reserve(binding,action,Instant::now())?;
         let weak=Arc::downgrade(self);
@@ -172,6 +186,10 @@ impl NativeActionSlot{
     }
     fn consume(&self,window:&WebviewWindow,window_generation:Uuid,id:ActionId,binding:&Binding,action:Action,now:Instant)->Result<ActionPermit>{
         if !verify_adapter_operation_window(window,window_generation,false){return Err(AdapterError::Stale)}
+        self.consume_state(id,binding,action,now)
+    }
+    fn consume_local(&self,window:&WebviewWindow,window_generation:Uuid,id:ActionId,binding:&Binding,action:Action,now:Instant)->Result<ActionPermit>{
+        if !verify_user_local_operation_window(window,window_generation,false){return Err(AdapterError::Stale)}
         self.consume_state(id,binding,action,now)
     }
     fn revoke(&self,id:ActionId){

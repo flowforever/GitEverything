@@ -163,6 +163,44 @@ impl WorkerTargetLease{
 }
 
 
+/// Local user-mode only: explicit native consent to the exact prepared target
+/// permits one fixed credential-free native read. It does not claim the
+/// protected status permit or disclose path, raw status, filenames or content.
+/// Snapshot excludes submodule internals by explicit native Git policy.
+impl WorkerTargetLease{
+    pub(in crate::extensions::broker) async fn capture_user_mode_status(&self,window:&WebviewWindow,
+        permit:&crate::extensions::broker::worker_activation::user_mode::UserModeInvocationContext)->Result<[u32;4]>{
+        if !std::ptr::eq(self,permit.target()){return Err("native Worker target mismatch");}
+        permit.confirm_current().map_err(|_|"native Worker target changed")?;
+        self.recheck_user_mode(window).await?;
+        let raw=read(&self.observation.target.checkout,BrokerGitRead::UserModeStatus,MAX_RAW).await?;
+        let text=std::str::from_utf8(&raw).map_err(|_|"native status invalid")?;
+        let parsed=crate::git::status::parse_status_v2(text);
+        let result=exact_counts(&raw,&parsed,self.context().head())?;
+        self.recheck_user_mode(window).await?;
+        permit.confirm_current().map_err(|_|"native Worker target changed")?;
+        Ok(result)
+    }
+}
+
+#[cfg(all(target_os="linux",target_arch="x86_64"))]
+impl PreparedObservation{
+    // Exact first-party Sidecar native consent, separate from WASM and
+    // protected status receipts. No renderer paths, counts or authority.
+    pub(in crate::extensions::broker::harness_selection::host_context) async fn capture_local_sidecar_status(&self,window:&WebviewWindow,
+        permit:&super::super::user_local::sidecar::linux::SidecarConsent)->std::result::Result<[u32;4],String>{
+        if !permit.owns(self){return Err("native Sidecar target mismatch".into())}
+        permit.verify(window).await?;
+        let raw=read(&self.target.checkout,BrokerGitRead::UserModeStatus,MAX_RAW).await?;
+        let text=std::str::from_utf8(&raw).map_err(|_|"native Sidecar status invalid")?;
+        let parsed=crate::git::status::parse_status_v2(text);
+        let result=exact_counts(&raw,&parsed,self.context.head())?;
+        permit.verify(window).await?;
+        Ok(result)
+    }
+}
+
+
 #[cfg(test)]
 mod tests{
     use super::*;

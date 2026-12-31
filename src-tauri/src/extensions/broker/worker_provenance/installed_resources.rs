@@ -183,6 +183,16 @@ impl UntrustedInstalledResources{
         let (resources,trust)=channel.installed_paths(Target::current()?,&resources,&app_data)?;
         Self::read_for_channel(&resources,&trust,&app.package_info().version.to_string(),channel)
     }
+    fn from_app_user_mode(app:&AppHandle)->Result<Self>{
+        let identifier=&app.config().identifier;
+        let channel=InstalledChannel::from_host(crate::app_identity::REFACTOR_PREVIEW,
+            option_env!("GITDESKTOP_FORK_STABLE").is_some(),identifier)?;
+        let resources=app.path().resource_dir().map_err(|_|file_error())?;
+        let app_data=app.path().app_data_dir().map_err(|_|file_error())?;
+        let (resources,trust)=channel.installed_paths(Target::current()?,&resources,&app_data)?;
+        // Do not consume separate strict role metadata or infer its success.
+        Self::read_bundle(&resources,&trust,channel.identifier(),&app.package_info().version.to_string(),channel.label(),false)
+    }
     // Existing deterministic synthetic Preview fixture, never a host selector.
     #[cfg(test)]
     pub(super) fn read(resources:&Path,trust:&Path,identifier:&str,bundle:&str)->Result<Self>{
@@ -192,6 +202,9 @@ impl UntrustedInstalledResources{
         Self::read_untrusted_bytes(resources,trust,channel.identifier(),bundle,channel.label())
     }
     fn read_untrusted_bytes(resources:&Path,trust:&Path,identifier:&str,bundle:&str,channel:&str)->Result<Self>{
+        Self::read_bundle(resources,trust,identifier,bundle,channel,true)
+    }
+    fn read_bundle(resources:&Path,trust:&Path,identifier:&str,bundle:&str,channel:&str,strict_detached:bool)->Result<Self>{
         let root=ExactDirectory::capture(resources).map_err(|_|file_error())?;
         let identity=HeldMetadata::acquire(&root,IDENTITY,MAX_MANIFEST)?.ok_or_else(file_error)?;
         let manifest=HeldMetadata::acquire(&root,WORKER_MANIFEST,MAX_MANIFEST)?.ok_or_else(file_error)?;
@@ -210,7 +223,7 @@ impl UntrustedInstalledResources{
         // Only candidate byte/layout verification. The app identity source
         // commit/tree and installer assertions are still unauthenticated.
         let worker=verify_contract(root.path(),&pins,&manifest.bytes)?;
-        let detached=signed_inputs(trust)?;
+        let detached=if strict_detached{signed_inputs(trust)?}else{DetachedStatus::Missing};
         let mut out=Self{root,identity,manifest,worker,detached};out.recheck()?;Ok(out)
     }
     pub(super) fn recheck(&mut self)->Result<()>{
@@ -240,6 +253,115 @@ impl UntrustedInstalledResources{
     pub(super) fn raw_manifest(&self)->&[u8]{&self.manifest.bytes}
 }
 
+
+/// A distinct ordinary App-bundle trust path. The native binary contains the
+/// manifest digest from its reviewed build before App compilation; a resource
+/// cannot authorize itself by recomputing a manifest. This does NOT construct
+/// InstalledInvocationTrust, an independent release signer or OS sandbox proof.
+fn select_user_mode_worker_pin(preview:bool,stable:bool,target:Target,pins:[Option<&str>;5])->Option<&str>{
+    if preview==stable{return None;}
+    let pin=if preview{pins[0]}else{match(target.platform,target.arch){
+        (Platform::Linux,Arch::X86_64)=>pins[1],(Platform::Windows,Arch::X86_64)=>pins[2],
+        (Platform::Macos,Arch::X86_64)=>pins[3],(Platform::Macos,Arch::Aarch64)=>pins[4],_=>None,
+    }};
+    pin.filter(|pin|exact_sha(pin))
+}
+/// Preview and stable compilation use distinct pins. For universal macOS
+/// each target slice receives the corresponding thin worker manifest pin;
+/// stable never falls back to a Preview or another architecture's digest.
+pub(in crate::extensions::broker) fn user_mode_worker_compile_pin()->Option<&'static str>{
+    select_user_mode_worker_pin(crate::app_identity::REFACTOR_PREVIEW,option_env!("GITDESKTOP_FORK_STABLE").is_some(),
+        Target::current().ok()?,[
+        option_env!("GE_USER_WORKER_MANIFEST_SHA256"),option_env!("GE_USER_WORKER_MANIFEST_SHA256_LINUX_X64"),
+        option_env!("GE_USER_WORKER_MANIFEST_SHA256_WINDOWS_X64"),option_env!("GE_USER_WORKER_MANIFEST_SHA256_MACOS_X64"),
+        option_env!("GE_USER_WORKER_MANIFEST_SHA256_MACOS_ARM64")])
+}
+fn verify_user_mode_manifest_pin(raw:&[u8],pin:Option<&str>)->Result<()>{
+    let pin=pin.filter(|pin|exact_sha(pin)).ok_or(ProvenanceError::SigningMetadataUnavailable)?;
+    if hex(&sha(raw))!=pin{return Err(ProvenanceError::ManifestMismatch);}
+    Ok(())
+}
+pub(in crate::extensions::broker) struct UserModeWorker{resources:UntrustedInstalledResources}
+impl UserModeWorker{
+    pub(in crate::extensions::broker) fn from_app(app:&AppHandle)->Result<Self>{
+        let pin=user_mode_worker_compile_pin();
+        if pin.is_none_or(|pin|!exact_sha(pin)){return Err(ProvenanceError::SigningMetadataUnavailable);}
+        let mut resources=UntrustedInstalledResources::from_app_user_mode(app)?;
+        verify_user_mode_manifest_pin(resources.raw_manifest(),pin)?;
+        resources.recheck()?;
+        Ok(Self{resources})
+    }
+    pub(in crate::extensions::broker) fn recheck(&mut self)->Result<()>{
+        verify_user_mode_manifest_pin(self.resources.raw_manifest(),user_mode_worker_compile_pin())?;
+        self.resources.recheck()
+    }
+    /// Resolve the actual reviewed local binary before the async typed host
+    /// launch. The retained resource object remains owned through child exit.
+    pub(in crate::extensions::broker) fn checked_host_path(&mut self)->Result<(PathBuf,PathBuf)>{
+        self.recheck()?;
+        let worker=&self.resources.worker;
+        Ok((worker.parent.path().join(worker.target.filename()),worker.parent.path().to_path_buf()))
+    }
+    /// Fixed no-WASI Worker only, not an OS process sandbox. The user chose
+    /// the normal local App integrity assumption: malicious same-account
+    /// replacement between final identity check and OS exec is not covered.
+    /// The blocking owner always kills/reaps its exact child on every exit.
+    pub(in crate::extensions::broker) fn execute(mut self,frame:Vec<u8>,cancel:&std::sync::atomic::AtomicBool,
+        deadline:std::time::Instant)->Result<Vec<u8>>{
+        use std::{io::Write,process::{Command,Stdio},sync::{atomic::Ordering,mpsc},thread,time::{Duration,Instant}};
+        use crate::extensions::worker_readiness::{MAX_COMPONENT_BYTES,MAX_CONTEXT_BYTES,MAX_OUTPUT_BYTES};
+        const MAX_REQUEST:usize=112+MAX_COMPONENT_BYTES+MAX_CONTEXT_BYTES;
+        const MAX_RESPONSE:usize=109+MAX_OUTPUT_BYTES;
+        let denied=||ProvenanceError::PrivateTransportUnavailable;
+        let current=||!cancel.load(Ordering::Acquire)&&Instant::now()<deadline;
+        if frame.is_empty()||frame.len()>MAX_REQUEST||!current(){return Err(denied());}
+        self.recheck()?;
+        let worker=&self.resources.worker;
+        let path=worker.parent.path().join(worker.target.filename());
+        if !current(){return Err(denied());}
+        let mut command=Command::new(path);
+        command.arg("--worker-v1").current_dir(worker.parent.path()).env_clear()
+            .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
+        #[cfg(windows)]{
+            use std::os::windows::process::CommandExt;
+            command.creation_flags(0x0800_0000);
+        }
+        // This guard owns the sole spawned child; no caller PID and no
+        // kill-by-name. Worker carries no WASI imports or guest spawn API.
+        struct HeldChild(std::process::Child,bool);
+        impl Drop for HeldChild{fn drop(&mut self){
+            if !self.1{let _=self.0.kill();let _=self.0.wait();}
+        }}
+        let mut child=HeldChild(command.spawn().map_err(|_|denied())?,false);
+        let mut stdin=child.0.stdin.take().ok_or_else(denied)?;
+        let stdout=child.0.stdout.take().ok_or_else(denied)?;
+        let (wt,wr)=mpsc::sync_channel(1);
+        drop(thread::Builder::new().name("ge-user-worker-input".into()).spawn(move||{
+            let written=stdin.write_all(&frame).is_ok();drop(stdin);let _=wt.send(written);
+        }).map_err(|_|denied())?);
+        let (rt,rr)=mpsc::sync_channel(1);
+        drop(thread::Builder::new().name("ge-user-worker-output".into()).spawn(move||{
+            let mut raw=Vec::new();
+            let result=stdout.take(MAX_RESPONSE as u64+1).read_to_end(&mut raw);
+            let _=rt.send((result.is_ok()&&raw.len()<=MAX_RESPONSE).then_some(raw));
+        }).map_err(|_|denied())?);
+        loop{
+            if !current(){return Err(denied());}
+            match child.0.try_wait().map_err(|_|denied())?{
+                Some(exit)=>{child.1=true;if !exit.success(){return Err(denied());}break;}
+                None=>thread::sleep(Duration::from_millis(5)),
+            }
+        }
+        let grace=||deadline.saturating_duration_since(Instant::now()).min(Duration::from_millis(250));
+        if !current()||!wr.recv_timeout(grace()).unwrap_or(false){return Err(denied());}
+        let raw=rr.recv_timeout(grace()).map_err(|_|denied())?.ok_or_else(denied)?;
+        if !current(){return Err(denied());}
+        self.recheck()?;
+        if !current(){return Err(denied());}
+        Ok(raw)
+    }
+}
+
 #[cfg(test)]
 pub(super) mod tests{
     use super::*;
@@ -257,6 +379,28 @@ pub(super) mod tests{
         m.app_manifest_sha256=hex(&sha(&id));m.worker_lock_sha256=hex(&sha(WORKER_LOCK));
         fs::write(root.join(IDENTITY),id).unwrap();fs::write(root.join(WORKER_MANIFEST),serde_json::to_vec(&m).unwrap()).unwrap();
         (temp,root,m.app_identifier,m.bundle_version)
+    }
+    #[test]
+    fn user_mode_stable_target_pins_never_fall_back_to_preview_or_other_arch(){
+        let a="a".repeat(64);let b="b".repeat(64);let c="c".repeat(64);let d="d".repeat(64);let e="e".repeat(64);
+        let pins=[Some(a.as_str()),Some(b.as_str()),Some(c.as_str()),Some(d.as_str()),Some(e.as_str())];
+        let linux=Target{platform:Platform::Linux,arch:Arch::X86_64};let win=Target{platform:Platform::Windows,arch:Arch::X86_64};
+        let intel=Target{platform:Platform::Macos,arch:Arch::X86_64};let arm=Target{platform:Platform::Macos,arch:Arch::Aarch64};
+        assert_eq!(select_user_mode_worker_pin(true,false,arm,pins),Some(a.as_str()));
+        assert_eq!(select_user_mode_worker_pin(false,true,linux,pins),Some(b.as_str()));
+        assert_eq!(select_user_mode_worker_pin(false,true,win,pins),Some(c.as_str()));
+        assert_eq!(select_user_mode_worker_pin(false,true,intel,pins),Some(d.as_str()));
+        assert_eq!(select_user_mode_worker_pin(false,true,arm,pins),Some(e.as_str()));
+        assert!(select_user_mode_worker_pin(false,true,arm,[Some(a.as_str()),None,None,Some(d.as_str()),None]).is_none());
+        assert!(select_user_mode_worker_pin(true,true,arm,pins).is_none());
+    }
+    #[test]
+    fn user_mode_worker_manifest_pin_is_exact_and_independent_of_packaged_metadata(){
+        let raw=b"fixture manifest bytes";let pin=hex(&sha(raw));
+        assert!(verify_user_mode_manifest_pin(raw,Some(&pin)).is_ok());
+        assert!(verify_user_mode_manifest_pin(b"replacement",Some(&pin)).is_err());
+        assert!(verify_user_mode_manifest_pin(raw,None).is_err());
+        assert!(verify_user_mode_manifest_pin(raw,Some(&"0".repeat(64))).is_err());
     }
     #[test]
     fn installed_worker_channel_selection_requires_one_exact_fork_mode(){

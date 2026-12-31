@@ -1,4 +1,6 @@
-# Plugin SDK (private developer preview)
+# Plugin SDK (developer preview)
+
+For the versioned SDK and CLI download, exact artifact verification, offline npm installation, and developer smoke examples, see [SDK distribution](DISTRIBUTION.md). The official master CI artifact remains a Preview SDK, not native runtime authority or a registry publication.
 
 From the GitEverything checkout:
 

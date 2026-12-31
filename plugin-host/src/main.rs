@@ -8,9 +8,16 @@ use ge_plugin_host::{execute_component,read_request,write_response};
 use std::{env,io,process::ExitCode};
 fn main()->ExitCode{
     let mut args=env::args_os();let _=args.next();
-    if args.next().as_deref()!=Some(std::ffi::OsStr::new("--worker-v1"))||args.next().is_some(){
-        return ExitCode::from(2);
+    let mode=args.next();
+    if args.next().is_some(){return ExitCode::from(2);}
+    if mode.as_deref()==Some(std::ffi::OsStr::new("--worker-user-mode-host-v1")){
+        // Separate user-mode protocol, never the protected grant or ABI1.
+        if env::vars_os().next().is_some(){return ExitCode::from(2);}
+        return match ge_plugin_host::run_user_mode_host(io::stdin(),io::stdout()){
+            Ok(())=>ExitCode::SUCCESS,Err(_)=>ExitCode::from(2),
+        };
     }
+    if mode.as_deref()!=Some(std::ffi::OsStr::new("--worker-v1")){return ExitCode::from(2);}
     // This environment marker merely enables additional kernel restrictions;
     // it cannot install a plugin or confer authority. Production Core holds
     // the exact private pipe and will not send input unless readiness is

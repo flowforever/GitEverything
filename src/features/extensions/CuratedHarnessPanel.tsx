@@ -163,6 +163,11 @@ export function CuratedHarnessPanel({
       <h2 className="text-sm font-semibold">
         {t("Host-managed Harness integrations")}
       </h2>
+      <p className="text-xs text-muted-foreground">
+        {t(
+          "This is the protected Host catalog. User-local adapters, when available, use a separate native approval and do not activate this catalog.",
+        )}
+      </p>
       <div className="flex flex-wrap items-start justify-between gap-3 border-t pt-3">
         <div className="min-w-0 flex-1 space-y-2">
           <div className="flex flex-wrap items-center gap-2">

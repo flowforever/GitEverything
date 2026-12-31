@@ -7,10 +7,18 @@ use tauri::{WebviewWindow,WindowEvent};
 use tokio::sync::{watch,Mutex as AsyncMutex,OwnedMutexGuard,Semaphore,OwnedSemaphorePermit};
 pub(crate) mod live_target;
 pub(crate) mod pi_selection;
+pub(crate) mod user_local;
 /// Exact owned Preview native window generation for the operation consent callback.
 /// Host app controller, not a renderer-supplied label or boolean.
 pub(super) fn verify_adapter_operation_window(window:&WebviewWindow,expected:Uuid,focus:bool)->bool{
     !expected.is_nil()&&live_target::owner(window,focus).is_ok_and(|(_,generation)|generation.nonce==expected)
+}
+
+/// Actual user-local owner is a separate canonical build/channel policy;
+/// the signed/Preview-only operation owner above is unchanged.
+pub(super) fn user_local_available(window:&WebviewWindow)->bool{live_target::owner_local(window,false).is_ok()}
+pub(super) fn verify_user_local_operation_window(window:&WebviewWindow,expected:Uuid,focus:bool)->bool{
+    !expected.is_nil()&&live_target::owner_local(window,focus).is_ok_and(|(_,generation)|generation.nonce==expected)
 }
 
 /// Commit only a bounded native controller transition with actual window
@@ -78,7 +86,13 @@ impl HostContexts{
     /// Actual Store Developer Mode transitions retire all in-flight Core
     /// metadata decisions even if the mode later returns to enabled.
     pub(crate) fn retire_core_reads(&self){
-        let _=self.core_read_epoch.fetch_update(Ordering::AcqRel,Ordering::Acquire,|v|v.checked_add(1));
+        let mut current=self.core_read_epoch.load(Ordering::Acquire);
+        while let Some(next)=current.checked_add(1){
+            match self.core_read_epoch.compare_exchange_weak(current,next,Ordering::AcqRel,Ordering::Acquire){
+                Ok(_)=>return,
+                Err(observed)=>current=observed,
+            }
+        }
     }
     pub(super) fn core_read_epoch(&self)->Option<u64>{
         let v=self.core_read_epoch.load(Ordering::Acquire);(v!=u64::MAX).then_some(v)

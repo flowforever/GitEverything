@@ -95,10 +95,14 @@ pub(crate) async fn executable_quarantine_install(window:WebviewWindow,source:Op
     if started.elapsed()>Duration::from_secs(180){return Err(invalid("Acquisition expired."));}
     owner.recheck(&window)?;
     let cancel=Arc::clone(&cancellation.0);
+    // Any immutable quarantine replacement/removal invalidates current
+    // user-mode operations before attempting the durable mutation.
+    if let Some(runtime)=app.try_state::<super::broker::worker_activation::user_mode::UserModeRuntime>(){runtime.retire();}
     operation(app,move|store|{
         let _reservation=reservation;
         owner.recheck(&window)?;
-        live_commit(&cancel,started,Duration::from_secs(180),||owner.with_commit(||store.quarantine_install(candidate,replace.as_ref())))
+        let result=live_commit(&cancel,started,Duration::from_secs(180),||owner.with_commit(||store.quarantine_install(candidate,replace.as_ref())));
+        if result.is_ok(){super::broker::worker_activation::user_mode::actions::invalidate_window(&window);}result
     }).await
 }
 #[tauri::command]
@@ -115,10 +119,14 @@ pub(crate) async fn executable_quarantine_revoke(window:WebviewWindow,identity:E
     if started.elapsed()>Duration::from_secs(120){return Err(invalid("Removal expired."));}
     owner.recheck(&window)?;
     let cancel=Arc::clone(&cancellation.0);
+    // Any immutable quarantine replacement/removal invalidates current
+    // user-mode operations before attempting the durable mutation.
+    if let Some(runtime)=app.try_state::<super::broker::worker_activation::user_mode::UserModeRuntime>(){runtime.retire();}
     operation(app,move|store|{
         let _reservation=reservation;
         owner.recheck(&window)?;
-        live_commit(&cancel,started,Duration::from_secs(120),||owner.with_commit(||store.quarantine_revoke(&identity)))
+        let result=live_commit(&cancel,started,Duration::from_secs(120),||owner.with_commit(||store.quarantine_revoke(&identity)));
+        if result.is_ok(){super::broker::worker_activation::user_mode::actions::invalidate_window(&window);}result
     }).await
 }
 

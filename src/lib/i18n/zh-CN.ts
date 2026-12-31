@@ -1434,4 +1434,217 @@ export const zhCN = {
   "Review: Changes": "评审：更改",
   "Full file context is unavailable for this comparison; showing Diff.":
     "当前对比无法安全显示全文，已显示 Diff。",
+  "Cancel run": "取消运行",
+  "Cancellation requested. Waiting for a native terminal event.":
+    "已请求取消，正在等待原生终态事件。",
+  "Coding tools may read or modify files using your user account. The selected checkout is a host scope, not a filesystem sandbox. No provider credentials are collected here.":
+    "Coding tools 可能使用你的系统用户权限读取或修改文件。选中的 checkout 是 Host 请求范围，不是文件系统 Sandbox。这里不会收集 Provider 凭据。",
+  "Coding tools requested": "已请求 Coding tools",
+  "Component SHA-256": "Component SHA-256",
+  "Declared guest permissions": "声明的 Guest 权限",
+  "Developer Mode is required for this local-directory package. Revoke remains available.":
+    "此本地目录插件需要 Developer Mode。仍可撤销。",
+  "Disconnect local session": "断开本地 Session",
+  "Enable user-mode": "启用 User-mode",
+  "Entrypoint SHA-256": "入口 SHA-256",
+  "Executable SHA-256": "可执行文件 SHA-256",
+  Generation: "Generation",
+  "Inspect the current exact package to review its runtime and declared permissions before enable or run.":
+    "启用或运行前，请检查当前精确插件包的 Runtime 和声明权限。",
+  "Language sandbox only. Not OS confinement, publisher trust, or protected execution.":
+    "仅语言级 Sandbox，不代表 OS 隔离、Publisher 信任或受保护执行。",
+  "Maximum session lifetime (seconds)": "Session 最长有效期（秒）",
+  "Native Harness result": "原生 Harness 结果",
+  "Native selection decides whether the current platform and local adapter are supported. An unavailable adapter does not start a session.":
+    "由原生选择流程判断当前平台与本地 Adapter 是否受支持；不可用时不会启动 Session。",
+  No: "否",
+  None: "无",
+  "Not independently verified": "未独立验证",
+  "Origin SHA-256": "来源 SHA-256",
+  Prompt: "Prompt",
+  Provider: "Provider",
+  "Provider account": "Provider 账号",
+  Publisher: "Publisher",
+  "Refresh user-mode status": "刷新 User-mode 状态",
+  "Refresh user-mode status before enabling or running.":
+    "启用或运行前，请刷新 User-mode 状态。",
+  "Request coding tools": "请求 Coding tools",
+  "Result operation": "结果操作",
+  "Resume same live session": "恢复当前 Session",
+  "Revoke user-mode": "撤销 User-mode",
+  "Run worktree status": "运行 Worktree 状态",
+  Runtime: "Runtime",
+  "Select and approve local session": "选择并确认本地 Session",
+  "Separate from protected and legacy integrations. Native selection and approval are required. These adapters run with your OS user rights, not OS-level confinement.":
+    "独立于受保护和旧版集成，需要原生选择和授权。Adapter 以你的 OS 用户权限运行，不具备 OS 级隔离。",
+  Session: "Session",
+  "Signed extension": "已签名插件",
+  "The native host selects the current prepared checkout and requests separate approval for each run.":
+    "原生 Host 选择当前已准备的 checkout，并逐次请求运行授权。",
+  "This is the protected Host catalog. User-local adapters, when available, use a separate native approval and do not activate this catalog.":
+    "这是受保护的 Host 目录。可用的 User-local Adapter 使用独立原生授权，不会启用此目录。",
+  "Untrusted plugin summary": "未受信任的插件摘要",
+  "User-local Harness adapters": "User-local Harness Adapter",
+  "User-mode WASM sandbox": "User-mode WASM Sandbox",
+  "User-mode Worker unavailable.": "User-mode Worker 不可用。",
+  "User-mode execution disabled.": "User-mode 执行已禁用。",
+  "User-mode execution enabled. Each run requires native approval.":
+    "User-mode 执行已启用。每次运行都需要原生确认。",
+  "User-mode worktree status result": "User-mode Worktree 状态结果",
+  "Waiting for native selection and approval…": "正在等待原生选择与授权…",
+  Yes: "是",
+  "Acquire user-mode package": "获取 User-mode 插件包",
+  "User-mode operation cancelled, unavailable or stale. Refresh the exact package before retrying.":
+    "User-mode 操作已取消、不可用或过期。重试前请刷新当前精确插件包。",
+  "Disconnected - terminal outcome unverified": "已断开，终态未验证",
+  "Invalid or stale native event. Session delivery stopped; no further outcome inferred.":
+    "原生事件无效或已过期；Session 交付已停止，不推断进一步结果。",
+  "Native session disconnected after the terminal event.":
+    "原生 Session 已在终态事件后断开。",
+  "Native session disconnected. Terminal outcome is unverified.":
+    "原生 Session 已断开，终态未验证。",
+  "Native event acknowledgement failed; no further outcome inferred.":
+    "原生事件确认失败，不推断进一步结果。",
+  "Native session receipt unavailable or invalid.":
+    "原生 Session 回执不可用或无效。",
+  "Native selection cancelled or user-local session unavailable.":
+    "原生选择已取消或本地 Session 不可用。",
+  "Native run receipt unavailable or invalid.": "原生 Run 回执不可用或无效。",
+  "Native prompt rejected or session unavailable. Terminal outcome is unverified.":
+    "原生 Prompt 被拒绝或 Session 不可用，终态未验证。",
+  "Native cancellation not confirmed.": "原生取消尚未确认。",
+  "Native resume not approved or unavailable.": "原生恢复未获授权或不可用。",
+  "Native disconnect not confirmed. No further outcome inferred.":
+    "原生断开未确认，不推断进一步结果。",
+  "User-mode cancellation requested; waiting for native run settlement.":
+    "已请求取消 User-mode，等待原生运行结束。",
+  "Waiting for native user-mode run…": "正在等待原生 User-mode 运行…",
+  "Platform capability provider binding": "Platform Capability Provider 绑定",
+  "Native host-mediated request contracts only. Choose an exact compatible provider; native approval is required. No automatic fallback, direct plugin calls, events or general write grant.":
+    "仅原生 Host 中介的 Request 契约。选择精确兼容的 Provider，必须经原生授权；不自动回退、不直接调用插件、不提供事件或通用写权限。",
+  "Refresh compatible providers": "刷新兼容 Provider",
+  "No enabled compatible provider requests are available.":
+    "没有已启用且兼容的 Provider Request。",
+  "Contract schema SHA-256": "契约 Schema SHA-256",
+  "Selected for this app session": "已为当前 App Session 选择",
+  "Not selected": "未选择",
+  "Revoke provider binding": "撤销 Provider 绑定",
+  "Select and approve provider": "选择并确认 Provider",
+  "Profile role": "Profile 角色",
+  "Pure transform": "纯 Transform",
+  "Typed consumer": "Typed Consumer",
+  "Provider-only": "仅 Provider",
+  "Unsupported mixed profile": "不支持混合 Profile",
+  "Prepared native checkout": "原生准备的 checkout",
+  "Observed - rechecked at run": "已观察，运行时重新验证",
+  "Not prepared": "未准备",
+  "Provider-only packages run only through an explicitly approved consumer binding, never directly.":
+    "Provider-only 插件只能通过明确授权的 Consumer 绑定调用，不能直接运行。",
+  "Provider enabled for explicit consumer selection; no direct run.":
+    "Provider 已启用供 Consumer 明确选择，不可直接运行。",
+  "Package incompatible with the current app or source lock.":
+    "插件包与当前 App 或 Source lock 不兼容。",
+  "Unsupported mixed profile; no user-mode execution.":
+    "不支持混合 Profile，不允许 User-mode 执行。",
+  "Prepare exact checkout": "准备当前精确 checkout",
+  "User-mode executable plugins": "User-mode 可执行插件",
+  "Separate user-approved WASM execution. Native availability depends on the exact installed Worker and current host. No protected trust or OS confinement is implied.":
+    "独立用户授权的 WASM 执行。原生可用性取决于实际安装的 Worker 和当前 Host，不代表受保护信任或 OS 隔离。",
+  "Native registry read. Refresh an exact package status to check Worker availability.":
+    "已读取原生注册信息；刷新当前精确插件状态以检查 Worker 可用性。",
+  "Native user-mode availability has not been verified.":
+    "原生 User-mode 可用性尚未验证。",
+  "Refresh installed user-mode packages": "刷新已安装 User-mode 插件",
+  "Choose local user-mode directory": "选择本地 User-mode 目录",
+  "Public GitHub/npm acquisition requires native approval. Local directory acquisition requires Developer Mode.":
+    "公开 GitHub/npm 获取需要原生授权；本地目录获取需要 Developer Mode。",
+  "Public user-mode package source": "公开 User-mode 插件来源",
+  "Install or upgrade": "安装或升级",
+  "Upgrade exact user-mode package": "升级当前精确 User-mode 插件",
+  "Install new package": "安装新插件",
+  "Inspect package": "检查插件包",
+  "Remove user-mode package": "移除 User-mode 插件",
+  "Waiting for native user-mode operation…": "正在等待原生 User-mode 操作…",
+  "Verified user-mode package details": "已验证的 User-mode 插件详情",
+  "Immutable package metadata verified; component header only, no publisher trust or execution grant.":
+    "已验证不可变插件包元数据；仅 Component Header，不代表 Publisher 信任或执行授权。",
+  World: "World",
+  "Manifest SHA-256": "Manifest SHA-256",
+  "Declared imports": "声明 Imports",
+  "Declared exports": "声明 Exports",
+  "App/version lock": "App/版本锁",
+  "Matches this app": "与当前 App 匹配",
+  "Incompatible with this app": "与当前 App 不兼容",
+  "Revoke prepared checkout": "撤销已准备 checkout",
+  "Native user-local availability has not been checked.":
+    "尚未检查原生 User-local 可用性。",
+  "Native owner available; local adapter selection and approval are still required.":
+    "原生 Owner 可用，仍需选择并授权本地 Adapter。",
+  "User-local Harness unavailable on this native host.":
+    "当前原生 Host 的 User-local Harness 不可用。",
+  "Check native Harness availability": "检查原生 Harness 可用性",
+  "Prepare local Harness checkout": "准备本地 Harness checkout",
+  "Revoke local Harness checkout": "撤销本地 Harness checkout",
+  "Local Harness checkout prepared - native rechecks at start.":
+    "本地 Harness checkout 已准备，启动时由原生重新验证。",
+  "Local Harness checkout not prepared.": "本地 Harness checkout 未准备。",
+  "Native user-local availability or context could not be verified.":
+    "无法验证原生 User-local 可用性或 Context。",
+  "OpenCode sign-in method": "OpenCode 登录方式",
+  "A native OpenCode connection may require the selected official sign-in in a separate native dialog. No credentials or device code enter this renderer.":
+    "原生 OpenCode 连接可能需要通过独立原生对话框完成所选官方登录；凭据和 Device code 不会进入渲染层。",
+  "Waiting for native context verification…": "正在等待原生 Context 验证…",
+  "GitHub Copilot (device sign-in)": "GitHub Copilot（设备登录）",
+  "OpenAI Codex (device sign-in)": "OpenAI Codex（设备登录）",
+  "Request read-only Repo-context bridge": "请求只读 Repo-context Bridge",
+  "Repo-context bridge": "Repo-context Bridge",
+  "Native confirmed read-only": "原生已确认只读",
+  "Not requested": "未请求",
+  "Optional user-local Repo-context bridge: native verification and separate approval for read-only current checkout metadata only; ordinary coding tools disabled. Approved metadata may reach the selected model. No file content or general Host access.":
+    "可选本地用户 Repo-context Bridge：由原生验证与独立授权，仅当前 checkout 的只读元数据；普通 Coding tools 禁用。已授权元数据可能发送给所选模型，不提供文件内容或通用 Host 访问。",
+  "Native bundled bridge eligible for separate approval.":
+    "原生内置 Bridge 已符合独立授权条件。",
+  "Native bundled Repo-context bridge unavailable.":
+    "原生内置 Repo-context Bridge 不可用。",
+  "Native Repo-context bridge availability has not been checked.":
+    "尚未检查原生 Repo-context Bridge 可用性。",
+  "Model provider": "模型 Provider",
+  "Model ID": "模型 ID",
+  "Extension actions unavailable. Refresh the catalog and prepare the exact checkout in Extensions.":
+    "Extension actions 不可用。刷新目录，并在 Extensions 中准备准确的 checkout。",
+  "Filter result": "筛选结果",
+  "Extension result": "Extension 结果",
+  Previous: "上一页",
+  Next: "下一页",
+  "Extension action": "Extension action",
+  "Back to extension actions": "返回 Extension actions",
+  "Runs in the language sandbox against the separately prepared checkout after native confirmation. This is not OS containment or protected mode.":
+    "经原生确认后，在 Language Sandbox 内针对另行准备的 checkout 执行。不属于 OS containment 或 Protected mode。",
+  "Choose…": "请选择…",
+  "Submit for native confirmation": "提交原生确认",
+  "Cancel request": "请求取消",
+  "Awaiting native action…": "正在等待原生 Action…",
+  "Action result": "Action 结果",
+  "Refresh extension actions": "刷新 Extension actions",
+  "No extension actions for this surface.":
+    "此界面没有可用的 Extension actions。",
+  "Extension actions": "Extension actions",
+  "Action could not complete. Refresh the catalog and check the native confirmation.":
+    "Action 未完成。刷新目录并检查原生确认。",
+  "Cancellation requested; awaiting native completion.":
+    "已请求取消，正在等待原生执行结束。",
+  "Cancellation could not be confirmed.": "未能确认取消请求。",
+  "Action-only": "仅 Action",
+  "Use Extension actions to submit a typed form with native confirmation.":
+    "在 Extension actions 中提交 Typed form，并进行原生确认。",
+  "Action stopped before native invocation.": "Action 已在原生调用前停止。",
+  "The plugin proposed creating a local branch review note. The native confirmation will show the exact text. This creates only an absent note; no overwrite or remote submission.":
+    "Extension 建议创建本地分支 Review note。原生确认将显示准确文本。仅创建不存在的 Note；不会覆盖，也不会提交到远程。",
+  "Create proposed review note": "创建建议的 Review note",
+  "Dismiss review note proposal": "取消 Review note 建议",
+  "Local branch review note created. Nothing submitted remotely.":
+    "本地分支 Review note 已创建。未提交到远程。",
+  "Review note proposal dismissed.": "已取消 Review note 建议。",
+  "Review note outcome not confirmed. Check the current local note before trying again.":
+    "Review note 操作结果未确认。再次尝试前，请检查当前本地 Note。",
 } as const;

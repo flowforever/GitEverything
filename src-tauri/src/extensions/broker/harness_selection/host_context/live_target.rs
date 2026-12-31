@@ -20,6 +20,8 @@ const MAX_COMMIT:usize=64*1024;
 type Result<T>=std::result::Result<T,&'static str>;
 pub(crate) mod status_capture;
 pub(crate) mod core_repo_context;
+pub(in crate::extensions::broker) mod user_mode_files;
+pub(in crate::extensions::broker) mod user_mode_core_reads;
 
 #[derive(Clone,PartialEq,Eq)]
 enum LocalAccount{
@@ -143,6 +145,13 @@ impl PreparedObservation{
     // Metadata-only Pi selection; no path, provider account or session
     // handle is serialized to the renderer.
     pub(super) fn expiry(&self)->Instant{self.expires}
+    /// Native local-user lane only; never serialized into a renderer claim.
+    pub(super) fn local_checkout(&self)->&Path{self.target.checkout.path()}
+    pub(super) fn local_verified_context(&self)->&VerifiedContext{&self.context}
+    pub(super) fn local_identity_current(&self)->bool{
+        self.live(Instant::now())&&LocalAccount::current().is_ok_and(|a|a==self.target.account)&&
+            [&self.target.checkout,&self.target.common,&self.target.gitdir].iter().all(|dir|dir.verify().is_ok())
+    }
     pub(super) fn is_current(&self,state:&LiveState,window:WindowGeneration,now:Instant)->bool{
         self.window==window&&self.live(now)&&state.active.as_ref().is_some_and(|a|self.matches(a))
     }
@@ -269,9 +278,22 @@ fn packaged_origin(url:&tauri::Url,http_form:bool,https:bool)->bool{
     }
 }
 pub(super) fn owner(window:&WebviewWindow,focus:bool)->Result<(HostContexts,WindowGeneration)>{
-    if !crate::app_identity::REFACTOR_PREVIEW||window.label()!="main"||
-        !window.is_visible().unwrap_or(false)||(focus&&!window.is_focused().unwrap_or(false)){
-        return Err("native companion context is preview main-window only")
+    if !crate::app_identity::REFACTOR_PREVIEW{return Err("native companion context is preview main-window only");}
+    native_window_owner(window,focus,"native companion context is preview main-window only")
+}
+/// Separate ordinary user-mode installed App path; never widens owner()
+/// for strict/Preview commands. Stable requires the compile-time fixed
+/// bundle policy. Actual activation still rehashes held worker resources.
+fn user_mode_owner(window:&WebviewWindow,focus:bool)->Result<(HostContexts,WindowGeneration)>{
+    if !crate::app_identity::REFACTOR_PREVIEW&&
+        !crate::extensions::broker::worker_activation::user_mode::stable_build_available(&window.app_handle().config().identifier){
+        return Err("user-mode installed app build unavailable");
+    }
+    native_window_owner(window,focus,"native user-mode context requires main window")
+}
+fn native_window_owner(window:&WebviewWindow,focus:bool,window_error:&'static str)->Result<(HostContexts,WindowGeneration)>{
+    if window.label()!="main"||!window.is_visible().unwrap_or(false)||(focus&&!window.is_focused().unwrap_or(false)){
+        return Err(window_error)
     }
     let config=window.app_handle().config();
     let https=config.app.windows.iter().find(|w|w.label=="main").is_some_and(|w|w.use_https_scheme);
@@ -282,40 +304,91 @@ pub(super) fn owner(window:&WebviewWindow,focus:bool)->Result<(HostContexts,Wind
     let generation=host.current_window().ok_or("native window unavailable")?;
     Ok((host,generation))
 }
-fn same_owner(window:&WebviewWindow,host:&HostContexts,request:Request)->Result<()>{
-    let (current,w)=owner(window,false)?;
+/// Separate local-user build policy, not the strict signed/Preview owner.
+/// Stable requires canonical compiled application identity and an explicit
+/// verified build-time opt-in; runtime environment cannot enable it.
+fn local_user_build_policy(preview:bool,identifier:&str,stable_flag:Option<&str>)->bool{
+    if preview{identifier==crate::app_identity::REFACTOR_PREVIEW_IDENTIFIER}
+    else{identifier==crate::app_identity::FORK_STABLE_IDENTIFIER&&stable_flag==Some("1")}
+}
+pub(crate) fn local_user_build_enabled()->bool{
+    local_user_build_policy(crate::app_identity::REFACTOR_PREVIEW,crate::app_identity::APP_IDENTIFIER,option_env!("GITDESKTOP_USER_LOCAL_HARNESS"))
+}
+pub(super) fn owner_local(window:&WebviewWindow,focus:bool)->Result<(HostContexts,WindowGeneration)>{
+    if !local_user_build_enabled()||window.label()!="main"||
+        !window.is_visible().unwrap_or(false)||(focus&&!window.is_focused().unwrap_or(false)){
+        return Err("native local Harness main-window build unavailable")
+    }
+    let config=window.app_handle().config();
+    if config.identifier!=crate::app_identity::APP_IDENTIFIER{return Err("native local Harness application identity mismatch")}
+    let https=config.app.windows.iter().find(|w|w.label=="main").is_some_and(|w|w.use_https_scheme);
+    let url=window.url().map_err(|_|"native window origin unavailable")?;
+    if !packaged_origin(&url,cfg!(any(windows,target_os="android")),https){return Err("native context requires packaged local app origin")}
+    let state=window.app_handle().try_state::<HostContexts>().ok_or("native context unavailable")?;
+    let host=(*state).clone();
+    let generation=host.current_window().ok_or("native window unavailable")?;
+    Ok((host,generation))
+}
+#[derive(Clone,Copy,PartialEq,Eq)]
+enum ContextLane{Strict,UserMode,LocalUser}
+fn context_owner(window:&WebviewWindow,focus:bool,lane:ContextLane)->Result<(HostContexts,WindowGeneration)>{
+    match lane{ContextLane::Strict=>owner(window,focus),ContextLane::UserMode=>user_mode_owner(window,focus),ContextLane::LocalUser=>owner_local(window,focus)}
+}
+fn same_owner(window:&WebviewWindow,host:&HostContexts,request:Request,lane:ContextLane)->Result<()>{
+    let (current,w)=context_owner(window,false,lane)?;
     if current.owner!=host.owner||w!=request.window{return Err("native window changed")}
     host.require_live_request(request,Instant::now())
 }
 #[tauri::command]
 pub(crate) async fn preview_prepare_companion_context(window:WebviewWindow)->std::result::Result<ContextStatus,String>{
-    let (host,w)=owner(&window,true)?;
+    prepare_context(window,ContextLane::Strict,None).await
+}
+#[tauri::command]
+pub(crate) async fn user_local_prepare_context(window:WebviewWindow)->std::result::Result<ContextStatus,String>{
+    prepare_context(window,ContextLane::LocalUser,None).await
+}
+pub(in crate::extensions::broker) async fn prepare_user_mode_context(window:WebviewWindow,hold:Arc<AtomicBool>)->std::result::Result<ContextStatus,String>{
+    prepare_context(window,ContextLane::UserMode,Some(hold)).await
+}
+async fn prepare_context(window:WebviewWindow,lane:ContextLane,hold:Option<Arc<AtomicBool>>)->std::result::Result<ContextStatus,String>{
+    let live=||!hold.as_ref().is_some_and(|signal|signal.load(Ordering::Acquire));
+    if !live(){return Err("native context request cancelled".into());}
+    let physical=if lane==ContextLane::LocalUser{Some(super::user_local::PickerGuard::take()?)}else{None};
+    let (host,w)=context_owner(&window,true,lane)?;
     let request=host.start_live(w,Instant::now())?;
     let _reservation=Reservation{host:host.clone(),request};
     let (tx,rx)=tokio::sync::oneshot::channel();
     let picker=window.dialog().file().set_title("Select exact local companion checkout").set_can_create_directories(false);
     #[cfg(any(windows,target_os="macos"))]
     let picker=picker.set_parent(&window);
-    picker.pick_folder(move|path|{let _=tx.send(path);});
+    let picker_hold=hold.clone();let physical_hold=physical.clone();
+    picker.pick_folder(move|path|{let _held=(picker_hold,physical_hold);let _=tx.send(path);});
     let picked=tokio::time::timeout_at(tokio::time::Instant::from_std(request.expires),rx).await
         .map_err(|_|"native checkout selection expired")?.map_err(|_|"native checkout selection closed")?;
     let Some(file)=picked else{return Ok(ContextStatus::none())};
-    same_owner(&window,&host,request)?;
+    if !live(){return Err("native context request cancelled".into());}
+    same_owner(&window,&host,request,lane)?;
     let path=file.into_path().map_err(|_|"native checkout path unavailable")?;
     let target=LocalTarget::capture(&path).await?;
-    same_owner(&window,&host,request)?;
+    if !live(){return Err("native context request cancelled".into());}
+    same_owner(&window,&host,request,lane)?;
     let text=target.summary()?;
     let (tx,rx)=tokio::sync::oneshot::channel();
+    let confirm_hold=hold.clone();let physical_hold=physical.clone();
     window.dialog().message(text).title("Prepare local companion context").kind(MessageDialogKind::Warning)
         .buttons(MessageDialogButtons::OkCancelCustom("Prepare only".into(),"Cancel".into())).parent(&window)
-        .show(move|approved|{let _=tx.send(approved);});
+        .show(move|approved|{let _held=(confirm_hold,physical_hold);let _=tx.send(approved);});
     let approved=tokio::time::timeout_at(tokio::time::Instant::from_std(request.expires),rx).await
         .map_err(|_|"native context confirmation expired")?.map_err(|_|"native context confirmation closed")?;
     if !approved{return Ok(ContextStatus::none())}
-    same_owner(&window,&host,request)?;
+    if !live(){return Err("native context request cancelled".into());}
+    same_owner(&window,&host,request,lane)?;
     target.verify().await?;
-    same_owner(&window,&host,request)?;
-    host.approve_live(request,target,Instant::now()).map_err(str::to_owned)
+    if !live(){return Err("native context request cancelled".into());}
+    same_owner(&window,&host,request,lane)?;
+    let status=host.approve_live(request,target,Instant::now()).map_err(str::to_owned)?;
+    crate::extensions::broker::worker_activation::user_mode::actions::invalidate_window(&window);
+    Ok(status)
 }
 #[tauri::command]
 pub(crate) async fn preview_companion_context_status(window:WebviewWindow)->std::result::Result<ContextStatus,String>{
@@ -332,6 +405,23 @@ pub(crate) async fn preview_revoke_companion_context(window:WebviewWindow)->std:
     if let Some(broker)=window.app_handle().try_state::<crate::extensions::broker::worker_activation::executable::native_broker::NativeInvocationBroker>(){
         broker.retire_context();
     }
+    crate::extensions::broker::worker_activation::user_mode::actions::invalidate_window(&window);
+    Ok(ContextStatus::none())
+}
+
+#[tauri::command]
+pub(crate) async fn user_local_context_status(window:WebviewWindow)->std::result::Result<ContextStatus,String>{
+    let (host,w)=owner_local(&window,false)?;
+    let status=host.live_status(w).await?;
+    let (current,generation)=owner_local(&window,false)?;
+    if current.owner!=host.owner||generation!=w{return Err("native window changed".into())}
+    Ok(status)
+}
+#[tauri::command]
+pub(crate) async fn user_local_revoke_context(window:WebviewWindow)->std::result::Result<ContextStatus,String>{
+    let (host,w)=owner_local(&window,false)?;
+    host.revoke_live(w)?;
+    crate::extensions::broker::worker_activation::user_mode::actions::invalidate_window(&window);
     Ok(ContextStatus::none())
 }
 
@@ -339,6 +429,15 @@ pub(crate) async fn preview_revoke_companion_context(window:WebviewWindow)->std:
 pub(super) mod tests{
     use super::*;
     use crate::git::runner::{run_git,TEST_GIT_HANG_GUARD};
+    #[test]
+    fn local_user_build_policy_never_uses_foreign_or_unpinned_stable_identity(){
+        use crate::app_identity::{FORK_STABLE_IDENTIFIER,REFACTOR_PREVIEW_IDENTIFIER};
+        assert!(local_user_build_policy(true,REFACTOR_PREVIEW_IDENTIFIER,None));
+        assert!(local_user_build_policy(false,FORK_STABLE_IDENTIFIER,Some("1")));
+        for flag in [None,Some("0"),Some("true")]{assert!(!local_user_build_policy(false,FORK_STABLE_IDENTIFIER,flag));}
+        assert!(!local_user_build_policy(false,"com.thebguy.gitdesktop",Some("1")));
+        assert!(!local_user_build_policy(true,FORK_STABLE_IDENTIFIER,Some("1")));
+    }
     use std::fs;
     async fn git(path:&Path,args:&[&str])->String{
         run_git(Some(path.to_str().unwrap()),args,TEST_GIT_HANG_GUARD).await.unwrap()
@@ -496,28 +595,70 @@ pub(in crate::extensions::broker) struct WorkerTargetLease {
     observation:PreparedObservation,
 }
 impl WorkerTargetLease {
+    pub(in crate::extensions::broker) fn user_mode_prepared(window:&WebviewWindow)->bool{
+        let Ok((host,generation))=user_mode_owner(window,false)else{return false;};
+        host.observe_live(generation,Instant::now()).ok().flatten().is_some()
+    }
     pub(in crate::extensions::broker) async fn capture(window:&WebviewWindow)->Result<Self>{
-        let (host,generation)=owner(window,true)?;
+        Self::capture_policy(window,false).await
+    }
+    pub(in crate::extensions::broker) async fn capture_user_mode(window:&WebviewWindow)->Result<Self>{
+        Self::capture_policy(window,true).await
+    }
+    async fn capture_policy(window:&WebviewWindow,user_mode:bool)->Result<Self>{
+        let (host,generation)=if user_mode{user_mode_owner(window,true)?}else{owner(window,true)?};
         let observation=host.observe_live(generation,Instant::now())?
             .ok_or("prepare the exact native checkout first")?;
         let target=Self{host,window:generation,observation};
-        target.recheck(window).await?;
+        target.recheck_policy(window,user_mode).await?;
         Ok(target)
+    }
+    #[cfg(test)]
+    pub(in crate::extensions::broker) async fn fixture_user_mode_lease()->(tempfile::TempDir,Self){
+        let (temp,_repo,linked,_head)=tests::fixture().await;
+        let host=HostContexts::default();let window=host.open_window().unwrap();
+        tests::prepare_fixture(&host,window,&linked).await;
+        let observation=host.observe_live(window,Instant::now()).unwrap().unwrap();
+        (temp,Self{host,window,observation})
+    }
+    #[cfg(test)]
+    pub(in crate::extensions::broker) fn fixture_retire_user_mode_owner(&self){
+        self.host.retire_window(self.window).unwrap();
+    }
+    /// Internal user-mode provider uses the same held owner/generation and
+    /// retirement signal. Copying this observation is not a new approval.
+    pub(in crate::extensions::broker) fn duplicate_for_user_mode(&self)->Self{
+        let observed=&self.observation;
+        Self{host:self.host.clone(),window:self.window,observation:PreparedObservation{
+            window:observed.window,generation:observed.generation,session:observed.session,
+            context:observed.context.clone(),target:observed.target.clone(),
+            expires:observed.expires,retired:observed.retired.clone()}}
     }
     pub(in crate::extensions::broker) fn context(&self)->&VerifiedContext {
         &self.observation.context
     }
     pub(in crate::extensions::broker) fn deadline(&self)->Instant {self.observation.expires}
+    pub(in crate::extensions::broker) fn display_checkout(&self)->Result<&str>{
+        self.observation.target.checkout.path().to_str()
+            .filter(|s|!s.is_empty()&&s.len()<=1024&&!s.chars().any(char::is_control))
+            .ok_or("native Worker checkout display unavailable")
+    }
     /// Exact native generation, not a renderer-supplied owner identifier or grant.
     pub(in crate::extensions::broker) fn window_nonce(&self)->Uuid {self.window.nonce}
     pub(in crate::extensions::broker) async fn recheck(&self,window:&WebviewWindow)->Result<()> {
-        let (host,generation)=owner(window,false)?;
+        self.recheck_policy(window,false).await
+    }
+    pub(in crate::extensions::broker) async fn recheck_user_mode(&self,window:&WebviewWindow)->Result<()> {
+        self.recheck_policy(window,true).await
+    }
+    async fn recheck_policy(&self,window:&WebviewWindow,user_mode:bool)->Result<()> {
+        let (host,generation)=if user_mode{user_mode_owner(window,false)?}else{owner(window,false)?};
         if host.owner!=self.host.owner||generation!=self.window||
             !self.host.verify_pi_context(self.window,&self.observation).await?{
             return Err("native Worker checkout changed");
         }
         // Native origin/window might have changed while the checkout proof ran.
-        let (host,generation)=owner(window,false)?;
+        let (host,generation)=if user_mode{user_mode_owner(window,false)?}else{owner(window,false)?};
         if host.owner!=self.host.owner||generation!=self.window||
             !self.observation.live(Instant::now()){
             return Err("native Worker checkout changed");
@@ -543,6 +684,13 @@ impl WorkerTargetLease {
         }
         let result=action();drop(state);Ok(result)
     }
+    pub(in crate::extensions::broker) fn with_current_user_mode<T>(&self,action:impl FnOnce()->T)->Result<T>{
+        let state=self.host.state.lock().map_err(|_|"native Worker checkout changed")?;
+        if state.window!=Some(self.window)||!self.observation.is_current(&state.live,self.window,Instant::now()){
+            return Err("native Worker checkout changed");
+        }
+        let result=action();drop(state);Ok(result)
+    }
     // Fixed native zero-import transform input: exact immutable commit identity
     // only. No caller text, local file bytes, account or credential.
     pub(in crate::extensions::broker) fn input(&self)->Vec<u8>{
@@ -560,6 +708,30 @@ pub(crate) async fn preview_worker_invocation_availability(window:WebviewWindow)
     let _broker=window.app_handle().try_state::<crate::extensions::broker::worker_activation::executable::native_broker::NativeInvocationBroker>()
         .ok_or("native Worker broker unavailable")?;
     Ok(crate::extensions::broker::worker_activation::executable::native_broker::InvocationAvailability::read())
+}
+
+/// Native user-mode owner only. Strict QuarantineOwner stays Preview-only.
+pub(in crate::extensions::broker) struct UserModeOwner(HostContexts,WindowGeneration);
+impl UserModeOwner{
+    pub(in crate::extensions::broker) fn capture_observer(window:&WebviewWindow)->std::result::Result<Self,String>{
+        let(h,w)=user_mode_owner(window,false).map_err(str::to_owned)?;Ok(Self(h,w))
+    }
+    pub(in crate::extensions::broker) fn capture(window:&WebviewWindow)->std::result::Result<Self,String>{
+        let(h,w)=user_mode_owner(window,true).map_err(str::to_owned)?;Ok(Self(h,w))
+    }
+    pub(in crate::extensions::broker) fn recheck(&self,window:&WebviewWindow)->std::result::Result<(),String>{
+        let(h,w)=user_mode_owner(window,false).map_err(str::to_owned)?;
+        if h.owner!=self.0.owner||w!=self.1{return Err("Native user-mode window changed.".into());}Ok(())
+    }
+    pub(in crate::extensions::broker) fn window_nonce(&self)->Uuid{self.1.nonce}
+    pub(in crate::extensions::broker) fn with_commit<T>(&self,action:impl FnOnce()->std::result::Result<T,String>)->std::result::Result<T,String>{
+        let state=self.0.state.lock().map_err(|_|"Native user-mode window unavailable.".to_owned())?;
+        if state.window!=Some(self.1){return Err("Native user-mode window changed.".into());}
+        let result=action();drop(state);result
+    }
+    pub(in crate::extensions::broker) fn revoke_context(&self)->Result<()>{
+        self.0.revoke_live(self.1)
+    }
 }
 
 /// Opaque exact main-window generation, shared only with native disabled-package

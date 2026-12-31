@@ -63,6 +63,7 @@ import { repoStatusProjection } from "@/features/extensions/HostContextProjectio
 import { PassiveExtensionShelf } from "@/features/extensions/PassiveExtensionShelf";
 import { useExtensionContributions } from "@/features/extensions/registry";
 import { useRepositoryRoutePalette } from "@/features/extensions/repository-route-palette";
+import { UserModeActionSlot } from "@/features/extensions/UserModeActions";
 import { BlameDialog } from "@/features/history/BlameDialog";
 import { BlameFilePickerDialog } from "@/features/history/BlameFilePickerDialog";
 import { CommitDetailView } from "@/features/history/CommitDetailView";
@@ -911,6 +912,13 @@ export function RepositoryView({
                   navigation={
                     <>
                       {navigation}
+                      <UserModeActionSlot
+                        surface="repo"
+                        contextKey={repoPath}
+                        active={
+                          !detailOnly && !actionsOnly && !detachedReviewDocument
+                        }
+                      />
                       {worktreeSnapshot && (
                         <RepoKeywordSearch
                           key={repoSearchKey(worktreeSnapshot)}

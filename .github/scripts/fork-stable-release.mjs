@@ -172,7 +172,10 @@ export function shipsInApp(path) {
   if (/\.(md|mdx|rst|adoc)$/i.test(path) ||
       /(?:^|\/)(?:__tests__|__snapshots__|test|tests|fixtures|docs)(?:\/|$)/i.test(path) ||
       /\.(?:spec|test)\.[^/]+$/i.test(path)) return false;
-  return /^(?:src|src-tauri\/(?:src|icons|capabilities|resources|crates)|crates|public|patches)\//.test(path) ||
+  return /^(?:src|src-tauri\/(?:src|icons|capabilities|resources|crates)|crates|public|patches|plugin-host\/(?:src|wit))\//.test(path) ||
+    /^plugin-host\/(?:Cargo\.(?:toml|lock)|build\.rs)$/.test(path) ||
+    /^src-tauri\/native\/(?:opencode-repo-context-plugin\.mjs|opencode-peer\.macos\.c)$/.test(path) ||
+    /^examples\/plugins\/rust-worktree-status-reference\/(?:Cargo\.(?:toml|lock)|(?:sidecar|contract)\/(?:Cargo\.toml|src\/.+))$/.test(path) ||
     /^(?:package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|index\.html|vite\.config\.[cm]?[jt]s|src-tauri\/(?:Cargo\.(?:toml|lock)|build\.rs|tauri(?:\.[^.]+)?\.conf\.json))$/.test(path);
 }
 
@@ -227,12 +230,29 @@ export function automaticNotes(plan, cwd) {
   )].join("\n\n");
 }
 
+export function verifyStableConfigScope(env, slot, commit, observed) {
+  assert.ok(env.GITHUB_ACTIONS === "true" && env.RUNNER_ENVIRONMENT === "github-hosted" &&
+    env.GITHUB_REPOSITORY === "flowforever/GitEverything" && env.GITHUB_REPOSITORY_ID === "1460836179" &&
+    env.GITHUB_REPOSITORY_OWNER_ID === "1191872" && env.GITHUB_ACTOR_ID === "1191872" &&
+    env.GITHUB_REF === "refs/heads/master" && env.GITHUB_EVENT_NAME === "workflow_dispatch" &&
+    env.GITHUB_WORKFLOW_REF === "flowforever/GitEverything/.github/workflows/fork-stable-release.yml@refs/heads/master" &&
+    env.GE_STABLE_USER_WORKER_SLOT === slot && Object.hasOwn(slots, slot) &&
+    env.RUNNER_OS === slots[slot].runner, "Not canonical hosted stable config scope");
+  assert.ok(!env.TAURI_SIGNING_PRIVATE_KEY && !env.TAURI_SIGNING_PRIVATE_KEY_PASSWORD &&
+    !env.APPLE_CERTIFICATE && !env.APPLE_API_KEY && !env.APPLE_SIGNING_IDENTITY,
+    "No signing secrets may enter stable config preparation");
+  for (const value of [commit, env.FORK_STABLE_SOURCE_TREE, env.FORK_STABLE_WORKFLOW_BLOB]) assert.match(value, shaPattern);
+  assert.equal(observed.commit, commit);
+  assert.equal(observed.tree, env.FORK_STABLE_SOURCE_TREE);
+  assert.equal(observed.workflow, env.FORK_STABLE_WORKFLOW_BLOB);
+}
 function configure(slotName) {
   const { version, commit } = current();
-  const slot = slots[slotName];
-  assert.ok(Object.hasOwn(slots, slotName));
-  assert.equal(slot.runner, process.env.RUNNER_OS);
-  assert.ok(process.env.TAURI_SIGNING_PRIVATE_KEY?.trim(), "Missing protected fork stable signing key");
+  verifyStableConfigScope(process.env, slotName, commit, {
+    commit: git(["rev-parse", "HEAD"]).trim(),
+    tree: git(["rev-parse", "HEAD^{tree}"]).trim(),
+    workflow: git(["rev-parse", "HEAD:.github/workflows/fork-stable-release.yml"]).trim(),
+  });
   const tmp = process.env.RUNNER_TEMP;
   write(join(tmp, "fork-stable-config.json"), configFor(version, process.env.GITDESKTOP_FORK_STABLE_UPDATER_PUBKEY, slotName));
   write(join(tmp, "fork-stable-build.json"), { commit, version, slot: slotName, attempt: Number(process.env.GITHUB_RUN_ATTEMPT) });
@@ -243,8 +263,92 @@ function regular(path) {
   assert.ok(stat.isFile() && stat.size > 0, `Expected nonempty regular file: ${path}`);
 }
 
+const workerReceiptName = "fork-stable-worker-inclusion.json";
+const workerTargets = {
+  linux: [["x86_64", "x86_64-unknown-linux-musl"]],
+  windows: [["x86_64", "x86_64-pc-windows-msvc"]],
+  macos: [["x86_64", "x86_64-apple-darwin"], ["aarch64", "aarch64-apple-darwin"]],
+};
+const exactKeys = (value, keys) => {
+  assert.ok(value && typeof value === "object" && !Array.isArray(value));
+  assert.deepEqual(Object.keys(value).sort(), [...keys].sort());
+};
+const exactSha256 = (value) => {
+  assert.equal(typeof value, "string");
+  assert.match(value, /^[0-9a-f]{64}$/);
+  assert.notEqual(value, "0".repeat(64));
+};
+export function verifyWorkerReceipt(receipt, binding) {
+  exactKeys(receipt, ["schemaVersion", "scope", "sourceSha", "sourceTree", "slot", "version",
+    "runId", "attempt", "appConfigSha256", "installerSha256", "installerBytes", "targets", "linuxSidecar",
+    "packageInclusionVerified", "compileInputPinsVerified", "nativeRuntimeVerified",
+    "protectedTrust", "executionAuthorizedByReceipt"]);
+  const { commit, tree, version, slot, runId, attempt, installerSha, installerBytes } = binding;
+  assert.match(commit, shaPattern);
+  assert.match(tree, shaPattern);
+  assert.ok(Object.hasOwn(workerTargets, slot));
+  assert.ok(Number.isSafeInteger(runId) && runId > 0 && Number.isSafeInteger(attempt) && attempt > 0);
+  assert.ok(Number.isSafeInteger(installerBytes) && installerBytes > 0 && installerBytes <= 2 * 1024 * 1024 * 1024);
+  exactSha256(installerSha);
+  assert.equal(receipt.schemaVersion, 1);
+  assert.equal(receipt.scope, "fork-stable-user-worker-inclusion-v1");
+  assert.equal(receipt.sourceSha, commit);
+  assert.equal(receipt.sourceTree, tree);
+  assert.equal(receipt.version, version);
+  assert.equal(receipt.slot, slot);
+  assert.equal(receipt.runId, runId);
+  assert.equal(receipt.attempt, attempt);
+  assert.equal(receipt.installerSha256, installerSha);
+  assert.equal(receipt.installerBytes, installerBytes);
+  exactSha256(receipt.appConfigSha256);
+  assert.equal(receipt.packageInclusionVerified, true);
+  assert.equal(receipt.compileInputPinsVerified, true);
+  assert.equal(receipt.nativeRuntimeVerified, false);
+  assert.equal(receipt.protectedTrust, false);
+  assert.equal(receipt.executionAuthorizedByReceipt, false);
+  assert.ok(Array.isArray(receipt.targets));
+  const target = workerTargets[slot];
+  assert.equal(receipt.targets.length, target.length);
+  for (const [i, row] of receipt.targets.entries()) {
+    exactKeys(row, ["platform", "arch", "nativeTarget", "manifestSha256", "identitySha256", "binarySha256", "binaryBytes"]);
+    assert.equal(row.platform, slot);
+    assert.equal(row.arch, target[i][0]);
+    assert.equal(row.nativeTarget, target[i][1]);
+    for (const key of ["manifestSha256", "identitySha256", "binarySha256"]) exactSha256(row[key]);
+    assert.ok(Number.isSafeInteger(row.binaryBytes) && row.binaryBytes > 0 && row.binaryBytes <= 256 * 1024 * 1024);
+  }
+  if (slot === "linux") {
+    const sidecar = receipt.linuxSidecar;
+    exactKeys(sidecar, ["target", "nativeTarget", "manifestSha256", "binarySha256", "binaryBytes"]);
+    assert.equal(sidecar.target, "linux-x86_64");
+    assert.equal(sidecar.nativeTarget, "x86_64-unknown-linux-musl");
+    exactSha256(sidecar.manifestSha256); exactSha256(sidecar.binarySha256);
+    assert.ok(Number.isSafeInteger(sidecar.binaryBytes) && sidecar.binaryBytes > 0 && sidecar.binaryBytes <= 16 * 1024 * 1024);
+  } else assert.equal(receipt.linuxSidecar, null);
+  for (const key of ["manifestSha256", "identitySha256", "binarySha256"]) {
+    assert.equal(new Set(receipt.targets.map((row) => row[key])).size, target.length,
+      "Universal stable Worker target receipts must be distinct");
+  }
+}
+function readWorkerReceipt(path) {
+  const raw = readFileSync(path, "utf8");
+  const receipt = JSON.parse(raw);
+  const canonical = (value) => Array.isArray(value) ? value.map(canonical) :
+    value && typeof value === "object" ? Object.fromEntries(Object.keys(value).sort().map((key) =>
+      [key, canonical(value[key])])) : value;
+  assert.equal(raw, JSON.stringify(canonical(receipt)) + "\n", "Noncanonical stable Worker receipt");
+  return receipt;
+}
+function workerBinding(meta, slot, installer) {
+  const tree = process.env.FORK_STABLE_SOURCE_TREE;
+  assert.equal(git(["rev-parse", "HEAD"]).trim(), meta.commit);
+  assert.equal(git(["rev-parse", "HEAD^{tree}"]).trim(), tree);
+  regular(installer);
+  return { ...meta, tree, slot, runId: Number(process.env.GITHUB_RUN_ID),
+    attempt: Number(process.env.GITHUB_RUN_ATTEMPT), installerSha: sha(installer), installerBytes: lstatSync(installer).size };
+}
 function collect(slotName) {
-  current();
+  const meta = current();
   assert.ok(Object.hasOwn(slots, slotName));
   const slot = slots[slotName];
   const [bundle, ...extra] = globSync(slot.glob);
@@ -256,6 +360,10 @@ function collect(slotName) {
     copyFileSync(bundle + suffix, join(out, slot.installer + suffix));
   }
   copyFileSync(join(process.env.RUNNER_TEMP, "fork-stable-build.json"), join(out, "build.json"));
+  const workerReceipt = join(process.env.RUNNER_TEMP, workerReceiptName);
+  regular(workerReceipt);
+  verifyWorkerReceipt(readWorkerReceipt(workerReceipt), workerBinding(meta, slotName, join(out, slot.installer)));
+  copyFileSync(workerReceipt, join(out, workerReceiptName));
 }
 
 function checkNames(path, expected) {
@@ -268,14 +376,18 @@ function validate(input, out) {
   checkNames(input, Object.keys(slots).map(nameFor));
   mkdirSync(out);
   const signatures = {};
+  const workers = {};
   for (const [name, slot] of Object.entries(slots)) {
     const from = join(input, nameFor(name));
-    checkNames(from, ["build.json", slot.installer, `${slot.installer}.sig`]);
+    checkNames(from, ["build.json", workerReceiptName, slot.installer, `${slot.installer}.sig`]);
     assert.deepEqual(read(join(from, "build.json")), {
       ...meta, slot: name, attempt: Number(process.env.GITHUB_RUN_ATTEMPT),
     });
     const installer = join(from, slot.installer);
-    for (const path of [installer, installer + ".sig"]) regular(path);
+    for (const path of [installer, installer + ".sig", join(from, workerReceiptName)]) regular(path);
+    const workerReceipt = readWorkerReceipt(join(from, workerReceiptName));
+    verifyWorkerReceipt(workerReceipt, workerBinding(meta, name, installer));
+    workers[name] = workerReceipt;
     execFileSync("cargo", ["run", "--locked", "--quiet", "--manifest-path",
       ".github/test-fixtures/preview-signature/Cargo.toml", "--", "verify", installer, installer + ".sig", meta.version], {
       stdio: "inherit",
@@ -286,7 +398,7 @@ function validate(input, out) {
     copyFileSync(installer + ".sig", join(out, slot.installer + ".sig"));
   }
   write(join(out, manifestName), manifestFor(meta.version, signatures, new Date().toISOString()));
-  write(join(out, "BUILD.json"), { ...meta, files: Object.fromEntries(
+  write(join(out, "BUILD.json"), { ...meta, workers, files: Object.fromEntries(
     [...assets, manifestName].map((name) => [name, sha(join(out, name))]),
   ) });
 }
@@ -420,7 +532,11 @@ function publish(out) {
   checkNames(out, names);
   for (const name of names) regular(join(out, name));
   const meta = read(join(out, "BUILD.json"));
-  assert.deepEqual(meta, { commit, version, files: Object.fromEntries(
+  exactKeys(meta.workers, Object.keys(slots));
+  for (const [name, slot] of Object.entries(slots)) {
+    verifyWorkerReceipt(meta.workers[name], workerBinding({ commit, version }, name, join(out, slot.installer)));
+  }
+  assert.deepEqual(meta, { commit, version, workers: meta.workers, files: Object.fromEntries(
     [...assets, manifestName].map((name) => [name, sha(join(out, name))]),
   ) });
   const stored = read(join(out, manifestName));

@@ -98,6 +98,89 @@ pub(super) fn current_host_principal()->std::result::Result<(String,String,u32),
     if p.session==0{return Err("native interactive account unavailable")}
     Ok((p.user,p.logon,p.session))
 }
+// User-level local provider profile root only. This checks the actual
+// held directory DACL and current interactive principal, without editing
+// permissions or claiming hostile same-user/administrator confinement.
+fn local_profile_sid_allowed(sid:&str,host:&Principal)->bool{
+    sid==host.user||sid==host.logon||matches!(sid,"S-1-5-18"|"S-1-5-32-544")
+}
+fn verify_local_directory_acl(directory:&ExactDirectory,p:&Principal)->Result<()>{
+    directory.verify().map_err(|_|Error::IdentityChanged)?;
+    verify_local_file_acl(directory.held_file(),p)?;
+    directory.verify().map_err(|_|Error::IdentityChanged)
+}
+fn verify_local_file_acl(file:&File,p:&Principal)->Result<()>{
+    let mut owner:PSID=ptr::null_mut();let mut acl:*mut ACL=ptr::null_mut();let mut sd:PSECURITY_DESCRIPTOR=ptr::null_mut();
+    // SAFETY: the exact directory's live held handle was opened with
+    // read access (including READ_CONTROL). Returned SD owns all pointers.
+    if unsafe{GetSecurityInfo(file.as_raw_handle(),SE_FILE_OBJECT,0x1|0x4,&mut owner,ptr::null_mut(),&mut acl,ptr::null_mut(),&mut sd)}!=0||sd.is_null(){
+        return Err(Error::Unavailable);
+    }
+    let _owned=Local(sd);
+    let(mut control,mut revision,mut present,mut defaulted)=(0u16,0u32,0i32,0i32);
+    let mut exact_acl=ptr::null_mut();
+    if unsafe{GetSecurityDescriptorControl(sd,&mut control,&mut revision)}==0||
+        unsafe{GetSecurityDescriptorDacl(sd,&mut present,&mut exact_acl,&mut defaulted)}==0||
+        control&0x4==0||present==0||acl.is_null()||exact_acl!=acl||unsafe{IsValidAcl(acl)}==0||
+        unsafe{sid_string(owner)?}!=p.user{
+        return Err(Error::Denied)
+    }
+    let count=unsafe{(*acl).AceCount};let acl_size=unsafe{(*acl).AclSize as usize};
+    if count==0||count>64||acl_size<size_of::<ACL>(){return Err(Error::Denied)}
+    let mut user_allow=false;
+    for i in 0..u32::from(count){
+        let mut ace=ptr::null_mut();
+        if unsafe{GetAce(acl,i,&mut ace)}==0||ace.is_null(){return Err(Error::Unavailable)}
+        let offset=(ace as usize).checked_sub(acl as usize).ok_or(Error::Denied)?;
+        if offset.checked_add(size_of::<ACE_HEADER>()).is_none_or(|n|n>acl_size){return Err(Error::Denied)}
+        let header=unsafe{&*ace.cast::<ACE_HEADER>()};
+        let ace_size=header.AceSize as usize;
+        // Ordinary allow/deny ACE only. Object/callback/conditional or
+        // unknown flags need a distinct verifier; never infer their grant.
+        if !matches!(header.AceType,0|1)||header.AceFlags&!0x1f!=0||ace_size<size_of::<ACCESS_ALLOWED_ACE>()||
+            offset.checked_add(ace_size).is_none_or(|n|n>acl_size){return Err(Error::Denied)}
+        // Ordinary deny ACE has the same Mask/SidStart wire layout.
+        let a=unsafe{&*ace.cast::<ACCESS_ALLOWED_ACE>()};
+        let sid_offset=std::mem::offset_of!(ACCESS_ALLOWED_ACE,SidStart);
+        if sid_offset.checked_add(8).is_none_or(|n|n>ace_size){return Err(Error::Denied)}
+        let sid_ptr=(&a.SidStart as *const u32).cast::<u8>();
+        let subs=unsafe{*sid_ptr.add(1)} as usize;
+        if subs>15||sid_offset.checked_add(8+4*subs).is_none_or(|n|n>ace_size){return Err(Error::Denied)}
+        let sid=sid_ptr.cast_mut().cast();
+        if unsafe{IsValidSid(sid)}==0||unsafe{GetLengthSid(sid)} as usize!=8+4*subs{return Err(Error::Denied)}
+        let sid=unsafe{sid_string(sid)?};
+        if header.AceType==0&&a.Mask!=0{
+            // Even inherited or inherit-only grants to unknown principals
+            // are rejected. Existing SYSTEM/Administrators access is normal
+            // Windows administration, not a sandbox security boundary.
+            if !local_profile_sid_allowed(&sid,p){return Err(Error::Denied)}
+            if header.AceFlags&8==0&&(sid==p.user||sid==p.logon){user_allow=true}
+        }
+    }
+    if !user_allow{return Err(Error::Denied)}
+    Ok(())
+}
+pub(super) fn verify_local_bridge_file(file:&File,path:&Path)->std::result::Result<(),&'static str>{
+    fn verify(file:&File,path:&Path)->Result<()>{
+        let host=principal(unsafe{GetCurrentProcess()})?;
+        if host.session==0{return Err(Error::Denied)}
+        let parent=ExactDirectory::capture(path.parent().ok_or(Error::Denied)?).map_err(|_|Error::IdentityChanged)?;
+        verify_local_directory_acl(&parent,&host)?;
+        check_handle_path(file,path).map_err(|_|Error::IdentityChanged)?;
+        let before=stamp_file(file,true)?;
+        verify_local_file_acl(file,&host)?;
+        check_handle_path(file,path).map_err(|_|Error::IdentityChanged)?;
+        if stamp_file(file,true)?!=before{return Err(Error::IdentityChanged)}
+        parent.verify().map_err(|_|Error::IdentityChanged)
+    }
+    verify(file,path).map_err(|_|"native bridge held file owner/ACL unavailable")
+}
+pub(super) fn verify_local_profile_owner(directory:&ExactDirectory)->std::result::Result<(),&'static str>{
+    let host=principal(unsafe{GetCurrentProcess()}).map_err(|_|"native profile owner unavailable")?;
+    if host.session==0{return Err("native profile owner is not interactive")}
+    verify_local_directory_acl(directory,&host).map_err(|_|"native provider profile owner/ACL proof unavailable")
+}
+
 fn private_sd(p:&Principal)->Result<Local>{
     // Explicit owner + protected single logon-session ACE. No default,
     // Everyone, network users, Administrators-group owner or inherited ACE.
@@ -150,11 +233,66 @@ fn verify_acl(pipe:HANDLE,p:&Principal)->Result<()>{
         unsafe{sid_string(sid)?}!=p.logon{return Err(Error::Denied);}
     Ok(())
 }
+/// Create one local OpenCode bridge instance with the very same protected
+/// interactive-logon-only descriptor used by the existing native endpoint.
+/// No listener is installed on an unverified default DACL. All errors
+/// retire the pipe; caller never reconnects or accepts another client.
+pub(super) fn create_local_bridge_named_pipe(name:&str)->std::result::Result<tokio::net::windows::named_pipe::NamedPipeServer,&'static str>{
+    fn create(name:&str)->Result<tokio::net::windows::named_pipe::NamedPipeServer>{
+        use tokio::net::windows::named_pipe::{ServerOptions,PipeMode};
+        let suffix=name.strip_prefix(r"\\.\pipe\ge-oc-capability-").ok_or(Error::Denied)?;
+        if suffix.len()!=32||!suffix.bytes().all(|b|b.is_ascii_digit()||matches!(b,b'a'..=b'f'))||suffix.bytes().all(|b|b==b'0'){return Err(Error::Denied);}
+        let host=principal(unsafe{GetCurrentProcess()})?;
+        if host.session==0{return Err(Error::Denied);}
+        let sd=private_sd(&host)?;
+        let mut attributes=SECURITY_ATTRIBUTES{nLength:size_of::<SECURITY_ATTRIBUTES>()as u32,lpSecurityDescriptor:sd.0,bInheritHandle:0};
+        let mut options=ServerOptions::new();
+        options.first_pipe_instance(true).max_instances(1).reject_remote_clients(true).pipe_mode(PipeMode::Byte)
+            .access_inbound(true).access_outbound(true).in_buffer_size(8192).out_buffer_size(8192);
+        // SAFETY: live descriptor and SECURITY_ATTRIBUTES until synchronous
+        // CreateNamedPipe has copied both; no inheritable server handle.
+        let pipe=unsafe{options.create_with_security_attributes_raw(name,(&mut attributes as *mut SECURITY_ATTRIBUTES).cast())}.map_err(|_|Error::Unavailable)?;
+        verify_acl(pipe.as_raw_handle(),&host)?;Ok(pipe)
+    }
+    create(name).map_err(|_|"native OpenCode private pipe unavailable")
+}
+pub(super) fn verify_local_bridge_named_pipe(pipe:&tokio::net::windows::named_pipe::NamedPipeServer,expected_pid:u32)->std::result::Result<(),&'static str>{
+    fn verify(pipe:&tokio::net::windows::named_pipe::NamedPipeServer,expected_pid:u32)->Result<()>{
+        let host=principal(unsafe{GetCurrentProcess()})?;
+        if expected_pid==0||host.session==0{return Err(Error::Denied);}
+        let h=pipe.as_raw_handle();verify_acl(h,&host)?;
+        let(mut pid,mut session)=(0u32,0u32);
+        if unsafe{GetNamedPipeClientProcessId(h,&mut pid)}==0||unsafe{GetNamedPipeClientSessionId(h,&mut session)}==0||pid!=expected_pid||session!=host.session{return Err(Error::Denied);}
+        verify_acl(h,&host)
+    }
+    verify(pipe,expected_pid).map_err(|_|"native OpenCode private pipe peer unavailable")
+}
+#[cfg(test)]
+mod local_opencode_pipe_tests{
+    use super::*;
+    #[tokio::test]
+    async fn exact_private_first_instance_and_actual_kernel_client(){
+        use tokio::net::windows::named_pipe::ClientOptions;
+        let name=format!(r"\\.\pipe\ge-oc-capability-{}",Uuid::new_v4().simple());
+        let pipe=create_local_bridge_named_pipe(&name).unwrap();
+        assert!(create_local_bridge_named_pipe(&name).is_err());
+        assert!(create_local_bridge_named_pipe(r"\\server\pipe\ge-oc-capability-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa").is_err());
+        assert!(create_local_bridge_named_pipe(r"\\.\pipe\ge-oc-capability-00000000000000000000000000000000").is_err());
+        let client=ClientOptions::new().open(&name).unwrap();
+        tokio::time::timeout(Duration::from_secs(2),pipe.connect()).await.unwrap().unwrap();
+        let own=unsafe{GetCurrentProcessId()};
+        assert!(verify_local_bridge_named_pipe(&pipe,own).is_ok());
+        assert!(verify_local_bridge_named_pipe(&pipe,0).is_err());
+        assert!(verify_local_bridge_named_pipe(&pipe,own.wrapping_add(1)).is_err());
+        drop(client);drop(pipe);
+    }
+}
 #[derive(Debug,Clone,Copy,PartialEq,Eq)]
 struct ImageStamp{volume:u64,id:[u8;16],bytes:u64,modified:SystemTime}
-fn stamp(file:&File)->Result<ImageStamp>{
+fn stamp(file:&File)->Result<ImageStamp>{stamp_file(file,false)}
+fn stamp_file(file:&File,allow_empty:bool)->Result<ImageStamp>{
     let meta=file.metadata().map_err(|_|Error::IdentityChanged)?;
-    if !meta.is_file()||meta.file_attributes()&0x400!=0||meta.len()==0||meta.len()>MAX_IMAGE{return Err(Error::Denied);}
+    if !meta.is_file()||meta.file_attributes()&0x400!=0||(!allow_empty&&meta.len()==0)||meta.len()>MAX_IMAGE{return Err(Error::Denied);}
     let mut id=MaybeUninit::<FILE_ID_INFO>::uninit();let mut stat=MaybeUninit::<FILE_STANDARD_INFO>::uninit();
     if unsafe{GetFileInformationByHandleEx(file.as_raw_handle(),FileIdInfo,id.as_mut_ptr().cast(),size_of::<FILE_ID_INFO>() as u32)}==0||
         unsafe{GetFileInformationByHandleEx(file.as_raw_handle(),FileStandardInfo,stat.as_mut_ptr().cast(),size_of::<FILE_STANDARD_INFO>() as u32)}==0{
@@ -206,6 +344,25 @@ fn image_path(h:HANDLE)->Result<PathBuf>{
     let mut buf=vec![0u16;32768];let mut n=buf.len() as u32;
     if unsafe{QueryFullProcessImageNameW(h,0,buf.as_mut_ptr(),&mut n)}==0||n==0||n as usize>=buf.len(){return Err(Error::Unavailable);}
     Ok(PathBuf::from(OsString::from_wide(&buf[..n as usize])))
+}
+/// Check only the actual freshly created suspended user-level process
+/// against the retained current user and exact selected native image path.
+/// No signed peer, loaded PE section or malicious same-user proof.
+pub(super) fn verify_local_child_process(process:&OwnedHandle,pid:u32,executable:&Path)->std::result::Result<(),&'static str>{
+    let check=(||->Result<()>{
+        let h=process.as_raw_handle();
+        if pid==0||unsafe{GetProcessId(h)}!=pid||unsafe{WaitForSingleObject(h,0)}!=WAIT_TIMEOUT||
+            principal(h)?!=principal(unsafe{GetCurrentProcess()})?{return Err(Error::Denied)}
+        let _creation=created(h)?;
+        let reported=image_path(h)?;
+        let actual=open_exact(&reported)?;
+        check_handle_path(&actual,executable).map_err(|_|Error::IdentityChanged)?;
+        let expected=open_exact(executable)?;
+        if stamp(&actual)?!=stamp(&expected)?{return Err(Error::IdentityChanged)}
+        if unsafe{WaitForSingleObject(h,0)}!=WAIT_TIMEOUT||unsafe{GetProcessId(h)}!=pid{return Err(Error::Closed)}
+        Ok(())
+    })();
+    check.map_err(|_|"native Windows selected child identity unavailable")
 }
 impl ExpectedProcess{
     fn capture(pid:u32,host:&Principal)->Result<Self>{

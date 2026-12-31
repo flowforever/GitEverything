@@ -4,6 +4,10 @@
 //! issuers exist. No general renderer capability IPC, direct import, Host permission delegation,
 //! credentials, process launch or arbitrary provider callback.
 #![allow(dead_code)]
+pub(in crate::extensions::broker) mod user_mode;
+mod user_mode_core;
+pub(in crate::extensions::broker) mod user_local_agent;
+use user_local_agent::LocalAgentRunScope;
 use super::*;
 use crate::extensions::capability_manifest::{
     CapabilityServiceDeclaration as Service,CapabilityConsumerDeclaration as Requirement,
@@ -47,18 +51,21 @@ enum Principal{
     Plugin{instance:InstanceId,package:PackageIdentity,installation_epoch:Uuid,activation_epoch:Uuid,manifest_sha:[u8;32]},
     Core{issuer:Uuid,epoch:Uuid},
     Agent{session:Uuid,account:Uuid,window:Uuid,run:Uuid,session_epoch:Uuid},
+    LocalAgent{session:Uuid,run:Uuid,window:Uuid,admission:Uuid,provider:&'static str,executable_sha:String,entrypoint_sha:Option<String>},
 }
 impl Principal{
     fn same_owner(&self,other:&Self)->bool{match (self,other){
         (Self::Plugin{instance:a,..},Self::Plugin{instance:b,..})=>a==b,
         (Self::Core{issuer:a,..},Self::Core{issuer:b,..})=>a==b,
         (Self::Agent{session:a,account:aa,window:aw,run:ar,..},Self::Agent{session:b,account:ba,window:bw,run:br,..})=>a==b&&aa==ba&&aw==bw&&ar==br,
+        (Self::LocalAgent{..},Self::LocalAgent{..})=>self==other,
         _=>false,
     }}
     fn valid(&self)->bool{match self{
         Self::Plugin{installation_epoch,activation_epoch,manifest_sha,..}=>!installation_epoch.is_nil()&&!activation_epoch.is_nil()&&*manifest_sha!=[0;32],
         Self::Core{issuer,epoch}=>!issuer.is_nil()&&!epoch.is_nil(),
         Self::Agent{session,account,window,run,session_epoch}=>[session,account,window,run,session_epoch].iter().all(|id|!id.is_nil()),
+        Self::LocalAgent{session,run,window,admission,provider,executable_sha,entrypoint_sha}=>user_local_agent::valid_principal(*session,*run,*window,*admission,provider,executable_sha,entrypoint_sha),
     }}
 }
 #[derive(Clone,Copy,Debug,PartialEq,Eq,Hash)]
@@ -82,8 +89,11 @@ pub(super) struct NativeContractRegistration{
 /// package digest and manifest digest are distinct, both native verified.
 enum RegistrationMaterial{
     Plugin{manifest:Box<str>},
+    UserMode{manifest:Box<super::worker_activation::user_mode_host::manifest::UserModeHostManifest>},
+    UserModeProvider{manifest:Box<super::worker_activation::user_mode_host::manifest::UserModeHostManifest>,services:Vec<Service>},
     Core{provides:Vec<Service>,consumes:Vec<Requirement>},
     Agent{consumes:Vec<Requirement>},
+    LocalAgent{consumes:Vec<Requirement>,owner:LocalAgentRunScope},
 }
 pub(super) struct NativeParticipantRegistration{
     principal:Principal,context:ContextId,binding:VerifiedContext,material:RegistrationMaterial,
@@ -208,14 +218,14 @@ impl NativeAgentRunOwner{
 }
 struct Participant{
     identity:Identity,provides:Vec<Service>,consumes:Vec<Requirement>,
-    endpoint:Option<mpsc::Sender<ProviderCommand>>,live:Arc<AtomicBool>,agent_owner:Option<NativeAgentRunOwner>,calls_started:usize,request_bytes:usize,
+    endpoint:Option<mpsc::Sender<ProviderCommand>>,live:Arc<AtomicBool>,agent_owner:Option<NativeAgentRunOwner>,local_agent_owner:Option<LocalAgentRunScope>,calls_started:usize,request_bytes:usize,
 }
 #[derive(Clone)]
-struct Signal{cancelled:Arc<AtomicBool>,provider_live:Arc<AtomicBool>,consumer_live:Arc<AtomicBool>,consumer_owner:Option<NativeAgentRunOwner>,deadline:Instant}
+struct Signal{cancelled:Arc<AtomicBool>,provider_live:Arc<AtomicBool>,consumer_live:Arc<AtomicBool>,consumer_owner:Option<NativeAgentRunOwner>,local_agent_owner:Option<LocalAgentRunScope>,deadline:Instant}
 impl Signal{
-    fn new(deadline:Instant,provider_live:Arc<AtomicBool>,consumer_live:Arc<AtomicBool>,consumer_owner:Option<NativeAgentRunOwner>)->Self{Self{cancelled:Arc::new(AtomicBool::new(false)),provider_live,consumer_live,consumer_owner,deadline}}
+    fn new(deadline:Instant,provider_live:Arc<AtomicBool>,consumer_live:Arc<AtomicBool>,consumer_owner:Option<NativeAgentRunOwner>,local_agent_owner:Option<LocalAgentRunScope>)->Self{Self{cancelled:Arc::new(AtomicBool::new(false)),provider_live,consumer_live,consumer_owner,local_agent_owner,deadline}}
     fn cancel(&self){self.cancelled.store(true,Ordering::Release);}
-    fn live(&self,now:Instant)->bool{!self.cancelled.load(Ordering::Acquire)&&self.provider_live.load(Ordering::Acquire)&&self.consumer_live.load(Ordering::Acquire)&&now<self.deadline&&self.consumer_owner.as_ref().is_none_or(|owner|owner.live(now))}
+    fn live(&self,now:Instant)->bool{!self.cancelled.load(Ordering::Acquire)&&self.provider_live.load(Ordering::Acquire)&&self.consumer_live.load(Ordering::Acquire)&&now<self.deadline&&self.consumer_owner.as_ref().is_none_or(|owner|owner.live(now))&&self.local_agent_owner.as_ref().is_none_or(|owner|owner.live(now))}
 }
 #[derive(Clone,Copy,Debug,PartialEq,Eq,Hash)]
 pub(super) struct CrossCallId(Uuid);
@@ -381,7 +391,7 @@ fn origin_ok(origin:&Origin,id:&str)->bool{
 impl CrossState{
     fn record(&mut self,resolved:&Resolved,operation:&str,risk:OperationRisk,phase:&'static str,trace:Uuid){
         if self.audit.len()>=MAX_AUDIT{self.audit.pop_front();}
-        let caller_kind=match &resolved.consumer.principal{Principal::Plugin{..}=>"plugin",Principal::Core{..}=>"core",Principal::Agent{..}=>"agent"};
+        let caller_kind=match &resolved.consumer.principal{Principal::Plugin{..}=>"plugin",Principal::Core{..}=>"core",Principal::Agent{..}=>"agent",Principal::LocalAgent{..}=>"local-user-agent"};
         self.audit.push_back(AuditRecord{consumer:resolved.consumer.id,provider:resolved.provider.id,caller_kind,
             capability_id:resolved.contract.capability_id.clone(),version:resolved.contract.version.clone(),operation:operation.into(),risk,
             context_generation:resolved.consumer.binding.generation(),phase,trace,observed:Instant::now()});
@@ -406,7 +416,7 @@ impl CrossState{
         self.contracts.insert(key,Contract{descriptor:service,risks,origin});Ok(())
     }
     fn current(&self,id:ParticipantId)->Checked<&Participant>{
-        self.participants.get(&id).filter(|p|p.live.load(Ordering::Acquire)&&p.agent_owner.as_ref().is_none_or(|owner|owner.live(Instant::now()))).ok_or(CrossDenied::Inactive)
+        self.participants.get(&id).filter(|p|p.live.load(Ordering::Acquire)&&p.agent_owner.as_ref().is_none_or(|owner|owner.live(Instant::now()))&&p.local_agent_owner.as_ref().is_none_or(|owner|owner.live(Instant::now()))&&(!matches!(&p.identity.principal,Principal::LocalAgent{..})||p.local_agent_owner.is_some())).ok_or(CrossDenied::Inactive)
     }
     fn exact(&self,identity:&Identity)->Checked<&Participant>{
         self.current(identity.id).and_then(|p|if &p.identity==identity{Ok(p)}else{Err(CrossDenied::Inactive)})
@@ -462,6 +472,11 @@ impl CrossState{
     fn register_exact(&mut self,principal:Principal,context:ContextId,binding:VerifiedContext,
         material:RegistrationMaterial,endorsements:Vec<(ContractKey,String)>)->Checked<(ParticipantId,Option<ProviderPort>)>{
         if !principal.valid()||self.participants.len()>=MAX_PARTICIPANTS{return Err(CrossDenied::Denied);}
+        let local_agent_owner=match (&principal,&material){
+            (Principal::LocalAgent{..},RegistrationMaterial::LocalAgent{owner,..}) if owner.matches_principal(&principal,&binding)=>Some(owner.clone()),
+            (Principal::LocalAgent{..},_)|(_,RegistrationMaterial::LocalAgent{..})=>return Err(CrossDenied::Denied),
+            _=>None,
+        };
         let (provides,consumes)=match (&principal,material){
             (Principal::Plugin{package,manifest_sha,..},RegistrationMaterial::Plugin{manifest})=>{
                 if manifest.len()>MAX_MANIFEST||hex_digest(manifest.as_bytes())!=*manifest_sha{return Err(CrossDenied::Denied);}
@@ -469,8 +484,13 @@ impl CrossState{
                 if m.id!=package.id()||m.publisher!=package.publisher()||m.version!=package.version(){return Err(CrossDenied::Denied);}
                 (m.provides.unwrap_or_default(),m.consumes.unwrap_or_default())
             },
+            (Principal::Plugin{package,manifest_sha,..},RegistrationMaterial::UserMode{manifest})=>
+                user_mode::verified_consumer(&manifest,package,manifest_sha)?,
+            (Principal::Plugin{package,manifest_sha,..},RegistrationMaterial::UserModeProvider{manifest,services})=>
+                user_mode::verified_provider(&manifest,package,manifest_sha,services)?,
             (Principal::Core{..},RegistrationMaterial::Core{provides,consumes})=>(provides,consumes),
             (Principal::Agent{..},RegistrationMaterial::Agent{consumes})=>(Vec::new(),consumes),
+            (Principal::LocalAgent{..},RegistrationMaterial::LocalAgent{consumes,..})=>(Vec::new(),consumes),
             _=>return Err(CrossDenied::Denied),
         };
         validate_capability_declarations(&provides,&consumes).map_err(|_|CrossDenied::InvalidPayload)?;
@@ -490,7 +510,7 @@ impl CrossState{
             let(tx,receiver)=mpsc::channel(MAX_PROVIDER_QUEUE);
             (Some(tx),Some(ProviderPort{identity:identity.clone(),live:live.clone(),receiver}))
         };
-        self.participants.insert(id,Participant{identity:identity.clone(),provides,consumes,endpoint,live,agent_owner:None,calls_started:0,request_bytes:0});
+        self.participants.insert(id,Participant{identity:identity.clone(),provides,consumes,endpoint,live,agent_owner:None,local_agent_owner,calls_started:0,request_bytes:0});
         let check=(||{
             let p=self.current(id)?;
             for r in &p.consumes{if !r.optional{self.resolve(&p.identity,r)?;}}
@@ -500,13 +520,16 @@ impl CrossState{
         Ok((id,port))
     }
     fn select(&mut self,selection:NativeProviderSelection)->Checked<()>{
-        let p=self.exact(&selection.provider)?;
-        if p.identity.context!=selection.context||p.identity.binding!=selection.binding||
-            selection.capability_id!=selection.contract.capability_id||
-            !p.provides.iter().any(|s|ContractKey::of(s)==selection.contract&&s.schema_digest==selection.schema_digest){return Err(CrossDenied::Denied);}
-        let key=BindingKey{context:selection.context,capability_id:selection.capability_id};
+        self.select_exact(selection.context,selection.binding,selection.capability_id,selection.provider,selection.contract,selection.schema_digest)
+    }
+    fn select_exact(&mut self,context:ContextId,binding:VerifiedContext,capability_id:String,provider:Identity,contract:ContractKey,schema_digest:String)->Checked<()>{
+        let p=self.exact(&provider)?;
+        if p.identity.context!=context||p.identity.binding!=binding||
+            capability_id!=contract.capability_id||
+            !p.provides.iter().any(|s|ContractKey::of(s)==contract&&s.schema_digest==schema_digest){return Err(CrossDenied::Denied);}
+        let key=BindingKey{context,capability_id};
         if !self.bindings.contains_key(&key)&&self.bindings.len()>=MAX_BINDINGS{return Err(CrossDenied::Limit);}
-        let next=StickyBinding{provider:selection.provider,contract:selection.contract,schema_digest:selection.schema_digest};
+        let next=StickyBinding{provider,contract,schema_digest};
         let prior=self.bindings.insert(key.clone(),next);
         if self.graph_cyclic(){if let Some(old)=prior{self.bindings.insert(key,old);}else{self.bindings.remove(&key);}return Err(CrossDenied::Cycle);}
         self.revoke_where(|r|r.consumer.context==key.context&&r.contract.capability_id==key.capability_id);
@@ -617,7 +640,7 @@ impl CrossState{
         let sender=self.exact(&resolved.provider)?.endpoint.clone().ok_or(CrossDenied::Inactive)?;
         let id=CrossCallId(Uuid::new_v4());let token=Uuid::new_v4();
         let deadline=(now+Duration::from_millis(operation.timeout_ms as u64)).min(expires);
-        let signal=Signal::new(deadline,self.exact(&resolved.provider)?.live.clone(),self.exact(&resolved.consumer)?.live.clone(),self.exact(&resolved.consumer)?.agent_owner.clone());
+        let signal=Signal::new(deadline,self.exact(&resolved.provider)?.live.clone(),self.exact(&resolved.consumer)?.live.clone(),self.exact(&resolved.consumer)?.agent_owner.clone(),self.exact(&resolved.consumer)?.local_agent_owner.clone());
         let command=ProviderCommand::Request(ProviderRequest{id,provider:resolved.provider.clone(),token,operation:operation.name.clone(),payload:value,signal:signal.clone()});
         let ticket=CrossCallTicket{id,consumer:resolved.consumer.clone()};
         self.record(&resolved,&operation.name,risk,"dispatch",id.0);
@@ -713,7 +736,7 @@ impl CrossState{
         let sender=self.exact(&resolved.provider)?.endpoint.clone().ok_or(CrossDenied::Inactive)?;
         let id=CrossSubscriptionId(Uuid::new_v4());let token=Uuid::new_v4();
         let deadline=(now+MAX_SUBSCRIPTION.min(Duration::from_millis(operation.timeout_ms as u64))).min(expires);
-        let signal=Signal::new(deadline,self.exact(&resolved.provider)?.live.clone(),self.exact(&resolved.consumer)?.live.clone(),self.exact(&resolved.consumer)?.agent_owner.clone());
+        let signal=Signal::new(deadline,self.exact(&resolved.provider)?.live.clone(),self.exact(&resolved.consumer)?.live.clone(),self.exact(&resolved.consumer)?.agent_owner.clone(),self.exact(&resolved.consumer)?.local_agent_owner.clone());
         let command=ProviderCommand::Subscribe(ProviderSubscription{id,provider:resolved.provider.clone(),token,operation:operation.name.clone(),filter,
             signal:signal.clone(),sequence:0});
         let ticket=CrossSubscriptionTicket{id,consumer:resolved.consumer.clone()};
@@ -784,7 +807,7 @@ impl CrossState{
         self.bindings.retain(|k,_|k.context!=id);
     }
     fn prune(&mut self,instances:&HashMap<InstanceId,Instance>,contexts:&HashMap<ContextId,VerifiedContext>,now:Instant){
-        let stale=self.participants.values().filter(|p|!p.live.load(Ordering::Acquire)||p.agent_owner.as_ref().is_some_and(|owner|!owner.live(now))||
+        let stale=self.participants.values().filter(|p|!p.live.load(Ordering::Acquire)||p.agent_owner.as_ref().is_some_and(|owner|!owner.live(now))||p.local_agent_owner.as_ref().is_some_and(|owner|!owner.live(now))||
             contexts.get(&p.identity.context)!=Some(&p.identity.binding)||
             matches!(&p.identity.principal,Principal::Plugin{instance,package,..} if instances.get(instance).is_none_or(|i|&i.package!=package)))
             .map(|p|p.identity.id).collect::<Vec<_>>();
@@ -965,7 +988,7 @@ impl Broker{
         // The live native Agent route must bind the actual adapter run latch.
         // Historic pure fixtures may still exercise the generic registry.
         #[cfg(not(test))]
-        if matches!(&receipt.principal,Principal::Agent{..}){return Err(CrossDenied::Denied);}
+        if matches!(&receipt.principal,Principal::Agent{..}|Principal::LocalAgent{..}){return Err(CrossDenied::Denied);}
         self.with_cross(|cross,instances,contexts,_|{
             if contexts.get(&receipt.context)!=Some(&receipt.binding)||
                 matches!(&receipt.principal,Principal::Plugin{instance,package,..} if instances.get(instance).is_none_or(|i|&i.package!=package)){

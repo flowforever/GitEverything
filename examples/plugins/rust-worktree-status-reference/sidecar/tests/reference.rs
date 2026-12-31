@@ -4,7 +4,7 @@ use std::{fs,io::{Read,Write},path::PathBuf,process::{Child,Command,Stdio},time:
 fn binary()->PathBuf{fs::canonicalize(env!("CARGO_BIN_EXE_ge-worktree-status-sidecar")).unwrap()}
 fn child(mode:&str)->Child{
     let p=binary();assert!(p.is_file());
-    assert!(matches!(mode,"--worktree-status-v1"|"--synthetic-crash"|"--synthetic-stall"));
+    assert!(matches!(mode,"--worktree-status-v1"|"--synthetic-crash"|"--synthetic-stall"|"--worktree-status-confined-v1"));
     Command::new(p).arg(mode).env_clear().stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().unwrap()
 }
 fn wait(child:&mut Child,limit:Duration)->Option<std::process::ExitStatus>{
@@ -36,4 +36,29 @@ fn normal()->Vec<u8>{
     assert!(c.try_wait().unwrap().is_some(),"exact child must be reaped");
     let mut out=Vec::new();c.stdout.take().unwrap().take(1).read_to_end(&mut out).unwrap();assert!(out.is_empty());
     assert!(Summary::verify(&normal(),&synthetic_snapshot()).is_ok());
+}
+
+#[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64")))]
+#[test]fn actual_confined_sidecar_ready_kernel_and_typed_result(){
+    let mut c=child("--worktree-status-confined-v1");
+    let pid=c.id();
+    let snapshot=synthetic_snapshot();let req=snapshot.encode().unwrap();
+    let mut input=c.stdin.take().unwrap();let mut output=c.stdout.take().unwrap();
+    let exchange=std::thread::spawn(move||{
+        let mut ready=[0;8];output.read_exact(&mut ready).unwrap();
+        assert_eq!(&ready,b"GEWTSBX1");
+        let status=fs::read_to_string(format!("/proc/{pid}/status")).unwrap();
+        for property in ["NoNewPrivs:\t1","Seccomp:\t2","Threads:\t1"]{
+            assert!(status.lines().any(|line|line==property),"actual kernel status {property}");
+        }
+        assert!(status.lines().find_map(|line|line.strip_prefix("Seccomp_filters:"))
+            .and_then(|line|line.trim().parse::<u32>().ok()).is_some_and(|n|n>0));
+        input.write_all(&req).unwrap();drop(input);
+        let mut bytes=Vec::new();output.take(RESPONSE_SIZE as u64+1).read_to_end(&mut bytes).unwrap();
+        bytes
+    });
+    let status=wait(&mut c,Duration::from_secs(5)).expect("exact confined child deadline");
+    assert!(status.success());let bytes=exchange.join().unwrap();assert_eq!(bytes.len(),RESPONSE_SIZE);
+    assert_eq!(bytes,transform(&req,&mut Budget::new(COMPUTE_STEPS)).unwrap());
+    assert!(Summary::verify(&bytes,&snapshot).is_ok());
 }

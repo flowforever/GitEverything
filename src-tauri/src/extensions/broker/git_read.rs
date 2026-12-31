@@ -192,6 +192,22 @@ impl<'a> HostGitReadContext<'a>{
         let context=broker.open_context(binding.clone())?;
         Ok(Self{broker,context,binding,dirs,base_tree,head_tree,paths:approved})
     }
+    // Separate user-mode native file chooser supplies an exact opaque
+    // target/first-parent binding and single relative Git tree path. Never
+    // accept a renderer/guest path or SHA for this constructor.
+    pub(in crate::extensions::broker) async fn open_user_mode(
+        broker:&'a Broker,selection:&super::harness_selection::host_context::live_target::user_mode_files::SelectedFiles)->BrokerResult<Self>{
+        let path=selection.relative();path_parts(path)?;
+        let dirs=CheckoutDirectories::capture(selection.checkout(),selection.common())?;
+        let len=verify_checkout(&dirs,None).await?;
+        let binding=selection.binding().clone();
+        if binding.worktree().is_none()||binding.mr().is_some()||!oid_valid(binding.base(),len)||!oid_valid(binding.head(),len){return Err(invalid())}
+        let base_tree=commit_tree(&dirs,binding.base(),None).await?;
+        let head_tree=commit_tree(&dirs,binding.head(),None).await?;
+        if verify_checkout(&dirs,None).await?!=len{return Err(stale())}
+        let context=broker.open_context(binding.clone())?;
+        Ok(Self{broker,context,binding,dirs,base_tree,head_tree,paths:BTreeSet::from([path.to_owned()])})
+    }
     pub(crate) fn id(&self)->ContextId{self.context}
     /// Existing native Git checkout authorization is the only input to this
     /// compiled read-only platform capability; no path or new Host grant.

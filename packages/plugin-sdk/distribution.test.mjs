@@ -45,13 +45,20 @@ function npm(a,name){const pkg="@giteverything/example-"+name,url="https://regis
   return {pkg,routes:{["https://registry.npmjs.org/"+encodeURIComponent(pkg)+"/1.0.0"]:{name:pkg,version:"1.0.0",dist:{tarball:url,integrity:a.receipt.integrity}},[url]:a.bytes},url};}
 
 test("private distributables are byte reproducible, exact allowlist, no arbitrary paths",()=>{
-  const a=distributionArtifacts(),b=distributionArtifacts();assert.deepEqual(a,b);assert.equal(a.length,4);
-  const sdk=a[0];assert.equal(sdk.receipt.members.length,39);
+  const a=distributionArtifacts(),b=distributionArtifacts();assert.deepEqual(a,b);assert.equal(a.length,6);
+  const sdk=a[0];assert.equal(sdk.receipt.members.length,47);
+  for(const name of ["DISTRIBUTION.md","examples/distribution-smoke.mjs","examples/distribution-smoke.mts"]){assert.ok(sdk.receipt.members.some(m=>m.path==="package/"+name));}
   for(const name of ["theme-resource.mjs","theme-resource.d.mts","capability-manifest.mjs","capability-manifest.d.mts","capability-manifest.schema.json"]){const path="package/plugin-api/"+name;assert.equal(sdk.receipt.members.find(m=>m.path===path).sha256,hash(bytes("../plugin-api/"+name)));}
-  for(const name of ["capability-services.mjs","capability-services.d.mts"]){const path="package/sdk/"+name;assert.equal(sdk.receipt.members.find(m=>m.path===path).sha256,hash(bytes("./"+name)));}
+  for(const name of ["capability-services.mjs","capability-services.d.mts","user-mode-host.mjs","user-mode-host.d.mts"]){const path="package/sdk/"+name;assert.equal(sdk.receipt.members.find(m=>m.path===path).sha256,hash(bytes("./"+name)));}
   assert.ok(sdk.receipt.members.every(m=>!/(?:test|fixture|demo|probe|node_modules|\.env|\.git)/.test(m.path)));
   assert.deepEqual(sdk.receipt.members.filter(m=>m.mode===0o755).map(m=>m.path),["package/sdk/harness-release-cli.mjs"]);
-  for(const item of a.slice(1)){
+  const cli=a[1],api=a[2];
+  assert.ok(cli.filename.startsWith("giteverything-plugin-cli-1.0.0-preview.2"));
+  assert.ok(api.filename.startsWith("giteverything-plugin-api-1.0.0-preview.2"));
+  for(const name of ["cli.mjs","pack.mjs","templates.mjs","test-contract.mjs"]){assert.equal(cli.receipt.members.find(m=>m.path==="package/cli/"+name).sha256,hash(bytes("../plugin-cli/"+name)));}
+  assert.deepEqual(cli.receipt.members.filter(m=>m.mode===0o755).map(m=>m.path),["package/cli/cli.mjs"]);
+  for(const name of ["index.mjs","index.d.mts","user-mode-host.schema.json"]){assert.equal(api.receipt.members.find(m=>m.path==="package/"+name).sha256,hash(bytes("../plugin-api/"+name)));}
+  for(const item of a.slice(3)){
     const entries=readTgz(item.bytes);assert.deepEqual(entries.map(e=>e.name),["package/README.md","package/manifest.json","package/package.json"]);
     for(const e of entries){const m=item.receipt.members.find(m=>m.path===e.name);assert.equal(hash(e.data),m.sha256);assert.equal(e.data.length,m.size);}
     const pkg=JSON.parse(entries.find(e=>e.name.endsWith("package.json")).data);assert.equal(pkg.private,true);assert.equal(pkg.scripts,undefined);

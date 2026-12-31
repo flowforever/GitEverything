@@ -67,6 +67,7 @@ async fn mutation(
 ) -> Result<RegistryState> {
     let state = operation(app.clone(), action).await?;
     let _ = app.emit("extensions-registry-changed", ());
+    broker::worker_activation::user_mode::actions::invalidate_app(&app);
     Ok(state)
 }
 
@@ -81,7 +82,10 @@ pub async fn extension_set_dev_mode(app:AppHandle,window:tauri::WebviewWindow,en
     let host=app.try_state::<broker::harness_selection::host_context::HostContexts>().map(|state|state.inner().clone());
     let _transition=match host.as_ref(){Some(host)=>Some(host.lock_local_profile_transition().await),None=>None};
     if let Some(host)=host.as_ref(){host.clear_local_profile_observation();host.retire_core_reads();}
-    let result=mutation(app,move |store|store.set_dev_mode(enabled)).await;
+    let runtime=app.try_state::<broker::worker_activation::user_mode::UserModeRuntime>();
+    if let Some(runtime)=runtime.as_ref(){runtime.retire();}
+    let result=mutation(app.clone(),move |store|store.set_dev_mode(enabled)).await;
+    if let Some(runtime)=runtime.as_ref(){runtime.retire();}
     if let Some(host)=host.as_ref(){host.clear_local_profile_observation();host.retire_core_reads();}
     result
 }

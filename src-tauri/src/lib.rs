@@ -148,12 +148,25 @@ pub fn run() {
                 .build(),
         )
         .setup(|app| {
-            if app_identity::REFACTOR_PREVIEW {
+            let user_mode_stable=extensions::broker::worker_activation::user_mode::stable_build_available(&tauri::Manager::config(&*app).identifier);
+            let user_local_harness=extensions::broker::harness_selection::host_context::live_target::local_user_build_enabled()&&
+                tauri::Manager::config(&*app).identifier==app_identity::APP_IDENTIFIER;
+            if app_identity::REFACTOR_PREVIEW||user_mode_stable||user_local_harness {
                 tauri::Manager::manage(&*app, extensions::broker::harness_selection::host_context::HostContexts::default());
-                if let Ok(root)=tauri::Manager::path(&*app).app_data_dir(){
-                    tauri::Manager::manage(&*app,extensions::broker::CoreCapabilityHost::new(root));
+                if app_identity::REFACTOR_PREVIEW||user_mode_stable{
+                    if let Ok(root)=tauri::Manager::path(&*app).app_data_dir(){
+                        if app_identity::REFACTOR_PREVIEW{
+                            tauri::Manager::manage(&*app,extensions::broker::CoreCapabilityHost::new(root.clone()));
+                        }
+                        tauri::Manager::manage(&*app,extensions::broker::worker_activation::user_mode::UserModeRuntime::new(root));
+                    }
                 }
-                tauri::Manager::manage(&*app, extensions::broker::worker_activation::executable::native_broker::NativeInvocationBroker::new());
+                if user_local_harness{
+                    tauri::Manager::manage(&*app,extensions::broker::user_local_runtime::UserLocalRuntime::default());
+                }
+                if app_identity::REFACTOR_PREVIEW{
+                    tauri::Manager::manage(&*app, extensions::broker::worker_activation::executable::native_broker::NativeInvocationBroker::new());
+                }
                 if let Some(window) = tauri::Manager::get_webview_window(&*app, "main") {
                     tauri::Manager::state::<extensions::broker::harness_selection::host_context::HostContexts>(&*app)
                         .attach_main_window(&window);
@@ -255,6 +268,26 @@ pub fn run() {
             extensions::executable_ipc::executable_quarantine_install,
             extensions::executable_ipc::executable_quarantine_revoke,
             extensions::executable_ipc::executable_quarantine_request_enable,
+            extensions::broker::worker_activation::user_mode::executable_user_mode_list,
+            extensions::broker::worker_activation::user_mode::executable_user_mode_inspect,
+            extensions::broker::worker_activation::user_mode::executable_user_mode_prepare_context,
+            extensions::broker::worker_activation::user_mode::executable_user_mode_revoke_context,
+            extensions::broker::worker_activation::user_mode::executable_user_mode_status,
+            extensions::broker::worker_activation::user_mode::executable_user_mode_enable,
+            extensions::broker::worker_activation::user_mode::executable_user_mode_disable,
+            extensions::broker::worker_activation::user_mode::executable_user_mode_run,
+            extensions::broker::worker_activation::user_mode::review_note::executable_user_mode_review_note_create,
+            extensions::broker::worker_activation::user_mode::review_note::executable_user_mode_review_note_dismiss,
+            extensions::broker::worker_activation::user_mode::actions::executable_user_mode_action_catalog,
+            extensions::broker::worker_activation::user_mode::actions::executable_user_mode_action_run,
+            extensions::broker::worker_activation::user_mode::actions::executable_user_mode_action_cancel,
+            extensions::broker::worker_activation::user_mode::executable_user_mode_cancel,
+            extensions::broker::worker_activation::user_mode::executable_user_mode_install_remote,
+            extensions::broker::worker_activation::user_mode::executable_user_mode_install_local,
+            extensions::broker::worker_activation::user_mode::executable_user_mode_remove,
+            extensions::broker::worker_activation::user_mode::executable_user_mode_capability_choices,
+            extensions::broker::worker_activation::user_mode::executable_user_mode_bind_capability,
+            extensions::broker::worker_activation::user_mode::executable_user_mode_unbind_capability,
             extensions::extension_set_dev_mode,
             extensions::extension_preview_directory,
             extensions::extension_install_directory,
@@ -264,6 +297,20 @@ pub fn run() {
             extensions::source_ipc::extension_preview_source,
             extensions::source_ipc::extension_install_source,
             extensions::source_ipc::extension_cancel_source,
+            extensions::broker::harness_selection::host_context::live_target::user_local_prepare_context,
+            extensions::broker::harness_selection::host_context::live_target::user_local_context_status,
+            extensions::broker::harness_selection::host_context::live_target::user_local_revoke_context,
+            extensions::broker::user_local_runtime::user_local_harness_available,
+            extensions::broker::user_local_runtime::user_local_repo_context_available,
+            extensions::broker::user_local_runtime::user_local_opencode_repo_context_available,
+            extensions::broker::user_local_runtime::user_local_harness_start,
+            extensions::broker::user_local_runtime::user_local_harness_send,
+            extensions::broker::user_local_runtime::user_local_harness_cancel,
+            extensions::broker::user_local_runtime::user_local_harness_resume,
+            extensions::broker::user_local_runtime::user_local_harness_ack,
+            extensions::broker::user_local_runtime::user_local_harness_disconnect,
+            extensions::broker::harness_selection::host_context::user_local::sidecar::user_local_sidecar_available,
+            extensions::broker::harness_selection::host_context::user_local::sidecar::user_local_sidecar_run,
             extensions::broker::harness_selection::host_context::live_target::preview_prepare_companion_context,
             extensions::broker::harness_selection::host_context::live_target::preview_companion_context_status,
             extensions::broker::harness_selection::host_context::live_target::core_repo_context::preview_read_core_repo_metadata,

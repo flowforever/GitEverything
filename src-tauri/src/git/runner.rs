@@ -489,7 +489,9 @@ pub(crate) enum BrokerGitRead<'a> {
     CommonDir,
     GitDir,
     HeadCommit,
+    HeadBranch,
     ObjectFormat,
+    UserModeStatus,
     Object(&'a str),
 }
 
@@ -510,7 +512,12 @@ pub(crate) async fn run_git_broker_read(
         BrokerGitRead::CommonDir => &["rev-parse", "--path-format=absolute", "--git-common-dir"],
         BrokerGitRead::GitDir => &["rev-parse", "--absolute-git-dir"],
         BrokerGitRead::HeadCommit => &["rev-parse", "--verify", "HEAD^{commit}"],
+        BrokerGitRead::HeadBranch => &["symbolic-ref", "--quiet", "HEAD"],
         BrokerGitRead::ObjectFormat => &["rev-parse", "--show-object-format"],
+        // Native fixed read of the prepared checkout. No guest path/flags,
+        // no rename inference or recursive submodule access, no index write.
+        BrokerGitRead::UserModeStatus => &["-c","status.aheadBehind=true","-c","status.renames=false",
+            "status","--porcelain=v2","--branch","--untracked-files=all","--ignore-submodules=all","--no-renames","-z"],
         BrokerGitRead::Object(oid) => {
             if !matches!(oid.len(), 40 | 64) || !oid.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)) {
                 return Err(AppError::InvalidArgument("Invalid immutable object identity.".into()));

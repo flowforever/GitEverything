@@ -1,6 +1,6 @@
 {
   "name": "@giteverything/plugin-api",
-  "version": "1.0.0-preview.1",
+  "version": "1.0.0-preview.2",
   "private": true,
   "type": "module",
   "license": "Apache-2.0",
@@ -18,7 +18,8 @@
       "types": "./capability-manifest.d.mts",
       "default": "./capability-manifest.mjs"
     },
-    "./capability-manifest.schema.json": "./capability-manifest.schema.json"
+    "./capability-manifest.schema.json": "./capability-manifest.schema.json",
+    "./user-mode-host.schema.json": "./user-mode-host.schema.json"
   },
   "files": [
     "index.mjs",
@@ -29,6 +30,7 @@
     "theme-resource.d.mts",
     "capability-manifest.mjs",
     "capability-manifest.d.mts",
-    "capability-manifest.schema.json"
+    "capability-manifest.schema.json",
+    "user-mode-host.schema.json"
   ]
 }

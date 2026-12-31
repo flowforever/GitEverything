@@ -1,0 +1,13 @@
+package giteverything:extension@1.0.0;
+
+interface host-operations {
+  /// Canonical bounded JSON operation data. Core controls authority and
+  /// returns typed canonical JSON bytes; denial traps this invocation.
+  call: func(request: list<u8>) -> list<u8>;
+}
+
+world user-mode-host {
+  import host-operations;
+  export abi-version: func() -> u32;
+  export run: func() -> list<u8>;
+}

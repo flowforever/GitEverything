@@ -41,9 +41,14 @@ fn inspect_exact(package:&DisabledPackage,stamp:QuarantineStamp,bundle:&str)->Re
     if inspection.identity!=stamp.exact.identity{return Err(unavailable());}
     Ok(QuarantineInspection{exact:stamp.exact,package:inspection})
 }
+fn user_mode_disabled(value:&bool)->bool{!*value}
 #[derive(Serialize,Deserialize)]
 #[serde(rename_all="camelCase",deny_unknown_fields)]
-struct Row{incarnation:String,package:DisabledPackage}
+struct Row{incarnation:String,package:DisabledPackage,
+    // Separate local user approval. Never protected activation or publisher trust.
+    #[serde(default,skip_serializing_if="user_mode_disabled")]
+    user_mode_enabled:bool,
+}
 #[derive(Serialize,Deserialize)]
 #[serde(rename_all="camelCase",deny_unknown_fields)]
 struct State{schema_version:u32,epoch:String,rows:Vec<Row>}
@@ -400,6 +405,26 @@ impl Quarantine{
             Ok((action(&state.rows[i].package,stamp)?,false))
         },||Ok(()))
     }
+    fn user_mode_with<T>(&self,expected:&Exact,action:impl FnOnce(&DisabledPackage,bool)->Result<T>)->Result<T>{
+        self.transaction(false,||Err(unavailable()),|state|{
+            let row=&state.rows[state.locate(expected)?];
+            Ok((action(&row.package,row.user_mode_enabled)?,false))
+        })
+    }
+    fn user_mode_set(&self,expected:&Exact,enabled:bool,bundle:&str,developer:bool)->Result<Exact>{
+        self.transaction(false,||Err(unavailable()),|state|{
+            let index=state.locate(expected)?;
+            let row=&mut state.rows[index];
+            if enabled{
+                if (row.package.user_mode_requires_developer()?&&!developer)||row.package.user_mode_role()?=="unsupported-mixed"{return Err(unavailable());}
+                row.package.verified_user_mode_current(bundle)?;
+            }
+            let changed=row.user_mode_enabled!=enabled;
+            if changed{row.user_mode_enabled=enabled;state.epoch=nonce();}
+            let exact=state.summaries()?.get(index).cloned().ok_or_else(unavailable)?;
+            Ok((exact,changed))
+        })
+    }
     pub(crate) fn contains(&self,id:&str)->Result<bool>{Ok(self.list()?.iter().any(|r|r.identity.id==id))}
     pub(crate) fn list(&self)->Result<Vec<Exact>>{self.transaction(false,||Ok(vec![]),|s|Ok((s.summaries()?,false)))}
     pub(crate) fn install(&self,p:DisabledPackage,expected:Option<&Exact>)->Result<Vec<Exact>>{
@@ -416,7 +441,7 @@ impl Quarantine{
                     version(&identity.version)<=version(&old.version){return Err(unavailable());}
                 s.rows.remove(i);
             }else if s.summaries()?.iter().any(|r|r.identity.id==identity.id)||s.rows.len()>=MAX_ROWS{return Err(unavailable());}
-            s.rows.push(Row{incarnation:nonce(),package:p});
+            s.rows.push(Row{incarnation:nonce(),package:p,user_mode_enabled:false});
             s.epoch=nonce();
             Ok((s.summaries()?,true))
         },after_guard)
@@ -459,6 +484,67 @@ impl Store{
         if legacy.contains_id(id)?||self.descriptor_store().read()?.contains_id(id)?||self.passive_store().read()?.contains_id(id)?{return Err(unavailable());}
         Quarantine::new(self.app_data.clone()).with_exact(expected,|p,stamp|action(p,stamp,&self.app_version))
     }
+    /// User-mode only; same native durable registry and namespace lock.
+    /// No renderer-supplied permission or strict protected token is accepted.
+    pub(in crate::extensions) fn user_mode_with<T>(&self,expected:&Exact,action:impl FnOnce(&DisabledPackage,bool,&str)->Result<T>)->Result<T>{
+        if self.namespace!=Namespace::Declarative||!self.directory(false)?{return Err(unavailable());}
+        let guard=crate::store_lock::lock_store(&self.path());
+        if !guard.acquired(){return Err(unavailable());}
+        let legacy=self.read()?;
+        let id=&expected.identity.id;
+        if legacy.contains_id(id)?||self.descriptor_store().read()?.contains_id(id)?||self.passive_store().read()?.contains_id(id)?{return Err(unavailable());}
+        Quarantine::new(self.app_data.clone()).user_mode_with(expected,|p,enabled|{
+            // Local directory permission remains Developer Mode-only even
+            // after a restart. Pinned remote packages use explicit native
+            // user-mode approval, no local source-directory trust.
+            if p.user_mode_requires_developer()?{legacy.require_dev()?;}
+            action(p,enabled,&self.app_version)
+        })
+    }
+    pub(in crate::extensions) fn user_mode_inspect(&self,expected:&Exact)->Result<QuarantineInspection>{
+        if self.namespace!=Namespace::Declarative||!self.directory(false)?{return Err(unavailable());}
+        let guard=crate::store_lock::lock_store(&self.path());
+        if !guard.acquired(){return Err(unavailable());}
+        let legacy=self.read()?;let id=&expected.identity.id;
+        if legacy.contains_id(id)?||self.descriptor_store().read()?.contains_id(id)?||self.passive_store().read()?.contains_id(id)?{return Err(unavailable());}
+        Quarantine::new(self.app_data.clone()).user_mode_with(expected,|p,_|{
+            let package=p.inspect(&self.app_version)?;
+            if package.identity!=expected.identity{return Err(unavailable());}
+            Ok(QuarantineInspection{exact:expected.clone(),package})
+        })
+    }
+    pub(in crate::extensions) fn user_mode_status(&self,expected:&Exact)->Result<(bool,bool,bool,&'static str)>{
+        if self.namespace!=Namespace::Declarative||!self.directory(false)?{return Err(unavailable());}
+        let guard=crate::store_lock::lock_store(&self.path());
+        if !guard.acquired(){return Err(unavailable());}
+        let legacy=self.read()?;
+        let id=&expected.identity.id;
+        if legacy.contains_id(id)?||self.descriptor_store().read()?.contains_id(id)?||self.passive_store().read()?.contains_id(id)?{return Err(unavailable());}
+        Quarantine::new(self.app_data.clone()).user_mode_with(expected,|p,enabled|
+            Ok((enabled,!p.user_mode_requires_developer()?||legacy.require_dev().is_ok(),
+                p.verified_user_mode_current(&self.app_version).is_ok(),p.user_mode_role()?)))
+    }
+    pub(in crate::extensions) fn user_mode_set(&self,expected:&Exact,enabled:bool)->Result<Exact>{
+        if self.namespace!=Namespace::Declarative||!self.directory(false)?{return Err(unavailable());}
+        let guard=crate::store_lock::lock_store(&self.path());
+        if !guard.acquired(){return Err(unavailable());}
+        let legacy=self.read()?;
+        let id=&expected.identity.id;
+        if legacy.contains_id(id)?||self.descriptor_store().read()?.contains_id(id)?||self.passive_store().read()?.contains_id(id)?{return Err(unavailable());}
+        Quarantine::new(self.app_data.clone()).user_mode_set(expected,enabled,&self.app_version,legacy.require_dev().is_ok())
+    }
+    pub(in crate::extensions) fn user_mode_install_remote(&self,p:DisabledPackage,expected:Option<&Exact>,
+        permit:crate::extensions::broker::worker_activation::user_mode::UserModeRemoteInstallPermit)->Result<Vec<Exact>>{
+        if self.namespace!=Namespace::Declarative{return Err(unavailable());}
+        permit.recheck(&p,&self.app_version)?;
+        if !self.directory(true)?{return Err(unavailable());}
+        let guard=crate::store_lock::lock_store(&self.path());
+        if !guard.acquired(){return Err(unavailable());}
+        let legacy=self.read()?;let identity=p.identity()?;
+        if legacy.contains_id(&identity.id)?||self.descriptor_store().read()?.contains_id(&identity.id)?||
+            self.passive_store().read()?.contains_id(&identity.id)?{return Err(unavailable());}
+        Quarantine::new(self.app_data.clone()).install(p,expected)
+    }
     pub(crate) fn quarantine_inspect(&self,expected:&Exact)->Result<QuarantineInspection>{
         self.with_current_quarantine(expected,inspect_exact)
     }
@@ -485,6 +571,26 @@ mod tests{
             "componentSha256":hash,"imports":[],"exports":["abi-version","run"]},"permissions":[],"activationEvents":[]});
         DisabledPackage::from_material(Material{kind:Kind::Npm,origin:[origin;32],locator:[2;32],resolved:[3;32],version:Some(version.into()),
             files:[("manifest.json".into(),serde_json::to_vec(&manifest).unwrap()),("component.wasm".into(),bytes)].into_iter().collect()},"3.44.1").unwrap()
+    }
+    #[test]
+    fn executable_quarantine_user_mode_enable_restarts_and_replacement_retires_epoch(){
+        let root=tempfile::tempdir().unwrap();let path=fs::canonicalize(root.path()).unwrap();
+        let store=Store::new(path.clone(),env!("CARGO_PKG_VERSION").into(),"3.44.1".into());
+        store.set_dev_mode(true).unwrap();
+        let old=store.quarantine_install(candidate("1.0.0",1),None).unwrap().pop().unwrap();
+        let enabled=store.user_mode_set(&old,true).unwrap();
+        assert_ne!(old.epoch,enabled.epoch);assert!(!enabled.identity.enabled);
+        assert!(store.user_mode_with(&old,|_,_,_|Ok(())).is_err());
+        drop(store);
+        let store=Store::new(path,env!("CARGO_PKG_VERSION").into(),"3.44.1".into());
+        assert!(store.user_mode_with(&enabled,|_,active,_|Ok(active)).unwrap());
+        let disabled=store.user_mode_set(&enabled,false).unwrap();
+        assert!(!store.user_mode_with(&disabled,|_,active,_|Ok(active)).unwrap());
+        assert!(store.user_mode_with(&enabled,|_,_,_|Ok(())).is_err());
+        let enabled=store.user_mode_set(&disabled,true).unwrap();
+        let replacement=store.quarantine_install(candidate("1.0.1",1),Some(&enabled)).unwrap().pop().unwrap();
+        assert!(!store.user_mode_with(&replacement,|_,active,_|Ok(active)).unwrap());
+        assert!(store.user_mode_with(&enabled,|_,_,_|Ok(())).is_err());
     }
     #[test]
     fn executable_quarantine_inspection_uses_current_immutable_material_and_never_grants_authority(){

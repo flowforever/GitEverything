@@ -365,7 +365,7 @@ pub(super) enum ReplyKind{Prompt,Abort,Session,Assistant,Active,Inbox}
 fn open_code_tool_event(id:&str,name:&str,status:ToolStatus,assistant:&str)->Event{
     Event::Tool{id:sha(id.as_bytes()),category:ToolCategory::from_name(name),status,assistant_message_id:Some(assistant.into())}
 }
-struct OpenCodeCall{name:String,status:ToolStatus}
+struct OpenCodeCall{name:String,status:ToolStatus,local_repo_ready:bool,local_repo_consumed:bool}
 fn allowed_fields(v:&Value,required:&[&str],optional:&[&str])->bool{
     v.as_object().is_some_and(|m|required.iter().all(|k|m.contains_key(*k))&&m.keys().all(|k|required.contains(&k.as_str())||optional.contains(&k.as_str())))
 }
@@ -374,13 +374,14 @@ struct OpenCodeIngress{
     seen:HashSet<String>,cursor:Option<u64>,busy_at:Option<u64>,terminal:Option<Outcome>,
     assistant:Option<String>,stream:Vec<u8>,text_started:bool,text_ended:bool,abort:Option<Uuid>,
     readback:Option<(Uuid,ReplyKind)>,idle_checked:bool,prompt_ack:bool,abort_ack:bool,calls:BTreeMap<String,OpenCodeCall>,metadata:Option<AssistantMetadata>,
+    user_local_repo_only:bool,
 }
 impl OpenCodeIngress{
     fn new(prompt:Uuid,message_id:String,prompt_digest:[u8;32],session:String,directory:String,project:String)->Result<Self>{
         require(!prompt.is_nil()&&valid_message_id(&message_id)&&prompt_digest!=[0;32]&&bounded_text(&directory,4096)&&
             bounded_text(&project,128)&&project.bytes().all(|b|b.is_ascii_alphanumeric()||matches!(b,b'_'|b'-')))?;
         Ok(Self{prompt,message_id,prompt_digest,session,directory,project,seen:HashSet::new(),cursor:None,busy_at:None,
-            terminal:None,assistant:None,stream:Vec::new(),text_started:false,text_ended:false,abort:None,readback:None,idle_checked:false,prompt_ack:false,abort_ack:false,calls:BTreeMap::new(),metadata:None})
+            terminal:None,assistant:None,stream:Vec::new(),text_started:false,text_ended:false,abort:None,readback:None,idle_checked:false,prompt_ack:false,abort_ack:false,calls:BTreeMap::new(),metadata:None,user_local_repo_only:false})
     }
     fn record(&mut self,r:&Value)->Result<Option<Event>>{
         let kind=text(r,"type",64)?;let id=text(r,"id",128)?;let created=count(r,"created")?;
@@ -439,13 +440,16 @@ impl OpenCodeIngress{
                     "session.tool.input.started"=>{
                         let name=text(d,"name",128)?;
                         require(exact(d,&["sessionID","assistantMessageID","id","name"])&&tool_id(name)&&self.calls.len()<64&&!self.calls.contains_key(id))?;
-                        self.calls.insert(id.into(),OpenCodeCall{name:name.into(),status:ToolStatus::Declared});
+                        if self.user_local_repo_only{require(name=="giteverything_repo_context")?;}
+                        self.calls.insert(id.into(),OpenCodeCall{name:name.into(),status:ToolStatus::Declared,local_repo_ready:false,local_repo_consumed:false});
                         self.assistant=Some(assistant.into());open_code_tool_event(id,name,ToolStatus::Declared,assistant)
                     },
                     _=>{
                         let c=self.calls.get_mut(id).ok_or(AdapterError::Protocol)?;
                         let status=match kind{
-                            "session.tool.called"=>{require(allowed_fields(d,&["sessionID","assistantMessageID","id","input","executed"],&["native"])&&c.status==ToolStatus::Declared&&d["input"].is_object()&&d["executed"].is_boolean())?;ToolStatus::Running},
+                            "session.tool.called"=>{require(allowed_fields(d,&["sessionID","assistantMessageID","id","input","executed"],&["native"])&&c.status==ToolStatus::Declared&&d["input"].is_object()&&d["executed"].is_boolean())?;
+                                if self.user_local_repo_only{require(c.name=="giteverything_repo_context"&&exact(&d["input"],&[])&&d["executed"]==false)?;c.local_repo_ready=true;}
+                                ToolStatus::Running},
                             "session.tool.success"=>{require(allowed_fields(d,&["sessionID","assistantMessageID","id","content","executed"],&["metadata","native"])&&c.status==ToolStatus::Running&&d["content"].as_array().is_some_and(|v|!v.is_empty())&&d["executed"].is_boolean())?;ToolStatus::Completed},
                             _=>{require(allowed_fields(d,&["sessionID","assistantMessageID","id","error","executed"],&["content","metadata","native"])&&c.status==ToolStatus::Running&&d["error"].is_object()&&d["executed"].is_boolean())?;ToolStatus::Failed}
                         };c.status=status;open_code_tool_event(id,&c.name,status,assistant)
@@ -578,6 +582,52 @@ impl ProviderIngress{
         let Receiver::OpenCode(receiver)=&mut self.receiver else{return Err(AdapterError::Unsupported)};
         let event=receiver.reply(kind,request,status,raw)?;self.emit(m,event)
     }
+    // Readback immediately before user-local session-scoped interrupt.
+    // The provider does not offer atomic run-targeted interruption; require
+    // this exact host-owned session, directory/project, observed busy stamp
+    // and no other active session rather than treating a caller run ID as
+    // provider authority.
+    pub(super) fn user_local_active_readback(&self,m:&Machine,run:Uuid,session_raw:&[u8],active_raw:&[u8])->Result<()>{
+        require(self.binding==m.binding&&self.run==run)?;
+        let super::Phase::Running(r)=&m.phase else{return Err(AdapterError::Closed)};
+        require(r.id==run&&r.prompt_ack&&r.started&&r.abort.is_none()&&r.execution.is_none())?;
+        let Receiver::OpenCode(o)=&self.receiver else{return Err(AdapterError::Unsupported)};
+        require(o.prompt_ack&&o.abort.is_none()&&o.terminal.is_none())?;
+        let session=parse(session_raw)?;let d=&session["data"];
+        let busy=count(&d["time"],"busy")?;
+        require(exact(&session,&["data"])&&d["id"]==o.session&&d["projectID"]==o.project&&
+            exact(&d["location"],&["directory"])&&d["location"]["directory"]==o.directory&&d.get("parentID").is_none()&&
+            o.busy_at==Some(busy)&&d["time"].get("idle").is_none_or(|x|x.as_u64().is_some_and(|idle|idle<busy)))?;
+        let active=parse(active_raw)?;let rows=active["data"].as_object().ok_or(AdapterError::Protocol)?;
+        require(exact(&active,&["data"])&&rows.len()==1&&rows.get(o.session.as_str()).is_some_and(|row|exact(row,&["type"])&&row["type"]=="running"))
+    }
+    /// Private opt-in read-only bridge only. Existing signed and ordinary
+    /// OpenCode streams keep their prior acceptance rules.
+    pub(super) fn enable_user_local_repo_bridge(&mut self)->Result<()>{
+        let Receiver::OpenCode(o)=&mut self.receiver else{return Err(AdapterError::Unsupported)};
+        require(!o.user_local_repo_only&&o.busy_at.is_none()&&o.calls.is_empty())?;
+        o.user_local_repo_only=true;Ok(())
+    }
+    /// This is an additional witness, never an authorization principal.
+    /// The caller must separately authenticate the actual owned process IPC
+    /// and current native owner/run/registry lease. A callback can arrive
+    /// before the already-published SSE is delivered; false means wait for
+    /// bounded matching state, not grant. Once consumed, never replay.
+    pub(super) fn user_local_repo_call_witness(&mut self,m:&Machine,run:Uuid,session:&str,message:&str,call:&str,consume:bool)->Result<bool>{
+        require(self.binding==m.binding&&self.run==run&&valid_message_id(message)&&tool_id(call))?;
+        let super::Phase::Running(r)=&m.phase else{return Err(AdapterError::Closed)};
+        require(r.id==run&&r.prompt_ack&&r.execution.is_none()&&r.abort.is_none())?;
+        let Receiver::OpenCode(o)=&mut self.receiver else{return Err(AdapterError::Unsupported)};
+        require(o.user_local_repo_only&&o.session==session&&o.terminal.is_none()&&o.abort.is_none())?;
+        if !r.started||o.busy_at.is_none()||o.assistant.is_none(){return Ok(false)}
+        require(o.assistant.as_deref()==Some(message))?;
+        let Some(c)=o.calls.get_mut(call)else{return Ok(false)};
+        require(c.name=="giteverything_repo_context"&&!c.local_repo_consumed)?;
+        if c.status==ToolStatus::Declared{return Ok(false)}
+        require(c.status==ToolStatus::Running&&c.local_repo_ready)?;
+        if consume{c.local_repo_consumed=true;}
+        Ok(true)
+    }
     pub(super) fn quiescent(&self)->bool{!self.decoder.closed&&self.decoder.line.is_empty()&&self.decoder.sse_lines==0}
     pub(super) fn finish(&mut self)->Result<()>{self.decoder.finish()}
 }
@@ -590,12 +640,25 @@ impl ProviderIngress{
 pub(super) struct BootstrapVerifier{
     protocol:Protocol,session:String,directory:String,decoder:Decoder,
     connected:bool,project:Option<String>,active_checked:bool,complete:bool,pi_count:Option<u64>,
+    // Only the separate host-owned user-local adapter consumes the pinned
+    // actual server handler's three-key connection event. Signed transport
+    // validation is deliberately unchanged.
+    user_local_connected:bool,user_local_resume:Option<[u8;32]>,
 }
 impl BootstrapVerifier{
     pub(super) fn new(protocol:Protocol,session:String,directory:String)->Result<Self>{
         require(super::safe_session(&session,protocol)&&bounded_text(&directory,4096))?;
         Ok(Self{protocol,session,directory,decoder:Decoder::new(match protocol{Protocol::Pi1120=>Framing::PiJsonLines,Protocol::OpenCode232V2=>Framing::OpenCodeSse}),
-            connected:false,project:None,active_checked:false,complete:false,pi_count:None})
+            connected:false,project:None,active_checked:false,complete:false,pi_count:None,user_local_connected:false,user_local_resume:None})
+    }
+    /// Exact OpenCode 2.3.2 server handler creates {id,type,data}; EventFeed
+    /// serializes it without adding created. This is not a generic relaxed
+    /// decoder or a signed-transport identity. Resume is same live process
+    /// only and requires the exact previously verified completed GET bytes.
+    pub(super) fn new_user_local_opencode(session:String,directory:String,resume:Option<[u8;32]>)->Result<Self>{
+        let mut value=Self::new(Protocol::OpenCode232V2,session,directory)?;
+        require(resume.is_none_or(|digest|digest!=[0;32]))?;
+        value.user_local_connected=true;value.user_local_resume=resume;Ok(value)
     }
     pub(super) fn stream(&mut self,raw:&[u8],pi_request:Option<Uuid>)->Result<()>{
         for event in self.decoder.push(raw)?{
@@ -609,9 +672,10 @@ impl BootstrapVerifier{
                     self.pi_count=Some(n);self.complete=true;
                 },
                 Protocol::OpenCode232V2=>{
-                    require(!self.connected&&exact(&event,&["id","created","type","data"])&&event["type"]=="server.connected"&&
+                    let shape=if self.user_local_connected{exact(&event,&["id","type","data"])}else{exact(&event,&["id","created","type","data"])};
+                    require(!self.connected&&shape&&event["type"]=="server.connected"&&
                         exact(&event["data"],&[])&&event_id(text(&event,"id",128)?))?;
-                    count(&event,"created")?;self.connected=true;
+                    if !self.user_local_connected{count(&event,"created")?;}self.connected=true;
                 }
             }
         }Ok(())
@@ -623,11 +687,16 @@ impl BootstrapVerifier{
         match kind{
             ReplyKind::Session=>{
                 require(self.project.is_none()&&d["id"]==self.session&&exact(&d["location"],&["directory"])&&d["location"]["directory"]==self.directory&&d.get("parentID").is_none()&&
-                    d.get("outcome").is_none()&&d["time"].get("busy").is_none()&&d["time"].get("idle").is_none()&&count(&d["time"],"updated")?>=count(&d["time"],"created")?)?;
+                    count(&d["time"],"updated")?>=count(&d["time"],"created")?)?;
+                if let Some(previous)=self.user_local_resume{
+                    require(self.user_local_connected&&sha(raw)==previous&&outcome(&d["outcome"])?==Outcome::Completed&&count(&d["time"],"idle")?>=count(&d["time"],"busy")?)?;
+                }else{
+                    require(d.get("outcome").is_none()&&d["time"].get("busy").is_none()&&d["time"].get("idle").is_none())?;
+                }
                 let project=text(d,"projectID",128)?;require(project.bytes().all(|b|b.is_ascii_alphanumeric()||matches!(b,b'_'|b'-')))?;
                 self.project=Some(project.into());
             },
-            ReplyKind::Active=>{require(self.project.is_some()&&!self.active_checked&&d.is_object()&&d.get(self.session.as_str()).is_none())?;self.active_checked=true;},
+            ReplyKind::Active=>{require(self.project.is_some()&&!self.active_checked&&d.is_object()&&d.get(self.session.as_str()).is_none()&&(!self.user_local_connected||d.as_object().is_some_and(Map::is_empty)))?;self.active_checked=true;},
             ReplyKind::Inbox=>{require(self.active_checked&&d.as_array().is_some_and(Vec::is_empty))?;self.complete=true;},
             _=>return Err(AdapterError::Protocol)
         }Ok(())
@@ -704,6 +773,47 @@ mod tests{
     }
 
     #[test]
+    fn user_local_opencode_actual_connected_shape_and_exact_owned_resume(){
+        let v=json!({"data":{"id":"ses_fixture","projectID":"project_fixture","location":{"directory":"/fixture/repo"},"time":{"created":1,"updated":5,"busy":2,"idle":5},"outcome":"succeeded"}});
+        let raw=serde_json::to_vec(&v).unwrap();
+        let connected=b"data: {\"id\":\"evt_bootstrap\",\"type\":\"server.connected\",\"data\":{}}\n\n";
+        let mut signed=BootstrapVerifier::new(Protocol::OpenCode232V2,"ses_fixture".into(),"/fixture/repo".into()).unwrap();
+        assert!(signed.stream(connected,None).is_err());
+        for variant in 0..6{
+            let resume=if variant==1{None}else{Some(sha(&raw))};
+            let mut b=BootstrapVerifier::new_user_local_opencode("ses_fixture".into(),"/fixture/repo".into(),resume).unwrap();
+            if variant==2{assert!(b.stream(b"data: {\"id\":\"evt_bootstrap\",\"created\":1,\"type\":\"server.connected\",\"data\":{}}\n\n",None).is_err());continue}
+            b.stream(connected,None).unwrap();
+            let mut reply=raw.clone();if variant==3{reply.push(b' ')}
+            let result=b.reply(ReplyKind::Session,200,&reply);
+            if variant==1||variant==3{assert!(result.is_err());continue}result.unwrap();
+            let active=if variant==4{b"{\"data\":{\"ses_other\":{}}}".as_slice()}else{b"{\"data\":{}}".as_slice()};
+            let got=b.reply(ReplyKind::Active,200,active);if variant==4{assert!(got.is_err());continue}got.unwrap();
+            let inbox=if variant==5{b"{\"data\":[{}]}".as_slice()}else{b"{\"data\":[]}".as_slice()};
+            let got=b.reply(ReplyKind::Inbox,200,inbox);if variant==5{assert!(got.is_err());continue}got.unwrap();
+            assert!(matches!(b.finish(),Ok(InitialState::OpenCodeSubscribedIdleEmpty{directory,project}) if directory=="/fixture/repo"&&project=="project_fixture"));
+        }
+        let mut fresh=BootstrapVerifier::new_user_local_opencode("ses_fixture".into(),"/fixture/repo".into(),None).unwrap();fresh.stream(connected,None).unwrap();
+        let raw=br#"{"data":{"id":"ses_fixture","projectID":"project_fixture","location":{"directory":"/fixture/repo"},"time":{"created":1,"updated":1}}}"#;
+        fresh.reply(ReplyKind::Session,200,raw).unwrap();fresh.reply(ReplyKind::Active,200,br#"{"data":{}}"#).unwrap();fresh.reply(ReplyKind::Inbox,200,br#"{"data":[]}"#).unwrap();assert!(fresh.finish().is_ok());
+    }
+
+    #[test]
+    fn user_local_interrupt_readback_demands_exact_observed_busy_session(){
+        let (mut m,mut ingress,run,_)=new(Protocol::OpenCode232V2,"ses_fixture",InitialState::OpenCodeSubscribedIdleEmpty{directory:"/fixture/repo".into(),project:"project_fixture".into()});
+        let super::super::Phase::Running(r)=&mut m.phase else{panic!("fixture run")};r.prompt_ack=true;r.started=true;
+        let Receiver::OpenCode(o)=&mut ingress.receiver else{panic!("fixture protocol")};o.prompt_ack=true;o.busy_at=Some(3);
+        let d=json!({"data":{"id":"ses_fixture","projectID":"project_fixture","location":{"directory":"/fixture/repo"},"time":{"busy":3}}});
+        let a=json!({"data":{"ses_fixture":{"type":"running"}}});
+        let read=|d:&Value,a:&Value|ingress.user_local_active_readback(&m,run,&serde_json::to_vec(d).unwrap(),&serde_json::to_vec(a).unwrap());
+        assert!(read(&d,&a).is_ok());
+        for (key,value) in [("id",json!("ses_foreign")),("projectID",json!("foreign")),("location",json!({"directory":"/other"})),("time",json!({"busy":4})),("time",json!({"busy":3,"idle":3})),("parentID",json!("ses_parent"))]{
+            let mut bad=d.clone();bad["data"][key]=value;assert!(read(&bad,&a).is_err());
+        }
+        for bad in [json!({"data":{}}),json!({"data":{"ses_fixture":{"type":"running"},"ses_other":{"type":"running"}}}),json!({"data":{"ses_fixture":{"type":"idle"}}})]{assert!(read(&d,&bad).is_err());}
+    }
+
+    #[test]
     fn provider_ingress_strict_frames_duplicate_and_partial(){
         let mut d=Decoder::new(Framing::PiJsonLines);
         let input="{\"outer\":{\"text\":\"テスト\"}}\r\n".as_bytes();
@@ -770,9 +880,11 @@ mod tests{
             assert!(line(&mut i,&mut m,bad).is_err());
         }
     }
-    fn open_start()->(Machine,ProviderIngress,Uuid,Uuid,String){
+    fn open_start()->(Machine,ProviderIngress,Uuid,Uuid,String){open_start_mode(false)}
+    fn open_start_mode(bridge:bool)->(Machine,ProviderIngress,Uuid,Uuid,String){
         let (mut m,mut i,run,cmd)=new(Protocol::OpenCode232V2,"ses_fixture",
             InitialState::OpenCodeSubscribedIdleEmpty{directory:"/fixture/repo".into(),project:"project_fixture".into()});
+        if bridge{i.enable_user_local_repo_bridge().unwrap();}
         let Command::OpenCodePrompt{request,message_id,..}=cmd else{panic!("wrong command")};
         let raw=serde_json::to_vec(&json!({"data":{"id":message_id,"sessionID":"ses_fixture","time":{"created":100},
             "type":"user","payload":{"text":"synthetic exact prompt"},"delivery":"steer"}})).unwrap();
@@ -782,6 +894,34 @@ mod tests{
         sse(&mut i,&mut m,oc_event("session.execution.started",2,json!({"sessionID":"ses_fixture"}))).unwrap();
         sse(&mut i,&mut m,oc_event("session.inbox.delivered",3,json!({"sessionID":"ses_fixture","inboxID":message_id}))).unwrap();
         (m,i,run,request,message_id)
+    }
+    #[test]
+    fn user_local_repo_bridge_requires_actual_published_call_and_consumes_once(){
+        let (mut m,mut ingress,run,_,_)=open_start_mode(true);
+        let (session,message,call)=("ses_fixture","msg_assistant","call_fixture");
+        assert!(!ingress.user_local_repo_call_witness(&m,run,session,message,call,false).unwrap());
+        assert!(ingress.user_local_repo_call_witness(&m,Uuid::new_v4(),session,message,call,false).is_err());
+        assert!(ingress.user_local_repo_call_witness(&m,run,"ses_other",message,call,false).is_err());
+        sse(&mut ingress,&mut m,oc_event("session.tool.input.started",4,json!({"sessionID":session,"assistantMessageID":message,"id":call,"name":"giteverything_repo_context"}))).unwrap();
+        assert!(!ingress.user_local_repo_call_witness(&m,run,session,message,call,false).unwrap());
+        assert!(ingress.user_local_repo_call_witness(&m,run,session,"msg_foreign",call,false).is_err());
+        sse(&mut ingress,&mut m,oc_event("session.tool.called",5,json!({"sessionID":session,"assistantMessageID":message,"id":call,"input":{},"executed":false}))).unwrap();
+        assert!(ingress.user_local_repo_call_witness(&m,run,session,message,call,false).unwrap());
+        assert!(ingress.user_local_repo_call_witness(&m,run,session,message,call,true).unwrap());
+        assert!(ingress.user_local_repo_call_witness(&m,run,session,message,call,true).is_err());
+    }
+    #[test]
+    fn user_local_repo_bridge_denies_generic_tools_hosted_calls_and_nonempty_args(){
+        for variation in 0..3{
+            let (mut m,mut ingress,_,_,_)=open_start_mode(true);
+            let name=if variation==0{"bash"}else{"giteverything_repo_context"};
+            let first=sse(&mut ingress,&mut m,oc_event("session.tool.input.started",4,json!({"sessionID":"ses_fixture","assistantMessageID":"msg_assistant","id":"call_fixture","name":name})));
+            if variation==0{assert!(first.is_err());continue}first.unwrap();
+            let args=if variation==1{json!({"path":"foreign"})}else{json!({})};
+            assert!(sse(&mut ingress,&mut m,oc_event("session.tool.called",5,json!({"sessionID":"ses_fixture","assistantMessageID":"msg_assistant","id":"call_fixture","input":args,"executed":variation==2}))).is_err());
+        }
+        let (m,mut ordinary,run,_,_)=open_start();
+        assert!(ordinary.user_local_repo_call_witness(&m,run,"ses_fixture","msg_assistant","call_fixture",true).is_err());
     }
     #[test]
     fn provider_ingress_opencode_exact_raw_sse_and_readback_order(){

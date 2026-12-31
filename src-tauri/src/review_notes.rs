@@ -180,10 +180,11 @@ pub async fn set(repo: &str, branch: &str, body: &str) -> AppResult<bool> {
         let path = store_path()?;
         // Hold both locks across the whole read→modify→write: the GUI and the
         // `gitdesktop mcp` server both write this file, and an unlocked RMW drops
-        // whichever note lost the race (see [`crate::store_lock`]; acquisition fails
-        // open, which is why the exact in-process mutex goes outside it).
+        // whichever note lost the race (see [`crate::store_lock`]). A review
+        // note writer must fail closed if the cross-process lock is unavailable.
         let _guard = notes_lock().lock().unwrap_or_else(|p| p.into_inner());
-        let _lock = crate::store_lock::lock_store(&path);
+        let lock = crate::store_lock::lock_store(&path);
+        if !lock.acquired() { return Err(AppError::Command("Review notes busy; retry after the current writer.".into())); }
         set_at(&path, &repo, &branch, &body)
     })
     .await
@@ -212,6 +213,127 @@ pub async fn review_notes_delete_branch(repo_path: String, branch: String) -> Ap
     let identity = crate::git::repo::repo_identity(&repo_path).await?;
     set(&identity, &branch, "").await?;
     Ok(())
+}
+
+// User-mode Core reads and create-only writes are a separately bounded,
+// native-selected app-data lane; no guest path or remote submission.
+const USER_MODE_MAX_STORE:usize=8*1024*1024;
+const USER_MODE_MAX_NOTE:usize=4096;
+fn user_mode_note_text(body:&str)->bool{
+    !body.trim().is_empty()&&body.len()<=USER_MODE_MAX_NOTE&&
+        !body.chars().any(|c|(c.is_control()&&c!='\n')||matches!(c,'\u{202a}'..='\u{202e}'|'\u{2066}'..='\u{2069}'|'\u{061c}'|'\u{200e}'|'\u{200f}'|'\u{feff}'))
+}
+fn user_mode_path()->AppResult<PathBuf>{
+    // The headless test/CLI override intentionally does not match the GUI
+    // store. Never follow that alternate location from a user-mode plugin.
+    if !cfg!(test)&&std::env::var_os("GD_REVIEW_NOTES_DIR").is_some(){
+        return Err(AppError::Command("Native review-note location unavailable.".into()));
+    }
+    store_path()
+}
+struct UniqueNoteValue(Value);
+impl<'de> serde::Deserialize<'de> for UniqueNoteValue{
+    fn deserialize<D:serde::Deserializer<'de>>(d:D)->Result<Self,D::Error>{
+        struct Visitor;
+        impl<'de> serde::de::Visitor<'de> for Visitor{
+            type Value=UniqueNoteValue;
+            fn expecting(&self,f:&mut std::fmt::Formatter<'_>)->std::fmt::Result{f.write_str("JSON without duplicate keys")}
+            fn visit_unit<E:serde::de::Error>(self)->Result<Self::Value,E>{Ok(UniqueNoteValue(Value::Null))}
+            fn visit_bool<E:serde::de::Error>(self,v:bool)->Result<Self::Value,E>{Ok(UniqueNoteValue(Value::Bool(v)))}
+            fn visit_i64<E:serde::de::Error>(self,v:i64)->Result<Self::Value,E>{Ok(UniqueNoteValue(Value::Number(v.into())))}
+            fn visit_u64<E:serde::de::Error>(self,v:u64)->Result<Self::Value,E>{Ok(UniqueNoteValue(Value::Number(v.into())))}
+            fn visit_f64<E:serde::de::Error>(self,v:f64)->Result<Self::Value,E>{serde_json::Number::from_f64(v).map(|n|UniqueNoteValue(Value::Number(n))).ok_or_else(||E::custom("nonfinite note value"))}
+            fn visit_str<E:serde::de::Error>(self,v:&str)->Result<Self::Value,E>{Ok(UniqueNoteValue(Value::String(v.into())))}
+            fn visit_string<E:serde::de::Error>(self,v:String)->Result<Self::Value,E>{Ok(UniqueNoteValue(Value::String(v)))}
+            fn visit_seq<A:serde::de::SeqAccess<'de>>(self,mut a:A)->Result<Self::Value,A::Error>{
+                let mut values=Vec::new();while let Some(v)=a.next_element::<UniqueNoteValue>()?{values.push(v.0);}Ok(UniqueNoteValue(Value::Array(values)))
+            }
+            fn visit_map<A:serde::de::MapAccess<'de>>(self,mut a:A)->Result<Self::Value,A::Error>{
+                use serde::de::Error;
+                let mut values=Map::new();while let Some((k,v))=a.next_entry::<String,UniqueNoteValue>()?{
+                    if values.insert(k,v.0).is_some(){return Err(A::Error::custom("duplicate review-note key"));}
+                }Ok(UniqueNoteValue(Value::Object(values)))
+            }
+        }d.deserialize_any(Visitor)
+    }
+}
+fn read_user_mode_store(path:&Path)->AppResult<Map<String,Value>>{
+    use std::io::Read;
+    let meta=match std::fs::symlink_metadata(path){
+        Ok(m)=>m,Err(e)if e.kind()==std::io::ErrorKind::NotFound=>return Ok(Map::new()),Err(e)=>return Err(AppError::Io(e))
+    };
+    let error=||AppError::Command("Native review-note store unavailable or exceeds its bound.".into());
+    if !meta.is_file()||meta.file_type().is_symlink()||meta.len()>USER_MODE_MAX_STORE as u64{return Err(error());}
+    let mut options=std::fs::OpenOptions::new();options.read(true);
+    #[cfg(unix)]{use std::os::unix::fs::OpenOptionsExt;options.custom_flags(libc::O_NOFOLLOW|libc::O_NONBLOCK);}
+    #[cfg(windows)]{use std::os::windows::fs::OpenOptionsExt;options.custom_flags(windows_sys::Win32::Storage::FileSystem::FILE_FLAG_OPEN_REPARSE_POINT);}
+    let file=options.open(path)?;let held=file.metadata()?;
+    if !held.is_file()||held.len()!=meta.len(){return Err(error());}
+    #[cfg(unix)]{use std::os::unix::fs::MetadataExt;if held.dev()!=meta.dev()||held.ino()!=meta.ino()||held.nlink()!=1{return Err(error());}}
+    #[cfg(windows)]{use std::os::windows::fs::MetadataExt;if held.file_attributes()&0x400!=0{return Err(error());}}
+    let mut raw=Vec::new();file.take(USER_MODE_MAX_STORE as u64+1).read_to_end(&mut raw)?;
+    if raw.len()!=meta.len() as usize||raw.len()>USER_MODE_MAX_STORE{return Err(error());}
+    match serde_json::from_slice::<UniqueNoteValue>(&raw).map_err(|_|error())?.0{Value::Object(store)=>Ok(store),_=>Err(error())}
+}
+fn user_mode_existing(store:&Map<String,Value>,repo:&str,branch:&str)->AppResult<Option<String>>{
+    let error=||AppError::Command("Native review-note entry unavailable.".into());
+    let Some(rows)=store.get(repo)else{return Ok(None)};
+    let rows=rows.as_object().ok_or_else(error)?;
+    let Some(row)=rows.get(branch)else{return Ok(None)};
+    let body=row.as_object().and_then(|r|r.get("body")).and_then(Value::as_str).filter(|s|user_mode_note_text(s)).ok_or_else(error)?;
+    Ok(Some(body.into()))
+}
+fn create_user_mode_absent(store:&mut Map<String,Value>,repo:&str,branch:&str,body:&str)->AppResult<()>{
+    if !user_mode_note_text(body){return Err(AppError::Command("Review-note text invalid.".into()));}
+    if user_mode_existing(store,repo,branch)?.is_some(){return Err(AppError::Command("A review note already exists; nothing was changed.".into()));}
+    upsert_branch(store,repo,branch,body);Ok(())
+}
+fn write_user_mode_store(path:&Path,store:&Map<String,Value>)->AppResult<()>{
+    let body=serde_json::to_string_pretty(&Value::Object(store.clone())).map_err(|_|AppError::Command("Native review-note store invalid.".into()))?;
+    if body.len()>USER_MODE_MAX_STORE{return Err(AppError::Command("Native review-note store exceeds its bound.".into()));}
+    crate::fsops::atomic_write(path,body.as_bytes())
+}
+pub(crate) async fn user_mode_read_exact(repo:String,branch:String)->AppResult<Option<String>>{
+    crate::store_lock::locked_store_task(move||{
+        let path=user_mode_path()?;let _guard=notes_lock().lock().map_err(|_|AppError::Command("Review notes unavailable.".into()))?;
+        let lock=crate::store_lock::lock_store(&path);
+        if !lock.acquired(){return Err(AppError::Command("Review notes busy.".into()));}
+        let store=read_user_mode_store(&path)?;user_mode_existing(&store,&repo,&branch)
+    }).await
+}
+/// Typed affine native approval owns exact app/checkout/branch/text. Both
+/// legitimate legacy writers above and this route require the acquired lock.
+/// The final actual Git check occurs while the exact store lock is held;
+/// the bounded atomic create is the only native action inside current scope.
+pub(crate) async fn user_mode_create_exact(permit:crate::extensions::broker::worker_activation::user_mode::review_note::UserModeReviewCommit)->AppResult<bool>{
+    crate::store_lock::locked_store_task(move||{
+        let path=user_mode_path()?;let _guard=notes_lock().lock().map_err(|_|AppError::Command("Review notes unavailable.".into()))?;
+        let lock=crate::store_lock::lock_store(&path);
+        if !lock.acquired(){return Err(AppError::Command("Review notes busy.".into()));}
+        let(repo,branch,body)=permit.note();
+        if !user_mode_note_text(body){return Err(AppError::Command("Review-note text invalid.".into()));}
+        let mut store=read_user_mode_store(&path)?;
+        if user_mode_existing(&store,repo,branch)?.is_some(){return Err(AppError::Command("A review note already exists; nothing was changed.".into()));}
+        tauri::async_runtime::block_on(permit.verify_final()).map_err(AppError::Command)?;
+        permit.commit(||{
+            // No clearing, overwrite, forge/network submission or mutation
+            // of any sibling. Existing malformed target entries fail closed.
+            create_user_mode_absent(&mut store,repo,branch,body)?;write_user_mode_store(&path,&store)?;Ok(true)
+        }).map_err(AppError::Command)?
+    }).await
+}
+
+#[cfg(test)]
+#[test]
+fn user_mode_review_note_only_creates_absent_preserves_siblings_and_rejects_duplicate_store(){
+    let mut store=Map::new();
+    create_user_mode_absent(&mut store,"repo","branch","First").unwrap();
+    let before=store.clone();
+    assert!(create_user_mode_absent(&mut store,"repo","branch","Replacement").is_err());assert_eq!(store,before);
+    assert!(create_user_mode_absent(&mut store,"repo","other"," ").is_err());assert_eq!(store,before);
+    create_user_mode_absent(&mut store,"repo","other","Second").unwrap();
+    assert_eq!(user_mode_existing(&store,"repo","branch").unwrap().as_deref(),Some("First"));
+    assert!(serde_json::from_slice::<UniqueNoteValue>(br#"{"repo":{"branch":{"body":"one","body":"two"}}}"#).is_err());
 }
 
 /// The pure store logic behind [`set`], taking an explicit path so tests can drive it against
@@ -261,7 +383,8 @@ pub(crate) async fn rename_branch(repo: &str, from: &str, to: &str) -> AppResult
         // read→move→write must not interleave with a concurrent deposit, which would
         // resurrect the old branch name's note.
         let _guard = notes_lock().lock().unwrap_or_else(|p| p.into_inner());
-        let _lock = crate::store_lock::lock_store(&path);
+        let lock = crate::store_lock::lock_store(&path);
+        if !lock.acquired() { return Err(AppError::Command("Review notes busy; retry after the current writer.".into())); }
         rename_at(&path, &repo, &from, &to)
     })
     .await

@@ -57,6 +57,8 @@ jobs:
       commit: ${{ steps.plan.outputs.commit }}
       version: ${{ steps.plan.outputs.version }}
       base_tag: ${{ steps.plan.outputs.base_tag }}
+      source_tree: ${{ steps.source.outputs.tree }}
+      workflow_blob: ${{ steps.source.outputs.workflow_blob }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -77,6 +79,27 @@ jobs:
         run: |
           node --test .github/scripts/fork-stable-release.test.mjs
           node .github/scripts/fork-stable-release.mjs plan
+      - name: Bind the exact planned source tree and dispatched stable workflow
+        id: source
+        if: steps.plan.outputs.release == 'true'
+        shell: bash
+        env:
+          PLANNED_SOURCE: ${{ steps.plan.outputs.commit }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY_ID" = "1460836179"
+          test "$GITHUB_REPOSITORY_OWNER_ID" = "1191872"
+          test "$GITHUB_ACTOR_ID" = "1191872"
+          test "$GITHUB_REPOSITORY" = "flowforever/GitEverything"
+          test "$GITHUB_REF" = "refs/heads/master"
+          test "$GITHUB_EVENT_NAME" = "workflow_dispatch"
+          test "$GITHUB_WORKFLOW_REF" = "flowforever/GitEverything/.github/workflows/fork-stable-release.yml@refs/heads/master"
+          test "$(git rev-parse HEAD)" = "$PLANNED_SOURCE"
+          blob=$(git rev-parse HEAD:.github/workflows/fork-stable-release.yml)
+          test "$blob" = "$(git rev-parse "${GITHUB_WORKFLOW_SHA}:.github/workflows/fork-stable-release.yml")"
+          test -z "$(git diff --name-only HEAD)"
+          echo "tree=$(git rev-parse HEAD^{tree})" >> "$GITHUB_OUTPUT"
+          echo "workflow_blob=$blob" >> "$GITHUB_OUTPUT"
 
   verify-source:
     needs: plan
@@ -94,10 +117,13 @@ jobs:
       FORK_STABLE_SOURCE_SHA: ${{ needs.plan.outputs.commit }}
       FORK_STABLE_VERSION: ${{ needs.plan.outputs.version }}
       FORK_STABLE_BASE_TAG: ${{ needs.plan.outputs.base_tag }}
+      FORK_STABLE_SOURCE_TREE: ${{ needs.plan.outputs.source_tree }}
+      FORK_STABLE_WORKFLOW_BLOB: ${{ needs.plan.outputs.workflow_blob }}
+      GE_STABLE_USER_WORKER_SLOT: ${{ matrix.slot }}
     environment: fork-stable-signing
     runs-on: ${{ matrix.os }}
     # The universal DMG builds both architectures on the Intel host.
-    timeout-minutes: ${{ matrix.slot == 'macos' && 90 || 60 }}
+    timeout-minutes: ${{ matrix.slot == 'macos' && 180 || 120 }}
     strategy:
       fail-fast: false
       matrix:
@@ -130,10 +156,39 @@ jobs:
           targets: ${{ matrix.targets }}
       - name: Install Linux bundling dependencies
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf build-essential libssl-dev file
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf build-essential libssl-dev file musl-tools
       - uses: ./.github/actions/pin-linuxdeploy
         if: runner.os == 'Linux'
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: "3.12"
+      - name: Existing Worker stage custody guards
+        run: python -B plugin-host/ci/preview_worker_package.test.py
+      - name: Existing Worker resource custody guards
+        run: python -B plugin-host/ci/preview_worker_resources.test.py
+      - name: Stable fixed Worker packaging guard tests
+        run: python -B plugin-host/ci/stable_user_worker_package.test.py
+      - name: Existing static Linux Worker guards
+        if: runner.os == 'Linux'
+        run: python -B plugin-host/ci/preview_worker_linux_static.test.py
+      - name: Exact pinned independent Worker toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          rustup toolchain install 1.98.0 --profile minimal
+          rustc +1.98.0 -Vv | grep -Fx 'release: 1.98.0'
+          rustc +1.98.0 -Vv | grep -Fx 'commit-hash: 88d9e12ae178fab0fb5cc050a94da85685d449ea'
+          case "$RUNNER_OS" in
+            Linux) rustup target add --toolchain 1.98.0 x86_64-unknown-linux-musl ;;
+            Windows) rustup target add --toolchain 1.98.0 x86_64-pc-windows-msvc ;;
+            macOS) rustup target add --toolchain 1.98.0 x86_64-apple-darwin aarch64-apple-darwin ;;
+            *) exit 1 ;;
+          esac
+      - name: Generate exact canonical stable App config without signing secrets
+        run: node .github/scripts/fork-stable-release.mjs config "${{ matrix.slot }}"
       - run: pnpm install --frozen-lockfile
+      - name: Build and stage exact locked Worker and Linux-only Sidecar without signing secrets
+        run: python -B plugin-host/ci/stable_user_worker_package.py stage "${{ matrix.slot }}"
       - name: Build pinned fork stable installer and updater signature
         shell: bash
         env:
@@ -143,32 +198,36 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.FORK_STABLE_TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
           GITDESKTOP_FORK_STABLE: '1'
           VITE_GITDESKTOP_FORK_STABLE: '1'
+          GITDESKTOP_USER_LOCAL_HARNESS: '1'
         run: |
           set -euo pipefail
-          node .github/scripts/fork-stable-release.mjs config "$SLOT"
+          test -n "${TAURI_SIGNING_PRIVATE_KEY//[[:space:]]/}"
+          pin() { [[ "$1" =~ ^[0-9a-f]{64}$ && "$1" != 0000000000000000000000000000000000000000000000000000000000000000 ]]; }
+          test -z "${GE_USER_WORKER_MANIFEST_SHA256:-}"
+          case "$SLOT" in
+            linux) pin "$GE_USER_WORKER_MANIFEST_SHA256_LINUX_X64"; pin "$GE_USER_SIDECAR_MANIFEST_SHA256_LINUX_X64" ;;
+            windows) pin "$GE_USER_WORKER_MANIFEST_SHA256_WINDOWS_X64"; test -z "${GE_USER_SIDECAR_MANIFEST_SHA256_LINUX_X64:-}" ;;
+            macos) pin "$GE_USER_WORKER_MANIFEST_SHA256_MACOS_X64"; pin "$GE_USER_WORKER_MANIFEST_SHA256_MACOS_ARM64"; test -z "${GE_USER_SIDECAR_MANIFEST_SHA256_LINUX_X64:-}" ;;
+            *) exit 1 ;;
+          esac
           args=()
           if [[ "$SLOT" == macos ]]; then args+=(--target universal-apple-darwin); fi
-          pnpm tauri build --bundles "$BUNDLE" "${args[@]}" --config "$RUNNER_TEMP/fork-stable-config.json"
-          if [[ "$SLOT" == macos ]]; then
-            shopt -s nullglob
-            images=(src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg)
-            test "${#images[@]}" -eq 1
-            hdiutil verify "${images[0]}"
-            mountpoint=$(mktemp -d "$RUNNER_TEMP/fork-stable-mac.XXXXXX")
-            trap 'hdiutil detach "$mountpoint" >/dev/null' EXIT
-            hdiutil attach "${images[0]}" -readonly -nobrowse -mountpoint "$mountpoint"
-            apps=("$mountpoint"/*.app)
-            test "${#apps[@]}" -eq 1
-            test "$(basename "${apps[0]}")" = "GitEverything.app"
-            plist="${apps[0]}/Contents/Info.plist"
-            test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$plist")" = "$FORK_STABLE_VERSION"
-            test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$plist")" = 'io.github.flowforever.gitdesktop'
-            lipo "${apps[0]}/Contents/MacOS/gitdesktop-flowforever" -verify_arch x86_64 arm64
-            hdiutil detach "$mountpoint"
-            trap - EXIT
-            rmdir "$mountpoint"
-            pnpm tauri signer sign --app-version "$FORK_STABLE_VERSION" "${images[0]}"
-          fi
+          pnpm tauri build --bundles "$BUNDLE" "${args[@]}" --config "$RUNNER_TEMP/fork-stable-worker-config.json"
+      - name: Inspect exact native stable package and every compiled Worker or Sidecar resource
+        run: python -B plugin-host/ci/stable_user_worker_package.py inspect "${{ matrix.slot }}"
+      - name: Sign the verified existing universal DMG for updater
+        if: matrix.slot == 'macos'
+        shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.FORK_STABLE_TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.FORK_STABLE_TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test -n "${TAURI_SIGNING_PRIVATE_KEY//[[:space:]]/}"
+          shopt -s nullglob
+          images=(src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg)
+          test "${#images[@]}" -eq 1
+          pnpm tauri signer sign --app-version "$FORK_STABLE_VERSION" "${images[0]}"
       - name: Verify Linux package
         if: runner.os == 'Linux'
         run: bash .github/scripts/appimage-guard.sh
@@ -186,6 +245,7 @@ jobs:
     env:
       FORK_STABLE_SOURCE_SHA: ${{ needs.plan.outputs.commit }}
       FORK_STABLE_VERSION: ${{ needs.plan.outputs.version }}
+      FORK_STABLE_SOURCE_TREE: ${{ needs.plan.outputs.source_tree }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -218,6 +278,7 @@ jobs:
       FORK_STABLE_SOURCE_SHA: ${{ needs.plan.outputs.commit }}
       FORK_STABLE_VERSION: ${{ needs.plan.outputs.version }}
       FORK_STABLE_BASE_TAG: ${{ needs.plan.outputs.base_tag }}
+      FORK_STABLE_SOURCE_TREE: ${{ needs.plan.outputs.source_tree }}
     environment: fork-stable-publish
     runs-on: ubuntu-24.04
     timeout-minutes: 15

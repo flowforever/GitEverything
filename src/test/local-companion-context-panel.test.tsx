@@ -233,13 +233,11 @@ describe("Preview local companion context", () => {
     });
     const view = render(<LocalCompanionContextPanel developerMode />);
     await screen.findByText("Local checkout prepared");
-    await userEvent
-      .setup()
-      .click(
-        screen.getByRole("button", {
-          name: "Read prepared repository metadata",
-        }),
-      );
+    await userEvent.setup().click(
+      screen.getByRole("button", {
+        name: "Read prepared repository metadata",
+      }),
+    );
     await waitFor(() => expect(release).toBeDefined());
     view.rerender(<LocalCompanionContextPanel developerMode={false} />);
     await act(async () =>

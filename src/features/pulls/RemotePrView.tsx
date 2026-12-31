@@ -117,6 +117,7 @@ import {
 } from "@/features/diff/DiffTextSearch";
 import { PersistentReviewSearchHighlights } from "@/features/diff/PersistentReviewSearchHighlights";
 import { LivePassiveExtensionShelf } from "@/features/extensions/PassiveExtensionShelf";
+import { UserModeActionSlot } from "@/features/extensions/UserModeActions";
 import { AssigneesPopover } from "@/features/issues/IssueMetaPickers";
 import {
   ReviewJiraProvider,
@@ -5064,6 +5065,16 @@ export function RemotePrView({
             </>
           )}
           {sectionFind}
+          <UserModeActionSlot
+            surface="mr"
+            contextKey={JSON.stringify([repoPath, number, reviewSearchKey])}
+            active={
+              isSelectedPr &&
+              panelActive &&
+              !detachedReviewDocument &&
+              hold.interactive
+            }
+          />
           {/* MR-wide search is independent of the current Review section. */}
           <PrDiffSearch
             ref={allFind}

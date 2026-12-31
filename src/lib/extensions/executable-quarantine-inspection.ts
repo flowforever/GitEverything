@@ -16,24 +16,43 @@ export interface DisabledExecutableExact {
   epoch: string;
 }
 type Identity = DisabledExecutableExact["identity"];
+export const USER_MODE_HOST_PERMISSION_LABELS = [
+  "Read only explicitly selected immutable Git files",
+  "Read only explicitly selected immutable Git comparison sides",
+  "Read/write/delete only this exact installed package's private storage",
+  "Request only explicitly approved typed platform contracts",
+] as const;
+type UserModeHostPermissionLabel =
+  (typeof USER_MODE_HOST_PERMISSION_LABELS)[number];
+type InspectionRuntime =
+  | {
+      schemaVersion: 2;
+      runtimeKind: "wasm-component";
+      abi: "1.0.0";
+      world: "giteverything:plugin-transform/isolated-transform@1.0.0";
+      declaredImports: [];
+      declaredPermissions: [];
+    }
+  | {
+      schemaVersion: 5;
+      runtimeKind: "user-mode-wasm";
+      abi: "user-mode-host-v1";
+      world: "giteverything:extension/user-mode-host@1.0.0";
+      declaredImports: ["giteverything:extension/host-operations@1.0.0"];
+      declaredPermissions: UserModeHostPermissionLabel[];
+    };
 export interface ExecutablePackageInspection {
   exact: DisabledExecutableExact;
-  package: {
+  package: InspectionRuntime & {
     identity: Identity;
     sourceKind: "github" | "npm" | "local-directory";
-    schemaVersion: 2;
     pluginApiVersion: "1.0.0";
-    runtimeKind: "wasm-component";
-    abi: "1.0.0";
-    world: "giteverything:plugin-transform/isolated-transform@1.0.0";
     componentEntry: "component.wasm";
     manifestBytes: number;
     componentBytes: number;
     manifestSha256: string;
     componentSha256: string;
-    declaredImports: [];
     declaredExports: ["abi-version", "run"];
-    declaredPermissions: [];
     declaredActivationEvents: [];
     appVersionMatches: boolean;
     materialVerified: true;
@@ -123,7 +142,9 @@ function identity(v: unknown): Identity | null {
     return null;
   return r as unknown as Identity;
 }
-function exact(v: unknown): DisabledExecutableExact | null {
+export function decodeDisabledExecutableExact(
+  v: unknown,
+): DisabledExecutableExact | null {
   const r = record(v);
   if (
     !r ||
@@ -153,16 +174,16 @@ function boundedCount(v: unknown, max: number): boolean {
 function empty(v: unknown): boolean {
   return Array.isArray(v) && v.length === 0;
 }
-/** Accept only the current actually supported quarantined ABI1 declaration.
- * Future runtime capabilities require their own deliberate schema change. */
+/** Accept only the two exact quarantined profiles. Declared labels are
+ * presentation metadata, never a grant or native operation authority. */
 export function decodeExecutablePackageInspection(
   value: unknown,
   expected: DisabledExecutableExact,
 ): ExecutablePackageInspection | null {
   const r = record(value);
   if (!r || !keys(r, ["exact", "package"])) return null;
-  const observed = exact(r.exact),
-    target = exact(expected),
+  const observed = decodeDisabledExecutableExact(r.exact),
+    target = decodeDisabledExecutableExact(expected),
     p = record(r.package);
   if (
     !observed ||
@@ -175,20 +196,41 @@ export function decodeExecutablePackageInspection(
   const i = identity(p.identity);
   if (!i || !identityKeys.every((k) => i[k] === observed.identity[k]))
     return null;
+  const legacy =
+    p.schemaVersion === 2 &&
+    p.runtimeKind === "wasm-component" &&
+    p.abi === "1.0.0" &&
+    p.world === "giteverything:plugin-transform/isolated-transform@1.0.0" &&
+    empty(p.declaredImports) &&
+    empty(p.declaredPermissions);
+  const typed =
+    p.schemaVersion === 5 &&
+    p.runtimeKind === "user-mode-wasm" &&
+    p.abi === "user-mode-host-v1" &&
+    p.world === "giteverything:extension/user-mode-host@1.0.0" &&
+    Array.isArray(p.declaredImports) &&
+    p.declaredImports.length === 1 &&
+    p.declaredImports[0] === "giteverything:extension/host-operations@1.0.0" &&
+    Array.isArray(p.declaredPermissions) &&
+    p.declaredPermissions.length <= USER_MODE_HOST_PERMISSION_LABELS.length &&
+    new Set(p.declaredPermissions).size === p.declaredPermissions.length &&
+    p.declaredPermissions.every((label, index, labels) => {
+      const order = USER_MODE_HOST_PERMISSION_LABELS as readonly unknown[];
+      const position = order.indexOf(label);
+      return (
+        position >= 0 &&
+        (index === 0 || order.indexOf(labels[index - 1]) < position)
+      );
+    });
   if (
     !["github", "npm", "local-directory"].includes(p.sourceKind as string) ||
-    p.schemaVersion !== 2 ||
+    (!legacy && !typed) ||
     p.pluginApiVersion !== "1.0.0" ||
-    p.runtimeKind !== "wasm-component" ||
-    p.abi !== "1.0.0" ||
-    p.world !== "giteverything:plugin-transform/isolated-transform@1.0.0" ||
     p.componentEntry !== "component.wasm" ||
     !boundedCount(p.manifestBytes, 16 * 1024) ||
     !boundedCount(p.componentBytes, 1024 * 1024) ||
     !hash(p.manifestSha256) ||
     !hash(p.componentSha256) ||
-    !empty(p.declaredImports) ||
-    !empty(p.declaredPermissions) ||
     !empty(p.declaredActivationEvents) ||
     !Array.isArray(p.declaredExports) ||
     p.declaredExports.length !== 2 ||

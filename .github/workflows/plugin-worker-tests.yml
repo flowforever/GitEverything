@@ -6,7 +6,9 @@ on:
   pull_request:
     paths:
       - "plugin-host/**"
-      - "packages/plugin-sdk/worker-invocation.*"
+      - "packages/plugin-sdk/**"
+      - "packages/plugin-api/**"
+      - "examples/plugins/**"
       - "src-tauri/src/extensions/broker/worker_activation/**"
       - "src-tauri/src/extensions/broker/component_snapshot/**"
       - "scripts/worker-offline-review.*"
@@ -15,21 +17,40 @@ on:
     branches: [master]
     paths:
       - "plugin-host/**"
-      - "packages/plugin-sdk/worker-invocation.*"
+      - "packages/plugin-sdk/**"
+      - "packages/plugin-api/**"
+      - "examples/plugins/**"
       - "src-tauri/src/extensions/broker/worker_activation/**"
       - "src-tauri/src/extensions/broker/component_snapshot/**"
       - "scripts/worker-offline-review.*"
       - ".github/workflows/plugin-worker-tests.yml"
+  # This registered workflow can produce only the SDK artifact on an exact
+  # owner-authorized master dispatch. No Rust/App build or registry release.
+  workflow_dispatch:
+    inputs:
+      sdk_source_sha:
+        description: Exact current master source SHA
+        required: true
+        type: string
+      sdk_source_tree:
+        description: Exact current master tree SHA
+        required: true
+        type: string
+      sdk_version:
+        description: Exact version from packages/plugin-sdk/package.json
+        required: true
+        type: string
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.ref }}${{ github.event_name == 'workflow_dispatch' && '-sdk-only' || '' }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
 
 jobs:
   worker:
+    if: github.event_name != 'workflow_dispatch'
     strategy:
       fail-fast: false
       matrix:
@@ -84,6 +105,15 @@ jobs:
           proof="$RUNNER_TEMP/plugin-worker-tests"
           cargo +1.98.0 test --locked --manifest-path plugin-host/Cargo.toml --jobs 2 2>&1 | tee "$proof/test.log"
           git diff --exit-code HEAD --
+      - name: Exact Linux-only confined native Sidecar qualification
+        if: matrix.platform == 'linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          proof="$RUNNER_TEMP/plugin-worker-tests"
+          rustup target add --toolchain 1.98.0 x86_64-unknown-linux-musl
+          cargo +1.98.0 test --locked --offline --release --manifest-path examples/plugins/rust-worktree-status-reference/sidecar/Cargo.toml --package ge-worktree-status-sidecar --target x86_64-unknown-linux-musl --target-dir "$RUNNER_TEMP/ge-native-sidecar-tests" --jobs 2 2>&1 | tee "$proof/linux-sidecar-native-test.log"
+          git diff --exit-code HEAD --
       - name: Inspect normal runtime dependency graph without WASI
         shell: bash
         run: |
@@ -99,3 +129,41 @@ jobs:
           path: ${{ runner.temp }}/plugin-worker-tests/
           if-no-files-found: error
           retention-days: 14
+
+  sdk-distribution:
+    if: >-
+      github.repository_id == '1460836179' && github.repository_owner_id == '1191872' &&
+      github.repository == 'flowforever/GitEverything' &&
+      ((github.event_name == 'pull_request' && github.base_ref == 'master') ||
+       (github.event_name == 'push' && github.ref == 'refs/heads/master') ||
+       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' &&
+        github.actor_id == '1191872' && github.sha == inputs.sdk_source_sha))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      GE_SDK_EXPECTED_SOURCE: ${{ inputs.sdk_source_sha }}
+      GE_SDK_EXPECTED_TREE: ${{ inputs.sdk_source_tree }}
+      GE_SDK_EXPECTED_VERSION: ${{ inputs.sdk_version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - name: Exact locked TypeScript developer tools
+        run: pnpm install --frozen-lockfile
+      - name: SDK artifact scope and integrity tests
+        run: node --test packages/plugin-sdk/release-distribution.test.mjs
+      - name: Build the versioned SDK archive and install those exact bytes offline
+        id: sdk
+        run: node packages/plugin-sdk/release-distribution.mjs --out "$RUNNER_TEMP/ge-sdk-distribution"
+      - name: Retain versioned verified developer download (not an App release asset)
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: SDK-${{ steps.sdk.outputs.channel }}-${{ steps.sdk.outputs.version }}-${{ steps.sdk.outputs.source }}-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ge-sdk-distribution/
+          if-no-files-found: error
+          retention-days: 90

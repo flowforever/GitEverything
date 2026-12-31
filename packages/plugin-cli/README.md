@@ -1,5 +1,7 @@
 # ge-plugin CLI, offline developer preview
 
+Version 1.0.0-preview.2 is distributed as an npm-compatible private tarball from the canonical GitEverything [SDK workflow](https://github.com/flowforever/GitEverything/actions/workflows/plugin-worker-tests.yml) master artifact. See [distribution and exact verification](https://github.com/flowforever/GitEverything/blob/master/packages/plugin-sdk/DISTRIBUTION.md) before installing the local `giteverything-plugin-cli-1.0.0-preview.2.tgz` with `npm install --offline --ignore-scripts`. Its installed `ge-plugin` binary provides the same offline init, validate, test and pack commands. No npm registry release or App execution is implied.
+
 Run with Node.js 24 from the checkout; no package manager or network required.
 
 ```bash

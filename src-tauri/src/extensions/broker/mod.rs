@@ -26,6 +26,7 @@ pub(crate) mod passive_session;
 pub(crate) mod harness_process;
 // Read-only selected external Harness executable identity; no launch authority.
 pub(crate) mod harness_selection;
+pub(crate) use harness_selection::native_approval::external_slot::adapter_transaction::user_local_runtime;
 // Private Linux kernel peer adapter; no product authority or provider launch.
 #[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64")))]
 mod linux_companion_identity;
