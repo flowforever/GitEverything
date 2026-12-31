@@ -9,6 +9,23 @@ test "${GITHUB_EVENT_NAME:-}" = push
 test "${GITHUB_REF:-}" = refs/heads/test/e2e-published-plugin-smoke-015112
 test -d /evidence && test -w /evidence
 umask 077
+# Stable LocalAccount::current rejects uid zero or mismatched real/effective
+# IDs before checkout confirmation. Qualify the real runtime account instead
+# of weakening native checks. No additional device, capabilities or network.
+python3 - <<'PYACCOUNT'
+import os,pwd,stat
+from pathlib import Path
+uid=int(os.environ["GE_SMOKE_UID"]);gid=int(os.environ["GE_SMOKE_GID"])
+assert uid>0 and gid>0 and os.getresuid()==(uid,)*3 and os.getresgid()==(gid,)*3
+account=pwd.getpwuid(uid);assert account.pw_name=="ge-smoke" and account.pw_gid==gid
+for name in ("/packages","/dashboard","/guest","/script.sh","/driver.py"):
+ p=Path(name);assert p.exists() and not p.is_symlink() and os.access(p,os.R_OK)
+ assert os.statvfs(p).f_flag & os.ST_RDONLY, name
+for name in ("/packages","/evidence"):
+ p=Path(name);m=p.stat();assert stat.S_ISDIR(m.st_mode) and m.st_uid==uid and m.st_gid==gid and stat.S_IMODE(m.st_mode)==0o700
+assert not os.statvfs("/evidence").f_flag & os.ST_RDONLY
+assert os.access("/evidence",os.W_OK|os.X_OK)
+PYACCOUNT
 root=$(mktemp -d /tmp/ge-published-plugin.XXXXXX)
 export GE_PLUGIN_ROOT="$root"
 export HOME="$root/home" XDG_DATA_HOME="$root/data" XDG_CONFIG_HOME="$root/config" XDG_CACHE_HOME="$root/cache" XDG_RUNTIME_DIR="$root/runtime"
@@ -68,6 +85,17 @@ printf "staged synthetic addition\n" > "$repo/staged.txt"
 git -C "$repo" add staged.txt
 printf "untracked synthetic addition\n" > "$repo/untracked.txt"
 git -C "$repo" status --porcelain=v1 >/evidence/fixture-git-before.txt
+# Actual synthetic ownership/canonical local roots before App launch.
+python3 - <<'PYACCOUNT'
+import os,stat
+from pathlib import Path
+uid=int(os.environ["GE_SMOKE_UID"]);gid=int(os.environ["GE_SMOKE_GID"])
+root=Path(os.environ["GE_PLUGIN_ROOT"])
+assert root.resolve(strict=True)==root
+for p in [root,root/"FixtureRepo",root/"FixtureRepo"/".git",*[Path(os.environ[k]) for k in ("HOME","XDG_DATA_HOME","XDG_CONFIG_HOME","XDG_CACHE_HOME","XDG_RUNTIME_DIR","GD_SETTINGS_DIR")]]:
+ m=p.stat();assert p.resolve(strict=True)==p and not p.is_symlink()
+ assert stat.S_ISDIR(m.st_mode) and (m.st_uid,m.st_gid)==(uid,gid) and stat.S_IMODE(m.st_mode)==0o700
+PYACCOUNT
 chmod 700 "$root/app.AppImage"
 (cd "$root" && ./app.AppImage --appimage-extract >/evidence/app-extract.log 2>&1)
 test -x "$root/squashfs-root/AppRun"
@@ -101,6 +129,16 @@ xvfb-run -a -s '-screen 0 1440x900x24' dbus-run-session -- bash -c '
    sleep .5
  done
  test -n "$xid" || { echo "No unique exact signed AppImage visible window"; exit 1; }
+ python3 - "$app" <<PYACCOUNT
+import os,json,sys
+from pathlib import Path
+uid=int(os.environ["GE_SMOKE_UID"]);gid=int(os.environ["GE_SMOKE_GID"])
+pid=int(sys.argv[1]);status=Path(f"/proc/{pid}/status").read_text().splitlines()
+ids={k:tuple(int(x) for x in next(line for line in status if line.startswith(k+":")).split()[1:]) for k in ("Uid","Gid")}
+assert ids=={"Uid":(uid,)*4,"Gid":(gid,)*4}
+assert os.getresuid()==(uid,)*3 and os.getresgid()==(gid,)*3
+Path("/evidence/runtime-account.json").write_text(json.dumps({"uid":uid,"gid":gid,"appUid":ids["Uid"],"appGid":ids["Gid"],"syntheticOwnershipVerified":True,"inputsReadOnlyVerified":True,"caseAdmitted":False})+"\n")
+PYACCOUNT
  pgrep -g "$app" -f WebKitWebProcess >/evidence/web-process.txt
  test -s /evidence/web-process.txt
  python3 /driver.py --pid "$app" --xid "$xid" --root "$root" --app-root "$root/squashfs-root" --output /evidence
