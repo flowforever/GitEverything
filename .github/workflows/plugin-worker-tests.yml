@@ -78,11 +78,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Verify exact checked-out release compilation inputs
+      - name: Verify exact checked-out standalone Worker inputs
         shell: bash
         run: |
           set -euo pipefail
-          for path in plugin-host/Cargo.toml plugin-host/Cargo.lock src-tauri/Cargo.toml src-tauri/Cargo.lock package.json pnpm-lock.yaml; do
+          for path in plugin-host/Cargo.toml plugin-host/Cargo.lock; do
             test "$(git hash-object --no-filters -- "$path")" = "$(git rev-parse "HEAD:$path")"
           done
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
