@@ -6,6 +6,7 @@
 mod notification_inbox;
 // Platform capability contracts and native provider/consumer registry.
 mod capability_registry;
+pub(crate) use capability_registry::CoreCapabilityHost;
 // Passive native profile qualification; no durable inbox issuer or IPC.
 mod notification_profile;
 mod storage;

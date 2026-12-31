@@ -247,4 +247,99 @@ class RelayTests(unittest.TestCase):
                 else:
                     m.real_relay_environment(probe,root,system,git,{}, {},record)
                     self.assertEqual(order,["compile","relay","sxs"]);self.assertTrue(record["actualPowerShellEnvironmentRelay"]);self.assertTrue(record["assertions"]["oneBOMRemoved"])
+class CleanFirstTests(unittest.TestCase):
+ def setUp(self):
+  self.temp=fixture("/private/temp");self.root=self.temp/"ge-ordinary-nextest-123-1";self.ws=fixture("/virtual/work")
+  self.source={"sha":"a"*40,"tree":"b"*40,"run":"123","attempt":"1","image":m.QUALIFIED_WINDOWS_IMAGE,"imageOS":"win22","windowsBuild":20348}
+  self.env={"GITHUB_RUN_ID":"123","GITHUB_RUN_ATTEMPT":"1","RUNNER_TEMP":str(self.temp),"GITHUB_JOB":"test","RUNNER_NAME":"GitHub Actions 123"}
+  self.bind={"policy":m.PREFLIGHT_MODE,"source":self.source,"job":"test","runnerName":self.env["RUNNER_NAME"],"root":str(self.root),"workspace":str(self.ws)}
+  self.tools={"powershell":str(fixture("/System32/WindowsPowerShell/v1.0/powershell.exe")),"powershellSha":m.QUALIFIED_POWERSHELL_SHA,"rustc":str(fixture("/fixed/rustc.exe")),"rustcSha":m.QUALIFIED_RUSTC_SHA}
+  home=self.root/"fixture-env-probe"/"home"/"AppData"
+  self.probe={"actualPowerShellEnvironmentRelay":True,"actualProductRustLauncher":False,"ordinaryRustCompiled":False,"applicationPackage":False,"cargoExecuted":False,"stage":"read-only exact SxS context","knownFolders":{"APPDATA":str(home/"Roaming"),"LOCALAPPDATA":str(home/"Local")},"systemExports":[{"module":"kernelbase.dll","exports":["CompareObjectHandles"],"system32PathVerified":True},{"module":"kernel32.dll","exports":["CreatePipe","GetNamedPipeInfo"],"system32PathVerified":True}],"toolchain":self.tools,"cmdPowerShellPath":self.tools["powershell"],"productGit":m.PRODUCT_RELAY_GIT,"templateSha256":m.PRODUCT_RELAY_TEMPLATE_SHA,"childSourceSha256":m.PRODUCT_RELAY_CHILD_SHA,"compileExit":0,"compileOutputSha256":"a"*64,"receiverExeSha256":"b"*64,"powershellExit":0,"powershellOutputSha256":"c"*64,"assertions":{"binaryInputExact":True,"utf8PathExact":True,"crlfExact":True,"oneBOMRemoved":True,"argumentsExact":True},"sxsContextReadOnly":{"manifestSha256":m.SXS_SHA,"sameNameSibling":True,"imageSha256":"b"*64,"assemblyDependency":"Microsoft.Windows.Common-Controls/6.0.0.0/amd64","probeInput":"exact-sibling-manifest-path","exeLoaderDiscoveryNotYetVerified":True,"createActCtx":True,"queryActCtx":True,"activated":False,"globalChanged":False,"loaderSuccessNotYetVerified":True,"assemblyCount":2,"rootManifestExact":True},"cleanup":{"removed":True}}
+  self.receipt_sha="d"*64;self.probe_sha="e"*64;self.consumed_sha="f"*64;self.nonce="1"*32
+  self.outputs={"GE_WINDOWS_PREFLIGHT_RECEIPT_SHA":self.receipt_sha,"GE_WINDOWS_PREFLIGHT_PROBE_SHA":self.probe_sha,"GE_WINDOWS_PREFLIGHT_NONCE":self.nonce}
+  self.receipt={"binding":self.bind,"nonce":self.nonce,"fixtureEnvProbeSha256":self.probe_sha,"ordinaryFullRun":False,"applicationPackage":False}
+ def test_same_job_binding_and_private_root(self):
+  with patch.dict(os.environ,self.env,clear=True),patch.object(m,"checked_path",side_effect=lambda p,*a,**kw:P(p)):
+   self.assertEqual(m.ordinary_private_root(),self.root)
+   self.assertEqual(m.ordinary_preflight_binding(self.root,self.ws,self.source),self.bind)
+   with self.assertRaises(ValueError):m.ordinary_preflight_binding(self.root.parent/"foreign",self.ws,self.source)
+   for k,v in (("GITHUB_JOB","other"),("RUNNER_NAME",""),("RUNNER_NAME","bad\nname"),("GITHUB_RUN_ID","0"),("GITHUB_RUN_ATTEMPT","other")):
+    with patch.dict(os.environ,{k:v}):
+     with self.assertRaises(ValueError):m.ordinary_preflight_binding(self.root,self.ws,self.source)
+ def test_full_actual_probe_exact_and_negative_receipts(self):
+  m.validate_preflight_probe(self.probe,self.root,self.tools)
+  no_bom=copy.deepcopy(self.probe);no_bom["assertions"]["oneBOMRemoved"]=False;m.validate_preflight_probe(no_bom,self.root,self.tools)
+  for key,value in (("actualPowerShellEnvironmentRelay",False),("ordinaryRustCompiled",True),("actualProductRustLauncher",True),("applicationPackage",True),("cargoExecuted",True),("stage","relay"),("compileExit",False),("powershellExit",1),("receiverExeSha256","0"*64),("productGit","0"*40),("cleanup",{"removed":1}),("toolchain",{}),("knownFolders",{}),("systemExports",[]),("assertions",{}),("sxsContextReadOnly",{}),("failureType","TimeoutExpired")):
+   with self.subTest(key=key):
+    with self.assertRaises(ValueError):m.validate_preflight_probe({**self.probe,key:value},self.root,self.tools)
+  for outer,k,v in (("assertions","binaryInputExact",1),("assertions","utf8PathExact",False),("assertions","crlfExact",False),("assertions","argumentsExact",False),("sxsContextReadOnly","activated",True),("sxsContextReadOnly","loaderSuccessNotYetVerified",False),("sxsContextReadOnly","imageSha256","d"*64),("sxsContextReadOnly","assemblyCount",1),("sxsContextReadOnly","queryActCtx",False),("sxsContextReadOnly","rootManifestExact",False)):
+   bad=copy.deepcopy(self.probe);bad[outer][k]=v
+   with self.assertRaises(ValueError):m.validate_preflight_probe(bad,self.root,self.tools)
+ def test_same_job_receipt_consume_once_and_exact_digest(self):
+  records={m.PREFLIGHT_RESULT:self.receipt,m.PREFLIGHT_PROBE:self.probe}
+  hashes={m.PREFLIGHT_RESULT:self.receipt_sha,m.PREFLIGHT_PROBE:self.probe_sha,m.PREFLIGHT_CONSUMED:self.consumed_sha}
+  def pinned(path,digest):
+   self.assertEqual(digest,hashes[path.name]);return records[path.name]
+  def write(path,row):
+   self.assertNotIn(path.name,records);records[path.name]=row
+  with patch.dict(os.environ,self.outputs,clear=True),patch.object(m,"ordinary_preflight_binding",return_value=self.bind),patch.object(P,"iterdir",side_effect=lambda:[self.root/n for n in records]),patch.object(m,"bounded_preflight_json",side_effect=pinned),patch.object(m,"checked_path",side_effect=lambda p,*a,**kw:P(p)),patch.object(m,"file_sha",side_effect=lambda p:hashes[p.name]),patch.object(m,"write",side_effect=write) as saved:
+   proof=m.consume_ordinary_preflight(self.root,self.ws,self.source,self.tools)
+   self.assertEqual(proof["consumedSha256"],self.consumed_sha);saved.assert_called_once()
+   m.verify_consumed_preflight(self.root,self.ws,self.source,proof)
+   with self.assertRaises(ValueError):m.consume_ordinary_preflight(self.root,self.ws,self.source,self.tools)
+   self.assertEqual(saved.call_count,1)
+   records[m.PREFLIGHT_RESULT]={**self.receipt,"nonce":"2"*32}
+   with self.assertRaises(ValueError):m.verify_consumed_preflight(self.root,self.ws,self.source,proof)
+ def test_foreign_stale_tampered_or_incomplete_handoff_never_consumed(self):
+  names=[self.root/m.PREFLIGHT_PROBE,self.root/m.PREFLIGHT_RESULT]
+  def run(row,outputs,files=names,probe=None):
+   def read(path,digest):
+    if path.name==m.PREFLIGHT_RESULT:return row
+    if path.name==m.PREFLIGHT_PROBE:return self.probe if probe is None else probe
+    raise AssertionError("unexpected read")
+   with patch.dict(os.environ,outputs,clear=True),patch.object(m,"ordinary_preflight_binding",return_value=self.bind),patch.object(P,"iterdir",return_value=files),patch.object(m,"bounded_preflight_json",side_effect=read),patch.object(m,"write") as saved:
+    with self.assertRaises(ValueError):m.consume_ordinary_preflight(self.root,self.ws,self.source,self.tools)
+    saved.assert_not_called()
+  for key,value in (("runnerName","other"),("job","other"),("root",str(self.root.parent)),("workspace",str(self.ws.parent)),("source",{**self.source,"run":"124"}),("source",{**self.source,"attempt":"2"}),("source",{**self.source,"sha":"c"*40}),("source",{**self.source,"tree":"c"*40}),("source",{**self.source,"windowsBuild":20348.0})):
+   run({**self.receipt,"binding":{**self.bind,key:value}},self.outputs)
+  for key,value in (("nonce","2"*32),("fixtureEnvProbeSha256","a"*64),("ordinaryFullRun",0),("applicationPackage",True)):
+   run({**self.receipt,key:value},self.outputs)
+  for key in self.outputs:run(self.receipt,{**self.outputs,key:"0"*len(self.outputs[key])})
+  run(self.receipt,self.outputs,files=names+[self.root/m.PREFLIGHT_FAILURE])
+  run(self.receipt,self.outputs,files=names+[self.root/m.PREFLIGHT_CONSUMED])
+  run(self.receipt,self.outputs,probe={**self.probe,"actualPowerShellEnvironmentRelay":False})
+  with patch.object(m,"checked_path",return_value=self.root/m.PREFLIGHT_RESULT),patch.object(P,"stat",return_value=types.SimpleNamespace(st_size=30)),patch.object(m,"file_sha",return_value="a"*64):
+   with self.assertRaises(ValueError):m.bounded_preflight_json(self.root/m.PREFLIGHT_RESULT,self.receipt_sha)
+ def test_early_real_probe_failure_does_not_emit_continuation(self):
+  with patch.dict(os.environ,self.env,clear=True),patch.object(m,"source_host",return_value=(self.ws,self.source)),patch.object(m,"ordinary_private_root",return_value=self.root),patch.object(m,"ordinary_preflight_binding",return_value=self.bind),patch.object(P,"mkdir"),patch.object(m,"system_paths",return_value=(fixture("/System32"),fixture("/Git/git.exe"))),patch.object(m,"fixed_fixture_tools",return_value=self.tools),patch.object(m,"fixture_env_probe",side_effect=subprocess.TimeoutExpired(["powershell"],30)) as actual,patch.object(m,"write") as saved,patch.object(m,"ordinary_step_outputs") as outputs:
+   with self.assertRaises(subprocess.TimeoutExpired):m.qualified_ordinary_preflight()
+   actual.assert_called_once();outputs.assert_not_called();self.assertEqual(saved.call_args.args[0],self.root/m.PREFLIGHT_FAILURE)
+ def test_early_success_emits_exact_same_job_outputs(self):
+  with patch.dict(os.environ,self.env,clear=True),patch.object(m,"source_host",return_value=(self.ws,self.source)),patch.object(m,"ordinary_private_root",return_value=self.root),patch.object(m,"ordinary_preflight_binding",return_value=self.bind),patch.object(P,"mkdir"),patch.object(P,"iterdir",return_value=[self.root/m.PREFLIGHT_PROBE]),patch.object(m,"system_paths",return_value=(fixture("/System32"),fixture("/Git/git.exe"))),patch.object(m,"fixed_fixture_tools",return_value=self.tools),patch.object(m,"fixture_env_probe") as actual,patch.object(m,"checked_path",side_effect=lambda p,*a,**kw:P(p)),patch.object(m,"file_sha",side_effect=[self.probe_sha,self.receipt_sha]),patch.object(m,"bounded_preflight_json",side_effect=[self.probe,self.receipt]),patch.object(m.uuid,"uuid4",return_value=types.SimpleNamespace(hex=self.nonce)),patch.object(m,"write") as saved,patch.object(m,"ordinary_step_outputs") as outputs:
+   m.qualified_ordinary_preflight()
+   actual.assert_called_once();saved.assert_called_once_with(self.root/m.PREFLIGHT_RESULT,self.receipt)
+   outputs.assert_called_once_with({"receipt_sha":self.receipt_sha,"probe_sha":self.probe_sha,"receipt_nonce":self.nonce})
+ def test_after_preflight_failure_never_repeats_probe_or_builds(self):
+  with patch.object(m,"source_host",return_value=(self.ws,self.source)),patch.object(m,"ordinary_private_root",return_value=self.root),patch.object(m,"system_paths",return_value=(fixture("/System32"),fixture("/Git/git.exe"))),patch.object(m,"fixed_fixture_tools",return_value=self.tools),patch.object(m,"consume_ordinary_preflight",side_effect=ValueError("bad same-job receipt")) as join,patch.object(m,"fixture_env_probe") as actual,patch.object(m,"shell_link_module") as link,patch.object(m.subprocess,"run") as native:
+   with self.assertRaisesRegex(ValueError,"bad same-job receipt"):m.orchestrate(after_preflight=True)
+   join.assert_called_once();actual.assert_not_called();link.assert_not_called();native.assert_not_called()
+ def test_ordinary_evidence_presence_is_exact_and_absent_is_not_success(self):
+  with patch.object(m,"ordinary_private_root",return_value=self.root),patch.object(P,"lstat",side_effect=FileNotFoundError),patch.object(m,"ordinary_step_outputs") as outputs:
+   m.ordinary_evidence_present();outputs.assert_called_once_with({"evidence":"false"})
+  def exists(path):
+   if path in (self.root,self.root/m.PREFLIGHT_FAILURE):return object()
+   raise FileNotFoundError
+  with patch.object(m,"ordinary_private_root",return_value=self.root),patch.object(P,"lstat",exists),patch.object(m,"checked_path",side_effect=lambda p,*a,**kw:P(p)),patch.object(m,"ordinary_step_outputs") as outputs:
+   m.ordinary_evidence_present();outputs.assert_called_once_with({"evidence":"true"})
+ def test_exact_workflow_clean_first_order_and_no_repeat(self):
+  workflow=(pathlib.Path(__file__).resolve().parent.parent/".github/workflows/rust-tests.yml").read_text(encoding="utf-8")
+  names=["Set up Python for exact Windows test loader","Install Rust","Windows ordinary test loader guard (pure tests)","Windows native shell link fixture custody guard (pure tests)","Qualify actual Windows relay before cache and ordinary build","Cache Rust build","Stub frontend dist","Install nextest","Full Windows nextest roster, single build, both partitions","Check exact owned ordinary Windows evidence exists","Retain exact ordinary Windows loader and test evidence"]
+  positions=[workflow.index("- name: "+n) for n in names];self.assertEqual(positions,sorted(set(positions)))
+  self.assertEqual(workflow.count("pr382-windows-ordinary-nextest-loader.py fixture-preflight-ordinary"),1)
+  self.assertEqual(workflow.count("pr382-windows-ordinary-nextest-loader.py orchestrate-after-preflight"),1)
+  self.assertNotIn("pr382-windows-ordinary-nextest-loader.py orchestrate\n",workflow)
+  self.assertIn("steps.windows_ordinary_preflight.outcome == 'success'",workflow)
+  for output in ("receipt_sha","probe_sha","receipt_nonce"):self.assertIn("steps.windows_ordinary_preflight.outputs."+output,workflow)
+  self.assertIn(m.PREFLIGHT_RESULT,workflow);self.assertIn(m.PREFLIGHT_CONSUMED,workflow)
 if __name__=="__main__":unittest.main()

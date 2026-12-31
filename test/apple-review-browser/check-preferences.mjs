@@ -1001,7 +1001,7 @@ try {
       "default Markdown Diff selected",
     );
     await until(both, "both verified synthetic snapshots rendered");
-    await selectMode("Raw", "raw");
+    await selectMode("Raw", "raw", true);
     await until(
       () =>
         evaluate(

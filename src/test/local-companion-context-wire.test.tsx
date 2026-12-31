@@ -3,6 +3,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
 import { ExtensionsSection } from "@/features/extensions/ExtensionsSection";
+import { LocalCompanionContextPanel } from "@/features/extensions/LocalCompanionContextPanel";
 import { installTransport } from "@/lib/transport";
 
 const preview = vi.hoisted(() => ({ enabled: false }));
@@ -102,4 +103,39 @@ it("uses actual Core invoke with only the three literal no-input routes in previ
         name === "preview_revoke_companion_context",
     ),
   ).toBe(true);
+});
+
+it("uses the actual Core transport for one explicit no-input metadata request", async () => {
+  const calls: Array<[string, Record<string, unknown> | undefined]> = [];
+  installTransport({
+    async invoke<T>(command: string, args?: Record<string, unknown>) {
+      calls.push([command, args]);
+      if (args !== undefined) throw new Error("Unexpected native Core input");
+      if (command === "preview_companion_context_status") return prepared as T;
+      if (command === "preview_read_core_repo_metadata") {
+        return {
+          capability: "giteverything.repo-context",
+          revision: "a".repeat(40),
+          generation: "2",
+          fileContentAccess: false,
+          connectionAuthorized: false,
+          productionAuthority: false,
+        } as T;
+      }
+      throw new Error("Unexpected native Core command");
+    },
+  });
+  render(<LocalCompanionContextPanel developerMode />);
+  await screen.findByText("Local checkout prepared");
+  expect(calls).toEqual([["preview_companion_context_status", undefined]]);
+  await userEvent
+    .setup()
+    .click(
+      screen.getByRole("button", { name: "Read prepared repository metadata" }),
+    );
+  await screen.findByText("Verified local repository metadata");
+  expect(calls).toEqual([
+    ["preview_companion_context_status", undefined],
+    ["preview_read_core_repo_metadata", undefined],
+  ]);
 });

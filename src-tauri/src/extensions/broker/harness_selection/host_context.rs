@@ -1,7 +1,7 @@
 //! Actual Preview main-window ownership and a closed native session resolver.
 //! No frontend IDs, selected tab strings, or caller flags confer authority.
 use super::{ExactScope,LaunchReadiness};
-use std::{sync::{Arc,Mutex},time::Instant};
+use std::{sync::{Arc,Mutex,atomic::{AtomicU64,Ordering}},time::Instant};
 use uuid::Uuid;
 use tauri::{WebviewWindow,WindowEvent};
 use tokio::sync::{watch,Mutex as AsyncMutex,OwnedMutexGuard,Semaphore,OwnedSemaphorePermit};
@@ -39,9 +39,9 @@ struct NativeSessionSeed{
 struct Session{generation:SessionGeneration,seed:NativeSessionSeed}
 struct State{sequence:u64,window:Option<WindowGeneration>,session:Option<Session>,live:live_target::LiveState,observations:pi_selection::ObservationSlots}
 #[derive(Clone)]
-pub(crate) struct HostContexts{owner:Uuid,state:Arc<Mutex<State>>,window_generation:watch::Sender<Option<Uuid>>,local_profile_transition:Arc<AsyncMutex<()>>,local_profile_io:Arc<Semaphore>}
+pub(crate) struct HostContexts{owner:Uuid,state:Arc<Mutex<State>>,window_generation:watch::Sender<Option<Uuid>>,local_profile_transition:Arc<AsyncMutex<()>>,local_profile_io:Arc<Semaphore>,core_read_epoch:Arc<AtomicU64>}
 impl Default for HostContexts{
-    fn default()->Self{let(window_generation,_)=watch::channel(None);Self{owner:Uuid::new_v4(),state:Arc::new(Mutex::new(State{sequence:0,window:None,session:None,live:live_target::LiveState::default(),observations:pi_selection::ObservationSlots::default()})),window_generation,local_profile_transition:Arc::new(AsyncMutex::new(())),local_profile_io:Arc::new(Semaphore::new(1))}}
+    fn default()->Self{let(window_generation,_)=watch::channel(None);Self{owner:Uuid::new_v4(),state:Arc::new(Mutex::new(State{sequence:0,window:None,session:None,live:live_target::LiveState::default(),observations:pi_selection::ObservationSlots::default()})),window_generation,local_profile_transition:Arc::new(AsyncMutex::new(())),local_profile_io:Arc::new(Semaphore::new(1)),core_read_epoch:Arc::new(AtomicU64::new(1))}}
 }
 impl HostContexts{
     fn next(s:&mut State)->Result<u64>{s.sequence=s.sequence.checked_add(1).ok_or(Error::Internal)?;Ok(s.sequence)}
@@ -75,6 +75,14 @@ impl HostContexts{
     /// slot until the worker actually returns; repeated UI requests cannot
     /// spawn unlimited orphaned reads or create authority.
     pub(super) fn try_local_profile_io(&self)->Option<OwnedSemaphorePermit>{Arc::clone(&self.local_profile_io).try_acquire_owned().ok()}
+    /// Actual Store Developer Mode transitions retire all in-flight Core
+    /// metadata decisions even if the mode later returns to enabled.
+    pub(crate) fn retire_core_reads(&self){
+        let _=self.core_read_epoch.fetch_update(Ordering::AcqRel,Ordering::Acquire,|v|v.checked_add(1));
+    }
+    pub(super) fn core_read_epoch(&self)->Option<u64>{
+        let v=self.core_read_epoch.load(Ordering::Acquire);(v!=u64::MAX).then_some(v)
+    }
     /// Owner-first lock ordering for bounded native commit work. No nested
     /// host lookup, UI, provider I/O or async operation inside action.
     pub(super) fn with_window_generation<T>(&self,expected:WindowGeneration,action:impl FnOnce()->T)->Option<T>{
@@ -147,6 +155,18 @@ mod tests{
     }
     fn copy(s:&NativeSessionSeed)->NativeSessionSeed{NativeSessionSeed{scope:s.scope.clone(),selection:s.selection,
         instance:s.instance,connection:s.connection,account:s.account,session:s.session}}
+    #[test]
+    fn native_core_read_epoch_irrevocably_invalidates_pending_developer_mode_decisions(){
+        let host=HostContexts::default();
+        let first=host.core_read_epoch().unwrap();
+        host.retire_core_reads();
+        let next=host.core_read_epoch().unwrap();
+        assert_ne!(first,next);
+        host.retire_core_reads();
+        assert_ne!(next,host.core_read_epoch().unwrap());
+        host.core_read_epoch.store(u64::MAX,Ordering::Release);
+        host.retire_core_reads();assert!(host.core_read_epoch().is_none());
+    }
     #[test]
     fn native_host_context_window_destroyed_stale_and_foreign_generation_denied(){
         let h=HostContexts::default();let first=h.open_window().unwrap();

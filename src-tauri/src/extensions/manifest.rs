@@ -130,11 +130,15 @@ pub enum ViewNode {
     Progress { id:String, label:String, #[serde(deserialize_with="progress_value")] value:u8 },
     Button { id:String, label:String, #[serde(rename="commandId")] command_id:String, enabled:bool },
     Markdown { id:String, label:String, content:String },
+    Checklist { id:String, label:String, items:Vec<ChecklistItem> },
     Stack { id:String, label:String, children:Vec<ViewNode> },
 }
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct ViewColumn { pub id:String, pub label:String }
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct ChecklistItem { pub id:String, pub label:String, pub checked:bool }
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct ViewRow { pub id:String, pub cells:Vec<String> }
@@ -171,6 +175,14 @@ fn validate_nodes(nodes:&[ViewNode],location:&str)->Result<()>{
             ViewNode::Progress{id,label,..}=>(id,label),
             ViewNode::Button{id,label,command_id,..}=>{
                 if child||!route_allowed(location,command_id){return Err(invalid("Unsupported structured view action."));}
+                (id,label)
+            }
+            ViewNode::Checklist{id,label,items}=>{
+                let mut seen=HashSet::new();
+                if child||!matches!(location,"repo.tab"|"myWork.queue")||items.is_empty()||items.len()>16||
+                    items.iter().any(|item|!segment(&item.id)||!seen.insert(&item.id)||!text(&item.label,120,false)){
+                    return Err(invalid("Invalid local checklist."));
+                }
                 (id,label)
             }
             ViewNode::Markdown{id,label,content}=>{
@@ -563,6 +575,26 @@ pub(super) mod tests {
         bad["contributes"]["views"][0]["nodes"][0]["rows"].as_array_mut().unwrap().push(row);
         assert!(parse(&bad.to_string()).is_err());
         assert!(compatible(&parsed,"0.14.0").is_ok());
+    }
+    #[test] fn checklist_is_bounded_strict_and_active_only() {
+        let source=include_str!("../../../examples/plugins/local-checklist/manifest.json");
+        assert!(parse(source).is_ok());
+        let original:Value=serde_json::from_str(source).unwrap();
+        for items in [json!([]),json!([{"id":"a","label":"A","checked":"true"}]),
+            json!([{"id":"a","label":"A","checked":false,"handler":"run"}]),
+            json!([{"id":"a","label":"A","checked":false},{"id":"a","label":"B","checked":true}]),
+            json!((0..17).map(|i|json!({"id":format!("i{i}"),"label":"Item","checked":false})).collect::<Vec<_>>())] {
+            let mut bad=original.clone();
+            bad["contributes"]["views"][0]["nodes"][0]["items"]=items;
+            assert!(parse(&bad.to_string()).is_err());
+        }
+        let mut passive=original.clone();
+        passive["contributes"]["views"][0]["location"]=json!("mr.review");
+        assert!(parse(&passive.to_string()).is_err());
+        let mut nested=original;
+        let item=nested["contributes"]["views"][0]["nodes"][0].clone();
+        nested["contributes"]["views"][0]["nodes"]=json!([{"type":"stack","id":"group","label":"Group","children":[item]}]);
+        assert!(parse(&nested.to_string()).is_err());
     }
     #[test] fn markdown_and_stack_are_read_only_bounded_and_shared_fixture_parity() {
         let source=include_str!("../../../examples/plugins/markdown-stack-guide/manifest.json");

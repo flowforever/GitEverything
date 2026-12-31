@@ -96,7 +96,9 @@ export function validPassiveView(
   if (value.kind === "structured")
     return (
       validStructuredView(value) &&
-      value.nodes.every((node) => node.type !== "button")
+      value.nodes.every(
+        (node) => node.type !== "button" && node.type !== "checklist",
+      )
     );
   return (
     value.kind === "dashboard" &&
@@ -183,6 +185,7 @@ export function validStructuredView(value: unknown): value is StructuredView {
           "enabled",
           "content",
           "children",
+          "items",
         ],
       ) ||
       !id(node.id) ||
@@ -209,6 +212,22 @@ export function validStructuredView(value: unknown): value is StructuredView {
           (location === "repo.tab"
             ? repoRoute(node.commandId)
             : location === "myWork.queue" && workRoute(node.commandId))
+        );
+      case "checklist":
+        return (
+          !child &&
+          (location === "repo.tab" || location === "myWork.queue") &&
+          shape(node, ["id", "type", "label", "items"]) &&
+          Array.isArray(node.items) &&
+          node.items.length >= 1 &&
+          node.items.length <= 16 &&
+          unique(node.items, nodeId) &&
+          node.items.every(
+            (item) =>
+              shape(item, ["id", "label", "checked"]) &&
+              text(item.label, 120) &&
+              typeof item.checked === "boolean",
+          )
         );
       case "markdown": {
         if (

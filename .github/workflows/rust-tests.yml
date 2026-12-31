@@ -354,8 +354,27 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Set up Python for exact Windows test loader
+        if: matrix.windows_full
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
+
+      - name: Windows ordinary test loader guard (pure tests)
+        if: matrix.windows_full
+        run: python -B scripts/pr382-windows-ordinary-nextest-loader.test.py
+
+      - name: Windows native shell link fixture custody guard (pure tests)
+        if: matrix.windows_full
+        run: python -B scripts/pr382-windows-native-shell-link-fixture.test.py
+
+      - name: Qualify actual Windows relay before cache and ordinary build
+        id: windows_ordinary_preflight
+        if: matrix.windows_full
+        run: python -B scripts/pr382-windows-ordinary-nextest-loader.py fixture-preflight-ordinary
 
       # Experiment: macOS compiles the test binary ~1.6-2.5x slower than
       # Windows (recent CI logs), and line tables alone keep backtraces
@@ -408,33 +427,30 @@ jobs:
         with:
           tool: cargo-nextest@0.9.151
 
-      - name: Set up Python for exact Windows test loader
-        if: matrix.windows_full
-        uses: actions/setup-python@v6
-        with:
-          python-version: "3.12"
-
-      - name: Windows ordinary test loader guard (pure tests)
-        if: matrix.windows_full
-        run: python -B scripts/pr382-windows-ordinary-nextest-loader.test.py
-
-      - name: Windows native shell link fixture custody guard (pure tests)
-        if: matrix.windows_full
-        run: python -B scripts/pr382-windows-native-shell-link-fixture.test.py
-
       - name: Full Windows nextest roster, single build, both partitions
         id: windows_ordinary_nextest
-        if: matrix.windows_full
-        run: python -B scripts/pr382-windows-ordinary-nextest-loader.py orchestrate
+        if: matrix.windows_full && steps.windows_ordinary_preflight.outcome == 'success'
+        env:
+          GE_WINDOWS_PREFLIGHT_RECEIPT_SHA: ${{ steps.windows_ordinary_preflight.outputs.receipt_sha }}
+          GE_WINDOWS_PREFLIGHT_PROBE_SHA: ${{ steps.windows_ordinary_preflight.outputs.probe_sha }}
+          GE_WINDOWS_PREFLIGHT_NONCE: ${{ steps.windows_ordinary_preflight.outputs.receipt_nonce }}
+        run: python -B scripts/pr382-windows-ordinary-nextest-loader.py orchestrate-after-preflight
+
+      - name: Check exact owned ordinary Windows evidence exists
+        id: windows_ordinary_evidence
+        if: ${{ always() && matrix.windows_full && (steps.windows_ordinary_preflight.outcome == 'success' || steps.windows_ordinary_preflight.outcome == 'failure' || steps.windows_ordinary_nextest.outcome == 'success' || steps.windows_ordinary_nextest.outcome == 'failure') }}
+        run: python -B scripts/pr382-windows-ordinary-nextest-loader.py ordinary-evidence-present
 
       - name: Retain exact ordinary Windows loader and test evidence
-        if: ${{ always() && matrix.windows_full && (steps.windows_ordinary_nextest.outcome == 'success' || steps.windows_ordinary_nextest.outcome == 'failure') }}
+        if: ${{ always() && matrix.windows_full && steps.windows_ordinary_evidence.outcome == 'success' && steps.windows_ordinary_evidence.outputs.evidence == 'true' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: windows-ordinary-nextest-${{ github.run_id }}-attempt-${{ github.run_attempt }}
           path: |
             ${{ runner.temp }}/ge-ordinary-nextest-${{ github.run_id }}-${{ github.run_attempt }}/plan.json
             ${{ runner.temp }}/ge-ordinary-nextest-${{ github.run_id }}-${{ github.run_attempt }}/fixture-env-probe.json
+            ${{ runner.temp }}/ge-ordinary-nextest-${{ github.run_id }}-${{ github.run_attempt }}/fixture-env-preflight-result.json
+            ${{ runner.temp }}/ge-ordinary-nextest-${{ github.run_id }}-${{ github.run_attempt }}/fixture-env-preflight-consumed.json
             ${{ runner.temp }}/ge-ordinary-nextest-${{ github.run_id }}-${{ github.run_attempt }}/fixture-env-preflight-failure.json
             ${{ runner.temp }}/ge-ordinary-nextest-${{ github.run_id }}-${{ github.run_attempt }}/shell-link-fixture-result.json
             ${{ runner.temp }}/ge-ordinary-nextest-${{ github.run_id }}-${{ github.run_attempt }}/shell-link-fixture-failure.json

@@ -144,15 +144,16 @@ function allowedNodes(view: StructuredView, installed: StructuredView) {
   // remains deliberately unimplemented; fixture rendering is read-only.
   return view.nodes.every(
     (node) =>
-      node.type !== "button" ||
-      installed.nodes.some(
-        (original) =>
-          original.type === "button" &&
-          original.id === node.id &&
-          original.commandId === node.commandId &&
-          original.label === node.label &&
-          (!node.enabled || original.enabled),
-      ),
+      node.type !== "checklist" &&
+      (node.type !== "button" ||
+        installed.nodes.some(
+          (original) =>
+            original.type === "button" &&
+            original.id === node.id &&
+            original.commandId === node.commandId &&
+            original.label === node.label &&
+            (!node.enabled || original.enabled),
+        )),
   );
 }
 

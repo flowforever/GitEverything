@@ -615,13 +615,131 @@ def standalone_fixture_preflight():
         write(root/"fixture-env-preflight-result.json",{"source":source,"fixtureEnvProbeSha256":file_sha(root/"fixture-env-probe.json"),"ordinaryFullRun":False,"applicationPackage":False})
     except Exception as exc:
         write(root/"fixture-env-preflight-failure.json",{"source":source,"failure":type(exc).__name__+": "+str(exc)[:4000],"ordinaryFullRun":False,"applicationPackage":False});raise
-def orchestrate():
-    workspace,source=source_host();target=workspace/"src-tauri/target"
-    root=checked_path(os.environ["RUNNER_TEMP"],directory=True)/("ge-ordinary-nextest-"+os.environ["GITHUB_RUN_ID"]+"-"+os.environ["GITHUB_RUN_ATTEMPT"])
-    root.mkdir(exist_ok=False);(root/"profiles").mkdir();(root/"invocations").mkdir()
-    try:system,git=system_paths();tools=fixed_fixture_tools(system);fixture_env_probe(root,workspace,system,git,tools)
+# Same-job continuation for the ordinary PR lane. An early genuine
+# environment qualification is not portable evidence or a product test.
+PREFLIGHT_RESULT="fixture-env-preflight-result.json"
+PREFLIGHT_PROBE="fixture-env-probe.json"
+PREFLIGHT_FAILURE="fixture-env-preflight-failure.json"
+PREFLIGHT_CONSUMED="fixture-env-preflight-consumed.json"
+PREFLIGHT_MODE="ordinary-windows-same-job-clean-first-v1"
+def ordinary_private_root():
+    e=os.environ
+    need(re.fullmatch(r"[1-9]\d*",e.get("GITHUB_RUN_ID","")) is not None and re.fullmatch(r"[1-9]\d*",e.get("GITHUB_RUN_ATTEMPT","")) is not None,"wrong private run/attempt")
+    temp=checked_path(e["RUNNER_TEMP"],directory=True)
+    return temp/("ge-ordinary-nextest-"+e["GITHUB_RUN_ID"]+"-"+e["GITHUB_RUN_ATTEMPT"])
+
+def ordinary_preflight_binding(root,workspace,source):
+    e=os.environ
+    runner=e.get("RUNNER_NAME","")
+    need(e.get("GITHUB_JOB")=="test" and isinstance(runner,str) and 0<len(runner)<=128 and all(c.isprintable() for c in runner),"wrong ordinary preflight job or runner")
+    temp=checked_path(e["RUNNER_TEMP"],directory=True)
+    need(root==ordinary_private_root() and root.parent==temp and checked_path(root,temp,directory=True)==root,"wrong exact ordinary private root")
+    need(checked_path(workspace,directory=True)==workspace,"wrong ordinary preflight workspace")
+    return {"policy":PREFLIGHT_MODE,"source":source,"job":e["GITHUB_JOB"],"runnerName":runner,"root":str(root),"workspace":str(workspace)}
+
+def preflight_sha(value):
+    return type(value) is str and re.fullmatch(r"[a-f0-9]{64}",value) is not None and value!="0"*64
+
+def validate_preflight_probe(probe,root,tools):
+    need(type(probe) is dict and set(probe)=={"actualPowerShellEnvironmentRelay","actualProductRustLauncher","ordinaryRustCompiled","applicationPackage","cargoExecuted","stage","knownFolders","systemExports","toolchain","cmdPowerShellPath","productGit","templateSha256","childSourceSha256","compileExit","compileOutputSha256","receiverExeSha256","powershellExit","powershellOutputSha256","assertions","sxsContextReadOnly","cleanup"},"incomplete or foreign ordinary preflight report")
+    need(probe["actualPowerShellEnvironmentRelay"] is True and all(probe[k] is False for k in ("actualProductRustLauncher","ordinaryRustCompiled","applicationPackage","cargoExecuted")),"preflight execution scope not exact")
+    need(probe["stage"]=="read-only exact SxS context" and ordinary_cleanup_passed(probe["cleanup"]),"preflight stage or cleanup incomplete")
+    need(probe["toolchain"]==tools and tools["powershellSha"]==QUALIFIED_POWERSHELL_SHA and tools["rustcSha"]==QUALIFIED_RUSTC_SHA and P(probe["cmdPowerShellPath"])==P(tools["powershell"]),"preflight toolchain changed")
+    home=root/"fixture-env-probe"/"home"/"AppData"
+    need(type(probe["knownFolders"]) is dict and set(probe["knownFolders"])=={"APPDATA","LOCALAPPDATA"} and P(probe["knownFolders"]["APPDATA"])==home/"Roaming" and P(probe["knownFolders"]["LOCALAPPDATA"])==home/"Local","foreign preflight known folders")
+    exports=probe["systemExports"]
+    need(type(exports) is list and exports==[{"module":"kernelbase.dll","exports":["CompareObjectHandles"],"system32PathVerified":True},{"module":"kernel32.dll","exports":["CreatePipe","GetNamedPipeInfo"],"system32PathVerified":True}] and all(type(x) is dict and x["system32PathVerified"] is True for x in exports),"preflight System32 exports incomplete")
+    need(probe["productGit"]==PRODUCT_RELAY_GIT and probe["templateSha256"]==PRODUCT_RELAY_TEMPLATE_SHA and probe["childSourceSha256"]==PRODUCT_RELAY_CHILD_SHA,"preflight product/receiver source changed")
+    need(type(probe["compileExit"]) is int and probe["compileExit"]==0 and type(probe["powershellExit"]) is int and probe["powershellExit"]==0 and all(preflight_sha(probe[k]) for k in ("compileOutputSha256","receiverExeSha256","powershellOutputSha256")),"preflight actual receiver or relay incomplete")
+    assertions=probe["assertions"]
+    need(type(assertions) is dict and set(assertions)=={"binaryInputExact","utf8PathExact","crlfExact","oneBOMRemoved","argumentsExact"} and all(assertions[k] is True for k in ("binaryInputExact","utf8PathExact","crlfExact","argumentsExact")) and type(assertions["oneBOMRemoved"]) is bool,"preflight real relay assertions incomplete")
+    sxs=probe["sxsContextReadOnly"]
+    need(type(sxs) is dict and set(sxs)=={"manifestSha256","sameNameSibling","imageSha256","assemblyDependency","probeInput","exeLoaderDiscoveryNotYetVerified","createActCtx","queryActCtx","activated","globalChanged","loaderSuccessNotYetVerified","assemblyCount","rootManifestExact"},"preflight activation context incomplete")
+    need(sxs["manifestSha256"]==SXS_SHA and sxs["imageSha256"]==probe["receiverExeSha256"] and sxs["assemblyDependency"]=="Microsoft.Windows.Common-Controls/6.0.0.0/amd64" and sxs["probeInput"]=="exact-sibling-manifest-path","foreign preflight activation context")
+    need(all(sxs[k] is True for k in ("sameNameSibling","exeLoaderDiscoveryNotYetVerified","createActCtx","queryActCtx","loaderSuccessNotYetVerified","rootManifestExact")) and all(sxs[k] is False for k in ("activated","globalChanged")) and type(sxs["assemblyCount"]) is int and 2<=sxs["assemblyCount"]<=16,"preflight activation context is not exact read-only proof")
+
+def bounded_preflight_json(path,digest):
+    checked_path(path,regular=True)
+    need(0<path.stat().st_size<=32768 and preflight_sha(digest),"invalid bounded preflight receipt")
+    return pinned_json(path,digest)
+
+def ordinary_step_outputs(values):
+    output=checked_path(os.environ["GITHUB_OUTPUT"],checked_path(os.environ["RUNNER_TEMP"],directory=True),regular=True)
+    need(all(re.fullmatch(r"[a-z_]+",k) and re.fullmatch(r"(?:[a-f0-9]{32}|[a-f0-9]{64}|true|false)",v) for k,v in values.items()),"invalid ordinary step output")
+    with output.open("a",encoding="utf-8",newline="\n") as f:
+        for k,v in values.items():f.write(k+"="+v+"\n")
+
+def qualified_ordinary_preflight():
+    workspace,source=source_host();root=ordinary_private_root()
+    need(os.environ.get("GITHUB_JOB")=="test","wrong ordinary preflight job")
+    root.mkdir(exist_ok=False)
+    try:
+        binding=ordinary_preflight_binding(root,workspace,source)
+        system,git=system_paths();tools=fixed_fixture_tools(system)
+        fixture_env_probe(root,workspace,system,git,tools)
+        need(source_host()==(workspace,source) and ordinary_preflight_binding(root,workspace,source)==binding,"ordinary preflight source or runner changed")
+        need({p.name for p in root.iterdir()}=={PREFLIGHT_PROBE},"unexpected private preflight contents")
+        probe_sha=file_sha(checked_path(root/PREFLIGHT_PROBE,root,regular=True))
+        validate_preflight_probe(bounded_preflight_json(root/PREFLIGHT_PROBE,probe_sha),root,tools)
+        nonce=uuid.uuid4().hex;need(re.fullmatch(r"[a-f0-9]{32}",nonce) is not None and nonce!="0"*32,"ordinary preflight nonce failed")
+        receipt={"binding":binding,"nonce":nonce,"fixtureEnvProbeSha256":probe_sha,"ordinaryFullRun":False,"applicationPackage":False}
+        write(root/PREFLIGHT_RESULT,receipt)
+        receipt_sha=file_sha(checked_path(root/PREFLIGHT_RESULT,root,regular=True))
+        need(bounded_preflight_json(root/PREFLIGHT_RESULT,receipt_sha)==receipt,"ordinary preflight receipt changed")
+        ordinary_step_outputs({"receipt_sha":receipt_sha,"probe_sha":probe_sha,"receipt_nonce":nonce})
     except Exception as exc:
-        write(root/"fixture-env-preflight-failure.json",{"source":source,"failure":type(exc).__name__+": "+str(exc)[:4000],"ordinaryFullRun":False,"applicationPackage":False});raise
+        write(root/PREFLIGHT_FAILURE,{"source":source,"failure":type(exc).__name__+": "+str(exc)[:4000],"ordinaryFullRun":False,"applicationPackage":False});raise
+
+def consume_ordinary_preflight(root,workspace,source,tools):
+    binding=ordinary_preflight_binding(root,workspace,source)
+    need({p.name for p in root.iterdir()}=={PREFLIGHT_PROBE,PREFLIGHT_RESULT},"unexpected, failed, or already consumed ordinary preflight root")
+    e=os.environ;receipt_sha=e.get("GE_WINDOWS_PREFLIGHT_RECEIPT_SHA");probe_sha=e.get("GE_WINDOWS_PREFLIGHT_PROBE_SHA");nonce=e.get("GE_WINDOWS_PREFLIGHT_NONCE")
+    need(preflight_sha(receipt_sha) and preflight_sha(probe_sha) and type(nonce) is str and re.fullmatch(r"[a-f0-9]{32}",nonce) is not None and nonce!="0"*32,"missing exact same-job preflight step outputs")
+    receipt=bounded_preflight_json(root/PREFLIGHT_RESULT,receipt_sha)
+    expected={"binding":binding,"nonce":nonce,"fixtureEnvProbeSha256":probe_sha,"ordinaryFullRun":False,"applicationPackage":False}
+    need(type(receipt) is dict and canonical_sha(receipt)==canonical_sha(expected),"foreign ordinary preflight source/runner/attempt or receipt")
+    validate_preflight_probe(bounded_preflight_json(root/PREFLIGHT_PROBE,probe_sha),root,tools)
+    consumed={"binding":binding,"nonce":nonce,"receiptSha256":receipt_sha,"fixtureEnvProbeSha256":probe_sha,"ordinaryFullRun":False,"applicationPackage":False}
+    # Exclusive local marker, no second preflight and no alternate-host receipt.
+    write(root/PREFLIGHT_CONSUMED,consumed)
+    consumed_sha=file_sha(checked_path(root/PREFLIGHT_CONSUMED,root,regular=True))
+    verify_consumed_preflight(root,workspace,source,{"receipt":receipt,"receiptSha256":receipt_sha,"probeSha256":probe_sha,"consumed":consumed,"consumedSha256":consumed_sha})
+    return {"receipt":receipt,"receiptSha256":receipt_sha,"probeSha256":probe_sha,"consumed":consumed,"consumedSha256":consumed_sha}
+
+def verify_consumed_preflight(root,workspace,source,proof):
+    need(ordinary_preflight_binding(root,workspace,source)==proof["receipt"]["binding"],"ordinary preflight runner changed after consumption")
+    need(canonical_sha(bounded_preflight_json(root/PREFLIGHT_RESULT,proof["receiptSha256"]))==canonical_sha(proof["receipt"]),"ordinary preflight receipt changed after consumption")
+    bounded_preflight_json(root/PREFLIGHT_PROBE,proof["probeSha256"])
+    need(canonical_sha(bounded_preflight_json(root/PREFLIGHT_CONSUMED,proof["consumedSha256"]))==canonical_sha(proof["consumed"]),"ordinary preflight consumption changed")
+
+def ordinary_evidence_present():
+    # Logs remain authoritative if failure happened before a private root or
+    # any receipt was created; never upload an unrelated path in its place.
+    root=ordinary_private_root()
+    try:root.lstat()
+    except FileNotFoundError:
+        ordinary_step_outputs({"evidence":"false"});return
+    checked_path(root,root.parent,directory=True)
+    found=False
+    for name in (PREFLIGHT_PROBE,PREFLIGHT_RESULT,PREFLIGHT_FAILURE,PREFLIGHT_CONSUMED,"shell-link-fixture-result.json","shell-link-fixture-failure.json","shell-link-fixture-cleanup.json","plan.json","cargo.json","binaries.json","ordinary-result.json"):
+        p=root/name
+        try:p.lstat()
+        except FileNotFoundError:continue
+        checked_path(p,root,regular=True);found=True
+    ordinary_step_outputs({"evidence":"true" if found else "false"})
+
+def orchestrate(after_preflight=False):
+    workspace,source=source_host();target=workspace/"src-tauri/target"
+    root=ordinary_private_root();preflight=None
+    if after_preflight:
+        system,git=system_paths();tools=fixed_fixture_tools(system)
+        preflight=consume_ordinary_preflight(root,workspace,source,tools)
+        (root/"profiles").mkdir();(root/"invocations").mkdir()
+    else:
+        root.mkdir(exist_ok=False);(root/"profiles").mkdir();(root/"invocations").mkdir()
+        try:system,git=system_paths();tools=fixed_fixture_tools(system);fixture_env_probe(root,workspace,system,git,tools)
+        except Exception as exc:
+            write(root/PREFLIGHT_FAILURE,{"source":source,"failure":type(exc).__name__+": "+str(exc)[:4000],"ordinaryFullRun":False,"applicationPackage":False});raise
     try:fixture=shell_link_module().prepare(sys.modules[__name__],root,workspace,system,git,tools)
     except Exception as exc:
         cleanup=cleanup_ordinary_profile(root/"shell-link-fixture") if (root/"shell-link-fixture").exists() else {"removed":True}
@@ -671,9 +789,13 @@ def orchestrate():
         write(root/"shell-link-fixture-cleanup.json",cleanup)
         need(ordinary_cleanup_passed(cleanup),"native shell link fixture cleanup failed")
     need(source_host()[1]==source,"ordinary source changed")
+    if preflight is not None:verify_consumed_preflight(root,workspace,source,preflight)
     write(root/"ordinary-result.json",{"source":source,"fullCount":len(full),"ignoredCount":len(lists["list-full"][2]),"shardCounts":[len(lists["list-1"][1]),len(lists["list-2"][1])],"oneBuild":True,"allOrdinarySelectedPassed":True,"historicalAdmission":False,"applicationPackage":False})
 if __name__=="__main__":
     if sys.argv[1:]==["orchestrate"]:orchestrate()
     elif sys.argv[1:]==["fixture-preflight"]:standalone_fixture_preflight()
+    elif sys.argv[1:]==["fixture-preflight-ordinary"]:qualified_ordinary_preflight()
+    elif sys.argv[1:]==["orchestrate-after-preflight"]:orchestrate(after_preflight=True)
+    elif sys.argv[1:]==["ordinary-evidence-present"]:ordinary_evidence_present()
     elif len(sys.argv)>=6 and sys.argv[1]=="wrap":sys.exit(run_wrapper(P(sys.argv[2]),sys.argv[3],sys.argv[4],sys.argv[5:]))
     else:raise SystemExit("exact orchestrator/wrapper")

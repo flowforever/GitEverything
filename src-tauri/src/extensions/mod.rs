@@ -1,8 +1,8 @@
 //! Isolated preview extension entry points. Existing app features do not
 //! become plugins implicitly; this registry never starts a runtime or grants
 //! ambient permissions, and the preview cannot execute arbitrary code.
-// Next-generation host-only broker foundation. No preview IPC/runtime adapter
-// is wired to it yet; keep the opt-in boundary explicit until integration.
+// Host-only broker foundation. The one native-confirmed Core metadata read
+// is separate from unavailable external Plugin/Agent runtime activation.
 #[allow(dead_code)]
 pub(crate) mod broker;
 // Native acquisition remains host-only. The source IPC wrapper binds trusted
@@ -80,9 +80,9 @@ pub async fn extension_set_dev_mode(app:AppHandle,window:tauri::WebviewWindow,en
     app.state::<source_ipc::SourcePreviews>().clear();
     let host=app.try_state::<broker::harness_selection::host_context::HostContexts>().map(|state|state.inner().clone());
     let _transition=match host.as_ref(){Some(host)=>Some(host.lock_local_profile_transition().await),None=>None};
-    if let Some(host)=host.as_ref(){host.clear_local_profile_observation();}
+    if let Some(host)=host.as_ref(){host.clear_local_profile_observation();host.retire_core_reads();}
     let result=mutation(app,move |store|store.set_dev_mode(enabled)).await;
-    if let Some(host)=host.as_ref(){host.clear_local_profile_observation();}
+    if let Some(host)=host.as_ref(){host.clear_local_profile_observation();host.retire_core_reads();}
     result
 }
 #[tauri::command]

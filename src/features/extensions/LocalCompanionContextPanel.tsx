@@ -38,7 +38,44 @@ export function parseLocalCompanionStatus(raw: unknown): LocalStatus | null {
   return { prepared: status.prepared, expiresInSeconds: ttl };
 }
 
-type Action = "prepare" | "status" | "revoke";
+type CoreRepoMetadata = { revision: string; generation: string };
+
+export function parseCoreRepoMetadata(raw: unknown): CoreRepoMetadata | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const fields = [
+    "capability",
+    "revision",
+    "generation",
+    "fileContentAccess",
+    "connectionAuthorized",
+    "productionAuthority",
+  ];
+  if (
+    Object.keys(raw).length !== fields.length ||
+    !fields.every((key) => Object.hasOwn(raw, key))
+  )
+    return null;
+  const value = raw as Record<string, unknown>;
+  if (
+    value.capability !== "giteverything.repo-context" ||
+    typeof value.revision !== "string" ||
+    ![40, 64].includes(value.revision.length) ||
+    /[^a-f0-9]/.test(value.revision) ||
+    typeof value.generation !== "string" ||
+    value.generation.length === 0 ||
+    value.generation.length > 20 ||
+    value.generation.startsWith("0") ||
+    /[^0-9]/.test(value.generation) ||
+    BigInt(value.generation) > 18446744073709551615n ||
+    value.fileContentAccess !== false ||
+    value.connectionAuthorized !== false ||
+    value.productionAuthority !== false
+  )
+    return null;
+  return { revision: value.revision, generation: value.generation };
+}
+
+type Action = "prepare" | "status" | "revoke" | "metadata";
 // Literal, exhaustive no-input dispatch makes the actual native command
 // allowlist visible to the existing IPC surface guard. No arbitrary command
 // name is accepted; all authority remains in the preview-only native host.
@@ -50,31 +87,55 @@ function invokeAction(action: Action): Promise<unknown> {
       return invoke<unknown>("preview_companion_context_status");
     case "revoke":
       return invoke<unknown>("preview_revoke_companion_context");
+    case "metadata":
+      return invoke<unknown>("preview_read_core_repo_metadata");
   }
 }
 
-export function LocalCompanionContextPanel() {
+export function LocalCompanionContextPanel({
+  developerMode = false,
+}: {
+  developerMode?: boolean;
+}) {
   const t = useT();
   const [status, setStatus] = useState<LocalStatus | null>(null);
   const [busy, setBusy] = useState(false);
-  const request = useRef({ generation: 0, busy: false });
+  const [metadata, setMetadata] = useState<CoreRepoMetadata | null>(null);
+  const mode = useRef(developerMode);
+  mode.current = developerMode;
+  const request = useRef({
+    generation: 0,
+    busy: false,
+    action: null as Action | null,
+  });
   const run = useCallback(async (action: Action) => {
-    if (request.current.busy) return;
+    if (request.current.busy || (action === "metadata" && !mode.current))
+      return;
     request.current.busy = true;
+    request.current.action = action;
     const generation = ++request.current.generation;
     setBusy(true);
     // A pending operation or failed refresh must never present a previous
     // prepared result as current. The host remains authoritative.
-    setStatus(null);
+    setMetadata(null);
+    if (action !== "metadata") setStatus(null);
     try {
       const result = await invokeAction(action);
       if (request.current.generation !== generation) return;
-      setStatus(parseLocalCompanionStatus(result));
+      if (action === "metadata") {
+        if (!mode.current) return;
+        const observed = parseCoreRepoMetadata(result);
+        setMetadata(observed);
+        if (!observed) setStatus(null);
+      } else {
+        setStatus(parseLocalCompanionStatus(result));
+      }
     } catch {
       if (request.current.generation === generation) setStatus(null);
     } finally {
       if (request.current.generation === generation) {
         request.current.busy = false;
+        request.current.action = null;
         setBusy(false);
       }
     }
@@ -94,11 +155,28 @@ export function LocalCompanionContextPanel() {
     };
   }, [run]);
   useEffect(() => {
+    if (developerMode) return;
+    setMetadata(null);
+    if (request.current.action === "metadata") {
+      request.current.generation++;
+      request.current.busy = false;
+      request.current.action = null;
+      setBusy(false);
+      setStatus(null);
+    }
+  }, [developerMode]);
+  useEffect(() => {
     if (!status?.prepared) return;
-    const timer = window.setTimeout(
-      () => setStatus(null),
-      status.expiresInSeconds * 1000,
-    );
+    const timer = window.setTimeout(() => {
+      setStatus(null);
+      setMetadata(null);
+      if (request.current.action === "metadata") {
+        request.current.generation++;
+        request.current.busy = false;
+        request.current.action = null;
+        setBusy(false);
+      }
+    }, status.expiresInSeconds * 1000);
     return () => window.clearTimeout(timer);
   }, [status]);
   return (
@@ -126,7 +204,7 @@ export function LocalCompanionContextPanel() {
         </p>
         <p className="text-xs text-muted-foreground">
           {t(
-            "Connection unavailable. Provider account is not verified; no process or data access is authorized.",
+            "Connection unavailable. Provider account is not verified; preparing context alone authorizes no file contents, provider or process access.",
           )}
         </p>
       </div>
@@ -146,6 +224,16 @@ export function LocalCompanionContextPanel() {
         >
           {t("Revoke local context")}
         </Button>
+        {developerMode && (
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={busy || status?.prepared !== true}
+            onClick={() => void run("metadata")}
+          >
+            {t("Read prepared repository metadata")}
+          </Button>
+        )}
         <Button
           size="sm"
           variant="ghost"
@@ -155,6 +243,24 @@ export function LocalCompanionContextPanel() {
           {t("Refresh")}
         </Button>
       </div>
+      {developerMode && metadata && (
+        <div className="space-y-1 rounded-lg border p-2" role="status">
+          <p className="text-xs font-medium">
+            {t("Verified local repository metadata")}
+          </p>
+          <p className="break-all text-xs text-muted-foreground">
+            {t("Revision")}: {metadata.revision}
+          </p>
+          <p className="text-xs text-muted-foreground">
+            {t("Context generation")}: {metadata.generation}
+          </p>
+          <p className="text-xs text-muted-foreground">
+            {t(
+              "Metadata only; no file contents, provider or execution access.",
+            )}
+          </p>
+        </div>
+      )}
       <p className="text-xs text-muted-foreground">
         {t(
           "The prepared selection expires after 10 minutes or when the main window closes. Refresh checks the current checkout.",

@@ -26,8 +26,10 @@ export type StructuredHostContext =
       navigate: (queue: WorkCategory) => void;
     };
 
-function matchesContext(context: StructuredHostContext) {
-  const ui = useUiStore.getState();
+function matchesContext(
+  context: StructuredHostContext,
+  ui = useUiStore.getState(),
+) {
   return context.kind === "repo"
     ? ui.view === "repo" &&
         ui.repoPath === context.repoPath &&
@@ -80,6 +82,23 @@ export function StructuredViewHost({
 }) {
   const client = useQueryClient();
   const t = useT();
+  // A mounted local checklist must not stay interactive when Core changes
+  // the active scope before a parent supplies a new context prop.
+  const contextActive = useUiStore((ui) =>
+    Boolean(context && matchesContext(context, ui)),
+  );
+  const [scopeGeneration, setScopeGeneration] = useState(0);
+  useEffect(() => {
+    if (!context) return;
+    let active = matchesContext(context);
+    return useUiStore.subscribe((ui) => {
+      const next = matchesContext(context, ui);
+      // Even when React batches A→B→A, the intermediate lost context
+      // retires the local input state. Unrelated store changes do not.
+      if (active && !next) setScopeGeneration((old) => old + 1);
+      active = next;
+    });
+  }, [context]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
   const pending = useRef<{ token: symbol; stop: () => void } | null>(null);
@@ -189,13 +208,21 @@ export function StructuredViewHost({
     return <p role="status">{t("Unsupported extension view.")}</p>;
   const available =
     context &&
-    matchesContext(context) &&
+    contextActive &&
     ((context.kind === "repo" && entry.view.location === "repo.tab") ||
       (context.kind === "myWork" && entry.view.location === "myWork.queue"));
   return (
     <>
       <StructuredViewContent
+        key={JSON.stringify([
+          contributionKey(entry.identity),
+          context?.kind,
+          context?.kind === "repo" ? context.repoPath : context?.queue,
+          Boolean(available),
+          scopeGeneration,
+        ])}
         view={entry.view}
+        localInteractions={Boolean(available)}
         busy={busy}
         onAction={available ? (node) => void run(node) : undefined}
       />

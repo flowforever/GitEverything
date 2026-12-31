@@ -150,6 +150,9 @@ pub fn run() {
         .setup(|app| {
             if app_identity::REFACTOR_PREVIEW {
                 tauri::Manager::manage(&*app, extensions::broker::harness_selection::host_context::HostContexts::default());
+                if let Ok(root)=tauri::Manager::path(&*app).app_data_dir(){
+                    tauri::Manager::manage(&*app,extensions::broker::CoreCapabilityHost::new(root));
+                }
                 tauri::Manager::manage(&*app, extensions::broker::worker_activation::executable::native_broker::NativeInvocationBroker::new());
                 if let Some(window) = tauri::Manager::get_webview_window(&*app, "main") {
                     tauri::Manager::state::<extensions::broker::harness_selection::host_context::HostContexts>(&*app)
@@ -263,6 +266,7 @@ pub fn run() {
             extensions::source_ipc::extension_cancel_source,
             extensions::broker::harness_selection::host_context::live_target::preview_prepare_companion_context,
             extensions::broker::harness_selection::host_context::live_target::preview_companion_context_status,
+            extensions::broker::harness_selection::host_context::live_target::core_repo_context::preview_read_core_repo_metadata,
             extensions::broker::harness_selection::host_context::live_target::preview_worker_invocation_availability,
             extensions::broker::harness_selection::host_context::live_target::preview_revoke_companion_context,
             extensions::broker::harness_selection::host_context::pi_selection::preview_observe_pi_executable,

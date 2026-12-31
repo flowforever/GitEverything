@@ -155,6 +155,7 @@ export function validateManifestText(source, options) {
         if(lines.length>64||lines.some(line=>utf8Length(line)>512))issues.push({path,code:"markdown-line-budget"});
       }
       if(node.type==="button"&&!routeAllowed(view.location,node.commandId))issues.push({path,code:"unsupported-view-route"});
+      if(node.type==="checklist")uniqueNodeIds(node.items,path);
       if(node.type==="table"){
         uniqueNodeIds(node.columns,path);uniqueNodeIds(node.rows,path);
         if(node.rows.some(row=>row.cells.length!==node.columns.length))issues.push({path,code:"table-cell-count"});

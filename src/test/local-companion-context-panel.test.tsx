@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ExtensionsSection } from "@/features/extensions/ExtensionsSection";
 import {
   LocalCompanionContextPanel,
+  parseCoreRepoMetadata,
   parseLocalCompanionStatus,
 } from "@/features/extensions/LocalCompanionContextPanel";
 
@@ -166,5 +167,96 @@ describe("Preview local companion context", () => {
     await act(async () => complete(prepared));
     expect(screen.queryByText("Local checkout prepared")).toBeNull();
     expect(invoke).toHaveBeenCalledTimes(2);
+  });
+  it("uses a separate no-input native Core metadata confirmation, never a provider grant", async () => {
+    const value = {
+      capability: "giteverything.repo-context",
+      revision: "a".repeat(40),
+      generation: "2",
+      fileContentAccess: false,
+      connectionAuthorized: false,
+      productionAuthority: false,
+    };
+    expect(parseCoreRepoMetadata(value)).toEqual({
+      revision: value.revision,
+      generation: "2",
+    });
+    for (const bad of [
+      { ...value, fileContentAccess: true },
+      { ...value, productionAuthority: true },
+      { ...value, connectionAuthorized: true },
+      { ...value, path: "/foreign" },
+      { ...value, revision: value.revision + "\n" },
+      { ...value, generation: "2\n" },
+      { ...value, generation: "18446744073709551616" },
+    ]) {
+      expect(parseCoreRepoMetadata(bad)).toBeNull();
+    }
+    invoke.mockImplementation(async (command: string) => {
+      if (command === "preview_companion_context_status") return prepared;
+      if (command === "preview_read_core_repo_metadata") return value;
+      if (command === "preview_revoke_companion_context") return empty;
+      throw new Error("unexpected command");
+    });
+    render(<LocalCompanionContextPanel developerMode />);
+    await screen.findByText("Local checkout prepared");
+    expect(invoke.mock.calls).toEqual([["preview_companion_context_status"]]);
+    const user = userEvent.setup();
+    await user.click(
+      screen.getByRole("button", { name: "Read prepared repository metadata" }),
+    );
+    await screen.findByText("Verified local repository metadata");
+    expect(
+      screen.getByText(value.revision, { exact: false }),
+    ).toBeInTheDocument();
+    expect(invoke.mock.calls).toEqual([
+      ["preview_companion_context_status"],
+      ["preview_read_core_repo_metadata"],
+    ]);
+    await user.click(
+      screen.getByRole("button", { name: "Revoke local context" }),
+    );
+    await screen.findByText("No local checkout prepared");
+    expect(screen.queryByText("Verified local repository metadata")).toBeNull();
+  });
+
+  it("does not publish a late metadata reply after Developer Mode is disabled", async () => {
+    let release: ((value: unknown) => void) | undefined;
+    invoke.mockImplementation(async (command: string) => {
+      if (command === "preview_companion_context_status") return prepared;
+      if (command === "preview_read_core_repo_metadata") {
+        return new Promise((resolve) => {
+          release = resolve;
+        });
+      }
+      throw new Error("unexpected command");
+    });
+    const view = render(<LocalCompanionContextPanel developerMode />);
+    await screen.findByText("Local checkout prepared");
+    await userEvent
+      .setup()
+      .click(
+        screen.getByRole("button", {
+          name: "Read prepared repository metadata",
+        }),
+      );
+    await waitFor(() => expect(release).toBeDefined());
+    view.rerender(<LocalCompanionContextPanel developerMode={false} />);
+    await act(async () =>
+      release?.({
+        capability: "giteverything.repo-context",
+        revision: "a".repeat(40),
+        generation: "2",
+        fileContentAccess: false,
+        connectionAuthorized: false,
+        productionAuthority: false,
+      }),
+    );
+    expect(screen.queryByText("Verified local repository metadata")).toBeNull();
+    expect(
+      screen.queryByRole("button", {
+        name: "Read prepared repository metadata",
+      }),
+    ).toBeNull();
   });
 });

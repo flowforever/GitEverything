@@ -174,6 +174,16 @@ describe("host dynamic structured view session (trusted fixture ingress only)", 
           },
         ]),
       },
+      {
+        nodesJson: JSON.stringify([
+          {
+            type: "checklist",
+            id: "x",
+            label: "Local",
+            items: [{ id: "item", label: "Item", checked: false }],
+          },
+        ]),
+      },
       { unknown: "field" },
     ]) {
       expect(

@@ -189,6 +189,14 @@ export const zhCN = {
   "Local context status unavailable": "无法确认本地上下文状态",
   "Connection unavailable. Provider account is not verified; no process or data access is authorized.":
     "暂不可连接。Provider 账号尚未验证，未授权进程或数据访问。",
+  "Connection unavailable. Provider account is not verified; preparing context alone authorizes no file contents, provider or process access.":
+    "暂不可连接。Provider 账号尚未验证；准备上下文本身不授权文件内容、Provider 或进程访问。",
+  "Read prepared repository metadata": "读取已准备的 Repo 元数据",
+  "Verified local repository metadata": "已验证的本地 Repo 元数据",
+  Revision: "版本",
+  "Context generation": "上下文代次",
+  "Metadata only; no file contents, provider or execution access.":
+    "仅限元数据；不授权文件内容、Provider 或执行访问。",
   "Prepare local context": "准备本地上下文",
   "Revoke local context": "撤销本地上下文",
   "The prepared selection expires after 10 minutes or when the main window closes. Refresh checks the current checkout.":

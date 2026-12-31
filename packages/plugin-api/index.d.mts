@@ -21,7 +21,8 @@ export type ReadOnlyViewNode =
 /** One read-only grouping level, no nested groups or host actions. */
 export type StackViewNode = { type:"stack"; id:string; label:string; children:ReadOnlyViewNode[] };
 export type PassiveViewNode = ReadOnlyViewNode | StackViewNode;
-export type ViewNode = PassiveViewNode | { type:"button"; id:string; label:string; commandId:ViewRoute; enabled:boolean };
+export type ChecklistViewNode = { type:"checklist"; id:string; label:string; items:{id:string;label:string;checked:boolean}[] };
+export type ViewNode = PassiveViewNode | ChecklistViewNode | { type:"button"; id:string; label:string; commandId:ViewRoute; enabled:boolean };
 type StructuredViewBase = { id:string; title:string; kind:"structured"; description?:string };
 export type StructuredView = StructuredViewBase & (
   | {location:"repo.tab"|"myWork.queue"; nodes:ViewNode[]}

@@ -11,7 +11,7 @@ This guide describes the developer surface of the **Refactor Preview source**, n
 | Surface | Developer capability in this source | Actual authority/status |
 | --- | --- | --- |
 | Review profiles | Schema 1, own title and editable prompt preset | Host displays the preset; explicit existing Review Run remains a Core action, not plugin AI execution |
-| Repo/My Work dashboard | Schema 1 bounded text, table, progress, literal Markdown, read-only Stack, closed route buttons | Host-rendered; search/sort local, explicit navigation only; Markdown/Stack require the newer source-compatible host |
+| Repo/My Work dashboard | Schema 1 bounded text, table, progress, literal Markdown, read-only Stack, host-local Checklist, closed route buttons | Host-rendered; search/sort/checklist local, explicit navigation only; Markdown/Stack/Checklist require the newer source-compatible host |
 | Repo Command Palette | Existing enabled top-level `repo.tab` buttons with three closed route IDs | Newer source projects an exact row; explicit Host navigation only; no new shortcut, command registration, or executable callback |
 | MR/Repo/Issues workflow shelf | Schema 1 passive view slots | Static read-only guidance, no command button, no real context supplied to plugin |
 | Appearance | Schema 1 resource-only themes, four color tokens | Explicit install, enable, and Appearance selection; no CSS/code injection |
@@ -114,7 +114,7 @@ Use declarative view data, not a React component, browser extension, iframe or W
 Two view kinds:
 
 - `dashboard`: bounded `sections` containing text data; do not also set `nodes`. Look at the [Repo dashboard manifest](https://github.com/flowforever/GitEverything/blob/d57a7285f1432c3021add6d38d1de92c1d357bcf/examples/plugins/repo-dashboard/manifest.json).
-- `structured`: 1–16 total `nodes`, counting both every Stack and its children; do not set `sections`. Unique node IDs throughout the view. `table`: stable node/column/row IDs, 1–8 columns, at most 64 rows, exactly matching cell counts, bounded plain text. Filtering/sorting is transient host UI only. `progress`: ID,label, integer 0–100 explicitly package-provided, not measured live progress. `button`: ID,label, enabled boolean, narrow `commandId` only. `markdown`: ID, label, bounded literal content. `stack`: ID, label, 1–8 read-only table/progress/Markdown children; no nested Stack or button.
+- `structured`: 1–16 total `nodes`, counting both every Stack and its children; do not set `sections`. Unique node IDs throughout the view. `table`: stable node/column/row IDs, 1–8 columns, at most 64 rows, exactly matching cell counts, bounded plain text. Filtering/sorting is transient host UI only. `progress`: ID,label, integer 0–100 explicitly package-provided, not measured live progress. `button`: ID,label, enabled boolean, narrow `commandId` only. `markdown`: ID, label, bounded literal content. `stack`: ID, label, 1–8 read-only table/progress/Markdown children; no nested Stack, checklist or button. `checklist`: 1–16 bounded, unique boolean items, top-level active views only; no callback.
 
 | Exact `location` | UI patterns | Button routes |
 | --- | --- | --- |
@@ -140,6 +140,18 @@ Example view in `contributes.views` (schema 1):
 ```
 
 Install-preview buttons are disabled. In the installed view the user must click a permitted route, and the host rechecks current context and exact immutable installation before navigating. It never calls a guest event handler; there is no arbitrary route argument, action callback, input form, chart or live model update API. In passive slots **all button nodes are forbidden**, even disabled ones. Host does not pass MR/repo/issue/account/selected Diff content into passive views. A passive extension may expose an information shelf, not replace the Review editor or Git operation.
+
+### Local checklist (newer source only)
+
+A top-level `checklist` in `repo.tab` or `myWork.queue` provides a host-rendered workflow checklist. Each item requires a unique item ID, bounded plain-text label (120 UTF-8 bytes), and a boolean initial `checked` value. One to 16 items per node, within the existing 16-node view limit. The host displays accessible checkboxes, a live completion count, and a Reset button. Changes stay in memory for the current mounted view and checkout/queue; switching context, replacing the installed package, or unmounting resets them. They are not stored, shared, submitted, or delivered to plugin code. Settings previews are read-only; passive shelves and Stack children cannot contain checklists. No events, executable handlers, form submissions, custom CSS, network, account or repository privileges are introduced.
+
+```json
+{"type":"checklist","id":"review-steps","label":"Review steps","items":[{"id":"compare","label":"Confirm comparison","checked":false},{"id":"draft","label":"Inspect draft","checked":true}]}
+```
+
+Install the folder `examples/plugins/local-checklist` using a compatible source host and enable it as a zero-permission declarative extension. This is not a claim that existing published versions support the new node.
+
+**中文：** 声明式插件可在 Repo/My Work 主面板显示本地勾选清单；勾选、计数和重置由 Host 处理，不保存、不提交、不进入插件运行时。切换视图/仓库/队列会重置。被动信息区和 Stack 不允许交互清单。
 
 ### Markdown and Stack (newer source only)
 

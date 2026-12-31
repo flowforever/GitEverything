@@ -1,7 +1,7 @@
 //! Host-mediated platform Capability Registry. Contracts are not plugin RPC.
 //! Native registration/selection/consent receipts are affine and deliberately
 //! uninhabited in production until authenticated installed-runtime/Agent
-//! issuers exist. No renderer IPC, direct import, Host permission delegation,
+//! issuers exist. No general renderer capability IPC, direct import, Host permission delegation,
 //! credentials, process launch or arbitrary provider callback.
 #![allow(dead_code)]
 use super::*;
@@ -565,6 +565,12 @@ impl CrossState{
         Ok((row.resolved.clone(),op.clone(),risk))
     }
     fn approve(&mut self,receipt:NativeOperationApproval,now:Instant)->Checked<CrossGrant>{
+        self.approve_record(Approval{handle:receipt.handle,resolved:receipt.resolved,operation:receipt.operation,
+            kind:receipt.kind,risk:receipt.risk,payload_digest:receipt.payload_digest,expires:receipt.expires},now)
+    }
+    // Private shared validation. The external native receipt remains uninhabited;
+    // only the fixed Core metadata operation below may issue a separate Core record.
+    fn approve_record(&mut self,receipt:Approval,now:Instant)->Checked<CrossGrant>{
         let(resolved,op,risk)=self.operation(receipt.handle,receipt.resolved.consumer.id,&receipt.operation,receipt.kind)?;
         if resolved!=receipt.resolved||risk!=receipt.risk||op.kind!=receipt.kind||
             receipt.payload_digest==[0;32]||receipt.expires<=now||receipt.expires.saturating_duration_since(now)>MAX_NATIVE_APPROVAL{
@@ -812,6 +818,15 @@ fn core_context_service()->Checked<Service>{
     service.schema_digest=capability_contract_digest(&service).map_err(|_|CrossDenied::State)?;
     if service.schema_digest!=CORE_REPO_CONTEXT_DIGEST{return Err(CrossDenied::State);}Ok(service)
 }
+fn core_context_value(binding:&VerifiedContext)->Checked<Value>{
+    let worktree=binding.worktree().ok_or(CrossDenied::Denied)?;
+    Ok(serde_json::json!({"repository":binding.repository(),"worktree":worktree,
+        "base":binding.base(),"head":binding.head(),"generation":binding.generation().to_string()}))
+}
+fn core_context_requirement()->Checked<Requirement>{
+    serde_json::from_value(serde_json::json!({"capabilityId":CORE_REPO_CONTEXT,"versionRange":"1.0.0","optional":false,
+        "operations":[{"name":"read-context","kind":"request"}]})).map_err(|_|CrossDenied::State)
+}
 /// Native provider endpoint tied to a real HostGitReadContext lifetime.
 /// The worker/cross plugin issuer remains closed; this compiled Core service
 /// can safely answer only the approved immutable target summary.
@@ -829,10 +844,7 @@ impl CoreRepoContextProvider<'_, '_>{
         if self.scope.platform_context_recheck(&cancellation).await.is_err()||request.cancelled(Instant::now()){
             self.broker.cross_complete(request.fail())?;return Err(CrossDenied::Inactive);
         }
-        let worktree=self.binding.worktree().ok_or(CrossDenied::Denied)?;
-        let value=serde_json::json!({"repository":self.binding.repository(),"worktree":worktree,
-            "base":self.binding.base(),"head":self.binding.head(),"generation":self.binding.generation().to_string()});
-        self.broker.cross_complete(request.respond(value))?;Ok(true)
+        self.broker.cross_complete(request.respond(core_context_value(&self.binding)?))?;Ok(true)
     }
 }
 impl Broker{
@@ -855,6 +867,85 @@ impl Broker{
             port.ok_or(CrossDenied::State)
         })?;
         Ok(CoreRepoContextProvider{broker:self,scope,binding:binding.clone(),port})
+    }
+}
+
+/// App-managed, compiled Core-only broker. No public instance, renderer
+/// identity, arbitrary provider selection or generic user grant is exposed.
+pub(crate) struct CoreCapabilityHost{
+    broker:Broker,provider_issuer:Uuid,consumer_issuer:Uuid,operation:tokio::sync::Semaphore,
+}
+pub(in crate::extensions::broker) struct CoreReadPermit<'a>{host:&'a CoreCapabilityHost,_permit:tokio::sync::SemaphorePermit<'a>}
+impl CoreReadPermit<'_>{pub(in crate::extensions::broker) fn is_for(&self,host:&CoreCapabilityHost)->bool{std::ptr::eq(self.host,host)}}
+struct CoreContextGuard<'a>{broker:&'a Broker,id:ContextId}
+impl Drop for CoreContextGuard<'_>{fn drop(&mut self){let _=self.broker.close_context(self.id);}}
+impl CoreCapabilityHost{
+    pub(crate) fn new(app_data_root:std::path::PathBuf)->Self{
+        Self{broker:Broker::new(app_data_root),provider_issuer:Uuid::new_v4(),consumer_issuer:Uuid::new_v4(),
+            operation:tokio::sync::Semaphore::new(1)}
+    }
+    pub(in crate::extensions::broker) fn try_operation(&self)->Option<CoreReadPermit<'_>>{
+        Some(CoreReadPermit{host:self,_permit:self.operation.try_acquire().ok()?})
+    }
+    fn begin_core_call(&self,id:ContextId,binding:&VerifiedContext,deadline:Instant)->Checked<(ProviderPort,ParticipantId,CrossCallTicket)>{
+        if binding.worktree().is_none()||binding.mr().is_some()||binding.base()!=binding.head(){return Err(CrossDenied::Denied);}
+        let binding=binding.clone();
+        let service=core_context_service()?;
+        let requirement=core_context_requirement()?;
+        let (port,consumer,discovered,grant)=self.broker.with_cross(|cross,_,contexts,now|{
+            if contexts.get(&id)!=Some(&binding){return Err(CrossDenied::Inactive);}
+            cross.register_contract_exact(service.clone(),BTreeMap::from([("read-context".into(),OperationRisk::Read)]),Origin::Core)?;
+            let endorsement=(ContractKey::of(&service),service.schema_digest.clone());
+            let(provider,port)=cross.register_exact(Principal::Core{issuer:self.provider_issuer,epoch:Uuid::new_v4()},id,binding.clone(),
+                RegistrationMaterial::Core{provides:vec![service],consumes:Vec::new()},vec![endorsement])?;
+            let(consumer,no_port)=cross.register_exact(Principal::Core{issuer:self.consumer_issuer,epoch:Uuid::new_v4()},id,binding.clone(),
+                RegistrationMaterial::Core{provides:Vec::new(),consumes:vec![requirement]},Vec::new())?;
+            if no_port.is_some(){return Err(CrossDenied::State);}
+            let discovered=cross.discover(consumer,CORE_REPO_CONTEXT,"1.0.0")?;
+            let(resolved,op,risk)=cross.operation(discovered.handle,consumer,"read-context",Kind::Request)?;
+            if resolved.provider.id!=provider||resolved.consumer.id!=consumer||resolved.consumer.binding!=binding||
+                resolved.provider.binding!=binding||risk!=OperationRisk::Read||resolved.schema_digest!=CORE_REPO_CONTEXT_DIGEST||
+                !matches!(&resolved.provider.principal,Principal::Core{issuer,..} if *issuer==self.provider_issuer)||
+                !matches!(&resolved.consumer.principal,Principal::Core{issuer,..} if *issuer==self.consumer_issuer){
+                return Err(CrossDenied::Denied);
+            }
+            let raw=checked_payload(&op,&Value::Null,false)?;
+            let expires=deadline.min(now.checked_add(Duration::from_secs(5)).ok_or(CrossDenied::Expired)?);
+            let grant=cross.approve_record(Approval{handle:discovered.handle,resolved,operation:"read-context".into(),kind:Kind::Request,
+                risk:OperationRisk::Read,payload_digest:hex_digest(&raw),expires},now)?;
+            Ok((port.ok_or(CrossDenied::State)?,consumer,discovered,grant))
+        })?;
+        let ticket=self.broker.cross_invoke(consumer,discovered.handle,grant,"read-context",Value::Null)?;
+        Ok((port,consumer,ticket))
+    }
+    // A single native-confirmed, already held prepared checkout. No ordinary
+    // Host file-read grant is minted, and the exact context closes on all paths.
+    pub(in crate::extensions::broker) async fn read_prepared(
+        &self,lease:super::harness_selection::host_context::live_target::core_repo_context::PreparedCoreRead<'_>,
+        window:&tauri::WebviewWindow)->Checked<super::harness_selection::host_context::live_target::core_repo_context::CoreRepoMetadata>{
+        if !lease.is_for(self){return Err(CrossDenied::Denied);}
+        lease.confirm_current(window).map_err(|_|CrossDenied::Inactive)?;
+        let binding=lease.binding().clone();
+        if binding.worktree().is_none()||binding.mr().is_some()||binding.base()!=binding.head(){return Err(CrossDenied::Denied);}
+        let id=self.broker.open_context(binding.clone()).map_err(|_|CrossDenied::State)?;
+        let _scope=CoreContextGuard{broker:&self.broker,id};
+        let(mut port,consumer,ticket)=self.begin_core_call(id,&binding,lease.deadline())?;
+        let Some(ProviderDelivery::Request(request))=port.try_next(Instant::now())? else{return Err(CrossDenied::State)};
+        let deadline=request.signal.deadline;
+        if request.operation()!="read-context"||!request.payload().is_null()||request.cancelled(Instant::now())||
+            lease.recheck(window,deadline).await.is_err()||request.cancelled(Instant::now()){
+            self.broker.cross_complete(request.fail())?;return Err(CrossDenied::Inactive);
+        }
+        let expected=core_context_value(&binding)?;
+        self.broker.cross_complete(request.respond(expected.clone()))?;
+        // The selected owner/window, persisted Developer Mode and actual Git
+        // revision are freshly checked at delivery. No receipt leaves the scope
+        // as a reusable capability handle.
+        lease.accept(window,deadline,||{
+            let result=self.broker.cross_take(consumer,&ticket)?;
+            if result.value!=expected{return Err(CrossDenied::State);}
+            Ok(super::harness_selection::host_context::live_target::core_repo_context::CoreRepoMetadata::from_binding(&binding))
+        }).await.map_err(|_|CrossDenied::Inactive)?
     }
 }
 
@@ -1237,6 +1328,49 @@ mod tests{
         assert!(!provider.serve_one().await.unwrap());
         broker.close_context(context).unwrap();
         assert!(provider.serve_one().await.is_err());
+    }
+    #[tokio::test]
+    async fn cross_platform_real_core_metadata_roundtrip_is_read_only_affine_and_retires(){
+        use crate::extensions::broker::git_read::HostGitReadContext;
+        use crate::git::runner::{run_git,TEST_GIT_HANG_GUARD};
+        async fn git(repo:&std::path::Path,args:&[&str])->String{
+            run_git(Some(repo.to_str().unwrap()),args,TEST_GIT_HANG_GUARD).await.unwrap().stdout_lossy().trim_end().to_owned()
+        }
+        let temp=tempfile::tempdir().unwrap();let root=std::fs::canonicalize(temp.path()).unwrap();
+        let repo=root.join("repo");std::fs::create_dir(&repo).unwrap();
+        git(&repo,&["init","-q","-b","main"]).await;
+        git(&repo,&["config","user.name","Fixture"]).await;git(&repo,&["config","user.email","fixture@example.test"]).await;
+        git(&repo,&["config","commit.gpgSign","false"]).await;
+        std::fs::write(repo.join("approved.txt"),b"real Core metadata fixture\n").unwrap();
+        git(&repo,&["add","approved.txt"]).await;git(&repo,&["commit","-qm","base"]).await;
+        let head=git(&repo,&["rev-parse","HEAD"]).await;
+        let host=CoreCapabilityHost::new(root.join("data"));
+        let another=CoreCapabilityHost::new(root.join("other"));
+        let permit=host.try_operation().unwrap();assert!(permit.is_for(&host)&&!permit.is_for(&another));
+        assert!(host.try_operation().is_none());drop(permit);assert!(host.try_operation().is_some());
+        let scope=HostGitReadContext::open(&host.broker,&repo,&repo.join(".git"),&head,&head,1,&["approved.txt".into()],true).await.unwrap();
+        let(_,id,binding)=scope.platform_context_identity();
+        assert!(another.begin_core_call(id,binding,Instant::now()+Duration::from_secs(5)).is_err());
+        let(mut port,consumer,ticket)=host.begin_core_call(id,binding,Instant::now()+Duration::from_secs(5)).unwrap();
+        let Some(ProviderDelivery::Request(request))=port.try_next(Instant::now()).unwrap()else{panic!("expected exact native Core request")};
+        assert_eq!(request.operation(),"read-context");assert!(request.payload().is_null());
+        let cancel=Cancellation{flag:request.signal.cancelled.clone(),deadline:request.signal.deadline};
+        scope.platform_context_recheck(&cancel).await.unwrap();
+        let expected=core_context_value(binding).unwrap();
+        host.broker.cross_complete(request.respond(expected.clone())).unwrap();
+        let value=host.broker.cross_take(consumer,&ticket).unwrap().value;
+        assert_eq!(value,expected);assert_eq!(value["head"],head);assert_eq!(value["generation"],"1");
+        assert!(value.get("path").is_none()&&value.get("content").is_none()&&!value.to_string().contains(repo.to_str().unwrap()));
+        assert!(host.broker.cross_take(consumer,&ticket).is_err());
+        assert!(port.try_next(Instant::now()).unwrap().is_none());
+        host.broker.close_context(id).unwrap();
+        assert!(host.begin_core_call(id,binding,Instant::now()+Duration::from_secs(5)).is_err());
+        assert!(port.try_next(Instant::now()).is_err());
+        let fresh=HostGitReadContext::open(&host.broker,&repo,&repo.join(".git"),&head,&head,2,&["approved.txt".into()],true).await.unwrap();
+        let(_,next,binding)=fresh.platform_context_identity();
+        let(mut queued,c,t)=host.begin_core_call(next,binding,Instant::now()+Duration::from_secs(5)).unwrap();
+        host.broker.close_context(next).unwrap();
+        assert!(queued.try_next(Instant::now()).is_err()&&host.broker.cross_take(c,&t).is_err());
     }
     #[test]
     fn cross_platform_two_authorized_plugins_typed_request_and_events_exact_consumer_only(){

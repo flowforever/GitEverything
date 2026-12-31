@@ -99,6 +99,64 @@ function TableNode({ node }: { node: Extract<ViewNode, { type: "table" }> }) {
   );
 }
 
+function ChecklistNode({
+  node,
+  interactive,
+}: {
+  node: Extract<ViewNode, { type: "checklist" }>;
+  interactive: boolean;
+}) {
+  const t = useT();
+  const initial = () =>
+    node.items.filter((item) => item.checked).map((item) => item.id);
+  const [checked, setChecked] = useState(initial);
+  const count = node.items.filter((item) => checked.includes(item.id)).length;
+  return (
+    <fieldset
+      className="min-w-0 space-y-2 rounded-md border p-3"
+      disabled={!interactive}
+    >
+      <legend className="px-1 text-sm font-semibold break-words">
+        {node.label}
+      </legend>
+      {node.items.map((item) => (
+        <label key={item.id} className="flex items-start gap-2 text-sm">
+          <input
+            type="checkbox"
+            className="mt-1 size-4 shrink-0 accent-primary"
+            checked={checked.includes(item.id)}
+            onChange={(event) => {
+              const next = event.currentTarget.checked;
+              if (!interactive) return;
+              setChecked((old) =>
+                next
+                  ? [...old.filter((id) => id !== item.id), item.id]
+                  : old.filter((id) => id !== item.id),
+              );
+            }}
+          />
+          <span className="break-words">{item.label}</span>
+        </label>
+      ))}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <output aria-live="polite" className="text-xs text-muted-foreground">
+          {count}/{node.items.length}
+        </output>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => {
+            if (interactive) setChecked(initial());
+          }}
+        >
+          {t("Reset")}
+        </Button>
+      </div>
+    </fieldset>
+  );
+}
+
 /** Limited, inert Markdown: React text nodes only. No HTML parser,
  * links/images/autolinks, raw CSS, external requests or guest events. */
 function inlineMarkdown(line: string) {
@@ -169,16 +227,26 @@ export function StructuredViewContent({
   view,
   onAction,
   busy = false,
+  localInteractions = false,
 }: {
   view: StructuredView;
   onAction?: (node: ViewButton) => void;
   busy?: boolean;
+  localInteractions?: boolean;
 }) {
   const t = useT();
   if (!validStructuredView(view))
     return <p role="status">{t("Unsupported extension view.")}</p>;
   function renderNode(node: ViewNode): ReactNode {
     switch (node.type) {
+      case "checklist":
+        return (
+          <ChecklistNode
+            key={JSON.stringify(node)}
+            node={node}
+            interactive={localInteractions}
+          />
+        );
       case "markdown":
         return <MarkdownNode key={node.id} node={node} />;
       case "stack":

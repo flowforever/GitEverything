@@ -19,6 +19,7 @@ const IO_TTL:Duration=Duration::from_secs(8);
 const MAX_COMMIT:usize=64*1024;
 type Result<T>=std::result::Result<T,&'static str>;
 pub(crate) mod status_capture;
+pub(crate) mod core_repo_context;
 
 #[derive(Clone,PartialEq,Eq)]
 enum LocalAccount{

@@ -966,7 +966,11 @@ export function ExtensionsSection({
         }
       />
 
-      {isRefactorPreview && <LocalCompanionContextPanel />}
+      {isRefactorPreview && (
+        <LocalCompanionContextPanel
+          developerMode={state?.developerMode === true}
+        />
+      )}
       {isRefactorPreview && <WorkerInvocationStatusPanel />}
       {isRefactorPreview && <ExecutableQuarantinePanel />}
 
