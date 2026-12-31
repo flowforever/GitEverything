@@ -30,22 +30,33 @@ class GuestTests(unittest.TestCase):
         return json.loads(bytes(out))
     def test_exact_compiled_fixture_and_sdk_identity(self):
         self.assertEqual(bytes(wasmtime.wat2wasm((root/"status-consumer.wat").read_text())),binary)
-        self.assertEqual(hashlib.sha256(binary).hexdigest(),"33fbbce1b342c007f7d618b9807375257eab3e5fdd2e2a6184ca56261142c2eb")
+        self.assertEqual(hashlib.sha256(binary).hexdigest(),"9ff586ad0ebbca138d6b3dd574f6187428b8a2ac463c0f9afe5abd834b5dab7c")
         m=json.loads((root/"fixtures/status-consumer/manifest.json").read_text())
         self.assertEqual(m["runtime"]["componentBytes"],len(binary)); self.assertEqual(m["runtime"]["componentSha256"],hashlib.sha256(binary).hexdigest())
         self.assertEqual(m["permissions"],[{"capability":"platform.capability","scope":"approved-platform-contracts"}])
         self.assertEqual(m["consumes"],[{"capabilityId":"giteverything.worktree-status","versionRange":"^1.0.0","optional":False,"operations":[{"name":"read-status","kind":"request"}]}])
-    def reply(self,revision="a3"*20,**updates):
+    def reply(self,revision="a3"*20,sort_keys=True,**updates):
+        # The wire frame is status byte + JSON, but the stable Worker validates
+        # that byte and strips it before returning WIT guest call bytes.
         fields={"revision":revision,"staged":1,"unstaged":1,"untracked":1,"conflicted":0}
         fields.update(updates)
-        return b"\0"+json.dumps(fields,separators=(",",":"),sort_keys=True).encode()
+        return json.dumps(fields,separators=(",",":"),sort_keys=sort_keys).encode()
     def test_real_dynamic_revision_and_counts(self):
-        for revision in ["a3"*20,"9b"*20]:
-            result=self.execute(self.reply(revision))
-            self.assertEqual(result,{"schemaVersion":1,"revision":revision,"summary":"Synthetic checked status: staged=1 unstaged=1 untracked=1 conflicted=0"})
+        for revision in ["a3"*20,"9b"*20,"f18b0922be4c8c5eee744e21305361047da154e3"]:
+            for sort_keys in (True,False):
+                with self.subTest(revision=revision,sort_keys=sort_keys):
+                    native_wire=b"\0"+self.reply(revision,sort_keys)
+                    self.assertEqual(native_wire[0],0)
+                    result=self.execute(native_wire[1:])
+                    self.assertEqual(result,{"schemaVersion":1,"revision":revision,"summary":"Synthetic checked status: staged=1 unstaged=1 untracked=1 conflicted=0"})
     def test_wrong_or_denied_status_traps(self):
+        correct=self.reply()
         for payload in [self.reply(staged=0),self.reply(unstaged=11),self.reply(untracked=10),self.reply(conflicted=1),
-                        b"\1"+self.reply()[1:],b"\0{}",self.reply(revision="a"*39),self.reply(revision="a"*41)]:
+                        b"\0"+correct,b"\1"+correct,b"{}",correct[:-1],correct[1:],correct+b"}",
+                        self.reply(revision="a"*39),self.reply(revision="a"*41),self.reply(revision="G"*40),
+                        correct.replace(b'"staged":1',b'"stagex":1'),correct.replace(b'"staged":1',b'"staged":0'),
+                        correct.replace(b'"staged":1',b'"staged":1,"staged":1'),correct.replace(b'":',b'" :'),
+                        correct.replace(b'"conflicted":0',b'"conflicted":"0"'),b" "*108]:
             with self.subTest(payload=payload):
                 with self.assertRaisesRegex((wasmtime.Trap,wasmtime.WasmtimeError),"unreachable"):self.execute(payload)
 if __name__=="__main__":unittest.main()

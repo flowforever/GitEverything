@@ -5,8 +5,10 @@ import { validateUserModeHostManifest } from "../../../packages/plugin-sdk/user-
 const root=new URL("./fixtures/status-consumer/",import.meta.url);
 const component=readFileSync(new URL("component.wasm",root));
 const manifest=readFileSync(new URL("manifest.json",root),"utf8");
-assert.equal(createHash("sha256").update(component).digest("hex"),"33fbbce1b342c007f7d618b9807375257eab3e5fdd2e2a6184ca56261142c2eb");
+assert.equal(createHash("sha256").update(component).digest("hex"),"9ff586ad0ebbca138d6b3dd574f6187428b8a2ac463c0f9afe5abd834b5dab7c");
 const parsed=await validateUserModeHostManifest(manifest,component);
 assert.equal(parsed.ok,true);
 assert.equal(parsed.executionAuthorized,false);
+assert.equal(parsed.manifestSha256,"4ae0c70b2545a5309315461fee343baa918efd3f5c7a1e553e16e85eefa5f406");
+assert.equal(parsed.packageSha256,"f447ffd3feb63a43acfe0284e3a6af487d6c2a9cd9c872869e8c33611f7fcfc8");
 console.log(JSON.stringify({scope:"offline guest identity only",manifestSha256:parsed.manifestSha256,componentSha256:parsed.componentSha256,packageSha256:parsed.packageSha256,executionAuthorized:false}));

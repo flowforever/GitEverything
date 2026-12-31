@@ -34,8 +34,20 @@ jobs:
           attempt9="bea8f0a7964ccd256fc8428e5e4dabe84ec34f06"
           attempt10="cf7fa97817a1acd5b6a4a5c1d7ff5791fba2d93b"
           attempt11="a9ebb8d78dab101a57b8139077525b8c10aeb511"
-          assert git("rev-parse","HEAD^")==attempt11 and git("rev-parse","HEAD^^")==attempt10 and git("rev-parse","HEAD^^^")==attempt9 and git("rev-parse","HEAD^^^^")==attempt8 and git("rev-parse","HEAD^^^^^")==attempt7 and git("rev-parse","HEAD^^^^^^")==attempt6 and git("rev-parse","HEAD^^^^^^^")==attempt5 and git("rev-parse","HEAD^^^^^^^^")==attempt4 and git("rev-parse","HEAD^^^^^^^^^")==attempt3 and git("rev-parse","HEAD^^^^^^^^^^")==attempt2 and git("rev-parse","HEAD^^^^^^^^^^^")==attempt1 and git("rev-parse","HEAD^^^^^^^^^^^^")==source
-          assert set(git("diff","--name-only",attempt11,"HEAD").splitlines())=={
+          attempt12="4bc9e6520eaa68434591264d45d5e22b43fe7f10"
+          assert git("rev-parse","HEAD^")==attempt12 and git("rev-parse","HEAD^^")==attempt11 and git("rev-parse","HEAD^^^")==attempt10 and git("rev-parse","HEAD^^^^")==attempt9 and git("rev-parse","HEAD^^^^^")==attempt8 and git("rev-parse","HEAD^^^^^^")==attempt7 and git("rev-parse","HEAD^^^^^^^")==attempt6 and git("rev-parse","HEAD^^^^^^^^")==attempt5 and git("rev-parse","HEAD^^^^^^^^^")==attempt4 and git("rev-parse","HEAD^^^^^^^^^^")==attempt3 and git("rev-parse","HEAD^^^^^^^^^^^")==attempt2 and git("rev-parse","HEAD^^^^^^^^^^^^")==attempt1 and git("rev-parse","HEAD^^^^^^^^^^^^^")==source
+          assert set(git("diff","--name-only",attempt12,"HEAD").splitlines())=={
+              ".github/workflows/e2e-published-plugin-smoke-015112.yml",
+              "scripts/e2e-published-plugin-linux.py",
+              "scripts/e2e-published-plugin-linux.sh",
+              "test/e2e/published-plugin-smoke/README.md",
+              "test/e2e/published-plugin-smoke/fixtures/status-consumer/component.wasm",
+              "test/e2e/published-plugin-smoke/fixtures/status-consumer/manifest.json",
+              "test/e2e/published-plugin-smoke/status-consumer.wat",
+              "test/e2e/published-plugin-smoke/test-guest.py",
+              "test/e2e/published-plugin-smoke/validate-guest.mjs",
+          }
+          assert set(git("diff","--name-only",attempt11,attempt12).splitlines())=={
               ".github/workflows/e2e-published-plugin-smoke-015112.yml",
           }
           assert set(git("diff","--name-only",attempt10,attempt11).splitlines())=={

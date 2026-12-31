@@ -63,8 +63,8 @@ negative["permissions"]=[{"capability":"snapshot.read","scope":"activeRepo"}]
 negative["contributes"]["views"][0]["id"]="synthetic-denial"
 negative["contributes"]["views"][0]["title"]="Never enabled synthetic view"
 (r/"negative"/"manifest.json").write_text(json.dumps(negative,indent=2)+"\n")
-for n,sha in {"manifest.json":"0b876a0ca50d1187f6b3dcf9dacae2265ac39da411bfe46cb436eb4377903abf",
-              "component.wasm":"33fbbce1b342c007f7d618b9807375257eab3e5fdd2e2a6184ca56261142c2eb"}.items():
+for n,sha in {"manifest.json":"4ae0c70b2545a5309315461fee343baa918efd3f5c7a1e553e16e85eefa5f406",
+              "component.wasm":"9ff586ad0ebbca138d6b3dd574f6187428b8a2ac463c0f9afe5abd834b5dab7c"}.items():
  b=(pathlib.Path("/guest")/n).read_bytes(); assert hashlib.sha256(b).hexdigest()==sha
  (r/"status-consumer"/n).write_bytes(b)
 seeds={str(x.relative_to(r)):hashlib.sha256(x.read_bytes()).hexdigest() for kind in ("dashboard","negative","status-consumer") for x in (r/kind).iterdir()}

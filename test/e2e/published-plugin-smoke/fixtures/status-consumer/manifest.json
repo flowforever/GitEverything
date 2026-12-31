@@ -10,8 +10,8 @@
     "abi": "user-mode-host-v1",
     "world": "giteverything:extension/user-mode-host@1.0.0",
     "entry": "component.wasm",
-    "componentBytes": 1706,
-    "componentSha256": "33fbbce1b342c007f7d618b9807375257eab3e5fdd2e2a6184ca56261142c2eb",
+    "componentBytes": 1543,
+    "componentSha256": "9ff586ad0ebbca138d6b3dd574f6187428b8a2ac463c0f9afe5abd834b5dab7c",
     "imports": [
       "giteverything:extension/host-operations@1.0.0"
     ],

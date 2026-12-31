@@ -29,12 +29,16 @@ target/user-mode, confirms removal and verifies original sources and Git state.
 The test cannot infer full sandbox isolation, Pi/native provider execution,
 remote forge/MR operations, OS signing, physical or cross-platform behavior.
 
-The WAT is deterministic and the exact 1,706-byte component binary is checked
+The WAT is deterministic and the exact 1,543-byte component binary is checked
 in with its SHA-256 and package identity. Offline fixture verification can use
 the Wasmtime Python 51.0.0 wheel with SHA-256
 `cb4a48bae3de3c0ca99a67e05debbe4bfe48bea7f25ac71ee42fb3fd681ef93c`
 (Linux x86_64); `python test-guest.py` compiles/validates guest bytes only,
-using a mock host to assert the exact request and wrong-count/denied traps.
+using a mock WIT host to assert the exact request and wrong-count/denied traps.
+The native Worker strips the private wire status prefix before WIT returns
+Core JSON; the guest accepts only exact compact status JSON with real
+40-character lowercase hex revision and the expected counts. Prefix bytes,
+malformed/truncated replies, wrong counts, and foreign fields trap.
 This does not recompile the app. `node validate-guest.mjs` is an additional
 offline exact schema/digest check using the repository's SDK.
 

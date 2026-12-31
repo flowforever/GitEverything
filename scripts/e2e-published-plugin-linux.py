@@ -14,8 +14,8 @@ import re
 import subprocess
 import time
 
-PACKAGE_SHA="deea8fb001aa2b6c80788385fbe014fad747ad954a31ec3e4f8160ba27f06e01"
-COMPONENT_SHA="33fbbce1b342c007f7d618b9807375257eab3e5fdd2e2a6184ca56261142c2eb"
+PACKAGE_SHA="f447ffd3feb63a43acfe0284e3a6af487d6c2a9cd9c872869e8c33611f7fcfc8"
+COMPONENT_SHA="9ff586ad0ebbca138d6b3dd574f6187428b8a2ac463c0f9afe5abd834b5dab7c"
 SUMMARY="Synthetic checked status: staged=1 unstaged=1 untracked=1 conflicted=0"
 PLUGIN="example.stable-status-smoke @ 1.0.0"
 DASH="Repo Dashboard"
@@ -524,7 +524,7 @@ class Driver:
         pins={
             "dashboard":{"manifest.json":"c00c823b73ae88ec577a95e54a2cf352861444b631f85000fca1fec87c3e0fd2"},
             "negative":{"manifest.json":"8858aa58d3234c74407a0856640c0bc6808c9e6739886512565d2d0592797230"},
-            "status-consumer":{"manifest.json":"0b876a0ca50d1187f6b3dcf9dacae2265ac39da411bfe46cb436eb4377903abf",
+            "status-consumer":{"manifest.json":"4ae0c70b2545a5309315461fee343baa918efd3f5c7a1e553e16e85eefa5f406",
                                "component.wasm":COMPONENT_SHA},
         }
         if path.name=="FixtureRepo":
