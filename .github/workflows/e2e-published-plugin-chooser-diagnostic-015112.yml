@@ -1,0 +1,106 @@
+name: Published plugin chooser diagnostic 0.15.112
+on:
+  push:
+    branches: ['test/e2e-published-plugin-chooser-diagnostic-015112']
+permissions:
+  contents: read
+jobs:
+  smoke:
+    if: github.repository == 'flowforever/GitEverything' && github.repository_id == '1460836179' && github.ref == 'refs/heads/test/e2e-published-plugin-chooser-diagnostic-015112'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Exact diagnostic-only closure on V4
+        shell: python
+        run: |
+          import os,pathlib,subprocess
+          v4="3684b5c0c7b2562c601fb4d3b1ab8c9a13ed37cd"
+          source="aac2f540665f6c282ac2887d21b29e463c2ac0cd"
+          def git(*args):return subprocess.check_output(["git",*args],text=True).strip()
+          assert git("rev-parse","HEAD")==os.environ["GITHUB_SHA"]
+          assert git("rev-parse","HEAD^")==v4
+          subprocess.run(["git","merge-base","--is-ancestor",source,v4],check=True)
+          expected={
+              ".github/workflows/e2e-published-plugin-chooser-diagnostic-015112.yml",
+              "scripts/e2e-published-plugin-chooser-input.py",
+              "scripts/e2e-published-plugin-chooser-diagnostic.sh",
+              "scripts/e2e-published-plugin-chooser-diagnostic.py",
+          }
+          assert set(git("diff","--name-only",v4,"HEAD").splitlines())==expected
+          for name in expected:
+              assert subprocess.check_output(["git","show","HEAD:"+name])==pathlib.Path(name).read_bytes(),name
+          pins={
+              "scripts/e2e-published-plugin-linux.py":"3dd68ef1e04401d8d7d32720786a06e799746719",
+              "test/e2e/published-plugin-smoke/Dockerfile":"79c05271de37989cf5ed520640dfba7876f427b2",
+              "test/e2e/published-plugin-smoke/fixtures/status-consumer/component.wasm":"9e50d8d7a96f4c0747c8b55502bd60d15c0c8cdb",
+              "test/e2e/published-plugin-smoke/fixtures/status-consumer/manifest.json":"a41c35f8774ed624045c3c38e2ec6b518a99e90a",
+              "examples/plugins/repo-dashboard/manifest.json":"37f34c748181bc6536d11528c4556416ca4a133a",
+          }
+          for name,blob in pins.items():
+              assert git("hash-object","--no-filters",name)==blob,name
+              assert git("rev-parse",v4+":"+name)==blob,name
+          out=pathlib.Path(os.environ["RUNNER_TEMP"])/"ge-published-plugin-evidence"
+          out.mkdir()
+      - uses: actions/checkout@v7
+        with:
+          ref: 90ddf265096a44ac1ca567ff7c485cdd20c32d48
+          path: prior-smoke
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Verify exact signed .112 asset
+        run: |
+          python -m pip install --disable-pip-version-check --only-binary=:all: cryptography==50.0.0
+          python scripts/e2e-published-plugin-chooser-input.py prior-smoke "$RUNNER_TEMP/ge-published-plugin-input" > "$RUNNER_TEMP/ge-published-plugin-evidence/published-input.json"
+      - name: Existing V4 runtime dependencies only (no application compilation)
+        run: |
+          docker build -f test/e2e/published-plugin-smoke/Dockerfile -t ge-published-plugin-runtime test/e2e/published-plugin-smoke
+          docker image inspect ge-published-plugin-runtime --format '{{.Id}}' > "$RUNNER_TEMP/ge-published-plugin-evidence/container-image.txt"
+      - name: Read only exact owned chooser X11 identity and AT-SPI roster from signed package
+        run: |
+          docker run --rm --network none \
+            -e GE_PLUGIN_SMOKE_CONTAINER=offline-fixture \
+            -e GITHUB_REPOSITORY -e GITHUB_REPOSITORY_ID -e GITHUB_REF -e GITHUB_SHA \
+            -e GITHUB_RUN_ID -e GITHUB_RUN_ATTEMPT -e GITHUB_EVENT_NAME -e GITHUB_JOB \
+            -v "$RUNNER_TEMP/ge-published-plugin-input:/packages:ro" \
+            -v "$RUNNER_TEMP/ge-published-plugin-evidence:/evidence" \
+            -v "$GITHUB_WORKSPACE/examples/plugins/repo-dashboard:/dashboard:ro" \
+            -v "$GITHUB_WORKSPACE/test/e2e/published-plugin-smoke/fixtures/status-consumer:/guest:ro" \
+            -v "$GITHUB_WORKSPACE/scripts/e2e-published-plugin-chooser-diagnostic.sh:/script.sh:ro" \
+            -v "$GITHUB_WORKSPACE/scripts/e2e-published-plugin-linux.py:/driver.py:ro" \
+            -v "$GITHUB_WORKSPACE/scripts/e2e-published-plugin-chooser-diagnostic.py:/diagnostic.py:ro" \
+            ge-published-plugin-runtime bash /script.sh
+      - name: Verify diagnostic receipt without selection, consent or case admission
+        shell: python
+        run: |
+          import hashlib,json,os,pathlib
+          out=pathlib.Path(os.environ["RUNNER_TEMP"])/"ge-published-plugin-evidence"
+          r=json.loads((out/"chooser-diagnostic.json").read_text())
+          assert r["outcome"]=="diagnostic-captured" and r["caseAdmitted"] is False and r["checks"]==[]
+          assert r["sourceSha"]==os.environ["GITHUB_SHA"] and r["runId"]==os.environ["GITHUB_RUN_ID"] and r["attempt"]==os.environ["GITHUB_RUN_ATTEMPT"]
+          assert r["stableSourceSha"]=="aac2f540665f6c282ac2887d21b29e463c2ac0cd"
+          for k in ("pickerSelectionPerformed","consentPerformed","pluginInstalled"):assert r[k] is False
+          assert r["ownedX11Chooser"]["title"]=="Choose extension directory"
+          assert r["ownedX11Chooser"]["executableUnderExtractedApp"] is True and r["ownedX11Chooser"]["focus"] is True
+          e=r["chooserScreenshot"]
+          p=out/e["name"];assert p.parent==out and p.name=="owned-native-chooser.png" and not p.is_symlink()
+          assert hashlib.sha256(p.read_bytes()).hexdigest()==e["sha256"]
+          assert len(r["snapshots"])==2 and all(len(s["rows"])<=1200 for s in r["snapshots"])
+          assert json.loads((out/"fixture-package-integrity.json").read_text())["sourceFilesUnchanged"] is True
+          assert (out/"fixture-git-before.txt").read_bytes()==(out/"fixture-git-after.txt").read_bytes()
+          print("OWNED CHOOSER DIAGNOSTIC ONLY: captured 2 snapshots; no selection, consent, plugin installation, or E2E credit")
+      - name: Upload exact diagnostic evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: ge-published-plugin-chooser-diagnostic-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ge-published-plugin-evidence
+          if-no-files-found: error
+          retention-days: 7

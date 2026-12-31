@@ -1,0 +1,116 @@
+#!/usr/bin/env bash
+# Run only the exact published AppImage, inside private offline runtime.
+set -euo pipefail
+test "${GE_PLUGIN_SMOKE_CONTAINER:-}" = offline-fixture
+test "${GITHUB_REPOSITORY:-}" = flowforever/GitEverything
+test "${GITHUB_REPOSITORY_ID:-}" = 1460836179
+test "${GITHUB_JOB:-}" = smoke
+test "${GITHUB_EVENT_NAME:-}" = push
+test "${GITHUB_REF:-}" = refs/heads/test/e2e-published-plugin-chooser-diagnostic-015112
+test -d /evidence && test -w /evidence
+umask 077
+root=$(mktemp -d /tmp/ge-published-plugin.XXXXXX)
+export GE_PLUGIN_ROOT="$root"
+export HOME="$root/home" XDG_DATA_HOME="$root/data" XDG_CONFIG_HOME="$root/config" XDG_CACHE_HOME="$root/cache" XDG_RUNTIME_DIR="$root/runtime"
+export GD_SETTINGS_DIR="$XDG_DATA_HOME/io.github.flowforever.gitdesktop"
+export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_ALLOW_PROTOCOL=file LANG=C.UTF-8 LC_ALL=C.UTF-8
+export GTK_MODULES=atk-bridge NO_AT_BRIDGE=0
+mkdir -m700 "$HOME" "$XDG_DATA_HOME" "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME" "$XDG_RUNTIME_DIR" "$GD_SETTINGS_DIR" "$root/FixtureRepo" "$root/dashboard" "$root/negative" "$root/status-consumer"
+cleanup_root(){ rm -rf -- "$root"; find /evidence -maxdepth 1 -type f -exec chmod a+r {} +; }
+trap cleanup_root EXIT
+cat /proc/net/dev >/evidence/isolated-runtime-interfaces.txt
+test "$(awk -F: 'NR>2{gsub(/[[:space:]]/,"",$1);print $1}' /proc/net/dev)" = lo
+# Exact package digest verified again inside the read-only-mounted runtime.
+python3 - <<'PY'
+import hashlib,json,os,pathlib,shutil
+r=pathlib.Path(os.environ["GE_PLUGIN_ROOT"])
+p=pathlib.Path("/packages")
+receipt=json.loads(pathlib.Path("/evidence/published-input.json").read_text())
+assert receipt["stableSourceSha"]=="aac2f540665f6c282ac2887d21b29e463c2ac0cd" and receipt["releaseTag"]=="fork-v0.15.112"
+assert receipt["stableUpdaterSignatureVerified"] is True and receipt["caseAdmitted"] is False
+assert receipt["sourceSha"]==os.environ["GITHUB_SHA"] and str(receipt["runId"])==os.environ["GITHUB_RUN_ID"]
+asset="GitDesktop-Flowforever-linux-x86_64.AppImage"
+assert set(receipt["assets"])=={"BUILD.json","fork-stable.json",asset,asset+".sig"}
+assert receipt["assets"][asset]=={"bytes":113674744,"sha256":"37958483ace80cb33a6025c878e6017c3c1fb6a7298ea816fdd9b77f1148e542"}
+for n,pin in receipt["assets"].items():
+ f=p/n; assert f.is_file() and not f.is_symlink()
+ assert f.stat().st_size==pin["bytes"] and hashlib.sha256(f.read_bytes()).hexdigest()==pin["sha256"]
+shutil.copyfile(p/asset,r/"app.AppImage")
+dashboard=pathlib.Path("/dashboard/manifest.json").read_bytes()
+assert hashlib.sha256(dashboard).hexdigest()=="c00c823b73ae88ec577a95e54a2cf352861444b631f85000fca1fec87c3e0fd2"
+(r/"dashboard"/"manifest.json").write_bytes(dashboard)
+negative=json.loads(dashboard)
+negative["id"]="example.synthetic-permission-denial"
+negative["displayName"]="Synthetic permission denial"
+negative["permissions"]=[{"capability":"snapshot.read","scope":"activeRepo"}]
+negative["contributes"]["views"][0]["id"]="synthetic-denial"
+negative["contributes"]["views"][0]["title"]="Never enabled synthetic view"
+(r/"negative"/"manifest.json").write_text(json.dumps(negative,indent=2)+"\n")
+for n,sha in {"manifest.json":"0b876a0ca50d1187f6b3dcf9dacae2265ac39da411bfe46cb436eb4377903abf",
+              "component.wasm":"33fbbce1b342c007f7d618b9807375257eab3e5fdd2e2a6184ca56261142c2eb"}.items():
+ b=(pathlib.Path("/guest")/n).read_bytes(); assert hashlib.sha256(b).hexdigest()==sha
+ (r/"status-consumer"/n).write_bytes(b)
+seeds={str(x.relative_to(r)):hashlib.sha256(x.read_bytes()).hexdigest() for kind in ("dashboard","negative","status-consumer") for x in (r/kind).iterdir()}
+pathlib.Path("/evidence/fixture-package-seed.json").write_text(json.dumps(seeds,indent=2))
+# No pre-populated extension registry, permission grants or repo/provider accounts.
+pathlib.Path(os.environ["GD_SETTINGS_DIR"],"settings.json").write_text(json.dumps({"settings":{"recentRepos":[{"path":str(r/"FixtureRepo"),"name":"FixtureRepo","lastOpenedAt":"2027-01-01T00:00:00Z"}],"analyticsEnabled":False,"recordReplay":False,"seenAnalyticsNotice":True,"autoCheckUpdates":False,"autoFetch":False,"closeToTray":False,"theme":"light","uiLanguage":"en"}}))
+PY
+repo="$root/FixtureRepo"
+git -C "$repo" init --object-format=sha1 -b main
+git -C "$repo" config user.name "GE Synthetic Test"
+git -C "$repo" config user.email "test@example.invalid"
+git -C "$repo" config commit.gpgsign false
+printf "committed synthetic text\n" > "$repo/tracked.txt"
+git -C "$repo" add tracked.txt
+git -C "$repo" commit -m "synthetic staged count fixture"
+printf "unstaged synthetic edit\n" > "$repo/tracked.txt"
+printf "staged synthetic addition\n" > "$repo/staged.txt"
+git -C "$repo" add staged.txt
+printf "untracked synthetic addition\n" > "$repo/untracked.txt"
+git -C "$repo" status --porcelain=v1 >/evidence/fixture-git-before.txt
+chmod 700 "$root/app.AppImage"
+(cd "$root" && ./app.AppImage --appimage-extract >/evidence/app-extract.log 2>&1)
+test -x "$root/squashfs-root/AppRun"
+# All input is synthetic. No external account, credentials, ambient network,
+# test bridge or worker execution outside the actual user-visible prompts.
+xvfb-run -a -s '-screen 0 1440x900x24' dbus-run-session -- bash -c '
+ set -euo pipefail
+ root="$GE_PLUGIN_ROOT"
+ test -n "${DISPLAY:-}" && test -n "${XAUTHORITY:-}"
+ dbus-update-activation-environment DISPLAY XAUTHORITY
+ openbox --sm-disable >/evidence/window-manager.log 2>&1 & wm=$!
+ app=""
+ cleanup() {
+   if test -n "$app"; then kill -TERM -- "-$app" 2>/dev/null || true; sleep .3; kill -KILL -- "-$app" 2>/dev/null || true; wait "$app" 2>/dev/null || true; fi
+   kill "$wm" 2>/dev/null || true
+ }
+ trap cleanup EXIT
+ if command -v gsettings >/dev/null; then
+   gsettings set org.gnome.desktop.interface toolkit-accessibility true || true
+ fi
+ setsid "$root/squashfs-root/AppRun" >/evidence/app.log 2>&1 & app=$!
+ xid=""
+ for ((i=0;i<90;i++)); do
+   kill -0 "$app" || { echo "App exited before accessibility qualification"; exit 1; }
+   candidates=$(xdotool search --onlyvisible --name "^GitEverything$" 2>/dev/null || true)
+   if test -n "$candidates" && test "$(wc -l <<< "$candidates")" -eq 1; then
+     pid=$(xdotool getwindowpid "$candidates")
+     exe=$(readlink -f "/proc/$pid/exe")
+     if test "$pid" = "$app" && [[ "$exe" == "$root/squashfs-root/"* ]]; then xid="$candidates"; break; fi
+   fi
+   sleep .5
+ done
+ test -n "$xid" || { echo "No unique exact signed AppImage visible window"; exit 1; }
+ pgrep -g "$app" -f WebKitWebProcess >/evidence/web-process.txt
+ test -s /evidence/web-process.txt
+ timeout 120s python3 -B /diagnostic.py --pid "$app" --xid "$xid" --root "$root" --app-root "$root/squashfs-root" --output /evidence
+'
+# File integrity after diagnostic and cleanup. No native selection performed.
+git -C "$repo" status --porcelain=v1 >/evidence/fixture-git-after.txt
+cmp /evidence/fixture-git-before.txt /evidence/fixture-git-after.txt
+python3 - <<'PY'
+import hashlib,json,os,pathlib
+r=pathlib.Path(os.environ["GE_PLUGIN_ROOT"]);p=json.loads(pathlib.Path("/evidence/fixture-package-seed.json").read_text())
+assert all(hashlib.sha256((r/n).read_bytes()).hexdigest()==h for n,h in p.items())
+pathlib.Path("/evidence/fixture-package-integrity.json").write_text(json.dumps({"sourceFilesUnchanged":True,"files":p,"caseAdmitted":False},indent=2))
+PY
