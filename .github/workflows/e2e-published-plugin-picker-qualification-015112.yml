@@ -1,0 +1,115 @@
+name: Published plugin picker qualification 0.15.112
+on:
+  push:
+    branches: ['test/e2e-published-plugin-picker-qualification-015112']
+permissions:
+  contents: read
+jobs:
+  smoke:
+    if: github.repository == 'flowforever/GitEverything' && github.repository_id == '1460836179' && github.ref == 'refs/heads/test/e2e-published-plugin-picker-qualification-015112'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Exact focused picker closure on diagnostic source
+        shell: python
+        run: |
+          import os,pathlib,subprocess
+          v4="3684b5c0c7b2562c601fb4d3b1ab8c9a13ed37cd"
+          source="aac2f540665f6c282ac2887d21b29e463c2ac0cd"
+          def git(*args):return subprocess.check_output(["git",*args],text=True).strip()
+          assert git("rev-parse","HEAD")==os.environ["GITHUB_SHA"]
+          diagnostic="79be3b08de0180cd10afc50e30ac495eedc97233"
+          assert git("rev-parse","HEAD^")==diagnostic
+          assert git("rev-parse","HEAD^^")==v4
+          subprocess.run(["git","merge-base","--is-ancestor",source,v4],check=True)
+          expected={
+              ".github/workflows/e2e-published-plugin-picker-qualification-015112.yml",
+              "scripts/e2e-published-plugin-picker-input.py",
+              "scripts/e2e-published-plugin-picker-qualification.sh",
+              "scripts/e2e-published-plugin-picker-qualification.py",
+          }
+          assert set(git("diff","--name-only",diagnostic,"HEAD").splitlines())==expected
+          for name in expected:
+              assert subprocess.check_output(["git","show","HEAD:"+name])==pathlib.Path(name).read_bytes(),name
+          pins={
+              "scripts/e2e-published-plugin-linux.py":"3dd68ef1e04401d8d7d32720786a06e799746719",
+              "test/e2e/published-plugin-smoke/Dockerfile":"79c05271de37989cf5ed520640dfba7876f427b2",
+              "test/e2e/published-plugin-smoke/fixtures/status-consumer/component.wasm":"9e50d8d7a96f4c0747c8b55502bd60d15c0c8cdb",
+              "test/e2e/published-plugin-smoke/fixtures/status-consumer/manifest.json":"a41c35f8774ed624045c3c38e2ec6b518a99e90a",
+              "examples/plugins/repo-dashboard/manifest.json":"37f34c748181bc6536d11528c4556416ca4a133a",
+          }
+          assert git("hash-object","--no-filters","scripts/e2e-published-plugin-chooser-diagnostic.py")=="eb84a6e1726fded852fdd23f8d4e94d9ebf6b016"
+          assert git("rev-parse",diagnostic+":scripts/e2e-published-plugin-chooser-diagnostic.py")=="eb84a6e1726fded852fdd23f8d4e94d9ebf6b016"
+          for name,blob in pins.items():
+              assert git("hash-object","--no-filters",name)==blob,name
+              assert git("rev-parse",v4+":"+name)==blob,name
+          out=pathlib.Path(os.environ["RUNNER_TEMP"])/"ge-published-plugin-evidence"
+          out.mkdir()
+      - uses: actions/checkout@v7
+        with:
+          ref: 90ddf265096a44ac1ca567ff7c485cdd20c32d48
+          path: prior-smoke
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Verify exact signed .112 asset
+        run: |
+          python -m pip install --disable-pip-version-check --only-binary=:all: cryptography==50.0.0
+          python scripts/e2e-published-plugin-picker-input.py prior-smoke "$RUNNER_TEMP/ge-published-plugin-input" > "$RUNNER_TEMP/ge-published-plugin-evidence/published-input.json"
+      - name: Existing V4 runtime dependencies only (no application compilation)
+        run: |
+          docker build -f test/e2e/published-plugin-smoke/Dockerfile -t ge-published-plugin-runtime test/e2e/published-plugin-smoke
+          docker image inspect ge-published-plugin-runtime --format '{{.Id}}' > "$RUNNER_TEMP/ge-published-plugin-evidence/container-image.txt"
+      - name: Qualify only exact dashboard picker and stop at review
+        run: |
+          docker run --rm --network none \
+            -e GE_PLUGIN_SMOKE_CONTAINER=offline-fixture \
+            -e GITHUB_REPOSITORY -e GITHUB_REPOSITORY_ID -e GITHUB_REF -e GITHUB_SHA \
+            -e GITHUB_RUN_ID -e GITHUB_RUN_ATTEMPT -e GITHUB_EVENT_NAME -e GITHUB_JOB \
+            -v "$RUNNER_TEMP/ge-published-plugin-input:/packages:ro" \
+            -v "$RUNNER_TEMP/ge-published-plugin-evidence:/evidence" \
+            -v "$GITHUB_WORKSPACE/examples/plugins/repo-dashboard:/dashboard:ro" \
+            -v "$GITHUB_WORKSPACE/test/e2e/published-plugin-smoke/fixtures/status-consumer:/guest:ro" \
+            -v "$GITHUB_WORKSPACE/scripts/e2e-published-plugin-picker-qualification.sh:/script.sh:ro" \
+            -v "$GITHUB_WORKSPACE/scripts/e2e-published-plugin-linux.py:/driver.py:ro" \
+            -v "$GITHUB_WORKSPACE/scripts/e2e-published-plugin-chooser-diagnostic.py:/diagnostic.py:ro" \
+            -v "$GITHUB_WORKSPACE/scripts/e2e-published-plugin-picker-qualification.py:/picker-qualification.py:ro" \
+            ge-published-plugin-runtime bash /script.sh
+      - name: Verify focused picker receipt and stop-before-install evidence without case admission
+        shell: python
+        run: |
+          import hashlib,json,os,pathlib
+          out=pathlib.Path(os.environ["RUNNER_TEMP"])/"ge-published-plugin-evidence"
+          r=json.loads((out/"picker-qualification.json").read_text())
+          assert r["outcome"]=="focused-picker-qualified" and r["caseAdmitted"] is False and r["checks"]==[]
+          assert r["sourceSha"]==os.environ["GITHUB_SHA"] and r["runId"]==os.environ["GITHUB_RUN_ID"] and r["attempt"]==os.environ["GITHUB_RUN_ATTEMPT"]
+          assert r["stableSourceSha"]=="aac2f540665f6c282ac2887d21b29e463c2ac0cd"
+          for k in ("consentPerformed","pluginInstalled"):assert r[k] is False
+          for k in ("showLocationPerformed","syntheticPathInputPerformed","exactPathVerified","openActionPerformed","pickerSelectionPerformed","reviewReached","reviewInstallDisabledControlPresent"):assert r[k] is True
+          assert r["ownedChooser"]["title"]=="Choose extension directory"
+          assert r["qualifiedOpen"]["name"]=="Open" and r["qualifiedOpen"]["action"]=="click"
+          names=["owned-chooser-before-location","qualified-path-field-before-input","exact-synthetic-path-readback","review-before-install-stop"]
+          assert [x["label"] for x in r["captures"]]==names
+          for capture in r["captures"]:
+              e=capture["screenshot"]
+              p=out/e["name"];assert p.parent==out and p.name==capture["label"]+".png" and not p.is_symlink()
+              assert hashlib.sha256(p.read_bytes()).hexdigest()==e["sha256"]
+              assert "roster" in capture and len(capture["roster"]["rows"])<=1200
+          assert json.loads((out/"fixture-package-integrity.json").read_text())["sourceFilesUnchanged"] is True
+          assert (out/"fixture-git-before.txt").read_bytes()==(out/"fixture-git-after.txt").read_bytes()
+          print("FOCUSED PICKER QUALIFICATION ONLY: review reached, no plugin install, consent or E2E credit")
+      - name: Upload exact focused picker evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: ge-published-plugin-picker-qualification-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ge-published-plugin-evidence
+          if-no-files-found: error
+          retention-days: 7
