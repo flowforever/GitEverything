@@ -120,10 +120,12 @@ jobs:
       - name: Qualify exact static Linux Worker build and held binary before stable release
         if: matrix.platform == 'linux'
         shell: bash
-        env:
-          CARGO_PROFILE_DEV_DEBUG: ''
         run: |
           set -euo pipefail
+          # Cargo parses an empty profile variable as invalid. Match stable's
+          # absent variable without changing the ordinary test job's profile.
+          unset CARGO_PROFILE_DEV_DEBUG
+          test -z "${CARGO_PROFILE_DEV_DEBUG+x}"
           sudo apt-get update && sudo apt-get install -y musl-tools
           rustup target add --toolchain 1.98.0 x86_64-unknown-linux-musl
           /usr/bin/python3 -B plugin-host/ci/preview_worker_linux_static.native.py | tee "$RUNNER_TEMP/plugin-worker-tests/static-worker-native.log"

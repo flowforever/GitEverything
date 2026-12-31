@@ -79,7 +79,10 @@ def build(root,output,arch):
     argv=["cargo","+1.98.0","build","--locked","--release","--manifest-path","plugin-host/Cargo.toml","--target",target,"--target-dir",str(output/"cargo-target"),"--bin","ge-plugin-host","--jobs","2"]
     shim=output/"static-elf-inspector"
     compile_inspector(root,shim,env)
-    run(argv,root,cargo_env)
+    try:
+        run(argv,root,cargo_env)
+    except subprocess.CalledProcessError as exc:
+        raise ValueError("locked static Worker compilation failed:\n"+(exc.stderr or "")[-16000:]) from exc
     exe=output/"cargo-target"/target/"release/ge-plugin-host"
     # Cargo can give the exact output its standard second hardlink. The
     # caller holds/copies it to an exclusive single-link staged file, then
