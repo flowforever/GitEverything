@@ -55,3 +55,152 @@ export function createNativeClick({ api, dom, until, guard, label }) {
     }
   };
 }
+
+// Linux Worktrees owns its retry decision outside this helper. Even an
+// intercepted WebDriver command is terminal here; no generic retry loop.
+export async function clickObservedWorktreesOnce({ api, guard, verify }) {
+  const using = "xpath";
+  const value =
+    '//button[@data-slot="tabs-trigger" and normalize-space(.)="Worktrees" and not(@disabled) and not(@aria-disabled="true")]';
+  const result = await api("POST", "/element", { using, value });
+  const id = result?.[ELEMENT];
+  assert.ok(id, "Exact WebDriver Worktrees element missing");
+  guard();
+  assert.equal(
+    await verify({ [ELEMENT]: id }),
+    true,
+    "Exact Worktrees witness/hit target changed before native click",
+  );
+  await api("POST", "/element/" + id + "/click", {});
+}
+
+// Worktrees is a read-only idempotent tab, not a Git action. A successful
+// WebDriver command alone is not proof that WebKit delivered the click.
+// Never retry an observed (or ambiguous) trusted input; only one attempt
+// may be repeated after an explicit zero-event witness with the exact
+// original active Changes page, unchanged focus and settled overlay.
+export async function openObservedNativeWorktrees({
+  until,
+  guard,
+  isActive,
+  visibleWorktrees,
+  ready,
+  arm,
+  click,
+  settle,
+  observe,
+  clear,
+}) {
+  if (await visibleWorktrees()) {
+    assert.equal(
+      await isActive(),
+      true,
+      "native Worktrees checkout not active",
+    );
+    guard();
+    return;
+  }
+  const prepare = async () => {
+    await until(
+      async () => (await isActive()) && (await ready()),
+      "settled exact Changes navigation and foreground focus",
+    );
+    guard();
+    assert.equal(await isActive(), true);
+  };
+  const noDispatch = (state) => {
+    assert.equal(
+      state.trustedEvents,
+      0,
+      "trusted native input arrived before retry",
+    );
+    assert.equal(state.foreignEvents, 0);
+    assert.equal(state.exactClicks, 0);
+    assert.equal(
+      state.worktrees,
+      false,
+      "page changed without observed trusted click",
+    );
+    assert.equal(
+      state.changesReady,
+      true,
+      "navigation state changed without trusted delivery",
+    );
+    assert.equal(
+      state.focusUnchanged,
+      true,
+      "ambiguous native focus change without click",
+    );
+  };
+  await prepare();
+  assert.equal(await arm(), true, "exact native Worktrees witness not armed");
+  try {
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      if (attempt === 2) {
+        await prepare();
+        // Keep the same passive listener alive across the retry boundary:
+        // a delayed trusted event cannot silently disappear with a reset.
+        noDispatch(await observe());
+      }
+      await click();
+      await settle();
+      const initial = await until(async () => {
+        const state = await observe();
+        return state?.framesSettled === true && state;
+      }, "actual native Worktrees click observation");
+      console.log(
+        "Native Worktrees click witness",
+        JSON.stringify({ attempt, ...initial }),
+      );
+      assert.equal(
+        initial.foreignEvents,
+        0,
+        "trusted input reached a foreign target",
+      );
+      assert.ok(
+        initial.exactClicks <= 1,
+        "unexpected repeat trusted Worktrees click",
+      );
+      if (initial.trustedEvents > 0) {
+        // If delivery occurred (or even a partial trusted input was seen),
+        // the real navigation must complete without another click.
+        const final = await until(async () => {
+          const state = await observe();
+          return state?.worktrees === true && state;
+        }, "actual visible Worktrees page after trusted native input");
+        console.log(
+          "Native Worktrees final click witness",
+          JSON.stringify({ attempt, ...final }),
+        );
+        assert.equal(final.foreignEvents, 0);
+        assert.equal(
+          final.exactClicks,
+          1,
+          "missing exact trusted Worktrees click",
+        );
+        assert.equal(
+          await isActive(),
+          true,
+          "native Worktrees switched checkout",
+        );
+        guard();
+        return;
+      }
+      noDispatch(initial);
+      assert.equal(
+        await isActive(),
+        true,
+        "checkout changed without trusted delivery",
+      );
+      guard();
+      assert.equal(
+        attempt,
+        1,
+        "native driver did not deliver the one allowed Worktrees retry",
+      );
+    }
+  } finally {
+    await clear();
+  }
+  throw new Error("unreachable native Worktrees navigation");
+}

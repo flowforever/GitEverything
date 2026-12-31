@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createNativeClick } from "./e2e-native-click.mjs";
+import {
+  clickObservedWorktreesOnce,
+  createNativeClick,
+  openObservedNativeWorktrees,
+} from "./e2e-native-click.mjs";
 
 function fixture({
   interceptions = 0,
@@ -78,6 +82,195 @@ test("invisible controls and invalid fixture never click", async () => {
     await assert.rejects(f.run());
     assert.equal(f.counts().clicks, 0);
   }
+});
+
+test("observed Linux Worktrees one-shot never retries intercepted or uncertain native commands", async () => {
+  for (const failure of [
+    'WebDriver: {"error":"element click intercepted"}',
+    "socket closed after dispatch",
+    null,
+  ]) {
+    const calls = [];
+    const reference = { "element-6066-11e4-a52e-4f735466cecf": "held" };
+    const run = () =>
+      clickObservedWorktreesOnce({
+        guard: () => calls.push("guard"),
+        verify: async (value) => {
+          assert.deepEqual(value, reference);
+          calls.push("verify");
+          return true;
+        },
+        api: async (method, endpoint, body) => {
+          assert.equal(method, "POST");
+          calls.push(endpoint);
+          if (endpoint === "/element") {
+            assert.ok(body.value.includes('@data-slot="tabs-trigger"'));
+            assert.ok(body.value.includes('normalize-space(.)="Worktrees"'));
+            return reference;
+          }
+          assert.equal(endpoint, "/element/held/click");
+          assert.deepEqual(body, {});
+          if (failure) throw new Error(failure);
+        },
+      });
+    if (failure) await assert.rejects(run());
+    else await run();
+    assert.deepEqual(calls, [
+      "/element",
+      "guard",
+      "verify",
+      "/element/held/click",
+    ]);
+  }
+});
+test("observed Linux Worktrees never clicks stale hit, late input, or a foreign fixture", async () => {
+  for (const failGuard of [false, true]) {
+    const calls = [];
+    await assert.rejects(
+      clickObservedWorktreesOnce({
+        guard: () => {
+          if (failGuard) throw new Error("foreign fixture");
+        },
+        verify: async () => false,
+        api: async (method, endpoint) => {
+          calls.push(endpoint);
+          return { "element-6066-11e4-a52e-4f735466cecf": "held" };
+        },
+      }),
+    );
+    assert.deepEqual(calls, ["/element"]);
+  }
+});
+
+const settledNoInput = {
+  framesSettled: true,
+  trustedEvents: 0,
+  exactClicks: 0,
+  foreignEvents: 0,
+  changesReady: true,
+  worktrees: false,
+  focusUnchanged: true,
+};
+const exactInput = {
+  ...settledNoInput,
+  trustedEvents: 5,
+  exactClicks: 1,
+  changesReady: false,
+  worktrees: true,
+  focusUnchanged: false,
+};
+function navigationFixture(
+  states,
+  {
+    active = true,
+    ready = true,
+    visible = false,
+    guardError = false,
+    clickError = false,
+  } = {},
+) {
+  let clicks = 0,
+    armed = 0,
+    cleared = 0;
+  const observations = [...states];
+  const run = () =>
+    openObservedNativeWorktrees({
+      until: async (fn, label) => {
+        const result = await fn();
+        if (!result) throw new Error(label);
+        return result;
+      },
+      guard: () => {
+        if (guardError) throw new Error("foreign checkout");
+      },
+      isActive: async () => active,
+      visibleWorktrees: async () => visible,
+      ready: async () => ready,
+      arm: async () => {
+        armed++;
+        return true;
+      },
+      click: async () => {
+        clicks++;
+        if (clickError) throw new Error("uncertain native click");
+      },
+      settle: async () => {},
+      observe: async () => observations.shift() ?? settledNoInput,
+      clear: async () => {
+        cleared++;
+      },
+    });
+  return { run, counts: () => ({ clicks, armed, cleared }) };
+}
+test("observed exact trusted Worktrees navigation needs no retry", async () => {
+  const f = navigationFixture([exactInput, exactInput]);
+  await f.run();
+  assert.deepEqual(f.counts(), { clicks: 1, armed: 1, cleared: 1 });
+});
+test("only explicit zero trusted input and unchanged active focus permits one idempotent Worktrees retry", async () => {
+  const f = navigationFixture([
+    settledNoInput,
+    settledNoInput,
+    exactInput,
+    exactInput,
+  ]);
+  await f.run();
+  assert.deepEqual(f.counts(), { clicks: 2, armed: 1, cleared: 1 });
+  const stopped = navigationFixture([
+    settledNoInput,
+    settledNoInput,
+    settledNoInput,
+  ]);
+  await assert.rejects(stopped.run(), /one allowed Worktrees retry/);
+  assert.deepEqual(stopped.counts(), { clicks: 2, armed: 1, cleared: 1 });
+});
+test("late trusted input observed before the retry remains failure, no second click", async () => {
+  const f = navigationFixture([
+    settledNoInput,
+    { ...exactInput, worktrees: false },
+  ]);
+  await assert.rejects(f.run(), /trusted native input arrived before retry/);
+  assert.deepEqual(f.counts(), { clicks: 1, armed: 1, cleared: 1 });
+});
+test("never repeats observed, partial, foreign or ambiguous native Worktrees input", async () => {
+  for (const [states, reason] of [
+    [
+      [{ ...exactInput, worktrees: false }, settledNoInput],
+      /actual visible Worktrees page after trusted native input/,
+    ],
+    [
+      [
+        { ...exactInput, exactClicks: 0 },
+        { ...exactInput, exactClicks: 0 },
+      ],
+      /missing exact trusted Worktrees click/,
+    ],
+    [[{ ...exactInput, foreignEvents: 1 }], /foreign target/],
+    [[{ ...settledNoInput, focusUnchanged: false }], /ambiguous native focus/],
+    [[{ ...settledNoInput, changesReady: false }], /navigation state changed/],
+    [
+      [{ ...settledNoInput, worktrees: true }],
+      /without observed trusted click/,
+    ],
+  ]) {
+    const f = navigationFixture(states);
+    await assert.rejects(f.run(), reason);
+    assert.deepEqual(f.counts(), { clicks: 1, armed: 1, cleared: 1 });
+  }
+});
+test("native Worktrees witness requires exact active checkout and settled UI; uncertain click errors do not retry", async () => {
+  for (const opts of [
+    { active: false },
+    { ready: false },
+    { guardError: true },
+  ]) {
+    const f = navigationFixture([], opts);
+    await assert.rejects(f.run());
+    assert.deepEqual(f.counts(), { clicks: 0, armed: 0, cleared: 0 });
+  }
+  const f = navigationFixture([], { clickError: true });
+  await assert.rejects(f.run(), /uncertain native click/);
+  assert.deepEqual(f.counts(), { clicks: 1, armed: 1, cleared: 1 });
 });
 
 import {

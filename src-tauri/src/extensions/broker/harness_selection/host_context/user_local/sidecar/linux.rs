@@ -82,7 +82,7 @@ fn request(head:&str,generation:u64,counts:[u32;4],call:Uuid)->Result<[u8;81]>{
     let mut raw=[0;81];raw[..8].copy_from_slice(b"GEWTST1Q");raw[8..24].copy_from_slice(call.as_bytes());
     raw[24]=(head.len()/2) as u8;
     let nibble=|b:u8|if b.is_ascii_digit(){b-b'0'}else{b-b'a'+10};
-    for (i,pair) in head.as_bytes().chunks_exact(2).enumerate(){raw[25+i]=nibble(pair[0])*16+nibble(pair[1]);}
+    for (i,pair) in head.as_bytes().as_chunks::<2>().0.iter().enumerate(){raw[25+i]=nibble(pair[0])*16+nibble(pair[1]);}
     if raw[25..57].iter().all(|b|*b==0){return Err(unavailable())}
     raw[57..65].copy_from_slice(&generation.to_be_bytes());
     for(i,n)in counts.into_iter().enumerate(){raw[65+4*i..69+4*i].copy_from_slice(&n.to_be_bytes());}

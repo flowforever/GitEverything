@@ -295,6 +295,9 @@ impl BridgeChannel{
         self.verify().await
     }
     pub(crate) async fn verify_accept(&self)->UiResult<()>{self.verify().await}
+    // Keep the one-use invocation/receipt, actual result, live native scope,
+    // admission/window and deadline explicit for every atomic result write.
+    #[allow(clippy::too_many_arguments)]
     pub(crate) async fn write_capability_result(&mut self,invocation:&Invocation,receipt:&str,value:Value,
         scope:&crate::extensions::broker::capability_registry::user_local_agent::LocalAgentRunScope,
         admission:&super::super::LocalAdmission,window:&super::super::WebviewWindow,deadline:Instant)->UiResult<()>{

@@ -124,8 +124,6 @@ async fn input_write(input:&mut NativeInput,wire:Vec<u8>)->Result<()>{input.writ
 type NativeEnvironment=();
 #[cfg(windows)]
 type NativeEnvironment=windows_child::WinEnvironment;
-#[cfg(unix)]
-fn environment(_: &LocalAdmission,_:&std::path::Path)->Result<NativeEnvironment>{Ok(())}
 #[cfg(windows)]
 fn environment(a:&LocalAdmission,session:&std::path::Path)->Result<NativeEnvironment>{
     windows_child::environment(a.profile().ok_or("local Pi profile missing")?,session)
@@ -273,10 +271,12 @@ impl PiClient{
         let session_dir=tempfile::Builder::new().prefix("giteverything-local-pi-").tempdir().map_err(|_|"private Pi session directory unavailable")?;
         #[cfg(windows)]
         let session_dir=tempfile::Builder::new().prefix("ge-local-pi-").tempdir_in(admission.profile().ok_or("local Pi profile missing")?).map_err(|_|"private Pi session directory unavailable")?;
-        let env=environment(&admission,session_dir.path())?;
+        #[cfg(windows)] let native_env=environment(&admission,session_dir.path())?;
+        #[cfg(windows)] let env=&native_env;
+        #[cfg(unix)] let env=&();
         // The --version executable is the exact same user-selected Node/CLI
         // pair, started only after affirmative native launch consent.
-        let(mut version,version_in,mut version_out)=spawn_cli(&admission,window,session_dir.path(),&env,true,None)?;
+        let(mut version,version_in,mut version_out)=spawn_cli(&admission,window,session_dir.path(),env,true,None)?;
         drop(version_in);
         let deadline=admission.expires().min(Instant::now()+IO_TTL);
         let result=tokio::time::timeout_at(tokio::time::Instant::from_std(deadline),async{
@@ -295,7 +295,7 @@ impl PiClient{
         }else{None};
         admission.verify(window).await?;
         let module=stage.as_ref().map(PiBridgeStage::module_path).transpose()?;
-        let(child,mut stdin,stdout)=spawn_cli(&admission,window,session_dir.path(),&env,false,module)?;
+        let(child,mut stdin,stdout)=spawn_cli(&admission,window,session_dir.path(),env,false,module)?;
         let bridge=if let Some(stage)=stage{Some(stage.ready(admission.expires()).await?)}else{None};
         let mut reader=LineReader{stdout,buffer:Vec::new()};
         let request=Uuid::new_v4();
@@ -305,7 +305,10 @@ impl PiClient{
         let(session,message_count,model)=state_response(&raw,request,None)?;
         confirm_action(&admission,window,"Approve configured Pi model",format!("Connect to configured Pi model {}/{}? The host has not verified provider account or entitlement. Sending prompts may incur provider charges.",model.provider,model.id),"Use this model").await?;
         admission.verify(window).await?;
-        Ok(Self{admission,child,stdin:Some(stdin),reader,_session_dir:session_dir,environment:env,session,message_count,model,transport:Uuid::new_v4(),active:None,bridge})
+        Ok(Self{admission,child,stdin:Some(stdin),reader,_session_dir:session_dir,environment:{
+            #[cfg(windows)]{native_env}
+            #[cfg(unix)]{()}
+        },session,message_count,model,transport:Uuid::new_v4(),active:None,bridge})
     }
     fn input(&mut self)->Result<&mut NativeInput>{self.stdin.as_mut().ok_or_else(||"local Pi input closed".into())}
     pub(crate) async fn send(&mut self,window:&WebviewWindow,prompt:String)->Result<Uuid>{

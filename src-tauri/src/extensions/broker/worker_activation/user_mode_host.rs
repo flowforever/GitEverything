@@ -269,8 +269,8 @@ impl<'a> UserModeHostSession<'a>{
             check()?;let ns=storage_namespace(&self.identity);
             let value=match op{
                 Operation::StorageGet{schema,key}=>json!({"value":self.broker.storage.get(&ns,schema,&key)?}),
-                Operation::StorageSet{schema,key,value}=>{self.broker.storage.set(&ns,schema,&key,value,&check)?;json!({"written":true})},
-                Operation::StorageDelete{schema,key}=>{self.broker.storage.delete(&ns,schema,&key,&check)?;json!({"deleted":true})},
+                Operation::StorageSet{schema,key,value}=>{self.broker.storage.set(&ns,schema,&key,value,check)?;json!({"written":true})},
+                Operation::StorageDelete{schema,key}=>{self.broker.storage.delete(&ns,schema,&key,check)?;json!({"deleted":true})},
                 _=>return Err(denied()),
             };check()?;Ok(value)
         })();

@@ -20,7 +20,7 @@ mod bridge_ipc;
 pub(crate) use bridge_ipc::{BridgeEvent,Invocation};
 pub(crate) enum OpenCodeInput{
     Provider(Vec<u8>),
-    #[cfg(any(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64")),target_os="macos",windows))]Capability(BridgeEvent),
+    #[cfg(any(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64")),target_os="macos",windows))]Capability(Box<BridgeEvent>),
 }
 fn bridge_permissions()->serde_json::Value{serde_json::json!([
     {"action":"*","resource":"*","effect":"deny"},
@@ -114,6 +114,9 @@ async fn verify_bridge_plugins(admission:&LocalAdmission,window:&WebviewWindow,p
     let(status,raw)=request(admission,window,peer,Some(token),Method::Get,path,None,expires).await?;
     require(status==200)?;stage.check_plugin_inventory(raw.as_slice())?;stage.verify()
 }
+// Preserve explicit native owner/peer/token/session/checkout/resume/deadline
+// and exact provider/tool-mode bindings across the bootstrap proof.
+#[allow(clippy::too_many_arguments)]
 async fn bootstrap(admission:&LocalAdmission,window:&WebviewWindow,peer:&Arc<LocalPeer>,token:&Secret,session:&str,directory:&str,resume:Option<[u8;32]>,expires:Instant,auth:OpenCodeAuthInput,repo_bridge:bool)->UiResult<(InitialState,Sse,[u8;32])>{
     verify(admission,window,peer,expires).await?;
     let verifier=map(BootstrapVerifier::new_user_local_opencode(session.to_owned(),directory.to_owned(),resume))?;
@@ -347,7 +350,7 @@ impl OpenCodeClient{
     pub(crate) async fn read_input(&mut self)->UiResult<OpenCodeInput>{
         #[cfg(any(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64")),target_os="macos",windows))] if let Some(worker)=self.bridge_worker.as_mut(){return tokio::select!{
             frame=self.stream.next()=>frame.map(OpenCodeInput::Provider),
-            event=worker.read_event()=>event.map(OpenCodeInput::Capability),
+            event=worker.read_event()=>event.map(|event|OpenCodeInput::Capability(Box::new(event))),
         }}
         self.stream.next().await.map(OpenCodeInput::Provider)
     }

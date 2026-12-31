@@ -5,7 +5,11 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { createNativeClick } from "./e2e-native-click.mjs";
+import {
+  clickObservedWorktreesOnce,
+  createNativeClick,
+  openObservedNativeWorktrees,
+} from "./e2e-native-click.mjs";
 import {
   clearNativeWorktreeSearch,
   macWorktreeSelectedBackspace,
@@ -209,16 +213,129 @@ async function testOneNativeWorktree(
   // React Activity keeps hidden panels mounted. Mere DOM presence is not
   // proof that the Worktrees tab is visible, especially after Stash returns
   // to Changes. Require a rendered, non-empty page before its controls.
-  const visibleWorktrees = () =>
+  const legacyVisibleWorktrees = () =>
     dom(`
     return [...document.querySelectorAll(".ge-worktrees-page")].some(page => {
       const r=page.getBoundingClientRect();
       return r.width > 0 && r.height > 0 && getComputedStyle(page).visibility === "visible" &&
         !page.closest("[hidden]") && page.getClientRects().length > 0;
     });`);
+  const visibleWorktrees = () => dom(navigationState + "return worktrees;");
+  // This passive witness is confined to the native test page. It observes
+  // real trusted input in the capture phase and never dispatches a DOM event,
+  // changes an application store, or touches Git. WebKit may acknowledge a
+  // WebDriver click while a previous dialog's native focus is still settling.
+  const witnessKey = "__geNativeWorktreesClickWitnessV1";
+  const navigationState = `
+    const visible = e => {
+      if (!e || !e.isConnected || e.closest("[hidden],[aria-hidden='true']")) return false;
+      const r=e.getBoundingClientRect(), s=getComputedStyle(e);
+      return r.width>0&&r.height>0&&e.getClientRects().length>0&&s.visibility==="visible"&&s.display!=="none";
+    };
+    const overlays='[data-slot="dialog-content"],[data-slot="dropdown-menu-content"],[data-slot="popover-content"],[role="dialog"][aria-modal="true"]';
+    const focus=document.activeElement;
+    const focusReady=document.hasFocus()&&![...document.querySelectorAll(overlays)].some(visible)&&
+      (focus===document.body||visible(focus))&&!focus?.closest(overlays);
+    const pages=[...document.querySelectorAll(".repo-workbench-split[data-repo-tab]")].filter(visible);
+    const triggers=[...document.querySelectorAll('button[data-slot="tabs-trigger"]')].filter(visible);
+    const named=name=>triggers.filter(b=>b.textContent.trim()===name);
+    const targets=named("Worktrees"), changes=named("Changes");
+    const target=targets.length===1?targets[0]:null;
+    const r=target?.getBoundingClientRect();
+    const hit=r&&document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);
+    const targetReady=!!target&&!!hit&&(target===hit||target.contains(hit))&&
+      !target.disabled&&target.getAttribute("aria-disabled")!=="true";
+    const worktrees=pages.length===1&&pages[0].getAttribute("data-repo-tab")==="worktrees"&&
+      target?.getAttribute("aria-selected")==="true"&&[...pages[0].querySelectorAll(".ge-worktrees-page")].some(visible);
+    const changesReady=focusReady&&pages.length===1&&pages[0].getAttribute("data-repo-tab")==="changes"&&
+      changes.length===1&&changes[0].getAttribute("aria-selected")==="true"&&targetReady&&
+      target.getAttribute("aria-selected")==="false"&&!worktrees;
+  `;
   const openWorktrees = async () => {
-    if (!(await visibleWorktrees())) await textButton("Worktrees");
-    await until(visibleWorktrees, "actual visible Worktrees page");
+    if (process.platform !== "linux") {
+      if (!(await legacyVisibleWorktrees())) await textButton("Worktrees");
+      await until(legacyVisibleWorktrees, "actual visible Worktrees page");
+      return;
+    }
+    await openObservedNativeWorktrees({
+      until,
+      guard,
+      isActive: () => isActive(tabId(repo)),
+      visibleWorktrees,
+      ready: () => dom(navigationState + "return changesReady;"),
+      arm: () =>
+        dom(
+          navigationState +
+            `
+        const key=${JSON.stringify(witnessKey)};
+        if(!changesReady||Object.hasOwn(window,key))return false;
+        const witness={target,focus,framesSettled:false,trustedEvents:0,exactClicks:0,foreignEvents:0};
+        const types=["pointerdown","pointerup","mousedown","mouseup","click"];
+        const observe=e=>{
+          if(!e.isTrusted)return;
+          witness.trustedEvents++;
+          if(!e.composedPath().includes(witness.target)){witness.foreignEvents++;return;}
+          if(e.type==="click")witness.exactClicks++;
+        };
+        witness.dispose=()=>{for(const type of types)window.removeEventListener(type,observe,true);};
+        for(const type of types)window.addEventListener(type,observe,{capture:true,passive:true});
+        window[key]=witness;
+        return true;
+      `,
+        ),
+      click: () =>
+        clickObservedWorktreesOnce({
+          api,
+          guard,
+          verify: (reference) =>
+            api("POST", "/execute/sync", {
+              script:
+                navigationState +
+                `
+                const witness=window[${JSON.stringify(witnessKey)}];
+                const active=[...document.querySelectorAll('[data-work-tab][role="tab"]')].filter(b=>visible(b)&&b.getAttribute("aria-selected")==="true");
+                return active.length===1&&active[0].getAttribute("data-work-tab")===${JSON.stringify(tabId(repo))}&&
+                  changesReady&&!!witness&&witness.target===target&&arguments[0]===target&&
+                  witness.trustedEvents===0&&witness.foreignEvents===0&&witness.exactClicks===0&&focus===witness.focus;
+              `,
+              args: [reference],
+            }),
+        }),
+      settle: async () =>
+        assert.equal(
+          await dom(`
+        const witness=window[${JSON.stringify(witnessKey)}];
+        if(!witness)return false;
+        witness.framesSettled=false;
+        requestAnimationFrame(()=>requestAnimationFrame(()=>{witness.framesSettled=true;}));
+        return true;
+      `),
+          true,
+          "native Worktrees paint witness unavailable",
+        ),
+      observe: () =>
+        dom(
+          navigationState +
+            `
+        const witness=window[${JSON.stringify(witnessKey)}];
+        if(!witness)return null;
+        return {framesSettled:witness.framesSettled,trustedEvents:witness.trustedEvents,
+          exactClicks:witness.exactClicks,foreignEvents:witness.foreignEvents,
+          changesReady,worktrees,focusUnchanged:focus===witness.focus};
+      `,
+        ),
+      clear: async () =>
+        assert.equal(
+          await dom(`
+        const key=${JSON.stringify(witnessKey)};
+        const witness=window[key];
+        if(!witness)return false;
+        witness.dispose();delete window[key];return true;
+      `),
+          true,
+          "native Worktrees click witness not cleared",
+        ),
+    });
   };
   await openWorktrees();
   // The primary checkout must have a correctly disabled Remove action.

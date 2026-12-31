@@ -165,11 +165,11 @@ async fn run_action(mut worker:UserModeWorker,context:&UserModeInvocationContext
     };
     let monitoring=async{
         loop{tokio::time::sleep(Duration::from_millis(100)).await;
-            if let Err(error)=context.confirm_current(){return Err::<(),String>(error);}}
+            context.confirm_current()?;}
     };
     let result=tokio::select!{
         result=tokio::time::timeout_at(tokio::time::Instant::from_std(deadline),exchange)=>result.map_err(|_|unavailable())??,
-        _=monitoring=>return Err(unavailable()),
+        observed=monitoring=>{let _:std::result::Result<(),String>=observed;return Err(unavailable())},
     };
     drop(owned.child.take());
     let signal=context.lease.signal.clone();

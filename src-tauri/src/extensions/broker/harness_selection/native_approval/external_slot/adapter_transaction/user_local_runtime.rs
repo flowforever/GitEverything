@@ -345,12 +345,12 @@ async fn run_actor(mut adapter:Adapter,window:WebviewWindow,registry:UserLocalRu
                 }
             },
             #[cfg(any(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64")),target_os="macos",windows))]
-            Input::Frame(Ok(OpenCodeInput::Capability(BridgeEvent::Offer{invocation,reply})))=>{
+            Input::Frame(Ok(OpenCodeInput::Capability(event)))=>match *event{
+            BridgeEvent::Offer{invocation,reply}=>{
                 if active.is_none()||open.has_pending()||bridge.is_some(){break}
                 open.pending=Some((invocation,reply,Instant::now()+Duration::from_secs(5)));
             },
-            #[cfg(any(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64")),target_os="macos",windows))]
-            Input::Frame(Ok(OpenCodeInput::Capability(BridgeEvent::Accepted{invocation,receipt,mut channel,reply})))=>{
+            BridgeEvent::Accepted{invocation,receipt,mut channel,reply}=>{
                 let Some((expected,token,run,deadline))=open.offered.take()else{break};
                 if invocation!=expected||receipt!=token||active!=Some(run)||Instant::now()>=deadline{break}
                 let current=tokio::select!{biased;_=wait_retired(&mut stop,&mut owner,generation,expires)=>None,r=adapter.open_bridge_verify(&window,run)=>Some(r)};
@@ -372,6 +372,7 @@ async fn run_actor(mut adapter:Adapter,window:WebviewWindow,registry:UserLocalRu
                     r=channel.write_capability_result(&invocation,&receipt,value,scope,adapter.admission(),&window,deadline)=>Some(r)};
                 if !matches!(result,Some(Ok(())))||reply.send(Ok(channel)).is_err(){break}
             },
+            },
             Input::Frame(Ok(OpenCodeInput::Provider(frame)))=>{
                 let result=tokio::select!{biased;_=wait_retired(&mut stop,&mut owner,generation,expires)=>None,r=adapter.accept_frame(&window,frame)=>Some(r)};
                 let event=match result{Some(Ok(e))=>e,_=>break};
@@ -379,7 +380,7 @@ async fn run_actor(mut adapter:Adapter,window:WebviewWindow,registry:UserLocalRu
                     if active!=Some(event.run)||!adapter.admission().current(&window){break}
                     if event.state!=LocalRunState::Running {
                         local_run.take();if pending_callback.is_some()||offered.is_some()||open.has_pending(){break}
-                        active=None;can_resume=event.state==LocalRunState::Completed;retire_after_ack=!can_resume;
+                        active=None;can_resume=event.state==LocalRunState::Completed;retire_after_ack = !can_resume;
                     }
                     if delivery.emit(&channel,session,event).is_err(){break}
                 }
@@ -399,14 +400,31 @@ async fn run_actor(mut adapter:Adapter,window:WebviewWindow,registry:UserLocalRu
     }
 }
 #[tauri::command]
-pub(crate) fn user_local_harness_available(window:WebviewWindow)->bool{user_local_available(&window)}
+pub(crate) async fn user_local_harness_available(window:WebviewWindow)->bool{user_local_available(&window)}
 #[tauri::command]
-pub(crate) fn user_local_repo_context_available(window:WebviewWindow)->bool{
+pub(crate) async fn user_local_repo_context_available(window:WebviewWindow)->bool{
     user_local_available(&window)&&local_user_pi_bridge::available()&&window.app_handle().try_state::<UserModeRuntime>().is_some()
 }
 #[tauri::command]
-pub(crate) fn user_local_opencode_repo_context_available(window:WebviewWindow)->bool{
-    OpenCodeClient::repo_bridge_available()&&user_local_available(&window)&&window.app_handle().try_state::<UserModeRuntime>().is_some()
+pub(crate) async fn user_local_opencode_repo_context_available(window:WebviewWindow)->bool{
+    if !user_local_available(&window)||window.app_handle().try_state::<UserModeRuntime>().is_none(){return false}
+    // This provider preflight checks actual managed configuration paths
+    // (and the Windows native account/ProgramData), unlike Pi's embedded
+    // module digest. A timed-out scan keeps the existing bounded IO slot
+    // until it really finishes. No blocking filesystem work on the UI.
+    let observed=(||{
+        let host=window.app_handle().try_state::<crate::extensions::broker::harness_selection::host_context::HostContexts>()?;
+        let generation=*host.watch_window_generation().borrow();
+        Some((host.try_local_profile_io()?,generation?))
+    })();
+    let Some((permit,generation))=observed else{return false};
+    if !verify_user_local_operation_window(&window,generation,false){return false}
+    let work=tauri::async_runtime::spawn_blocking(move||{
+        let _permit=permit;
+        OpenCodeClient::repo_bridge_available()
+    });
+    matches!(tokio::time::timeout(Duration::from_secs(20),work).await,Ok(Ok(true)))&&
+        verify_user_local_operation_window(&window,generation,false)&&window.app_handle().try_state::<UserModeRuntime>().is_some()
 }
 #[tauri::command]
 pub(crate) async fn user_local_harness_start(window:WebviewWindow,state:State<'_,UserLocalRuntime>,
@@ -415,7 +433,7 @@ pub(crate) async fn user_local_harness_start(window:WebviewWindow,state:State<'_
     let registry=(*state).clone();
     let reservation=registry.reserve()?;
     let repo_context=repo_context.unwrap_or(false);
-    if repo_context&&(coding_tools||!match provider{LocalProviderInput::Pi=>user_local_repo_context_available(window.clone()),LocalProviderInput::OpenCode=>user_local_opencode_repo_context_available(window.clone())}){
+    if repo_context&&(coding_tools||!match provider{LocalProviderInput::Pi=>user_local_repo_context_available(window.clone()).await,LocalProviderInput::OpenCode=>user_local_opencode_repo_context_available(window.clone()).await}){
         return Err("local repository-context bridge unavailable".into());
     }
     let admission=user_local::approve(&window,provider.native(),coding_tools,repo_context).await?;

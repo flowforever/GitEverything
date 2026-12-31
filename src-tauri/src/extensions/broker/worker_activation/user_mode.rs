@@ -944,12 +944,12 @@ async fn run_typed(mut worker:UserModeWorker,context:&UserModeInvocationContext<
     let monitoring=async{
         loop{
             tokio::time::sleep(Duration::from_millis(100)).await;
-            if let Err(error)=context.confirm_current(){return Err::<(),String>(error);}
+            context.confirm_current()?;
         }
     };
     let result=tokio::select!{
         result=tokio::time::timeout_at(tokio::time::Instant::from_std(deadline),exchange)=>result.map_err(|_|unavailable())??,
-        _=monitoring=>return Err(unavailable()),
+        observed=monitoring=>{let _:std::result::Result<(),String>=observed;return Err(unavailable())},
     };
     // Reaped successfully; do not kill a recycled PID in Drop.
     drop(owned.child.take());
@@ -1017,11 +1017,11 @@ impl UserModeInvocationContext<'_>{
         };
         let monitoring=async{
             loop{tokio::time::sleep(Duration::from_millis(100)).await;
-                if let Err(error)=decision.confirm_current(){return Err::<(),String>(error);}}
+                decision.confirm_current()?;}
         };
         let result=tokio::select!{
             result=tokio::time::timeout_at(tokio::time::Instant::from_std(deadline),exchange)=>result.map_err(|_|unavailable())??,
-            _=monitoring=>return Err(unavailable()),
+            observed=monitoring=>{let _:std::result::Result<(),String>=observed;return Err(unavailable())},
         };
         drop(owned.child.take());
         let signal=self.lease.signal.clone();

@@ -293,9 +293,10 @@ fn oauth_route(method:Method,path:&str,sse:bool,body:Option<&[u8]>,choice:super:
     let (route,query)=path.split_once("?location%5Bdirectory%5D=")?;
     if !route.starts_with("/api/integration/")&&route!="/api/plugin"{return None}
     let bytes=query.as_bytes();
-    let exact_directory=!bytes.is_empty()&&bytes.len()<=12288&&bytes.len()%3==0&&bytes.chunks_exact(3).all(|chunk|chunk[0]==b'%'&&chunk[1..].iter().all(|b|b.is_ascii_digit()||matches!(*b,b'A'..=b'F')));
+    let (chunks,remainder)=bytes.as_chunks::<3>();
+    let exact_directory=!bytes.is_empty()&&bytes.len()<=12288&&remainder.is_empty()&&chunks.iter().all(|chunk|chunk[0]==b'%'&&chunk[1..].iter().all(|b|b.is_ascii_digit()||matches!(*b,b'A'..=b'F')));
     if sse||!exact_directory{return Some(false)}
-    let decoded=bytes.chunks_exact(3).map(|c|u8::from_str_radix(std::str::from_utf8(&c[1..]).ok()?,16).ok()).collect::<Option<Vec<_>>>();
+    let decoded=chunks.iter().map(|c|u8::from_str_radix(std::str::from_utf8(&c[1..]).ok()?,16).ok()).collect::<Option<Vec<_>>>();
     if decoded.as_deref().and_then(|v|std::str::from_utf8(v).ok())!=Some(directory){return Some(false)}
     if route=="/api/plugin"{return Some(repo_only&&method==Method::Get&&body.is_none())}
     let root=match choice{super::OpenCodeAuthInput::GithubCopilot=>"/api/integration/github-copilot",super::OpenCodeAuthInput::OpenAiCodex=>"/api/integration/openai"};
@@ -310,6 +311,9 @@ fn oauth_route(method:Method,path:&str,sse:bool,body:Option<&[u8]>,choice:super:
     }
     Some(false)
 }
+// Keep the exact method/body/auth/route and native provider/session/checkout policy
+// explicit at this validation boundary; never collapse them into caller authority.
+#[allow(clippy::too_many_arguments)]
 fn validate_route(method:Method,path:&str,sse:bool,auth:Option<&[u8]>,body:Option<&[u8]>,choice:super::OpenCodeAuthInput,directory:&str,session:&str,repo_only:bool)->Result<()>{
     require(auth.is_some_and(valid_password),AdapterError::Denied)?;
     if let Some(ok)=oauth_route(method,path,sse,body,choice,directory,repo_only){return require(ok,AdapterError::Denied)}
@@ -347,11 +351,14 @@ impl Connection{
     fn verify(&self,peer:&LocalPeer)->Result<()>{
         require(self.peer==peer.identity_digest()&&peer.accepted(self.client)?==Some(self.inode),AdapterError::Stale)
     }
+    // Explicit owned peer, authenticated request and absolute deadline travel
+    // together to the checked socket write; no ambient transport authority.
+    #[allow(clippy::too_many_arguments)]
     fn request(&mut self,peer:&LocalPeer,method:Method,path:&str,body:Option<&[u8]>,auth:Option<&[u8]>,sse:bool,deadline:Instant)->Result<()>{
         self.verify(peer)?;let mut req=Zeroizing::new(Vec::new());
         let meth=match method{Method::Get=>"GET",Method::Post=>"POST",Method::Delete=>"DELETE"};let accept=if sse{"text/event-stream"}else{"application/json"};
         write!(&mut *req,"{meth} {path} HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nAccept: {accept}\r\nConnection: keep-alive\r\n",peer.port()).map_err(|_|AdapterError::State)?;
-        if let Some(token)=auth{let mut raw=Zeroizing::new(b"opencode:".to_vec());raw.extend_from_slice(token);let encoded=Zeroizing::new(STANDARD.encode(&*raw));write!(&mut *req,"Authorization: Basic {}\r\n",&*encoded).map_err(|_|AdapterError::State)?;}
+        if let Some(token)=auth{let mut raw=Zeroizing::new(b"opencode:".to_vec());raw.extend_from_slice(token);let encoded=Zeroizing::new(STANDARD.encode(&*raw));write!(&mut *req,"Authorization: Basic {}\r\n",*encoded).map_err(|_|AdapterError::State)?;}
         if let Some(body)=body{write!(&mut *req,"Content-Type: application/json\r\nContent-Length: {}\r\n",body.len()).map_err(|_|AdapterError::State)?;}else if method==Method::Post{req.extend_from_slice(b"Content-Length: 0\r\n");}
         req.extend_from_slice(b"\r\n");if let Some(body)=body{req.extend_from_slice(body)}
         let mut pos=0;while pos<req.len(){self.stream.set_write_timeout(Some(remaining(deadline)?)).map_err(io_error)?;
@@ -545,6 +552,9 @@ fn route(method:Method,path:&str,sse:bool,auth:Option<&[u8]>,body:Option<&[u8]>)
     assert!(route(Method::Post,&github_route,false,auth,Some(br#"{"methodID":"chatgpt-headless"}"#)).is_err());
     assert!(route(Method::Get,&format!("/api/integration/openai{q}"),false,auth,None).is_err());
     assert!(route(Method::Post,&github_route.replace("%72","%73"),false,auth,Some(body)).is_err());
+    for truncated in [format!("{github_route}%"),format!("{github_route}%F")]{
+        assert!(route(Method::Post,&truncated,false,auth,Some(body)).is_err());
+    }
     let plugin=format!("/api/plugin{q}");assert!(route(Method::Get,&plugin,false,auth,None).is_err());
     assert!(validate_route(Method::Get,&plugin,false,auth,None,super::super::OpenCodeAuthInput::GithubCopilot,"/repo","ses_1",true).is_ok());
     let create=serde_json::to_vec(&serde_json::json!({"id":"ses_1","location":{"directory":"/repo"},"model":{"id":"auto","providerID":"github-copilot"},"permissions":super::super::bridge_permissions()})).unwrap();
