@@ -402,7 +402,7 @@ impl GlobalRepoSearchRequest {
             item.labels.join(" ")))
     }
     fn hit(&self, item: MyWorkItem, content: bool) -> Option<GlobalRepoSearchHit> {
-        (self.identity(&item) && (content || self.matches(&item))).then(|| GlobalRepoSearchHit {item, content_match:content})
+        (self.identity(&item) && (content || self.matches(&item))).then_some(GlobalRepoSearchHit {item, content_match:content})
     }
 }
 
