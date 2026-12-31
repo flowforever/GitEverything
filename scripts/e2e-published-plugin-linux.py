@@ -428,9 +428,56 @@ class Driver:
         self.saw("Settings sections","Personalize GitEverything and manage integrations")
         self.click("Extensions",roles=(self.A.Role.PUSH_BUTTON,self.A.Role.PAGE_TAB,self.A.Role.RADIO_BUTTON))
         self.saw("Extension platform","Developer mode")
+    def open_repositories_tab(self):
+        # Real V5 run 53021982855 stopped on the exact Repositories PAGE_TAB
+        # with one unnamed AX action. Do not call an unnamed action. Exact
+        # stable WorkDocumentBar.tsx (SHA256 f4527b7b0b78557b3778f19083df9cc140f86a90d2df2fff1c9c90ebf8bbe640)
+        # defines this as a native HTML button type=button role=tab whose
+        # onClick calls activateWorkTab("repositories"); normal Enter is
+        # appropriate only after actual AX focus on this exact control.
+        need(self.current=="repository-dashboard" and self.main_title()=="GitEverything",
+             "repository navigation outside synthetic dashboard stage/main")
+        self.focus(self.window)
+        def target():
+            root=self.main()
+            if root is None:return None
+            tabs=unique([n for n in self.descendants(root) if n.get_role()==self.A.Role.PAGE_TAB_LIST
+                         and self.name(n)=="Work documents" and self.showing(n)],"exact visible Work documents",missing=True)
+            if tabs is None:return None
+            n=unique([n for n in self.descendants(tabs) if n.get_role()==self.A.Role.PAGE_TAB
+                      and self.name(n)=="Repositories" and self.showing(n) and self.enabled(n)],
+                     "visible Repositories tab",missing=True)
+            return n
+        n=wait(target,"owned Repositories tab in Work documents")
+        def qualified(n):
+            return (n is not None and self.owner(n.get_process_id()) and n.get_role()==self.A.Role.PAGE_TAB
+                    and self.name(n)=="Repositories" and self.showing(n) and self.enabled(n)
+                    and self.states(n).contains(self.A.StateType.FOCUSABLE)
+                    and command("xdotool","getactivewindow")==self.window and self.main_title()=="GitEverything")
+        need(qualified(n) and not self.states(n).contains(self.A.StateType.SELECTED),
+             "unqualified inactive Repositories tab")
+        a=n.get_action_iface()
+        need(a is not None and a.get_n_actions()==1 and a.get_action_name(0)=="",
+             "unexpected Repositories AX action; not the observed case")
+        component=n.get_component_iface()
+        need(component is not None and component.grab_focus(),"Repositories AX focus failed")
+        def focused():
+            fresh=target()
+            return fresh if qualified(fresh) and self.states(fresh).contains(self.A.StateType.FOCUSED) else None
+        fresh=wait(focused,"fresh focused Repositories tab")
+        a=fresh.get_action_iface()
+        need(qualified(fresh) and self.states(fresh).contains(self.A.StateType.FOCUSED)
+             and not self.states(fresh).contains(self.A.StateType.SELECTED)
+             and a is not None and a.get_n_actions()==1 and a.get_action_name(0)=="",
+             "Repositories identity/focus/action changed before Enter")
+        # One standard keyboard activation for this exact focused HTML
+        # button. No generic key fallback, coordinate, or unnamed action.
+        command("xdotool","key","--clearmodifiers","Return")
+        wait(lambda:(lambda n:qualified(n) and self.states(n).contains(self.A.StateType.SELECTED))(target()),
+             "Repositories selected after verified Enter")
+        self.saw("Local repositories","FixtureRepo")
     def open_repo(self):
-        # The same actual AX capture exposed Repositories as a separate tab.
-        self.click("Repositories",roles=(self.A.Role.PAGE_TAB,))
+        self.open_repositories_tab()
         self.click("FixtureRepo",roles=(self.A.Role.LIST_ITEM,self.A.Role.PUSH_BUTTON,self.A.Role.TABLE_CELL),prefix=True)
         self.saw("FixtureRepo")
         wait(lambda:self.main_title().startswith("FixtureRepo"),"native repo title")
