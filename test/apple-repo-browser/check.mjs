@@ -14,6 +14,7 @@ import {
   diffSemanticProbe,
   neutralSurfaceProbe,
 } from "../theme-surface-probe.mjs";
+import { checkHistoryScroll } from "./history-scroll-check.mjs";
 
 // Partial evidence only, emitted after actual renderer assertions settle.
 const evidence = (id, check, variant) =>
@@ -165,6 +166,15 @@ try {
     return result.value;
   }
 
+  await checkHistoryScroll({
+    assert,
+    evaluate,
+    send,
+    until,
+    fixture,
+    delay,
+    evidence,
+  });
   for (const [layout, palette, width] of [
     ["vertical", "light", 1440],
     ["compact", "dark", 1024],

@@ -844,6 +844,11 @@ export const capabilities: Capability[] = [
   },
   {
     group: "Repository & workspace",
+    label:
+      "Independently scrollable commit history, details, changed-file list and diff",
+  },
+  {
+    group: "Repository & workspace",
     label: "Themes — System, Light, Dark & a softer Slate",
   },
   {

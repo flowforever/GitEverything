@@ -318,23 +318,16 @@ describe("docking ownership", () => {
 });
 
 describe("detaching from the main title bar", () => {
-  it("waits for the deferred WebView transition before releasing the selected MR", async () => {
+  it("commits removal before releasing the selected MR without a native transition", async () => {
     const initial = useUiStore.getState();
     const saved = Object.getOwnPropertyDescriptor(
       document,
       "startViewTransition",
     );
-    let apply: (() => void) | undefined;
+    const nativeTransition = vi.fn();
     Object.defineProperty(document, "startViewTransition", {
       configurable: true,
-      value: (update: () => void) => {
-        apply = update;
-        return {
-          ready: Promise.resolve(),
-          finished: Promise.resolve(),
-          skipTransition: () => undefined,
-        };
-      },
+      value: nativeTransition,
     });
     try {
       const other = { ...doc, number: 41 };
@@ -345,17 +338,10 @@ describe("detaching from the main title bar", () => {
         selectedPr: { kind: "remote", id: String(doc.number) },
         workDocuments: { documents: [other, doc], activeId: id },
       });
-      let released: boolean | undefined;
-      const move = relinquishMainReview(id).then((ok) => {
-        released = ok;
-      });
-      await Promise.resolve();
-      expect(released).toBeUndefined();
-      expect(useUiStore.getState().workDocuments.activeId).toBe(id);
-      expect(apply).toBeTypeOf("function");
-      apply?.();
-      await move;
-      expect(released).toBe(true);
+      const move = relinquishMainReview(id);
+      expect(nativeTransition).not.toHaveBeenCalled();
+      expect(useUiStore.getState().workDocuments.activeId).toBeNull();
+      await expect(move).resolves.toBe(true);
       expect(useUiStore.getState().view).toBe("mywork");
       expect(useUiStore.getState().workDocuments).toMatchObject({
         documents: [other],

@@ -16,6 +16,7 @@ import { installTransport } from "@/lib/transport";
 export const params = new URLSearchParams(location.search);
 const loadingDemo = params.has("loading");
 const mutationDemo = params.has("git-mutation");
+const historyScroll = params.has("history-scroll");
 const loadingGate = loadingDemo
   ? new Promise<void>((resolve) =>
       window.addEventListener("fixture-release-loading", () => resolve(), {
@@ -81,6 +82,20 @@ const commits: CommitSummary[] = hashes.map((hash, i) => ({
           ? [hashes[i + 1]]
           : [],
 }));
+if (historyScroll) {
+  const extra = Array.from({ length: 112 }, (_, i) => ({
+    hash: (i + 1000).toString(16).padStart(40, "0"),
+    subject: `Fixture commit ${i + 9}`,
+    author: "Fixture Author",
+    authorEmail: "",
+    date: new Date(now - (i + 9) * 3600000).toISOString(),
+    tags: [],
+    isMerge: false,
+    parents: i === 111 ? [] : [(i + 1001).toString(16).padStart(40, "0")],
+  }));
+  commits[commits.length - 1].parents = [extra[0].hash];
+  commits.push(...extra);
+}
 const tagRows = commits.map((commit, i) => ({
   name: "v1.8." + (8 - i),
   target: commit.hash,
@@ -159,6 +174,12 @@ const files = [
   { path: demoPaths[0], added: 4, deleted: 2, isBinary: false },
   { path: demoPaths[1], added: 4, deleted: 2, isBinary: false },
 ];
+const historyFiles = Array.from({ length: 240 }, (_, i) => ({
+  path: `src/fixture-${String(i + 1).padStart(3, "0")}.ts`,
+  added: 180,
+  deleted: 180,
+  isBinary: false,
+}));
 const entries: FileEntry[] = files.map(({ path }) => ({
   path,
   staged: null,
@@ -281,6 +302,29 @@ function updatedSource(file: string) {
   return lines;
 }
 function fileDiff(file: string) {
+  if (historyScroll && file.startsWith("src/fixture-")) {
+    const n = 180;
+    return {
+      filePath: file,
+      text:
+        [
+          `diff --git a/${file} b/${file}`,
+          `--- a/${file}`,
+          `+++ b/${file}`,
+          `@@ -1,${n} +1,${n} @@`,
+          ...Array.from(
+            { length: n },
+            (_, i) => `-const before${i + 1} = ${i + 1};`,
+          ),
+          ...Array.from(
+            { length: n },
+            (_, i) => `+const after${i + 1} = ${i + 1};`,
+          ),
+        ].join("\n") + "\n",
+      isBinary: false,
+      isTruncated: false,
+    };
+  }
   const before = sourceLines(file),
     after = updatedSource(file);
   const lines = [
@@ -450,7 +494,12 @@ installTransport({
           commits.find(({ hash }) => hash === args.hash) ?? commits[0];
         return {
           ...commit,
-          body: "Resolve source entries directly when generated output is absent.",
+          body: historyScroll
+            ? Array.from(
+                { length: 70 },
+                (_, i) => `Message line ${i + 1}`,
+              ).join("\n")
+            : "Resolve source entries directly when generated output is absent.",
           committerDate: commit.date,
         } as T;
       }
@@ -462,7 +511,13 @@ installTransport({
           subject: commits.find((c) => c.hash === hash)?.subject ?? "",
         })) as T;
       case "git_commit_files":
-        return files as T;
+        return (
+          historyScroll
+            ? args.hash === hashes[0]
+              ? historyFiles
+              : historyFiles.slice(0, 100)
+            : files
+        ) as T;
       case "git_commit_on_remote":
         return false as T;
       case "read_repo_ai_ignore":

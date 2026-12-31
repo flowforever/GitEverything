@@ -63,13 +63,14 @@ import type { ActionId } from "@/lib/hotkeys/registry";
 import { useT } from "@/lib/i18n/runtime";
 import { hasMrTextDraft } from "@/lib/pulls/mr-document-drafts";
 import { queryClient } from "@/lib/query-client";
-import { useConfirm } from "@/lib/stores/confirm";
+import { useConfirm, useConfirmOpen } from "@/lib/stores/confirm";
 import { type UiState, useUiStore } from "@/lib/stores/ui";
 import {
   documentId,
   focusedRepositoryDocument,
   focusedRepositorySource,
   focusedWorkDocument,
+  pendingWorkDocumentConnectionId,
   remoteGroupKey,
   repositoryDocumentId,
   type WorkDocuments,
@@ -113,6 +114,11 @@ export async function closeMrDocument(id: string) {
     .getState()
     .workDocuments.documents.find((d) => documentId(d) === id);
   if (!doc) return;
+  const connection = useUiStore.getState().workDocumentConnection;
+  const closingConnection =
+    connection !== null &&
+    pendingWorkDocumentConnectionId(useUiStore.getState()) === id;
+  if (closingConnection) recordDiagnostic("mr_connection_tab_close_started");
   const reviews = queryClient.getQueryData<unknown[]>([
     "repo",
     doc.repoPath,
@@ -129,14 +135,60 @@ export async function closeMrDocument(id: string) {
       confirmLabel: "Close tab",
       scope: "app",
     }))
-  )
+  ) {
+    if (closingConnection)
+      recordDiagnostic("mr_connection_tab_close_cancelled");
     return;
+  }
+  // The connection dialog may have been replaced while the draft prompt was
+  // pending. Its original target no longer owns this close request.
+  if (
+    closingConnection &&
+    useUiStore.getState().workDocumentConnection !== connection
+  ) {
+    recordDiagnostic("mr_connection_tab_close_cancelled");
+    return;
+  }
   useUiStore.getState().closeWorkDocument(id);
+  if (closingConnection) {
+    const closed = !useUiStore
+      .getState()
+      .workDocuments.documents.some((entry) => documentId(entry) === id);
+    recordDiagnostic(
+      closed ? "mr_connection_tab_closed" : "mr_connection_tab_close_cancelled",
+    );
+    if (closed) {
+      // The dialog's former opener was removed along with its tab. Restore
+      // focus to the selected workspace entry only if nothing else owns it.
+      requestAnimationFrame(() => {
+        if (document.activeElement === document.body)
+          document
+            .getElementById(
+              `work-tab-${encodeURIComponent(selectedWorkTab(useUiStore.getState()))}`,
+            )
+            ?.focus({ preventScroll: true });
+      });
+    }
+  }
 }
 
 export const SETTINGS_WORK_TAB_ID = "settings";
 export const HELP_WORK_TAB_ID = "help";
 export const ALL_WORKTREES_TAB_ID = "all-worktrees";
+
+/** The connection prompt is the foreground surface of an existing, unconnected
+ * MR tab even while My Works remains the underlying workspace view. A prompt
+ * opened without a tab must not close some other document. */
+export function closeableWorkTab(state: UiState): string | null {
+  if (state.workDocumentConnection)
+    return pendingWorkDocumentConnectionId(state);
+  const source = focusedRepositorySource(state);
+  if (source) return repositoryDocumentId(source);
+  if (state.view === "settings") return SETTINGS_WORK_TAB_ID;
+  if (state.view === "help") return HELP_WORK_TAB_ID;
+  if (state.view === "all-worktrees") return ALL_WORKTREES_TAB_ID;
+  return focusedWorkDocument(state) ?? focusedRepositoryDocument(state);
+}
 
 export async function closeDocumentTab(id: string) {
   if (id === HELP_WORK_TAB_ID) {
@@ -166,6 +218,23 @@ export function useCloseActiveWorkTabShortcut(
 ) {
   // Keep the established action ID so existing keyboard overrides still work.
   useCloseReviewTabAction(id ? () => void closeDocumentTab(id) : null, enabled);
+}
+
+/** Both action IDs share the same close lifecycle and confirmation gate. */
+export function useWorkspaceTabCloseActions(
+  id: string | null,
+  enabled: boolean,
+) {
+  const confirming = useConfirmOpen();
+  const canClose = enabled && !confirming;
+  useCloseActiveWorkTabShortcut(id, canClose);
+  useHotkeyAction(
+    "work-close-document",
+    () => {
+      if (id) void closeDocumentTab(id);
+    },
+    id !== null && canClose,
+  );
 }
 
 const FIXED_TABS = [

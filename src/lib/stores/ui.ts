@@ -35,6 +35,7 @@ import {
   type MrDocument,
   openDocument,
   openRepositoryDocument,
+  pendingWorkDocumentConnectionId,
   type RepositoryDocument,
   rememberRepositoryDocument,
   repositoryDocumentId,
@@ -1163,6 +1164,13 @@ export const useUiStore = create<UiState>()((set, get) => {
       if (interceptSettingsLeave(() => get().closeWorkDocument(id))) return;
       const state = get();
       const next = closeDocument(state.workDocuments, id);
+      if (pendingWorkDocumentConnectionId(state) === id) {
+        // The pending connection has no repository view to navigate away from.
+        // Retire it with its tab so late checkout proof cannot reopen it.
+        bumpEpochNow();
+        set({ workDocuments: next, workDocumentConnection: null });
+        return;
+      }
       if (
         state.workDocuments.repositories?.some(
           (doc) => doc.sourceSnapshot && repositoryDocumentId(doc) === id,

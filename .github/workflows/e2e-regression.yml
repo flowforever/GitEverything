@@ -1209,6 +1209,8 @@ jobs:
           node --test scripts/e2e-pr-package-candidate.test.mjs
           python3 -B scripts/e2e-packaged-pair.test.py
           python3 -B scripts/e2e-pr-package-candidate-reuse.test.py
+          python3 -B scripts/e2e-mac-candidate-dmg.test.py
+          node --test scripts/e2e-mac-candidate-receipt.test.mjs
       - name: Classify exact source without relabeling the frozen release
         id: package-source
         run: node scripts/e2e-pr-package-candidate.mjs route > "$GE_E2E_OUTPUT_DIR/source-identity.json"

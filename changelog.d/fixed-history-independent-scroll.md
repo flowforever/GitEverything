@@ -1,0 +1,1 @@
+- History, selected commit details, the Commit Changes file list and diff now scroll independently without clipping content in smaller windows.

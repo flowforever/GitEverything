@@ -37,7 +37,7 @@ The workspace, MR and repository tab groups share a restrained theme-aware selec
 
 ## Arrange work tabs
 
-In the collapsed rail, right-click a repository or Review tab and choose **Close Tab**. A normal click only switches tabs. Press **⌘W** on macOS or **Ctrl+W** on Windows/Linux to close the active repository or Review tab.
+In the collapsed rail, right-click a repository or Review tab and choose **Close Tab**. A normal click only switches tabs. Press **⌘W** on macOS or **Ctrl+W** on Windows/Linux to close the active repository or Review tab, including an unconnected GitLab MR tab while its local-checkout prompt is open.
 
 ![Vertical tabs with My Works and its queue selector](../assets/screenshots/vertical-tabs-my-works.webp)
 

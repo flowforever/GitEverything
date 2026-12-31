@@ -157,11 +157,11 @@ try {
   if (@($verbs | Where-Object { Test-Path -LiteralPath $_ }).Count -ne 0) { throw 'Fixture native shell verb remains after bounded uninstall wait' }
   $checks += @{id='GE-NAT-001';name='actual NSIS native shell verb and exact open-folder target, removed on uninstall';result='passed'}
   $report=@{schemaVersion=1;platform='windows';layer=$packagePair.layer;sourceSha=$env:GITHUB_SHA;githubRunId=$env:GITHUB_RUN_ID;scope='Actual NSIS install/in-place upgrade/uninstall, copied old binary rollback launch and registry/real window; synthetic profile only, no physical Explorer menu or updater install proof';outcome='subchecks-passed';checks=$checks}
-  if ($packagePair.candidate) { $report.packagePair=$packagePair }
+  if ($packagePair.candidate -or $packagePair.publishedSmoke) { $report.packagePair=$packagePair }
   $report | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath (Join-Path $out 'packaged-windows-evidence.json')
 } catch {
   $failure=@{schemaVersion=1;platform='windows';layer=$packagePair.layer;sourceSha=$env:GITHUB_SHA;githubRunId=$env:GITHUB_RUN_ID;outcome='failed';error=$_.Exception.Message;checks=$checks}
-  if ($packagePair.candidate) { $failure.packagePair=$packagePair }
+  if ($packagePair.candidate -or $packagePair.publishedSmoke) { $failure.packagePair=$packagePair }
   $failure | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath (Join-Path $out 'packaged-windows-evidence.json')
   Capture 'installed-failure.png'
   throw

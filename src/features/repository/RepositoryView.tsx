@@ -1002,6 +1002,7 @@ export function RepositoryView({
           style={canResize ? { width: sidebarWidth } : undefined}
           className={cn(
             "relative shrink-0 flex-col",
+            repoTab === "history" && "min-h-0",
             !detailOnly && "ge-repo-list-pane",
             detailOnly || fullPanel ? "hidden" : "flex",
             listOnly
@@ -1187,15 +1188,16 @@ export function RepositoryView({
             />
           )}
         </aside>
-        {/* Worktrees owns its vertical scroll. Give its flex child the
-            available height instead of letting it size to the entire list. */}
+        {/* History, Worktrees and Extensions own their inner scroll regions.
+            Bound the flex child to the split's available height. */}
         <main
           ref={repoMotionContent}
           className={cn(
             "min-w-0 flex-1",
             !detailOnly && !fullPanel && "ge-repo-detail-pane",
-            (repoTab === "worktrees" || repoTab === "extensions") &&
-              !detailOnly &&
+            (repoTab === "history" ||
+              (!detailOnly &&
+                (repoTab === "worktrees" || repoTab === "extensions"))) &&
               "flex min-h-0 flex-col",
             listOnly && "hidden",
           )}

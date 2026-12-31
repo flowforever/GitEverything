@@ -7,58 +7,61 @@ import type { MyWorkItem } from "@/lib/git/types";
 import { DEFAULT_SETTINGS } from "@/lib/settings/heal";
 import { installTransport } from "@/lib/transport";
 
-export const repos = ["orbit-ui", "api-gateway", "design-system"].map(
-  (name) => ({
-    name,
-    repoName: name,
-    path: `/Projects/${name}`,
-    owner: "demo",
-    host: "git.example.test",
-    provider: "gitlab",
-    visibility: "private",
-    isFork: false,
-    pinned:
-      new URLSearchParams(location.search).has("folder-grid") &&
-      name === "orbit-ui",
-    reviewOrigin: undefined as string | undefined,
-    reviewDefaultFor: undefined as string | undefined,
-    lastOpenedAt: new Date().toISOString(),
-  }),
-);
+export const repos = [
+  "lantern-studio",
+  "lighthouse-api",
+  "paper-components",
+].map((name) => ({
+  name,
+  repoName: name,
+  path: `/Demo/Juniper/${name}`,
+  owner: "demo",
+  host: "git.example.test",
+  provider: "gitlab",
+  visibility: "private",
+  isFork: false,
+  pinned:
+    new URLSearchParams(location.search).has("folder-grid") &&
+    name === "lantern-studio",
+  reviewOrigin: undefined as string | undefined,
+  reviewDefaultFor: undefined as string | undefined,
+  lastOpenedAt: new Date().toISOString(),
+}));
 if (new URLSearchParams(location.search).has("folder-grid")) {
+  // Fictional repositories only: these fixtures also supply public docs captures.
   const extras = [
     [
-      "/Work/ai-worker-x",
+      "/Demo/Atlas",
       [
-        "web",
-        "web-modules-core",
-        "push-to-talk",
-        "spring-ui",
-        "web-launcher",
-        "i18n",
+        "map-canvas",
+        "tile-service",
+        "route-planner",
+        "weather-widget",
+        "chart-kit",
+        "color-lab",
       ],
     ],
     [
-      "/Work/ai-worker-review",
+      "/Demo/Harbor",
       [
-        "ai-rules",
-        "admin-web",
-        "graphql-schema",
-        "review-workflows",
-        "feature-flags",
-        "kubernetes",
+        "dock-catalog",
+        "fleet-console",
+        "signal-board",
+        "cargo-view",
+        "tide-data",
+        "buoy-monitor",
       ],
     ],
-    ["/Projects", ["GitEverything", "workspace-tools", "test-fixtures"]],
+    ["/Demo/Juniper", ["sample-portal", "demo-workspace", "fixture-library"]],
     [
-      "/Personal/projects",
+      "/Demo/Meadow",
       [
-        "ai-notes",
-        "agent-tools",
-        "calendar-sync",
-        "scripts",
-        "localization",
-        "quality-tools",
+        "seed-library",
+        "garden-view",
+        "trail-journal",
+        "sample-utils",
+        "leaf-icons",
+        "field-notes",
       ],
     ],
   ] as const;
@@ -69,7 +72,7 @@ if (new URLSearchParams(location.search).has("folder-grid")) {
         name,
         repoName: name,
         path: parent + "/" + name,
-        pinned: ["ai-notes", "web-modules-core", "GitEverything"].includes(
+        pinned: ["seed-library", "tile-service", "sample-portal"].includes(
           name,
         ),
       });
@@ -77,17 +80,22 @@ if (new URLSearchParams(location.search).has("folder-grid")) {
 }
 
 export const rows: MyWorkItem[] = [
-  ["orbit-ui", 142, "Improve navigation for workspace packages", "alex.lee"],
-  ["orbit-ui", 138, "Update document preview layouts", "maya.chen"],
   [
-    "api-gateway",
+    "lantern-studio",
+    142,
+    "Improve navigation for workspace packages",
+    "alex.lee",
+  ],
+  ["lantern-studio", 138, "Update document preview layouts", "maya.chen"],
+  [
+    "lighthouse-api",
     96,
     "Add retry strategy for transient failures",
     "sam.miller",
   ],
-  ["api-gateway", 104, "Improve request tracing", "eli.park"],
-  ["design-system", 31, "Refine focus states for icon controls", "nora.kim"],
-  ["design-system", 35, "Support compact table density", "sam.miller"],
+  ["lighthouse-api", 104, "Improve request tracing", "eli.park"],
+  ["paper-components", 31, "Refine focus states for icon controls", "nora.kim"],
+  ["paper-components", 35, "Support compact table density", "sam.miller"],
 ].map(([name, n, title, author], index) => ({
   provider: "gitlab",
   host: "git.example.test",
@@ -219,9 +227,9 @@ const aggregate = request.has("aggregate");
 const watchDemo = request.has("watch");
 const pinDemo = request.has("pin-demo") && request.has("folder-grid");
 const navDemo = request.has("repo-nav-demo") && request.has("folder-grid");
-const navMain = "/Projects/orbit-ui";
-const navLinked = "/Projects/orbit-ui/.worktrees/nav";
-const navIdentity = "/Projects/orbit-ui/.git";
+const navMain = "/Demo/Juniper/lantern-studio";
+const navLinked = "/Demo/Juniper/lantern-studio/.worktrees/nav";
+const navIdentity = "/Demo/Juniper/lantern-studio/.git";
 const navLastCheckout = new Map<string, unknown>([
   [navIdentity, { path: navLinked, mainPath: navMain, at: Date.now() - 1000 }],
 ]);
@@ -279,7 +287,7 @@ const loadingGate = loadingDemo
 const issueRoute = new URLSearchParams(location.search).has("issue-route");
 const exactIssue = {
   number: 807,
-  url: "https://git.example.test/demo/orbit-ui/-/issues/807",
+  url: "https://git.example.test/demo/lantern-studio/-/issues/807",
   title: "Resolve the selected issue outside the first page",
   state: "OPEN",
   createdAt: "2026-11-01T00:00:00Z",
@@ -304,7 +312,7 @@ const githubRows: MyWorkItem[] = [
     host: "github.com",
     number: 92,
     title: "Simplify pull request review navigation",
-    url: "https://github.com/demo/orbit-ui/pull/92",
+    url: "https://github.com/demo/lantern-studio/pull/92",
   },
   {
     ...rows[1],
@@ -312,12 +320,12 @@ const githubRows: MyWorkItem[] = [
     host: "github.com",
     number: 89,
     title: "Keep preview controls consistent",
-    url: "https://github.com/demo/orbit-ui/pull/89",
+    url: "https://github.com/demo/lantern-studio/pull/89",
   },
 ];
 const sampleWorktrees = [
   {
-    path: "/Projects/orbit-ui",
+    path: "/Demo/Juniper/lantern-studio",
     branch: "master",
     head: "a".repeat(40),
     isMain: true,
@@ -328,8 +336,8 @@ const sampleWorktrees = [
     headCommitMs: Date.now(),
   },
   {
-    path: "/Projects/orbit-ui/.worktrees/nav",
-    branch: "feat/nav",
+    path: "/Demo/Juniper/lantern-studio/.worktrees/nav",
+    branch: "feat/sample-navigation",
     head: "b".repeat(40),
     isMain: false,
     isDetached: false,
@@ -343,7 +351,7 @@ if (new URLSearchParams(location.search).get("page") === "all-worktrees") {
   sampleWorktrees.push(
     ...Array.from({ length: 20 }, (_, index) => ({
       ...sampleWorktrees[1],
-      path: `/Projects/orbit-ui/.worktrees/sample-${index + 1}`,
+      path: `/Demo/Juniper/lantern-studio/.worktrees/sample-${index + 1}`,
       branch: `feat/sample-${index + 1}`,
       lastActivityMs: Date.now() - (index + 2) * 60000,
       headCommitMs: Date.now() - (index + 2) * 60000,
@@ -469,7 +477,7 @@ if (docs || watchDemo || pinDemo || navDemo) {
         return { width: innerWidth, height: innerHeight };
       if (command === "plugin:window|current_monitor") return null;
       if (command === "plugin:updater|check") return null;
-      if (command === "plugin:dialog|open") return "/Projects";
+      if (command === "plugin:dialog|open") return "/Demo/Juniper";
       throw new Error(
         `Unsupported synthetic documentation plugin command: ${command}`,
       );
@@ -543,7 +551,7 @@ installTransport({
     }
     if (cmd === "repo_origin_path")
       return {
-        path: `demo/${checkout?.name ?? "orbit-ui"}`,
+        path: `demo/${checkout?.name ?? "lantern-studio"}`,
         host: "git.example.test",
         authority: "git.example.test",
         provider: "gitlab",
@@ -562,13 +570,13 @@ installTransport({
       return {
         items:
           request.provider === "github" &&
-          request.repoFullName === "demo/orbit-ui"
+          request.repoFullName === "demo/lantern-studio"
             ? [
                 {
                   ...githubRows[0],
                   number: 81,
                   title: "Add pagination regression",
-                  url: "https://github.com/demo/orbit-ui/pull/81",
+                  url: "https://github.com/demo/lantern-studio/pull/81",
                 },
               ]
             : [],
@@ -643,7 +651,7 @@ installTransport({
         provider: "gitlab",
         host: "git.example.test",
         login: "alex.lee",
-        repo: `demo/${checkout?.name ?? "orbit-ui"}`,
+        repo: `demo/${checkout?.name ?? "lantern-studio"}`,
         installed: true,
         authenticated: true,
         capabilities: { issues: true },
@@ -656,13 +664,13 @@ installTransport({
       } as T;
     if (issueRoute && cmd === "git_remotes") return ["origin"] as T;
     if (issueRoute && cmd === "git_repo_identity")
-      return String(args?.repoPath ?? "/Projects/orbit-ui") as T;
+      return String(args?.repoPath ?? "/Demo/Juniper/lantern-studio") as T;
     if (issueRoute && cmd === "forge_issue_list") {
       const items = Array.from({ length: 20 }, (_, i) => ({
         ...exactIssue,
         number: 100 + i,
         title: `Existing loaded issue ${100 + i}`,
-        url: `https://git.example.test/demo/orbit-ui/-/issues/${100 + i}`,
+        url: `https://git.example.test/demo/lantern-studio/-/issues/${100 + i}`,
       }));
       if (new URLSearchParams(location.search).has("issue-in-list")) {
         await new Promise((resolve) => setTimeout(resolve, 300));
@@ -696,18 +704,22 @@ installTransport({
         canPush: false,
         canTriage: false,
         role: "guest",
-        repo: "demo/orbit-ui",
+        repo: "demo/lantern-studio",
         unknownReason: null,
       } as T;
     if (cmd === "git_status")
       return {
-        branch: { name: "feat/nav", oid: "a".repeat(40), detached: false },
+        branch: {
+          name: "feat/sample-navigation",
+          oid: "a".repeat(40),
+          detached: false,
+        },
         entries: [],
       } as T;
     if (cmd === "git_worktree_list_user" && loadingDemo) await loadingGate;
     if (cmd === "git_worktree_list_user")
       return (
-        checkout?.name === "orbit-ui"
+        checkout?.name === "lantern-studio"
           ? sampleWorktrees
           : checkout && new URLSearchParams(location.search).has("folder-grid")
             ? [
@@ -726,7 +738,7 @@ installTransport({
     )
       return repos
         .filter((repo) =>
-          ["web", "orbit-ui", "review-workflows"].includes(repo.name),
+          ["map-canvas", "lantern-studio", "signal-board"].includes(repo.name),
         )
         .map((repo) => ({
           repoPath: repo.path,
@@ -789,23 +801,27 @@ installTransport({
       } as T;
     if (cmd === "validate_repo")
       return {
-        root: checkout?.path ?? "/Projects/orbit-ui",
-        name: checkout?.name ?? "orbit-ui",
+        root: checkout?.path ?? "/Demo/Juniper/lantern-studio",
+        name: checkout?.name ?? "lantern-studio",
       } as T;
     if (cmd === "scan_local_repositories" && docs)
       return {
         repositories: [
           {
-            path: "/Projects/design-tokens",
+            path: "/Demo/Juniper/design-tokens",
             name: "design-tokens",
             bare: false,
           },
           {
-            path: "/Projects/sample-service",
+            path: "/Demo/Juniper/sample-service",
             name: "sample-service",
             bare: false,
           },
-          { path: "/Projects/orbit-ui", name: "orbit-ui", bare: false },
+          {
+            path: "/Demo/Juniper/lantern-studio",
+            name: "lantern-studio",
+            bare: false,
+          },
         ],
         skipped: 0,
         limited: false,

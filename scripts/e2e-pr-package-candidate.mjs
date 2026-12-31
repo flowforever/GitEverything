@@ -151,6 +151,21 @@ export function pairManifest(ctx,slot,oldAsset,candidateAsset,signing) {
   assert.match(signing.candidatePublicKeySha256,D);assert.match(signing.candidateConfigSha256,D);
   return {...ctx,platform:slot,oldAsset,candidateAsset,signing};
 }
+// For new disposable Mac builds, require the exact same-job direct DMG
+// receipt in addition to the existing signature/source/config checks. Existing
+// retained candidate installers use their own reviewed predecessor route.
+export function verifyMacDmgReceipt(receipt,ctx,sourceReceiptSha256,configSha256,dmg) {
+  assert.deepEqual(receipt,{
+    schemaVersion:1,scope:"disposable-pr-candidate-dmg-no-stable-layout-claim",
+    recipe:"one-signed-tauri-app-direct-read-only-dmg-v1",
+    sourceSha:ctx.sourceSha,runId:ctx.runId,attempt:ctx.attempt,
+    sourceReceiptSha256,configSha256,appTreeSha256:receipt.appTreeSha256,
+    dmgSha256:dmg.sha256,dmgBytes:dmg.bytes,appBuildReusedWithinJob:true,
+    mountedAppVerified:true,ownedMountDetached:true,releaseVerified:false,caseAdmitted:false
+  });
+  for(const digest of [receipt.appTreeSha256,sourceReceiptSha256,configSha256,dmg.sha256])assert.match(digest,D);
+  assert.ok(Number.isSafeInteger(dmg.bytes)&&dmg.bytes>0);
+}
 async function seal(slot,dir) {
   const ctx=requireCandidate(slot),build=rootDir(dir,true),pkg=rootDir(process.env.GE_PACKAGED_DIR,false);
   const source=json(path.join(build,"source.json"));
@@ -161,6 +176,12 @@ async function seal(slot,dir) {
   // Key must already be destroyed; only the exact public half survives.
   assert.ok(!readdirSync(build).includes("candidate.key"));
   const [asset,...extra]=globSync(globs[slot]);assert.ok(asset&&extra.length===0,"Exactly one candidate installer required");
+  if(slot==="macos"){
+    const evidence=rootDir(process.env.GE_E2E_OUTPUT_DIR,true);
+    const receiptFile=path.join(evidence,"mac-candidate-dmg-receipt.json");
+    hash(receiptFile);
+    verifyMacDmgReceipt(json(receiptFile),ctx,hash(path.join(build,"source.json")).sha256,hash(configFile).sha256,hash(asset));
+  }
   const pins=JSON.parse(pinned("test/e2e/packaged/releases.json"));
   validateReleasePins(pins,JSON.parse(pinned("docs/quality/baseline/manifest.json")));
   assert.equal(pins.baseline.version,oldVersion);assert.equal(pins.baseline.commit,oldSourceSha);

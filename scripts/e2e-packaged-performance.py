@@ -89,9 +89,15 @@ def main(argv):
         if pair.get('layer')!='packaged-pr-candidate' or pair.get('oldVersion')!='0.15.111' or pair.get('candidateVersion')!='0.15.112':
             raise ValueError('Invalid candidate pair')
         expected=pair['candidateVersion'] if phase=='upgrade' else pair['oldVersion']
+    elif pair.get('publishedSmoke') is True:
+        if (pair.get('candidate') is not False or pair.get('caseAdmitted') is not False or
+                pair.get('layer')!='packaged-published-smoke' or not isinstance(pair.get('releasePins'),dict) or
+                set(pair['releasePins'])!={pair.get('oldVersion'),pair.get('candidateVersion')}):
+            raise ValueError('Invalid published smoke pair')
+        expected=pair['candidateVersion'] if phase=='upgrade' else pair['oldVersion']
     else:
         expected='0.15.111' if phase=='upgrade' else '0.15.110'
-    if phase not in ('old','upgrade','rollback') or version not in ('0.15.110','0.15.111','0.15.112'):
+    if phase not in ('old','upgrade','rollback') or (pair.get('publishedSmoke') is not True and version not in ('0.15.110','0.15.111','0.15.112')):
         raise ValueError('Only exact synthetic release phases allowed')
     if version != expected:
         raise ValueError('Version mismatch')
@@ -110,6 +116,8 @@ def main(argv):
     report.update(phase=phase, version=version, atVisible=initial)
     if pair.get('candidate') is True:
         report.update(scope=report['scope'].replace('Existing exact released package', 'Unpublished exact candidate pair'), candidateDelivery=True)
+    if pair.get('publishedSmoke') is True:
+        report.update(publishedSmoke=True, layer=pair['layer'], caseAdmitted=False, releasePins=pair['releasePins'])
     pathlib.Path(dest).write_text(json.dumps(report, indent=2)+'\n')
 
 

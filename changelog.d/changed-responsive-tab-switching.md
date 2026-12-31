@@ -1,0 +1,1 @@
+- Make workspace navigation respond without a deferred browser snapshot and keep a previously opened MR Changes view ready when switching back to it.

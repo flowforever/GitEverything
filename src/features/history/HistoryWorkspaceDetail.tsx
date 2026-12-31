@@ -27,7 +27,7 @@ export function HistoryWorkspaceDetail({
   if (changes && changes.repo === repoPath && changes.hash === currentHash) {
     return (
       <div className="flex min-h-0 flex-1 flex-col">
-        <div className="ge-repo-library-toolbar flex items-center">
+        <div className="ge-repo-library-toolbar flex shrink-0 items-center">
           <Button
             type="button"
             variant="ghost"

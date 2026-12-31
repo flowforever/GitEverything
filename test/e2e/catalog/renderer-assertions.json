@@ -100,6 +100,16 @@
     },
     {
       "id": "GE-APP-004",
+      "check": "remote-mr-keyboard-close-reopen-focus",
+      "suite": "desktop",
+      "variants": [
+        "horizontal/light",
+        "vertical/dark",
+        "compact/light"
+      ]
+    },
+    {
+      "id": "GE-APP-004",
       "check": "active-content-fit-close-and-narrow-layout",
       "suite": "desktop",
       "variants": [
@@ -486,6 +496,17 @@
       "suite": "history-detached-semantic",
       "variants": [
         "synthetic-IPC-real-Chromium"
+      ]
+    },
+    {
+      "id": "GE-GIT-005",
+      "check": "repo-history-independent-scroll",
+      "suite": "repo",
+      "variants": [
+        "vertical/light/1440x900",
+        "compact/dark/1024x768",
+        "horizontal/light/1440x900",
+        "detached/dark/1024x768"
       ]
     },
     {

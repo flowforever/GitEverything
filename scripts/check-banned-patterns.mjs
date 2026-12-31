@@ -5526,6 +5526,9 @@ export const CHECKS = [
       "src/test/zoom-controller.test.ts",
       // Exercise both native modifier inputs regardless of the test runner OS.
       "src/test/close-review-tab-hotkey.test.tsx",
+      // The unconnected MR regression feeds actual Meta/Ctrl key flags and
+      // repeat inputs into the shared listener in all three layouts.
+      "src/test/remote-mr-close-tab.test.tsx",
     ],
     message:
       "derive the platform modifier via the hotkeys helpers (formatBinding/isMac) — new hand-rolled ctrl/meta checks need an allowlist entry with rationale",

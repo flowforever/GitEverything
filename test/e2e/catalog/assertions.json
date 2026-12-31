@@ -367,6 +367,26 @@
         {
           "path": "src/test/repository-document-tabs.test.tsx",
           "title": "drops a pending repository activation after a newer navigation"
+        },
+        {
+          "path": "src/test/remote-mr-close-tab.test.tsx",
+          "title": "supports the configured Close work tab action and consumes a held chord"
+        },
+        {
+          "path": "src/test/remote-mr-close-tab.test.tsx",
+          "title": "keeps the existing draft confirmation, cancel, confirm and retained draft lifecycle"
+        },
+        {
+          "path": "src/test/remote-mr-close-tab.test.tsx",
+          "title": "does not close a different tab for a connection prompt without a tab"
+        },
+        {
+          "path": "src/test/remote-mr-close-tab.test.tsx",
+          "title": "blocks close during an explicit native checkout picker"
+        },
+        {
+          "path": "src/test/remote-mr-close-tab.test.tsx",
+          "title": "still closes a cloned MR from its focused draft editor"
         }
       ]
     },
