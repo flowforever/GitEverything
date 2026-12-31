@@ -81,7 +81,10 @@ export function nativeWorktreesKeys({ api, guard, verify }) {
       true,
       "Exact Worktrees keyboard witness/focus changed before native keys",
     );
-    const text = step === "focus" ? "\uE008\uE000" : "\uE007";
+    // W3C Element Send Keys releases modifiers at command completion.
+    // The actual Linux WebKit driver delivered NULL as an extra key pair;
+    // omit it rather than accepting any unknown trusted input.
+    const text = step === "focus" ? "\uE008" : "\uE007";
     await api("POST", "/element/" + id + "/value", { text, value: [...text] });
   };
 }

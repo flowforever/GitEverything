@@ -1630,7 +1630,9 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn windows_launcher_relays_exact_hook_input_to_a_child_process() {
-        use std::io::Write as _;
+        use std::fs::OpenOptions;
+        use std::io::{Read as _, Write as _};
+        use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
         use std::process::{Command, Stdio};
         use std::time::{Duration, Instant};
 
@@ -1670,26 +1672,72 @@ fn main() -> std::io::Result<()> {
         let command = launcher_command(&executable, Provider::Codex).unwrap();
         let mut args = command.split_ascii_whitespace();
         assert_eq!(args.next(), Some("powershell.exe"));
+        // The real same-host preflight uses ordinary private files for
+        // diagnostics, not the inherited nextest capture pipes. Keep the
+        // actual stdin pipe and exact production launcher command unchanged.
+        let stdout_path = dir.join("relay.stdout");
+        let stderr_path = dir.join("relay.stderr");
+        let new_output = |path: &Path| {
+            OpenOptions::new().write(true).create_new(true)
+                .share_mode(1) // FILE_SHARE_READ; no other writer or delete.
+                .open(path).expect("exclusive private relay diagnostic")
+        };
         let mut launcher = Command::new("powershell.exe")
             .args(args)
             .stdin(Stdio::piped())
+            .stdout(Stdio::from(new_output(&stdout_path)))
+            .stderr(Stdio::from(new_output(&stderr_path)))
             .spawn()
             .unwrap();
         let event = "{\"tool_name\":\"apply_patch\",\"path\":\"测试.rs\"}\r\n".as_bytes();
-        launcher.stdin.take().unwrap().write_all(event).unwrap();
+        let mut input = launcher.stdin.take().expect("actual launcher stdin pipe");
+        let sent = input.write_all(event);
+        drop(input); // Explicitly close the same real anonymous pipe (EOF).
         let deadline = Instant::now() + Duration::from_secs(30);
-        loop {
-            if let Some(status) = launcher.try_wait().unwrap() {
-                assert!(status.success(), "the PowerShell launcher failed");
-                break;
+        let status = if sent.is_ok() {
+            loop {
+                if let Some(status) = launcher.try_wait().expect("poll exact launcher") {
+                    break Some(status);
+                }
+                if Instant::now() >= deadline { break None; }
+                std::thread::sleep(Duration::from_millis(25));
             }
-            if Instant::now() >= deadline {
-                let _ = launcher.kill();
-                let _ = launcher.wait();
-                panic!("the hook relay did not close its child's input");
+        } else { None };
+        let reaped = if status.is_none() {
+            // Only the exact Child we own; cleanup never changes failure
+            // into success. The extra bound is solely for failed cleanup.
+            let _ = launcher.kill();
+            let cleanup = Instant::now() + Duration::from_secs(5);
+            loop {
+                if launcher.try_wait().ok().flatten().is_some() { break true; }
+                if Instant::now() >= cleanup { break false; }
+                std::thread::sleep(Duration::from_millis(25));
             }
-            std::thread::sleep(Duration::from_millis(25));
-        }
+        } else { true };
+        let diagnostic = |path: &Path| -> std::io::Result<usize> {
+            // Fail if any inherited output handle is still open. Read only
+            // bounded diagnostics; never print their contents into CI logs.
+            let mut file = OpenOptions::new().read(true).share_mode(0).open(path)?;
+            let meta = file.metadata()?;
+            if !meta.is_file() || meta.file_attributes() & 0x400 != 0 || meta.len() > 65_536 {
+                return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, "relay diagnostic file bound"));
+            }
+            let mut bytes = Vec::new();
+            (&mut file).take(65_537).read_to_end(&mut bytes)?;
+            if bytes.len() as u64 != meta.len() || file.metadata()?.len() != meta.len() {
+                return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, "relay diagnostic file changed"));
+            }
+            Ok(bytes.len())
+        };
+        let stdout_len = diagnostic(&stdout_path).map_err(|error| error.kind());
+        let stderr_len = diagnostic(&stderr_path).map_err(|error| error.kind());
+        assert!(sent.is_ok(), "the exact hook input could not be sent; direct reaped={reaped}; diagnostics bytes={stdout_len:?}/{stderr_len:?}");
+        let status = status.unwrap_or_else(|| panic!(
+            "the hook relay did not close its child's input; direct reaped={reaped}; diagnostics bytes={stdout_len:?}/{stderr_len:?}; receiver files present={}/{}",
+            dir.join("received.bin").is_file(), dir.join("received.args").is_file()
+        ));
+        assert!(status.success(), "the PowerShell launcher failed; diagnostics bytes={stdout_len:?}/{stderr_len:?}");
+        assert!(reaped && stdout_len.is_ok() && stderr_len.is_ok(), "relay output writer still held or diagnostics unavailable");
         let received = std::fs::read(dir.join("received.bin")).unwrap();
         assert_eq!(hook_json_bytes(&received), event);
         assert_eq!(

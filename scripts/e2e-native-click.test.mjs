@@ -105,9 +105,10 @@ test("Linux Worktrees native keys hold one exact element reference and use only 
       assert.equal(endpoint, "/element/held/value");
       assert.equal(
         body.text,
-        calls.includes("enter") ? "\uE007" : "\uE008\uE000",
+        calls.includes("enter") ? "\uE007" : "\uE008",
       );
       assert.deepEqual(body.value, [...body.text]);
+      assert.equal(body.text.includes("\uE000"), false);
     },
   });
   await keys("focus");
@@ -227,6 +228,9 @@ test("Linux Worktrees refuses missing, foreign, ambiguous focus or navigation du
     { ...focusedState, shiftUp: 0 },
     { ...focusedState, foreignEvents: 1 },
     { ...focusedState, unexpectedEvents: 1 },
+    // Actual WebKit NULL gave an extra trusted down/up pair on the correct
+    // target. Even with complete Shift/focus evidence it must be rejected.
+    { ...focusedState, unexpectedEvents: 2 },
     { ...focusedState, targetFocused: false },
     { ...focusedState, changesReady: false },
     { ...focusedState, worktrees: true },

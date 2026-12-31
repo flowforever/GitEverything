@@ -2083,6 +2083,7 @@ mod job_tests {
         lock: PathBuf,
         pid: PathBuf,
         release: PathBuf,
+        completion: PathBuf,
     }
 
     enum HolderFinish {
@@ -2099,6 +2100,7 @@ mod job_tests {
             lock: dir.join("held.lock"),
             pid: dir.join("holder.pid"),
             release: dir.join("release"),
+            completion: dir.join("completion"),
         };
         let script = dir.join("hold.ps1");
         let pending = dir.join("holder.pid.pending");
@@ -2108,6 +2110,7 @@ mod job_tests {
         let pid = quote(&paths.pid);
         let pending = quote(&pending);
         let release = quote(&paths.release);
+        let completion = quote(&paths.completion);
         let autonomous = match finish {
             HolderFinish::OnRelease => "$false",
             HolderFinish::Autonomous => "$true",
@@ -2121,6 +2124,7 @@ mod job_tests {
                  $finished=$false\n\
                  $autonomous={autonomous}\n\
                  try {{\n\
+                   try {{\n\
                    $f=[IO.File]::Open('{lock}','OpenOrCreate','ReadWrite','None')\n\
                    $clock=[Diagnostics.Stopwatch]::StartNew()\n\
                    [IO.File]::WriteAllText('{pending}',$PID.ToString([Globalization.CultureInfo]::InvariantCulture))\n\
@@ -2133,7 +2137,10 @@ mod job_tests {
                  }} finally {{\n\
                    if ($null -ne $f) {{ $f.Dispose() }}\n\
                  }}\n\
-                 if (($released -and -not $autonomous) -or $finished) {{ exit 0 }} else {{ exit 2 }}\n",
+                 if ($released -and -not $autonomous) {{ [IO.File]::WriteAllText('{completion}','released'); exit 0 }}\n\
+                 if ($finished) {{ [IO.File]::WriteAllText('{completion}','autonomous'); exit 0 }}\n\
+                 [IO.File]::WriteAllText('{completion}','deadline'); exit 2\n\
+                 }} catch {{ [IO.File]::WriteAllText('{completion}','error'); exit 1 }}\n",
                 limit = HOLD_SECS * 1000,
                 planned = AUTONOMOUS_SECS * 1000
             ),
@@ -2303,12 +2310,24 @@ mod job_tests {
         let job = GitJob::arm(child.as_raw_handle()).expect("job object armed");
         let holder = HeldGrandchild::open(&paths, &child, &job);
 
+        assert!(
+            holder.running(),
+            "the exact job member is still live before armed close"
+        );
+        assert!(lock_held(&paths.lock).expect("probe exact holder before close"));
+        assert!(!paths.completion.try_exists().expect("check normal completion marker"));
         drop(job);
         reap_direct_child(&mut child);
         let code = holder.exited();
-        assert_ne!(code, 0, "armed close killed the exact grandchild");
+        // KILL_ON_JOB_CLOSE promises termination, not a specific exit code.
+        // The kernel can report zero without the holder's own successful
+        // completion. The private protocol distinguishes it.
         assert_ne!(code, 2, "holder timed out instead of being killed");
         assert!(!paths.release.try_exists().expect("check release marker"));
+        assert!(
+            !paths.completion.try_exists().expect("check normal completion marker"),
+            "armed close terminated the held job member, not a normal or error-path completion"
+        );
         assert!(!lock_held(&paths.lock).expect("reacquire the exact lock"));
     }
 
@@ -2342,6 +2361,10 @@ mod job_tests {
             .expect("signal the exact fixture release");
         drop(release);
         assert_eq!(holder.exited(), 0, "the orphaned holder exits on its own");
+        assert_eq!(
+            std::fs::read_to_string(&paths.completion).expect("read holder completion marker"),
+            "released"
+        );
         assert!(!lock_held(&paths.lock).expect("reacquire the exact lock"));
     }
 
@@ -2367,6 +2390,10 @@ mod job_tests {
         assert!(!paths.release.try_exists().expect("check release marker"));
 
         assert_eq!(holder.exited(), 0, "the orphan exits on its own");
+        assert_eq!(
+            std::fs::read_to_string(&paths.completion).expect("read holder completion marker"),
+            "autonomous"
+        );
         assert!(started.elapsed() >= std::time::Duration::from_secs(u64::from(AUTONOMOUS_SECS)));
         assert!(!paths.release.try_exists().expect("check release marker"));
         assert!(!lock_held(&paths.lock).expect("reacquire the exact lock"));
