@@ -327,6 +327,79 @@ class Driver:
             if dl is None:return None
             return self.scoped_description_pair([dl],label,value)
         wait(check,"actual typed description pair "+kind)
+    def verify_user_mode_status(self,kind):
+        # Actual V8 typed-install screenshot has visible "User-mode execution
+        # disabled." and role54 STATUS_BAR with empty AX name. Stable
+        # UserModeWasmControls.tsx SHA a1ae999499ba7c4bb25b689b8014d2e4713c3edff1146c01baad4495aa7dbe4b
+        # and UserModeExecutablePanel.tsx SHA 638fe13e01fc0c664cd45475209c41c50a9496e053940a39ca26d9b86a157a24
+        # identify exact p role=status/alert fields. Read only actual bounded
+        # text interfaces inside the exact synthetic package and named scope.
+        specs={
+            "disabled":({"typed-local-install","typed-enable-denial","typed-revoke"},
+                        "User-mode WASM sandbox",self.A.Role.STATUS_BAR,"User-mode execution disabled."),
+            "enabled":({"typed-enable-approval"},"User-mode WASM sandbox",self.A.Role.STATUS_BAR,
+                       "User-mode execution enabled. Each run requires native approval."),
+            "summary":({"typed-run-status"},"User-mode worktree status result",self.A.Role.STATUS_BAR,SUMMARY),
+            "cancelled":({"typed-enable-denial","typed-run-denial"},"User-mode executable plugins",self.A.Role.ALERT,
+                         "User-mode operation cancelled, unavailable or stale. Refresh the exact package before retrying."),
+            "registry":({"typed-remove"},"User-mode executable plugins",self.A.Role.STATUS_BAR,
+                        "Native registry read. Refresh an exact package status to check Worker availability."),
+        }
+        need(kind in specs,"unsupported typed status read")
+        stages,section,role,expected=specs[kind]
+        need(self.current in stages,"typed status read outside exact stage")
+        def check():
+            root=self.main()
+            if root is None:return None
+            panel=unique([n for n in self.descendants(root) if n.get_role()==self.A.Role.LANDMARK
+                          and self.name(n)=="User-mode executable plugins"],
+                         "exact user-mode executable panel",missing=True)
+            if panel is None:return None
+            if kind=="registry":
+                # Source registry status belongs to the panel; after removal
+                # the previous exact synthetic identity must no longer be present.
+                need(PLUGIN not in self.text(panel,showing=False),"synthetic package still present after removal")
+                scope=panel
+            else:
+                matching=[]
+                for row in self.descendants(panel):
+                    if row.get_role()!=self.A.Role.LIST_ITEM:continue
+                    identity=self.text(row,showing=False)
+                    if PLUGIN in identity and PACKAGE_SHA in identity:matching.append(row)
+                exact=unique(matching,"exact installed synthetic row with package digest",missing=True)
+                if exact is None:return None
+                if kind=="cancelled":
+                    # The exact source error is the enclosing panel alert,
+                    # not inside a row; custody of the one package above is
+                    # still required. No other alerts or result text allowed.
+                    scope=panel
+                else:
+                    scope=unique([n for n in self.descendants(exact) if n.get_role()==self.A.Role.LANDMARK
+                                  and self.name(n)==section],"exact typed status scope "+section,missing=True)
+                    if scope is None:return None
+            rows=self.descendants(scope)
+            if section=="User-mode WASM sandbox":
+                # The execution state status precedes the optional result;
+                # never confuse it with the separately scoped result summary.
+                end=next((i for i,n in enumerate(rows) if self.name(n)=="User-mode worktree status result"
+                          and n.get_role()==self.A.Role.LANDMARK),len(rows))
+                rows=rows[:end]
+            # Visible semantic text may sit outside the current scrolling
+            # viewport, like existing saw(..., showing=False) assertions.
+            # Never scroll/click a status field or read hidden/defunct nodes.
+            nodes=[n for n in rows if n.get_role()==role and self.visible(n)]
+            node=unique(nodes,"exact visible status field "+kind,missing=True)
+            if node is None:return None
+            need(self.owner(node.get_process_id()) and self.visible(node) and node.get_role()==role,
+                 "unqualified typed status node")
+            iface=node.get_text_iface()
+            need(iface is not None,"typed status text interface unavailable")
+            length=self.A.Text.get_character_count(iface)
+            need(type(length) is int and 0<length<=1024,"typed status text unavailable/out of bounds")
+            value=normalize(self.A.Text.get_text(iface,0,length))
+            need(bool(value) and value==expected,"exact typed status text differs")
+            return True
+        wait(check,"actual exact typed status "+kind)
     def btn(self,root,name,roles=None,enabled=True,missing=False,prefix=False):
         if root is None:return None
         if roles is None:
@@ -803,20 +876,20 @@ class Driver:
         self.click("Choose local user-mode directory")
         self.picker("Select local user-mode WASM package directory",self.root/"status-consumer")
         ev=self.consent("Install disabled local user-mode plugin","Install disabled",(PLUGIN,PACKAGE_SHA,"Copy exact local material only","no source-directory execution or capability grant"),"typed-install-consent")
-        self.saw(PLUGIN,PACKAGE_SHA);self.package_status(True);self.saw("User-mode execution disabled.")
+        self.saw(PLUGIN,PACKAGE_SHA);self.package_status(True);self.verify_user_mode_status("disabled")
         self.record("typed-installed-disabled",{"nativeConsent":ev})
         self.current="typed-enable-denial"
         self.click("Enable user-mode")
         ev=self.consent("Enable user-mode WASM plugin","Cancel",(PLUGIN,PACKAGE_SHA,"Declared typed permissions","Language sandbox only"),"typed-enable-denied-dialog")
-        self.saw("User-mode operation cancelled, unavailable or stale.")
-        self.package_status(True);self.saw("User-mode execution disabled.");self.no_result()
+        self.verify_user_mode_status("cancelled")
+        self.package_status(True);self.verify_user_mode_status("disabled");self.no_result()
         self.record("typed-enable-denied",{"nativeConsent":ev})
         self.current="typed-enable-approval"
         self.click("Enable user-mode")
         ev=self.consent("Enable user-mode WASM plugin","Enable user mode",(PLUGIN,PACKAGE_SHA,"Declared typed permissions","Language sandbox only"),"typed-enable-approved-dialog")
-        self.saw("User-mode execution enabled. Each run requires native approval.")
+        self.verify_user_mode_status("enabled")
         self.record("typed-enable-approved",{"nativeConsent":ev})
-        self.package_status(True);self.saw("User-mode execution enabled.")
+        self.package_status(True);self.verify_user_mode_status("enabled")
         self.current="typed-prepare-exact-checkout"
         self.click("Prepare exact checkout");self.picker("Select exact local companion checkout",self.repo)
         ev=self.consent("Prepare local companion context","Prepare only",(str(self.repo),self.head,"local context selection only","no connection or data access is granted"),"typed-prepare-checkout")
@@ -825,25 +898,25 @@ class Driver:
         self.click("Run worktree status")
         required=(PLUGIN,PACKAGE_SHA,str(self.repo),self.head,"giteverything.worktree-status","read-status","No ambient filesystem","Language sandbox")
         ev=self.consent("Run user-mode WASM plugin","Cancel",required,"typed-run-cancel-dialog")
-        self.saw("User-mode operation cancelled, unavailable or stale.")
+        self.verify_user_mode_status("cancelled")
         self.package_status(True);self.verify_user_mode_description("prepared");self.no_result()
         self.record("typed-run-cancelled-no-result",{"nativeConsent":ev})
         self.current="typed-run-status"
         self.click("Run worktree status")
         ev=self.consent("Run user-mode WASM plugin","Run once",required,"typed-run-approved-dialog")
-        self.saw("User-mode worktree status result","Untrusted plugin summary",SUMMARY);self.verify_user_mode_description("revision")
+        self.saw("User-mode worktree status result","Untrusted plugin summary");self.verify_user_mode_status("summary");self.verify_user_mode_description("revision")
         self.record("typed-worktree-status-executed",{"nativeConsent":ev})
         self.current="typed-revoke"
         self.click("Revoke prepared checkout");self.verify_user_mode_description("revoked")
         need(not self.enabled(self.btn(self.main(),"Run worktree status",enabled=False)),"run unexpectedly possible without target")
         self.no_result()
-        self.click("Revoke user-mode");self.saw("User-mode execution disabled.")
-        self.package_status(True);self.saw("User-mode execution disabled.")
+        self.click("Revoke user-mode");self.verify_user_mode_status("disabled")
+        self.package_status(True);self.verify_user_mode_status("disabled")
         self.record("typed-revoke-removes-run-authority")
         self.current="typed-remove"
         self.click("Remove user-mode package")
         ev=self.consent("Remove user-mode WASM package","Remove",(PACKAGE_SHA,PLUGIN,"only this stored material is removed"),"typed-remove-confirm")
-        self.saw("Native registry read.")
+        self.verify_user_mode_status("registry")
         need(PLUGIN not in self.text(self.main(),showing=False),"removed package present")
         self.record("typed-confirmed-remove",{"nativeConsent":ev})
         self.current="fixture-integrity"
