@@ -349,6 +349,8 @@ test("release workflow is dispatch-only and requires exact-source CI for both mo
   assert.doesNotMatch(workflow, /^  (push|pull_request|pull_request_target):$/m);
   assert.match(workflow, /verify-source:\n    needs: plan\n    if: needs\.plan\.outputs\.release == 'true'/);
   assert.match(workflow, /source_sha: \$\{\{ needs\.plan\.outputs\.commit \}\}/);
+  // A skipped reusable-workflow job still participates in GitHub's permission validation.
+  assert.match(workflow, /verify-source:\n[\s\S]*?permissions:\n      contents: read\n      actions: read\n    uses: \.\/\.github\/workflows\/frontend\.yml/);
   assert.match(workflow, /if: >-\n\s+\$\{\{ !cancelled\(\) && needs\.plan\.result == 'success' && needs\.plan\.outputs\.release == 'true' &&\n\s+needs\.verify-source\.result == 'success' \}\}/);
   assert.doesNotMatch(workflow, /needs\.verify-source\.result == 'skipped'/);
   assert.match(workflow, /inputs\.automatic \|\| \(inputs\.publish && inputs\.accept_os_signing_status\)/);

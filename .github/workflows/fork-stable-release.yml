@@ -104,6 +104,11 @@ jobs:
   verify-source:
     needs: plan
     if: needs.plan.outputs.release == 'true'
+    # The called workflow declares a PR-only retention job that reads Actions.
+    # GitHub checks its permissions even when that job is skipped for releases.
+    permissions:
+      contents: read
+      actions: read
     uses: ./.github/workflows/frontend.yml
     with:
       source_sha: ${{ needs.plan.outputs.commit }}
