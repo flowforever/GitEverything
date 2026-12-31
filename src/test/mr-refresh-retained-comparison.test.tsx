@@ -296,6 +296,34 @@ it("keeps the exact old selected file and unsent line draft read-only until expl
           fail("Wrong MR read identity");
       };
       switch (command) {
+        case "forge_pr_auto_merge_state": {
+          // Native auto-merge is a read-only live status query in this
+          // retained-comparison fixture. Require the full provider identity;
+          // any auto-merge mutation still hits the fail-closed default.
+          const target = args?.target as Record<string, unknown> | undefined;
+          if (
+            args?.repoPath !== repoPath ||
+            target?.provider !== "gitlab" ||
+            target?.lens !== "origin" ||
+            target?.number !== identity.number ||
+            target?.url !== url ||
+            target?.viewer !== "alex.lee"
+          )
+            return fail("Wrong auto-merge read identity");
+          return {
+            enabled: false,
+            canEnable: false,
+            canDisable: false,
+            status: "BLOCKED",
+            pipelineStatus: "",
+            state: "OPEN",
+            headSha: serverHead,
+            requestKey: "",
+            url,
+            viewer: "alex.lee",
+            id: String(identity.number),
+          } as T;
+        }
         case "forge_pr_view":
           exact();
           if (reopenDetailsGate) {
@@ -1088,6 +1116,9 @@ it("keeps the exact old selected file and unsent line draft read-only until expl
       screen.getByRole("textbox", { name: "Leave a comment" }),
     ).toHaveValue("Private conversation draft");
     expect(violations).toEqual([]);
+    expect(
+      calls.some(({ command }) => command === "forge_pr_auto_merge_state"),
+    ).toBe(true);
     const extensionReads = calls.filter(({ command }) =>
       command.startsWith("extension_"),
     );

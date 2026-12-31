@@ -1487,7 +1487,8 @@ mod tests {
         // `gh pr ready [--undo]` gated on canWrite, and the rest are GitLab- or
         // Bitbucket-unique surfaces.
         assert!(!i.mr_approve);
-        assert!(!i.mr_auto_merge);
+        // GitHub now exposes native auto-merge via the authenticated PR API.
+        assert!(i.mr_auto_merge);
         assert!(i.issue_labels && i.mr_labels && i.issue_assignees);
         assert!(i.mr_assignees);
         assert!(i.issue_create && i.mr_create);
