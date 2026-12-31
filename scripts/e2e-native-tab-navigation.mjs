@@ -63,7 +63,8 @@ export function nativeTabState(doc, computedStyle, route) {
   let target,
     originReady = false,
     targetVisible = false,
-    targetSelected = false;
+    targetSelected = false,
+    destinationFocusTransfer = false;
   if (route.kind === "changes") {
     target = unique(scopeSelector, (e) => e.textContent.trim() === "Changes");
     const origin = unique(
@@ -105,6 +106,26 @@ export function nativeTabState(doc, computedStyle, route) {
     targetVisible =
       !!destination &&
       (route.to === "repositories" || changesReady(repoPane()));
+    // Top-level tab activation may legitimately move focus on the native
+    // Enter keydown. RepoList's layout effect focuses its filter, which can
+    // be portaled outside the panel. Join that exact unique input to the
+    // actual destination listbox; a reverse checkout may focus only its
+    // own visible destination panel.
+    if (targetVisible && settled && focus !== target && visible(focus)) {
+      if (route.to === "repositories") {
+        const filter = unique(
+          'input.repositories-search-input[role="combobox"][aria-label="Filter repositories"][aria-controls="repo-list-listbox"]',
+        );
+        const listbox = unique(
+          '[role="listbox"]',
+          (e) => e.id === "repo-list-listbox",
+        );
+        destinationFocusTransfer =
+          focus === filter && !!listbox && destination.contains(listbox);
+      } else {
+        destinationFocusTransfer = destination.contains(focus);
+      }
+    }
     originReady =
       activeId === route.from &&
       !!panel(properPanel(route.from), active) &&
@@ -123,7 +144,44 @@ export function nativeTabState(doc, computedStyle, route) {
     targetFocused: focus === target && !!target && doc.hasFocus(),
     settled,
     eligible,
+    destinationFocusTransfer,
   };
+}
+
+// A single key release is not a second activation. Permit only the exact
+// observed post-click release into the already selected owned destination.
+// No other foreign key, pointer, modifier, repeat or early release passes.
+export function nativeTabTransferredEnterRelease({
+  route,
+  state,
+  witness,
+  event,
+  activeElement,
+}) {
+  return (
+    route.kind === "work-tab" &&
+    state.targetSelected === true &&
+    state.targetVisible === true &&
+    state.destinationFocusTransfer === true &&
+    event.isTrusted === true &&
+    event.type === "keyup" &&
+    event.key === "Enter" &&
+    event.target === activeElement &&
+    !event.repeat &&
+    !event.shiftKey &&
+    !event.ctrlKey &&
+    !event.altKey &&
+    !event.metaKey &&
+    witness.phase === "enter" &&
+    witness.shiftDown === 1 &&
+    witness.shiftUp === 1 &&
+    witness.enterDown === 1 &&
+    witness.keyboardClicks === 1 &&
+    witness.enterUp === 0 &&
+    witness.transferredRelease === 0 &&
+    witness.foreignEvents === 0 &&
+    witness.unexpectedEvents === 0
+  );
 }
 
 export function verifyNativeTabEvidence(state, phase, selected = false) {
@@ -140,6 +198,7 @@ export function verifyNativeTabEvidence(state, phase, selected = false) {
     assert.equal(state.enterDown, 0);
     assert.equal(state.enterUp, 0);
     assert.equal(state.keyboardClicks, 0);
+    assert.equal(state.transferredRelease, 0);
     assert.equal(state.targetFocused, true, "exact native tab not focused");
     assert.equal(
       state.targetSelected,
@@ -155,6 +214,11 @@ export function verifyNativeTabEvidence(state, phase, selected = false) {
     assert.equal(state.enterDown, 1, "missing exact trusted Enter down");
     assert.equal(state.enterUp, 1, "missing exact trusted Enter up");
     assert.ok(state.keyboardClicks <= 1, "duplicate native tab activation");
+    assert.ok(
+      state.transferredRelease === 0 ||
+        (state.transferredRelease === 1 && state.keyboardClicks === 1),
+      "invalid transferred native Enter release",
+    );
     assert.equal(state.targetSelected, true, "wrong selected native tab");
     assert.equal(
       state.targetVisible,
@@ -242,14 +306,19 @@ export async function activateLinuxNativeTab({
         `
     const key=${JSON.stringify(key)};
     if(!state.settled||!(${selected}?state.targetVisible:state.originReady)||Object.hasOwn(window,key))return false;
-    const witness={target,phase:"focus",framesSettled:false,foreignEvents:0,unexpectedEvents:0,shiftDown:0,shiftUp:0,enterDown:0,enterUp:0,keyboardClicks:0,events:[]};
+    const witness={target,phase:"focus",framesSettled:false,foreignEvents:0,unexpectedEvents:0,shiftDown:0,shiftUp:0,enterDown:0,enterUp:0,keyboardClicks:0,transferredRelease:0,events:[]};
     const types=["keydown","keyup","pointerdown","pointerup","mousedown","mouseup","click"];
     const notice=e=>{
       if(!e.isTrusted)return;
       const exact=e.composedPath().includes(witness.target),focused=document.activeElement===witness.target;
       const key=e.key==="Shift"||e.key==="Enter"?e.key:"other";
       if(witness.events.length<16)witness.events.push({type:e.type,key,exact,focused,target:e.target?.tagName??"none"});
-      if(!exact||!focused){witness.foreignEvents++;return;}
+      if(!exact||!focused){
+        const current=(${nativeTabState.toString()})(document,e=>getComputedStyle(e),${JSON.stringify(route)});
+        const allowed=(${nativeTabTransferredEnterRelease.toString()})({route:${JSON.stringify(route)},state:current,witness,event:e,activeElement:document.activeElement});
+        if(allowed){witness.enterUp++;witness.transferredRelease++;return;}
+        witness.foreignEvents++;return;
+      }
       if(e.type==="click"&&witness.phase==="enter"&&e.detail===0){witness.keyboardClicks++;return;}
       if(e.type!=="keydown"&&e.type!=="keyup"||e.repeat||e.ctrlKey||e.altKey||e.metaKey){witness.unexpectedEvents++;return;}
       if(witness.phase==="focus"&&key==="Shift"){if(e.type==="keydown")witness.shiftDown++;else witness.shiftUp++;}
@@ -278,8 +347,8 @@ export async function activateLinuxNativeTab({
     if(!state.settled||!w||w.target!==target||arguments[0]!==target||
       w.foreignEvents!==0||w.unexpectedEvents!==0||
       !( ${selected}?state.targetVisible:state.originReady))return false;
-    if(arguments[1]==="focus")return w.phase==="focus"&&w.shiftDown===0&&w.shiftUp===0&&w.enterDown===0&&w.enterUp===0&&w.keyboardClicks===0;
-    if(arguments[1]!=="enter"||${selected}||w.phase!=="focus"||!state.targetFocused||w.shiftDown!==1||w.shiftUp!==1||w.enterDown!==0||w.enterUp!==0||w.keyboardClicks!==0)return false;
+    if(arguments[1]==="focus")return w.phase==="focus"&&w.shiftDown===0&&w.shiftUp===0&&w.enterDown===0&&w.enterUp===0&&w.keyboardClicks===0&&w.transferredRelease===0;
+    if(arguments[1]!=="enter"||${selected}||w.phase!=="focus"||!state.targetFocused||w.shiftDown!==1||w.shiftUp!==1||w.enterDown!==0||w.enterUp!==0||w.keyboardClicks!==0||w.transferredRelease!==0)return false;
     w.phase="enter";return true;
   `,
         args: [reference, step],
@@ -299,7 +368,7 @@ export async function activateLinuxNativeTab({
         `
     const w=window[${JSON.stringify(key)}];if(!w)return null;
     const {target: omittedTarget,...plain}=state;
-    return {...plain,targetFocused:state.targetFocused&&state.target===w.target,framesSettled:w.framesSettled,foreignEvents:w.foreignEvents,unexpectedEvents:w.unexpectedEvents,shiftDown:w.shiftDown,shiftUp:w.shiftUp,enterDown:w.enterDown,enterUp:w.enterUp,keyboardClicks:w.keyboardClicks,events:w.events};
+    return {...plain,targetFocused:state.targetFocused&&state.target===w.target,framesSettled:w.framesSettled,foreignEvents:w.foreignEvents,unexpectedEvents:w.unexpectedEvents,shiftDown:w.shiftDown,shiftUp:w.shiftUp,enterDown:w.enterDown,enterUp:w.enterUp,keyboardClicks:w.keyboardClicks,transferredRelease:w.transferredRelease,events:w.events};
   `,
     );
   try {

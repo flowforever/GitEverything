@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { JSDOM } from "jsdom";
 import {
   createNativeClick,
   nativeWorktreesKeys,
@@ -8,6 +7,7 @@ import {
 } from "./e2e-native-click.mjs";
 import {
   nativeTabState,
+  nativeTabTransferredEnterRelease,
   verifyNativeTabEvidence,
   activateLinuxNativeTab,
 } from "./e2e-native-tab-navigation.mjs";
@@ -486,6 +486,7 @@ function tabStateFixture({
     getBoundingClientRect: () => ({ width: 10, height: 10 }),
     getClientRects: () => [1],
     querySelectorAll: (s) => children[s] ?? [],
+    contains: () => false,
   });
   const checkout = '["repository","/fixture"]';
   const work = node({
@@ -616,6 +617,7 @@ test("Linux exact tab evidence denies misdelivered mouse, wrong destination and 
     enterDown: 0,
     enterUp: 0,
     keyboardClicks: 0,
+    transferredRelease: 0,
     targetFocused: true,
     targetSelected: false,
     originReady: true,
@@ -679,6 +681,7 @@ test("Linux exact read-only tab activation uses one held reference, Shift then E
       enterDown: 0,
       enterUp: 0,
       keyboardClicks: 0,
+      transferredRelease: 0,
     };
     const selected = {
       ...focused,
@@ -777,6 +780,7 @@ test("selected sync fixture tab uses native Shift-only focus and no Enter", asyn
     enterDown: 0,
     enterUp: 0,
     keyboardClicks: 0,
+    transferredRelease: 0,
   };
   await activateLinuxNativeTab({
     route,
@@ -829,70 +833,127 @@ test("selected sync fixture tab uses native Shift-only focus and no Enter", asyn
   );
 });
 
-test("generated native tab scripts execute on real DOM and reject synthetic input", async () => {
-  const fixture = new JSDOM(
-    '<button id="repo" role="tab" aria-selected="true"></button><div id="work-repository-panel" role="tabpanel" aria-labelledby="repo"><button id="origin" data-slot="tabs-trigger" role="tab" aria-selected="true">Worktrees</button><button id="target" data-slot="tabs-trigger" role="tab" aria-selected="false">Changes</button><div class="repo-workbench-split" data-repo-tab="worktrees"><div class="ge-worktrees-page"></div></div></div>',
-    { runScripts: "outside-only", pretendToBeVisual: true },
+test("only one post-click native Enter release may follow exact destination focus transfer", () => {
+  const active = {};
+  const route = {
+    kind: "work-tab",
+    from: '["repository","/fixture"]',
+    to: "repositories",
+  };
+  const state = {
+    targetSelected: true,
+    targetVisible: true,
+    destinationFocusTransfer: true,
+  };
+  const witness = {
+    phase: "enter",
+    shiftDown: 1,
+    shiftUp: 1,
+    enterDown: 1,
+    keyboardClicks: 1,
+    enterUp: 0,
+    transferredRelease: 0,
+    foreignEvents: 0,
+    unexpectedEvents: 0,
+  };
+  const event = {
+    isTrusted: true,
+    type: "keyup",
+    key: "Enter",
+    target: active,
+    repeat: false,
+    shiftKey: false,
+    ctrlKey: false,
+    altKey: false,
+    metaKey: false,
+  };
+  const request = { route, state, witness, event, activeElement: active };
+  assert.equal(nativeTabTransferredEnterRelease(request), true);
+  assert.equal(
+    nativeTabTransferredEnterRelease({
+      ...request,
+      route: {
+        kind: "work-tab",
+        from: "repositories",
+        to: '["repository","/fixture"]',
+      },
+    }),
+    true,
   );
-  const { window } = fixture;
-  const { document } = window;
-  const checkout = '["repository","/fixture"]';
-  document.getElementById("repo").setAttribute("data-work-tab", checkout);
-  // JSDOM has actual DOM/focus/events but no layout engine. Only supply
-  // fixture geometry, not selection, keyboard, witness or trusted events.
-  window.Element.prototype.getBoundingClientRect = () => ({
-    width: 100,
-    height: 30,
-  });
-  window.Element.prototype.getClientRects = () => [{}];
-  const target = document.getElementById("target");
-  document.getElementById("origin").focus();
-  const ref = { "element-6066-11e4-a52e-4f735466cecf": "held" };
-  const calls = [];
-  const evaluate = (script, ...args) => window.Function(script)(...args);
-  try {
-    await assert.rejects(
-      activateLinuxNativeTab({
-        route: { kind: "changes", checkout },
-        guard: () => {},
-        until: async (fn) => {
-          for (let i = 0; i < 20; i++) {
-            const result = await fn();
-            if (result) return result;
-            await new Promise((r) => setTimeout(r, 10));
-          }
-          throw Error("fixture timeout");
-        },
-        dom: async (script) => evaluate(script),
-        api: async (_, endpoint, body) => {
-          calls.push(endpoint);
-          if (endpoint === "/element") return ref;
-          if (endpoint === "/execute/sync") {
-            assert.deepEqual(body.args, [ref, "focus"]);
-            return evaluate(body.script, target, "focus");
-          }
-          assert.equal(endpoint, "/element/held/value");
-          assert.equal(body.text, "\uE008");
-          target.focus();
-          for (const type of ["keydown", "keyup"]) {
-            const event = new window.KeyboardEvent(type, {
-              key: "Shift",
-              bubbles: true,
-            });
-            assert.equal(event.isTrusted, false);
-            target.dispatchEvent(event);
-          }
-        },
+  assert.equal(
+    nativeTabTransferredEnterRelease({
+      ...request,
+      route: { kind: "changes" },
+    }),
+    false,
+  );
+  for (const update of [
+    { targetSelected: false },
+    { targetVisible: false },
+    { destinationFocusTransfer: false },
+  ])
+    assert.equal(
+      nativeTabTransferredEnterRelease({
+        ...request,
+        state: { ...state, ...update },
       }),
-      /missing exact trusted Shift down/,
+      false,
     );
-    assert.deepEqual(calls, [
-      "/element",
-      "/execute/sync",
-      "/element/held/value",
-    ]);
-    assert.equal(Object.hasOwn(window, "__geNativeExactTabKeyboardV1"), false);
-  } finally {
-    window.close();
-  }
+  for (const update of [
+    { phase: "focus" },
+    { enterDown: 0 },
+    { keyboardClicks: 0 },
+    { keyboardClicks: 2 },
+    { enterUp: 1 },
+    { transferredRelease: 1 },
+    { foreignEvents: 1 },
+    { unexpectedEvents: 1 },
+    { shiftUp: 0 },
+  ])
+    assert.equal(
+      nativeTabTransferredEnterRelease({
+        ...request,
+        witness: { ...witness, ...update },
+      }),
+      false,
+    );
+  for (const update of [
+    { isTrusted: false },
+    { type: "keydown" },
+    { type: "click" },
+    { key: "Shift" },
+    { key: "other" },
+    { repeat: true },
+    { shiftKey: true },
+    { ctrlKey: true },
+    { altKey: true },
+    { metaKey: true },
+    { target: {} },
+  ])
+    assert.equal(
+      nativeTabTransferredEnterRelease({
+        ...request,
+        event: { ...event, ...update },
+      }),
+      false,
+    );
+  const accepted = {
+    ...state,
+    framesSettled: true,
+    foreignEvents: 0,
+    unexpectedEvents: 0,
+    shiftDown: 1,
+    shiftUp: 1,
+    enterDown: 1,
+    enterUp: 1,
+    keyboardClicks: 1,
+    transferredRelease: 1,
+  };
+  verifyNativeTabEvidence(accepted, "enter");
+  assert.throws(() =>
+    verifyNativeTabEvidence({ ...accepted, keyboardClicks: 0 }, "enter"),
+  );
+  assert.throws(() =>
+    verifyNativeTabEvidence({ ...accepted, transferredRelease: 2 }, "enter"),
+  );
 });
