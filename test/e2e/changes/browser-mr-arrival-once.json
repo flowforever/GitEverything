@@ -1,0 +1,7 @@
+{
+  "kind": "fix",
+  "rationale": "Send one automatic handoff for a newly visited authorized GitLab MR identity per browser tab; preserve deduplication across MV3 worker restarts and keep focus, refresh and same-MR operations quiet. Discard stale navigation requests, retain permission checks and keep explicit popup handoff independent. The registered current-source assertions execute the real extension background and popup modules with mocked browser APIs and native messaging under Chrome and Edge user agents; they do not establish real browser, native host, signed-package, platform-wide, complete Case or historical frozen admission.",
+  "fragments": ["changelog.d/fixed-browser-mr-arrival-once.md"],
+  "cases": ["GE-INT-002"],
+  "assertions": ["scripts/browser-extension.test.mjs"]
+}

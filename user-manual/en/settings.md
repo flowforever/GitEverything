@@ -127,14 +127,20 @@ unpacked extensions. GitEverything does not change browser security policies.
 
 Configured GitLab hosts are enabled by default. The prepared extension asks
 for permission for those exact hosts at setup, and connects automatically after
-**Load unpacked**. Visit an MR or switch back to an already open MR tab to sync
-it to GitEverything; no extension popup action is needed. **Open MR in
-GitEverything** still supports manual handoff. Turn individual hosts off in
+**Load unpacked**. A newly visited MR in a browser tab is sent to GitEverything
+once; returning to, refreshing, commenting on or switching views within the
+same MR does not send it again. Navigating to another MR sends that MR once.
+No popup action is needed for a new MR. **Open MR in GitEverything** still
+supports manual handoff, including an already open MR. Turn individual hosts off in
 Settings. **Automatically open GitLab MRs** is on by default and brings
 GitEverything to the foreground. Enable **Open in background** to avoid switching
 apps. MR URLs are canonicalized and sent only to the
 local app. No tokens, cookies, page text, source files, or unrelated browsing
-history are collected. Non-default service ports are not supported.
+history are collected. To prevent repeated handoffs after the browser service
+worker idles, the extension keeps a hash of the current MR identity per tab
+in browser-session memory only, clearing it when the tab closes or leaves the
+MR and when the browser session ends. It does not save or sync MR history.
+Non-default service ports are not supported.
 
 After upgrading an older extension or adding a GitLab host, choose **Update
 extension**, then reload it in the browser and allow the browser's requested

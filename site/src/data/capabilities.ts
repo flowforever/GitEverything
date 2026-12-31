@@ -39,7 +39,7 @@ export const capabilities: Capability[] = [
   {
     group: "Pull requests & review",
     label:
-      "Automatically open configured GitLab MRs from a local Chrome or Edge extension",
+      "Open newly visited configured GitLab MRs once per browser-tab arrival with a local Chrome or Edge extension",
   },
   {
     group: "Admin & settings",

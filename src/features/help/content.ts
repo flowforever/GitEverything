@@ -491,8 +491,9 @@ On macOS and Windows, **Settings → Browser Integration** can prepare the local
 Chrome or Edge plugin and register its native host. Enable **Developer mode** on
 the browser extensions page, choose **Load unpacked**, and select the prepared
 directory and allow the browser permissions for the configured GitLab hosts.
-The plugin connects and automatically opens matching MRs; no popup action is
-needed. The hosts are enabled by default and can be turned off in Settings.
+The plugin connects and automatically opens a newly visited matching MR once
+in each browser tab. Returning focus, refreshing or switching views within the
+same MR does not open it again; no popup action is needed for a new MR. The hosts are enabled by default and can be turned off in Settings.
 When adding a host or updating the extension, use **Update extension** and
 reload it in the browser.
 **Open MR in GitEverything** is also available in the popup. Automatic sync
@@ -5059,14 +5060,17 @@ prepared directory and grant the requested site permissions. Browser policies
 may prevent local extension installation; GitEverything does not bypass them.
 
 Connected GitLab hosts are enabled by default. Once installed, the extension
-automatically sends matching MR links to GitEverything, opens or reuses the
-MR tab and brings the app forward. No extra popup action is required.
+automatically sends a newly visited matching MR link once per browser-tab
+arrival, opens or reuses the MR tab and brings the app forward. Refocusing,
+refreshing, editing or switching views within the same MR does not reopen it.
+No extra popup action is required for a new MR.
 **Open in background** is optional. **Open MR in GitEverything** in the browser
 popup also opens a matching link manually. When updating the extension or adding
 a host, use **Update extension** and reload the extension in the browser.
 
 Only the canonical MR link is sent to the local app; browser cookies, tokens and
-page contents are not sent. You can turn host sync off or disconnect the browser
+page contents are not sent. The extension keeps only the current MR identity
+hash per tab in browser-session memory; it does not save or sync MR history. You can turn host sync off or disconnect the browser
 in Settings, and remove the extension separately in the browser.
 
 ## Jira connections
