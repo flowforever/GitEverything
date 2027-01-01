@@ -39,18 +39,49 @@
 /* Keep the full primary tab row reachable at compact widths. Secondary
    actions retain their accessible names and affordances without consuming the
    whole navigation width. Scope this treatment to repository titlebar only. */
-.ge-repo-toolbar .ge-repo-ai-chat,
 .ge-repo-toolbar [data-repo-publish-action] {
   min-block-size: var(--ge-toolbar-height, 32px);
 }
 
+/* The segment strip and pinned actions form one intrinsic row inside one
+   horizontal viewport. Never reserve scrollbar space, even when focused:
+   the titlebar has a fixed 32px control row, and the old thin horizontal
+   scrollbar reduced the remaining height enough to clip the tab labels. */
 .ge-repo-navigation {
+  block-size: var(--ge-toolbar-height, 32px);
+  overflow-x: auto;
+  overflow-y: hidden;
   scrollbar-width: none;
+  scrollbar-gutter: auto;
   overscroll-behavior-inline: contain;
 }
 
-.ge-repo-navigation:focus-within {
-  scrollbar-width: thin;
+/* The enclosing titlebar may still scroll its other controls at an extreme
+   window width. Preserve that existing path without a WebKit scrollbar. */
+.ge-repo-toolbar::-webkit-scrollbar,
+.ge-repo-navigation::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+.ge-repo-navigation .ge-repo-segments {
+  overflow: visible;
+  max-inline-size: none;
+  flex: none;
+}
+
+/* Base UI's unused line-variant indicator extends below each default tab,
+   creating a small vertical overflow even though it is transparent. */
+.ge-repo-navigation .ge-repo-segment::after {
+  display: none;
+}
+
+/* Pinned actions can be the full 32px height. Keep a keyboard focus indicator
+   inside the horizontal viewport rather than clipping its outer halo. */
+.ge-repo-navigation > [data-slot="button"]:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
 }
 
 .ge-repo-context {
@@ -98,13 +129,8 @@
     max-width: 16%;
   }
 
-  .ge-repo-toolbar :is(.ge-repo-ai-chat-label, .ge-repo-publish-label) {
+  .ge-repo-toolbar .ge-repo-publish-label {
     display: none;
-  }
-
-  .ge-repo-toolbar .ge-repo-ai-chat {
-    inline-size: var(--ge-toolbar-height, 32px);
-    padding-inline: 0;
   }
 
   .ge-repo-toolbar [data-repo-publish-action] {
@@ -158,61 +184,29 @@
 .repo-pr-toolbar [data-slot="button"] {
   border-radius: var(--ge-control-radius, 0.4rem);
 }
-.repo-pr-list [data-slot="scroll-area-viewport"] {
-  padding: 0.25rem 0.5rem;
-}
 .repo-pr-list {
   container-type: inline-size;
-  container-name: repo-pr-list;
+  container-name: work-list;
   margin: 0 0.375rem 0.375rem;
+  border: 1px solid var(--ge-line);
   background: var(--ge-surface, var(--card));
-  border-radius: var(--ge-panel-radius, 0.75rem);
+  border-radius: var(--ge-panel-radius);
 }
-.repo-pr-columns {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(3.5rem, 13%) minmax(4rem, 14%);
-  gap: 0.5rem;
+
+.repo-pr-list .repo-pr-heading {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: color-mix(in oklab, var(--muted) 50%, var(--ge-surface));
 }
-.repo-pr-author,
-.repo-pr-wide-status {
-  display: none;
-}
-@container repo-pr-list (min-width: 40rem) {
-  .repo-pr-columns {
-    grid-template-columns:
-      minmax(0, 1fr) minmax(5rem, 16%)
-      minmax(4.25rem, 12%) minmax(5rem, 15%);
-  }
-  .repo-pr-author {
-    display: inline-flex;
-  }
-}
-@container repo-pr-list (min-width: 50rem) {
-  .repo-pr-columns {
-    grid-template-columns:
-      minmax(0, 1fr) minmax(5rem, 16%)
-      minmax(4.25rem, 12%) 5.5rem minmax(5rem, 15%);
-  }
-  .repo-pr-wide-status {
-    display: inline;
-  }
-  .repo-pr-compact-status {
-    display: none;
-  }
-}
-.repo-pr-heading {
-  padding: 0.5rem 0.75rem;
-  background: var(--ge-subtle, var(--muted));
-  color: var(--muted-foreground);
-  border-radius: var(--ge-control-radius, 0.375rem);
-  font-size: 0.6875rem;
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
+
+.repo-pr-list .work-repo-heading {
+  background: var(--ge-subtle);
+  border-color: var(--ge-line);
 }
 
 .repo-pr-list button[data-row] {
   border-color: var(--ge-line, var(--border));
-  border-radius: var(--ge-control-radius, 0.5rem);
 }
 
 .ge-repo-list-row:focus-visible,
@@ -226,9 +220,93 @@
 }
 
 .ge-worktrees-table {
+  --worktree-scroll-track: 10px;
+  display: flex;
+  overflow: hidden;
   background: var(--ge-surface, var(--card));
   border-radius: var(--ge-panel-radius, 0.75rem);
   padding: 0.375rem;
+}
+
+.ge-worktrees-scroll-root {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+}
+
+/* The stable edge tracks don't cover the row actions or the panel corners.
+   No padding on the viewport itself: the sticky heading starts at its
+   clipping boundary, so scrolled rows never appear above the heading. */
+.ge-worktrees-scroll-viewport {
+  inline-size: calc(100% - var(--worktree-scroll-track));
+  block-size: calc(100% - var(--worktree-scroll-track));
+  min-width: 0;
+  min-height: 0;
+  outline: none;
+  scroll-padding-block-start: 2rem;
+}
+
+.ge-worktrees-scroll-viewport:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+.ge-worktrees-scroll-root
+  > [data-slot="scroll-area-scrollbar"][data-orientation="vertical"] {
+  width: var(--worktree-scroll-track);
+  /* The stock ScrollBar's h-full would override Base UI's measured
+     bottom inset when horizontal overflow also needs the corner. */
+  height: auto;
+}
+
+.ge-worktrees-scroll-root
+  > [data-slot="scroll-area-scrollbar"][data-orientation="horizontal"] {
+  height: var(--worktree-scroll-track);
+}
+
+.ge-worktrees-scroll-root > [data-slot="scroll-area-scrollbar"] {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms ease-out;
+}
+
+.ge-worktrees-scroll-root
+  > [data-slot="scroll-area-scrollbar"]:is([data-hovering], [data-scrolling]),
+.ge-worktrees-scroll-root:has(> .ge-worktrees-scroll-viewport:focus-visible)
+  > [data-slot="scroll-area-scrollbar"],
+.ge-worktrees-scroll-root:has(.ge-worktrees-scroll-viewport :focus-visible)
+  > [data-slot="scroll-area-scrollbar"] {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.ge-worktrees-scroll-root
+  > [data-slot="scroll-area-scrollbar"]
+  > [data-slot="scroll-area-thumb"] {
+  background: color-mix(in oklab, var(--muted-foreground) 65%, transparent);
+  border-radius: 999px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ge-worktrees-scroll-root > [data-slot="scroll-area-scrollbar"] {
+    transition: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .ge-worktrees-scroll-root > [data-slot="scroll-area-scrollbar"] {
+    opacity: 1;
+    pointer-events: auto;
+    transition: none;
+  }
+
+  .ge-worktrees-scroll-root
+    > [data-slot="scroll-area-scrollbar"]
+    > [data-slot="scroll-area-thumb"] {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
 }
 
 .ge-worktrees-grid {
@@ -253,9 +331,21 @@
 .ge-worktrees-heading {
   font-size: 11px;
   white-space: nowrap;
-  background: var(--ge-subtle, var(--muted));
+  /* The entire sticky strip is opaque, including the round inset tint.
+     Rounded transparent corners would expose rows behind the header. */
+  isolation: isolate;
+  border-radius: 0;
+  background: var(--ge-surface, var(--card));
   color: var(--muted-foreground);
+}
+
+.ge-worktrees-heading::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
   border-radius: var(--ge-control-radius, 0.5rem);
+  background: var(--ge-subtle, var(--muted));
 }
 
 .ge-worktree-row {
@@ -270,9 +360,21 @@
 }
 
 .ge-worktree-glyph {
-  background: var(--ge-subtle, var(--muted));
+  /* The entire sticky strip is opaque, including the round inset tint.
+     Rounded transparent corners would expose rows behind the header. */
+  isolation: isolate;
+  border-radius: 0;
+  background: var(--ge-surface, var(--card));
   color: var(--muted-foreground);
+}
+
+.ge-worktrees-heading::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
   border-radius: var(--ge-control-radius, 0.5rem);
+  background: var(--ge-subtle, var(--muted));
 }
 
 .ge-worktree-row[data-current] .ge-worktree-glyph {

@@ -18,11 +18,13 @@ export function RepoHeader({
   repoPath,
   tools,
   navigation,
+  chatAction,
   titlebarHost,
 }: {
   repoPath: string;
   tools?: (sync: SyncTools) => ReactNode;
   navigation?: ReactNode;
+  chatAction?: ReactNode;
   titlebarHost?: HTMLElement | null;
 }) {
   const t = useT();
@@ -65,6 +67,7 @@ export function RepoHeader({
         </div>
         {navigation == null && <div className="flex-1" />}
         <SyncControls repoPath={repoPath} renderTools={tools} />
+        {chatAction}
         <Button
           variant="ghost"
           size="icon-sm"

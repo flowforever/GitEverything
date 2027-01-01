@@ -1,6 +1,5 @@
 import {
   ArrowUpIcon,
-  CaretRightIcon,
   DotsThreeIcon,
   FilePlusIcon,
   PaperclipIcon,
@@ -44,12 +43,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { HighlightedCode } from "@/features/diff/HighlightedCode";
 import { ReviewComparisonContext } from "@/features/pulls/review-comparison-context";
-import {
-  AGENT_LABELS,
-  AgentPicker,
-  EffortPicker,
-  ModelPicker,
-} from "@/features/sessions/AgentPickers";
+import { AGENT_LABELS, AgentPicker } from "@/features/sessions/AgentPickers";
 import { SessionConversationView } from "@/features/sessions/SessionConversationView";
 import {
   type AgentKind,
@@ -82,6 +76,7 @@ import { errorMessage } from "@/lib/tauri/invoke";
 import { useLatestRef } from "@/lib/use-latest-ref";
 import { buildPrSnapshotContext, decodePrFullFile } from "../pr-full-context";
 import { verifiedMrSelection, verifiedMrSourceSelection } from "./attachments";
+import { ChatModelEffortPicker } from "./ChatModelEffortPicker";
 import { CodexApprovalPicker } from "./CodexApprovalPicker";
 import { ComposerSuggestions } from "./ComposerSuggestions";
 import {
@@ -124,7 +119,6 @@ interface MrChatSidebarProps {
   codeHostRef: RefObject<HTMLElement | null>;
   activeFilePath?: string | null;
   enabled: boolean;
-  onCollapse?: () => void;
   selectionRequest?: MrChatSelectionRequest | null;
   onSelectionConsumed?: (id: string) => void;
   onOpenFile?: (reference: string) => void;
@@ -184,7 +178,6 @@ function ScopedMrChat({
   codeHostRef,
   activeFilePath,
   enabled: interactive,
-  onCollapse,
   selectionRequest,
   onSelectionConsumed,
   onOpenFile,
@@ -1174,15 +1167,16 @@ function ScopedMrChat({
   };
 
   const footer = (
-    <div className="flex flex-col gap-2">
+    <div className="ge-mr-chat-composer relative flex flex-col gap-2 rounded-2xl border border-input bg-background p-2.5 focus-within:border-ring">
       <div className="flex flex-wrap items-center gap-1">
         <Button
           size="xs"
-          variant="outline"
+          variant="ghost"
+          className="rounded-md bg-muted/70 text-muted-foreground"
           aria-expanded={showContext}
           onClick={() => setShowContext((value) => !value)}
         >
-          MR #{context.mr.number} · link at session start
+          MR #{context.mr.number} · context
         </Button>
         <DisabledReasonButton
           size="icon-xs"
@@ -1474,7 +1468,7 @@ function ScopedMrChat({
                 : "Generating a response. Keep typing or queue your next message."}
         </p>
       )}
-      <div className="relative flex flex-col gap-1.5 rounded-2xl border border-input bg-background p-2.5 shadow-sm focus-within:border-ring focus-within:ring-1 focus-within:ring-ring/40">
+      <div className="relative flex flex-col gap-1.5">
         {lookupReason && (
           <div className="flex items-center gap-2 px-1 text-xs text-muted-foreground">
             <span role="status">{lookupReason}</span>
@@ -1588,7 +1582,7 @@ function ScopedMrChat({
           }}
           className="max-h-40 min-h-10 w-full resize-none bg-transparent px-1 text-sm leading-relaxed outline-none placeholder:text-muted-foreground"
         />
-        <div className="flex min-w-0 items-center gap-1">
+        <div className="flex min-w-0 flex-wrap items-center gap-1">
           <input
             ref={uploadInput}
             type="file"
@@ -1635,25 +1629,18 @@ function ScopedMrChat({
               onChange={(choice) => void changeApproval(choice)}
             />
           )}
-          <div className="min-w-0 flex-1">
-            <ModelPicker
-              value={model}
-              agent={agent}
-              active={enabled}
-              className="w-full max-w-none min-w-0 rounded-full"
-              onChange={(value) => {
-                if (session)
-                  useMrChatStore
-                    .getState()
-                    .setModel(session.id, context, value);
-                else setStartModel({ agent, value });
-              }}
-            />
-          </div>
-          <EffortPicker
-            value={effort}
-            className="min-w-0 shrink-0 rounded-full"
-            onChange={(value) => {
+          <ChatModelEffortPicker
+            key={agent}
+            model={model}
+            effort={effort}
+            agent={agent}
+            active={enabled}
+            onModelChange={(value) => {
+              if (session)
+                useMrChatStore.getState().setModel(session.id, context, value);
+              else setStartModel({ agent, value });
+            }}
+            onEffortChange={(value) => {
               if (session)
                 useMrChatStore.getState().setEffort(session.id, context, value);
               else setStartEffort({ agent, value });
@@ -1703,7 +1690,7 @@ function ScopedMrChat({
       aria-labelledby={headingId}
       className="ge-review-chat-panel ph-no-capture flex h-full min-h-0 w-full min-w-0 flex-col font-sans"
     >
-      <header className="review-workbench-chat-header shrink-0 border-b [&_[data-slot=select-trigger]]:rounded-sm">
+      <header className="review-workbench-chat-header shrink-0 border-b [&_[data-slot=select-trigger]]:rounded-lg">
         <h2 id={headingId} className="sr-only">
           {AGENT_LABELS[agent]} chat
         </h2>
@@ -1786,6 +1773,11 @@ function ScopedMrChat({
               </Select>
             </>
           )}
+          {sessions.length === 0 && (
+            <span className="ml-auto px-2 text-xs text-muted-foreground">
+              New chat
+            </span>
+          )}
           {sessions.length > 0 && (
             <Select
               items={conversationItems}
@@ -1848,18 +1840,6 @@ function ScopedMrChat({
               </DropdownMenuContent>
             </DropdownMenu>
           )}
-          {onCollapse && (
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              aria-label="Collapse MR chat"
-              title="Collapse MR chat"
-              className="ml-auto"
-              onClick={onCollapse}
-            >
-              <CaretRightIcon />
-            </Button>
-          )}
           <span id={permissionsHintId} className="sr-only">
             {permissionsHint}
           </span>
@@ -1893,11 +1873,49 @@ function ScopedMrChat({
           </Button>
         </div>
       )}
-      {!selectedSession && (
-        <p className="px-4 pt-4 text-xs leading-relaxed text-muted-foreground">
-          Ask about this MR or request a change. Attach the file you are viewing
-          or select code to add context.
-        </p>
+      {!selectedSession && hydrated && !loadError && (
+        <div className="min-h-0 shrink overflow-y-auto px-4 py-5">
+          <h3 className="text-sm font-semibold">What can I help with?</h3>
+          <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+            Ask about this MR, review changes, or request an edit.
+          </p>
+          {!draft.value.trim() && (
+            <div
+              className="mt-3 grid gap-1.5"
+              aria-label="Suggested chat prompts"
+            >
+              {[
+                [
+                  "Summarize changes",
+                  "Summarize the changes in this MR and highlight the important decisions.",
+                ],
+                [
+                  "Review changes",
+                  "Review this MR for correctness, regressions, and missing tests.",
+                ],
+                [
+                  "Suggest tests",
+                  "Suggest tests for this MR, including relevant edge cases.",
+                ],
+              ].map(([label, prompt]) => (
+                <Button
+                  key={label}
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="h-auto justify-start rounded-lg bg-muted/45 px-2.5 py-2 text-left"
+                  disabled={!enabled}
+                  onClick={() => {
+                    draft.set(prompt);
+                    focusComposer();
+                  }}
+                >
+                  {label}
+                </Button>
+              ))}
+            </div>
+          )}
+        </div>
       )}
       <SessionConversationView
         key={selectedSession?.id ?? "new"}

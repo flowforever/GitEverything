@@ -131,6 +131,7 @@ export function DetailRail({
   afterList,
   openedFiles,
   extraSections,
+  embedded = false,
   flyoutScope = ariaLabel,
   children,
 }: {
@@ -148,6 +149,8 @@ export function DetailRail({
   afterList?: ReactNode;
   openedFiles?: OpenedFilesModel;
   extraSections?: ReactNode;
+  /** Parent owns rail width and disclosure; reuse tree, toolbar and opened files. */
+  embedded?: boolean;
   flyoutScope?: string;
   children: ReactNode;
 }) {
@@ -240,7 +243,7 @@ export function DetailRail({
   };
   // Only the visible tab's rail answers the action: <Activity> keeps hidden
   // panels mounted, and its effect teardown is deferred.
-  useHotkeyAction("toggle-diff-file-list", toggle, panelActive);
+  useHotkeyAction("toggle-diff-file-list", toggle, panelActive && !embedded);
   const shortcut = useEffectiveBindings().get("toggle-diff-file-list");
 
   // Rides the commit that actually renders the new branch — a frame scheduled
@@ -259,6 +262,36 @@ export function DetailRail({
     }
   }, [expanded, narrow]);
 
+  if (embedded) {
+    return (
+      <div
+        className={cn(
+          "ge-embedded-file-rail flex h-full min-h-0 min-w-0 flex-col",
+          className,
+        )}
+      >
+        {header && (
+          <div className="ge-file-list-toolbar flex shrink-0 items-center px-2">
+            <div className={cn("min-w-0 flex-1", headerClassName)}>
+              {header}
+            </div>
+          </div>
+        )}
+        {beforeList}
+        {extraSections}
+        {beforeTree}
+        <div
+          className="flex min-h-0 flex-1 flex-col"
+          role={role}
+          aria-label={ariaLabel}
+        >
+          {children}
+        </div>
+        {afterList}
+        {openedFiles && <OpenedFilesSection model={openedFiles} />}
+      </div>
+    );
+  }
   return (
     <aside
       ref={railRef}

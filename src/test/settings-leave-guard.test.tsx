@@ -92,14 +92,20 @@ function deferred<T>() {
 }
 
 /** Mirrors the app's view switch, so leaving Settings unmounts the screen. */
-function Host({ activity }: { activity: boolean }) {
+function Host({
+  activity,
+  titlebarHost,
+}: {
+  activity: boolean;
+  titlebarHost?: HTMLElement;
+}) {
   const view = useUiStore((s) => s.view);
   return (
     <>
       <WorkDocumentBar
         activityControl={activity ? <ActivityDock /> : undefined}
       />
-      {view === "settings" && <SettingsScreen />}
+      {view === "settings" && <SettingsScreen titlebarHost={titlebarHost} />}
     </>
   );
 }
@@ -143,7 +149,7 @@ afterAll(() => {
 });
 
 let activeTestQueryClient: QueryClient;
-async function openSettings(activity = false) {
+async function openSettings(activity = false, titlebarHost?: HTMLElement) {
   const user = userEvent.setup();
   // Mutations take no client defaults (the mutation-defaults guard), and
   // react-query already never retries one.
@@ -153,7 +159,7 @@ async function openSettings(activity = false) {
   activeTestQueryClient = client;
   render(
     <QueryClientProvider client={client}>
-      <Host activity={activity} />
+      <Host activity={activity} titlebarHost={titlebarHost} />
     </QueryClientProvider>,
   );
   act(() => useUiStore.getState().openSettings());
@@ -165,6 +171,58 @@ async function makeDirty(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByText("Create pull requests as drafts"));
   await screen.findByText("You have unsaved changes");
 }
+
+it("keeps Settings Chat in one top toolbar icon with no redundant heading and no implicit native grant", async () => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  try {
+    const user = await openSettings(false, host);
+    const toggle = within(host).getByRole("button", { name: "AI Chat" });
+    expect(screen.getAllByRole("button", { name: "AI Chat" })).toEqual([
+      toggle,
+    ]);
+    expect(toggle).toHaveTextContent("");
+    expect(toggle).toHaveAttribute("aria-pressed", "false");
+    expect(toggle.closest(".ge-settings-toolbar")).not.toHaveAttribute(
+      "data-inline",
+    );
+    expect(
+      screen.queryByText("Personalize GitEverything and manage integrations"),
+    ).not.toBeInTheDocument();
+    expect(
+      document.querySelector(".ge-settings-frame .ge-page-heading"),
+    ).toBeNull();
+    expect(
+      screen.getByRole("navigation", { name: "Settings sections" }),
+    ).toBeInTheDocument();
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute("aria-pressed", "true");
+    expect(
+      screen.getByRole("complementary", { name: "Settings AI Chat" }),
+    ).toBeInTheDocument();
+    expect(nativeSettings.begin).not.toHaveBeenCalled();
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute("aria-pressed", "false");
+    expect(
+      screen.queryByRole("complementary", { name: "Settings AI Chat" }),
+    ).not.toBeInTheDocument();
+    expect(nativeSettings.revoke).not.toHaveBeenCalled();
+  } finally {
+    host.remove();
+  }
+});
+
+it("uses a fixed inline toolbar seat when Settings has no titlebar host", async () => {
+  await openSettings();
+  const toggle = screen.getByRole("button", { name: "AI Chat" });
+  const toolbar = toggle.closest(".ge-settings-toolbar");
+  expect(toolbar).toHaveAttribute("data-inline", "true");
+  expect(toolbar).not.toBeNull();
+  expect(toolbar?.parentElement?.classList.contains("contents")).toBe(true);
+  expect(
+    document.querySelector(".ge-settings-frame .ge-page-heading"),
+  ).toBeNull();
+});
 
 describe("Settings HTTP AI assistance", () => {
   function modelReply(
@@ -471,9 +529,7 @@ describe("Settings HTTP AI assistance", () => {
     );
     await user.click(within(panel).getByRole("button", { name: "Send" }));
     await within(panel).findByRole("button", { name: "Stage change" });
-    await user.click(
-      within(panel).getByRole("button", { name: "Close Settings AI Chat" }),
-    );
+    await user.click(screen.getByRole("button", { name: "AI Chat" }));
     expect(nativeSettings.revoke).toHaveBeenCalledWith({
       contextId: NATIVE_CONTEXT,
     });

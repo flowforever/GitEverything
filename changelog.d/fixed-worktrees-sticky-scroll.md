@@ -1,0 +1,1 @@
+- Prevent clipped rows above the sticky Worktrees table heading and scrollbars from intruding on rounded table corners, in both repository and All Worktrees views.

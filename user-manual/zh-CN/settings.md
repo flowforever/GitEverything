@@ -20,6 +20,8 @@
 
 在 **Settings → Appearance → Workspace layout** 选择横排标签、竖排标签（展开）或竖排标签（收起）。这与标题栏的布局按钮共用同一项设定；切换后保留已打开标签、当前选中项和展开侧栏的宽度。Horizontal 标签宽度跟随图标、标题及关闭按钮，长 MR 标题在上限内展开，超长标题尾部截断；标签过多时可横向滚动。
 
+将展开的 Workspace Sidebar 分隔线拖到最小宽度即进入 Compact 模式；向右拖动 Compact 分隔线则恢复展开并继续调整宽度。布局切换按钮会记住上次展开宽度。键盘聚焦分隔线后，可用 Home 收起、右箭头展开，或用左右箭头调整宽度。
+
 ![Horizontal 短 MR 选中标签，标题和关闭按钮紧邻](../assets/screenshots/workspace-horizontal-short-tab.webp)
 
 [长 MR 标签深色模式](../assets/screenshots/workspace-horizontal-long-tab-dark.webp)
@@ -28,11 +30,9 @@
 
 在 **Settings → Appearance → Interface language** 选择 **跟随系统 / English / 简体中文**。保存成功后立即更新界面，无需重启。跟随系统模式会为简体中文系统使用中文，其他未支持的系统语言回退到英文。菜单中未翻译的部分、原生系统对话框、代码、分支名、评论和工具输出不会被自动翻译。
 
-外观提供 **30 套主题**：十套白底不同强调色、十套白色工作区搭配有色导航栏、十套深色。蓝绿、靛蓝、琥珀、玫瑰和墨灰在三组均可选。两组浅色主题采用相同的中性白色工作区、工具栏、文件树、历史、表格和分隔线；白色工作区变体只在浮动导航栏保留轻微色调。第二组的 **经典白 · 白色工作区** 使用淡红色导航栏，保留 GitEverything 原有的红色强调色。首次使用 **跟随系统** 时默认是 **经典白** 和 **经典黑**，之后分别记住你选过的浅色和深色主题。深色变体共享中性深色工作区，保留各自强调色和轻微导航色调；Slate 保留冷中性色阶。状态色及 Diff 的新增、删除配色不变。
+外观提供 **22 套主题**：十一套浅色、十一套深色，包括 **Apple Neutral Light / Dark**。新安装默认 **跟随系统**，使用 Apple Neutral 浅色和深色；既有主题和浅深色记忆保持不变。原有二十套主题保留各自的强调色，统一采用连续窗口背景和无渐变选中项。原白色工作区变体已取消，既有选择会自动迁移到对应的浅色主题，保留强调色和深色记忆。**跟随系统** 独立记住浅色、深色选择，重启后仍生效。状态色及 Diff 新增、删除配色不变。
 
-![经典白 · 白色工作区：文件树与代码区使用中性色](../assets/screenshots/repo-changes-compact-light-white.webp)
 
-![同一主题下的 History](../assets/screenshots/repo-history-compact-light-white.webp)
 
 **深色主题示例**
 

@@ -7,6 +7,7 @@ import {
   decodeUserModeActionCancel,
   decodeUserModeActionCatalog,
   decodeUserModeActionResult,
+  type MrActionScope,
   sameUserModeAction,
   type UserModeActionCatalog,
   type UserModeActionEntry,
@@ -35,15 +36,24 @@ import { useSettings } from "@/lib/settings/queries";
 
 const unavailable =
   "Extension actions unavailable. Refresh the catalog and prepare the exact checkout in Extensions.";
-async function readCatalog() {
+async function readCatalog(mrScope?: MrActionScope) {
   const result = decodeUserModeActionCatalog(
-    await invoke("executable_user_mode_action_catalog"),
+    await invoke(
+      "executable_user_mode_action_catalog",
+      mrScope ? { mrScope } : undefined,
+    ),
   );
-  if (!result) throw new Error(unavailable);
+  if (!result || (mrScope && result.targetPrepared && !result.expiresInMs))
+    throw new Error(unavailable);
   return result;
 }
 
-export function useUserModeActionCatalog(open: boolean) {
+export function useUserModeActionCatalog(
+  open: boolean,
+  mrScope?: MrActionScope,
+) {
+  const repoPath = mrScope?.repoPath;
+  const headSha = mrScope?.headSha;
   const [catalog, setCatalog] = useState<UserModeActionCatalog | null>(null);
   const [generation, setGeneration] = useState(0);
   const refreshRef = useRef<(() => void) | null>(null);
@@ -53,16 +63,29 @@ export function useUserModeActionCatalog(open: boolean) {
     let serial = 0;
     let inFlight = false;
     let queued = false;
+    let expiryTimer: ReturnType<typeof setTimeout> | undefined;
+    const scope = repoPath && headSha ? { repoPath, headSha } : undefined;
+    const clearExpiry = () => clearTimeout(expiryTimer);
     setCatalog(null);
     function drain() {
       if (!live || inFlight || !queued) return;
       queued = false;
       inFlight = true;
       const current = serial;
-      void readCatalog()
+      const started = Date.now();
+      void readCatalog(scope)
         .then(
           (result) => {
-            if (live && current === serial) setCatalog(result);
+            if (!live || current !== serial) return;
+            if (scope && result.expiresInMs !== undefined) {
+              const remaining = result.expiresInMs - (Date.now() - started);
+              if (remaining <= 0) {
+                setCatalog(null);
+                return;
+              }
+              expiryTimer = setTimeout(invalidate, remaining);
+            }
+            setCatalog(result);
           },
           () => {
             if (live && current === serial) setCatalog(null);
@@ -76,15 +99,17 @@ export function useUserModeActionCatalog(open: boolean) {
     function invalidate() {
       if (!live) return;
       serial += 1;
+      clearExpiry();
       setCatalog(null);
       setGeneration((value) => value + 1);
       queued = true;
       drain();
     }
     if (open && isTauri()) {
-      refreshRef.current = invalidate;
-      // Subscribe before the first fresh observation. Missing listener support
-      // does not grant authority: explicit refresh and native run recheck remain.
+      if (!scope) refreshRef.current = invalidate;
+      // Subscribe before the first fresh observation. A scoped MR toolbar
+      // cannot remain visible without the native lifecycle invalidation feed;
+      // ordinary Settings discovery retains its explicit refresh fallback.
       void Promise.resolve()
         .then(() =>
           getCurrentWindow().listen<null>(
@@ -101,17 +126,21 @@ export function useUserModeActionCatalog(open: boolean) {
               return;
             }
             unlisten = remove;
+            refreshRef.current = invalidate;
             invalidate();
           },
-          () => invalidate(),
+          () => {
+            if (!scope) invalidate();
+          },
         );
     }
     return () => {
       live = false;
       refreshRef.current = null;
+      clearExpiry();
       unlisten?.();
     };
-  }, [open]);
+  }, [open, repoPath, headSha]);
   return {
     catalog: open ? catalog : null,
     generation,
@@ -126,6 +155,20 @@ export function userModeActionsFor(
   return catalog?.workerAvailable && catalog.targetPrepared
     ? catalog.actions.filter((entry) => entry.action.surfaces.includes(surface))
     : [];
+}
+
+function actionMenuEntries(
+  catalog: UserModeActionCatalog | null,
+  surface: UserModeActionSurface,
+) {
+  if (!catalog?.workerAvailable || !catalog.targetPrepared) return [];
+  return catalog.actions.filter(
+    (entry) =>
+      entry.action.surfaces.includes(surface) ||
+      (surface === "settings" && entry.action.surfaces.includes("form")) ||
+      ((surface === "repo" || surface === "mr" || surface === "myWork") &&
+        entry.action.surfaces.includes("contextMenu")),
+  );
 }
 
 export function uniqueScopedAction(
@@ -220,9 +263,11 @@ function ResultTable({ table }: { table: UserModeActionTable }) {
 export function UserModeActionForm({
   entry,
   onBack,
+  mrScope,
 }: {
   entry: UserModeActionEntry;
   onBack: () => void;
+  mrScope?: MrActionScope;
 }) {
   const t = useT();
   const [input, setInput] = useState<Record<string, string | boolean>>(() =>
@@ -274,7 +319,7 @@ export function UserModeActionForm({
     setResult(null);
     setStatus("");
     try {
-      const current = await readCatalog();
+      const current = await readCatalog(mrScope);
       if (!live.current || active.current !== requestId) return;
       if (
         !current.workerAvailable ||
@@ -290,6 +335,7 @@ export function UserModeActionForm({
         actionId: entry.action.id,
         requestId,
         values,
+        ...(mrScope ? { mrScope } : {}),
       });
       if (!live.current || active.current !== requestId) return;
       const decoded = decodeUserModeActionResult(value, entry, requestId);
@@ -462,10 +508,12 @@ export function UserModeActionMenu({
   catalog,
   surface,
   onRefresh,
+  mrScope,
 }: {
   catalog: UserModeActionCatalog | null;
   surface: UserModeActionSurface;
   onRefresh: () => void;
+  mrScope?: MrActionScope;
 }) {
   const t = useT();
   const [chosen, setChosen] = useState<UserModeActionEntry | null>(null);
@@ -478,17 +526,7 @@ export function UserModeActionMenu({
   }
   for (const value of effective.values()) if (value) occupied.add(value);
   for (const key of BUILT_IN_KEYS) if (key.binding) occupied.add(key.binding);
-  const entries =
-    catalog?.workerAvailable && catalog.targetPrepared
-      ? catalog.actions.filter(
-          (entry) =>
-            entry.action.surfaces.includes(surface) ||
-            (surface === "settings" &&
-              entry.action.surfaces.includes("form")) ||
-            ((surface === "repo" || surface === "mr" || surface === "myWork") &&
-              entry.action.surfaces.includes("contextMenu")),
-        )
-      : [];
+  const entries = actionMenuEntries(catalog, surface);
   const current =
     chosen && entries.find((entry) => sameUserModeAction(entry, chosen));
   if (current)
@@ -496,6 +534,7 @@ export function UserModeActionMenu({
       <UserModeActionForm
         key={userModeActionKey(current)}
         entry={current}
+        mrScope={mrScope}
         onBack={() => setChosen(null)}
       />
     );
@@ -580,23 +619,62 @@ export function UserModeActionSlot({
   surface,
   contextKey,
   active = true,
+  mrScope,
 }: {
   surface: UserModeActionSurface;
   contextKey: string;
   active?: boolean;
+  mrScope?: MrActionScope;
 }) {
-  return active && isTauri() ? (
-    <ActionSlotInner key={contextKey} surface={surface} />
+  return active && isTauri() && (surface !== "mr" || mrScope) ? (
+    <ActionSlotInner
+      key={JSON.stringify([contextKey, mrScope])}
+      surface={surface}
+      mrScope={mrScope}
+    />
   ) : null;
 }
-function ActionSlotInner({ surface }: { surface: UserModeActionSurface }) {
+function ActionSlotInner({
+  surface,
+  mrScope,
+}: {
+  surface: UserModeActionSurface;
+  mrScope?: MrActionScope;
+}) {
   const t = useT();
   const [open, setOpen] = useState(false);
-  const { catalog, generation, refresh } = useUserModeActionCatalog(open);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const { catalog, generation, refresh } = useUserModeActionCatalog(
+    open || Boolean(mrScope),
+    mrScope,
+  );
+  const visible =
+    surface !== "mr" || actionMenuEntries(catalog, surface).length > 0;
+  const refreshRef = useRef(refresh);
+  useEffect(() => {
+    refreshRef.current = refresh;
+  }, [refresh]);
+  useEffect(() => {
+    if (!visible) setOpen(false);
+  }, [visible]);
+  useEffect(() => {
+    if (!mrScope || open) return;
+    const observe = () => {
+      if (document.visibilityState !== "hidden") refreshRef.current();
+    };
+    window.addEventListener("focus", observe);
+    document.addEventListener("visibilitychange", observe);
+    return () => {
+      window.removeEventListener("focus", observe);
+      document.removeEventListener("visibilitychange", observe);
+    };
+  }, [mrScope, open]);
+  if (!visible) return null;
   return (
     <div className="min-w-0">
       <Button
         type="button"
+        ref={trigger}
         size="sm"
         variant="ghost"
         aria-expanded={open}
@@ -605,7 +683,10 @@ function ActionSlotInner({ surface }: { surface: UserModeActionSurface }) {
         {t("Extension actions")}
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-h-[85vh] overflow-auto">
+        <DialogContent
+          className="max-h-[85vh] overflow-auto"
+          finalFocus={trigger}
+        >
           <DialogTitle className="pr-8">{t("Extension actions")}</DialogTitle>
           {open && (
             <UserModeActionMenu
@@ -613,6 +694,7 @@ function ActionSlotInner({ surface }: { surface: UserModeActionSurface }) {
               catalog={catalog}
               surface={surface}
               onRefresh={refresh}
+              mrScope={mrScope}
             />
           )}
         </DialogContent>

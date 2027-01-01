@@ -127,6 +127,34 @@
         {
           "path": "src/test/delete-worktree-preview.test.tsx",
           "title": "keeps locked worktrees protected even with a known list"
+        },
+        {
+          "path": "src/test/recent-worktrees-panel.test.tsx",
+          "title": "opens a new linked checkout on Changes and keeps the source Worktrees tab"
+        },
+        {
+          "path": "src/test/recent-worktrees-panel.test.tsx",
+          "title": "explicit row opening returns an existing worktree to Changes without losing its saved History or changing other opens"
+        },
+        {
+          "path": "src/test/recent-worktrees-panel.test.tsx",
+          "title": "replaces Manage with single row actions, exact rename and lock/unlock, and repo-level repair"
+        },
+        {
+          "path": "src/test/recent-worktrees-panel.test.tsx",
+          "title": "protects primary and detached rows and uses the real dirty remove and promote confirmation dialogs"
+        },
+        {
+          "path": "src/test/recent-worktrees-panel.test.tsx",
+          "title": "new worktree opens the creation form only and cancel returns to the inline table"
+        },
+        {
+          "path": "src/test/recent-worktrees-panel.test.tsx",
+          "title": "loads only the next batch at the bottom of the repository table, retains rows and resets search"
+        },
+        {
+          "path": "src/test/recent-worktrees-panel.test.tsx",
+          "title": "loads only the next batch at the bottom of the all table, retains rows and resets search"
         }
       ]
     },
@@ -365,6 +393,14 @@
           "title": "selects the existing layout and synchronizes the titlebar cycle with persisted choices"
         },
         {
+          "path": "src/test/work-document-tabs.test.tsx",
+          "title": "resolves logical drag thresholds with hysteresis and no accidental click or narrow-window collapse"
+        },
+        {
+          "path": "src/test/work-document-tabs.test.tsx",
+          "title": "previews collapse and reverse drag without saving until release, cancels and keeps tab/focus/remembered width"
+        },
+        {
           "path": "src/test/workspace-layout-picker.test.tsx",
           "title": "keeps the selected mode in this window and logs a bounded storage failure"
         },
@@ -551,6 +587,78 @@
         {
           "path": "src/test/work-document-tabs.test.tsx",
           "title": "does not wait for a cold shell warmup on the already-validated successor"
+        },
+        {
+          "path": "src/test/work-document-tabs.test.tsx",
+          "title": "qualifies only unused horizontal titlebar hit targets for native window drag"
+        },
+        {
+          "path": "src/test/work-document-tabs.test.tsx",
+          "title": "supports relocated sparse titlebar toolbars in expanded/compact layout (compact=false)"
+        },
+        {
+          "path": "src/test/work-document-tabs.test.tsx",
+          "title": "supports relocated sparse titlebar toolbars in expanded/compact layout (compact=true)"
+        },
+        {
+          "path": "src/test/work-document-tabs.test.tsx",
+          "title": "closes active/inactive MR and repository tabs plus utility pages, but not fixed workspace tabs (horizontal)"
+        },
+        {
+          "path": "src/test/work-document-tabs.test.tsx",
+          "title": "closes active/inactive MR and repository tabs plus utility pages, but not fixed workspace tabs (vertical)"
+        },
+        {
+          "path": "src/test/work-document-tabs.test.tsx",
+          "title": "closes active/inactive MR and repository tabs plus utility pages, but not fixed workspace tabs (compact)"
+        },
+        {
+          "path": "src/test/work-document-tabs.test.tsx",
+          "title": "retains unfinished MR drafts on cancel and uses the exact existing close confirmation"
+        },
+        {
+          "path": "src/test/work-document-tabs.test.tsx",
+          "title": "retains the Settings draft until the existing leave guard resumes"
+        },
+        {
+          "path": "src/test/work-document-tabs.test.tsx",
+          "title": "does not close a different tab after a nested close click or when a modal blocks navigation"
+        },
+        {
+          "path": "src/test/work-document-tabs.test.tsx",
+          "title": "switches work tabs in most-recent order only after Control release"
+        },
+        {
+          "path": "src/test/work-document-tabs.test.tsx",
+          "title": "reopens a GitHub work tab with a valid checkout (legacy=true)"
+        },
+        {
+          "path": "src/test/work-document-tabs.test.tsx",
+          "title": "reopens a GitHub work tab with a valid checkout (legacy=false)"
+        },
+        {
+          "path": "src/test/work-document-tabs.test.tsx",
+          "title": "derives a strict canonical legacy URL and retains GitLab no-URL compatibility"
+        },
+        {
+          "path": "src/test/work-document-tabs.test.tsx",
+          "title": "uses actual distinct history shortcuts, leaves typing alone and skips closed tabs (horizontal)"
+        },
+        {
+          "path": "src/test/work-document-tabs.test.tsx",
+          "title": "uses actual distinct history shortcuts, leaves typing alone and skips closed tabs (vertical)"
+        },
+        {
+          "path": "src/test/work-document-tabs.test.tsx",
+          "title": "uses actual distinct history shortcuts, leaves typing alone and skips closed tabs (compact)"
+        },
+        {
+          "path": "src/test/work-document-tabs.test.tsx",
+          "title": "does not dispatch through focused modal, connection prompt or confirmation"
+        },
+        {
+          "path": "src/test/work-document-tabs.test.tsx",
+          "title": "uses the configured key and honors explicit Unbound in real titlebar and dispatcher"
         }
       ]
     },
@@ -603,6 +711,10 @@
         {
           "path": "src/test/detached-window-chrome.test.tsx",
           "title": "places the detached MR chat after the dock action and gates it while moving, without adding a Repo seat"
+        },
+        {
+          "path": "src/test/detached-window-chrome.test.tsx",
+          "title": "delegates detached toolbar blank hit regions to native drag and protects the dock and menu controls"
         }
       ]
     },
@@ -614,19 +726,7 @@
       "assertions": [
         {
           "path": "src/test/theme-preferences.test.ts",
-          "title": "lists ten light, ten independent white workspace and ten dark presets"
-        },
-        {
-          "path": "src/test/theme-preferences.test.ts",
-          "title": "keeps every white-workspace surface neutral except the navigation tint"
-        },
-        {
-          "path": "src/test/theme-preferences.test.ts",
           "title": "shares neutral dark workspace surfaces and retains every accent identity"
-        },
-        {
-          "path": "src/test/theme-preferences.test.ts",
-          "title": "restores a new white workspace and dark pair after restarting"
         },
         {
           "path": "src/test/glass-motion.test.tsx",
@@ -635,6 +735,30 @@
         {
           "path": "src/test/glass-motion.test.tsx",
           "title": "does not animate routed content when reduced motion is requested"
+        },
+        {
+          "path": "src/test/theme-preferences.test.ts",
+          "title": "migrates every retired white workspace ID before paint and preserves remembered dark choices"
+        },
+        {
+          "path": "src/test/theme-preferences.test.ts",
+          "title": "restores a light and dark pair after restarting"
+        },
+        {
+          "path": "src/test/theme-preferences.test.ts",
+          "title": "lists eleven light and eleven dark presets without retired white workspace choices"
+        },
+        {
+          "path": "src/test/theme-preferences.test.ts",
+          "title": "follows the OS using each remembered palette on startup and on changes"
+        },
+        {
+          "path": "src/test/theme-preferences.test.ts",
+          "title": "preserves explicitly saved Classic themes and system memories without changing semantic tokens"
+        },
+        {
+          "path": "src/test/settings-written-publish.test.ts",
+          "title": "new installs load the Apple Neutral pair and explicit choices serialize without replacement"
         }
       ]
     },
@@ -747,6 +871,66 @@
         {
           "path": "src/test/global-search-provider.test.ts",
           "title": "keeps bitbucket discussion handles pending, discovers later replies, and doesn't resend earlier pages"
+        },
+        {
+          "path": "src/test/default-binding.test.ts",
+          "title": "resolves only intentional context pairs to the same default on either platform"
+        },
+        {
+          "path": "src/test/default-binding.test.ts",
+          "title": "prioritizes MR and repo actions before the global fallback while leaving writes unbound"
+        },
+        {
+          "path": "src/test/default-binding.test.ts",
+          "title": "suppresses all default aliases on explicit unbind or override and honors legacy custom assignments"
+        },
+        {
+          "path": "src/test/default-binding.test.ts",
+          "title": "distinguishes physical mac Control and Command without disturbing earlier shortcuts"
+        },
+        {
+          "path": "src/test/default-binding.test.ts",
+          "title": "routes actual key events by live context and leaves user override/typing intact"
+        },
+        {
+          "path": "src/test/keyboard-section-nav-defaults.test.tsx",
+          "title": "shows command aliases and shared default context without changing saved overrides"
+        },
+        {
+          "path": "src/test/keyboard-section-nav-defaults.test.tsx",
+          "title": "retains an explicitly unbound action and allows restoring its shared contextual default"
+        },
+        {
+          "path": "src/test/diff-keyboard-completion.test.tsx",
+          "title": "lands only an exact painted side and rejects absent hidden and invalid lines"
+        },
+        {
+          "path": "src/test/diff-keyboard-completion.test.tsx",
+          "title": "opens from the actual focused source, rejects omitted context and accepts exact line"
+        },
+        {
+          "path": "src/test/diff-keyboard-completion.test.tsx",
+          "title": "uses real durable wrap preference and preserves the existing wrapped default"
+        },
+        {
+          "path": "src/test/diff-keyboard-completion.test.tsx",
+          "title": "finds exact actual vendor rows in wrapped=true split mode"
+        },
+        {
+          "path": "src/test/diff-keyboard-completion.test.tsx",
+          "title": "finds exact actual vendor rows in wrapped=false split mode"
+        },
+        {
+          "path": "src/test/diff-keyboard-completion.test.tsx",
+          "title": "distinguishes macOS Control+G from Command+G"
+        },
+        {
+          "path": "src/test/go-back-forward.test.tsx",
+          "title": "Alt+Left preserves editing and never changes the work tab"
+        },
+        {
+          "path": "src/test/default-binding.test.ts",
+          "title": "resolves distinct workspace history keys and honors user reassignment"
         }
       ]
     },
@@ -1183,6 +1367,38 @@
         {
           "path": "src/test/mywork-existing-checkout.test.tsx",
           "title": "retires the batch without reading another origin when the user navigates away"
+        },
+        {
+          "path": "src/test/myworks-home.test.tsx",
+          "title": "opens directly to all personal work without duplicate category tabs and preserves the top work controls"
+        },
+        {
+          "path": "src/test/myworks-home.test.tsx",
+          "title": "renders Todos with the shared work-list panel and real todo metadata in both layouts"
+        },
+        {
+          "path": "src/test/mywork-github-pagination.test.tsx",
+          "title": "keeps Mine and Mentioned Me table geometry consistent with mixed providers without inventing GitHub Mentioned rows"
+        },
+        {
+          "path": "src/test/mywork-existing-checkout.test.tsx",
+          "title": "opens and reopens the exact GitHub PR from My Works without showing Clone"
+        },
+        {
+          "path": "src/test/mywork-existing-checkout.test.tsx",
+          "title": "finds a renamed opened checkout even if removed from recents"
+        },
+        {
+          "path": "src/test/mywork-existing-checkout.test.tsx",
+          "title": "a stale saved checkout never wins; re-proves the configured default ahead of another clone"
+        },
+        {
+          "path": "src/test/mywork-existing-checkout.test.tsx",
+          "title": "a legacy colliding tab ID cannot redirect a newly clicked GitHub provider row"
+        },
+        {
+          "path": "src/test/mywork-existing-checkout.test.tsx",
+          "title": "an unrelated fork or host with the same repo name cannot prevent the missing-checkout prompt"
         }
       ]
     },
@@ -2099,6 +2315,18 @@
         {
           "path": "src/test/settings-leave-guard.test.tsx",
           "title": "preserves a selected-field revision through unrelated draft edits"
+        },
+        {
+          "path": "src/test/settings-leave-guard.test.tsx",
+          "title": "keeps Settings Chat in one top toolbar icon with no redundant heading and no implicit native grant"
+        },
+        {
+          "path": "src/test/repo-global-search.test.tsx",
+          "title": "uses one icon-only Repository Chat toggle and restores the originating tab"
+        },
+        {
+          "path": "src/test/settings-leave-guard.test.tsx",
+          "title": "uses a fixed inline toolbar seat when Settings has no titlebar host"
         }
       ]
     },
@@ -2295,6 +2523,38 @@
         {
           "path": "src/test/detached-window-chrome.test.tsx",
           "title": "places the detached MR chat after the dock action and gates it while moving, without adding a Repo seat"
+        },
+        {
+          "path": "src/test/user-mode-actions.test.tsx",
+          "title": "shows a context-menu action, revokes it on native invalidation, and ignores stale MR responses"
+        },
+        {
+          "path": "src/test/user-mode-actions.test.tsx",
+          "title": "keeps missing MR checkout hidden and Settings discovery independently accessible"
+        },
+        {
+          "path": "src/test/user-mode-actions.test.tsx",
+          "title": "keeps the MR slot hidden when native lifecycle observation is unavailable"
+        },
+        {
+          "path": "src/test/user-mode-actions.test.tsx",
+          "title": "rechecks the matching scoped catalog and passes the same scope to native action submission"
+        },
+        {
+          "path": "src/test/user-mode-actions.test.tsx",
+          "title": "retires a closed MR slot on native scope expiry"
+        },
+        {
+          "path": "src/test/user-mode-actions.test.tsx",
+          "title": "opens the actual MR Extension actions dialog in the window modal layer, not the isolated content panel"
+        },
+        {
+          "path": "src/test/attachment-pr-view.test.tsx",
+          "title": "keeps the Commits rail and selected rows while retargeting exact commit diffs"
+        },
+        {
+          "path": "src/test/attachment-pr-view.test.tsx",
+          "title": "restores the persisted Commit selection and reads only its exact patch"
         }
       ]
     },

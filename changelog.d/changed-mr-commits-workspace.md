@@ -1,0 +1,1 @@
+- MR Commits now follows the Repository History list, commit overview and changes-detail layout, retaining the selected commit, independent scrolling, keyboard navigation, and provider-specific comments.

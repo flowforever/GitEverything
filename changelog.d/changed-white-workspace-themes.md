@@ -1,0 +1,1 @@
+- Changed the built-in theme picker to remove ten redundant white-workspace themes. Existing selections migrate to their corresponding light palette; remembered dark and custom extension themes remain unchanged.

@@ -53,6 +53,8 @@ import { commitTheme } from "@/lib/theme";
 
 const docs = params.has("docs");
 const historyScroll = params.has("history-scroll");
+// Visual matrix uses the real repository view for all tab/layout combinations.
+const visualMatrix = params.has("visual-matrix");
 const RealRepository = lazy(() =>
   import("@/features/repository/RepositoryView").then(({ RepositoryView }) => ({
     default: RepositoryView,
@@ -63,7 +65,7 @@ function RepositoryFixture({
 }: {
   titlebarHost?: HTMLElement | null;
 } = {}) {
-  return historyScroll ? (
+  return historyScroll || visualMatrix ? (
     <Suspense fallback={null}>
       <RealRepository titlebarHost={titlebarHost} />
     </Suspense>
@@ -85,7 +87,11 @@ useUiStore.setState({
 });
 localStorage.setItem(
   "gitdesktop:repo-workbench-pins-v2",
-  JSON.stringify(["tags", "history"]),
+  JSON.stringify(
+    params.has("repo-toolbar-overflow")
+      ? ["tags", "history", "open-editor"]
+      : ["tags", "history"],
+  ),
 );
 document.documentElement.dataset.appBrand = "giteverything";
 if (params.has("dark")) document.documentElement.classList.add("dark");
@@ -96,7 +102,9 @@ if (docs) {
   localStorage.setItem(
     "giteverything.work-tab-layout",
     JSON.stringify({
-      vertical: !historyScroll || params.get("layout") !== "horizontal",
+      vertical:
+        !(historyScroll || visualMatrix) ||
+        params.get("layout") !== "horizontal",
       railCollapsed: params.get("layout") === "compact",
       railWidth: 216,
       queuesCollapsed: false,
@@ -256,29 +264,45 @@ function DocsShell() {
   const focusedReview = useUiStore(focusedWorkDocument);
   const layout = useWorkTabLayout();
   const [host, setHost] = useState<HTMLDivElement | null>(null);
+  const visualHorizontal = visualMatrix && !layout.vertical;
+  const titlebarHost = visualHorizontal ? null : host;
   return (
     <PanelPortalBoundary>
-      <div className="gd-desktop-shell fixed inset-0 flex min-w-0 flex-col overflow-clip">
-        <VerticalWorkTitleBar
-          native={false}
-          collapsed={layout.railCollapsed}
-          title=""
-          workspaceHeaderKey="fixture-repo"
-          onWorkspaceHeaderHost={setHost}
-          bindings={new Map()}
-          onSwitchLayout={layout.cycleLayout}
-          dockDragActive={false}
-          activityControl={<ActivityDock />}
-        />
-        <div className="gd-desktop-frame flex min-h-0 flex-1">
+      <div
+        className="gd-desktop-shell fixed inset-0 flex min-w-0 flex-col overflow-clip"
+        data-fixture-visual-matrix={visualMatrix ? "repo" : undefined}
+      >
+        {!visualHorizontal && (
+          <VerticalWorkTitleBar
+            native={false}
+            collapsed={layout.railCollapsed}
+            title=""
+            workspaceHeaderKey="fixture-repo"
+            onWorkspaceHeaderHost={setHost}
+            bindings={new Map()}
+            onSwitchLayout={layout.cycleLayout}
+            dockDragActive={false}
+            activityControl={<ActivityDock />}
+          />
+        )}
+        <div
+          className={
+            visualHorizontal
+              ? "contents"
+              : "gd-desktop-frame flex min-h-0 flex-1"
+          }
+        >
           <WorkDocumentBar
-            vertical={!historyScroll || layout.vertical}
+            vertical={!(historyScroll || visualMatrix) || layout.vertical}
             collapsed={layout.railCollapsed}
             railWidth={layout.railWidth}
             onResizeRail={layout.setRailWidth}
             onSwitchLayout={layout.cycleLayout}
+            activityControl={visualHorizontal ? <ActivityDock /> : undefined}
           />
-          <div className="gd-desktop-content flex min-h-0 min-w-0 flex-1 flex-col overflow-clip">
+          <div
+            className={`gd-desktop-content flex min-h-0 min-w-0 flex-1 flex-col overflow-clip${visualMatrix && layout.vertical ? " isolate" : ""}`}
+          >
             {/* Rail-only fixture mirrors App's conditional/keyed repository ownership;
                 the real WorkDocumentBar still performs its normal checkout proof. */}
             {railNavigation ? (
@@ -287,13 +311,16 @@ function DocsShell() {
                   className="flex min-h-0 flex-1 flex-col"
                   data-rail-navigation-repo={focusedRepo}
                 >
-                  <RepositoryFixture key={focusedRepo} titlebarHost={host} />
+                  <RepositoryFixture
+                    key={focusedRepo}
+                    titlebarHost={titlebarHost}
+                  />
                 </div>
               ) : (
                 <div data-rail-navigation-away={focusedReview ?? "workspace"} />
               )
             ) : (
-              <RepositoryFixture titlebarHost={host} />
+              <RepositoryFixture titlebarHost={titlebarHost} />
             )}
           </div>
         </div>

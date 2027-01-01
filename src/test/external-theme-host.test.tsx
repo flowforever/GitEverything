@@ -243,13 +243,14 @@ describe("zero-authority extension appearance resources", () => {
     expect(applied.at(-1)).toBe(null);
     expect(host.getSnapshot().available).toEqual([]);
   });
-  it("applies only fixed colors on neutral host bases, keeps 31 built-ins and removes tokens on fallback", () => {
+  it("applies only fixed colors on neutral host bases, keeps 23 built-ins and removes tokens on fallback", () => {
     const doc = document.documentElement;
-    expect(THEME_ORDER).toHaveLength(31);
+    expect(THEME_ORDER).toHaveLength(23);
     commitTheme({ theme: "sage", lightTheme: "sage", darkTheme: "slate" });
-    applyExternalThemeResource(dark);
+    applyExternalThemeResource({ ...dark, id: "custom-white" });
     expect(doc.classList.contains("dark")).toBe(true);
     expect(doc.dataset.theme).toBe("dark");
+    expect(doc.hasAttribute("data-ge-bundled-glass")).toBe(false);
     expect(doc.style.getPropertyValue("--primary")).toBe("#B3D4FF");
     expect(doc.style.getPropertyValue("--sidebar-ring")).toBe("#9BC9F8");
     expect(doc.style.getPropertyValue("--destructive")).toBe("");
@@ -259,6 +260,7 @@ describe("zero-authority extension appearance resources", () => {
       tokens: { ...dark.tokens, ring: "url(https://evil.invalid)" },
     });
     expect(doc.dataset.theme).toBe("sage");
+    expect(doc.hasAttribute("data-ge-bundled-glass")).toBe(true);
     expect(doc.classList.contains("dark")).toBe(false);
     expect(doc.style.getPropertyValue("--primary")).not.toBe("#B3D4FF");
   });

@@ -77,7 +77,6 @@ import {
   focusDetachedReview,
   useDetachedReviews,
 } from "@/features/review-windows/bridge";
-import { clipTitleFromText } from "@/lib/clip-title";
 import { copyText } from "@/lib/clipboard";
 import { suppressContextMenu } from "@/lib/context-menu";
 import { recordDiagnostic } from "@/lib/diagnostics";
@@ -134,13 +133,16 @@ import {
 import { reviewOriginKey } from "@/lib/settings/review-checkouts";
 import { useErrorDialog } from "@/lib/stores/error-dialog";
 import { useUiStore } from "@/lib/stores/ui";
-import { documentId, repositoryDocumentId } from "@/lib/stores/work-documents";
+import {
+  documentId,
+  repositoryDocumentId,
+  workDocumentMatchesItem,
+} from "@/lib/stores/work-documents";
 import { isAppError } from "@/lib/tauri/invoke";
 import { toastError } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import { ConnectWorkRepoDialog } from "./ConnectWorkRepoDialog";
 import { CustomWorkFilterDialog } from "./CustomWorkFilterDialog";
-import { MyWorkOverview } from "./MyWorkOverview";
 import {
   filterMyWork,
   groupMyWorkByRepository,
@@ -151,17 +153,16 @@ import {
 import { TeamLabelsDialog } from "./TeamLabelsDialog";
 import { WatchMrDialog } from "./WatchMrDialog";
 import type { WorkQueueFlyoutHost } from "./WorkDocumentBar";
+import { WorkDiscussionCount } from "./WorkItemMetadata";
 import {
-  WorkDiscussionCount,
-  WorkItemAuthor,
-  WorkItemLabels,
-} from "./WorkItemMetadata";
-import {
-  WorkMrState,
-  WorkMrStatus,
-  WorkMyReview,
-  WorkUpdated,
-} from "./WorkMrStatuses";
+  WORK_LIST_ROW_CONTENT,
+  WORK_MR_ROW_COLUMNS,
+  WORK_ROW_COLUMNS,
+  WorkListHeading,
+  WorkListRowCells,
+  workListLoadingCells,
+} from "./WorkListTable";
+import { WorkMrState, WorkMrStatus, WorkMyReview } from "./WorkMrStatuses";
 import { WorkTodosList } from "./WorkTodosList";
 import { changeWatch, sameWatch } from "./watch-mr-actions";
 import {
@@ -187,12 +188,6 @@ const WORK_CATEGORY_ICONS = {
   todos: CheckSquareIcon,
   issues: CircleDashedIcon,
 } satisfies Record<WorkCategory, typeof TrayIcon>;
-
-const WORK_ROW_COLUMNS =
-  "grid grid-cols-[minmax(0,1fr)_minmax(3.5rem,13%)_minmax(4rem,14%)_1rem] @min-[40rem]/work-list:grid-cols-[minmax(0,1fr)_minmax(5rem,16%)_minmax(4.25rem,12%)_minmax(5rem,15%)_1rem]";
-
-const WORK_MR_ROW_COLUMNS =
-  "grid grid-cols-[minmax(0,1fr)_minmax(3.5rem,13%)_minmax(4rem,14%)_1rem] @min-[40rem]/work-list:grid-cols-[minmax(0,1fr)_minmax(5rem,16%)_minmax(4.25rem,12%)_minmax(5rem,15%)_1rem] @min-[50rem]/work-list:grid-cols-[minmax(0,1fr)_minmax(5rem,13%)_minmax(4.25rem,9%)_5.5rem_minmax(5rem,15%)_1rem]";
 
 // Per-provider copy as Records rather than ternary chains, so adding a forge is
 // one entry per surface and no sentence can silently keep another's wording.
@@ -393,7 +388,7 @@ function openableMatches(
   const matched = matchLocalRepos(item, recents).filter((r) =>
     providerAgrees(r, item),
   );
-  if (item.isPullRequest) return reviewRepoCandidates(item, recents, matched);
+
   // An already-open repository tab may have been removed from recents.
   // Prefer that checkout (or an explicit configured review default) only
   // after the same full origin proof used for MRs.
@@ -404,6 +399,8 @@ function openableMatches(
       name: doc.repoName,
       lastOpenedAt: "",
     }));
+  if (item.isPullRequest)
+    return reviewRepoCandidates(item, recents, [...matched, ...opened]);
   let origin: string | undefined;
   try {
     origin = reviewOriginKey(new URL(item.url).host, item.repoFullName);
@@ -602,9 +599,6 @@ export function MyWorkScreen({
   >(null);
   const [watchOpen, setWatchOpen] = useState(false);
   const [defaultMrStatus, setDefaultMrStatus] = useState<MrListStatus>("open");
-  const [personalScope, setPersonalScope] = useState<
-    "mine" | "assigned" | "reviewing" | "authored"
-  >("mine");
   const mrStatus = controlledMrStatus ?? defaultMrStatus;
   const setMrStatus = onMrStatusChange ?? setDefaultMrStatus;
   const [connectItem, setConnectItem] = useState<MyWorkItem | null>(null);
@@ -696,7 +690,9 @@ export function MyWorkScreen({
     active,
     settings: settings.data,
     category,
-    personalScope,
+    // The personal queue always represents all of my work; there is no
+    // hidden role filter after removing the secondary category controls.
+    personalScope: "mine",
     mrStatus,
     providerFilter,
     filter,
@@ -908,16 +904,27 @@ export function MyWorkScreen({
       if (
         useUiStore
           .getState()
-          .workDocuments.documents.some((doc) => documentId(doc) === id)
+          .workDocuments.documents.some(
+            (doc) =>
+              documentId(doc) === id && workDocumentMatchesItem(doc, item),
+          )
       ) {
-        // This redispatch is not a new checkout lookup: the store navigator
-        // owns its synchronous open claim, origin proof and epoch validation.
+        // The store owns this open claim and the live origin proof. Only when
+        // its saved checkout fails may it try our ordered known candidates.
         // No continuation in this screen may navigate after delegating.
+        const localFallback = {
+          candidates: openableMatches(item, recents),
+          beforeSelect: (document: { repoPath: string }) =>
+            applyRepoLens(queryClient, document.repoPath, "origin", {
+              clearSelections: true,
+              persist: false,
+            }),
+        };
         pendingGenRef.current = gen;
         setPendingOpenUrl(item.url);
         void useUiStore
           .getState()
-          .activateWorkDocument(id)
+          .activateWorkDocument(id, undefined, undefined, localFallback)
           .then(() => {
             const live = useUiStore.getState();
             if (live.view === "repo" && live.workDocuments.activeId === id)
@@ -1115,6 +1122,7 @@ export function MyWorkScreen({
         immediateProvenReview: true,
         kind: "remote",
         document: {
+          provider: item.provider,
           host: item.host,
           repoFullName: item.repoFullName,
           number: item.number,
@@ -1255,17 +1263,6 @@ export function MyWorkScreen({
         data-watched-work={category === "watched" || undefined}
       >
         <h1 className="sr-only">{t("My Work")}</h1>
-        {verticalTabs && category !== "watched" && (
-          <MyWorkOverview
-            personalScope={personalScope}
-            category={category}
-            onScope={(scope) => {
-              setPersonalScope(scope);
-              setCategory("mine");
-            }}
-            onTeam={() => setCategory("team")}
-          />
-        )}
         <WorkspaceToolbar host={active ? titlebarHost : null}>
           <header
             className="ge-workbench-toolbar flex shrink-0 flex-wrap items-center gap-x-2 gap-y-2"
@@ -1584,145 +1581,153 @@ export function MyWorkScreen({
           </header>
         </WorkspaceToolbar>
 
-        {active && category === "issues" && (
-          <PassiveExtensionShelf
-            slot="myWork.issues"
-            dashboards={extensions.passiveDashboards}
-          />
-        )}
-        {showWorkDashboard && (
-          <div className="max-h-[40vh] shrink-0 overflow-auto rounded-lg border bg-background">
-            <ExtensionDashboardPanel
-              surface="myWork"
-              dashboards={extensions.workDashboards}
-              verifying={workDashboardVerifying}
-              hostRegistry={
-                extensions.registry.isSuccess && !extensions.registry.isFetching
-                  ? extensions.registry.data
-                  : undefined
-              }
-              hostSnapshot={
-                active &&
-                category !== "todos" &&
-                !sourcesPending &&
-                !loading &&
-                enabledLegs.length > 0 &&
-                answeredLegs.length === enabledLegs.length &&
-                enabledLegs.every((leg) => !leg.query.isFetching)
-                  ? {
-                      kind: "myWork",
-                      scope: category,
-                      visibleItems: interactive.length,
-                    }
-                  : undefined
-              }
-              actionContext={
-                active
-                  ? {
-                      kind: "myWork",
-                      queue: category,
-                      navigate: (queue) => {
-                        setWorkDashboardOpen(false);
-                        setCategory(queue);
-                        requestAnimationFrame(() => filterRef.current?.focus());
-                      },
-                    }
-                  : undefined
-              }
+        <div
+          data-workspace-toolbar-align=""
+          className="flex min-h-0 min-w-0 flex-1 flex-col gap-3"
+        >
+          {active && category === "issues" && (
+            <PassiveExtensionShelf
+              slot="myWork.issues"
+              dashboards={extensions.passiveDashboards}
             />
-          </div>
-        )}
-        {category === "todos" ? (
-          <WorkTodosList
-            query={todos}
-            connected={gitlabOn}
-            sourcesPending={sources.isPending}
-            filter={filter}
-            completing={completeTodo.isPending}
-            completionNotice={
-              completeTodo.isPaused
-                ? "Offline. To-do completion will resume when the connection returns."
-                : null
-            }
-            onComplete={(todo) =>
-              void completeTodo
-                .mutateAsync({ host: todo.host, id: todo.id })
-                .catch(toastError)
-            }
-            onRetry={refresh}
-            onOpen={(todo) => {
-              if (todo.item) void openItem(todo.item);
-              else void openUrl(todo.url);
-            }}
-          />
-        ) : category === "team" && teamLabels.length === 0 ? (
-          <QuietLine>
-            Configure your team labels to find matching merge requests.
-          </QuietLine>
-        ) : (
-          <MyWorkBody
-            loading={loading}
-            loadingHasPipeline={category !== "issues" && gitlabOn}
-            offline={offline}
-            errors={fatal ? errors : NO_ERRORS}
-            // "Items may be missing", never "the page is full": a leg hit its
-            // server-side cap, the merged union overshot, or a provider lost part of
-            // its results. True on a page that arrives short, so the copy it drives
-            // may only claim incompleteness.
-            capped={page.truncated}
-            noSources={!sourcesPending && enabledLegs.length === 0}
-            answered={answeredLegs.map((l) => l.provider)}
-            allSettled={enabledLegs.every(settledNow)}
-            items={items}
-            presentation={listPresentation}
-            visible={visible}
-            groups={groups}
-            filtering={filtering}
-            onToggleRepository={toggleRepository}
-            onLoadRepository={loadRepository}
-            mrStatus={mrStatus}
-            activeIndex={activeIndex}
-            recents={recents}
-            pendingOpenUrl={pendingOpenUrl}
-            onRetry={refresh}
-            onSelect={setActiveUrl}
-            onOpen={(item, opts) => void openItem(item, opts)}
-            onUnwatch={category === "watched" ? stopWatching : undefined}
-            watchedQueue={category === "watched"}
-          />
-        )}
-        {category === "watched" &&
-          watchedUrls.length > 0 &&
-          (!gitlabOn || fatal || page.truncated) && (
-            <details className="ge-repo-list-pane shrink-0 px-3 py-2 text-xs">
-              <summary className="cursor-pointer font-medium">
-                {t("Saved watch links")} ({watchedUrls.length})
-              </summary>
-              <p className="py-1 text-muted-foreground">
-                {t(
-                  "Some merge requests could not be loaded. You can still stop watching a saved link.",
-                )}
-              </p>
-              <ul className="max-h-40 overflow-y-auto">
-                {watchedUrls.map((url) => (
-                  <li key={url} className="flex items-center gap-2 py-1">
-                    <span className="min-w-0 flex-1 break-all font-mono">
-                      {url}
-                    </span>
-                    <Button
-                      variant="ghost"
-                      size="xs"
-                      disabled={saveWatch.isPending}
-                      aria-label={`Stop watching ${url}`}
-                      onClick={() => stopWatchingUrl(url)}
-                    >
-                      {t("Stop watching")}
-                    </Button>
-                  </li>
-                ))}
-              </ul>
-            </details>
           )}
+          {showWorkDashboard && (
+            <div className="max-h-[40vh] shrink-0 overflow-auto rounded-lg border bg-background">
+              <ExtensionDashboardPanel
+                surface="myWork"
+                dashboards={extensions.workDashboards}
+                verifying={workDashboardVerifying}
+                hostRegistry={
+                  extensions.registry.isSuccess &&
+                  !extensions.registry.isFetching
+                    ? extensions.registry.data
+                    : undefined
+                }
+                hostSnapshot={
+                  active &&
+                  category !== "todos" &&
+                  !sourcesPending &&
+                  !loading &&
+                  enabledLegs.length > 0 &&
+                  answeredLegs.length === enabledLegs.length &&
+                  enabledLegs.every((leg) => !leg.query.isFetching)
+                    ? {
+                        kind: "myWork",
+                        scope: category,
+                        visibleItems: interactive.length,
+                      }
+                    : undefined
+                }
+                actionContext={
+                  active
+                    ? {
+                        kind: "myWork",
+                        queue: category,
+                        navigate: (queue) => {
+                          setWorkDashboardOpen(false);
+                          setCategory(queue);
+                          requestAnimationFrame(() =>
+                            filterRef.current?.focus(),
+                          );
+                        },
+                      }
+                    : undefined
+                }
+              />
+            </div>
+          )}
+          {category === "todos" ? (
+            <WorkTodosList
+              query={todos}
+              connected={gitlabOn}
+              sourcesPending={sources.isPending}
+              filter={filter}
+              completing={completeTodo.isPending}
+              completionNotice={
+                completeTodo.isPaused
+                  ? "Offline. To-do completion will resume when the connection returns."
+                  : null
+              }
+              onComplete={(todo) =>
+                void completeTodo
+                  .mutateAsync({ host: todo.host, id: todo.id })
+                  .catch(toastError)
+              }
+              onRetry={refresh}
+              onOpen={(todo) => {
+                if (todo.item) void openItem(todo.item);
+                else void openUrl(todo.url);
+              }}
+            />
+          ) : category === "team" && teamLabels.length === 0 ? (
+            <QuietLine>
+              Configure your team labels to find matching merge requests.
+            </QuietLine>
+          ) : (
+            <MyWorkBody
+              loading={loading}
+              loadingHasPipeline={listPresentation.pipeline}
+              offline={offline}
+              errors={fatal ? errors : NO_ERRORS}
+              // "Items may be missing", never "the page is full": a leg hit its
+              // server-side cap, the merged union overshot, or a provider lost part of
+              // its results. True on a page that arrives short, so the copy it drives
+              // may only claim incompleteness.
+              capped={page.truncated}
+              noSources={!sourcesPending && enabledLegs.length === 0}
+              answered={answeredLegs.map((l) => l.provider)}
+              allSettled={enabledLegs.every(settledNow)}
+              items={items}
+              presentation={listPresentation}
+              visible={visible}
+              groups={groups}
+              filtering={filtering}
+              onToggleRepository={toggleRepository}
+              onLoadRepository={loadRepository}
+              mrStatus={mrStatus}
+              activeIndex={activeIndex}
+              recents={recents}
+              pendingOpenUrl={pendingOpenUrl}
+              onRetry={refresh}
+              onSelect={setActiveUrl}
+              onOpen={(item, opts) => void openItem(item, opts)}
+              onUnwatch={category === "watched" ? stopWatching : undefined}
+              watchedQueue={category === "watched"}
+            />
+          )}
+          {category === "watched" &&
+            watchedUrls.length > 0 &&
+            (!gitlabOn || fatal || page.truncated) && (
+              <details className="ge-repo-list-pane shrink-0 px-3 py-2 text-xs">
+                <summary className="cursor-pointer font-medium">
+                  {t("Saved watch links")} ({watchedUrls.length})
+                </summary>
+                <p className="py-1 text-muted-foreground">
+                  {t(
+                    "Some merge requests could not be loaded. You can still stop watching a saved link.",
+                  )}
+                </p>
+                <ul className="max-h-40 overflow-y-auto">
+                  {watchedUrls.map((url) => (
+                    <li key={url} className="flex items-center gap-2 py-1">
+                      <span className="min-w-0 flex-1 break-all font-mono">
+                        {url}
+                      </span>
+                      <Button
+                        variant="ghost"
+                        size="xs"
+                        disabled={saveWatch.isPending}
+                        aria-label={`Stop watching ${url}`}
+                        onClick={() => stopWatchingUrl(url)}
+                      >
+                        {t("Stop watching")}
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
+        </div>
       </section>
       {customFilter && (
         <CustomWorkFilterDialog
@@ -1904,14 +1909,7 @@ function MyWorkBody({
  * Group/header placeholders are neutral; no fabricated repository counts. */
 function MyWorkLoading({ hasPipeline }: { hasPipeline: boolean }) {
   const columns = hasPipeline ? WORK_MR_ROW_COLUMNS : WORK_ROW_COLUMNS;
-  const cells = [
-    "",
-    "hidden @min-[40rem]/work-list:block",
-    "",
-    ...(hasPipeline ? ["hidden @min-[50rem]/work-list:block"] : []),
-    "",
-    "",
-  ];
+  const cells = workListLoadingCells(hasPipeline);
   return (
     <LoadingRegion
       name="your work"
@@ -2066,25 +2064,10 @@ function MyWorkList({
 
   return (
     <div className="work-list @container/work-list flex min-h-0 flex-1 flex-col overflow-hidden rounded-[8px] border">
-      <div
-        aria-hidden
-        className={cn(
-          showMrStatuses ? WORK_MR_ROW_COLUMNS : WORK_ROW_COLUMNS,
-          "shrink-0 items-center gap-2 border-b bg-muted/50 px-3 py-2 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase",
-        )}
-      >
-        <span className="pl-6">{t(presentation.title)}</span>
-        <span className="hidden @min-[40rem]/work-list:inline">
-          {t("Author")}
-        </span>
-        <span>Status</span>
-        {showMrStatuses && (
-          <span className="hidden @min-[50rem]/work-list:inline">
-            {t("Pipeline")}
-          </span>
-        )}
-        <span>Updated</span>
-      </div>
+      <WorkListHeading
+        title={presentation.title}
+        hasPipeline={showMrStatuses}
+      />
       <ContextMenu>
         {/* The scroll element keeps its own ref rather than riding the Trigger's
             render prop — the virtualizer needs that node, and a merged-ref miss
@@ -2467,88 +2450,61 @@ function MyWorkRow({
       }}
       className={cn(
         showMrStatuses ? WORK_MR_ROW_COLUMNS : WORK_ROW_COLUMNS,
-        "min-h-[52px] w-full items-center gap-2 border-b px-3 py-1.5 text-left text-xs",
+        WORK_LIST_ROW_CONTENT,
+        "border-b",
         active ? "work-row-current" : "hover:bg-muted/60",
       )}
     >
-      <span className="flex min-w-0 items-start gap-2.5">
-        <span
-          role="img"
-          aria-label={typeLabel}
-          title={typeLabel}
-          className="mt-0.5 shrink-0 text-muted-foreground"
-        >
-          <Icon className="size-3.5" aria-hidden />
-        </span>
-        <span className="flex min-w-0 flex-1 flex-col gap-1">
-          <span
-            className="truncate text-sm font-bold"
-            onMouseEnter={clipTitleFromText}
-          >
-            {item.title}
-          </span>
-          {detached && (
+      <WorkListRowCells
+        title={item.title}
+        number={`${item.isPullRequest ? "!" : "#"}${item.number}`}
+        typeLabel={typeLabel}
+        icon={<Icon className="size-3.5" aria-hidden />}
+        labels={item}
+        authorLogin={item.authorLogin}
+        titleExtra={
+          detached && (
             <span className="inline-flex w-fit items-center gap-1 rounded border border-primary/25 bg-primary/5 px-1.5 text-[10px] text-primary">
               <ArrowSquareOutIcon aria-hidden /> Focus window
             </span>
-          )}
-          <span className="flex min-w-0 items-center gap-1.5">
-            <span className="shrink-0 tabular-nums text-muted-foreground">
-              {item.isPullRequest ? "!" : "#"}
-              {item.number}
-            </span>
-            {item.isPullRequest && (
-              <WorkDiscussionCount count={discussionCount} />
-            )}
-            {supportsMrStatuses && (
-              <WorkMyReview review={mrStatusInfo?.myReview} />
-            )}
-            <WorkItemLabels item={item} overflowRow />
-          </span>
-          {supportsMrStatuses && (
-            <span className="flex min-w-0 flex-wrap gap-x-3 gap-y-1 @min-[50rem]/work-list:hidden">
-              <WorkMrStatus kind="pipeline" status={mrStatusInfo} />
-            </span>
-          )}
-          <span className="sr-only">
-            {item.repoFullName}, {providerLabel(item.provider)}, {item.host}
-          </span>
-        </span>
-      </span>
-      <span className="sr-only min-w-0 @min-[40rem]/work-list:not-sr-only @min-[40rem]/work-list:inline-flex">
-        <WorkItemAuthor login={item.authorLogin} />
-      </span>
-      <span>
-        <WorkMrState
-          closed={isClosed}
-          draft={item.isDraft}
-          merged={item.isPullRequest && mrStatus === "merged"}
-        />
-      </span>
-      {showMrStatuses && (
-        <span className="hidden min-w-0 @min-[50rem]/work-list:inline">
-          {supportsMrStatuses && (
+          )
+        }
+        discussion={
+          item.isPullRequest && <WorkDiscussionCount count={discussionCount} />
+        }
+        review={
+          supportsMrStatuses && <WorkMyReview review={mrStatusInfo?.myReview} />
+        }
+        pipeline={
+          supportsMrStatuses ? (
             <WorkMrStatus kind="pipeline" status={mrStatusInfo} />
-          )}
-        </span>
-      )}
-      <WorkUpdated
+          ) : undefined
+        }
+        hasPipeline={showMrStatuses}
+        context={`${item.repoFullName}, ${providerLabel(item.provider)}, ${item.host}`}
+        status={
+          <WorkMrState
+            closed={isClosed}
+            draft={item.isDraft}
+            merged={item.isPullRequest && mrStatus === "merged"}
+          />
+        }
         updatedAt={item.updatedAt}
         targetBranch={item.isPullRequest ? item.targetBranch : undefined}
+        action={
+          pending ? (
+            <CircleNotchIcon className="size-3.5 animate-spin" aria-hidden />
+          ) : !local ? (
+            <span role="img" aria-label={browserLabel} title={browserLabel}>
+              {item.isPullRequest ? (
+                <FolderPlusIcon className="size-3" aria-hidden />
+              ) : (
+                <ArrowSquareOutIcon className="size-3" aria-hidden />
+              )}
+            </span>
+          ) : null
+        }
       />
-      <span className="text-muted-foreground">
-        {pending ? (
-          <CircleNotchIcon className="size-3.5 animate-spin" aria-hidden />
-        ) : !local ? (
-          <span role="img" aria-label={browserLabel} title={browserLabel}>
-            {item.isPullRequest ? (
-              <FolderPlusIcon className="size-3" aria-hidden />
-            ) : (
-              <ArrowSquareOutIcon className="size-3" aria-hidden />
-            )}
-          </span>
-        ) : null}
-      </span>
     </button>
   );
 }

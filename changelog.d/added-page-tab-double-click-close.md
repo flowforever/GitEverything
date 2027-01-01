@@ -1,0 +1,1 @@
+- Double-click any closable workspace page tab to close it, including MR, repository, Settings, Help and Worktrees in all three layouts; fixed Workspace tabs remain open.

@@ -1,0 +1,1 @@
+- Moved repository Worktrees management into each row's Actions menu. Open still enters Changes, while Copy path, Rename, Lock/Unlock, Promote and Remove use their existing guarded workflows. New worktree returns to the inline list and Repair links remains a repository-level action.

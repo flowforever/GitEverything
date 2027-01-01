@@ -16,9 +16,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AllWorktreesPage } from "@/features/repository/AllWorktreesPage";
 import { RepoWorktreesPage } from "@/features/repository/RepoWorktreesPage";
 import { RecentWorktreesPanel } from "@/features/welcome/RecentWorktreesPanel";
+import { copyText } from "@/lib/clipboard";
 import {
   gitBranches,
   gitDefaultBranch,
+  gitOpState,
   gitStatus,
   validateRepo,
 } from "@/lib/git/api";
@@ -28,7 +30,14 @@ import {
   useUserWorktreesPeek,
 } from "@/lib/git/queries";
 import type { RepoStatus } from "@/lib/git/types";
-import { listUserWorktrees, type UserWorktree } from "@/lib/git/worktree";
+import {
+  listUserWorktrees,
+  lockWorktree,
+  moveUserWorktree,
+  repairWorktrees,
+  type UserWorktree,
+  unlockWorktree,
+} from "@/lib/git/worktree";
 import { loadSettings, type RecentRepo } from "@/lib/settings/api";
 import { DEFAULT_SETTINGS } from "@/lib/settings/heal";
 import { settingsKeys } from "@/lib/settings/queries";
@@ -41,6 +50,14 @@ vi.mock("@/lib/settings/api", async (original) => ({
 vi.mock("@/lib/git/worktree", async (original) => ({
   ...(await original<typeof import("@/lib/git/worktree")>()),
   listUserWorktrees: vi.fn(),
+  lockWorktree: vi.fn(),
+  unlockWorktree: vi.fn(),
+  moveUserWorktree: vi.fn(),
+  repairWorktrees: vi.fn(),
+}));
+vi.mock("@/lib/clipboard", async (original) => ({
+  ...(await original<typeof import("@/lib/clipboard")>()),
+  copyText: vi.fn(),
 }));
 vi.mock("@/lib/git/api", async (original) => ({
   ...(await original<typeof import("@/lib/git/api")>()),
@@ -48,6 +65,7 @@ vi.mock("@/lib/git/api", async (original) => ({
   gitStatus: vi.fn(),
   gitBranches: vi.fn(),
   gitDefaultBranch: vi.fn(),
+  gitOpState: vi.fn(),
 }));
 vi.mock("@/features/repository/repo-shell-prefetch", async (original) => ({
   ...(await original<
@@ -110,6 +128,19 @@ beforeEach(() => {
   vi.mocked(gitStatus).mockResolvedValue(cleanStatus);
   vi.mocked(gitBranches).mockResolvedValue([]);
   vi.mocked(gitDefaultBranch).mockResolvedValue("main");
+  vi.mocked(gitOpState).mockResolvedValue({
+    merging: false,
+    rebasing: false,
+    cherryPicking: false,
+    reverting: false,
+    editPaused: false,
+    rebaseStop: null,
+  });
+  vi.mocked(lockWorktree).mockResolvedValue(undefined);
+  vi.mocked(unlockWorktree).mockResolvedValue(undefined);
+  vi.mocked(moveUserWorktree).mockResolvedValue(undefined);
+  vi.mocked(repairWorktrees).mockResolvedValue(undefined);
+  vi.mocked(copyText).mockResolvedValue(true);
   useUiStore.setState(useUiStore.getInitialState(), true);
   useUiStore.setState({ view: "welcome" });
   onlineManager.setOnline(true);
@@ -535,6 +566,277 @@ describe("All Worktrees management", () => {
   });
 });
 
+describe("Repository worktree row opening", () => {
+  it("opens a new linked checkout on Changes and keeps the source Worktrees tab", async () => {
+    const source = { root: REPOS[0].path, name: REPOS[0].name };
+    const linked = worktree("feature-next");
+    pages.set(source.root, [
+      worktree("main", ACTIVITY, { path: source.root, isMain: true }),
+      linked,
+    ]);
+    act(() => {
+      useUiStore.getState().openRepo(source);
+      useUiStore.getState().setRepoTab("worktrees");
+    });
+    show([REPOS[0]], { repoTable: true });
+    const current = (await screen.findByText("main")).closest("li")!;
+    expect(
+      within(current).getByRole("button", { name: "Open worktree" }),
+    ).toBeDisabled();
+    const row = (await screen.findByText("feature-next")).closest("li")!;
+    await userEvent.click(
+      within(row).getByRole("button", { name: "Open worktree" }),
+    );
+    await waitFor(() =>
+      expect(useUiStore.getState().repoPath).toBe(linked.path),
+    );
+    expect(useUiStore.getState().repoTab).toBe("changes");
+    expect(validateRepo).toHaveBeenCalledWith(linked.path);
+    expect(useUiStore.getState().workDocuments.repositories).toHaveLength(2);
+    act(() => useUiStore.getState().openRepo(source));
+    expect(useUiStore.getState().repoPath).toBe(source.root);
+    expect(useUiStore.getState().repoTab).toBe("worktrees");
+  });
+
+  it("explicit row opening returns an existing worktree to Changes without losing its saved History or changing other opens", async () => {
+    const source = { root: REPOS[0].path, name: REPOS[0].name };
+    const linked = worktree("feature-existing");
+    const destination = { root: linked.path, name: "feature-existing" };
+    pages.set(source.root, [linked]);
+    act(() => {
+      const store = useUiStore.getState();
+      store.openRepo(destination);
+      store.setRepoTab("history");
+      store.selectCommit("saved-target-commit");
+      store.openRepo(source);
+      store.setRepoTab("worktrees");
+    });
+    show([REPOS[0]], { repoTable: true });
+    const row = (await screen.findByText("feature-existing")).closest("li")!;
+    await userEvent.click(
+      within(row).getByRole("button", { name: "Open worktree" }),
+    );
+    await waitFor(() =>
+      expect(useUiStore.getState().repoPath).toBe(linked.path),
+    );
+    expect(useUiStore.getState().repoTab).toBe("changes");
+    expect(useUiStore.getState().selectedCommitHash).toBe(
+      "saved-target-commit",
+    );
+    expect(useUiStore.getState().workDocuments.repositories).toHaveLength(2);
+    // An ordinary revisit still restores manually selected History.
+    act(() => {
+      const store = useUiStore.getState();
+      store.setRepoTab("history");
+      store.openRepo(source);
+      store.openRepo(destination);
+    });
+    expect(useUiStore.getState().repoTab).toBe("history");
+    expect(useUiStore.getState().selectedCommitHash).toBe(
+      "saved-target-commit",
+    );
+  });
+});
+
+describe("Repository inline worktree operations", () => {
+  function mountRows() {
+    const source = { root: REPOS[0].path, name: REPOS[0].name };
+    const linked = worktree("inline-feature");
+    const locked = worktree("inline-locked", ACTIVITY, { isLocked: true });
+    const detached = worktree("inline-detached", ACTIVITY, {
+      isDetached: true,
+    });
+    pages.set(source.root, [
+      worktree("main", ACTIVITY, { path: source.root, isMain: true }),
+      linked,
+      locked,
+      detached,
+    ]);
+    act(() => {
+      useUiStore.getState().openRepo(source);
+      useUiStore.getState().setRepoTab("worktrees");
+    });
+    show([REPOS[0]], { repoTable: true });
+    return { source, linked, locked, detached };
+  }
+
+  async function menu(branch: string) {
+    await userEvent.click(
+      await screen.findByRole("button", { name: `Actions for ${branch}` }),
+    );
+    return within(await screen.findByRole("menu"));
+  }
+
+  it("replaces Manage with single row actions, exact rename and lock/unlock, and repo-level repair", async () => {
+    const { source, linked, locked } = mountRows();
+    await screen.findByText(linked.branch);
+    expect(
+      screen.queryByRole("button", { name: "Manage", exact: true }),
+    ).toBeNull();
+    expect(screen.getByRole("button", { name: "New worktree" })).toBeVisible();
+    const actions = await menu(linked.branch);
+    expect(
+      actions.queryByRole("menuitem", { name: /Open worktree/ }),
+    ).toBeNull();
+    expect(
+      actions.queryByRole("menuitem", { name: /Repair links/ }),
+    ).toBeNull();
+    expect(
+      actions.getAllByRole("menuitem", { name: /Remove worktree/ }),
+    ).toHaveLength(1);
+    await userEvent.click(actions.getByRole("menuitem", { name: "Copy path" }));
+    expect(copyText).toHaveBeenCalledWith(linked.path, "Path copied");
+
+    await userEvent.click(
+      (await menu(linked.branch)).getByRole("menuitem", { name: "Rename…" }),
+    );
+    const rename = await screen.findByRole("dialog", {
+      name: "Rename worktree",
+    });
+    const input = within(rename).getByRole("textbox", { name: "Folder name" });
+    await userEvent.clear(input);
+    await userEvent.type(input, "renamed-link");
+    await userEvent.click(
+      within(rename).getByRole("button", { name: "Rename" }),
+    );
+    await waitFor(() =>
+      expect(moveUserWorktree).toHaveBeenCalledWith(
+        source.root,
+        linked.path,
+        "/worktrees/renamed-link",
+      ),
+    );
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("dialog", { name: "Rename worktree" }),
+      ).toBeNull(),
+    );
+
+    await userEvent.click(
+      (await menu(linked.branch)).getByRole("menuitem", { name: "Lock…" }),
+    );
+    const lock = await screen.findByRole("dialog", { name: "Lock worktree" });
+    await userEvent.type(
+      within(lock).getByRole("textbox", { name: "Reason" }),
+      "fixture reason",
+    );
+    await userEvent.click(within(lock).getByRole("button", { name: "Lock" }));
+    await waitFor(() =>
+      expect(lockWorktree).toHaveBeenCalledWith(
+        source.root,
+        linked.path,
+        "fixture reason",
+      ),
+    );
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("dialog", { name: "Lock worktree" }),
+      ).toBeNull(),
+    );
+
+    const lockedMenu = await menu(locked.branch);
+    expect(
+      lockedMenu.getByRole("menuitem", { name: /Rename.*locked/ }),
+    ).toHaveAttribute("aria-disabled", "true");
+    expect(
+      lockedMenu.getByRole("menuitem", { name: /Remove worktree.*locked/ }),
+    ).toHaveAttribute("aria-disabled", "true");
+    expect(
+      lockedMenu.getByRole("menuitem", { name: /Promote.*locked/ }),
+    ).toHaveAttribute("aria-disabled", "true");
+    await userEvent.click(lockedMenu.getByRole("menuitem", { name: "Unlock" }));
+    await waitFor(() =>
+      expect(unlockWorktree).toHaveBeenCalledWith(source.root, locked.path),
+    );
+
+    await userEvent.click(screen.getByRole("button", { name: "Repair links" }));
+    await waitFor(() =>
+      expect(repairWorktrees).toHaveBeenCalledWith(source.root),
+    );
+  });
+
+  it("protects primary and detached rows and uses the real dirty remove and promote confirmation dialogs", async () => {
+    const { linked, detached } = mountRows();
+    vi.mocked(gitStatus).mockImplementation(async (path) =>
+      path === linked.path
+        ? {
+            ...cleanStatus,
+            entries: [
+              { path: "notes.txt", staged: null, unstaged: "modified" },
+            ],
+          }
+        : cleanStatus,
+    );
+    const primary = await menu("main");
+    expect(
+      primary.getByRole("menuitem", { name: /Rename.*primary/ }),
+    ).toHaveAttribute("aria-disabled", "true");
+    expect(
+      primary.getByRole("menuitem", { name: /Remove worktree.*primary/ }),
+    ).toHaveAttribute("aria-disabled", "true");
+    expect(primary.queryByRole("menuitem", { name: /Lock/ })).toBeNull();
+    expect(primary.queryByRole("menuitem", { name: /Promote/ })).toBeNull();
+    await userEvent.keyboard("{Escape}");
+    expect(
+      (await menu(detached.branch)).queryByRole("menuitem", {
+        name: /Promote/,
+      }),
+    ).toBeNull();
+    await userEvent.keyboard("{Escape}");
+
+    await userEvent.click(
+      (await menu(linked.branch)).getByRole("menuitem", {
+        name: "Promote to main workspace…",
+      }),
+    );
+    const promote = await screen.findByRole("dialog", {
+      name: "Promote to main workspace?",
+    });
+    expect(promote).toHaveTextContent(linked.path);
+    expect(
+      await within(promote).findByText(/has uncommitted changes/),
+    ).toBeVisible();
+    expect(
+      within(promote).getByRole("button", { name: /Promote/ }),
+    ).toBeDisabled();
+    await userEvent.click(
+      within(promote).getByRole("button", { name: "Cancel" }),
+    );
+
+    await userEvent.click(
+      (await menu(linked.branch)).getByRole("menuitem", {
+        name: "Remove worktree…",
+      }),
+    );
+    const remove = await screen.findByRole("dialog", {
+      name: "Delete this worktree?",
+    });
+    expect(await within(remove).findByText("notes.txt")).toBeVisible();
+    expect(
+      within(remove).getByRole("button", { name: "Force remove" }),
+    ).toBeEnabled();
+    await userEvent.click(
+      within(remove).getByRole("button", { name: "Cancel" }),
+    );
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("new worktree opens the creation form only and cancel returns to the inline table", async () => {
+    mountRows();
+    await screen.findByText("inline-feature");
+    await userEvent.click(screen.getByRole("button", { name: "New worktree" }));
+    const dialog = await screen.findByRole("dialog", { name: "New worktree" });
+    expect(
+      within(dialog).queryByRole("button", { name: "Back to worktrees" }),
+    ).toBeNull();
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: "Cancel" }),
+    );
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByText("inline-feature")).toBeVisible();
+  });
+});
+
 describe("Worktree table scrolling", () => {
   it.each(["repository", "all"] as const)(
     "loads only the next batch at the bottom of the %s table, retains rows and resets search",
@@ -555,6 +857,20 @@ describe("Worktree table scrolling", () => {
       );
       expect(pane).not.toBeNull();
       if (!pane) throw Error("missing scroll pane");
+      const shell = pane.closest(".ge-worktrees-table");
+      const root = pane.parentElement;
+      expect(shell?.parentElement).not.toBe(pane);
+      expect(root?.parentElement).toBe(shell);
+      expect(root).toHaveClass("ge-worktrees-scroll-root");
+      expect(pane).toHaveClass("ge-worktrees-scroll-viewport");
+      expect(pane).toHaveAttribute("role", "region");
+      expect(pane.querySelector(".ge-worktrees-heading")?.parentElement).toBe(
+        pane,
+      );
+      expect(
+        shell?.querySelectorAll("[data-worktree-table-scroll]"),
+      ).toHaveLength(1);
+      expect(shell).not.toHaveClass("overflow-auto");
       const rowCount = () => pane.querySelectorAll("li").length;
       Object.defineProperties(pane, {
         clientHeight: { configurable: true, get: () => 260 },

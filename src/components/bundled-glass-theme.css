@@ -1,0 +1,167 @@
+/* Host-owned material, separate from the bundled palette. No content or code canvas blur; no geometry changes. */
+:root[data-ge-bundled-glass] {
+  --ge-material-shell: var(--ge-shell);
+  --ge-material-segment: #fff;
+}
+:root.dark[data-ge-bundled-glass] {
+  --ge-material-segment: color-mix(in oklab, var(--ge-surface) 89%, white);
+}
+:root[data-ge-bundled-glass] .gd-desktop-shell {
+  background:
+    radial-gradient(
+      ellipse at 8% 62%,
+      color-mix(in oklab, var(--primary) 7%, var(--ge-material-shell)),
+      transparent 57%
+    ),
+    radial-gradient(
+      ellipse at 86% 100%,
+      color-mix(in oklab, var(--primary) 4%, var(--ge-material-shell)),
+      transparent 64%
+    ),
+    var(--ge-material-shell);
+}
+:root[data-ge-bundled-glass]
+  :is(
+    .gd-desktop-content,
+    .gd-desktop-frame,
+    .ge-detail-row,
+    .my-work-design,
+    .work-vertical-chrome,
+    .work-titlebar-tabs:not(.work-vertical-tabs),
+    .review-workbench,
+    .review-workbench-nav,
+    .ge-repo-library-toolbar,
+    .review-workbench-nav-tabs,
+    .ge-repo-segments,
+    .work-document-strip:not([data-vertical]) .work-titlebar-rail
+  ) {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+:root[data-ge-bundled-glass] .work-document-strip.work-vertical-tabs {
+  --workspace-rail-selected: color-mix(
+    in oklab,
+    var(--primary) 16%,
+    var(--ge-material-shell)
+  );
+  --workspace-rail-ink: color-mix(
+    in oklab,
+    var(--primary) 70%,
+    var(--foreground)
+  );
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+:root[data-ge-bundled-glass]
+  :is(.review-workbench-nav-tabs, .ge-repo-segments)
+  > [data-glass-selection],
+:root[data-ge-bundled-glass] .review-workbench-tab[aria-pressed="true"],
+:root[data-ge-bundled-glass] .work-status-switch [aria-pressed="true"] {
+  background: var(--ge-material-segment);
+  border-color: transparent;
+  box-shadow: none;
+}
+/* File and code canvases retain their original opaque theme values. */
+/* Active workspace document row is a flat tint, never a reflective capsule.
+   A single theme-derived translucent seat, no gradients/rims/shadow. */
+:root[data-ge-bundled-glass] .work-vertical-tabs > [data-glass-selection] {
+  background: color-mix(
+    in oklab,
+    var(--workspace-rail-selected) 76%,
+    transparent
+  );
+  border: 0;
+  box-shadow: none;
+}
+:root[data-ge-bundled-glass]
+  .work-vertical-tabs[data-glass-ready]
+  .work-document-pill.is-current:active {
+  box-shadow: none !important;
+}
+
+/* Top-level horizontal work-document tab uses the same flat selection material
+   as the vertical rail. Do not override the separate MR child segment seats. */
+:root[data-ge-bundled-glass]
+  .work-document-strip:not([data-vertical])
+  > [data-glass-selection] {
+  background: color-mix(
+    in oklab,
+    color-mix(in oklab, var(--primary) 16%, var(--ge-material-shell)) 76%,
+    transparent
+  );
+  border: 0;
+  box-shadow: none;
+}
+:root[data-ge-bundled-glass]
+  .work-document-strip:not([data-vertical])[data-glass-ready]
+  .work-document-pill.is-current:active {
+  box-shadow: none !important;
+}
+
+/* Apple Neutral palette surfaces: no tinted ambient wash, no fixed native
+   transparency. The registry alone provides the primary/semantic tokens. */
+:root[data-ge-bundled-glass][data-theme="apple-neutral-light"] {
+  --ge-shell: #eff0f1;
+}
+:root[data-ge-bundled-glass][data-theme="apple-neutral-light"]
+  .gd-desktop-shell {
+  background:
+    radial-gradient(ellipse at 8% 62%, #e4e6e8, transparent 57%),
+    radial-gradient(ellipse at 86% 100%, #e8eaec, transparent 64%), #eff0f1;
+}
+:root[data-ge-bundled-glass][data-theme="apple-neutral-dark"] {
+  --ge-shell: #242628;
+  --ge-material-segment: #343638;
+}
+:root[data-ge-bundled-glass][data-theme="apple-neutral-dark"]
+  .gd-desktop-shell {
+  background:
+    radial-gradient(ellipse at 8% 62%, #282a2c, transparent 57%),
+    radial-gradient(ellipse at 86% 100%, #2a2c2e, transparent 64%), #242628;
+}
+:root[data-ge-bundled-glass][data-theme="apple-neutral-light"]
+  .work-document-strip
+  > [data-glass-selection] {
+  background: rgb(65 69 74 / 10%);
+  border: 0;
+  box-shadow: none;
+}
+:root[data-ge-bundled-glass][data-theme="apple-neutral-dark"]
+  .work-document-strip
+  > [data-glass-selection] {
+  background: rgb(212 215 218 / 12%);
+  border: 0;
+  box-shadow: none;
+}
+
+/* Paint-only fallback: opaque window shell, no separate navigation surface. The
+   existing reduced-motion contract remains the authority for moving seats. */
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more),
+  (forced-colors: active) {
+  :root[data-ge-bundled-glass][data-theme] .gd-desktop-shell {
+    background: var(--ge-shell);
+  }
+  :root[data-ge-bundled-glass][data-theme]
+    .work-document-strip
+    > [data-glass-selection] {
+    background: color-mix(in oklab, var(--primary) 16%, var(--ge-shell));
+  }
+}
+@media (forced-colors: active) {
+  :root[data-ge-bundled-glass][data-theme] .gd-desktop-shell {
+    background: Canvas;
+  }
+  :root[data-ge-bundled-glass][data-theme]
+    .work-document-strip
+    > [data-glass-selection] {
+    background: Highlight;
+    border: 1px solid Highlight;
+  }
+  :root[data-ge-bundled-glass]
+    .work-document-strip[data-glass-ready]
+    .work-document-pill.is-current {
+    color: HighlightText;
+  }
+}

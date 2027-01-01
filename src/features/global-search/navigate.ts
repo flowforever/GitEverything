@@ -149,6 +149,7 @@ export async function navigateSearch(
             repoPath: info.root,
             repoName: info.name,
             document: {
+              provider: item.provider,
               host: new URL(item.url).host,
               repoFullName: item.repoFullName,
               number: item.number,

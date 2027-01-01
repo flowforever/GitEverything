@@ -5,11 +5,13 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { createPortal } from "react-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { WorkspaceToolbar } from "@/components/workspace-toolbar";
 import {
   closeableWorkTab,
   HELP_WORK_TAB_ID,
@@ -21,7 +23,11 @@ import {
   type WorkQueueFlyoutHost,
 } from "@/features/mywork/WorkDocumentBar";
 import { workTabColor } from "@/features/mywork/work-tab-color";
-import { useWorkTabLayout } from "@/features/mywork/work-tab-layout";
+import {
+  beginWorkRailDrag,
+  moveWorkRailDrag,
+  useWorkTabLayout,
+} from "@/features/mywork/work-tab-layout";
 import {
   CommandPalette,
   useCommandPalette,
@@ -30,18 +36,21 @@ import { repoOriginPath, validateRepo } from "@/lib/git/api/repo";
 import { hasLiveHandler } from "@/lib/hotkeys/handler-registry";
 import {
   dispatchAction,
+  useEffectiveBindings,
   useHotkeyAction,
   useHotkeysListener,
 } from "@/lib/hotkeys/hotkeys";
 import { queryClient } from "@/lib/query-client";
 import { DEFAULT_SETTINGS } from "@/lib/settings/heal";
 import { settingsKeys } from "@/lib/settings/queries";
+import { useConfirm } from "@/lib/stores/confirm";
 import { registerRepoShellWarmup, useUiStore } from "@/lib/stores/ui";
 import {
   documentId,
   focusedRepositoryDocument,
   focusedWorkDocument,
   repositoryDocumentId,
+  workItemFromDocument,
 } from "@/lib/stores/work-documents";
 
 // These tests exercise the command dispatcher and tab lifecycle, not the
@@ -110,9 +119,44 @@ function WorkTabsHost({
   visible?: boolean;
   enabled?: boolean;
 }) {
-  useWorkTabNavigation(enabled);
-  return visible ? <WorkDocumentBar /> : null;
+  const switcher = useWorkTabNavigation(enabled);
+  return (
+    <>
+      {visible ? <WorkDocumentBar /> : null}
+      {switcher}
+    </>
+  );
 }
+
+it("switches work tabs in most-recent order only after Control release", async () => {
+  const user = userEvent.setup();
+  render(<WorkTabsHost />);
+  await user.click(tab("Repositories"));
+  await user.click(tab("My works"));
+  act(() => {
+    expect(dispatchAction("work-mru-next")).toBe(true);
+  });
+  const chooser = screen.getByRole("listbox", { name: "Recent work tabs" });
+  expect(
+    within(chooser).getByRole("option", { name: "Repositories" }),
+  ).toHaveAttribute("aria-selected", "true");
+  expect(tab("My works")).toHaveAttribute("aria-selected", "true");
+  fireEvent.keyUp(window, { key: "Control" });
+  expect(tab("Repositories")).toHaveAttribute("aria-selected", "true");
+  expect(
+    screen.queryByRole("listbox", { name: "Recent work tabs" }),
+  ).toBeNull();
+  act(() => dispatchAction("work-mru-next"));
+  expect(screen.getByRole("option", { name: "My works" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  fireEvent.keyDown(window, { key: "Escape" });
+  expect(
+    screen.queryByRole("listbox", { name: "Recent work tabs" }),
+  ).toBeNull();
+  expect(tab("Repositories")).toHaveAttribute("aria-selected", "true");
+});
 
 describe("Settings work tab", () => {
   it("opens once, keeps its entry on another work tab, and closes without changing the current view when inactive", async () => {
@@ -786,6 +830,9 @@ it.each([
       name: `!${number} ${FIRST.title}`,
     });
     expect(mr.querySelector(".work-compact-mr-id")).toHaveTextContent(compact);
+    expect(mr.closest(".work-vertical-tabs")).toHaveStyle({
+      "--work-compact-rail-width": "46px",
+    });
     await act(async () => mr.focus());
     expect(await screen.findByRole("tooltip")).toHaveTextContent(`!${number}`);
   },
@@ -1224,6 +1271,8 @@ describe("vertical work tabs", () => {
             collapsed={layout.railCollapsed}
             railWidth={layout.railWidth}
             onResizeRail={layout.setRailWidth}
+            onPreviewRailResize={layout.previewRailResize}
+            railResizeEpoch={layout.railResizeEpoch}
             onSwitchLayout={layout.cycleLayout}
           />
         </>
@@ -1250,10 +1299,14 @@ describe("vertical work tabs", () => {
     await user.click(
       screen.getByRole("button", { name: "Use compact vertical tabs" }),
     );
-    expect(screen.queryByRole("separator")).toBeNull();
+    expect(
+      screen.getByRole("separator", { name: "Resize sidebar" }),
+    ).toHaveAttribute("aria-valuenow", "46");
     view.unmount();
     render(<Harness />);
-    expect(screen.queryByRole("separator")).toBeNull();
+    expect(
+      screen.getByRole("separator", { name: "Resize sidebar" }),
+    ).toHaveAttribute("aria-valuenow", "46");
     expect(screen.queryByRole("button", { name: "Expand sidebar" })).toBeNull();
     expect(
       screen.getByRole("button", { name: "Use horizontal tabs" }),
@@ -1267,6 +1320,145 @@ describe("vertical work tabs", () => {
       screen.getByRole("separator", { name: "Resize sidebar" }),
     ).toHaveAttribute("aria-valuenow", "400");
     localStorage.removeItem("giteverything.work-tab-layout");
+  });
+
+  it("resolves logical drag thresholds with hysteresis and no accidental click or narrow-window collapse", () => {
+    const expanded = beginWorkRailDrag(
+      { railWidth: 256, railCollapsed: false },
+      256,
+    );
+    expect(moveWorkRailDrag(expanded, 0)).toBe(expanded);
+    expect(moveWorkRailDrag(expanded, -47).next).toEqual({
+      railWidth: 209,
+      railCollapsed: false,
+    });
+    const compact = moveWorkRailDrag(expanded, -48);
+    expect(compact.next).toEqual({ railWidth: 256, railCollapsed: true });
+    expect(moveWorkRailDrag(compact, -30).next.railCollapsed).toBe(true);
+    const reopened = moveWorkRailDrag(compact, -24);
+    expect(reopened.next).toEqual({ railWidth: 232, railCollapsed: false });
+    expect(moveWorkRailDrag(reopened, 32).next.railWidth).toBe(288);
+    const fromCompact = beginWorkRailDrag(
+      { railWidth: 300, railCollapsed: true },
+      46,
+    );
+    expect(moveWorkRailDrag(fromCompact, 185).next.railCollapsed).toBe(true);
+    const opened = moveWorkRailDrag(fromCompact, 186);
+    expect(opened.next).toEqual({ railWidth: 232, railCollapsed: false });
+    expect(moveWorkRailDrag(opened, 242).next.railWidth).toBe(288);
+    expect(moveWorkRailDrag(opened, 150).next.railCollapsed).toBe(true);
+    const narrow = beginWorkRailDrag(
+      { railWidth: 256, railCollapsed: false },
+      144,
+    );
+    expect(moveWorkRailDrag(narrow, -2)).toBe(narrow);
+    expect(moveWorkRailDrag(narrow, 0).next.railCollapsed).toBe(false);
+    expect(
+      moveWorkRailDrag(moveWorkRailDrag(narrow, 8), 0).next.railCollapsed,
+    ).toBe(false);
+  });
+
+  it("previews collapse and reverse drag without saving until release, cancels and keeps tab/focus/remembered width", async () => {
+    const user = userEvent.setup();
+    openDocuments();
+    const key = "giteverything.work-tab-layout";
+    const initial = {
+      vertical: true,
+      railCollapsed: false,
+      railWidth: 256,
+      queuesCollapsed: false,
+    };
+    localStorage.setItem(key, JSON.stringify(initial));
+    function Harness() {
+      const layout = useWorkTabLayout();
+      return (
+        <>
+          <VerticalWorkTitleBar
+            native={false}
+            collapsed={layout.railCollapsed}
+            title="GitEverything"
+            bindings={new Map()}
+            onSwitchLayout={layout.cycleLayout}
+            dockDragActive={false}
+          />
+          <WorkDocumentBar
+            vertical={layout.vertical}
+            collapsed={layout.railCollapsed}
+            railWidth={layout.railWidth}
+            onResizeRail={layout.setRailWidth}
+            onPreviewRailResize={layout.previewRailResize}
+            railResizeEpoch={layout.railResizeEpoch}
+            onSwitchLayout={layout.cycleLayout}
+          />
+        </>
+      );
+    }
+    const mount = render(<Harness />);
+    const separator = screen.getByRole("separator", { name: "Resize sidebar" });
+    const saved = () => JSON.parse(localStorage.getItem(key) ?? "null");
+    const selected = () =>
+      document.querySelector('[data-work-tab][aria-selected="true"]')?.id;
+    const selectedBefore = selected();
+    const pointer = (type: string, x: number, pointerId = 11) => {
+      const event = new MouseEvent(type, {
+        bubbles: true,
+        button: 0,
+        clientX: x,
+      });
+      Object.defineProperty(event, "pointerId", { value: pointerId });
+      fireEvent(separator, event);
+    };
+    separator.focus();
+    pointer("pointerdown", 300);
+    pointer("pointerup", 300);
+    expect(saved()).toEqual(initial);
+    pointer("pointerdown", 300);
+    pointer("pointermove", 252);
+    expect(separator).toHaveAttribute("aria-valuenow", "46");
+    expect(saved()).toEqual(initial);
+    expect(
+      screen.getByRole("button", { name: "Use horizontal tabs" }),
+    ).toBeVisible();
+    expect(document.activeElement).toBe(separator);
+    expect(selected()).toBe(selectedBefore);
+    pointer("pointermove", 270);
+    expect(separator).toHaveAttribute("aria-valuenow", "46");
+    pointer("pointercancel", 270);
+    expect(separator).toHaveAttribute("aria-valuenow", "256");
+    expect(saved()).toEqual(initial);
+    pointer("pointerdown", 300);
+    pointer("pointermove", 252);
+    pointer("pointerup", 252);
+    expect(saved()).toEqual({ ...initial, railCollapsed: true });
+    expect(separator).toHaveAttribute("aria-valuenow", "46");
+    pointer("pointerdown", 100);
+    pointer("pointermove", 285);
+    expect(separator).toHaveAttribute("aria-valuenow", "46");
+    pointer("pointermove", 286);
+    expect(separator).toHaveAttribute("aria-valuenow", "232");
+    expect(saved()).toEqual({ ...initial, railCollapsed: true });
+    pointer("pointermove", 342);
+    expect(separator).toHaveAttribute("aria-valuenow", "288");
+    pointer("pointerup", 342);
+    expect(saved()).toEqual({ ...initial, railWidth: 288 });
+    expect(selected()).toBe(selectedBefore);
+    // Keyboard collapse and explicit toggle preserve the expanded preference.
+    separator.focus();
+    await user.keyboard("{Home}");
+    expect(saved()).toEqual({
+      ...initial,
+      railCollapsed: true,
+      railWidth: 288,
+    });
+    mount.unmount();
+    render(<Harness />);
+    const compact = screen.getByRole("separator", { name: "Resize sidebar" });
+    expect(compact).toHaveAttribute("aria-valuenow", "46");
+    compact.focus();
+    await user.keyboard("{ArrowRight}");
+    expect(compact).toHaveAttribute("aria-valuenow", "288");
+    expect(saved()).toEqual({ ...initial, railWidth: 288 });
+    localStorage.removeItem(key);
   });
 
   it.each([false, true])(
@@ -1550,13 +1742,36 @@ describe("workspace visit history controls", () => {
     screen.getByRole("button", { name: "Previous visited tab" });
   const forward = () =>
     screen.getByRole("button", { name: "Next visited tab" });
-  function HistoryHarness({
+  function HistoryHarness(props: {
+    mode: "horizontal" | "vertical" | "compact";
+    blocked?: boolean;
+    hotkeys?: Record<string, string | null>;
+  }) {
+    const [client] = useState(() => {
+      const value = new QueryClient({
+        defaultOptions: { queries: { enabled: false } },
+      });
+      value.setQueryData(settingsKeys.settings, {
+        ...DEFAULT_SETTINGS,
+        hotkeys: props.hotkeys ?? {},
+      });
+      return value;
+    });
+    return (
+      <QueryClientProvider client={client}>
+        <HistoryHarnessInner {...props} />
+      </QueryClientProvider>
+    );
+  }
+  function HistoryHarnessInner({
     mode,
     blocked = false,
   }: {
     mode: "horizontal" | "vertical" | "compact";
     blocked?: boolean;
   }) {
+    useHotkeysListener();
+    const bindings = useEffectiveBindings();
     return (
       <>
         {mode !== "horizontal" && (
@@ -1564,7 +1779,7 @@ describe("workspace visit history controls", () => {
             native={false}
             collapsed={mode === "compact"}
             title=""
-            bindings={new Map()}
+            bindings={bindings}
             onSwitchLayout={() => undefined}
             dockDragActive={false}
             navigationBlocked={blocked}
@@ -1575,7 +1790,9 @@ describe("workspace visit history controls", () => {
           collapsed={mode === "compact"}
           onSwitchLayout={() => undefined}
           navigationBlocked={blocked}
+          bindings={bindings}
         />
+        <input aria-label="History typing test" />
       </>
     );
   }
@@ -1609,6 +1826,125 @@ describe("workspace visit history controls", () => {
       expect(forward()).toBeEnabled();
     },
   );
+
+  it.each(["horizontal", "vertical", "compact"] as const)(
+    "uses actual distinct history shortcuts, leaves typing alone and skips closed tabs (%s)",
+    async (mode) => {
+      const user = userEvent.setup();
+      const view = render(<HistoryHarness mode={mode} />);
+      expect(back()).toHaveAttribute("aria-keyshortcuts", "Control+Alt+[");
+      expect(forward()).toHaveAttribute("aria-keyshortcuts", "Control+Alt+]");
+      await user.click(tab("Repositories"));
+      act(() => store().openSettings());
+      act(() => store().openHelp());
+      act(() => store().closeSettings());
+      const press = (key: "[" | "]", target = document.body) =>
+        fireEvent.keyDown(target, {
+          key,
+          code: key === "[" ? "BracketLeft" : "BracketRight",
+          ctrlKey: true,
+          altKey: true,
+        });
+      const input = screen.getByRole("textbox", {
+        name: "History typing test",
+      });
+      input.focus();
+      expect(press("[", input)).toBe(true);
+      expect(tab("Help")).toHaveAttribute("aria-selected", "true");
+      input.blur();
+      expect(press("[")).toBe(false);
+      expect(tab("Repositories")).toHaveAttribute("aria-selected", "true");
+      expect(screen.queryByRole("tab", { name: "Settings" })).toBeNull();
+      expect(press("]")).toBe(false);
+      expect(tab("Help")).toHaveAttribute("aria-selected", "true");
+      const original = store().workspaceTabHistory;
+      view.rerender(<HistoryHarness mode={mode} blocked />);
+      press("[");
+      expect(store().workspaceTabHistory).toBe(original);
+      expect(back()).toBeDisabled();
+    },
+  );
+
+  it("does not dispatch through focused modal, connection prompt or confirmation", async () => {
+    const user = userEvent.setup();
+    render(<HistoryHarness mode="horizontal" />);
+    await user.click(tab("Repositories"));
+    const original = store().workspaceTabHistory;
+    const press = (target: HTMLElement) =>
+      fireEvent.keyDown(target, {
+        key: "[",
+        code: "BracketLeft",
+        ctrlKey: true,
+        altKey: true,
+      });
+    const modal = render(
+      <div data-slot="dialog-content" data-open="">
+        <button type="button">Modal inside</button>
+      </div>,
+    );
+    const inside = modal.getByRole("button", { name: "Modal inside" });
+    inside.focus();
+    press(inside);
+    expect(store().workspaceTabHistory).toBe(original);
+    modal.unmount();
+    act(() =>
+      useUiStore.setState({ workDocumentConnection: { document: FIRST } }),
+    );
+    expect(back()).toBeDisabled();
+    press(document.body);
+    expect(store().workspaceTabHistory).toBe(original);
+    act(() => store().clearWorkDocumentConnection());
+    act(() => {
+      void useConfirm
+        .getState()
+        .ask({
+          title: "Check",
+          body: "Verify guard",
+          confirmLabel: "Continue",
+        });
+    });
+    expect(back()).toBeDisabled();
+    press(document.body);
+    expect(store().workspaceTabHistory).toBe(original);
+    act(() => useConfirm.getState().answer(false));
+    expect(back()).toBeEnabled();
+    press(document.body);
+    expect(tab("My works")).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("uses the configured key and honors explicit Unbound in real titlebar and dispatcher", async () => {
+    const user = userEvent.setup();
+    render(
+      <HistoryHarness
+        mode="vertical"
+        hotkeys={{
+          "workspace-history-back": "f10",
+          "workspace-history-forward": null,
+        }}
+      />,
+    );
+    await user.click(tab("Repositories"));
+    expect(back()).toHaveAttribute("aria-keyshortcuts", "F10");
+    expect(forward()).not.toHaveAttribute("aria-keyshortcuts");
+    fireEvent.keyDown(document.body, {
+      key: "[",
+      code: "BracketLeft",
+      ctrlKey: true,
+      altKey: true,
+    });
+    expect(tab("Repositories")).toHaveAttribute("aria-selected", "true");
+    fireEvent.keyDown(document.body, { key: "F10", code: "F10" });
+    expect(tab("My works")).toHaveAttribute("aria-selected", "true");
+    fireEvent.keyDown(document.body, {
+      key: "]",
+      code: "BracketRight",
+      ctrlKey: true,
+      altKey: true,
+    });
+    expect(tab("My works")).toHaveAttribute("aria-selected", "true");
+    await user.click(forward());
+    expect(tab("Repositories")).toHaveAttribute("aria-selected", "true");
+  });
 
   it("keeps the same history across layout change and skips a closed inactive tab", async () => {
     const user = userEvent.setup();
@@ -1647,7 +1983,6 @@ describe("workspace visit history controls", () => {
   });
 
   it("retains a guarded Settings draft until the original leave guard resumes", async () => {
-    const user = userEvent.setup();
     render(<HistoryHarness mode="horizontal" />);
     act(() => store().openSettings());
     const original = store().workspaceTabHistory;
@@ -1657,7 +1992,12 @@ describe("workspace visit history controls", () => {
         resume = next;
       }),
     );
-    await user.click(back());
+    fireEvent.keyDown(document.body, {
+      key: "[",
+      code: "BracketLeft",
+      ctrlKey: true,
+      altKey: true,
+    });
     expect(resume).toBeTypeOf("function");
     expect(tab("Settings")).toHaveAttribute("aria-selected", "true");
     expect(store().workspaceTabHistory).toBe(original);
@@ -2083,5 +2423,327 @@ describe("immediate close while the successor proves its identity", () => {
         stillCurrent: () => true,
       }));
     }
+  });
+});
+
+// The installed Tauri 2.12.2 drag listener reads the actual composed path
+// at document mousedown/up. Observe the event-scoped native marker there,
+// not an artificial click handler or a permanent overlay.
+function observedTitlebarMarker(
+  target: Element,
+  eventType: "mousedown" | "mouseup" = "mousedown",
+  options: MouseEventInit = {},
+) {
+  let marker: string | null | undefined;
+  const observe = (event: MouseEvent) => {
+    const html = event
+      .composedPath()
+      .find((node): node is HTMLElement => node instanceof HTMLElement);
+    marker = html?.getAttribute("data-tauri-drag-region");
+  };
+  document.addEventListener(eventType, observe, { once: true });
+  fireEvent(
+    target,
+    new MouseEvent(eventType, {
+      bubbles: true,
+      composed: true,
+      button: 0,
+      detail: 1,
+      ...options,
+    }),
+  );
+  document.removeEventListener(eventType, observe);
+  return marker;
+}
+
+it("qualifies only unused horizontal titlebar hit targets for native window drag", async () => {
+  openDocuments();
+  const { unmount } = render(<WorkDocumentBar titleBar />);
+  const strip = screen.getByRole("tablist", { name: "Work documents" });
+  const rail = strip.querySelector(".work-titlebar-rail")!;
+  const nested = document.createElement("div");
+  rail.append(nested);
+  expect(observedTitlebarMarker(nested)).toBe("");
+  expect(observedTitlebarMarker(nested, "mouseup", { detail: 2 })).toBe("");
+  await act(async () => {
+    /* event-scoped native marker expires */
+  });
+  expect(nested).not.toHaveAttribute("data-tauri-drag-region");
+  expect(observedTitlebarMarker(tab(/First merge request/))).toBe("false");
+  expect(observedTitlebarMarker(tab("Repositories"))).toBe("false");
+  expect(
+    observedTitlebarMarker(
+      screen.getByRole("button", { name: "Global search" }),
+    ),
+  ).toBe("false");
+  expect(observedTitlebarMarker(nested, "mousedown", { ctrlKey: true })).toBe(
+    "false",
+  );
+  await act(async () => {
+    /* restore author marker */
+  });
+  expect(nested).not.toHaveAttribute("data-tauri-drag-region");
+  unmount();
+});
+
+it.each([false, true])(
+  "supports relocated sparse titlebar toolbars in expanded/compact layout (compact=%s)",
+  async (compact) => {
+    function Harness() {
+      const [host, setHost] = useState<HTMLDivElement | null>(null);
+      return (
+        <>
+          <VerticalWorkTitleBar
+            native
+            collapsed={compact}
+            title=""
+            bindings={new Map()}
+            onSwitchLayout={() => undefined}
+            dockDragActive={false}
+            workspaceHeaderKey="fixture"
+            onWorkspaceHeaderHost={setHost}
+          />
+          <WorkspaceToolbar host={host}>
+            <nav aria-label="Synthetic toolbar">
+              <div data-testid="blank-gap" />
+              <span data-testid="static-label">Pipeline passed</span>
+              <span data-testid="selectable" style={{ userSelect: "text" }}>
+                Copy this label
+              </span>
+              <button type="button">
+                <span data-testid="inner-button">Action</span>
+              </button>
+              <input aria-label="Search" />
+              <span
+                role="combobox"
+                aria-expanded="false"
+                data-testid="custom-chooser"
+              >
+                Choose
+              </span>
+              <div data-titlebar-no-drag data-testid="custom-handle">
+                Handle
+              </div>
+              <div role="menu">
+                <div data-testid="menu-pad" />
+              </div>
+            </nav>
+          </WorkspaceToolbar>
+          <main data-testid="page-body">Content</main>
+        </>
+      );
+    }
+    render(<Harness />);
+    const blank = screen.getByTestId("blank-gap");
+    expect(blank.closest("header")).toBe(screen.getByRole("banner"));
+    expect(observedTitlebarMarker(blank)).toBe("");
+    expect(observedTitlebarMarker(screen.getByTestId("static-label"))).toBe("");
+    for (const target of [
+      screen.getByTestId("selectable"),
+      screen.getByTestId("inner-button"),
+      screen.getByRole("textbox", { name: "Search" }),
+      screen.getByTestId("custom-chooser"),
+      screen.getByTestId("custom-handle"),
+      screen.getByTestId("menu-pad"),
+    ])
+      expect(observedTitlebarMarker(target)).toBe("false");
+    expect(observedTitlebarMarker(screen.getByTestId("page-body"))).toBeNull();
+    await act(async () => {
+      /* restore transient markers */
+    });
+    expect(blank).not.toHaveAttribute("data-tauri-drag-region");
+  },
+);
+
+describe("double-click close exact page tab", () => {
+  async function openExactTabs() {
+    await act(async () => {
+      store().addBackgroundWorkDocument(FIRST);
+      store().addBackgroundWorkDocument(SECOND);
+      await store().activateWorkDocument(documentId(SECOND));
+    });
+  }
+  it.each(["horizontal", "vertical", "compact"] as const)(
+    "closes active/inactive MR and repository tabs plus utility pages, but not fixed workspace tabs (%s)",
+    async (layout) => {
+      const user = userEvent.setup();
+      dragMainWindow.mockClear();
+      const repo = {
+        root: "/demo/double-click-repo",
+        name: "Double click repo",
+      };
+      store().openRepo(repo);
+      await openExactTabs();
+      render(
+        <WorkDocumentBar
+          titleBar={layout === "horizontal"}
+          vertical={layout !== "horizontal"}
+          collapsed={layout === "compact"}
+        />,
+      );
+      await user.dblClick(tab(/First merge request/));
+      await waitFor(() =>
+        expect(
+          screen.queryByRole("tab", { name: /First merge request/ }),
+        ).toBeNull(),
+      );
+      expect(tab(/Second merge request/)).toBeVisible();
+      await user.click(tab(/Second merge request/));
+      expect(tab(/Second merge request/)).toBeVisible();
+      await user.dblClick(tab(/Second merge request/));
+      await waitFor(() =>
+        expect(
+          screen.queryByRole("tab", { name: /Second merge request/ }),
+        ).toBeNull(),
+      );
+      vi.mocked(validateRepo).mockResolvedValue(repo);
+      await user.dblClick(tab(/Double click repo/));
+      await waitFor(() =>
+        expect(
+          screen.queryByRole("tab", { name: /Double click repo/ }),
+        ).toBeNull(),
+      );
+      act(() => store().openSettings());
+      await user.dblClick(tab("Settings"));
+      expect(screen.queryByRole("tab", { name: "Settings" })).toBeNull();
+      act(() => store().openHelp());
+      await user.dblClick(tab("Help"));
+      expect(screen.queryByRole("tab", { name: "Help" })).toBeNull();
+      act(() => store().openAllWorktrees());
+      await user.dblClick(tab("Worktrees"));
+      expect(screen.queryByRole("tab", { name: "Worktrees" })).toBeNull();
+      await user.dblClick(tab("My works"));
+      await user.dblClick(tab("Repositories"));
+      expect(tab("My works")).toBeVisible();
+      expect(tab("Repositories")).toBeVisible();
+      expect(dragMainWindow).not.toHaveBeenCalled();
+    },
+  );
+
+  it("retains unfinished MR drafts on cancel and uses the exact existing close confirmation", async () => {
+    await openExactTabs();
+    const user = userEvent.setup();
+    const key = [
+      "repo",
+      SECOND.repoPath,
+      "pr",
+      "origin",
+      SECOND.number,
+      "review-drafts",
+    ];
+    queryClient.setQueryData(key, [{ id: "synthetic-draft" }]);
+    render(<WorkDocumentBar titleBar />);
+    try {
+      await user.dblClick(tab(/Second merge request/));
+      expect(useConfirm.getState().request?.title).toBe("Close MR tab?");
+      act(() => useConfirm.getState().answer(false));
+      expect(tab(/Second merge request/)).toBeVisible();
+      expect(queryClient.getQueryData(key)).toEqual([
+        { id: "synthetic-draft" },
+      ]);
+      await user.dblClick(tab(/Second merge request/));
+      expect(useConfirm.getState().request?.title).toBe("Close MR tab?");
+      await act(async () => useConfirm.getState().answer(true));
+      expect(
+        screen.queryByRole("tab", { name: /Second merge request/ }),
+      ).toBeNull();
+      expect(tab(/First merge request/)).toBeVisible();
+    } finally {
+      useConfirm.getState().answer(false);
+      queryClient.removeQueries({ queryKey: key, exact: true });
+    }
+  });
+
+  it("retains the Settings draft until the existing leave guard resumes", async () => {
+    store().openSettings();
+    let resume: (() => void) | undefined;
+    store().setSettingsLeaveGuard((next) => {
+      resume = next;
+    });
+    render(<WorkDocumentBar vertical />);
+    await userEvent.dblClick(tab("Settings"));
+    expect(resume).toBeTypeOf("function");
+    expect(tab("Settings")).toBeVisible();
+    act(() => {
+      store().setSettingsLeaveGuard(null);
+      resume?.();
+    });
+    expect(screen.queryByRole("tab", { name: "Settings" })).toBeNull();
+  });
+
+  it("does not close a different tab after a nested close click or when a modal blocks navigation", async () => {
+    await openExactTabs();
+    const view = render(<WorkDocumentBar titleBar navigationBlocked />);
+    fireEvent.click(tab(/First merge request/), { detail: 1 });
+    fireEvent.click(tab(/First merge request/), { detail: 2 });
+    expect(tab(/First merge request/)).toBeVisible();
+    view.rerender(<WorkDocumentBar titleBar />);
+    fireEvent.click(tab(/First merge request/), { detail: 1 });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Close team/repo !8" }),
+      { detail: 1 },
+    );
+    fireEvent.click(tab(/First merge request/), { detail: 2 });
+    expect(tab(/First merge request/)).toBeVisible();
+  });
+});
+
+describe("GitHub local review document activation", () => {
+  const doc = {
+    ...FIRST,
+    provider: "github" as const,
+    host: "github.com",
+    repoFullName: "Octo/Project",
+    url: "https://github.com/Octo/Project/pull/7",
+  };
+  const origin = {
+    host: "github.com",
+    authority: "github.com",
+    path: "octo/project",
+    provider: "github",
+  };
+  it.each([true, false])(
+    "reopens a GitHub work tab with a valid checkout (legacy=%s)",
+    async (legacy) => {
+      vi.mocked(repoOriginPath).mockResolvedValue(origin);
+      const document = legacy ? { ...doc, provider: undefined } : doc;
+      store().addBackgroundWorkDocument(document);
+      render(<WorkDocumentBar vertical />);
+      fireEvent.click(tab(/First merge request/));
+      await waitFor(() =>
+        expect(store().selectedPr?.id).toBe(String(doc.number)),
+      );
+      expect(store().workDocumentConnection).toBeNull();
+      expect(store().repoPath).toBe(doc.repoPath);
+      expect(store().workDocuments.documents[0].provider).toBe("github");
+    },
+  );
+  it.each([
+    { host: "github.enterprise.test", authority: "github.enterprise.test" },
+    { authority: "github.com:8443" },
+    { path: "fork/project" },
+    { provider: "gitlab" },
+    { authority: "" },
+  ])("does not accept an unrelated checkout %j", async (mismatch) => {
+    vi.mocked(repoOriginPath).mockResolvedValue({ ...origin, ...mismatch });
+    store().addBackgroundWorkDocument(doc);
+    await act(async () => store().activateWorkDocument(documentId(doc)));
+    expect(store().workDocumentConnection?.document).toMatchObject(doc);
+    expect(store().selectedPr).toBeNull();
+  });
+  it("derives a strict canonical legacy URL and retains GitLab no-URL compatibility", () => {
+    expect(
+      workItemFromDocument({ ...doc, provider: undefined })?.provider,
+    ).toBe("github");
+    expect(workItemFromDocument(FIRST)?.provider).toBe("gitlab");
+    for (const invalid of [
+      { ...doc, url: "https://github.com/fork/project/pull/7" },
+      { ...doc, url: "https://other.test/Octo/Project/pull/7" },
+      { ...doc, url: "https://github.com/Octo/Project/pull/8" },
+      { ...doc, url: "https://github.com/Octo/Project/-/merge_requests/7" },
+      { ...doc, url: "https://github.com/Octo/Project/issues/7" },
+      { ...doc, url: "https://user:password@github.com/Octo/Project/pull/7" },
+    ])
+      expect(workItemFromDocument(invalid)).toBeNull();
   });
 });

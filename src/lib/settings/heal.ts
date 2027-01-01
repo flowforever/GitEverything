@@ -7,9 +7,12 @@ import { REVIEW_CONTEXT_SIZES } from "@/lib/ai/review-context-size";
 import { EFFORT_LEVELS, REVIEW_EFFORTS } from "@/lib/ai/review-effort";
 import { REVIEW_TIMEOUTS } from "@/lib/ai/review-timeout";
 import type { AiSettings } from "@/lib/ai/types";
+import {
+  DEFAULT_THEME_PREFERENCES,
+  normalizeThemePreferences,
+} from "@/lib/extensions/appearance-theme-resources";
 import type { WorkCustomFilter } from "@/lib/git/types/gitlab-work";
 import type { LanguagePreference } from "@/lib/i18n/locale";
-import type { ThemeSetting } from "@/lib/theme";
 import { healZoom, ZOOM_DEFAULT } from "@/lib/zoom/steps";
 import type {
   AgentRunDefaults,
@@ -208,9 +211,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   customCommands: [],
   mcpServers: [],
   recentRepos: [],
-  theme: "system",
-  lightTheme: "light",
-  darkTheme: "dark",
+  ...DEFAULT_THEME_PREFERENCES,
   uiLanguage: "system",
   zoom: ZOOM_DEFAULT,
   diffViewMode: "unified",
@@ -224,69 +225,6 @@ export const DEFAULT_SETTINGS: AppSettings = {
   sidebarCollapsed: false,
   bitbucketTokenExpiresAt: null,
 };
-
-/** The stored theme's membership list. Spelled here because @/lib/theme imports
- *  use-is-dark.ts, which loads react and calls `window.matchMedia` at import time;
- *  `satisfies` pins it to {@link ThemeSetting} both ways, so a member missing from
- *  either side fails to compile. */
-const LIGHT_THEME_MEMBERS = {
-  light: true,
-  "warm-paper": true,
-  "mist-blue": true,
-  sage: true,
-  "soft-lavender": true,
-  "light-white": true,
-  "warm-paper-white": true,
-  "mist-blue-white": true,
-  "sage-white": true,
-  "soft-lavender-white": true,
-  teal: true,
-  "teal-white": true,
-  indigo: true,
-  "indigo-white": true,
-  amber: true,
-  "amber-white": true,
-  rose: true,
-  "rose-white": true,
-  "ink-gray": true,
-  "ink-gray-white": true,
-} satisfies Record<AppSettings["lightTheme"], true>;
-const DARK_THEME_MEMBERS = {
-  dark: true,
-  slate: true,
-  "warm-graphite": true,
-  "deep-ocean": true,
-  "smoked-violet": true,
-  "teal-dark": true,
-  "indigo-dark": true,
-  "amber-dark": true,
-  "rose-dark": true,
-  "ink-gray-dark": true,
-} satisfies Record<AppSettings["darkTheme"], true>;
-const LIGHT_THEMES = Object.keys(
-  LIGHT_THEME_MEMBERS,
-) as AppSettings["lightTheme"][];
-const DARK_THEMES = Object.keys(
-  DARK_THEME_MEMBERS,
-) as AppSettings["darkTheme"][];
-const THEMES: ThemeSetting[] = ["system", ...LIGHT_THEMES, ...DARK_THEMES];
-
-function healTheme(settings: Partial<AppSettings>) {
-  const theme = pick(settings.theme, THEMES, DEFAULT_SETTINGS.theme);
-  return {
-    theme,
-    lightTheme: pick(
-      theme in LIGHT_THEME_MEMBERS ? theme : settings.lightTheme,
-      LIGHT_THEMES,
-      DEFAULT_SETTINGS.lightTheme,
-    ),
-    darkTheme: pick(
-      theme in DARK_THEME_MEMBERS ? theme : settings.darkTheme,
-      DARK_THEMES,
-      DEFAULT_SETTINGS.darkTheme,
-    ),
-  };
-}
 
 const LANGUAGE_MEMBERS = {
   system: true,
@@ -523,7 +461,7 @@ function healEnumerated(settings: AppSettings): AppSettings {
       AUTO_FETCH_INTERVALS,
       DEFAULT_SETTINGS.autoFetchInterval,
     ),
-    ...healTheme(settings),
+    ...normalizeThemePreferences(settings),
     uiLanguage: pick(
       settings.uiLanguage,
       UI_LANGUAGES,

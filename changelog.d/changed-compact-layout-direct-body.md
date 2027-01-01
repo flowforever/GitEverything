@@ -1,0 +1,1 @@
+- Redesigned Compact mode with a 46px direct window navigation rail, unconditionally narrow body spacing, and an independently positioned titlebar that never pushes the content sideways. Existing tab identifiers, focus, controls and resizing stay available.

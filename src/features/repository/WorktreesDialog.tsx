@@ -119,8 +119,13 @@ export function WorktreesDialog({
         {mode === "create" ? (
           <CreateWorktree
             repoPath={repoPath}
-            onCancel={() => setMode("list")}
-            onCreated={() => setMode("list")}
+            backToList={initialMode === "list"}
+            onCancel={() =>
+              initialMode === "list" ? setMode("list") : onOpenChange(false)
+            }
+            onCreated={() =>
+              initialMode === "list" ? setMode("list") : onOpenChange(false)
+            }
           />
         ) : (
           <WorktreeList
@@ -821,10 +826,12 @@ function CreateWorktree({
   repoPath,
   onCancel,
   onCreated,
+  backToList,
 }: {
   repoPath: string;
   onCancel: () => void;
   onCreated: () => void;
+  backToList: boolean;
 }) {
   const worktrees = useUserWorktrees(repoPath);
   const branchesQuery = useBranches(repoPath);
@@ -927,14 +934,16 @@ function CreateWorktree({
     <>
       <DialogHeader>
         <div className="flex items-center gap-2">
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            onClick={onCancel}
-            aria-label="Back to worktrees"
-          >
-            <CaretLeftIcon />
-          </Button>
+          {backToList && (
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              onClick={onCancel}
+              aria-label="Back to worktrees"
+            >
+              <CaretLeftIcon />
+            </Button>
+          )}
           <DialogTitle>New worktree</DialogTitle>
         </div>
         <DialogDescription>

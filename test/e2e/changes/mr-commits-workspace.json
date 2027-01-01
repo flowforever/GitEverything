@@ -1,0 +1,14 @@
+{
+  "kind": "feature",
+  "rationale": "MR Commits mirrors Repository History: persistent searchable provider-order commit list, shared read-only overview and right-side changes tree/diff, exact selected revision, independent scrolling/resize and preserved provider comment gates. No invented graph or local Git actions. Candidate tests do not admit historical E2E.",
+  "fragments": [
+    "changelog.d/changed-mr-commits-workspace.md"
+  ],
+  "cases": [
+    "GE-MR-008"
+  ],
+  "assertions": [
+    "src/test/attachment-pr-view.test.tsx",
+    "test/apple-review-browser/check.mjs"
+  ]
+}

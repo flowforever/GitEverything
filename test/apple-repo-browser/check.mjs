@@ -14,8 +14,11 @@ import {
   diffSemanticProbe,
   neutralSurfaceProbe,
 } from "../theme-surface-probe.mjs";
+import { checkWorkspacePanelGap } from "../workspace-panel-gap-check.mjs";
+import { checkWorktreeTableScroll } from "../worktree-table-scroll-check.mjs";
 import { checkHistoryScroll } from "./history-scroll-check.mjs";
 import { checkRepositoryRailResize } from "./rail-section-resize-check.mjs";
+import { checkRepoToolbarScroll } from "./repo-toolbar-scroll-check.mjs";
 
 // Partial evidence only, emitted after actual renderer assertions settle.
 const evidence = (id, check, variant) =>
@@ -183,6 +186,14 @@ try {
     until,
     fixture,
     delay,
+    evidence,
+  });
+  await checkRepoToolbarScroll({
+    assert,
+    evaluate,
+    send,
+    until,
+    fixture,
     evidence,
   });
   for (const [layout, palette, width] of [
@@ -498,7 +509,8 @@ try {
   };
   for (const mode of Object.keys(expected)) {
     for (const width of [1440, 1024]) {
-      const url = fixture + "?mode=" + mode;
+      const url =
+        fixture + "?mode=" + mode + (mode === "pulls" ? "&list-parity=1" : "");
       await send("Emulation.setDeviceMetricsOverride", {
         width,
         height: 900,
@@ -554,6 +566,99 @@ try {
         "repo-compact-toolbar-and-viewport-fit",
         `${mode}/${width}`,
       );
+      if (mode === "pulls") {
+        const table = await evaluate(`(() => {
+          const shell=document.querySelector(".repo-pr-list.work-list"),
+            header=shell?.querySelector(".repo-pr-heading"),
+            row=shell?.querySelector('button[data-row^="remote:"]'),
+            cells=row?.querySelector(".repo-pr-columns");
+          if(!shell||!header||!row||!cells)return null;
+          const rect=el=>el.getBoundingClientRect();
+          return {
+            width:rect(shell).width,
+            headerTracks:getComputedStyle(header).gridTemplateColumns,
+            rowTracks:getComputedStyle(cells).gridTemplateColumns,
+            headerX:rect(header).left,rowX:rect(cells).left,
+            headerEnd:rect(header).right,rowEnd:rect(cells).right,
+            rowHeight:rect(cells).height,
+            title:cells.firstElementChild?.querySelector(".truncate")?.textContent??"",
+            selectedFill:row.classList.contains("bg-accent")||row.classList.contains("work-row-current"),
+            headerTop:getComputedStyle(header).position,
+            labelStrip:[...cells.querySelectorAll("[data-work-label-overflow]")].map(e=>({bar:getComputedStyle(e).scrollbarWidth,range:e.scrollWidth-e.clientWidth,x:rect(e).x+rect(e).width/2,y:rect(e).y+rect(e).height/2})) ,
+            discussion:!!cells.querySelector("[data-discussion-count]"),
+            updated:!!cells.querySelector('[data-slot="work-updated"]')
+          };
+        })()`);
+        assert.ok(table, "real Repo shared WorkList table");
+        assert.equal(
+          table.headerTracks,
+          table.rowTracks,
+          JSON.stringify(table),
+        );
+        assert.ok(
+          Math.abs(table.headerX - table.rowX) <= 1 &&
+            Math.abs(table.headerEnd - table.rowEnd) <= 1,
+          JSON.stringify(table),
+        );
+        assert.ok(
+          table.rowHeight >= 51 &&
+            table.title &&
+            table.discussion &&
+            table.updated,
+          JSON.stringify(table),
+        );
+        assert.equal(table.headerTop, "sticky");
+        assert.equal(table.selectedFill, false);
+        assert.ok(
+          table.labelStrip.length > 0 &&
+            table.labelStrip.every((e) => e.bar === "none" && e.range > 0),
+          JSON.stringify(table),
+        );
+        const point = { x: table.labelStrip[0].x, y: table.labelStrip[0].y };
+        await send("Input.dispatchMouseEvent", {
+          type: "mouseMoved",
+          ...point,
+        });
+        await until(
+          () =>
+            evaluate(
+              'document.querySelector(".repo-pr-list [data-work-label-overflow]").scrollLeft>8',
+            ),
+          "Repo MR label hover scroll",
+        );
+        await send("Input.dispatchMouseEvent", {
+          type: "mouseWheel",
+          ...point,
+          deltaX: 100,
+          deltaY: 0,
+        });
+        await delay(200);
+        const manual = await evaluate(
+          'document.querySelector(".repo-pr-list [data-work-label-overflow]").scrollLeft',
+        );
+        await delay(200);
+        assert.ok(
+          Math.abs(
+            (await evaluate(
+              'document.querySelector(".repo-pr-list [data-work-label-overflow]").scrollLeft',
+            )) - manual,
+          ) <= 2,
+          "manual horizontal scrolling cancels hover animation",
+        );
+        await send("Input.dispatchMouseEvent", {
+          type: "mouseMoved",
+          x: 4,
+          y: 4,
+        });
+        await until(
+          () =>
+            evaluate(
+              'document.querySelector(".repo-pr-list [data-work-label-overflow]").scrollLeft===0',
+            ),
+          "Repo MR label hover resets on leave",
+        );
+        evidence("GE-MY-001", "repo-mr-shared-worklist-table", `repo/${width}`);
+      }
     }
   }
   // Long real table must load on scroll, not present a Show more button.
@@ -595,6 +700,12 @@ try {
     "automatic load next worktree batch",
   );
   evidence("GE-WT-002", "worktree-list-loads-next-batch-on-scroll", "1440/768");
+  await checkWorktreeTableScroll({ evaluate, send, until });
+  evidence(
+    "GE-WT-002",
+    "worktree-sticky-header-and-inset-scrollbars",
+    "repo/1440/768",
+  );
   // Explicit docs-only captures; never change the normal geometry gate.
   const confirmationOutput = process.env.GE_TITLEBAR_CONFIRM_DIR;
   if (confirmationOutput) {
@@ -639,25 +750,26 @@ try {
           `(() => {const content=document.querySelector(".gd-desktop-content"); const rect=content.getBoundingClientRect(); const nav=document.querySelector(".work-titlebar-workspace-host .ge-repo-toolbar").getBoundingClientRect(); const controls=document.querySelector(".work-layout-controls"); const bar=getComputedStyle(controls.closest(".work-vertical-chrome")); const style=getComputedStyle(content); const inset=parseFloat(style.paddingInlineStart)||0; const zoom=parseFloat(style.zoom)||1; const controlRight=controls.getBoundingClientRect().right; const minLeft=controlRight+(parseFloat(bar.columnGap)||0)*(parseFloat(bar.zoom)||1); const natural=rect.left+8; return {start:natural+inset*zoom, nav:nav.left, title:document.querySelector(".work-vertical-chrome-title").textContent, inset, zoom, natural, minLeft}; })()`,
         );
         assert.ok(
-          Math.abs(alignment.start - alignment.nav) <= 1,
+          Math.abs(
+            alignment.nav -
+              (layout === "compact"
+                ? Math.max(alignment.start, alignment.minLeft)
+                : alignment.start),
+          ) <= 1,
           JSON.stringify(alignment),
         );
-        const feasibleInset =
-          layout === "compact"
-            ? Math.max(
-                0,
-                (alignment.minLeft - alignment.natural) / alignment.zoom,
-              )
-            : 0;
-        assert.ok(
-          Math.abs(alignment.inset - feasibleInset) <= 1,
-          JSON.stringify(alignment),
-        );
+        assert.equal(alignment.inset, 0, JSON.stringify(alignment));
         assert.ok(
           alignment.nav >= alignment.minLeft - 1,
           JSON.stringify(alignment),
         );
         assert.equal(alignment.title, "");
+        await checkWorkspacePanelGap({
+          evaluate,
+          layout,
+          selector:
+            mode === "worktrees" ? ".ge-worktrees-table" : ".ge-repo-list-pane",
+        });
         if (mode === "changes")
           assertSemanticDiff(assert, await evaluate(diffSemanticProbe));
         const shot = await send("Page.captureScreenshot", { format: "png" });
@@ -743,7 +855,7 @@ try {
     console.log("Repository global activity " + layout + " passed");
   }
   // Large titlebar, history and file tree panels must remain neutral even
-  // when a white-workspace palette carries a colored floating sidebar.
+  // when the remaining light palettes use distinct accent colors.
   const themeShots = process.env.GE_THEME_MATRIX_DIR;
   if (themeShots) await mkdir(themeShots, { recursive: true });
   for (const layout of ["vertical", "compact"]) {
@@ -755,7 +867,7 @@ try {
         ".ge-repo-list-pane",
       ];
       let baseline;
-      for (const palette of ["light", "light-white"]) {
+      for (const palette of ["light", "mist-blue"]) {
         const url =
           fixture + `?docs=1&mode=${mode}&layout=${layout}&palette=${palette}`;
         await send("Emulation.setDeviceMetricsOverride", {
@@ -773,6 +885,11 @@ try {
           "repo theme " + mode,
         );
         await delay(300);
+        await checkWorkspacePanelGap({
+          evaluate,
+          layout,
+          selector: ".ge-repo-list-pane",
+        });
         const observed = await evaluate(neutralSurfaceProbe(selectors));
         if (!baseline) baseline = observed;
         else
@@ -781,13 +898,13 @@ try {
             baseline,
             mode + " neutral chrome " + palette,
           );
-        if (palette === "light-white")
+        if (palette === "mist-blue")
           evidence(
             "GE-APP-007",
             "repo-neutral-surface-across-light-palettes",
             `${layout}/${mode}`,
           );
-        if (themeShots && palette === "light-white") {
+        if (themeShots && palette === "mist-blue") {
           const image = await send("Page.captureScreenshot", { format: "png" });
           await writeFile(
             path.join(themeShots, `repo-${mode}-${layout}-${palette}.png`),

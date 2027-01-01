@@ -46,19 +46,17 @@
     inset 0 0 0 1px color-mix(in oklab, var(--primary) 12%, transparent);
 }
 
-/* The vertical selection seat moves as one intact material. A real single
-   border stays closed while the seat crosses rail sections; the former white
-   inset reflection could wash out its top edge on light/compact palettes. */
+/* The vertical selected seat keeps its moving geometry, but is only a tint.
+   No decorative edge or reflection can be clipped mid-transition. */
 .work-vertical-tabs > [data-glass-selection] {
   box-sizing: border-box;
-  border: 1px solid
-    color-mix(in oklab, var(--primary) 22%, var(--ge-surface, var(--card)));
-  background-clip: padding-box;
+  border: 0;
+  background: var(--workspace-rail-selected);
   box-shadow: none;
 }
 @media (forced-colors: active) {
   .work-vertical-tabs > [data-glass-selection] {
-    border-color: Highlight;
+    border: 1px solid Highlight;
     background: Canvas;
   }
 }
@@ -102,7 +100,12 @@
   box-shadow: inset 0 1px 4px
     color-mix(in oklab, var(--foreground) 15%, transparent) !important;
 }
-/* The real selected card keeps the seat's edge during a pointer press. */
+/* The rail's stronger foreground mix remains legible over its tinted seat. */
+:root .work-vertical-tabs[data-glass-ready] .work-document-pill.is-current {
+  color: var(--workspace-rail-ink);
+}
+
+/* The real selected card keeps its quiet tint during a pointer press. */
 :root
   .work-vertical-tabs[data-glass-ready]
   .work-document-pill.is-current:active {

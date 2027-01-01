@@ -12,7 +12,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { hostThemeResources } from "@/lib/extensions/appearance-theme-resources";
+import {
+  DEFAULT_DARK_THEME,
+  DEFAULT_LIGHT_THEME,
+  hostThemeResources,
+} from "@/lib/extensions/appearance-theme-resources";
 import { externalThemeHost } from "@/lib/extensions/external-theme-host";
 import { formatBinding } from "@/lib/hotkeys/binding";
 import { useEffectiveBindings } from "@/lib/hotkeys/hotkeys";
@@ -66,9 +70,13 @@ export function AppearanceSection({
     {
       mode: "light",
       label: "Light",
-      theme: settings.data?.lightTheme ?? "light",
+      theme: settings.data?.lightTheme ?? DEFAULT_LIGHT_THEME,
     },
-    { mode: "dark", label: "Dark", theme: settings.data?.darkTheme ?? "dark" },
+    {
+      mode: "dark",
+      label: "Dark",
+      theme: settings.data?.darkTheme ?? DEFAULT_DARK_THEME,
+    },
   ] as const;
 
   function selectTheme(next: ThemeSetting) {
@@ -176,7 +184,7 @@ export function AppearanceSection({
                   "{light}",
                   t(
                     hostThemeResources.labels[
-                      settings.data?.lightTheme ?? "light"
+                      settings.data?.lightTheme ?? DEFAULT_LIGHT_THEME
                     ],
                   ),
                 )
@@ -184,7 +192,7 @@ export function AppearanceSection({
                   "{dark}",
                   t(
                     hostThemeResources.labels[
-                      settings.data?.darkTheme ?? "dark"
+                      settings.data?.darkTheme ?? DEFAULT_DARK_THEME
                     ],
                   ),
                 )}

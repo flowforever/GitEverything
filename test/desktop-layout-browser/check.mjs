@@ -8,6 +8,8 @@ import os from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { build } from "vite";
+import { checkWorkspaceSidebarResizeMode } from "../workspace-sidebar-resize-mode-check.mjs";
+import { checkWorkspacePanelGap } from "../workspace-panel-gap-check.mjs";
 import {
   captureMotion,
   contrastProbe,
@@ -15,7 +17,9 @@ import {
   verifyPopup,
 } from "../glass-motion-probe.mjs";
 import { neutralSurfaceProbe } from "../theme-surface-probe.mjs";
+import { checkWorktreeTableScroll } from "../worktree-table-scroll-check.mjs";
 import { verifyWorkLabelOverflow } from "./label-overflow.mjs";
+import { verifyMyWorkQueueStyle } from "./queue-style.mjs";
 
 // Emit only after the corresponding real Chromium assertions complete.
 const evidence = (id, check, variant) =>
@@ -994,6 +998,12 @@ try {
       "24 Folder Grid cards",
     );
     await waitForCompositor("Folder Grid " + layout);
+    if (palette === "light-white") {
+      // Frozen legacy URL variant stays a read-compatibility check; the actual
+      // applied palette must be the corresponding current built-in.
+      assert.equal(await evaluate('document.documentElement.dataset.theme'), "light");
+      assert.equal(await evaluate('document.documentElement.hasAttribute("data-white-workspace")'), false);
+    }
     const geometry = await evaluate(
       `(()=>{const rows=[...document.querySelectorAll(".repositories-grid-card")], group=rows[0].parentElement;return{columns:getComputedStyle(group).gridTemplateColumns.split(" ").length, distinct:new Set(rows.map(r=>r.dataset.repoPath)).size, current:document.querySelectorAll(".repositories-grid-card .repositories-current:not(.repositories-review-default)").length, colors:new Set(rows.map(r=>r.querySelector("[data-repo-color]")?.dataset.repoColor)).size, overflow:group.scrollWidth>group.clientWidth+1};})()`,
     );
@@ -1996,6 +2006,37 @@ try {
       `Tab content-fit ${layout} ${width} ${dark ? "dark" : "light"}: ${JSON.stringify({ short, long })}`,
     );
   }
+  // The compact rail is narrower, not merely painted narrower. Preserve the
+  // complete displayed MR number, accessible name, actual button geometry and
+  // focus when navigating with the keyboard in both palettes.
+  for (const [palette, width] of [["apple-neutral-light", 1440], ["apple-neutral-dark", 1024]]) {
+    await send("Emulation.setDeviceMetricsOverride", {
+      width, height: 900, deviceScaleFactor: 1, mobile: false,
+    });
+    const url = fixture + `?page=mywork&layout=compact&palette=${palette}&tabfit=1&compact-density=1`;
+    await send("Page.navigate", { url });
+    const idNumbers = [9876, 43508, 123456];
+    const findTab = (n) => `[...document.querySelectorAll('.work-vertical-tabs [role="tab"]')].find(e=>e.getAttribute("aria-label")?.startsWith("!${n} "))`;
+    await until(() => evaluate(`location.href===${JSON.stringify(url)} && ${idNumbers.map(n=>`!!(${findTab(n)})`).join(" && ")}`), "actual compact density fixtures");
+    await waitForCompositor("Narrow compact geometry");
+    const probe = n => evaluate(`(()=>{const tab=${findTab(n)},label=tab.querySelector(".work-compact-mr-id"),r=tab.getBoundingClientRect(),p=label.getBoundingClientRect(),rail=tab.closest(".work-vertical-tabs"),grip=rail.querySelector(".work-rail-resizer"),g=grip.getBoundingClientRect(),bounds=rail.getBoundingClientRect();return{rail:rail.offsetWidth,text:label.textContent,accessible:tab.getAttribute("aria-label"),width:r.width,height:r.height,labelWidth:p.width,scroll:label.scrollWidth,client:label.clientWidth,inside:p.left>=r.left-1&&p.right<=r.right+1,hit:tab.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)),grip:g.left>=bounds.right-1&&g.right<=bounds.right+8&&g.left>=r.right,focus:tab.matches(":focus-visible"),outline:getComputedStyle(tab).outlineWidth};})()`);
+    for (const n of idNumbers) {
+      const result=await probe(n);
+      assert.equal(result.rail,46);
+      assert.equal(result.text,n===9876?"!9876":String(n));
+      assert.ok(result.accessible.startsWith("!"+n+" "));
+      assert.ok(result.scroll<=result.client+1&&result.inside&&result.hit&&result.grip,JSON.stringify(result));
+      assert.ok(result.width>=40&&result.height>=30,JSON.stringify(result));
+    }
+    await evaluate(`(${findTab(9876)}).focus()`);
+    await send("Input.dispatchKeyEvent", { type:"rawKeyDown",key:"ArrowDown",code:"ArrowDown",windowsVirtualKeyCode:40 });
+    await send("Input.dispatchKeyEvent", { type:"keyUp",key:"ArrowDown",code:"ArrowDown",windowsVirtualKeyCode:40 });
+    await until(() => evaluate(`document.activeElement===(${findTab(43508)})`),"keyboard focus reaches full five-digit MR");
+    const focused=await probe(43508);
+    assert.equal(focused.focus,true);
+    assert.equal(focused.outline,"2px");
+    console.log("Compact density actual " + palette + ": "+JSON.stringify(focused));
+  }
   // The Mentioned Me queue is an MR table, even with all repository groups
   // collapsed. Compare its production geometry with Mine in every layout.
   for (const [layout, width, height, dark] of [
@@ -2096,6 +2137,7 @@ try {
       `Mentioned Me parity ${layout} ${dark ? "dark" : "light"}: ${JSON.stringify(mentioned)}`,
     );
   }
+  await verifyMyWorkQueueStyle({ fixture, send, evaluate, until, evidence });
   for (const [surface, layout, width, height, dark] of [
     ["mywork", "horizontal", 1440, 900, false],
     ["mywork", "vertical", 1440, 900, false],
@@ -2186,6 +2228,12 @@ try {
           ),
         "automatically appended worktree rows",
       );
+      await checkWorktreeTableScroll({ evaluate, send, until });
+      evidence(
+        "GE-WT-002",
+        "worktree-sticky-header-and-inset-scrollbars",
+        `${layout}/${width}/${height}`,
+      );
       await evaluate(
         'document.querySelector("[data-worktree-table-scroll]").scrollTop = 0',
       );
@@ -2250,16 +2298,20 @@ try {
         const queues = [...header.querySelectorAll('select[aria-label="Work queues"]')].filter(shown);
         const scope = document.querySelector('.my-work-design [aria-label="Personal merge request scope"]');
         const list = document.querySelector(".my-work-design .work-list");
-        const parent = scope?.parentElement;
-        const scopeGeometry = scope && list && parent ? {
-          buttons: [...scope.querySelectorAll("button")].map(b => b.textContent.trim()),
-          direct: parent === list.parentElement,
-          fromTop: scope.getBoundingClientRect().top - parent.getBoundingClientRect().top,
-          padding: parseFloat(getComputedStyle(parent).paddingTop),
-          toList: list.getBoundingClientRect().top - scope.getBoundingClientRect().bottom,
-          gap: parseFloat(getComputedStyle(parent).rowGap),
+        const section = document.querySelector(".my-work-design > section");
+        const body = section?.querySelector(":scope > [data-workspace-toolbar-align]");
+        const parentCss = getComputedStyle(section);
+        const parentRect = section.getBoundingClientRect(), headerRect=header.getBoundingClientRect();
+        const expectedTop = section.contains(header)
+          ? headerRect.bottom + parseFloat(parentCss.rowGap)
+          : parentRect.top + parseFloat(parentCss.paddingTop);
+        const bodyGeometry = body && list ? {
+          direct: list.parentElement === body,
+          actualTop: body.getBoundingClientRect().top,
+          expectedTop,
+          listDelta: list.getBoundingClientRect().top-body.getBoundingClientRect().top,
         } : null;
-        return { status:status.map(inspect), search:search.map(inspect), queues:queues.map(inspect), header:inspect(header), unified:[...header.querySelectorAll(".ge-workbench-control")].filter(shown).map(inspect), scopeGeometry, summaryWrappers:document.querySelectorAll(".my-work-design .ge-work-overview, .my-work-design .ge-overview-grid, .my-work-design .ge-overview-card").length };
+        return { status:status.map(inspect), search:search.map(inspect), queues:queues.map(inspect), header:inspect(header), unified:[...header.querySelectorAll(".ge-workbench-control")].filter(shown).map(inspect), bodyGeometry, scopeCount:scope?1:0, summaryWrappers:document.querySelectorAll(".my-work-design .ge-work-overview, .my-work-design .ge-overview-grid, .my-work-design .ge-overview-card").length };
       })()`);
       const noOverlap = (boxes) =>
         boxes.every((a, i) =>
@@ -2307,22 +2359,23 @@ try {
           0,
           "no My Work summary cards or wrapper",
         );
-        if (layout !== "horizontal") {
-          const scope = controls.scopeGeometry;
-          assert.ok(scope?.direct, JSON.stringify(scope));
-          assert.deepEqual(scope.buttons, [
-            "All my work",
-            "Assigned to me",
-            "Reviewing",
-            "My MRs",
-            "Team",
-          ]);
-          assert.ok(
-            Math.abs(scope.fromTop - scope.padding) <= 1 &&
-              Math.abs(scope.toList - scope.gap) <= 1,
-            JSON.stringify(scope),
-          );
-        } else assert.equal(controls.scopeGeometry, null);
+        assert.equal(
+          controls.scopeCount,
+          0,
+          "no duplicate personal category row",
+        );
+        const body = controls.bodyGeometry;
+        assert.ok(
+          body?.direct &&
+            Math.abs(body.actualTop - body.expectedTop) <= 1 &&
+            Math.abs(body.listDelta) <= 1,
+          JSON.stringify(body),
+        );
+        evidence(
+          "GE-MY-001",
+          "mywork-no-secondary-category-row",
+          layout + "/" + (dark ? "dark" : "light") + "/" + width,
+        );
         assert.ok(controls.unified.length >= 7, JSON.stringify(controls));
         assert.ok(
           controls.unified.every(
@@ -2355,7 +2408,7 @@ try {
       const frame=document.querySelector(".gd-desktop-content");
       const rail=document.querySelector(".work-vertical-tabs");
       const rect=(el)=>{const r=el.getBoundingClientRect();return{x:r.x,y:r.y,width:r.width,height:r.height,right:r.right,bottom:r.bottom}};
-      return {content:rect(frame),rail:rail?rect(rail):null,bodyWidth:document.body.scrollWidth,bodyHeight:document.body.scrollHeight,railBorder:rail?getComputedStyle(rail).borderRightWidth:null,railRadius:rail?getComputedStyle(rail).borderRadius:null,headerBorder:getComputedStyle(document.querySelector(".work-titlebar-tabs")).borderBottomWidth,uiFont:getComputedStyle(document.body).fontFamily};
+      return {content:rect(frame),rail:rail?rect(rail):null,bodyWidth:document.body.scrollWidth,bodyHeight:document.body.scrollHeight,railBorder:rail?getComputedStyle(rail).borderRightWidth:null,railRadius:rail?getComputedStyle(rail).borderRadius:null,railBackground:rail?getComputedStyle(rail).backgroundColor:null,railImage:rail?getComputedStyle(rail).backgroundImage:null,railBackdrop:rail?getComputedStyle(rail).backdropFilter:null,railShadow:rail?getComputedStyle(rail).boxShadow:null,directNavigation:!!rail?.matches(".gd-desktop-frame > .work-vertical-tabs:has(+ .gd-desktop-content)"),headerBorder:getComputedStyle(document.querySelector(".work-titlebar-tabs")).borderBottomWidth,uiFont:getComputedStyle(document.body).fontFamily};
     })()`);
     if (captureDir) {
       const capture = await send("Page.captureScreenshot", {
@@ -2382,12 +2435,37 @@ try {
     );
     if (layout !== "horizontal") {
       assert.ok(
-        geometry.rail.x >= 5 && geometry.content.x > geometry.rail.right,
+        geometry.rail.x >= 5 && Math.abs(geometry.content.x - geometry.rail.right) <= 1,
         JSON.stringify(geometry),
       );
       assert.equal(geometry.railBorder, "0px");
-      assert.notEqual(geometry.railRadius, "0px");
+      assert.equal(geometry.railRadius, "0px");
+      assert.equal(geometry.railBackground, "rgba(0, 0, 0, 0)");
+      assert.equal(geometry.railImage, "none");
+      assert.equal(geometry.railBackdrop, "none");
+      assert.equal(geometry.railShadow, "none");
+      assert.equal(geometry.directNavigation, true);
     } else assert.equal(geometry.rail, null);
+    await checkWorkspacePanelGap({ evaluate, layout, selector: {
+      mywork: ".work-list", repositories: ".repositories-card", settings: ".gd-section-rail",
+      help: ".gd-section-rail", "all-worktrees": ".ge-worktrees-table"
+    }[surface] });
+    if (surface === "settings") {
+      const chat = await evaluate(`(() => {
+        const toggles=[...document.querySelectorAll(".ge-workspace-chat-toggle")].filter(e=>e.getClientRects().length);
+        const rail=document.querySelector(".ge-settings-frame .gd-section-rail"),detail=document.querySelector(".ge-settings-frame .gd-settings-surface");
+        const toggle=toggles[0];
+        const toolbar=toggle?.closest(".ge-settings-toolbar"), rect=toolbar?.getBoundingClientRect();
+        const frame=document.querySelector(".gd-desktop-content"), frameRect=frame.getBoundingClientRect(), rootStyle=getComputedStyle(frame);
+        const row=parseFloat(getComputedStyle(toolbar).getPropertyValue("--ge-toolbar-row-height"))||36;
+        const zoom=parseFloat(rootStyle.zoom)||1;
+        const inlineTop=!!rect && Math.abs(rect.top-frameRect.top-parseFloat(rootStyle.paddingTop)*zoom)<=1.5;
+        const inlineHeight=!!rect && Math.abs(rect.height-row*zoom)<=1.5;
+        const topAndHeight=${JSON.stringify(layout)}==="horizontal" ? inlineTop&&inlineHeight : true;
+        return {count:toggles.length,text:toggle?.textContent.trim(),pressed:toggle?.getAttribute("aria-pressed"),docked:!!toggle?.closest(".work-titlebar-workspace-host"),inline:toolbar?.hasAttribute("data-inline"),topAndHeight,heading:!!document.querySelector(".ge-settings-frame .ge-page-heading"),aligned:Math.abs(rail.getBoundingClientRect().top-detail.getBoundingClientRect().top)<=1};
+      })()`);
+      assert.deepEqual(chat,{count:1,text:"",pressed:"false",docked:layout!=="horizontal",inline:layout==="horizontal",topAndHeight:true,heading:false,aligned:true});
+    }
     // Check the actual workspace and body origin, not hardcoded per-page offsets.
     const shellAlignment = await evaluate(`(() => {
       const frame=document.querySelector(".gd-desktop-content");
@@ -2399,7 +2477,7 @@ try {
       const selector={
         mywork:".my-work-design > section",
         repositories:layout==="horizontal"?".repositories-frame":".repositories-layout",
-        settings:".ge-page-heading",
+        settings:".gd-section-rail",
         help:layout==="horizontal"?".ge-help-toolbar":".gd-section-rail",
         "all-worktrees":layout==="horizontal"?".ge-all-worktrees-toolbar":"[data-workspace-toolbar-align]"
       }[surface];
@@ -2426,7 +2504,9 @@ try {
           contained:l.top>=r.top && l.left>=r.left && l.right<=r.right+1 && l.bottom<=r.bottom+1,
           radius:parseFloat(style.borderTopLeftRadius), shadow:style.boxShadow,
           borderWidths:[style.borderTopWidth,style.borderRightWidth,style.borderBottomWidth,style.borderLeftWidth],
-          borderColors:[style.borderTopColor,style.borderRightColor,style.borderBottomColor,style.borderLeftColor],
+          selectedTint:style.backgroundColor,
+          railShadow:getComputedStyle(rail).boxShadow,
+          railBorder:getComputedStyle(rail).borderTopWidth,
           clickable:active.contains(document.elementFromPoint(p.x+p.width/2,p.y+p.height/2)),
           pointer:style.pointerEvents};
       })()`);
@@ -2441,18 +2521,15 @@ try {
       assert.equal(
         selected.shadow,
         "none",
-        "no white inset reflection obscures the top edge",
+        "no decorative outline or reflection can clip the moving tint",
       );
       assert.ok(
-        selected.borderWidths.every((w) => w === "1px"),
+        selected.borderWidths.every((w) => w === "0px"),
         JSON.stringify(selected),
       );
-      assert.equal(
-        new Set(selected.borderColors).size,
-        1,
-        JSON.stringify(selected),
-      );
-      assert.notEqual(selected.borderColors[0], "rgba(0, 0, 0, 0)");
+      assert.notEqual(selected.selectedTint, "rgba(0, 0, 0, 0)");
+      assert.equal(selected.railShadow, "none");
+      assert.equal(selected.railBorder, "0px");
     }
     if (surface === "settings" || surface === "help") {
       const panelGeometry = await evaluate(`(() => {
@@ -2485,7 +2562,7 @@ try {
       return { right:innerWidth-t.right, x:t.x, y:t.y, lastX:k.x, lastRight:innerWidth-k.right, shortcutButton:!!document.querySelector('.work-titlebar-tabs button[aria-label="Keyboard shortcuts"]') };
     })()`);
     assert.ok(
-      Math.abs(titlebarControls.x - 12) <= 1,
+      Math.abs(titlebarControls.x - (layout === "compact" ? 4 : 12)) <= 1,
       JSON.stringify(titlebarControls),
     );
     assert.ok(
@@ -2514,7 +2591,9 @@ try {
         return {heading: anchor?.getBoundingClientRect().left, host: host?.getBoundingClientRect().left, first: first?.getBoundingClientRect().left, title: document.querySelector(".work-vertical-chrome-title")?.textContent, controlRight: controls.getBoundingClientRect().right, controlHeights:[...controls.querySelectorAll("button")].map(button=>button.getBoundingClientRect().height), gap:parseFloat(getComputedStyle(bar).columnGap), zoom:parseFloat(getComputedStyle(bar).zoom)||1, contentZoom:parseFloat(getComputedStyle(content).zoom)||1, inset:parseFloat(content.style.getPropertyValue("--work-titlebar-content-inset"))||0};
       })()`);
       assert.ok(
-        Math.abs(alignment.heading - alignment.host) <= 1,
+        Math.abs(alignment.host - (layout === "compact"
+          ? Math.max(alignment.heading, alignment.controlRight + alignment.gap * alignment.zoom)
+          : alignment.heading)) <= 1,
         JSON.stringify(alignment),
       );
       assert.ok(
@@ -2538,22 +2617,7 @@ try {
         ),
         JSON.stringify(alignment),
       );
-      const naturalHeading =
-        alignment.heading - alignment.inset * alignment.contentZoom;
-      const feasibleInset =
-        layout === "compact"
-          ? Math.max(
-              0,
-              (alignment.controlRight +
-                alignment.gap * alignment.zoom -
-                naturalHeading) /
-                alignment.contentZoom,
-            )
-          : 0;
-      assert.ok(
-        Math.abs(alignment.inset - feasibleInset) <= 1,
-        JSON.stringify(alignment),
-      );
+      assert.equal(alignment.inset, 0, JSON.stringify(alignment));
       console.log("Aligned titlebar: " + JSON.stringify(alignment));
       if (layout === "vertical") {
         await evaluate(
@@ -2576,6 +2640,10 @@ try {
             ),
           "titlebar alignment restored",
         );
+        if (surface === "mywork" && width === 1440 && !dark) {
+          await checkWorkspaceSidebarResizeMode({ evaluate, send, until });
+          evidence("GE-APP-003", "workspace-sidebar-drag-compact-and-back", "vertical/light/1440");
+        }
       }
     }
     if (layout !== "horizontal") {
@@ -2747,9 +2815,8 @@ try {
   }
   // One top utility anchor in all layouts and pages, including with an
   // empty inbox. Exercise actual Base UI geometry and unread actions.
-  // All 20 Light theme identities must share the rendered neutral surfaces.
-  // The original red-tinted white workspace is explicitly checked on My Work
-  // and Repositories in both layouts, alongside all other palettes.
+  // All 10 current Light themes share neutral content surfaces. The retired
+  // white-workspace URLs additionally exercise exact read-time migration.
   const themeShots = process.env.GE_THEME_MATRIX_DIR;
   if (themeShots) await mkdir(themeShots, { recursive: true });
   const bases = [
@@ -2789,7 +2856,7 @@ try {
       await until(
         () =>
           evaluate(
-            `location.href === ${JSON.stringify(url)} && document.documentElement?.dataset.theme === ${JSON.stringify(palette)} && !!document.querySelector(${JSON.stringify(selectors[2])})`,
+            `location.href === ${JSON.stringify(url)} && document.documentElement?.dataset.theme === ${JSON.stringify(palette.endsWith("-white") ? palette.slice(0,-6) : palette)} && !document.documentElement.hasAttribute("data-white-workspace") && !!document.querySelector(${JSON.stringify(selectors[2])})`,
           ),
         "theme " + palette,
       );
@@ -2810,7 +2877,7 @@ try {
           baseline,
           surface + " neutral chrome " + palette,
         );
-      if (themeShots && palette === "light-white") {
+      if (themeShots && palette === "light") {
         const screenshot = await send("Page.captureScreenshot", {
           format: "png",
         });

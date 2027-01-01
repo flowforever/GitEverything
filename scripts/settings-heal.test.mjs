@@ -340,10 +340,11 @@ const BRANCH_CHECKS = {
   "absent fields read as their defaults": (heal) => {
     const healed = heal({ theme: "dark" });
     for (const key of Object.keys(DEFAULT_SETTINGS)) {
-      if (key === "theme") continue;
+      if (key === "theme" || key === "darkTheme") continue;
       assert.deepEqual(healed[key], DEFAULT_SETTINGS[key], key);
     }
     assert.equal(healed.theme, "dark");
+    assert.equal(healed.darkTheme, "dark");
     assert.equal(
       stableStringify(heal(null)),
       stableStringify(DEFAULT_SETTINGS),
@@ -528,7 +529,7 @@ function themeAndApiImports(src) {
 test("heal.ts names ./api and @/lib/theme only through import type declarations", () => {
   const src = readFileSync(HEAL_SOURCE, "utf8");
   const { named, runtime } = themeAndApiImports(src);
-  assert.deepEqual(named.sort(), ["./api", "@/lib/theme"]);
+  assert.deepEqual(named.sort(), ["./api"]);
   assert.deepEqual(runtime, []);
 
   // NEGATIVE CONTROLS: an inline `type` specifier keeps a real import under
@@ -539,11 +540,11 @@ test("heal.ts names ./api and @/lib/theme only through import type declarations"
       "import {\n  type AgentRunDefaults,",
     ],
     [
-      'import type { ThemeSetting } from "@/lib/theme";',
+      'import {\n  DEFAULT_THEME_PREFERENCES,\n  normalizeThemePreferences,\n} from "@/lib/extensions/appearance-theme-resources";',
       'import { type ThemeSetting } from "@/lib/theme";',
     ],
     [
-      'import type { ThemeSetting } from "@/lib/theme";',
+      'import {\n  DEFAULT_THEME_PREFERENCES,\n  normalizeThemePreferences,\n} from "@/lib/extensions/appearance-theme-resources";',
       'import { THEME_ORDER } from "@/lib/theme";',
     ],
   ]) {
@@ -557,7 +558,7 @@ test("heal.ts names ./api and @/lib/theme only through import type declarations"
 test("theme memories heal by family and migrate an old explicit choice", () => {
   const one = healLoadedSettings({ theme: "slate" });
   assert.equal(one.theme, "slate");
-  assert.equal(one.lightTheme, "light");
+  assert.equal(one.lightTheme, "apple-neutral-light");
   assert.equal(one.darkTheme, "slate");
   const saved = healLoadedSettings({
     theme: "system",
@@ -574,20 +575,70 @@ test("theme memories heal by family and migrate an old explicit choice", () => {
     darkTheme: "warm-paper",
   });
   assert.equal(invalid.theme, "system");
-  assert.equal(invalid.lightTheme, "light");
-  assert.equal(invalid.darkTheme, "dark");
+  assert.equal(invalid.lightTheme, "apple-neutral-light");
+  assert.equal(invalid.darkTheme, "apple-neutral-dark");
 });
 
-test("a named white workspace preset persists as its own light theme", () => {
-  const saved = healLoadedSettings({
-    theme: "mist-blue-white",
-    lightTheme: "mist-blue",
+test("all retired white workspace IDs migrate to exact light palettes", () => {
+  for (const light of [
+    "light",
+    "warm-paper",
+    "mist-blue",
+    "sage",
+    "soft-lavender",
+    "teal",
+    "indigo",
+    "amber",
+    "rose",
+    "ink-gray",
+  ]) {
+    const old = light + "-white";
+    const saved = healLoadedSettings({
+      theme: old,
+      lightTheme: "light",
+      darkTheme: "deep-ocean",
+      editHistoryOrder: "oldest-first",
+    });
+    assert.equal(saved.theme, light);
+    assert.equal(saved.lightTheme, light);
+    assert.equal(saved.darkTheme, "deep-ocean");
+    assert.equal(saved.editHistoryOrder, "oldest-first");
+    const system = healLoadedSettings({
+      ...saved,
+      theme: "system",
+      lightTheme: old,
+    });
+    assert.equal(system.lightTheme, light);
+    assert.equal(system.darkTheme, "deep-ocean");
+    assertIdempotent(healLoadedSettings, system);
+  }
+  const invalid = healLoadedSettings({
+    theme: "unknown-white",
+    lightTheme: "sage",
     darkTheme: "deep-ocean",
   });
-  assert.equal(saved.theme, "mist-blue-white");
-  assert.equal(saved.lightTheme, "mist-blue-white");
-  const system = healLoadedSettings({ ...saved, theme: "system" });
-  assert.equal(system.lightTheme, "mist-blue-white");
-  assert.equal(system.darkTheme, "deep-ocean");
-  assertIdempotent(healLoadedSettings, system);
+  assert.equal(invalid.theme, "system");
+  assert.equal(invalid.lightTheme, "sage");
+});
+
+test("new or partial settings default to Apple Neutral pair while explicit old choices survive", () => {
+  const fresh = healLoadedSettings({});
+  assert.equal(fresh.theme, "system");
+  assert.equal(fresh.lightTheme, "apple-neutral-light");
+  assert.equal(fresh.darkTheme, "apple-neutral-dark");
+  const persisted = healLoadedSettings({
+    theme: "system",
+    lightTheme: "light",
+    darkTheme: "dark",
+  });
+  assert.equal(persisted.lightTheme, "light");
+  assert.equal(persisted.darkTheme, "dark");
+  const explicit = healLoadedSettings({
+    theme: "apple-neutral-dark",
+    lightTheme: "indigo",
+    darkTheme: "dark",
+  });
+  assert.equal(explicit.lightTheme, "indigo");
+  assert.equal(explicit.darkTheme, "apple-neutral-dark");
+  assertIdempotent(healLoadedSettings, explicit);
 });

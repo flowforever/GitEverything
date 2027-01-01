@@ -56,15 +56,12 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function StatefulChat({ onCollapse }: { onCollapse: () => void }) {
+function StatefulChat() {
   const [draft, setDraft] = useState("");
   const [attached, setAttached] = useState(false);
   const [session, setSession] = useState("New chat");
   return (
     <aside aria-label="MR chat">
-      <button type="button" aria-label="Collapse MR chat" onClick={onCollapse}>
-        Collapse MR chat
-      </button>
       <textarea
         aria-label="Message"
         value={draft}
@@ -95,7 +92,7 @@ function mount() {
     >
       <main className="min-w-0 flex-1">Code preview</main>
       <MrChatPane key={mr} expandHost={toolbar}>
-        {({ onCollapse }) => <StatefulChat onCollapse={onCollapse} />}
+        {() => <StatefulChat />}
       </MrChatPane>
     </div>
   );
@@ -148,6 +145,7 @@ describe("docked MR chat pane", () => {
     const { toolbar } = mount();
     const expand = screen.getByRole("button", { name: "Expand MR chat" });
     expect(expand).toBeVisible();
+    expect(expand).toHaveAttribute("aria-pressed", "false");
     expect(toolbar).toContainElement(expand);
     expect(width()).toBe(0);
     expect(
@@ -175,9 +173,10 @@ describe("docked MR chat pane", () => {
       screen.queryByRole("separator", { name: "Resize MR chat" }),
     ).not.toBeInTheDocument();
     await userEvent.click(expand);
-    expect(
-      screen.getByRole("button", { name: "Collapse MR chat" }),
-    ).toHaveFocus();
+    const collapse = screen.getByRole("button", { name: "Collapse MR chat" });
+    expect(collapse).toBe(expand);
+    expect(collapse).toHaveAttribute("aria-pressed", "true");
+    expect(collapse).toHaveFocus();
     expect(screen.getByRole("textbox", { name: "Message" })).toBe(draft);
     expect(draft).toHaveValue("Explain this change");
     expect(screen.getByText("src/review.ts lines 10–20")).toBeVisible();

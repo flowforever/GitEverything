@@ -75,6 +75,7 @@ const OTHER: RecentRepo = {
   lastOpenedAt: "2026-11-17T01:00:00Z",
 };
 let settings: AppSettings;
+let githubItems: MyWorkItem[];
 let calls: { command: string; args?: Record<string, unknown> }[];
 let registered: RecentRepo[];
 let directories: Set<string>;
@@ -146,6 +147,7 @@ beforeEach(() => {
   });
   settings = { ...structuredClone(DEFAULT_SETTINGS), recentRepos: [OTHER] };
   calls = [];
+  githubItems = [];
   registered = [];
   directories = new Set([ROOT]);
   checkouts = new Map([[ROOT, ORIGIN]]);
@@ -161,7 +163,12 @@ beforeEach(() => {
       args?: Record<string, unknown>,
     ): Promise<T> => {
       calls.push({ command, args });
-      if (command === "github_work_accounts") return [] as T;
+      if (command === "github_work_accounts")
+        return (
+          githubItems.length ? [{ host: "github.com", login: "reviewer" }] : []
+        ) as T;
+      if (command === "github_work_items")
+        return { items: githubItems, truncated: false } as T;
       if (command === "gitlab_work_hosts") return [ITEM.host] as T;
       if (command === "gitlab_work_accounts")
         return [{ host: ITEM.host, login: "reviewer", accountId: "42" }] as T;
@@ -673,6 +680,143 @@ describe("My Works issue routing", () => {
     await act(async () => pending.resolve(ORIGIN));
     expectIssueLanding(ROOT, 82);
     expect(openUrl).not.toHaveBeenCalled();
+  });
+});
+
+describe("GitHub review reopens use the exact local checkout", () => {
+  const item: MyWorkItem = {
+    ...ITEM,
+    provider: "github",
+    host: "github.com",
+    repoFullName: "Jorm/Jorm-Lib",
+    repoOwner: "Jorm",
+    repoName: "Jorm-Lib",
+    number: 91,
+    title: "GitHub existing checkout",
+    url: "https://github.com/Jorm/Jorm-Lib/pull/91",
+  };
+  const origin: RepoOrigin = {
+    host: "github.com",
+    authority: "github.com",
+    path: "jorm/jorm-lib",
+    provider: "github",
+  };
+  const row = (path: string, extra: Partial<RecentRepo> = {}): RecentRepo => ({
+    ...OTHER,
+    path,
+    host: item.host,
+    provider: item.provider,
+    owner: item.repoOwner,
+    repoName: item.repoName,
+    name: "renamed-local",
+    ...extra,
+  });
+  const setup = () => {
+    settings.myWorkIncludeGitHub = true;
+    githubItems = [item];
+    checkouts.set(ROOT, origin);
+  };
+  const click = async () => {
+    fireEvent.click(await screen.findByText(item.title));
+  };
+  const expectReview = async (path: string) => {
+    await waitFor(() => {
+      expect(useUiStore.getState().repoPath).toBe(path);
+      expect(useUiStore.getState().selectedPr?.id).toBe("91");
+      expect(useUiStore.getState().workDocuments.documents[0].provider).toBe(
+        "github",
+      );
+      expect(useUiStore.getState().workDocumentConnection).toBeNull();
+    });
+    expect(screen.queryByText("Connect a local repository")).toBeNull();
+    expect(calls.some((c) => c.command === "forge_clone")).toBe(false);
+  };
+  it("opens and reopens the exact GitHub PR from My Works without showing Clone", async () => {
+    setup();
+    settings.recentRepos = [row(ROOT)];
+    show(<MyWorkScreen />);
+    await click();
+    await expectReview(ROOT);
+    act(() => useUiStore.getState().openMyWork());
+    await click();
+    await expectReview(ROOT);
+    expect(useUiStore.getState().workDocuments.documents).toHaveLength(1);
+  });
+  it("finds a renamed opened checkout even if removed from recents", async () => {
+    setup();
+    checkouts.delete(ROOT);
+    const opened = "/different/workspace/renamed-checkout";
+    checkouts.set(opened, origin);
+    settings.recentRepos = [];
+    act(() => {
+      useUiStore
+        .getState()
+        .openRepo({ root: opened, name: "renamed-checkout" });
+      useUiStore.getState().openMyWork();
+    });
+    show(<MyWorkScreen />);
+    await click();
+    await expectReview(opened);
+  });
+  it("a stale saved checkout never wins; re-proves the configured default ahead of another clone", async () => {
+    setup();
+    const wrong = "/workspace/stale";
+    const other = "/workspace/other-clone";
+    checkouts.set(wrong, { ...origin, path: "fork/jorm-lib" });
+    checkouts.set(other, origin);
+    settings.recentRepos = [
+      row(other),
+      row(ROOT, {
+        reviewDefaultFor: reviewOriginKey(item.host, item.repoFullName),
+      }),
+    ];
+    useUiStore.getState().addBackgroundWorkDocument({
+      provider: item.provider,
+      host: item.host,
+      repoFullName: item.repoFullName,
+      url: item.url,
+      number: item.number,
+      title: item.title,
+      repoPath: wrong,
+      repoName: "stale",
+    });
+    show(<MyWorkScreen />);
+    await click();
+    await expectReview(ROOT);
+  });
+  it("a legacy colliding tab ID cannot redirect a newly clicked GitHub provider row", async () => {
+    setup();
+    settings.recentRepos = [row(ROOT)];
+    useUiStore.getState().addBackgroundWorkDocument({
+      provider: "gitlab",
+      host: item.host,
+      repoFullName: item.repoFullName,
+      url: `https://${item.host}/${item.repoFullName}/-/merge_requests/${item.number}`,
+      number: item.number,
+      title: "Legacy wrong provider",
+      repoPath: "/old",
+      repoName: "old",
+    });
+    show(<MyWorkScreen />);
+    await click();
+    await expectReview(ROOT);
+    expect(useUiStore.getState().workDocuments.documents).toHaveLength(1);
+  });
+  it("an unrelated fork or host with the same repo name cannot prevent the missing-checkout prompt", async () => {
+    setup();
+    const wrong = "/workspace/wrong-host";
+    checkouts.set(ROOT, { ...origin, path: "fork/jorm-lib" });
+    checkouts.set(wrong, {
+      ...origin,
+      host: "github.enterprise.test",
+      authority: "github.enterprise.test",
+    });
+    settings.recentRepos = [row(ROOT), row(wrong)];
+    show(<MyWorkScreen />);
+    await click();
+    await screen.findByText("Connect a local repository");
+    expect(useUiStore.getState().selectedPr).toBeNull();
+    expect(calls.some((c) => c.command === "forge_clone")).toBe(false);
   });
 });
 

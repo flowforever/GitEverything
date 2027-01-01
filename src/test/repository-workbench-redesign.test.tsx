@@ -91,6 +91,6 @@ describe("repository workbench", () => {
       "gitdesktop:repo-workbench-pins",
       JSON.stringify(["tags", "changes", "unknown", "tags", "agent"]),
     );
-    expect(readRepoWorkbenchPins()).toEqual(["history", "tags", "agent"]);
+    expect(readRepoWorkbenchPins()).toEqual(["history", "tags"]);
   });
 });

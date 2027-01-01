@@ -103,7 +103,7 @@ function claimProblems(name, text) {
   if (name === "openItem") {
     const delegated = [
       ...body.matchAll(
-        /void\s+useUiStore\s*\.getState\(\)\s*\.activateWorkDocument\(id\)\s*\.then\(\(\) => \{\s*const live = useUiStore\.getState\(\);\s*if \(live\.view === " {4}" && live\.workDocuments\.activeId === id\)\s*clearOpenedSelection\(\);\s*\}\)\s*\.finally\(\(\) => \{\s*if \(pendingGenRef\.current === gen\) \{\s*pendingGenRef\.current = 0;\s*setPendingOpenUrl\(null\);\s*\}\s*\}\);\s*return;/g,
+        /void\s+useUiStore\s*\.getState\(\)\s*\.activateWorkDocument\(id,\s*undefined,\s*undefined,\s*localFallback\)\s*\.then\(\(\) => \{\s*const live = useUiStore\.getState\(\);\s*if \(live\.view === " {4}" && live\.workDocuments\.activeId === id\)\s*clearOpenedSelection\(\);\s*\}\)\s*\.finally\(\(\) => \{\s*if \(pendingGenRef\.current === gen\) \{\s*pendingGenRef\.current = 0;\s*setPendingOpenUrl\(null\);\s*\}\s*\}\);\s*return;/g,
       ),
     ];
     if (delegated.length !== 1 || delegated[0].index >= decl.index)
@@ -224,10 +224,10 @@ const CLAIM = "    const claimed = claimRepoOpen();\n";
 const MUTANTS = {
   openItem: {
     "the existing-document handoff removed": (s) =>
-      s.replace(".activateWorkDocument(id)", ".openMyWork()"),
+      s.replace(".activateWorkDocument(id, undefined, undefined, localFallback)", ".openMyWork()"),
     "the existing-document completion starts another open": (s) =>
       s.replace(
-        /\.activateWorkDocument\(id\)\s*\.then\(\(\) => \{/,
+        /\.activateWorkDocument\(id,\s*undefined,\s*undefined,\s*localFallback\)\s*\.then\(\(\) => \{/,
         (m) => m + " openRepoView({});",
       ),
     "pending cleanup drops the exact generation check": once(

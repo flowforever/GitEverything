@@ -81,7 +81,6 @@ import { Spinner } from "@/components/ui/spinner";
 import { LoadingBlock } from "@/components/workspace-loading";
 import { WorkspaceToolbar } from "@/components/workspace-toolbar";
 import { CommentComposer } from "@/features/conversations/CommentComposer";
-import { CommitsList } from "@/features/conversations/CommitsList";
 import {
   DegradedListNotice,
   useRetryFocusRescue,
@@ -368,7 +367,7 @@ import { useMrLocalWorktree } from "./mr-local-worktree";
 import { PendingReviewBar } from "./PendingReviewBar";
 import { PendingReviewStrip } from "./PendingReviewStrip";
 import { PrActivityFeed, usePrThreadClaims } from "./PrActivityFeed";
-import { PrCommitDetail } from "./PrCommitDetail";
+import { PrCommitsWorkspace } from "./PrCommitsWorkspace";
 import { usePrFollowFileContent } from "./PrContinuousFiles";
 import { PrConversationDescription } from "./PrConversationDescription";
 import {
@@ -1393,6 +1392,11 @@ export function RemotePrView({
     if (!availableSections.includes(section)) setSection("conversation");
   }, [availableSections, section, capabilitiesSettled]);
   const [followFileContent, toggleFollowFileContent] = usePrFollowFileContent();
+  useHotkeyAction(
+    "toggle-single-continuous",
+    toggleFollowFileContent,
+    section === "files" && panelActive && hold.interactive && !detailsStale,
+  );
   const rulesConfig = useEffectiveBranchRules(repoPath);
   const rulesSettling = useEffectiveBranchRulesSettling(repoPath);
   const defaultBranch = useDefaultBranch(repoPath);
@@ -1417,7 +1421,7 @@ export function RemotePrView({
     setClosedFileRestore(null);
     setSelectedPath(path);
   };
-  // Commits-tab drill-in: the selected commit's oid, or null for the list. Reset
+  // Persisted explicit commit selection; absent/stale selects the first known commit. Reset
   // when the PR number changes (below, alongside the file-selection reset).
   const [selectedCommitOid, setSelectedCommitOid] = useState<string | null>(
     () => savedDocument()?.selectedCommitOid ?? null,
@@ -3259,6 +3263,31 @@ export function RemotePrView({
   }
 
   const pr = details.data;
+  const selectedCommit =
+    pr?.commits.find((commit) => commit.oid === selectedCommitOid) ??
+    pr?.commits[0];
+  useHotkeyAction(
+    "pr-open-browser",
+    () => {
+      if (pr?.url) void openUrl(pr.url);
+    },
+    isSelectedPr &&
+      panelActive &&
+      hold.interactive &&
+      !detailsStale &&
+      !!pr?.url,
+  );
+  useHotkeyAction(
+    "pr-copy-link",
+    () => {
+      if (pr?.url) void copyText(pr.url, "Link copied");
+    },
+    isSelectedPr &&
+      panelActive &&
+      hold.interactive &&
+      !detailsStale &&
+      !!pr?.url,
+  );
   const localWorktree = useMrLocalWorktree({
     provider,
     pr,
@@ -3516,6 +3545,32 @@ export function RemotePrView({
     void chatFiles.onOpenFile(next.path + ":" + next.line, next.side);
     recordDiagnostic("review_finding_open_requested");
   }
+  const findingIndex = verifiedFindings.findIndex(
+    (f) => f.id === activeFindingView?.selected,
+  );
+  useHotkeyAction(
+    "review-next-finding",
+    () => {
+      const finding = verifiedFindings[findingIndex + 1];
+      if (finding && findingRecord) openFinding(findingRecord, finding);
+    },
+    panelActive &&
+      !!findingRecord &&
+      findingIndex + 1 < verifiedFindings.length,
+  );
+  useHotkeyAction(
+    "review-previous-finding",
+    () => {
+      const finding =
+        verifiedFindings[
+          findingIndex < 0 ? verifiedFindings.length - 1 : findingIndex - 1
+        ];
+      if (finding && findingRecord) openFinding(findingRecord, finding);
+    },
+    panelActive &&
+      !!findingRecord &&
+      (findingIndex < 0 ? verifiedFindings.length > 0 : findingIndex > 0),
+  );
   function dismissFinding(finding: ReviewFinding) {
     if (!findingRecord || !canNavigateFinding(findingRecord, finding)) return;
     recordReviewFeedback("dismissedFinding");
@@ -4103,7 +4158,7 @@ export function RemotePrView({
                   ref={pageFind}
                   scope={
                     section === "files" ||
-                    (section === "commits" && selectedCommitOid)
+                    (section === "commits" && selectedCommit)
                       ? "diff"
                       : "review"
                   }
@@ -4120,7 +4175,7 @@ export function RemotePrView({
                     contentRef={reviewSearchRef}
                     scope={
                       section === "files" ||
-                      (section === "commits" && selectedCommitOid)
+                      (section === "commits" && selectedCommit)
                         ? "diff"
                         : "review"
                     }
@@ -5156,9 +5211,13 @@ export function RemotePrView({
           <UserModeActionSlot
             surface="mr"
             contextKey={JSON.stringify([repoPath, number, reviewSearchKey])}
+            mrScope={
+              fileHeadSha ? { repoPath, headSha: fileHeadSha } : undefined
+            }
             active={
               isSelectedPr &&
               panelActive &&
+              !detailsStale &&
               !detachedReviewDocument &&
               hold.interactive
             }
@@ -5226,11 +5285,13 @@ export function RemotePrView({
             }
             source={pr.headRefName}
             target={pr.baseRefName}
+            bindings={reviewBindings}
           />
           <div className="review-workbench-nav-actions">
             {chatIdentity && provider && !detailsStale && (
               <ReviewOpenLocally
                 identity={chatIdentity}
+                binding={reviewBindings.get("pr-open-locally")}
                 url={pr.url}
                 provider={provider}
                 repoPath={repoPath}
@@ -5249,10 +5310,16 @@ export function RemotePrView({
                 size="icon-xs"
                 className="review-workbench-mr-link"
                 aria-label={t(provider === "gitlab" ? "MR Link" : "PR Link")}
-                title={t(
-                  provider === "gitlab"
-                    ? "Open MR in browser"
-                    : "Open PR in browser",
+                title={shortcutTitle(
+                  t(
+                    provider === "gitlab"
+                      ? "Open MR in browser"
+                      : "Open PR in browser",
+                  ),
+                  reviewBindings.get("pr-open-browser"),
+                )}
+                aria-keyshortcuts={shortcutAria(
+                  reviewBindings.get("pr-open-browser"),
                 )}
                 onClick={() => openUrl(pr.url)}
               >
@@ -6260,8 +6327,7 @@ export function RemotePrView({
                     revealReviewId={revealReviewId}
                     onReviewRevealed={() => setRevealReviewId(null)}
                     setSection={pickSection}
-                    // Drill into the commit via the Commits-tab machinery
-                    // (selectedCommitOid → PrCommitDetail).
+                    // Select the exact commit in the persistent Commits workspace.
                     onSelectCommit={(oid) => {
                       setSelectedCommitOid(oid);
                       pickSection("commits");
@@ -6572,58 +6638,40 @@ export function RemotePrView({
         </TabPanel>
       )}
 
-      {section === "commits" &&
-        (() => {
-          // Drill-in: render the selected commit's detail, or the list. A stale
-          // oid (e.g. after a refetch dropped the commit) falls back to the list.
-          const selectedCommit = selectedCommitOid
-            ? pr.commits.find((c) => c.oid === selectedCommitOid)
-            : undefined;
-          if (selectedCommit) {
-            return (
-              <PrCommitDetail
-                repoPath={repoPath}
-                number={shownNumber}
-                commit={selectedCommit}
-                onBack={() => setSelectedCommitOid(null)}
-                canCommentCommits={canCommentCommits}
-                remoteLabel={remoteLabel}
-                provider={providerKey}
-                lens={lens}
-              />
-            );
+      {section === "commits" && (
+        <PrCommitsWorkspace
+          key={JSON.stringify([repoPath, lens, shownNumber])}
+          repoPath={repoPath}
+          number={shownNumber}
+          commits={pr.commits}
+          selected={selectedCommit}
+          onSelect={(oid) => {
+            useUiStore.getState().noteUserInteraction();
+            setSelectedCommitOid(oid);
+          }}
+          canCommentCommits={
+            canCommentCommits && !detailsPlaceholder && !detailsStale
           }
-          // The commits ride a sub-fetch that can fail or come back capped; the
-          // notice stays mounted so a Retry that lands hands focus to its wrapper.
-          return (
-            <>
-              <DegradedListNotice
-                noun="commits"
-                degraded={pr.commitsUnknown}
-                {...unknownListNotice({
-                  prNoun,
-                  list: "commits",
-                  truncated: pr.commitsTruncated,
-                  paused: details.isPaused,
-                  onRetry: () => void details.refetch(),
-                })}
-                className="shrink-0 border-b px-4 py-1.5"
-              />
-              <CommitsList
-                commits={pr.commits.map((c) => ({
-                  id: c.oid,
-                  subject: c.headline,
-                  linkedSubject: <ReviewJiraText text={c.headline} />,
-                  shortSha: c.oid.slice(0, 7),
-                  author: c.author,
-                  date: c.date,
-                }))}
-                onSelect={setSelectedCommitOid}
-                selectedId={selectedCommitOid}
-              />
-            </>
-          );
-        })()}
+          remoteLabel={remoteLabel}
+          provider={providerKey}
+          lens={lens}
+          emptyMessage={pr.commitsUnknown ? undefined : "No commits to show"}
+          notice={
+            <DegradedListNotice
+              noun="commits"
+              degraded={pr.commitsUnknown}
+              {...unknownListNotice({
+                prNoun,
+                list: "commits",
+                truncated: pr.commitsTruncated,
+                paused: details.isPaused,
+                onRetry: () => void details.refetch(),
+              })}
+              className="shrink-0 border-b px-3 py-1.5"
+            />
+          }
+        />
+      )}
 
       {filesVisited && (
         <div
@@ -6990,7 +7038,7 @@ export function RemotePrView({
         expandHost={chatExpandHost}
         focusShortcut={reviewBindings.get("mr-chat-focus")}
       >
-        {({ onCollapse }) => (
+        {() => (
           <Suspense
             fallback={
               <aside className="ge-review-chat-panel h-full w-full min-w-0">
@@ -7013,18 +7061,12 @@ export function RemotePrView({
                 view: {
                   section,
                   commit:
-                    section === "commits" &&
-                    pr.commits.some(
-                      (commit) => commit.oid === selectedCommitOid,
-                    )
-                      ? (selectedCommitOid ?? undefined)
-                      : undefined,
+                    section === "commits" ? selectedCommit?.oid : undefined,
                 },
               }}
               lens={lens}
               codeHostRef={chatCodeHostRef}
               activeFilePath={section === "files" ? effectivePath : null}
-              onCollapse={onCollapse}
               selectionRequest={chatSelection.request}
               onSelectionConsumed={chatSelection.consume}
               onOpenFile={chatFiles.onOpenFile}

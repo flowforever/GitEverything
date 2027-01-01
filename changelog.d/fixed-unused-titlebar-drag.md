@@ -1,0 +1,1 @@
+- Allow native dragging from unused application titlebar space while preserving tab, button, text, popup and native control interactions in every layout and detached windows.

@@ -1,0 +1,7 @@
+{
+  "kind": "fix",
+  "rationale": "Expose the existing worktree operations directly on Repo Worktrees rows instead of a separate Manage modal. Keep exact checkout and existing removal, rename, lock and promotion guards; repair stays repository-wide and other manager entry points are unchanged.",
+  "fragments": ["changelog.d/changed-repo-worktrees-row-actions.md"],
+  "cases": ["GE-WT-002"],
+  "assertions": ["src/test/recent-worktrees-panel.test.tsx"]
+}

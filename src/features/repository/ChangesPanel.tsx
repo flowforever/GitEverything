@@ -77,6 +77,7 @@ import { useRetryFocusRescue } from "@/features/conversations/ConversationListPa
 import { restingDiffMessage } from "@/features/diff/diff-resting-message";
 import { BlameDialog } from "@/features/history/BlameDialog";
 import { FileHistoryDialog } from "@/features/history/FileHistoryDialog";
+import { copyText } from "@/lib/clipboard";
 import { recordDiagnostic } from "@/lib/diagnostics";
 import { type ConflictSides, conflictSides } from "@/lib/git/conflict";
 import { markNeedsConfirm } from "@/lib/git/conflict-parse";
@@ -2949,6 +2950,53 @@ export function ChangesPanel({
     toggleViewMode,
     entries.length > 0 && settings.data !== undefined,
   );
+  function toggleWorkingFileScope() {
+    recordDiagnostic(
+      allFiles ? "file_scope_changes_started" : "file_scope_all_started",
+    );
+    if (allFiles) onPreview?.(null);
+    setFileScopes((previous) => new Map(previous).set(repoPath, !allFiles));
+    recordDiagnostic("file_scope_selected");
+  }
+  useHotkeyAction(
+    "pr-toggle-all-files",
+    toggleWorkingFileScope,
+    active && !readFailed && !status.isPending,
+  );
+  useHotkeyAction(
+    "focus-file-tree",
+    () => {
+      if (activeKey) focusRow(activeKey);
+      else
+        listRef.current
+          ?.querySelector<HTMLElement>('[tabindex="0"]')
+          ?.focus({ preventScroll: true });
+    },
+    active && !allFiles && entries.length > 0,
+  );
+  useHotkeyAction(
+    "toggle-file-directories",
+    toggleAllDirectories,
+    active &&
+      !allFiles &&
+      treeMode &&
+      flatRows.some((r) => r.type === "folder"),
+  );
+  useHotkeyAction(
+    "reveal-current-file",
+    revealSelectedFile,
+    active &&
+      !allFiles &&
+      !!selectedFile &&
+      visibleEntries.some((entry) => entry.path === selectedFile.path),
+  );
+  useHotkeyAction(
+    "copy-current-file-path",
+    () => {
+      if (selectedFile) void copyText(selectedFile.path, "Path copied");
+    },
+    active && !allFiles && !!selectedFile,
+  );
   // The row's double-click open; the palette's twin lives with the diff pane
   // (DiffViewer), which stays mounted while the sidebar is collapsed.
   const openSubmodule = useOpenSubmoduleAsRepo(repoPath);
@@ -3286,18 +3334,7 @@ export function ChangesPanel({
                 role="switch"
                 aria-label={t("All files")}
                 aria-checked={allFiles}
-                onClick={() => {
-                  recordDiagnostic(
-                    allFiles
-                      ? "file_scope_changes_started"
-                      : "file_scope_all_started",
-                  );
-                  if (allFiles) onPreview?.(null);
-                  setFileScopes((previous) =>
-                    new Map(previous).set(repoPath, !allFiles),
-                  );
-                  recordDiagnostic("file_scope_selected");
-                }}
+                onClick={toggleWorkingFileScope}
               >
                 <FileListScopeIcon allFiles={allFiles} />
               </Button>

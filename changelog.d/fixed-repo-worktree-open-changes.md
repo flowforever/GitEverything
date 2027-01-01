@@ -1,0 +1,1 @@
+- Opening another checkout from a repository's Worktrees table now lands on Changes, even when that checkout is already open. Normal tab switching and other worktree entry points retain their existing behavior.

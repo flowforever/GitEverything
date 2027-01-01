@@ -1,0 +1,1 @@
+- Narrowed the compact Workspace Sidebar while retaining complete compact MR identifiers, accessible tab labels, keyboard focus, resize controls and the existing body gutter. Expanded and horizontal layouts remain unchanged.

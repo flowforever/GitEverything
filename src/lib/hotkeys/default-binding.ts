@@ -1,5 +1,11 @@
 import { isMac } from "./binding";
-import { ACTIONS, type ActionId, resolveDefaultBinding } from "./registry";
+import {
+  ACTIONS,
+  type ActionId,
+  defaultAliases,
+  orderContextualCandidates,
+  resolveDefaultBinding,
+} from "./registry";
 
 /** THE default for an action on this platform; every reader of a default goes
  *  through it (the `raw-default-binding-read` guard bans a member read). */
@@ -38,7 +44,43 @@ export function effectiveBindings(
       continue;
     }
     const def = defaultBindingOf(action);
-    map.set(action.id, def !== null && overridden.has(def) ? null : def);
+    // Old macOS settings recorded physical Control as "mod". An explicit
+    // legacy claim continues owning that chord unless the user records a
+    // separate Control-specific override; never silently reassign its key.
+    const legacyControlClaim =
+      isMac &&
+      def?.startsWith("ctrl+") &&
+      overridden.has(def.replace(/^ctrl/, "mod"));
+    map.set(
+      action.id,
+      def !== null && (overridden.has(def) || legacyControlClaim) ? null : def,
+    );
   }
+  return map;
+}
+
+/** Effective aliases never outlive a custom or Unbound override. An explicit
+ * binding can still steal an alias, just as it steals a primary default. */
+export function effectiveAliases(
+  overrides: Readonly<Record<string, string | null>> | undefined,
+  action: ActionId,
+): string[] {
+  if (Object.hasOwn(overrides ?? {}, action)) return [];
+  const claimed = new Set(
+    ACTIONS.map((a) =>
+      overrides && Object.hasOwn(overrides, a.id) ? overrides[a.id] : null,
+    ).filter((v): v is string => typeof v === "string"),
+  );
+  return defaultAliases(action, isMac).filter((b) => !claimed.has(b));
+}
+export function bindingCandidates(
+  overrides: Readonly<Record<string, string | null>> | undefined,
+): Map<string, ActionId[]> {
+  const map = new Map<string, ActionId[]>();
+  for (const [id, binding] of effectiveBindings(overrides)) {
+    for (const key of [binding, ...effectiveAliases(overrides, id)])
+      if (key) map.set(key, [...new Set([...(map.get(key) ?? []), id])]);
+  }
+  for (const [key, ids] of map) map.set(key, orderContextualCandidates(ids));
   return map;
 }

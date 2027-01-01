@@ -136,6 +136,9 @@ function App() {
   }
 
   const documentConnection = useUiStore((s) => s.workDocumentConnection);
+  const connectionItem = documentConnection
+    ? workItemFromDocument(documentConnection.document)
+    : null;
   const openSettings = useUiStore((s) => s.openSettings);
   const openMcpBrowse = useUiStore((s) => s.openMcpBrowse);
   const openHelp = useUiStore((s) => s.openHelp);
@@ -153,6 +156,7 @@ function App() {
         : view === "mywork" ||
             view === "welcome" ||
             view === "help" ||
+            view === "settings" ||
             view === "all-worktrees"
           ? view
           : null;
@@ -447,10 +451,15 @@ function App() {
     view === "settings" ||
     view === "help" ||
     view === "all-worktrees";
-  useWorkTabNavigation(workTabsVisible && !dialogOpen, layout.vertical);
+  const workTabSwitcher = useWorkTabNavigation(
+    workTabsVisible && !dialogOpen,
+    layout.vertical,
+  );
   useHotkeyAction("toggle-notifications", toggleActivity);
   useHotkeyAction("show-shortcuts", () => setShortcutsOpen(true));
   useHotkeyAction("command-palette", palette.show);
+  useHotkeyAction("global-search", palette.show, !dialogOpen);
+  useHotkeyAction("workspace-quick-open", palette.show, !dialogOpen);
   useHotkeyAction("cycle-theme", () => {
     const current = settingsRef.current;
     if (!current) return;
@@ -562,6 +571,8 @@ function App() {
             collapsed={layout.railCollapsed}
             railWidth={layout.railWidth}
             onResizeRail={layout.setRailWidth}
+            onPreviewRailResize={layout.previewRailResize}
+            railResizeEpoch={layout.railResizeEpoch}
             onQueueFlyoutHost={setQueueFlyoutHost}
             activityControl={!layout.vertical ? <ActivityDock /> : undefined}
             reviewChatHeaderKey={!layout.vertical ? reviewChatHeaderKey : null}
@@ -655,6 +666,7 @@ function App() {
                   className="flex min-h-0 flex-1 flex-col"
                 >
                   <SettingsScreen
+                    titlebarHost={titlebarHost}
                     layoutPicker={{
                       mode: layout.mode,
                       onSelect: layout.selectMode,
@@ -726,9 +738,9 @@ function App() {
       <CloneRepoDialog open={cloneOpen} onOpenChange={setCloneOpen} />
       <CreateRepoDialog open={createOpen} onOpenChange={setCreateOpen} />
       <ConfirmDialogHost />
-      {documentConnection && (
+      {documentConnection && connectionItem && (
         <ConnectWorkRepoDialog
-          item={workItemFromDocument(documentConnection.document)}
+          item={connectionItem}
           closeWorkTabId={closeableTab}
           onClose={() => useUiStore.getState().clearWorkDocumentConnection()}
           onConnected={async (repo, stillValid) => {
@@ -762,6 +774,7 @@ function App() {
       )}
       <ReconnectDialog />
       <WhatsNew />
+      {workTabSwitcher}
       <ShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
       <CommandPalette
         open={paletteOpen}

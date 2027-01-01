@@ -1,0 +1,7 @@
+{
+  "kind": "fix",
+  "rationale": "Remove the independent rounded rail paint and compositing layer while preserving direct navigation geometry, selected-tab material, focus and the existing adjacent body gutter; verify actual renderer, not a synthetic panel substitute.",
+  "fragments": ["changelog.d/changed-workspace-sidebar-direct-navigation.md"],
+  "cases": ["GE-APP-007"],
+  "assertions": ["test/desktop-layout-browser/check.mjs", "test/ui-control-material-browser/check.mjs"]
+}

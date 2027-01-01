@@ -1399,3 +1399,49 @@
   outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
+
+/* Keep a single composer outline instead of a second outer footer divider. */
+.ge-review-chat-panel [class~="border-t"]:has(> .ge-mr-chat-composer) {
+  border-top: 0;
+  max-height: 78%;
+  overflow-y: auto;
+}
+
+/* Mirror Repo History's actual list/detail surfaces. The provider list has
+   no verified graph, so its columns omit that one cell. */
+.ge-mr-commits-workspace {
+  gap: 8px;
+  padding: 0 8px 8px;
+}
+.ge-mr-commits-rail,
+.ge-mr-selected-commit {
+  border-radius: var(--ge-panel-radius, 0.75rem);
+  background: var(--ge-surface, var(--card));
+}
+.ge-mr-commits-rail {
+  overflow: clip;
+  overflow-clip-margin: 5px;
+}
+.ge-mr-commits-workspace :is(.ge-mr-commit-row, .ge-mr-commit-columns) {
+  grid-template-columns: minmax(0, 1fr) minmax(65px, 24%) minmax(44px, 12%);
+}
+@container history-list (max-width: 410px) {
+  .ge-mr-commits-workspace :is(.ge-mr-commit-row, .ge-mr-commit-columns) {
+    grid-template-columns: minmax(0, 1fr) minmax(45px, 23%);
+  }
+}
+.ge-mr-selected-commit {
+  overflow: clip;
+}
+.ge-mr-selected-commit-diff {
+  overflow: hidden;
+}
+.ge-mr-commits-workspace[data-stacked] {
+  flex-direction: column;
+}
+.ge-mr-commits-workspace[data-stacked] .ge-mr-commits-rail {
+  flex: 0 1 43%;
+}
+.ge-mr-commits-workspace[data-stacked] .ge-mr-selected-commit {
+  height: auto;
+}

@@ -1,0 +1,16 @@
+{
+  "kind": "feature",
+  "rationale": "Restore the approved navigation-first shortcuts with explicit contextual collision groups, aliases that yield to user overrides, physical Ctrl versus Cmd, and a recent tab switcher. Real renderer/contract tests protect effective action, typing, menu focus, exact MR context and read-only hunk behavior. Native platform accelerators remain separately unverified.",
+  "fragments": [
+    "changelog.d/changed-vscode-keymap.md"
+  ],
+  "cases": [
+    "GE-APP-008",
+    "GE-APP-004"
+  ],
+  "assertions": [
+    "src/test/default-binding.test.ts",
+    "src/test/keyboard-section-nav-defaults.test.tsx",
+    "src/test/work-document-tabs.test.tsx"
+  ]
+}

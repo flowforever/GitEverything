@@ -1,0 +1,1 @@
+- Keep repository page tabs and pinned toolbar actions in a single horizontal scroll area without scrollbar space or vertical clipping, including keyboard focus and narrow workspace layouts.

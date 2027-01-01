@@ -1,0 +1,7 @@
+{
+  "kind": "fix",
+  "rationale": "The explicit Open worktree row action in Repo Worktrees requests Changes while reusing existing guarded checkout opening, so preexisting History and source locations remain retained without changing other entry points. Local component/store contract only.",
+  "fragments": ["changelog.d/fixed-repo-worktree-open-changes.md"],
+  "cases": ["GE-WT-002"],
+  "assertions": ["src/test/recent-worktrees-panel.test.tsx"]
+}

@@ -9,11 +9,13 @@ import {
   consumeRequiresDispatch,
   eventToBinding,
   formatBinding,
+  hasChordModifier,
   hasModifier,
   isTypeaheadKey,
 } from "@/lib/hotkeys/binding";
 import {
   defaultBindingOf,
+  effectiveAliases,
   effectiveBindings,
 } from "@/lib/hotkeys/default-binding";
 import { dispatchAction, useHotkeyAction } from "@/lib/hotkeys/hotkeys";
@@ -22,6 +24,7 @@ import {
   type ActionDef,
   type ActionId,
   CATEGORY_ORDER,
+  sharedDefaultContext,
 } from "@/lib/hotkeys/registry";
 import { matchesActionText, queryTokens } from "@/lib/hotkeys/search";
 import { useT } from "@/lib/i18n/runtime";
@@ -152,19 +155,26 @@ export const KeyboardSection = withForm({
     ): { stole: boolean; sig: string } {
       const next = { ...overrides };
       let stolenFrom: string | null = null;
+      const target = ACTIONS.find((a) => a.id === id);
+      const def = target ? defaultBindingOf(target) : null;
       if (binding) {
-        // A binding can only mean one thing: assigning it here unbinds
-        // whichever action held it before.
+        // Restoring an agreed shared default must not unbind its other
+        // contextual owner. A custom override still takes the chord globally.
         for (const action of ACTIONS) {
           if (action.id !== id && effective(action.id) === binding) {
+            if (
+              binding === def &&
+              target &&
+              sharedDefaultContext(target.id, action.id) &&
+              !Object.hasOwn(overrides, action.id)
+            )
+              continue;
             if (defaultBindingOf(action) === null) delete next[action.id];
             else next[action.id] = null;
             stolenFrom = action.label;
           }
         }
       }
-      const target = ACTIONS.find((a) => a.id === id);
-      const def = target ? defaultBindingOf(target) : null;
       if (binding === def) delete next[id];
       else next[id] = binding;
       form.setFieldValue("hotkeys", next);
@@ -183,7 +193,7 @@ export const KeyboardSection = withForm({
     const onRecordKey = useEffectEvent((e: KeyboardEvent) => {
       const id = recordingId;
       if (id === null) return;
-      if (e.key === "Tab") {
+      if (e.key === "Tab" && !hasChordModifier(e)) {
         setRecordingId(null);
         return; // don't preventDefault — let focus move out of recording
       }
@@ -239,10 +249,18 @@ export const KeyboardSection = withForm({
       if (matchesActionText(tokens, action.label, action.category)) return true;
       const binding = effective(action.id);
       if (binding === null)
-        return query.length >= 3 && "unbound".startsWith(query);
+        return (
+          (query.length >= 3 && "unbound".startsWith(query)) ||
+          effectiveAliases(overrides, action.id as ActionId).some((alias) =>
+            formatBinding(alias).toLowerCase().includes(query),
+          )
+        );
       return (
         binding.includes(query) ||
-        formatBinding(binding).toLowerCase().includes(query)
+        formatBinding(binding).toLowerCase().includes(query) ||
+        effectiveAliases(overrides, action.id as ActionId).some((alias) =>
+          formatBinding(alias).toLowerCase().includes(query),
+        )
       );
     }
 
@@ -340,6 +358,7 @@ export const KeyboardSection = withForm({
                     ? effective("fetch")
                     : null;
                 const binding = inherited ?? effective(action.id);
+                const aliases = effectiveAliases(overrides, action.id);
                 const recording = recordingId === action.id;
                 return (
                   <div
@@ -349,6 +368,11 @@ export const KeyboardSection = withForm({
                   >
                     <span className="min-w-0 flex-1 break-words text-sm font-medium">
                       {action.label}
+                      {aliases.length > 0 && (
+                        <span className="ml-2 text-xs text-muted-foreground">
+                          Also: {aliases.map(formatBinding).join(", ")}
+                        </span>
+                      )}
                       {inherited && (
                         <span className="ml-1 text-muted-foreground">
                           (from Fetch)

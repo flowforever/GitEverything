@@ -26,6 +26,7 @@ import {
   userModeActionKey,
 } from "@/lib/extensions/user-mode-actions";
 import { formatBinding } from "@/lib/hotkeys/binding";
+import { effectiveAliases } from "@/lib/hotkeys/default-binding";
 import {
   dispatchAction,
   useAvailableActions,
@@ -34,6 +35,7 @@ import {
 import { ACTIONS, type ActionId } from "@/lib/hotkeys/registry";
 import { matchesActionText, queryTokens } from "@/lib/hotkeys/search";
 import { useT } from "@/lib/i18n/runtime";
+import { useSettings } from "@/lib/settings/queries";
 import { useSeedOnOpen } from "@/lib/use-seed-on-open";
 import { cn } from "@/lib/utils";
 import { PALETTE_DIALOG_CLASS } from "./palette-dialog";
@@ -81,6 +83,7 @@ export function CommandPalette({
   const dashboardEntries = useDashboardPaletteEntries();
   const routeEntries = useRepositoryRoutePaletteEntries();
   const bindings = useEffectiveBindings();
+  const overrides = useSettings().data?.hotkeys;
   const { catalog, generation } = useUserModeActionCatalog(open);
   const [actionSelection, setActionSelection] = useState<{
     entry: UserModeActionEntry;
@@ -151,7 +154,13 @@ export function CommandPalette({
   const tokens = queryTokens(query);
   const items = [
     ...ACTIONS.filter((a) => {
-      if (a.id === "command-palette" || !available.has(a.id)) return false;
+      if (
+        ["command-palette", "workspace-quick-open", "global-search"].includes(
+          a.id,
+        ) ||
+        !available.has(a.id)
+      )
+        return false;
       return matchesActionText(tokens, a.label, a.category);
     }).map((action) => ({
       kind: "builtin" as const,
@@ -397,6 +406,10 @@ export function CommandPalette({
                     action.kind === "builtin"
                       ? bindings.get(action.actionId)
                       : null;
+                  const aliases =
+                    action.kind === "builtin"
+                      ? effectiveAliases(overrides, action.actionId)
+                      : [];
                   const groupStart =
                     action.kind === "global" &&
                     (index === 0 ||
@@ -445,9 +458,18 @@ export function CommandPalette({
                           >
                             {action.category}
                           </span>
-                          {binding && (
-                            <kbd className="shrink-0 rounded-none border bg-muted px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground">
-                              {formatBinding(binding)}
+                          {(binding || aliases.length > 0) && (
+                            <kbd
+                              title={[binding, ...aliases]
+                                .filter((b): b is string => !!b)
+                                .map(formatBinding)
+                                .join(" / ")}
+                              className="max-w-[40%] shrink-0 truncate rounded-none border bg-muted px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground"
+                            >
+                              {[binding, ...aliases]
+                                .filter((b): b is string => !!b)
+                                .map(formatBinding)
+                                .join(" / ")}
                             </kbd>
                           )}
                         </button>

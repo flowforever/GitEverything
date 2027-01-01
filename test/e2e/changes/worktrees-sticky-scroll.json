@@ -1,0 +1,12 @@
+{
+  "kind": "fix",
+  "rationale": "Separate the rounded Worktrees table panel from its single scrolling viewport and use an opaque sticky heading plus inset auto-show scroll tracks. Preserve paging, horizontal alignment, focus, and row actions.",
+  "fragments": ["changelog.d/fixed-worktrees-sticky-scroll.md"],
+  "cases": ["GE-WT-002"],
+  "assertions": [
+    "test/apple-repo-browser/check.mjs",
+    "test/desktop-layout-browser/check.mjs",
+    "test/worktree-table-scroll-check.mjs",
+    "src/test/recent-worktrees-panel.test.tsx"
+  ]
+}

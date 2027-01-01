@@ -1,0 +1,1 @@
+- Redesign MR AI Chat with a single borderless selected toolbar toggle, compact header, draft-only suggested prompts, integrated context and attachment composer, and one model and reasoning-effort popover that preserves per-chat settings and approvals.

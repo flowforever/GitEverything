@@ -44,6 +44,7 @@ export async function openBrowserMr(
     if (!stillCurrent() || item.provider !== "gitlab" || !item.isPullRequest)
       return;
     const target = {
+      provider: item.provider,
       host: item.host,
       repoFullName: item.repoFullName,
       number: item.number,

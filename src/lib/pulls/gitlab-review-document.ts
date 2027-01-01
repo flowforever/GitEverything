@@ -19,6 +19,7 @@ export function gitLabReviewDocument(
   )
     return null;
   return {
+    provider: "gitlab",
     host,
     repoFullName: origin.path,
     number,

@@ -1,0 +1,15 @@
+{
+  "kind": "feature",
+  "rationale": "Dedicated workspace visit history navigation uses the existing titlebar history actions and safety guards, with separate conflict-free platform defaults.",
+  "fragments": [
+    "changelog.d/added-workspace-history-shortcuts.md"
+  ],
+  "cases": [
+    "GE-APP-004",
+    "GE-APP-008"
+  ],
+  "assertions": [
+    "src/test/work-document-tabs.test.tsx",
+    "src/test/default-binding.test.ts"
+  ]
+}

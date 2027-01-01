@@ -1,0 +1,1 @@
+- Restore VS Code-style navigation and search shortcuts, context-aware MR and Repo commands, a recent-work-tab switcher, and focused Diff hunk navigation. Preserve explicit shortcut overrides and unbound actions, reserve Push/Pull and review mutations from colliding defaults, and show effective shortcuts in Settings.

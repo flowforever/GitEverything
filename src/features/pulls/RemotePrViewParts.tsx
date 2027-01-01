@@ -711,6 +711,11 @@ export function PrFilesPane({
     setFileListLayout(layout);
     if (shownPath) revealFile(shownPath);
   }
+  useHotkeyAction(
+    "toggle-changes-tree",
+    () => changeFileListLayout(fileListLayout === "tree" ? "flat" : "tree"),
+    interactionEnabled && !composerOpen,
+  );
   function rememberCurrentFileScroll() {
     if (continuous && !continuous.follow && shownPath && contentRef.current)
       history.rememberScroll(shownPath, contentRef.current.scrollTop);

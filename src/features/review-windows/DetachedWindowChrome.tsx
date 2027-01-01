@@ -1,6 +1,8 @@
 import { ArrowLineLeftIcon } from "@phosphor-icons/react";
-import type { ComponentProps, ReactNode } from "react";
+import { isTauri } from "@tauri-apps/api/core";
+import { type ComponentProps, type ReactNode, useRef } from "react";
 import { Button } from "@/components/ui/button";
+import { useTitlebarDragRegion } from "@/components/use-titlebar-drag-region";
 import { useT } from "@/lib/i18n/runtime";
 import "./review-windows.css";
 
@@ -35,8 +37,13 @@ export function DetachedWindowChrome({
 }) {
   const t = useT();
   const dockLabel = t("Move to Main Window");
+  const titlebarRef = useRef<HTMLElement>(null);
+  useTitlebarDragRegion(titlebarRef, isTauri());
   return (
-    <header className="detached-window-chrome gd-workspace-toolbar">
+    <header
+      ref={titlebarRef}
+      className="detached-window-chrome gd-workspace-toolbar"
+    >
       <div
         className="detached-window-native-reservation"
         aria-hidden

@@ -3,9 +3,16 @@ import { type RefObject, useEffect, useEffectEvent, useState } from "react";
 import { DisabledReasonButton } from "@/components/disabled-reason-button";
 import { focusDiffChange, markedDiffRow } from "@/features/diff/row-focus";
 import { recordDiagnostic } from "@/lib/diagnostics";
-import { hasChordModifier } from "@/lib/hotkeys/binding";
+import {
+  eventToBinding,
+  isEditableTarget,
+  isTypeaheadKey,
+  isTypeaheadTarget,
+} from "@/lib/hotkeys/binding";
+import { effectiveAliases } from "@/lib/hotkeys/default-binding";
 import { shortcutAria, shortcutTitle } from "@/lib/hotkeys/hint";
 import { useEffectiveBindings, useHotkeyAction } from "@/lib/hotkeys/hotkeys";
+import { useSettings } from "@/lib/settings/queries";
 import { useUiStore } from "@/lib/stores/ui";
 
 type SourceAnchor = { side: "old" | "new" | "markdown"; line: number };
@@ -186,6 +193,7 @@ export function PrChangesNav({
   standalone?: boolean;
 }) {
   const bindings = useEffectiveBindings();
+  const overrides = useSettings().data?.hotkeys;
   const [changes, setChanges] = useState<Changes>({
     runs: [],
     capped: false,
@@ -311,15 +319,34 @@ export function PrChangesNav({
     )
       return;
     if (
-      event.key !== " " ||
       event.isComposing ||
       event.getModifierState("AltGraph") ||
-      hasChordModifier(event) ||
       !(event.target instanceof Element) ||
       event.target.closest(KEYBOARD_CONTROLS + ", [data-flow-current=false]") ||
       host.querySelector("[data-diff-line-widget]")
     )
       return;
+    const chord = eventToBinding(event);
+    if (
+      isEditableTarget(event.target) ||
+      (chord !== null &&
+        isTypeaheadTarget(event.target) &&
+        isTypeaheadKey(chord))
+    )
+      return;
+    const forward =
+      chord !== null &&
+      [
+        bindings.get("diff-next-change"),
+        ...effectiveAliases(overrides, "diff-next-change"),
+      ].includes(chord);
+    const backward =
+      chord !== null &&
+      [
+        bindings.get("diff-previous-change"),
+        ...effectiveAliases(overrides, "diff-previous-change"),
+      ].includes(chord);
+    if (!forward && !backward) return;
     const selection = document.getSelection();
     if (
       selection &&
@@ -333,7 +360,6 @@ export function PrChangesNav({
     event.preventDefault();
     if (event.repeat || (loading && !runs.length)) return;
     if (keyboard?.arrival) keyboard.clearArrival();
-    const forward = !event.shiftKey;
     const target =
       cursor === null && marked === null && !forward
         ? runs.at(-1)
@@ -382,17 +408,19 @@ export function PrChangesNav({
         size="icon-xs"
         aria-label="Previous change"
         title={shortcutTitle(
-          "Previous change (Shift+Space)",
-          standalone ? undefined : bindings.get("diff-previous-change"),
+          "Previous change",
+          bindings.get("diff-previous-change"),
         )}
-        aria-keyshortcuts={[
-          "Shift+Space",
-          shortcutAria(
-            standalone ? undefined : bindings.get("diff-previous-change"),
-          ),
-        ]
-          .filter(Boolean)
-          .join(" ")}
+        aria-keyshortcuts={
+          [
+            shortcutAria(bindings.get("diff-previous-change")),
+            ...effectiveAliases(overrides, "diff-previous-change").map(
+              shortcutAria,
+            ),
+          ]
+            .filter(Boolean)
+            .join(" ") || undefined
+        }
         disabled={disabled || previous === undefined}
         reason={disabled ? wait : "No previous change."}
         onClick={() => navigate(false)}
@@ -403,18 +431,17 @@ export function PrChangesNav({
         variant="ghost"
         size="icon-xs"
         aria-label="Next change"
-        title={shortcutTitle(
-          "Next change (Space)",
-          standalone ? undefined : bindings.get("diff-next-change"),
-        )}
-        aria-keyshortcuts={[
-          "Space",
-          shortcutAria(
-            standalone ? undefined : bindings.get("diff-next-change"),
-          ),
-        ]
-          .filter(Boolean)
-          .join(" ")}
+        title={shortcutTitle("Next change", bindings.get("diff-next-change"))}
+        aria-keyshortcuts={
+          [
+            shortcutAria(bindings.get("diff-next-change")),
+            ...effectiveAliases(overrides, "diff-next-change").map(
+              shortcutAria,
+            ),
+          ]
+            .filter(Boolean)
+            .join(" ") || undefined
+        }
         disabled={disabled || next === undefined}
         reason={nextReason}
         onClick={() => navigate(true)}

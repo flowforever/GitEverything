@@ -21,13 +21,12 @@ import {
   PuzzlePieceIcon,
   ShieldWarningIcon,
   SlidersHorizontalIcon,
-  SparkleIcon,
   TagIcon,
   TerminalIcon,
   TreeStructureIcon,
   WarningCircleIcon,
 } from "@phosphor-icons/react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { GlassSelection } from "@/components/glass-motion";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -94,7 +93,7 @@ const GROUPS = [
     label: "CI & operations",
     tabs: ["actions", "automations", "automation-history"],
   },
-  { label: "Analysis & agents", tabs: ["agent", "findings", "insights"] },
+  { label: "Analysis & agents", tabs: ["findings", "insights"] },
 ] as const;
 // Independent columns keep a short group (e.g. just Push) from filling
 // the neighbouring group's height. New groups stay reachable in the right
@@ -117,7 +116,6 @@ const TOOL_ICONS: Partial<Record<string, typeof ClockIcon>> = {
   actions: PulseIcon,
   automations: LightningIcon,
   "automation-history": ClockIcon,
-  agent: SparkleIcon,
   findings: ShieldWarningIcon,
   insights: ChartLineUpIcon,
 };
@@ -205,6 +203,31 @@ function VSCodeIcon() {
   );
 }
 
+/** Reveal only inside this horizontal toolbar viewport; scrollIntoView can
+ * also move ancestor titlebars or the repository's vertical content. */
+export function revealRepoToolbarItem(
+  viewport: HTMLElement,
+  item: HTMLElement,
+) {
+  if (!viewport.contains(item) || viewport.clientWidth === 0) return;
+  const bounds = viewport.getBoundingClientRect();
+  const scale = viewport.offsetWidth ? bounds.width / viewport.offsetWidth : 1;
+  if (!Number.isFinite(scale) || scale <= 0) return;
+  const left = bounds.left + viewport.clientLeft * scale;
+  const right = left + viewport.clientWidth * scale;
+  const target = item.getBoundingClientRect();
+  // A very long localized label can exceed the narrow viewport. If it already
+  // spans both edges, moving it would merely clip the opposite edge.
+  if (target.left < left && target.right > right) return;
+  const delta =
+    target.left < left
+      ? target.left - left
+      : target.right > right
+        ? target.right - right
+        : 0;
+  if (Math.abs(delta) > 0.5) viewport.scrollLeft += delta / scale;
+}
+
 export function RepoWorkbenchTabs({
   repoPath,
   tab,
@@ -234,6 +257,28 @@ export function RepoWorkbenchTabs({
   const [pins, setPins] = useState(readRepoWorkbenchPins);
   const [findTool, setFindTool] = useState("");
   const [customize, setCustomize] = useState(false);
+  const navigationRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const viewport = navigationRef.current;
+    if (!viewport) return;
+    const revealActive = () => {
+      // Ignore a queued resize callback from a previous selection.
+      if (viewport.dataset.repoNavigationTab !== tab) return;
+      const active = viewport.querySelector<HTMLElement>(
+        ".ge-repo-segment[data-active]",
+      );
+      if (active) revealRepoToolbarItem(viewport, active);
+    };
+    revealActive();
+    // Width changes (window, layout, localized label, pins) keep the selected
+    // tab reachable. Manual horizontal scrolling does not resize these boxes.
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(revealActive);
+    observer.observe(viewport);
+    const segments = viewport.querySelector(".ge-repo-segments");
+    if (segments) observer.observe(segments);
+    return () => observer.disconnect();
+  }, [tab]);
   const toolQuery = findTool.trim().toLowerCase();
   const editorPath = settings?.externalEditor?.trim();
   const editorName = settings?.externalEditorName?.trim() || t("editor");
@@ -541,15 +586,23 @@ export function RepoWorkbenchTabs({
   };
   const navigation = (
     <>
-      <div className="ge-repo-navigation flex min-w-16 flex-1 items-center gap-1 overflow-x-auto">
+      <div
+        ref={navigationRef}
+        data-repo-navigation-tab={tab}
+        className="ge-repo-navigation flex min-w-16 flex-1 items-center gap-1"
+        onFocusCapture={(event) => {
+          if (event.target instanceof HTMLElement)
+            revealRepoToolbarItem(event.currentTarget, event.target);
+        }}
+      >
         <Tabs
           value={tab}
           onValueChange={(next) => onSelect(next as RepoTab)}
-          className="shrink-0"
+          className="w-max shrink-0"
         >
           <TabsList
             data-glass-group="repo"
-            className="ge-repo-segments h-auto w-max max-w-full overflow-x-auto"
+            className="ge-repo-segments h-auto w-max shrink-0"
           >
             <GlassSelection
               selector=".ge-repo-segment[data-active]"

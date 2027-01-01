@@ -36,6 +36,7 @@ import {
 import { ShortcutsDialog } from "@/features/shortcuts/ShortcutsDialog";
 import { PreviewUpdateNotice } from "@/features/updates/PreviewUpdateNotice";
 import { WelcomeScreen } from "@/features/welcome/WelcomeScreen";
+import { migrateLegacyTheme } from "@/lib/extensions/appearance-theme-resources";
 import { useHotkeyAction, useHotkeysListener } from "@/lib/hotkeys/hotkeys";
 import { queryClient } from "@/lib/query-client";
 import { DEFAULT_SETTINGS } from "@/lib/settings/heal";
@@ -78,7 +79,7 @@ const settings = {
   }),
   ...(params.has("mentioned") && { myWorkTeamLabels: ["fixture-team"] }),
   theme:
-    THEME_ORDER.find((t) => t === params.get("palette")) ??
+    THEME_ORDER.find((t) => t === migrateLegacyTheme(params.get("palette"))) ??
     (params.get("dark") === "1" ? ("dark" as const) : ("light" as const)),
 };
 if (!(params.has("loading") && page === "repositories"))
@@ -153,6 +154,13 @@ if (params.has("tabfit")) {
       ),
     ],
     [703, "Update docs"],
+    ...(params.has("compact-density")
+      ? ([
+          [9876, "Four digits with marker"],
+          [43508, "Five digits"],
+          [123456, "Six digits"],
+        ] as const)
+      : []),
   ] as const) {
     store.addBackgroundWorkDocument({
       host: "git.example.test",
@@ -189,15 +197,18 @@ if (params.has("close-remote")) {
 function WorkCloseHarness() {
   const id = useUiStore(closeableWorkTab);
   const pending = useUiStore((state) => state.workDocumentConnection);
+  const connectionItem = pending
+    ? workItemFromDocument(pending.document)
+    : null;
   const modal = useModalGateOpen();
   useHotkeysListener();
   useWorkspaceTabCloseActions(id, !modal);
   return (
     <>
       <ConfirmDialogHost />
-      {pending && (
+      {pending && connectionItem && (
         <ConnectWorkRepoDialog
-          item={workItemFromDocument(pending.document)}
+          item={connectionItem}
           closeWorkTabId={id}
           onClose={() => useUiStore.getState().clearWorkDocumentConnection()}
           onConnected={async () => {
@@ -280,6 +291,7 @@ function Fixture() {
                   activePage === "mywork" ||
                   activePage === "repositories" ||
                   activePage === "help" ||
+                  activePage === "settings" ||
                   activePage === "all-worktrees"
                     ? activePage
                     : null
@@ -303,6 +315,8 @@ function Fixture() {
                 collapsed={layout.railCollapsed}
                 railWidth={layout.railWidth}
                 onResizeRail={layout.setRailWidth}
+                onPreviewRailResize={layout.previewRailResize}
+                railResizeEpoch={layout.railResizeEpoch}
                 onSwitchLayout={layout.cycleLayout}
                 onQueueFlyoutHost={setQueueFlyoutHost}
                 activityControl={
@@ -376,6 +390,7 @@ function Fixture() {
                   />
                 ) : activePage === "settings" ? (
                   <SettingsScreen
+                    titlebarHost={layout.vertical ? titlebarHost : null}
                     layoutPicker={{
                       mode: layout.mode,
                       onSelect: layout.selectMode,

@@ -43,6 +43,8 @@ import {
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
+import { WorkspaceChatToggle } from "@/components/workspace-chat-toggle";
+import { WorkspaceToolbar } from "@/components/workspace-toolbar";
 import { AutomationsSection } from "@/features/automations/AutomationsSection";
 import { ExtensionsSection } from "@/features/extensions/ExtensionsSection";
 import { useSearchSettingLanding } from "@/features/global-search/deep-links";
@@ -196,8 +198,10 @@ function focusRailItem(root: HTMLElement | null, panel: string) {
 
 export function SettingsScreen({
   layoutPicker,
+  titlebarHost,
 }: {
   layoutPicker?: WorkTabLayoutPickerProps;
+  titlebarHost?: HTMLElement | null;
 } = {}) {
   const t = useT();
   const closeSettings = useUiStore((s) => s.closeSettings);
@@ -844,6 +848,21 @@ export function SettingsScreen({
 
   return (
     <div ref={rootRef} className="flex min-h-0 flex-1 flex-col font-sans">
+      {aiEnabled && settings.data && (
+        <WorkspaceToolbar host={titlebarHost}>
+          <div
+            className="gd-workspace-toolbar ge-workbench-toolbar ge-settings-toolbar flex min-w-0 flex-1 items-center justify-end px-2"
+            data-inline={!titlebarHost || undefined}
+          >
+            <WorkspaceChatToggle
+              open={settingsChatOpen}
+              label={t("AI Chat")}
+              title={t("AI Chat")}
+              onToggle={() => setSettingsChatOpen((open) => !open)}
+            />
+          </div>
+        </WorkspaceToolbar>
+      )}
       {settings.isPending ? (
         <div className="mx-auto w-full max-w-2xl space-y-3 p-6">
           <Skeleton className="h-6 w-40" />
@@ -851,22 +870,6 @@ export function SettingsScreen({
         </div>
       ) : (
         <div className="ge-settings-frame flex min-h-0 flex-1 flex-col gap-3 overflow-hidden px-3 py-3 sm:px-5">
-          <header className="ge-page-heading">
-            <div aria-hidden className="ge-page-title">
-              {t("Settings")}
-            </div>
-            <p>{t("Personalize GitEverything and manage integrations")}</p>
-            {aiEnabled && settings.data && !settingsChatOpen && (
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => setSettingsChatOpen(true)}
-              >
-                <SparkleIcon data-icon="inline-start" />
-                {t("AI Chat")}
-              </Button>
-            )}
-          </header>
           <div className="flex min-h-0 flex-1 gap-3 overflow-hidden">
             <NavRail
               ariaLabel={t("Settings sections")}

@@ -1,0 +1,1 @@
+- Redesigned the expanded and compact Workspace Sidebar with a continuous theme-aware tint, no decorative outline or shadow, and a quiet borderless selected tab highlight. Keyboard focus and high-contrast selection remain visible.

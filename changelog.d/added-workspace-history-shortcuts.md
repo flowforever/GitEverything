@@ -1,0 +1,1 @@
+- Add configurable Page Tab back/forward shortcuts for actual workspace visit history, separate from adjacent tab, repository and diff navigation.

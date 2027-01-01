@@ -74,7 +74,7 @@ Review 顶部工具栏将作者、当前来源分支和目标分支放在分类�
 - **Conversation**：查看作者、分支、评审者、指派人、标签与讨论。MR 信息与讨论一起滚动；指派人、评审者和标签直接显示。指派人和评审者的姓名不带边框；有权限时可点击字段名编辑。MR 操作与项目路径、编号在顶部同一行，窄窗口可横向滚动按钮。标签沿用 My Works 的圆角色块样式。合并受阻时，分支名下方会突出显示原因，即使流水线已通过也会显示。流水线状态在 Stack 上方单独一行；有冲突才显示冲突提示。点击 Stack 标题整行可展开或收起成员。点击任一分支旁的复制图标可复制完整分支名。讨论时间线可隐藏非讨论事件；对于能验证到对应版本的行内讨论，会显示相关 diff 上下文。支持的文件类型会对 diff 片段和建议改动做语法高亮，并保留增删标记。评论中的 Markdown 代码块可在开头的反引号后填上语言名来启用高亮。
   GitLab MR 编号旁的 **我已审查**代表你已审批或近期评论过 LGTM。
   **审批要求**仍单独显示整个 MR 的正式审批要求是否满足。
-- **Commits**：按提交核对改动。**Changes**：把空间留给文件树和 diff；用文件列表的开关切换改动文件与全部文件。新增或删除的文本文件默认用 **Unified**（行内）；在 **Diff options** 为当前文件选 **Split**（并排）不会更改已保存的布局。
+- **Commits**：左栏持续显示提交列表和当前提交的 Changes 文件树。点击提交仅更新右侧该提交的详情、准确 Diff 和评论；两个列表各自滚动，可折叠并通过拖动分隔线或上下方向键调整高度。选择提交不会修改当前检出。**Changes**：把空间留给文件树和 diff；用文件列表的开关切换改动文件与全部文件。新增或删除的文本文件默认用 **Unified**（行内）；在 **Diff options** 为当前文件选 **Split**（并排）不会更改已保存的布局。
 - **LGTM**：输入框已有正文时，在最后追加一行；为空时直接发出一条 LGTM 评论。它不等同于 GitLab 的 **Approve**。审批或合并前仍需按项目要求核对 CI 和权限。
 
 **Description** 使用整宽卡片，点右侧箭头可收起或展开，复制图标复制 Markdown。
@@ -198,3 +198,9 @@ Panel 可关闭，也可上下跳转。**Add review draft** 只加入本地待�
 ![Review center — Horizontal](../assets/screenshots/ai-review-center-horizontal-light.webp)
 
 ![Findings in Changes — Compact](../assets/screenshots/ai-review-findings-compact-light.webp)
+
+默认快捷键使用 VS Code 风格：**Option/Alt+1–4** 切换 MR 子页，**Cmd/Ctrl+P** Quick Open，**Cmd/Ctrl+F** 搜索当前区域，**Cmd/Ctrl+Shift+F** 优先搜索当前 MR 或 Repo，再回到 GitEverything 聚合搜索。**Space / Shift+Space** 仅在当前聚焦 Diff 中跳转改动（包括 Markdown）；**Cmd/Ctrl+Shift+P** 或 **Cmd/Ctrl+K** 打开 Command Palette；**Ctrl+Tab** 打开最近访问 Tab，释放 Control 后切换。Settings → Keyboard 显示实际生效的快捷键与别名，保留用户已配置以及显式取消的绑定。不增加 Approve、Merge、Submit 的默认键。
+
+当代码 Diff 获得键盘焦点时，**Ctrl+G** 打开 Go to source line，选择 Before / After 并输入真实源码行号；折叠或截断行需先打开 Full file 或展开上下文。**Option/Alt+Z** 切换 Word wrap，也可以在 Diff options 修改，跨视图记忆。F12 打开解析后的源码预览；目前没有独立的行内 Peek 命令，也没有逐文件 Reviewed 状态。
+
+**Workspace Page Tab 浏览历史：** macOS 使用 Cmd+Option+左右方向键，Windows/Linux 使用 Ctrl+Alt+[ / ]，按访问顺序前进/后退，不是相邻 Tab 或 Diff 文件历史。顶栏箭头显示当前绑定，可在 Settings → Keyboard 自定义或解除绑定；关闭的 Tab 自动跳过，新访问清空前进记录。

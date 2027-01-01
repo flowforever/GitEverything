@@ -1,0 +1,17 @@
+{
+  "kind": "fix",
+  "rationale": "One borderless top toolbar Chat toggle with actual open state for MR, Repo and Settings, preserving MR shortcuts, Repo session origin and Settings native scope; remove only redundant Settings introduction and duplicate Repo Agent pin. Keep the horizontal inline Settings toolbar fixed at the shared toolbar row height rather than allowing the page flex column to center Chat; the vertical owned toolbar host retains its existing sizing.",
+  "fragments": [
+    "changelog.d/changed-unified-workspace-chat-toolbar.md"
+  ],
+  "cases": [
+    "GE-AI-005",
+    "GE-APP-007"
+  ],
+  "assertions": [
+    "src/test/settings-leave-guard.test.tsx",
+    "src/test/repo-global-search.test.tsx",
+    "src/test/repository-workbench-redesign.test.tsx",
+    "test/desktop-layout-browser/check.mjs"
+  ]
+}

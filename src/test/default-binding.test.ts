@@ -1,17 +1,36 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { createElement } from "react";
+import { describe, expect, it, vi } from "vitest";
 import { eventToBinding, isMac } from "@/lib/hotkeys/binding";
 import {
+  bindingCandidates,
   defaultBindingOf,
+  effectiveAliases,
   effectiveBindings,
 } from "@/lib/hotkeys/default-binding";
+import { useHotkeyAction, useHotkeysListener } from "@/lib/hotkeys/hotkeys";
 import {
   ACTIONS,
   type ActionId,
   resolveDefaultBinding,
+  sharedDefaultContext,
 } from "@/lib/hotkeys/registry";
+import { DEFAULT_SETTINGS } from "@/lib/settings/heal";
+import { settingsKeys } from "@/lib/settings/queries";
 
-const NAV_IDS = new Set<string>(["go-back", "go-forward"]);
+const NAV_IDS = new Set<string>([
+  "go-back",
+  "go-forward",
+  "pr-file-back",
+  "pr-file-forward",
+  "work-mru-next",
+  "work-mru-previous",
+  "diff-go-to-line",
+  "workspace-history-back",
+  "workspace-history-forward",
+]);
 
 function action(id: ActionId) {
   const found = ACTIONS.find((a) => a.id === id);
@@ -27,6 +46,51 @@ describe("resolveDefaultBinding", () => {
     expect(resolveDefaultBinding(action("go-forward"), false)).toBe(
       "alt+right",
     );
+  });
+
+  it("resolves distinct workspace history keys and honors user reassignment", () => {
+    expect(resolveDefaultBinding(action("workspace-history-back"), true)).toBe(
+      "mod+alt+left",
+    );
+    expect(
+      resolveDefaultBinding(action("workspace-history-forward"), true),
+    ).toBe("mod+alt+right");
+    expect(resolveDefaultBinding(action("workspace-history-back"), false)).toBe(
+      "mod+alt+[",
+    );
+    expect(
+      resolveDefaultBinding(action("workspace-history-forward"), false),
+    ).toBe("mod+alt+]");
+    expect(
+      effectiveBindings({ "workspace-history-back": null }).get(
+        "workspace-history-back",
+      ),
+    ).toBeNull();
+    expect(
+      effectiveBindings({ "workspace-history-back": "f10" }).get(
+        "workspace-history-back",
+      ),
+    ).toBe("f10");
+    expect(effectiveBindings(undefined).get("go-back")).toBe("alt+left");
+    expect(effectiveBindings(undefined).get("work-previous-document")).toBe(
+      "mod+shift+[",
+    );
+    expect(
+      eventToBinding(
+        new KeyboardEvent("keydown", {
+          key: "ArrowLeft",
+          metaKey: true,
+          altKey: true,
+        }),
+        true,
+      ),
+    ).toBe("mod+alt+left");
+    expect(
+      eventToBinding(
+        new KeyboardEvent("keydown", { key: "[", ctrlKey: true, altKey: true }),
+        false,
+      ),
+    ).toBe("mod+alt+[");
   });
 
   it("gives every other action the same default on both platforms", () => {
@@ -57,13 +121,18 @@ describe("resolveDefaultBinding", () => {
     }
   });
 
-  it("resolves no two actions to the same default on either platform", () => {
+  it("resolves only intentional context pairs to the same default on either platform", () => {
     for (const mac of [true, false]) {
       const seen = new Map<string, string>();
       for (const a of ACTIONS) {
         const def = resolveDefaultBinding(a, mac);
         if (def === null) continue;
-        expect(seen.get(def), `${a.id} on mac=${mac}`).toBeUndefined();
+        const previous = seen.get(def);
+        if (previous)
+          expect(
+            sharedDefaultContext(a.id, previous as ActionId),
+            `${a.id} collides with ${previous} on mac=${mac}`,
+          ).toBe(true);
         seen.set(def, a.id);
       }
     }
@@ -96,6 +165,70 @@ describe("resolveDefaultBinding", () => {
     expect(defaultBindingOf(action("go-forward"))).toBe("alt+right");
     // An action with no macOS row reads its registry row.
     expect(defaultBindingOf(action("open-settings"))).toBe("mod+,");
+  });
+});
+
+describe("restored VS Code-style map", () => {
+  it("prioritizes MR and repo actions before the global fallback while leaving writes unbound", () => {
+    const entries = bindingCandidates({});
+    expect(entries.get("mod+p")).toEqual([
+      "review-quick-open",
+      "workspace-quick-open",
+    ]);
+    expect(entries.get("mod+shift+f")).toEqual([
+      "search-pr-changes",
+      "repo-search",
+      "global-search",
+    ]);
+    expect(entries.get("mod+shift+p")).toEqual(["command-palette"]);
+    expect(entries.get("mod+k")).toEqual(["command-palette"]);
+    expect(entries.get("alt+1")).toEqual([
+      "review-section-conversation",
+      "tab-changes",
+    ]);
+    expect(entries.get("alt+5")).toEqual([
+      "pr-copy-source-branch",
+      "tab-actions",
+    ]);
+    const bindings = effectiveBindings({});
+    expect(bindings.get("push")).toBeNull();
+    expect(bindings.get("pull")).toBeNull();
+    expect(bindings.get("submit-review")).toBeNull();
+  });
+  it("suppresses all default aliases on explicit unbind or override and honors legacy custom assignments", () => {
+    expect(
+      effectiveAliases({ "command-palette": null }, "command-palette"),
+    ).toEqual([]);
+    expect(
+      bindingCandidates({ "command-palette": null }).get("mod+k"),
+    ).toBeUndefined();
+    expect(bindingCandidates({ push: "mod+p" }).get("mod+p")).toEqual(["push"]);
+    expect(bindingCandidates({ push: "mod+k" }).get("mod+k")).toEqual(["push"]);
+    expect(
+      bindingCandidates({ "review-quick-open": null }).get("mod+p"),
+    ).toEqual(["workspace-quick-open"]);
+    expect(bindingCandidates({ "tab-changes": "alt+1" }).get("alt+1")).toEqual([
+      "tab-changes",
+    ]);
+  });
+  it("distinguishes physical mac Control and Command without disturbing earlier shortcuts", () => {
+    const key = (key: string, opts: KeyboardEventInit) =>
+      new KeyboardEvent("keydown", { key, ...opts });
+    expect(eventToBinding(key("-", { ctrlKey: true }), true)).toBe("ctrl+-");
+    expect(eventToBinding(key("-", { metaKey: true }), true)).toBe("mod+-");
+    expect(
+      eventToBinding(
+        key("_", { ctrlKey: true, shiftKey: true, code: "Minus" }),
+        true,
+      ),
+    ).toBe("ctrl+shift+-");
+    expect(eventToBinding(key("Tab", { ctrlKey: true }), true)).toBe(
+      "ctrl+tab",
+    );
+    expect(eventToBinding(key("Tab", { ctrlKey: true }), false)).toBe(
+      "mod+tab",
+    );
+    expect(eventToBinding(key("p", { ctrlKey: true }), true)).toBe("mod+p");
   });
 });
 
@@ -151,4 +284,56 @@ describe("effectiveBindings", () => {
     const inherited = Object.create({ "go-back": "x", "show-branches": "y" });
     expect(effectiveBindings(inherited).get("go-back")).toBe(backDefault);
   });
+});
+
+it("routes actual key events by live context and leaves user override/typing intact", () => {
+  const mr = vi.fn(),
+    repo = vi.fn(),
+    global = vi.fn(),
+    push = vi.fn();
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  client.setQueryData(settingsKeys.settings, DEFAULT_SETTINGS);
+  function Host({
+    mrEnabled,
+    repoEnabled,
+  }: {
+    mrEnabled: boolean;
+    repoEnabled: boolean;
+  }) {
+    useHotkeysListener();
+    useHotkeyAction("search-pr-changes", mr, mrEnabled);
+    useHotkeyAction("repo-search", repo, repoEnabled);
+    useHotkeyAction("global-search", global);
+    useHotkeyAction("push", push);
+    return createElement("input", { "aria-label": "Editing" });
+  }
+  const view = (m: boolean, r: boolean) =>
+    createElement(QueryClientProvider, {
+      client,
+      children: createElement(Host, { mrEnabled: m, repoEnabled: r }),
+    });
+  const rendered = render(view(true, true));
+  const search = () =>
+    fireEvent.keyDown(document.body, {
+      key: "F",
+      shiftKey: true,
+      ctrlKey: true,
+    });
+  search();
+  expect(mr).toHaveBeenCalledTimes(1);
+  expect(repo).not.toHaveBeenCalled();
+  rendered.rerender(view(false, true));
+  search();
+  expect(repo).toHaveBeenCalledTimes(1);
+  rendered.rerender(view(false, false));
+  search();
+  expect(global).toHaveBeenCalledTimes(1);
+  fireEvent.keyDown(screen.getByRole("textbox", { name: "Editing" }), {
+    key: " ",
+    shiftKey: true,
+  });
+  expect(push).not.toHaveBeenCalled();
+  rendered.unmount();
 });

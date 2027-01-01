@@ -234,6 +234,75 @@ describe("My Works GitHub aggregation", () => {
     );
     expect(githubReads).toHaveLength(before);
   });
+  it("keeps Mine and Mentioned Me table geometry consistent with mixed providers without inventing GitHub Mentioned rows", async () => {
+    settings = { ...settings, myWorkIncludeGitHub: true };
+    for (const verticalTabs of [false, true]) {
+      useUiStore.setState({ view: "mywork", workCategory: "mine" });
+      const client = new QueryClient({
+        defaultOptions: { queries: { retry: false } },
+      });
+      const view = render(
+        <QueryClientProvider client={client}>
+          <MyWorkScreen verticalTabs={verticalTabs} />
+        </QueryClientProvider>,
+      );
+      await screen.findByText("github change 1");
+      const mineRow = (await screen.findByText("gitlab change 1")).closest(
+        "[data-my-work-url]",
+      )!;
+      const header = () =>
+        view.container.querySelector(".work-list > div:first-child");
+      const mineHeader = header()?.className;
+      expect(header()).toHaveTextContent("Pull / merge request");
+      expect(header()).toHaveTextContent("Pipeline");
+      // A GitHub-only filter narrows real data, not the table column seats.
+      fireEvent.change(
+        screen.getByRole("combobox", { name: "Work provider" }),
+        {
+          target: { value: "github" },
+        },
+      );
+      await waitFor(() =>
+        expect(screen.queryByText("gitlab change 1")).toBeNull(),
+      );
+      await screen.findByText("github change 1");
+      expect(header()?.className).toBe(mineHeader);
+      expect(header()).toHaveTextContent("Pipeline");
+      expect(
+        screen
+          .getByText("github change 1")
+          .closest("[data-my-work-url]")
+          ?.querySelector('[title^="Pipeline:"]'),
+      ).toBeNull();
+
+      const before = githubReads.length;
+      if (verticalTabs) {
+        fireEvent.change(
+          screen.getByRole("combobox", { name: "Work queues" }),
+          {
+            target: { value: "mentioned" },
+          },
+        );
+      } else {
+        fireEvent.click(screen.getByRole("tab", { name: /^Mentioned Me/ }));
+      }
+      const mentioned = (await screen.findByText("gitlab change 7")).closest(
+        "[data-my-work-url]",
+      )!;
+      expect(screen.queryByText("github change 1")).toBeNull();
+      expect(
+        screen.queryByRole("combobox", { name: "Work provider" }),
+      ).toBeNull();
+      expect(header()?.className).toBe(mineHeader);
+      expect(header()).toHaveTextContent("Pull / merge request");
+      expect(header()).toHaveTextContent("Pipeline");
+      expect(mentioned.className).toBe(mineRow.className);
+      expect(githubReads).toHaveLength(before);
+      view.unmount();
+      client.clear();
+    }
+  });
+
   it("keeps the Mentioned Me MR table and pipeline columns when every repository is collapsed", async () => {
     settings = { ...settings, myWorkIncludeGitHub: false };
     const client = new QueryClient({

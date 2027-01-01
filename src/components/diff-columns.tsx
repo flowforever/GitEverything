@@ -7,6 +7,7 @@ import {
   useRef,
 } from "react";
 import { ResizeSeparator } from "@/components/resize-separator";
+import { DiffGoToLine } from "@/features/diff/DiffGoToLine";
 import { DiffTextSearch } from "@/features/diff/DiffTextSearch";
 import { useRenderedTextCaret } from "@/features/diff/rendered-text-caret";
 import { useDiffRowFocus } from "@/features/diff/row-focus";
@@ -79,6 +80,7 @@ export function DiffColumns({
         } as CSSProperties
       }
     >
+      <DiffGoToLine contentRef={contentRef} identity={focusIdentity} />
       {searchable && !parentSearch && (
         <DiffTextSearch contentRef={contentRef} />
       )}

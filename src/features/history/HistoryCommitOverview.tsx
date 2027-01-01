@@ -1,5 +1,6 @@
+import "@/features/repository/repo-workbench.css";
 import { GitCommitIcon } from "@phosphor-icons/react";
-import { useEffect } from "react";
+import { type ReactNode, useEffect } from "react";
 import { CopyIconButton } from "@/components/CopyIconButton";
 import { CommitAuthorAvatar } from "@/components/commit-author-avatar";
 import { DiffStat, DiffStatSlot } from "@/components/diff-stat";
@@ -13,6 +14,7 @@ import {
   useCommitParents,
 } from "@/lib/git/queries";
 import { useT } from "@/lib/i18n/runtime";
+import { parseableDate } from "@/lib/time";
 
 export function HistoryCommitOverview({
   repoPath,
@@ -25,7 +27,6 @@ export function HistoryCommitOverview({
   current?: boolean;
   onOpen: (path?: string) => void;
 }) {
-  const t = useT();
   const details = useCommitDetails(repoPath, hash);
   const files = useCommitFiles(repoPath, hash);
   const parents = useCommitParents(repoPath, hash);
@@ -57,8 +58,91 @@ export function HistoryCommitOverview({
     recordDiagnostic("history_changes_open_requested");
   }
   return (
+    <CommitOverview
+      identity={JSON.stringify([repoPath, hash])}
+      hash={hash}
+      commit={
+        commit
+          ? {
+              subject: commit.subject,
+              author: commit.author,
+              email: commit.authorEmail,
+              date: commit.date,
+              body: commit.body,
+            }
+          : null
+      }
+      commitError={details.isError}
+      changed={changed}
+      filesError={files.isError}
+      ready={ready}
+      current={current}
+      parentRows={parents.isSuccess ? parents.data : null}
+      parentsError={parents.isError}
+      onOpen={open}
+      onCopyStart={() => recordDiagnostic("history_hash_copy_started")}
+      onCopyResult={(copied) =>
+        recordDiagnostic(
+          copied ? "history_hash_copy_succeeded" : "history_hash_copy_failed",
+        )
+      }
+    />
+  );
+}
+
+/** One read-only overview layout for local and provider commits. Data
+ * authority, capabilities and query state remain owned by each caller. */
+export function CommitOverview({
+  identity,
+  hash,
+  commit,
+  commitError = false,
+  changed,
+  filesError = false,
+  ready,
+  current = true,
+  parentRows,
+  parentsError = false,
+  parentsUnavailable = false,
+  onOpen,
+  onCopyStart,
+  onCopyResult,
+  notice,
+}: {
+  identity: string;
+  hash: string;
+  commit: {
+    subject: ReactNode;
+    author: string;
+    email?: string;
+    date?: string | null;
+    body?: ReactNode;
+  } | null;
+  commitError?: boolean;
+  changed:
+    | {
+        path: string;
+        added: number;
+        deleted: number;
+        isBinary?: boolean;
+        binaryKind?: import("@/lib/git/types").DiffStatEntry["binaryKind"];
+      }[]
+    | null;
+  filesError?: boolean;
+  ready: boolean;
+  current?: boolean;
+  parentRows: { hash: string; subject: string }[] | null;
+  parentsError?: boolean;
+  parentsUnavailable?: boolean;
+  onOpen: (path?: string) => void;
+  onCopyStart?: () => void;
+  onCopyResult?: (copied: boolean) => void;
+  notice?: ReactNode;
+}) {
+  const t = useT();
+  return (
     <ScrollArea
-      key={JSON.stringify([repoPath, hash])}
+      key={identity}
       className="ge-history-overview flex min-h-0 flex-1 overflow-hidden"
     >
       <section
@@ -72,14 +156,8 @@ export function HistoryCommitOverview({
               text={hash}
               label={t("Copy commit SHA")}
               toast={t("Copied")}
-              onCopyStart={() => recordDiagnostic("history_hash_copy_started")}
-              onCopyResult={(copied) =>
-                recordDiagnostic(
-                  copied
-                    ? "history_hash_copy_succeeded"
-                    : "history_hash_copy_failed",
-                )
-              }
+              onCopyStart={onCopyStart}
+              onCopyResult={onCopyResult}
             />
           ) : (
             <span className="size-6" aria-hidden />
@@ -87,7 +165,7 @@ export function HistoryCommitOverview({
         </div>
         {!commit ? (
           <p role="status" className="text-xs text-muted-foreground">
-            {details.isError
+            {commitError
               ? t("Couldn't load commit details")
               : t("Loading commit details…")}
           </p>
@@ -99,10 +177,12 @@ export function HistoryCommitOverview({
             <span className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
               <CommitAuthorAvatar
                 name={commit.author}
-                email={commit.authorEmail}
+                email={commit.email ?? ""}
               />
               <span className="min-w-0 flex-1 truncate">{commit.author}</span>
-              <RelativeTime date={commit.date} />
+              {commit.date && parseableDate(commit.date) && (
+                <RelativeTime date={commit.date} />
+              )}
             </span>
             <span className="font-mono text-xs text-muted-foreground">
               {hash.slice(0, 12)}
@@ -117,6 +197,7 @@ export function HistoryCommitOverview({
             )}
           </>
         )}
+        {notice}
         <div className="flex flex-col gap-2">
           <div className="flex items-center justify-between gap-2">
             <h4 className="text-xs font-semibold">
@@ -142,7 +223,7 @@ export function HistoryCommitOverview({
                 className="ge-history-file flex min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs hover:bg-accent"
                 title={file.path}
                 disabled={!ready}
-                onClick={() => open(file.path)}
+                onClick={() => onOpen(file.path)}
               >
                 <span className="min-w-0 flex-1 truncate font-mono">
                   {file.path}
@@ -157,14 +238,15 @@ export function HistoryCommitOverview({
             ))
           ) : (
             <p className="text-xs text-muted-foreground">
-              {files.isError
+              {filesError
                 ? t("Couldn't load changed files")
                 : t("Loading files…")}
             </p>
           )}
           <Button
             type="button"
-            onClick={() => open()}
+            aria-label={t("Open commit changes")}
+            onClick={() => onOpen()}
             disabled={!ready}
             className="mt-1"
           >
@@ -173,9 +255,9 @@ export function HistoryCommitOverview({
         </div>
         <div className="space-y-1">
           <h4 className="text-xs font-semibold">{t("Parent commit")}</h4>
-          {parents.isSuccess ? (
-            parents.data.length ? (
-              parents.data.map((parent) => (
+          {parentRows ? (
+            parentRows.length ? (
+              parentRows.map((parent) => (
                 <div
                   key={parent.hash}
                   className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground"
@@ -196,7 +278,9 @@ export function HistoryCommitOverview({
             )
           ) : (
             <p className="text-xs text-muted-foreground">
-              {parents.isError ? t("Parents unavailable") : t("Loading…")}
+              {parentsError || parentsUnavailable
+                ? t("Parents unavailable")
+                : t("Loading…")}
             </p>
           )}
         </div>

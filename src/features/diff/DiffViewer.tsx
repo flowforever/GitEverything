@@ -1,7 +1,11 @@
 import { LocalReferenceHost } from "@/features/pulls/definition/LocalReferenceHost";
 import { oneSidedTextDiff } from "@/lib/git/diff-split";
 import { RestingDiffLoading } from "./DiffRestingFallback";
-import { useFullFilePreference, useMarkdownFileView } from "./view-preferences";
+import {
+  useFullFilePreference,
+  useMarkdownFileView,
+  useWordWrapPreference,
+} from "./view-preferences";
 import "./agent-follow-lines.css";
 import { DiffFileViewToggle } from "./DiffFileViewToggle";
 import { DiffPathControlsHost } from "./DiffPathRow";
@@ -2631,6 +2635,7 @@ function StagingDiffView({
   const containerRef = useRef<HTMLDivElement>(null);
   const showFullRef = useRef<HTMLButtonElement>(null);
   const { interactive, phase } = useDiffPaneHold();
+  const [wordWrap] = useWordWrapPreference();
   const activeRepo = useUiStore((s) => s.repoPath);
   const { syntaxMap, customLanguages } = useEffectiveSyntax(activeRepo);
   const deferredText = useDeferredValue(diffText);
@@ -3604,7 +3609,7 @@ function StagingDiffView({
           }
           diffViewTheme={isDark ? "dark" : "light"}
           diffViewHighlight
-          diffViewWrap
+          diffViewWrap={wordWrap}
           diffViewFontSize={12}
           extendData={extendData}
           renderExtendLine={renderExtendLine}

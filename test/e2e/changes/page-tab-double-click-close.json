@@ -1,0 +1,13 @@
+{
+  "kind": "feature",
+  "rationale": "Use the exact existing close lifecycle after a second primary click on the same closable tab; preserve single-click activation and existing MR/Settings draft guards; never count a nested close or popup click toward a neighboring tab.",
+  "fragments": [
+    "changelog.d/added-page-tab-double-click-close.md"
+  ],
+  "cases": [
+    "GE-APP-004"
+  ],
+  "assertions": [
+    "src/test/work-document-tabs.test.tsx"
+  ]
+}

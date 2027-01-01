@@ -61,6 +61,7 @@ export function CommitFilesRail({
   onHoverPath,
   className,
   available = true,
+  embedded = false,
 }: {
   repoPath: string;
   hash: string;
@@ -71,6 +72,7 @@ export function CommitFilesRail({
   onHoverPath?: (path: string) => void;
   className?: string;
   available?: boolean;
+  embedded?: boolean;
 }) {
   const t = useT();
   const [layout, setLayout] = useState<PrFileListLayout>("tree");
@@ -118,6 +120,7 @@ export function CommitFilesRail({
   return (
     <PrFilesTree
       key={scope}
+      embedded={embedded}
       files={rows}
       repoPath={repoPath}
       blameRev={hash}

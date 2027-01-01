@@ -25,6 +25,7 @@ import {
   fileTreeRowStyle,
 } from "@/components/file-tree-row";
 import type { OpenedFilesModel } from "@/components/opened-files";
+import { usePanelActive } from "@/components/panel-portal";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import {
@@ -33,9 +34,11 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { FileRowActions } from "@/features/history/FileRowActions";
+import { copyText } from "@/lib/clipboard";
 import { recordDiagnostic } from "@/lib/diagnostics";
 import type { BinaryKind } from "@/lib/git/types";
 import { hasChordModifier } from "@/lib/hotkeys/binding";
+import { useHotkeyAction } from "@/lib/hotkeys/hotkeys";
 import { useT } from "@/lib/i18n/runtime";
 import { listKeyboardNav } from "@/lib/list-keyboard-nav";
 import {
@@ -112,6 +115,7 @@ export function PrFilesTree({
   defaultWidth,
   openedFiles,
   extraSections,
+  embedded = false,
   aiFindingCounts,
 }: {
   aiFindingCounts?: ReadonlyMap<
@@ -135,6 +139,7 @@ export function PrFilesTree({
   defaultWidth?: number;
   openedFiles?: OpenedFilesModel;
   extraSections?: ReactNode;
+  embedded?: boolean;
 }) {
   const t = useT();
   const [filter, setFilter] = useState("");
@@ -560,21 +565,52 @@ export function PrFilesTree({
   const canCollapse = rows.some(
     (row) => row.kind === "folder" && folderExpanded(shownFolders, row.path),
   );
+  const toggleDirectories = () => {
+    pendingReveal.current = null;
+    pendingFocus.current = null;
+    (query ? setSearchFolders : setFolders)({
+      allFiles,
+      defaultCollapsed: canCollapse,
+      expanded: new Map(),
+    });
+  };
+  const panelActive = usePanelActive();
+  const canReveal = !!effectivePath && !!findRevealTarget(effectivePath);
+  useHotkeyAction(
+    "focus-file-tree",
+    () => {
+      treeRef.current
+        ?.querySelector<HTMLElement>('[role="treeitem"][tabindex="0"]')
+        ?.focus({ preventScroll: true });
+    },
+    panelActive && rows.length > 0,
+  );
+  useHotkeyAction(
+    "toggle-file-directories",
+    toggleDirectories,
+    panelActive && layout === "tree" && hasFolders,
+  );
+  useHotkeyAction(
+    "reveal-current-file",
+    () => {
+      if (effectivePath) revealPath(effectivePath);
+    },
+    panelActive && canReveal,
+  );
+  useHotkeyAction(
+    "copy-current-file-path",
+    () => {
+      if (effectivePath) void copyText(effectivePath, "Path copied");
+    },
+    panelActive && !!effectivePath,
+  );
   const actions = (
     <FileTreeDirectoryActions
       tree={layout === "tree"}
       hasFolders={hasFolders}
       canCollapse={canCollapse}
-      onToggle={() => {
-        pendingReveal.current = null;
-        pendingFocus.current = null;
-        (query ? setSearchFolders : setFolders)({
-          allFiles,
-          defaultCollapsed: canCollapse,
-          expanded: new Map(),
-        });
-      }}
-      canReveal={!!effectivePath && !!findRevealTarget(effectivePath)}
+      onToggle={toggleDirectories}
+      canReveal={canReveal}
       onReveal={() => {
         if (effectivePath) revealPath(effectivePath);
       }}
@@ -589,6 +625,7 @@ export function PrFilesTree({
       defaultWidth={defaultWidth}
       openedFiles={openedFiles}
       extraSections={extraSections}
+      embedded={embedded}
       flyoutScope={JSON.stringify([repoPath, blameRev])}
       header={typeof header === "function" ? header(actions) : header}
       headerClassName="flex-1 pl-0"

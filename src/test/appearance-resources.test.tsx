@@ -89,16 +89,15 @@ it("consumes the fixed catalog in real Appearance Settings and commits remembere
   expect(choices.map((option) => option.textContent)).toEqual(
     THEME_ORDER.map((key) => hostThemeResources.labels[key]),
   );
-  expect(choices).toHaveLength(31);
-  await user.click(
-    screen.getByRole("option", { name: "Mist Blue · White workspace" }),
-  );
-  await waitFor(() => expect(stored.lightTheme).toBe("mist-blue-white"));
+  expect(choices).toHaveLength(23);
+  await user.click(screen.getByRole("option", { name: "Mist Blue" }));
+  await waitFor(() => expect(stored.lightTheme).toBe("mist-blue"));
   const root = document.documentElement;
-  expect(root.dataset.theme).toBe("mist-blue-white");
+  expect(root.dataset.theme).toBe("mist-blue");
   expect(root.style.getPropertyValue("--primary")).toBe("#225D95");
-  expect(root.style.getPropertyValue("--sidebar")).toBe("#E5EEF9");
-  expect(root.hasAttribute("data-white-workspace")).toBe(true);
+  expect(root.style.getPropertyValue("--sidebar")).toBe("");
+  expect(root.hasAttribute("data-white-workspace")).toBe(false);
+  expect(screen.queryByText("Light themes with white workspace")).toBeNull();
   await user.click(select);
   await user.click(await screen.findByRole("option", { name: "Deep Ocean" }));
   await waitFor(() => expect(stored.darkTheme).toBe("deep-ocean"));
@@ -107,34 +106,34 @@ it("consumes the fixed catalog in real Appearance Settings and commits remembere
   expect(root.hasAttribute("data-white-workspace")).toBe(false);
   await user.click(screen.getByRole("button", { name: "System" }));
   await waitFor(() => expect(stored.theme).toBe("system"));
-  expect(root.dataset.theme).toBe("mist-blue-white");
+  expect(root.dataset.theme).toBe("mist-blue");
   scheme.matches = true;
   scheme.listener?.();
   expect(root.dataset.theme).toBe("deep-ocean");
   expect(JSON.parse(localStorage.getItem("gd-theme") ?? "{}")).toEqual({
     theme: "system",
-    lightTheme: "mist-blue-white",
+    lightTheme: "mist-blue",
     darkTheme: "deep-ocean",
   });
   expect(vi.mocked(saveSettingsPatch).mock.calls).toEqual([
     [
       {
-        theme: "mist-blue-white",
-        lightTheme: "mist-blue-white",
+        theme: "mist-blue",
+        lightTheme: "mist-blue",
         darkTheme: "dark",
       },
     ],
     [
       {
         theme: "deep-ocean",
-        lightTheme: "mist-blue-white",
+        lightTheme: "mist-blue",
         darkTheme: "deep-ocean",
       },
     ],
     [
       {
         theme: "system",
-        lightTheme: "mist-blue-white",
+        lightTheme: "mist-blue",
         darkTheme: "deep-ocean",
       },
     ],
@@ -182,8 +181,10 @@ it("keeps fallback themes safe and actual file icons bundled with neutral folder
     '{"theme":"external-css","lightTheme":"invalid","darkTheme":"invalid"}',
   );
   initTheme();
-  expect(document.documentElement.dataset.theme).toBe("light");
-  expect(document.documentElement.style.getPropertyValue("--primary")).toBe("");
+  expect(document.documentElement.dataset.theme).toBe("apple-neutral-light");
+  expect(document.documentElement.style.getPropertyValue("--primary")).toBe(
+    "#41454A",
+  );
   const { container, rerender } = render(
     <>
       <ReviewFileIcon path="docs/index.ts" />

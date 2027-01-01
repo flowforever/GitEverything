@@ -40,10 +40,12 @@ export type UserModeActionEntry = Readonly<{
   exact: DisabledExecutableExact;
   action: UserModeActionDeclaration;
 }>;
+export type MrActionScope = Readonly<{ repoPath: string; headSha: string }>;
 export type UserModeActionCatalog = Readonly<{
   kind: "user-mode-actions";
   targetPrepared: boolean;
   workerAvailable: boolean;
+  expiresInMs?: number;
   actions: readonly UserModeActionEntry[];
 }>;
 export type UserModeActionValue = Readonly<{
@@ -229,17 +231,20 @@ export function sameUserModeAction(
 export function decodeUserModeActionCatalog(
   raw: unknown,
 ): UserModeActionCatalog | null {
-  const row = shape(raw, [
-    "kind",
-    "targetPrepared",
-    "workerAvailable",
-    "actions",
-  ]);
+  const row = shape(
+    raw,
+    ["kind", "targetPrepared", "workerAvailable", "actions"],
+    ["expiresInMs"],
+  );
   if (
     !row ||
     row.kind !== "user-mode-actions" ||
     typeof row.targetPrepared !== "boolean" ||
     typeof row.workerAvailable !== "boolean" ||
+    (row.expiresInMs !== undefined &&
+      (!integer(row.expiresInMs) ||
+        row.expiresInMs < 0 ||
+        row.expiresInMs > 600000)) ||
     !Array.isArray(row.actions) ||
     row.actions.length > 128
   )
@@ -271,6 +276,9 @@ export function decodeUserModeActionCatalog(
     kind: "user-mode-actions",
     targetPrepared: row.targetPrepared,
     workerAvailable: row.workerAvailable,
+    ...(typeof row.expiresInMs === "number"
+      ? { expiresInMs: row.expiresInMs }
+      : {}),
     actions,
   };
 }

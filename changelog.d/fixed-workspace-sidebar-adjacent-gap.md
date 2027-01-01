@@ -1,0 +1,1 @@
+- Reduced the external gap between the vertical Workspace Sidebar and adjacent page panels, preserving existing controls, resizers, internal padding and the compact toolbar's minimum collision-free spacing.

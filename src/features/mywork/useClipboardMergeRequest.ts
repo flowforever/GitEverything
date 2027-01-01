@@ -206,6 +206,7 @@ export function useClipboardMergeRequest(
           matchLocalRepos(item, recents),
         );
         const target = {
+          provider: item.provider,
           host: item.host,
           repoFullName: item.repoFullName,
           number: item.number,

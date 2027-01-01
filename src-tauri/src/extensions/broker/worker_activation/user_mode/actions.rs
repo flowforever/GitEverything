@@ -2,7 +2,7 @@
 //! but exactly one context-only call; never opens ordinary Host permissions.
 use super::*;
 use super::super::user_mode_host::{HostFrame,manifest::actions::{
-    ActionDeclaration,ActionSubmission,ResultTone,ResultRow,ResultTable,validate_submission,validate_result,
+    ActionDeclaration,ActionSubmission,ActionSurface,ResultTone,ResultRow,ResultTable,validate_submission,validate_result,
 }};
 use std::collections::BTreeMap;
 use tauri::Emitter;
@@ -32,15 +32,28 @@ pub(crate) struct ActionCatalogEntry{exact:Exact,action:ActionDeclaration}
 #[serde(rename_all="camelCase")]
 pub(crate) struct ActionCatalog{
     kind:&'static str,target_prepared:bool,worker_available:bool,actions:Vec<ActionCatalogEntry>,
+    #[serde(skip_serializing_if="Option::is_none")] expires_in_ms:Option<u64>,
+}
+/// Optional presentation filter for the MR toolbar. The declaration still
+/// runs only against the explicitly native-prepared local checkout and HEAD.
+#[derive(Deserialize)]
+#[serde(rename_all="camelCase",deny_unknown_fields)]
+pub(crate) struct MrActionScope{repo_path:String,head_sha:String}
+fn unavailable_mr_catalog()->ActionCatalog{
+    ActionCatalog{kind:"user-mode-actions",target_prepared:false,worker_available:false,actions:Vec::new(),expires_in_ms:None}
 }
 #[tauri::command]
-pub(crate) async fn executable_user_mode_action_catalog(window:WebviewWindow)->Result<ActionCatalog>{
+pub(crate) async fn executable_user_mode_action_catalog(window:WebviewWindow,mr_scope:Option<MrActionScope>)->Result<ActionCatalog>{
     let owner=UserModeOwner::capture(&window)?;
     let runtime=window.app_handle().try_state::<UserModeRuntime>().ok_or_else(unavailable)?;
-    let available=tokio::time::timeout(CONFIRM_LIMIT,runtime.worker(window.app_handle().clone())).await
-        .is_ok_and(|worker|worker.is_ok());
-    owner.recheck(&window)?;
-    let actions=operation(window.app_handle().clone(),|store|{
+    let target=if let Some(scope)=&mr_scope{
+        match tokio::time::timeout(CONFIRM_LIMIT,WorkerTargetLease::capture_user_mode_matching(&window,&scope.repo_path,&scope.head_sha)).await{
+            Ok(Ok(target))=>Some(target),
+            _=>return Ok(unavailable_mr_catalog()),
+        }
+    }else{None};
+    let scoped=target.is_some();
+    let actions=operation(window.app_handle().clone(),move|store|{
         let mut entries=Vec::new();
         for exact in store.quarantine_list()?{
             let (enabled,developer_allowed,compatible,role)=store.user_mode_status(&exact)?;
@@ -51,11 +64,21 @@ pub(crate) async fn executable_user_mode_action_catalog(window:WebviewWindow)->R
                 entries.push(ActionCatalogEntry{exact:exact.clone(),action:action.clone()});
             }
         }
+        if scoped{entries.retain(|entry|entry.action.surfaces.iter().any(|surface|matches!(surface,ActionSurface::Mr|ActionSurface::ContextMenu)));}
         Ok(entries)
     }).await?;
+    if scoped&&actions.is_empty(){return Ok(unavailable_mr_catalog());}
+    let available=tokio::time::timeout(CONFIRM_LIMIT,runtime.worker(window.app_handle().clone())).await
+        .is_ok_and(|worker|worker.is_ok());
     owner.recheck(&window)?;
-    Ok(ActionCatalog{kind:"user-mode-actions",target_prepared:WorkerTargetLease::user_mode_prepared(&window),
-        worker_available:available,actions})
+    let expires_in_ms=if let Some(target)=&target{
+        if !tokio::time::timeout(CONFIRM_LIMIT,target.recheck_user_mode(&window)).await.is_ok_and(|result|result.is_ok())||target.confirm_current_head_generation().is_err(){
+            return Ok(unavailable_mr_catalog());
+        }
+        Some(target.deadline().saturating_duration_since(Instant::now()).as_millis() as u64)
+    }else{None};
+    Ok(ActionCatalog{kind:"user-mode-actions",target_prepared:target.is_some()||WorkerTargetLease::user_mode_prepared(&window),
+        worker_available:available,actions,expires_in_ms})
 }
 #[derive(Serialize)]
 #[serde(rename_all="camelCase")]
@@ -67,7 +90,7 @@ pub(crate) struct ActionResult{
 }
 #[tauri::command]
 pub(crate) async fn executable_user_mode_action_run(window:WebviewWindow,identity:Exact,action_id:String,request_id:String,
-    values:Vec<ActionSubmission>)->Result<ActionResult>{
+    values:Vec<ActionSubmission>,mr_scope:Option<MrActionScope>)->Result<ActionResult>{
     let owner=UserModeOwner::capture(&window)?;
     let request=request_nonce(&request_id)?;
     if !super::super::user_mode_host::manifest::actions::id_valid(&action_id){return Err(unavailable());}
@@ -76,9 +99,13 @@ pub(crate) async fn executable_user_mode_action_run(window:WebviewWindow,identit
     let check=identity.clone();
     let (profile,component)=operation(window.app_handle().clone(),move|store|typed_material(&store,&check)).await?;
     let action=profile.actions().iter().find(|action|action.id==action_id).cloned().ok_or_else(unavailable)?;
+    if mr_scope.is_some()&&!action.surfaces.iter().any(|surface|matches!(surface,ActionSurface::Mr|ActionSurface::ContextMenu)){return Err(unavailable());}
     let data=validate_submission(&action,values).map_err(|_|unavailable())?;
-    let target=tokio::time::timeout(CONFIRM_LIMIT,WorkerTargetLease::capture_user_mode(&window)).await
-        .map_err(|_|unavailable())?.map_err(|_|unavailable())?;
+    let target=tokio::time::timeout(CONFIRM_LIMIT,async{
+        if let Some(scope)=&mr_scope{
+            WorkerTargetLease::capture_user_mode_matching(&window,&scope.repo_path,&scope.head_sha).await
+        }else{WorkerTargetLease::capture_user_mode(&window).await}
+    }).await.map_err(|_|unavailable())?.map_err(|_|unavailable())?;
     let checkout=target.display_checkout().map_err(|_|unavailable())?;
     let revision=target.context().head().to_owned();
     let exact_input=serde_json::to_string(&data).map_err(|_|unavailable())?;

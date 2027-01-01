@@ -1,0 +1,1 @@
+- Add exact source-line navigation in focused code diffs with Ctrl+G, and a remembered Word wrap option with Option/Alt+Z. Preserve text editing and prevent native history navigation through an open dialog.

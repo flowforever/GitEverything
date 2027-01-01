@@ -150,6 +150,15 @@
   background: var(--ge-shell);
 }
 
+/* Non-native compact chrome must free physical clearance without widening the body gutter.
+   Keep all three controls intact; only the chrome may need a later start;
+   native traffic lights and every other layout retain their leading inset. */
+.work-vertical-chrome:not([data-titlebar]):has(
+  .work-layout-toggle[data-layout="compact"]
+) {
+  padding-inline-start: 4px;
+}
+
 .work-vertical-chrome-title {
   min-width: 0;
   max-width: min(64%, 48rem);
@@ -175,18 +184,34 @@
   overflow: hidden;
   margin: var(--ge-workspace-panel-gap, 6px) 9px 10px 10px;
   border: 0;
-  border-radius: var(--ge-rail-radius);
-  background: linear-gradient(
-    160deg,
-    var(--ge-rail-tint),
-    var(--ge-rail-base) 48%,
-    var(--ge-rail-tint-end)
+  /* This is the window's navigation region, not an independent rounded
+     surface. Retain its layout, overflow and grip; only individual active
+     tabs paint a selection. */
+  border-radius: 0;
+  --workspace-rail-selected: color-mix(
+    in oklab,
+    var(--primary) 17%,
+    var(--ge-shell)
   );
-  box-shadow: var(--ge-rail-shadow);
+  --workspace-rail-ink: color-mix(
+    in oklab,
+    var(--primary) 70%,
+    var(--foreground)
+  );
+  background: transparent;
+  box-shadow: none;
+}
+
+.dark .work-document-strip.work-vertical-tabs {
+  --workspace-rail-selected: color-mix(
+    in oklab,
+    var(--primary) 15%,
+    var(--ge-shell)
+  );
 }
 
 .work-vertical-tabs[data-collapsed] {
-  flex-basis: 58px;
+  flex-basis: var(--work-compact-rail-width, 46px);
 }
 
 /* The same right-side flyout can extend beyond either vertical rail. Keep
@@ -313,6 +338,12 @@
   width: 7px;
   cursor: col-resize;
   touch-action: none;
+}
+
+/* The 7px compact gripper occupies the existing external 8px panel gap.
+   Keep the compact buttons' full hit targets and quiet untinted edge. */
+.work-vertical-tabs[data-collapsed] .work-rail-resizer {
+  right: -7px;
 }
 
 .work-rail-resizer::after {
@@ -482,20 +513,23 @@
    inactive tabs are transparent and the existing hover/focus styles remain. */
 .work-vertical-tabs .work-document-pill.is-current {
   border-color: transparent;
-  background: color-mix(in oklab, var(--primary) 9%, var(--ge-surface));
-  color: var(--primary);
+  background: var(--workspace-rail-selected);
+  box-shadow: none;
+  color: var(--workspace-rail-ink);
 }
 
-.work-vertical-tabs[data-collapsed] .work-document-pill.is-current {
-  background: color-mix(in oklab, var(--primary) 13%, var(--ge-surface));
+@media (forced-colors: active) {
+  .work-vertical-tabs :is([role="tab"], button):focus-visible {
+    outline-color: Highlight;
+  }
 }
 
 .work-vertical-tabs[data-collapsed] .work-vertical-fixed {
-  padding-inline: 5px;
+  padding-inline: 2px;
 }
 
 .work-vertical-tabs[data-collapsed] .work-vertical-scroll {
-  padding-inline: 5px;
+  padding-inline: 2px;
 }
 
 .work-titlebar-document [role="tab"] {
@@ -620,9 +654,6 @@
      margin removes at most one, keeping the real controls separate. */
   margin-inline-end: min(0px, var(--work-titlebar-leading-space, 0px));
   align-self: stretch;
-}
-:where(.gd-desktop-content) {
-  padding-inline-start: var(--work-titlebar-content-inset, 0px);
 }
 .work-titlebar-leading-space:has(+ .work-titlebar-workspace-host:empty) {
   display: none;

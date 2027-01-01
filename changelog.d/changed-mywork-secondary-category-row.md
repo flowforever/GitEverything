@@ -1,0 +1,1 @@
+- Removed the duplicate My Work category row so the list starts directly beneath the existing toolbar. The personal queue shows all personal work; the original queue dropdown, status filters and other controls remain available.
