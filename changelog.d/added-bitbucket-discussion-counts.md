@@ -1,0 +1,1 @@
+- Show a Bitbucket pull request's published inline Discussion count after a recent complete verified Detail read. Unvisited, incomplete, changed, expired or unverified pull requests display Unknown instead of guessing from the provider's comment count.

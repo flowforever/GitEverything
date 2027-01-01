@@ -108,6 +108,8 @@ const NETWORK_COMMANDS = [
   // These commands return live authenticated provider metadata, not local status.
   "forge_pr_auto_merge_state",
   "forge_work_discussion_counts",
+  // Cached rows still require one authenticated Bitbucket viewer proof when a receipt exists.
+  "forge_bb_cached_discussion_counts",
 ];
 // system_health probes local CLIs, but its gh/glab auth checks validate online.
 const MIXED_COMMANDS = ["system_health"];

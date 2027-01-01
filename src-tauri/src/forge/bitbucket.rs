@@ -19,6 +19,9 @@
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
+#[path = "bitbucket_count_receipts.rs"]
+pub(crate) mod count_receipts;
+
 use chrono::{DateTime, FixedOffset};
 use serde::{Deserialize, Serialize};
 use tauri_plugin_http::reqwest;
@@ -280,6 +283,7 @@ pub async fn set_account(email: &str, token: &str) -> AppResult<BbAccountInfo> {
     let display_name = user.display_name.clone();
 
     // Validated — persist all entries (blocking keyring writes off-thread).
+    let _discussion_receipts = count_receipts::mutation();
     let (kr_email, kr_token, kr_username, kr_display_name) = (
         email.clone(),
         token.clone(),
@@ -330,6 +334,7 @@ pub async fn set_account(email: &str, token: &str) -> AppResult<BbAccountInfo> {
 /// Disconnect the Bitbucket account — delete all keyring entries (a missing
 /// entry is tolerated).
 pub async fn clear_account() -> AppResult<()> {
+    let _discussion_receipts = count_receipts::mutation();
     tauri::async_runtime::spawn_blocking(|| {
         crate::secrets::delete_forge_secret(BB_HOST, KEY_EMAIL)?;
         crate::secrets::delete_forge_secret(BB_HOST, KEY_TOKEN)?;
@@ -833,63 +838,262 @@ fn global_search_description(
     }
 }
 
-fn global_search_comments(comments: GlobalSearchList, matches_text: &impl Fn(&str) -> bool) -> (bool, bool) {
+// Provider-owned cursor only. Retain no comment content. A wrong or
+// unrepresentable continuation is an incomplete search, not exhaustion.
+const GLOBAL_SEARCH_COMMENTS: usize = 100;
+const GLOBAL_SEARCH_COMMENT_PAGES: usize = 100;
+
+#[derive(Clone)]
+pub(super) struct GlobalSearchDiscussion {
+    number: u64,
+    url: String,
+    // Preserve the exact provider timestamp, including sub-millisecond
+    // precision that the display-oriented MyWorkItem normalization removes.
+    stamp: String,
+    next: String,
+    seen: Vec<[u8; 32]>,
+}
+
+fn global_search_stamp(row: &serde_json::Value) -> Option<&str> {
+    row.get("updated_on").and_then(serde_json::Value::as_str)
+        .filter(|s| s.len() <= 64 && chrono::DateTime::parse_from_rfc3339(s).is_ok())
+}
+
+fn global_search_comment_route(repo: &str, number: u64) -> AppResult<String> {
+    if number == 0 { return Err(AppError::InvalidArgument("Invalid Bitbucket PR.".into())); }
+    Ok(format!("{}/{number}/comments", global_search_route(repo)?))
+}
+
+fn global_search_comment_next(route: &str, next: &str) -> Option<String> {
+    let canonical = global_search_next(route, next)?;
+    let url = reqwest::Url::parse(&canonical).ok()?;
+    // Comments are read unfiltered. Never let a pagination link change the
+    // returned fields, add a search predicate or address a sibling collection.
+    let mut keys = std::collections::HashSet::new();
+    let mut cursors = 0;
+    for (key, value) in url.query_pairs() {
+        if !keys.insert(key.clone()) { return None; }
+        match key.as_ref() {
+            "pagelen" if value.parse::<usize>().is_ok_and(|n| n > 0 && n <= GLOBAL_SEARCH_COMMENTS) => {},
+            "page" if value.parse::<u64>().is_ok_and(|n| n > 1) => cursors += 1,
+            "cursor" if !value.is_empty() && value.len() <= 1536 => cursors += 1,
+            _ => return None,
+        }
+    }
+    (cursors == 1).then_some(canonical)
+}
+
+fn global_search_cursor_digest(cursor: &str) -> [u8;32] {
+    // The path and scope are proved separately. Canonicalize query order to
+    // detect a provider repeating one opaque cursor with reordered parameters.
+    let key=if let Ok(url)=reqwest::Url::parse(cursor) {
+        let mut pairs:Vec<_>=url.query_pairs().collect();
+        pairs.sort_unstable();
+        serde_json::to_vec(&pairs).expect("cursor pairs")
+    } else { cursor.as_bytes().to_vec() };
+    ring::digest::digest(&ring::digest::SHA256, &key).as_ref()
+        .try_into().expect("SHA256")
+}
+
+fn global_search_proved_parent(
+    number:u64, url:&str, stamp:&str, row:&serde_json::Value, repo:&str,
+) -> Option<MyWorkItem> {
+    let item=global_search_item(row,repo)?;
+    (item.number==number && item.url==url
+        && global_search_stamp(row)==Some(stamp)).then_some(item)
+}
+
+impl GlobalSearchDiscussion {
+    fn first(item:&MyWorkItem, row:&serde_json::Value, next:String) -> Option<Self> {
+        let stamp = global_search_stamp(row)?;
+        let route = global_search_comment_route(&item.repo_full_name,item.number).ok()?;
+        let initial = format!("{BB_API_BASE}{route}?pagelen={GLOBAL_SEARCH_COMMENTS}");
+        if global_search_comment_next(&route,&next).as_deref() != Some(next.as_str()) {
+            return None;
+        }
+        Some(Self { number:item.number, url:item.url.clone(), stamp:stamp.into(),
+            seen:vec![global_search_cursor_digest(&initial),global_search_cursor_digest(&next)], next })
+    }
+
+    fn same_parent(&self, row:&serde_json::Value, repo:&str) -> Option<MyWorkItem> {
+        global_search_proved_parent(self.number,&self.url,&self.stamp,row,repo)
+    }
+
+    fn advance(mut self, next:Option<String>, partial:&mut bool) -> Option<Self> {
+        let next = next?;
+        let digest = global_search_cursor_digest(&next);
+        if self.seen.len() >= GLOBAL_SEARCH_COMMENT_PAGES || self.seen.contains(&digest) {
+            *partial = true;
+            return None;
+        }
+        self.seen.push(digest);
+        self.next = next;
+        Some(self)
+    }
+}
+
+#[cfg(test)]
+pub(super) fn global_search_discussion_fixture(number:u64) -> GlobalSearchDiscussion {
+    let row=serde_json::json!({"id":number,"title":"Synthetic","state":"OPEN",
+        "updated_on":"2026-01-01T00:00:00.000001Z",
+        "destination":{"repository":{"full_name":"team/repo"}},
+        "links":{"html":{"href":format!("https://bitbucket.org/team/repo/pull-requests/{number}")}}});
+    let item=global_search_item(&row,"team/repo").unwrap();
+    let next=format!("{BB_API_BASE}{}?page=2",global_search_comment_route("team/repo",number).unwrap());
+    GlobalSearchDiscussion::first(&item,&row,next).unwrap()
+}
+
+// Mirror the published PR discussion surface: pending comments are not
+// rendered even when the current viewer authored them. Missing/null flags
+// default false as in BbComment; any explicitly malformed flag is unproved.
+fn global_search_comment_published(note:&serde_json::Value) -> Option<bool> {
+    let flag=|key|match note.get(key) {
+        None|Some(serde_json::Value::Null)=>Some(false),
+        Some(value)=>value.as_bool(),
+    };
+    Some(!flag("deleted")? && !flag("pending")?)
+}
+
+fn global_search_comments(
+    route:&str, comments: GlobalSearchList, matches_text: &impl Fn(&str) -> bool,
+) -> (bool, Option<String>, bool) {
     let mut content = false;
-    let mut partial = comments.next.as_ref().is_some_and(|next| !next.is_empty())
-        || comments.values.len() > 100;
-    for note in comments.values.iter().take(100) {
-        if note.get("deleted").and_then(serde_json::Value::as_bool) == Some(true) {
-            continue;
+    let mut partial = comments.values.len() > GLOBAL_SEARCH_COMMENTS;
+    for note in comments.values.iter().take(GLOBAL_SEARCH_COMMENTS) {
+        match global_search_comment_published(note) {
+            Some(true)=>{},
+            Some(false)=>continue,
+            None=>{partial=true;continue;}
         }
         match note.pointer("/content/raw").and_then(serde_json::Value::as_str) {
             Some(body) => content |= matches_text(body),
             None => partial = true,
         }
     }
-    (content, partial)
+    let verified_next = comments.next.as_deref().and_then(|next|global_search_comment_next(route,next))
+        .filter(|_|!comments.values.is_empty());
+    partial |= comments.next.is_some() && verified_next.is_none();
+    (content, verified_next, partial)
 }
 
-/// One bounded collection page; a discussion search may read one comments page
-/// per verified PR (ten PRs max). Return only metadata and a local match flag.
+/// Only a PR-specific pending task can request the next page. Validate both
+/// parent reads around the comment request. No arbitrary provider URL is
+/// accepted, and no query/note body enters the process-local token table.
+pub(super) struct GlobalSearchDiscussionPage {
+    pub(super) item: MyWorkItem,
+    pub(super) content: bool,
+    pub(super) next: Option<GlobalSearchDiscussion>,
+    pub(super) partial: bool,
+}
+
+pub(super) async fn global_search_resume_discussion(
+    creds:&BbCredentials, repo:&str, task:GlobalSearchDiscussion,
+    matches_text:impl Fn(&str)->bool,
+) -> AppResult<GlobalSearchDiscussionPage> {
+    let changed = || AppError::Bitbucket("Bitbucket discussion identity changed or unavailable.".into());
+    let route = global_search_comment_route(repo,task.number)?;
+    if global_search_comment_next(&route,&task.next).as_deref()!=Some(task.next.as_str()) {
+        return Err(changed());
+    }
+    let parent_path = format!("{}/{}",global_search_route(repo)?,task.number);
+    let before: serde_json::Value = http::bb_global_search_json(creds,&parent_path).await?;
+    let item = task.same_parent(&before,repo).ok_or_else(changed)?;
+    drop(before);
+    let comments: GlobalSearchList = http::bb_global_search_json(creds,&task.next).await?;
+    let (matched,next,mut partial)=global_search_comments(&route,comments,&matches_text);
+    let after: serde_json::Value=http::bb_global_search_json(creds,&parent_path).await?;
+    task.same_parent(&after,repo).ok_or_else(changed)?;
+    drop(after);
+    let next=task.advance(next,&mut partial);
+    Ok(GlobalSearchDiscussionPage {item,content:matched,next,partial})
+}
+
+// The collection row is the initial parent proof. A positive comment hit or
+// resumable cursor is not accepted until a fresh exact parent read agrees with
+// the original raw stamp, URL and number. A failed proof never erases a valid
+// title/description match already obtained from the collection row.
+fn global_search_accept_first_discussion(
+    item:&MyWorkItem, row:&serde_json::Value, repo:&str, matched:bool, next:Option<String>,
+    after:Option<&serde_json::Value>, partial:&mut bool,
+) -> (bool,Option<GlobalSearchDiscussion>) {
+    if !matched && next.is_none() { return (false,None); }
+    let proved=global_search_stamp(row).and_then(|stamp| {
+        after.and_then(|fresh|global_search_proved_parent(item.number,&item.url,stamp,fresh,repo))
+    }).is_some();
+    if !proved { *partial=true; return (false,None); }
+    let task=next.and_then(|next| {
+        let task=GlobalSearchDiscussion::first(item,row,next);
+        *partial |= task.is_none();
+        task
+    });
+    (matched,task)
+}
+
+/// One bounded collection page; a discussion search reads at most one page per
+/// verified PR (ten PRs max). Subsequent pages are task metadata only.
+pub(super) struct GlobalSearchPage {
+    pub(super) items: Vec<(MyWorkItem, bool)>,
+    pub(super) next: Option<String>,
+    pub(super) pending: Vec<GlobalSearchDiscussion>,
+    pub(super) partial: bool,
+}
+
 pub(super) async fn global_search_page(
     creds: &BbCredentials,
     repo: &str,
     cursor_url: Option<&str>,
     discussions: bool,
     matches_text: impl Fn(&str) -> bool,
-) -> AppResult<(Vec<(MyWorkItem, bool)>, Option<String>, bool)> {
+) -> AppResult<GlobalSearchPage> {
     let route = global_search_route(repo)?;
     let page_size = if discussions { 10 } else { 50 };
     let first = format!("{BB_API_BASE}{}", global_search_first(&route, page_size));
     let url = cursor_url.unwrap_or(&first);
+    if cursor_url.is_some() && global_search_next(&route,url).as_deref()!=Some(url) {
+        return Err(AppError::InvalidArgument("Invalid Bitbucket search continuation.".into()));
+    }
     let page: GlobalSearchList = http::bb_global_search_json(creds, url).await?;
     let mut partial = page.values.len() > page_size;
     let mut items = Vec::new();
+    let mut pending = Vec::new();
+    let mut seen = std::collections::HashSet::new();
     for row in page.values.iter().take(page_size) {
         let Some(item) = global_search_item(row, repo) else {
             partial = true;
             continue;
         };
+        if !seen.insert(item.number) { partial=true; continue; }
         let (mut content, description_partial) = global_search_description(row, &matches_text);
         partial |= description_partial;
-        if discussions {
-            let path = format!("{route}/{}/comments?pagelen=100", item.number);
+        if discussions && global_search_stamp(row).is_none() {
+            // No provider stamp is available to prove the discussion's parent.
+            // Avoid even issuing the comment request; retain list metadata.
+            partial=true;
+        } else if discussions {
+            let comments_route = global_search_comment_route(repo,item.number)?;
+            let path = format!("{comments_route}?pagelen={GLOBAL_SEARCH_COMMENTS}");
             match http::bb_global_search_json::<GlobalSearchList>(creds, &path).await {
                 Ok(comments) => {
-                    let (matched, truncated) = global_search_comments(comments, &matches_text);
-                    content |= matched;
+                    let (matched, next, truncated) = global_search_comments(&comments_route,comments, &matches_text);
                     partial |= truncated;
+                    if matched || next.is_some() {
+                        let parent_path=format!("{route}/{}",item.number);
+                        let after=http::bb_global_search_json::<serde_json::Value>(creds,&parent_path).await.ok();
+                        let (proved,task)=global_search_accept_first_discussion(
+                            &item,row,repo,matched,next,after.as_ref(),&mut partial,
+                        );
+                        content |= proved;
+                        if let Some(task)=task {pending.push(task);}
+                    }
                 }
                 Err(_) => partial = true,
             }
         }
         items.push((item, content));
     }
-    let next = page.next.filter(|next| !next.is_empty());
-    let verified_next = next.as_deref().and_then(|next| global_search_next(&route, next))
-        .filter(|next| next != url);
-    partial |= next.is_some() && verified_next.is_none();
-    Ok((items, verified_next, partial))
+    let verified_next = page.next.as_deref().and_then(|next|global_search_next(&route,next)).filter(|next|next!=url);
+    partial |= page.next.is_some() && verified_next.is_none();
+    Ok(GlobalSearchPage {items,next:verified_next,pending,partial})
 }
 
 #[cfg(test)]
@@ -929,11 +1133,120 @@ mod global_search_tests {
         assert_eq!(global_search_description(&json!({ "rendered":{"description":{"raw":"needle"}} }), &matches), (true, false));
         assert_eq!(global_search_description(&json!({}), &matches), (false, true));
         let parse = |v| serde_json::from_value::<GlobalSearchList>(v).unwrap();
+        let route=global_search_comment_route("team/repo",12).unwrap();
         assert!(serde_json::from_value::<GlobalSearchList>(json!({})).is_err());
-        assert_eq!(global_search_comments(parse(json!({"values":[]})), &matches), (false, false));
-        assert_eq!(global_search_comments(parse(json!({"values":[{"deleted":true,"content":{"raw":"needle"}}]})), &matches), (false, false));
-        assert_eq!(global_search_comments(parse(json!({"values":[{"content":{"raw":"needle"}}],"next":"unread"})), &matches), (true, true));
-        assert_eq!(global_search_comments(parse(json!({"values":[{"id":2}]})), &matches), (false, true));
+        assert_eq!(global_search_comments(&route,parse(json!({"values":[]})), &matches), (false, None, false));
+        assert_eq!(global_search_comments(&route,parse(json!({"values":[{"deleted":true,"content":{"raw":"needle"}}]})), &matches), (false, None, false));
+        assert_eq!(global_search_comments(&route,parse(json!({"values":[{"content":{"raw":"needle"}}],"next":"unread"})), &matches), (true, None, true));
+        assert_eq!(global_search_comments(&route,parse(json!({"values":[{"id":2}]})), &matches), (false, None, true));
+    }
+
+    fn search_pr(stamp:&str,number:u64) -> serde_json::Value {
+        json!({"id":number,"title":"Plain","description":"Unrelated","state":"OPEN",
+            "updated_on":stamp,"destination":{"repository":{"full_name":"team/repo"}},
+            "links":{"html":{"href":format!("https://bitbucket.org/team/repo/pull-requests/{number}")}}})
+    }
+
+    #[test]
+    fn later_comment_match_is_local_and_valid_links_are_not_partial() {
+        let route=global_search_comment_route("team/repo",12).unwrap();
+        let url=format!("{BB_API_BASE}{route}?page=2&pagelen=100");
+        let matches=|text:&str|text.contains("needle");
+        let (matched,next,partial)=global_search_comments(&route,
+            serde_json::from_value(json!({"values":[{"content":{"raw":"unrelated"}}],"next":url})).unwrap(),&matches);
+        assert!(!matched && !partial);
+        let row=search_pr("2026-01-01T00:00:00.000001Z",12);
+        let item=global_search_item(&row,"team/repo").unwrap();
+        let task=GlobalSearchDiscussion::first(&item,&row,next.unwrap()).unwrap();
+        assert_eq!(task.same_parent(&row,"team/repo").unwrap().number,12);
+        // Same displayed millisecond, different provider stamp is stale.
+        assert!(task.same_parent(&search_pr("2026-01-01T00:00:00.000002Z",12),"team/repo").is_none());
+        assert!(task.same_parent(&search_pr("2026-01-01T00:00:00.000001Z",13),"team/repo").is_none());
+        let later=serde_json::from_value(json!({"values":[{"content":{"raw":"needle second page"}}]})).unwrap();
+        assert_eq!(global_search_comments(&route,later,&matches),(true,None,false));
+        let mut partial=false;
+        assert!(task.clone().advance(None,&mut partial).is_none() && !partial);
+        let repeated=task.next.clone();
+        assert!(task.clone().advance(Some(repeated),&mut partial).is_none() && partial);
+        let mut partial=false;
+        let reordered=format!("{BB_API_BASE}{route}?pagelen=100&page=2");
+        assert!(task.clone().advance(Some(reordered),&mut partial).is_none() && partial);
+        let mut capped=task;
+        capped.seen.resize(GLOBAL_SEARCH_COMMENT_PAGES,[0;32]);
+        let mut partial=false;
+        assert!(capped.advance(Some(format!("{BB_API_BASE}{route}?page=3")),&mut partial).is_none() && partial);
+    }
+
+    #[test]
+    fn comment_cursor_never_changes_collection_or_filter_and_invalid_next_is_partial() {
+        let route=global_search_comment_route("team/repo",12).unwrap();
+        let root=format!("{BB_API_BASE}{route}");
+        for bad in [
+            format!("{root}?q=private"),format!("{root}?page=2&q=foo"),format!("{root}?page=2&fields=values"),
+            format!("{root}?page=2&page=3"),format!("{root}?page=2&pagelen=101"),format!("{root}?page=0"),
+            format!("{root}?page=2#fragment"),format!("{root}?page=2&cursor=abc"),format!("{root}?page=1"),
+            "https://api.bitbucket.org/2.0/repositories/team/repo/pullrequests/13/comments?page=2".into(),
+            "https://api.bitbucket.org.evil.test/2.0/repositories/team/repo/pullrequests/12/comments?page=2".into(),
+            "https://user@api.bitbucket.org/2.0/repositories/team/repo/pullrequests/12/comments?page=2".into(),
+        ] {
+            assert!(global_search_comment_next(&route,&bad).is_none(),"{bad}");
+            let comments=serde_json::from_value(json!({"values":[],"next":bad})).unwrap();
+            assert_eq!(global_search_comments(&route,comments,&|_|false),(false,None,true));
+        }
+        assert_eq!(global_search_comment_next(&route,&format!("{root}?cursor=opaque%2Bvalue&pagelen=25")).as_deref(),
+            Some(format!("{root}?cursor=opaque%2Bvalue&pagelen=25").as_str()));
+    }
+
+    #[test]
+    fn initial_positive_match_and_continuation_require_unchanged_exact_parent() {
+        let row=search_pr("2026-01-01T00:00:00.000001Z",12);
+        let item=global_search_item(&row,"team/repo").unwrap();
+        let next=Some(format!("{BB_API_BASE}{}?page=2",global_search_comment_route("team/repo",12).unwrap()));
+        let stale=search_pr("2026-01-01T00:00:00.000002Z",12);
+        let other=search_pr("2026-01-01T00:00:00.000001Z",13);
+        let mut wrong_url=row.clone();
+        wrong_url["links"]["html"]["href"]=json!("https://bitbucket.org/team/other/pull-requests/12");
+        for after in [None,Some(&stale),Some(&other),Some(&wrong_url)] {
+            let mut partial=false;
+            let (hit,task)=global_search_accept_first_discussion(&item,&row,"team/repo",true,next.clone(),after,&mut partial);
+            assert!(!hit && task.is_none() && partial);
+        }
+        let mut missing_stamp=row.clone();
+        missing_stamp.as_object_mut().unwrap().remove("updated_on");
+        let mut partial=false;
+        let (hit,task)=global_search_accept_first_discussion(&item,&missing_stamp,"team/repo",true,next.clone(),Some(&row),&mut partial);
+        assert!(!hit && task.is_none() && partial);
+        let mut partial=false;
+        let (hit,task)=global_search_accept_first_discussion(&item,&row,"team/repo",true,next.clone(),Some(&row),&mut partial);
+        assert!(hit && task.is_some() && !partial);
+        let (hit,task)=global_search_accept_first_discussion(&item,&row,"team/repo",true,None,Some(&row),&mut partial);
+        assert!(hit && task.is_none() && !partial);
+        let (hit,task)=global_search_accept_first_discussion(&item,&row,"team/repo",false,next,Some(&row),&mut partial);
+        assert!(!hit && task.is_some() && !partial);
+        let (hit,task)=global_search_accept_first_discussion(&item,&row,"team/repo",false,None,None,&mut partial);
+        assert!(!hit && task.is_none() && !partial);
+    }
+
+    #[test]
+    fn pending_deleted_and_malformed_comment_flags_never_match() {
+        let route=global_search_comment_route("team/repo",12).unwrap();
+        let matches=|s:&str|s.contains("needle");
+        for note in [
+            json!({"pending":true,"deleted":false,"content":{"raw":"needle"}}),
+            json!({"pending":false,"deleted":true,"content":{"raw":"needle"}}),
+        ] {
+            let page=serde_json::from_value(json!({"values":[note]})).unwrap();
+            assert_eq!(global_search_comments(&route,page,&matches),(false,None,false));
+        }
+        for note in [
+            json!({"pending":"true","content":{"raw":"needle"}}),
+            json!({"deleted":17,"content":{"raw":"needle"}}),
+        ] {
+            let page=serde_json::from_value(json!({"values":[note]})).unwrap();
+            assert_eq!(global_search_comments(&route,page,&matches),(false,None,true));
+        }
+        let page=serde_json::from_value(json!({"values":[{"pending":false,"deleted":null,"content":{"raw":"needle"}}]})).unwrap();
+        assert_eq!(global_search_comments(&route,page,&matches),(true,None,false));
     }
 
     #[test]
@@ -1511,6 +1824,7 @@ fn html_href(links: &Option<BbHtmlLinks>) -> String {
 
 fn from_bb_pr(p: BbPr) -> PrInfo {
     PrInfo {
+        bitbucket_discussion_source: None,
         number: p.id,
         url: html_href(&p.links),
         title: p.title,
@@ -1561,8 +1875,9 @@ fn pr_state_filter(state: &str) -> AppResult<&'static str> {
 /// (everything not open), `"merged"`, or `"unmerged"` (closed without merging); see
 /// [`pr_state_filter`] for each query fragment. `pagelen` maxes at 50 for this
 /// endpoint. Unknown filters error.
-pub async fn list_prs(repo_path: &str, state: &str, limit: Option<u32>) -> AppResult<Vec<PrInfo>> {
+pub async fn list_prs(repo_path: &str, state: &str, limit: Option<u32>, discussion_sources: bool) -> AppResult<Vec<PrInfo>> {
     let states = pr_state_filter(state)?;
+    let generation = http::credential_generation();
     let creds = http::load_credentials().await?;
     let (ws, slug) = workspace_slug(repo_path).await?;
     // Bitbucket returns one page; `pagelen` maxes at 50. Default to a full page, or
@@ -1573,16 +1888,38 @@ pub async fn list_prs(repo_path: &str, state: &str, limit: Option<u32>) -> AppRe
         encode_query_value(&ws),
         encode_query_value(&slug),
     );
-    let page: BbPage<BbPr> = http::bb_get_json(
-        &creds,
-        &path,
-        "pull requests",
-        BbOpKind::Read,
-    )
-    .await?;
-    let mut prs: Vec<PrInfo> = page.values.into_iter().map(from_bb_pr).collect();
+    let repo = format!("{ws}/{slug}");
+    let proved_viewer = if discussion_sources && count_receipts::local_repo_matches(repo_path,&repo).await {
+        global_search_viewer(&creds).await.ok().filter(|_|http::credential_generation()==generation)
+    } else {None};
+    let strict_page = if proved_viewer.is_some() {
+        http::bb_global_search_json::<BbPage<BbPr>>(&creds,&path).await.ok()
+    } else {None};
+    let strict = strict_page.is_some();
+    let page = match strict_page {
+        Some(page)=>page,
+        None=>http::bb_get_json(&creds,&path,"pull requests",BbOpKind::Read).await?,
+    };
+    let viewer = if strict {
+        if let Some(viewer)=proved_viewer {
+            if count_receipts::account_unchanged(&creds,&viewer,generation).await
+                && count_receipts::local_repo_matches(repo_path,&repo).await
+                && http::credential_generation()==generation {Some(viewer)} else {None}
+        } else {None}
+    } else {None};
+    let mut prs: Vec<PrInfo> = page.values.into_iter().map(|pr| {
+        let source=viewer.as_deref().and_then(|viewer|count_receipts::source_for_pr(&pr,&repo,viewer,generation));
+        let mut item=from_bb_pr(pr);
+        item.bitbucket_discussion_source=source;
+        item
+    }).collect();
     if let Some(n) = limit {
         prs.truncate(n as usize);
+    }
+    for item in &prs {
+        if let Some(source)=&item.bitbucket_discussion_source {
+            count_receipts::remember_source(&item.url,source);
+        }
     }
     Ok(prs)
 }
@@ -3185,6 +3522,7 @@ async fn repo_base(repo_path: &str) -> AppResult<String> {
 /// `{"content":{"raw": body}}`). The created comment is ignored — the frontend
 /// refetches the thread.
 pub async fn comment_pr(repo_path: &str, number: u64, body: &str) -> AppResult<()> {
+    let _discussion_receipts = count_receipts::mutation();
     let creds = http::load_credentials().await?;
     let base = repo_base(repo_path).await?;
     let path = format!("{base}/pullrequests/{number}/comments");
@@ -3215,6 +3553,7 @@ pub async fn edit_pr_comment(
         return Err(AppError::InvalidArgument("a comment is required".into()));
     }
     let cid = parse_bb_comment_id(comment_id)?;
+    let _discussion_receipts = count_receipts::mutation();
     let creds = http::load_credentials().await?;
     let base = repo_base(repo_path).await?;
     let path = format!("{base}/pullrequests/{number}/comments/{cid}");
@@ -3227,6 +3566,7 @@ pub async fn edit_pr_comment(
 /// parse runs BEFORE the request.
 pub async fn delete_pr_comment(repo_path: &str, number: u64, comment_id: &str) -> AppResult<()> {
     let cid = parse_bb_comment_id(comment_id)?;
+    let _discussion_receipts = count_receipts::mutation();
     let creds = http::load_credentials().await?;
     let base = repo_base(repo_path).await?;
     let path = format!("{base}/pullrequests/{number}/comments/{cid}");
@@ -3410,24 +3750,45 @@ async fn fetch_all_pr_comments(
 /// their reply chains. Own fetch, kept separate from `view_pr`'s conversation read; reads
 /// all comment pages because `group_bb_threads` walks parent chains across ALL comments.
 pub async fn review_threads(repo_path: &str, number: u64) -> AppResult<ReviewThreadsOut> {
+    let generation = http::credential_generation();
     let creds = http::load_credentials().await?;
     let base = repo_base(repo_path).await?;
+    let proof = count_receipts::begin_detail(&creds, repo_path, &base, number, generation).await;
 
-    // Resolve the viewer's uuid once (tolerant — a failure just hides edit/delete; it
-    // must not fail the read). Drives `viewer_did_author` in the grouping.
-    let viewer_uuid = http::bb_get_json::<BbUser>(&creds, "user", "user", BbOpKind::Read)
-        .await
-        .ok()
-        .and_then(|u| u.uuid)
-        .unwrap_or_default();
+    // Preserve the existing tolerant authorship lookup whenever the stricter
+    // receipt qualification could not establish a viewer. Never fail Detail
+    // solely because its optional count receipt is unavailable.
+    let viewer_uuid = if let Some(proof) = &proof {
+        proof.viewer().to_owned()
+    } else {
+        http::bb_get_json::<BbUser>(&creds, "user", "user", BbOpKind::Read)
+            .await
+            .ok()
+            .and_then(|u| u.uuid)
+            .unwrap_or_default()
+    };
 
-    // `repo_base` has no `/pullrequests/{n}` suffix, so add it for the endpoint.
-    let (comments, threads_truncated) =
-        fetch_all_pr_comments(&creds, &format!("{base}/pullrequests/{number}/comments")).await?;
-    Ok(ReviewThreadsOut {
-        threads: group_bb_threads(comments, &viewer_uuid),
-        threads_truncated,
-    })
+    let qualified = if let Some(proof) = &proof {
+        count_receipts::read_comments(&creds, proof).await.ok()
+    } else {
+        None
+    };
+    let (comments, threads_truncated, receipt_eligible) = match qualified {
+        Some((comments, truncated)) => (comments, truncated, !truncated),
+        None => {
+            let (comments, truncated) = fetch_all_pr_comments(
+                &creds, &format!("{base}/pullrequests/{number}/comments"),
+            ).await?;
+            (comments, truncated, false)
+        }
+    };
+    let threads = group_bb_threads(comments, &viewer_uuid);
+    if receipt_eligible {
+        if let Some(proof) = proof {
+            count_receipts::finish_detail(creds, repo_path.to_owned(), proof, &threads, threads_truncated);
+        }
+    }
+    Ok(ReviewThreadsOut { threads, threads_truncated })
 }
 
 /// Reply in an existing review thread (`POST …/comments`, `{"content":{"raw"},
@@ -3444,6 +3805,7 @@ pub async fn reply_thread(
     let parent_id: u64 = thread_id
         .parse()
         .map_err(|_| AppError::InvalidArgument(format!("invalid thread id: {thread_id}")))?;
+    let _discussion_receipts = count_receipts::mutation();
     let creds = http::load_credentials().await?;
     let base = repo_base(repo_path).await?;
     let path = format!("{base}/pullrequests/{number}/comments");
@@ -3483,6 +3845,7 @@ pub async fn thread_create(
             return Err(AppError::InvalidArgument(format!("invalid side: {other}")));
         }
     };
+    let _discussion_receipts = count_receipts::mutation();
     let creds = http::load_credentials().await?;
     let base = repo_base(repo_path).await?;
     let endpoint = format!("{base}/pullrequests/{number}/comments");
@@ -4263,6 +4626,7 @@ pub async fn review_submit(
     summary: Option<&str>,
     comments: &[DraftCommentIn],
 ) -> AppResult<ReviewSubmitOut> {
+    let _discussion_receipts = count_receipts::mutation();
     let creds = http::load_credentials().await?;
     let base = repo_base(repo_path).await?;
     let endpoint = format!("{base}/pullrequests/{number}/comments");

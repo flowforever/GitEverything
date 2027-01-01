@@ -1,0 +1,1 @@
+- Settings AI Chat now binds each selected preference to an exact native revision. Editing a shared preference, even changing it back, invalidates the old suggestion until you ask again. Unrelated settings edits do not interrupt the conversation.

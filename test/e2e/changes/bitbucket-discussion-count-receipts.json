@@ -1,0 +1,15 @@
+{
+  "kind": "feature",
+  "rationale": "GE-MY-001: Bitbucket Discussion badges use complete Detail-derived published inline-root receipts only for a matching raw provider revision and live account/receipt generation. Qualifying list source is explicit and bounded. Same-display credential replacement, stale response, mutation, incomplete data and expiry remain Unknown; no per-row comment fetch or raw comment-count inference.",
+  "fragments": [
+    "changelog.d/added-bitbucket-discussion-counts.md"
+  ],
+  "cases": [
+    "GE-MY-001"
+  ],
+  "assertions": [
+    "src/test/work-discussion-counts.test.tsx",
+    "src/test/bitbucket-discussion-counts.test.tsx",
+    "src/test/bitbucket-discussion-state.test.tsx"
+  ]
+}

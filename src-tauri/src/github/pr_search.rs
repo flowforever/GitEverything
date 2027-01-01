@@ -596,6 +596,7 @@ pub(crate) async fn filtered_pr_list(
         .into_iter()
         .filter_map(|n| {
             Some(PrInfo {
+                bitbucket_discussion_source: None,
                 number: n.number?,
                 url: n.url,
                 title: n.title,

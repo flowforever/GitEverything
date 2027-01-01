@@ -247,11 +247,17 @@ describe("Bitbucket Cloud global search", () => {
 });
 
 describe("deep discussion continuation after the repository page is exhausted", () => {
-  it.each(["github", "gitlab"] as const)(
+  it.each(["github", "gitlab", "bitbucket"] as const)(
     "keeps %s discussion handles pending, discovers later replies, and doesn't resend earlier pages",
     async (provider) => {
       setup();
-      const host = provider === "github" ? "github.com" : "gitlab.example.test";
+      const host =
+        provider === "github"
+          ? "github.com"
+          : provider === "gitlab"
+            ? "gitlab.example.test"
+            : "bitbucket.org";
+      const viewer = "{f0000000-0000-0000-0000-000000000001}";
       vi.mocked(forgeStatus).mockResolvedValue({
         authenticated: true,
         provider,
@@ -260,6 +266,11 @@ describe("deep discussion continuation after the repository page is exhausted", 
         repo: "team/project",
       } as Awaited<ReturnType<typeof forgeStatus>>);
       vi.mocked(invoke).mockImplementation(async (cmd, args) => {
+        if (
+          provider === "bitbucket" &&
+          cmd === "forge_bitbucket_global_search_identity"
+        )
+          return viewer as never;
         expect(cmd).toBe("forge_global_repo_search_page");
         const request = args?.request as {
           cursor: string | null;
@@ -267,7 +278,13 @@ describe("deep discussion continuation after the repository page is exhausted", 
           query: string;
           discussions: boolean;
         };
-        expect(request).toMatchObject({ query: "needle", discussions: true });
+        expect(request).toMatchObject({
+          query: "needle",
+          discussions: true,
+          login: provider === "bitbucket" ? viewer : "me",
+          host,
+          repoFullName: "team/project",
+        });
         if (!request.review)
           return { items: [], nextCursor: null, partial: false } as never;
         switch (request.cursor) {
@@ -295,7 +312,7 @@ describe("deep discussion continuation after the repository page is exhausted", 
                     number: 7,
                     repoFullName: "team/project",
                     host,
-                    url: `https://${host}/team/project/${provider === "github" ? "pull" : "-/merge_requests"}/7`,
+                    url: `https://${host}/team/project/${provider === "github" ? "pull" : provider === "gitlab" ? "-/merge_requests" : "pull-requests"}/7`,
                   },
                 },
               ],
@@ -337,7 +354,8 @@ describe("deep discussion continuation after the repository page is exhausted", 
       expect(
         vi
           .mocked(invoke)
-          .mock.calls.map(
+          .mock.calls.filter(([cmd]) => cmd === "forge_global_repo_search_page")
+          .map(
             ([, args]) =>
               args?.request as { review: boolean; cursor: string | null },
           )

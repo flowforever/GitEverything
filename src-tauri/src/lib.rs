@@ -148,6 +148,7 @@ pub fn run() {
                 .build(),
         )
         .setup(|app| {
+            forge::bitbucket::count_receipts::install_events(app.handle().clone());
             let user_mode_stable=extensions::broker::worker_activation::user_mode::stable_build_available(&tauri::Manager::config(&*app).identifier);
             let user_local_harness=extensions::broker::harness_selection::host_context::live_target::local_user_build_enabled()&&
                 tauri::Manager::config(&*app).identifier==app_identity::APP_IDENTIFIER;
@@ -570,6 +571,8 @@ pub fn run() {
             forge::forge_bb_set_account,
             forge::forge_bb_clear_account,
             forge::forge_bb_account,
+            forge::bitbucket::count_receipts::forge_bb_cached_discussion_counts,
+            forge::bitbucket::count_receipts::forge_bb_discussion_count_state,
             forge::forge_bb_step_logs,
             forge::session::forge_session_health,
             forge::session::forge_accounts_health,

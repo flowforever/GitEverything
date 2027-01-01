@@ -415,6 +415,25 @@ const BB_SEARCH_HANDLES: usize = 512;
 // prunes them. No provider continuation URL or account credentials crosses IPC; raw query text is not retained in the handle.
 const BB_SEARCH_HANDLE_TTL: std::time::Duration = std::time::Duration::from_secs(900);
 const BB_SEARCH_PAGE_CAP: usize = 1_000;
+// The opt-in first repository page may schedule at most ten PRs. A resumed
+// wave reads at most four pending PR comment pages plus exact parent proofs.
+// Never issue another repository list read while discussion tasks remain.
+const BB_SEARCH_TASK_WAVE: usize = 4;
+const BB_SEARCH_TASK_LIMIT: usize = 10;
+
+#[derive(Default)]
+struct BbSearchPages {
+    repo_cursor: Option<String>,
+    tasks: std::collections::VecDeque<super::bitbucket::GlobalSearchDiscussion>,
+    waves: usize,
+}
+impl BbSearchPages {
+    fn pending(&self) -> bool { self.repo_cursor.is_some() || !self.tasks.is_empty() }
+    fn queue(&mut self, task:super::bitbucket::GlobalSearchDiscussion, partial:&mut bool) {
+        if self.tasks.len() >= BB_SEARCH_TASK_LIMIT { *partial=true; }
+        else { self.tasks.push_back(task); }
+    }
+}
 struct BbSearchContinuation {
     created: std::time::Instant,
     repo_path: String,
@@ -423,8 +442,7 @@ struct BbSearchContinuation {
     query_digest: [u8; 32],
     generation: u64,
     discussions: bool,
-    url: String,
-    page: usize,
+    pages: BbSearchPages,
 }
 type BbSearchHandles = std::collections::HashMap<String, BbSearchContinuation>;
 static BB_SEARCH_CURSORS: std::sync::OnceLock<std::sync::Mutex<BbSearchHandles>> = std::sync::OnceLock::new();
@@ -447,7 +465,8 @@ fn bb_take_handle(request: &GlobalRepoSearchRequest, generation: u64) -> AppResu
     let mut handles = bb_search_cursors().lock().map_err(|_| invalid("Search continuation unavailable."))?;
     bb_prune_handles(&mut handles);
     let handle = handles.get(token).ok_or_else(|| invalid("Search continuation expired."))?;
-    if handle.repo_path != request.repo_path || handle.repo != request.repo_full_name
+    if request.provider != Provider::Bitbucket || request.host != super::http::BB_HOST
+        || !request.review || handle.repo_path != request.repo_path || handle.repo != request.repo_full_name
         || handle.viewer != request.login || handle.discussions != request.discussions
         || handle.query_digest != bb_query_digest(&request.query) || handle.generation != generation {
         return Err(invalid("Search continuation identity changed."));
@@ -455,7 +474,11 @@ fn bb_take_handle(request: &GlobalRepoSearchRequest, generation: u64) -> AppResu
     Ok(handles.remove(token))
 }
 
-fn bb_store_handle(request: &GlobalRepoSearchRequest, generation: u64, url: String, page: usize) -> AppResult<String> {
+fn bb_store_handle(request: &GlobalRepoSearchRequest, generation: u64, pages: BbSearchPages) -> AppResult<String> {
+    if request.provider != Provider::Bitbucket || request.host != super::http::BB_HOST
+        || !request.review || !pages.pending() || pages.waves >= BB_SEARCH_PAGE_CAP {
+        return Err(invalid("Search continuation limit reached or invalid source."));
+    }
     let mut handles = bb_search_cursors().lock().map_err(|_| invalid("Search continuation unavailable."))?;
     bb_prune_handles(&mut handles);
     if handles.len() >= BB_SEARCH_HANDLES {
@@ -466,7 +489,7 @@ fn bb_store_handle(request: &GlobalRepoSearchRequest, generation: u64, url: Stri
         created: std::time::Instant::now(),
         repo_path: request.repo_path.clone(), repo: request.repo_full_name.clone(),
         viewer: request.login.clone(), query_digest: bb_query_digest(&request.query), generation,
-        discussions: request.discussions, url, page,
+        discussions: request.discussions, pages,
     });
     Ok(token)
 }
@@ -517,12 +540,35 @@ async fn bb_global_repo_search_page(request: GlobalRepoSearchRequest) -> AppResu
     if viewer != request.login || super::http::credential_generation() != generation {
         return Err(invalid("The active account changed."));
     }
-    let continuation = bb_take_handle(&request, generation)?;
-    let page_number = continuation.as_ref().map_or(1, |handle| handle.page);
-    let (items, next, mut partial) = super::bitbucket::global_search_page(
-        &creds, &request.repo_full_name, continuation.as_ref().map(|h| h.url.as_str()),
-        request.discussions, |body| request.matches_text(body),
-    ).await?;
+    let mut pages = bb_take_handle(&request,generation)?.map(|handle|handle.pages).unwrap_or_default();
+    pages.waves += 1;
+    let mut partial=false;
+    let mut items=Vec::new();
+    if !pages.tasks.is_empty() {
+        let budget=pages.tasks.len().min(BB_SEARCH_TASK_WAVE);
+        for _ in 0..budget {
+            let Some(task)=pages.tasks.pop_front() else {break;};
+            match super::bitbucket::global_search_resume_discussion(
+                &creds,&request.repo_full_name,task,|body|request.matches_text(body),
+            ).await {
+                Ok(page)=> {
+                    partial |= page.partial;
+                    items.push((page.item,page.content));
+                    if let Some(next)=page.next {pages.queue(next,&mut partial);}
+                }
+                Err(_) => partial=true,
+            }
+        }
+    } else {
+        let page=super::bitbucket::global_search_page(
+            &creds,&request.repo_full_name,pages.repo_cursor.as_deref(),
+            request.discussions,|body|request.matches_text(body),
+        ).await?;
+        items=page.items;
+        pages.repo_cursor=page.next;
+        partial |= page.partial;
+        for task in page.pending {pages.queue(task,&mut partial);}
+    }
     let after_creds = super::http::load_credentials().await?;
     if creds.email != after_creds.email || creds.token != after_creds.token
         || super::bitbucket::global_search_viewer(&after_creds).await? != viewer
@@ -530,14 +576,12 @@ async fn bb_global_repo_search_page(request: GlobalRepoSearchRequest) -> AppResu
         || super::http::credential_generation() != generation {
         return Err(invalid("Search account or repository identity changed."));
     }
-    let next_cursor = match next {
-        Some(url) if page_number < BB_SEARCH_PAGE_CAP => match bb_store_handle(&request, generation, url, page_number + 1) {
-            Ok(handle) => Some(handle),
-            Err(_) => { partial = true; None }
-        },
-        Some(_) => { partial = true; None }
-        None => None,
-    };
+    let next_cursor=if pages.pending() {
+        match bb_store_handle(&request,generation,pages) {
+            Ok(handle)=>Some(handle),
+            Err(_)=>{partial=true;None}
+        }
+    } else {None};
     Ok(GlobalRepoSearchPage { items: items.into_iter().filter_map(|(item, content)| request.hit(item, content)).collect(),
         next_cursor, partial })
 }
@@ -545,6 +589,48 @@ async fn bb_global_repo_search_page(request: GlobalRepoSearchRequest) -> AppResu
 #[cfg(test)]
 mod bb_search_continuation_tests {
     use super::*;
+
+    #[test]
+    fn repo_continuation_cannot_outlive_wave_limit_or_empty_state() {
+        let request=GlobalRepoSearchRequest{
+            repo_path:"/synthetic/repo".into(),provider:Provider::Bitbucket,
+            host:"bitbucket.org".into(),repo_full_name:"team/repo".into(),
+            login:"{f0000000-0000-0000-0000-000000000001}".into(),review:true,
+            query:"needle".into(),cursor:None,discussions:true,
+        };
+        assert!(!BbSearchPages::default().pending());
+        assert!(bb_store_handle(&request,1,BbSearchPages::default()).is_err());
+        let pages=BbSearchPages{repo_cursor:Some("native-only".into()),waves:BB_SEARCH_PAGE_CAP,..Default::default()};
+        assert!(pages.pending());
+        assert!(bb_store_handle(&request,1,pages).is_err());
+    }
+
+    #[test]
+    fn pending_discussion_without_repo_cursor_gets_opaque_handle_and_bounded_queue() {
+        let mut request=GlobalRepoSearchRequest{
+            repo_path:"/synthetic/repo".into(),provider:Provider::Bitbucket,
+            host:"bitbucket.org".into(),repo_full_name:"team/repo".into(),
+            login:"{f0000000-0000-0000-0000-000000000001}".into(),review:true,
+            query:"needle".into(),cursor:None,discussions:true,
+        };
+        let mut pages=BbSearchPages::default();
+        let mut partial=false;
+        for number in 1..=BB_SEARCH_TASK_LIMIT {
+            pages.queue(super::super::bitbucket::global_search_discussion_fixture(number as u64),&mut partial);
+        }
+        assert!(pages.pending() && !partial);
+        assert_eq!(pages.tasks.len(),BB_SEARCH_TASK_LIMIT);
+        pages.queue(super::super::bitbucket::global_search_discussion_fixture(99),&mut partial);
+        assert!(partial);
+        assert_eq!(pages.tasks.len(),BB_SEARCH_TASK_LIMIT);
+        let token=bb_store_handle(&request,1,pages).unwrap();
+        assert!(!token.contains("http"));
+        request.cursor=Some(token);
+        let pages=bb_take_handle(&request,1).unwrap().unwrap().pages;
+        assert_eq!(pages.tasks.len(),BB_SEARCH_TASK_LIMIT);
+        assert!(pages.repo_cursor.is_none());
+        assert!(bb_take_handle(&request,1).is_err());
+    }
 
     #[test]
     fn opaque_handles_are_single_use_and_bound_to_source_account_and_mode() {
@@ -555,12 +641,25 @@ mod bb_search_continuation_tests {
             query: "private local query".into(), cursor: None, discussions: false,
         };
         let url = "https://api.bitbucket.org/2.0/repositories/team/repo/pullrequests?page=2";
-        let token = bb_store_handle(&request, 1, url.into(), 2).unwrap();
+        let pages = BbSearchPages { repo_cursor:Some(url.into()), waves:1, ..Default::default() };
+        let token = bb_store_handle(&request, 1, pages).unwrap();
         assert!(!token.contains("http"));
         request.cursor = Some(url.into());
         assert!(bb_take_handle(&request, 1).is_err());
         request.cursor = Some(token);
         assert!(bb_take_handle(&request, 2).is_err());
+        request.host = "evil.test".into();
+        assert!(bb_take_handle(&request,1).is_err());
+        request.host = "bitbucket.org".into();
+        request.review=false;
+        assert!(bb_take_handle(&request,1).is_err());
+        request.review=true;
+        request.provider=Provider::GitHub;
+        assert!(bb_take_handle(&request,1).is_err());
+        request.provider=Provider::Bitbucket;
+        request.repo_full_name="team/other".into();
+        assert!(bb_take_handle(&request,1).is_err());
+        request.repo_full_name="team/repo".into();
         request.query = "different search".into();
         assert!(bb_take_handle(&request, 1).is_err());
         request.query = "private local query".into();
@@ -574,10 +673,10 @@ mod bb_search_continuation_tests {
         assert!(bb_take_handle(&request, 1).is_err());
         request.repo_path = "/synthetic/repo".into();
         let hit = bb_take_handle(&request, 1).unwrap().unwrap();
-        assert_eq!(hit.url, url);
-        assert_eq!(hit.page, 2);
+        assert_eq!(hit.pages.repo_cursor.as_deref(),Some(url));
+        assert_eq!(hit.pages.waves,1);
         assert!(bb_take_handle(&request, 1).is_err());
-        let stale = bb_store_handle(&request, 1, url.into(), 2).unwrap();
+        let stale = bb_store_handle(&request, 1, hit.pages).unwrap();
         bb_search_cursors().lock().unwrap().get_mut(&stale).unwrap().created =
             std::time::Instant::now() - BB_SEARCH_HANDLE_TTL;
         request.cursor = Some(stale);

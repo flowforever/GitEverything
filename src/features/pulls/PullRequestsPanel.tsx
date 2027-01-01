@@ -319,6 +319,7 @@ export function PullRequestsPanel({
     lens,
     listFilter.filter,
     holdPollMs,
+    provider === "bitbucket",
   );
   const loadMore = more.observe(prList);
   // Every row read below takes this one extraction, so the strip, the rows and
@@ -483,11 +484,16 @@ export function PullRequestsPanel({
   const statusUrls = new Set(statusRows.map(({ url }) => url));
   const workMrStatuses = useGitLabWorkMrStatuses(statusRows, statusUrls);
   const discussionRows =
-    onPullsTab && provider && ghReady && !prList.isPlaceholderData
-      ? visibleRemote.map(({ url, updatedAt }) => ({
+    onPullsTab &&
+    provider &&
+    ghReady &&
+    !prList.isPlaceholderData &&
+    (provider !== "bitbucket" || (!prList.isError && !prList.isFetching))
+      ? visibleRemote.map(({ url, updatedAt, bitbucketDiscussionSource }) => ({
           provider,
           url,
           updatedAt,
+          bitbucketDiscussionSource,
           isPullRequest: true,
         }))
       : [];

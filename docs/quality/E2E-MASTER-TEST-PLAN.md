@@ -58,7 +58,7 @@ Case 必须使用隔离 profile、临时目录、唯一端口及确定 fixture c
 | GE-APP-005 | P1 | Hover Popover、My Work queues、快速切换、Pin、Esc：焦点恢复，不误切 Tab |
 | GE-APP-006 | P0 | Detached MR/Repo、Move to Main、关闭窗口：原 revision/选区/草稿/Session 保留 |
 | GE-APP-007 | P1 | 全部 Light/Dark 主题，逐页视觉断言（My Work、MR/Repo Detail、Repositories 等）、Liquid Glass、reduced motion |
-| GE-APP-008 | P1 | 快捷键和 Command Palette，输入框/菜单/代码焦点：最终已配置键位正确、不劫持输入/冲突；全局搜索聚合范围、分页、准确控件跳转和焦点恢复；Bitbucket Cloud PR（Open/Merged/Declined）精确仓库与账号、单页续读和部分讨论结果；GitHub 后续 Review/嵌套评论及 GitLab discussion 回复续读、账号/仓库/工作项失效拒绝 |
+| GE-APP-008 | P1 | 快捷键和 Command Palette，输入框/菜单/代码焦点：最终已配置键位正确、不劫持输入/冲突；全局搜索聚合范围、分页、准确控件跳转和焦点恢复；Bitbucket Cloud PR（Open/Merged/Declined）精确仓库与账号、单页续读和部分讨论结果；GitHub 后续 Review/嵌套评论及 GitLab discussion 回复续读、账号/仓库/工作项失效拒绝；Bitbucket 已发布讨论分页续读、原始更新时间和跨 PR/重复 cursor 拒绝 |
 | GE-APP-009 | P1 | Skeleton/empty/error/retry、慢请求：几何和最终布局一致、不伪造状态、不闪旧数据 |
 | GE-APP-010 | P1 | English/中文、窗口宽度、缩放、Help 搜索、文档跳转：可读无裁切、内容同步 |
 
@@ -87,7 +87,7 @@ Case 必须使用隔离 profile、临时目录、唯一端口及确定 fixture c
 
 | Case | 级别 | 用户操作和可核验预期 |
 |---|---|---|
-| GE-MY-001 | P0 | GitLab/GitHub 多账户 My/Team/Mentioned/Todos：统一列表、来源、计数/状态正确 |
+| GE-MY-001 | P0 | GitLab/GitHub 多账户 My/Team/Mentioned/Todos：统一列表、来源、计数/状态正确；MR discussion thread 数量与 Detail 一致、零与未知区分、打开 MR 后不保留行高亮；Bitbucket Repo PR 列表已访问的完整 Detail 凭证、精确账户 epoch 与原始版本、过期/切换账户保持 Unknown |
 | GE-MY-002 | P0 | 200+ Repo 分页、同 iid 不同 host：无遗漏重复、显式 partial |
 | GE-MY-003 | P1 | Open/Merged/Closed、Author/Label、搜索、Saved Filter：正确语义与状态持久 |
 | GE-MY-004 | P0 | My Work Issues 打开正确 Repo Tab/Issue、无 checkout fallback，不自动 clone |
@@ -133,7 +133,7 @@ Case 必须使用隔离 profile、临时目录、唯一端口及确定 fixture c
 | GE-AI-002 | P0 | Review progress/流式/取消/失败/结果、切 Tab/重启：真实状态、历史、partial、stale |
 | GE-AI-003 | P0 | Finding severity/evidence/side/path/line、recheck/Open Session：精确 anchor、真实原会话 |
 | GE-AI-004 | P0 | Review draft→Post Comment：默认私有、用户确认后向正确 MR 发送一次 |
-| GE-AI-005 | P0 | Chat 当前 MR/Repo/file/selection context、Skill/slash：受控数据、exact revision；Repo Agent 入口与 HTTP Settings 原生 Core UI 上下文、按字段授权、类型化 proposal、确认、Save/readback（CLI Agent principal 待接入） |
+| GE-AI-005 | P0 | Chat 当前 MR/Repo/file/selection context、Skill/slash：受控数据、exact revision；Repo Agent 入口与 HTTP Settings 原生 Core UI 上下文、按字段授权及 native revision（含 ABA 失效）、类型化 proposal、确认、Save/readback（CLI Agent principal 待接入） |
 | GE-AI-006 | P0 | Chat send/补充消息/Copy/取消/恢复：实际 session、先后次序及 queued/steer/unsupported 明确 |
 | GE-AG-001 | P0 | Codex/Claude session discovery、Hook、隔离真实 Worktree 修改、Open Session |
 | GE-AG-002 | P0 | 多 Agent 同 repo/branch/多 worktree、重复/丢失/乱序/断连事件：准确认领、去重/resync |

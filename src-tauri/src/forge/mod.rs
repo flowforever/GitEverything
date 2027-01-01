@@ -1503,7 +1503,7 @@ pub async fn forge_pr_list(
         Some((Provider::GitLab, _)) => {
             gitlab::list_prs(&repo_path, &state, limit, filter.as_ref()).await
         }
-        Some((Provider::Bitbucket, _)) => bitbucket::list_prs(&repo_path, &state, limit).await,
+        Some((Provider::Bitbucket, _)) => bitbucket::list_prs(&repo_path, &state, limit, false).await,
         _ => github::list_prs(&repo_path, &state, limit, lens, filter).await,
     }
 }
@@ -1528,13 +1528,14 @@ pub async fn forge_pr_list_page(
     limit: Option<u32>,
     lens: Option<String>,
     filter: Option<model::RemoteListFilter>,
+    discussion_sources: Option<bool>,
 ) -> AppResult<PrListPage> {
     let (rows, capped) = match detect_non_github(&repo_path).await {
         Some((Provider::GitLab, _)) => {
             gitlab::list_prs_page(&repo_path, &state, limit, filter.as_ref()).await?
         }
         Some((Provider::Bitbucket, _)) => {
-            (bitbucket::list_prs(&repo_path, &state, limit).await?, false)
+            (bitbucket::list_prs(&repo_path, &state, limit, discussion_sources.unwrap_or(false)).await?, false)
         }
         _ => (
             github::list_prs(&repo_path, &state, limit, lens, filter).await?,

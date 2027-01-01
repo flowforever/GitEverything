@@ -1,5 +1,5 @@
 import { XIcon } from "@phosphor-icons/react";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
@@ -93,7 +93,9 @@ export function SettingsAiChat({
   section,
   provider,
   saved,
+  getSaved,
   getDraft,
+  subscribeSnapshot,
   canStage,
   setField,
   onClose,
@@ -101,7 +103,9 @@ export function SettingsAiChat({
   section: string;
   provider: AiSettings;
   saved: PublicSettingSnapshot;
+  getSaved: () => PublicSettingSnapshot | null;
   getDraft: () => PublicSettingSnapshot;
+  subscribeSnapshot: (listener: () => void) => () => void;
   canStage: boolean;
   setField: (key: PublicSettingKey, value: boolean) => void;
   onClose: () => void;
@@ -117,7 +121,12 @@ export function SettingsAiChat({
   const stageRef = useRef<symbol | null>(null);
   const nativeRef = useRef<NativeSettingsSurface | null>(null);
   const offerRef = useRef<string | null>(null);
-  const latest = useLatestRef({ saved, getDraft, canStage, setField });
+  const latest = useLatestRef({ getSaved, getDraft, canStage, setField });
+  const snapshotRef = useRef<{
+    grant: PublicSettingGrant;
+    saved: PublicSettingSnapshot;
+    draft: PublicSettingSnapshot;
+  } | null>(null);
   const pending = useRef<AbortController | null>(null);
   const grantRef = useRef<PublicSettingGrant | null>(null);
   const unsupported = isCliProvider(provider.provider);
@@ -146,6 +155,7 @@ export function SettingsAiChat({
       pending.current = null;
       if (grantRef.current) revokePublicSettingGrant(grantRef.current);
       grantRef.current = null;
+      snapshotRef.current = null;
       if (nativeRef.current) revokeNativeSettingsSurface(nativeRef.current);
       nativeRef.current = null;
       offerRef.current = null;
@@ -156,12 +166,46 @@ export function SettingsAiChat({
   function retireGrant() {
     if (grantRef.current) revokePublicSettingGrant(grantRef.current);
     grantRef.current = null;
+    snapshotRef.current = null;
     if (nativeRef.current) revokeNativeSettingsSurface(nativeRef.current);
     nativeRef.current = null;
     offerRef.current = null;
     stageRef.current = null;
     setStageBusy(false);
   }
+
+  // Observe actual selected-field changes, not just the final value at Stage.
+  // An edit then undo still retires the old scope/revision. Unselected fields
+  // are irrelevant and the subscription never serializes the full form.
+  const snapshotChanged = useEffectEvent(() => {
+    const captured = snapshotRef.current;
+    if (!captured || grantRef.current !== captured.grant) return;
+    const current = latest.current;
+    const savedNow = current.getSaved();
+    const draftNow = current.getDraft();
+    if (
+      savedNow &&
+      captured.grant.keys.every(
+        (key) =>
+          savedNow[key] === captured.saved[key] &&
+          draftNow[key] === captured.draft[key],
+      )
+    )
+      return;
+    pending.current?.abort();
+    pending.current = null;
+    retireGrant();
+    setBusy(false);
+    setReply(null);
+    setError(
+      "The saved setting or draft changed. Ask again to review the current value.",
+    );
+  });
+  useLayoutEffect(() => {
+    const unsubscribe = subscribeSnapshot(() => snapshotChanged());
+    snapshotChanged();
+    return unsubscribe;
+  }, [subscribeSnapshot]);
 
   function togglePreference(key: PublicSettingKey, checked: boolean) {
     // Revoking any selection invalidates the entire pending turn, including
@@ -193,12 +237,14 @@ export function SettingsAiChat({
       return;
     const scopeAtStart = scope;
     const isScopeCurrent = () => activeScope.current === scopeAtStart;
-    const initialSaved = saved;
+    const initialSaved = getSaved();
+    if (!initialSaved) return;
     const initialDraft = getDraft();
     retireGrant();
     const grant = issuePublicSettingGrant(selected);
     if (!grant) return;
     grantRef.current = grant;
+    snapshotRef.current = { grant, saved: initialSaved, draft: initialDraft };
     const sharedSaved = readGrantedPublicSettings(initialSaved, grant);
     const sharedDraft = readGrantedPublicSettings(initialDraft, grant);
     if (!sharedSaved || !sharedDraft) {
@@ -376,21 +422,28 @@ export function SettingsAiChat({
       // It cannot change configuration. The existing trusted form still
       // rechecks the live values after this asynchronous acknowledgement.
       const before = latest.current;
+      const savedBefore = before.getSaved();
+      if (!savedBefore) throw new Error("Settings snapshot unavailable");
       const authorized = await stageNativeSettingsOffer(
         native,
         offer,
         proposal,
-        before.saved[proposal.key],
+        savedBefore[proposal.key],
         before.getDraft()[proposal.key],
       );
       if (!stillCurrent()) return;
       const current = latest.current;
+      const savedNow = current.getSaved();
+      // Native consumed this offer; the local exact-value recheck and Stage
+      // are synchronous. Do not mistake our own approved field edit for ABA.
+      snapshotRef.current = null;
       if (
         !authorized ||
         !current.canStage ||
+        !savedNow ||
         !stageConfirmedPublicSetting(
           proposal,
-          current.saved,
+          savedNow,
           current.getDraft(),
           grant,
           current.setField,

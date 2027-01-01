@@ -1,4 +1,5 @@
 import type { ForgeProvider, ForgeUserRef, RepoLabel } from "./forge";
+import type { BitbucketDiscussionSource } from "./forge-repos";
 import type { CompletedReviewerWithState, PrThreadOut } from "./pr-reviews";
 
 export interface PrPollInfo {
@@ -198,6 +199,7 @@ export interface StackWriteOutcome {
 }
 
 export interface PrInfo {
+  bitbucketDiscussionSource?: BitbucketDiscussionSource | null;
   number: number;
   url: string;
   title: string;

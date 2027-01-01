@@ -189,8 +189,9 @@ function prPanelProblems(raw) {
   return problems;
 }
 
-/** (v) usePrListPage: after usePrList, `usePrList`'s key plus the marker,
- *  the same-state placeholder filing over `.rows`, an inline retry. */
+/** (v) usePrListPage: after usePrList, its key plus the marker, with the
+ *  opt-in discussion source marker only after the established page position.
+ *  The same-state placeholder filing over `.rows` and inline retry remain. */
 function pageHookProblems(raw) {
   const problems = [];
   const fn = fnSlice(PR_QUERIES, raw, "usePrListPage");
@@ -200,10 +201,21 @@ function pageHookProblems(raw) {
   const code = squash(fn.raw);
   if (
     !code.includes(
-      'queryKey:[...repoKeys.prList(repo),lens,state,limit??null,remoteListFilterKey(filter),"page"]asconst',
+      'queryKey:[...repoKeys.prList(repo),lens,state,limit??null,remoteListFilterKey(filter),"page",...(discussionSources?(["discussion-sources"]asconst):[])]asconst',
     )
   )
-    problems.push('the key is not state at index 4 and "page" at index 7');
+    problems.push(
+      'the key must retain state at index 4, "page" at index 7, and the exact opt-in suffix',
+    );
+  if (
+    !code.includes("discussionSources=false") ||
+    !code.includes(
+      "api.forgePrListPage(repo,state,limit,lens,filter,discussionSources)",
+    )
+  )
+    problems.push(
+      "discussion source qualification must default off and reach the provider read",
+    );
   if (
     !code.includes(
       "keepPreviousDataForKeyAxes(repo,[[3,lens]])(prev,prevQuery)",
@@ -391,3 +403,32 @@ for (const pin of PINS) {
     assert.deepEqual(pin.check(raw.replace(/\n/g, "\r\n")), [], "CRLF");
   });
 }
+
+test("discussion source qualification cannot collide with the ordinary PR page key or lose its default-off provider axis", () => {
+  const raw = read(PR_QUERIES);
+  assert.deepEqual(pageHookProblems(raw), []);
+  for (const [label, from, to] of [
+    [
+      "the optional marker removed",
+      '...(discussionSources ? (["discussion-sources"] as const) : []),',
+      "",
+    ],
+    [
+      "the marker moved ahead of page",
+      /"page",\s*\.\.\.\(discussionSources \? \(\["discussion-sources"\] as const\) : \[\]\),/,
+      '...(discussionSources ? (["discussion-sources"] as const) : []), "page",',
+    ],
+    [
+      "the provider option omitted",
+      "api.forgePrListPage(repo, state, limit, lens, filter, discussionSources)",
+      "api.forgePrListPage(repo, state, limit, lens, filter)",
+    ],
+    [
+      "the qualification defaults on",
+      "discussionSources = false,",
+      "discussionSources = true,",
+    ],
+  ]) {
+    assert.notDeepEqual(pageHookProblems(mutate(raw, from, to)), [], label);
+  }
+});

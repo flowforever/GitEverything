@@ -948,6 +948,8 @@ pub struct PrStackMember {
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PrInfo {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bitbucket_discussion_source: Option<crate::forge::model::BitbucketDiscussionSource>,
     pub number: u64,
     pub url: String,
     pub title: String,
@@ -9805,6 +9807,7 @@ struct GhPrRestPullRef {
 /// origin path). Only the fields the compare-panel probe needs are populated.
 fn rest_pull_to_pr_info(p: GhPrRestPull) -> PrInfo {
     PrInfo {
+        bitbucket_discussion_source: None,
         number: p.number,
         url: p.html_url,
         title: p.title,
@@ -11153,6 +11156,7 @@ mod tests {
     /// A bare list row — only the identity the stack join reads is meaningful.
     fn pr_row(number: u64) -> PrInfo {
         PrInfo {
+            bitbucket_discussion_source: None,
             number,
             url: String::new(),
             title: format!("PR {number}"),

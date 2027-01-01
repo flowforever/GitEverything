@@ -65,3 +65,25 @@ test("Settings UI principal has bounded exact lifecycle and no config or Agent t
     /Principal::Agent\{|VerifiedContext::verified\(|std::fs::|save_settings|run_agent_session|cross_invoke\(/,
   );
 });
+
+test("native Settings prepare binds a per-key read revision and native original values, not caller prior values", () => {
+  assert.match(
+    surface,
+    /fn read\(&mut self, window: WindowGeneration[\s\S]*?find\(\|p\| p\.key == key\)/,
+  );
+  assert.match(
+    surface,
+    /let original = self\.read\(window,id,section,proposal\.key,now\)/,
+  );
+  assert.match(surface, /original\.revision != proposal\.expected_revision/);
+  assert.match(
+    surface,
+    /expected_revision:original\.revision,expected_saved:original\.saved,expected_draft:original\.draft/,
+  );
+  const prepareInput = surface.slice(
+    surface.indexOf("pub(crate) struct ProposedPreference"),
+    surface.indexOf("/// A fresh local form observation"),
+  );
+  assert.match(prepareInput, /expected_revision: String/);
+  assert.doesNotMatch(prepareInput, /expected_saved|expected_draft/);
+});

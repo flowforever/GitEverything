@@ -321,7 +321,7 @@
       "id": "GE-APP-008",
       "priority": "P1",
       "area": "app",
-      "journey": "快捷键和 Command Palette，输入框/菜单/代码焦点：最终已配置键位正确、不劫持输入/冲突；全局搜索聚合范围、分页、准确控件跳转和焦点恢复；Bitbucket Cloud PR（Open/Merged/Declined）精确仓库与账号、单页续读和部分讨论结果；GitHub 后续 Review/嵌套评论及 GitLab discussion 回复续读、账号/仓库/工作项失效拒绝",
+      "journey": "快捷键和 Command Palette，输入框/菜单/代码焦点：最终已配置键位正确、不劫持输入/冲突；全局搜索聚合范围、分页、准确控件跳转和焦点恢复；Bitbucket Cloud PR（Open/Merged/Declined）精确仓库与账号、单页续读和部分讨论结果；GitHub 后续 Review/嵌套评论及 GitLab discussion 回复续读、账号/仓库/工作项失效拒绝；Bitbucket 已发布讨论分页续读，精确账号和原始更新时间，跨 PR/重复 cursor 拒绝",
       "required_levels": [
         "contract",
         "renderer-e2e",
@@ -1300,7 +1300,7 @@
       "id": "GE-MY-001",
       "priority": "P0",
       "area": "my",
-      "journey": "GitLab/GitHub 多账户 My/Team/Mentioned/Todos：统一列表、来源、计数/状态正确；MR discussion thread 数量与 Detail 一致，未知与零区分，打开 MR 后不保留行高亮",
+      "journey": "GitLab/GitHub 多账户 My/Team/Mentioned/Todos：统一列表、来源、计数/状态正确；MR discussion thread 数量与 Detail 一致，未知与零区分，打开 MR 后不保留行高亮；Bitbucket Repo PR 列表已访问完整 Detail 的精确账户代际和原始版本收据、过期/凭据更换/部分结果保持 Unknown",
       "required_levels": [
         "contract",
         "renderer-e2e"
@@ -1319,7 +1319,10 @@
         "src/test/work-discussion-counts.test.tsx",
         "src/test/mywork-existing-checkout.test.tsx",
         "src/test/pr-list-state-tabs.test.tsx",
-        "src-tauri/src/forge/work_discussions.rs"
+        "src-tauri/src/forge/work_discussions.rs",
+        "src/test/bitbucket-discussion-counts.test.tsx",
+        "src/test/bitbucket-discussion-state.test.tsx",
+        "src-tauri/src/forge/bitbucket_count_receipts.rs"
       ],
       "verified_results": [],
       "gaps": [
@@ -2728,7 +2731,7 @@
       "id": "GE-AI-005",
       "priority": "P0",
       "area": "ai",
-      "journey": "Chat 当前 MR/Repo/file/selection context、Skill/slash：受控数据、exact revision；Repo Agent 入口与 HTTP Settings 原生 Core UI 上下文、按字段授权、类型化 proposal、确认、Save/readback（CLI Agent principal 待接入）",
+      "journey": "Chat 当前 MR/Repo/file/selection context、Skill/slash：受控数据、exact revision；Repo Agent 入口与 HTTP Settings 原生 Core UI 上下文、按字段授权及 native revision（含 ABA 失效）、类型化 proposal、确认、Save/readback（CLI Agent principal 待接入）",
       "required_levels": [
         "contract",
         "renderer-e2e"
