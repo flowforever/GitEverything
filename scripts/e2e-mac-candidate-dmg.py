@@ -88,24 +88,94 @@ def owned_mount(info,image,mount):
     require(len(matches)==1,"Ambiguous image identity")
     return mount_device(matches[0].get("system-entities",[]),mount)
 
+def cleanup_mount_state(info,image,mount,expected_device,known_devices):
+    """Strictly identify the owned image before detach; poll its post-detach state.
+
+    hdiutil info may temporarily retain an image with no mount-point. Never
+    infer ownership from a missing mount or attempt detach on a guessed device.
+    Only the device roster from an earlier verified exact mount is eligible
+    for post-detach polling; an empty stale record is not a live attachment.
+    """
+    require(isinstance(info,dict) and isinstance(info.get("images"),list),"Malformed image info")
+    require(expected_device is None or isinstance(expected_device,str) and DEVICE.fullmatch(expected_device),"Invalid expected device")
+    protected=set(known_devices or ())
+    if expected_device is not None:
+        protected.add(expected_device)
+    matches=[]
+    foreign_devices=set()
+    for row in info["images"]:
+        require(isinstance(row,dict) and isinstance(row.get("system-entities"),list),"Malformed image entities")
+        entities=row["system-entities"]
+        require(all(isinstance(e,dict) for e in entities),"Malformed image entity")
+        if isinstance(row.get("image-path"),str) and pathlib.Path(row["image-path"]).resolve()==image:
+            matches.append(entities)
+        else:
+            for entity in entities:
+                point=entity.get("mount-point")
+                require(not (isinstance(point,str) and point and pathlib.Path(point).resolve()==mount),"Mountpoint reassigned")
+                dev=entity.get("dev-entry")
+                require(not (isinstance(dev,str) and dev in protected),"Owned device reassigned")
+                if isinstance(dev,str):
+                    foreign_devices.add(dev)
+    if not matches:
+        return "detached",None,known_devices
+    require(len(matches)==1,"Ambiguous image identity")
+    entities=matches[0]
+    devices=set()
+    points=[]
+    for entity in entities:
+        dev=entity.get("dev-entry")
+        if dev is not None:
+            require(isinstance(dev,str) and DEVICE.fullmatch(dev) and dev not in devices,"Ambiguous owned device roster")
+            devices.add(dev)
+        point=entity.get("mount-point")
+        if point is not None and point!="":
+            require(isinstance(point,str),"Malformed owned mountpoint")
+            points.append(pathlib.Path(point).resolve())
+    require(devices.isdisjoint(foreign_devices),"Ambiguous image device ownership")
+    if known_devices is not None:
+        require(devices.issubset(known_devices),"Owned image device roster changed")
+    if points:
+        require(points==[mount],"Wrong or ambiguous owned mount")
+        device=mount_device(entities,mount)
+        require(expected_device is None or device==expected_device,"Owned mount device changed")
+        require(device in devices,"Owned mount device absent from roster")
+        return "mounted",device,frozenset(devices) if known_devices is None else known_devices
+    require(expected_device is not None and known_devices is not None,"Unqualified unmounted image before detach")
+    # An exact image with still-attached known devices is transitional, not
+    # detached. Wait for them to disappear; there is no verified mount to eject.
+    return ("unmounted" if devices else "detached"),None,known_devices
+
 def detach_owned(image,mount,expected_device=None,query=None,detach=None,sleep=time.sleep):
-    """Bounded retry of our exact mount only. Never force/eject another disk."""
+    """Bounded cleanup of our exact private mount only; no force/device guess."""
     if query is None:
         query=lambda:plistlib.loads(call("/usr/bin/hdiutil","info","-plist"))
     if detach is None:
         detach=lambda:call("/usr/bin/hdiutil","detach",str(mount),timeout=30)
+    known_devices=None
+    def complete():
+        require(not os.path.ismount(mount),"Private mount remains mounted despite image info")
+        # Even when info has dropped the image/entities, a surviving owned
+        # device node is not proof of a clean detach. Poll, never eject it.
+        devices=set(known_devices or ())
+        if expected_device is not None:
+            devices.add(expected_device)
+        return not any(os.path.lexists(d) for d in devices)
     for attempt in range(4):
-        device=owned_mount(query(),image,mount)
-        if device is None:
+        state,device,known_devices=cleanup_mount_state(query(),image,mount,expected_device,known_devices)
+        if state=="detached" and complete():
             return
-        require(expected_device is None or device==expected_device,"Owned mount device changed")
-        expected_device=device
-        try:
-            detach()
-        except subprocess.CalledProcessError as error:
-            require(b"resource busy" in (error.stderr or b"").lower(),"Unexpected detach failure")
-        if owned_mount(query(),image,mount) is None:
-            return
+        if state=="mounted":
+            expected_device=device
+            try:
+                detach()
+            except subprocess.CalledProcessError as error:
+                require(b"resource busy" in (error.stderr or b"").lower(),"Unexpected detach failure")
+            state,_,known_devices=cleanup_mount_state(query(),image,mount,expected_device,known_devices)
+            if state=="detached" and complete():
+                return
+        # With no owned mountpoint, poll only. A lingering attached device
+        # is never permission to pass a device name to hdiutil detach.
         if attempt<3:
             sleep(attempt+1)
     raise ValueError("Owned DMG remains attached after four attempts; refusing seal")
