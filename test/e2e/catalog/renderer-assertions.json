@@ -649,6 +649,12 @@
       "check": "actual-production-diff-context-pending-read-deduplicated-late-old-discarded",
       "suite": "ai-context-semantic",
       "variants": ["synthetic-IPC-real-Chromium"]
+    },
+    {
+      "id": "GE-APP-003",
+      "check": "repository-rail-vertical-separators-pointer-collapse-clamp-and-scroll-containers",
+      "suite": "repo",
+      "variants": ["vertical/light/1440x900", "compact/dark/1024x768"]
     }
   ]
 }
