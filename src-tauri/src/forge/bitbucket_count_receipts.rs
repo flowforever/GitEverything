@@ -173,7 +173,7 @@ fn notify_state() {
     }
 }
 #[tauri::command]
-pub(crate) fn forge_bb_discussion_count_state() -> Option<CountState> {
+pub(crate) async fn forge_bb_discussion_count_state() -> Option<CountState> {
     store().lock().ok().map(|cache| state(&cache))
 }
 
