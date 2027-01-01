@@ -1,0 +1,1 @@
+- Search repositories, work items, files, changes, sessions, extensions, settings, help and commands from one compact titlebar search (Cmd/Ctrl+K).

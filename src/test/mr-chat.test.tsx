@@ -574,6 +574,13 @@ describe("MR chat scope", () => {
       resume: false,
       worktreePath: context.repoPath,
     });
+    expect(first.systemPrompt).toContain(
+      "general coding assistant inside GitEverything",
+    );
+    expect(first.systemPrompt).toContain("Do not act on another merge request");
+    expect(first.systemPrompt).toContain(
+      "Follow the latest per-turn permission block",
+    );
     expect(first.userPrompt).toContain(context.url);
     expect(first.userPrompt).toContain("Why is this safe?");
     for (const value of [context.title, context.body, HEAD, "fresh()"])

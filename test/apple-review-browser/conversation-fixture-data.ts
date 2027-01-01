@@ -20,6 +20,7 @@ export function conversationReads({
   files,
   diff,
   inlineDiscussion = false,
+  hierarchy = false,
   localChanges = false,
   reviewCenter = false,
 }: {
@@ -32,6 +33,7 @@ export function conversationReads({
   files: PrDetails["files"];
   diff: string;
   inlineDiscussion?: boolean;
+  hierarchy?: boolean;
   localChanges?: boolean;
   reviewCenter?: boolean;
 }) {
@@ -231,7 +233,27 @@ export function conversationReads({
     mergeCommitAllowed: null,
     squashMergeAllowed: null,
     rebaseMergeAllowed: null,
-    stackMembers: [],
+    stack: hierarchy ? { id: "mr-41", position: 2, size: 2 } : undefined,
+    stackMembers: hierarchy
+      ? [
+          {
+            number: number - 1,
+            title: "Prepare workspace package index",
+            state: "open",
+            position: 1,
+            headRefName: "feat/index",
+            baseRefName: "master",
+          },
+          {
+            number,
+            title: "Resolve package sources",
+            state: "open",
+            position: 2,
+            headRefName: source,
+            baseRefName: "feat/index",
+          },
+        ]
+      : [],
     stackUnknown: false,
     membersUnknown: false,
     mergeability: { state: "mergeable", detail: null },
@@ -240,35 +262,78 @@ export function conversationReads({
   };
   const reviewThreads: ReviewThreadsOut = {
     threadsTruncated: false,
-    threads: inlineDiscussion
-      ? [
-          {
-            id: "fixture-inline-discussion",
-            reviewId: "",
-            path: files[0].path,
-            line: 13,
-            startLine: 0,
-            side: "new",
-            isResolved: false,
-            isOutdated: false,
-            diffHunk: "",
-            comments: [
-              comment(
-                "1003",
-                "maya.chen",
-                "Keep this lookup on the selected workspace snapshot.",
-                8,
-              ),
-              comment(
-                "1004",
-                "alex.lee",
-                "Agreed. This also covers unbuilt internal packages.",
-                3,
-              ),
-            ],
-          },
-        ]
-      : [],
+    threads:
+      inlineDiscussion || hierarchy
+        ? [
+            {
+              id: "fixture-inline-discussion",
+              reviewId: "",
+              path: files[0].path,
+              line: 13,
+              startLine: 0,
+              side: "new" as const,
+              isResolved: false,
+              isOutdated: false,
+              diffHunk: "",
+              comments: [
+                comment(
+                  "1003",
+                  "maya.chen",
+                  "Keep this lookup on the selected workspace snapshot.",
+                  8,
+                ),
+                comment(
+                  "1004",
+                  "alex.lee",
+                  "Agreed. This also covers unbuilt internal packages.",
+                  3,
+                ),
+              ],
+            },
+            ...(hierarchy
+              ? [
+                  {
+                    id: "fixture-next-unresolved",
+                    reviewId: "",
+                    path: files[0].path,
+                    line: 14,
+                    startLine: 0,
+                    side: "new" as const,
+                    isResolved: false,
+                    isOutdated: false,
+                    diffHunk: "",
+                    comments: [
+                      comment(
+                        "1005",
+                        "maya.chen",
+                        "Check the next source entry as well.",
+                        1,
+                      ),
+                    ],
+                  },
+                  {
+                    id: "fixture-resolved-discussion",
+                    reviewId: "",
+                    path: files[0].path,
+                    line: 15,
+                    startLine: 0,
+                    side: "new" as const,
+                    isResolved: true,
+                    isOutdated: false,
+                    diffHunk: "",
+                    comments: [
+                      comment(
+                        "1006",
+                        "alex.lee",
+                        "This concern was already resolved.",
+                        15,
+                      ),
+                    ],
+                  },
+                ]
+              : []),
+          ]
+        : [],
   };
   return new Map<string, unknown>([
     ["forge_status", status],

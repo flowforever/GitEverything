@@ -568,6 +568,7 @@ const conversationData = productionReview
       files,
       diff: files.map(({ path }) => patch(path)).join(""),
       inlineDiscussion,
+      hierarchy: conversation && query.has("hierarchy"),
       localChanges,
       reviewCenter,
     })

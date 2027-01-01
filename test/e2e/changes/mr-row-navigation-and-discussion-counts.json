@@ -1,0 +1,14 @@
+{
+  "kind": "feature",
+  "rationale": "#397 and #398: MR tab-opening list items do not retain a selected fill, while keyboard and actual split-detail selections remain; the MR row badge counts published inline review threads, not comments or draft-only roots. Unknown provider metadata is distinct from zero, and exact counts are scoped by host, account and row freshness. Actual named local candidate regression assertions are maintained; unsupported Bitbucket metadata, live provider parity and native verification remain separate and no historic baseline credit is claimed.",
+  "fragments": [
+    "changelog.d/fixed-mr-row-navigation-highlight.md",
+    "changelog.d/added-mr-row-discussion-counts.md"
+  ],
+  "cases": ["GE-MY-001"],
+  "assertions": [
+    "src/test/mywork-existing-checkout.test.tsx",
+    "src/test/pr-list-state-tabs.test.tsx",
+    "src/test/work-discussion-counts.test.tsx"
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "kind": "fix",
+  "rationale": "Verify actual shared Renderer panel geometry and tab/toolbar selection without conflating it with native platform evidence.",
+  "fragments": [
+    "changelog.d/fixed-panel-corner-scroll-and-tab-outline.md",
+    "changelog.d/fixed-workbench-toolbar-panel-alignment.md"
+  ],
+  "cases": ["GE-APP-007"],
+  "assertions": [
+    "test/desktop-layout-browser/check.mjs",
+    "test/apple-review-browser/check.mjs",
+    "test/apple-repo-browser/check.mjs"
+  ]
+}

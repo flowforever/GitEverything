@@ -136,7 +136,7 @@ export const NotificationsSection = withForm({
         </div>
 
         <MatrixTable caption="Global notification channels">
-          <tr>
+          <tr data-settings-anchor="notification-matrix">
             <RowLabelCell label="All notifications" className="font-medium" />
             {CHANNELS.map((channel) => {
               const state = masterState(channel);
@@ -159,7 +159,11 @@ export const NotificationsSection = withForm({
             const label = SOURCE_LABELS[source];
             return (
               <Fragment key={source}>
-                <tr>
+                <tr
+                  data-settings-anchor={
+                    source === "prChecks" ? "notification-checks" : undefined
+                  }
+                >
                   <RowLabelCell
                     label={label}
                     description={SOURCE_DESCRIPTIONS[source]}

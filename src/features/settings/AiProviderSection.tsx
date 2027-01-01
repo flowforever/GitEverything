@@ -209,7 +209,11 @@ function ModelPicker({
             if (v) switchProvider(v as AiProviderId);
           }}
         >
-          <SelectTrigger id={`${idPrefix}-provider`} className="w-full">
+          <SelectTrigger
+            data-settings-anchor={`${idPrefix}-provider`}
+            id={`${idPrefix}-provider`}
+            className="w-full"
+          >
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -223,7 +227,12 @@ function ModelPicker({
       </div>
 
       <div className="space-y-2">
-        <Label htmlFor={`${idPrefix}-model`}>Model</Label>
+        <Label
+          data-settings-anchor={`${idPrefix}-model`}
+          htmlFor={`${idPrefix}-model`}
+        >
+          Model
+        </Label>
         <Combobox
           items={models}
           inputValue={value.model}
@@ -603,7 +612,9 @@ function AllowedHostsField({
   return (
     <div className="space-y-3 border-t pt-4">
       <div>
-        <h3 className="text-sm font-medium">Allowed hosts</h3>
+        <h3 data-settings-anchor="ai-hosts" className="text-sm font-medium">
+          Allowed hosts
+        </h3>
         <p className="text-xs text-muted-foreground">
           Hosts GitDesktop may reach for AI inference, beyond the built-in
           providers and localhost — add a LAN or self-hosted Ollama /
@@ -896,7 +907,12 @@ export const AiProviderSection = withForm({
     return (
       <section className="space-y-4">
         <div>
-          <h2 className="text-sm font-medium">AI provider</h2>
+          <h2
+            data-settings-anchor="ai-provider"
+            className="text-sm font-medium"
+          >
+            AI provider
+          </h2>
           <p className="text-xs text-muted-foreground">
             Powers commit message and pull request generation. API keys are
             stored in the OS keychain, never in app files.
@@ -944,7 +960,7 @@ export const AiProviderSection = withForm({
             }}
           >
             <div className="space-y-2">
-              <Label htmlFor="ai-api-key">
+              <Label data-settings-anchor="ai-api-key" htmlFor="ai-api-key">
                 API key{" "}
                 <span className="font-normal text-muted-foreground">
                   {keyPreview.data
@@ -1036,7 +1052,12 @@ export const AiProviderSection = withForm({
 
         <div className="space-y-4 border-t pt-4">
           <div>
-            <h3 className="text-sm font-medium">Review model</h3>
+            <h3
+              data-settings-anchor="review-model"
+              className="text-sm font-medium"
+            >
+              Review model
+            </h3>
             <p className="text-xs text-muted-foreground">
               Used by AI code review on pull requests. Can differ from the
               generation model above; shares the same per-provider API keys.
@@ -1141,7 +1162,11 @@ export const AiProviderSection = withForm({
                   );
               }}
             >
-              <SelectTrigger id="review-context-size" className="w-full">
+              <SelectTrigger
+                data-settings-anchor="review-context-size"
+                id="review-context-size"
+                className="w-full"
+              >
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -1172,7 +1197,11 @@ export const AiProviderSection = withForm({
                   if (v) form.setFieldValue("reviewEffort", v as ReviewEffort);
                 }}
               >
-                <SelectTrigger id="review-effort" className="w-full">
+                <SelectTrigger
+                  data-settings-anchor="review-effort"
+                  id="review-effort"
+                  className="w-full"
+                >
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -1204,7 +1233,11 @@ export const AiProviderSection = withForm({
                     form.setFieldValue("reviewTimeout", v as ReviewTimeout);
                 }}
               >
-                <SelectTrigger id="review-timeout" className="w-full">
+                <SelectTrigger
+                  data-settings-anchor="review-timeout"
+                  id="review-timeout"
+                  className="w-full"
+                >
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -1234,7 +1267,12 @@ export const AiProviderSection = withForm({
 
         <div className="space-y-3 border-t pt-4">
           <div>
-            <h3 className="text-sm font-medium">Agent sessions</h3>
+            <h3
+              data-settings-anchor="agent-sessions"
+              className="text-sm font-medium"
+            >
+              Agent sessions
+            </h3>
             <p className="text-xs text-muted-foreground">
               Defaults for new MR chats, Session, Plan, and Research runs.
               Existing conversations keep their model and thinking effort.
@@ -1252,7 +1290,11 @@ export const AiProviderSection = withForm({
                 form.setFieldValue("defaultAgent", choice.agent);
               }}
             >
-              <SelectTrigger id="default-agent" className="w-full">
+              <SelectTrigger
+                data-settings-anchor="default-agent"
+                id="default-agent"
+                className="w-full"
+              >
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -1272,7 +1314,12 @@ export const AiProviderSection = withForm({
             </p>
           </div>
           <div className="space-y-2">
-            <Label htmlFor="default-agent-model">Default model</Label>
+            <Label
+              data-settings-anchor="default-agent-model"
+              htmlFor="default-agent-model"
+            >
+              Default model
+            </Label>
             <AgentModelPicker
               id="default-agent-model"
               ariaLabel="Default model"
@@ -1284,7 +1331,12 @@ export const AiProviderSection = withForm({
             />
           </div>
           <div className="space-y-2">
-            <Label htmlFor="default-agent-effort">Thinking effort</Label>
+            <Label
+              data-settings-anchor="default-agent-effort"
+              htmlFor="default-agent-effort"
+            >
+              Thinking effort
+            </Label>
             <EffortPicker
               id="default-agent-effort"
               ariaLabel="Thinking effort"
@@ -1300,7 +1352,12 @@ export const AiProviderSection = withForm({
           <div className="space-y-2">
             {/* Sized below the section h3 so the sandbox controls read as its
                 subordinate group, not a second section. */}
-            <h4 className="text-xs font-medium">Isolation</h4>
+            <h4
+              data-settings-anchor="agent-isolation"
+              className="text-xs font-medium"
+            >
+              Isolation
+            </h4>
             <AgentSandboxField
               value={agentIsolation}
               onChange={(v) => form.setFieldValue("agentIsolation", v)}

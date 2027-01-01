@@ -139,7 +139,11 @@ export const TerminalSection = withForm({
               }
             }}
           >
-            <SelectTrigger id="terminal-select" className="w-full">
+            <SelectTrigger
+              data-settings-anchor="terminal"
+              id="terminal-select"
+              className="w-full"
+            >
               <SelectValue />
             </SelectTrigger>
             <SelectContent>

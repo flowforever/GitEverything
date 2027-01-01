@@ -289,6 +289,7 @@ export const KeyboardSection = withForm({
         <div className="flex flex-wrap gap-2">
           <Input
             ref={filterRef}
+            data-settings-anchor="keyboard-filter"
             value={filter}
             onChange={(e) => setFilter(e.target.value)}
             // Recording captures every keydown window-wide, so without this
@@ -343,6 +344,7 @@ export const KeyboardSection = withForm({
                 return (
                   <div
                     key={action.id}
+                    data-settings-anchor={`keyboard:${action.id}`}
                     className="flex min-h-11 items-center gap-2 px-4 py-2"
                   >
                     <span className="min-w-0 flex-1 break-words text-sm font-medium">

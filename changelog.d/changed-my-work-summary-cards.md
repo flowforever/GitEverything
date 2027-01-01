@@ -1,0 +1,1 @@
+- Remove the four summary cards from My Works so the existing scope filters and work list occupy the available space directly. Remove card-only background reads without changing the available queues or their filters.

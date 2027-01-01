@@ -32,8 +32,16 @@
 }
 
 .ge-repo-toolbar {
-  min-height: var(--ge-toolbar-height, 32px);
-  padding: 3px 8px;
+  min-height: var(--ge-toolbar-row-height, 36px);
+  padding: 2px 8px;
+}
+
+/* Keep the full primary tab row reachable at compact widths. Secondary
+   actions retain their accessible names and affordances without consuming the
+   whole navigation width. Scope this treatment to repository titlebar only. */
+.ge-repo-toolbar .ge-repo-ai-chat,
+.ge-repo-toolbar [data-repo-publish-action] {
+  min-block-size: var(--ge-toolbar-height, 32px);
 }
 
 .ge-repo-navigation {
@@ -55,14 +63,18 @@
 }
 
 .ge-repo-segments {
+  box-sizing: border-box;
+  block-size: var(--ge-toolbar-height, 32px);
+  min-block-size: var(--ge-toolbar-height, 32px);
   gap: 2px;
-  padding: 2px;
+  padding: 3px;
   border-radius: var(--ge-control-radius, 0.5rem);
   background: var(--ge-subtle, var(--muted));
 }
 
 .ge-repo-segment {
-  min-height: 26px;
+  block-size: var(--ge-toolbar-segment-height, 26px);
+  min-block-size: var(--ge-toolbar-segment-height, 26px);
   padding: 3px 8px;
   border-radius: calc(var(--ge-control-radius, 0.5rem) - 2px);
   font-size: 12px;
@@ -86,14 +98,16 @@
     max-width: 16%;
   }
 
-  /* Compact titlebars give primary navigation room without removing the
-     accessible publish action or moving context outside the workbench. */
-  .ge-repo-toolbar .ge-repo-publish-label {
+  .ge-repo-toolbar :is(.ge-repo-ai-chat-label, .ge-repo-publish-label) {
     display: none;
   }
 
+  .ge-repo-toolbar .ge-repo-ai-chat {
+    inline-size: var(--ge-toolbar-height, 32px);
+    padding-inline: 0;
+  }
+
   .ge-repo-toolbar [data-repo-publish-action] {
-    min-block-size: var(--ge-toolbar-height, 32px);
     padding-inline: 8px;
   }
 
@@ -325,8 +339,8 @@
   border: 1px solid transparent;
 }
 .repo-pr-toolbar .repo-pr-segments button {
-  min-block-size: calc(var(--ge-toolbar-height, 32px) - 6px);
-  block-size: calc(var(--ge-toolbar-height, 32px) - 6px);
+  min-block-size: var(--ge-toolbar-segment-height, 26px);
+  block-size: var(--ge-toolbar-segment-height, 26px);
   font-size: 0.75rem;
   font-weight: 500;
   border-radius: calc(var(--ge-control-radius, 7px) - 2px);

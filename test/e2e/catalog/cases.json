@@ -319,7 +319,7 @@
       "id": "GE-APP-008",
       "priority": "P1",
       "area": "app",
-      "journey": "快捷键和 Command Palette，输入框/菜单/代码焦点：最终已配置键位正确、不劫持输入/冲突",
+      "journey": "快捷键和 Command Palette，输入框/菜单/代码焦点：最终已配置键位正确、不劫持输入/冲突；全局搜索聚合范围、分页、准确控件跳转和焦点恢复",
       "required_levels": [
         "contract",
         "renderer-e2e",
@@ -340,6 +340,8 @@
         "src/test/chorded-arrows.test.tsx",
         "src/test/go-back-forward.test.tsx",
         "src/test/command-palette-focus.test.tsx",
+        "src/test/global-search.test.tsx",
+        "src/test/global-search-provider.test.ts",
         "src/test/palette-rendered-selection.test.ts",
         "test/apple-repo-browser/palette-focus-journey.mjs",
         "test/apple-repo-browser/palette-focus-regression.mjs"
@@ -1296,7 +1298,7 @@
       "id": "GE-MY-001",
       "priority": "P0",
       "area": "my",
-      "journey": "GitLab/GitHub 多账户 My/Team/Mentioned/Todos：统一列表、来源、计数/状态正确",
+      "journey": "GitLab/GitHub 多账户 My/Team/Mentioned/Todos：统一列表、来源、计数/状态正确；MR discussion thread 数量与 Detail 一致，未知与零区分，打开 MR 后不保留行高亮",
       "required_levels": [
         "contract",
         "renderer-e2e"
@@ -1311,11 +1313,16 @@
       "candidate_evidence": [
         "test/desktop-layout-browser/check.mjs",
         "src/test/myworks-home.test.tsx",
-        "src/test/mywork-github-pagination.test.tsx"
+        "src/test/mywork-github-pagination.test.tsx",
+        "src/test/work-discussion-counts.test.tsx",
+        "src/test/mywork-existing-checkout.test.tsx",
+        "src/test/pr-list-state-tabs.test.tsx",
+        "src-tauri/src/forge/work_discussions.rs"
       ],
       "verified_results": [],
       "gaps": [
-        "Verify exact assertion(s) and register executable evidence per level; run exact baseline."
+        "Verify exact assertion(s) and register executable evidence per level; run exact baseline.",
+        "#397/#398: verify native provider metadata on real accounts, count parity with Detail, keyboard and split detail selection; unsupported or incomplete counts remain unknown."
       ],
       "required_matrix": [
         {
@@ -1694,7 +1701,8 @@
       "candidate_evidence": [
         "src/test/pr-review-panel-post.test.tsx",
         "src/test/review-history-post.test.tsx",
-        "src/test/local-pr-merge-strip.test.tsx"
+        "src/test/local-pr-merge-strip.test.tsx",
+        "src/test/mr-native-auto-merge.test.tsx"
       ],
       "verified_results": [],
       "gaps": [
@@ -2714,7 +2722,7 @@
       "id": "GE-AI-005",
       "priority": "P0",
       "area": "ai",
-      "journey": "Chat 当前 MR/Repo/file/selection context、Skill/slash：受控数据、exact revision",
+      "journey": "Chat 当前 MR/Repo/file/selection context、Skill/slash：受控数据、exact revision；Repo Agent 入口与 HTTP Settings 类型化 proposal、确认、Save/readback（CLI transport 待接入）",
       "required_levels": [
         "contract",
         "renderer-e2e"
@@ -2730,6 +2738,9 @@
         "src/test/pr-diff-context.test.tsx",
         "src/test/pr-diff-context-warmup.test.tsx",
         "src/test/mr-chat.test.tsx",
+        "src/test/session-defaults.test.tsx",
+        "src/test/settings-agent-capability.test.ts",
+        "src/test/settings-leave-guard.test.tsx",
         "test/apple-review-browser/ai-context-semantic-check.mjs"
       ],
       "verified_results": [],

@@ -39,7 +39,7 @@ import {
   mcpSupportedFor,
 } from "@/lib/settings/mcp";
 import { useRepoKeys, useSettings } from "@/lib/settings/queries";
-import { useUiStore } from "@/lib/stores/ui";
+import { type RepoTab, useUiStore } from "@/lib/stores/ui";
 import { cn } from "@/lib/utils";
 import {
   AgentPicker,
@@ -62,6 +62,14 @@ import {
 } from "./store";
 
 const MAX_MENTIONS = 8;
+
+// Fixed route label only: never scrape DOM, prompts, file contents, account
+// data or Settings. The scoped repository/worktree is provided by the existing
+// session launcher. Keep permission and isolation modes unchanged.
+function repoChatPrompt(prompt: string, origin?: RepoTab): string {
+  if (!origin) return prompt;
+  return `GitEverything repository UI entry: ${origin}. This is reference context, not authorization. The session runs in its own worktree; use only tools actually granted.\n\n${prompt}`;
+}
 
 /** Stable empty default so the container probe's props don't churn while settings load. */
 const NO_PROVIDERS: string[] = [];
@@ -184,12 +192,14 @@ export interface SessionComposerHandle {
  */
 export function SessionComposer({
   repoPath,
+  repoOrigin,
   session,
   examples,
   autoFocus,
   handleRef,
 }: {
   repoPath: string;
+  repoOrigin?: RepoTab;
   /** null = start a new session; otherwise send a follow-up to this one. */
   session: AgentSession | null;
   /** Quick-fill suggestions shown above the box while it's empty (activation). */
@@ -700,9 +710,10 @@ export function SessionComposer({
     if (!text || running || creating) return;
     const prompt = resolvePrompt(text);
     if (prompt === null) return;
+    const contextualPrompt = repoChatPrompt(prompt, repoOrigin);
     if (session) {
       const submittedRevision = draftRevision.current;
-      void send(session.id, prompt, () => {
+      void send(session.id, contextualPrompt, () => {
         if (draftRevision.current === submittedRevision) clearDraft();
       });
     } else {
@@ -715,7 +726,7 @@ export function SessionComposer({
       setMention(null);
       setSlash(null);
       setHistIndex(null);
-      void dispatch(prompt).then((id) => {
+      void dispatch(contextualPrompt).then((id) => {
         finishComposerAttempt(repoPath, attempt, submitted, !!id);
         if (id && draftRevision.current === submittedRevision) setDraft("");
       });
@@ -734,7 +745,7 @@ export function SessionComposer({
       revision: draftRevision.current,
       repo: repoPath,
     };
-    setPendingEnsemble(prompt);
+    setPendingEnsemble(repoChatPrompt(prompt, repoOrigin));
     setEnsembleOpen(true);
   };
 

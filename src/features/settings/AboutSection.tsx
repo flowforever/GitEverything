@@ -285,7 +285,9 @@ export function AboutSection() {
               registrations are disabled. Install a newer preview manually.
             </p>
           ) : (
-            <CheckForUpdates checkOnMount />
+            <div data-settings-anchor="updates">
+              <CheckForUpdates checkOnMount />
+            </div>
           )}
         </div>
       </div>

@@ -1,0 +1,10 @@
+{
+  "kind": "fix",
+  "rationale": "Remove the four nonactionable My Work summary cards and their card-only data requests. Retain the exact scope filters, queue and pagination, provider controls, navigation and rows; registered local tests and actual renderer geometry assertions concern current source only, without historic/native/production package admission.",
+  "fragments": ["changelog.d/changed-my-work-summary-cards.md"],
+  "cases": ["GE-MY-001", "GE-MY-003"],
+  "assertions": [
+    "src/test/myworks-home.test.tsx",
+    "test/desktop-layout-browser/check.mjs"
+  ]
+}

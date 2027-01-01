@@ -121,8 +121,15 @@ for (const file of CALL_SITES) {
   test(`${file}: marker and Enter read the one clamped index`, () => {
     assert.match(
       source,
-      /const\s+active\s*=\s*clampHighlight\(\s*highlight\s*,\s*items\.length\s*\)/,
+      file.endsWith("CommandPalette.tsx")
+        ? /const\s+active\s*=\s*preserved\s*>=\s*0\s*\?\s*preserved\s*:\s*clampHighlight\(\s*highlight\s*,\s*items\.length\s*\)/
+        : /const\s+active\s*=\s*clampHighlight\(\s*highlight\s*,\s*items\.length\s*\)/,
     );
+    if (file.endsWith("CommandPalette.tsx")) {
+      assert.match(source, /const preserved = highlightKey\s*\? items\.findIndex\(\(item\) => item\.key === highlightKey\)\s*:\s*-1/);
+      assert.match(source, /function setCursor\(index: number\) \{\s*setHighlight\(index\);\s*setHighlightKey\(items\[index\]\?\.key \?\? null\);/);
+      assert.match(source, /if \(highlighted\) run\(highlighted\);/);
+    }
     assert.match(source, /items\[\s*active\s*\]/);
     assert.ok(
       countMatches(source, /index\s*===\s*active/) >= 2,
@@ -135,8 +142,11 @@ for (const file of CALL_SITES) {
   });
 
   test(`${file}: each arrow arm steps the stored index`, () => {
-    const down = /stepHighlight\(\s*highlight\s*,\s*items\.length\s*,\s*1\s*\)/;
-    const up = /stepHighlight\(\s*highlight\s*,\s*items\.length\s*,\s*-1\s*\)/;
+    // The command palette may receive new asynchronous results; its stable
+    // key maps to the active index, which is the only correct step origin.
+    const cursor = file.endsWith("CommandPalette.tsx") ? "active" : "highlight";
+    const down = new RegExp(`stepHighlight\\(\\s*${cursor}\\s*,\\s*items\\.length\\s*,\\s*1\\s*\\)`);
+    const up = new RegExp(`stepHighlight\\(\\s*${cursor}\\s*,\\s*items\\.length\\s*,\\s*-1\\s*\\)`);
     assert.equal(countMatches(source, down), 1, "ArrowDown steps +1");
     assert.equal(countMatches(source, up), 1, "ArrowUp steps -1");
     assert.equal(

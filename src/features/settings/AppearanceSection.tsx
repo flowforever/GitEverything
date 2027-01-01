@@ -82,7 +82,7 @@ export function AppearanceSection({
           {t("Applies immediately")}
         </span>
       </div>
-      <SettingsGroup title={t("Color scheme")}>
+      <SettingsGroup searchId="color-scheme" title={t("Color scheme")}>
         <div
           className="grid grid-cols-3 gap-2 p-3"
           role="group"
@@ -120,6 +120,7 @@ export function AppearanceSection({
       </SettingsGroup>
       <SettingsGroup title={t("Theme")}>
         <SettingsRow
+          searchId="theme"
           control={
             <div className="w-68 max-w-full">
               <Select
@@ -221,6 +222,7 @@ function InterfaceZoomRow() {
 
   return (
     <SettingsRow
+      searchId="zoom"
       control={
         <div className="flex items-center gap-2">
           <ButtonGroup aria-labelledby={labelId}>
@@ -319,7 +321,7 @@ function ExternalThemeChoices() {
   );
   if (!available.length && !selected && !loading) return null;
   return (
-    <SettingsGroup title={t("Extension themes")}>
+    <SettingsGroup searchId="extension-themes" title={t("Extension themes")}>
       <div className="space-y-2 p-3">
         <p className="text-xs text-muted-foreground">
           {t(

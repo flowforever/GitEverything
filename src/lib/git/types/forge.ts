@@ -124,9 +124,7 @@ export interface ForgeImplemented {
   /** Merging a merge/pull request (strategy + delete-source-branch) — a shared
    *  control on all three providers. */
   mrMerge: boolean;
-  /** Arming merge-when-pipeline-succeeds (auto-merge) on an MR while its head
-   *  pipeline is in flight — GitLab-only (GitHub has no in-app PR auto-merge),
-   *  so it's false elsewhere. */
+  /** Native per-request auto-merge (GitHub and GitLab). */
   mrAutoMerge: boolean;
   /** Editing labels on an issue — a shared control (GitHub by node id, GitLab by
    *  name), so true for both. */

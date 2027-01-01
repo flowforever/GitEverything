@@ -1,0 +1,7 @@
+{
+  "kind": "fix",
+  "rationale": "Unify shared control material without moving or resizing controls; preserve theme semantics, focus, and reduced transparency/motion. Existing registered Renderer fixture checks real Settings controls. Native package evidence is separate.",
+  "fragments": ["changelog.d/changed-glass-control-materials.md"],
+  "cases": ["GE-APP-007"],
+  "assertions": ["test/desktop-layout-browser/check.mjs"]
+}

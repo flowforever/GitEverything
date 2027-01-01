@@ -5,12 +5,13 @@ import { RelativeTime } from "@/components/relative-time";
 import { Button } from "@/components/ui/button";
 import { presentError } from "@/lib/error-summary";
 import type { useGitLabWorkTodos } from "@/lib/git/queries/gitlab-work";
+import { useWorkDiscussionCounts } from "@/lib/git/queries/work-discussion-counts";
 import type { WorkTodo } from "@/lib/git/types/gitlab-work";
 import { useHotkeyAction } from "@/lib/hotkeys/hotkeys";
 import { useT } from "@/lib/i18n/runtime";
 import { listKeyboardNav } from "@/lib/list-keyboard-nav";
 import { parseableDate } from "@/lib/time";
-import { WorkItemMetadata } from "./WorkItemMetadata";
+import { WorkDiscussionCount, WorkItemMetadata } from "./WorkItemMetadata";
 
 const keyOf = (todo: WorkTodo) => `${todo.host}:${todo.id}`;
 const rowId = (todo: WorkTodo) =>
@@ -44,6 +45,13 @@ export function WorkTodosList({
     `${todo.title} ${todo.item?.repoFullName ?? ""} ${todo.host} ${todo.item?.number ?? ""}`
       .toLowerCase()
       .includes(q),
+  );
+  const mrRows = rows.flatMap((todo) =>
+    todo.item?.isPullRequest ? [todo.item] : [],
+  );
+  const discussionCounts = useWorkDiscussionCounts(
+    connected ? mrRows : [],
+    new Set(mrRows.map((item) => item.url)),
   );
   const index = rows.findIndex((todo) => keyOf(todo) === active);
   useHotkeyAction(
@@ -136,6 +144,12 @@ export function WorkTodosList({
                     {todo.item?.repoFullName ?? todo.host}
                   </span>
                   <span>{todo.targetType}</span>
+                  {(todo.item?.isPullRequest ||
+                    todo.targetType === "MergeRequest") && (
+                    <WorkDiscussionCount
+                      count={discussionCounts.get(todo.item?.url ?? todo.url)}
+                    />
+                  )}
                   {parseableDate(todo.updatedAt) && (
                     <RelativeTime date={todo.updatedAt} />
                   )}

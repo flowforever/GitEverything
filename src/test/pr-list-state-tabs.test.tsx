@@ -22,6 +22,7 @@ import type { ForgeImplemented, ForgeStatus } from "@/lib/git/types";
 import { type LocalPr, listLocalPrs } from "@/lib/pulls/local";
 import { loadSettings } from "@/lib/settings/api";
 import { DEFAULT_SETTINGS } from "@/lib/settings/heal";
+import { useUiStore } from "@/lib/stores/ui";
 
 vi.mock("@/lib/settings/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/settings/api")>()),
@@ -369,6 +370,7 @@ function renderPanel(listOnly = false) {
 
 describe("PullRequestsPanel (real panel)", () => {
   afterEach(() => {
+    useUiStore.setState(useUiStore.getInitialState(), true);
     vi.mocked(forgeStatus).mockImplementation(
       () => new Promise(() => undefined),
     );
@@ -418,6 +420,18 @@ describe("PullRequestsPanel (real panel)", () => {
       screen.queryByTitle(/^Approval requirements:/),
     ).not.toBeInTheDocument();
     expect(screen.getAllByTitle("Pipeline: Passed").length).toBeGreaterThan(0);
+    const row = screen.getByText("MR example").closest("[data-row]")!;
+    // A previously opened GitLab review document is not the list's selection.
+    act(() =>
+      useUiStore.setState({ selectedPr: { kind: "remote", id: "42" } }),
+    );
+    expect(row).not.toHaveClass("bg-accent");
+    expect(row).toHaveClass("hover:bg-muted/60");
+    expect(
+      within(row as HTMLElement).getByRole("img", {
+        name: "Discussion threads: Not available",
+      }),
+    ).toBeVisible();
   });
 
   it("keeps the sole provider list open despite a saved fold, with New Local still available", async () => {

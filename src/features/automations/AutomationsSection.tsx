@@ -392,7 +392,10 @@ export const AutomationsSection = withForm({
             Notifications).
           </p>
         </div>
-        <div className="space-y-1.5">
+        <div
+          data-settings-anchor="automation-review-draft"
+          className="space-y-1.5"
+        >
           <form.AppField name="reviewDraftPrs">
             {(field) => (
               <field.CheckboxField
@@ -409,7 +412,9 @@ export const AutomationsSection = withForm({
           <Skeleton className="h-40 w-full" />
         ) : (
           <>
-            <LifecycleEditor cellState={cellState} onCellPatch={patchCell} />
+            <div data-settings-anchor="automation-lifecycle">
+              <LifecycleEditor cellState={cellState} onCellPatch={patchCell} />
+            </div>
             {dirty && (
               <div className="flex items-center justify-between gap-3 border-t pt-3">
                 <span className="text-xs text-muted-foreground">

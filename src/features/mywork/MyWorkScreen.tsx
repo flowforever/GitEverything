@@ -100,6 +100,7 @@ import {
   useGitLabWorkHosts,
   useGitLabWorkMrStatuses,
 } from "@/lib/git/queries/gitlab-work";
+import { useWorkDiscussionCounts } from "@/lib/git/queries/work-discussion-counts";
 import {
   type ForgeProvider,
   type MyWorkItem,
@@ -150,7 +151,11 @@ import {
 import { TeamLabelsDialog } from "./TeamLabelsDialog";
 import { WatchMrDialog } from "./WatchMrDialog";
 import type { WorkQueueFlyoutHost } from "./WorkDocumentBar";
-import { WorkItemAuthor, WorkItemLabels } from "./WorkItemMetadata";
+import {
+  WorkDiscussionCount,
+  WorkItemAuthor,
+  WorkItemLabels,
+} from "./WorkItemMetadata";
 import {
   WorkMrState,
   WorkMrStatus,
@@ -905,7 +910,16 @@ export function MyWorkScreen({
     // view change), so a continuation from a previous mount stays superseded;
     // the view is read live because the screen can be gone entirely.
     const gen = ++openGen;
-    if (item.isPullRequest && focusDetachedReview(documentId(item))) return;
+    // Opening a review is navigation, not a persistent list selection. Keep
+    // explicit arrow/context-menu selection between opens, not after activation.
+    const clearOpenedSelection = () => {
+      if (gen === openGen)
+        setActiveUrl((current) => (current === activeUrl ? null : current));
+    };
+    if (item.isPullRequest && focusDetachedReview(documentId(item))) {
+      clearOpenedSelection();
+      return;
+    }
     if (
       item.isPullRequest &&
       !opts?.connectedRepo &&
@@ -921,7 +935,17 @@ export function MyWorkScreen({
           .getState()
           .workDocuments.documents.some((doc) => documentId(doc) === id)
       ) {
-        useUiStore.getState().activateWorkDocument(id);
+        // This redispatch is not a new checkout lookup: the store navigator
+        // owns its synchronous open claim, origin proof and epoch validation.
+        // No continuation in this screen may navigate after delegating.
+        void useUiStore
+          .getState()
+          .activateWorkDocument(id)
+          .then(() => {
+            const live = useUiStore.getState();
+            if (live.view === "repo" && live.workDocuments.activeId === id)
+              clearOpenedSelection();
+          });
         return;
       }
     }
@@ -1142,6 +1166,7 @@ export function MyWorkScreen({
         // early and fetch the new lens against the OLD number.
         beforeSelect: applyLens,
         stillValid,
+        onApplied: clearOpenedSelection,
       });
     } else {
       openIssue({
@@ -1266,12 +1291,6 @@ export function MyWorkScreen({
         <h1 className="sr-only">{t("My Work")}</h1>
         {verticalTabs && category !== "watched" && (
           <MyWorkOverview
-            active={active}
-            gitlabOn={gitlabOn}
-            githubOn={githubOn}
-            githubAccounts={githubAccounts.data ?? []}
-            recents={recents}
-            aiEnabled={settings.data?.hideAi === false}
             personalScope={personalScope}
             category={category}
             onScope={(scope) => {
@@ -2032,6 +2051,7 @@ function MyWorkList({
     }),
   );
   const mrStatuses = useGitLabWorkMrStatuses(items, visibleUrls);
+  const discussionCounts = useWorkDiscussionCounts(items, visibleUrls);
   const showMrStatuses = presentation.pipeline;
 
   // Armed by a right-click, consumed by the very next run of the align effect:
@@ -2143,6 +2163,7 @@ function MyWorkList({
                         item={row.item}
                         showMrStatuses={showMrStatuses}
                         mrStatusInfo={mrStatuses.get(row.item.url)}
+                        discussionCount={discussionCounts.get(row.item.url)}
                         local={hasOpenableMatch(row.item, recents)}
                         active={row.item.url === activeItemUrl}
                         pending={row.item.url === pendingOpenUrl}
@@ -2427,6 +2448,7 @@ function MyWorkRow({
   local,
   showMrStatuses,
   mrStatusInfo,
+  discussionCount,
   active,
   pending,
   mrStatus,
@@ -2437,6 +2459,7 @@ function MyWorkRow({
   local: boolean;
   showMrStatuses: boolean;
   mrStatusInfo?: WorkMergeRequestStatus;
+  discussionCount?: number;
   active: boolean;
   pending: boolean;
   mrStatus: MrListStatus;
@@ -2471,7 +2494,7 @@ function MyWorkRow({
       // suppressing mousedown's default keeps focus without affecting activation.
       onMouseDown={(e) => e.preventDefault()}
       onClick={(e) => {
-        onSelect(item.url);
+        if (!item.isPullRequest) onSelect(item.url);
         // Shift-click mirrors Shift+Enter: open the main workspace instead of
         // the worktree holding the head branch.
         onOpen(item, { preferWorktree: !e.shiftKey });
@@ -2508,6 +2531,9 @@ function MyWorkRow({
               {item.isPullRequest ? "!" : "#"}
               {item.number}
             </span>
+            {item.isPullRequest && (
+              <WorkDiscussionCount count={discussionCount} />
+            )}
             {supportsMrStatuses && (
               <WorkMyReview review={mrStatusInfo?.myReview} />
             )}

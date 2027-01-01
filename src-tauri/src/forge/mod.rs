@@ -7,6 +7,7 @@
 //! command dispatches on the detected provider; which features are wired per
 //! provider is declared in `model.rs::Implemented`.
 
+pub mod auto_merge;
 pub mod background;
 pub mod bitbucket;
 pub mod bitbucket_findings;
@@ -20,6 +21,7 @@ pub mod jira;
 pub mod model;
 pub mod my_work;
 pub mod work_paging;
+pub mod work_discussions;
 pub mod session;
 
 use crate::error::{AppError, AppResult};

@@ -50,6 +50,7 @@ export function LanguagePreferenceRow() {
 
   return (
     <SettingsRow
+      searchId="language"
       control={
         <div className="w-36">
           <Select

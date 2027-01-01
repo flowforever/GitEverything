@@ -525,7 +525,11 @@ export const SyntaxSection = withForm({
           </div>
         )}
 
-        <div data-confirm-section className="space-y-3">
+        <div
+          data-confirm-section
+          data-settings-anchor="syntax-mappings"
+          className="space-y-3"
+        >
           <h3 className="text-xs font-medium text-muted-foreground">
             Extension mappings
           </h3>
@@ -612,6 +616,7 @@ export const SyntaxSection = withForm({
             <Button
               variant="outline"
               size="sm"
+              data-settings-anchor="syntax-custom-language"
               onClick={() => setEditing("new")}
             >
               <PlusIcon /> Add custom language

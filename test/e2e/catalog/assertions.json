@@ -353,6 +353,18 @@
           "title": "leaves MR tabs open when switching between the chooser and My works"
         },
         {
+          "path": "src/test/work-document-tabs.test.tsx",
+          "title": "opens and reuses Settings and Help from commands without sidebar duplicates (horizontal)"
+        },
+        {
+          "path": "src/test/work-document-tabs.test.tsx",
+          "title": "opens and reuses Settings and Help from commands without sidebar duplicates (vertical)"
+        },
+        {
+          "path": "src/test/work-document-tabs.test.tsx",
+          "title": "opens and reuses Settings and Help from commands without sidebar duplicates (compact)"
+        },
+        {
           "path": "src/test/repository-document-tabs.test.tsx",
           "title": "opens and reuses a closable tab for each chosen checkout"
         },
@@ -476,6 +488,26 @@
       "platform": "linux",
       "coverage": "partial-subchecks",
       "assertions": [
+        {
+          "path": "src/test/global-search.test.tsx",
+          "title": "matches individual settings by category, label and synonym without indexing values"
+        },
+        {
+          "path": "src/test/global-search.test.tsx",
+          "title": "searches only hydrated conversation message fields and lands on the exact local turn"
+        },
+        {
+          "path": "src/test/global-search-provider.test.ts",
+          "title": "searches beyond eight repositories and one provider page; continuation never rereads earlier pages"
+        },
+        {
+          "path": "src/test/global-search-provider.test.ts",
+          "title": "retires continuation on abort without reading another provider page"
+        },
+        {
+          "path": "src/test/global-search-provider.test.ts",
+          "title": "continues real local commit offsets and refuses paging after a HEAD change"
+        },
         {
           "path": "src/test/default-binding.test.ts",
           "title": "resolves no two actions to the same default on either platform"
@@ -903,6 +935,26 @@
         {
           "path": "src/test/mywork-github-pagination.test.tsx",
           "title": "keeps the Mentioned Me MR table and pipeline columns when every repository is collapsed"
+        },
+        {
+          "path": "src/test/mywork-existing-checkout.test.tsx",
+          "title": "waits for a registered checkout's live origin beyond the optional worktree budget"
+        },
+        {
+          "path": "src/test/pr-list-state-tabs.test.tsx",
+          "title": "shows target branch and My Works status semantics in Repo Detail"
+        },
+        {
+          "path": "src/test/work-discussion-counts.test.tsx",
+          "title": "batches only known MR viewer/host pairs and enables visible batches"
+        },
+        {
+          "path": "src/test/work-discussion-counts.test.tsx",
+          "title": "deduplicates URLs, bounds requests and changes cache identity on newer updates"
+        },
+        {
+          "path": "src/test/work-discussion-counts.test.tsx",
+          "title": "renders a verified zero differently from an unknown count"
         }
       ]
     },
@@ -1627,6 +1679,50 @@
         {
           "path": "src/test/mr-chat.test.tsx",
           "title": "combines an explicit current-checkout skill with only the verified old-side selection and rejects foreign checkout requests"
+        },
+        {
+          "path": "src/test/mr-chat.test.tsx",
+          "title": "sends only the MR link when a native conversation starts and resumes without repeating MR metadata"
+        },
+        {
+          "path": "src/test/session-defaults.test.tsx",
+          "title": "adds scoped repository UI context at Send without widening the existing launch profile"
+        },
+        {
+          "path": "src/test/settings-agent-capability.test.ts",
+          "title": "returns an allowlisted projection and refuses arbitrary keys, values and versions"
+        },
+        {
+          "path": "src/test/settings-agent-capability.test.ts",
+          "title": "previews without writing and stages one confirmed field only"
+        },
+        {
+          "path": "src/test/settings-agent-capability.test.ts",
+          "title": "refuses stale saved or draft values before staging"
+        },
+        {
+          "path": "src/test/settings-leave-guard.test.tsx",
+          "title": "opens Settings AI Chat, discloses only public preferences, stages on explicit consent, and reads back after Save"
+        },
+        {
+          "path": "src/test/settings-leave-guard.test.tsx",
+          "title": "rejects a stale Settings proposal if the target draft changed before consent"
+        },
+        {
+          "path": "src/test/settings-leave-guard.test.tsx",
+          "title": "does not substitute a provider or launch a CLI Settings session"
+        },
+        {
+          "path": "src/test/settings-leave-guard.test.tsx",
+          "title": "cancelled Settings generation cannot stage a late proposal"
+        },
+        {
+          "path": "src/test/settings-leave-guard.test.tsx",
+          "title": "changing the active Settings section retires the previous request before its late reply"
+        },
+        {
+          "path": "src/test/settings-leave-guard.test.tsx",
+          "title": "rejects a model response targeting a credential or unsupported Settings field"
         }
       ]
     },

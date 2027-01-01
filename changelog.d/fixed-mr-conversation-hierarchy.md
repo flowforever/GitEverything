@@ -1,0 +1,1 @@
+- Unify the MR Conversation reading surface and distinguish individual discussion threads. Click the unresolved count to jump between unresolved discussions without changing filters or drafts.

@@ -2,7 +2,7 @@
    macOS traffic lights never scroll with review documents. */
 .work-titlebar-tabs {
   position: relative;
-  min-height: 38px;
+  min-height: var(--ge-workspace-chrome-height, 38px);
   zoom: var(--gd-chrome-zoom, 1);
 }
 
@@ -107,7 +107,7 @@
   display: grid;
   flex: none;
   width: 28px;
-  height: 30px;
+  height: var(--ge-toolbar-height, 32px);
   place-items: center;
   border-radius: 5px;
   color: var(--muted-foreground);
@@ -167,7 +167,7 @@
   min-height: 0;
   min-width: 0;
   overflow: hidden;
-  margin: 6px 9px 10px 10px;
+  margin: var(--ge-workspace-panel-gap, 6px) 9px 10px 10px;
   border: 0;
   border-radius: var(--ge-rail-radius);
   background: linear-gradient(
@@ -505,7 +505,6 @@
 @media (width < 560px) {
   .work-vertical-tabs {
     margin-inline: 5px;
-    margin-block-start: 3px;
   }
 }
 
@@ -518,58 +517,6 @@
 /* Both titlebars begin with the layout toggle after any native traffic lights. */
 .work-titlebar-tabs .work-layout-toggle {
   flex-shrink: 0;
-}
-
-.work-sidebar-search,
-.work-sidebar-footer-button {
-  display: flex;
-  flex: none;
-  align-items: center;
-  min-width: 0;
-  min-height: 32px;
-  gap: 7px;
-  padding-inline: 8px;
-  color: var(--muted-foreground);
-  font-size: 0.75rem;
-  border-radius: var(--ge-control-radius);
-}
-.work-sidebar-search {
-  margin: 10px 8px 0;
-  border: 1px solid var(--ge-line);
-  background: var(--ge-surface);
-}
-.work-sidebar-shortcut {
-  flex: none;
-  font-size: 0.625rem;
-  color: var(--muted-foreground);
-}
-.work-vertical-footer {
-  display: grid;
-  flex: none;
-  min-width: 0;
-  gap: 3px;
-  padding: 5px 8px 8px;
-}
-.work-sidebar-search:hover,
-.work-sidebar-footer-button:hover {
-  background: var(--ge-subtle);
-  color: var(--foreground);
-}
-.work-sidebar-search:focus-visible,
-.work-sidebar-footer-button:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: -2px;
-}
-.work-vertical-tabs[data-collapsed] .work-sidebar-search,
-.work-vertical-tabs[data-collapsed] .work-sidebar-footer-button {
-  justify-content: center;
-  border: 0;
-  background: transparent;
-  padding-inline: 0;
-}
-.work-vertical-tabs[data-collapsed] .work-sidebar-search:hover,
-.work-vertical-tabs[data-collapsed] .work-sidebar-footer-button:hover {
-  background: var(--ge-subtle);
 }
 
 /* The active MR/Repo owns one shared titlebar slot. Keep the fallback title
@@ -594,7 +541,7 @@
 .work-titlebar-workspace-host :is(.review-workbench-nav, .ge-repo-toolbar) {
   flex: 1 1 0;
   min-width: 0;
-  height: 36px;
+  height: var(--ge-toolbar-row-height, 36px);
   min-height: 0;
   padding-block: 0;
 }
@@ -608,7 +555,7 @@
   flex-wrap: nowrap;
   align-items: center;
   min-width: 0;
-  height: 36px;
+  height: var(--ge-toolbar-row-height, 36px);
   overflow: auto hidden;
   scrollbar-width: none;
 }

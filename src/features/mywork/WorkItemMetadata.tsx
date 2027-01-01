@@ -1,4 +1,4 @@
-import { UserIcon } from "@phosphor-icons/react";
+import { ChatCircleIcon, UserIcon } from "@phosphor-icons/react";
 import { RepositoryLabel } from "@/components/repository-label";
 import type { MyWorkItem } from "@/lib/git/types";
 import { cn } from "@/lib/utils";
@@ -54,6 +54,27 @@ export function WorkItemMetadata({ item }: { item: ItemMetadata }) {
     <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[11px]">
       <WorkItemAuthor login={item.authorLogin} />
       <WorkItemLabels item={item} />
+    </span>
+  );
+}
+
+/** The Detail operation strip counts posted inline review threads — not the
+ * Conversation tab's ordinary comments. Missing is a distinct, quiet unknown. */
+export function WorkDiscussionCount({ count }: { count?: number }) {
+  const label =
+    count === undefined
+      ? "Discussion threads: Not available"
+      : `${count} discussion ${count === 1 ? "thread" : "threads"}`;
+  return (
+    <span
+      role="img"
+      aria-label={label}
+      title={label}
+      className="inline-flex shrink-0 items-center gap-1 text-[11px] tabular-nums text-muted-foreground"
+      data-discussion-count={count ?? "unknown"}
+    >
+      <ChatCircleIcon className="size-3 shrink-0" aria-hidden />
+      <span aria-hidden>{count ?? "—"}</span>
     </span>
   );
 }

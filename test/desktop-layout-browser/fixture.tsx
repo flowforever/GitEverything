@@ -29,10 +29,14 @@ import {
 import { useWorkTabLayout } from "@/features/mywork/work-tab-layout";
 import { AllWorktreesPage } from "@/features/repository/AllWorktreesPage";
 import { SettingsScreen } from "@/features/settings/SettingsScreen";
+import {
+  CommandPalette,
+  useCommandPalette,
+} from "@/features/shortcuts/CommandPalette";
 import { ShortcutsDialog } from "@/features/shortcuts/ShortcutsDialog";
 import { PreviewUpdateNotice } from "@/features/updates/PreviewUpdateNotice";
 import { WelcomeScreen } from "@/features/welcome/WelcomeScreen";
-import { useHotkeysListener } from "@/lib/hotkeys/hotkeys";
+import { useHotkeyAction, useHotkeysListener } from "@/lib/hotkeys/hotkeys";
 import { queryClient } from "@/lib/query-client";
 import { DEFAULT_SETTINGS } from "@/lib/settings/heal";
 import { settingsKeys } from "@/lib/settings/queries";
@@ -233,11 +237,16 @@ function Fixture() {
   const issueOpened =
     issueRoute && liveView === "repo" && liveTab === "issues" && liveRepo;
   const motion = params.has("motion");
-  const activePage = motion
-    ? liveView === "welcome"
-      ? "repositories"
-      : liveView
-    : page;
+  const globalSearchDemo = params.has("global-search");
+  const globalPalette = useCommandPalette();
+  useHotkeysListener();
+  useHotkeyAction("command-palette", globalPalette.show, globalSearchDemo);
+  const activePage =
+    motion || globalSearchDemo
+      ? liveView === "welcome"
+        ? "repositories"
+        : liveView
+      : page;
   const motionContent = useRef<HTMLDivElement>(null);
   useGlassRouteFade(motionContent, activePage);
   const layout = useWorkTabLayout();
@@ -248,166 +257,169 @@ function Fixture() {
     docs && params.get("docs") === "shortcuts",
   );
   return (
-    <QueryClientProvider client={queryClient}>
-      <TooltipProvider>
-        <PanelPortalBoundary>
-          {params.has("watch") && <WatchClipboardHarness />}
-          {params.has("close-remote") && <WorkCloseHarness />}
-          {/* About borrows the actual app-wide updater context. Only enable
+    <TooltipProvider>
+      <PanelPortalBoundary>
+        {params.has("watch") && <WatchClipboardHarness />}
+        {params.has("close-remote") && <WorkCloseHarness />}
+        {/* About borrows the actual app-wide updater context. Only enable
               its native synthetic no-update fixture for documentation. */}
-          <PreviewUpdateNotice
-            enabled={
-              docs && activePage === "settings" && settingsPanel === "about"
-            }
-            forkStable
-          >
-            <div className="gd-desktop-shell fixed inset-0 flex min-w-0 flex-col overflow-clip">
-              {layout.vertical && (
-                <VerticalWorkTitleBar
-                  native={false}
-                  collapsed={layout.railCollapsed}
-                  title=""
-                  workspaceHeaderKey={
-                    activePage === "mywork" ||
-                    activePage === "repositories" ||
-                    activePage === "help" ||
-                    activePage === "all-worktrees"
-                      ? activePage
-                      : null
-                  }
-                  onWorkspaceHeaderHost={setTitlebarHost}
-                  bindings={new Map()}
-                  onSwitchLayout={layout.cycleLayout}
-                  dockDragActive={false}
-                  activityControl={<ActivityDock />}
-                />
-              )}
-              <div
-                className={
-                  layout.vertical
-                    ? "gd-desktop-frame flex min-h-0 flex-1"
-                    : "contents"
+        <PreviewUpdateNotice
+          enabled={
+            docs && activePage === "settings" && settingsPanel === "about"
+          }
+          forkStable
+        >
+          <div className="gd-desktop-shell fixed inset-0 flex min-w-0 flex-col overflow-clip">
+            {layout.vertical && (
+              <VerticalWorkTitleBar
+                native={false}
+                collapsed={layout.railCollapsed}
+                title=""
+                workspaceHeaderKey={
+                  activePage === "mywork" ||
+                  activePage === "repositories" ||
+                  activePage === "help" ||
+                  activePage === "all-worktrees"
+                    ? activePage
+                    : null
                 }
+                onWorkspaceHeaderHost={setTitlebarHost}
+                bindings={new Map()}
+                onSwitchLayout={layout.cycleLayout}
+                dockDragActive={false}
+                activityControl={<ActivityDock />}
+              />
+            )}
+            <div
+              className={
+                layout.vertical
+                  ? "gd-desktop-frame flex min-h-0 flex-1"
+                  : "contents"
+              }
+            >
+              <WorkDocumentBar
+                vertical={layout.vertical}
+                collapsed={layout.railCollapsed}
+                railWidth={layout.railWidth}
+                onResizeRail={layout.setRailWidth}
+                onSwitchLayout={layout.cycleLayout}
+                onQueueFlyoutHost={setQueueFlyoutHost}
+                activityControl={
+                  !layout.vertical ? <ActivityDock /> : undefined
+                }
+              />
+              <div
+                ref={motionContent}
+                className={`gd-desktop-content flex min-h-0 min-w-0 flex-1 flex-col overflow-clip${layout.vertical ? " isolate" : ""}`}
               >
-                <WorkDocumentBar
-                  vertical={layout.vertical}
-                  collapsed={layout.railCollapsed}
-                  railWidth={layout.railWidth}
-                  onResizeRail={layout.setRailWidth}
-                  onSwitchLayout={layout.cycleLayout}
-                  onQueueFlyoutHost={setQueueFlyoutHost}
-                  activityControl={
-                    !layout.vertical ? <ActivityDock /> : undefined
-                  }
-                />
-                <div
-                  ref={motionContent}
-                  className={`gd-desktop-content flex min-h-0 min-w-0 flex-1 flex-col overflow-clip${layout.vertical ? " isolate" : ""}`}
-                >
-                  {reviewDemo &&
-                  liveView === "repo" &&
-                  liveRepo &&
-                  selectedDoc ? (
-                    <div
-                      data-fixture-review-landing={liveRepo}
-                      data-fixture-review-url={selectedDoc.url}
-                      data-fixture-review-checkout={selectedDoc.repoPath}
-                    >
-                      Review opened: {selectedDoc.title}
+                {reviewDemo &&
+                liveView === "repo" &&
+                liveRepo &&
+                selectedDoc ? (
+                  <div
+                    data-fixture-review-landing={liveRepo}
+                    data-fixture-review-url={selectedDoc.url}
+                    data-fixture-review-checkout={selectedDoc.repoPath}
+                  >
+                    Review opened: {selectedDoc.title}
+                  </div>
+                ) : navDemo && liveView === "repo" && liveRepo ? (
+                  <div data-fixture-actual-repo-landing={liveRepo}>
+                    Checkout opened: {liveRepo}
+                  </div>
+                ) : issueOpened ? (
+                  <div
+                    className="flex min-h-0 flex-1 gap-2 p-2"
+                    data-fixture-issue-repository={issueOpened}
+                  >
+                    <div className="flex w-[300px] min-h-0 flex-col overflow-hidden rounded-xl border">
+                      <IssuesPanel repoPath={issueOpened} />
                     </div>
-                  ) : navDemo && liveView === "repo" && liveRepo ? (
-                    <div data-fixture-actual-repo-landing={liveRepo}>
-                      Checkout opened: {liveRepo}
-                    </div>
-                  ) : issueOpened ? (
-                    <div
-                      className="flex min-h-0 flex-1 gap-2 p-2"
-                      data-fixture-issue-repository={issueOpened}
-                    >
-                      <div className="flex w-[300px] min-h-0 flex-col overflow-hidden rounded-xl border">
-                        <IssuesPanel repoPath={issueOpened} />
-                      </div>
-                      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-xl border">
-                        {selectedIssue?.kind === "remote" && (
-                          <RemoteIssueView
-                            repoPath={issueOpened}
-                            number={Number(selectedIssue.id)}
-                          />
-                        )}
-                      </div>
-                    </div>
-                  ) : motion ? (
-                    <>
-                      <TabPanel active={activePage === "mywork"}>
-                        <MyWorkScreen
-                          active={activePage === "mywork"}
-                          titlebarHost={
-                            activePage === "mywork" && layout.vertical
-                              ? titlebarHost
-                              : null
-                          }
-                          verticalTabs={layout.vertical}
+                    <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-xl border">
+                      {selectedIssue?.kind === "remote" && (
+                        <RemoteIssueView
+                          repoPath={issueOpened}
+                          number={Number(selectedIssue.id)}
                         />
-                      </TabPanel>
-                      <TabPanel active={activePage === "repositories"}>
-                        <WelcomeScreen
-                          titlebarHost={
-                            activePage === "repositories" && layout.vertical
-                              ? titlebarHost
-                              : null
-                          }
-                        />
-                      </TabPanel>
-                    </>
-                  ) : activePage === "mywork" ? (
-                    <MyWorkScreen
-                      active={true}
-                      titlebarHost={layout.vertical ? titlebarHost : null}
-                      verticalTabs={layout.vertical}
-                    />
-                  ) : activePage === "settings" ? (
-                    <SettingsScreen
-                      layoutPicker={{
-                        mode: layout.mode,
-                        onSelect: layout.selectMode,
-                      }}
-                    />
-                  ) : activePage === "all-worktrees" ? (
-                    <AllWorktreesPage
-                      titlebarHost={layout.vertical ? titlebarHost : null}
-                    />
-                  ) : activePage === "help" ? (
-                    <HelpScreen
-                      titlebarHost={layout.vertical ? titlebarHost : null}
-                    />
-                  ) : (
-                    <WelcomeScreen
-                      titlebarHost={layout.vertical ? titlebarHost : null}
-                    />
-                  )}
-                </div>
+                      )}
+                    </div>
+                  </div>
+                ) : motion ? (
+                  <>
+                    <TabPanel active={activePage === "mywork"}>
+                      <MyWorkScreen
+                        active={activePage === "mywork"}
+                        titlebarHost={
+                          activePage === "mywork" && layout.vertical
+                            ? titlebarHost
+                            : null
+                        }
+                        verticalTabs={layout.vertical}
+                      />
+                    </TabPanel>
+                    <TabPanel active={activePage === "repositories"}>
+                      <WelcomeScreen
+                        titlebarHost={
+                          activePage === "repositories" && layout.vertical
+                            ? titlebarHost
+                            : null
+                        }
+                      />
+                    </TabPanel>
+                  </>
+                ) : activePage === "mywork" ? (
+                  <MyWorkScreen
+                    active={true}
+                    titlebarHost={layout.vertical ? titlebarHost : null}
+                    verticalTabs={layout.vertical}
+                  />
+                ) : activePage === "settings" ? (
+                  <SettingsScreen
+                    layoutPicker={{
+                      mode: layout.mode,
+                      onSelect: layout.selectMode,
+                    }}
+                  />
+                ) : activePage === "all-worktrees" ? (
+                  <AllWorktreesPage
+                    titlebarHost={layout.vertical ? titlebarHost : null}
+                  />
+                ) : activePage === "help" ? (
+                  <HelpScreen
+                    titlebarHost={layout.vertical ? titlebarHost : null}
+                  />
+                ) : (
+                  <WelcomeScreen
+                    titlebarHost={layout.vertical ? titlebarHost : null}
+                  />
+                )}
               </div>
-              {layout.vertical && queueFlyoutHost && (
-                <WorkQueuesFlyout
-                  host={queueFlyoutHost}
-                  status="open"
-                  onSelect={(category) => {
-                    useUiStore.getState().setWorkCategory(category);
-                    useUiStore.getState().openMyWork();
-                  }}
-                />
-              )}
-              {docs && (
-                <ShortcutsDialog
-                  open={shortcutsOpen}
-                  onOpenChange={setShortcutsOpen}
-                />
-              )}
             </div>
-          </PreviewUpdateNotice>
-        </PanelPortalBoundary>
-      </TooltipProvider>
-    </QueryClientProvider>
+            {layout.vertical && queueFlyoutHost && (
+              <WorkQueuesFlyout
+                host={queueFlyoutHost}
+                status="open"
+                onSelect={(category) => {
+                  useUiStore.getState().setWorkCategory(category);
+                  useUiStore.getState().openMyWork();
+                }}
+              />
+            )}
+            {globalSearchDemo && <CommandPalette {...globalPalette} />}
+            {docs && (
+              <ShortcutsDialog
+                open={shortcutsOpen}
+                onOpenChange={setShortcutsOpen}
+              />
+            )}
+          </div>
+        </PreviewUpdateNotice>
+      </PanelPortalBoundary>
+    </TooltipProvider>
   );
 }
-createRoot(document.getElementById("root")!).render(<Fixture />);
+createRoot(document.getElementById("root")!).render(
+  <QueryClientProvider client={queryClient}>
+    <Fixture />
+  </QueryClientProvider>,
+);

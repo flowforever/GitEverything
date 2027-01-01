@@ -196,14 +196,12 @@ import { useForgeGhHost } from "@/lib/git/host";
 import { FULL_OID_RE } from "@/lib/git/oid";
 import {
   forgeFeatureReady,
-  glMrMergeStateOptions,
   invalidateRepoAfterWrite,
   isPendingFor,
   isStackMergePendingFor,
   isStackWritePendingFor,
   itemFieldValuesOptions,
   itemProjectsOptions,
-  PIPELINE_IN_FLIGHT,
   type PrWriteKind,
   pendingWriteMatching,
   pendingWriteOfKind,
@@ -232,9 +230,6 @@ import {
   useEditReviewComment,
   useFindRemotePrResolve,
   useForgeStatus,
-  useGlArmAutoMerge,
-  useGlCancelAutoMerge,
-  useGlMrMergeState,
   useGlMrTimeStats,
   useMergePr,
   useMergeRemotePr,
@@ -272,6 +267,10 @@ import {
   useUnrequestChangesPr,
   writeAccessReason,
 } from "@/lib/git/queries";
+import {
+  usePrAutoMergeState,
+  useSetPrAutoMerge,
+} from "@/lib/git/queries/auto-merge";
 import { useGitLabWorkMrStatus } from "@/lib/git/queries/gitlab-work";
 import {
   detectStackOffer,
@@ -296,6 +295,10 @@ import {
   shownProviderLabel,
   UNKNOWN_HOST,
 } from "@/lib/git/types";
+import type {
+  AutoMergeChange,
+  AutoMergeTarget,
+} from "@/lib/git/types/auto-merge";
 import { shortcutAria, shortcutTitle } from "@/lib/hotkeys/hint";
 import {
   dispatchAction,
@@ -348,6 +351,7 @@ import { useEntityHold, useRevealGuard } from "@/lib/use-entity-hold";
 import { useLatestRef } from "@/lib/use-latest-ref";
 import { useRetained } from "@/lib/use-retained";
 import { cn } from "@/lib/utils";
+import { autoMergeChange, sameAutoMergeTarget } from "./auto-merge";
 import { ChecksRollup } from "./ChecksRollup";
 import { LinkedIssuesField } from "./LinkedIssuesField";
 import { MergePrDialog } from "./MergePrDialog";
@@ -1035,8 +1039,6 @@ export function RemotePrView({
     if (!hold.holding) return;
     if (targetState === "OPEN" && (canApprove || canRequestChanges))
       void queryClient.prefetchQuery(prApprovalsOptions(repoPath, number));
-    if (targetState === "OPEN" && canAutoMerge)
-      void queryClient.prefetchQuery(glMrMergeStateOptions(repoPath, number));
     // Only where the held PR's own memberships read worked: without the token
     // scope it fails, and the pickers stay disabled rather than read that error.
     const shownMemberships = itemProjectsOptions(
@@ -1068,7 +1070,6 @@ export function RemotePrView({
     targetState,
     canApprove,
     canRequestChanges,
-    canAutoMerge,
     canWrite,
   ]);
   useReviewDrafts(repoPath, lens, number);
@@ -1119,18 +1120,27 @@ export function RemotePrView({
   const unapprovePr = useUnapprovePr(repoPath);
   const requestChangesPr = useRequestChangesPr(repoPath, lens);
   const unrequestChangesPr = useUnrequestChangesPr(repoPath);
-  // Auto-merge state (GitLab-only): a null number disables the read (GitHub / closed
-  // MRs) and stops its refetchInterval — it polls so the view notices the pipeline
-  // completing and the auto-merge firing. The repoTab gate is a backstop (a hidden
-  // <Activity> subtree already fetches nothing); staleTime (5s) refetches on return.
-  const mergeState = useGlMrMergeState(
-    repoPath,
-    repoTab === "pulls" && canAutoMerge && details.data?.state === "OPEN"
-      ? shownNumber
-      : null,
-  );
-  const armAutoMerge = useGlArmAutoMerge(repoPath);
-  const cancelAutoMerge = useGlCancelAutoMerge(repoPath);
+  // Exact visible provider identity; never reuse another account's or request's
+  // native auto-merge permission. Refetch while the server is waiting.
+  const autoTarget: AutoMergeTarget | undefined =
+    repoTab === "pulls" &&
+    canAutoMerge &&
+    details.data?.state === "OPEN" &&
+    !detailsStale &&
+    (provider === "github" || provider === "gitlab") &&
+    forge.data?.login &&
+    details.data.url
+      ? {
+          provider,
+          lens,
+          number: shownNumber,
+          url: details.data.url,
+          viewer: forge.data.login,
+        }
+      : undefined;
+  const mergeState = usePrAutoMergeState(repoPath, autoTarget);
+  const armAutoMerge = useSetPrAutoMerge(repoPath, true);
+  const cancelAutoMerge = useSetPrAutoMerge(repoPath, false);
   const isOpenPr = details.data?.state === "OPEN";
   // Mergeability against the base — the conflict banner's server truth. Same repoTab
   // gate as the auto-merge poll above and for the same reason: it polls (a hidden
@@ -2531,6 +2541,7 @@ export function RemotePrView({
   // Whether the open merge dialog is arming auto-merge (vs merging now) — set by
   // the dropdown item that opened it, read by confirmMerge + the dialog copy.
   const [mergeAuto, setMergeAuto] = useState(false);
+  const autoConfirmation = useRef<AutoMergeChange | undefined>(undefined);
   // Linked-issue chips on the EDIT path: the chips OWN the trailing ref block, so
   // on save the body is re-composed from the (stripped) text + the chips' refs —
   // never a raw body that would double the refs the chips already carry.
@@ -3152,19 +3163,43 @@ export function RemotePrView({
       if (startedFor === entityKeyRef.current) setMergeOpen(false);
     };
     if (mergeAuto) {
-      // Arm merge-when-pipeline-succeeds instead of merging now (GitLab-only).
+      const confirmed = autoConfirmation.current;
+      if (
+        detailsStale ||
+        !confirmed ||
+        !sameAutoMergeTarget(confirmed.target, autoTarget) ||
+        confirmed.headSha !== sha ||
+        mergeState.isError ||
+        !mergeState.data ||
+        confirmed.requestKey !== mergeState.data.requestKey ||
+        !mergeState.data.canEnable ||
+        !pr ||
+        pr.isDraft ||
+        pr.stack ||
+        pr.stackUnknown ||
+        (provider === "github" &&
+          (mergeStrategy === "fast_forward" ||
+            isServerMergeDisabled(pr, mergeStrategy) ||
+            !isMergeMethodAllowed(rulesConfig, pr.baseRefName, mergeStrategy)))
+      ) {
+        toast.error(t("Auto-merge state changed. Refresh and confirm again."));
+        closeDialogIfStillHere();
+        return;
+      }
       try {
-        await armAutoMerge.mutateAsync({
+        const outcome = await armAutoMerge.mutateAsync({
           number,
           lens,
-          strategy: mergeStrategy,
-          deleteBranch: deleteHead,
-          sha,
+          change: {
+            ...confirmed,
+            deleteBranch: provider === "gitlab" && deleteHead,
+          },
         });
         closeDialogIfStillHere();
-        toast.success(
-          `Auto-merge enabled for #${number} — merges when the pipeline passes`,
-        );
+        if (outcome.state === "MERGED") toast.success(t("Merged"));
+        else if (outcome.state === "OPEN" && outcome.enabled)
+          toast.success(t("Auto-merge enabled"));
+        else toast.warning(t("Auto-merge request is no longer open"));
       } catch (e) {
         onError(e);
         closeDialogIfStillHere();
@@ -3659,13 +3694,21 @@ export function RemotePrView({
         !isMergeMethodAllowed(rulesConfig, pr.baseRefName, s),
     );
 
-  // Auto-merge derived state (GitLab-only). The arm affordance shows only while the
-  // head pipeline is in flight; the header indicator shows once armed. Both classify
-  // the pipeline status against the same shared in-flight set as the poll.
-  const pipelineInFlight = (PIPELINE_IN_FLIGHT as readonly string[]).includes(
-    mergeState.data?.pipelineStatus ?? "",
-  );
-  const autoMergeArmed = mergeState.data?.autoMergeEnabled ?? false;
+  const pipelineInFlight = [
+    "created",
+    "waiting_for_resource",
+    "preparing",
+    "pending",
+    "running",
+  ].includes(mergeState.data?.pipelineStatus ?? "");
+  const autoMergeArmed =
+    !mergeState.isError && mergeState.data?.enabled === true;
+  const autoMergeEligible =
+    !mergeState.isError &&
+    mergeState.data?.canEnable === true &&
+    mergeState.data.headSha === (pr ? prHeadSha(pr) : undefined) &&
+    !pr?.stack &&
+    !pr?.stackUnknown;
   // What a stacked merge lands beyond the PR on screen — null when this PR is
   // unstacked or everything below it already merged, leaving today's copy right.
   // Known stacks gate on the stack's own id, not the detected provider: forge
@@ -4573,10 +4616,26 @@ export function RemotePrView({
   }
 
   async function doCancelAutoMerge() {
-    if (detailsStale) return;
+    if (detailsStale || busy || writeBlocked || refuseWhileOffline()) return;
+    const change =
+      autoTarget && mergeState.data && !mergeState.isError && pr
+        ? autoMergeChange(autoTarget, mergeState.data, prHeadSha(pr), false)
+        : undefined;
+    if (!change) {
+      toast.error(t("Auto-merge state changed. Refresh and confirm again."));
+      return;
+    }
     try {
-      await cancelAutoMerge.mutateAsync({ number, lens });
-      toast.success(`Auto-merge canceled for #${number}`);
+      const result = await cancelAutoMerge.mutateAsync({
+        number,
+        lens,
+        change,
+      });
+      if (result.state === "MERGED")
+        toast.warning(t("The request already merged"));
+      else if (result.state === "OPEN" && !result.enabled)
+        toast.success(t("Auto-merge canceled"));
+      else toast.warning(t("Auto-merge request is no longer open"));
     } catch (e) {
       onError(e);
     }
@@ -4587,6 +4646,25 @@ export function RemotePrView({
   // the selected one, so nothing it would open lands on the PR that replaces it.
   function openMergeDialog(strategy: MergeStrategy, auto: boolean) {
     if (detailsStale) return;
+    autoConfirmation.current = undefined;
+    if (auto) {
+      const selection =
+        autoTarget &&
+        mergeState.data &&
+        !mergeState.isError &&
+        pr &&
+        autoMergeEligible
+          ? autoMergeChange(
+              autoTarget,
+              mergeState.data,
+              prHeadSha(pr),
+              true,
+              strategy,
+            )
+          : undefined;
+      if (!selection) return;
+      autoConfirmation.current = selection;
+    }
     setMergeStrategy(strategy);
     setDeleteBranch(false);
     setMergeAuto(auto);
@@ -5010,7 +5088,10 @@ export function RemotePrView({
   else if (pipelineInFlight)
     pipelineSummary = { label: "Pipeline in progress", tone: "text-warning" };
   const discussionCount =
-    !reviewThreads.isError && !reviewThreads.isPlaceholderData
+    !reviewThreads.isError &&
+    !reviewThreads.isPlaceholderData &&
+    !reviewThreads.data?.threadsTruncated &&
+    !detailsPlaceholder
       ? threadClaims.visibleThreads?.length
       : undefined;
 
@@ -5314,29 +5395,42 @@ export function RemotePrView({
                             Queued to merge
                           </span>
                         )}
-                        {/* Auto-merge armed indicator + cancel (GitLab-only) — sits on the left,
-              opposite Close/Merge. Not color-alone: icon + words. */}
+                        {/* Native server-side state, not a client-side scheduled merge. */}
                         {canAutoMerge && autoMergeArmed && (
                           <div className="flex items-center gap-2">
                             <span
                               className="flex items-center gap-1 text-xs text-info"
-                              title={
-                                mergeState.data?.pipelineStatus
-                                  ? `Merges when the pipeline passes — pipeline: ${mergeState.data.pipelineStatus}`
-                                  : "Merges when the pipeline passes"
-                              }
+                              title={[
+                                mergeState.data?.status,
+                                mergeState.data?.pipelineStatus,
+                              ]
+                                .filter(Boolean)
+                                .join(" · ")}
                             >
                               <ClockCountdownIcon className="size-3.5 shrink-0" />
-                              Auto-merge enabled
+                              {t("Auto-merge enabled")} ·{" "}
+                              {mergeState.data?.status}
                             </span>
                             <DisabledReasonButton
                               variant="outline"
                               size="xs"
-                              disabled={busy || writeBlocked}
-                              reason={writeReason ?? composerReason}
+                              disabled={
+                                busy ||
+                                writeBlocked ||
+                                !!offlineHold ||
+                                !mergeState.data?.canDisable
+                              }
+                              reason={
+                                writeReason ??
+                                composerReason ??
+                                offlineHold ??
+                                (!mergeState.data?.canDisable
+                                  ? t("Auto-merge is not permitted")
+                                  : undefined)
+                              }
                               onClick={() => void doCancelAutoMerge()}
                             >
-                              Cancel auto-merge
+                              {t("Cancel auto-merge")}
                             </DisabledReasonButton>
                           </div>
                         )}
@@ -5427,24 +5521,44 @@ export function RemotePrView({
                                   );
                                 },
                               )}
-                              {/* GitLab auto-merge: while the head pipeline is in flight and not
-                    already armed, offer merge-when-pipeline-succeeds variants. */}
-                              {canAutoMerge &&
-                                pipelineInFlight &&
-                                !autoMergeArmed && (
-                                  <>
-                                    <DropdownMenuSeparator />
-                                    {(["merge", "squash"] as const).map((s) => (
-                                      <DropdownMenuItem
-                                        key={`auto-${s}`}
-                                        title="Merges when the running pipeline succeeds"
-                                        onClick={() => openMergeDialog(s, true)}
-                                      >
-                                        Auto-merge: {MERGE_LABEL[s]}
-                                      </DropdownMenuItem>
-                                    ))}
-                                  </>
-                                )}
+                              {canAutoMerge && !autoMergeArmed && (
+                                <>
+                                  <DropdownMenuSeparator />
+                                  {autoMergeEligible ? (
+                                    PROVIDER_MERGE_STRATEGIES[providerKey].map(
+                                      (s) => {
+                                        if (s === "fast_forward") return null;
+                                        const blocked =
+                                          provider === "github" &&
+                                          (isServerMergeDisabled(pr, s) ||
+                                            !isMergeMethodAllowed(
+                                              rulesConfig,
+                                              pr.baseRefName,
+                                              s,
+                                            ));
+                                        return (
+                                          <DropdownMenuItem
+                                            key={`auto-${s}`}
+                                            disabled={blocked}
+                                            onClick={() =>
+                                              openMergeDialog(s, true)
+                                            }
+                                          >
+                                            {t("Auto-merge:")} {MERGE_LABEL[s]}
+                                          </DropdownMenuItem>
+                                        );
+                                      },
+                                    )
+                                  ) : (
+                                    <DropdownMenuItem disabled>
+                                      {t("Auto-merge unavailable")}{" "}
+                                      {mergeState.data?.status
+                                        ? `· ${mergeState.data.status}`
+                                        : ""}
+                                    </DropdownMenuItem>
+                                  )}
+                                </>
+                              )}
                             </DropdownMenuContent>
                           </DropdownMenu>
                         )}
@@ -6001,7 +6115,7 @@ export function RemotePrView({
             reviewScroll
             resetKey={hold.shownKey}
             ref={jumpRef}
-            className="flex-1"
+            className="review-conversation-panel flex-1"
           >
             {conversationChrome}
             <div
@@ -6687,14 +6801,22 @@ export function RemotePrView({
         strategyLabel={MERGE_LABEL[mergeStrategy]}
         deleteBranch={deleteBranch}
         onDeleteBranchChange={setDeleteBranch}
-        headIsDefault={headIsDefault}
+        headIsDefault={headIsDefault || (mergeAuto && provider === "github")}
         deletionBlocked={headDeletionBlocked}
         pending={mergeAuto ? armAutoMergePending : mergePending}
-        heldReason={offlineHold}
+        heldReason={
+          offlineHold ??
+          (mergeAuto &&
+          (!autoMergeEligible ||
+            !autoConfirmation.current ||
+            autoConfirmation.current.requestKey !== mergeState.data?.requestKey)
+            ? t("Auto-merge state changed. Refresh and confirm again.")
+            : undefined)
+        }
         onConfirm={confirmMerge}
         auto={mergeAuto}
-        stackNotice={stackMerge?.notice}
-        confirmLabel={stackMerge?.confirmLabel}
+        stackNotice={mergeAuto ? undefined : stackMerge?.notice}
+        confirmLabel={mergeAuto ? undefined : stackMerge?.confirmLabel}
       />
 
       <EditTitleBodyDialog

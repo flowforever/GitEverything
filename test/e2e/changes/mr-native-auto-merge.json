@@ -1,0 +1,7 @@
+{
+  "kind": "feature",
+  "rationale": "Native auto-merge is explicitly confirmed on the exact provider request and revision, with provider authorization checks before writes and actual state readback after writes; stale or unsupported actions are rejected while manual merging remains unchanged. Local contract and dialog assertions only, without claiming historical or real-provider evidence.",
+  "fragments": ["changelog.d/added-provider-auto-merge.md"],
+  "cases": ["GE-MR-004"],
+  "assertions": ["src/test/mr-native-auto-merge.test.tsx"]
+}

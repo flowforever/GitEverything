@@ -151,7 +151,7 @@ export function BrowserIntegrationSection() {
           "Open GitLab merge requests from your browser. The local extension needs no store account; the browser must allow Load unpacked.",
         )}
       </p>
-      <SettingsGroup title={t("Browsers")}>
+      <SettingsGroup searchId="browser-install" title={t("Browsers")}>
         {(["chrome", "edge"] as const).map((browser) => {
           const registered =
             browser === "chrome" ? data.chromeRegistered : data.edgeRegistered;
@@ -265,7 +265,7 @@ export function BrowserIntegrationSection() {
           </p>
         </div>
       )}
-      <SettingsGroup title={t("GitLab hosts")}>
+      <SettingsGroup searchId="browser-hosts" title={t("GitLab hosts")}>
         <SettingsRow
           control={
             <Button
@@ -318,6 +318,7 @@ export function BrowserIntegrationSection() {
       </SettingsGroup>
       <SettingsGroup title={t("MR sync")}>
         <SettingsRow
+          searchId="browser-auto-open"
           control={
             <Switch
               aria-label={t("Automatically open GitLab MRs")}
@@ -337,6 +338,7 @@ export function BrowserIntegrationSection() {
           </p>
         </SettingsRow>
         <SettingsRow
+          searchId="browser-background"
           control={
             <Switch
               aria-label={t("Open in background")}

@@ -97,6 +97,16 @@ function claimProblems(name, text) {
     );
     return problems;
   }
+  // The existing-document path delegates to the store navigator, which
+  // synchronously owns its own claim/epoch. Pin the callback to selection
+  // cleanup and an unconditional return; it must never start a second open.
+  if (name === "openItem") {
+    const delegated = [...body.matchAll(/void\s+useUiStore\s*\.getState\(\)\s*\.activateWorkDocument\(id\)\s*\.then\(\(\) => \{[\s\S]*?clearOpenedSelection\(\);\s*\}\);\s*return;/g)];
+    if (delegated.length !== 1 || delegated[0].index >= decl.index)
+      problems.push("existing-document handoff must delegate once and return, before checkout lookup");
+    else if ((delegated[0][0].match(/\b(?:openPr|openIssue|openRepo|openRepoView|claimRepoOpen)\s*\(/g) ?? []).length)
+      problems.push("the existing-document completion may only clear selection");
+  }
   const before = body.slice(0, decl.index).trimEnd();
   if (depthAt(body, decl.index) !== 0 || !/[;{}]$/.test(before))
     problems.push(`${name}'s claim isn't a top-level statement of its body`);
@@ -188,6 +198,10 @@ const CLAIM = "    const claimed = claimRepoOpen();\n";
 /** Each mutant breaks one clause of the contract. */
 const MUTANTS = {
   openItem: {
+    "the existing-document handoff removed": (s) =>
+      s.replace(".activateWorkDocument(id)", ".openMyWork()"),
+    "the existing-document completion starts another open": (s) =>
+      s.replace(/\.activateWorkDocument\(id\)\s*\.then\(\(\) => \{/, (m) => m + " openRepoView({});"),
     "the claim removed": once(CLAIM, ""),
     "the claim inside a block": once(CLAIM, `    {\n  ${CLAIM}    }\n`),
     "the claim inside a conditional": once(
@@ -227,8 +241,8 @@ const MUTANTS = {
       "      await null;\n      openIssue({\n",
     ),
     "the openPr arm drops stillValid": once(
-      "        beforeSelect: applyLens,\n        stillValid,\n      });\n    } else {",
-      "        beforeSelect: applyLens,\n      });\n    } else {",
+      "        beforeSelect: applyLens,\n        stillValid,\n        onApplied: clearOpenedSelection,\n      });\n    } else {",
+      "        beforeSelect: applyLens,\n        onApplied: clearOpenedSelection,\n      });\n    } else {",
     ),
     "the openIssue arm drops stillValid": once(
       "        number: item.number,\n        reveal: true,\n        beforeSelect: applyLens,\n        stillValid,\n",

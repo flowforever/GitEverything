@@ -4,6 +4,7 @@ import { Markdown } from "@/components/markdown/markdown";
 import { NavRail } from "@/components/NavRail";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { WorkspaceToolbar } from "@/components/workspace-toolbar";
+import { useSearchHelpLanding } from "@/features/global-search/deep-links";
 import { recordDiagnostic } from "@/lib/diagnostics";
 import { useEffectiveBindings } from "@/lib/hotkeys/hotkeys";
 import { useT } from "@/lib/i18n/runtime";
@@ -65,6 +66,10 @@ export function HelpScreen({
   const bindings = useEffectiveBindings();
   const [sectionId, setSectionId] = useState(GUIDE_SECTIONS[0].id);
   const [query, setQuery] = useState("");
+  useSearchHelpLanding((id) => {
+    setQuery("");
+    setSectionId(id);
+  });
   const search = query.trim().toLocaleLowerCase();
 
   // Search only the visible, resolved guide, including current key bindings.
@@ -194,23 +199,22 @@ export function HelpScreen({
           />
         </aside>
         {active ? (
-          <ScrollArea
-            key={active.id}
-            className="gd-help-surface min-h-0 min-w-0 flex-1 overflow-hidden"
-          >
-            <main className="w-full min-w-0 px-5 py-5 md:px-8 md:py-7">
-              <div className="mb-4 text-xs font-medium text-muted-foreground">
-                {t(
-                  groups.find((group) =>
-                    (group.ids as readonly string[]).includes(active.id),
-                  )?.label ?? "More topics",
-                )}
-              </div>
-              <Markdown className="font-sans text-sm/relaxed [&_h1]:font-sans [&_h1]:text-2xl [&_h1]:leading-tight [&_h2]:font-sans [&_h3]:font-sans [&_h4]:font-sans [&_h5]:font-sans [&_h6]:font-sans [&_blockquote]:rounded-r [&_blockquote]:border-primary/50 [&_blockquote]:bg-muted/40 [&_blockquote]:py-2 [&_blockquote]:pr-3 [&_pre]:rounded-md">
-                {active.resolved}
-              </Markdown>
-            </main>
-          </ScrollArea>
+          <div className="gd-help-surface ge-rounded-scroll-shell min-h-0 min-w-0 flex-1">
+            <ScrollArea key={active.id}>
+              <main className="w-full min-w-0 px-5 py-5 md:px-8 md:py-7">
+                <div className="mb-4 text-xs font-medium text-muted-foreground">
+                  {t(
+                    groups.find((group) =>
+                      (group.ids as readonly string[]).includes(active.id),
+                    )?.label ?? "More topics",
+                  )}
+                </div>
+                <Markdown className="font-sans text-sm/relaxed [&_h1]:font-sans [&_h1]:text-2xl [&_h1]:leading-tight [&_h2]:font-sans [&_h3]:font-sans [&_h4]:font-sans [&_h5]:font-sans [&_h6]:font-sans [&_blockquote]:rounded-r [&_blockquote]:border-primary/50 [&_blockquote]:bg-muted/40 [&_blockquote]:py-2 [&_blockquote]:pr-3 [&_pre]:rounded-md">
+                  {active.resolved}
+                </Markdown>
+              </main>
+            </ScrollArea>
+          </div>
         ) : (
           <main className="flex min-w-0 flex-1 flex-col items-center justify-center gap-2 p-5 text-center">
             <MagnifyingGlassIcon

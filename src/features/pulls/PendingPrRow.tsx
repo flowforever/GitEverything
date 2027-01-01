@@ -1,6 +1,7 @@
 import { GitPullRequestIcon } from "@phosphor-icons/react";
 import { Badge } from "@/components/ui/badge";
 import { Spinner } from "@/components/ui/spinner";
+import { WorkDiscussionCount } from "@/features/mywork/WorkItemMetadata";
 import { clipTitleFromText } from "@/lib/clip-title";
 import type { PrCreate } from "@/lib/stores/pr-create";
 
@@ -53,6 +54,7 @@ export function PendingPrRow({ create }: { create: PrCreate }) {
           {create.title}
         </span>
         {create.draft && <Badge variant="secondary">Draft</Badge>}
+        {create.phase === "created" && <WorkDiscussionCount />}
       </p>
       <p
         className="mt-0.5 truncate pl-4 text-[11px] text-muted-foreground"

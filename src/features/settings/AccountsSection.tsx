@@ -190,7 +190,12 @@ function GitHubAccounts() {
   return (
     <section className="space-y-4">
       <div>
-        <h2 className="text-sm font-medium">GitHub</h2>
+        <h2
+          data-settings-anchor="github-account"
+          className="text-sm font-medium"
+        >
+          GitHub
+        </h2>
         <p className="text-xs text-muted-foreground">
           GitDesktop acts as whichever account is active in the GitHub CLI —
           pull requests, issues, and pushes all use it. Works with github.com
@@ -562,7 +567,12 @@ function GitLabAccount() {
   return (
     <section className="space-y-4 border-t pt-6">
       <div>
-        <h2 className="text-sm font-medium">GitLab</h2>
+        <h2
+          data-settings-anchor="gitlab-account"
+          className="text-sm font-medium"
+        >
+          GitLab
+        </h2>
         <p className="text-xs text-muted-foreground">
           GitDesktop acts as whichever account is signed in to the GitLab CLI
           (glab) — merge requests, issues, and pushes all use it. Works with
@@ -800,7 +810,12 @@ function BitbucketAccount() {
   return (
     <section className="space-y-4 border-t pt-6">
       <div>
-        <h2 className="text-sm font-medium">Bitbucket</h2>
+        <h2
+          data-settings-anchor="bitbucket-account"
+          className="text-sm font-medium"
+        >
+          Bitbucket
+        </h2>
         <p className="text-xs text-muted-foreground">
           Connect Bitbucket Cloud with an Atlassian API token to browse and
           clone your repositories and read pull requests and Pipelines. Tokens

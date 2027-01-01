@@ -531,6 +531,10 @@ try {
         "repository actions must stay in one compact row",
       );
       assert.ok(
+        Math.abs(geometry.toolbar.height - 36) <= 1,
+        JSON.stringify(geometry),
+      );
+      assert.ok(
         geometry.rowCount > 0 && geometry.row.y >= geometry.toolbar.bottom,
         "row visible below toolbar",
       );

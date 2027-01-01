@@ -4,7 +4,7 @@
 .detached-window-chrome {
   display: flex;
   flex: none;
-  height: 38px;
+  height: var(--ge-workspace-chrome-height, 38px);
   min-width: 0;
   align-items: center;
   gap: 4px;
@@ -34,7 +34,7 @@
   flex: none;
 }
 .detached-window-toolbar-host :is(.review-workbench-nav, .ge-repo-toolbar) {
-  height: 36px;
+  height: var(--ge-toolbar-row-height, 36px);
   flex: 1 1 0;
   min-height: 0;
   min-width: 0;
@@ -56,6 +56,8 @@
   flex: 1 1 0;
 }
 .detached-window-dock {
+  block-size: var(--ge-toolbar-height, 32px);
+  min-block-size: var(--ge-toolbar-height, 32px);
   flex: none;
   touch-action: none;
 }

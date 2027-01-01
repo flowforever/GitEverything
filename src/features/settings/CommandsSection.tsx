@@ -266,6 +266,7 @@ export const CommandsSection = withForm({
             variant="outline"
             size="sm"
             className="shrink-0"
+            data-settings-anchor="slash-command-add"
             onClick={() => setEditing("new")}
             onKeyDown={ignoreHeldEnter}
           >

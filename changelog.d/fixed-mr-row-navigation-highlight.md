@@ -1,0 +1,1 @@
+- Keep MR navigation rows neutral after opening a review tab while retaining keyboard focus and embedded split-detail selection.
