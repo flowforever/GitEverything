@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { qualifiedWheelGesture } from "./qualified-wheel-gesture.mjs";
+import { setTimeout as delay } from "node:timers/promises";
+import { Worker } from "node:worker_threads";
+import {
+  createWheelPacketCadence,
+  qualifiedWheelGesture,
+} from "./qualified-wheel-gesture.mjs";
 
 // Deterministic tests exercise only the qualifier's classification logic.
 // The actual browser adapter uses delivered performance.now() timestamps,
@@ -307,4 +312,165 @@ test("known eligible actual stream without switch stays a product failure", asyn
   assert.equal(r.error, "Qualified packet did not end the pull");
   assert.equal(r.duration, 107);
   assert.equal(r.maxGap, 13);
+});
+
+test("independent worker schedules real tasks with at most one unacknowledged tick", async () => {
+  let worker, adapter, termination;
+  let messages = 0;
+  let holdAck = true;
+  let held = false;
+  const cadence = createWheelPacketCadence({
+    // Execute the exact browser producer script inside a real Node worker,
+    // adapting only the browser message port API.
+    createWorker(source) {
+      worker = new Worker(
+        `const { parentPort } = require("node:worker_threads");
+        globalThis.postMessage = data => parentPort.postMessage(data);
+        parentPort.on("message", data => globalThis.onmessage?.({data}));
+        ${source}`,
+        { eval: true },
+      );
+      adapter = {
+        onmessage: null,
+        onerror: null,
+        postMessage(data) {
+          if (holdAck) held = true;
+          else worker.postMessage(data);
+        },
+        terminate() {
+          termination = worker.terminate();
+        },
+      };
+      worker.on("message", (data) => {
+        messages++;
+        adapter.onmessage?.({ data });
+      });
+      worker.on("error", (error) => adapter.onerror?.(error));
+      return adapter;
+    },
+  });
+  try {
+    await cadence.start();
+    assert.equal(held, true);
+    assert.equal(messages, 1);
+    // Independent producer is running, but cannot queue a backlog.
+    await delay(32);
+    assert.equal(messages, 1);
+    holdAck = false;
+    const before = performance.now();
+    const next = cadence.waitAfter(before);
+    worker.postMessage("ack");
+    if (next) await next;
+    assert.ok(performance.now() - before >= 4);
+    assert.ok(messages >= 2 || next === undefined);
+  } finally {
+    cadence.close();
+    await termination;
+  }
+  assert.ok(termination, "producer was terminated");
+  assert.equal(adapter.onmessage, null);
+});
+
+test("cadence drops premature ticks, skips delay after expensive dispatch and cancels outstanding wait", async () => {
+  let t = 0;
+  const posted = [];
+  let terminated = 0;
+  const producer = {
+    onmessage: null,
+    onerror: null,
+    postMessage: (value) => posted.push(value),
+    terminate: () => terminated++,
+  };
+  const cadence = createWheelPacketCadence({
+    createWorker: () => producer,
+    now: () => t,
+  });
+  try {
+    const ready = cadence.start();
+    producer.onmessage({ data: 1 });
+    await ready;
+    let woke = false;
+    const wait = cadence.waitAfter(0).then(() => {
+      woke = true;
+    });
+    t = 3;
+    producer.onmessage({ data: 2 });
+    await Promise.resolve();
+    assert.equal(woke, false);
+    t = 4;
+    producer.onmessage({ data: 3 });
+    await wait;
+    assert.equal(woke, true);
+    assert.equal(cadence.waitAfter(0), undefined);
+    const pending = cadence.waitAfter(t);
+    const rejected = assert.rejects(pending, /closed/);
+    cadence.close();
+    await rejected;
+    assert.equal(terminated, 1);
+    assert.deepEqual(posted, ["ack", "ack", "ack"]);
+  } finally {
+    cadence.close();
+  }
+});
+
+test("qualified gesture owns independent cadence lifetime and still rejects a real late task", async () => {
+  let t = 0;
+  let started = 0;
+  let closed = 0;
+  let sent = 0;
+  const result = await qualifiedWheelGesture({
+    current: () => "one",
+    expectedNext: "two",
+    now: () => t,
+    wheel: () => {
+      sent++;
+      return { before: t, after: t + 1 };
+    },
+    isPulling: () => true,
+    hasCue: () => false,
+    createCadence: () => ({
+      start: async () => {
+        started++;
+      },
+      waitAfter: () => {
+        t += 40;
+        return Promise.resolve();
+      },
+      close: () => {
+        closed++;
+      },
+    }),
+  });
+  assert.equal(started, 1);
+  assert.equal(closed, 1);
+  assert.equal(sent, 1);
+  assert.equal(result.invalidHostStream, true);
+  assert.equal(result.maxGap, 40);
+  assert.equal(result.timing.invalidGapKind, "before-dispatch");
+  assert.equal(result.timing.maxDispatchMs, 1);
+  assert.equal(result.timing.maxTaskDelayMs, 39);
+});
+
+test("independent cadence is closed even on producer startup failure", async () => {
+  let closed = 0;
+  await assert.rejects(
+    qualifiedWheelGesture({
+      current: () => "one",
+      expectedNext: "two",
+      wheel: () => {
+        throw Error("no actual wheel should be delivered");
+      },
+      createCadence: () => ({
+        start: async () => {
+          throw Error("producer failed");
+        },
+        waitAfter: () => undefined,
+        close: () => {
+          closed++;
+        },
+      }),
+    }),
+    /producer failed/,
+  );
+  assert.equal(closed, 1);
 });

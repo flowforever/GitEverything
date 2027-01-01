@@ -15,7 +15,10 @@ import {
   neutralSurfaceProbe,
 } from "../theme-surface-probe.mjs";
 import { verifyFileNavigationKeys } from "./file-navigation-keys.mjs";
-import { qualifiedWheelGesture } from "./qualified-wheel-gesture.mjs";
+import {
+  createWheelPacketCadence,
+  qualifiedWheelGesture,
+} from "./qualified-wheel-gesture.mjs";
 
 // Record only after the corresponding real renderer assertions have run.
 const evidence = (id, check, variant) =>
@@ -828,6 +831,7 @@ try {
           const remaining = pane.scrollHeight-pane.clientHeight-pane.scrollTop;
           if (remaining>1) return {error:"Not at settled bottom edge", remaining};
           return (${qualifiedWheelGesture.toString()})({
+            createCadence:(${createWheelPacketCadence.toString()}),
             current:()=>pane.querySelector("[data-flow-current]")?.dataset.reviewFlowPath,
             wheel:deltaY=>{
               const event=new WheelEvent("wheel",{deltaY,bubbles:true,cancelable:true});
