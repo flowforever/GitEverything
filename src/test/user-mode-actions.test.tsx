@@ -6,9 +6,11 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { PanelPortalBoundary } from "@/components/panel-portal";
 import {
   UserModeActionForm,
   UserModeActionMenu,
+  UserModeActionSlot,
   uniqueScopedAction,
   useUserModeActionCatalog,
 } from "@/features/extensions/UserModeActions";
@@ -141,6 +143,39 @@ beforeEach(() => {
   settings.ready = true;
 });
 describe("bounded native user-mode actions", () => {
+  it("opens the actual MR Extension actions dialog in the window modal layer, not the isolated content panel", async () => {
+    invoke.mockResolvedValue({ ...catalogRaw, actions: [] });
+    render(
+      <div className="gd-desktop-content isolate" data-testid="isolated-review">
+        <PanelPortalBoundary>
+          <UserModeActionSlot surface="mr" contextKey="fixture" />
+        </PanelPortalBoundary>
+      </div>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Extension actions" }));
+    const popup = await screen.findByRole("dialog", {
+      name: "Extension actions",
+    });
+    const portal = popup.closest('[data-slot="dialog-portal"]');
+    expect(portal?.parentElement).toBe(document.body);
+    expect(portal?.getAttribute("data-panel-modal-active")).toBe("true");
+    expect(screen.getByTestId("isolated-review").contains(popup)).toBe(false);
+    expect(
+      portal?.querySelector('[data-slot="dialog-overlay"]'),
+    ).not.toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("dialog", { name: "Extension actions" }),
+      ).toBeNull(),
+    );
+    expect(
+      invoke.mock.calls.every(
+        ([command]) => command === "executable_user_mode_action_catalog",
+      ),
+    ).toBe(true);
+  });
+
   it("strictly rejects unknown fields, forged identity, shortcut alias and invalid table", () => {
     expect(decodeUserModeActionCatalog(catalogRaw)).not.toBeNull();
     expect(

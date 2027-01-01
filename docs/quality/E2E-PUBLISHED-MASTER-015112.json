@@ -1,0 +1,124 @@
+{
+  "schemaVersion": 1,
+  "testSourceSha": "e7b6dfd24c77337a849c967b13f4526ad66dcae6",
+  "runId": 53041861167,
+  "attempt": 1,
+  "qualificationOnly": false,
+  "canonicalMasterManualEvidence": true,
+  "caseAdmitted": false,
+  "canonicalScheduledEvidence": false,
+  "appBuildReused": true,
+  "appCompiled": false,
+  "platforms": {
+    "macos": {
+      "artifactId": 18361611391,
+      "jobId": 164242983867,
+      "archiveSha256": "0996b9666b0c94ddef8a65d299f8cfd96ec8a4b9b441456aebb872a636a5783d",
+      "archiveBytes": 356310,
+      "memberCount": 26,
+      "crcVerified": true,
+      "downloadReceiptSha256": "256fb1869fc959d1c82c460157905777f7f91550442ceca1ef1652b9a8ff0fc5",
+      "resultSha256": "e2828f1ab13da13f5be2835bba4de9106df11fad945f2ecc134c70d4147023cf",
+      "checks": [
+        {
+          "id": "GE-NAT-004",
+          "name": "real published DMG versions copied/replaced, visible window and removal",
+          "result": "passed"
+        },
+        {
+          "id": "GE-NAT-006",
+          "name": "seeded synthetic profile retained across copied bundle replacement",
+          "result": "passed"
+        },
+        {
+          "id": "GE-NAT-006",
+          "name": "actual old bundle launches after upgrade with exact synthetic Watch, Review, Session and preference data preserved on disk",
+          "result": "passed"
+        }
+      ],
+      "stableUpdaterSignaturesVerifiedByHostedJob": true,
+      "releasePinsVerifiedAgainstReviewedSource": true,
+      "runtimeWindowIdentityAndThreePhasesVerified": true
+    },
+    "linux": {
+      "artifactId": 18361981348,
+      "jobId": 164242984372,
+      "archiveSha256": "1b74bbb9572ea7397d84539bbed99153fa13cb94e7470e85e797c0a358261992",
+      "archiveBytes": 905071,
+      "memberCount": 38,
+      "crcVerified": true,
+      "downloadReceiptSha256": "d6413ad791eb5ce0038ca530c34916e8c86c4634cd0e5ca1e6fe85ba94dc9fca",
+      "resultSha256": "fa8c45fb87230b74bbe0738bde609240a5a4560d85716a5776153730c82e9444",
+      "checks": [
+        {
+          "id": "GE-NAT-004",
+          "name": "0.15.111 and 0.15.112 portable package launch with visible native window/WebKit",
+          "result": "passed"
+        },
+        {
+          "id": "GE-NAT-006",
+          "name": "synthetic old profile remains visible in both actual packages",
+          "result": "passed"
+        },
+        {
+          "id": "GE-NAT-006",
+          "name": "actual old AppImage runs after upgrade, repo visible and synthetic Watch Review Session preferences retained on disk",
+          "result": "passed"
+        }
+      ],
+      "stableUpdaterSignaturesVerifiedByHostedJob": true,
+      "releasePinsVerifiedAgainstReviewedSource": true,
+      "runtimeWindowIdentityAndThreePhasesVerified": true
+    },
+    "windows": {
+      "artifactId": 18360049390,
+      "jobId": 164242984244,
+      "archiveSha256": "ef4c9af15234e549d367a7313270120c83685ca79a40b703fdc4ed79fce915da",
+      "archiveBytes": 137209,
+      "memberCount": 15,
+      "crcVerified": true,
+      "downloadReceiptSha256": "145c1f1fd05846eb006c00d729d74c9b90c58dd08f13d2e8c0b119f95a340348",
+      "resultSha256": "8d3beee9bc593c4daa2d39b218ffa96a9f8b3e003e10cbd2f26f5fffcc554071",
+      "checks": [
+        {
+          "result": "passed",
+          "id": "GE-NAT-004",
+          "details": {
+            "binaryVersion": "0.15.111",
+            "version": "0.15.111",
+            "profileRetained": true
+          },
+          "name": "actual NSIS installed 0.15.111 and visible WebView2 startup/exit"
+        },
+        {
+          "result": "passed",
+          "id": "GE-NAT-004",
+          "details": {
+            "binaryVersion": "0.15.112",
+            "version": "0.15.112",
+            "profileRetained": true
+          },
+          "name": "actual NSIS installed 0.15.112 and visible WebView2 startup/exit"
+        },
+        {
+          "result": "passed",
+          "id": "GE-NAT-006",
+          "name": "actual copied old installed binary starts after upgrade; synthetic Watch Review Session preferences retained on disk"
+        },
+        {
+          "result": "passed",
+          "id": "GE-NAT-006",
+          "name": "actual old version records exact synthetic shell checkout; in-place upgrade retains profile"
+        },
+        {
+          "result": "passed",
+          "id": "GE-NAT-001",
+          "name": "actual NSIS native shell verb and exact open-folder target, removed on uninstall"
+        }
+      ],
+      "stableUpdaterSignaturesVerifiedByHostedJob": true,
+      "releasePinsVerifiedAgainstReviewedSource": true,
+      "runtimeWindowIdentityAndThreePhasesVerified": true
+    }
+  }
+}

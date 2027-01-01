@@ -59,3 +59,42 @@ it("reads only lazy tracked imports from the chosen immutable package", async ()
   expect(await source?.read("node_modules/@demo/sdk/src/index.ts")).toBeNull();
   expect(invoke).toHaveBeenCalledTimes(2);
 });
+
+it.each(["../shared/base.json", "/snapshot/consumer/base.json"])(
+  "does not borrow %s from another selected snapshot",
+  async (extended) => {
+    const invoke = vi.fn(
+      async (command: string, args?: Record<string, unknown>) => {
+        if (command === "git_code_snapshot_listing")
+          return {
+            revision: commit,
+            paths: [
+              "packages/sdk/package.json",
+              "packages/sdk/tsconfig.json",
+            ].map((path) => ({ path, undecodable: false })),
+          };
+        expect(command).toBe("git_code_snapshot_file");
+        expect(args).toMatchObject({
+          repoPath: revision.repoPath,
+          revision: commit,
+          filePath: "packages/sdk/tsconfig.json",
+        });
+        return { base64: btoa(JSON.stringify({ extends: extended })) };
+      },
+    );
+    installTransport({
+      invoke: async <T>(command: string, args?: Record<string, unknown>) =>
+        (await invoke(command, args)) as T,
+    });
+    const source = await loadPackageSource(
+      revision,
+      "@demo/sdk",
+      () => true,
+      (file) => atob(file?.base64 ?? ""),
+    );
+    expect(
+      await source?.read("node_modules/@demo/sdk/tsconfig.json"),
+    ).toBeNull();
+    expect(invoke).toHaveBeenCalledTimes(2);
+  },
+);

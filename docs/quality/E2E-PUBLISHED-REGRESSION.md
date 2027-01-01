@@ -50,3 +50,28 @@ Contract, Renderer, all native jobs and exact frozen/manual baseline readiness
 independently. Scheduled readiness must explicitly require fresh published
 matrix success, never count skipped jobs as pass. Do not merge a change that
 routes PR candidates or historical validation through published-package proof.
+
+### Stage A canonical master manual verification (2027-01-01)
+
+[Run 53041861167](https://github.com/flowforever/GitEverything/actions/runs/53041861167),
+attempt 1, exact canonical master source e7b6dfd24c77337a849c967b13f4526ad66dcae6.
+All three hosted jobs succeeded (Linux 3, Windows 5, macOS 3). Raw ZIP SHA256,
+member rosters, CRC, release pins, signatures verified by the hosted jobs,
+and old/upgrade/rollback runtime/window/profile receipts were independently
+checked. See [E2E-PUBLISHED-MASTER-015112.json](E2E-PUBLISHED-MASTER-015112.json).
+This is fresh canonical manual evidence, not scheduled or historical admission.
+
+### Stage B routing and reviewed release-pair rotation
+
+Normal daily/weekly events use the same separate signed published-package
+workflow; the new readiness job requires successful Contract, Renderer,
+all three native platform jobs and the full reusable published matrix.
+The original three PR-candidate/frozen package jobs and manual historical
+baseline gate remain unchanged except for excluding schedule events.
+The schedule audit also checks this topology on PRs.
+
+Rotate the reviewed pins to official 0.15.112 and 0.15.113; the latter has
+verified stable release ID 505848102, source cd67f7001a026913b850e37acff954d11b5aa2ea,
+all eight asset byte digests, the three detached updater signatures and all
+eight updater aliases. Do not interpret verification of the asset/signature
+pins as evidence of a successful 0.15.113 installed runtime regression.

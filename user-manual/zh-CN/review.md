@@ -109,7 +109,7 @@ Description 和 Discussion 的大图采用限高、等比例预览；点击未�
 
 拖动 **Find References** 抽屉的左边缘即可调整宽度；聚焦左边缘后也可按 **← / →**。下次打开时会记住宽度。
 
-同一 Monorepo 中的内部包按当前版本解析，并根据上述规则直接打开文件或 Peek。已知是内部包但找不到定义时，只提示无法定位，不会要求选择其他 Repo 或 Branch。添加 Repo 后，GitEverything 会在后台索引 Git 跟踪的 npm package。对锁定在公共 npm registry 的准确版本，若 registry 信息与锁文件一致且本地 Tag 唯一匹配，**Go to definition** 会直接打开对应源码，不安装依赖也不切换分支。无法确认时，用 **选择源码版本** 选择已添加的 Repo。点 **使用匹配版本的 Tag** 会按所选快照的准确 npm 版本比对本地 Tag 和 package.json。不能唯一匹配时，可自己选择 Branch、Tag 或完整 Commit ID。只读 Tab 锁定解析出的 Commit。Tag 匹配和手选版本可用于查看定义，不会混入已验证的引用结果。
+同一 Monorepo 中的内部包按当前版本解析，并根据上述规则直接打开文件或 Peek。已知是内部包但找不到定义时，只提示无法定位，不会要求选择其他 Repo 或 Branch。添加 Repo 后，GitEverything 会在后台索引 Git 跟踪的 npm package。对锁定在公共 npm registry 的准确版本，若 registry 信息与锁文件一致且本地 Tag 唯一匹配，**Go to definition** 会直接打开对应源码，不安装依赖也不切换分支。无法确认时，用 **选择源码版本** 选择已添加的 Repo。点 **使用匹配版本的 Tag** 会按所选快照的准确 npm 版本比对本地 Tag 和 package.json。不能唯一匹配时，可自己选择 Branch、Tag 或完整 Commit ID。只读 Tab 锁定解析出的 Commit。Tag 匹配和手选版本可用于查看定义，不会混入已验证的引用结果。 已验证的 MR head 中，无法解析的外部 import 路径也可以进入 **选择源码版本**。Yarn Classic v1 中唯一的锁定版本仅在明确选择 Repo 后作为本地 Tag 匹配提示；Yarn Berry、锁文件冲突或版本无法验证时仍需手动选择。共享 TypeScript 配置按所选 commit 与配置声明目录解析，不回退到工作目录。唯一的静态星号 re-export 可直接定位，不必加载无关实现依赖；多义导出或不完整快照仍不会猜测目标。
 
 点击 Changes 文件列表工具栏的 **Quick Open**，或按 **⌘+Option+O**（macOS）／**Ctrl+Alt+O**（Windows 或 Linux）。可在改动文件和整个 MR head 快照之间切换，输入文件名、路径，或在末尾加 `:行号`。在 TS、JS、TSX 或 JSX 预览中，可用 `@` 搜索当前文件符号，也可按住 ⌘／Ctrl 点击继续查看同版本的定义。用 Peek 的前进、后退按钮回看，点 **Back to review** 回到原处，保留 Diff 状态和草稿。 直接导入的符号优先沿明确的命名 re-export 查找；唯一的直接导出声明无需加载无关 imports，存在歧义时仍使用完整语义解析；较大的查找在有限时间和大小内分批读取更多版本快照文件。跳转失败时可从 **Settings → About → Diagnostics** 导出操作阶段与限制原因，不包含源码或私有路径。在 Peek 或跨 Repo 打开的只读源码 Tab 中按 **⌘/Ctrl+F** 可搜索整个当前文件；Enter / Shift+Enter 定位并高亮匹配项，包括其他分页的内容。Esc 先关闭搜索，再关闭 Peek。
 

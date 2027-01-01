@@ -56,7 +56,12 @@ export function PanelActivityBoundary({
   active: boolean;
   children: ReactNode;
 }): ReactNode {
-  return <PanelActivityContext value={active}>{children}</PanelActivityContext>;
+  const parentActive = usePanelActive();
+  return (
+    <PanelActivityContext value={parentActive && active}>
+      {children}
+    </PanelActivityContext>
+  );
 }
 
 /**

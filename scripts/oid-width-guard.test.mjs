@@ -21,14 +21,22 @@ const ANCHOR = "src/lib/git/queries/workingtree.ts";
 /** Reviewed exceptions: repo-relative path + the exact trimmed line. */
 const ALLOWLIST = [
   {
+    path: "src/features/pulls/definition/registry-source-tags.ts",
+    line: "(url.hash && !/^#[0-9a-f]{40}$/i.test(url.hash)) ||",
+    reason:
+      "A Yarn Classic registry .tgz URL fragment is a SHA-1 package digest, not a Git object identifier; this exact version-hint parser must reject unsupported fragments.",
+  },
+  {
     path: "src/features/extensions/api.ts",
     line: 'typeof value === "string" && /^[0-9a-f]{40}$/.test(value);',
-    reason: "GitHub acquisition's native immutable source-lock contract currently pins SHA-1 commit identities only; do not widen the renderer independently.",
+    reason:
+      "GitHub acquisition's native immutable source-lock contract currently pins SHA-1 commit identities only; do not widen the renderer independently.",
   },
   {
     path: "src/features/extensions/api.ts",
     line: String.raw`/^https:\/\/github\.com\/[a-z0-9-]+\/[a-z0-9._-]+\/tree\/[0-9a-f]{40}(?:\/[a-zA-Z0-9._-]+)*$/.test(`,
-    reason: "Exact canonical public GitHub URL for the same native SHA-1-only acquisition source lock, not a general Git object reader.",
+    reason:
+      "Exact canonical public GitHub URL for the same native SHA-1-only acquisition source lock, not a general Git object reader.",
   },
 ];
 

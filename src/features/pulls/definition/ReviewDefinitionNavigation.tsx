@@ -580,12 +580,16 @@ export function ReviewDefinitionNavigation({
   contentRef,
   scope,
   quickOpen = false,
+  externalImport,
   changedPaths = [],
   closeQuickOpen = () => undefined,
 }: {
   contentRef: RefObject<HTMLDivElement | null>;
   scope: DefinitionScope;
   quickOpen?: boolean;
+  externalImport?: RefObject<
+    ((position: ReviewDefinitionPosition) => boolean) | null
+  >;
   changedPaths?: readonly string[];
   closeQuickOpen?: () => void;
 }) {
@@ -597,6 +601,23 @@ export function ReviewDefinitionNavigation({
   const menuPanel = useRef<HTMLDivElement>(null);
   const [referenceSearch, setReferenceSearch] = useState(false);
   const origin = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    if (!externalImport) return;
+    const open = (position: ReviewDefinitionPosition) => {
+      if (!scope.enabled || navigation.preview) return false;
+      origin.current =
+        document.activeElement instanceof HTMLElement
+          ? document.activeElement
+          : contentRef.current;
+      setReferenceSearch(false);
+      void navigation.open(position);
+      return true;
+    };
+    externalImport.current = open;
+    return () => {
+      if (externalImport.current === open) externalImport.current = null;
+    };
+  });
   const capture = useEffectEvent((event: MouseEvent, contextMenu: boolean) => {
     const host = contentRef.current;
     if (!host || !scope.enabled || navigation.preview || event.defaultPrevented)

@@ -1511,6 +1511,26 @@
         {
           "path": "src/test/review-definition.test.ts",
           "title": "does not reuse text or line positions from a different commit"
+        },
+        {
+          "path": "src/test/pr-import-navigation.test.tsx",
+          "title": "opens the module entry from the actual external import link, with selected-commit sibling configuration and a Yarn version hint"
+        },
+        {
+          "path": "src/test/review-star-definition.test.ts",
+          "title": "resolves a unique workspace export without reading unrelated implementation dependencies"
+        },
+        {
+          "path": "src/test/review-star-definition.test.ts",
+          "title": "follows nested star and renamed explicit paths to the same binding"
+        },
+        {
+          "path": "src/test/review-star-definition.test.ts",
+          "title": "refuses conflicting star exports rather than taking the first candidate"
+        },
+        {
+          "path": "src/test/review-star-definition.test.ts",
+          "title": "keeps an oversized star surface within the existing file budget and fails closed"
         }
       ]
     },
@@ -1535,6 +1555,18 @@
         {
           "path": "src/test/load-package-source.test.ts",
           "title": "reads only lazy tracked imports from the chosen immutable package"
+        },
+        {
+          "path": "src/test/registry-source-tags.test.ts",
+          "title": "treats only unambiguous classic Yarn exact selections as a version hint"
+        },
+        {
+          "path": "src/test/review-star-definition.test.ts",
+          "title": "does not select a workspace package if another manifest could not be read"
+        },
+        {
+          "path": "src/test/review-star-definition.test.ts",
+          "title": "withholds an ambiguous nested binding and never offers an external package picker"
         }
       ]
     },

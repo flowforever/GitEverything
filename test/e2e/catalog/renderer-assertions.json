@@ -4,6 +4,32 @@
   "checks": [
     {
       "id": "GE-APP-007",
+      "check": "window-wide-modal-backdrop-layer",
+      "suite": "modal",
+      "variants": [
+        "compact/light",
+        "compact/dark",
+        "vertical/light",
+        "vertical/dark",
+        "horizontal/light",
+        "horizontal/dark"
+      ]
+    },
+    {
+      "id": "GE-NAT-008",
+      "check": "retained-modal-focus-and-background-isolation",
+      "suite": "modal",
+      "variants": [
+        "compact/light",
+        "compact/dark",
+        "vertical/light",
+        "vertical/dark",
+        "horizontal/light",
+        "horizontal/dark"
+      ]
+    },
+    {
+      "id": "GE-APP-007",
       "check": "shared-control-material-and-keyboard",
       "suite": "desktop",
       "variants": ["vertical/light", "vertical/dark"]

@@ -1,0 +1,1 @@
+- Fix application modal backdrops so they cover the complete window, including the sidebar and toolbar, while retaining draft state, focus, nested dialogs, and nonmodal menu behavior.

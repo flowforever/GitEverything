@@ -16,6 +16,7 @@ import type { RemoteLens } from "@/lib/git/types";
 import { useUiStore } from "@/lib/stores/ui";
 import { toastErrorWithNote } from "@/lib/toast";
 import { resolveCodeImportCandidates } from "./code-import-resolution";
+import type { ReviewDefinitionPosition } from "./definition/review-definition-position";
 import { PR_CODE_IMPORT_MAX_CHARS } from "./pr-code-imports";
 import { decodePrFullFile } from "./pr-full-context";
 
@@ -28,6 +29,7 @@ type Navigation = {
   enabled: boolean;
   comparisonSupported: boolean;
   onNavigate: (path: string) => void;
+  onExternalImport?: (position: ReviewDefinitionPosition) => boolean;
 };
 type ImportChoices = {
   specifier: string;
@@ -117,6 +119,7 @@ export function usePrImportNavigation(value: Navigation) {
         readFailures = 0;
       let unsupported = 0;
       let resolutionLimit: NavigationDiagnostic["reason"];
+      let externalPackage: string | undefined;
       recordNavigationDiagnostic({
         mode: "import",
         stage: "start",
@@ -156,6 +159,9 @@ export function usePrImportNavigation(value: Navigation) {
           specifier,
           kind,
           paths,
+          onExternalPackage: (name) => {
+            externalPackage = name;
+          },
           onLimit: (limit) => {
             resolutionLimit ??= limit;
           },
@@ -188,6 +194,57 @@ export function usePrImportNavigation(value: Navigation) {
           .slice(0, 64);
         targetsCount = targets.length;
         if (targets.length === 0) {
+          // Preserve the local resolver's ambiguity and coverage limits. Route
+          // to the existing definition source picker only on an exact external
+          // import literal in this head, never a guessed package or old blob.
+          if (
+            externalPackage &&
+            !resolutionLimit &&
+            !readFailures &&
+            !unsupported &&
+            start.path === sourcePath &&
+            paths.has(sourcePath) &&
+            FULL_OID_RE.test(start.headSha) &&
+            live.current?.onExternalImport
+          ) {
+            reads++;
+            const data = await queryClient.fetchQuery(
+              prSnapshotFileOptions(
+                start.repoPath,
+                start.headSha,
+                sourcePath,
+                start.lens,
+              ),
+            );
+            const text = textOf(data);
+            if (!current()) return;
+            if (text !== null) {
+              chars += text.length;
+              const { staticImportPosition } = await import(
+                "./definition/focus-import"
+              );
+              if (!current()) return;
+              const position = staticImportPosition(
+                sourcePath,
+                text,
+                specifier,
+              );
+              if (
+                position &&
+                live.current?.onExternalImport?.({
+                  ...position,
+                  path: sourcePath,
+                  shownPath: sourcePath,
+                  side: "new",
+                  paintedHead: start.headSha,
+                })
+              ) {
+                outcome = "partial";
+                reason = "source_picker";
+                return;
+              }
+            } else unsupported++;
+          }
           reason =
             resolutionLimit ??
             (readFailures

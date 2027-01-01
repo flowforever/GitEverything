@@ -30,7 +30,10 @@ import {
 import { prioritizeReferenceSources } from "./prioritize-reference-sources";
 import { prioritizePackageRepos } from "./registered-package-catalog";
 import { verifiedRegistryOrigin } from "./registry-package-origin";
-import { lockedRegistryVersion } from "./registry-source-tags";
+import {
+  lockedRegistryVersion,
+  lockedYarnVersion,
+} from "./registry-source-tags";
 import {
   type ExternalRevision,
   matchLocalPrivateVersionTag,
@@ -464,7 +467,10 @@ export function useReviewDefinition(scope: DefinitionScope) {
         source: NonNullable<Awaited<ReturnType<typeof loadPackageSource>>>,
         revision: ExternalRevision,
       ) {
-        if ([...source.origins.keys()].some((name) => known.has(name)))
+        if (
+          [...source.origins.keys()].some((name) => known.has(name)) ||
+          [...known].some((name) => name.startsWith(source.configPrefix))
+        )
           return false;
         for (const [name, origin] of source.origins) {
           known.add(name);
@@ -634,14 +640,23 @@ export function useReviewDefinition(scope: DefinitionScope) {
         reason = budgetReason ?? "read_failed";
         return;
       }
-      const lock = paths
-        .filter((candidate) => /(?:^|\/)package-lock\.json$/.test(candidate))
+      const locks = paths
         .filter((candidate) =>
-          position.shownPath.startsWith(
-            candidate.slice(0, -"package-lock.json".length),
-          ),
+          /(?:^|\/)(?:package-lock\.json|yarn\.lock)$/.test(candidate),
         )
-        .sort((a, b) => b.length - a.length)[0];
+        .map((candidate) => ({
+          candidate,
+          dir: candidate.slice(0, candidate.lastIndexOf("/") + 1),
+        }))
+        .filter(({ dir }) => position.shownPath.startsWith(dir))
+        .sort((a, b) => b.dir.length - a.dir.length);
+      // Conflicting lockfile formats at the same nearest directory are not
+      // evidence that either lock corresponds to the selected snapshot.
+      const lock =
+        locks[0] && locks[1]?.dir !== locks[0].dir
+          ? locks[0].candidate
+          : undefined;
+      const npmLock = lock?.endsWith("package-lock.json");
       let triedLockedSources = false;
       async function ensureLockfile() {
         if (lock && lockfile === null && current()) {
@@ -651,7 +666,7 @@ export function useReviewDefinition(scope: DefinitionScope) {
         return lockfile;
       }
       async function loadLockedSources() {
-        if (!lock || triedLockedSources || !current()) return false;
+        if (!npmLock || triedLockedSources || !current()) return false;
         triedLockedSources = true;
         try {
           const text = await ensureLockfile();
@@ -694,6 +709,7 @@ export function useReviewDefinition(scope: DefinitionScope) {
       async function loadRegistrySource(packageName: string) {
         const lockText = await ensureLockfile();
         if (
+          !npmLock ||
           !lockText ||
           !current() ||
           triedRegistry.has(packageName) ||
@@ -1003,7 +1019,9 @@ export function useReviewDefinition(scope: DefinitionScope) {
               preview: from,
               packageName,
               version: lockfile
-                ? lockedRegistryVersion(lockfile, packageName)
+                ? npmLock
+                  ? lockedRegistryVersion(lockfile, packageName)
+                  : lockedYarnVersion(lockfile, packageName)
                 : null,
               repos,
             });
