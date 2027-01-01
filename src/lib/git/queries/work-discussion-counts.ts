@@ -1,7 +1,16 @@
-import { type QueryClient, useQueries } from "@tanstack/react-query";
+import { type QueryClient, useQueries, useQuery } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
 import { invoke } from "@/lib/tauri/invoke";
 import { COLD_START_NO_GH } from "@/lib/test-mode";
-import type { ForgeProvider, MyWorkItem } from "../types";
+import {
+  type BitbucketDiscussionState,
+  useBitbucketDiscussionState,
+} from "../bitbucket-discussion-state";
+import type {
+  BitbucketDiscussionSource,
+  ForgeProvider,
+  MyWorkItem,
+} from "../types";
 import { GITHUB_WORK_KEY, useGitHubWorkAccounts } from "./github-work";
 import { GITLAB_WORK_KEY, useGitLabWorkAccounts } from "./gitlab-work";
 
@@ -12,6 +21,7 @@ export const WORK_DISCUSSION_COUNT_KEYS = {
 type Supported = keyof typeof WORK_DISCUSSION_COUNT_KEYS;
 type Row = Pick<MyWorkItem, "isPullRequest" | "provider" | "url"> & {
   updatedAt?: string | null;
+  bitbucketDiscussionSource?: BitbucketDiscussionSource | null;
 };
 type Account = {
   host: string;
@@ -100,10 +110,154 @@ export function workDiscussionBatches(
   });
 }
 
+const BB_COUNT_KEY = ["bb", "discussion-counts"] as const;
+const UUID =
+  /^\{[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\}$/i;
+type CloudCountBatch = {
+  viewerUuid: string;
+  generation: string;
+  revision: string;
+  rows: { url: string; updatedOn: string }[];
+};
+
+/** Only the source's exact native account envelope and raw revision are
+ * eligible. The normalized updatedAt sort field is deliberately ignored. */
+export function bitbucketDiscussionBatch(
+  rows: readonly Row[],
+  visible: ReadonlySet<string>,
+  state: BitbucketDiscussionState | null,
+): CloudCountBatch | null {
+  if (!state || state.busy) return null;
+  let viewer: string | null = null;
+  const byUrl = new Map<string, string | null>();
+  for (const row of rows) {
+    const source = row.bitbucketDiscussionSource;
+    if (
+      row.provider !== "bitbucket" ||
+      !row.isPullRequest ||
+      !visible.has(row.url) ||
+      !source ||
+      source.generation !== state.generation ||
+      typeof source.viewerUuid !== "string" ||
+      !UUID.test(source.viewerUuid) ||
+      typeof source.updatedOn !== "string" ||
+      source.updatedOn.length > 128 ||
+      !Number.isFinite(Date.parse(source.updatedOn))
+    )
+      continue;
+    try {
+      const url = new URL(row.url);
+      if (
+        url.protocol !== "https:" ||
+        url.host !== "bitbucket.org" ||
+        url.username ||
+        url.password ||
+        url.search ||
+        url.hash ||
+        !/^\/[\w.-]+\/[\w.-]+\/pull-requests\/[1-9]\d*$/.test(url.pathname)
+      )
+        continue;
+    } catch {
+      continue;
+    }
+    if (viewer !== null && source.viewerUuid !== viewer) return null;
+    viewer = source.viewerUuid;
+    const old = byUrl.get(row.url);
+    if (old === undefined) byUrl.set(row.url, source.updatedOn);
+    else if (old !== source.updatedOn) byUrl.set(row.url, null);
+  }
+  const entries = [...byUrl]
+    .filter((entry): entry is [string, string] => entry[1] !== null)
+    .sort(([a], [b]) => a.localeCompare(b))
+    .slice(0, 200);
+  if (!viewer || entries.length === 0) return null;
+  return {
+    viewerUuid: viewer,
+    generation: state.generation,
+    revision: state.revision,
+    rows: entries.map(([url, updatedOn]) => ({ url, updatedOn })),
+  };
+}
+
+type CloudCount = Count & { validForMs: number };
+type TimedCloudCount = Count & { expiresAt: number };
+
+export function qualifyBitbucketCounts(
+  batch: CloudCountBatch,
+  values: readonly CloudCount[],
+  started: number,
+): TimedCloudCount[] {
+  const expected = new Set(batch.rows.map(({ url }) => url));
+  const counts = new Map<string, TimedCloudCount | null>();
+  for (const { url, count, validForMs } of values) {
+    if (
+      !expected.has(url) ||
+      !Number.isSafeInteger(count) ||
+      count < 0 ||
+      !Number.isSafeInteger(validForMs) ||
+      validForMs <= 0 ||
+      validForMs > 30_000
+    )
+      continue;
+    if (counts.has(url)) counts.set(url, null);
+    else counts.set(url, { url, count, expiresAt: started + validForMs });
+  }
+  return [...counts.values()].filter(
+    (value): value is TimedCloudCount => value !== null,
+  );
+}
+
+function useBitbucketCounts(
+  rows: readonly Row[],
+  visible: ReadonlySet<string>,
+) {
+  const state = useBitbucketDiscussionState(
+    !COLD_START_NO_GH && rows.some((row) => !!row.bitbucketDiscussionSource),
+  );
+  const batch = bitbucketDiscussionBatch(rows, visible, state);
+  const result = useQuery({
+    queryKey: [...BB_COUNT_KEY, batch] as const,
+    queryFn: async () => {
+      if (!batch) return [];
+      const started = performance.now();
+      const values = await invoke<CloudCount[]>(
+        "forge_bb_cached_discussion_counts",
+        batch,
+      );
+      return qualifyBitbucketCounts(batch, values, started);
+    },
+    enabled: batch !== null,
+    staleTime: 0,
+    gcTime: 0,
+    retry: false,
+    refetchOnWindowFocus: false,
+  });
+  const [, tick] = useState(0);
+  const now = performance.now();
+  const valid =
+    batch && !result.isError && !result.isPlaceholderData && !result.isFetching
+      ? (result.data ?? []).filter((count) => count.expiresAt > now)
+      : [];
+  const expires = valid.reduce(
+    (end, count) => Math.min(end, count.expiresAt),
+    Infinity,
+  );
+  useEffect(() => {
+    if (!Number.isFinite(expires)) return;
+    const timer = setTimeout(
+      () => tick((value) => value + 1),
+      Math.max(0, expires - performance.now()) + 1,
+    );
+    return () => clearTimeout(timer);
+  }, [expires]);
+  return valid.map(({ url, count }) => [url, count] as const);
+}
+
 export function useWorkDiscussionCounts(
   rows: readonly Row[],
   visible: ReadonlySet<string>,
 ) {
+  const cloud = useBitbucketCounts(rows, visible);
   const github = useGitHubWorkAccounts(
     !COLD_START_NO_GH &&
       rows.some((row) => row.isPullRequest && row.provider === "github"),
@@ -140,8 +294,9 @@ export function useWorkDiscussionCounts(
       }),
     ),
   });
-  return new Map(
-    queries.flatMap((query, i) =>
+  return new Map([
+    ...cloud,
+    ...queries.flatMap((query, i) =>
       query.isError || query.isPlaceholderData || !Array.isArray(query.data)
         ? []
         : query.data
@@ -153,13 +308,21 @@ export function useWorkDiscussionCounts(
             )
             .map(({ url, count }) => [url, count] as const),
     ),
-  );
+  ]);
 }
 
 export function refreshWorkDiscussionCounts(
   client: QueryClient,
   urls: ReadonlySet<string>,
 ) {
+  // State events also invalidate receipts on Detail publication/mutation; a
+  // deliberate list refresh must not keep a previous verification in flight.
+  if ([...urls].some((url) => url.startsWith("https://bitbucket.org/"))) {
+    void client
+      .cancelQueries({ queryKey: BB_COUNT_KEY })
+      .then(() => client.invalidateQueries({ queryKey: BB_COUNT_KEY }))
+      .catch(() => undefined);
+  }
   for (const prefix of Object.values(WORK_DISCUSSION_COUNT_KEYS)) {
     const matches = {
       queryKey: prefix,

@@ -1,0 +1,13 @@
+{
+  "kind": "feature",
+  "rationale": "Extend GE-APP-008 opt-in Bitbucket Cloud discussion search through bounded native continuations, exact raw provider work update timestamp, viewer and route proof; only local matching and published comments, explicit partial results. No live provider or historical admission claim.",
+  "fragments": [
+    "changelog.d/added-bitbucket-deep-discussion-search.md"
+  ],
+  "cases": [
+    "GE-APP-008"
+  ],
+  "assertions": [
+    "src/test/global-search-provider.test.ts"
+  ]
+}

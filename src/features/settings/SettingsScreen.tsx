@@ -20,6 +20,7 @@ import { useSelector } from "@tanstack/react-store";
 import {
   lazy,
   Suspense,
+  useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -106,7 +107,10 @@ import {
   resetsAfterSave,
   stableStringify,
 } from "./save-reset";
-import { readPublicSettings } from "./settings-agent-capability";
+import {
+  PUBLIC_SETTING_KEYS,
+  readPublicSettings,
+} from "./settings-agent-capability";
 import { settingsFormOpts, toDraft } from "./settings-form";
 import { TerminalSection } from "./TerminalSection";
 import type { WorkTabLayoutPickerProps } from "./WorkTabLayoutPicker";
@@ -488,6 +492,45 @@ export function SettingsScreen({
   const isSubmitting = useSelector(form.store, (s) => s.isSubmitting);
   const saving = isSubmitting || saveLocked || automationsSaving;
   const saved = settings.data ? toDraft(settings.data) : null;
+  const getChatSaved = useCallback(() => {
+    const current = queryClient.getQueryData<AppSettings>(
+      settingsKeys.settings,
+    );
+    return current ? readPublicSettings(toDraft(current)) : null;
+  }, [queryClient]);
+  const subscribeChatSnapshot = useCallback(
+    (listener: () => void) => {
+      // Subscribe to actual draft/store changes (including edit-and-undo) and
+      // persisted query updates without forcing unrelated Settings rerenders.
+      let lastDraft = readPublicSettings(form.state.values);
+      const formSubscription = form.store.subscribe(() => {
+        const next = readPublicSettings(form.state.values);
+        if (!PUBLIC_SETTING_KEYS.some((key) => next[key] !== lastDraft[key]))
+          return;
+        lastDraft = next;
+        listener();
+      });
+      const unsubscribeQuery = queryClient
+        .getQueryCache()
+        .subscribe((event) => {
+          if (
+            event.query.queryKey.length === 1 &&
+            event.query.queryKey[0] === settingsKeys.settings[0] &&
+            (event.type === "removed" ||
+              (event.type === "updated" &&
+                (event.action.type === "success" ||
+                  event.action.type === "setState")))
+          )
+            listener();
+        });
+      return () => {
+        formSubscription.unsubscribe();
+        unsubscribeQuery();
+      };
+    },
+    [form, queryClient],
+  );
+
   const savedStr = saved !== null ? stableStringify(saved) : null;
   const dirty = useSelector(
     form.store,
@@ -947,6 +990,8 @@ export function SettingsScreen({
                 section={activePanel}
                 provider={settings.data.ai}
                 saved={readPublicSettings(saved)}
+                getSaved={getChatSaved}
+                subscribeSnapshot={subscribeChatSnapshot}
                 getDraft={() => readPublicSettings(form.state.values)}
                 canStage={seeded.current && !saving && !settings.isError}
                 setField={(key, value) => form.setFieldValue(key, value)}

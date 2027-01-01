@@ -42,16 +42,47 @@ pub(crate) struct Preference {
 pub(crate) struct ProposedPreference {
     key: PreferenceKey,
     value: bool,
+    expected_revision: String,
+}
+
+/// A fresh local form observation supplied at the explicit Stage action.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct ConfirmedPreference {
+    key: PreferenceKey,
+    value: bool,
+    expected_revision: String,
     expected_saved: bool,
     expected_draft: bool,
 }
+
+/// Native-owned read projection: each selected field has its own opaque
+/// revision, minted afresh for this exact current surface. This is not a
+/// config-store revision, Git object or Agent principal.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct GrantedPreference {
+    key: PreferenceKey,
+    saved: bool,
+    draft: bool,
+    revision: String,
+}
+
+fn valid_revision(value: &str) -> bool {
+    value.len() == 64 && value.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)) &&
+        value.bytes().any(|b| b != b'0')
+}
+fn new_revision() -> String {
+    format!("{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple())
+}
+
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct SurfaceReceipt {
     context_id: String,
     section: SettingsSection,
-    preferences: Vec<Preference>,
+    preferences: Vec<GrantedPreference>,
 }
 
 #[derive(Serialize)]
@@ -70,9 +101,9 @@ struct SettingsUiPrincipal {
 struct Surface {
     owner: SettingsUiPrincipal,
     section: SettingsSection,
-    preferences: Vec<Preference>,
+    preferences: Vec<GrantedPreference>,
     expires: Instant,
-    proposal: Option<(Uuid, ProposedPreference)>,
+    proposal: Option<(Uuid, ConfirmedPreference)>,
 }
 
 #[derive(Default)]
@@ -97,30 +128,54 @@ impl SettingsSurfaceState {
         }
         let id = Uuid::new_v4();
         if id.is_nil() { return Err(Error::Internal); }
-        let receipt = SurfaceReceipt {context_id: id.to_string(), section, preferences: preferences.clone()};
-        self.active = Some(Surface {owner: SettingsUiPrincipal {window,id}, section, preferences,
+        let keys: Vec<_> = preferences.iter().map(|p| p.key).collect();
+        let mut granted = Vec::with_capacity(preferences.len());
+        for p in preferences {
+            let revision = new_revision();
+            if !valid_revision(&revision) || granted.iter().any(|q: &GrantedPreference| q.revision == revision) {
+                return Err(Error::Internal);
+            }
+            granted.push(GrantedPreference {key:p.key, saved:p.saved, draft:p.draft, revision});
+        }
+        self.active = Some(Surface {owner: SettingsUiPrincipal {window,id}, section, preferences:granted,
             expires: now + LEASE_TTL, proposal: None});
-        Ok(receipt)
+        // Use the same per-key read primitive as proposals. No unselected
+        // values or renderer-authored revision can enter this native receipt.
+        let preferences = keys.into_iter().map(|key| self.read(window,id,section,key,now)).collect::<Result<Vec<_>>>()?;
+        Ok(SurfaceReceipt {context_id:id.to_string(),section,preferences})
     }
     fn exact(&mut self, window: WindowGeneration, id: Uuid, section: SettingsSection,
         now: Instant) -> Result<&mut Surface> {
         self.active.as_mut().filter(|s| s.owner == (SettingsUiPrincipal {window,id}) &&
             s.section == section && now < s.expires).ok_or(Error::Stale)
     }
+    /// Native scope-bound per-key read. This is private Core state, not a
+    /// discoverable registry tool. A future Settings-only Agent issuer must
+    /// first authenticate its own exact current run before invoking this seam.
+    fn read(&mut self, window: WindowGeneration, id: Uuid, section: SettingsSection,
+        key: PreferenceKey, now: Instant) -> Result<GrantedPreference> {
+        let scope = self.exact(window,id,section,now)?;
+        scope.preferences.iter().find(|p| p.key == key).cloned().ok_or(Error::Denied)
+    }
     fn prepare(&mut self, window: WindowGeneration, id: Uuid, section: SettingsSection,
         proposal: ProposedPreference, now: Instant) -> Result<OfferReceipt> {
+        if !valid_revision(&proposal.expected_revision) {return Err(Error::Denied);}
+        let original = self.read(window,id,section,proposal.key,now)?;
+        if original.revision != proposal.expected_revision {return Err(Error::Stale);}
         let scope = self.exact(window,id,section,now)?;
-        if scope.proposal.is_some() || !scope.preferences.iter().any(|p| p.key == proposal.key &&
-            p.saved == proposal.expected_saved && p.draft == proposal.expected_draft) {
-            return Err(Error::Denied);
-        }
+        if scope.proposal.is_some() {return Err(Error::Denied);}
         let offer_id = Uuid::new_v4();
-        if offer_id.is_nil() { return Err(Error::Internal); }
-        scope.proposal = Some((offer_id, proposal));
+        if offer_id.is_nil() {return Err(Error::Internal);}
+        // Saved/draft expectations come from native readback, not a model or
+        // renderer-supplied prior boolean. The revision binds this exact key
+        // and surface even if another surface has identical Boolean values.
+        let bound = ConfirmedPreference {key:proposal.key,value:proposal.value,
+            expected_revision:original.revision,expected_saved:original.saved,expected_draft:original.draft};
+        scope.proposal = Some((offer_id,bound));
         Ok(OfferReceipt {offer_id: offer_id.to_string()})
     }
     fn stage(&mut self, window: WindowGeneration, id: Uuid, section: SettingsSection,
-        offer: Uuid, fresh: ProposedPreference, now: Instant) -> Result<()> {
+        offer: Uuid, fresh: ConfirmedPreference, now: Instant) -> Result<()> {
         let scope = self.exact(window,id,section,now)?;
         let Some((expected, proposal)) = scope.proposal.as_ref() else {return Err(Error::Denied)};
         // A foreign offer must not retire a different valid one.
@@ -153,7 +208,7 @@ impl HostContexts {
         state.settings.prepare(window,id,section,proposal,now)
     }
     fn stage_settings_offer(&self, window: WindowGeneration, id: Uuid, section: SettingsSection,
-        offer: Uuid, fresh: ProposedPreference, now: Instant) -> Result<()> {
+        offer: Uuid, fresh: ConfirmedPreference, now: Instant) -> Result<()> {
         let mut state = self.state.lock().map_err(|_| Error::Internal)?;
         if state.window != Some(window) {return Err(Error::Stale);}
         state.settings.stage(window,id,section,offer,fresh,now)
@@ -191,7 +246,7 @@ pub(crate) async fn settings_chat_prepare(window: WebviewWindow, context_id: Str
 /// independently rechecks the latest draft and performs ordinary user Save.
 #[tauri::command]
 pub(crate) async fn settings_chat_stage(window: WebviewWindow, context_id: String,
-    section: SettingsSection, offer_id: String, fresh: ProposedPreference) -> std::result::Result<bool,String> {
+    section: SettingsSection, offer_id: String, fresh: ConfirmedPreference) -> std::result::Result<bool,String> {
     let (host,owner)=super::live_target::settings_owner(&window,true).map_err(|_| DENIED.to_owned())?;
     let id=valid_id(&context_id).map_err(|_| DENIED.to_owned())?;
     let offer=valid_id(&offer_id).map_err(|_| DENIED.to_owned())?;
@@ -209,8 +264,12 @@ pub(crate) async fn settings_chat_revoke(window: WebviewWindow, context_id: Stri
 mod tests {
     use super::*;
     fn preference(key: PreferenceKey) -> Preference {Preference {key,saved:false,draft:false}}
-    fn proposed(key: PreferenceKey) -> ProposedPreference {
-        ProposedPreference {key,value:true,expected_saved:false,expected_draft:false}
+    fn proposed(key: PreferenceKey, revision: &str) -> ProposedPreference {
+        ProposedPreference {key,value:true,expected_revision:revision.into()}
+    }
+    fn confirmed(p: &GrantedPreference) -> ConfirmedPreference {
+        ConfirmedPreference {key:p.key,value:true,expected_revision:p.revision.clone(),
+            expected_saved:p.saved,expected_draft:p.draft}
     }
     #[test]
     fn settings_surface_build_policy_is_canonical_and_not_a_repo_harness_grant() {
@@ -228,14 +287,16 @@ mod tests {
         let key=PreferenceKey::CreatePrsAsDraft;
         let receipt=host.begin_settings_surface(window,SettingsSection::General,vec![preference(key)],now).unwrap();
         let context=valid_id(&receipt.context_id).unwrap();
-        assert!(host.prepare_settings_offer(foreign,context,SettingsSection::General,proposed(key),now).is_err());
-        assert!(host.prepare_settings_offer(window,context,SettingsSection::Appearance,proposed(key),now).is_err());
-        assert!(host.prepare_settings_offer(window,context,SettingsSection::General,proposed(PreferenceKey::CloseToTray),now).is_err());
-        let offer=host.prepare_settings_offer(window,context,SettingsSection::General,proposed(key),now).unwrap();
+        let read=&receipt.preferences[0];
+        assert!(valid_revision(&read.revision));
+        assert!(host.prepare_settings_offer(foreign,context,SettingsSection::General,proposed(key,&read.revision),now).is_err());
+        assert!(host.prepare_settings_offer(window,context,SettingsSection::Appearance,proposed(key,&read.revision),now).is_err());
+        assert!(host.prepare_settings_offer(window,context,SettingsSection::General,proposed(PreferenceKey::CloseToTray,&read.revision),now).is_err());
+        let offer=host.prepare_settings_offer(window,context,SettingsSection::General,proposed(key,&read.revision),now).unwrap();
         let offer=valid_id(&offer.offer_id).unwrap();
-        assert!(host.stage_settings_offer(window,context,SettingsSection::General,Uuid::new_v4(),proposed(key),now).is_err());
-        assert!(host.stage_settings_offer(window,context,SettingsSection::General,offer,proposed(key),now).is_ok());
-        assert!(host.stage_settings_offer(window,context,SettingsSection::General,offer,proposed(key),now).is_err());
+        assert!(host.stage_settings_offer(window,context,SettingsSection::General,Uuid::new_v4(),confirmed(read),now).is_err());
+        assert!(host.stage_settings_offer(window,context,SettingsSection::General,offer,confirmed(read),now).is_ok());
+        assert!(host.stage_settings_offer(window,context,SettingsSection::General,offer,confirmed(read),now).is_err());
     }
     #[test]
     fn settings_surface_replacement_stale_draft_expiry_and_window_retirement() {
@@ -249,15 +310,66 @@ mod tests {
         let second=host.begin_settings_surface(window,SettingsSection::General,vec![preference(key)],now).unwrap();
         let a=valid_id(&first.context_id).unwrap();let b=valid_id(&second.context_id).unwrap();
         assert!(!host.revoke_settings_surface(window,a).unwrap());
-        let offer=host.prepare_settings_offer(window,b,SettingsSection::General,proposed(key),now).unwrap();
+        let read=&second.preferences[0];
+        assert_ne!(first.preferences[0].revision, read.revision);
+        assert!(host.prepare_settings_offer(window,b,SettingsSection::General,proposed(key,&first.preferences[0].revision),now).is_err());
+        let offer=host.prepare_settings_offer(window,b,SettingsSection::General,proposed(key,&read.revision),now).unwrap();
         let offer=valid_id(&offer.offer_id).unwrap();
-        let mut stale=proposed(key);stale.expected_draft=true;
+        let mut stale=confirmed(read);stale.expected_draft=true;
         assert!(host.stage_settings_offer(window,b,SettingsSection::General,offer,stale,now).is_err());
-        assert!(host.stage_settings_offer(window,b,SettingsSection::General,offer,proposed(key),now).is_err());
+        assert!(host.stage_settings_offer(window,b,SettingsSection::General,offer,confirmed(read),now).is_err());
         let later=host.begin_settings_surface(window,SettingsSection::General,vec![preference(key)],now).unwrap();
         let c=valid_id(&later.context_id).unwrap();
-        assert!(host.prepare_settings_offer(window,c,SettingsSection::General,proposed(key),now+LEASE_TTL).is_err());
+        assert!(host.prepare_settings_offer(window,c,SettingsSection::General,proposed(key,&later.preferences[0].revision),now+LEASE_TTL).is_err());
         host.retire_window(window).unwrap();
-        assert!(host.prepare_settings_offer(window,c,SettingsSection::General,proposed(key),now).is_err());
+        assert!(host.prepare_settings_offer(window,c,SettingsSection::General,proposed(key,&later.preferences[0].revision),now).is_err());
+    }
+    #[test]
+    fn settings_surface_prepare_wire_only_accepts_exact_key_value_revision() {
+        let revision="ab".repeat(32);
+        let valid=serde_json::json!({"key":"createPrsAsDraft","value":true,"expectedRevision":revision});
+        assert!(serde_json::from_value::<ProposedPreference>(valid.clone()).is_ok());
+        let mut extra=valid;
+        extra["expectedSaved"]=serde_json::json!(false);
+        extra["expectedDraft"]=serde_json::json!(false);
+        assert!(serde_json::from_value::<ProposedPreference>(extra).is_err());
+        assert!(!valid_revision(&"0".repeat(64)));
+        assert!(!valid_revision(&"AB".repeat(32)));
+        assert!(!valid_revision("short"));
+    }
+    #[test]
+    fn settings_surface_saved_and_draft_generation_replacements_rotate_revisions() {
+        let host=HostContexts::default();
+        let window=host.fixture_open_window();
+        let now=Instant::now();
+        let key=PreferenceKey::CreatePrsAsDraft;
+        let first=host.begin_settings_surface(window,SettingsSection::General,vec![preference(key)],now).unwrap();
+        let saved=host.begin_settings_surface(window,SettingsSection::General,vec![Preference{key,saved:true,draft:false}],now).unwrap();
+        let draft=host.begin_settings_surface(window,SettingsSection::General,vec![Preference{key,saved:true,draft:true}],now).unwrap();
+        assert_ne!(first.preferences[0].revision,saved.preferences[0].revision);
+        assert_ne!(saved.preferences[0].revision,draft.preferences[0].revision);
+        let id=valid_id(&draft.context_id).unwrap();
+        assert!(host.prepare_settings_offer(window,id,SettingsSection::General,proposed(key,&saved.preferences[0].revision),now).is_err());
+        assert!(host.prepare_settings_offer(window,id,SettingsSection::General,proposed(key,&draft.preferences[0].revision),now).is_ok());
+    }
+    #[test]
+    fn settings_surface_revisions_are_per_key_and_prepare_owns_original_values() {
+        let host=HostContexts::default();
+        let window=host.fixture_open_window();
+        let now=Instant::now();
+        let first=PreferenceKey::CloseToTray;
+        let second=PreferenceKey::CreatePrsAsDraft;
+        let receipt=host.begin_settings_surface(window,SettingsSection::General,
+            vec![Preference{key:first,saved:true,draft:false},preference(second)],now).unwrap();
+        let context=valid_id(&receipt.context_id).unwrap();
+        let a=&receipt.preferences[0];let b=&receipt.preferences[1];
+        assert_ne!(a.revision,b.revision);
+        assert!(host.prepare_settings_offer(window,context,SettingsSection::General,proposed(second,&a.revision),now).is_err());
+        assert!(host.prepare_settings_offer(window,context,SettingsSection::General,proposed(first,"invalid"),now).is_err());
+        let offer=host.prepare_settings_offer(window,context,SettingsSection::General,proposed(first,&a.revision),now).unwrap();
+        let offer=valid_id(&offer.offer_id).unwrap();
+        let mut wrong=confirmed(a);wrong.expected_saved=false;
+        assert!(host.stage_settings_offer(window,context,SettingsSection::General,offer,wrong,now).is_err());
+        assert!(host.stage_settings_offer(window,context,SettingsSection::General,offer,confirmed(a),now).is_err());
     }
 }

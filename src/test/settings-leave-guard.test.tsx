@@ -48,6 +48,15 @@ vi.mock("@/lib/tauri/invoke", async (importOriginal) => {
 });
 const NATIVE_CONTEXT = "00000000-0000-4000-8000-000000000001";
 const NATIVE_OFFER = "00000000-0000-4000-8000-000000000002";
+const nativeRevision = (index: number) =>
+  (index + 1).toString(16).padStart(64, "0");
+const NATIVE_REVISION = nativeRevision(0);
+function nativePreferenceReceipt(preferences: unknown) {
+  return (preferences as Record<string, unknown>[]).map((p, index) => ({
+    ...p,
+    revision: nativeRevision(index),
+  }));
+}
 
 // The api modules are the seam: the screen's read and write stay real hooks
 // over mocked store calls, and everything else in those modules stays real.
@@ -107,7 +116,7 @@ beforeEach(() => {
     .mockImplementation(async (args: Record<string, unknown>) => ({
       contextId: NATIVE_CONTEXT,
       section: args.section,
-      preferences: args.preferences,
+      preferences: nativePreferenceReceipt(args.preferences),
     }));
   nativeSettings.prepare
     .mockReset()
@@ -133,6 +142,7 @@ afterAll(() => {
     console.warn(`unmocked commands: ${unmockedCommands.join(", ")}`);
 });
 
+let activeTestQueryClient: QueryClient;
 async function openSettings(activity = false) {
   const user = userEvent.setup();
   // Mutations take no client defaults (the mutation-defaults guard), and
@@ -140,6 +150,7 @@ async function openSettings(activity = false) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
+  activeTestQueryClient = client;
   render(
     <QueryClientProvider client={client}>
       <Host activity={activity} />
@@ -215,6 +226,7 @@ describe("Settings HTTP AI assistance", () => {
     expect(captured?.prompt).not.toContain("synthetic-private-settings-marker");
     expect(captured?.prompt).not.toContain(NATIVE_CONTEXT);
     expect(captured?.prompt).not.toContain(NATIVE_OFFER);
+    expect(captured?.prompt).not.toContain(NATIVE_REVISION);
     expect(nativeSettings.begin).toHaveBeenCalledWith({
       section: "general",
       preferences: [{ key: "createPrsAsDraft", saved: false, draft: false }],
@@ -225,8 +237,7 @@ describe("Settings HTTP AI assistance", () => {
       proposal: {
         key: "createPrsAsDraft",
         value: true,
-        expectedSaved: false,
-        expectedDraft: false,
+        expectedRevision: NATIVE_REVISION,
       },
     });
     expect(nativeSettings.stage).not.toHaveBeenCalled();
@@ -250,6 +261,7 @@ describe("Settings HTTP AI assistance", () => {
       fresh: {
         key: "createPrsAsDraft",
         value: true,
+        expectedRevision: NATIVE_REVISION,
         expectedSaved: false,
         expectedDraft: false,
       },
@@ -303,7 +315,7 @@ describe("Settings HTTP AI assistance", () => {
       open.resolve({
         contextId: NATIVE_CONTEXT,
         section: args.section,
-        preferences: args.preferences,
+        preferences: nativePreferenceReceipt(args.preferences),
       }),
     );
     await waitFor(() =>
@@ -323,7 +335,14 @@ describe("Settings HTTP AI assistance", () => {
     nativeSettings.begin.mockResolvedValue({
       contextId: NATIVE_CONTEXT,
       section: "general",
-      preferences: [{ key: "createPrsAsDraft", saved: true, draft: false }],
+      preferences: [
+        {
+          key: "createPrsAsDraft",
+          saved: true,
+          draft: false,
+          revision: NATIVE_REVISION,
+        },
+      ],
     });
     const { user, panel } = await openAssistant();
     await shareDraftPreference(user, panel);
@@ -339,6 +358,104 @@ describe("Settings HTTP AI assistance", () => {
       contextId: NATIVE_CONTEXT,
     });
     expect(createAiClient).not.toHaveBeenCalled();
+  });
+
+  it("rejects malformed or duplicate native preference revisions before model disclosure", async () => {
+    stored.ai = { ...stored.ai, provider: "openai", model: "synthetic-model" };
+    stored.createPrsAsDraft = false;
+    nativeSettings.begin.mockImplementation(
+      async (args: Record<string, unknown>) => ({
+        contextId: NATIVE_CONTEXT,
+        section: args.section,
+        preferences: (args.preferences as Record<string, unknown>[]).map(
+          (p) => ({ ...p, revision: NATIVE_REVISION }),
+        ),
+      }),
+    );
+    const { user, panel } = await openAssistant();
+    await shareDraftPreference(user, panel);
+    await user.click(
+      within(panel).getByRole("checkbox", {
+        name: "Keep running in the tray when the window is closed",
+      }),
+    );
+    await user.type(
+      within(panel).getByRole("textbox", { name: "Ask about Settings" }),
+      "Check preferences",
+    );
+    await user.click(within(panel).getByRole("button", { name: "Send" }));
+    expect(await within(panel).findByRole("alert")).toHaveTextContent(
+      "No preference values were shared.",
+    );
+    expect(createAiClient).not.toHaveBeenCalled();
+    expect(nativeSettings.revoke).toHaveBeenCalledWith({
+      contextId: NATIVE_CONTEXT,
+    });
+    nativeSettings.begin.mockImplementation(
+      async (args: Record<string, unknown>) => ({
+        contextId: NATIVE_CONTEXT,
+        section: args.section,
+        preferences: (args.preferences as Record<string, unknown>[]).map(
+          (p) => ({ ...p, revision: "not-a-native-revision" }),
+        ),
+      }),
+    );
+    await user.click(within(panel).getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(nativeSettings.begin).toHaveBeenCalledTimes(2));
+    expect(await within(panel).findByRole("alert")).toHaveTextContent(
+      "No preference values were shared.",
+    );
+    expect(createAiClient).not.toHaveBeenCalled();
+  });
+
+  it("sends an exact selected per-key native revision for prepare and Stage but never to the model", async () => {
+    stored.ai = { ...stored.ai, provider: "openai", model: "synthetic-model" };
+    stored.createPrsAsDraft = false;
+    let captured: AiStreamRequest | undefined;
+    modelReply(async function* (request) {
+      captured = request;
+      yield answer;
+    });
+    const { user, panel } = await openAssistant();
+    await user.click(
+      within(panel).getByRole("checkbox", {
+        name: "Keep running in the tray when the window is closed",
+      }),
+    );
+    await shareDraftPreference(user, panel);
+    await user.type(
+      within(panel).getByRole("textbox", { name: "Ask about Settings" }),
+      "Enable draft PRs",
+    );
+    await user.click(within(panel).getByRole("button", { name: "Send" }));
+    await within(panel).findByRole("button", { name: "Stage change" });
+    expect(nativeSettings.prepare).toHaveBeenCalledWith({
+      contextId: NATIVE_CONTEXT,
+      section: "general",
+      proposal: {
+        key: "createPrsAsDraft",
+        value: true,
+        expectedRevision: nativeRevision(1),
+      },
+    });
+    expect(captured?.prompt).not.toContain(nativeRevision(0));
+    expect(captured?.prompt).not.toContain(nativeRevision(1));
+    await user.click(
+      within(panel).getByRole("button", { name: "Stage change" }),
+    );
+    await screen.findByText("You have unsaved changes");
+    expect(nativeSettings.stage).toHaveBeenCalledWith({
+      contextId: NATIVE_CONTEXT,
+      section: "general",
+      offerId: NATIVE_OFFER,
+      fresh: {
+        key: "createPrsAsDraft",
+        value: true,
+        expectedRevision: nativeRevision(1),
+        expectedSaved: false,
+        expectedDraft: false,
+      },
+    });
   });
 
   it("closing Settings AI Chat revokes the exact native surface and reopens with no old grant", async () => {
@@ -543,13 +660,138 @@ describe("Settings HTTP AI assistance", () => {
         "Create pull requests as drafts",
       ),
     );
-    await user.click(
-      within(panel).getByRole("button", { name: "Stage change" }),
-    );
+    expect(
+      within(panel).queryByRole("button", { name: "Stage change" }),
+    ).toBeNull();
+    expect(nativeSettings.revoke).toHaveBeenCalledWith({
+      contextId: NATIVE_CONTEXT,
+    });
+    expect(nativeSettings.stage).not.toHaveBeenCalled();
     expect(await within(panel).findByRole("alert")).toHaveTextContent(
       "draft changed",
     );
     expect(stored.createPrsAsDraft).toBe(false);
+    expect(vi.mocked(saveSettingsMerged)).not.toHaveBeenCalled();
+  });
+
+  it("retires a selected draft revision on edit-and-undo and uses a fresh native revision on the next explicit turn", async () => {
+    stored.ai = { ...stored.ai, provider: "openai", model: "synthetic-model" };
+    stored.createPrsAsDraft = false;
+    modelReply(async function* () {
+      yield answer;
+    });
+    const secondRevision = "ab".repeat(32);
+    const secondContext = "00000000-0000-4000-8000-000000000003";
+    nativeSettings.begin
+      .mockImplementationOnce(async (args: Record<string, unknown>) => ({
+        contextId: NATIVE_CONTEXT,
+        section: args.section,
+        preferences: nativePreferenceReceipt(args.preferences),
+      }))
+      .mockImplementationOnce(async (args: Record<string, unknown>) => ({
+        contextId: secondContext,
+        section: args.section,
+        preferences: (args.preferences as Record<string, unknown>[]).map(
+          (p) => ({ ...p, revision: secondRevision }),
+        ),
+      }));
+    const { user, panel } = await openAssistant();
+    await shareDraftPreference(user, panel);
+    await user.type(
+      within(panel).getByRole("textbox", { name: "Ask about Settings" }),
+      "Enable draft PRs",
+    );
+    await user.click(within(panel).getByRole("button", { name: "Send" }));
+    await within(panel).findByRole("button", { name: "Stage change" });
+    const toggle = within(screen.getByRole("main")).getByText(
+      "Create pull requests as drafts",
+    );
+    await user.click(toggle);
+    await user.click(toggle);
+    expect(
+      within(panel).queryByRole("button", { name: "Stage change" }),
+    ).toBeNull();
+    expect(nativeSettings.stage).not.toHaveBeenCalled();
+    expect(nativeSettings.revoke).toHaveBeenCalledWith({
+      contextId: NATIVE_CONTEXT,
+    });
+    await user.type(
+      within(panel).getByRole("textbox", { name: "Ask about Settings" }),
+      "Enable draft PRs",
+    );
+    await user.click(within(panel).getByRole("button", { name: "Send" }));
+    await within(panel).findByRole("button", { name: "Stage change" });
+    expect(nativeSettings.prepare).toHaveBeenLastCalledWith({
+      contextId: secondContext,
+      section: "general",
+      proposal: {
+        key: "createPrsAsDraft",
+        value: true,
+        expectedRevision: secondRevision,
+      },
+    });
+  });
+
+  it("retires a selected persisted revision even if query updates change it back in one React batch", async () => {
+    stored.ai = { ...stored.ai, provider: "openai", model: "synthetic-model" };
+    stored.createPrsAsDraft = false;
+    modelReply(async function* () {
+      yield answer;
+    });
+    const { user, panel } = await openAssistant();
+    await shareDraftPreference(user, panel);
+    await user.type(
+      within(panel).getByRole("textbox", { name: "Ask about Settings" }),
+      "Enable draft PRs",
+    );
+    await user.click(within(panel).getByRole("button", { name: "Send" }));
+    await within(panel).findByRole("button", { name: "Stage change" });
+    act(() => {
+      // Two real query-cache notifications, with the final rendered value
+      // equal to the original. The fixture never writes a real settings file.
+      activeTestQueryClient.setQueryData(["settings"], {
+        ...stored,
+        createPrsAsDraft: true,
+      });
+      activeTestQueryClient.setQueryData(["settings"], {
+        ...stored,
+        createPrsAsDraft: false,
+      });
+    });
+    expect(
+      within(panel).queryByRole("button", { name: "Stage change" }),
+    ).toBeNull();
+    expect(nativeSettings.revoke).toHaveBeenCalledWith({
+      contextId: NATIVE_CONTEXT,
+    });
+    expect(nativeSettings.stage).not.toHaveBeenCalled();
+  });
+
+  it("preserves a selected-field revision through unrelated draft edits", async () => {
+    stored.ai = { ...stored.ai, provider: "openai", model: "synthetic-model" };
+    stored.createPrsAsDraft = false;
+    modelReply(async function* () {
+      yield answer;
+    });
+    const { user, panel } = await openAssistant();
+    await shareDraftPreference(user, panel);
+    await user.type(
+      within(panel).getByRole("textbox", { name: "Ask about Settings" }),
+      "Enable draft PRs",
+    );
+    await user.click(within(panel).getByRole("button", { name: "Send" }));
+    await within(panel).findByRole("button", { name: "Stage change" });
+    await user.click(
+      within(screen.getByRole("main")).getByText(
+        "Keep running in the tray when the window is closed",
+      ),
+    );
+    expect(nativeSettings.revoke).not.toHaveBeenCalled();
+    await user.click(
+      within(panel).getByRole("button", { name: "Stage change" }),
+    );
+    await waitFor(() => expect(nativeSettings.stage).toHaveBeenCalledTimes(1));
+    expect(await within(panel).findByText("Saved value: false")).toBeVisible();
     expect(vi.mocked(saveSettingsMerged)).not.toHaveBeenCalled();
   });
 

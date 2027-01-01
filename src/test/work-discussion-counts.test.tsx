@@ -16,7 +16,7 @@ const row = (
 });
 const gh = "https://github.example.test/team/demo/pull/42";
 const gl = "https://git.example.test/group/demo/-/merge_requests/42";
-const bb = "https://bitbucket.example.test/team/demo/pull-requests/42";
+const bb = "https://bitbucket.org/team/demo/pull-requests/42";
 const accounts = {
   github: [{ host: "github.example.test", login: "reviewer" }],
   gitlab: [{ host: "git.example.test", login: "reviewer", accountId: "42" }],
@@ -68,6 +68,10 @@ describe("MR discussion metadata", () => {
         gitlab: [{ host: "git.example.test", login: "reviewer" }],
       }),
     ).toEqual([]);
+  });
+  it("keeps actual Cloud rows unknown until the viewer and exact raw revision source is wired", () => {
+    const cloud = row("bitbucket", bb, "2026-01-01T12:00:00.123Z");
+    expect(workDiscussionBatches([cloud], new Set([bb]), accounts)).toEqual([]);
   });
   it("renders a verified zero differently from an unknown count", () => {
     const { rerender } = render(<WorkDiscussionCount count={0} />);

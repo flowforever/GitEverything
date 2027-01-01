@@ -14,6 +14,16 @@ pub enum Provider {
     Bitbucket,
 }
 
+/// Exact account + unrounded work revision, only for a proved Bitbucket list
+/// row. Missing means the compact discussion badge is Unknown.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct BitbucketDiscussionSource {
+    pub viewer_uuid: String,
+    pub generation: String,
+    pub updated_on: String,
+}
+
 /// The whole-repo, server-side narrowing a PR/issue list asks for. Every axis is
 /// optional and defaults to "off", so an absent `filter` argument deserializes into
 /// the unfiltered value and the list takes its legacy path unchanged.

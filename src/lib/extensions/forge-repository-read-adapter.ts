@@ -97,6 +97,7 @@ const forgePrListPage = (
   limit: number | undefined,
   lens: RemoteLens,
   filter: RemoteListFilter | null = null,
+  discussionSources = false,
 ) =>
   invoke<PrListPage>("forge_pr_list_page", {
     repoPath,
@@ -104,6 +105,7 @@ const forgePrListPage = (
     limit,
     lens,
     filter,
+    ...(discussionSources ? { discussionSources: true } : {}),
   });
 
 const forgePrView = (repoPath: string, number: number, lens: RemoteLens) =>

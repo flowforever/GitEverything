@@ -1,0 +1,13 @@
+{
+  "kind": "feature",
+  "rationale": "Native Settings Core surface supplies an opaque per-key read revision; prepare binds key/value/revision and owns original saved/draft snapshot. Stage remains explicit and compares current local values; selected draft or persisted query changes, even edit-and-undo, revoke the old offer before a new turn issues fresh revisions. Unrelated edits preserve the selected grant. No native config mutation, live Agent principal, CLI tool or provider proof.",
+  "fragments": [
+    "changelog.d/changed-settings-ai-chat-native-revision.md"
+  ],
+  "cases": [
+    "GE-AI-005"
+  ],
+  "assertions": [
+    "src/test/settings-leave-guard.test.tsx"
+  ]
+}

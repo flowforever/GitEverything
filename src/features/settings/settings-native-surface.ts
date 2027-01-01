@@ -23,6 +23,8 @@ export type NativeSettingsSurface = Readonly<{
   section: string;
   saved: GrantedValues;
   draft: GrantedValues;
+  /** Native-owned per-key snapshot revisions, never serialized to a model. */
+  revisions: Readonly<Partial<Record<PublicSettingKey, string>>>;
 }>;
 
 const id = (value: unknown): value is string =>
@@ -30,6 +32,11 @@ const id = (value: unknown): value is string =>
   /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(
     value,
   );
+
+const revision = (value: unknown): value is string =>
+  typeof value === "string" &&
+  /^[0-9a-f]{64}$/.test(value) &&
+  /[1-9a-f]/.test(value);
 
 function record(value: unknown): Record<string, unknown> | null {
   return value && typeof value === "object" && !Array.isArray(value)
@@ -82,26 +89,33 @@ export async function beginNativeSettingsSurface(
       throw new Error("Settings context mismatch");
     const grantedSaved: Partial<Record<PublicSettingKey, boolean>> = {};
     const grantedDraft: Partial<Record<PublicSettingKey, boolean>> = {};
+    const revisions: Partial<Record<PublicSettingKey, string>> = {};
+    const seenRevisions = new Set<string>();
     for (const raw of wire.preferences) {
       const row = record(raw);
       const expected = row && preferences.find((item) => item.key === row.key);
       if (
         !row ||
         !expected ||
-        !closed(row, ["key", "saved", "draft"]) ||
+        !closed(row, ["key", "saved", "draft", "revision"]) ||
         row.saved !== expected.saved ||
         row.draft !== expected.draft ||
+        !revision(row.revision) ||
+        seenRevisions.has(row.revision) ||
         Object.hasOwn(grantedSaved, expected.key)
       )
         throw new Error("Settings context mismatch");
       grantedSaved[expected.key] = expected.saved;
       grantedDraft[expected.key] = expected.draft;
+      revisions[expected.key] = row.revision;
+      seenRevisions.add(row.revision);
     }
     return Object.freeze({
       contextId: wire.contextId,
       section,
       saved: Object.freeze(grantedSaved),
       draft: Object.freeze(grantedDraft),
+      revisions: Object.freeze(revisions),
     });
   } catch (error) {
     if (wire && id(wire.contextId))
@@ -112,13 +126,20 @@ export async function beginNativeSettingsSurface(
   }
 }
 
-function proposalPayload(proposal: SettingProposal) {
-  return {
-    key: proposal.key,
-    value: proposal.value,
-    expectedSaved: proposal.expectedSaved,
-    expectedDraft: proposal.expectedDraft,
-  };
+function proposalPayload(
+  context: NativeSettingsSurface,
+  proposal: SettingProposal,
+) {
+  const expectedRevision = context.revisions[proposal.key];
+  if (
+    !revision(expectedRevision) ||
+    context.saved[proposal.key] !== proposal.expectedSaved ||
+    context.draft[proposal.key] !== proposal.expectedDraft
+  )
+    throw new Error("Settings proposal context mismatch");
+  // The native owner supplies the original saved/draft values. Prepare accepts
+  // only the key, new value and exact per-key read revision.
+  return { key: proposal.key, value: proposal.value, expectedRevision };
 }
 
 export async function prepareNativeSettingsOffer(
@@ -129,7 +150,7 @@ export async function prepareNativeSettingsOffer(
     await invoke<unknown>("settings_chat_prepare", {
       contextId: context.contextId,
       section: context.section,
-      proposal: proposalPayload(proposal),
+      proposal: proposalPayload(context, proposal),
     }),
   );
   if (!wire || !closed(wire, ["offerId"]) || !id(wire.offerId))
@@ -150,8 +171,7 @@ export async function stageNativeSettingsOffer(
       section: context.section,
       offerId,
       fresh: {
-        key: proposal.key,
-        value: proposal.value,
+        ...proposalPayload(context, proposal),
         expectedSaved: saved,
         expectedDraft: draft,
       },

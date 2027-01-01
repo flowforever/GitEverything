@@ -126,6 +126,7 @@ export function usePrListPage(
   lens: RemoteLens,
   filter: RemoteListFilter | null = null,
   refetchIntervalMs: number | false = false,
+  discussionSources = false,
 ) {
   return useQuery({
     // Indices 0-6 are `usePrList`'s key, so every prefix and positional reader of
@@ -139,8 +140,10 @@ export function usePrListPage(
       limit ?? null,
       remoteListFilterKey(filter),
       "page",
+      ...(discussionSources ? (["discussion-sources"] as const) : []),
     ] as const,
-    queryFn: () => api.forgePrListPage(repo, state, limit, lens, filter),
+    queryFn: () =>
+      api.forgePrListPage(repo, state, limit, lens, filter, discussionSources),
     enabled,
     staleTime: 30_000,
     retry: (failureCount, err) =>

@@ -1,6 +1,7 @@
 import { Channel } from "@tauri-apps/api/core";
 import { invoke } from "@/lib/tauri/invoke";
 import { COLD_START } from "@/lib/test-mode";
+import { beginBitbucketDiscussionAccountChange } from "../bitbucket-discussion-state";
 import type {
   BackgroundRepoStatus,
   BbAccountInfo,
@@ -31,11 +32,27 @@ export const forgeBackgroundStatuses = (paths: string[]) =>
 /** Validate an Atlassian API token against GET /2.0/user and, on success, save
  *  it to the keychain. Throws (nothing saved) on an invalid token or a network
  *  failure — the message distinguishes the two. */
-export const forgeBbSetAccount = (email: string, token: string) =>
-  invoke<BbAccountInfo>("forge_bb_set_account", { email, token });
+export const forgeBbSetAccount = async (email: string, token: string) => {
+  const finish = beginBitbucketDiscussionAccountChange();
+  try {
+    return await invoke<BbAccountInfo>("forge_bb_set_account", {
+      email,
+      token,
+    });
+  } finally {
+    finish();
+  }
+};
 
 /** Remove the saved Bitbucket token from the keychain. */
-export const forgeBbClearAccount = () => invoke<void>("forge_bb_clear_account");
+export const forgeBbClearAccount = async () => {
+  const finish = beginBitbucketDiscussionAccountChange();
+  try {
+    return await invoke<void>("forge_bb_clear_account");
+  } finally {
+    finish();
+  }
+};
 
 /** The saved Bitbucket account (fast keyring check, no network); null when none. */
 export const forgeBbAccount = () =>

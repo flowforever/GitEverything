@@ -882,6 +882,7 @@ struct GlabMr {
 
 fn from_glab_mr(m: GlabMr) -> PrInfo {
     PrInfo {
+        bitbucket_discussion_source: None,
         number: m.iid,
         url: m.web_url,
         title: m.title,
@@ -14859,6 +14860,7 @@ mod tests {
     /// uppercase neutral casing.
     fn row(number: u64, head: &str, base: &str, stack: Option<(&str, u32, u32)>) -> PrInfo {
         PrInfo {
+            bitbucket_discussion_source: None,
             number,
             url: String::new(),
             title: format!("MR {number}"),
@@ -16555,6 +16557,7 @@ mod tests {
     /// client predicates and the ordering read.
     fn leg_row(number: u64, author: &str, labels: &[&str], created_at: &str) -> PrInfo {
         PrInfo {
+            bitbucket_discussion_source: None,
             author: Some(PrAuthor {
                 login: author.to_string(),
             }),

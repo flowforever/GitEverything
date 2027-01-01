@@ -97,6 +97,14 @@ export interface ForgeProviderFeatures {
   implemented: ForgeImplemented;
 }
 
+/** Exact native proof attached only to a displayed Bitbucket repository PR list row. */
+export interface BitbucketDiscussionSource {
+  viewerUuid: string;
+  generation: string;
+  /** Exact raw provider updated_on, never rounded for sorting. */
+  updatedOn: string;
+}
+
 /** One row of the cross-repo work inbox: the wire shape of `forge_my_work`.
  *  Items come from the provider, not a local repo, so each carries its own
  *  `host` + `repoFullName` — the only identity a row has to navigate by. */

@@ -619,6 +619,10 @@
         {
           "path": "src/test/global-search-provider.test.ts",
           "title": "keeps gitlab discussion handles pending, discovers later replies, and doesn't resend earlier pages"
+        },
+        {
+          "path": "src/test/global-search-provider.test.ts",
+          "title": "keeps bitbucket discussion handles pending, discovers later replies, and doesn't resend earlier pages"
         }
       ]
     },
@@ -1003,6 +1007,26 @@
         {
           "path": "src/test/work-discussion-counts.test.tsx",
           "title": "renders a verified zero differently from an unknown count"
+        },
+        {
+          "path": "src/test/work-discussion-counts.test.tsx",
+          "title": "keeps actual Cloud rows unknown until the viewer and exact raw revision source is wired"
+        },
+        {
+          "path": "src/test/bitbucket-discussion-counts.test.tsx",
+          "title": "latest generation only, preserves raw revision and does not guess missing counts"
+        },
+        {
+          "path": "src/test/bitbucket-discussion-counts.test.tsx",
+          "title": "shows one discussion, immediately hides it during account replacement, ignores an old in-flight result"
+        },
+        {
+          "path": "src/test/bitbucket-discussion-counts.test.tsx",
+          "title": "retires an expired receipt without polling or guessing zero"
+        },
+        {
+          "path": "src/test/bitbucket-discussion-state.test.tsx",
+          "title": "subscribes before initial proof, discards stale state, and hides on local or detached-window account mutation"
         }
       ]
     },
@@ -1851,6 +1875,26 @@
         {
           "path": "src/test/settings-leave-guard.test.tsx",
           "title": "does not stage after a denied native Stage action even when the local grant is current"
+        },
+        {
+          "path": "src/test/settings-leave-guard.test.tsx",
+          "title": "rejects malformed or duplicate native preference revisions before model disclosure"
+        },
+        {
+          "path": "src/test/settings-leave-guard.test.tsx",
+          "title": "sends an exact selected per-key native revision for prepare and Stage but never to the model"
+        },
+        {
+          "path": "src/test/settings-leave-guard.test.tsx",
+          "title": "retires a selected draft revision on edit-and-undo and uses a fresh native revision on the next explicit turn"
+        },
+        {
+          "path": "src/test/settings-leave-guard.test.tsx",
+          "title": "retires a selected persisted revision even if query updates change it back in one React batch"
+        },
+        {
+          "path": "src/test/settings-leave-guard.test.tsx",
+          "title": "preserves a selected-field revision through unrelated draft edits"
         }
       ]
     },
