@@ -736,6 +736,18 @@ function heldLandingProblems(text) {
       problems.push(`${name} not found`);
       continue;
     }
+    if (name === "openPr") {
+      const member = members.find((entry) => entry.key === name);
+      if (
+        !member ||
+        !/target\.immediateProvenReview &&\s*target\.kind === "remote" &&\s*target\.document/.test(
+          text.slice(member.start, member.end),
+        )
+      )
+        problems.push(
+          "openPr's immediate Review exemption must be remote and document-bound",
+        );
+    }
     const repositoryOpen = name === "openRepo";
     const head = repositoryOpen
       ? /^\s*\(info, opts\)\s*=>\s*\{\s*if\s*\(\s*!opts\?\.bypassLeaveGuard &&\s*interceptSettingsLeave\(\(\) => get\(\)\.openRepo\(info, opts\)\)\s*\)\s*return;\s*const epochAtRequest = bumpEpochNow\(\);\s*const motion = repoViewMotion\(\);\s*const land = \(\) =>\s*startViewTransition\(/.exec(
@@ -760,7 +772,9 @@ function heldLandingProblems(text) {
         ? null
         : (repositoryOpen
             ? /^\s*;\s*const warm =\s*opts\?\.documentId && get\(\)\.repoPath !== info\.root\s*\?\s*claimWarmRepoShell\(info\.root\)\s*:\s*null;\s*if \(!warm\) \{\s*land\(\);\s*return;\s*\}\s*holdNavigation\(/
-            : /^\s*;\s*const warm =\s*get\(\)\.repoPath !== target\.repoPath\s*\?\s*claimWarmRepoShell\(target\.repoPath\)\s*:\s*null;\s*if \(!warm\) \{\s*land\(\);\s*return;\s*\}\s*holdNavigation\(/
+            : name === "openPr"
+              ? /^\s*;\s*const warm =\s*get\(\)\.repoPath !== target\.repoPath &&\s*!\(\s*target\.immediateProvenReview &&\s*target\.kind === " {6}" &&\s*target\.document\s*\)\s*\?\s*claimWarmRepoShell\(target\.repoPath\)\s*:\s*null;\s*if \(!warm\) \{\s*land\(\);\s*return;\s*\}\s*holdNavigation\(/
+              : /^\s*;\s*const warm =\s*get\(\)\.repoPath !== target\.repoPath\s*\?\s*claimWarmRepoShell\(target\.repoPath\)\s*:\s*null;\s*if \(!warm\) \{\s*land\(\);\s*return;\s*\}\s*holdNavigation\(/
           ).exec(value.slice(landClose + 1));
     const callOpen = tail ? landClose + tail[0].length : -1;
     const callClose = tail ? matchBrace(value, callOpen) : -1;
@@ -1590,6 +1604,20 @@ test("a held cross-repo jump re-runs the leave guard before it lands", () => {
       "get().openIssue(target))) return;\n        land();",
       "get().openPr(target))) return;\n        land();",
     ),
+    // Only an explicitly proven remote Review document may omit the
+    // optional warmup. Both identity-bearing axes remain mandatory.
+    once(
+      'target.kind === "remote" &&\n          target.document',
+      "target.document",
+    ),
+    once(
+      'target.kind === "remote" &&\n          target.document',
+      'target.kind === "remote"',
+    ),
+    once(
+      "target.immediateProvenReview &&\n          target.kind",
+      "target.kind",
+    ),
     // A same-repo jump held, or one without a warm-up no longer landing at once.
     once(
       "        get().repoPath !== target.repoPath\n          ? claimWarmRepoShell(target.repoPath)\n          : null;\n",
@@ -1780,4 +1808,116 @@ test("the guard's escapes are used at exactly the two system landings", () => {
       bypassProblems(mutated(rel, mutate)).length > 0,
       `the scan passed a mutated ${rel}`,
     );
+});
+
+// The fast close exemption is solely the explicit neutral, no-checkout state;
+// it does not alter the actual Settings leave guards or the successor proof.
+function immediateCloseWarmupProblems(text) {
+  const masked = maskNonCode(text, false);
+  const problems = [];
+  if (
+    !/export function claimWarmRepoShell\([\s\S]*?\)\s*:\s*ReturnType<RepoShellWarmup> \| null\s*\{\s*const state = useUiStore\.getState\(\);\s*if \(state\.view === " {4}" && state\.repoPath === null\) return null;\s*return repoShellWarmup \? repoShellWarmup\(root\) : null;\s*\}/.test(
+      masked,
+    )
+  )
+    problems.push(
+      "warm-up exemption must be exactly the neutral close successor",
+    );
+  if (
+    !/const afterClose = get\(\)\.view === " {4}" && get\(\)\.repoPath === null;[\s\S]*?const verified = await validateRepo\(doc\.repoPath\);\s*if \(!claimed\(\)\) return;\s*if \(\s*afterClose &&\s*repositoryDocumentId\(\{ repoPath: verified\.root \}\) !==\s*repositoryDocumentId\(\{ repoPath: doc\.repoPath \}\)\s*\)\s*throw new Error\("[^"]*"\);\s*const origin = await repoOriginPath\(doc\.repoPath\);\s*if \(!claimed\(\)\) return;[\s\S]*?origin\.provider !== " {6}"[\s\S]*?get\(\)\.openPr\(\{[\s\S]*?immediateProvenReview: afterClose,/.test(
+      masked,
+    )
+  )
+    problems.push(
+      "close successor may omit warm-up only after exact live MR proof",
+    );
+  if (
+    !text.includes(
+      'if (state.view === "repo" && state.repoPath === null) return null;',
+    ) ||
+    !text.includes(
+      'const afterClose = get().view === "repo" && get().repoPath === null;',
+    ) ||
+    !text.includes('origin.provider !== "gitlab"')
+  )
+    problems.push(
+      "neutral close and checkout proof must use their exact literal values",
+    );
+  return problems;
+}
+
+test("neutral close and exact proven Review omit only optional shell warming", () => {
+  pin(
+    immediateCloseWarmupProblems,
+    source(UI),
+    once(
+      'if (state.view === "repo" && state.repoPath === null) return null;',
+      'if (state.view === "repo") return null;',
+    ),
+    once(
+      'if (state.view === "repo" && state.repoPath === null) return null;',
+      "if (state.repoPath === null) return null;",
+    ),
+    once(
+      "const verified = await validateRepo(doc.repoPath);",
+      "const verified = {}",
+    ),
+    once(
+      "const origin = await repoOriginPath(doc.repoPath);",
+      "const origin = {}",
+    ),
+    once("immediateProvenReview: afterClose,", "immediateProvenReview: true,"),
+    once(
+      "repositoryDocumentId({ repoPath: verified.root }) !==",
+      "repositoryDocumentId({ repoPath: verified.root }) ===",
+    ),
+  );
+});
+
+// The other caller is My Work: the fast shell path cannot be requested before its
+// ordered live checkout proof and the same-item identity binding succeed.
+function immediateMyWorkProofProblems(text) {
+  const start = text.indexOf("  async function openItem(");
+  const end = text.indexOf("  const onInputArrow =", start);
+  if (start < 0 || end < 0) return ["My Work opening handler not found"];
+  const opening = text.slice(start, end);
+  const masked = maskNonCode(opening, false);
+  const proof =
+    /const proven = await proveOrderedWorkRepoCandidates\(\s*item,\s*candidates,\s*\(\) => !superseded\(\),\s*\);\s*if \(superseded\(\)\) return;\s*if \(!proven\) \{\s*if \(item\.isPullRequest\) setConnectItem\(item\);\s*else openIssueInBrowser\(item\);\s*return;\s*\}/.exec(
+      masked,
+    );
+  const binding =
+    /if \(item\.isPullRequest\) \{\s*openPr\(\{\s*immediateProvenReview: true,\s*kind: " {6}",\s*document: \{\s*host: item\.host,\s*repoFullName: item\.repoFullName,\s*number: item\.number,\s*title: item\.title,\s*url: item\.url,\s*repoPath: targetPath,\s*repoName: targetName,\s*\},\s*repoPath: targetPath,\s*repoName: targetName,\s*ref: String\(item\.number\),/.exec(
+      masked,
+    );
+  return proof &&
+    binding &&
+    proof.index < binding.index &&
+    (masked.match(/immediateProvenReview:/g) ?? []).length === 1 &&
+    opening
+      .slice(binding.index, binding.index + binding[0].length)
+      .includes('kind: "remote"')
+    ? []
+    : [
+        "My Work immediate Review shell must follow live checkout proof and bind the exact selected remote document",
+      ];
+}
+test("My Work's immediate Review shell follows exact checkout proof and document binding", () => {
+  pin(
+    immediateMyWorkProofProblems,
+    source("src/features/mywork/MyWorkScreen.tsx"),
+    once(
+      "const proven = await proveOrderedWorkRepoCandidates(",
+      "const proven = await unprovenCheckout(",
+    ),
+    once("if (!proven) {", "if (false) {"),
+    once(
+      "repoFullName: item.repoFullName,\n          number: item.number,\n          title: item.title,",
+      'repoFullName: "other/project",\n          number: item.number,\n          title: item.title,',
+    ),
+    once(
+      'kind: "remote",\n        document:',
+      'kind: "local",\n        document:',
+    ),
+  );
 });

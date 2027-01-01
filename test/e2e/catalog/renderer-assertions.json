@@ -4,6 +4,30 @@
   "checks": [
     {
       "id": "GE-APP-007",
+      "check": "single-edge-conversation-actions-and-checkout-seam",
+      "suite": "control-material",
+      "variants": ["vertical/warm-paper", "compact/soft-lavender", "horizontal/dark"]
+    },
+    {
+      "id": "GE-APP-007",
+      "check": "single-edge-repository-buttons-and-search",
+      "suite": "control-material",
+      "variants": ["vertical/warm-paper", "compact/soft-lavender", "horizontal/dark"]
+    },
+    {
+      "id": "GE-APP-007",
+      "check": "compact-tab-single-edge-mid-transition-and-settled",
+      "suite": "control-material",
+      "variants": ["compact/warm-paper", "compact/soft-lavender", "compact/dark"]
+    },
+    {
+      "id": "GE-DIF-002",
+      "check": "soft-diff-selected-and-single-filter-edge",
+      "suite": "control-material",
+      "variants": ["vertical/warm-paper", "compact/soft-lavender", "horizontal/dark"]
+    },
+    {
+      "id": "GE-APP-007",
       "check": "window-wide-modal-backdrop-layer",
       "suite": "modal",
       "variants": [
@@ -33,6 +57,12 @@
       "check": "shared-control-material-and-keyboard",
       "suite": "desktop",
       "variants": ["vertical/light", "vertical/dark"]
+    },
+    {
+      "id": "GE-MR-007",
+      "check": "conversation-quiet-chat-and-overlay-scroll",
+      "suite": "review",
+      "variants": ["vertical/light", "compact/dark"]
     },
     {
       "id": "GE-MR-007",
@@ -138,6 +168,12 @@
         "vertical/light/1440",
         "compact/dark/1440"
       ]
+    },
+    {
+      "id": "GE-MY-001",
+      "check": "mr-list-overflow-labels-native-manual-motion",
+      "suite": "desktop",
+      "variants": ["vertical/light", "compact/dark"]
     },
     {
       "id": "GE-MY-001",
@@ -694,6 +730,19 @@
         "horizontal/light",
         "vertical/light",
         "compact/light"
+      ]
+    },
+    {
+      "id": "GE-DIF-013",
+      "check": "docked-chat-single-effective-diff-scroll-owner",
+      "suite": "review",
+      "variants": [
+        "vertical/light/single",
+        "vertical/light/continuous",
+        "compact/dark/single",
+        "compact/dark/continuous",
+        "horizontal/light/single",
+        "horizontal/light/continuous"
       ]
     }
   ]

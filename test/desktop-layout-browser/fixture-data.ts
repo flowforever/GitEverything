@@ -112,6 +112,16 @@ export const rows: MyWorkItem[] = [
   url: `https://git.example.test/demo/${name}/-/merge_requests/${n}`,
 }));
 const request = new URLSearchParams(location.search);
+if (request.has("label-overflow")) {
+  for (const row of rows.slice(0, 2)) {
+    row.labels = Array.from(
+      { length: 12 },
+      (_, i) => `fixture-label-${row.number}-${i + 1}-with-long-description`,
+    );
+  }
+  rows[2].labels = ["tiny"];
+}
+
 const reviewMode = request.get("review-identity-demo");
 const reviewDemo = reviewMode !== null;
 const reviewOrigin = (authority: string, path: string) =>

@@ -1,0 +1,24 @@
+{
+  "kind": "feature",
+  "rationale": "MR titlebar branch labels copy exact source/target values without separate icon, retain accessible truncation and compact fallback. Active MR chat portal owns the trailing main/detached titlebar seat; remove the visible Keyboard shortcuts button without changing commands, bindings or Global Search. Synthetic tests; no historical admission.",
+  "fragments": [
+    "changelog.d/changed-review-titlebar-branch-chat.md"
+  ],
+  "cases": [
+    "GE-MR-002",
+    "GE-MR-008",
+    "GE-APP-003",
+    "GE-APP-006",
+    "GE-MY-007"
+  ],
+  "assertions": [
+    "src/test/review-nav-metadata.test.tsx",
+    "src/test/attachment-pr-view.test.tsx",
+    "src/test/work-document-tabs.test.tsx",
+    "src/test/global-activity-dock.test.tsx",
+    "src/test/detached-window-chrome.test.tsx",
+    "test/apple-review-browser/check.mjs",
+    "test/desktop-layout-browser/check.mjs",
+    "test/apple-repo-browser/check.mjs"
+  ]
+}

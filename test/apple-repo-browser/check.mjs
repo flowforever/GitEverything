@@ -688,14 +688,15 @@ try {
     );
     const check = await evaluate(`(() => {
       const b=document.querySelector("[data-global-activity]");
-      const k=b.parentElement.querySelector('button[aria-label="Keyboard shortcuts"]');
-      const r=b.getBoundingClientRect(); const kr=k.getBoundingClientRect();
-      return {count:document.querySelectorAll("[data-global-activity]").length, inRepo:!!document.querySelector(".ge-repo-toolbar [data-global-activity]"), badge:!!b.querySelector("[data-activity-unread]"), hit:b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)), gap:kr.left-r.right, y:r.top, ky:kr.top};
+      const chrome=b.closest(".work-titlebar-tabs");const search=chrome.querySelector('button[aria-label="Global search"]');
+      const r=b.getBoundingClientRect(); const sr=search.getBoundingClientRect();
+      return {count:document.querySelectorAll("[data-global-activity]").length, inRepo:!!document.querySelector(".ge-repo-toolbar [data-global-activity]"), badge:!!b.querySelector("[data-activity-unread]"), hit:b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)), gap:r.left-sr.right, y:r.top, ky:sr.top, shortcut:!!chrome.querySelector('button[aria-label="Keyboard shortcuts"]'),chat:!!chrome.querySelector(".work-titlebar-review-chat-host")};
     })()`);
     assert.ok(
       check.count === 1 &&
         !check.inRepo &&
         !check.badge &&
+        !check.shortcut && !check.chat &&
         check.hit &&
         check.gap >= 0 &&
         check.gap <= 8 &&

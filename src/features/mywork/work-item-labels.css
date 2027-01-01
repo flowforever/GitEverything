@@ -1,0 +1,19 @@
+/* Only the compact MR-list metadata strip scrolls, not the row or page.
+   The visible part keeps the existing height and provider badge colors. */
+.work-item-label-overflow {
+  flex: 1 1 auto;
+  max-width: 100%;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+
+.work-item-label-overflow::-webkit-scrollbar {
+  display: none;
+}
+
+.work-item-label-overflow > [data-slot="badge"] {
+  flex: none;
+  max-width: none;
+}

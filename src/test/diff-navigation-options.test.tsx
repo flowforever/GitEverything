@@ -65,12 +65,6 @@ beforeEach(() => {
   disk.failNextSave = false;
 });
 
-import {
-  DEFAULT_DIFF_NAVIGATION,
-  diffNavigationPreset,
-  healDiffNavigation,
-} from "@/lib/settings/diff-navigation-profile";
-
 afterEach(cleanup);
 describe("Diff navigation options", () => {
   it("updates every mounted diff preference and survives a fresh query client reload", async () => {

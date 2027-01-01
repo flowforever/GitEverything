@@ -143,22 +143,30 @@ export function WhatsNew() {
   const [state, setState] = useState<WhatsNewState | null>(null);
   const [range, setRange] = useState<VersionRange | null>(null);
   const [open, setOpen] = useState(false);
-  const [result, setResult] = useState<NotesResult>({ status: "loading" });
+  const [fetchedResult, setResult] = useState<NotesResult>({
+    status: "loading",
+  });
   const [attempt, setAttempt] = useState(0);
   const [saving, setSaving] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
   const [autoShown, setAutoShown] = useState(false);
   const launch = useRef<Promise<WhatsNewState> | null>(null);
+  const installedVersion = useRef<Promise<string | null> | null>(null);
   const modalGate = useModalGateOpen();
   useModalGateRegistration(open);
   const enabled = appDisplayName === "GitEverything" && isTauri();
   const legacy = settings.data?.lastSeenVersion;
 
   useEffect(() => {
-    if (!enabled || legacy === undefined) return;
-    launch.current ??= getVersion().then((current) =>
-      recordWhatsNewLaunch(current, legacy),
-    );
+    if (legacy === undefined) return;
+    // Retain the installed-version read in all app distributions, but only
+    // stable native GitEverything may persist or fetch release history.
+    installedVersion.current ??= getVersion().catch(() => null);
+    if (!enabled) return;
+    launch.current ??= installedVersion.current.then((current) => {
+      if (!current) throw new Error("Installed version unavailable");
+      return recordWhatsNewLaunch(current, legacy);
+    });
     let active = true;
     void launch.current
       .then((next) => {
@@ -233,10 +241,7 @@ export function WhatsNew() {
   // biome-ignore lint/correctness/useExhaustiveDependencies: explicit retry attempt is the request identity
   useEffect(() => {
     if (!open || !range) return;
-    if (state?.cached && sameRange(state.cached, range)) {
-      setResult({ status: "complete", notes: state.cached.notes });
-      return;
-    }
+    if (state?.cached && sameRange(state.cached, range)) return;
     const controller = new AbortController();
     const deadline = setTimeout(
       () =>
@@ -279,6 +284,13 @@ export function WhatsNew() {
     };
     // A new cache for the exact range ends fetching. Reopening otherwise retries.
   }, [open, range, attempt, state?.cached]);
+
+  // Cached history is a derived value for the exact current version range,
+  // never an open-transition state reset.
+  const result: NotesResult =
+    range && state?.cached && sameRange(state.cached, range)
+      ? { status: "complete", notes: state.cached.notes }
+      : fetchedResult;
 
   async function dismiss() {
     if (!range || saving) return;

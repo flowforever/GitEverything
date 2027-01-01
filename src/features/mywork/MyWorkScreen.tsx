@@ -2503,10 +2503,7 @@ function MyWorkRow({
             {supportsMrStatuses && (
               <WorkMyReview review={mrStatusInfo?.myReview} />
             )}
-            <WorkItemLabels
-              item={item}
-              className="flex-nowrap overflow-hidden [&_[data-slot=badge]]:rounded-[4px]"
-            />
+            <WorkItemLabels item={item} overflowRow />
           </span>
           {supportsMrStatuses && (
             <span className="flex min-w-0 flex-wrap gap-x-3 gap-y-1 @min-[50rem]/work-list:hidden">

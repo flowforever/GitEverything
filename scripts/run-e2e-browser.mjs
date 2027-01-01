@@ -72,6 +72,7 @@ const browserAvailable = step("chrome-version", chrome, ["--version"], 20000);
 const fixtures = [
   ["modal", "test/modal-layout-browser/check.mjs"],
   ["desktop", "test/desktop-layout-browser/check.mjs"],
+  ["control-material", "test/ui-control-material-browser/check.mjs"],
   ["workspace-history", "test/workspace-tab-history-browser/check.mjs"],
   ["repo", "test/apple-repo-browser/check.mjs"],
   ["review", "test/apple-review-browser/check.mjs"],

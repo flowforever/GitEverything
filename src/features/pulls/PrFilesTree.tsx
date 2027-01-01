@@ -594,7 +594,7 @@ export function PrFilesTree({
       headerClassName="flex-1 pl-0"
       beforeList={
         <div className="ge-file-tree-filter">
-          <div className="relative">
+          <div className="ge-file-tree-filter-field relative">
             <MagnifyingGlassIcon
               className="pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground"
               aria-hidden

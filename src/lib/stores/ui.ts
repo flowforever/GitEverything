@@ -877,6 +877,10 @@ export function registerRepoShellWarmup(fn: RepoShellWarmup): void {
 export function claimWarmRepoShell(
   root: string,
 ): ReturnType<RepoShellWarmup> | null {
+  const state = useUiStore.getState();
+  // A confirmed close has already retired the previous view. Its successor
+  // must not spend another prefetch budget after its own checkout proof.
+  if (state.view === "repo" && state.repoPath === null) return null;
   return repoShellWarmup ? repoShellWarmup(root) : null;
 }
 
@@ -946,6 +950,14 @@ export const useUiStore = create<UiState>()((set, get) => {
   // repo→repo swap or an in-repo landing skips the animation, since a crossfade
   // there double-exposes two differently laid-out headers. Read at REQUEST time.
   const repoViewMotion = () => ({ animate: get().view !== "repo" });
+
+  // Utility overlays opened during a neutral close have retired that proof;
+  // closing them must return to an actual workspace, never a stranded spinner.
+  const overlayPreviousView = (): NonOverlayView => {
+    const { view, repoPath, previousView } = get();
+    if (isOverlayView(view)) return previousView;
+    return view === "repo" && repoPath === null ? "mywork" : view;
+  };
 
   // Hands a move off a dirty or saving Settings to its guard. Bumps for the
   // request first, so an older continuation (a claimed repo open) retires and
@@ -1130,12 +1142,30 @@ export const useUiStore = create<UiState>()((set, get) => {
       )
         return;
       const id = typeof target === "string" ? target : documentId(target);
+      // A confirmed close has already removed its owner. Until the successor
+      // proves its own checkout the workspace is neutral, never the old MR.
+      const afterClose = get().view === "repo" && get().repoPath === null;
+      const fallback = () => {
+        if (afterClose && get().view === "repo" && get().repoPath === null)
+          get().openMyWork();
+      };
       const repository = get().workDocuments.repositories?.find(
         (entry) => repositoryDocumentId(entry) === id,
       );
       if (repository?.sourceSnapshot) {
         beforeLanding?.();
         get().openRepositorySource(repository);
+        if (
+          afterClose &&
+          get().view === "repo" &&
+          get().repoPath === null &&
+          get().repositorySourceFocus?.id === id
+        ) {
+          // The immutable source already owns focus; when it closes, its
+          // underlying surface is Home. The visit recorder sees only Source,
+          // not the fallback while the source overlay is selected.
+          set({ view: "mywork", previousView: "mywork" });
+        }
         if (closeDocumentId && closeDocumentId !== id)
           set((state) => ({
             workDocuments: closeDocument(state.workDocuments, closeDocumentId),
@@ -1163,6 +1193,7 @@ export const useUiStore = create<UiState>()((set, get) => {
             throw new Error(
               "This checkout now resolves to another repository.",
             );
+          const beforeOpen = get().interactionEpoch;
           get().openRepo(info, {
             documentId: id,
             closeDocumentId,
@@ -1173,8 +1204,14 @@ export const useUiStore = create<UiState>()((set, get) => {
                 (entry) => repositoryDocumentId(entry) === id,
               ) === true,
           });
+          // Forwarding to a detached owner may deliberately leave no local
+          // successor. A newer interaction is never overwritten.
+          if (get().interactionEpoch === beforeOpen + 1) fallback();
         } catch (error) {
-          if (claimed()) toastError(error);
+          if (claimed()) {
+            toastError(error);
+            fallback();
+          }
         }
         return;
       }
@@ -1182,12 +1219,22 @@ export const useUiStore = create<UiState>()((set, get) => {
         (d) => documentId(d) === id,
       );
       const doc = existing ?? (typeof target === "string" ? undefined : target);
-      if (!doc) return;
+      if (!doc) {
+        fallback();
+        return;
+      }
       bumpEpochNow();
       const claimed = claimRepoOpen();
       try {
         if (!doc.repoPath) throw new Error("MR checkout is not connected");
-        await validateRepo(doc.repoPath);
+        const verified = await validateRepo(doc.repoPath);
+        if (!claimed()) return;
+        if (
+          afterClose &&
+          repositoryDocumentId({ repoPath: verified.root }) !==
+            repositoryDocumentId({ repoPath: doc.repoPath })
+        )
+          throw new Error("MR checkout root changed");
         const origin = await repoOriginPath(doc.repoPath);
         if (!claimed()) return;
         if (
@@ -1203,6 +1250,7 @@ export const useUiStore = create<UiState>()((set, get) => {
         set({ workDocumentConnection: { document: doc, closeDocumentId } });
         return;
       }
+      const beforeOpen = get().interactionEpoch;
       get().openPr({
         kind: "remote",
         ref: String(doc.number),
@@ -1211,6 +1259,7 @@ export const useUiStore = create<UiState>()((set, get) => {
         section: doc.section ?? null,
         document: doc,
         closeDocumentId,
+        immediateProvenReview: afterClose,
         beforeSelect: beforeLanding,
         stillValid: (epoch) =>
           get().interactionEpoch === epoch &&
@@ -1219,6 +1268,7 @@ export const useUiStore = create<UiState>()((set, get) => {
               (entry) => documentId(entry) === id,
             )),
       });
+      if (get().interactionEpoch === beforeOpen + 1) fallback();
     },
     closeWorkDocument: (id) => {
       if (interceptSettingsLeave(() => get().closeWorkDocument(id))) return;
@@ -1243,7 +1293,13 @@ export const useUiStore = create<UiState>()((set, get) => {
         focusedWorkDocument(state) ?? focusedRepositoryDocument(state);
       if (focusedDocument !== id) {
         bumpEpochNow();
+        // Closing another tab also retires the pending successor proof. If
+        // there is no verified local view, settle on the safe Home fallback.
+        const neutral = state.view === "repo" && state.repoPath === null;
         set({
+          ...(neutral
+            ? { view: "mywork" as const, previousView: "mywork" as const }
+            : {}),
           workDocuments:
             state.view === "repo" && focusedDocument === null
               ? { ...next, activeId: null }
@@ -1255,7 +1311,24 @@ export const useUiStore = create<UiState>()((set, get) => {
         (entry) => entry.id === next.activeId,
       );
       if (tab) {
-        void get().activateWorkDocument(tab.id, id);
+        // Retire the exact confirmed close before any successor IPC. Do not
+        // select a neighbor with unproven identity or render the closed view.
+        // No active workspace identity exists during this neutral interval,
+        // so the visit recorder prunes the closed tab without adding Home.
+        set({
+          view: "repo",
+          previousView: "mywork",
+          repoPath: null,
+          repoName: null,
+          selectedPr: null,
+          pendingPrSection: null,
+          pendingReviewId: null,
+          pendingPrAlign: false,
+          repositorySourceFocus: null,
+          interactionEpoch: state.interactionEpoch + 1,
+          workDocuments: { ...next, activeId: null },
+        });
+        void get().activateWorkDocument(tab.id);
         return;
       }
       bumpEpochNow();
@@ -1869,13 +1942,12 @@ export const useUiStore = create<UiState>()((set, get) => {
         return;
       bumpEpochNow();
       startViewTransition(() => {
-        const { view } = get();
         set({
           view: "settings",
           repositorySourceFocus: null,
           settingsTarget: target ?? null,
           settingsTabOpen: true,
-          previousView: isOverlayView(view) ? get().previousView : view,
+          previousView: overlayPreviousView(),
         });
       });
     },
@@ -1886,13 +1958,12 @@ export const useUiStore = create<UiState>()((set, get) => {
     openMcpBrowse: () => {
       bumpEpochNow();
       startViewTransition(() => {
-        const { view } = get();
         set({
           view: "settings",
           settingsTarget: "mcp-servers",
           settingsTabOpen: true,
           mcpBrowseOpen: true,
-          previousView: isOverlayView(view) ? get().previousView : view,
+          previousView: overlayPreviousView(),
         });
       });
     },
@@ -1950,12 +2021,11 @@ export const useUiStore = create<UiState>()((set, get) => {
       recordDiagnostic("help_tab_open_started");
       bumpEpochNow();
       startViewTransition(() => {
-        const { view } = get();
         set({
           view: "help",
           repositorySourceFocus: null,
           helpTabOpen: true,
-          previousView: isOverlayView(view) ? get().previousView : view,
+          previousView: overlayPreviousView(),
         });
         recordDiagnostic("help_tab_opened");
       });
@@ -1984,12 +2054,11 @@ export const useUiStore = create<UiState>()((set, get) => {
       recordDiagnostic("all_worktrees_tab_open_started");
       bumpEpochNow();
       startViewTransition(() => {
-        const { view } = get();
         set({
           view: "all-worktrees",
           repositorySourceFocus: null,
           allWorktreesTabOpen: true,
-          previousView: isOverlayView(view) ? get().previousView : view,
+          previousView: overlayPreviousView(),
         });
         recordDiagnostic("all_worktrees_tab_opened");
       });
@@ -2012,10 +2081,9 @@ export const useUiStore = create<UiState>()((set, get) => {
       if (interceptSettingsLeave(() => get().openExplore())) return;
       bumpEpochNow();
       startViewTransition(() => {
-        const { view } = get();
         set({
           view: "explore",
-          previousView: isOverlayView(view) ? get().previousView : view,
+          previousView: overlayPreviousView(),
         });
       });
     },

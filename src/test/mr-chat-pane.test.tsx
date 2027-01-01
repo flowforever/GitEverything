@@ -192,6 +192,8 @@ describe("docked MR chat pane", () => {
     const separator = handle();
     expect(initial).toBe(340);
     expect(separator).toHaveAttribute("aria-orientation", "vertical");
+    expect(separator).toHaveClass("gd-resize-separator--quiet");
+    expect(separator).toHaveAttribute("tabindex", "0");
     pointer(separator, "pointerdown", 1000);
     pointer(separator, "pointermove", 880);
     expect(width()).toBe(initial + 120);

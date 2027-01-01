@@ -16,8 +16,10 @@ export function ReviewDocumentPanels({
   focused,
   moving,
   titlebarHost,
+  reviewChatHost,
 }: {
   titlebarHost?: HTMLElement | null;
+  reviewChatHost?: HTMLElement | null;
   focused: string | null;
   moving: string | null;
 }) {
@@ -32,6 +34,7 @@ export function ReviewDocumentPanels({
         active={focused === id}
         moving={moving === id}
         titlebarHost={focused === id && moving !== id ? titlebarHost : null}
+        reviewChatHost={focused === id && moving !== id ? reviewChatHost : null}
       />
     );
   });
@@ -41,12 +44,14 @@ function ReviewDocumentPanel({
   active,
   moving,
   titlebarHost,
+  reviewChatHost,
   id,
   doc,
 }: {
   active: boolean;
   moving: boolean;
   titlebarHost?: HTMLElement | null;
+  reviewChatHost?: HTMLElement | null;
   id: string;
   doc: MrDocument;
 }) {
@@ -72,6 +77,7 @@ function ReviewDocumentPanel({
               windowTitleSuffix={APP_TITLE}
               retainedDocument
               titlebarHost={titlebarHost}
+              reviewChatHost={reviewChatHost}
             />
           </MrDocumentDraftScope>
         </ReviewScrollScope>

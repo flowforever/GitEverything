@@ -1,0 +1,7 @@
+{
+  "kind": "fix",
+  "rationale": "Closing a confirmed active tab immediately retires its identity while successor checkout validation runs independently. The closed view cannot remain active; no unproved neighbor is selected. Pending, failed, detached, remote-only, repeated and superseded closes preserve safe fallback, focus and visit history. Renderer assertion only, not native latency or historical baseline credit.",
+  "fragments": ["changelog.d/fixed-workspace-tab-close-latency.md"],
+  "cases": ["GE-APP-004"],
+  "assertions": ["src/test/work-document-tabs.test.tsx"]
+}

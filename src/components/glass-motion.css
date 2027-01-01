@@ -46,12 +46,21 @@
     inset 0 0 0 1px color-mix(in oklab, var(--primary) 12%, transparent);
 }
 
-/* The outline must sit above the light reflection on the narrow rail.
-   A white top edge otherwise breaks the selected tab's closed perimeter. */
+/* The vertical selection seat moves as one intact material. A real single
+   border stays closed while the seat crosses rail sections; the former white
+   inset reflection could wash out its top edge on light/compact palettes. */
 .work-vertical-tabs > [data-glass-selection] {
-  box-shadow:
-    inset 0 0 0 1px color-mix(in oklab, var(--primary) 22%, transparent),
-    inset 0 2px 0 var(--ge-glass-highlight);
+  box-sizing: border-box;
+  border: 1px solid
+    color-mix(in oklab, var(--primary) 22%, var(--ge-surface, var(--card)));
+  background-clip: padding-box;
+  box-shadow: none;
+}
+@media (forced-colors: active) {
+  .work-vertical-tabs > [data-glass-selection] {
+    border-color: Highlight;
+    background: Canvas;
+  }
 }
 
 [data-glass-selection][data-glass-animate="true"] {
@@ -93,6 +102,13 @@
   box-shadow: inset 0 1px 4px
     color-mix(in oklab, var(--foreground) 15%, transparent) !important;
 }
+/* The real selected card keeps the seat's edge during a pointer press. */
+:root
+  .work-vertical-tabs[data-glass-ready]
+  .work-document-pill.is-current:active {
+  box-shadow: none !important;
+}
+
 :root
   [data-glass-ready].work-document-strip:not([data-vertical])
   .work-titlebar-rail {

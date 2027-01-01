@@ -31,6 +31,10 @@ import {
 } from "@/lib/git/api/pr-snapshot";
 import type { FileDiff } from "@/lib/git/types";
 import { dispatchAction } from "@/lib/hotkeys/handler-registry";
+import {
+  DEFAULT_DIFF_NAVIGATION,
+  type DiffNavigationSettings,
+} from "@/lib/settings/diff-navigation-profile";
 import { DEFAULT_SETTINGS } from "@/lib/settings/heal";
 import { settingsKeys } from "@/lib/settings/queries";
 import { stubCanvas } from "./canvas-stub";
@@ -150,9 +154,29 @@ afterEach(() => {
 
 type Props = ComponentProps<typeof PrFilesPane>;
 
+// Preserve the deliberate legacy hold-to-release scenario independently of the new default.
+const LEGACY_EDGE_PROFILE = {
+  ...DEFAULT_DIFF_NAVIGATION,
+  preset: "custom" as const,
+  distance: 120,
+  release: 160,
+  minMs: 180,
+  ticks: 3,
+  noise: 2,
+  linePx: 16,
+  decelerate: true,
+  legacyNotch: true,
+  commitRelease: true,
+  shortFill: 100,
+  shortGuard: false,
+  showCue: true,
+  slide: false,
+};
+
 function mountPane(
   overrides: Partial<Props> = {},
   mode: "split" | "unified" = "unified",
+  navigation: Readonly<DiffNavigationSettings> = DEFAULT_DIFF_NAVIGATION,
 ) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
@@ -161,6 +185,7 @@ function mountPane(
   client.setQueryData(settingsKeys.settings, {
     ...DEFAULT_SETTINGS,
     diffViewMode: mode,
+    diffNavigation: { ...navigation },
   });
   let props: Props = {
     files: FILES,
@@ -359,11 +384,15 @@ describe("changed-file full source", () => {
       { path: "a.txt", additions: 1, deletions: 1 },
       ...FILES.slice(0, 2),
     ];
-    mountPane({
-      files,
-      continuous: { follow: false, lineWidgetFor: () => undefined },
-      fileDiffLookup: (path) => patch(path).text,
-    });
+    mountPane(
+      {
+        files,
+        continuous: { follow: false, lineWidgetFor: () => undefined },
+        fileDiffLookup: (path) => patch(path).text,
+      },
+      "unified",
+      LEGACY_EDGE_PROFILE,
+    );
     const full = () => screen.getByRole("button", { name: "Full file" });
     await userEvent.click(full());
     await fullSource();
@@ -430,11 +459,15 @@ describe("changed-file full source", () => {
     async ({ direction }) => {
       const files = FILES.slice(0, 2);
       if (direction < 0) files.reverse();
-      mountPane({
-        files,
-        continuous: { follow: false, lineWidgetFor: () => undefined },
-        fileDiffLookup: (path) => patch(path).text,
-      });
+      mountPane(
+        {
+          files,
+          continuous: { follow: false, lineWidgetFor: () => undefined },
+          fileDiffLookup: (path) => patch(path).text,
+        },
+        "unified",
+        LEGACY_EDGE_PROFILE,
+      );
       const full = () => screen.getByRole("button", { name: "Full file" });
       await userEvent.click(full());
       await fullSource();

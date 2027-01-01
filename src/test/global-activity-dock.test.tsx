@@ -74,10 +74,17 @@ describe("global Activity bell", () => {
       expect(buttons).toHaveLength(1);
       const chrome = buttons[0].closest(".work-titlebar-tabs")!;
       expect(
-        within(chrome as HTMLElement).getByRole("button", {
+        within(chrome as HTMLElement).queryByRole("button", {
           name: "Keyboard shortcuts",
         }),
-      ).toBeVisible();
+      ).toBeNull();
+      const search = within(chrome as HTMLElement).getByRole("button", {
+        name: "Global search",
+      });
+      expect(
+        search.compareDocumentPosition(buttons[0]) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
       expect(chrome.querySelector("[data-global-activity]")).toBe(buttons[0]);
     }
     act(() => useUiStore.getState().toggleActivity());

@@ -637,6 +637,86 @@ try {
     }
   }
 
+  // Exact scroll ownership with Chat open: inspect the actual retained Diff
+  // path (ancestors + descendants), not the independently scrollable file
+  // rail or chat. This guards the old documentation double-track regression.
+  for (const [layout, theme, width, height] of [
+    ["vertical", "light", 1440, 1000],
+    ["compact", "dark", 1024, 768],
+    ["horizontal", "light", 1440, 900],
+  ]) {
+    const url =
+      fixture + `?mode=design-diff-chat&layout=${layout}&theme=${theme}&docs=1`;
+    await send("Emulation.setDeviceMetricsOverride", {
+      width,
+      height,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    await send("Page.navigate", { url });
+    await waitForDocumentation(
+      () =>
+        evaluate(
+          `location.href === ${JSON.stringify(url)} && document.getElementById("root")?.dataset.fixtureInit === "ready" && !!document.querySelector(".review-workbench-chat-header") && !!document.querySelector("[data-mr-review-flow] tr[data-line]")`,
+        ),
+      "actual docked Diff scroll owner",
+    );
+    for (const [mode, follows] of [
+      ["Single file", false],
+      ["Continuous files", true],
+    ]) {
+      const option = 'button[aria-label="' + mode + '"]';
+      const checked = await evaluate(
+        `document.querySelector(${JSON.stringify(option)})?.getAttribute("aria-checked")==="true"`,
+      );
+      if (!checked) await clickLabel(mode);
+      await until(
+        () =>
+          evaluate(
+            `document.querySelector('[data-mr-review-flow][data-follow-content="${follows}"]')?.scrollHeight - document.querySelector('[data-mr-review-flow][data-follow-content="${follows}"]')?.clientHeight > 1`,
+          ),
+        mode + " scroll range",
+      );
+      const inspect = () =>
+        evaluate(`(() => {
+        const flow=document.querySelector('[data-mr-review-flow][data-follow-content="${follows}"]');
+        const chat=document.querySelector(".review-workbench-chat-header");
+        const pane=flow.closest(".review-workbench-panes");
+        const candidates=[flow,...flow.querySelectorAll("*")];
+        for(let el=flow.parentElement;el && el!==pane.parentElement;el=el.parentElement)candidates.push(el);
+        const owners=candidates.filter(el=>{const r=el.getBoundingClientRect();return r.width>1&&r.height>1&&el.scrollHeight-el.clientHeight>1&&/^(auto|scroll)$/.test(getComputedStyle(el).overflowY)});
+        const r=flow.getBoundingClientRect();
+        return {count:owners.length,self:owners[0]===flow,independent:!!chat&&!flow.contains(chat),top:flow.scrollTop,max:flow.scrollHeight-flow.clientHeight,x:r.x+r.width/2,y:r.y+r.height/2};
+      })()`);
+      await evaluate(
+        `document.querySelector('[data-mr-review-flow][data-follow-content="${follows}"]').scrollTop=0;true`,
+      );
+      const before = await inspect();
+      assert.equal(before.count, 1, JSON.stringify(before));
+      assert.equal(before.self, true);
+      assert.equal(before.independent, true);
+      await send("Input.dispatchMouseEvent", {
+        type: "mouseWheel",
+        x: before.x,
+        y: before.y,
+        deltaX: 0,
+        deltaY: 120,
+      });
+      await until(
+        async () => (await inspect()).top > before.top,
+        mode + " trusted wheel moved correct owner",
+      );
+      const after = await inspect();
+      assert.equal(after.count, 1, JSON.stringify(after));
+      assert.equal(after.self, true);
+      evidence(
+        "GE-DIF-013",
+        "docked-chat-single-effective-diff-scroll-owner",
+        `${layout}/${theme}/${follows ? "continuous" : "single"}`,
+      );
+    }
+  }
+
   // Real RemotePrView, shared Single File implementation, browser wheel
   // samples (not a claim about native macOS hardware phase detection).
   const gestureOutput = process.env.GE_FILE_EDGE_SCREENSHOT_DIR;
@@ -672,37 +752,61 @@ try {
       return {path:current.dataset.reviewFlowPath, fill:current.style.minBlockSize};
     })()`);
     assert.equal(defaultBefore.fill, "150%");
-    await evaluate(`(async () => {
+    // Use a dense, observed packet stream. A hosted browser scheduling stall
+    // >= the approved 40ms release gap is genuinely a different gesture, not
+    // a product failure for a continuous 200px push. Retry once only if the
+    // measured packet stream was invalid and never relax the product profile.
+    const gesture = await evaluate(`(async () => {
       const pane = document.querySelector(".review-paged-scroll");
+      const current = () => pane.querySelector("[data-flow-current]")?.dataset.reviewFlowPath;
+      const before = current();
       const wheel = deltaY => pane.dispatchEvent(new WheelEvent("wheel", {deltaY,bubbles:true,cancelable:true}));
-      pane.scrollTop = pane.scrollHeight - pane.clientHeight;
-      for (let i=0; i<6; i++) {wheel(50); await new Promise(r=>setTimeout(r,25));}
-      return true;
+      const wait = ms => new Promise(r=>setTimeout(r,ms));
+      const frame = () => new Promise(r=>requestAnimationFrame(r));
+      let last = null;
+      for (let attempt=0;attempt<2;attempt++) {
+        // Let initial content sizing and a prior gesture fully settle.
+        pane.scrollTop = pane.scrollHeight - pane.clientHeight;
+        await frame(); await frame();
+        await wait(240);
+        pane.scrollTop = pane.scrollHeight - pane.clientHeight;
+        await frame(); await frame();
+        const remaining = pane.scrollHeight-pane.clientHeight-pane.scrollTop;
+        if (remaining>1) return {error:"Not at settled bottom edge", remaining};
+        let maxGap = 0, started = 0, previous = 0, duration = 0, events = 0;
+        for (let i=0;i<24;i++) {
+          const now = performance.now();
+          if (i===0) started=now;
+          if (i>0) maxGap=Math.max(maxGap,now-previous);
+          if (maxGap>=40) break;
+          previous=now; duration=now-started; events++;
+          wheel(50);
+          await wait(10);
+          const next=current();
+          if (next && next!==before) {
+            // Tail belongs to the same observed wheel stream.
+            for (let tail=0;tail<5;tail++) {wheel(50);await wait(10);}
+            return {before,next,after:current(),duration,events,maxGap,hidden:!document.querySelector(".review-file-edge-cue")};
+          }
+        }
+        last={before,after:current(),duration,events,maxGap};
+        if (maxGap<40) return {...last,error:"Valid continuous push did not switch"};
+      }
+      return {...last,error:"Host did not deliver a continuous <40ms packet stream"};
     })()`);
-    const selected = () =>
-      evaluate(
-        `document.querySelector(".review-paged-scroll [data-flow-current]")?.dataset.reviewFlowPath`,
-      );
-    await until(async () => {
-      const path = await selected();
-      return !!path && path !== defaultBefore.path;
-    }, "default threshold navigates immediately");
-    const defaultNext = await selected();
-    assert.ok(defaultNext);
+    assert.equal(gesture.error, undefined, JSON.stringify(gesture));
+    assert.equal(gesture.before, defaultBefore.path);
+    assert.ok(gesture.next && gesture.next !== gesture.before);
     assert.equal(
-      await evaluate('!!document.querySelector(".review-file-edge-cue")'),
-      false,
-    );
-    await evaluate(`(async () => {
-      const pane = document.querySelector(".review-paged-scroll");
-      for (let i=0; i<5; i++) {pane.dispatchEvent(new WheelEvent("wheel",{deltaY:50,bubbles:true,cancelable:true})); await new Promise(r=>setTimeout(r,12));}
-      return true;
-    })()`);
-    assert.equal(
-      await selected(),
-      defaultNext,
+      gesture.after,
+      gesture.next,
       "remaining momentum cannot skip another file",
     );
+    assert.ok(
+      gesture.duration >= 100 && gesture.events >= 4,
+      JSON.stringify(gesture),
+    );
+    assert.equal(gesture.hidden, true);
     evidence(
       "GE-DIF-013",
       "balanced-default-immediate-switch-hidden-cue-short-fill",
@@ -716,6 +820,34 @@ try {
         ),
       "production Single File gesture " + layout,
       30000,
+    );
+    await until(
+      () =>
+        evaluate(
+          `!!document.querySelector('.work-titlebar-review-chat-host button[aria-label="Expand MR chat"]')`,
+        ),
+      "final titlebar MR chat",
+    );
+    const chatChrome = await evaluate(`(() => {
+      const chat=document.querySelector('.work-titlebar-review-chat-host button[aria-label="Expand MR chat"]');
+      const bell=document.querySelector('[data-global-activity]');
+      const a=chat.getBoundingClientRect(),b=bell.getBoundingClientRect();
+      const labels=[...document.querySelectorAll('.review-workbench-nav-branch-copy')];
+      return {count:document.querySelectorAll('button[aria-label="Expand MR chat"]').length,right:a.right,x:a.left,bellRight:b.right,cy:a.y+a.height/2,by:b.y+b.height/2,shortcut:!!document.querySelector('.work-titlebar-tabs button[aria-label="Keyboard shortcuts"]'),branchButtons:labels.map(e=>({text:e.textContent,title:e.title,icon:!!e.querySelector("svg")}))};
+    })()`);
+    assert.equal(chatChrome.count, 1);
+    assert.ok(
+      !chatChrome.shortcut &&
+        chatChrome.x >= chatChrome.bellRight - 1 &&
+        width - chatChrome.right <= 14 &&
+        Math.abs(chatChrome.cy - chatChrome.by) <= 2,
+      JSON.stringify(chatChrome),
+    );
+    assert.ok(
+      chatChrome.branchButtons.every(
+        (e) => !!e.text && !e.icon && e.title.includes(e.text),
+      ),
+      JSON.stringify(chatChrome),
     );
     const selector = ".review-paged-scroll";
     const current = () =>
@@ -1363,6 +1495,150 @@ try {
         !!document.querySelector('[data-thread-id="fixture-resolved-discussion"]')`),
       "Conversation thread hierarchy",
     );
+    // Actual Conversation and docked chat; keep the existing resize target and
+    // scroll geometry even when neither decorative line is visible.
+    await clickLabel("Expand MR chat");
+    const resize = await until(
+      () =>
+        evaluate(`(() => {
+        const el=document.querySelector('[role="separator"][aria-label="Resize MR chat"]');
+        const panel=document.querySelector('.ge-review-chat-panel');
+        if(!el || !panel || panel.getBoundingClientRect().width <= 0)return null;
+        const b=el.getBoundingClientRect();
+        return {x:b.x+b.width/2,y:b.y+b.height/2,width:b.width,value:Number(el.getAttribute('aria-valuenow'))};
+      })()`),
+      "real expanded MR chat resize separator",
+    );
+    const line = () =>
+      evaluate(`(() => {
+      const e=document.querySelector('[role="separator"][aria-label="Resize MR chat"]');
+      const css=getComputedStyle(e,"::after");
+      return {color:css.backgroundColor,width:parseFloat(css.width),hit:e.getBoundingClientRect().width,tab:e.tabIndex};
+    })()`);
+    await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 4, y: 4 });
+    await evaluate("document.activeElement?.blur()");
+    await until(async () => {
+      const v = await line();
+      return v.color === "rgba(0, 0, 0, 0)" && v.hit === 8 && v.tab === 0;
+    }, "idle divider is transparent while resize remains keyboard focusable");
+    await send("Input.dispatchMouseEvent", {
+      type: "mouseMoved",
+      x: resize.x,
+      y: resize.y,
+    });
+    await until(async () => {
+      const v = await line();
+      return v.width === 2 && v.color !== "rgba(0, 0, 0, 0)";
+    }, "resize hover affordance");
+    await evaluate(
+      `document.querySelector('[role="separator"][aria-label="Resize MR chat"]').focus()`,
+    );
+    await send("Input.dispatchKeyEvent", {
+      type: "keyDown",
+      key: "ArrowLeft",
+      code: "ArrowLeft",
+      windowsVirtualKeyCode: 37,
+    });
+    await send("Input.dispatchKeyEvent", {
+      type: "keyUp",
+      key: "ArrowLeft",
+      code: "ArrowLeft",
+      windowsVirtualKeyCode: 37,
+    });
+    await until(
+      () =>
+        evaluate(
+          `Number(document.querySelector('[role="separator"][aria-label="Resize MR chat"]').getAttribute("aria-valuenow")) > ${resize.value}`,
+        ),
+      "keyboard resize changes actual width",
+    );
+    await send("Input.dispatchKeyEvent", {
+      type: "keyDown",
+      key: "ArrowRight",
+      code: "ArrowRight",
+      windowsVirtualKeyCode: 39,
+    });
+    await send("Input.dispatchKeyEvent", {
+      type: "keyUp",
+      key: "ArrowRight",
+      code: "ArrowRight",
+      windowsVirtualKeyCode: 39,
+    });
+    await until(
+      () =>
+        evaluate(
+          `Number(document.querySelector('[role="separator"][aria-label="Resize MR chat"]').getAttribute("aria-valuenow")) === ${resize.value}`,
+        ),
+      "keyboard resize restores width",
+    );
+
+    const scroll = () =>
+      evaluate(`(() => {
+      const root=document.querySelector('.review-conversation-panel > [data-slot="scroll-area"]');
+      const view=root?.querySelector(':scope > [data-slot="scroll-area-viewport"]');
+      const bar=root?.querySelector(':scope > [data-slot="scroll-area-scrollbar"][data-orientation="vertical"]');
+      if(!bar || !view || view.scrollHeight <= view.clientHeight)return null;
+      const r=view.getBoundingClientRect(), t=getComputedStyle(bar);
+      return {opacity:Number(t.opacity),events:t.pointerEvents,top:view.scrollTop,height:view.clientHeight,width:view.clientWidth,range:view.scrollHeight-view.clientHeight,x:r.x+r.width/2,y:r.y+r.height/2,position:t.position,scrolling:bar.hasAttribute("data-scrolling")};
+    })()`);
+    await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 4, y: 4 });
+    await evaluate("document.activeElement?.blur()");
+    const idle = await until(async () => {
+      const v = await scroll();
+      return v?.opacity === 0 && v.events === "none" ? v : null;
+    }, "idle overlay scrollbar");
+    assert.equal(idle.position, "absolute");
+    await send("Input.dispatchMouseEvent", {
+      type: "mouseMoved",
+      x: idle.x,
+      y: idle.y,
+    });
+    const hovered = await until(async () => {
+      const v = await scroll();
+      return v?.opacity === 1 && v.events === "auto" ? v : null;
+    }, "hover overlay scrollbar");
+    assert.equal(hovered.width, idle.width);
+    assert.equal(hovered.height, idle.height);
+    await send("Input.dispatchMouseEvent", {
+      type: "mouseWheel",
+      x: idle.x,
+      y: idle.y,
+      deltaX: 0,
+      deltaY: 200,
+    });
+    const moved = await until(async () => {
+      const v = await scroll();
+      return v?.top > idle.top ? v : null;
+    }, "independent actual Conversation scrolling");
+    assert.equal(moved.width, idle.width);
+    assert.equal(moved.height, idle.height);
+    await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 4, y: 4 });
+    await until(async () => {
+      const v = await scroll();
+      return v?.opacity === 0 && v.events === "none";
+    }, "scrollbar hides after interaction");
+    await send("Emulation.setEmulatedMedia", {
+      features: [{ name: "forced-colors", value: "active" }],
+    });
+    await until(async () => {
+      const v = await scroll();
+      return v?.opacity === 1 && v.events === "auto";
+    }, "forced-colors scrollbar stays available");
+    await send("Emulation.setEmulatedMedia", { features: [] });
+    await clickLabel("Collapse MR chat");
+    await until(
+      () =>
+        evaluate(
+          `!document.querySelector('[role="separator"][aria-label="Resize MR chat"]')`,
+        ),
+      "chat collapse still works",
+    );
+    evidence(
+      "GE-MR-007",
+      "conversation-quiet-chat-and-overlay-scroll",
+      layout + "/" + theme,
+    );
+
     const geometry = await evaluate(`(() => {
       const surface = document.querySelector(".review-conversation-panel");
       const description = surface.querySelector(".conversation-description");
@@ -1783,13 +2059,14 @@ try {
       const frame = document.querySelector('.detached-window-chrome');
       const toolbar = frame.querySelector(".review-workbench-nav");
       const dock = frame.querySelector('button[aria-label="Move to Main Window"]');
+      const chat = frame.querySelector('.detached-window-review-chat-host button[aria-label="Expand MR chat"]');
       const drag = frame.querySelector('.detached-window-drag-region');
       const reserve = frame.querySelector('.detached-window-native-reservation');
       const code = document.querySelector(".review-workbench-diff [data-mr-review-scroller]");
       const a=frame.getBoundingClientRect(), b=toolbar.getBoundingClientRect(),
         c=dock.getBoundingClientRect(), d=drag.getBoundingClientRect(),
         e=reserve.getBoundingClientRect(), f=code.getBoundingClientRect();
-      return { header:a.height, toolbar:b.height, toolbarY:b.y, dockY:c.y, dockRight:c.right,
+      return { header:a.height, toolbar:b.height, toolbarY:b.y, dockY:c.y, dockRight:c.right, chatRight:chat?.getBoundingClientRect().right, chatLeft:chat?.getBoundingClientRect().left,
         dragWidth:d.width, reserveWidth:e.width, codeTop:f.y, scroll:document.documentElement.scrollWidth,
         codeHeight:f.height, dockReachable:document.elementFromPoint(c.x+c.width/2,c.y+c.height/2)?.closest("button")===dock };
     })()`);
@@ -1799,6 +2076,9 @@ try {
         geometry.toolbarY < 8 &&
         geometry.dockY < 12 &&
         geometry.dockRight <= width + 1 &&
+        geometry.chatLeft >= geometry.dockRight - 1 &&
+        geometry.chatRight <= width + 1 &&
+        width - geometry.chatRight <= 12 &&
         geometry.dockReachable &&
         geometry.dragWidth >= 14 &&
         geometry.reserveWidth === (platform === "mac" ? 76 : 0) &&

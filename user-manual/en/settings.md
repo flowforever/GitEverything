@@ -72,7 +72,7 @@ The desktop app retains up to 30 days of selected startup, update, UI-error, and
 
 ## Activity & notifications
 
-Click the **Activity & notifications** bell beside the keyboard-shortcuts icon at the top-right of the window, in Horizontal, Vertical or Compact layout. The unread badge appears only when there are unread notifications; a small spinner indicates an active task. Hovering does not mark notifications read. Click or use the command palette to open the inbox, and press Escape to dismiss it. There is no separate bottom activity bar. The repository’s own **Notifications…** settings remain available in its Tools menu.
+Click the **Activity & notifications** bell immediately after Global search at the top-right of the window, in Horizontal, Vertical or Compact layout. The unread badge appears only when there are unread notifications; a small spinner indicates an active task. Hovering does not mark notifications read. Click or use the command palette to open the inbox, and press Escape to dismiss it. There is no separate bottom activity bar. The repository’s own **Notifications…** settings remain available in its Tools menu.
 
 ![Activity inbox in Vertical My Works](../assets/screenshots/activity-top-vertical.webp)
 
@@ -82,7 +82,7 @@ Click the **Activity & notifications** bell beside the keyboard-shortcuts icon a
 
 ## Work tab navigation
 
-Click the keyboard icon in the title bar, or press **Cmd+/ / Ctrl+/**, to see current shortcuts. Hover a tab or its close button to see its assigned key. Use **Cmd+Shift+[ / ]** on Mac or **Ctrl+Shift+[ / ]** on Windows/Linux to switch work tabs. With focus on a tab, use **← / →**. The app scrolls the selected tab into view. **Cmd+Shift+M / Ctrl+Shift+M** opens **My Works**; **Cmd+T / Ctrl+T** opens **Repositories**. Repository-level **Cmd/Ctrl+number** shortcuts are unchanged.
+Press **Cmd+/ / Ctrl+/** (or your configured shortcut), or use the command palette, to see current shortcuts; there is no separate titlebar shortcut icon. Hover a tab or its close button to see its assigned key. Use **Cmd+Shift+[ / ]** on Mac or **Ctrl+Shift+[ / ]** on Windows/Linux to switch work tabs. With focus on a tab, use **← / →**. The app scrolls the selected tab into view. **Cmd+Shift+M / Ctrl+Shift+M** opens **My Works**; **Cmd+T / Ctrl+T** opens **Repositories**. Repository-level **Cmd/Ctrl+number** shortcuts are unchanged.
 
 ## Local agent integrations
 

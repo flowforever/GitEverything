@@ -395,6 +395,18 @@
         {
           "path": "src/test/repository-rail-section-resize.test.tsx",
           "title": "does not change other consumers of Opened Files or standalone CommitBox"
+        },
+        {
+          "path": "src/test/work-document-tabs.test.tsx",
+          "title": "owns one final MR chat titlebar seat after global controls and retires it for another document (horizontal)"
+        },
+        {
+          "path": "src/test/work-document-tabs.test.tsx",
+          "title": "owns one final MR chat titlebar seat after global controls and retires it for another document (vertical)"
+        },
+        {
+          "path": "src/test/work-document-tabs.test.tsx",
+          "title": "owns one final MR chat titlebar seat after global controls and retires it for another document (compact)"
         }
       ]
     },
@@ -519,6 +531,26 @@
         {
           "path": "src/test/remote-mr-close-tab.test.tsx",
           "title": "does not give an unrelated modal the idle connection tab's close exemption"
+        },
+        {
+          "path": "src/test/work-document-tabs.test.tsx",
+          "title": "a newer explicit third-tab activation retires the pending second and its late result"
+        },
+        {
+          "path": "src/test/work-document-tabs.test.tsx",
+          "title": "a failed repository successor does not resurrect the confirmed close"
+        },
+        {
+          "path": "src/test/work-document-tabs.test.tsx",
+          "title": "refuses a successor whose validated checkout root changed"
+        },
+        {
+          "path": "src/test/work-document-tabs.test.tsx",
+          "title": "an unconnected successor requests its own connection, not the closed MR"
+        },
+        {
+          "path": "src/test/work-document-tabs.test.tsx",
+          "title": "does not wait for a cold shell warmup on the already-validated successor"
         }
       ]
     },
@@ -567,6 +599,10 @@
         {
           "path": "src/test/review-window-handoff.test.ts",
           "title": "does not switch pages when moving a background MR"
+        },
+        {
+          "path": "src/test/detached-window-chrome.test.tsx",
+          "title": "places the detached MR chat after the dock action and gates it while moving, without adding a Repo seat"
         }
       ]
     },
@@ -1057,6 +1093,22 @@
       "coverage": "partial-subchecks",
       "assertions": [
         {
+          "path": "src/test/work-label-overflow.test.tsx",
+          "title": "scrolls only the actually overflowing hovered row and reaches every label"
+        },
+        {
+          "path": "src/test/work-label-overflow.test.tsx",
+          "title": "manual horizontal input stops autoplay until leave and re-enter without consuming the wheel or click"
+        },
+        {
+          "path": "src/test/work-label-overflow.test.tsx",
+          "title": "respects reduced motion and touch, preserves ordinary wrapping and accessible row text"
+        },
+        {
+          "path": "src/test/work-label-overflow.test.tsx",
+          "title": "cancels on pointer down, recycled labels and unmount"
+        },
+        {
           "path": "src/test/myworks-home.test.tsx",
           "title": "loads connected GitLab queues without showing a connection footer"
         },
@@ -1283,6 +1335,18 @@
         {
           "path": "src/test/labels-popover.test.tsx",
           "title": "finds a long label at the end of the list without losing checked drafts"
+        },
+        {
+          "path": "src/test/review-nav-metadata.test.tsx",
+          "title": "uses only the two branch labels as copy buttons and supports keyboard copying"
+        },
+        {
+          "path": "src/test/review-nav-metadata.test.tsx",
+          "title": "records clipboard failure without fabricating success and omits empty branch actions"
+        },
+        {
+          "path": "src/test/attachment-pr-view.test.tsx",
+          "title": "keeps one compact navigation and moves request actions to Conversation"
         }
       ]
     },
@@ -1372,6 +1436,14 @@
       "platform": "linux",
       "coverage": "partial-subchecks",
       "assertions": [
+        {
+          "path": "src/test/mr-chat-pane.test.tsx",
+          "title": "grows the right pane while its left boundary is dragged left"
+        },
+        {
+          "path": "src/test/mr-chat-pane.test.tsx",
+          "title": "moves the boundary with arrow keys and clamps both keyboard edges"
+        },
         {
           "path": "src/test/conversation-code-highlighting.test.tsx",
           "title": "colors anchored TSX excerpts without losing markers or escaping"
@@ -2215,6 +2287,14 @@
         {
           "path": "src/test/detached-review-navigation.test.ts",
           "title": "refuses a wrong document or expired request without acknowledging it"
+        },
+        {
+          "path": "src/test/attachment-pr-view.test.tsx",
+          "title": "docks the same MR chat expand action in the explicit last titlebar seat"
+        },
+        {
+          "path": "src/test/detached-window-chrome.test.tsx",
+          "title": "places the detached MR chat after the dock action and gates it while moving, without adding a Repo seat"
         }
       ]
     },

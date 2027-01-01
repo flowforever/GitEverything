@@ -21,6 +21,7 @@ import {
   PREVIEW_MAX_CHARS,
 } from "./markdown-preview";
 import { MarkdownTextCaret } from "./rendered-text-caret";
+import "./diff-toolbar.css";
 
 /** The file viewers supply already-read text, so switching views cannot change
  *  the selected worktree or MR revision, or fetch a different copy of the file. */
@@ -72,10 +73,14 @@ export function MarkdownSourcePreview({
     [overLimit, path, preview, text],
   );
   const controls = (
-    <ButtonGroup aria-label={t("Markdown view")}>
+    <ButtonGroup
+      aria-label={t("Markdown view")}
+      className="diff-toolbar-source-segments"
+    >
       <Button
         size="xs"
-        variant={preview ? "ghost" : "secondary"}
+        variant="ghost"
+        className="diff-toolbar-segment"
         aria-pressed={!preview}
         onClick={() => changeMode(false)}
       >
@@ -83,7 +88,8 @@ export function MarkdownSourcePreview({
       </Button>
       <Button
         size="xs"
-        variant={preview ? "secondary" : "ghost"}
+        variant="ghost"
+        className="diff-toolbar-segment"
         aria-pressed={preview}
         onClick={() => changeMode(true)}
       >

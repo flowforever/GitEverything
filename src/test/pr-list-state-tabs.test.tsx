@@ -397,7 +397,7 @@ describe("PullRequestsPanel (real panel)", () => {
           isDraft: false,
           state: "OPEN",
           author: { login: "alice" },
-          labels: [{ name: "frontend" }],
+          labels: [{ name: "frontend" }, { name: "another-label" }],
           createdAt: "",
           updatedAt: "2026-12-21T00:00:00Z",
           headSha: "",
@@ -421,6 +421,10 @@ describe("PullRequestsPanel (real panel)", () => {
     ).not.toBeInTheDocument();
     expect(screen.getAllByTitle("Pipeline: Passed").length).toBeGreaterThan(0);
     const row = screen.getByText("MR example").closest("[data-row]")!;
+    const strip = row.querySelector("[data-work-label-overflow]")!;
+    expect(strip).toHaveTextContent("frontend another-label");
+    expect(strip).toHaveClass("work-item-label-overflow");
+    expect(strip).toHaveAttribute("tabindex", "-1");
     // A previously opened GitLab review document is not the list's selection.
     act(() =>
       useUiStore.setState({ selectedPr: { kind: "remote", id: "42" } }),

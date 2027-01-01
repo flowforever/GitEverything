@@ -1,0 +1,15 @@
+{
+  "kind": "fix",
+  "rationale": "Remove duplicate control edges and nested focus paint; preserve single-field interaction, theme-selected Diff control legibility and compact active tab animation with an uninterrupted perimeter. Shared current product renderer tests, no historical admission.",
+  "fragments": [
+    "changelog.d/fixed-single-edge-control-material.md"
+  ],
+  "cases": [
+    "GE-APP-007",
+    "GE-DIF-002"
+  ],
+  "assertions": [
+    "test/desktop-layout-browser/check.mjs",
+    "test/ui-control-material-browser/check.mjs"
+  ]
+}

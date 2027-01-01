@@ -1,0 +1,12 @@
+{
+  "kind": "fix",
+  "rationale": "Shared compact MR list label rows scroll only while hovered and overflowing, give native horizontal input priority, preserve the list row and keyboard semantics, honor reduced motion, and stop on leave or unmount. Partial synthetic and contract checks only.",
+  "fragments": ["changelog.d/changed-mr-list-label-overflow.md"],
+  "cases": ["GE-MY-001", "GE-MR-010"],
+  "assertions": [
+    "src/test/work-label-overflow.test.tsx",
+    "src/test/pr-list-state-tabs.test.tsx",
+    "test/desktop-layout-browser/label-overflow.mjs",
+    "test/desktop-layout-browser/check.mjs"
+  ]
+}

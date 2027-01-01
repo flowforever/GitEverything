@@ -1,0 +1,10 @@
+{
+  "kind": "fix",
+  "rationale": "Use the quiet resize affordance for MR chat while preserving its keyboard and pointer behavior, and reveal the independent Conversation overlay only during scroll, hover, focus or forced-colors. Synthetic renderer checks, no historical admission.",
+  "fragments": ["changelog.d/fixed-mr-chat-quiet-divider-and-scrollbar.md"],
+  "cases": ["GE-MR-007", "GE-MR-008"],
+  "assertions": [
+    "src/test/mr-chat-pane.test.tsx",
+    "test/apple-review-browser/check.mjs"
+  ]
+}

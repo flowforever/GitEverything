@@ -104,16 +104,21 @@
 .repositories-search:focus-within {
   outline: 2px solid var(--ring);
   outline-offset: -2px;
-  border-color: var(--ring);
+  border-color: transparent;
 }
 
-.repositories-search .repositories-search-input {
+/* The compound field already has its own edge and focus indicator. The
+   Input's shared material must not paint another interior frame or ring. */
+:root
+  .repositories-search
+  > input.repositories-search-input[data-slot="input"] {
   min-width: 0;
   flex: 1;
   border: 0;
   padding: 0;
   background: transparent;
   box-shadow: none;
+  outline: none;
   color: var(--foreground);
   font-family: var(--font-sans);
   font-size: 12px;
@@ -665,4 +670,14 @@
 }
 .repositories-grid-card .repositories-grid-menu:focus-visible {
   opacity: 1;
+}
+
+@media (forced-colors: active) {
+  .repositories-search {
+    border-color: ButtonText;
+  }
+  .repositories-search:focus-within {
+    border-color: transparent;
+    outline-color: Highlight;
+  }
 }

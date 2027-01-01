@@ -244,6 +244,9 @@ pub enum DiagnosticEvent {
     ConversationDescriptionCollapseStarted,
     ConversationDescriptionExpandStarted,
     ConversationDescriptionToggled,
+    ReviewNavBranchCopyStarted,
+    ReviewNavBranchCopySucceeded,
+    ReviewNavBranchCopyFailed,
     ConversationDescriptionCopyStarted,
     ConversationDescriptionCopySucceeded,
     ConversationDescriptionCopyFailed,
@@ -574,6 +577,9 @@ impl DiagnosticEvent {
             Self::ConversationDescriptionCollapseStarted => "conversation.description_collapse_started",
             Self::ConversationDescriptionExpandStarted => "conversation.description_expand_started",
             Self::ConversationDescriptionToggled => "conversation.description_toggled",
+            Self::ReviewNavBranchCopyStarted => "review.nav_branch_copy_started",
+            Self::ReviewNavBranchCopySucceeded => "review.nav_branch_copy_succeeded",
+            Self::ReviewNavBranchCopyFailed => "review.nav_branch_copy_failed",
             Self::ConversationDescriptionCopyStarted => "conversation.description_copy_started",
             Self::ConversationDescriptionCopySucceeded => "conversation.description_copy_succeeded",
             Self::ConversationDescriptionCopyFailed => "conversation.description_copy_failed",
@@ -1275,6 +1281,16 @@ mod tests {
             let event: DiagnosticEvent = serde_json::from_value(serde_json::json!(key)).unwrap();
             assert_eq!(event.code(), format!("updater.whats_new_{code}"));
             assert!(serde_json::from_value::<DiagnosticEvent>(serde_json::json!({(key): {"body": "private"}})).is_err());
+        }
+    }
+
+    #[test]
+    fn review_nav_branch_copy_events_do_not_accept_branch_values() {
+        for suffix in ["started", "succeeded", "failed"] {
+            let key = format!("review_nav_branch_copy_{suffix}");
+            let event: DiagnosticEvent = serde_json::from_value(serde_json::json!(key)).unwrap();
+            assert_eq!(event.code(), format!("review.nav_branch_copy_{suffix}"));
+            assert!(serde_json::from_value::<DiagnosticEvent>(serde_json::json!({(key): {"branch": "private"}})).is_err());
         }
     }
 

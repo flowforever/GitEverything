@@ -101,6 +101,8 @@ export function useChangeDiffNavigation() {
       ...current,
       diffNavigation: next,
     });
-    mutation.mutate({ change, seq });
+    void mutation.mutateAsync({ change, seq }).catch(() => {
+      // The started mutation owns rollback and error feedback.
+    });
   };
 }

@@ -1,0 +1,1 @@
+- Simplify button and search field boundaries (including Conversation actions and the Checkout split seam), use a restrained theme-based Diff selection, and keep the moving vertical workspace tab outline intact without a bright inset reflection.

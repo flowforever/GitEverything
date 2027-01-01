@@ -128,10 +128,10 @@ export function DiffNavigationOptions() {
   );
   return (
     <>
-      <Separator />
+      <Separator aria-hidden />
       <div className="space-y-1.5">
         <div className="flex items-center justify-between gap-1 px-1">
-          <Label className="text-xs">{t("File navigation")}</Label>
+          <span className="font-medium text-xs">{t("File navigation")}</span>
           <span className="rounded bg-accent px-1.5 py-0.5 text-[10px] text-primary">
             {modeLabels[prefs.preset]}
             {prefs.preset === "balanced" ? ` · ${t("Default")}` : ""}
@@ -168,7 +168,7 @@ export function DiffNavigationOptions() {
         </p>
         {boolean("showCue", t("Show edge progress"))}
         {boolean("slide", t("Slide between files"))}
-        <Separator />
+        <Separator aria-hidden />
         <Button
           type="button"
           variant="ghost"
@@ -182,24 +182,36 @@ export function DiffNavigationOptions() {
         </Button>
         {advanced && (
           <div className="max-h-[min(40vh,320px)] space-y-1.5 overflow-y-auto overscroll-contain">
-            <Label className="text-[10px] text-muted-foreground">
-              {t("Edge gesture")}
-            </Label>
-            {number("distance", t("Push distance"), "px")}
-            {number("release", t("Release gap"), "ms")}
-            {number("minMs", t("Minimum duration"), "ms")}
-            {number("ticks", t("Minimum events"))}
-            {boolean("fresh", t("Require a fresh push"))}
-            {boolean("cancelReverse", t("Reverse to cancel"))}
-            {boolean("commitRelease", t("Commit on release"))}
-            <Separator />
-            <Label className="text-[10px] text-muted-foreground">
-              {t("Short files")}
-            </Label>
-            {number("shortFill", t("Minimum content height"), "%")}
-            {boolean("shortGuard", t("Prevent inertia skipping"))}
-            {number("shortRest", t("New gesture gap"), "ms")}
-            <Separator />
+            <div
+              role="group"
+              aria-label={t("Edge gesture")}
+              className="space-y-1.5"
+            >
+              <span className="font-medium text-[10px] text-muted-foreground">
+                {t("Edge gesture")}
+              </span>
+              {number("distance", t("Push distance"), "px")}
+              {number("release", t("Release gap"), "ms")}
+              {number("minMs", t("Minimum duration"), "ms")}
+              {number("ticks", t("Minimum events"))}
+              {boolean("fresh", t("Require a fresh push"))}
+              {boolean("cancelReverse", t("Reverse to cancel"))}
+              {boolean("commitRelease", t("Commit on release"))}
+            </div>
+            <Separator aria-hidden />
+            <div
+              role="group"
+              aria-label={t("Short files")}
+              className="space-y-1.5"
+            >
+              <span className="font-medium text-[10px] text-muted-foreground">
+                {t("Short files")}
+              </span>
+              {number("shortFill", t("Minimum content height"), "%")}
+              {boolean("shortGuard", t("Prevent inertia skipping"))}
+              {number("shortRest", t("New gesture gap"), "ms")}
+            </div>
+            <Separator aria-hidden />
             {number("slideMs", t("Slide duration"), "ms")}
             {number("noise", t("Ignore small delta"), "px")}
             {number("linePx", t("Wheel line distance"), "px")}

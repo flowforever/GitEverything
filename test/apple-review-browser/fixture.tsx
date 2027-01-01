@@ -603,10 +603,16 @@ function DocumentationFrame({
   renderContent,
 }: {
   children?: ReactNode;
-  renderContent?: (host: HTMLElement | null) => ReactNode;
+  renderContent?: (
+    host: HTMLElement | null,
+    reviewChatHost: HTMLElement | null,
+  ) => ReactNode;
 }) {
   const tabs = useWorkTabLayout();
   const [host, setHost] = useState<HTMLDivElement | null>(null);
+  const [reviewChatHost, setReviewChatHost] = useState<HTMLDivElement | null>(
+    null,
+  );
   return (
     <TooltipProvider>
       <PanelPortalBoundary>
@@ -622,6 +628,8 @@ function DocumentationFrame({
               onSwitchLayout={tabs.cycleLayout}
               dockDragActive={false}
               activityControl={<ActivityDock />}
+              reviewChatHeaderKey={renderContent ? "fixture-mr" : null}
+              onReviewChatHeaderHost={setReviewChatHost}
             />
           )}
           <div
@@ -638,10 +646,14 @@ function DocumentationFrame({
               onResizeRail={tabs.setRailWidth}
               onSwitchLayout={tabs.cycleLayout}
               activityControl={!tabs.vertical ? <ActivityDock /> : undefined}
+              reviewChatHeaderKey={
+                !tabs.vertical && renderContent ? "fixture-mr" : null
+              }
+              onReviewChatHeaderHost={setReviewChatHost}
             />
             <div className="gd-desktop-content flex min-h-0 min-w-0 flex-1 flex-col overflow-clip">
               {renderContent
-                ? renderContent(tabs.vertical ? host : null)
+                ? renderContent(tabs.vertical ? host : null, reviewChatHost)
                 : children}
             </div>
           </div>
@@ -931,6 +943,9 @@ async function initializeDocumentation(shell: HTMLElement) {
 
 function DetachedReviewFixture() {
   const [host, setHost] = useState<HTMLDivElement | null>(null);
+  const [reviewChatHost, setReviewChatHost] = useState<HTMLDivElement | null>(
+    null,
+  );
   return (
     <TooltipProvider>
       <PanelPortalBoundary>
@@ -940,6 +955,7 @@ function DetachedReviewFixture() {
         >
           <DetachedWindowChrome
             onToolbarHost={setHost}
+            onReviewChatHost={setReviewChatHost}
             disabled={false}
             onDock={() => {
               document.documentElement.dataset.fixtureDocked = "true";
@@ -949,6 +965,7 @@ function DetachedReviewFixture() {
             repoPath={repoPath}
             number={identity.number}
             titlebarHost={host}
+            reviewChatHost={reviewChatHost}
           />
         </div>
       </PanelPortalBoundary>
@@ -963,11 +980,12 @@ function mountFixture(shell: HTMLElement) {
           <DetachedReviewFixture />
         ) : (
           <DocumentationFrame
-            renderContent={(host) => (
+            renderContent={(host, reviewChatHost) => (
               <RemotePrView
                 repoPath={repoPath}
                 number={identity.number}
                 titlebarHost={host}
+                reviewChatHost={reviewChatHost}
                 retainedDocument={reviewCenter}
               />
             )}

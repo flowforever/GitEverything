@@ -21,6 +21,10 @@ import {
 import type { FileDiff, RepoStatus } from "@/lib/git/types";
 import { dispatchAction } from "@/lib/hotkeys/handler-registry";
 import { loadSettings } from "@/lib/settings/api";
+import {
+  DEFAULT_DIFF_NAVIGATION,
+  type DiffNavigationSettings,
+} from "@/lib/settings/diff-navigation-profile";
 import { DEFAULT_SETTINGS } from "@/lib/settings/heal";
 import { settingsKeys } from "@/lib/settings/queries";
 import { type SelectedFile, useUiStore } from "@/lib/stores/ui";
@@ -66,11 +70,31 @@ const STAGING = /Stage|Unstage|Discard/;
  *  the diff renderer's rows, which jsdom never lays out. */
 const LINE_STAGING_HINT = /Drag across the line numbers to/;
 
+// Preserve the explicitly configured legacy release-to-switch comparison.
+const LEGACY_EDGE_PROFILE = {
+  ...DEFAULT_DIFF_NAVIGATION,
+  preset: "custom" as const,
+  distance: 120,
+  release: 160,
+  minMs: 180,
+  ticks: 3,
+  noise: 2,
+  linePx: 16,
+  decelerate: true,
+  legacyNotch: true,
+  commitRelease: true,
+  shortFill: 100,
+  shortGuard: false,
+  showCue: true,
+  slide: false,
+};
+
 function renderViewer(
   diff: FileDiff,
   mode: "unified" | "split" = "unified",
   browsingRows?: SelectedFile[],
   previewPath?: string,
+  navigation: Readonly<DiffNavigationSettings> = DEFAULT_DIFF_NAVIGATION,
 ) {
   vi.mocked(gitDiffFile).mockResolvedValue(diff);
   const client = new QueryClient({
@@ -79,6 +103,7 @@ function renderViewer(
   client.setQueryData(settingsKeys.settings, {
     ...DEFAULT_SETTINGS,
     diffViewMode: mode,
+    diffNavigation: { ...navigation },
   });
   return render(
     <QueryClientProvider client={client}>
@@ -264,6 +289,8 @@ it("uses shared file paging and shares Full file across index and worktree", asy
     },
     "unified",
     [staged, unstaged],
+    undefined,
+    LEGACY_EDGE_PROFILE,
   );
   const viewer = await screen.findByRole("region", { name: "File changes" });
   const header = viewer

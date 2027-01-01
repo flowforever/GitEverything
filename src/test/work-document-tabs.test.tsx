@@ -11,6 +11,7 @@ import { useState } from "react";
 import { createPortal } from "react-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  closeableWorkTab,
   HELP_WORK_TAB_ID,
   MR_WINDOW_DRAG_TYPE,
   useCloseActiveWorkTabShortcut,
@@ -35,7 +36,7 @@ import {
 import { queryClient } from "@/lib/query-client";
 import { DEFAULT_SETTINGS } from "@/lib/settings/heal";
 import { settingsKeys } from "@/lib/settings/queries";
-import { useUiStore } from "@/lib/stores/ui";
+import { registerRepoShellWarmup, useUiStore } from "@/lib/stores/ui";
 import {
   documentId,
   focusedRepositoryDocument,
@@ -527,8 +528,11 @@ describe("title-bar review tab controls", () => {
     const repositories = tab("Repositories");
     expect(repositories).not.toHaveAttribute("data-tauri-drag-region");
     expect(
-      screen.getByRole("button", { name: "Keyboard shortcuts" }),
+      screen.getByRole("button", { name: "Global search" }),
     ).not.toHaveAttribute("data-tauri-drag-region");
+    expect(
+      screen.queryByRole("button", { name: "Keyboard shortcuts" }),
+    ).toBeNull();
     await user.click(repositories);
     expect(repositories).toHaveAttribute("aria-selected", "true");
   });
@@ -739,8 +743,9 @@ it("shows remapped keys in tab and keyboard-control hints without changing acces
   );
   expect(tab("Repositories")).not.toHaveAttribute("aria-keyshortcuts");
   expect(
-    screen.getByRole("button", { name: "Keyboard shortcuts" }),
-  ).toHaveAttribute("title", expect.stringContaining("Switch tabs"));
+    screen.queryByRole("button", { name: "Keyboard shortcuts" }),
+  ).toBeNull();
+  expect(screen.getByRole("button", { name: "Global search" })).toBeVisible();
 });
 
 it.each([false, true])(
@@ -1688,7 +1693,7 @@ describe("workspace visit history controls", () => {
     // Updating the current MR file/section does not create a workspace visit.
     act(() =>
       store().updateWorkDocument(documentId(SECOND), {
-        section: "changes",
+        section: "files",
         selectedPath: "example.ts",
       }),
     );
@@ -1763,5 +1768,320 @@ describe("workspace visit history controls", () => {
     expect(back()).toBeDisabled();
     await user.click(back());
     expect(store().workspaceTabHistory).toBe(original);
+  });
+});
+
+it.each(["horizontal", "vertical", "compact"] as const)(
+  "owns one final MR chat titlebar seat after global controls and retires it for another document (%s)",
+  (layout) => {
+    const host = vi.fn();
+    const vertical = layout !== "horizontal";
+    const activity = <button type="button">Notifications</button>;
+    function Chrome({ doc }: { doc: string | null }) {
+      return (
+        <>
+          {vertical ? (
+            <VerticalWorkTitleBar
+              native={false}
+              collapsed={layout === "compact"}
+              title=""
+              bindings={new Map()}
+              onSwitchLayout={() => undefined}
+              dockDragActive={false}
+              reviewChatHeaderKey={doc}
+              onReviewChatHeaderHost={host}
+              activityControl={activity}
+            />
+          ) : (
+            <WorkDocumentBar
+              reviewChatHeaderKey={doc}
+              onReviewChatHeaderHost={host}
+              activityControl={activity}
+            />
+          )}
+        </>
+      );
+    }
+    const { container, rerender } = render(<Chrome doc="mr-seven" />);
+    const seat = container.querySelector(
+      '[data-review-chat-header="mr-seven"]',
+    )!;
+    expect(seat).toBeTruthy();
+    expect(
+      screen.queryByRole("button", { name: "Keyboard shortcuts" }),
+    ).toBeNull();
+    for (const label of ["Global search", "Notifications"]) {
+      const control = screen.getByRole("button", { name: label });
+      expect(
+        control.compareDocumentPosition(seat) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    }
+    expect(seat.parentElement?.lastElementChild).toBe(seat);
+    rerender(<Chrome doc="mr-eight" />);
+    const next = container.querySelector(
+      '[data-review-chat-header="mr-eight"]',
+    );
+    expect(next).not.toBe(seat);
+    expect(seat.isConnected).toBe(false);
+    expect(host.mock.lastCall?.[0]).toBe(next);
+    rerender(<Chrome doc={null} />);
+    expect(container.querySelector("[data-review-chat-header]")).toBeNull();
+    expect(host.mock.lastCall?.[0]).toBeNull();
+  },
+);
+
+describe("immediate close while the successor proves its identity", () => {
+  function deferred<T>() {
+    let resolve!: (value: T) => void;
+    let reject!: (error: Error) => void;
+    const promise = new Promise<T>((success, failure) => {
+      resolve = success;
+      reject = failure;
+    });
+    return { promise, resolve, reject };
+  }
+  function Host() {
+    const active = useUiStore(closeableWorkTab);
+    useHotkeysListener();
+    useCloseActiveWorkTabShortcut(active);
+    return <WorkDocumentBar />;
+  }
+  function show() {
+    const client = new QueryClient({
+      defaultOptions: { queries: { staleTime: Infinity } },
+    });
+    client.setQueryData(settingsKeys.settings, DEFAULT_SETTINGS);
+    return render(
+      <QueryClientProvider client={client}>
+        <Host />
+      </QueryClientProvider>,
+    );
+  }
+  const third = {
+    ...FIRST,
+    number: 9,
+    title: "Third merge request",
+    repoPath: "/repos/third",
+  };
+  function openThird() {
+    store().openPr({
+      kind: "remote",
+      ref: String(third.number),
+      repoPath: third.repoPath,
+      repoName: third.repoName,
+      section: "conversation",
+      document: third,
+    });
+  }
+
+  it.each(["Meta", "Control"])(
+    "removes the closed MR before slow successor proof; %s+W repeat cannot close another",
+    async (modifier) => {
+      openDocuments();
+      const pending = deferred<Awaited<ReturnType<typeof validateRepo>>>();
+      vi.mocked(validateRepo).mockReturnValueOnce(pending.promise);
+      show();
+      const old = tab(/Second merge request/);
+      old.focus();
+      await userEvent.keyboard(`{${modifier}>}w{/${modifier}}`);
+      expect(tab(/First merge request/)).toBeInTheDocument();
+      expect(
+        screen.queryByRole("tab", { name: /Second merge request/ }),
+      ).toBeNull();
+      expect(store().workDocuments.activeId).toBeNull();
+      expect(store().repoPath).toBeNull();
+      expect(store().selectedPr).toBeNull();
+      expect(store().workspaceTabHistory.entries).not.toContain(
+        documentId(SECOND),
+      );
+      // The initial Home visit remains only once, no intermediate Home created.
+      expect(
+        store().workspaceTabHistory.entries.filter((entry) => entry === "home"),
+      ).toHaveLength(1);
+      // Generate real repeated key-downs via user-event rather than manually
+      // constructing raw platform-modifier flags.
+      await userEvent.keyboard(`{${modifier}>}{w>2/}{/${modifier}}`);
+      expect(tab(/First merge request/)).toBeInTheDocument();
+      await act(async () =>
+        pending.resolve({ root: FIRST.repoPath, name: FIRST.repoName }),
+      );
+      await waitFor(() =>
+        expect(tab(/First merge request/)).toHaveAttribute(
+          "aria-selected",
+          "true",
+        ),
+      );
+      expect(tab(/First merge request/)).toHaveFocus();
+      expect(store().selectedPr?.id).toBe(String(FIRST.number));
+      expect(
+        store().workspaceTabHistory.entries.filter((entry) => entry === "home"),
+      ).toHaveLength(1);
+    },
+  );
+
+  it("a newer explicit third-tab activation retires the pending second and its late result", async () => {
+    openDocuments();
+    openThird();
+    const pending = deferred<Awaited<ReturnType<typeof validateRepo>>>();
+    vi.mocked(validateRepo).mockReturnValueOnce(pending.promise);
+    show();
+    fireEvent.click(screen.getByRole("button", { name: "Close team/repo !9" }));
+    expect(
+      screen.queryByRole("tab", { name: /Third merge request/ }),
+    ).toBeNull();
+    // The remaining tab chosen explicitly wins even when the old automatic
+    // successor returns afterwards.
+    await userEvent.click(tab(/First merge request/));
+    await waitFor(() =>
+      expect(tab(/First merge request/)).toHaveAttribute(
+        "aria-selected",
+        "true",
+      ),
+    );
+    await act(async () =>
+      pending.resolve({ root: SECOND.repoPath, name: SECOND.repoName }),
+    );
+    expect(store().selectedPr?.id).toBe(String(FIRST.number));
+    expect(
+      store().workDocuments.documents.some(
+        (doc) => documentId(doc) === documentId(third),
+      ),
+    ).toBe(false);
+  });
+
+  it("a failed repository successor does not resurrect the confirmed close", async () => {
+    store().openRepo({ root: "/repo/other", name: "Other checkout" });
+    store().openPr({
+      kind: "remote",
+      ref: String(FIRST.number),
+      repoPath: FIRST.repoPath,
+      repoName: FIRST.repoName,
+      section: "conversation",
+      document: FIRST,
+    });
+    const pending = deferred<Awaited<ReturnType<typeof validateRepo>>>();
+    vi.mocked(validateRepo).mockReturnValueOnce(pending.promise);
+    show();
+    fireEvent.click(screen.getByRole("button", { name: "Close team/repo !7" }));
+    expect(
+      screen.queryByRole("tab", { name: /First merge request/ }),
+    ).toBeNull();
+    await act(async () => pending.reject(new Error("checkout deleted")));
+    await waitFor(() => expect(store().view).toBe("mywork"));
+    expect(tab("My works")).toHaveAttribute("aria-selected", "true");
+    expect(tab(/Other checkout/)).toBeInTheDocument();
+    expect(store().repoPath).toBeNull();
+  });
+
+  it("refuses a successor whose validated checkout root changed", async () => {
+    openDocuments();
+    vi.mocked(validateRepo).mockResolvedValueOnce({
+      root: "/wrong/root",
+      name: "wrong",
+    });
+    show();
+    fireEvent.click(screen.getByRole("button", { name: "Close team/repo !8" }));
+    expect(
+      screen.queryByRole("tab", { name: /Second merge request/ }),
+    ).toBeNull();
+    await waitFor(() =>
+      expect(store().workDocumentConnection?.document).toMatchObject({
+        number: FIRST.number,
+      }),
+    );
+    expect(store().selectedPr).toBeNull();
+    expect(store().view).toBe("mywork");
+    expect(store().workDocuments.documents).toHaveLength(1);
+  });
+
+  it.each(["settings", "help", "all-worktrees", "explore"] as const)(
+    "opening %s during successor proof retires it and closing returns to Home",
+    async (utility) => {
+      openDocuments();
+      const pending = deferred<Awaited<ReturnType<typeof validateRepo>>>();
+      vi.mocked(validateRepo).mockReturnValueOnce(pending.promise);
+      show();
+      fireEvent.click(
+        screen.getByRole("button", { name: "Close team/repo !8" }),
+      );
+      expect(store().repoPath).toBeNull();
+      act(() => {
+        if (utility === "settings") store().openSettings();
+        else if (utility === "help") store().openHelp();
+        else if (utility === "all-worktrees") store().openAllWorktrees();
+        else store().openExplore();
+      });
+      expect(store().view).toBe(utility);
+      expect(store().previousView).toBe("mywork");
+      await act(async () =>
+        pending.resolve({ root: FIRST.repoPath, name: FIRST.repoName }),
+      );
+      expect(store().view).toBe(utility);
+      act(() => {
+        if (utility === "settings") store().requestCloseSettingsTab();
+        else if (utility === "help") store().closeHelp();
+        else if (utility === "all-worktrees") store().closeAllWorktrees();
+        else store().closeExplore();
+      });
+      expect(store().view).toBe("mywork");
+      expect(store().workDocuments.documents).toHaveLength(1);
+    },
+  );
+
+  it("an unconnected successor requests its own connection, not the closed MR", async () => {
+    const remote = { ...FIRST, title: "Remote only review", repoPath: "" };
+    store().addBackgroundWorkDocument(remote);
+    store().openPr({
+      kind: "remote",
+      ref: String(SECOND.number),
+      repoPath: SECOND.repoPath,
+      repoName: SECOND.repoName,
+      section: "conversation",
+      document: SECOND,
+    });
+    show();
+    fireEvent.click(screen.getByRole("button", { name: "Close team/repo !8" }));
+    expect(
+      screen.queryByRole("tab", { name: /Second merge request/ }),
+    ).toBeNull();
+    await waitFor(() =>
+      expect(store().workDocumentConnection?.document).toMatchObject({
+        title: remote.title,
+        repoPath: "",
+      }),
+    );
+    expect(store().workDocumentConnection?.closeDocumentId).toBeUndefined();
+    expect(store().view).toBe("mywork");
+    expect(tab(/Remote only review/)).toBeInTheDocument();
+  });
+
+  it("does not wait for a cold shell warmup on the already-validated successor", async () => {
+    openDocuments();
+    const warm = vi.fn(() => ({
+      settled: new Promise<void>(() => {
+        /* Never resolves in this test. */
+      }),
+      stillCurrent: () => true,
+    }));
+    registerRepoShellWarmup(warm);
+    try {
+      show();
+      fireEvent.click(
+        screen.getByRole("button", { name: "Close team/repo !8" }),
+      );
+      await waitFor(() =>
+        expect(tab(/First merge request/)).toHaveAttribute(
+          "aria-selected",
+          "true",
+        ),
+      );
+      expect(warm).not.toHaveBeenCalled();
+    } finally {
+      registerRepoShellWarmup(() => ({
+        settled: Promise.resolve(),
+        stillCurrent: () => true,
+      }));
+    }
   });
 });

@@ -1446,7 +1446,7 @@ export function PullRequestsPanel({
                   {isGitLab && <WorkMyReview review={status?.myReview} />}
                   <WorkItemLabels
                     item={{ labels: pr.labels?.map(({ name }) => name) }}
-                    className="flex-nowrap overflow-hidden [&_[data-slot=badge]]:rounded-[4px]"
+                    overflowRow
                   />
                 </span>
                 {isGitLab ? (

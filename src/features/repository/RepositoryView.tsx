@@ -225,11 +225,13 @@ export function RepositoryView({
   actionsOnly = false,
   detachedReviewDocument = false,
   titlebarHost,
+  reviewChatHost,
 }: {
   detailOnly?: boolean;
   actionsOnly?: boolean;
   detachedReviewDocument?: boolean;
   titlebarHost?: HTMLElement | null;
+  reviewChatHost?: HTMLElement | null;
 }) {
   const t = useT();
   const repoPath = useUiStore((s) => s.repoPath);
@@ -1344,6 +1346,11 @@ export function RepositoryView({
                 windowTitleSuffix={detailOnly ? APP_TITLE : undefined}
                 detachedReviewDocument={detailOnly && detachedReviewDocument}
                 titlebarHost={detailOnly ? titlebarHost : undefined}
+                reviewChatHost={
+                  detailOnly && detachedReviewDocument
+                    ? reviewChatHost
+                    : undefined
+                }
               />
             ) : deferredPr?.kind === "local" ? (
               <LocalPrView repoPath={repoPath} id={deferredPr.id} />
