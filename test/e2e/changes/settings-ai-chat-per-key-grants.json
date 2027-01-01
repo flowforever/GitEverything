@@ -1,0 +1,14 @@
+{
+  "kind": "feature",
+  "rationale": "Settings HTTP AI Chat starts with no values shared. A visible per-key selection authorizes only that turn's read projection and typed proposal; revocation, context change, cancellation or Stage consumes the grant. Normal Save and actual query readback remain separate. Qualify a private inactive native per-key contract descriptor without registering or discovering it in a repository-scoped principal. Candidate scope only, no native or historical admission.",
+  "fragments": [
+    "changelog.d/changed-settings-ai-chat-per-key-context.md"
+  ],
+  "cases": [
+    "GE-AI-005"
+  ],
+  "assertions": [
+    "src/test/settings-agent-capability.test.ts",
+    "src/test/settings-leave-guard.test.tsx"
+  ]
+}

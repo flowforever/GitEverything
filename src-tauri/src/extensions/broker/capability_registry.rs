@@ -6,6 +6,8 @@
 #![allow(dead_code)]
 pub(in crate::extensions::broker) mod user_mode;
 mod user_mode_core;
+#[cfg(test)]
+mod settings_public_contract;
 pub(in crate::extensions::broker) mod user_local_agent;
 use user_local_agent::LocalAgentRunScope;
 use super::*;

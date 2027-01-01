@@ -1,0 +1,13 @@
+{
+  "kind": "feature",
+  "rationale": "Selected-value HTTP Settings turns use an actual Core native main-window owner scope, exact selected snapshot and one-shot Stage receipt. Native denial blocks model disclosure or staging; current UI scope and local draft are rechecked on asynchronous completion. No native config mutation, Agent principal, CLI tool registration or provider call. Native source/renderer candidate scope only.",
+  "fragments": [
+    "changelog.d/changed-settings-ai-chat-native-surface.md"
+  ],
+  "cases": [
+    "GE-AI-005"
+  ],
+  "assertions": [
+    "src/test/settings-leave-guard.test.tsx"
+  ]
+}

@@ -1,0 +1,1 @@
+- Settings AI Chat verifies the current native Settings window and selected fields before sharing preference values or staging an exact suggestion. Normal Stage change and Save remain the only user actions. Closing or changing the Settings context retires the old suggestion.

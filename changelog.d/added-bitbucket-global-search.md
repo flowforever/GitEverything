@@ -1,0 +1,1 @@
+- Search known Bitbucket Cloud repositories' open, merged and declined pull requests in Global Search, including available descriptions and optional bounded discussions. Bitbucket Cloud's removed issue tracker is not queried.

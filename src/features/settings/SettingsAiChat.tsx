@@ -1,18 +1,32 @@
 import { XIcon } from "@phosphor-icons/react";
 import { useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
 import { isCliProvider } from "@/lib/ai/providers";
 import type { AiSettings } from "@/lib/ai/types";
 import { useT } from "@/lib/i18n/runtime";
+import { useLatestRef } from "@/lib/use-latest-ref";
 import {
+  issuePublicSettingGrant,
+  PUBLIC_SETTING_KEYS,
+  type PublicSettingGrant,
   type PublicSettingKey,
   type PublicSettingSnapshot,
   previewPublicSetting,
+  readGrantedPublicSettings,
+  revokePublicSettingGrant,
   SETTINGS_AGENT_CONTRACT,
   type SettingProposal,
   stageConfirmedPublicSetting,
 } from "./settings-agent-capability";
+import {
+  beginNativeSettingsSurface,
+  type NativeSettingsSurface,
+  prepareNativeSettingsOffer,
+  revokeNativeSettingsSurface,
+  stageNativeSettingsOffer,
+} from "./settings-native-surface";
 
 const MAX_INPUT = 4000;
 const MAX_OUTPUT = 16000;
@@ -39,6 +53,7 @@ function decodeReply(
   text: string,
   saved: PublicSettingSnapshot,
   draft: PublicSettingSnapshot,
+  grant: PublicSettingGrant,
 ): Reply | null {
   try {
     const result = JSON.parse(text) as Record<string, unknown> | null;
@@ -57,7 +72,7 @@ function decodeReply(
     const proposal =
       result.proposal === null
         ? null
-        : previewPublicSetting(result.proposal, saved, draft);
+        : previewPublicSetting(result.proposal, saved, draft, grant);
     if (result.proposal !== null && !proposal) return null;
     return { answer: result.answer, proposal };
   } catch {
@@ -67,7 +82,8 @@ function decodeReply(
 
 /**
  * HTTP-provider Settings assistance using the existing guarded model client.
- * The model only receives a fixed UI section and five typed public preferences.
+ * The model receives a fixed UI section and only public preferences explicitly
+ * selected by the user for this context. Each turn gets an affine local grant.
  * There is intentionally no CLI launch, tool executor or direct file/store write.
  * A response is untrusted text. The model's optional proposal is previewed, and
  * only an explicit UI click can stage it in the existing Settings draft. The
@@ -92,11 +108,18 @@ export function SettingsAiChat({
 }) {
   const t = useT();
   const [input, setInput] = useState("");
+  const [selected, setSelected] = useState<PublicSettingKey[]>([]);
   const [reply, setReply] = useState<Reply | null>(null);
   const [staged, setStaged] = useState<SettingProposal | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [stageBusy, setStageBusy] = useState(false);
+  const stageRef = useRef<symbol | null>(null);
+  const nativeRef = useRef<NativeSettingsSurface | null>(null);
+  const offerRef = useRef<string | null>(null);
+  const latest = useLatestRef({ saved, getDraft, canStage, setField });
   const pending = useRef<AbortController | null>(null);
+  const grantRef = useRef<PublicSettingGrant | null>(null);
   const unsupported = isCliProvider(provider.provider);
   // Exact local configuration identity is never sent as prompt context. A
   // changed provider/model/endpoint or section invalidates an old result/offer.
@@ -116,11 +139,47 @@ export function SettingsAiChat({
     setStaged(null);
     setError("");
     setBusy(false);
+    setStageBusy(false);
+    setSelected([]);
     return () => {
       pending.current?.abort();
       pending.current = null;
+      if (grantRef.current) revokePublicSettingGrant(grantRef.current);
+      grantRef.current = null;
+      if (nativeRef.current) revokeNativeSettingsSurface(nativeRef.current);
+      nativeRef.current = null;
+      offerRef.current = null;
+      stageRef.current = null;
     };
   }, [scope]);
+
+  function retireGrant() {
+    if (grantRef.current) revokePublicSettingGrant(grantRef.current);
+    grantRef.current = null;
+    if (nativeRef.current) revokeNativeSettingsSurface(nativeRef.current);
+    nativeRef.current = null;
+    offerRef.current = null;
+    stageRef.current = null;
+    setStageBusy(false);
+  }
+
+  function togglePreference(key: PublicSettingKey, checked: boolean) {
+    // Revoking any selection invalidates the entire pending turn, including
+    // a reply completed just before the selection changed. Never auto-resend.
+    pending.current?.abort();
+    pending.current = null;
+    retireGrant();
+    setBusy(false);
+    setReply(null);
+    setError("");
+    setSelected((keys) =>
+      checked
+        ? keys.includes(key)
+          ? keys
+          : [...keys, key]
+        : keys.filter((k) => k !== key),
+    );
+  }
 
   async function ask() {
     const question = input.trim();
@@ -128,6 +187,7 @@ export function SettingsAiChat({
       !question ||
       unsupported ||
       pending.current ||
+      stageRef.current ||
       question.length > MAX_INPUT
     )
       return;
@@ -135,6 +195,16 @@ export function SettingsAiChat({
     const isScopeCurrent = () => activeScope.current === scopeAtStart;
     const initialSaved = saved;
     const initialDraft = getDraft();
+    retireGrant();
+    const grant = issuePublicSettingGrant(selected);
+    if (!grant) return;
+    grantRef.current = grant;
+    const sharedSaved = readGrantedPublicSettings(initialSaved, grant);
+    const sharedDraft = readGrantedPublicSettings(initialDraft, grant);
+    if (!sharedSaved || !sharedDraft) {
+      retireGrant();
+      return;
+    }
     const run = new AbortController();
     pending.current = run;
     setBusy(true);
@@ -142,6 +212,37 @@ export function SettingsAiChat({
     setStaged(null);
     setError("");
     try {
+      // Selected values must acquire a real native Core Settings scope before
+      // any model disclosure. No-values questions remain available without a
+      // native grant, but cannot produce a change proposal.
+      let nativeContext: NativeSettingsSurface | null = null;
+      if (selected.length) {
+        try {
+          nativeContext = await beginNativeSettingsSurface(
+            section,
+            sharedSaved,
+            sharedDraft,
+          );
+        } catch {
+          if (pending.current === run && isScopeCurrent()) {
+            retireGrant();
+            setError(
+              "Native Settings context unavailable. No preference values were shared.",
+            );
+          }
+          return;
+        }
+        if (
+          run.signal.aborted ||
+          pending.current !== run ||
+          !isScopeCurrent() ||
+          grantRef.current !== grant
+        ) {
+          revokeNativeSettingsSurface(nativeContext);
+          return;
+        }
+        nativeRef.current = nativeContext;
+      }
       const { createAiClient } = await import("@/lib/ai/client");
       const client = await createAiClient(provider);
       if (run.signal.aborted || pending.current !== run || !isScopeCurrent())
@@ -152,8 +253,8 @@ export function SettingsAiChat({
         prompt: JSON.stringify({
           section,
           capability: SETTINGS_AGENT_CONTRACT,
-          preferences: initialSaved,
-          unsavedPreferences: initialDraft,
+          preferences: nativeContext?.saved ?? sharedSaved,
+          unsavedPreferences: nativeContext?.draft ?? sharedDraft,
           question,
         }),
         abortSignal: run.signal,
@@ -169,21 +270,68 @@ export function SettingsAiChat({
       }
       if (run.signal.aborted || pending.current !== run || !isScopeCurrent())
         return;
-      const decoded = decodeReply(buffer, initialSaved, initialDraft);
+      const decoded = decodeReply(buffer, initialSaved, initialDraft, grant);
       if (!decoded) {
+        retireGrant();
         setError(
           "The assistant returned an invalid or unsupported proposal. Nothing was changed.",
         );
         return;
       }
+      if (decoded.proposal) {
+        if (
+          !nativeContext ||
+          nativeRef.current !== nativeContext ||
+          grantRef.current !== grant
+        ) {
+          retireGrant();
+          setError(
+            "Native Settings context unavailable. No preference was changed.",
+          );
+          return;
+        }
+        let offer: string;
+        try {
+          offer = await prepareNativeSettingsOffer(
+            nativeContext,
+            decoded.proposal,
+          );
+        } catch {
+          if (
+            pending.current === run &&
+            isScopeCurrent() &&
+            nativeRef.current === nativeContext &&
+            grantRef.current === grant
+          ) {
+            retireGrant();
+            setReply({ answer: decoded.answer, proposal: null });
+            setInput("");
+            setError(
+              "Native Settings context unavailable. No preference was changed.",
+            );
+          }
+          return;
+        }
+        if (
+          run.signal.aborted ||
+          pending.current !== run ||
+          !isScopeCurrent() ||
+          nativeRef.current !== nativeContext ||
+          grantRef.current !== grant
+        )
+          return;
+        offerRef.current = offer;
+      } else retireGrant();
       setReply(decoded);
       setInput("");
     } catch {
       // Do not echo provider exception details, raw responses or prompts.
-      if (pending.current === run)
+      if (pending.current === run) {
+        retireGrant();
         setError(
           "Settings assistance failed or was cancelled. Nothing was changed.",
         );
+      }
     } finally {
       if (pending.current === run) {
         pending.current = null;
@@ -195,23 +343,83 @@ export function SettingsAiChat({
   function cancel() {
     pending.current?.abort();
     pending.current = null;
+    retireGrant();
     setBusy(false);
     setReply(null);
     setError("Cancelled. Nothing was changed.");
   }
 
-  function stage() {
-    if (!reply?.proposal || !canStage) return;
-    const proposal = reply.proposal;
-    if (!stageConfirmedPublicSetting(proposal, saved, getDraft(), setField)) {
-      setError(
-        "The saved setting or draft changed. Ask again to review the current value.",
-      );
-      setReply(null);
+  async function stage() {
+    if (
+      !reply?.proposal ||
+      !canStage ||
+      !grantRef.current ||
+      !nativeRef.current ||
+      !offerRef.current ||
+      stageRef.current
+    )
       return;
+    const proposal = reply.proposal;
+    const grant = grantRef.current;
+    const native = nativeRef.current;
+    const offer = offerRef.current;
+    const ticket = Symbol("settings-stage");
+    stageRef.current = ticket;
+    setStageBusy(true);
+    const stillCurrent = () =>
+      stageRef.current === ticket &&
+      grantRef.current === grant &&
+      nativeRef.current === native &&
+      activeScope.current === scope;
+    try {
+      // Native consumes the exact owner/key/offer and current snapshot.
+      // It cannot change configuration. The existing trusted form still
+      // rechecks the live values after this asynchronous acknowledgement.
+      const before = latest.current;
+      const authorized = await stageNativeSettingsOffer(
+        native,
+        offer,
+        proposal,
+        before.saved[proposal.key],
+        before.getDraft()[proposal.key],
+      );
+      if (!stillCurrent()) return;
+      const current = latest.current;
+      if (
+        !authorized ||
+        !current.canStage ||
+        !stageConfirmedPublicSetting(
+          proposal,
+          current.saved,
+          current.getDraft(),
+          grant,
+          current.setField,
+        )
+      ) {
+        retireGrant();
+        setError(
+          "The saved setting or draft changed. Ask again to review the current value.",
+        );
+        setReply(null);
+        return;
+      }
+      retireGrant();
+      setStaged(proposal);
+      setReply({ ...reply, proposal: null });
+    } catch {
+      if (stillCurrent()) {
+        retireGrant();
+        setError(
+          "The saved setting or draft changed. Ask again to review the current value.",
+        );
+        setReply(null);
+      }
+    } finally {
+      if (stageRef.current === ticket) {
+        stageRef.current = null;
+        setStageBusy(false);
+      }
     }
-    setStaged(proposal);
-    setReply({ ...reply, proposal: null });
   }
 
   return (
@@ -242,6 +450,28 @@ export function SettingsAiChat({
         </p>
       ) : (
         <>
+          <fieldset className="max-h-36 shrink-0 space-y-1 overflow-auto rounded-md border p-2 text-xs">
+            <legend className="px-1 font-medium">
+              {t("Share preference values")}
+            </legend>
+            <p className="text-muted-foreground">
+              {t(
+                "Only selected preferences are shared and may be proposed. You can ask questions without sharing values.",
+              )}
+            </p>
+            {PUBLIC_SETTING_KEYS.map((key) => (
+              <label key={key} className="flex items-center gap-2">
+                <Checkbox
+                  checked={selected.includes(key)}
+                  onCheckedChange={(checked) =>
+                    togglePreference(key, checked === true)
+                  }
+                  aria-label={t(labels[key])}
+                />
+                <span>{t(labels[key])}</span>
+              </label>
+            ))}
+          </fieldset>
           <div
             className="min-h-0 flex-1 space-y-3 overflow-auto"
             aria-live="polite"
@@ -263,13 +493,20 @@ export function SettingsAiChat({
                 <p>
                   {t("Proposed value")}: {String(reply.proposal.value)}
                 </p>
-                <Button size="sm" onClick={stage} disabled={!canStage}>
+                <Button
+                  size="sm"
+                  onClick={() => void stage()}
+                  disabled={!canStage || stageBusy}
+                >
                   {t("Stage change")}
                 </Button>
                 <Button
                   size="sm"
                   variant="ghost"
-                  onClick={() => setReply({ ...reply, proposal: null })}
+                  onClick={() => {
+                    retireGrant();
+                    setReply({ ...reply, proposal: null });
+                  }}
                 >
                   {t("Dismiss")}
                 </Button>
@@ -312,7 +549,10 @@ export function SettingsAiChat({
               {t("Cancel")}
             </Button>
           ) : (
-            <Button disabled={!input.trim()} onClick={() => void ask()}>
+            <Button
+              disabled={!input.trim() || stageBusy}
+              onClick={() => void ask()}
+            >
               {t("Send")}
             </Button>
           )}

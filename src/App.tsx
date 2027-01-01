@@ -689,6 +689,7 @@ function App() {
       {documentConnection && (
         <ConnectWorkRepoDialog
           item={workItemFromDocument(documentConnection.document)}
+          closeWorkTabId={closeableTab}
           onClose={() => useUiStore.getState().clearWorkDocumentConnection()}
           onConnected={async (repo, stillValid) => {
             if (!stillValid()) return;

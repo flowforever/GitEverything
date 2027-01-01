@@ -1,0 +1,327 @@
+{
+  "capabilityId": "giteverything.settings-public-preferences",
+  "version": "1.0.0",
+  "schemaDigest": "f7b6a8443ad689aa453cf3154bcc51dc8057c9ea6ff4b80426078806a4a41446",
+  "operations": [
+    {
+      "name": "read-close-to-tray",
+      "kind": "request",
+      "request": {
+        "type": "null"
+      },
+      "response": {
+        "type": "object",
+        "properties": {
+          "saved": {
+            "type": "boolean"
+          },
+          "draft": {
+            "type": "boolean"
+          },
+          "revision": {
+            "type": "string",
+            "maxBytes": 64
+          }
+        },
+        "required": [
+          "saved",
+          "draft",
+          "revision"
+        ]
+      },
+      "maxRequestBytes": 16,
+      "maxResponseBytes": 192,
+      "timeoutMs": 5000
+    },
+    {
+      "name": "propose-close-to-tray",
+      "kind": "request",
+      "request": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "boolean"
+          },
+          "expectedRevision": {
+            "type": "string",
+            "maxBytes": 64
+          }
+        },
+        "required": [
+          "value",
+          "expectedRevision"
+        ]
+      },
+      "response": {
+        "type": "object",
+        "properties": {
+          "proposed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "proposed"
+        ]
+      },
+      "maxRequestBytes": 128,
+      "maxResponseBytes": 64,
+      "timeoutMs": 5000
+    },
+    {
+      "name": "read-create-prs-as-draft",
+      "kind": "request",
+      "request": {
+        "type": "null"
+      },
+      "response": {
+        "type": "object",
+        "properties": {
+          "saved": {
+            "type": "boolean"
+          },
+          "draft": {
+            "type": "boolean"
+          },
+          "revision": {
+            "type": "string",
+            "maxBytes": 64
+          }
+        },
+        "required": [
+          "saved",
+          "draft",
+          "revision"
+        ]
+      },
+      "maxRequestBytes": 16,
+      "maxResponseBytes": 192,
+      "timeoutMs": 5000
+    },
+    {
+      "name": "propose-create-prs-as-draft",
+      "kind": "request",
+      "request": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "boolean"
+          },
+          "expectedRevision": {
+            "type": "string",
+            "maxBytes": 64
+          }
+        },
+        "required": [
+          "value",
+          "expectedRevision"
+        ]
+      },
+      "response": {
+        "type": "object",
+        "properties": {
+          "proposed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "proposed"
+        ]
+      },
+      "maxRequestBytes": 128,
+      "maxResponseBytes": 64,
+      "timeoutMs": 5000
+    },
+    {
+      "name": "read-show-selection-hint",
+      "kind": "request",
+      "request": {
+        "type": "null"
+      },
+      "response": {
+        "type": "object",
+        "properties": {
+          "saved": {
+            "type": "boolean"
+          },
+          "draft": {
+            "type": "boolean"
+          },
+          "revision": {
+            "type": "string",
+            "maxBytes": 64
+          }
+        },
+        "required": [
+          "saved",
+          "draft",
+          "revision"
+        ]
+      },
+      "maxRequestBytes": 16,
+      "maxResponseBytes": 192,
+      "timeoutMs": 5000
+    },
+    {
+      "name": "propose-show-selection-hint",
+      "kind": "request",
+      "request": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "boolean"
+          },
+          "expectedRevision": {
+            "type": "string",
+            "maxBytes": 64
+          }
+        },
+        "required": [
+          "value",
+          "expectedRevision"
+        ]
+      },
+      "response": {
+        "type": "object",
+        "properties": {
+          "proposed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "proposed"
+        ]
+      },
+      "maxRequestBytes": 128,
+      "maxResponseBytes": 64,
+      "timeoutMs": 5000
+    },
+    {
+      "name": "read-show-board-selection-hint",
+      "kind": "request",
+      "request": {
+        "type": "null"
+      },
+      "response": {
+        "type": "object",
+        "properties": {
+          "saved": {
+            "type": "boolean"
+          },
+          "draft": {
+            "type": "boolean"
+          },
+          "revision": {
+            "type": "string",
+            "maxBytes": 64
+          }
+        },
+        "required": [
+          "saved",
+          "draft",
+          "revision"
+        ]
+      },
+      "maxRequestBytes": 16,
+      "maxResponseBytes": 192,
+      "timeoutMs": 5000
+    },
+    {
+      "name": "propose-show-board-selection-hint",
+      "kind": "request",
+      "request": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "boolean"
+          },
+          "expectedRevision": {
+            "type": "string",
+            "maxBytes": 64
+          }
+        },
+        "required": [
+          "value",
+          "expectedRevision"
+        ]
+      },
+      "response": {
+        "type": "object",
+        "properties": {
+          "proposed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "proposed"
+        ]
+      },
+      "maxRequestBytes": 128,
+      "maxResponseBytes": 64,
+      "timeoutMs": 5000
+    },
+    {
+      "name": "read-show-line-stage-hint",
+      "kind": "request",
+      "request": {
+        "type": "null"
+      },
+      "response": {
+        "type": "object",
+        "properties": {
+          "saved": {
+            "type": "boolean"
+          },
+          "draft": {
+            "type": "boolean"
+          },
+          "revision": {
+            "type": "string",
+            "maxBytes": 64
+          }
+        },
+        "required": [
+          "saved",
+          "draft",
+          "revision"
+        ]
+      },
+      "maxRequestBytes": 16,
+      "maxResponseBytes": 192,
+      "timeoutMs": 5000
+    },
+    {
+      "name": "propose-show-line-stage-hint",
+      "kind": "request",
+      "request": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "boolean"
+          },
+          "expectedRevision": {
+            "type": "string",
+            "maxBytes": 64
+          }
+        },
+        "required": [
+          "value",
+          "expectedRevision"
+        ]
+      },
+      "response": {
+        "type": "object",
+        "properties": {
+          "proposed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "proposed"
+        ]
+      },
+      "maxRequestBytes": 128,
+      "maxResponseBytes": 64,
+      "timeoutMs": 5000
+    }
+  ]
+}

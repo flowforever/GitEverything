@@ -445,6 +445,75 @@ pub async fn bb_get_json<T: serde::de::DeserializeOwned>(
         .map_err(|e| bb_unreadable(what, format!("could not parse Bitbucket {what}: {e}")))
 }
 
+/// A separate read-only client for global search: never follow redirects and
+/// never return provider error bodies or oversized payloads to the renderer.
+static GLOBAL_SEARCH_CLIENT: OnceLock<Option<Client>> = OnceLock::new();
+const GLOBAL_SEARCH_BODY_LIMIT: usize = 8 * 1024 * 1024;
+
+pub(super) fn credential_generation() -> u64 {
+    CREDENTIAL_GENERATION.load(Ordering::Acquire)
+}
+
+fn global_search_url(path_or_url: &str) -> AppResult<reqwest::Url> {
+    let unavailable = || AppError::Bitbucket("Bitbucket search response unavailable.".into());
+    let url = reqwest::Url::parse(&resolve_url(path_or_url)?).map_err(|_| unavailable())?;
+    if url.scheme() != "https" || url.host_str() != Some("api.bitbucket.org")
+        || url.port().is_some() || !url.username().is_empty() || url.password().is_some()
+        || !url.path().starts_with("/2.0/") || url.fragment().is_some() {
+        return Err(unavailable());
+    }
+    Ok(url)
+}
+
+pub(super) async fn bb_global_search_json<T: serde::de::DeserializeOwned>(
+    creds: &BbCredentials,
+    path_or_url: &str,
+) -> AppResult<T> {
+    let unavailable = || AppError::Bitbucket("Bitbucket search response unavailable.".into());
+    let url = global_search_url(path_or_url)?;
+    let client = GLOBAL_SEARCH_CLIENT.get_or_init(|| {
+        Client::builder()
+            .user_agent(concat!("GitDesktop/", env!("CARGO_PKG_VERSION")))
+            .connect_timeout(CONNECT_TIMEOUT)
+            .timeout(Duration::from_secs(30))
+            .redirect(reqwest::redirect::Policy::none())
+            .build().ok()
+    }).as_ref().ok_or_else(unavailable)?;
+    let mut response = client.get(url).basic_auth(&creds.email, Some(&creds.token))
+        .header(reqwest::header::ACCEPT, "application/json")
+        .send().await.map_err(|_| unavailable())?;
+    if !response.status().is_success()
+        || response.content_length().is_some_and(|size| size > GLOBAL_SEARCH_BODY_LIMIT as u64) {
+        return Err(unavailable());
+    }
+    let mut body = Vec::new();
+    while let Some(chunk) = response.chunk().await.map_err(|_| unavailable())? {
+        if chunk.len() > GLOBAL_SEARCH_BODY_LIMIT - body.len() { return Err(unavailable()); }
+        body.extend_from_slice(&chunk);
+    }
+    serde_json::from_slice(&body).map_err(|_| unavailable())
+}
+
+#[cfg(test)]
+mod global_search_url_tests {
+    use super::*;
+
+    #[test]
+    fn global_search_never_targets_a_foreign_origin() {
+        assert_eq!(global_search_url("user").unwrap().as_str(), "https://api.bitbucket.org/2.0/user");
+        for bad in [
+            "https://api.bitbucket.org.evil.test/2.0/user",
+            "http://127.0.0.1:9000/2.0/user",
+            "https://api.bitbucket.org:444/2.0/user",
+            "https://x@api.bitbucket.org/2.0/user",
+            "https://api.bitbucket.org/other/user",
+            "https://api.bitbucket.org/2.0/user#fragment",
+        ] {
+            assert!(global_search_url(bad).is_err(), "{bad}");
+        }
+    }
+}
+
 /// GET that returns (status, body) for ANY status instead of mapping non-2xx
 /// to AppError — the Code Insights classifier discriminates on both.
 pub async fn bb_get_classified(

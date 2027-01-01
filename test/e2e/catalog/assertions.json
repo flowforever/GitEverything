@@ -399,6 +399,22 @@
         {
           "path": "src/test/remote-mr-close-tab.test.tsx",
           "title": "still closes a cloned MR from its focused draft editor"
+        },
+        {
+          "path": "src/test/close-review-tab-hotkey.test.tsx",
+          "title": "consumes Ctrl+W in a modal and restores the underlying action after Escape"
+        },
+        {
+          "path": "src/test/close-review-tab-hotkey.test.tsx",
+          "title": "consumes Cmd+W in a modal and restores the underlying action after Escape"
+        },
+        {
+          "path": "src/test/close-review-tab-hotkey.test.tsx",
+          "title": "consumes configured Close work tab in a modal and restores the underlying action after Escape"
+        },
+        {
+          "path": "src/test/remote-mr-close-tab.test.tsx",
+          "title": "does not give an unrelated modal the idle connection tab's close exemption"
         }
       ]
     },
@@ -571,6 +587,22 @@
         {
           "path": "src/test/palette-rendered-selection.test.ts",
           "title": "does not capture a cross-side range outside the existing readonly caret contract"
+        },
+        {
+          "path": "src/test/global-search-provider.test.ts",
+          "title": "uses the live account UUID and one opaque PR continuation, not the issue tracker"
+        },
+        {
+          "path": "src/test/global-search-provider.test.ts",
+          "title": "reports a partial result and never searches using a fallback display name"
+        },
+        {
+          "path": "src/test/global-search-provider.test.ts",
+          "title": "keeps github discussion handles pending, discovers later replies, and doesn't resend earlier pages"
+        },
+        {
+          "path": "src/test/global-search-provider.test.ts",
+          "title": "keeps gitlab discussion handles pending, discovers later replies, and doesn't resend earlier pages"
         }
       ]
     },
@@ -1755,6 +1787,54 @@
         {
           "path": "src/test/settings-leave-guard.test.tsx",
           "title": "rejects a model response targeting a credential or unsupported Settings field"
+        },
+        {
+          "path": "src/test/settings-agent-capability.test.ts",
+          "title": "shares no values without selection and only the selected field with its actual grant"
+        },
+        {
+          "path": "src/test/settings-agent-capability.test.ts",
+          "title": "revokes a granted proposal on context loss and denies a different same-key grant"
+        },
+        {
+          "path": "src/test/settings-leave-guard.test.tsx",
+          "title": "does not send any preference values or accept a proposal without an explicit per-key share"
+        },
+        {
+          "path": "src/test/settings-leave-guard.test.tsx",
+          "title": "revoking a shared field cancels the active turn and rejects its late proposal"
+        },
+        {
+          "path": "src/test/settings-leave-guard.test.tsx",
+          "title": "a completed proposal is retired when the user unshares its field"
+        },
+        {
+          "path": "src/test/settings-leave-guard.test.tsx",
+          "title": "blocks model disclosure when the native Settings owner is unavailable"
+        },
+        {
+          "path": "src/test/settings-leave-guard.test.tsx",
+          "title": "revokes an obsolete native context returned after sharing was cancelled"
+        },
+        {
+          "path": "src/test/settings-leave-guard.test.tsx",
+          "title": "rejects an inconsistent native selected-value receipt before the model call"
+        },
+        {
+          "path": "src/test/settings-leave-guard.test.tsx",
+          "title": "closing Settings AI Chat revokes the exact native surface and reopens with no old grant"
+        },
+        {
+          "path": "src/test/settings-leave-guard.test.tsx",
+          "title": "fails closed when the native offer is denied or malformed"
+        },
+        {
+          "path": "src/test/settings-leave-guard.test.tsx",
+          "title": "rejects native Stage acknowledgement after the local Settings draft changed"
+        },
+        {
+          "path": "src/test/settings-leave-guard.test.tsx",
+          "title": "does not stage after a denied native Stage action even when the local grant is current"
         }
       ]
     },

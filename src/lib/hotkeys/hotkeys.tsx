@@ -7,6 +7,7 @@ import {
 } from "react";
 import { useSettings } from "@/lib/settings/queries";
 import { useUiStore } from "@/lib/stores/ui";
+import { pendingWorkDocumentConnectionId } from "@/lib/stores/work-documents";
 import {
   consumeRequiresDispatch,
   eventToBinding,
@@ -146,6 +147,26 @@ export function useHotkeysListener() {
     const editing = isEditableTarget(e.target);
     const modalFocused = focusInOpenModal();
     const target = e.target instanceof HTMLElement ? e.target : null;
+    // A covered work tab must not close from a normal modal's focused
+    // control. Still consume the chord so it cannot close the native window.
+    // The only exception is the idle connection prompt for the exact
+    // existing unconnected MR tab: that prompt is the tab's own surface.
+    if (
+      (id === "work-close-review" || id === "work-close-document") &&
+      modalFocused &&
+      hasLiveHandler(id)
+    ) {
+      const owner = document.activeElement
+        ?.closest('[data-slot="dialog-content"][data-open]')
+        ?.getAttribute("data-close-work-tab");
+      if (
+        !owner ||
+        owner !== pendingWorkDocumentConnectionId(useUiStore.getState())
+      ) {
+        e.preventDefault();
+        return;
+      }
+    }
     // F5 is Fetch in repositories. On My Works it refreshes the queue, even
     // from its search box, without adding a conflicting registry default.
     if (
