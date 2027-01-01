@@ -24,8 +24,14 @@ jobs:
           tree="0476e948c0ac13e502f037bdab42c18a9a880438"
           def git(*args):return subprocess.check_output(["git",*args],text=True).strip()
           assert git("rev-parse","HEAD")==os.environ["GITHUB_SHA"]
-          assert git("rev-parse","HEAD^")==source and git("rev-parse",source+"^{tree}")==tree
+          attempt1="03bc2db55cccc32a8aee4e90bfb28e9a2cc555b4"
+          assert git("rev-parse","HEAD^")==attempt1 and git("rev-parse","HEAD^^")==source and git("rev-parse",source+"^{tree}")==tree
           assert len(git("rev-list","--parents","-n","1","HEAD").split())==2
+          assert len(git("rev-list","--parents","-n","1",attempt1).split())==2
+          assert set(git("diff","--name-status",attempt1,"HEAD").splitlines())=={
+            "M\t.github/workflows/e2e-published-history-smoke-015114.yml",
+            "M\ttest/e2e/published-history-smoke/history_driver.py",
+          }
           expected={
             ".github/workflows/e2e-published-history-smoke-015114.yml",
             "test/e2e/published-history-smoke/README.md",
@@ -36,6 +42,7 @@ jobs:
             "test/e2e/published-history-smoke/run-linux.sh",
             "test/e2e/published-history-smoke/test_history_fixture.py",
           }
+          assert set(git("diff","--name-status",source,attempt1).splitlines())=={"A\t"+p for p in expected}
           assert set(git("diff","--name-status",source,"HEAD").splitlines())=={"A\t"+p for p in expected}
           for name in expected:
             assert subprocess.check_output(["git","show","HEAD:"+name])==pathlib.Path(name).read_bytes(),name

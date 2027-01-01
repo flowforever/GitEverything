@@ -97,7 +97,7 @@ def runner(m):
         def __init__(self,a,A,r,f):
             super().__init__(a,A)
             self.release=r;self.fixture=f;self.stage="qualify"
-            self.metrics=[];self.cases=[]
+            self.metrics=[];self.cases=[];self.hit_diagnostics={}
         def receipt(self,outcome,error=None):
             x={"schemaVersion":1,"layer":"signed-published-history-regression",
                "caseAdmitted":False,"scope":"one Linux extracted signed AppImage, real local Git, offline and synthetic; not physical, MR, other platforms or history admission",
@@ -122,26 +122,76 @@ def runner(m):
             if root is None:return []
             return [n for n in self.descendants(root) if n.get_role() in roles and
                     self.showing(n) and self.owner(n.get_process_id())]
+        def hit_chain(self,node,root):
+            # Exact owned AX ancestry, not names or arbitrary nearby controls.
+            chain=[]
+            for _ in range(37):
+                need(node is not None and self.owner(node.get_process_id()),"foreign or missing AX ancestry")
+                chain.append(node)
+                if node==root:return list(reversed(chain))
+                node=node.get_parent()
+            raise RuntimeError("AX ancestry does not reach owned main")
+        def describe_hit(self,node):
+            if node is None:return None
+            try:return {"role":str(node.get_role()),"name":self.name(node)[:120],
+                        "owned":self.owner(node.get_process_id())}
+            except Exception:return {"unavailable":True}
+        def keep_hit_diagnostic(self,node,trace):
+            # Bounded only for already matched synthetic rows/markers; no
+            # arbitrary accessible text collection, no screenshot inference.
+            try:key=(self.stage,str(node.get_role()),self.name(node)[:120])
+            except Exception:key=(self.stage,"unavailable","")
+            if key not in self.hit_diagnostics and len(self.hit_diagnostics)>=80:return
+            self.hit_diagnostics[key]=trace
         def hit_rect(self,node):
-            # Wheel coordinates come solely from an owned live AX target, not
-            # screenshot OCR or guesses. Require actual AX hit identity or
-            # bounded owned descendant and current foreground on every input.
-            need(self.owner(node.get_process_id()) and self.showing(node),"unowned/offscreen AX target")
-            comp=node.get_component_iface()
-            need(comp is not None,"AX target lacks component geometry")
-            rect=rectangle(comp.get_extents(self.A.CoordType.SCREEN))
-            need(contains(self.bounds(),rect),"AX target is outside exact owned client")
-            x,y,w,h=rect;pt=(x+w//2,y+h//2)
-            root=self.main();rcomp=root.get_component_iface() if root else None
-            need(rcomp is not None,"main AX hit interface unavailable")
-            hit=rcomp.get_accessible_at_point(*pt,self.A.CoordType.SCREEN)
-            need(hit is not None,"actual AX hit unavailable")
-            for _ in range(16):
-                need(self.owner(hit.get_process_id()),"foreign AX hit")
-                if hit==node:return rect
-                hit=hit.get_parent()
-                if hit is None:break
-            raise RuntimeError("AX pointer does not hit the qualified visible target")
+            # V1 actual owned role43 GE_HISTORY_120 + exact SHA was visible
+            # but main-frame hit test never qualified. A native GTK frame can
+            # report its WebKit ancestor rather than the deepest accessible.
+            # Qualify only that actual chain and descend by *semantic* hits;
+            # an unrelated sibling, null/foreign hit or unqualified leaf
+            # remains a failure. No visual-coordinate fallback.
+            trace={"stage":self.stage,"target":self.describe_hit(node),"steps":[]}
+            try:
+                need(self.owner(node.get_process_id()) and self.showing(node),"unowned/offscreen AX target")
+                need(m.command("xdotool","getactivewindow")==self.window,"main not foreground")
+                comp=node.get_component_iface()
+                need(comp is not None,"AX target lacks component geometry")
+                rect=rectangle(comp.get_extents(self.A.CoordType.SCREEN));trace["targetRect"]=rect
+                bounds=self.bounds();trace["x11Client"]=bounds
+                need(contains(bounds,rect),"AX target is outside exact owned client")
+                x,y,w,h=rect;pt=(x+w//2,y+h//2);trace["point"]=pt
+                need(comp.contains(*pt,self.A.CoordType.SCREEN),"AX target does not contain its own center")
+                root=self.main();need(root is not None,"owned main unavailable")
+                chain=self.hit_chain(node,root)
+                need(len(chain)<=37,"AX hit chain bound exceeded")
+                for ancestor in chain:
+                    c=ancestor.get_component_iface()
+                    if c is None:
+                        # WebKit anonymous grouping may have no Component.
+                        # It cannot supply a hit; only the next identified
+                        # owned native component may refine the hit.
+                        trace["steps"].append({"component":self.describe_hit(ancestor),"noComponent":True})
+                        continue
+                    need(self.owner(ancestor.get_process_id()) and self.showing(ancestor),"ancestor not visible/owned")
+                    need(c.contains(*pt,self.A.CoordType.SCREEN),"ancestor does not contain exact point")
+                    hit=c.get_accessible_at_point(*pt,self.A.CoordType.SCREEN)
+                    trace["steps"].append({"component":self.describe_hit(ancestor),"hit":self.describe_hit(hit)})
+                    need(hit is not None and self.owner(hit.get_process_id()),"actual AX hit unavailable or foreign")
+                    hit_path=self.hit_chain(hit,root)
+                    if node in hit_path:
+                        # Target itself or an actual descendant of target.
+                        need(self.showing(node) and self.owner(node.get_process_id()),"target changed during hit")
+                        trace["qualified"]=True;self.keep_hit_diagnostic(node,trace);return rect
+                    # An ancestor may report itself or another owned ancestor
+                    # in the exact target chain. Any unrelated sibling is
+                    # evidence the coordinate would hit the wrong control.
+                    need(hit in chain and chain.index(hit)>=chain.index(ancestor),
+                         "AX hit is not target/descendant or exact refining ancestor")
+                raise RuntimeError("native AX hit did not reach exact target")
+            except Exception as error:
+                trace["errorType"]=type(error).__name__;trace["error"]=str(error)[:200]
+                self.keep_hit_diagnostic(node,trace)
+                raise
         def on_screen(self,node):
             try:return self.hit_rect(node)
             except RuntimeError:return None
@@ -213,6 +263,14 @@ def runner(m):
                 x,y,w,h=self.hit_rect(fresh[0])
                 need(m.command("xdotool","getactivewindow")==self.window,"focus changed")
                 m.command("xdotool","mousemove","--sync",str(x+w//2),str(y+h//2))
+                # Verify the actual pointer and the topmost X11 window.
+                pointer=dict(line.split("=",1) for line in m.command("xdotool","getmouselocation","--shell").splitlines() if "=" in line)
+                if not (pointer.get("X")==str(x+w//2) and pointer.get("Y")==str(y+h//2) and
+                        pointer.get("WINDOW")==self.window):
+                    self.keep_hit_diagnostic(fresh[0],{"stage":self.stage,"target":self.describe_hit(fresh[0]),
+                        "targetRect":r,"expectedWindow":self.window,"pointer":{k:pointer.get(k) for k in ("X","Y","WINDOW")},
+                        "error":"pointer/topmost native window differs"})
+                    raise RuntimeError("pointer/topmost native window differs")
                 # Hit binding checked again after move. One bounded wheel burst.
                 need(same_rect(self.hit_rect(fresh[0]),r),"target changed after pointer move")
                 m.command("xdotool","click","--repeat","8","5" if down else "4")
@@ -315,6 +373,7 @@ def runner(m):
             self.saw("Commit details","Files changed (240)")
             need(verify(self.root)==self.fixture,"real synthetic Git checkout changed")
             self.record_case("local-history-state-preserved")
+            self.save_hit_diagnostics()
             self.receipt("complete-feasible-only")
         def blocked(self,err):
             try:self.shot("history-failure-main")
@@ -327,7 +386,11 @@ def runner(m):
                         rows.append({"role":str(n.get_role()),"name":self.name(n)[:120]})
                 (self.output/"history-failure-ax.json").write_text(json.dumps(rows,indent=2)+"\n")
             except Exception:pass
+            self.save_hit_diagnostics()
             self.receipt("blocked-or-failed",err)
+        def save_hit_diagnostics(self):
+            (self.output/"history-hit-diagnostics.json").write_text(json.dumps(
+                list(self.hit_diagnostics.values()),indent=2)+"\n")
     return History
 
 def main():
