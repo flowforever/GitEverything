@@ -273,6 +273,18 @@ async function mutantHeal(replacements) {
   mkdirSync(settingsDir, { recursive: true });
   const file = path.join(settingsDir, "heal.ts");
   writeFileSync(file, text);
+  // The new pure runtime sibling must be the exact real implementation, not
+  // a stub: only heal.ts is mutated, so each negative control still executes
+  // the same preset and bounds logic as the production healer.
+  writeFileSync(
+    path.join(settingsDir, "diff-navigation-profile.ts"),
+    readFileSync(
+      new URL(
+        "../src/lib/settings/diff-navigation-profile.ts",
+        import.meta.url,
+      ),
+    ),
+  );
   return (await import(pathToFileURL(file).href)).healLoadedSettings;
 }
 
@@ -565,7 +577,6 @@ test("theme memories heal by family and migrate an old explicit choice", () => {
   assert.equal(invalid.lightTheme, "light");
   assert.equal(invalid.darkTheme, "dark");
 });
-
 
 test("a named white workspace preset persists as its own light theme", () => {
   const saved = healLoadedSettings({

@@ -83,7 +83,60 @@ dbus-run-session -- xvfb-run -a -s '-screen 0 1440x900x24' bash -c '
     import -window root "/evidence/window-$label.png"
     # Actual native key input to the verified app opens Repositories. OCR
     # verifies that the seeded old repo is actually visible in both binaries.
-    xdotool windowactivate --sync "$found" key --clearmodifiers ctrl+t
+    # The exact upgrade can show the real offline Whats New modal. Its
+    # Later/Escape path preserves unread history; never acknowledge or seed it.
+    # Recognize all observed text, including the verified candidate version,
+    # before sending one native Escape to the same active owned window.
+    quote=$(printf "\\047")
+    whats_new="What${quote}s New"
+    offline_notice="The full update history is unavailable. These updates have not been marked as read."
+    capture_upgrade_modal() {
+      local stage="$1"
+      import -window root "/evidence/upgrade-modal-$stage-$label.png"
+      convert "/evidence/upgrade-modal-$stage-$label.png" -resize 300% "/evidence/upgrade-modal-ocr-$stage-$label.png"
+      tesseract "/evidence/upgrade-modal-ocr-$stage-$label.png" stdout --psm 6 >"/evidence/upgrade-modal-$stage-$label.txt" 2>/dev/null
+    }
+    offline_upgrade_modal() {
+      local evidence="$1"
+      grep -Fxq "$whats_new" "$evidence" &&
+        grep -Fq -- "$ver Update installed" "$evidence" &&
+        grep -Fxq "$offline_notice" "$evidence" &&
+        grep -Fxq "Retry loading release notes" "$evidence" &&
+        grep -Fxq "Later" "$evidence"
+    }
+    verify_active_launch_window() {
+      local active_pid active_exe
+      test "$(xdotool getactivewindow)" = "$found" || return 1
+      active_pid=$(xdotool getwindowpid "$found") || return 1
+      test "$active_pid" = "$pid" || return 1
+      test "$(ps -o pgid= -p "$active_pid" | tr -d "[:space:]")" = "$app" || return 1
+      active_exe=$(readlink -f "/proc/$active_pid/exe") || return 1
+      case "$active_exe" in "$dir"/*) return 0;; *) return 1;; esac
+    }
+    xdotool windowactivate --sync "$found"
+    verify_active_launch_window
+    if test "$phase" = upgrade; then
+      capture_upgrade_modal before
+      before="/evidence/upgrade-modal-before-$label.txt"
+      if grep -Fq "$whats_new" "$before" || grep -Fq "$offline_notice" "$before"; then
+        offline_upgrade_modal "$before" || { echo "Unqualified upgrade modal; no dismissal attempted"; exit 1; }
+        verify_active_launch_window
+        xdotool key --clearmodifiers Escape
+        dismissed=false
+        for _ in $(seq 1 20); do
+          verify_active_launch_window
+          capture_upgrade_modal after
+          after="/evidence/upgrade-modal-after-$label.txt"
+          if ! grep -Fq "$whats_new" "$after" && ! grep -Fq "$offline_notice" "$after" && ! grep -Fxq "Retry loading release notes" "$after"; then
+            dismissed=true; break
+          fi
+          sleep .5
+        done
+        test "$dismissed" = true || { echo "Offline upgrade modal still visible after one Escape"; exit 1; }
+      fi
+    fi
+    verify_active_launch_window
+    xdotool key --clearmodifiers ctrl+t
     visible=false
     for _ in $(seq 1 20); do
       import -window root "/evidence/repositories-$label.png"

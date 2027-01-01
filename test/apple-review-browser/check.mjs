@@ -717,6 +717,44 @@ try {
     }
   }
 
+  // Previous real-renderer cases intentionally toggle the persistent display
+  // preference to Continuous Files. Navigation keeps the same origin and
+  // localStorage; do not assume a page reload resets this user's setting.
+  // Select Single File using the real control before testing its gestures.
+  async function openSingleFileGestureScene(url, description) {
+    await send("Page.navigate", { url });
+    await waitForDocumentation(
+      () =>
+        evaluate(
+          `location.href === ${JSON.stringify(url)} && document.getElementById("root")?.dataset.fixtureInit === "ready" && !!document.querySelector('button[aria-label="Single file"]') && !!document.querySelector("[data-mr-review-flow] tr[data-line]")`,
+        ),
+      description + " controls and diff",
+      30000,
+    );
+    const modeBefore = await evaluate(
+      `document.querySelector('button[aria-label="Single file"]')?.getAttribute("aria-checked")`,
+    );
+    assert.ok(
+      modeBefore === "true" || modeBefore === "false",
+      description + " selected mode",
+    );
+    if (modeBefore === "false") await clickLabel("Single file");
+    await waitForDocumentation(
+      () =>
+        evaluate(
+          `document.querySelector('button[aria-label="Single file"]')?.getAttribute("aria-checked") === "true" && !!document.querySelector('.review-paged-scroll[data-follow-content="false"] tr[data-line]')`,
+        ),
+      description + " actual Single File render",
+      30000,
+    );
+    console.log(
+      description +
+        ": selected Single File (previously " +
+        (modeBefore === "true" ? "Single File" : "Continuous Files") +
+        ")",
+    );
+  }
+
   // Real RemotePrView, shared Single File implementation, browser wheel
   // samples (not a claim about native macOS hardware phase detection).
   const gestureOutput = process.env.GE_FILE_EDGE_SCREENSHOT_DIR;
@@ -737,14 +775,9 @@ try {
       deviceScaleFactor: 1,
       mobile: false,
     });
-    await send("Page.navigate", { url: defaultUrl });
-    await waitForDocumentation(
-      () =>
-        evaluate(
-          `location.href === ${JSON.stringify(defaultUrl)} && document.getElementById("root")?.dataset.fixtureInit === "ready" && !!document.querySelector(".review-paged-scroll tr[data-line]")`,
-        ),
+    await openSingleFileGestureScene(
+      defaultUrl,
       "approved default Single File gesture " + layout,
-      30000,
     );
     const defaultBefore = await evaluate(`(() => {
       const pane = document.querySelector(".review-paged-scroll");
@@ -812,14 +845,9 @@ try {
       "balanced-default-immediate-switch-hidden-cue-short-fill",
       layout + "/" + theme,
     );
-    await send("Page.navigate", { url });
-    await waitForDocumentation(
-      () =>
-        evaluate(
-          `location.href === ${JSON.stringify(url)} && document.getElementById("root")?.dataset.fixtureInit === "ready" && !!document.querySelector(".review-paged-scroll tr[data-line]")`,
-        ),
+    await openSingleFileGestureScene(
+      url,
       "production Single File gesture " + layout,
-      30000,
     );
     await until(
       () =>
@@ -1285,10 +1313,25 @@ try {
         );
         await delay(250);
         const alignment = await evaluate(
-          `(() => { const content=document.querySelector(".gd-desktop-content").getBoundingClientRect(); const nav=document.querySelector(".work-titlebar-workspace-host .review-workbench-nav").getBoundingClientRect(); return {start:content.left+8, nav:nav.left, title:document.querySelector(".work-vertical-chrome-title").textContent}; })()`,
+          `(() => { const content=document.querySelector(".gd-desktop-content"); const rect=content.getBoundingClientRect(); const nav=document.querySelector(".work-titlebar-workspace-host .review-workbench-nav").getBoundingClientRect(); const controls=document.querySelector(".work-layout-controls"); const bar=getComputedStyle(controls.closest(".work-vertical-chrome")); const style=getComputedStyle(content); const inset=parseFloat(style.paddingInlineStart)||0; const zoom=parseFloat(style.zoom)||1; const controlRight=controls.getBoundingClientRect().right; const minLeft=controlRight+(parseFloat(bar.columnGap)||0)*(parseFloat(bar.zoom)||1); const natural=rect.left+8; return {start:natural+inset*zoom, nav:nav.left, title:document.querySelector(".work-vertical-chrome-title").textContent, inset, zoom, natural, minLeft}; })()`,
         );
         assert.ok(
           Math.abs(alignment.start - alignment.nav) <= 1,
+          JSON.stringify(alignment),
+        );
+        const feasibleInset =
+          layout === "compact"
+            ? Math.max(
+                0,
+                (alignment.minLeft - alignment.natural) / alignment.zoom,
+              )
+            : 0;
+        assert.ok(
+          Math.abs(alignment.inset - feasibleInset) <= 1,
+          JSON.stringify(alignment),
+        );
+        assert.ok(
+          alignment.nav >= alignment.minLeft - 1,
           JSON.stringify(alignment),
         );
         assert.equal(alignment.title, "");

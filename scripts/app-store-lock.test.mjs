@@ -43,6 +43,7 @@ const DYNAMIC_MIGRATOR = "src/lib/repo-data-migration.ts";
 const ADOPTED = new Set([
   "src/features/pulls/mr-chat/persistence.ts",
   "src/features/sessions/agentNumber.ts",
+  "src/features/updates/whats-new-store.ts",
   "src/lib/ai/own-digest-store.ts",
   "src/lib/automations/dismissals.ts",
   "src/lib/automations/history.ts",
@@ -1271,6 +1272,13 @@ function helperShapeFailure(source) {
     (body.slice(0, tryIndex).match(/\breturn\b/g) ?? []).length !== 1
   )
     return "COLD_START return must be the only early helper return";
+  if (
+    !/requireLock = false/.test(masked.slice(fn.index, open)) ||
+    !/if \(requireLock && !id\) throw new Error\("[^"]*"\);\s*$/.test(
+      body.slice(0, tryIndex),
+    )
+  )
+    return "strict lock acquisition must fail before invoking any write callback";
   const finallyIndex = body.indexOf("finally");
   if (finallyIndex === -1) return "lock release must be inside finally";
   const finallyOpen = masked.indexOf("{", open + finallyIndex);
@@ -1696,3 +1704,32 @@ if (
     `app-store-lock: OK (${report.scanned.length} scanned, ${report.adopted.length} adopted)\n`,
   );
 }
+
+test("What's New uses the shared lock in strict mode and awaits rollback before release", () => {
+  const file = "src/features/updates/whats-new-store.ts";
+  const text = readFileSync(join(ROOT, file), "utf8");
+  const strict = (candidate) => {
+    const masked = maskNonCode(candidate, false);
+    const calls = lockCallbacks(candidate, masked);
+    if (calls.length !== 1) return false;
+    const callOpen = masked.indexOf("(", calls[0].call);
+    const callClose = matchingParen(masked, callOpen);
+    return /,\s*true\s*,?\s*\)$/.test(
+      masked.slice(calls[0].end + 1, callClose + 1),
+    );
+  };
+  assert.ok(
+    strict(text),
+    "a version history write must never acquire the lock in fail-open mode",
+  );
+  const mutant = text.replace(/,\s*true\s*,?\s*\);/, ");");
+  assert.notEqual(mutant, text);
+  assert.equal(strict(mutant), false);
+  const helper = readFileSync(join(ROOT, LOCK_HELPER), "utf8");
+  const unsafeHelper = helper.replace(
+    'if (requireLock && !id) throw new Error("App store lock busy");',
+    "",
+  );
+  assert.notEqual(unsafeHelper, helper);
+  assert.match(helperShapeFailure(unsafeHelper), /strict lock acquisition/);
+});

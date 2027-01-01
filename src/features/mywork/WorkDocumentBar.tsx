@@ -1928,9 +1928,6 @@ export function VerticalWorkTitleBar({
       const visibleHeading = Array.from(
         content.querySelectorAll<HTMLElement>("[data-workspace-toolbar-align]"),
       ).find((el) => el.getClientRects().length > 0);
-      const left =
-        visibleHeading?.getBoundingClientRect().left ??
-        content.getBoundingClientRect().left + 8;
       const style = getComputedStyle(titlebar);
       const zoom = Number.parseFloat(style.zoom || "1") || 1;
       const gap = Number.parseFloat(style.columnGap) || 0;
@@ -1940,14 +1937,20 @@ export function VerticalWorkTitleBar({
         Number.parseFloat(
           content.style.getPropertyValue("--work-titlebar-content-inset"),
         ) || 0;
-      const naturalLeft = left - previousInset * contentZoom;
+      // The fallback for Review/Repo is the workspace's normal inner gutter;
+      // unlike a DOM heading it has not moved by the inset we may have added.
+      const naturalLeft = visibleHeading
+        ? visibleHeading.getBoundingClientRect().left -
+          previousInset * contentZoom
+        : content.getBoundingClientRect().left + 8;
       const controlRight = toggle.getBoundingClientRect().right;
       // At compact size the three existing controls may reach farther than
       // the page's own heading. Avoid duplicate zero-width spacer gaps, then
       // give only that page the smallest feasible content gutter. Never
       // compress or overlap the controls. Native traffic lights/drag space
-      // retain their prior layout; unmarked Review/Repo surfaces are untouched.
-      const compactAlignment = collapsed && !native && Boolean(visibleHeading);
+      // retain their prior layout. Unmarked Review/Repo surfaces use the same
+      // feasible minimum against their ordinary inner content gutter.
+      const compactAlignment = collapsed && !native;
       const contentInset = compactAlignment
         ? Math.max(0, (controlRight + gap * zoom - naturalLeft) / contentZoom)
         : 0;

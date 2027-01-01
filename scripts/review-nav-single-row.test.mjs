@@ -33,11 +33,20 @@ test("Review and AI Chat headers use the same fixed toolbar height, without a se
   assert.doesNotMatch(toolbar, /<div className="review-workbench-nav-meta"/);
 });
 
-test("Source shrinks before author and target; theme accent comes from the active theme", () => {
+test("Source shrinks before author and target without stretching a short branch; theme accent comes from the active theme", () => {
   assert.match(
     rule(".review-workbench-nav-branches .review-workbench-nav-branch-source"),
-    /flex: 1 1 auto;/,
+    /flex: 0 1 auto;/,
   );
+  assert.match(
+    rule(".review-workbench-nav-branches .review-workbench-nav-branch-source"),
+    /min-width: 2\.125rem;/,
+  );
+  assert.match(
+    rule(".review-workbench-nav-branch-copy"),
+    /display: inline-flex;/,
+  );
+  assert.match(rule(".review-workbench-nav-branch-copy"), /cursor: pointer;/);
   assert.match(
     rule(".review-workbench-nav-branches .review-workbench-nav-branch-target"),
     /flex: none;/,

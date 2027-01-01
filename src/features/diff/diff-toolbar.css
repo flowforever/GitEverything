@@ -109,6 +109,14 @@
   border-color: transparent;
   box-shadow: none;
 }
+/* Button's default transition-all interpolates outline-width from medium
+   (3px) to our 2px keyboard edge and can briefly show a second shadow.
+   Only paint colors and the existing press motion may animate; focus and
+   border geometry must change atomically. */
+:is(.diff-toolbar-group, .diff-toolbar-source-segments) .diff-toolbar-segment,
+.diff-toolbar-trigger {
+  transition-property: color, background-color, transform, translate;
+}
 /* Display radio rows follow the same primary-derived selection, not a second
    palette's accent. The radio itself retains its real checked/focus state. */
 .diff-toolbar-popup

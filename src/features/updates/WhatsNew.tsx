@@ -355,7 +355,7 @@ export function WhatsNew() {
               <div className="font-semibold text-primary text-xs">
                 GitEverything
               </div>
-              <DialogTitle className="text-2xl tracking-tight">
+              <DialogTitle className="pr-8 text-2xl tracking-tight">
                 {t("What's New")}
               </DialogTitle>
             </div>

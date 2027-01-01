@@ -101,11 +101,36 @@ function claimProblems(name, text) {
   // synchronously owns its own claim/epoch. Pin the callback to selection
   // cleanup and an unconditional return; it must never start a second open.
   if (name === "openItem") {
-    const delegated = [...body.matchAll(/void\s+useUiStore\s*\.getState\(\)\s*\.activateWorkDocument\(id\)\s*\.then\(\(\) => \{[\s\S]*?clearOpenedSelection\(\);\s*\}\);\s*return;/g)];
+    const delegated = [
+      ...body.matchAll(
+        /void\s+useUiStore\s*\.getState\(\)\s*\.activateWorkDocument\(id\)\s*\.then\(\(\) => \{\s*const live = useUiStore\.getState\(\);\s*if \(live\.view === " {4}" && live\.workDocuments\.activeId === id\)\s*clearOpenedSelection\(\);\s*\}\)\s*\.finally\(\(\) => \{\s*if \(pendingGenRef\.current === gen\) \{\s*pendingGenRef\.current = 0;\s*setPendingOpenUrl\(null\);\s*\}\s*\}\);\s*return;/g,
+      ),
+    ];
     if (delegated.length !== 1 || delegated[0].index >= decl.index)
-      problems.push("existing-document handoff must delegate once and return, before checkout lookup");
-    else if ((delegated[0][0].match(/\b(?:openPr|openIssue|openRepo|openRepoView|claimRepoOpen)\s*\(/g) ?? []).length)
-      problems.push("the existing-document completion may only clear selection");
+      problems.push(
+        "existing-document handoff must delegate once and return, before checkout lookup",
+      );
+    else if (
+      !text
+        .slice(
+          span[0] + delegated[0].index,
+          span[0] + delegated[0].index + delegated[0][0].length,
+        )
+        .includes('live.view === "repo"')
+    )
+      problems.push(
+        "existing-document selection cleanup requires the exact repo view",
+      );
+    else if (
+      (
+        delegated[0][0].match(
+          /\b(?:openPr|openIssue|openRepo|openRepoView|claimRepoOpen)\s*\(/g,
+        ) ?? []
+      ).length
+    )
+      problems.push(
+        "the existing-document completion may only clear selection",
+      );
   }
   const before = body.slice(0, decl.index).trimEnd();
   if (depthAt(body, decl.index) !== 0 || !/[;{}]$/.test(before))
@@ -201,7 +226,22 @@ const MUTANTS = {
     "the existing-document handoff removed": (s) =>
       s.replace(".activateWorkDocument(id)", ".openMyWork()"),
     "the existing-document completion starts another open": (s) =>
-      s.replace(/\.activateWorkDocument\(id\)\s*\.then\(\(\) => \{/, (m) => m + " openRepoView({});"),
+      s.replace(
+        /\.activateWorkDocument\(id\)\s*\.then\(\(\) => \{/,
+        (m) => m + " openRepoView({});",
+      ),
+    "pending cleanup drops the exact generation check": once(
+      "if (pendingGenRef.current === gen) {",
+      "if (true) {",
+    ),
+    "pending cleanup starts another open": once(
+      ".finally(() => {",
+      ".finally(() => { openRepoView({});",
+    ),
+    "selection cleanup uses the wrong view": once(
+      'live.view === "repo" && live.workDocuments.activeId === id',
+      'live.view === "help" && live.workDocuments.activeId === id',
+    ),
     "the claim removed": once(CLAIM, ""),
     "the claim inside a block": once(CLAIM, `    {\n  ${CLAIM}    }\n`),
     "the claim inside a conditional": once(
@@ -233,8 +273,8 @@ const MUTANTS = {
     "superseded no longer reads the claim": (s) =>
       s.replace(/!claimed\(\)\s*\|\|\s*/, ""),
     "the last superseded check before the navigators removed": once(
-      "      if (superseded()) return;\n    }\n",
-      "    }\n",
+      "    if (superseded()) return;\n    // Land under the origin lens",
+      "    // Land under the origin lens",
     ),
     "an await just before openIssue without a re-check": once(
       "      openIssue({\n",

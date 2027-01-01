@@ -1,10 +1,9 @@
+import { withAppStoreLock } from "@/lib/app-store-lock";
 import {
   memoizedStoreLoader,
   reloadToleratingEmptyStore,
 } from "@/lib/plugin-store";
 import { writeWithRollback } from "@/lib/plugin-store-rollback";
-import { invoke } from "@/lib/tauri/invoke";
-import { COLD_START } from "@/lib/test-mode";
 import {
   acknowledgeHistory,
   type CompleteHistory,
@@ -25,27 +24,23 @@ function change(
 ): Promise<WhatsNewState> {
   const run = chain.then(async () => {
     const store = await getStore();
-    const lock = COLD_START
-      ? null
-      : await invoke<string | null>("app_store_lock_acquire", { store: FILE });
-    // Fail closed rather than letting a stale process acknowledge another run.
-    if (!COLD_START && !lock) throw new Error("Update history store busy");
-    try {
-      await reloadToleratingEmptyStore(store);
-      const old = readWhatsNewState(await store.get(KEY));
-      const state = fn(old);
-      if (state !== old)
-        await writeWithRollback(store, async () => {
+    // The shared lock must be held: an older instance may not acknowledge
+    // another run or rewrite its newer history from a stale snapshot.
+    return withAppStoreLock(
+      FILE,
+      async () => {
+        await reloadToleratingEmptyStore(store);
+        const old = readWhatsNewState(await store.get(KEY));
+        const state = fn(old);
+        if (state === old) return state;
+        return writeWithRollback(store, async () => {
           await store.set(KEY, state);
           await store.save();
+          return state;
         });
-      return state;
-    } finally {
-      if (lock)
-        await invoke("app_store_lock_release", { id: lock }).catch(
-          () => undefined,
-        );
-    }
+      },
+      true,
+    );
   });
   chain = run.catch(() => undefined);
   return run;
