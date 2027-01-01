@@ -285,6 +285,8 @@ const otherModeKey = (hide: boolean) =>
 const gearNamed = (name: string) => screen.findByRole("button", { name });
 const sheetBox = () =>
   screen.getByRole("checkbox", { name: "Hide whitespace changes" });
+const findSheetBox = () =>
+  screen.findByRole("checkbox", { name: "Hide whitespace changes" });
 const radio = (name: "Unified" | "Split") =>
   screen.getByRole("radio", { name });
 const modeWrites = () =>
@@ -323,6 +325,9 @@ describe("the Diff options sheet", () => {
       WHITESPACE_SHEET_STAGING_NOTE.unstaged,
     );
     expect(screen.getByRole("group", { name: "Whitespace" })).toBeTruthy();
+    expect(screen.getByRole("checkbox", { name: "Word wrap" })).not.toBe(
+      sheetBox(),
+    );
     expect(
       screen.getByRole("radiogroup", { name: "Diff display" }),
     ).toBeTruthy();
@@ -356,13 +361,13 @@ describe("the Diff options sheet", () => {
     render(<SurfaceHarness />, { wrapper: wrap(newClient(false)) });
     const gear = await gearNamed("Diff options");
     await user.click(gear);
-    await screen.findByRole("checkbox");
+    await findSheetBox();
     await user.click(document.body);
     await waitFor(() => expect(screen.queryByRole("checkbox")).toBeNull());
     expect(gear.isConnected).toBe(true);
   });
 
-  it("is on every DiffSurface host; a bare DiffContent gets Diff display only", async () => {
+  it("shows whitespace controls only on DiffSurface hosts", async () => {
     const user = userEvent.setup();
     newClient(false);
     const client = newClient(true);
@@ -392,7 +397,10 @@ describe("the Diff options sheet", () => {
     expect(gear.querySelector(".bg-primary")).toBeNull();
     await user.click(gear);
     expect(await screen.findByRole("radio", { name: "Unified" })).toBeTruthy();
-    expect(screen.queryByRole("checkbox")).toBeNull();
+    expect(screen.getByRole("checkbox", { name: "Word wrap" })).toBeTruthy();
+    expect(
+      screen.queryByRole("checkbox", { name: "Hide whitespace changes" }),
+    ).toBeNull();
     expect(screen.queryByRole("group", { name: "Whitespace" })).toBeNull();
     for (const note of Object.values(WHITESPACE_SHEET_STAGING_NOTE))
       expect(screen.queryByText(note)).toBeNull();
@@ -414,7 +422,7 @@ describe("the Diff options sheet", () => {
     });
     await screen.findByText(/Drag across the line numbers to/);
     await user.click(await gearNamed("Diff options"));
-    expect(description(await screen.findByRole("checkbox"))).toBe(
+    expect(description(await findSheetBox())).toBe(
       WHITESPACE_SHEET_STAGING_NOTE.staged,
     );
     expect(
@@ -430,7 +438,7 @@ describe("the Diff options sheet", () => {
     await user.click(
       await gearNamed("Diff options, whitespace changes hidden"),
     );
-    expect(description(await screen.findByRole("checkbox"))).toBe(
+    expect(description(await findSheetBox())).toBe(
       WHITESPACE_SHEET_STAGING_NOTE.staged,
     );
   });
@@ -444,7 +452,7 @@ describe("the Diff options sheet", () => {
     await user.click(
       await gearNamed("Diff options, whitespace changes hidden"),
     );
-    const box = await screen.findByRole("checkbox");
+    const box = await findSheetBox();
     for (const note of Object.values(WHITESPACE_SHEET_STAGING_NOTE))
       expect(screen.queryByText(note)).toBeNull();
     expect(box.getAttribute("aria-describedby")).toBeNull();
@@ -454,7 +462,7 @@ describe("the Diff options sheet", () => {
     const user = userEvent.setup();
     render(<SurfaceHarness keep />, { wrapper: wrap(newClient(false)) });
     await user.click(await gearNamed("Diff options"));
-    const box = await screen.findByRole("checkbox");
+    const box = await findSheetBox();
     const hold = (el: HTMLElement, key: string) => {
       fireEvent.keyDown(el, { key });
       for (let i = 0; i < 3; i++) fireEvent.keyDown(el, { key, repeat: true });
@@ -486,7 +494,7 @@ describe("the Diff options sheet", () => {
     expect(screen.queryByRole("checkbox")).toBeNull();
     expect(fireEvent.keyDown(gear, { key: "Enter" })).toBe(true);
     await user.keyboard("{Enter}");
-    expect(await screen.findByRole("checkbox")).toBeTruthy();
+    expect(await findSheetBox()).toBeTruthy();
   });
 
   it("holds the checkbox while a line composer is open in the pane", async () => {
@@ -501,7 +509,7 @@ describe("the Diff options sheet", () => {
     composer.setAttribute("data-diff-line-widget", "whitespace");
     scroller?.append(composer);
     await user.click(gear);
-    const held = await screen.findByRole("checkbox");
+    const held = await findSheetBox();
     expect(held.getAttribute("aria-disabled")).toBe("true");
     expect(held.tabIndex).toBe(0);
     expect(description(held)).toBe(WHITESPACE_COMPOSER_HELD);
@@ -523,7 +531,7 @@ describe("the Diff options sheet", () => {
     await waitFor(() => expect(screen.queryByRole("checkbox")).toBeNull());
     composer.remove();
     await user.click(gear);
-    const free = await screen.findByRole("checkbox");
+    const free = await findSheetBox();
     expect(free.getAttribute("aria-disabled")).toBeNull();
     await user.click(free);
     await waitFor(() =>
@@ -960,10 +968,10 @@ describe("the Diff options sheet", () => {
       await gearNamed("Diff options, whitespace changes hidden"),
     );
     holdPlain = true;
-    expect(description(await screen.findByRole("checkbox"))).toBe(
+    expect(description(await findSheetBox())).toBe(
       WHITESPACE_SHEET_STAGING_NOTE.unstaged,
     );
-    await user.click(await screen.findByRole("checkbox"));
+    await user.click(await findSheetBox());
     await waitFor(() =>
       expect(flips()).toEqual([{ diffHideWhitespace: false }]),
     );
@@ -985,7 +993,7 @@ describe("the Diff options sheet", () => {
     changes(false, (iw) => diffOf(iw ? "" : TEXT));
     await screen.findByText(/Drag across the line numbers to/);
     await user.click(await gearNamed("Diff options"));
-    await user.click(await screen.findByRole("checkbox"));
+    await user.click(await findSheetBox());
     expect(await screen.findByText(WHITESPACE_ONLY_MESSAGE)).toBeTruthy();
     await waitFor(() => expect(screen.queryByRole("checkbox")).toBeNull());
     expect(
@@ -1032,7 +1040,7 @@ describe("the Diff options sheet", () => {
     });
     await screen.findByText(/Drag across the line numbers to/);
     await user.click(await gearNamed("Diff options"));
-    await user.click(await screen.findByRole("checkbox"));
+    await user.click(await findSheetBox());
     await waitFor(() => expect(screen.queryByRole("checkbox")).toBeNull());
     // A pane sink takes focus, never <body>.
     await waitFor(() => {
@@ -1518,7 +1526,7 @@ function ModeHarness({
 
 async function flipFromGear(user: ReturnType<typeof userEvent.setup>) {
   await user.click(await screen.findByRole("button", { name: "Diff options" }));
-  await user.click(await screen.findByRole("checkbox"));
+  await user.click(await findSheetBox());
 }
 
 describe("flipping from the sheet of a read-only host", () => {
@@ -1568,7 +1576,7 @@ describe("flipping from the sheet of a read-only host", () => {
       name: "Diff options, whitespace changes hidden",
     });
     await user.click(gear);
-    const box = await screen.findByRole("checkbox");
+    const box = await findSheetBox();
     await user.click(box);
     await waitFor(() =>
       expect(flips()).toEqual([{ diffHideWhitespace: false }]),

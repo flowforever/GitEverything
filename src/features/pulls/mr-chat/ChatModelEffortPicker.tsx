@@ -164,7 +164,7 @@ export function ChatModelEffortPicker({
           <legend className="font-medium text-muted-foreground">
             Reasoning effort
           </legend>
-          <div className="grid grid-cols-5 gap-0.5 mt-1.5">
+          <div className="grid grid-cols-5 gap-0.5 mt-1.5 max-h-32 overflow-y-auto">
             {levels.map(({ value, label }) => (
               <label key={label} className="min-w-0 cursor-pointer">
                 <input

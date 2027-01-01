@@ -41,6 +41,7 @@ Object.defineProperty(window, "geCreateIdentity", {
     mutations: structuredClone(mutations),
     validations: structuredClone(validations),
     active: useUiStore.getState().repoPath,
+    repoTab: useUiStore.getState().repoTab,
   }),
 });
 installTransport({

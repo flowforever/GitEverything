@@ -41,6 +41,7 @@ function sectionsPaths() {
 const onTerms = vi.fn();
 const onSelect = vi.fn();
 const finder = vi.fn();
+const globalSearch = vi.fn();
 const sections = new Map([
   [
     "src/first.ts",
@@ -63,6 +64,7 @@ function Host({
   const host = useRef<HTMLDivElement>(null);
   useHotkeysListener();
   useHotkeyAction("show-in-explorer", finder);
+  useHotkeyAction("global-search", globalSearch);
   return (
     <>
       <div ref={host}>new needle</div>
@@ -122,6 +124,7 @@ beforeEach(() => {
       size: 22,
     });
   finder.mockClear();
+  globalSearch.mockClear();
   HTMLElement.prototype.scrollIntoView = vi.fn();
   vi.stubGlobal("CSS", { ...globalThis.CSS, escape: (value: string) => value });
 });
@@ -164,6 +167,7 @@ describe("search all MR changes", () => {
     fireEvent.change(input, { target: { value: "NEEDLE" } });
     await screen.findByText("4 matching lines in 2 files");
     expect(finder).not.toHaveBeenCalled();
+    expect(globalSearch).not.toHaveBeenCalled();
     fireEvent.click(
       within(dialog).getByRole("button", { name: /src\/first.ts.*Before.*10/ }),
     );
@@ -214,7 +218,22 @@ describe("search all MR changes", () => {
   it("does not intercept the shortcut when this MR is inactive", async () => {
     show({ enabled: false });
     await open();
+    expect(globalSearch).toHaveBeenCalledOnce();
+    expect(finder).not.toHaveBeenCalled();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("honors an explicit Explorer binding when this MR is inactive", async () => {
+    const custom = {
+      ...DEFAULT_SETTINGS,
+      hotkeys: { ...DEFAULT_SETTINGS.hotkeys, "show-in-explorer": "mod+shift+f" },
+    };
+    vi.mocked(loadSettings).mockResolvedValue(custom);
+    client.setQueryData(settingsKeys.settings, custom);
+    show({ enabled: false });
+    await open();
     expect(finder).toHaveBeenCalledOnce();
+    expect(globalSearch).not.toHaveBeenCalled();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 });

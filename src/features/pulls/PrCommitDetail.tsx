@@ -185,6 +185,23 @@ export function PrCommitDetail({
     ? keyedPaneView(repoPath, commitScope, effectivePath, effectivePath)
     : placeholderPaneView(commitScope);
   const diffSlots = useFileSlots(diffTarget);
+  // Anchored comments belong to what is actually painted, not a preparing
+  // target. A placeholder/source view or an unsettled slot cannot prove an
+  // inline anchor is visible; keep its labelled comments until it settles.
+  const commentFile = diffSlots.hold.shown;
+  const selectedCommentPath =
+    !sourcePath &&
+    diffSlots.hold.shownSettled &&
+    commentFile.kind === "file" &&
+    commentFile.repo === repoPath &&
+    commentFile.entity === commitScope
+      ? commentFile.file
+      : null;
+  const selectedBinary = sectionIsBinary(
+    sections.get(selectedCommentPath ?? "") ?? "",
+  );
+  // Parent metadata is an independent read, not a commit-patch render arm.
+  const parentsError = parents.isError;
 
   // A failed or parked refresh keeps the loaded commit under a notice; only a
   // read with nothing loaded replaces the rail and pane.
@@ -206,21 +223,16 @@ export function PrCommitDetail({
   const notice = (
     <DegradedListNotice
       noun="this commit's changes"
-      degraded={
-        pane === "content-degraded" || pane === "error" || pane === "offline"
-      }
-      message={
-        pane === "offline"
-          ? offlinePendingMessage("this commit's changes")
-          : pane === "error"
-            ? `Could not load this commit's changes: ${presentError(diff.error).summary}`
-            : detailNoticeMessage({
-                noun: "commit's changes",
-                isError: failed,
-                stale: false,
-              })
-      }
+      degraded={pane === "content-degraded"}
+      // The diff is keyed on this commit alone and serves no placeholder,
+      // so the retained patch is always its own.
+      message={detailNoticeMessage({
+        noun: "commit's changes",
+        isError: failed,
+        stale: false,
+      })}
       onRetry={failed ? () => void diff.refetch() : undefined}
+      className={showChanges ? "shrink-0 border-b px-4 py-1.5" : undefined}
     />
   );
   // The root survives every arm, so a Retry that swaps the error arm for the
@@ -244,14 +256,66 @@ export function PrCommitDetail({
       focusHost.current?.focus({ preventScroll: true });
   }, [viewFrame]);
 
-  if (!showChanges) {
-    return (
-      <div
-        ref={focusHost}
-        tabIndex={-1}
-        className="ge-mr-selected-commit flex min-h-0 min-w-0 flex-1 flex-col outline-none"
-        data-mr-commit-oid={commit.oid}
-      >
+  const readState = (() => {
+    switch (pane) {
+      case "skeleton":
+        return showChanges ? (
+          <div className="space-y-3 p-4">
+            <Skeleton className="h-4 w-1/3" />
+            <Skeleton className="h-32 w-full" />
+          </div>
+        ) : null;
+      case "offline":
+        return (
+          <DiffPlaceholder
+            message={offlinePendingMessage("this commit's changes")}
+          />
+        );
+      case "error":
+        return (
+          <DiffPlaceholder
+            message="Could not load this commit's changes"
+            action={
+              diff.isError ? (
+                <div className="flex flex-col items-center gap-2">
+                  <p className="max-w-md text-center text-xs">
+                    {presentError(diff.error).summary}
+                  </p>
+                  <Button
+                    ref={retryRef}
+                    variant="outline"
+                    size="sm"
+                    className="cursor-pointer"
+                    onClick={() => void diff.refetch()}
+                  >
+                    Retry
+                  </Button>
+                </div>
+              ) : undefined
+            }
+          />
+        );
+      case "content":
+      case "content-degraded":
+        return notice;
+    }
+  })();
+
+  return (
+    <div
+      ref={(node) => {
+        hostRef(node);
+        focusHost.current = node;
+      }}
+      tabIndex={-1}
+      className={
+        showChanges
+          ? "ge-commit-detail ge-mr-selected-commit flex h-full min-h-0 min-w-0 flex-1 flex-col outline-none"
+          : "ge-mr-selected-commit flex min-h-0 min-w-0 flex-1 flex-col outline-none"
+      }
+      data-mr-commit-oid={commit.oid}
+    >
+      {!showChanges ? (
         <CommitOverview
           identity={commitScope}
           hash={commit.oid}
@@ -264,7 +328,7 @@ export function PrCommitDetail({
             ) : null,
           }}
           changed={diff.data === undefined ? null : files}
-          filesError={diff.isError}
+          filesError={pane === "error"}
           ready={diff.data !== undefined}
           parentRows={
             commitPresent.data === true &&
@@ -273,214 +337,145 @@ export function PrCommitDetail({
               ? parents.data
               : null
           }
-          parentsError={parents.isError}
+          parentsError={parentsError}
           parentsUnavailable={
             commitPresent.data !== true && !commitPresent.isPending
           }
-          notice={notice}
+          notice={readState}
           onOpen={(path) => {
             if (path) pickPath(path);
             setChangesScope(commitScope);
           }}
         />
-      </div>
-    );
-  }
-
-  return (
-    <div
-      ref={(node) => {
-        hostRef(node);
-        focusHost.current = node;
-      }}
-      tabIndex={-1}
-      className="ge-commit-detail ge-mr-selected-commit flex h-full min-h-0 min-w-0 flex-1 flex-col outline-none"
-      data-mr-commit-oid={commit.oid}
-    >
-      <div className="ge-repo-library-toolbar flex shrink-0 items-center">
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          aria-label="Back to commit details"
-          onClick={() => setChangesScope(null)}
-        >
-          Back to commit details
-        </Button>
-      </div>
-      <header className="ge-commit-header">
-        <h2 className="ge-commit-subject text-base font-semibold">
-          <ReviewJiraText text={commit.headline} />
-        </h2>
-        <div className="ge-commit-meta flex min-w-0 flex-wrap items-center gap-2 text-xs text-muted-foreground">
-          <CommitAuthorAvatar name={commit.author} email="" />
-          <span>{commit.author}</span>
-          {/* Separator and date are one unit: an unparseable date renders
+      ) : (
+        <>
+          <div className="ge-repo-library-toolbar flex shrink-0 items-center">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              aria-label="Back to commit details"
+              onClick={() => setChangesScope(null)}
+            >
+              Back to commit details
+            </Button>
+          </div>
+          <header className="ge-commit-header">
+            <h2 className="ge-commit-subject text-base font-semibold">
+              <ReviewJiraText text={commit.headline} />
+            </h2>
+            <div className="ge-commit-meta flex min-w-0 flex-wrap items-center gap-2 text-xs text-muted-foreground">
+              <CommitAuthorAvatar name={commit.author} email="" />
+              <span>{commit.author}</span>
+              {/* Separator and date are one unit: an unparseable date renders
               nothing, and a lone bullet would dangle beside it. */}
-          {parseableDate(commit.date) && (
-            <>
+              {parseableDate(commit.date) && (
+                <>
+                  <span>•</span>
+                  <span>
+                    <RelativeTime date={commit.date} />
+                  </span>
+                </>
+              )}
               <span>•</span>
-              <span>
-                <RelativeTime date={commit.date} />
-              </span>
-            </>
-          )}
-          <span>•</span>
-          <button
-            type="button"
-            className="inline-flex items-center gap-1 font-mono hover:text-foreground"
-            onClick={() => copyText(commit.oid, "SHA copied")}
-            title="Copy full SHA"
-          >
-            {commit.oid.slice(0, 7)}
-            <CopyIcon className="size-3" />
-          </button>
-        </div>
-        {commit.messageBody && (
-          <pre className="ge-commit-body max-h-24 overflow-y-auto font-mono text-xs whitespace-pre-wrap text-muted-foreground">
-            <ReviewJiraText text={commit.messageBody} />
-          </pre>
-        )}
-      </header>
-
-      <DetailRailRow>
-        {diff.data !== undefined && (
-          <CommitFilesRail
-            repoPath={repoPath}
-            hash={commit.oid}
-            files={files}
-            effectivePath={sourcePath ?? effectivePath}
-            onDiff={pickPath}
-            onSource={pickSource}
-            available={commitPresent.data === true}
-          />
-        )}
-        <div className="ge-mr-selected-commit-diff flex min-h-0 flex-1 flex-col">
-          {(() => {
-            switch (pane) {
-              case "skeleton":
-                return (
-                  <div className="space-y-3 p-4">
-                    <Skeleton className="h-4 w-1/3" />
-                    <Skeleton className="h-32 w-full" />
-                  </div>
-                );
-              case "offline":
-                return (
-                  <DiffPlaceholder
-                    message={offlinePendingMessage("this commit's changes")}
-                  />
-                );
-              case "error":
-                return (
-                  <DiffPlaceholder
-                    message="Could not load this commit's changes"
-                    action={
-                      diff.isError ? (
-                        <div className="flex flex-col items-center gap-2">
-                          <p className="max-w-md text-center text-xs">
-                            {presentError(diff.error).summary}
-                          </p>
-                          <Button
-                            ref={retryRef}
-                            variant="outline"
-                            size="sm"
-                            className="cursor-pointer"
-                            onClick={() => void diff.refetch()}
-                          >
-                            Retry
-                          </Button>
-                        </div>
-                      ) : undefined
-                    }
-                  />
-                );
-              case "content":
-              case "content-degraded":
-                return (
-                  <>
-                    <DegradedListNotice
-                      noun="this commit's changes"
-                      degraded={pane === "content-degraded"}
-                      // The diff is keyed on this commit alone and serves no
-                      // placeholder, so the retained patch is always its own.
-                      message={detailNoticeMessage({
-                        noun: "commit's changes",
-                        isError: failed,
-                        stale: false,
-                      })}
-                      onRetry={failed ? () => void diff.refetch() : undefined}
-                      className="shrink-0 border-b px-4 py-1.5"
-                    />
-                    <main className="flex min-h-0 min-w-0 flex-1 flex-col">
-                      <div className="min-h-0 flex-1">
-                        {sourcePath ? (
-                          <WorktreeFilePreview
-                            key={sourceScope + sourcePath}
-                            repoPath={repoPath}
-                            revision={commit.oid}
-                            symbolChangedPaths={files.map((file) => file.path)}
-                            path={sourcePath}
-                            embedded
-                          />
-                        ) : (
-                          <FileSlots
-                            slots={diffSlots}
-                            target={diffTarget}
-                            busy={diffSlots.holding || diffSlots.read.loading}
-                          >
-                            {(view) =>
-                              view.kind === "file" ? (
-                                <PrCommitFileDiffSlot
-                                  key={JSON.stringify([commitScope, view.file])}
-                                  repoPath={repoPath}
-                                  sha={commit.oid}
-                                  path={view.file}
-                                  sections={sections}
-                                  comments={comments.data}
-                                  canComment={canCommentCommits}
-                                  provider={provider}
-                                  lens={lens}
-                                  previewRev={
-                                    commitPresent.data === true
-                                      ? commit.oid
-                                      : undefined
-                                  }
-                                  previewOldRev={previous}
-                                  reportRead={diffSlots.reportRead}
-                                />
-                              ) : (
-                                <DiffPlaceholder message="No file changes in this commit" />
-                              )
-                            }
-                          </FileSlots>
-                        )}
-                      </div>
-                    </main>
-                  </>
-                );
-            }
-          })()}
-          <CommitComments
-            repoPath={repoPath}
-            sha={commit.oid}
-            canComment={canCommentCommits}
-            remoteLabel={remoteLabel}
-            diffSections={sections}
-            // A failed refresh keeps this commit's own patch, which
-            // still resolves.
-            diffReady={diff.data !== undefined}
-            selectedPath={sourcePath ? null : effectivePath}
-            selectedBinary={sectionIsBinary(
-              sections.get(effectivePath ?? "") ?? "",
+              <button
+                type="button"
+                className="inline-flex items-center gap-1 font-mono hover:text-foreground"
+                onClick={() => copyText(commit.oid, "SHA copied")}
+                title="Copy full SHA"
+              >
+                {commit.oid.slice(0, 7)}
+                <CopyIcon className="size-3" />
+              </button>
+            </div>
+            {commit.messageBody && (
+              <pre className="ge-commit-body max-h-24 overflow-y-auto font-mono text-xs whitespace-pre-wrap text-muted-foreground">
+                <ReviewJiraText text={commit.messageBody} />
+              </pre>
             )}
-            onSelectFile={pickPath}
-            lens={lens}
-            enabled={diff.data !== undefined}
-            held={diff.data === undefined}
-          />
-        </div>
-      </DetailRailRow>
+          </header>
+
+          <DetailRailRow>
+            {diff.data !== undefined && (
+              <CommitFilesRail
+                repoPath={repoPath}
+                hash={commit.oid}
+                files={files}
+                effectivePath={sourcePath ?? effectivePath}
+                onDiff={pickPath}
+                onSource={pickSource}
+                available={commitPresent.data === true}
+              />
+            )}
+            <div className="ge-mr-selected-commit-diff flex min-h-0 flex-1 flex-col">
+              {readState}
+              {(pane === "content" || pane === "content-degraded") && (
+                <main className="flex min-h-0 min-w-0 flex-1 flex-col">
+                  <div className="min-h-0 flex-1">
+                    {sourcePath ? (
+                      <WorktreeFilePreview
+                        key={sourceScope + sourcePath}
+                        repoPath={repoPath}
+                        revision={commit.oid}
+                        symbolChangedPaths={files.map((file) => file.path)}
+                        path={sourcePath}
+                        embedded
+                      />
+                    ) : (
+                      <FileSlots
+                        slots={diffSlots}
+                        target={diffTarget}
+                        busy={diffSlots.holding || diffSlots.read.loading}
+                      >
+                        {(view) =>
+                          view.kind === "file" ? (
+                            <PrCommitFileDiffSlot
+                              key={JSON.stringify([commitScope, view.file])}
+                              repoPath={repoPath}
+                              sha={commit.oid}
+                              path={view.file}
+                              sections={sections}
+                              comments={comments.data}
+                              canComment={canCommentCommits}
+                              provider={provider}
+                              lens={lens}
+                              previewRev={
+                                commitPresent.data === true
+                                  ? commit.oid
+                                  : undefined
+                              }
+                              previewOldRev={previous}
+                              reportRead={diffSlots.reportRead}
+                            />
+                          ) : (
+                            <DiffPlaceholder message="No file changes in this commit" />
+                          )
+                        }
+                      </FileSlots>
+                    )}
+                  </div>
+                </main>
+              )}
+              <CommitComments
+                repoPath={repoPath}
+                sha={commit.oid}
+                canComment={canCommentCommits}
+                remoteLabel={remoteLabel}
+                diffSections={sections}
+                // A failed refresh keeps this commit's own patch, which
+                // still resolves.
+                diffReady={diff.data !== undefined}
+                selectedPath={selectedCommentPath}
+                selectedBinary={selectedBinary}
+                onSelectFile={pickPath}
+                lens={lens}
+                enabled={diff.data !== undefined}
+                held={diff.data === undefined}
+              />
+            </div>
+          </DetailRailRow>
+        </>
+      )}
     </div>
   );
 }

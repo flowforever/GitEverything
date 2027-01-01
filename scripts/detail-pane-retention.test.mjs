@@ -193,7 +193,9 @@ const SITES = [
     noun: "commit's changes",
     noticeNoun: "this commit's changes",
     stale: "false",
-    identity: ["commit.oid"],
+    // Provider/lens/commit AND the explicit overview/detail drill frame.
+    identity: ["commitScope", "showChanges"],
+    noticeRelay: "readState",
     shell: null,
   },
   {
@@ -532,6 +534,91 @@ const inside = (i, s) => i >= s.from && i < s.to;
 const NON_CONTENT = new Set(["skeleton", "offline", "error"]);
 const nonContentArm = (a) => a.lits.every((l) => NON_CONTENT.has(l));
 
+/** MR now owns one persistent host, with a shared read-state relay used by
+ *  both the read-only overview and the drill-in. Pin the actual relay and
+ *  its consumers rather than allowing an arbitrary extra notice or return. */
+function mrCommitRelayViolations(raw) {
+  const masked = maskNonCode(raw, true);
+  const body = componentBody("PrCommitDetail.tsx", masked, "PrCommitDetail");
+  const inner = masked.slice(body.open + 1, body.close);
+  const errors = [];
+  const exactDecl = (name, value) => {
+    const m = new RegExp(`\\bconst\\s+${name}\\s*=\\s*`).exec(inner);
+    if (!m) return false;
+    const at = body.open + 1 + m.index + m[0].length;
+    return (
+      squash(raw.slice(at, statementEnd(masked, at) - 1)) === squash(value)
+    );
+  };
+  if (
+    !exactDecl(
+      "commitScope",
+      "JSON.stringify([repoPath, number, lens, commit.oid])",
+    )
+  )
+    errors.push("exact commit scope missing");
+  if (!exactDecl("showChanges", "changesScope === commitScope"))
+    errors.push("drill context missing");
+  if (
+    !/\bconst\s+readState\s*=\s*\(\(\)\s*=>\s*\{\s*switch\s*\(pane\)/.test(
+      inner,
+    )
+  )
+    errors.push("read-state relay not bound to pane ladder");
+  const ladder = arms({}, masked, raw, body, nestedFunctions(masked, body));
+  const content = ladder.find(
+    (a) => a.cond.startsWith("case ") && a.lits.includes("content-degraded"),
+  );
+  if (
+    !content ||
+    !/^\s*"[^"\n]*"\s*:\s*return\s+notice\s*;\s*$/.test(
+      masked.slice(content.from, content.to),
+    )
+  )
+    errors.push("degraded content does not return shared notice");
+  const over = [...inner.matchAll(/<CommitOverview\b/g)];
+  if (over.length !== 1) errors.push("exactly one overview required");
+  else {
+    const { attrs } = tagAttrs(masked, raw, body.open + 1 + over[0].index);
+    for (const [name, value] of Object.entries({
+      identity: "commitScope",
+      hash: "commit.oid",
+      changed: "diff.data === undefined ? null : files",
+      filesError: 'pane === "error"',
+      ready: "diff.data !== undefined",
+      notice: "readState",
+    }))
+      if (squash(attrs.get(name) ?? "") !== squash(value))
+        errors.push(`overview ${name} must retain exact read state`);
+  }
+  if (!/\{\s*!showChanges\s*\?\s*\(\s*<CommitOverview\b/.test(inner))
+    errors.push("overview must be the explicit drill alternative");
+  // Exactly one drill-side JSX relay, and content only under the loaded arms.
+  if ([...inner.matchAll(/(?<![=\w$])\{\s*readState\s*\}/g)].length !== 1)
+    errors.push("drill must render shared read state once");
+  const main =
+    /\{\s*readState\s*\}\s*\{\s*\(pane\s*===\s*"\s*"\s*\|\|\s*pane\s*===\s*"\s*"\)\s*&&\s*\(\s*<main\b/.exec(
+      inner,
+    );
+  if (
+    !main ||
+    !/pane\s*===\s*"content"\s*\|\|\s*pane\s*===\s*"content-degraded"/.test(
+      raw.slice(
+        body.open + 1 + main.index,
+        body.open + 1 + main.index + main[0].length,
+      ),
+    )
+  )
+    errors.push("drill must preserve loaded content on failed refresh");
+  if (
+    !/\{\s*diff\.data\s*!==\s*undefined\s*&&\s*\(\s*<CommitFilesRail\b/.test(
+      inner,
+    )
+  )
+    errors.push("drill rail must survive refresh with loaded data");
+  return errors;
+}
+
 function scan(site) {
   const { raw, masked } = load(site.file);
   const body = componentBody(site.file, masked, site.component);
@@ -763,7 +850,12 @@ for (const raw of SITES) {
       if (exempt.some((e) => inside(r.at, e))) continue;
       const expr = masked.slice(r.at, r.to);
       const viaShell = /^return\s+shell\s*\(/.test(expr);
+      const viaMrRelay =
+        site.noticeRelay === "readState" &&
+        /notice=\{readState\}/.test(expr) &&
+        /(?<![=\w$])\{\s*readState\s*\}/.test(expr);
       const ok =
+        viaMrRelay ||
         (viaShell && noticeInShell) ||
         /<DegradedListNotice\b/.test(expr) ||
         (noticeConst !== null &&
@@ -781,10 +873,18 @@ for (const raw of SITES) {
         (a) =>
           a.cond.startsWith("case ") && a.lits.includes("content-degraded"),
       );
-      assert.ok(
-        content && inside(tags[0], content),
-        `${site.file}: the notice must render under case "content-degraded"`,
-      );
+      if (site.noticeRelay === "readState") {
+        assert.deepEqual(
+          mrCommitRelayViolations(src),
+          [],
+          `${site.file}: invalid notice relay`,
+        );
+      } else {
+        assert.ok(
+          content && inside(tags[0], content),
+          `${site.file}: the notice must render under case "content-degraded"`,
+        );
+      }
     }
   });
 
@@ -1144,17 +1244,25 @@ test("a TODO's untracked fallback opens only on a blame with nothing loaded", ()
   const { masked: view } = load(file);
   // The Core-owned extension adapter now owns the fallback query and result.
   // Pin the actual selected-item call and the exact predicate at its new home.
-  assert.match(view,
+  assert.match(
+    view,
     /\bconst\s*\{\s*blame\s*,\s*untracked\s*,\s*fileText\s*,\s*rescan\s*\}\s*=\s*useCodeTodoDetailContribution\s*\(\s*repoPath\s*,\s*path\s*,?\s*\)/,
     `${file}: selected TODO must consume the Core detail contribution`,
   );
   const adapter = "src/lib/extensions/code-todos-adapter.ts";
   const adapterSource = load(adapter);
-  const span = componentBody(adapter, adapterSource.masked, "useCodeTodoDetailContribution");
+  const span = componentBody(
+    adapter,
+    adapterSource.masked,
+    "useCodeTodoDetailContribution",
+  );
   const raw = adapterSource.raw.slice(span.open, span.close);
   const masked = adapterSource.masked.slice(span.open, span.close);
-  assert.match(masked, /\breturn\s*\{\s*blame\s*,\s*untracked\s*,\s*fileText\s*,\s*rescan\s*\}/,
-    `${adapter}: detail contribution returns exact selected fallback state`);
+  assert.match(
+    masked,
+    /\breturn\s*\{\s*blame\s*,\s*untracked\s*,\s*fileText\s*,\s*rescan\s*\}/,
+    `${adapter}: detail contribution returns exact selected fallback state`,
+  );
   const m = /\bconst\s+untracked\s*=\s*/.exec(masked);
   assert.ok(m, `${file}: anchor \`const untracked =\` missing`);
   const at = m.index + m[0].length;
@@ -1390,4 +1498,41 @@ test("the transcript diff's live poll stops while its read is errored", () => {
     fn && fn[1] === fn[2],
     `${file}: refetchInterval must be \`(query) => enabled && live && query.state.status !== "error" ? 1500 : false\`, got \`${value}\``,
   );
+});
+
+test("MR commit persistent-root notice relay rejects lost overview/drill retention and foreign scope", () => {
+  const { raw } = load("src/features/pulls/PrCommitDetail.tsx");
+  assert.deepEqual(mrCommitRelayViolations(raw), []);
+  for (const [from, to] of [
+    ["notice={readState}", "notice={null}"],
+    ["\n              {readState}\n", "\n              {null}\n"],
+    ["return notice;", "return null;"],
+    [
+      'pane === "content" || pane === "content-degraded"',
+      'pane === "content" || pane === "error"',
+    ],
+    [
+      "changed={diff.data === undefined ? null : files}",
+      "changed={diff.isError ? null : files}",
+    ],
+    [
+      "const commitScope = JSON.stringify([repoPath, number, lens, commit.oid]);",
+      "const commitScope = JSON.stringify([commit.oid]);",
+    ],
+    [
+      "const showChanges = changesScope === commitScope;",
+      "const showChanges = changesScope !== null;",
+    ],
+    [
+      "{diff.data !== undefined && (\n              <CommitFilesRail",
+      "{diff.isSuccess && (\n              <CommitFilesRail",
+    ],
+  ]) {
+    assert.equal(raw.split(from).length, 2, `mutation target ${from}`);
+    assert.notDeepEqual(
+      mrCommitRelayViolations(raw.replace(from, to)),
+      [],
+      `mutation escaped: ${to}`,
+    );
+  }
 });

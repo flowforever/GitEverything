@@ -671,7 +671,7 @@ describe("Repository inline worktree operations", () => {
     const { source, linked, locked } = mountRows();
     await screen.findByText(linked.branch);
     expect(
-      screen.queryByRole("button", { name: "Manage", exact: true }),
+      screen.queryByRole("button", { name: "Manage" }),
     ).toBeNull();
     expect(screen.getByRole("button", { name: "New worktree" })).toBeVisible();
     const actions = await menu(linked.branch);

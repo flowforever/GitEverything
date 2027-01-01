@@ -606,13 +606,37 @@ describe("bounded native user-mode actions", () => {
     expect(invoke).not.toHaveBeenCalled();
   });
 
-  it("keeps a free scoped Alt+9 chord out of focused typeahead and editable targets, but opens the form from the ordinary button", () => {
+  it("does not consume the reserved Repositories Alt+9 chord for a scoped action", () => {
     const catalog = decodeUserModeActionCatalog({
       ...catalogRaw,
       actions: [{ exact, action: { ...declaration, shortcut: "alt+9" } }],
     });
     if (!catalog) throw Error("fixture catalog");
-    const options = { altKey: true, key: "9", code: "Digit9" };
+    render(
+      <UserModeActionMenu
+        catalog={catalog}
+        surface="settings"
+        onRefresh={() => undefined}
+      />,
+    );
+    const button = screen.getByRole("button", { name: /Inspect.*demo.action/ });
+    button.focus();
+    expect(
+      fireEvent.keyDown(button, { altKey: true, key: "9", code: "Digit9" }),
+    ).toBe(true);
+    expect(
+      screen.queryByRole("button", { name: "Submit for native confirmation" }),
+    ).toBeNull();
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it("keeps a free scoped Alt+0 chord out of focused typeahead and editable targets, but opens the form from the ordinary button", () => {
+    const catalog = decodeUserModeActionCatalog({
+      ...catalogRaw,
+      actions: [{ exact, action: { ...declaration, shortcut: "alt+0" } }],
+    });
+    if (!catalog) throw Error("fixture catalog");
+    const options = { altKey: true, key: "0", code: "Digit0" };
     const view = render(
       <div role="menu">
         <UserModeActionMenu

@@ -65,8 +65,10 @@
   height: 0;
 }
 
-.ge-repo-navigation .ge-repo-segments {
-  overflow: visible;
+/* This exact tab list is intrinsic content, not a second scrolling owner.
+   Override generic tab-list overflow even when shared styles load later. */
+.ge-repo-navigation .ge-repo-segments[data-slot="tabs-list"] {
+  overflow: visible !important;
   max-inline-size: none;
   flex: none;
 }

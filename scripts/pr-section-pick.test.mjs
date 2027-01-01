@@ -128,8 +128,10 @@ test("mutation control: a helper that skips the note fails the pin", () => {
 // activation, so no automatic call can reach the helper through a prop.
 const FILE_PICKS = {
   "src/features/pulls/PrCommitDetail.tsx": {
-    // The shared rail funnels pointer clicks and keyboard picks through onDiff.
-    userCalls: 0,
+    // The shared rail and comments funnel user picks through props; the
+    // overview's explicit file click forwards through one callback.
+    scopedCommit: true,
+    userCalls: 1,
     // One prop for the shared file rail, one for the commit comments' path chip.
     userProps: 2,
     automatic: [],
@@ -165,6 +167,8 @@ const FILE_PICKS = {
 
 const PATH_HELPER =
   /const pickPath = \(path: string\) => \{\n\s*useUiStore\.getState\(\)\.noteUserInteraction\(\);\n(?:\s*pickSource\(null\);\n)?\s*setSelectedPath\(path\);\n\s*\};/;
+const COMMIT_PATH_HELPER =
+  /const pickPath = \(path: string\) => \{\n\s*useUiStore\.getState\(\)\.noteUserInteraction\(\);\n\s*pickSource\(null\);\n\s*setSelectedFile\(\{ scope: sourceScope, path \}\);\n\s*\};/;
 // Only RemotePrView owns the detached-close memory: an actual user pick
 // must invalidate that exact document's pending restoration, after noting
 // interaction and before setting the selected path. Other views keep their
@@ -274,12 +278,49 @@ const PATH_HELPER_SET = /^\s*setSelectedPath\(path\);$/;
 function auditPaths(source, expected) {
   const text = source.replace(/\r\n/g, "\n");
   const problems = [];
-  const helper = expected.closedRestore ? CLOSED_PATH_HELPER : PATH_HELPER;
+  const helper = expected.scopedCommit
+    ? COMMIT_PATH_HELPER
+    : expected.closedRestore
+      ? CLOSED_PATH_HELPER
+      : PATH_HELPER;
   if (!helper.test(text)) problems.push("pickPath helper missing or reshaped");
   if (expected.closedRestore && text.split(CLOSED_RESTORE).length !== 2)
     problems.push(
       "closed MR restore must stay exact, silent and selection-safe",
     );
+  if (expected.scopedCommit) {
+    const flat = text.replace(/\s+/g, "");
+    if (
+      !flat.includes(
+        "constsourceScope=JSON.stringify([repoPath,number,lens,commit.oid]);",
+      ) ||
+      !flat.includes(
+        "constselectedPath=selectedFile?.scope===sourceScope?selectedFile.path:null;",
+      ) ||
+      !flat.includes(
+        "consteffectivePath=selectedPath&&files.some((f)=>f.path===selectedPath)?selectedPath:(files[0]?.path??null);",
+      )
+    )
+      problems.push(
+        "commit selection must be exact scope with silent derived default",
+      );
+    if (
+      (text.match(/\bsetSelectedFile\(/g) ?? []).length !== 1 ||
+      /=\{setSelectedFile\}/.test(text)
+    )
+      problems.push("raw scoped file setter bypasses user helper");
+    if (
+      !/<CommitOverview\b[\s\S]*?onOpen=\{\(path\) => \{\s*if \(path\) pickPath\(path\);\s*setChangesScope\(commitScope\);\s*\}\}/.test(
+        text,
+      )
+    )
+      problems.push("only an explicit overview file pick may call pickPath");
+    if (
+      !/<CommitFilesRail\b[\s\S]*?onDiff=\{pickPath\}/.test(text) ||
+      !/<CommitComments\b[\s\S]*?onSelectFile=\{pickPath\}/.test(text)
+    )
+      problems.push("shared rail or comments bypasses user helper");
+  }
   const seen = expected.automatic.map(() => 0);
   for (const [i, line] of text.split("\n").entries()) {
     if (!/\bsetSelectedPath\(/.test(line)) continue;
@@ -318,6 +359,18 @@ const PICK_PROP_CHILDREN = {
   "src/features/pulls/CommitComments.tsx": {
     prop: "onSelectFile",
     calls: [/^\s*onClick=\{\(\) => onSelectFile\(path\)\}$/],
+  },
+  "src/features/history/CommitFilesRail.tsx": {
+    prop: "onDiff",
+    calls: [/^\s*onDiff\(path\);$/],
+  },
+  "src/features/history/HistoryCommitOverview.tsx": {
+    prop: "onOpen",
+    calls: [
+      /^\s*onOpen\(path\);$/,
+      /^\s*onClick=\{\(\) => onOpen\(file\.path\)\}$/,
+      /^\s*onClick=\{\(\) => onOpen\(\)\}$/,
+    ],
   },
 };
 
@@ -487,4 +540,47 @@ test("mutation control: AI Findings View Review result must note interaction", (
   );
   assert.notEqual(silent, source, "mutation target not found");
   assert.notDeepEqual(audit(silent, VIEWS[file]), []);
+});
+
+test("MR scoped commit file selection rejects automatic, foreign and unnoted picks", () => {
+  const file = "src/features/pulls/PrCommitDetail.tsx",
+    source = read(file),
+    expected = FILE_PICKS[file];
+  assert.deepEqual(auditPaths(source, expected), []);
+  for (const [from, to] of [
+    ["if (path) pickPath(path);", 'pickPath(effectivePath ?? "");'],
+    [
+      "setSelectedFile({ scope: sourceScope, path });",
+      'setSelectedFile({ scope: "foreign", path });',
+    ],
+    [
+      "    useUiStore.getState().noteUserInteraction();\n    pickSource(null);",
+      "    pickSource(null);",
+    ],
+    [
+      "const sourceScope = JSON.stringify([repoPath, number, lens, commit.oid]);",
+      "const sourceScope = JSON.stringify([repoPath, number]);",
+    ],
+    [
+      "setChangesScope(commitScope);",
+      'setSelectedFile({ scope: sourceScope, path: files[0]?.path ?? "" });\n            setChangesScope(commitScope);',
+    ],
+  ]) {
+    assert.equal(source.split(from).length, 2, `mutation anchor ${from}`);
+    assert.notDeepEqual(
+      auditPaths(source.replace(from, to), expected),
+      [],
+      `mutation escaped ${to}`,
+    );
+  }
+});
+
+test("shared commit rail forwards only the PrFilesTree user's changed-file pick", () => {
+  const source = read("src/features/history/CommitFilesRail.tsx");
+  const route =
+    /onSelectPath=\{\(path\) => \{\s*if \(changed\.has\(path\)\) \{\s*onSource\(null\);\s*onDiff\(path\);\s*\} else if \(showingAll\) onSource\(path\);\s*\}\}/;
+  assert.match(source, route);
+  const mutant = source.replace("if (changed.has(path)) {", "if (true) {");
+  assert.notEqual(mutant, source);
+  assert.doesNotMatch(mutant, route);
 });

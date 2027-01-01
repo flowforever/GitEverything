@@ -163,7 +163,7 @@ describe("GitLab work home", () => {
       "My MRs",
       "Team",
     ]) {
-      expect(screen.queryByRole("button", { name, exact: true })).toBeNull();
+      expect(screen.queryByRole("button", { name })).toBeNull();
     }
     expect(
       screen.getByRole("group", { name: "My Work controls" }),

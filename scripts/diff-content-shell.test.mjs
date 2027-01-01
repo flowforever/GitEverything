@@ -1838,13 +1838,18 @@ test("commit comment hosts derive selectedBinary for the shown file", () => {
     });
   // Negative controls: each host's attribute dropped or made constant, a new
   // host in a listed file, and a new host in an unlisted one.
-  const prValue =
-    'selectedBinary={sectionIsBinary(\n                        sections.get(effectivePath ?? "") ?? "",\n                      )}';
+  const prValue = "selectedBinary={selectedBinary}";
   const historyValue = "selectedBinary={selectedBinary}";
   const newHost =
     'function NewHost() {\n  return <CommitComments repoPath="x" />;\n}\n\n';
   for (const [file, from, to, want] of [
     [PR_COMMIT, prValue, "", "passes no selectedBinary"],
+    [
+      PR_COMMIT,
+      prValue,
+      "selectedBinary={false}",
+      "passes a constant selectedBinary",
+    ],
     [HISTORY_COMMIT, historyValue, "", "passes no selectedBinary"],
     [
       HISTORY_COMMIT,
@@ -1876,6 +1881,78 @@ test("commit comment hosts derive selectedBinary for the shown file", () => {
     assert.ok(
       got.some((p) => p.includes(want)),
       `expected "${want}", got ${JSON.stringify(got)}`,
+    );
+  }
+});
+
+function mrCommitShownCommentViolations(raw) {
+  const masked = maskNonCode(raw, true),
+    body = componentBody(masked, "PrCommitDetail");
+  if (!body) return ["missing MR commit detail"];
+  const inner = masked.slice(body.open + 1, body.close),
+    errors = [];
+  const declaration = (name, want) => {
+    const m = new RegExp(`\\bconst\\s+${name}\\s*=\\s*`).exec(inner);
+    if (!m) return false;
+    const start = body.open + 1 + m.index + m[0].length,
+      end = masked.indexOf(";", start);
+    return end >= start && flat(raw.slice(start, end)) === flat(want);
+  };
+  if (!declaration("commentFile", "diffSlots.hold.shown"))
+    errors.push("comments must follow painted slot");
+  if (
+    !declaration(
+      "selectedCommentPath",
+      '!sourcePath && diffSlots.hold.shownSettled && commentFile.kind === "file" && commentFile.repo === repoPath && commentFile.entity === commitScope ? commentFile.file : null',
+    )
+  )
+    errors.push(
+      "comments require exact settled shown file, not a preparing target or source",
+    );
+  if (
+    !declaration(
+      "selectedBinary",
+      'sectionIsBinary(sections.get(selectedCommentPath ?? "") ?? "",)',
+    )
+  )
+    errors.push("binary anchor must derive from exact shown comment file");
+  const tags = [...inner.matchAll(/<CommitComments\b/g)];
+  if (tags.length !== 1) errors.push("exactly one MR comments host required");
+  else {
+    const start = body.open + 1 + tags[0].index,
+      end = tagEnd(masked, start);
+    if (
+      !/selectedPath=\{selectedCommentPath\}/.test(masked.slice(start, end)) ||
+      !/selectedBinary=\{selectedBinary\}/.test(masked.slice(start, end))
+    )
+      errors.push(
+        "comments host must use exact shown path and binary decision",
+      );
+  }
+  return errors;
+}
+test("MR binary and text comment groups follow the settled visible slot, never the target", () => {
+  const raw = read(PR_COMMIT);
+  assert.deepEqual(mrCommitShownCommentViolations(raw), []);
+  for (const [from, to] of [
+    [
+      "const commentFile = diffSlots.hold.shown;",
+      "const commentFile = diffSlots.hold.target;",
+    ],
+    ["    diffSlots.hold.shownSettled &&\n", ""],
+    ["    !sourcePath &&\n", ""],
+    ["commentFile.entity === commitScope", "commentFile.entity === otherScope"],
+    [
+      'sections.get(selectedCommentPath ?? "")',
+      'sections.get(effectivePath ?? "")',
+    ],
+    ["selectedPath={selectedCommentPath}", "selectedPath={effectivePath}"],
+  ]) {
+    assert.equal(raw.split(from).length, 2, `mutation anchor ${from}`);
+    assert.notDeepEqual(
+      mrCommitShownCommentViolations(raw.replace(from, to)),
+      [],
+      `mutation escaped ${to}`,
     );
   }
 });

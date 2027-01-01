@@ -352,6 +352,8 @@ it("keeps the Commits rail and selected rows while retargeting exact commit diff
   const firstFile = await within(overview).findByRole("button", {
     name: /a\.ts/,
   });
+  const commitHost = overview.closest("[data-mr-commit-oid]");
+  expect(commitHost).not.toBeNull();
   expect(forgePrCommitDiff).toHaveBeenCalledWith(REPO, 7, old);
   const separator = within(rail).getByRole("separator", {
     name: "Resize MR commit navigation",
@@ -366,6 +368,9 @@ it("keeps the Commits rail and selected rows while retargeting exact commit diff
   const expand = screen.queryByRole("button", { name: "Expand file list" });
   if (expand) await user.click(expand);
   await screen.findByRole("treeitem", { name: /a\.ts/ });
+  expect(document.querySelector(`[data-mr-commit-oid="${old}"]`)).toBe(
+    commitHost,
+  );
   expect(within(rail).queryByRole("treeitem")).not.toBeInTheDocument();
   await user.click(
     screen.getByRole("button", { name: "Back to commit details" }),
@@ -373,6 +378,9 @@ it("keeps the Commits rail and selected rows while retargeting exact commit diff
   expect(
     await screen.findByRole("region", { name: "Commit details" }),
   ).toBeVisible();
+  expect(document.querySelector(`[data-mr-commit-oid="${old}"]`)).toBe(
+    commitHost,
+  );
   await user.click(second);
   expect(
     screen.getByRole("complementary", { name: "MR commit navigation" }),
@@ -422,6 +430,91 @@ it("keeps the Commits rail and selected rows while retargeting exact commit diff
   ).toBeVisible();
   expect(screen.getByText("First commit body")).toBeVisible();
   expect(forgePrComment).not.toHaveBeenCalled();
+});
+
+it("keeps the MR commit host through overview Retry, drill-in and retained patch refresh", async () => {
+  stubCanvas();
+  const oid = "f".repeat(40);
+  const patch =
+    "diff --git a/keep.ts b/keep.ts\n--- a/keep.ts\n+++ b/keep.ts\n@@ -0,0 +1 @@\n+retainedCommitLine\n";
+  const firstRetry = deferred<string>();
+  const refreshRetry = deferred<string>();
+  vi.mocked(forgePrView).mockResolvedValue({
+    ...pr(),
+    commits: [
+      {
+        oid,
+        headline: "Retried provider commit",
+        author: "demo",
+        date: "2026-12-31T00:00:00Z",
+        messageBody: "Keep commit metadata",
+      },
+    ],
+  });
+  vi.mocked(forgePrCommitDiff)
+    .mockRejectedValueOnce(new Error("Initial commit patch unavailable"))
+    .mockImplementationOnce(() => firstRetry.promise)
+    .mockRejectedValueOnce(new Error("Refresh failed"))
+    .mockImplementationOnce(() => refreshRetry.promise);
+  const client = mount();
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole("button", { name: "Commits (1)" }));
+  const overview = await screen.findByRole("region", {
+    name: "Commit details",
+  });
+  const host = overview.closest<HTMLElement>("[data-mr-commit-oid]");
+  if (!host) throw Error("MR commit host missing");
+  expect(within(host).getByText("Keep commit metadata")).toBeVisible();
+  const first = await within(host).findByRole("button", {
+    name: "Retry",
+    exact: true,
+  });
+  expect(
+    within(host).getByRole("button", { name: "Open commit changes" }),
+  ).toBeDisabled();
+  await user.click(first);
+  await waitFor(() => expect(host).toHaveFocus());
+  expect(document.querySelector(`[data-mr-commit-oid="${oid}"]`)).toBe(host);
+  await act(async () => firstRetry.resolve(patch));
+  await user.click(
+    await within(host).findByRole("button", { name: /keep\.ts/ }),
+  );
+  expect(document.querySelector(`[data-mr-commit-oid="${oid}"]`)).toBe(host);
+  const expand = screen.queryByRole("button", { name: "Expand file list" });
+  if (expand) await user.click(expand);
+  const row = await within(host).findByRole("treeitem", { name: /keep\.ts/ });
+  await waitFor(() => expect(host).toHaveTextContent("retainedCommitLine"));
+  await act(async () => {
+    await client.refetchQueries({
+      predicate: (q) =>
+        q.queryKey.includes("commit-diff") && q.queryKey.at(-1) === oid,
+    });
+  });
+  const retry = await within(host).findByRole("button", {
+    name: "Retry loading this commit's changes",
+  });
+  expect(host).toHaveTextContent("retainedCommitLine");
+  expect(within(host).getByRole("treeitem", { name: /keep\.ts/ })).toBe(row);
+  await user.click(retry);
+  expect(host).toHaveTextContent("retainedCommitLine");
+  expect(document.querySelector(`[data-mr-commit-oid="${oid}"]`)).toBe(host);
+  await act(async () => refreshRetry.resolve(patch));
+  await waitFor(() =>
+    expect(
+      within(host).queryByRole("button", {
+        name: "Retry loading this commit's changes",
+      }),
+    ).not.toBeInTheDocument(),
+  );
+  expect(document.activeElement).not.toBe(document.body);
+  expect(within(host).getByRole("treeitem", { name: /keep\.ts/ })).toBe(row);
+  await user.click(
+    within(host).getByRole("button", { name: "Back to commit details" }),
+  );
+  expect(
+    within(host).getByRole("region", { name: "Commit details" }),
+  ).toBeVisible();
+  expect(document.querySelector(`[data-mr-commit-oid="${oid}"]`)).toBe(host);
 });
 
 it("restores the persisted Commit selection and reads only its exact patch", async () => {

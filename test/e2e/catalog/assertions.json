@@ -790,7 +790,7 @@
         },
         {
           "path": "src/test/default-binding.test.ts",
-          "title": "resolves no two actions to the same default on either platform"
+          "title": "resolves only intentional context pairs to the same default on either platform"
         },
         {
           "path": "src/test/default-binding.test.ts",

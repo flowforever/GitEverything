@@ -2,7 +2,7 @@
 // a focused row, card or chip (or a list's marked row from its filter input)
 // returns on `hasChordModifier(e)` before any preventDefault, so bound
 // Ctrl/⌘/Alt chords reach the window listener (which skips defaultPrevented
-// events). Also pins the two predicates' truth tables and the bare-Space
+// events). Also pins the two predicates' truth tables and the Space/Shift+Space
 // carve-out (`consumeRequiresDispatch`) in both binding dispatchers: the window
 // listener and the generate chord.
 //
@@ -88,9 +88,17 @@ test("hasChordModifier: AltGraph composes characters, so it is not a chord", () 
   assert.equal(hasChordModifier(ev({ ctrlKey: true, altKey: true })), true);
 });
 
-test("consumeRequiresDispatch: bare Space only", () => {
+test("consumeRequiresDispatch: Space and Shift+Space only", () => {
   assert.equal(consumeRequiresDispatch("space"), true);
-  for (const b of ["shift+space", "f5", "mod+enter", "mod+r", "mod+p", "a"])
+  assert.equal(consumeRequiresDispatch("shift+space"), true);
+  // The focused Diff owns forward/backward change navigation; when no
+  // dispatch runs, both keys retain native activation/scrolling. Modified
+  // chords and browser accelerators still use consume-on-registered.
+  for (const b of [
+    "mod+space", "alt+space", "ctrl+space", "mod+shift+space",
+    "alt+shift+space", "ctrl+shift+space", "f5", "mod+enter",
+    "mod+r", "mod+p", "a",
+  ])
     assert.equal(consumeRequiresDispatch(b), false, b);
 });
 

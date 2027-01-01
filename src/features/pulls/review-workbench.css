@@ -194,7 +194,7 @@
 
 .review-workbench-nav-author {
   flex: none;
-  max-width: min(8rem, 28%);
+  max-width: 8rem;
 }
 
 .review-workbench-nav-author,

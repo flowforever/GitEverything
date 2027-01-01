@@ -1810,38 +1810,81 @@ test("the guard's escapes are used at exactly the two system landings", () => {
     );
 });
 
-// The fast close exemption is solely the explicit neutral, no-checkout state;
-// it does not alter the actual Settings leave guards or the successor proof.
-function immediateCloseWarmupProblems(text) {
+// Match ordered actual code fragments, not comments/string decoys. Matching the
+// underlying literal snippet additionally pins provider names and route values.
+function proofSequence(text, fragments) {
   const masked = maskNonCode(text, false);
-  const problems = [];
-  if (
-    !/export function claimWarmRepoShell\([\s\S]*?\)\s*:\s*ReturnType<RepoShellWarmup> \| null\s*\{\s*const state = useUiStore\.getState\(\);\s*if \(state\.view === " {4}" && state\.repoPath === null\) return null;\s*return repoShellWarmup \? repoShellWarmup\(root\) : null;\s*\}/.test(
-      masked,
+  const compact = (value) => value.replace(/\s+/g, "");
+  const indexes = [];
+  for (let i = 0; i < text.length; i++) {
+    if (!/\s/.test(text[i])) indexes.push(i);
+  }
+  const raw = compact(text);
+  let cursor = 0;
+  for (const fragment of fragments) {
+    const needle = compact(fragment);
+    const index = raw.indexOf(needle, cursor);
+    if (
+      index < 0 ||
+      compact(
+        masked.slice(indexes[index], indexes[index + needle.length - 1] + 1),
+      ) !== compact(maskNonCode(fragment, false)) ||
+      JSON.stringify(
+        text
+          .slice(indexes[index], indexes[index + needle.length - 1] + 1)
+          .match(/"[^"\\]*(?:\\.[^"\\]*)*"/g),
+      ) !== JSON.stringify(fragment.match(/"[^"\\]*(?:\\.[^"\\]*)*"/g))
     )
+      return false;
+    cursor = index + needle.length;
+  }
+  return true;
+}
+
+// The fast close exemption is solely the explicit neutral, no-checkout state.
+// The connected Review may use any supported provider but must prove the exact
+// saved document identity or a known candidate before omitting shell warming.
+function immediateCloseWarmupProblems(text) {
+  const problems = [];
+  const start = text.indexOf("    activateWorkDocument: async (");
+  const end = text.indexOf("    closeWorkDocument:", start);
+  const opening = start < 0 || end < 0 ? "" : text.slice(start, end);
+  if (
+    !proofSequence(text, [
+      "export function claimWarmRepoShell(",
+      "const state = useUiStore.getState();",
+      'if (state.view === "repo" && state.repoPath === null) return null;',
+      "return repoShellWarmup ? repoShellWarmup(root) : null;",
+    ])
   )
     problems.push(
       "warm-up exemption must be exactly the neutral close successor",
     );
   if (
-    !/const afterClose = get\(\)\.view === " {4}" && get\(\)\.repoPath === null;[\s\S]*?const verified = await validateRepo\(doc\.repoPath\);\s*if \(!claimed\(\)\) return;\s*if \(\s*afterClose &&\s*repositoryDocumentId\(\{ repoPath: verified\.root \}\) !==\s*repositoryDocumentId\(\{ repoPath: doc\.repoPath \}\)\s*\)\s*throw new Error\("[^"]*"\);\s*const origin = await repoOriginPath\(doc\.repoPath\);\s*if \(!claimed\(\)\) return;[\s\S]*?origin\.provider !== " {6}"[\s\S]*?get\(\)\.openPr\(\{[\s\S]*?immediateProvenReview: afterClose,/.test(
-      masked,
-    )
+    !proofSequence(opening, [
+      'const afterClose = get().view === "repo" && get().repoPath === null;',
+      "const item = workItemFromDocument(doc);",
+      "if (!item) {",
+      "fallback(); return; }",
+      "const claimed = claimRepoOpen(); try {",
+      'if (!doc.repoPath) throw new Error("MR checkout is not connected");',
+      "const verified = await validateRepo(doc.repoPath); if (!claimed()) return;",
+      'if (repositoryDocumentId({ repoPath: verified.root }) !== repositoryDocumentId({ repoPath: doc.repoPath })) throw new Error("MR checkout root changed");',
+      "const origin = await repoOriginPath(doc.repoPath); if (!claimed()) return;",
+      'if (!workRepoOriginMatches(item, origin)) throw new Error("MR checkout origin changed");',
+      "} catch { if (!claimed()) return;",
+      "const candidates = (localFallback?.candidates ?? []).filter((candidate) => repositoryDocumentId({ repoPath: candidate.path }) !== attempted,);",
+      "const replacement = candidates.length ? await proveOrderedWorkRepoCandidates(item, candidates, claimed) : null;",
+      "if (!claimed()) return;",
+      "if (!replacement) { get().openMyWork(); set({ workDocumentConnection: { document: doc, closeDocumentId } }); return; }",
+      "doc = { ...doc, repoPath: replacement.path, repoName: replacement.name, };",
+      "doc = { ...doc, provider: item.provider };",
+      'get().openPr({ kind: "remote", ref: String(doc.number), repoPath: doc.repoPath, repoName: doc.repoName, section: doc.section ?? null, document: doc, closeDocumentId, immediateProvenReview: afterClose,',
+    ]) ||
+    (opening.match(/immediateProvenReview:/g) ?? []).length !== 1
   )
     problems.push(
       "close successor may omit warm-up only after exact live MR proof",
-    );
-  if (
-    !text.includes(
-      'if (state.view === "repo" && state.repoPath === null) return null;',
-    ) ||
-    !text.includes(
-      'const afterClose = get().view === "repo" && get().repoPath === null;',
-    ) ||
-    !text.includes('origin.provider !== "gitlab"')
-  )
-    problems.push(
-      "neutral close and checkout proof must use their exact literal values",
     );
   return problems;
 }
@@ -1858,45 +1901,119 @@ test("neutral close and exact proven Review omit only optional shell warming", (
       'if (state.view === "repo" && state.repoPath === null) return null;',
       "if (state.repoPath === null) return null;",
     ),
+    once("const item = workItemFromDocument(doc);", "const item = doc;"),
     once(
       "const verified = await validateRepo(doc.repoPath);",
-      "const verified = {}",
+      "const verified = {};",
     ),
     once(
       "const origin = await repoOriginPath(doc.repoPath);",
-      "const origin = {}",
+      "const origin = {};",
     ),
+    once("!workRepoOriginMatches(item, origin)", "false"),
     once("immediateProvenReview: afterClose,", "immediateProvenReview: true,"),
     once(
       "repositoryDocumentId({ repoPath: verified.root }) !==",
       "repositoryDocumentId({ repoPath: verified.root }) ===",
     ),
+    once("if (!replacement) {", "if (false) {"),
+    once("localFallback?.candidates ?? []", "[]"),
+    once(
+      "await proveOrderedWorkRepoCandidates(item, candidates, claimed)",
+      "candidates[0]",
+    ),
+    once("repoPath: replacement.path,", "repoPath: doc.repoPath,"),
   );
 });
 
-// The other caller is My Work: the fast shell path cannot be requested before its
-// ordered live checkout proof and the same-item identity binding succeed.
+// Guard the actual shared live origin/root proof rather than reintroducing a
+// GitLab-only literal. No stored metadata or incomplete origin suffices.
+test("shared review checkout proof binds canonical root, authority, path and provider", () => {
+  const originMatches = (text) =>
+    proofSequence(text, [
+      "const url = new URL(item.url);",
+      'if (url.protocol !== "https:" && url.protocol !== "http:") return false;',
+      "authority = url.host.toLowerCase();",
+      'origin.host !== "" && origin.authority !== "" && origin.path !== "" && origin.provider !== "" && origin.host.toLowerCase() === item.host.toLowerCase() && origin.authority.toLowerCase() === authority && origin.path.toLowerCase() === item.repoFullName.toLowerCase() && origin.provider === item.provider',
+    ])
+      ? []
+      : ["live origin identity incomplete"];
+  pin(
+    originMatches,
+    source("src/lib/git/work-repo-identity.ts"),
+    once("origin.authority.toLowerCase() === authority", "true"),
+    once("origin.host.toLowerCase() === item.host.toLowerCase()", "true"),
+    once(
+      "origin.path.toLowerCase() === item.repoFullName.toLowerCase()",
+      "true",
+    ),
+    once("origin.provider === item.provider", "true"),
+  );
+  const checkoutProof = (text) =>
+    proofSequence(text, [
+      "if (!stillValid()) return null;",
+      "const info = await validateRepo(path);",
+      "if (!stillValid() || repositoryDocumentId({ repoPath: info.root }) !== repositoryDocumentId({ repoPath: path })) return null;",
+      "const origin = await repoOriginPath(info.root);",
+      "return stillValid() && workRepoOriginMatches(item, origin) ? info : null;",
+      "const info = await proveWorkRepoCheckout(item, candidate.path, current);",
+      "return info && current() ? { ...candidate, ...workRepoRecent(item, info) } : null;",
+    ])
+      ? []
+      : ["live checkout proof incomplete"];
+  pin(
+    checkoutProof,
+    source("src/features/mywork/work-repo-checkout.ts"),
+    once(
+      "repositoryDocumentId({ repoPath: info.root }) !==",
+      "repositoryDocumentId({ repoPath: info.root }) ===",
+    ),
+    once(
+      "const origin = await repoOriginPath(info.root);",
+      "const origin = {};",
+    ),
+    once("stillValid() && workRepoOriginMatches(item, origin)", "true"),
+    once(
+      "await proveWorkRepoCheckout(item, candidate.path, current)",
+      "candidate",
+    ),
+  );
+});
+
+// My Work may use the fast shell only after the selected provider/remote is
+// proven. Optional linked-worktree redirection has the same proof and deadline.
 function immediateMyWorkProofProblems(text) {
   const start = text.indexOf("  async function openItem(");
   const end = text.indexOf("  const onInputArrow =", start);
   if (start < 0 || end < 0) return ["My Work opening handler not found"];
   const opening = text.slice(start, end);
-  const masked = maskNonCode(opening, false);
-  const proof =
-    /const proven = await proveOrderedWorkRepoCandidates\(\s*item,\s*candidates,\s*\(\) => !superseded\(\),\s*\);\s*if \(superseded\(\)\) return;\s*if \(!proven\) \{\s*if \(item\.isPullRequest\) setConnectItem\(item\);\s*else openIssueInBrowser\(item\);\s*return;\s*\}/.exec(
-      masked,
-    );
-  const binding =
-    /if \(item\.isPullRequest\) \{\s*openPr\(\{\s*immediateProvenReview: true,\s*kind: " {6}",\s*document: \{\s*host: item\.host,\s*repoFullName: item\.repoFullName,\s*number: item\.number,\s*title: item\.title,\s*url: item\.url,\s*repoPath: targetPath,\s*repoName: targetName,\s*\},\s*repoPath: targetPath,\s*repoName: targetName,\s*ref: String\(item\.number\),/.exec(
-      masked,
-    );
-  return proof &&
-    binding &&
-    proof.index < binding.index &&
-    (masked.match(/immediateProvenReview:/g) ?? []).length === 1 &&
-    opening
-      .slice(binding.index, binding.index + binding[0].length)
-      .includes('kind: "remote"')
+  return proofSequence(
+    text.slice(
+      text.indexOf("async function resolveTarget("),
+      text.indexOf("function providerAgrees("),
+    ),
+    [
+      "async function resolveTarget(",
+      "const current = () => stillValid() && Date.now() < deadline;",
+      "if (!current()) return null;",
+      "const info = await withDeadline<RepoInfo | null>(proveWorkRepoCheckout(item, path, current), deadline, null,);",
+      "return info && current() ? { path: info.root, name: info.name } : null;",
+    ],
+  ) &&
+    proofSequence(opening, [
+      "const proven = await proveOrderedWorkRepoCandidates(item, candidates, () => !superseded(),);",
+      "if (superseded()) return;",
+      "if (!proven) { if (item.isPullRequest) setConnectItem(item); else openIssueInBrowser(item); return; }",
+      "match = proven; targetPath = proven.path; targetName = proven.name;",
+      "const mainTarget = mainPath ? resolveTarget(item, mainPath, deadline, () => !superseded()) : Promise.resolve(null);",
+      "landing = await mainTarget; if (superseded()) return;",
+      "const branchTarget = await resolveTarget(item, branch, deadline, () => !superseded(),); if (superseded()) return;",
+      "if (branchTarget) landing = branchTarget;",
+      "if (landing) { targetPath = landing.path; targetName = landing.name; }",
+      "if (superseded()) return;",
+      'if (item.isPullRequest) { openPr({ immediateProvenReview: true, kind: "remote", document: { provider: item.provider, host: item.host, repoFullName: item.repoFullName, number: item.number, title: item.title, url: item.url, repoPath: targetPath, repoName: targetName, }, repoPath: targetPath, repoName: targetName, ref: String(item.number),',
+    ]) &&
+    (opening.match(/immediateProvenReview:/g) ?? []).length === 1
     ? []
     : [
         "My Work immediate Review shell must follow live checkout proof and bind the exact selected remote document",
@@ -1911,9 +2028,18 @@ test("My Work's immediate Review shell follows exact checkout proof and document
       "const proven = await unprovenCheckout(",
     ),
     once("if (!proven) {", "if (false) {"),
+    once("proveWorkRepoCheckout(item, path, current)", "validateRepo(path)"),
+    once(
+      "resolveTarget(item, mainPath, deadline, () => !superseded())",
+      "resolveTarget(item, mainPath, deadline, () => true)",
+    ),
     once(
       "repoFullName: item.repoFullName,\n          number: item.number,\n          title: item.title,",
       'repoFullName: "other/project",\n          number: item.number,\n          title: item.title,',
+    ),
+    once(
+      "provider: item.provider,\n          host: item.host,",
+      'provider: "github",\n          host: item.host,',
     ),
     once(
       'kind: "remote",\n        document:',

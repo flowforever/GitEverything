@@ -87,7 +87,7 @@ import {
   useMyWorkReadContribution,
 } from "@/lib/extensions/mywork-read-adapter";
 import { rateLimitSummary } from "@/lib/forge-backoff";
-import { forgePrHeadRef, validateRepo } from "@/lib/git/api";
+import { forgePrHeadRef } from "@/lib/git/api";
 import { normPath } from "@/lib/git/path";
 import {
   useGitHubWorkAccounts,
@@ -172,6 +172,7 @@ import {
 } from "./work-categories";
 import {
   proveOrderedWorkRepoCandidates,
+  proveWorkRepoCheckout,
   reviewRepoCandidates,
 } from "./work-repo-checkout";
 
@@ -343,18 +344,21 @@ function withDeadline<T>(
  * spellings of one checkout would read as two different repos.
  */
 async function resolveTarget(
+  item: MyWorkItem,
   path: string,
   deadline: number,
+  stillValid: () => boolean,
 ): Promise<{ path: string; name: string } | null> {
   // A spent budget would race git against a zero-length timeout and discard the
   // result — don't spawn the process at all.
-  if (Date.now() >= deadline) return null;
+  const current = () => stillValid() && Date.now() < deadline;
+  if (!current()) return null;
   const info = await withDeadline<RepoInfo | null>(
-    validateRepo(path),
+    proveWorkRepoCheckout(item, path, current),
     deadline,
     null,
   );
-  return info ? { path: info.root, name: info.name } : null;
+  return info && current() ? { path: info.root, name: info.name } : null;
 }
 
 /**
@@ -1059,7 +1063,7 @@ export function MyWorkScreen({
         // now, but keep the fallback authoritative when the head is unknown.
         const canLookupBranch = lookupCanMove && (opts?.preferWorktree ?? true);
         const mainTarget = mainPath
-          ? resolveTarget(mainPath, deadline)
+          ? resolveTarget(item, mainPath, deadline, () => !superseded())
           : Promise.resolve(null);
         const branchLookup = canLookupBranch
           ? branchWorktreeOf(
@@ -1080,7 +1084,12 @@ export function MyWorkScreen({
             // user's own branch rather than moving them to the main workspace.
             landing = null;
           } else if (branch) {
-            const branchTarget = await resolveTarget(branch, deadline);
+            const branchTarget = await resolveTarget(
+              item,
+              branch,
+              deadline,
+              () => !superseded(),
+            );
             if (superseded()) return;
             // A branch that won't validate keeps the main-workspace fallback
             // rather than dropping back to the matched worktree.

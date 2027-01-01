@@ -2461,7 +2461,8 @@ try {
         const zoom=parseFloat(rootStyle.zoom)||1;
         const inlineTop=!!rect && Math.abs(rect.top-frameRect.top-parseFloat(rootStyle.paddingTop)*zoom)<=1.5;
         const inlineHeight=!!rect && Math.abs(rect.height-row*zoom)<=1.5;
-        const topAndHeight=${JSON.stringify(layout)}==="horizontal" ? inlineTop&&inlineHeight : true;
+        const inlineBody=!!rect && Math.abs(rail.getBoundingClientRect().top-rect.bottom)<=1.5 && Math.abs(detail.getBoundingClientRect().top-rect.bottom)<=1.5;
+        const topAndHeight=${JSON.stringify(layout)}==="horizontal" ? inlineTop&&inlineHeight&&inlineBody : true;
         return {count:toggles.length,text:toggle?.textContent.trim(),pressed:toggle?.getAttribute("aria-pressed"),docked:!!toggle?.closest(".work-titlebar-workspace-host"),inline:toolbar?.hasAttribute("data-inline"),topAndHeight,heading:!!document.querySelector(".ge-settings-frame .ge-page-heading"),aligned:Math.abs(rail.getBoundingClientRect().top-detail.getBoundingClientRect().top)<=1};
       })()`);
       assert.deepEqual(chat,{count:1,text:"",pressed:"false",docked:layout!=="horizontal",inline:layout==="horizontal",topAndHeight:true,heading:false,aligned:true});
@@ -2477,7 +2478,7 @@ try {
       const selector={
         mywork:".my-work-design > section",
         repositories:layout==="horizontal"?".repositories-frame":".repositories-layout",
-        settings:".gd-section-rail",
+        settings:layout==="horizontal"?".ge-settings-toolbar[data-inline]":".gd-section-rail",
         help:layout==="horizontal"?".ge-help-toolbar":".gd-section-rail",
         "all-worktrees":layout==="horizontal"?".ge-all-worktrees-toolbar":"[data-workspace-toolbar-align]"
       }[surface];
