@@ -1693,7 +1693,9 @@ fn main() -> std::io::Result<()> {
         let mut input = launcher.stdin.take().expect("actual launcher stdin pipe");
         let sent = input.write_all(event);
         drop(input); // Explicitly close the same real anonymous pipe (EOF).
-        let deadline = Instant::now() + Duration::from_secs(30);
+        // Hosted Windows relay diagnostics measured >30s in process startup,
+        // with exact payload and EOF afterward. Keep a bounded test-only wait.
+        let deadline = Instant::now() + Duration::from_secs(60);
         let status = if sent.is_ok() {
             loop {
                 if let Some(status) = launcher.try_wait().expect("poll exact launcher") {

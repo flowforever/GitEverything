@@ -378,7 +378,7 @@ def verify_private_known_folders(env,root,system):
     for key in actual:
         expected=P(env[key]);need(P(actual[key])==expected and checked_path(actual[key],root,directory=True)==expected,"known folder escaped private profile: "+key)
     return actual
-PRODUCT_RELAY_GIT="dd4fa005220de98e9a38bb415c274b7931658d60"
+PRODUCT_RELAY_GIT="68d3e801617007aaf158bd9bf2ccd5c086c09e6c"
 PRODUCT_RELAY_TEMPLATE_SHA="0b779a480505b41d8e966227ab6e7841c32bddabf68a1646ec1fa0f66212fa45"
 PRODUCT_RELAY_CHILD_SHA="5ef6e949e8e0c28d4f1c6ef9a627d62da13626ea6b6d149ec42f34541872c023"
 def product_extraction(source):
@@ -407,7 +407,7 @@ def product_extraction(source):
     args=re.search(r'format!\(("agent-progress\\ncodex\\n\{HOOK_ARG\}")\),',test)
     need(fixture is not None and event is not None and args is not None,"original child fixture/event/args missing")
     need('sandbox.path().join("Judd\'s & tools")' in test and 'dir.join("Hook receiver.exe")' in test,"original literal path differs")
-    need('Duration::from_secs(30)' in test and 'hook_json_bytes(&received), event' in test and '"测试.rs"' in test,"original assertions differ")
+    need('Duration::from_secs(60)' in test and 'hook_json_bytes(&received), event' in test and '"测试.rs"' in test,"original assertions differ")
     return {"template":template,"hook":hook.group(1),"fixture":fixture.group(1).encode("utf-8"),"event":json.loads(event.group(1)).encode("utf-8"),"args":json.loads(args.group(1)).replace("{HOOK_ARG}",hook.group(1)).encode("utf-8")}
 def encoded_command(extraction,executable):
     path=str(executable).replace("'","''")
@@ -482,9 +482,10 @@ def relay_environment_pipe(api,powershell,encoded,event,env,probe,root):
     with relay_log_writer(api,out,root) as (stdout,out_id),relay_log_writer(api,err,root) as (stderr,err_id):
         # input= keeps subprocess's actual anonymous stdin PIPE, exact bytes,
         # explicit stdin EOF; with no reader pipes communicate waits directly
-        # for the same owned PowerShell process. Same 30-second bound, no retry.
+        # for the same owned PowerShell process. Bounded 60s test-only window
+        # matches the actual Rust case; diagnostics observed >30s startup. No retry.
         result=subprocess.run([str(powershell),"-NoLogo","-NoProfile","-NonInteractive","-EncodedCommand",encoded],
-            env=env,cwd=probe,input=event,stdout=stdout,stderr=stderr,timeout=30,check=False)
+            env=env,cwd=probe,input=event,stdout=stdout,stderr=stderr,timeout=60,check=False)
         out_id=relay_log_after_write(api,stdout,out,out_id);err_id=relay_log_after_write(api,stderr,err,err_id)
     # Our writer handles are closed. Successful native no-write-share reopen
     # proves inherited output writers are also closed; otherwise deny.

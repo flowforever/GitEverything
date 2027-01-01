@@ -221,7 +221,7 @@ class RelayTests(unittest.TestCase):
             with self.assertRaises(ValueError):m.exact_received(ext,bad,ext["args"])
         with self.assertRaises(ValueError):m.exact_received(ext,ext["event"],b"wrong")
     def test_exact_extraction_rejects_changed_anchors(self):
-        for before,after in (("const HOOK_ARG:","const OTHER_HOOK_ARG:"),("script.encode_utf16().flat_map(u16::to_le_bytes)","script.bytes()"),("Duration::from_secs(30)","Duration::from_secs(29)")):
+        for before,after in (("const HOOK_ARG:","const OTHER_HOOK_ARG:"),("script.encode_utf16().flat_map(u16::to_le_bytes)","script.bytes()"),("Duration::from_secs(60)","Duration::from_secs(59)")):
             with self.subTest(before=before):
                 with self.assertRaises(ValueError):m.product_extraction(self.product.replace(before,after))
     def test_actual_relay_uses_binary_pipe_before_sxs_and_no_fallback(self):
@@ -236,8 +236,8 @@ class RelayTests(unittest.TestCase):
                     self.assertEqual(args[1:5],["-NoLogo","-NoProfile","-NonInteractive","-EncodedCommand"])
                     self.assertEqual(kw["input"],self.actual["event"]);self.assertNotIn("capture_output",kw)
                     self.assertIsInstance(kw["stdout"],io.BytesIO);self.assertIsInstance(kw["stderr"],io.BytesIO)
-                    self.assertNotIn("stdin",kw);self.assertEqual(kw["timeout"],30)
-                    if fail:raise subprocess.TimeoutExpired(args,30)
+                    self.assertNotIn("stdin",kw);self.assertEqual(kw["timeout"],60)
+                    if fail:raise subprocess.TimeoutExpired(args,60)
                 return types.SimpleNamespace(returncode=0,stdout=b"",stderr=b"")
             def sxs(*a):
                 order.append("sxs");return {"loaderSuccessNotYetVerified":True}
@@ -262,10 +262,10 @@ class RelayTests(unittest.TestCase):
             def run(argv,**kw):
                 events.append("run")
                 self.assertEqual(open_writers,{"relay.stdout","relay.stderr"})
-                self.assertEqual(kw["input"],self.actual["event"]);self.assertEqual(kw["timeout"],30)
+                self.assertEqual(kw["input"],self.actual["event"]);self.assertEqual(kw["timeout"],60)
                 self.assertIsInstance(kw["stdout"],io.BytesIO);self.assertIsInstance(kw["stderr"],io.BytesIO)
                 self.assertNotIn("capture_output",kw)
-                if fail=="timeout":raise subprocess.TimeoutExpired(argv,30)
+                if fail=="timeout":raise subprocess.TimeoutExpired(argv,60)
                 return types.SimpleNamespace(returncode=0)
             def read(api,path,parent,identity):
                 self.assertEqual(open_writers,set());events.append(path.name)
