@@ -71,8 +71,13 @@ function buildScene(frame: HTMLElement): Scene | null {
     "data-review-file-loading",
     "data-diff-path-row",
   ];
-  for (const element of [cloned, ...cloned.querySelectorAll("*")])
-    for (const name of markers) element.removeAttribute(name);
+  // Strip only present identity/interaction attributes in the decorative
+  // clone, not every possible marker on every code/token element.
+  const markerNames = new Set(markers);
+  const markerSelector = markers.map((name) => `[${name}]`).join(",");
+  for (const element of [cloned, ...cloned.querySelectorAll(markerSelector)])
+    for (const name of element.getAttributeNames())
+      if (markerNames.has(name)) element.removeAttribute(name);
   return {
     page,
     scroller,

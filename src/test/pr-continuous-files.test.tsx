@@ -470,3 +470,119 @@ it("retains the file viewport offset when the same Activity panel returns, but r
   rerender(<Fixture active path="b.ts" />);
   expect(pane.scrollTop).toBe(0);
 });
+
+it("reads fresh wheel geometry once before pull paint and avoids rendering a hidden cue even with resize and short-file changes", () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+  const visit = vi.fn();
+  const renderFile = vi.fn((row: { path: string }) => <p>{row.path}</p>);
+  const prefs = { ...DEFAULT_DIFF_NAVIGATION, slide: false };
+  function Fixture() {
+    const scroll = useRef<HTMLDivElement>(null);
+    return (
+      <PrContinuousFiles
+        rows={[{ path: "a.ts" }, { path: "b.ts" }, { path: "c.ts" }]}
+        active="b.ts"
+        follow={false}
+        navigationPrefs={prefs}
+        enabled
+        jump={null}
+        scrollRef={scroll}
+        onVisible={visit}
+        onClosePreview={noOp}
+        renderFile={renderFile}
+      />
+    );
+  }
+  const { unmount } = render(<Fixture />);
+  try {
+    const pane = screen.getByRole("region", { name: "File changes" });
+    const sheet = pane.closest<HTMLElement>(".review-paged-sheet")!;
+    const body = pane.querySelector<HTMLElement>(".review-paged-content")!;
+    let height = 400;
+    let scrollHeight = 900;
+    let short = false;
+    const order: string[] = [];
+    Object.defineProperties(pane, {
+      clientHeight: {
+        get: () => {
+          order.push("client");
+          return height;
+        },
+      },
+      scrollHeight: {
+        get: () => {
+          order.push("limit");
+          return scrollHeight;
+        },
+      },
+    });
+    vi.spyOn(body, "getBoundingClientRect").mockImplementation(() => {
+      order.push("body");
+      return { height: short ? 300 : 700 } as DOMRect;
+    });
+    const realWrite = sheet.style.setProperty.bind(sheet.style);
+    vi.spyOn(sheet.style, "setProperty").mockImplementation(
+      (name, value, priority) => {
+        if (name === "--review-edge-translation") order.push("paint");
+        realWrite(name, value, priority);
+      },
+    );
+    const baseline = renderFile.mock.calls.length;
+    pane.scrollTop = 500;
+    const wait = (ms: number) => act(() => vi.advanceTimersByTime(ms));
+    const packet = () => fireEvent.wheel(pane, { deltaY: 50, deltaMode: 0 });
+
+    // Four packets reach 200px, but 75ms is below the unchanged 100ms threshold.
+    for (let i = 0; i < 4; i++) {
+      order.length = 0;
+      packet();
+      expect(order).toEqual(["client", "limit", "body", "paint"]);
+      expect(sheet).toHaveAttribute("data-edge-pulling");
+      expect(renderFile).toHaveBeenCalledTimes(baseline);
+      expect(screen.queryByRole("status")).toBeNull();
+      if (i < 3) wait(25);
+    }
+    expect(visit).not.toHaveBeenCalled();
+    // The pull is saturated; identical offsets must not invalidate paint again.
+    wait(10);
+    order.length = 0;
+    packet();
+    expect(order).toEqual(["client", "limit", "body"]);
+    expect(renderFile).toHaveBeenCalledTimes(baseline);
+    expect(visit).not.toHaveBeenCalled();
+
+    // Layout can grow or the viewport shrink mid-pull. A stale cached edge
+    // would falsely navigate on the next qualifying packet.
+    scrollHeight = 950;
+    height = 390;
+    wait(20);
+    packet();
+    expect(sheet).not.toHaveAttribute("data-edge-pulling");
+    expect(visit).not.toHaveBeenCalled();
+
+    // New short content must immediately select the longer quiet guard.
+    short = true;
+    pane.scrollTop = 560;
+    wait(40);
+    packet();
+    expect(sheet).not.toHaveAttribute("data-edge-pulling");
+    wait(200);
+    for (let i = 0; i < 5; i++) {
+      packet();
+      if (i < 4) wait(25);
+    }
+    expect(visit).toHaveBeenCalledExactlyOnceWith("c.ts");
+    expect(sheet).not.toHaveAttribute("data-edge-pulling");
+    // Continuous momentum remains latched even if the neighbor is short.
+    for (let i = 0; i < 5; i++) {
+      wait(10);
+      packet();
+    }
+    expect(visit).toHaveBeenCalledExactlyOnceWith("c.ts");
+    expect(screen.queryByRole("status")).toBeNull();
+  } finally {
+    unmount();
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  }
+});

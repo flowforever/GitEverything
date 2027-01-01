@@ -2359,6 +2359,14 @@
         {
           "path": "src/test/diff-navigation-pane.test.tsx",
           "title": "default paged MR uses persisted balanced thresholds, hidden cue and short-file height"
+        },
+        {
+          "path": "src/test/pr-continuous-files.test.tsx",
+          "title": "reads fresh wheel geometry once before pull paint and avoids rendering a hidden cue even with resize and short-file changes"
+        },
+        {
+          "path": "src/test/file-scroll-transition.test.ts",
+          "title": "strips actual identity markers from visual snapshots without touching the live diff or unrelated token attributes"
         }
       ]
     },

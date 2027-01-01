@@ -115,3 +115,49 @@ describe("file scroll transitions", () => {
     vi.unstubAllGlobals();
   });
 });
+
+it("strips actual identity markers from visual snapshots without touching the live diff or unrelated token attributes", () => {
+  vi.stubGlobal("matchMedia", () => ({ matches: false }));
+  Object.defineProperty(HTMLElement.prototype, "animate", {
+    configurable: true,
+    value: vi.fn(() => ({ cancel: vi.fn(), onfinish: null })),
+  });
+  const { frame, host } = fixture();
+  const tokens = Array.from(
+    { length: 80 },
+    (_, i) => `<span data-token="${i}" class="syntax-token">token</span>`,
+  ).join("");
+  host.innerHTML = `<div data-review-flow-path="old.ts" data-flow-current="true" role="region" aria-label="Old code">${tokens}</div>`;
+  const spy = vi.spyOn(Element.prototype, "removeAttribute");
+  try {
+    prepareFileScrollTransition(host, "new.ts", DEFAULT_DIFF_NAVIGATION);
+    const stop = takeFileScrollTransition(
+      host,
+      "new.ts",
+      1,
+      DEFAULT_DIFF_NAVIGATION,
+    );
+    const layer = frame.querySelector<HTMLElement>(
+      ".review-file-transition-layer",
+    )!;
+    expect(layer.inert).toBe(true);
+    expect(layer.querySelectorAll("[data-token]")).toHaveLength(160);
+    expect(
+      layer.querySelector(
+        "[data-review-flow-path],[data-flow-current],[role],[aria-label],#file-id",
+      ),
+    ).toBeNull();
+    expect(host.querySelector("[data-review-flow-path]")).toHaveAttribute(
+      "data-review-flow-path",
+      "old.ts",
+    );
+    // 160 plain syntax spans retain their attributes without 15 attempted
+    // removeAttribute calls each. Only markers present on actual clone nodes
+    // are removed (plus fixed sheet setup).
+    expect(spy.mock.calls.length).toBeLessThan(30);
+    stop?.();
+  } finally {
+    delete (HTMLElement.prototype as Partial<HTMLElement>).animate;
+    vi.unstubAllGlobals();
+  }
+});

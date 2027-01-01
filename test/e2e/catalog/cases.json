@@ -2486,7 +2486,9 @@
         "test/apple-review-browser/check.mjs",
         "src/test/pr-file-edge-gesture.test.ts",
         "src/test/diff-navigation-gesture.test.ts",
-        "src/test/diff-navigation-pane.test.tsx"
+        "src/test/diff-navigation-pane.test.tsx",
+        "src/test/pr-continuous-files.test.tsx",
+        "src/test/file-scroll-transition.test.ts"
       ],
       "verified_results": [],
       "gaps": [

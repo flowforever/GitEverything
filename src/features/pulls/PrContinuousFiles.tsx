@@ -1077,6 +1077,7 @@ function PrPagedFiles({
   const frame = useRef<HTMLDivElement | null>(null);
   const sheet = useRef<HTMLDivElement | null>(null);
   const content = useRef<HTMLElement | null>(null);
+  const body = useRef<HTMLDivElement | null>(null);
   const landing = useRef<{
     path: string;
     direction: FileScrollDirection;
@@ -1087,23 +1088,24 @@ function PrPagedFiles({
   const quietTimer = useRef(0);
   const detachPin = useRef<(() => void) | null>(null);
   const started = useRef(false);
-  const shortContent = () => {
-    const host = scrollRef.current;
-    const body = content.current?.querySelector(".review-paged-content");
-    return Boolean(
-      host &&
-        body &&
-        body.getBoundingClientRect().height <
-          (host.clientHeight * navigationPrefs.shortFill) / 100,
+  // One fresh geometry read per input/release. Do not re-read layout after
+  // writing the pull transform: that would force a synchronous style/layout
+  // pass over a potentially large diff. Never cache across packets, since
+  // lazy file content, zoom and resizing can change the actual scroll edge.
+  const shortContent = (clientHeight: number) =>
+    Boolean(
+      body.current &&
+        body.current.getBoundingClientRect().height <
+          (clientHeight * navigationPrefs.shortFill) / 100,
     );
-  };
-  const idleMs = () => fileEdgeIdleMs(navigationPrefs, shortContent());
 
   const endPull = useCallback(() => {
     const view = sheet.current;
     if (!view) return;
-    view.removeAttribute("data-edge-pulling");
-    view.style.removeProperty("--review-edge-translation");
+    if (view.hasAttribute("data-edge-pulling"))
+      view.removeAttribute("data-edge-pulling");
+    if (view.style.getPropertyValue("--review-edge-translation"))
+      view.style.removeProperty("--review-edge-translation");
   }, []);
   const finishDiagnostic = useCallback((requested: boolean) => {
     if (!started.current) return;
@@ -1137,16 +1139,31 @@ function PrPagedFiles({
     onVisible(neighbor.path);
     // Immediate pixel-mode gestures need the same latch as discrete wheels:
     // the next file may be short, and the remaining momentum is not a new push.
-    wheel.current = { ...wheel.current, at: performance.now(), switched: true };
+    wheel.current = {
+      ...wheel.current,
+      at: performance.now(),
+      switched: true,
+    };
     setCue(null);
     endPull();
     window.clearTimeout(quietTimer.current);
-    quietTimer.current = window.setTimeout(releaseGesture, idleMs());
+    // The next file can have a different height. Check at the earliest
+    // possible release without forcing layout after selection/paint;
+    // releaseGesture rechecks fresh actual geometry and extends if short.
+    quietTimer.current = window.setTimeout(
+      releaseGesture,
+      navigationPrefs.release,
+    );
   });
 
   const releaseGesture: () => void = useEffectEvent(() => {
     const state = wheel.current;
-    const remaining = idleMs() - (performance.now() - state.at);
+    const host = scrollRef.current;
+    const clientHeight = host?.clientHeight ?? 0;
+    const shortFile = shortContent(clientHeight);
+    const quiet = fileEdgeIdleMs(navigationPrefs, shortFile);
+    const now = performance.now();
+    const remaining = quiet - (now - state.at);
     // Native webviews may round timer deadlines to milliseconds. Never
     // mistake an early callback for an unarmed release.
     if (remaining > 0) {
@@ -1156,20 +1173,14 @@ function PrPagedFiles({
       );
       return;
     }
-    const host = scrollRef.current;
     if (
       state.direction &&
       host &&
       enabled &&
       !host.querySelector("[data-diff-line-widget]") &&
-      releaseFileEdgeGesture(
-        state,
-        performance.now(),
-        navigationPrefs,
-        shortContent(),
-      )
+      releaseFileEdgeGesture(state, now, navigationPrefs, shortFile)
     ) {
-      const limit = Math.max(0, host.scrollHeight - host.clientHeight);
+      const limit = Math.max(0, host.scrollHeight - clientHeight);
       const top = Math.max(0, Math.min(limit, host.scrollTop));
       if (limit <= 1 || (state.direction === 1 ? limit - top <= 1 : top <= 1)) {
         switchNeighbor(state.direction);
@@ -1208,8 +1219,10 @@ function PrPagedFiles({
       cancelGesture();
       return;
     }
-    const limit = Math.max(0, host.scrollHeight - host.clientHeight);
-    const shortFile = shortContent();
+    const clientHeight = host.clientHeight;
+    const limit = Math.max(0, host.scrollHeight - clientHeight);
+    const shortFile = shortContent(clientHeight);
+    const quiet = fileEdgeIdleMs(navigationPrefs, shortFile);
     // Safari may report an offset outside the scroll range during bounce.
     const top = Math.max(0, Math.min(limit, host.scrollTop));
     // Empty space in a short file's viewport is also an input surface; the
@@ -1230,22 +1243,22 @@ function PrPagedFiles({
       (event.deltaMode === 1
         ? navigationPrefs.linePx
         : event.deltaMode === 2
-          ? host.clientHeight
+          ? clientHeight
           : 1);
     const now = performance.now();
-    const carry = wheel.current.switched && now - wheel.current.at < idleMs();
+    const carry = wheel.current.switched && now - wheel.current.at < quiet;
     if (Math.abs(pixels) < Math.max(0.001, navigationPrefs.noise)) {
       if (
         shortFile &&
         navigationPrefs.shortGuard &&
-        now - wheel.current.at < idleMs() &&
+        now - wheel.current.at < quiet &&
         (wheel.current.startedAt !== undefined ||
           wheel.current.blocked ||
           wheel.current.switched)
       ) {
         wheel.current = { ...wheel.current, at: now };
         window.clearTimeout(quietTimer.current);
-        quietTimer.current = window.setTimeout(releaseGesture, idleMs());
+        quietTimer.current = window.setTimeout(releaseGesture, quiet);
       }
       return;
     }
@@ -1262,10 +1275,10 @@ function PrPagedFiles({
         at: now,
         blocked: true,
       };
-      setCue(null);
+      if (navigationPrefs.showCue) setCue(null);
       endPull();
       window.clearTimeout(quietTimer.current);
-      quietTimer.current = window.setTimeout(releaseGesture, idleMs());
+      quietTimer.current = window.setTimeout(releaseGesture, quiet);
       return;
     }
     const result = advanceFileEdgeGesture(
@@ -1293,35 +1306,42 @@ function PrPagedFiles({
     if (result.cue && neighbor) {
       const view = sheet.current;
       if (view) {
-        view.setAttribute("data-edge-pulling", "");
-        view.style.setProperty(
-          "--review-edge-translation",
-          `0 ${fileEdgePullOffset(direction, result.next.distance, navigationPrefs.distance)}px`,
+        if (!view.hasAttribute("data-edge-pulling"))
+          view.setAttribute("data-edge-pulling", "");
+        const translation = `0 ${fileEdgePullOffset(direction, result.next.distance, navigationPrefs.distance)}px`;
+        if (
+          view.style.getPropertyValue("--review-edge-translation") !==
+          translation
+        )
+          view.style.setProperty("--review-edge-translation", translation);
+      }
+      // Hidden cues must not schedule React updates for the entire diff on
+      // the input path. The sheet's visible elastic pull is still updated.
+      if (navigationPrefs.showCue) {
+        const progress = Math.round(
+          (result.next.distance / navigationPrefs.distance) * 100,
+        );
+        setCue((previous) =>
+          previous?.neighbor === neighbor.path &&
+          previous.path === path &&
+          previous.armed === result.next.armed &&
+          previous.progress === progress
+            ? previous
+            : {
+                path,
+                neighbor: neighbor.path,
+                direction,
+                armed: result.next.armed,
+                progress,
+              },
         );
       }
-      const progress = Math.round(
-        (result.next.distance / navigationPrefs.distance) * 100,
-      );
-      setCue((previous) =>
-        previous?.neighbor === neighbor.path &&
-        previous.path === path &&
-        previous.armed === result.next.armed &&
-        previous.progress === progress
-          ? previous
-          : {
-              path,
-              neighbor: neighbor.path,
-              direction,
-              armed: result.next.armed,
-              progress,
-            },
-      );
     } else {
-      setCue(null);
+      if (navigationPrefs.showCue) setCue(null);
       endPull();
     }
     window.clearTimeout(quietTimer.current);
-    quietTimer.current = window.setTimeout(releaseGesture, idleMs());
+    quietTimer.current = window.setTimeout(releaseGesture, quiet);
     if (result.switchFile && neighbor) switchNeighbor(direction);
   });
 
@@ -1444,6 +1464,10 @@ function PrPagedFiles({
     if (!enabled) cancelGesture();
   }, [enabled, cancelGesture]);
 
+  useEffect(() => {
+    if (!navigationPrefs.showCue) setCue(null);
+  }, [navigationPrefs.showCue]);
+
   if (!row) return null;
   const shownCue =
     enabled && navigationPrefs.showCue && cue?.path === path ? cue : null;
@@ -1489,7 +1513,7 @@ function PrPagedFiles({
               className="review-continuous-card review-paged-card"
               style={{ minBlockSize: `${navigationPrefs.shortFill}%` }}
             >
-              <div className="review-paged-content">
+              <div ref={body} className="review-paged-content">
                 <ReviewFileBody interactive={enabled} header={target}>
                   {renderFile(row)}
                 </ReviewFileBody>

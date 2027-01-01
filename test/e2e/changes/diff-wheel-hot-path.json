@@ -1,0 +1,10 @@
+{
+  "kind": "fix",
+  "rationale": "Keep the approved file-edge gesture thresholds and visible slide/cue semantics, while removing synchronous read-after-paint layout and hidden cue render work. Actual component regressions compare fresh packet reads, resize/short guard and bounded clone cleanup. Hosted and physical trackpad timing remain separate evidence.",
+  "fragments": ["changelog.d/fixed-diff-wheel-hot-path.md"],
+  "cases": ["GE-DIF-013"],
+  "assertions": [
+    "src/test/pr-continuous-files.test.tsx",
+    "src/test/file-scroll-transition.test.ts"
+  ]
+}
