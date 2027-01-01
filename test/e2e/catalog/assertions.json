@@ -790,10 +790,6 @@
         },
         {
           "path": "src/test/default-binding.test.ts",
-          "title": "resolves only intentional context pairs to the same default on either platform"
-        },
-        {
-          "path": "src/test/default-binding.test.ts",
           "title": "lets another action's override take the chord; the default yields"
         },
         {

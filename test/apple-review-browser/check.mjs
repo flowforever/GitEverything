@@ -2358,7 +2358,7 @@ try {
         () =>
           evaluate(`
         location.href===${JSON.stringify(url)} &&
-        document.documentElement.dataset.theme===${JSON.stringify(palette)} &&
+        document.documentElement?.dataset.theme===${JSON.stringify(palette)} &&
         document.documentElement.hasAttribute("data-ge-bundled-glass") &&
         !!document.querySelector(".work-document-strip[data-glass-ready] > [data-glass-selection]") &&
         !!document.querySelector(".diff-tailwindcss-wrapper")`),
@@ -2416,7 +2416,7 @@ try {
   await waitForDocumentation(
     () =>
       evaluate(`
-    document.documentElement.dataset.theme==="apple-neutral-light" &&
+    document.documentElement?.dataset.theme==="apple-neutral-light" &&
     !!document.querySelector(".work-vertical-tabs[data-glass-ready] > [data-glass-selection]")
   `),
     "Apple Neutral accessibility fixture",
@@ -2550,7 +2550,7 @@ try {
     );
     await until(
       () =>
-        evaluate("document.documentElement.dataset.fixtureDocked === 'true'"),
+        evaluate("document.documentElement?.dataset.fixtureDocked === 'true'"),
       "dock action",
     );
     console.log("Detached review", platform, width, geometry);

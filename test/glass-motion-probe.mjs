@@ -87,7 +87,40 @@ export async function captureMotion(send, name) {
 }
 
 // Normalize CSS color() and oklab()/oklch() through actual sRGB canvas pixels.
-export const contrastProbe = `(() => {const host=document.querySelector('[data-glass-group="workspace"]');const layer=host?.querySelector('[data-glass-selection]');const active=host?.querySelector('[data-work-tab][aria-selected="true"]');if(!layer||!active||layer.hidden)return null;const ctx=document.createElement("canvas").getContext("2d",{willReadFrequently:true});const rgb=(css)=>{ctx.clearRect(0,0,1,1);ctx.fillStyle=css;ctx.fillRect(0,0,1,1);return [...ctx.getImageData(0,0,1,1).data].slice(0,3)};const lum=(rgb)=>rgb.map(c=>c/255).map(v=>v<=0.04045?v/12.92:((v+0.055)/1.055)**2.4).reduce((a,v,i)=>a+v*[.2126,.7152,.0722][i],0);const contrast=(a,b)=>(Math.max(lum(a),lum(b))+.05)/(Math.min(lum(a),lum(b))+.05);const background=rgb(getComputedStyle(layer).backgroundColor);const base=rgb(getComputedStyle(document.documentElement).getPropertyValue("--ge-surface").trim());const color=rgb(getComputedStyle(active).color);const idle=[...host.querySelectorAll('[data-work-tab][aria-selected="false"]')].filter(e=>e.getBoundingClientRect().width>0).map(e=>contrast(rgb(getComputedStyle(e).color),background));return {active:contrast(color,background),moving:contrast(color,base),idle:Math.min(...idle),background,color,theme:document.documentElement.dataset.theme};})()`;
+// Direct navigation is transparent. Sample the actual shell background and
+// its rendered gradient stops, as well as the stronger full-opacity moving
+// seat bound. This does not mistake transparent selection RGB for idle paint.
+export const contrastProbe = String.raw`(() => {
+  const host=document.querySelector('[data-glass-group="workspace"]');
+  const layer=host?.querySelector('[data-glass-selection]');
+  const active=host?.querySelector('[data-work-tab][aria-selected="true"]');
+  const shell=document.querySelector(".gd-desktop-shell");
+  if(!layer||!active||layer.hidden||!shell)return null;
+  const ctx=document.createElement("canvas").getContext("2d",{willReadFrequently:true});
+  const rgba=(css)=>{
+    if(!CSS.supports("color",css))throw Error("Invalid contrast color: "+css);
+    ctx.clearRect(0,0,1,1);ctx.fillStyle=css;ctx.fillRect(0,0,1,1);
+    return [...ctx.getImageData(0,0,1,1).data];
+  };
+  const rgb=css=>rgba(css).slice(0,3);
+  const lum=(rgb)=>rgb.map(c=>c/255).map(v=>v<=0.04045?v/12.92:((v+0.055)/1.055)**2.4).reduce((a,v,i)=>a+v*[.2126,.7152,.0722][i],0);
+  const contrast=(a,b)=>(Math.max(lum(a),lum(b))+.05)/(Math.min(lum(a),lum(b))+.05);
+  const composite=(fg,bg)=>bg.map((v,i)=>Math.round(fg[i]*fg[3]/255+v*(1-fg[3]/255)));
+  const shellStyle=getComputedStyle(shell), shellColor=rgba(shellStyle.backgroundColor);
+  if(shellColor[3]!==255)return null;
+  const backgrounds=[shellColor.slice(0,3)];
+  for(const stop of shellStyle.backgroundImage.match(/(?:rgba?|hsla?|oklab|oklch|lab|lch|color)\([^()]+\)/g)??[]){
+    const value=rgba(stop);if(value[3]>0)backgrounds.push(composite(value,backgrounds[0]));
+  }
+  const seat=rgba(getComputedStyle(layer).backgroundColor), background=seat.slice(0,3);
+  const movingSeats=[background,...backgrounds.map(bg=>composite(seat,bg))];
+  const surface=rgb(getComputedStyle(document.documentElement).getPropertyValue("--ge-surface").trim());
+  const color=rgb(getComputedStyle(active).color);
+  const idleColors=[...host.querySelectorAll('[data-work-tab][aria-selected="false"]')].filter(e=>e.getBoundingClientRect().width>0).map(e=>rgb(getComputedStyle(e).color));
+  if(!idleColors.length)return null;
+  const minimum=(colors,backs)=>Math.min(...colors.flatMap(fg=>backs.map(bg=>contrast(fg,bg))));
+  return {active:minimum([color],movingSeats),moving:minimum([color],[surface,...backgrounds]),idle:minimum(idleColors,movingSeats),idleRest:minimum(idleColors,backgrounds),background,color,idleColors,backgrounds,theme:document.documentElement.dataset.theme};
+})()`;
 
 export async function verifyPopup({
   evaluate,

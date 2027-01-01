@@ -21,16 +21,11 @@ import {
   eventToBinding,
   formatBinding,
   isEditableTarget,
-  isMac,
   isTypeaheadKey,
   isTypeaheadTarget,
 } from "@/lib/hotkeys/binding";
-import { useEffectiveBindings } from "@/lib/hotkeys/hotkeys";
-import {
-  ACTIONS,
-  BUILT_IN_KEYS,
-  resolveDefaultBinding,
-} from "@/lib/hotkeys/registry";
+import { bindingCandidates } from "@/lib/hotkeys/default-binding";
+import { BUILT_IN_KEYS } from "@/lib/hotkeys/registry";
 import { useT } from "@/lib/i18n/runtime";
 import { useSettings } from "@/lib/settings/queries";
 
@@ -517,14 +512,10 @@ export function UserModeActionMenu({
 }) {
   const t = useT();
   const [chosen, setChosen] = useState<UserModeActionEntry | null>(null);
-  const effective = useEffectiveBindings();
   const settings = useSettings();
-  const occupied = new Set<string>();
-  for (const definition of ACTIONS) {
-    const value = resolveDefaultBinding(definition, isMac);
-    if (value) occupied.add(value);
-  }
-  for (const value of effective.values()) if (value) occupied.add(value);
+  // Match Core dispatch ownership, including aliases and explicit Unbound.
+  // A former default is free only when no effective Core action owns it.
+  const occupied = new Set(bindingCandidates(settings.data?.hotkeys).keys());
   for (const key of BUILT_IN_KEYS) if (key.binding) occupied.add(key.binding);
   const entries = actionMenuEntries(catalog, surface);
   const current =
@@ -538,7 +529,8 @@ export function UserModeActionMenu({
         onBack={() => setChosen(null)}
       />
     );
-  const trustedKeys = settings.isSuccess && !settings.isFetching;
+  const trustedKeys =
+    settings.isSuccess && !settings.isFetching && settings.data != null;
   return (
     <section
       aria-label={t("Extension actions")}

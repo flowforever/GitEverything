@@ -426,14 +426,14 @@ describe("MR visited-file history", () => {
     expect(selected()).toBe(B);
     act(() => dispatchAction("pr-file-back"));
     expect(selected()).toBe(A);
-    for (const [id, binding] of [
-      ["pr-file-back", "alt+["],
-      ["pr-file-forward", "alt+]"],
+    for (const [id, binding, macBinding] of [
+      ["pr-file-back", "alt+[", "ctrl+-"],
+      ["pr-file-forward", "alt+]", "ctrl+shift+-"],
     ] as const) {
       const action = ACTIONS.find((entry) => entry.id === id);
       if (!action) throw new Error(`Missing action ${id}`);
       expect(resolveDefaultBinding(action, false)).toBe(binding);
-      expect(resolveDefaultBinding(action, true)).toBe(binding);
+      expect(resolveDefaultBinding(action, true)).toBe(macBinding);
     }
     const overridden = effectiveBindings({
       "pr-file-back": "alt+0",

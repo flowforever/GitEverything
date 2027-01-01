@@ -433,6 +433,10 @@ it("keeps the Commits rail and selected rows while retargeting exact commit diff
 });
 
 it("keeps the MR commit host through overview Retry, drill-in and retained patch refresh", async () => {
+  // This test exercises retention after the real diff viewer has loaded, not
+  // how quickly CI transforms its heavy lazy module. Resolve that same module
+  // up front; the drill-in still renders its actual content via Suspense.
+  await import("@/features/diff/DiffSurface");
   stubCanvas();
   const oid = "f".repeat(40);
   const patch =
@@ -467,7 +471,6 @@ it("keeps the MR commit host through overview Retry, drill-in and retained patch
   expect(within(host).getByText("Keep commit metadata")).toBeVisible();
   const first = await within(host).findByRole("button", {
     name: "Retry",
-    exact: true,
   });
   expect(
     within(host).getByRole("button", { name: "Open commit changes" }),

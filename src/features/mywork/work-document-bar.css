@@ -503,6 +503,14 @@
   background: transparent;
 }
 
+/* A moving selection can cross an idle tab. Keep light bundled-rail ink
+   legible on both the transparent shell and that temporary tinted seat. */
+:root:not(.dark)[data-ge-bundled-glass]
+  .work-vertical-tabs
+  [data-work-tab][aria-selected="false"]:not(:hover) {
+  color: color-mix(in oklab, var(--muted-foreground) 80%, var(--foreground));
+}
+
 .work-document-strip:not([data-vertical]) .work-document-pill.is-current {
   background: var(--ge-surface);
   border-color: var(--ge-line);

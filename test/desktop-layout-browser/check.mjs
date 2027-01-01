@@ -8,8 +8,6 @@ import os from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { build } from "vite";
-import { checkWorkspaceSidebarResizeMode } from "../workspace-sidebar-resize-mode-check.mjs";
-import { checkWorkspacePanelGap } from "../workspace-panel-gap-check.mjs";
 import {
   captureMotion,
   contrastProbe,
@@ -17,6 +15,8 @@ import {
   verifyPopup,
 } from "../glass-motion-probe.mjs";
 import { neutralSurfaceProbe } from "../theme-surface-probe.mjs";
+import { checkWorkspacePanelGap } from "../workspace-panel-gap-check.mjs";
+import { checkWorkspaceSidebarResizeMode } from "../workspace-sidebar-resize-mode-check.mjs";
 import { checkWorktreeTableScroll } from "../worktree-table-scroll-check.mjs";
 import { verifyWorkLabelOverflow } from "./label-overflow.mjs";
 import { verifyMyWorkQueueStyle } from "./queue-style.mjs";
@@ -1001,8 +1001,16 @@ try {
     if (palette === "light-white") {
       // Frozen legacy URL variant stays a read-compatibility check; the actual
       // applied palette must be the corresponding current built-in.
-      assert.equal(await evaluate('document.documentElement.dataset.theme'), "light");
-      assert.equal(await evaluate('document.documentElement.hasAttribute("data-white-workspace")'), false);
+      assert.equal(
+        await evaluate("document.documentElement.dataset.theme"),
+        "light",
+      );
+      assert.equal(
+        await evaluate(
+          'document.documentElement.hasAttribute("data-white-workspace")',
+        ),
+        false,
+      );
     }
     const geometry = await evaluate(
       `(()=>{const rows=[...document.querySelectorAll(".repositories-grid-card")], group=rows[0].parentElement;return{columns:getComputedStyle(group).gridTemplateColumns.split(" ").length, distinct:new Set(rows.map(r=>r.dataset.repoPath)).size, current:document.querySelectorAll(".repositories-grid-card .repositories-current:not(.repositories-review-default)").length, colors:new Set(rows.map(r=>r.querySelector("[data-repo-color]")?.dataset.repoColor)).size, overflow:group.scrollWidth>group.clientWidth+1};})()`,
@@ -2009,33 +2017,75 @@ try {
   // The compact rail is narrower, not merely painted narrower. Preserve the
   // complete displayed MR number, accessible name, actual button geometry and
   // focus when navigating with the keyboard in both palettes.
-  for (const [palette, width] of [["apple-neutral-light", 1440], ["apple-neutral-dark", 1024]]) {
+  for (const [palette, width] of [
+    ["apple-neutral-light", 1440],
+    ["apple-neutral-dark", 1024],
+  ]) {
     await send("Emulation.setDeviceMetricsOverride", {
-      width, height: 900, deviceScaleFactor: 1, mobile: false,
+      width,
+      height: 900,
+      deviceScaleFactor: 1,
+      mobile: false,
     });
-    const url = fixture + `?page=mywork&layout=compact&palette=${palette}&tabfit=1&compact-density=1`;
+    const url =
+      fixture +
+      `?page=mywork&layout=compact&palette=${palette}&tabfit=1&compact-density=1`;
     await send("Page.navigate", { url });
     const idNumbers = [9876, 43508, 123456];
-    const findTab = (n) => `[...document.querySelectorAll('.work-vertical-tabs [role="tab"]')].find(e=>e.getAttribute("aria-label")?.startsWith("!${n} "))`;
-    await until(() => evaluate(`location.href===${JSON.stringify(url)} && ${idNumbers.map(n=>`!!(${findTab(n)})`).join(" && ")}`), "actual compact density fixtures");
+    const findTab = (n) =>
+      `[...document.querySelectorAll('.work-vertical-tabs [role="tab"]')].find(e=>e.getAttribute("aria-label")?.startsWith("!${n} "))`;
+    await until(
+      () =>
+        evaluate(
+          `location.href===${JSON.stringify(url)} && ${idNumbers.map((n) => `!!(${findTab(n)})`).join(" && ")}`,
+        ),
+      "actual compact density fixtures",
+    );
     await waitForCompositor("Narrow compact geometry");
-    const probe = n => evaluate(`(()=>{const tab=${findTab(n)},label=tab.querySelector(".work-compact-mr-id"),r=tab.getBoundingClientRect(),p=label.getBoundingClientRect(),rail=tab.closest(".work-vertical-tabs"),grip=rail.querySelector(".work-rail-resizer"),g=grip.getBoundingClientRect(),bounds=rail.getBoundingClientRect();return{rail:rail.offsetWidth,text:label.textContent,accessible:tab.getAttribute("aria-label"),width:r.width,height:r.height,labelWidth:p.width,scroll:label.scrollWidth,client:label.clientWidth,inside:p.left>=r.left-1&&p.right<=r.right+1,hit:tab.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)),grip:g.left>=bounds.right-1&&g.right<=bounds.right+8&&g.left>=r.right,focus:tab.matches(":focus-visible"),outline:getComputedStyle(tab).outlineWidth};})()`);
+    const probe = (n) =>
+      evaluate(
+        `(()=>{const tab=${findTab(n)},label=tab.querySelector(".work-compact-mr-id"),r=tab.getBoundingClientRect(),p=label.getBoundingClientRect(),rail=tab.closest(".work-vertical-tabs"),grip=rail.querySelector(".work-rail-resizer"),g=grip.getBoundingClientRect(),bounds=rail.getBoundingClientRect();return{rail:rail.offsetWidth,text:label.textContent,accessible:tab.getAttribute("aria-label"),width:r.width,height:r.height,labelWidth:p.width,scroll:label.scrollWidth,client:label.clientWidth,inside:p.left>=r.left-1&&p.right<=r.right+1,hit:tab.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)),grip:g.left>=bounds.right-1&&g.right<=bounds.right+8&&g.left>=r.right,focus:tab.matches(":focus-visible"),outline:getComputedStyle(tab).outlineWidth};})()`,
+      );
     for (const n of idNumbers) {
-      const result=await probe(n);
-      assert.equal(result.rail,46);
-      assert.equal(result.text,n===9876?"!9876":String(n));
-      assert.ok(result.accessible.startsWith("!"+n+" "));
-      assert.ok(result.scroll<=result.client+1&&result.inside&&result.hit&&result.grip,JSON.stringify(result));
-      assert.ok(result.width>=40&&result.height>=30,JSON.stringify(result));
+      const result = await probe(n);
+      assert.equal(result.rail, 46);
+      assert.equal(result.text, n === 9876 ? "!9876" : String(n));
+      assert.ok(result.accessible.startsWith("!" + n + " "));
+      assert.ok(
+        result.scroll <= result.client + 1 &&
+          result.inside &&
+          result.hit &&
+          result.grip,
+        JSON.stringify(result),
+      );
+      assert.ok(
+        result.width >= 40 && result.height >= 30,
+        JSON.stringify(result),
+      );
     }
     await evaluate(`(${findTab(9876)}).focus()`);
-    await send("Input.dispatchKeyEvent", { type:"rawKeyDown",key:"ArrowDown",code:"ArrowDown",windowsVirtualKeyCode:40 });
-    await send("Input.dispatchKeyEvent", { type:"keyUp",key:"ArrowDown",code:"ArrowDown",windowsVirtualKeyCode:40 });
-    await until(() => evaluate(`document.activeElement===(${findTab(43508)})`),"keyboard focus reaches full five-digit MR");
-    const focused=await probe(43508);
-    assert.equal(focused.focus,true);
-    assert.equal(focused.outline,"2px");
-    console.log("Compact density actual " + palette + ": "+JSON.stringify(focused));
+    await send("Input.dispatchKeyEvent", {
+      type: "rawKeyDown",
+      key: "ArrowDown",
+      code: "ArrowDown",
+      windowsVirtualKeyCode: 40,
+    });
+    await send("Input.dispatchKeyEvent", {
+      type: "keyUp",
+      key: "ArrowDown",
+      code: "ArrowDown",
+      windowsVirtualKeyCode: 40,
+    });
+    await until(
+      () => evaluate(`document.activeElement===(${findTab(43508)})`),
+      "keyboard focus reaches full five-digit MR",
+    );
+    const focused = await probe(43508);
+    assert.equal(focused.focus, true);
+    assert.equal(focused.outline, "2px");
+    console.log(
+      "Compact density actual " + palette + ": " + JSON.stringify(focused),
+    );
   }
   // The Mentioned Me queue is an MR table, even with all repository groups
   // collapsed. Compare its production geometry with Mine in every layout.
@@ -2435,7 +2485,8 @@ try {
     );
     if (layout !== "horizontal") {
       assert.ok(
-        geometry.rail.x >= 5 && Math.abs(geometry.content.x - geometry.rail.right) <= 1,
+        geometry.rail.x >= 5 &&
+          Math.abs(geometry.content.x - geometry.rail.right) <= 1,
         JSON.stringify(geometry),
       );
       assert.equal(geometry.railBorder, "0px");
@@ -2446,10 +2497,17 @@ try {
       assert.equal(geometry.railShadow, "none");
       assert.equal(geometry.directNavigation, true);
     } else assert.equal(geometry.rail, null);
-    await checkWorkspacePanelGap({ evaluate, layout, selector: {
-      mywork: ".work-list", repositories: ".repositories-card", settings: ".gd-section-rail",
-      help: ".gd-section-rail", "all-worktrees": ".ge-worktrees-table"
-    }[surface] });
+    await checkWorkspacePanelGap({
+      evaluate,
+      layout,
+      selector: {
+        mywork: ".work-list",
+        repositories: ".repositories-card",
+        settings: ".gd-section-rail",
+        help: ".gd-section-rail",
+        "all-worktrees": ".ge-worktrees-table",
+      }[surface],
+    });
     if (surface === "settings") {
       const chat = await evaluate(`(() => {
         const toggles=[...document.querySelectorAll(".ge-workspace-chat-toggle")].filter(e=>e.getClientRects().length);
@@ -2465,7 +2523,16 @@ try {
         const topAndHeight=${JSON.stringify(layout)}==="horizontal" ? inlineTop&&inlineHeight&&inlineBody : true;
         return {count:toggles.length,text:toggle?.textContent.trim(),pressed:toggle?.getAttribute("aria-pressed"),docked:!!toggle?.closest(".work-titlebar-workspace-host"),inline:toolbar?.hasAttribute("data-inline"),topAndHeight,heading:!!document.querySelector(".ge-settings-frame .ge-page-heading"),aligned:Math.abs(rail.getBoundingClientRect().top-detail.getBoundingClientRect().top)<=1};
       })()`);
-      assert.deepEqual(chat,{count:1,text:"",pressed:"false",docked:layout!=="horizontal",inline:layout==="horizontal",topAndHeight:true,heading:false,aligned:true});
+      assert.deepEqual(chat, {
+        count: 1,
+        text: "",
+        pressed: "false",
+        docked: layout !== "horizontal",
+        inline: layout === "horizontal",
+        topAndHeight: true,
+        heading: false,
+        aligned: true,
+      });
     }
     // Check the actual workspace and body origin, not hardcoded per-page offsets.
     const shellAlignment = await evaluate(`(() => {
@@ -2592,9 +2659,15 @@ try {
         return {heading: anchor?.getBoundingClientRect().left, host: host?.getBoundingClientRect().left, first: first?.getBoundingClientRect().left, title: document.querySelector(".work-vertical-chrome-title")?.textContent, controlRight: controls.getBoundingClientRect().right, controlHeights:[...controls.querySelectorAll("button")].map(button=>button.getBoundingClientRect().height), gap:parseFloat(getComputedStyle(bar).columnGap), zoom:parseFloat(getComputedStyle(bar).zoom)||1, contentZoom:parseFloat(getComputedStyle(content).zoom)||1, inset:parseFloat(content.style.getPropertyValue("--work-titlebar-content-inset"))||0};
       })()`);
       assert.ok(
-        Math.abs(alignment.host - (layout === "compact"
-          ? Math.max(alignment.heading, alignment.controlRight + alignment.gap * alignment.zoom)
-          : alignment.heading)) <= 1,
+        Math.abs(
+          alignment.host -
+            (layout === "compact"
+              ? Math.max(
+                  alignment.heading,
+                  alignment.controlRight + alignment.gap * alignment.zoom,
+                )
+              : alignment.heading),
+        ) <= 1,
         JSON.stringify(alignment),
       );
       assert.ok(
@@ -2643,7 +2716,11 @@ try {
         );
         if (surface === "mywork" && width === 1440 && !dark) {
           await checkWorkspaceSidebarResizeMode({ evaluate, send, until });
-          evidence("GE-APP-003", "workspace-sidebar-drag-compact-and-back", "vertical/light/1440");
+          evidence(
+            "GE-APP-003",
+            "workspace-sidebar-drag-compact-and-back",
+            "vertical/light/1440",
+          );
         }
       }
     }
@@ -2816,7 +2893,7 @@ try {
   }
   // One top utility anchor in all layouts and pages, including with an
   // empty inbox. Exercise actual Base UI geometry and unread actions.
-  // All 10 current Light themes share neutral content surfaces. The retired
+  // All 11 current Light themes share neutral content surfaces. The retired
   // white-workspace URLs additionally exercise exact read-time migration.
   const themeShots = process.env.GE_THEME_MATRIX_DIR;
   if (themeShots) await mkdir(themeShots, { recursive: true });
@@ -2833,10 +2910,18 @@ try {
     "ink-gray",
   ];
   for (const [surface, layout, palettes] of [
-    ["repositories", "compact", [...bases, ...bases.map((t) => t + "-white")]],
-    ["repositories", "vertical", ["light", "light-white"]],
-    ["mywork", "compact", ["light", "light-white"]],
-    ["mywork", "vertical", ["light", "light-white"]],
+    [
+      "repositories",
+      "compact",
+      [...bases, "apple-neutral-light", ...bases.map((t) => t + "-white")],
+    ],
+    [
+      "repositories",
+      "vertical",
+      ["light", "light-white", "apple-neutral-light"],
+    ],
+    ["mywork", "compact", ["light", "light-white", "apple-neutral-light"]],
+    ["mywork", "vertical", ["light", "light-white", "apple-neutral-light"]],
   ]) {
     let baseline;
     const selectors = [
@@ -2857,7 +2942,7 @@ try {
       await until(
         () =>
           evaluate(
-            `location.href === ${JSON.stringify(url)} && document.documentElement?.dataset.theme === ${JSON.stringify(palette.endsWith("-white") ? palette.slice(0,-6) : palette)} && !document.documentElement.hasAttribute("data-white-workspace") && !!document.querySelector(${JSON.stringify(selectors[2])})`,
+            `location.href === ${JSON.stringify(url)} && document.documentElement?.dataset.theme === ${JSON.stringify(palette.endsWith("-white") ? palette.slice(0, -6) : palette)} && !document.documentElement.hasAttribute("data-white-workspace") && !!document.querySelector(${JSON.stringify(selectors[2])})`,
           ),
         "theme " + palette,
       );
@@ -2868,7 +2953,8 @@ try {
         contrast &&
           contrast.active >= 4.5 &&
           contrast.moving >= 4.5 &&
-          contrast.idle >= 4.5,
+          contrast.idle >= 4.5 &&
+          contrast.idleRest >= 4.5,
         JSON.stringify(contrast),
       );
       if (!baseline) baseline = observed;
@@ -2897,6 +2983,7 @@ try {
     const palettes = [
       "dark",
       "slate",
+      "apple-neutral-dark",
       "warm-graphite",
       "deep-ocean",
       "smoked-violet",
@@ -2909,7 +2996,7 @@ try {
     for (const surface of ["mywork", "repositories"]) {
       for (const [layout, themes] of [
         ["compact", palettes],
-        ["vertical", ["dark", "slate"]],
+        ["vertical", ["dark", "slate", "apple-neutral-dark"]],
       ]) {
         let baseline;
         for (const palette of themes) {
@@ -2944,7 +3031,8 @@ try {
             contrast &&
               contrast.active >= 4.5 &&
               contrast.moving >= 4.5 &&
-              contrast.idle >= 4.5,
+              contrast.idle >= 4.5 &&
+              contrast.idleRest >= 4.5,
             JSON.stringify(contrast),
           );
           if (palette === "dark") baseline = observed;

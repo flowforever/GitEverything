@@ -43,14 +43,16 @@ vi.mock("@tauri-apps/api/window", () => ({
 }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke, isTauri: () => true }));
 const settings = vi.hoisted(() => ({
-  bindings: new Map<string, string>(),
+  bindings: new Map<string, string | null>(),
   ready: true,
+  fetching: false,
 }));
 vi.mock("@/lib/settings/queries", () => ({
-  useSettings: () => ({ isSuccess: settings.ready, isFetching: false }),
-}));
-vi.mock("@/lib/hotkeys/hotkeys", () => ({
-  useEffectiveBindings: () => settings.bindings,
+  useSettings: () => ({
+    isSuccess: settings.ready,
+    isFetching: settings.fetching,
+    data: { hotkeys: Object.fromEntries(settings.bindings) },
+  }),
 }));
 
 const exact = {
@@ -146,6 +148,7 @@ beforeEach(() => {
   nativeEvents.unlisten.mockReset();
   settings.bindings.clear();
   settings.ready = true;
+  settings.fetching = false;
 });
 describe("bounded native user-mode actions", () => {
   it("opens the actual MR Extension actions dialog in the window modal layer, not the isolated content panel", async () => {
@@ -630,13 +633,14 @@ describe("bounded native user-mode actions", () => {
     expect(invoke).not.toHaveBeenCalled();
   });
 
-  it("keeps a free scoped Alt+0 chord out of focused typeahead and editable targets, but opens the form from the ordinary button", () => {
+  it("keeps a free scoped Alt+9 chord out of focused typeahead and editable targets, but opens the form from the ordinary button", () => {
+    settings.bindings.set("open-repositories", null);
     const catalog = decodeUserModeActionCatalog({
       ...catalogRaw,
-      actions: [{ exact, action: { ...declaration, shortcut: "alt+0" } }],
+      actions: [{ exact, action: { ...declaration, shortcut: "alt+9" } }],
     });
     if (!catalog) throw Error("fixture catalog");
-    const options = { altKey: true, key: "0", code: "Digit0" };
+    const options = { altKey: true, key: "9", code: "Digit9" };
     const view = render(
       <div role="menu">
         <UserModeActionMenu
@@ -679,6 +683,47 @@ describe("bounded native user-mode actions", () => {
     ).toBeVisible();
     expect(invoke).not.toHaveBeenCalled();
   });
+  it.each([
+    ["reassigned", "alt+o", true, false, false],
+    ["custom claimant", null, true, false, true],
+    ["settings pending", null, false, false, false],
+    ["settings refreshing", null, true, true, false],
+  ] as const)(
+    "uses only trusted effective Core ownership for scoped Alt+9: %s",
+    (_name, repositoryBinding, ready, fetching, claimed) => {
+      const catalog = decodeUserModeActionCatalog({
+        ...catalogRaw,
+        actions: [{ exact, action: { ...declaration, shortcut: "alt+9" } }],
+      });
+      if (!catalog) throw Error("fixture catalog");
+      settings.bindings.set("open-repositories", repositoryBinding);
+      if (claimed) settings.bindings.set("command-palette", "alt+9");
+      settings.ready = ready;
+      settings.fetching = fetching;
+      render(
+        <UserModeActionMenu
+          catalog={catalog}
+          surface="settings"
+          onRefresh={() => undefined}
+        />,
+      );
+      const button = screen.getByRole("button", {
+        name: /Inspect.*demo.action/,
+      });
+      button.focus();
+      const free = ready && !fetching && !claimed;
+      expect(button.querySelector("kbd") !== null).toBe(free);
+      expect(
+        fireEvent.keyDown(button, { altKey: true, key: "9", code: "Digit9" }),
+      ).toBe(!free);
+      expect(
+        screen.queryByRole("button", {
+          name: "Submit for native confirmation",
+        }) !== null,
+      ).toBe(free);
+      expect(invoke).not.toHaveBeenCalled();
+    },
+  );
   it("invalidates the current catalog and coalesces scoped events without admitting stale read or running a guest", async () => {
     const pending: Array<(value: unknown) => void> = [];
     invoke.mockImplementation(() => new Promise((done) => pending.push(done)));

@@ -516,7 +516,7 @@ try {
           await until(
             () =>
               evaluate(
-                `(()=>{const seat=document.querySelector(".work-document-strip > [data-glass-selection]");return document.documentElement.dataset.theme===${JSON.stringify(expected.resolved)}&&document.querySelector(".work-layout-toggle")?.dataset.layout===${JSON.stringify(layout)}&&seat?.getBoundingClientRect().width>1&&(${JSON.stringify(kind)}==="repo"?document.querySelector("[data-repo-tab]")?.dataset.repoTab===${JSON.stringify(selected)}&&!!document.querySelector('[data-fixture-visual-matrix="repo"]'):${JSON.stringify(kind)}==="review"?document.querySelector('.review-workbench-tab[aria-pressed="true"]')?.dataset.reviewSection===${JSON.stringify(selected)}&&!document.querySelector("[data-review-loading-nav]"):true)})()`,
+                `(()=>{const seat=document.querySelector(".work-document-strip > [data-glass-selection]");return location.href===${JSON.stringify(uri)}&&document.documentElement?.dataset.theme===${JSON.stringify(expected.resolved)}&&document.querySelector(".work-layout-toggle")?.dataset.layout===${JSON.stringify(layout)}&&seat?.getBoundingClientRect().width>1&&(${JSON.stringify(kind)}==="repo"?document.querySelector("[data-repo-tab]")?.dataset.repoTab===${JSON.stringify(selected)}&&!!document.querySelector('[data-fixture-visual-matrix="repo"]'):${JSON.stringify(kind)}==="review"?document.querySelector('.review-workbench-tab[aria-pressed="true"]')?.dataset.reviewSection===${JSON.stringify(selected)}&&!document.querySelector("[data-review-loading-nav]"):true)})()`,
               ),
             name + " exact theme/layout/section",
             20000,
