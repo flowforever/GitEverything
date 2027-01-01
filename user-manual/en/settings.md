@@ -60,6 +60,8 @@ In the stable app, use **Automatic update check frequency** on this page to choo
 
 In the stable update dialog, expand **View release notes** to read the releases after your installed version, through the offered update, newest first. The notes load on demand. When the full history is unavailable, the app can show recent releases instead. Use **Open GitHub Releases** for the complete list. Notes do not affect the signed download.
 
+After launching a newer installed stable version, **What's New** opens with changes since the last version that ran, including releases you skipped. **Continue** or close after complete notes load to acknowledge the range; it will not repeat. If the notes are incomplete or unavailable, **Later** dismisses the dialog without marking them read. Retry or reopen from **Settings → About → What's New**. The first observed installation, an unchanged version and a downgrade do not open a new update notice. Previously loaded complete notes remain available offline.
+
 A missing CLI login affects its forge features, but the GitEverything stable updater does not require a `gh` login. See [troubleshooting](troubleshooting.md).
 
 ### Diagnostic logs
@@ -70,7 +72,7 @@ The desktop app retains up to 30 days of selected startup, update, UI-error, and
 
 ## Activity & notifications
 
-Click the **Activity & notifications** bell beside the keyboard-shortcuts icon at the top-right of the window, in Horizontal, Vertical or Compact layout. The unread badge appears only when there are unread notifications; a small spinner indicates an active task. Hovering does not mark notifications read. Click or use the command palette to open the inbox, and press Escape to dismiss it. There is no separate bottom activity bar. The repository’s own **Notifications…** settings remain available in its Tools menu.
+Click the **Activity & notifications** bell immediately after Global search at the top-right of the window, in Horizontal, Vertical or Compact layout. The unread badge appears only when there are unread notifications; a small spinner indicates an active task. Hovering does not mark notifications read. Click or use the command palette to open the inbox, and press Escape to dismiss it. There is no separate bottom activity bar. The repository’s own **Notifications…** settings remain available in its Tools menu.
 
 ![Activity inbox in Vertical My Works](../assets/screenshots/activity-top-vertical.webp)
 
@@ -80,7 +82,7 @@ Click the **Activity & notifications** bell beside the keyboard-shortcuts icon a
 
 ## Work tab navigation
 
-Click the keyboard icon in the title bar, or press **Cmd+/ / Ctrl+/**, to see current shortcuts. Hover a tab or its close button to see its assigned key. Use **Cmd+Shift+[ / ]** on Mac or **Ctrl+Shift+[ / ]** on Windows/Linux to switch work tabs. With focus on a tab, use **← / →**. The app scrolls the selected tab into view. **Cmd+Shift+M / Ctrl+Shift+M** opens **My Works**; **Cmd+T / Ctrl+T** opens **Repositories**. Repository-level **Cmd/Ctrl+number** shortcuts are unchanged.
+Press **Cmd+/ / Ctrl+/** (or your configured shortcut), or use the command palette, to see current shortcuts; there is no separate titlebar shortcut icon. Hover a tab or its close button to see its assigned key. Use **Cmd+Shift+[ / ]** on Mac or **Ctrl+Shift+[ / ]** on Windows/Linux to switch work tabs. With focus on a tab, use **← / →**. The app scrolls the selected tab into view. **Cmd+Shift+M / Ctrl+Shift+M** opens **My Works**; **Cmd+T / Ctrl+T** opens **Repositories**. Repository-level **Cmd/Ctrl+number** shortcuts are unchanged.
 
 ## Local agent integrations
 

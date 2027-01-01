@@ -636,10 +636,25 @@ try {
         }
         await delay(300);
         const alignment = await evaluate(
-          `(() => {const content=document.querySelector(".gd-desktop-content").getBoundingClientRect(); const nav=document.querySelector(".work-titlebar-workspace-host .ge-repo-toolbar").getBoundingClientRect(); return {start:content.left+8, nav:nav.left, title:document.querySelector(".work-vertical-chrome-title").textContent}; })()`,
+          `(() => {const content=document.querySelector(".gd-desktop-content"); const rect=content.getBoundingClientRect(); const nav=document.querySelector(".work-titlebar-workspace-host .ge-repo-toolbar").getBoundingClientRect(); const controls=document.querySelector(".work-layout-controls"); const bar=getComputedStyle(controls.closest(".work-vertical-chrome")); const style=getComputedStyle(content); const inset=parseFloat(style.paddingInlineStart)||0; const zoom=parseFloat(style.zoom)||1; const controlRight=controls.getBoundingClientRect().right; const minLeft=controlRight+(parseFloat(bar.columnGap)||0)*(parseFloat(bar.zoom)||1); const natural=rect.left+8; return {start:natural+inset*zoom, nav:nav.left, title:document.querySelector(".work-vertical-chrome-title").textContent, inset, zoom, natural, minLeft}; })()`,
         );
         assert.ok(
           Math.abs(alignment.start - alignment.nav) <= 1,
+          JSON.stringify(alignment),
+        );
+        const feasibleInset =
+          layout === "compact"
+            ? Math.max(
+                0,
+                (alignment.minLeft - alignment.natural) / alignment.zoom,
+              )
+            : 0;
+        assert.ok(
+          Math.abs(alignment.inset - feasibleInset) <= 1,
+          JSON.stringify(alignment),
+        );
+        assert.ok(
+          alignment.nav >= alignment.minLeft - 1,
           JSON.stringify(alignment),
         );
         assert.equal(alignment.title, "");
@@ -688,14 +703,16 @@ try {
     );
     const check = await evaluate(`(() => {
       const b=document.querySelector("[data-global-activity]");
-      const k=b.parentElement.querySelector('button[aria-label="Keyboard shortcuts"]');
-      const r=b.getBoundingClientRect(); const kr=k.getBoundingClientRect();
-      return {count:document.querySelectorAll("[data-global-activity]").length, inRepo:!!document.querySelector(".ge-repo-toolbar [data-global-activity]"), badge:!!b.querySelector("[data-activity-unread]"), hit:b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)), gap:kr.left-r.right, y:r.top, ky:kr.top};
+      const chrome=b.closest(".work-titlebar-tabs");const search=chrome.querySelector('button[aria-label="Global search"]');
+      const r=b.getBoundingClientRect(); const sr=search.getBoundingClientRect();
+      return {count:document.querySelectorAll("[data-global-activity]").length, inRepo:!!document.querySelector(".ge-repo-toolbar [data-global-activity]"), badge:!!b.querySelector("[data-activity-unread]"), hit:b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)), gap:r.left-sr.right, y:r.top, ky:sr.top, shortcut:!!chrome.querySelector('button[aria-label="Keyboard shortcuts"]'),chat:!!chrome.querySelector(".work-titlebar-review-chat-host")};
     })()`);
     assert.ok(
       check.count === 1 &&
         !check.inRepo &&
         !check.badge &&
+        !check.shortcut &&
+        !check.chat &&
         check.hit &&
         check.gap >= 0 &&
         check.gap <= 8 &&

@@ -4,6 +4,30 @@
   "checks": [
     {
       "id": "GE-APP-007",
+      "check": "single-edge-conversation-actions-and-checkout-seam",
+      "suite": "control-material",
+      "variants": ["vertical/warm-paper", "compact/soft-lavender", "horizontal/dark"]
+    },
+    {
+      "id": "GE-APP-007",
+      "check": "single-edge-repository-buttons-and-search",
+      "suite": "control-material",
+      "variants": ["vertical/warm-paper", "compact/soft-lavender", "horizontal/dark"]
+    },
+    {
+      "id": "GE-APP-007",
+      "check": "compact-tab-single-edge-mid-transition-and-settled",
+      "suite": "control-material",
+      "variants": ["compact/warm-paper", "compact/soft-lavender", "compact/dark"]
+    },
+    {
+      "id": "GE-DIF-002",
+      "check": "soft-diff-selected-and-single-filter-edge",
+      "suite": "control-material",
+      "variants": ["vertical/warm-paper", "compact/soft-lavender", "horizontal/dark"]
+    },
+    {
+      "id": "GE-APP-007",
       "check": "window-wide-modal-backdrop-layer",
       "suite": "modal",
       "variants": [
@@ -33,6 +57,12 @@
       "check": "shared-control-material-and-keyboard",
       "suite": "desktop",
       "variants": ["vertical/light", "vertical/dark"]
+    },
+    {
+      "id": "GE-MR-007",
+      "check": "conversation-quiet-chat-and-overlay-scroll",
+      "suite": "review",
+      "variants": ["vertical/light", "compact/dark"]
     },
     {
       "id": "GE-MR-007",
@@ -138,6 +168,12 @@
         "vertical/light/1440",
         "compact/dark/1440"
       ]
+    },
+    {
+      "id": "GE-MY-001",
+      "check": "mr-list-overflow-labels-native-manual-motion",
+      "suite": "desktop",
+      "variants": ["vertical/light", "compact/dark"]
     },
     {
       "id": "GE-MY-001",
@@ -655,6 +691,59 @@
       "check": "repository-rail-vertical-separators-pointer-collapse-clamp-and-scroll-containers",
       "suite": "repo",
       "variants": ["vertical/light/1440x900", "compact/dark/1024x768"]
+    },
+    {
+      "id": "GE-DIF-013",
+      "check": "balanced-default-immediate-switch-hidden-cue-short-fill",
+      "suite": "review",
+      "variants": [
+        "vertical/light",
+        "compact/dark",
+        "horizontal/light"
+      ]
+    },
+    {
+      "id": "GE-DIF-007",
+      "check": "active-header-file-controls-and-right-click-history",
+      "suite": "review",
+      "variants": [
+        "vertical/light/1440",
+        "compact/dark/1440",
+        "horizontal/light/1440",
+        "compact/dark/1024"
+      ]
+    },
+    {
+      "id": "GE-APP-003",
+      "check": "repository-rail-section-heights-remembered-by-checkout-across-work-tabs",
+      "suite": "repo",
+      "variants": [
+        "vertical/light/1440x900",
+        "compact/dark/1024x768"
+      ]
+    },
+    {
+      "id": "GE-APP-004",
+      "check": "workspace-visit-history-controls",
+      "suite": "workspace-history",
+      "variants": [
+        "horizontal/light",
+        "vertical/light",
+        "compact/light"
+      ]
+    },
+    {
+      "id": "GE-DIF-013",
+      "check": "docked-chat-single-effective-diff-scroll-owner",
+      "suite": "review",
+      "variants": [
+        "vertical/light/single",
+        "vertical/light/continuous",
+        "compact/dark/single",
+        "compact/dark/continuous",
+        "horizontal/light/single",
+        "horizontal/light/continuous"
+      ]
     }
   ]
 }

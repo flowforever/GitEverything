@@ -1,0 +1,1 @@
+- Remember the preferred Repository Opened Files and Commit section heights separately for each checkout while switching work tabs, without overwriting the preference when a window is narrow.

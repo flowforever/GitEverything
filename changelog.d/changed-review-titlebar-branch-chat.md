@@ -1,0 +1,1 @@
+- Copy the full source or target branch directly from the MR toolbar label, without separate copy icons. Keep collapsed MR Chat at the far right of the main and detached titlebars; remove the dedicated titlebar Keyboard shortcuts icon while retaining the command and its shortcut.

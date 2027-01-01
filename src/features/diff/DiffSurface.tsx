@@ -59,6 +59,7 @@ import {
   offlinePendingMessage,
   refreshFailed,
 } from "@/features/conversations/remote-section-state";
+import { DiffNavigationOptions } from "@/features/diff/DiffNavigationOptions";
 import { PrChangesNav } from "@/features/pulls/PrChangesNav";
 import { recordDiagnostic } from "@/lib/diagnostics";
 import { decodeBase64Utf8 } from "@/lib/git/api";
@@ -2159,7 +2160,7 @@ export function DiffOptionsSheet({
       </PopoverTrigger>
       <PopoverContent
         align="end"
-        className="diff-toolbar-popup w-64 gap-2 p-2"
+        className="diff-toolbar-popup w-80 gap-2 p-2"
         // Mouse-open must not scroll the sticky header away to focus a menu radio.
         initialFocus={
           inStickyHeader
@@ -2325,6 +2326,7 @@ export function DiffOptionsSheet({
             </span>
           )}
         </div>
+        <DiffNavigationOptions />
       </PopoverContent>
     </Popover>
   );

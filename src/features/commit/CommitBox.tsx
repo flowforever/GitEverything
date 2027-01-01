@@ -107,6 +107,7 @@ function CommitBoxContent({
     containerSelector: ".ge-rail-content",
     reserve: 320,
     initialMax: 420,
+    preference: resizable ? { repoPath, section: "commit" } : undefined,
   });
   const hasDraft = Boolean(title.trim() || body.trim());
   const activityLabel = committing

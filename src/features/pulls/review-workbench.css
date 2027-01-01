@@ -205,17 +205,35 @@
 
 .review-workbench-nav-branches {
   flex: 0 1 auto;
+  gap: 0.25rem;
 }
 
-.review-workbench-nav-branches .review-workbench-branch {
-  padding-block: 0.125rem;
+/* Branch text is now the action: keep it intrinsic, with only a small hit
+   padding and no permanently visible copy icon or empty flex allocation. */
+.review-workbench-nav-branch-copy {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  border: 0;
+  padding: 0.125rem 0.1875rem;
+  background: transparent;
+  cursor: pointer;
+  text-align: start;
 }
 
-/* The current/source branch takes the remaining width. Keep the target and
-   author readable while long source names truncate first; all copy buttons
-   retain their own width. */
+.review-workbench-nav-branch-copy:hover {
+  background: var(--review-raised, var(--muted));
+}
+
+.review-workbench-nav-branch-copy:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+/* Keep target and author readable while the long source shrinks first;
+   never stretch a short source label to take vacant titlebar space. */
 .review-workbench-nav-branches .review-workbench-nav-branch-source {
-  flex: 1 1 auto;
+  flex: 0 1 auto;
   min-width: 2.125rem;
 }
 
@@ -233,6 +251,11 @@
 .review-workbench-nav-author-full {
   white-space: normal;
   overflow-wrap: anywhere;
+}
+
+.review-workbench-nav-branch-full > span:first-child {
+  overflow: visible;
+  text-overflow: clip;
 }
 
 .review-workbench-mr-link {
@@ -993,8 +1016,36 @@
   position: relative;
 }
 .review-paged-frame {
+  position: relative;
   overflow: clip;
   background: var(--review-raised);
+}
+.review-file-transition-layer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+  z-index: 5;
+}
+.review-file-transition-page {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  pointer-events: none;
+  background: var(--review-raised);
+}
+.review-file-transition-layer * {
+  pointer-events: none !important;
+}
+/* The elastic offset is used on this sheet only. On engines that support
+   registered properties, changing it cannot invalidate inherited styles on
+   every descendant code token. Older engines retain the same fallback. */
+@property --review-edge-translation {
+  syntax: "*";
+  inherits: false;
+  initial-value: none;
 }
 @media (prefers-reduced-motion: no-preference) {
   .review-paged-sheet {
@@ -1125,6 +1176,63 @@
     var(--review-panel) 82%,
     var(--review-raised)
   );
+}
+
+/* Conversation uses Base UI's overlay track. Do not resize the viewport or
+   intercept a wheel/click at its quiet edge: the root's own hover/scroll state
+   exposes the track, and keyboard focus keeps it available. */
+.review-conversation-panel
+  > [data-slot="scroll-area"]
+  > [data-slot="scroll-area-scrollbar"] {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms ease-out;
+}
+
+.review-conversation-panel
+  > [data-slot="scroll-area"]
+  > [data-slot="scroll-area-scrollbar"]:is([data-hovering], [data-scrolling]),
+.review-conversation-panel
+  > [data-slot="scroll-area"]:has(
+    > [data-slot="scroll-area-viewport"]:focus-visible
+  )
+  > [data-slot="scroll-area-scrollbar"] {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.review-conversation-panel
+  > [data-slot="scroll-area"]
+  > [data-slot="scroll-area-scrollbar"]
+  > [data-slot="scroll-area-thumb"] {
+  background: color-mix(in oklab, var(--muted-foreground) 65%, transparent);
+  border-radius: 999px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .review-conversation-panel
+    > [data-slot="scroll-area"]
+    > [data-slot="scroll-area-scrollbar"] {
+    transition: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .review-conversation-panel
+    > [data-slot="scroll-area"]
+    > [data-slot="scroll-area-scrollbar"] {
+    opacity: 1;
+    pointer-events: auto;
+    transition: none;
+  }
+
+  .review-conversation-panel
+    > [data-slot="scroll-area"]
+    > [data-slot="scroll-area-scrollbar"]
+    > [data-slot="scroll-area-thumb"] {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
 }
 
 .review-conversation-panel .review-workbench-header,

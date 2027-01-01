@@ -43,6 +43,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import type { AgentFollowHighlight } from "@/features/agent-progress/use-follow-latest";
+import { prepareFileScrollTransition } from "@/features/pulls/file-scroll-transition";
 import { PrChangesNav } from "@/features/pulls/PrChangesNav";
 import {
   type ContinuousFileJump,
@@ -96,6 +97,7 @@ import {
 } from "@/lib/hotkeys/binding";
 import { useEffectiveBindings, useHotkeyAction } from "@/lib/hotkeys/hotkeys";
 import { useT } from "@/lib/i18n/runtime";
+import { useDiffNavigation } from "@/lib/settings/diff-navigation";
 import {
   useHideWhitespace,
   useSetHideWhitespace,
@@ -450,8 +452,31 @@ function RepoChangesViewport({
   followHighlight?: AgentFollowHighlight | null;
 }) {
   const t = useT();
+  const navigationPrefs = useDiffNavigation();
   const [follow, toggle] = usePrFollowFileContent();
   const scrollRef = useRef<HTMLDivElement>(null);
+  const internalSelection = useRef(false);
+  useLayoutEffect(
+    () =>
+      useUiStore.subscribe((state, previous) => {
+        const file = state.selectedFile;
+        const old = previous.selectedFile;
+        if (
+          internalSelection.current ||
+          follow ||
+          state.repoPath !== repoPath ||
+          !file ||
+          (old && repoFileId(old) === repoFileId(file))
+        )
+          return;
+        prepareFileScrollTransition(
+          scrollRef.current,
+          repoFileId(file),
+          navigationPrefs,
+        );
+      }),
+    [follow, navigationPrefs, repoPath],
+  );
   const [preferFullFile, setPreferredFullFile] = useFullFilePreference();
   const focusHeight = useRef<boolean | null>(null);
   const previewId = previewPath ? `preview:${previewPath}` : null;
@@ -521,6 +546,7 @@ function RepoChangesViewport({
         active={active}
         follow={follow}
         enabled
+        navigationPrefs={navigationPrefs}
         jump={position.jump}
         scrollRef={scrollRef}
         onVisible={(id) => {
@@ -528,10 +554,15 @@ function RepoChangesViewport({
           const file = files.get(id);
           if (!file && id !== previewId) return;
           // Keep scroll-driven selection from being misread as a sidebar jump.
-          flushSync(() => {
-            setPosition((previous) => ({ ...previous, active: id }));
-            useUiStore.getState().selectFile(file ?? null);
-          });
+          internalSelection.current = true;
+          try {
+            flushSync(() => {
+              setPosition((previous) => ({ ...previous, active: id }));
+              useUiStore.getState().selectFile(file ?? null);
+            });
+          } finally {
+            internalSelection.current = false;
+          }
         }}
         onClosePreview={() => {
           const handled = onClosePreview?.();

@@ -5629,9 +5629,6 @@ export const CHECKS = [
       // Reconciles merged/deleted heads from an effect: the destructured
       // `mutate` is called single-arg on both arms.
       "src/features/pulls/useReconcileLocalPrs.ts",
-      // Recording the last-seen version, single-arg: a failure only shows the
-      // notes again next launch.
-      "src/features/updates/WhatsNew.tsx",
     ],
     message:
       "react-query gates per-call mutation callbacks on the observer still having listeners, so a dialog close, a Settings rail switch, an <Activity> tab hide, or a keyed pane remount mid-flight drops the toast, teardown, and navigation that lived in them — await mutateAsync and put the outcome in the continuation (re-checking the live repo before closing, clearing, or deselecting anything: RepositoryView survives a repo switch), so a bare .mutate( (or a `const { mutate }` destructure that reaches one) needs an allowlist entry with rationale",
@@ -5657,6 +5654,10 @@ export const CHECKS = [
     // on `open` and are idempotent by construction. Every one of them is safe
     // to repeat — the property the open-transition resets lack.
     allowlist: [
+      // What's New's open-range effect reads public version history with an
+      // exact abortable request. Cached notes are derived; there is no draft or
+      // acknowledgement reset, and only the explicit action records read state.
+      "src/features/updates/WhatsNew.tsx",
       // Seeds the category once the async list arrives; `if (!categoryId)`.
       "src/features/discussions/CreateDiscussionDialog.tsx",
       // Defaults the workflow once `dispatchable` arrives; the caller's

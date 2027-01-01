@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialogHost } from "@/components/confirm-dialog-host";
 import { useGlassRouteFade } from "@/components/glass-motion";
+import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { ReconnectDialog } from "@/features/accounts/ReconnectDialog";
 import { ActivityDock } from "@/features/activity/ActivityDock";
@@ -65,6 +66,7 @@ import {
 import { useModalGateOpen } from "@/lib/hotkeys/modal-gate";
 import { useNavHistoryActions } from "@/lib/hotkeys/nav-history-actions";
 import { useSideButtonNavigation } from "@/lib/hotkeys/side-buttons";
+import { useT } from "@/lib/i18n/runtime";
 import "@/lib/last-checkout/subscribe";
 import { ConnectWorkRepoDialog } from "@/features/mywork/ConnectWorkRepoDialog";
 import { RepositorySourcePanel } from "@/features/pulls/definition/RepositorySourcePanel";
@@ -99,6 +101,7 @@ const AGENT_HIDDEN: readonly RepoTab[] = ["agent"];
 const NOTHING_HIDDEN: readonly RepoTab[] = [];
 
 function App() {
+  const t = useT();
   const view = useUiStore((s) => s.view);
   const helpTabOpen = useUiStore((s) => s.helpTabOpen);
   const allWorktreesTabOpen = useUiStore((s) => s.allWorktreesTabOpen);
@@ -117,6 +120,8 @@ function App() {
   const closeableTab = useUiStore(closeableWorkTab);
   const layout = useWorkTabLayout();
   const [workspaceHeaderHost, setWorkspaceHeaderHost] =
+    useState<HTMLDivElement | null>(null);
+  const [reviewChatHeaderHost, setReviewChatHeaderHost] =
     useState<HTMLDivElement | null>(null);
   const [queueFlyoutHost, setQueueFlyoutHost] =
     useState<WorkQueueFlyoutHost | null>(null);
@@ -155,6 +160,14 @@ function App() {
     workspaceHeaderKey &&
     workspaceHeaderHost?.dataset.workspaceHeader === workspaceHeaderKey
       ? workspaceHeaderHost
+      : null;
+  // Scope the trailing chat portal to the active MR, and reject stale seats
+  // when a retained Review is replaced, concealed, or its layout changes.
+  const reviewChatHeaderKey = sourceTabId ? null : focusedDocument;
+  const reviewChatHost =
+    reviewChatHeaderKey &&
+    reviewChatHeaderHost?.dataset.reviewChatHeader === reviewChatHeaderKey
+      ? reviewChatHeaderHost
       : null;
   const openRepoNotifications = useRepoNotificationsDialog((s) => s.open);
   const publishedNotificationsDraft = useNotificationsDraft((s) => s.signature);
@@ -515,9 +528,12 @@ function App() {
             title=""
             bindings={workTabBindings}
             onSwitchLayout={switchWorkTabLayout}
+            navigationBlocked={dialogOpen || shortcutsOpen || paletteOpen}
             dockDragActive={dragActive}
             workspaceHeaderKey={workspaceHeaderKey}
             onWorkspaceHeaderHost={setWorkspaceHeaderHost}
+            reviewChatHeaderKey={reviewChatHeaderKey}
+            onReviewChatHeaderHost={setReviewChatHeaderHost}
             activityControl={<ActivityDock />}
           />
         )}
@@ -541,12 +557,15 @@ function App() {
             }
             dockDragActive={dragActive}
             onSwitchLayout={switchWorkTabLayout}
+            navigationBlocked={dialogOpen || shortcutsOpen || paletteOpen}
             vertical={layout.vertical}
             collapsed={layout.railCollapsed}
             railWidth={layout.railWidth}
             onResizeRail={layout.setRailWidth}
             onQueueFlyoutHost={setQueueFlyoutHost}
             activityControl={!layout.vertical ? <ActivityDock /> : undefined}
+            reviewChatHeaderKey={!layout.vertical ? reviewChatHeaderKey : null}
+            onReviewChatHeaderHost={setReviewChatHeaderHost}
           />
           {/* Keep page-local paint layers below the sidebar flyouts. */}
           <div
@@ -581,32 +600,53 @@ function App() {
                 focused={focusedDocument}
                 moving={moving}
                 titlebarHost={titlebarHost}
+                reviewChatHost={reviewChatHost}
               />
-              {view === "repo" && focusedDocument === null && (
-                <div
-                  id={
-                    focusedRepository
-                      ? "work-repository-panel"
-                      : "work-repositories-panel"
-                  }
-                  role="tabpanel"
-                  aria-labelledby={
-                    focusedTab
-                      ? `work-tab-${encodeURIComponent(focusedTab)}`
-                      : "work-tab-repositories"
-                  }
-                  className="flex min-h-0 flex-1 flex-col"
-                  inert={
-                    repoWindows.moving !== null &&
-                    repoWindows.moving === focusedTab
-                  }
-                >
-                  <RepositoryView
-                    key={focusedTab ?? "repository"}
-                    titlebarHost={titlebarHost}
-                  />
+              {view === "repo" && repoPath === null && (
+                <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3">
+                  <div
+                    role="status"
+                    className="flex items-center gap-2 text-sm text-muted-foreground"
+                  >
+                    <Spinner className="size-5" />
+                    {t("Opening next tab…")}
+                  </div>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => openMyWork()}
+                  >
+                    {t("My works")}
+                  </Button>
                 </div>
               )}
+              {view === "repo" &&
+                repoPath !== null &&
+                focusedDocument === null && (
+                  <div
+                    id={
+                      focusedRepository
+                        ? "work-repository-panel"
+                        : "work-repositories-panel"
+                    }
+                    role="tabpanel"
+                    aria-labelledby={
+                      focusedTab
+                        ? `work-tab-${encodeURIComponent(focusedTab)}`
+                        : "work-tab-repositories"
+                    }
+                    className="flex min-h-0 flex-1 flex-col"
+                    inert={
+                      repoWindows.moving !== null &&
+                      repoWindows.moving === focusedTab
+                    }
+                  >
+                    <RepositoryView
+                      key={focusedTab ?? "repository"}
+                      titlebarHost={titlebarHost}
+                    />
+                  </div>
+                )}
               {view === "settings" && (
                 <div
                   id="work-settings-panel"

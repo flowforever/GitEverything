@@ -18,6 +18,7 @@
 // on an installed run.
 import assert from "node:assert/strict";
 import {
+  copyFileSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -152,6 +153,12 @@ async function mutantSeed(replacements) {
   writeFileSync(path.join(dir, "package.json"), '{ "type": "module" }');
   const settingsDir = path.join(dir, "src", "lib", "settings");
   mkdirSync(settingsDir, { recursive: true });
+  // Preserve heal.ts's real relative runtime dependency in the isolated
+  // mutant tree; the src hook only maps @/ imports back to the original.
+  copyFileSync(
+    new URL("./diff-navigation-profile.ts", HEAL_SOURCE),
+    path.join(settingsDir, "diff-navigation-profile.ts"),
+  );
   const file = path.join(settingsDir, "heal.ts");
   writeFileSync(file, text);
   return (await import(pathToFileURL(file).href)).settingsSeedCallbacks;

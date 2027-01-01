@@ -271,7 +271,11 @@ beforeEach(() => {
 afterEach(cleanup);
 
 function mount(
-  options: { windowTitleSuffix?: string; withConfirmHost?: boolean } = {},
+  options: {
+    windowTitleSuffix?: string;
+    withConfirmHost?: boolean;
+    reviewChatHost?: HTMLElement;
+  } = {},
 ) {
   const { withConfirmHost, ...viewOptions } = options;
   const client = new QueryClient({
@@ -871,6 +875,33 @@ describe("RemotePrView header disclosure", () => {
     expect(gitlabWorkMrStatuses).toHaveBeenCalledWith([pr().url]);
   });
 
+  it("docks the same MR chat expand action in the explicit last titlebar seat", async () => {
+    useUiStore.setState({
+      repoTab: "pulls",
+      selectedPr: { kind: "remote", id: "7" },
+    });
+    const host = document.createElement("div");
+    const shell = document.createElement("header");
+    shell.append(host);
+    document.body.append(shell);
+    try {
+      mount({ reviewChatHost: host });
+      const expand = await screen.findByRole("button", {
+        name: "Expand MR chat",
+      });
+      await waitFor(() => expect(host).toContainElement(expand));
+      expect(
+        screen.getByRole("navigation", { name: "Review sections" }),
+      ).not.toContainElement(expand);
+      expect(
+        screen.getAllByRole("button", { name: "Expand MR chat" }),
+      ).toHaveLength(1);
+      expect(expand).toHaveAttribute("aria-expanded", "false");
+    } finally {
+      shell.remove();
+    }
+  });
+
   it("opens the explicit MR Link toolbar button in the browser", async () => {
     vi.mocked(openUrl).mockClear();
     mount();
@@ -966,9 +997,15 @@ describe("RemotePrView header disclosure", () => {
     expect(openLocally).toHaveAttribute("title", "Open locally");
     expect(button("MR Link")).not.toHaveTextContent("MR Link");
     expect(button("MR Link")).toHaveAttribute("title", "Open MR in browser");
-    for (const name of ["Copy source branch name", "Copy target branch name"]) {
-      expect(within(metadata).getByRole("button", { name })).toBeVisible();
-      expect(within(navigation).getByRole("button", { name })).toBeVisible();
+    for (const [name, branch] of [
+      ["Copy source branch name", "feat"],
+      ["Copy target branch name", "main"],
+    ]) {
+      const copy = within(metadata).getByRole("button", { name });
+      expect(copy).toBeVisible();
+      expect(copy).toHaveTextContent(branch);
+      expect(copy.querySelector("svg")).toBeNull();
+      expect(within(navigation).getByRole("button", { name })).toBe(copy);
     }
     const scroller = header.closest('[data-slot="scroll-area-viewport"]');
     expect(scroller).not.toBeNull();

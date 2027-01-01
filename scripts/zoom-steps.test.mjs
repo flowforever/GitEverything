@@ -151,6 +151,18 @@ test("a heal without the zoom healer fails the junk-zoom check", async () => {
   mkdirSync(settingsDir, { recursive: true });
   const file = path.join(settingsDir, "heal.ts");
   writeFileSync(file, text.split(needle).join(""));
+  // Keep the real new pure sibling in this copied module's relative import
+  // scope, so the mutant runs the unchanged profile code rather than failing
+  // to import before its junk-zoom assertion.
+  writeFileSync(
+    path.join(settingsDir, "diff-navigation-profile.ts"),
+    read(
+      new URL(
+        "../src/lib/settings/diff-navigation-profile.ts",
+        import.meta.url,
+      ),
+    ),
+  );
   const mutant = (await import(pathToFileURL(file).href)).healLoadedSettings;
   assert.notEqual(mutant({ zoom: "150%" }).zoom, 1);
 });

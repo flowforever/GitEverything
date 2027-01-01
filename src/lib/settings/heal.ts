@@ -22,6 +22,10 @@ import type {
   OutcomeFilter,
   OutcomeSource,
 } from "./api";
+import {
+  DEFAULT_DIFF_NAVIGATION,
+  healDiffNavigation,
+} from "./diff-navigation-profile";
 
 /** A global server's per-repo states. Declared here rather than beside
  *  `McpRepoState` in ./mcp so the heal can check against it without importing
@@ -211,6 +215,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   zoom: ZOOM_DEFAULT,
   diffViewMode: "unified",
   diffHideWhitespace: false,
+  diffNavigation: { ...DEFAULT_DIFF_NAVIGATION },
   changesViewMode: "list",
   editHistoryOrder: "newest-first",
   collapsedConversationSections: [],
@@ -533,6 +538,7 @@ function healEnumerated(settings: AppSettings): AppSettings {
     // Only a real `true` counts: a truthy junk value would silently turn
     // staging off in the Changes diff.
     diffHideWhitespace: settings.diffHideWhitespace === true,
+    diffNavigation: healDiffNavigation(settings.diffNavigation),
     changesViewMode: pick(
       settings.changesViewMode,
       CHANGES_VIEW_MODES,

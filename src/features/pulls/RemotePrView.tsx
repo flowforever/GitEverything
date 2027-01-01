@@ -711,6 +711,7 @@ export function RemotePrView({
   retainedDocument = false,
   detachedReviewDocument = false,
   titlebarHost,
+  reviewChatHost,
 }: {
   repoPath: string;
   number: number;
@@ -718,6 +719,7 @@ export function RemotePrView({
   retainedDocument?: boolean;
   detachedReviewDocument?: boolean;
   titlebarHost?: HTMLElement | null;
+  reviewChatHost?: HTMLElement | null;
 }) {
   const t = useT();
   const panelActive = usePanelActive();
@@ -5268,10 +5270,17 @@ export function RemotePrView({
               )}
             </div>
           </div>
-          <div
-            ref={setChatExpandHost}
-            className="review-workbench-chat-toggle"
-          />
+          {/* The same owned portal container moves to the active MR's final
+              desktop titlebar seat. Inline and detached reviews keep their
+              existing local toolbar placement when no desktop seat exists. */}
+          <WorkspaceToolbar
+            host={isSelectedPr && panelActive ? reviewChatHost : null}
+          >
+            <div
+              ref={setChatExpandHost}
+              className="review-workbench-chat-toggle"
+            />
+          </WorkspaceToolbar>
         </nav>
       </WorkspaceToolbar>
       <DegradedListNotice

@@ -61,3 +61,9 @@
   flex: none;
   touch-action: none;
 }
+
+.detached-window-review-chat-host .review-workbench-chat-toggle button {
+  inline-size: 28px;
+  block-size: var(--ge-toolbar-height, 32px);
+  min-block-size: var(--ge-toolbar-height, 32px);
+}

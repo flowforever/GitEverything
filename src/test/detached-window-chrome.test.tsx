@@ -53,3 +53,45 @@ describe("DetachedWindowChrome", () => {
     expect(dock).toHaveBeenCalledTimes(1);
   });
 });
+
+it("places the detached MR chat after the dock action and gates it while moving, without adding a Repo seat", () => {
+  function TestWindow({
+    moving,
+    review,
+  }: {
+    moving: boolean;
+    review: boolean;
+  }) {
+    const [host, setHost] = useState<HTMLDivElement | null>(null);
+    return (
+      <>
+        <DetachedWindowChrome
+          onToolbarHost={() => undefined}
+          onReviewChatHost={review ? setHost : undefined}
+          disabled={moving}
+          inert={moving}
+          onDock={() => undefined}
+        />
+        {review && (
+          <WorkspaceToolbar host={host}>
+            <button type="button">Expand MR chat</button>
+          </WorkspaceToolbar>
+        )}
+      </>
+    );
+  }
+  const view = render(<TestWindow moving={false} review />);
+  const header = screen.getByRole("banner");
+  const chat = within(header).getByRole("button", { name: "Expand MR chat" });
+  const dock = within(header).getByRole("button", {
+    name: "Move to Main Window",
+  });
+  expect(
+    dock.compareDocumentPosition(chat) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+  expect(header.lastElementChild).toContainElement(chat);
+  view.rerender(<TestWindow moving review />);
+  expect(chat.closest("[inert]")).not.toBeNull();
+  view.rerender(<TestWindow moving={false} review={false} />);
+  expect(header.querySelector(".detached-window-review-chat-host")).toBeNull();
+});

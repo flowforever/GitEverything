@@ -1,0 +1,1 @@
+- Close the current workspace tab immediately with Cmd/Ctrl+W or its close button while independently verifying the next tab, restoring focus after a safe landing.

@@ -5,7 +5,6 @@ import {
   FolderIcon,
   GearIcon,
   GitBranchIcon,
-  KeyboardIcon,
   LinkIcon,
   MagnifyingGlassIcon,
   TrayIcon,
@@ -59,6 +58,7 @@ import { useCloseReviewTabAction } from "@/lib/hotkeys/close-review-tab";
 import { effectiveBindings } from "@/lib/hotkeys/default-binding";
 import { shortcutAria, shortcutTitle } from "@/lib/hotkeys/hint";
 import { dispatchAction, useHotkeyAction } from "@/lib/hotkeys/hotkeys";
+import { focusInOpenModal } from "@/lib/hotkeys/open-modal";
 import type { ActionId } from "@/lib/hotkeys/registry";
 import { useT } from "@/lib/i18n/runtime";
 import { hasMrTextDraft } from "@/lib/pulls/mr-document-drafts";
@@ -76,6 +76,7 @@ import {
   type WorkDocuments,
   workDocumentTabs,
 } from "@/lib/stores/work-documents";
+import { workspaceHistoryTarget } from "@/lib/stores/workspace-tab-history";
 import { cn } from "@/lib/utils";
 import { workTabColor } from "./work-tab-color";
 import {
@@ -262,6 +263,7 @@ const workTabIds = (
 function selectedWorkTab(state: UiState): string {
   const source = focusedRepositorySource(state);
   if (source) return repositoryDocumentId(source);
+  if (state.view === "repo" && state.repoPath === null) return "";
   if (state.view === "help") return HELP_WORK_TAB_ID;
   if (state.view === "all-worktrees") return ALL_WORKTREES_TAB_ID;
   if (state.view === "settings") return SETTINGS_WORK_TAB_ID;
@@ -333,7 +335,10 @@ export interface WorkDocumentBarProps {
   onResizeRail?: (width: number) => void;
   onQueueFlyoutHost?: (host: WorkQueueFlyoutHost | null) => void;
   onSwitchLayout?: () => void;
+  navigationBlocked?: boolean;
   activityControl?: ReactNode;
+  reviewChatHeaderKey?: string | null;
+  onReviewChatHeaderHost?: (host: HTMLDivElement | null) => void;
 }
 
 function CompactMergeRequestNumber({ number }: { number: number }) {
@@ -439,17 +444,17 @@ export function WorkDocumentBar({
   onResizeRail,
   onQueueFlyoutHost,
   onSwitchLayout,
+  navigationBlocked = false,
   activityControl,
+  reviewChatHeaderKey,
+  onReviewChatHeaderHost,
 }: WorkDocumentBarProps = {}) {
   const t = useT();
-  const helpKey = bindings.get("show-shortcuts");
-  const cycleHint = (["work-previous-document", "work-next-document"] as const)
-    .map((id) => bindings.get(id))
-    .filter((binding): binding is string => Boolean(binding))
-    .map(formatBinding)
-    .join(" / ");
   const documents = useUiStore((state) => state.workDocuments);
   const selected = useUiStore(selectedWorkTab);
+  const waitingForCloseSuccessor = useUiStore(
+    (state) => state.view === "repo" && state.repoPath === null,
+  );
   const settingsTabOpen = useUiStore((state) => state.settingsTabOpen);
   const helpTabOpen = useUiStore((state) => state.helpTabOpen);
   const allWorktreesTabOpen = useUiStore((state) => state.allWorktreesTabOpen);
@@ -593,6 +598,7 @@ export function WorkDocumentBar({
   const returnFocusFromSettingsClose = useRef(false);
   const returnFocusFromHelpClose = useRef(false);
   const returnFocusFromWorktreesClose = useRef(false);
+  const returnFocusFromDocumentClose = useRef(false);
   useLayoutEffect(() => {
     const selectionChanged = previousSelected.current !== selected;
     const leftUtility =
@@ -600,6 +606,21 @@ export function WorkDocumentBar({
       [SETTINGS_WORK_TAB_ID, HELP_WORK_TAB_ID, ALL_WORKTREES_TAB_ID].includes(
         previousSelected.current,
       );
+    const removedPreviousDocument =
+      selectionChanged &&
+      previousSelected.current !== "" &&
+      ![
+        "home",
+        "repositories",
+        SETTINGS_WORK_TAB_ID,
+        HELP_WORK_TAB_ID,
+        ALL_WORKTREES_TAB_ID,
+      ].includes(previousSelected.current) &&
+      !workDocumentTabs(documents).some(
+        (tab) => tab.id === previousSelected.current,
+      );
+    if (removedPreviousDocument && document.activeElement === document.body)
+      returnFocusFromDocumentClose.current = true;
     const removedFocusedClose =
       (!settingsTabOpen && returnFocusFromSettingsClose.current) ||
       (!helpTabOpen && returnFocusFromHelpClose.current) ||
@@ -610,14 +631,19 @@ export function WorkDocumentBar({
     if (!helpTabOpen) returnFocusFromHelpClose.current = false;
     if (!allWorktreesTabOpen) returnFocusFromWorktreesClose.current = false;
     if (
-      (leftUtility || removedFocusedClose) &&
+      (leftUtility ||
+        removedFocusedClose ||
+        (!waitingForCloseSuccessor && returnFocusFromDocumentClose.current)) &&
       document.activeElement === document.body
     )
       document
         .getElementById(`work-tab-${encodeURIComponent(selected)}`)
         ?.focus({ preventScroll: true });
+    if (!waitingForCloseSuccessor) returnFocusFromDocumentClose.current = false;
   }, [
     selected,
+    waitingForCloseSuccessor,
+    documents,
     settingsTabOpen,
     helpTabOpen,
     allWorktreesTabOpen,
@@ -1106,7 +1132,10 @@ export function WorkDocumentBar({
         />
       )}
       {!vertical && onSwitchLayout && (
-        <WorkLayoutButton onClick={onSwitchLayout} />
+        <WorkLayoutControls
+          onClick={onSwitchLayout}
+          blocked={navigationBlocked}
+        />
       )}
       {vertical ? (
         <div
@@ -1589,17 +1618,11 @@ export function WorkDocumentBar({
         </button>
       )}
       {!vertical && activityControl}
-      {!vertical && (
-        <button
-          type="button"
-          className="work-titlebar-more"
-          aria-label={t("Keyboard shortcuts")}
-          aria-keyshortcuts={shortcutAria(helpKey)}
-          title={`${shortcutTitle(t("Keyboard shortcuts"), helpKey)}${cycleHint ? ` · ${t("Switch tabs")}: ${cycleHint}` : ""}`}
-          onClick={() => dispatchAction("show-shortcuts")}
-        >
-          <KeyboardIcon className="size-4" aria-hidden />
-        </button>
+      {!vertical && reviewChatHeaderKey && (
+        <ReviewChatHeaderSeat
+          documentKey={reviewChatHeaderKey}
+          onHost={onReviewChatHeaderHost}
+        />
       )}
     </div>
   );
@@ -1769,29 +1792,127 @@ function WorkLayoutButton({
   );
 }
 
+function WorkLayoutControls({
+  current,
+  onClick,
+  blocked,
+}: {
+  current?: "horizontal" | "vertical" | "compact";
+  onClick: () => void;
+  blocked: boolean;
+}) {
+  const t = useT();
+  const canBack = useUiStore(
+    (state) => workspaceHistoryTarget(state, -1) !== null,
+  );
+  const canForward = useUiStore(
+    (state) => workspaceHistoryTarget(state, 1) !== null,
+  );
+  const confirmOpen = useConfirmOpen();
+  const connection = useUiStore(
+    (state) => state.workDocumentConnection !== null,
+  );
+  const disabled = blocked || confirmOpen || connection;
+  const go = (direction: -1 | 1) => {
+    if (disabled || focusInOpenModal()) return;
+    useUiStore.getState().goWorkspaceHistory(direction);
+  };
+  return (
+    <div className="work-layout-controls">
+      <WorkLayoutButton current={current} onClick={onClick} />
+      <button
+        type="button"
+        className="work-titlebar-more work-tab-history"
+        aria-label={t("Previous visited tab")}
+        title={t("Previous visited tab")}
+        disabled={disabled || !canBack}
+        onClick={() => go(-1)}
+      >
+        <svg
+          className="size-4"
+          aria-hidden
+          viewBox="0 0 16 16"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.15"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <path d="M9.5 3.5 5 8l4.5 4.5M5 8h8" />
+        </svg>
+      </button>
+      <button
+        type="button"
+        className="work-titlebar-more work-tab-history"
+        aria-label={t("Next visited tab")}
+        title={t("Next visited tab")}
+        disabled={disabled || !canForward}
+        onClick={() => go(1)}
+      >
+        <svg
+          className="size-4"
+          aria-hidden
+          viewBox="0 0 16 16"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.15"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <path d="M6.5 3.5 11 8l-4.5 4.5M11 8H3" />
+        </svg>
+      </button>
+    </div>
+  );
+}
+
+/** The active MR's only trailing titlebar seat. Its identity is retired on
+ * document/layout changes, so hidden panels cannot retain another MR's action. */
+function ReviewChatHeaderSeat({
+  documentKey,
+  onHost,
+}: {
+  documentKey: string;
+  onHost?: (host: HTMLDivElement | null) => void;
+}) {
+  return (
+    <div
+      key={documentKey}
+      ref={onHost}
+      className="work-titlebar-review-chat-host contents"
+      data-review-chat-header={documentKey}
+    />
+  );
+}
+
 export function VerticalWorkTitleBar({
   native,
   collapsed,
   title,
   bindings,
   onSwitchLayout,
+  navigationBlocked = false,
   dockDragActive,
   workspaceHeaderKey,
   onWorkspaceHeaderHost,
   activityControl,
+  reviewChatHeaderKey,
+  onReviewChatHeaderHost,
 }: {
   native: boolean;
   collapsed: boolean;
   title: string;
   bindings: ReadonlyMap<ActionId, string | null>;
   onSwitchLayout: () => void;
+  navigationBlocked?: boolean;
   dockDragActive: boolean;
   workspaceHeaderKey?: string | null;
   onWorkspaceHeaderHost?: (host: HTMLDivElement | null) => void;
   activityControl?: ReactNode;
+  reviewChatHeaderKey?: string | null;
+  onReviewChatHeaderHost?: (host: HTMLDivElement | null) => void;
 }) {
   const t = useT();
-  const helpKey = bindings.get("show-shortcuts");
   const drag = native ? "" : undefined;
   const titlebarRef = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
@@ -1799,23 +1920,52 @@ export function VerticalWorkTitleBar({
     const content = titlebar
       ?.closest(".gd-desktop-shell")
       ?.querySelector<HTMLElement>(".gd-desktop-content");
-    const toggle = titlebar?.querySelector<HTMLElement>(".work-layout-toggle");
+    const toggle = titlebar?.querySelector<HTMLElement>(
+      ".work-layout-controls",
+    );
     if (!titlebar || !content || !toggle || !workspaceHeaderKey) return;
     const measure = () => {
       const visibleHeading = Array.from(
         content.querySelectorAll<HTMLElement>("[data-workspace-toolbar-align]"),
       ).find((el) => el.getClientRects().length > 0);
-      const left =
-        visibleHeading?.getBoundingClientRect().left ??
-        content.getBoundingClientRect().left + 8;
       const style = getComputedStyle(titlebar);
       const zoom = Number.parseFloat(style.zoom || "1") || 1;
       const gap = Number.parseFloat(style.columnGap) || 0;
+      const contentZoom =
+        Number.parseFloat(getComputedStyle(content).zoom || "1") || 1;
+      const previousInset =
+        Number.parseFloat(
+          content.style.getPropertyValue("--work-titlebar-content-inset"),
+        ) || 0;
+      // The fallback for Review/Repo is the workspace's normal inner gutter;
+      // unlike a DOM heading it has not moved by the inset we may have added.
+      const naturalLeft = visibleHeading
+        ? visibleHeading.getBoundingClientRect().left -
+          previousInset * contentZoom
+        : content.getBoundingClientRect().left + 8;
+      const controlRight = toggle.getBoundingClientRect().right;
+      // At compact size the three existing controls may reach farther than
+      // the page's own heading. Avoid duplicate zero-width spacer gaps, then
+      // give only that page the smallest feasible content gutter. Never
+      // compress or overlap the controls. Native traffic lights/drag space
+      // retain their prior layout. Unmarked Review/Repo surfaces use the same
+      // feasible minimum against their ordinary inner content gutter.
+      const compactAlignment = collapsed && !native;
+      const contentInset = compactAlignment
+        ? Math.max(0, (controlRight + gap * zoom - naturalLeft) / contentZoom)
+        : 0;
+      if (contentInset > 0)
+        content.style.setProperty(
+          "--work-titlebar-content-inset",
+          `${contentInset}px`,
+        );
+      else content.style.removeProperty("--work-titlebar-content-inset");
       const available =
-        (left - toggle.getBoundingClientRect().right) / zoom - 2 * gap;
+        (naturalLeft + contentInset * contentZoom - controlRight) / zoom -
+        2 * gap;
       titlebar.style.setProperty(
         "--work-titlebar-leading-space",
-        `${Math.max(native ? 12 : 0, available)}px`,
+        `${Math.max(native ? 12 : compactAlignment ? -gap : 0, available)}px`,
       );
     };
     measure();
@@ -1830,8 +1980,9 @@ export function VerticalWorkTitleBar({
     return () => {
       observer?.disconnect();
       window.removeEventListener("resize", measure);
+      content.style.removeProperty("--work-titlebar-content-inset");
     };
-  }, [workspaceHeaderKey, native]);
+  }, [workspaceHeaderKey, native, collapsed]);
   return (
     <header
       ref={titlebarRef}
@@ -1846,9 +1997,10 @@ export function VerticalWorkTitleBar({
           data-tauri-drag-region=""
         />
       )}
-      <WorkLayoutButton
+      <WorkLayoutControls
         current={collapsed ? "compact" : "vertical"}
         onClick={onSwitchLayout}
+        blocked={navigationBlocked}
       />
       {workspaceHeaderKey && (
         <div
@@ -1897,16 +2049,12 @@ export function VerticalWorkTitleBar({
         <MagnifyingGlassIcon className="size-4" aria-hidden />
       </button>
       {activityControl}
-      <button
-        type="button"
-        className="work-titlebar-more"
-        aria-label={t("Keyboard shortcuts")}
-        aria-keyshortcuts={shortcutAria(helpKey)}
-        title={shortcutTitle(t("Keyboard shortcuts"), helpKey)}
-        onClick={() => dispatchAction("show-shortcuts")}
-      >
-        <KeyboardIcon className="size-4" aria-hidden />
-      </button>
+      {reviewChatHeaderKey && (
+        <ReviewChatHeaderSeat
+          documentKey={reviewChatHeaderKey}
+          onHost={onReviewChatHeaderHost}
+        />
+      )}
     </header>
   );
 }

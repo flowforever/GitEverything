@@ -1,0 +1,7 @@
+{
+  "kind": "fix",
+  "rationale": "My Work immediately acknowledges a new or already-known review click, retains exact checkout proof and candidate priority while bounding fallback concurrency, rejects superseded work, and avoids holding the newly resolved MR on unrelated repository shell prefetch. Renderer source assertion only; no production timing or historical baseline credit.",
+  "fragments": ["changelog.d/fixed-my-work-review-cold-open.md"],
+  "cases": ["GE-MY-001"],
+  "assertions": ["src/test/mywork-existing-checkout.test.tsx"]
+}

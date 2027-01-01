@@ -6,7 +6,7 @@ import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import {
-  automaticNotes, automaticReleaseNotes, compareVersions, configFor, endpoint, identifier, manifestFor, nextRelease,
+  automaticNotes, automaticReleaseNotes, compareVersions, configFor, endpoint, identifier, manifestFor, nextAutomaticVersion, nextRelease,
   productName, releasePlan, shipsInApp, stableReleaseNotes, verifyWorkerReceipt, verifyStableConfigScope,
 } from "./fork-stable-release.mjs";
 
@@ -25,6 +25,19 @@ test("fork releases are strictly monotonic and ignore upstream and preview tags"
   }
   assert.throws(() => nextRelease("0.15.0", ["fork-v0.15.0"]), /already exists/);
   assert.throws(() => nextRelease("0.15.0", ["fork-v0.16.0"]), /must increase/);
+});
+
+test("automatic stable versions carry cumulative releases across legacy and new digits", () => {
+  for (const [previous, expected] of [
+    ["0.15.117", "1.7.18"], ["1.7.18", "1.7.19"], ["1.7.49", "1.8.0"],
+    ["1.9.49", "2.0.0"], ["9999.9.48", "9999.9.49"],
+  ]) {
+    assert.equal(nextAutomaticVersion(previous), expected);
+    assert.ok(compareVersions(expected, previous) > 0);
+  }
+  for (const previous of ["9999.9.49", "01.7.9", "1.7.9-rc.1", "v1.7.9"]) {
+    assert.throws(() => nextAutomaticVersion(previous));
+  }
 });
 
 test("fork overlay never uses the upstream identity or signing key", () => {
@@ -168,7 +181,26 @@ test("manual publishing plan refuses missing notes before querying GitHub", (t) 
   assert.match(result.stderr, /Missing release-notes\/9999\.0\.0\.md/);
 });
 
-function fixture(t) {
+test("manual release plan rejects new out-of-range digits before remote checks", (t) => {
+  const { cwd, base } = fixture(t);
+  const script = fileURLToPath(new URL("./fork-stable-release.mjs", import.meta.url));
+  for (const version of ["1.10.0", "1.7.50", "0.15.118"]) {
+    const result = spawnSync(process.execPath, [script, "plan"], {
+      cwd,
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        GITHUB_REPOSITORY: "flowforever/GitEverything", GITHUB_REPOSITORY_ID: "1460836179",
+        GITHUB_REF: "refs/heads/master", GITHUB_EVENT_NAME: "workflow_dispatch", GITHUB_SHA: base,
+        FORK_STABLE_AUTOMATIC: "false", FORK_STABLE_VERSION: version,
+      },
+    });
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /New stable release requires minor/);
+  }
+});
+
+function fixture(t, initialVersion = "1.7.20") {
   const cwd = mkdtempSync(join(tmpdir(), "stable-release-plan-"));
   t.after(() => rmSync(cwd, { recursive: true, force: true }));
   const git = (...args) => execFileSync("git", args, {
@@ -189,7 +221,7 @@ function fixture(t) {
     git("commit", "-qm", title);
     return git("rev-parse", "HEAD");
   };
-  const tag = "fork-v0.15.20";
+  const tag = `fork-v${initialVersion}`;
   const base = commit("Known stable release", { "src/feature.ts": "old" });
   git("tag", tag);
   return { cwd, git, commit, tag, base };
@@ -226,6 +258,18 @@ test("docs, tests, workflow, and internal-only edits do not consume a version", 
   assert.equal(releasePlan(tag, refactor, cwd).release, false);
 });
 
+test("legacy published tag migrates on the next shipped change, not on docs", (t) => {
+  const { cwd, tag, commit } = fixture(t, "0.15.117");
+  const docs = commit("Update docs", { "README.md": "documentation" });
+  assert.equal(releasePlan(tag, docs, cwd).release, false);
+  const head = commit("Add feature", {
+    "src/feature.ts": "new", "changelog.d/added-feature.md": "- Add feature.",
+  });
+  const plan = releasePlan(tag, head, cwd);
+  assert.equal(plan.version, "1.7.18");
+  assert.match(automaticNotes(plan, cwd), /^# GitEverything 1\.7\.18/);
+});
+
 test("queue includes earlier pending feature merges and keeps their specific release notes", (t) => {
   const { cwd, tag, git, commit } = fixture(t);
   const one = commit("Add feature (#12)", {
@@ -237,17 +281,17 @@ test("queue includes earlier pending feature merges and keeps their specific rel
   });
   const firstPlan = releasePlan(tag, one, cwd);
   const plan = releasePlan(tag, two, cwd);
-  assert.equal(plan.version, "0.15.21");
+  assert.equal(plan.version, "1.7.21");
   assert.deepEqual(firstPlan.fragments, ["changelog.d/added-feature.md"]);
   assert.deepEqual(plan.fragments, ["changelog.d/added-feature.md", "changelog.d/fixed-button.md"]);
   assert.equal(automaticNotes(plan, cwd),
-    "# GitEverything 0.15.21\n\n## Added\n\n- Add a feature.\n  It does useful work.\n\n## Fixed\n\n- Fix the button.");
-  git("tag", "fork-v0.15.21", one);
-  const pending = releasePlan("fork-v0.15.21", two, cwd);
-  assert.equal(pending.version, "0.15.22");
+    "# GitEverything 1.7.21\n\n## Added\n\n- Add a feature.\n  It does useful work.\n\n## Fixed\n\n- Fix the button.");
+  git("tag", "fork-v1.7.21", one);
+  const pending = releasePlan("fork-v1.7.21", two, cwd);
+  assert.equal(pending.version, "1.7.22");
   assert.deepEqual(pending.fragments, ["changelog.d/fixed-button.md"]);
-  git("tag", "fork-v0.15.22", two);
-  assert.equal(releasePlan("fork-v0.15.22", two, cwd).release, false);
+  git("tag", "fork-v1.7.22", two);
+  assert.equal(releasePlan("fork-v1.7.22", two, cwd).release, false);
 });
 
 test("reverted code and changelog removal do not publish or appear in a later version", (t) => {
@@ -269,13 +313,13 @@ test("release planner fails closed on an invalid stable base or malformed change
   assert.throws(() => releasePlan("preview-channel", head, cwd), /not fork stable/);
   const plan = releasePlan(tag, head, cwd);
   assert.throws(() => automaticNotes(plan, cwd), /Invalid release bullet/);
-  git("tag", "fork-v0.15.21", head);
-  assert.throws(() => releasePlan("fork-v0.15.21", base, cwd));
+  git("tag", "fork-v1.7.21", head);
+  assert.throws(() => releasePlan("fork-v1.7.21", base, cwd));
 });
 
 test("automatic dispatch skips unchanged/docs-only ranges and pins the selected master commit", (t) => {
   if (process.platform === "win32") return t.skip("fixture uses a POSIX gh executable");
-  const { cwd, tag, base, commit } = fixture(t);
+  const { cwd, tag, base, commit } = fixture(t, "0.15.117");
   const helper = join(cwd, "gh");
   const output = join(cwd, "outputs");
   writeFileSync(helper, `#!/bin/sh
@@ -308,12 +352,12 @@ esac
     "src/feature.ts": "new", "changelog.d/added-feature.md": "- Add a shipped feature.",
   });
   execFileSync(process.execPath, [entry, "plan"], { cwd, env });
-  assert.equal(readFileSync(output, "utf8"), `release=true\ncommit=${sha}\nversion=0.15.21\nbase_tag=${tag}\n`);
+  assert.equal(readFileSync(output, "utf8"), `release=true\ncommit=${sha}\nversion=1.7.18\nbase_tag=${tag}\n`);
   rmSync(output);
   execFileSync(process.execPath, [entry, "plan"], { cwd, env: {
     ...env, GITHUB_REPOSITORY: "flowforever/GitEverything",
   } });
-  assert.equal(readFileSync(output, "utf8"), `release=true\ncommit=${sha}\nversion=0.15.21\nbase_tag=${tag}\n`);
+  assert.equal(readFileSync(output, "utf8"), `release=true\ncommit=${sha}\nversion=1.7.18\nbase_tag=${tag}\n`);
   rmSync(output);
   execFileSync(process.execPath, [entry, "plan"], { cwd, env: { ...env, MOCK_EARLIER_RUN: "299" } });
   assert.equal(readFileSync(output, "utf8"), "release=false\n");
@@ -329,7 +373,7 @@ esac
     assert.equal(failure.status, 1);
   }
   const curated = commit("Leave a stale curated draft", {
-    "release-notes/0.15.21.md": "# GitEverything 0.15.21\n\n- A change that is not in the build.",
+    "release-notes/1.7.18.md": "# GitEverything 1.7.18\n\n- A change that is not in the build.",
   });
   const notes = automaticReleaseNotes(releasePlan(tag, curated, cwd), cwd);
   assert.match(notes, /Add a shipped feature/);

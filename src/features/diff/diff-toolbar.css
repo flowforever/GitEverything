@@ -56,6 +56,8 @@
   border-radius: calc(var(--ge-control-radius, 0.5rem) - 2px);
   color: var(--muted-foreground);
   background: transparent;
+  border-color: transparent;
+  box-shadow: none;
   padding-inline: 6px;
 }
 
@@ -64,11 +66,13 @@
   padding-inline: 0;
 }
 
-.diff-toolbar-group .diff-toolbar-segment[aria-pressed="true"],
+:is(.diff-toolbar-group, .diff-toolbar-source-segments)
+  .diff-toolbar-segment[aria-pressed="true"],
 .diff-toolbar-group .diff-toolbar-segment[aria-checked="true"] {
-  color: var(--primary);
-  background: color-mix(in oklch, var(--primary) 13%, var(--background));
-  border-color: color-mix(in oklch, var(--primary) 25%, var(--border));
+  color: var(--ge-selected-control-ink, var(--primary));
+  background: var(--ge-selected-control-fill, var(--accent));
+  border-color: transparent;
+  box-shadow: none;
 }
 
 .diff-toolbar-group
@@ -79,9 +83,12 @@
   background: var(--background);
 }
 
-.diff-toolbar-group .diff-toolbar-segment:focus-visible {
+:is(.diff-toolbar-group, .diff-toolbar-source-segments)
+  .diff-toolbar-segment:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: -1px;
+  border-color: transparent;
+  box-shadow: none;
 }
 
 .diff-toolbar-trigger {
@@ -91,8 +98,49 @@
 }
 
 .diff-toolbar-trigger[data-popup-open] {
-  color: var(--primary);
-  background: var(--accent);
+  color: var(--ge-selected-control-ink, var(--primary));
+  background: var(--ge-selected-control-fill, var(--accent));
+  border-color: transparent;
+  box-shadow: none;
+}
+.diff-toolbar-trigger:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -1px;
+  border-color: transparent;
+  box-shadow: none;
+}
+/* Button's default transition-all interpolates outline-width from medium
+   (3px) to our 2px keyboard edge and can briefly show a second shadow.
+   Only paint colors and the existing press motion may animate; focus and
+   border geometry must change atomically. */
+:is(.diff-toolbar-group, .diff-toolbar-source-segments) .diff-toolbar-segment,
+.diff-toolbar-trigger {
+  transition-property: color, background-color, transform, translate;
+}
+/* Display radio rows follow the same primary-derived selection, not a second
+   palette's accent. The radio itself retains its real checked/focus state. */
+.diff-toolbar-popup
+  [role="radiogroup"]
+  > div:has([role="radio"][aria-checked="true"]) {
+  color: var(--ge-selected-control-ink, var(--primary));
+  background: var(--ge-selected-control-fill, var(--accent));
+}
+@media (forced-colors: active) {
+  :is(.diff-toolbar-group, .diff-toolbar-source-segments)
+    .diff-toolbar-segment:is([aria-pressed="true"], [aria-checked="true"]),
+  .diff-toolbar-trigger[data-popup-open],
+  .diff-toolbar-popup
+    [role="radiogroup"]
+    > div:has([role="radio"][aria-checked="true"]) {
+    background: Highlight;
+    color: HighlightText;
+    border-color: Highlight;
+  }
+  :is(.diff-toolbar-group, .diff-toolbar-source-segments)
+    .diff-toolbar-segment:focus-visible,
+  .diff-toolbar-trigger:focus-visible {
+    outline-color: ButtonText;
+  }
 }
 
 /* Avoid the scaled popover animation that can blur native WebView text. */
@@ -180,6 +228,39 @@
   border-radius: var(--ge-control-radius);
   background: var(--ge-subtle);
   font-size: 0.75rem;
+}
+/* One field border, including the search glyph. Preserve the 28px outer
+   height and put the only focus indication around the complete field. */
+.ge-file-tree-filter-field {
+  box-sizing: border-box;
+  height: 28px;
+  border: 1px solid var(--border);
+  border-radius: var(--ge-control-radius);
+  background: var(--ge-subtle);
+}
+.ge-file-tree-filter-field:focus-within {
+  border-color: transparent;
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+:root
+  .ge-file-tree-filter-field
+  > input.ge-file-tree-filter-input[data-slot="input"] {
+  height: 100%;
+  min-height: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  outline: none;
+}
+@media (forced-colors: active) {
+  .ge-file-tree-filter-field {
+    border-color: ButtonText;
+  }
+  .ge-file-tree-filter-field:focus-within {
+    border-color: transparent;
+    outline-color: Highlight;
+  }
 }
 .ge-file-tree-heading,
 .ge-file-tree-footer {

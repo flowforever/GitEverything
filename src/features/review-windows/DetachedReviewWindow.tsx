@@ -43,6 +43,9 @@ const pushParked = serializedMirror((parked: boolean) =>
 
 export function DetachedReviewWindow() {
   const [toolbarHost, setToolbarHost] = useState<HTMLDivElement | null>(null);
+  const [reviewChatHost, setReviewChatHost] = useState<HTMLDivElement | null>(
+    null,
+  );
   const [initial, setInitial] = useState<ReviewSnapshot | null>(null);
   const [bootError, setBootError] = useState<string | null>(null);
   const [moving, setMoving] = useState(false);
@@ -263,6 +266,7 @@ export function DetachedReviewWindow() {
     <div className="flex h-dvh flex-col overflow-hidden">
       <DetachedWindowChrome
         onToolbarHost={setToolbarHost}
+        onReviewChatHost={setReviewChatHost}
         disabled={!doc || moving || modal}
         inert={moving}
         onDock={(event) => {
@@ -294,6 +298,7 @@ export function DetachedReviewWindow() {
                 detailOnly
                 detachedReviewDocument
                 titlebarHost={toolbarHost}
+                reviewChatHost={reviewChatHost}
               />
             </MrDocumentDraftScope>
           </ReviewScrollScope>

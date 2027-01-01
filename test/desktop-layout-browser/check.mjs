@@ -15,6 +15,7 @@ import {
   verifyPopup,
 } from "../glass-motion-probe.mjs";
 import { neutralSurfaceProbe } from "../theme-surface-probe.mjs";
+import { verifyWorkLabelOverflow } from "./label-overflow.mjs";
 
 // Emit only after the corresponding real Chromium assertions complete.
 const evidence = (id, check, variant) =>
@@ -161,6 +162,8 @@ try {
     if (exceptionDetails) throw new Error(JSON.stringify(exceptionDetails));
     return result.value;
   }
+
+  await verifyWorkLabelOverflow({ fixture, send, evaluate, until, evidence });
 
   // Drive the actual close-tab commands and local-checkout prompt in
   // Chromium, across all tab layouts. A synthetic MR has no checkout.
@@ -2422,6 +2425,8 @@ try {
         return {same:["x","y","width","height"].every(k=>Math.abs(p[k]-l[k])<2),
           contained:l.top>=r.top && l.left>=r.left && l.right<=r.right+1 && l.bottom<=r.bottom+1,
           radius:parseFloat(style.borderTopLeftRadius), shadow:style.boxShadow,
+          borderWidths:[style.borderTopWidth,style.borderRightWidth,style.borderBottomWidth,style.borderLeftWidth],
+          borderColors:[style.borderTopColor,style.borderRightColor,style.borderBottomColor,style.borderLeftColor],
           clickable:active.contains(document.elementFromPoint(p.x+p.width/2,p.y+p.height/2)),
           pointer:style.pointerEvents};
       })()`);
@@ -2433,12 +2438,21 @@ try {
         JSON.stringify(selected),
       );
       assert.equal(selected.pointer, "none");
-      assert.ok(
-        selected.shadow.indexOf("0px 0px 0px 1px") >= 0 &&
-          selected.shadow.indexOf("0px 0px 0px 1px") <
-            selected.shadow.indexOf("0px 2px 0px"),
+      assert.equal(
         selected.shadow,
+        "none",
+        "no white inset reflection obscures the top edge",
       );
+      assert.ok(
+        selected.borderWidths.every((w) => w === "1px"),
+        JSON.stringify(selected),
+      );
+      assert.equal(
+        new Set(selected.borderColors).size,
+        1,
+        JSON.stringify(selected),
+      );
+      assert.notEqual(selected.borderColors[0], "rgba(0, 0, 0, 0)");
     }
     if (surface === "settings" || surface === "help") {
       const panelGeometry = await evaluate(`(() => {
@@ -2466,20 +2480,21 @@ try {
     );
     const titlebarControls = await evaluate(`(() => {
       const toggle = document.querySelector(".work-layout-toggle");
-      const keyboard = document.querySelector('.work-titlebar-tabs button[aria-label="Keyboard shortcuts"]');
-      const t = toggle.getBoundingClientRect(), k = keyboard.getBoundingClientRect();
-      return { right:innerWidth-t.right, x:t.x, y:t.y, keyboardX:k.x, keyboardRight:innerWidth-k.right };
+      const terminal = document.querySelector(".work-titlebar-review-chat-host button") ?? document.querySelector("[data-global-activity]") ?? document.querySelector('.work-titlebar-tabs button[aria-label="Global search"]');
+      const t = toggle.getBoundingClientRect(), k = terminal.getBoundingClientRect();
+      return { right:innerWidth-t.right, x:t.x, y:t.y, lastX:k.x, lastRight:innerWidth-k.right, shortcutButton:!!document.querySelector('.work-titlebar-tabs button[aria-label="Keyboard shortcuts"]') };
     })()`);
     assert.ok(
       Math.abs(titlebarControls.x - 12) <= 1,
       JSON.stringify(titlebarControls),
     );
     assert.ok(
-      Math.abs(titlebarControls.keyboardRight - 12) <= 1,
+      Math.abs(titlebarControls.lastRight - 12) <= 1,
       JSON.stringify(titlebarControls),
     );
     assert.ok(
-      titlebarControls.x < titlebarControls.keyboardX,
+      titlebarControls.x < titlebarControls.lastX &&
+        !titlebarControls.shortcutButton,
       JSON.stringify(titlebarControls),
     );
     if (
@@ -2493,7 +2508,10 @@ try {
         const anchor = document.querySelector("[data-workspace-toolbar-align]");
         const host = document.querySelector(".work-titlebar-workspace-host");
         const first = host?.querySelector(".work-status-switch, .repositories-action, select[aria-label='Work queues'], .ge-help-toolbar .ge-workbench-control, .ge-all-worktrees-toolbar .ge-workbench-control");
-        return {heading: anchor?.getBoundingClientRect().left, host: host?.getBoundingClientRect().left, first: first?.getBoundingClientRect().left, title: document.querySelector(".work-vertical-chrome-title")?.textContent};
+        const controls = document.querySelector(".work-layout-controls");
+        const bar = controls.closest(".work-vertical-chrome");
+        const content = anchor.closest(".gd-desktop-content");
+        return {heading: anchor?.getBoundingClientRect().left, host: host?.getBoundingClientRect().left, first: first?.getBoundingClientRect().left, title: document.querySelector(".work-vertical-chrome-title")?.textContent, controlRight: controls.getBoundingClientRect().right, controlHeights:[...controls.querySelectorAll("button")].map(button=>button.getBoundingClientRect().height), gap:parseFloat(getComputedStyle(bar).columnGap), zoom:parseFloat(getComputedStyle(bar).zoom)||1, contentZoom:parseFloat(getComputedStyle(content).zoom)||1, inset:parseFloat(content.style.getPropertyValue("--work-titlebar-content-inset"))||0};
       })()`);
       assert.ok(
         Math.abs(alignment.heading - alignment.host) <= 1,
@@ -2504,6 +2522,38 @@ try {
         JSON.stringify(alignment),
       );
       assert.equal(alignment.title, "");
+      assert.ok(
+        alignment.host >=
+          alignment.controlRight + alignment.gap * alignment.zoom - 1,
+        JSON.stringify(alignment),
+      );
+      assert.equal(
+        alignment.controlHeights.length,
+        3,
+        JSON.stringify(alignment),
+      );
+      assert.ok(
+        alignment.controlHeights.every(
+          (height) => Math.abs(height - 32 * alignment.zoom) <= 1,
+        ),
+        JSON.stringify(alignment),
+      );
+      const naturalHeading =
+        alignment.heading - alignment.inset * alignment.contentZoom;
+      const feasibleInset =
+        layout === "compact"
+          ? Math.max(
+              0,
+              (alignment.controlRight +
+                alignment.gap * alignment.zoom -
+                naturalHeading) /
+                alignment.contentZoom,
+            )
+          : 0;
+      assert.ok(
+        Math.abs(alignment.inset - feasibleInset) <= 1,
+        JSON.stringify(alignment),
+      );
       console.log("Aligned titlebar: " + JSON.stringify(alignment));
       if (layout === "vertical") {
         await evaluate(
@@ -2884,20 +2934,21 @@ try {
       "reachable Activity bell after view transition",
     );
     const geometry = await evaluate(`(() => {
-      const b = ${bell}; const k = b.parentElement.querySelector('button[aria-label="Keyboard shortcuts"]');
-      const r = b.getBoundingClientRect(); const kr = k.getBoundingClientRect();
+      const b = ${bell}; const chrome = b.closest(".work-titlebar-tabs");const search=chrome.querySelector('button[aria-label="Global search"]');
+      const r = b.getBoundingClientRect(); const sr = search.getBoundingClientRect();
       const content = document.querySelector(".gd-desktop-content").getBoundingClientRect();
-      return {count:document.querySelectorAll("[data-global-activity]").length, x:r.left,y:r.top,right:r.right,bottom:r.bottom,width:r.width, height:r.height, kx:kr.left, ky:kr.top, contentBottom:content.bottom, reachable:b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))};
+      return {count:document.querySelectorAll("[data-global-activity]").length, x:r.left,y:r.top,right:r.right,bottom:r.bottom,width:r.width, height:r.height, searchRight:sr.right,searchY:sr.top, shortcutButton:!!chrome.querySelector('button[aria-label="Keyboard shortcuts"]'),contentBottom:content.bottom, reachable:b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))};
     })()`);
     assert.equal(geometry.count, 1);
     assert.ok(
       geometry.y >= 0 &&
         geometry.bottom <= 42 &&
-        geometry.kx >= geometry.right &&
-        geometry.kx - geometry.right <= 8 &&
-        Math.abs(geometry.ky - geometry.y) <= 3 &&
+        geometry.x >= geometry.searchRight &&
+        geometry.x - geometry.searchRight <= 8 &&
+        Math.abs(geometry.searchY - geometry.y) <= 3 &&
+        !geometry.shortcutButton &&
         geometry.reachable,
-      "top-right bell aligned with and immediately before keyboard shortcuts",
+      "top-right bell aligned immediately after global search; no shortcut button",
     );
     assert.ok(geometry.contentBottom >= height - 1, "no bottom Activity strip");
     await send("Input.dispatchMouseEvent", {

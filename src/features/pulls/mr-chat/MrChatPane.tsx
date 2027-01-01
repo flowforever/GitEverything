@@ -140,6 +140,7 @@ export function MrChatPane({
       </TabPanel>
       {!collapsed && maxWidth > minWidth && (
         <ResizeSeparator
+          className="gd-resize-separator--quiet"
           label="Resize MR chat"
           controls={bodyId}
           value={width}

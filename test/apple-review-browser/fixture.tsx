@@ -53,6 +53,7 @@ import {
   reviewPartialsKey,
 } from "@/lib/pulls/reviews-history";
 import { queryClient } from "@/lib/query-client";
+import { DEFAULT_DIFF_NAVIGATION } from "@/lib/settings/diff-navigation-profile";
 import { DEFAULT_SETTINGS } from "@/lib/settings/heal";
 import { settingsKeys } from "@/lib/settings/queries";
 import { useDiffLayoutStore } from "@/lib/stores/diff-layout";
@@ -277,6 +278,27 @@ const client = documentation
 if (documentation) client.setDefaultOptions({ queries: { retry: false } });
 const fixtureSettings = {
   ...structuredClone(DEFAULT_SETTINGS),
+  ...(query.has("legacy-edge")
+    ? {
+        diffNavigation: {
+          ...DEFAULT_DIFF_NAVIGATION,
+          preset: "custom" as const,
+          distance: 120,
+          release: 160,
+          minMs: 180,
+          ticks: 3,
+          noise: 2,
+          linePx: 16,
+          decelerate: true,
+          legacyNotch: true,
+          commitRelease: true,
+          shortFill: 100,
+          shortGuard: false,
+          showCue: true,
+          slide: false,
+        },
+      }
+    : {}),
   diffFileListCollapsed: query.has("collapsed-file-list"),
   ...(designDiff ? { diffViewMode: "split" as const } : {}),
   ...(reviewScene
@@ -581,10 +603,16 @@ function DocumentationFrame({
   renderContent,
 }: {
   children?: ReactNode;
-  renderContent?: (host: HTMLElement | null) => ReactNode;
+  renderContent?: (
+    host: HTMLElement | null,
+    reviewChatHost: HTMLElement | null,
+  ) => ReactNode;
 }) {
   const tabs = useWorkTabLayout();
   const [host, setHost] = useState<HTMLDivElement | null>(null);
+  const [reviewChatHost, setReviewChatHost] = useState<HTMLDivElement | null>(
+    null,
+  );
   return (
     <TooltipProvider>
       <PanelPortalBoundary>
@@ -600,6 +628,8 @@ function DocumentationFrame({
               onSwitchLayout={tabs.cycleLayout}
               dockDragActive={false}
               activityControl={<ActivityDock />}
+              reviewChatHeaderKey={renderContent ? "fixture-mr" : null}
+              onReviewChatHeaderHost={setReviewChatHost}
             />
           )}
           <div
@@ -616,10 +646,14 @@ function DocumentationFrame({
               onResizeRail={tabs.setRailWidth}
               onSwitchLayout={tabs.cycleLayout}
               activityControl={!tabs.vertical ? <ActivityDock /> : undefined}
+              reviewChatHeaderKey={
+                !tabs.vertical && renderContent ? "fixture-mr" : null
+              }
+              onReviewChatHeaderHost={setReviewChatHost}
             />
             <div className="gd-desktop-content flex min-h-0 min-w-0 flex-1 flex-col overflow-clip">
               {renderContent
-                ? renderContent(tabs.vertical ? host : null)
+                ? renderContent(tabs.vertical ? host : null, reviewChatHost)
                 : children}
             </div>
           </div>
@@ -909,6 +943,9 @@ async function initializeDocumentation(shell: HTMLElement) {
 
 function DetachedReviewFixture() {
   const [host, setHost] = useState<HTMLDivElement | null>(null);
+  const [reviewChatHost, setReviewChatHost] = useState<HTMLDivElement | null>(
+    null,
+  );
   return (
     <TooltipProvider>
       <PanelPortalBoundary>
@@ -918,6 +955,7 @@ function DetachedReviewFixture() {
         >
           <DetachedWindowChrome
             onToolbarHost={setHost}
+            onReviewChatHost={setReviewChatHost}
             disabled={false}
             onDock={() => {
               document.documentElement.dataset.fixtureDocked = "true";
@@ -927,6 +965,7 @@ function DetachedReviewFixture() {
             repoPath={repoPath}
             number={identity.number}
             titlebarHost={host}
+            reviewChatHost={reviewChatHost}
           />
         </div>
       </PanelPortalBoundary>
@@ -941,11 +980,12 @@ function mountFixture(shell: HTMLElement) {
           <DetachedReviewFixture />
         ) : (
           <DocumentationFrame
-            renderContent={(host) => (
+            renderContent={(host, reviewChatHost) => (
               <RemotePrView
                 repoPath={repoPath}
                 number={identity.number}
                 titlebarHost={host}
+                reviewChatHost={reviewChatHost}
                 retainedDocument={reviewCenter}
               />
             )}

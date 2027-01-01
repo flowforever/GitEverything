@@ -18,6 +18,7 @@ type DockPointerProps = Pick<
  * Native controls and a real drag target never overlap the interactive host. */
 export function DetachedWindowChrome({
   onToolbarHost,
+  onReviewChatHost,
   disabled,
   inert = false,
   onDock,
@@ -25,6 +26,7 @@ export function DetachedWindowChrome({
   activity,
 }: {
   onToolbarHost: (host: HTMLDivElement | null) => void;
+  onReviewChatHost?: (host: HTMLDivElement | null) => void;
   disabled: boolean;
   inert?: boolean;
   onDock: NonNullable<ComponentProps<typeof Button>["onClick"]>;
@@ -64,6 +66,13 @@ export function DetachedWindowChrome({
       >
         <ArrowLineLeftIcon aria-hidden />
       </Button>
+      {onReviewChatHost && (
+        <div
+          ref={onReviewChatHost}
+          inert={inert || disabled}
+          className="detached-window-review-chat-host contents"
+        />
+      )}
     </header>
   );
 }

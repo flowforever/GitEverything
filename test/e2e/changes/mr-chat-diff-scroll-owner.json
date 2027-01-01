@@ -1,0 +1,11 @@
+{
+  "kind": "internal",
+  "rationale": "The current precompiled production Renderer already has one effective Diff scroll owner with Chat open; the duplicate tracks came from an obsolete documentation capture. Add actual current-source two-mode regression assertions without altering the working CSS or claiming historical completeness.",
+  "fragments": [],
+  "cases": [
+    "GE-DIF-013"
+  ],
+  "assertions": [
+    "test/apple-review-browser/check.mjs"
+  ]
+}

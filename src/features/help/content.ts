@@ -455,7 +455,7 @@ items missing. Existing rows remain available if a refresh fails.
 
 The grouped tabs switch between **Conversation**, **Commits**, **Changes** and
 **Review**. **Changes** shows the changed-file count when the full list is known.
-The toolbar keeps the author and branches on the same row as the section tabs and search. The source branch truncates first; the author and target branch use the current theme accent. A narrow pane exposes the full names and both copy actions under **Author and branches**. Local-open and browser-link actions use icons with accessible labels. **Changes** keeps the code visible without the request header. Switch to
+The toolbar keeps the author and branches on the same row as the section tabs and search. The source branch truncates first; the author and target branch use the current theme accent. Click a source or target branch name directly to copy its full value; hover to see the full label, and keyboard focus supports Enter or Space. A narrow pane exposes the same full names and copy actions under **Author and branches**. Local-open and browser-link actions use icons with accessible labels. **Changes** keeps the code visible without the request header. Switch to
 **Conversation** for request details and actions. They scroll together with
 the discussion while the toolbar stays visible. When open, the AI chat stays
 docked at the right. Collapsing it frees the full width; use the chat icon at
@@ -550,7 +550,7 @@ type with monospaced source code. Switching screens replaces the old view
 without overlapping text. Local-only repositories stay neutral.
 
 Right-click an MR tab and select **Open in New Window**, or drag it out of the
-tab strip. Selecting the same MR again focuses its window. The detached MR uses the same single-row toolbar without repeating its title. Use the far-right **Move to Main Window** icon (or drag it onto the main title bar) to dock it. The blank drag region moves the window; the full MR title remains in Conversation.
+tab strip. Selecting the same MR again focuses its window. The detached MR uses the same single-row toolbar without repeating its title. Use the **Move to Main Window** icon at the right edge (or drag it onto the main title bar) to dock it. The collapsed chat control remains last. The blank drag region moves the window; the full MR title remains in Conversation.
 Finish pending writes, send or remove staged comment images, and let any
 active AI Chat turn finish before moving the review.
 
@@ -5113,7 +5113,10 @@ for updates on entry. **Check for updates** retries. Stable builds check at
 launch and the selected interval (four hours by default), including catch-up
 after sleep. In the title bar choose **Update available** and expand **View
 release notes** to read changes through the offered version. Release notes load
-separately from the signed update package.
+separately from the signed update package. After launching an upgraded stable
+version, **What's New** shows changes across all releases since the prior run.
+Continue or close after complete notes load to acknowledge them. Incomplete
+notes remain pending; reopen or retry in **Settings → About → What's New**.
 
 ## Export diagnostic logs
 
@@ -5237,7 +5240,7 @@ and execution policy are unchanged; no provider connection or run is granted.
   *Notification settings* and *Repository notification settings* in the command
   palette open each directly, and the repo **⋮** menu's **Notifications…**
   opens the current repository's overrides.
-  The single bell stays beside the keyboard-shortcuts icon at the top-right of
+  The single bell stays after Global search at the top-right of
   the application in Horizontal, Vertical and Compact layouts, including Settings
   and Help. Its badge is shown only for unread notifications; hover never marks
   them read. Clicking opens the history downward without a bottom activity strip.
@@ -5331,7 +5334,8 @@ reminder in the title bar. In the update dialog, expand **View release notes** t
 
 To troubleshoot, open **Settings → About → Diagnostic logs**, choose a range, and generate a text report. Preview it before copying it or saving a .txt file. Selected events are kept on this device for up to 30 days; no report is uploaded automatically.
 
-**Settings → About** shows the installed app and component versions. **What's new**
-shows the changelog for the version you have installed.`,
+**Settings → About** shows installed app and component versions. **What's New**
+shows stable release notes from the previous running version through the newly
+installed version. An unavailable or incomplete history is not acknowledged.`,
   },
 ];

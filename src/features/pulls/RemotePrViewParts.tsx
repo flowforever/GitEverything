@@ -1,9 +1,4 @@
-import {
-  ArrowLeftIcon,
-  ArrowRightIcon,
-  ClockIcon,
-  FolderOpenIcon,
-} from "@phosphor-icons/react";
+import { ClockIcon, FolderOpenIcon } from "@phosphor-icons/react";
 import type { ReactNode } from "react";
 import {
   type ComponentProps,
@@ -89,10 +84,12 @@ import { useEffectiveBindings, useHotkeyAction } from "@/lib/hotkeys/hotkeys";
 import { useT } from "@/lib/i18n/runtime";
 import type { ReviewDraft } from "@/lib/pulls/review-drafts";
 import type { ReviewFinding } from "@/lib/pulls/review-workbench";
+import { useDiffNavigation } from "@/lib/settings/diff-navigation";
 import { useUiStore } from "@/lib/stores/ui";
 import { DefinitionSourceOpenContext } from "./definition/open-unchanged-source";
 import { ReviewDefinitionNavigation } from "./definition/ReviewDefinitionNavigation";
 import type { ReviewDefinitionPosition } from "./definition/review-definition-position";
+import { prepareFileScrollTransition } from "./file-scroll-transition";
 import {
   type DiffThreadWiring,
   groupInlineDiscussions,
@@ -120,6 +117,7 @@ import {
   PrContinuousFiles,
 } from "./PrContinuousFiles";
 import { PrFileContextMarker } from "./PrFileContextMarker";
+import { PrFileHistoryButton } from "./PrFileHistoryButton";
 import {
   type PrFileListLayout,
   PrFilesTree,
@@ -353,6 +351,7 @@ export function PrFilesPane({
   const quickOpenBinding = useEffectiveBindings().get("review-quick-open");
   const [fileListLayout, setFileListLayout] =
     useState<PrFileListLayout>("tree");
+  const navigationPrefs = useDiffNavigation();
   const ownHistory = usePrFileHistory(
     scopeKey,
     effectivePath,
@@ -712,6 +711,10 @@ export function PrFilesPane({
     setFileListLayout(layout);
     if (shownPath) revealFile(shownPath);
   }
+  function rememberCurrentFileScroll() {
+    if (continuous && !continuous.follow && shownPath && contentRef.current)
+      history.rememberScroll(shownPath, contentRef.current.scrollTop);
+  }
   function navigateFile(
     visit: PrFileVisit,
     options?: {
@@ -722,14 +725,32 @@ export function PrFilesPane({
     },
   ) {
     if (!interactionEnabled || lineComposerOpen()) return;
+    if (
+      continuous &&
+      !continuous.follow &&
+      !options?.instant &&
+      shownPath !== visit.path
+    )
+      prepareFileScrollTransition(
+        contentRef.current,
+        visit.path,
+        navigationPrefs,
+      );
     if (!options?.keepLocal) setLocalSelection(null);
     useUiStore.getState().noteUserInteraction();
-    if (options?.record !== false) history.visit(visit);
+    if (options?.record !== false) {
+      rememberCurrentFileScroll();
+      history.visit(visit);
+    }
     if (continuous) {
       const jump = {
         path: visit.path,
         sequence: ++sequence.current,
         instant: options?.instant,
+        scrollTop:
+          options?.record === false && !continuous.follow
+            ? visit.scrollTop
+            : undefined,
       };
       setFlowState((old) => {
         const next = new Set(old.key === scopeKey ? old.previews : []);
@@ -763,7 +784,14 @@ export function PrFilesPane({
   }
   function moveFileHistory(direction: "back" | "forward") {
     if (!interactionEnabled || lineComposerOpen()) return;
+    rememberCurrentFileScroll();
     const visit = direction === "back" ? history.back() : history.forward();
+    if (visit) navigateFile(visit, { record: false });
+  }
+  function jumpFileHistory(index: number, expected: PrFileVisit) {
+    if (!interactionEnabled || lineComposerOpen()) return;
+    rememberCurrentFileScroll();
+    const visit = history.goTo(index, expected);
     if (visit) navigateFile(visit, { record: false });
   }
   const historyHeldReason = !interactionEnabled
@@ -964,28 +992,81 @@ export function PrFilesPane({
     keyboard?: ChangeFileNavigation,
   ) => (
     <div className="flex shrink-0 items-center gap-1">
-      <PrChangesNav
-        key={
-          continuous
-            ? (shownPath ?? "empty")
-            : diffTarget.kind === "file"
-              ? diffTarget.key
-              : "empty"
-        }
-        contentRef={contentRef}
-        path={path}
-        scrollToChange={scrollToChange}
-        keyboard={keyboard}
-        disabled={!interactionEnabled || !fileReadReady}
-      />
-      <DiffFileViewToggle
-        full={fullFile}
-        onChange={setFileMode}
+      <PrChangedFilesNav
+        files={files}
+        treeFiles={treeFiles}
+        currentPath={shownPath}
+        onSelectPath={selectChangedFile}
         disabled={!interactionEnabled || composerOpen}
-        reason={composerOpen ? LAYOUT_COMPOSER_HELD : interactionReason}
-        fullDisabled={fullFileReason !== undefined}
-        fullReason={fullFileReason}
+        onHistory={moveFileHistory}
+        historyControls={
+          <span
+            role="group"
+            aria-label="File history navigation"
+            className="inline-flex shrink-0 items-center gap-1"
+          >
+            <PrFileHistoryButton
+              direction="back"
+              disabled={
+                historyHeldReason !== undefined || history.previous === null
+              }
+              reason={
+                historyHeldReason ??
+                (history.previous === null
+                  ? "No earlier file in this request's history."
+                  : undefined)
+              }
+              history={history.entries}
+              cursor={history.cursor}
+              onStep={() => moveFileHistory("back")}
+              onJump={jumpFileHistory}
+            />
+            <PrFileHistoryButton
+              direction="forward"
+              disabled={
+                historyHeldReason !== undefined || history.next === null
+              }
+              reason={
+                historyHeldReason ??
+                (history.next === null
+                  ? "No later file in this request's history."
+                  : undefined)
+              }
+              history={history.entries}
+              cursor={history.cursor}
+              onStep={() => moveFileHistory("forward")}
+              onJump={jumpFileHistory}
+            />
+          </span>
+        }
       />
+      {showFileViewToggle && (
+        <>
+          <span aria-hidden className="mx-0.5 h-3.5 w-px bg-border" />
+          <PrChangesNav
+            key={
+              continuous
+                ? (shownPath ?? "empty")
+                : diffTarget.kind === "file"
+                  ? diffTarget.key
+                  : "empty"
+            }
+            contentRef={contentRef}
+            path={path}
+            scrollToChange={scrollToChange}
+            keyboard={keyboard}
+            disabled={!interactionEnabled || !fileReadReady}
+          />
+          <DiffFileViewToggle
+            full={fullFile}
+            onChange={setFileMode}
+            disabled={!interactionEnabled || composerOpen}
+            reason={composerOpen ? LAYOUT_COMPOSER_HELD : interactionReason}
+            fullDisabled={fullFileReason !== undefined}
+            fullReason={fullFileReason}
+          />
+        </>
+      )}
     </div>
   );
   const continuousBody = continuous && (
@@ -1020,6 +1101,7 @@ export function PrFilesPane({
           active={shownPath}
           jump={flowJump}
           follow={continuous.follow}
+          navigationPrefs={navigationPrefs}
           stickyInset={0}
           enabled={interactionEnabled}
           scrollRef={contentRef}
@@ -1049,8 +1131,7 @@ export function PrFilesPane({
                   Before: MR base · After: MR head
                 </span>
               )}
-              {showFileViewToggle &&
-                fileActions(row.path, scrollToChange, keyboard)}
+              {fileActions(row.path, scrollToChange, keyboard)}
               {continuous.onToggleHeight && (
                 <FitFileHeightButton
                   follow={continuous.follow}
@@ -1300,59 +1381,6 @@ export function PrFilesPane({
               }
             />
             {treeActions}
-            <PrChangedFilesNav
-              files={files}
-              treeFiles={treeFiles}
-              currentPath={shownPath}
-              onSelectPath={selectChangedFile}
-              disabled={!interactionEnabled || composerOpen}
-              onHistory={moveFileHistory}
-              historyControls={
-                <span
-                  role="group"
-                  aria-label="File history navigation"
-                  className="inline-flex shrink-0 items-center gap-1"
-                >
-                  <DisabledReasonButton
-                    variant="ghost"
-                    size="icon-xs"
-                    aria-label="Back in file history"
-                    title="Back in file history"
-                    disabled={
-                      historyHeldReason !== undefined ||
-                      history.previous === null
-                    }
-                    reason={
-                      historyHeldReason ??
-                      (history.previous === null
-                        ? "No earlier file in this request's history."
-                        : undefined)
-                    }
-                    onClick={() => moveFileHistory("back")}
-                  >
-                    <ArrowLeftIcon aria-hidden />
-                  </DisabledReasonButton>
-                  <DisabledReasonButton
-                    variant="ghost"
-                    size="icon-xs"
-                    aria-label="Forward in file history"
-                    title="Forward in file history"
-                    disabled={
-                      historyHeldReason !== undefined || history.next === null
-                    }
-                    reason={
-                      historyHeldReason ??
-                      (history.next === null
-                        ? "No later file in this request's history."
-                        : undefined)
-                    }
-                    onClick={() => moveFileHistory("forward")}
-                  >
-                    <ArrowRightIcon aria-hidden />
-                  </DisabledReasonButton>
-                </span>
-              }
-            />
           </div>
         )}
         notice={
@@ -1397,7 +1425,7 @@ export function PrFilesPane({
           <DiffPlaceholder message={t("Restoring selected file…")} />
         ) : (
           <>
-            {!continuous && showFileViewToggle && (
+            {!continuous && shownPath && (
               <div
                 className="review-workbench-file-controls flex min-w-0 shrink-0 items-center gap-2 border-b px-2.5"
                 data-review-combine-controls={

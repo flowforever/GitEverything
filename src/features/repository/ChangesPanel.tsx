@@ -3363,6 +3363,7 @@ export function ChangesPanel({
           expanded={openedExpanded}
           onExpandedChange={setOpenedExpanded}
           resizable={showOpenedFiles}
+          resizeRepoPath={repoPath}
         />
       )}
     </div>

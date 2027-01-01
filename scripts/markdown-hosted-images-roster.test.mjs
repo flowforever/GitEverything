@@ -180,11 +180,6 @@ const EXCLUDED = [
     reason: "app text",
   },
   {
-    file: "src/features/updates/WhatsNew.tsx",
-    snippet: "{notes}",
-    reason: "app text",
-  },
-  {
     file: "src/features/actions/DebugJobDialog.tsx",
     snippet: "{text}",
     reason: "AI output",
@@ -538,8 +533,21 @@ test("a new <Markdown site fails until the roster names it", () => {
 test("a stale roster entry fails", () => {
   const files = corpus();
   const next = new Map(files);
-  next.delete("src/features/updates/WhatsNew.tsx");
-  assert.match(audit(next).join("\n"), /WhatsNew.*0 sites/);
+  next.delete("src/features/help/HelpScreen.tsx");
+  assert.match(audit(next).join("\n"), /HelpScreen.*0 sites/);
+});
+
+test("release notes are plain text and adding a Markdown surface requires a roster decision", () => {
+  const files = corpus();
+  const file = "src/features/updates/WhatsNew.tsx";
+  const body = files.get(file);
+  assert.ok(body);
+  assert.doesNotMatch(body, /<Markdown\b/);
+  files.set(
+    file,
+    body + "\nconst ReleaseBody = ({notes}) => <Markdown>{notes}</Markdown>;\n",
+  );
+  assert.match(audit(files).join("\n"), /WhatsNew.*matches 0 roster entries/);
 });
 
 test("each mentions hop that drops mentions= fails", () => {

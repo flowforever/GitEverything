@@ -1,13 +1,23 @@
-// WheelEvent does not expose hardware gesture phase or reliably identify
-// pixel-mode wheels. Treat line/page mode as discrete, pixel mode as a
-// continuous push. A sequence that moved within a file stays latched there
-// until silence, even when its momentum accelerates or fluctuates.
-export const FILE_EDGE_IDLE_MS = 160;
-const MIN_PUSH_MS = 180;
-const SWITCH_DISTANCE = 120;
+import {
+  DEFAULT_DIFF_NAVIGATION,
+  type DiffNavigationSettings,
+} from "@/lib/settings/diff-navigation-profile";
+
+// WheelEvent does not expose the hardware gesture phase. The adjustable gap
+// estimates release. Short files use an independent, longer gap to avoid
+// classifying the tail of one push as a new gesture.
+export const FILE_EDGE_IDLE_MS = DEFAULT_DIFF_NAVIGATION.release;
+export const FILE_EDGE_MIN_PIXEL_STEP = DEFAULT_DIFF_NAVIGATION.noise;
 const MAX_PULL = 36;
-const MIN_TICKS = 3;
-export const FILE_EDGE_MIN_PIXEL_STEP = 2;
+const LEGACY_TICKS = 3;
+export function fileEdgeIdleMs(
+  settings: Readonly<DiffNavigationSettings>,
+  short: boolean,
+) {
+  return short && settings.shortGuard
+    ? Math.max(settings.release, settings.shortRest)
+    : settings.release;
+}
 export type FileScrollDirection = -1 | 1;
 
 export type FileEdgeGesture = {
@@ -39,8 +49,9 @@ export const emptyFileEdgeGesture: FileEdgeGesture = {
 export function fileEdgePullOffset(
   direction: FileScrollDirection,
   distance: number,
+  threshold = DEFAULT_DIFF_NAVIGATION.distance,
 ) {
-  const progress = Math.max(0, Math.min(1, distance / SWITCH_DISTANCE));
+  const progress = Math.max(0, Math.min(1, distance / Math.max(1, threshold)));
   return -direction * MAX_PULL * (1 - (1 - progress) ** 1.45);
 }
 
@@ -67,18 +78,21 @@ export function animateFileEdgeArrival(
   };
 }
 
-/** Pixel-mode gestures commit only after an uninterrupted outward push has
- * armed and then gone quiet. Reversing, leaving the boundary, or a new file
- * selection clears the arm. Line/page-mode wheels commit on a sustained third
- * (or subsequent) notch; the switched latch absorbs the rest of that sequence.
- */
-export function releaseFileEdgeGesture(state: FileEdgeGesture, now: number) {
+/** Release-gated is an optional profile. Legacy line/page wheel mode keeps its
+ * historical immediate notch behavior. The default commits at distance+time. */
+export function releaseFileEdgeGesture(
+  state: FileEdgeGesture,
+  now: number,
+  settings: Readonly<DiffNavigationSettings> = DEFAULT_DIFF_NAVIGATION,
+  short = false,
+) {
   return (
+    settings.commitRelease &&
+    !(state.discrete && settings.legacyNotch) &&
     state.armed &&
-    !state.discrete &&
     !state.blocked &&
     !state.switched &&
-    now - state.at >= FILE_EDGE_IDLE_MS
+    now - state.at >= fileEdgeIdleMs(settings, short)
   );
 }
 
@@ -89,21 +103,32 @@ export function advanceFileEdgeGesture(
     delta,
     atEdge,
     discrete,
-  }: { now: number; delta: number; atEdge: boolean; discrete: boolean },
+    short = false,
+  }: {
+    now: number;
+    delta: number;
+    atEdge: boolean;
+    discrete: boolean;
+    short?: boolean;
+  },
+  settings: Readonly<DiffNavigationSettings> = DEFAULT_DIFF_NAVIGATION,
 ): { next: FileEdgeGesture; cue: boolean; switchFile: boolean } {
   const direction: FileScrollDirection = delta > 0 ? 1 : -1;
   const step = Math.abs(delta);
-  const idle = now - previous.at >= FILE_EDGE_IDLE_MS;
-  const prior = idle ? emptyFileEdgeGesture : previous;
-  // Horizontal packets and subpixel sign noise should neither arm nor revoke
-  // an existing push. The caller also ignores them before normalization.
-  if (step < (discrete ? 1 : FILE_EDGE_MIN_PIXEL_STEP))
-    return {
-      next: prior,
-      cue: prior.cueSince !== undefined,
-      switchFile: false,
-    };
-
+  const idle = now - previous.at >= fileEdgeIdleMs(settings, short);
+  let prior = idle ? emptyFileEdgeGesture : previous;
+  if (!Number.isFinite(step) || step < Math.max(0.001, settings.noise)) {
+    // A short-file release gap is the end of a continuous stream, including
+    // harmless tail packets. Never use their sign to reverse an armed gesture.
+    const next =
+      short &&
+      settings.shortGuard &&
+      !idle &&
+      (prior.blocked || prior.switched || prior.startedAt !== undefined)
+        ? { ...prior, at: now }
+        : prior;
+    return { next, cue: next.cueSince !== undefined, switchFile: false };
+  }
   const reset: FileEdgeGesture = {
     ...emptyFileEdgeGesture,
     direction,
@@ -112,46 +137,48 @@ export function advanceFileEdgeGesture(
     lastStep: step,
     switched: prior.switched,
   };
-  // Once a sequence has reached the edge from inside a file, it must stop
-  // there. Never interpret a rise in its tail as a new gesture. The same latch
-  // prevents a reversed push or a discrete mouse burst from skipping a file.
+  const reversed =
+    prior.direction !== undefined && prior.direction !== direction;
+  const inputChanged =
+    prior.discrete !== undefined && prior.discrete !== discrete;
   if (
     prior.switched ||
     prior.blocked ||
-    !atEdge ||
-    (prior.direction !== undefined &&
-      (prior.direction !== direction || prior.discrete !== discrete))
+    inputChanged ||
+    (reversed && settings.cancelReverse)
   )
     return { next: { ...reset, blocked: true }, cue: false, switchFile: false };
-
-  // Before arming, a clear run of deceleration is a fling from the boundary.
-  // Freeze the pull until quiet; an already armed deliberate push stays armed
-  // during its release tail but still cancels immediately on reversal.
+  if (!atEdge)
+    return {
+      next: {
+        ...reset,
+        blocked: settings.fresh || (short && settings.shortGuard),
+      },
+      cue: false,
+      switchFile: false,
+    };
+  if (reversed) prior = emptyFileEdgeGesture;
   const decliningTicks =
     !discrete && prior.direction === direction && step < prior.lastStep - 0.5
       ? prior.decliningTicks + 1
       : 0;
-  if (!prior.armed && decliningTicks >= 3)
-    return {
-      next: { ...reset, blocked: true },
-      cue: false,
-      switchFile: false,
-    };
+  if (settings.decelerate && !prior.armed && decliningTicks >= 3)
+    return { next: { ...reset, blocked: true }, cue: false, switchFile: false };
 
   const startedAt = prior.startedAt ?? now;
   const ticks = prior.ticks + 1;
+  const legacy = discrete && settings.legacyNotch;
   const distance = Math.min(
-    SWITCH_DISTANCE,
-    discrete ? (ticks * SWITCH_DISTANCE) / MIN_TICKS : prior.distance + step,
+    settings.distance,
+    legacy ? (ticks * settings.distance) / LEGACY_TICKS : prior.distance + step,
   );
   const armed =
     prior.armed ||
-    (ticks >= MIN_TICKS &&
-      now - startedAt >= MIN_PUSH_MS &&
-      distance >= SWITCH_DISTANCE);
-  const switchFile = discrete && armed;
-  const cueSince =
-    ticks >= 2 && !switchFile ? (prior.cueSince ?? now) : undefined;
+    (ticks >= settings.ticks &&
+      now - startedAt >= settings.minMs &&
+      distance >= settings.distance);
+  const switchFile = armed && (!settings.commitRelease || legacy);
+  const cueSince = !switchFile ? (prior.cueSince ?? now) : undefined;
   const next = {
     ...reset,
     startedAt,
