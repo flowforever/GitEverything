@@ -1,1 +1,1 @@
-Keep MR list labels on one compact line, revealing hidden labels by gently scrolling only the hovered overflow strip. Manual horizontal scrolling takes over immediately; keyboard row navigation, normal vertical scrolling and reduced-motion preferences are preserved.
+- Keep MR list labels on one compact line, revealing hidden labels by gently scrolling only the hovered overflow strip. Manual horizontal scrolling takes over immediately; keyboard row navigation, normal vertical scrolling and reduced-motion preferences are preserved.

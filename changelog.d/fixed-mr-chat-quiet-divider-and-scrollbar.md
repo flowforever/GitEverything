@@ -1,1 +1,1 @@
-Fixed the always-visible MR chat resize divider and Conversation scrollbar. Rounded panels stay independent; the resize boundary appears on hover or focus, and the overlay scrollbar appears during interaction without changing content geometry.
+- Fixed the always-visible MR chat resize divider and Conversation scrollbar. Rounded panels stay independent; the resize boundary appears on hover or focus, and the overlay scrollbar appears during interaction without changing content geometry.
