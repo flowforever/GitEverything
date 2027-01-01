@@ -52,6 +52,7 @@ const mime = {
   ".woff": "font/woff",
   ".svg": "image/svg+xml",
 };
+const wheelClockOnlyComplete = Symbol("targeted wheel clock completed");
 try {
   if (process.env.GE_REVIEW_REUSE === "1") {
     assert.ok(savedDist, "GE_REVIEW_REUSE needs GE_REVIEW_FIXTURE_DIST");
@@ -59,6 +60,7 @@ try {
   } else {
     await build({
       base: "./",
+      define: { "import.meta.env.GE_FIXTURE_WHEEL_CLOCK": JSON.stringify("1") },
       build: {
         outDir: dist,
         emptyOutDir: !savedDist,
@@ -171,6 +173,27 @@ try {
     return result.value;
   }
 
+  if (process.argv.includes("--wheel-clock-only")) {
+    const failures = [];
+    for (const [layout, width, height, theme] of [
+      ["vertical", 1440, 1000, "light"],
+      ["compact", 1024, 768, "dark"],
+      ["horizontal", 1440, 900, "light"],
+    ]) {
+      try {
+        await qualifyWheelLayout(layout, width, height, theme);
+      } catch (error) {
+        const failure = { layout, error: String(error) };
+        failures.push(failure);
+        console.error("Targeted wheel-clock failure", JSON.stringify(failure));
+      }
+    }
+    assert.deepEqual(failures, [], "Targeted wheel-clock qualification failed");
+    console.log(
+      "Targeted wheel-clock qualification only; not a full renderer suite.",
+    );
+    throw wheelClockOnlyComplete;
+  }
   await verifyFileNavigationKeys({ fixture, send, evaluate, until });
 
   for (const [layout, theme, width] of [
@@ -402,7 +425,7 @@ try {
   }
   // Stress the same production controls with a docked chat and two independently
   // minimized global searches. Keep the ordinary no-chat assertions above intact.
-  const clickLabel = async (label) => {
+  async function clickLabel(label) {
     const selector = `button[aria-label=${JSON.stringify(label)}]`;
     await until(
       () => evaluate(`!!document.querySelector(${JSON.stringify(selector)})`),
@@ -411,7 +434,7 @@ try {
     await evaluate(
       `(() => { const control = document.querySelector(${JSON.stringify(selector)}); control.scrollIntoView({block:"nearest",inline:"nearest"}); control.click(); })()`,
     );
-  };
+  }
   for (const [width, height] of [
     [1440, 1000],
     [1024, 768],
@@ -759,15 +782,7 @@ try {
     );
   }
 
-  // Real RemotePrView, shared Single File implementation, browser wheel
-  // samples (not a claim about native macOS hardware phase detection).
-  const gestureOutput = process.env.GE_FILE_EDGE_SCREENSHOT_DIR;
-  if (gestureOutput) await mkdir(gestureOutput, { recursive: true });
-  for (const [layout, width, height, theme] of [
-    ["vertical", 1440, 1000, "light"],
-    ["compact", 1024, 768, "dark"],
-    ["horizontal", 1440, 900, "light"],
-  ]) {
+  async function qualifyWheelLayout(layout, width, height, theme) {
     // First test the approved Balanced default, then the separately supported
     // release-on-quiet profile used by the existing armed-cue checks.
     const defaultUrl =
@@ -832,15 +847,18 @@ try {
           if (remaining>1) return {error:"Not at settled bottom edge", remaining};
           return (${qualifiedWheelGesture.toString()})({
             createCadence:(${createWheelPacketCadence.toString()}),
+            requireHandlerSample:true,
             current:()=>pane.querySelector("[data-flow-current]")?.dataset.reviewFlowPath,
             wheel:deltaY=>{
               const event=new WheelEvent("wheel",{deltaY,bubbles:true,cancelable:true});
+              const slot=Symbol.for("ge.fixture.wheel-handler-clock");
+              Object.defineProperty(event,slot,{value:null,writable:true});
               let delivered;
               const observe=seen=>{if(seen===event)delivered=performance.now();};
               pane.addEventListener("wheel",observe,{capture:true});
               try {pane.dispatchEvent(event);}
               finally {pane.removeEventListener("wheel",observe,{capture:true});}
-              return {before:delivered,after:performance.now()};
+              return {before:delivered,after:performance.now(),handler:event[slot]};
             },
             expectedNext:${JSON.stringify(expectedNext)},
             tail:${JSON.stringify(tail)},
@@ -858,6 +876,8 @@ try {
         );
       }
       assert.equal(gesture.error, undefined, JSON.stringify(gesture));
+      assert.equal(gesture.timing?.clock, "actual-handler");
+      assert.ok(gesture.timing.maxDispatchMs < 40, JSON.stringify(gesture));
       assert.ok(gesture.maxGap < 40, JSON.stringify(gesture));
       assert.equal(gesture.before, defaultBefore.path);
       assert.equal(gesture.next, expectedNext);
@@ -879,6 +899,19 @@ try {
         JSON.stringify(gesture),
       );
     }
+    return url;
+  }
+
+  // Real RemotePrView, shared Single File implementation, browser wheel
+  // samples (not a claim about native macOS hardware phase detection).
+  const gestureOutput = process.env.GE_FILE_EDGE_SCREENSHOT_DIR;
+  if (gestureOutput) await mkdir(gestureOutput, { recursive: true });
+  for (const [layout, width, height, theme] of [
+    ["vertical", 1440, 1000, "light"],
+    ["compact", 1024, 768, "dark"],
+    ["horizontal", 1440, 900, "light"],
+  ]) {
+    const url = await qualifyWheelLayout(layout, width, height, theme);
     evidence(
       "GE-DIF-013",
       "balanced-default-immediate-switch-hidden-cue-short-fill",
@@ -965,7 +998,7 @@ try {
     );
     assert.equal(await current(), first, "still current before release");
     const offset = await evaluate(
-      'document.querySelector(".review-paged-sheet").style.getPropertyValue("--review-edge-translation")',
+      '(async()=>{await new Promise(r=>requestAnimationFrame(r));await new Promise(r=>requestAnimationFrame(r));return document.querySelector(".review-paged-sheet").style.getPropertyValue("--review-edge-translation")})()',
     );
     assert.equal(offset, "0 -36px");
     if (gestureOutput) {
@@ -2190,6 +2223,8 @@ try {
   console.log(
     "Review and shared diff geometry and pointer reachability passed.",
   );
+} catch (error) {
+  if (error !== wheelClockOnlyComplete) throw error;
 } finally {
   socket?.close();
   if (chrome && chrome.exitCode === null) {

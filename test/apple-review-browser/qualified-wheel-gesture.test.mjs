@@ -474,3 +474,115 @@ test("independent cadence is closed even on producer startup failure", async () 
   );
   assert.equal(closed, 1);
 });
+
+function sampledFixture({ dispatch = 31, offset = 2, overrideSample } = {}) {
+  let t = 0;
+  let n = 0;
+  let first;
+  let pulling = true;
+  let current = "one";
+  let pending = "one";
+  return qualifiedWheelGesture({
+    current: () => current,
+    expectedNext: "two",
+    requireHandlerSample: true,
+    now: () => t,
+    wheel: () => {
+      const before = t;
+      const after = before + dispatch;
+      const handler = overrideSample
+        ? overrideSample(n, before, after)
+        : before + offset;
+      n++;
+      first ??= handler;
+      if (handler - first >= 100 && n >= 4) {
+        pending = "two";
+        pulling = false;
+      }
+      t = after;
+      return { before, after, handler };
+    },
+    yieldPacket: () => undefined,
+    settle: async () => {
+      current = pending;
+    },
+    hasCue: () => false,
+    isPulling: () => pulling,
+  });
+}
+
+test("actual samples prove 31ms intervals even when total dispatch brackets span 62ms", async () => {
+  const r = await sampledFixture();
+  assert.equal(r.error, undefined);
+  assert.equal(r.duration, 124);
+  assert.equal(r.events, 5);
+  assert.equal(r.maxGap, 31);
+  assert.equal(r.timing.clock, "actual-handler");
+  assert.equal(r.timing.maxDispatchMs, 31);
+  assert.equal(r.timing.maxBracketGap, 62);
+  assert.equal(r.timing.maxBeforeClockMs, 2);
+  assert.equal(r.timing.maxAfterClockMs, 29);
+  assert.equal(r.after, "two");
+});
+
+test("missing, outside-bracket, or nonfinite actual handler sample fails closed", async () => {
+  for (const handler of [
+    () => null,
+    () => undefined,
+    () => NaN,
+    (_n, before) => before - 1,
+    (_n, _before, after) => after + 1,
+  ]) {
+    await assert.rejects(
+      sampledFixture({ overrideSample: handler }),
+      /actual wheel handler clock/,
+    );
+  }
+});
+
+test("actual handler gap of 40ms is rejected despite shorter capture and dispatch intervals", async () => {
+  const r = await sampledFixture({
+    dispatch: 31,
+    overrideSample: (n, before) => before + (n === 0 ? 0 : 9),
+  });
+  assert.equal(r.invalidHostStream, true);
+  assert.equal(r.timing.invalidGapKind, "handler-clock-gap");
+  assert.equal(r.timing.lastPacket.captureGap, 31);
+  assert.equal(r.timing.lastPacket.handlerGap, 40);
+});
+
+test("a synchronous 40ms dispatch is a performance failure even on the first packet", async () => {
+  for (const dispatch of [40, 43.3]) {
+    const r = await sampledFixture({ dispatch });
+    assert.equal(r.invalidHostStream, undefined);
+    assert.equal(r.performanceFailure, true);
+    assert.equal(r.timing.invalidGapKind, "dispatch-window");
+    assert.equal(r.timing.maxDispatchMs, dispatch);
+    assert.equal(r.error, "Actual synchronous wheel dispatch reached 40ms");
+    assert.equal(r.after, "one");
+  }
+});
+
+test("actual capture gap of 40ms still rejects a late task even if handler offsets could differ", async () => {
+  let t = 0;
+  const r = await qualifiedWheelGesture({
+    current: () => "one",
+    expectedNext: "two",
+    requireHandlerSample: true,
+    now: () => t,
+    wheel: () => {
+      const before = t;
+      t += 1;
+      return { before, after: t, handler: t };
+    },
+    yieldPacket: () => {
+      t += 39;
+      return Promise.resolve();
+    },
+    hasCue: () => false,
+    isPulling: () => true,
+  });
+  assert.equal(r.invalidHostStream, true);
+  assert.equal(r.maxGap, 40);
+  assert.equal(r.timing.invalidGapKind, "before-dispatch");
+});

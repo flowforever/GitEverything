@@ -106,6 +106,7 @@ export async function qualifiedWheelGesture({
   wheel,
   expectedNext,
   tail = false,
+  requireHandlerSample = false,
   now = () => performance.now(),
   yieldPacket,
   createCadence = createWheelPacketCadence,
@@ -148,6 +149,10 @@ export async function qualifiedWheelGesture({
     let maxTaskDelayMs = 0;
     let maxCaptureDelayMs = 0;
     let invalidGapKind;
+    let performanceFailure = false;
+    let maxBeforeClockMs = 0;
+    let maxAfterClockMs = 0;
+    let maxBracketGap = 0;
     let lastPacket = null;
     const packet = () => {
       const scheduled = now();
@@ -177,26 +182,68 @@ export async function qualifiedWheelGesture({
         delivered.after < delivered.before
       )
         throw new Error("Wheel packet delivery was not observed");
-      // Upper bound for two consecutive handler clock samples. A packet
-      // sequence that cannot prove a strict <40ms gap cannot be admitted.
-      const observedGap =
+      if (
+        requireHandlerSample &&
+        (!Number.isFinite(delivered.handler) ||
+          delivered.handler < delivered.before ||
+          delivered.handler > delivered.after ||
+          (previous && delivered.handler < previous.handler))
+      )
+        throw new Error("Missing or out-of-bracket actual wheel handler clock");
+      // Keep capture and actual handler intervals independent: the full
+      // dispatch bracket is useful latency evidence but is not their sum.
+      // The older conservative bracket mode remains for unit-only fixtures.
+      const bracketGap =
         previous === null ? 0 : delivered.after - previous.before;
       const dispatchMs = delivered.after - delivered.before;
       const captureDelay = delivered.before - scheduled;
       const captureGap =
         previous === null ? 0 : delivered.before - previous.before;
+      const handlerGap =
+        requireHandlerSample && previous
+          ? delivered.handler - previous.handler
+          : 0;
+      const observedGap = requireHandlerSample
+        ? Math.max(captureGap, handlerGap)
+        : bracketGap;
+      const beforeClockMs = requireHandlerSample
+        ? delivered.handler - delivered.before
+        : undefined;
+      const afterClockMs = requireHandlerSample
+        ? delivered.after - delivered.handler
+        : undefined;
       maxDispatchMs = Math.max(maxDispatchMs, dispatchMs);
       maxCaptureDelayMs = Math.max(maxCaptureDelayMs, captureDelay);
+      maxBracketGap = Math.max(maxBracketGap, bracketGap);
+      if (requireHandlerSample) {
+        maxBeforeClockMs = Math.max(maxBeforeClockMs, beforeClockMs);
+        maxAfterClockMs = Math.max(maxAfterClockMs, afterClockMs);
+      }
       lastPacket = {
         ...lastPacket,
         dispatchMs,
         captureDelay,
         captureGap,
-        upperGap: observedGap,
+        handlerGap: requireHandlerSample ? handlerGap : undefined,
+        beforeClockMs,
+        afterClockMs,
+        upperGap: bracketGap,
       };
       maxGap = Math.max(maxGap, observedGap);
+      // Do not hide an actual long synchronous dispatch even if it is the
+      // final qualifying packet. This is a measured latency failure, not a
+      // claim that every millisecond was application CPU rather than host stall.
+      if (requireHandlerSample && dispatchMs >= 40) {
+        performanceFailure = true;
+        invalidGapKind = "dispatch-window";
+        return false;
+      }
       if (observedGap >= 40) {
-        invalidGapKind = "handler-bracket";
+        invalidGapKind = requireHandlerSample
+          ? captureGap >= 40
+            ? "capture-gap"
+            : "handler-clock-gap"
+          : "handler-bracket";
         return false;
       }
       start ??= delivered;
@@ -212,18 +259,26 @@ export async function qualifiedWheelGesture({
       tailPackets,
       maxGap,
       timing: {
+        clock: requireHandlerSample ? "actual-handler" : "conservative-bracket",
         maxDispatchMs,
         maxTaskDelayMs,
         maxCaptureDelayMs,
+        maxBeforeClockMs: requireHandlerSample ? maxBeforeClockMs : undefined,
+        maxAfterClockMs: requireHandlerSample ? maxAfterClockMs : undefined,
+        maxBracketGap,
         invalidGapKind,
         lastPacket,
       },
     });
     const invalid = (phase) => ({
       ...snapshot(),
-      invalidHostStream: true,
+      ...(performanceFailure
+        ? { performanceFailure: true }
+        : { invalidHostStream: true }),
       phase,
-      error: "Host did not deliver a continuous <40ms packet stream",
+      error: performanceFailure
+        ? "Actual synchronous wheel dispatch reached 40ms"
+        : "Host did not deliver a continuous <40ms packet stream",
     });
     const failure = (error) => ({ ...snapshot(), error });
     const observedFailure = (qualified) => {
@@ -237,8 +292,12 @@ export async function qualifiedWheelGesture({
     for (let i = 0; i < 64; i++) {
       if (!packet()) return invalid("push");
       events++;
-      duration = Math.max(0, previous.before - start.after);
-      durationUpper = previous.after - start.before;
+      duration = requireHandlerSample
+        ? previous.handler - start.handler
+        : Math.max(0, previous.before - start.after);
+      durationUpper = requireHandlerSample
+        ? duration
+        : previous.after - start.before;
       const qualified = duration >= 100 && events >= 4; // ≥200px at 50px/packet.
       const possible = durationUpper >= 100 && events >= 4;
       const error = observedFailure(possible);
