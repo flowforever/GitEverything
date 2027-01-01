@@ -82,3 +82,12 @@ it("treats only unambiguous classic Yarn exact selections as a version hint", ()
   ).toBeNull();
   expect(lockedYarnVersion(block, name)).toBeNull();
 });
+
+it("accepts a classic registry SHA-1 tarball fragment, not a Git object id", () => {
+  const lock = (fragment: string) =>
+    '# yarn lockfile v1\n\n"@team/sdk@^2.4.0":\n  version "2.4.1"\n' +
+    `  resolved "https://registry.example/sdk-2.4.1.tgz#${fragment}"`;
+  expect(lockedYarnVersion(lock("a".repeat(40)), name)).toBe("2.4.1");
+  expect(lockedYarnVersion(lock("a".repeat(64)), name)).toBeNull();
+  expect(lockedYarnVersion(lock("g".repeat(40)), name)).toBeNull();
+});

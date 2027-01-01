@@ -28,8 +28,13 @@ test("modal content never scales or translates during entrance or exit", () => {
 });
 
 test("the portal is a viewport grid, not a fixed intrinsic-height popup", () => {
+  const windowLayer = rulesFor(
+    ':is([data-slot="dialog-portal"], [data-slot="sheet-portal"])',
+  );
+  assert.match(windowLayer, /position: fixed;\s*inset: 0;/);
+  assert.match(windowLayer, /z-index: 100;/);
+  assert.match(windowLayer, /pointer-events: none;/);
   const portal = rulesFor('[data-slot="dialog-portal"]');
-  assert.match(portal, /position: fixed;\s*inset: 0;/);
   assert.match(portal, /display: grid;/);
   assert.match(portal, /grid-template: minmax\(0, 1fr\) \/ minmax\(0, 1fr\);/);
   assert.match(portal, /place-items: center;/);
