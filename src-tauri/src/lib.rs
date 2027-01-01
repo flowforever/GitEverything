@@ -151,7 +151,8 @@ pub fn run() {
             let user_mode_stable=extensions::broker::worker_activation::user_mode::stable_build_available(&tauri::Manager::config(&*app).identifier);
             let user_local_harness=extensions::broker::harness_selection::host_context::live_target::local_user_build_enabled()&&
                 tauri::Manager::config(&*app).identifier==app_identity::APP_IDENTIFIER;
-            if app_identity::REFACTOR_PREVIEW||user_mode_stable||user_local_harness {
+            let settings_surface=extensions::broker::harness_selection::host_context::settings_surface::settings_surface_build_available(&tauri::Manager::config(&*app).identifier);
+            if app_identity::REFACTOR_PREVIEW||user_mode_stable||user_local_harness||settings_surface {
                 tauri::Manager::manage(&*app, extensions::broker::harness_selection::host_context::HostContexts::default());
                 if app_identity::REFACTOR_PREVIEW||user_mode_stable{
                     if let Ok(root)=tauri::Manager::path(&*app).app_data_dir(){
@@ -300,6 +301,10 @@ pub fn run() {
             extensions::broker::harness_selection::host_context::live_target::user_local_prepare_context,
             extensions::broker::harness_selection::host_context::live_target::user_local_context_status,
             extensions::broker::harness_selection::host_context::live_target::user_local_revoke_context,
+            extensions::broker::harness_selection::host_context::settings_surface::settings_chat_begin,
+            extensions::broker::harness_selection::host_context::settings_surface::settings_chat_prepare,
+            extensions::broker::harness_selection::host_context::settings_surface::settings_chat_stage,
+            extensions::broker::harness_selection::host_context::settings_surface::settings_chat_revoke,
             extensions::broker::user_local_runtime::user_local_harness_available,
             extensions::broker::user_local_runtime::user_local_repo_context_available,
             extensions::broker::user_local_runtime::user_local_opencode_repo_context_available,
@@ -607,6 +612,7 @@ pub fn run() {
             forge::work_paging::work_repo_page,
             forge::work_discussions::forge_work_discussion_counts,
             forge::work_paging::forge_global_repo_search_page,
+            forge::work_paging::forge_bitbucket_global_search_identity,
             forge::gitlab_work::gitlab_work_hosts,
             forge::gitlab_work::gitlab_work_accounts,
             forge::gitlab_work::gitlab_work_items,

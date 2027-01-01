@@ -761,6 +761,202 @@ fn my_work_item_from_value(raw: &serde_json::Value) -> Option<MyWorkItem> {
     })
 }
 
+// Global search must use the authenticated /user UUID, not account_status's
+// deliberately permissive display-name and 403 fallback.
+pub(super) async fn global_search_viewer(creds: &BbCredentials) -> AppResult<String> {
+    let user: BbUser = http::bb_global_search_json(creds, "user").await?;
+    user.uuid.filter(|value| valid_search_uuid(value)).ok_or_else(||
+        AppError::Bitbucket("Bitbucket did not report your account UUID.".into()))
+}
+
+fn valid_search_uuid(value: &str) -> bool {
+    let Some(inner) = value.strip_prefix('{').and_then(|v| v.strip_suffix('}')) else {
+        return false;
+    };
+    uuid::Uuid::parse_str(inner).is_ok_and(|id| !id.is_nil())
+}
+
+pub(super) fn global_search_route(repo: &str) -> AppResult<String> {
+    let (owner, name) = repo.split_once('/').ok_or_else(||
+        AppError::InvalidArgument("Invalid Bitbucket repository.".into()))?;
+    validate_repo_name(owner)?;
+    validate_repo_name(name)?;
+    Ok(format!("repositories/{}/{}/pullrequests", encode_query_value(owner), encode_query_value(name)))
+}
+
+/// Only server-provided links to the exact collection are eligible to be stored
+/// as opaque continuation handles. Never accept raw URLs from the renderer.
+pub(super) fn global_search_next(route: &str, next: &str) -> Option<String> {
+    if next.len() > 2048 { return None; }
+    let url = reqwest::Url::parse(next).ok()?;
+    (url.scheme() == "https" && url.host_str() == Some("api.bitbucket.org")
+        && url.port().is_none() && url.username().is_empty() && url.password().is_none()
+        && url.fragment().is_none() && url.path() == format!("/2.0/{route}")
+        && url.query().is_some_and(|query| !query.is_empty()))
+        .then(|| url.to_string())
+}
+
+fn global_search_item(row: &serde_json::Value, repo: &str) -> Option<MyWorkItem> {
+    if !matches!(row.get("state")?.as_str()?, "OPEN" | "MERGED" | "DECLINED" | "SUPERSEDED") {
+        return None;
+    }
+    let item = my_work_item_from_value(row)?;
+    if item.number == 0 || !item.repo_full_name.eq_ignore_ascii_case(repo) { return None; }
+    let url = reqwest::Url::parse(&item.url).ok()?;
+    if url.scheme() != "https" || url.host_str() != Some(BB_HOST)
+        || url.port().is_some() || !url.username().is_empty() || url.password().is_some()
+        || url.query().is_some() || url.fragment().is_some()
+        || !url.path().eq_ignore_ascii_case(&format!("/{repo}/pull-requests/{}", item.number)) {
+        return None;
+    }
+    Some(item)
+}
+
+#[derive(Deserialize)]
+struct GlobalSearchList {
+    values: Vec<serde_json::Value>,
+    next: Option<String>,
+}
+
+fn global_search_first(route: &str, page_size: usize) -> String {
+    format!("{route}?state=OPEN&state=MERGED&state=DECLINED&state=SUPERSEDED&sort=-updated_on&pagelen={page_size}")
+}
+
+fn global_search_description(
+    row: &serde_json::Value, matches_text: &impl Fn(&str) -> bool,
+) -> (bool, bool) {
+    // Some Cloud representations expose the raw description under rendered.
+    match row.get("description").and_then(serde_json::Value::as_str)
+        .or_else(|| row.pointer("/rendered/description/raw").and_then(serde_json::Value::as_str)) {
+        Some(body) => (matches_text(body), false),
+        None => (false, true),
+    }
+}
+
+fn global_search_comments(comments: GlobalSearchList, matches_text: &impl Fn(&str) -> bool) -> (bool, bool) {
+    let mut content = false;
+    let mut partial = comments.next.as_ref().is_some_and(|next| !next.is_empty())
+        || comments.values.len() > 100;
+    for note in comments.values.iter().take(100) {
+        if note.get("deleted").and_then(serde_json::Value::as_bool) == Some(true) {
+            continue;
+        }
+        match note.pointer("/content/raw").and_then(serde_json::Value::as_str) {
+            Some(body) => content |= matches_text(body),
+            None => partial = true,
+        }
+    }
+    (content, partial)
+}
+
+/// One bounded collection page; a discussion search may read one comments page
+/// per verified PR (ten PRs max). Return only metadata and a local match flag.
+pub(super) async fn global_search_page(
+    creds: &BbCredentials,
+    repo: &str,
+    cursor_url: Option<&str>,
+    discussions: bool,
+    matches_text: impl Fn(&str) -> bool,
+) -> AppResult<(Vec<(MyWorkItem, bool)>, Option<String>, bool)> {
+    let route = global_search_route(repo)?;
+    let page_size = if discussions { 10 } else { 50 };
+    let first = format!("{BB_API_BASE}{}", global_search_first(&route, page_size));
+    let url = cursor_url.unwrap_or(&first);
+    let page: GlobalSearchList = http::bb_global_search_json(creds, url).await?;
+    let mut partial = page.values.len() > page_size;
+    let mut items = Vec::new();
+    for row in page.values.iter().take(page_size) {
+        let Some(item) = global_search_item(row, repo) else {
+            partial = true;
+            continue;
+        };
+        let (mut content, description_partial) = global_search_description(row, &matches_text);
+        partial |= description_partial;
+        if discussions {
+            let path = format!("{route}/{}/comments?pagelen=100", item.number);
+            match http::bb_global_search_json::<GlobalSearchList>(creds, &path).await {
+                Ok(comments) => {
+                    let (matched, truncated) = global_search_comments(comments, &matches_text);
+                    content |= matched;
+                    partial |= truncated;
+                }
+                Err(_) => partial = true,
+            }
+        }
+        items.push((item, content));
+    }
+    let next = page.next.filter(|next| !next.is_empty());
+    let verified_next = next.as_deref().and_then(|next| global_search_next(&route, next))
+        .filter(|next| next != url);
+    partial |= next.is_some() && verified_next.is_none();
+    Ok((items, verified_next, partial))
+}
+
+#[cfg(test)]
+mod global_search_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn exact_cloud_collection_only_for_continuation() {
+        let route = global_search_route("team/repo").unwrap();
+        assert_eq!(global_search_first(&route, 50),
+            "repositories/team/repo/pullrequests?state=OPEN&state=MERGED&state=DECLINED&state=SUPERSEDED&sort=-updated_on&pagelen=50");
+        assert!(global_search_first(&route, 10).ends_with("&pagelen=10"));
+        assert_eq!(global_search_next(&route, "https://api.bitbucket.org/2.0/repositories/team/repo/pullrequests?page=2").as_deref(),
+            Some("https://api.bitbucket.org/2.0/repositories/team/repo/pullrequests?page=2"));
+        for bad in [
+            "https://api.bitbucket.org.evil.test/2.0/repositories/team/repo/pullrequests?page=2",
+            "https://another@api.bitbucket.org/2.0/repositories/team/repo/pullrequests?page=2",
+            "http://api.bitbucket.org/2.0/repositories/team/repo/pullrequests?page=2",
+            "https://api.bitbucket.org:444/2.0/repositories/team/repo/pullrequests?page=2",
+            "https://api.bitbucket.org/2.0/repositories/team/other/pullrequests?page=2",
+            "https://api.bitbucket.org/2.0/repositories/team/repo/pullrequests/1/comments?page=2",
+            "https://api.bitbucket.org/2.0/repositories/team/repo/pullrequests?page=2#fragment",
+            "repositories/team/repo/pullrequests?page=2",
+        ] {
+            assert!(global_search_next(&route, bad).is_none(), "{bad}");
+        }
+        assert!(global_search_route("team/repo/other").is_err());
+        assert!(global_search_route("../repo").is_err());
+    }
+
+    #[test]
+    fn missing_content_and_unread_comment_pages_are_partial() {
+        let matches = |text: &str| text.contains("needle");
+        assert_eq!(global_search_description(&json!({ "description":"needle" }), &matches), (true, false));
+        assert_eq!(global_search_description(&json!({ "description":"" }), &matches), (false, false));
+        assert_eq!(global_search_description(&json!({ "rendered":{"description":{"raw":"needle"}} }), &matches), (true, false));
+        assert_eq!(global_search_description(&json!({}), &matches), (false, true));
+        let parse = |v| serde_json::from_value::<GlobalSearchList>(v).unwrap();
+        assert!(serde_json::from_value::<GlobalSearchList>(json!({})).is_err());
+        assert_eq!(global_search_comments(parse(json!({"values":[]})), &matches), (false, false));
+        assert_eq!(global_search_comments(parse(json!({"values":[{"deleted":true,"content":{"raw":"needle"}}]})), &matches), (false, false));
+        assert_eq!(global_search_comments(parse(json!({"values":[{"content":{"raw":"needle"}}],"next":"unread"})), &matches), (true, true));
+        assert_eq!(global_search_comments(parse(json!({"values":[{"id":2}]})), &matches), (false, true));
+    }
+
+    #[test]
+    fn known_pr_states_and_destination_url_must_agree() {
+        for state in ["OPEN", "MERGED", "DECLINED", "SUPERSEDED"] {
+            let row = json!({"id":12,"title":"fix","state":state,
+                "destination":{"repository":{"full_name":"team/repo"}},
+                "source":{"repository":{"full_name":"fork/repo"}},
+                "links":{"html":{"href":"https://bitbucket.org/team/repo/pull-requests/12"}}});
+            assert_eq!(global_search_item(&row, "team/repo").unwrap().number, 12);
+            assert!(global_search_item(&row, "fork/repo").is_none());
+            let mut wrong = row.clone();
+            wrong["links"]["html"]["href"] = json!("https://bitbucket.org/team/repo/pull-requests/13");
+            assert!(global_search_item(&wrong, "team/repo").is_none());
+            wrong["links"]["html"]["href"] = json!("https://evil.test/team/repo/pull-requests/12");
+            assert!(global_search_item(&wrong, "team/repo").is_none());
+        }
+        assert!(!valid_search_uuid("Person Display"));
+        assert!(!valid_search_uuid("{00000000-0000-0000-0000-000000000000}"));
+        assert!(valid_search_uuid("{f0000000-0000-0000-0000-000000000001}"));
+    }
+}
+
 /// Every open pull request the signed-in Bitbucket user authored or is a reviewer
 /// on, across the local repos in `repo_paths`.
 ///

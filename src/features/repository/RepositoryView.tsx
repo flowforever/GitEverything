@@ -1192,7 +1192,7 @@ export function RepositoryView({
               className="shrink-0"
             >
               <TabPanel active={changesActive}>
-                <CommitBox repoPath={repoPath} />
+                <CommitBox repoPath={repoPath} resizable />
               </TabPanel>
             </div>
           </RailFlyoutLayer>

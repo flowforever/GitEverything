@@ -1,0 +1,1 @@
+- Continue Global Search through later GitHub comments, reviews and nested review comments, plus GitLab discussion thread replies, even after the repository's work page is exhausted. Bounded inaccessible or changed pages remain explicitly partial.

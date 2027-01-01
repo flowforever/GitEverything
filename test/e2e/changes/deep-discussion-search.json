@@ -1,0 +1,7 @@
+{
+  "kind": "feature",
+  "rationale": "Extend GE-APP-008 continuation to paginated GitHub comments/reviews/inline comments and GitLab discussion thread replies; opaque single-use handles bind exact checkout, work scope and stable provider account. Later replies can match when the original work item did not. Partial and stale paths remain explicit, with no raw note content retained.",
+  "fragments": ["changelog.d/added-deep-discussion-search.md"],
+  "cases": ["GE-APP-008"],
+  "assertions": ["src/test/global-search-provider.test.ts"]
+}

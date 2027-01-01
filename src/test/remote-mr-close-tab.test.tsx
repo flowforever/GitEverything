@@ -3,6 +3,7 @@ import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ConfirmDialogHost } from "@/components/confirm-dialog-host";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { ConnectWorkRepoDialog } from "@/features/mywork/ConnectWorkRepoDialog";
 import {
   closeableWorkTab,
@@ -103,9 +104,11 @@ const layoutModes = [
 function CloseWorkspaceHost({
   vertical = false,
   collapsed = false,
+  cover = false,
 }: {
   vertical?: boolean;
   collapsed?: boolean;
+  cover?: boolean;
 }) {
   const closeable = useUiStore(closeableWorkTab);
   const pending = useUiStore((state) => state.workDocumentConnection);
@@ -120,11 +123,20 @@ function CloseWorkspaceHost({
       {pending && (
         <ConnectWorkRepoDialog
           item={workItemFromDocument(pending.document)}
+          closeWorkTabId={closeable}
           onClose={() => store().clearWorkDocumentConnection()}
           onConnected={async () => {
             throw new Error("Unexpected checkout connection");
           }}
         />
+      )}
+      {cover && pending && (
+        <Dialog defaultOpen>
+          <DialogContent>
+            <DialogTitle>Unrelated modal</DialogTitle>
+            <button>Modal action</button>
+          </DialogContent>
+        </Dialog>
       )}
     </>
   );
@@ -133,6 +145,7 @@ function CloseWorkspaceHost({
 function renderCloseWorkspace(
   layout = layoutModes[0],
   hotkeys: Record<string, string | null> = {},
+  cover = false,
 ) {
   const client = new QueryClient({
     defaultOptions: { queries: { staleTime: Infinity } },
@@ -140,7 +153,7 @@ function renderCloseWorkspace(
   client.setQueryData(settingsKeys.settings, { ...DEFAULT_SETTINGS, hotkeys });
   return render(
     <QueryClientProvider client={client}>
-      <CloseWorkspaceHost {...layout} />
+      <CloseWorkspaceHost {...layout} cover={cover} />
     </QueryClientProvider>,
   );
 }
@@ -309,6 +322,46 @@ describe("Close work tab with an unconnected MR", () => {
     await waitFor(() =>
       expect(store().workDocuments.documents).toHaveLength(0),
     );
+  });
+
+  it("does not give an unrelated modal the idle connection tab's close exemption", async () => {
+    importMrDrafts(unclonedId, { [`${unclonedId}|comment`]: "unfinished" });
+    store().addBackgroundWorkDocument(UNCLONED);
+    const client = new QueryClient({
+      defaultOptions: { queries: { staleTime: Infinity } },
+    });
+    client.setQueryData(settingsKeys.settings, DEFAULT_SETTINGS);
+    const app = (cover: boolean) => (
+      <QueryClientProvider client={client}>
+        <CloseWorkspaceHost {...layoutModes[2]} cover={cover} />
+      </QueryClientProvider>
+    );
+    const view = render(app(false));
+    await chooseUnclonedTab();
+    view.rerender(app(true));
+    const button = await screen.findByRole("button", { name: "Modal action" });
+    button.focus();
+    expect(button).toHaveFocus();
+    expect(pressClose(button, { ctrlKey: true }).defaultPrevented).toBe(true);
+    expect(useConfirm.getState().request).toBeNull();
+    expect(store().workDocumentConnection?.document).toEqual(UNCLONED);
+    expect(exportMrDrafts(unclonedId)).toEqual({
+      [`${unclonedId}|comment`]: "unfinished",
+    });
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("dialog", { name: "Unrelated modal" }),
+      ).toBeNull(),
+    );
+    const chooser = await screen.findByRole("button", {
+      name: "Choose local repository",
+    });
+    chooser.focus();
+    expect(pressClose(chooser, { ctrlKey: true }).defaultPrevented).toBe(true);
+    await screen.findByText("Close MR tab?");
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(store().workDocuments.documents).toHaveLength(1);
   });
 
   it("still closes a cloned MR from its focused draft editor", async () => {

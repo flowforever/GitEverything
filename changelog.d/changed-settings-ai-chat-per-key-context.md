@@ -1,0 +1,1 @@
+- Settings AI Chat now shares preference values only for explicitly selected fields, and retires the pending proposal when you unshare a field or change Settings context. Applying a suggestion still requires Stage change and Save.

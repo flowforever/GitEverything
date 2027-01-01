@@ -23,8 +23,11 @@ export function ConnectWorkRepoDialog({
   item,
   onClose,
   onConnected,
+  closeWorkTabId,
 }: {
   item: MyWorkItem;
+  /** Only the App's existing unconnected work-tab prompt owns its close chord. */
+  closeWorkTabId?: string | null;
   onClose: () => void;
   onConnected: (repo: RecentRepo, stillValid: () => boolean) => Promise<void>;
 }) {
@@ -88,7 +91,11 @@ export function ConnectWorkRepoDialog({
         if (!open && !picking) onClose();
       }}
     >
-      <DialogContent>
+      <DialogContent
+        data-close-work-tab={
+          picking ? undefined : (closeWorkTabId ?? undefined)
+        }
+      >
         <DialogHeader>
           <DialogTitle>Connect a local repository</DialogTitle>
           <DialogDescription>

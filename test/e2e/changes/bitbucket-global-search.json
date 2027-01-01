@@ -1,0 +1,13 @@
+{
+  "kind": "feature",
+  "rationale": "Extend GE-APP-008 repository search to authenticated Bitbucket Cloud pull requests with exact checkout identity, local-only matching, bounded one-page continuation, optional bounded discussion reads, and partial results. The offline provider and renderer tests are not historical admission or live account validation.",
+  "fragments": [
+    "changelog.d/added-bitbucket-global-search.md"
+  ],
+  "cases": [
+    "GE-APP-008"
+  ],
+  "assertions": [
+    "src/test/global-search-provider.test.ts"
+  ]
+}

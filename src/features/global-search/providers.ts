@@ -324,7 +324,7 @@ export async function* remoteRepositoryWaves(
   const report = noReport();
   type Source = {
     repoPath: string;
-    provider: "github" | "gitlab";
+    provider: "github" | "gitlab" | "bitbucket";
     host: string;
     repoFullName: string;
     login: string;
@@ -359,21 +359,38 @@ export async function* remoteRepositoryWaves(
       if (!forge?.provider) continue;
       if (
         !forge.authenticated ||
-        !forge.login ||
+        (forge.provider !== "bitbucket" && !forge.login) ||
         !forge.host ||
         !forge.repo ||
-        (forge.provider !== "github" && forge.provider !== "gitlab")
+        (forge.provider !== "github" &&
+          forge.provider !== "gitlab" &&
+          forge.provider !== "bitbucket")
       ) {
         report.partial = true;
         continue;
       }
-      for (const review of [true, false]) {
+      const login =
+        forge.provider === "bitbucket"
+          ? await read(() =>
+              invoke<string>("forge_bitbucket_global_search_identity", {
+                repoPath: repo.path,
+              }),
+            )
+          : forge.login;
+      if (!login) {
+        report.partial = true;
+        continue;
+      }
+      // Cloud has no issue tracker; only submit genuine PR collection reads.
+      for (const review of forge.provider === "bitbucket"
+        ? [true]
+        : [true, false]) {
         const source = {
           repoPath: repo.path,
           provider: forge.provider,
           host: forge.host,
           repoFullName: forge.repo,
-          login: forge.login,
+          login,
           review,
           cursor: null,
         } as Source;

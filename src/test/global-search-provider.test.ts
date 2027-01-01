@@ -145,3 +145,209 @@ it("continues real local commit offsets and refuses paging after a HEAD change",
   expect(gitLog).not.toHaveBeenCalled();
   expect(stale).toMatchObject({ partial: true, results: [] });
 });
+
+describe("Bitbucket Cloud global search", () => {
+  const viewer = "{f0000000-0000-0000-0000-000000000001}";
+  function bitbucket() {
+    setup();
+    vi.mocked(forgeStatus).mockResolvedValue({
+      authenticated: true,
+      provider: "bitbucket",
+      login: "non-unique stored display name",
+      host: "bitbucket.org",
+      repo: "team/tools",
+    } as Awaited<ReturnType<typeof forgeStatus>>);
+  }
+  it("uses the live account UUID and one opaque PR continuation, not the issue tracker", async () => {
+    bitbucket();
+    vi.mocked(invoke).mockImplementation(async (cmd, args) => {
+      if (cmd === "forge_bitbucket_global_search_identity")
+        return viewer as never;
+      expect(cmd).toBe("forge_global_repo_search_page");
+      expect(args?.request).toMatchObject({
+        repoPath: repos[0].path,
+        provider: "bitbucket",
+        host: "bitbucket.org",
+        repoFullName: "team/tools",
+        login: viewer,
+        review: true,
+        query: "matching",
+        discussions: true,
+      });
+      const continued = Boolean(
+        (args?.request as { cursor?: string } | undefined)?.cursor,
+      );
+      return {
+        items: continued
+          ? [
+              {
+                contentMatch: true,
+                item: {
+                  provider: "bitbucket",
+                  title: "A closed pull request",
+                  isPullRequest: true,
+                  number: 42,
+                  repoFullName: "team/tools",
+                  host: "bitbucket.org",
+                  url: "https://bitbucket.org/team/tools/pull-requests/42",
+                },
+              },
+            ]
+          : [],
+        nextCursor: continued ? null : "opaque-native-handle",
+        partial: continued,
+      } as never;
+    });
+    const waves = remoteRepositoryWaves(
+      [repos[0]],
+      "matching",
+      new AbortController().signal,
+      true,
+    );
+    expect((await waves.next()).value).toMatchObject({
+      more: true,
+      partial: false,
+      results: [],
+    });
+    expect(invoke).toHaveBeenCalledTimes(2);
+    expect((await waves.next()).value).toMatchObject({
+      more: false,
+      partial: true,
+      results: [{ label: "A closed pull request" }],
+    });
+    expect(invoke).toHaveBeenCalledTimes(3);
+    expect(invoke).toHaveBeenLastCalledWith(
+      "forge_global_repo_search_page",
+      expect.objectContaining({
+        request: expect.objectContaining({ cursor: "opaque-native-handle" }),
+      }),
+    );
+  });
+
+  it("reports a partial result and never searches using a fallback display name", async () => {
+    bitbucket();
+    vi.mocked(invoke).mockRejectedValue(new Error("identity not proved"));
+    const result = await remoteRepositoryWaves(
+      [repos[0]],
+      "matching",
+      new AbortController().signal,
+    ).next();
+    expect(result.value).toMatchObject({
+      more: false,
+      partial: true,
+      failures: 1,
+      results: [],
+    });
+    expect(invoke).toHaveBeenCalledTimes(1);
+    expect(invoke).toHaveBeenCalledWith(
+      "forge_bitbucket_global_search_identity",
+      { repoPath: repos[0].path },
+    );
+  });
+});
+
+describe("deep discussion continuation after the repository page is exhausted", () => {
+  it.each(["github", "gitlab"] as const)(
+    "keeps %s discussion handles pending, discovers later replies, and doesn't resend earlier pages",
+    async (provider) => {
+      setup();
+      const host = provider === "github" ? "github.com" : "gitlab.example.test";
+      vi.mocked(forgeStatus).mockResolvedValue({
+        authenticated: true,
+        provider,
+        login: "me",
+        host,
+        repo: "team/project",
+      } as Awaited<ReturnType<typeof forgeStatus>>);
+      vi.mocked(invoke).mockImplementation(async (cmd, args) => {
+        expect(cmd).toBe("forge_global_repo_search_page");
+        const request = args?.request as {
+          cursor: string | null;
+          review: boolean;
+          query: string;
+          discussions: boolean;
+        };
+        expect(request).toMatchObject({ query: "needle", discussions: true });
+        if (!request.review)
+          return { items: [], nextCursor: null, partial: false } as never;
+        switch (request.cursor) {
+          case null:
+            return {
+              items: [],
+              nextCursor: "native-first-discussion-handle",
+              partial: false,
+            } as never;
+          case "native-first-discussion-handle":
+            return {
+              items: [],
+              nextCursor: "native-nested-reply-handle",
+              partial: false,
+            } as never;
+          case "native-nested-reply-handle":
+            return {
+              items: [
+                {
+                  contentMatch: true,
+                  item: {
+                    provider,
+                    title: "Previously unrelated title",
+                    isPullRequest: true,
+                    number: 7,
+                    repoFullName: "team/project",
+                    host,
+                    url: `https://${host}/team/project/${provider === "github" ? "pull" : "-/merge_requests"}/7`,
+                  },
+                },
+              ],
+              nextCursor: null,
+              partial: false,
+            } as never;
+          default:
+            throw new Error("unexpected cursor");
+        }
+      });
+      const controller = new AbortController();
+      const waves = remoteRepositoryWaves(
+        [repos[0]],
+        "needle",
+        controller.signal,
+        true,
+      );
+      expect((await waves.next()).value).toMatchObject({
+        more: true,
+        partial: false,
+        results: [],
+      });
+      expect((await waves.next()).value).toMatchObject({
+        more: true,
+        partial: false,
+        results: [],
+      });
+      expect((await waves.next()).value).toMatchObject({
+        more: false,
+        partial: false,
+        results: [
+          {
+            label: "Previously unrelated title",
+            detail: expect.stringContaining("matching description/discussion"),
+          },
+        ],
+      });
+      expect(invoke).toHaveBeenCalledTimes(4);
+      expect(
+        vi
+          .mocked(invoke)
+          .mock.calls.map(
+            ([, args]) =>
+              args?.request as { review: boolean; cursor: string | null },
+          )
+          .filter((request) => request.review)
+          .map((request) => request.cursor),
+      ).toEqual([
+        null,
+        "native-first-discussion-handle",
+        "native-nested-reply-handle",
+      ]);
+    },
+  );
+});

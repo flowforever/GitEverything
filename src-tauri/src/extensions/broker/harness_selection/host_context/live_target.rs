@@ -291,6 +291,10 @@ fn user_mode_owner(window:&WebviewWindow,focus:bool)->Result<(HostContexts,Windo
     }
     native_window_owner(window,focus,"native user-mode context requires main window")
 }
+pub(super) fn settings_owner(window:&WebviewWindow,focus:bool)->Result<(HostContexts,WindowGeneration)>{
+    if !super::settings_surface::settings_surface_build_available(&window.app_handle().config().identifier){return Err("Settings assistant application identity unavailable")}
+    native_window_owner(window,focus,"Settings assistant requires the packaged main window")
+}
 fn native_window_owner(window:&WebviewWindow,focus:bool,window_error:&'static str)->Result<(HostContexts,WindowGeneration)>{
     if window.label()!="main"||!window.is_visible().unwrap_or(false)||(focus&&!window.is_focused().unwrap_or(false)){
         return Err(window_error)

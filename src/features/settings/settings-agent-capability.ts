@@ -1,30 +1,34 @@
 import type { SettingsDraft } from "./settings-form";
 
 /**
- * Host-only Settings proposal contract. Not a generic IPC endpoint. No secret,
- * path, account, arbitrary settings key, or raw SettingsDraft serialization is
- * exposed. A future permissioned harness bridge may read/preview; only trusted
- * Settings UI may stage after the user's affirmative action. Existing Save is
- * still the only persistence path.
+ * Host-only Settings proposal contract. No generic IPC, secret or raw draft
+ * serialization. Each HTTP assistant turn receives only fields the user chose.
+ * Stage is a separate user action; normal Settings Save alone persists.
  */
 export const SETTINGS_AGENT_CONTRACT = {
   id: "giteverything.settings-public-preferences",
   version: "1.0.0",
 } as const;
 
-const keys = [
+export const PUBLIC_SETTING_KEYS = [
   "closeToTray",
   "createPrsAsDraft",
   "showSelectionHint",
   "showBoardSelectionHint",
   "showLineStageHint",
 ] as const;
-export type PublicSettingKey = (typeof keys)[number];
+
+export type PublicSettingKey = (typeof PUBLIC_SETTING_KEYS)[number];
 export type PublicSettingSnapshot = Readonly<
   Pick<SettingsDraft, PublicSettingKey>
 >;
 
-const issuedProposals = new WeakSet<object>();
+/** Opaque renderer-local, per-turn selection; never serialize this authority. */
+export type PublicSettingGrant = Readonly<{
+  keys: readonly PublicSettingKey[];
+}>;
+const liveGrants = new WeakSet<PublicSettingGrant>();
+const issuedProposals = new WeakMap<SettingProposal, PublicSettingGrant>();
 
 export type SettingProposal = Readonly<{
   capabilityId: typeof SETTINGS_AGENT_CONTRACT.id;
@@ -35,7 +39,7 @@ export type SettingProposal = Readonly<{
   expectedDraft: boolean;
 }>;
 
-/** Always reconstruct a projection, never return the supplied full form. */
+/** Trusted form projection; this is NOT the model-visible projection. */
 export function readPublicSettings(
   draft: SettingsDraft,
 ): PublicSettingSnapshot {
@@ -49,14 +53,56 @@ export function readPublicSettings(
 }
 
 function isPublicSetting(key: unknown): key is PublicSettingKey {
-  return typeof key === "string" && keys.some((candidate) => candidate === key);
+  return (
+    typeof key === "string" &&
+    PUBLIC_SETTING_KEYS.some((candidate) => candidate === key)
+  );
 }
 
-/** Validate untrusted JSON proposal strictly; no unknown properties/version. */
+/** Only trusted Settings UI selection mints a grant. Empty means no disclosure. */
+export function issuePublicSettingGrant(
+  keys: readonly PublicSettingKey[],
+): PublicSettingGrant | null {
+  if (
+    !Array.isArray(keys) ||
+    keys.length > PUBLIC_SETTING_KEYS.length ||
+    keys.some((key) => !isPublicSetting(key)) ||
+    new Set(keys).size !== keys.length
+  )
+    return null;
+  const grant = Object.freeze({ keys: Object.freeze([...keys]) });
+  liveGrants.add(grant);
+  return grant;
+}
+
+export function revokePublicSettingGrant(grant: PublicSettingGrant): void {
+  liveGrants.delete(grant);
+}
+
+function allows(grant: PublicSettingGrant, key: PublicSettingKey): boolean {
+  return liveGrants.has(grant) && grant.keys.includes(key);
+}
+
+/** The only projection sent to the HTTP provider. No unselected values. */
+export function readGrantedPublicSettings(
+  snapshot: PublicSettingSnapshot,
+  grant: PublicSettingGrant,
+): Readonly<Partial<PublicSettingSnapshot>> | null {
+  if (!liveGrants.has(grant)) return null;
+  const projection: Partial<Record<PublicSettingKey, boolean>> = {};
+  for (const key of grant.keys) {
+    if (typeof snapshot[key] !== "boolean") return null;
+    projection[key] = snapshot[key];
+  }
+  return Object.freeze(projection);
+}
+
+/** Validate untrusted JSON proposal strictly and against that exact turn grant. */
 export function previewPublicSetting(
   input: unknown,
   saved: PublicSettingSnapshot,
   draft: PublicSettingSnapshot,
+  grant: PublicSettingGrant,
 ): SettingProposal | null {
   if (!input || typeof input !== "object" || Array.isArray(input)) return null;
   const row = input as Record<string, unknown>;
@@ -68,7 +114,10 @@ export function previewPublicSetting(
     row.capabilityId !== SETTINGS_AGENT_CONTRACT.id ||
     row.version !== SETTINGS_AGENT_CONTRACT.version ||
     !isPublicSetting(row.key) ||
-    typeof row.value !== "boolean"
+    !allows(grant, row.key) ||
+    typeof row.value !== "boolean" ||
+    typeof saved[row.key] !== "boolean" ||
+    typeof draft[row.key] !== "boolean"
   )
     return null;
   const preview = Object.freeze({
@@ -79,26 +128,29 @@ export function previewPublicSetting(
     expectedSaved: saved[row.key],
     expectedDraft: draft[row.key],
   });
-  issuedProposals.add(preview);
+  issuedProposals.set(preview, grant);
   return preview;
 }
 
 /**
- * Called only by the trusted, rendered Settings confirmation handler (never
- * registered as an Agent operation). Re-read both values at click time: a
- * concurrent edit or persisted update invalidates this preview. Stage one
- * field through the existing form; this function never writes to disk.
+ * Trusted user confirmation handler only. Recheck exact grant and both values
+ * at click time. Proposal and grant are consumed even on a stale attempt.
+ * Staging touches one field in the existing form; it never writes to disk.
  */
 export function stageConfirmedPublicSetting(
   proposal: SettingProposal,
   saved: PublicSettingSnapshot,
   draft: PublicSettingSnapshot,
+  grant: PublicSettingGrant,
   setField: (key: PublicSettingKey, value: boolean) => void,
 ): boolean {
-  // Exact host-created object, not a deserialized or forged approval. A
-  // proposal is single-use even when its saved/draft comparison fails.
-  if (!issuedProposals.delete(proposal)) return false;
+  const owner = issuedProposals.get(proposal);
+  if (!owner || owner !== grant) return false;
+  issuedProposals.delete(proposal);
+  const permitted =
+    liveGrants.delete(grant) && grant.keys.includes(proposal.key);
   if (
+    !permitted ||
     proposal.capabilityId !== SETTINGS_AGENT_CONTRACT.id ||
     proposal.version !== SETTINGS_AGENT_CONTRACT.version ||
     !isPublicSetting(proposal.key) ||

@@ -1,0 +1,14 @@
+{
+  "kind": "fix",
+  "rationale": "A shared focused modal must consume the covered work-tab close shortcut without changing the document, while the idle exact existing remote-only MR connection prompt retains its close lifecycle and draft confirmation. Current source contract regression only, no historical admission.",
+  "fragments": [
+    "changelog.d/fixed-modal-close-work-tab-shortcut.md"
+  ],
+  "cases": [
+    "GE-APP-004"
+  ],
+  "assertions": [
+    "src/test/close-review-tab-hotkey.test.tsx",
+    "src/test/remote-mr-close-tab.test.tsx"
+  ]
+}

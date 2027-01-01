@@ -1000,6 +1000,8 @@ export const zhCN = {
   "File no longer exists.": "文件已不存在。",
   "File tree": "文件树",
   "Opened Files": "已打开的文件",
+  "Resize Opened Files": "调整已打开文件区域高度",
+  "Resize Commit form": "调整提交区域高度",
   "Sidebar popovers": "侧栏浮窗",
   "Pin sidebar": "固定侧栏",
   "Pin file list": "固定文件列表",
@@ -1381,6 +1383,13 @@ export const zhCN = {
   "Settings AI Chat": "设置 AI 聊天",
   "Close Settings AI Chat": "关闭设置 AI 聊天",
   "Settings assistance": "设置助手",
+  "Native Settings context unavailable. No preference values were shared.":
+    "原生设置上下文不可用，未共享任何偏好值。",
+  "Native Settings context unavailable. No preference was changed.":
+    "原生设置上下文不可用，没有修改任何偏好。",
+  "Share preference values": "共享偏好设置值",
+  "Only selected preferences are shared and may be proposed. You can ask questions without sharing values.":
+    "仅共享已选偏好，并允许提出相应修改建议。不共享设置值也可以提问。",
   "Public preferences only. Changes require your approval and Save.":
     "仅访问公开偏好。修改需要你确认并保存。",
   "The selected CLI harness does not yet support Settings tools. Choose a configured HTTP AI provider in Settings to use this assistant.":

@@ -10,6 +10,10 @@ import {
 import { AnimatePresence, m } from "motion/react";
 import { useId, useState } from "react";
 import { DisabledReasonButton } from "@/components/disabled-reason-button";
+import {
+  RailSectionDivider,
+  useRailSectionResize,
+} from "@/components/rail-section-resize";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
@@ -33,12 +37,30 @@ const POP_OUT_LABEL =
   ACTIONS.find((a) => a.id === "open-commit-dialog")?.label ??
   "Open commit dialog";
 
-export function CommitBox({ repoPath }: { repoPath: string }) {
+export function CommitBox({
+  repoPath,
+  resizable = false,
+}: {
+  repoPath: string;
+  resizable?: boolean;
+}) {
   // Per checkout: don't carry one worktree's disclosure into another worktree.
-  return <CommitBoxContent key={repoPath} repoPath={repoPath} />;
+  return (
+    <CommitBoxContent
+      key={repoPath}
+      repoPath={repoPath}
+      resizable={resizable}
+    />
+  );
 }
 
-function CommitBoxContent({ repoPath }: { repoPath: string }) {
+function CommitBoxContent({
+  repoPath,
+  resizable,
+}: {
+  repoPath: string;
+  resizable: boolean;
+}) {
   const t = useT();
   const contentId = useId();
   const [requestedOpen, setRequestedOpen] = useState<boolean | null>(null);
@@ -79,6 +101,13 @@ function CommitBoxContent({ repoPath }: { repoPath: string }) {
   const budget = useSummaryBudget(title.length);
 
   const expanded = requestedOpen ?? amending;
+  const sizing = useRailSectionResize({
+    enabled: resizable,
+    expanded: !!expanded,
+    containerSelector: ".ge-rail-content",
+    reserve: 320,
+    initialMax: 420,
+  });
   const hasDraft = Boolean(title.trim() || body.trim());
   const activityLabel = committing
     ? t("Committing…")
@@ -93,7 +122,17 @@ function CommitBoxContent({ repoPath }: { repoPath: string }) {
             : null;
 
   return (
-    <section aria-label={t("Commit form")} className="shrink-0 border-t">
+    <section
+      ref={sizing.sectionRef}
+      aria-label={t("Commit form")}
+      className={cn("shrink-0", (!resizable || !expanded) && "border-t")}
+    >
+      {resizable && expanded && (
+        <RailSectionDivider
+          label={t("Resize Commit form")}
+          section={{ ...sizing, bodyId: contentId }}
+        />
+      )}
       <div className="flex items-center gap-1 px-2 py-1">
         <Button
           variant="ghost"
@@ -152,7 +191,13 @@ function CommitBoxContent({ repoPath }: { repoPath: string }) {
           <ArrowsOutSimpleIcon />
         </Button>
       </div>
-      <div id={contentId} hidden={!expanded}>
+      <div
+        ref={sizing.bodyRef}
+        id={contentId}
+        hidden={!expanded}
+        style={sizing.style}
+        className={resizable ? "overflow-y-auto" : undefined}
+      >
         {expanded && (
           <div className="space-y-2 px-3 pt-1 pb-3">
             {locked && (

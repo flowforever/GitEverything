@@ -1,0 +1,1 @@
+- Prevent close-tab shortcuts from closing covered work tabs while a modal owns focus; preserve the remote-only MR connection prompt shortcut and draft confirmation.

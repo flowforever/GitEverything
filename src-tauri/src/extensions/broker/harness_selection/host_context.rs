@@ -8,6 +8,7 @@ use tokio::sync::{watch,Mutex as AsyncMutex,OwnedMutexGuard,Semaphore,OwnedSemap
 pub(crate) mod live_target;
 pub(crate) mod pi_selection;
 pub(crate) mod user_local;
+pub(crate) mod settings_surface;
 /// Exact owned Preview native window generation for the operation consent callback.
 /// Host app controller, not a renderer-supplied label or boolean.
 pub(super) fn verify_adapter_operation_window(window:&WebviewWindow,expected:Uuid,focus:bool)->bool{
@@ -45,11 +46,11 @@ struct NativeSessionSeed{
     _absent_authority:std::convert::Infallible,
 }
 struct Session{generation:SessionGeneration,seed:NativeSessionSeed}
-struct State{sequence:u64,window:Option<WindowGeneration>,session:Option<Session>,live:live_target::LiveState,observations:pi_selection::ObservationSlots}
+struct State{sequence:u64,window:Option<WindowGeneration>,session:Option<Session>,live:live_target::LiveState,observations:pi_selection::ObservationSlots,settings:settings_surface::SettingsSurfaceState}
 #[derive(Clone)]
 pub(crate) struct HostContexts{owner:Uuid,state:Arc<Mutex<State>>,window_generation:watch::Sender<Option<Uuid>>,local_profile_transition:Arc<AsyncMutex<()>>,local_profile_io:Arc<Semaphore>,core_read_epoch:Arc<AtomicU64>}
 impl Default for HostContexts{
-    fn default()->Self{let(window_generation,_)=watch::channel(None);Self{owner:Uuid::new_v4(),state:Arc::new(Mutex::new(State{sequence:0,window:None,session:None,live:live_target::LiveState::default(),observations:pi_selection::ObservationSlots::default()})),window_generation,local_profile_transition:Arc::new(AsyncMutex::new(())),local_profile_io:Arc::new(Semaphore::new(1)),core_read_epoch:Arc::new(AtomicU64::new(1))}}
+    fn default()->Self{let(window_generation,_)=watch::channel(None);Self{owner:Uuid::new_v4(),state:Arc::new(Mutex::new(State{sequence:0,window:None,session:None,live:live_target::LiveState::default(),observations:pi_selection::ObservationSlots::default(),settings:settings_surface::SettingsSurfaceState::default()})),window_generation,local_profile_transition:Arc::new(AsyncMutex::new(())),local_profile_io:Arc::new(Semaphore::new(1)),core_read_epoch:Arc::new(AtomicU64::new(1))}}
 }
 impl HostContexts{
     fn next(s:&mut State)->Result<u64>{s.sequence=s.sequence.checked_add(1).ok_or(Error::Internal)?;Ok(s.sequence)}
@@ -107,7 +108,7 @@ impl HostContexts{
     fn retire_window(&self,id:WindowGeneration)->Result<()>{
         let mut s=self.state.lock().map_err(|_|Error::Internal)?;
         if s.window!=Some(id){return Err(Error::Stale)}
-        s.session=None;s.window=None;s.live=live_target::LiveState::default();s.observations=pi_selection::ObservationSlots::default();
+        s.session=None;s.window=None;s.live=live_target::LiveState::default();s.observations=pi_selection::ObservationSlots::default();s.settings=settings_surface::SettingsSurfaceState::default();
         let _=self.window_generation.send_replace(None);Ok(())
     }
     fn verify_seed(seed:&NativeSessionSeed,lease:&mut LaunchReadiness,now:Instant)->Result<()>{
