@@ -20,16 +20,23 @@ import {
   vi,
 } from "vitest";
 import { ensureBuiltinShikiLang } from "@/features/diff/shiki-highlighter";
+import { runHostCodeNavigation } from "@/features/pulls/definition/host-code-navigation-provider";
 import { PrFilesPane } from "@/features/pulls/RemotePrViewParts";
 import { gitObjectsPresent } from "@/lib/git/api";
 import {
+  gitCodeSnapshotFile,
+  gitCodeSnapshotListing,
+  gitCodeSourceCommit,
+  gitCodeSourceRefs,
   gitPrSnapshotComparison,
   gitPrSnapshotFile,
   gitPrSnapshotFiles,
 } from "@/lib/git/api/pr-snapshot";
+import { loadSettings } from "@/lib/settings/api";
 import { DEFAULT_SETTINGS } from "@/lib/settings/heal";
 import { settingsKeys } from "@/lib/settings/queries";
 import { useUiStore } from "@/lib/stores/ui";
+import { focusedRepositorySource } from "@/lib/stores/work-documents";
 import { stubCanvas } from "./canvas-stub";
 
 vi.mock("@/lib/git/api", async (importOriginal) => ({
@@ -38,10 +45,32 @@ vi.mock("@/lib/git/api", async (importOriginal) => ({
 }));
 vi.mock("@/lib/git/api/pr-snapshot", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/git/api/pr-snapshot")>()),
+  gitCodeSnapshotFile: vi.fn(),
+  gitCodeSnapshotListing: vi.fn(),
+  gitCodeSourceCommit: vi.fn(),
+  gitCodeSourceRefs: vi.fn(),
   gitPrSnapshotFiles: vi.fn(),
   gitPrSnapshotFile: vi.fn(),
   gitPrSnapshotComparison: vi.fn(),
 }));
+
+vi.mock("@/lib/settings/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/settings/api")>()),
+  loadSettings: vi.fn(),
+}));
+
+class ImportWorker {
+  onmessage: ((event: { data: unknown }) => void) | null = null;
+  onerror = null;
+  postMessage(input: unknown) {
+    queueMicrotask(() =>
+      this.onmessage?.({ data: runHostCodeNavigation(input) }),
+    );
+  }
+  terminate() {
+    this.onmessage = null;
+  }
+}
 
 const HEAD = "a".repeat(40);
 const NEXT_HEAD = "b".repeat(40);
@@ -82,6 +111,7 @@ beforeAll(() => {
 });
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.mocked(loadSettings).mockResolvedValue(DEFAULT_SETTINGS);
   vi.mocked(gitObjectsPresent).mockResolvedValue(false);
   snapshot.mockResolvedValue(listing);
   bytes.mockImplementation(async (_repo, _head, path) =>
@@ -114,6 +144,8 @@ beforeEach(() => {
 });
 afterEach(() => {
   for (const client of clients.splice(0)) client.clear();
+  vi.unstubAllGlobals();
+  useUiStore.setState(useUiStore.getInitialState(), true);
   vi.mocked(HTMLElement.prototype.getBoundingClientRect).mockRestore();
   document
     .querySelectorAll("[data-test-import-composer]")
@@ -510,3 +542,126 @@ describe("MR import navigation", () => {
     info.mockRestore();
   });
 });
+
+it("opens the module entry from the actual external import link, with selected-commit sibling configuration and a Yarn version hint", async () => {
+  const commit = "d".repeat(40);
+  const imports = 'import { total } from "@demo/sdk";';
+  const target = "packages/sdk/src/index.ts";
+  const external: Record<string, string> = {
+    "packages/sdk/package.json":
+      '{"name":"@demo/sdk","version":"2.4.1","types":"dist/index.d.ts"}',
+    "packages/sdk/tsconfig.json": '{"extends":"../tsconfig.shared.json"}',
+    "packages/tsconfig.shared.json":
+      '{"compilerOptions":{"rootDir":"sdk/src","declarationDir":"sdk/dist","declaration":true,"emitDeclarationOnly":true},"include":["sdk/src/**/*.ts"]}',
+    [target]: "\nexport function total() { return 42; }",
+    "packages/sdk/sdk/src/index.ts":
+      "export const total = 'wrong leaf-relative target';",
+    "packages/private/config.json": '{"private":true}',
+    "packages/private/index.ts": "export const unrelated = true;",
+  };
+  const yarn =
+    '# yarn lockfile v1\n\n"@demo/sdk@^2.4.0":\n  version "2.4.1"\n  resolved "https://registry.example.test/sdk-2.4.1.tgz"';
+  vi.mocked(loadSettings).mockResolvedValue({
+    ...DEFAULT_SETTINGS,
+    recentRepos: [{ path: "/sdk", name: "sdk", lastOpenedAt: "" }],
+  });
+  snapshot.mockResolvedValue(
+    [ENTRY, "yarn.lock"].map((path) => ({ path, undecodable: false })),
+  );
+  bytes.mockImplementation(async (_repo, _head, path) =>
+    fileBytes(path === ENTRY ? imports : yarn),
+  );
+  vi.mocked(gitCodeSourceRefs).mockResolvedValue(["v2.4.1"]);
+  vi.mocked(gitCodeSourceCommit).mockResolvedValue(commit);
+  vi.mocked(gitCodeSnapshotListing).mockResolvedValue({
+    revision: commit,
+    paths: Object.keys(external).map((path) => ({ path, undecodable: false })),
+  });
+  vi.mocked(gitCodeSnapshotFile).mockImplementation(
+    async (repo, revision, path) => {
+      expect(repo).toBe("/sdk");
+      expect(revision).toBe(commit);
+      expect(path).toBeOneOf([
+        "packages/sdk/package.json",
+        "packages/sdk/tsconfig.json",
+        "packages/tsconfig.shared.json",
+        target,
+      ]);
+      return fileBytes(external[path]);
+    },
+  );
+  vi.stubGlobal("Worker", ImportWorker);
+  mount({ imports });
+  await userEvent.click(await screen.findByRole("link", { name: "@demo/sdk" }));
+  await screen.findByText("Choose source revision");
+  expect(screen.getByText("@demo/sdk@2.4.1")).toBeInTheDocument();
+  expect(gitCodeSourceCommit).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByLabelText("Repository"), {
+    target: { value: "/sdk" },
+  });
+  fireEvent.click(
+    screen.getByRole("button", { name: "Use matching version tag" }),
+  );
+  await waitFor(() =>
+    expect(focusedRepositorySource(useUiStore.getState())).toMatchObject({
+      repoPath: "/sdk",
+      sourceSnapshot: { commit, path: target, line: 1 },
+    }),
+  );
+  expect(gitCodeSnapshotFile).toHaveBeenCalledWith(
+    "/sdk",
+    commit,
+    "packages/tsconfig.shared.json",
+  );
+  expect(gitCodeSnapshotFile).not.toHaveBeenCalledWith(
+    "/sdk",
+    commit,
+    "packages/private/config.json",
+  );
+  expect(screen.getByLabelText("Selected MR change")).toHaveTextContent(ENTRY);
+});
+
+it.each(["internal", "ambiguous", "incomplete", "stale"] as const)(
+  "does not open an external revision picker for %s source evidence",
+  async (kind) => {
+    const imports = 'import { total } from "@demo/sdk";';
+    const manifest = "packages/sdk/package.json";
+    const duplicate = "packages/second/package.json";
+    const paths = [
+      ENTRY,
+      ...(kind !== "stale" ? [manifest] : []),
+      ...(kind === "ambiguous" ? [duplicate] : []),
+    ];
+    vi.mocked(loadSettings).mockResolvedValue({
+      ...DEFAULT_SETTINGS,
+      recentRepos: [{ path: "/sdk", name: "sdk", lastOpenedAt: "" }],
+    });
+    snapshot.mockResolvedValue(
+      paths.map((path) => ({ path, undecodable: false })),
+    );
+    bytes.mockImplementation(async (_repo, _head, path) => {
+      if (path === ENTRY)
+        return fileBytes(
+          kind === "stale" ? 'import { total } from "./math";' : imports,
+        );
+      if (kind === "incomplete") return null;
+      return fileBytes('{"name":"@demo/sdk","types":"dist/index.d.ts"}');
+    });
+    const info = vi.spyOn(toast, "info");
+    vi.stubGlobal("Worker", ImportWorker);
+    try {
+      mount({ imports });
+      await userEvent.click(
+        await screen.findByRole("link", { name: "@demo/sdk" }),
+      );
+      await waitFor(() => expect(info).toHaveBeenCalled());
+      expect(
+        screen.queryByText("Choose source revision"),
+      ).not.toBeInTheDocument();
+      expect(gitCodeSourceCommit).not.toHaveBeenCalled();
+      expect(gitCodeSnapshotListing).not.toHaveBeenCalled();
+    } finally {
+      info.mockRestore();
+    }
+  },
+);

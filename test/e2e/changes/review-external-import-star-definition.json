@@ -1,0 +1,17 @@
+{
+  "kind": "fix",
+  "rationale": "Resolve an actual external import link with explicit selected-commit source, declaring-config-relative sibling configuration and bounded unambiguous Yarn Classic hints; prove unique star bindings without unrelated implementation reads, preserving ambiguity and snapshot budget. Focused current-source component and contract subchecks only; not historic or native/packaged admission.",
+  "fragments": [
+    "changelog.d/fixed-external-import-and-star-definition.md"
+  ],
+  "cases": [
+    "GE-DIF-011",
+    "GE-DIF-012"
+  ],
+  "assertions": [
+    "src/test/load-package-source.test.ts",
+    "src/test/pr-import-navigation.test.tsx",
+    "src/test/registry-source-tags.test.ts",
+    "src/test/review-star-definition.test.ts"
+  ]
+}

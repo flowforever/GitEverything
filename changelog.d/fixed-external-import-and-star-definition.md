@@ -1,0 +1,1 @@
+- Open unresolved external import paths through the source revision picker, use verified selected-commit sibling TypeScript configuration and unambiguous Yarn Classic version hints, and locate unique star re-exports without exhausting the snapshot budget on unrelated dependencies. Ambiguous or incomplete results remain explicit.

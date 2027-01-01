@@ -68,6 +68,33 @@ export function focusImportedSymbol(
   };
 }
 
+/** Re-prove a decorated import link in the immutable head, not the DOM. */
+export function staticImportPosition(
+  path: string,
+  source: string,
+  specifier: string,
+): Pick<ReviewDefinitionInput, "line" | "column" | "lineText"> | null {
+  if (!/\.(?:[cm]?[jt]s|[jt]sx)$/i.test(path)) return null;
+  const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true);
+  const matches = file.statements.filter(
+    (statement): statement is ts.ImportDeclaration =>
+      ts.isImportDeclaration(statement) &&
+      ts.isStringLiteral(statement.moduleSpecifier) &&
+      statement.moduleSpecifier.text === specifier,
+  );
+  // Identical literals may have different import modes. Do not pick one.
+  if (matches.length !== 1) return null;
+  const literal = matches[0].moduleSpecifier;
+  const position = file.getLineAndCharacterOfPosition(
+    literal.getStart(file) + 1,
+  );
+  return {
+    line: position.line + 1,
+    column: position.character,
+    lineText: source.split(/\r?\n/)[position.line],
+  };
+}
+
 function deriveFocus(
   input: ReviewDefinitionInput,
   source: string,

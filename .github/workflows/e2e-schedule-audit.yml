@@ -25,6 +25,7 @@ jobs:
         with:
           node-version-file: .node-version
       - run: node --test scripts/audit-e2e-schedule.test.mjs
+      - run: python3 -B scripts/e2e-published-regression-routing.test.py
       - name: State the evidence boundary
         run: |
           echo "Audit evaluator contract only. This is not evidence of an actual successful schedule." >> "$GITHUB_STEP_SUMMARY"

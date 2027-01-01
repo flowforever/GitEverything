@@ -1,0 +1,10 @@
+{
+  "kind": "fix",
+  "rationale": "Place modal dialogs above all workspace chrome rather than within an isolated tab stacking context; preserve nested activity concealment, focus, dismissal and draft restoration. Actual Chromium fixture hit-testing and keyboard interaction are partial Renderer evidence, not native OS or installed-package admission.",
+  "fragments": ["changelog.d/fixed-window-modal-backdrop.md"],
+  "cases": ["GE-APP-007", "GE-NAT-008"],
+  "assertions": [
+    "test/modal-layout-browser/check.mjs",
+    "src/test/user-mode-actions.test.tsx"
+  ]
+}

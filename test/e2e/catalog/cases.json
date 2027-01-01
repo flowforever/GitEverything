@@ -2382,7 +2382,9 @@
       "candidate_evidence": [
         "src/test/review-definition-navigation.test.tsx",
         "src/test/review-definition.test.ts",
-        "src/test/code-import-resolution.test.ts"
+        "src/test/code-import-resolution.test.ts",
+        "src/test/pr-import-navigation.test.tsx",
+        "src/test/review-star-definition.test.ts"
       ],
       "verified_results": [],
       "gaps": [
@@ -2419,7 +2421,9 @@
       "candidate_evidence": [
         "src/test/review-reference-engine.test.ts",
         "src/test/review-definition-navigation.test.tsx",
-        "src/test/load-package-source.test.ts"
+        "src/test/load-package-source.test.ts",
+        "src/test/registry-source-tags.test.ts",
+        "src/test/review-star-definition.test.ts"
       ],
       "verified_results": [],
       "gaps": [

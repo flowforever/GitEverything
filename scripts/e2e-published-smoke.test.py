@@ -122,7 +122,7 @@ class PublishedSmokeTests(unittest.TestCase):
                 self.assertEqual(pair["layer"],"packaged-published-smoke")
                 self.assertIs(pair["candidate"],False)
                 self.assertIs(pair["caseAdmitted"],False)
-                self.assertEqual(pair["releasePins"][NEW]["tag"],"fork-v0.15.112")
+                self.assertEqual(pair["releasePins"][NEW]["tag"],"fork-v0.15.113")
                 with self.assertRaises(ValueError):
                     M["read_pair"](root,"linux",env,False)
                 changed=root/NEW/M["LAYOUT"]["linux"]

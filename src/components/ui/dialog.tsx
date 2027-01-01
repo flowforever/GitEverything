@@ -5,7 +5,6 @@ import {
   isUserDismissal,
   PanelPortalReset,
   usePanelActive,
-  usePanelPortalContainer,
 } from "@/components/panel-portal";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -38,13 +37,16 @@ function DialogTrigger({ ...props }: DialogPrimitive.Trigger.Props) {
 }
 
 function DialogPortal({ container, ...props }: DialogPrimitive.Portal.Props) {
-  // Default to the surrounding panel so a raw portal can't strand over another
-  // tab; an explicit `null` still means "a container is coming", never the body.
-  const panelContainer = usePanelPortalContainer();
+  // A panel portal lives inside the isolated workspace content, below the
+  // sidebar. A modal must instead escape to the current window's document.
+  // React Activity conceals body portals; the effective activity flag is an
+  // additional immediate guard. Preserve explicit containers, including null.
+  const panelActive = usePanelActive();
   return (
     <DialogPrimitive.Portal
       data-slot="dialog-portal"
-      container={container === undefined ? panelContainer : container}
+      container={container === undefined ? document.body : container}
+      data-panel-modal-active={panelActive ? "true" : "false"}
       {...props}
     />
   );

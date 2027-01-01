@@ -2,15 +2,17 @@
 
 These are shadcn / Base UI primitives, normally regenerated rather than
 edited. Nine of them carry a sanctioned local delta for one cross-file
-contract: **panel-scoped portals plus activity-aware modality**. Repo tabs
+contract: **panel-scoped nonmodal portals plus activity-aware window modality**. Repo tabs
 render inside `<Activity>` (`src/features/repository/TabPanel.tsx`), which
 conceals a hidden tab and keeps its subtree mounted. Through react-dom 19.2 a
 popup that portalled to `<body>` sat outside that conceal and stayed on screen
 over whichever tab the user switched to; 19.3 reaches portal hosts and conceals
-it as well (measured; see *Check before re-applying*). The files below portal
-into the surrounding panel instead, which now buys containment rather than
-visibility, and the two dialog-shaped ones also stand their modal state down
-while concealed.
+it as well (measured; see *Check before re-applying*). Nonmodal floating UI
+remains panel-scoped for containment. Dialog and Sheet portals instead target
+the current window document body to escape the isolated workspace content
+stacking context; they carry the effective panel activity flag and stand
+their modal state down while concealed. No page-level portal can cover chrome
+in a higher stacking context just by increasing the child z-index.
 
 ## Detecting a lost customization
 
@@ -42,9 +44,9 @@ decide whether one tests anything:
   context menu does.
 
 Since 19.3 conceals body-level portals on its own, visibility no longer tells
-these deltas apart from their absence. What still does is containment: open a
-popup from a panel row, put text in a draft, round-trip the tabs, and confirm
-the draft and focus come back. For `dialog.tsx` / `sheet.tsx`, also confirm a
+these deltas apart from their absence. What still matters is containment of nonmodal popups and restoration of retained
+modal state: open a popup from a panel row, put text in a draft, round-trip
+the tabs, and confirm the draft and focus come back. For `dialog.tsx` / `sheet.tsx`, also confirm a
 concealed modal has released the document scroll lock and that Escape reaches
 the tab the user can see.
 
@@ -61,7 +63,11 @@ the tab the user can see.
   to the panel when the caller passes none. The default tests
   `container === undefined`, never `??`: Base UI reads an explicit `null` as
   "a container is coming" and renders nothing, so `null` has to survive.
-- **`sheet.tsx`** — portal wrapper container default as above;
+- **`sheet.tsx`** — portal defaults explicitly to `document.body` rather than
+  a surrounding panel or nonmodal floating portal, retaining explicit containers
+  (including `null`). The `data-panel-modal-active` guard conceals inactive
+  portals even with nested Activity boundaries; their effective active flags
+  include the parent panel.
   `SheetContent` wraps children in `PanelPortalReset` so floating UI inside
   the sheet does not portal into a panel the sheet covers; the root `Sheet`
   derives `modal` from panel visibility and cancels user-initiated
@@ -78,10 +84,11 @@ the tab the user can see.
   `grep -n overlayClassName src/components/ui/dialog.tsx`, which must show
   the prop, its type, and its forward to `<DialogOverlay/>`.
 
-Deliberately unmodified: `menubar.tsx` inherits the container default by
-delegating to `DropdownMenuPortal`, so regenerating it into a direct
-`Menu.Portal` call would break it silently. `drawer.tsx` is vaul and has no
-container prop, so its popups are not panel-scoped.
+Deliberately unmodified: `menubar.tsx` inherits the nonmodal container default
+by delegating to `DropdownMenuPortal`. `drawer.tsx` is Vaul and has no
+production call sites; its direct document overlay and content share the
+window-wide modal CSS layer. Dialog/Sheet and Drawer variants are exercised
+in the real Chromium modal fixture; native OS dialogs remain OS-managed.
 
 ## Narrow-window width deltas
 

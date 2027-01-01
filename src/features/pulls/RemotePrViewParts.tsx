@@ -92,6 +92,7 @@ import type { ReviewFinding } from "@/lib/pulls/review-workbench";
 import { useUiStore } from "@/lib/stores/ui";
 import { DefinitionSourceOpenContext } from "./definition/open-unchanged-source";
 import { ReviewDefinitionNavigation } from "./definition/ReviewDefinitionNavigation";
+import type { ReviewDefinitionPosition } from "./definition/review-definition-position";
 import {
   type DiffThreadWiring,
   groupInlineDiscussions,
@@ -844,6 +845,9 @@ export function PrFilesPane({
       !diffSlots.read.placeholder;
   const importDisabled =
     !interactionEnabled || !snapshotReady || !fileReadReady;
+  const externalImport = useRef<
+    ((position: ReviewDefinitionPosition) => boolean) | null
+  >(null);
   const importLinks = usePrImportNavigation({
     repoPath: repoPath ?? "",
     number: number ?? 0,
@@ -852,6 +856,7 @@ export function PrFilesPane({
     path: shownPath,
     enabled: !importDisabled,
     comparisonSupported,
+    onExternalImport: (position) => externalImport.current?.(position) ?? false,
     onNavigate: (target) => {
       navigateFile({
         path: target,
@@ -1442,6 +1447,7 @@ export function PrFilesPane({
             >
               <ReviewDefinitionNavigation
                 contentRef={contentRef}
+                externalImport={externalImport}
                 quickOpen={quickOpenKey === scopeKey}
                 closeQuickOpen={() => setQuickOpenKey(null)}
                 changedPaths={files.map((file) => file.path)}

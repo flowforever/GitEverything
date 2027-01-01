@@ -282,15 +282,43 @@
   }
 }
 
+/* Modal portals escape isolated page stacking contexts. They must paint above
+   the titlebar, sidebar, all workbench content and the ordinary z-50 floating
+   surfaces. The window-native controls are outside the web document. Keep
+   sibling modal layers at the same level so later nested dialogs paint above
+   their parent; nested pickers stay inside their dialog's own portal. */
+:is([data-slot="dialog-portal"], [data-slot="sheet-portal"]) {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  pointer-events: none;
+}
+
+[data-panel-modal-active="false"] {
+  display: none !important;
+}
+
+[data-slot="sheet-portal"]
+  > :is(
+    [data-slot="sheet-overlay"],
+    [data-slot="sheet-content"],
+    [data-base-ui-inert],
+    [data-base-ui-portal]
+  ) {
+  pointer-events: auto;
+}
+
+/* Vaul renders its overlay/content directly in the document portal. */
+:is([data-slot="drawer-overlay"], [data-slot="drawer-content"]) {
+  z-index: 100;
+}
+
 /* One viewport-sized layout track centers the popup without transforms or
    opposing fixed insets. This avoids relying on an intrinsic-height keyword
    to cancel the stretching of a fixed grid in WebKit. The backdrop is still
    fixed, and independently animated. Menus portalled into this layout share
    its track rather than pushing the dialog aside. */
 [data-slot="dialog-portal"] {
-  position: fixed;
-  inset: 0;
-  z-index: 50;
   display: grid;
   grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   place-items: center;

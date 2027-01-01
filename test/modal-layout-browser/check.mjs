@@ -172,8 +172,8 @@ try {
       Math.abs(actual - expected) <= 2,
       `Expected ${expected}, measured ${actual}`,
     );
-  async function render(mode, width, height) {
-    const url = fixture + "?mode=" + mode;
+  async function render(mode, width, height, extra = "", selector = slot) {
+    const url = fixture + "?mode=" + mode + extra;
     await send("Emulation.setDeviceMetricsOverride", {
       width,
       height,
@@ -185,7 +185,7 @@ try {
     await until(
       () =>
         evaluate(
-          `location.href === ${JSON.stringify(url)} && document.fonts.status === "loaded" && !!document.querySelector(${JSON.stringify(slot)})`,
+          `location.href === ${JSON.stringify(url)} && document.fonts.status === "loaded" && !!document.querySelector(${JSON.stringify(selector)})`,
         ),
       mode,
     );
@@ -255,6 +255,166 @@ try {
     });
   }
 
+  // True pointer hit-testing in the isolated production content stacking
+  // context. A viewport-sized backdrop is not sufficient if it paints behind
+  // the sidebar or titlebar. Exercise all three layouts and both themes.
+  for (const layout of ["compact", "vertical", "horizontal"]) {
+    for (const dark of [0, 1]) {
+      await render("shell", 1000, 640, `&layout=${layout}&dark=${dark}`);
+      const coverage = await evaluate(`(() => {
+        const overlay = document.querySelector('[data-slot="dialog-overlay"]');
+        const rect = overlay.getBoundingClientRect();
+        const points = ['fixture-titlebar', 'fixture-sidebar', 'fixture-content']
+          .map(id => document.getElementById(id)).filter(Boolean).map(el => {
+            const r = el.getBoundingClientRect();
+            const stack = document.elementsFromPoint(r.x + r.width/2, r.y + r.height/2);
+            const target = stack[0];
+            return {id:el.id, overlayAbove:stack.indexOf(overlay)>=0 && stack.indexOf(overlay)<stack.indexOf(el),
+              blocked:!el.contains(target), target:target?.getAttribute('data-slot')};
+          });
+        return {rect:[rect.x,rect.y,rect.width,rect.height], points, paint:getComputedStyle(overlay).backgroundColor};
+      })()`);
+      assert.deepEqual(coverage.rect, [0, 0, 1000, 640]);
+      assert.ok(
+        coverage.points.every((p) => p.overlayAbove && p.blocked),
+        JSON.stringify({ layout, dark, coverage }),
+      );
+      assert.notEqual(coverage.paint, "rgba(0, 0, 0, 0)");
+      const openPopup = '[data-slot="dialog-content"][data-open]';
+      const focusInsidePopup = () =>
+        evaluate(
+          `!!document.querySelector(${JSON.stringify(openPopup)})?.contains(document.activeElement)`,
+        );
+      await until(focusInsidePopup, "modal focus inside popup");
+      // Real pointer to the background must not run its action, even when
+      // dismissing the modal. Do the same after restoring its retained draft.
+      const key = async (key, code, windowsVirtualKeyCode, modifiers = 0) => {
+        await send("Input.dispatchKeyEvent", {
+          type: "rawKeyDown",
+          key,
+          code,
+          windowsVirtualKeyCode,
+          modifiers,
+        });
+        await send("Input.dispatchKeyEvent", {
+          type: "keyUp",
+          key,
+          code,
+          windowsVirtualKeyCode,
+          modifiers,
+        });
+      };
+      const clickSelector = async (selector) => {
+        const point = await evaluate(
+          `(() => {const r=document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()`,
+        );
+        await send("Input.dispatchMouseEvent", {
+          type: "mousePressed",
+          ...point,
+          button: "left",
+          clickCount: 1,
+        });
+        await send("Input.dispatchMouseEvent", {
+          type: "mouseReleased",
+          ...point,
+          button: "left",
+          clickCount: 1,
+        });
+      };
+      await clickSelector('[aria-label="Synthetic draft"]');
+      await send("Input.insertText", { text: "retained draft" });
+      assert.equal(
+        await evaluate(
+          `document.querySelector('[aria-label="Synthetic draft"]').value`,
+        ),
+        "retained draft",
+      );
+      for (let j = 0; j < 4; j++) {
+        await key("Tab", "Tab", 9);
+        await until(focusInsidePopup, "modal forward focus containment");
+      }
+      await key("2", "Digit2", 50, 1);
+      await until(
+        () =>
+          evaluate(`(() => {
+        const p=document.querySelector(${JSON.stringify(openPopup)});
+        const other=document.getElementById('fixture-other-panel');
+        const r=other?.getBoundingClientRect();
+        return (!p || p.getClientRects().length===0) && !!r?.width &&
+          other.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)) &&
+          !other.closest('[aria-hidden="true"]');
+      })()`),
+        "concealed nested modal releases backdrop and accessibility isolation",
+      );
+      await key("1", "Digit1", 49, 1);
+      await until(focusInsidePopup, "retained dialog restores focus");
+      assert.equal(
+        await evaluate(
+          `document.querySelector('[aria-label="Synthetic draft"]').value`,
+        ),
+        "retained draft",
+      );
+      await clickSelector(
+        layout === "horizontal" ? "#fixture-titlebar" : "#fixture-sidebar",
+      );
+      await until(
+        () => evaluate(`!document.querySelector(${JSON.stringify(openPopup)})`),
+        "outside press dismisses only modal",
+      );
+      assert.equal(
+        await evaluate(
+          "document.documentElement.dataset.modalBackground??null",
+        ),
+        null,
+      );
+      console.log(
+        `Modal covers ${layout} ${dark ? "dark" : "light"}: ${JSON.stringify(coverage.points)}; focus, retained draft, outside press passed`,
+      );
+      const renderedVariant = `${layout}/${dark ? "dark" : "light"}`;
+      for (const [id, check] of [
+        ["GE-APP-007", "window-wide-modal-backdrop-layer"],
+        ["GE-NAT-008", "retained-modal-focus-and-background-isolation"],
+      ]) {
+        console.log(
+          "GE_RENDERER_CHECK " +
+            JSON.stringify({ id, check, variant: renderedVariant }),
+        );
+      }
+    }
+  }
+
+  // Other shared modal primitives use the same application-level layer.
+  // In particular, a modal opened inside a nonmodal popover must escape the
+  // latter's panel portal rather than remain trapped in its stacking context.
+  for (const variant of ["popover", "sheet", "drawer"]) {
+    const kind = variant === "popover" ? "dialog" : variant;
+    const content = `[data-slot="${kind}-content"]`;
+    await render(
+      "shell",
+      1000,
+      640,
+      `&layout=compact&variant=${variant}`,
+      content,
+    );
+    await until(
+      () =>
+        evaluate(`(() => {
+      const overlay=document.querySelector('[data-slot="${kind}-overlay"]');
+      const b=document.getElementById('fixture-sidebar');
+      const r=b.getBoundingClientRect(), o=overlay?.getBoundingClientRect();
+      const stack=document.elementsFromPoint(r.x+r.width/2,r.y+r.height/2);
+      return o?.width===1000 && o.height===640 && stack[0]===overlay && (stack.indexOf(b)<0 || stack.indexOf(overlay)<stack.indexOf(b));
+    })()`),
+      `${variant} window-wide modal above workspace rail`,
+    );
+    await click(variant === "popover" ? "Close test" : "Close layer");
+    await until(
+      () => evaluate(`!document.querySelector(${JSON.stringify(content)})`),
+      `${variant} closed cleanly`,
+    );
+    console.log(`Window-wide modal layer passed: ${variant}`);
+  }
+
   for (const [width, height] of [
     [1200, 900],
     [640, 360],
@@ -322,8 +482,11 @@ try {
 
   await render("panel", 1000, 640);
   await until(
-    () => evaluate(`!!document.querySelector('[data-panel-portal] ${slot}')`),
-    "dialog hosted by panel portal",
+    () =>
+      evaluate(
+        `!!document.querySelector('body > [data-slot=\"dialog-portal\"] ${slot}')`,
+      ),
+    "panel dialog hosted at window level",
   );
   const original = await bounds();
   await click("Picker");

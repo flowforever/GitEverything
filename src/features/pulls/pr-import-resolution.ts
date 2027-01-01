@@ -13,6 +13,7 @@ export interface PrImportResolutionOptions {
   paths: ReadonlySet<string>;
   readText: (path: string) => Promise<string | null>;
   onLimit?: (reason: ImportResolutionLimit) => void;
+  onExternalPackage?: (packageName: string) => void;
 }
 
 const MAX_READS = MAX_DEFINITION_WORKSPACE_MANIFESTS + 32;
@@ -215,6 +216,7 @@ export async function resolvePrImport({
   paths,
   readText,
   onLimit,
+  onExternalPackage,
 }: PrImportResolutionOptions): Promise<string | null> {
   const source = normalize(sourcePath);
   if (
@@ -493,6 +495,12 @@ export async function resolvePrImport({
   if (!workspace || matches?.length !== 1) {
     if (matches && matches.length > 1)
       onLimit?.("workspace_package_unavailable");
+    else if (
+      workspace &&
+      !matches &&
+      /^(?:@[a-z0-9_.-]+\/)?[a-z0-9][a-z0-9_.-]*$/.test(packageName)
+    )
+      onExternalPackage?.(packageName);
     return null;
   }
   const verifiedWorkspace = workspace;
