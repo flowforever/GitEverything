@@ -1,0 +1,134 @@
+name: Published History smoke 0.15.114
+on:
+  push:
+    branches: ['test/e2e-published-history-smoke-015114']
+permissions:
+  contents: read
+jobs:
+  smoke:
+    if: github.repository == 'flowforever/GitEverything' && github.repository_id == '1460836179' && github.ref == 'refs/heads/test/e2e-published-history-smoke-015114'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Exact test-only closure
+        shell: python
+        run: |
+          import hashlib,os,pathlib,subprocess
+          source="e7b6dfd24c77337a849c967b13f4526ad66dcae6"
+          tree="0476e948c0ac13e502f037bdab42c18a9a880438"
+          def git(*args):return subprocess.check_output(["git",*args],text=True).strip()
+          assert git("rev-parse","HEAD")==os.environ["GITHUB_SHA"]
+          assert git("rev-parse","HEAD^")==source and git("rev-parse",source+"^{tree}")==tree
+          assert len(git("rev-list","--parents","-n","1","HEAD").split())==2
+          expected={
+            ".github/workflows/e2e-published-history-smoke-015114.yml",
+            "test/e2e/published-history-smoke/README.md",
+            "test/e2e/published-history-smoke/history_driver.py",
+            "test/e2e/published-history-smoke/history_fixture.py",
+            "test/e2e/published-history-smoke/prepare_input.py",
+            "test/e2e/published-history-smoke/release-pins.json",
+            "test/e2e/published-history-smoke/run-linux.sh",
+            "test/e2e/published-history-smoke/test_history_fixture.py",
+          }
+          assert set(git("diff","--name-status",source,"HEAD").splitlines())=={"A\t"+p for p in expected}
+          for name in expected:
+            assert subprocess.check_output(["git","show","HEAD:"+name])==pathlib.Path(name).read_bytes(),name
+          assert hashlib.sha256(pathlib.Path("test/e2e/published-history-smoke/release-pins.json").read_bytes()).hexdigest()=="06139e86d3112402db3edd63bb393075966b05a8b8222a34c446348a112a7f3e"
+          assert git("hash-object","--no-filters","test/e2e/changes/workspace-tab-history-navigation.json")=="f386439f02c65aff4f0e565045ab94e7c3b5364b"
+          out=pathlib.Path(os.environ["RUNNER_TEMP"])/"ge-published-history-evidence"
+          out.mkdir(mode=0o700)
+      - uses: actions/checkout@v7
+        with:
+          ref: 90ddf265096a44ac1ca567ff7c485cdd20c32d48
+          path: prior-smoke
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          ref: f0bd6e060997e0a54d721667a915a72a110a4695
+          path: qualified-ax
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Verify test fixture and exact qualified driver/runtime
+        run: |
+          test "$(git -C qualified-ax rev-parse HEAD)" = f0bd6e060997e0a54d721667a915a72a110a4695
+          test "$(git -C qualified-ax rev-parse 'HEAD^{tree}')" = 8053fa1a1ef6bcbbd3545dd96bd5f352e11abc15
+          test "$(git -C qualified-ax hash-object --no-filters scripts/e2e-published-plugin-linux.py)" = 459836ee7c5c07eb135c40102aa415b976cd8fa3
+          test "$(git -C qualified-ax hash-object --no-filters test/e2e/published-plugin-smoke/Dockerfile)" = 7bc2e9a8aa1a76e8c3b2cfefb8304bb7eaad9494
+          test "$(sha256sum qualified-ax/scripts/e2e-published-plugin-linux.py | cut -d ' ' -f 1)" = 555588b2826aa0714bfbf82f668235f4727b9a06d9992e2981994902d233919d
+          test "$(sha256sum qualified-ax/test/e2e/published-plugin-smoke/Dockerfile | cut -d ' ' -f 1)" = 843c968fcf5c690dbf537d84d951a285b9c7a95685a9c98076c7c868e132f412
+          python -B test/e2e/published-history-smoke/test_history_fixture.py -v
+      - name: Verify exact previously published 0.15.114 Linux asset
+        run: |
+          python -m pip install --disable-pip-version-check --only-binary=:all: cryptography==50.0.0
+          python -B test/e2e/published-history-smoke/prepare_input.py prior-smoke "$RUNNER_TEMP/ge-published-history-input" > "$RUNNER_TEMP/ge-published-history-evidence/published-input.json"
+      - name: Build qualified isolated desktop runtime dependencies only (not App)
+        run: |
+          uid=$(id -u); gid=$(id -g)
+          test "$uid" -gt 0 && test "$gid" -gt 0
+          docker build --build-arg GE_SMOKE_UID="$uid" --build-arg GE_SMOKE_GID="$gid" \
+            -f qualified-ax/test/e2e/published-plugin-smoke/Dockerfile -t ge-published-history-runtime qualified-ax/test/e2e/published-plugin-smoke
+          docker image inspect ge-published-history-runtime --format '{{.Id}}' > "$RUNNER_TEMP/ge-published-history-evidence/container-image.txt"
+      - name: Actual public signed package local Git History GUI, one offline session
+        run: |
+          uid=$(id -u); gid=$(id -g)
+          test "$uid" -gt 0 && test "$gid" -gt 0
+          for dir in ge-published-history-input ge-published-history-evidence; do
+            test "$(stat -c '%u:%g:%a' "$RUNNER_TEMP/$dir")" = "$uid:$gid:700"
+          done
+          receiptsha=$(sha256sum "$RUNNER_TEMP/ge-published-history-evidence/published-input.json" | cut -d ' ' -f 1)
+          docker run --rm --network none --user "$uid:$gid" \
+            -e GE_SMOKE_UID="$uid" -e GE_SMOKE_GID="$gid" \
+            -e GE_POST_RELEASE_HISTORY=approved-offline-fixture -e GE_PUBLIC_INPUT_SHA="$receiptsha" \
+            -e GITHUB_REPOSITORY -e GITHUB_REPOSITORY_ID -e GITHUB_REF -e GITHUB_SHA \
+            -e GITHUB_RUN_ID -e GITHUB_RUN_ATTEMPT -e GITHUB_EVENT_NAME -e GITHUB_JOB \
+            -v "$RUNNER_TEMP/ge-published-history-input:/packages:ro" \
+            -v "$RUNNER_TEMP/ge-published-history-evidence:/evidence" \
+            -v "$GITHUB_WORKSPACE/test/e2e/published-history-smoke:/test:ro" \
+            -v "$GITHUB_WORKSPACE/qualified-ax/scripts/e2e-published-plugin-linux.py:/base-driver.py:ro" \
+            ge-published-history-runtime bash /test/run-linux.sh
+      - name: Verify actual local History checks and explicit unavailable MR scope
+        shell: python
+        run: |
+          import hashlib,json,os,pathlib
+          out=pathlib.Path(os.environ["RUNNER_TEMP"])/"ge-published-history-evidence"
+          r=json.loads((out/"history-regression-result.json").read_text())
+          account=json.loads((out/"runtime-account.json").read_text())
+          uid=os.getuid();gid=os.getgid()
+          assert uid>0 and gid>0 and account=={"uid":uid,"gid":gid,"appUid":[uid]*4,"appGid":[gid]*4,"inputsReadOnlyVerified":True,"caseAdmitted":False}
+          assert r["outcome"]=="complete-feasible-only" and r["caseAdmitted"] is False and r["layer"]=="signed-published-history-regression"
+          assert r["changeCommit"]==r["stableSourceSha"]=="e7b6dfd24c77337a849c967b13f4526ad66dcae6"
+          assert r["releaseTag"]=="fork-v0.15.114" and r["assetSha256"]=="b15450d97c7b6f59701e64d905ea11ee9b50ea080942ec586b12434416b88e56"
+          assert (r["testSourceSha"],r["runId"],r["attempt"])==(os.environ["GITHUB_SHA"],os.environ["GITHUB_RUN_ID"],os.environ["GITHUB_RUN_ATTEMPT"])
+          assert [x["id"] for x in r["checks"]]==["local-history-list-independent","local-commit-overview-independent","local-commit-changes-file-list-independent","local-commit-diff-independent","local-history-state-preserved"]
+          assert all(x["result"]=="passed" for x in r["checks"])
+          assert [(x["id"],x["result"]) for x in r["unavailable"]]==[("remote-only-mr-close-shortcut","not-run-unavailable"),("warm-mr-changes-file-scroll-focus","not-run-unavailable")]
+          assert [m["surface"] for m in r["scrollEvidence"]]==["History list","Commit overview","Commit Changes files","Commit Changes diff"]
+          assert [r["scrollEvidence"][i][k] for i,k in enumerate(["lastCommit","lastFile","lastFile","lastLine"])]==[1,240,240,160]
+          receipts=[c["evidence"] for c in r["checks"]]+[m["screenshot"] for m in r["scrollEvidence"]]
+          for receipt in receipts:
+            f=out/receipt["name"]; assert f.name==receipt["name"] and f.is_file() and not f.is_symlink() and f.stat().st_size>0
+            assert hashlib.sha256(f.read_bytes()).hexdigest()==receipt["sha256"]
+          for m in r["scrollEvidence"]:
+            assert len(m["anchorBefore"])==len(m["anchorAfter"])==4
+            assert all(abs(a-b)<=4 for a,b in zip(m["anchorBefore"],m["anchorAfter"]))
+          f=json.loads((out/"fixture-seed.json").read_text())
+          assert (out/"fixture-seed.json").read_bytes()==(out/"fixture-after.json").read_bytes()
+          assert f["head"]==r["fixtureHead"] and len(f["commits"])==120 and len(f["files"])==240 and f["caseAdmitted"] is False
+          print("5 actual signed Linux local History checks; MR2 not run; no historical admission")
+      - name: Upload exact attempt evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: ge-published-history-linux-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ge-published-history-evidence
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 6
