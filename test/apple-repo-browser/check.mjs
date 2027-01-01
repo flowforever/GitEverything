@@ -15,6 +15,7 @@ import {
   neutralSurfaceProbe,
 } from "../theme-surface-probe.mjs";
 import { checkHistoryScroll } from "./history-scroll-check.mjs";
+import { checkRepositoryRailResize } from "./rail-section-resize-check.mjs";
 
 // Partial evidence only, emitted after actual renderer assertions settle.
 const evidence = (id, check, variant) =>
@@ -166,6 +167,15 @@ try {
     return result.value;
   }
 
+  await checkRepositoryRailResize({
+    assert,
+    evaluate,
+    send,
+    until,
+    fixture,
+    delay,
+    evidence,
+  });
   await checkHistoryScroll({
     assert,
     evaluate,

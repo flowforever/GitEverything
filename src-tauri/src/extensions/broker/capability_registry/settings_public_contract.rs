@@ -8,6 +8,7 @@ use super::*;
 const ID: &str = "giteverything.settings-public-preferences";
 const DIGEST: &str = "f7b6a8443ad689aa453cf3154bcc51dc8057c9ea6ff4b80426078806a4a41446";
 
+#[cfg(test)]
 #[test]
 fn settings_public_contract_is_exact_and_only_core_can_register_it() {
     let service: Service = serde_json::from_str(include_str!("settings_public_contract.json")).unwrap();

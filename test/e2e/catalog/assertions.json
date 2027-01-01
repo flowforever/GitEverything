@@ -331,6 +331,22 @@
         {
           "path": "src/test/appearance-zoom.test.tsx",
           "title": "keeps Reset live for a clamped saved level, as Ctrl+0 does"
+        },
+        {
+          "path": "src/test/repository-rail-section-resize.test.tsx",
+          "title": "drags vertically in both directions and leaves the controls and other disclosure intact"
+        },
+        {
+          "path": "src/test/repository-rail-section-resize.test.tsx",
+          "title": "restores the chosen size after collapse and clamps without discarding preference on narrow windows"
+        },
+        {
+          "path": "src/test/repository-rail-section-resize.test.tsx",
+          "title": "resizes the actual commit form independently, retains drafts and normal collapse"
+        },
+        {
+          "path": "src/test/repository-rail-section-resize.test.tsx",
+          "title": "does not change other consumers of Opened Files or standalone CommitBox"
         }
       ]
     },

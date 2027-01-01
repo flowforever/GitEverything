@@ -12,7 +12,8 @@ import "./resize-separator.css";
 interface ResizeDrag {
   target: HTMLDivElement;
   pointerId: number;
-  startX: number;
+  startPosition: number;
+  orientation: "vertical" | "horizontal";
   startValue: number;
   pixelsPerUnit: number;
   direction: 1 | -1;
@@ -29,7 +30,7 @@ function releaseDrag(ref: { current: ResizeDrag | null }) {
   return drag;
 }
 
-/** A vertical pane boundary; units may be pixels or a container percentage. */
+/** A pane boundary; units may be pixels or a container percentage. */
 export function ResizeSeparator({
   label,
   value,
@@ -37,6 +38,7 @@ export function ResizeSeparator({
   max,
   onValueChange,
   pixelsPerUnit = 1,
+  orientation = "vertical",
   direction = 1,
   step = 1,
   largeStep = step * 4,
@@ -51,6 +53,8 @@ export function ResizeSeparator({
   max: number;
   onValueChange: (value: number) => void;
   pixelsPerUnit?: number;
+  /** Vertical line resizes width; horizontal line resizes height. */
+  orientation?: "vertical" | "horizontal";
   /** Boundary movement as the pane's value increases. */
   direction?: 1 | -1;
   step?: number;
@@ -87,7 +91,12 @@ export function ResizeSeparator({
     onValueChange(
       clamp(
         drag.startValue +
-          ((event.clientX - drag.startX) * drag.direction) / drag.pixelsPerUnit,
+          (((drag.orientation === "horizontal"
+            ? event.clientY
+            : event.clientX) -
+            drag.startPosition) *
+            drag.direction) /
+            drag.pixelsPerUnit,
       ),
     );
   };
@@ -95,7 +104,7 @@ export function ResizeSeparator({
   return (
     <div
       role="separator"
-      aria-orientation="vertical"
+      aria-orientation={orientation}
       aria-label={label}
       aria-valuemin={min}
       aria-valuemax={max}
@@ -104,8 +113,12 @@ export function ResizeSeparator({
       aria-controls={controls}
       aria-disabled={min === max || undefined}
       tabIndex={0}
-      title={`${label} (Left/Right arrows; Shift for larger steps)`}
-      className={cn("gd-resize-separator", className)}
+      title={`${label} (${orientation === "horizontal" ? "Up/Down" : "Left/Right"} arrows; Shift for larger steps)`}
+      className={cn(
+        "gd-resize-separator",
+        orientation === "horizontal" && "gd-resize-separator--horizontal",
+        className,
+      )}
       style={style}
       data-resizing={resizing || undefined}
       onPointerDown={(event) => {
@@ -123,12 +136,15 @@ export function ResizeSeparator({
         target.focus({ preventScroll: true });
         target.setPointerCapture?.(event.pointerId);
         const { cursor, userSelect } = document.body.style;
-        document.body.style.cursor = "col-resize";
+        document.body.style.cursor =
+          orientation === "horizontal" ? "row-resize" : "col-resize";
         document.body.style.userSelect = "none";
         dragRef.current = {
           target,
           pointerId: event.pointerId,
-          startX: event.clientX,
+          startPosition:
+            orientation === "horizontal" ? event.clientY : event.clientX,
+          orientation,
           startValue: value,
           pixelsPerUnit,
           direction,
@@ -165,9 +181,21 @@ export function ResizeSeparator({
         let next: number;
         switch (event.key) {
           case "ArrowLeft":
+          case "ArrowUp":
+            if (
+              event.key !==
+              (orientation === "horizontal" ? "ArrowUp" : "ArrowLeft")
+            )
+              return;
             next = value - amount;
             break;
           case "ArrowRight":
+          case "ArrowDown":
+            if (
+              event.key !==
+              (orientation === "horizontal" ? "ArrowDown" : "ArrowRight")
+            )
+              return;
             next = value + amount;
             break;
           case "Home":

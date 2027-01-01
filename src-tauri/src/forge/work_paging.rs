@@ -1061,8 +1061,7 @@ mod deeper_discussion_search_tests {
     fn opaque_discussion_handles_are_single_use_expiring_and_scope_bound() {
         let mut request=request(Provider::GitHub,true);
         let viewer=SearchViewer{login:"synthetic".into(),id:123};
-        let mut pages=SearchPages::default();
-        pages.repo_cursor=Some("provider-cursor".into());
+        let pages=SearchPages { repo_cursor:Some("provider-cursor".into()), ..SearchPages::default() };
         let token=store_search_pages(&request,&viewer,pages).unwrap();
         request.cursor=Some("provider-cursor".into());
         assert!(take_search_pages(&request,&viewer).is_err());

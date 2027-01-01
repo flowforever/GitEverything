@@ -1,6 +1,10 @@
 import { CaretDownIcon, CaretRightIcon, XIcon } from "@phosphor-icons/react";
 import { useState } from "react";
 import { FileTreeFileGlyph } from "@/components/file-tree-row";
+import {
+  RailSectionDivider,
+  useRailSectionResize,
+} from "@/components/rail-section-resize";
 import { Button } from "@/components/ui/button";
 import { recordDiagnostic } from "@/lib/diagnostics";
 import { useT } from "@/lib/i18n/runtime";
@@ -115,18 +119,36 @@ export function OpenedFilesSection({
   model,
   expanded: controlledExpanded,
   onExpandedChange,
+  resizable = false,
 }: {
   model: OpenedFilesModel;
   expanded?: boolean;
   onExpandedChange?: (value: boolean) => void;
+  resizable?: boolean;
 }) {
   const t = useT();
   const [ownExpanded, setOwnExpanded] = useState(true);
   const expanded = controlledExpanded ?? ownExpanded;
   const setExpanded = onExpandedChange ?? setOwnExpanded;
+  const sizing = useRailSectionResize({
+    enabled: resizable && model.paths.length > 0,
+    expanded,
+    containerSelector: "[data-repository-changes-panel]",
+    reserve: 220,
+    initialMax: 144,
+  });
   if (model.paths.length === 0) return null;
   return (
-    <section className="shrink-0 border-t border-border/40">
+    <section
+      ref={sizing.sectionRef}
+      className={cn(
+        "shrink-0",
+        (!resizable || !expanded) && "border-t border-border/40",
+      )}
+    >
+      {resizable && expanded && (
+        <RailSectionDivider label={t("Resize Opened Files")} section={sizing} />
+      )}
       <button
         type="button"
         aria-expanded={expanded}
@@ -146,7 +168,12 @@ export function OpenedFilesSection({
         <span className="ge-rail-flyout-chip">{model.paths.length}</span>
       </button>
       {expanded && (
-        <div className="max-h-[144px] overflow-y-auto">
+        <div
+          ref={sizing.bodyRef}
+          id={sizing.bodyId}
+          style={sizing.style}
+          className={cn("overflow-y-auto", !resizable && "max-h-[144px]")}
+        >
           <OpenedRows model={model} />
         </div>
       )}

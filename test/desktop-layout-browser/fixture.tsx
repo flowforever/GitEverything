@@ -198,6 +198,7 @@ function WorkCloseHarness() {
       {pending && (
         <ConnectWorkRepoDialog
           item={workItemFromDocument(pending.document)}
+          closeWorkTabId={id}
           onClose={() => useUiStore.getState().clearWorkDocumentConnection()}
           onConnected={async () => {
             throw new Error("Unexpected fixture checkout");

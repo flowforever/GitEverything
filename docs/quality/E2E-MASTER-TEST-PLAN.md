@@ -53,7 +53,7 @@ Case 必须使用隔离 profile、临时目录、唯一端口及确定 fixture c
 |---|---|---|
 | GE-APP-001 | P0 | 新 profile 启动、Welcome、打开 Repo、退出重启：无 crash，状态恢复，不重复实例 |
 | GE-APP-002 | P0 | 升级旧配置、可选记录缺失/损坏：保留原数据，清楚错误，不自动清空 |
-| GE-APP-003 | P1 | horizontal、vertical expanded、compact 切换、拖宽、缩放：布局和偏好持久 |
+| GE-APP-003 | P1 | horizontal、vertical expanded、compact 切换、拖宽、缩放：布局和偏好持久；Repo 文件树、Opened Files 和 Commit 展开后的垂直分隔线拖动、独立滚动、窄窗夹紧与折叠恢复 |
 | GE-APP-004 | P1 | Workspace Tab 打开/切换/关闭/恢复 My Work、Repo/MR、Repositories、Settings、Help：去重、active 跟内容、inactive 无特殊背景 |
 | GE-APP-005 | P1 | Hover Popover、My Work queues、快速切换、Pin、Esc：焦点恢复，不误切 Tab |
 | GE-APP-006 | P0 | Detached MR/Repo、Move to Main、关闭窗口：原 revision/选区/草稿/Session 保留 |

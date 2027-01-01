@@ -110,7 +110,7 @@
       "id": "GE-APP-003",
       "priority": "P1",
       "area": "app",
-      "journey": "horizontal、vertical expanded、compact 切换、拖宽、缩放：布局和偏好持久",
+      "journey": "horizontal、vertical expanded、compact 切换、拖宽、缩放：布局和偏好持久；Repo 文件树、Opened Files 和 Commit 展开后的垂直分隔线拖动、独立滚动、窄窗夹紧与折叠恢复",
       "required_levels": [
         "contract",
         "renderer-e2e"
@@ -125,7 +125,9 @@
       "candidate_evidence": [
         "test/desktop-layout-browser/check.mjs",
         "src/test/workspace-layout-picker.test.tsx",
-        "src/test/appearance-zoom.test.tsx"
+        "src/test/appearance-zoom.test.tsx",
+        "src/test/repository-rail-section-resize.test.tsx",
+        "test/apple-repo-browser/rail-section-resize-check.mjs"
       ],
       "verified_results": [],
       "gaps": [

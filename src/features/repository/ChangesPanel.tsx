@@ -3362,6 +3362,7 @@ export function ChangesPanel({
           model={openedFiles}
           expanded={openedExpanded}
           onExpandedChange={setOpenedExpanded}
+          resizable={showOpenedFiles}
         />
       )}
     </div>
@@ -3375,6 +3376,7 @@ export function ChangesPanel({
       {statusLiveRegion}
       <div
         key="changes"
+        data-repository-changes-panel=""
         className="flex min-h-0 flex-1 flex-col motion-safe:animate-in motion-safe:fade-in-0 motion-safe:duration-200"
       >
         <ConflictBanner

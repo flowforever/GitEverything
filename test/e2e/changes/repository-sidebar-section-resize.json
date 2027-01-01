@@ -1,0 +1,14 @@
+{
+  "kind": "feature",
+  "rationale": "Repo Changes file tree, Opened Files and Commit need independent vertical sizing without consuming essential headers or changing draft, selection and scrolling behavior. Current source regression only; no frozen historical admission.",
+  "fragments": [
+    "changelog.d/added-repository-sidebar-section-resize.md"
+  ],
+  "cases": [
+    "GE-APP-003"
+  ],
+  "assertions": [
+    "src/test/repository-rail-section-resize.test.tsx",
+    "test/apple-repo-browser/rail-section-resize-check.mjs"
+  ]
+}

@@ -526,7 +526,15 @@ installTransport({
       case "git_list_untracked":
         return [] as T;
       case "git_list_tracked":
-        return demoPaths.map((path) => ({ path, undecodable: false })) as T;
+        return [
+          ...demoPaths,
+          ...(params.has("rail-resize")
+            ? Array.from(
+                { length: 60 },
+                (_, i) => `src/fixture-${String(i + 1).padStart(3, "0")}.ts`,
+              )
+            : []),
+        ].map((path) => ({ path, undecodable: false })) as T;
       case "read_repo_syntax":
         return null as T;
       case "git_unpushed_count":

@@ -1000,6 +1000,8 @@ export const zhCN = {
   "File no longer exists.": "文件已不存在。",
   "File tree": "文件树",
   "Opened Files": "已打开的文件",
+  "Resize Opened Files": "调整已打开文件区域高度",
+  "Resize Commit form": "调整提交区域高度",
   "Sidebar popovers": "侧栏浮窗",
   "Pin sidebar": "固定侧栏",
   "Pin file list": "固定文件列表",

@@ -1,0 +1,1 @@
+- Resize the Repository file tree, Opened Files and Commit sections with keyboard-accessible horizontal dividers while keeping their separate scrolling and collapse behavior.
