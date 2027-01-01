@@ -786,68 +786,95 @@ try {
       return {path:current.dataset.reviewFlowPath, fill:current.style.minBlockSize};
     })()`);
     assert.equal(defaultBefore.fill, "150%");
-    // Retry only explicit host delivery failures. Each invalid attempt gets
-    // a fresh actual Single File scene (including rendering/selection proof),
-    // rather than reusing any partially delivered gesture or wheel state.
-    let gesture;
-    for (let attempt = 0; attempt < 3; attempt++) {
-      if (attempt > 0) {
-        await openSingleFileGestureScene(
-          defaultUrl + "&gesture-attempt=" + attempt,
-          "host packet retry " + layout + "/" + attempt,
-        );
-        const retryBefore = await evaluate(`(() => {
-          const current = document.querySelector(".review-paged-scroll [data-flow-current]");
-          return {path:current.dataset.reviewFlowPath, fill:current.style.minBlockSize};
+    // Verify the exact deterministic fixture neighbor, not just a changed
+    // path: a batched burst must not hide a skipped intermediate file.
+    assert.equal(defaultBefore.path, "src/navigation/resolve.ts");
+    const expectedNext = "src/navigation/snapshot.ts";
+    // Two independent actual scenes: the first proves the qualifying packet
+    // alone switches exactly once, the second qualifies the same push plus
+    // five synchronous tail packets before yielding to the new file render.
+    // Retry only explicitly invalid delivery, always in a fresh scene.
+    for (const tail of [false, true]) {
+      let gesture;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        if (tail || attempt > 0) {
+          await openSingleFileGestureScene(
+            defaultUrl +
+              "&gesture-phase=" +
+              (tail ? "tail" : "push") +
+              "&gesture-attempt=" +
+              attempt,
+            "host packet qualification " +
+              layout +
+              "/" +
+              (tail ? "tail" : "push") +
+              "/" +
+              attempt,
+          );
+          const retryBefore = await evaluate(`(() => {
+            const current = document.querySelector(".review-paged-scroll [data-flow-current]");
+            return {path:current.dataset.reviewFlowPath, fill:current.style.minBlockSize};
+          })()`);
+          assert.deepEqual(retryBefore, defaultBefore);
+        }
+        gesture = await evaluate(`(async () => {
+          const pane = document.querySelector(".review-paged-scroll");
+          const frame = () => new Promise(r=>requestAnimationFrame(r));
+          pane.scrollTop = pane.scrollHeight - pane.clientHeight;
+          await frame(); await frame();
+          await new Promise(r=>setTimeout(r,240));
+          pane.scrollTop = pane.scrollHeight - pane.clientHeight;
+          await frame(); await frame();
+          const remaining = pane.scrollHeight-pane.clientHeight-pane.scrollTop;
+          if (remaining>1) return {error:"Not at settled bottom edge", remaining};
+          return (${qualifiedWheelGesture.toString()})({
+            current:()=>pane.querySelector("[data-flow-current]")?.dataset.reviewFlowPath,
+            wheel:deltaY=>{
+              const event=new WheelEvent("wheel",{deltaY,bubbles:true,cancelable:true});
+              let delivered;
+              const observe=seen=>{if(seen===event)delivered=performance.now();};
+              pane.addEventListener("wheel",observe,{capture:true});
+              try {pane.dispatchEvent(event);}
+              finally {pane.removeEventListener("wheel",observe,{capture:true});}
+              return delivered;
+            },
+            expectedNext:${JSON.stringify(expectedNext)},
+            tail:${JSON.stringify(tail)},
+            hasCue:()=>!!document.querySelector(".review-file-edge-cue"),
+            isPulling:()=>!!pane.closest(".review-paged-sheet")?.hasAttribute("data-edge-pulling"),
+          });
         })()`);
-        assert.deepEqual(retryBefore, defaultBefore);
+        if (gesture.invalidHostStream !== true) break;
+        console.log(
+          "Unqualified host wheel stream; discarded scene",
+          layout,
+          tail ? "tail" : "push",
+          attempt + 1,
+          JSON.stringify(gesture),
+        );
       }
-      gesture = await evaluate(`(async () => {
-        const pane = document.querySelector(".review-paged-scroll");
-        const frame = () => new Promise(r=>requestAnimationFrame(r));
-        pane.scrollTop = pane.scrollHeight - pane.clientHeight;
-        await frame(); await frame();
-        await new Promise(r=>setTimeout(r,240));
-        pane.scrollTop = pane.scrollHeight - pane.clientHeight;
-        await frame(); await frame();
-        const remaining = pane.scrollHeight-pane.clientHeight-pane.scrollTop;
-        if (remaining>1) return {error:"Not at settled bottom edge", remaining};
-        return (${qualifiedWheelGesture.toString()})({
-          current:()=>pane.querySelector("[data-flow-current]")?.dataset.reviewFlowPath,
-          wheel:deltaY=>{
-            const event=new WheelEvent("wheel",{deltaY,bubbles:true,cancelable:true});
-            let delivered;
-            const observe=seen=>{if(seen===event)delivered=performance.now();};
-            pane.addEventListener("wheel",observe,{capture:true});
-            try {pane.dispatchEvent(event);}
-            finally {pane.removeEventListener("wheel",observe,{capture:true});}
-            return delivered;
-          },
-          hasCue:()=>!!document.querySelector(".review-file-edge-cue"),
-        });
-      })()`);
-      if (gesture.invalidHostStream !== true) break;
+      assert.equal(gesture.error, undefined, JSON.stringify(gesture));
+      assert.ok(gesture.maxGap < 40, JSON.stringify(gesture));
+      assert.equal(gesture.before, defaultBefore.path);
+      assert.equal(gesture.next, expectedNext);
+      assert.equal(
+        gesture.after,
+        expectedNext,
+        "remaining momentum cannot skip another file",
+      );
+      assert.ok(
+        gesture.duration >= 100 && gesture.events >= 4,
+        JSON.stringify(gesture),
+      );
+      assert.equal(gesture.tailPackets, tail ? 5 : 0);
+      assert.equal(gesture.hidden, true);
       console.log(
-        "Unqualified host wheel stream; discarded scene",
+        "Qualified continuous wheel stream",
         layout,
-        attempt + 1,
+        tail ? "tail" : "push",
         JSON.stringify(gesture),
       );
     }
-    assert.equal(gesture.error, undefined, JSON.stringify(gesture));
-    assert.ok(gesture.maxGap < 40, JSON.stringify(gesture));
-    assert.equal(gesture.before, defaultBefore.path);
-    assert.ok(gesture.next && gesture.next !== gesture.before);
-    assert.equal(
-      gesture.after,
-      gesture.next,
-      "remaining momentum cannot skip another file",
-    );
-    assert.ok(
-      gesture.duration >= 100 && gesture.events >= 4,
-      JSON.stringify(gesture),
-    );
-    assert.equal(gesture.hidden, true);
     evidence(
       "GE-DIF-013",
       "balanced-default-immediate-switch-hidden-cue-short-fill",

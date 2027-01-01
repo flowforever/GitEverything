@@ -2,52 +2,123 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { qualifiedWheelGesture } from "./qualified-wheel-gesture.mjs";
 
-// Deterministic tests exercise only the *qualification logic*. The real
-// browser path measures performance.now() and dispatches real WheelEvents.
+// Deterministic tests exercise only the qualifier's classification logic.
+// The actual browser adapter uses delivered performance.now() timestamps,
+// production WheelEvents, real task yields and a real rendering settle.
 function fixture({
+  tail = false,
   stallAfter,
-  switchAfter = 26,
-  skipAfter,
   gap = 40,
   delayDeliveryOf,
+  blockDispatchOf,
+  earlySwitch,
+  skipAtTail,
+  noSwitch,
+  deferred = true,
+  settleDelay = 300,
+  tinyGap = false,
+  earlyPullEnd,
+  tailPullAt,
+  expensiveDispatch = false,
 } = {}) {
   let t = 0;
+  let start = null;
   let sent = 0;
+  let push = 0;
+  let yields = 0;
   let file = "one";
+  let pending = "one";
+  let pulling = true;
+  let settled = false;
   const result = qualifiedWheelGesture({
     current: () => file,
+    expectedNext: "two",
+    tail,
     now: () => t,
     wheel: (delta) => {
       assert.equal(delta, 50);
       sent++;
-      if (sent === switchAfter) file = "two";
-      if (sent === skipAfter) file = "three";
       if (sent === delayDeliveryOf) t += 36;
-      return t;
+      const delivered = t;
+      start ??= delivered;
+      if (
+        (earlySwitch === sent ||
+          (!noSwitch && delivered - start >= 100 && sent >= 4)) &&
+        pending === "one"
+      ) {
+        push = sent;
+        pending = "two";
+        // A deliberately early switch must be visible before another packet.
+        if (!deferred || earlySwitch === sent) file = pending;
+      }
+      pulling =
+        pending === "one" &&
+        !(noSwitch && delivered - start >= 100 && sent >= 4);
+      if (sent === earlyPullEnd) pulling = false;
+      if (tailPullAt && push && sent === push + tailPullAt) pulling = true;
+      if (skipAtTail && push && sent === push + skipAtTail) {
+        pending = "three";
+        if (!deferred) file = pending;
+      }
+      if (sent === blockDispatchOf) t += 40;
+      if (expensiveDispatch) t += 30;
+      return delivered;
     },
-    wait: async () => {
-      t += sent === stallAfter ? gap : 4;
+    yieldPacket: () => {
+      if (expensiveDispatch) return undefined;
+      yields++;
+      t += sent === stallAfter ? gap : tinyGap ? 0.1 : 4;
+      return Promise.resolve();
+    },
+    settle: async () => {
+      settled = true;
+      file = pending;
+      t += settleDelay;
     },
     hasCue: () => false,
+    isPulling: () => pulling,
   });
-  return { result, sent: () => sent };
+  return {
+    result,
+    sent: () => sent,
+    yields: () => yields,
+    settled: () => settled,
+  };
 }
 
-test("qualified continuous push and measured five-packet tail", async () => {
+test("qualifying push alone switches exactly once without tail input", async () => {
   const f = fixture();
   const r = await f.result;
   assert.equal(r.error, undefined);
-  assert.equal(r.invalidHostStream, undefined);
   assert.equal(r.duration, 100);
   assert.equal(r.events, 26);
+  assert.equal(r.tailPackets, 0);
+  assert.equal(r.maxGap, 4);
+  assert.equal(r.next, "two");
+  assert.equal(r.after, "two");
+  assert.equal(f.sent(), 26);
+  assert.equal(f.yields(), 25);
+  assert.ok(f.settled());
+});
+
+test("five actual tail packets precede a deferred expensive render", async () => {
+  const f = fixture({ tail: true, settleDelay: 300 });
+  const r = await f.result;
+  assert.equal(r.error, undefined);
+  assert.equal(r.duration, 100);
+  assert.equal(r.events, 26);
+  assert.equal(r.tailPackets, 5);
   assert.equal(r.maxGap, 4);
   assert.equal(r.next, "two");
   assert.equal(r.after, "two");
   assert.equal(r.hidden, true);
   assert.equal(f.sent(), 31);
+  // No yield or render wait is inserted between switch and tail.
+  assert.equal(f.yields(), 25);
+  assert.ok(f.settled());
 });
 
-test("40ms exact or greater invalidates delivery before sending the next packet", async () => {
+test("40ms exact or greater invalidates before sending the next packet", async () => {
   for (const gap of [40, 40.9]) {
     const f = fixture({ stallAfter: 1, gap });
     const r = await f.result;
@@ -55,51 +126,111 @@ test("40ms exact or greater invalidates delivery before sending the next packet"
     assert.equal(r.phase, "push");
     assert.equal(r.maxGap, gap);
     assert.equal(f.sent(), 1);
+    assert.equal(f.settled(), false);
   }
 });
 
-test("39.9ms is still continuous and is not retried", async () => {
+test("39.9ms is continuous and not retried", async () => {
   const f = fixture({ stallAfter: 1, gap: 39.9 });
   const r = await f.result;
   assert.equal(r.error, undefined);
   assert.equal(r.maxGap, 39.9);
 });
 
-test("tail stall after a qualified switch invalidates the stream", async () => {
-  const f = fixture({ stallAfter: 28 });
+test("blocked threshold dispatch invalidates same-task tail, never passes", async () => {
+  const f = fixture({ tail: true, blockDispatchOf: 26 });
   const r = await f.result;
   assert.equal(r.invalidHostStream, true);
   assert.equal(r.phase, "tail");
-  assert.equal(r.next, "two");
+  assert.equal(r.tailPackets, 0);
+  assert.equal(f.sent(), 26);
+  assert.equal(f.settled(), false);
+});
+
+test("tail stalls after some packets still invalidate the full stream", async () => {
+  const f = fixture({ tail: true, blockDispatchOf: 28 });
+  const r = await f.result;
+  assert.equal(r.invalidHostStream, true);
+  assert.equal(r.phase, "tail");
+  assert.equal(r.tailPackets, 2);
   assert.equal(f.sent(), 28);
 });
 
-test("early switch remains an application failure even if followed by a stall", async () => {
-  const f = fixture({ switchAfter: 3, stallAfter: 3 });
+test("early application switch remains fatal even before a scheduling stall", async () => {
+  const f = fixture({ earlySwitch: 3, blockDispatchOf: 3 });
   const r = await f.result;
   assert.equal(r.invalidHostStream, undefined);
   assert.equal(r.error, "Switched before approved push");
 });
 
-test("skipped momentum remains failure, not classified as host invalid", async () => {
-  const f = fixture({ skipAfter: 27, stallAfter: 27 });
+test("synchronous skipped momentum remains fatal even before a stall", async () => {
+  const f = fixture({
+    tail: true,
+    deferred: false,
+    skipAtTail: 1,
+    blockDispatchOf: 27,
+  });
   const r = await f.result;
   assert.equal(r.invalidHostStream, undefined);
   assert.equal(r.error, "Momentum skipped another file");
 });
 
-test("valid stream without application switch fails rather than retrying", async () => {
-  const f = fixture({ switchAfter: Infinity });
+test("deferred skipped momentum cannot pass by accepting any different file", async () => {
+  const f = fixture({ tail: true, skipAtTail: 3 });
+  const r = await f.result;
+  assert.equal(r.invalidHostStream, undefined);
+  assert.equal(r.error, "Momentum skipped another file");
+  assert.equal(r.after, "three");
+  assert.equal(r.tailPackets, 5);
+});
+
+test("valid threshold without application switch fails instead of retrying", async () => {
+  const f = fixture({ noSwitch: true });
   const r = await f.result;
   assert.equal(r.invalidHostStream, undefined);
   assert.equal(r.error, "Valid continuous push did not switch");
-  assert.equal(f.sent(), 64);
+  assert.equal(f.sent(), 26);
 });
 
-test("late observed second packet cannot be qualified by earlier scheduling time", async () => {
+test("late observed second delivery cannot qualify from earlier scheduling time", async () => {
   const f = fixture({ delayDeliveryOf: 2 });
   const r = await f.result;
   assert.equal(r.invalidHostStream, true);
   assert.equal(r.maxGap, 40);
   assert.equal(f.sent(), 2);
+});
+
+test("a bounded too-short stream cannot pass by reaching only distance", async () => {
+  const f = fixture({ tinyGap: true });
+  const r = await f.result;
+  assert.equal(r.invalidHostStream, undefined);
+  assert.match(r.error, /did not reach approved threshold/);
+  assert.equal(f.sent(), 64);
+  assert.equal(f.settled(), false);
+});
+
+test("a deferred premature pull end fails before any render wait or host retry", async () => {
+  const f = fixture({ earlyPullEnd: 3, blockDispatchOf: 3 });
+  const r = await f.result;
+  assert.equal(r.error, "Pull ended before approved threshold");
+  assert.equal(r.invalidHostStream, undefined);
+  assert.equal(f.sent(), 3);
+});
+
+test("tail starting another pull fails even without a committed second file", async () => {
+  const f = fixture({ tail: true, tailPullAt: 2 });
+  const r = await f.result;
+  assert.equal(r.error, "Momentum started another pull");
+  assert.equal(r.invalidHostStream, undefined);
+});
+
+test("expensive actual dispatch needs no extra task delay", async () => {
+  const f = fixture({ tail: true, expensiveDispatch: true });
+  const r = await f.result;
+  assert.equal(r.error, undefined);
+  assert.equal(r.events, 5);
+  assert.equal(r.tailPackets, 5);
+  assert.equal(r.duration, 120);
+  assert.equal(r.maxGap, 30);
+  assert.equal(f.yields(), 0);
 });
