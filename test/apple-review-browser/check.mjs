@@ -15,6 +15,7 @@ import {
   neutralSurfaceProbe,
 } from "../theme-surface-probe.mjs";
 import { verifyFileNavigationKeys } from "./file-navigation-keys.mjs";
+import { qualifiedWheelGesture } from "./qualified-wheel-gesture.mjs";
 
 // Record only after the corresponding real renderer assertions have run.
 const evidence = (id, check, variant) =>
@@ -785,49 +786,56 @@ try {
       return {path:current.dataset.reviewFlowPath, fill:current.style.minBlockSize};
     })()`);
     assert.equal(defaultBefore.fill, "150%");
-    // Use a dense, observed packet stream. A hosted browser scheduling stall
-    // >= the approved 40ms release gap is genuinely a different gesture, not
-    // a product failure for a continuous 200px push. Retry once only if the
-    // measured packet stream was invalid and never relax the product profile.
-    const gesture = await evaluate(`(async () => {
-      const pane = document.querySelector(".review-paged-scroll");
-      const current = () => pane.querySelector("[data-flow-current]")?.dataset.reviewFlowPath;
-      const before = current();
-      const wheel = deltaY => pane.dispatchEvent(new WheelEvent("wheel", {deltaY,bubbles:true,cancelable:true}));
-      const wait = ms => new Promise(r=>setTimeout(r,ms));
-      const frame = () => new Promise(r=>requestAnimationFrame(r));
-      let last = null;
-      for (let attempt=0;attempt<2;attempt++) {
-        // Let initial content sizing and a prior gesture fully settle.
+    // Retry only explicit host delivery failures. Each invalid attempt gets
+    // a fresh actual Single File scene (including rendering/selection proof),
+    // rather than reusing any partially delivered gesture or wheel state.
+    let gesture;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      if (attempt > 0) {
+        await openSingleFileGestureScene(
+          defaultUrl + "&gesture-attempt=" + attempt,
+          "host packet retry " + layout + "/" + attempt,
+        );
+        const retryBefore = await evaluate(`(() => {
+          const current = document.querySelector(".review-paged-scroll [data-flow-current]");
+          return {path:current.dataset.reviewFlowPath, fill:current.style.minBlockSize};
+        })()`);
+        assert.deepEqual(retryBefore, defaultBefore);
+      }
+      gesture = await evaluate(`(async () => {
+        const pane = document.querySelector(".review-paged-scroll");
+        const frame = () => new Promise(r=>requestAnimationFrame(r));
         pane.scrollTop = pane.scrollHeight - pane.clientHeight;
         await frame(); await frame();
-        await wait(240);
+        await new Promise(r=>setTimeout(r,240));
         pane.scrollTop = pane.scrollHeight - pane.clientHeight;
         await frame(); await frame();
         const remaining = pane.scrollHeight-pane.clientHeight-pane.scrollTop;
         if (remaining>1) return {error:"Not at settled bottom edge", remaining};
-        let maxGap = 0, started = 0, previous = 0, duration = 0, events = 0;
-        for (let i=0;i<24;i++) {
-          const now = performance.now();
-          if (i===0) started=now;
-          if (i>0) maxGap=Math.max(maxGap,now-previous);
-          if (maxGap>=40) break;
-          previous=now; duration=now-started; events++;
-          wheel(50);
-          await wait(10);
-          const next=current();
-          if (next && next!==before) {
-            // Tail belongs to the same observed wheel stream.
-            for (let tail=0;tail<5;tail++) {wheel(50);await wait(10);}
-            return {before,next,after:current(),duration,events,maxGap,hidden:!document.querySelector(".review-file-edge-cue")};
-          }
-        }
-        last={before,after:current(),duration,events,maxGap};
-        if (maxGap<40) return {...last,error:"Valid continuous push did not switch"};
-      }
-      return {...last,error:"Host did not deliver a continuous <40ms packet stream"};
-    })()`);
+        return (${qualifiedWheelGesture.toString()})({
+          current:()=>pane.querySelector("[data-flow-current]")?.dataset.reviewFlowPath,
+          wheel:deltaY=>{
+            const event=new WheelEvent("wheel",{deltaY,bubbles:true,cancelable:true});
+            let delivered;
+            const observe=seen=>{if(seen===event)delivered=performance.now();};
+            pane.addEventListener("wheel",observe,{capture:true});
+            try {pane.dispatchEvent(event);}
+            finally {pane.removeEventListener("wheel",observe,{capture:true});}
+            return delivered;
+          },
+          hasCue:()=>!!document.querySelector(".review-file-edge-cue"),
+        });
+      })()`);
+      if (gesture.invalidHostStream !== true) break;
+      console.log(
+        "Unqualified host wheel stream; discarded scene",
+        layout,
+        attempt + 1,
+        JSON.stringify(gesture),
+      );
+    }
     assert.equal(gesture.error, undefined, JSON.stringify(gesture));
+    assert.ok(gesture.maxGap < 40, JSON.stringify(gesture));
     assert.equal(gesture.before, defaultBefore.path);
     assert.ok(gesture.next && gesture.next !== gesture.before);
     assert.equal(

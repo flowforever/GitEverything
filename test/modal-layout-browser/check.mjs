@@ -1,13 +1,13 @@
 // Exercise the production Tailwind stylesheet and real Base UI portal geometry
 // in Chromium; jsdom cannot detect viewport-height stretching or clipping.
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { createServer } from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { build } from "vite";
+import { startOwnedChrome, stopOwnedChrome } from "./owned-chrome-startup.mjs";
 
 const scratch = await mkdtemp(path.join(os.tmpdir(), "gd-modal-layout-"));
 const dist = path.join(scratch, "dist");
@@ -67,40 +67,10 @@ try {
   });
   const fixture = `http://127.0.0.1:${server.address().port}/test/modal-layout-browser/fixture.html`;
 
-  // The Ubuntu frontend runner has Google Chrome; CHROME_BIN also supports a
-  // locally installed Chromium/headless-shell binary.
-  chrome = spawn(
-    process.env.CHROME_BIN || "google-chrome",
-    [
-      "--headless",
-      "--no-sandbox",
-      "--no-zygote",
-      "--disable-gpu",
-      "--disable-dev-shm-usage",
-      "--no-proxy-server",
-      "--remote-debugging-port=0",
-      `--user-data-dir=${path.join(scratch, "profile")}`,
-      "about:blank",
-    ],
-    { stdio: ["ignore", "ignore", "pipe"] },
-  );
-  let browserError;
-  let stderr = "";
-  chrome.on("error", (error) => {
-    browserError = error;
-  });
-  chrome.stderr.on("data", (chunk) => {
-    stderr = (stderr + chunk).slice(-16384);
-  });
-  const debuggerUrl = await until(() => {
-    if (browserError) throw browserError;
-    if (chrome.exitCode !== null) throw new Error(`Chrome exited: ${stderr}`);
-    return stderr.match(/DevTools listening on (ws:\/\/[^\s]+)/)?.[1];
-  }, "Chrome DevTools");
-  const targets = await (
-    await fetch(`http://${new URL(debuggerUrl).host}/json/list`)
-  ).json();
-  const page = targets.find((target) => target.type === "page");
+  // Only the pre-assertion Chrome startup can retry. The helper owns the
+  // isolated profile and child/process group; no app assertion is caught here.
+  chrome = await startOwnedChrome(scratch);
+  const { page } = chrome;
   assert.ok(page, "Chrome did not start a test page");
   socket = new WebSocket(page.webSocketDebuggerUrl);
   await new Promise((resolve, reject) => {
@@ -692,13 +662,7 @@ try {
   );
 } finally {
   socket?.close();
-  if (chrome && chrome.exitCode === null) {
-    chrome.kill();
-    await Promise.race([
-      new Promise((resolve) => chrome.once("exit", resolve)),
-      delay(1500),
-    ]);
-  }
+  await stopOwnedChrome(chrome);
   server?.closeAllConnections();
   await new Promise((resolve) => (server ? server.close(resolve) : resolve()));
   await rm(scratch, {

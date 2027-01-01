@@ -95,14 +95,21 @@ dbus-run-session -- xvfb-run -a -s '-screen 0 1440x900x24' bash -c '
       import -window root "/evidence/upgrade-modal-$stage-$label.png"
       convert "/evidence/upgrade-modal-$stage-$label.png" -resize 300% "/evidence/upgrade-modal-ocr-$stage-$label.png"
       tesseract "/evidence/upgrade-modal-ocr-$stage-$label.png" stdout --psm 6 >"/evidence/upgrade-modal-$stage-$label.txt" 2>/dev/null
+      # The current real modal had 015.112 at 300%, but the same actual
+      # captured pixels at 250% recover the exact version. Never fuzzy-match.
+      convert "/evidence/upgrade-modal-$stage-$label.png" -resize 250% "/evidence/upgrade-modal-ocr250-$stage-$label.png"
+      tesseract "/evidence/upgrade-modal-ocr250-$stage-$label.png" stdout --psm 6 >"/evidence/upgrade-modal250-$stage-$label.txt" 2>/dev/null
     }
     offline_upgrade_modal() {
       local evidence="$1"
       grep -Fxq "$whats_new" "$evidence" &&
-        grep -Fq -- "$ver Update installed" "$evidence" &&
+        awk -v version="$ver" "{ for(i=1;i<=NF-2;i++) if(\$i==version && \$(i+1)==\"Update\" && \$(i+2)==\"installed\") exact=1 } END { exit !exact }" "$evidence" &&
         grep -Fxq "$offline_notice" "$evidence" &&
         grep -Fxq "Retry loading release notes" "$evidence" &&
         grep -Fxq "Later" "$evidence"
+    }
+    modal_anchor_present() {
+      grep -Fq "$whats_new" "$1" || grep -Fq "$offline_notice" "$1" || grep -Fxq "Retry loading release notes" "$1"
     }
     verify_active_launch_window() {
       local active_pid active_exe
@@ -118,8 +125,11 @@ dbus-run-session -- xvfb-run -a -s '-screen 0 1440x900x24' bash -c '
     if test "$phase" = upgrade; then
       capture_upgrade_modal before
       before="/evidence/upgrade-modal-before-$label.txt"
-      if grep -Fq "$whats_new" "$before" || grep -Fq "$offline_notice" "$before"; then
-        offline_upgrade_modal "$before" || { echo "Unqualified upgrade modal; no dismissal attempted"; exit 1; }
+      before250="/evidence/upgrade-modal250-before-$label.txt"
+      if modal_anchor_present "$before" || modal_anchor_present "$before250"; then
+        # All exact anchors must agree in one recognition, never combine
+        # partial matches from different scales or permissively match versions.
+        offline_upgrade_modal "$before" || offline_upgrade_modal "$before250" || { echo "Unqualified upgrade modal; no dismissal attempted"; exit 1; }
         verify_active_launch_window
         xdotool key --clearmodifiers Escape
         dismissed=false
@@ -127,7 +137,8 @@ dbus-run-session -- xvfb-run -a -s '-screen 0 1440x900x24' bash -c '
           verify_active_launch_window
           capture_upgrade_modal after
           after="/evidence/upgrade-modal-after-$label.txt"
-          if ! grep -Fq "$whats_new" "$after" && ! grep -Fq "$offline_notice" "$after" && ! grep -Fxq "Retry loading release notes" "$after"; then
+          after250="/evidence/upgrade-modal250-after-$label.txt"
+          if ! modal_anchor_present "$after" && ! modal_anchor_present "$after250"; then
             dismissed=true; break
           fi
           sleep .5
