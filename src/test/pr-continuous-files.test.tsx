@@ -586,3 +586,63 @@ it("reads fresh wheel geometry once before pull paint and avoids rendering a hid
     vi.useRealTimers();
   }
 });
+
+it("captures the real handler sample only in expressly armed fixture events, never as application input", () => {
+  const visit = vi.fn();
+  function Fixture() {
+    const scroll = useRef<HTMLDivElement>(null);
+    return (
+      <PrContinuousFiles
+        rows={[{ path: "a.ts" }, { path: "b.ts" }]}
+        active="a.ts"
+        follow={false}
+        enabled
+        jump={null}
+        scrollRef={scroll}
+        onVisible={visit}
+        onClosePreview={noOp}
+        renderFile={(row) => <p>{row.path}</p>}
+      />
+    );
+  }
+  const { unmount } = render(<Fixture />);
+  const pane = screen.getByRole("region", { name: "File changes" });
+  const slot = Symbol.for("ge.fixture.wheel-handler-clock");
+  const event = () =>
+    new WheelEvent("wheel", {
+      deltaY: 50,
+      bubbles: true,
+      cancelable: true,
+    });
+  const sample = (e: WheelEvent) =>
+    Object.getOwnPropertyDescriptor(e, slot)?.value;
+  try {
+    vi.stubEnv("GE_FIXTURE_WHEEL_CLOCK", undefined);
+    const off = event();
+    Object.defineProperty(off, slot, { value: null, writable: true });
+    fireEvent(pane, off);
+    expect(sample(off)).toBeNull();
+    vi.stubEnv("GE_FIXTURE_WHEEL_CLOCK", "1");
+    const unarmed = event();
+    fireEvent(pane, unarmed);
+    expect(Object.hasOwn(unarmed, slot)).toBe(false);
+    const forged = event();
+    const setter = vi.fn();
+    Object.defineProperty(forged, slot, { set: setter });
+    fireEvent(pane, forged);
+    expect(setter).not.toHaveBeenCalled();
+    const armed = event();
+    Object.defineProperty(armed, slot, { value: null, writable: true });
+    const before = performance.now();
+    fireEvent(pane, armed);
+    const after = performance.now();
+    expect(typeof sample(armed)).toBe("number");
+    expect(sample(armed)).toBeGreaterThanOrEqual(before);
+    expect(sample(armed)).toBeLessThanOrEqual(after);
+    // Four packets at nearly the same time cannot force a file switch.
+    expect(visit).not.toHaveBeenCalled();
+  } finally {
+    unmount();
+    vi.unstubAllEnvs();
+  }
+});

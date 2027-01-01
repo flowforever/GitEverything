@@ -1246,6 +1246,16 @@ function PrPagedFiles({
           ? clientHeight
           : 1);
     const now = performance.now();
+    // Only dedicated browser-fixture builds define this flag. The ordinary
+    // production build folds the branch away. The fixture's own synthetic
+    // event carries a write-only observation slot, never an input clock or
+    // callback; application gesture timing still uses this actual sample.
+    if (import.meta.env.GE_FIXTURE_WHEEL_CLOCK === "1" && !event.isTrusted) {
+      const slot = Symbol.for("ge.fixture.wheel-handler-clock");
+      const descriptor = Object.getOwnPropertyDescriptor(event, slot);
+      if (descriptor?.writable && descriptor.value === null)
+        Reflect.defineProperty(event, slot, { value: now });
+    }
     const carry = wheel.current.switched && now - wheel.current.at < quiet;
     if (Math.abs(pixels) < Math.max(0.001, navigationPrefs.noise)) {
       if (

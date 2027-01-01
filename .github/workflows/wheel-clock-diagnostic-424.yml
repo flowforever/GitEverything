@@ -1,0 +1,65 @@
+name: Wheel clock diagnostic 424 (isolated)
+
+# Diagnostic branch only. Never copy this workflow into the product PR or
+# master; it has no package, release, historical admission or full-suite gates.
+on:
+  push:
+    branches: [ci/wheel-clock-diagnostic-424-597cc95]
+
+permissions:
+  contents: read
+
+jobs:
+  wheel-clock-only:
+    name: Actual review wheel-clock diagnostics (fixture only)
+    if: github.event_name == 'push' && github.ref == 'refs/heads/ci/wheel-clock-diagnostic-424-597cc95' && github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v6.1.1
+
+      - name: Install Node
+        uses: actions/setup-node@v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+
+      - name: Install exact dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Verify source identity and run only real review wheel qualification
+        env:
+          CHROME_BIN: google-chrome
+          VITE_GITDESKTOP_FORK_STABLE: "1"
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          out="$RUNNER_TEMP/ge424-wheel-clock-diagnostic"
+          mkdir -p "$out"
+          {
+            echo "source=$GITHUB_SHA"
+            echo "tree=$(git rev-parse HEAD^{tree})"
+            echo "ref=$GITHUB_REF"
+            node --version
+            pnpm --version
+            "$CHROME_BIN" --version
+            sha256sum src/features/pulls/PrContinuousFiles.tsx test/apple-review-browser/check.mjs test/apple-review-browser/qualified-wheel-gesture.mjs test/desktop-layout-browser/build-all.mjs
+          } | tee "$out/source.txt"
+          # The direct check builds only its exact instrumented review fixture.
+          # No cache/reuse of a prior renderer, no product app/native package.
+          node test/apple-review-browser/check.mjs --wheel-clock-only 2>&1 | tee "$out/wheel-clock.log"
+
+      - name: Preserve diagnostic output only
+        if: always() && !cancelled()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: ge424-wheel-clock-only-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ge424-wheel-clock-diagnostic/
+          if-no-files-found: warn
+          retention-days: 3
