@@ -31,20 +31,35 @@ export async function qualifiedWheelGesture({
   let previous = null;
   let maxGap = 0;
   let duration = 0;
+  let durationUpper = 0;
   let events = 0;
   let tailPackets = 0;
   const packet = () => {
     const scheduled = now();
-    const gap = previous === null ? 0 : scheduled - previous;
+    const gap = previous === null ? 0 : scheduled - previous.before;
     maxGap = Math.max(maxGap, gap);
     if (gap >= 40) return false;
     // Delivery is observed in the actual pane's capture listener, not an
     // invented WheelEvent timestamp. Preemption between schedule and delivery
     // invalidates a packet stream just as a delayed browser task does.
-    const delivered = wheel(50);
-    if (!Number.isFinite(delivered) || delivered < scheduled)
+    const observed = wheel(50);
+    // The production clock read is *inside* the native wheel handler, after
+    // geometry inspection. Bracket that read without modifying the app.
+    const delivered =
+      typeof observed === "number"
+        ? { before: observed, after: observed }
+        : observed;
+    if (
+      !Number.isFinite(delivered?.before) ||
+      !Number.isFinite(delivered?.after) ||
+      delivered.before < scheduled ||
+      delivered.after < delivered.before
+    )
       throw new Error("Wheel packet delivery was not observed");
-    const observedGap = previous === null ? 0 : delivered - previous;
+    // Upper bound for two consecutive handler clock samples. A packet
+    // sequence that cannot prove a strict <40ms gap cannot be admitted.
+    const observedGap =
+      previous === null ? 0 : delivered.after - previous.before;
     maxGap = Math.max(maxGap, observedGap);
     if (observedGap >= 40) return false;
     start ??= delivered;
@@ -55,6 +70,7 @@ export async function qualifiedWheelGesture({
     before,
     after: current(),
     duration,
+    durationUpper,
     events,
     tailPackets,
     maxGap,
@@ -77,19 +93,27 @@ export async function qualifiedWheelGesture({
   for (let i = 0; i < 64; i++) {
     if (!packet()) return invalid("push");
     events++;
-    duration = previous - start;
+    duration = previous.before - start.after;
+    durationUpper = previous.after - start.before;
     const qualified = duration >= 100 && events >= 4; // ≥200px at 50px/packet.
-    const error = observedFailure(qualified);
+    const possible = durationUpper >= 100 && events >= 4;
+    const error = observedFailure(possible);
     if (error) return failure(error);
-    // Production's actual sheet marker is synchronous even when the next
-    // file React commit is deferred. A valid pre-threshold input must keep
-    // pulling; the qualifying packet must end that pull, with no tail pull.
-    if (isPulling() !== !qualified)
-      return failure(
-        qualified
-          ? "Qualified packet did not end the pull"
-          : "Pull ended before approved threshold",
-      );
+    // Only claim a duration threshold crossing if the entire handler clock
+    // interval proves it. At an ambiguous boundary, a still-active pull may
+    // legitimately need one more packet; an ended pull gives inconclusive
+    // timing, never a pass. Genuine early/late behavior remains fatal.
+    if (isPulling() && qualified)
+      return failure("Qualified packet did not end the pull");
+    if (!isPulling() && !possible)
+      return failure("Pull ended before approved threshold");
+    if (!isPulling() && !qualified)
+      return {
+        ...snapshot(),
+        invalidHostStream: true,
+        phase: "threshold-clock",
+        error: "Switch crossed an unprovable handler-clock interval",
+      };
     if (qualified) {
       // The first fresh scene (tail=false) proves the threshold packet itself
       // switches exactly one file without any extra input. The separate tail
@@ -119,11 +143,11 @@ export async function qualifiedWheelGesture({
         );
       return { ...snapshot(), next: after, hidden: !hasCue() };
     }
-    const scheduledYield = yieldPacket(previous);
+    const scheduledYield = yieldPacket(previous.before);
     if (scheduledYield) await scheduledYield;
     // Check the application before measuring/retrying the next input. A
     // premature switch followed by a scheduling stall is still a failure.
-    const early = observedFailure(false);
+    const early = observedFailure(possible);
     if (early) return failure(early);
     if (!isPulling()) return failure("Pull ended before approved threshold");
   }

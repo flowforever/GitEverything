@@ -234,3 +234,77 @@ test("expensive actual dispatch needs no extra task delay", async () => {
   assert.equal(r.maxGap, 30);
   assert.equal(f.yields(), 0);
 });
+
+function bracketedFixture({
+  actualThreshold = 100,
+  firstOffset = 0,
+  before = 2,
+  after = 3,
+  fail = false,
+} = {}) {
+  let clock = 0;
+  let started;
+  let pulling = true;
+  let pending = "one";
+  let selected = "one";
+  let sent = 0;
+  return qualifiedWheelGesture({
+    current: () => selected,
+    expectedNext: "two",
+    now: () => clock,
+    wheel: () => {
+      const capture = clock;
+      const handler = capture + (sent === 0 ? firstOffset : before);
+      sent++;
+      started ??= handler;
+      if (!fail && handler - started >= actualThreshold && sent >= 4) {
+        pulling = false;
+        pending = "two";
+      }
+      clock = Math.max(handler, capture + after);
+      return { before: capture, after: clock };
+    },
+    yieldPacket: () => {
+      clock += 10 - after;
+      return Promise.resolve();
+    },
+    settle: async () => {
+      selected = pending;
+    },
+    hasCue: () => false,
+    isPulling: () => pulling,
+  });
+}
+
+test("capture elapsed 100 is not alone a proven handler threshold", async () => {
+  // Handler clock first = 3, packet at capture100 reads 102 (<100 elapsed).
+  // Its still-active pull is legitimate; packet at capture110 proves ≥100.
+  const r = await bracketedFixture({ firstOffset: 3 });
+  assert.equal(r.error, undefined);
+  assert.equal(r.duration, 107);
+  assert.equal(r.durationUpper, 113);
+  assert.equal(r.events, 12);
+  assert.equal(r.after, "two");
+});
+
+test("ambiguous actual switch is not accepted and can use a fresh scene", async () => {
+  const r = await bracketedFixture({ firstOffset: 0 });
+  assert.equal(r.invalidHostStream, true);
+  assert.equal(r.phase, "threshold-clock");
+  assert.equal(r.duration, 97);
+  assert.equal(r.durationUpper, 103);
+});
+
+test("known early actual switch stays a product failure", async () => {
+  const r = await bracketedFixture({ actualThreshold: 60 });
+  assert.equal(r.invalidHostStream, undefined);
+  assert.equal(r.error, "Pull ended before approved threshold");
+});
+
+test("known eligible actual stream without switch stays a product failure", async () => {
+  const r = await bracketedFixture({ firstOffset: 3, fail: true });
+  assert.equal(r.invalidHostStream, undefined);
+  assert.equal(r.error, "Qualified packet did not end the pull");
+  assert.equal(r.duration, 107);
+  assert.equal(r.maxGap, 13);
+});

@@ -836,7 +836,7 @@ try {
               pane.addEventListener("wheel",observe,{capture:true});
               try {pane.dispatchEvent(event);}
               finally {pane.removeEventListener("wheel",observe,{capture:true});}
-              return delivered;
+              return {before:delivered,after:performance.now()};
             },
             expectedNext:${JSON.stringify(expectedNext)},
             tail:${JSON.stringify(tail)},

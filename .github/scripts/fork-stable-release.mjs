@@ -64,6 +64,24 @@ export function nextRelease(version, existing) {
   }
 }
 
+// Keep legacy tags readable while carrying all accumulated release increments forward.
+export function nextAutomaticVersion(previous) {
+  assert.match(previous, versionPattern);
+  const [major, minor, patch] = previous.split(".").map(Number);
+  const total = (major * 10 + minor) * 50 + patch + 1;
+  assert.ok(Number.isSafeInteger(total), "Invalid cumulative stable release version");
+  const next = `${Math.floor(total / 500)}.${Math.floor(total / 50) % 10}.${total % 50}`;
+  assertNewStableVersion(next);
+  assert.ok(compareVersions(next, previous) > 0, "Fork stable version must increase");
+  return next;
+}
+
+function assertNewStableVersion(version) {
+  assert.match(version, versionPattern);
+  const [, minor, patch] = version.split(".").map(Number);
+  assert.ok(minor < 10 && patch < 50, "New stable release requires minor 0–9 and patch 0–49");
+}
+
 function checkedPubkey(pubkey) {
   assert.ok(pubkey, "Configure GITDESKTOP_FORK_STABLE_UPDATER_PUBKEY");
   assert.equal(pubkey, Buffer.from(pubkey, "base64").toString("base64"));
@@ -160,6 +178,7 @@ function current() {
   const commit = automatic ? process.env.FORK_STABLE_SOURCE_SHA : process.env.GITHUB_SHA;
   const version = process.env.FORK_STABLE_VERSION;
   assert.match(commit, shaPattern);
+  assertNewStableVersion(version);
   nextRelease(version, []);
   return { commit, version };
 }
@@ -210,8 +229,7 @@ export function releasePlan(baseTag, commit, cwd) {
   git(["merge-base", "--is-ancestor", base, commit], cwd);
   const fragments = userChanges(base, commit, cwd);
   if (!fragments.length) return { release: false, base, commit };
-  const [major, minor, patch] = baseTag.slice(6).split(".").map(Number);
-  const version = `${major}.${minor}.${patch + 1}`;
+  const version = nextAutomaticVersion(baseTag.slice(6));
   nextRelease(version, [baseTag]);
   return { release: true, base, commit, version, fragments };
 }

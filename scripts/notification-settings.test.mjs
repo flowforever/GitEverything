@@ -14,6 +14,7 @@
 // here, and frontend.yml's installed step is the enforced run.
 import assert from "node:assert/strict";
 import {
+  copyFileSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -218,6 +219,12 @@ test("the missing-key heal check fails against a heal without default fill", asy
   writeFileSync(path.join(mutantDir, "package.json"), '{ "type": "module" }');
   const settingsDir = path.join(mutantDir, "src", "lib", "settings");
   mkdirSync(settingsDir, { recursive: true });
+  // Preserve heal.ts's real relative runtime dependency in the isolated
+  // mutant tree; the src hook only maps @/ imports back to the original.
+  copyFileSync(
+    new URL("./diff-navigation-profile.ts", HEAL_SOURCE),
+    path.join(settingsDir, "diff-navigation-profile.ts"),
+  );
   const mutantFile = path.join(settingsDir, "heal.ts");
   writeFileSync(mutantFile, text);
 
