@@ -99,6 +99,13 @@ export async function verifyFileNavigationKeys({
         `(() => {const r=document.querySelector(${JSON.stringify(group)}).getBoundingClientRect();return {width:r.width,height:r.height};})()`,
       );
     const idleGeometry = await groupGeometry();
+    assert.equal(
+      await evaluate(
+        `(() => { const nav=document.querySelector(${JSON.stringify(group)}); return !!nav?.closest("[data-review-file-header]") && ["Previous changed file","Next changed file","Back in file history","Forward in file history"].every(label=>[...document.querySelectorAll("button")].filter(e=>e.getAttribute("aria-label")===label && !e.closest("[inert]")).length===1); })()`,
+      ),
+      true,
+      "one file-navigation group in active file header",
+    );
     // Enter through the actual tab order rather than invoking element.focus().
     for (
       let i = 0;
@@ -153,6 +160,46 @@ export async function verifyFileNavigationKeys({
     assert.equal(await focused(), true);
     await key("ArrowDown", 8);
     assert.equal(await current(), order[1]); // Shift+Down is not navigation.
+    const backPoint = await evaluate(
+      `(() => {const r=document.querySelector('button[aria-label="Back in file history"]').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};})()`,
+    );
+    for (const type of ["mousePressed", "mouseReleased"])
+      await send("Input.dispatchMouseEvent", {
+        type,
+        ...backPoint,
+        button: "right",
+        clickCount: 1,
+      });
+    await until(
+      () =>
+        evaluate(
+          `document.querySelector('button[aria-label="Back in file history"]')?.getAttribute("aria-expanded")==="true"`,
+        ),
+      "right-click history popover",
+    );
+    assert.equal(await current(), order[1]);
+    assert.ok(
+      await evaluate(
+        `[...document.querySelectorAll('[role="dialog"]')].some(e=>e.textContent.includes("Back history") && e.querySelector("button[title]"))`,
+      ),
+    );
+    await key("Escape");
+    await until(
+      () =>
+        evaluate(
+          `document.querySelector('button[aria-label="Back in file history"]')?.getAttribute("aria-expanded")==="false"`,
+        ),
+      "closed history popover",
+    );
+    console.log(
+      "GE_RENDERER_CHECK " +
+        JSON.stringify({
+          id: "GE-DIF-007",
+          check: "active-header-file-controls-and-right-click-history",
+          variant: `${layout}/${theme}/${width}`,
+        }),
+    );
+
     await click('input[aria-label="Filter files by path"]');
     await send("Input.insertText", { text: "src" });
     await key("ArrowLeft");

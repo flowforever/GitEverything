@@ -60,6 +60,8 @@ In the stable app, use **Automatic update check frequency** on this page to choo
 
 In the stable update dialog, expand **View release notes** to read the releases after your installed version, through the offered update, newest first. The notes load on demand. When the full history is unavailable, the app can show recent releases instead. Use **Open GitHub Releases** for the complete list. Notes do not affect the signed download.
 
+After launching a newer installed stable version, **What's New** opens with changes since the last version that ran, including releases you skipped. **Continue** or close after complete notes load to acknowledge the range; it will not repeat. If the notes are incomplete or unavailable, **Later** dismisses the dialog without marking them read. Retry or reopen from **Settings → About → What's New**. The first observed installation, an unchanged version and a downgrade do not open a new update notice. Previously loaded complete notes remain available offline.
+
 A missing CLI login affects its forge features, but the GitEverything stable updater does not require a `gh` login. See [troubleshooting](troubleshooting.md).
 
 ### Diagnostic logs

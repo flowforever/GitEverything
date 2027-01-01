@@ -44,6 +44,13 @@ import {
 } from "@/lib/stores/work-documents";
 import { toastError } from "@/lib/toast";
 import { startViewTransition } from "@/lib/view-transition";
+import {
+  EMPTY_WORKSPACE_TAB_HISTORY,
+  recordWorkspaceTab,
+  type WorkspaceTabHistory,
+  type WorkspaceTabReplay,
+  workspaceHistoryTarget,
+} from "./workspace-tab-history";
 
 export type AppView =
   | "welcome"
@@ -338,6 +345,8 @@ function isEmptyDraft(d: CommitDraft): boolean {
 export interface UiState {
   view: AppView;
   workDocuments: WorkDocuments;
+  workspaceTabHistory: WorkspaceTabHistory;
+  goWorkspaceHistory: (direction: -1 | 1) => void;
   repositorySourceFocus: { id: string; epoch: number } | null;
   openRepositorySource: (document: RepositoryDocument) => void;
   workDocumentConnection: {
@@ -351,6 +360,7 @@ export interface UiState {
   activateWorkDocument: (
     target: string | MrDocument,
     closeDocumentId?: string,
+    beforeLanding?: () => void,
   ) => Promise<void>;
   addBackgroundWorkDocument: (document: MrDocument) => void;
   closeWorkDocument: (id: string) => void;
@@ -578,6 +588,9 @@ export interface UiState {
    *  survives openRepo's own reset. */
   openPr: (target: {
     document?: MrDocument;
+    /** My Work has already proven the exact checkout and MR identity. Paint
+     * the detail shell immediately; its own hooks load ordinary shell data. */
+    immediateProvenReview?: boolean;
     closeDocumentId?: string;
     /** The detached owner transferring this document back to the main window. */
     returningWindowLabel?: string;
@@ -993,6 +1006,45 @@ export const useUiStore = create<UiState>()((set, get) => {
     view: "mywork",
     previousView: "mywork",
     workDocuments: { documents: [], activeId: null },
+    workspaceTabHistory: {
+      ...EMPTY_WORKSPACE_TAB_HISTORY,
+      entries: ["home"],
+      index: 0,
+    },
+    goWorkspaceHistory: (direction) => {
+      // Do not arm a history traversal until Settings has agreed to leave.
+      if (interceptSettingsLeave(() => get().goWorkspaceHistory(direction)))
+        return;
+      const replay = workspaceHistoryTarget(get(), direction);
+      if (!replay) return;
+      // Arm immediately before the real selection lands. Failed checkout proof,
+      // detached windows, or superseded async navigation cannot move the cursor.
+      const mark = () => armWorkspaceTabReplay(replay);
+      switch (replay.id) {
+        case "home":
+          mark();
+          get().openMyWork();
+          break;
+        case "repositories":
+          mark();
+          get().openRepositories();
+          break;
+        case "settings":
+          mark();
+          get().openSettings();
+          break;
+        case "help":
+          mark();
+          get().openHelp();
+          break;
+        case "all-worktrees":
+          mark();
+          get().openAllWorktrees();
+          break;
+        default:
+          void get().activateWorkDocument(replay.id, undefined, mark);
+      }
+    },
     workDocumentConnection: null,
     clearWorkDocumentConnection: () => set({ workDocumentConnection: null }),
     workCategory: "mine",
@@ -1026,6 +1078,7 @@ export const useUiStore = create<UiState>()((set, get) => {
       startViewTransition(() =>
         set({
           view: "welcome",
+          repositorySourceFocus: null,
           previousView: "welcome",
           workDocuments: { ...get().workDocuments, activeId: null },
         }),
@@ -1069,10 +1122,10 @@ export const useUiStore = create<UiState>()((set, get) => {
         };
       });
     },
-    activateWorkDocument: async (target, closeDocumentId) => {
+    activateWorkDocument: async (target, closeDocumentId, beforeLanding) => {
       if (
         interceptSettingsLeave(() =>
-          get().activateWorkDocument(target, closeDocumentId),
+          get().activateWorkDocument(target, closeDocumentId, beforeLanding),
         )
       )
         return;
@@ -1081,6 +1134,7 @@ export const useUiStore = create<UiState>()((set, get) => {
         (entry) => repositoryDocumentId(entry) === id,
       );
       if (repository?.sourceSnapshot) {
+        beforeLanding?.();
         get().openRepositorySource(repository);
         if (closeDocumentId && closeDocumentId !== id)
           set((state) => ({
@@ -1092,7 +1146,11 @@ export const useUiStore = create<UiState>()((set, get) => {
         focusedRepositorySource(get()) &&
         (focusedWorkDocument(get()) ?? focusedRepositoryDocument(get())) === id
       ) {
-        bumpEpochNow();
+        beforeLanding?.();
+        set((state) => ({
+          repositorySourceFocus: null,
+          interactionEpoch: state.interactionEpoch + 1,
+        }));
         return;
       }
       if (repository) {
@@ -1108,6 +1166,7 @@ export const useUiStore = create<UiState>()((set, get) => {
           get().openRepo(info, {
             documentId: id,
             closeDocumentId,
+            beforeSelect: beforeLanding,
             stillValid: (epoch) =>
               get().interactionEpoch === epoch &&
               get().workDocuments.repositories?.some(
@@ -1152,6 +1211,7 @@ export const useUiStore = create<UiState>()((set, get) => {
         section: doc.section ?? null,
         document: doc,
         closeDocumentId,
+        beforeSelect: beforeLanding,
         stillValid: (epoch) =>
           get().interactionEpoch === epoch &&
           (!existing ||
@@ -1481,11 +1541,16 @@ export const useUiStore = create<UiState>()((set, get) => {
           });
           target.onApplied?.();
         }, motion);
-      // A cross-repo jump holds on the new repo's shell warm-up, as a picked
-      // open does, and yields to any newer open or navigation; a same-repo jump
-      // (or one made before a warm-up is registered) lands now, unchanged.
+      // Other cross-repo jumps retain their shell warm-up and supersession
+      // checks. A review whose caller already completed checkout resolution
+      // can paint its own detail shell while ordinary repository hooks load.
       const warm =
-        get().repoPath !== target.repoPath
+        get().repoPath !== target.repoPath &&
+        !(
+          target.immediateProvenReview &&
+          target.kind === "remote" &&
+          target.document
+        )
           ? claimWarmRepoShell(target.repoPath)
           : null;
       if (!warm) {
@@ -1795,12 +1860,19 @@ export const useUiStore = create<UiState>()((set, get) => {
       })),
     openSettings: (target) => {
       if (forwardRepoWindowNavigation({ kind: "settings", target })) return;
-      if (!target && get().view === "settings" && get().settingsTabOpen) return;
+      if (
+        !target &&
+        get().view === "settings" &&
+        get().settingsTabOpen &&
+        !focusedRepositorySource(get())
+      )
+        return;
       bumpEpochNow();
       startViewTransition(() => {
         const { view } = get();
         set({
           view: "settings",
+          repositorySourceFocus: null,
           settingsTarget: target ?? null,
           settingsTabOpen: true,
           previousView: isOverlayView(view) ? get().previousView : view,
@@ -1869,13 +1941,19 @@ export const useUiStore = create<UiState>()((set, get) => {
     openHelp: () => {
       if (interceptSettingsLeave(() => get().openHelp())) return;
       if (forwardRepoWindowNavigation({ kind: "help" })) return;
-      if (get().view === "help" && get().helpTabOpen) return;
+      if (
+        get().view === "help" &&
+        get().helpTabOpen &&
+        !focusedRepositorySource(get())
+      )
+        return;
       recordDiagnostic("help_tab_open_started");
       bumpEpochNow();
       startViewTransition(() => {
         const { view } = get();
         set({
           view: "help",
+          repositorySourceFocus: null,
           helpTabOpen: true,
           previousView: isOverlayView(view) ? get().previousView : view,
         });
@@ -1897,13 +1975,19 @@ export const useUiStore = create<UiState>()((set, get) => {
     openAllWorktrees: () => {
       if (interceptSettingsLeave(() => get().openAllWorktrees())) return;
       if (forwardRepoWindowNavigation({ kind: "all-worktrees" })) return;
-      if (get().view === "all-worktrees" && get().allWorktreesTabOpen) return;
+      if (
+        get().view === "all-worktrees" &&
+        get().allWorktreesTabOpen &&
+        !focusedRepositorySource(get())
+      )
+        return;
       recordDiagnostic("all_worktrees_tab_open_started");
       bumpEpochNow();
       startViewTransition(() => {
         const { view } = get();
         set({
           view: "all-worktrees",
+          repositorySourceFocus: null,
           allWorktreesTabOpen: true,
           previousView: isOverlayView(view) ? get().previousView : view,
         });
@@ -1973,6 +2057,7 @@ export const useUiStore = create<UiState>()((set, get) => {
         }
         set({
           view: "mywork",
+          repositorySourceFocus: null,
           previousView: "mywork",
           workDocuments: { ...state.workDocuments, activeId: null },
         });
@@ -2202,6 +2287,24 @@ useUiStore.subscribe((next, prev) => {
   );
   if (navHistory !== next.navHistory || workDocuments !== next.workDocuments)
     useUiStore.setState({ navHistory, workDocuments });
+});
+
+// A replay is authenticated by its exact history object and arrival identity.
+// The marker only survives this synchronous selection task, not another user event.
+let workspaceTabReplay: WorkspaceTabReplay | undefined;
+function armWorkspaceTabReplay(replay: WorkspaceTabReplay) {
+  workspaceTabReplay = replay;
+  queueMicrotask(() => {
+    if (workspaceTabReplay === replay) workspaceTabReplay = undefined;
+  });
+}
+useUiStore.subscribe((_next, prev) => {
+  const state = useUiStore.getState();
+  const history = recordWorkspaceTab(state, workspaceTabReplay, prev);
+  if (history !== state.workspaceTabHistory) {
+    workspaceTabReplay = undefined;
+    useUiStore.setState({ workspaceTabHistory: history });
+  }
 });
 
 const repositoryOpenClaims = createOpenClaims(

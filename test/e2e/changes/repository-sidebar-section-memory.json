@@ -1,0 +1,14 @@
+{
+  "kind": "fix",
+  "rationale": "Preserve unclamped repository rail section heights over actual repository tab navigation and Review remounts in the current application session; use synthetic fixtures and exact checkout/section identity, no disk persistence or historical admission.",
+  "fragments": [
+    "changelog.d/fixed-repository-rail-section-memory.md"
+  ],
+  "cases": [
+    "GE-APP-003"
+  ],
+  "assertions": [
+    "src/test/repository-rail-section-resize.test.tsx",
+    "test/apple-repo-browser/rail-section-resize-check.mjs"
+  ]
+}

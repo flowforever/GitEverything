@@ -307,6 +307,50 @@
         {
           "path": "src/test/last-checkout-store.test.ts",
           "title": "keeps an existing record's mainPath when the list read fails"
+        },
+        {
+          "path": "src/test/whats-new-state.test.ts",
+          "title": "does not invent a previous installed version on first adoption"
+        },
+        {
+          "path": "src/test/whats-new-state.test.ts",
+          "title": "uses the former getVersion-backed run marker without acknowledging it"
+        },
+        {
+          "path": "src/test/whats-new-state.test.ts",
+          "title": "retains an incomplete upgrade across restarts and extends skipped releases"
+        },
+        {
+          "path": "src/test/whats-new-state.test.ts",
+          "title": "requires complete exact release-history evidence before acknowledgement"
+        },
+        {
+          "path": "src/test/whats-new-state.test.ts",
+          "title": "acknowledges complete current history only and reopens it offline without repeating"
+        },
+        {
+          "path": "src/test/whats-new-state.test.ts",
+          "title": "does not pop on downgrade and does not repeat an acknowledged reinstall"
+        },
+        {
+          "path": "src/test/whats-new-state.test.ts",
+          "title": "fails closed on corrupt stored history"
+        },
+        {
+          "path": "src/test/whats-new-dialog.test.tsx",
+          "title": "shows the complete skipped range, renders notes as text, and saves acknowledgement only on Continue"
+        },
+        {
+          "path": "src/test/whats-new-dialog.test.tsx",
+          "title": "retains incomplete and failed notes as unread while allowing retry"
+        },
+        {
+          "path": "src/test/whats-new-dialog.test.tsx",
+          "title": "does not mark a history read when storage acknowledgement fails"
+        },
+        {
+          "path": "src/test/whats-new-dialog.test.tsx",
+          "title": "does not open a new-install dialog and provides explicit release history access"
         }
       ]
     },
@@ -346,6 +390,10 @@
         },
         {
           "path": "src/test/repository-rail-section-resize.test.tsx",
+          "title": "keeps distinct heights over repository and review remounts, including narrow-window clamping"
+        },
+        {
+          "path": "src/test/repository-rail-section-resize.test.tsx",
           "title": "does not change other consumers of Opened Files or standalone CommitBox"
         }
       ]
@@ -356,6 +404,46 @@
       "platform": "linux",
       "coverage": "partial-subchecks",
       "assertions": [
+        {
+          "path": "src/test/work-document-tabs.test.tsx",
+          "title": "traverses actual visits, truncates forward on new navigation and keeps file navigation separate (horizontal)"
+        },
+        {
+          "path": "src/test/work-document-tabs.test.tsx",
+          "title": "traverses actual visits, truncates forward on new navigation and keeps file navigation separate (vertical)"
+        },
+        {
+          "path": "src/test/work-document-tabs.test.tsx",
+          "title": "traverses actual visits, truncates forward on new navigation and keeps file navigation separate (compact)"
+        },
+        {
+          "path": "src/test/work-document-tabs.test.tsx",
+          "title": "keeps the same history across layout change and skips a closed inactive tab"
+        },
+        {
+          "path": "src/test/work-document-tabs.test.tsx",
+          "title": "removes a closed current tab and treats reopening its identity as a new visit"
+        },
+        {
+          "path": "src/test/work-document-tabs.test.tsx",
+          "title": "retains a guarded Settings draft until the original leave guard resumes"
+        },
+        {
+          "path": "src/test/work-document-tabs.test.tsx",
+          "title": "replays independently visited MR tabs using the ordinary validated activation and skips closed MRs"
+        },
+        {
+          "path": "src/test/work-document-tabs.test.tsx",
+          "title": "replays read-only source tab visits without losing the ordinary MR they cover"
+        },
+        {
+          "path": "src/test/work-document-tabs.test.tsx",
+          "title": "records a single visit when leaving a source tab for a different workspace tab"
+        },
+        {
+          "path": "src/test/work-document-tabs.test.tsx",
+          "title": "does not traverse while a modal blocks workspace navigation"
+        },
         {
           "path": "src/test/work-document-tabs.test.tsx",
           "title": "opens once, keeps its entry on another work tab, and closes without changing the current view when inactive"
@@ -1027,6 +1115,22 @@
         {
           "path": "src/test/bitbucket-discussion-state.test.tsx",
           "title": "subscribes before initial proof, discards stale state, and hides on local or detached-window account mutation"
+        },
+        {
+          "path": "src/test/mywork-existing-checkout.test.tsx",
+          "title": "does not wait for unrelated repository shell warmup after exact MR proof"
+        },
+        {
+          "path": "src/test/mywork-existing-checkout.test.tsx",
+          "title": "immediately acknowledges opening an already-known MR while re-proving checkout identity"
+        },
+        {
+          "path": "src/test/mywork-existing-checkout.test.tsx",
+          "title": "probes independent fallback hints in parallel but keeps exact preference order"
+        },
+        {
+          "path": "src/test/mywork-existing-checkout.test.tsx",
+          "title": "retires the batch without reading another origin when the user navigates away"
         }
       ]
     },
@@ -1415,6 +1519,18 @@
         {
           "path": "src/test/pr-file-history.test.tsx",
           "title": "keeps unchanged opened files across a section remount and exposes them in the single collapsed-sidebar popover"
+        },
+        {
+          "path": "src/test/diff-navigation-options.test.tsx",
+          "title": "updates every mounted diff preference and survives a fresh query client reload"
+        },
+        {
+          "path": "src/test/diff-navigation-settings.test.ts",
+          "title": "retains the chosen preset and custom values across disk JSON round trip"
+        },
+        {
+          "path": "src/test/diff-navigation-settings.test.ts",
+          "title": "a stale bulk Settings Save cannot overwrite the latest diff preference"
         }
       ]
     },
@@ -1455,6 +1571,22 @@
         {
           "path": "src/test/markdown-change-nav.test.tsx",
           "title": "navigates actual rendered Markdown diff regions and stops at boundary"
+        },
+        {
+          "path": "src/test/pr-file-history-button.test.tsx",
+          "title": "short-click steps once; right-click opens corresponding selectable history"
+        },
+        {
+          "path": "src/test/pr-file-history-button.test.tsx",
+          "title": "long hold opens forward menu without stepping on release"
+        },
+        {
+          "path": "src/test/pr-file-history.test.tsx",
+          "title": "drops the forward branch after a new file and coalesces repeated picks"
+        },
+        {
+          "path": "src/test/file-scroll-transition.test.ts",
+          "title": "skips animation if reduced motion, disabled or unrelated target"
         }
       ]
     },
@@ -2131,6 +2263,22 @@
         {
           "path": "src/test/pr-file-edge-gesture.test.ts",
           "title": "does not page a discrete fast burst from inside or a three-notch burst under 180ms"
+        },
+        {
+          "path": "src/test/diff-navigation-gesture.test.ts",
+          "title": "rejects distance-only and time-only pushes"
+        },
+        {
+          "path": "src/test/diff-navigation-gesture.test.ts",
+          "title": "prevents an internal scroll at the short boundary from skipping"
+        },
+        {
+          "path": "src/test/diff-navigation-gesture.test.ts",
+          "title": "optional hold-and-release commits only after quiet"
+        },
+        {
+          "path": "src/test/diff-navigation-pane.test.tsx",
+          "title": "default paged MR uses persisted balanced thresholds, hidden cue and short-file height"
         }
       ]
     },

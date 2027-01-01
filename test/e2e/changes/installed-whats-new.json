@@ -1,0 +1,14 @@
+{
+  "kind": "feature",
+  "rationale": "Show public stable release history only after a real upgraded application run, preserving exact prior run and acknowledgement; unavailable or partial histories stay unread; no historical admission.",
+  "fragments": [
+    "changelog.d/added-installed-whats-new.md"
+  ],
+  "cases": [
+    "GE-APP-002"
+  ],
+  "assertions": [
+    "src/test/whats-new-state.test.ts",
+    "src/test/whats-new-dialog.test.tsx"
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "kind": "feature",
+  "rationale": "Workspace Back and Forward traverse only live visited tab identities in arrival order, without changing file navigation, replaying closed tabs, bypassing guards, or moving the existing layout control; current source assertion only.",
+  "fragments": [
+    "changelog.d/added-workspace-tab-visit-history.md"
+  ],
+  "cases": [
+    "GE-APP-004"
+  ],
+  "assertions": [
+    "src/test/work-document-tabs.test.tsx",
+    "test/workspace-tab-history-browser/check.mjs"
+  ]
+}

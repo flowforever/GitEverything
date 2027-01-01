@@ -53,6 +53,7 @@ import {
   reviewPartialsKey,
 } from "@/lib/pulls/reviews-history";
 import { queryClient } from "@/lib/query-client";
+import { DEFAULT_DIFF_NAVIGATION } from "@/lib/settings/diff-navigation-profile";
 import { DEFAULT_SETTINGS } from "@/lib/settings/heal";
 import { settingsKeys } from "@/lib/settings/queries";
 import { useDiffLayoutStore } from "@/lib/stores/diff-layout";
@@ -277,6 +278,27 @@ const client = documentation
 if (documentation) client.setDefaultOptions({ queries: { retry: false } });
 const fixtureSettings = {
   ...structuredClone(DEFAULT_SETTINGS),
+  ...(query.has("legacy-edge")
+    ? {
+        diffNavigation: {
+          ...DEFAULT_DIFF_NAVIGATION,
+          preset: "custom" as const,
+          distance: 120,
+          release: 160,
+          minMs: 180,
+          ticks: 3,
+          noise: 2,
+          linePx: 16,
+          decelerate: true,
+          legacyNotch: true,
+          commitRelease: true,
+          shortFill: 100,
+          shortGuard: false,
+          showCue: true,
+          slide: false,
+        },
+      }
+    : {}),
   diffFileListCollapsed: query.has("collapsed-file-list"),
   ...(designDiff ? { diffViewMode: "split" as const } : {}),
   ...(reviewScene

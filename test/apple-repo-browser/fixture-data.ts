@@ -35,6 +35,8 @@ export const initialTab: RepoTab =
           ? "history"
           : "tags";
 export const repo = "/synthetic/orbit-ui/.worktrees/nav";
+export const secondRepo = "/synthetic/orbit-other/.worktrees/nav";
+export const railNavigation = params.has("rail-navigation");
 const mainRepo = "/synthetic/orbit-ui";
 export const settings = {
   ...DEFAULT_SETTINGS,
@@ -364,6 +366,7 @@ mockIPC(
 installTransport({
   async invoke<T>(command: string, payload?: unknown): Promise<T> {
     const args = payload as {
+      path?: string;
       filePath?: string;
       hash?: string;
       rev?: string | null;
@@ -385,6 +388,25 @@ installTransport({
     )
       await loadingGate;
     switch (command) {
+      case "validate_repo":
+        if (!railNavigation || (args.path !== repo && args.path !== secondRepo))
+          throw new Error("Unexpected synthetic repository navigation path");
+        return {
+          root: args.path,
+          name: args.path === repo ? "orbit-ui" : "orbit-other",
+        } as T;
+      case "repo_origin_path":
+        if (
+          !railNavigation ||
+          (args.repoPath !== repo && args.repoPath !== secondRepo)
+        )
+          throw new Error("Unexpected synthetic origin path");
+        return {
+          host: "git.example.test",
+          authority: "git.example.test",
+          path: args.repoPath === repo ? "demo/orbit-ui" : "demo/orbit-other",
+          provider: "gitlab",
+        } as T;
       case "forge_status":
         return forge as T;
       case "forge_pr_list_page":

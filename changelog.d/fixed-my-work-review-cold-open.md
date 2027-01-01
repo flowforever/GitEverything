@@ -1,0 +1,1 @@
+- Acknowledge MR openings immediately in My Work, prove fallback checkouts in bounded parallel groups, and load the review shell without waiting for unrelated repository prefetch after checkout resolution.

@@ -1,4 +1,3 @@
-import { ArrowDownIcon, ArrowUpIcon } from "@phosphor-icons/react";
 import { type KeyboardEvent, type ReactNode, useMemo } from "react";
 import { Button } from "@/components/ui/button";
 import { hasChordModifier } from "@/lib/hotkeys/binding";
@@ -124,7 +123,17 @@ export function PrChangedFilesNav({
         disabled={disabled || previousPath === null}
         onClick={selectPrevious}
       >
-        <ArrowUpIcon aria-hidden />
+        <svg
+          aria-hidden
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <path d="M5 3h6l3 3v14H5zM11 3v4h4M17 18V8m0 0-3 3m3-3 3 3" />
+        </svg>
       </Button>
       <Button
         variant="ghost"
@@ -134,7 +143,17 @@ export function PrChangedFilesNav({
         disabled={disabled || nextPath === null}
         onClick={selectNext}
       >
-        <ArrowDownIcon aria-hidden />
+        <svg
+          aria-hidden
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <path d="M5 3h6l3 3v14H5zM11 3v4h4M17 8v10m0 0-3-3m3 3 3-3" />
+        </svg>
       </Button>
     </span>
   );
@@ -146,10 +165,11 @@ export function PrChangedFilesNav({
       aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight"
       aria-disabled={disabled || undefined}
       title="File navigation: ↑ / ↓ changed files, ← / → file history"
-      className="review-workbench-file-navigation ml-auto inline-flex shrink-0 items-center gap-1 rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"
+      className="review-workbench-file-navigation inline-flex shrink-0 items-center gap-1 rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"
       onKeyDown={handleNavigationKey}
     >
       {historyControls}
+      <span aria-hidden className="mx-0.5 h-3.5 w-px shrink-0 bg-border" />
       {changedControls}
     </span>
   ) : (

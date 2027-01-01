@@ -8,6 +8,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { OpenedFilesSection } from "@/components/opened-files";
+import { useRailSectionPreferences } from "@/components/rail-section-resize";
 import { CommitBox } from "@/features/commit/CommitBox";
 
 vi.mock("@/features/commit/useCommitSubmit", async () => {
@@ -46,6 +47,7 @@ let railHeight = 680;
 let changesHeight = 520;
 beforeEach(() => {
   callbacks.clear();
+  useRailSectionPreferences.setState({ heights: {} });
   railHeight = 680;
   changesHeight = 520;
   vi.stubGlobal(
@@ -87,12 +89,13 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
-function mount(resizable = true) {
+function mount(resizable = true, repoPath = "/synthetic/repo") {
   return render(
     <div className="ge-rail-content">
       <div data-repository-changes-panel="">
         <OpenedFilesSection
           resizable={resizable}
+          resizeRepoPath={repoPath}
           model={{
             paths: Array.from({ length: 10 }, (_, i) => `src/f${i}.ts`),
             current: null,
@@ -101,7 +104,7 @@ function mount(resizable = true) {
           }}
         />
       </div>
-      <CommitBox repoPath="/synthetic/repo" resizable={resizable} />
+      <CommitBox repoPath={repoPath} resizable={resizable} />
     </div>,
   );
 }
@@ -195,6 +198,43 @@ describe("repository collapsible rail resizing", () => {
     expect(screen.getByPlaceholderText("Commit title")).toHaveValue(
       "Keep draft",
     );
+  });
+  it("keeps distinct heights over repository and review remounts, including narrow-window clamping", () => {
+    const a = mount(true, "/synthetic/repo-a");
+    fireEvent.keyDown(openedHandle(), { key: "ArrowUp", shiftKey: true });
+    fireEvent.click(screen.getByRole("button", { name: "Commit" }));
+    fireEvent.keyDown(commitHandle(), { key: "ArrowUp" });
+    expect(bodyFor(openedHandle()).style.height).toBe("176px");
+    expect(bodyFor(commitHandle()).style.height).toBe("268px");
+    a.unmount();
+    const b = mount(true, "/synthetic/repo-b");
+    expect(bodyFor(openedHandle()).style.height).toBe("");
+    fireEvent.keyDown(openedHandle(), { key: "ArrowDown" });
+    fireEvent.click(screen.getByRole("button", { name: "Commit" }));
+    expect(bodyFor(commitHandle()).style.height).toBe("");
+    fireEvent.keyDown(commitHandle(), { key: "ArrowDown" });
+    expect(bodyFor(openedHandle()).style.height).toBe("136px");
+    expect(bodyFor(commitHandle()).style.height).toBe("252px");
+    b.unmount();
+    changesHeight = 245;
+    railHeight = 400;
+    const aAgain = mount(true, "/synthetic/repo-a");
+    fireEvent.click(screen.getByRole("button", { name: "Commit" }));
+    expect(bodyFor(openedHandle()).style.height).toBe("25px");
+    expect(bodyFor(commitHandle()).style.height).toBe("80px");
+    // Review temporarily unmounts the repository. Its size is not a resize.
+    aAgain.unmount();
+    changesHeight = 520;
+    railHeight = 680;
+    const restoredA = mount(true, "/synthetic/repo-a");
+    fireEvent.click(screen.getByRole("button", { name: "Commit" }));
+    expect(bodyFor(openedHandle()).style.height).toBe("176px");
+    expect(bodyFor(commitHandle()).style.height).toBe("268px");
+    restoredA.unmount();
+    mount(true, "/synthetic/repo-b");
+    fireEvent.click(screen.getByRole("button", { name: "Commit" }));
+    expect(bodyFor(openedHandle()).style.height).toBe("136px");
+    expect(bodyFor(commitHandle()).style.height).toBe("252px");
   });
   it("does not change other consumers of Opened Files or standalone CommitBox", () => {
     mount(false);

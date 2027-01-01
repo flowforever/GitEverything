@@ -993,8 +993,28 @@
   position: relative;
 }
 .review-paged-frame {
+  position: relative;
   overflow: clip;
   background: var(--review-raised);
+}
+.review-file-transition-layer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+  z-index: 5;
+}
+.review-file-transition-page {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  pointer-events: none;
+  background: var(--review-raised);
+}
+.review-file-transition-layer * {
+  pointer-events: none !important;
 }
 @media (prefers-reduced-motion: no-preference) {
   .review-paged-sheet {

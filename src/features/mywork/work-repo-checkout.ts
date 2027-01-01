@@ -134,3 +134,43 @@ export function workRepoRecent(
     lastOpenedAt: new Date().toISOString(),
   };
 }
+
+/** Keep preference order exact without serializing unrelated fallback
+ * directories. The preferred candidate is tried alone (common fast path).
+ * Subsequent candidates are probed in bounded batches; an earlier valid
+ * candidate wins even if a later one answers sooner. After a winner or newer
+ * navigation, outstanding validations cannot begin their origin read. */
+const FALLBACK_PROOF_CONCURRENCY = 4;
+
+export async function proveOrderedWorkRepoCandidates(
+  item: MyWorkItem,
+  candidates: readonly RecentRepo[],
+  stillValid: () => boolean,
+): Promise<RecentRepo | null> {
+  let finished = false;
+  const current = () => !finished && stillValid();
+  const prove = async (candidate: RecentRepo): Promise<RecentRepo | null> => {
+    const info = await proveWorkRepoCheckout(item, candidate.path, current);
+    return info && current()
+      ? { ...candidate, ...workRepoRecent(item, info) }
+      : null;
+  };
+  try {
+    if (candidates.length === 0 || !current()) return null;
+    const first = await prove(candidates[0]);
+    if (!current() || first) return current() ? first : null;
+    const concurrency = item.isPullRequest ? FALLBACK_PROOF_CONCURRENCY : 1;
+    for (let start = 1; start < candidates.length; start += concurrency) {
+      if (!current()) return null;
+      const pending = candidates.slice(start, start + concurrency).map(prove);
+      for (const proof of pending) {
+        const result = await proof;
+        if (!current()) return null;
+        if (result) return result;
+      }
+    }
+    return null;
+  } finally {
+    finished = true;
+  }
+}

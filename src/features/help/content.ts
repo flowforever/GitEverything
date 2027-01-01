@@ -5113,7 +5113,10 @@ for updates on entry. **Check for updates** retries. Stable builds check at
 launch and the selected interval (four hours by default), including catch-up
 after sleep. In the title bar choose **Update available** and expand **View
 release notes** to read changes through the offered version. Release notes load
-separately from the signed update package.
+separately from the signed update package. After launching an upgraded stable
+version, **What's New** shows changes across all releases since the prior run.
+Continue or close after complete notes load to acknowledge them. Incomplete
+notes remain pending; reopen or retry in **Settings → About → What's New**.
 
 ## Export diagnostic logs
 
@@ -5331,7 +5334,8 @@ reminder in the title bar. In the update dialog, expand **View release notes** t
 
 To troubleshoot, open **Settings → About → Diagnostic logs**, choose a range, and generate a text report. Preview it before copying it or saving a .txt file. Selected events are kept on this device for up to 30 days; no report is uploaded automatically.
 
-**Settings → About** shows the installed app and component versions. **What's new**
-shows the changelog for the version you have installed.`,
+**Settings → About** shows installed app and component versions. **What's New**
+shows stable release notes from the previous running version through the newly
+installed version. An unavailable or incomplete history is not acknowledged.`,
   },
 ];

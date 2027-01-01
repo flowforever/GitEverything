@@ -618,3 +618,20 @@
 .work-titlebar-workspace-host :is(.review-workbench-nav, .ge-repo-toolbar) {
   padding-inline-start: 0;
 }
+
+/* Distinct browser-style workspace visit controls, never Diff navigation. */
+.work-layout-controls {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 0;
+}
+.work-tab-history {
+  width: 22px;
+}
+.work-tab-history:disabled {
+  opacity: 0.4;
+  background: transparent;
+  color: var(--muted-foreground);
+  cursor: default;
+}

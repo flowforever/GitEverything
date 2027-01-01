@@ -120,11 +120,13 @@ export function OpenedFilesSection({
   expanded: controlledExpanded,
   onExpandedChange,
   resizable = false,
+  resizeRepoPath,
 }: {
   model: OpenedFilesModel;
   expanded?: boolean;
   onExpandedChange?: (value: boolean) => void;
   resizable?: boolean;
+  resizeRepoPath?: string;
 }) {
   const t = useT();
   const [ownExpanded, setOwnExpanded] = useState(true);
@@ -136,6 +138,10 @@ export function OpenedFilesSection({
     containerSelector: "[data-repository-changes-panel]",
     reserve: 220,
     initialMax: 144,
+    preference:
+      resizable && resizeRepoPath
+        ? { repoPath: resizeRepoPath, section: "opened-files" }
+        : undefined,
   });
   if (model.paths.length === 0) return null;
   return (

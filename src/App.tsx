@@ -515,6 +515,7 @@ function App() {
             title=""
             bindings={workTabBindings}
             onSwitchLayout={switchWorkTabLayout}
+            navigationBlocked={dialogOpen || shortcutsOpen || paletteOpen}
             dockDragActive={dragActive}
             workspaceHeaderKey={workspaceHeaderKey}
             onWorkspaceHeaderHost={setWorkspaceHeaderHost}
@@ -541,6 +542,7 @@ function App() {
             }
             dockDragActive={dragActive}
             onSwitchLayout={switchWorkTabLayout}
+            navigationBlocked={dialogOpen || shortcutsOpen || paletteOpen}
             vertical={layout.vertical}
             collapsed={layout.railCollapsed}
             railWidth={layout.railWidth}

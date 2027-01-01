@@ -13,6 +13,10 @@ import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ConnectWorkRepoDialog } from "@/features/mywork/ConnectWorkRepoDialog";
 import { MyWorkScreen } from "@/features/mywork/MyWorkScreen";
+import {
+  proveOrderedWorkRepoCandidates,
+  proveWorkRepoCheckout,
+} from "@/features/mywork/work-repo-checkout";
 import { CloneRepoDialog } from "@/features/welcome/CloneRepoDialog";
 import type { MyWorkItem, RepoInfo, RepoOrigin } from "@/lib/git/types";
 import type { UserWorktree } from "@/lib/git/worktree";
@@ -22,7 +26,7 @@ import {
   type RecentRepo,
 } from "@/lib/settings/api";
 import { reviewOriginKey } from "@/lib/settings/review-checkouts";
-import { useUiStore } from "@/lib/stores/ui";
+import { registerRepoShellWarmup, useUiStore } from "@/lib/stores/ui";
 import { repositoryDocumentId } from "@/lib/stores/work-documents";
 import { toastError } from "@/lib/toast";
 import { getTransport, installTransport } from "@/lib/transport";
@@ -272,6 +276,8 @@ describe("My works existing checkout discovery", () => {
     let now = Date.now();
     vi.spyOn(Date, "now").mockImplementation(() => now);
     fireEvent.click(row);
+    expect(row).toHaveAttribute("aria-busy", "true");
+    expect(useUiStore.getState().selectedPr).toBeNull();
     await waitFor(() => expect(originReads).toBe(1));
     expect(row).toHaveAttribute("aria-selected", "false");
 
@@ -288,6 +294,61 @@ describe("My works existing checkout discovery", () => {
         (call) => call.command === "validate_repo" && call.args?.path === ROOT,
       ),
     ).toHaveLength(1);
+    expect(registered).toEqual([]);
+  });
+
+  it("does not wait for unrelated repository shell warmup after exact MR proof", async () => {
+    const coldShell = deferred<void>();
+    const warm = vi.fn(() => ({
+      settled: coldShell.promise,
+      stillCurrent: () => true,
+    }));
+    registerRepoShellWarmup(warm);
+    try {
+      settings.recentRepos = [registeredCheckout()];
+      show(<MyWorkScreen />);
+      fireEvent.click(await screen.findByText(ITEM.title));
+      await waitFor(() =>
+        expect(useUiStore.getState().selectedPr?.id).toBe(String(ITEM.number)),
+      );
+      expect(useUiStore.getState().repoPath).toBe(ROOT);
+      expect(warm).not.toHaveBeenCalled();
+    } finally {
+      coldShell.resolve();
+      registerRepoShellWarmup(() => ({
+        settled: Promise.resolve(),
+        stillCurrent: () => true,
+      }));
+    }
+  });
+
+  it("immediately acknowledges opening an already-known MR while re-proving checkout identity", async () => {
+    settings.recentRepos = [registeredCheckout()];
+    const pending = deferred<RepoOrigin>();
+    originWait = pending.promise;
+    useUiStore.getState().addBackgroundWorkDocument({
+      host: ITEM.host,
+      repoFullName: ITEM.repoFullName,
+      number: ITEM.number,
+      title: ITEM.title,
+      url: ITEM.url,
+      repoPath: ROOT,
+      repoName: ITEM.repoName,
+    });
+    show(<MyWorkScreen />);
+    const row = (await screen.findByText(ITEM.title)).closest(
+      '[role="option"]',
+    )!;
+    fireEvent.click(row);
+    expect(row).toHaveAttribute("aria-busy", "true");
+    expect(useUiStore.getState().selectedPr).toBeNull();
+    await waitFor(() => expect(originReads).toBe(1));
+    await act(async () => pending.resolve(ORIGIN));
+    await waitFor(() =>
+      expect(useUiStore.getState().selectedPr?.id).toBe(String(ITEM.number)),
+    );
+    expect(row).toHaveAttribute("aria-busy", "false");
+    expect(useUiStore.getState().workDocuments.documents).toHaveLength(1);
     expect(registered).toEqual([]);
   });
 
@@ -767,4 +828,154 @@ it("requires the full web authority before connecting a manually picked checkout
 
   expect(connected).not.toHaveBeenCalled();
   expect(registered).toEqual([]);
+});
+
+describe("bounded cold-open checkout proof", () => {
+  const hints = Array.from(
+    { length: 7 },
+    (_, index): RecentRepo => ({
+      path: `/synthetic/candidate-${index}`,
+      name: ITEM.repoName,
+      lastOpenedAt: "",
+    }),
+  );
+
+  it("probes independent fallback hints in parallel but keeps exact preference order", async () => {
+    const controls = hints.map(() => deferred<RepoInfo>());
+    const started: string[] = [];
+    const origins: string[] = [];
+    installTransport({
+      invoke: async <T,>(
+        command: string,
+        args?: Record<string, unknown>,
+      ): Promise<T> => {
+        const path = String(args?.path ?? args?.repoPath);
+        const index = hints.findIndex((hint) => hint.path === path);
+        if (command === "validate_repo") {
+          started.push(path);
+          if (index === 0) throw new Error("missing preferred checkout");
+          return (await controls[index].promise) as T;
+        }
+        if (command === "repo_origin_path") {
+          origins.push(path);
+          return (
+            index === 1 ? { ...ORIGIN, path: "wrong/project" } : ORIGIN
+          ) as T;
+        }
+        throw new Error(command);
+      },
+    });
+    const observed: { result?: RecentRepo | null } = {};
+    const done = proveOrderedWorkRepoCandidates(ITEM, hints, () => true).then(
+      (answer) => {
+        observed.result = answer;
+      },
+    );
+    await waitFor(() =>
+      expect(started).toEqual(hints.slice(0, 5).map((hint) => hint.path)),
+    );
+    // Later exact proof must not leapfrog a still-pending higher-priority hint.
+    controls[3].resolve({ root: hints[3].path, name: ITEM.repoName });
+    controls[2].resolve({ root: hints[2].path, name: ITEM.repoName });
+    await waitFor(() => expect(origins).toContain(hints[2].path));
+    expect(observed.result).toBeUndefined();
+    controls[1].resolve({ root: hints[1].path, name: ITEM.repoName });
+    await done;
+    expect(observed.result?.path).toBe(hints[2].path);
+    controls[4].resolve({ root: hints[4].path, name: ITEM.repoName });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(origins).not.toContain(hints[4].path);
+    expect(started).toHaveLength(5);
+  });
+
+  it("reduces synthetic serial fallback latency from 900ms to 300ms with four independent candidates", async () => {
+    vi.useFakeTimers();
+    try {
+      const candidates = hints.slice(0, 5);
+      installTransport({
+        invoke: async <T,>(
+          command: string,
+          args?: Record<string, unknown>,
+        ): Promise<T> => {
+          const path = String(args?.path ?? args?.repoPath);
+          await new Promise<void>((resolve) => setTimeout(resolve, 100));
+          if (command === "validate_repo") {
+            if (path === candidates[0].path) throw new Error("missing");
+            return { root: path, name: ITEM.repoName } as T;
+          }
+          if (command === "repo_origin_path") {
+            return (
+              path === candidates[4].path
+                ? ORIGIN
+                : { ...ORIGIN, path: "wrong/project" }
+            ) as T;
+          }
+          throw new Error(command);
+        },
+      });
+      // Baseline exactly models the former serial proof loop, using the same
+      // transport and live origin check as the production candidate.
+      const serial = async () => {
+        for (const candidate of candidates) {
+          const info = await proveWorkRepoCheckout(
+            ITEM,
+            candidate.path,
+            () => true,
+          );
+          if (info) return info.root;
+        }
+        return null;
+      };
+      const before = Date.now();
+      const previous = serial();
+      await vi.runAllTimersAsync();
+      expect(await previous).toBe(candidates[4].path);
+      expect(Date.now() - before).toBe(900);
+      const after = Date.now();
+      const current = proveOrderedWorkRepoCandidates(
+        ITEM,
+        candidates,
+        () => true,
+      );
+      await vi.runAllTimersAsync();
+      expect((await current)?.path).toBe(candidates[4].path);
+      expect(Date.now() - after).toBe(300);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("retires the batch without reading another origin when the user navigates away", async () => {
+    let current = true;
+    const pending = deferred<RepoInfo>();
+    const started: string[] = [];
+    const origins: string[] = [];
+    installTransport({
+      invoke: async <T,>(
+        command: string,
+        args?: Record<string, unknown>,
+      ): Promise<T> => {
+        const path = String(args?.path ?? args?.repoPath);
+        if (command === "validate_repo") {
+          started.push(path);
+          if (path === hints[0].path)
+            throw new Error("missing preferred checkout");
+          return (await pending.promise) as T;
+        }
+        if (command === "repo_origin_path") {
+          origins.push(path);
+          return ORIGIN as T;
+        }
+        throw new Error(command);
+      },
+    });
+    const done = proveOrderedWorkRepoCandidates(ITEM, hints, () => current);
+    await waitFor(() => expect(started).toHaveLength(5));
+    current = false;
+    pending.resolve({ root: hints[1].path, name: ITEM.repoName });
+    expect(await done).toBeNull();
+    expect(origins).toEqual([]);
+    expect(started).toHaveLength(5);
+  });
 });

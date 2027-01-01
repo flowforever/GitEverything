@@ -655,6 +655,46 @@
       "check": "repository-rail-vertical-separators-pointer-collapse-clamp-and-scroll-containers",
       "suite": "repo",
       "variants": ["vertical/light/1440x900", "compact/dark/1024x768"]
+    },
+    {
+      "id": "GE-DIF-013",
+      "check": "balanced-default-immediate-switch-hidden-cue-short-fill",
+      "suite": "review",
+      "variants": [
+        "vertical/light",
+        "compact/dark",
+        "horizontal/light"
+      ]
+    },
+    {
+      "id": "GE-DIF-007",
+      "check": "active-header-file-controls-and-right-click-history",
+      "suite": "review",
+      "variants": [
+        "vertical/light/1440",
+        "compact/dark/1440",
+        "horizontal/light/1440",
+        "compact/dark/1024"
+      ]
+    },
+    {
+      "id": "GE-APP-003",
+      "check": "repository-rail-section-heights-remembered-by-checkout-across-work-tabs",
+      "suite": "repo",
+      "variants": [
+        "vertical/light/1440x900",
+        "compact/dark/1024x768"
+      ]
+    },
+    {
+      "id": "GE-APP-004",
+      "check": "workspace-visit-history-controls",
+      "suite": "workspace-history",
+      "variants": [
+        "horizontal/light",
+        "vertical/light",
+        "compact/light"
+      ]
     }
   ]
 }

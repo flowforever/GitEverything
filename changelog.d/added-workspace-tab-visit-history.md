@@ -1,0 +1,1 @@
+- Navigate previously visited workspace tabs using Back and Forward beside the layout switch, with closed tabs skipped and forward history retired after a new visit.

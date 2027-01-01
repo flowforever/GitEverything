@@ -17,6 +17,8 @@ import {
 } from "@/features/pulls/PrContinuousFiles";
 import { TabPanel } from "@/features/repository/TabPanel";
 
+import { DEFAULT_DIFF_NAVIGATION } from "@/lib/settings/diff-navigation-profile";
+
 const noOp = () => undefined;
 
 afterEach(() => {
@@ -284,6 +286,22 @@ it("stops a fling, previews a fresh push and switches only after release; revers
           rows={[{ path: "a.ts" }, { path: "b.ts" }, { path: "c.ts" }]}
           active={active}
           follow={false}
+          navigationPrefs={{
+            ...DEFAULT_DIFF_NAVIGATION,
+            distance: 120,
+            release: 160,
+            minMs: 180,
+            ticks: 3,
+            noise: 2,
+            linePx: 16,
+            decelerate: true,
+            legacyNotch: true,
+            commitRelease: true,
+            shortFill: 100,
+            shortGuard: false,
+            showCue: true,
+            slide: false,
+          }}
           enabled
           jump={null}
           scrollRef={scroll}
@@ -377,18 +395,14 @@ it("stops a fling, previews a fresh push and switches only after release; revers
     }
     expect(visit).toHaveBeenCalledExactlyOnceWith("c.ts");
     expect(screen.getByText("Body c.ts")).toBeVisible();
-    expect(animate.mock.calls[0]?.[0]).toEqual([
-      { translate: "0 36px" },
-      { translate: "none" },
-    ]);
+    expect(animate).not.toHaveBeenCalled();
+    expect(sheet).not.toHaveAttribute("data-edge-pulling");
     expect(pane.scrollTop).toBe(0);
+    wait(160);
     gesture(-1);
     wait(160);
     expect(visit.mock.calls).toEqual([["c.ts"], ["b.ts"]]);
-    expect(animate.mock.calls[1]?.[0]).toEqual([
-      { translate: "0 -36px" },
-      { translate: "none" },
-    ]);
+    expect(animate).not.toHaveBeenCalled();
     expect(pane.scrollTop).toBe(500);
 
     // Short file, mouse line-mode. A three-notch deliberation switches on
@@ -397,6 +411,7 @@ it("stops a fling, previews a fresh push and switches only after release; revers
     Object.defineProperty(pane, "scrollHeight", { value: 400 });
     pane.scrollTop = 0;
     const viewport = pane.parentElement!;
+    wait(160);
     visit.mockClear();
     wheel(1, viewport, 1);
     wait(90);

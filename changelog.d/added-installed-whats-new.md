@@ -1,0 +1,1 @@
+- After launching an upgraded stable version, show What's New across skipped releases. Acknowledge only complete notes, retry incomplete history in About, and retain previously loaded complete notes for offline viewing.

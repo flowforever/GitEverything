@@ -59,6 +59,7 @@ import { useCloseReviewTabAction } from "@/lib/hotkeys/close-review-tab";
 import { effectiveBindings } from "@/lib/hotkeys/default-binding";
 import { shortcutAria, shortcutTitle } from "@/lib/hotkeys/hint";
 import { dispatchAction, useHotkeyAction } from "@/lib/hotkeys/hotkeys";
+import { focusInOpenModal } from "@/lib/hotkeys/open-modal";
 import type { ActionId } from "@/lib/hotkeys/registry";
 import { useT } from "@/lib/i18n/runtime";
 import { hasMrTextDraft } from "@/lib/pulls/mr-document-drafts";
@@ -76,6 +77,7 @@ import {
   type WorkDocuments,
   workDocumentTabs,
 } from "@/lib/stores/work-documents";
+import { workspaceHistoryTarget } from "@/lib/stores/workspace-tab-history";
 import { cn } from "@/lib/utils";
 import { workTabColor } from "./work-tab-color";
 import {
@@ -333,6 +335,7 @@ export interface WorkDocumentBarProps {
   onResizeRail?: (width: number) => void;
   onQueueFlyoutHost?: (host: WorkQueueFlyoutHost | null) => void;
   onSwitchLayout?: () => void;
+  navigationBlocked?: boolean;
   activityControl?: ReactNode;
 }
 
@@ -439,6 +442,7 @@ export function WorkDocumentBar({
   onResizeRail,
   onQueueFlyoutHost,
   onSwitchLayout,
+  navigationBlocked = false,
   activityControl,
 }: WorkDocumentBarProps = {}) {
   const t = useT();
@@ -1106,7 +1110,10 @@ export function WorkDocumentBar({
         />
       )}
       {!vertical && onSwitchLayout && (
-        <WorkLayoutButton onClick={onSwitchLayout} />
+        <WorkLayoutControls
+          onClick={onSwitchLayout}
+          blocked={navigationBlocked}
+        />
       )}
       {vertical ? (
         <div
@@ -1769,12 +1776,87 @@ function WorkLayoutButton({
   );
 }
 
+function WorkLayoutControls({
+  current,
+  onClick,
+  blocked,
+}: {
+  current?: "horizontal" | "vertical" | "compact";
+  onClick: () => void;
+  blocked: boolean;
+}) {
+  const t = useT();
+  const canBack = useUiStore(
+    (state) => workspaceHistoryTarget(state, -1) !== null,
+  );
+  const canForward = useUiStore(
+    (state) => workspaceHistoryTarget(state, 1) !== null,
+  );
+  const confirmOpen = useConfirmOpen();
+  const connection = useUiStore(
+    (state) => state.workDocumentConnection !== null,
+  );
+  const disabled = blocked || confirmOpen || connection;
+  const go = (direction: -1 | 1) => {
+    if (disabled || focusInOpenModal()) return;
+    useUiStore.getState().goWorkspaceHistory(direction);
+  };
+  return (
+    <div className="work-layout-controls">
+      <WorkLayoutButton current={current} onClick={onClick} />
+      <button
+        type="button"
+        className="work-titlebar-more work-tab-history"
+        aria-label={t("Previous visited tab")}
+        title={t("Previous visited tab")}
+        disabled={disabled || !canBack}
+        onClick={() => go(-1)}
+      >
+        <svg
+          className="size-4"
+          aria-hidden
+          viewBox="0 0 16 16"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.15"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <path d="M9.5 3.5 5 8l4.5 4.5M5 8h8" />
+        </svg>
+      </button>
+      <button
+        type="button"
+        className="work-titlebar-more work-tab-history"
+        aria-label={t("Next visited tab")}
+        title={t("Next visited tab")}
+        disabled={disabled || !canForward}
+        onClick={() => go(1)}
+      >
+        <svg
+          className="size-4"
+          aria-hidden
+          viewBox="0 0 16 16"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.15"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <path d="M6.5 3.5 11 8l-4.5 4.5M11 8H3" />
+        </svg>
+      </button>
+    </div>
+  );
+}
+
 export function VerticalWorkTitleBar({
   native,
   collapsed,
   title,
   bindings,
   onSwitchLayout,
+  navigationBlocked = false,
   dockDragActive,
   workspaceHeaderKey,
   onWorkspaceHeaderHost,
@@ -1785,6 +1867,7 @@ export function VerticalWorkTitleBar({
   title: string;
   bindings: ReadonlyMap<ActionId, string | null>;
   onSwitchLayout: () => void;
+  navigationBlocked?: boolean;
   dockDragActive: boolean;
   workspaceHeaderKey?: string | null;
   onWorkspaceHeaderHost?: (host: HTMLDivElement | null) => void;
@@ -1799,7 +1882,9 @@ export function VerticalWorkTitleBar({
     const content = titlebar
       ?.closest(".gd-desktop-shell")
       ?.querySelector<HTMLElement>(".gd-desktop-content");
-    const toggle = titlebar?.querySelector<HTMLElement>(".work-layout-toggle");
+    const toggle = titlebar?.querySelector<HTMLElement>(
+      ".work-layout-controls",
+    );
     if (!titlebar || !content || !toggle || !workspaceHeaderKey) return;
     const measure = () => {
       const visibleHeading = Array.from(
@@ -1846,9 +1931,10 @@ export function VerticalWorkTitleBar({
           data-tauri-drag-region=""
         />
       )}
-      <WorkLayoutButton
+      <WorkLayoutControls
         current={collapsed ? "compact" : "vertical"}
         onClick={onSwitchLayout}
+        blocked={navigationBlocked}
       />
       {workspaceHeaderKey && (
         <div

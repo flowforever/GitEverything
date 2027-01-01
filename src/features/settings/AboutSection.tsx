@@ -20,6 +20,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { CheckForUpdates } from "@/features/updates/PreviewUpdateNotice";
+import { showWhatsNew } from "@/features/updates/WhatsNew";
 import type { AuthStatus } from "@/lib/ai/agent";
 import { appDisplayName, isRefactorPreview } from "@/lib/app-display-name";
 import { useT } from "@/lib/i18n/runtime";
@@ -287,6 +288,16 @@ export function AboutSection() {
           ) : (
             <div data-settings-anchor="updates">
               <CheckForUpdates checkOnMount />
+              {appDisplayName === "GitEverything" && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="mt-2"
+                  onClick={showWhatsNew}
+                >
+                  {t("What's New")}
+                </Button>
+              )}
             </div>
           )}
         </div>

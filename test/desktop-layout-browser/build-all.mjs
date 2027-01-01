@@ -19,6 +19,7 @@ await build({
       // that object into the array, which Rolldown cannot accept.
       input: {
         desktopFixture: path.resolve("test/desktop-layout-browser/fixture.html"),
+        workspaceHistoryFixture: path.resolve("test/workspace-tab-history-browser/fixture.html"),
         repoFixture: path.resolve("test/apple-repo-browser/fixture.html"),
         reviewFixture: path.resolve("test/apple-review-browser/fixture.html"),
         mrRefreshFixture: path.resolve("test/apple-review-browser/mr-refresh/fixture.html"),

@@ -4,6 +4,7 @@ export type PrFileVisit = Readonly<{
   path: string;
   kind: "change" | "source";
   allFiles: boolean;
+  scrollTop?: number;
 }>;
 
 type HistoryState = {
@@ -20,6 +21,10 @@ export type PrFileHistory = {
   closeSource: (path: string) => void;
   previous: PrFileVisit | null;
   next: PrFileVisit | null;
+  entries: readonly PrFileVisit[];
+  cursor: number;
+  rememberScroll: (path: string, top: number) => void;
+  goTo: (index: number, expected: PrFileVisit) => PrFileVisit | null;
   visit: (next: PrFileVisit) => void;
   back: () => PrFileVisit | null;
   forward: () => PrFileVisit | null;
@@ -137,6 +142,42 @@ export function usePrFileHistory(
     () => apply((value) => move(value, value.cursor + 1)),
     [apply],
   );
+  const goTo = useCallback(
+    (index: number, expected: PrFileVisit) => {
+      return apply((value) => {
+        const actual = value.visits[index];
+        if (
+          !actual ||
+          actual.path !== expected.path ||
+          actual.kind !== expected.kind ||
+          actual.allFiles !== expected.allFiles ||
+          index === value.cursor
+        )
+          return value;
+        return move(value, index);
+      });
+    },
+    [apply],
+  );
+  const rememberScroll = useCallback(
+    (path: string, top: number) => {
+      if (!Number.isFinite(top) || top < 0) return;
+      apply((value) => {
+        const current = value.visits[value.cursor];
+        if (
+          !current ||
+          current.path !== path ||
+          (current.scrollTop ?? 0) === top
+        )
+          return value;
+        const visits = [...value.visits];
+        const { scrollTop: _old, ...rest } = current;
+        visits[value.cursor] = top > 0 ? { ...rest, scrollTop: top } : rest;
+        return { ...value, visits };
+      });
+    },
+    [apply],
+  );
   const closeSource = useCallback(
     (path: string) => {
       apply((value) => ({
@@ -156,11 +197,15 @@ export function usePrFileHistory(
       closeSource,
       previous: state.visits[state.cursor - 1] ?? null,
       next: state.visits[state.cursor + 1] ?? null,
+      entries: state.visits,
+      cursor: state.cursor,
+      goTo,
+      rememberScroll,
       visit: record,
       back,
       forward,
       clear,
     }),
-    [state, record, back, forward, clear, closeSource],
+    [state, record, back, forward, clear, closeSource, goTo, rememberScroll],
   );
 }

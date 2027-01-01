@@ -1,0 +1,1 @@
+- Add persistent Diff Viewer navigation profiles, short-file scroll protection, full-frame directional transitions, and file-header history controls with direct history menus.

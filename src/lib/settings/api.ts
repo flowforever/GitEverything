@@ -19,6 +19,11 @@ import { writeWithRollback } from "@/lib/plugin-store-rollback";
 import { rehomeServerRepoKeys } from "@/lib/settings/mcp";
 import type { DarkTheme, LightTheme, ThemeSetting } from "@/lib/theme";
 import {
+  applyDiffNavigationChange,
+  type DiffNavigationChange,
+  type DiffNavigationSettings,
+} from "./diff-navigation-profile";
+import {
   type AGENT_ISOLATIONS,
   type AUTO_FETCH_INTERVALS,
   type AUTOMATION_KIND_FILTERS,
@@ -419,6 +424,8 @@ export interface AppSettings {
    *  Applied outside the bulk settings form (apply-on-change), like
    *  diffViewMode. */
   diffHideWhitespace: boolean;
+  /** Shared across every MR and paged Diff Viewer; persisted with app settings. */
+  diffNavigation?: DiffNavigationSettings;
   /** Changes panel layout: flat list or compacted directory tree. Applied outside
    *  the bulk settings form (apply-on-change), like diffViewMode. */
   changesViewMode: (typeof CHANGES_VIEW_MODES)[number];
@@ -1001,6 +1008,7 @@ export function saveSettingsMerged(
       recentRepos: fresh.recentRepos,
       bitbucketTokenExpiresAt: fresh.bitbucketTokenExpiresAt,
       diffHideWhitespace: fresh.diffHideWhitespace,
+      diffNavigation: fresh.diffNavigation,
       uiLanguage: fresh.uiLanguage,
       myWorkTeamLabels: fresh.myWorkTeamLabels,
       myWorkCustomFilters: fresh.myWorkCustomFilters,
@@ -1028,6 +1036,23 @@ export type SettingsPatch = Partial<
 export function saveSettingsPatch(patch: SettingsPatch): Promise<AppSettings> {
   return serializedRecentRepoWrite(async () => {
     const committed = { ...(await loadSettings()), ...patch };
+    await saveSettings(committed);
+    return healLoadedSettings(committed);
+  });
+}
+
+/** Update one global file-navigation preference under the same serialized
+ * settings lock as all other writes. Never use a stale MR/window snapshot. */
+export function saveDiffNavigation(
+  change: DiffNavigationChange,
+): Promise<AppSettings> {
+  return serializedRecentRepoWrite(async () => {
+    const current = await loadSettings();
+    const diffNavigation = applyDiffNavigationChange(
+      current.diffNavigation,
+      change,
+    );
+    const committed = { ...current, diffNavigation };
     await saveSettings(committed);
     return healLoadedSettings(committed);
   });

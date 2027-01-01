@@ -76,7 +76,9 @@
       "candidate_evidence": [
         "src/test/session-defaults.test.tsx",
         "src/test/last-checkout-store.test.ts",
-        "src/test/app-update-removal.test.tsx"
+        "src/test/app-update-removal.test.tsx",
+        "src/test/whats-new-state.test.ts",
+        "src/test/whats-new-dialog.test.tsx"
       ],
       "verified_results": [],
       "gaps": [
@@ -110,7 +112,7 @@
       "id": "GE-APP-003",
       "priority": "P1",
       "area": "app",
-      "journey": "horizontal、vertical expanded、compact 切换、拖宽、缩放：布局和偏好持久；Repo 文件树、Opened Files 和 Commit 展开后的垂直分隔线拖动、独立滚动、窄窗夹紧与折叠恢复",
+      "journey": "horizontal、vertical expanded、compact 切换、拖宽、缩放：布局和偏好持久；Repo 文件树、Opened Files 和 Commit 展开后的垂直分隔线拖动、独立滚动、窄窗夹紧与折叠恢复，按 checkout 与 section 记住会话内偏好（跨 Repo/MR Tab，不写入磁盘）",
       "required_levels": [
         "contract",
         "renderer-e2e"
@@ -149,7 +151,7 @@
       "id": "GE-APP-004",
       "priority": "P1",
       "area": "app",
-      "journey": "Workspace Tab 打开/切换/关闭/恢复 My Work、Repo/MR、Repositories、Settings、Help：去重、active 跟内容、inactive 无特殊背景",
+      "journey": "Workspace Tab 打开/切换/关闭/恢复 My Work、Repo/MR、Repositories、Settings、Help：去重、active 跟内容、inactive 无特殊背景；Workspace 浏览历史前进后退、关闭跳过、重新访问截断前进链和标题栏中心线",
       "required_levels": [
         "contract",
         "renderer-e2e"
@@ -162,6 +164,7 @@
       "scope": "existing-product",
       "status": "candidate-mapped",
       "candidate_evidence": [
+        "test/workspace-tab-history-browser/check.mjs",
         "test/desktop-layout-browser/check.mjs",
         "src/test/work-document-tabs.test.tsx",
         "src/test/repository-document-tabs.test.tsx",
@@ -2103,7 +2106,9 @@
         "test/apple-review-browser/check.mjs",
         "test/apple-repo-browser/check.mjs",
         "src/test/detail-rail-resize.test.tsx",
-        "src/test/pr-file-history.test.tsx"
+        "src/test/pr-file-history.test.tsx",
+        "src/test/diff-navigation-options.test.tsx",
+        "src/test/diff-navigation-settings.test.ts"
       ],
       "verified_results": [],
       "gaps": [
@@ -2220,7 +2225,9 @@
         "test/apple-review-browser/check.mjs",
         "test/apple-review-browser/file-navigation-keys.mjs",
         "test/apple-review-browser/two-code-hunks-check.mjs",
-        "test/apple-review-browser/two-code-hunks-journey.mjs"
+        "test/apple-review-browser/two-code-hunks-journey.mjs",
+        "src/test/file-scroll-transition.test.ts",
+        "src/test/pr-file-history-button.test.tsx"
       ],
       "verified_results": [],
       "gaps": [
@@ -2466,7 +2473,9 @@
       "status": "candidate-mapped",
       "candidate_evidence": [
         "test/apple-review-browser/check.mjs",
-        "src/test/pr-file-edge-gesture.test.ts"
+        "src/test/pr-file-edge-gesture.test.ts",
+        "src/test/diff-navigation-gesture.test.ts",
+        "src/test/diff-navigation-pane.test.tsx"
       ],
       "verified_results": [],
       "gaps": [

@@ -627,7 +627,7 @@ export const capabilities: Capability[] = [
   {
     group: "CI, tags & releases",
     label:
-      "GitEverything stable: title-bar update reminder with a configurable check frequency in About",
+      "GitEverything stable: title-bar update reminder, configurable About check frequency, and post-upgrade release history across skipped versions",
   },
   {
     group: "CI, tags & releases",

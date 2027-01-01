@@ -1,0 +1,24 @@
+{
+  "kind": "feature",
+  "rationale": "Persist application-wide balanced/custom file navigation while protecting short files against momentum and preserving true browser history; keep diff hunk controls separate, honor reduced motion, and provide immediate or release-based edge behavior. The focused contract and real renderer scenarios do not admit frozen historical cases or prove physical trackpad behavior.",
+  "fragments": [
+    "changelog.d/added-file-navigation-profiles.md"
+  ],
+  "cases": [
+    "GE-DIF-004",
+    "GE-DIF-007",
+    "GE-DIF-013"
+  ],
+  "assertions": [
+    "src/test/diff-navigation-gesture.test.ts",
+    "src/test/diff-navigation-options.test.tsx",
+    "src/test/diff-navigation-pane.test.tsx",
+    "src/test/diff-navigation-settings.test.ts",
+    "src/test/file-scroll-transition.test.ts",
+    "src/test/pr-continuous-files.test.tsx",
+    "src/test/pr-file-edge-gesture.test.ts",
+    "src/test/pr-file-history-button.test.tsx",
+    "test/apple-review-browser/check.mjs",
+    "test/apple-review-browser/file-navigation-keys.mjs"
+  ]
+}

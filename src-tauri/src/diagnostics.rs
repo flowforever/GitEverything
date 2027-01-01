@@ -269,6 +269,12 @@ pub enum DiagnosticEvent {
     ReleaseNotesApiFailed,
     ReleaseNotesFeedLoaded,
     ReleaseNotesFeedFailed,
+    WhatsNewOpened,
+    WhatsNewOpenFailed,
+    WhatsNewIncomplete,
+    WhatsNewAcknowledgeStarted,
+    WhatsNewAcknowledged,
+    WhatsNewStoreFailed,
     HelpTabOpenStarted,
     HelpTabOpened,
     HelpTabCloseStarted,
@@ -593,6 +599,12 @@ impl DiagnosticEvent {
             Self::ReleaseNotesApiFailed => "updater.release_notes_api_failed",
             Self::ReleaseNotesFeedLoaded => "updater.release_notes_feed_loaded",
             Self::ReleaseNotesFeedFailed => "updater.release_notes_feed_failed",
+            Self::WhatsNewOpened => "updater.whats_new_opened",
+            Self::WhatsNewOpenFailed => "updater.whats_new_open_failed",
+            Self::WhatsNewIncomplete => "updater.whats_new_incomplete",
+            Self::WhatsNewAcknowledgeStarted => "updater.whats_new_acknowledge_started",
+            Self::WhatsNewAcknowledged => "updater.whats_new_acknowledged",
+            Self::WhatsNewStoreFailed => "updater.whats_new_store_failed",
             Self::HelpTabOpenStarted => "help.tab_open_started",
             Self::HelpTabOpened => "help.tab_opened",
             Self::HelpTabCloseStarted => "help.tab_close_started",
@@ -1253,6 +1265,16 @@ mod tests {
         for (code, rendered) in codes {
             assert!(report.contains(rendered));
             assert!(serde_json::from_value::<DiagnosticEvent>(serde_json::json!({(code): {"path": "private"}})).is_err());
+        }
+    }
+
+    #[test]
+    fn whats_new_events_are_allowlisted_without_user_content() {
+        for code in ["opened", "open_failed", "incomplete", "acknowledge_started", "acknowledged", "store_failed"] {
+            let key = format!("whats_new_{code}");
+            let event: DiagnosticEvent = serde_json::from_value(serde_json::json!(key)).unwrap();
+            assert_eq!(event.code(), format!("updater.whats_new_{code}"));
+            assert!(serde_json::from_value::<DiagnosticEvent>(serde_json::json!({(key): {"body": "private"}})).is_err());
         }
     }
 

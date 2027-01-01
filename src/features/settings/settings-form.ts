@@ -14,6 +14,7 @@ export type SettingsDraft = Omit<
   | "myWorkWatchedMergeRequests"
   | "diffViewMode"
   | "diffHideWhitespace"
+  | "diffNavigation"
   | "changesViewMode"
   | "editHistoryOrder"
   | "defaultBranch"
@@ -38,6 +39,7 @@ export function toDraft(settings: AppSettings): SettingsDraft {
     myWorkWatchedMergeRequests,
     diffViewMode,
     diffHideWhitespace,
+    diffNavigation,
     changesViewMode,
     editHistoryOrder,
     defaultBranch,

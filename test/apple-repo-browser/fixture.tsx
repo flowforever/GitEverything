@@ -8,7 +8,9 @@ import {
   demoPaths,
   initialTab,
   params,
+  railNavigation,
   repo,
+  secondRepo,
   settings,
 } from "./fixture-data";
 import "@/App.css";
@@ -41,6 +43,12 @@ import { TagsPanel } from "@/features/tags/TagsPanel";
 import { queryClient } from "@/lib/query-client";
 import { settingsKeys } from "@/lib/settings/queries";
 import { useUiStore } from "@/lib/stores/ui";
+import {
+  documentId,
+  focusedRepositoryDocument,
+  focusedWorkDocument,
+  repositoryDocumentId,
+} from "@/lib/stores/work-documents";
 import { commitTheme } from "@/lib/theme";
 
 const docs = params.has("docs");
@@ -107,6 +115,30 @@ if (docs) {
             path: demoPaths[1],
             staged: false,
             untracked: false,
+          });
+        }
+        if (railNavigation) {
+          const current = useUiStore.getState().workDocuments;
+          const other = { repoPath: secondRepo, repoName: "orbit-other" };
+          const review = {
+            host: "git.example.test",
+            repoFullName: "demo/orbit-ui",
+            number: 42,
+            title: "Synthetic review",
+            repoPath: repo,
+            repoName: "orbit-ui",
+          };
+          useUiStore.setState({
+            workDocuments: {
+              ...current,
+              repositories: [...(current.repositories ?? []), other],
+              documents: [...current.documents, review],
+              order: [
+                ...(current.order ?? []),
+                repositoryDocumentId(other),
+                documentId(review),
+              ],
+            },
           });
         }
         document.documentElement.dataset.docsOpenApplied = "true";
@@ -220,6 +252,8 @@ function Fixture({ titlebarHost }: { titlebarHost?: HTMLElement | null } = {}) {
   );
 }
 function DocsShell() {
+  const focusedRepo = useUiStore(focusedRepositoryDocument);
+  const focusedReview = useUiStore(focusedWorkDocument);
   const layout = useWorkTabLayout();
   const [host, setHost] = useState<HTMLDivElement | null>(null);
   return (
@@ -245,7 +279,22 @@ function DocsShell() {
             onSwitchLayout={layout.cycleLayout}
           />
           <div className="gd-desktop-content flex min-h-0 min-w-0 flex-1 flex-col overflow-clip">
-            <RepositoryFixture titlebarHost={host} />
+            {/* Rail-only fixture mirrors App's conditional/keyed repository ownership;
+                the real WorkDocumentBar still performs its normal checkout proof. */}
+            {railNavigation ? (
+              focusedRepo && !focusedReview ? (
+                <div
+                  className="flex min-h-0 flex-1 flex-col"
+                  data-rail-navigation-repo={focusedRepo}
+                >
+                  <RepositoryFixture key={focusedRepo} titlebarHost={host} />
+                </div>
+              ) : (
+                <div data-rail-navigation-away={focusedReview ?? "workspace"} />
+              )
+            ) : (
+              <RepositoryFixture titlebarHost={host} />
+            )}
           </div>
         </div>
       </div>

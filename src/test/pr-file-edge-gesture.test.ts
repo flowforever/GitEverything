@@ -2,21 +2,45 @@ import { expect, it } from "vitest";
 import {
   advanceFileEdgeGesture,
   emptyFileEdgeGesture,
-  FILE_EDGE_IDLE_MS,
   fileEdgePullOffset,
-  releaseFileEdgeGesture,
+  releaseFileEdgeGesture as releaseWithPrefs,
 } from "@/features/pulls/pr-file-edge-gesture";
+import { DEFAULT_DIFF_NAVIGATION } from "@/lib/settings/diff-navigation-profile";
 
+const legacy = {
+  ...DEFAULT_DIFF_NAVIGATION,
+  distance: 120,
+  release: 160,
+  minMs: 180,
+  ticks: 3,
+  noise: 2,
+  linePx: 16,
+  decelerate: true,
+  legacyNotch: true,
+  commitRelease: true,
+  shortFill: 100,
+  shortGuard: false,
+  showCue: true,
+};
+const FILE_EDGE_IDLE_MS = 160;
+const releaseFileEdgeGesture = (
+  state: Parameters<typeof releaseWithPrefs>[0],
+  now: number,
+) => releaseWithPrefs(state, now, legacy);
 type Packet = [number, number, boolean, boolean?];
 function replay(events: Packet[]) {
   let state = emptyFileEdgeGesture;
   return events.map(([now, delta, atEdge, discrete = false]) => {
-    const result = advanceFileEdgeGesture(state, {
-      now,
-      delta,
-      atEdge,
-      discrete,
-    });
+    const result = advanceFileEdgeGesture(
+      state,
+      {
+        now,
+        delta,
+        atEdge,
+        discrete,
+      },
+      legacy,
+    );
     state = result.next;
     return result;
   });
@@ -174,7 +198,7 @@ it("pulls down at the top, lifts the bottom, and caps movement at 36 pixels", ()
   expect(fileEdgePullOffset(-1, 0)).toBe(0);
   expect(fileEdgePullOffset(1, 24)).toBeLessThan(0);
   expect(fileEdgePullOffset(1, 24)).toBeGreaterThan(-36);
-  expect(fileEdgePullOffset(1, 120)).toBe(-36);
-  expect(fileEdgePullOffset(-1, 120)).toBe(36);
-  expect(fileEdgePullOffset(-1, 150)).toBe(36);
+  expect(fileEdgePullOffset(1, 120, 120)).toBe(-36);
+  expect(fileEdgePullOffset(-1, 120, 120)).toBe(36);
+  expect(fileEdgePullOffset(-1, 150, 120)).toBe(36);
 });

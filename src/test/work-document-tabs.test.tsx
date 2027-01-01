@@ -1539,3 +1539,229 @@ it("keeps Settings, Help and Worktrees independent when all are open", async () 
   expect(tab("Settings")).toBeVisible();
   expect(tab("Repositories")).toHaveAttribute("aria-selected", "true");
 });
+
+describe("workspace visit history controls", () => {
+  const back = () =>
+    screen.getByRole("button", { name: "Previous visited tab" });
+  const forward = () =>
+    screen.getByRole("button", { name: "Next visited tab" });
+  function HistoryHarness({
+    mode,
+    blocked = false,
+  }: {
+    mode: "horizontal" | "vertical" | "compact";
+    blocked?: boolean;
+  }) {
+    return (
+      <>
+        {mode !== "horizontal" && (
+          <VerticalWorkTitleBar
+            native={false}
+            collapsed={mode === "compact"}
+            title=""
+            bindings={new Map()}
+            onSwitchLayout={() => undefined}
+            dockDragActive={false}
+            navigationBlocked={blocked}
+          />
+        )}
+        <WorkDocumentBar
+          vertical={mode !== "horizontal"}
+          collapsed={mode === "compact"}
+          onSwitchLayout={() => undefined}
+          navigationBlocked={blocked}
+        />
+      </>
+    );
+  }
+
+  it.each(["horizontal", "vertical", "compact"] as const)(
+    "traverses actual visits, truncates forward on new navigation and keeps file navigation separate (%s)",
+    async (mode) => {
+      const user = userEvent.setup();
+      render(<HistoryHarness mode={mode} />);
+      expect(back()).toBeDisabled();
+      expect(forward()).toBeDisabled();
+      await user.click(tab("Repositories"));
+      act(() => store().openSettings());
+      expect(back()).toBeEnabled();
+      expect(forward()).toBeDisabled();
+      await user.click(back());
+      expect(tab("Repositories")).toHaveAttribute("aria-selected", "true");
+      expect(forward()).toBeEnabled();
+      await user.click(forward());
+      expect(tab("Settings")).toHaveAttribute("aria-selected", "true");
+      await user.click(back());
+      await user.click(tab("My works"));
+      expect(forward()).toBeDisabled();
+      expect(store().workspaceTabHistory).toEqual({
+        entries: ["home", "repositories", "home"],
+        index: 2,
+      });
+      await user.click(back());
+      await user.click(back());
+      expect(back()).toBeDisabled();
+      expect(forward()).toBeEnabled();
+    },
+  );
+
+  it("keeps the same history across layout change and skips a closed inactive tab", async () => {
+    const user = userEvent.setup();
+    const view = render(<HistoryHarness mode="horizontal" />);
+    act(() => store().openSettings());
+    act(() => store().openHelp());
+    view.rerender(<HistoryHarness mode="compact" />);
+    await user.click(back());
+    expect(tab("Settings")).toHaveAttribute("aria-selected", "true");
+    act(() => store().closeHelp());
+    expect(forward()).toBeDisabled();
+    await user.click(back());
+    expect(tab("My works")).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("removes a closed current tab and treats reopening its identity as a new visit", async () => {
+    const user = userEvent.setup();
+    render(<HistoryHarness mode="horizontal" />);
+    act(() => store().openSettings());
+    await user.click(tab("Repositories"));
+    await user.click(tab("Settings"));
+    await user.click(
+      screen.getByRole("button", { name: "Close Settings tab" }),
+    );
+    expect(store().workspaceTabHistory.entries).not.toContain("settings");
+    expect(tab("Repositories")).toHaveAttribute("aria-selected", "true");
+    await user.click(back());
+    expect(tab("My works")).toHaveAttribute("aria-selected", "true");
+    expect(forward()).toBeEnabled();
+    act(() => store().openSettings());
+    expect(store().workspaceTabHistory).toEqual({
+      entries: ["home", "settings"],
+      index: 1,
+    });
+    expect(forward()).toBeDisabled();
+  });
+
+  it("retains a guarded Settings draft until the original leave guard resumes", async () => {
+    const user = userEvent.setup();
+    render(<HistoryHarness mode="horizontal" />);
+    act(() => store().openSettings());
+    const original = store().workspaceTabHistory;
+    let resume: (() => void) | undefined;
+    act(() =>
+      store().setSettingsLeaveGuard((next) => {
+        resume = next;
+      }),
+    );
+    await user.click(back());
+    expect(resume).toBeTypeOf("function");
+    expect(tab("Settings")).toHaveAttribute("aria-selected", "true");
+    expect(store().workspaceTabHistory).toBe(original);
+    act(() => {
+      store().setSettingsLeaveGuard(null);
+      resume?.();
+    });
+    expect(tab("My works")).toHaveAttribute("aria-selected", "true");
+    expect(forward()).toBeEnabled();
+  });
+
+  it("replays independently visited MR tabs using the ordinary validated activation and skips closed MRs", async () => {
+    const user = userEvent.setup();
+    render(<HistoryHarness mode="vertical" />);
+    act(openDocuments);
+    await user.click(back());
+    await waitFor(() =>
+      expect(tab(/First merge request/)).toHaveAttribute(
+        "aria-selected",
+        "true",
+      ),
+    );
+    expect(store().workspaceTabHistory.index).toBe(1);
+    await user.click(forward());
+    await waitFor(() =>
+      expect(tab(/Second merge request/)).toHaveAttribute(
+        "aria-selected",
+        "true",
+      ),
+    );
+    expect(store().workspaceTabHistory.index).toBe(2);
+    const visitHistory = store().workspaceTabHistory;
+    // Updating the current MR file/section does not create a workspace visit.
+    act(() =>
+      store().updateWorkDocument(documentId(SECOND), {
+        section: "changes",
+        selectedPath: "example.ts",
+      }),
+    );
+    expect(store().workspaceTabHistory).toBe(visitHistory);
+    act(() => store().closeWorkDocument(documentId(FIRST)));
+    await user.click(back());
+    expect(tab("My works")).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("replays read-only source tab visits without losing the ordinary MR they cover", async () => {
+    const user = userEvent.setup();
+    render(<HistoryHarness mode="horizontal" />);
+    act(openDocuments);
+    const source = {
+      repoPath: FIRST.repoPath,
+      repoName: FIRST.repoName,
+      sourceSnapshot: {
+        commit: "a".repeat(40),
+        path: "src/index.ts",
+        line: 1,
+        column: 1,
+        label: "Source",
+      },
+    };
+    act(() => store().openRepositorySource(source));
+    const history = store().workspaceTabHistory;
+    expect(history.entries.at(-1)).toBe(repositoryDocumentId(source));
+    await user.click(back());
+    expect(focusedWorkDocument(store())).toBe(documentId(SECOND));
+    expect(store().workspaceTabHistory.index).toBe(history.index - 1);
+    await user.click(forward());
+    expect(store().workspaceTabHistory.index).toBe(history.index);
+    expect(store().repositorySourceFocus?.id).toBe(
+      repositoryDocumentId(source),
+    );
+  });
+
+  it("records a single visit when leaving a source tab for a different workspace tab", async () => {
+    const user = userEvent.setup();
+    render(<HistoryHarness mode="horizontal" />);
+    act(openDocuments);
+    const source = {
+      repoPath: FIRST.repoPath,
+      repoName: FIRST.repoName,
+      sourceSnapshot: {
+        commit: "a".repeat(40),
+        path: "src/other.ts",
+        line: 1,
+        column: 1,
+        label: "Source",
+      },
+    };
+    act(() => store().openRepositorySource(source));
+    const history = store().workspaceTabHistory;
+    await user.click(tab("Repositories"));
+    expect(store().workspaceTabHistory.entries).toEqual([
+      ...history.entries,
+      "repositories",
+    ]);
+    await user.click(back());
+    expect(store().workspaceTabHistory.index).toBe(history.index);
+    await user.click(forward());
+    expect(store().workspaceTabHistory.index).toBe(history.index + 1);
+  });
+
+  it("does not traverse while a modal blocks workspace navigation", async () => {
+    const user = userEvent.setup();
+    const view = render(<HistoryHarness mode="horizontal" />);
+    await user.click(tab("Repositories"));
+    const original = store().workspaceTabHistory;
+    view.rerender(<HistoryHarness mode="horizontal" blocked />);
+    expect(back()).toBeDisabled();
+    await user.click(back());
+    expect(store().workspaceTabHistory).toBe(original);
+  });
+});

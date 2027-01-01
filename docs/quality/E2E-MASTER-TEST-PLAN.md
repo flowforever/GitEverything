@@ -52,9 +52,9 @@ Case 必须使用隔离 profile、临时目录、唯一端口及确定 fixture c
 | Case | 级别 | 用户操作和可核验预期 |
 |---|---|---|
 | GE-APP-001 | P0 | 新 profile 启动、Welcome、打开 Repo、退出重启：无 crash，状态恢复，不重复实例 |
-| GE-APP-002 | P0 | 升级旧配置、可选记录缺失/损坏：保留原数据，清楚错误，不自动清空 |
-| GE-APP-003 | P1 | horizontal、vertical expanded、compact 切换、拖宽、缩放：布局和偏好持久；Repo 文件树、Opened Files 和 Commit 展开后的垂直分隔线拖动、独立滚动、窄窗夹紧与折叠恢复 |
-| GE-APP-004 | P1 | Workspace Tab 打开/切换/关闭/恢复 My Work、Repo/MR、Repositories、Settings、Help：去重、active 跟内容、inactive 无特殊背景 |
+| GE-APP-002 | P0 | 升级旧配置、可选记录缺失/损坏：保留原数据，清楚错误，不自动清空；Whats New 真实版本范围、完整说明后确认，缺失/离线不误标已读 |
+| GE-APP-003 | P1 | horizontal、vertical expanded、compact 切换、拖宽、缩放：布局和偏好持久；Repo 文件树、Opened Files 和 Commit 展开后的垂直分隔线拖动、独立滚动、窄窗夹紧与折叠恢复，按 checkout 与 section 记住会话内偏好（跨 Repo/MR Tab，不写入磁盘） |
+| GE-APP-004 | P1 | Workspace Tab 打开/切换/关闭/恢复 My Work、Repo/MR、Repositories、Settings、Help：去重、active 跟内容、inactive 无特殊背景；三种布局的 Workspace 浏览历史独立于文件/Repo 内导航，前进后退、关闭跳过、重新访问截断前进链、Settings/MR 安全守卫与标题栏中心线 |
 | GE-APP-005 | P1 | Hover Popover、My Work queues、快速切换、Pin、Esc：焦点恢复，不误切 Tab |
 | GE-APP-006 | P0 | Detached MR/Repo、Move to Main、关闭窗口：原 revision/选区/草稿/Session 保留 |
 | GE-APP-007 | P1 | 全部 Light/Dark 主题，逐页视觉断言（My Work、MR/Repo Detail、Repositories 等）、Liquid Glass、reduced motion |
@@ -87,7 +87,7 @@ Case 必须使用隔离 profile、临时目录、唯一端口及确定 fixture c
 
 | Case | 级别 | 用户操作和可核验预期 |
 |---|---|---|
-| GE-MY-001 | P0 | GitLab/GitHub 多账户 My/Team/Mentioned/Todos：统一列表、来源、计数/状态正确；MR discussion thread 数量与 Detail 一致、零与未知区分、打开 MR 后不保留行高亮；Bitbucket Repo PR 列表已访问的完整 Detail 凭证、精确账户 epoch 与原始版本、过期/切换账户保持 Unknown |
+| GE-MY-001 | P0 | GitLab/GitHub 多账户 My/Team/Mentioned/Todos：统一列表、来源、计数/状态正确；MR discussion thread 数量与 Detail 一致、零与未知区分、打开 MR 后不保留行高亮；Bitbucket Repo PR 列表已访问的完整 Detail 凭证、精确账户 epoch 与原始版本、过期/切换账户保持 Unknown；首次打开立即反馈，候选 checkout 有序并行身份验证，拒绝过期请求，已证明 MR 不额外等待 shell 预热 |
 | GE-MY-002 | P0 | 200+ Repo 分页、同 iid 不同 host：无遗漏重复、显式 partial |
 | GE-MY-003 | P1 | Open/Merged/Closed、Author/Label、搜索、Saved Filter：正确语义与状态持久 |
 | GE-MY-004 | P0 | My Work Issues 打开正确 Repo Tab/Issue、无 checkout fallback，不自动 clone |
@@ -115,13 +115,13 @@ Case 必须使用隔离 profile、临时目录、唯一端口及确定 fixture c
 | GE-DIF-004 | P1 | Files button、Popover、Opened Files、Pin、Resize：filter/selection/scroll 保留，无多余竖线 |
 | GE-DIF-005 | P0 | Unchanged file 精确 snapshot 预览、目录定位、无冗余空行 |
 | GE-DIF-006 | P0 | Continuous/Single File、多文件慢加载、lazy rendering：视区优先，取消 stale，保持 anchor |
-| GE-DIF-007 | P0 | Space/Shift+Space hunk、上下文件、左右历史按最终键位；Markdown Diff 同样支持、输入不抢键 |
+| GE-DIF-007 | P0 | Space/Shift+Space hunk、上下文件、左右历史按最终键位，头部导航与长按/右键历史菜单；Markdown Diff 同样支持、输入不抢键 |
 | GE-DIF-008 | P0 | Split Diff 左/右与普通代码、Markdown 只读 caret、选择/Copy、Unicode/CRLF（不能编辑） |
 | GE-DIF-009 | P0 | Markdown Raw/New/Old/Diff 默认及选择记忆、hydrate 异步位置稳定 |
 | GE-DIF-010 | P1 | PNG/SVG/其它类型/大文件/编码异常，安全 preview、Raw fallback、提示 |
 | GE-DIF-011 | P0 | Cmd/Ctrl hover 下划线、same-file/local-var/this/Monorepo Definition：精确 symbol/位置，松键消失 |
 | GE-DIF-012 | P0 | Find References/Peek、unchanged/cross-repo 版本：准确 commit 或明确 partial/unsupported |
-| GE-DIF-013 | P0 | file edge gesture：惯性/coasting 不切；重新推动仅一次、反向取消；物理 Mac 另验 |
+| GE-DIF-013 | P0 | file edge gesture：惯性/coasting 不切；重新推动仅一次、反向取消、三种可持久化参数组、短文件 150% 与双向滑动；物理 Mac 另验 |
 | GE-DIF-014 | P1 | Quick Open、全 MR 搜索、Copy path、syntax/options、跳转/回退：目标正确 |
 | GE-DIF-015 | P1 | 100+ 文件、大 Full File 连续滚动：bounded DOM/read 请求、不全量 render |
 

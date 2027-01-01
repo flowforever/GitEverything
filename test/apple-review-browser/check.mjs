@@ -646,14 +646,68 @@ try {
     ["compact", 1024, 768, "dark"],
     ["horizontal", 1440, 900, "light"],
   ]) {
-    const url =
+    // First test the approved Balanced default, then the separately supported
+    // release-on-quiet profile used by the existing armed-cue checks.
+    const defaultUrl =
       fixture + `?mode=design-diff&layout=${layout}&theme=${theme}&docs=1`;
+    const url = defaultUrl + "&legacy-edge=1";
     await send("Emulation.setDeviceMetricsOverride", {
       width,
       height,
       deviceScaleFactor: 1,
       mobile: false,
     });
+    await send("Page.navigate", { url: defaultUrl });
+    await waitForDocumentation(
+      () =>
+        evaluate(
+          `location.href === ${JSON.stringify(defaultUrl)} && document.getElementById("root")?.dataset.fixtureInit === "ready" && !!document.querySelector(".review-paged-scroll tr[data-line]")`,
+        ),
+      "approved default Single File gesture " + layout,
+      30000,
+    );
+    const defaultBefore = await evaluate(`(() => {
+      const pane = document.querySelector(".review-paged-scroll");
+      const current = pane.querySelector("[data-flow-current]");
+      return {path:current.dataset.reviewFlowPath, fill:current.style.minBlockSize};
+    })()`);
+    assert.equal(defaultBefore.fill, "150%");
+    await evaluate(`(async () => {
+      const pane = document.querySelector(".review-paged-scroll");
+      const wheel = deltaY => pane.dispatchEvent(new WheelEvent("wheel", {deltaY,bubbles:true,cancelable:true}));
+      pane.scrollTop = pane.scrollHeight - pane.clientHeight;
+      for (let i=0; i<6; i++) {wheel(50); await new Promise(r=>setTimeout(r,25));}
+      return true;
+    })()`);
+    const selected = () =>
+      evaluate(
+        `document.querySelector(".review-paged-scroll [data-flow-current]")?.dataset.reviewFlowPath`,
+      );
+    await until(async () => {
+      const path = await selected();
+      return !!path && path !== defaultBefore.path;
+    }, "default threshold navigates immediately");
+    const defaultNext = await selected();
+    assert.ok(defaultNext);
+    assert.equal(
+      await evaluate('!!document.querySelector(".review-file-edge-cue")'),
+      false,
+    );
+    await evaluate(`(async () => {
+      const pane = document.querySelector(".review-paged-scroll");
+      for (let i=0; i<5; i++) {pane.dispatchEvent(new WheelEvent("wheel",{deltaY:50,bubbles:true,cancelable:true})); await new Promise(r=>setTimeout(r,12));}
+      return true;
+    })()`);
+    assert.equal(
+      await selected(),
+      defaultNext,
+      "remaining momentum cannot skip another file",
+    );
+    evidence(
+      "GE-DIF-013",
+      "balanced-default-immediate-switch-hidden-cue-short-fill",
+      layout + "/" + theme,
+    );
     await send("Page.navigate", { url });
     await waitForDocumentation(
       () =>

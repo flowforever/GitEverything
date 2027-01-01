@@ -170,9 +170,8 @@ import {
   workQueueItems,
 } from "./work-categories";
 import {
-  proveWorkRepoCheckout,
+  proveOrderedWorkRepoCandidates,
   reviewRepoCandidates,
-  workRepoRecent,
 } from "./work-repo-checkout";
 
 /** Stable empty default, so a settings read that hasn't landed doesn't hand a
@@ -306,10 +305,6 @@ const NO_ITEMS: MyWorkItem[] = [];
 /** Budget for optional worktree preference after live checkout identity is
  * proven. Expiry falls back to that proven checkout; it cannot prove absence. */
 const WORKTREE_RESOLVE_BUDGET_MS = 1500;
-
-/** Grace period before a resolving open lights its row, so a resolution that
- *  answers quickly never flashes a spinner. */
-const PENDING_AFFORDANCE_MS = 300;
 
 /** How long the skeleton holds after the FIRST forge answers, waiting for the
  *  rest. Owner-ratified trade: one clean paint beats fastest-first rows — a
@@ -455,25 +450,6 @@ function hasOpenableMatch(
   recents: readonly RecentRepo[],
 ): boolean {
   return matchLocalRepos(item, recents).some((r) => providerAgrees(r, item));
-}
-
-/**
- * The first candidate whose origin really is this item's repository, else null.
- * Both clones of an ambiguous key can be in recents, so a single failed proof
- * says nothing about the rest. These required local reads retain their backend
- * timeouts; a newer action retires proof between reads and between candidates.
- */
-async function provenCandidate(
-  item: MyWorkItem,
-  candidates: readonly RecentRepo[],
-  stillValid: () => boolean,
-): Promise<RecentRepo | null> {
-  for (const candidate of candidates) {
-    if (!stillValid()) return null;
-    const info = await proveWorkRepoCheckout(item, candidate.path, stillValid);
-    if (info) return { ...candidate, ...workRepoRecent(item, info) };
-  }
-  return null;
 }
 
 /**
@@ -737,7 +713,6 @@ export function MyWorkScreen({
   }, [settings.data, category, selectedFilter, setCategory]);
   const completeTodo = useCompleteWorkTodo();
   const queryClient = useQueryClient();
-  const pendingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Which open generation lit the pending row, so an older open finishing late
   // can't darken an affordance a newer one owns.
   const pendingGenRef = useRef(0);
@@ -881,15 +856,11 @@ export function MyWorkScreen({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
-  // openItem clears its own timer on every exit path; this catches an unmount
-  // while one is still armed — and retires the mount's continuations: a quick
-  // reopen restores view === "mywork", so the view guard alone can't see it.
+  // Retire the mount’s continuations: a quick reopen restores view ===
+  // "mywork", so the view guard alone cannot see it.
   useEffect(() => {
     return () => {
       openGen += 1;
-      if (pendingTimerRef.current !== null) {
-        clearTimeout(pendingTimerRef.current);
-      }
     };
   }, []);
 
@@ -910,6 +881,10 @@ export function MyWorkScreen({
     // view change), so a continuation from a previous mount stays superseded;
     // the view is read live because the screen can be gone entirely.
     const gen = ++openGen;
+    // A newer click retires any prior pending affordance immediately, including
+    // detached, browser-only and already-open review arms.
+    pendingGenRef.current = 0;
+    setPendingOpenUrl(null);
     // Opening a review is navigation, not a persistent list selection. Keep
     // explicit arrow/context-menu selection between opens, not after activation.
     const clearOpenedSelection = () => {
@@ -938,6 +913,8 @@ export function MyWorkScreen({
         // This redispatch is not a new checkout lookup: the store navigator
         // owns its synchronous open claim, origin proof and epoch validation.
         // No continuation in this screen may navigate after delegating.
+        pendingGenRef.current = gen;
+        setPendingOpenUrl(item.url);
         void useUiStore
           .getState()
           .activateWorkDocument(id)
@@ -945,6 +922,12 @@ export function MyWorkScreen({
             const live = useUiStore.getState();
             if (live.view === "repo" && live.workDocuments.activeId === id)
               clearOpenedSelection();
+          })
+          .finally(() => {
+            if (pendingGenRef.current === gen) {
+              pendingGenRef.current = 0;
+              setPendingOpenUrl(null);
+            }
           });
         return;
       }
@@ -997,137 +980,119 @@ export function MyWorkScreen({
     // on match.path, silently — nothing broke for the user.
     let targetPath = match.path;
     let targetName = match.name;
-    {
-      // Armed before the first await, not before the network leg: listing
-      // worktrees runs a prune that can block for seconds, and a freeze the row
-      // doesn't acknowledge reads as a dropped keypress. Held locally as well as
-      // on the ref — the ref is what an unmount can reach, but only this
-      // generation may clear its own timer out of it.
-      const timer = setTimeout(() => {
-        if (!superseded()) setPendingOpenUrl(item.url);
-      }, PENDING_AFFORDANCE_MS);
-      pendingTimerRef.current = timer;
-      // Ownership is claimed at ARM time, not fire time: a successor open must
-      // own the affordance from its first instant, or the superseded open's
-      // cleanup darkens a row the successor is still resolving.
-      pendingGenRef.current = gen;
-      try {
-        // Correctness precedes the optional worktree budget: a slow valid origin
-        // must not be reported as a missing checkout.
-        const proven = await provenCandidate(
-          item,
-          candidates,
-          () => !superseded(),
+    // Show feedback on the first paint, before required local proof or
+    // optional branch reads. Do not mark a review selected until it lands.
+    pendingGenRef.current = gen;
+    setPendingOpenUrl(item.url);
+    try {
+      // Correctness precedes the optional worktree budget: a slow valid origin
+      // must not be reported as a missing checkout.
+      const proven = await proveOrderedWorkRepoCandidates(
+        item,
+        candidates,
+        () => !superseded(),
+      );
+      if (superseded()) return;
+      if (!proven) {
+        if (item.isPullRequest) setConnectItem(item);
+        else openIssueInBrowser(item);
+        return;
+      }
+      // Everything below resolves against the PROVEN checkout, not the key's
+      // first match.
+      match = proven;
+      targetPath = proven.path;
+      targetName = proven.name;
+      if (
+        item.isPullRequest &&
+        (!opts?.connectedRepo ||
+          normPath(opts.connectedRepo.path) !== normPath(proven.path)) &&
+        !recents.some(
+          (recent) =>
+            recent.path === proven.path &&
+            recent.host?.toLowerCase() === item.host.toLowerCase() &&
+            recent.provider === item.provider &&
+            recent.owner === item.repoOwner &&
+            recent.repoName === item.repoName,
+        )
+      ) {
+        await addRecent.mutateAsync(proven);
+        if (superseded()) return;
+      }
+      // A repository-local issue has no head branch. Reuse its exact proven
+      // checkout, especially an existing tab or configured default.
+      if (item.isPullRequest) {
+        const deadline = Date.now() + WORKTREE_RESOLVE_BUDGET_MS;
+        // Listed once and shared: both preferences read the same snapshot, and
+        // this is the leg that can block.
+        const worktrees = await withDeadline(
+          listUserWorktrees(match.path),
+          deadline,
+          [],
         );
         if (superseded()) return;
-        if (!proven) {
-          if (item.isPullRequest) setConnectItem(item);
-          else openIssueInBrowser(item);
-          return;
-        }
-        // Everything below resolves against the PROVEN checkout, not the key's
-        // first match.
-        match = proven;
-        targetPath = proven.path;
-        targetName = proven.name;
-        if (
-          item.isPullRequest &&
-          (!opts?.connectedRepo ||
-            normPath(opts.connectedRepo.path) !== normPath(proven.path)) &&
-          !recents.some(
-            (recent) =>
-              recent.path === proven.path &&
-              recent.host?.toLowerCase() === item.host.toLowerCase() &&
-              recent.provider === item.provider &&
-              recent.owner === item.repoOwner &&
-              recent.repoName === item.repoName,
-          )
-        ) {
-          await addRecent.mutateAsync(proven);
-          if (superseded()) return;
-        }
-        // A repository-local issue has no head branch. Reuse its exact proven
-        // checkout, especially an existing tab or configured default.
-        if (item.isPullRequest) {
-          const deadline = Date.now() + WORKTREE_RESOLVE_BUDGET_MS;
-          // Listed once and shared: both preferences read the same snapshot, and
-          // this is the leg that can block.
-          const worktrees = await withDeadline(
-            listUserWorktrees(match.path),
-            deadline,
-            [],
-          );
-          if (superseded()) return;
-          // The fallback is resolved AND validated first, before the optional
-          // network leg can spend the budget on it: the semantics promise the main
-          // workspace whenever the branch is unconfirmed, so that promise must not
-          // depend on how slow the head-ref read turns out to be. Costs one local
-          // git call even when the branch goes on to win.
-          // Null when the matched row already IS the main workspace, so the
-          // ordinary main-clone open never re-validates or re-spells its path.
-          const mainPath = mainWorktreeOf(worktrees, match.path);
-          // Where the open lands if the branch is never looked up. Proving a head
-          // can only matter when some branch-bearing checkout sits somewhere ELSE
-          // than that: a single-checkout clone has nowhere to be redirected to, and
-          // the common open must stay keypress-instant rather than wait on a forge
-          // call whose every outcome is the path it already has.
-          const fallbackPath = mainPath ?? match.path;
-          const lookupCanMove = worktrees.some(
-            (w) =>
-              w.branch !== "" && normPath(w.path) !== normPath(fallbackPath),
-          );
-          let landing: { path: string; name: string } | null = null;
-          if (mainPath) {
-            // git skips its prune while another process holds the worktree-admin
-            // lock, so a checkout deleted out-of-band can still be listed.
-            landing = await resolveTarget(mainPath, deadline);
-            if (superseded()) return;
-          }
-          if (
-            lookupCanMove &&
-            item.isPullRequest &&
-            (opts?.preferWorktree ?? true)
-          ) {
-            // `providerAgrees` already dropped every candidate whose stored provider
-            // contradicts the row, so a CLASSIFIED checkout necessarily agrees here.
-            // The fallback covers the unclassified ones: a recent the owner probe
-            // hasn't touched, or one carrying an id this build doesn't know.
-            const branch = await branchWorktreeOf(
+        // The fallback starts resolving independently of the optional network
+        // leg: the main workspace remains authoritative whenever the branch is
+        // unconfirmed, regardless of how slowly the head-ref read answers.
+        // Null when the matched row already IS the main workspace, so the
+        // ordinary main-clone open never re-validates or re-spells its path.
+        const mainPath = mainWorktreeOf(worktrees, match.path);
+        // Where the open lands if the branch is never looked up. Proving a head
+        // can only matter when some branch-bearing checkout sits somewhere ELSE
+        // than that: a single-checkout clone has nowhere to be redirected to, and
+        // the common open must stay keypress-instant rather than wait on a forge
+        // call whose every outcome is the path it already has.
+        const fallbackPath = mainPath ?? match.path;
+        const lookupCanMove = worktrees.some(
+          (w) => w.branch !== "" && normPath(w.path) !== normPath(fallbackPath),
+        );
+        let landing: { path: string; name: string } | null = null;
+        // The local fallback validation and optional head lookup are
+        // independent reads against the already proven checkout. Start both
+        // now, but keep the fallback authoritative when the head is unknown.
+        const canLookupBranch = lookupCanMove && (opts?.preferWorktree ?? true);
+        const mainTarget = mainPath
+          ? resolveTarget(mainPath, deadline)
+          : Promise.resolve(null);
+        const branchLookup = canLookupBranch
+          ? branchWorktreeOf(
               item,
               worktrees,
               match.path,
               asForgeProvider(match.provider) ?? item.provider,
               deadline,
-            );
+            )
+          : Promise.resolve(null);
+        landing = await mainTarget;
+        if (superseded()) return;
+        if (canLookupBranch) {
+          const branch = await branchLookup;
+          if (superseded()) return;
+          if (branch && normPath(branch) === normPath(match.path)) {
+            // The proven head is the matched checkout itself — stay on the
+            // user's own branch rather than moving them to the main workspace.
+            landing = null;
+          } else if (branch) {
+            const branchTarget = await resolveTarget(branch, deadline);
             if (superseded()) return;
-            if (branch && normPath(branch) === normPath(match.path)) {
-              // The proven head is the matched checkout itself — stay on the
-              // user's own branch rather than moving them to the main workspace.
-              landing = null;
-            } else if (branch) {
-              const branchTarget = await resolveTarget(branch, deadline);
-              if (superseded()) return;
-              // A branch that won't validate keeps the main-workspace fallback
-              // rather than dropping back to the matched worktree.
-              if (branchTarget) landing = branchTarget;
-            }
-          }
-          if (landing) {
-            targetPath = landing.path;
-            targetName = landing.name;
+            // A branch that won't validate keeps the main-workspace fallback
+            // rather than dropping back to the matched worktree.
+            if (branchTarget) landing = branchTarget;
           }
         }
-      } finally {
-        clearTimeout(timer);
-        if (pendingTimerRef.current === timer) pendingTimerRef.current = null;
-        // Only the generation that owns the affordance may darken it.
-        if (pendingGenRef.current === gen) {
-          pendingGenRef.current = 0;
-          setPendingOpenUrl(null);
+        if (landing) {
+          targetPath = landing.path;
+          targetName = landing.name;
         }
       }
-      if (superseded()) return;
+    } finally {
+      // Only the generation that owns the affordance may darken it.
+      if (pendingGenRef.current === gen) {
+        pendingGenRef.current = 0;
+        setPendingOpenUrl(null);
+      }
     }
+    if (superseded()) return;
     // Land under the origin lens (the match keyed on the ORIGIN slug): a fork
     // sitting on "upstream" resolves this number against the parent repo. Keyed on
     // the path actually navigated to, since a worktree carries its own lens. The
@@ -1147,6 +1112,7 @@ export function MyWorkScreen({
       useUiStore.getState().interactionEpoch === epochAtRequest;
     if (item.isPullRequest) {
       openPr({
+        immediateProvenReview: true,
         kind: "remote",
         document: {
           host: item.host,

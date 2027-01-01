@@ -21,7 +21,7 @@ export async function checkRepositoryRailResize({
     await send("Page.navigate", {
       url:
         fixture +
-        `?docs=1&history-scroll=1&rail-resize=1&mode=changes&layout=${layout}&palette=${palette}`,
+        `?docs=1&history-scroll=1&rail-resize=1&rail-navigation=1&mode=changes&layout=${layout}&palette=${palette}`,
     });
     const select = (sel) =>
       `[...document.querySelectorAll(${JSON.stringify(sel)})].find(e=>e.getClientRects().length && !e.closest("[inert]") && e.getBoundingClientRect().height>0)`;
@@ -242,6 +242,103 @@ export async function checkRepositoryRailResize({
     );
 
     assert.ok(final.tree.h > 40 && final.c.b <= height && final.o.b <= height);
+    // Actual work-tab controls, native checkout proof via isolated synthetic
+    // IPC, and real RepositoryView keyed teardown as App does. The Review
+    // surface is a fixture placeholder; this checks Repo ownership, not review.
+    const repoA = JSON.stringify([
+      "repository",
+      "/synthetic/orbit-ui/.worktrees/nav",
+    ]);
+    const repoB = JSON.stringify([
+      "repository",
+      "/synthetic/orbit-other/.worktrees/nav",
+    ]);
+    const reviewId = JSON.stringify(["git.example.test", "demo/orbit-ui", 42]);
+    const tabSelector = (id) =>
+      `[data-work-tab=${JSON.stringify(id)}][role="tab"]`;
+    const repoMarker = (id) =>
+      `[data-rail-navigation-repo=${JSON.stringify(id)}]`;
+    async function switchRepo(id) {
+      await click(tabSelector(id));
+      await until(
+        () => metric(repoMarker(id)),
+        "exact repository tab selected",
+        10000,
+      );
+      await until(
+        () => metric('.repo-workbench-split[data-repo-tab="changes"]'),
+        "actual repository mounted",
+        10000,
+      );
+    }
+    async function reopenSections() {
+      const all = '[role="switch"][aria-label="All files"]';
+      await until(() => metric(all), "repository inventory switch", 10000);
+      if (
+        (await evaluate(
+          `(()=>{const e=${select(all)};return e?.getAttribute('aria-checked')})()`,
+        )) === "false"
+      )
+        await click(all);
+      await until(() => metric("[data-inventory-path]"), "inventory", 10000);
+      const expanded = await evaluate(
+        `(()=>{const e=${select(folder)};return e?.getAttribute('aria-expanded')})()`,
+      );
+      if (expanded === "false") await click(folder);
+      for (let i = 1; i <= 10; i++) {
+        const p = `src/fixture-${String(i).padStart(3, "0")}.ts`;
+        await click(`[data-inventory-path=${JSON.stringify(p)}] button`);
+      }
+      if (!(await metric(commit))) await click('button[aria-label="Commit"]');
+      return {
+        o: await metric(await body(opened)),
+        c: await metric(await body(commit)),
+      };
+    }
+    async function sizesNow() {
+      return {
+        o: (await metric(await body(opened))).h,
+        c: (await metric(await body(commit))).h,
+      };
+    }
+    const same = (a, b) => Math.abs(a.o - b.o) < 2 && Math.abs(a.c - b.c) < 2;
+    await drag(opened, -48);
+    await drag(commit, -72);
+    const chosenA = await sizesNow();
+    await switchRepo(repoB);
+    await reopenSections();
+    await focus(opened);
+    await key("Home", 36);
+    await focus(commit);
+    await key("Home", 36);
+    await drag(opened, -24);
+    await drag(commit, -40);
+    const chosenB = await sizesNow();
+    assert.ok(!same(chosenA, chosenB), JSON.stringify({ chosenA, chosenB }));
+    await click(tabSelector(reviewId));
+    await until(
+      () =>
+        evaluate(
+          `!!document.querySelector(${JSON.stringify(`[data-rail-navigation-away=${JSON.stringify(reviewId)}]`)})`,
+        ),
+      "exact review selected (repository removed)",
+      10000,
+    );
+    assert.equal(await metric(opened), null);
+    assert.equal(await metric(commit), null);
+    await switchRepo(repoA);
+    await reopenSections();
+    const returnedA = await sizesNow();
+    assert.ok(same(returnedA, chosenA), JSON.stringify({ chosenA, returnedA }));
+    await switchRepo(repoB);
+    await reopenSections();
+    const returnedB = await sizesNow();
+    assert.ok(same(returnedB, chosenB), JSON.stringify({ chosenB, returnedB }));
+    evidence(
+      "GE-APP-003",
+      "repository-rail-section-heights-remembered-by-checkout-across-work-tabs",
+      `${layout}/${palette}/${width}x${height}`,
+    );
     evidence(
       "GE-APP-003",
       "repository-rail-vertical-separators-pointer-collapse-clamp-and-scroll-containers",
