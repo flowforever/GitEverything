@@ -275,7 +275,15 @@ it.each([false, true])(
 );
 
 it("stops a fling, previews a fresh push and switches only after release; reversals cancel", () => {
-  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+  vi.useFakeTimers({
+    toFake: [
+      "setTimeout",
+      "clearTimeout",
+      "performance",
+      "requestAnimationFrame",
+      "cancelAnimationFrame",
+    ],
+  });
   try {
     const visit = vi.fn();
     function Fixture() {
@@ -366,6 +374,7 @@ it("stops a fling, previews a fresh push and switches only after release; revers
 
     gesture(1);
     expect(screen.getByText("Release to switch")).toBeVisible();
+    wait(16);
     expect(sheet).toHaveStyle("--review-edge-translation: 0 -36px");
     expect(visit).not.toHaveBeenCalled();
     wheel(-8);
@@ -472,7 +481,15 @@ it("retains the file viewport offset when the same Activity panel returns, but r
 });
 
 it("reads fresh wheel geometry once before pull paint and avoids rendering a hidden cue even with resize and short-file changes", () => {
-  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+  vi.useFakeTimers({
+    toFake: [
+      "setTimeout",
+      "clearTimeout",
+      "performance",
+      "requestAnimationFrame",
+      "cancelAnimationFrame",
+    ],
+  });
   const visit = vi.fn();
   const renderFile = vi.fn((row: { path: string }) => <p>{row.path}</p>);
   const prefs = { ...DEFAULT_DIFF_NAVIGATION, slide: false };
@@ -536,7 +553,7 @@ it("reads fresh wheel geometry once before pull paint and avoids rendering a hid
     for (let i = 0; i < 4; i++) {
       order.length = 0;
       packet();
-      expect(order).toEqual(["client", "limit", "body", "paint"]);
+      expect(order).toEqual(["client", "limit", "body"]);
       expect(sheet).toHaveAttribute("data-edge-pulling");
       expect(renderFile).toHaveBeenCalledTimes(baseline);
       expect(screen.queryByRole("status")).toBeNull();
@@ -545,6 +562,7 @@ it("reads fresh wheel geometry once before pull paint and avoids rendering a hid
     expect(visit).not.toHaveBeenCalled();
     // The pull is saturated; identical offsets must not invalidate paint again.
     wait(10);
+    expect(sheet).toHaveStyle("--review-edge-translation: 0 -36px");
     order.length = 0;
     packet();
     expect(order).toEqual(["client", "limit", "body"]);
@@ -644,5 +662,105 @@ it("captures the real handler sample only in expressly armed fixture events, nev
   } finally {
     unmount();
     vi.unstubAllEnvs();
+  }
+});
+
+it("coalesces rapid pull paint to the latest frame and cancels queued movement on reversal, file selection and unmount", () => {
+  vi.useFakeTimers({
+    toFake: [
+      "setTimeout",
+      "clearTimeout",
+      "performance",
+      "requestAnimationFrame",
+      "cancelAnimationFrame",
+    ],
+  });
+  const visit = vi.fn();
+  const prefs = { ...DEFAULT_DIFF_NAVIGATION, slide: false };
+  function Fixture({ active }: { active: string }) {
+    const scroll = useRef<HTMLDivElement>(null);
+    return (
+      <PrContinuousFiles
+        rows={[{ path: "a.ts" }, { path: "b.ts" }, { path: "c.ts" }]}
+        active={active}
+        follow={false}
+        navigationPrefs={prefs}
+        enabled
+        jump={null}
+        scrollRef={scroll}
+        onVisible={visit}
+        onClosePreview={noOp}
+        renderFile={(row) => <p>{row.path}</p>}
+      />
+    );
+  }
+  const { unmount, rerender } = render(<Fixture active="b.ts" />);
+  try {
+    const pane = screen.getByRole("region", { name: "File changes" });
+    const sheet = pane.closest<HTMLElement>(".review-paged-sheet")!;
+    Object.defineProperties(pane, {
+      clientHeight: { value: 400 },
+      scrollHeight: { value: 900 },
+    });
+    const body = () =>
+      pane.querySelector<HTMLElement>(".review-paged-content")!;
+    const longBody = () =>
+      vi
+        .spyOn(body(), "getBoundingClientRect")
+        .mockReturnValue({ height: 700 } as DOMRect);
+    longBody();
+    pane.scrollTop = 500;
+    const prop = "--review-edge-translation";
+    const write = vi.spyOn(sheet.style, "setProperty");
+    const paints = () => write.mock.calls.filter(([name]) => name === prop);
+    const wheel = (deltaY: number) => fireEvent.wheel(pane, { deltaY });
+    const wait = (ms: number) => act(() => vi.advanceTimersByTime(ms));
+
+    wheel(50);
+    wheel(50);
+    wheel(50);
+    expect(sheet).toHaveAttribute("data-edge-pulling");
+    expect(paints()).toHaveLength(0);
+    wait(16);
+    expect(paints()).toHaveLength(1);
+    expect(
+      Number.parseFloat(sheet.style.getPropertyValue(prop).split(" ")[1]),
+    ).toBeCloseTo(-36 * (1 - 0.25 ** 1.45));
+    expect(visit).not.toHaveBeenCalled();
+
+    // A fourth packet queues the maximum offset, but reversal before the
+    // next frame immediately ends the logical pull and drops its paint.
+    wheel(50);
+    wheel(-50);
+    expect(sheet).not.toHaveAttribute("data-edge-pulling");
+    expect(sheet.style.getPropertyValue(prop)).toBe("");
+    wait(16);
+    expect(paints()).toHaveLength(1);
+    expect(sheet.style.getPropertyValue(prop)).toBe("");
+
+    wait(200);
+    wheel(50);
+    expect(sheet).toHaveAttribute("data-edge-pulling");
+    rerender(<Fixture active="c.ts" />);
+    wait(16);
+    expect(sheet).not.toHaveAttribute("data-edge-pulling");
+    expect(sheet.style.getPropertyValue(prop)).toBe("");
+    expect(paints()).toHaveLength(1);
+
+    rerender(<Fixture active="b.ts" />);
+    longBody();
+    pane.scrollTop = 500;
+    wait(200);
+    wheel(50);
+    expect(sheet).toHaveAttribute("data-edge-pulling");
+    unmount();
+    wait(16);
+    expect(sheet.style.getPropertyValue(prop)).toBe("");
+    expect(paints()).toHaveLength(1);
+    expect(visit).not.toHaveBeenCalled();
+  } finally {
+    unmount();
+    vi.restoreAllMocks();
+    vi.useRealTimers();
   }
 });

@@ -1086,6 +1086,10 @@ function PrPagedFiles({
   const lastJumpSequence = useRef<number | undefined>(undefined);
   const lastPositionedPath = useRef<string | undefined>(undefined);
   const quietTimer = useRef(0);
+  const pullFrame = useRef<number | null>(null);
+  const pendingPull = useRef<{ view: HTMLElement; translation: string } | null>(
+    null,
+  );
   const detachPin = useRef<(() => void) | null>(null);
   const started = useRef(false);
   // One fresh geometry read per input/release. Do not re-read layout after
@@ -1100,6 +1104,9 @@ function PrPagedFiles({
     );
 
   const endPull = useCallback(() => {
+    if (pullFrame.current !== null) cancelAnimationFrame(pullFrame.current);
+    pullFrame.current = null;
+    pendingPull.current = null;
     const view = sheet.current;
     if (!view) return;
     if (view.hasAttribute("data-edge-pulling"))
@@ -1319,11 +1326,40 @@ function PrPagedFiles({
         if (!view.hasAttribute("data-edge-pulling"))
           view.setAttribute("data-edge-pulling", "");
         const translation = `0 ${fileEdgePullOffset(direction, result.next.distance, navigationPrefs.distance)}px`;
-        if (
-          view.style.getPropertyValue("--review-edge-translation") !==
-          translation
-        )
-          view.style.setProperty("--review-edge-translation", translation);
+        // Gesture state/marker is synchronous; only decorative translation is
+        // scheduled for the next visual frame. This prevents each packet
+        // from invalidating the diff subtree before other wheel listeners
+        // have finished and preserves the latest offset across rapid input.
+        pendingPull.current = { view, translation };
+        if (pullFrame.current === null) {
+          if (
+            view.style.getPropertyValue("--review-edge-translation") ===
+            translation
+          ) {
+            pendingPull.current = null;
+          } else {
+            pullFrame.current = requestAnimationFrame(() => {
+              pullFrame.current = null;
+              const latest = pendingPull.current;
+              pendingPull.current = null;
+              if (
+                !latest ||
+                sheet.current !== latest.view ||
+                !latest.view.hasAttribute("data-edge-pulling")
+              )
+                return;
+              if (
+                latest.view.style.getPropertyValue(
+                  "--review-edge-translation",
+                ) !== latest.translation
+              )
+                latest.view.style.setProperty(
+                  "--review-edge-translation",
+                  latest.translation,
+                );
+            });
+          }
+        }
       }
       // Hidden cues must not schedule React updates for the entire diff on
       // the input path. The sheet's visible elastic pull is still updated.
@@ -1460,6 +1496,7 @@ function PrPagedFiles({
     window.addEventListener("blur", cancel);
     return () => {
       window.clearTimeout(quietTimer.current);
+      endPull();
       finishDiagnostic(false);
       host.removeEventListener("wheel", onWheel);
       host.removeEventListener("pointerdown", cancel);
@@ -1468,7 +1505,7 @@ function PrPagedFiles({
       host.removeEventListener("pointerleave", cancel);
       window.removeEventListener("blur", cancel);
     };
-  }, [cancelGesture, finishDiagnostic, hasFile]);
+  }, [cancelGesture, endPull, finishDiagnostic, hasFile]);
 
   useEffect(() => {
     if (!enabled) cancelGesture();

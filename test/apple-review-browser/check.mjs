@@ -998,7 +998,7 @@ try {
     );
     assert.equal(await current(), first, "still current before release");
     const offset = await evaluate(
-      'document.querySelector(".review-paged-sheet").style.getPropertyValue("--review-edge-translation")',
+      '(async()=>{await new Promise(r=>requestAnimationFrame(r));await new Promise(r=>requestAnimationFrame(r));return document.querySelector(".review-paged-sheet").style.getPropertyValue("--review-edge-translation")})()',
     );
     assert.equal(offset, "0 -36px");
     if (gestureOutput) {

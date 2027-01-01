@@ -1039,6 +1039,14 @@
 .review-file-transition-layer * {
   pointer-events: none !important;
 }
+/* The elastic offset is used on this sheet only. On engines that support
+   registered properties, changing it cannot invalidate inherited styles on
+   every descendant code token. Older engines retain the same fallback. */
+@property --review-edge-translation {
+  syntax: "*";
+  inherits: false;
+  initial-value: none;
+}
 @media (prefers-reduced-motion: no-preference) {
   .review-paged-sheet {
     translate: var(--review-edge-translation, none);
