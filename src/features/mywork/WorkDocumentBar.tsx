@@ -70,7 +70,7 @@ import { shortcutAria, shortcutTitle } from "@/lib/hotkeys/hint";
 import { dispatchAction, useHotkeyAction } from "@/lib/hotkeys/hotkeys";
 import { focusInOpenModal } from "@/lib/hotkeys/open-modal";
 import type { ActionId } from "@/lib/hotkeys/registry";
-import { useT } from "@/lib/i18n/runtime";
+import { translate, useT } from "@/lib/i18n/runtime";
 import { hasMrTextDraft } from "@/lib/pulls/mr-document-drafts";
 import { queryClient } from "@/lib/query-client";
 import { useConfirm, useConfirmOpen } from "@/lib/stores/confirm";
@@ -87,7 +87,9 @@ import {
   workDocumentTabs,
 } from "@/lib/stores/work-documents";
 import { workspaceHistoryTarget } from "@/lib/stores/workspace-tab-history";
+import { toastError } from "@/lib/toast";
 import { cn } from "@/lib/utils";
+import { confirmReviewAttachmentClose } from "./review-tab-close-guard";
 import { workTabColor } from "./work-tab-color";
 import {
   beginWorkRailDrag,
@@ -143,14 +145,31 @@ export async function closeMrDocument(id: string) {
     doc.number,
     "review-drafts",
   ]);
+  const confirmation = confirmReviewAttachmentClose(
+    doc,
+    () => {
+      recordDiagnostic("mr_tab_attachment_close_blocked");
+      toastError(
+        new Error(
+          translate(
+            document.documentElement.lang === "zh-CN" ? "zh-CN" : "en",
+            "Open the review and finish posting or remove staged review images before closing this tab.",
+          ),
+        ),
+      );
+    },
+    hasMrTextDraft(doc) || (reviews?.length ?? 0) > 0
+      ? () =>
+          useConfirm.getState().ask({
+            title: "Close MR tab?",
+            body: "This MR has an unfinished draft. Your draft is kept when you reopen it in this session.",
+            confirmLabel: "Close tab",
+            scope: "app",
+          })
+      : undefined,
+  );
   if (
-    (hasMrTextDraft(doc) || (reviews?.length ?? 0) > 0) &&
-    !(await useConfirm.getState().ask({
-      title: "Close MR tab?",
-      body: "This MR has an unfinished draft. Your draft is kept when you reopen it in this session.",
-      confirmLabel: "Close tab",
-      scope: "app",
-    }))
+    !(typeof confirmation === "boolean" ? confirmation : await confirmation)
   ) {
     if (closingConnection)
       recordDiagnostic("mr_connection_tab_close_cancelled");

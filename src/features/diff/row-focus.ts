@@ -66,23 +66,108 @@ function entries(row: HTMLElement, split: boolean): Row[] {
   return result;
 }
 
-function changeRange(all: Row[], target: Row, split: boolean): Row[] {
-  const relevant = all.filter((r) => !split || r.side === target.side);
-  const i = relevant.indexOf(target);
-  let start = i;
-  let end = i;
+/** Locate only the numbered row we need. Split without wrapping has two
+ * separate tables; their document order is NOT display-line order. */
+function ownedRow(host: HTMLElement, element: Element): HTMLElement | null {
+  const row = element.closest<HTMLElement>(ROW);
+  return row?.closest(HOST) === host ? row : null;
+}
+
+function findPick(
+  host: HTMLElement,
+  pick: Pick,
+  split: boolean,
+): Row | undefined {
+  const selector = split
+    ? `.diff-line-${pick.side}-num [data-line-num="${pick.line}"]`
+    : `[data-line-${pick.side}-num="${pick.line}"]`;
+  for (const number of host.querySelectorAll(selector)) {
+    const row = ownedRow(host, number);
+    const match =
+      row &&
+      entries(row, split).find(
+        (entry) => entry.line === pick.line && entry.side === pick.side,
+      );
+    if (match) return match;
+  }
+  return undefined;
+}
+
+function firstChanged(host: HTMLElement, split: boolean): Row | undefined {
+  function first(side: Side) {
+    const selector = `.diff-line-content-operator[data-operator="${side === "new" ? "+" : "-"}"]`;
+    const read = (marker: Element) => {
+      const row = ownedRow(host, marker);
+      return (
+        row &&
+        entries(row, split).find(
+          (entry) => entry.side === side && entry.changed,
+        )
+      );
+    };
+    // Normal case: a single selector's first hit is the current renderer.
+    // A nested review pane can contain another renderer, so verify ownership
+    // and only then fall back to scanning the matching change markers.
+    const marker = host.querySelector(selector);
+    if (!marker) return undefined;
+    const match = read(marker);
+    if (match) return match;
+    for (const candidate of host.querySelectorAll(selector)) {
+      const entry = read(candidate);
+      if (entry) return entry;
+    }
+    return undefined;
+  }
+  const old = first("old");
+  const next = first("new");
+  // The old implementation sorted both split tables by row index, preferring
+  // the new side of a paired change. Unified indexes are already ordered.
+  if (!old) return next;
+  if (!next) return old;
+  return next.index < old.index || (split && next.index === old.index)
+    ? next
+    : old;
+}
+
+/** Real adjacent numbered rows within an actual vendor table, not an array
+ * of every DOM row. Skip unnumbered hunk/extend/widget seats; a gap in the
+ * numbered indexes (or side numbers in split) still ends a change range. */
+function changeRange(target: Row, split: boolean): Row[] {
   const adjacent = (a: Row, b: Row) =>
     a.changed &&
     b.changed &&
     b.index === a.index + 1 &&
     (!split || b.line === a.line + 1);
-  while (start > 0 && adjacent(relevant[start - 1], relevant[start])) start--;
-  while (
-    end + 1 < relevant.length &&
-    adjacent(relevant[end], relevant[end + 1])
-  )
-    end++;
-  return relevant.slice(start, end + 1);
+  const neighbor = (from: Row, direction: Direction): Row | undefined => {
+    const sibling = (row: Element) =>
+      direction === 1 ? row.nextElementSibling : row.previousElementSibling;
+    for (let row = sibling(from.row); row; row = sibling(row)) {
+      if (!(row instanceof HTMLElement) || !row.matches(ROW)) continue;
+      const candidates = entries(row, split).filter(
+        (entry) => !split || entry.side === target.side,
+      );
+      const next = direction === 1 ? candidates[0] : candidates.at(-1);
+      if (next) return next;
+    }
+    return undefined;
+  };
+  const before: Row[] = [];
+  const after: Row[] = [];
+  let cursor = target;
+  while (true) {
+    const prev = neighbor(cursor, -1);
+    if (!prev || !adjacent(prev, cursor)) break;
+    before.push(prev);
+    cursor = prev;
+  }
+  cursor = target;
+  while (true) {
+    const next = neighbor(cursor, 1);
+    if (!next || !adjacent(cursor, next)) break;
+    after.push(next);
+    cursor = next;
+  }
+  return [...before.reverse(), target, ...after];
 }
 
 function installFocus(
@@ -113,11 +198,6 @@ function installFocus(
   let ranged: HTMLElement[] = [];
   let frame: number | undefined;
   let rangeTimer: number | undefined;
-  const rows = () =>
-    Array.from(host.querySelectorAll<HTMLElement>(ROW))
-      .filter((row) => row.closest(HOST) === host)
-      .flatMap((row) => entries(row, split))
-      .sort((a, b) => a.index - b.index);
   const clearRange = () => {
     if (rangeTimer !== undefined) window.clearTimeout(rangeTimer);
     rangeTimer = undefined;
@@ -132,15 +212,13 @@ function installFocus(
     delete painted.cell.dataset.gdFocusMotion;
     glyph.remove();
   };
-  const paint = (
-    next: Row,
-    kind: Pick["kind"],
-    all: Row[],
-    move?: Direction,
-  ) => {
+  const paint = (next: Row, kind: Pick["kind"], move?: Direction) => {
     const previous = painted;
-    const same = previous?.cell === next.cell && current?.kind === kind;
-    const range = kind === "change" ? changeRange(all, next, split) : [];
+    const same =
+      previous?.cell === next.cell &&
+      current?.kind === kind &&
+      previous.changed === next.changed;
+    const range = kind === "change" ? changeRange(next, split) : [];
     const hasMultipleLines =
       range.filter((r) => r.side === "old").length > 1 ||
       range.filter((r) => r.side === "new").length > 1;
@@ -189,19 +267,10 @@ function installFocus(
   const refresh = () => {
     frame = undefined;
     // Repaint after an async renderer/layout change, not on ordinary scrolling.
-    const all = rows();
-    const next =
-      current &&
-      all.find((r) => r.line === current?.line && r.side === current?.side);
-    const first = all.find((r) => r.changed);
-    const firstTarget =
-      first && split
-        ? (all.find(
-            (r) => r.index === first.index && r.side === "new" && r.changed,
-          ) ?? first)
-        : first;
-    if (next && current) paint(next, current.kind, all);
-    else if (firstTarget) paint(firstTarget, "change", all);
+    const next = current && findPick(host, current, split);
+    const first = next ? undefined : firstChanged(host, split);
+    if (next && current) paint(next, current.kind);
+    else if (first) paint(first, "change");
     else {
       clearRange();
       clearMarker();
@@ -236,12 +305,7 @@ function installFocus(
         (r) => r.cell === cell || r.cell.nextElementSibling === cell,
       );
     if (!target) return;
-    paint(
-      target,
-      "click",
-      [],
-      painted && target.index < painted.index ? -1 : 1,
-    );
+    paint(target, "click", painted && target.index < painted.index ? -1 : 1);
   };
   const land = (event: Event) => {
     if (
@@ -251,15 +315,22 @@ function installFocus(
       host.closest("[inert]")
     )
       return;
-    const all = rows();
-    const targetIndex = Number(event.target.dataset.line);
-    const found = all.filter(
-      (r) =>
-        r.changed && (split ? r.index === targetIndex : r.row === event.target),
-    );
-
-    const target = found.find((r) => r.side === "new") ?? found[0];
-    if (target) paint(target, "change", all, event.detail === -1 ? -1 : 1);
+    const row = ownedRow(host, event.target);
+    if (!row) return;
+    const targetIndex = Number(row.dataset.line);
+    if (!Number.isSafeInteger(targetIndex) || targetIndex <= 0) return;
+    const candidates = split
+      ? Array.from(
+          host.querySelectorAll<HTMLElement>(
+            `${ROW}[data-line="${targetIndex}"]`,
+          ),
+        ).filter((candidate) => candidate.closest(HOST) === host)
+      : [row];
+    const found = candidates
+      .flatMap((candidate) => entries(candidate, split))
+      .filter((entry) => entry.changed);
+    const target = found.find((entry) => entry.side === "new") ?? found[0];
+    if (target) paint(target, "change", event.detail === -1 ? -1 : 1);
   };
   const observer = new MutationObserver((records) => {
     const hasRendererChanges = records.some(

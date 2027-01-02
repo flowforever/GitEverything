@@ -141,7 +141,11 @@
         "src/test/repository-document-tabs.test.tsx",
         "src/test/close-review-tab-hotkey.test.tsx",
         "src/test/remote-mr-close-tab.test.tsx",
-        "test/tab-switch-browser/check.mjs"
+        "test/tab-switch-browser/check.mjs",
+        "src/test/review-tab-retention.test.tsx",
+        "src/test/review-retention-reentry.test.ts",
+        "src/test/retained-review-attachments.test.tsx",
+        "src/test/review-attachment-close-guard.test.ts"
       ],
       "verified_results": [],
       "gaps": [
@@ -1840,7 +1844,8 @@
       "candidate_evidence": [
         "test/apple-review-browser/check-preferences.mjs",
         "src/test/pr-continuous-files.test.tsx",
-        "src/test/pr-full-file-view.test.tsx"
+        "src/test/pr-full-file-view.test.tsx",
+        "src/test/full-file-hydration.test.tsx"
       ],
       "verified_results": [],
       "gaps": [
@@ -3089,7 +3094,8 @@
       "status": "candidate-mapped",
       "candidate_evidence": [
         "src/test/diagnostics-section.test.tsx",
-        "src/test/analytics-privacy.test.tsx"
+        "src/test/analytics-privacy.test.tsx",
+        "src/test/diff-render-diagnostics.test.tsx"
       ],
       "verified_results": [],
       "gaps": [
@@ -3320,7 +3326,8 @@
         "scripts/cold-start-instance.ps1",
         "src/test/recent-worktrees-panel.test.tsx",
         "src/test/pr-continuous-files.test.tsx",
-        "src/test/pr-full-file-view.test.tsx"
+        "src/test/pr-full-file-view.test.tsx",
+        "src/test/full-file-hydration.test.tsx"
       ],
       "verified_results": [],
       "gaps": [

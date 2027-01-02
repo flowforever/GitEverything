@@ -1,0 +1,1 @@
+- Protect unfinished review image drafts when closing an MR tab.

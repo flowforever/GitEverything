@@ -1,0 +1,7 @@
+{
+  "kind": "fix",
+  "rationale": "Retained MR tabs scope comment and edit attachment ownership to the exact document and checkout, so another MR's Activity mount or re-show cannot sweep staged image drafts or held copies. Legacy and detached callers retain their existing path.",
+  "fragments": ["changelog.d/fixed-retained-review-attachment-owners.md"],
+  "cases": ["GE-APP-004"],
+  "assertions": ["src/test/retained-review-attachments.test.tsx"]
+}

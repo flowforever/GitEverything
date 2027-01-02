@@ -552,7 +552,9 @@ without overlapping text. Local-only repositories stay neutral.
 Right-click an MR tab and select **Open in New Window**, or drag it out of the
 tab strip. Selecting the same MR again focuses its window. The detached MR uses the same single-row toolbar without repeating its title. Use the **Move to Main Window** icon at the right edge (or drag it onto the main title bar) to dock it. The collapsed chat control remains last. The blank drag region moves the window; the full MR title remains in Conversation.
 Finish pending writes, send or remove staged comment images, and let any
-active AI Chat turn finish before moving the review.
+active AI Chat turn finish before moving the review. Staged comment or edit
+images stay with their own MR tab when switching tabs. Finish posting or remove
+staged images before closing that review tab.
 
 MR rows open in separate application tabs above the category bar. Reopening the
 same MR selects its existing tab. Details use the same complete review, editing,
@@ -1980,7 +1982,7 @@ outward push; release when **Release to switch** appears. Release earlier or
 reverse to spring back. A line-mode mouse wheel switches after three
 deliberate notches; pixel-mode mouse wheels follow the same push behavior. The next file opens at the top; the
 previous file opens at the bottom. Only the active
-file header shows all review controls; the Diff / Full file choice is shared across files. In **All files**, opening an unchanged file inserts a
+file header shows all review controls; the Diff / Full file choice is shared across files. In continuous Full file mode, the active file takes priority and nearby comparisons load one at a time. **Full file queued…** marks a pending comparison. In **All files**, opening an unchanged file inserts a
 read-only preview; close it from its header. It isn't part of the MR patch.
 
 Focus the code area and use {{key:space}} for the next change or
@@ -5127,7 +5129,9 @@ Open **Settings → About → Diagnostic logs**. Choose the last two hours, last
 or custom range and generate a report. Preview it before copying or saving the
 text file. Logs are bounded, stored locally for up to 30 days and never uploaded
 automatically. They include selected UI and API operation outcomes such as
-definition/reference lookup, browser handoff and update checks.
+definition/reference lookup, browser handoff and update checks. Large visible
+Diff views can record coarse readiness and bounded rendering times. A missing
+ready event is a diagnostic clue; a blocked renderer may not finish writing it.
 
 For a failed lookup, report the visible message, the installed version, the
 language and whether you were reading MR, Commit or Repo Changes. For agent

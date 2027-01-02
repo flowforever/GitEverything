@@ -37,6 +37,7 @@ import { toast } from "sonner";
 import { DiffColumns } from "@/components/diff-columns";
 import { DisabledReasonButton } from "@/components/disabled-reason-button";
 import { InfoNote } from "@/components/info-note";
+import { usePanelActive } from "@/components/panel-portal";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -47,6 +48,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import type { AgentFollowHighlight } from "@/features/agent-progress/use-follow-latest";
+import { rememberDiffBuildStart } from "@/features/diff/diff-render-diagnostics";
 import { prepareFileScrollTransition } from "@/features/pulls/file-scroll-transition";
 import { PrChangesNav } from "@/features/pulls/PrChangesNav";
 import {
@@ -2882,10 +2884,12 @@ function StagingDiffView({
   // build (the retained one stays painted), and in the pass where the retained
   // text lags `live`, which React discards, so a build there is wasted work.
   // grammarState: inert once compiled; see useShikiRouting's contract.
+  const activeForBuild = useLatestRef(usePanelActive());
   // biome-ignore lint/correctness/useExhaustiveDependencies: grammarState stays listed for the uncompiled path; the rebuild rides holdForGrammar
   const builtDiffFile = useMemo(() => {
     if (holdingBuild || holdForGrammar || displayText !== live.displayText)
       return null;
+    const startedAt = performance.now();
     const file = createDiffFile(
       deferredPath,
       displayText,
@@ -2899,6 +2903,7 @@ function StagingDiffView({
     // drop the user's expanded context.
     file?.buildSplitDiffLines();
     file?.buildUnifiedDiffLines();
+    if (activeForBuild.current) rememberDiffBuildStart(file, startedAt);
     return file;
   }, [
     deferredPath,
@@ -2936,6 +2941,8 @@ function StagingDiffView({
     )
       return;
     if (showFullFile) {
+      if (activeForBuild.current)
+        rememberDiffBuildStart(diffFile, performance.now());
       diffFile.onAllExpand("split");
       diffFile.onAllExpand("unified");
       setFullContextBuild(diffFile);
@@ -3596,6 +3603,14 @@ function StagingDiffView({
       )}
       <DiffColumns
         mode={viewMode === "split" ? "split" : "unified"}
+        renderProbe={{
+          model: diffFile,
+          mode: fullContext ? "full_file" : "diff",
+          rows:
+            viewMode === "split"
+              ? diffFile.splitLineLength
+              : diffFile.unifiedLineLength,
+        }}
         focusIdentity={`${filePath}:${staged}`}
         searchable
       >

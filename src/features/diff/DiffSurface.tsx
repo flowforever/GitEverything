@@ -61,6 +61,7 @@ import {
   refreshFailed,
 } from "@/features/conversations/remote-section-state";
 import { DiffNavigationOptions } from "@/features/diff/DiffNavigationOptions";
+import { rememberDiffBuildStart } from "@/features/diff/diff-render-diagnostics";
 import { PrChangesNav } from "@/features/pulls/PrChangesNav";
 import { recordDiagnostic } from "@/lib/diagnostics";
 import { decodeBase64Utf8 } from "@/lib/git/api";
@@ -94,6 +95,7 @@ import {
   useDisabledReason,
 } from "@/lib/use-disabled-reason";
 import { useIsDark } from "@/lib/use-is-dark";
+import { useLatestRef } from "@/lib/use-latest-ref";
 import { useRetained } from "@/lib/use-retained";
 import { cn } from "@/lib/utils";
 import { BinaryFileSummary } from "./BinaryFileSummary";
@@ -1261,6 +1263,7 @@ function RenderedDiff({
   rebuildsOnWhitespace?: boolean;
   externalChangeNavigation: boolean;
 }) {
+  const activeForBuild = useLatestRef(usePanelActive());
   const settings = useSettings();
   const isDark = useIsDark();
   const composerHeld = useLineComposerOpen();
@@ -1433,6 +1436,7 @@ function RenderedDiff({
   // biome-ignore lint/correctness/useExhaustiveDependencies: grammarState stays listed for the uncompiled path; the rebuild rides holdForGrammar
   const builtDiffFile = useMemo(() => {
     if (blocked || contentPending || holdForGrammar || contentHold) return null;
+    const startedAt = performance.now();
     const file = createDiffFile(
       deferredPath,
       shown,
@@ -1450,6 +1454,7 @@ function RenderedDiff({
       file.onAllExpand("split");
       file.onAllExpand("unified");
     }
+    if (activeForBuild.current) rememberDiffBuildStart(file, startedAt);
     return file;
   }, [
     shown,
@@ -1922,6 +1927,14 @@ function RenderedDiff({
       {inSlot && <span ref={rowsProbeRef} hidden />}
       <DiffColumns
         mode={viewMode}
+        renderProbe={{
+          model: diffFile,
+          mode: preferFullFile || fullContext ? "full_file" : "diff",
+          rows:
+            viewMode === "split"
+              ? diffFile.splitLineLength
+              : diffFile.unifiedLineLength,
+        }}
         unchanged={paintedModel.unchanged}
         focusIdentity={JSON.stringify([
           paintedModel.path,

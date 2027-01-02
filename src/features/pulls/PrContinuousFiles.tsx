@@ -140,7 +140,10 @@ type FilesProps = {
   scrollRef: RefObject<HTMLDivElement | null>;
   onVisible: (path: string) => void;
   onClosePreview: (path: string) => void;
-  renderFile: (row: FileRow) => ReactNode;
+  renderFile: (row: FileRow, allowFull?: boolean) => ReactNode;
+  /** Only eligible complete comparisons use serialized hydration. Paged mode
+   * already owns a single body and needs no queue. */
+  serialFullRow?: (row: FileRow) => boolean;
   renderHeaderActions?: (
     row: FileRow,
     scrollToChange: (target: HTMLElement) => boolean,
@@ -263,10 +266,14 @@ export function FitFileHeightButton({
 function ReviewFileBody({
   interactive,
   header,
+  settlePath,
+  onFullSettled,
   children,
 }: {
   interactive: boolean;
   header: HTMLElement | null;
+  settlePath?: string;
+  onFullSettled?: (path: string) => void;
   children: ReactNode;
 }) {
   const [pending, setPending] = useState(0);
@@ -275,6 +282,21 @@ function ReviewFileBody({
     setPending((count) => count + 1);
     return () => setPending((count) => count - 1);
   }, []);
+  // A ready gate reports from layout effects; wait through two animation
+  // frames before starting another expensive comparison. This yields actual
+  // paint/input opportunities and keeps a canceled/remounted card from
+  // granting a stale continuation.
+  useEffect(() => {
+    if (!settlePath || !onFullSettled || pending !== 0) return;
+    let second = 0;
+    const first = requestAnimationFrame(() => {
+      second = requestAnimationFrame(() => onFullSettled(settlePath));
+    });
+    return () => {
+      cancelAnimationFrame(first);
+      if (second) cancelAnimationFrame(second);
+    };
+  }, [settlePath, onFullSettled, pending]);
   return (
     <DiffPaneHold.Provider
       value={{ phase: "shown", interactive, reportSettled }}
@@ -305,12 +327,58 @@ function PrFileFlow({
   onVisible,
   onClosePreview,
   renderFile,
+  serialFullRow,
   renderHeaderActions,
 }: FilesProps) {
   const t = useT();
   const [nearby, setNearby] = useState<ReadonlySet<string>>(() => new Set());
   const [viewport, setViewport] = useState(0);
   const [retained, setRetained] = useState<string | null>(null);
+  const drawn = (row: FileRow, index: number) =>
+    row.path === active ||
+    nearby.has(row.path) ||
+    retained === row.path ||
+    (active === null && index === 0);
+  const eligible = rows.filter(
+    (row, index) => drawn(row, index) && serialFullRow?.(row),
+  );
+  const eligiblePaths = new Set(eligible.map((row) => row.path));
+  const [readyFull, setReadyFull] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
+  // A full card which unmounted cannot carry readiness to a subsequent mount.
+  // The caller keys this flow on the exact MR/head identity.
+  const validReady = new Set(
+    [...readyFull].filter((path) => eligiblePaths.has(path)),
+  );
+  if (validReady.size !== readyFull.size) setReadyFull(validReady);
+  // Current intent always preempts a neighbor. Retained-only, non-nearby
+  // cards may keep an already-painted full body, but never start a new one.
+  const activeCandidate = active === null ? eligible[0]?.path : active;
+  const needsActive =
+    activeCandidate !== undefined &&
+    eligiblePaths.has(activeCandidate) &&
+    !validReady.has(activeCandidate);
+  const pendingFull = !enabled
+    ? undefined
+    : needsActive
+      ? activeCandidate
+      : eligible.find(
+          (row) => nearby.has(row.path) && !validReady.has(row.path),
+        )?.path;
+  const pendingRef = useRef<string | undefined>(undefined);
+  useLayoutEffect(() => {
+    pendingRef.current = pendingFull;
+    return () => {
+      pendingRef.current = undefined;
+    };
+  }, [pendingFull]);
+  const grantFull = useCallback((path: string) => {
+    if (pendingRef.current !== path) return;
+    setReadyFull((previous) =>
+      previous.has(path) ? previous : new Set([...previous, path]),
+    );
+  }, []);
   const [headerTarget, setHeaderTarget] = useState<{
     path: string;
     node: HTMLElement;
@@ -757,12 +825,15 @@ function PrFileFlow({
       if (path) visible(path);
     };
     const refresh = () => {
-      if (frame) cancelAnimationFrame(frame);
-      frame = 0;
+      // Reconcile geometry before paint, but do not synchronously change the
+      // selected card from a layout effect. Changing the current header or
+      // mounting/unmounting Full file bodies can change geometry again and
+      // recursively enter another React commit. Coalesce selection reads with
+      // native scroll reads, once per animation frame.
       reconcileViewport(host);
       if (!lock.current || performance.now() >= lock.current.until)
         rememberViewport(host);
-      read();
+      if (!frame) frame = requestAnimationFrame(read);
     };
     const onScroll = () => {
       // A native scroll changes the viewport, not the document geometry.
@@ -863,11 +934,10 @@ function PrFileFlow({
     >
       {rows.map((row, index) => {
         const current = row.path === active;
-        const draw =
-          current ||
-          nearby.has(row.path) ||
-          retained === row.path ||
-          (active === null && index === 0);
+        const draw = drawn(row, index);
+        const fullEligible = eligiblePaths.has(row.path);
+        const allowFull =
+          !fullEligible || validReady.has(row.path) || pendingFull === row.path;
         const estimated = Math.max(
           200,
           Math.min(
@@ -910,13 +980,23 @@ function PrFileFlow({
             {draw && (
               <ReviewFileBody
                 interactive={enabled && current}
+                settlePath={pendingFull === row.path ? row.path : undefined}
+                onFullSettled={grantFull}
                 header={
                   current && headerTarget?.path === row.path
                     ? headerTarget.node
                     : null
                 }
               >
-                {renderFile(row)}
+                {!allowFull && (
+                  <div
+                    data-review-full-queued
+                    className="px-3 py-1 text-xs text-muted-foreground"
+                  >
+                    {t("Full file queued…")}
+                  </div>
+                )}
+                {renderFile(row, allowFull)}
               </ReviewFileBody>
             )}
           </section>

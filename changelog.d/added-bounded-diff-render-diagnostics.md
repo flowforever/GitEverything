@@ -1,0 +1,1 @@
+- Record bounded local Diff rendering readiness and timing diagnostics without file paths or source content.

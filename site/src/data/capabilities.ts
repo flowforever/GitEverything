@@ -622,7 +622,7 @@ export const capabilities: Capability[] = [
   {
     group: "CI, tags & releases",
     label:
-      "Local diagnostic logs — preview and export a text report for a selected time range, with no automatic upload",
+      "Local diagnostic logs — preview and export a text report for a selected time range, including bounded Diff rendering readiness and timing where available, with no automatic upload",
   },
   {
     group: "CI, tags & releases",

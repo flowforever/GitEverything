@@ -1,0 +1,1 @@
+- Preserve staged review images when switching between different MR tabs.

@@ -1,0 +1,16 @@
+{
+  "kind": "fix",
+  "rationale": "Serialize nearby Full file preparation, defer layout-driven selection to a single frame and avoid full-universe row focus scans while preserving exact rows and hidden views. These contract subchecks and synthetic Chromium measurements do not establish native hard-hang isolation.",
+  "fragments": [
+    "changelog.d/fixed-large-full-file-scroll-stalls.md"
+  ],
+  "cases": [
+    "GE-DIF-006",
+    "GE-DIF-007",
+    "GE-PERF-001"
+  ],
+  "assertions": [
+    "src/test/full-file-hydration.test.tsx",
+    "src/test/diff-row-focus.test.tsx"
+  ]
+}

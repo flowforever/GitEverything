@@ -275,6 +275,14 @@
         {
           "path": "src/test/pr-full-file-view.test.tsx",
           "title": "does not guess a patch when comparison belongs to an older revision"
+        },
+        {
+          "path": "src/test/full-file-hydration.test.tsx",
+          "title": "serializes 20 nearby Full file hydrations, prioritizes active intent, and retires stale pending work"
+        },
+        {
+          "path": "src/test/full-file-hydration.test.tsx",
+          "title": "coalesces continuous layout selection after the commit and preserves the final scroll seat"
         }
       ]
     },
@@ -659,6 +667,46 @@
         {
           "path": "src/test/work-document-tabs.test.tsx",
           "title": "uses the configured key and honors explicit Unbound in real titlebar and dispatcher"
+        },
+        {
+          "path": "src/test/review-tab-retention.test.tsx",
+          "title": "uses one cache-wide listener for twenty visited tabs, preserves exact reads, and releases closed tabs"
+        },
+        {
+          "path": "src/test/review-tab-retention.test.tsx",
+          "title": "reference-counts coincident exact queries and isolates different QueryClients"
+        },
+        {
+          "path": "src/test/review-tab-retention.test.tsx",
+          "title": "restores saved scroll positions and avoids exhausted mutation scans or unrelated scrolls"
+        },
+        {
+          "path": "src/test/review-retention-reentry.test.ts",
+          "title": "retains replacement query after observer-added subscriber replaces the original"
+        },
+        {
+          "path": "src/test/review-retention-reentry.test.ts",
+          "title": "retains exact custom hash without creating default alias"
+        },
+        {
+          "path": "src/test/review-retention-reentry.test.ts",
+          "title": "ignores stale added and removed notifications when earlier subscribers replace a query"
+        },
+        {
+          "path": "src/test/retained-review-attachments.test.tsx",
+          "title": "keeps both staged review-image owners across retained MR Activity switches, including a legacy unscoped owner"
+        },
+        {
+          "path": "src/test/review-attachment-close-guard.test.ts",
+          "title": "refuses a close while an exact review image is staging or retained, without blocking peer or ordinary tabs"
+        },
+        {
+          "path": "src/test/review-attachment-close-guard.test.ts",
+          "title": "rechecks staged images after the existing draft-confirmation dialog without weakening cancel"
+        },
+        {
+          "path": "src/test/remote-mr-close-tab.test.tsx",
+          "title": "keeps the actual MR tab open on close while staged review images exist and logs the block"
         }
       ]
     },
@@ -1871,6 +1919,14 @@
         {
           "path": "src/test/file-scroll-transition.test.ts",
           "title": "skips animation if reduced motion, disabled or unrelated target"
+        },
+        {
+          "path": "src/test/diff-row-focus.test.tsx",
+          "title": "keeps the paired change on the new side in the actual separate split tables"
+        },
+        {
+          "path": "src/test/diff-row-focus.test.tsx",
+          "title": "restores an exact picked line and marks an earlier split change without a full row scan"
         }
       ]
     },
@@ -2899,6 +2955,18 @@
         {
           "path": "src/test/diagnostics-section.test.tsx",
           "title": "omits non-finite metrics, bounds numeric values, and refuses unrecognized codes"
+        },
+        {
+          "path": "src/test/diff-render-diagnostics.test.tsx",
+          "title": "sends only allowlisted bounded render aggregate fields, never caller-supplied content"
+        },
+        {
+          "path": "src/test/diff-render-diagnostics.test.tsx",
+          "title": "reports ready once only after an actual visible row, and never marks a hidden tab ready"
+        },
+        {
+          "path": "src/test/diff-render-diagnostics.test.tsx",
+          "title": "distinguishes an empty visible seat from paint-ready and cancels a retired model"
         }
       ]
     },
@@ -3035,6 +3103,10 @@
         {
           "path": "src/test/pr-full-file-view.test.tsx",
           "title": "restores the global mode when reopening, without reading every offscreen file"
+        },
+        {
+          "path": "src/test/full-file-hydration.test.tsx",
+          "title": "retains painted Diff in inactive Activity tabs and catches up only on activation"
         }
       ]
     },
