@@ -728,7 +728,7 @@ mod native_terminal_qualification {
         assert_eq!(require_registered(&data, &stale).await.unwrap(), repo);
         fs::rename(&stale_path, temp.path().join("Retired")).unwrap();
         fs::create_dir(&stale_path).unwrap();
-        assert!(stale.verify_local().is_err());
+        assert_eq!(stale.verify_local(), Err("project directory replaced"));
         let cleanup = Cleanup { state: PtyState::default(), ids: vec![
             format!("{PREFIX}{}", Uuid::new_v4()),
             format!("{PREFIX}{}", Uuid::new_v4()),
@@ -738,16 +738,28 @@ mod native_terminal_qualification {
         assert!(native_key(id_a).is_ok() && native_key(id_b).is_ok() && native_key(denied).is_ok());
         assert!(native_key("legacy").is_err());
         let (denied_stream, denied_channel) = stream();
-        assert!(pty::workspace_shell(&cleanup.state, denied.clone(), &stale_path, "default", 80, 24, denied_channel, || {
+        let mut validated = false;
+        let denied_result = pty::workspace_shell(&cleanup.state, denied.clone(), &stale_path, "default", 80, 24, denied_channel, || {
+            validated = true;
             stale.verify_local().map_err(|message| AppError::Command(message.into()))
-        }).await.is_err());
+        }).await;
+        assert!(validated, "actual pre-spawn checkout validator was not invoked");
+        assert!(matches!(denied_result, Err(AppError::Command(ref message)) if message == "project directory replaced"),
+            "expected exact held-directory replacement denial");
         assert!(!pty::has_live_inner(&cleanup.state, denied));
-        assert!(lines(&denied_stream).is_empty() && denied_stream.lock().unwrap().exits.is_empty());
+        {
+            let out = denied_stream.lock().unwrap();
+            // Empty UTF-8 text splits into one empty field; inspect the raw
+            // accumulated bytes and event state, not the marker line helper.
+            assert!(!out.invalid && out.bytes.is_empty() && out.exits.is_empty(),
+                "pre-spawn denial must emit no PTY output or Exit event");
+        }
         receipt("held-checkout-and-receipt-primitives", serde_json::json!({
             "main":repo, "linked":linked, "head":head, "commonGitDirMatches":true,
             "coldPrivateBrokerDenied":true, "ordinaryGitResolverPath":resolved_git, "warmPrivateBrokerTopLevel":true,
             "foreignOwnerDenied":true, "staleEpochDenied":true, "retiredPendingDenied":true,
-            "heldDirectoryReplacementDeniedBeforeSpawn":true
+            "heldDirectoryReplacementDeniedBeforeSpawn":true,
+            "preSpawnValidatorInvoked":validated, "preSpawnDenialEventStreamEmpty":true
         }));
 
         // Internal real PTY entry only after exact fixture proof; no application

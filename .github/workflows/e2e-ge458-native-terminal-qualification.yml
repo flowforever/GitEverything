@@ -29,8 +29,8 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 75
     env:
-      GE_EXPECTED_PARENT: e8d0bcbb9a893c81c9e9695f91813d9cdb10e21c
-      GE_EXPECTED_PARENT_TREE: ba8fca5cab07570a199038676f665137b2e9da6d
+      GE_EXPECTED_PARENT: 9d1a47dd006e685b3295708788276b7aa5ad0cc7
+      GE_EXPECTED_PARENT_TREE: e19daa448743816bb0ef3b8fd74547fbaf0da910
       GE_WORKFLOW_PATH: .github/workflows/e2e-ge458-native-terminal-qualification.yml
       GE_UBUNTU_IMAGE: ubuntu@sha256:59ece4bf6b7ecc5850550e13c2703fd252715fa4b0108bddb402651f68274c4c
       GE_UBUNTU_CONFIG: sha256:5460c829cde1fdfeda7739cb11ab3368202f5a8e11767112f818355727bc4a48
@@ -127,13 +127,13 @@ jobs:
           # and independently prove the entire original production file prefix.
           f=pathlib.Path(terminal);raw=f.read_bytes()
           prior=subprocess.check_output(["git","show","HEAD^:"+terminal])
-          old_blob="aed3fe40ed7aac07aac07afc665fbf18ceb66b38"
-          new_blob="59cce0667f3a5bcded341388e57d345301abdf33"
+          old_blob="59cce0667f3a5bcded341388e57d345301abdf33"
+          new_blob="8956216aa99ee2cd10376f350a8181f9f4e5df6e"
           assert git("rev-parse","HEAD^:"+terminal)==old_blob
-          assert len(prior)==47149 and hashlib.sha256(prior).hexdigest()=="bd55e9dcac629fc2bd7e6dd81aa8ab776229f0566eeaf49e6afd313565ca8b00"
-          assert f.is_file() and not f.is_symlink() and len(raw)==48947
+          assert len(prior)==48947 and hashlib.sha256(prior).hexdigest()=="288245bb0a70d3f2a4c3532ecede916a6448e074a88575f220ec0d0c60dd7308"
+          assert f.is_file() and not f.is_symlink() and len(raw)==49685
           assert git("rev-parse","HEAD:"+terminal)==new_blob and git("hash-object",terminal)==new_blob
-          assert hashlib.sha256(raw).hexdigest()=="288245bb0a70d3f2a4c3532ecede916a6448e074a88575f220ec0d0c60dd7308"
+          assert hashlib.sha256(raw).hexdigest()=="70604c87cfc9b62652ded877ef365f2dfce593ba30b985409e7c55e6e9e6a634"
           prefix=raw[:23383]
           assert prior[:23383]==prefix and hashlib.sha256(prefix).hexdigest()=="e1a9dbdd938a61663752e35457d3cf493c27aacdc4874838a39dbc120df9b3c7"
           assert hashlib.sha1(b"blob "+str(len(prefix)).encode()+b"\x00"+prefix).hexdigest()=="f8390e3cea24e93c78d774339868aefa86c3bded"
@@ -150,7 +150,7 @@ jobs:
           }
           for p,blob in locked.items():assert git("rev-parse","HEAD:"+p)==blob and git("hash-object",p)==blob
           wf=env["GE_WORKFLOW_PATH"]
-          assert git("rev-parse","HEAD^:"+wf)=="de42e413c0e1ec4096c141a723998e9e741563d2"
+          assert git("rev-parse","HEAD^:"+wf)=="70361bdca26082a56d7d4effae16143f7d10bbac"
           raw=pathlib.Path(wf).read_bytes();assert git("hash-object",wf)==git("rev-parse","HEAD:"+wf)
           files[wf]={"blob":git("rev-parse","HEAD:"+wf),"bytes":len(raw),"sha256":hashlib.sha256(raw).hexdigest()}
           source={"sourceSha":git("rev-parse","HEAD"),"sourceTree":git("rev-parse","HEAD^{tree}"),
@@ -521,7 +521,7 @@ jobs:
               assert r["layer"]=="native-core-qualification" and r["uiConsentVerified"] is False and r["signedPackageVerified"] is False and r["caseAdmitted"] is False
           proof={r["stage"]:r["observed"] for r in staged}
           first=proof[stages[0]]
-          for key in ["commonGitDirMatches","foreignOwnerDenied","staleEpochDenied","retiredPendingDenied","heldDirectoryReplacementDeniedBeforeSpawn","coldPrivateBrokerDenied","warmPrivateBrokerTopLevel"]:assert first[key] is True
+          for key in ["commonGitDirMatches","foreignOwnerDenied","staleEpochDenied","retiredPendingDenied","heldDirectoryReplacementDeniedBeforeSpawn","coldPrivateBrokerDenied","warmPrivateBrokerTopLevel","preSpawnValidatorInvoked","preSpawnDenialEventStreamEmpty"]:assert first[key] is True
           assert first["ordinaryGitResolverPath"]=="/usr/bin/git"
           assert re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}",first["head"])
           main=pathlib.PurePosixPath(first["main"]);linked=pathlib.PurePosixPath(first["linked"])
