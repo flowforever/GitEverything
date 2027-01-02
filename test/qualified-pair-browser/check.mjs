@@ -393,7 +393,7 @@ try {
     scenario.probe = probe;
   }
   await open("qualified", "split");
-  const split = { mode: "qualified", layout: "split" };
+  const split = { mode: "qualified", layout: "split", exactFocus: [] };
   evidence.scenarios.push(split);
   for (const [side, line] of [
     ["old", 4900],
@@ -401,12 +401,42 @@ try {
   ]) {
     await goto(side, line);
     await visiblePhysical(side, line, `file-0 line-${line} before`);
-    assert.match(
-      await evaluate("document.activeElement?.getAttribute('aria-label')"),
-      new RegExp(
-        `^${side === "old" ? "Before" : "After"} line ${line}, comparison row `,
-      ),
+    // Goto first waits for Base UI's closed dialog to release its owner,
+    // then reveal scrolls/marks the source receipt and schedules real row
+    // focus in another animation frame. A visible pinned row alone is not
+    // proof that focus has landed. Never focus it from the harness.
+    const label = `${side === "old" ? "Before" : "After"} line ${line}, comparison row ${line} of 5000`;
+    const expectedMarker = `td[data-side="${side}"] span[data-line-num="${line}"]`;
+    const focusReceipt = () =>
+      evaluate(`(()=>{
+      const row=document.activeElement;
+      if(!row?.matches("tr[data-viewport-row]")||row.getAttribute("aria-label")!==${JSON.stringify(label)}||row.getAttribute("aria-rowindex")!==${JSON.stringify(String(line))}||row.dataset.viewportRow!==${JSON.stringify(String(line - 1))})return null;
+      const marker=row.querySelector(${JSON.stringify(expectedMarker)});
+      const content=row.querySelector(${JSON.stringify(".diff-line-" + side + "-content")});
+      if(!marker||content?.textContent!==${JSON.stringify(`file-0 line-${line} before`)})return null;
+      const scroller=row.closest("[data-mr-review-scroller]"),r=row.getBoundingClientRect(),clip=scroller?.getBoundingClientRect();
+      if(!clip||r.top<Math.max(0,clip.top)-1||r.bottom>Math.min(innerHeight,clip.bottom)+1)return null;
+      return {side:${JSON.stringify(side)},line:${line},ariaLabel:row.getAttribute("aria-label"),ariaRowIndex:Number(row.getAttribute("aria-rowindex")),logicalIndex:Number(row.dataset.viewportRow),scrollTop:scroller.scrollTop,rows:row.closest("table")?.querySelectorAll("tr[data-viewport-row]").length};
+    })()`);
+    const began = performance.now();
+    const landed = await until(
+      focusReceipt,
+      `actual exact ${side} line ${line} row focus and full visibility`,
+      5000,
     );
+    await evaluate(
+      "new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(true))))",
+    );
+    const stable = await focusReceipt();
+    assert.ok(
+      stable,
+      `actual ${side} line ${line} focus remains after two real browser frames`,
+    );
+    split.exactFocus.push({
+      ...landed,
+      settledMs: performance.now() - began,
+      stableAfterTwoRaf: true,
+    });
   }
   // Real accessible plus and exact shared MR ReviewComposer; no submit.
   await open("qualified", "unified");

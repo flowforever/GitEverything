@@ -5,6 +5,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
@@ -17,6 +18,7 @@ import {
 import { ViewportQualificationContext } from "@/features/diff/viewport-qualification";
 import { findSharedViewport } from "@/features/diff/viewport-shared-bridge";
 import { dispatchAction } from "@/lib/hotkeys/handler-registry";
+import { useAvailableActions, useHotkeysListener } from "@/lib/hotkeys/hotkeys";
 import { DEFAULT_SETTINGS } from "@/lib/settings/heal";
 import { settingsKeys } from "@/lib/settings/queries";
 import { stubCanvas } from "./canvas-stub";
@@ -97,6 +99,22 @@ const unequalContent = {
     before.slice(200).join(""),
   versions,
 };
+const largeTail = Array.from(
+  { length: 4000 },
+  (_, i) => `line-${i + 1001} before\n`,
+).join("");
+const largeContent = {
+  old: fileContent.old + largeTail,
+  new: fileContent.new + largeTail,
+  versions,
+};
+function HotkeyProbe() {
+  useHotkeysListener();
+  const active = useAvailableActions();
+  return (
+    <span hidden data-goto-ready={String(active.has("diff-go-to-line"))} />
+  );
+}
 const qualification = {
   repoPath,
   path,
@@ -113,6 +131,8 @@ function Fixture({
   deleted = false,
   unequal = false,
   small = false,
+  large = false,
+  realHotkeys = false,
 }: {
   qualify?: boolean;
   foreign?: boolean;
@@ -120,9 +140,12 @@ function Fixture({
   deleted?: boolean;
   unequal?: boolean;
   small?: boolean;
+  large?: boolean;
+  realHotkeys?: boolean;
 }) {
   return (
     <QueryClientProvider client={query}>
+      {realHotkeys && <HotkeyProbe />}
       <ViewportQualificationContext.Provider
         value={
           qualify
@@ -163,7 +186,9 @@ function Fixture({
                   ? unequalContent
                   : small
                     ? smallContent
-                    : fileContent
+                    : large
+                      ? largeContent
+                      : fileContent
             }
             lineAnchors={
               comments
@@ -514,4 +539,71 @@ it("retains existing non-wrapped split horizontal wrappers under held qualificat
   expect(event.defaultPrevented).toBe(true);
   expect(copyText).toHaveBeenCalledWith("same\nold\nend");
   document.getSelection()?.removeAllRanges();
+});
+
+it("lands and retains exact second split Goto focus at physical 5000 through the real keyboard listener", async () => {
+  query.setQueryData(settingsKeys.settings, {
+    ...DEFAULT_SETTINGS,
+    diffViewMode: "split",
+  });
+  setWordWrapPreference(true);
+  const ui = render(<Fixture large realHotkeys />);
+  const host = await waitFor(() => {
+    const h = ui.container.querySelector<HTMLElement>(
+      "[data-qualified-pair-viewport]",
+    );
+    expect(h?.querySelector("tr[data-line]")).toBeTruthy();
+    return h!;
+  });
+  const access = findSharedViewport(host)!;
+  expect(access.model.rows).toHaveLength(5000);
+  const columns = ui.container.querySelector<HTMLElement>(
+    "[data-gd-diff-row-focus]",
+  )!;
+  async function go(side: "Before" | "After", line: number) {
+    await act(async () => columns.focus());
+    await waitFor(() =>
+      expect(ui.container.querySelector("[data-goto-ready]")).toHaveAttribute(
+        "data-goto-ready",
+        "true",
+      ),
+    );
+    fireEvent.keyDown(columns, { key: "g", code: "KeyG", ctrlKey: true });
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("radio", { name: side }));
+    fireEvent.change(
+      within(dialog).getByRole("textbox", { name: "Line number" }),
+      { target: { value: String(line) } },
+    );
+    fireEvent.click(within(dialog).getByRole("button", { name: "Go to line" }));
+    const expectedLabel = `${side} line ${line}, comparison row ${line} of 5000`;
+    const row = await waitFor(() => {
+      const active = document.activeElement;
+      expect(active).toHaveAttribute("aria-label", expectedLabel);
+      expect(active).toHaveAttribute("aria-rowindex", String(line));
+      expect(active).toHaveAttribute("data-viewport-row", String(line - 1));
+      expect(
+        active?.querySelector(
+          `td[data-side="${side === "Before" ? "old" : "new"}"] span[data-line-num="${line}"]`,
+        ),
+      ).toBeTruthy();
+      return active;
+    });
+    await act(async () => {
+      await new Promise((resolve) =>
+        requestAnimationFrame(() =>
+          requestAnimationFrame(() => resolve(undefined)),
+        ),
+      );
+    });
+    expect(document.activeElement).toBe(row);
+    expect(access.marked()?.line.line).toBe(line);
+    expect(access.marked()?.line.side).toBe(side === "Before" ? "old" : "new");
+  }
+  await go("Before", 4900);
+  await go("After", 5000);
+  expect(
+    document.activeElement?.querySelector(".diff-line-new-content")
+      ?.textContent,
+  ).toBe("line-5000 before");
 });
