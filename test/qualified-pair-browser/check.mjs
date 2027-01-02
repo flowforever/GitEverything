@@ -14,6 +14,9 @@ const output = path.resolve(
 );
 await mkdir(output, { recursive: true });
 const realMrRoute = process.argv.includes("--real-mr");
+const diagnoseFourth = process.argv.includes("--diagnose-fourth");
+if (diagnoseFourth && !realMrRoute)
+  throw new Error("--diagnose-fourth requires --real-mr");
 const fixtureEntry = realMrRoute
   ? "test/apple-review-browser/fixture.html"
   : "test/qualified-pair-browser/fixture.html";
@@ -23,14 +26,17 @@ const focusHostSelector = realMrRoute
 const evidence = {
   schema: 1,
   source: process.env.GITHUB_SHA ?? null,
-  qualification: realMrRoute
-    ? "actual RemotePrView MR Full-file route, synthetic native read transport; not packaged or production-enabled"
-    : "held synthetic fixture; not packaged or production-enabled",
+  qualification: diagnoseFourth
+    ? "diagnosis-only actual continuous MR fourth-file owner transition; no full qualification or admission"
+    : realMrRoute
+      ? "actual RemotePrView MR Full-file route, synthetic native read transport; not packaged or production-enabled"
+      : "held synthetic fixture; not packaged or production-enabled",
   scenarios: [],
   status: "incomplete",
 };
 let server, chrome, socket, closeBrowser, captureFailure;
 let primaryFailure;
+let diagnosisArmed = false;
 const failures = [];
 async function until(test, name, timeout = 45000) {
   const deadline = performance.now() + timeout;
@@ -183,7 +189,7 @@ try {
     const describe=e=>{if(!e)return null;const r=e.getBoundingClientRect();const x=r.left+r.width/2,y=r.top+r.height/2;const top=document.elementFromPoint(x,y);return {tag:e.tagName,id:e.id,role:e.getAttribute("role"),slot:e.getAttribute("data-slot"),label:e.getAttribute("aria-label"),className:String(e.className).slice(0,150),rect:{x:r.x,y:r.y,width:r.width,height:r.height},visibility:getComputedStyle(e).visibility,top:top?{tag:top.tagName,slot:top.getAttribute("data-slot"),className:String(top.className).slice(0,150)}:null}};
     const host=document.querySelector(${JSON.stringify(focusHostSelector)});
     const dialog=document.querySelector('[role="dialog"]');
-    return {url:location.href,active:describe(document.activeElement),host:describe(host),hostOwnsFocus:!!host?.contains(document.activeElement),gotoReady:document.querySelector("[data-goto-ready]")?.getAttribute("data-goto-ready"),searchReady:document.querySelector("[data-search-mr-ready]")?.getAttribute("data-search-mr-ready"),dialog:describe(dialog),dialogText:dialog?.textContent?.slice(0,240),numericInput:describe(dialog?.querySelector('input[inputmode="numeric"]')),visibleRows:[...(host?.querySelectorAll("tr.diff-line[data-line]")??[])].filter(row=>{const r=row.getBoundingClientRect();return r.bottom>0&&r.top<innerHeight}).slice(0,4).map(row=>({index:row.getAttribute("data-line"),rect:describe(row)?.rect})),probe:window.heldPairProbe,realMr:window.heldMrProbe?{reads:window.heldMrProbe.reads.slice(-40),copies:window.heldMrProbe.copies.slice(-3),files:window.heldMrProbe.files,searchTrace:window.heldMrProbe.searchTrace}:null};
+    return {url:location.href,active:describe(document.activeElement),host:describe(host),hostOwnsFocus:!!host?.contains(document.activeElement),gotoReady:document.querySelector("[data-goto-ready]")?.getAttribute("data-goto-ready"),searchReady:document.querySelector("[data-search-mr-ready]")?.getAttribute("data-search-mr-ready"),dialog:describe(dialog),dialogText:dialog?.textContent?.slice(0,240),numericInput:describe(dialog?.querySelector('input[inputmode="numeric"]')),visibleRows:[...(host?.querySelectorAll("tr.diff-line[data-line]")??[])].filter(row=>{const r=row.getBoundingClientRect();return r.bottom>0&&r.top<innerHeight}).slice(0,4).map(row=>({index:row.getAttribute("data-line"),rect:describe(row)?.rect})),probe:window.heldPairProbe,realMr:window.heldMrProbe?{reads:window.heldMrProbe.reads.slice(-40),copies:window.heldMrProbe.copies.slice(-3),files:window.heldMrProbe.files,searchTrace:window.heldMrProbe.searchTrace,fourthTrace:window.heldMrProbe.fourthTrace,fourthLast:window.heldMrProbe.fourthSnapshot?.()}:null};
   })()`);
   closeBrowser = () => send("Browser.close");
   const mouse = async ({ x, y }, modifiers = 0) => {
@@ -266,7 +272,15 @@ try {
     })()`),
       "visible actual diff code focus target",
     );
+    if (diagnosisArmed)
+      await evaluate(
+        `window.heldMrProbe.fourthRecord?.("goto-hit-before-dispatch",${JSON.stringify(focusPoint)})??null`,
+      );
     await mouse(focusPoint);
+    if (diagnosisArmed)
+      await evaluate(
+        'window.heldMrProbe.fourthRecord?.("goto-click-returned")??null',
+      );
     await until(
       () =>
         evaluate(
@@ -357,8 +371,12 @@ try {
       await mouse(r);
       await current(path);
     };
-    for (const flow of ["single", "continuous"]) {
-      for (const mode of ["vendor", "qualified"]) {
+    for (const flow of diagnoseFourth
+      ? ["continuous"]
+      : ["single", "continuous"]) {
+      for (const mode of diagnoseFourth
+        ? ["qualified"]
+        : ["vendor", "qualified"]) {
         const scenario = { mode, flow, files: [], fallbacks: [] };
         evidence.scenarios.push(scenario);
         await send("Page.navigate", {
@@ -381,8 +399,41 @@ try {
           "actual retained MR query exact revision receipt",
         );
         for (const [index, f] of files.entries()) {
+          if (diagnoseFourth && index > 3) break;
+          if (diagnoseFourth && index === 3) {
+            diagnosisArmed = true;
+            // Diagnostic read-only probe. Capture actual selected path, owner
+            // and intended card geometry across the one original trusted tree
+            // click and Goto code-cell click. It never focuses or scrolls.
+            await evaluate(`(()=>{
+              const probe=window.heldMrProbe, intended=${JSON.stringify(f.path)};
+              const records=[], t0=performance.now(); let previous="", frames=0;
+              const owner=()=>document.querySelector("[data-mr-review-flow][data-mr-review-scroller]");
+              const pathOf=e=>e?.closest?.("[data-review-flow-path]")?.getAttribute("data-review-flow-path")??null;
+              const bounds=e=>{if(!(e instanceof Element))return null;const r=e.getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height,bottom:r.bottom};};
+              const compact=e=>e instanceof Element?{tag:e.tagName,path:pathOf(e),treePath:e.closest?.("[data-path]")?.getAttribute("data-path")??null,row:e.closest?.("tr[data-line]")?.getAttribute("data-line")??null,focusHost:!!e.closest?.("[data-gd-diff-row-focus]"),label:e.getAttribute?.("aria-label"),rect:bounds(e),blocked:!!e.closest?.("[inert],[hidden],[aria-hidden=true],[data-flow-current=false]")}:null;
+              const snap=()=>{
+                const o=owner(), active=o?.querySelector("[data-flow-current=true]"), wanted=[...(o?.querySelectorAll("[data-review-flow-path]")??[])].find(n=>n.dataset.reviewFlowPath===intended);
+                return {intended,current:pathOf(active),scrollTop:o?.scrollTop??null,owner:bounds(o),activeCard:bounds(active),intendedCard:bounds(wanted),header:bounds(active?.querySelector("[data-review-file-header]")),intendedHeader:bounds(wanted?.querySelector("[data-review-file-header]")),intendedHost:bounds(wanted?.querySelector("[data-gd-diff-row-focus]")),focus:compact(document.activeElement),gotoReady:document.querySelector("[data-goto-ready]")?.getAttribute("data-goto-ready"),dialog:!!document.querySelector("[role=dialog]")};
+              };
+              const push=(type,extra={},state=snap())=>{if(records.length<300)records.push({t:Math.round(performance.now()-t0),type,...state,...extra});return true;};
+              probe.fourthTrace=records;probe.fourthSnapshot=snap;
+              probe.fourthRecord=(type,point)=>push(type,point?{point,hit:compact(document.elementFromPoint(point.x,point.y))}:{});
+              const onEvent=e=>{if(records.length>=300)return;const point=Number.isFinite(e.clientX)&&Number.isFinite(e.clientY)?{x:e.clientX,y:e.clientY}:null;push(e.type,{trusted:e.isTrusted,target:compact(e.target),related:compact(e.relatedTarget),point,hit:point?compact(document.elementFromPoint(point.x,point.y)):null});};
+              const types=["pointerdown","pointerup","click","focusin","focusout","keydown"];
+              for(const type of types)document.addEventListener(type,onEvent,true);
+              const mutation=new MutationObserver(list=>{for(const m of list){if(m.attributeName==="data-flow-current")push("active-card-attribute",{target:compact(m.target),previous:m.oldValue,next:m.target.getAttribute("data-flow-current")});}});
+              if(owner())mutation.observe(owner(),{subtree:true,attributes:true,attributeOldValue:true,attributeFilter:["data-flow-current"]});
+              const sample=()=>{const state=snap(), signature=JSON.stringify(state);if(signature!==previous){previous=signature;push("frame",{},state);}if(++frames<360&&records.length<300)requestAnimationFrame(sample);else{mutation.disconnect();for(const type of types)document.removeEventListener(type,onEvent,true);}};
+              push("before-fourth-tree-click");requestAnimationFrame(sample);return true;
+            })()`);
+          }
           const started = performance.now();
           await select(f.path);
+          if (diagnoseFourth && index === 3)
+            await evaluate(
+              'window.heldMrProbe.fourthRecord?.("tree-selected")??null',
+            );
           if (f.count > 5000) {
             const fallback = await until(
               () =>
@@ -395,6 +446,10 @@ try {
             continue;
           }
           await visiblePhysical("new", 1, `file-${index} line-1 before`);
+          if (diagnoseFourth && index === 3)
+            await evaluate(
+              'window.heldMrProbe.fourthRecord?.("exact-fourth-first-line")??null',
+            );
           const qualified = await evaluate(
             `!!document.querySelector(${JSON.stringify(cardSelector + " [data-qualified-pair-viewport]")})`,
           );
@@ -596,6 +651,24 @@ try {
             scenario.copyExact = copied;
           }
         }
+        if (diagnoseFourth) {
+          scenario.fourthTrace = await evaluate(
+            "window.heldMrProbe.fourthTrace",
+          );
+          scenario.fourthLast = await evaluate(
+            "window.heldMrProbe.fourthSnapshot?.()",
+          );
+          scenario.reads = await evaluate("window.heldMrProbe.reads");
+          assert.equal(scenario.files.length, 4);
+          assert.ok(
+            !scenario.reads.some(({ command }) =>
+              /(?:thread_(?:create|reply|resolve)|review_(?:submit|comment)|git_apply_(?:partial|patch)|delete_review_comment|edit_review_comment)/i.test(
+                command,
+              ),
+            ),
+          );
+          continue;
+        }
         // Existing real MR file history, not manually updating selection.
         await mouse(await button("Back in file history"));
         await current(files[18].path);
@@ -613,7 +686,7 @@ try {
       }
     }
     assert.deepEqual(failures, [], "no uncaught renderer exceptions");
-    evidence.status = "passed";
+    evidence.status = diagnoseFourth ? "diagnostic-complete" : "passed";
   } else {
     for (const mode of ["vendor", "qualified"]) {
       const start = performance.now();

@@ -1,0 +1,49 @@
+name: Held paired continuous owner diagnosis only
+# Diagnosis evidence only; never admits the held qualifier or runs for releases.
+on:
+  push:
+    branches: [qualification/ge463-continuous-owner-diagnosis]
+permissions:
+  contents: read
+concurrency:
+  group: held-pair-continuous-owner-diagnosis-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  diagnose:
+    if: github.repository_id == '1460836179' && github.ref == 'refs/heads/qualification/ge463-continuous-owner-diagnosis' && github.actor_id == '1191872'
+    name: Chromium fourth-card diagnosis (not qualification)
+    runs-on: ubuntu-26.04
+    timeout-minutes: 35
+    env:
+      CHROME_BIN: google-chrome
+      VITE_POSTHOG_KEY: ""
+      VITE_POSTHOG_HOST: ""
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Prepare exact diagnostic evidence
+        run: |
+          mkdir "$RUNNER_TEMP/ge-held-pair-owner-diagnosis"
+          echo "GE_HELD_PAIR_OUTPUT=$RUNNER_TEMP/ge-held-pair-owner-diagnosis" >> "$GITHUB_ENV"
+          git rev-parse HEAD HEAD^{tree} > "$RUNNER_TEMP/ge-held-pair-owner-diagnosis/source.txt"
+          google-chrome --version > "$RUNNER_TEMP/ge-held-pair-owner-diagnosis/chrome-version.txt"
+          printf '%s\n' 'real-mr-diagnose-fourth (diagnosis-only, not qualification)' > "$RUNNER_TEMP/ge-held-pair-owner-diagnosis/route.txt"
+      - name: Trace actual trusted fourth-card owner transition only
+        run: node test/qualified-pair-browser/check.mjs --real-mr --diagnose-fourth
+      - name: Verify successful diagnostic is not qualification evidence
+        run: |
+          node -e 'const fs=require("node:fs"),path=require("node:path");const p=JSON.parse(fs.readFileSync(path.join(process.env.GE_HELD_PAIR_OUTPUT,"held-pair-browser.json"),"utf8"));if(p.source!==process.env.GITHUB_SHA||p.status!=="diagnostic-complete"||p.scenarios.length!==1||p.scenarios[0].flow!=="continuous"||p.scenarios[0].mode!=="qualified"||p.scenarios[0].files.length!==4||!Array.isArray(p.scenarios[0].fourthTrace))throw Error("not an exact diagnosis-only receipt");'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: held-pair-continuous-owner-diagnosis-${{ github.run_id }}
+          path: ${{ env.GE_HELD_PAIR_OUTPUT }}
+          if-no-files-found: error
+          retention-days: 7
