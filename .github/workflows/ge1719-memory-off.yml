@@ -1,0 +1,48 @@
+name: GE 1.7.19 OFF native memory baseline (test only)
+on:
+  push:
+    branches:
+      - dot/qualify-ge1719-memory-off-native-20270103-v4
+permissions:
+  contents: read
+jobs:
+  exact-published-macos-off:
+    if: >-
+      github.event_name == 'push' &&
+      github.repository_id == '1460836179' &&
+      github.actor_id == '1191872' &&
+      github.ref == 'refs/heads/dot/qualify-ge1719-memory-off-native-20270103-v4' &&
+      github.event.deleted != true
+    runs-on: macos-26
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Exact held scope guard; no production changes
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_EVENT_NAME" = push
+          test "$GITHUB_REPOSITORY_ID" = 1460836179
+          test "$GITHUB_ACTOR_ID" = 1191872
+          test "$GITHUB_REF" = refs/heads/dot/qualify-ge1719-memory-off-native-20270103-v4
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = 48127ac559877495e8d6f6f09ddb170476224670
+          test "$(git rev-parse HEAD^1^{tree})" = e118faf2095a4260bd2e6aab29af94e12f2fbd5a
+          test "$(git rev-list --parents -n 1 HEAD | wc -w | tr -d ' ')" = 2
+          git diff --name-status HEAD^ HEAD | LC_ALL=C sort > "$RUNNER_TEMP/ge1719-scope.actual"
+          printf 'A\t%s\n' .github/workflows/ge1719-memory-off.yml test/e2e/ge1719-memory-off/QUALIFICATION.md test/e2e/ge1719-memory-off/measure.py test/e2e/ge1719-memory-off/native-ui.swift test/e2e/ge1719-memory-off/proc-sample.c test/e2e/ge1719-memory-off/run.sh test/e2e/ge1719-memory-off/window.swift | LC_ALL=C sort > "$RUNNER_TEMP/ge1719-scope.expected"
+          cmp "$RUNNER_TEMP/ge1719-scope.actual" "$RUNNER_TEMP/ge1719-scope.expected"
+      - name: Actual published .719 native UI baseline; no App build
+        env:
+          GE_MEMORY_OUT: ${{ runner.temp }}/ge1719-memory-off-evidence
+        run: bash test/e2e/ge1719-memory-off/run.sh
+      - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
+        if: always()
+        with:
+          name: ge1719-memory-off-native-observation
+          path: ${{ runner.temp }}/ge1719-memory-off-evidence
+          if-no-files-found: warn
+          retention-days: 7
