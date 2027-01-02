@@ -397,7 +397,7 @@ import {
   DISCARD_RESOLVE_CONFIRM,
   ResolveRemotePrView,
 } from "./ResolveRemotePrView";
-import { ReviewComposer } from "./ReviewComposer";
+import { createReviewLineWidget } from "./ReviewComposer";
 import { ReviewersPopover, userRefHint } from "./ReviewersPopover";
 import {
   findingRows,
@@ -4508,30 +4508,21 @@ export function RemotePrView({
   // creating a thread, anchored to the selected file (its section prefills a
   // suggestion's code). Absent otherwise ⇒ read-only diff.
   const reviewLineWidget = (path: string): LineWidget | undefined =>
-    canCreateThread && !diffStale
-      ? {
-          enabled: true,
-          held: newRevision,
-          render: ({ side, line, fromLine, onClose }) => (
-            <ReviewComposer
-              repoPath={repoPath}
-              number={shownNumber}
-              path={path}
-              side={side}
-              line={line}
-              fromLine={fromLine}
-              provider={providerKey}
-              fileSection={fileSections.get(path) ?? ""}
-              draftCount={draftCount}
-              canCreateThread={canCreateThread}
-              comparisonHeld={newRevision}
-              comparisonKey={visibleComparisonKey}
-              lens={lens}
-              onClose={onClose}
-            />
-          ),
-        }
-      : undefined;
+    createReviewLineWidget(
+      {
+        repoPath,
+        number: shownNumber,
+        path,
+        provider: providerKey,
+        fileSection: fileSections.get(path) ?? "",
+        draftCount,
+        canCreateThread,
+        comparisonHeld: newRevision,
+        comparisonKey: visibleComparisonKey,
+        lens,
+      },
+      diffStale,
+    );
 
   // Gating inputs + the write for the per-suggestion Apply, shared by the
   // Conversation thread block and the Files-tab anchors. `onApply` supplies

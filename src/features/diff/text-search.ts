@@ -26,6 +26,12 @@ export type SourceFindRange = { from: number; to: number; active: boolean };
 
 type SourceEditor = {
   text: string;
+  /** Model-backed virtual cells use their own exact per-cell Find offsets. */
+  findMatches?: (
+    query: string,
+    matchCase: boolean,
+    limit: number,
+  ) => { matches: { from: number; to: number }[]; capped: boolean };
   reveal: (from: number, to: number, scroll: boolean) => void | (() => void);
   highlight?: (ranges: SourceFindRange[]) => void;
 };
@@ -145,6 +151,21 @@ export function findDiffText(
   for (const code of blocks) {
     const editor = sourceEditors.get(code);
     if ((sourceOnly || allVisible) && editor) {
+      if (editor.findMatches) {
+        const result = editor.findMatches(
+          query,
+          matchCase,
+          MAX_MATCHES - matches.length,
+        );
+        for (const { from, to } of result.matches)
+          matches.push({
+            cell: code,
+            reveal: (scroll) => editor.reveal(from, to, scroll),
+            sourceMatch: { editor, from, to },
+          });
+        if (result.capped) return { matches, capped: true };
+        continue;
+      }
       pattern.lastIndex = 0;
       for (
         let match = pattern.exec(editor.text);

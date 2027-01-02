@@ -11,6 +11,7 @@ import {
 import userEvent from "@testing-library/user-event";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { DiffViewer } from "@/features/diff/DiffViewer";
+import { ViewportQualificationContext } from "@/features/diff/viewport-qualification";
 import {
   gitApplyPartial,
   gitBlobSizes,
@@ -95,6 +96,7 @@ function renderViewer(
   browsingRows?: SelectedFile[],
   previewPath?: string,
   navigation: Readonly<DiffNavigationSettings> = DEFAULT_DIFF_NAVIGATION,
+  qualify = false,
 ) {
   vi.mocked(gitDiffFile).mockResolvedValue(diff);
   const client = new QueryClient({
@@ -107,11 +109,26 @@ function renderViewer(
   });
   return render(
     <QueryClientProvider client={client}>
-      <DiffViewer
-        repoPath="/repo"
-        browsingRows={browsingRows}
-        previewPath={previewPath}
-      />
+      <ViewportQualificationContext.Provider
+        value={
+          qualify
+            ? {
+                repoPath: "/repo",
+                path: "x",
+                oldPath: "x",
+                oldRevision: "a".repeat(40),
+                newRevision: "b".repeat(40),
+                generation: 1,
+              }
+            : null
+        }
+      >
+        <DiffViewer
+          repoPath="/repo"
+          browsingRows={browsingRows}
+          previewPath={previewPath}
+        />
+      </ViewportQualificationContext.Provider>
     </QueryClientProvider>,
   );
 }
@@ -493,4 +510,23 @@ it("routes the line staging shortcut only to the active side with both same-path
     localStorage.removeItem(key);
     vi.unstubAllGlobals();
   }
+});
+
+it("keeps actual local line staging on the existing vendor under held pair qualification without writes", async () => {
+  const ui = renderViewer(
+    { filePath: "x", text: TEXT, isBinary: false, isTruncated: false },
+    "split",
+    undefined,
+    undefined,
+    DEFAULT_DIFF_NAVIGATION,
+    true,
+  );
+  expect(await screen.findByText(LINE_STAGING_HINT)).toBeTruthy();
+  await waitFor(() =>
+    expect(ui.container.querySelector("tr.diff-line")).toBeTruthy(),
+  );
+  expect(
+    ui.container.querySelector("[data-qualified-pair-viewport]"),
+  ).toBeNull();
+  expect(gitApplyPartial).not.toHaveBeenCalled();
 });

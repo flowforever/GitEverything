@@ -378,6 +378,7 @@ export function useDiffRowFocus(
   ref: RefObject<HTMLDivElement | null>,
   mode: "split" | "unified",
   identity?: string,
+  enabled = true,
 ) {
   const state = useRef<{ identity?: string; pick?: Pick }>({});
   const t = useT();
@@ -386,7 +387,7 @@ export function useDiffRowFocus(
   useEffect(() => {
     if (state.current.identity !== identity) state.current = { identity };
     const host = ref.current;
-    if (!host) return;
+    if (!host || !enabled) return;
     return installFocus(
       host,
       mode === "split",
@@ -394,5 +395,5 @@ export function useDiffRowFocus(
       nextHint,
       previousHint,
     );
-  }, [ref, mode, identity, nextHint, previousHint]);
+  }, [ref, mode, identity, nextHint, previousHint, enabled]);
 }

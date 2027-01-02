@@ -4,6 +4,7 @@ import { hostedImagesFor } from "@/components/markdown/markdown-images";
 import { MarkdownEditor } from "@/components/markdown-editor";
 import { Button } from "@/components/ui/button";
 import { useMentionCandidates } from "@/features/conversations/useMentionCandidates";
+import type { LineWidget } from "@/features/diff/DiffSurface";
 import { useCreateReviewThread } from "@/lib/git/queries";
 import type { RemoteLens } from "@/lib/git/types";
 import { SUBMIT_HINT } from "@/lib/hotkeys/binding";
@@ -32,6 +33,29 @@ export interface ReviewComposerProps {
   /** The origin|upstream lens the parent PR view resolved (scopes the thread). */
   lens: RemoteLens;
   onClose: () => void;
+}
+
+/** Same actual MR widget factory used by the remote review owner. Adding
+ * exact review metadata does not alter the existing provider write guards. */
+export function createReviewLineWidget(
+  props: Omit<ReviewComposerProps, "side" | "line" | "fromLine" | "onClose">,
+  diffStale: boolean,
+): LineWidget | undefined {
+  if (!props.canCreateThread || diffStale) return undefined;
+  return {
+    enabled: true,
+    held: props.comparisonHeld,
+    reviewOwner: props.comparisonKey
+      ? {
+          repoPath: props.repoPath,
+          lens: props.lens,
+          number: props.number,
+          path: props.path,
+          comparisonKey: props.comparisonKey,
+        }
+      : undefined,
+    render: (anchor) => <ReviewComposer {...props} {...anchor} />,
+  };
 }
 
 /**

@@ -119,11 +119,25 @@ import {
   useExactParentRevision,
 } from "./diff-presentation-source";
 import { useDiffPresentation } from "./diff-presentation-state";
+import { QualifiedPairViewport } from "./QualifiedPairViewport";
 import {
   useFullFilePreference,
   useMarkdownFileView,
   useWordWrapPreference,
 } from "./view-preferences";
+import {
+  qualifiedPairRows,
+  useViewportQualification,
+} from "./viewport-qualification";
+import {
+  findVendorCommentTrigger,
+  sameViewportReviewOwner,
+  type ViewportCommentRequest,
+  type ViewportReviewOwner,
+  vendorCommentMatches,
+} from "./viewport-review-handoff";
+import type { ViewportRowAccess } from "./viewport-row-access";
+import { findSharedViewport } from "./viewport-shared-bridge";
 import "./diff-toolbar.css";
 import { DiffErrorBoundary } from "./DiffErrorBoundary";
 import { DiffLanguagePicker } from "./DiffLanguagePicker";
@@ -145,6 +159,7 @@ import {
   anchorRow,
   anchorRows,
   anchorScrollTop,
+  anchorSides,
   captureLineAnchor,
   diffRendersRows,
   type LineAnchor,
@@ -236,6 +251,8 @@ export interface DiffLineAnchor {
  */
 export interface LineWidget {
   enabled: boolean;
+  /** Present only on the actual MR ReviewComposer owner. */
+  reviewOwner?: ViewportReviewOwner;
   /** Keep an already-open widget in the same diff table without allowing a
    * new gutter action or range selection while its comparison is stale. */
   held?: boolean;
@@ -1062,7 +1079,20 @@ function restoreLineAnchor(
   live: () => { mode: string; file: string },
 ): (() => void) | undefined {
   const split = armedFor.mode === "split";
-  if (placeLineAnchor(scroller, anchor, split)) {
+  const exact = (access: NonNullable<ReturnType<typeof findSharedViewport>>) =>
+    anchorSides(anchor, split)
+      .map(({ side, line }) => access.model.resolve(side, line))
+      .find((receipt) => receipt !== undefined);
+  const ready = () => {
+    const access = findSharedViewport(scroller);
+    if (!access) return anchorRow(scroller, anchor, split) !== null;
+    const receipt = exact(access);
+    return (
+      !!receipt &&
+      !!access.host.querySelector(`tr[data-viewport-row="${receipt.line.row}"]`)
+    );
+  };
+  if (ready() && placeLineAnchor(scroller, anchor, split)) {
     freezeLineAnchor(rt, scroller, anchor, split);
     return undefined;
   }
@@ -1079,6 +1109,7 @@ function restoreLineAnchor(
     document.removeEventListener("focusin", latch, true);
     if (rt.armed === armed) rt.armed = null;
   }
+  let requestedViewport: ReturnType<typeof findSharedViewport>;
   const step = () => {
     const now = live();
     const next = restoreDecision({
@@ -1088,9 +1119,17 @@ function restoreLineAnchor(
       file: now.file,
       tookOver: armed.tookOver,
       elapsedMs: performance.now() - start,
-      rowReady: anchorRow(scroller, anchor, split) !== null,
+      rowReady: ready(),
     });
-    if (next === "wait") return;
+    if (next === "wait") {
+      const access = findSharedViewport(scroller);
+      if (access && access !== requestedViewport) {
+        requestedViewport = access;
+        const receipt = exact(access);
+        if (receipt) access.reveal(receipt, false);
+      }
+      return;
+    }
     disarm();
     if (next === "fire" && placeLineAnchor(scroller, anchor, split))
       freezeLineAnchor(rt, scroller, anchor, split);
@@ -1111,7 +1150,13 @@ function restoreLineAnchor(
   document.addEventListener("keydown", latchKey, passive);
   document.addEventListener("pointerdown", latch, true);
   document.addEventListener("focusin", latch, true);
-  mo.observe(scroller, { childList: true, subtree: true });
+  mo.observe(scroller, {
+    childList: true,
+    subtree: true,
+    attributes: true,
+    attributeFilter: ["data-qualified-pair-viewport"],
+  });
+  if (findSharedViewport(scroller)) step();
   return disarm;
 }
 
@@ -1150,7 +1195,9 @@ export function useModeLineAnchor(
       frame = 0;
       if (rt.armed !== null || rt.frozen !== null) return;
       rt.rows ??= anchorRows(scroller);
-      rt.anchor = captureLineAnchor(scroller, rt.rows);
+      rt.anchor =
+        findSharedViewport(scroller)?.capture() ??
+        captureLineAnchor(scroller, rt.rows);
     };
     const onScroll = () => {
       if (rt.frozen !== null) {
@@ -1223,7 +1270,9 @@ export function useModeLineAnchor(
       );
     releaseLineAnchor(rt);
     rt.rows = anchorRows(scroller);
-    rt.anchor = captureLineAnchor(scroller, rt.rows);
+    rt.anchor =
+      findSharedViewport(scroller)?.capture() ??
+      captureLineAnchor(scroller, rt.rows);
   }, [content, mode, file, scrollerRef]);
   // Called just before an expand of the diff on screen: reads the line the
   // pane shows now, which the expanded build restores.
@@ -1232,7 +1281,11 @@ export function useModeLineAnchor(
     const scroller = scrollerRef?.current;
     if (!scroller) return;
     rt.kept = {
-      anchor: rt.armed !== null ? rt.anchor : captureLineAnchor(scroller),
+      anchor:
+        rt.armed !== null
+          ? rt.anchor
+          : (findSharedViewport(scroller)?.capture() ??
+            captureLineAnchor(scroller)),
       content: contentRef.current.content,
     };
   }, [scrollerRef]);
@@ -1286,10 +1339,39 @@ function RenderedDiff({
   rebuildsOnWhitespace?: boolean;
   externalChangeNavigation: boolean;
 }) {
+  const qualification = useViewportQualification();
+  const { interactive } = useDiffPaneHold();
+  const [vendorReviewLocked, setVendorReviewLocked] = useState(false);
+  const pendingReviewHandoff = useRef<{
+    model: ViewportRowAccess;
+    file: DiffFile;
+    patch: string;
+    owner: ViewportReviewOwner;
+    request: ViewportCommentRequest;
+    layout: "split" | "unified";
+    wrap: boolean;
+    started: number;
+  } | null>(null);
+  const reviewQualified =
+    !!qualification?.reviewOwner &&
+    qualification.reviewOwner.repoPath === qualification.repoPath &&
+    qualification.reviewOwner.path === qualification.path &&
+    sameViewportReviewOwner(qualification.reviewOwner, lineWidget?.reviewOwner);
+
   const activeForBuild = useLatestRef(usePanelActive());
   const settings = useSettings();
   const isDark = useIsDark();
   const composerHeld = useLineComposerOpen();
+  // Once an actual review anchor/editor owns this mounted viewer, never
+  // requalify on a transient empty/held widget list. Its draft remains in the
+  // existing vendor tree and original scope.
+  if (
+    qualification?.reviewOwner &&
+    !vendorReviewLocked &&
+    (lineAnchors?.length || (reviewQualified && composerHeld))
+  )
+    setVendorReviewLocked(true);
+
   const context = contextKey(
     repoPath,
     contentRevs ? contentRevs.oldRev : fileContent?.versions?.before?.revision,
@@ -1549,26 +1631,113 @@ function RenderedDiff({
     () => diffChangeIndex(deferredText),
     [deferredText],
   );
-  const presentedSources: DiffSources = {
-    old: exactDiffSource(
+  const presentedSources = useMemo<DiffSources>(
+    () => ({
+      old: exactDiffSource(
+        repoPath,
+        paintedModel.oldPath,
+        paintedModel.versions?.before?.revision ??
+          exactParent ??
+          contentRevs?.oldRev,
+        content?.old,
+        historyRevision,
+        presentationLens,
+      ),
+      new: exactDiffSource(
+        repoPath,
+        paintedModel.path,
+        paintedModel.versions?.after?.revision ?? contentRevs?.newRev,
+        content?.new,
+        historyRevision,
+        presentationLens,
+      ),
+    }),
+    [
       repoPath,
       paintedModel.oldPath,
-      paintedModel.versions?.before?.revision ??
-        exactParent ??
-        contentRevs?.oldRev,
-      content?.old,
-      historyRevision,
-      presentationLens,
-    ),
-    new: exactDiffSource(
-      repoPath,
       paintedModel.path,
-      paintedModel.versions?.after?.revision ?? contentRevs?.newRev,
+      paintedModel.versions?.before?.revision,
+      paintedModel.versions?.after?.revision,
+      exactParent,
+      contentRevs?.oldRev,
+      contentRevs?.newRev,
+      content?.old,
       content?.new,
       historyRevision,
       presentationLens,
-    ),
-  };
+    ],
+  );
+  const shownHighlighter = useRetained(workerHighlighter, !contentHold);
+  const viewportModel = useMemo(
+    () =>
+      qualifiedPairRows({
+        qualification,
+        file: diffFile,
+        patch: shown,
+        content,
+        sources: presentedSources,
+        mode: viewMode,
+        wrap: wordWrap,
+        full: preferFullFile,
+        eligible:
+          !!scrollerRef &&
+          (viewMode === "unified" || wordWrap) &&
+          !expanded &&
+          oneSidedTextDiff(deferredText) === null &&
+          (!deferredFileContent ||
+            (typeof deferredFileContent.old === "string" &&
+              typeof deferredFileContent.new === "string" &&
+              !!deferredFileContent.versions?.before &&
+              !!deferredFileContent.versions?.after)) &&
+          !presentation.value.blame &&
+          !presentation.value.gutterOnly &&
+          !vendorReviewLocked &&
+          (!lineWidget ||
+            (reviewQualified && lineWidget.enabled && !lineWidget.held)) &&
+          !lineAnchors?.length &&
+          !composerHeld &&
+          (!reviewQualified || !lineComposerOpen()) &&
+          !shownHighlighter &&
+          !blocked &&
+          !contentPending &&
+          !contentHold &&
+          hidden === 0 &&
+          shortened === 0 &&
+          deferredSource === source &&
+          paintedModel === builtModel,
+      }),
+    [
+      qualification,
+      diffFile,
+      shown,
+      content,
+      presentedSources,
+      viewMode,
+      wordWrap,
+      preferFullFile,
+      scrollerRef,
+      expanded,
+      deferredText,
+      deferredFileContent,
+      presentation.value.blame,
+      presentation.value.gutterOnly,
+      lineWidget,
+      reviewQualified,
+      vendorReviewLocked,
+      lineAnchors,
+      composerHeld,
+      shownHighlighter,
+      blocked,
+      contentPending,
+      contentHold,
+      hidden,
+      shortened,
+      deferredSource,
+      source,
+      paintedModel,
+      builtModel,
+    ],
+  );
   const sideKind = oneSidedTextDiff(deferredText);
   const sideAvailable =
     !!content &&
@@ -1593,7 +1762,6 @@ function RenderedDiff({
   useLayoutEffect(() => {
     onFullFileAvailable?.(fullFileAvailable);
   }, [onFullFileAvailable, fullFileAvailable]);
-  const shownHighlighter = useRetained(workerHighlighter, !contentHold);
 
   // Per-side extendData maps, keyed by String(line). Memoized for referential
   // stability: the vendored DiffView is store-based and a fresh object each
@@ -1885,7 +2053,11 @@ function RenderedDiff({
     )
       return;
     const hasRow = () =>
-      probe.nextElementSibling?.querySelector("tr[data-line]") != null;
+      probe.nextElementSibling?.querySelector(
+        viewportModel
+          ? "[data-qualified-pair-viewport] tr[data-line]"
+          : "tr[data-line]",
+      ) != null;
     if (hasRow()) {
       setRowsFor(diffFile);
       return;
@@ -1897,7 +2069,7 @@ function RenderedDiff({
     });
     mo.observe(host, { childList: true, subtree: true });
     return () => mo.disconnect();
-  }, [diffFile, expandedUnavailable]);
+  }, [diffFile, expandedUnavailable, viewportModel]);
   // A refresh's hold over a paint that never built (a grammar was still
   // loading) has nothing to keep, so it renders nothing too.
   const holdBlank = contentHold && diffFile === null;
@@ -1919,6 +2091,130 @@ function RenderedDiff({
   // the diff and announces it), else on `revealLanding`. The cleanup reads the
   // last committed path, so a file switch's unmount never lands.
   const diffLandingRef = useRef<HTMLDivElement>(null);
+  const requestReviewHandoff = (request: ViewportCommentRequest) => {
+    const owner = lineWidget?.reviewOwner;
+    if (
+      !viewportModel ||
+      !diffFile ||
+      !owner ||
+      !reviewQualified ||
+      !interactive ||
+      !activeForBuild.current ||
+      lineWidget?.held ||
+      !lineWidget?.enabled ||
+      lineComposerOpen() ||
+      !viewportModel.owns(request.target) ||
+      pendingReviewHandoff.current
+    )
+      return;
+    pendingReviewHandoff.current = {
+      model: viewportModel,
+      file: diffFile,
+      patch: shown,
+      owner,
+      request,
+      layout: viewMode,
+      wrap: wordWrap,
+      started: performance.now(),
+    };
+    setVendorReviewLocked(true);
+  };
+  // The vendor control is invoked once, only AFTER its actual row and clone
+  // have mounted and all live owner/physical source identities still match.
+  // This opens the existing composer; it cannot submit a provider write.
+  useEffect(() => {
+    const pending = pendingReviewHandoff.current;
+    if (!pending || viewportModel) return;
+    let frame = 0;
+    let attempts = 0;
+    const step = () => {
+      if (pendingReviewHandoff.current !== pending) return;
+      const root = diffLandingRef.current;
+      if (
+        !interactive ||
+        !activeForBuild.current ||
+        !lineWidget?.enabled ||
+        lineWidget.held ||
+        !sameViewportReviewOwner(lineWidget.reviewOwner, pending.owner) ||
+        !sameViewportReviewOwner(qualification?.reviewOwner, pending.owner) ||
+        qualification?.generation !== pending.model.scope.generation ||
+        qualification?.path !== pending.model.scope.path ||
+        qualification?.oldRevision !== pending.model.scope.oldRevision ||
+        qualification?.newRevision !== pending.model.scope.newRevision ||
+        diffFile !== pending.file ||
+        shown !== pending.patch ||
+        viewMode !== pending.layout ||
+        wordWrap !== pending.wrap ||
+        contentHold ||
+        contentPending ||
+        deferredSource !== source ||
+        paintedModel !== builtModel ||
+        lineComposerOpen() ||
+        root?.closest("[hidden],[inert],[aria-hidden=true]")
+      ) {
+        pendingReviewHandoff.current = null;
+        return;
+      }
+      const clone = multiSelectRef.current?.getDiffFileInstance();
+      const trigger = root && findVendorCommentTrigger(root, pending.request);
+      if (
+        clone &&
+        trigger &&
+        vendorCommentMatches(clone, pending.model, pending.request)
+      ) {
+        pendingReviewHandoff.current = null;
+        const range = pending.request.range;
+        dragRangeRef.current = range;
+        changeRangeRef.current = range;
+        activeOverrideRef.current = null;
+        syncPreselect(range.from === range.to ? null : range);
+        trigger.scrollIntoView({ block: "center", inline: "nearest" });
+        trigger.dispatchEvent(
+          new MouseEvent("mousedown", {
+            bubbles: true,
+            cancelable: true,
+            button: 0,
+            buttons: 1,
+          }),
+        );
+        // Complete the vendor pointer lifecycle: the earlier actual user
+        // click selected this UI action; the vendor mousedown opens the editor
+        // and its mouseup retires any ancestor range gesture.
+        if (trigger.isConnected)
+          trigger.dispatchEvent(
+            new MouseEvent("mouseup", {
+              bubbles: true,
+              cancelable: true,
+              button: 0,
+              buttons: 0,
+            }),
+          );
+        return;
+      }
+      if (++attempts < 40 && performance.now() - pending.started < 1000)
+        frame = requestAnimationFrame(step);
+      else pendingReviewHandoff.current = null;
+    };
+    frame = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(frame);
+  }, [
+    viewportModel,
+    interactive,
+    lineWidget,
+    qualification,
+    diffFile,
+    shown,
+    viewMode,
+    wordWrap,
+    contentHold,
+    contentPending,
+    deferredSource,
+    source,
+    paintedModel,
+    builtModel,
+    syncPreselect,
+  ]);
+
   const footerFocus = useRef<{
     button: HTMLElement;
     hadFocus: boolean;
@@ -1938,7 +2234,6 @@ function RenderedDiff({
   );
   // False only inside a held or preparing diff-pane slot, whose inert subtree
   // must not take focus.
-  const { interactive } = useDiffPaneHold();
   // No dependency array: it consumes the capture every commit, after that
   // commit's ref cleanups wrote it. A button still mounted (a re-render that
   // kept it focused) never counts as taken away; defence in depth, as the
@@ -2029,6 +2324,7 @@ function RenderedDiff({
       )}
       {inSlot && <span ref={rowsProbeRef} hidden />}
       <DiffColumns
+        qualifiedViewport={viewportModel !== null}
         mode={viewMode}
         renderProbe={{
           model: diffFile,
@@ -2072,7 +2368,16 @@ function RenderedDiff({
           disabled: composerHeld,
         }}
       >
-        {lineWidget?.enabled ? (
+        {viewportModel && scrollerRef ? (
+          <QualifiedPairViewport
+            model={viewportModel}
+            scrollerRef={scrollerRef}
+            dark={isDark}
+            onRequestComment={
+              reviewQualified ? requestReviewHandoff : undefined
+            }
+          />
+        ) : lineWidget?.enabled ? (
           // Line-comment mode: the multi-select variant adds clickable line numbers
           // and drag-to-select, opening the composer below the line. Opt-in only.
           <DiffViewWithMultiSelect<{ render: () => ReactNode }>

@@ -2,6 +2,10 @@ import { ArrowDownIcon, ArrowUpIcon } from "@phosphor-icons/react";
 import { type RefObject, useEffect, useEffectEvent, useState } from "react";
 import { DisabledReasonButton } from "@/components/disabled-reason-button";
 import { focusDiffChange, markedDiffRow } from "@/features/diff/row-focus";
+import {
+  findSharedViewport,
+  viewportChangeRuns,
+} from "@/features/diff/viewport-shared-bridge";
 import { recordDiagnostic } from "@/lib/diagnostics";
 import {
   eventToBinding,
@@ -16,7 +20,12 @@ import { useSettings } from "@/lib/settings/queries";
 import { useUiStore } from "@/lib/stores/ui";
 
 type SourceAnchor = { side: "old" | "new" | "markdown"; line: number };
-type Change = { line: number; anchor: SourceAnchor; row: HTMLElement };
+type Change = {
+  line: number;
+  anchor: SourceAnchor;
+  row: HTMLElement;
+  reveal?: () => boolean;
+};
 type Changes = {
   runs: Change[];
   capped: boolean;
@@ -67,6 +76,24 @@ function readChanges(scope: HTMLElement, path?: string | null): Changes {
         );
   if (!(host instanceof HTMLElement))
     return { runs: [], capped: false, loading: true, marked: null };
+  const viewport = findSharedViewport(host);
+  if (viewport) {
+    const marked = viewport.marked();
+    return {
+      runs: viewportChangeRuns(viewport.model).map((receipt) => ({
+        line: receipt.line.row,
+        anchor: { side: receipt.line.side, line: receipt.line.line },
+        row: viewport.host,
+        reveal: () =>
+          findSharedViewport(host) === viewport &&
+          viewport.reveal(receipt, true),
+      })),
+      capped: false,
+      loading: false,
+      marked: marked?.line.row ?? null,
+      markedContext: marked?.line.change === "context",
+    };
+  }
   const markdown = host.querySelector<HTMLElement>(
     "[data-markdown-comparison]",
   );
@@ -251,6 +278,8 @@ export function PrChangesNav({
         "data-ge-boundary-line",
         "data-markdown-nav-current",
         "data-markdown-change",
+        "data-qualified-pair-viewport",
+        "data-viewport-mark",
       ],
     });
     return () => observer.disconnect();
@@ -271,6 +300,12 @@ export function PrChangesNav({
     changes.markedContext,
   );
   function reveal(target: Change, forward: boolean) {
+    if (target.reveal) {
+      if (!target.reveal()) return false;
+      useUiStore.getState().noteUserInteraction();
+      setCursor(target.anchor);
+      return true;
+    }
     if (scrollToChange && !scrollToChange(target.row)) return false;
     useUiStore.getState().noteUserInteraction();
     setCursor(target.anchor);

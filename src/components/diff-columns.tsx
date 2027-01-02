@@ -48,6 +48,7 @@ export function DiffColumns({
   unchanged = false,
   renderProbe,
   presentation,
+  qualifiedViewport = false,
 }: {
   mode: "split" | "unified";
   children: ReactNode;
@@ -55,6 +56,7 @@ export function DiffColumns({
   focusIdentity?: string;
   unchanged?: boolean;
   renderProbe?: DiffRenderProbe;
+  qualifiedViewport?: boolean;
   presentation?: {
     control: PresentationControl;
     model: DiffChangeIndex | null;
@@ -77,7 +79,7 @@ export function DiffColumns({
   const [measureRef, width] = useContainerWidth<HTMLDivElement>();
   const contentRef = useRef<HTMLDivElement>(null);
   useDiffRenderProbe(contentRef, mode, expanded ? undefined : renderProbe);
-  useDiffRowFocus(contentRef, mode, focusIdentity);
+  useDiffRowFocus(contentRef, mode, focusIdentity, !qualifiedViewport);
   useRenderedTextCaret(contentRef, false, focusIdentity);
   useSplitTextSelection(contentRef, mode === "split");
   const parentSearch = useContext(DiffSearchScope);

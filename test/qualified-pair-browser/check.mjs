@@ -1,0 +1,439 @@
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { createServer } from "node:http";
+import os from "node:os";
+import path from "node:path";
+import { performance } from "node:perf_hooks";
+import { setTimeout as sleep } from "node:timers/promises";
+import { build } from "vite";
+
+const root = await mkdtemp(path.join(os.tmpdir(), "ge-held-pair-"));
+const output = path.resolve(
+  process.env.GE_HELD_PAIR_OUTPUT || "./held-pair-evidence",
+);
+await mkdir(output, { recursive: true });
+const evidence = {
+  schema: 1,
+  source: process.env.GITHUB_SHA ?? null,
+  qualification: "held synthetic fixture; not packaged or production-enabled",
+  scenarios: [],
+  status: "incomplete",
+};
+let server, chrome, socket;
+const failures = [];
+async function until(test, name, timeout = 45000) {
+  const deadline = performance.now() + timeout;
+  while (performance.now() < deadline) {
+    const value = await test();
+    if (value) return value;
+    await sleep(60);
+  }
+  throw new Error("Timed out: " + name);
+}
+try {
+  const dist = path.join(root, "dist");
+  // Exactly one fixture entry; no Tauri build or normal App/release package.
+  await build({
+    base: "./",
+    build: {
+      outDir: dist,
+      copyPublicDir: false,
+      rolldownOptions: {
+        input: path.resolve("test/qualified-pair-browser/fixture.html"),
+      },
+    },
+  });
+  server = createServer(async (req, res) => {
+    try {
+      const requested = new URL(req.url, "http://127.0.0.1").pathname;
+      const p = path.resolve(dist, "." + decodeURIComponent(requested));
+      if (!p.startsWith(dist + path.sep)) throw new Error("outside fixture");
+      const mime = {
+        ".html": "text/html",
+        ".js": "text/javascript",
+        ".css": "text/css",
+        ".woff2": "font/woff2",
+        ".svg": "image/svg+xml",
+      };
+      const bytes = await readFile(p);
+      res.writeHead(200, {
+        "content-type": mime[path.extname(p)] ?? "application/octet-stream",
+      });
+      res.end(bytes);
+    } catch {
+      res.writeHead(404).end();
+    }
+  });
+  await new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", resolve);
+  });
+  let stderr = "",
+    launchError;
+  chrome = spawn(
+    process.env.CHROME_BIN || "google-chrome",
+    [
+      "--headless",
+      "--disable-dev-shm-usage",
+      "--disable-gpu",
+      "--no-first-run",
+      "--remote-debugging-port=0",
+      "--window-size=1440,900",
+      `--user-data-dir=${path.join(root, "profile")}`,
+      "about:blank",
+    ],
+    { stdio: ["ignore", "ignore", "pipe"] },
+  );
+  // Deliberately retain Chromium sandbox; a missing capability is a failed qualification.
+  chrome.on("error", (e) => {
+    launchError = e;
+  });
+  chrome.stderr.on("data", (b) => {
+    stderr = (stderr + b).slice(-12000);
+  });
+  const debuggerURL = await until(() => {
+    if (launchError) throw launchError;
+    if (chrome.exitCode !== null) throw new Error(stderr);
+    return stderr.match(/DevTools listening on (ws:\/\/[^\s]+)/)?.[1];
+  }, "sandboxed browser");
+  const endpoint = new URL(debuggerURL);
+  const targets = await (
+    await fetch(`http://${endpoint.host}/json/list`)
+  ).json();
+  socket = new WebSocket(
+    targets.find((t) => t.type === "page").webSocketDebuggerUrl,
+  );
+  await new Promise((resolve, reject) => {
+    socket.addEventListener("open", resolve, { once: true });
+    socket.addEventListener("error", reject, { once: true });
+  });
+  let sequence = 0;
+  const pending = new Map();
+  socket.addEventListener("message", (e) => {
+    const message = JSON.parse(e.data);
+    if (message.method === "Runtime.exceptionThrown")
+      failures.push(
+        message.params?.exceptionDetails?.exception?.description ??
+          "Browser exception",
+      );
+    const request = pending.get(message.id);
+    if (!request) return;
+    pending.delete(message.id);
+    clearTimeout(request.timer);
+    if (message.error) request.reject(new Error(JSON.stringify(message.error)));
+    else request.resolve(message.result);
+  });
+  const send = (method, params = {}) =>
+    new Promise((resolve, reject) => {
+      const id = ++sequence,
+        timer = setTimeout(() => {
+          pending.delete(id);
+          reject(new Error(method + " timed out"));
+        }, 45000);
+      pending.set(id, { resolve, reject, timer });
+      socket.send(JSON.stringify({ id, method, params }));
+    });
+  await send("Page.enable");
+  await send("Runtime.enable");
+  await send("Emulation.setDeviceMetricsOverride", {
+    width: 1440,
+    height: 900,
+    deviceScaleFactor: 1,
+    mobile: false,
+  });
+  const evaluate = async (expression) => {
+    const result = await send("Runtime.evaluate", {
+      expression,
+      returnByValue: true,
+      awaitPromise: true,
+    });
+    if (result.exceptionDetails)
+      throw new Error(JSON.stringify(result.exceptionDetails));
+    return result.result.value;
+  };
+  const mouse = async ({ x, y }, modifiers = 0) => {
+    await send("Input.dispatchMouseEvent", {
+      type: "mouseMoved",
+      x,
+      y,
+      modifiers,
+    });
+    await send("Input.dispatchMouseEvent", {
+      type: "mousePressed",
+      x,
+      y,
+      button: "left",
+      buttons: 1,
+      clickCount: 1,
+      modifiers,
+    });
+    await send("Input.dispatchMouseEvent", {
+      type: "mouseReleased",
+      x,
+      y,
+      button: "left",
+      buttons: 0,
+      clickCount: 1,
+      modifiers,
+    });
+  };
+  const rect = async (selector) =>
+    until(
+      () =>
+        evaluate(
+          `(()=>{const e=document.querySelector(${JSON.stringify(selector)});if(!e)return null; const r=e.getBoundingClientRect();const x=r.left+r.width/2,y=r.top+r.height/2;if(r.width<=0||r.height<=0||x<0||y<0||x>=innerWidth||y>=innerHeight)return null;return e.contains(document.elementFromPoint(x,y))?{x,y}:null})()`,
+        ),
+      "visible unobscured control " + selector,
+    );
+  const button = async (name) =>
+    until(
+      () =>
+        evaluate(
+          `(()=>{const e=[...document.querySelectorAll("button")].find(b=>(b.getAttribute("aria-label")||b.textContent?.trim())===${JSON.stringify(name)}&&!b.disabled);if(!e)return null;const r=e.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;return r.width&&r.height&&e.contains(document.elementFromPoint(x,y))?{x,y}:null})()`,
+        ),
+      "actual button " + name,
+    );
+  const click = async (selector, modifiers) =>
+    mouse(await rect(selector), modifiers);
+  const key = async (key, code, modifiers = 0) => {
+    await send("Input.dispatchKeyEvent", {
+      type: "keyDown",
+      key,
+      code,
+      modifiers,
+    });
+    await send("Input.dispatchKeyEvent", {
+      type: "keyUp",
+      key,
+      code,
+      modifiers,
+    });
+  };
+  const goto = async (side, line) => {
+    await click("#goto");
+    const input = '[role="dialog"] input[inputmode="numeric"]';
+    await click(input);
+    await key("a", "KeyA", 2);
+    await send("Input.insertText", { text: String(line) });
+    const radio = side === "old" ? 0 : 1;
+    await click(
+      `[role="dialog"] fieldset label:nth-of-type(${radio + 1}) input`,
+    );
+    await mouse(await button("Go to line"));
+    await until(
+      () => evaluate('!document.querySelector("[role=dialog]")'),
+      "Goto dialog closes",
+    );
+  };
+  const visiblePhysical = async (side, line, expected) => {
+    const q = `span[data-line-${side}-num="${line}"],td[data-side="${side}"] span[data-line-num="${line}"],tr[data-side="${side}"] td span[data-line-num="${line}"]`;
+    return until(
+      () =>
+        evaluate(
+          `(()=>{for(const n of document.querySelectorAll(${JSON.stringify(q)})){const row=n.closest("tr");const r=row?.getBoundingClientRect(),clip=row?.closest("[data-mr-review-scroller]")?.getBoundingClientRect();if(!row||!r||r.top<Math.max(0,clip?.top??0)-1||r.bottom>Math.min(innerHeight,clip?.bottom??innerHeight)+1)continue;const cell=row.querySelector(".diff-line-${side}-content")||row; if(cell.textContent.includes(${JSON.stringify(expected)}))return true;}return false;})()`,
+        ),
+      "physical line " + side + " " + line,
+    );
+  };
+  const countFor = (i) => (i % 5 === 0 ? 5000 : i % 3 === 0 ? 2500 : 160);
+  const fixtureURL = `http://127.0.0.1:${server.address().port}/test/qualified-pair-browser/fixture.html`;
+  async function open(mode, layout) {
+    await send("Page.navigate", {
+      url: `${fixtureURL}?mode=${mode}&layout=${layout}`,
+    });
+    await until(
+      () =>
+        evaluate(
+          `location.search===${JSON.stringify(`?mode=${mode}&layout=${layout}`)}&&document.querySelector("#active-file")?.textContent==="src/synthetic-0.txt"&&document.documentElement.dataset.heldMode===${JSON.stringify(mode)}&&document.documentElement.dataset.heldLayout===${JSON.stringify(layout)}`,
+        ),
+      "fixture mount",
+    );
+    await visiblePhysical("new", 1, "file-0 line-1 before");
+    assert.equal(
+      await evaluate(
+        '!!document.querySelector("[data-qualified-pair-viewport]")',
+      ),
+      mode === "qualified",
+    );
+  }
+  for (const mode of ["vendor", "qualified"]) {
+    const start = performance.now();
+    await open(mode, "unified");
+    const scenario = {
+      mode,
+      layout: "unified",
+      initialFixtureMs: performance.now() - start,
+      files: [],
+    };
+    evidence.scenarios.push(scenario);
+    for (let i = 0; i < 20; i++) {
+      const actionPoint = await rect("#toolbar-probe");
+      const began = performance.now();
+      if (i !== 0) await click("#file-" + i);
+      const actionBegan = performance.now();
+      await mouse(actionPoint);
+      await until(
+        () =>
+          evaluate(
+            `document.querySelector("#toolbar-probe")?.textContent.trim()==="Unrelated action ${i + 1}"`,
+          ),
+        "trusted unrelated click persisted",
+      );
+      const actionMs = performance.now() - actionBegan;
+      await visiblePhysical("new", 1, `file-${i} line-1 before`);
+      await evaluate(
+        "new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(true))))",
+      );
+      const firstMs = performance.now() - began;
+      assert.equal(
+        await evaluate(
+          '!!document.querySelector("[data-qualified-pair-viewport]")',
+        ),
+        mode === "qualified",
+      );
+      const nodes = await evaluate(
+        'document.querySelectorAll("tr.diff-line").length',
+      );
+      if (mode === "qualified")
+        assert.ok(nodes < 180, "bounded visible row window");
+      const final = countFor(i);
+      await goto("new", final);
+      await visiblePhysical("new", final, `file-${i} line-${final} before`);
+      scenario.files.push({
+        file: i,
+        lines: final,
+        firstVisibleTwoRafMs: firstMs,
+        unrelatedActionMs: actionMs,
+        domRows: nodes,
+        reachedFinal: true,
+      });
+      if (i < 19) await goto("new", 1);
+    }
+    const probe = await evaluate("window.heldPairProbe");
+    assert.ok(
+      probe.clicks.filter((c) => c.id === "toolbar-probe").length === 20,
+    );
+    assert.ok(
+      probe.clicks.every((c) => c.trusted),
+      "all recorded UI clicks are trusted Chromium input",
+    );
+    assert.ok(
+      probe.clicks
+        .filter((c) => c.id === "toolbar-probe")
+        .every((c) => Number.isFinite(c.raf)),
+    );
+    assert.ok(
+      !probe.nativeCalls.some((c) =>
+        /(?:thread_(?:create|reply|resolve)|review_(?:submit|comment|draft_add)|(?:add|update|delete|remove).*draft|draft_(?:add|update|remove)|git_apply_(?:partial|patch)|edit_review_comment|delete_review_comment)/i.test(
+          c,
+        ),
+      ),
+    );
+    scenario.probe = probe;
+  }
+  await open("qualified", "split");
+  const split = { mode: "qualified", layout: "split" };
+  evidence.scenarios.push(split);
+  for (const [side, line] of [
+    ["old", 4900],
+    ["new", 5000],
+  ]) {
+    await goto(side, line);
+    await visiblePhysical(side, line, `file-0 line-${line} before`);
+    assert.match(
+      await evaluate("document.activeElement?.getAttribute('aria-label')"),
+      new RegExp(
+        `^${side === "old" ? "Before" : "After"} line ${line}, comparison row `,
+      ),
+    );
+  }
+  // Real accessible plus and exact shared MR ReviewComposer; no submit.
+  await open("qualified", "unified");
+  await goto("new", 200);
+  const handoff = { mode: "qualified", layout: "unified", handoff: true };
+  evidence.scenarios.push(handoff);
+  await click('[data-line-new-num="199"]');
+  await click('[data-line-new-num="201"]', 8);
+  const start = performance.now();
+  await mouse(await button("Add comment on after line 200"));
+  const editor =
+    'textarea[aria-label="Comment on Lines 199–201 · src/synthetic-0.txt"]';
+  await until(
+    () => evaluate(`!!document.querySelector(${JSON.stringify(editor)})`),
+    "actual MR composer",
+  );
+  handoff.openMs = performance.now() - start;
+  assert.equal(
+    await evaluate(
+      '!!document.querySelector("[data-qualified-pair-viewport]")',
+    ),
+    false,
+  );
+  await click(editor);
+  await send("Input.insertText", { text: "Unsent browser draft" });
+  await evaluate(
+    `Object.assign(window,{heldOriginalEditor:document.querySelector(${JSON.stringify(editor)})})`,
+  );
+  const editorPoint = await rect(editor);
+  await send("Input.dispatchMouseEvent", {
+    type: "mouseWheel",
+    ...editorPoint,
+    deltaX: 0,
+    deltaY: 600,
+  });
+  await evaluate(
+    "new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(true))))",
+  );
+  assert.equal(
+    await evaluate(
+      `window.heldOriginalEditor===document.querySelector(${JSON.stringify(editor)})`,
+    ),
+    true,
+  );
+  await click("#held");
+  await until(
+    () =>
+      evaluate(`document.querySelector(${JSON.stringify(editor)})?.disabled`),
+    "held actual draft read-only",
+  );
+  assert.equal(
+    await evaluate(`document.querySelector(${JSON.stringify(editor)})?.value`),
+    "Unsent browser draft",
+  );
+  await click("#held");
+  await send("Input.dispatchMouseEvent", {
+    type: "mouseWheel",
+    ...editorPoint,
+    deltaX: 0,
+    deltaY: -600,
+  });
+  await mouse(await button("Cancel"));
+  await until(
+    () => evaluate(`!document.querySelector(${JSON.stringify(editor)})`),
+    "explicit cancel",
+  );
+  const handoffProbe = await evaluate("window.heldPairProbe");
+  handoff.probe = handoffProbe;
+  assert.ok(
+    !handoffProbe.nativeCalls.some((c) =>
+      /(?:thread_(?:create|reply|resolve)|review_(?:submit|comment|draft_add)|(?:add|update|delete|remove).*draft|draft_(?:add|update|remove)|git_apply_(?:partial|patch)|edit_review_comment|delete_review_comment)/i.test(
+        c,
+      ),
+    ),
+  );
+  assert.deepEqual(failures, [], "no uncaught renderer exceptions");
+  evidence.status = "passed";
+} catch (error) {
+  evidence.error = String(error?.stack || error);
+  throw error;
+} finally {
+  await writeFile(
+    path.join(output, "held-pair-browser.json"),
+    JSON.stringify(evidence, null, 2),
+  );
+  socket?.close();
+  chrome?.kill();
+  if (server) await new Promise((resolve) => server.close(resolve));
+  await rm(root, { recursive: true, force: true });
+}

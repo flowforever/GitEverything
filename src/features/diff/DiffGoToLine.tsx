@@ -17,6 +17,12 @@ import {
 import { Input } from "@/components/ui/input";
 import { useHotkeyAction } from "@/lib/hotkeys/hotkeys";
 
+import {
+  findSharedViewport,
+  type SharedViewportAccess,
+  sameViewportRegistration,
+} from "./viewport-shared-bridge";
+
 type Side = "old" | "new";
 
 /** Only exact numbers from the painted source side; no hunk index guesses and
@@ -57,6 +63,7 @@ export function DiffGoToLine({
   const [openFor, setOpenFor] = useState<{
     identity?: string;
     host: HTMLElement;
+    viewport?: SharedViewportAccess;
   } | null>(null);
   const [line, setLine] = useState("");
   const [side, setSide] = useState<Side>("new");
@@ -96,7 +103,7 @@ export function DiffGoToLine({
           ? "new"
           : "old",
       );
-      setOpenFor({ identity, host });
+      setOpenFor({ identity, host, viewport: findSharedViewport(host) });
     },
     panel && focused && !openFor,
   );
@@ -111,6 +118,33 @@ export function DiffGoToLine({
     )
       return;
     const number = /^\d+$/.test(line.trim()) ? Number(line.trim()) : 0;
+    if (openFor.viewport) {
+      const captured = openFor.viewport;
+      const current = sameViewportRegistration(captured);
+      const receipt = current?.model.resolve(side, number);
+      if (!current || !receipt) {
+        setError(
+          number > 0
+            ? "Line is not in this displayed diff. Open Full file or expand hidden context and try again."
+            : "Enter a positive whole line number.",
+        );
+        return;
+      }
+      landing.current = openFor.host;
+      setOpenFor(null);
+      const started = performance.now();
+      const land = () => {
+        const registered = sameViewportRegistration(captured);
+        if (!registered || performance.now() - started > 1000) return;
+        if (findSharedViewport(registered.host) === registered) {
+          registered.reveal(receipt, true);
+          return;
+        }
+        requestAnimationFrame(land);
+      };
+      requestAnimationFrame(land);
+      return;
+    }
     const row = findPaintedSourceLine(openFor.host, side, number);
     if (!row) {
       setError(
