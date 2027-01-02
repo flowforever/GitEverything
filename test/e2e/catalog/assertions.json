@@ -807,6 +807,74 @@
         {
           "path": "src/test/settings-written-publish.test.ts",
           "title": "new installs load the Apple Neutral pair and explicit choices serialize without replacement"
+        },
+        {
+          "path": "src/test/app-background-preferences.test.ts",
+          "title": "has unique twenty static and twenty dynamic presets and Off baseline"
+        },
+        {
+          "path": "src/test/app-background-preferences.test.ts",
+          "title": "validates source identity, bounds readability controls and does not accept arbitrary paths"
+        },
+        {
+          "path": "src/test/app-background-preferences.test.ts",
+          "title": "resolves manual, appearance and both overnight clock boundaries independent of theme"
+        },
+        {
+          "path": "src/test/app-background-preferences.test.ts",
+          "title": "deleting exact local media clears only references, never changes theme or unrelated source"
+        },
+        {
+          "path": "src/test/app-background-preferences.test.ts",
+          "title": "saves bounded preferences durably and does not apply a failed write"
+        },
+        {
+          "path": "src/test/app-background-preferences.test.ts",
+          "title": "accepts exact opaque receipts and rejects unsupported extensions, excessive dimensions and size"
+        },
+        {
+          "path": "src/test/app-background-shell.test.tsx",
+          "title": "starts Off, applies the chosen original only after decode, and resets without disturbing the workspace"
+        },
+        {
+          "path": "src/test/app-background-shell.test.tsx",
+          "title": "chooses transparent dynamic material and follows only resolved Dark appearance"
+        },
+        {
+          "path": "src/test/app-background-shell.test.tsx",
+          "title": "imports local metadata on explicit click, loads only its exact opaque ID, and revokes URL on Off"
+        },
+        {
+          "path": "src/test/dynamic-wallpaper-runtime.test.ts",
+          "title": "retains all 20 exact ordered titles, valid stable IDs and ten nature/abstract materials"
+        },
+        {
+          "path": "src/test/dynamic-wallpaper-runtime.test.ts",
+          "title": "caps pixels/edge and Retina DPR, retains aspect up to rounding"
+        },
+        {
+          "path": "src/test/dynamic-wallpaper-runtime.test.ts",
+          "title": "never schedules while not visible and paints static once with one bounded loop"
+        },
+        {
+          "path": "src/test/dynamic-wallpaper-runtime.test.ts",
+          "title": "cancels all animation in every blocker and resumes without time jump"
+        },
+        {
+          "path": "src/test/dynamic-wallpaper-runtime.test.ts",
+          "title": "renders still updates when user pauses or reduces motion, but never paints a hidden resize"
+        },
+        {
+          "path": "src/test/dynamic-wallpaper-runtime.test.ts",
+          "title": "bounded elapsed phase wraps at the approved 36s period and stalls clamp to 100ms"
+        },
+        {
+          "path": "src/test/app-background-shell.test.tsx",
+          "title": "pauses dynamic wallpaper on a valid native low-power signal and stops polling on Off"
+        },
+        {
+          "path": "src/test/app-background-preferences.test.ts",
+          "title": "validates native low-power receipts and fails closed on contradictory or malformed data"
         }
       ]
     },
@@ -975,6 +1043,10 @@
         {
           "path": "src/test/default-binding.test.ts",
           "title": "resolves distinct workspace history keys and honors user reassignment"
+        },
+        {
+          "path": "src/test/app-background-shell.test.tsx",
+          "title": "registers the exact searchable Appearance anchor without indexing local media values"
         }
       ]
     },

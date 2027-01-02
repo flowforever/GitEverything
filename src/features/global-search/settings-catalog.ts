@@ -116,6 +116,14 @@ export const SEARCH_SETTINGS: readonly Panel[] = [
         terms: "colors accent",
       },
       {
+        anchor: "app-background",
+        label: "App background",
+        description:
+          "Choose static, dynamic, local media, day/night wallpaper and readability settings.",
+        terms:
+          "wallpaper background image video dynamic theme blur visibility tint",
+      },
+      {
         anchor: "workspace-layout",
         label: "Workspace layout",
         description: "Horizontal, expanded vertical or compact vertical tabs.",

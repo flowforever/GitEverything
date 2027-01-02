@@ -180,6 +180,22 @@ jobs:
           node test/tab-switch-browser/check.mjs || status=1
           exit "$status"
 
+      # Reuse the same compiled production-component fixture graph. The leaf
+      # procedural canvas check transpiles only its two source modules.
+      - name: Validate App Background and dynamic wallpapers
+        if: ${{ always() && !cancelled() && needs.pr380_frontend_retention.outputs.frontend_complete != 'true' }}
+        env:
+          CHROME_BIN: google-chrome
+          GE_CHROME: google-chrome
+          GE_VISUAL_FIXTURE_DIST: ${{ runner.temp }}/giteverything-fixtures
+          GE_BACKGROUND_OUTPUT: ${{ runner.temp }}/giteverything-visuals/app-background.json
+          GE_BACKGROUND_MATRIX: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.body || '', '[visual-matrix-review]') && '1' || '0' }}
+        run: |
+          status=0
+          node test/dynamic-wallpaper-browser/check.mjs || status=1
+          node test/app-background-browser/check.mjs || status=1
+          exit "$status"
+
       # Explicit broad design-audit opt-in. Runs on this PR's exact checked-out
       # source, reusing the already-built shared fixture graph above. No native
       # or historical E2E admission, and never runs on routine stable releases.
