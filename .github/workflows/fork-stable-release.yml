@@ -523,6 +523,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: python -B plugin-host/ci/stable_mac_worker_transport.py fetch
       - name: Import authenticated raw Mac Workers and regenerate local compile pins
+        env:
+          # Exercise the production rust-toolchain action's ambient setting.
+          CARGO_TERM_COLOR: always
         run: python -B plugin-host/ci/stable_mac_worker_transport.py consume
       - name: Verify exact non-signing Mac qualification receipt
         run: python -B plugin-host/ci/stable_mac_worker_transport.py qualify
