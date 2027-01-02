@@ -62,7 +62,9 @@
         "src/test/last-checkout-store.test.ts",
         "src/test/app-update-removal.test.tsx",
         "src/test/whats-new-state.test.ts",
-        "src/test/whats-new-dialog.test.tsx"
+        "src/test/whats-new-dialog.test.tsx",
+        "src/test/app-background-preferences.test.ts",
+        "src/test/app-background-shell.test.tsx"
       ],
       "verified_results": [],
       "gaps": [
@@ -245,7 +247,7 @@
       "id": "GE-APP-007",
       "priority": "P1",
       "area": "app",
-      "journey": "全部 Light/Dark 主题，逐页视觉断言（My Work、MR/Repo Detail、Repositories 等）、Liquid Glass、reduced motion；Expanded/Compact Workspace Sidebar 连续主题色、无边框和阴影、选中 tint 动效完整、键盘焦点和高对比模式可见；Apple Neutral Light/Dark 默认跟随系统且保留有效旧主题选择，所有内置主题统一窗口背景、顶部透明、横向与纵向文档 Tab 均匀选中填色、无渐变描边阴影，原有语义状态和代码配色不变；Repo 顶栏仅横向滚动、无滚动条占位或纵向裁切、选中 Tab 与键盘焦点完整可见",
+      "journey": "全部 Light/Dark 主题，逐页视觉断言（My Work、MR/Repo Detail、Repositories 等）、Liquid Glass、reduced motion；Expanded/Compact Workspace Sidebar 连续主题色、无边框和阴影、选中 tint 动效完整、键盘焦点和高对比模式可见；Apple Neutral Light/Dark 默认跟随系统且保留有效旧主题选择，所有内置主题统一窗口背景、顶部透明、横向与纵向文档 Tab 均匀选中填色、无渐变描边阴影，原有语义状态和代码配色不变；Repo 顶栏仅横向滚动、无滚动条占位或纵向裁切、选中 Tab 与键盘焦点完整可见；可选 App Background 默认关闭，20 静态/20 动态、设备本地图片视频、手动/随外观/时间切换、失焦/隐藏/最小化/减少动态暂停，原主题语义和代码表面、布局几何保持不变；高对比/减少透明度安全回退",
       "required_levels": ["contract", "renderer-e2e"],
       "platforms": ["linux", "windows", "macos"],
       "scope": "existing-product",
@@ -261,7 +263,12 @@
         "src/test/theme-preferences.test.ts",
         "src/test/settings-written-publish.test.ts",
         "src/test/appearance-resources.test.tsx",
-        "src/test/external-theme-host.test.tsx"
+        "src/test/external-theme-host.test.tsx",
+        "src/test/app-background-preferences.test.ts",
+        "src/test/app-background-shell.test.tsx",
+        "src/test/dynamic-wallpaper-runtime.test.ts",
+        "test/dynamic-wallpaper-browser/check.mjs",
+        "test/app-background-browser/check.mjs"
       ],
       "verified_results": [],
       "gaps": [
@@ -301,7 +308,8 @@
         "src/test/palette-rendered-selection.test.ts",
         "test/apple-repo-browser/palette-focus-journey.mjs",
         "test/apple-repo-browser/palette-focus-regression.mjs",
-        "src/test/diff-keyboard-completion.test.tsx"
+        "src/test/diff-keyboard-completion.test.tsx",
+        "src/test/app-background-shell.test.tsx"
       ],
       "verified_results": [],
       "gaps": [
@@ -3194,7 +3202,9 @@
         "src/test/ai-review-refusal.test.ts",
         "src/test/repo-identity-unmemoized.test.ts",
         "src/test/review-workbench.test.ts",
-        "src/test/review-definition.test.ts"
+        "src/test/review-definition.test.ts",
+        "src/test/app-background-preferences.test.ts",
+        "src/test/app-background-shell.test.tsx"
       ],
       "verified_results": [],
       "gaps": [
@@ -3237,7 +3247,9 @@
         "src/test/ai-automation-refusal.test.ts",
         "src/test/analytics-privacy.test.tsx",
         "src/test/agent-session-permissions.test.ts",
-        "src/test/diagnostics-section.test.tsx"
+        "src/test/diagnostics-section.test.tsx",
+        "src/test/app-background-preferences.test.ts",
+        "src/test/app-background-shell.test.tsx"
       ],
       "verified_results": [],
       "gaps": [

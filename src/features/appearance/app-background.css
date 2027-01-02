@@ -1,0 +1,153 @@
+/* Single paint-only layer. The opt-in attribute is absent when Off, missing,
+   unsupported or reduced-transparency media is selected. No layout tokens,
+   platform titlebar, popup stack, state colors or code canvas are modified. */
+:root :is(.gd-desktop-shell[data-app-background="active"]) {
+  --ge-wall-wash: color-mix(
+    in srgb,
+    var(--ge-shell) calc(100% - var(--ge-wall-visibility)),
+    transparent
+  );
+  --ge-wall-paper: color-mix(
+    in srgb,
+    var(--ge-surface) var(--ge-wall-panel-tint),
+    transparent
+  );
+  --ge-wall-raised: color-mix(in srgb, var(--ge-surface) 94%, transparent);
+  isolation: isolate;
+  background: var(--ge-shell);
+}
+:root .gd-desktop-shell[data-app-background="active"] {
+  background: var(--ge-shell) !important;
+}
+:root[data-theme="apple-neutral-light"]
+  .gd-desktop-shell[data-app-background="active"] {
+  --ge-wall-wash: color-mix(
+    in srgb,
+    #f5f7fa calc(100% - var(--ge-wall-visibility)),
+    transparent
+  );
+  --ge-wall-paper: color-mix(
+    in srgb,
+    #fafbfc var(--ge-wall-panel-tint),
+    transparent
+  );
+}
+:root[data-theme="apple-neutral-dark"]
+  .gd-desktop-shell[data-app-background="active"] {
+  --ge-wall-wash: color-mix(
+    in srgb,
+    #10141b calc(100% - var(--ge-wall-visibility)),
+    transparent
+  );
+  --ge-wall-paper: color-mix(
+    in srgb,
+    #202328 var(--ge-wall-panel-tint),
+    transparent
+  );
+}
+.ge-wallpaper-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: -1;
+  overflow: hidden;
+  opacity: 0;
+}
+.ge-wallpaper-layer[data-ready="true"] {
+  opacity: 1;
+}
+.ge-wallpaper-media {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: var(--ge-wall-fit, cover);
+  filter: blur(var(--ge-wall-blur, 3px));
+  transform: scale(var(--ge-wall-scale, 1));
+}
+.ge-wallpaper-wash {
+  position: absolute;
+  inset: 0;
+  background: var(--ge-wall-wash);
+  pointer-events: none;
+}
+:root
+  .gd-desktop-shell[data-app-background="active"]
+  :is(
+    .gd-desktop-content,
+    .gd-desktop-frame,
+    .work-vertical-chrome,
+    .work-document-strip,
+    .review-workbench,
+    .review-workbench-nav,
+    .ge-repo-toolbar,
+    .ge-settings-frame,
+    .repo-workbench,
+    .my-work-design
+  ) {
+  background: transparent !important;
+}
+:root
+  .gd-desktop-shell[data-app-background="active"]
+  .work-document-strip.work-vertical-tabs {
+  background: transparent !important;
+  box-shadow: none !important;
+  border-color: transparent;
+  backdrop-filter: none;
+}
+:root
+  .gd-desktop-shell[data-app-background="active"]
+  :is(
+    .review-conversation-panel,
+    .repo-workbench .ge-repo-list-pane,
+    .repo-workbench .ge-repo-detail-pane,
+    .gd-section-rail,
+    .gd-settings-surface,
+    .gd-help-surface,
+    .work-list,
+    .repositories-card,
+    .ge-worktrees-table,
+    .gd-workspace-list-rail,
+    .review-center-card,
+    .my-work-queues
+  ) {
+  background: var(--ge-wall-paper) !important;
+  backdrop-filter: blur(10px);
+}
+:root
+  .gd-desktop-shell[data-app-background="active"]
+  :is(
+    .review-conversation-panel .conversation-comment,
+    .review-conversation-panel .discussion-timeline > li > article
+  ) {
+  background: var(--ge-wall-raised) !important;
+}
+:root
+  .gd-desktop-shell[data-app-background="active"]
+  :is(.diff-tailwindcss-wrapper, .cm-editor, .gd-numbered-source-code) {
+  background-color: var(--ge-surface);
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more),
+  (forced-colors: active) {
+  .ge-wallpaper-layer {
+    display: none !important;
+  }
+  :root
+    .gd-desktop-shell[data-app-background="active"]
+    :is(
+      .review-conversation-panel,
+      .repo-workbench .ge-repo-list-pane,
+      .repo-workbench .ge-repo-detail-pane,
+      .gd-section-rail,
+      .gd-settings-surface,
+      .gd-help-surface,
+      .work-list,
+      .repositories-card,
+      .ge-worktrees-table,
+      .gd-workspace-list-rail,
+      .review-center-card,
+      .my-work-queues
+    ) {
+    background: var(--ge-surface) !important;
+    backdrop-filter: none;
+  }
+}

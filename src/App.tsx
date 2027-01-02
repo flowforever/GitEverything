@@ -12,6 +12,7 @@ import { ActivityDock } from "@/features/activity/ActivityDock";
 import { useTrayMergeRequests } from "@/features/agent-progress/use-tray-merge-requests";
 import { useTrayWorktreeNavigation } from "@/features/agent-progress/use-tray-worktree-navigation";
 import { useMacAppMenu } from "@/features/app-menu/useMacAppMenu";
+import { AppBackgroundShell } from "@/features/appearance/AppBackgroundShell";
 import { AutomationHistoryDialogHost } from "@/features/automations/AutomationHistoryDialog";
 import { AutomationResultDialog } from "@/features/automations/AutomationResultDialog";
 import { ExploreScreen } from "@/features/explore/ExploreScreen";
@@ -529,7 +530,7 @@ function App() {
     >
       {/* The window chrome is outside the page's scrollable panels. Clip the
           page frame without making it a scroll container that focus can shift. */}
-      <div className="gd-desktop-shell fixed inset-0 flex min-w-0 flex-col overflow-clip">
+      <AppBackgroundShell className="gd-desktop-shell fixed inset-0 flex min-w-0 flex-col overflow-clip">
         {layout.vertical && (
           <VerticalWorkTitleBar
             native={titleBar}
@@ -731,7 +732,7 @@ function App() {
             onSelect={openWorkCategory}
           />
         )}
-      </div>
+      </AppBackgroundShell>
       <AutomationResultDialog />
       <AutomationHistoryDialogHost />
       <RepoNotificationsDialogHost />

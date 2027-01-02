@@ -12,6 +12,8 @@ mod notification_profile;
 mod storage;
 pub(crate) mod git_read;
 mod git_identity;
+// Main-window native local background media; no Extension/Agent grants.
+pub(crate) mod background_media;
 // Passive worker bytes/layout contract only. Signed deployment loader is closed.
 pub(crate) mod worker_provenance;
 // Separate closed executable v2 byte snapshot; no production constructor.

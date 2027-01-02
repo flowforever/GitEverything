@@ -1,0 +1,19 @@
+{
+  "kind": "feature",
+  "rationale": "Implement explicitly approved optional App Background in existing Apple Neutral shell, 20 distinct original static assets and 20 procedural dynamic wallpapers, scoped device-local import/read/delete through native owner broker, independent theme and time selection, accessibility fallback and existing code/state colors. Current candidate proof only; no historical admission.",
+  "fragments": ["changelog.d/added-app-background.md"],
+  "cases": [
+    "GE-APP-002",
+    "GE-APP-007",
+    "GE-APP-008",
+    "GE-SEC-001",
+    "GE-SEC-002"
+  ],
+  "assertions": [
+    "src/test/app-background-preferences.test.ts",
+    "src/test/app-background-shell.test.tsx",
+    "src/test/dynamic-wallpaper-runtime.test.ts",
+    "test/dynamic-wallpaper-browser/check.mjs",
+    "test/app-background-browser/check.mjs"
+  ]
+}
