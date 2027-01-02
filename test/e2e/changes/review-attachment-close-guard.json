@@ -1,0 +1,14 @@
+{
+  "kind": "fix",
+  "rationale": "Prevent the existing close/reopen lifecycle from retiring an unfinished review image draft. Preserve the existing text draft prompt and ordinary synchronous tab close; recheck exact current staged image state after a pending confirmation.",
+  "fragments": [
+    "changelog.d/fixed-review-attachment-close-guard.md"
+  ],
+  "cases": [
+    "GE-APP-004"
+  ],
+  "assertions": [
+    "src/test/review-attachment-close-guard.test.ts",
+    "src/test/remote-mr-close-tab.test.tsx"
+  ]
+}

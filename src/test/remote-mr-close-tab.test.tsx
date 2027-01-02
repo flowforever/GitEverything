@@ -10,6 +10,13 @@ import {
   useWorkspaceTabCloseActions,
   WorkDocumentBar,
 } from "@/features/mywork/WorkDocumentBar";
+import { attachmentDiscard, attachmentStage } from "@/lib/attachments/api";
+import {
+  draftEntry,
+  draftKeyFor,
+  endDraftAttachments,
+  stageAttachment,
+} from "@/lib/attachments/store";
 import { repoOriginPath, validateRepo } from "@/lib/git/api/repo";
 import { useHotkeysListener } from "@/lib/hotkeys/hotkeys";
 import { useModalGateOpen } from "@/lib/hotkeys/modal-gate";
@@ -28,6 +35,11 @@ const native = vi.hoisted(() => ({
 vi.mock("@tauri-apps/plugin-dialog", async (original) => ({
   ...(await original<typeof import("@tauri-apps/plugin-dialog")>()),
   open: native.chooseDirectory,
+}));
+vi.mock("@/lib/attachments/api", async (original) => ({
+  ...(await original<typeof import("@/lib/attachments/api")>()),
+  attachmentStage: vi.fn(),
+  attachmentDiscard: vi.fn(async () => undefined),
 }));
 vi.mock("@/lib/diagnostics", async (original) => ({
   ...(await original<typeof import("@/lib/diagnostics")>()),
@@ -365,6 +377,62 @@ describe("Close work tab with an unconnected MR", () => {
     await screen.findByText("Close MR tab?");
     await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(store().workDocuments.documents).toHaveLength(1);
+  });
+
+  it("keeps the actual MR tab open on close while staged review images exist and logs the block", async () => {
+    openDocuments();
+    renderCloseWorkspace();
+    const editor = screen.getByRole("textbox", { name: "Review editor" });
+    const key = draftKeyFor(
+      "pr-comment",
+      `${SECOND.repoPath}#upstream#${SECOND.number}`,
+    );
+    const oldCreate = URL.createObjectURL;
+    const oldRevoke = URL.revokeObjectURL;
+    URL.createObjectURL = vi.fn(() => "blob:review-close");
+    URL.revokeObjectURL = vi.fn();
+    vi.mocked(attachmentStage).mockResolvedValueOnce({
+      session: "a".repeat(32),
+      name: "image.png",
+      mime: "image/png",
+      size: 2,
+      width: 1,
+      height: 1,
+    });
+    vi.mocked(attachmentDiscard).mockClear();
+    native.diagnostics.mockClear();
+    try {
+      await stageAttachment({
+        draftKey: key,
+        owner: {},
+        file: new File([new Uint8Array([1, 2])], "x.png", {
+          type: "image/png",
+        }),
+        source: "paste",
+        blockedReason: null,
+      });
+      expect(draftEntry(key)?.images).toHaveLength(1);
+      editor.focus();
+      expect(pressClose(editor, { ctrlKey: true }).defaultPrevented).toBe(true);
+      await waitFor(() =>
+        expect(native.diagnostics).toHaveBeenCalledWith(
+          "mr_tab_attachment_close_blocked",
+        ),
+      );
+      expect(store().workDocuments.documents).toEqual([FIRST, SECOND]);
+      expect(draftEntry(key)?.images).toHaveLength(1);
+      expect(attachmentDiscard).not.toHaveBeenCalled();
+      endDraftAttachments(key);
+      editor.focus();
+      expect(pressClose(editor, { ctrlKey: true }).defaultPrevented).toBe(true);
+      await waitFor(() =>
+        expect(store().workDocuments.documents).toEqual([FIRST]),
+      );
+    } finally {
+      endDraftAttachments(key);
+      URL.createObjectURL = oldCreate;
+      URL.revokeObjectURL = oldRevoke;
+    }
   });
 
   it("still closes a cloned MR from its focused draft editor", async () => {

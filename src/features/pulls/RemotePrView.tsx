@@ -708,6 +708,7 @@ export function RemotePrView({
   number,
   windowTitleSuffix,
   retainedDocument = false,
+  retainedAttachmentHost,
   detachedReviewDocument = false,
   titlebarHost,
   reviewChatHost,
@@ -716,6 +717,8 @@ export function RemotePrView({
   number: number;
   windowTitleSuffix?: string;
   retainedDocument?: boolean;
+  /** Exact retained document/checkout host; separate from mutable UI focus. */
+  retainedAttachmentHost?: string;
   detachedReviewDocument?: boolean;
   titlebarHost?: HTMLElement | null;
   reviewChatHost?: HTMLElement | null;
@@ -2491,7 +2494,11 @@ export function RemotePrView({
 
   // Keyed on the PR on screen, so a hold keeps showing the held PR's draft.
   const compose = useMrCommentDraft(hold.shownKey);
-  const attachOwner = useAttachmentOwner("pr-comment", true);
+  const attachOwner = useAttachmentOwner(
+    "pr-comment",
+    true,
+    retainedAttachmentHost,
+  );
   const attachGate = useAttachmentSupport({
     forge: forge.data,
     access: writeAccess.data,
@@ -2661,7 +2668,11 @@ export function RemotePrView({
         ),
     },
   });
-  const editAttachOwner = useAttachmentOwner("pr-edit", true);
+  const editAttachOwner = useAttachmentOwner(
+    "pr-edit",
+    true,
+    retainedAttachmentHost,
+  );
   const editAttachGate = useAttachmentSupport({
     forge: forge.data,
     access: writeAccess.data,

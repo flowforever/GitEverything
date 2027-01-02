@@ -9,6 +9,10 @@ import {
 import { ResizeSeparator } from "@/components/resize-separator";
 import { DiffGoToLine } from "@/features/diff/DiffGoToLine";
 import { DiffTextSearch } from "@/features/diff/DiffTextSearch";
+import {
+  type DiffRenderProbe,
+  useDiffRenderProbe,
+} from "@/features/diff/diff-render-diagnostics";
 import { useRenderedTextCaret } from "@/features/diff/rendered-text-caret";
 import { useDiffRowFocus } from "@/features/diff/row-focus";
 import { useSplitTextSelection } from "@/features/diff/split-text-selection";
@@ -35,16 +39,19 @@ export function DiffColumns({
   searchable = false,
   focusIdentity,
   unchanged = false,
+  renderProbe,
 }: {
   mode: "split" | "unified";
   children: ReactNode;
   searchable?: boolean;
   focusIdentity?: string;
   unchanged?: boolean;
+  renderProbe?: DiffRenderProbe;
 }) {
   const t = useT();
   const [measureRef, width] = useContainerWidth<HTMLDivElement>();
   const contentRef = useRef<HTMLDivElement>(null);
+  useDiffRenderProbe(contentRef, mode, renderProbe);
   useDiffRowFocus(contentRef, mode, focusIdentity);
   useRenderedTextCaret(contentRef, false, focusIdentity);
   useSplitTextSelection(contentRef, mode === "split");

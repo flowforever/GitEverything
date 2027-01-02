@@ -1,0 +1,13 @@
+{
+  "kind": "feature",
+  "rationale": "Allowlist one coarse local renderer readiness and timing aggregate for visible large models with finite bounded values and no path/source/identity; native compilation and actual package evidence remain distinct.",
+  "fragments": [
+    "changelog.d/added-bounded-diff-render-diagnostics.md"
+  ],
+  "cases": [
+    "GE-NAT-007"
+  ],
+  "assertions": [
+    "src/test/diff-render-diagnostics.test.tsx"
+  ]
+}

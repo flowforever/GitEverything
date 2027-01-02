@@ -5,7 +5,7 @@ import { useRef } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DiffColumns } from "@/components/diff-columns";
 import { createDiffFile } from "@/features/diff/DiffSurface";
-import { focusDiffChange } from "@/features/diff/row-focus";
+import { focusDiffChange, useDiffRowFocus } from "@/features/diff/row-focus";
 import { PrChangesNav } from "@/features/pulls/PrChangesNav";
 
 import { stubCanvas } from "./canvas-stub";
@@ -31,9 +31,11 @@ const raw = `diff --git a/fixture.ts b/fixture.ts
 function Fixture({
   split = false,
   nav = false,
+  wrap = true,
 }: {
   split?: boolean;
   nav?: boolean;
+  wrap?: boolean;
 }) {
   const host = useRef<HTMLDivElement>(null);
   return (
@@ -48,7 +50,7 @@ function Fixture({
           <DiffView
             diffFile={createDiffFile("fixture.ts", raw) ?? undefined}
             diffViewMode={split ? DiffModeEnum.Split : DiffModeEnum.Unified}
-            diffViewWrap
+            diffViewWrap={wrap}
           />
         </DiffColumns>
       </div>
@@ -71,7 +73,7 @@ const rowFor = (host: HTMLElement, text: string) =>
     row.textContent?.includes(text),
   );
 
-function setup(props?: { split?: boolean; nav?: boolean }) {
+function setup(props?: { split?: boolean; nav?: boolean; wrap?: boolean }) {
   const client = new QueryClient({
     defaultOptions: { queries: { enabled: false } },
   });
@@ -81,6 +83,68 @@ function setup(props?: { split?: boolean; nav?: boolean }) {
     </QueryClientProvider>,
   );
   return screen.getByTestId("focus-test-scroll");
+}
+
+// Same actual row identities as the vendor's separate non-wrapping tables,
+// with thousands of unchanged rows. The row-focus hook must not enumerate and
+// sort them just to mark one changed line or restore a clicked line.
+function SparseFocusFixture({ revision }: { revision: number }) {
+  const host = useRef<HTMLDivElement>(null);
+  useDiffRowFocus(host, "split", "same-file");
+  return (
+    <div ref={host} data-gd-diff-row-focus data-testid="sparse-focus">
+      <div data-gd-diff-row-focus>
+        <table>
+          <tbody>
+            <tr className="diff-line" data-line="1" data-state="diff">
+              <td className="diff-line-new-num">
+                <span data-line-num="1">1</span>
+              </td>
+              <td>
+                <span className="diff-line-content-operator" data-operator="+">
+                  +
+                </span>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      {(["old", "new"] as const).map((side) => (
+        <table key={side}>
+          <tbody key={revision}>
+            {Array.from({ length: 1200 }, (_, index) => {
+              const line = index + 1;
+              const changed =
+                side === "old" ? line === 700 : line === 400 || line === 401;
+              return (
+                <tr
+                  key={line}
+                  className="diff-line"
+                  data-line={line}
+                  data-state={changed ? "diff" : "plain"}
+                >
+                  <td className={`diff-line-${side}-num`}>
+                    <span data-line-num={line}>{line}</span>
+                  </td>
+                  <td className={`diff-line-${side}-content`}>
+                    <span
+                      className="diff-line-content-operator"
+                      data-operator={
+                        changed ? (side === "old" ? "-" : "+") : undefined
+                      }
+                    >
+                      {changed ? (side === "old" ? "-" : "+") : " "}
+                    </span>
+                    {side} {line}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      ))}
+    </div>
+  );
 }
 
 describe("shared diff row focus", () => {
@@ -119,6 +183,47 @@ describe("shared diff row focus", () => {
     expect(range(host)).toHaveLength(0);
     fireEvent.click(screen.getByRole("button", { name: "Outside" }));
     expect(marker(host)).toHaveClass("diff-line-old-num");
+  });
+
+  it("keeps the paired change on the new side in the actual separate split tables", async () => {
+    const host = setup({ split: true, wrap: false });
+    await waitFor(() => expect(marker(host)).toHaveClass("diff-line-new-num"));
+    const pair = rowFor(host, "old 2");
+    if (!pair) throw new Error("split row not rendered");
+    focusDiffChange(pair, true);
+    await waitFor(() => expect(range(host)).toHaveLength(2));
+    expect(content(marker(host))).toMatch(/new 2/);
+    const oldCode = pair.querySelector(".diff-line-old-content");
+    if (!oldCode) throw new Error("old code not rendered");
+    fireEvent.click(oldCode);
+    expect(marker(host)).toHaveClass("diff-line-old-num");
+    expect(range(host)).toHaveLength(0);
+  });
+
+  it("restores an exact picked line and marks an earlier split change without a full row scan", async () => {
+    const query = vi.spyOn(Element.prototype, "querySelectorAll");
+    const view = render(<SparseFocusFixture revision={0} />);
+    const host = screen.getByTestId("sparse-focus");
+    await waitFor(() => expect(content(marker(host))).toMatch(/new 400/));
+    expect(range(host)).toHaveLength(2);
+    const last = host
+      .querySelector(".diff-line-old-num [data-line-num='1200']")
+      ?.closest("tr")
+      ?.querySelector(".diff-line-old-content");
+    if (!last) throw Error("last source row");
+    fireEvent.click(last);
+    expect(content(marker(host))).toMatch(/old 1200/);
+    view.rerender(<SparseFocusFixture revision={1} />);
+    await waitFor(() => expect(content(marker(host))).toMatch(/old 1200/));
+    expect(marker(host)).toHaveAttribute("data-gd-focus-kind", "click");
+    expect(range(host)).toHaveLength(0);
+    // The old implementation calls this full-universe selector on every
+    // refresh. Targeted line and changed-marker selectors remain allowed.
+    expect(
+      query.mock.calls.filter(
+        ([selector]) => selector === "tr.diff-line[data-line]",
+      ),
+    ).toHaveLength(0);
   });
 
   it("starts Space navigation after the already focused first change, and the arrow returns to it", async () => {

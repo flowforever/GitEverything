@@ -161,6 +161,7 @@ pub enum DiagnosticEvent {
     MrConnectionTabCloseStarted,
     MrConnectionTabClosed,
     MrConnectionTabCloseCancelled,
+    MrTabAttachmentCloseBlocked,
     MrLocalFileCloseStarted,
     MrLocalFileClosed,
     GithubWorkAccountsStarted,
@@ -348,6 +349,7 @@ pub enum DiagnosticEvent {
     GitlabAttachmentApiRefused,
     GitlabAttachmentApiTooLarge,
     GitlabAttachmentApiNotImage,
+    DiffRender(DiffRenderDiagnostic),
     MarkdownImage(MarkdownImageDiagnostic),
     MarkdownPreview(MarkdownPreviewDiagnostic),
     Navigation(NavigationDiagnostic),
@@ -494,6 +496,7 @@ impl DiagnosticEvent {
             Self::MrConnectionTabCloseStarted => "mr_connection.tab_close_started",
             Self::MrConnectionTabClosed => "mr_connection.tab_closed",
             Self::MrConnectionTabCloseCancelled => "mr_connection.tab_close_cancelled",
+            Self::MrTabAttachmentCloseBlocked => "mr_tab.attachment_close_blocked",
             Self::MrLocalFileCloseStarted => "mr_local.file_close.started",
             Self::MrLocalFileClosed => "mr_local.file.closed",
             Self::GithubWorkAccountsStarted => "github_work_accounts.started",
@@ -681,10 +684,63 @@ impl DiagnosticEvent {
             Self::GitlabAttachmentApiRefused => "gitlab_attachment.api_refused",
             Self::GitlabAttachmentApiTooLarge => "gitlab_attachment.api_too_large",
             Self::GitlabAttachmentApiNotImage => "gitlab_attachment.api_not_image",
+            Self::DiffRender(_) => "diff_render",
             Self::MarkdownImage(_) => "markdown_image",
             Self::MarkdownPreview(_) => "markdown_preview",
             Self::Navigation(_) => "navigation",
         }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum DiffRenderLayout {
+    Split,
+    Unified,
+    Source,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum DiffRenderMode {
+    Diff,
+    FullFile,
+    Source,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum DiffRenderOutcome {
+    Ready,
+    NotPainted,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum DiffRenderSize {
+    Small,
+    Medium,
+    Large,
+    VeryLarge,
+}
+
+/// One bounded local aggregate. No path, file identity, content or error.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct DiffRenderDiagnostic {
+    layout: DiffRenderLayout,
+    mode: DiffRenderMode,
+    outcome: DiffRenderOutcome,
+    size: DiffRenderSize,
+    elapsed_ms: u32,
+    commit_ms: u32,
+}
+
+impl DiffRenderDiagnostic {
+    fn bounded(mut self) -> Self {
+        self.elapsed_ms = self.elapsed_ms.min(3_600_000);
+        self.commit_ms = self.commit_ms.min(self.elapsed_ms);
+        self
     }
 }
 
@@ -930,6 +986,7 @@ fn access(path: &Path, now: i64, event: Option<DiagnosticEvent>) -> io::Result<V
     let mut changed = old_len != records.len();
     if let Some(event) = event {
         let event = match event {
+            DiagnosticEvent::DiffRender(details) => DiagnosticEvent::DiffRender(details.bounded()),
             DiagnosticEvent::Navigation(details) => DiagnosticEvent::Navigation(details.bounded()),
             DiagnosticEvent::MarkdownImage(details) => DiagnosticEvent::MarkdownImage(details.bounded()),
             event => event,
@@ -937,7 +994,7 @@ fn access(path: &Path, now: i64, event: Option<DiagnosticEvent>) -> io::Result<V
         // Distinct user navigation attempts and aggregate API outcomes should
         // remain distinguishable even when repeated within thirty seconds.
         // Keep the original coalescing behaviour for other event types.
-        let duplicate = !matches!(event, DiagnosticEvent::AppStarted | DiagnosticEvent::Navigation(_) | DiagnosticEvent::MarkdownImage(_) | DiagnosticEvent::MarkdownPreview(_))
+        let duplicate = !matches!(event, DiagnosticEvent::AppStarted | DiagnosticEvent::DiffRender(_) | DiagnosticEvent::Navigation(_) | DiagnosticEvent::MarkdownImage(_) | DiagnosticEvent::MarkdownPreview(_))
             && records.iter().rev().take_while(|r| r.at >= now - 30_000).any(|r| r.event == event);
         if !duplicate {
             records.push(Record { at: now, event });
@@ -991,6 +1048,12 @@ fn render_report(
             // errors or an opaque request/response string into a report.
             let json = serde_json::to_string(&details.bounded())
                 .map_err(|_| "Could not render navigation diagnostics.")?;
+            line.push(' ');
+            line.push_str(&json);
+        }
+        if let DiagnosticEvent::DiffRender(details) = r.event {
+            let json = serde_json::to_string(&details.bounded())
+                .map_err(|_| "Could not render diff diagnostics.")?;
             line.push(' ');
             line.push_str(&json);
         }
@@ -1257,6 +1320,27 @@ mod tests {
     }
 
     #[test]
+    fn diff_render_diagnostics_allow_only_bounded_aggregate_fields() {
+        let event: DiagnosticEvent = serde_json::from_value(serde_json::json!({
+            "diff_render": {
+                "layout": "split", "mode": "full_file", "outcome": "ready",
+                "size": "large", "elapsed_ms": 4_000_000, "commit_ms": 5_000_000
+            }
+        })).unwrap();
+        let records = [Record { at: NOW, event }];
+        let report = render_report(&records, "0.15.107", NOW - 1, NOW, NOW).unwrap();
+        assert!(report.contains("diff_render"));
+        assert!(report.contains("\"elapsed_ms\":3600000"));
+        assert!(report.contains("\"commit_ms\":3600000"));
+        assert!(serde_json::from_value::<DiagnosticEvent>(serde_json::json!({
+            "diff_render": {
+                "layout": "split", "mode": "full_file", "outcome": "ready",
+                "size": "large", "elapsed_ms": 1, "commit_ms": 1, "path": "private"
+            }
+        })).is_err());
+    }
+
+    #[test]
     fn file_edge_report_has_only_allowlisted_codes() {
         let codes = [
             ("file_edge_push_started", "file_edge.push_started"),
@@ -1479,6 +1563,7 @@ mod tests {
             ("mr_connection_tab_close_started", "mr_connection.tab_close_started"),
             ("mr_connection_tab_closed", "mr_connection.tab_closed"),
             ("mr_connection_tab_close_cancelled", "mr_connection.tab_close_cancelled"),
+            ("mr_tab_attachment_close_blocked", "mr_tab.attachment_close_blocked"),
             ("mr_local_file_close_started", "mr_local.file_close.started"),
             ("mr_local_file_closed", "mr_local.file.closed"),
             ("github_work_accounts_started", "github_work_accounts.started"),

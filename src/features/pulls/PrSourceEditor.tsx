@@ -6,6 +6,10 @@ import CodeMirror, {
   StateField,
 } from "@uiw/react-codemirror";
 import { useEffect, useMemo, useState } from "react";
+import {
+  rememberDiffBuildStart,
+  useDiffRenderProbe,
+} from "@/features/diff/diff-render-diagnostics";
 import { registerFindSource } from "@/features/diff/text-search";
 import { recordDiagnostic } from "@/lib/diagnostics";
 import { hasChordModifier } from "@/lib/hotkeys/binding";
@@ -58,6 +62,21 @@ export default function PrSourceEditor({
   onReady: () => void;
 }) {
   const [editor, setEditor] = useState<EditorView | null>(null);
+  const editorHost = useMemo(
+    () => ({ current: editor?.dom ?? null }),
+    [editor],
+  );
+  useDiffRenderProbe(
+    editorHost,
+    "source",
+    editor
+      ? {
+          model: editor,
+          mode: "source",
+          rows: editor.state.doc.lines,
+        }
+      : undefined,
+  );
   const extensions = useMemo(
     () =>
       !importLinks ||
@@ -150,6 +169,9 @@ export default function PrSourceEditor({
         view.contentDOM.tabIndex = 0;
         view.contentDOM.setAttribute("aria-label", `Source of ${path}`);
         view.contentDOM.setAttribute("aria-readonly", "true");
+        // Source-only virtualization reports readiness from editor creation,
+        // not a fabricated time spent fetching the pinned source.
+        rememberDiffBuildStart(view, performance.now());
         setEditor(view);
         onReady();
       }}

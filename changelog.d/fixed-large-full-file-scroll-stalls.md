@@ -1,0 +1,1 @@
+- Reduce Full file pauses across multiple changed files, prevent recursive continuous-scroll selection updates, and avoid rebuilding concealed Diff views when changing the mode.
