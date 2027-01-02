@@ -174,6 +174,14 @@ pub fn run() {
                         .attach_main_window(&window);
                 }
             }
+            let projects=extensions::broker::project_context::native_issuer::ProjectToolsHost::default();
+            let polyglot=projects.polyglot();
+            tauri::Manager::manage(&*app,projects);
+            tauri::Manager::manage(&*app,polyglot);
+            if let Some(window)=tauri::Manager::get_webview_window(&*app,"main"){
+                tauri::Manager::state::<extensions::broker::project_context::native_issuer::ProjectToolsHost>(&*app).attach_main_window(&window);
+                tauri::Manager::state::<extensions::broker::project_context::native_issuer::PolyglotToolsHost>(&*app).attach_main_window(&window);
+            }
             diagnostics::start(app.handle());
             #[cfg(windows)]
             shell_open::open_from_args(
@@ -265,6 +273,39 @@ pub fn run() {
         .manage(extensions::source_ipc::SourcePreviews::default())
         .invoke_handler(tauri::generate_handler![
             extensions::extension_list,
+            extensions::extension_set_builtin_enabled,
+            extensions::broker::project_context::native_issuer::project_tools_begin,
+            extensions::broker::project_context::native_issuer::polyglot::polyglot_tools_begin,
+            extensions::broker::project_context::native_issuer::polyglot::runner::polyglot_tools_run_capability,
+            extensions::broker::project_context::native_issuer::polyglot::runner::polyglot_tools_trust_tool,
+            extensions::broker::project_context::native_issuer::polyglot::runner::polyglot_tools_run,
+            extensions::broker::project_context::native_issuer::polyglot::runner::polyglot_tools_run_status,
+            extensions::broker::project_context::native_issuer::polyglot::runner::polyglot_tools_stop,
+
+            extensions::broker::project_context::native_issuer::polyglot::polyglot_tools_activate,
+            extensions::broker::project_context::native_issuer::polyglot::polyglot_tools_select,
+            extensions::broker::project_context::native_issuer::polyglot::polyglot_tools_scan,
+            extensions::broker::project_context::native_issuer::polyglot::lsp::polyglot_tools_navigate,
+            extensions::broker::project_context::native_issuer::polyglot::lsp::polyglot_tools_cancel_navigation,
+            extensions::broker::project_context::native_issuer::polyglot::lsp::polyglot_tools_read_navigation_target,
+            extensions::broker::project_context::native_issuer::polyglot::polyglot_tools_cancel,
+            extensions::broker::project_context::native_issuer::polyglot::polyglot_tools_retire,
+
+            extensions::broker::project_context::native_issuer::project_tools_activate,
+            extensions::broker::project_context::native_issuer::project_tools_select,
+            extensions::broker::project_context::native_issuer::project_tools_scan,
+            extensions::broker::project_context::native_issuer::project_tools_trust_node_toolchain,
+            extensions::broker::project_context::native_issuer::project_tools_run_available,
+            extensions::broker::project_context::native_issuer::project_tools_run_capability,
+            extensions::broker::project_context::native_issuer::project_tools_open_artifact,
+            extensions::broker::project_context::native_issuer::project_tools_read_artifact,
+            extensions::broker::project_context::native_issuer::project_tools_close_artifact,
+            extensions::broker::project_context::native_issuer::project_tools_run,
+            extensions::broker::project_context::native_issuer::project_tools_run_status,
+            extensions::broker::project_context::native_issuer::project_tools_stop,
+            extensions::broker::project_context::native_issuer::project_tools_cancel,
+            extensions::broker::project_context::native_issuer::project_tools_retire,
+            extensions::broker::project_context::native_issuer::project_tools_forget_checkout,
             extensions::executable_ipc::executable_quarantine_list,
             extensions::executable_ipc::executable_quarantine_inspect,
             extensions::executable_ipc::executable_quarantine_install,

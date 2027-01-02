@@ -2,6 +2,13 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useContext, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { lineComposerOpen } from "@/features/diff/whitespace-mode";
+import { useBuiltinEnabled } from "@/features/extensions/builtins";
+import {
+  closeProjectArtifact,
+  openProjectArtifact,
+  readProjectArtifact,
+} from "@/features/project-tools/native-project-artifact-api";
+import { useProjectTools } from "@/features/project-tools/ProjectToolsRail";
 import { recordNavigationDiagnostic } from "@/lib/diagnostics";
 import {
   definitionRequest,
@@ -22,23 +29,23 @@ import {
 import type { RemoteLens } from "@/lib/git/types";
 import { loadSettings } from "@/lib/settings/api";
 import { useUiStore } from "@/lib/stores/ui";
+import {
+  exactArtifactRequest,
+  resolveInstalledSource,
+} from "./installed-source-session";
 import { loadPackageSource } from "./load-package-source";
+import { currentNodeRoutingIdentity } from "./node-routing-identity";
+import { resolveSnapshotDependency } from "./node-snapshot-package-routing";
 import {
   canOpenDefinitionSource,
   DefinitionSourceOpenContext,
 } from "./open-unchanged-source";
 import { prioritizeReferenceSources } from "./prioritize-reference-sources";
 import { prioritizePackageRepos } from "./registered-package-catalog";
-import { verifiedRegistryOrigin } from "./registry-package-origin";
-import {
-  lockedRegistryVersion,
-  lockedYarnVersion,
-} from "./registry-source-tags";
 import {
   type ExternalRevision,
   matchLocalPrivateVersionTag,
   matchPinnedGitSource,
-  matchRegistryTag,
   pickExternalRevision,
   suggestVersionTag,
 } from "./resolve-external-revision";
@@ -49,10 +56,7 @@ import {
   type ReviewDefinitionResult,
   type ReviewDefinitionTarget,
 } from "./review-definition-types";
-import {
-  type PackageSourceOrigin,
-  readRegisteredGitPackageSources,
-} from "./review-external-sources";
+import { type PackageSourceOrigin } from "./review-external-sources";
 import {
   isWorkspaceManifest,
   MAX_DEFINITION_WORKSPACE_MANIFESTS,
@@ -74,6 +78,7 @@ export type ReviewDefinitionPreview = {
   visitId: number;
   references?: { partial: boolean };
   sourceLabel?: string;
+  artifactScope?: string;
   side: "old" | "new";
   sha: string;
   targets: (ReviewDefinitionTarget & { text: string })[];
@@ -202,6 +207,27 @@ function resolveInWorker(
 
 export function useReviewDefinition(scope: DefinitionScope) {
   const client = useQueryClient();
+  const tools = useProjectTools();
+  const toolsRef = useRef(tools);
+  toolsRef.current = tools;
+  const artifactKey = () => {
+    const scope = toolsRef.current?.artifactScope?.();
+    return scope
+      ? JSON.stringify([scope.activation.leaseId, scope.revision])
+      : null;
+  };
+  const nativeScopeKey = artifactKey();
+  const [artifactOffer, setArtifactOffer] = useState<{
+    key: string;
+    viewKey: string;
+    epoch: number;
+    label: string;
+    choose: () => Promise<void>;
+  } | null>(null);
+  const artifactPending = useRef<AbortController | null>(null);
+  const nodeEnabled = useBuiltinEnabled("ge.project.node");
+  const nodeEnabledRef = useRef(nodeEnabled);
+  nodeEnabledRef.current = nodeEnabled;
   const sourceOpening = useContext(DefinitionSourceOpenContext);
   const nextVisit = useRef(0);
   const active = useRef<AbortController | null>(null);
@@ -218,6 +244,9 @@ export function useReviewDefinition(scope: DefinitionScope) {
     preview: ReviewDefinitionPreview | null;
     packageName: string;
     version: string | null;
+    sourceHint?: string;
+    nodeIdentity: string;
+    virtualLocation?: string;
     repos: { path: string; name: string }[];
   } | null>(null);
   const pendingPicker = useRef<AbortController | null>(null);
@@ -230,7 +259,24 @@ export function useReviewDefinition(scope: DefinitionScope) {
     scope.local,
   ]);
   const history = result?.key === key && scope.enabled ? result : null;
-  const preview = history?.entries[history.index] ?? null;
+  useEffect(() => {
+    artifactPending.current?.abort();
+    setArtifactOffer(null);
+    setResult((previous) =>
+      previous?.entries.some(
+        (entry) =>
+          entry.artifactScope && entry.artifactScope !== nativeScopeKey,
+      )
+        ? null
+        : previous,
+    );
+  }, [nativeScopeKey]);
+  const candidatePreview = history?.entries[history.index] ?? null;
+  const preview =
+    candidatePreview?.artifactScope &&
+    candidatePreview.artifactScope !== artifactKey()
+      ? null
+      : candidatePreview;
   function remember(
     target: Omit<ReviewDefinitionPreview, "visitId">,
     from: ReviewDefinitionPreview | null,
@@ -249,6 +295,8 @@ export function useReviewDefinition(scope: DefinitionScope) {
 
   function clearSourcePicker() {
     pendingPicker.current?.abort();
+    artifactPending.current?.abort();
+    setArtifactOffer(null);
     setSourcePicker(null);
   }
 
@@ -278,6 +326,8 @@ export function useReviewDefinition(scope: DefinitionScope) {
     const clear = () => {
       active.current?.abort();
       pendingPicker.current?.abort();
+      artifactPending.current?.abort();
+      setArtifactOffer(null);
       setSourcePicker(null);
     };
     const unsubscribe = useUiStore.subscribe((state, previous) => {
@@ -287,13 +337,18 @@ export function useReviewDefinition(scope: DefinitionScope) {
       unsubscribe();
       clear();
     };
-  }, [key, scope.enabled]);
+  }, [key, scope.enabled, nodeEnabled]);
 
   async function open(
     position: ReviewDefinitionPosition,
     from: ReviewDefinitionPreview | null = null,
     mode?: "references",
-    selectedSource?: { revision: ExternalRevision; packageName: string },
+    selectedSource?: {
+      revision: ExternalRevision;
+      packageName: string;
+      nodeIdentity: string;
+      virtualLocation?: string;
+    },
   ): Promise<boolean | undefined> {
     const navigationMode = mode ?? (from ? "peek" : "definition");
     const started = Date.now();
@@ -304,7 +359,10 @@ export function useReviewDefinition(scope: DefinitionScope) {
         outcome: "cancelled",
         reason,
       });
-    if (from && (from !== preview || from.side !== position.side)) {
+    if (
+      from &&
+      (from.artifactScope || from !== preview || from.side !== position.side)
+    ) {
       declined("snapshot_mismatch");
       return;
     }
@@ -352,8 +410,10 @@ export function useReviewDefinition(scope: DefinitionScope) {
     active.current = task;
     const timeout = setTimeout(() => task.abort("timeout"), 20000);
     const epoch = useUiStore.getState().interactionEpoch;
+    const nodeAtStart = nodeEnabledRef.current;
     const current = () =>
       !task.signal.aborted &&
+      nodeEnabledRef.current === nodeAtStart &&
       useUiStore.getState().interactionEpoch === epoch &&
       !lineComposerOpen();
     setWorking(true);
@@ -440,18 +500,40 @@ export function useReviewDefinition(scope: DefinitionScope) {
         outcome: "success",
         manifests: manifestCount,
       });
+      const snapshotPaths = [...paths];
       const known = new Set(paths);
       const files: Record<string, string | null> = Object.create(null);
       const origins = new Map<string, PackageSourceOrigin>();
       const sourceRevisions = new Map<string, ExternalRevision>();
-      let inferredPrivateSource = false;
+      let dependencyPartial = false;
       const triedRegistry = new Set<string>();
-      const triedConfigPackages = new Set<string>();
+      let routingIdentity: string | null | undefined;
+      const routingCache = new Map<
+        string,
+        Awaited<ReturnType<typeof resolveSnapshotDependency>>
+      >();
+      async function gateIdentity() {
+        if (!nodeAtStart || !current()) return null;
+        const identity = await awaitNavigation(
+          task.signal,
+          currentNodeRoutingIdentity,
+        );
+        if (!current() || !identity) return null;
+        if (routingIdentity !== undefined && routingIdentity !== identity)
+          return null;
+        routingIdentity = identity;
+        return identity;
+      }
       const sourceReaders = new Map<
         string,
         NonNullable<Awaited<ReturnType<typeof loadPackageSource>>>
       >();
       reason = "external_source_unavailable";
+      if (
+        selectedSource &&
+        (await gateIdentity()) !== selectedSource.nodeIdentity
+      )
+        return;
       const picked =
         selectedSource &&
         (await api("api_package_source", "external_source_unavailable", () =>
@@ -460,6 +542,7 @@ export function useReviewDefinition(scope: DefinitionScope) {
             selectedSource.packageName,
             current,
             decode,
+            selectedSource.virtualLocation,
           ),
         ));
       if (selectedSource && (!picked || !current())) return;
@@ -487,7 +570,6 @@ export function useReviewDefinition(scope: DefinitionScope) {
         !registerPicked(picked, selectedSource.revision)
       )
         return;
-      let lockfile: string | null = null;
       async function read(names: readonly string[]) {
         const missing = [...new Set(names)].filter(
           (name) => known.has(name) && !Object.hasOwn(files, name),
@@ -640,145 +722,133 @@ export function useReviewDefinition(scope: DefinitionScope) {
         reason = budgetReason ?? "read_failed";
         return;
       }
-      const locks = paths
-        .filter((candidate) =>
-          /(?:^|\/)(?:package-lock\.json|yarn\.lock)$/.test(candidate),
-        )
-        .map((candidate) => ({
-          candidate,
-          dir: candidate.slice(0, candidate.lastIndexOf("/") + 1),
-        }))
-        .filter(({ dir }) => position.shownPath.startsWith(dir))
-        .sort((a, b) => b.dir.length - a.dir.length);
-      // Conflicting lockfile formats at the same nearest directory are not
-      // evidence that either lock corresponds to the selected snapshot.
-      const lock =
-        locks[0] && locks[1]?.dir !== locks[0].dir
-          ? locks[0].candidate
-          : undefined;
-      const npmLock = lock?.endsWith("package-lock.json");
-      let triedLockedSources = false;
-      async function ensureLockfile() {
-        if (lock && lockfile === null && current()) {
-          await read([lock]);
-          lockfile = files[lock] ?? null;
-        }
-        return lockfile;
-      }
-      async function loadLockedSources() {
-        if (!npmLock || triedLockedSources || !current()) return false;
-        triedLockedSources = true;
-        try {
-          const text = await ensureLockfile();
-          if (text && current()) {
-            const { recentRepos } = await api(
-              "api_settings",
-              "external_source_unavailable",
-              loadSettings,
-            );
-            const externalOrigins = new Map<string, PackageSourceOrigin>();
-            const external = await api(
-              "api_package_source",
-              "external_source_unavailable",
-              () =>
-                readRegisteredGitPackageSources({
-                  lockfile: text,
-                  repoPaths: recentRepos.map((repo) => repo.path),
-                  decode,
-                  current,
-                  origins: externalOrigins,
-                }),
-            );
-            let added = false;
-            for (const [name, body] of Object.entries(external)) {
-              if (known.has(name)) continue;
-              const origin = externalOrigins.get(name);
-              if (origin) origins.set(name, origin);
-              known.add(name);
-              paths.push(name);
-              files[name] = body;
-              added = true;
-            }
-            return added;
-          }
-        } catch {
-          // Local matches remain useful without an available dependency source.
-        }
-        return false;
-      }
-      async function loadRegistrySource(packageName: string) {
-        const lockText = await ensureLockfile();
+      // Node metadata reads are request-scoped and local-only, even for MR
+      // commits. Do not hydrate an absent dependency lock from a remote.
+      const metadataCache = new Map<string, string | null>();
+      async function metadataText(name: string) {
+        if (metadataCache.has(name)) return metadataCache.get(name) ?? null;
         if (
-          !npmLock ||
-          !lockText ||
           !current() ||
-          triedRegistry.has(packageName) ||
-          triedRegistry.size >= 4
+          !snapshotPaths.includes(name) ||
+          readCount >= MAX_FILES
         )
           return null;
-        triedRegistry.add(packageName);
+        readCount++;
+        let text: string | null = null;
+        try {
+          text = decode(
+            await api("api_file", "read_failed", () =>
+              gitCodeSnapshotFile(scope.repoPath, sha, name),
+            ),
+          );
+        } catch {
+          return null;
+        }
+        if (!current() || chars + (text?.length ?? 0) > maxChars) return null;
+        chars += text?.length ?? 0;
+        metadataCache.set(name, text);
+        return text;
+      }
+      async function dependencyRouting(packageName: string, issuerPath = path) {
+        const identity = await gateIdentity();
+        if (!identity) return null;
+        const key = JSON.stringify([issuerPath, packageName]);
+        const cached = routingCache.get(key);
+        if (cached) return cached;
+        const route = await resolveSnapshotDependency({
+          paths: snapshotPaths,
+          issuerPath,
+          packageName,
+          readText: metadataText,
+          current,
+          immutable: FULL_OID_RE.test(sha),
+        });
+        if (!current() || (await gateIdentity()) !== identity) return null;
+        routingCache.set(key, route);
+        return route;
+      }
+      // The exact selected npm row may prove a full Git pin in an already
+      // registered matching local repository. Never preload every same-named
+      // package into a flat node_modules tree or automatically query a registry.
+      // References and inherited config imports need their own exact issuer
+      // proof and are intentionally partial in this stage.
+      async function loadRegistrySource(
+        packageName: string,
+        configIssuer?: string,
+      ) {
+        const routeKey = JSON.stringify([configIssuer ?? path, packageName]);
+        if (mode || triedRegistry.has(routeKey) || triedRegistry.size >= 4)
+          return null;
+        triedRegistry.add(routeKey);
+        const route = await dependencyRouting(packageName, configIssuer);
+        if (
+          !route ||
+          route.status !== "resolved" ||
+          !route.npmPinMetadata ||
+          !route.virtualLocation
+        )
+          return null;
+        const identity = routingIdentity;
         const { recentRepos } = await api(
           "api_settings",
           "external_source_unavailable",
           loadSettings,
         );
-        if (!current() || !recentRepos.length) return null;
+        if (!current() || (await gateIdentity()) !== identity) return null;
         const repos = prioritizePackageRepos(recentRepos, packageName);
-        const revisionScope = { repos, packageName, current, decode };
         let candidate = await api(
           "api_package_source",
           "external_source_unavailable",
-          () => matchPinnedGitSource(revisionScope, lockText),
+          () =>
+            matchPinnedGitSource(
+              { repos, packageName, current, decode },
+              route.npmPinMetadata as string,
+            ),
         );
-        if (!candidate && current()) {
-          const origin = await api(
+        // Preserve the existing private config-tag fallback only for a unique
+        // actual declaring config. This is local, inferred and partial;
+        // it is not a registry artifact/source identity.
+        if (
+          !candidate &&
+          configIssuer &&
+          current() &&
+          (await gateIdentity()) === identity
+        ) {
+          candidate = await api(
             "api_package_source",
             "external_source_unavailable",
-            () => verifiedRegistryOrigin(lockText, packageName, task.signal),
+            () =>
+              matchLocalPrivateVersionTag(
+                { repos, packageName, current, decode },
+                route.npmPinMetadata as string,
+              ),
           );
-          if (!current()) return null;
-          candidate = origin
-            ? await api(
-                "api_package_source",
-                "external_source_unavailable",
-                () => matchRegistryTag(revisionScope, lockText, origin),
-              )
-            : await api(
-                "api_package_source",
-                "external_source_unavailable",
-                () => matchLocalPrivateVersionTag(revisionScope, lockText),
-              );
+          if (candidate) dependencyPartial = true;
         }
-        if (!candidate || !current()) return null;
-        const selected = candidate;
+        if (!candidate || !current() || (await gateIdentity()) !== identity)
+          return null;
         const source = await api(
           "api_package_source",
           "external_source_unavailable",
-          () => loadPackageSource(selected, packageName, current, decode),
-        ).catch(() => null);
-        if (!source || !current()) return null;
-        if (!registerPicked(source, candidate)) return null;
-        if (mode) {
-          const candidates = [...source.origins.keys()];
-          const context = candidates.filter((name) =>
-            REFERENCE_CONTEXT.test(name),
-          );
-          await read(
-            [
-              ...context,
-              ...candidates.filter((name) => DEFINITION_FILE_RE.test(name)),
-            ].slice(
-              0,
-              Math.max(0, Math.min(32, REFERENCE_MAX_FILES - readCount)),
+          () =>
+            loadPackageSource(
+              candidate,
+              packageName,
+              current,
+              decode,
+              route.virtualLocation,
             ),
-          );
-        }
-        if (candidate.basis === "local-tag") inferredPrivateSource = true;
+        ).catch(() => null);
+        if (
+          !source ||
+          !current() ||
+          (await gateIdentity()) !== identity ||
+          !registerPicked(source, candidate)
+        )
+          return null;
         return candidate;
       }
       if (mode === "references") {
-        await loadLockedSources();
-        if (!current()) return;
         const configs = paths.filter((name) => REFERENCE_CONTEXT.test(name));
         const sources = paths.filter(
           (name) => DEFINITION_FILE_RE.test(name) && name !== path,
@@ -792,10 +862,7 @@ export function useReviewDefinition(scope: DefinitionScope) {
         await read(
           prioritizeReferenceSources(path, sources, files)
             .filter((name) => !Object.hasOwn(files, name))
-            .slice(
-              0,
-              Math.max(0, REFERENCE_MAX_FILES - readCount - (lock ? 24 : 0)),
-            ),
+            .slice(0, Math.max(0, REFERENCE_MAX_FILES - readCount)),
         );
         if (!current()) return;
       }
@@ -836,30 +903,48 @@ export function useReviewDefinition(scope: DefinitionScope) {
           if (await read(output.read)) continue;
           break;
         }
-        const configs = (output.missingConfigPackages ?? [])
-          .filter((name) => !triedConfigPackages.has(name))
-          .slice(0, Math.max(0, 4 - triedConfigPackages.size));
-        if (configs.length && (mode || !output.targets.length)) {
-          for (const name of configs) triedConfigPackages.add(name);
+        if (
+          !mode &&
+          !output.targets.length &&
+          output.missingConfigPackages?.length
+        ) {
           let added = false;
-          for (const name of configs) {
-            if (!current()) return;
-            if (!known.has(`node_modules/${name}/package.json`))
-              added = !!(await loadRegistrySource(name)) || added;
+          for (const packageName of output.missingConfigPackages.slice(0, 4)) {
+            const issuers = Object.entries(files).filter(([name, body]) => {
+              if (
+                !snapshotPaths.includes(name) ||
+                typeof body !== "string" ||
+                !/(?:^|\/)[jt]sconfig[^/]*\.json$/i.test(name)
+              )
+                return false;
+              try {
+                const ref = JSON.parse(body).extends;
+                return (Array.isArray(ref) ? ref : [ref]).some(
+                  (value) =>
+                    typeof value === "string" &&
+                    (value === packageName ||
+                      value.startsWith(packageName + "/")),
+                );
+              } catch {
+                return false;
+              }
+            });
+            if (
+              issuers.length === 1 &&
+              (await loadRegistrySource(packageName, issuers[0][0]))
+            )
+              added = true;
           }
           if (added) continue;
-          recordNavigationDiagnostic({
-            mode: navigationMode,
-            stage: "source",
-            outcome: "failed",
-            reason: "external_source_unavailable",
-          });
         }
-        if (mode && !output.resolved && output.unresolvedPackageImport) {
-          if (
-            await loadRegistrySource(output.unresolvedPackageImport.packageName)
-          )
-            continue;
+        if (
+          output.missingConfigPackages?.length ||
+          (mode && output.unresolvedPackageImport)
+        ) {
+          // No exact issuer for inherited config packages, and a flat virtual
+          // package can contaminate cross-project references. Keep partial
+          // rather than present guessed semantic targets.
+          dependencyPartial = true;
         }
         const targets = [
           ...new Map(
@@ -880,6 +965,8 @@ export function useReviewDefinition(scope: DefinitionScope) {
           const target = targets[0];
           const origin = origins.get(target.path);
           if (origin) {
+            if (!routingIdentity || (await gateIdentity()) !== routingIdentity)
+              return;
             const { recentRepos } = await api(
               "api_settings",
               "external_source_unavailable",
@@ -888,7 +975,11 @@ export function useReviewDefinition(scope: DefinitionScope) {
             const repo = recentRepos.find(
               (entry) => entry.path === origin.repoPath,
             );
-            if (!repo || !current()) {
+            if (
+              !repo ||
+              !current() ||
+              (await gateIdentity()) !== routingIdentity
+            ) {
               reason = "external_source_unavailable";
               return;
             }
@@ -920,7 +1011,7 @@ export function useReviewDefinition(scope: DefinitionScope) {
         if (localTargets.length) {
           outcome =
             output.partial ||
-            inferredPrivateSource ||
+            dependencyPartial ||
             (mode && output.targets.length > 100)
               ? "partial"
               : "success";
@@ -953,18 +1044,14 @@ export function useReviewDefinition(scope: DefinitionScope) {
             {
               side: position.side,
               sha,
-              sourceLabel: inferredPrivateSource
-                ? [sourceLabel, "Local package version inferred"]
-                    .filter(Boolean)
-                    .join(" · ")
-                : sourceLabel,
+              sourceLabel,
               targets: localTargets,
               ...(mode
                 ? {
                     references: {
                       partial:
                         !!output.partial ||
-                        inferredPrivateSource ||
+                        dependencyPartial ||
                         output.targets.length > 100,
                     },
                   }
@@ -974,11 +1061,11 @@ export function useReviewDefinition(scope: DefinitionScope) {
           );
         } else if (mode) {
           reason = !output.resolved ? "no_definition" : "no_references";
-          outcome = output.partial ? "partial" : "failed";
+          outcome = output.partial || dependencyPartial ? "partial" : "failed";
           toast.info(
             !output.resolved
               ? "Could not resolve this symbol in the selected MR revision."
-              : output.partial
+              : output.partial || dependencyPartial
                 ? "No references found in the files analyzed. Coverage is partial."
                 : "No references found in this MR revision.",
           );
@@ -994,21 +1081,159 @@ export function useReviewDefinition(scope: DefinitionScope) {
           );
         } else if (!selectedSource && output.unresolvedPackageImport) {
           reason = "external_source_unavailable";
-          await ensureLockfile();
-          if (!current()) return;
+          const { packageName } = output.unresolvedPackageImport;
+          const identity = await gateIdentity();
+          if (!identity) {
+            if (current())
+              toast.info(
+                "Enable Node Project Tools to resolve external package sources.",
+              );
+            return;
+          }
+          const route = await dependencyRouting(packageName);
+          if (!current() || (await gateIdentity()) !== identity) return;
+          if (
+            route?.status === "resolved" &&
+            (route.locator.workspace || route.locator.name !== packageName)
+          ) {
+            toast.info(
+              "This package needs a verified workspace or alias source mapping.",
+            );
+            return;
+          }
+          // Installed bytes may only answer a current local working-copy
+          // query, never a historical commit, index, or remote MR.
+          const nativeScope = toolsRef.current?.artifactScope?.();
+          const nativeKey = artifactKey();
+          if (
+            !from &&
+            localRevision === "worktree" &&
+            nativeScope &&
+            nativeKey &&
+            nativeScope.activation.repoPath === scope.repoPath &&
+            route?.status === "resolved" &&
+            typeof files[path] === "string"
+          ) {
+            const prepared = await exactArtifactRequest(
+              nativeScope,
+              route,
+              path,
+              files[path] as string,
+              snapshotPaths,
+              metadataText,
+              current,
+            );
+            if (prepared && current() && artifactKey() === nativeKey) {
+              const input = {
+                path,
+                paths: [...snapshotPaths],
+                files: { ...files },
+                line: position.line,
+                column: position.column,
+                lineText: position.lineText,
+              };
+              const choose = async () => {
+                if (
+                  artifactPending.current &&
+                  !artifactPending.current.signal.aborted
+                )
+                  return;
+                const controller = new AbortController();
+                artifactPending.current = controller;
+                const live = () =>
+                  !controller.signal.aborted &&
+                  nodeEnabledRef.current &&
+                  artifactKey() === nativeKey &&
+                  useUiStore.getState().interactionEpoch === epoch &&
+                  !lineComposerOpen();
+                const timer = setTimeout(() => controller.abort(), 20000);
+                let dependencyWorker: Worker | undefined;
+                setWorking(true);
+                try {
+                  if (
+                    !live() ||
+                    (await currentNodeRoutingIdentity()) !== identity ||
+                    !live()
+                  )
+                    return;
+                  dependencyWorker = new Worker(
+                    new URL("./review-definition-worker.ts", import.meta.url),
+                    { type: "module" },
+                  );
+                  const worker = dependencyWorker;
+                  const targets = await resolveInstalledSource(
+                    nativeScope,
+                    prepared.request,
+                    prepared.prefix,
+                    input,
+                    live,
+                    {
+                      open: openProjectArtifact,
+                      read: readProjectArtifact,
+                      close: closeProjectArtifact,
+                      resolve: (input) =>
+                        resolveInWorker(worker, input, controller.signal),
+                    },
+                  );
+                  if (
+                    !live() ||
+                    (await currentNodeRoutingIdentity()) !== identity ||
+                    !live()
+                  )
+                    return;
+                  setArtifactOffer(null);
+                  if (!targets.length) {
+                    toast.info(
+                      "No definition verified in the installed package.",
+                    );
+                    return;
+                  }
+                  remember(
+                    {
+                      side: position.side,
+                      sha,
+                      artifactScope: nativeKey,
+                      sourceLabel: targets[0].provenance,
+                      targets,
+                    },
+                    null,
+                  );
+                } catch {
+                  if (live())
+                    toast.info(
+                      "Installed package source unavailable or changed.",
+                    );
+                } finally {
+                  clearTimeout(timer);
+                  dependencyWorker?.terminate();
+                  if (artifactPending.current === controller) {
+                    artifactPending.current = null;
+                    setWorking(false);
+                  }
+                }
+              };
+              setArtifactOffer({
+                key: nativeKey,
+                viewKey: key,
+                epoch,
+                label: packageName + "@" + prepared.request.version,
+                choose,
+              });
+              outcome = "partial";
+              reason = "source_picker";
+              return;
+            }
+          }
+          const candidate = await loadRegistrySource(packageName);
+          if (candidate) continue;
+          if (!current() || (await gateIdentity()) !== identity) return;
           const { recentRepos } = await api(
             "api_settings",
             "external_source_unavailable",
             loadSettings,
           );
-          if (!current()) return;
-          const { packageName } = output.unresolvedPackageImport;
+          if (!current() || (await gateIdentity()) !== identity) return;
           const repos = prioritizePackageRepos(recentRepos, packageName);
-          if (repos.length && !selectedSource) {
-            const candidate = await loadRegistrySource(packageName);
-            if (candidate) continue;
-          }
-          if (!current()) return;
           if (repos.length) {
             reason = "source_picker";
             outcome = "partial";
@@ -1018,11 +1243,16 @@ export function useReviewDefinition(scope: DefinitionScope) {
               position,
               preview: from,
               packageName,
-              version: lockfile
-                ? npmLock
-                  ? lockedRegistryVersion(lockfile, packageName)
-                  : lockedYarnVersion(lockfile, packageName)
-                : null,
+              version: route?.status === "resolved" ? route.versionHint : null,
+              sourceHint:
+                route?.status === "resolved"
+                  ? route.sourceHint
+                  : "Dependency source not verified in this revision.",
+              nodeIdentity: identity,
+              virtualLocation:
+                route?.status === "resolved"
+                  ? route.virtualLocation
+                  : undefined,
               repos,
             });
           } else
@@ -1198,6 +1428,12 @@ export function useReviewDefinition(scope: DefinitionScope) {
       !controller.signal.aborted &&
       useUiStore.getState().interactionEpoch === chooser.epoch &&
       !lineComposerOpen();
+    if (
+      !nodeEnabledRef.current ||
+      (await currentNodeRoutingIdentity()) !== chooser.nodeIdentity ||
+      !current()
+    )
+      return false;
     const revisionScope = {
       repos: chooser.repos,
       packageName: chooser.packageName,
@@ -1228,10 +1464,17 @@ export function useReviewDefinition(scope: DefinitionScope) {
         outcome: current() ? "failed" : "cancelled",
         reason: "external_source_unavailable",
       });
-    if (!revision || !current()) return false;
+    if (
+      !revision ||
+      !current() ||
+      (await currentNodeRoutingIdentity()) !== chooser.nodeIdentity
+    )
+      return false;
     const opened = await open(chooser.position, chooser.preview, undefined, {
       revision,
       packageName: chooser.packageName,
+      nodeIdentity: chooser.nodeIdentity,
+      virtualLocation: chooser.virtualLocation,
     });
     if (!opened && current()) setSourcePicker(chooser);
     return opened === true;
@@ -1240,6 +1483,12 @@ export function useReviewDefinition(scope: DefinitionScope) {
   return {
     open,
     chooser,
+    artifactOffer:
+      artifactOffer?.key === artifactKey() &&
+      artifactOffer.viewKey === key &&
+      artifactOffer.epoch === useUiStore.getState().interactionEpoch
+        ? artifactOffer
+        : null,
     chooseSource,
     cancelSource: () => {
       recordNavigationDiagnostic({

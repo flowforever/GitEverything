@@ -1,0 +1,1 @@
+- Use the selected source revision's dependency graph for Node package navigation, with importer-specific npm Git pins and pnpm/Yarn lock metadata. Package source selection distinguishes recorded dependency metadata from verified source; navigation never runs package loaders or installs dependencies.

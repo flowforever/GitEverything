@@ -15,6 +15,17 @@ import { SvgViewToggle } from "@/features/diff/ImageDiff";
 import { MarkdownSourcePreview } from "@/features/diff/MarkdownSourcePreview";
 import { isMarkdownPath } from "@/features/diff/markdown-preview";
 import { SourceImagePreview } from "@/features/diff/SourceImagePreview";
+import { GoSourceNavigation } from "@/features/project-tools/GoSourceNavigation";
+import {
+  PolyglotTaskGutter,
+  useVisiblePolyglotTasks,
+} from "@/features/project-tools/PolyglotTaskGutter";
+import {
+  ProjectTaskGutter,
+  useVisibleProjectTasks,
+} from "@/features/project-tools/ProjectTaskGutter";
+import type { PolyglotTaskDescriptor } from "@/features/project-tools/polyglot-project-model";
+import type { InlineProjectTask } from "@/features/project-tools/project-model";
 import { ReviewDefinitionNavigation } from "@/features/pulls/definition/ReviewDefinitionNavigation";
 import { DEFINITION_FILE_RE } from "@/features/pulls/definition/review-definition-types";
 import { useDefinitionSourceLanding } from "@/features/pulls/definition/use-definition-source-landing";
@@ -77,7 +88,17 @@ function sourceLanguage(path: string, text: string) {
   return lang ?? null;
 }
 
-function FileSource({ path, text }: { path: string; text: string }) {
+function FileSource({
+  path,
+  text,
+  tasks = [],
+  polyglotTasks = [],
+}: {
+  path: string;
+  text: string;
+  tasks?: readonly InlineProjectTask[];
+  polyglotTasks?: readonly PolyglotTaskDescriptor[];
+}) {
   const t = useT();
   const isDark = useIsDark();
   const large = useMemo(() => needsVirtualSource(text), [text]);
@@ -101,6 +122,13 @@ function FileSource({ path, text }: { path: string; text: string }) {
       content={text}
       language={sourceLanguage(path, text)}
       lineNumbers
+      lineAnnotations={
+        tasks.length ? (
+          <ProjectTaskGutter tasks={tasks} />
+        ) : polyglotTasks.length ? (
+          <PolyglotTaskGutter tasks={polyglotTasks} />
+        ) : undefined
+      }
       findSource
     />
   ) : (
@@ -136,6 +164,21 @@ export function WorktreeFilePreview({
       ? preview
       : null;
   const source = preview?.kind === "text" ? preview.text : preview?.source;
+  const taskRead = {
+    repoPath,
+    path,
+    revision,
+    base64: data?.base64,
+    source: preview?.kind === "text" ? preview.text : undefined,
+    readRevision: file.dataUpdatedAt,
+    fresh: file.isSuccess && !file.isPlaceholderData && !file.isFetching,
+    numbered:
+      preview?.kind === "text" &&
+      !needsVirtualSource(preview.text) &&
+      (preview.text.match(/\r\n|\r|\n/g)?.length ?? 0) < 2000,
+  };
+  const taskLocations = useVisibleProjectTasks(taskRead);
+  const polyglotTasks = useVisiblePolyglotTasks(taskRead);
   const contentRef = useRef<HTMLDivElement>(null);
   useDefinitionSourceLanding(
     contentRef,
@@ -224,6 +267,9 @@ export function WorktreeFilePreview({
           contentRef={contentRef}
         />
       )}
+      {revision === null && path.endsWith(".go") && (
+        <GoSourceNavigation read={taskRead} contentRef={contentRef} />
+      )}
       {symbolSource && (
         <ReviewDefinitionNavigation
           contentRef={contentRef}
@@ -270,7 +316,24 @@ export function WorktreeFilePreview({
             <FileSource path={path} text={preview.text} />
           </MarkdownSourcePreview>
         ) : source !== undefined ? (
-          <FileSource path={path} text={source} />
+          <>
+            {taskLocations.unavailable && (
+              <p
+                role="status"
+                className="px-3 pt-2 text-xs text-muted-foreground"
+              >
+                {t(
+                  "Project task locations unavailable for this source revision.",
+                )}
+              </p>
+            )}
+            <FileSource
+              path={path}
+              text={source}
+              tasks={taskLocations.tasks}
+              polyglotTasks={polyglotTasks}
+            />
+          </>
         ) : (
           <div className="flex items-center gap-2 p-4 text-xs text-muted-foreground">
             <p role="status">{t(status)}</p>

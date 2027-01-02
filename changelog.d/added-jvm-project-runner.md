@@ -1,0 +1,1 @@
+- Run verified Maven lifecycle phases and explicitly discover and run Gradle task candidates with selected installed JDK and build-tool distributions. Native toolchain trust, first-task consent, exact current project proof, output and Stop/Rerun share the existing Tasks tab; no project wrappers or automatic discovery execution.

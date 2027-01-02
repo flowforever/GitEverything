@@ -1,0 +1,7 @@
+{
+  "kind": "feature",
+  "rationale": "Shared repository activation/catalog plus digest-bound current read-only source indicators. Exact script key line positions and task IDs match the rail, no runnable control before broker, no source editor or changed-side diff annotation. Actual React component tests with synthetic native responses cover same line and CRLF locations, stale/partial/historical/unknown/virtual/disabled source rejection and unchanged source DOM. Native WebView geometry and task execution remain unverified.",
+  "fragments": ["changelog.d/added-project-task-source-locations.md"],
+  "cases": ["GE-APP-003", "GE-APP-009", "GE-SEC-003"],
+  "assertions": ["src/test/project-task-gutter.test.tsx", "src/test/project-tools-rail.test.tsx"]
+}

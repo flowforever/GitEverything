@@ -1,0 +1,7 @@
+{
+  "kind": "feature",
+  "rationale": "Actual Repo Changes rail and exact full-file gutter share native capability/selector/run receipt; first explicit trust, native task consent, bounded owned output polling, Stop/Rerun in Repo Tasks, no personal PTY fallback. Scope retirement on checkout or plugin disable, historical/mismatched source and unsupported platform denied. Pure selection tests 3/3 and focused React tests 12/12 executed locally with synthetic native responses; real packaged native process verification must run in CI, no historical E2E admission.",
+  "fragments": ["changelog.d/added-project-task-run-ui.md", "changelog.d/added-project-task-source-locations.md"],
+  "cases": ["GE-APP-003", "GE-APP-008", "GE-APP-009", "GE-SEC-003"],
+  "assertions": ["scripts/project-task-ui-selection.test.mjs", "src/test/project-tools-rail.test.tsx", "src/test/project-task-gutter.test.tsx"]
+}

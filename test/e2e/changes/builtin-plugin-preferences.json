@@ -1,0 +1,11 @@
+{
+  "kind": "feature",
+  "rationale": "Move existing fixed host navigation and task contributions behind separately persisted compiled Built-in controls, exact descriptor/epoch toggles and registry refresh. Disabling navigation unmounts its active worker/preview; disabling task discovery blocks new host requests and reruns without revoking a user's already-running build or its Stop/output UI. No external package/process grant, no new code edits, no historical E2E admission. Native persistence tests authored, awaiting hosted Rust verification.",
+  "fragments": ["changelog.d/added-builtin-plugin-preferences.md"],
+  "cases": ["GE-DIF-011", "GE-SEC-003", "GE-APP-008"],
+  "assertions": [
+    "scripts/builtin-plugins.test.mjs",
+    "src/test/extensions-settings.test.tsx",
+    "src/test/builtin-plugin-lifecycle.test.tsx"
+  ]
+}

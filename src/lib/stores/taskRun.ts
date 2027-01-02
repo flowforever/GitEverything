@@ -1,5 +1,7 @@
+import { isTauri } from "@tauri-apps/api/core";
 import { toast } from "sonner";
 import { create } from "zustand";
+import { currentBuiltinEnabled } from "@/lib/extensions/builtin-runtime";
 import { repoIdentity } from "@/lib/git/repo-identity";
 import {
   openTaskInTerminal,
@@ -47,7 +49,7 @@ interface TaskRunState {
   request: (task: TaskDef) => Promise<void>;
   /** The user confirmed the pending run → start it with `args` (the dialog's
    *  possibly-adjusted argument string; the saved task is untouched). */
-  confirmPending: (args: string) => void;
+  confirmPending: (args: string, onAdmitted?: () => void) => void;
   cancelPending: () => void;
   /** Re-run the task currently in the pane with the same args (no confirm —
    *  explicit, same task, same arguments). */
@@ -116,6 +118,7 @@ export const useTaskRunStore = create<TaskRunState>((set, get) => ({
     // Snapshot the repo before the gate's await: everything below decides for the
     // repo the user asked from, and the post-await check compares against it.
     const repoPath = useUiStore.getState().repoPath;
+    const epoch = useUiStore.getState().interactionEpoch;
     const running = get().activeRun?.status === "running";
     if (running) {
       set(() => ({ pending: { task, reason: "replace", firstRun: false } }));
@@ -134,6 +137,13 @@ export const useTaskRunStore = create<TaskRunState>((set, get) => ({
       // subscription below already cleared `pending`, so setting a stale one here
       // would strand a dialog naming the previous repo's run.
       if (useUiStore.getState().repoPath !== repoPath) return;
+      if (
+        isTauri() &&
+        (!(await currentBuiltinEnabled("ge.repo-tasks")) ||
+          useUiStore.getState().repoPath !== repoPath ||
+          useUiStore.getState().interactionEpoch !== epoch)
+      )
+        return;
       if (!isRunConfirmedIn(task, [repoPath, identity])) {
         set(() => ({ pending: { task, reason: "confirm", firstRun: true } }));
         return;
@@ -142,14 +152,44 @@ export const useTaskRunStore = create<TaskRunState>((set, get) => ({
     // No dialog → the saved arguments run as-is.
     begin(set, task, task.args);
   },
-  confirmPending: (args) => {
+  confirmPending: (args, onAdmitted) => {
     const p = get().pending;
-    if (p) begin(set, p.task, args);
+    if (!p) return;
+    if (!isTauri()) {
+      onAdmitted?.();
+      begin(set, p.task, args);
+      return;
+    }
+    const epoch = useUiStore.getState().interactionEpoch;
+    void currentBuiltinEnabled("ge.repo-tasks").then((allowed) => {
+      if (
+        get().pending !== p ||
+        useUiStore.getState().interactionEpoch !== epoch
+      )
+        return;
+      if (allowed) {
+        onAdmitted?.();
+        begin(set, p.task, args);
+      } else get().cancelPending();
+    });
   },
   cancelPending: () => set(() => ({ pending: null })),
   rerun: () => {
     const cur = get().activeRun;
-    if (cur) begin(set, cur.task, cur.args);
+    if (!cur) return;
+    if (!isTauri()) {
+      begin(set, cur.task, cur.args);
+      return;
+    }
+    const epoch = useUiStore.getState().interactionEpoch;
+    void currentBuiltinEnabled("ge.repo-tasks").then((allowed) => {
+      if (
+        allowed &&
+        get().activeRun === cur &&
+        useUiStore.getState().interactionEpoch === epoch
+      )
+        begin(set, cur.task, cur.args);
+    });
   },
   markExited: (token, code) =>
     set((s) =>

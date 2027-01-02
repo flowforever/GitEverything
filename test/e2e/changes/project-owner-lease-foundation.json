@@ -1,0 +1,8 @@
+{
+  "kind": "internal",
+  "rationale": "Internal native project-selection lease and bounded checkout proof; production selection issuer intentionally remains uninhabited. No new IPC, runtime activation, user-visible behavior or historical E2E admission.",
+  "fragments": [],
+  "cases": ["GE-SEC-003"],
+  "assertions": [],
+  "internal_no_behavior_change": true
+}

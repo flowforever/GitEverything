@@ -2191,6 +2191,18 @@
         {
           "path": "src/test/review-star-definition.test.ts",
           "title": "keeps an oversized star surface within the existing file budget and fails closed"
+        },
+        {
+          "path": "src/test/review-definition-navigation.test.tsx",
+          "title": "uses pinned to open the exact external definition without replacing the diff"
+        },
+        {
+          "path": "src/test/review-definition-navigation.test.tsx",
+          "title": "routes pnpm lock metadata to explicit source selection without reading artifacts"
+        },
+        {
+          "path": "src/test/review-definition-navigation.test.tsx",
+          "title": "routes pnp lock metadata to explicit source selection without reading artifacts"
         }
       ]
     },
@@ -3319,6 +3331,30 @@
         {
           "path": "src/test/preview-update.test.tsx",
           "title": "keeps the reminder after Later and hands off the signed Mac installer only on Download"
+        }
+      ]
+    },
+    {
+      "id": "GE-SEC-003",
+      "level": "contract",
+      "platform": "linux",
+      "coverage": "partial-subchecks",
+      "assertions": [
+        {
+          "path": "src/test/extensions-settings.test.tsx",
+          "title": "toggles one exact compiled row while Developer Mode remains off"
+        },
+        {
+          "path": "src/test/extensions-settings.test.tsx",
+          "title": "refuses malformed native built-in metadata without a toggle"
+        },
+        {
+          "path": "src/test/builtin-plugin-lifecycle.test.tsx",
+          "title": "revalidates both contributions on a registry event and retires navigation only"
+        },
+        {
+          "path": "src/test/builtin-plugin-lifecycle.test.tsx",
+          "title": "checks action admission against fresh native state rather than a cached enabled row"
         }
       ]
     }

@@ -77,6 +77,8 @@ import { useRetryFocusRescue } from "@/features/conversations/ConversationListPa
 import { restingDiffMessage } from "@/features/diff/diff-resting-message";
 import { BlameDialog } from "@/features/history/BlameDialog";
 import { FileHistoryDialog } from "@/features/history/FileHistoryDialog";
+import { PolyglotToolsRail } from "@/features/project-tools/PolyglotToolsRail";
+import { ProjectToolsRail } from "@/features/project-tools/ProjectToolsRail";
 import { copyText } from "@/lib/clipboard";
 import { recordDiagnostic } from "@/lib/diagnostics";
 import { type ConflictSides, conflictSides } from "@/lib/git/conflict";
@@ -3751,6 +3753,8 @@ export function ChangesPanel({
         )}
 
         {openedSection}
+        <ProjectToolsRail repoPath={repoPath} active={active} />
+        <PolyglotToolsRail repoPath={repoPath} active={active} />
         {(stashCount.data ?? 0) > 0 && (
           <button
             type="button"

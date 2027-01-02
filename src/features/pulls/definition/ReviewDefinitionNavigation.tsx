@@ -14,6 +14,7 @@ import { DiffTextSearch } from "@/features/diff/DiffTextSearch";
 import { diffLang } from "@/features/diff/diff-lang";
 import { HighlightedLine } from "@/features/diff/HighlightedLine";
 import { usePagedSourceFind } from "@/features/diff/use-paged-source-find";
+import { useBuiltinEnabled } from "@/features/extensions/builtins";
 import { recordNavigationDiagnostic } from "@/lib/diagnostics";
 import {
   readSymbolResponse,
@@ -371,7 +372,9 @@ function DefinitionPreview({
           {target.path}:{location}
         </span>
         <span className="text-xs text-muted-foreground">
-          {result.sourceLabel ??
+          {("provenance" in target && typeof target.provenance === "string"
+            ? target.provenance
+            : result.sourceLabel) ??
             (result.side === "old" ? "Old side" : "New side")}{" "}
           ·{" "}
           {result.sha === "worktree" || result.sha === "index"
@@ -490,6 +493,7 @@ function DefinitionPreview({
         }}
         onClick={(event) => {
           if (
+            result.artifactScope ||
             !isModClick(event.nativeEvent) ||
             !(event.target instanceof Element) ||
             !supportsCodeNavigation(target.path)
@@ -577,7 +581,13 @@ function DefinitionPreview({
 }
 
 type Menu = { x: number; y: number; position: ReviewDefinitionPosition };
-export function ReviewDefinitionNavigation({
+export function ReviewDefinitionNavigation(
+  props: Parameters<typeof ActiveReviewDefinitionNavigation>[0],
+) {
+  const enabled = useBuiltinEnabled("ge.code-navigation.typescript");
+  return enabled ? <ActiveReviewDefinitionNavigation {...props} /> : null;
+}
+function ActiveReviewDefinitionNavigation({
   contentRef,
   scope,
   quickOpen = false,
@@ -865,11 +875,37 @@ export function ReviewDefinitionNavigation({
           {referenceSearch ? "Analyzing MR references…" : "Loading MR source…"}
         </div>
       )}
+      {navigation.artifactOffer && (
+        <aside className="absolute top-0 right-0 z-40 flex w-[min(24rem,100%)] flex-col gap-3 rounded-md border border-border bg-background p-4 shadow-lg">
+          <strong>Installed dependency source</strong>
+          <p className="text-sm">{navigation.artifactOffer.label}</p>
+          <p className="text-xs text-muted-foreground">
+            Read the exact installed package selected by the current working
+            copy. No download or package execution.
+          </p>
+          <Button
+            disabled={navigation.working}
+            onClick={() => void navigation.artifactOffer?.choose()}
+          >
+            Open installed source
+          </Button>
+          <Button
+            variant="ghost"
+            onClick={() => {
+              navigation.cancelSource();
+              restoreFocus();
+            }}
+          >
+            Cancel
+          </Button>
+        </aside>
+      )}
       {navigation.chooser && (
         <aside className="absolute top-0 right-0 bottom-0 z-40 flex w-[min(24rem,100%)] flex-col overflow-auto border-l border-border bg-background shadow-lg">
           <SourceRevisionPicker
             packageName={navigation.chooser.packageName}
             version={navigation.chooser.version}
+            sourceHint={navigation.chooser.sourceHint}
             repos={navigation.chooser.repos}
             onChoose={navigation.chooseSource}
             onCancel={() => {
@@ -891,7 +927,7 @@ export function ReviewDefinitionNavigation({
           }
           follow={(path, line, column, lineText) => {
             const from = navigation.preview;
-            if (!from) return;
+            if (!from || from.artifactScope) return;
             void navigation.open(
               {
                 path,

@@ -1,0 +1,7 @@
+{
+  "kind":"feature",
+  "rationale":"Windows native project task suspended direct process with exact private Job admission before resume, native image/owner proof, private environment and bounded output; native runtime qualification still required, no historical E2E admission.",
+  "fragments":["changelog.d/added-windows-native-project-task-owner.md"],
+  "cases":["GE-APP-008","GE-SEC-003"],
+  "assertions":["scripts/native-project-task-windows-contract.test.mjs"]
+}

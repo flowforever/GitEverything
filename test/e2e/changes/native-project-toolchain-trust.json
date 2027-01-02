@@ -1,0 +1,7 @@
+{
+  "kind": "feature",
+  "rationale": "Native explicit per-project installed Node toolchain selection/confirmation and full bounded byte/identity validation; no Run or process launch, no automatic tool install, no historical E2E admission.",
+  "fragments": ["changelog.d/added-native-project-toolchain-trust.md"],
+  "cases": ["GE-APP-008", "GE-SEC-003"],
+  "assertions": ["scripts/native-project-toolchain-contract.test.mjs"]
+}

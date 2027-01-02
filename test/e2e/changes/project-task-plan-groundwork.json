@@ -1,0 +1,8 @@
+{
+  "kind":"internal",
+  "rationale":"Closed native typed Node task plan and one-use validation contract; registered test-only, no production launch or behavior before trusted installation and actual native user-grant supervisor.",
+  "internal_no_behavior_change":true,
+  "fragments":[],
+  "cases":[],
+  "assertions":[]
+}

@@ -1,0 +1,17 @@
+{
+  "kind": "feature",
+  "rationale": "Installed-only closed Maven/Gradle JVM launcher, selected JDK and exact bounded distro proof, inert POM validation, explicit Gradle discovery and native exact source/tool/receipt-bound task admission, same supervised Run/Stop/Rerun. Actual React and parser/source guards; native compile and installed build-tool execution pending.",
+  "fragments": [
+    "changelog.d/added-jvm-project-runner.md"
+  ],
+  "cases": [
+    "GE-APP-008",
+    "GE-SEC-003"
+  ],
+  "assertions": [
+    "scripts/native-polyglot-run-contract.test.mjs",
+    "src/test/polyglot-project-rail.test.tsx",
+    "scripts/polyglot-project-discovery.test.mjs",
+    "scripts/jvm-project-runner-contract.test.mjs"
+  ]
+}

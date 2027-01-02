@@ -1,0 +1,1 @@
+- Extend the native Project Task Run foundation with macOS process-group and pnpm/Yarn profile candidates, exact toolchain capability status, and corrected private npm config handling.

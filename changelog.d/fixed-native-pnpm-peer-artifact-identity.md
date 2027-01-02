@@ -1,0 +1,1 @@
+- Resolve installed pnpm peer variants through the actual importer and installed lock, exact version-specific isolated-store filename and real package link, instead of a same-version guess.

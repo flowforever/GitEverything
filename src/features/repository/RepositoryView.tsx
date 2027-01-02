@@ -58,6 +58,7 @@ import { DiffRestingFallback } from "@/features/diff/DiffRestingFallback";
 import { RepoGlobalFindContext } from "@/features/diff/repo-global-find-context";
 import { DiscussionsPanel } from "@/features/discussions/DiscussionsPanel";
 import { DiscussionView } from "@/features/discussions/DiscussionView";
+import { useBuiltinStatus } from "@/features/extensions/builtins";
 import { useRepositoryDashboardPalette } from "@/features/extensions/dashboard-palette";
 import { ExtensionDashboardPanel } from "@/features/extensions/ExtensionDashboardPanel";
 import { repoStatusProjection } from "@/features/extensions/HostContextProjection";
@@ -77,6 +78,16 @@ import { IssuesPanel } from "@/features/issues/IssuesPanel";
 import { JiraIssueView } from "@/features/issues/JiraIssueView";
 import { LocalIssueView } from "@/features/issues/LocalIssueView";
 import { RemoteIssueView } from "@/features/issues/RemoteIssueView";
+import { PolyglotRunOutput } from "@/features/project-tools/PolyglotRunOutput";
+import {
+  PolyglotToolsProvider,
+  PolyglotToolsRail,
+} from "@/features/project-tools/PolyglotToolsRail";
+import { ProjectTaskRunOutput } from "@/features/project-tools/ProjectTaskRunOutput";
+import {
+  ProjectToolsProvider,
+  ProjectToolsRail,
+} from "@/features/project-tools/ProjectToolsRail";
 import { ProjectsBoardPanel } from "@/features/projects/ProjectsBoardPanel";
 import { CreateLocalPrDialog } from "@/features/pulls/CreateLocalPrDialog";
 import {
@@ -465,7 +476,30 @@ export function RepositoryView({
   const scripts = useScripts();
   const { keys: taskRepoKeys, settled: taskKeysSettled } =
     useTaskRepoKeys(repoPath);
-  const tasksEnabled = scripts.data?.enabled ?? false;
+  const tasksStatus = useBuiltinStatus("ge.repo-tasks");
+  const projectStatus = useBuiltinStatus("ge.project.node");
+  const cargoStatus = useBuiltinStatus("ge.project.cargo");
+  const goStatus = useBuiltinStatus("ge.project.go");
+  const pythonStatus = useBuiltinStatus("ge.project.python");
+  const mavenStatus = useBuiltinStatus("ge.project.maven");
+  const gradleStatus = useBuiltinStatus("ge.project.gradle");
+  const languageTasks = [
+    cargoStatus,
+    goStatus,
+    pythonStatus,
+    mavenStatus,
+    gradleStatus,
+  ].includes("enabled");
+  const languageLoading = [
+    cargoStatus,
+    goStatus,
+    pythonStatus,
+    mavenStatus,
+    gradleStatus,
+  ].includes("loading");
+  const tasksBuiltin = tasksStatus === "enabled";
+  const projectBuiltin = projectStatus === "enabled";
+  const tasksEnabled = tasksBuiltin && (scripts.data?.enabled ?? false);
   // Only this repo's tasks (plus the global ones) count: the picker offers
   // exactly those, so a repo holding nothing but other repos' tasks drops the
   // palette action rather than opening an empty picker. Held until the identity
@@ -476,6 +510,31 @@ export function RepositoryView({
     (scripts.data?.tasks ?? []).some((t) => taskInScope(t, taskRepoKeys));
   // A running task shows a dot on the "More" trigger when you're on another tab.
   const taskRunning = useTaskRunStore((s) => s.activeRun?.status === "running");
+  const hasTaskOutput = useTaskRunStore((s) => s.activeRun !== null);
+  const taskAvailable =
+    tasksBuiltin || projectBuiltin || languageTasks || hasTaskOutput;
+  useEffect(() => {
+    if (!tasksBuiltin && tasksStatus !== "loading") {
+      setRunTaskPickerOpen(false);
+      useTaskRunStore.getState().cancelPending();
+    }
+    if (
+      !taskAvailable &&
+      tasksStatus !== "loading" &&
+      projectStatus !== "loading" &&
+      !languageLoading &&
+      repoTab === "tasks"
+    )
+      setRepoTab("changes");
+  }, [
+    tasksBuiltin,
+    tasksStatus,
+    projectStatus,
+    languageLoading,
+    taskAvailable,
+    repoTab,
+    setRepoTab,
+  ]);
   // Sidebar collapse: persisted, and only ever flipped by the user (the toggle,
   // the shortcut, or the palette) — the app never collapses it on their behalf.
   const settings = useSettings();
@@ -583,6 +642,7 @@ export function RepositoryView({
   useRepoVisibilityProbe(repoPath);
 
   function changeTab(tab: RepoTab) {
+    if (tab === "tasks" && !taskAvailable) return;
     if (tab === "agent" && repoTab !== "agent" && repoPath)
       setChatOrigin({ repoPath, tab: repoTab });
     startTabTransition(() => setRepoTab(tab));
@@ -702,7 +762,7 @@ export function RepositoryView({
   useHotkeyAction("tab-tags", () => changeTab("tags"));
   useHotkeyAction("tab-insights", () => changeTab("insights"));
   useHotkeyAction("tab-code-todos", () => changeTab("code-todos"));
-  useHotkeyAction("tab-tasks", () => changeTab("tasks"));
+  useHotkeyAction("tab-tasks", () => changeTab("tasks"), taskAvailable);
   // The Agent tab only exists when AI features are shown (palette-only binding).
   useHotkeyAction("tab-agent", () => changeTab("agent"), aiEnabled);
   useHotkeyAction("toggle-sidebar", toggleSidebar, hasSidebar);
@@ -844,7 +904,9 @@ export function RepositoryView({
 
   if (!repoPath) return null;
 
-  const secondaryTabs = secondaryTabRows(aiEnabled, bindings);
+  const secondaryTabs = secondaryTabRows(aiEnabled, bindings).filter(
+    (row) => row.tab !== "tasks" || taskAvailable,
+  );
   const sidebarSpecs = {
     changes: [t("File tree"), TreeStructureIcon],
     history: [t("History"), GitCommitIcon],
@@ -1173,7 +1235,19 @@ export function RepositoryView({
               />
             </TabPanel>
             <TabPanel active={sidebarTabActive("tasks")}>
-              <TasksPanel />
+              {tasksBuiltin && <TasksPanel />}
+              {languageTasks && (
+                <PolyglotToolsRail
+                  repoPath={repoPath}
+                  active={repoTab === "tasks"}
+                />
+              )}
+              {projectBuiltin && (
+                <ProjectToolsRail
+                  repoPath={repoPath}
+                  active={repoTab === "tasks"}
+                />
+              )}
             </TabPanel>
             {aiEnabled && (
               <TabPanel active={sidebarTabActive("agent")}>
@@ -1468,7 +1542,13 @@ export function RepositoryView({
             )}
           </TabPanel>
           <TabPanel active={repoTab === "tasks"}>
-            <TaskRunView />
+            <div className="flex h-full min-h-0 flex-col">
+              <ProjectTaskRunOutput />
+              <PolyglotRunOutput />
+              <div className="min-h-0 flex-1">
+                <TaskRunView />
+              </div>
+            </div>
           </TabPanel>
           <TabPanel active={repoTab === "insights"}>
             {insightsSeen && (
@@ -1530,7 +1610,23 @@ export function RepositoryView({
           : cn("flex min-h-0 flex-1 flex-col", !detailOnly && "repo-workbench")
       }
     >
-      {!actionsOnly && workspace()}
+      {!actionsOnly && (
+        <ProjectToolsProvider
+          repoPath={repoPath}
+          active={!detailOnly && (repoTab === "changes" || repoTab === "tasks")}
+          onRunStarted={() => setRepoTab("tasks")}
+        >
+          <PolyglotToolsProvider
+            repoPath={repoPath}
+            active={
+              !detailOnly && (repoTab === "changes" || repoTab === "tasks")
+            }
+            onRunStarted={() => setRepoTab("tasks")}
+          >
+            {workspace()}
+          </PolyglotToolsProvider>
+        </ProjectToolsProvider>
+      )}
       {/* Palette "Blame file…": pick a tracked file, then blame its worktree
           contents (no rev — "blame this file as it is now"). */}
       <BlameFilePickerDialog
@@ -1569,7 +1665,7 @@ export function RepositoryView({
       {/* Palette "Run a task…" picker + the shared run-confirmation dialog.
           Hoisted here so both are reachable from any tab. */}
       <RunTaskPicker
-        open={runTaskPickerOpen}
+        open={tasksBuiltin && runTaskPickerOpen}
         onOpenChange={setRunTaskPickerOpen}
       />
       <TaskRunConfirm />

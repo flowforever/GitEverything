@@ -1,0 +1,1 @@
+- Add native read-only installed Node package and data-only PnP ZIP source-grant foundation, restricted to the current exact local project and explicitly selected external cache artifact.

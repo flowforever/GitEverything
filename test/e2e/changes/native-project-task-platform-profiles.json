@@ -1,0 +1,7 @@
+{
+  "kind":"feature",
+  "rationale":"Native POSIX task ownership and manager-profile extension, actual per-lease capability status, fixed distinct npm private config. Runtime qualification remains required; no Windows launch or historical E2E admission.",
+  "fragments":["changelog.d/added-native-project-task-platform-profiles.md"],
+  "cases":["GE-APP-008","GE-SEC-003"],
+  "assertions":["scripts/native-project-task-run-contract.test.mjs","scripts/project-task-platform-profile.test.mjs"]
+}

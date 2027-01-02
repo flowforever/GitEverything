@@ -1,0 +1,7 @@
+{
+  "kind":"fix",
+  "rationale":"Native exact pnpm peer variant source binding uses complete current and installed importer/snapshot metadata, verified isolated-store layout, deterministic version-specific path mapping and actual installed link; no guessed peer or external store access. Source tests, native tests authored, no historical E2E admission.",
+  "fragments":["changelog.d/fixed-native-pnpm-peer-artifact-identity.md"],
+  "cases":["GE-DIF-011","GE-SEC-003"],
+  "assertions":["scripts/native-node-artifact-contract.test.mjs"]
+}

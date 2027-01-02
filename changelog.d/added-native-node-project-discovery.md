@@ -1,0 +1,1 @@
+- Add locally activated Node Project Tools discovery for exact registered repositories and linked worktrees, with read-only npm, pnpm and Yarn project metadata. Native approval is session-scoped; no project task is automatically run.

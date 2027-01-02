@@ -1,0 +1,1 @@
+- Add a collapsible Project Tools section to repository file lists for discovered Node projects and nested workspaces. Activate the exact local checkout explicitly; task execution remains unavailable until its native broker is connected.

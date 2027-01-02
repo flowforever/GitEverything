@@ -1,0 +1,1 @@
+- Add a Windows native task Run/Stop supervisor candidate with suspended direct Node process, private Job Object ownership and PE executable verification.

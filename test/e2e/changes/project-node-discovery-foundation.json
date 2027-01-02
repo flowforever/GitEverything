@@ -1,0 +1,8 @@
+{
+  "kind": "internal",
+  "rationale": "Pure typed internal Node project task discovery projection and synthetic filesystem/inline-lens tests; no registered provider, mounted UI, or execution behavior yet. Production integration will map the actual new user-visible surfaces to E2E cases.",
+  "internal_no_behavior_change": true,
+  "fragments": [],
+  "cases": [],
+  "assertions": ["scripts/project-node-discovery.test.mjs"]
+}

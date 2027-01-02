@@ -1,0 +1,1 @@
+- Show discovered Node package scripts at their exact source lines in the read-only current worktree file preview. The source and repository task rail share one activated checkout and snapshot; Run appears only when native execution capability matches the exact current trusted toolchain and source.

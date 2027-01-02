@@ -1,3 +1,4 @@
+import { isTauri } from "@tauri-apps/api/core";
 import type { ReviewContextSize } from "@/lib/ai/review-context-size";
 import type { ReviewEffort } from "@/lib/ai/review-effort";
 import type { ReviewTimeout } from "@/lib/ai/review-timeout";
@@ -18,6 +19,7 @@ import {
 } from "@/lib/plugin-store";
 import { writeWithRollback } from "@/lib/plugin-store-rollback";
 import { rehomeServerRepoKeys } from "@/lib/settings/mcp";
+import { invoke } from "@/lib/tauri/invoke";
 import type { DarkTheme, LightTheme, ThemeSetting } from "@/lib/theme";
 import {
   applyDiffNavigationChange,
@@ -864,6 +866,14 @@ export function setRepoPinned(
   });
 }
 
+// Revocation only: native matches a previously approved checkout/anchor;
+// renderer paths cannot grant project access or trigger filesystem reads.
+async function forgetProjectCheckout(path: string): Promise<void> {
+  if (!isTauri()) return;
+  await invoke<void>("project_tools_forget_checkout", { repoPath: path }).catch(
+    () => undefined,
+  );
+}
 export function removeRecentRepo(path: string): Promise<AppSettings> {
   return serializedRecentRepoWrite(async () => {
     const settings = await loadSettings();
@@ -872,6 +882,7 @@ export function removeRecentRepo(path: string): Promise<AppSettings> {
       recentRepos: settings.recentRepos.filter((r) => r.path !== path),
     };
     await saveSettings(committed);
+    await forgetProjectCheckout(path);
     return healLoadedSettings(committed);
   });
 }
@@ -947,6 +958,7 @@ export async function relocateRecentRepo(
       mcpServers: mcp.servers,
     };
     await saveSettings(committed);
+    if (old) await forgetProjectCheckout(oldPath);
     return healLoadedSettings(committed);
   });
   // The write has landed: a throwing listener must neither skip the others nor

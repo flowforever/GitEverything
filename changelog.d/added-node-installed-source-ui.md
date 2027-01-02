@@ -1,0 +1,1 @@
+- Open verified installed Node dependency definitions from the active local project, with read-only source-map provenance.

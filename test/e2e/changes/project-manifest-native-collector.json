@@ -1,0 +1,8 @@
+{
+  "kind":"internal",
+  "rationale":"Test-only native bounded static manifest collection contract under exact held checkout and liveness gate; no IPC or runtime product behavior before generic Repo native owner issuer and built-in registration.",
+  "internal_no_behavior_change":true,
+  "fragments":[],
+  "cases":[],
+  "assertions":[]
+}

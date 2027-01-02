@@ -1,0 +1,7 @@
+{
+  "kind":"feature",
+  "rationale":"Native installed Node source and data-only PnP ZIP read/grant, exact local source/manifest/lock identity, native external picker, bounded source inventory and ZIP reader. Native/UI qualification still required, no historical E2E admission.",
+  "fragments":["changelog.d/added-native-node-installed-artifact-source.md"],
+  "cases":["GE-DIF-011","GE-SEC-003"],
+  "assertions":["scripts/native-node-artifact-contract.test.mjs"]
+}

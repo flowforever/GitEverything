@@ -1288,7 +1288,13 @@ it.each(["tracked", "missing", "duplicate"] as const)(
   },
 );
 
-it.each(["commit", "version-tag", "automatic", "private-unbuilt"] as const)(
+it.each([
+  "commit",
+  "version-tag",
+  "public-metadata",
+  "private-unbuilt",
+  "pinned",
+] as const)(
   "uses %s to open the exact external definition without replacing the diff",
   async (kind) => {
     const commit = "c".repeat(40);
@@ -1297,20 +1303,12 @@ it.each(["commit", "version-tag", "automatic", "private-unbuilt"] as const)(
     settingsMock.repos = [{ path: "/package", name: "sdk" }];
     const repoUrl = "https://github.com/team/sdk";
     const tarball =
-      kind === "private-unbuilt"
-        ? "https://npm.example.test/sdk-2.4.1.tgz"
-        : "https://registry.npmjs.org/@team/sdk/-/sdk-2.4.1.tgz";
-    if (kind === "automatic") {
-      settingsMock.registryFetch.mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({
-          name: "@team/sdk",
-          version: "2.4.1",
-          dist: { tarball, integrity: "fixture" },
-          repository: { url: repoUrl },
-        }),
-      });
-    }
+      kind === "pinned"
+        ? `git+${repoUrl}.git#${commit}`
+        : kind === "private-unbuilt"
+          ? "https://npm.example.test/sdk-2.4.1.tgz"
+          : "https://registry.npmjs.org/@team/sdk/-/sdk-2.4.1.tgz";
+    settingsMock.registryFetch.mockClear();
     vi.stubGlobal("Worker", TestWorker);
     const invoke = vi.fn(
       async (command: string, args?: Record<string, unknown>) => {
@@ -1337,7 +1335,11 @@ it.each(["commit", "version-tag", "automatic", "private-unbuilt"] as const)(
                     ? ["packages/sdk/tsconfig.json"]
                     : []),
                 ]
-              : [path, "package-lock.json"]
+              : [
+                  path,
+                  "package-lock.json",
+                  ...(kind === "pinned" ? ["src/package-lock.json"] : []),
+                ]
             ).map((path) => ({
               path,
               undecodable: false,
@@ -1347,19 +1349,31 @@ it.each(["commit", "version-tag", "automatic", "private-unbuilt"] as const)(
         if (command === "git_code_snapshot_file") {
           const text =
             args?.repoPath === "/repo"
-              ? args?.filePath === "package-lock.json"
+              ? String(args?.filePath).endsWith("package-lock.json")
                 ? JSON.stringify({
+                    lockfileVersion: 3,
                     packages: {
+                      "": { name: "consumer" },
+                      ...(kind === "pinned"
+                        ? {
+                            "node_modules/other/node_modules/@team/sdk": {
+                              version: "99.0.0",
+                              resolved:
+                                "https://registry.example.test/wrong.tgz",
+                            },
+                          }
+                        : {}),
                       "node_modules/@team/sdk": {
                         version: "2.4.1",
                         resolved: tarball,
-                        integrity: kind === "automatic" ? "fixture" : undefined,
+                        integrity:
+                          kind === "public-metadata" ? "fixture" : undefined,
                       },
                     },
                   })
                 : 'import { total } from "@team/sdk";\n' + displayed
               : args?.filePath === manifest
-                ? kind === "automatic"
+                ? kind === "public-metadata"
                   ? '{"name":"@team/sdk","version":"2.4.1","types":"./dist/index.d.ts","source":"./src/index.ts"}'
                   : kind === "private-unbuilt"
                     ? '{"name":"@team/sdk","version":"2.4.1","types":"es/index.d.ts","main":"es/index.js"}'
@@ -1391,8 +1405,9 @@ it.each(["commit", "version-tag", "automatic", "private-unbuilt"] as const)(
     });
     fireEvent.contextMenu(code);
     fireEvent.click(screen.getByRole("button", { name: "Go to definition" }));
-    if (kind !== "automatic" && kind !== "private-unbuilt") {
+    if (kind !== "pinned") {
       await screen.findByText("Choose source revision");
+      expect(screen.getByText(/npm lock metadata/)).toBeInTheDocument();
       if (kind === "commit")
         fireEvent.click(screen.getByRole("button", { name: "Commit" }));
       fireEvent.change(screen.getByLabelText("Repository"), {
@@ -1415,26 +1430,133 @@ it.each(["commit", "version-tag", "automatic", "private-unbuilt"] as const)(
         sourceSnapshot: { commit, path: target, line: 2 },
       }),
     );
-    if (kind === "private-unbuilt") {
+    if (kind === "pinned") {
       expect(
         screen.queryByText("Choose source revision"),
       ).not.toBeInTheDocument();
       expect(
-        focusedRepositorySource(useUiStore.getState())?.sourceSnapshot?.label,
-      ).toContain("Matched local package version");
-    }
-    if (kind === "automatic") {
+        invoke.mock.calls.some(
+          ([, args]) => args?.filePath === "src/package-lock.json",
+        ),
+      ).toBe(true);
       expect(
-        screen.queryByText("Choose source revision"),
-      ).not.toBeInTheDocument();
-      expect(settingsMock.registryFetch).toHaveBeenCalledWith(
-        "https://registry.npmjs.org/%40team%2Fsdk/2.4.1",
-        expect.anything(),
-      );
+        invoke.mock.calls.some(
+          ([, args]) => args?.filePath === "package-lock.json",
+        ),
+      ).toBe(false);
     }
+    expect(settingsMock.registryFetch).not.toHaveBeenCalled();
     expect(screen.getByLabelText("Unsent review draft")).toHaveValue(
       "Keep this draft",
     );
+  },
+);
+
+it.each(["pnpm", "pnp"] as const)(
+  "routes %s lock metadata to explicit source selection without reading artifacts",
+  async (manager) => {
+    settingsMock.repos = [{ path: "/package", name: "sdk" }];
+    settingsMock.registryFetch.mockClear();
+    const files: Record<string, string> = {
+      [path]: 'import { total } from "@team/sdk";\n' + displayed,
+      "package.json": '{"name":"consumer","dependencies":{"@team/sdk":"^2"}}',
+    };
+    if (manager === "pnpm")
+      files["pnpm-lock.yaml"] = `lockfileVersion: '9.0'
+importers:
+  .:
+    dependencies:
+      '@team/sdk': {specifier: ^2, version: 2.4.1}
+packages:
+  '@team/sdk@2.4.1': {}
+snapshots:
+  '@team/sdk@2.4.1': {}
+`;
+    else {
+      files[".pnp.cjs"] = "throw new Error('must never read')";
+      files[".pnp.data.json"] = JSON.stringify({
+        ignorePatternData: null,
+        enableTopLevelFallback: false,
+        packageRegistryData: [
+          [
+            null,
+            [
+              [
+                null,
+                {
+                  packageLocation: "./",
+                  packageDependencies: [["@team/sdk", "npm:2.4.1"]],
+                  linkType: "SOFT",
+                },
+              ],
+            ],
+          ],
+          [
+            "@team/sdk",
+            [
+              [
+                "npm:2.4.1",
+                {
+                  packageLocation:
+                    "./.yarn/cache/sdk.zip/node_modules/@team/sdk/",
+                  packageDependencies: [],
+                  linkType: "HARD",
+                },
+              ],
+            ],
+          ],
+        ],
+      });
+    }
+    vi.stubGlobal("Worker", TestWorker);
+    const invoke = vi.fn(
+      async (command: string, args?: Record<string, unknown>) => {
+        expect(args?.repoPath).toBe("/repo");
+        if (command === "git_code_snapshot_listing")
+          return {
+            revision: HEAD,
+            paths: Object.keys(files).map((path) => ({
+              path,
+              undecodable: false,
+            })),
+          };
+        if (command === "git_code_snapshot_file") {
+          expect(args?.revision).toBe(HEAD);
+          expect(args?.filePath).not.toBe(".pnp.cjs");
+          const text = files[String(args?.filePath)];
+          if (text === undefined) throw Error("unknown path");
+          return { size: text.length, base64: btoa(text), tooLarge: false };
+        }
+        throw Error(command);
+      },
+    );
+    installTransport({
+      invoke: <T,>(cmd: string, args?: Record<string, unknown>) =>
+        invoke(cmd, args) as Promise<T>,
+    });
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <Fixture local={{ new: HEAD }} />
+      </QueryClientProvider>,
+    );
+    const code = screen.getByTestId("new-code");
+    Object.defineProperty(document, "caretPositionFromPoint", {
+      configurable: true,
+      value: () => ({
+        offsetNode: code.firstChild,
+        offset: displayed.indexOf("total"),
+      }),
+    });
+    fireEvent.contextMenu(code);
+    fireEvent.click(screen.getByRole("button", { name: "Go to definition" }));
+    await screen.findByText("Choose source revision");
+    expect(
+      screen.getByText(
+        manager === "pnpm" ? /pnpm lock metadata/ : /Yarn PnP lock metadata/,
+      ),
+    ).toHaveTextContent("source not verified");
+    expect(settingsMock.registryFetch).not.toHaveBeenCalled();
+    expect(focusedRepositorySource(useUiStore.getState())).toBeNull();
   },
 );
 
@@ -1573,7 +1695,9 @@ it("opens an unbuilt workspace package with a private registry config from a mat
     "packages/sdk/src/index.ts": 'export { total } from "./math";',
     [target]: "export function total() { return 42; }",
     "package-lock.json": JSON.stringify({
+      lockfileVersion: 3,
       packages: {
+        "": { name: "consumer" },
         "node_modules/@test/build": {
           version: "2.4.1",
           resolved: "https://npm.example.test/build-2.4.1.tgz",

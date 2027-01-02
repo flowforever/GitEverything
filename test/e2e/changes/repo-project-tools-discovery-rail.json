@@ -1,0 +1,7 @@
+{
+  "kind": "feature",
+  "rationale": "Actual Repo Changes/file-list rail for native-enabled discovered Node projects and nested workspaces, exact checkout registration and request/lease cleanup on disable or route change, incomplete inventory and unavailable execution explicitly shown. Focused React integration uses actual native decoders and scanner with synthetic invoke responses, not native package or historical E2E proof.",
+  "fragments": ["changelog.d/added-repo-project-tools-discovery-rail.md"],
+  "cases": ["GE-APP-003", "GE-APP-009", "GE-SEC-003"],
+  "assertions": ["src/test/project-tools-rail.test.tsx"]
+}

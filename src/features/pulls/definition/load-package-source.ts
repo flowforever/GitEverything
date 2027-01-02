@@ -54,6 +54,8 @@ export async function loadPackageSource(
   decode: (
     data: Awaited<ReturnType<typeof gitCodeSnapshotFile>>,
   ) => string | null,
+  /** Exact npm virtual location from an already proven immutable lock issuer. */
+  virtualLocation?: string,
 ) {
   if (
     !current() ||
@@ -64,8 +66,25 @@ export async function loadPackageSource(
   const tree = await gitCodeSnapshotListing(revision.repoPath, revision.commit);
   if (!current() || tree.revision !== revision.commit) return null;
   const manifest = revision.packageDirectory + "package.json";
-  const prefix = `node_modules/${packageName}/`;
-  const configPrefix = `node_modules/.giteverything-config/${encodeURIComponent(packageName)}/`;
+  const location = virtualLocation ?? `node_modules/${packageName}`;
+  if (
+    location.length > 2048 ||
+    !(
+      location === `node_modules/${packageName}` ||
+      location.endsWith(`/node_modules/${packageName}`)
+    ) ||
+    location.includes("\\") ||
+    location.includes(":") ||
+    [...location].some(
+      (c) => c.charCodeAt(0) < 32 || c.charCodeAt(0) === 127,
+    ) ||
+    !location
+      .split("/")
+      .every((p) => p && p !== "." && p !== ".." && p.toLowerCase() !== ".git")
+  )
+    return null;
+  const prefix = location + "/";
+  const configPrefix = `node_modules/.giteverything-config/${encodeURIComponent(virtualLocation ? location : packageName)}/`;
   const toVirtual = (path: string) =>
     path === revision.packageDirectory.replace(/\/$/, "")
       ? prefix

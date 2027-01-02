@@ -1,0 +1,1 @@
+- Add individually switchable built-in JavaScript/TypeScript navigation and repository task contributions in Settings, preserving existing default behavior and explicitly started task output.

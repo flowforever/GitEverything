@@ -1,0 +1,8 @@
+{
+  "kind": "internal",
+  "rationale": "Add bounded pure source-map position routing for exact already-authorized artifact receipts; no file grant, execution, remote access or UI behavior change until native and renderer integration.",
+  "fragments": [],
+  "cases": ["GE-DIF-011"],
+  "assertions": ["scripts/node-artifact-source-map.test.mjs"],
+  "internal_no_behavior_change": true
+}

@@ -1,0 +1,1 @@
+- Run verified project package scripts from the repository file rail or the script's exact source line. Explicit toolchain trust and native task authorization enable supported managers; the Tasks tab shows native output, status, Stop, and Rerun without replacing personal scripts. Unsupported or mismatched contexts stay unavailable.

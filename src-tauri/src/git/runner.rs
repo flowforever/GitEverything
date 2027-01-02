@@ -492,6 +492,7 @@ pub(crate) enum BrokerGitRead<'a> {
     HeadBranch,
     ObjectFormat,
     UserModeStatus,
+    WorktreeList,
     Object(&'a str),
     // Application-native Diff history only; never supplied by a guest/IPC as
     // raw argv. Its typed command builder validates exact paths/revisions.
@@ -520,6 +521,7 @@ pub(crate) async fn run_git_broker_read(
         BrokerGitRead::HeadCommit => &["rev-parse", "--verify", "HEAD^{commit}"],
         BrokerGitRead::HeadBranch => &["symbolic-ref", "--quiet", "HEAD"],
         BrokerGitRead::ObjectFormat => &["rev-parse", "--show-object-format"],
+        BrokerGitRead::WorktreeList => &["worktree", "list", "--porcelain", "-z"],
         // Native fixed read of the prepared checkout. No guest path/flags,
         // no rename inference or recursive submodule access, no index write.
         BrokerGitRead::UserModeStatus => &["-c","status.aheadBehind=true","-c","status.renames=false",

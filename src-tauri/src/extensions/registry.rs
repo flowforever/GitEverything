@@ -16,7 +16,10 @@ const STORE_DIR: &str = "extensions-v1";
 const DESCRIPTOR_STORE_DIR: &str = "extensions-harness-v1";
 const PASSIVE_SLOT_STORE_DIR:&str="extensions-passive-slots-v1";
 #[derive(Debug,Clone,Copy,PartialEq,Eq)]
-enum Namespace{Declarative,HarnessDescriptor,PassiveSlots}
+enum Namespace{Declarative,HarnessDescriptor,PassiveSlots,Builtin}
+mod builtin;
+pub(super) use builtin::{BuiltinEntry, BuiltinToggle};
+const BUILTIN_STORE_DIR: &str = "extensions-builtin-v1";
 const STORE_FILE: &str = "registry.json";
 const MAX_INSTALLED: usize = 32;
 const MAX_REGISTRY: usize = 12 * 1024 * 1024;
@@ -80,6 +83,8 @@ impl DeclarativeSnapshotIdentity{
 #[serde(rename_all = "camelCase")]
 pub struct RegistryState {
     developer_mode: bool,
+    #[serde(skip_serializing_if="Option::is_none")]
+    built_ins: Option<Vec<BuiltinEntry>>,
     plugins: Vec<ExtensionSummary>,
     curated_harnesses: [super::curated_harness::CuratedHarnessStatus; 2],
     harness_descriptors: Vec<ExtensionSummary>,
@@ -96,6 +101,10 @@ struct Registry {
     schema_version: u32,
     developer_mode: bool,
     packages: Vec<Installed>,
+    #[serde(default,skip_serializing_if="Vec::is_empty")]
+    builtin_disabled: Vec<String>,
+    #[serde(default,skip_serializing_if="is_zero")]
+    builtin_epoch: u64,
 }
 type OwnedRegistry = (Registry, File, Option<[u8;32]>);
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -123,9 +132,10 @@ impl RemoteOrigin{
         Ok(())
     }
 }
+fn is_zero(value:&u64)->bool{*value==0}
 impl Default for Registry {
     fn default() -> Self {
-        Self {schema_version:1,developer_mode:false,packages:Vec::new()}
+        Self {schema_version:1,developer_mode:false,packages:Vec::new(),builtin_disabled:vec![],builtin_epoch:0}
     }
 }
 impl Installed {
@@ -148,11 +158,15 @@ impl Installed {
 }
 impl Registry {
     fn validate(&self,namespace:Namespace)->Result<()> {
-        let schema=match namespace{Namespace::Declarative=>1,Namespace::HarnessDescriptor=>2,Namespace::PassiveSlots=>3};
+        let schema=match namespace{Namespace::Declarative=>1,Namespace::HarnessDescriptor=>2,Namespace::PassiveSlots=>3,Namespace::Builtin=>4};
         if self.schema_version!=schema || self.packages.len()>MAX_INSTALLED ||
             (namespace!=Namespace::Declarative&&self.developer_mode) {
             return Err(invalid("Unsupported or oversized extension registry."));
         }
+        if namespace==Namespace::Builtin {
+            return builtin::validate_preferences(self);
+        }
+        if !self.builtin_disabled.is_empty() || self.builtin_epoch!=0 {return Err(invalid("Invalid built-in registry namespace."));}
         let mut ids=HashSet::new();
         for installed in &self.packages {
             let m=installed.snapshot.validate_stored()?;
@@ -175,7 +189,7 @@ impl Registry {
             .collect::<Result<Vec<_>>>()?;
         plugins.sort_by(|a,b|a.id.cmp(&b.id));
         let (plugins,harness_descriptors)=if namespace==Namespace::HarnessDescriptor{(vec![],plugins)}else{(plugins,vec![])};
-        Ok(RegistryState{developer_mode:self.developer_mode,plugins,curated_harnesses: super::curated_harness::statuses(),
+        Ok(RegistryState{developer_mode:self.developer_mode,built_ins:None,plugins,curated_harnesses: super::curated_harness::statuses(),
             harness_descriptors,harness_descriptor_registry_available:true,passive_slot_conflicts:vec![],passive_slot_registry_available:None})
     }
     fn contains_id(&self,id:&str)->Result<bool>{
@@ -461,9 +475,9 @@ impl Store {
         Self{app_data:self.app_data.clone(),app_version:self.app_version.clone(),
             compatibility_version:self.compatibility_version.clone(),namespace:Namespace::HarnessDescriptor}
     }
-    fn dir(&self)->PathBuf {self.app_data.join(match self.namespace{Namespace::Declarative=>STORE_DIR,Namespace::HarnessDescriptor=>DESCRIPTOR_STORE_DIR,Namespace::PassiveSlots=>PASSIVE_SLOT_STORE_DIR})}
+    fn dir(&self)->PathBuf {self.app_data.join(match self.namespace{Namespace::Declarative=>STORE_DIR,Namespace::HarnessDescriptor=>DESCRIPTOR_STORE_DIR,Namespace::PassiveSlots=>PASSIVE_SLOT_STORE_DIR,Namespace::Builtin=>BUILTIN_STORE_DIR})}
     fn empty(&self)->Registry {
-        Registry{schema_version:match self.namespace{Namespace::Declarative=>1,Namespace::HarnessDescriptor=>2,Namespace::PassiveSlots=>3},..Registry::default()}
+        Registry{schema_version:match self.namespace{Namespace::Declarative=>1,Namespace::HarnessDescriptor=>2,Namespace::PassiveSlots=>3,Namespace::Builtin=>4},..Registry::default()}
     }
     fn path(&self)->PathBuf {self.dir().join(STORE_FILE)}
     fn epoch_path(&self)->PathBuf {self.dir().join(PASSIVE_EPOCH_FILE)}
@@ -700,7 +714,7 @@ impl Store {
         commit(self,&registry)?;
         drop(epoch);
         drop(guard);
-        Ok(if self.namespace==Namespace::Declarative{self.with_descriptors(self.with_passive_slots(state))}else{state})
+        Ok(if self.namespace==Namespace::Declarative{self.with_builtins(self.with_descriptors(self.with_passive_slots(state)))}else{state})
     }
     /// Host-only diagnostic snapshot. This is not an authorization or
     /// activation lease: the registry may change immediately after this read.
@@ -759,7 +773,7 @@ impl Store {
     }
     pub fn list(&self)->Result<RegistryState> {
         let state=self.read()?.state(&self.app_version,&self.compatibility_version,self.namespace)?;
-        Ok(if self.namespace==Namespace::Declarative{self.with_descriptors(self.with_passive_slots(state))}else{state})
+        Ok(if self.namespace==Namespace::Declarative{self.with_builtins(self.with_descriptors(self.with_passive_slots(state)))}else{state})
     }
     // Descriptor mutations lock the old v1 store FIRST, then the separate
     // descriptor file. Older clients share the v1 lock, cannot read or mutate

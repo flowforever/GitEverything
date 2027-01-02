@@ -12,6 +12,7 @@ import { LazyPanelFallback } from "@/components/lazy-panel-fallback";
 import { PathText } from "@/components/path-text";
 import { Button } from "@/components/ui/button";
 import { DiffPlaceholder } from "@/features/diff/DiffPlaceholder";
+import { useBuiltinEnabled } from "@/features/extensions/builtins";
 import { clipTitle } from "@/lib/clip-title";
 import { ptyClose } from "@/lib/pty";
 import { useResolvedTaskScript } from "@/lib/scripts/queries";
@@ -33,6 +34,7 @@ export function TaskRunView() {
   const repoPath = useUiStore((s) => s.repoPath);
   const activeRun = useTaskRunStore((s) => s.activeRun);
   const rerun = useTaskRunStore((s) => s.rerun);
+  const tasksBuiltin = useBuiltinEnabled("ge.repo-tasks");
   const markExited = useTaskRunStore((s) => s.markExited);
   const clear = useTaskRunStore((s) => s.clear);
   // Above the empty state so the hook order is stable; the query disables itself
@@ -112,6 +114,7 @@ export function TaskRunView() {
             <Button
               size="xs"
               variant="ghost"
+              disabled={!tasksBuiltin}
               onClick={rerun}
               title="Run this task again"
             >

@@ -1,0 +1,7 @@
+{
+  "kind":"feature",
+  "rationale":"Linux native npm task Run/Stop, exact complete observation and one-use source plan, first task trust and native-owned bounded output/process group. Unsupported platforms/managers fail closed; source and synthetic Rust tests, no historical E2E admission.",
+  "fragments":["changelog.d/added-native-project-task-run.md"],
+  "cases":["GE-APP-008","GE-SEC-003"],
+  "assertions":["scripts/native-project-task-run-contract.test.mjs"]
+}

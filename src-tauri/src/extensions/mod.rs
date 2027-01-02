@@ -103,6 +103,16 @@ pub async fn extension_install_directory(app:AppHandle,window:tauri::WebviewWind
     }).await
 }
 #[tauri::command]
+pub async fn extension_set_builtin_enabled(app:AppHandle,window:tauri::WebviewWindow,identity:registry::BuiltinToggle,enabled:bool)->Result<RegistryState>{
+    management_window(window.label())?;
+    let result=operation(app.clone(),move |store|store.set_builtin_enabled(identity,enabled)).await;
+    broker::project_context::native_issuer::invalidate_app(&app);
+    // Re-read native state even if the OS reports a post-commit error.
+    let _=app.emit("extensions-registry-changed",());
+    result
+}
+
+#[tauri::command]
 pub async fn extension_set_enabled(app:AppHandle,window:tauri::WebviewWindow,identity:DeclarativeSnapshotIdentity,enabled:bool)->Result<RegistryState>{
     management_window(window.label())?;
     mutation(app,move |store|store.set_enabled_exact(&identity,enabled)).await

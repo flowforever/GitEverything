@@ -1,0 +1,1 @@
+- Add a first Linux native npm task Run/Stop and bounded-output foundation with exact local source and explicit task trust; other managers and platforms remain unavailable for execution.

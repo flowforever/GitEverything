@@ -1883,3 +1883,138 @@ it("previews a structured view with native controls but all package navigation b
     "extension_preview_directory",
   ]);
 });
+
+describe("actual Settings built-in controls", () => {
+  const epoch = 4;
+  const rows = [
+    {
+      id: "ge.code-navigation.typescript",
+      displayName: "JavaScript / TypeScript Navigation",
+      version: "0.15.1",
+      digest: "a".repeat(64),
+      source: "builtin",
+      builtIn: true,
+      enabled: true,
+      epoch,
+      capabilities: [
+        "diff.goToDefinition",
+        "diff.findReferences",
+        "diff.peekSymbols",
+      ],
+    },
+    {
+      id: "ge.repo-tasks",
+      displayName: "Repository Tasks",
+      version: "0.15.1",
+      digest: "b".repeat(64),
+      source: "builtin",
+      builtIn: true,
+      enabled: true,
+      epoch,
+      capabilities: ["repo.tools.tasks", "app.palette.runTask"],
+    },
+    {
+      id: "ge.project.node",
+      displayName: "Node Project Tools",
+      version: "0.15.1",
+      digest: "c".repeat(64),
+      source: "builtin",
+      builtIn: true,
+      enabled: true,
+      epoch,
+      capabilities: ["project.node.discover"],
+    },
+    ...[
+      ["maven", "Maven"],
+      ["gradle", "Gradle"],
+      ["cargo", "Rust / Cargo"],
+      ["python", "Python"],
+      ["go", "Go"],
+      ["dotnet", ".NET"],
+      ["swift", "Swift"],
+      ["composer", "PHP / Composer"],
+      ["ruby", "Ruby"],
+      ["cmake", "CMake"],
+      ["make", "Make"],
+    ].map(([id, name]) => ({
+      id: `ge.project.${id}`,
+      displayName: `${name} Project Tools`,
+      version: "0.15.1",
+      digest: "d".repeat(64),
+      source: "builtin",
+      builtIn: true,
+      enabled: true,
+      epoch,
+      capabilities: [`project.${id}.discover`],
+    })),
+  ];
+  it("toggles one exact compiled row while Developer Mode remains off", async () => {
+    const updated = rows.map((row, index) => ({
+      ...row,
+      enabled: index !== 0,
+      epoch: epoch + 1,
+    }));
+    invoke.mockImplementation(async (command: string) => ({
+      developerMode: false,
+      plugins: [],
+      builtIns: command === "extension_set_builtin_enabled" ? updated : rows,
+    }));
+    const user = setup();
+    const region = await screen.findByRole("region", {
+      name: "Built-in plugins",
+    });
+    const navigation = within(region).getByRole("switch", {
+      name: rows[0].displayName,
+    });
+    const tasks = within(region).getByRole("switch", {
+      name: rows[1].displayName,
+    });
+    expect(navigation).toBeChecked();
+    expect(tasks).toBeChecked();
+    expect(
+      within(region).getByRole("switch", {
+        name: "Rust / Cargo Project Tools",
+      }),
+    ).toBeChecked();
+    expect(
+      within(region).getByRole("switch", { name: "Maven Project Tools" }),
+    ).toBeChecked();
+    expect(
+      within(region).queryByRole("button", { name: "Uninstall" }),
+    ).not.toBeInTheDocument();
+    await user.click(navigation);
+    await waitFor(() => expect(navigation).not.toBeChecked());
+    expect(tasks).toBeChecked();
+    expect(invoke).toHaveBeenCalledWith("extension_set_builtin_enabled", {
+      identity: {
+        id: rows[0].id,
+        version: rows[0].version,
+        expectedDigest: rows[0].digest,
+        expectedEpoch: epoch,
+      },
+      enabled: false,
+    });
+    expect(
+      invoke.mock.calls.some(
+        ([command]) =>
+          command === "extension_set_dev_mode" ||
+          command === "extension_uninstall",
+      ),
+    ).toBe(false);
+  });
+  it("refuses malformed native built-in metadata without a toggle", async () => {
+    invoke.mockResolvedValueOnce({
+      developerMode: false,
+      plugins: [],
+      builtIns: [rows[0], rows[0]],
+    });
+    setup();
+    const region = await screen.findByRole("region", {
+      name: "Built-in plugins",
+    });
+    expect(within(region).queryByRole("switch")).not.toBeInTheDocument();
+    expect(within(region).getByRole("alert")).toHaveTextContent(
+      "Built-in plugin preferences unavailable.",
+    );
+  });
+});

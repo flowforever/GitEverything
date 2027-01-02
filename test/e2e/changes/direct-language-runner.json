@@ -1,0 +1,7 @@
+{
+ "kind":"feature",
+ "rationale":"Actual closed native Cargo/Go/Python direct task profiles using existing owned POSIX and Windows supervisor. Scope-bound tool trust and first task consent, complete source observation and executable proof revalidated at launch. Actual rail/Tasks receipt UI with explicit Run/Stop/Rerun, static parser tests and source guards; native compile and genuine platform execution pending. Other profiles remain unavailable.",
+ "fragments":["changelog.d/added-direct-language-runner.md"],
+ "cases":["GE-APP-008","GE-SEC-003"],
+ "assertions":["scripts/native-polyglot-run-contract.test.mjs","src/test/polyglot-project-rail.test.tsx","scripts/polyglot-project-discovery.test.mjs"]
+}

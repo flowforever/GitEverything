@@ -15,7 +15,7 @@ import {
 } from "./review-workspace-resolution";
 
 const ROOT = "/snapshot/";
-const CONFIG = /(?:^|\/)(?:ts|js)config\.json$/;
+const CONFIG = /(?:^|\/)(?:ts|js)config(?:\.[A-Za-z0-9_-]+)*\.json$/;
 const PACKAGE = /(?:^|\/)package\.json$/;
 const parent = (path: string) => path.slice(0, path.lastIndexOf("/") + 1);
 
@@ -103,7 +103,7 @@ export function resolveReviewReferences(
     (name) => packages.get(name) ?? [],
   );
   const groups = new Map<string, string[]>();
-  const configFor = (path: string) => {
+  const nearestConfigFor = (path: string) => {
     for (let dir = parent(path); dir !== "/"; dir = parent(dir.slice(0, -1))) {
       for (const name of ["tsconfig.json", "jsconfig.json"]) {
         const candidate = dir + name;
@@ -118,7 +118,7 @@ export function resolveReviewReferences(
       path.startsWith(ROOT + "node_modules/")
     )
       continue;
-    const config = configFor(path);
+    const config = nearestConfigFor(path);
     const group = groups.get(config) ?? [];
     group.push(path);
     groups.set(config, group);
@@ -167,6 +167,133 @@ export function resolveReviewReferences(
       if (!entries.directories.includes(name)) entries.directories.push(name);
     }
   }
+  // A solution config often has files:[] and references named child configs
+  // (for example tsconfig.app.json/tsconfig.node.json). Nearest tsconfig.json
+  // alone loses the real project options and aliases. Follow only explicit
+  // references to exact configuration paths inside the supplied snapshot,
+  // then assign included files to those actual compiler projects.
+  const graphConfigs = new Set<string>();
+  const explicitMembers = new Map<string, Set<string>>();
+  const explicitOwners = new Map<string, string[]>();
+  const graphVisited = new Set<string>();
+  function visitProject(config: string, child: boolean) {
+    if (!config.startsWith(ROOT) || !knownPaths.has(config)) {
+      partial = true;
+      return;
+    }
+    if (!snapshot.has(config)) {
+      if (isSourceConfig(config)) {
+        requestedConfigs.add(config.slice(ROOT.length));
+      }
+      partial = true;
+      return;
+    }
+    if (child) graphConfigs.add(config);
+    if (graphVisited.has(config)) return;
+    if (graphVisited.size >= 64) {
+      partial = true;
+      return;
+    }
+    graphVisited.add(config);
+    const settings = mapping.parseConfig(config, defaults);
+    if (!settings) {
+      partial = true;
+      return;
+    }
+    const valid = !settings.errors.some((error) => error.code !== 18003);
+    if (!valid) partial = true;
+    if (child && valid) {
+      const members = new Set<string>();
+      for (const file of settings.fileNames) {
+        if (
+          !file.startsWith(ROOT) ||
+          file.includes("/node_modules/") ||
+          !DEFINITION_FILE_RE.test(file)
+        )
+          continue;
+        if (!snapshot.has(file)) {
+          partial = true;
+          continue;
+        }
+        members.add(file);
+      }
+      explicitMembers.set(config, members);
+    }
+    for (const reference of settings.projectReferences ?? []) {
+      // TypeScript resolves the path relative to the declaring config. Only
+      // the resulting exact existing file or conventional directory config
+      // can be traversed. Missing paths are partial, not another checkout.
+      const candidate = knownPaths.has(reference.path)
+        ? reference.path
+        : reference.path.replace(/\/$/, "") + "/tsconfig.json";
+      if (!isSourceConfig(candidate)) {
+        partial = true;
+        continue;
+      }
+      visitProject(candidate, true);
+    }
+  }
+  for (const path of snapshot.keys()) {
+    if (
+      /(?:^|\/)(?:ts|js)config\.json$/.test(path) &&
+      !path.includes("/node_modules/")
+    )
+      visitProject(path, false);
+  }
+  // A child might have first been visited as an ordinary root (a solution in
+  // a neighboring directory references it). Parse it once in child role too.
+  for (const config of graphConfigs) {
+    if (explicitMembers.has(config) || !snapshot.has(config)) continue;
+    const settings = mapping.parseConfig(config, defaults);
+    if (!settings || settings.errors.some((error) => error.code !== 18003)) {
+      partial = true;
+      continue;
+    }
+    const members = new Set<string>();
+    for (const file of settings.fileNames) {
+      if (
+        !file.startsWith(ROOT) ||
+        file.includes("/node_modules/") ||
+        !DEFINITION_FILE_RE.test(file)
+      )
+        continue;
+      if (snapshot.has(file)) members.add(file);
+      else partial = true;
+    }
+    explicitMembers.set(config, members);
+  }
+  for (const [config, members] of explicitMembers) {
+    if (!members.size) continue;
+    for (const file of members) {
+      const owners = explicitOwners.get(file) ?? [];
+      owners.push(config);
+      explicitOwners.set(file, owners);
+    }
+  }
+  if (explicitOwners.size) {
+    for (const [config, roots] of groups) {
+      const remaining = roots.filter((file) => !explicitOwners.has(file));
+      if (remaining.length) groups.set(config, remaining);
+      else groups.delete(config);
+    }
+    for (const [config, members] of explicitMembers) {
+      if (members.size)
+        groups.set(config, [
+          ...new Set([...(groups.get(config) ?? []), ...members]),
+        ]);
+    }
+  }
+  const configFor = (path: string) => {
+    const owners = explicitOwners.get(path);
+    if (!owners?.length) return nearestConfigFor(path);
+    // More than one explicit owning project is possible (app/test configs).
+    // Search all loaded groups but mark ambiguity rather than present a
+    // selected-symbol hit as exhaustive across incompatible options.
+    if (owners.length > 1) partial = true;
+    return [...owners].sort(
+      (a, b) => parent(b).length - parent(a).length || a.localeCompare(b),
+    )[0];
+  };
   const projectInputs = new Map<string, string[]>();
   const projectOptions = new Map<string, ts.CompilerOptions>();
   const invalidConfigs = new Set<string>();
@@ -473,6 +600,41 @@ export function resolveReviewReferences(
     for (const def of own.getDefinitionAtPosition(selected, point) ?? []) {
       if (snapshot.has(def.fileName))
         anchors.push({ path: def.fileName, offset: def.textSpan.start });
+    }
+    // If the visible file is explicitly included by several referenced
+    // configurations, do not guess which of two incompatible import/path
+    // mappings the user intended. Only share exact declaration identities
+    // that every loaded owning project resolves to the same source offset.
+    const owningProjects = explicitOwners.get(selected) ?? [];
+    if (owningProjects.length > 1) {
+      const exact = (values: readonly { path: string; offset: number }[]) =>
+        JSON.stringify(
+          [
+            ...new Set(values.map((v) => JSON.stringify([v.path, v.offset]))),
+          ].sort(),
+        );
+      if (!anchors.length)
+        return { ...empty(), partial: true, ...pendingConfig() };
+      const expected = exact(anchors);
+      for (const config of owningProjects) {
+        if (config === ownConfig) continue;
+        const other = serviceFor(config, groups.get(config) ?? [selected]);
+        try {
+          const definitions = (
+            other.getDefinitionAtPosition(selected, point) ?? []
+          )
+            .filter((def) => snapshot.has(def.fileName))
+            .map((def) => ({ path: def.fileName, offset: def.textSpan.start }));
+          if (
+            !other.getQuickInfoAtPosition(selected, point) ||
+            exact(definitions) !== expected
+          ) {
+            return { ...empty(), partial: true, ...pendingConfig() };
+          }
+        } finally {
+          other.dispose();
+        }
+      }
     }
     // A compiler can report the import alias itself for an unresolved module.
     const program = own.getProgram();

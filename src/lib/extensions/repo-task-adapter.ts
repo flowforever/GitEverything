@@ -1,4 +1,6 @@
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
+import { isTauri } from "@tauri-apps/api/core";
+import { useBuiltinEnabled } from "@/features/extensions/builtins";
 import { repoIdentityQueryOptions } from "@/lib/git/repo-identity-query";
 import {
   scriptsKeys,
@@ -9,6 +11,7 @@ import { taskInScope } from "@/lib/scripts/scope";
 import type { ScriptsConfig, TaskDef } from "@/lib/scripts/types";
 import { useTaskRunStore } from "@/lib/stores/taskRun";
 import { useUiStore } from "@/lib/stores/ui";
+import { currentBuiltinEnabled } from "./builtin-runtime";
 
 /** Fixed internal host contribution. No manifest or third-party callback can
  * register a task, change its command, or invoke this surface. */
@@ -60,6 +63,7 @@ async function request(
   taskId: string,
   actionEpoch: number,
 ): Promise<boolean> {
+  if (isTauri() && !(await currentBuiltinEnabled(REPO_TASKS_ID))) return false;
   if (
     !snapshot.repoPath ||
     !snapshot.settled ||
@@ -117,7 +121,13 @@ export function useRepoTaskContribution() {
   const scripts = useScripts();
   const { keys, settled } = useTaskRepoKeys(repoPath);
   const client = useQueryClient();
-  const snapshot = { repoPath, keys, settled, config: scripts.data };
+  const enabled = useBuiltinEnabled(REPO_TASKS_ID);
+  const snapshot = {
+    repoPath,
+    keys,
+    settled: settled && enabled,
+    config: scripts.data,
+  };
   const adapter = hostRepoTasks.resolve(REPO_TASKS_ID);
   const prepareRequest = (taskId: string) => {
     const epoch = useUiStore.getState().interactionEpoch;

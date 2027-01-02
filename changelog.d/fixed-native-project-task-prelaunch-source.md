@@ -1,0 +1,1 @@
+- Revalidate the exact project task source and manager configuration immediately before native process spawn or suspended Windows resume.

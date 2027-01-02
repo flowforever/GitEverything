@@ -3,6 +3,7 @@ import {
   HARNESS_CAPABILITIES,
   type HarnessCapability,
 } from "@/lib/extensions/agent-harness-contract";
+import type { BuiltinEntry } from "@/lib/extensions/builtin-contract";
 import { invoke } from "@/lib/tauri/invoke";
 import type {
   ExtensionView,
@@ -325,6 +326,7 @@ export function validSourcePreview(preview: ExtensionSourcePreview): boolean {
 
 export interface ExtensionState {
   developerMode: boolean;
+  builtIns?: unknown;
   plugins: ExtensionSummary[];
   // Separate host-owned, read-only catalog. Never treat it as installed plugin
   // authority, or as a persisted grant. Decode it strictly at use.
@@ -394,6 +396,7 @@ function validDeclarativeIdentity(identity: DeclarativeSnapshotIdentity) {
 }
 export type ExtensionAction =
   | { kind: "developerMode"; enabled: boolean }
+  | { kind: "builtinEnabled"; row: BuiltinEntry; enabled: boolean }
   | {
       kind: "install";
       path: string;
@@ -454,6 +457,16 @@ export function changeExtensions(
 ): Promise<ExtensionState> {
   return request(() => {
     switch (action.kind) {
+      case "builtinEnabled":
+        return invoke<ExtensionState>("extension_set_builtin_enabled", {
+          identity: {
+            id: action.row.id,
+            version: action.row.version,
+            expectedDigest: action.row.digest,
+            expectedEpoch: action.row.epoch,
+          },
+          enabled: action.enabled,
+        });
       case "developerMode":
         return invoke<ExtensionState>("extension_set_dev_mode", {
           enabled: action.enabled,

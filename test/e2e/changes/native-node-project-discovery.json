@@ -1,0 +1,7 @@
+{
+  "kind": "feature",
+  "rationale": "Actual main-window native selection issuer for read-only Node project discovery; user-selected checkout, saved repo/linked-worktree constraint, held identity, enabled Built-in epoch and exact request/lease generation. No task execution, no code editing, no historical E2E admission; native tests authored awaiting CI.",
+  "fragments": ["changelog.d/added-native-node-project-discovery.md"],
+  "cases": ["GE-APP-008", "GE-SEC-003"],
+  "assertions": ["scripts/native-project-contract.test.mjs"]
+}

@@ -299,6 +299,7 @@ impl Snapshot {
         let digest=hash(&manifest_json,&docs);
         let snapshot=Self{manifest_json,docs,digest};
         let m=snapshot.validate()?;
+        if m.publisher=="ge"{return Err(invalid("Reserved built-in extension publisher."));}
         manifest::compatible(&m,app_version)?;
         Ok(snapshot)
     }
@@ -308,6 +309,7 @@ impl Snapshot {
         let files=names(&root,&directory)?;
         let manifest_json=read_text(&root,&directory,"manifest.json",manifest::MAX_MANIFEST)?;
         let parsed=manifest::parse(&manifest_json)?;
+        if parsed.publisher=="ge"{return Err(invalid("Reserved built-in extension publisher."));}
         manifest::compatible(&parsed,app_version)?;
         let mut docs=BTreeMap::new();
         for name in &files {

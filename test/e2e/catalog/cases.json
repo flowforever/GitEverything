@@ -109,7 +109,13 @@
         "src/test/appearance-zoom.test.tsx",
         "src/test/repository-rail-section-resize.test.tsx",
         "test/apple-repo-browser/rail-section-resize-check.mjs",
-        "src/test/work-document-tabs.test.tsx"
+        "src/test/work-document-tabs.test.tsx",
+        "src/test/project-tools-rail.test.tsx",
+        "src/test/project-task-gutter.test.tsx",
+        "scripts/project-task-ui-selection.test.mjs",
+        "src/test/polyglot-project-rail.test.tsx",
+        "scripts/builtin-plugins.test.mjs",
+        "src/test/extensions-settings.test.tsx"
       ],
       "verified_results": [],
       "gaps": [
@@ -309,7 +315,22 @@
         "test/apple-repo-browser/palette-focus-journey.mjs",
         "test/apple-repo-browser/palette-focus-regression.mjs",
         "src/test/diff-keyboard-completion.test.tsx",
-        "src/test/app-background-shell.test.tsx"
+        "src/test/app-background-shell.test.tsx",
+        "scripts/builtin-plugins.test.mjs",
+        "src/test/extensions-settings.test.tsx",
+        "src/test/builtin-plugin-lifecycle.test.tsx",
+        "scripts/native-project-contract.test.mjs",
+        "scripts/native-project-toolchain-contract.test.mjs",
+        "scripts/native-project-task-run-contract.test.mjs",
+        "scripts/project-task-platform-profile.test.mjs",
+        "scripts/native-project-task-windows-contract.test.mjs",
+        "src/test/project-tools-rail.test.tsx",
+        "src/test/project-task-gutter.test.tsx",
+        "scripts/project-task-ui-selection.test.mjs",
+        "src/test/polyglot-project-rail.test.tsx",
+        "scripts/native-polyglot-run-contract.test.mjs",
+        "scripts/polyglot-project-discovery.test.mjs",
+        "scripts/jvm-project-runner-contract.test.mjs"
       ],
       "verified_results": [],
       "gaps": [
@@ -352,7 +373,13 @@
         "test/desktop-layout-browser/check.mjs",
         "test/apple-repo-browser/check.mjs",
         "test/apple-review-browser/check.mjs",
-        "src/test/diff-pane-fallback.test.tsx"
+        "src/test/diff-pane-fallback.test.tsx",
+        "src/test/project-tools-rail.test.tsx",
+        "src/test/project-task-gutter.test.tsx",
+        "scripts/project-task-ui-selection.test.mjs",
+        "src/test/polyglot-project-rail.test.tsx",
+        "scripts/builtin-plugins.test.mjs",
+        "src/test/extensions-settings.test.tsx"
       ],
       "verified_results": [],
       "gaps": [
@@ -2037,11 +2064,19 @@
         "src/test/review-definition.test.ts",
         "src/test/code-import-resolution.test.ts",
         "src/test/pr-import-navigation.test.tsx",
-        "src/test/review-star-definition.test.ts"
+        "src/test/review-star-definition.test.ts",
+        "scripts/builtin-plugins.test.mjs",
+        "src/test/extensions-settings.test.tsx",
+        "src/test/builtin-plugin-lifecycle.test.tsx",
+        "scripts/node-snapshot-package-routing.test.mjs",
+        "scripts/native-node-artifact-contract.test.mjs",
+        "scripts/installed-source-session.test.mjs",
+        "scripts/node-artifact-source-map.test.mjs"
       ],
       "verified_results": [],
       "gaps": [
-        "Verify exact assertion(s) and register executable evidence per level; run exact baseline."
+        "Verify exact assertion(s) and register executable evidence per level; run exact baseline.",
+        "Node dependency navigation: exact importer and local Git pin, native npm/pnpm/PnP artifact source grants and installed-source preview; native qualification, larger/ignored metadata and supported cross-project/dependency traversal remain outstanding."
       ],
       "required_matrix": [
         {
@@ -3299,7 +3334,24 @@
         "src/test/executable-quarantine-panel.test.tsx",
         "src/test/curated-harness-projection.test.ts",
         "scripts/plugin-capability-services.test.mjs",
-        "scripts/worker-offline-review.test.mjs"
+        "scripts/worker-offline-review.test.mjs",
+        "scripts/builtin-plugins.test.mjs",
+        "src/test/extensions-settings.test.tsx",
+        "src/test/builtin-plugin-lifecycle.test.tsx",
+        "scripts/native-project-contract.test.mjs",
+        "scripts/native-project-toolchain-contract.test.mjs",
+        "scripts/native-project-task-run-contract.test.mjs",
+        "scripts/project-task-platform-profile.test.mjs",
+        "scripts/native-project-task-windows-contract.test.mjs",
+        "src/test/project-tools-rail.test.tsx",
+        "src/test/project-task-gutter.test.tsx",
+        "scripts/project-task-ui-selection.test.mjs",
+        "src/test/polyglot-project-rail.test.tsx",
+        "scripts/native-polyglot-run-contract.test.mjs",
+        "scripts/polyglot-project-discovery.test.mjs",
+        "scripts/jvm-project-runner-contract.test.mjs",
+        "scripts/native-node-artifact-contract.test.mjs",
+        "scripts/installed-source-session.test.mjs"
       ],
       "verified_results": [],
       "gaps": [

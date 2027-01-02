@@ -4,6 +4,7 @@ import {
   PuzzlePieceIcon,
 } from "@phosphor-icons/react";
 import { useIsMutating, useQueryClient } from "@tanstack/react-query";
+import { isTauri } from "@tauri-apps/api/core";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -21,6 +22,7 @@ import { Switch } from "@/components/ui/switch";
 import { UserModeActionSlot } from "@/features/extensions/UserModeActions";
 import { isRefactorPreview } from "@/lib/app-display-name";
 import { recordDiagnostic } from "@/lib/diagnostics";
+import { builtinEntries } from "@/lib/extensions/builtin-contract";
 import { useT } from "@/lib/i18n/runtime";
 import { useMutation } from "@/lib/started-mutation";
 import { errorMessage } from "@/lib/tauri/invoke";
@@ -768,6 +770,25 @@ export function ExtensionsSection({
         return;
       }
     }
+    if (action.kind === "builtinEnabled") {
+      const current = queryClient.getQueryState<ExtensionState>(extensionKey);
+      const row = builtinEntries(current?.data?.builtIns)?.find(
+        (e) => e.id === action.row.id,
+      );
+      if (
+        current?.status !== "success" ||
+        current.fetchStatus !== "idle" ||
+        current.isInvalidated ||
+        !row ||
+        row.digest !== action.row.digest ||
+        row.epoch !== action.row.epoch ||
+        row.enabled !== action.row.enabled ||
+        row.version !== action.row.version
+      ) {
+        setError(t("Extension preview is no longer valid."));
+        return;
+      }
+    }
     if (action.kind === "enabled" || action.kind === "uninstall") {
       // A previously opened confirmation must never target a replacement
       // with the same ID. Even if an external write races this check, the
@@ -1014,6 +1035,43 @@ export function ExtensionsSection({
         </p>
       )}
 
+      {state && (state.builtIns !== undefined || isTauri()) && (
+        <section
+          aria-label={t("Built-in plugins")}
+          className="min-w-0 space-y-2"
+        >
+          <h2 className="text-sm font-semibold">{t("Built-in plugins")}</h2>
+          {builtinEntries(state.builtIns)?.map((row) => (
+            <div
+              key={row.id}
+              className="flex items-center gap-3 rounded-lg border bg-card p-3"
+            >
+              <PuzzlePieceIcon
+                aria-hidden
+                className="size-4 shrink-0 text-primary"
+              />
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-medium">{t(row.displayName)}</p>
+                <p className="text-xs text-muted-foreground">
+                  {row.id} · {row.version}
+                </p>
+              </div>
+              <Switch
+                aria-label={t(row.displayName)}
+                checked={row.enabled}
+                disabled={busy}
+                onCheckedChange={(enabled) =>
+                  void apply({ kind: "builtinEnabled", row, enabled })
+                }
+              />
+            </div>
+          )) ?? (
+            <p role="alert" className="text-xs text-destructive">
+              {t("Built-in plugin preferences unavailable.")}
+            </p>
+          )}
+        </section>
+      )}
       {state && (
         <div className="min-w-0 space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2">

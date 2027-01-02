@@ -1,0 +1,7 @@
+{
+  "kind":"fix",
+  "rationale":"Native first consent for exact pnpm package directory, permitting regular hardlinked source bytes only within that held artifact scope; all other native readers retain single-link guard. Source tests and native authored fixtures, no historical E2E admission.",
+  "fragments":["changelog.d/fixed-native-pnpm-approved-hardlink-source.md"],
+  "cases":["GE-DIF-011","GE-SEC-003"],
+  "assertions":["scripts/native-node-artifact-contract.test.mjs"]
+}

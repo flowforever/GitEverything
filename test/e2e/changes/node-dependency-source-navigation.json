@@ -1,0 +1,10 @@
+{
+  "kind": "feature",
+  "rationale": "Route unresolved TypeScript package navigation through exact selected snapshot/importer metadata and enabled Node Built-in identity; verify existing local Git pins or use explicit source selection. Installed artifact/PnP ZIP grants, large locks and cross-project reference proof remain partial; no historical admission.",
+  "fragments": ["changelog.d/changed-node-dependency-source-navigation.md"],
+  "cases": ["GE-DIF-011"],
+  "assertions": [
+    "src/test/review-definition-navigation.test.tsx",
+    "scripts/node-snapshot-package-routing.test.mjs"
+  ]
+}

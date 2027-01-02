@@ -290,3 +290,103 @@ it("finds cross-package references with a missing shared declaration config, rep
   expect(result.targets.some(({ path }) => path === unrelated)).toBe(false);
   expect(result.partial).toBe(true);
 });
+
+describe("solution-style named TypeScript project references", () => {
+  const declared = "packages/sdk/src/index.ts";
+  const called = "apps/app/src/main.ts";
+  const sameName = "apps/other/src/main.ts";
+  const source = "export function calculateTotal() { return 42; }";
+  const fixture = {
+    "tsconfig.json": JSON.stringify({
+      files: [],
+      references: [
+        { path: "packages/sdk/tsconfig.lib.json" },
+        { path: "apps/app/tsconfig.app.json" },
+        { path: "apps/other/tsconfig.other.json" },
+      ],
+    }),
+    "packages/sdk/tsconfig.lib.json": JSON.stringify({
+      compilerOptions: { composite: true, rootDir: "src", outDir: "dist" },
+      include: ["src/**/*.ts"],
+    }),
+    "apps/app/tsconfig.app.json": JSON.stringify({
+      compilerOptions: {
+        composite: true,
+        paths: { "@exact-sdk": ["../../packages/sdk/src/index.ts"] },
+      },
+      include: ["src/**/*.ts"],
+    }),
+    "apps/other/tsconfig.other.json": JSON.stringify({
+      compilerOptions: { composite: true },
+      include: ["src/**/*.ts"],
+    }),
+    [declared]: source,
+    [called]: 'import {calculateTotal as total} from "@exact-sdk";\ntotal();',
+    [sameName]:
+      "export function calculateTotal() { return 0; }\ncalculateTotal();",
+  };
+  it("uses compiler options from explicitly referenced named configs across projects, not a solution config or same-name symbol", () => {
+    const result = resolveReviewReferences({
+      path: declared,
+      line: 1,
+      column: source.indexOf("calculateTotal"),
+      lineText: source,
+      paths: Object.keys(fixture),
+      files: fixture,
+    });
+    expect(result.resolved).toBe(true);
+    expect(result.targets).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ path: called, line: 2, name: "total" }),
+      ]),
+    );
+    expect(result.targets.some((x) => x.path === sameName)).toBe(false);
+  });
+  it("marks missing explicitly referenced configs partial and requests only the exact known path", () => {
+    const target = "apps/app/tsconfig.app.json";
+    const result = resolveReviewReferences({
+      path: declared,
+      line: 1,
+      column: source.indexOf("calculateTotal"),
+      lineText: source,
+      paths: Object.keys(fixture),
+      files: { ...fixture, [target]: null },
+    });
+    expect(result.partial).toBe(true);
+    expect(result.read).toContain(target);
+    expect(result.targets.some((x) => x.path === called)).toBe(false);
+  });
+});
+
+it("does not guess symbol identity when referenced configurations include the same file with conflicting aliases", () => {
+  const path = "src/consumer.ts",
+    lineText = "total();";
+  const shared = {
+    "tsconfig.json": JSON.stringify({
+      files: [],
+      references: [{ path: "tsconfig.a.json" }, { path: "tsconfig.b.json" }],
+    }),
+    "tsconfig.a.json": JSON.stringify({
+      compilerOptions: { paths: { "@pkg": ["./src/a.ts"] } },
+      files: [path],
+    }),
+    "tsconfig.b.json": JSON.stringify({
+      compilerOptions: { paths: { "@pkg": ["./src/b.ts"] } },
+      files: [path],
+    }),
+    "src/a.ts": "export function total(){return 1;}",
+    "src/b.ts": "export function total(){return 2;}",
+    [path]: 'import {total} from "@pkg";\n' + lineText,
+  };
+  const result = resolveReviewReferences({
+    path,
+    line: 2,
+    column: 0,
+    lineText,
+    paths: Object.keys(shared),
+    files: shared,
+  });
+  expect(result.partial).toBe(true);
+  expect(result.resolved).toBe(false);
+  expect(result.targets).toEqual([]);
+});

@@ -16,12 +16,14 @@ export type SourceRevisionChoice = {
 export function SourceRevisionPicker({
   packageName,
   version,
+  sourceHint,
   repos,
   onChoose,
   onCancel,
 }: {
   packageName: string;
   version: string | null;
+  sourceHint?: string;
   repos: readonly { path: string; name: string }[];
   onChoose: (choice: SourceRevisionChoice) => Promise<boolean>;
   onCancel: () => void;
@@ -106,6 +108,14 @@ export function SourceRevisionPicker({
           {packageName}
           {version ? `@${version}` : ""}
         </div>
+        {sourceHint && (
+          <p
+            data-node-source-hint
+            className="mt-1 text-xs text-muted-foreground"
+          >
+            {sourceHint}
+          </p>
+        )}
       </div>
       <fieldset className="grid gap-2" disabled={choosing}>
         <label className="grid gap-1">

@@ -1,0 +1,7 @@
+{
+  "kind":"internal",
+  "rationale":"Internal provider-scoped collector, typed metadata and static parser foundation; existing Node collector and run capability unchanged, no non-Node IPC or advertised registry entries, no program execution. Exact provider/identity and read-vs-evidence bounds; native tests authored not compiled. Six actual parser tests; no historical E2E admission.",
+  "fragments":[],
+  "cases":["GE-APP-008","GE-SEC-003"],
+  "assertions":["scripts/polyglot-project-discovery.test.mjs"]
+}

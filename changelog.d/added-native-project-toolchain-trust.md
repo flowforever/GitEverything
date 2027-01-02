@@ -1,0 +1,1 @@
+- Add a native, per-project installed Node toolchain selection and trust foundation; no automatic task execution or tool installation.

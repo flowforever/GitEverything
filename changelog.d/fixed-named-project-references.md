@@ -1,0 +1,1 @@
+- Resolve TypeScript references across explicitly referenced named projects, honoring each project's own configuration and refusing ambiguous symbol identities or missing configuration evidence.

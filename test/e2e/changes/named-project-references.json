@@ -1,0 +1,13 @@
+{
+  "kind": "fix",
+  "rationale": "Follow compiler-parsed explicit named project configuration references and exact membership, with explicit partial or ambiguous source identity; no stale cross-project definitions or unapproved filesystem access.",
+  "fragments": [
+    "changelog.d/fixed-named-project-references.md"
+  ],
+  "cases": [
+    "GE-DIF-012"
+  ],
+  "assertions": [
+    "src/test/review-reference-engine.test.ts"
+  ]
+}

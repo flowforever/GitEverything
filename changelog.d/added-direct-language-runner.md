@@ -1,0 +1,1 @@
+- Run verified Cargo check/build/test, Go module build/test and Python unittest discovery from the repository project rail through explicitly selected installed tools. Native task authorization, owned output/status, Stop and Rerun are connected to the existing Tasks tab. Other language Runner profiles remain unavailable until implemented and qualified.

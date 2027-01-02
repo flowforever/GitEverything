@@ -11,7 +11,7 @@ import powershell from "highlight.js/lib/languages/powershell";
 import protobuf from "highlight.js/lib/languages/protobuf";
 import scala from "highlight.js/lib/languages/scala";
 
-import { useEffect, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { cn } from "@/lib/utils";
 import "./code-highlight.css";
 import { diffLang } from "./diff-lang";
@@ -55,6 +55,7 @@ export function HighlightedCode({
   htmlFallback = false,
   findSource = false,
   lineNumbers = false,
+  lineAnnotations,
   language = diffLang(path),
 }: {
   path: string;
@@ -66,6 +67,8 @@ export function HighlightedCode({
   findSource?: boolean;
   /** Opt-in for read-only source views, not chat or conflict previews. */
   lineNumbers?: boolean;
+  /** Optional read-only sibling of the number gutter; never part of selectable source. */
+  lineAnnotations?: ReactNode;
 }) {
   const lang = language;
   // Source uses the same TextMate grammars as Diff for TSX, Rust, Vue, etc.
@@ -172,6 +175,7 @@ export function HighlightedCode({
       >
         {lineLabels}
       </div>
+      {lineAnnotations}
       {code}
       <span
         ref={caret.caretRef}

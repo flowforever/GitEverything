@@ -1,0 +1,7 @@
+{
+  "kind":"feature",
+  "rationale":"Separate native main-window checked checkout owner and opaque per-provider receipts for eleven independently enabled project tools. Exact current provider/epoch, native lease and read-only static manifests, no Node task grant or dynamic process. Actual renderer tests cover scoped activation, enabled-only manifest scan, Composer exact digest-bound source, Gradle unknown, stale disable/retire; native compilation/runtime verification pending.",
+  "fragments":["changelog.d/added-polyglot-project-discovery.md"],
+  "cases":["GE-APP-003","GE-APP-008","GE-APP-009","GE-SEC-003"],
+  "assertions":["scripts/builtin-plugins.test.mjs","src/test/polyglot-project-rail.test.tsx","src/test/extensions-settings.test.tsx"]
+}

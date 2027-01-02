@@ -1,0 +1,1 @@
+- Permit regular hardlinked pnpm package source files only after native approval of the exact resolved installed package folder.

@@ -1,0 +1,7 @@
+{
+  "kind": "feature",
+  "rationale": "Explicit exact installed dependency source navigation from current working-copy TypeScript definitions, existing read-only preview and bounded source map route; native/packaged qualification pending.",
+  "fragments": ["changelog.d/added-node-installed-source-ui.md"],
+  "cases": ["GE-DIF-011", "GE-SEC-003"],
+  "assertions": ["scripts/installed-source-session.test.mjs"]
+}

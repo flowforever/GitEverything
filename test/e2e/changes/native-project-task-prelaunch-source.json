@@ -1,0 +1,7 @@
+{
+ "kind":"fix",
+ "rationale":"Retain and recheck exact source/manager evidence at last native process launch boundary, including Windows suspended before resume; stale/cancelled scope denies task. Native test authored, no historical E2E admission.",
+ "fragments":["changelog.d/fixed-native-project-task-prelaunch-source.md"],
+ "cases":["GE-APP-008","GE-SEC-003"],
+ "assertions":["scripts/native-project-task-windows-contract.test.mjs"]
+}

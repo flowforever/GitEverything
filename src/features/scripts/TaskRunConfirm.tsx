@@ -128,24 +128,29 @@ export function TaskRunConfirm() {
     // args field can still hold focus there — so a run fired against a pending
     // the repo switch already cleared would record the NEW repo's key while
     // `confirmPending` no-ops, skipping that repo's genuine first run.
-    if (!useTaskRunStore.getState().pending) return;
-    if (task?.source.kind === "file" && !isRunConfirmedIn(task, keys)) {
-      // The canonical key is the most-preferred one `useTaskRepoKeys` reports —
-      // the worktree-stable identity once resolved, the raw checkout path until
-      // then (the store folds a raw one onto the identity on the next write).
-      const key = keys.at(-1);
-      // Fire-and-forget: the run starts either way and nothing downstream reads
-      // the result, so this takes no continuation to lose.
-      if (key) {
-        updateTask
-          .mutateAsync({
-            ...task,
-            runConfirmedIn: [...task.runConfirmedIn, key],
-          })
-          .catch(() => undefined);
+    if (
+      !useTaskRunStore.getState().pending ||
+      useTaskRunStore.getState().pending !== pending
+    )
+      return;
+    confirmPending(args, () => {
+      if (task?.source.kind === "file" && !isRunConfirmedIn(task, keys)) {
+        // The canonical key is the most-preferred one `useTaskRepoKeys` reports —
+        // the worktree-stable identity once resolved, the raw checkout path until
+        // then (the store folds a raw one onto the identity on the next write).
+        const key = keys.at(-1);
+        // Fire-and-forget: the run starts either way and nothing downstream reads
+        // the result, so this takes no continuation to lose.
+        if (key) {
+          updateTask
+            .mutateAsync({
+              ...task,
+              runConfirmedIn: [...task.runConfirmedIn, key],
+            })
+            .catch(() => undefined);
+        }
       }
-    }
-    confirmPending(args);
+    });
   };
   // Keys precomputed outside the JSX: `arg` alone isn't guaranteed unique (the
   // editor doesn't forbid documenting the same flag twice), and the list is
