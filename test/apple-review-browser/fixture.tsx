@@ -22,6 +22,11 @@ import { Button } from "@/components/ui/button";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ActivityDock } from "@/features/activity/ActivityDock";
 import { DiffContent } from "@/features/diff/DiffSurfaceLazy";
+import { HeldMrPairPermitContext } from "@/features/diff/held-mr-pair-qualification";
+import {
+  setFullFilePreference,
+  setWordWrapPreference,
+} from "@/features/diff/view-preferences";
 import {
   VerticalWorkTitleBar,
   WorkDocumentBar,
@@ -40,6 +45,7 @@ import { PrFilesPane } from "@/features/pulls/RemotePrViewParts";
 import { ReviewNavMetadata } from "@/features/pulls/ReviewNavMetadata";
 import { ReviewOpenLocally } from "@/features/pulls/ReviewOpenLocally";
 import { DetachedWindowChrome } from "@/features/review-windows/DetachedWindowChrome";
+import { useAvailableActions, useHotkeysListener } from "@/lib/hotkeys/hotkeys";
 import "@/features/pulls/review-workbench.css";
 import {
   branchRulesOptions,
@@ -70,7 +76,9 @@ const layout = query.get("layout") ?? "vertical";
 const docked = mode === "docked";
 const preferenceDemo = query.has("prefs-demo");
 const codeHunkDemo = query.has("code-hunk-demo");
-const railDemo = query.has("rail-demo") || preferenceDemo;
+const heldMrRoute =
+  query.get("mode") === "held-mr" && query.get("docs") === "1";
+const railDemo = query.has("rail-demo") || preferenceDemo || heldMrRoute;
 const loadingDemo = query.has("loading");
 const loadingGate = loadingDemo
   ? new Promise<void>((resolve) =>
@@ -99,6 +107,7 @@ if (detached && query.get("platform") === "mac")
   document.documentElement.dataset.reviewMac = "";
 const localChanges = documentation && mode === "local-changes";
 const productionReview =
+  heldMrRoute ||
   detached ||
   conversation ||
   inlineDiscussion ||
@@ -125,6 +134,88 @@ const identity = {
 const repoPath = "/fixture/project";
 const mrUrl = "https://git.example.test/team/project/-/merge_requests/42";
 const headSha = "a".repeat(40);
+// Real MR fixture uses native acquisition budget, not direct DiffContent
+// bypass. 4,998-line pairs + one modified physical row fit the 5k row cap.
+// Oversized controls deliberately remain on the existing source-only fallback.
+const heldBase = "b".repeat(40);
+const heldFiles = heldMrRoute
+  ? Array.from({ length: 20 }, (_, i) => {
+      const path = `src/held/file-${String(i).padStart(2, "0")}.txt`;
+      const count =
+        i === 18
+          ? 10000
+          : i === 19
+            ? 50000
+            : i % 5 === 0
+              ? 4998
+              : i % 3 === 0
+                ? 2500
+                : 160;
+      const before = Array.from(
+        { length: count },
+        (_, j) => `file-${i} line-${j + 1} before\n`,
+      );
+      const after = [...before];
+      const at = count > 300 ? 199 : 79;
+      after[at] = `file-${i} line-${at + 1} changed\n`;
+      const patch =
+        `diff --git a/${path} b/${path}\nindex 1111aaa..2222bbb 100644\n--- a/${path}\n+++ b/${path}\n@@ -${at - 2},7 +${at - 2},7 @@\n` +
+        before
+          .slice(at - 3, at)
+          .map((x) => " " + x)
+          .join("") +
+        "-" +
+        before[at] +
+        "+" +
+        after[at] +
+        before
+          .slice(at + 1, at + 4)
+          .map((x) => " " + x)
+          .join("");
+      return {
+        path,
+        count,
+        before: before.join(""),
+        after: after.join(""),
+        patch,
+      };
+    })
+  : [];
+const heldByPath = new Map(heldFiles.map((file) => [file.path, file]));
+const heldPermit =
+  heldMrRoute && query.get("qualification") === "held"
+    ? {
+        repoPath,
+        number: identity.number,
+        lens: "origin" as const,
+        baseSha: heldBase,
+        headSha,
+        paths: new Map(heldFiles.map((f) => [f.path, f.path])),
+      }
+    : null;
+const heldReads: { command: string; path?: string }[] = [];
+if (heldMrRoute) {
+  Object.assign(window, {
+    heldPairProbe: {
+      gotoKeys: [] as {
+        trusted: boolean;
+        consumed: boolean;
+        inDiff: boolean;
+      }[],
+    },
+    heldMrProbe: {
+      copies: [] as { trusted: boolean; consumed: boolean; text: string }[],
+      reads: heldReads,
+      files: heldFiles.map(({ path, count }) => ({ path, count })),
+    },
+  });
+  setFullFilePreference(true);
+  setWordWrapPreference(true);
+  localStorage.setItem(
+    "gitdesktop.review.follow-file-content",
+    query.get("flow") === "continuous" ? "true" : "false",
+  );
+}
 const localPath = "/fixture/project/.worktrees/local-review";
 const localFile = "src/local-only.ts";
 const localStatus = {
@@ -155,6 +246,11 @@ if (query.get("theme") === "dark")
 installTransport({
   async invoke<T>(command: string, args?: Record<string, unknown>): Promise<T> {
     if (command.includes("diagnostic")) return undefined as T;
+    if (heldMrRoute)
+      heldReads.push({
+        command,
+        path: typeof args?.filePath === "string" ? args.filePath : undefined,
+      });
     // The real Commits workspace now opens its first available commit. Use
     // separate exact synthetic patches so a stale selection cannot look valid.
     if (commits && command === "forge_pr_commit_diff") {
@@ -198,13 +294,15 @@ installTransport({
       if (
         args?.repoPath !== repoPath ||
         args?.headSha !== headSha ||
-        args?.lens !== "origin"
+        args?.lens !== "origin" ||
+        (heldMrRoute && args?.number !== identity.number)
       )
         throw Error("Unexpected synthetic file scope");
       if (command === "git_pr_snapshot_files")
-        return [...files.map((file) => file.path), ...extraPaths].map(
-          (path) => ({ path, undecodable: false }),
-        ) as T;
+        return [
+          ...files.map((file) => file.path),
+          ...(heldMrRoute ? [] : extraPaths),
+        ].map((path) => ({ path, undecodable: false })) as T;
       if (!extraPaths.includes(String(args?.filePath)))
         throw Error("Unknown synthetic source");
       const text =
@@ -221,7 +319,11 @@ installTransport({
       } as T;
     }
     if (
-      (inlineDiscussion || designDiff || detached || reviewCenter) &&
+      (heldMrRoute ||
+        inlineDiscussion ||
+        designDiff ||
+        detached ||
+        reviewCenter) &&
       command === "git_pr_snapshot_comparison"
     ) {
       const path = args?.filePath;
@@ -538,23 +640,25 @@ if (documentation) {
     }),
   );
 }
-const files = [
-  {
-    path: "src/navigation/resolve.ts",
-    additions: codeHunkDemo ? 2 : 1,
-    deletions: codeHunkDemo ? 2 : 1,
-  },
-  { path: "src/navigation/snapshot.ts", additions: 1, deletions: 1 },
-  { path: "src/components/FileHeader.tsx", additions: 1, deletions: 1 },
-  { path: "README.md", additions: 1, deletions: 1 },
-  ...(preferenceDemo
-    ? Array.from({ length: 100 }, (_, i) => ({
-        path: `src/large/example-${String(i).padStart(3, "0")}.ts`,
-        additions: 1,
-        deletions: 1,
-      }))
-    : []),
-];
+const files = heldMrRoute
+  ? heldFiles.map((f) => ({ path: f.path, additions: 1, deletions: 1 }))
+  : [
+      {
+        path: "src/navigation/resolve.ts",
+        additions: codeHunkDemo ? 2 : 1,
+        deletions: codeHunkDemo ? 2 : 1,
+      },
+      { path: "src/navigation/snapshot.ts", additions: 1, deletions: 1 },
+      { path: "src/components/FileHeader.tsx", additions: 1, deletions: 1 },
+      { path: "README.md", additions: 1, deletions: 1 },
+      ...(preferenceDemo
+        ? Array.from({ length: 100 }, (_, i) => ({
+            path: `src/large/example-${String(i).padStart(3, "0")}.ts`,
+            additions: 1,
+            deletions: 1,
+          }))
+        : []),
+    ];
 const twoHunkPath = "src/navigation/resolve.ts";
 const twoHunkSource = (side: "old" | "new") =>
   Array.from({ length: 64 }, (_, i) =>
@@ -565,6 +669,11 @@ const twoHunkSource = (side: "old" | "new") =>
         : `const entry${i + 1} = source.get("package-${i + 1}");`,
   );
 function patch(path: string) {
+  if (heldMrRoute) {
+    const file = heldByPath.get(path);
+    if (!file) throw new Error("Unknown held fixture path");
+    return file.patch;
+  }
   if (codeHunkDemo && path === twoHunkPath) {
     const old = twoHunkSource("old");
     const next = twoHunkSource("new");
@@ -592,6 +701,25 @@ function patch(path: string) {
 // This full-context fixture uses exactly the displayed hunk, including the
 // replacement at line 13. Both versions end in a newline and contain 64 rows.
 function fixtureSnapshotComparison(path: string): PrSnapshotComparison {
+  if (heldMrRoute) {
+    const file = heldByPath.get(path);
+    if (!file) throw new Error("Unknown held fixture pair");
+    const bytes = (text: string) => ({
+      base64: file.count === 50000 ? null : btoa(text),
+      size: text.length,
+      mime: null,
+      tooLarge: file.count === 50000,
+    });
+    return {
+      baseSha: heldBase,
+      headSha,
+      oldPath: path,
+      newPath: path,
+      before: bytes(file.before),
+      after: bytes(file.after),
+      patch: file.patch,
+    };
+  }
   const displayed = patch(path);
   const rows = displayed.split("\n").slice(5, -1);
   const bytes = (excluded: "+" | "-") => {
@@ -632,6 +760,13 @@ const conversationData = productionReview
       reviewCenter,
     })
   : new Map<string, unknown>();
+if (heldMrRoute) {
+  const current = conversationData.get("forge_pr_view") as PrDetails;
+  conversationData.set("forge_pr_view", {
+    ...current,
+    gitlabDiffRefs: { baseSha: heldBase, startSha: "c".repeat(40), headSha },
+  });
+}
 if (commitLong) {
   const current = conversationData.get("forge_pr_view") as PrDetails;
   conversationData.set("forge_pr_view", {
@@ -1027,25 +1162,78 @@ function DetachedReviewFixture() {
     </TooltipProvider>
   );
 }
+function HeldRouteHotkeys() {
+  useHotkeysListener();
+  const ready = useAvailableActions();
+  return <span hidden data-goto-ready={String(ready.has("diff-go-to-line"))} />;
+}
+if (heldMrRoute)
+  document.addEventListener(
+    "keydown",
+    (event) => {
+      if (!event.ctrlKey || event.key.toLowerCase() !== "g") return;
+      const probe = (
+        window as unknown as {
+          heldPairProbe: {
+            gotoKeys: {
+              trusted: boolean;
+              consumed: boolean;
+              inDiff: boolean;
+            }[];
+          };
+        }
+      ).heldPairProbe;
+      const receipt = {
+        trusted: event.isTrusted,
+        consumed: false,
+        inDiff: !!document.activeElement?.closest("[data-gd-diff-row-focus]"),
+      };
+      probe.gotoKeys.push(receipt);
+      setTimeout(() => {
+        receipt.consumed = event.defaultPrevented;
+      }, 0);
+    },
+    true,
+  );
+if (heldMrRoute)
+  window.addEventListener("copy", (event) => {
+    const probe = (
+      window as unknown as {
+        heldMrProbe: {
+          copies: { trusted: boolean; consumed: boolean; text: string }[];
+        };
+      }
+    ).heldMrProbe;
+    // Real copy event reaches window after the shared React owner; synthetic
+    // fixture file only, no system clipboard reads.
+    probe.copies.push({
+      trusted: event.isTrusted,
+      consumed: event.defaultPrevented,
+      text: (event.clipboardData?.getData("text/plain") ?? "").slice(0, 1000),
+    });
+  });
 function mountFixture(shell: HTMLElement) {
   createRoot(shell).render(
     productionReview ? (
       <QueryClientProvider client={client}>
-        {detached ? (
-          <DetachedReviewFixture />
-        ) : (
-          <DocumentationFrame
-            renderContent={(host, reviewChatHost) => (
-              <RemotePrView
-                repoPath={repoPath}
-                number={identity.number}
-                titlebarHost={host}
-                reviewChatHost={reviewChatHost}
-                retainedDocument={reviewCenter}
-              />
-            )}
-          />
-        )}
+        {heldMrRoute && <HeldRouteHotkeys />}
+        <HeldMrPairPermitContext.Provider value={heldPermit}>
+          {detached ? (
+            <DetachedReviewFixture />
+          ) : (
+            <DocumentationFrame
+              renderContent={(host, reviewChatHost) => (
+                <RemotePrView
+                  repoPath={repoPath}
+                  number={identity.number}
+                  titlebarHost={host}
+                  reviewChatHost={reviewChatHost}
+                  retainedDocument={reviewCenter}
+                />
+              )}
+            />
+          )}
+        </HeldMrPairPermitContext.Provider>
       </QueryClientProvider>
     ) : (
       <Fixture />

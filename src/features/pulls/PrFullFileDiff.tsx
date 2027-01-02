@@ -25,6 +25,8 @@ import type { DiffLineAnchor } from "@/features/diff/DiffSurface";
 import { DiffContent } from "@/features/diff/DiffSurfaceLazy";
 import { useReportPaneSettled } from "@/features/diff/diff-pane-hold";
 import { type SlotRead, useSlotRead } from "@/features/diff/file-slot";
+import { useHeldMrPairQualification } from "@/features/diff/held-mr-pair-qualification";
+import { ViewportQualificationContext } from "@/features/diff/viewport-qualification";
 import { presentError } from "@/lib/error-summary";
 import type { PrSnapshotComparison } from "@/lib/git/api/pr-snapshot";
 import { FULL_OID_RE } from "@/lib/git/oid";
@@ -237,6 +239,26 @@ export function PrFullFileDiff({
         : undefined,
     [result, read.data],
   );
+  const heldPair = useHeldMrPairQualification({
+    repoPath,
+    number,
+    lens,
+    path,
+    headSha,
+    data: read.data,
+    ready:
+      enabled &&
+      result?.kind === "ready" &&
+      !recovery &&
+      !read.isPlaceholderData &&
+      !read.isPending &&
+      !read.isFetching &&
+      !read.isError &&
+      !read.isPaused,
+    held: review.held,
+    comparisonBase: review.comparison?.refs?.baseSha,
+    comparisonHead: review.comparison?.refs?.headSha,
+  });
   const pane = resolveDetailPane({
     pending: read.isPending,
     error: read.isError,
@@ -403,6 +425,12 @@ export function PrFullFileDiff({
         lineAnchors={lineAnchors}
       />
     );
+    if (heldPair)
+      body = (
+        <ViewportQualificationContext.Provider value={heldPair}>
+          {body}
+        </ViewportQualificationContext.Provider>
+      );
     if (discussions)
       body = (
         <InlineDiscussionGutters

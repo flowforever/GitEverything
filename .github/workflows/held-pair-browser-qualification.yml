@@ -11,6 +11,11 @@ concurrency:
 jobs:
   browser:
     if: github.repository_id == '1460836179' && github.ref == 'refs/heads/qualification/ge463-viewport' && github.actor_id == '1191872'
+    name: Chromium ${{ matrix.route }}
+    strategy:
+      fail-fast: false
+      matrix:
+        route: [shared, real-mr]
     runs-on: ubuntu-26.04
     timeout-minutes: 35
     env:
@@ -33,12 +38,20 @@ jobs:
           echo "GE_HELD_PAIR_OUTPUT=$RUNNER_TEMP/ge-held-pair-browser" >> "$GITHUB_ENV"
           git rev-parse HEAD HEAD^{tree} > "$RUNNER_TEMP/ge-held-pair-browser/source.txt"
           google-chrome --version > "$RUNNER_TEMP/ge-held-pair-browser/chrome-version.txt"
+          printf '%s\n' "${{ matrix.route }}" > "$RUNNER_TEMP/ge-held-pair-browser/route.txt"
       - name: Actual trusted Chromium synthetic fixture
-        run: node test/qualified-pair-browser/check.mjs
+        env:
+          GE_QUAL_ROUTE: ${{ matrix.route }}
+        run: |
+          if [ "$GE_QUAL_ROUTE" = real-mr ]; then
+            node test/qualified-pair-browser/check.mjs --real-mr
+          else
+            node test/qualified-pair-browser/check.mjs
+          fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
-          name: held-pair-browser-${{ github.run_id }}
+          name: held-pair-browser-${{ github.run_id }}-${{ matrix.route }}
           path: ${{ env.GE_HELD_PAIR_OUTPUT }}
           if-no-files-found: error
           retention-days: 7

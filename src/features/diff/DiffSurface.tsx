@@ -1678,7 +1678,9 @@ function RenderedDiff({
         sources: presentedSources,
         mode: viewMode,
         wrap: wordWrap,
-        full: preferFullFile,
+        // MR Full-file arrives as an already verified complete patch and exact
+        // pair, not an internal expand preference. Qualification only.
+        full: preferFullFile || fullContext,
         eligible:
           !!scrollerRef &&
           (viewMode === "unified" || wordWrap) &&
@@ -1715,6 +1717,7 @@ function RenderedDiff({
       viewMode,
       wordWrap,
       preferFullFile,
+      fullContext,
       scrollerRef,
       expanded,
       deferredText,

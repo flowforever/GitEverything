@@ -1,6 +1,13 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import {
+  act,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import {
   afterEach,
   beforeAll,
@@ -10,8 +17,18 @@ import {
   it,
   vi,
 } from "vitest";
+import {
+  HeldMrPairPermitContext,
+  heldMrPairReceipt,
+} from "@/features/diff/held-mr-pair-qualification";
+import {
+  setFullFilePreference,
+  setWordWrapPreference,
+} from "@/features/diff/view-preferences";
+import { findSharedViewport } from "@/features/diff/viewport-shared-bridge";
 import { PrFullFileDiff } from "@/features/pulls/PrFullFileDiff";
 import { PrFilesPane } from "@/features/pulls/RemotePrViewParts";
+import { ReviewComparisonContext } from "@/features/pulls/review-comparison-context";
 import { gitObjectsPresent } from "@/lib/git/api";
 import {
   gitPrSnapshotComparison,
@@ -396,4 +413,213 @@ describe("full file comparison loading and identical versions", () => {
     await waitFor(() => expect(full).toHaveTextContent("prepared text"));
     expect(comparison).toHaveBeenCalledOnce();
   });
+});
+
+describe("held actual MR native pair qualification", () => {
+  beforeAll(async () => {
+    await import("@/features/diff/DiffSurface");
+  }, 30000);
+  const first = "src/held/first.txt",
+    second = "src/held/second.txt";
+  const permit = {
+    repoPath: REPO,
+    number: 7,
+    lens: "origin" as const,
+    baseSha: BASE,
+    headSha: HEAD,
+    paths: new Map([
+      [first, first],
+      [second, second],
+    ]),
+  };
+  const refs = {
+    headSha: HEAD,
+    targetBranch: "main",
+    refs: { baseSha: BASE, startSha: "c".repeat(40), headSha: HEAD },
+  };
+  function nativePair(path: string, count = 160) {
+    const before = Array.from(
+      { length: count },
+      (_, i) => `${path} line-${i + 1} before\n`,
+    );
+    const after = [...before],
+      at = 79;
+    after[at] = `${path} line-80 changed\n`;
+    const patch =
+      `diff --git a/${path} b/${path}\n--- a/${path}\n+++ b/${path}\n@@ -77,7 +77,7 @@\n` +
+      before
+        .slice(76, 79)
+        .map((x) => " " + x)
+        .join("") +
+      "-" +
+      before[at] +
+      "+" +
+      after[at] +
+      before
+        .slice(80, 83)
+        .map((x) => " " + x)
+        .join("");
+    const bytes = (text: string) => ({
+      base64: btoa(text),
+      mime: null,
+      tooLarge: false,
+      size: text.length,
+    });
+    return {
+      baseSha: BASE,
+      headSha: HEAD,
+      oldPath: path,
+      newPath: path,
+      before: bytes(before.join("")),
+      after: bytes(after.join("")),
+      patch,
+    };
+  }
+  it("rejects missing permit, stale comparison, wrong owner/lens/repo/path, OID and absent side even when same filename exists", () => {
+    const data = nativePair(first);
+    const actual = {
+      repoPath: REPO,
+      number: 7,
+      lens: "origin" as const,
+      path: first,
+      headSha: HEAD,
+      data,
+      ready: true,
+      held: false,
+      comparisonBase: BASE,
+      comparisonHead: HEAD,
+    };
+    expect(heldMrPairReceipt(permit, actual)).toMatchObject({
+      repoPath: REPO,
+      path: first,
+      oldPath: first,
+      oldRevision: BASE,
+      newRevision: HEAD,
+    });
+    expect(heldMrPairReceipt(null, actual)).toBeNull();
+    for (const patch of [
+      { repoPath: "/foreign" },
+      { number: 8 },
+      { lens: "upstream" as const },
+      { path: second },
+      { ready: false },
+      { held: true },
+      { comparisonBase: "b".repeat(40) },
+      { comparisonHead: "c".repeat(40) },
+      { data: { ...data, oldPath: null } },
+      { data: { ...data, baseSha: "c".repeat(40) } },
+    ]) {
+      expect(heldMrPairReceipt(permit, { ...actual, ...patch })).toBeNull();
+    }
+  });
+  it.each([false, true])(
+    "qualifies actual PrFilesPane native Full-file selection and oversized fallback (continuous=%s)",
+    async (follow) => {
+      setFullFilePreference(true);
+      setWordWrapPreference(true);
+      snapshot.mockResolvedValue(
+        [first, second].map((path) => ({ path, undecodable: false })),
+      );
+      comparison.mockImplementation(async (_repo, _number, _head, path) =>
+        nativePair(path, path === first ? 160 : 10000),
+      );
+      // Same real renderer and data query as RemotePrView; no mocked viewer.
+      const query = client("unified");
+      function Pane() {
+        const [path, setPath] = useState(first);
+        return (
+          <QueryClientProvider client={query}>
+            <ReviewComparisonContext.Provider
+              value={{ comparison: refs, held: false }}
+            >
+              <HeldMrPairPermitContext.Provider value={permit}>
+                <div
+                  style={{
+                    height: 800,
+                    display: "flex",
+                    flexDirection: "column",
+                  }}
+                >
+                  <PrFilesPane
+                    files={[first, second].map((path) => ({
+                      path,
+                      additions: 1,
+                      deletions: 1,
+                    }))}
+                    effectivePath={path}
+                    onSelectPath={setPath}
+                    fileDiffLookup={(path) => nativePair(path).patch}
+                    fileDiff={{
+                      filePath: path,
+                      text: nativePair(path).patch,
+                      isBinary: false,
+                      isTruncated: false,
+                    }}
+                    isPending={false}
+                    isError={false}
+                    isFetching={false}
+                    repoPath={REPO}
+                    lens="origin"
+                    number={7}
+                    blameRev={HEAD}
+                    provider="gitlab"
+                    continuous={{ follow, lineWidgetFor: () => undefined }}
+                  />
+                </div>
+              </HeldMrPairPermitContext.Provider>
+            </ReviewComparisonContext.Provider>
+          </QueryClientProvider>
+        );
+      }
+      const ui = render(<Pane />);
+      try {
+        const host = await waitFor(
+          () => {
+            const node = ui.container.querySelector<HTMLElement>(
+              '[data-flow-current="true"] [data-qualified-pair-viewport]',
+            );
+            expect(node).toBeTruthy();
+            return node!;
+          },
+          { timeout: 10000 },
+        );
+        const access = findSharedViewport(host)!;
+        expect(access.model.scope).toMatchObject({
+          path: first,
+          oldRevision: BASE,
+          newRevision: HEAD,
+        });
+        expect(access.model.resolve("new", 160)?.line.raw).toBe(
+          `${first} line-160 before\n`,
+        );
+        expect(comparison).toHaveBeenCalledWith(REPO, 7, HEAD, first, "origin");
+        await userEvent.click(
+          ui.container.querySelector(
+            `[role="treeitem"][data-path="${second}"]`,
+          )!,
+        );
+        expect(
+          await screen.findByText(
+            "Full comparison is too large. Showing one version at a time.",
+          ),
+        ).toBeVisible();
+        expect(
+          ui.container.querySelector(
+            '[data-flow-current="true"] [data-qualified-pair-viewport]',
+          ),
+        ).toBeNull();
+        expect(comparison).toHaveBeenCalledWith(
+          REPO,
+          7,
+          HEAD,
+          second,
+          "origin",
+        );
+      } finally {
+        setFullFilePreference(false);
+        setWordWrapPreference(false);
+      }
+    },
+    20000,
+  );
 });

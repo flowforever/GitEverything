@@ -50,12 +50,24 @@ function Embedded({ model, scrollerRef, dark, onRequestComment }: Props) {
     [highlights, setHighlights] = useState<SourceFindRange[]>([]),
     [scrollHost, setScrollHost] = useState<HTMLElement | null>(null);
   useLayoutEffect(() => {
-    setScrollHost(
+    const local =
       scrollerRef.current ??
-        host.current?.closest<HTMLElement>("[data-mr-review-scroller]") ??
-        null,
+      host.current?.closest<HTMLElement>("[data-mr-review-scroller]") ??
+      null;
+    // Actual MR cards disable their nested vertical scroll container. Only
+    // the enclosing, exact path-owned flow section may lend its scroll owner.
+    const card = local?.closest<HTMLElement>("[data-review-flow-path]");
+    const flow = card?.closest<HTMLElement>(
+      "[data-mr-review-flow][data-mr-review-scroller]",
     );
-  }, [scrollerRef]);
+    setScrollHost(
+      card?.dataset.reviewFlowPath === model.scope.path &&
+        flow &&
+        flow.contains(card)
+        ? flow
+        : local,
+    );
+  }, [scrollerRef, model.scope.path]);
   const getScrollElement = useCallback(() => scrollHost, [scrollHost]);
   const virtual = useVirtualizer({
     count: model.rows.length,
