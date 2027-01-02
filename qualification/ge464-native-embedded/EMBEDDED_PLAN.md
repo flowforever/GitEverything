@@ -1,0 +1,254 @@
+# #464: Same-native-window isolation qualification and safe migration
+HELD synthetic only. No production default change, no normal package build.
+Current production source audited at exact master
+421d00749a356e03fba24198b20ab3b5fd4b3822 (#465 merged). Existing held
+successful native experiment exact120b214547151867fa7b07371d6de63de836fe16,
+workflow53264724230, all3 actual PASS, distinct native windows in one
+Tauri application; artifact hashes/evidence in separate durable note.
+This candidate is the next narrower experiment: actual same-native-parent
+embedded children, responsiveness, native selection and real focused peer
+input during synthetic fault. It deliberately does NOT qualify native child
+destruction, renderer process mapping, recovery, signed product or hard
+arbitrary-JS isolation.
+
+## Exact production findings
+- src/App.tsx blob 6bf0c88df86a3046ccf65299a05433b29faa2009 lines532–659:
+  shell, titlebars and WorkDocumentBar plus ReviewDocumentPanels and
+  RepositoryView are one React tree and one renderer. App-level portals
+  deliver repo/MR toolbar/chat to shell. Settings/help remain same tree.
+- src/features/review-windows/ReviewDocumentPanels.tsx
+  8a6c6e80050d27117f781464481234932264eeb4 lines27–100: #465 memo panel,
+  hidden Activity and exact [id,repoPath] retainedAttachmentHost.
+  Good for render fanout and owner sweep; does not separate JS scheduling.
+- WorkDocumentBar.tsx b10455eabacba0913451308be21e6c78874a4658 retains exact
+  draft/attachment close guard, navigation and all layout behaviors.
+- src/main.tsx bfb5d149fdb9137b9eb20cc76b9044364145cb19 lines44–48,93–120:
+  getCurrentWindow().label selects App/detached routes, one QueryClient
+  per complete React startup. A child in main shares WINDOW label; blindly
+  loading current index boots full App, global links, analytics,
+  listeners and duplicated work. Need explicit shell/content boot role
+  from verified child identity, not URL-derived authority.
+- src-tauri/Cargo.toml 1087a247ae12d523b0a0c60b12c0e0b728b78050 lines21–44:
+  existing native-companion-fixture separate binary precedent; shipped
+  Tauri features tray-icon, no unstable. tauri.conf.json
+  9b674eb6f396bbba9ad5193ef4ce1b26a79cba15 has single window; actual
+  product release overlays remain independent. No normal config change.
+- src-tauri/src/lib.rs 34ba84aa2fd9dea0a6cb9d2ffc353357a2c4cda1 lines150–176,
+  253–266: managed HostContexts attach_main_window on actual main
+  WebviewWindow. Main WindowEvent::Destroyed clears SourcePreviews
+  and retires broker. Main is authority and must survive document fault.
+  Normal invoke_handler registers numerous native commands.
+- app_menu.rs 2f2af2503a458107442fede3e4211643f85a0036 lines219–237 emits into
+  renderer; existing setup macOS only. tray.rs
+  0a24e42acc680145bfe9af0d1628020d1ce7b3d1 lines236,248 forwards detached
+  close to JS. Need native-direct recovery/selection commands outside
+  renderer. Preserve ordinary app menu actions and draft/modal guards.
+- review_windows.rs d991585a53f07d5b302e58dd9d92464c6ebd4f93 and
+  repo_windows.rs d99870835b99c56779f5378a47b0d9c8fe20c26b build detached
+  windows on same app/index.html, unique WINDOW labels and ready/return
+  IPC; no explicit process isolation or same-window layout.
+- review bridge.ts 6df6ad419b6a731efc4dc05956710decf0e33c20 lines58–82
+  captureReview refuses active/cancelling/queued AI Chat and staged image
+  owners because Channel belongs to original renderer. Failed JS cannot
+  capture its own snapshot. Existing guard remains fail-closed.
+- Terminal.tsx d586be9fda0bedbbf45f31d85166e4530245271c lines127–131 calls
+  ptyClose on unmount; pty.rs 116a93000d36d93a450be4a1a170012a7b6a8921
+  actually tears down task/process with generation controls. Before UI
+  replacement, move subscription attach/detach outside process ownership.
+  Explicit Stop remains user action; no cancel/restart on remount.
+
+## Mandatory security seam before any production child added to main
+Existing default capability src-tauri/capabilities/default.json
+8fbb437e8b54fd2430422d675e8305430cff5990 matches windows:["main"] and
+grants core/window, opener, store, dialog, updater, process, broad HTTP
+including arbitrary http/https. Tauri capability semantics: if a window
+matches, ALL its webviews get that capability regardless of webview labels;
+multiple capabilities union permissions. Adding child views to current
+main would inherit broad authority even with narrow new child ACL.
+Existing review/repo capabilities 1e0e56d0… and 3deb9b99… match detached
+WINDOW labels, cannot safely repurpose them for embedded children.
+Also Tauri app commands registered in invoke_handler are available by
+default to all app windows/webviews unless explicit app command permissions
+are established. Per-webview plugin ACL alone is insufficient.
+
+Before product activation:
+1. Move main capabilities to exact shell WEBVIEW label; remove parent-main
+   broad window match. Define least-privileged content webview roles with
+   exact native labels; no wildcard where roles differ; no direct
+   updater/process/shell/personal stores/provider credential access.
+2. Explicit app-command allowlist/deny-default; native command gateway
+   injects actual Webview identity, checks host-owned lease/document/
+   generation/native incarnation/revision/path policy. Parent Window label
+   not authority; payload-supplied label/nonce not source proof. Native user
+   confirmation for writes/recovery remains separate, existing extension/
+   checkout/provider authorization unchanged.
+3. Native HostContexts continue owning true main authority; migrate
+   specifically scoped shell principal only after existing host-attached
+   native commands adapted. Never grant content a main or detached
+   capability merely because it occupies same window.
+4. Local trusted frontend entry only; block external navigation/popups in
+   content, no new remote/global API exposure. Production current CSP is
+   null in base config; review effective release config and supply separate
+   constrained content CSP/permissions. Synthetic new fixture embeds only
+   bounded local test HTML/CSS/JS.
+5. Test denied custom/plugin commands from wrong child, stale generation,
+   same window different child, provider/repo/revision mismatch, detached
+   owner and shell. Verify no new broad capability inherited by wildcard,
+   no automatic provider write, session/task execution or extension
+   permission. Release-blocking security gate.
+
+## Architecture and UI parity
+Actual native parent stays stable. Host actor (Rust) owns exact document
+identity/order/focus/history, native fallback recovery menu/tray,
+bounds, renderer leases and journal. Protected shell view displays
+tab/sidebar/titlebar snapshots, not source of truth; it cannot block native
+fallback if its own renderer hangs. Content views render MR/Repo only,
+separate navigation state, scoped immutable data; no full App duplication,
+no hidden action-only RepositoryView with global authority.
+One selected child or bounded warm pool, not 20 full engines by default.
+Create on demand; park/evict only after native acknowledged journal and
+task/attachment ownership safe. Preserve open tabs/history/drafts; switch
+while content suspect. No auto reload legacy unknown edits.
+
+Cross-document portals cannot target shell DOM. Replace toolbar/chat
+portal with typed shell action descriptors and exact guarded commands,
+selection/version ownership, availability and keyboard/accessibility focus.
+Keep three layouts (horizontal/expanded/compact), themes/zoom/titlebar
+centerlines, 8px gutters/46px compact rail, all modal/focus guards, no
+additional detached windows by default. Native child position/size
+coordinated from verified shell layout snapshots with logical/physical
+scale conversion and native layout epoch; CSS clipping/z-index cannot
+cross native surfaces. Modal spanning parent needs native hide/disable
+child or native overlay and verified focus trap. Test search popovers,
+context menu, drag bounds, sidebar resize, wallpaper opacity, tooltips,
+zoom, IME/accessibility, high DPI and native drag.
+Native fallback controls always available; selected child real user
+action proof cannot rely on JS focus alone.
+
+## Process and lifetime boundaries (separate from selected-peer proof)
+Tauri 2.12.2 Window::add_child requires desktop unstable feature; child
+Webview::set_focus/position/size/close available, fixed bounds unless
+auto resize enabled. Create on worker after setup to avoid synchronous
+Windows WebView2 event-handler deadlock. Webview command args inject
+actual child label, unlike parent Window. Public Tauri generic WebviewEvent
+in exact runtime family exposes drag/drop, not native child Destroyed,
+focus or process termination proof. Do not fabricate native destruction
+from close() return, app.get_webview missing, parent Destroyed or timeout.
+Actual engine termination and native child-view destruction are distinct:
+if process-lost already observed, only managed acknowledged editor and
+safe resources recovered; if view removed but process continues, prove
+exact child disconnected/fenced without killing group.
+
+- Windows: WebView2 shares browser+renderer process groups per UDF;
+  a renderer can serve multiple views using same UDF. First held child
+  fixture uses default/shared origin as observation, not guarantee.
+  Dedicated private UDF/environment per protected shell and bounded
+  content group for stronger isolation, public BrowserProcessId,
+  Environment.GetProcessInfos / ProcessExtendedInfos where supported,
+  ProcessFailed and BrowserProcessExited receipts. Map actual view to
+  environment/group and associated frames; shared browser ID not unique
+  renderer PID. Native HWND/topology proves geometry not process mapping.
+  No terminating entire shared environment or deleting live owner UDF.
+- macOS: WKWebView content process is separate from app, but newer WebKit
+  explicitly deprecates multiple WKProcessPools to force separation.
+  Separate WKWebsiteDataStore isolates browsing data, not unique renderer PID.
+  Wry/Tauri data-store ID not strict process isolation. Public
+  WKNavigationDelegate webViewWebContentProcessDidTerminate reports exact
+  view's content loss; preserve original navigation delegate/ownership and
+  fail closed if unsupported callbacks. No private WebKit PID APIs, no
+  different WKWebViews=unique process claim. Shared failure disqualifies
+  hard isolation. Signed helper owning separate native content window as
+  last resort or separately engineered cross-process compositor/renderer
+  with actual IME/input/accessibility; no silent tab-to-window UX change.
+- Linux: WebKitGTK related-view may share process/network; historically
+  multiple secondary processes mostly per-view but allows sharing,
+  process-model API deprecated. WebContext/store labels not PID proof.
+  WebKitGTK web-process-terminated exact view + native widget destroy
+  receipts; page-id not renderer PID. Test X11 child and Wayland separately
+  (Wry X11 child vs GTK Fixed/container). No broad process-name kill.
+  If same-window groups cannot be proven, isolate helper processes and
+  disclose any embedding/Wayland UX limitation.
+
+## Native durable operation ownership before destructive recovery
+Host write-ahead journal for MR comment/description/thread/chat input,
+draft slots and selected scroll/file/commit; native exact revision/version
+receipt precedes visible committed edit, no implicit recovery of unsent
+legacy input. Attachments host/generation-owned, not sweep on remount;
+pending stage/attachment holds block unsafe close/replace.
+Move PTY to host session; recovered view attaches to output ring and exact
+session, subscriptions detach without ptyClose; explicit Stop only.
+AI Chat host controller owns running session, stream, queued sends and
+abort; attach exact stream/turn with bounded receipt/replay of output,
+never resend on timeout or recreate active native task.
+Git/provider/native mutation stable operation ID, intent and authoritative
+completion receipt independent of renderer; pending op not copied/retried.
+Explicit native recovery approval and typed exact engine-loss/destroy receipt
+with generation fence. If no proof, park old owner, allow switch, read-only
+last acknowledged preview/wait, disclose uncertainty; preserve user edits
+and current close policy.
+
+## Held minimal embedded qualification now
+Standalone folder, distinct synthetic identifier and workflow branch,
+only Tauri unstable feature in this fixture. Actual one Window and three
+child views via add_child; shell top and A/B side-by-side fixed nonoverlap
+960×640 logical, check parent count, three child labels, exact parent
+identity, positions/sizes against actual native scale. Default same
+origin/storage (baseline observation, NOT per-process guarantee).
+Native menu actual key reused from sixth successful fixture; Windows actual
+menu Alt/Down/Enter only, CtrlAltJ unverified. Actual selected B native
+Webview.set_focus on same parent, second external actual OS key z after
+armed receipt, only B with actual trusted keydown/document.hasFocus can
+report exact native label and one-shot token. No synthesized JS key or
+direct native callback. Host/shell+peer IPC and native main loop throughout
+actual A synchronous 5-second fault, same 350ms per-round, >=12 qualifying
+rounds, >=3 selected peer heartbeat receipts, native menu and trusted
+focused B input before 4900ms, real begin/end 4.9–7s, watchdogs unchanged.
+Synthetic journal/staged PNG ownership preserved, suspect destruction/close
+refused; NO child close/recreate/destructive recovery. Different final
+marker PASS native_gui_same_window_embedded_probe with
+child_destroy_not_qualified=true. Driver demands both actual keys and
+successful process exit. Do not count as previous full recovery PASS.
+A/B both visible nonoverlap; actual selected full-area hide/show/reparent,
+overlapping overlays and three real layouts are next qualification.
+Process snapshots only observation, no engine-to-view PID mapping here.
+All changed source exclusively standalone fixture, never production import.
+
+## Subsequent gates
+A. Compile/run exact minimal probe all three OS; real same-window focus
+   and key, no blind route retries. If default group sharing fails,
+   compare explicit Win UDF / Mac data store+public termination / Linux
+   context variants with process/group identity receipts & platform
+   adapter. If strict isolation cannot be proven, retain native safe
+   fallback and propose helper/engine alternatives for product decision.
+B. Actual same-window child loss/close/replacement adapters, exact
+   view/engine process grouping, stale generation and independent peer/shell
+   through crash (not just busy loop), safe checkpoint, 20 open documents
+   and bounded active pool; close/reopen, rapid switching, hidden/minimized,
+   resize/DPI, keyboard/modal/IME/accessibility and three layouts.
+C. Production authority/draft/task migration and security gates before
+   enabling any product child. Opt-in only after actual qualification;
+   existing #465 safe performance fix remains default.
+D. Native signed package formal E2E reuse already produced signed package,
+   no repeated builds for E2E. Fault injection standalone non-admitting
+   fixture only; no historical E2E admission nor signed product claim.
+
+Primary documentation:
+https://docs.rs/tauri/2.12.2/tauri/window/struct.Window.html
+https://docs.rs/tauri/2.12.2/tauri/webview/struct.WebviewBuilder.html
+https://docs.rs/tauri/latest/tauri/webview/struct.Webview.html
+https://docs.rs/tauri/latest/tauri/enum.WebviewEvent.html
+https://v2.tauri.app/reference/acl/capability/
+https://v2.tauri.app/security/capabilities/
+https://learn.microsoft.com/microsoft-edge/webview2/concepts/process-model
+https://learn.microsoft.com/microsoft-edge/webview2/concepts/process-related-events
+https://developer.apple.com/documentation/webkit/wkprocesspool
+https://developer.apple.com/documentation/webkit/wknavigationdelegate/webviewwebcontentprocessdidterminate(_:)
+https://webkitgtk.org/reference/webkit2gtk/stable/class.WebView.html
+https://webkitgtk.org/reference/webkit2gtk/stable/signal.WebView.web-process-terminated.html
+https://docs.rs/wry/0.57.0/wry/struct.WebContext.html
+
+Local no Cargo/WebKitGTK development headers/display; actual native child
+compile/run not performed. AST syntax and local pure Rust20/20, JS2/2,
+Win32 logic7/7, POSIX3/3 from candidate. No branch/push/CI triggered.
+Native child API, positioning, focus/permission and shared renderer
+constraints remain actual hosted qualification.

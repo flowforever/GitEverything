@@ -1,0 +1,13 @@
+[package]
+name = "ge464-native-embedded-fixture"
+version = "0.0.1"
+edition = "2021"
+publish = false
+[build-dependencies]
+tauri-build = "=2.7.2"
+[dependencies]
+tauri = { version = "=2.12.2", features = ["unstable"] }
+# Exact engine versions from source baseline Cargo.lock; no extra engine
+# features activated by these pins.
+tauri-runtime-wry = { version = "=2.12.1", default-features = false }
+wry = { version = "=0.57.0", default-features = false }
