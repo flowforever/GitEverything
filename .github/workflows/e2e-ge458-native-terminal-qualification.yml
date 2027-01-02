@@ -29,8 +29,8 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 75
     env:
-      GE_EXPECTED_PARENT: 7ad1cf09e788263da23719cf5d18b3b44ed0593c
-      GE_EXPECTED_PARENT_TREE: 45b7b030517429fd5d0c4b592cb00da2083f46eb
+      GE_EXPECTED_PARENT: 32de0dbd694c69cd495bdbaae0e1a2423431e09b
+      GE_EXPECTED_PARENT_TREE: 596946ef5fe354da52e85952c03fa00e7c658a54
       GE_WORKFLOW_PATH: .github/workflows/e2e-ge458-native-terminal-qualification.yml
       GE_UBUNTU_IMAGE: ubuntu@sha256:59ece4bf6b7ecc5850550e13c2703fd252715fa4b0108bddb402651f68274c4c
       GE_UBUNTU_CONFIG: sha256:5460c829cde1fdfeda7739cb11ab3368202f5a8e11767112f818355727bc4a48
@@ -135,7 +135,7 @@ jobs:
           }
           for p,blob in locked.items():assert git("rev-parse","HEAD:"+p)==blob and git("hash-object",p)==blob
           wf=env["GE_WORKFLOW_PATH"]
-          assert git("rev-parse","HEAD^:"+wf)=="58615c09cf6f59c789686c7958ce30977a146fac"
+          assert git("rev-parse","HEAD^:"+wf)=="be556223434479f7ecfc86c2f87bea33b9f86c45"
           raw=pathlib.Path(wf).read_bytes();assert git("hash-object",wf)==git("rev-parse","HEAD:"+wf)
           files[wf]={"blob":git("rev-parse","HEAD:"+wf),"bytes":len(raw),"sha256":hashlib.sha256(raw).hexdigest()}
           source={"sourceSha":git("rev-parse","HEAD"),"sourceTree":git("rev-parse","HEAD^{tree}"),
@@ -410,12 +410,25 @@ jobs:
               r.get("target",{}).get("name")=="gitdesktop_lib" and r.get("profile",{}).get("test") is True and r.get("executable")]
           assert len(artifacts)==1,"Expected exactly one actual libtest ELF"
           chosen=artifacts[0]
+          assert chosen["package_id"]=="path+file:///build/source/src-tauri#gitdesktop@0.14.0"
+          assert chosen["manifest_path"]=="/build/source/src-tauri/Cargo.toml"
           assert chosen["target"]["src_path"]=="/build/source/src-tauri/src/lib.rs"
-          path=pathlib.PurePosixPath(chosen["executable"])
-          assert path.parent==pathlib.PurePosixPath("/build/target/debug/deps") and re.fullmatch(r"gitdesktop_lib-[a-f0-9]+",path.name)
+          assert chosen["target"]["test"] is True and chosen["fresh"] is False
+          assert chosen["filenames"]==[chosen["executable"]]
+          # Actual Cargo 1.101.0 artifact in run 53270008265, not a glob or
+          # fallback: this mixed crate-type library test uses build/<pkg>/<hash>/out.
+          # The unit hash is tied to the exact executable filename.
+          raw_path=chosen["executable"]
+          match=re.fullmatch(r"/build/target/debug/build/gitdesktop/([0-9a-f]{16})/out/gitdesktop_lib-\1",raw_path)
+          assert match is not None,"Unexpected exact Cargo libtest executable path"
+          path=pathlib.PurePosixPath(raw_path)
           f=root/"build"/path.relative_to("/build")
-          assert f.is_file() and not f.is_symlink() and f.resolve()==f and f.stat().st_mode & stat.S_IXUSR
-          assert all(not p.is_symlink() for p in [root/"build",root/"build/target",root/"build/target/debug",root/"build/target/debug/deps"])
+          for directory in [root,*[root/pathlib.Path(*f.relative_to(root).parts[:i]) for i in range(1,len(f.relative_to(root).parts))]]:
+              st=directory.lstat()
+              assert stat.S_ISDIR(st.st_mode) and st.st_uid==os.getuid() and st.st_gid==os.getgid()
+          st=f.lstat()
+          assert stat.S_ISREG(st.st_mode) and st.st_uid==os.getuid() and st.st_gid==os.getgid() and st.st_mode & stat.S_IXUSR
+          assert f.resolve()==f
           dst=root/"program/terminal-test"
           assert not dst.exists()
           shutil.copyfile(f,dst);dst.chmod(0o500)
