@@ -10,7 +10,7 @@ import {
 } from "@/features/diff/view-preferences";
 import { ViewportQualificationContext } from "@/features/diff/viewport-qualification";
 import { createReviewLineWidget } from "@/features/pulls/ReviewComposer";
-import { dispatchAction } from "@/lib/hotkeys/handler-registry";
+import { useAvailableActions, useHotkeysListener } from "@/lib/hotkeys/hotkeys";
 import { MrDocumentDraftScope } from "@/lib/pulls/mr-document-drafts";
 import { DEFAULT_SETTINGS } from "@/lib/settings/heal";
 import { settingsKeys } from "@/lib/settings/queries";
@@ -92,8 +92,31 @@ type Probe = {
   clicks: { id: string; trusted: boolean; time: number; raf?: number }[];
   longTasks: { start: number; duration: number }[];
   nativeCalls: string[];
+  gotoKeys: {
+    trusted: boolean;
+    consumed: boolean;
+    inDiff: boolean;
+    time: number;
+  }[];
 };
-const probe: Probe = { clicks: [], longTasks: [], nativeCalls };
+const probe: Probe = { clicks: [], longTasks: [], nativeCalls, gotoKeys: [] };
+document.addEventListener(
+  "keydown",
+  (event) => {
+    if (!event.ctrlKey || event.key.toLowerCase() !== "g") return;
+    const record = {
+      trusted: event.isTrusted,
+      consumed: false,
+      inDiff: !!document.activeElement?.closest("[data-gd-diff-row-focus]"),
+      time: performance.now(),
+    };
+    probe.gotoKeys.push(record);
+    setTimeout(() => {
+      record.consumed = event.defaultPrevented;
+    }, 0);
+  },
+  true,
+);
 Object.assign(window, { heldPairProbe: probe });
 new PerformanceObserver((list) => {
   for (const entry of list.getEntries())
@@ -122,6 +145,15 @@ document.addEventListener(
 document.documentElement.dataset.appBrand = "giteverything";
 document.documentElement.dataset.heldMode = qualify ? "qualified" : "vendor";
 document.documentElement.dataset.heldLayout = layout;
+// Install the same actual application listener under its QueryClient. A
+// test-only status marker observes real handler registration; it cannot dispatch.
+function HotkeyStatus() {
+  useHotkeysListener();
+  const available = useAvailableActions();
+  return (
+    <span hidden data-goto-ready={String(available.has("diff-go-to-line"))} />
+  );
+}
 function Fixture() {
   const [index, setIndex] = useState(0),
     [hits, setHits] = useState(0),
@@ -147,6 +179,7 @@ function Fixture() {
   );
   return (
     <QueryClientProvider client={client}>
+      <HotkeyStatus />
       <MrDocumentDraftScope id="held-browser-document">
         <div
           style={{ height: "100dvh", display: "flex", flexDirection: "column" }}
@@ -170,18 +203,6 @@ function Fixture() {
               onClick={() => setHits((x) => x + 1)}
             >
               Unrelated action {hits}
-            </button>
-            <button
-              type="button"
-              id="goto"
-              onClick={() => {
-                document
-                  .querySelector<HTMLElement>("[data-gd-diff-row-focus]")
-                  ?.focus();
-                dispatchAction("diff-go-to-line");
-              }}
-            >
-              Fixture invokes shared Goto
             </button>
             <button type="button" id="held" onClick={() => setHeld((x) => !x)}>
               Hold comparison {String(held)}

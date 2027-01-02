@@ -20,7 +20,8 @@ const evidence = {
   scenarios: [],
   status: "incomplete",
 };
-let server, chrome, socket;
+let server, chrome, socket, closeBrowser, captureFailure;
+let primaryFailure;
 const failures = [];
 async function until(test, name, timeout = 45000) {
   const deadline = performance.now() + timeout;
@@ -83,7 +84,7 @@ try {
       `--user-data-dir=${path.join(root, "profile")}`,
       "about:blank",
     ],
-    { stdio: ["ignore", "ignore", "pipe"] },
+    { stdio: ["ignore", "ignore", "pipe"], detached: true },
   );
   // Deliberately retain Chromium sandbox; a missing capability is a failed qualification.
   chrome.on("error", (e) => {
@@ -110,6 +111,13 @@ try {
   });
   let sequence = 0;
   const pending = new Map();
+  socket.addEventListener("close", () => {
+    for (const request of pending.values()) {
+      clearTimeout(request.timer);
+      request.reject(new Error("CDP socket closed"));
+    }
+    pending.clear();
+  });
   socket.addEventListener("message", (e) => {
     const message = JSON.parse(e.data);
     if (message.method === "Runtime.exceptionThrown")
@@ -152,6 +160,14 @@ try {
       throw new Error(JSON.stringify(result.exceptionDetails));
     return result.result.value;
   };
+  captureFailure = async () =>
+    evaluate(`(()=>{
+    const describe=e=>{if(!e)return null;const r=e.getBoundingClientRect();const x=r.left+r.width/2,y=r.top+r.height/2;const top=document.elementFromPoint(x,y);return {tag:e.tagName,id:e.id,role:e.getAttribute("role"),slot:e.getAttribute("data-slot"),label:e.getAttribute("aria-label"),className:String(e.className).slice(0,150),rect:{x:r.x,y:r.y,width:r.width,height:r.height},visibility:getComputedStyle(e).visibility,top:top?{tag:top.tagName,slot:top.getAttribute("data-slot"),className:String(top.className).slice(0,150)}:null}};
+    const host=document.querySelector("[data-gd-diff-row-focus]");
+    const dialog=document.querySelector('[role="dialog"]');
+    return {url:location.href,active:describe(document.activeElement),host:describe(host),hostOwnsFocus:!!host?.contains(document.activeElement),gotoReady:document.querySelector("[data-goto-ready]")?.getAttribute("data-goto-ready"),dialog:describe(dialog),dialogText:dialog?.textContent?.slice(0,240),numericInput:describe(dialog?.querySelector('input[inputmode="numeric"]')),visibleRows:[...(host?.querySelectorAll("tr.diff-line[data-line]")??[])].filter(row=>{const r=row.getBoundingClientRect();return r.bottom>0&&r.top<innerHeight}).slice(0,4).map(row=>({index:row.getAttribute("data-line"),rect:describe(row)?.rect})),probe:window.heldPairProbe};
+  })()`);
+  closeBrowser = () => send("Browser.close");
   const mouse = async ({ x, y }, modifiers = 0) => {
     await send("Input.dispatchMouseEvent", {
       type: "mouseMoved",
@@ -201,17 +217,61 @@ try {
       type: "keyDown",
       key,
       code,
+      windowsVirtualKeyCode: key.toUpperCase().charCodeAt(0),
       modifiers,
     });
     await send("Input.dispatchKeyEvent", {
       type: "keyUp",
       key,
       code,
+      windowsVirtualKeyCode: key.toUpperCase().charCodeAt(0),
       modifiers,
     });
   };
   const goto = async (side, line) => {
-    await click("#goto");
+    // A trusted click inside a real visible code cell focuses the actual
+    // DiffColumns host. Wait for its real focus-dependent action registration
+    // before the separate documented Linux Ctrl+G key chord.
+    const focusPoint = await until(
+      () =>
+        evaluate(`(()=>{
+      const host=document.querySelector("[data-gd-diff-row-focus]");
+      const clip=host?.closest("[data-mr-review-scroller]")?.getBoundingClientRect();
+      if(!host||!clip)return null;
+      for(const cell of host.querySelectorAll("tr.diff-line td[class*='-content']")){
+        const r=cell.getBoundingClientRect(),x=Math.min(r.left+20,r.right-2),y=r.top+r.height/2;
+        if(r.width<4||r.height<4||x<Math.max(clip.left,0)||x>Math.min(clip.right,innerWidth)||y<Math.max(clip.top,0)+2||y>Math.min(clip.bottom,innerHeight)-2)continue;
+        const hit=document.elementFromPoint(x,y);
+        if(hit&&cell.contains(hit)&&!hit.closest("button,input,a,[contenteditable]"))return {x,y};
+      }
+      return null;
+    })()`),
+      "visible actual diff code focus target",
+    );
+    await mouse(focusPoint);
+    await until(
+      () =>
+        evaluate(
+          'document.querySelector("[data-gd-diff-row-focus]")?.contains(document.activeElement)&&document.querySelector("[data-goto-ready]")?.getAttribute("data-goto-ready")==="true"',
+        ),
+      "focused actual live Goto action",
+    );
+    const oldCount = await evaluate("window.heldPairProbe.gotoKeys.length");
+    await key("g", "KeyG", 2);
+    await until(
+      () =>
+        evaluate(
+          `(()=>{const entry=window.heldPairProbe.gotoKeys[${oldCount}];return !!entry?.trusted&&entry.inDiff&&entry.consumed})()`,
+        ),
+      "trusted Ctrl+G consumed by actual hotkey listener",
+    );
+    await until(
+      () =>
+        evaluate(
+          `document.querySelector('[role="dialog"]')?.textContent?.includes("Go to source line")`,
+        ),
+      "actual Goto dialog title",
+    );
     const input = '[role="dialog"] input[inputmode="numeric"]';
     await click(input);
     await key("a", "KeyA", 2);
@@ -425,15 +485,86 @@ try {
   assert.deepEqual(failures, [], "no uncaught renderer exceptions");
   evidence.status = "passed";
 } catch (error) {
+  primaryFailure = error;
   evidence.error = String(error?.stack || error);
+  // Preserve the first failure; diagnostics or teardown cannot replace it.
+  try {
+    if (captureFailure)
+      evidence.failureState = await Promise.race([
+        captureFailure(),
+        sleep(3000).then(() => ({ unavailable: "diagnostic timeout" })),
+      ]);
+  } catch (diagnosticError) {
+    evidence.failureState = { unavailable: String(diagnosticError) };
+  }
   throw error;
 } finally {
+  const warnings = [];
+  const cleanup = async (name, fn) => {
+    try {
+      await fn();
+    } catch (error) {
+      warnings.push({ step: name, error: String(error) });
+    }
+  };
+  const groupAlive = () => {
+    if (!chrome?.pid) return false;
+    try {
+      process.kill(-chrome.pid, 0);
+      return true;
+    } catch (error) {
+      if (error.code === "ESRCH") return false;
+      throw error;
+    }
+  };
+  await cleanup("browser close/wait", async () => {
+    if (closeBrowser && chrome?.exitCode === null) {
+      // Browser.close may close the CDP socket before returning. Child
+      // lifecycle, not the response message, establishes process exit.
+      void closeBrowser().catch(() => undefined);
+      await Promise.race([
+        new Promise((resolve) => chrome.once("close", resolve)),
+        sleep(4000),
+      ]);
+    }
+    if (groupAlive()) {
+      process.kill(-chrome.pid, "SIGTERM");
+      await until(
+        () => !groupAlive(),
+        "owned browser process group exit",
+        4000,
+      ).catch(() => undefined);
+    }
+    if (groupAlive()) {
+      process.kill(-chrome.pid, "SIGKILL");
+      await until(() => !groupAlive(), "owned browser group killed", 4000);
+    }
+  });
+  await cleanup("close CDP socket", async () => socket?.close());
+  await cleanup("close loopback fixture server", async () => {
+    if (server) {
+      server.closeAllConnections();
+      await new Promise((resolve, reject) =>
+        server.close((error) => (error ? reject(error) : resolve())),
+      );
+    }
+  });
+  await cleanup("remove owned temporary directory", async () =>
+    rm(root, { recursive: true, force: true, maxRetries: 8, retryDelay: 200 }),
+  );
+  if (warnings.length) {
+    evidence.cleanupWarnings = warnings;
+    if (!primaryFailure) evidence.status = "cleanup-failed";
+  }
   await writeFile(
     path.join(output, "held-pair-browser.json"),
     JSON.stringify(evidence, null, 2),
-  );
-  socket?.close();
-  chrome?.kill();
-  if (server) await new Promise((resolve) => server.close(resolve));
-  await rm(root, { recursive: true, force: true });
+  ).catch((error) => {
+    if (!primaryFailure) throw error;
+    console.error("Unable to write evidence for primary error:", error);
+  });
+  if (warnings.length && !primaryFailure)
+    throw new Error(
+      "Owned browser cleanup failed: " + JSON.stringify(warnings),
+    );
 }
