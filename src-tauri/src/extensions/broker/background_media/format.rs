@@ -56,8 +56,8 @@ fn webp_static(b:&[u8])->bool{
         let Some(end)=i.checked_add(8).and_then(|x|x.checked_add(len))else{return false};
         if end>b.len(){return false}
         if matches!(kind,b"ANIM"|b"ANMF"){return false}
-        if kind==b"VP8X"{
-            if len!=10||b.get(i+8).is_none_or(|flags|flags&0x02!=0){return false}
+        if kind==b"VP8X" && (len!=10||b.get(i+8).is_none_or(|flags|flags&0x02!=0)){
+            return false
         }
         if matches!(kind,b"VP8 "|b"VP8L"){image_count+=1}
         let Some(next)=end.checked_add(len&1)else{return false};i=next;

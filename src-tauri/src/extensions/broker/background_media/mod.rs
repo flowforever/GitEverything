@@ -126,7 +126,8 @@ fn open_file(parent:&ExactDirectory,leaf:&std::ffi::OsStr)->Result<File>{
         // nonblocking prevent redirect or substituted FIFO before metadata.
         let fd=unsafe{libc::openat(parent.held_file().as_raw_fd(),name.as_ptr(),
             libc::O_RDONLY|libc::O_NOFOLLOW|libc::O_NONBLOCK|libc::O_CLOEXEC)};
-        if fd<0{return Err("background media file unavailable")}unsafe{File::from_raw_fd(fd)}
+        if fd<0{return Err("background media file unavailable")}
+        unsafe{File::from_raw_fd(fd)}
     };
     #[cfg(windows)] let file={
         use std::os::windows::fs::OpenOptionsExt;

@@ -75,14 +75,9 @@ export function decodeMedia(value: unknown): BackgroundMedia {
 }
 // The native broker serializes its bounded local I/O. Retry read-only
 // contention once; never repeat a picker or deletion on uncertainty.
-async function readNative(
-  command: "background_media_list" | "background_media_read",
-  args?: { id: string },
-) {
+async function readNative(operation: () => Promise<unknown>) {
   try {
-    return args
-      ? await invoke<unknown>(command, args)
-      : await invoke<unknown>(command);
+    return await operation();
   } catch (error) {
     const message =
       typeof error === "string"
@@ -92,14 +87,12 @@ async function readNative(
           : "";
     if (message !== "background media operation busy") throw error;
     await new Promise<void>((resolve) => window.setTimeout(resolve, 120));
-    return args
-      ? await invoke<unknown>(command, args)
-      : await invoke<unknown>(command);
+    return await operation();
   }
 }
 export async function listBackgroundMedia(): Promise<BackgroundMedia[]> {
   if (!isTauri()) return [];
-  const raw = await readNative("background_media_list");
+  const raw = await readNative(() => invoke<unknown>("background_media_list"));
   if (!Array.isArray(raw) || raw.length > 12)
     throw Error("Invalid background media list");
   const list = raw.map(decodeMedia);
@@ -120,7 +113,9 @@ export async function loadBackgroundMedia(
   id: string,
 ): Promise<{ blob: Blob; kind: "image" | "video" }> {
   if (!isTauri() || !isMediaId(id)) throw Error("Invalid background media ID");
-  const x = object(await readNative("background_media_read", { id }));
+  const x = object(
+    await readNative(() => invoke<unknown>("background_media_read", { id })),
+  );
   if (
     x.id !== id ||
     !mimeType(x.mime) ||

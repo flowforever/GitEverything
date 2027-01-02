@@ -202,12 +202,12 @@ export function AppearanceSection({
         </SettingsRow>
       </SettingsGroup>
       <ExternalThemeChoices />
-      <AppBackgroundSection />
       {layoutPicker && <WorkTabLayoutPicker {...layoutPicker} />}
       <SettingsGroup title={t("Interface")}>
         <LanguagePreferenceRow />
         <InterfaceZoomRow />
       </SettingsGroup>
+      <AppBackgroundSection />
     </section>
   );
 }
