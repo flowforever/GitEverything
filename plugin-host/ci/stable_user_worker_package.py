@@ -155,6 +155,10 @@ def manifest_for(identity,binary,platform,arch):
             "appManifestSha256":sha(stage.canonical(identity)),"workerVersion":"0.1.0","workerLockSha256":stage.LOCK,
             "platform":platform,"arch":arch,"abi":stage.ABI,"requestMagic":stage.REQ,"responseMagic":stage.RESP,
             "relativePath":paths(platform,arch)[2],"bytes":binary["bytes"],"binarySha256":binary["sha256"]}
+def normal_runtime_graph(target):
+    # Pin presentation: rust-toolchain sets CARGO_TERM_COLOR=always on bundle jobs.
+    return stage.run("cargo","+1.98.0","tree","--color","never","--locked",
+                     "--manifest-path","plugin-host/Cargo.toml","--target",target,"--edges","normal")
 def stage_one(temp,common,platform,arch):
     out=output(temp,platform,arch);out.mkdir(mode=0o700)
     triple=stage.TARGETS[(platform,arch)]
@@ -169,7 +173,7 @@ def stage_one(temp,common,platform,arch):
                 and f"host: {host}" in rust.splitlines(),"wrong stable Worker compiler")
         cargo=("cargo","+1.98.0")
         require(triple in stage.run("rustup","target","list","--toolchain","1.98.0","--installed").splitlines(),"missing exact Worker target std")
-        graph=stage.run(*cargo,"tree","--locked","--manifest-path","plugin-host/Cargo.toml","--target",triple,"--edges","normal")
+        graph=normal_runtime_graph(triple)
         require("wasmtime v52.0.1" in graph and "wasmtime-wasi" not in graph,"wrong locked runtime graph")
         stage.run(*cargo,"build","--locked","--release","--manifest-path","plugin-host/Cargo.toml","--target",triple,
                   "--target-dir",str(out/"cargo-target"),"--bin","ge-plugin-host","--jobs","2")
