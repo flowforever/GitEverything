@@ -1,0 +1,1 @@
+- Keep commit authors, forge users, and Jira identities private by rendering local initials instead of automatically requesting external avatars and icons.

@@ -76,10 +76,6 @@ on:
 permissions:
   contents: read
 
-# Synthetic E2E builds must never report to a production analytics service.
-env:
-  VITE_POSTHOG_KEY: ""
-  VITE_POSTHOG_HOST: ""
 
 # Exact PR revisions run independently. A known-failing older macOS build
 # must not leave a corrected revision's entire matrix waiting in its queue.

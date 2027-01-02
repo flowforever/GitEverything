@@ -5,7 +5,7 @@ import { useEffect, useId, useState } from "react";
 import { toast } from "sonner";
 import { DIALOG_SCROLL_X_HIDDEN } from "@/components/dialog-scroll";
 import { DisabledReasonButton } from "@/components/disabled-reason-button";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import {
   Combobox,
@@ -234,9 +234,9 @@ export function RepoJiraDialog({
   }
 
   const summaryAccount = account
-    ? { displayName: account.displayName, avatarUrl: account.avatarUrl }
+    ? { displayName: account.displayName }
     : hasStored && !showCredentialForm
-      ? { displayName: stored.data?.email ?? siteHost, avatarUrl: "" }
+      ? { displayName: stored.data?.email ?? siteHost }
       : null;
 
   const canValidate =
@@ -376,12 +376,6 @@ export function RepoJiraDialog({
             <div className="flex items-center gap-2 border px-3 py-2 text-xs">
               {account ? (
                 <Avatar size="sm" className="shrink-0">
-                  {summaryAccount.avatarUrl && (
-                    <AvatarImage
-                      src={summaryAccount.avatarUrl}
-                      alt={summaryAccount.displayName}
-                    />
-                  )}
                   <AvatarFallback>
                     {(summaryAccount.displayName || "?")
                       .charAt(0)

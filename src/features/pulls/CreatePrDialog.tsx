@@ -43,7 +43,6 @@ import { AssigneesPopover } from "@/features/issues/IssueMetaPickers";
 import { keptLocalPrReason } from "@/features/repository/keep-local-copy";
 import { refuseWhilePublishing } from "@/features/repository/PublishPendingBanner";
 import { REVIEWER_NOTES_MARKER } from "@/lib/ai/notes-context";
-import { track } from "@/lib/analytics";
 import {
   createdWarning,
   type SkippedFollowup,
@@ -390,7 +389,6 @@ export function CreatePrDialog({
     readyDescription: "It's waiting in the dialog.",
     reopen: () => onOpenChange(true),
   });
-  const aiDescriptionRef = useRef(false);
   // Whether THIS mount has seeded, so the skip below can tell a reopen (form
   // state may hold a draft the user typed) from a fresh mount (it cannot).
   const seededRef = useRef(false);
@@ -655,14 +653,6 @@ export function CreatePrDialog({
           markPrCreated(repoPath, value.head, { number, url });
         }
         const notes = value.notes.trim();
-        track({
-          name: "pull_request_created",
-          properties: {
-            is_draft: value.draft,
-            has_ai_description: aiDescriptionRef.current,
-            has_review_notes: notes.length > 0,
-          },
-        });
         // Reviewer notes are an AI-only surface (the field renders only when AI
         // is enabled), so the whole post + consume is gated on `aiEnabled` —
         // Hide-AI must post nothing and consume no deposit (no behavior change).
@@ -945,7 +935,6 @@ export function CreatePrDialog({
     seededRef.current = true;
     draftRepoRef.current = repoPath;
     seedGenRef.current += 1;
-    aiDescriptionRef.current = false;
     setReviewers([]);
     setAiProposal(null);
     setLabelEdits(NO_LABEL_EDITS);
@@ -1293,7 +1282,6 @@ export function CreatePrDialog({
         // Flagged on delivery, not on start: a run that writes nothing (bailed,
         // failed, aborted before the first chunk) leaves a hand-typed
         // description, and the reopen may skip the seed that would reset this.
-        if (d.body.trim()) aiDescriptionRef.current = true;
         // Each chunk's parse supersedes the last; the user's own picks and
         // removals live beside it, untouched.
         setAiProposal(applyAiProposal(d.labels, runTarget));
@@ -1707,7 +1695,7 @@ export function CreatePrDialog({
                   attachments={descAttachments}
                   hostedImages={descHostedImages}
                   rows={7}
-                  textareaClassName="ph-no-capture max-h-72 min-h-24 resize-y font-mono"
+                  textareaClassName="max-h-72 min-h-24 resize-y font-mono"
                   actions={
                     !aiEnabled ? undefined : generating ? (
                       <Button

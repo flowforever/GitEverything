@@ -145,11 +145,14 @@ const caption = (name: string, reason: keyof typeof IMAGE_CAPTION_REASON) =>
 const flush = () => act(async () => undefined);
 
 describe("without the hosted source", () => {
-  it("leaves an allowlisted URL on the webview and reads nothing", async () => {
+  it("blocks a hosted URL without its exact source and reads nothing", async () => {
     const { container } = md(`![a](${URL1})\n\n![b](docs/x.png)`);
     await flush();
-    expect(img(container).getAttribute("src")).toBe(URL1);
-    expect(img(container).hasAttribute("data-repo-src")).toBe(false);
+    expect(container.querySelector(`img[src="${URL1}"]`)).toBeNull();
+    expect(container.querySelector("[data-ge-blocked-media]")).toHaveAttribute(
+      "href",
+      URL1,
+    );
     expect(ghHostedImage).not.toHaveBeenCalled();
     // The run key has no hosted suffix.
     expect(
@@ -296,12 +299,14 @@ describe("with the hosted source", () => {
     ).toHaveLength(0);
   });
 
-  it.each(NOT_OWNED)("leaves a URL it doesn't own alone: %s", async (url) => {
+  it.each(NOT_OWNED)("blocks a URL it doesn't own: %s", async (url) => {
     const { container } = md(`<img src="${url}">`, SRC);
     await flush();
-    expect(img(container).getAttribute("src")).toBe(url);
-    expect(img(container).hasAttribute("data-repo-src")).toBe(false);
+    expect(
+      container.querySelector("img[src], img[srcset], img[data-repo-src]"),
+    ).toBeNull();
     expect(ghHostedImage).not.toHaveBeenCalled();
+    expect(openUrl).not.toHaveBeenCalled();
   });
 
   it("routes a tenant's URL under that tenant's source", async () => {
@@ -315,7 +320,7 @@ describe("with the hosted source", () => {
     );
   });
 
-  it("resolves a picture's owned source and image, keeping third-party candidates", async () => {
+  it("resolves a picture's owned source and image, blocking third-party candidates", async () => {
     vi.mocked(ghHostedImage).mockImplementation(async (_, url) =>
       shown(url === URL1 ? "AAAA" : "BBBB"),
     );
@@ -331,7 +336,11 @@ describe("with the hosted source", () => {
       dataUrl("AAAA"),
     );
     expect(img(container, 1).getAttribute("srcset")).toBe(
-      `${dataUrl("AAAA")} 1x, https://example.com/a.png 2x`,
+      `${dataUrl("AAAA")} 1x`,
+    );
+    expect(container.querySelector("[data-ge-blocked-media]")).toHaveAttribute(
+      "href",
+      "https://example.com/a.png",
     );
     expect(ghHostedImage).toHaveBeenCalledTimes(2);
   });
@@ -575,7 +584,10 @@ describe("arrival and connectivity", () => {
     vi.mocked(ghHostedImage).mockResolvedValue(shown());
     const body = `![a](${URL1})`;
     const view = render(wrap(<Markdown>{body}</Markdown>));
-    expect(img(view.container).getAttribute("src")).toBe(URL1);
+    expect(view.container.querySelector("img[src]")).toBeNull();
+    expect(
+      view.container.querySelector("[data-ge-blocked-media]"),
+    ).toHaveAttribute("href", URL1);
     view.rerender(wrap(<Markdown hostedImages={SRC}>{body}</Markdown>));
     await waitFor(() =>
       expect(img(view.container).getAttribute("src")).toBe(dataUrl()),
@@ -763,9 +775,7 @@ describe("the viewer", () => {
       `<img alt="s" srcset="${URL1} 1x, docs/shot.png 2x">`,
     );
     await waitFor(() =>
-      expect(img(container).getAttribute("srcset")).toBe(
-        `${URL1} 1x, ${dataUrl()} 2x`,
-      ),
+      expect(img(container).getAttribute("srcset")).toBe(`${dataUrl()} 2x`),
     );
     // The browser's pick on a 2x screen: the loaded repository candidate.
     Object.defineProperty(img(container), "currentSrc", {
@@ -780,21 +790,21 @@ describe("the viewer", () => {
     expect(ghHostedImage).not.toHaveBeenCalled();
   });
 
-  it("without the source and no pick yet, the viewer opens the first candidate as a plain URL", async () => {
+  it("without the hosted source, external candidates are explicit browser links, never viewer sources", async () => {
     const { container } = repoBody(
       `<img alt="s" srcset="${URL1} 1x, docs/shot.png 2x">`,
     );
     await waitFor(() =>
-      expect(img(container).getAttribute("srcset")).toBe(
-        `${URL1} 1x, ${dataUrl()} 2x`,
-      ),
+      expect(img(container).getAttribute("srcset")).toBe(`${dataUrl()} 2x`),
     );
-    openViewer(img(container));
-    const dialog = await screen.findByRole("dialog");
-    expect(dialog.querySelector("img")?.getAttribute("src")).toBe(URL1);
-    fireEvent.click(
-      await screen.findByRole("button", { name: /Open in browser/ }),
-    );
+    expect(openUrl).not.toHaveBeenCalled();
+    const link = container.querySelector("[data-ge-blocked-media]");
+    expect(link).toHaveAttribute("href", URL1);
+    if (!link) throw new Error("missing explicit media link");
+    fireEvent.focus(link);
+    fireEvent.pointerOver(link);
+    expect(openUrl).not.toHaveBeenCalled();
+    fireEvent.click(link);
     await waitFor(() => expect(openUrl).toHaveBeenCalledWith(URL1));
     expect(ghHostedImage).not.toHaveBeenCalled();
   });

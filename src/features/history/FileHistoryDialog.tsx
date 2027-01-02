@@ -32,11 +32,7 @@ import {
   useSlotRead,
 } from "@/features/diff/file-slot";
 import { presentError } from "@/lib/error-summary";
-import {
-  useCommitAuthorAvatarIndex,
-  useCommitFileDiff,
-  useFileLog,
-} from "@/lib/git/queries";
+import { useCommitFileDiff, useFileLog } from "@/lib/git/queries";
 import { listKeyboardNav } from "@/lib/list-keyboard-nav";
 import {
   ARIA_DISABLED_CLASS,
@@ -58,9 +54,6 @@ export function FileHistoryDialog({
   onOpenChange: (open: boolean) => void;
 }) {
   const fileLog = useFileLog(repoPath, open ? path : null);
-  // Batch-resolve commit-author avatars (GitHub-only; deduped by react-query with
-  // the other History surfaces, so this shares one call per repo per 15min).
-  useCommitAuthorAvatarIndex(repoPath);
   // Offset pages can repeat a row when HEAD moves between fetches.
   const commits = dedupeByHash(fileLog.data?.pages.flat() ?? []);
   const [selected, setSelected] = useState<string | null>(null);

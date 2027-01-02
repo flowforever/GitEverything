@@ -335,7 +335,7 @@ export function ReviewFindingCard({
 }) {
   const t = useT();
   return (
-    <article className="review-inline-finding ph-no-capture">
+    <article className="review-inline-finding">
       <div className="flex items-center gap-2">
         <ReviewFindingBadge severity={finding.severity} />
         <small className="text-muted-foreground">
@@ -400,7 +400,7 @@ export function ReviewFindingsPanel({
     findings.findIndex((f) => f.id === selectedId),
   );
   return (
-    <aside className="review-findings-sidebar ph-no-capture">
+    <aside className="review-findings-sidebar">
       <div className="flex items-center justify-between gap-2">
         <h2 className="font-semibold">
           {t("AI Findings")}{" "}

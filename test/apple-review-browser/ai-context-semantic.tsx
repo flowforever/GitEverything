@@ -95,7 +95,6 @@ const older: PersistedReview = {
 const settings = {
   ...structuredClone(DEFAULT_SETTINGS),
   defaultAgent: "codex" as const,
-  analyticsEnabled: false,
   autoCheckUpdates: false,
   aiIgnorePatterns: "",
   reviewAi: {

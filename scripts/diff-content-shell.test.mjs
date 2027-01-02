@@ -1318,8 +1318,7 @@ test("diff shell: the shell and the lazy fallback root on one shared class", () 
   const row = read(PATH_ROW);
   assert.deepEqual(check(surface, row), []);
   // Negative controls: either side drifting onto its own literal is caught.
-  const literal =
-    'className="ph-no-capture @container/diff-pane flex h-full flex-col"';
+  const literal = 'className="@container/diff-pane flex h-full flex-col"';
   assert.equal(surface.split(USE).length, 2);
   assert.notDeepEqual(
     check(

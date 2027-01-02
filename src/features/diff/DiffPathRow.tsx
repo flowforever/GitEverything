@@ -11,10 +11,8 @@ import "./diff-toolbar.css";
 /** The diff pane's root, shared by DiffContent's shell and the lazy fallback:
  *  the size line's and the truncated label's container variants name
  *  `diff-pane`, and a fallback on other geometry would shift at the swap.
- *  ph-no-capture: the pane shows user paths and code session replay must not
- *  see. */
-export const DIFF_PANE_ROOT_CLASS =
-  "ph-no-capture @container/diff-pane flex h-full flex-col";
+ */
+export const DIFF_PANE_ROOT_CLASS = "@container/diff-pane flex h-full flex-col";
 
 /** The continuous Review header owns the active file's toolbar position. */
 export const DiffPathControlsHost = createContext<HTMLElement | null>(null);

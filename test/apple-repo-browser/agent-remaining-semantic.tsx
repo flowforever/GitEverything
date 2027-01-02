@@ -28,7 +28,6 @@ const now = Date.now();
 const settings = {
   ...baseSettings,
   hideAi: false,
-  analyticsEnabled: false,
   agentIsolation: "worktree" as const,
 };
 const base = getTransport();

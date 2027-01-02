@@ -7,7 +7,7 @@ import { initExternalThemeHost } from "@/lib/extensions/external-theme-host";
 import { initTheme } from "@/lib/theme";
 import "./App.css";
 
-// This lightweight window does not mount the workspace, telemetry, repository
+// This lightweight window does not mount the workspace, repository
 // queries or settings store. The main renderer's theme mirror applies directly.
 initTheme();
 initExternalThemeHost();

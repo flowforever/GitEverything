@@ -52,8 +52,7 @@ import { CreateRepoDialog } from "@/features/welcome/CreateRepoDialog";
 import { GitMissingScreen } from "@/features/welcome/GitMissingScreen";
 import { useRepoDrop } from "@/features/welcome/useRepoDrop";
 import { WelcomeScreen } from "@/features/welcome/WelcomeScreen";
-import { syncAnalytics, track } from "@/lib/analytics";
-import { appDisplayName, isRefactorPreview } from "@/lib/app-display-name";
+import { isRefactorPreview } from "@/lib/app-display-name";
 import { useBackgroundPrSync } from "@/lib/automations/useBackgroundPrSync";
 import { refreshRepoOnFocus, useGitInstalled } from "@/lib/git/queries";
 import { useGitHubWorkBackground } from "@/lib/git/queries/github-work";
@@ -78,11 +77,7 @@ import {
   useRepoNotificationsDialog,
 } from "@/lib/notifications/matrix";
 import { useQuitGuard } from "@/lib/parked-writes";
-import {
-  useApplyTheme,
-  useSaveSettings,
-  useSettings,
-} from "@/lib/settings/queries";
+import { useApplyTheme, useSettings } from "@/lib/settings/queries";
 import { type RepoTab, useUiStore } from "@/lib/stores/ui";
 import {
   focusedRepositoryDocument,
@@ -93,7 +88,6 @@ import {
 } from "@/lib/stores/work-documents";
 import { COLD_INSTANCE_ID, COLD_START } from "@/lib/test-mode";
 import { nextTheme, THEME_LABELS } from "@/lib/theme";
-import { toastError } from "@/lib/toast";
 import { useLatestRef } from "@/lib/use-latest-ref";
 
 // Stable, so the hidden-tab effect hands the store the same array each time.
@@ -179,10 +173,10 @@ function App() {
   const gitInstalled = useGitInstalled();
   const queryClient = useQueryClient();
   const settings = useSettings();
+  const settingsRef = useLatestRef(settings.data);
   useRegisteredPackageCatalog(
     isTauri() ? settings.data?.recentRepos : undefined,
   );
-  const saveSettings = useSaveSettings();
   const applyTheme = useApplyTheme();
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const palette = useCommandPalette();
@@ -232,66 +226,6 @@ function App() {
   useEffect(() => {
     setCloneOpen(false);
     setCreateOpen(false);
-  }, [view]);
-
-  // Show a one-time passive notice on first launch, letting users opt out.
-  const noticeShown = useRef(false);
-  // The notice lingers ~10s; read the LATEST settings at click/dismiss time (not
-  // the value frozen when it was shown) so a setting changed in the meantime
-  // isn't clobbered when we persist `seenAnalyticsNotice`.
-  const settingsRef = useLatestRef(settings.data);
-  useEffect(() => {
-    if (
-      !settings.data ||
-      noticeShown.current ||
-      settings.data.seenAnalyticsNotice ||
-      COLD_START
-    )
-      return;
-    noticeShown.current = true;
-    const persist = (extra?: { analyticsEnabled: false }) => {
-      const latest = settingsRef.current;
-      if (latest)
-        void saveSettings
-          .mutateAsync({
-            ...latest,
-            ...extra,
-            seenAnalyticsNotice: true,
-          })
-          .catch(toastError);
-    };
-    toast(`${appDisplayName} sends anonymous usage data`, {
-      description:
-        "No code, paths, or secrets — and no session recordings unless you opt in. Manage in Settings → General.",
-      duration: 10000,
-      action: {
-        label: "Turn off",
-        onClick: () => persist({ analyticsEnabled: false }),
-      },
-      onDismiss: () => persist(),
-      onAutoClose: () => persist(),
-    });
-  }, [settings.data, saveSettings]);
-
-  // Reconcile analytics (events) + replay (opt-in) when either setting changes
-  // at runtime. main.tsx already initialized with the persisted values, so skip
-  // the first run to avoid a double-init, then reconcile on later changes.
-  const analyticsSynced = useRef(false);
-  useEffect(() => {
-    if (!settings.data) return;
-    const { analyticsEnabled, recordReplay } = settings.data;
-    if (!analyticsSynced.current) {
-      analyticsSynced.current = true;
-      return;
-    }
-    syncAnalytics(analyticsEnabled, recordReplay).catch(() => {
-      // Best-effort — analytics failures never surface to the user.
-    });
-  }, [settings.data]);
-
-  // Track screen changes.
-  useEffect(() => {
-    track({ name: "screen_viewed", properties: { screen: view } });
   }, [view]);
 
   // The backend owns the window-close behavior, so mirror the preference to it.

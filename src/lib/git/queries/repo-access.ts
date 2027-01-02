@@ -1,8 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect } from "react";
 import { useMutation } from "@/lib/started-mutation";
 import * as api from "../api";
-import { primeCommitAuthorIndex } from "../commit-avatar";
 import type { ForgeRepoWriteAccess, RemoteLens } from "../types";
 import { useForgeStatus } from "./accounts";
 import { invalidateKeyHealingStraddles, repoKeys } from "./core";
@@ -141,48 +139,4 @@ export function useGhScopes(host?: string) {
     staleTime: 5 * 60_000,
     retry: false,
   });
-}
-
-/** The real avatar URL for a GitHub bot, via `gh api users/<name>[bot]` — bot logins
- *  have no `<host>/<login>.png`. Pass the bare name from bot-login.ts's `botLoginName`,
- *  or `null` for a non-bot / off-GitHub handle. Cached hard (the URL is stable);
- *  `retry: false` keeps a 404/offline miss from a retry storm — the caller falls back
- *  to initials on `""`. */
-export function useBotAvatarUrl(name: string | null) {
-  return useQuery({
-    queryKey: ["bot-avatar", name] as const,
-    queryFn: () => api.ghBotAvatar(name ?? ""),
-    enabled: name !== null,
-    staleTime: Number.POSITIVE_INFINITY,
-    gcTime: 24 * 60 * 60 * 1000,
-    retry: false,
-  });
-}
-
-/** Batch-resolves commit-author `email → GitHub avatar` for the recent-commits window
- *  and primes the commit-avatar module, so History rows for authors with no GitHub
- *  no-reply and no Gravatar upgrade from initials. GitHub-only (gated on the detected
- *  provider, so a GitLab/Bitbucket repo never fires the commits API, and on sign-in,
- *  since a signed-out status still names a github.com repo). 15min staleTime —
- *  the window shifts as commits land. Best-effort: `retry: false`, and the backend
- *  returns `[]` on empty-repo/offline. */
-export function useCommitAuthorAvatarIndex(repo: string) {
-  const forge = useForgeStatus(repo).data;
-  const query = useQuery({
-    queryKey: ["commit-author-avatars", repo] as const,
-    queryFn: () => api.ghCommitAuthorAvatars(repo),
-    enabled:
-      repo !== "" &&
-      forge?.provider === "github" &&
-      Boolean(forge.authenticated),
-    staleTime: 15 * 60 * 1000,
-    retry: false,
-  });
-  // Prime the commit-avatar module whenever fresh data arrives, notifying mounted
-  // rows so already-painted initials/Gravatars upgrade to the real avatar.
-  const entries = query.data;
-  useEffect(() => {
-    if (entries) primeCommitAuthorIndex(entries);
-  }, [entries]);
-  return query;
 }

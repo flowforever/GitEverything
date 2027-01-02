@@ -82,7 +82,6 @@ import {
   repoStatusOptions,
   useCheckoutCommit,
   useCherryPick,
-  useCommitAuthorAvatarIndex,
   useCommitComments,
   useCommitDetails,
   useCommitFileDiff,
@@ -201,8 +200,6 @@ export function CommitDetailView({
         : null,
     [repoPath, hash, files.data, files.isPlaceholderData],
   );
-  // Batch-resolve commit-author avatars (GitHub-only; deduped by react-query).
-  useCommitAuthorAvatarIndex(repoPath);
   const [sourceChoice, setSourceChoice] = useState<{
     scope: string;
     path: string;

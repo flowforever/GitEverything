@@ -202,9 +202,6 @@ export const DEFAULT_SETTINGS: AppSettings = {
   createPrsAsDraft: false,
   fetchLinkPreviews: true,
   seenGuideNudge: false,
-  analyticsEnabled: import.meta.env.VITE_GITDESKTOP_REFACTOR_PREVIEW !== "1",
-  recordReplay: false,
-  seenAnalyticsNotice: import.meta.env.VITE_GITDESKTOP_REFACTOR_PREVIEW === "1",
   lastSeenVersion: "",
   syntaxMap: {},
   customLanguages: [],
@@ -549,10 +546,35 @@ function healWorkCustomFilters(input: unknown): WorkCustomFilter[] {
   });
 }
 
+// Legacy profiles (including opted-in recordings) must never restore retired
+// analytics preferences, even when older windows supply an untyped snapshot.
+const RETIRED_TRACKING_FIELDS = new Set([
+  "analyticsEnabled",
+  "recordReplay",
+  "seenAnalyticsNotice",
+]);
+
+export function hasRetiredTrackingSettings(value: unknown): boolean {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    Object.keys(value).some((key) => RETIRED_TRACKING_FIELDS.has(key))
+  );
+}
+
+export function withoutRetiredTrackingSettings<T>(value: T): T {
+  if (!hasRetiredTrackingSettings(value)) return value;
+  return Object.fromEntries(
+    Object.entries(value as object).filter(
+      ([key]) => !RETIRED_TRACKING_FIELDS.has(key),
+    ),
+  ) as T;
+}
+
 export function healLoadedSettings(
   saved: Partial<AppSettings> | null | undefined,
 ): AppSettings {
-  const stored = withoutUndefined(saved);
+  const stored = withoutUndefined(withoutRetiredTrackingSettings(saved));
   return healEnumerated({
     ...DEFAULT_SETTINGS,
     ...stored,

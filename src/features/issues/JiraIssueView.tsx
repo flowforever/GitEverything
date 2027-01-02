@@ -27,7 +27,7 @@ import { Markdown } from "@/components/markdown/markdown";
 import type { MarkdownEditorHandle } from "@/components/markdown-editor";
 import { usePanelPortalContainer } from "@/components/panel-portal";
 import { RelativeTime } from "@/components/relative-time";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -287,21 +287,12 @@ function StatusMenu({
   );
 }
 
-/** A muted issue-type icon + name, part of the meta row. Jira serves a small
- *  square type glyph; rendered through the vendored Avatar primitives (the repo's
- *  image idiom) so it degrades to the type's initial when the glyph won't load. */
-export function IssueTypeMeta({
-  iconUrl,
-  name,
-}: {
-  iconUrl: string;
-  name: string;
-}) {
+/** Local type initial: never request a provider-supplied Jira icon URL. */
+export function IssueTypeMeta({ name }: { iconUrl: string; name: string }) {
   if (!name) return null;
   return (
     <span className="inline-flex items-center gap-1">
       <Avatar size="sm" className="size-3.5 shrink-0 rounded-none">
-        {iconUrl && <AvatarImage src={iconUrl} alt="" />}
         <AvatarFallback className="rounded-none text-[8px]">
           {name.charAt(0).toUpperCase()}
         </AvatarFallback>
@@ -437,8 +428,8 @@ export function JiraAssigneePicker({
 
 /**
  * Compact priority picker (meta row), mirroring StatusMenu: options fetched
- * lazily on open (never on mount), each row rendering the priority icon through
- * the vendored Avatar primitives (initial fallback, like IssueTypeMeta).
+ * lazily on open (never on mount), each row rendering a local priority initial through
+ * the vendored Avatar primitives (like IssueTypeMeta).
  * Selecting fires the optimistic set-priority mutation. Only rendered when
  * `editIssues` is permitted.
  */
@@ -530,7 +521,6 @@ export function JiraPriorityMenu({
               onClick={() => void apply(p)}
             >
               <Avatar size="sm" className="size-3.5 shrink-0 rounded-none">
-                {p.iconUrl && <AvatarImage src={p.iconUrl} alt="" />}
                 <AvatarFallback className="rounded-none text-[8px]">
                   {p.name.charAt(0).toUpperCase()}
                 </AvatarFallback>

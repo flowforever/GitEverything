@@ -91,10 +91,7 @@ function LocalDiagnostics() {
   }
 
   return (
-    <section
-      aria-labelledby={id}
-      className="ph-no-capture space-y-3 border-t pt-4"
-    >
+    <section aria-labelledby={id} className="space-y-3 border-t pt-4">
       <h3 id={id} className="text-sm font-medium">
         {t("Diagnostic logs")}
       </h3>

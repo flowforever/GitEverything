@@ -362,16 +362,17 @@ describe("Edit history order toggle", () => {
     renderDialog(client);
     await user.click(screen.getByRole("button", { name: "Oldest first" }));
     await waitFor(() => expect(writes.length).toBe(1));
-    // An opt-out lands on disk without reaching this cache.
+    // An unrelated link-preview setting lands on disk without reaching this cache.
     await act(async () => {
-      await landOnDisk({ ...stored, analyticsEnabled: false });
+      await landOnDisk({ ...stored, fetchLinkPreviews: false });
     });
     expect(
-      client.getQueryData<AppSettings>(settingsKeys.settings)?.analyticsEnabled,
+      client.getQueryData<AppSettings>(settingsKeys.settings)
+        ?.fetchLinkPreviews,
     ).toBe(true);
     await act(async () => writes[0].resolve());
     await waitFor(() => expect(stored.editHistoryOrder).toBe("oldest-first"));
-    expect(stored.analyticsEnabled).toBe(false);
+    expect(stored.fetchLinkPreviews).toBe(false);
   });
 
   it("keeps the patch over a settings read already running", async () => {

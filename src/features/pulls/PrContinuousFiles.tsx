@@ -905,7 +905,7 @@ function PrFileFlow({
       role="region"
       aria-label={t("Continuous file changes")}
       tabIndex={0}
-      className="review-continuous-flow ph-no-capture"
+      className="review-continuous-flow"
       data-follow-content={follow}
       data-mr-review-scroller
       data-mr-review-flow
@@ -1626,7 +1626,7 @@ function PrPagedFiles({
             role="region"
             aria-label={t("File changes")}
             tabIndex={0}
-            className="review-continuous-flow review-paged-scroll ph-no-capture"
+            className="review-continuous-flow review-paged-scroll"
             data-follow-content="false"
             data-mr-review-scroller
             data-mr-review-flow

@@ -158,7 +158,7 @@ export function CommitDialog({ repoPath }: { repoPath: string }) {
               onChange={(e) => setCommitTitle(e.target.value)}
               disabled={generating}
               {...budget.inputProps}
-              className={cn("ph-no-capture", budget.gutterClassName)}
+              className={cn(budget.gutterClassName)}
               autoComplete="off"
             />
             <SummaryCounter
@@ -173,7 +173,7 @@ export function CommitDialog({ repoPath }: { repoPath: string }) {
             onChange={(e) => setCommitBody(e.target.value)}
             disabled={generating}
             // The point of the pop-out: a body field with room to write in.
-            className="ph-no-capture max-h-80 min-h-40 resize-y"
+            className="max-h-80 min-h-40 resize-y"
           />
           <CoAuthorPicker
             repoPath={repoPath}

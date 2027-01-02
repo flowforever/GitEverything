@@ -3194,7 +3194,10 @@
         "src/test/ai-review-refusal.test.ts",
         "src/test/repo-identity-unmemoized.test.ts",
         "src/test/review-workbench.test.ts",
-        "src/test/review-definition.test.ts"
+        "src/test/review-definition.test.ts",
+        "src/test/remote-media-guard.test.ts",
+        "src/test/markdown-hosted-images.test.tsx",
+        "src/test/markdown-viewer-shown-candidate.test.tsx"
       ],
       "verified_results": [],
       "gaps": [
@@ -3237,7 +3240,10 @@
         "src/test/ai-automation-refusal.test.ts",
         "src/test/analytics-privacy.test.tsx",
         "src/test/agent-session-permissions.test.ts",
-        "src/test/diagnostics-section.test.tsx"
+        "src/test/diagnostics-section.test.tsx",
+        "src/test/remote-media-guard.test.ts",
+        "src/test/markdown-hosted-images.test.tsx",
+        "src/test/markdown-viewer-shown-candidate.test.tsx"
       ],
       "verified_results": [],
       "gaps": [

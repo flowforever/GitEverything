@@ -1,0 +1,1 @@
+- Remove usage analytics, session recordings, anonymous tracking identity and their settings from GitEverything. Retire legacy opt-in values and local tracking identifiers on upgrade; preserve local diagnostic logs and existing functional network controls.

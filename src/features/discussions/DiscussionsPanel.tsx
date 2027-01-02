@@ -9,7 +9,7 @@ import {
 import { DisabledReasonButton } from "@/components/disabled-reason-button";
 import { ListRowSkeletons } from "@/components/list-row-skeleton";
 import { RelativeTime } from "@/components/relative-time";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -71,8 +71,6 @@ export function DiscussionsPanel({ repoPath }: { repoPath: string }) {
   // it so a ready GitLab repo never fires the gh discussion calls, while the render
   // still shows the accurate "not available on this host" message below.
   const supportsDiscussions = forgeSupports(gh.data, "discussions");
-  // Avatars resolve on the repo's host (github.com or an Enterprise server).
-  const host = gh.data?.host ?? "github.com";
   const meta = useDiscussionMeta(repoPath, ghReady && supportsDiscussions);
   const enabled = meta.data?.hasDiscussionsEnabled ?? false;
   const listEnabled = ghReady && supportsDiscussions && enabled;
@@ -232,11 +230,7 @@ export function DiscussionsPanel({ repoPath }: { repoPath: string }) {
         onClick={() => selectDiscussion({ number: d.number })}
         onMouseEnter={() => hoverPrefetch(() => prefetch(d.number))}
       >
-        <Avatar size="sm" className="mt-0.5 shrink-0">
-          <AvatarImage
-            src={`https://${host}/${d.author}.png?size=48`}
-            alt={d.author}
-          />
+        <Avatar aria-hidden size="sm" className="mt-0.5 shrink-0">
           <AvatarFallback>
             {(d.author || "?").charAt(0).toUpperCase()}
           </AvatarFallback>

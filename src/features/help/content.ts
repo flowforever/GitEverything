@@ -993,7 +993,7 @@ Write a **summary** (there's a 72-character budget indicator) and an optional
     body: `# History & git operations
 
 The **History** tab ({{kbd:tab-history}}) is the commit log for the current branch — each
-entry shows the author's avatar (from GitHub or Gravatar, or their initials). Click
+entry shows the author's local initial without contacting an avatar service. Click
 a commit to see its message, author, and full diff; {{key:shift+up}} /
 {{key:shift+down}} extends the selection to compare a range.
 
@@ -5186,9 +5186,9 @@ and execution policy are unchanged; no provider connection or run is granted.
   overridable per PR; pairs with *Review draft PRs when created* so a draft's automated
   first review waits until it's marked ready), **fetch link previews** (the title,
   description, and image behind a link in a rendered body; off leaves the card showing
-  the destination alone), and privacy options. **Send anonymous usage data** controls
-  PostHog usage events; **Allow masked session recordings** stays off until you opt in.
-  Error reports and console output are excluded from both. Errors still appear locally,
+  the destination alone). GitEverything does not send product usage analytics or
+  session recordings. Diagnostic events are kept locally; a report can be generated
+  and shared manually from About. Errors still appear locally,
   with **Try again** and **Reload** available if a view crashes. If changes made offline
   are still waiting to send, quitting from the tray or closing the window with the tray
   option off asks before discarding them.

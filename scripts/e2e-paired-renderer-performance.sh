@@ -38,7 +38,7 @@ cleanup(){
 trap cleanup EXIT
 export GE_PERF_PAIR_ID
 GE_PERF_PAIR_ID=$(node -e 'process.stdout.write(require("node:crypto").randomUUID())')
-export VITE_POSTHOG_KEY="" VITE_POSTHOG_HOST="" VITE_GITDESKTOP_FORK_STABLE=1
+export VITE_GITDESKTOP_FORK_STABLE=1
 export CHROME_BIN="${CHROME_BIN:-google-chrome}"
 # Both product SHAs get the exact identical reviewed benchmark harness; no
 # other production source or dependency lock is copied from master.

@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -34,6 +35,12 @@ vi.mock("@/lib/attachments/api", () => ({
   attachmentStage: vi.fn(),
   attachmentDiscard: vi.fn(async () => undefined),
 }));
+// A deliberate external-media link must never contact its destination merely
+// because ordinary external-link previews are enabled.
+vi.mock("@/lib/settings/queries", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/settings/queries")>()),
+  useFetchLinkPreviews: () => true,
+}));
 
 const URL1 =
   "https://github.com/user-attachments/assets/c162f463-c831-4173-8a80-4197acc4a8ac";
@@ -66,6 +73,7 @@ beforeEach(() => {
 // The repository spy sits on the per-test client, so it leaves with it.
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
 });
 
 afterAll(() => expect(unmockedCommands).toEqual([]));
@@ -124,7 +132,7 @@ function repoBody(body: string) {
 }
 
 describe("the viewer opens the candidate the body shows", () => {
-  it("bounds conversation image previews without changing the original viewer source", async () => {
+  it("blocks external conversation images until an explicit browser click", async () => {
     const { container } = render(
       wrap(
         <Markdown compactImages>
@@ -132,42 +140,50 @@ describe("the viewer opens the candidate the body shows", () => {
         </Markdown>,
       ),
     );
-    const el = img(container);
-    expect(el.closest("[data-conversation-image-preview]")).toBeVisible();
-    openShown(el, "https://example.com/large.png");
-    const viewer = await screen.findByRole("dialog", { name: "Large image" });
-    expect(
-      viewer.querySelector("img")?.closest("[data-conversation-image-preview]"),
-    ).toBeNull();
-    expect(await viewerSrc()).toBe("https://example.com/large.png");
+    expect(container.querySelector("img[src],img[srcset]")).toBeNull();
+    const link = screen.getByRole("link", { name: /External media blocked/ });
+    expect(link.closest("[data-conversation-image-preview]")).toBeVisible();
+    vi.useFakeTimers();
+    fireEvent.focus(link);
+    fireEvent.pointerOver(link, { pointerType: "mouse" });
+    await act(async () => vi.advanceTimersByTimeAsync(1000));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(openUrl).not.toHaveBeenCalled();
+    vi.useRealTimers();
+    fireEvent.click(link);
+    await waitFor(() =>
+      expect(openUrl).toHaveBeenCalledWith("https://example.com/large.png"),
+    );
   });
 
-  it("a plain srcset-only image opens the density it shows", async () => {
+  it("blocks every external srcset candidate without silently selecting a density", async () => {
     const { container } = render(
       wrap(
         <Markdown>{`<img srcset="https://example.com/a.png 1x, https://example.com/b.png 2x">`}</Markdown>,
       ),
     );
-    const el = img(container);
-    openShown(el, "https://example.com/b.png");
-    expect(await screen.findByRole("dialog", { name: "b.png" })).toBeTruthy();
-    expect(await viewerSrc()).toBe("https://example.com/b.png");
-    expect(el.getAttribute("aria-label")).toBe("View image: b.png");
-    await openInBrowser();
+    expect(container.querySelector("img[src],img[srcset]")).toBeNull();
+    const links = container.querySelectorAll("[data-ge-blocked-media]");
+    expect(links).toHaveLength(2);
+    expect(links[1]).toHaveAttribute("href", "https://example.com/b.png");
+    expect(openUrl).not.toHaveBeenCalled();
+    fireEvent.click(links[1]);
     await waitFor(() =>
       expect(openUrl).toHaveBeenCalledWith("https://example.com/b.png"),
     );
   });
 
-  it("a plain picture opens its theme variant", async () => {
+  it("blocks external picture variants without silently selecting a theme", async () => {
     const { container } = render(
       wrap(
         <Markdown>{`<picture><source media="${DARK}" srcset="https://example.com/dark.png"><img src="https://example.com/light.png"></picture>`}</Markdown>,
       ),
     );
-    openShown(img(container), "https://example.com/dark.png");
-    expect(await viewerSrc()).toBe("https://example.com/dark.png");
-    await openInBrowser();
+    expect(container.querySelector("img[src],source[srcset]")).toBeNull();
+    const links = container.querySelectorAll("[data-ge-blocked-media]");
+    expect(links).toHaveLength(2);
+    expect(links[0]).toHaveAttribute("href", "https://example.com/dark.png");
+    fireEvent.click(links[0]);
     await waitFor(() =>
       expect(openUrl).toHaveBeenCalledWith("https://example.com/dark.png"),
     );
@@ -250,7 +266,7 @@ describe("the viewer opens the candidate the body shows", () => {
     ).toBeNull();
   });
 
-  it("a picture falling back from a failed hosted image opens the URL on screen", async () => {
+  it("a failed hosted image never falls back to an automatic third-party request", async () => {
     vi.mocked(ghHostedImage).mockResolvedValue({
       bytes: null,
       unavailable: "signedOut",
@@ -262,14 +278,15 @@ describe("the viewer opens the candidate the body shows", () => {
         </Markdown>,
       ),
     );
-    await waitFor(() =>
-      expect(img(container).getAttribute("src")).toBe(
-        "https://example.com/a.png",
-      ),
-    );
-    openShown(img(container), "https://example.com/a.png");
-    expect(await viewerSrc()).toBe("https://example.com/a.png");
-    await openInBrowser();
+    await waitFor(() => expect(ghHostedImage).toHaveBeenCalled());
+    expect(
+      container.querySelector("img[src^='https:'],source[srcset^='https:']"),
+    ).toBeNull();
+    const link = container.querySelector("[data-ge-blocked-media]");
+    expect(link).toHaveAttribute("href", "https://example.com/a.png");
+    if (!link) throw new Error("missing explicit media link");
+    expect(openUrl).not.toHaveBeenCalled();
+    fireEvent.click(link);
     await waitFor(() =>
       expect(openUrl).toHaveBeenCalledWith("https://example.com/a.png"),
     );

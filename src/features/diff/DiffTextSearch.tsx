@@ -220,7 +220,7 @@ export function DiffTextSearch({
       <div
         role="search"
         aria-label={scope === "diff" ? "Diff text search" : searchLabel}
-        className="ph-no-capture pointer-events-auto mr-2 mt-1 flex w-full max-w-[min(100%,30rem)] min-w-0 items-center gap-1 border bg-popover p-1 text-popover-foreground shadow-md"
+        className="pointer-events-auto mr-2 mt-1 flex w-full max-w-[min(100%,30rem)] min-w-0 items-center gap-1 border bg-popover p-1 text-popover-foreground shadow-md"
         data-mr-scoped-find={onGlobalSearch ? "" : undefined}
         onKeyDown={(event) => {
           if (event.key === "Escape" && !event.nativeEvent.isComposing) {

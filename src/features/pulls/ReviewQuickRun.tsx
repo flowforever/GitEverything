@@ -539,7 +539,7 @@ export function ReviewQuickRun({
     }
   };
   return (
-    <section className="review-center-quick ph-no-capture">
+    <section className="review-center-quick">
       <div className="flex items-center justify-between gap-2">
         <h2 className="font-semibold text-base">{t("Quick Run")}</h2>
         <Button

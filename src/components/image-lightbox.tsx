@@ -183,9 +183,8 @@ export function ImageLightbox({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      {/* ph-no-capture: user image content — block from session replay. */}
       <DialogContent
-        className="ph-no-capture flex h-[92vh] w-[96vw] max-w-[96vw] flex-col gap-0 overflow-hidden bg-black/95 p-0 text-white ring-white/15 sm:max-w-[96vw]"
+        className="flex h-[92vh] w-[96vw] max-w-[96vw] flex-col gap-0 overflow-hidden bg-black/95 p-0 text-white ring-white/15 sm:max-w-[96vw]"
         overlayClassName="bg-black/70"
         onKeyDown={onKeyDown}
         showCloseButton={false}

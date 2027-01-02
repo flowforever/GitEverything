@@ -47,7 +47,6 @@ describe("global search result scope", () => {
       ...DEFAULT_SETTINGS,
       hideAi: true,
       autoFetch: false,
-      analyticsEnabled: false,
       externalEditor: "secret-credential-value",
     };
     const entries = settingResults(t, settings);

@@ -6128,10 +6128,6 @@ export const CHECKS = [
       // modules cached — a memoized per-file opener is the wrong shape for it, and
       // it holds no long-lived memo to poison.
       "src/lib/repo-data-migration.ts",
-      // Opens `analytics.json` per call rather than memoizing, so it has no
-      // rejected-memo to pin; converting it is a follow-up, not an exception to
-      // the rule.
-      "src/lib/analytics/posthog.ts",
     ],
     message:
       "app-data stores open through memoizedStoreLoader (src/lib/plugin-store.ts) — a hand-rolled `storePromise ??= load(...)` memoizes a REJECTED load just as readily as a resolved one, so a single unreadable file leaves that store dead until the app restarts; route it through the helper or add an allowlist entry with rationale",

@@ -239,7 +239,7 @@ export function PrSourceFile({
       data-find-file-preview
       tabIndex={-1}
       aria-label={`Source of ${path}`}
-      className="ph-no-capture flex h-full min-h-0 flex-col outline-none"
+      className="flex h-full min-h-0 flex-col outline-none"
     >
       {!hideHeading && (
         <div className="ge-file-list-toolbar flex min-w-0 shrink-0 items-center gap-2 border-b px-2.5">

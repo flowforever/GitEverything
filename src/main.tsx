@@ -16,13 +16,13 @@ import { REPO_WINDOW_PREFIX } from "@/features/repo-windows/bridge";
 import { DetachedRepoWindow } from "@/features/repo-windows/DetachedRepoWindow";
 import { REVIEW_WINDOW_PREFIX } from "@/features/review-windows/bridge";
 import { DetachedReviewWindow } from "@/features/review-windows/DetachedReviewWindow";
-import { initAnalytics } from "@/lib/analytics";
 import { initExternalThemeHost } from "@/lib/extensions/external-theme-host";
 import { applyLanguage, initLanguage } from "@/lib/i18n/runtime";
 import { JiraProjectCatalogRefresh } from "@/lib/jira/project-catalog";
 import { calmTransition } from "@/lib/motion";
 import { queryClient } from "@/lib/query-client";
 import { loadSettings } from "@/lib/settings/api";
+import { retireLegacyTrackingData } from "@/lib/settings/retired-tracking-data";
 import { commitTheme, initTheme } from "@/lib/theme";
 import { subscribeToastClearance, toastClearance } from "@/lib/toast-clearance";
 import { useIsDark } from "@/lib/use-is-dark";
@@ -55,19 +55,19 @@ initLanguage();
 // against the settings store itself.
 initZoom();
 
-// Boot analytics after settings load — never blocks the render. Session replay
-// stays off unless the user opted in (recordReplay).
+// Reconcile the persisted theme and language without blocking render.
 loadSettings()
   .then((s) => {
     // Reconcile the flash-mirror against the authoritative persisted value.
     commitTheme(s);
     applyLanguage(s.uiLanguage);
-    if (!detachedReview && !detachedRepo)
-      initAnalytics(s.analyticsEnabled, s.recordReplay);
   })
   .catch(() => {
-    // Analytics is best-effort — never surface its failures.
+    // Settings reconciliation is best-effort.
   });
+
+// Local-only retirement of obsolete profile keys; no SDK or networking.
+if (!detachedReview && !detachedRepo) void retireLegacyTrackingData();
 
 // Beyond position and closeButton, only theme and the offset props ride along:
 // the wrapper spreads caller props last, so toastOptions would drop its cn-toast

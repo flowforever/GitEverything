@@ -16,8 +16,6 @@ jobs:
     env:
       GE_PERF_CANDIDATE_SHA: ${{ inputs.candidate_sha }}
       CHROME_BIN: google-chrome
-      VITE_POSTHOG_KEY: ""
-      VITE_POSTHOG_HOST: ""
     steps:
       - uses: actions/checkout@v7
         with:

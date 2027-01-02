@@ -92,6 +92,6 @@ function prepare(env) {
   const config = isolatedConfig(read(file), override.app?.windows ?? base.app.windows, env.RUNNER_OS);
   writeFileSync(file, JSON.stringify(config, null, 2)+"\n");
   writeFileSync(manifestFile, JSON.stringify({ ...read(manifestFile), channel:"refactor-preview", identifier:ID, productName:NAME, binary:BIN, updaterEnabled:false, externalRegistrationsEnabled:false, signing: env.RUNNER_OS === "macOS" ? "ad-hoc-not-notarized" : "unsigned", stableRelease:false },null,2)+"\n");
-  appendFileSync(env.GITHUB_ENV, "GITDESKTOP_REFACTOR_PREVIEW=1\nVITE_GITDESKTOP_REFACTOR_PREVIEW=1\nVITE_POSTHOG_KEY=\nVITE_POSTHOG_HOST=\n");
+  appendFileSync(env.GITHUB_ENV, "GITDESKTOP_REFACTOR_PREVIEW=1\nVITE_GITDESKTOP_REFACTOR_PREVIEW=1\n");
 }
 if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) prepare(process.env);

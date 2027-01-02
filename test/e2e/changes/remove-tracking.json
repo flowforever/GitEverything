@@ -1,0 +1,7 @@
+{
+  "kind": "fix",
+  "rationale": "Remove the tracking SDK, bootstrap, capture call sites, replay, settings and release configuration; migrate prior opt-ins and local identifiers without transmission or unrelated data changes. Actual App Settings and local migration contracts cover the retired controls, lock refusal and no capture. Historical signed-package opt-out receipts remain historical; native production package egress and migration require new exact-version qualification.",
+  "fragments": ["changelog.d/changed-remove-tracking.md"],
+  "cases": ["GE-SEC-002", "GE-NAT-007"],
+  "assertions": ["src/test/analytics-privacy.test.tsx", "src/test/app-update-removal.test.tsx"]
+}

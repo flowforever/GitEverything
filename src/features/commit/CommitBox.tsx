@@ -238,7 +238,7 @@ function CommitBoxContent({
                 onChange={(e) => setCommitTitle(e.target.value)}
                 disabled={generating}
                 {...budget.inputProps}
-                className={cn("ph-no-capture", budget.gutterClassName)}
+                className={cn(budget.gutterClassName)}
                 autoComplete="off"
               />
               <SummaryCounter
@@ -255,7 +255,7 @@ function CommitBoxContent({
               rows={4}
               // cap the content-based auto-grow so a long generated body can't
               // swallow the changes list; resize-y lets the user drag it back down
-              className="ph-no-capture max-h-48 min-h-16 resize-y"
+              className="max-h-48 min-h-16 resize-y"
             />
             <CoAuthorPicker
               repoPath={repoPath}

@@ -30,7 +30,7 @@ export async function GET(context: APIContext) {
     description:
       "Engineering notes from building a desktop Git client for GitHub, GitLab and Bitbucket.",
     site,
-    // Match the site's own URL shape so readers and analytics agree.
+    // Match the site's own URL shape in feed links.
     trailingSlash: true,
     // RSS 2.0's <author> (and @astrojs/rss's field) is an EMAIL address, so
     // the byline ships as Dublin Core dc:creator instead.

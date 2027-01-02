@@ -140,9 +140,8 @@ export function BlameFilePickerDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      {/* ph-no-capture: repo file paths — block from replay. */}
       <DialogContent
-        className="ph-no-capture flex h-[70vh] flex-col sm:max-w-2xl"
+        className="flex h-[70vh] flex-col sm:max-w-2xl"
         initialFocus={() => filterRef.current}
       >
         <DialogHeader>

@@ -11,7 +11,7 @@ type Setting = {
   anchor?: string;
   terms?: string;
   shortcut?: ActionId;
-  needs?: "autoFetch" | "analyticsEnabled";
+  needs?: "autoFetch";
 };
 type Panel = {
   id: SettingsPanel;
@@ -83,19 +83,6 @@ export const SEARCH_SETTINGS: readonly Panel[] = [
         label: "Fetch link previews",
         description: "Allow loading linked site previews.",
         terms: "network privacy",
-      },
-      {
-        anchor: "analytics",
-        label: "Send anonymous usage data",
-        description: "Control analytics telemetry.",
-        terms: "privacy opt out",
-      },
-      {
-        anchor: "record-replay",
-        label: "Allow masked session recordings",
-        description: "Optional masked analytics recordings.",
-        needs: "analyticsEnabled",
-        terms: "privacy replay",
       },
     ],
   },
@@ -524,7 +511,6 @@ export function settingResults(
     | {
         hideAi?: boolean;
         autoFetch?: boolean;
-        analyticsEnabled?: boolean;
         hotkeys?: Record<string, string | null>;
       }
     | undefined,

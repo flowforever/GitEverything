@@ -54,7 +54,7 @@ describe("lazy diff wrappers' Suspense fallback", () => {
     // The row names the whole path (PathText splits it into two spans).
     expect(root?.textContent).toContain(PATH);
     expect(root?.className).toBe(DIFF_PANE_ROOT_CLASS);
-    expect(root?.classList.contains("ph-no-capture")).toBe(true);
+    expect(root?.classList.contains("@container/diff-pane")).toBe(true);
     expect(status.textContent).toBe("Loading the diff…");
     expect(busy).not.toBeNull();
     // The status is the busy region's sibling, never inside it.
@@ -70,7 +70,9 @@ describe("lazy diff wrappers' Suspense fallback", () => {
     const { container } = render(<GitDiffView filePath={PATH} text="" />);
     expect(container.textContent).not.toContain("file-name.ts");
     expect(screen.queryByRole("button", { name: /Diff options/ })).toBeNull();
-    expect(container.querySelector(".ph-no-capture")).toBeNull();
+    expect(
+      container.querySelector('[class*="@container/diff-pane"]'),
+    ).toBeNull();
     expect(container.querySelector('[aria-busy="true"]')).not.toBeNull();
   });
 });

@@ -138,8 +138,7 @@ export function BlameDialog({
 
   const shell = (content: ReactNode) => (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      {/* ph-no-capture: file name, path, and full file content — block from replay. */}
-      <DialogContent className="ph-no-capture flex h-[80vh] flex-col sm:max-w-4xl">
+      <DialogContent className="flex h-[80vh] flex-col sm:max-w-4xl">
         <DialogHeader>
           <DialogTitle className="truncate pr-8">
             {shortRev ? `Blame: ${name} @ ${shortRev}` : `Blame: ${name}`}

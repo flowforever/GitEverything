@@ -1,7 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { toast } from "sonner";
-import { track } from "@/lib/analytics";
 import { triggerAutomations } from "@/lib/automations/runner";
 import { requiresPullRequest } from "@/lib/branch-rules/match";
 import {
@@ -236,7 +235,7 @@ export function useCommitSubmit(
     const fullBody = [body.trim(), coAuthorTrailers(coAuthors)]
       .filter(Boolean)
       .join("\n\n");
-    // Snapshot everything the in-flight commit (and its analytics) needs, since
+    // Snapshot everything the in-flight commit needs, since
     // we clear the draft *before* the async commit resolves. `draftKey` is
     // captured too so an error restores to this branch's draft even if the user
     // switched branches while the commit was in flight.
@@ -245,7 +244,6 @@ export function useCommitSubmit(
     const wasAmending = amendingHash !== null;
     const expectedHead = amendingHash;
     const expectedBranch = amendingBranch;
-    const fileCount = stagedCount;
     // An amend rewrites the branch's tip, so it waits for a push of that branch;
     // refused, the draft and amend mode stay. A plain commit only adds one.
     if (
@@ -274,16 +272,6 @@ export function useCommitSubmit(
       // First, so the pop-out closes the instant the commit lands rather
       // than behind the reporting work below.
       onCommitted?.();
-      if (!wasAmending) {
-        track({
-          name: "commit_created",
-          properties: {
-            file_count: fileCount,
-            has_ai_message: snapshot.aiGenerated,
-            has_co_authors: snapshot.coAuthors.length > 0,
-          },
-        });
-      }
       // A raced amend still landed, so it closes and clears like any other; only the
       // report differs, a warning since the commit itself succeeded.
       if (result.raced) {
