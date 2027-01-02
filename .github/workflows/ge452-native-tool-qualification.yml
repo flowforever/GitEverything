@@ -48,12 +48,13 @@ jobs:
           printf 'EVIDENCE=%s\n' "$EVIDENCE" >> "$GITHUB_ENV"
           mkdir -p "$EVIDENCE"
           : > "$EVIDENCE/source.txt"
-          BASE=4dd542f919fa36256ab7dba09f6b3d56c0cde075
-          EXPECTED_BASE_TREE=ed31ef47765246948ffc41d54c3207cc7ea1cd7e
+          BASE=827a65df8053bd13b1396ebc596bcb6289c32cdc
+          EXPECTED_BASE_TREE=fd3da4f79ca9edba3f13bb02b34743f63b87795e
           [[ "$GE_QUAL_EXPECT_COMMIT" =~ ^[0-9a-f]{40}$ ]]
           [[ "$(git rev-parse HEAD)" == "$GE_QUAL_EXPECT_COMMIT" ]]
           [[ "$(git rev-list --parents -n 1 HEAD)" == "$GE_QUAL_EXPECT_COMMIT $BASE" ]]
           [[ "$(git rev-parse "$BASE^{tree}")" == "$EXPECTED_BASE_TREE" ]]
+          [[ "$(git cat-file -p "$BASE" | sed -n '/^$/q; /^parent /p')" == "parent 4dd542f919fa36256ab7dba09f6b3d56c0cde075" ]]
           [[ -z "$(git status --porcelain --untracked-files=normal)" ]]
           {
             printf 'commit=%s\nparent=%s\nbase_tree=%s\nactual_tree=%s\n' "$GE_QUAL_EXPECT_COMMIT" "$BASE" "$EXPECTED_BASE_TREE" "$(git rev-parse HEAD^{tree})"
@@ -62,12 +63,8 @@ jobs:
           } >> "$EVIDENCE/source.txt"
           cat > "$EVIDENCE/expected-paths.txt" <<'PATHS'
           .github/workflows/ge452-native-tool-qualification.yml
-          docs/quality/PROJECT-TASK-NATIVE-QUALIFICATION.md
-          scripts/project-task-native-qualification.sh
-          src-tauri/src/extensions/broker/project_context/native_issuer/polyglot/runner.rs
-          src-tauri/src/extensions/broker/project_task_plan.rs
-          src-tauri/src/extensions/broker/project_task_plan/native_qualification.rs
-          test/e2e/changes/project-task-native-qualification.json
+          src-tauri/src/extensions/broker/project_task_plan/polyglot_plan.rs
+          src-tauri/src/forge/commit_associations.rs
           PATHS
           git diff-tree -r --no-commit-id --no-renames --name-only "$BASE" HEAD | LC_ALL=C sort > "$EVIDENCE/actual-paths.txt"
           LC_ALL=C sort -o "$EVIDENCE/expected-paths.txt" "$EVIDENCE/expected-paths.txt"
@@ -83,10 +80,13 @@ jobs:
           634fefe03f16cddc9bc526b006030a0307b668b2 src-tauri/src/extensions/broker/project_task_plan/native_qualification.rs
           4d10b50413caa2882941367dbb784696630d8d5d src-tauri/src/extensions/broker/project_task_plan.rs
           f9650a33a5d6600240496e5b4d4b838008af9168 test/e2e/changes/project-task-native-qualification.json
+          d207eca791662969c489fdf0ec47f057bf41042a src-tauri/src/forge/commit_associations.rs
+          72f2c7b27bd45a781f7740cac1d803c1799a7739 src-tauri/src/extensions/broker/project_task_plan/polyglot_plan.rs
           BLOBS
-          # Workflow is itself the seventh exact path in the owner-pushed
-          # immutable commit. Its final blob is recorded, not self-referentially
-          # embedded here. No other executable/source delta can be admitted.
+          # The failed held parent tree is pinned. Its six qualification fixture
+          # paths above still have their exact original blobs; this successor
+          # allows only the two reviewed compiler fixes and this guard update.
+          # Record the workflow blob instead of self-referential embedding.
           printf 'workflow_blob=%s\n' "$(git rev-parse HEAD:.github/workflows/ge452-native-tool-qualification.yml)" >> "$EVIDENCE/source.txt"
           cat "$EVIDENCE/source.txt"
 

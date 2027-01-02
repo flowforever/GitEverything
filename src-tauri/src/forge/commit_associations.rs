@@ -54,7 +54,7 @@ fn project_equal(scope:&Scope,path:&str)->bool {
     if scope.provider==Provider::Github {scope.project.eq_ignore_ascii_case(path)} else {scope.project==path}
 }
 fn canonical_url(scope:&Scope,url:&str,number:Option<u64>)->bool {
-    let Ok(parsed)=reqwest::Url::parse(url) else{return false;};
+    let Ok(parsed)=tauri::Url::parse(url) else{return false;};
     if parsed.scheme()!="https"||parsed.host_str()!=Some(scope.host.as_str())||parsed.port().is_some()||
        !parsed.username().is_empty()||parsed.password().is_some()||parsed.query().is_some()||parsed.fragment().is_some(){return false;}
     let path=parsed.path().strip_prefix('/').unwrap_or("");
