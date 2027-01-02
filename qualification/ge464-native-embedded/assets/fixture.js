@@ -29,6 +29,7 @@ window.fixtureFault = (token) => {
   void report("end", token);
 };
 window.fixtureApply = async (token) => {
+  document.querySelector("#checkpoint-probe").hidden = false;
   document.querySelector("#draft").value = "synthetic acknowledged text";
   document.querySelector("#scroll-probe").scrollTop = 123;
   status.textContent = "Host acknowledged synthetic draft v1";
@@ -38,7 +39,8 @@ let sealed = false;
 window.fixtureSeal = async (token) => {
   const draft = document.querySelector("#draft");
   const scroller = document.querySelector("#scroll-probe");
-  if (sealed || draft.value !== "synthetic acknowledged text" || scroller.scrollTop !== 123) throw new Error("wrong checkpoint");
+  if (sealed) throw new Error("wrong checkpoint");
+  // Report actual sealed values even when wrong; native host owns verification.
   sealed = true;
   await report("sealed", token, draft.value, scroller.scrollTop);
 };
@@ -46,6 +48,7 @@ window.fixtureRestore = async (token, text, scroll) => {
   const draft = document.querySelector("#draft");
   const scroller = document.querySelector("#scroll-probe");
   if (sealed || draft.value !== "" || scroller.scrollTop !== 0) throw new Error("not a fresh renderer");
+  document.querySelector("#checkpoint-probe").hidden = false;
   draft.value = text;
   scroller.scrollTop = scroll;
   await report("restored", token, draft.value, scroller.scrollTop);
