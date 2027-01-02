@@ -17,6 +17,8 @@ import {
 } from "@/features/pulls/PrContinuousFiles";
 import { TabPanel } from "@/features/repository/TabPanel";
 
+import { effectiveBindings } from "@/lib/hotkeys/default-binding";
+import { useHotkeyAction } from "@/lib/hotkeys/hotkeys";
 import { DEFAULT_DIFF_NAVIGATION } from "@/lib/settings/diff-navigation-profile";
 
 const noOp = () => undefined;
@@ -764,3 +766,332 @@ it("coalesces rapid pull paint to the latest frame and cancels queued movement o
     vi.useRealTimers();
   }
 });
+
+async function setupEarlyBodyPointer(
+  freezeClock = false,
+  overrides?: Record<string, string | null>,
+  gotoAvailable = true,
+) {
+  const previous = "file-02.txt",
+    intended = "file-03.txt";
+  const rows = [{ path: previous }, { path: intended }];
+  const seen = vi.fn();
+  function Fixture() {
+    const owner = useRef<HTMLDivElement>(null);
+    const [active, setActive] = useState(previous);
+    useHotkeyAction("diff-go-to-line", noOp, gotoAvailable);
+    const [jump, setJump] = useState<{ path: string; sequence: number } | null>(
+      null,
+    );
+    return (
+      <>
+        <button
+          type="button"
+          onClick={() => {
+            setActive(intended);
+            setJump({ path: intended, sequence: 1 });
+          }}
+        >
+          Select intended file
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setActive(previous);
+            setJump({ path: previous, sequence: 2 });
+          }}
+        >
+          Select previous file
+        </button>
+        <PrContinuousFiles
+          rows={rows}
+          active={active}
+          follow
+          enabled
+          gotoBinding={effectiveBindings(overrides).get("diff-go-to-line")}
+          jump={jump}
+          scrollRef={owner}
+          onVisible={(path) => {
+            seen(path);
+            setActive(path);
+          }}
+          onClosePreview={noOp}
+          renderFile={(row) => (
+            <div
+              tabIndex={0}
+              data-gd-diff-row-focus
+              aria-label={row.path + " source"}
+            >
+              Source {row.path}
+            </div>
+          )}
+        />
+      </>
+    );
+  }
+  const ui = render(<Fixture />);
+  const owner = screen.getByRole("region", { name: "Continuous file changes" });
+  Object.defineProperties(owner, {
+    clientHeight: { value: 846 },
+    scrollHeight: { get: () => 5000 },
+  });
+  vi.spyOn(owner, "getBoundingClientRect").mockImplementation(
+    () => new DOMRect(501, 45, 930, 846),
+  );
+  const first = ui.container.querySelector<HTMLElement>(
+    '[data-review-flow-path="file-02.txt"]',
+  )!;
+  const next = ui.container.querySelector<HTMLElement>(
+    '[data-review-flow-path="file-03.txt"]',
+  )!;
+  // Exact diagnostic-style geometry: the intended body is already visible,
+  // while the previous card still owns the sticky top during the tree jump.
+  vi.spyOn(first, "getBoundingClientRect").mockImplementation(
+    () => new DOMRect(501, -131 - owner.scrollTop, 915, 323),
+  );
+  vi.spyOn(next, "getBoundingClientRect").mockImplementation(
+    () => new DOMRect(501, 192 - owner.scrollTop, 915, 50053),
+  );
+  for (const card of [first, next]) {
+    const header = card.querySelector<HTMLElement>(
+      "[data-review-file-header]",
+    )!;
+    vi.spyOn(header, "getBoundingClientRect").mockImplementation(
+      () =>
+        new DOMRect(
+          501,
+          Math.max(45, card.getBoundingClientRect().top),
+          915,
+          32,
+        ),
+    );
+  }
+  const scrollTo = vi.fn(({ top }: ScrollToOptions) => {
+    owner.scrollTop = Math.max(0, top ?? 0);
+    fireEvent.scroll(owner);
+  });
+  Object.defineProperty(owner, "scrollTo", { value: scrollTo });
+  await act(async () => {
+    await new Promise((resolve) =>
+      requestAnimationFrame(() => resolve(undefined)),
+    );
+  });
+  // Keep the previous visible body available to verify that a pointer on
+  // another card is not mistaken for a click on the selected target.
+  act(() => screen.getByLabelText(previous + " source").focus());
+  seen.mockClear();
+  let clock = performance.now();
+  if (freezeClock) vi.spyOn(performance, "now").mockImplementation(() => clock);
+  fireEvent.click(screen.getByRole("button", { name: "Select intended file" }));
+  const code = screen.getByLabelText("file-03.txt source");
+  expect(next).toHaveAttribute("data-flow-current", "true");
+  expect(next.getBoundingClientRect().top).toBeGreaterThan(45 + 32);
+  // Pointer coordinates are inside the intended visible body, not the
+  // previous card or its sticky header. JSDOM lacks native pointer focus;
+  // explicitly perform the focus default on the exact same target.
+  vi.spyOn(code, "getBoundingClientRect").mockImplementation(
+    () => new DOMRect(501, next.getBoundingClientRect().top + 32, 915, 100),
+  );
+  const clickBody = () => {
+    const rect = code.getBoundingClientRect();
+    fireEvent.pointerDown(code, {
+      clientX: rect.left + 50,
+      clientY: rect.top + 10,
+      pointerId: 1,
+      button: 0,
+    });
+    act(() => code.focus());
+    fireEvent.pointerUp(code, {
+      clientX: rect.left + 50,
+      clientY: rect.top + 10,
+      pointerId: 1,
+      button: 0,
+    });
+  };
+  const afterFrames = async () =>
+    act(async () => {
+      await new Promise((resolve) =>
+        requestAnimationFrame(() =>
+          requestAnimationFrame(() => resolve(undefined)),
+        ),
+      );
+    });
+  return {
+    owner,
+    first,
+    next,
+    code,
+    previous,
+    intended,
+    seen,
+    clickBody,
+    afterFrames,
+    advanceClock: (ms: number) => {
+      clock += ms;
+    },
+  };
+}
+
+it("does not switch away from the explicitly selected visible body when its heading is still landing", async () => {
+  const f = await setupEarlyBodyPointer();
+  try {
+    f.clickBody();
+    await f.afterFrames();
+    expect(f.seen).not.toHaveBeenCalledWith(f.previous);
+    expect(f.next).toHaveAttribute("data-flow-current", "true");
+    expect(document.activeElement).toBe(f.code);
+    // Goto is not a user scroll / previous file navigation.
+    fireEvent.keyDown(f.code, { key: "g", code: "KeyG", ctrlKey: true });
+    fireEvent.scroll(f.owner);
+    await f.afterFrames();
+    expect(f.seen).not.toHaveBeenCalledWith(f.previous);
+    expect(f.next).toHaveAttribute("data-flow-current", "true");
+    expect(document.activeElement).toBe(f.code);
+  } finally {
+    vi.restoreAllMocks();
+  }
+});
+
+it.each(["wheel", "touch", "scrollbar", "keyboard", "other-card"] as const)(
+  "releases early intended body ownership for explicit %s takeover",
+  async (kind) => {
+    const f = await setupEarlyBodyPointer();
+    try {
+      f.clickBody();
+      await f.afterFrames();
+      expect(f.next).toHaveAttribute("data-flow-current", "true");
+      expect(f.seen).not.toHaveBeenCalledWith(f.previous);
+      if (kind === "wheel") fireEvent.wheel(f.code, { deltaY: 100 });
+      else if (kind === "touch") fireEvent.touchStart(f.code);
+      else if (kind === "scrollbar")
+        fireEvent.pointerDown(f.owner, { button: 0 });
+      else if (kind === "keyboard")
+        fireEvent.keyDown(f.code, { key: "ArrowUp", code: "ArrowUp" });
+      else fireEvent.pointerDown(f.first, { button: 0 });
+      // JSDOM cannot perform the resulting browser scrolling; report the
+      // existing owner's next actual offset through its ordinary scroll event.
+      f.owner.scrollTop = 1;
+      fireEvent.scroll(f.owner);
+      await f.afterFrames();
+      expect(f.seen).toHaveBeenCalledWith(f.previous);
+      expect(f.first).toHaveAttribute("data-flow-current", "true");
+    } finally {
+      vi.restoreAllMocks();
+    }
+  },
+);
+
+it("does not claim a previous-card pointer during a new explicit heading jump", async () => {
+  const f = await setupEarlyBodyPointer();
+  try {
+    fireEvent.pointerDown(f.first, { button: 0 });
+    await f.afterFrames();
+    expect(f.seen).toHaveBeenCalledWith(f.previous);
+    expect(f.first).toHaveAttribute("data-flow-current", "true");
+  } finally {
+    vi.restoreAllMocks();
+  }
+});
+
+it("does not retain stale early pointer ownership when a newer explicit file selection supersedes it", async () => {
+  const f = await setupEarlyBodyPointer();
+  try {
+    f.clickBody();
+    await f.afterFrames();
+    expect(f.next).toHaveAttribute("data-flow-current", "true");
+    fireEvent.click(
+      screen.getByRole("button", { name: "Select previous file" }),
+    );
+    await f.afterFrames();
+    expect(f.first).toHaveAttribute("data-flow-current", "true");
+    expect(f.next).toHaveAttribute("data-flow-current", "false");
+  } finally {
+    vi.restoreAllMocks();
+  }
+});
+
+it("does not extend the original header-jump ceiling when a body is clicked", async () => {
+  const f = await setupEarlyBodyPointer(true);
+  try {
+    f.advanceClock(9000);
+    f.clickBody();
+    await f.afterFrames();
+    expect(f.next).toHaveAttribute("data-flow-current", "true");
+    f.advanceClock(1100);
+    fireEvent.scroll(f.owner);
+    await f.afterFrames();
+    expect(f.seen).toHaveBeenCalledWith(f.previous);
+  } finally {
+    vi.restoreAllMocks();
+  }
+});
+
+it("keeps ordinary already-landed body pointer cancellation unchanged", async () => {
+  const f = await setupEarlyBodyPointer();
+  try {
+    // Bring the intended header to the real sticky inset before pointerdown.
+    f.owner.scrollTop = 143;
+    fireEvent.scroll(f.owner);
+    await f.afterFrames();
+    expect(f.next.getBoundingClientRect().top).toBe(49);
+    f.clickBody();
+    // A later ordinary native scroll is again free to choose its visible card.
+    f.owner.scrollTop = 0;
+    fireEvent.scroll(f.owner);
+    await f.afterFrames();
+    expect(f.seen).toHaveBeenCalledWith(f.previous);
+  } finally {
+    vi.restoreAllMocks();
+  }
+});
+
+it("preserves the actual custom Goto binding but releases the reassigned custom navigation chord", async () => {
+  const f = await setupEarlyBodyPointer(false, {
+    "diff-go-to-line": "mod+shift+l",
+    "pr-next-changed-file": "mod+g",
+  });
+  try {
+    f.clickBody();
+    await f.afterFrames();
+    expect(f.next).toHaveAttribute("data-flow-current", "true");
+    fireEvent.keyDown(f.code, {
+      key: "L",
+      code: "KeyL",
+      ctrlKey: true,
+      shiftKey: true,
+    });
+    fireEvent.scroll(f.owner);
+    await f.afterFrames();
+    expect(f.next).toHaveAttribute("data-flow-current", "true");
+    expect(f.seen).not.toHaveBeenCalledWith(f.previous);
+    // The old Goto chord now belongs to next-file, not Goto.
+    fireEvent.keyDown(f.code, { key: "g", code: "KeyG", ctrlKey: true });
+    fireEvent.scroll(f.owner);
+    await f.afterFrames();
+    expect(f.seen).toHaveBeenCalledWith(f.previous);
+  } finally {
+    vi.restoreAllMocks();
+  }
+});
+
+it.each(["unbound", "disabled"] as const)(
+  "does not keep pointer ownership for an %s Goto action",
+  async (kind) => {
+    const f = await setupEarlyBodyPointer(
+      false,
+      kind === "unbound" ? { "diff-go-to-line": null } : undefined,
+      kind !== "disabled",
+    );
+    try {
+      f.clickBody();
+      await f.afterFrames();
+      expect(f.next).toHaveAttribute("data-flow-current", "true");
+      fireEvent.keyDown(f.code, { key: "g", code: "KeyG", ctrlKey: true });
+      fireEvent.scroll(f.owner);
+      await f.afterFrames();
+      expect(f.seen).toHaveBeenCalledWith(f.previous);
+    } finally {
+      vi.restoreAllMocks();
+    }
+  },
+);

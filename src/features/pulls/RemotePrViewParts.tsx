@@ -351,7 +351,9 @@ export function PrFilesPane({
   };
   const discussionExpansion = useInlineDiscussionExpansion(scopeKey);
   const [quickOpenKey, setQuickOpenKey] = useState<string | null>(null);
-  const quickOpenBinding = useEffectiveBindings().get("review-quick-open");
+  const bindings = useEffectiveBindings();
+  const quickOpenBinding = bindings.get("review-quick-open");
+  const gotoBinding = bindings.get("diff-go-to-line");
   const [fileListLayout, setFileListLayout] =
     useState<PrFileListLayout>("tree");
   const navigationPrefs = useDiffNavigation();
@@ -1110,6 +1112,7 @@ export function PrFilesPane({
           jump={flowJump}
           follow={continuous.follow}
           navigationPrefs={navigationPrefs}
+          gotoBinding={gotoBinding}
           stickyInset={0}
           enabled={interactionEnabled}
           scrollRef={contentRef}

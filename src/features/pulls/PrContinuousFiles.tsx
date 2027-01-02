@@ -27,7 +27,12 @@ import { DiffPathControlsHost } from "@/features/diff/DiffPathRow";
 import { DiffPaneHold } from "@/features/diff/diff-pane-hold";
 import { lineComposerOpen } from "@/features/diff/whitespace-mode";
 import { recordDiagnostic } from "@/lib/diagnostics";
-import { hasChordModifier, isModWheel } from "@/lib/hotkeys/binding";
+import {
+  eventToBinding,
+  hasChordModifier,
+  isModWheel,
+} from "@/lib/hotkeys/binding";
+import { getAvailableSnapshot } from "@/lib/hotkeys/handler-registry";
 import { useT } from "@/lib/i18n/runtime";
 import {
   DEFAULT_DIFF_NAVIGATION,
@@ -137,6 +142,7 @@ type FilesProps = {
   follow: boolean;
   enabled: boolean;
   navigationPrefs?: Readonly<DiffNavigationSettings>;
+  gotoBinding?: string | null;
   scrollRef: RefObject<HTMLDivElement | null>;
   onVisible: (path: string) => void;
   onClosePreview: (path: string) => void;
@@ -323,6 +329,7 @@ function PrFileFlow({
   follow,
   stickyInset = STICKY_INSET,
   enabled,
+  gotoBinding,
   scrollRef,
   onVisible,
   onClosePreview,
@@ -399,6 +406,7 @@ function PrFileFlow({
     until: number;
     alignHeader?: boolean;
     headerLanded?: boolean;
+    pointerOwned?: boolean;
   } | null>(null);
   const measured = useRef(new Map<string, number>());
   const requestVisibilityRead = useRef<(() => void) | null>(null);
@@ -801,12 +809,82 @@ function PrFileFlow({
         event.target.closest("[data-review-file-header] button")
       )
         return;
+      const request = lock.current;
+      if (
+        request &&
+        ((request.alignHeader && !request.headerLanded) ||
+          request.pointerOwned) &&
+        performance.now() < request.until &&
+        event.type === "pointerdown" &&
+        event.target instanceof Element &&
+        (!(event instanceof MouseEvent) || event.button === 0)
+      ) {
+        const target = event.target;
+        const card = target.closest<HTMLElement>("[data-review-flow-path]");
+        const code = target.closest<HTMLElement>("[data-gd-diff-row-focus]");
+        const viewport = host.getBoundingClientRect();
+        const bounds = card?.getBoundingClientRect();
+        const codeBounds = code?.getBoundingClientRect();
+        if (
+          code &&
+          card &&
+          bounds &&
+          codeBounds &&
+          card.parentElement === host &&
+          elements.current.get(request.path) === card &&
+          card.dataset.reviewFlowPath === request.path &&
+          card.dataset.flowCurrent === "true" &&
+          card.dataset.reviewFlowBody === "true" &&
+          !target.closest('[inert],[hidden],[aria-hidden="true"]') &&
+          bounds.bottom > viewport.top + stickyInset &&
+          bounds.top < viewport.bottom &&
+          codeBounds.bottom > viewport.top + stickyInset &&
+          codeBounds.top < viewport.bottom
+        ) {
+          // The explicit selection is already visible and the user is clicking
+          // its actual code, even though its header may still be approaching
+          // the sticky line. Cancel the animation, not that file ownership.
+          // Reuse the original ceiling without extending it or moving content
+          // beneath the pointer. Wheel/touch, a new click or scroll/navigation
+          // key still hand ownership back to the normal viewport selection.
+          lock.current = {
+            path: request.path,
+            until: request.until,
+            pointerOwned: true,
+          };
+          flowAnchor.current = null;
+          return;
+        }
+      }
+      if (
+        request?.pointerOwned &&
+        performance.now() < request.until &&
+        event.type === "keydown" &&
+        event instanceof globalThis.KeyboardEvent &&
+        gotoBinding &&
+        eventToBinding(event) === gotoBinding &&
+        getAvailableSnapshot().has("diff-go-to-line") &&
+        event.target instanceof Element &&
+        event.target.closest("[data-gd-diff-row-focus]") &&
+        elements.current.get(request.path)?.dataset.flowCurrent === "true" &&
+        elements.current.get(request.path)?.contains(event.target)
+      ) {
+        // Only the actual effective, live Goto chord keeps the current
+        // clicked file. All other keys (including custom navigation) yield
+        // to the normal viewport ownership logic.
+        return;
+      }
       lock.current = null;
       flowAnchor.current = null;
     };
     const read = () => {
       frame = 0;
       if (!host.clientHeight) return;
+      if (
+        lock.current?.pointerOwned &&
+        elements.current.get(lock.current.path)?.dataset.flowCurrent !== "true"
+      )
+        lock.current = null;
       if (lock.current && performance.now() < lock.current.until) return;
       // A focus move into a file's popup must not swap the file beneath it.
       if (headerMenuOpen()) return;
@@ -867,6 +945,8 @@ function PrFileFlow({
     reconcileViewport,
     rememberViewport,
     retainLandedHeader,
+    stickyInset,
+    gotoBinding,
   ]);
 
   useLayoutEffect(() => {
