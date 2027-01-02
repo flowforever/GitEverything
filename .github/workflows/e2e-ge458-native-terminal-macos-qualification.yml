@@ -24,8 +24,8 @@ jobs:
     runs-on: macos-26-intel
     timeout-minutes: 75
     env:
-      GE_PARENT: b768f7120e444a38eeb690c45bee642dd1dbe9c0
-      GE_PARENT_TREE: 71d20428bf0c452d6fd6bab26a46588ac9336e61
+      GE_PARENT: 4dc88c507a944a60300c88ce127c4dc1fefdb76b
+      GE_PARENT_TREE: bb577739a3784f54d42d012c6627acc24337f0cf
       GE_WORKFLOW_PATH: .github/workflows/e2e-ge458-native-terminal-macos-qualification.yml
       GE_TARGET: x86_64-apple-darwin
       GE_RUST_VERSION: '1.101.0'
@@ -88,10 +88,12 @@ jobs:
           def git(*args):return subprocess.check_output(["git",*args],text=True).strip()
           terminal="src-tauri/src/extensions/broker/project_context/native_issuer/terminal.rs"
           runner="test/e2e/native-terminal-qualification/run-macos.py"
+          helper="test/e2e/native-terminal-qualification/macos-depinfo-probe.py"
           workflow=e["GE_WORKFLOW_PATH"]
           changed={path:status for status,path in (line.split("\t") for line in git("diff-tree","--no-commit-id","-r","--name-status","HEAD^","HEAD").splitlines())}
-          assert changed=={runner:"M",workflow:"M"}
-          fixed={runner:("0604bf4e952e4c573f21bbf37a6fab58382cbc4e",12972,"92d3cd1c5260867bef3e91a8818817d4f6bc2f5d4e2138db9d0295c90a2c6809")}
+          assert changed=={runner:"M",helper:"A",workflow:"M"}
+          fixed={runner:("09d5b3863193be5ced50c0d5a4d03506954a512c",13757,"0f7da933e637e3326ead0dedcf1013036216e74f59da07b05b8410084fa85704"),
+              helper:("0e87da9146f948a098aa52712f8a10326adf2487",14116,"6038801fedea154f171cb288c5da0fc315737f5871d4b18ccd7b8221d5f77501")}
           files={}
           for path,(blob,length,sha) in fixed.items():
               f=pathlib.Path(path); raw=f.read_bytes()
@@ -105,8 +107,8 @@ jobs:
           assert prior==raw and len(raw)==88123 and hashlib.sha256(raw).hexdigest()=="a511ca7da391ce22eead6bf4e4e09df9e677fcc47f02265417ce6a0a0110b977"
           assert hashlib.sha256(raw[:49685]).hexdigest()=="70604c87cfc9b62652ded877ef365f2dfce593ba30b985409e7c55e6e9e6a634", "Existing Linux V6 fixture or production prefix changed"
           prior_runner=subprocess.check_output(["git","show","HEAD^:"+runner])
-          assert git("rev-parse","HEAD^:"+runner)=="f2bc1462920b1aff752692c71e2de84ec983d077"
-          assert len(prior_runner)==12648 and hashlib.sha256(prior_runner).hexdigest()=="5c9002dc36d8993182c0935f389ce851f6dfd8c09fdf4cb3a50d696ec7fa5ea6"
+          assert git("rev-parse","HEAD^:"+runner)=="0604bf4e952e4c573f21bbf37a6fab58382cbc4e"
+          assert len(prior_runner)==12972 and hashlib.sha256(prior_runner).hexdigest()=="92d3cd1c5260867bef3e91a8818817d4f6bc2f5d4e2138db9d0295c90a2c6809"
           prefix=raw[:23383]
           assert hashlib.sha1(b"blob "+str(len(prefix)).encode()+b"\x00"+prefix).hexdigest()=="f8390e3cea24e93c78d774339868aefa86c3bded"
           locked={terminal:"9d880a0a0b525d5b61cd76d53fa77e97c6a43dd4","src-tauri/src/pty.rs":"0cb6d1e69c62859abfa7dc4a3ed5db385e34038b",
@@ -124,7 +126,7 @@ jobs:
               "scripts/e2e-native-workspace-terminal.mjs":"83a295360f5c41e9906ed22b360a7a6c52fb42e6"}
           for p,blob in locked.items():
               assert git("rev-parse","HEAD^:"+p)==blob and git("rev-parse","HEAD:"+p)==blob and git("hash-object",p)==blob
-          assert git("rev-parse","HEAD^:"+workflow)=="917a139ed8395f20444aef2e6f3fe2748520f36b"
+          assert git("rev-parse","HEAD^:"+workflow)=="829cdfae9456db4011ef8798db8c70b6aa40e17a"
           raw=pathlib.Path(workflow).read_bytes();blob=git("rev-parse","HEAD:"+workflow)
           assert git("hash-object",workflow)==blob
           files[workflow]={"blob":blob,"bytes":len(raw),"sha256":hashlib.sha256(raw).hexdigest()}
@@ -142,7 +144,7 @@ jobs:
           set -euo pipefail
           /usr/bin/sw_vers | tee "$GE_EVIDENCE/sw-vers.txt"
           /usr/bin/uname -a | tee "$GE_EVIDENCE/uname.txt"
-          test "$(git hash-object test/e2e/native-terminal-qualification/run-macos.py)" = 0604bf4e952e4c573f21bbf37a6fab58382cbc4e
+          test "$(git hash-object test/e2e/native-terminal-qualification/run-macos.py)" = 09d5b3863193be5ced50c0d5a4d03506954a512c
           canonical_temp="$(python3 -c 'import os,pathlib; print(pathlib.Path(os.environ["RUNNER_TEMP"]).resolve(strict=True))')"
           root="$canonical_temp/ge458-macos-native-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-preflight"
           status=0
@@ -226,21 +228,38 @@ jobs:
             "$GE_TOOLCHAIN/bin/cargo" fetch --locked --target "$GE_TARGET" \
             --manifest-path "$GE_BUILD_ROOT/source/src-tauri/Cargo.toml" 2>&1 | tee "$GE_EVIDENCE/cargo-fetch.log"
 
+      - name: Prove actual pinned Cargo dep-info old-root failure and private new-root success before full compile
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git hash-object test/e2e/native-terminal-qualification/macos-depinfo-probe.py)" = 0e87da9146f948a098aa52712f8a10326adf2487
+          python3 -B test/e2e/native-terminal-qualification/macos-depinfo-probe.py 2>&1 | tee "$GE_EVIDENCE/build-root-differential.log"
+
       - name: Compile exact locked native library tests under network-deny sandbox
         shell: bash
         run: |
           set -euo pipefail
           python3 -B "$GE_BUILD_ROOT/verify-source.py" "$GE_BUILD_ROOT/source"
           python3 - <<'PY'
-          import os,pathlib,re
+          import hashlib,json,os,pathlib,re,stat
           root=pathlib.Path(os.environ["GE_BUILD_ROOT"])
+          isolation=pathlib.Path(os.environ["GE_ISOLATION_ROOT"])
           toolchain=pathlib.Path(os.environ["GE_TOOLCHAIN"])
           home=pathlib.Path(os.environ["HOME"]).resolve(strict=True)
+          assert isolation.parent==pathlib.Path("/private/tmp") and root==isolation/"build" and not root.is_relative_to(home)
+          for p in (isolation,root):
+              st=p.lstat();assert stat.S_ISDIR(st.st_mode) and stat.S_IMODE(st.st_mode)==0o700 and st.st_uid==os.getuid() and st.st_gid==os.getgid() and p.resolve()==p
           for p in (root,toolchain,home):assert re.fullmatch(r"/[A-Za-z0-9._/-]+",str(p))
+          differential=json.loads(pathlib.Path(os.environ["GE_EVIDENCE"],"build-root-differential.json").read_text())
+          assert differential["sourceSha"]==os.environ["GITHUB_SHA"] and differential["runId"]==os.environ["GITHUB_RUN_ID"]
+          assert differential["newBuildRoot"]==str(root) and differential["isolatedParent"]==str(isolation)
+          assert all(differential[k] is True for k in ["oldExactCargoDepInfoEPERM","newExactCargoDepInfoPassed","sameLockedRegistryDependency","actualNewBuildScopeVerified","homeReadDenied","outsideWriteDenied","networkDenied","insideWriteVerified","fullBuildTargetEmpty"])
+          assert differential["diagnosticOnly"] is True and differential["caseAdmitted"] is False
           # Separate compile sandbox. Real runtime launcher uses stricter
           # fixture-specific profile and repeats actual isolation probes.
           policy=f'(version 1)\n(allow default)\n(deny network*)\n(deny file-write* (require-not (require-any (subpath "{root}") (literal "/dev/null"))))\n(deny file-read* (require-all (subpath "{home}") (require-not (require-any (subpath "{root}") (subpath "{toolchain}")))))\n'
-          (root/"build.sb").write_text(policy)
+          actual=(root/"build.sb").read_bytes()
+          assert actual==policy.encode() and hashlib.sha256(actual).hexdigest()==differential["newSandboxSha256"]
           PY
           cp "$GE_BUILD_ROOT/build.sb" "$GE_EVIDENCE/build.sb"
           cd "$GE_BUILD_ROOT/source"
@@ -279,7 +298,9 @@ jobs:
           for p in [root,*[root/pathlib.Path(*path.relative_to(root).parts[:i]) for i in range(1,len(path.relative_to(root).parts))]]:
               st=p.lstat();assert stat.S_ISDIR(st.st_mode) and st.st_uid==os.getuid() and st.st_gid==os.getgid()
           st=path.lstat();assert stat.S_ISREG(st.st_mode) and st.st_uid==os.getuid() and st.st_gid==os.getgid() and st.st_mode & stat.S_IXUSR
-          runtime=pathlib.Path(e["RUNNER_TEMP"]).resolve(strict=True)/f"ge458-macos-native-{e['GITHUB_RUN_ID']}-{e['GITHUB_RUN_ATTEMPT']}-runtime"
+          isolation=pathlib.Path(e["GE_ISOLATION_ROOT"])
+          assert isolation.parent==pathlib.Path("/private/tmp") and root==isolation/"build"
+          runtime=isolation/f"ge458-macos-native-{e['GITHUB_RUN_ID']}-{e['GITHUB_RUN_ATTEMPT']}-runtime"
           runtime.mkdir(mode=0o700);(runtime/"program").mkdir(mode=0o700)
           dst=runtime/"program"/"terminal-test";shutil.copyfile(path,dst);dst.chmod(0o500)
           def digest(p):
@@ -293,7 +314,7 @@ jobs:
           receipt={"sourceSha":source["sourceSha"],"sourceTree":source["sourceTree"],"runId":source["runId"],"attempt":source["attempt"],
               "cargoLockSha256":source["cargoLockSha256"],"target":e["GE_TARGET"],"compiledTestOnly":True,
               "lockedOfflineCompile":True,"compileSandboxSha256":digest(root/"build.sb"),"binarySha256":sha,
-              "binaryBytes":dst.stat().st_size,"architecture":arch,"appBuilt":False,"packageBuilt":False,"signedPackageVerified":False,"caseAdmitted":False}
+              "binaryBytes":dst.stat().st_size,"architecture":arch,"buildRootDifferentialSha256":digest(out/"build-root-differential.json"),"appBuilt":False,"packageBuilt":False,"signedPackageVerified":False,"caseAdmitted":False}
           (out/"compile-receipt.json").write_text(json.dumps(receipt,indent=2)+"\n")
           with open(e["GITHUB_ENV"],"a") as f:f.write(f"GE_RUNTIME_ROOT={runtime}\nGE_BINARY_SHA256={sha}\n")
           PY
@@ -302,7 +323,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git hash-object test/e2e/native-terminal-qualification/run-macos.py)" = 0604bf4e952e4c573f21bbf37a6fab58382cbc4e
+          test "$(git hash-object test/e2e/native-terminal-qualification/run-macos.py)" = 09d5b3863193be5ced50c0d5a4d03506954a512c
           status=0
           python3 -B test/e2e/native-terminal-qualification/run-macos.py --root "$GE_RUNTIME_ROOT" --binary-sha256 "$GE_BINARY_SHA256" \
             2>&1 | tee "$GE_EVIDENCE/native-runtime.log" || status=$?
@@ -334,6 +355,11 @@ jobs:
           assert early["fixture"]!=runtime["fixture"]
           assert pathlib.Path(early["fixture"]).parent.name.endswith("-preflight")
           assert pathlib.Path(runtime["fixture"]).parent.name.endswith("-runtime")
+          differential=json.loads((out/"build-root-differential.json").read_text())
+          assert pathlib.Path(runtime["fixture"]).parent.parent==pathlib.Path(differential["isolatedParent"])
+          assert differential["sourceSha"]==e["GITHUB_SHA"] and differential["runId"]==e["GITHUB_RUN_ID"] and differential["attempt"]==e["GITHUB_RUN_ATTEMPT"]
+          assert all(differential[k] is True for k in ["oldExactCargoDepInfoEPERM","newExactCargoDepInfoPassed","sameLockedRegistryDependency","actualNewBuildScopeVerified","homeReadDenied","outsideWriteDenied","networkDenied","insideWriteVerified","fullBuildTargetEmpty"])
+          assert differential["diagnosticOnly"] is True and differential["caseAdmitted"] is False
           roster=early["probeCacheRoster"];assert isinstance(roster,list) and 6<=len(roster)<=128
           assert len({row["path"] for row in roster})==len(roster)
           for row in roster:
@@ -370,7 +396,8 @@ jobs:
           assert h=={"bReaped":True,"bExitCode":23,"bothHeadUnchanged":True,"bothClean":True}
           result=json.loads((out/"compile-receipt.json").read_text())
           assert result["binarySha256"]==e["GE_BINARY_SHA256"] and result["sourceSha"]==e["GITHUB_SHA"]
-          result.update(actualNativeMacosIntelCoreVerified=True,nativeTestCount=1,stageReceipts=stages,
+          assert result["buildRootDifferentialSha256"]==hashlib.sha256((out/"build-root-differential.json").read_bytes()).hexdigest()
+          result.update(actualNativeMacosIntelCoreVerified=True,buildRootDifferentialVerified=True,nativeTestCount=1,stageReceipts=stages,
               sandboxPreflight=early,sandboxRuntime=runtime,uiConsentVerified=False,webviewHideShowVerified=False,
               macosArm64Verified=False,windowsVerified=False,caseAdmitted=False)
           (out/"native-macos-core-qualification-result.json").write_text(json.dumps(result,indent=2)+"\n")

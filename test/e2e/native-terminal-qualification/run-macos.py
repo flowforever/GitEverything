@@ -91,11 +91,23 @@ def prepare(args):
     expected_name = f"ge458-macos-native-{os.environ['GITHUB_RUN_ID']}-{os.environ['GITHUB_RUN_ATTEMPT']}-"
     expected_name += "preflight" if args.preflight_only else "runtime"
     root = Path(args.root)
-    assert root.is_absolute() and root == runner_temp / expected_name
+    assert root.is_absolute()
     if args.preflight_only:
+        assert root == runner_temp / expected_name
         root.mkdir(mode=0o700)
         assert not list(root.iterdir())
     else:
+        # Only the separately qualified private canonical parent reported by
+        # the exact old/new Cargo differential, never a broad /private/tmp
+        # sandbox grant. Runtime remains fresh and separate from the build.
+        isolation = Path(os.environ["GE_ISOLATION_ROOT"])
+        temp = Path("/private/tmp").resolve(strict=True)
+        prefix = f"ge458-macos-isolation-{os.environ['GITHUB_RUN_ID']}-{os.environ['GITHUB_RUN_ATTEMPT']}-"
+        assert temp == Path("/private/tmp") and isolation.parent == temp
+        assert re.fullmatch(re.escape(prefix) + r"[a-z0-9_]{8}", isolation.name)
+        owned_dir(isolation)
+        assert not isolation.is_relative_to(Path(os.environ["HOME"]).resolve(strict=True))
+        assert root == isolation / expected_name
         owned_dir(root)
         assert sorted(p.name for p in root.iterdir()) == ["program"]
         program = root / "program"
