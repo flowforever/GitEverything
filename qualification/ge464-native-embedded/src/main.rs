@@ -2,6 +2,8 @@
 #![allow(dead_code)]
 mod host_registry;
 mod fault_evidence;
+mod embedded_geometry;
+use embedded_geometry::{Layout,plan};
 use fault_evidence::{FaultEvidence,Stamp};
 use host_registry::*;
 use std::{
@@ -9,7 +11,7 @@ use std::{
     sync::mpsc::{self, Receiver, SyncSender}, thread,
     time::{Duration, Instant},
 };
-use tauri::{AppHandle, Manager, State, Webview, WebviewUrl, Window, LogicalPosition, LogicalSize};
+use tauri::{AppHandle, Manager, State, Webview, WebviewUrl, Window, PhysicalPosition, PhysicalSize};
 use tauri::webview::WebviewBuilder;
 use tauri::menu::{Menu, MenuItem, Submenu};
 
@@ -53,37 +55,74 @@ fn emit(line: &str) {
     println!("{line}");
     let _ = std::io::stdout().flush();
 }
-fn build_children(app:&AppHandle,parent:&Window) -> std::result::Result<(),String> {
-    // Child creation is performed by the native worker after setup returned.
-    // Fixed logical bounds avoid accidental overlapping UI surfaces.
-    for (label,x,y,w,h) in [(HOST,0.,0.,960.,150.),(A,0.,150.,480.,490.),(B,480.,150.,480.,490.)] {
+fn client_layout(parent:&Window)->std::result::Result<Layout,String>{
+    let scale=parent.scale_factor().map_err(|e|e.to_string())?;
+    let actual=parent.inner_size().map_err(|e|e.to_string())?;
+    plan(actual.width,actual.height,scale).map_err(|e|format!("{e}: client={}x{} scale={scale}",actual.width,actual.height))
+}
+fn stable_layout(parent:&Window)->std::result::Result<Layout,String>{
+    let deadline=Instant::now()+Duration::from_secs(2);
+    let mut prior=None;
+    loop{
+        if let Ok(layout)=client_layout(parent){
+            if prior==Some(layout){return Ok(layout)}
+            prior=Some(layout);
+        }
+        if Instant::now()>=deadline{return Err("native client geometry did not become stable".into())}
+        thread::sleep(Duration::from_millis(30));
+    }
+}
+fn build_children(_app:&AppHandle,parent:&Window) -> std::result::Result<(),String> {
+    // Actual platform native client dimensions, not requested logical size.
+    // Worker creation after setup returned; no synchronous UI event handler.
+    let layout=stable_layout(parent)?;
+    emit(&format!("EMBEDDED_INITIAL_CLIENT width={} height={} scale={}",layout.width,layout.height,layout.scale));
+    for (label,pane) in [HOST,A,B].into_iter().zip(layout.panes) {
         parent.add_child(WebviewBuilder::new(label,WebviewUrl::App("index.html".into())),
-            LogicalPosition::new(x,y),LogicalSize::new(w,h)).map_err(|e|e.to_string())?;
+            PhysicalPosition::new(pane.x,pane.y),PhysicalSize::new(pane.width,pane.height)).map_err(|e|e.to_string())?;
     }
     Ok(())
 }
-fn verify_embedded(app:&AppHandle)->std::result::Result<(),String>{
+fn verify_embedded(app:&AppHandle,expected:Layout,log:bool)->std::result::Result<(),String>{
     let parent=app.get_window(PARENT).ok_or("missing native parent")?;
     if app.windows().len()!=1 || app.webviews().len()!=3 {
         return Err("not exactly one native parent and three embedded views".into());
     }
-    let scale=parent.scale_factor().map_err(|e|e.to_string())?;
-    let actual=parent.inner_size().map_err(|e|e.to_string())?;
-    if !scale.is_finite()||scale<=0.||actual.width as f64+2.<960.*scale||actual.height as f64+2.<640.*scale {
-        return Err("native parent client geometry insufficient".into())
-    }
-    for (label,x,y,w,h) in [(HOST,0.,0.,960.,150.),(A,0.,150.,480.,490.),(B,480.,150.,480.,490.)] {
+    let actual=client_layout(&parent)?;
+    if log { emit(&format!("EMBEDDED_CLIENT width={} height={} scale={} expected={expected:?}",actual.width,actual.height,actual.scale)); }
+    if actual!=expected {return Err(format!("native client changed: expected={expected:?} actual={actual:?}"))}
+    let mut mismatch=false;
+    for (label,pane) in [HOST,A,B].into_iter().zip(expected.panes) {
         let view=app.get_webview(label).ok_or("missing child")?;
         if view.window().label()!=PARENT {return Err("child belongs to a different native parent".into())}
         let pos=view.position().map_err(|e|e.to_string())?;
         let size=view.size().map_err(|e|e.to_string())?;
-        for (got,wanted) in [(pos.x as f64,x*scale),(pos.y as f64,y*scale),
-            (size.width as f64,w*scale),(size.height as f64,h*scale)]{
-            if (got-wanted).abs()>2. {return Err(format!("child geometry mismatch {label}: got {got} expected {wanted}"))}
-        }
-        emit(&format!("EMBEDDED_CHILD label={label} parent={PARENT} x={} y={} w={} h={}",pos.x,pos.y,size.width,size.height));
+        let equal=pos.x==pane.x&&pos.y==pane.y&&size.width==pane.width&&size.height==pane.height;
+        if log {emit(&format!("EMBEDDED_CHILD label={label} parent={PARENT} actual=({},{} {}x{}) expected={pane:?} exact={equal}",pos.x,pos.y,size.width,size.height));}
+        mismatch|=!equal;
     }
+    if mismatch{return Err("embedded native physical rectangles do not exactly tile expected client".into())}
     Ok(())
+}
+fn settle_embedded(app:&AppHandle)->std::result::Result<Layout,String>{
+    let parent=app.get_window(PARENT).ok_or("missing native parent")?;
+    let layout=stable_layout(&parent)?;
+    // One explicit transaction after all child pages Ready; native allocation
+    // may settle after initial widget construction. No adaptive fitting based
+    // on measured child bounds, only exact parent-derived physical fractions.
+    for (label,pane) in [HOST,A,B].into_iter().zip(layout.panes){
+        let view=app.get_webview(label).ok_or("missing child")?;
+        if view.window().label()!=PARENT{return Err("child owner changed".into())}
+        view.set_position(PhysicalPosition::new(pane.x,pane.y)).map_err(|e|e.to_string())?;
+        view.set_size(PhysicalSize::new(pane.width,pane.height)).map_err(|e|e.to_string())?;
+    }
+    let deadline=Instant::now()+Duration::from_secs(2);
+    loop{
+        if client_layout(&parent)?!=layout{return Err("native parent changed after layout transaction".into())}
+        if verify_embedded(app,layout,false).is_ok(){verify_embedded(app,layout,true)?;return Ok(layout)}
+        if Instant::now()>=deadline{return verify_embedded(app,layout,true).map(|_|layout);}
+        thread::sleep(Duration::from_millis(30));
+    }
 }
 fn eval(app: &AppHandle, label: &str, script: String) -> std::result::Result<(), String> {
     let webview=app.get_webview(label).ok_or_else(||format!("missing {label}"))?;
@@ -139,7 +178,7 @@ fn run(app: AppHandle, rx: Receiver<Event>, controls: NativeControlInbox,
         }
         ready.len()==3
     });
-    verify_embedded(&app)?;
+    let layout=settle_embedded(&app)?;
     emit(&format!("STARTUP_RENDERERS_READY process_ms={}",process_started.elapsed().as_millis()));
     registry.renderer_ready(&a,a.source()).unwrap();
     registry.renderer_ready(&b,b.source()).unwrap();
@@ -171,6 +210,24 @@ fn run(app: AppHandle, rx: Receiver<Event>, controls: NativeControlInbox,
     // verifies the exact foreground HWND and native menu state during fault.
     app.get_window(PARENT).ok_or("native parent missing")?.set_focus().map_err(|e|e.to_string())?;
     app.get_webview(HOST).ok_or("native shell child missing")?.set_focus().map_err(|e|e.to_string())?;
+    #[cfg(target_os="macos")]
+    {
+        emit("AWAIT_MAC_PREFLIGHT exact regular application PID and native host window readiness");
+        let receipt=root.join("mac-preflight");
+        let expected=format!("GE464_MAC_PREFLIGHT exact_PID={} exact_host_title=verified",std::process::id());
+        let deadline=Instant::now()+Duration::from_secs(15);
+        loop{
+            match fs::read_to_string(&receipt){
+                Ok(value) if value.trim()==expected=>{emit("MAC_PREFLIGHT_RECEIPT_OBSERVED (not native key)");break;},
+                Ok(_)=>return Err("invalid synthetic Mac readiness receipt".into()),
+                Err(e) if e.kind()==std::io::ErrorKind::NotFound=>{},
+                Err(e)=>return Err(e.to_string()),
+            }
+            if Instant::now()>=deadline{return Err("actual Mac native input readiness not observed".into())}
+            thread::sleep(Duration::from_millis(20));
+        }
+    }
+    verify_embedded(&app,layout,true)?;
     eval(&app,A,format!("window.fixtureFault({FAULT})"))?;
     let mut fault=None;
     recv_until(&rx,Instant::now()+Duration::from_secs(3),|e| match e {
@@ -322,7 +379,7 @@ fn run(app: AppHandle, rx: Receiver<Event>, controls: NativeControlInbox,
     fault_done.send(()).map_err(|_|"fault watchdog disappeared".to_string())?;
     emit(&format!("FAULT_QUALIFIED native_ms={} rounds={} peer_shell_max_ms={} native_main_max_ms={} selected_peer_probe_count={} (recovery not yet verified)",fault_duration.as_millis(),count,peer_max.as_millis(),main_max.as_millis(),peer_probe_count));
     assert!(app.get_window(PARENT).unwrap().is_focused().map_err(|e|e.to_string())?);
-    verify_embedded(&app)?;
+    verify_embedded(&app,layout,true)?;
     // Actual application did not accept the stuck old renderer for replacement.
     // Loop has now ended; next quiescent checkpoint only after actual JS ACK.
     // Synthetic editor has no edit input or outstanding writes.
@@ -347,7 +404,7 @@ fn run(app: AppHandle, rx: Receiver<Event>, controls: NativeControlInbox,
     assert_eq!(registry.shell_snapshot().tabs.len(),2);
     eval(&app,B,"window.fixturePulse(9997)".into())?;
     expect_report(&rx,B,"pulse",9997,Duration::from_secs(3));
-    verify_embedded(&app)?;
+    verify_embedded(&app,layout,true)?;
     emit(&format!("PASS native_gui_same_window_embedded_probe fault_ms={} rounds={} peer_shell_max_ms={} native_main_max_ms={} selected_peer_probe_count={} native_menu=true trusted_peer_key=true same_native_parent=true recovery_blocked=true journal_preserved=true resource_transfer_retained=true child_destroy_not_qualified=true",
         fault_duration.as_millis(),count,peer_max.as_millis(),main_max.as_millis(),peer_probe_count));
     Ok(())

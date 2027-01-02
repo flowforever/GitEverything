@@ -5,11 +5,17 @@ use scripting additions
 -- identity, executable, regular activation policy and host title must be
 -- observed before one Cmd+Option+J. No accessibility settings are altered.
 on run argv
-    if (count argv) is not 4 and (count argv) is not 5 then error "Expected exact fixture PID, bundle identifier, executable path and stat identity, optional peer mode"
+    if (count argv) is not 4 and (count argv) is not 5 then error "Expected exact fixture PID, bundle identifier, executable path and stat identity, optional peer/preflight mode"
     set peerMode to false
+    set preflightMode to false
     if (count argv) is 5 then
-        if item 5 of argv is not "peer" then error "Unknown native input mode"
-        set peerMode to true
+        if item 5 of argv is "peer" then
+            set peerMode to true
+        else if item 5 of argv is "preflight" then
+            set preflightMode to true
+        else
+            error "Unknown native input mode"
+        end if
     end if
     set fixturePID to (item 1 of argv) as integer
     set fixtureBundle to item 2 of argv
@@ -40,9 +46,18 @@ on run argv
     if actualIdentity is not fixtureIdentity or expectedIdentity is not fixtureIdentity then error "Wrong native fixture executable identity; actual_path=" & actualPath & " expected_path=" & expectedPath & " supplied_path=" & fixtureExecutable & " actual_stat=" & actualIdentity & " expected_stat=" & expectedIdentity & " supplied_stat=" & fixtureIdentity
     log ("GE464_MAC_EXECUTABLE actual_path=" & actualPath & " expected_path=" & expectedPath & " supplied_path=" & fixtureExecutable & " matched_device_inode=" & fixtureIdentity)
 
+    set processAttempts to 8
+    if preflightMode then
+        -- Public regular-app activation, before actual fault. This is not a
+        -- TCC permission change and never substitutes for System Events
+        -- exact PID/window verification or actual native input during fault.
+        set activated to fixtureApplication's activateWithOptions:0
+        log ("GE464_MAC_PREFLIGHT requested_activation=" & (activated as boolean))
+        set processAttempts to 60
+    end if
     tell application "System Events"
         set matchingProcesses to {}
-        repeat 8 times
+        repeat processAttempts times
             set matchingProcesses to every application process whose unix id is fixturePID
             if (count matchingProcesses) is 1 then exit repeat
             delay 0.05
@@ -72,12 +87,16 @@ on run argv
         if (count frontProcesses) is not 1 then error "Foreground process ambiguous"
         if (unix id of (item 1 of frontProcesses)) is not fixturePID then error "Wrong foreground process"
         if name of front window of targetProcess is not "GE464 Native Host Fixture" then error "Wrong foreground host window"
-        if peerMode then
+        if preflightMode then
+            -- Deliberately no keystroke in readiness mode.
+            log "GE464_MAC_PREFLIGHT verified exact native host, no input sent"
+        else if peerMode then
             keystroke "z"
         else
             keystroke "j" using {command down, option down}
         end if
     end tell
+    if preflightMode then return "GE464_MAC_PREFLIGHT exact_PID=" & fixturePID & " exact_host_title=verified"
     if peerMode then return "GE464_EMBEDDED_PEER_OS_KEY exact_PID=" & fixturePID & " key=z"
     return "GE464_MAC_NATIVE_KEY exact_PID=" & fixturePID & " regular_bundle=" & fixtureBundle & " executable_stat=" & fixtureIdentity & " exact_host_title=verified"
 end run

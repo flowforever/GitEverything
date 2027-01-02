@@ -252,3 +252,43 @@ compile/run not performed. AST syntax and local pure Rust20/20, JS2/2,
 Win32 logic7/7, POSIX3/3 from candidate. No branch/push/CI triggered.
 Native child API, positioning, focus/permission and shared renderer
 constraints remain actual hosted qualification.
+
+## First actual embedded run and bounded startup correction
+Exact b4bcc8fba1e0e440da9f949899463955e5d26891, run53266576507:
+Linux164957314647 native children created then actual shell dimension205
+vs requested150 before fault. Windows164957314577 native children created
+then actual parent client geometry insufficient before fault (old code
+assumed requested logical960×640 after native chrome/menu). Actual cause
+of Linux205 is not proven; GTK natural allocation or client/menu geometry
+plausible. macOS164957314418 actual three native child geometries exact,
+native fault begin and await key; exact NSRunningApplication bundle/path/
+identity observed but System Events process PID absent/ambiguous during
+fault, no genuine key. All three terminal failures; no embedded isolation
+pass/fail conclusion about shared scheduling.
+
+Correction: use measured stable actual native parent inner client dimensions
+and DPI scale, deterministic exact integer physical rectangles: shell top
+40% (avoid natural minimum), remaining content divided in two at floor
+half width, final pane gets odd pixel. Request physical position/size.
+After actual Ready perform one explicit parent-derived native layout
+transaction, wait bounded for exact native allocations, reject client
+resize, invalid dimensions, any position/size mismatch; log actual parent
+and all expected/actual rectangles. Pure test exact odd pixels, DPI
+example and invalid sizes; exact tiling/nonoverlap, no tolerance increase.
+Compact fixture HTML CSS removes unnecessary natural content minimum.
+At pre-fault and after fault verify exact same native client/geometry.
+
+Mac-only preflight before the fault clock: exact copied executable/PID/
+bundle/stat/regular NSRunningApplication identity, public activation
+request, bounded System Events exact process/unique host title and actual
+foreground verification. No key in preflight. Driver sends a synthetic
+readiness receipt into its fresh fixture journal, actor matches exact PID
+and awaits only bounded time; never counts as actual MenuEvent or trusted
+key. Actual fault native accelerator and subsequent B key still genuine
+same previous checks/timing; no TCC bypass, no alternate target or fake
+input. Failure of Aqua/Accessibility or native registration is explicit
+startup blocker. Same native 4.9–7s/350ms/12 rounds/3 peer heartbeat/trusted
+B key, ownership refusal and final marker unchanged.
+
+Local extra geometry pure3/3, existing Rust20/20, JS2/2, Win logic7/7,
+POSIX3/3, AST/Python/hash. No actual new native run here.

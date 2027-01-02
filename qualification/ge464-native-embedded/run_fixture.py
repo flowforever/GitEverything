@@ -68,6 +68,19 @@ def key(pid, executable=None, mac_script=None, mac_identity=None):
         print(receipt,flush=True)
         return receipt
     else: raise RuntimeError("unsupported actual native input platform")
+def mac_preflight(pid,executable,mac_script,mac_identity):
+    if sys.platform!="darwin" or executable is None or mac_script is None or mac_identity is None:
+        raise RuntimeError("unexpected actual macOS readiness request")
+    expected=executable.resolve(strict=True)
+    if file_identity(expected)!=mac_identity:raise RuntimeError("preflight executable identity changed")
+    cmd=["osascript",str(mac_script),str(pid),MAC_BUNDLE_ID,str(expected),mac_identity,"preflight"]
+    p=subprocess.run(cmd,capture_output=True,text=True,timeout=10)
+    if p.stderr.strip():print(p.stderr.strip(),flush=True)
+    if p.returncode!=0:raise RuntimeError(f"actual Mac readiness failed: {p.stderr}")
+    receipt=p.stdout.strip()
+    want=f"GE464_MAC_PREFLIGHT exact_PID={pid} exact_host_title=verified"
+    if receipt!=want:raise RuntimeError("missing exact Mac readiness receipt")
+    return receipt
 def peer_key(pid, executable=None, mac_script=None, mac_identity=None):
     # Actual unmodified z key after the native actor's embedded B focus
     # request. Never re-focus the parent/other child: trusted DOM input must
@@ -127,7 +140,7 @@ def main():
                 for line in p.stdout:q.put(line)
             finally:q.put(None)
         threading.Thread(target=reader,daemon=True).start()
-        deadline=time.monotonic()+TOTAL_PROCESS_TIMEOUT; seen_key=False;seen_peer_key=False;passed=False
+        deadline=time.monotonic()+TOTAL_PROCESS_TIMEOUT; seen_key=False;seen_peer_key=False;seen_preflight=False;passed=False
         try:
             with (out/"native.log").open("w",encoding="utf-8") as log:
                 while time.monotonic()<deadline:
@@ -135,7 +148,17 @@ def main():
                     except queue.Empty:continue
                     if line is None:break
                     log.write(line);log.flush();print(line,end="",flush=True)
+                    if line.startswith("AWAIT_MAC_PREFLIGHT"):
+                        if seen_preflight or seen_key:raise RuntimeError("unexpected repeated Mac readiness request")
+                        receipt=mac_preflight(p.pid,binary,mac_script,mac_identity)
+                        journal=pathlib.Path(env["GE464_FIXTURE_JOURNAL"])
+                        scratch=journal/"mac-preflight.tmp"
+                        with scratch.open("x",encoding="utf-8") as f:f.write(receipt+"\n")
+                        scratch.rename(journal/"mac-preflight")
+                        (out/"mac-preflight-receipt.txt").write_text(receipt+"\n",encoding="utf-8")
+                        seen_preflight=True
                     if line.startswith("AWAIT_NATIVE_KEY"):
+                        if sys.platform=="darwin" and not seen_preflight:raise RuntimeError("fault started without exact Mac readiness")
                         if seen_key:raise RuntimeError("duplicate native input request")
                         seen_key=True
                         input_receipt=key(p.pid,binary,mac_script,mac_identity)
