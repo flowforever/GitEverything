@@ -5,10 +5,11 @@ use scripting additions
 -- identity, executable, regular activation policy and host title must be
 -- observed before one Cmd+Option+J. No accessibility settings are altered.
 on run argv
-    if (count argv) is not 3 then error "Expected exact fixture PID, bundle identifier and executable path"
+    if (count argv) is not 4 then error "Expected exact fixture PID, bundle identifier, executable path and stat identity"
     set fixturePID to (item 1 of argv) as integer
     set fixtureBundle to item 2 of argv
-    set fixtureExecutable to item 3 of argv
+    set fixtureExecutable to (item 3 of argv) as text
+    set fixtureIdentity to (item 4 of argv) as text
     set fixtureApplication to missing value
     repeat 8 times
         set fixtureApplication to current application's NSRunningApplication's runningApplicationWithProcessIdentifier:fixturePID
@@ -21,7 +22,18 @@ on run argv
     set executableURL to fixtureApplication's executableURL()
     if executableURL is missing value then error "Native fixture executable URL unavailable"
     set resolvedURL to executableURL's URLByResolvingSymlinksInPath()
-    if (resolvedURL's |path|() as text) is not fixtureExecutable then error "Wrong native fixture executable path"
+    set actualPath to (resolvedURL's |path|()) as text
+    set expectedURL to current application's NSURL's fileURLWithPath:fixtureExecutable
+    set expectedResolvedURL to expectedURL's URLByResolvingSymlinksInPath()
+    set expectedPath to (expectedResolvedURL's |path|()) as text
+    -- Accept only the same actual file (device+inode). Canonical URL path
+    -- spelling can differ on macOS, e.g. /var versus /private/var. A different
+    -- binary with the same basename, bundle ID or byte hash is not accepted.
+    log ("GE464_MAC_EXECUTABLE_PATHS actual_path=" & actualPath & " expected_path=" & expectedPath & " supplied_path=" & fixtureExecutable)
+    set actualIdentity to do shell script "/usr/bin/stat -L -f '%d:%i' " & quoted form of actualPath
+    set expectedIdentity to do shell script "/usr/bin/stat -L -f '%d:%i' " & quoted form of expectedPath
+    if actualIdentity is not fixtureIdentity or expectedIdentity is not fixtureIdentity then error "Wrong native fixture executable identity; actual_path=" & actualPath & " expected_path=" & expectedPath & " supplied_path=" & fixtureExecutable & " actual_stat=" & actualIdentity & " expected_stat=" & expectedIdentity & " supplied_stat=" & fixtureIdentity
+    log ("GE464_MAC_EXECUTABLE actual_path=" & actualPath & " expected_path=" & expectedPath & " supplied_path=" & fixtureExecutable & " matched_device_inode=" & fixtureIdentity)
 
     tell application "System Events"
         set matchingProcesses to {}
@@ -55,5 +67,5 @@ on run argv
         if name of front window of targetProcess is not "GE464 Native Host Fixture" then error "Wrong foreground host window"
         keystroke "j" using {command down, option down}
     end tell
-    return "GE464_MAC_NATIVE_KEY exact_PID=" & fixturePID & " regular_bundle=" & fixtureBundle & " exact_host_title=verified"
+    return "GE464_MAC_NATIVE_KEY exact_PID=" & fixturePID & " regular_bundle=" & fixtureBundle & " executable_stat=" & fixtureIdentity & " exact_host_title=verified"
 end run

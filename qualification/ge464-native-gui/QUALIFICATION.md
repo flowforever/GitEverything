@@ -181,3 +181,49 @@ not assume registration merely because an APPL-shaped directory exists.
 Non-macOS native input logic and all clock/receipt/generation gates remain
 unchanged. Local mac_bundle_test.py (two filesystem/plist/executability
 tests) passes; no claim of local AppleScript compile or Mac GUI execution.
+
+### Third actual hosted round and isolated fourth fixture correction
+Exact predecessor 391e63a46b44f77119b43e5dee03be79741d8dea, run
+53258614167, all jobs terminal:
+- Linux 164932220149: actual Tauri compile, pure 20/20, real FAULT_BEGIN
+  06:15:38.954Z, AWAIT_NATIVE_KEY 06:15:39.693Z, actual native
+  MenuEvent 06:15:39.820Z, then global 45-second process watchdog
+  06:15:41.966Z. The global timer expired about 3 seconds into the
+  required 5-second fault because earlier startup had consumed it.
+  This is a partial native control observation, not qualified isolation.
+- macOS 164932220295: actual Tauri compile, pure 20/20, FAULT_BEGIN,
+  AWAIT_NATIVE_KEY, NSRunningApplication exact PID registered, reached
+  executable URL validation and failed path spelling (-2700). No actual
+  key or native isolation outcome. The cause of the path mismatch is not
+  yet known; /private/var-vs-/var is a hypothesis, not verified.
+- Windows 164932219757: failed POSIX macOS bundle-mode test, 438 != 493
+  and nonexecutable check not meaningful on Windows. Actual Windows GUI
+  did not run in this round.
+
+Fourth held correction separates the process startup cap (120s) and
+total process cap (180s; external child watchdog 185s) from the actual
+native 7s fault deadline. The latter is enforced by an independent timer
+against the real native begin Instant, including any blocked native eval,
+control or event-loop call; startup budget cannot extend it. Required
+4.9–7s native interval, 350ms peer/main-loop deadlines, 12 qualifying
+rounds, three selected peer heartbeat receipts, actual native menu/focus
+and journal/ownership/destruction/recovery gates remain. Added explicit
+startup/baseline/round/recovery phase markers. FAULT_QUALIFIED is labeled
+partial (recovery not yet verified) and the runner still requires the
+existing final PASS with successful process exit.
+
+On macOS, compare actual NSRunningApplication executable URL and expected
+NSURL canonical path with the same pre-launch fixture file identity
+(device+inode from POSIX stat), not path-string spelling alone. Both
+canonical paths must resolve to the exact expected stat identity;
+a different path/file with equal bytes or basename remains denied.
+Log actual, expected and supplied paths and exact identity before key.
+Exact PID, regular policy, bundle, unique host window, actual focus and
+actual OS input remain required; no fallback or permission bypass.
+
+The POSIX filesystem regression executes Linux/macOS only; unchanged
+actual JavaScript same-task regression executes all three, and actual
+Windows native GUI remains mandatory. Local pure Rust 20/20, JS1/1, POSIX
+filesystem 3/3 (two original tests unchanged plus symlink same-file versus
+distinct equal-content copy identity). Rust AST and Python/YAML/manifest
+checks pass. No new native execution conducted locally.

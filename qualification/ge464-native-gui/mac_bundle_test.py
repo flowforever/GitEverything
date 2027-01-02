@@ -1,6 +1,6 @@
 """Filesystem/Info.plist checks only, no claim of locally running macOS."""
 import tempfile, pathlib, plistlib, unittest
-from run_fixture import prepare_mac_bundle, MAC_BUNDLE_ID
+from run_fixture import prepare_mac_bundle, MAC_BUNDLE_ID, file_identity
 class MacBundleTests(unittest.TestCase):
     def test_copies_exact_built_executable_and_foreground_bundle(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -19,6 +19,14 @@ class MacBundleTests(unittest.TestCase):
             self.assertFalse(info["LSUIElement"])
             self.assertFalse(info["LSBackgroundOnly"])
             with self.assertRaises(FileExistsError):prepare_mac_bundle(binary,root)
+    def test_stat_identity_accepts_same_file_alias_not_equal_content_copy(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=pathlib.Path(tmp);binary=root/"real-binary"
+            binary.write_bytes(b"same bytes")
+            alias=root/"alias";alias.symlink_to(binary)
+            other=root/"other-binary";other.write_bytes(binary.read_bytes())
+            self.assertEqual(file_identity(binary),file_identity(alias))
+            self.assertNotEqual(file_identity(binary),file_identity(other))
     def test_refuses_nonexecutable_copy(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=pathlib.Path(tmp);binary=root/"bad-binary"

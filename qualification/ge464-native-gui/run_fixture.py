@@ -2,7 +2,11 @@
 import os, sys, subprocess, threading, queue, tempfile, time, json, pathlib, platform
 import shutil, plistlib, hashlib
 ROOT = pathlib.Path(__file__).resolve().parent
+TOTAL_PROCESS_TIMEOUT = 185  # independent from native 7s fault gate
 MAC_BUNDLE_ID = "test.giteverything.ge464.nativequal"
+def file_identity(path):
+    info=path.stat()
+    return f"{info.st_dev}:{info.st_ino}"
 def prepare_mac_bundle(binary, fresh_root):
     # Real isolated .app with the exact existing binary bytes. No App rebuild,
     # signing, LaunchServices search, user installation or process-name lookup.
@@ -30,7 +34,7 @@ def run(cmd, timeout=4):
     p=subprocess.run(cmd,capture_output=True,text=True,timeout=timeout)
     if p.returncode != 0: raise RuntimeError(f"{cmd[0]} failed: {p.stderr.strip()}")
     return p.stdout
-def key(pid, executable=None, mac_script=None):
+def key(pid, executable=None, mac_script=None, mac_identity=None):
     if sys.platform=="linux":
         windows=run(["xdotool","search","--all","--onlyvisible","--pid",str(pid),"--name","^GE464 Native Host Fixture$"]).split()
         if len(windows)!=1: raise RuntimeError(f"expected exact fixture window, got {windows}")
@@ -68,9 +72,18 @@ $w.SendKeys('^%j')
     elif sys.platform=="darwin":
         # Real Aqua/Accessibility verification, then real OS accelerator.
         # Never synthesize a MenuEvent, bypass TCC or target any other PID.
-        if executable is None or mac_script is None:raise RuntimeError("exact fixture .app executable and compiled input script required")
-        receipt=run(["osascript",str(mac_script),str(pid),MAC_BUNDLE_ID,str(executable.resolve())],3.5).strip()
-        expected=f"GE464_MAC_NATIVE_KEY exact_PID={pid} regular_bundle={MAC_BUNDLE_ID} exact_host_title=verified"
+        if executable is None or mac_script is None or mac_identity is None:raise RuntimeError("exact fixture .app executable, prelaunch identity and compiled input script required")
+        expected_path=executable.resolve(strict=True)
+        identity=mac_identity
+        if file_identity(expected_path)!=identity:raise RuntimeError("fixture executable identity changed after spawn")
+        # Keep native script stderr diagnostics (including canonical paths) in
+        # the hosted job log on both success and failure.
+        cmd=["osascript",str(mac_script),str(pid),MAC_BUNDLE_ID,str(expected_path),identity]
+        process=subprocess.run(cmd,capture_output=True,text=True,timeout=3.5)
+        if process.stderr.strip():print(process.stderr.strip(),flush=True)
+        if process.returncode!=0:raise RuntimeError(f"osascript failed: {process.stderr.strip()}")
+        receipt=process.stdout.strip()
+        expected=f"GE464_MAC_NATIVE_KEY exact_PID={pid} regular_bundle={MAC_BUNDLE_ID} executable_stat={identity} exact_host_title=verified"
         if receipt!=expected:raise RuntimeError("missing exact macOS native-input verification receipt")
         print(receipt,flush=True)
         return receipt
@@ -89,8 +102,10 @@ def main():
     with tempfile.TemporaryDirectory(prefix="ge464-gui-") as tmp:
         env["GE464_FIXTURE_JOURNAL"]=str(pathlib.Path(tmp)/"fresh-journal")
         mac_script=None
+        mac_identity=None
         if sys.platform=="darwin":
             binary=prepare_mac_bundle(binary,pathlib.Path(tmp))
+            mac_identity=file_identity(binary)
             # Compile exact AppleScript before the fixture's fault clock starts;
             # this does not send input or alter any OS permission.
             mac_script=pathlib.Path(tmp)/"ge464-native-input.scpt"
@@ -102,7 +117,7 @@ def main():
                 for line in p.stdout:q.put(line)
             finally:q.put(None)
         threading.Thread(target=reader,daemon=True).start()
-        deadline=time.monotonic()+50; seen_key=False;passed=False
+        deadline=time.monotonic()+TOTAL_PROCESS_TIMEOUT; seen_key=False;passed=False
         try:
             with (out/"native.log").open("w",encoding="utf-8") as log:
                 while time.monotonic()<deadline:
@@ -113,7 +128,7 @@ def main():
                     if line.startswith("AWAIT_NATIVE_KEY"):
                         if seen_key:raise RuntimeError("duplicate native input request")
                         seen_key=True
-                        input_receipt=key(p.pid,binary,mac_script)
+                        input_receipt=key(p.pid,binary,mac_script,mac_identity)
                         if input_receipt:
                             (out/"mac-input-receipt.txt").write_text(input_receipt+"\n",encoding="utf-8")
                         # Capture separate observational process tree after key,

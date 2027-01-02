@@ -22,7 +22,9 @@ const TITLE: &str = "GE464 Native Host Fixture";
 const MENU_ID: &str = "ge-held-qual-next";
 const FAULT: u64 = 100;
 const DRAFT: u64 = 101;
-const TIMEOUT: Duration = Duration::from_secs(45);
+const STARTUP_TIMEOUT: Duration = Duration::from_secs(120);
+const TOTAL_TIMEOUT: Duration = Duration::from_secs(180);
+const FAULT_TIMEOUT: Duration = Duration::from_secs(7);
 const PEER_LIMIT: Duration = Duration::from_millis(350);
 const MAIN_LIMIT: Duration = Duration::from_millis(350);
 
@@ -99,7 +101,7 @@ fn expect_report(rx:&Receiver<Event>,label:&str,kind:&str,token:u64,max:Duration
     result.unwrap()
 }
 fn run(app: AppHandle, rx: Receiver<Event>, controls: NativeControlInbox,
-       tx: SyncSender<Event>, root:PathBuf) -> std::result::Result<(), String> {
+       tx: SyncSender<Event>, root:PathBuf, process_started:Instant, startup_done:SyncSender<()>) -> std::result::Result<(), String> {
     let mut registry=Registry::default();
     let a=reg(&mut registry,1,A); let b=reg(&mut registry,2,B);
     let mut seats=FixtureSeats::default();
@@ -112,6 +114,7 @@ fn run(app: AppHandle, rx: Receiver<Event>, controls: NativeControlInbox,
         }
         ready.len()==3
     });
+    emit(&format!("STARTUP_RENDERERS_READY process_ms={}",process_started.elapsed().as_millis()));
     registry.renderer_ready(&a,a.source()).unwrap();
     registry.renderer_ready(&b,b.source()).unwrap();
     registry.select(a.document).unwrap();
@@ -136,6 +139,7 @@ fn run(app: AppHandle, rx: Receiver<Event>, controls: NativeControlInbox,
         eval(&app,label,format!("window.fixturePulse({token})"))?;
         expect_report(&rx,label,"pulse",token,Duration::from_secs(3));
     }
+    emit(&format!("HEALTHY_BASELINE_COMPLETE process_ms={}",process_started.elapsed().as_millis()));
     eval(&app,A,format!("window.fixtureFault({FAULT})"))?;
     let mut fault=None;
     recv_until(&rx,Instant::now()+Duration::from_secs(3),|e| match e {
@@ -147,6 +151,17 @@ fn run(app: AppHandle, rx: Receiver<Event>, controls: NativeControlInbox,
     });
     let mut fault=fault.unwrap();
     let began=fault.begin();
+    startup_done.send(()).map_err(|_|"startup watchdog disappeared".to_string())?;
+    // Separate, independent actual native fault wall deadline. A blocking
+    // native control/eval call cannot consume the extended startup budget.
+    let (fault_done,fault_finished)=mpsc::sync_channel::<()>(1);
+    thread::spawn(move||{
+        let deadline=began+FAULT_TIMEOUT;
+        if fault_finished.recv_timeout(deadline.saturating_duration_since(Instant::now())).is_err(){
+            eprintln!("FAIL native fault watchdog native_ms={} (actual fault end not qualified)",began.elapsed().as_millis());
+            std::process::exit(1);
+        }
+    });
     // Schedule actual renderer work while A is busy. NO eval result is
     // accepted as a renderer response. Only exact IPC reports qualify.
     let mut seq=1000u64;
@@ -159,7 +174,7 @@ fn run(app: AppHandle, rx: Receiver<Event>, controls: NativeControlInbox,
     let mut menu_requested=false;
     let mut old_pulses=0u32;
     let mut peer_probe_count=0u32;
-    let tick_deadline=began+Duration::from_secs(7);
+    let tick_deadline=began+FAULT_TIMEOUT;
     // Do not credit any round or native control after the conservative minimum
     // real fault interval, even if end IPC delivery happens to lag.
     let qualifying_until=began+Duration::from_millis(4900);
@@ -194,6 +209,7 @@ fn run(app: AppHandle, rx: Receiver<Event>, controls: NativeControlInbox,
         }
         // Every round has distinct token and actual shell + peer IPC receipt.
         seq+=1;
+        if seq%10==1 {emit(&format!("FAULT_ROUND_BEGIN seq={} native_ms={} qualifying_rounds={} selected_peer_receipts={}",seq,began.elapsed().as_millis(),count,peer_probe_count));}
         let started=Instant::now();
         let peer_probe=if switch_at.is_some(){registry.next_probe(began.elapsed().as_millis() as u64)}else{None};
         if let Some(ref p)=peer_probe{
@@ -254,6 +270,8 @@ fn run(app: AppHandle, rx: Receiver<Event>, controls: NativeControlInbox,
     assert!(switched<end && switched<qualifying_until,"native menu not delivered during qualifying fault interval");
     assert!(peer_probe_count>=3,"insufficient exact selected peer probe receipts");
     assert!(focus_seen.is_some_and(|at|at<end && at<qualifying_until),"no actual native Focused event for selected peer during fault");
+    fault_done.send(()).map_err(|_|"fault watchdog disappeared".to_string())?;
+    emit(&format!("FAULT_QUALIFIED native_ms={} rounds={} peer_shell_max_ms={} native_main_max_ms={} selected_peer_probe_count={} (recovery not yet verified)",fault_duration.as_millis(),count,peer_max.as_millis(),main_max.as_millis(),peer_probe_count));
     assert!(app.get_webview_window(B).unwrap().is_focused().map_err(|e|e.to_string())?);
     // Actual application did not accept the stuck old renderer for replacement.
     // Loop has now ended; next quiescent checkpoint only after actual JS ACK.
@@ -279,6 +297,7 @@ fn run(app: AppHandle, rx: Receiver<Event>, controls: NativeControlInbox,
         false
     });
     let receipt=receipt.unwrap();registry.native_lost(receipt.clone()).unwrap();
+    emit("NATIVE_OLD_GENERATION_DESTROYED");
     let replacement=registry.finish_replace(&ticket,&receipt,NativeSource::assigned(A2.into(),3).unwrap(),[3;16]).unwrap();
     assert_eq!(replacement.generation,2);
     // This is a worker, not a synchronous Tauri event handler (WebView2
@@ -312,6 +331,7 @@ fn run(app: AppHandle, rx: Receiver<Event>, controls: NativeControlInbox,
         false
     });
     let close_receipt=close_receipt.unwrap();registry.native_lost(close_receipt.clone()).unwrap();
+    emit("NATIVE_REPLACEMENT_DESTROYED");
     registry.finish_close(&close_ticket,&close_receipt).unwrap();
     assert_eq!(registry.shell_snapshot().selected,Some(b.document));
     assert_eq!(registry.shell_snapshot().tabs.len(),1);
@@ -329,8 +349,16 @@ fn main() {
     let (control_tx,control_rx)=native_control_queue();
     let reports=Reports(tx.clone());
     let event_tx=tx.clone();
-    // Hard independent upper limit: no successful exit when UI thread freezes.
-    thread::spawn(||{thread::sleep(TIMEOUT);eprintln!("FAIL native fixture watchdog");std::process::exit(1);});
+    let process_started=Instant::now();
+    emit("FIXTURE_PROCESS_START startup_budget_ms=120000 total_budget_ms=180000 fault_budget_ms=7000");
+    let (startup_done,startup_finished)=mpsc::sync_channel::<()>(1);
+    thread::spawn(move||{
+        if startup_finished.recv_timeout(STARTUP_TIMEOUT).is_err(){
+            eprintln!("FAIL native startup watchdog (no actual fault begin)");std::process::exit(1);
+        }
+    });
+    // Hard independent overall cap (startup and post-fault recovery included).
+    thread::spawn(||{thread::sleep(TOTAL_TIMEOUT);eprintln!("FAIL native fixture total watchdog");std::process::exit(1);});
     tauri::Builder::default().manage(reports)
         .invoke_handler(tauri::generate_handler![fixture_report])
         .on_window_event(move |win,event| {
@@ -360,8 +388,9 @@ fn main() {
             build_window(&handle,HOST,TITLE,10.,10.)?;
             build_window(&handle,A,"GE464 fault document",410.,80.)?;
             build_window(&handle,B,"GE464 healthy document",810.,80.)?;
+            emit(&format!("NATIVE_WINDOWS_CREATED process_ms={}",process_started.elapsed().as_millis()));
             thread::spawn(move || {
-                let result=std::panic::catch_unwind(std::panic::AssertUnwindSafe(||run(handle.clone(),rx,control_rx,tx,path)));
+                let result=std::panic::catch_unwind(std::panic::AssertUnwindSafe(||run(handle.clone(),rx,control_rx,tx,path,process_started,startup_done)));
                 match result {Ok(Ok(()))=>handle.exit(0),Ok(Err(e))=>{eprintln!("FAIL {e}");handle.exit(1)},Err(_)=>handle.exit(1)}
             });
             Ok(())

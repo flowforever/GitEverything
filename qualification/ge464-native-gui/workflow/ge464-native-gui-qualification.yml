@@ -47,10 +47,13 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev xvfb xdotool openbox
+      - name: Same-task JavaScript regression (all platforms)
+        run: node --test fault-task.test.mjs
+      - name: POSIX fixture bundle filesystem regression
+        if: runner.os != 'Windows'
+        run: python3 -m unittest mac_bundle_test
       - name: Exact engine and host-contract checks
         run: |
-          node --test fault-task.test.mjs
-          python3 -m unittest mac_bundle_test
           cargo generate-lockfile
           python3 verify_engine.py
           cargo test --locked --bin ge464-native-gui-fixture
