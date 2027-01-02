@@ -292,3 +292,90 @@ B key, ownership refusal and final marker unchanged.
 
 Local extra geometry pure3/3, existing Rust20/20, JS2/2, Win logic7/7,
 POSIX3/3, AST/Python/hash. No actual new native run here.
+
+## Second actual embedded run: exact GTK backend diagnosis and held native adapter
+Exact source36e2c2abef5393793177621fcd1811ca32a02af3, run53268007862,
+all terminal. Independently verified artifact ZIP SHA256/CRC + exact source:
+- macOS arm64 job164961831255 artifact18453431857 SHA256
+  dc3e849b9480f2ef845ddabcfe494604ad345a40e9631f3f8f64cc7dcc4e0e24,
+  actual one native parent960×640 and exact four native tilings, PID3633
+  verified preflight and actual menu + real trusted peer z. Fault4998ms,
+  35 rounds, peer171ms main163ms,19 selected peer receipts, actual PASS.
+- Windows job164961831217 artifact18453327837 SHA256
+  1e007a3d8a207d653eecbbdac9cea4ba765f9e227bc0323038f099e7acb3d911,
+  actual one native parent960×620 and exact four native tilings, PID9044
+  HWND0x400b8, native menu Alt/Down/Enter + actual trusted peer z.
+  Fault5000ms,76 rounds,peer16ms main9ms,32 selected peer, actual PASS.
+  Accelerator CtrlAltJ remains unverified. Both passes explicitly
+  child_destroy_not_qualified, recovery_blocked, synthetic journal/resource
+  retained. No native child destruction or unique process mapping.
+- Linux job164961830944 artifact18453796215 SHA256
+  06a8d0754b7a370597c9a07e80ad6f3735ac3e89c144bb76ac5b9f488aadae1e,
+  actual client960×640 scale1, all three Wry reported (0,0 960×205),
+  despite physical layout request. No actual fault. Not a scheduling
+  result. Same exact Cargo.lock SHA256
+  1ccc70df9f45c2627800f3d2675e692b9cf733535daecbd2b1c109d3d6bcf1a0
+  for all jobs. Exact 26 source/manifest remote blob readbacks match.
+
+Exact upstream source diagnosis (not DPI or timeout guess):
+- tauri-apps/tauri tag tauri-v2.12.2,
+  crates/tauri-runtime-wry/Cargo.toml blob48e05138e59009b0a84b9f57a5aee02e0d355ef3
+  proves runtime2.12.1 and Wry0.57.0. Runtime lib.rs
+  f69fff8060d8647ffa77b1a47319896b1734a35d lines5171–5174 creates Linux
+  WindowChild with default_vbox() / build_gtk(vbox); Windows/Mac lines5176–5182
+  use build_as_child. SetSize/SetPosition lines3741–3781 forward to Wry
+  set_bounds, getters3847–3863 use Wry bounds.
+- tauri-apps/wry tag wry-v0.57.0 src/webkitgtk/mod.rs blob
+  1bf2a6f5c75ac39e986f1ecceb4426d5e11ea243 lines689–715 GtkBox branch
+  pack_start(webview,true,true,0), no requested absolute bounds; only
+  GtkFixed branch sets size_request and put and is_in_fixed_parent true.
+  bounds() lines934–960 non-X11 branch reports allocated size but leaves
+  position default0, set_bounds lines963–985 only applies native size/
+  allocation when X11 child or is_in_fixed_parent, returns Ok otherwise.
+  This explains three vertically allocated 205px children (615px total,
+  leaving native menu band in 640px parent) and default x/y zero, not
+  proof actual three overlapping. Generic Tauri Linux unstable child
+  absolute positioning unavailable in this exact runtime path. No further
+  Tauri set_position/set_size retries or relaxed epsilon.
+- Tauri src/window/mod.rs blob56715440f38916081226e81fcad79f1b230f694e
+  lines1780–1805 documents gtk_window/default_vbox main-thread access;
+  webview/mod.rs blob980cab6afa53d99fd058d8cb268a9271a9fe1cac lines159–179,
+  1797–1866 documents actual PlatformWebview::inner WebKitGTK and
+  with_webview on main thread. These supported toolkit escape hatches
+  enable a held native Linux adapter, not generic Tauri positioning.
+  https://github.com/tauri-apps/tauri/blob/tauri-v2.12.2/crates/tauri-runtime-wry/src/lib.rs
+  https://github.com/tauri-apps/wry/blob/wry-v0.57.0/src/webkitgtk/mod.rs
+  https://github.com/tauri-apps/tauri/blob/tauri-v2.12.2/crates/tauri/src/window/mod.rs
+  https://github.com/tauri-apps/tauri/blob/tauri-v2.12.2/crates/tauri/src/webview/mod.rs
+  GTK native documented APIs https://docs.gtk.org/gtk3/class.Fixed.html
+  https://docs.gtk.org/gtk3/method.Fixed.put.html
+  https://docs.gtk.org/gtk3/method.Fixed.move.html
+  https://docs.gtk.org/gtk3/method.Widget.translate_coordinates.html
+
+Held Linux-only GtkFixed adapter: exact already-locked gtk0.18.2 and
+webkit2gtk2.0.2 direct Linux dependencies. After Ready, actual native
+with_webview captures exactly three owned child widgets on GUI thread.
+Verify they all belong to exact native default GtkBox, actual native
+ApplicationWindow contains it, exactly one remaining actual GtkMenuBar
+preserved. Move only those three existing widgets to one native GtkFixed,
+pack Fixed after preserved menu. No child view recreated/destroyed.
+Native GTK controls size/position only: fixed.put/move_, child
+set_size_request; don't rely on Wry is_in_fixed_parent flag (set only
+at construction), Wry bounds or Tauri set_position/set_size return.
+Main-thread bounded closures, no GTK object crosses worker. One actual
+stable content-area layout from native Fixed allocation below separately
+verified actual menu, exact logical integer tiling converted to physical
+scale, one deterministic native toolkit allocation pass, then actual
+widget allocated_width/height and translate_coordinates relative Fixed
+AND actual GTK parent window; exact mapped widgets and same owner,
+full client tiled by actual native menu plus content. Reject mismatch,
+parent/client/menu changes, other unexpected widget, any overlap or
+incomplete mapping. Existing real native menu+trusted actual peer key,
+fault strict timing and host journal/resource gates unchanged. Mac/Win
+code path unchanged. No GTK API typecheck/native run locally, pure geometry
+4/4 and unchanged Rust20/20 JS2/2 Win logic7/7 POSIX3/3; AST/TOML/hash.
+If actual toolkit adapter cannot preserve geometry/menu/IPC/focus safely,
+report Linux embedded adapter unsupported and retain separate native-window
+Linux qualification; do not blindly resize. Production GTK layout/lifetime
+and Wayland still separate; direct reparent not a native child destroy or
+process mapping proof.

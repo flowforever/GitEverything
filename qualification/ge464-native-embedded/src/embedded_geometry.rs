@@ -40,6 +40,13 @@ mod tests{
             assert_eq!(shell.height+a.height,h);
         }
     }
+    #[test] fn linux_measured_content_excludes_actual_native_menu_band(){
+        let content=plan(960,615,1.).unwrap();
+        assert_eq!(content.panes[0],Pane{x:0,y:0,width:960,height:246});
+        assert_eq!(content.panes[1],Pane{x:0,y:246,width:480,height:369});
+        assert_eq!(content.panes[2],Pane{x:480,y:246,width:480,height:369});
+        assert_eq!(content.height+25,640);
+    }
     #[test] fn rejects_tiny_or_invalid_client(){
         assert!(plan(100,100,1.).is_err());
         assert!(plan(960,640,f64::NAN).is_err());

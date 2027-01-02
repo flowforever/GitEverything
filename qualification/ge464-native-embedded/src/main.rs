@@ -3,6 +3,8 @@
 mod host_registry;
 mod fault_evidence;
 mod embedded_geometry;
+#[cfg(target_os="linux")]
+mod linux_fixed_layout;
 use embedded_geometry::{Layout,plan};
 use fault_evidence::{FaultEvidence,Stamp};
 use host_registry::*;
@@ -83,6 +85,7 @@ fn build_children(_app:&AppHandle,parent:&Window) -> std::result::Result<(),Stri
     }
     Ok(())
 }
+#[cfg(not(target_os="linux"))]
 fn verify_embedded(app:&AppHandle,expected:Layout,log:bool)->std::result::Result<(),String>{
     let parent=app.get_window(PARENT).ok_or("missing native parent")?;
     if app.windows().len()!=1 || app.webviews().len()!=3 {
@@ -104,6 +107,23 @@ fn verify_embedded(app:&AppHandle,expected:Layout,log:bool)->std::result::Result
     if mismatch{return Err("embedded native physical rectangles do not exactly tile expected client".into())}
     Ok(())
 }
+#[cfg(target_os="linux")]
+fn verify_embedded(app:&AppHandle,expected:Layout,log:bool)->std::result::Result<(),String>{
+    let parent=app.get_window(PARENT).ok_or("missing native parent")?;
+    if app.windows().len()!=1 || app.webviews().len()!=3{return Err("not exactly one parent and three GTK embedded views".into())}
+    for label in [HOST,A,B] {
+        if app.get_webview(label).ok_or("missing GTK view")?.window().label()!=PARENT{
+            return Err("GTK Tauri child owner changed".into())
+        }
+    }
+    linux_fixed_layout::verify(app,&parent,expected,log)
+}
+#[cfg(target_os="linux")]
+fn settle_embedded(app:&AppHandle)->std::result::Result<Layout,String>{
+    let parent=app.get_window(PARENT).ok_or("missing native parent")?;
+    linux_fixed_layout::settle(app,&parent)
+}
+#[cfg(not(target_os="linux"))]
 fn settle_embedded(app:&AppHandle)->std::result::Result<Layout,String>{
     let parent=app.get_window(PARENT).ok_or("missing native parent")?;
     let layout=stable_layout(&parent)?;
