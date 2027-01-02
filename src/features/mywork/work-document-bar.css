@@ -503,9 +503,12 @@
   background: transparent;
 }
 
-/* A moving selection can cross an idle tab. Keep light bundled-rail ink
-   legible on both the transparent shell and that temporary tinted seat. */
+/* A moving selection can cross an idle tab. Light bundled rails and the
+   lighter Apple Neutral dark shell need slightly stronger inactive ink. */
 :root:not(.dark)[data-ge-bundled-glass]
+  .work-vertical-tabs
+  [data-work-tab][aria-selected="false"]:not(:hover),
+:root[data-ge-bundled-glass][data-theme="apple-neutral-dark"]
   .work-vertical-tabs
   [data-work-tab][aria-selected="false"]:not(:hover) {
   color: color-mix(in oklab, var(--muted-foreground) 80%, var(--foreground));

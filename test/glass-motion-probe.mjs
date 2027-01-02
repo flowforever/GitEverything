@@ -88,8 +88,8 @@ export async function captureMotion(send, name) {
 
 // Normalize CSS color() and oklab()/oklch() through actual sRGB canvas pixels.
 // Direct navigation is transparent. Sample the actual shell background and
-// its rendered gradient stops, as well as the stronger full-opacity moving
-// seat bound. This does not mistake transparent selection RGB for idle paint.
+// its rendered gradient stops. Test all reachable seat-alpha samples, including
+// unpainted shell and the actual painted material, not imaginary opaque RGB.
 export const contrastProbe = String.raw`(() => {
   const host=document.querySelector('[data-glass-group="workspace"]');
   const layer=host?.querySelector('[data-glass-selection]');
@@ -112,14 +112,23 @@ export const contrastProbe = String.raw`(() => {
   for(const stop of shellStyle.backgroundImage.match(/(?:rgba?|hsla?|oklab|oklch|lab|lch|color)\([^()]+\)/g)??[]){
     const value=rgba(stop);if(value[3]>0)backgrounds.push(composite(value,backgrounds[0]));
   }
-  const seat=rgba(getComputedStyle(layer).backgroundColor), background=seat.slice(0,3);
-  const movingSeats=[background,...backgrounds.map(bg=>composite(seat,bg))];
+  const seatStyle=getComputedStyle(layer);
+  const durations=seatStyle.transitionDuration.split(",").map(v=>parseFloat(v));
+  const paintTransition=seatStyle.transitionProperty.split(",").some((raw,i)=>{
+    const property=raw.trim();
+    return durations[i%durations.length]>0 && ["all","background","background-color","opacity"].includes(property);
+  });
+  const animations=seatStyle.animationDuration.split(",").map(v=>parseFloat(v));
+  const animated=seatStyle.animationName.split(",").some((name,i)=>name.trim()!=="none"&&animations[i%animations.length]>0);
+  if(paintTransition||animated)return {error:"Selection paint can animate",transition:seatStyle.transitionProperty,animation:seatStyle.animationName};
+  const seat=rgba(seatStyle.backgroundColor), background=seat.slice(0,3);
+  const movingSeats=backgrounds.flatMap(bg=>Array.from({length:256},(_,i)=>composite([...background,seat[3]*i/255],bg)));
   const surface=rgb(getComputedStyle(document.documentElement).getPropertyValue("--ge-surface").trim());
   const color=rgb(getComputedStyle(active).color);
   const idleColors=[...host.querySelectorAll('[data-work-tab][aria-selected="false"]')].filter(e=>e.getBoundingClientRect().width>0).map(e=>rgb(getComputedStyle(e).color));
   if(!idleColors.length)return null;
   const minimum=(colors,backs)=>Math.min(...colors.flatMap(fg=>backs.map(bg=>contrast(fg,bg))));
-  return {active:minimum([color],movingSeats),moving:minimum([color],[surface,...backgrounds]),idle:minimum(idleColors,movingSeats),idleRest:minimum(idleColors,backgrounds),background,color,idleColors,backgrounds,theme:document.documentElement.dataset.theme};
+  return {active:minimum([color],movingSeats),moving:minimum([color],[surface,...backgrounds]),idle:minimum(idleColors,movingSeats),idleRest:minimum(idleColors,backgrounds),background,seatAlpha:seat[3]/255,color,idleColors,backgrounds,theme:document.documentElement.dataset.theme};
 })()`;
 
 export async function verifyPopup({

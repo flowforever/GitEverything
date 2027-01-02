@@ -135,21 +135,51 @@ export async function checkWorktreeTableScroll({ evaluate, send, until }) {
     "worktree scrollbar thumb drag",
   );
   await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1 });
-  await send("Input.dispatchKeyEvent", {
-    type: "keyDown",
-    key: "Tab",
-    code: "Tab",
-    windowsVirtualKeyCode: 9,
-  });
-  await send("Input.dispatchKeyEvent", {
-    type: "keyUp",
-    key: "Tab",
-    code: "Tab",
-    windowsVirtualKeyCode: 9,
-  });
-  await evaluate(`${viewport}.focus({preventScroll:true})`);
+  // Begin before the table, then enter the actual viewport through native
+  // sequential keyboard focus. A Tab followed by scripted viewport.focus()
+  // inherits the previous focus modality and can miss :focus-visible.
+  const start = await evaluate(`(() => {
+    const v=${viewport};
+    if(v.tabIndex !== 0) return false;
+    const stops=[...document.querySelectorAll('button,input,select,textarea,a[href],[tabindex]')].filter(el =>
+      el.tabIndex===0 && !el.matches(':disabled,[aria-disabled="true"]') &&
+      !el.closest('[inert],[hidden],[aria-hidden="true"]') &&
+      !el.contains(v) && (el.compareDocumentPosition(v)&Node.DOCUMENT_POSITION_FOLLOWING) &&
+      el.getClientRects().length>0 && getComputedStyle(el).visibility==='visible' &&
+      (!el.checkVisibility || el.checkVisibility({checkOpacity:true,checkVisibilityCSS:true}))
+    );
+    for(const el of stops.reverse()){
+      el.focus({preventScroll:true});
+      if(document.activeElement===el) return true;
+    }
+    return false;
+  })()`);
+  assert.equal(start, true, "worktree keyboard traversal has an actual preceding tab stop");
   await until(
-    async () => (await sample()).vertical?.opacity === "1",
+    async () => (await sample()).vertical?.opacity === "0",
+    "worktree track idle before keyboard traversal",
+  );
+  let focused = false;
+  for (let step = 0; step < 64 && !focused; step++) {
+    await send("Input.dispatchKeyEvent", {
+      type: "keyDown",
+      key: "Tab",
+      code: "Tab",
+      windowsVirtualKeyCode: 9,
+    });
+    await send("Input.dispatchKeyEvent", {
+      type: "keyUp",
+      key: "Tab",
+      code: "Tab",
+      windowsVirtualKeyCode: 9,
+    });
+    focused = await evaluate(`document.activeElement === ${viewport}`);
+  }
+  assert.equal(focused, true, "native Tab reaches the worktree viewport");
+  await until(
+    async () =>
+      (await evaluate(`${viewport}.matches(":focus-visible")`)) &&
+      (await sample()).vertical?.opacity === "1",
     "keyboard focus exposes worktree track",
   );
   assert.equal(await evaluate(`${viewport}.matches(":focus-visible")`), true);

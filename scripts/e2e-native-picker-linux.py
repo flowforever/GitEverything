@@ -14,6 +14,7 @@ import sys
 import time
 
 import pyatspi
+from PIL import Image
 
 ROOT = os.environ.get("GE_NATIVE_DIR", "")
 REPO = os.environ.get("GE_NATIVE_REPO", "")
@@ -133,28 +134,68 @@ def window_geometry(window):
         result.append(int(value.group(1)))
     return result
 
-def visible_text(window, label, name, region):
-    # OCR the actual root screenshot; constrain all matches to the specific
-    # current dialog and semantic region. Never click a stale relative point.
-    screenshot = os.path.join(os.environ["GE_E2E_OUTPUT_DIR"], name)
-    capture(name)
-    x, y, w, h = window_geometry(window)
-    ocr = subprocess.run(["tesseract", screenshot, "stdout", "--psm", "11", "tsv"],
-                         capture_output=True, text=True, check=True, timeout=12)
-    rows = list(csv.DictReader(io.StringIO(ocr.stdout), delimiter="\t"))
+def owned_active_window(window):
+    # Only the actual disposable app's exact process, never another app,
+    # portal, or title-only window. Qualification failure is not a click.
+    assert native_window() == window, "Native dialog changed"
+    assert subprocess.check_output(["xdotool", "getactivewindow"], text=True, timeout=5).strip() == window, "Native picker lost focus"
+    pid = int(subprocess.check_output(["xdotool", "getwindowpid", window], text=True, timeout=5).strip())
+    binary = os.environ.get("GE_NATIVE_BIN", "")
+    assert binary == os.path.join(ROOT, "gitdesktop") and os.path.isfile(binary) and not os.path.islink(binary), "Invalid fixture app binary"
+    assert pid > 0 and os.stat(f"/proc/{pid}").st_uid == os.getuid() and os.readlink(f"/proc/{pid}/exe") == os.path.realpath(binary), "Native dialog is not owned by the exact fixture app"
+    return pid
+
+
+def text_matches(tsv, label, geometry, region, scale=1):
+    assert scale in (1, 2)
+    x, y, w, h = geometry
+    assert w > 0 and h > 0
+    rows = csv.DictReader(io.StringIO(tsv), delimiter="\t")
     matches = []
     for row in rows:
         if row.get("text", "").casefold() != label.casefold() or float(row.get("conf", "-1")) < 50:
             continue
-        cx = int(row["left"]) + int(row["width"]) // 2
-        cy = int(row["top"]) + int(row["height"]) // 2
+        # OCR coordinates refer to the actual root screenshot. Scale back
+        # exactly, then keep the original native semantic-region constraint.
+        cx = (2 * int(row["left"]) + int(row["width"])) // (2 * scale)
+        cy = (2 * int(row["top"]) + int(row["height"])) // (2 * scale)
         px, py = (cx - x) / w, (cy - y) / h
-        if region[0] <= px <= region[2] and region[1] <= py <= region[3]:
+        if x <= cx < x + w and y <= cy < y + h and region[0] <= px <= region[2] and region[1] <= py <= region[3]:
             matches.append((cx, cy))
+    return matches
+
+
+def scaled_ocr(screenshot):
+    # Native 100% PSM11 missed the visibly rendered Home label in the exact
+    # #457 failure image. The same captured pixels at 200% recover the
+    # exact label (not fuzzy text, no new click coordinates or screenshot).
+    with Image.open(screenshot) as im:
+        assert im.width > 0 and im.height > 0 and im.width * im.height <= 4_000_000
+        enlarged = im.resize((im.width * 2, im.height * 2), Image.Resampling.LANCZOS)
+        buf = io.BytesIO()
+        enlarged.save(buf, format="PNG")
+    ocr = subprocess.run(["tesseract", "stdin", "stdout", "--psm", "11", "tsv"],
+                         input=buf.getvalue(), capture_output=True, check=True, timeout=12)
+    return ocr.stdout.decode("utf8")
+
+
+def visible_text(window, label, name, region):
+    # OCR the same actual root screenshot in the exact current owned native
+    # dialog. Never use a stale image, merge matches, or retry ambiguity.
+    owner = owned_active_window(window)
+    geometry = tuple(window_geometry(window))
+    screenshot = os.path.join(os.environ["GE_E2E_OUTPUT_DIR"], name)
+    subprocess.run(["import", "-window", "root", screenshot], check=True, timeout=10)
+    ocr = subprocess.run(["tesseract", screenshot, "stdout", "--psm", "11", "tsv"],
+                         capture_output=True, text=True, check=True, timeout=12)
+    matches = text_matches(ocr.stdout, label, geometry, region)
+    if not matches:
+        matches = text_matches(scaled_ocr(screenshot), label, geometry, region, scale=2)
+    assert owned_active_window(window) == owner and tuple(window_geometry(window)) == geometry, "Native dialog geometry or owner changed during recognition"
     return matches[0] if len(matches) == 1 else None
 
 def click_text(window, label, name, region, clicks=1):
-    focus_window(window)
+    owned_active_window(window)
     # GTK animates the breadcrumb and header after Home navigation. An OCR
     # result during this animation was 19px above the settled checkout row
     # (observed failed native-picker-checkout/failure screenshots); clicking
@@ -165,14 +206,14 @@ def click_text(window, label, name, region, clicks=1):
         nonlocal last, since
         current = visible_text(window, label, name, region)
         geometry = tuple(window_geometry(window))
-        observed = (current, geometry)
+        observed = (current, geometry, owned_active_window(window))
         now = time.monotonic()
         if current is None or observed != last:
             last, since = observed, now
             return None
         return current if now - since >= .45 else None
     target = wait(settled_text, "stable unique visible text " + label)
-    assert native_window() == window, "Native dialog changed"
+    assert owned_active_window(window) == last[2] and tuple(window_geometry(window)) == last[1], "Native dialog owner or geometry changed after stable text recognition"
     print("Stable native target", label, target, flush=True)
     subprocess.run(["xdotool", "mousemove", "--sync", str(target[0]), str(target[1]),
                     "click", "--repeat", str(clicks), "--delay", "100", "1"],

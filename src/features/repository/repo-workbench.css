@@ -186,7 +186,7 @@
 .repo-pr-toolbar [data-slot="button"] {
   border-radius: var(--ge-control-radius, 0.4rem);
 }
-.repo-pr-list {
+.repo-pr-list.work-list {
   container-type: inline-size;
   container-name: work-list;
   margin: 0 0.375rem 0.375rem;

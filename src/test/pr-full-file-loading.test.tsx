@@ -17,6 +17,7 @@ import {
   gitPrSnapshotComparison,
   gitPrSnapshotFiles,
 } from "@/lib/git/api/pr-snapshot";
+import { prSnapshotFilesOptions } from "@/lib/git/queries/pr-snapshot";
 import { DEFAULT_SETTINGS } from "@/lib/settings/heal";
 import { settingsKeys } from "@/lib/settings/queries";
 import { stubCanvas } from "./canvas-stub";
@@ -307,15 +308,23 @@ describe("full file comparison loading and identical versions", () => {
     let resolveHead!: (
       value: Awaited<ReturnType<typeof gitPrSnapshotFiles>>,
     ) => void;
-    snapshot.mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
-          resolveHead = resolve;
-        }),
-    );
-    comparison.mockResolvedValueOnce(pair("prepared text\n"));
+    // Every observation of this immutable head must stay pending until the
+    // test releases it, including a canceled/restarted query. A one-shot
+    // mock can fall through to beforeEach's immediately ready snapshot.
+    const headPreparation = new Promise<
+      Awaited<ReturnType<typeof gitPrSnapshotFiles>>
+    >((resolve) => {
+      resolveHead = resolve;
+    });
+    snapshot.mockImplementation(() => headPreparation);
+    let resolvePair!: (value: ReturnType<typeof pair>) => void;
+    const nativePair = new Promise<ReturnType<typeof pair>>((resolve) => {
+      resolvePair = resolve;
+    });
+    comparison.mockImplementation(() => nativePair);
+    const value = client();
     render(
-      <QueryClientProvider client={client()}>
+      <QueryClientProvider client={value}>
         <PrFilesPane
           files={[{ path: PATH, additions: 0, deletions: 0 }]}
           effectivePath={PATH}
@@ -340,11 +349,37 @@ describe("full file comparison loading and identical versions", () => {
     await userEvent.click(screen.getByRole("button", { name: "Full file" }));
 
     expect(await screen.findByText("Preparing the MR head…")).toBeVisible();
+    expect(snapshot).toHaveBeenCalledWith(REPO, 7, HEAD, "origin");
+    expect(comparison).not.toHaveBeenCalled();
+    const { queryKey } = prSnapshotFilesOptions(REPO, 7, HEAD, "origin");
+    const attempts = snapshot.mock.calls.length;
+    await act(async () => {
+      await value.cancelQueries({ queryKey, exact: true });
+      void value.refetchQueries({ queryKey, exact: true });
+    });
+    await waitFor(() =>
+      expect(snapshot.mock.calls.length).toBeGreaterThan(attempts),
+    );
+    expect(snapshot).toHaveBeenLastCalledWith(REPO, 7, HEAD, "origin");
+    expect(value.getQueryData(queryKey)).toBeUndefined();
+    expect(screen.getByText("Preparing the MR head…")).toBeVisible();
     expect(comparison).not.toHaveBeenCalled();
     await act(async () => resolveHead([{ path: PATH, undecodable: false }]));
     const full = await screen.findByRole("region", {
       name: `Full comparison of ${PATH}`,
     });
+    expect(
+      await within(full).findByText("Loading both file versions…"),
+    ).toBeVisible();
+    expect(comparison).toHaveBeenCalledExactlyOnceWith(
+      REPO,
+      7,
+      HEAD,
+      PATH,
+      "origin",
+    );
+    await act(async () => resolvePair(pair("prepared text\n")));
     await waitFor(() => expect(full).toHaveTextContent("prepared text"));
+    expect(comparison).toHaveBeenCalledOnce();
   });
 });

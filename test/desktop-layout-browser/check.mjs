@@ -2893,8 +2893,75 @@ try {
   }
   // One top utility anchor in all layouts and pages, including with an
   // empty inbox. Exercise actual Base UI geometry and unread actions.
-  // All 11 current Light themes share neutral content surfaces. The retired
-  // white-workspace URLs additionally exercise exact read-time migration.
+  // Bundled themes share neutral content surfaces. Apple Neutral additionally
+  // has an explicit neutral shell material, and legacy URLs test migration.
+  const appleShell = {
+    "apple-neutral-light": {
+      token: "#eff0f1",
+      backgrounds: [
+        [239, 240, 241],
+        [228, 230, 232],
+        [232, 234, 236],
+      ],
+      alpha: 0.1,
+    },
+    "apple-neutral-dark": {
+      token: "#242628",
+      backgrounds: [
+        [36, 38, 40],
+        [40, 42, 44],
+        [42, 44, 46],
+      ],
+      alpha: 0.12,
+    },
+  };
+  const expectedNeutralChrome = (baseline, palette) =>
+    appleShell[palette]
+      ? {
+          ...baseline,
+          tokens: {
+            ...baseline.tokens,
+            "--ge-shell": appleShell[palette].token,
+          },
+        }
+      : baseline;
+  const checkAppleMaterial = async (palette, contrast, layout, surface) => {
+    const expected = appleShell[palette];
+    if (!expected) return;
+    assert.deepEqual(contrast.backgrounds, expected.backgrounds, palette);
+    assert.ok(
+      Math.abs(contrast.seatAlpha - expected.alpha) <= 1 / 255,
+      JSON.stringify(contrast),
+    );
+    if (layout !== "compact" || surface !== "repositories") return;
+    // This supported accessibility media feature selects the same opaque
+    // material fallback as reduced transparency. Verify alpha and AA, not
+    // a synthesized full-opacity version of the translucent material.
+    await send("Emulation.setEmulatedMedia", {
+      features: [{ name: "prefers-contrast", value: "more" }],
+    });
+    try {
+      assert.equal(
+        await evaluate('matchMedia("(prefers-contrast: more)").matches'),
+        true,
+      );
+      await waitForCompositor(palette + " opaque contrast material");
+      const opaque = await evaluate(contrastProbe);
+      assert.ok(
+        opaque &&
+          opaque.seatAlpha === 1 &&
+          opaque.active >= 4.5 &&
+          opaque.moving >= 4.5 &&
+          opaque.idle >= 4.5 &&
+          opaque.idleRest >= 4.5,
+        JSON.stringify(opaque),
+      );
+      assert.deepEqual(opaque.backgrounds, [expected.backgrounds[0]], palette);
+    } finally {
+      await send("Emulation.setEmulatedMedia", { features: [] });
+      await waitForCompositor(palette + " restored material");
+    }
+  };
   const themeShots = process.env.GE_THEME_MATRIX_DIR;
   if (themeShots) await mkdir(themeShots, { recursive: true });
   const bases = [
@@ -2961,9 +3028,10 @@ try {
       else
         assert.deepEqual(
           observed,
-          baseline,
+          expectedNeutralChrome(baseline, palette),
           surface + " neutral chrome " + palette,
         );
+      await checkAppleMaterial(palette, contrast, layout, surface);
       if (themeShots && palette === "light") {
         const screenshot = await send("Page.captureScreenshot", {
           format: "png",
@@ -3039,9 +3107,10 @@ try {
           else if (palette !== "slate")
             assert.deepEqual(
               observed,
-              baseline,
+              expectedNeutralChrome(baseline, palette),
               surface + " neutral dark chrome " + palette,
             );
+          await checkAppleMaterial(palette, contrast, layout, surface);
           if (darkAuditDir) {
             const shot = await send("Page.captureScreenshot", {
               format: "png",

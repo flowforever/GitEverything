@@ -429,6 +429,7 @@ try {
       const style=getComputedStyle(e),fg=composite(rgba(style.color),bg),l1=lum(fg),l2=lum(bg);
       return {ratio:Math.round((Math.max(l1,l2)+.05)/(Math.min(l1,l2)+.05)*100)/100,threshold:parseFloat(style.fontSize)>=24||parseFloat(style.fontSize)>=18.66&&parseFloat(style.fontWeight)>=700?3:4.5};
     };
+    const resolveListSurface=list=>{const probe=document.createElement("span");probe.style.cssText="position:absolute;visibility:hidden;pointer-events:none;background:var(--ge-surface,var(--card))";list.appendChild(probe);try{return getComputedStyle(probe).backgroundColor;}finally{probe.remove();}};
     return {
     theme:root.dataset.theme,slate:root.classList.contains("slate"),darkAccent:root.hasAttribute("data-dark-accent-workspace"),white:root.hasAttribute("data-white-workspace"),accent:s.getPropertyValue("--accent").trim().toLowerCase(),ring:s.getPropertyValue("--ring").trim().toLowerCase(),sidebar:root.style.getPropertyValue("--sidebar").trim().toLowerCase(),bundled:root.hasAttribute('data-ge-bundled-glass'),dark:root.classList.contains('dark'),primary:s.getPropertyValue('--primary').trim().toLowerCase(),shell:s.getPropertyValue('--ge-shell').trim().toLowerCase(),gapToken:s.getPropertyValue('--ge-workspace-adjacent-gap').trim(),
     layout:toggle?.dataset.layout,railVertical:strip?.hasAttribute('data-vertical'),gap:rail&&panel?panel.getBoundingClientRect().left-rail.getBoundingClientRect().right:null,railWidth:rail?.getBoundingClientRect().width??null,contentPadding:parseFloat(getComputedStyle(document.querySelector('.gd-desktop-content')).paddingInlineStart)||0,
@@ -438,7 +439,7 @@ try {
     diagnostics:[...document.querySelectorAll('.gd-desktop-content button,.work-titlebar-tabs button,.work-document-strip button,.gd-desktop-content [role=tab],.gd-desktop-content h1,.gd-desktop-content h2,.gd-desktop-content h3,.gd-desktop-content a[href],.gd-desktop-content label')].filter(e=>{const r=e.getBoundingClientRect();return r.width>0&&r.height>0&&r.top>=0&&r.left>=0&&r.right<=innerWidth&&r.bottom<=innerHeight}).slice(0,120).map(e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e),hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return {label:e.getAttribute("aria-label")||e.textContent.trim().slice(0,80),rect:[r.x,r.y,r.width,r.height],covered:!!hit&&!e.contains(hit),color:s.color,background:s.backgroundColor,outline:s.outline,disabled:e.matches(":disabled,[aria-disabled=true]"),contrast:textContrast(e)}}).filter(e=>e.covered||!e.disabled),
     scrollOwners:[...document.querySelectorAll('.gd-desktop-content *')].filter(e=>{const s=getComputedStyle(e);return e.clientHeight>0&&e.scrollHeight>e.clientHeight+1&&/auto|scroll/.test(s.overflowY)}).slice(0,25).map(e=>({tag:e.tagName,className:String(e.className).slice(0,200),height:e.clientHeight,range:e.scrollHeight-e.clientHeight})),
     viewportOverflow:document.documentElement.scrollWidth>innerWidth+1,
-    repoMrList:(()=>{const list=document.querySelector(".repo-pr-list.work-list"),header=list?.querySelector(".repo-pr-heading"),row=list?.querySelector('button[data-row^="remote:"]'),cells=row?.querySelector(".repo-pr-columns"),labels=cells?.querySelector("[data-work-label-overflow]");return header&&row&&cells?{headerTracks:getComputedStyle(header).gridTemplateColumns,rowTracks:getComputedStyle(cells).gridTemplateColumns,headerX:header.getBoundingClientRect().x,rowX:cells.getBoundingClientRect().x,rowHeight:cells.getBoundingClientRect().height,selectedFill:row.classList.contains("bg-accent")||row.classList.contains("work-row-current"),labelBar:labels&&getComputedStyle(labels).scrollbarWidth,labelRange:labels?labels.scrollWidth-labels.clientWidth:null,discussion:!!cells.querySelector("[data-discussion-count]"),updated:!!cells.querySelector('[data-slot="work-updated"]')}:null})(),
+    repoMrList:(()=>{const list=document.querySelector(".repo-pr-list.work-list"),header=list?.querySelector(".repo-pr-heading"),row=list?.querySelector('button[data-row^="remote:"]'),cells=row?.querySelector(".repo-pr-columns"),labels=cells?.querySelector("[data-work-label-overflow]");return header&&row&&cells?{background:getComputedStyle(list).backgroundColor,expectedBackground:resolveListSurface(list),headerTracks:getComputedStyle(header).gridTemplateColumns,rowTracks:getComputedStyle(cells).gridTemplateColumns,headerX:header.getBoundingClientRect().x,rowX:cells.getBoundingClientRect().x,rowHeight:cells.getBoundingClientRect().height,selectedFill:row.classList.contains("bg-accent")||row.classList.contains("work-row-current"),labelBar:labels&&getComputedStyle(labels).scrollbarWidth,labelRange:labels?labels.scrollWidth-labels.clientWidth:null,discussion:!!cells.querySelector("[data-discussion-count]"),updated:!!cells.querySelector('[data-slot="work-updated"]')}:null})(),
 
     seat:ss&&{image:ss.backgroundImage,shadow:ss.boxShadow,border:ss.borderTopWidth,rect:rect&&[rect.x,rect.y,rect.width,rect.height]},
     repo:document.querySelector('[data-repo-tab]')?.dataset.repoTab,fixtureRepo:!!document.querySelector('[data-fixture-visual-matrix="repo"]'),mr:document.querySelector('.review-workbench-tab[aria-pressed="true"]')?.dataset.reviewSection,loading:!!loading,
@@ -703,6 +704,11 @@ try {
           if (name === "04-repo-merge-requests") {
             const list = actual.repoMrList;
             assert.ok(list, "shared actual Repo MR WorkList");
+            assert.equal(
+              list.background,
+              list.expectedBackground,
+              "Repo MR surface must use the active theme surface",
+            );
             assert.equal(list.headerTracks, list.rowTracks);
             assert.ok(
               Math.abs(list.headerX - list.rowX) <= 1 && list.rowHeight >= 51,
