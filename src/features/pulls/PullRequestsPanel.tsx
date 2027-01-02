@@ -45,16 +45,17 @@ import {
   useRemoteListFilter,
 } from "@/features/conversations/useRemoteListFilter";
 import { useScopeProbeReason } from "@/features/conversations/useScopeProbeReason";
+import { WorkDiscussionCount } from "@/features/mywork/WorkItemMetadata";
 import {
-  WorkDiscussionCount,
-  WorkItemAuthor,
-  WorkItemLabels,
-} from "@/features/mywork/WorkItemMetadata";
+  WORK_LIST_ROW_CONTENT,
+  WORK_MR_ROW_COLUMNS,
+  WorkListCheckStatus,
+  WorkListRowCells,
+} from "@/features/mywork/WorkListTable";
 import {
   WorkMrState,
   WorkMrStatus,
   WorkMyReview,
-  WorkUpdated,
 } from "@/features/mywork/WorkMrStatuses";
 import { clipTitleFromText } from "@/lib/clip-title";
 import { presentError } from "@/lib/error-summary";
@@ -1429,64 +1430,51 @@ export function PullRequestsPanel({
         renderRemoteRow={(pr) => {
           const status = workMrStatuses.get(pr.url);
           return listOnly ? (
-            <div className="repo-pr-columns items-center py-1.5 text-xs">
-              <div className="flex min-w-0 flex-col gap-1">
-                <span
-                  className="truncate text-sm font-bold"
-                  onMouseEnter={clipTitleFromText}
-                >
-                  {pr.title}
-                </span>
-                <span className="flex min-w-0 items-center gap-1.5">
-                  <span className="shrink-0 tabular-nums text-muted-foreground">
-                    {isGitLab ? "!" : "#"}
-                    {pr.number}
-                  </span>
-                  <WorkDiscussionCount count={discussionCounts.get(pr.url)} />
-                  {isGitLab && <WorkMyReview review={status?.myReview} />}
-                  <WorkItemLabels
-                    item={{ labels: pr.labels?.map(({ name }) => name) }}
-                    overflowRow
-                  />
-                </span>
-                {isGitLab ? (
-                  <span className="repo-pr-compact-status flex flex-wrap gap-x-3 gap-y-1">
-                    <WorkMrStatus kind="pipeline" status={status} />
-                  </span>
-                ) : (
-                  <span className="repo-pr-compact-status text-muted-foreground">
-                    {ciMap?.get(pr.number)}
-                  </span>
-                )}
-                {(mergeMap?.get(pr.number) === "conflicting" || pr.stack) && (
-                  <span className="truncate text-2xs text-muted-foreground">
-                    {mergeMap?.get(pr.number) === "conflicting"
-                      ? "Conflicts "
-                      : ""}
-                    {pr.stack
-                      ? `Stack ${pr.stack.position}/${pr.stack.size}`
-                      : ""}
-                  </span>
-                )}
-              </div>
-              <span className="repo-pr-author min-w-0">
-                <WorkItemAuthor login={pr.author?.login} />
-              </span>
-              <WorkMrState
-                closed={pr.state === "CLOSED"}
-                draft={pr.isDraft}
-                merged={pr.state === "MERGED"}
-              />
-              {isGitLab ? (
-                <span className="repo-pr-wide-status min-w-0">
-                  <WorkMrStatus kind="pipeline" status={status} />
-                </span>
-              ) : (
-                <span className="repo-pr-wide-status min-w-0 truncate text-muted-foreground">
-                  {ciMap?.get(pr.number) ?? "—"}
-                </span>
+            <div
+              className={cn(
+                "repo-pr-columns",
+                WORK_MR_ROW_COLUMNS,
+                WORK_LIST_ROW_CONTENT,
               )}
-              <WorkUpdated
+            >
+              <WorkListRowCells
+                title={pr.title}
+                number={`${isGitLab ? "!" : "#"}${pr.number}`}
+                typeLabel={isGitLab ? "Merge request" : "Pull request"}
+                icon={<GitPullRequestIcon className="size-3.5" aria-hidden />}
+                labels={{ labels: pr.labels?.map(({ name }) => name) }}
+                authorLogin={pr.author?.login}
+                discussion={
+                  <WorkDiscussionCount count={discussionCounts.get(pr.url)} />
+                }
+                review={isGitLab && <WorkMyReview review={status?.myReview} />}
+                pipeline={
+                  isGitLab ? (
+                    <WorkMrStatus kind="pipeline" status={status} />
+                  ) : (
+                    <WorkListCheckStatus state={ciMap?.get(pr.number)} />
+                  )
+                }
+                hasPipeline
+                details={
+                  (mergeMap?.get(pr.number) === "conflicting" || pr.stack) && (
+                    <span className="truncate text-2xs text-muted-foreground">
+                      {mergeMap?.get(pr.number) === "conflicting"
+                        ? "Conflicts "
+                        : ""}
+                      {pr.stack
+                        ? `Stack ${pr.stack.position}/${pr.stack.size}`
+                        : ""}
+                    </span>
+                  )
+                }
+                status={
+                  <WorkMrState
+                    closed={pr.state === "CLOSED"}
+                    draft={pr.isDraft}
+                    merged={pr.state === "MERGED"}
+                  />
+                }
                 updatedAt={pr.updatedAt}
                 targetBranch={pr.baseRefName}
               />

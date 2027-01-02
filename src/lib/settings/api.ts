@@ -3,6 +3,7 @@ import type { ReviewEffort } from "@/lib/ai/review-effort";
 import type { ReviewTimeout } from "@/lib/ai/review-timeout";
 import type { AiSettings, ReviewMode } from "@/lib/ai/types";
 import { withAppStoreLock } from "@/lib/app-store-lock";
+import { normalizeThemePreferences } from "@/lib/extensions/appearance-theme-resources";
 import {
   checkoutPathSpelling,
   resolveCheckoutPaths,
@@ -499,8 +500,11 @@ export async function loadSettings(): Promise<AppSettings> {
 async function saveSettings(settings: AppSettings): Promise<void> {
   // Cache-only: the chain's forced save persists it inside the store lock.
   const store = await getStore();
-  await store.set("settings", settings);
-  stagedSettings = settings;
+  // Keep the on-disk writer canonical even if an older window submits a
+  // retired built-in theme. Other settings and external theme IDs stay intact.
+  const normalized = { ...settings, ...normalizeThemePreferences(settings) };
+  await store.set("settings", normalized);
+  stagedSettings = normalized;
 }
 
 /** The snapshot the running chain entry staged; published once its save lands. */

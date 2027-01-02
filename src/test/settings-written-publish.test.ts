@@ -9,6 +9,7 @@ import {
   MAX_RECENT_REPOS,
   registerScannedRepos,
   saveSettingsMerged,
+  saveSettingsPatch,
   setBitbucketTokenExpiresAt,
   setDefaultReviewCheckout,
   subscribeSettingsWritten,
@@ -238,5 +239,88 @@ describe("registerScannedRepos", () => {
       registerScannedRepos([{ path: "/new", name: "new" }]),
     ).rejects.toThrow("not have enough room");
     expect((await loadSettings()).recentRepos).toEqual(recentRepos);
+  });
+});
+
+it("canonicalizes retired theme IDs on load and real merged/patch settings writes, without replacing other settings", async () => {
+  const lights = [
+    "light",
+    "warm-paper",
+    "mist-blue",
+    "sage",
+    "soft-lavender",
+    "teal",
+    "indigo",
+    "amber",
+    "rose",
+    "ink-gray",
+  ] as const;
+  const heard: AppSettings[] = [];
+  const stop = subscribeSettingsWritten((s) => heard.push(s));
+  try {
+    for (const light of lights) {
+      const old = (light + "-white") as AppSettings["lightTheme"];
+      disk.settings = {
+        ...base(),
+        theme: old,
+        lightTheme: old,
+        darkTheme: "deep-ocean",
+        editHistoryOrder: "oldest-first",
+      };
+      const loaded = await loadSettings();
+      expect(loaded.theme).toBe(light);
+      expect(loaded.lightTheme).toBe(light);
+      expect(loaded.darkTheme).toBe("deep-ocean");
+      await saveSettingsPatch({ theme: old });
+      expect(disk.settings).toMatchObject({
+        theme: light,
+        lightTheme: light,
+        darkTheme: "deep-ocean",
+        editHistoryOrder: "oldest-first",
+      });
+      expect(heard.at(-1)).toMatchObject({ theme: light, lightTheme: light });
+      await saveSettingsMerged({ ...loaded, theme: "system", lightTheme: old });
+      expect(disk.settings).toMatchObject({
+        theme: "system",
+        lightTheme: light,
+        darkTheme: "deep-ocean",
+        editHistoryOrder: "oldest-first",
+      });
+    }
+  } finally {
+    stop();
+  }
+});
+
+it("new installs load the Apple Neutral pair and explicit choices serialize without replacement", async () => {
+  disk.settings = undefined;
+  const fresh = await loadSettings();
+  expect(fresh).toMatchObject({
+    theme: "system",
+    lightTheme: "apple-neutral-light",
+    darkTheme: "apple-neutral-dark",
+  });
+  disk.settings = {
+    ...base(),
+    theme: "system",
+    lightTheme: "light",
+    darkTheme: "dark",
+  };
+  expect(await loadSettings()).toMatchObject({
+    theme: "system",
+    lightTheme: "light",
+    darkTheme: "dark",
+  });
+  await saveSettingsPatch({ theme: "apple-neutral-dark" });
+  expect(disk.settings).toMatchObject({
+    theme: "apple-neutral-dark",
+    lightTheme: "light",
+    darkTheme: "apple-neutral-dark",
+  });
+  await saveSettingsPatch({ theme: "system" });
+  expect(await loadSettings()).toMatchObject({
+    theme: "system",
+    lightTheme: "light",
+    darkTheme: "apple-neutral-dark",
   });
 });

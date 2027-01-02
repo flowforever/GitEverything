@@ -1,0 +1,10 @@
+{
+  "kind": "fix",
+  "rationale": "Share the actual WorkList header, columns, row cells and loading tracks across My Works and the full-width repository MR list. Keep existing Repo scope, provider queries, status/count availability, pagination, local records and narrow sidebar; strip only persistent full-width remote row selection paint. Contract and synthetic renderer assertions only.",
+  "fragments": ["changelog.d/changed-repo-mr-list-worklist.md"],
+  "cases": ["GE-MY-001"],
+  "assertions": [
+    "src/test/pr-list-state-tabs.test.tsx",
+    "test/apple-repo-browser/check.mjs"
+  ]
+}

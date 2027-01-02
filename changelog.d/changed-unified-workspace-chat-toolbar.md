@@ -1,0 +1,1 @@
+- Unified the MR, repository and Settings Chat controls as an icon-only top toolbar toggle; removed the redundant Settings introduction heading while keeping section labels and current Chat permissions.

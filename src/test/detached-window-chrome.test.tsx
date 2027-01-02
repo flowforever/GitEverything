@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { WorkspaceToolbar } from "@/components/workspace-toolbar";
@@ -94,4 +94,56 @@ it("places the detached MR chat after the dock action and gates it while moving,
   expect(chat.closest("[inert]")).not.toBeNull();
   view.rerender(<TestWindow moving={false} review={false} />);
   expect(header.querySelector(".detached-window-review-chat-host")).toBeNull();
+});
+
+vi.mock("@tauri-apps/api/core", async (original) => ({
+  ...(await original<typeof import("@tauri-apps/api/core")>()),
+  isTauri: () => true,
+}));
+
+it("delegates detached toolbar blank hit regions to native drag and protects the dock and menu controls", async () => {
+  function Harness() {
+    const [host, setHost] = useState<HTMLDivElement | null>(null);
+    return (
+      <>
+        <DetachedWindowChrome
+          onToolbarHost={setHost}
+          disabled={false}
+          onDock={() => undefined}
+        />
+        <WorkspaceToolbar host={host}>
+          <header>
+            <div data-testid="detached-gap" />
+            <button type="button">MR changes</button>
+          </header>
+        </WorkspaceToolbar>
+      </>
+    );
+  }
+  render(<Harness />);
+  function marker(target: Element) {
+    let result: string | null | undefined;
+    const observe = (event: MouseEvent) => {
+      const html = event
+        .composedPath()
+        .find((node): node is HTMLElement => node instanceof HTMLElement);
+      result = html?.getAttribute("data-tauri-drag-region");
+    };
+    document.addEventListener("mousedown", observe, { once: true });
+    fireEvent.mouseDown(target, { button: 0, detail: 1 });
+    document.removeEventListener("mousedown", observe);
+    return result;
+  }
+  const gap = screen.getByTestId("detached-gap");
+  expect(marker(gap)).toBe("");
+  expect(marker(screen.getByRole("button", { name: "MR changes" }))).toBe(
+    "false",
+  );
+  expect(
+    marker(screen.getByRole("button", { name: "Move to Main Window" })),
+  ).toBe("false");
+  await act(async () => {
+    /* expire event-scoped native marker */
+  });
+  expect(gap).not.toHaveAttribute("data-tauri-drag-region");
 });

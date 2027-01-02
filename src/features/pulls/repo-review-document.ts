@@ -17,9 +17,9 @@ export function repoReviewDocument(
     )
       return null;
     const route = url.pathname.match(
-      /^\/(.+?)\/(?:-\/merge_requests|pull|pull-requests)\/(\d+)\/?$/,
+      /^\/(.+?)\/(-\/merge_requests|pull|pull-requests)\/(\d+)\/?$/,
     );
-    if (!route || Number(route[2]) !== pr.number) return null;
+    if (!route || Number(route[3]) !== pr.number) return null;
     const repoFullName = route[1].split("/").map(decodeURIComponent);
     if (
       repoFullName.length < 2 ||
@@ -27,6 +27,12 @@ export function repoReviewDocument(
     )
       return null;
     return {
+      provider:
+        route[2] === "pull"
+          ? "github"
+          : route[2] === "pull-requests"
+            ? "bitbucket"
+            : "gitlab",
       host: url.host,
       repoFullName: repoFullName.join("/"),
       number: pr.number,

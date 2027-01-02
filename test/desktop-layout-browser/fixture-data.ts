@@ -648,7 +648,33 @@ installTransport({
       return { items, truncated: false } as T;
     }
     if (cmd === "gitlab_work_todos")
-      return { items: [], truncated: false } as T;
+      return {
+        items: request.has("queue-style")
+          ? [
+              {
+                id: "fixture-1",
+                host: "git.example.test",
+                title: "Review fixture merge request",
+                action: "assigned",
+                targetType: "MergeRequest",
+                url: rows[0].url,
+                updatedAt: rows[0].updatedAt,
+                item: rows[0],
+              },
+              {
+                id: "fixture-2",
+                host: "git.example.test",
+                title: "Follow up on fixture issue",
+                action: "mentioned",
+                targetType: "Issue",
+                url: "https://git.example.test/demo/lantern-studio/-/issues/29",
+                updatedAt: rows[1].updatedAt,
+                item: null,
+              },
+            ]
+          : [],
+        truncated: false,
+      } as T;
     if (cmd === "gitlab_work_mr_statuses")
       return rows.map((item, index) => ({
         url: item.url,

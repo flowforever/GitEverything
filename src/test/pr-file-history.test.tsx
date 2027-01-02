@@ -20,6 +20,7 @@ import {
   prSnapshotFileOptions,
   prSnapshotFilesOptions,
 } from "@/lib/git/queries/pr-snapshot";
+import { effectiveBindings } from "@/lib/hotkeys/default-binding";
 import { dispatchAction } from "@/lib/hotkeys/handler-registry";
 import { ACTIONS, resolveDefaultBinding } from "@/lib/hotkeys/registry";
 import { DEFAULT_SETTINGS } from "@/lib/settings/heal";
@@ -414,7 +415,7 @@ describe("MR visited-file history", () => {
     expect(forward()).toHaveAttribute("aria-disabled", "true");
   });
 
-  it("supports button Enter and palette history actions without default shortcuts", async () => {
+  it("supports button Enter and palette history actions with configurable default shortcuts", async () => {
     mount();
     await openFileList();
     await pick(B);
@@ -425,12 +426,21 @@ describe("MR visited-file history", () => {
     expect(selected()).toBe(B);
     act(() => dispatchAction("pr-file-back"));
     expect(selected()).toBe(A);
-    for (const id of ["pr-file-back", "pr-file-forward"] as const) {
+    for (const [id, binding, macBinding] of [
+      ["pr-file-back", "alt+[", "ctrl+-"],
+      ["pr-file-forward", "alt+]", "ctrl+shift+-"],
+    ] as const) {
       const action = ACTIONS.find((entry) => entry.id === id);
       if (!action) throw new Error(`Missing action ${id}`);
-      expect(resolveDefaultBinding(action, false)).toBeNull();
-      expect(resolveDefaultBinding(action, true)).toBeNull();
+      expect(resolveDefaultBinding(action, false)).toBe(binding);
+      expect(resolveDefaultBinding(action, true)).toBe(macBinding);
     }
+    const overridden = effectiveBindings({
+      "pr-file-back": "alt+0",
+      "pr-file-forward": null,
+    });
+    expect(overridden.get("pr-file-back")).toBe("alt+0");
+    expect(overridden.get("pr-file-forward")).toBeNull();
   });
 
   it("uses only the focused file navigation group for unmodified arrows and retains history boundaries", async () => {

@@ -1,7 +1,10 @@
 import {
+  DEFAULT_THEME_PREFERENCES,
   hostThemeResources,
   isDark,
   isLight,
+  migrateLegacyTheme,
+  normalizeThemePreferences,
   THEME_ORDER,
   type ThemePreferences,
   type ThemeSetting,
@@ -23,7 +26,6 @@ export {
   THEME_SWATCHES,
   type ThemePreferences,
   type ThemeSetting,
-  WHITE_WORKSPACE_THEMES,
 } from "@/lib/extensions/appearance-theme-resources";
 
 export function nextTheme(current: ThemeSetting): ThemeSetting {
@@ -33,40 +35,23 @@ export function selectTheme(
   current: ThemePreferences,
   theme: ThemeSetting,
 ): ThemePreferences {
-  return {
-    theme,
-    lightTheme: isLight(theme) ? theme : current.lightTheme,
-    darkTheme: isDark(theme) ? theme : current.darkTheme,
-  };
+  return normalizeThemePreferences({ ...current, theme });
 }
 
 const LS_KEY = "gd-theme";
-const DEFAULTS: ThemePreferences = {
-  theme: "system",
-  lightTheme: "light",
-  darkTheme: "dark",
-};
+const DEFAULTS = DEFAULT_THEME_PREFERENCES;
 let active = DEFAULTS;
 let external: Readonly<ThemeResource> | null = null;
 
 function fromMirror(raw: string | null): ThemePreferences {
   // Previous versions stored an unquoted ID, not a JSON object.
-  if (isLight(raw) || isDark(raw)) return selectTheme(DEFAULTS, raw);
+  const legacy = migrateLegacyTheme(raw);
+  if (isLight(legacy) || isDark(legacy)) return selectTheme(DEFAULTS, legacy);
   if (!raw) return DEFAULTS;
   try {
     const value: unknown = JSON.parse(raw);
     if (!value || typeof value !== "object") return DEFAULTS;
-    const prefs = value as Partial<ThemePreferences>;
-    const theme =
-      isLight(prefs.theme) || isDark(prefs.theme) ? prefs.theme : "system";
-    return selectTheme(
-      {
-        theme,
-        lightTheme: isLight(prefs.lightTheme) ? prefs.lightTheme : "light",
-        darkTheme: isDark(prefs.darkTheme) ? prefs.darkTheme : "dark",
-      },
-      theme,
-    );
+    return normalizeThemePreferences(value as Partial<ThemePreferences>);
   } catch {
     return DEFAULTS;
   }
@@ -96,7 +81,7 @@ const SURFACE_TOKENS = {
 } as const;
 
 function apply(): void {
-  const { resolved, dark, slate, white, darkAccent, railTint, accentTokens } =
+  const { resolved, dark, slate, darkAccent, railTint, accentTokens } =
     hostThemeResources.resolve(
       external
         ? selectTheme(active, external.mode === "dark" ? "dark" : "light")
@@ -107,6 +92,9 @@ function apply(): void {
   root.classList.toggle("dark", dark);
   root.classList.toggle("slate", slate);
   root.dataset.theme = resolved;
+  // The material is host-owned and independent of palette colors. External
+  // declarative appearance resources keep their existing host rendering.
+  root.toggleAttribute("data-ge-bundled-glass", external === null);
   if (
     import.meta.env.VITE_GITDESKTOP_FORK_STABLE === "1" ||
     import.meta.env.VITE_GITDESKTOP_REFACTOR_PREVIEW === "1"
@@ -115,7 +103,7 @@ function apply(): void {
   } else {
     delete root.dataset.appBrand;
   }
-  root.toggleAttribute("data-white-workspace", white);
+  root.removeAttribute("data-white-workspace");
   root.toggleAttribute("data-dark-accent-workspace", darkAccent);
   // No plugin-supplied CSS property names. The four validated opaque colors
   // overlay only host-owned neutral surfaces and leave semantic/diff colors.
@@ -165,6 +153,7 @@ export function initTheme(): void {
   } catch {
     active = DEFAULTS;
   }
-  apply();
+  // Canonicalize the early-paint mirror so retired IDs do not reappear.
+  commitTheme(active);
   darkQuery.addEventListener("change", apply);
 }

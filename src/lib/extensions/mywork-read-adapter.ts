@@ -116,9 +116,12 @@ export function useMyWorkReadContribution({
   );
   const showGitHub = includeGitHub && section === "mine";
   const effectiveProvider = showGitHub && githubOn ? providerFilter : "all";
+  // Queue and provider filters constrain reads, not the table's visual
+  // schema. Configured sources determine a common heading and column seats
+  // for every MR queue; only actual GitLab rows paint GitLab pipeline values.
   const listPresentation = workListPresentation(category, {
-    github: showGitHub && githubOn && effectiveProvider !== "gitlab",
-    gitlab: gitlabOn && effectiveProvider !== "github",
+    github: githubOn,
+    gitlab: gitlabOn,
   });
   const github = useGitHubWorkItems(
     githubAccounts.data ?? [],

@@ -1,0 +1,15 @@
+{
+  "kind": "feature",
+  "rationale": "Go to exact painted source line and real persistent word wrap in code diff; no invented hidden lines or reviewed state. Preserve modal and text input safety.",
+  "fragments": [
+    "changelog.d/added-diff-go-to-line-word-wrap.md"
+  ],
+  "cases": [
+    "GE-APP-008"
+  ],
+  "assertions": [
+    "src/test/default-binding.test.ts",
+    "src/test/diff-keyboard-completion.test.tsx",
+    "src/test/go-back-forward.test.tsx"
+  ]
+}

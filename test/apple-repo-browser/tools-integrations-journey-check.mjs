@@ -377,7 +377,24 @@ try {
         "actual research topic input",
       );
     };
-    await tool("Agent");
+    // Agent/Research is now reached via the shared top toolbar AI Chat toggle,
+    // rather than a Tools menu row. Exercise its visible, accessible state.
+    const agentChat = locator('button[aria-label="AI Chat"]');
+    await until(
+      () =>
+        evaluate(
+          `(${agentChat})?.getAttribute("aria-expanded")==="false"&&(${agentChat})?.getAttribute("aria-pressed")==="false"`,
+        ),
+      "closed repository AI Chat",
+    );
+    await click(agentChat, "repository AI Chat");
+    await until(
+      () =>
+        evaluate(
+          `(${agentChat})?.getAttribute("aria-expanded")==="true"&&(${agentChat})?.getAttribute("aria-pressed")==="true"`,
+        ),
+      "selected repository AI Chat",
+    );
     await openResearch();
     await fill(topic, "Fixture investigation");
     assert.equal((await calls("agent_session")).length, 0);

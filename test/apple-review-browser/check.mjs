@@ -14,6 +14,7 @@ import {
   diffSemanticProbe,
   neutralSurfaceProbe,
 } from "../theme-surface-probe.mjs";
+import { checkWorkspacePanelGap } from "../workspace-panel-gap-check.mjs";
 import { verifyFileNavigationKeys } from "./file-navigation-keys.mjs";
 import {
   createWheelPacketCadence,
@@ -1280,7 +1281,7 @@ try {
     const safety = await evaluate(`(() => {
       const root=document.querySelector("[data-review-loading-section]");
       const nav=document.querySelector("[data-review-loading-nav]");
-      return {busy:root.closest("[aria-busy=true]")!==null, tabs:[...nav.querySelectorAll("[data-review-section]")].length, disabled:[...nav.querySelectorAll("[data-review-section]")].every(b=>b.disabled), unsafe:root.querySelectorAll("button,input,textarea,[role=button],[data-slot=badge]").length, fake:/Pipeline passed|Merge request open|Ready for review|Convert to draft/i.test(root.innerText), white:document.documentElement.hasAttribute("data-white-workspace")};
+      return {busy:root.closest("[aria-busy=true]")!==null, tabs:[...nav.querySelectorAll("[data-review-section]")].length, disabled:[...nav.querySelectorAll("[data-review-section]")].every(b=>b.disabled), unsafe:root.querySelectorAll("button,input,textarea,[role=button],[data-slot=badge]").length, fake:/Pipeline passed|Merge request open|Ready for review|Convert to draft/i.test(root.innerText), legacyLight:document.documentElement.dataset.theme==="light" && !document.documentElement.hasAttribute("data-white-workspace")};
     })()`);
     assert.ok(
       safety.busy &&
@@ -1288,7 +1289,7 @@ try {
         safety.disabled &&
         safety.unsafe === 0 &&
         !safety.fake &&
-        (!white || safety.white),
+        (!white || safety.legacyLight),
       "safe actual loading frame, no fake MR status/actions",
     );
     if (collapsed)
@@ -1335,6 +1336,125 @@ try {
       mode + "/" + layout,
     );
     console.log("MR loading " + mode + "/" + layout + " passed");
+  }
+  // Real MR Commits workspace: persistent list and right file tree scroll
+  // independently. Selection opens the shared read-only overview, then exact changes.
+  for (const [layout, theme, width, height] of [
+    ["vertical", "light", 1440, 1000],
+    ["compact", "dark", 1024, 768],
+    ["horizontal", "light", 1440, 900],
+  ]) {
+    const url =
+      fixture +
+      `?mode=commits&docs=1&commit-long=1&layout=${layout}&theme=${theme}`;
+    await send("Emulation.setDeviceMetricsOverride", {
+      width,
+      height,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    await send("Page.navigate", { url });
+    await waitForDocumentation(
+      () =>
+        evaluate(
+          `location.href === ${JSON.stringify(url)} && !!document.querySelector(".ge-mr-selected-commit .ge-history-overview button[title='src/navigation/first-commit.ts']") && !!document.querySelector(".ge-mr-selected-commit[data-mr-commit-oid]")`,
+        ),
+      "actual Commit workspace first overview " + layout,
+    );
+    const measure = () =>
+      evaluate(`(() => {
+      const rail=document.querySelector(".ge-mr-commits-rail");
+      const list=rail.querySelector('[data-mr-commit-list] [data-slot="scroll-area-viewport"]');
+      const right=document.querySelector(".ge-mr-selected-commit");
+      const tree=right.querySelector('[role="tree"] [data-slot="scroll-area-viewport"]');
+      const r=e=>{const b=e.getBoundingClientRect();return {top:e.scrollTop,range:e.scrollHeight-e.clientHeight,x:b.x+b.width/2,y:b.y+b.height/2,edge:b.bottom};};
+      if(!list||!tree||list.scrollHeight<=list.clientHeight||tree.scrollHeight<=tree.clientHeight)return null;
+      return {list:r(list),tree:r(tree)};
+    })()`);
+    await clickLabel("Open commit changes");
+    const before = await until(
+      measure,
+      "independently scrollable list and right file tree",
+    );
+    assert.ok(before.list.x < before.tree.x);
+    await send("Input.dispatchMouseEvent", {
+      type: "mouseWheel",
+      x: before.list.x,
+      y: before.list.y,
+      deltaX: 0,
+      deltaY: 180,
+    });
+    const listMoved = await until(async () => {
+      const v = await measure();
+      return v?.list.top > before.list.top ? v : null;
+    }, "commit list wheel");
+    assert.equal(listMoved.tree.top, before.tree.top);
+    await send("Input.dispatchMouseEvent", {
+      type: "mouseWheel",
+      x: before.tree.x,
+      y: before.tree.y,
+      deltaX: 0,
+      deltaY: 200,
+    });
+    const treeMoved = await until(async () => {
+      const v = await measure();
+      return v?.tree.top > before.tree.top ? v : null;
+    }, "right file tree wheel");
+    assert.equal(treeMoved.list.top, listMoved.list.top);
+    await evaluate(
+      `document.querySelector(".ge-mr-commits-rail").dataset.fixtureIdentity="persistent"; true`,
+    );
+    await clickLabel("Back to commit details");
+    await until(
+      () =>
+        evaluate(
+          `!!document.querySelector(".ge-mr-selected-commit .ge-history-overview")`,
+        ),
+      "return to same commit overview",
+    );
+    await clickLabel("fix: resolve unbuilt ESM package imports");
+    await until(
+      () =>
+        evaluate(
+          `document.querySelector(".ge-mr-commits-rail")?.dataset.fixtureIdentity==="persistent" && !!document.querySelector(".ge-mr-selected-commit .ge-history-overview button[title='src/navigation/second-commit.ts']") && !document.querySelector(".ge-mr-selected-commit button[title='src/navigation/first-commit.ts']") && document.querySelector(".ge-mr-selected-commit")?.dataset.mrCommitOid === "${"c".repeat(40)}"`,
+        ),
+      "exact commit switch retains rail",
+    );
+    const split = await evaluate(
+      `(() => {const e=document.querySelector('[role="separator"][aria-label="Resize MR commit navigation"]');e.focus();return Number(e.getAttribute("aria-valuenow"));})()`,
+    );
+    await send("Input.dispatchKeyEvent", {
+      type: "keyDown",
+      key: "ArrowRight",
+      code: "ArrowRight",
+      windowsVirtualKeyCode: 39,
+    });
+    await send("Input.dispatchKeyEvent", {
+      type: "keyUp",
+      key: "ArrowRight",
+      code: "ArrowRight",
+      windowsVirtualKeyCode: 39,
+    });
+    await until(
+      () =>
+        evaluate(
+          `Number(document.querySelector('[role="separator"][aria-label="Resize MR commit navigation"]').getAttribute("aria-valuenow")) > ${split}`,
+        ),
+      "MR commit navigation keyboard resize",
+    );
+    await clickLabel("Open commit changes");
+    await until(
+      () =>
+        evaluate(
+          `!!document.querySelector(".ge-mr-selected-commit [data-path='src/navigation/second-commit.ts']") && !document.querySelector(".ge-mr-commits-rail [role=tree]")`,
+        ),
+      "right detail exact file tree",
+    );
+    evidence(
+      "GE-MR-008",
+      "persistent-commit-rail-overview-exact-diff-two-scrolls-resize",
+      layout + "/" + theme,
+    );
   }
   const confirmationOutput = process.env.GE_TITLEBAR_CONFIRM_DIR;
   if (confirmationOutput) {
@@ -1388,25 +1508,30 @@ try {
           `(() => { const content=document.querySelector(".gd-desktop-content"); const rect=content.getBoundingClientRect(); const nav=document.querySelector(".work-titlebar-workspace-host .review-workbench-nav").getBoundingClientRect(); const controls=document.querySelector(".work-layout-controls"); const bar=getComputedStyle(controls.closest(".work-vertical-chrome")); const style=getComputedStyle(content); const inset=parseFloat(style.paddingInlineStart)||0; const zoom=parseFloat(style.zoom)||1; const controlRight=controls.getBoundingClientRect().right; const minLeft=controlRight+(parseFloat(bar.columnGap)||0)*(parseFloat(bar.zoom)||1); const natural=rect.left+8; return {start:natural+inset*zoom, nav:nav.left, title:document.querySelector(".work-vertical-chrome-title").textContent, inset, zoom, natural, minLeft}; })()`,
         );
         assert.ok(
-          Math.abs(alignment.start - alignment.nav) <= 1,
+          Math.abs(
+            alignment.nav -
+              (layout === "compact"
+                ? Math.max(alignment.start, alignment.minLeft)
+                : alignment.start),
+          ) <= 1,
           JSON.stringify(alignment),
         );
-        const feasibleInset =
-          layout === "compact"
-            ? Math.max(
-                0,
-                (alignment.minLeft - alignment.natural) / alignment.zoom,
-              )
-            : 0;
-        assert.ok(
-          Math.abs(alignment.inset - feasibleInset) <= 1,
-          JSON.stringify(alignment),
-        );
+        assert.equal(alignment.inset, 0, JSON.stringify(alignment));
         assert.ok(
           alignment.nav >= alignment.minLeft - 1,
           JSON.stringify(alignment),
         );
         assert.equal(alignment.title, "");
+        await checkWorkspacePanelGap({
+          evaluate,
+          layout,
+          selector: {
+            conversation: ".review-conversation-panel",
+            commits: ".ge-mr-commits-rail",
+            files: ".gd-workspace-list-rail",
+            review: ".review-center-card",
+          }[section],
+        });
         if (section === "files")
           assertSemanticDiff(assert, await evaluate(diffSemanticProbe));
         const shot = await send("Page.captureScreenshot", { format: "png" });
@@ -1613,6 +1738,48 @@ try {
     // Actual Conversation and docked chat; keep the existing resize target and
     // scroll geometry even when neither decorative line is visible.
     await clickLabel("Expand MR chat");
+    await until(
+      () =>
+        evaluate(`(() => {
+      const toggles = [...document.querySelectorAll('.ge-mr-chat-toggle')].filter(e => e.getBoundingClientRect().width > 0 && !e.closest('[inert]'));
+      const e = toggles[0], css = e && getComputedStyle(e);
+      return toggles.length === 1 && e.getAttribute('aria-pressed') === 'true' && e.getAttribute('aria-expanded') === 'true'
+        && !document.querySelector('.ge-review-chat-panel header button[aria-label="Collapse MR chat"]')
+        && css.boxShadow === 'none' && css.borderTopColor === 'rgba(0, 0, 0, 0)';
+    })()`),
+      "single borderless selected titlebar Chat toggle",
+    );
+    await clickLabel("Model and reasoning effort");
+    await until(
+      () =>
+        evaluate(`(() => {
+      const trigger = document.querySelector('.ge-review-chat-panel button[aria-label="Model and reasoning effort"]');
+      const popup = [...document.querySelectorAll('[data-slot="popover-content"]')].find(p => p.textContent.includes("Model & effort"));
+      return trigger?.getAttribute("aria-expanded") === "true"
+        && !!popup?.querySelector('input[aria-label="Search models or enter custom ID"]')
+        && popup.querySelectorAll('input[type="radio"]').length === 5;
+    })()`),
+      "one actual model and effort menu with independent options",
+    );
+    await send("Input.dispatchKeyEvent", {
+      type: "keyDown",
+      key: "Escape",
+      code: "Escape",
+      windowsVirtualKeyCode: 27,
+    });
+    await send("Input.dispatchKeyEvent", {
+      type: "keyUp",
+      key: "Escape",
+      code: "Escape",
+      windowsVirtualKeyCode: 27,
+    });
+    await until(
+      () =>
+        evaluate(
+          `document.querySelector('.ge-review-chat-panel button[aria-label="Model and reasoning effort"]')?.getAttribute("aria-expanded") === "false"`,
+        ),
+      "combined menu Escape closes",
+    );
     const resize = await until(
       () =>
         evaluate(`(() => {
@@ -1973,7 +2140,7 @@ try {
   if (themeShots) await mkdir(themeShots, { recursive: true });
   for (const layout of ["vertical", "compact"]) {
     let baseline;
-    for (const palette of ["light", "light-white"]) {
+    for (const palette of ["light", "mist-blue"]) {
       const url =
         fixture +
         `?mode=design-diff&layout=${layout}&docs=1&palette=${palette}`;
@@ -1992,6 +2159,11 @@ try {
         "MR theme " + palette,
       );
       await evaluate("document.fonts.ready.then(() => true)");
+      await checkWorkspacePanelGap({
+        evaluate,
+        layout,
+        selector: ".gd-workspace-list-rail",
+      });
       const observed = await evaluate(
         neutralSurfaceProbe([
           ".work-titlebar-tabs",
@@ -2001,7 +2173,7 @@ try {
       );
       if (!baseline) baseline = observed;
       else assert.deepEqual(observed, baseline, "MR neutral chrome " + palette);
-      if (themeShots && palette === "light-white") {
+      if (themeShots && palette === "mist-blue") {
         const shot = await send("Page.captureScreenshot", { format: "png" });
         await writeFile(
           path.join(themeShots, `mr-changes-${layout}-${palette}.png`),
@@ -2138,6 +2310,169 @@ try {
   // Production detached window chrome hosts the document toolbar itself,
   // not a second row beneath it. macOS reservation and native-decoration
   // variant both keep the far-right dock button reachable at minimum width.
+  // Product material: all existing colors and both Apple Neutral palettes resolve
+  // through the real registry. The top-level selected workspace tab is one
+  // flat moving seat; MR child tabs keep their separate neutral selection.
+  const materialPalettes = [
+    "apple-neutral-light",
+    "light",
+    "warm-paper",
+    "mist-blue",
+    "sage",
+    "soft-lavender",
+    "teal",
+    "indigo",
+    "amber",
+    "rose",
+    "ink-gray",
+    "apple-neutral-dark",
+    "dark",
+    "slate",
+    "warm-graphite",
+    "deep-ocean",
+    "smoked-violet",
+    "teal-dark",
+    "indigo-dark",
+    "amber-dark",
+    "rose-dark",
+    "ink-gray-dark",
+  ];
+  for (const layout of ["vertical", "compact", "horizontal"]) {
+    const palettes =
+      layout === "vertical"
+        ? materialPalettes
+        : ["apple-neutral-light", "apple-neutral-dark", "indigo", "teal-dark"];
+    for (const palette of palettes) {
+      const dark = materialPalettes.indexOf(palette) >= 11;
+      const url =
+        fixture +
+        `?mode=design-diff&layout=${layout}&docs=1&theme=${dark ? "dark" : "light"}&palette=${palette}`;
+      await send("Emulation.setDeviceMetricsOverride", {
+        width: 1440,
+        height: 900,
+        deviceScaleFactor: 1,
+        mobile: false,
+      });
+      await send("Page.navigate", { url });
+      await waitForDocumentation(
+        () =>
+          evaluate(`
+        location.href===${JSON.stringify(url)} &&
+        document.documentElement?.dataset.theme===${JSON.stringify(palette)} &&
+        document.documentElement.hasAttribute("data-ge-bundled-glass") &&
+        !!document.querySelector(".work-document-strip[data-glass-ready] > [data-glass-selection]") &&
+        !!document.querySelector(".diff-tailwindcss-wrapper")`),
+        "bundled material " + palette + "/" + layout,
+      );
+      await delay(250);
+      const material = await evaluate(`(() => {
+        const strip = document.querySelector(".work-document-strip");
+        const seat = strip.querySelector(":scope > [data-glass-selection]");
+        const tab = strip.querySelector(".work-document-pill.is-current");
+        const r = seat.getBoundingClientRect(), t = tab.getBoundingClientRect(), p = strip.getBoundingClientRect();
+        const s = getComputedStyle(seat), nav=getComputedStyle(document.querySelector(".review-workbench-nav"));
+        const row=getComputedStyle(document.querySelector(".ge-detail-row"));
+        const file=document.querySelector(".gd-workspace-list-rail").getBoundingClientRect();
+        const diff=document.querySelector(".review-workbench-diff").getBoundingClientRect();
+        const shell=getComputedStyle(document.querySelector(".gd-desktop-shell"));
+        const hit=document.elementFromPoint(t.x+t.width/2,t.y+t.height/2);
+        return {image:s.backgroundImage,shadow:s.boxShadow,border:s.borderTopWidth,
+          background:s.backgroundColor,radius:parseFloat(s.borderRadius),
+          same:[r.x-t.x,r.y-t.y,r.width-t.width,r.height-t.height].every(v=>Math.abs(v)<1),
+          inside:r.top>=p.top&&r.bottom<=p.bottom&&r.left>=p.left&&r.right<=p.right,
+          hit:!!hit&&tab.contains(hit),nav:nav.backgroundColor,row:row.backgroundColor,
+          aligned:Math.abs(file.top-diff.top)<=1&&Math.abs(file.bottom-diff.bottom)<=1,
+          code:diff.height>600,shell:shell.backgroundImage};
+      })()`);
+      assert.ok(
+        material.image === "none" &&
+          material.shadow === "none" &&
+          material.border === "0px" &&
+          material.radius > 0 &&
+          material.same &&
+          material.inside &&
+          material.hit &&
+          material.aligned &&
+          material.code &&
+          material.nav === "rgba(0, 0, 0, 0)" &&
+          material.row === "rgba(0, 0, 0, 0)" &&
+          material.shell !== "none",
+        JSON.stringify({ palette, layout, material }),
+      );
+      evidence(
+        "GE-APP-007",
+        "review-bundled-flat-tab-material",
+        `${layout}/${palette}`,
+      );
+    }
+  }
+  // Actual product accessibility fallback: no compositor blur, opaque selection
+  // and unchanged keyboard focus, with the existing reduced-motion contract.
+  await send("Page.navigate", {
+    url:
+      fixture +
+      "?mode=design-diff&layout=vertical&docs=1&theme=light&palette=apple-neutral-light",
+  });
+  await waitForDocumentation(
+    () =>
+      evaluate(`
+    document.documentElement?.dataset.theme==="apple-neutral-light" &&
+    !!document.querySelector(".work-vertical-tabs[data-glass-ready] > [data-glass-selection]")
+  `),
+    "Apple Neutral accessibility fixture",
+  );
+  try {
+    await send("Emulation.setEmulatedMedia", {
+      features: [
+        { name: "prefers-contrast", value: "more" },
+        { name: "prefers-reduced-motion", value: "reduce" },
+      ],
+    });
+    const fallback = await evaluate(`(() => {
+      const rail=document.querySelector(".work-vertical-tabs");
+      const s=getComputedStyle(rail), seat=getComputedStyle(rail.querySelector(":scope > [data-glass-selection]"));
+      return {blur:s.backdropFilter||s.webkitBackdropFilter,seat:seat.backgroundImage};
+    })()`);
+    assert.deepEqual(fallback, { blur: "none", seat: "none" });
+    await send("Input.dispatchKeyEvent", {
+      type: "keyDown",
+      key: "Tab",
+      code: "Tab",
+      windowsVirtualKeyCode: 9,
+    });
+    await send("Input.dispatchKeyEvent", {
+      type: "keyUp",
+      key: "Tab",
+      code: "Tab",
+      windowsVirtualKeyCode: 9,
+    });
+    const focus = await evaluate(`(() => {
+      const tab=document.querySelector(".work-document-pill.is-current[role=tab], .work-document-pill.is-current [role=tab]");tab.focus();
+      const s=getComputedStyle(tab);
+      return tab.matches(":focus-visible")&&(s.outlineStyle!=="none"||s.boxShadow!=="none");
+    })()`);
+    assert.ok(focus, "active workspace tab keeps visible keyboard focus");
+    await send("Emulation.setEmulatedMedia", {
+      features: [
+        { name: "forced-colors", value: "active" },
+        { name: "prefers-reduced-motion", value: "reduce" },
+      ],
+    });
+    const forced = await evaluate(`(() => {
+      const rail=document.querySelector(".work-vertical-tabs");
+      const r=getComputedStyle(rail),seat=getComputedStyle(rail.querySelector(":scope > [data-glass-selection]"));
+      return {blur:r.backdropFilter||r.webkitBackdropFilter,image:seat.backgroundImage};
+    })()`);
+    assert.deepEqual(forced, { blur: "none", image: "none" });
+    evidence(
+      "GE-APP-007",
+      "review-bundled-material-accessibility",
+      "vertical/apple-neutral-light",
+    );
+  } finally {
+    await send("Emulation.setEmulatedMedia", { features: [] });
+  }
+
   const detachedShots = process.env.GE_DETACHED_REVIEW_SHOTS;
   if (detachedShots) await mkdir(detachedShots, { recursive: true });
   for (const [platform, width] of [
@@ -2215,7 +2550,7 @@ try {
     );
     await until(
       () =>
-        evaluate("document.documentElement.dataset.fixtureDocked === 'true'"),
+        evaluate("document.documentElement?.dataset.fixtureDocked === 'true'"),
       "dock action",
     );
     console.log("Detached review", platform, width, geometry);

@@ -162,3 +162,38 @@ describe("Settings → Keyboard active tab shortcut", () => {
     );
   });
 });
+
+describe("restored contextual keymap in Settings", () => {
+  it("shows command aliases and shared default context without changing saved overrides", () => {
+    render(<Host />);
+    expect(shortcut("Command palette")).toHaveAccessibleName(
+      `Shortcut for Command palette: ${formatBinding("mod+shift+p")}. Click to change.`,
+    );
+    expect(screen.getByText("Also: " + formatBinding("mod+k"))).toBeVisible();
+    expect(shortcut("Review: Conversation")).toHaveAccessibleName(
+      `Shortcut for Review: Conversation: ${formatBinding("alt+1")}. Click to change.`,
+    );
+    expect(shortcut("Changes tab")).toHaveAccessibleName(
+      `Shortcut for Changes tab: ${formatBinding("alt+1")}. Click to change.`,
+    );
+    expect(hotkeys()).toEqual(OVERRIDE);
+  });
+  it("retains an explicitly unbound action and allows restoring its shared contextual default", async () => {
+    const user = userEvent.setup();
+    render(<Host />);
+    await user.click(shortcut("Review: Conversation"));
+    await user.keyboard("{Backspace}");
+    expect(hotkeys()).toEqual({
+      ...OVERRIDE,
+      "review-section-conversation": null,
+    });
+    expect(shortcut("Changes tab")).toHaveAccessibleName(
+      `Shortcut for Changes tab: ${formatBinding("alt+1")}. Click to change.`,
+    );
+    await user.click(reset("Review: Conversation"));
+    expect(hotkeys()).toEqual(OVERRIDE);
+    expect(shortcut("Changes tab")).toHaveAccessibleName(
+      `Shortcut for Changes tab: ${formatBinding("alt+1")}. Click to change.`,
+    );
+  });
+});

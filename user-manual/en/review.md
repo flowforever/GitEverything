@@ -51,7 +51,7 @@ When you return to an open Review tab, the current section, selected file, and d
 
 Review actions use the same rounded controls as the repository toolbar. **Checkout** and its menu are joined but remain two separate keyboard targets. The **Review** tab's provider and model pickers share the same style; you can type a custom model without picking a predefined entry.
 
-The grouped tabs are always at the top of the Review Page. **Changes** (previously **Files**) shows the changed-file count when the full list is known.
+The grouped tabs are always at the top of the Review Page. Default shortcuts follow the inspection workflow: **Option/Alt+1–4** select the MR sections, **Cmd/Ctrl+P** opens Quick Open, **Cmd/Ctrl+F** searches the current surface, and **Cmd/Ctrl+Shift+F** searches the current MR or repository before falling back to GitEverything search. **Space / Shift+Space** navigate changes only in the focused diff, including Markdown. **Cmd/Ctrl+Shift+P** or **Cmd/Ctrl+K** opens the command palette. Use **Ctrl+Tab** for recent work tabs and release Control to switch. All user-assigned and explicitly unbound keys are retained; review the effective key and aliases in Settings → Keyboard. Push, Pull and MR approval/merge/submit have no conflicting new default. **Changes** (previously **Files**) shows the changed-file count when the full list is known.
 
 The compact Review toolbar puts the author, source branch, and target branch beside the section tabs and search, before the icon-only local-open and browser-link actions. As space shrinks, the source branch name truncates first; the author and target branch use the current theme accent. Click either branch label to copy the full name (including a truncated source); hover to see its full value and Copy branch name. Keyboard users can press Enter or Space on a focused label. In a narrow pane select **Author and branches** to see and copy them without a second toolbar row. The collapsed MR chat button sits at the far right of the main or detached Review titlebar, after the other controls; the open chat still collapses from its pane. The file-tree and code-view headers use aligned, compact controls; line numbers, syntax colors and semantic diff colors stay unchanged.
 
@@ -59,7 +59,7 @@ The compact Review toolbar puts the author, source branch, and target branch bes
   In a GitLab MR, **Reviewed by me** beside the request number marks your own
   approval or recent LGTM comment. **Approval requirements** shows the GitLab
   status for the whole MR separately.
-- **Commits**: inspect changes commit by commit. **Changes**: use the file list and diff, switch changed/all files, and open relevant file context without checking out a different branch. Added and deleted text files open in **Unified** (inline); selecting **Split** in **Diff options** for one of these files does not change your saved layout.
+- **Commits**: keep the commit list visible in the left rail above the selected commit’s changed-file tree. Select a commit to update only its details, exact diff and comments on the right; expand or collapse either section, drag their divider to resize, or use its Up/Down keys. Both lists scroll independently. Selecting a commit does not change the checkout. **Changes**: use the file list and diff, switch changed/all files, and open relevant file context without checking out a different branch. Added and deleted text files open in **Unified** (inline); selecting **Split** in **Diff options** for one of these files does not change your saved layout.
 - **LGTM** adds a line to a nonempty comment draft, or posts a comment directly if the draft is empty. It is not GitLab **Approve**.
 
 The **Description** card is full width and can be collapsed with the caret; its
@@ -223,3 +223,7 @@ Actual rendered Review center with illustrative data (Compact, Vertical, and dar
 ![Review center — Horizontal](../assets/screenshots/ai-review-center-horizontal-light.webp)
 
 ![Findings in Changes — Compact](../assets/screenshots/ai-review-findings-compact-light.webp)
+
+With keyboard focus in the code diff, **Ctrl+G** opens Go to source line. Pick Before or After and enter an exact painted source line; collapsed or truncated lines require Full file or expanded context. **Option/Alt+Z** toggles Word wrap (also in Diff options), remembered across views. F12 opens the resolved source preview; there is no distinct inline Peek command or per-file Reviewed state yet.
+
+**Workspace Page Tab history:** Cmd+Option+Left/Right on macOS or Ctrl+Alt+[ / ] on Windows/Linux traverses visited workspace tabs (not adjacent tabs or Diff file history). The matching titlebar arrows show the effective shortcuts; Settings → Keyboard can customize or unbind them. Closed tabs are skipped and a new visit clears the forward history.

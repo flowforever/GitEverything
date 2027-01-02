@@ -26,11 +26,11 @@ import {
 import { DeleteWorktreeDialog } from "./DeleteWorktreeDialog";
 import { WorktreeEntry } from "./RepoWorktreesPage";
 import { useOpenWorktree } from "./useOpenRepoByPath";
-
 import {
   useWorktreeTablePaging,
   WORKTREE_PAGE_SIZE,
 } from "./useWorktreeTablePaging";
+import { WorktreeTableViewport } from "./WorktreeTableViewport";
 
 const STATUS_CONCURRENCY = 4;
 type StatusFilter = "all" | "clean" | "changed" | "locked";
@@ -334,11 +334,10 @@ export function AllWorktreesPage({
             {t("Some worktree statuses are unavailable. Refresh to retry.")}
           </p>
         )}
-        <div
-          ref={paging.viewportRef}
+        <WorktreeTableViewport
+          viewportRef={paging.viewportRef}
           onScroll={paging.loadNearBottom}
-          data-worktree-table-scroll=""
-          className="ge-worktrees-table min-h-0 flex-1 overflow-auto"
+          label={t("All worktrees")}
         >
           <div className="ge-worktrees-grid ge-worktrees-grid-all ge-worktrees-heading sticky top-0 z-10 px-3 py-2 text-2xs font-medium tracking-wide uppercase">
             <span>{t("Repository")}</span>
@@ -399,7 +398,7 @@ export function AllWorktreesPage({
                 {t("No matching worktrees.")}
               </p>
             )}
-        </div>
+        </WorktreeTableViewport>
         <div className="flex flex-wrap items-center gap-2">
           <p className="text-xs tabular-nums text-muted-foreground">
             {t("Showing {shown} of {total} linked worktrees")

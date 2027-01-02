@@ -1,0 +1,13 @@
+{
+  "kind": "fix",
+  "rationale": "MR toolbar visibility is derived from the existing native lifecycle-aware scoped action catalog. MR path/source HEAD only filter a native prepared checkout; native run retains exact consent, owner, expiry and target recheck. No new authority or Settings discovery restriction.",
+  "fragments": [
+    "changelog.d/fixed-mr-extension-action-availability.md"
+  ],
+  "cases": [
+    "GE-MR-008"
+  ],
+  "assertions": [
+    "src/test/user-mode-actions.test.tsx"
+  ]
+}

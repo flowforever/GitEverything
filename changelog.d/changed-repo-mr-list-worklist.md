@@ -1,0 +1,1 @@
+- Make the full-width repository merge request list use the same responsive header, columns, row metadata and label strip as My Works, with matching loading placeholders and focus-only row navigation. Repository-specific filters, actions and provider data remain unchanged.

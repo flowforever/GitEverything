@@ -16,11 +16,14 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
   type CSSProperties,
   type DragEvent,
+  type MouseEvent,
   type PointerEvent,
   type ReactElement,
   type ReactNode,
   useCallback,
   useEffect,
+  useEffectEvent,
+  useId,
   useLayoutEffect,
   useRef,
   useState,
@@ -44,6 +47,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { useTitlebarDragRegion } from "@/components/use-titlebar-drag-region";
 import {
   providerName,
   useActiveAgentEdits,
@@ -53,9 +57,15 @@ import { copyText } from "@/lib/clipboard";
 import { recordDiagnostic } from "@/lib/diagnostics";
 import { repoOriginPath } from "@/lib/git/api/repo";
 import { sameCheckout } from "@/lib/git/worktree-default-path";
-import { formatBinding, hasChordModifier, isMac } from "@/lib/hotkeys/binding";
+import {
+  formatBinding,
+  hasChordModifier,
+  hasPointerModifier,
+  isMac,
+} from "@/lib/hotkeys/binding";
 import { useCloseReviewTabAction } from "@/lib/hotkeys/close-review-tab";
 import { effectiveBindings } from "@/lib/hotkeys/default-binding";
+import { hasLiveHandler } from "@/lib/hotkeys/handler-registry";
 import { shortcutAria, shortcutTitle } from "@/lib/hotkeys/hint";
 import { dispatchAction, useHotkeyAction } from "@/lib/hotkeys/hotkeys";
 import { focusInOpenModal } from "@/lib/hotkeys/open-modal";
@@ -80,10 +90,15 @@ import { workspaceHistoryTarget } from "@/lib/stores/workspace-tab-history";
 import { cn } from "@/lib/utils";
 import { workTabColor } from "./work-tab-color";
 import {
+  beginWorkRailDrag,
+  COMPACT_WORK_RAIL_WIDTH,
   clampWorkRailWidth,
   DEFAULT_WORK_RAIL_WIDTH,
   MAX_WORK_RAIL_WIDTH,
   MIN_WORK_RAIL_WIDTH,
+  moveWorkRailDrag,
+  type WorkRailDrag,
+  type WorkRailTarget,
 } from "./work-tab-layout";
 import "./work-document-bar.css";
 
@@ -213,6 +228,47 @@ export async function closeDocumentTab(id: string) {
   else useUiStore.getState().closeWorkDocument(id);
 }
 
+/** The second real left-click closes the exact tab; no window-chrome
+ * double-click handler, synthetic keyboard activation or nested control. */
+type TabClickMemory = {
+  current: { id: string; target: HTMLButtonElement } | null;
+};
+function closeFromRepeatedTabClick(
+  event: MouseEvent<HTMLButtonElement>,
+  id: string,
+  blocked: boolean,
+  memory: TabClickMemory,
+): boolean {
+  const previous = memory.current;
+  const primary = event.button === 0 && !hasPointerModifier(event);
+  memory.current =
+    event.detail === 1 && primary && !blocked
+      ? { id, target: event.currentTarget }
+      : null;
+  if (event.detail < 2) return false;
+  if (
+    event.detail === 2 &&
+    previous?.id === id &&
+    previous.target === event.currentTarget &&
+    primary &&
+    !blocked &&
+    !useConfirm.getState().request &&
+    !focusInOpenModal() &&
+    // The first click may have opened a Settings leave confirmation. Do
+    // not close another tab underneath that guarded foreground surface.
+    !(
+      useUiStore.getState().view === "settings" &&
+      id !== SETTINGS_WORK_TAB_ID &&
+      useUiStore.getState().settingsLeaveGuard
+    )
+  ) {
+    event.preventDefault();
+    event.stopPropagation();
+    void closeDocumentTab(id);
+  }
+  return true;
+}
+
 export function useCloseActiveWorkTabShortcut(
   id: string | null,
   enabled = true,
@@ -299,23 +355,187 @@ function cycleWorkTab(direction: 1 | -1) {
 export function useWorkTabNavigation(enabled: boolean, _vertical = false) {
   useHotkeyAction("work-next-document", () => cycleWorkTab(1), enabled);
   useHotkeyAction("work-previous-document", () => cycleWorkTab(-1), enabled);
+  const mru = useRef<string[]>([]);
+  const [switcher, setSwitcher] = useState<{
+    ids: string[];
+    index: number;
+  } | null>(null);
+  const origin = useRef<HTMLElement | null>(null);
+  const overlay = useRef<HTMLDivElement>(null);
+  const listId = useId();
+  const readTabs = useCallback(() => {
+    const state = useUiStore.getState();
+    const current = selectedWorkTab(state);
+    const ids = workTabIds(
+      state.workDocuments,
+      state.settingsTabOpen,
+      state.helpTabOpen,
+      state.allWorktreesTabOpen,
+    );
+    mru.current = [
+      ...new Set([
+        current,
+        ...mru.current.filter((id) => ids.includes(id)),
+        ...ids,
+      ]),
+    ].filter((id) => ids.includes(id));
+    return mru.current;
+  }, []);
+  useEffect(() => {
+    readTabs();
+    return useUiStore.subscribe(() => {
+      readTabs();
+    });
+  }, [readTabs]);
+  const move = (direction: 1 | -1) => {
+    if (!enabled || focusInOpenModal()) return;
+    if (!switcher) {
+      const ids = readTabs();
+      if (ids.length < 2) return;
+      origin.current =
+        document.activeElement instanceof HTMLElement
+          ? document.activeElement
+          : null;
+      setSwitcher({ ids, index: direction === 1 ? 1 : ids.length - 1 });
+    } else {
+      setSwitcher((old) =>
+        old
+          ? {
+              ...old,
+              index: (old.index + direction + old.ids.length) % old.ids.length,
+            }
+          : old,
+      );
+    }
+  };
+  useHotkeyAction("work-mru-next", () => move(1), enabled);
+  useHotkeyAction("work-mru-previous", () => move(-1), enabled);
+  const dismiss = () => {
+    setSwitcher(null);
+    origin.current?.focus({ preventScroll: true });
+    origin.current = null;
+  };
+  const accept = (id?: string) => {
+    if (!enabled || !switcher) return;
+    const picked = id ?? switcher.ids[switcher.index];
+    const valid = readTabs().includes(picked);
+    setSwitcher(null);
+    origin.current = null;
+    if (valid) activateWorkTab(picked);
+  };
+  const onSwitchKey = useEffectEvent((event: KeyboardEvent) => {
+    if (!switcher) return;
+    if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      dismiss();
+    } else if (event.key === "Enter") {
+      event.preventDefault();
+      event.stopPropagation();
+      accept();
+    } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      event.stopPropagation();
+      move(event.key === "ArrowDown" ? 1 : -1);
+    }
+  });
+  const onSwitchRelease = useEffectEvent((event: KeyboardEvent) => {
+    if (switcher && (event.key === "Control" || event.key === "Meta")) accept();
+  });
+  const onSwitchBlur = useEffectEvent(() => {
+    setSwitcher(null);
+    origin.current = null;
+  });
+  const switcherOpen = switcher !== null;
+  useEffect(() => {
+    if (!switcherOpen) return;
+    overlay.current?.focus({ preventScroll: true });
+    window.addEventListener("keydown", onSwitchKey, true);
+    window.addEventListener("keyup", onSwitchRelease);
+    window.addEventListener("blur", onSwitchBlur);
+    return () => {
+      window.removeEventListener("keydown", onSwitchKey, true);
+      window.removeEventListener("keyup", onSwitchRelease);
+      window.removeEventListener("blur", onSwitchBlur);
+    };
+  }, [switcherOpen]);
+  useEffect(() => {
+    if (!enabled) setSwitcher(null);
+  }, [enabled]);
+  if (!switcher || !enabled) return null;
+  const state = useUiStore.getState();
+  const tabs = workDocumentTabs(state.workDocuments);
+  const label = (id: string) => {
+    const fixed = FIXED_TABS.find((t) => t.id === id);
+    if (fixed) return fixed.label;
+    if (id === SETTINGS_WORK_TAB_ID) return "Settings";
+    if (id === HELP_WORK_TAB_ID) return "Help";
+    if (id === ALL_WORKTREES_TAB_ID) return "All worktrees";
+    const tab = tabs.find((t) => t.id === id);
+    return tab?.kind === "mr"
+      ? tab.document.title
+      : (tab?.document.repoName ?? "Work tab");
+  };
+  return (
+    <div
+      className="fixed inset-0 z-[80] flex items-start justify-center pt-[18vh]"
+      onPointerDown={(e) => {
+        if (e.target === e.currentTarget) dismiss();
+      }}
+    >
+      <div
+        ref={overlay}
+        tabIndex={-1}
+        role="listbox"
+        aria-label="Recent work tabs"
+        aria-activedescendant={listId + "-" + switcher.index}
+        className="w-[min(420px,calc(100vw-32px))] max-h-[60vh] overflow-auto rounded-xl border bg-popover p-2 shadow-xl outline-none"
+      >
+        <p className="px-2 py-1 text-xs text-muted-foreground">
+          Recent work tabs
+        </p>
+        {switcher.ids.map((id, index) => (
+          <button
+            type="button"
+            key={id}
+            id={listId + "-" + index}
+            role="option"
+            aria-selected={index === switcher.index}
+            tabIndex={-1}
+            onClick={() => accept(id)}
+            className={cn(
+              "block w-full truncate rounded-md px-3 py-2 text-left text-xs",
+              index === switcher.index
+                ? "bg-accent text-accent-foreground"
+                : "hover:bg-muted",
+            )}
+          >
+            {label(id)}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
 }
 
 export const MR_WINDOW_DRAG_TYPE = "application/x-giteverything-mr-window";
 const DETACH_DRAG_THRESHOLD = 9;
 
 function openSidebarEntry(
-  action: "command-palette" | "show-help" | "open-settings",
+  action: "global-search" | "show-help" | "open-settings",
 ) {
   recordDiagnostic(
-    action === "command-palette"
+    action === "global-search"
       ? "workspace_search_started"
       : action === "show-help"
         ? "workspace_help_started"
         : "workspace_settings_started",
   );
   recordDiagnostic(
-    dispatchAction(action)
+    dispatchAction(action) ||
+      (action === "global-search" &&
+        !hasLiveHandler(action) &&
+        dispatchAction("command-palette"))
       ? "workspace_navigation_requested"
       : "workspace_navigation_blocked",
   );
@@ -332,7 +552,9 @@ export interface WorkDocumentBarProps {
   vertical?: boolean;
   collapsed?: boolean;
   railWidth?: number;
-  onResizeRail?: (width: number) => void;
+  onResizeRail?: (width: number, collapsed?: boolean) => void;
+  onPreviewRailResize?: (preview: WorkRailTarget | null) => void;
+  railResizeEpoch?: number;
   onQueueFlyoutHost?: (host: WorkQueueFlyoutHost | null) => void;
   onSwitchLayout?: () => void;
   navigationBlocked?: boolean;
@@ -442,6 +664,8 @@ export function WorkDocumentBar({
   collapsed = false,
   railWidth = DEFAULT_WORK_RAIL_WIDTH,
   onResizeRail,
+  onPreviewRailResize,
+  railResizeEpoch = 0,
   onQueueFlyoutHost,
   onSwitchLayout,
   navigationBlocked = false,
@@ -521,6 +745,8 @@ export function WorkDocumentBar({
     }
   }, [checkoutPaths, origins]);
   const stripRef = useRef<HTMLDivElement>(null);
+  useTitlebarDragRegion(stripRef, !vertical && titleBar);
+  const lastTabClick = useRef<TabClickMemory["current"]>(null);
   const railRef = useRef<HTMLDivElement>(null);
   const drag = useRef<{
     id: string;
@@ -538,12 +764,14 @@ export function WorkDocumentBar({
   } | null>(null);
   const draggedFixed = useRef<string | null>(null);
   const [receiving, setReceiving] = useState(false);
-  const [resizingWidth, setResizingWidth] = useState<number | null>(null);
+  const [resizeActive, setResizeActive] = useState(false);
+  const priorResizeEpoch = useRef(railResizeEpoch);
   const resize = useRef<{
     id: number;
     x: number;
-    start: number;
-    next: number;
+    scale: number;
+    initial: WorkRailTarget;
+    drag: WorkRailDrag;
   } | null>(null);
   const [queueTrigger, setQueueTrigger] = useState<
     "pointer" | "keyboard" | null
@@ -726,17 +954,47 @@ export function WorkDocumentBar({
   function resizeFromPointer(event: PointerEvent<HTMLElement>) {
     const state = resize.current;
     if (state?.id !== event.pointerId) return;
-    state.next = clampWorkRailWidth(state.start + event.clientX - state.x);
-    setResizingWidth(state.next);
+    const next = moveWorkRailDrag(
+      state.drag,
+      (event.clientX - state.x) / state.scale,
+    );
+    if (next === state.drag) return;
+    state.drag = next;
+    onPreviewRailResize?.(next.next);
+  }
+
+  function cancelResize() {
+    if (!resize.current) return;
+    resize.current = null;
+    setResizeActive(false);
+    onPreviewRailResize?.(null);
   }
 
   function finishResize(event: PointerEvent<HTMLElement>, commit: boolean) {
     const state = resize.current;
     if (state?.id !== event.pointerId) return;
-    resize.current = null;
-    setResizingWidth(null);
-    if (commit && state.next !== state.start) onResizeRail?.(state.next);
+    const target = state.drag.next;
+    cancelResize();
+    if (
+      commit &&
+      state.drag.moved &&
+      (target.railWidth !== state.initial.railWidth ||
+        target.railCollapsed !== state.initial.railCollapsed)
+    ) {
+      onResizeRail?.(target.railWidth, target.railCollapsed);
+    }
   }
+
+  // A deliberate layout switch during a drag invalidates its pointer owner.
+  useLayoutEffect(() => {
+    const changed = priorResizeEpoch.current !== railResizeEpoch;
+    priorResizeEpoch.current = railResizeEpoch;
+    if ((!vertical || changed) && resize.current) {
+      resize.current = null;
+      setResizeActive(false);
+      onPreviewRailResize?.(null);
+    }
+  }, [vertical, railResizeEpoch, onPreviewRailResize]);
 
   useLayoutEffect(() => {
     const rail = railRef.current;
@@ -908,7 +1166,11 @@ export function WorkDocumentBar({
         label={t(label)}
         detail={(() => {
           const binding = bindings.get(
-            id === "home" ? "open-my-work" : "show-repositories",
+            id === "home"
+              ? "open-my-work"
+              : bindings.has("open-repositories")
+                ? "open-repositories"
+                : "show-repositories",
           );
           return binding ? formatBinding(binding) : null;
         })()}
@@ -969,7 +1231,11 @@ export function WorkDocumentBar({
             aria-selected={selected === id}
             aria-keyshortcuts={shortcutAria(
               bindings.get(
-                id === "home" ? "open-my-work" : "show-repositories",
+                id === "home"
+                  ? "open-my-work"
+                  : bindings.has("open-repositories")
+                    ? "open-repositories"
+                    : "show-repositories",
               ),
             )}
             aria-controls={id === "home" || selected === id ? panel : undefined}
@@ -1039,7 +1305,8 @@ export function WorkDocumentBar({
       style={
         vertical
           ? ({
-              "--work-rail-width": `${resizingWidth ?? railWidth}px`,
+              "--work-rail-width": `${railWidth}px`,
+              "--work-compact-rail-width": `${COMPACT_WORK_RAIL_WIDTH}px`,
             } as CSSProperties)
           : undefined
       }
@@ -1054,6 +1321,22 @@ export function WorkDocumentBar({
           ? "work-vertical-tabs"
           : "flex min-w-0 shrink-0 items-center gap-1 border-b px-3",
       )}
+      onClickCapture={(event) => {
+        // A close control may remove its tab before the next physical click.
+        // Never count that click (or a popup/fixed-tab click) toward closing a
+        // different tab that happens to move under the pointer.
+        const target =
+          event.target instanceof Element
+            ? event.target.closest<HTMLButtonElement>("button[data-work-tab]")
+            : null;
+        if (
+          !target ||
+          !event.currentTarget.contains(target) ||
+          target.dataset.workTab === "home" ||
+          target.dataset.workTab === "repositories"
+        )
+          lastTabClick.current = null;
+      }}
       onDragOver={(event) => {
         if (!onDockMr || !isDockDrag(event)) return;
         event.preventDefault();
@@ -1135,6 +1418,7 @@ export function WorkDocumentBar({
         <WorkLayoutControls
           onClick={onSwitchLayout}
           blocked={navigationBlocked}
+          bindings={bindings}
         />
       )}
       {vertical ? (
@@ -1270,8 +1554,18 @@ export function WorkDocumentBar({
                       onClick={(event) => {
                         if (suppressClick.current === id && event.detail > 0) {
                           suppressClick.current = null;
+                          lastTabClick.current = null;
                           return;
                         }
+                        if (
+                          closeFromRepeatedTabClick(
+                            event,
+                            id,
+                            navigationBlocked,
+                            lastTabClick,
+                          )
+                        )
+                          return;
                         if (flyoutAvailable) dismissFlyout();
                         activateWorkTab(id);
                       }}
@@ -1444,6 +1738,8 @@ export function WorkDocumentBar({
               compact={vertical && collapsed}
               railEntry={vertical && tabs.length === 0}
               closeBinding={bindings.get("work-close-review")}
+              navigationBlocked={navigationBlocked}
+              lastTabClick={lastTabClick}
               onFocusedClose={() => {
                 returnFocusFromSettingsClose.current = true;
               }}
@@ -1457,6 +1753,8 @@ export function WorkDocumentBar({
               compact={vertical && collapsed}
               railEntry={vertical && tabs.length === 0 && !settingsTabOpen}
               closeBinding={bindings.get("work-close-review")}
+              navigationBlocked={navigationBlocked}
+              lastTabClick={lastTabClick}
               onFocusedClose={() => {
                 returnFocusFromHelpClose.current = true;
               }}
@@ -1470,6 +1768,8 @@ export function WorkDocumentBar({
               compact={vertical && collapsed}
               railEntry={vertical && tabs.length === 0 && !settingsTabOpen}
               closeBinding={bindings.get("work-close-review")}
+              navigationBlocked={navigationBlocked}
+              lastTabClick={lastTabClick}
               onFocusedClose={() => {
                 returnFocusFromWorktreesClose.current = true;
               }}
@@ -1484,30 +1784,36 @@ export function WorkDocumentBar({
           )}
         </div>
       </div>
-      {vertical && !collapsed && onResizeRail && (
+      {vertical && onResizeRail && (
         <div
           role="separator"
           tabIndex={0}
           className="work-rail-resizer"
-          data-resizing={resizingWidth !== null || undefined}
+          data-resizing={resizeActive || undefined}
           aria-label={t("Resize sidebar")}
           aria-orientation="vertical"
           aria-controls="work-vertical-sidebar"
-          aria-valuemin={MIN_WORK_RAIL_WIDTH}
+          aria-valuemin={COMPACT_WORK_RAIL_WIDTH}
           aria-valuemax={MAX_WORK_RAIL_WIDTH}
-          aria-valuenow={resizingWidth ?? railWidth}
+          aria-valuenow={collapsed ? COMPACT_WORK_RAIL_WIDTH : railWidth}
+          aria-valuetext={collapsed ? t("Compact vertical tabs") : undefined}
           onPointerDown={(event) => {
             if (event.button !== 0 || resize.current) return;
-            const width = Math.round(
-              stripRef.current?.getBoundingClientRect().width ?? railWidth,
-            );
+            const rail = stripRef.current;
+            const visibleWidth =
+              rail?.offsetWidth ||
+              (collapsed ? COMPACT_WORK_RAIL_WIDTH : railWidth);
+            const physicalWidth =
+              rail?.getBoundingClientRect().width || visibleWidth;
+            const initial = { railWidth, railCollapsed: collapsed };
             resize.current = {
               id: event.pointerId,
               x: event.clientX,
-              start: width,
-              next: width,
+              scale: physicalWidth / visibleWidth || 1,
+              initial,
+              drag: beginWorkRailDrag(initial, visibleWidth),
             };
-            setResizingWidth(clampWorkRailWidth(width));
+            setResizeActive(true);
             event.currentTarget.setPointerCapture?.(event.pointerId);
           }}
           onPointerMove={resizeFromPointer}
@@ -1516,18 +1822,40 @@ export function WorkDocumentBar({
           onLostPointerCapture={(event) => finishResize(event, false)}
           onKeyDown={(event) => {
             if (hasChordModifier(event)) return;
-            const next = (
-              {
-                ArrowLeft: railWidth - 8,
-                ArrowRight: railWidth + 8,
-                Home: MIN_WORK_RAIL_WIDTH,
-                End: MAX_WORK_RAIL_WIDTH,
-              } as Record<string, number>
-            )[event.key];
-            if (next === undefined) return;
+            if (event.key === "Escape" && resize.current) {
+              const id = resize.current.id;
+              cancelResize();
+              if (event.currentTarget.hasPointerCapture?.(id)) {
+                event.currentTarget.releasePointerCapture(id);
+              }
+              event.preventDefault();
+              event.stopPropagation();
+              return;
+            }
+            if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key))
+              return;
             event.preventDefault();
             event.stopPropagation();
-            onResizeRail(clampWorkRailWidth(next));
+            if (resize.current) return;
+            if (
+              event.key === "Home" ||
+              (!collapsed &&
+                event.key === "ArrowLeft" &&
+                railWidth - 8 <= MIN_WORK_RAIL_WIDTH)
+            ) {
+              if (!collapsed) onResizeRail(railWidth, true);
+            } else if (event.key === "End") {
+              onResizeRail(MAX_WORK_RAIL_WIDTH, false);
+            } else if (collapsed) {
+              if (event.key === "ArrowRight") onResizeRail(railWidth, false);
+            } else {
+              onResizeRail(
+                clampWorkRailWidth(
+                  railWidth + (event.key === "ArrowRight" ? 8 : -8),
+                ),
+                false,
+              );
+            }
           }}
         />
       )}
@@ -1607,12 +1935,12 @@ export function WorkDocumentBar({
           type="button"
           className="work-titlebar-more work-global-search"
           aria-label={t("Global search")}
-          aria-keyshortcuts={shortcutAria(bindings.get("command-palette"))}
+          aria-keyshortcuts={shortcutAria(bindings.get("global-search"))}
           title={shortcutTitle(
             t("Global search"),
-            bindings.get("command-palette"),
+            bindings.get("global-search"),
           )}
-          onClick={() => openSidebarEntry("command-palette")}
+          onClick={() => openSidebarEntry("global-search")}
         >
           <MagnifyingGlassIcon className="size-4" aria-hidden />
         </button>
@@ -1635,6 +1963,8 @@ function UtilityWorkTab({
   compact,
   railEntry,
   closeBinding,
+  navigationBlocked,
+  lastTabClick,
   onFocusedClose,
 }: {
   kind: "settings" | "help" | "all-worktrees";
@@ -1643,6 +1973,8 @@ function UtilityWorkTab({
   compact: boolean;
   railEntry: boolean;
   closeBinding: string | null | undefined;
+  navigationBlocked: boolean;
+  lastTabClick: TabClickMemory;
   onFocusedClose: () => void;
 }) {
   const t = useT();
@@ -1694,7 +2026,18 @@ function UtilityWorkTab({
             aria-selected={selected}
             aria-controls={selected ? `work-${kind}-panel` : undefined}
             tabIndex={selected || railEntry ? 0 : -1}
-            onClick={() => activateWorkTab(kind)}
+            onClick={(event) => {
+              if (
+                closeFromRepeatedTabClick(
+                  event,
+                  kind,
+                  navigationBlocked,
+                  lastTabClick,
+                )
+              )
+                return;
+              activateWorkTab(kind);
+            }}
             className={cn(
               "flex h-full min-w-0 flex-1 items-center gap-1.5 rounded-sm px-2 text-left text-xs focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
               selected
@@ -1796,10 +2139,12 @@ function WorkLayoutControls({
   current,
   onClick,
   blocked,
+  bindings,
 }: {
   current?: "horizontal" | "vertical" | "compact";
   onClick: () => void;
   blocked: boolean;
+  bindings: ReadonlyMap<ActionId, string | null>;
 }) {
   const t = useT();
   const canBack = useUiStore(
@@ -1817,6 +2162,14 @@ function WorkLayoutControls({
     if (disabled || focusInOpenModal()) return;
     useUiStore.getState().goWorkspaceHistory(direction);
   };
+  useHotkeyAction("workspace-history-back", () => go(-1), !disabled && canBack);
+  useHotkeyAction(
+    "workspace-history-forward",
+    () => go(1),
+    !disabled && canForward,
+  );
+  const backBinding = bindings.get("workspace-history-back");
+  const forwardBinding = bindings.get("workspace-history-forward");
   return (
     <div className="work-layout-controls">
       <WorkLayoutButton current={current} onClick={onClick} />
@@ -1824,7 +2177,8 @@ function WorkLayoutControls({
         type="button"
         className="work-titlebar-more work-tab-history"
         aria-label={t("Previous visited tab")}
-        title={t("Previous visited tab")}
+        title={shortcutTitle(t("Previous visited tab"), backBinding)}
+        aria-keyshortcuts={shortcutAria(backBinding)}
         disabled={disabled || !canBack}
         onClick={() => go(-1)}
       >
@@ -1845,7 +2199,8 @@ function WorkLayoutControls({
         type="button"
         className="work-titlebar-more work-tab-history"
         aria-label={t("Next visited tab")}
-        title={t("Next visited tab")}
+        title={shortcutTitle(t("Next visited tab"), forwardBinding)}
+        aria-keyshortcuts={shortcutAria(forwardBinding)}
         disabled={disabled || !canForward}
         onClick={() => go(1)}
       >
@@ -1915,6 +2270,7 @@ export function VerticalWorkTitleBar({
   const t = useT();
   const drag = native ? "" : undefined;
   const titlebarRef = useRef<HTMLElement>(null);
+  useTitlebarDragRegion(titlebarRef, native);
   useLayoutEffect(() => {
     const titlebar = titlebarRef.current;
     const content = titlebar
@@ -1931,38 +2287,16 @@ export function VerticalWorkTitleBar({
       const style = getComputedStyle(titlebar);
       const zoom = Number.parseFloat(style.zoom || "1") || 1;
       const gap = Number.parseFloat(style.columnGap) || 0;
-      const contentZoom =
-        Number.parseFloat(getComputedStyle(content).zoom || "1") || 1;
-      const previousInset =
-        Number.parseFloat(
-          content.style.getPropertyValue("--work-titlebar-content-inset"),
-        ) || 0;
-      // The fallback for Review/Repo is the workspace's normal inner gutter;
-      // unlike a DOM heading it has not moved by the inset we may have added.
       const naturalLeft = visibleHeading
-        ? visibleHeading.getBoundingClientRect().left -
-          previousInset * contentZoom
+        ? visibleHeading.getBoundingClientRect().left
         : content.getBoundingClientRect().left + 8;
       const controlRight = toggle.getBoundingClientRect().right;
-      // At compact size the three existing controls may reach farther than
-      // the page's own heading. Avoid duplicate zero-width spacer gaps, then
-      // give only that page the smallest feasible content gutter. Never
-      // compress or overlap the controls. Native traffic lights/drag space
-      // retain their prior layout. Unmarked Review/Repo surfaces use the same
-      // feasible minimum against their ordinary inner content gutter.
+      // Compact workspace navigation is independent of titlebar utilities:
+      // hold the actual body gutter at 8px. Only the titlebar's own controls
+      // must clear the layout/history cluster. When they cannot share the
+      // body's leading line, start after the cluster without shifting the page.
       const compactAlignment = collapsed && !native;
-      const contentInset = compactAlignment
-        ? Math.max(0, (controlRight + gap * zoom - naturalLeft) / contentZoom)
-        : 0;
-      if (contentInset > 0)
-        content.style.setProperty(
-          "--work-titlebar-content-inset",
-          `${contentInset}px`,
-        );
-      else content.style.removeProperty("--work-titlebar-content-inset");
-      const available =
-        (naturalLeft + contentInset * contentZoom - controlRight) / zoom -
-        2 * gap;
+      const available = (naturalLeft - controlRight) / zoom - 2 * gap;
       titlebar.style.setProperty(
         "--work-titlebar-leading-space",
         `${Math.max(native ? 12 : compactAlignment ? -gap : 0, available)}px`,
@@ -1980,7 +2314,6 @@ export function VerticalWorkTitleBar({
     return () => {
       observer?.disconnect();
       window.removeEventListener("resize", measure);
-      content.style.removeProperty("--work-titlebar-content-inset");
     };
   }, [workspaceHeaderKey, native, collapsed]);
   return (
@@ -2001,6 +2334,7 @@ export function VerticalWorkTitleBar({
         current={collapsed ? "compact" : "vertical"}
         onClick={onSwitchLayout}
         blocked={navigationBlocked}
+        bindings={bindings}
       />
       {workspaceHeaderKey && (
         <div
@@ -2039,12 +2373,9 @@ export function VerticalWorkTitleBar({
         type="button"
         className="work-titlebar-more work-global-search"
         aria-label={t("Global search")}
-        aria-keyshortcuts={shortcutAria(bindings.get("command-palette"))}
-        title={shortcutTitle(
-          t("Global search"),
-          bindings.get("command-palette"),
-        )}
-        onClick={() => openSidebarEntry("command-palette")}
+        aria-keyshortcuts={shortcutAria(bindings.get("global-search"))}
+        title={shortcutTitle(t("Global search"), bindings.get("global-search"))}
+        onClick={() => openSidebarEntry("global-search")}
       >
         <MagnifyingGlassIcon className="size-4" aria-hidden />
       </button>

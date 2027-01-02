@@ -1,0 +1,15 @@
+{
+  "kind": "fix",
+  "rationale": "Qualify only the physical unused chrome hit target for the existing native Tauri event; preserve OS double-click handling, portal ownership and interactive/selectable controls without changing layout or starting an independent native drag.",
+  "fragments": [
+    "changelog.d/fixed-unused-titlebar-drag.md"
+  ],
+  "cases": [
+    "GE-APP-004",
+    "GE-APP-006"
+  ],
+  "assertions": [
+    "src/test/work-document-tabs.test.tsx",
+    "src/test/detached-window-chrome.test.tsx"
+  ]
+}

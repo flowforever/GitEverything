@@ -1,0 +1,10 @@
+{
+  "kind": "fix",
+  "rationale": "Repository page tabs and pinned actions share one horizontal viewport with no scrollbar reservation or vertical range. Preserve the existing toolbar row heights, active and keyboard focus visibility, and real horizontal wheel input across all workspace layouts. The Chromium checks are candidate renderer subchecks, not historical baseline admission or native scrollbar verification.",
+  "fragments": ["changelog.d/fixed-repo-toolbar-scrollbars.md"],
+  "cases": ["GE-APP-007"],
+  "assertions": [
+    "test/apple-repo-browser/check.mjs",
+    "test/apple-repo-browser/repo-toolbar-scroll-check.mjs"
+  ]
+}

@@ -255,14 +255,14 @@ describe("Go back / Go forward keys", () => {
 });
 
 describe("text fields and repeats", () => {
-  it("Alt+Left fires from a focused text field", async () => {
+  it("Alt+Left preserves editing and never changes the work tab", async () => {
     const { findByText, getByLabelText } = renderHost();
     await findByText("alt+left");
     enterRepoWithBack();
     const field = getByLabelText("field");
     field.focus();
-    expect(press("ArrowLeft", field).defaultPrevented).toBe(true);
-    expect(st().repoTab).toBe("changes");
+    expect(press("ArrowLeft", field).defaultPrevented).toBe(false);
+    expect(st().repoTab).toBe("history");
   });
 
   it("a held key steps once: repeats are neither dispatched nor consumed", async () => {

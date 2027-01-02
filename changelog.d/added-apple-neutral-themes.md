@@ -1,0 +1,1 @@
+- Add Apple Neutral Light and Dark and make the pair the default for new installations following the system. Existing palette choices are retained. Built-in themes share a continuous glass-inspired window material and flat selected workspace tabs without changing code or status colors.

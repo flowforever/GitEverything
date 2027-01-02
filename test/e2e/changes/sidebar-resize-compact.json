@@ -1,0 +1,7 @@
+{
+  "kind": "fix",
+  "rationale": "Make the existing sidebar gripper switch Expanded/Compact modes by actual logical drag thresholds with hysteresis, reverse continuous resizing and keyboard controls. Preview and cancellation never persist an unintended layout.",
+  "fragments": ["changelog.d/changed-sidebar-resize-compact.md"],
+  "cases": ["GE-APP-003"],
+  "assertions": ["src/test/work-document-tabs.test.tsx", "test/desktop-layout-browser/check.mjs", "test/workspace-sidebar-resize-mode-check.mjs"]
+}

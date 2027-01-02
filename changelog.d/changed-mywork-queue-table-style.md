@@ -1,0 +1,1 @@
+- Aligned the MR table styling across My Work queues, including Mentioned Me with mixed provider settings. Todos now use the same list panel, table header, spacing and typography, while retaining to-do-specific metadata and actions.

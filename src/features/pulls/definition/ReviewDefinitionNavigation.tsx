@@ -21,6 +21,7 @@ import {
   symbolRequest,
 } from "@/lib/extensions/code-navigation-contract";
 import { hasChordModifier, isModClick } from "@/lib/hotkeys/binding";
+import { useHotkeyAction } from "@/lib/hotkeys/hotkeys";
 import { cn } from "@/lib/utils";
 import { ReviewQuickOpen } from "./ReviewQuickOpen";
 import {
@@ -601,6 +602,79 @@ export function ReviewDefinitionNavigation({
   const menuPanel = useRef<HTMLDivElement>(null);
   const [referenceSearch, setReferenceSearch] = useState(false);
   const origin = useRef<HTMLElement | null>(null);
+  // A keyboard request may use only the exact currently painted source caret,
+  // never a guessed symbol/path or a selection retained from another revision.
+  const [keyboardReady, setKeyboardReady] = useState(false);
+  function keyboardPosition() {
+    const host = contentRef.current;
+    const selection = document.getSelection();
+    if (
+      !scope.enabled ||
+      navigation.preview ||
+      !host ||
+      !selection?.focusNode ||
+      !host.contains(selection.focusNode)
+    )
+      return null;
+    if (
+      document.activeElement !== document.body &&
+      !host.contains(document.activeElement)
+    )
+      return null;
+    try {
+      const position = readReviewDefinitionPosition(
+        host,
+        selection.focusNode,
+        selection.focusOffset,
+        scope.local ? scope.headSha : undefined,
+      );
+      return position &&
+        position.shownPath === scope.path &&
+        position.paintedHead === scope.headSha &&
+        supportsCodeNavigation(position.path)
+        ? position
+        : null;
+    } catch {
+      return null;
+    }
+  }
+  const refreshKeyboardReady = useEffectEvent(() =>
+    setKeyboardReady(!!keyboardPosition()),
+  );
+  useEffect(() => {
+    document.addEventListener("selectionchange", refreshKeyboardReady);
+    document.addEventListener("focusin", refreshKeyboardReady);
+    refreshKeyboardReady();
+    return () => {
+      document.removeEventListener("selectionchange", refreshKeyboardReady);
+      document.removeEventListener("focusin", refreshKeyboardReady);
+    };
+  }, []);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: these identities deliberately invalidate the rendered caret.
+  useEffect(() => {
+    refreshKeyboardReady();
+  }, [scope.enabled, scope.path, scope.headSha, navigation.preview]);
+  const keyboardNavigate = (references: boolean) => {
+    const position = keyboardPosition();
+    if (!position) return;
+    origin.current =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : contentRef.current;
+    setReferenceSearch(references);
+    if (references) void navigation.findReferences(position);
+    else void navigation.open(position);
+  };
+  useHotkeyAction(
+    "review-go-definition",
+    () => keyboardNavigate(false),
+    keyboardReady && scope.enabled && !navigation.preview,
+  );
+  useHotkeyAction(
+    "review-find-references",
+    () => keyboardNavigate(true),
+    keyboardReady && scope.enabled && !navigation.preview,
+  );
   useLayoutEffect(() => {
     if (!externalImport) return;
     const open = (position: ReviewDefinitionPosition) => {

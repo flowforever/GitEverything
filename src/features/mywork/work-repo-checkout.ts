@@ -1,39 +1,18 @@
 import { parentDir } from "@/features/welcome/clone-utils";
 import { repoOriginPath, validateRepo } from "@/lib/git/api";
-import type { MyWorkItem, RepoInfo, RepoOrigin } from "@/lib/git/types";
+import type { MyWorkItem, RepoInfo } from "@/lib/git/types";
+import {
+  type WorkRepoIdentity,
+  workRepoOriginMatches,
+} from "@/lib/git/work-repo-identity";
 import type { RecentRepo } from "@/lib/settings/api";
 import { reviewOriginKey } from "@/lib/settings/review-checkouts";
 import { repositoryDocumentId } from "@/lib/stores/work-documents";
 
-export type WorkRepoIdentity = Pick<
-  MyWorkItem,
-  "host" | "repoFullName" | "provider" | "url"
->;
-
-/** A stored row is a hint; every axis of its live origin must agree. */
-export function workRepoOriginMatches(
-  item: WorkRepoIdentity,
-  origin: RepoOrigin,
-): boolean {
-  let authority: string;
-  try {
-    const url = new URL(item.url);
-    if (url.protocol !== "https:" && url.protocol !== "http:") return false;
-    authority = url.host.toLowerCase();
-  } catch {
-    return false;
-  }
-  return (
-    origin.host !== "" &&
-    origin.authority !== "" &&
-    origin.path !== "" &&
-    origin.provider !== "" &&
-    origin.host.toLowerCase() === item.host.toLowerCase() &&
-    origin.authority.toLowerCase() === authority &&
-    origin.path.toLowerCase() === item.repoFullName.toLowerCase() &&
-    origin.provider === item.provider
-  );
-}
+export {
+  type WorkRepoIdentity,
+  workRepoOriginMatches,
+} from "@/lib/git/work-repo-identity";
 
 /** The exact child folder a named clone would create, never a namespace traversal. */
 export function workRepoClonePath(parent: string, name: string): string | null {

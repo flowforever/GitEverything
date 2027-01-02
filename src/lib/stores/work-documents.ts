@@ -1,8 +1,11 @@
+import type { ForgeProvider } from "@/lib/git/types/forge";
 import type { MyWorkItem } from "@/lib/git/types/forge-repos";
 import type { PrSection } from "@/lib/pulls/pr-section";
 import type { UiState } from "@/lib/stores/ui";
 
 export interface MrDocument {
+  /** Origin provider from the exact authenticated work item. Legacy tabs derive it from their canonical URL. */
+  provider?: ForgeProvider;
   host: string;
   repoFullName: string;
   number: number;
@@ -269,23 +272,98 @@ export function focusedWorkDocument(
     : null;
 }
 
-export function workItemFromDocument(doc: MrDocument): MyWorkItem {
-  const parts = doc.repoFullName.split("/");
-  return {
-    provider: "gitlab",
-    host: doc.host,
-    number: doc.number,
-    title: doc.title,
-    repoFullName: doc.repoFullName,
-    repoName: parts.at(-1) ?? doc.repoName,
-    repoOwner: parts.at(-2) ?? "",
-    isPullRequest: true,
-    isDraft: false,
-    updatedAt: "",
-    url:
+/** Legacy no-URL documents were only produced by the GitLab review opener.
+ * A document with a URL must prove its identity and its known provider route;
+ * never classify an unknown route using the checkout's own provider. */
+export function workItemFromDocument(doc: MrDocument): MyWorkItem | null {
+  try {
+    const parts = doc.repoFullName.split("/");
+    if (
+      !Number.isSafeInteger(doc.number) ||
+      doc.number <= 0 ||
+      parts.length < 2 ||
+      parts.some(
+        (part) => !part || part === "." || part === ".." || /[\\\0]/.test(part),
+      )
+    )
+      return null;
+    if (!doc.url && doc.provider && doc.provider !== "gitlab") return null;
+    const url = new URL(
       doc.url ??
-      `https://${doc.host}/${doc.repoFullName}/-/merge_requests/${doc.number}`,
-  };
+        `https://${doc.host}/${parts.map(encodeURIComponent).join("/")}/-/merge_requests/${doc.number}`,
+    );
+    if (
+      !["https:", "http:"].includes(url.protocol) ||
+      url.username ||
+      url.password ||
+      ![url.host, url.hostname].some(
+        (host) => host.toLowerCase() === doc.host.toLowerCase(),
+      )
+    )
+      return null;
+    const route = url.pathname.match(
+      /^\/(.+?)\/(-\/merge_requests|pull|pull-requests)\/([1-9]\d*)\/?$/,
+    );
+    if (!route || Number(route[3]) !== doc.number) return null;
+    const provider: ForgeProvider =
+      route[2] === "pull"
+        ? "github"
+        : route[2] === "pull-requests"
+          ? "bitbucket"
+          : "gitlab";
+    if (
+      (doc.provider && doc.provider !== provider) ||
+      (!doc.url && provider !== "gitlab")
+    )
+      return null;
+    const routeParts = route[1].split("/").map(decodeURIComponent);
+    if (
+      routeParts.length !== parts.length ||
+      (provider !== "gitlab" && routeParts.length !== 2) ||
+      routeParts.some(
+        (part, index) => part.toLowerCase() !== parts[index].toLowerCase(),
+      )
+    )
+      return null;
+    return {
+      provider,
+      host: url.hostname,
+      number: doc.number,
+      title: doc.title,
+      repoFullName: doc.repoFullName,
+      repoName: parts.at(-1) ?? doc.repoName,
+      repoOwner: parts.at(-2) ?? "",
+      isPullRequest: true,
+      isDraft: false,
+      updatedAt: "",
+      url: url.href,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** The tab ID is not sufficient authentication of a newly clicked provider row:
+ * legacy IDs sometimes omitted the web port. Prove the same route and provider
+ * before delegating to an existing tab's local identity. */
+export function workDocumentMatchesItem(
+  doc: MrDocument,
+  item: MyWorkItem,
+): boolean {
+  const known = workItemFromDocument(doc);
+  if (!known) return false;
+  try {
+    return (
+      known.provider === item.provider &&
+      known.number === item.number &&
+      known.host.toLowerCase() === item.host.toLowerCase() &&
+      new URL(known.url).host.toLowerCase() ===
+        new URL(item.url).host.toLowerCase() &&
+      known.repoFullName.toLowerCase() === item.repoFullName.toLowerCase()
+    );
+  } catch {
+    return false;
+  }
 }
 
 export function openDocument(

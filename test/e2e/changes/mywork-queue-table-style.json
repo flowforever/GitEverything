@@ -1,0 +1,12 @@
+{
+  "kind": "fix",
+  "rationale": "Derive MR list column seats from configured providers, without changing queue-specific reads or fabricating pipeline status, and render Todos with the existing work-list panel style and their original data/actions. Synthetic fixtures and contract checks only.",
+  "fragments": ["changelog.d/changed-mywork-queue-table-style.md"],
+  "cases": ["GE-MY-001"],
+  "assertions": [
+    "src/test/myworks-home.test.tsx",
+    "src/test/mywork-github-pagination.test.tsx",
+    "test/desktop-layout-browser/check.mjs",
+    "test/desktop-layout-browser/queue-style.mjs"
+  ]
+}

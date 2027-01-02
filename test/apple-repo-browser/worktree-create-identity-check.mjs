@@ -217,8 +217,11 @@ try {
   const openRow = async (r) => {
     await click(css("[data-wt-page-path=" + JSON.stringify(r) + "]"));
     await until(
-      async () => (await info()).active === r,
-      "exact linked checkout opens",
+      async () => {
+        const state = await info();
+        return state.active === r && state.repoTab === "changes";
+      },
+      "exact linked checkout opens Changes",
     );
   };
   const showForm = async (r) => {
@@ -254,12 +257,31 @@ try {
   };
   const submit = () => click(text('[role="dialog"] button', "Create worktree"));
   const cancel = () => click(text('[role="dialog"] button', "Cancel"));
-  const close = () => click(text('[role="dialog"] button', "Close"));
+  const awaitDialogClosed = () =>
+    until(
+      () => evaluate("!document.querySelector('[role=dialog]')"),
+      "create dialog closed",
+    );
+  const awaitCreatedRow = (r) =>
+    until(
+      () =>
+        evaluate(
+          css(
+            '[role="region"][aria-label="Worktrees"] [data-wt-page-path=' +
+              JSON.stringify(linked(r)) +
+              "]",
+          ) +
+            "?.closest('li')?.innerText.includes(" +
+            JSON.stringify(branch) +
+            ")",
+        ),
+      "created exact linked row " + linked(r),
+    );
   await tab(alpha);
   const before = await info();
   await showForm(alpha);
   await cancel();
-  await close();
+  await awaitDialogClosed();
   assert.deepEqual((await info()).mutations, []);
   assert.deepEqual((await info()).rows, before.rows);
   await showForm(alpha);
@@ -273,30 +295,14 @@ try {
   );
   assert.deepEqual((await info()).rows, before.rows);
   await submit();
-  await until(
-    () =>
-      evaluate(
-        "document.querySelector('[role=listbox][aria-label=Worktrees]')?.innerText.includes(" +
-          JSON.stringify(branch) +
-          ")",
-      ),
-    "created alpha linked row",
-  );
-  await close();
+  await awaitDialogClosed();
+  await awaitCreatedRow(alpha);
   await openRow(linked(alpha));
   await tab(beta);
   await showForm(beta);
   await submit();
-  await until(
-    () =>
-      evaluate(
-        "document.querySelector('[role=listbox][aria-label=Worktrees]')?.innerText.includes(" +
-          JSON.stringify(branch) +
-          ")",
-      ),
-    "created beta linked row",
-  );
-  await close();
+  await awaitDialogClosed();
+  await awaitCreatedRow(beta);
   await openRow(linked(beta));
   await tab(linked(alpha));
   const after = await info();

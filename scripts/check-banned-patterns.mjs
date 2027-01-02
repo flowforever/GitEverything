@@ -5529,6 +5529,12 @@ export const CHECKS = [
       // The unconnected MR regression feeds actual Meta/Ctrl key flags and
       // repeat inputs into the shared listener in all three layouts.
       "src/test/remote-mr-close-tab.test.tsx",
+      // Physical Ctrl/Meta flags are the synthetic inputs used to verify
+      // platform defaults and exact distinct Mac Control/Cmd bindings.
+      "src/test/default-binding.test.ts",
+      "src/test/diff-keyboard-completion.test.tsx",
+      // Modified clicks must not close a tab; exercise the physical event.
+      "src/test/work-document-tabs.test.tsx",
     ],
     message:
       "derive the platform modifier via the hotkeys helpers (formatBinding/isMac) — new hand-rolled ctrl/meta checks need an allowlist entry with rationale",

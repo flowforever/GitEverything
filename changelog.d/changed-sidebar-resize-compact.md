@@ -1,0 +1,1 @@
+- Drag the expanded Workspace Sidebar to its minimum width to enter Compact Mode; drag the compact sidebar outward to expand and continue resizing. Keyboard controls and the remembered expanded width remain available.

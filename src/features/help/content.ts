@@ -60,7 +60,7 @@ insights{{ai}}, and write-capable AI agent sessions{{/ai}}, all in one app.
   API token** (created at id.atlassian.com, used with your Atlassian account email) —
   the token is stored in your OS keychain. Then browse & clone your repositories, and
   read and act on pull requests and Pipelines. (See **Bitbucket repositories** below.)
-- **Make it yours.** Choose from ten light, ten white workspace, and ten dark themes in
+- **Make it yours.** Choose from eleven light and eleven dark themes in
   **Settings → Appearance**. **Follow system** remembers your last selection in
   each of the light and dark families. You can also cycle themes from the command palette
   ({{kbd:command-palette}}).
@@ -4847,7 +4847,10 @@ bindings (formatted for your platform) — rebind any of them in **Settings → 
 
 The keyboard icon in the work title bar opens the same reference. Hover a tab,
 search, or navigation control to see the current binding. {{kbd:work-previous-document}}
-and {{kbd:work-next-document}} cycle the work tabs. Use {{kbd:focus-filter}} for the
+and {{kbd:work-next-document}} cycle adjacent work tabs. Use {{kbd:workspace-history-back}}
+and {{kbd:workspace-history-forward}} for actual visited workspace Page Tabs (closed tabs
+are skipped, and a new visit clears forward history). These are distinct from
+repository-internal Back/Forward and Diff file history. Use {{kbd:focus-filter}} for the
 visible queue, repository list, or review section. In My Works, the Fetch chord
 refreshes the current queue unless Refresh My Works overrides it. In a remote
 review, {{kbd:review-section-conversation}}, {{kbd:review-section-commits}},
@@ -5188,15 +5191,18 @@ and execution policy are unchanged; no provider connection or run is granted.
 - **Appearance** — **Workspace layout** selects **Horizontal tabs**,
   **Expanded vertical tabs**, or **Compact vertical tabs** without closing tabs.
   It is the same saved preference as the title-bar layout button, so the selected
-  setting always matches that button. **Interface language** switches the desktop interface between
+  setting always matches that button. Drag the expanded Workspace Sidebar's divider to its
+  minimum to enter Compact Mode, or drag the compact divider outward to expand and resize.
+  The last expanded width is remembered for the layout switch. Focus the divider and use
+  Home to collapse, Right to expand, or Left/Right to resize. **Interface language** switches the desktop interface between
   **System**, **English**, and **简体中文** without a restart. Untranslated app strings
   stay in English; repository data, comments, and tool output are unchanged.
-  The ten **Light themes** share white surfaces and differ by accent color.
-  The ten **Light themes with white workspace** keep only the floating workspace rail gently tinted, with
-  the same neutral white canvas, file trees, History, and table chrome; **Classic White · White workspace** uses a pale red tint.
+  The eleven **Light themes** share white content surfaces and differ by accent color. Apple Neutral Light and Dark use a neutral silver/graphite palette.
+  The former white-workspace presets have been retired; saved choices migrate to
+  their matching light theme, preserving the selected accent and remembered dark theme.
   The dark palettes share a calm neutral workspace with distinct accent colors; Slate keeps a cooler neutral ramp.
-  **Follow system** uses **Classic White**
-  or **Classic Black** until you choose a theme of that kind. It remembers the
+  **Follow system** initially uses **Apple Neutral Light**
+  or **Apple Neutral Dark** on new installations until you choose a theme of that kind. Existing remembered selections are preserved. It remembers the
   last light and dark choices independently, including after restarting. Themes
   apply immediately; *Cycle theme* in the command palette steps through them.
   **Interface zoom**

@@ -39,6 +39,7 @@ import { DiffColumns } from "@/components/diff-columns";
 import { DisabledReasonButton } from "@/components/disabled-reason-button";
 import { LabeledGroup } from "@/components/form/labeled-group";
 import { InfoNote } from "@/components/info-note";
+import { usePanelActive } from "@/components/panel-portal";
 import { PathText } from "@/components/path-text";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -75,7 +76,8 @@ import {
 } from "@/lib/git/diff-split";
 import { useFileAtRev } from "@/lib/git/queries";
 import type { FileDiff } from "@/lib/git/types";
-import { useHotkeyAction } from "@/lib/hotkeys/hotkeys";
+import { shortcutAria, shortcutTitle } from "@/lib/hotkeys/hint";
+import { useEffectiveBindings, useHotkeyAction } from "@/lib/hotkeys/hotkeys";
 import { useT } from "@/lib/i18n/runtime";
 import type { AppSettings, CustomLanguage } from "@/lib/settings/api";
 import {
@@ -107,7 +109,11 @@ import {
   shortenLongLines,
 } from "./cap-diff";
 import { DiffFileViewToggle } from "./DiffFileViewToggle";
-import { useFullFilePreference, useMarkdownFileView } from "./view-preferences";
+import {
+  useFullFilePreference,
+  useMarkdownFileView,
+  useWordWrapPreference,
+} from "./view-preferences";
 import "./diff-toolbar.css";
 import { DiffErrorBoundary } from "./DiffErrorBoundary";
 import { DiffLanguagePicker } from "./DiffLanguagePicker";
@@ -1258,6 +1264,7 @@ function RenderedDiff({
   const settings = useSettings();
   const isDark = useIsDark();
   const composerHeld = useLineComposerOpen();
+  const [wordWrap] = useWordWrapPreference();
   const oneSided = useMemo(() => oneSidedTextDiff(text) !== null, [text]);
   // The narrow-pane override renders unified without ever writing the setting,
   // so widening the pane restores the user's split preference on its own.
@@ -1936,7 +1943,7 @@ function RenderedDiff({
             diffViewMode={diffViewMode}
             diffViewTheme={isDark ? "dark" : "light"}
             diffViewHighlight
-            diffViewWrap
+            diffViewWrap={wordWrap}
             diffViewFontSize={12}
             extendData={extendData}
             renderExtendLine={renderExtendLine}
@@ -1963,7 +1970,7 @@ function RenderedDiff({
             diffViewMode={diffViewMode}
             diffViewTheme={isDark ? "dark" : "light"}
             diffViewHighlight
-            diffViewWrap
+            diffViewWrap={wordWrap}
             diffViewFontSize={12}
             extendData={extendData}
             renderExtendLine={renderExtendLine}
@@ -2084,6 +2091,8 @@ export function DiffOptionsSheet({
   stagingSide?: StagingSide;
 }) {
   const hidden = useHideWhitespace();
+  const [wordWrap, setWordWrap] = useWordWrapPreference();
+  const wrapId = useId();
   const inStickyHeader = useContext(DiffPathControlsHost) !== null;
   // An open line composer holds the radios wherever it is (`lineComposerOpen`)
   // and the checkbox only on a diff a whitespace flip re-reads
@@ -2114,6 +2123,25 @@ export function DiffOptionsSheet({
   const unifiedId = useId();
   const splitId = useId();
   const displayId = useId();
+  const optionsTrigger = useRef<HTMLButtonElement>(null);
+  const optionsActive = usePanelActive();
+  const optionsBinding = useEffectiveBindings().get("open-diff-options");
+  useHotkeyAction(
+    "open-diff-options",
+    () => {
+      const button = optionsTrigger.current;
+      if (button && !button.closest("[inert],[hidden],[aria-hidden=true]"))
+        button.click();
+    },
+    optionsActive,
+  );
+  useHotkeyAction(
+    "toggle-diff-word-wrap",
+    () => {
+      if (!lineComposerOpen()) setWordWrap(!wordWrap);
+    },
+    optionsActive,
+  );
   const marked = whitespace !== undefined && hidden;
   const label = marked
     ? "Diff options, whitespace changes hidden"
@@ -2142,10 +2170,12 @@ export function DiffOptionsSheet({
         }}
         render={
           <Button
+            ref={optionsTrigger}
             variant="ghost"
             size="icon-xs"
             aria-label={label}
-            title={label}
+            title={shortcutTitle(label, optionsBinding)}
+            aria-keyshortcuts={shortcutAria(optionsBinding)}
             className="diff-toolbar-trigger relative"
           />
         }
@@ -2177,6 +2207,18 @@ export function DiffOptionsSheet({
             Diff options
           </PopoverTitle>
         </PopoverHeader>
+        <div className="flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-muted">
+          <Checkbox
+            id={wrapId}
+            checked={wordWrap}
+            readOnly={held.layout}
+            aria-disabled={held.layout || undefined}
+            onCheckedChange={(next) => {
+              if (!held.layout) setWordWrap(next);
+            }}
+          />
+          <Label htmlFor={wrapId}>Word wrap</Label>
+        </div>
         {whitespace !== undefined && (
           <>
             <LabeledGroup label="Whitespace">

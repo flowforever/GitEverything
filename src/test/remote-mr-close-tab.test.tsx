@@ -112,6 +112,9 @@ function CloseWorkspaceHost({
 }) {
   const closeable = useUiStore(closeableWorkTab);
   const pending = useUiStore((state) => state.workDocumentConnection);
+  const connectionItem = pending
+    ? workItemFromDocument(pending.document)
+    : null;
   const modal = useModalGateOpen();
   useHotkeysListener();
   useWorkspaceTabCloseActions(closeable, !modal);
@@ -120,9 +123,9 @@ function CloseWorkspaceHost({
       <WorkDocumentBar vertical={vertical} collapsed={collapsed} />
       <textarea aria-label="Review editor" />
       <ConfirmDialogHost />
-      {pending && (
+      {pending && connectionItem && (
         <ConnectWorkRepoDialog
-          item={workItemFromDocument(pending.document)}
+          item={connectionItem}
           closeWorkTabId={closeable}
           onClose={() => store().clearWorkDocumentConnection()}
           onConnected={async () => {

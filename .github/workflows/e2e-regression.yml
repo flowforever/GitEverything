@@ -611,7 +611,7 @@ jobs:
       - name: Install WebKit and isolated native-driver dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev build-essential libssl-dev file libgles2 webkit2gtk-driver xvfb xauth dbus-x11 xdotool at-spi2-core python3-pyatspi imagemagick openbox xclip x11-utils tesseract-ocr
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev build-essential libssl-dev file libgles2 webkit2gtk-driver xvfb xauth dbus-x11 xdotool at-spi2-core python3-pyatspi python3-pil imagemagick openbox xclip x11-utils tesseract-ocr
           cargo install tauri-driver --version 2.1.0 --locked
       - run: pnpm install --frozen-lockfile
       - name: Verify native synthetic Git operation fixture guards

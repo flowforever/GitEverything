@@ -2,6 +2,7 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 @import "@fontsource-variable/jetbrains-mono";
+@import "./components/bundled-glass-theme.css";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -631,8 +632,8 @@
 }
 
 /* GitEverything desktop visual system. Derived from the active theme instead
-   of copying palette colors into individual screens. White-workspace variants
-   retain a white content canvas; semantic diff/status tokens are untouched. */
+   of copying palette colors into individual screens. Semantic diff/status
+   tokens are untouched. */
 :root {
   --ge-shell: color-mix(in oklab, var(--background) 98%, var(--foreground));
   --ge-surface: var(--card);
@@ -645,6 +646,7 @@
   --ge-toolbar-segment-height: calc(var(--ge-toolbar-height) - 6px);
   --ge-workspace-chrome-height: calc(var(--ge-toolbar-row-height) + 2px);
   --ge-workspace-panel-gap: 6px;
+  --ge-workspace-adjacent-gap: 8px;
   --ge-rail-radius: 16px;
   --ge-rail-shadow: 0 5px 20px rgb(0 0 0 / 9%);
   --ge-rail-base: var(--sidebar);
@@ -657,18 +659,6 @@
   --ge-rail-selected: var(--foreground);
   --ge-rail-selected-fg: var(--background);
   --ge-popup-shadow: 0 10px 28px rgb(0 0 0 / 16%);
-}
-
-/* The optional tint lives on floating workspace navigation only, not on
-   file lists, History, titlebars or ordinary table/control surfaces. */
-:root[data-white-workspace] {
-  --ge-rail-base: color-mix(in oklab, var(--ge-surface) 65%, var(--sidebar));
-  --ge-rail-tint: color-mix(in oklab, var(--ge-rail-base) 97%, var(--primary));
-  --ge-rail-tint-end: color-mix(
-    in oklab,
-    var(--ge-rail-base) 95%,
-    var(--primary)
-  );
 }
 
 /* Accent Dark themes share the neutral dark workspace. The optional hue
@@ -705,6 +695,62 @@
 .gd-desktop-content .my-work-design > section,
 .gd-desktop-content .ge-settings-frame {
   padding-block-start: 0;
+}
+
+/* Vertical workspace pages already own their leading panel gutter. Do not
+   stack a second rail margin on top. Keep the rail's width, grip, outer left
+   margin, top/bottom corners and every internal panel padding unchanged.
+   The compact titlebar may still contribute its minimal measured inset. */
+.gd-desktop-frame > .work-document-strip.work-vertical-tabs {
+  margin-inline-end: 0;
+}
+
+.gd-desktop-frame
+  > .work-document-strip.work-vertical-tabs
+  + .gd-desktop-content
+  :is(.my-work-design > section, .repositories-frame, .ge-settings-frame) {
+  padding-inline-start: var(--ge-workspace-adjacent-gap);
+}
+
+/* Global worktrees' toolbar anchor is the wrapper itself. Move its leading
+   external gutter outside its box so the table and anchor align. */
+.gd-desktop-frame
+  > .work-document-strip.work-vertical-tabs
+  + .gd-desktop-content
+  .ge-worktrees-page
+  > [data-workspace-toolbar-align] {
+  margin-inline-start: var(--ge-workspace-adjacent-gap);
+  padding-inline-start: 0;
+  inline-size: auto;
+}
+
+/* Repo worktrees sit inside the repository split's existing 8px gutter.
+   Only remove the extra page/toolbar-leading inset, not the table padding. */
+.gd-desktop-frame
+  > .work-document-strip.work-vertical-tabs
+  + .gd-desktop-content
+  .repo-workbench
+  .ge-worktrees-page
+  > div:has(> .ge-worktrees-table) {
+  padding-inline-start: 0;
+}
+.gd-desktop-frame
+  > .work-document-strip.work-vertical-tabs
+  + .gd-desktop-content
+  .repo-workbench
+  .ge-worktrees-page
+  .ge-repo-library-toolbar {
+  padding-inline-start: 0;
+}
+
+/* Conversation's rounded panel has no page-leading padding of its own.
+   Other MR sections already use their existing 8px row/page gutter. */
+.gd-desktop-frame
+  > .work-document-strip.work-vertical-tabs
+  + .gd-desktop-content
+  .review-workbench
+  .review-conversation-panel {
+  margin-inline-start: var(--ge-workspace-adjacent-gap);
 }
 
 /* Inline page toolbars must not grow into the page body. The docked
@@ -1521,4 +1567,44 @@
 .ge-overview-scope.is-current {
   box-shadow: 0 1px 3px rgb(0 0 0 / 6%);
   font-weight: 600;
+}
+
+/* An inline Settings toolbar sits in a flex column, unlike the row host.
+   Reserve one toolbar row rather than letting flex-grow center Chat midpage. */
+.ge-settings-toolbar[data-inline] {
+  flex: 0 0 var(--ge-toolbar-row-height, 36px);
+  block-size: var(--ge-toolbar-row-height, 36px);
+}
+
+.ge-workspace-chat-toggle {
+  inline-size: 28px;
+  block-size: var(--ge-toolbar-height, 32px);
+  min-block-size: var(--ge-toolbar-height, 32px);
+  flex: none;
+}
+
+/* Shared top toolbar Chat control uses the same selected paint on every page. Selected
+ * paint is intentionally borderless; keyboard focus remains distinguishable. */
+.ge-workspace-chat-toggle[aria-pressed="true"] {
+  background: color-mix(in oklch, var(--primary) 12%, transparent);
+  color: var(--primary);
+  border-color: transparent;
+  box-shadow: none;
+  border-radius: 0.5rem;
+}
+
+.ge-workspace-chat-toggle[aria-pressed="true"]:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+@media (forced-colors: active) {
+  .ge-workspace-chat-toggle[aria-pressed="true"] {
+    background: Highlight;
+    color: HighlightText;
+    forced-color-adjust: none;
+  }
+  .ge-workspace-chat-toggle[aria-pressed="true"]:focus-visible {
+    outline-color: Highlight;
+  }
 }

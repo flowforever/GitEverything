@@ -1,0 +1,10 @@
+{
+  "kind": "fix",
+  "rationale": "Remove only the redundant personal role-filter row and its local state, retain existing top queue/status/facet controls, and use the real list body as the alignment anchor without a spacer. Existing queue/provider behavior is unchanged.",
+  "fragments": ["changelog.d/changed-mywork-secondary-category-row.md"],
+  "cases": ["GE-MY-001"],
+  "assertions": [
+    "src/test/myworks-home.test.tsx",
+    "test/desktop-layout-browser/check.mjs"
+  ]
+}

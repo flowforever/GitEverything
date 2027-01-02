@@ -1,0 +1,1 @@
+- Fixed GitHub review tabs incorrectly asking to connect or clone a repository that is already available locally. Review tabs retain the actual forge identity, recheck the exact checkout, and My Works can reuse another proven local checkout without cloning.

@@ -49,6 +49,7 @@ export const secondaryClickLabel = isMac ? "Control-click" : "right-click";
  */
 export function eventToBinding(
   e: KeyboardEvent | React.KeyboardEvent,
+  mac = isMac,
 ): string | null {
   // AltGr (right-Alt on many layouts) is character input, not a chord: it
   // reports ctrlKey+altKey, which would otherwise masquerade as a `mod+alt+…`
@@ -56,7 +57,16 @@ export function eventToBinding(
   // only the AltGraph composition path is excluded.
   const composing =
     "nativeEvent" in e ? e.nativeEvent.isComposing : e.isComposing;
-  if (composing || e.key === "Process" || e.keyCode === 229) return null;
+  const optionDead =
+    mac &&
+    e.altKey &&
+    !e.ctrlKey &&
+    !e.metaKey &&
+    e.key === "Dead" &&
+    /^Key[A-Z]$/.test(e.code) &&
+    !isEditableTarget(e.target);
+  if (composing || e.key === "Process" || (e.keyCode === 229 && !optionDead))
+    return null;
   if (e.getModifierState?.("AltGraph")) return null;
   const raw = e.key.toLowerCase();
   if (MODIFIER_KEYS.has(raw)) return null;
@@ -66,7 +76,10 @@ export function eventToBinding(
   // that ISN'T a plain ascii letter/digit, recover the physical key from
   // `e.code` (KeyP → "p", Digit1 → "1"); anything else keeps `e.key`.
   let key = KEY_NAMES[raw] ?? raw;
-  if (e.altKey && raw.length === 1 && !/^[a-z0-9]$/.test(raw)) {
+  if (
+    e.altKey &&
+    (optionDead || (raw.length === 1 && !/^[a-z0-9]$/.test(raw)))
+  ) {
     const letter = /^Key([A-Za-z])$/.exec(e.code);
     const digit = /^Digit([0-9])$/.exec(e.code);
     if (letter) key = letter[1].toLowerCase();
@@ -78,6 +91,21 @@ export function eventToBinding(
     if (raw === "{" && e.code === "BracketLeft") key = "[";
     if (raw === "}" && e.code === "BracketRight") key = "]";
   }
+  // On macOS Control+minus is file history, distinct from Command+minus
+  // zoom. Limit this new physical Control prefix to the agreed chord family
+  // so previously saved mod shortcuts do not silently change meaning.
+  if (
+    mac &&
+    e.ctrlKey &&
+    !e.metaKey &&
+    !e.altKey &&
+    (key === "-" || (raw === "_" && e.code === "Minus"))
+  )
+    return e.shiftKey ? "ctrl+shift+-" : "ctrl+-";
+  if (mac && e.ctrlKey && !e.metaKey && !e.altKey && key === "tab")
+    return e.shiftKey ? "ctrl+shift+tab" : "ctrl+tab";
+  if (mac && e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && key === "g")
+    return "ctrl+g";
   const parts: string[] = [];
   if (e.ctrlKey || e.metaKey) parts.push("mod");
   if (e.altKey) parts.push("alt");
@@ -88,6 +116,7 @@ export function eventToBinding(
 
 const DISPLAY_NAMES: Record<string, string> = {
   mod: isMac ? "Cmd" : "Ctrl",
+  ctrl: "Ctrl",
   alt: isMac ? "Option" : "Alt",
   shift: "Shift",
   enter: "Enter",
@@ -141,6 +170,7 @@ export function bindingToAriaKeyshortcuts(binding: string): string {
     .split("+")
     .map((part) => {
       if (part === "mod") return isMac ? "Meta" : "Control";
+      if (part === "ctrl") return "Control";
       if (part === "alt") return "Alt";
       if (part === "shift") return "Shift";
       // ARIA wants UI Events key values: our canonical arrow tokens ("up",
@@ -201,7 +231,11 @@ const EDITING_COMBOS = new Set([
  *  typing. Every dispatcher gates its editable and typeahead guards on this one
  *  test, so the predicate can't drift between them. */
 export function hasModifier(binding: string): boolean {
-  return binding.includes("mod+") || binding.includes("alt+");
+  return (
+    binding.includes("mod+") ||
+    binding.includes("ctrl+") ||
+    binding.includes("alt+")
+  );
 }
 
 /** Whether a LIVE keyboard event carries a chord modifier an app binding may
@@ -218,6 +252,14 @@ export function hasChordModifier(e: {
 }): boolean {
   if (e.getModifierState?.("AltGraph")) return false;
   return e.ctrlKey || e.metaKey || e.altKey;
+}
+
+/** Any modifier on a pointer gesture; symmetric across platforms. Used when
+ * only unmodified primary clicks may drag chrome or close a document tab. */
+export function hasPointerModifier(
+  event: Pick<MouseEvent, "ctrlKey" | "metaKey" | "altKey" | "shiftKey">,
+): boolean {
+  return event.ctrlKey || event.metaKey || event.altKey || event.shiftKey;
 }
 
 /** Primary modifier for a code click; AltGraph is a typing modifier. */
@@ -245,13 +287,13 @@ export function isPinchWheel(e: WheelEvent, controlDown: boolean): boolean {
  *  checkbox toggles and scroll; every other binding keeps consume-on-registered,
  *  the browser-accelerator guard (F5/Ctrl+R reload, Ctrl+P print). */
 export function consumeRequiresDispatch(binding: string): boolean {
-  return binding === "space";
+  return binding === "space" || binding === "shift+space";
 }
 
 /** The key token of a canonical binding — whatever follows the fixed
  *  mod → alt → shift prefix, so the `+` key survives (`shift++` → `+`). */
 export function bindingKey(binding: string): string {
-  return binding.replace(/^(?:mod\+)?(?:alt\+)?(?:shift\+)?/, "");
+  return binding.replace(/^(?:(?:mod|ctrl)\+)?(?:alt\+)?(?:shift\+)?/, "");
 }
 
 /**

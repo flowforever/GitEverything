@@ -1,5 +1,6 @@
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import type { AgentFileEvent } from "@/features/agent-progress/activity";
+import { migrateLegacyTheme } from "@/lib/extensions/appearance-theme-resources";
 import type {
   CommitSummary,
   FileEntry,
@@ -42,7 +43,7 @@ export const settings = {
   ...DEFAULT_SETTINGS,
   autoCheckUpdates: false,
   theme:
-    THEME_ORDER.find((t) => t === params.get("palette")) ??
+    THEME_ORDER.find((t) => t === migrateLegacyTheme(params.get("palette"))) ??
     DEFAULT_SETTINGS.theme,
 };
 const now = Date.now();
@@ -163,7 +164,21 @@ const prs: PrInfo[] = subjects.map((title, i) => ({
   isDraft: false,
   state: "OPEN",
   author: { login: names[i % names.length] },
-  labels: [],
+  labels:
+    i === 0 && (params.has("list-parity") || params.has("visual-matrix"))
+      ? [
+          "navigation",
+          "review-workflow",
+          "source-mapping",
+          "frontend-infrastructure",
+          "workspace-index",
+          "release-candidate",
+          "typescript",
+          "integration-tests",
+          "developer-experience",
+          "documentation",
+        ].map((name) => ({ name }))
+      : [],
   createdAt: new Date(now - 3600000).toISOString(),
   updatedAt: new Date(now - (i + 1) * 60000).toISOString(),
   headSha: hashes[i],

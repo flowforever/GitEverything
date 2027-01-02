@@ -1,0 +1,1 @@
+- Hide the MR toolbar Extension actions button unless an enabled applicable action is available for the matching native-prepared checkout and displayed MR revision. Refresh the scoped catalog on native invalidation or window focus; preserve Extension Settings discovery.

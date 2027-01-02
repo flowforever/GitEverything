@@ -25,8 +25,12 @@ import {
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { LoadingGridRows, LoadingRegion } from "@/components/workspace-loading";
+import {
+  WORK_MR_ROW_COLUMNS,
+  WorkListHeading,
+  workListLoadingCells,
+} from "@/features/mywork/WorkListTable";
 import { ForgeNotReady } from "@/features/repository/ForgeNotReady";
-import { useT } from "@/lib/i18n/runtime";
 import { cn } from "@/lib/utils";
 import { ListCapNote, LoadMoreRow } from "./LoadMoreRow";
 import {
@@ -533,14 +537,16 @@ export function ConversationListPanel<
     remoteCapped,
     children,
   } = props;
-  const t = useT();
-
   const remoteRow = (item: R) => (
     <button
       type="button"
       key={remoteKey(item)}
       data-row={`remote:${remoteKey(item)}`}
-      className={rowClass(isRemoteActive(item))}
+      className={
+        fullWidth
+          ? "block w-full border-b p-0 text-left hover:bg-muted/60"
+          : rowClass(isRemoteActive(item))
+      }
       onClick={() => onSelectRemote(item)}
       onMouseEnter={() => onRemoteHover(item)}
     >
@@ -563,7 +569,7 @@ export function ConversationListPanel<
         type="button"
         key={remotePinned.key(item)}
         data-row={`remote:${id}`}
-        className={rowClass(remotePinned.isActive(item))}
+        className={rowClass(!fullWidth && remotePinned.isActive(item))}
         onClick={() => remotePinned.onSelect(item)}
         onMouseEnter={() => remotePinned.onHover(item)}
       >
@@ -584,7 +590,11 @@ export function ConversationListPanel<
             onToggle={group.onToggle}
             count={group.count}
             showCount="always"
-            className="pt-2 pb-1 pl-6"
+            className={
+              fullWidth
+                ? "work-repo-heading h-8 border-b pl-6 font-semibold"
+                : "pt-2 pb-1 pl-6"
+            }
           />
           {!group.collapsed && group.items.map(remoteRow)}
         </Fragment>
@@ -650,15 +660,9 @@ export function ConversationListPanel<
         return fullWidth && !ghProbeFailed ? (
           <LoadingRegion name={remoteNoun}>
             <LoadingGridRows
-              columns="repo-pr-columns"
-              className="min-h-12 px-3 py-2"
-              cellClasses={[
-                "",
-                "repo-pr-author",
-                "",
-                "repo-pr-wide-status",
-                "",
-              ]}
+              columns={WORK_MR_ROW_COLUMNS}
+              className="h-[52px] px-3"
+              cellClasses={workListLoadingCells(true)}
               rows={remoteSkeletonRows}
             />
           </LoadingRegion>
@@ -683,15 +687,9 @@ export function ConversationListPanel<
         return fullWidth ? (
           <LoadingRegion name={remoteNoun}>
             <LoadingGridRows
-              columns="repo-pr-columns"
-              className="min-h-12 px-3 py-2"
-              cellClasses={[
-                "",
-                "repo-pr-author",
-                "",
-                "repo-pr-wide-status",
-                "",
-              ]}
+              columns={WORK_MR_ROW_COLUMNS}
+              className="h-[52px] px-3"
+              cellClasses={workListLoadingCells(true)}
               rows={remoteSkeletonRows}
             />
           </LoadingRegion>
@@ -717,7 +715,12 @@ export function ConversationListPanel<
       case "empty":
         return (
           remoteEmptyCopy && (
-            <p className="px-3 py-4 text-xs text-muted-foreground">
+            <p
+              className={cn(
+                "text-xs text-muted-foreground",
+                fullWidth ? "flex justify-center p-6 text-center" : "px-3 py-4",
+              )}
+            >
               {remoteEmptyCopy}
             </p>
           )
@@ -935,7 +938,7 @@ export function ConversationListPanel<
       <ScrollArea
         className={cn(
           "min-h-0 flex-1 overflow-hidden",
-          fullWidth && "repo-pr-list",
+          fullWidth && "repo-pr-list work-list @container/work-list",
         )}
       >
         <div
@@ -1001,6 +1004,19 @@ export function ConversationListPanel<
             </>
           )}
 
+          {fullWidth &&
+            !remoteCollapsed &&
+            (visibleRemote.length > 0 || ghPending || listPending) && (
+              <WorkListHeading
+                title={
+                  feature === "merge requests"
+                    ? "Merge request"
+                    : "Pull / merge request"
+                }
+                hasPipeline
+                className="repo-pr-columns repo-pr-heading"
+              />
+            )}
           {showLocalSection ? (
             <SectionHeader
               label={remoteLabel}
@@ -1014,10 +1030,21 @@ export function ConversationListPanel<
                   ? visibleRemote.length
                   : undefined
               }
-              className="pt-3 pb-1"
+              className={
+                fullWidth
+                  ? "work-repo-heading h-8 border-b font-semibold"
+                  : "pt-3 pb-1"
+              }
             />
           ) : (
-            <p className="px-3 pt-2 pb-1 text-xs text-muted-foreground">
+            <p
+              className={cn(
+                "px-3 text-xs text-muted-foreground",
+                fullWidth
+                  ? "work-repo-heading flex h-8 items-center border-b font-semibold"
+                  : "pt-2 pb-1",
+              )}
+            >
               {remoteLabel}
             </p>
           )}
@@ -1038,17 +1065,6 @@ export function ConversationListPanel<
             />
           )}
           {!remoteCollapsed && pinnedBody}
-          {fullWidth &&
-            !remoteCollapsed &&
-            (visibleRemote.length > 0 || ghPending || listPending) && (
-              <div className="repo-pr-columns repo-pr-heading" aria-hidden>
-                <span>{feature}</span>
-                <span className="repo-pr-author">{t("Author")}</span>
-                <span>{t("Status")}</span>
-                <span className="repo-pr-wide-status">{t("Pipeline")}</span>
-                <span>{t("Updated")}</span>
-              </div>
-            )}
           {!remoteCollapsed && remoteContent}
 
           {jira && (

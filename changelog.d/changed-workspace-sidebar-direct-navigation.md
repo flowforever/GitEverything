@@ -1,0 +1,1 @@
+- Expanded and compact Workspace Sidebar now belong directly to the window layout, with no separate rounded rail surface or backdrop; selected tab highlights, keyboard focus, resize grips and the existing adjacent panel spacing are preserved.

@@ -53,12 +53,12 @@ Case 必须使用隔离 profile、临时目录、唯一端口及确定 fixture c
 |---|---|---|
 | GE-APP-001 | P0 | 新 profile 启动、Welcome、打开 Repo、退出重启：无 crash，状态恢复，不重复实例 |
 | GE-APP-002 | P0 | 升级旧配置、可选记录缺失/损坏：保留原数据，清楚错误，不自动清空；Whats New 真实版本范围、完整说明后确认，缺失/离线不误标已读 |
-| GE-APP-003 | P1 | horizontal、vertical expanded、compact 切换、拖宽、缩放：布局和偏好持久；Repo 文件树、Opened Files 和 Commit 展开后的垂直分隔线拖动、独立滚动、窄窗夹紧与折叠恢复，按 checkout 与 section 记住会话内偏好（跨 Repo/MR Tab，不写入磁盘） |
-| GE-APP-004 | P1 | Workspace Tab 打开/切换/关闭/恢复 My Work、Repo/MR、Repositories、Settings、Help：去重、active 跟内容、inactive 无特殊背景；三种布局的 Workspace 浏览历史独立于文件/Repo 内导航，前进后退、关闭跳过、重新访问截断前进链、Settings/MR 安全守卫与标题栏中心线；已确认的当前 Tab 即时关闭，后台验证相邻 Tab 后安全落地；重复快捷键及新导航不误关/不恢复旧 Tab |
+| GE-APP-003 | P1 | horizontal、vertical expanded、compact 切换、拖宽、缩放：布局和偏好持久；Repo 文件树、Opened Files 和 Commit 展开后的垂直分隔线拖动、独立滚动、窄窗夹紧与折叠恢复，按 checkout 与 section 记住会话内偏好（跨 Repo/MR Tab，不写入磁盘）；Workspace Sidebar 拖到最小宽度进入 Compact、反向连续拖为 Expanded，取消/焦点/持久化/显式切换 |
+| GE-APP-004 | P1 | Workspace Tab 打开/切换/关闭/恢复 My Work、Repo/MR、Repositories、Settings、Help：去重、active 跟内容、inactive 无特殊背景；三种布局的 Workspace 浏览历史独立于文件/Repo 内导航，专用 Page Tab 前进/后退键与工具栏共用同一历史和权限守卫，输入/弹窗/关闭 Tab 不误导航，前进后退、关闭跳过、重新访问截断前进链、Settings/MR 安全守卫与标题栏中心线；已确认的当前 Tab 即时关闭，后台验证相邻 Tab 后安全落地；重复快捷键及新导航不误关/不恢复旧 Tab；标题栏空白及非交互标签可拖动原生窗口，三种布局保留按钮、Tab、可选择文字和菜单；双击可关闭的 MR、Repo、Settings、Help、Worktrees Tab（非固定 Workspace Tab），保留单击激活及既有草稿确认，连续点击不误关相邻 Tab；GitHub review tab 首次打开/重开保留 provider；旧文档严格 canonical URL 推导，GitLab 无 URL 兼容；错误身份不得复用 checkout |
 | GE-APP-005 | P1 | Hover Popover、My Work queues、快速切换、Pin、Esc：焦点恢复，不误切 Tab |
-| GE-APP-006 | P0 | Detached MR/Repo、Move to Main、关闭窗口：原 revision/选区/草稿/Session 保留 |
-| GE-APP-007 | P1 | 全部 Light/Dark 主题，逐页视觉断言（My Work、MR/Repo Detail、Repositories 等）、Liquid Glass、reduced motion；共享控件单边框、聚合搜索容器独立焦点环、Conversation 主次操作与 Checkout 单缝、Compact 标签动效中和稳定后单色完整边缘 |
-| GE-APP-008 | P1 | 快捷键和 Command Palette，输入框/菜单/代码焦点：最终已配置键位正确、不劫持输入/冲突；全局搜索聚合范围、分页、准确控件跳转和焦点恢复；Bitbucket Cloud PR（Open/Merged/Declined）精确仓库与账号、单页续读和部分讨论结果；GitHub 后续 Review/嵌套评论及 GitLab discussion 回复续读、账号/仓库/工作项失效拒绝；Bitbucket 已发布讨论分页续读、原始更新时间和跨 PR/重复 cursor 拒绝 |
+| GE-APP-006 | P0 | Detached MR/Repo、Move to Main、关闭窗口：原 revision/选区/草稿/Session 保留；独立窗口标题栏空白拖动，Dock 与文档工具保持独立交互 |
+| GE-APP-007 | P1 | 全部 Light/Dark 主题，逐页视觉断言（My Work、MR/Repo Detail、Repositories 等）、Liquid Glass、reduced motion；共享控件单边框、聚合搜索容器独立焦点环、Conversation 主次操作与 Checkout 单缝、Expanded/Compact Workspace Sidebar 连续主题色、无边框和阴影、选中标签 tint 动效完整、键盘焦点和高对比模式可见；历史 Compact 单边缘 check ID 继续追踪单选中层与真实过渡几何，边框要求已由新 borderless tint check 取代，不作为历史基线新增通过证据；Repo 顶栏单横向滚动区（无滚动条占位或纵向裁切），三个布局与宽窄窗口保留选中、键盘焦点和固定 Editor 操作 |
+| GE-APP-008 | P1 | 快捷键和 Command Palette，输入框/菜单/代码焦点：VS Code 风格 Quick Open / Current / MR-Repo-global Search、共享默认键依据当前上下文选择、显式自定义及 Unbound 保留、别名让位、物理 Control 与 Command 区分、Ctrl+G 精确当前 Diff 源码行（缺失/隐藏/截断拒绝），Option/Alt+Z 真实换行选项持久化，弹窗阻止原生浏览历史但不抢占编辑、MRU 按 Control 释放切换；最终已配置键位正确、不劫持输入/冲突；全局搜索聚合范围、分页、准确控件跳转和焦点恢复；Bitbucket Cloud PR（Open/Merged/Declined）精确仓库与账号、单页续读和部分讨论结果；GitHub 后续 Review/嵌套评论及 GitLab discussion 回复续读、账号/仓库/工作项失效拒绝；Bitbucket 已发布讨论分页续读、原始更新时间和跨 PR/重复 cursor 拒绝 |
 | GE-APP-009 | P1 | Skeleton/empty/error/retry、慢请求：几何和最终布局一致、不伪造状态、不闪旧数据 |
 | GE-APP-010 | P1 | English/中文、窗口宽度、缩放、Help 搜索、文档跳转：可读无裁切、内容同步 |
 
@@ -79,7 +79,7 @@ Case 必须使用隔离 profile、临时目录、唯一端口及确定 fixture c
 | GE-GIT-004 | P0 | Stash create/apply/pop、Discard：正确状态及确认，失败不误删 |
 | GE-GIT-005 | P1 | History、Tags、Branches、Compare、Blame、搜索/Copy：exact commit/分页 |
 | GE-WT-001 | P0 | Create/Open Worktree、同名 branch 不同 repo、切换：真实 Git metadata 对齐 |
-| GE-WT-002 | P0 | All Worktrees 查找/排序/打开/Remove clean/dirty：仅 linked，主 workspace 不删，确认预览 |
+| GE-WT-002 | P0 | All Worktrees 查找/排序/打开/Remove clean/dirty：仅 linked，主 workspace 不删，确认预览；Repo Worktrees 表内打开其他 checkout 时进入 Changes，普通 tab 仍恢复原位置；Repo Worktrees 行内操作与原确认、锁定和主工作区限制一致，Repair 保持仓库级；Repo 和 All Worktrees 的横纵滚动、固定不透底表头、圆角外壳与滚动条交互 |
 | GE-WT-003 | P0 | Agent 修改多个文件，Follow Latest、观察开关关闭：每个 Git 确认变化准确显示、不抢焦点 |
 | GE-WT-004 | P1 | 活动开始/结束/暂停、重连、时间筛选/刷新：无虚构 Editing now |
 
@@ -87,7 +87,7 @@ Case 必须使用隔离 profile、临时目录、唯一端口及确定 fixture c
 
 | Case | 级别 | 用户操作和可核验预期 |
 |---|---|---|
-| GE-MY-001 | P0 | GitLab/GitHub 多账户 My/Team/Mentioned/Todos：统一列表、来源、计数/状态正确；MR discussion thread 数量与 Detail 一致、零与未知区分、打开 MR 后不保留行高亮；Bitbucket Repo PR 列表已访问的完整 Detail 凭证、精确账户 epoch 与原始版本、过期/切换账户保持 Unknown；首次打开立即反馈，候选 checkout 有序并行身份验证，拒绝过期请求，已证明 MR 不额外等待 shell 预热；MR 标签单行溢出时悬停缓动、手动滚动优先、减弱动态效果及键盘行导航不变 |
+| GE-MY-001 | P0 | GitLab/GitHub 多账户 My/Team/Mentioned/Todos：统一列表、来源、计数/状态正确；MR discussion thread 数量与 Detail 一致、零与未知区分、打开 MR 后不保留行高亮；Bitbucket Repo PR 列表已访问的完整 Detail 凭证、精确账户 epoch 与原始版本、过期/切换账户保持 Unknown；首次打开立即反馈，候选 checkout 有序并行身份验证，拒绝过期请求，已证明 MR 不额外等待 shell 预热；MR 标签单行溢出时悬停缓动、手动滚动优先、减弱动态效果及键盘行导航不变；移除重复个人分类行，默认完整个人队列、保留现有工具栏与实际列表顶部对齐；跨队列统一表头和列样式，混合 provider 下 Mentioned 不伪造额外来源/状态，Todos 共享表面和行样式并保留其数据及操作；Repo MR 列表共享 My Works 表头、响应列、行单元、加载和标签样式，保留当前 Repo/Provider 实际数据与操作，不保留点击高亮；GitHub 本地 checkout 已存在时不误提示 Clone；host/authority/path/provider 精确原生校验，候选 checkout 重新评分；同编号跨 provider 碰撞、fork、同名不同 host 不误接入 |
 | GE-MY-002 | P0 | 200+ Repo 分页、同 iid 不同 host：无遗漏重复、显式 partial |
 | GE-MY-003 | P1 | Open/Merged/Closed、Author/Label、搜索、Saved Filter：正确语义与状态持久 |
 | GE-MY-004 | P0 | My Work Issues 打开正确 Repo Tab/Issue、无 checkout fallback，不自动 clone |
@@ -101,7 +101,7 @@ Case 必须使用隔离 profile、临时目录、唯一端口及确定 fixture c
 | GE-MR-005 | P0 | 新 Commit 静默刷新、当前 Diff 有草稿/选区：精确旧版本或明确 reload/stale，不贴错行 |
 | GE-MR-006 | P0 | 唯一/模糊/无匹配 Local Changes：真实 source repo/branch 精确关联，远程 Diff 不被更改 |
 | GE-MR-007 | P1 | Conversation 大图/链接/Discussion/折叠/焦点、三布局：正确尺寸和可复制；AI Chat 边界静默、滚动条交互可见且无布局位移 |
-| GE-MR-008 | P1 | Commit/Changes/Review 切换、MR 搜索、独立窗口：保留 context 和 toolbar 功能；主/独立 MR 最右侧 Chat、切换不串窗口、移除顶栏快捷键图标后快捷键和命令保留 |
+| GE-MR-008 | P1 | Commit/Changes/Review 切换、MR 搜索、独立窗口：保留 context 和 toolbar 功能；Commits 与 Repo History 共用可搜索提交列表、只读提交详情概览及右侧 Changes 文件树/Diff；左列表与右侧概览、文件树独立滚动及调整大小，选中提交原位更新准确 Diff 与 Comment，Back 回同一提交概览；缺失父提交信息不猜测；主/独立 MR 最右侧 Chat 唯一开关（无边框选中态）、切换不串窗口、移除顶栏快捷键图标后快捷键和命令保留；Extension actions 仅在匹配原生准备 checkout / MR HEAD 且有适用 action 时显示；切换、失效、过期时隐藏，Settings 仍可发现/刷新 |
 | GE-MR-009 | P0 | 401/403/429/5xx、断网、切账户、撤销登录：错误/unknown/empty区分，无跨账户数据 |
 | GE-MR-010 | P1 | Repo 内 MR/Issue 打开/过滤/新建/分页：模拟服务实际状态一致，写入须确认 |
 
@@ -133,7 +133,7 @@ Case 必须使用隔离 profile、临时目录、唯一端口及确定 fixture c
 | GE-AI-002 | P0 | Review progress/流式/取消/失败/结果、切 Tab/重启：真实状态、历史、partial、stale |
 | GE-AI-003 | P0 | Finding severity/evidence/side/path/line、recheck/Open Session：精确 anchor、真实原会话 |
 | GE-AI-004 | P0 | Review draft→Post Comment：默认私有、用户确认后向正确 MR 发送一次 |
-| GE-AI-005 | P0 | Chat 当前 MR/Repo/file/selection context、Skill/slash：受控数据、exact revision；Repo Agent 入口与 HTTP Settings 原生 Core UI 上下文、按字段授权及 native revision（含 ABA 失效）、类型化 proposal、确认、Save/readback（CLI Agent principal 待接入） |
+| GE-AI-005 | P0 | Chat 当前 MR/Repo/file/selection context、Skill/slash：受控数据、exact revision；MR Chat 建议只写草稿；统一 composer 上下文与附件，单个 Model & Effort Popover 独立选择、保留审批与会话；Repo Agent 入口与 HTTP Settings 原生 Core UI 上下文、按字段授权及 native revision（含 ABA 失效）、类型化 proposal、确认、Save/readback（CLI Agent principal 待接入）；MR Chat 固定系统 prompt 精简，当前 MR/文件修订版及权限动态块和 native broker 不变，允许通用问答而禁止跨目标写操作 |
 | GE-AI-006 | P0 | Chat send/补充消息/Copy/取消/恢复：实际 session、先后次序及 queued/steer/unsupported 明确 |
 | GE-AG-001 | P0 | Codex/Claude session discovery、Hook、隔离真实 Worktree 修改、Open Session |
 | GE-AG-002 | P0 | 多 Agent 同 repo/branch/多 worktree、重复/丢失/乱序/断连事件：准确认领、去重/resync |
@@ -463,3 +463,7 @@ GE-REP-007：真实 My Work 列表的同名 Repo、相同 MR number、两个 syn
 - #350 seventh Linux run 52036404993 and eighth 52036828178 both passed the previously failing genuine Stash/Discard/Pop and initial Worktree operations (11 actual subchecks), then failed the search clear before the next linked checkout open. Actual raw artifacts 17947450588 SHA256 `95e727d9583898994ec20d482010c2578fadece510f49d4634f9125aa4f7f814` and 17946489378 SHA256 `6cccd893ba2d8099a668881771b4fe26dfcc8218ac0602b811c2249eaf3649af` show the exact no-match fixture value remained visibly in the controlled input after WebDriver /clear; it is not evidence that an emptied search returned incorrect rows. For that exact unchanged value only, click the real input, independently verify active document focus/input, and use ordinary select-all/backspace (Linux actual isolated X11 xdotool, existing test runner only; other native drivers W3C keys). No DOM value assignment, no state injection, no Git mutation. Continue requiring the actual visibly empty input and exact linked row restoration; retain actual before/after observations and failures. No full Case admission before corrected real CI.
 
 - #350 eighth Windows actual run 52036828178/job160896129688 provided 17 real native subchecks, including the corrected clean/dirty branch switch and Bring changes, exact Fetch and fast-forward Pull. Timed out awaiting enabled Push after a fixture-CLI local commit; raw artifact17947621388 SHA256 `2c466723a0f41855b894435e999f3f0023b9788819e772f7df4fae284bd8ee6d` exact eighth source/tree and screenshot shows Pull (no reflected local-ahead count), although independent fixture Git confirmed new local commit and exact old remote. Instead of relying on external commit refresh as Push setup, use actual app Changes-only scope, independently watched newly created synthetic untracked file, real Stage and Commit controls, verify exact file/tree/parent/message/clean index and remote old SHA, then wait for actual enabled Push and independently verify destination. No direct Git add/commit for this local push preparation. Existing prior branch watcher and all safety invariants retained; bounded read-only toolbar label/disabled/HEAD/tracking/remote/status samples saved on timeouts. No auto-refresh or bypass, this is a stronger real user journey and still needs actual CI verification.
+
+### 自愿触发的完整视觉设计审查（真实 Web Renderer）
+
+在需要全主题视觉审查的 PR 正文创建时写入 `[visual-matrix-review]`，同一 exact PR source/tree 的 frontend job 复用已构建的 fixture graph，两个 Light/Dark shard 共 990 张实际截图（858 核心页面 +132 补充状态）。必须实际成功执行 `Review full theme and layout matrix` 步骤，且 artifact 的 source/tree、构建摘要、990 个唯一状态、PNG 档案/联系表完整性校验成功，并逐主题/布局/页面审查；不以可选步骤跳过、单个绿色聚合 job 或历史截图代替。正常必需 frontend、Native/正式包和历史 E2E 门槛不变，矩阵只证明当前 Web Renderer 视觉检查。详见 `test/theme-matrix-browser/README.md`。

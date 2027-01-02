@@ -1,0 +1,14 @@
+{
+  "kind": "fix",
+  "rationale": "Reduce default MR Chat fixed instructions while preserving the exact current UI context, revision verification, broad coding questions, explicit edits, latest per-turn permissions, cross-target mutation guard and native harness dispatch. Dynamic context and native permission broker are unchanged.",
+  "fragments": [
+    "changelog.d/changed-mr-chat-compact-default-instructions.md"
+  ],
+  "cases": [
+    "GE-AI-005"
+  ],
+  "assertions": [
+    "src/test/mr-chat.test.tsx",
+    "scripts/mr-chat-system-prompt.test.mjs"
+  ]
+}

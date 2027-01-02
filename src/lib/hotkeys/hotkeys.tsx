@@ -7,17 +7,25 @@ import {
 } from "react";
 import { useSettings } from "@/lib/settings/queries";
 import { useUiStore } from "@/lib/stores/ui";
-import { pendingWorkDocumentConnectionId } from "@/lib/stores/work-documents";
+import {
+  focusedWorkDocument,
+  pendingWorkDocumentConnectionId,
+} from "@/lib/stores/work-documents";
 import {
   consumeRequiresDispatch,
   eventToBinding,
   firesInEditable,
   hasModifier,
   isEditableTarget,
+  isMac,
   isTypeaheadKey,
   isTypeaheadTarget,
 } from "./binding";
-import { effectiveBindings } from "./default-binding";
+import {
+  bindingCandidates,
+  defaultBindingOf,
+  effectiveBindings,
+} from "./default-binding";
 import {
   dispatchAction,
   getAvailableSnapshot,
@@ -28,7 +36,7 @@ import {
   unregisterHandler,
 } from "./handler-registry";
 import { focusInOpenModal } from "./open-modal";
-import type { ActionId } from "./registry";
+import { ACTIONS, type ActionId } from "./registry";
 
 export { dispatchAction };
 
@@ -66,6 +74,8 @@ const guardedNavigation = new Set<ActionId>([
   "open-repositories",
   "open-all-worktrees",
   "show-repositories",
+  "workspace-history-back",
+  "workspace-history-forward",
   "work-next-document",
   "work-previous-document",
   "work-refresh",
@@ -81,6 +91,8 @@ const guardedNavigation = new Set<ActionId>([
   "review-section-commits",
   "review-section-files",
   "review-section-review",
+  "diff-go-to-line",
+  "toggle-diff-word-wrap",
   "diff-previous-change",
   "diff-next-change",
   "toggle-diff-file-list",
@@ -94,19 +106,10 @@ const guardedNavigation = new Set<ActionId>([
  * so anything that reaches here with defaultPrevented set is skipped.
  */
 export function useHotkeysListener() {
-  const bindings = useEffectiveBindings();
   const overrides = useSettings().data?.hotkeys;
-  // Invert ActionId→binding to binding→ActionId once per settings change, so the
-  // keydown handler is an O(1) lookup instead of scanning all ~64 actions every
-  // keystroke. First action wins a (rare) binding collision, matching the prior
-  // first-match loop over ACTIONS order.
-  const byBinding = useMemo(() => {
-    const map = new Map<string, ActionId>();
-    for (const [id, bound] of bindings) {
-      if (bound !== null && !map.has(bound)) map.set(bound, id);
-    }
-    return map;
-  }, [bindings]);
+  // Only the registry's explicit context groups share a default. A saved
+  // override globally owns its exact chord, and default aliases yield.
+  const byBinding = useMemo(() => bindingCandidates(overrides), [overrides]);
 
   const onKeyDown = useEffectEvent((e: KeyboardEvent) => {
     // Bare F7 would open WebView2's "Turn on caret browsing?" prompt (measured,
@@ -126,7 +129,72 @@ export function useHotkeysListener() {
     if (consumed) return;
     const binding = eventToBinding(e);
     if (!binding) return;
-    const id = byBinding.get(binding);
+    // Mac legacy Control shortcuts were serialized as mod. When the explicit
+    // legacy binding still owns that chord and the new physical-Control
+    // default yielded, continue dispatching the user configuration.
+    const legacy = binding.startsWith("ctrl+")
+      ? binding.replace(/^ctrl/, "mod")
+      : null;
+    const physicalOverridden =
+      !!legacy &&
+      ACTIONS.some(
+        (a) =>
+          defaultBindingOf(a) === binding &&
+          Object.hasOwn(overrides ?? {}, a.id),
+      );
+    const legacyExplicit =
+      legacy &&
+      !physicalOverridden &&
+      ACTIONS.some(
+        (a) =>
+          Object.hasOwn(overrides ?? {}, a.id) && overrides?.[a.id] === legacy,
+      );
+    const candidates =
+      byBinding.get(binding) ??
+      (legacyExplicit ? byBinding.get(legacy) : undefined) ??
+      [];
+    // An MR file history boundary must never unexpectedly navigate a whole
+    // app tab. A live disabled file/history owner still owns its chord.
+    const boundaryOwners = new Set<ActionId>([
+      "pr-file-back",
+      "pr-file-forward",
+      "pr-previous-changed-file",
+      "pr-next-changed-file",
+    ]);
+    const scoped = candidates.find(
+      (id) => boundaryOwners.has(id) && hasLiveHandler(id),
+    );
+    const available = getAvailableSnapshot();
+    const mrActive =
+      !!focusedWorkDocument(useUiStore.getState()) ||
+      (e.target instanceof Element &&
+        !!e.target.closest("[data-review-keyboard]")) ||
+      available.has("review-section-conversation");
+    const mrOnly =
+      candidates.length > 1 && mrActive
+        ? candidates.find(
+            (id) =>
+              id.startsWith("review-section-") ||
+              id === "pr-copy-source-branch" ||
+              id === "mr-chat-focus",
+          )
+        : undefined;
+    const searchInMr =
+      mrActive && candidates.includes("search-pr-changes")
+        ? available.has("search-pr-changes")
+          ? "search-pr-changes"
+          : candidates.includes("global-search")
+            ? "global-search"
+            : undefined
+        : undefined;
+    const id =
+      scoped ??
+      mrOnly ??
+      searchInMr ??
+      candidates.find((id) => available.has(id)) ??
+      candidates.find(hasLiveHandler) ??
+      candidates[0];
+
     // A data refresh must never fall through to reloading the webview,
     // even when a dialog is open or the user holds the shortcut.
     if (id === "refresh-current-page" && hasLiveHandler(id)) {
@@ -183,7 +251,49 @@ export function useHotkeysListener() {
         dispatchAction("work-refresh");
       return;
     }
+    // Alt+Arrow is native browser history on Windows/Linux, but macOS
+    // Option+Arrow must preserve word-caret motion in editable controls.
+    if (
+      !isMac &&
+      modalFocused &&
+      (binding === "alt+left" || binding === "alt+right")
+    ) {
+      e.preventDefault();
+      return;
+    }
     if (editing && !firesInEditable(binding)) return;
+    // Option/Control navigation must leave native editing and menu typeahead
+    // intact. Modal navigation stays local to the modal.
+    if (
+      (binding.startsWith("alt+") || binding.startsWith("ctrl+")) &&
+      (modalFocused ||
+        ((editing || isTypeaheadTarget(e.target)) &&
+          id !== "work-mru-next" &&
+          id !== "work-mru-previous"))
+    )
+      return;
+    // Bare Space and Shift+Space are owned solely by the focused Diff's
+    // local navigation handler. Never steal activation or scrolling elsewhere.
+    if (id === "diff-next-change" || id === "diff-previous-change") return;
+    if (
+      modalFocused &&
+      id &&
+      [
+        "command-palette",
+        "global-search",
+        "workspace-quick-open",
+        "review-quick-open",
+        "repo-search",
+        "search-pr-changes",
+        "work-mru-next",
+        "work-mru-previous",
+        "review-go-definition",
+        "review-find-references",
+        "review-next-finding",
+        "review-previous-finding",
+      ].includes(id)
+    )
+      return;
     if (
       id &&
       guardedNavigation.has(id) &&
@@ -209,12 +319,7 @@ export function useHotkeysListener() {
           !(target instanceof HTMLInputElement && target.type === "search")))
     )
       return;
-    const search =
-      id === "focus-filter"
-        ? "find-in-diff"
-        : id === "show-in-explorer"
-          ? "search-pr-changes"
-          : null;
+    const search = id === "focus-filter" ? "find-in-diff" : null;
     if (
       search &&
       !Object.hasOwn(overrides ?? {}, search) &&

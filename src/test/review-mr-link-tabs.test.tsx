@@ -7,6 +7,7 @@ import {
   type FollowReviewMrLink,
   ReviewMrLinkContext,
 } from "@/components/markdown/review-link-context";
+import { repoReviewDocument } from "@/features/pulls/repo-review-document";
 import { followReviewMrLink } from "@/features/pulls/review-mr-links";
 import { WorkspaceMrLinks } from "@/features/pulls/WorkspaceMrLinks";
 import { prDetailsOptions } from "@/lib/git/queries";
@@ -49,8 +50,11 @@ const source: MrDocument = {
   url: "https://git.test/team/sub/source/-/merge_requests/7",
 };
 
+// Keep the opened source a legacy provider-less document. The linked target
+// must retain the provider newly proved from its actual remote URL.
 const neighbor: MrDocument = {
   ...source,
+  provider: "gitlab",
   number: 42,
   title: "Linked review",
   url: "https://git.test/team/sub/source/-/merge_requests/42",
@@ -153,6 +157,37 @@ function renderLink(body: string, recents: RecentRepo[] = []) {
 }
 
 describe("GitLab MR links in Code Review", () => {
+  it.each([
+    ["gitlab", "-/merge_requests"],
+    ["github", "pull"],
+    ["bitbucket", "pull-requests"],
+  ] as const)(
+    "classifies %s from the exact remote review route",
+    (provider, route) => {
+      const url = `https://git.test/team/project/${route}/42`;
+      const detail = { number: 42, title: "Linked review", url };
+      expect(
+        repoReviewDocument(detail, source.repoPath, source.repoName),
+      ).toEqual({
+        provider,
+        host: "git.test",
+        repoFullName: "team/project",
+        number: 42,
+        title: "Linked review",
+        url,
+        repoPath: source.repoPath,
+        repoName: source.repoName,
+      });
+      expect(
+        repoReviewDocument(
+          { ...detail, number: 43 },
+          source.repoPath,
+          source.repoName,
+        ),
+      ).toBeNull();
+    },
+  );
+
   it.each([
     ["a short reference", "Related to !42."],
     ["a direct URL", `[Related review](${neighbor.url})`],

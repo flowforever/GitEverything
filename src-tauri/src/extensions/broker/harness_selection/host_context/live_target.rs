@@ -466,6 +466,21 @@ pub(super) mod tests{
     }
 
     #[tokio::test]
+    async fn mr_toolbar_match_is_exact_checkout_and_head_only(){
+        let (_temp,repo,linked,head)=fixture().await;
+        let host=HostContexts::default();let window=host.open_window().unwrap();
+        prepare_fixture(&host,window,&linked).await;
+        let observation=host.observe_live(window,Instant::now()).unwrap().unwrap();
+        let target=WorkerTargetLease{host,window,observation};
+        assert!(target.matches_checkout(linked.to_str().unwrap(),&head));
+        #[cfg(windows)]
+        assert!(target.matches_checkout(dunce::simplified(&linked).to_str().unwrap(),&head));
+        assert!(!target.matches_checkout(repo.to_str().unwrap(),&head));
+        assert!(!target.matches_checkout(linked.to_str().unwrap(),&"0".repeat(head.len())));
+        target.fixture_retire_user_mode_owner();
+        assert!(target.confirm_current_head_generation().is_err());
+    }
+    #[tokio::test]
     async fn live_target_native_exact_linked_checkout_commit_and_generation_revocation(){
         let (_tmp,repo,linked,head)=fixture().await;
         let main=LocalTarget::capture(&repo).await.unwrap();
@@ -602,6 +617,28 @@ impl WorkerTargetLease {
     pub(in crate::extensions::broker) fn user_mode_prepared(window:&WebviewWindow)->bool{
         let Ok((host,generation))=user_mode_owner(window,false)else{return false;};
         host.observe_live(generation,Instant::now()).ok().flatten().is_some()
+    }
+    // A renderer's MR path/revision is only a filter on the already
+    // consented native checkout. Never open or prepare a renderer path.
+    pub(in crate::extensions::broker) fn matches_checkout(&self,path:&str,head:&str)->bool{
+        self.display_checkout().is_ok_and(|current|{
+            // Windows native directory capture returns a verbatim disk path,
+            // while the renderer may use the ordinary DOS spelling. Strip
+            // only that prefix; no filesystem open, case folding or alias lookup.
+            #[cfg(windows)]
+            {dunce::simplified(Path::new(current))==dunce::simplified(Path::new(path))}
+            #[cfg(not(windows))]
+            {current==path}
+        })&&self.context().head()==head
+    }
+    pub(in crate::extensions::broker) async fn capture_user_mode_matching(window:&WebviewWindow,path:&str,head:&str)->Result<Self>{
+        let (host,generation)=user_mode_owner(window,true)?;
+        let observation=host.observe_live(generation,Instant::now())?
+            .ok_or("prepare the exact native checkout first")?;
+        let target=Self{host,window:generation,observation};
+        if !target.matches_checkout(path,head){return Err("native checkout does not match the displayed MR revision");}
+        target.recheck_policy(window,true).await?;
+        Ok(target)
     }
     pub(in crate::extensions::broker) async fn capture(window:&WebviewWindow)->Result<Self>{
         Self::capture_policy(window,false).await

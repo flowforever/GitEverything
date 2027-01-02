@@ -12,16 +12,8 @@
       "priority": "P0",
       "area": "app",
       "journey": "新 profile 启动、Welcome、打开 Repo、退出重启：无 crash，状态恢复，不重复实例",
-      "required_levels": [
-        "contract",
-        "renderer-e2e",
-        "native"
-      ],
-      "platforms": [
-        "linux",
-        "windows",
-        "macos"
-      ],
+      "required_levels": ["contract", "renderer-e2e", "native"],
+      "platforms": ["linux", "windows", "macos"],
       "scope": "existing-product",
       "status": "candidate-mapped",
       "candidate_evidence": [
@@ -61,16 +53,8 @@
       "priority": "P0",
       "area": "app",
       "journey": "升级旧配置、可选记录缺失/损坏：保留原数据，清楚错误，不自动清空",
-      "required_levels": [
-        "contract",
-        "renderer-e2e",
-        "native"
-      ],
-      "platforms": [
-        "linux",
-        "windows",
-        "macos"
-      ],
+      "required_levels": ["contract", "renderer-e2e", "native"],
+      "platforms": ["linux", "windows", "macos"],
       "scope": "existing-product",
       "status": "candidate-mapped",
       "candidate_evidence": [
@@ -113,15 +97,8 @@
       "priority": "P1",
       "area": "app",
       "journey": "horizontal、vertical expanded、compact 切换、拖宽、缩放：布局和偏好持久；Repo 文件树、Opened Files 和 Commit 展开后的垂直分隔线拖动、独立滚动、窄窗夹紧与折叠恢复，按 checkout 与 section 记住会话内偏好（跨 Repo/MR Tab，不写入磁盘）",
-      "required_levels": [
-        "contract",
-        "renderer-e2e"
-      ],
-      "platforms": [
-        "linux",
-        "windows",
-        "macos"
-      ],
+      "required_levels": ["contract", "renderer-e2e"],
+      "platforms": ["linux", "windows", "macos"],
       "scope": "existing-product",
       "status": "candidate-mapped",
       "candidate_evidence": [
@@ -152,16 +129,9 @@
       "id": "GE-APP-004",
       "priority": "P1",
       "area": "app",
-      "journey": "Workspace Tab 打开/切换/关闭/恢复 My Work、Repo/MR、Repositories、Settings、Help：去重、active 跟内容、inactive 无特殊背景；Workspace 浏览历史前进后退、关闭跳过、重新访问截断前进链和标题栏中心线",
-      "required_levels": [
-        "contract",
-        "renderer-e2e"
-      ],
-      "platforms": [
-        "linux",
-        "windows",
-        "macos"
-      ],
+      "journey": "Workspace Tab 打开/切换/关闭/恢复 My Work、Repo/MR、Repositories、Settings、Help：去重、active 跟内容、inactive 无特殊背景；Workspace 浏览历史前进后退、关闭跳过、重新访问截断前进链和标题栏中心线；持久化 GitHub review provider，旧 tab 仅由严格 canonical URL 恢复 provider，GitLab 无 URL 兼容，重开前证明当前本地 checkout，错配不得选择错误 review。；专用 Page Tab 历史前进/后退键与现有标题栏同一状态和守卫；三布局、输入、弹窗、关闭旧 Tab 均按实际历史，不与相邻 Tab 或 Repo/Diff 键冲突。",
+      "required_levels": ["contract", "renderer-e2e"],
+      "platforms": ["linux", "windows", "macos"],
       "scope": "existing-product",
       "status": "candidate-mapped",
       "candidate_evidence": [
@@ -194,15 +164,8 @@
       "priority": "P1",
       "area": "app",
       "journey": "Hover Popover、My Work queues、快速切换、Pin、Esc：焦点恢复，不误切 Tab",
-      "required_levels": [
-        "contract",
-        "renderer-e2e"
-      ],
-      "platforms": [
-        "linux",
-        "windows",
-        "macos"
-      ],
+      "required_levels": ["contract", "renderer-e2e"],
+      "platforms": ["linux", "windows", "macos"],
       "scope": "existing-product",
       "status": "candidate-mapped",
       "candidate_evidence": [
@@ -232,16 +195,8 @@
       "priority": "P0",
       "area": "app",
       "journey": "Detached MR/Repo、Move to Main、关闭窗口：原 revision/选区/草稿/Session 保留",
-      "required_levels": [
-        "contract",
-        "renderer-e2e",
-        "native"
-      ],
-      "platforms": [
-        "linux",
-        "windows",
-        "macos"
-      ],
+      "required_levels": ["contract", "renderer-e2e", "native"],
+      "platforms": ["linux", "windows", "macos"],
       "scope": "existing-product",
       "status": "candidate-mapped",
       "candidate_evidence": [
@@ -286,26 +241,23 @@
       "id": "GE-APP-007",
       "priority": "P1",
       "area": "app",
-      "journey": "全部 Light/Dark 主题，逐页视觉断言（My Work、MR/Repo Detail、Repositories 等）、Liquid Glass、reduced motion",
-      "required_levels": [
-        "contract",
-        "renderer-e2e"
-      ],
-      "platforms": [
-        "linux",
-        "windows",
-        "macos"
-      ],
+      "journey": "全部 Light/Dark 主题，逐页视觉断言（My Work、MR/Repo Detail、Repositories 等）、Liquid Glass、reduced motion；Expanded/Compact Workspace Sidebar 连续主题色、无边框和阴影、选中 tint 动效完整、键盘焦点和高对比模式可见；Apple Neutral Light/Dark 默认跟随系统且保留有效旧主题选择，所有内置主题统一窗口背景、顶部透明、横向与纵向文档 Tab 均匀选中填色、无渐变描边阴影，原有语义状态和代码配色不变；Repo 顶栏仅横向滚动、无滚动条占位或纵向裁切、选中 Tab 与键盘焦点完整可见",
+      "required_levels": ["contract", "renderer-e2e"],
+      "platforms": ["linux", "windows", "macos"],
       "scope": "existing-product",
       "status": "candidate-mapped",
       "candidate_evidence": [
         "test/ui-control-material-browser/check.mjs",
         "test/desktop-layout-browser/check.mjs",
         "test/apple-repo-browser/check.mjs",
+        "test/apple-repo-browser/repo-toolbar-scroll-check.mjs",
         "test/apple-review-browser/check.mjs",
         "test/modal-layout-browser/check.mjs",
         "src/test/glass-motion.test.tsx",
-        "src/test/theme-preferences.test.ts"
+        "src/test/theme-preferences.test.ts",
+        "src/test/settings-written-publish.test.ts",
+        "src/test/appearance-resources.test.tsx",
+        "src/test/external-theme-host.test.tsx"
       ],
       "verified_results": [],
       "gaps": [
@@ -327,17 +279,9 @@
       "id": "GE-APP-008",
       "priority": "P1",
       "area": "app",
-      "journey": "快捷键和 Command Palette，输入框/菜单/代码焦点：最终已配置键位正确、不劫持输入/冲突；全局搜索聚合范围、分页、准确控件跳转和焦点恢复；Bitbucket Cloud PR（Open/Merged/Declined）精确仓库与账号、单页续读和部分讨论结果；GitHub 后续 Review/嵌套评论及 GitLab discussion 回复续读、账号/仓库/工作项失效拒绝；Bitbucket 已发布讨论分页续读，精确账号和原始更新时间，跨 PR/重复 cursor 拒绝",
-      "required_levels": [
-        "contract",
-        "renderer-e2e",
-        "native"
-      ],
-      "platforms": [
-        "linux",
-        "windows",
-        "macos"
-      ],
+      "journey": "快捷键和 Command Palette，输入框/菜单/代码焦点：最终已配置键位正确、不劫持输入/冲突；全局搜索聚合范围、分页、准确控件跳转和焦点恢复；Bitbucket Cloud PR（Open/Merged/Declined）精确仓库与账号、单页续读和部分讨论结果；GitHub 后续 Review/嵌套评论及 GitLab discussion 回复续读、账号/仓库/工作项失效拒绝；Bitbucket 已发布讨论分页续读，精确账号和原始更新时间，跨 PR/重复 cursor 拒绝；Page Tab 历史快捷键独立默认值、用户改键/Unbound 与视图内导航均保留。",
+      "required_levels": ["contract", "renderer-e2e", "native"],
+      "platforms": ["linux", "windows", "macos"],
       "scope": "existing-product",
       "status": "candidate-mapped",
       "candidate_evidence": [
@@ -352,7 +296,8 @@
         "src/test/global-search-provider.test.ts",
         "src/test/palette-rendered-selection.test.ts",
         "test/apple-repo-browser/palette-focus-journey.mjs",
-        "test/apple-repo-browser/palette-focus-regression.mjs"
+        "test/apple-repo-browser/palette-focus-regression.mjs",
+        "src/test/diff-keyboard-completion.test.tsx"
       ],
       "verified_results": [],
       "gaps": [
@@ -387,15 +332,8 @@
       "priority": "P1",
       "area": "app",
       "journey": "Skeleton/empty/error/retry、慢请求：几何和最终布局一致、不伪造状态、不闪旧数据",
-      "required_levels": [
-        "contract",
-        "renderer-e2e"
-      ],
-      "platforms": [
-        "linux",
-        "windows",
-        "macos"
-      ],
+      "required_levels": ["contract", "renderer-e2e"],
+      "platforms": ["linux", "windows", "macos"],
       "scope": "existing-product",
       "status": "candidate-mapped",
       "candidate_evidence": [
@@ -425,15 +363,8 @@
       "priority": "P1",
       "area": "app",
       "journey": "English/中文、窗口宽度、缩放、Help 搜索、文档跳转：可读无裁切、内容同步",
-      "required_levels": [
-        "contract",
-        "renderer-e2e"
-      ],
-      "platforms": [
-        "linux",
-        "windows",
-        "macos"
-      ],
+      "required_levels": ["contract", "renderer-e2e"],
+      "platforms": ["linux", "windows", "macos"],
       "scope": "existing-product",
       "status": "candidate-mapped",
       "candidate_evidence": [
@@ -463,16 +394,8 @@
       "priority": "P0",
       "area": "rep",
       "journey": "Open Repo/Clone 隔离 Git remote，身份、path、branch 正确，失败不留无效 Repo",
-      "required_levels": [
-        "contract",
-        "renderer-e2e",
-        "native"
-      ],
-      "platforms": [
-        "linux",
-        "windows",
-        "macos"
-      ],
+      "required_levels": ["contract", "renderer-e2e", "native"],
+      "platforms": ["linux", "windows", "macos"],
       "scope": "existing-product",
       "status": "candidate-mapped",
       "candidate_evidence": [
@@ -513,16 +436,8 @@
       "priority": "P0",
       "area": "rep",
       "journey": "Auto Scan 父目录、nested repo、main Worktree、选择批量加入：不误扫、误 clone",
-      "required_levels": [
-        "contract",
-        "renderer-e2e",
-        "native"
-      ],
-      "platforms": [
-        "linux",
-        "windows",
-        "macos"
-      ],
+      "required_levels": ["contract", "renderer-e2e", "native"],
+      "platforms": ["linux", "windows", "macos"],
       "scope": "existing-product",
       "status": "candidate-mapped",
       "candidate_evidence": [
@@ -562,15 +477,8 @@
       "priority": "P1",
       "area": "rep",
       "journey": "Folder Grid/List 默认和记忆、搜索输入位置与无额外文本、重启恢复",
-      "required_levels": [
-        "contract",
-        "renderer-e2e"
-      ],
-      "platforms": [
-        "linux",
-        "windows",
-        "macos"
-      ],
+      "required_levels": ["contract", "renderer-e2e"],
+      "platforms": ["linux", "windows", "macos"],
       "scope": "existing-product",
       "status": "verified",
       "candidate_evidence": [
@@ -615,15 +523,8 @@
       "priority": "P1",
       "area": "rep",
       "journey": "Pinned 顶部 collapse group、Pin/Unpin、Expand/Collapse All：不重复、持久、非独立 Tab",
-      "required_levels": [
-        "contract",
-        "renderer-e2e"
-      ],
-      "platforms": [
-        "linux",
-        "windows",
-        "macos"
-      ],
+      "required_levels": ["contract", "renderer-e2e"],
+      "platforms": ["linux", "windows", "macos"],
       "scope": "existing-product",
       "status": "verified",
       "candidate_evidence": [
@@ -667,15 +568,8 @@
       "priority": "P1",
       "area": "rep",
       "journey": "Grid 空间方向键、键盘 focus、Enter/Shift+Enter、hover/右键：打开准确 checkout",
-      "required_levels": [
-        "contract",
-        "renderer-e2e"
-      ],
-      "platforms": [
-        "linux",
-        "windows",
-        "macos"
-      ],
+      "required_levels": ["contract", "renderer-e2e"],
+      "platforms": ["linux", "windows", "macos"],
       "scope": "existing-product",
       "status": "verified",
       "candidate_evidence": [
@@ -720,16 +614,8 @@
       "priority": "P1",
       "area": "rep",
       "journey": "Copy name/path、alias、默认 Review clone、菜单 IDE/Terminal/Explorer：完整动作及准确目标",
-      "required_levels": [
-        "contract",
-        "renderer-e2e",
-        "native"
-      ],
-      "platforms": [
-        "linux",
-        "windows",
-        "macos"
-      ],
+      "required_levels": ["contract", "renderer-e2e", "native"],
+      "platforms": ["linux", "windows", "macos"],
       "scope": "existing-product",
       "status": "candidate-mapped",
       "candidate_evidence": [
@@ -770,15 +656,8 @@
       "priority": "P0",
       "area": "rep",
       "journey": "多 clone 同名 repo、跨 host 和账户、MR 默认 review repo：精确 identity",
-      "required_levels": [
-        "contract",
-        "renderer-e2e"
-      ],
-      "platforms": [
-        "linux",
-        "windows",
-        "macos"
-      ],
+      "required_levels": ["contract", "renderer-e2e"],
+      "platforms": ["linux", "windows", "macos"],
       "scope": "existing-product",
       "status": "verified",
       "candidate_evidence": [
@@ -826,16 +705,8 @@
       "priority": "P0",
       "area": "git",
       "journey": "Stage/Unstage/Commit、Index/working files/commit SHA 精确验证",
-      "required_levels": [
-        "contract",
-        "renderer-e2e",
-        "native"
-      ],
-      "platforms": [
-        "linux",
-        "windows",
-        "macos"
-      ],
+      "required_levels": ["contract", "renderer-e2e", "native"],
+      "platforms": ["linux", "windows", "macos"],
       "scope": "existing-product",
       "status": "verified",
       "candidate_evidence": [
@@ -916,16 +787,8 @@
       "priority": "P0",
       "area": "git",
       "journey": "Fetch/Pull/Push 真实隔离 remote，冲突、离线、失败：refs 正确，不覆写用户未提交内容",
-      "required_levels": [
-        "contract",
-        "renderer-e2e",
-        "native"
-      ],
-      "platforms": [
-        "linux",
-        "windows",
-        "macos"
-      ],
+      "required_levels": ["contract", "renderer-e2e", "native"],
+      "platforms": ["linux", "windows", "macos"],
       "scope": "existing-product",
       "status": "candidate-mapped",
       "candidate_evidence": [
@@ -968,16 +831,8 @@
       "priority": "P0",
       "area": "git",
       "journey": "Checkout/branch switch/dirty/detached：保护未提交变更，取消无写入",
-      "required_levels": [
-        "contract",
-        "renderer-e2e",
-        "native"
-      ],
-      "platforms": [
-        "linux",
-        "windows",
-        "macos"
-      ],
+      "required_levels": ["contract", "renderer-e2e", "native"],
+      "platforms": ["linux", "windows", "macos"],
       "scope": "existing-product",
       "status": "candidate-mapped",
       "candidate_evidence": [
@@ -1018,16 +873,8 @@
       "priority": "P0",
       "area": "git",
       "journey": "Stash create/apply/pop、Discard：正确状态及确认，失败不误删",
-      "required_levels": [
-        "contract",
-        "renderer-e2e",
-        "native"
-      ],
-      "platforms": [
-        "linux",
-        "windows",
-        "macos"
-      ],
+      "required_levels": ["contract", "renderer-e2e", "native"],
+      "platforms": ["linux", "windows", "macos"],
       "scope": "existing-product",
       "status": "candidate-mapped",
       "candidate_evidence": [
@@ -1070,15 +917,8 @@
       "priority": "P1",
       "area": "git",
       "journey": "History、Tags、Branches、Compare、Blame、搜索/Copy：exact commit/分页",
-      "required_levels": [
-        "contract",
-        "renderer-e2e"
-      ],
-      "platforms": [
-        "linux",
-        "windows",
-        "macos"
-      ],
+      "required_levels": ["contract", "renderer-e2e"],
+      "platforms": ["linux", "windows", "macos"],
       "scope": "existing-product",
       "status": "candidate-mapped",
       "candidate_evidence": [
@@ -1109,16 +949,8 @@
       "priority": "P0",
       "area": "wt",
       "journey": "Create/Open Worktree、同名 branch 不同 repo、切换：真实 Git metadata 对齐",
-      "required_levels": [
-        "contract",
-        "renderer-e2e",
-        "native"
-      ],
-      "platforms": [
-        "linux",
-        "windows",
-        "macos"
-      ],
+      "required_levels": ["contract", "renderer-e2e", "native"],
+      "platforms": ["linux", "windows", "macos"],
       "scope": "existing-product",
       "status": "candidate-mapped",
       "candidate_evidence": [
@@ -1160,17 +992,9 @@
       "id": "GE-WT-002",
       "priority": "P0",
       "area": "wt",
-      "journey": "All Worktrees 查找/排序/打开/Remove clean/dirty：仅 linked，主 workspace 不删，确认预览",
-      "required_levels": [
-        "contract",
-        "renderer-e2e",
-        "native"
-      ],
-      "platforms": [
-        "linux",
-        "windows",
-        "macos"
-      ],
+      "journey": "All Worktrees 查找/排序/打开/Remove clean/dirty：仅 linked，主 workspace 不删，确认预览；Repo Worktrees 表内打开其他 checkout 时进入 Changes，普通 tab 仍恢复原位置；Repo Worktrees 行内操作与原确认、锁定和主工作区限制一致，Repair 保持仓库级",
+      "required_levels": ["contract", "renderer-e2e", "native"],
+      "platforms": ["linux", "windows", "macos"],
       "scope": "existing-product",
       "status": "candidate-mapped",
       "candidate_evidence": [
@@ -1180,7 +1004,8 @@
         "src/test/delete-worktree-preview.test.tsx",
         "src/test/worktree-removal-cleanup.test.tsx",
         "src/test/recent-worktrees-panel.test.tsx",
-        "test/apple-repo-browser/worktree-manager-semantic-check.mjs"
+        "test/apple-repo-browser/worktree-manager-semantic-check.mjs",
+        "test/worktree-table-scroll-check.mjs"
       ],
       "verified_results": [],
       "gaps": [
@@ -1215,16 +1040,8 @@
       "priority": "P0",
       "area": "wt",
       "journey": "Agent 修改多个文件，Follow Latest、观察开关关闭：每个 Git 确认变化准确显示、不抢焦点",
-      "required_levels": [
-        "contract",
-        "renderer-e2e",
-        "native"
-      ],
-      "platforms": [
-        "linux",
-        "windows",
-        "macos"
-      ],
+      "required_levels": ["contract", "renderer-e2e", "native"],
+      "platforms": ["linux", "windows", "macos"],
       "scope": "existing-product",
       "status": "candidate-mapped",
       "candidate_evidence": [
@@ -1265,15 +1082,8 @@
       "priority": "P1",
       "area": "wt",
       "journey": "活动开始/结束/暂停、重连、时间筛选/刷新：无虚构 Editing now",
-      "required_levels": [
-        "contract",
-        "renderer-e2e"
-      ],
-      "platforms": [
-        "linux",
-        "windows",
-        "macos"
-      ],
+      "required_levels": ["contract", "renderer-e2e"],
+      "platforms": ["linux", "windows", "macos"],
       "scope": "existing-product",
       "status": "candidate-mapped",
       "candidate_evidence": [
@@ -1306,16 +1116,9 @@
       "id": "GE-MY-001",
       "priority": "P0",
       "area": "my",
-      "journey": "GitLab/GitHub 多账户 My/Team/Mentioned/Todos：统一列表、来源、计数/状态正确；MR discussion thread 数量与 Detail 一致，未知与零区分，打开 MR 后不保留行高亮；Bitbucket Repo PR 列表已访问完整 Detail 的精确账户代际和原始版本收据、过期/凭据更换/部分结果保持 Unknown",
-      "required_levels": [
-        "contract",
-        "renderer-e2e"
-      ],
-      "platforms": [
-        "linux",
-        "windows",
-        "macos"
-      ],
+      "journey": "GitLab/GitHub 多账户 My/Team/Mentioned/Todos：统一列表、来源、计数/状态正确；MR discussion thread 数量与 Detail 一致，未知与零区分，打开 MR 后不保留行高亮；Bitbucket Repo PR 列表已访问完整 Detail 的精确账户代际和原始版本收据、过期/凭据更换/部分结果保持 Unknown；移除重复个人分类行，默认完整个人队列、保留现有工具栏与实际列表顶部对齐；跨队列统一表头和列样式，混合 provider 下 Mentioned 不伪造额外来源/状态，Todos 共享表面和行样式并保留其数据及操作；GitHub 本地 checkout 已存在时首次打开及重开不误判 Clone，按当前 host/authority/path/provider 证明并重新选用确切 checkout，拒绝同编号跨 provider 碰撞、fork 或相同仓库名误匹配。；Repo MR 列表与 My Works 共享表头、响应列和行单元，保留当前 Repo 与真实 provider 状态",
+      "required_levels": ["contract", "renderer-e2e"],
+      "platforms": ["linux", "windows", "macos"],
       "scope": "existing-product",
       "status": "candidate-mapped",
       "candidate_evidence": [
@@ -1326,6 +1129,7 @@
         "src/test/work-discussion-counts.test.tsx",
         "src/test/mywork-existing-checkout.test.tsx",
         "src/test/pr-list-state-tabs.test.tsx",
+        "test/apple-repo-browser/check.mjs",
         "src-tauri/src/forge/work_discussions.rs",
         "src/test/bitbucket-discussion-counts.test.tsx",
         "src/test/bitbucket-discussion-state.test.tsx",
@@ -1353,20 +1157,11 @@
       "priority": "P0",
       "area": "my",
       "journey": "200+ Repo 分页、同 iid 不同 host：无遗漏重复、显式 partial",
-      "required_levels": [
-        "contract",
-        "renderer-e2e"
-      ],
-      "platforms": [
-        "linux",
-        "windows",
-        "macos"
-      ],
+      "required_levels": ["contract", "renderer-e2e"],
+      "platforms": ["linux", "windows", "macos"],
       "scope": "existing-product",
       "status": "candidate-mapped",
-      "candidate_evidence": [
-        "src/test/mywork-github-pagination.test.tsx"
-      ],
+      "candidate_evidence": ["src/test/mywork-github-pagination.test.tsx"],
       "verified_results": [],
       "gaps": [
         "Verify exact assertion(s) and register executable evidence per level; run exact baseline."
@@ -1388,15 +1183,8 @@
       "priority": "P1",
       "area": "my",
       "journey": "Open/Merged/Closed、Author/Label、搜索、Saved Filter：正确语义与状态持久",
-      "required_levels": [
-        "contract",
-        "renderer-e2e"
-      ],
-      "platforms": [
-        "linux",
-        "windows",
-        "macos"
-      ],
+      "required_levels": ["contract", "renderer-e2e"],
+      "platforms": ["linux", "windows", "macos"],
       "scope": "existing-product",
       "status": "candidate-mapped",
       "candidate_evidence": [
@@ -1425,15 +1213,8 @@
       "priority": "P0",
       "area": "my",
       "journey": "My Work Issues 打开正确 Repo Tab/Issue、无 checkout fallback，不自动 clone",
-      "required_levels": [
-        "contract",
-        "renderer-e2e"
-      ],
-      "platforms": [
-        "linux",
-        "windows",
-        "macos"
-      ],
+      "required_levels": ["contract", "renderer-e2e"],
+      "platforms": ["linux", "windows", "macos"],
       "scope": "existing-product",
       "status": "candidate-mapped",
       "candidate_evidence": [
@@ -1462,15 +1243,8 @@
       "priority": "P0",
       "area": "my",
       "journey": "Watched MR 独立列表、Add Popup、remove，merged/closed 正确",
-      "required_levels": [
-        "contract",
-        "renderer-e2e"
-      ],
-      "platforms": [
-        "linux",
-        "windows",
-        "macos"
-      ],
+      "required_levels": ["contract", "renderer-e2e"],
+      "platforms": ["linux", "windows", "macos"],
       "scope": "existing-product",
       "status": "candidate-mapped",
       "candidate_evidence": [
@@ -1498,16 +1272,8 @@
       "priority": "P0",
       "area": "my",
       "journey": "MR 剪贴板角色判定：Author/Reviewer/Assignee/非本人/未知/重复/账号与 A/B 竞态；只在资格明确时询问，绝不自动 Watch",
-      "required_levels": [
-        "contract",
-        "renderer-e2e",
-        "native"
-      ],
-      "platforms": [
-        "linux",
-        "windows",
-        "macos"
-      ],
+      "required_levels": ["contract", "renderer-e2e", "native"],
+      "platforms": ["linux", "windows", "macos"],
       "scope": "existing-product",
       "status": "candidate-mapped",
       "candidate_evidence": [
@@ -1549,15 +1315,8 @@
       "priority": "P1",
       "area": "my",
       "journey": "顶栏通知数量/mark read、打开 MR/Repo，静默刷新不重刷全页",
-      "required_levels": [
-        "contract",
-        "renderer-e2e"
-      ],
-      "platforms": [
-        "linux",
-        "windows",
-        "macos"
-      ],
+      "required_levels": ["contract", "renderer-e2e"],
+      "platforms": ["linux", "windows", "macos"],
       "scope": "existing-product",
       "status": "candidate-mapped",
       "candidate_evidence": [
@@ -1587,15 +1346,8 @@
       "priority": "P0",
       "area": "mr",
       "journey": "MR 从 My Work、Repo、URL、通知进入：host/repo/iid 正确、Tab 去重",
-      "required_levels": [
-        "contract",
-        "renderer-e2e"
-      ],
-      "platforms": [
-        "linux",
-        "windows",
-        "macos"
-      ],
+      "required_levels": ["contract", "renderer-e2e"],
+      "platforms": ["linux", "windows", "macos"],
       "scope": "existing-product",
       "status": "candidate-mapped",
       "candidate_evidence": [
@@ -1624,15 +1376,8 @@
       "priority": "P0",
       "area": "mr",
       "journey": "Conversation Description、作者、分支、reviewers、assignees、labels、pipeline、approval、Copy：数据准确、not unknown-as-success",
-      "required_levels": [
-        "contract",
-        "renderer-e2e"
-      ],
-      "platforms": [
-        "linux",
-        "windows",
-        "macos"
-      ],
+      "required_levels": ["contract", "renderer-e2e"],
+      "platforms": ["linux", "windows", "macos"],
       "scope": "existing-product",
       "status": "candidate-mapped",
       "candidate_evidence": [
@@ -1663,15 +1408,8 @@
       "priority": "P0",
       "area": "mr",
       "journey": "Draft/Post/Reply/Edit Comment（fake Forge）与确认取消：私有 draft，远端调用一次且目标准确",
-      "required_levels": [
-        "contract",
-        "renderer-e2e"
-      ],
-      "platforms": [
-        "linux",
-        "windows",
-        "macos"
-      ],
+      "required_levels": ["contract", "renderer-e2e"],
+      "platforms": ["linux", "windows", "macos"],
       "scope": "existing-product",
       "status": "candidate-mapped",
       "candidate_evidence": [
@@ -1700,15 +1438,8 @@
       "priority": "P0",
       "area": "mr",
       "journey": "Approve/LGTM/Withdraw/Close/Merge：用户 reviewed 与正式审批区分，权限和 revision gate",
-      "required_levels": [
-        "contract",
-        "renderer-e2e"
-      ],
-      "platforms": [
-        "linux",
-        "windows",
-        "macos"
-      ],
+      "required_levels": ["contract", "renderer-e2e"],
+      "platforms": ["linux", "windows", "macos"],
       "scope": "existing-product",
       "status": "candidate-mapped",
       "candidate_evidence": [
@@ -1738,15 +1469,8 @@
       "priority": "P0",
       "area": "mr",
       "journey": "新 Commit 静默刷新、当前 Diff 有草稿/选区：精确旧版本或明确 reload/stale，不贴错行",
-      "required_levels": [
-        "contract",
-        "renderer-e2e"
-      ],
-      "platforms": [
-        "linux",
-        "windows",
-        "macos"
-      ],
+      "required_levels": ["contract", "renderer-e2e"],
+      "platforms": ["linux", "windows", "macos"],
       "scope": "existing-product",
       "status": "candidate-mapped",
       "candidate_evidence": [
@@ -1781,16 +1505,8 @@
       "priority": "P0",
       "area": "mr",
       "journey": "唯一/模糊/无匹配 Local Changes：真实 source repo/branch 精确关联，远程 Diff 不被更改",
-      "required_levels": [
-        "contract",
-        "renderer-e2e",
-        "native"
-      ],
-      "platforms": [
-        "linux",
-        "windows",
-        "macos"
-      ],
+      "required_levels": ["contract", "renderer-e2e", "native"],
+      "platforms": ["linux", "windows", "macos"],
       "scope": "existing-product",
       "status": "candidate-mapped",
       "candidate_evidence": [
@@ -1830,15 +1546,8 @@
       "priority": "P1",
       "area": "mr",
       "journey": "Conversation 大图/链接/Discussion/折叠/焦点、三布局：正确尺寸和可复制；AI Chat 边界静默、滚动条交互可见且无布局位移",
-      "required_levels": [
-        "contract",
-        "renderer-e2e"
-      ],
-      "platforms": [
-        "linux",
-        "windows",
-        "macos"
-      ],
+      "required_levels": ["contract", "renderer-e2e"],
+      "platforms": ["linux", "windows", "macos"],
       "scope": "existing-product",
       "status": "candidate-mapped",
       "candidate_evidence": [
@@ -1868,16 +1577,9 @@
       "id": "GE-MR-008",
       "priority": "P1",
       "area": "mr",
-      "journey": "Commit/Changes/Review 切换、MR 搜索、独立窗口：保留 context 和 toolbar 功能",
-      "required_levels": [
-        "contract",
-        "renderer-e2e"
-      ],
-      "platforms": [
-        "linux",
-        "windows",
-        "macos"
-      ],
+      "journey": "Commit/Changes/Review 切换、MR 搜索、独立窗口：保留 context 和 toolbar 功能；Commits 与 Repo History 使用一致的提交列表、共享详情概览→Changes 文件树/Diff，Back 保留准确提交、左列表、滚动及 provider comment 权限",
+      "required_levels": ["contract", "renderer-e2e"],
+      "platforms": ["linux", "windows", "macos"],
       "scope": "existing-product",
       "status": "candidate-mapped",
       "candidate_evidence": [
@@ -1886,7 +1588,8 @@
         "src/test/detached-review-navigation.test.ts",
         "src/test/review-workbench.test.ts",
         "src/test/attachment-pr-view.test.tsx",
-        "src/test/detached-window-chrome.test.tsx"
+        "src/test/detached-window-chrome.test.tsx",
+        "src/test/user-mode-actions.test.tsx"
       ],
       "verified_results": [],
       "gaps": [
@@ -1909,15 +1612,8 @@
       "priority": "P0",
       "area": "mr",
       "journey": "401/403/429/5xx、断网、切账户、撤销登录：错误/unknown/empty区分，无跨账户数据",
-      "required_levels": [
-        "contract",
-        "renderer-e2e"
-      ],
-      "platforms": [
-        "linux",
-        "windows",
-        "macos"
-      ],
+      "required_levels": ["contract", "renderer-e2e"],
+      "platforms": ["linux", "windows", "macos"],
       "scope": "existing-product",
       "status": "candidate-mapped",
       "candidate_evidence": [
@@ -1947,15 +1643,8 @@
       "priority": "P1",
       "area": "mr",
       "journey": "Repo 内 MR/Issue 打开/过滤/新建/分页：模拟服务实际状态一致，写入须确认",
-      "required_levels": [
-        "contract",
-        "renderer-e2e"
-      ],
-      "platforms": [
-        "linux",
-        "windows",
-        "macos"
-      ],
+      "required_levels": ["contract", "renderer-e2e"],
+      "platforms": ["linux", "windows", "macos"],
       "scope": "existing-product",
       "status": "candidate-mapped",
       "candidate_evidence": [
@@ -1987,15 +1676,8 @@
       "priority": "P0",
       "area": "dif",
       "journey": "MR/Repo/Commit Diff 的 add/delete/rename/modify、+/−/hunk/行号 exact revision",
-      "required_levels": [
-        "contract",
-        "renderer-e2e"
-      ],
-      "platforms": [
-        "linux",
-        "windows",
-        "macos"
-      ],
+      "required_levels": ["contract", "renderer-e2e"],
+      "platforms": ["linux", "windows", "macos"],
       "scope": "existing-product",
       "status": "candidate-mapped",
       "candidate_evidence": [
@@ -2026,15 +1708,8 @@
       "priority": "P0",
       "area": "dif",
       "journey": "Split/Inline、Diff/Full File、跨所有文件和重启记忆、不可用时合理 fallback",
-      "required_levels": [
-        "contract",
-        "renderer-e2e"
-      ],
-      "platforms": [
-        "linux",
-        "windows",
-        "macos"
-      ],
+      "required_levels": ["contract", "renderer-e2e"],
+      "platforms": ["linux", "windows", "macos"],
       "scope": "existing-product",
       "status": "candidate-mapped",
       "candidate_evidence": [
@@ -2065,15 +1740,8 @@
       "priority": "P0",
       "area": "dif",
       "journey": "All Files、递归改动目录计数、默认折叠、筛选、打开定位只展开祖先",
-      "required_levels": [
-        "contract",
-        "renderer-e2e"
-      ],
-      "platforms": [
-        "linux",
-        "windows",
-        "macos"
-      ],
+      "required_levels": ["contract", "renderer-e2e"],
+      "platforms": ["linux", "windows", "macos"],
       "scope": "existing-product",
       "status": "candidate-mapped",
       "candidate_evidence": [
@@ -2102,15 +1770,8 @@
       "priority": "P1",
       "area": "dif",
       "journey": "Files button、Popover、Opened Files、Pin、Resize：filter/selection/scroll 保留，无多余竖线",
-      "required_levels": [
-        "contract",
-        "renderer-e2e"
-      ],
-      "platforms": [
-        "linux",
-        "windows",
-        "macos"
-      ],
+      "required_levels": ["contract", "renderer-e2e"],
+      "platforms": ["linux", "windows", "macos"],
       "scope": "existing-product",
       "status": "candidate-mapped",
       "candidate_evidence": [
@@ -2142,15 +1803,8 @@
       "priority": "P0",
       "area": "dif",
       "journey": "Unchanged file 精确 snapshot 预览、目录定位、无冗余空行",
-      "required_levels": [
-        "contract",
-        "renderer-e2e"
-      ],
-      "platforms": [
-        "linux",
-        "windows",
-        "macos"
-      ],
+      "required_levels": ["contract", "renderer-e2e"],
+      "platforms": ["linux", "windows", "macos"],
       "scope": "existing-product",
       "status": "candidate-mapped",
       "candidate_evidence": [
@@ -2179,15 +1833,8 @@
       "priority": "P0",
       "area": "dif",
       "journey": "Continuous/Single File、多文件慢加载、lazy rendering：视区优先，取消 stale，保持 anchor",
-      "required_levels": [
-        "contract",
-        "renderer-e2e"
-      ],
-      "platforms": [
-        "linux",
-        "windows",
-        "macos"
-      ],
+      "required_levels": ["contract", "renderer-e2e"],
+      "platforms": ["linux", "windows", "macos"],
       "scope": "existing-product",
       "status": "candidate-mapped",
       "candidate_evidence": [
@@ -2216,15 +1863,8 @@
       "priority": "P0",
       "area": "dif",
       "journey": "Space/Shift+Space hunk、上下文件、左右历史按最终键位；Markdown Diff 同样支持、输入不抢键",
-      "required_levels": [
-        "contract",
-        "renderer-e2e"
-      ],
-      "platforms": [
-        "linux",
-        "windows",
-        "macos"
-      ],
+      "required_levels": ["contract", "renderer-e2e"],
+      "platforms": ["linux", "windows", "macos"],
       "scope": "existing-product",
       "status": "candidate-mapped",
       "candidate_evidence": [
@@ -2261,15 +1901,8 @@
       "priority": "P0",
       "area": "dif",
       "journey": "Split Diff 左/右与普通代码、Markdown 只读 caret、选择/Copy、Unicode/CRLF（不能编辑）",
-      "required_levels": [
-        "contract",
-        "renderer-e2e"
-      ],
-      "platforms": [
-        "linux",
-        "windows",
-        "macos"
-      ],
+      "required_levels": ["contract", "renderer-e2e"],
+      "platforms": ["linux", "windows", "macos"],
       "scope": "existing-product",
       "status": "candidate-mapped",
       "candidate_evidence": [
@@ -2300,15 +1933,8 @@
       "priority": "P0",
       "area": "dif",
       "journey": "Markdown Raw/New/Old/Diff 默认及选择记忆、hydrate 异步位置稳定",
-      "required_levels": [
-        "contract",
-        "renderer-e2e"
-      ],
-      "platforms": [
-        "linux",
-        "windows",
-        "macos"
-      ],
+      "required_levels": ["contract", "renderer-e2e"],
+      "platforms": ["linux", "windows", "macos"],
       "scope": "existing-product",
       "status": "verified",
       "candidate_evidence": [
@@ -2352,15 +1978,8 @@
       "priority": "P1",
       "area": "dif",
       "journey": "PNG/SVG/其它类型/大文件/编码异常，安全 preview、Raw fallback、提示",
-      "required_levels": [
-        "contract",
-        "renderer-e2e"
-      ],
-      "platforms": [
-        "linux",
-        "windows",
-        "macos"
-      ],
+      "required_levels": ["contract", "renderer-e2e"],
+      "platforms": ["linux", "windows", "macos"],
       "scope": "existing-product",
       "status": "candidate-mapped",
       "candidate_evidence": [
@@ -2391,15 +2010,8 @@
       "priority": "P0",
       "area": "dif",
       "journey": "Cmd/Ctrl hover 下划线、same-file/local-var/this/Monorepo Definition：精确 symbol/位置，松键消失",
-      "required_levels": [
-        "contract",
-        "renderer-e2e"
-      ],
-      "platforms": [
-        "linux",
-        "windows",
-        "macos"
-      ],
+      "required_levels": ["contract", "renderer-e2e"],
+      "platforms": ["linux", "windows", "macos"],
       "scope": "existing-product",
       "status": "candidate-mapped",
       "candidate_evidence": [
@@ -2430,15 +2042,8 @@
       "priority": "P0",
       "area": "dif",
       "journey": "Find References/Peek、unchanged/cross-repo 版本：准确 commit 或明确 partial/unsupported",
-      "required_levels": [
-        "contract",
-        "renderer-e2e"
-      ],
-      "platforms": [
-        "linux",
-        "windows",
-        "macos"
-      ],
+      "required_levels": ["contract", "renderer-e2e"],
+      "platforms": ["linux", "windows", "macos"],
       "scope": "existing-product",
       "status": "candidate-mapped",
       "candidate_evidence": [
@@ -2469,17 +2074,8 @@
       "priority": "P0",
       "area": "dif",
       "journey": "file edge gesture：惯性/coasting 不切；重新推动仅一次、反向取消；物理 Mac 另验",
-      "required_levels": [
-        "contract",
-        "renderer-e2e",
-        "native",
-        "physical"
-      ],
-      "platforms": [
-        "linux",
-        "windows",
-        "macos"
-      ],
+      "required_levels": ["contract", "renderer-e2e", "native", "physical"],
+      "platforms": ["linux", "windows", "macos"],
       "scope": "existing-product",
       "status": "candidate-mapped",
       "candidate_evidence": [
@@ -2527,15 +2123,8 @@
       "priority": "P1",
       "area": "dif",
       "journey": "Quick Open、全 MR 搜索、Copy path、syntax/options、跳转/回退：目标正确",
-      "required_levels": [
-        "contract",
-        "renderer-e2e"
-      ],
-      "platforms": [
-        "linux",
-        "windows",
-        "macos"
-      ],
+      "required_levels": ["contract", "renderer-e2e"],
+      "platforms": ["linux", "windows", "macos"],
       "scope": "existing-product",
       "status": "candidate-mapped",
       "candidate_evidence": [
@@ -2566,15 +2155,8 @@
       "priority": "P1",
       "area": "dif",
       "journey": "100+ 文件、大 Full File 连续滚动：bounded DOM/read 请求、不全量 render",
-      "required_levels": [
-        "contract",
-        "renderer-e2e"
-      ],
-      "platforms": [
-        "linux",
-        "windows",
-        "macos"
-      ],
+      "required_levels": ["contract", "renderer-e2e"],
+      "platforms": ["linux", "windows", "macos"],
       "scope": "existing-product",
       "status": "candidate-mapped",
       "candidate_evidence": [
@@ -2603,15 +2185,8 @@
       "priority": "P0",
       "area": "ai",
       "journey": "Review Quick Run 用户 Skill/最近 Skill/无 Skill 的 MR Prompt，一键运行且显示真实来源",
-      "required_levels": [
-        "contract",
-        "renderer-e2e"
-      ],
-      "platforms": [
-        "linux",
-        "windows",
-        "macos"
-      ],
+      "required_levels": ["contract", "renderer-e2e"],
+      "platforms": ["linux", "windows", "macos"],
       "scope": "existing-product",
       "status": "candidate-mapped",
       "candidate_evidence": [
@@ -2639,15 +2214,8 @@
       "priority": "P0",
       "area": "ai",
       "journey": "Review progress/流式/取消/失败/结果、切 Tab/重启：真实状态、历史、partial、stale",
-      "required_levels": [
-        "contract",
-        "renderer-e2e"
-      ],
-      "platforms": [
-        "linux",
-        "windows",
-        "macos"
-      ],
+      "required_levels": ["contract", "renderer-e2e"],
+      "platforms": ["linux", "windows", "macos"],
       "scope": "existing-product",
       "status": "candidate-mapped",
       "candidate_evidence": [
@@ -2676,15 +2244,8 @@
       "priority": "P0",
       "area": "ai",
       "journey": "Finding severity/evidence/side/path/line、recheck/Open Session：精确 anchor、真实原会话",
-      "required_levels": [
-        "contract",
-        "renderer-e2e"
-      ],
-      "platforms": [
-        "linux",
-        "windows",
-        "macos"
-      ],
+      "required_levels": ["contract", "renderer-e2e"],
+      "platforms": ["linux", "windows", "macos"],
       "scope": "existing-product",
       "status": "candidate-mapped",
       "candidate_evidence": [
@@ -2716,15 +2277,8 @@
       "priority": "P0",
       "area": "ai",
       "journey": "Review draft→Post Comment：默认私有、用户确认后向正确 MR 发送一次",
-      "required_levels": [
-        "contract",
-        "renderer-e2e"
-      ],
-      "platforms": [
-        "linux",
-        "windows",
-        "macos"
-      ],
+      "required_levels": ["contract", "renderer-e2e"],
+      "platforms": ["linux", "windows", "macos"],
       "scope": "existing-product",
       "status": "candidate-mapped",
       "candidate_evidence": [
@@ -2753,16 +2307,9 @@
       "id": "GE-AI-005",
       "priority": "P0",
       "area": "ai",
-      "journey": "Chat 当前 MR/Repo/file/selection context、Skill/slash：受控数据、exact revision；Repo Agent 入口与 HTTP Settings 原生 Core UI 上下文、按字段授权及 native revision（含 ABA 失效）、类型化 proposal、确认、Save/readback（CLI Agent principal 待接入）",
-      "required_levels": [
-        "contract",
-        "renderer-e2e"
-      ],
-      "platforms": [
-        "linux",
-        "windows",
-        "macos"
-      ],
+      "journey": "Chat 当前 MR/Repo/file/selection context、Skill/slash：受控数据、exact revision；Repo Agent 入口与 HTTP Settings 原生 Core UI 上下文、按字段授权及 native revision（含 ABA 失效）、类型化 proposal、确认、Save/readback（CLI Agent principal 待接入）；统一顶部 Chat icon，保持 Repo/MR/Settings 实际上下文、开关及授权。；MR Chat 固定指令精简，保留宽泛编码问答、MR URL/精确修订版当前上下文、当轮权限、跨目标写入保护和历史不重复执行，原生权限机制不变。",
+      "required_levels": ["contract", "renderer-e2e"],
+      "platforms": ["linux", "windows", "macos"],
       "scope": "existing-product",
       "status": "candidate-mapped",
       "candidate_evidence": [
@@ -2776,7 +2323,9 @@
         "src-tauri/src/extensions/broker/capability_registry/settings_public_contract.rs",
         "src-tauri/src/extensions/broker/harness_selection/host_context/settings_surface.rs",
         "packages/plugin-api/settings-native-surface.test.mjs",
-        "test/apple-review-browser/ai-context-semantic-check.mjs"
+        "test/apple-review-browser/ai-context-semantic-check.mjs",
+        "src/test/repo-global-search.test.tsx",
+        "scripts/mr-chat-system-prompt.test.mjs"
       ],
       "verified_results": [],
       "gaps": [
@@ -2799,15 +2348,8 @@
       "priority": "P0",
       "area": "ai",
       "journey": "Chat send/补充消息/Copy/取消/恢复：实际 session、先后次序及 queued/steer/unsupported 明确",
-      "required_levels": [
-        "contract",
-        "renderer-e2e"
-      ],
-      "platforms": [
-        "linux",
-        "windows",
-        "macos"
-      ],
+      "required_levels": ["contract", "renderer-e2e"],
+      "platforms": ["linux", "windows", "macos"],
       "scope": "existing-product",
       "status": "candidate-mapped",
       "candidate_evidence": [
@@ -2835,16 +2377,8 @@
       "priority": "P0",
       "area": "ag",
       "journey": "Codex/Claude session discovery、Hook、隔离真实 Worktree 修改、Open Session",
-      "required_levels": [
-        "contract",
-        "renderer-e2e",
-        "native"
-      ],
-      "platforms": [
-        "linux",
-        "windows",
-        "macos"
-      ],
+      "required_levels": ["contract", "renderer-e2e", "native"],
+      "platforms": ["linux", "windows", "macos"],
       "scope": "existing-product",
       "status": "candidate-mapped",
       "candidate_evidence": [
@@ -2887,15 +2421,8 @@
       "priority": "P0",
       "area": "ag",
       "journey": "多 Agent 同 repo/branch/多 worktree、重复/丢失/乱序/断连事件：准确认领、去重/resync",
-      "required_levels": [
-        "contract",
-        "renderer-e2e"
-      ],
-      "platforms": [
-        "linux",
-        "windows",
-        "macos"
-      ],
+      "required_levels": ["contract", "renderer-e2e"],
+      "platforms": ["linux", "windows", "macos"],
       "scope": "existing-product",
       "status": "candidate-mapped",
       "candidate_evidence": [
@@ -2925,16 +2452,8 @@
       "priority": "P0",
       "area": "ag",
       "journey": "原 Session 发 Review Comment/Followup：明确目标确认、失败不创建新 session，不重复",
-      "required_levels": [
-        "contract",
-        "renderer-e2e",
-        "native"
-      ],
-      "platforms": [
-        "linux",
-        "windows",
-        "macos"
-      ],
+      "required_levels": ["contract", "renderer-e2e", "native"],
+      "platforms": ["linux", "windows", "macos"],
       "scope": "existing-product",
       "status": "candidate-mapped",
       "candidate_evidence": [
@@ -2976,15 +2495,8 @@
       "priority": "P1",
       "area": "ag",
       "journey": "Token、Main/SubAgent、费用：真实 usage 与估算/unknown 区分、重试不重复计数",
-      "required_levels": [
-        "contract",
-        "renderer-e2e"
-      ],
-      "platforms": [
-        "linux",
-        "windows",
-        "macos"
-      ],
+      "required_levels": ["contract", "renderer-e2e"],
+      "platforms": ["linux", "windows", "macos"],
       "scope": "existing-product",
       "status": "candidate-mapped",
       "candidate_evidence": [
@@ -3014,16 +2526,8 @@
       "priority": "P1",
       "area": "ag",
       "journey": "Tray/Repositories 活动、时间过滤、状态更新、多窗口：单一状态、不重复通知",
-      "required_levels": [
-        "contract",
-        "renderer-e2e",
-        "native"
-      ],
-      "platforms": [
-        "linux",
-        "windows",
-        "macos"
-      ],
+      "required_levels": ["contract", "renderer-e2e", "native"],
+      "platforms": ["linux", "windows", "macos"],
       "scope": "existing-product",
       "status": "candidate-mapped",
       "candidate_evidence": [
@@ -3067,16 +2571,8 @@
       "priority": "P0",
       "area": "ag",
       "journey": "插件平台新增 OpenCode、Pi Agent 及通用协议 Adapter 对照 Codex：统一体验、能力不足明确降级、不改 Core",
-      "required_levels": [
-        "contract",
-        "renderer-e2e",
-        "native"
-      ],
-      "platforms": [
-        "linux",
-        "windows",
-        "macos"
-      ],
+      "required_levels": ["contract", "renderer-e2e", "native"],
+      "platforms": ["linux", "windows", "macos"],
       "scope": "future-plugin",
       "status": "planned",
       "candidate_evidence": [
@@ -3119,15 +2615,8 @@
       "priority": "P0",
       "area": "int",
       "journey": "Jira link/hover/字段、不同 host/account、未授权失败；不误发送敏感信息",
-      "required_levels": [
-        "contract",
-        "renderer-e2e"
-      ],
-      "platforms": [
-        "linux",
-        "windows",
-        "macos"
-      ],
+      "required_levels": ["contract", "renderer-e2e"],
+      "platforms": ["linux", "windows", "macos"],
       "scope": "existing-product",
       "status": "candidate-mapped",
       "candidate_evidence": [
@@ -3155,16 +2644,8 @@
       "priority": "P0",
       "area": "int",
       "journey": "Chrome/Edge extension→GitEverything：授权 URL 自动前台打开 exact MR；拒绝未允许 host",
-      "required_levels": [
-        "contract",
-        "renderer-e2e",
-        "native"
-      ],
-      "platforms": [
-        "linux",
-        "windows",
-        "macos"
-      ],
+      "required_levels": ["contract", "renderer-e2e", "native"],
+      "platforms": ["linux", "windows", "macos"],
       "scope": "existing-product",
       "status": "candidate-mapped",
       "candidate_evidence": [
@@ -3205,16 +2686,8 @@
       "priority": "P1",
       "area": "int",
       "journey": "Tools/Scripts/Research/Terminal/Automation：用户确认命令/范围与实际结果、无隐式写入",
-      "required_levels": [
-        "contract",
-        "renderer-e2e",
-        "native"
-      ],
-      "platforms": [
-        "linux",
-        "windows",
-        "macos"
-      ],
+      "required_levels": ["contract", "renderer-e2e", "native"],
+      "platforms": ["linux", "windows", "macos"],
       "scope": "existing-product",
       "status": "candidate-mapped",
       "candidate_evidence": [
@@ -3255,15 +2728,8 @@
       "priority": "P1",
       "area": "int",
       "journey": "Security Findings、Code TODO、Pipeline、CI Artifacts：来源、状态、分页、partial/error 真实",
-      "required_levels": [
-        "contract",
-        "renderer-e2e"
-      ],
-      "platforms": [
-        "linux",
-        "windows",
-        "macos"
-      ],
+      "required_levels": ["contract", "renderer-e2e"],
+      "platforms": ["linux", "windows", "macos"],
       "scope": "existing-product",
       "status": "candidate-mapped",
       "candidate_evidence": [
@@ -3302,11 +2768,7 @@
         "physical",
         "packaged"
       ],
-      "platforms": [
-        "linux",
-        "windows",
-        "macos"
-      ],
+      "platforms": ["linux", "windows", "macos"],
       "scope": "existing-product",
       "status": "candidate-mapped",
       "candidate_evidence": [
@@ -3366,17 +2828,8 @@
       "priority": "P0",
       "area": "nat",
       "journey": "Tray macOS 向下、Windows 向上；active Worktrees first、独立时间筛选、点击精确定位",
-      "required_levels": [
-        "contract",
-        "renderer-e2e",
-        "native",
-        "physical"
-      ],
-      "platforms": [
-        "linux",
-        "windows",
-        "macos"
-      ],
+      "required_levels": ["contract", "renderer-e2e", "native", "physical"],
+      "platforms": ["linux", "windows", "macos"],
       "scope": "existing-product",
       "status": "candidate-mapped",
       "candidate_evidence": [
@@ -3424,16 +2877,8 @@
       "priority": "P1",
       "area": "nat",
       "journey": "休眠/唤醒、前后台、离线恢复：准确状态、无高频轮询或重复 Session",
-      "required_levels": [
-        "contract",
-        "renderer-e2e",
-        "native"
-      ],
-      "platforms": [
-        "linux",
-        "windows",
-        "macos"
-      ],
+      "required_levels": ["contract", "renderer-e2e", "native"],
+      "platforms": ["linux", "windows", "macos"],
       "scope": "existing-product",
       "status": "candidate-mapped",
       "candidate_evidence": [
@@ -3474,17 +2919,8 @@
       "priority": "P0",
       "area": "nat",
       "journey": "三平台实际安装、启动、升级、卸载，签名、版本、旧配置数据均核对",
-      "required_levels": [
-        "contract",
-        "renderer-e2e",
-        "native",
-        "packaged"
-      ],
-      "platforms": [
-        "linux",
-        "windows",
-        "macos"
-      ],
+      "required_levels": ["contract", "renderer-e2e", "native", "packaged"],
+      "platforms": ["linux", "windows", "macos"],
       "scope": "existing-product",
       "status": "candidate-mapped",
       "candidate_evidence": [
@@ -3537,17 +2973,8 @@
       "priority": "P0",
       "area": "nat",
       "journey": "Updater 无更新/更新/下载失败/取消/错误签名：拒绝错签、保留原版、manifest 一致",
-      "required_levels": [
-        "contract",
-        "renderer-e2e",
-        "native",
-        "packaged"
-      ],
-      "platforms": [
-        "linux",
-        "windows",
-        "macos"
-      ],
+      "required_levels": ["contract", "renderer-e2e", "native", "packaged"],
+      "platforms": ["linux", "windows", "macos"],
       "scope": "existing-product",
       "status": "candidate-mapped",
       "candidate_evidence": [
@@ -3602,17 +3029,8 @@
       "priority": "P0",
       "area": "nat",
       "journey": "旧 Config 迁移、回滚、并发窗口：保留 Repo/Review/Watch/Session/Tab/Pref、不重复写入",
-      "required_levels": [
-        "contract",
-        "renderer-e2e",
-        "native",
-        "packaged"
-      ],
-      "platforms": [
-        "linux",
-        "windows",
-        "macos"
-      ],
+      "required_levels": ["contract", "renderer-e2e", "native", "packaged"],
+      "platforms": ["linux", "windows", "macos"],
       "scope": "existing-product",
       "status": "candidate-mapped",
       "candidate_evidence": [
@@ -3665,16 +3083,8 @@
       "priority": "P1",
       "area": "nat",
       "journey": "日志导出、保留策略、敏感值：范围准确、无 token/private payload",
-      "required_levels": [
-        "contract",
-        "renderer-e2e",
-        "native"
-      ],
-      "platforms": [
-        "linux",
-        "windows",
-        "macos"
-      ],
+      "required_levels": ["contract", "renderer-e2e", "native"],
+      "platforms": ["linux", "windows", "macos"],
       "scope": "existing-product",
       "status": "candidate-mapped",
       "candidate_evidence": [
@@ -3714,17 +3124,8 @@
       "priority": "P1",
       "area": "nat",
       "journey": "Native 读屏（VoiceOver/NVDA/Orca）、窗口/dialog、键盘/zoom：正确焦点、可读标签",
-      "required_levels": [
-        "contract",
-        "renderer-e2e",
-        "native",
-        "physical"
-      ],
-      "platforms": [
-        "linux",
-        "windows",
-        "macos"
-      ],
+      "required_levels": ["contract", "renderer-e2e", "native", "physical"],
+      "platforms": ["linux", "windows", "macos"],
       "scope": "existing-product",
       "status": "candidate-mapped",
       "candidate_evidence": [
@@ -3778,16 +3179,8 @@
       "priority": "P0",
       "area": "sec",
       "journey": "路径 traversal/symlink、跨账号/repo/host、stale revision、恶意 MR/Repo 文本：拒绝越权、不动数据",
-      "required_levels": [
-        "contract",
-        "renderer-e2e",
-        "native"
-      ],
-      "platforms": [
-        "linux",
-        "windows",
-        "macos"
-      ],
+      "required_levels": ["contract", "renderer-e2e", "native"],
+      "platforms": ["linux", "windows", "macos"],
       "scope": "existing-product",
       "status": "candidate-mapped",
       "candidate_evidence": [
@@ -3830,16 +3223,8 @@
       "priority": "P0",
       "area": "sec",
       "journey": "未许可网络目的地、secret、日志与 Artifact：无泄漏、误动作被拒绝",
-      "required_levels": [
-        "contract",
-        "renderer-e2e",
-        "native"
-      ],
-      "platforms": [
-        "linux",
-        "windows",
-        "macos"
-      ],
+      "required_levels": ["contract", "renderer-e2e", "native"],
+      "platforms": ["linux", "windows", "macos"],
       "scope": "existing-product",
       "status": "candidate-mapped",
       "candidate_evidence": [
@@ -3881,16 +3266,8 @@
       "priority": "P0",
       "area": "sec",
       "journey": "插件平台：恶意 ZIP/Manifest/签名/越权/死循环/慢 Host operation/disable 后晚结果：独立超时、取消、Core 不受影响",
-      "required_levels": [
-        "contract",
-        "renderer-e2e",
-        "native"
-      ],
-      "platforms": [
-        "linux",
-        "windows",
-        "macos"
-      ],
+      "required_levels": ["contract", "renderer-e2e", "native"],
+      "platforms": ["linux", "windows", "macos"],
       "scope": "future-plugin",
       "status": "planned",
       "candidate_evidence": [
@@ -3933,16 +3310,8 @@
       "priority": "P1",
       "area": "perf",
       "journey": "cold start、idle、100+ repos/文件：同机 P50/P95/CPU/RSS 比对、无超预算退化",
-      "required_levels": [
-        "contract",
-        "renderer-e2e",
-        "performance"
-      ],
-      "platforms": [
-        "linux",
-        "windows",
-        "macos"
-      ],
+      "required_levels": ["contract", "renderer-e2e", "performance"],
+      "platforms": ["linux", "windows", "macos"],
       "scope": "existing-product",
       "status": "candidate-mapped",
       "candidate_evidence": [
@@ -3978,16 +3347,8 @@
       "priority": "P1",
       "area": "perf",
       "journey": "多窗口/MR/Repo/Agent 并发、可视区滚动：不重复运行/泄漏、不显示 stale 响应",
-      "required_levels": [
-        "contract",
-        "renderer-e2e",
-        "performance"
-      ],
-      "platforms": [
-        "linux",
-        "windows",
-        "macos"
-      ],
+      "required_levels": ["contract", "renderer-e2e", "performance"],
+      "platforms": ["linux", "windows", "macos"],
       "scope": "existing-product",
       "status": "candidate-mapped",
       "candidate_evidence": [

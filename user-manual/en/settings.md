@@ -20,6 +20,8 @@ The fixed sidebar groups all sections under **Application**, **Git & tools**, **
 
 In **Settings → Appearance → Workspace layout**, select **Horizontal tabs**, **Expanded vertical tabs**, or **Compact vertical tabs**. This updates the same saved preference as the title-bar layout button. Open tabs, current selections and the expanded rail width are retained. Horizontal tabs fit their icon, title and close control; long active MR titles can expand within a cap, and overflowing tabs scroll horizontally.
 
+Drag the expanded Workspace Sidebar divider to its minimum width to enter Compact Mode. Drag the compact divider outward to expand and keep resizing. The layout switch retains the last expanded width; focus the divider and use Home to collapse, Right to expand, or Left/Right to resize.
+
 ![Horizontal workspace: short active MR tab fits its title and close control](../assets/screenshots/workspace-horizontal-short-tab.webp)
 
 [Long active MR, dark mode](../assets/screenshots/workspace-horizontal-long-tab-dark.webp)
@@ -28,11 +30,9 @@ In **Settings → Appearance → Workspace layout**, select **Horizontal tabs**,
 
 In **Settings → Appearance → Interface language**, select **System**, **English**, or **简体中文**. The interface updates once the preference saves; no restart is needed. System selects Simplified Chinese where supported and otherwise uses English. Untranslated app strings stay in English, and the app does not translate native system dialogs, code, branch names, comments, or tool output.
 
-Choose one of **30 themes**: ten light themes with different accent colors, ten white-workspace variants with tinted navigation, and ten dark themes. Teal, Indigo, Amber, Rose, and Ink Gray are available in all three groups. Both light groups use identical neutral white workspace, toolbar, file tree, History, table, and border surfaces; only the floating navigation rail is softly tinted in white-workspace variants. The **Classic White · White workspace** variant uses a soft red tint for navigation and retains GitEverything’s original red accent. **Follow system** uses **Classic White** or **Classic Black** until you pick another light or dark theme. Your choices persist across restarts. Dark variants share a neutral dark workspace with their own accent and a soft navigation tint; Slate retains a cool neutral ramp. Status colors and the meaning of diff additions and deletions are unchanged.
+Choose one of **22 themes**: eleven light themes and eleven dark themes, including **Apple Neutral Light** and **Apple Neutral Dark**. New installations default to **Follow system** using the Apple Neutral pair; existing saved themes and remembered choices remain unchanged. The 20 existing palettes keep their accent colors; all built-in themes use a continuous window surface and flat selected document tabs. If you previously selected a white-workspace variant, the corresponding light palette is restored automatically. **Follow system** remembers light and dark choices independently across restarts. Status and diff colors are unchanged.
 
-![Classic White · White workspace: neutral code and file tree](../assets/screenshots/repo-changes-compact-light-white.webp)
 
-![The same theme in History](../assets/screenshots/repo-history-compact-light-white.webp)
 
 **Dark theme examples**
 

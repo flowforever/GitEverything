@@ -13,6 +13,7 @@ import { lineComposerOpen } from "./whitespace-mode";
 
 export const FILE_VIEW_KEY = "gitdesktop.review.file-view.v1";
 export const MARKDOWN_VIEW_KEY = "gitdesktop.review.markdown-view.v1";
+export const WORD_WRAP_KEY = "gitdesktop.review.word-wrap.v1";
 const EVENT = "gitdesktop-review-view-preferences";
 const memory = new Map<string, string>();
 const markdown = hostMarkdownDiff.resolve(MARKDOWN_DIFF_ID);
@@ -44,6 +45,19 @@ function write(key: string, value: string) {
     recordDiagnostic("diff_toolbar_preference_storage_failed");
   }
   window.dispatchEvent(new Event(EVENT));
+}
+
+function readWordWrap() {
+  return read(WORD_WRAP_KEY) !== "off";
+}
+export function setWordWrapPreference(wrap: boolean) {
+  if (!lineComposerOpen()) write(WORD_WRAP_KEY, wrap ? "on" : "off");
+}
+export function useWordWrapPreference() {
+  return [
+    useSyncExternalStore(subscribe, readWordWrap, () => true),
+    setWordWrapPreference,
+  ] as const;
 }
 
 function readFull() {

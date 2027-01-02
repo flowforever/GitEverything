@@ -1,0 +1,17 @@
+{
+  "kind": "feature",
+  "rationale": "Keep one MR toolbar Chat toggle with no selected border or duplicate collapse arrow, preserve drafts and history, integrate context and attachments into the chat composer, and make model/effort selections independent in a single menu. Suggested prompts fill a draft without running an agent. Synthetic contract and renderer checks do not admit historical evidence.",
+  "fragments": [
+    "changelog.d/changed-mr-chat-composer.md"
+  ],
+  "cases": [
+    "GE-MR-008",
+    "GE-AI-005"
+  ],
+  "assertions": [
+    "src/test/mr-chat.test.tsx",
+    "src/test/mr-chat-pane.test.tsx",
+    "src/test/mr-chat-selection-action.test.tsx",
+    "test/apple-review-browser/check.mjs"
+  ]
+}

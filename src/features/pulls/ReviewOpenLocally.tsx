@@ -4,6 +4,7 @@ import { emitTo } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { usePanelActive } from "@/components/panel-portal";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -34,6 +35,8 @@ import {
   resolveTarget,
   sameCheckout,
 } from "@/lib/git/worktree-default-path";
+import { shortcutAria, shortcutTitle } from "@/lib/hotkeys/hint";
+import { useHotkeyAction } from "@/lib/hotkeys/hotkeys";
 import { useT } from "@/lib/i18n/runtime";
 import { refuseWhileOffline } from "@/lib/offline-writes";
 import type { RecentRepo } from "@/lib/settings/api";
@@ -45,6 +48,7 @@ import { useLatestRef } from "@/lib/use-latest-ref";
 import type { MrChatIdentity } from "./mr-chat/context";
 
 type Props = {
+  binding?: string | null;
   identity: MrChatIdentity;
   url: string;
   provider: ForgeProvider;
@@ -345,6 +349,13 @@ export function ReviewOpenLocally(props: Props) {
     }
   }
 
+  const panelActive = usePanelActive();
+  const binding = props.binding;
+  useHotkeyAction(
+    "pr-open-locally",
+    () => menuChanged(!open),
+    panelActive && !busy,
+  );
   const mrAvailable = !!(
     targets?.matched ||
     (targets?.primary && !targets.unverifiedFork && props.canCreate)
@@ -364,7 +375,8 @@ export function ReviewOpenLocally(props: Props) {
             size="icon-xs"
             disabled={busy}
             aria-label={t("Open locally")}
-            title={t("Open locally")}
+            title={shortcutTitle(t("Open locally"), binding)}
+            aria-keyshortcuts={shortcutAria(binding)}
           />
         }
       >

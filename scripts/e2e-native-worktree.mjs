@@ -23,10 +23,18 @@ const norm = (p) =>
     : p.replace(/\/+$/, "");
 const tabId = (p) => JSON.stringify(["repository", norm(p)]);
 
-// The linked .git entry can exist before the asynchronous app mutation has
-// resolved. Require the actual create form to hand off to the visible list
-// dialog before inspecting the resulting checkout; never retry the write.
-export function nativeWorktreeCreationComplete(doc, computedStyle) {
+// Read only the exact visible inline Worktrees page and row. Menu actions
+// live in a Base UI popup, not inside the old inline Remove button. Serialize
+// this helper into the actual native WebView; it never clicks or changes Git.
+export function nativeWorktreeRowMenu(
+  doc,
+  computedStyle,
+  expectedPath,
+  branch,
+  windows,
+  primary,
+  open,
+) {
   const visible = (element) => {
     if (!element || element.closest("[hidden], [aria-hidden='true'], [inert]"))
       return false;
@@ -37,19 +45,92 @@ export function nativeWorktreeCreationComplete(doc, computedStyle) {
       rect.height > 0 &&
       element.getClientRects().length > 0 &&
       style.visibility === "visible" &&
-      style.display !== "none"
+      style.display !== "none" &&
+      style.opacity !== "0"
     );
   };
-  const dialogs = Array.from(
-    doc.querySelectorAll('[data-slot="dialog-content"][data-open]'),
-  ).filter(visible);
-  if (dialogs.length !== 1 || doc.querySelector("#wt-new-branch")) return false;
-  const dialog = dialogs[0];
-  const title = dialog.querySelector('[data-slot="dialog-title"]');
-  const list = dialog.querySelector('[role="listbox"][aria-label="Worktrees"]');
-  return (
-    visible(title) && title.textContent.trim() === "Worktrees" && visible(list)
-  );
+  const normal = (p) =>
+    (windows ? p.replace(/\\/g, "/").toLowerCase() : p).replace(/\/+$/, "");
+  const only = (elements) => elements.length === 1 ? elements[0] : null;
+  const disabled = (element) =>
+    element.disabled || element.getAttribute("aria-disabled") === "true" ||
+    element.hasAttribute("data-disabled");
+  const exactId = (element) =>
+    !!element.id &&
+    only(Array.from(doc.querySelectorAll("[id]")).filter(n => n.id === element.id)) === element;
+  if (
+    Array.from(doc.querySelectorAll('[data-slot="dialog-content"][data-open]')).some(visible) ||
+    doc.querySelector("#wt-new-branch")
+  ) return null;
+  const page = only(Array.from(doc.querySelectorAll(".ge-worktrees-page")).filter(visible));
+  if (!page) return null;
+  const row = only(Array.from(page.querySelectorAll("li.ge-worktree-row")).filter(r => {
+    if (!visible(r)) return false;
+    const path = only(Array.from(r.querySelectorAll("button[data-wt-page-path]")).filter(visible));
+    return path && normal(path.getAttribute("data-wt-page-path")) === expectedPath;
+  }));
+  if (!row) return null;
+  const pathButton = only(Array.from(row.querySelectorAll("button[data-wt-page-path]")).filter(visible));
+  const branchLabel = only(Array.from(row.querySelectorAll("span[title]")).filter(n =>
+    visible(n) && n.getAttribute("title") === branch && n.textContent.trim() === branch));
+  const rowKind = only(Array.from(row.querySelectorAll("p")).filter(n =>
+    visible(n) && n.textContent.trim() === (primary ? "Current · Primary" : "Linked")));
+  if (!pathButton || !branchLabel || !rowKind ||
+      (primary ? row.getAttribute("data-current") !== "true" || !disabled(pathButton) :
+        row.getAttribute("data-current") === "true" || disabled(pathButton))) return null;
+  const trigger = only(Array.from(row.querySelectorAll(
+    'button[data-slot="dropdown-menu-trigger"][aria-haspopup="menu"]')).filter(n =>
+    visible(n) && n.getAttribute("aria-label") === "Actions for " + branch));
+  if (!trigger || !exactId(trigger) || disabled(trigger) ||
+      trigger.getAttribute("aria-expanded") !== String(open)) return null;
+  const repair = Array.from(page.querySelectorAll("button")).filter(n =>
+    visible(n) && n.textContent.trim() === "Repair links");
+  if (repair.length > 1 || repair.some(disabled)) return null;
+  const result = {
+    triggerId: trigger.id,
+    rowPath: pathButton.getAttribute("data-wt-page-path"),
+    repairAvailable: repair.length === 1,
+  };
+  const menus = Array.from(doc.querySelectorAll(
+    '[data-slot="dropdown-menu-content"][data-open][role="menu"]')).filter(visible);
+  if (!open) return menus.length === 0 ? result : null;
+  const menu = only(menus);
+  if (!menu || !exactId(menu) || trigger.getAttribute("aria-controls") !== menu.id ||
+      (menu.getAttribute("aria-labelledby") && menu.getAttribute("aria-labelledby") !== trigger.id)) return null;
+  const item = only(Array.from(menu.querySelectorAll(
+    '[data-slot="dropdown-menu-item"][role="menuitem"]')).filter(n =>
+    visible(n) && n.textContent.trim().startsWith("Remove worktree")));
+  if (!item || !exactId(item) || item.getAttribute("data-variant") !== "destructive" ||
+      item.textContent.trim() !== (primary ? "Remove worktree… (primary)" : "Remove worktree…") ||
+      (primary ? item.getAttribute("aria-disabled") !== "true" : disabled(item))) return null;
+  return {...result, menuId: menu.id, removeId: item.id, removeDisabled: primary};
+}
+
+// Inline New worktree now closes after successful creation. A missing form
+// alone is insufficient: the actual new linked row and Repair links control
+// must be visible on the same inline page. Git creation checks still follow.
+export function nativeWorktreeCreationComplete(
+  doc, computedStyle, expectedPath, branch, windows, rowState = nativeWorktreeRowMenu,
+) {
+  return rowState(doc, computedStyle, expectedPath, branch, windows, false, false)?.repairAvailable === true;
+}
+
+// The actual destructive confirmation must identify our exact linked path and
+// branch before any cancel or confirm button is used, never the primary.
+export function nativeWorktreeRemovalDialog(doc, computedStyle, expectedPath, branch, windows) {
+  const visible = n => n && n.getClientRects().length > 0 &&
+    !n.closest("[hidden], [aria-hidden='true'], [inert]") &&
+    computedStyle(n).visibility === "visible" && computedStyle(n).display !== "none" &&
+    computedStyle(n).opacity !== "0";
+  const normal = p => (windows ? p.replace(/\\/g, "/").toLowerCase() : p).replace(/\/+$/, "");
+  const dialogs = Array.from(doc.querySelectorAll('[data-slot="dialog-content"][data-open]')).filter(visible);
+  if (dialogs.length !== 1) return false;
+  const d = dialogs[0], title = d.querySelector('[data-slot="dialog-title"]');
+  if (!visible(title) || title.textContent.trim() !== "Delete this worktree?") return false;
+  const paths = Array.from(d.querySelectorAll("span")).filter(n => visible(n) && normal(n.textContent) === expectedPath);
+  const branches = Array.from(d.querySelectorAll('[data-slot="dialog-description"] span')).filter(n =>
+    visible(n) && n.textContent.trim() === branch);
+  return paths.length === 1 && branches.length === 1;
 }
 
 export async function testNativeWorktree(args) {
@@ -369,25 +450,42 @@ async function testOneNativeWorktree(
     });
   };
   await openWorktrees();
-  // The primary checkout must have a correctly disabled Remove action.
-  // Inspect its exact row and its actual accessible reason, never attempt it.
-  const primaryProtected = await until(
-    () =>
-      dom(`
-    const p = ${JSON.stringify(norm(repo))};
-    const row = Array.from(document.querySelectorAll("li.ge-worktree-row")).find(r => {
-      const b = r.querySelector("button[data-wt-page-path]");
-      const value = b?.getAttribute("data-wt-page-path");
-      if (!value) return false;
-      return ${process.platform === "win32" ? 'value.replace(/\\\\/g,"/").toLowerCase()' : "value"} === p;
-    });
-    const remove = Array.from(row?.querySelectorAll("button") ?? []).find(b => b.innerText.trim() === "Remove");
-    const reason = remove?.getAttribute("aria-describedby")?.split(/\\s+/).map(id => document.getElementById(id)?.textContent).join(" ");
-    return !!remove && (remove.disabled || remove.getAttribute("aria-disabled") === "true") && reason?.includes("The primary worktree can't be removed.");
-  `),
-    "primary Worktree removal protected",
+  // Prove the real primary-row menu action is disabled, never select it.
+  const rowState = (expectedPath, name, primary, open) =>
+    dom(
+      "return (" + nativeWorktreeRowMenu.toString() +
+      ")(document, element => window.getComputedStyle(element)," +
+      [expectedPath, name, process.platform === "win32", primary, open].map(v => JSON.stringify(v)).join(",") + ");",
+    );
+  const byId = (id) => '[id=' + JSON.stringify(id) + ']';
+  const openRowMenu = async (expectedPath, name, primary) => {
+    assert.equal(await isActive(tabId(repo)), true);
+    guard();
+    const beforeMenu = await until(
+      () => rowState(expectedPath, name, primary, false),
+      "exact visible closed Worktree row menu " + name,
+    );
+    await click("css selector", byId(beforeMenu.triggerId));
+    const opened = await until(
+      () => rowState(expectedPath, name, primary, true),
+      "exact visible owned Worktree popup " + name,
+    );
+    assert.equal(opened.triggerId, beforeMenu.triggerId);
+    return opened;
+  };
+  const primaryMenu = await openRowMenu(expectedRepo, "main", true);
+  assert.equal(primaryMenu.removeDisabled, true);
+  assert.equal(primaryMenu.repairAvailable, false, "Repair links requires a linked checkout");
+  await shot("native-worktree-primary-protected.png");
+  // Close the exact same visible menu trigger; do not click any menu item.
+  await click("css selector", byId(primaryMenu.triggerId));
+  const closedPrimary = await until(
+    () => rowState(expectedRepo, "main", true, false),
+    "primary menu closed without a removal dialog",
   );
-  assert.equal(primaryProtected, true);
+  assert.equal(closedPrimary.triggerId, primaryMenu.triggerId);
+  assert.equal(git("worktree", "list", "--porcelain"), before);
+  guard();
   await until(
     () =>
       dom(`
@@ -402,7 +500,7 @@ async function testOneNativeWorktree(
   await until(
     () =>
       dom(
-        "return Boolean(document.querySelector('#wt-new-branch'))&&Boolean(document.querySelector('#wt-path'))",
+        "const d=[...document.querySelectorAll('[data-slot=\"dialog-content\"][data-open]')].filter(x=>x.getClientRects().length>0); return d.length===1&&d[0].querySelector('[data-slot=\"dialog-title\"]')?.textContent.trim()==='New worktree'&&Boolean(d[0].querySelector('#wt-new-branch'))&&Boolean(d[0].querySelector('#wt-path'))&&!d[0].querySelector('[aria-label=\"Back to worktrees\"]')",
       ),
     "actual New worktree dialog",
   );
@@ -433,9 +531,11 @@ async function testOneNativeWorktree(
       dom(
         "return (" +
           nativeWorktreeCreationComplete.toString() +
-          ")(document, element => window.getComputedStyle(element));",
+          ")(document, element => window.getComputedStyle(element)," +
+          [expectedLinked, branch, process.platform === "win32"].map(v => JSON.stringify(v)).join(",") +
+          ",(" + nativeWorktreeRowMenu.toString() + "));",
       ),
-    "actual Worktree creation mutation completed in visible list dialog",
+    "actual Worktree creation mutation completed in exact visible inline row",
     60000,
   );
   await until(
@@ -464,24 +564,6 @@ async function testOneNativeWorktree(
   assert.equal(git("rev-parse", "HEAD"), head);
   assert.equal(git("write-tree"), tree);
   assert.equal(git("status", "--porcelain"), "");
-  await until(
-    () =>
-      dom(
-        'return Boolean(document.querySelector(\'[data-slot="dialog-content"][data-open] button[data-slot="dialog-close"]\'))',
-      ),
-    "real list dialog after creation",
-  );
-  await click(
-    "css selector",
-    '[data-slot="dialog-content"][data-open] button[data-slot="dialog-close"]',
-  );
-  await until(
-    () =>
-      dom(
-        "return !document.querySelector('[data-slot=\"dialog-content\"][data-open]')",
-      ),
-    "Worktrees list dialog closed",
-  );
   const linkedNorm = norm(linked);
   const rowPath = await until(
     () =>
@@ -636,12 +718,23 @@ async function testOneNativeWorktree(
   await click("css selector", "button[id=" + JSON.stringify(origTab) + "]");
   await until(() => isActive(tabId(repo)), "main Repository tab active");
   await openWorktrees();
-  const rowXPath =
-    "//li[contains(concat(' ',normalize-space(@class),' '),' ge-worktree-row ')][.//button[@data-wt-page-path='" +
-    rowPath +
-    "']]";
-  const remove = () => textButton("Remove", rowXPath);
-  const dialog = "//*[@data-slot='dialog-content' and @data-open]";
+  const dialog =
+    "//*[@data-slot='dialog-content' and @data-open and .//*[@data-slot='dialog-title' and normalize-space(.)='Delete this worktree?']]";
+  const exactRemovalDialog = () =>
+    dom(
+      "return (" + nativeWorktreeRemovalDialog.toString() +
+      ")(document, element => window.getComputedStyle(element)," +
+      [expectedLinked, branch, process.platform === "win32"].map(v => JSON.stringify(v)).join(",") + ");",
+    );
+  const remove = async () => {
+    const menu = await openRowMenu(expectedLinked, branch, false);
+    assert.equal(menu.removeDisabled, false);
+    assert.equal(menu.repairAvailable, true);
+    assert.equal(norm(menu.rowPath), expectedLinked);
+    assert.deepEqual(await rowState(expectedLinked, branch, false, true), menu);
+    await click("css selector", byId(menu.removeId));
+    await until(exactRemovalDialog, "actual exact linked Worktree removal dialog");
+  };
   const preview = () =>
     until(
       () =>
@@ -666,11 +759,13 @@ async function testOneNativeWorktree(
     );
     assert.equal(linkedGit("status", "--porcelain"), "");
     assert.equal(git("rev-parse", "HEAD"), head);
+    assert.equal(await exactRemovalDialog(), true);
     await textButton("Remove worktree", dialog);
   } else {
     await remove();
     await preview();
     await shot("native-worktree-remove-preview.png");
+    assert.equal(await exactRemovalDialog(), true);
     await textButton("Cancel", dialog);
     await until(
       () =>
@@ -696,6 +791,7 @@ async function testOneNativeWorktree(
     );
     assert.equal(git("rev-parse", "HEAD"), head);
     assert.equal(linkedGit("branch", "--show-current"), branch);
+    assert.equal(await exactRemovalDialog(), true);
     await textButton("Force remove", dialog);
   }
   await until(
@@ -722,6 +818,11 @@ async function testOneNativeWorktree(
       ),
     "removed row absent",
   );
+  const afterRemoval = await until(
+    () => rowState(expectedRepo, "main", true, false),
+    "actual primary inline row after removal",
+  );
+  assert.equal(afterRemoval.repairAvailable, false, "Repair links disappears after last linked checkout removal");
   await shot("native-worktree-removed.png");
   record(
     "GE-WT-002",

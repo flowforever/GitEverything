@@ -372,6 +372,22 @@ it("uses exact commit file reads and retires old search sessions when commit cha
   vi.unstubAllGlobals();
 });
 
+it("uses one icon-only Repository Chat toggle and restores the originating tab", async () => {
+  wrap(<RepositoryView />);
+  const user = userEvent.setup();
+  const toggle = await screen.findByRole("button", { name: "AI Chat" });
+  expect(toggle.closest(".ge-repo-toolbar")).not.toBeNull();
+  expect(toggle).toHaveTextContent("");
+  expect(toggle).toHaveAttribute("aria-pressed", "false");
+  await user.click(toggle);
+  await waitFor(() => expect(useUiStore.getState().repoTab).toBe("agent"));
+  expect(toggle).toHaveAttribute("aria-pressed", "true");
+  expect(screen.getAllByRole("button", { name: "AI Chat" })).toEqual([toggle]);
+  await user.click(toggle);
+  await waitFor(() => expect(useUiStore.getState().repoTab).toBe("changes"));
+  expect(toggle).toHaveAttribute("aria-pressed", "false");
+});
+
 it("opens global keyword search from the actual RepositoryView header", async () => {
   wrap(<RepositoryView />);
   const dialog = await typed("Search working changes");

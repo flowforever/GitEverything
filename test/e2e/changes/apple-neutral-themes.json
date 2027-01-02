@@ -1,0 +1,19 @@
+{
+  "kind": "feature",
+  "rationale": "Add Apple Neutral Light/Dark defaults without modifying valid stored theme choices or earlier exact alias migrations. Use a host-owned shared material with transparent chrome, flat workspace seats, unchanged geometry and semantic/code colors. Existing compact single-seat containment/motion marker remains a geometry assertion, not evidence of the retired edge paint; the current borderless/radial-material and accessibility assertions supersede only the visual contract. Historical results are unchanged.",
+  "fragments": [
+    "changelog.d/added-apple-neutral-themes.md"
+  ],
+  "cases": [
+    "GE-APP-007"
+  ],
+  "assertions": [
+    "src/test/theme-preferences.test.ts",
+    "src/test/appearance-resources.test.tsx",
+    "src/test/external-theme-host.test.tsx",
+    "scripts/settings-heal.test.mjs",
+    "test/apple-review-browser/check.mjs",
+    "src/test/settings-written-publish.test.ts",
+    "test/ui-control-material-browser/check.mjs"
+  ]
+}

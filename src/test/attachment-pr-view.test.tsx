@@ -21,10 +21,12 @@ import { RemotePrView } from "@/features/pulls/RemotePrView";
 import { ReviewDocumentPanels } from "@/features/review-windows/ReviewDocumentPanels";
 import { attachmentDiscard, attachmentStage } from "@/lib/attachments/api";
 import {
+  forgeCommitComments,
   forgeIssueList,
   forgeIssueView,
   forgePrApprovals,
   forgePrComment,
+  forgePrCommitDiff,
   forgePrDiff,
   forgePrEdit,
   forgePrMergeability,
@@ -33,6 +35,7 @@ import {
   forgePrView,
   forgeStatus,
   gitBranches,
+  gitObjectsPresent,
 } from "@/lib/git/api";
 import { gitlabWorkMrStatuses } from "@/lib/git/api/gitlab-work";
 import { repoOriginPath, validateRepo } from "@/lib/git/api/repo";
@@ -70,11 +73,13 @@ vi.mock("@/lib/settings/api", async (importOriginal) => ({
 vi.mock("@/lib/git/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/git/api")>()),
   forgeStatus: vi.fn(),
+  forgeCommitComments: vi.fn(),
   forgeIssueList: vi.fn(),
   forgeIssueView: vi.fn(),
   forgePrView: vi.fn(),
   forgePrApprovals: vi.fn(),
   forgePrComment: vi.fn(),
+  forgePrCommitDiff: vi.fn(),
   forgePrDiff: vi.fn(),
   forgePrRequestChanges: vi.fn(async () => undefined),
   forgePrEdit: vi.fn(),
@@ -84,6 +89,7 @@ vi.mock("@/lib/git/api", async (importOriginal) => ({
   })),
   forgePrSetDraft: vi.fn(async () => undefined),
   gitBranches: vi.fn(),
+  gitObjectsPresent: vi.fn(),
 }));
 vi.mock("@/lib/git/api/repo", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/git/api/repo")>()),
@@ -231,6 +237,9 @@ beforeEach(() => {
   });
   vi.mocked(forgePrView).mockImplementation(async () => pr());
   vi.mocked(forgePrDiff).mockResolvedValue("");
+  vi.mocked(forgePrCommitDiff).mockResolvedValue("");
+  vi.mocked(forgeCommitComments).mockResolvedValue([]);
+  vi.mocked(gitObjectsPresent).mockResolvedValue(false);
   vi.mocked(forgePrApprovals).mockResolvedValue({
     viewerHasApproved: false,
     approvedBy: [],
@@ -289,6 +298,285 @@ function mount(
   );
   return client;
 }
+
+it("keeps the Commits rail and selected rows while retargeting exact commit diffs", async () => {
+  stubCanvas();
+  const old = "b".repeat(40),
+    newer = "c".repeat(40);
+  const patch = (path: string, text: string) =>
+    `diff --git a/${path} b/${path}\n--- a/${path}\n+++ b/${path}\n@@ -0,0 +1 @@\n+${text}\n`;
+  const nextDiff = deferred<string>();
+  vi.mocked(forgePrView).mockResolvedValue({
+    ...pr(),
+    commits: [
+      {
+        oid: old,
+        headline: "First provider commit",
+        author: "demo",
+        date: "2026-12-30T00:00:00Z",
+        messageBody: "First commit body",
+      },
+      {
+        oid: newer,
+        headline: "Second provider commit",
+        author: "demo",
+        date: "2026-12-31T00:00:00Z",
+        messageBody: "Second commit body",
+      },
+    ],
+  });
+  vi.mocked(forgePrCommitDiff).mockImplementation((_repo, _number, oid) =>
+    oid === old
+      ? Promise.resolve(patch("a.ts", "firstOnly"))
+      : nextDiff.promise,
+  );
+  mount();
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole("button", { name: "Commits (2)" }));
+  const rail = await screen.findByRole("complementary", {
+    name: "MR commit navigation",
+  });
+  const first = within(rail).getByRole("button", {
+    name: "First provider commit",
+  });
+  const second = within(rail).getByRole("button", {
+    name: "Second provider commit",
+  });
+  expect(first).toHaveAttribute("aria-current", "true");
+  expect(
+    await screen.findByRole("heading", { name: "First provider commit" }),
+  ).toBeVisible();
+  const overview = await screen.findByRole("region", {
+    name: "Commit details",
+  });
+  const firstFile = await within(overview).findByRole("button", {
+    name: /a\.ts/,
+  });
+  const commitHost = overview.closest("[data-mr-commit-oid]");
+  expect(commitHost).not.toBeNull();
+  expect(forgePrCommitDiff).toHaveBeenCalledWith(REPO, 7, old);
+  const separator = within(rail).getByRole("separator", {
+    name: "Resize MR commit navigation",
+  });
+  const size = Number(separator.getAttribute("aria-valuenow"));
+  fireEvent.keyDown(separator, { key: "ArrowRight" });
+  expect(Number(separator.getAttribute("aria-valuenow"))).toBeGreaterThan(size);
+  expect(firstFile).toBeVisible();
+  await user.click(await screen.findByRole("button", { name: /a\.ts/ }));
+  // jsdom has no geometry; the shared DetailRail correctly collapses at width
+  // zero, so exercise its real expand affordance before inspecting the tree.
+  const expand = screen.queryByRole("button", { name: "Expand file list" });
+  if (expand) await user.click(expand);
+  await screen.findByRole("treeitem", { name: /a\.ts/ });
+  expect(document.querySelector(`[data-mr-commit-oid="${old}"]`)).toBe(
+    commitHost,
+  );
+  expect(within(rail).queryByRole("treeitem")).not.toBeInTheDocument();
+  await user.click(
+    screen.getByRole("button", { name: "Back to commit details" }),
+  );
+  expect(
+    await screen.findByRole("region", { name: "Commit details" }),
+  ).toBeVisible();
+  expect(document.querySelector(`[data-mr-commit-oid="${old}"]`)).toBe(
+    commitHost,
+  );
+  await user.click(second);
+  expect(
+    screen.getByRole("complementary", { name: "MR commit navigation" }),
+  ).toBe(rail);
+  expect(
+    within(rail).getByRole("button", { name: "First provider commit" }),
+  ).toBe(first);
+  expect(second).toHaveAttribute("aria-current", "true");
+  expect(second).toHaveFocus();
+  expect(
+    screen.getByRole("heading", { name: "Second provider commit" }),
+  ).toBeVisible();
+  await waitFor(() =>
+    expect(forgePrCommitDiff).toHaveBeenCalledWith(REPO, 7, newer),
+  );
+  expect(
+    screen.queryByRole("button", { name: /a\.ts/ }),
+  ).not.toBeInTheDocument();
+  expect(
+    screen.getByRole("button", { name: "Open commit changes" }),
+  ).toBeDisabled();
+  await act(async () => nextDiff.resolve(patch("b.ts", "secondOnly")));
+  await user.click(await screen.findByRole("button", { name: /b\.ts/ }));
+  const expandAgain = screen.queryByRole("button", {
+    name: "Expand file list",
+  });
+  if (expandAgain) await user.click(expandAgain);
+  await screen.findByRole("treeitem", { name: /b\.ts/ });
+  expect(
+    screen.queryByRole("treeitem", { name: /a\.ts/ }),
+  ).not.toBeInTheDocument();
+  first.scrollIntoView = vi.fn();
+  fireEvent.keyDown(second, { key: "ArrowUp" });
+  expect(first).toHaveFocus();
+  await screen.findByRole("button", { name: /a\.ts/ });
+  expect(screen.queryByRole("treeitem")).not.toBeInTheDocument();
+  expect(screen.getByText("First commit body")).toBeVisible();
+  const filter = within(rail).getByRole("textbox", {
+    name: "Filter loaded commits",
+  });
+  await user.type(filter, "Second provider");
+  expect(
+    within(rail).queryByRole("button", { name: "First provider commit" }),
+  ).not.toBeInTheDocument();
+  expect(
+    within(rail).getByRole("button", { name: "Second provider commit" }),
+  ).toBeVisible();
+  expect(screen.getByText("First commit body")).toBeVisible();
+  expect(forgePrComment).not.toHaveBeenCalled();
+});
+
+it("keeps the MR commit host through overview Retry, drill-in and retained patch refresh", async () => {
+  // This test exercises retention after the real diff viewer has loaded, not
+  // how quickly CI transforms its heavy lazy module. Resolve that same module
+  // up front; the drill-in still renders its actual content via Suspense.
+  await import("@/features/diff/DiffSurface");
+  stubCanvas();
+  const oid = "f".repeat(40);
+  const patch =
+    "diff --git a/keep.ts b/keep.ts\n--- a/keep.ts\n+++ b/keep.ts\n@@ -0,0 +1 @@\n+retainedCommitLine\n";
+  const firstRetry = deferred<string>();
+  const refreshRetry = deferred<string>();
+  vi.mocked(forgePrView).mockResolvedValue({
+    ...pr(),
+    commits: [
+      {
+        oid,
+        headline: "Retried provider commit",
+        author: "demo",
+        date: "2026-12-31T00:00:00Z",
+        messageBody: "Keep commit metadata",
+      },
+    ],
+  });
+  vi.mocked(forgePrCommitDiff)
+    .mockRejectedValueOnce(new Error("Initial commit patch unavailable"))
+    .mockImplementationOnce(() => firstRetry.promise)
+    .mockRejectedValueOnce(new Error("Refresh failed"))
+    .mockImplementationOnce(() => refreshRetry.promise);
+  const client = mount();
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole("button", { name: "Commits (1)" }));
+  const overview = await screen.findByRole("region", {
+    name: "Commit details",
+  });
+  const host = overview.closest<HTMLElement>("[data-mr-commit-oid]");
+  if (!host) throw Error("MR commit host missing");
+  expect(within(host).getByText("Keep commit metadata")).toBeVisible();
+  const first = await within(host).findByRole("button", {
+    name: "Retry",
+  });
+  expect(
+    within(host).getByRole("button", { name: "Open commit changes" }),
+  ).toBeDisabled();
+  await user.click(first);
+  await waitFor(() => expect(host).toHaveFocus());
+  expect(document.querySelector(`[data-mr-commit-oid="${oid}"]`)).toBe(host);
+  await act(async () => firstRetry.resolve(patch));
+  await user.click(
+    await within(host).findByRole("button", { name: /keep\.ts/ }),
+  );
+  expect(document.querySelector(`[data-mr-commit-oid="${oid}"]`)).toBe(host);
+  const expand = screen.queryByRole("button", { name: "Expand file list" });
+  if (expand) await user.click(expand);
+  const row = await within(host).findByRole("treeitem", { name: /keep\.ts/ });
+  await waitFor(() => expect(host).toHaveTextContent("retainedCommitLine"));
+  await act(async () => {
+    await client.refetchQueries({
+      predicate: (q) =>
+        q.queryKey.includes("commit-diff") && q.queryKey.at(-1) === oid,
+    });
+  });
+  const retry = await within(host).findByRole("button", {
+    name: "Retry loading this commit's changes",
+  });
+  expect(host).toHaveTextContent("retainedCommitLine");
+  expect(within(host).getByRole("treeitem", { name: /keep\.ts/ })).toBe(row);
+  await user.click(retry);
+  expect(host).toHaveTextContent("retainedCommitLine");
+  expect(document.querySelector(`[data-mr-commit-oid="${oid}"]`)).toBe(host);
+  await act(async () => refreshRetry.resolve(patch));
+  await waitFor(() =>
+    expect(
+      within(host).queryByRole("button", {
+        name: "Retry loading this commit's changes",
+      }),
+    ).not.toBeInTheDocument(),
+  );
+  expect(document.activeElement).not.toBe(document.body);
+  expect(within(host).getByRole("treeitem", { name: /keep\.ts/ })).toBe(row);
+  await user.click(
+    within(host).getByRole("button", { name: "Back to commit details" }),
+  );
+  expect(
+    within(host).getByRole("region", { name: "Commit details" }),
+  ).toBeVisible();
+  expect(document.querySelector(`[data-mr-commit-oid="${oid}"]`)).toBe(host);
+});
+
+it("restores the persisted Commit selection and reads only its exact patch", async () => {
+  stubCanvas();
+  const oidA = "d".repeat(40),
+    oidB = "e".repeat(40);
+  const details = {
+    ...pr(),
+    commits: [
+      {
+        oid: oidA,
+        headline: "Older commit",
+        author: "demo",
+        date: "2026-12-30T00:00:00Z",
+        messageBody: "Old body",
+      },
+      {
+        oid: oidB,
+        headline: "Restored commit",
+        author: "demo",
+        date: "2026-12-31T00:00:00Z",
+        messageBody: "Restored body",
+      },
+    ],
+  };
+  vi.mocked(forgePrView).mockResolvedValue(details);
+  vi.mocked(forgePrCommitDiff).mockClear();
+  const state = useUiStore.getState();
+  const doc = {
+    host: "gitlab.com",
+    repoFullName: "owner/repo",
+    number: 7,
+    title: details.title,
+    repoPath: REPO,
+    repoName: "repo",
+    url: details.url,
+    section: "commits" as const,
+    selectedCommitOid: oidB,
+  };
+  try {
+    useUiStore.setState({
+      workDocuments: { documents: [doc], activeId: documentId(doc) },
+    });
+    mount();
+    expect(
+      await screen.findByRole("heading", { name: "Restored commit" }),
+    ).toBeVisible();
+    expect(screen.getByRole("button", { name: "Older commit" })).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: "Restored commit" }),
+    ).toHaveAttribute("aria-current", "true");
+    await waitFor(() =>
+      expect(forgePrCommitDiff).toHaveBeenCalledWith(REPO, 7, oidB),
+    );
+    expect(forgePrCommitDiff).not.toHaveBeenCalledWith(REPO, 7, oidA);
+  } finally {
+    useUiStore.setState(state);
+  }
+});
 
 it.each(
   [
@@ -994,9 +1282,14 @@ describe("RemotePrView header disclosure", () => {
     expect(metadata).toHaveTextContent("feat");
     expect(metadata).toHaveTextContent("main");
     expect(openLocally).not.toHaveTextContent("Open locally");
-    expect(openLocally).toHaveAttribute("title", "Open locally");
+    expect(openLocally).toHaveAttribute("title", "Open locally (Alt+O)");
+    expect(openLocally).toHaveAttribute("aria-keyshortcuts", "Alt+O");
     expect(button("MR Link")).not.toHaveTextContent("MR Link");
-    expect(button("MR Link")).toHaveAttribute("title", "Open MR in browser");
+    expect(button("MR Link")).toHaveAttribute(
+      "title",
+      "Open MR in browser (Alt+R)",
+    );
+    expect(button("MR Link")).toHaveAttribute("aria-keyshortcuts", "Alt+R");
     for (const [name, branch] of [
       ["Copy source branch name", "feat"],
       ["Copy target branch name", "main"],

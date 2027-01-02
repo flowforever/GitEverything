@@ -51,13 +51,10 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function Draft({ onCollapse }: { onCollapse: () => void }) {
+function Draft() {
   const [value, setValue] = useState("");
   return (
     <aside>
-      <button type="button" aria-label="Collapse MR chat" onClick={onCollapse}>
-        Collapse
-      </button>
       <textarea
         aria-label="Unsent MR question"
         value={value}
@@ -125,9 +122,7 @@ function mount() {
             onRequest={requested}
           />
         </div>
-        <MrChatPane>
-          {({ onCollapse }) => <Draft onCollapse={onCollapse} />}
-        </MrChatPane>
+        <MrChatPane>{() => <Draft />}</MrChatPane>
       </div>
     );
   }

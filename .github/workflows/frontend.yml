@@ -180,6 +180,39 @@ jobs:
           node test/tab-switch-browser/check.mjs || status=1
           exit "$status"
 
+      # Explicit broad design-audit opt-in. Runs on this PR's exact checked-out
+      # source, reusing the already-built shared fixture graph above. No native
+      # or historical E2E admission, and never runs on routine stable releases.
+      - name: Review full theme and layout matrix
+        if: ${{ always() && !cancelled() && needs.pr380_frontend_retention.outputs.frontend_complete != 'true' && github.event_name == 'pull_request' && contains(github.event.pull_request.body || '', '[visual-matrix-review]') }}
+        env:
+          GE_MATRIX_DIST: ${{ runner.temp }}/giteverything-fixtures
+          GE_MATRIX_OUTPUT: ${{ runner.temp }}/giteverything-visuals/full-matrix
+          CHROME_BIN: google-chrome
+        run: |
+          python3 -m venv "$RUNNER_TEMP/ge-visual-review-venv"
+          "$RUNNER_TEMP/ge-visual-review-venv/bin/pip" install 'Pillow==12.0.0'
+          export GE_MATRIX_PYTHON="$RUNNER_TEMP/ge-visual-review-venv/bin/python"
+          set -euo pipefail
+          output="$GE_MATRIX_OUTPUT"
+          mkdir -p "$output"
+          test -f "$GE_MATRIX_DIST/test/desktop-layout-browser/fixture.html"
+          test -f "$GE_MATRIX_DIST/test/apple-repo-browser/fixture.html"
+          test -f "$GE_MATRIX_DIST/test/apple-review-browser/fixture.html"
+          (cd "$GE_MATRIX_DIST" && find . -type f -print0 | sort -z | xargs -0 sha256sum) > "$output/build-assets.sha256"
+          # Two independent shards, one fixture build and same exact checkout.
+          # Preserve both return codes, even if one shard finds failures.
+          GE_MATRIX_MODE=light GE_MATRIX_OUTPUT="$output/light" node test/theme-matrix-browser/check.mjs &
+          light=$!
+          GE_MATRIX_MODE=dark GE_MATRIX_OUTPUT="$output/dark" node test/theme-matrix-browser/check.mjs &
+          dark=$!
+          status=0
+          wait "$light" || status=1
+          wait "$dark" || status=1
+          node test/theme-matrix-browser/verify.mjs "$output" || status=1
+          "$GE_MATRIX_PYTHON" test/theme-matrix-browser/verify-artifacts.py "$output" || status=1
+          exit "$status"
+
       - name: Retain synthetic visual checks
         if: always() && needs.pr380_frontend_retention.outputs.frontend_complete != 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7

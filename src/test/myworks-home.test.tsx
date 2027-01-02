@@ -127,7 +127,7 @@ function WorkTabsHost() {
 }
 
 describe("GitLab work home", () => {
-  it("opens directly to the unchanged scopes and work controls without summary cards or card-only reads", async () => {
+  it("opens directly to all personal work without duplicate category tabs and preserves the top work controls", async () => {
     settings.hideAi = false;
     settings.recentRepos = [
       {
@@ -139,11 +139,12 @@ describe("GitLab work home", () => {
     const { container } = show(true);
     await screen.findByText("No open items in this category.");
 
-    const scope = screen.getByRole("group", {
-      name: "Personal merge request scope",
-    });
-    expect(scope).toHaveAttribute("data-workspace-toolbar-align");
-    expect(scope.parentElement).toHaveClass("flex-col");
+    expect(
+      screen.queryByRole("group", { name: "Personal merge request scope" }),
+    ).toBeNull();
+    const body = container.querySelector("[data-workspace-toolbar-align]");
+    expect(body).toHaveClass("flex-1");
+    expect(body?.parentElement).toHaveClass("flex-col");
     expect(container.querySelector(".ge-work-overview")).toBeNull();
     expect(container.querySelector(".ge-overview-grid")).toBeNull();
     expect(container.querySelector(".ge-overview-card")).toBeNull();
@@ -155,14 +156,15 @@ describe("GitLab work home", () => {
     ]) {
       expect(screen.queryByRole("heading", { name })).toBeNull();
     }
-    expect(
-      within(scope)
-        .getAllByRole("button")
-        .map((button) => button.textContent),
-    ).toEqual(["All my work", "Assigned to me", "Reviewing", "My MRs", "Team"]);
-    expect(
-      within(scope).getByRole("button", { name: "All my work" }),
-    ).toHaveAttribute("aria-pressed", "true");
+    for (const name of [
+      "All my work",
+      "Assigned to me",
+      "Reviewing",
+      "My MRs",
+      "Team",
+    ]) {
+      expect(screen.queryByRole("button", { name })).toBeNull();
+    }
     expect(
       screen.getByRole("group", { name: "My Work controls" }),
     ).toBeVisible();
@@ -186,44 +188,91 @@ describe("GitLab work home", () => {
       "git_worktree_list_user",
     );
 
-    for (const [name, section] of [
-      ["Assigned to me", "assigned"],
-      ["Reviewing", "reviewing"],
-      ["My MRs", "authored"],
-    ]) {
-      fireEvent.click(within(scope).getByRole("button", { name }));
-      await waitFor(() => expect(fetchedScopes()).toContain(section));
-      expect(within(scope).getByRole("button", { name })).toHaveAttribute(
-        "aria-pressed",
-        "true",
-      );
+    const header = screen.getByRole("group", { name: "My Work controls" });
+    const queues = within(header).getByRole("combobox", {
+      name: "Work queues",
+    });
+    expect(queues).toHaveValue("mine");
+    expect(
+      within(header).getByRole("combobox", { name: "Filter by author" }),
+    ).toBeVisible();
+    expect(
+      within(header).getByRole("combobox", { name: "Filter by label" }),
+    ).toBeVisible();
+    expect(
+      within(header).getByRole("button", { name: "Add filter" }),
+    ).toBeVisible();
+    expect(
+      within(header).getByRole("button", { name: "Watch MR" }),
+    ).toBeVisible();
+    for (const name of ["Open", "Merged", "Closed"]) {
+      expect(within(header).getByRole("button", { name })).toBeVisible();
     }
-    fireEvent.click(screen.getByRole("button", { name: "Merged" }));
+    fireEvent.click(within(header).getByRole("button", { name: "Merged" }));
     await waitFor(() =>
       expect(
         calls.some(
           ({ command, args }) =>
             command === "gitlab_work_items" &&
-            args?.section === "authored" &&
+            args?.section === "mine" &&
             args?.status === "merged",
         ),
       ).toBe(true),
     );
-    fireEvent.click(within(scope).getByRole("button", { name: "Team" }));
-    expect(screen.getByRole("combobox", { name: "Work queues" })).toHaveValue(
-      "team",
-    );
-    expect(within(scope).getByRole("button", { name: "Team" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
-    fireEvent.change(screen.getByRole("combobox", { name: "Work queues" }), {
-      target: { value: "watched" },
-    });
+    fireEvent.change(queues, { target: { value: "team" } });
+    expect(queues).toHaveValue("team");
+    expect(
+      within(header).getByRole("button", { name: /Configure labels/ }),
+    ).toBeVisible();
+    fireEvent.change(queues, { target: { value: "mentioned" } });
+    await waitFor(() => expect(fetchedScopes()).toContain("mentioned"));
+    fireEvent.change(queues, { target: { value: "mine" } });
+    await waitFor(() => expect(queues).toHaveValue("mine"));
+    expect(fetchedScopes()).not.toContain("assigned");
+    expect(fetchedScopes()).not.toContain("reviewing");
+    expect(fetchedScopes()).not.toContain("authored");
+    fireEvent.change(queues, { target: { value: "watched" } });
     expect(
       screen.queryByRole("group", { name: "Personal merge request scope" }),
     ).toBeNull();
     expect(screen.getByRole("button", { name: "Add Watch" })).toBeVisible();
+  });
+
+  it("renders Todos with the shared work-list panel and real todo metadata in both layouts", async () => {
+    for (const verticalTabs of [false, true]) {
+      useUiStore.setState({ view: "mywork", workCategory: "todos" });
+      const view = show(verticalTabs);
+      await screen.findByText("Review git.one.test");
+      const table = view.container.querySelector("[data-work-todo-table]")!;
+      expect(table).toHaveClass("work-list", "overflow-hidden");
+      const heading = table.firstElementChild as HTMLElement;
+      for (const label of ["To-dos", "Updated", "Actions"]) {
+        expect(within(heading).getByText(label)).toBeVisible();
+      }
+      expect(table).not.toHaveTextContent("Pipeline");
+      const row = screen
+        .getByText("Review git.one.test")
+        .closest("[data-work-todo-row]")!;
+      expect(row).toHaveClass("min-h-[52px]", "border-b");
+      expect(
+        within(row as HTMLElement).getByText("git.one.test"),
+      ).toBeVisible();
+      expect(
+        within(row as HTMLElement).getByText("MergeRequest"),
+      ).toBeVisible();
+      expect(
+        within(row as HTMLElement).getByRole("button", {
+          name: "Mark complete: Review git.one.test",
+        }),
+      ).toBeEnabled();
+      expect(
+        within(row as HTMLElement).getByRole("button", {
+          name: /^Review git.one.test/,
+        }),
+      ).toBeVisible();
+      expect(screen.getByRole("list", { name: "GitLab to-dos" })).toBeVisible();
+      view.unmount();
+    }
   });
 
   it("creates, edits, and removes a custom queue without changing Team labels", async () => {

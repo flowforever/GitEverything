@@ -25,6 +25,7 @@ const invoke = vi.hoisted(() => vi.fn());
 const nativeEvents = vi.hoisted(() => ({
   handler: null as null | ((event: { payload: unknown }) => void),
   unlisten: vi.fn(),
+  fail: false,
 }));
 vi.mock("@tauri-apps/api/window", () => ({
   getCurrentWindow: () => ({
@@ -32,6 +33,7 @@ vi.mock("@tauri-apps/api/window", () => ({
       name: string,
       handler: (event: { payload: unknown }) => void,
     ) => {
+      if (nativeEvents.fail) throw Error("listener unavailable");
       if (name !== "user-mode-actions-invalidated")
         throw Error("unexpected native event");
       nativeEvents.handler = handler;
@@ -41,14 +43,16 @@ vi.mock("@tauri-apps/api/window", () => ({
 }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke, isTauri: () => true }));
 const settings = vi.hoisted(() => ({
-  bindings: new Map<string, string>(),
+  bindings: new Map<string, string | null>(),
   ready: true,
+  fetching: false,
 }));
 vi.mock("@/lib/settings/queries", () => ({
-  useSettings: () => ({ isSuccess: settings.ready, isFetching: false }),
-}));
-vi.mock("@/lib/hotkeys/hotkeys", () => ({
-  useEffectiveBindings: () => settings.bindings,
+  useSettings: () => ({
+    isSuccess: settings.ready,
+    isFetching: settings.fetching,
+    data: { hotkeys: Object.fromEntries(settings.bindings) },
+  }),
 }));
 
 const exact = {
@@ -97,6 +101,8 @@ const catalogRaw = {
   workerAvailable: true,
   actions: [{ exact, action: declaration }],
 };
+const mrScope = { repoPath: "/synthetic/repo", headSha: "d".repeat(40) };
+const mrCatalog = { ...catalogRaw, expiresInMs: 300000 };
 function entry() {
   const catalog = decodeUserModeActionCatalog(catalogRaw);
   if (!catalog) throw Error("fixture catalog");
@@ -138,21 +144,31 @@ function fill() {
 beforeEach(() => {
   invoke.mockReset();
   nativeEvents.handler = null;
+  nativeEvents.fail = false;
   nativeEvents.unlisten.mockReset();
   settings.bindings.clear();
   settings.ready = true;
+  settings.fetching = false;
 });
 describe("bounded native user-mode actions", () => {
   it("opens the actual MR Extension actions dialog in the window modal layer, not the isolated content panel", async () => {
-    invoke.mockResolvedValue({ ...catalogRaw, actions: [] });
+    invoke.mockResolvedValue(mrCatalog);
     render(
       <div className="gd-desktop-content isolate" data-testid="isolated-review">
         <PanelPortalBoundary>
-          <UserModeActionSlot surface="mr" contextKey="fixture" />
+          <UserModeActionSlot
+            surface="mr"
+            contextKey="fixture"
+            mrScope={mrScope}
+          />
         </PanelPortalBoundary>
       </div>,
     );
-    fireEvent.click(screen.getByRole("button", { name: "Extension actions" }));
+    const trigger = await screen.findByRole("button", {
+      name: "Extension actions",
+    });
+    trigger.focus();
+    fireEvent.click(trigger);
     const popup = await screen.findByRole("dialog", {
       name: "Extension actions",
     });
@@ -169,11 +185,228 @@ describe("bounded native user-mode actions", () => {
         screen.queryByRole("dialog", { name: "Extension actions" }),
       ).toBeNull(),
     );
+    await waitFor(() => expect(trigger).toHaveFocus());
+    expect(invoke).toHaveBeenCalledWith("executable_user_mode_action_catalog", {
+      mrScope,
+    });
     expect(
       invoke.mock.calls.every(
         ([command]) => command === "executable_user_mode_action_catalog",
       ),
     ).toBe(true);
+  });
+
+  it.each([
+    ["empty", { ...mrCatalog, actions: [] }],
+    [
+      "wrong surface",
+      {
+        ...mrCatalog,
+        actions: [
+          { exact, action: { ...declaration, surfaces: ["form", "settings"] } },
+        ],
+      },
+    ],
+    ["no matching checkout", { ...mrCatalog, targetPrepared: false }],
+    ["unavailable Worker", { ...mrCatalog, workerAvailable: false }],
+    ["unproven expiration", catalogRaw],
+    ["malformed expiry", { ...mrCatalog, expiresInMs: -1 }],
+  ])(
+    "hides unavailable MR toolbar action slot: %s",
+    async (_label, unavailableCatalog) => {
+      invoke.mockResolvedValue(unavailableCatalog);
+      render(
+        <UserModeActionSlot
+          surface="mr"
+          contextKey="fixture"
+          mrScope={mrScope}
+        />,
+      );
+      await waitFor(() => expect(invoke).toHaveBeenCalledTimes(1));
+      await act(async () => {
+        /* flush the settled native catalog */
+      });
+      expect(
+        screen.queryByRole("button", { name: "Extension actions" }),
+      ).toBeNull();
+    },
+  );
+  it("keeps missing MR checkout hidden and Settings discovery independently accessible", async () => {
+    invoke.mockResolvedValue({
+      ...catalogRaw,
+      actions: [],
+      targetPrepared: false,
+    });
+    const view = render(
+      <UserModeActionSlot surface="mr" contextKey="missing" />,
+    );
+    expect(invoke).not.toHaveBeenCalled();
+    expect(
+      screen.queryByRole("button", { name: "Extension actions" }),
+    ).toBeNull();
+    view.rerender(
+      <UserModeActionSlot surface="settings" contextKey="settings" />,
+    );
+    const trigger = screen.getByRole("button", { name: "Extension actions" });
+    expect(invoke).not.toHaveBeenCalled();
+    fireEvent.click(trigger);
+    expect(
+      await screen.findByRole("dialog", { name: "Extension actions" }),
+    ).toBeVisible();
+    await waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith(
+        "executable_user_mode_action_catalog",
+        undefined,
+      ),
+    );
+    expect(
+      screen.getByRole("button", { name: "Refresh extension actions" }),
+    ).toBeVisible();
+  });
+  it("shows a context-menu action, revokes it on native invalidation, and ignores stale MR responses", async () => {
+    const pending: Array<(value: unknown) => void> = [];
+    const contextOnly = {
+      ...mrCatalog,
+      actions: [
+        {
+          exact,
+          action: { ...declaration, surfaces: ["form", "contextMenu"] },
+        },
+      ],
+    };
+    invoke.mockImplementation(() => new Promise((done) => pending.push(done)));
+    const view = render(
+      <UserModeActionSlot surface="mr" contextKey="first" mrScope={mrScope} />,
+    );
+    await waitFor(() => expect(pending).toHaveLength(1));
+    const second = { ...mrScope, headSha: "e".repeat(40) };
+    view.rerender(
+      <UserModeActionSlot surface="mr" contextKey="second" mrScope={second} />,
+    );
+    await waitFor(() => expect(pending).toHaveLength(2));
+    await act(async () => pending[0](contextOnly));
+    expect(
+      screen.queryByRole("button", { name: "Extension actions" }),
+    ).toBeNull();
+    await act(async () => pending[1](contextOnly));
+    const trigger = await screen.findByRole("button", {
+      name: "Extension actions",
+    });
+    fireEvent.click(trigger);
+    expect(
+      await screen.findByRole("button", { name: /Inspect.*demo.action/ }),
+    ).toBeVisible();
+    await act(async () => nativeEvents.handler?.({ payload: null }));
+    expect(
+      screen.queryByRole("button", { name: "Extension actions" }),
+    ).toBeNull();
+    expect(
+      screen.queryByRole("dialog", { name: "Extension actions" }),
+    ).toBeNull();
+    await waitFor(() => expect(pending).toHaveLength(3));
+    await act(async () => pending[2]({ ...mrCatalog, actions: [] }));
+    expect(
+      screen.queryByRole("button", { name: "Extension actions" }),
+    ).toBeNull();
+    view.rerender(
+      <UserModeActionSlot
+        surface="mr"
+        contextKey="second"
+        mrScope={second}
+        active={false}
+      />,
+    );
+    expect(nativeEvents.unlisten).toHaveBeenCalledTimes(2);
+  });
+  it("keeps the MR slot hidden when native lifecycle observation is unavailable", async () => {
+    nativeEvents.fail = true;
+    invoke.mockResolvedValue(mrCatalog);
+    render(
+      <UserModeActionSlot
+        surface="mr"
+        contextKey="fixture"
+        mrScope={mrScope}
+      />,
+    );
+    await act(async () => {
+      /* allow failed listener to settle */
+    });
+    await act(async () => window.dispatchEvent(new Event("focus")));
+    expect(invoke).not.toHaveBeenCalled();
+    expect(
+      screen.queryByRole("button", { name: "Extension actions" }),
+    ).toBeNull();
+  });
+  it("refreshes a closed MR toolbar when the window regains focus", async () => {
+    invoke
+      .mockResolvedValueOnce({ ...mrCatalog, actions: [] })
+      .mockResolvedValue(mrCatalog);
+    render(
+      <UserModeActionSlot
+        surface="mr"
+        contextKey="fixture"
+        mrScope={mrScope}
+      />,
+    );
+    await waitFor(() => expect(invoke).toHaveBeenCalledTimes(1));
+    await act(async () => window.dispatchEvent(new Event("focus")));
+    expect(
+      await screen.findByRole("button", { name: "Extension actions" }),
+    ).toBeVisible();
+    expect(invoke).toHaveBeenCalledTimes(2);
+  });
+  it("retires a closed MR slot on native scope expiry", async () => {
+    invoke
+      .mockResolvedValueOnce({ ...mrCatalog, expiresInMs: 80 })
+      .mockResolvedValue({ ...mrCatalog, targetPrepared: false });
+    render(
+      <UserModeActionSlot
+        surface="mr"
+        contextKey="fixture"
+        mrScope={mrScope}
+      />,
+    );
+    expect(
+      await screen.findByRole("button", { name: "Extension actions" }),
+    ).toBeVisible();
+    await waitFor(() => expect(invoke).toHaveBeenCalledTimes(2));
+    expect(
+      screen.queryByRole("button", { name: "Extension actions" }),
+    ).toBeNull();
+  });
+  it("rechecks the matching scoped catalog and passes the same scope to native action submission", async () => {
+    invoke
+      .mockResolvedValueOnce(mrCatalog)
+      .mockResolvedValueOnce(mrCatalog)
+      .mockImplementationOnce(async (_cmd, args) => ({
+        ...result,
+        requestId: args.requestId,
+      }));
+    render(
+      <UserModeActionSlot
+        surface="mr"
+        contextKey="fixture"
+        mrScope={mrScope}
+      />,
+    );
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Extension actions" }),
+    );
+    fireEvent.click(
+      await screen.findByRole("button", { name: /Inspect.*demo.action/ }),
+    );
+    fill();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Submit for native confirmation" }),
+    );
+    await waitFor(() => expect(invoke).toHaveBeenCalledTimes(3));
+    expect(invoke.mock.calls[1]).toEqual([
+      "executable_user_mode_action_catalog",
+      { mrScope },
+    ]);
+    expect(invoke.mock.calls[2][0]).toBe("executable_user_mode_action_run");
+    expect(invoke.mock.calls[2][1]).toMatchObject({ mrScope });
+    expect(await screen.findByText("Actual result")).toBeVisible();
   });
 
   it("strictly rejects unknown fields, forged identity, shortcut alias and invalid table", () => {
@@ -376,7 +609,32 @@ describe("bounded native user-mode actions", () => {
     expect(invoke).not.toHaveBeenCalled();
   });
 
+  it("does not consume the reserved Repositories Alt+9 chord for a scoped action", () => {
+    const catalog = decodeUserModeActionCatalog({
+      ...catalogRaw,
+      actions: [{ exact, action: { ...declaration, shortcut: "alt+9" } }],
+    });
+    if (!catalog) throw Error("fixture catalog");
+    render(
+      <UserModeActionMenu
+        catalog={catalog}
+        surface="settings"
+        onRefresh={() => undefined}
+      />,
+    );
+    const button = screen.getByRole("button", { name: /Inspect.*demo.action/ });
+    button.focus();
+    expect(
+      fireEvent.keyDown(button, { altKey: true, key: "9", code: "Digit9" }),
+    ).toBe(true);
+    expect(
+      screen.queryByRole("button", { name: "Submit for native confirmation" }),
+    ).toBeNull();
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
   it("keeps a free scoped Alt+9 chord out of focused typeahead and editable targets, but opens the form from the ordinary button", () => {
+    settings.bindings.set("open-repositories", null);
     const catalog = decodeUserModeActionCatalog({
       ...catalogRaw,
       actions: [{ exact, action: { ...declaration, shortcut: "alt+9" } }],
@@ -425,6 +683,47 @@ describe("bounded native user-mode actions", () => {
     ).toBeVisible();
     expect(invoke).not.toHaveBeenCalled();
   });
+  it.each([
+    ["reassigned", "alt+o", true, false, false],
+    ["custom claimant", null, true, false, true],
+    ["settings pending", null, false, false, false],
+    ["settings refreshing", null, true, true, false],
+  ] as const)(
+    "uses only trusted effective Core ownership for scoped Alt+9: %s",
+    (_name, repositoryBinding, ready, fetching, claimed) => {
+      const catalog = decodeUserModeActionCatalog({
+        ...catalogRaw,
+        actions: [{ exact, action: { ...declaration, shortcut: "alt+9" } }],
+      });
+      if (!catalog) throw Error("fixture catalog");
+      settings.bindings.set("open-repositories", repositoryBinding);
+      if (claimed) settings.bindings.set("command-palette", "alt+9");
+      settings.ready = ready;
+      settings.fetching = fetching;
+      render(
+        <UserModeActionMenu
+          catalog={catalog}
+          surface="settings"
+          onRefresh={() => undefined}
+        />,
+      );
+      const button = screen.getByRole("button", {
+        name: /Inspect.*demo.action/,
+      });
+      button.focus();
+      const free = ready && !fetching && !claimed;
+      expect(button.querySelector("kbd") !== null).toBe(free);
+      expect(
+        fireEvent.keyDown(button, { altKey: true, key: "9", code: "Digit9" }),
+      ).toBe(!free);
+      expect(
+        screen.queryByRole("button", {
+          name: "Submit for native confirmation",
+        }) !== null,
+      ).toBe(free);
+      expect(invoke).not.toHaveBeenCalled();
+    },
+  );
   it("invalidates the current catalog and coalesces scoped events without admitting stale read or running a guest", async () => {
     const pending: Array<(value: unknown) => void> = [];
     invoke.mockImplementation(() => new Promise((done) => pending.push(done)));

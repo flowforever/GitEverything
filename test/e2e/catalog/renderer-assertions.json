@@ -3,28 +3,56 @@
   "scope": "Partial real Chromium fixture subchecks, not complete Case or native/packaged/physical evidence.",
   "checks": [
     {
+      "id": "GE-MY-001",
+      "check": "repo-mr-shared-worklist-table",
+      "suite": "repo",
+      "variants": ["repo/1440", "repo/1024"]
+    },
+    {
+      "id": "GE-APP-003",
+      "check": "workspace-sidebar-drag-compact-and-back",
+      "suite": "desktop",
+      "variants": ["vertical/light/1440"]
+    },
+    {
       "id": "GE-APP-007",
       "check": "single-edge-conversation-actions-and-checkout-seam",
       "suite": "control-material",
-      "variants": ["vertical/warm-paper", "compact/soft-lavender", "horizontal/dark"]
+      "variants": [
+        "vertical/warm-paper",
+        "compact/soft-lavender",
+        "horizontal/dark"
+      ]
     },
     {
       "id": "GE-APP-007",
       "check": "single-edge-repository-buttons-and-search",
       "suite": "control-material",
-      "variants": ["vertical/warm-paper", "compact/soft-lavender", "horizontal/dark"]
+      "variants": [
+        "vertical/warm-paper",
+        "compact/soft-lavender",
+        "horizontal/dark"
+      ]
     },
     {
       "id": "GE-APP-007",
       "check": "compact-tab-single-edge-mid-transition-and-settled",
       "suite": "control-material",
-      "variants": ["compact/warm-paper", "compact/soft-lavender", "compact/dark"]
+      "variants": [
+        "compact/warm-paper",
+        "compact/soft-lavender",
+        "compact/dark"
+      ]
     },
     {
       "id": "GE-DIF-002",
       "check": "soft-diff-selected-and-single-filter-edge",
       "suite": "control-material",
-      "variants": ["vertical/warm-paper", "compact/soft-lavender", "horizontal/dark"]
+      "variants": [
+        "vertical/warm-paper",
+        "compact/soft-lavender",
+        "horizontal/dark"
+      ]
     },
     {
       "id": "GE-APP-007",
@@ -345,6 +373,17 @@
       "check": "repo-single-global-activity-and-empty-popover",
       "suite": "repo",
       "variants": ["vertical", "compact"]
+    },
+    {
+      "id": "GE-APP-007",
+      "check": "repo-toolbar-single-horizontal-scroll-viewport",
+      "suite": "repo",
+      "variants": [
+        "horizontal/light/860",
+        "vertical/light/1024",
+        "compact/dark/900",
+        "horizontal/dark/1440"
+      ]
     },
     {
       "id": "GE-APP-007",
@@ -696,11 +735,7 @@
       "id": "GE-DIF-013",
       "check": "balanced-default-immediate-switch-hidden-cue-short-fill",
       "suite": "review",
-      "variants": [
-        "vertical/light",
-        "compact/dark",
-        "horizontal/light"
-      ]
+      "variants": ["vertical/light", "compact/dark", "horizontal/light"]
     },
     {
       "id": "GE-DIF-007",
@@ -717,20 +752,13 @@
       "id": "GE-APP-003",
       "check": "repository-rail-section-heights-remembered-by-checkout-across-work-tabs",
       "suite": "repo",
-      "variants": [
-        "vertical/light/1440x900",
-        "compact/dark/1024x768"
-      ]
+      "variants": ["vertical/light/1440x900", "compact/dark/1024x768"]
     },
     {
       "id": "GE-APP-004",
       "check": "workspace-visit-history-controls",
       "suite": "workspace-history",
-      "variants": [
-        "horizontal/light",
-        "vertical/light",
-        "compact/light"
-      ]
+      "variants": ["horizontal/light", "vertical/light", "compact/light"]
     },
     {
       "id": "GE-DIF-013",
@@ -744,6 +772,110 @@
         "horizontal/light/single",
         "horizontal/light/continuous"
       ]
+    },
+    {
+      "id": "GE-APP-007",
+      "check": "workspace-sidebar-borderless-tint-motion",
+      "suite": "control-material",
+      "variants": [
+        "vertical/warm-paper",
+        "vertical/soft-lavender",
+        "vertical/dark",
+        "compact/warm-paper",
+        "compact/soft-lavender",
+        "compact/dark"
+      ]
+    },
+    {
+      "id": "GE-MY-001",
+      "check": "mywork-no-secondary-category-row",
+      "suite": "desktop",
+      "variants": [
+        "horizontal/light/1440",
+        "vertical/light/1440",
+        "compact/light/1440",
+        "compact/light/1024",
+        "vertical/dark/1440",
+        "compact/dark/1024"
+      ]
+    },
+    {
+      "id": "GE-MY-001",
+      "check": "mixed-provider-mentioned-table-style",
+      "suite": "desktop",
+      "variants": ["horizontal/light", "vertical/light", "compact/dark"]
+    },
+    {
+      "id": "GE-MY-001",
+      "check": "todos-shared-work-table-style",
+      "suite": "desktop",
+      "variants": ["horizontal/light", "vertical/light", "compact/dark"]
+    },
+    {
+      "id": "GE-WT-002",
+      "check": "worktree-sticky-header-and-inset-scrollbars",
+      "suite": "repo",
+      "variants": ["repo/1440/768"]
+    },
+    {
+      "id": "GE-WT-002",
+      "check": "worktree-sticky-header-and-inset-scrollbars",
+      "suite": "desktop",
+      "variants": [
+        "horizontal/1440/900",
+        "vertical/1440/900",
+        "compact/1440/900",
+        "compact/1024/768"
+      ]
+    },
+    {
+      "id": "GE-APP-007",
+      "check": "review-bundled-flat-tab-material",
+      "suite": "review",
+      "variants": [
+        "vertical/apple-neutral-light",
+        "vertical/light",
+        "vertical/warm-paper",
+        "vertical/mist-blue",
+        "vertical/sage",
+        "vertical/soft-lavender",
+        "vertical/teal",
+        "vertical/indigo",
+        "vertical/amber",
+        "vertical/rose",
+        "vertical/ink-gray",
+        "vertical/apple-neutral-dark",
+        "vertical/dark",
+        "vertical/slate",
+        "vertical/warm-graphite",
+        "vertical/deep-ocean",
+        "vertical/smoked-violet",
+        "vertical/teal-dark",
+        "vertical/indigo-dark",
+        "vertical/amber-dark",
+        "vertical/rose-dark",
+        "vertical/ink-gray-dark",
+        "compact/apple-neutral-light",
+        "compact/apple-neutral-dark",
+        "compact/indigo",
+        "compact/teal-dark",
+        "horizontal/apple-neutral-light",
+        "horizontal/apple-neutral-dark",
+        "horizontal/indigo",
+        "horizontal/teal-dark"
+      ]
+    },
+    {
+      "id": "GE-APP-007",
+      "check": "review-bundled-material-accessibility",
+      "suite": "review",
+      "variants": ["vertical/apple-neutral-light"]
+    },
+    {
+      "id": "GE-MR-008",
+      "check": "persistent-commit-rail-overview-exact-diff-two-scrolls-resize",
+      "suite": "review",
+      "variants": ["vertical/light", "compact/dark", "horizontal/light"]
     }
   ]
 }

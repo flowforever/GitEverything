@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { CommitAuthorAvatar } from "@/components/commit-author-avatar";
 import { RelativeTime } from "@/components/relative-time";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { clipTitle } from "@/lib/clip-title";
@@ -32,6 +33,7 @@ export function CommitsList({
   emptyMessage,
   onSelect,
   selectedId,
+  rail = false,
 }: {
   commits: CommitRow[];
   emptyMessage?: string;
@@ -39,6 +41,7 @@ export function CommitsList({
   onSelect?: (id: string) => void;
   /** The currently-selected row id (only meaningful with `onSelect`). */
   selectedId?: string | null;
+  rail?: boolean;
 }) {
   // Arrow keys walk the list, mirroring the app's other selectable lists; only
   // wired when the list is interactive (onSelect present).
@@ -54,10 +57,52 @@ export function CommitsList({
   return (
     // overflow-hidden contains the list's natural height (vendored Root is
     // `relative`-only) so a long list can't leak a window scrollbar.
-    <ScrollArea className="min-h-0 flex-1 overflow-hidden">
+    <ScrollArea
+      className="min-h-0 flex-1 overflow-hidden"
+      data-mr-commit-list={rail || undefined}
+    >
       <div onKeyDown={onKeyDown}>
         {commits.map((c) =>
-          onSelect && c.linkedSubject ? (
+          onSelect && rail ? (
+            <div
+              key={c.id}
+              className={cn(
+                "ge-history-row ge-repo-list-row ge-mr-commit-row relative grid w-full items-center gap-2 border-b px-3 py-2 text-left",
+                selectedId === c.id
+                  ? "bg-accent text-accent-foreground"
+                  : "hover:bg-muted/60",
+              )}
+            >
+              <button
+                type="button"
+                data-row={c.id}
+                aria-label={c.subject}
+                aria-current={selectedId === c.id || undefined}
+                className="absolute inset-0 w-full rounded-[inherit] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+                onClick={() => onSelect(c.id)}
+              />
+              <div className="pointer-events-none relative min-w-0">
+                <p className="truncate text-xs font-medium" title={c.subject}>
+                  {c.linkedSubject ?? c.subject}
+                </p>
+                <p
+                  className="mt-0.5 font-mono text-[11px] text-muted-foreground"
+                  title={c.id}
+                >
+                  {c.shortSha}
+                </p>
+              </div>
+              <span className="ge-history-author pointer-events-none relative flex min-w-0 items-center gap-1.5 text-xs">
+                <CommitAuthorAvatar name={c.author} email="" />
+                <span className="truncate">{c.author}</span>
+              </span>
+              <span className="ge-history-date pointer-events-none relative text-xs text-muted-foreground">
+                {c.date && parseableDate(c.date) && (
+                  <RelativeTime date={c.date} />
+                )}
+              </span>
+            </div>
+          ) : onSelect && c.linkedSubject ? (
             <div
               key={c.id}
               className={cn(
@@ -71,6 +116,7 @@ export function CommitsList({
                 type="button"
                 data-row={c.id}
                 aria-label={c.subject}
+                aria-current={selectedId === c.id || undefined}
                 className="absolute inset-0 w-full focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
                 onClick={() => onSelect(c.id)}
               />
@@ -81,7 +127,7 @@ export function CommitsList({
                 >
                   {c.linkedSubject}
                 </p>
-                <p className="mt-0.5 text-[11px] text-muted-foreground">
+                <p className="mt-1 truncate text-[11px] text-muted-foreground">
                   <span className="font-mono">{c.shortSha}</span> · {c.author}
                   {c.date && parseableDate(c.date) && (
                     <>

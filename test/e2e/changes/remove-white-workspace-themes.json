@@ -1,0 +1,20 @@
+{
+  "kind": "fix",
+  "rationale": "Retire ten duplicate built-in white-workspace IDs while preserving their accent via exact alias migration in startup mirror, settings load and serialized write. Existing custom extension theme resources remain separate. The three obsolete theme-specific contract assertions are superseded by the exact 21-choice, alias-before-paint, and light/dark restart assertions; historical case results are unchanged, not newly admitted.",
+  "fragments": [
+    "changelog.d/changed-white-workspace-themes.md"
+  ],
+  "cases": [
+    "GE-APP-007"
+  ],
+  "assertions": [
+    "src/test/theme-preferences.test.ts",
+    "src/test/appearance-resources.test.tsx",
+    "src/test/settings-written-publish.test.ts",
+    "src/test/external-theme-host.test.tsx",
+    "scripts/settings-heal.test.mjs",
+    "test/desktop-layout-browser/check.mjs",
+    "test/apple-repo-browser/check.mjs",
+    "test/apple-review-browser/check.mjs"
+  ]
+}

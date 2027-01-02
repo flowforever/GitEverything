@@ -1,4 +1,3 @@
-import { ChatCircleIcon } from "@phosphor-icons/react";
 import {
   type ReactNode,
   useCallback,
@@ -10,7 +9,7 @@ import {
 import { createPortal } from "react-dom";
 import { usePanelActive } from "@/components/panel-portal";
 import { ResizeSeparator } from "@/components/resize-separator";
-import { Button } from "@/components/ui/button";
+import { WorkspaceChatToggle } from "@/components/workspace-chat-toggle";
 import { TabPanel } from "@/features/repository/TabPanel";
 import { shortcutAria, shortcutTitle } from "@/lib/hotkeys/hint";
 import { useHotkeyAction } from "@/lib/hotkeys/hotkeys";
@@ -85,33 +84,34 @@ export function MrChatPane({
       const composer = pane?.querySelector<HTMLTextAreaElement>(
         "textarea:not(:disabled)",
       );
-      const toggle = pane?.querySelector<HTMLElement>(
-        'button[aria-label="Collapse MR chat"]',
-      );
+      const toggle = expandRef.current;
       const control =
         target === "composer" ? (composer ?? toggle) : (toggle ?? composer);
       (control ?? pane)?.focus({ preventScroll: true });
     }
   }, [collapsed]);
 
-  const expandButton = collapsed && (
-    <Button
+  const expandButton = (
+    <WorkspaceChatToggle
       ref={expandRef}
-      type="button"
-      variant="ghost"
-      size="icon-xs"
-      aria-label="Expand MR chat"
-      aria-expanded={false}
-      aria-controls={bodyId}
-      title={shortcutTitle("Expand MR chat", focusShortcut)}
-      aria-keyshortcuts={shortcutAria(focusShortcut)}
-      onClick={() => {
-        focusTarget.current = "chat";
-        setCollapsed(false);
+      open={!collapsed}
+      label={collapsed ? "Expand MR chat" : "Collapse MR chat"}
+      className="ge-mr-chat-toggle"
+      controls={bodyId}
+      title={shortcutTitle(
+        collapsed ? "Expand MR chat" : "Collapse MR chat",
+        focusShortcut,
+      )}
+      keyshortcuts={shortcutAria(focusShortcut)}
+      onToggle={() => {
+        if (collapsed) {
+          focusTarget.current = "chat";
+          setCollapsed(false);
+        } else {
+          onCollapse();
+        }
       }}
-    >
-      <ChatCircleIcon aria-hidden />
-    </Button>
+    />
   );
 
   return (

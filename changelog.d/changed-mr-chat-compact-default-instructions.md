@@ -1,0 +1,1 @@
+- Shortened the automatic MR Chat instructions without reducing current MR/file context, general coding assistance, per-turn permissions or native checkout protections.

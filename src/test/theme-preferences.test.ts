@@ -11,7 +11,7 @@ import {
   selectTheme,
   THEME_ORDER,
   type ThemePreferences,
-  WHITE_WORKSPACE_THEMES,
+  type ThemeSetting,
 } from "@/lib/theme";
 
 const scheme = vi.hoisted(() => ({
@@ -25,8 +25,8 @@ vi.mock("@/lib/use-is-dark", () => ({ darkQuery: scheme }));
 
 const defaults: ThemePreferences = {
   theme: "system",
-  lightTheme: "light",
-  darkTheme: "dark",
+  lightTheme: "apple-neutral-light",
+  darkTheme: "apple-neutral-dark",
 };
 
 function osDark(value: boolean) {
@@ -46,12 +46,11 @@ describe("GitEverything themes", () => {
     vi.unstubAllEnvs();
   });
 
-  it("lists ten light, ten independent white workspace and ten dark presets", () => {
-    expect(COLOR_LIGHT_THEMES).toHaveLength(10);
-    expect(WHITE_WORKSPACE_THEMES).toHaveLength(10);
-    expect(LIGHT_THEMES).toHaveLength(20);
-    expect(DARK_THEMES).toHaveLength(10);
-    expect(new Set(THEME_ORDER).size).toBe(31);
+  it("lists eleven light and eleven dark presets without retired white workspace choices", () => {
+    expect(COLOR_LIGHT_THEMES).toHaveLength(11);
+    expect(LIGHT_THEMES).toHaveLength(11);
+    expect(DARK_THEMES).toHaveLength(11);
+    expect(new Set(THEME_ORDER).size).toBe(23);
     expect(nextTheme("ink-gray-dark")).toBe("system");
   });
 
@@ -92,9 +91,13 @@ describe("GitEverything themes", () => {
   it("follows the OS using each remembered palette on startup and on changes", () => {
     initTheme();
     const root = document.documentElement;
-    expect(root.dataset.theme).toBe("light");
+    expect(root.dataset.theme).toBe("apple-neutral-light");
+    expect(root.style.getPropertyValue("--primary")).toBe("#41454A");
+    expect(root.hasAttribute("data-ge-bundled-glass")).toBe(true);
     osDark(true);
-    expect(root.dataset.theme).toBe("dark");
+    expect(root.dataset.theme).toBe("apple-neutral-dark");
+    expect(root.style.getPropertyValue("--primary")).toBe("#D4D7DA");
+    expect(root.classList.contains("dark")).toBe(true);
     commitTheme({
       theme: "system",
       lightTheme: "warm-paper",
@@ -132,6 +135,7 @@ describe("GitEverything themes", () => {
   it("shares Classic White surfaces and changes only first-group accent tokens", () => {
     const root = document.documentElement;
     const accents = [
+      "#41454A",
       "",
       "#86501E",
       "#225D95",
@@ -163,75 +167,56 @@ describe("GitEverything themes", () => {
     }
   });
 
-  it("keeps every white-workspace surface neutral except the navigation tint", () => {
+  it("migrates every retired white workspace ID before paint and preserves remembered dark choices", () => {
     const root = document.documentElement;
-    const rails = [
-      "#FAEDF0",
-      "#F0E7D8",
-      "#E5EEF9",
-      "#E7EFE3",
-      "#EDE4F5",
-      "#E8F3EF",
-      "#ECEEFB",
-      "#F7F0DD",
-      "#F7EAF1",
-      "#EDEFF2",
-    ];
-    const accents = [
-      "",
-      "#86501E",
-      "#225D95",
-      "#35634A",
-      "#6D4691",
-      "#087367",
-      "#4846B3",
-      "#855700",
-      "#9A315D",
-      "#45515E",
-    ];
-    for (const [i, theme] of WHITE_WORKSPACE_THEMES.entries()) {
-      commitTheme(selectTheme(defaults, "mist-blue"));
-      commitTheme(selectTheme(defaults, theme));
-      expect(root.dataset.theme).toBe(theme);
-      expect(root.style.getPropertyValue("--sidebar")).toBe(rails[i]);
-      for (const token of [
-        "--workbench-base",
-        "--workbench-rail",
-        "--workbench-raised",
-        "--background",
-        "--foreground",
-        "--card",
-        "--popover",
-        "--secondary",
-        "--muted",
-        "--muted-foreground",
-        "--border",
-        "--input",
-        "--sidebar-border",
-        "--destructive",
-        "--success",
-      ]) {
-        expect(root.style.getPropertyValue(token), `${theme} ${token}`).toBe(
-          "",
-        );
-      }
-      expect(root.style.getPropertyValue("--primary")).toBe(accents[i]);
-      expect(root.hasAttribute("data-white-workspace")).toBe(true);
+    for (const current of COLOR_LIGHT_THEMES.filter(
+      (t) => t !== "apple-neutral-light",
+    )) {
+      const old = current + "-white";
+      localStorage.setItem("gd-theme", old);
+      initTheme();
+      expect(root.dataset.theme).toBe(current);
+      expect(root.hasAttribute("data-white-workspace")).toBe(false);
+      expect(JSON.parse(localStorage.getItem("gd-theme") ?? "{}")).toEqual({
+        theme: current,
+        lightTheme: current,
+        darkTheme: "apple-neutral-dark",
+      });
+      localStorage.setItem(
+        "gd-theme",
+        JSON.stringify({
+          theme: old,
+          lightTheme: "light",
+          darkTheme: "deep-ocean",
+        }),
+      );
+      initTheme();
+      expect(root.dataset.theme).toBe(current);
+      expect(JSON.parse(localStorage.getItem("gd-theme") ?? "{}")).toEqual({
+        theme: current,
+        lightTheme: current,
+        darkTheme: "deep-ocean",
+      });
+      commitTheme({
+        theme: "system",
+        lightTheme: old as ThemePreferences["lightTheme"],
+        darkTheme: "deep-ocean",
+      });
+      expect(root.dataset.theme).toBe(current);
+      osDark(true);
+      expect(root.dataset.theme).toBe("deep-ocean");
+      osDark(false);
+      expect(root.dataset.theme).toBe(current);
+      expect(root.style.getPropertyValue("--sidebar")).toBe("");
+      expect(THEME_ORDER).not.toContain(old);
     }
+    // Similar strings are not migration aliases; existing invalid fallback holds.
     commitTheme({
-      theme: "system",
-      lightTheme: "mist-blue-white",
+      theme: "unknown-white" as ThemeSetting,
+      lightTheme: "sage",
       darkTheme: "deep-ocean",
     });
-    initTheme();
-    expect(root.dataset.theme).toBe("mist-blue-white");
-    expect(root.style.getPropertyValue("--workbench-base")).toBe("");
-    osDark(true);
-    expect(root.dataset.theme).toBe("deep-ocean");
-    expect(root.style.getPropertyValue("--workbench-base")).toBe("");
-    expect(root.hasAttribute("data-white-workspace")).toBe(false);
-    osDark(false);
-    expect(root.dataset.theme).toBe("mist-blue-white");
+    expect(root.dataset.theme).toBe("sage");
   });
 
   it("shares neutral dark workspace surfaces and retains every accent identity", () => {
@@ -246,7 +231,7 @@ describe("GitEverything themes", () => {
       ["#3B2936", "#FF9AC8"],
       ["#2B3137", "#C0CEDD"],
     ];
-    for (const [i, theme] of DARK_THEMES.slice(2).entries()) {
+    for (const [i, theme] of DARK_THEMES.slice(3).entries()) {
       commitTheme(selectTheme(defaults, theme));
       expect(root.classList.contains("dark")).toBe(true);
       expect(root.hasAttribute("data-dark-accent-workspace")).toBe(true);
@@ -278,22 +263,59 @@ describe("GitEverything themes", () => {
     expect(root.hasAttribute("data-dark-accent-workspace")).toBe(false);
     expect(root.classList.contains("slate")).toBe(true);
     expect(root.style.getPropertyValue("--sidebar")).toBe("");
-    commitTheme(selectTheme(defaults, "light-white"));
+    commitTheme(selectTheme(defaults, "light"));
     expect(root.hasAttribute("data-dark-accent-workspace")).toBe(false);
   });
 
-  it("restores a new white workspace and dark pair after restarting", () => {
+  it("preserves explicitly saved Classic themes and system memories without changing semantic tokens", () => {
+    localStorage.setItem(
+      "gd-theme",
+      JSON.stringify({
+        theme: "system",
+        lightTheme: "light",
+        darkTheme: "dark",
+      }),
+    );
+    initTheme();
+    expect(document.documentElement.dataset.theme).toBe("light");
+    osDark(true);
+    expect(document.documentElement.dataset.theme).toBe("dark");
+    expect(JSON.parse(localStorage.getItem("gd-theme") ?? "{}")).toEqual({
+      theme: "system",
+      lightTheme: "light",
+      darkTheme: "dark",
+    });
+    commitTheme({ theme: "light", lightTheme: "light", darkTheme: "dark" });
+    expect(document.documentElement.dataset.theme).toBe("light");
+    commitTheme(defaults);
+    expect(document.documentElement.dataset.theme).toBe("apple-neutral-dark");
+    expect(
+      document.documentElement.hasAttribute("data-dark-accent-workspace"),
+    ).toBe(false);
+    for (const token of [
+      "--success",
+      "--destructive",
+      "--card",
+      "--background",
+    ])
+      expect(document.documentElement.style.getPropertyValue(token)).toBe("");
+    expect(JSON.parse(localStorage.getItem("gd-theme") ?? "{}")).toEqual(
+      defaults,
+    );
+  });
+
+  it("restores a light and dark pair after restarting", () => {
     commitTheme({
       theme: "system",
-      lightTheme: "teal-white",
+      lightTheme: "teal",
       darkTheme: "amber-dark",
     });
     initTheme();
-    expect(document.documentElement.dataset.theme).toBe("teal-white");
+    expect(document.documentElement.dataset.theme).toBe("teal");
     osDark(true);
     expect(document.documentElement.dataset.theme).toBe("amber-dark");
     osDark(false);
-    expect(document.documentElement.dataset.theme).toBe("teal-white");
+    expect(document.documentElement.dataset.theme).toBe("teal");
   });
 
   it("keeps explicit themes pinned and heals an invalid cached family", () => {
@@ -307,7 +329,7 @@ describe("GitEverything themes", () => {
     );
     initTheme();
     osDark(true);
-    expect(document.documentElement.dataset.theme).toBe("dark");
+    expect(document.documentElement.dataset.theme).toBe("apple-neutral-dark");
     commitTheme(selectTheme(defaults, "mist-blue"));
     osDark(false);
     osDark(true);

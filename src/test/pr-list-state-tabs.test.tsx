@@ -11,6 +11,10 @@ import userEvent from "@testing-library/user-event";
 import { type ComponentProps, type ReactElement, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ConversationListPanel } from "@/features/conversations/ConversationListPanel";
+import {
+  WORK_LIST_ROW_CONTENT,
+  WORK_MR_ROW_COLUMNS,
+} from "@/features/mywork/WorkListTable";
 import { PullRequestsPanel } from "@/features/pulls/PullRequestsPanel";
 import {
   forgePrListPage,
@@ -421,6 +425,15 @@ describe("PullRequestsPanel (real panel)", () => {
     ).not.toBeInTheDocument();
     expect(screen.getAllByTitle("Pipeline: Passed").length).toBeGreaterThan(0);
     const row = screen.getByText("MR example").closest("[data-row]")!;
+    const list = row.closest(".work-list")!;
+    const heading = list.querySelector(".repo-pr-heading")!;
+    const cells = row.querySelector(".repo-pr-columns")!;
+    expect(heading).toHaveTextContent("Merge request");
+    expect(heading).toHaveClass(WORK_MR_ROW_COLUMNS);
+    expect(cells).toHaveClass(WORK_MR_ROW_COLUMNS, WORK_LIST_ROW_CONTENT);
+    expect(
+      within(row as HTMLElement).getByRole("img", { name: "Merge request" }),
+    ).toBeVisible();
     const strip = row.querySelector("[data-work-label-overflow]")!;
     expect(strip).toHaveTextContent("frontend another-label");
     expect(strip).toHaveClass("work-item-label-overflow");
@@ -436,6 +449,57 @@ describe("PullRequestsPanel (real panel)", () => {
         name: "Discussion threads: Not available",
       }),
     ).toBeVisible();
+
+    // A GitHub Repo list uses the same cells without inventing GitLab
+    // pipeline or review data, and keeps focus-only navigation after open.
+    cleanup();
+    useUiStore.setState(useUiStore.getInitialState(), true);
+    vi.mocked(forgeStatus).mockResolvedValue(READY_GITHUB);
+    vi.mocked(forgePrListPage).mockResolvedValue({
+      capped: false,
+      rows: [
+        {
+          number: 7,
+          url: "https://github.com/owner/repo/pull/7",
+          title: "GitHub example",
+          baseRefName: "main",
+          headRefName: "feature",
+          isDraft: false,
+          state: "OPEN",
+          author: { login: "bob" },
+          labels: [{ name: "frontend" }],
+          createdAt: "",
+          updatedAt: "2026-12-21T00:00:00Z",
+          headSha: "",
+        },
+      ],
+    });
+    renderPanel(true);
+    const github = (await screen.findByText("GitHub example")).closest(
+      "[data-row]",
+    )!;
+    expect(github.querySelector(".repo-pr-columns")).toHaveClass(
+      WORK_MR_ROW_COLUMNS,
+      WORK_LIST_ROW_CONTENT,
+    );
+    expect(
+      github.closest(".work-list")?.querySelector(".repo-pr-heading"),
+    ).toHaveTextContent("Pull / merge request");
+    expect(
+      within(github as HTMLElement).getAllByTitle("Checks: Not available")
+        .length,
+    ).toBeGreaterThan(0);
+    expect(
+      within(github as HTMLElement).queryByText("Reviewed by me"),
+    ).not.toBeInTheDocument();
+    await userEvent.setup().click(github);
+    expect(useUiStore.getState().selectedPr).toEqual({
+      kind: "remote",
+      id: "7",
+    });
+    expect(github).not.toHaveClass("bg-accent");
+    expect(github).not.toHaveClass("work-row-current");
+    expect(github).toHaveClass("hover:bg-muted/60");
   });
 
   it("keeps the sole provider list open despite a saved fold, with New Local still available", async () => {

@@ -1,5 +1,6 @@
 import { ArrowRightIcon, GitBranchIcon, UserIcon } from "@phosphor-icons/react";
-import { useId } from "react";
+import { useId, useRef } from "react";
+import { usePanelActive } from "@/components/panel-portal";
 import { Button } from "@/components/ui/button";
 import {
   Popover,
@@ -9,6 +10,9 @@ import {
 } from "@/components/ui/popover";
 import { copyText } from "@/lib/clipboard";
 import { recordDiagnostic } from "@/lib/diagnostics";
+import { shortcutAria, shortcutTitle } from "@/lib/hotkeys/hint";
+import { useHotkeyAction } from "@/lib/hotkeys/hotkeys";
+import type { ActionId } from "@/lib/hotkeys/registry";
 import { useT } from "@/lib/i18n/runtime";
 import { useContainerWidth } from "@/lib/use-container-width";
 import { cn } from "@/lib/utils";
@@ -23,10 +27,12 @@ function ReviewNavBranchCopy({
   branch,
   kind,
   className,
+  binding,
 }: {
   branch: string;
   kind: "source" | "target";
   className?: string;
+  binding?: string | null;
 }) {
   const t = useT();
   const description = useId();
@@ -44,8 +50,9 @@ function ReviewNavBranchCopy({
       )}
       aria-label={label}
       aria-describedby={description}
-      title={`${t("Copy branch name")}
+      title={`${shortcutTitle(t("Copy branch name"), binding)}
 ${branch}`}
+      aria-keyshortcuts={shortcutAria(binding)}
       onClick={(event) => {
         event.stopPropagation();
         recordDiagnostic("review_nav_branch_copy_started");
@@ -69,15 +76,38 @@ export function ReviewNavMetadata({
   author,
   source,
   target,
+  bindings,
 }: {
   author?: string;
   source: string;
   target: string;
+  bindings?: ReadonlyMap<ActionId, string | null>;
 }) {
   const t = useT();
   const [measure, width] = useContainerWidth<HTMLDivElement>();
   const compact = width !== null && width > 0 && width < COMPACT_METADATA_WIDTH;
   const label = t("Author and branches");
+  const active = usePanelActive();
+  const trigger = useRef<HTMLButtonElement>(null);
+  useHotkeyAction(
+    "pr-copy-source-branch",
+    () => {
+      void copyText(source, t("Copied"));
+    },
+    active && !!source,
+  );
+  useHotkeyAction(
+    "pr-copy-target-branch",
+    () => {
+      void copyText(target, t("Copied"));
+    },
+    active && !!target,
+  );
+  useHotkeyAction(
+    "pr-author-branches",
+    () => trigger.current?.click(),
+    active && compact,
+  );
   return (
     <div
       ref={measure}
@@ -89,11 +119,18 @@ export function ReviewNavMetadata({
           <PopoverTrigger
             render={
               <Button
+                ref={trigger}
                 type="button"
                 size="icon-xs"
                 variant="ghost"
                 aria-label={label}
-                title={label}
+                title={shortcutTitle(
+                  label,
+                  bindings?.get("pr-author-branches"),
+                )}
+                aria-keyshortcuts={shortcutAria(
+                  bindings?.get("pr-author-branches"),
+                )}
               />
             }
           >
@@ -118,6 +155,7 @@ export function ReviewNavMetadata({
                 <ReviewNavBranchCopy
                   branch={source}
                   kind="source"
+                  binding={bindings?.get("pr-copy-source-branch")}
                   className="review-workbench-nav-branch-full"
                 />
               </div>
@@ -130,6 +168,7 @@ export function ReviewNavMetadata({
                 <ReviewNavBranchCopy
                   branch={target}
                   kind="target"
+                  binding={bindings?.get("pr-copy-target-branch")}
                   className="review-workbench-nav-branch-full review-workbench-nav-branch-target"
                 />
               </div>
@@ -148,6 +187,7 @@ export function ReviewNavMetadata({
             <ReviewNavBranchCopy
               branch={source}
               kind="source"
+              binding={bindings?.get("pr-copy-source-branch")}
               className="review-workbench-nav-branch-source"
             />
             {source && target && (
@@ -156,6 +196,7 @@ export function ReviewNavMetadata({
             <ReviewNavBranchCopy
               branch={target}
               kind="target"
+              binding={bindings?.get("pr-copy-target-branch")}
               className="review-workbench-nav-branch-target"
             />
           </span>

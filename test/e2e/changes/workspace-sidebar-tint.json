@@ -1,0 +1,10 @@
+{
+  "kind": "fix",
+  "rationale": "Replace the sidebar's neutral midpoint and shadow with a continuous rail-local accent tint and supersede the former visible selected outline. Preserve geometry, motion, real clipping and keyboard/forced-colors focus affordances. Synthetic renderer evidence only.",
+  "fragments": ["changelog.d/changed-workspace-sidebar-tint.md"],
+  "cases": ["GE-APP-007"],
+  "assertions": [
+    "test/desktop-layout-browser/check.mjs",
+    "test/ui-control-material-browser/check.mjs"
+  ]
+}

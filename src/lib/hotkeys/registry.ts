@@ -4,7 +4,7 @@
  * an action here (plus a `useHotkeyAction` registration in the component
  * that owns it) is the whole job.
  *
- * Default bindings match GitHub Desktop where an equivalent exists.
+ * Default navigation uses the agreed VS Code-inspired keymap.
  * `defaultBinding: null` means palette-only until the user binds a key.
  */
 
@@ -44,7 +44,7 @@ export const ACTIONS = [
     id: "command-palette",
     label: "Command palette",
     category: "Application",
-    defaultBinding: "mod+k",
+    defaultBinding: "mod+shift+p",
   },
   {
     id: "show-help",
@@ -65,7 +65,7 @@ export const ACTIONS = [
     // mod+m would shadow macOS's native minimize (the listener preventDefaults
     // registered chords), so the surface takes the shift layer with its opener
     // siblings.
-    defaultBinding: "mod+shift+m",
+    defaultBinding: "alt+8",
   },
   {
     id: "refresh-current-page",
@@ -132,13 +132,25 @@ export const ACTIONS = [
     id: "open-repositories",
     label: "Repositories",
     category: "Navigation",
-    defaultBinding: null,
+    defaultBinding: "alt+9",
   },
   {
     id: "open-all-worktrees",
     label: "All worktrees",
     category: "Navigation",
     defaultBinding: null,
+  },
+  {
+    id: "workspace-history-back",
+    label: "Previous visited workspace tab",
+    category: "Navigation",
+    defaultBinding: "mod+alt+[",
+  },
+  {
+    id: "workspace-history-forward",
+    label: "Next visited workspace tab",
+    category: "Navigation",
+    defaultBinding: "mod+alt+]",
   },
   {
     id: "work-next-document",
@@ -224,31 +236,31 @@ export const ACTIONS = [
     id: "tab-changes",
     label: "Changes tab",
     category: "Navigation",
-    defaultBinding: "mod+1",
+    defaultBinding: "alt+1",
   },
   {
     id: "tab-history",
     label: "History tab",
     category: "Navigation",
-    defaultBinding: "mod+2",
+    defaultBinding: "alt+2",
   },
   {
     id: "tab-compare",
     label: "Compare tab",
     category: "Navigation",
-    defaultBinding: "mod+3",
+    defaultBinding: "alt+3",
   },
   {
     id: "tab-pulls",
     label: "Pull Requests tab",
     category: "Navigation",
-    defaultBinding: "mod+4",
+    defaultBinding: "alt+4",
   },
   {
     id: "tab-actions",
     label: "Actions tab",
     category: "Navigation",
-    defaultBinding: "mod+5",
+    defaultBinding: "alt+5",
   },
   {
     id: "tab-issues",
@@ -303,7 +315,7 @@ export const ACTIONS = [
     category: "Navigation",
     // Palette-only by default: mod+1–9 are taken by the other tabs, and this
     // tab only exists when AI features are enabled. Users can bind a key.
-    defaultBinding: null,
+    defaultBinding: "alt+a",
   },
   {
     id: "tab-tasks",
@@ -322,7 +334,7 @@ export const ACTIONS = [
     id: "show-branches",
     label: "Show branches",
     category: "Navigation",
-    defaultBinding: "mod+b",
+    defaultBinding: "alt+b",
   },
   {
     id: "back-to-repositories",
@@ -360,14 +372,14 @@ export const ACTIONS = [
     id: "review-quick-open",
     label: "Quick Open MR files",
     category: "Pull requests",
-    defaultBinding: "mod+alt+o",
+    defaultBinding: "mod+p",
   },
   {
     id: "search-pr-changes",
     label: "Search MR changes",
     category: "Pull requests",
     // Uses show-in-explorer's chord inside a merge request.
-    defaultBinding: null,
+    defaultBinding: "mod+shift+f",
   },
   {
     id: "focus-comment",
@@ -375,7 +387,7 @@ export const ACTIONS = [
     category: "Navigation",
     // Palette-only by default: it applies on the conversation surfaces alone, so
     // it ships without spending a chord. Users can bind a key.
-    defaultBinding: null,
+    defaultBinding: "alt+n",
   },
   {
     id: "jump-to-thread-top",
@@ -410,7 +422,7 @@ export const ACTIONS = [
     id: "toggle-diff-file-list",
     label: "Collapse or expand the diff file list",
     category: "Navigation",
-    defaultBinding: "mod+shift+l",
+    defaultBinding: "mod+b",
   },
 
   // Repository
@@ -418,13 +430,13 @@ export const ACTIONS = [
     id: "push",
     label: "Push",
     category: "Repository",
-    defaultBinding: "mod+p",
+    defaultBinding: null,
   },
   {
     id: "pull",
     label: "Pull",
     category: "Repository",
-    defaultBinding: "mod+shift+p",
+    defaultBinding: null,
   },
   { id: "fetch", label: "Fetch", category: "Repository", defaultBinding: "f5" },
   {
@@ -461,7 +473,7 @@ export const ACTIONS = [
     id: "show-in-explorer",
     label: "Show in Explorer",
     category: "Repository",
-    defaultBinding: "mod+shift+f",
+    defaultBinding: null,
   },
   {
     id: "open-in-editor",
@@ -1120,7 +1132,7 @@ export const ACTIONS = [
     id: "toggle-changes-tree",
     label: "Toggle directory tree view",
     category: "Changes",
-    defaultBinding: null,
+    defaultBinding: "alt+t",
   },
   {
     id: "change-diff-language",
@@ -1128,7 +1140,7 @@ export const ACTIONS = [
     category: "Changes",
     // Palette-only: it opens the diff language picker, which the diff toolbar
     // hides at narrow pane widths.
-    defaultBinding: null,
+    defaultBinding: "alt+l",
   },
   {
     id: "toggle-markdown-preview",
@@ -1136,7 +1148,7 @@ export const ACTIONS = [
     category: "Changes",
     // Palette-only: live only while a markdown/MDX diff with readable local
     // revs is on screen (the toolbar's Raw ⇄ Preview control).
-    defaultBinding: null,
+    defaultBinding: "mod+shift+v",
   },
   {
     id: "toggle-hide-whitespace",
@@ -1152,7 +1164,7 @@ export const ACTIONS = [
     category: "Changes",
     // Palette-only: live only while a text diff's toolbar is on screen and the
     // pane is wide enough for split.
-    defaultBinding: null,
+    defaultBinding: "alt+s",
   },
   {
     id: "open-changed-file",
@@ -1238,7 +1250,7 @@ export const ACTIONS = [
     id: "mr-chat-focus",
     label: "Focus MR chat",
     category: "Pull requests",
-    defaultBinding: null,
+    defaultBinding: "alt+a",
   },
   {
     id: "mr-chat-new",
@@ -1437,39 +1449,39 @@ export const ACTIONS = [
   },
   {
     id: "pr-toggle-all-files",
-    label: "Toggle All files / MR changes",
+    label: "Toggle changed / all files",
     category: "Pull requests",
-    defaultBinding: null,
+    defaultBinding: "alt+w",
   },
   {
     id: "pr-toggle-full-file",
     label: "Toggle Full file / Diff comparison",
     category: "Pull requests",
-    defaultBinding: null,
+    defaultBinding: "alt+x",
   },
   {
     id: "pr-previous-changed-file",
     label: "Previous changed file",
     category: "Pull requests",
-    defaultBinding: null,
+    defaultBinding: "alt+left",
   },
   {
     id: "pr-next-changed-file",
     label: "Next changed file",
     category: "Pull requests",
-    defaultBinding: null,
+    defaultBinding: "alt+right",
   },
   {
     id: "pr-file-back",
     label: "Back in file history",
     category: "Pull requests",
-    defaultBinding: null,
+    defaultBinding: "alt+[",
   },
   {
     id: "pr-file-forward",
     label: "Forward in file history",
     category: "Pull requests",
-    defaultBinding: null,
+    defaultBinding: "alt+]",
   },
   {
     id: "review-section-conversation",
@@ -1499,13 +1511,26 @@ export const ACTIONS = [
     id: "diff-previous-change",
     label: "Previous change in diff",
     category: "Changes",
-    defaultBinding: "alt+up",
+    defaultBinding: "shift+space",
   },
   {
     id: "diff-next-change",
     label: "Next change in diff",
     category: "Changes",
-    defaultBinding: "alt+down",
+    defaultBinding: "space",
+  },
+
+  {
+    id: "toggle-diff-word-wrap",
+    label: "Toggle diff word wrap",
+    category: "Changes",
+    defaultBinding: "alt+z",
+  },
+  {
+    id: "diff-go-to-line",
+    label: "Go to source line…",
+    category: "Changes",
+    defaultBinding: "mod+g",
   },
 
   // Actions
@@ -1662,6 +1687,132 @@ export const ACTIONS = [
     // bind a key.
     defaultBinding: null,
   },
+  {
+    id: "workspace-quick-open",
+    label: "Quick Open workspace",
+    category: "Navigation",
+    defaultBinding: "mod+p",
+  },
+  {
+    id: "global-search",
+    label: "Search across GitEverything",
+    category: "Navigation",
+    defaultBinding: "mod+shift+f",
+  },
+  {
+    id: "repo-search",
+    label: "Search repository content",
+    category: "Navigation",
+    defaultBinding: "mod+shift+f",
+  },
+  {
+    id: "focus-file-tree",
+    label: "Focus file tree",
+    category: "Changes",
+    defaultBinding: "mod+shift+e",
+  },
+  {
+    id: "toggle-file-directories",
+    label: "Toggle file directories",
+    category: "Changes",
+    defaultBinding: "alt+e",
+  },
+  {
+    id: "reveal-current-file",
+    label: "Reveal current file",
+    category: "Changes",
+    defaultBinding: "alt+g",
+  },
+  {
+    id: "toggle-single-continuous",
+    label: "Toggle Single / Continuous files",
+    category: "Changes",
+    defaultBinding: "alt+v",
+  },
+  {
+    id: "open-diff-options",
+    label: "Open Diff options",
+    category: "Changes",
+    defaultBinding: "alt+i",
+  },
+  {
+    id: "pr-copy-source-branch",
+    label: "Copy source branch name",
+    category: "Pull requests",
+    defaultBinding: "alt+5",
+  },
+  {
+    id: "pr-copy-target-branch",
+    label: "Copy target branch name",
+    category: "Pull requests",
+    defaultBinding: "alt+6",
+  },
+  {
+    id: "pr-author-branches",
+    label: "Show author and branches",
+    category: "Pull requests",
+    defaultBinding: "alt+7",
+  },
+  {
+    id: "pr-open-browser",
+    label: "Open MR in browser",
+    category: "Pull requests",
+    defaultBinding: "alt+r",
+  },
+  {
+    id: "pr-copy-link",
+    label: "Copy MR link",
+    category: "Pull requests",
+    defaultBinding: "alt+c",
+  },
+  {
+    id: "review-next-finding",
+    label: "Next AI finding",
+    category: "Pull requests",
+    defaultBinding: "f8",
+  },
+  {
+    id: "review-previous-finding",
+    label: "Previous AI finding",
+    category: "Pull requests",
+    defaultBinding: "shift+f8",
+  },
+  {
+    id: "pr-open-locally",
+    label: "Open local worktree menu",
+    category: "Pull requests",
+    defaultBinding: "alt+o",
+  },
+  {
+    id: "copy-current-file-path",
+    label: "Copy current file path",
+    category: "Changes",
+    defaultBinding: "alt+y",
+  },
+  {
+    id: "review-go-definition",
+    label: "Go to definition at rendered caret",
+    category: "Pull requests",
+    defaultBinding: "f12",
+  },
+  {
+    id: "review-find-references",
+    label: "Find references at rendered caret",
+    category: "Pull requests",
+    defaultBinding: "shift+f12",
+  },
+  {
+    id: "work-mru-next",
+    label: "Switch to recent work tab",
+    category: "Navigation",
+    defaultBinding: "mod+tab",
+  },
+  {
+    id: "work-mru-previous",
+    label: "Switch to previous recent work tab",
+    category: "Navigation",
+    defaultBinding: "mod+shift+tab",
+  },
 ] as const satisfies readonly ActionDef[];
 
 export type ActionId = (typeof ACTIONS)[number]["id"];
@@ -1670,9 +1821,78 @@ export type ActionId = (typeof ACTIONS)[number]["id"];
  *  (default-binding.ts); `scripts/zoom-steps.test.mjs` reads this literal, so
  *  each entry stays one plain `"id": "binding",` pair. */
 export const MAC_DEFAULT_BINDINGS: Partial<Record<ActionId, string>> = {
+  // Ctrl+Alt+Arrow is intercepted by some Windows/Linux desktops; use
+  // brackets there instead of competing with OS workspace/rotation shortcuts.
+  "workspace-history-back": "mod+alt+left",
+  "workspace-history-forward": "mod+alt+right",
   "go-back": "mod+[",
   "go-forward": "mod+]",
+  "pr-file-back": "ctrl+-",
+  "pr-file-forward": "ctrl+shift+-",
+  "work-mru-next": "ctrl+tab",
+  "diff-go-to-line": "ctrl+g",
+  "work-mru-previous": "ctrl+shift+tab",
 };
+
+/** Additional defaults are suppressed by an explicit override (including
+ * Unbound), or when any action owns the chord via a user override. */
+export const DEFAULT_BINDING_ALIASES: Partial<
+  Record<ActionId, readonly string[]>
+> = {
+  "command-palette": ["mod+k"],
+  "open-my-work": ["mod+shift+m"],
+  "toggle-diff-file-list": ["mod+shift+l"],
+  "review-quick-open": ["mod+alt+o"],
+  "diff-next-change": ["alt+down"],
+  "diff-previous-change": ["alt+up"],
+  "review-next-finding": ["alt+j"],
+  "review-previous-finding": ["alt+k"],
+};
+export const MAC_BINDING_ALIASES: Partial<Record<ActionId, readonly string[]>> =
+  {
+    "pr-file-back": ["mod+["],
+    "pr-file-forward": ["mod+]"],
+  };
+
+/** Explicitly shared defaults are ordered by the *specific* active owner
+ * before the global fallback; arbitrary duplicate defaults remain invalid. */
+export const CONTEXTUAL_BINDING_GROUPS: readonly (readonly ActionId[])[] = [
+  ["review-quick-open", "workspace-quick-open"],
+  ["diff-go-to-line", "generate-commit-message"],
+  ["search-pr-changes", "repo-search", "global-search"],
+  ["review-section-conversation", "tab-changes"],
+  ["review-section-commits", "tab-history"],
+  ["review-section-files", "tab-compare"],
+  ["review-section-review", "tab-pulls"],
+  ["pr-copy-source-branch", "tab-actions"],
+  ["mr-chat-focus", "tab-agent"],
+  ["pr-previous-changed-file", "go-back"],
+  ["pr-next-changed-file", "go-forward"],
+  ["pr-file-back", "go-back"],
+  ["pr-file-forward", "go-forward"],
+];
+export function sharedDefaultContext(a: ActionId, b: ActionId): boolean {
+  return CONTEXTUAL_BINDING_GROUPS.some(
+    (group) => group.includes(a) && group.includes(b),
+  );
+}
+export function defaultAliases(
+  action: ActionId,
+  mac: boolean,
+): readonly string[] {
+  return [
+    ...(DEFAULT_BINDING_ALIASES[action] ?? []),
+    ...(mac ? (MAC_BINDING_ALIASES[action] ?? []) : []),
+  ];
+}
+export function orderContextualCandidates(
+  ids: readonly ActionId[],
+): ActionId[] {
+  const group = CONTEXTUAL_BINDING_GROUPS.find(
+    (g) => ids.length > 1 && ids.every((i) => g.includes(i)),
+  );
+  return group ? group.filter((id) => ids.includes(id)) : [...ids];
+}
 
 /** The default `action` ships with on a platform. The table is read by own key
  *  only, so an id spelled like an `Object.prototype` member keeps its row's
@@ -1718,7 +1938,7 @@ export const BUILT_IN_KEYS: {
   { keys: "Space", what: "Stage or unstage the focused file in Changes" },
   {
     keys: "Space / Shift+Space",
-    what: "Next / previous change in the focused diff; press twice at a boundary to change files",
+    what: "Default next / previous change in the focused diff only; at the boundary the current file stays selected",
   },
   { keys: "Esc", what: "Close dialogs, menus, and settings" },
   {

@@ -2,7 +2,9 @@
 
 ![代码 Diff 旁的 MR AI Chat 与可用 Agent 选项](../assets/screenshots/mr-chat-harness.webp)
 
-在 GitLab **Review Page** 用 **Review** 进入当前 MR 的 AI Chat。可以调整评审 prompt，问当前 MR 或选中的代码；点回复中识别到的文件引用，回到相应文件。右侧聊天区可以收起，不占用一列空白。
+在 GitLab **Review Page** 用 **Review** 进入当前 MR 的 AI Chat。可以调整评审 prompt，问当前 MR 或选中的代码；点回复中识别到的文件引用，回到相应文件。使用 MR 顶栏最右侧的 Chat 图标打开或关闭聊天区，选中背景表示聊天区已打开。关闭时保留草稿和会话。
+
+新聊天中的建议只会填入草稿，之后由你自行编辑和发送。输入区集中展示 MR 上下文、显式附件和消息操作。打开 **Model & effort** 可在同一个菜单中独立选择 Provider 模型（或显式应用自定义模型 ID）和 Reasoning effort；选择 **Default** 使用 Harness 自己的默认设置。打开菜单或选择这些参数不会发送消息。
 
 在输入框开头键入 **/**，可查找当前 Harness 支持的命令和你保存的斜杠命令。使用 Codex 时，键入 **$** 可选择已安装的技能。键入 **@** 可插入当前工作副本中已由 Git 跟踪的文件路径；列表遵守 AI 排除规则，不会附加文件内容。用方向键选择，按 **Enter** 或 **Tab** 插入，按 **Escape** 关闭。再按 **Enter** 发送，或用 **Shift+Enter** 换行。 命令或技能加载完成前，草稿会保留在输入框。若查询失败，点击 **重试查询**，成功后再发送；失败时不会把命令当普通文字发出。
 

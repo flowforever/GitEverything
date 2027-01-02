@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { proveOrderedWorkRepoCandidates } from "@/features/mywork/work-repo-checkout";
 import {
   forwardRepoWindowNavigation,
   interceptRepoWindowOpen,
@@ -9,8 +10,10 @@ import { repoOriginPath, validateRepo } from "@/lib/git/api/repo";
 import { normPath } from "@/lib/git/path";
 import type { CommitAuthor, RemoteLens, RepoInfo } from "@/lib/git/types";
 import type { WorkQueueId } from "@/lib/git/types/gitlab-work";
+import { workRepoOriginMatches } from "@/lib/git/work-repo-identity";
 import { gitLabReviewDocument } from "@/lib/pulls/gitlab-review-document";
 import type { PrSection } from "@/lib/pulls/pr-section";
+import type { RecentRepo } from "@/lib/settings/api";
 import { retargetAmendPin } from "@/lib/stores/draft-pin";
 import {
   armLinkHop,
@@ -41,6 +44,7 @@ import {
   repositoryDocumentId,
   type WorkDocuments,
   workDocumentTabs,
+  workItemFromDocument,
 } from "@/lib/stores/work-documents";
 import { toastError } from "@/lib/toast";
 import { startViewTransition } from "@/lib/view-transition";
@@ -361,6 +365,10 @@ export interface UiState {
     target: string | MrDocument,
     closeDocumentId?: string,
     beforeLanding?: () => void,
+    localFallback?: {
+      candidates: readonly RecentRepo[];
+      beforeSelect: (document: MrDocument) => void;
+    },
   ) => Promise<void>;
   addBackgroundWorkDocument: (document: MrDocument) => void;
   closeWorkDocument: (id: string) => void;
@@ -1134,10 +1142,20 @@ export const useUiStore = create<UiState>()((set, get) => {
         };
       });
     },
-    activateWorkDocument: async (target, closeDocumentId, beforeLanding) => {
+    activateWorkDocument: async (
+      target,
+      closeDocumentId,
+      beforeLanding,
+      localFallback,
+    ) => {
       if (
         interceptSettingsLeave(() =>
-          get().activateWorkDocument(target, closeDocumentId, beforeLanding),
+          get().activateWorkDocument(
+            target,
+            closeDocumentId,
+            beforeLanding,
+            localFallback,
+          ),
         )
       )
         return;
@@ -1218,8 +1236,18 @@ export const useUiStore = create<UiState>()((set, get) => {
       const existing = get().workDocuments.documents.find(
         (d) => documentId(d) === id,
       );
-      const doc = existing ?? (typeof target === "string" ? undefined : target);
+      let doc = existing ?? (typeof target === "string" ? undefined : target);
       if (!doc) {
+        fallback();
+        return;
+      }
+      const item = workItemFromDocument(doc);
+      if (!item) {
+        toastError(
+          new Error(
+            "Could not identify this review's provider and repository.",
+          ),
+        );
         fallback();
         return;
       }
@@ -1230,26 +1258,43 @@ export const useUiStore = create<UiState>()((set, get) => {
         const verified = await validateRepo(doc.repoPath);
         if (!claimed()) return;
         if (
-          afterClose &&
           repositoryDocumentId({ repoPath: verified.root }) !==
-            repositoryDocumentId({ repoPath: doc.repoPath })
+          repositoryDocumentId({ repoPath: doc.repoPath })
         )
           throw new Error("MR checkout root changed");
         const origin = await repoOriginPath(doc.repoPath);
         if (!claimed()) return;
-        if (
-          (origin.authority || origin.host).toLowerCase() !==
-            doc.host.toLowerCase() ||
-          origin.path.toLowerCase() !== doc.repoFullName.toLowerCase() ||
-          origin.provider !== "gitlab"
-        )
+        if (!workRepoOriginMatches(item, origin))
           throw new Error("MR checkout origin changed");
       } catch {
         if (!claimed()) return;
-        get().openMyWork();
-        set({ workDocumentConnection: { document: doc, closeDocumentId } });
-        return;
+        // Only an explicitly supplied known local candidate roster is eligible
+        // for a second proof. Never derive another fork or perform a clone here.
+        const attempted = doc.repoPath
+          ? repositoryDocumentId({ repoPath: doc.repoPath })
+          : null;
+        const candidates = (localFallback?.candidates ?? []).filter(
+          (candidate) =>
+            repositoryDocumentId({ repoPath: candidate.path }) !== attempted,
+        );
+        const replacement = candidates.length
+          ? await proveOrderedWorkRepoCandidates(item, candidates, claimed)
+          : null;
+        if (!claimed()) return;
+        if (!replacement) {
+          get().openMyWork();
+          set({ workDocumentConnection: { document: doc, closeDocumentId } });
+          return;
+        }
+        doc = {
+          ...doc,
+          repoPath: replacement.path,
+          repoName: replacement.name,
+        };
       }
+      // Retain the provider on legacy tabs after an exact local proof.
+      doc = { ...doc, provider: item.provider };
+      const provenDocument = doc;
       const beforeOpen = get().interactionEpoch;
       get().openPr({
         kind: "remote",
@@ -1260,7 +1305,12 @@ export const useUiStore = create<UiState>()((set, get) => {
         document: doc,
         closeDocumentId,
         immediateProvenReview: afterClose,
-        beforeSelect: beforeLanding,
+        beforeSelect: localFallback
+          ? () => {
+              beforeLanding?.();
+              localFallback.beforeSelect(provenDocument);
+            }
+          : beforeLanding,
         stillValid: (epoch) =>
           get().interactionEpoch === epoch &&
           (!existing ||

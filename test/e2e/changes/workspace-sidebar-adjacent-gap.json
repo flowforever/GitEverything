@@ -1,0 +1,7 @@
+{
+  "kind": "fix",
+  "rationale": "Remove duplicated external sidebar/page leading gutters in vertical layouts, retain one eight-pixel visual panel gap plus only the existing minimum collision-free compact toolbar inset. Keep horizontal layout, inner detail rail spacing and hit targets unchanged.",
+  "fragments": ["changelog.d/fixed-workspace-sidebar-adjacent-gap.md"],
+  "cases": ["GE-APP-007"],
+  "assertions": ["test/workspace-panel-gap-check.mjs", "test/desktop-layout-browser/check.mjs", "test/apple-repo-browser/check.mjs", "test/apple-review-browser/check.mjs"]
+}

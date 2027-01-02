@@ -41,6 +41,7 @@ import {
 } from "@/components/rail-flyout";
 import { ResizeSeparator } from "@/components/resize-separator";
 import { Button } from "@/components/ui/button";
+import { WorkspaceChatToggle } from "@/components/workspace-chat-toggle";
 import { ActionsPanel } from "@/features/actions/ActionsPanel";
 import { RunDetailView } from "@/features/actions/RunDetailView";
 import { RunSlots } from "@/features/actions/run-slots";
@@ -684,6 +685,11 @@ export function RepositoryView({
       !(repoTab === "pulls" && embedsRemotePr && selectedPr?.kind === "remote"),
   );
 
+  useHotkeyAction(
+    "repo-search",
+    () => worktreeGlobalFind.current?.show(),
+    repoTab === "changes" && !!worktreeSnapshot && !status.isError,
+  );
   useHotkeyAction("tab-changes", () => changeTab("changes"));
   useHotkeyAction("tab-history", () => changeTab("history"));
   useHotkeyAction("tab-compare", () => changeTab("compare"));
@@ -917,24 +923,27 @@ export function RepositoryView({
                   repoPath={repoPath}
                   titlebarHost={titlebarHost}
                   tools={tools}
+                  chatAction={
+                    aiEnabled && (
+                      <WorkspaceChatToggle
+                        open={repoTab === "agent"}
+                        label={t("AI Chat")}
+                        title={t("AI Chat")}
+                        onToggle={() =>
+                          changeTab(
+                            repoTab === "agent"
+                              ? chatOrigin?.repoPath === repoPath
+                                ? chatOrigin.tab
+                                : "changes"
+                              : "agent",
+                          )
+                        }
+                      />
+                    )
+                  }
                   navigation={
                     <>
                       {navigation}
-                      {aiEnabled && (
-                        <Button
-                          size="sm"
-                          variant={repoTab === "agent" ? "secondary" : "ghost"}
-                          aria-label={t("AI Chat")}
-                          title={t("AI Chat")}
-                          onClick={() => changeTab("agent")}
-                          className="ge-repo-ai-chat"
-                        >
-                          <RobotIcon data-icon="inline-start" />
-                          <span className="ge-repo-ai-chat-label">
-                            {t("AI Chat")}
-                          </span>
-                        </Button>
-                      )}
                       <UserModeActionSlot
                         surface="repo"
                         contextKey={repoPath}

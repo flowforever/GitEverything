@@ -45,8 +45,9 @@ import {
   sharedBranchRulesOptions,
 } from "@/lib/branch-rules/queries";
 import { EMPTY_BRANCH_RULES } from "@/lib/branch-rules/types";
+import { migrateLegacyTheme } from "@/lib/extensions/appearance-theme-resources";
 import type { PrSnapshotComparison } from "@/lib/git/api/pr-snapshot";
-import type { FileDiff } from "@/lib/git/types";
+import type { FileDiff, PrDetails } from "@/lib/git/types";
 import { parseReviewFindings } from "@/lib/pulls/review-workbench";
 import {
   reviewHistoryKey,
@@ -91,6 +92,7 @@ const reviewScene = aiReview || reviewCenter;
 const designChat = documentation && mode === "design-diff-chat";
 const designDiff = documentation && (mode === "design-diff" || designChat);
 const commits = documentation && mode === "commits";
+const commitLong = commits && query.has("commit-long");
 const detached = documentation && mode === "detached";
 if (detached && query.get("platform") === "mac")
   document.documentElement.dataset.reviewMac = "";
@@ -152,6 +154,40 @@ if (query.get("theme") === "dark")
 installTransport({
   async invoke<T>(command: string, args?: Record<string, unknown>): Promise<T> {
     if (command.includes("diagnostic")) return undefined as T;
+    // The real Commits workspace now opens its first available commit. Use
+    // separate exact synthetic patches so a stale selection cannot look valid.
+    if (commits && command === "forge_pr_commit_diff") {
+      const paths = new Map([
+        ["b".repeat(40), "src/navigation/first-commit.ts"],
+        ["c".repeat(40), "src/navigation/second-commit.ts"],
+        [headSha, "src/navigation/third-commit.ts"],
+      ]);
+      if (commitLong)
+        for (let index = 1; index <= 30; index++)
+          paths.set(
+            index.toString(16).padStart(40, "0"),
+            "src/extra/commit-" + index + ".ts",
+          );
+      const file = paths.get(String(args?.oid));
+      if (
+        args?.repoPath !== repoPath ||
+        args?.number !== identity.number ||
+        !file
+      )
+        throw new Error("Unexpected fixture commit diff identity");
+      const patchFor = (path: string) =>
+        `diff --git a/${path} b/${path}\n--- a/${path}\n+++ b/${path}\n@@ -0,0 +1 @@\n+const fixtureCommit = "${path}";\n`;
+      return [
+        file,
+        ...(commitLong
+          ? Array.from({ length: 40 }, (_, i) => "src/extra/file-" + i + ".ts")
+          : []),
+      ]
+        .map(patchFor)
+        .join("") as T;
+    }
+    if (commits && command === "forge_commit_comments") return [] as T;
+    if (commits && command === "git_objects_present") return false as T;
     if (loadingDemo && command === "forge_pr_view") await loadingGate;
     if (
       railDemo &&
@@ -313,7 +349,7 @@ const fixtureSettings = {
   autoCheckUpdates: false,
   seenGuideNudge: true,
   theme:
-    THEME_ORDER.find((t) => t === query.get("palette")) ??
+    THEME_ORDER.find((t) => t === migrateLegacyTheme(query.get("palette"))) ??
     (query.get("theme") === "dark" ? ("dark" as const) : ("light" as const)),
   recentRepos: documentation
     ? [
@@ -595,6 +631,22 @@ const conversationData = productionReview
       reviewCenter,
     })
   : new Map<string, unknown>();
+if (commitLong) {
+  const current = conversationData.get("forge_pr_view") as PrDetails;
+  conversationData.set("forge_pr_view", {
+    ...current,
+    commits: [
+      ...current.commits,
+      ...Array.from({ length: 30 }, (_, i) => ({
+        oid: (i + 1).toString(16).padStart(40, "0"),
+        headline: "Extra commit " + (i + 1),
+        author: "demo",
+        date: "2026-12-30T00:00:00Z",
+        messageBody: "Synthetic scroll case",
+      })),
+    ],
+  });
+}
 
 // Documentation mode mounts the same real desktop shell components as the
 // desktop layout fixture. Ordinary geometry cases retain their size-only rail.
@@ -644,6 +696,8 @@ function DocumentationFrame({
               collapsed={tabs.railCollapsed}
               railWidth={tabs.railWidth}
               onResizeRail={tabs.setRailWidth}
+              onPreviewRailResize={tabs.previewRailResize}
+              railResizeEpoch={tabs.railResizeEpoch}
               onSwitchLayout={tabs.cycleLayout}
               activityControl={!tabs.vertical ? <ActivityDock /> : undefined}
               reviewChatHeaderKey={

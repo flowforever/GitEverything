@@ -1,8 +1,8 @@
 # Built-in appearance resources
 
-The original Appearance Settings choices and theme runtime consume the same fixed
-bundled theme catalog: all 31 choices, original swatches, light/dark and
-white-workspace palettes, exact accent tokens and rail tints. Core retains
+Appearance Settings and the theme runtime consume the same fixed bundled theme
+catalog: 23 choices (System, 11 light and 11 dark), including the new Apple Neutral Light/Dark pair. New installs follow System with Apple Neutral in both remembered schemes; valid saved choices remain unchanged. The original 20 palettes retain their accent and semantic colors. The common host-only material is separate from the palette; external declarative resources are excluded. Ten retired built-in white-workspace
+IDs migrate to their exact corresponding light palettes on read and write. Core retains
 DOM application, CSS surfaces and semantic colors, preference healing,
 remembered light/dark selection, OS reaction and store rollback/mirror.
 
