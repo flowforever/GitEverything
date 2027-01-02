@@ -3,7 +3,7 @@ import copy
 import io
 import urllib.error
 import os
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import struct
 import unittest
 from unittest.mock import Mock, patch
@@ -124,7 +124,9 @@ class TransportTests(unittest.TestCase):
         with self.assertRaises(ValueError):m.graph_digest(a+b"wasmtime-wasi v52.0.1\n")
     def test_pinned_graph_ignores_color_environment_but_rejects_changed_bytes(self):
         arch="x86_64";target=m.stage.TARGETS[("macos",arch)]
-        files=payload(arch,self.b,str(m.stable.ROOT/"plugin-host"))
+        # This is a macOS graph fixture even when the unit suite runs on Windows.
+        consumer_root=PurePosixPath("/fixture/consumer")
+        files=payload(arch,self.b,str(consumer_root/"plugin-host"))
         rec=m.verify_payload(files,arch,self.b)
         plain=files["normal-runtime-tree.txt"].rstrip(b"\n")+b" (*)\n"
         colored=plain.replace(b" (*)",b" \x1b[2m\x1b[33m(*)\x1b[0m")
@@ -135,7 +137,8 @@ class TransportTests(unittest.TestCase):
                 "--manifest-path","plugin-host/Cargo.toml","--target",target,"--edges","normal")
             self.assertEqual(args,expected)
             return plain.decode().rstrip("\n")
-        with patch.dict(os.environ,{"CARGO_TERM_COLOR":"always"}),patch.object(m.stage,"run",side_effect=run):
+        with patch.dict(os.environ,{"CARGO_TERM_COLOR":"always"}),patch.object(m.stage,"run",side_effect=run),\
+             patch.object(m.stable,"ROOT",consumer_root):
             self.assertEqual(m.local_toolchain(arch),(rec["rustc"],m.graph_digest(plain)))
         with self.assertRaisesRegex(ValueError,"invalid Worker graph bytes"):
             m.graph_digest(colored)
