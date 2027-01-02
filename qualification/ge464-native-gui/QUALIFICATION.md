@@ -288,3 +288,52 @@ proof), unchanged Rust 20/20, JavaScript1/1, POSIX3/3, AST/Python/YAML
 syntax/manifest. The Windows-only logic regression runs in hosted job
 before unchanged actual native GUI. Native Windows execution only from
 genuine hosted run; no local Windows API execution or signed product proof.
+
+### Fifth actual Windows run and final bounded direct-popup diagnostic
+Exact checkout 59c7d971cb36f58a59edba4ce4cd5db586c4b8a8, workflow
+53263518022, Windows job164947651788: actual native host HWND0x301c6,
+PID4092, exact root/action command1000 and menu text verified; actual Alt
+root menu mode and owner verified 07:04:41.628Z during fault. The old
+predicate rejected the subsequent Down at07:04:42.005Z ("Down did not
+open exact native app popup"). It did not record actual post-Down
+GUITHREADINFO flags, active HWND, popup HWND, HMENU or geometry, so the
+reason remains unknown. Both Windows Ctrl+Alt+J accelerator and actual
+native menu keyboard route remain unqualified at that exact source.
+
+Microsoft documents GUITHREADINFO flags as one or more thread-state
+values, not a proof of the identity of a dropdown or a guarantee that
+both menu-mode bits must be set for every actual menu. In contrast,
+GetMenuBarInfo(host, OBJID_MENU,1) identifies the root HMENU and submenu
+window HWND; GetMenuBarInfo(that popup HWND,OBJID_CLIENT,1) identifies
+the popup HMENU, item focus and geometry. GetMenuItemRect(NULL, exact
+submenu HMENU,0) reports item geometry meaningful only for the displayed
+popup. The final bounded diagnostic now requires all direct proofs:
+host foreground/PID/title, exact root HMENU, visible submenu HWND
+from root, same PID/thread, exact native menu owner, active host or
+verified popup HWND, at least one documented menu-mode bit and not
+system menu mode, exact popup HMENU, popup focus, nonempty overlapping
+direct item geometry, exact unchanged enabled sole action and item
+focus/highlight before Enter. Per-stage actual flags/owner/active/root/
+popup identities/rectangle/state logged when changes occur. Alt root
+gate remains identical. The same real Alt/Down[/Down]/Enter path and
+each 0.2s polling bound remain; no new fallback or synthetic action,
+no relaxation of 350ms/4.9–7s/12 rounds/three peer receipts, genuine
+MenuEvent/focus/recovery/final PASS. This direct identity proof is
+stronger than guessing popup state from a single flag; if it fails
+again, do not keep blindly modifying keyboard menu predicates. Report
+actual bounded native control limitation and qualify a dedicated native
+control-plane architecture separately (Windows native host control outside
+WebView2 scheduling, actual input and recovery, same-window/production
+evidence). Windows accelerator remains unverified regardless of this route.
+
+Primary official references:
+- https://learn.microsoft.com/en-us/windows/win32/api/winuser/ns-winuser-guithreadinfo
+- https://learn.microsoft.com/en-us/windows/win32/api/winuser/ns-winuser-menubarinfo
+- https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getmenubarinfo
+- https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getmenuitemrect
+
+Local pure Win32 interface logic/ABI seven tests (two extra tests cover
+flag variants with direct identity and reject wrong popup PID/HMENU/
+visibility/focus/geometry), unchanged Rust20/20, POSIX3/3 and JavaScript1/1.
+These are not actual Windows APIs or GUI evidence. No actual native
+execution or change to product source here.
