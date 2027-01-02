@@ -29,8 +29,8 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 75
     env:
-      GE_EXPECTED_PARENT: 3a3158a0cafdb7b5ea50e6ae828dc339eb5586d3
-      GE_EXPECTED_PARENT_TREE: 3f5e500a1287df4bf801708bb13e0227adbe6dfd
+      GE_EXPECTED_PARENT: 7ad1cf09e788263da23719cf5d18b3b44ed0593c
+      GE_EXPECTED_PARENT_TREE: 45b7b030517429fd5d0c4b592cb00da2083f46eb
       GE_WORKFLOW_PATH: .github/workflows/e2e-ge458-native-terminal-qualification.yml
       GE_UBUNTU_IMAGE: ubuntu@sha256:59ece4bf6b7ecc5850550e13c2703fd252715fa4b0108bddb402651f68274c4c
       GE_UBUNTU_CONFIG: sha256:5460c829cde1fdfeda7739cb11ab3368202f5a8e11767112f818355727bc4a48
@@ -83,7 +83,7 @@ jobs:
           persist-credentials: false
           submodules: false
 
-      - name: Verify exact direct parent, three-path successor closure and clean source
+      - name: Verify exact direct parent, workflow-only successor closure and clean source
         shell: bash
         run: |
           set -euo pipefail
@@ -97,9 +97,9 @@ jobs:
           import hashlib,json,os,pathlib,subprocess
           env=os.environ
           def git(*args):return subprocess.check_output(["git",*args],text=True).strip()
-          expected={
-              "src-tauri/src/forge/commit_associations.rs":("efc1f74cecbabab0256adafe1dc8b9f9bfb431e3","d207eca791662969c489fdf0ec47f057bf41042a",11310,"cdb7099c139da5ad81db6e107cceee5708d45a4257fc6d58d3e30c3b7af24fce"),
-              "src-tauri/src/extensions/broker/project_task_plan/polyglot_plan.rs":("c6607208a6f15ced77c8a32cb2167d5cb7129d33","72f2c7b27bd45a781f7740cac1d803c1799a7739",23319,"0a624c677df8fd96b636175eed2f88ab4d6f58da1d52865d0f54ea350626adbe")
+          inherited_fixes={
+              "src-tauri/src/forge/commit_associations.rs":("d207eca791662969c489fdf0ec47f057bf41042a",11310,"cdb7099c139da5ad81db6e107cceee5708d45a4257fc6d58d3e30c3b7af24fce"),
+              "src-tauri/src/extensions/broker/project_task_plan/polyglot_plan.rs":("72f2c7b27bd45a781f7740cac1d803c1799a7739",23319,"0a624c677df8fd96b636175eed2f88ab4d6f58da1d52865d0f54ea350626adbe")
           }
           fixture={
               "src-tauri/src/extensions/broker/project_context/native_issuer/terminal.rs":("aed3fe40ed7aac07aac07afc665fbf18ceb66b38",47149,"bd55e9dcac629fc2bd7e6dd81aa8ab776229f0566eeaf49e6afd313565ca8b00"),
@@ -107,13 +107,15 @@ jobs:
               "test/e2e/native-terminal-qualification/README.md":("507c85640a9dc335a8d7e84a77c33197cd16fa18",6534,"a8c1cf65af95eedb1ee04559e73615c581402a16679ebd14c1299aeb1f6f1ec7")
           }
           actual=dict((path,status) for status,path in [line.split("\t") for line in git("diff-tree","--no-commit-id","-r","--name-status","HEAD^","HEAD").splitlines()])
-          assert actual=={**{p:"M" for p in expected},env["GE_WORKFLOW_PATH"]:"M"}, "Unexpected successor changed path/operation"
+          assert actual=={env["GE_WORKFLOW_PATH"]:"M"}, "Unexpected non-workflow successor change"
           files={}
-          for path,(base,blob,size,sha) in expected.items():
+          inherited_fix_files={}
+          for path,(blob,size,sha) in inherited_fixes.items():
               f=pathlib.Path(path);raw=f.read_bytes()
               assert f.is_file() and not f.is_symlink() and len(raw)==size and hashlib.sha256(raw).hexdigest()==sha
-              assert git("rev-parse","HEAD^:"+path)==base and git("rev-parse","HEAD:"+path)==blob and git("hash-object",path)==blob
-              files[path]={"previousBlob":base,"blob":blob,"bytes":size,"sha256":sha}
+              assert git("rev-parse","HEAD^:"+path)==blob and git("rev-parse","HEAD:"+path)==blob and git("hash-object",path)==blob
+              assert subprocess.check_output(["git","show","HEAD^:"+path])==raw
+              inherited_fix_files[path]={"blob":blob,"bytes":size,"sha256":sha}
           fixture_files={}
           for path,(blob,size,sha) in fixture.items():
               f=pathlib.Path(path);raw=f.read_bytes()
@@ -133,12 +135,12 @@ jobs:
           }
           for p,blob in locked.items():assert git("rev-parse","HEAD:"+p)==blob and git("hash-object",p)==blob
           wf=env["GE_WORKFLOW_PATH"]
-          assert git("rev-parse","HEAD^:"+wf)=="5d9093f8ec7f0a313be8c1ddf5d3a6e02eaa173a"
+          assert git("rev-parse","HEAD^:"+wf)=="58615c09cf6f59c789686c7958ce30977a146fac"
           raw=pathlib.Path(wf).read_bytes();assert git("hash-object",wf)==git("rev-parse","HEAD:"+wf)
           files[wf]={"blob":git("rev-parse","HEAD:"+wf),"bytes":len(raw),"sha256":hashlib.sha256(raw).hexdigest()}
           source={"sourceSha":git("rev-parse","HEAD"),"sourceTree":git("rev-parse","HEAD^{tree}"),
               "parentSha":git("rev-parse","HEAD^"),"parentTree":git("rev-parse",env["GE_EXPECTED_PARENT"]+"^{tree}"),
-              "changedFiles":files,"unchangedFixtureFiles":fixture_files,"reviewedInheritedCompileFixes":sorted(expected),"unchangedCoreBlobs":locked,"cargoLockSha256":hashlib.sha256(pathlib.Path("src-tauri/Cargo.lock").read_bytes()).hexdigest(),
+              "changedFiles":files,"unchangedFixtureFiles":fixture_files,"reviewedInheritedCompileFixes":sorted(inherited_fixes),"unchangedReviewedCompileFixFiles":inherited_fix_files,"unchangedCoreBlobs":locked,"cargoLockSha256":hashlib.sha256(pathlib.Path("src-tauri/Cargo.lock").read_bytes()).hexdigest(),
               "productionTerminalPrefixUnchangedFromVerifiedParent":True,"qualificationOnly":True,"caseAdmitted":False,
               "runId":env["GITHUB_RUN_ID"],"attempt":env["GITHUB_RUN_ATTEMPT"]}
           pathlib.Path(env["GE_QUAL_EVIDENCE"],"source.json").write_text(json.dumps(source,indent=2)+"\n")
@@ -337,9 +339,24 @@ jobs:
             --mount "type=bind,src=$toolchain,dst=/toolchain,readonly" \
             "$image" /usr/bin/env -i PATH=/toolchain/bin:/usr/bin:/bin /toolchain/bin/rustc -Vv > "$GE_QUAL_EVIDENCE/container-rustc.txt"
           cmp "$GE_QUAL_EVIDENCE/rustc.txt" "$GE_QUAL_EVIDENCE/container-rustc.txt"
+          # Actual V2 run 53268707951 qualified the exact local OCI content
+          # and rustc; cargo -V needs a HOME even in this minimal environment.
+          # Allocate only an owned, empty, disposable version-probe directory.
+          # Never mount the runner HOME/cargo cache or contaminate build/runtime.
+          cargo_probe="$GE_QUAL_ROOT/cargo-version-probe"
+          test ! -e "$cargo_probe"
+          mkdir -m 700 "$cargo_probe"
+          mkdir -m 700 "$cargo_probe/home" "$cargo_probe/cargo-home"
+          test "$(stat -c %u:%g "$cargo_probe")" = "$(id -u):$(id -g)"
+          test "$(stat -c %a "$cargo_probe")" = 700
+          probe_entries="$(find "$cargo_probe/home" "$cargo_probe/cargo-home" -mindepth 1 -print -quit)"
+          test -z "$probe_entries"
           docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges --read-only --user "$(id -u):$(id -g)" \
             --mount "type=bind,src=$toolchain,dst=/toolchain,readonly" \
-            "$image" /usr/bin/env -i PATH=/toolchain/bin:/usr/bin:/bin /toolchain/bin/cargo -V > "$GE_QUAL_EVIDENCE/container-cargo.txt"
+            --mount "type=bind,src=$cargo_probe,dst=/fixture" --workdir /fixture \
+            "$image" /usr/bin/env -i PATH=/toolchain/bin:/usr/bin:/bin \
+            HOME=/fixture/home CARGO_HOME=/fixture/cargo-home \
+            /toolchain/bin/cargo -V > "$GE_QUAL_EVIDENCE/container-cargo.txt"
           cmp "$GE_QUAL_EVIDENCE/cargo.txt" "$GE_QUAL_EVIDENCE/container-cargo.txt"
           docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges --read-only "$image" \
             dpkg-query -W -f='${Package}\t${Version}\n' > "$GE_QUAL_EVIDENCE/system-packages.tsv"
