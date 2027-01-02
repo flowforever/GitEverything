@@ -1,4 +1,4 @@
-"""Actual platform-native accelerator; no synthetic renderer/host menu event injection."""
+"""Actual platform-native keyboard input; no synthetic renderer/host menu event injection."""
 import os, sys, subprocess, threading, queue, tempfile, time, json, pathlib, platform
 import shutil, plistlib, hashlib
 ROOT = pathlib.Path(__file__).resolve().parent
@@ -43,32 +43,12 @@ def key(pid, executable=None, mac_script=None, mac_identity=None):
             raise RuntimeError("foreground is not exact fixture host window and PID")
         run(["xdotool","key","--clearmodifiers","ctrl+alt+j"])
     elif sys.platform=="win32":
-        # Activate exact title, then verify title and PID before sending input.
-        # only after verifying foreground process ID equals our fixture PID.
-        script=f'''
-$ErrorActionPreference = 'Stop'
-Add-Type @'
-using System;
-using System.Runtime.InteropServices;
-public static class GE464NativeInput {{
- [DllImport("user32.dll")]public static extern IntPtr GetForegroundWindow();
- [DllImport("user32.dll")]public static extern uint GetWindowThreadProcessId(IntPtr h, out uint p);
- [DllImport("user32.dll", CharSet=CharSet.Unicode)]public static extern int GetWindowText(IntPtr h, System.Text.StringBuilder t, int n);
-}}
-'@
-$w=New-Object -ComObject WScript.Shell
-if(-not $w.AppActivate("GE464 Native Host Fixture")){{throw 'fixture activation failed'}}
-Start-Sleep -Milliseconds 80
-[uint32]$p=0
-[IntPtr]$h=[GE464NativeInput]::GetForegroundWindow()
-[void][GE464NativeInput]::GetWindowThreadProcessId($h,[ref]$p)
-$t=New-Object System.Text.StringBuilder 256
-[void][GE464NativeInput]::GetWindowText($h,$t,256)
-if($t.ToString() -ne "GE464 Native Host Fixture"){{throw "foreground is not exact host window"}}
-if($p -ne {pid}){{throw 'foreground is not exact fixture PID'}}
-$w.SendKeys('^%j')
-'''
-        run(["powershell","-NoProfile","-NonInteractive","-Command",script],7)
+        from windows_native_input import NativeWindows,native_menu_key
+        # Real keyboard navigation of the exact app-owned Win32 menu; this
+        # separately qualifies native control, not Ctrl+Alt+J accelerator.
+        receipt=native_menu_key(NativeWindows(),pid)
+        print(receipt,flush=True)
+        return receipt
     elif sys.platform=="darwin":
         # Real Aqua/Accessibility verification, then real OS accelerator.
         # Never synthesize a MenuEvent, bypass TCC or target any other PID.
@@ -130,7 +110,8 @@ def main():
                         seen_key=True
                         input_receipt=key(p.pid,binary,mac_script,mac_identity)
                         if input_receipt:
-                            (out/"mac-input-receipt.txt").write_text(input_receipt+"\n",encoding="utf-8")
+                            name="windows-input-receipt.txt" if sys.platform=="win32" else "mac-input-receipt.txt"
+                            (out/name).write_text(input_receipt+"\n",encoding="utf-8")
                         # Capture separate observational process tree after key,
                         # do not consume actual response deadline from Rust.
                         threading.Thread(target=proc_snapshot,args=(out,"during-processes.txt"),daemon=True).start()

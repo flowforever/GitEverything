@@ -140,6 +140,11 @@ fn run(app: AppHandle, rx: Receiver<Event>, controls: NativeControlInbox,
         expect_report(&rx,label,"pulse",token,Duration::from_secs(3));
     }
     emit(&format!("HEALTHY_BASELINE_COMPLETE process_ms={}",process_started.elapsed().as_millis()));
+    // Before the fault, allow the actual Windows native shell window to take
+    // focus (no document selection or menu action). External SendInput still
+    // verifies the exact foreground HWND and native menu state during fault.
+    #[cfg(target_os="windows")]
+    app.get_webview_window(HOST).ok_or("native host missing")?.set_focus().map_err(|e|e.to_string())?;
     eval(&app,A,format!("window.fixtureFault({FAULT})"))?;
     let mut fault=None;
     recv_until(&rx,Instant::now()+Duration::from_secs(3),|e| match e {
@@ -192,6 +197,9 @@ fn run(app: AppHandle, rx: Receiver<Event>, controls: NativeControlInbox,
                 assert!(matches!(registry.reserve_transition(a.document,TransitionKind::Replace),Err(Denied::NeedsCheckpoint)));
                 assert!(matches!(registry.reserve_transition(a.document,TransitionKind::Close),Err(Denied::NeedsCheckpoint)));
                 offered=true;menu_requested=true;
+                #[cfg(target_os="windows")]
+                emit("AWAIT_NATIVE_KEY host Windows native menu Alt+Down+Enter (Ctrl+Alt+J accelerator unresolved)");
+                #[cfg(not(target_os="windows"))]
                 emit("AWAIT_NATIVE_KEY host shortcut Ctrl+Alt+J / Cmd+Alt+J");
             }
         }

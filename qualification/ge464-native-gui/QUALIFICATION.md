@@ -227,3 +227,64 @@ Windows native GUI remains mandatory. Local pure Rust 20/20, JS1/1, POSIX
 filesystem 3/3 (two original tests unchanged plus symlink same-file versus
 distinct equal-content copy identity). Rust AST and Python/YAML/manifest
 checks pass. No new native execution conducted locally.
+
+### Fourth actual run: macOS/Linux pass, Windows native key unresolved
+Exact source 9aea67d12413dba8141a484e8e667eed93688b6e,
+run 53259586971, actual Windows job 164935292165:
+FAULT_BEGIN at 06:25:04.735Z, AWAIT_NATIVE_KEY 06:25:05.498Z,
+70 qualifying rounds by native 4451ms; actual end at native 5000ms,
+renderer 5000ms, three old post-end pulses received. Native menu control
+was never observed; external SendKeys returned and driver seen_key=True,
+but the actor correctly failed. A returned SendKeys call is not a native
+menu event. Exact reason for missing Ctrl+Alt+J delivery is unverified;
+WebView2/native accelerator routing is a plausible explanation, not a
+confirmed engine defect. No Windows hard-isolation pass.
+
+The same exact source already passed genuine Linux job 164935291734
+(fault4999ms, 79 rounds, peer/shell max35ms, native main max0ms, 33 selected
+peer receipts) and macOS arm64 job 164935292004 (fault4991ms, 33 rounds,
+peer/shell max309ms, native main max165ms, nine selected peer receipts).
+Both actual native menu/focus, old and replacement native Destroyed,
+generation1->2, stale-owner denial, journal and staged-resource
+preservation, and close verified. These remain evidence for separate
+native windows in the same app, NOT same-window embedding, signed product
+or per-WebView process mapping. Do not retroactively claim changed source
+already ran.
+
+### Windows-only actual app-owned keyboard menu route, held fifth fixture
+On Windows only, ask the actual host native window to focus before fault.
+This is not a menu action or document selection. During the actual fault
+and only after the existing suspect/refusal gate, external Python uses
+documented Win32 APIs to enumerate unique visible exact host HWND/PID/title,
+ordinary foreground activation, verify real foreground, inspect GetMenu
+and exact sole Fixture submenu and sole enabled Select next fixture document
+action. Actual SendInput Alt enters native menu mode; GetGUIThreadInfo
+must prove exact native menu owner and active host HWND, and root is
+highlighted. Actual Down opens the popup, optionally another Down selects
+its sole item if not already highlighted. Recheck exact menu owner, popup,
+highlight, root/item text, enabled state, native command ID and foreground,
+then send one actual Enter. Missing native menu state, wrong HWND/PID,
+unavailable focus, modifier held or unexpected popup rejects. No direct
+WM_COMMAND/PostMessage, direct callback, simulated Tauri menu event,
+renderer JS input or permission bypass. The actual actor still requires
+genuine native MenuEvent during the strict 4.9s qualifying window.
+This qualifies actual Windows native menu KEYBOARD control via
+Alt/Down/Enter if hosted pass; it deliberately DOES NOT qualify
+Ctrl+Alt+J accelerator delivery on Windows. Linux/macOS retain actual
+original accelerator path unchanged. Receipt is saved separately; no
+receipt substitutes for actor's final proof. Same actual 350ms peer/main
+deadline, 12 rounds, three selected peer probes, 4.9–7s fault, focus,
+destruction, generation, journal/ownership and close gates unchanged.
+
+Win32 primary references:
+- https://learn.microsoft.com/en-us/windows/desktop/api/winuser/nf-winuser-getmenu
+- https://learn.microsoft.com/en-us/windows/desktop/api/winuser/nf-winuser-getguithreadinfo
+- https://learn.microsoft.com/en-us/windows/desktop/api/winuser/nf-winuser-getmenustate
+- https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-sendinput
+- https://learn.microsoft.com/en-us/windows/win32/menurc/wm-menuselect
+
+Local: five logic/ABI checks with fake Win32 interface (not native input
+proof), unchanged Rust 20/20, JavaScript1/1, POSIX3/3, AST/Python/YAML
+syntax/manifest. The Windows-only logic regression runs in hosted job
+before unchanged actual native GUI. Native Windows execution only from
+genuine hosted run; no local Windows API execution or signed product proof.
