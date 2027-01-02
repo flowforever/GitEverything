@@ -1,0 +1,368 @@
+name: GE458 held macOS native Terminal core qualification
+run-name: GE458 held macOS Intel PTY qualification (non-admitting)
+
+# Separate first branch creation; Linux proof branch is not changed or triggered.
+on:
+  push:
+    branches:
+      - qualification/ge458-native-terminal-macos
+permissions:
+  contents: read
+concurrency:
+  group: ge458-native-terminal-macos-held-qualification
+  cancel-in-progress: false
+jobs:
+  qualification:
+    if: >-
+      github.repository == 'flowforever/GitEverything' &&
+      github.repository_id == '1460836179' &&
+      github.repository_owner_id == '1191872' &&
+      github.actor == 'flowforever' && github.actor_id == '1191872' &&
+      github.triggering_actor == 'flowforever' && github.event_name == 'push' &&
+      github.ref == 'refs/heads/qualification/ge458-native-terminal-macos' &&
+      github.run_attempt == 1
+    runs-on: macos-26-intel
+    timeout-minutes: 75
+    env:
+      GE_PARENT: c666753ece87037d383b98fb330c12498bba86c0
+      GE_PARENT_TREE: 1fe78fe70d66bfa4542a64bae01b8ec369acbea2
+      GE_WORKFLOW_PATH: .github/workflows/e2e-ge458-native-terminal-macos-qualification.yml
+      GE_TARGET: x86_64-apple-darwin
+      GE_RUST_VERSION: '1.101.0'
+      GE_RUST_COMMIT: 4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25
+    steps:
+      - name: Guard exact owner-held macOS branch creation
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$(id -u)" -ne 0
+          test "$(uname -s)" = Darwin
+          test "$(uname -m)" = x86_64
+          python3 - <<'PY'
+          import json,os,pathlib,re
+          e=os.environ
+          expected={"GITHUB_REPOSITORY":"flowforever/GitEverything","GITHUB_REPOSITORY_ID":"1460836179",
+              "GITHUB_REPOSITORY_OWNER_ID":"1191872","GITHUB_ACTOR":"flowforever","GITHUB_ACTOR_ID":"1191872",
+              "GITHUB_TRIGGERING_ACTOR":"flowforever","GITHUB_EVENT_NAME":"push",
+              "GITHUB_REF":"refs/heads/qualification/ge458-native-terminal-macos","GITHUB_RUN_ATTEMPT":"1",
+              "GITHUB_JOB":"qualification","RUNNER_ENVIRONMENT":"github-hosted","RUNNER_OS":"macOS","RUNNER_ARCH":"X64"}
+          assert all(e.get(k)==v for k,v in expected.items())
+          sha=e["GITHUB_SHA"];run=e["GITHUB_RUN_ID"]
+          assert re.fullmatch(r"[0-9a-f]{40}",sha) and re.fullmatch(r"[1-9][0-9]*",run)
+          assert e["GITHUB_WORKFLOW_SHA"]==sha and e["GITHUB_WORKFLOW_REF"]==f"flowforever/GitEverything/{e['GE_WORKFLOW_PATH']}@{expected['GITHUB_REF']}"
+          payload=json.loads(pathlib.Path(e["GITHUB_EVENT_PATH"]).read_text())
+          assert payload["ref"]==expected["GITHUB_REF"] and payload["after"]==sha and payload["before"]=="0"*40
+          assert payload["created"] is True and payload["deleted"] is False and payload["forced"] is False
+          assert payload["repository"]["id"]==1460836179 and payload["repository"]["full_name"]==expected["GITHUB_REPOSITORY"]
+          assert payload["repository"]["owner"]["id"]==1191872 and payload["sender"]["id"]==1191872 and payload["sender"]["login"]=="flowforever"
+          temp=pathlib.Path(e["RUNNER_TEMP"]).resolve(strict=True)
+          assert re.fullmatch(r"/[A-Za-z0-9._/-]+",str(temp))
+          build=temp/f"ge458-macos-build-{run}-1"; evidence=temp/f"ge458-macos-evidence-{run}-1"
+          for p in (build,evidence):
+              p.mkdir(mode=0o700)
+          with open(e["GITHUB_ENV"],"a") as f:
+              f.write(f"GE_BUILD_ROOT={build}\nGE_EVIDENCE={evidence}\n")
+          (evidence/"event.json").write_text(json.dumps(dict(expected,sourceSha=sha,runId=run,attempt="1",
+              workflowSha=e["GITHUB_WORKFLOW_SHA"],branchCreation=True,caseAdmitted=False),indent=2)+"\n")
+          PY
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+          submodules: false
+
+      - name: Verify exact direct parent and append-only macOS test closure
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-list --parents -n1 HEAD)" = "$GITHUB_SHA $GE_PARENT"
+          test "$(git rev-parse "$GE_PARENT^{tree}")" = "$GE_PARENT_TREE"
+          test -z "$(git status --porcelain)"
+          python3 - <<'PY'
+          import hashlib,json,os,pathlib,subprocess
+          e=os.environ
+          def git(*args):return subprocess.check_output(["git",*args],text=True).strip()
+          terminal="src-tauri/src/extensions/broker/project_context/native_issuer/terminal.rs"
+          runner="test/e2e/native-terminal-qualification/run-macos.py"
+          workflow=e["GE_WORKFLOW_PATH"]
+          changed={path:status for status,path in (line.split("\t") for line in git("diff-tree","--no-commit-id","-r","--name-status","HEAD^","HEAD").splitlines())}
+          assert changed=={terminal:"M",runner:"A",workflow:"A"}
+          fixed={terminal:("51319d0308bf89338d08984441568e3970fe4aaf",87024,"b7f62592dbb3e39f1b0e6bc039d194d486defeefa0410db663bf944789d2d7a7"),
+              runner:("9e43badc528b020c8603bcfb59193046751329d9",9797,"033130257c75682b8bad1c2fb3230855ca727c5c89b1d7668725bc5246beea19")}
+          files={}
+          for path,(blob,length,sha) in fixed.items():
+              f=pathlib.Path(path); raw=f.read_bytes()
+              assert f.is_file() and not f.is_symlink() and len(raw)==length and hashlib.sha256(raw).hexdigest()==sha
+              assert git("rev-parse","HEAD:"+path)==blob and git("hash-object",path)==blob
+              files[path]={"blob":blob,"bytes":length,"sha256":sha}
+          prior=subprocess.check_output(["git","show","HEAD^:"+terminal])
+          raw=pathlib.Path(terminal).read_bytes()
+          assert git("rev-parse","HEAD^:"+terminal)=="8956216aa99ee2cd10376f350a8181f9f4e5df6e"
+          assert len(prior)==49685 and hashlib.sha256(prior).hexdigest()=="70604c87cfc9b62652ded877ef365f2dfce593ba30b985409e7c55e6e9e6a634"
+          assert raw.startswith(prior),"Existing Linux V6 fixture or production prefix changed"
+          prefix=raw[:23383]
+          assert hashlib.sha1(b"blob "+str(len(prefix)).encode()+b"\x00"+prefix).hexdigest()=="f8390e3cea24e93c78d774339868aefa86c3bded"
+          locked={"src-tauri/src/pty.rs":"0cb6d1e69c62859abfa7dc4a3ed5db385e34038b",
+              "src-tauri/src/git/runner.rs":"f8426d23dfc04b0e7b14ce03f1acfa109eb26ffe",
+              "src-tauri/src/agent.rs":"ce93cdc30775e2ea7b35b4e921830121579082d9",
+              "src-tauri/src/extensions/broker/project_context/native_issuer.rs":"a329f338cd5c444d52bd3f9b8db4c6590a3286fc",
+              "src-tauri/src/extensions/broker/project_context.rs":"e940a332a2e684aadb9c12b843cd6291b0e11226",
+              "src-tauri/src/extensions/broker/project_task_plan/polyglot_plan.rs":"72f2c7b27bd45a781f7740cac1d803c1799a7739",
+              "src-tauri/src/forge/commit_associations.rs":"d207eca791662969c489fdf0ec47f057bf41042a",
+              "src-tauri/Cargo.lock":"79d0d0fb3ae164df0434a3bba999ed2353f9fb89",
+              "src-tauri/vendor/portable-pty/src/unix.rs":"cc458ce9701c71d0063ae25769500627bb92b4ee",
+              ".github/workflows/e2e-ge458-native-terminal-qualification.yml":"95f8ed27f933c58574b6501bddcab7a8575850cb",
+              "test/e2e/native-terminal-qualification/run-linux.sh":"9a27d782e20838d372a8811ee155b03c0f40bdf4",
+              "test/e2e/native-terminal-qualification/README.md":"507c85640a9dc335a8d7e84a77c33197cd16fa18",
+              "scripts/e2e-native-workspace-terminal.mjs":"83a295360f5c41e9906ed22b360a7a6c52fb42e6"}
+          for p,blob in locked.items():
+              assert git("rev-parse","HEAD^:"+p)==blob and git("rev-parse","HEAD:"+p)==blob and git("hash-object",p)==blob
+          raw=pathlib.Path(workflow).read_bytes();blob=git("rev-parse","HEAD:"+workflow)
+          assert git("hash-object",workflow)==blob
+          files[workflow]={"blob":blob,"bytes":len(raw),"sha256":hashlib.sha256(raw).hexdigest()}
+          source={"sourceSha":git("rev-parse","HEAD"),"sourceTree":git("rev-parse","HEAD^{tree}"),
+              "parentSha":git("rev-parse","HEAD^"),"parentTree":e["GE_PARENT_TREE"],"changedFiles":files,
+              "unchangedCoreBlobs":locked,"linuxV6PrefixUnchanged":True,"productionTerminalPrefixUnchanged":True,
+              "cargoLockSha256":hashlib.sha256(pathlib.Path("src-tauri/Cargo.lock").read_bytes()).hexdigest(),
+              "runId":e["GITHUB_RUN_ID"],"attempt":e["GITHUB_RUN_ATTEMPT"],"qualificationOnly":True,"caseAdmitted":False}
+          pathlib.Path(e["GE_EVIDENCE"],"source.json").write_text(json.dumps(source,indent=2)+"\n")
+          PY
+
+      - name: Qualify actual standard-user macOS sandbox before compilation
+        shell: bash
+        run: |
+          set -euo pipefail
+          /usr/bin/sw_vers | tee "$GE_EVIDENCE/sw-vers.txt"
+          /usr/bin/uname -a | tee "$GE_EVIDENCE/uname.txt"
+          test "$(git hash-object test/e2e/native-terminal-qualification/run-macos.py)" = 9e43badc528b020c8603bcfb59193046751329d9
+          canonical_temp="$(python3 -c 'import os,pathlib; print(pathlib.Path(os.environ["RUNNER_TEMP"]).resolve(strict=True))')"
+          root="$canonical_temp/ge458-macos-native-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-preflight"
+          status=0
+          python3 -B test/e2e/native-terminal-qualification/run-macos.py --preflight-only --root "$root" 2>&1 | tee "$GE_EVIDENCE/sandbox-preflight.log" || status=$?
+          if [[ -f "$root/sandbox.sb" ]]; then cp "$root/sandbox.sb" "$GE_EVIDENCE/sandbox-preflight.sb"; fi
+          test "$status" = 0
+
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
+        with:
+          toolchain: '1.101.0'
+          targets: x86_64-apple-darwin
+
+      - name: Prepare exact public source and compiler identity
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          rustc +1.101.0 -Vv | tee "$GE_EVIDENCE/rustc.txt"
+          grep -Fx "release: $GE_RUST_VERSION" "$GE_EVIDENCE/rustc.txt"
+          grep -Fx "commit-hash: $GE_RUST_COMMIT" "$GE_EVIDENCE/rustc.txt"
+          grep -Fx "host: $GE_TARGET" "$GE_EVIDENCE/rustc.txt"
+          compiler="$(rustup which --toolchain 1.101.0 rustc)"
+          toolchain="$(dirname "$(dirname "$compiler")")"
+          sdk="$(/usr/bin/xcrun --sdk macosx --show-sdk-path)"
+          /usr/bin/xcodebuild -version | tee "$GE_EVIDENCE/xcode.txt"
+          printf '%s\n' "$sdk" > "$GE_EVIDENCE/sdk.txt"
+          python3 - "$toolchain" "$sdk" <<'PY'
+          import hashlib,json,os,pathlib,re,sys
+          e=os.environ
+          toolchain=pathlib.Path(sys.argv[1]).resolve(strict=True)
+          sdk=pathlib.Path(sys.argv[2]).resolve(strict=True)
+          assert all(re.fullmatch(r"/[A-Za-z0-9._/-]+",str(p)) for p in (toolchain,sdk))
+          assert sdk.is_dir() and toolchain.is_dir()
+          files={}
+          for name in ("rustc","cargo","rustdoc"):
+              p=toolchain/"bin"/name
+              assert p.is_file() and os.access(p,os.X_OK)
+              with p.open("rb") as f:files[name]=hashlib.file_digest(f,"sha256").hexdigest()
+          pathlib.Path(e["GE_EVIDENCE"],"compiler-files.json").write_text(json.dumps(files,indent=2)+"\n")
+          with open(e["GITHUB_ENV"],"a") as f:f.write(f"GE_TOOLCHAIN={toolchain}\nGE_SDK={sdk}\n")
+          PY
+          "$toolchain/bin/cargo" -V | tee "$GE_EVIDENCE/cargo.txt"
+          grep -E '^cargo 1\.101\.0 \(6b5fa4792 ' "$GE_EVIDENCE/cargo.txt"
+          mkdir -m 700 "$GE_BUILD_ROOT/source" "$GE_BUILD_ROOT/home" "$GE_BUILD_ROOT/cargo-home" "$GE_BUILD_ROOT/target" "$GE_BUILD_ROOT/tmp"
+          git archive --format=tar HEAD | tar -x -C "$GE_BUILD_ROOT/source"
+          cat > "$GE_BUILD_ROOT/verify-source.py" <<'PY'
+          import hashlib,os,pathlib,stat,subprocess,sys
+          source=pathlib.Path(sys.argv[1])
+          roster=subprocess.check_output(["git","ls-tree","-r","-z","HEAD"]).split(b"\0")
+          count=0
+          for record in roster:
+              if not record:continue
+              meta,path=record.split(b"\t",1);mode,kind,blob=meta.split(b" ")
+              assert kind==b"blob" and mode in (b"100644",b"100755",b"120000")
+              rel=pathlib.Path(os.fsdecode(path))
+              assert not rel.is_absolute() and ".." not in rel.parts
+              f=source/rel;st=f.lstat()
+              assert all(not (source/pathlib.Path(*rel.parts[:i])).is_symlink() for i in range(1,len(rel.parts)))
+              if mode==b"120000":
+                  assert stat.S_ISLNK(st.st_mode);raw=os.fsencode(os.readlink(f))
+              else:
+                  assert stat.S_ISREG(st.st_mode) and bool(st.st_mode & stat.S_IXUSR)==(mode==b"100755")
+                  raw=f.read_bytes()
+              assert hashlib.sha1(b"blob "+str(len(raw)).encode()+b"\0"+raw).hexdigest().encode()==blob, f"Tracked source mismatch: {rel}"
+              count+=1
+          print(f"Verified {count} exact tracked Git blobs in disposable source copy")
+          PY
+          python3 -B "$GE_BUILD_ROOT/verify-source.py" "$GE_BUILD_ROOT/source" | tee "$GE_EVIDENCE/source-before-build.txt"
+          test ! -e "$GE_BUILD_ROOT/source/dist"
+          mkdir "$GE_BUILD_ROOT/source/dist"
+          printf '<!doctype html>\n' > "$GE_BUILD_ROOT/source/dist/index.html"
+
+      - name: Fetch locked public target dependencies without credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$GE_BUILD_ROOT/source"
+          /usr/bin/env -i PATH="$GE_TOOLCHAIN/bin:/usr/bin:/bin:/usr/sbin:/sbin" HOME="$GE_BUILD_ROOT/home" \
+            TMPDIR="$GE_BUILD_ROOT/tmp" CARGO_HOME="$GE_BUILD_ROOT/cargo-home" \
+            GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_TERMINAL_PROMPT=0 \
+            "$GE_TOOLCHAIN/bin/cargo" fetch --locked --target "$GE_TARGET" \
+            --manifest-path "$GE_BUILD_ROOT/source/src-tauri/Cargo.toml" 2>&1 | tee "$GE_EVIDENCE/cargo-fetch.log"
+
+      - name: Compile exact locked native library tests under network-deny sandbox
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -B "$GE_BUILD_ROOT/verify-source.py" "$GE_BUILD_ROOT/source"
+          python3 - <<'PY'
+          import os,pathlib,re
+          root=pathlib.Path(os.environ["GE_BUILD_ROOT"])
+          toolchain=pathlib.Path(os.environ["GE_TOOLCHAIN"])
+          home=pathlib.Path(os.environ["HOME"]).resolve(strict=True)
+          for p in (root,toolchain,home):assert re.fullmatch(r"/[A-Za-z0-9._/-]+",str(p))
+          # Separate compile sandbox. Real runtime launcher uses stricter
+          # fixture-specific profile and repeats actual isolation probes.
+          policy=f'(version 1)\n(allow default)\n(deny network*)\n(deny file-write* (require-not (require-any (subpath "{root}") (literal "/dev/null"))))\n(deny file-read* (require-all (subpath "{home}") (require-not (require-any (subpath "{root}") (subpath "{toolchain}")))))\n'
+          (root/"build.sb").write_text(policy)
+          PY
+          cp "$GE_BUILD_ROOT/build.sb" "$GE_EVIDENCE/build.sb"
+          cd "$GE_BUILD_ROOT/source"
+          /usr/bin/sandbox-exec -f "$GE_BUILD_ROOT/build.sb" /usr/bin/env -i \
+            PATH="$GE_TOOLCHAIN/bin:/usr/bin:/bin:/usr/sbin:/sbin" HOME="$GE_BUILD_ROOT/home" \
+            TMPDIR="$GE_BUILD_ROOT/tmp" CARGO_HOME="$GE_BUILD_ROOT/cargo-home" \
+            CARGO_TARGET_DIR="$GE_BUILD_ROOT/target" CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0 \
+            SDKROOT="$GE_SDK" CLANG_MODULE_CACHE_PATH="$GE_BUILD_ROOT/tmp/clang-modules" \
+            RUSTC="$GE_TOOLCHAIN/bin/rustc" RUSTDOC="$GE_TOOLCHAIN/bin/rustdoc" \
+            GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_TERMINAL_PROMPT=0 \
+            "$GE_TOOLCHAIN/bin/cargo" test --locked --offline --target "$GE_TARGET" --lib --no-run \
+              --manifest-path "$GE_BUILD_ROOT/source/src-tauri/Cargo.toml" --message-format=json \
+              > "$GE_EVIDENCE/cargo-artifacts.jsonl" 2> >(tee "$GE_EVIDENCE/cargo-compile.stderr.log" >&2)
+          cd "$GITHUB_WORKSPACE"
+          python3 -B "$GE_BUILD_ROOT/verify-source.py" "$GE_BUILD_ROOT/source" | tee "$GE_EVIDENCE/source-after-build.txt"
+          test -z "$(git status --porcelain)"
+          python3 - <<'PY'
+          import hashlib,json,os,pathlib,re,shutil,stat,subprocess
+          e=os.environ;root=pathlib.Path(e["GE_BUILD_ROOT"]);out=pathlib.Path(e["GE_EVIDENCE"])
+          records=[json.loads(line) for line in (out/"cargo-artifacts.jsonl").read_text().splitlines()]
+          finished=[r for r in records if r.get("reason")=="build-finished"]
+          assert len(finished)==1 and finished[0]["success"] is True
+          artifacts=[r for r in records if r.get("reason")=="compiler-artifact" and
+              r.get("target",{}).get("name")=="gitdesktop_lib" and r.get("profile",{}).get("test") is True and r.get("executable")]
+          assert len(artifacts)==1
+          chosen=artifacts[0];src=root/"source"/"src-tauri"
+          assert chosen["package_id"]==f"path+file://{src}#gitdesktop@0.14.0"
+          assert chosen["manifest_path"]==str(src/"Cargo.toml") and chosen["target"]["src_path"]==str(src/"src/lib.rs")
+          assert chosen["target"]["test"] is True and chosen["fresh"] is False and chosen["filenames"]==[chosen["executable"]]
+          path=pathlib.Path(chosen["executable"]);target=root/"target"/e["GE_TARGET"]/"debug"
+          # Only exact conventional Cargo libtest layout or actual V6 mixed-crate
+          # output layout with matching unit hash; no glob, path guess or fallback.
+          rel=path.relative_to(target).as_posix()
+          assert re.fullmatch(r"deps/gitdesktop_lib-[0-9a-f]{16}",rel) or re.fullmatch(r"build/gitdesktop/([0-9a-f]{16})/out/gitdesktop_lib-\1",rel)
+          assert str(path)==chosen["executable"] and path.resolve()==path
+          for p in [root,*[root/pathlib.Path(*path.relative_to(root).parts[:i]) for i in range(1,len(path.relative_to(root).parts))]]:
+              st=p.lstat();assert stat.S_ISDIR(st.st_mode) and st.st_uid==os.getuid() and st.st_gid==os.getgid()
+          st=path.lstat();assert stat.S_ISREG(st.st_mode) and st.st_uid==os.getuid() and st.st_gid==os.getgid() and st.st_mode & stat.S_IXUSR
+          runtime=pathlib.Path(e["RUNNER_TEMP"]).resolve(strict=True)/f"ge458-macos-native-{e['GITHUB_RUN_ID']}-{e['GITHUB_RUN_ATTEMPT']}-runtime"
+          runtime.mkdir(mode=0o700);(runtime/"program").mkdir(mode=0o700)
+          dst=runtime/"program"/"terminal-test";shutil.copyfile(path,dst);dst.chmod(0o500)
+          def digest(p):
+              with p.open("rb") as f:return hashlib.file_digest(f,"sha256").hexdigest()
+          sha=digest(dst);assert sha==digest(path)
+          with dst.open("rb") as f:assert f.read(4)==b"\xcf\xfa\xed\xfe"
+          arch=subprocess.check_output(["/usr/bin/lipo","-archs",str(dst)],text=True).strip()
+          assert arch=="x86_64"
+          (out/"loader-references.txt").write_text(subprocess.check_output(["/usr/bin/otool","-L",str(dst)],text=True))
+          source=json.loads((out/"source.json").read_text())
+          receipt={"sourceSha":source["sourceSha"],"sourceTree":source["sourceTree"],"runId":source["runId"],"attempt":source["attempt"],
+              "cargoLockSha256":source["cargoLockSha256"],"target":e["GE_TARGET"],"compiledTestOnly":True,
+              "lockedOfflineCompile":True,"compileSandboxSha256":digest(root/"build.sb"),"binarySha256":sha,
+              "binaryBytes":dst.stat().st_size,"architecture":arch,"appBuilt":False,"packageBuilt":False,"signedPackageVerified":False,"caseAdmitted":False}
+          (out/"compile-receipt.json").write_text(json.dumps(receipt,indent=2)+"\n")
+          with open(e["GITHUB_ENV"],"a") as f:f.write(f"GE_RUNTIME_ROOT={runtime}\nGE_BINARY_SHA256={sha}\n")
+          PY
+
+      - name: Actual sandboxed standard-user macOS native PTY core
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git hash-object test/e2e/native-terminal-qualification/run-macos.py)" = 9e43badc528b020c8603bcfb59193046751329d9
+          status=0
+          python3 -B test/e2e/native-terminal-qualification/run-macos.py --root "$GE_RUNTIME_ROOT" --binary-sha256 "$GE_BINARY_SHA256" \
+            2>&1 | tee "$GE_EVIDENCE/native-runtime.log" || status=$?
+          if [[ -f "$GE_RUNTIME_ROOT/sandbox.sb" ]]; then cp "$GE_RUNTIME_ROOT/sandbox.sb" "$GE_EVIDENCE/sandbox-runtime.sb"; fi
+          test "$status" = 0
+
+      - name: Validate exact actual macOS native stage receipts (not package E2E)
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib,json,os,pathlib,re
+          e=os.environ;out=pathlib.Path(e["GE_EVIDENCE"])
+          pre=(out/"sandbox-preflight.log").read_text();text=(out/"native-runtime.log").read_text()
+          def proof(log,preflight,profile):
+              rows=[json.loads(l.split("GE_MACOS_SANDBOX_RECEIPT ",1)[1]) for l in log.splitlines() if l.startswith("GE_MACOS_SANDBOX_RECEIPT ")]
+              assert len(rows)==1
+              p=rows[0]
+              assert p["preflightOnly"] is preflight and p["hostArchitecture"]=="x86_64" and p["caseAdmitted"] is False
+              assert all(p[k] is True for k in ["actualMacSandboxPreflight","standardUser","networkDenied","outsideWriteDenied","insideFixtureWriteVerified","outsideLoopbackListenerVerified"])
+              assert p["runId"]==e["GITHUB_RUN_ID"] and p["attempt"]==e["GITHUB_RUN_ATTEMPT"] and p["sourceSha"]==e["GITHUB_SHA"]
+              assert p["sandboxSha256"]==hashlib.sha256((out/profile).read_bytes()).hexdigest()
+              return p
+          early=proof(pre,True,"sandbox-preflight.sb");runtime=proof(text,False,"sandbox-runtime.sb")
+          assert f"Held macOS qualification binary SHA256: {e['GE_BINARY_SHA256']}" in text
+          assert "GE_NATIVE_TERMINAL_MACOS_CORE_QUALIFICATION: real macOS PTYs, held checkout proof, independent streamed sessions, resize, exact process identities/reap; UI consent/installed package NOT tested" in text
+          assert "test result: ok. 1 passed; 0 failed; 0 ignored;" in text
+          stages=[json.loads(l.split("GE_NATIVE_TERMINAL_CHECK ",1)[1]) for l in text.splitlines() if "GE_NATIVE_TERMINAL_CHECK " in l]
+          names=["held-checkout-and-receipt-primitives","native-shell-identities","independent-native-resize","native-reader-continuation","close-owned-running-processes","native-close-reap","native-normal-exit-and-git-integrity"]
+          assert [s["stage"] for s in stages]==names
+          for s in stages:
+              assert s["layer"]=="native-core-qualification" and s["caseAdmitted"] is False and s["signedPackageVerified"] is False and s["uiConsentVerified"] is False
+          a,b,c,d,f,g,h=[s["observed"] for s in stages]
+          for k in ["commonGitDirMatches","foreignOwnerDenied","staleEpochDenied","retiredPendingDenied","heldDirectoryReplacementDeniedBeforeSpawn",
+                    "coldPrivateBrokerDenied","warmPrivateBrokerTopLevel","preSpawnValidatorInvoked","preSpawnDenialEventStreamEmpty",
+                    "macosSandboxNetworkDenied","macosSandboxWriteDenied","macosZombieObserverCalibrated"]:assert a[k] is True
+          assert a["ordinaryGitResolverPath"]=="/usr/bin/git" and re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}",a["head"])
+          main=pathlib.Path(a["main"]);linked=pathlib.Path(a["linked"])
+          assert main.name=="Repo" and linked.name=="Worktree" and main.parent==linked.parent
+          assert main.parent.parent==pathlib.Path(runtime["fixture"]) and main.parent.name.startswith("terminal-owned-")
+          x,y=b["a"],b["b"]
+          assert x["cwd"]==str(main) and y["cwd"]==str(linked) and x["pid"]!=y["pid"]
+          for p in (x,y):
+              assert p["pid"]>1 and p["startSeconds"]>0 and 0<=p["startMicroseconds"]<1000000
+          assert c=={"aCols":113,"aRows":37,"bCols":91,"bRows":25}
+          assert d["orderedMarkers"]==[f"GEQ-A-HIDDEN-{i:02}" for i in range(1,9)]
+          assert d["aSamePidAndStartTime"] is True and d["bResponsiveBeforeACompleted"] is True and d["separateOutput"] is True and d["webviewHideShowVerified"] is False
+          assert f["aPid"]==x["pid"] and f["aStartSeconds"]==x["startSeconds"] and f["aStartMicroseconds"]==x["startMicroseconds"]
+          assert f["foregroundChildPid"]>1 and f["foregroundChildPid"] not in (x["pid"],y["pid"])
+          assert f["foregroundChildStartSeconds"]>0 and 0<=f["foregroundChildStartMicroseconds"]<1000000 and f["actualOutputWhileClosing"] is True
+          assert g=={"aReaped":True,"foregroundChildReaped":True,"exitEventObserved":True}
+          assert h=={"bReaped":True,"bExitCode":23,"bothHeadUnchanged":True,"bothClean":True}
+          result=json.loads((out/"compile-receipt.json").read_text())
+          assert result["binarySha256"]==e["GE_BINARY_SHA256"] and result["sourceSha"]==e["GITHUB_SHA"]
+          result.update(actualNativeMacosIntelCoreVerified=True,nativeTestCount=1,stageReceipts=stages,
+              sandboxPreflight=early,sandboxRuntime=runtime,uiConsentVerified=False,webviewHideShowVerified=False,
+              macosArm64Verified=False,windowsVerified=False,caseAdmitted=False)
+          (out/"native-macos-core-qualification-result.json").write_text(json.dumps(result,indent=2)+"\n")
+          PY
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: ge458-macos-intel-core-qualification-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: ${{ env.GE_EVIDENCE }}
+          if-no-files-found: error
+          retention-days: 14

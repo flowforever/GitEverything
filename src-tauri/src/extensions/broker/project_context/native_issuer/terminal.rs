@@ -851,3 +851,666 @@ mod native_terminal_qualification {
         println!("GE_NATIVE_TERMINAL_CORE_QUALIFICATION: real Linux PTYs, held checkout proof, independent streamed sessions, resize, exact process identities/reap; UI consent/installed package NOT tested");
     }
 }
+
+// Separate held macOS test-only qualification; existing Linux V6 remains byte-identical.
+#[cfg(all(test, target_os = "macos"))]
+mod native_terminal_macos_qualification {
+    use super::*;
+    use base64::Engine;
+    use std::os::unix::fs::MetadataExt;
+    use std::process::Command;
+    use tauri::ipc::InvokeResponseBody;
+
+    mod observer {
+        //! Test-only Darwin process observer for GE458 held native PTY qualification.
+        //! Source-supported adapter, not an executed/native-platform qualification.
+        //! Never signal, wait/reap, inspect arbitrary PIDs, or mutate process state.
+        //! Caller must supply PID emitted by the exact owned synthetic shell and its
+        //! independently established direct parent; use only in isolated test process.
+        #![cfg(all(test, target_os = "macos"))]
+
+        use std::{
+            ffi::OsString,
+            io,
+            mem::{size_of, MaybeUninit},
+            os::unix::ffi::OsStringExt,
+            path::{Path, PathBuf},
+            thread,
+            time::{Duration, Instant},
+        };
+
+        #[derive(Debug, Copy, Clone, Eq, PartialEq)]
+        pub(crate) struct ProcessStamp {
+            pub pid: u32,
+            pub start_seconds: u64,
+            pub start_microseconds: u64,
+        }
+
+        #[derive(Debug, Clone, Eq, PartialEq)]
+        pub(crate) struct OwnedProcess {
+            pub stamp: ProcessStamp,
+            pub parent: u32,
+            pub uid: u32,
+            pub gid: u32,
+            pub cwd: PathBuf,
+            pub image: PathBuf,
+        }
+
+        #[derive(Debug, Copy, Clone, Eq, PartialEq)]
+        pub(crate) enum ReapObservation {
+            NoProcess,
+            PidReused(ProcessStamp),
+        }
+
+        fn invalid(message: &'static str) -> io::Error {
+            io::Error::new(io::ErrorKind::InvalidData, message)
+        }
+
+        fn bsd_info(pid: u32) -> io::Result<Option<libc::proc_bsdinfo>> {
+            let pid = i32::try_from(pid).map_err(|_| invalid("PID overflow"))?;
+            if pid <= 1 {
+                return Err(invalid("not a test-owned child PID"));
+            }
+            let mut row = MaybeUninit::<libc::proc_bsdinfo>::zeroed();
+            // The nonzero arg is essential: Darwin's PROC_PIDTBSDINFO with arg=1
+            // searches zombie records too. With arg=0, ESRCH can mean a zombie
+            // rather than a reaped process. Exact Darwin kernel source verified.
+            // SAFETY: valid sized writable buffer for the pinned libc C ABI.
+            let n = unsafe {
+                libc::proc_pidinfo(
+                    pid,
+                    libc::PROC_PIDTBSDINFO,
+                    1,
+                    row.as_mut_ptr().cast(),
+                    size_of::<libc::proc_bsdinfo>() as i32,
+                )
+            };
+            if n == 0 {
+                let err = io::Error::last_os_error();
+                return if err.raw_os_error() == Some(libc::ESRCH) {
+                    Ok(None)
+                } else {
+                    Err(err)
+                };
+            }
+            if n != size_of::<libc::proc_bsdinfo>() as i32 {
+                return Err(invalid("incomplete Darwin BSD process record"));
+            }
+            // SAFETY: the API returned exactly the entire zeroed output struct.
+            let row = unsafe { row.assume_init() };
+            if row.pbi_pid != pid as u32 || row.pbi_start_tvsec == 0 || row.pbi_start_tvusec >= 1_000_000 {
+                return Err(invalid("invalid Darwin process stamp"));
+            }
+            Ok(Some(row))
+        }
+
+        fn stamp(row: &libc::proc_bsdinfo) -> ProcessStamp {
+            ProcessStamp {
+                pid: row.pbi_pid,
+                start_seconds: row.pbi_start_tvsec,
+                start_microseconds: row.pbi_start_tvusec,
+            }
+        }
+
+        fn decode_path(bytes: &[u8]) -> io::Result<PathBuf> {
+            let end = bytes.iter().position(|b| *b == 0).ok_or_else(|| invalid("unterminated Darwin path"))?;
+            if end == 0 || bytes[..end].iter().any(|b| b.is_ascii_control()) {
+                return Err(invalid("invalid Darwin process path"));
+            }
+            let p = PathBuf::from(OsString::from_vec(bytes[..end].to_vec()));
+            if !p.is_absolute() {
+                return Err(invalid("non-absolute Darwin process path"));
+            }
+            Ok(p)
+        }
+
+        fn cwd(pid: u32) -> io::Result<PathBuf> {
+            let mut row = MaybeUninit::<libc::proc_vnodepathinfo>::zeroed();
+            // SAFETY: valid sized writable buffer for the pinned libc C ABI.
+            let n = unsafe {
+                libc::proc_pidinfo(
+                    i32::try_from(pid).map_err(|_| invalid("PID overflow"))?,
+                    libc::PROC_PIDVNODEPATHINFO,
+                    0,
+                    row.as_mut_ptr().cast(),
+                    size_of::<libc::proc_vnodepathinfo>() as i32,
+                )
+            };
+            if n == 0 {
+                return Err(io::Error::last_os_error());
+            }
+            if n != size_of::<libc::proc_vnodepathinfo>() as i32 {
+                return Err(invalid("incomplete Darwin vnode path record"));
+            }
+            // SAFETY: the API returned exactly the entire zeroed output struct.
+            let row = unsafe { row.assume_init() };
+            // libc 0.2.191 represents vip_path as [[c_char; 32]; 32].
+            let bytes: Vec<u8> = row.pvi_cdir.vip_path.iter().flatten().map(|b| *b as u8).collect();
+            decode_path(&bytes)
+        }
+
+        fn image(pid: u32) -> io::Result<PathBuf> {
+            let mut bytes = vec![0u8; libc::PROC_PIDPATHINFO_MAXSIZE as usize];
+            // SAFETY: bounded valid writable buffer; no memory mapping or remote reads.
+            let n = unsafe {
+                libc::proc_pidpath(
+                    i32::try_from(pid).map_err(|_| invalid("PID overflow"))?,
+                    bytes.as_mut_ptr().cast(),
+                    bytes.len() as u32,
+                )
+            };
+            if n <= 0 {
+                return Err(io::Error::last_os_error());
+            }
+            if n as usize >= bytes.len() {
+                return Err(invalid("truncated Darwin executable path"));
+            }
+            decode_path(&bytes)
+        }
+
+        fn local_credentials() -> io::Result<(u32, u32)> {
+            // SAFETY: read current process credentials only.
+            let (uid, gid, euid, egid) = unsafe { (libc::getuid(), libc::getgid(), libc::geteuid(), libc::getegid()) };
+            if uid == 0 || uid != euid || gid != egid {
+                return Err(invalid("nonroot stable Darwin credentials required"));
+            }
+            Ok((uid, gid))
+        }
+
+        fn live_row_matches(row: &libc::proc_bsdinfo, parent: u32, uid: u32, gid: u32) -> bool {
+            row.pbi_ppid == parent && row.pbi_uid == uid && row.pbi_ruid == uid
+                && row.pbi_gid == gid && row.pbi_rgid == gid && row.pbi_status != 0
+                && row.pbi_status != libc::SZOMB
+        }
+
+        pub(crate) fn observe_owned(
+            pid: u32,
+            expected_parent: u32,
+            expected_cwd: &Path,
+            expected_image: &Path,
+        ) -> io::Result<OwnedProcess> {
+            if pid == std::process::id() || pid == expected_parent || expected_parent <= 1
+                || !expected_cwd.is_absolute() || !expected_image.is_absolute() {
+                return Err(invalid("invalid owned Darwin process constraint"));
+            }
+            let (uid, gid) = local_credentials()?;
+            let first = bsd_info(pid)?.ok_or_else(|| invalid("owned Darwin process absent"))?;
+            if !live_row_matches(&first, expected_parent, uid, gid) {
+                return Err(invalid("Darwin process owner/parent/liveness mismatch"));
+            }
+            let cwd = cwd(pid)?.canonicalize()?;
+            let image = image(pid)?.canonicalize()?;
+            if cwd != expected_cwd.canonicalize()? || image != expected_image.canonicalize()? {
+                return Err(invalid("Darwin process cwd/image mismatch"));
+            }
+            let second = bsd_info(pid)?.ok_or_else(|| invalid("owned Darwin process exited during observation"))?;
+            if stamp(&second) != stamp(&first) || !live_row_matches(&second, expected_parent, uid, gid) {
+                return Err(invalid("Darwin process identity changed during observation"));
+            }
+            Ok(OwnedProcess { stamp: stamp(&second), parent: expected_parent, uid, gid, cwd, image })
+        }
+
+        // Observer only. Never calls waitpid, kill, signal, or a registry removal.
+        // A zombie record with the retained stamp remains a failure until it disappears.
+        pub(crate) fn require_reaped(process: &OwnedProcess, timeout: Duration) -> io::Result<ReapObservation> {
+            if timeout.is_zero() {
+                return Err(invalid("zero Darwin reap budget"));
+            }
+            let (uid, gid) = local_credentials()?;
+            if (uid, gid) != (process.uid, process.gid) {
+                return Err(invalid("Darwin observer principal changed"));
+            }
+            let begin = Instant::now();
+            loop {
+                match bsd_info(process.stamp.pid)? {
+                    None => return Ok(ReapObservation::NoProcess),
+                    Some(row) if stamp(&row) != process.stamp => return Ok(ReapObservation::PidReused(stamp(&row))),
+                    Some(row) if begin.elapsed() >= timeout => {
+                        return Err(io::Error::new(
+                            io::ErrorKind::TimedOut,
+                            format!("original Darwin PID {} still present (status {}, zombie {})", process.stamp.pid,
+                                row.pbi_status, row.pbi_status == libc::SZOMB),
+                        ));
+                    }
+                    Some(_) => thread::sleep(Duration::from_millis(20)),
+                }
+            }
+        }
+
+        #[cfg(test)]
+        mod tests {
+            use super::*;
+
+            #[test]
+            fn exact_absolute_nul_terminated_path_only() {
+                assert_eq!(decode_path(b"/private/tmp/fixture\0\0").unwrap(), Path::new("/private/tmp/fixture"));
+                for bad in [&b""[..], &b"\0"[..], &b"/unterminated"[..], &b"relative\0"[..], &b"/bad\npath\0"[..]] {
+                    assert!(decode_path(bad).is_err());
+                }
+            }
+        }
+
+        #[cfg(test)]
+        pub(crate) fn calibrate_zombie() -> io::Result<()> {
+            let (uid, gid) = local_credentials()?;
+            // Calibration child only. Never apply these waits to the product PTY.
+            let mut child = std::process::Command::new("/usr/bin/true").spawn()?;
+            let pid = child.id();
+            let start = Instant::now();
+            let seen = (|| -> io::Result<ProcessStamp> {
+                loop {
+                    let row = bsd_info(pid)?.ok_or_else(|| invalid("owned calibration PID absent before wait"))?;
+                    if row.pbi_ppid != std::process::id() || row.pbi_uid != uid || row.pbi_ruid != uid
+                        || row.pbi_gid != gid || row.pbi_rgid != gid {
+                        return Err(invalid("calibration ownership mismatch"));
+                    }
+                    if row.pbi_status == libc::SZOMB {
+                        return Ok(stamp(&row));
+                    }
+                    if start.elapsed() >= Duration::from_secs(5) {
+                        return Err(invalid("owned calibration child did not become observable zombie"));
+                    }
+                    thread::sleep(Duration::from_millis(20));
+                }
+            })();
+            let status = child.wait()?;
+            let seen = seen?;
+            if !status.success() || bsd_info(pid)?.is_some_and(|row| stamp(&row) == seen) {
+                return Err(invalid("calibration zombie was not reaped by its parent"));
+            }
+            Ok(())
+        }
+
+    }
+
+    const EPOCH: u64 = 7;
+    const TIMEOUT: Duration = Duration::from_secs(12);
+
+    fn denied_by_sandbox(error: &std::io::Error) -> bool {
+        matches!(error.raw_os_error(), Some(libc::EPERM) | Some(libc::EACCES))
+    }
+    fn offline_fixture() -> PathBuf {
+        assert_eq!(std::env::var("GE_TERMINAL_NATIVE_FIXTURE").as_deref(), Ok("offline-owned-macos-v1"));
+        assert_eq!(std::env::var("SHELL").as_deref(), Ok("/bin/bash"));
+        assert_eq!(std::env::var("PATH").as_deref(), Ok("/usr/bin:/bin"));
+        assert_eq!(std::env::var("GIT_CONFIG_NOSYSTEM").as_deref(), Ok("1"));
+        assert_eq!(std::env::var("GIT_CONFIG_GLOBAL").as_deref(), Ok("/dev/null"));
+        assert_eq!(std::env::var("GIT_ALLOW_PROTOCOL").as_deref(), Ok("file"));
+        let allowed = ["PATH", "HOME", "SHELL", "LANG", "LC_ALL", "TMPDIR", "XDG_CONFIG_HOME",
+            "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_RUNTIME_DIR", "GIT_CONFIG_NOSYSTEM",
+            "GIT_CONFIG_GLOBAL", "GIT_ALLOW_PROTOCOL", "GIT_TERMINAL_PROMPT", "GE_TERMINAL_NATIVE_FIXTURE",
+            "GE_TERMINAL_FIXTURE_ROOT", "GE_TERMINAL_SANDBOX_PORT", "GE_TERMINAL_DENIED_SENTINEL"];
+        assert!(std::env::vars_os().all(|(key, _)| allowed.iter().any(|name| key.as_os_str() == std::ffi::OsStr::new(*name))),
+            "unexpected inherited process environment");
+        let (uid, euid, gid, egid) = unsafe { (libc::getuid(), libc::geteuid(), libc::getgid(), libc::getegid()) };
+        assert!(uid != 0 && uid == euid && gid == egid);
+        let root = PathBuf::from(std::env::var_os("GE_TERMINAL_FIXTURE_ROOT").unwrap());
+        assert!(root.is_absolute() && root.file_name().unwrap() == "fixture");
+        let parent = root.parent().unwrap();
+        assert!(parent.file_name().unwrap().to_str().unwrap().starts_with("ge458-macos-native-"));
+        let meta = fs::symlink_metadata(&root).unwrap();
+        assert!(meta.is_dir() && !meta.file_type().is_symlink() && meta.uid() == uid && meta.gid() == gid && meta.mode() & 0o777 == 0o700);
+        assert_eq!(root.canonicalize().unwrap(), root);
+        let pm = fs::symlink_metadata(parent).unwrap();
+        assert!(pm.is_dir() && !pm.file_type().is_symlink() && pm.uid() == uid && pm.gid() == gid && pm.mode() & 0o777 == 0o700);
+        for child in ["home", "config", "data", "cache", "runtime", "tmp"] {
+            let p = root.join(child);
+            let meta = fs::symlink_metadata(&p).unwrap();
+            assert!(meta.is_dir() && !meta.file_type().is_symlink() && meta.uid() == uid && meta.gid() == gid && meta.mode() & 0o777 == 0o700);
+            assert_eq!(p.canonicalize().unwrap(), p);
+            assert!(fs::read_dir(&p).unwrap().next().is_none(), "fixture directory not empty");
+        }
+        for (key, child) in [("HOME", "home"), ("TMPDIR", "tmp"), ("XDG_CONFIG_HOME", "config"),
+            ("XDG_DATA_HOME", "data"), ("XDG_CACHE_HOME", "cache"), ("XDG_RUNTIME_DIR", "runtime")] {
+            assert_eq!(PathBuf::from(std::env::var_os(key).unwrap()), root.join(child));
+        }
+        // Actual sandbox enforcement in this test process, not merely an env marker:
+        // outer launcher owns the still-listening synthetic loopback socket and sentinel.
+        let port: u16 = std::env::var("GE_TERMINAL_SANDBOX_PORT").unwrap().parse().unwrap();
+        assert!(port > 1023);
+        let address = std::net::SocketAddr::from(([127,0,0,1], port));
+        let failure = std::net::TcpStream::connect_timeout(&address, Duration::from_secs(2)).expect_err("sandbox unexpectedly allowed loopback");
+        assert!(denied_by_sandbox(&failure), "loopback failed for a reason other than sandbox denial: {failure}");
+        let sentinel = PathBuf::from(std::env::var_os("GE_TERMINAL_DENIED_SENTINEL").unwrap());
+        assert_eq!(sentinel, parent.join("denied-write-sentinel"));
+        let failure = fs::OpenOptions::new().write(true).open(&sentinel).expect_err("sandbox unexpectedly allowed out-of-fixture write");
+        assert!(denied_by_sandbox(&failure), "write failed for a reason other than sandbox denial: {failure}");
+        observer::calibrate_zombie().expect("actual Darwin zombie-inclusive observer calibration");
+        root
+    }
+
+    fn fixture_git(cwd: &Path, args: &[&str]) -> String {
+        let output = Command::new("/usr/bin/git").current_dir(cwd)
+            .env_clear().env("PATH", "/usr/bin:/bin").env("HOME", std::env::var_os("HOME").unwrap())
+            .env("LANG", "C").env("GIT_CONFIG_NOSYSTEM", "1")
+            .env("GIT_CONFIG_GLOBAL", "/dev/null").env("GIT_ALLOW_PROTOCOL", "file")
+            .args(["-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false",
+                "-c", "user.name=Terminal Qualification", "-c", "user.email=fixture@example.invalid"])
+            .args(args).output().unwrap();
+        assert!(output.status.success(), "synthetic Git fixture failed: {}", String::from_utf8_lossy(&output.stderr));
+        String::from_utf8(output.stdout).unwrap().trim_end().to_owned()
+    }
+
+    async fn prove(cwd: &Path, owner: Uuid) -> VerifiedCheckout {
+        VerifiedCheckout::from_registered(RegisteredSelection {
+            id: Uuid::new_v4(), worktree: Uuid::new_v4(),
+            checkout: ExactDirectory::capture(cwd).unwrap(), window: owner,
+            builtin_id: TERMINAL, builtin_epoch: EPOCH,
+        }).await.expect("actual held checkout/Git mapping")
+    }
+
+    #[derive(Default)]
+    struct Output {
+        bytes: Vec<u8>,
+        exits: Vec<Option<u32>>,
+        invalid: bool,
+    }
+    type Stream = Arc<Mutex<Output>>;
+
+    fn stream() -> (Stream, Channel<PtyEvent>) {
+        let state = Arc::new(Mutex::new(Output::default()));
+        let captured = state.clone();
+        // This is Tauri's real native Channel API, not a fake PTY or fabricated
+        // frontend event. The receiver intentionally exists without a Webview.
+        let channel = Channel::<PtyEvent>::new(move |body| {
+            let mut out = captured.lock().unwrap();
+            let parse = (|| -> Option<()> {
+                let InvokeResponseBody::Json(raw) = body else { return None };
+                let json: serde_json::Value = serde_json::from_str(&raw).ok()?;
+                match json.get("type")?.as_str()? {
+                    "output" => {
+                        let bytes = base64::engine::general_purpose::STANDARD.decode(json.get("data")?.as_str()?).ok()?;
+                        if out.bytes.len() + bytes.len() > 2*1024*1024 { return None }
+                        out.bytes.extend(bytes);
+                    }
+                    "exit" => {
+                        let code = match json.get("code") {
+                            Some(serde_json::Value::Null) => None,
+                            Some(value) => Some(u32::try_from(value.as_u64()?).ok()?),
+                            None => return None,
+                        };
+                        if !out.exits.is_empty() { return None }
+                        out.exits.push(code);
+                    }
+                    _ => return None,
+                }
+                Some(())
+            })();
+            if parse.is_none() { out.invalid = true; }
+            Ok(())
+        });
+        (state, channel)
+    }
+    fn lines(stream: &Stream) -> Vec<String> {
+        let out = stream.lock().unwrap();
+        assert!(!out.invalid, "invalid or oversized actual PTY event");
+        String::from_utf8_lossy(&out.bytes).split(['\r','\n'])
+            .map(str::to_owned).collect()
+    }
+    fn has_line(stream: &Stream, expected: &str) -> bool {
+        lines(stream).iter().any(|line| line == expected)
+    }
+    fn wait_until(label: &str, mut predicate: impl FnMut() -> bool) {
+        let start = Instant::now();
+        while start.elapsed() < TIMEOUT {
+            if predicate() { return }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        panic!("native PTY qualification timed out: {label}");
+    }
+    fn wait_line(stream: &Stream, expected: &str) {
+        wait_until(expected, || has_line(stream, expected));
+        assert_eq!(lines(stream).iter().filter(|line| line.as_str() == expected).count(), 1);
+    }
+    fn unique_prefixed(stream: &Stream, prefix: &str) -> String {
+        wait_until(prefix, || lines(stream).iter().any(|line| line.starts_with(prefix)));
+        let hits: Vec<_> = lines(stream).into_iter().filter(|line| line.starts_with(prefix)).collect();
+        assert_eq!(hits.len(), 1, "duplicate native marker");
+        hits.into_iter().next().unwrap()
+    }
+    fn send(state: &PtyState, id: &str, command: &str) {
+        // Fixed fixture commands only, never interpolate user input/path.
+        pty::write_inner(state, id, format!("{command}\r")).unwrap();
+    }
+
+    type ProcessIdentity = observer::OwnedProcess;
+    fn identify(marker: &str, prefix: &str, cwd: &Path, parent: u32) -> ProcessIdentity {
+        let (_, rest) = marker.split_once(prefix).unwrap();
+        let (raw_pid, actual_cwd) = rest.split_once('|').unwrap();
+        let pid: u32 = raw_pid.parse().unwrap();
+        assert_eq!(Path::new(actual_cwd), cwd);
+        observer::observe_owned(pid, parent, cwd, Path::new("/bin/bash")).expect("actual owned Darwin shell")
+    }
+    fn still_owned(process: &ProcessIdentity) -> bool {
+        observer::observe_owned(process.stamp.pid, process.parent, &process.cwd, &process.image)
+            .is_ok_and(|current| current.stamp == process.stamp)
+    }
+    fn require_reaped(process: &ProcessIdentity, label: &str) {
+        observer::require_reaped(process, TIMEOUT).unwrap_or_else(|error| panic!("{label}: {error}"));
+    }
+    fn receipt(stage: &str, observed: serde_json::Value) {
+        println!("GE_NATIVE_TERMINAL_CHECK {}", serde_json::json!({
+            "stage": stage, "observed": observed, "layer": "native-core-qualification",
+            "uiConsentVerified": false, "signedPackageVerified": false, "caseAdmitted": false
+        }));
+    }
+
+    struct Cleanup { state: PtyState, ids: Vec<String> }
+    impl Drop for Cleanup {
+        fn drop(&mut self) {
+            for id in &self.ids { let _ = pty::close_inner(&self.state, id); }
+            // The outer isolated container is separately bounded and destroyed,
+            // so even a product orphan cannot leak into a developer session.
+        }
+    }
+
+    // Explicit --ignored exact test only. The normal native IPC still requires
+    // a real owner window, picker and dialog confirmation, which are NOT
+    // replaced or credited here. This qualifies the real internal PTY core
+    // and existing checkout/approval primitives on synthetic owned data.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    #[ignore = "requires dedicated non-root sandboxed macOS PTY fixture"]
+    async fn real_two_workspace_macos_pty_sessions_qualification() {
+        let root = offline_fixture();
+        let temp = tempfile::Builder::new().prefix("terminal-owned-").tempdir_in(&root).unwrap();
+        let repo = temp.path().join("Repo");
+        let linked = temp.path().join("Worktree");
+        let data = temp.path().join("profile");
+        fs::create_dir(&repo).unwrap();
+        fs::create_dir(&data).unwrap();
+        fixture_git(&repo, &["init", "-b", "main"]);
+        fixture_git(&repo, &["commit", "--allow-empty", "-m", "synthetic terminal fixture"]);
+        fixture_git(&repo, &["worktree", "add", "-b", "fixture-linked", linked.to_str().unwrap()]);
+        let head = fixture_git(&repo, &["rev-parse", "HEAD"]);
+        assert_eq!(fixture_git(&linked, &["rev-parse", "HEAD"]), head);
+        fs::write(data.join("settings.json"), serde_json::to_vec(&serde_json::json!({
+            "settings": {"recentRepos": [{"path": repo.to_str().unwrap()}]}
+        })).unwrap()).unwrap();
+        // The app's ordinary Git route resolves the process-wide trusted binary
+        // before the private broker will read. This standalone libtest process
+        // has no App startup and the independent fixture_git above does not
+        // populate that cache. First prove the cold private broker still denies.
+        use crate::git::runner::{git_bin, run_git_broker_read, BrokerGitRead};
+        assert!(matches!(run_git_broker_read(&repo, BrokerGitRead::TopLevel, 4096,
+            Duration::from_secs(2)).await, Err(AppError::GitNotFound)));
+        // The sanitized fixture PATH has the image's own packaged Git first;
+        // prove that exact immutable system executable before invoking the
+        // ordinary resolver. Never write the private cache or launch a shell
+        // fallback on a missing binary.
+        assert_eq!(std::env::var("PATH").as_deref(), Ok("/usr/bin:/bin"));
+        let packaged_git = Path::new("/usr/bin/git");
+        let meta = fs::symlink_metadata(packaged_git).unwrap();
+        assert!(meta.is_file() && !meta.file_type().is_symlink() && meta.uid() == 0 &&
+            meta.mode() & 0o111 != 0 && meta.mode() & 0o022 == 0);
+        assert_eq!(packaged_git.canonicalize().unwrap(), packaged_git);
+        let resolved_git = git_bin().await.expect("ordinary trusted Git resolver");
+        assert_eq!(resolved_git, packaged_git);
+        assert_eq!(resolved_git.canonicalize().unwrap(), packaged_git);
+        let top_level = run_git_broker_read(&repo, BrokerGitRead::TopLevel, 4096,
+            Duration::from_secs(2)).await.expect("actual warm private broker Git read");
+        assert_eq!(path_reply(top_level).unwrap(), repo);
+        let owner = Uuid::new_v4();
+        let foreign = Uuid::new_v4();
+        let a = Arc::new(prove(&repo, owner).await);
+        let b = Arc::new(prove(&linked, owner).await);
+        assert_eq!(require_registered(&data, &a).await.unwrap(), repo);
+        assert_eq!(require_registered(&data, &b).await.unwrap(), repo, "linked checkout must have actual registered anchor");
+        assert_eq!(a.common.path(), b.common.path());
+        assert_ne!(a.gitdir.path(), b.gitdir.path());
+        assert!(!same_checkout(&a, &b));
+        assert!(approval_constraint(owner, EPOCH, a.checkout.path(), owner, EPOCH, repo.to_str().unwrap()));
+        assert!(!approval_constraint(owner, EPOCH, a.checkout.path(), foreign, EPOCH, repo.to_str().unwrap()));
+        assert!(!approval_constraint(owner, EPOCH, a.checkout.path(), owner, EPOCH+1, repo.to_str().unwrap()));
+        assert!(!approval_constraint(owner, EPOCH, a.checkout.path(), owner, EPOCH, linked.to_str().unwrap()));
+
+        // Test-owned state only; no AppHandle, native grant IPC or consent bypass.
+        // Retirement uses exactly the same volatile receipt primitive as production.
+        let host = TerminalHost::default();
+        host.approved.lock().unwrap().push(CheckoutApproval { window: owner, epoch: EPOCH, target: a.clone() });
+        forget_path(&host, foreign, repo.to_str().unwrap());
+        assert_eq!(host.approved.lock().unwrap().len(), 1);
+        forget_path(&host, owner, repo.to_str().unwrap());
+        assert!(host.approved.lock().unwrap().is_empty());
+        let request = Uuid::new_v4().to_string();
+        host.pending.lock().unwrap().insert(request.clone(), PendingRequest { owner, expected: repo.to_str().unwrap().to_owned() });
+        let current = PendingTerminal { host: &host, key: request.clone(), owner };
+        let wrong = PendingTerminal { host: &host, key: request.clone(), owner: foreign };
+        assert!(current.live().is_ok()); assert!(wrong.live().is_err());
+        drop(wrong);
+        assert!(current.live().is_ok());
+        host.pending.lock().unwrap().remove(&request);
+        assert!(current.live().is_err());
+        drop(current);
+
+        // Actual held directory replacement fails, and the real PTY validation
+        // callback refuses to spawn before any live handle can be registered.
+        let stale_path = temp.path().join("Stale");
+        fixture_git(&repo, &["worktree", "add", "-b", "fixture-stale", stale_path.to_str().unwrap()]);
+        let stale = prove(&stale_path, owner).await;
+        assert_eq!(require_registered(&data, &stale).await.unwrap(), repo);
+        fs::rename(&stale_path, temp.path().join("Retired")).unwrap();
+        fs::create_dir(&stale_path).unwrap();
+        assert_eq!(stale.verify_local(), Err("project directory replaced"));
+        let cleanup = Cleanup { state: PtyState::default(), ids: vec![
+            format!("{PREFIX}{}", Uuid::new_v4()),
+            format!("{PREFIX}{}", Uuid::new_v4()),
+            format!("{PREFIX}{}", Uuid::new_v4()),
+        ] };
+        let [id_a, id_b, denied] = cleanup.ids.as_slice() else { unreachable!() };
+        assert!(native_key(id_a).is_ok() && native_key(id_b).is_ok() && native_key(denied).is_ok());
+        assert!(native_key("legacy").is_err());
+        let (denied_stream, denied_channel) = stream();
+        let mut validated = false;
+        let denied_result = pty::workspace_shell(&cleanup.state, denied.clone(), &stale_path, "default", 80, 24, denied_channel, || {
+            validated = true;
+            stale.verify_local().map_err(|message| AppError::Command(message.into()))
+        }).await;
+        assert!(validated, "actual pre-spawn checkout validator was not invoked");
+        assert!(matches!(denied_result, Err(AppError::Command(ref message)) if message == "project directory replaced"),
+            "expected exact held-directory replacement denial");
+        assert!(!pty::has_live_inner(&cleanup.state, denied));
+        {
+            let out = denied_stream.lock().unwrap();
+            // Empty UTF-8 text splits into one empty field; inspect the raw
+            // accumulated bytes and event state, not the marker line helper.
+            assert!(!out.invalid && out.bytes.is_empty() && out.exits.is_empty(),
+                "pre-spawn denial must emit no PTY output or Exit event");
+        }
+        receipt("held-checkout-and-receipt-primitives", serde_json::json!({
+            "main":repo, "linked":linked, "head":head, "commonGitDirMatches":true,
+            "coldPrivateBrokerDenied":true, "ordinaryGitResolverPath":resolved_git, "warmPrivateBrokerTopLevel":true,
+            "foreignOwnerDenied":true, "staleEpochDenied":true, "retiredPendingDenied":true,
+            "heldDirectoryReplacementDeniedBeforeSpawn":true,
+            "preSpawnValidatorInvoked":validated, "preSpawnDenialEventStreamEmpty":true,
+            "macosSandboxNetworkDenied":true, "macosSandboxWriteDenied":true, "macosZombieObserverCalibrated":true
+        }));
+
+        // Internal real PTY entry only after exact fixture proof; no application
+        // owner window or production authorization is fabricated.
+        let (out_a, channel_a) = stream();
+        let (out_b, channel_b) = stream();
+        for (id, target, channel, cols, rows) in [
+            (id_a, &a, channel_a, 80, 24), (id_b, &b, channel_b, 91, 25)
+        ] {
+            target.verify_git_mapping().await.unwrap();
+            assert_eq!(require_registered(&data, target).await.unwrap(), repo);
+            pty::workspace_shell(&cleanup.state, id.clone(), target.checkout.path(), "default", cols, rows, channel, || {
+                target.verify_local().map_err(|message| AppError::Command(message.into()))
+            }).await.unwrap();
+            assert!(pty::has_live_inner(&cleanup.state, id));
+        }
+        send(&cleanup.state, id_a, r#"stty -echo; printf '%s|%s|%s\n' GEQ-A-ID "$$" "$(pwd -P)""#);
+        send(&cleanup.state, id_b, r#"stty -echo; printf '%s|%s|%s\n' GEQ-B-ID "$$" "$(pwd -P)""#);
+        let proc_a = identify(&unique_prefixed(&out_a, "GEQ-A-ID|"), "GEQ-A-ID|", &repo, std::process::id());
+        let proc_b = identify(&unique_prefixed(&out_b, "GEQ-B-ID|"), "GEQ-B-ID|", &linked, std::process::id());
+        assert_ne!(proc_a.stamp.pid, proc_b.stamp.pid);
+        assert!(still_owned(&proc_a) && still_owned(&proc_b));
+        receipt("native-shell-identities", serde_json::json!({
+            "a":{"pid":proc_a.stamp.pid,"startSeconds":proc_a.stamp.start_seconds,"startMicroseconds":proc_a.stamp.start_microseconds,"cwd":repo},
+            "b":{"pid":proc_b.stamp.pid,"startSeconds":proc_b.stamp.start_seconds,"startMicroseconds":proc_b.stamp.start_microseconds,"cwd":linked}
+        }));
+        pty::resize_inner(&cleanup.state, id_a, 113, 37).unwrap();
+        send(&cleanup.state, id_a, r#"printf '%s|%s\n' GEQ-A-SIZE "$(stty size)""#);
+        send(&cleanup.state, id_b, r#"printf '%s|%s\n' GEQ-B-SIZE "$(stty size)""#);
+        wait_line(&out_a, "GEQ-A-SIZE|37 113");
+        wait_line(&out_b, "GEQ-B-SIZE|25 91");
+        receipt("independent-native-resize", serde_json::json!({"aRows":37,"aCols":113,"bRows":25,"bCols":91}));
+
+        // Native reader continuation while A's consumer is not rendering. The
+        // synthetic checkpoint lets B answer before A finishes, deterministically.
+        send(&cleanup.state, id_a, r#"for i in 1 2 3 4; do printf '%s-%02d\n' GEQ-A-HIDDEN "$i"; done; while [ ! -f .ge-qualification-release ]; do /bin/sleep .05; done; for i in 5 6 7 8; do printf '%s-%02d\n' GEQ-A-HIDDEN "$i"; done; printf '%s\n' GEQ-A-FINISH"#);
+        wait_line(&out_a, "GEQ-A-HIDDEN-04");
+        assert!(!has_line(&out_a, "GEQ-A-FINISH"));
+        send(&cleanup.state, id_b, r#"printf '%s|%s|%s\n' GEQ-B-RESPONSIVE "$$" "$(pwd -P)""#);
+        let responsive = identify(&unique_prefixed(&out_b, "GEQ-B-RESPONSIVE|"), "GEQ-B-RESPONSIVE|", &linked, std::process::id());
+        assert_eq!(responsive.stamp, proc_b.stamp);
+        assert!(!has_line(&out_a, "GEQ-A-FINISH"));
+        fs::write(repo.join(".ge-qualification-release"), b"release").unwrap();
+        wait_line(&out_a, "GEQ-A-FINISH");
+        fs::remove_file(repo.join(".ge-qualification-release")).unwrap();
+        let expected: Vec<_> = (1..=8).map(|i| format!("GEQ-A-HIDDEN-{i:02}")).collect();
+        let actual: Vec<_> = lines(&out_a).into_iter().filter(|line| line.starts_with("GEQ-A-HIDDEN-")).collect();
+        assert_eq!(actual, expected);
+        send(&cleanup.state, id_a, r#"printf '%s|%s|%s\n' GEQ-A-RETURN "$$" "$(pwd -P)""#);
+        let resumed = identify(&unique_prefixed(&out_a, "GEQ-A-RETURN|"), "GEQ-A-RETURN|", &repo, std::process::id());
+        assert_eq!(resumed.stamp, proc_a.stamp);
+        assert!(!lines(&out_a).iter().any(|line| line.starts_with("GEQ-B-")));
+        assert!(!lines(&out_b).iter().any(|line| line.starts_with("GEQ-A-")));
+        receipt("native-reader-continuation", serde_json::json!({
+            "orderedMarkers":actual, "aSamePidAndStartTime":true, "bResponsiveBeforeACompleted":true,
+            "separateOutput":true, "webviewHideShowVerified":false
+        }));
+
+        // Close a real foreground child under continuous output; independently
+        // verify both old PID identities are gone, including no zombie/reap gap.
+        send(&cleanup.state, id_a, r#"/bin/bash -c 'printf "%s|%s|%s\n" GEQ-A-CHILD "$$" "$(pwd -P)"; while :; do printf "%s\n" GEQ-A-CLOSING; read -r -t 1 ignored || :; done'"#);
+        let child = identify(&unique_prefixed(&out_a, "GEQ-A-CHILD|"), "GEQ-A-CHILD|", &repo, proc_a.stamp.pid);
+        wait_until("active close output", || has_line(&out_a, "GEQ-A-CLOSING"));
+        assert!(still_owned(&child));
+        receipt("close-owned-running-processes", serde_json::json!({
+            "aPid":proc_a.stamp.pid,"aStartSeconds":proc_a.stamp.start_seconds,"aStartMicroseconds":proc_a.stamp.start_microseconds,"foregroundChildPid":child.stamp.pid,
+            "foregroundChildStartSeconds":child.stamp.start_seconds,"foregroundChildStartMicroseconds":child.stamp.start_microseconds,"actualOutputWhileClosing":true
+        }));
+        pty::close_inner(&cleanup.state, id_a).unwrap();
+        assert!(!pty::has_live_inner(&cleanup.state, id_a));
+        require_reaped(&proc_a, "closed A shell still exists (including zombie)");
+        require_reaped(&child, "closed A foreground child still exists");
+        wait_until("actual A Exit event", || out_a.lock().unwrap().exits.len() == 1);
+        assert!(!out_a.lock().unwrap().invalid);
+        receipt("native-close-reap", serde_json::json!({"aReaped":true,"foregroundChildReaped":true,"exitEventObserved":true}));
+        assert!(pty::has_live_inner(&cleanup.state, id_b) && still_owned(&proc_b));
+        send(&cleanup.state, id_b, r#"printf '%s\n' GEQ-B-AFTER-CLOSE"#);
+        wait_line(&out_b, "GEQ-B-AFTER-CLOSE");
+        send(&cleanup.state, id_b, "exit 23");
+        wait_until("actual B clean Exit status", || out_b.lock().unwrap().exits == vec![Some(23)]);
+        assert!(!out_b.lock().unwrap().invalid);
+        require_reaped(&proc_b, "B shell not reaped after normal exit");
+        assert!(!pty::has_live_inner(&cleanup.state, id_b));
+        assert_eq!(fixture_git(&repo, &["rev-parse", "HEAD"]), head);
+        assert_eq!(fixture_git(&linked, &["rev-parse", "HEAD"]), head);
+        assert!(fixture_git(&repo, &["status", "--porcelain"]).is_empty());
+        assert!(fixture_git(&linked, &["status", "--porcelain"]).is_empty());
+        receipt("native-normal-exit-and-git-integrity", serde_json::json!({"bReaped":true,"bExitCode":23,"bothHeadUnchanged":true,"bothClean":true}));
+        println!("GE_NATIVE_TERMINAL_MACOS_CORE_QUALIFICATION: real macOS PTYs, held checkout proof, independent streamed sessions, resize, exact process identities/reap; UI consent/installed package NOT tested");
+    }
+}
