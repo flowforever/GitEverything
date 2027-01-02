@@ -10,6 +10,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import { type ReactNode, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { AppBackgroundShell } from "@/features/appearance/AppBackgroundShell";
 import { conversationReads } from "./conversation-fixture-data";
 import "@/App.css";
 // Match the app entry point: vendor Diff CSS follows App.css.
@@ -668,7 +669,7 @@ function DocumentationFrame({
   return (
     <TooltipProvider>
       <PanelPortalBoundary>
-        <div className="gd-desktop-shell fixed inset-0 flex min-w-0 flex-col overflow-clip">
+        <AppBackgroundShell className="gd-desktop-shell fixed inset-0 flex min-w-0 flex-col overflow-clip">
           {tabs.vertical && (
             <VerticalWorkTitleBar
               native={false}
@@ -711,7 +712,7 @@ function DocumentationFrame({
                 : children}
             </div>
           </div>
-        </div>
+        </AppBackgroundShell>
       </PanelPortalBoundary>
     </TooltipProvider>
   );

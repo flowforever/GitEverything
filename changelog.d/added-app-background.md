@@ -1,0 +1,1 @@
+- Add optional App Background personalization with 20 static and 20 dynamic wallpapers, supported local image/video import, day/night switching, and theme-aware readability controls.

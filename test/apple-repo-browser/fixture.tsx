@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { lazy, Suspense, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { useGlassRouteFade } from "@/components/glass-motion";
+import { AppBackgroundShell } from "@/features/appearance/AppBackgroundShell";
 import {
   confirmDemoEdit,
   demoPaths,
@@ -268,10 +269,7 @@ function DocsShell() {
   const titlebarHost = visualHorizontal ? null : host;
   return (
     <PanelPortalBoundary>
-      <div
-        className="gd-desktop-shell fixed inset-0 flex min-w-0 flex-col overflow-clip"
-        data-fixture-visual-matrix={visualMatrix ? "repo" : undefined}
-      >
+      <AppBackgroundShell className="gd-desktop-shell fixed inset-0 flex min-w-0 flex-col overflow-clip">
         {!visualHorizontal && (
           <VerticalWorkTitleBar
             native={false}
@@ -291,6 +289,7 @@ function DocsShell() {
               ? "contents"
               : "gd-desktop-frame flex min-h-0 flex-1"
           }
+          data-fixture-visual-matrix={visualMatrix ? "repo" : undefined}
         >
           <WorkDocumentBar
             vertical={!(historyScroll || visualMatrix) || layout.vertical}
@@ -324,7 +323,7 @@ function DocsShell() {
             )}
           </div>
         </div>
-      </div>
+      </AppBackgroundShell>
     </PanelPortalBoundary>
   );
 }

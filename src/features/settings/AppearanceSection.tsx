@@ -32,6 +32,7 @@ import {
 } from "@/lib/zoom/steps";
 import { useZoom } from "@/lib/zoom/use-zoom";
 import { resetZoom, stepZoom } from "@/lib/zoom/zoom";
+import { AppBackgroundSection } from "./AppBackgroundSection";
 import { LanguagePreferenceRow } from "./LanguagePreferenceRow";
 import { SettingsGroup, SettingsRow } from "./SettingsLayout";
 import {
@@ -201,6 +202,7 @@ export function AppearanceSection({
         </SettingsRow>
       </SettingsGroup>
       <ExternalThemeChoices />
+      <AppBackgroundSection />
       {layoutPicker && <WorkTabLayoutPicker {...layoutPicker} />}
       <SettingsGroup title={t("Interface")}>
         <LanguagePreferenceRow />

@@ -3,6 +3,7 @@ import { useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { ConfirmDialogHost } from "@/components/confirm-dialog-host";
 import { useGlassRouteFade } from "@/components/glass-motion";
+import { AppBackgroundShell } from "@/features/appearance/AppBackgroundShell";
 import { useClipboardMergeRequest } from "@/features/mywork/useClipboardMergeRequest";
 import { WatchMrDialog } from "@/features/mywork/WatchMrDialog";
 import { TabPanel } from "@/features/repository/TabPanel";
@@ -281,7 +282,7 @@ function Fixture() {
           }
           forkStable
         >
-          <div className="gd-desktop-shell fixed inset-0 flex min-w-0 flex-col overflow-clip">
+          <AppBackgroundShell className="gd-desktop-shell fixed inset-0 flex min-w-0 flex-col overflow-clip">
             {layout.vertical && (
               <VerticalWorkTitleBar
                 native={false}
@@ -428,7 +429,7 @@ function Fixture() {
                 onOpenChange={setShortcutsOpen}
               />
             )}
-          </div>
+          </AppBackgroundShell>
         </PreviewUpdateNotice>
       </PanelPortalBoundary>
     </TooltipProvider>
