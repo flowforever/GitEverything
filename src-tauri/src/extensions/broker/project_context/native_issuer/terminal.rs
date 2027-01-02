@@ -664,6 +664,29 @@ mod native_terminal_qualification {
         fs::write(data.join("settings.json"), serde_json::to_vec(&serde_json::json!({
             "settings": {"recentRepos": [{"path": repo.to_str().unwrap()}]}
         })).unwrap()).unwrap();
+        // The app's ordinary Git route resolves the process-wide trusted binary
+        // before the private broker will read. This standalone libtest process
+        // has no App startup and the independent fixture_git above does not
+        // populate that cache. First prove the cold private broker still denies.
+        use crate::git::runner::{git_bin, run_git_broker_read, BrokerGitRead};
+        assert!(matches!(run_git_broker_read(&repo, BrokerGitRead::TopLevel, 4096,
+            Duration::from_secs(2)).await, Err(AppError::GitNotFound)));
+        // The sanitized fixture PATH has the image's own packaged Git first;
+        // prove that exact immutable system executable before invoking the
+        // ordinary resolver. Never write the private cache or launch a shell
+        // fallback on a missing binary.
+        assert_eq!(std::env::var("PATH").as_deref(), Ok("/usr/bin:/bin"));
+        let packaged_git = Path::new("/usr/bin/git");
+        let meta = fs::symlink_metadata(packaged_git).unwrap();
+        assert!(meta.is_file() && !meta.file_type().is_symlink() && meta.uid() == 0 &&
+            meta.mode() & 0o111 != 0 && meta.mode() & 0o022 == 0);
+        assert_eq!(packaged_git.canonicalize().unwrap(), packaged_git);
+        let resolved_git = git_bin().await.expect("ordinary trusted Git resolver");
+        assert_eq!(resolved_git, packaged_git);
+        assert_eq!(resolved_git.canonicalize().unwrap(), packaged_git);
+        let top_level = run_git_broker_read(&repo, BrokerGitRead::TopLevel, 4096,
+            Duration::from_secs(2)).await.expect("actual warm private broker Git read");
+        assert_eq!(path_reply(top_level).unwrap(), repo);
         let owner = Uuid::new_v4();
         let foreign = Uuid::new_v4();
         let a = Arc::new(prove(&repo, owner).await);
@@ -722,6 +745,7 @@ mod native_terminal_qualification {
         assert!(lines(&denied_stream).is_empty() && denied_stream.lock().unwrap().exits.is_empty());
         receipt("held-checkout-and-receipt-primitives", serde_json::json!({
             "main":repo, "linked":linked, "head":head, "commonGitDirMatches":true,
+            "coldPrivateBrokerDenied":true, "ordinaryGitResolverPath":resolved_git, "warmPrivateBrokerTopLevel":true,
             "foreignOwnerDenied":true, "staleEpochDenied":true, "retiredPendingDenied":true,
             "heldDirectoryReplacementDeniedBeforeSpawn":true
         }));
