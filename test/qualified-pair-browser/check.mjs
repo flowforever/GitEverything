@@ -481,44 +481,148 @@ try {
     ),
     true,
   );
-  const editorPoint = await rect(editor);
-  await send("Input.dispatchMouseEvent", {
-    type: "mouseWheel",
-    ...editorPoint,
-    deltaX: 0,
-    deltaY: 600,
-  });
-  await evaluate(
-    "new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(true))))",
+  const editorState = () =>
+    evaluate(`(()=>{
+    const editor=document.querySelector(${JSON.stringify(editor)});
+    const scroll=editor?.closest("[data-mr-review-scroller]");
+    if(!editor||!scroll)return null;
+    const r=scroll.getBoundingClientRect();
+    const cancel=[...editor.closest("[data-diff-line-widget]")?.querySelectorAll("button")??[]].filter(b=>b.textContent?.trim()==="Cancel");
+    const b=cancel.length===1?cancel[0]:null,br=b?.getBoundingClientRect();
+    const x=br?br.left+br.width/2:null,y=br?br.top+br.height/2:null;
+    return {same:window.heldOriginalEditor===editor,disabled:editor.disabled,value:editor.value,scrollTop:scroll.scrollTop,scrollHeight:scroll.scrollHeight,scrollClient:scroll.clientHeight,wheelPoint:{x:r.left+r.width*.75,y:r.top+Math.min(40,r.height*.1)},cancel:br?{x,y,enabled:!b.disabled,hit:!!b.contains(document.elementFromPoint(x,y)),visible:br.top>=Math.max(0,r.top)-1&&br.bottom<=Math.min(innerHeight,r.bottom)+1}:null};
+  })()`);
+  const origin = await editorState();
+  assert.ok(origin?.same && !origin.disabled);
+  assert.equal(origin.value, "Unsent browser draft");
+  const wheel = async (point, deltaY) =>
+    send("Input.dispatchMouseEvent", {
+      type: "mouseWheel",
+      ...point,
+      deltaX: 0,
+      deltaY,
+    });
+  const stableScroll = async (predicate, name) => {
+    let previous = null,
+      stableSince = 0;
+    return until(
+      async () => {
+        const sample = await editorState();
+        if (!sample || !predicate(sample)) {
+          previous = null;
+          stableSince = 0;
+          return null;
+        }
+        const unchanged =
+          previous &&
+          Math.abs(sample.scrollTop - previous.scrollTop) < 0.5 &&
+          (!sample.cancel ||
+            !previous.cancel ||
+            (Math.abs(sample.cancel.x - previous.cancel.x) < 0.5 &&
+              Math.abs(sample.cancel.y - previous.cancel.y) < 0.5));
+        if (!unchanged) stableSince = performance.now();
+        previous = sample;
+        return unchanged && performance.now() - stableSince >= 160
+          ? sample
+          : null;
+      },
+      name,
+      10000,
+    );
+  };
+  // Send the actual wheel to a visible code portion of the OUTER MR scroller,
+  // not into the textarea's internal scrolling surface. Prove real movement.
+  await wheel(origin.wheelPoint, 600);
+  const moved = await stableScroll(
+    (s) => s.scrollTop - origin.scrollTop >= 300,
+    "actual outer review scrolling settles",
   );
-  assert.equal(
-    await evaluate(
-      `window.heldOriginalEditor===document.querySelector(${JSON.stringify(editor)})`,
-    ),
-    true,
-  );
+  assert.ok(moved.same);
+  assert.equal(moved.value, "Unsent browser draft");
+  handoff.scrollAway = {
+    from: origin.scrollTop,
+    to: moved.scrollTop,
+    retainedActualEditor: moved.same,
+  };
   await click("#held");
+  const held = await stableScroll(
+    (s) => s.disabled,
+    "held actual draft read-only and settled",
+  );
+  assert.ok(held.same);
+  assert.equal(held.value, "Unsent browser draft");
+  handoff.heldReadOnly = true;
+  await click("#held");
+  const resumed = await stableScroll(
+    (s) => !s.disabled,
+    "actual retained draft re-enabled and settled",
+  );
+  assert.ok(resumed.same);
+  assert.equal(resumed.value, "Unsent browser draft");
+  // Return with real user wheel input based on current actual scroll offset,
+  // then require the exact scoped Cancel button to be stable and unobscured.
+  // No synthetic scroll assignment, programmatic focus, click or retry.
+  const returnDelta = origin.scrollTop - resumed.scrollTop;
+  if (Math.abs(returnDelta) > 1) await wheel(resumed.wheelPoint, returnDelta);
+  const cancelReady = await stableScroll(
+    (s) =>
+      s.same &&
+      !s.disabled &&
+      s.cancel?.enabled &&
+      s.cancel.visible &&
+      s.cancel.hit,
+    "exact owned Cancel hit target stable after return wheel",
+  );
+  assert.equal(cancelReady.value, "Unsent browser draft");
+  handoff.scrollReturn = {
+    from: resumed.scrollTop,
+    to: cancelReady.scrollTop,
+    retainedActualEditor: cancelReady.same,
+  };
+  const pointerCount = await evaluate(
+    "window.heldPairProbe.reviewPointer.length",
+  );
+  await mouse(cancelReady.cancel);
+  // Distinguish an actual product Cancel callback failure from an input hit
+  // failure. No resending at a different button/coordinate.
+  const delivered = await until(
+    () =>
+      evaluate(`(()=>{
+    const events=window.heldPairProbe.reviewPointer.slice(${pointerCount});
+    const last=events.filter(e=>e.type==="click"&&e.button==="Cancel"&&e.inComposer&&e.trusted);
+    return last.length===1?events:null;
+  })()`),
+    "trusted click delivered once to exact owned Cancel",
+    5000,
+  );
+  handoff.cancelPointer = delivered;
+  assert.ok(
+    delivered.some(
+      (e) =>
+        e.type === "pointerdown" &&
+        e.button === "Cancel" &&
+        e.inComposer &&
+        e.trusted,
+    ),
+  );
+  assert.ok(
+    delivered.some(
+      (e) =>
+        e.type === "pointerup" &&
+        e.button === "Cancel" &&
+        e.inComposer &&
+        e.trusted,
+    ),
+  );
   await until(
     () =>
-      evaluate(`document.querySelector(${JSON.stringify(editor)})?.disabled`),
-    "held actual draft read-only",
-  );
-  assert.equal(
-    await evaluate(`document.querySelector(${JSON.stringify(editor)})?.value`),
-    "Unsent browser draft",
-  );
-  await click("#held");
-  await send("Input.dispatchMouseEvent", {
-    type: "mouseWheel",
-    ...editorPoint,
-    deltaX: 0,
-    deltaY: -600,
-  });
-  await mouse(await button("Cancel"));
-  await until(
-    () => evaluate(`!document.querySelector(${JSON.stringify(editor)})`),
+      evaluate(
+        `!window.heldOriginalEditor?.isConnected&&!document.querySelector(${JSON.stringify(editor)})`,
+      ),
     "explicit cancel",
+    10000,
   );
+  handoff.canceledExactEditor = true;
   const handoffProbe = await evaluate("window.heldPairProbe");
   handoff.probe = handoffProbe;
   assert.ok(

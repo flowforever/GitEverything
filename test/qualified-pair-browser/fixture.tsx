@@ -92,6 +92,17 @@ type Probe = {
   clicks: { id: string; trusted: boolean; time: number; raf?: number }[];
   longTasks: { start: number; duration: number }[];
   nativeCalls: string[];
+  reviewPointer: {
+    type: string;
+    trusted: boolean;
+    target: string;
+    button: string | null;
+    inComposer: boolean;
+    x: number;
+    y: number;
+    scrollTop: number | null;
+    time: number;
+  }[];
   gotoKeys: {
     trusted: boolean;
     consumed: boolean;
@@ -99,7 +110,13 @@ type Probe = {
     time: number;
   }[];
 };
-const probe: Probe = { clicks: [], longTasks: [], nativeCalls, gotoKeys: [] };
+const probe: Probe = {
+  clicks: [],
+  longTasks: [],
+  nativeCalls,
+  gotoKeys: [],
+  reviewPointer: [],
+};
 document.addEventListener(
   "keydown",
   (event) => {
@@ -122,6 +139,33 @@ new PerformanceObserver((list) => {
   for (const entry of list.getEntries())
     probe.longTasks.push({ start: entry.startTime, duration: entry.duration });
 }).observe({ type: "longtask", buffered: true });
+// Bounded trusted event receipt for the review widget only. Records exact
+// hit targets and scroll position, never textarea contents.
+for (const type of ["pointerdown", "pointerup", "click"] as const) {
+  document.addEventListener(
+    type,
+    (event) => {
+      if (!document.querySelector("[data-diff-line-widget]")) return;
+      const target = event.target instanceof Element ? event.target : null;
+      const button = target?.closest("button");
+      probe.reviewPointer.push({
+        type,
+        trusted: event.isTrusted,
+        target: target?.tagName ?? "",
+        button: button?.textContent?.trim() ?? null,
+        inComposer: !!target?.closest("[data-diff-line-widget]"),
+        x: event.clientX,
+        y: event.clientY,
+        scrollTop:
+          document.querySelector("[data-mr-review-scroller]")?.scrollTop ??
+          null,
+        time: performance.now(),
+      });
+      if (probe.reviewPointer.length > 60) probe.reviewPointer.shift();
+    },
+    true,
+  );
+}
 document.addEventListener(
   "click",
   (event) => {
