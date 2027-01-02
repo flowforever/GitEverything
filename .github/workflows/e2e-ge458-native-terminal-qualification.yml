@@ -1,7 +1,7 @@
 name: GE458 held native Terminal core qualification
 run-name: GE458 held native PTY qualification (non-admitting)
 
-# One exact owner-created review branch. No production build/installer, signing,
+# One exact owner-reviewed successor on the held branch. No production build/installer, signing,
 # release, permission activation, test-only product IPC, or historical admission.
 on:
   push:
@@ -29,15 +29,15 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 75
     env:
-      GE_EXPECTED_PARENT: ffa4988ca29018719184dc95e66ccebc4f542b7f
-      GE_EXPECTED_PARENT_TREE: 4b5c2afafd9cedb8fd8dede7d0e73fcd55a96aa2
+      GE_EXPECTED_PARENT: 3a3158a0cafdb7b5ea50e6ae828dc339eb5586d3
+      GE_EXPECTED_PARENT_TREE: 3f5e500a1287df4bf801708bb13e0227adbe6dfd
       GE_WORKFLOW_PATH: .github/workflows/e2e-ge458-native-terminal-qualification.yml
       GE_UBUNTU_IMAGE: ubuntu@sha256:59ece4bf6b7ecc5850550e13c2703fd252715fa4b0108bddb402651f68274c4c
       GE_UBUNTU_CONFIG: sha256:5460c829cde1fdfeda7739cb11ab3368202f5a8e11767112f818355727bc4a48
       GE_RUST_VERSION: '1.101.0'
       GE_RUST_COMMIT: 4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25
     steps:
-      - name: Guard exact hosted owner branch-creation event
+      - name: Guard exact hosted owner successor push event
         shell: bash
         run: |
           set -euo pipefail
@@ -67,13 +67,13 @@ jobs:
           assert env["GITHUB_WORKFLOW_SHA"]==sha
           assert env["GITHUB_WORKFLOW_REF"]==f"flowforever/GitEverything/{env['GE_WORKFLOW_PATH']}@{exact['GITHUB_REF']}"
           payload=json.loads(pathlib.Path(env["GITHUB_EVENT_PATH"]).read_text())
-          assert payload["ref"]==exact["GITHUB_REF"] and payload["after"]==sha and payload["before"]=="0"*40
-          assert payload["created"] is True and payload["deleted"] is False and payload["forced"] is False
+          assert payload["ref"]==exact["GITHUB_REF"] and payload["after"]==sha and payload["before"]==env["GE_EXPECTED_PARENT"]
+          assert payload["created"] is False and payload["deleted"] is False and payload["forced"] is False
           assert payload["repository"]["id"]==1460836179 and payload["repository"]["full_name"]==exact["GITHUB_REPOSITORY"]
           assert payload["repository"]["owner"]["id"]==1191872
           assert payload["sender"]["id"]==1191872 and payload["sender"]["login"]=="flowforever"
           pathlib.Path(sys.argv[1]).write_text(json.dumps(dict(exact,sourceSha=sha,runId=env["GITHUB_RUN_ID"],
-              workflowSha=env["GITHUB_WORKFLOW_SHA"],branchCreation=True,caseAdmitted=False),indent=2)+"\n")
+              workflowSha=env["GITHUB_WORKFLOW_SHA"],branchCreation=False,exactPreviousHead=env["GE_EXPECTED_PARENT"],caseAdmitted=False),indent=2)+"\n")
           PY
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7, same exact pin as stable release
@@ -83,7 +83,7 @@ jobs:
           persist-credentials: false
           submodules: false
 
-      - name: Verify exact direct parent, four-path closure and clean source
+      - name: Verify exact direct parent, three-path successor closure and clean source
         shell: bash
         run: |
           set -euo pipefail
@@ -98,22 +98,32 @@ jobs:
           env=os.environ
           def git(*args):return subprocess.check_output(["git",*args],text=True).strip()
           expected={
-              "src-tauri/src/extensions/broker/project_context/native_issuer/terminal.rs":("M","aed3fe40ed7aac07aac07afc665fbf18ceb66b38",47149,"bd55e9dcac629fc2bd7e6dd81aa8ab776229f0566eeaf49e6afd313565ca8b00"),
-              "test/e2e/native-terminal-qualification/run-linux.sh":("A","9a27d782e20838d372a8811ee155b03c0f40bdf4",2340,"e812e2bf8cba64ac31fc723f80363160a86f3f56c361427db3ec3ef35611e354"),
-              "test/e2e/native-terminal-qualification/README.md":("A","507c85640a9dc335a8d7e84a77c33197cd16fa18",6534,"a8c1cf65af95eedb1ee04559e73615c581402a16679ebd14c1299aeb1f6f1ec7")
+              "src-tauri/src/forge/commit_associations.rs":("efc1f74cecbabab0256adafe1dc8b9f9bfb431e3","d207eca791662969c489fdf0ec47f057bf41042a",11310,"cdb7099c139da5ad81db6e107cceee5708d45a4257fc6d58d3e30c3b7af24fce"),
+              "src-tauri/src/extensions/broker/project_task_plan/polyglot_plan.rs":("c6607208a6f15ced77c8a32cb2167d5cb7129d33","72f2c7b27bd45a781f7740cac1d803c1799a7739",23319,"0a624c677df8fd96b636175eed2f88ab4d6f58da1d52865d0f54ea350626adbe")
+          }
+          fixture={
+              "src-tauri/src/extensions/broker/project_context/native_issuer/terminal.rs":("aed3fe40ed7aac07aac07afc665fbf18ceb66b38",47149,"bd55e9dcac629fc2bd7e6dd81aa8ab776229f0566eeaf49e6afd313565ca8b00"),
+              "test/e2e/native-terminal-qualification/run-linux.sh":("9a27d782e20838d372a8811ee155b03c0f40bdf4",2340,"e812e2bf8cba64ac31fc723f80363160a86f3f56c361427db3ec3ef35611e354"),
+              "test/e2e/native-terminal-qualification/README.md":("507c85640a9dc335a8d7e84a77c33197cd16fa18",6534,"a8c1cf65af95eedb1ee04559e73615c581402a16679ebd14c1299aeb1f6f1ec7")
           }
           actual=dict((path,status) for status,path in [line.split("\t") for line in git("diff-tree","--no-commit-id","-r","--name-status","HEAD^","HEAD").splitlines()])
-          assert actual=={**{p:v[0] for p,v in expected.items()},env["GE_WORKFLOW_PATH"]:"A"}, "Unexpected changed path/operation"
+          assert actual=={**{p:"M" for p in expected},env["GE_WORKFLOW_PATH"]:"M"}, "Unexpected successor changed path/operation"
           files={}
-          for path,(_,blob,size,sha) in expected.items():
+          for path,(base,blob,size,sha) in expected.items():
               f=pathlib.Path(path);raw=f.read_bytes()
               assert f.is_file() and not f.is_symlink() and len(raw)==size and hashlib.sha256(raw).hexdigest()==sha
-              assert git("rev-parse","HEAD:"+path)==blob and git("hash-object",path)==blob
-              files[path]={"blob":blob,"bytes":size,"sha256":sha}
-          terminal="src-tauri/src/extensions/broker/project_context/native_issuer/terminal.rs"
-          previous=subprocess.check_output(["git","show","HEAD^:"+terminal])
-          assert git("rev-parse","HEAD^:"+terminal)=="f8390e3cea24e93c78d774339868aefa86c3bded"
-          assert pathlib.Path(terminal).read_bytes().startswith(previous), "Production native issuer changed"
+              assert git("rev-parse","HEAD^:"+path)==base and git("rev-parse","HEAD:"+path)==blob and git("hash-object",path)==blob
+              files[path]={"previousBlob":base,"blob":blob,"bytes":size,"sha256":sha}
+          fixture_files={}
+          for path,(blob,size,sha) in fixture.items():
+              f=pathlib.Path(path);raw=f.read_bytes()
+              assert f.is_file() and not f.is_symlink() and len(raw)==size and hashlib.sha256(raw).hexdigest()==sha
+              assert git("rev-parse","HEAD^:"+path)==blob and git("rev-parse","HEAD:"+path)==blob and git("hash-object",path)==blob
+              assert subprocess.check_output(["git","show","HEAD^:"+path])==raw
+              fixture_files[path]={"blob":blob,"bytes":size,"sha256":sha}
+          # Previous actual source receipt verified append-only production
+          # prefix (run 53267177660); the entire native test and runner are
+          # exactly byte-identical to that held source. Neither is changed here.
           locked={
               "src-tauri/src/pty.rs":"0cb6d1e69c62859abfa7dc4a3ed5db385e34038b",
               "src-tauri/src/extensions/broker/project_context/native_issuer.rs":"a329f338cd5c444d52bd3f9b8db4c6590a3286fc",
@@ -123,12 +133,13 @@ jobs:
           }
           for p,blob in locked.items():assert git("rev-parse","HEAD:"+p)==blob and git("hash-object",p)==blob
           wf=env["GE_WORKFLOW_PATH"]
+          assert git("rev-parse","HEAD^:"+wf)=="5d9093f8ec7f0a313be8c1ddf5d3a6e02eaa173a"
           raw=pathlib.Path(wf).read_bytes();assert git("hash-object",wf)==git("rev-parse","HEAD:"+wf)
           files[wf]={"blob":git("rev-parse","HEAD:"+wf),"bytes":len(raw),"sha256":hashlib.sha256(raw).hexdigest()}
           source={"sourceSha":git("rev-parse","HEAD"),"sourceTree":git("rev-parse","HEAD^{tree}"),
               "parentSha":git("rev-parse","HEAD^"),"parentTree":git("rev-parse",env["GE_EXPECTED_PARENT"]+"^{tree}"),
-              "changedFiles":files,"unchangedCoreBlobs":locked,"cargoLockSha256":hashlib.sha256(pathlib.Path("src-tauri/Cargo.lock").read_bytes()).hexdigest(),
-              "productionPrefixUnchanged":True,"qualificationOnly":True,"caseAdmitted":False,
+              "changedFiles":files,"unchangedFixtureFiles":fixture_files,"reviewedInheritedCompileFixes":sorted(expected),"unchangedCoreBlobs":locked,"cargoLockSha256":hashlib.sha256(pathlib.Path("src-tauri/Cargo.lock").read_bytes()).hexdigest(),
+              "productionTerminalPrefixUnchangedFromVerifiedParent":True,"qualificationOnly":True,"caseAdmitted":False,
               "runId":env["GITHUB_RUN_ID"],"attempt":env["GITHUB_RUN_ATTEMPT"]}
           pathlib.Path(env["GE_QUAL_EVIDENCE"],"source.json").write_text(json.dumps(source,indent=2)+"\n")
           PY
@@ -190,9 +201,118 @@ jobs:
           # Public official Ubuntu 26.04 linux/amd64 manifest and config, preverified
           # from registry-1.docker.io/v2/library/ubuntu/manifests (no credentials).
           docker pull --platform linux/amd64 "$GE_UBUNTU_IMAGE"
-          test "$(docker image inspect "$GE_UBUNTU_IMAGE" --format '{{.Id}}')" = "$GE_UBUNTU_CONFIG"
-          test "$(docker image inspect "$GE_UBUNTU_IMAGE" --format '{{.Os}}/{{.Architecture}}')" = linux/amd64
-          docker image inspect "$GE_UBUNTU_IMAGE" > "$GE_QUAL_EVIDENCE/ubuntu-base-inspect.json"
+          # Persist the actual store and platform-specific inspect BEFORE any
+          # assertion: Docker29/containerd uses target manifest ID, whereas
+          # classic overlay2 uses config ID. See exact daemon d3298094ac51.
+          docker info --format '{{.Driver}}' > "$GE_QUAL_EVIDENCE/docker-storage-driver.txt"
+          docker info --format '{{json .DriverStatus}}' > "$GE_QUAL_EVIDENCE/docker-storage-status.json"
+          docker image inspect --platform=linux/amd64 "$GE_UBUNTU_IMAGE" > "$GE_QUAL_EVIDENCE/ubuntu-base-inspect.json"
+          # Read-only local export, never start or modify the pinned base.
+          # The actual archive must contain the exact OCI manifest, config and
+          # compressed layers; do not substitute remote metadata for local bytes.
+          base_archive="$GE_QUAL_ROOT/ubuntu-base.tar"
+          test ! -e "$base_archive"
+          docker image save --platform=linux/amd64 -o "$base_archive" "$GE_UBUNTU_IMAGE"
+          python3 - "$base_archive" <<'PY'
+          import hashlib,json,os,pathlib,re,sys,tarfile
+          env=os.environ;out=pathlib.Path(env["GE_QUAL_EVIDENCE"]);archive=pathlib.Path(sys.argv[1])
+          md="sha256:59ece4bf6b7ecc5850550e13c2703fd252715fa4b0108bddb402651f68274c4c"
+          cd="sha256:5460c829cde1fdfeda7739cb11ab3368202f5a8e11767112f818355727bc4a48"
+          assert env["GE_UBUNTU_IMAGE"]=="ubuntu@"+md and env["GE_UBUNTU_CONFIG"]==cd
+          # Exact official OCI bytes independently verified from Canonical's
+          # Docker Hub library/ubuntu manifest and config, not a mutable tag.
+          expected_layers=[
+              {"digest":"sha256:07873f573b71b12308b6c7fe38318dd9970613a2c6bc77b3bfe5cb60a7bee04f","size":42167406},
+              {"digest":"sha256:061e132f606220c8d42ae98242ab863bbc69f6f6c8c843fe203da74664d22264","size":407}
+          ]
+          expected_diff=[
+              "sha256:3c7800c452bd4c947dec045a278222202f8c9ab67626452146456aa02ca85676",
+              "sha256:2faec1a7ba5675d02a8054de36490762767e2835908df06b02bb211480fea98c"
+          ]
+          assert archive.is_file() and not archive.is_symlink() and 0<archive.stat().st_size<=256*1024*1024
+          inspect=json.loads((out/"ubuntu-base-inspect.json").read_text())
+          assert isinstance(inspect,list) and len(inspect)==1,"Ambiguous platform inspect"
+          img=inspect[0]
+          driver=(out/"docker-storage-driver.txt").read_text().strip()
+          status=json.loads((out/"docker-storage-status.json").read_text())
+          assert isinstance(status,list) and all(isinstance(x,list) and len(x)==2 and all(isinstance(v,str) for v in x) for x in status)
+          driver_types=[v for k,v in status if k=="driver-type"]
+          if driver_types==["io.containerd.snapshotter.v1"]:
+              # Exact source semantics: Id is target digest, Descriptor is the
+              # target; directly pulled platform manifest, NOT an index/config.
+              assert img.get("Id")==md and isinstance(img.get("Descriptor"),dict) and img["Descriptor"].get("digest")==md,"Unexpected containerd target identity"
+              assert img["Descriptor"].get("mediaType")=="application/vnd.oci.image.manifest.v1+json"
+              store="containerd-target"
+          elif not driver_types and driver=="overlay2":
+              # Known classic storage mode, still requires the same exact local
+              # archive content below, not a permissive Id OR digest fallback.
+              assert img.get("Id")==cd and img.get("Descriptor") is None,"Unexpected classic config identity"
+              store="classic-config"
+          else:
+              raise ValueError("Unqualified Docker image store")
+          assert img.get("Os")=="linux" and img.get("Architecture")=="amd64","Wrong pulled platform"
+          refs=img.get("RepoDigests")
+          assert isinstance(refs,list) and all(isinstance(v,str) for v in refs)
+          expected_refs={prefix+"@"+md for prefix in ("ubuntu","library/ubuntu","docker.io/library/ubuntu","index.docker.io/library/ubuntu")}
+          assert set(refs)&expected_refs,"Exact official repository manifest not present in local inspect"
+          assert img.get("RootFS")=={"Type":"layers","Layers":expected_diff},"Actual unpacked layer identities mismatch"
+          # Never extract the archive. Reject unsafe or ambiguous names/types.
+          with tarfile.open(archive,"r:") as tar:
+              members={}
+              roster=[]
+              for member in tar:
+                  path=pathlib.PurePosixPath(member.name)
+                  assert not path.is_absolute() and ".." not in path.parts and (member.isfile() or member.isdir()),"Unsafe local image archive member"
+                  name=str(path)
+                  assert name not in members,"Duplicate image archive member"
+                  members[name]=member
+                  roster.append({"name":name,"bytes":member.size,"file":member.isfile()})
+                  assert len(roster)<=64,"Unexpected image archive roster size"
+              (out/"ubuntu-base-export-roster.json").write_text(json.dumps(roster,indent=2)+"\n")
+              def read_small(name,size=None,digest=None):
+                  item=members[name];assert item.isfile() and 0<item.size<=64*1024
+                  if size is not None:assert item.size==size
+                  stream=tar.extractfile(item);assert stream is not None
+                  data=stream.read();assert len(data)==item.size
+                  if digest is not None:assert "sha256:"+hashlib.sha256(data).hexdigest()==digest
+                  return data
+              def blob_name(digest):return "blobs/sha256/"+digest.split(":")[1]
+              layout=json.loads(read_small("oci-layout"))
+              assert layout=={"imageLayoutVersion":"1.0.0"}
+              index=json.loads(read_small("index.json"))
+              assert index["schemaVersion"]==2 and isinstance(index["manifests"],list) and index["manifests"]
+              assert all(x.get("digest")==md and x.get("size")==1392 and x.get("mediaType")=="application/vnd.oci.image.manifest.v1+json" for x in index["manifests"]),"Export not rooted in exact pulled manifest"
+              manifest_raw=read_small(blob_name(md),1392,md)
+              config_raw=read_small(blob_name(cd),4374,cd)
+              (out/"ubuntu-base-manifest.json").write_bytes(manifest_raw)
+              (out/"ubuntu-base-config.json").write_bytes(config_raw)
+              manifest=json.loads(manifest_raw);config=json.loads(config_raw)
+              assert manifest["schemaVersion"]==2 and manifest["mediaType"]=="application/vnd.oci.image.manifest.v1+json"
+              assert manifest["config"]=={"mediaType":"application/vnd.oci.image.config.v1+json","digest":cd,"size":4374}
+              assert [{"digest":x["digest"],"size":x["size"]} for x in manifest["layers"]]==expected_layers
+              assert all(x["mediaType"]=="application/vnd.oci.image.layer.v1.tar+gzip" for x in manifest["layers"])
+              assert config["os"]=="linux" and config["architecture"]=="amd64" and config["rootfs"]=={"type":"layers","diff_ids":expected_diff}
+              for layer in expected_layers:
+                  item=members[blob_name(layer["digest"])]
+                  assert item.isfile() and item.size==layer["size"],"Local OCI layer size mismatch"
+                  stream=tar.extractfile(item);assert stream is not None
+                  h=hashlib.sha256();count=0
+                  with stream:
+                      while chunk:=stream.read(1024*1024):
+                          count+=len(chunk);h.update(chunk)
+                  assert count==layer["size"] and "sha256:"+h.hexdigest()==layer["digest"],"Local OCI layer digest mismatch"
+          with archive.open("rb") as stream:archive_sha=hashlib.file_digest(stream,"sha256").hexdigest()
+          receipt={"storeMode":store,"storageDriver":driver,"actualImageId":img["Id"],"repoDigests":refs,
+              "manifestDigest":md,"manifestBytes":1392,"configDigest":cd,"configBytes":4374,
+              "platform":"linux/amd64","layerDescriptors":expected_layers,"rootfsDiffIds":expected_diff,
+              "localExportSha256":archive_sha,"localExportBytes":archive.stat().st_size,
+              "manifestConfigAndAllLayerBytesVerified":True,"officialRepositoryDigestVerified":True,
+              "runId":env["GITHUB_RUN_ID"],"attempt":env["GITHUB_RUN_ATTEMPT"],"sourceSha":env["GITHUB_SHA"],
+              "caseAdmitted":False}
+          (out/"ubuntu-base-provenance.json").write_text(json.dumps(receipt,indent=2)+"\n")
+          print("Local exact Ubuntu OCI manifest/config/layers verified:",store,img["Id"])
+          PY
+          rm -- "$base_archive"
           # Same Tauri Linux dependencies as the existing Rust CI, plus usual
           # runtime tools. Apt package versions/image ID are retained. Both
           # compile and runtime consume the SAME local resulting image ID.
@@ -288,10 +408,16 @@ jobs:
           with dst.open("rb") as stream:assert stream.read(4)==b"\x7fELF"
           print("Actual exact held test ELF",sha)
           source=json.loads((out/"source.json").read_text())
+          base_raw=(out/"ubuntu-base-provenance.json").read_bytes();base=json.loads(base_raw)
+          assert base["manifestConfigAndAllLayerBytesVerified"] is True and base["officialRepositoryDigestVerified"] is True
+          assert base["manifestDigest"]==env["GE_UBUNTU_IMAGE"].split("@")[1] and base["configDigest"]==env["GE_UBUNTU_CONFIG"]
+          assert all(base[k]==source[k] for k in ("sourceSha","runId","attempt"))
           receipt={"sourceSha":source["sourceSha"],"sourceTree":source["sourceTree"],"runId":source["runId"],"attempt":source["attempt"],
               "cargoLockSha256":source["cargoLockSha256"],"target":chosen["target"]["name"],"compiledTestOnly":True,
               "lockedOfflineCompile":True,"appBuilt":False,"packageBuilt":False,"signedPackageVerified":False,
-              "binarySha256":sha,"binaryBytes":dst.stat().st_size,"runtimeImageId":env["GE_QUAL_IMAGE"],"caseAdmitted":False}
+              "binarySha256":sha,"binaryBytes":dst.stat().st_size,"runtimeImageId":env["GE_QUAL_IMAGE"],
+              "baseManifestDigest":base["manifestDigest"],"baseConfigDigest":base["configDigest"],
+              "baseProvenanceSha256":hashlib.sha256(base_raw).hexdigest(),"caseAdmitted":False}
           (out/"compile-receipt.json").write_text(json.dumps(receipt,indent=2)+"\n")
           with open(env["GITHUB_ENV"],"a") as f:f.write(f"GE_QUAL_BINARY_SHA256={sha}\n")
           PY
@@ -337,7 +463,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 - <<'PY'
-          import json,os,pathlib,re
+          import hashlib,json,os,pathlib,re
           env=os.environ;out=pathlib.Path(env["GE_QUAL_EVIDENCE"])
           text=(out/"native-runtime.log").read_text()
           assert f"Held qualification binary SHA256: {env['GE_QUAL_BINARY_SHA256']}" in text
@@ -371,6 +497,11 @@ jobs:
           assert proof[stages[6]]=={"bReaped":True,"bExitCode":23,"bothHeadUnchanged":True,"bothClean":True}
           compile=json.loads((out/"compile-receipt.json").read_text())
           assert compile["binarySha256"]==env["GE_QUAL_BINARY_SHA256"] and compile["sourceSha"]==env["GITHUB_SHA"] and compile["runtimeImageId"]==env["GE_QUAL_IMAGE"]
+          base_raw=(out/"ubuntu-base-provenance.json").read_bytes();base=json.loads(base_raw)
+          assert compile["baseProvenanceSha256"]==hashlib.sha256(base_raw).hexdigest()
+          assert base["manifestConfigAndAllLayerBytesVerified"] is True and base["officialRepositoryDigestVerified"] is True
+          assert compile["baseManifestDigest"]==base["manifestDigest"]==env["GE_UBUNTU_IMAGE"].split("@")[1]
+          assert compile["baseConfigDigest"]==base["configDigest"]==env["GE_UBUNTU_CONFIG"]
           result={**compile,"actualNativeLinuxCoreVerified":True,"stageReceipts":staged,"nativeTestCount":1,
               "uiConsentVerified":False,"webviewHideShowVerified":False,"macosVerified":False,"windowsVerified":False,
               "signedPackageVerified":False,"caseAdmitted":False}

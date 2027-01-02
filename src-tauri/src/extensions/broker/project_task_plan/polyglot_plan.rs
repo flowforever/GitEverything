@@ -114,7 +114,7 @@ fn valid_pom(text:&str)->bool{
         match reader.read_event(){
             Ok(Event::Start(e))=>{let q=e.name();let raw=q.as_ref();if depth==0{if root||raw!=b"project"{return false;}root=true;for attr in e.attributes(){let Ok(attr)=attr else{return false};if attr.key.as_ref()==b"xmlns"&&attr.value.as_ref()!=b"http://maven.apache.org/POM/4.0.0"{return false;}}}else if depth==1{field=match raw{b"modelVersion"=>Some("model"),b"artifactId"=>Some("artifact"),_=>None};}else if field.is_some(){return false;}depth+=1;}
             Ok(Event::End(_))=>{if depth==0{return false;}depth-=1;if depth==1{field=None;}if depth==0{closed=true;}}
-            Ok(Event::Text(e))=>{if depth==2{if let Some(f)=field{let Ok(v)=std::str::from_utf8(e.as_ref())else{return false};let target=if f=="model"{&mut model}else{&mut artifact};if target.replace(v.to_owned()).is_some(){return false;}}}else if depth==0&&!e.as_ref().iter().all(u8::is_ascii_whitespace){return false;}}
+            Ok(Event::Text(e))=>{let raw: &[u8]=e.as_ref();if depth==2{if let Some(f)=field{let Ok(v)=std::str::from_utf8(raw)else{return false};let target=if f=="model"{&mut model}else{&mut artifact};if target.replace(v.to_owned()).is_some(){return false;}}}else if depth==0&&!raw.iter().all(u8::is_ascii_whitespace){return false;}}
             Ok(Event::Empty(e))=>{if depth==0||field.is_some()||e.name().as_ref()==b"modelVersion"||e.name().as_ref()==b"artifactId"{return false;}}
             Ok(Event::Decl(_)) if !root=>{},Ok(Event::Comment(_))=>{},Ok(Event::Eof)=>break,
             _=>return false,
