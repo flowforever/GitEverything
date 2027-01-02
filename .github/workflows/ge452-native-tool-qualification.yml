@@ -48,13 +48,13 @@ jobs:
           printf 'EVIDENCE=%s\n' "$EVIDENCE" >> "$GITHUB_ENV"
           mkdir -p "$EVIDENCE"
           : > "$EVIDENCE/source.txt"
-          BASE=827a65df8053bd13b1396ebc596bcb6289c32cdc
-          EXPECTED_BASE_TREE=fd3da4f79ca9edba3f13bb02b34743f63b87795e
+          BASE=f774ff4128b4725e510a244effb69c46841d3398
+          EXPECTED_BASE_TREE=1795d6e1e1113358cfd458832ff34c71e0b10f8f
           [[ "$GE_QUAL_EXPECT_COMMIT" =~ ^[0-9a-f]{40}$ ]]
           [[ "$(git rev-parse HEAD)" == "$GE_QUAL_EXPECT_COMMIT" ]]
           [[ "$(git rev-list --parents -n 1 HEAD)" == "$GE_QUAL_EXPECT_COMMIT $BASE" ]]
           [[ "$(git rev-parse "$BASE^{tree}")" == "$EXPECTED_BASE_TREE" ]]
-          [[ "$(git cat-file -p "$BASE" | sed -n '/^$/q; /^parent /p')" == "parent 4dd542f919fa36256ab7dba09f6b3d56c0cde075" ]]
+          [[ "$(git cat-file -p "$BASE" | sed -n '/^$/q; /^parent /p')" == "parent 827a65df8053bd13b1396ebc596bcb6289c32cdc" ]]
           [[ -z "$(git status --porcelain --untracked-files=normal)" ]]
           {
             printf 'commit=%s\nparent=%s\nbase_tree=%s\nactual_tree=%s\n' "$GE_QUAL_EXPECT_COMMIT" "$BASE" "$EXPECTED_BASE_TREE" "$(git rev-parse HEAD^{tree})"
@@ -63,8 +63,6 @@ jobs:
           } >> "$EVIDENCE/source.txt"
           cat > "$EVIDENCE/expected-paths.txt" <<'PATHS'
           .github/workflows/ge452-native-tool-qualification.yml
-          src-tauri/src/extensions/broker/project_task_plan/polyglot_plan.rs
-          src-tauri/src/forge/commit_associations.rs
           PATHS
           git diff-tree -r --no-commit-id --no-renames --name-only "$BASE" HEAD | LC_ALL=C sort > "$EVIDENCE/actual-paths.txt"
           LC_ALL=C sort -o "$EVIDENCE/expected-paths.txt" "$EVIDENCE/expected-paths.txt"
@@ -83,9 +81,8 @@ jobs:
           d207eca791662969c489fdf0ec47f057bf41042a src-tauri/src/forge/commit_associations.rs
           72f2c7b27bd45a781f7740cac1d803c1799a7739 src-tauri/src/extensions/broker/project_task_plan/polyglot_plan.rs
           BLOBS
-          # The failed held parent tree is pinned. Its six qualification fixture
-          # paths above still have their exact original blobs; this successor
-          # allows only the two reviewed compiler fixes and this guard update.
+          # The successful held parent tree and eight reviewed source blobs
+          # are pinned. This successor changes only the setup/guard workflow.
           # Record the workflow blob instead of self-referential embedding.
           printf 'workflow_blob=%s\n' "$(git rev-parse HEAD:.github/workflows/ge452-native-tool-qualification.yml)" >> "$EVIDENCE/source.txt"
           cat "$EVIDENCE/source.txt"
@@ -135,81 +132,115 @@ jobs:
           printf '<!doctype html>\n' > dist/index.html
           [[ -z "$(git status --porcelain --untracked-files=normal)" ]]
 
-      - name: Inventory exact installed tools (no fallback, no task)
+      - name: Prepare independently pinned official tool distributions (setup only)
         id: inventory
         shell: bash
         env:
           NODE_SETUP_OUTCOME: ${{ steps.node_setup.outcome }}
         run: |
           set -euo pipefail
-          : > "$EVIDENCE/tool-inventory.tsv"
-          printf 'profile\tstatus\tversion_or_reason\tpath_or_note\n' >> "$EVIDENCE/tool-inventory.tsv"
-          row(){ printf '%s\t%s\t%s\t%s\n' "$@" | tee -a "$EVIDENCE/tool-inventory.tsv"; }
-          # Clear every selected variable before setting exact verified ones.
-          for key in GE_QUAL_NODE GE_QUAL_NPM_ROOT GE_QUAL_NPM_VERSION GE_QUAL_CARGO GE_QUAL_GO GE_QUAL_PYTHON; do
-            printf '%s=\n' "$key" >> "$GITHUB_ENV"
-          done
-          canonical_file(){
-            [[ -f "$1" && -x "$1" && "$(realpath -e -- "$1")" == "$1" ]]
-          }
-          node_root="$RUNNER_TOOL_CACHE/node/24.24.0/x64"
-          node="$node_root/bin/node"
-          npm_root="$node_root/lib/node_modules/npm"
-          if [[ "$NODE_SETUP_OUTCOME" == success ]] &&
-             canonical_file "$node" &&
-             [[ "$("$node" --version)" == v24.24.0 &&
-                -f "$npm_root/package.json" && -f "$npm_root/bin/npm-cli.js" &&
-                "$(realpath -e -- "$npm_root")" == "$npm_root" ]] &&
-             python3 - "$npm_root/package.json" <<'PY'
-          import json, sys
-          with open(sys.argv[1], encoding="utf-8") as f:
-              metadata = json.load(f)
-          assert metadata["name"] == "npm" and metadata["version"] == "11.21.3"
+          # Only official fixed archives, verified before safe extraction.
+          # No installation scripts, package-manager execution or wrappers;
+          # requested tasks run later in isolated nonroot network namespaces.
+          python3 - <<'PY'
+          import base64, hashlib, json, os, pathlib, shutil, stat, subprocess, tarfile, zipfile
+          from pathlib import Path
+          evidence=Path(os.environ["EVIDENCE"])
+          root=Path(os.environ["RUNNER_TEMP"])/("ge452-pinned-tools-"+os.environ["GITHUB_RUN_ID"]+"-"+os.environ["GITHUB_RUN_ATTEMPT"])
+          root.mkdir(mode=0o700)
+          out=Path(os.environ["GITHUB_ENV"])
+          keys=["NODE","PNPM_ROOT","PNPM_VERSION","YARN1_ROOT","YARN1_VERSION","YARN4_ROOT","YARN4_VERSION","JDK","MAVEN_ROOT","GRADLE_ROOT"]
+          with out.open("a") as f:
+              for key in keys: f.write("GE_QUAL_"+key+"=\n")
+          inventory=evidence/"tool-inventory.tsv"
+          inventory.write_text("profile\tstatus\tversion_or_reason\tpath_or_note\n")
+          def row(*fields):
+              line="\t".join(fields)
+              assert "\n" not in line
+              print(line,flush=True)
+              with inventory.open("a") as f: f.write(line+"\n")
+          def env(key,value):
+              value=str(value)
+              assert "\n" not in value and "\r" not in value
+              with out.open("a") as f: f.write("GE_QUAL_"+key+"="+value+"\n")
+          def canonical_file(path):
+              return path.is_file() and path.resolve(strict=True)==path and os.access(path,os.X_OK)
+          node=Path(os.environ["RUNNER_TOOL_CACHE"])/"node/24.24.0/x64/bin/node"
+          node_ok=os.environ["NODE_SETUP_OUTCOME"]=="success" and canonical_file(node)
+          if node_ok:
+              node_ok=subprocess.run([str(node),"--version"],capture_output=True,text=True,check=True).stdout.strip()=="v24.24.0"
+          if node_ok: env("NODE",node)
+          jdk=Path("/usr/lib/jvm/temurin-21-jdk-amd64")
+          jdk_ok=os.environ.get("JAVA_HOME_21_X64")==str(jdk) and jdk.resolve()==jdk and all(canonical_file(jdk/"bin"/binary) for binary in ("java","javac"))
+          if jdk_ok:
+              release=(jdk/"release").read_text(encoding="utf-8")
+              jdk_ok='JAVA_VERSION="21.0.13"' in release.splitlines() and any(x.startswith('JAVA_RUNTIME_VERSION="21.0.13+2') or x=='SEMANTIC_VERSION="21.0.13+2"' for x in release.splitlines())
+          if jdk_ok: env("JDK",jdk)
+          def extract(archive,target,top,kind):
+              target.mkdir(mode=0o700)
+              seen=set()
+              total=0
+              def item(name,size,mode,directory,source):
+                  nonlocal total
+                  p=pathlib.PurePosixPath(name)
+                  if p.is_absolute() or not p.parts or p.parts[0]!=top or any(x in (".","..","") for x in name.rstrip("/").split("/")) or "\\" in name:
+                      raise ValueError("unexpected archive path")
+                  if p in seen: raise ValueError("duplicate archive entry")
+                  seen.add(p)
+                  total+=size
+                  if len(seen)>25000 or total>512*1024*1024: raise ValueError("archive bounds")
+                  dest=target.joinpath(*p.parts)
+                  if directory:
+                      dest.mkdir(parents=True,exist_ok=True,mode=0o700)
+                  else:
+                      dest.parent.mkdir(parents=True,exist_ok=True,mode=0o700)
+                      with source as src,dest.open("xb") as dst: shutil.copyfileobj(src,dst)
+                      if dest.stat().st_size!=size: raise ValueError("archive size mismatch")
+                      dest.chmod(0o600 | (mode & 0o100))
+              if kind=="tar":
+                  with tarfile.open(archive,"r:gz") as t:
+                      for m in t:
+                          if not (m.isfile() or m.isdir()): raise ValueError("archive contains a link or special file")
+                          item(m.name,m.size,m.mode,m.isdir(),None if m.isdir() else t.extractfile(m))
+              else:
+                  with zipfile.ZipFile(archive) as z:
+                      for m in z.infolist():
+                          mode=m.external_attr >> 16
+                          if stat.S_IFMT(mode) not in (0,stat.S_IFDIR,stat.S_IFREG): raise ValueError("archive contains a link or special file")
+                          item(m.filename,m.file_size,mode,m.is_dir(),None if m.is_dir() else z.open(m))
+              return target/top
+          profiles=[
+           ("pnpm","10.28.2","https://registry.npmjs.org/pnpm/-/pnpm-10.28.2.tgz","sha512-base64","QYcvA3rSL3NI47Heu69+hnz9RI8nJtnPdMCPGVB8MdLI56EVJbmD/rwt9kC1Q43uYCPrsfhO1DzC1lTSvDJiZA==","tar","package","pnpm","bin/pnpm.cjs"),
+           ("yarn1","1.22.22","https://registry.npmjs.org/yarn/-/yarn-1.22.22.tgz","sha512-base64","prL3kGtyG7o9Z9Sv8IPfBNrWTDmXB4Qbes8A9rEzt6wkJV8mUvoirjU0Mp3GGAU06Y0XQyA3/2/RQFVuK7MTfg==","tar","package","yarn","bin/yarn.js"),
+           ("yarn4","4.9.2","https://registry.npmjs.org/@yarnpkg/cli-dist/-/cli-dist-4.9.2.tgz","sha512-base64","qrMyWzvEnWhaWOflvE1pGxWGiVOPsO/q4XfGCeRPnLU8ECkvhrhJEfCNakcy3s3VHcApBASQ4fmL0sOEw6xtZQ==","tar","package","@yarnpkg/cli-dist","bin/yarn.js"),
+           ("maven","3.9.11","https://archive.apache.org/dist/maven/maven-3/3.9.11/binaries/apache-maven-3.9.11-bin.tar.gz","sha512","bcfe4fe305c962ace56ac7b5fc7a08b87d5abd8b7e89027ab251069faebee516b0ded8961445d6d91ec1985dfe30f8153268843c89aa392733d1a3ec956c9978","tar","apache-maven-3.9.11",None,"lib/maven-core-3.9.11.jar"),
+           ("gradle","8.14.3","https://downloads.gradle.org/distributions/gradle-8.14.3-bin.zip","sha256","bd71102213493060956ec229d946beee57158dbd89d0e62b91bca0fa2c5f3531","zip","gradle-8.14.3",None,"lib/gradle-gradle-cli-main-8.14.3.jar")
+          ]
+          for profile,version,url,algorithm,digest,kind,top,pkg,entry in profiles:
+              try:
+                  if not (node_ok if pkg else jdk_ok): raise ValueError("exact pinned host runtime unavailable")
+                  archive=root/(profile+".archive")
+                  subprocess.run(["curl","--fail","--silent","--show-error","--location","--proto","=https","--proto-redir","=https","--connect-timeout","15","--max-time","240","--max-filesize","230686720","--output",str(archive),url],check=True)
+                  with archive.open("rb") as f: actual=hashlib.file_digest(f,"sha256" if algorithm=="sha256" else "sha512").digest()
+                  encoded=base64.b64encode(actual).decode() if algorithm=="sha512-base64" else actual.hex()
+                  if encoded!=digest: raise ValueError("pinned official archive digest mismatch")
+                  installed=extract(archive,root/profile,top,kind)
+                  if not (installed/entry).is_file(): raise ValueError("expected installed entry absent")
+                  if pkg:
+                      meta=json.loads((installed/"package.json").read_text(encoding="utf-8"))
+                      if meta.get("name")!=pkg or meta.get("version")!=version or meta.get("bin",{}).get("pnpm" if profile=="pnpm" else "yarn","").removeprefix("./")!=entry:
+                          raise ValueError("unexpected package identity")
+                      env(profile.upper()+"_VERSION",version)
+                  env(profile.upper()+"_ROOT",installed)
+                  row(profile,"selected",version+" "+algorithm+":"+digest,str(installed))
+              except Exception as ex:
+                  row(profile,"unavailable",type(ex).__name__+": "+str(ex).replace("\n"," ")[:240],"requested profile will fail")
+          for profile in ("npm","cargo","go","python"):
+              row(profile,"not_requested","previous independently qualified run53267594239","not part of this run")
+          row("jdk","selected" if jdk_ok else "unavailable","Temurin21.0.13+2",str(jdk))
+          row("node","selected" if node_ok else "unavailable","Node24.24.0",str(node))
           PY
-          then
-            printf 'GE_QUAL_NODE=%s\nGE_QUAL_NPM_ROOT=%s\nGE_QUAL_NPM_VERSION=11.21.3\n' "$node" "$npm_root" >> "$GITHUB_ENV"
-            row npm selected 'Node24.24.0/npm11.21.3' "$npm_root"
-          else
-            row npm unavailable 'exact pinned Node/npm unavailable' 'requested profile will fail'
-          fi
-          cargo="$(rustup which --toolchain 1.101.0 cargo || true)"
-          rustc="$(rustup which --toolchain 1.101.0 rustc || true)"
-          rustdoc="$(rustup which --toolchain 1.101.0 rustdoc || true)"
-          if [[ -n "$cargo" && -n "$rustc" && -n "$rustdoc" ]] &&
-             canonical_file "$cargo" && canonical_file "$rustc" && canonical_file "$rustdoc" &&
-             [[ "$(dirname "$cargo")" == "$(dirname "$rustc")" &&
-                "$(dirname "$cargo")" == "$(dirname "$rustdoc")" &&
-                "$("$cargo" --version)" == "cargo 1.101.0 "* &&
-                "$("$rustc" --version)" == "rustc 1.101.0 "* &&
-                "$("$rustdoc" --version)" == "rustdoc 1.101.0 "* ]]; then
-            printf 'GE_QUAL_CARGO=%s\n' "$cargo" >> "$GITHUB_ENV"
-            row cargo selected 'Rust/Cargo1.101.0' "$cargo"
-          else
-            row cargo unavailable 'actual pinned toolchain binaries unavailable' 'requested profile will fail'
-          fi
-          # Existing known Ubuntu24 runner toolcache inventory only. Do not
-          # fetch a different version or fall back to an unknown PATH/shim.
-          go="$RUNNER_TOOL_CACHE/go/1.26.11/x64/bin/go"
-          if canonical_file "$go" &&
-             [[ "$(GOTOOLCHAIN=local GOENV=off GOWORK=off GOPROXY=off "$go" version)" == 'go version go1.26.11 linux/amd64' &&
-                -d "$RUNNER_TOOL_CACHE/go/1.26.11/x64/src" &&
-                -d "$RUNNER_TOOL_CACHE/go/1.26.11/x64/pkg/tool" ]]; then
-            printf 'GE_QUAL_GO=%s\n' "$go" >> "$GITHUB_ENV"
-            row go selected 1.26.11 "$go"
-          else
-            row go unavailable 'exact existing Go1.26.11 cache unavailable' 'requested profile will fail'
-          fi
-          python="$RUNNER_TOOL_CACHE/Python/3.12.16/x64/bin/python3.12"
-          if canonical_file "$python" &&
-             [[ "$("$python" --version)" == 'Python 3.12.16' ]]; then
-            printf 'GE_QUAL_PYTHON=%s\n' "$python" >> "$GITHUB_ENV"
-            row python selected 3.12.16 "$python"
-          else
-            row python unavailable 'exact existing Python3.12.16 cache unavailable' 'requested profile will fail'
-          fi
-          for omitted in pnpm yarn1 yarn4 maven gradle; do
-            row "$omitted" not_requested 'no independently selected exact distribution in this initial job' 'not a pass'
-          done
+          [[ -z "$(git status --porcelain --untracked-files=normal)" ]]
 
       - name: Fetch repository locked Rust dependencies (setup only)
         id: fetch
@@ -229,7 +260,7 @@ jobs:
           # requested profile as the actual nonroot runner with env -i.
           # Missing tools, failed/zero named tests and unavailable isolation
           # must fail the job. A successful result is NOT signed/native E2E.
-          bash scripts/project-task-native-qualification.sh npm cargo go python 2>&1 | tee "$EVIDENCE/native-execution.log"
+          bash scripts/project-task-native-qualification.sh pnpm yarn1 yarn4 maven gradle 2>&1 | tee "$EVIDENCE/native-execution.log"
 
       - name: Retain source and setup receipts (non-admitting)
         if: ${{ always() && (steps.source.outcome == 'success' || steps.source.outcome == 'failure') }}
