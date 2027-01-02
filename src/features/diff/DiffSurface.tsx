@@ -1668,6 +1668,37 @@ function RenderedDiff({
     ],
   );
   const shownHighlighter = useRetained(workerHighlighter, !contentHold);
+  // Eligibility is semantic. A harmless owner rerender can recreate empty
+  // lineAnchors or a widget wiring object, but must not replace an immutable
+  // model and remount its viewport (losing the current line and scroll). A
+  // real eligibility, comparison, source, layout or generation change still
+  // replaces the model through the exact inputs below.
+  const viewportEligible =
+    !!scrollerRef &&
+    (viewMode === "unified" || wordWrap) &&
+    !expanded &&
+    oneSidedTextDiff(deferredText) === null &&
+    (!deferredFileContent ||
+      (typeof deferredFileContent.old === "string" &&
+        typeof deferredFileContent.new === "string" &&
+        !!deferredFileContent.versions?.before &&
+        !!deferredFileContent.versions?.after)) &&
+    !presentation.value.blame &&
+    !presentation.value.gutterOnly &&
+    !vendorReviewLocked &&
+    (!lineWidget ||
+      (reviewQualified && lineWidget.enabled && !lineWidget.held)) &&
+    !lineAnchors?.length &&
+    !composerHeld &&
+    (!reviewQualified || !lineComposerOpen()) &&
+    !shownHighlighter &&
+    !blocked &&
+    !contentPending &&
+    !contentHold &&
+    hidden === 0 &&
+    shortened === 0 &&
+    deferredSource === source &&
+    paintedModel === builtModel;
   const viewportModel = useMemo(
     () =>
       qualifiedPairRows({
@@ -1681,32 +1712,7 @@ function RenderedDiff({
         // MR Full-file arrives as an already verified complete patch and exact
         // pair, not an internal expand preference. Qualification only.
         full: preferFullFile || fullContext,
-        eligible:
-          !!scrollerRef &&
-          (viewMode === "unified" || wordWrap) &&
-          !expanded &&
-          oneSidedTextDiff(deferredText) === null &&
-          (!deferredFileContent ||
-            (typeof deferredFileContent.old === "string" &&
-              typeof deferredFileContent.new === "string" &&
-              !!deferredFileContent.versions?.before &&
-              !!deferredFileContent.versions?.after)) &&
-          !presentation.value.blame &&
-          !presentation.value.gutterOnly &&
-          !vendorReviewLocked &&
-          (!lineWidget ||
-            (reviewQualified && lineWidget.enabled && !lineWidget.held)) &&
-          !lineAnchors?.length &&
-          !composerHeld &&
-          (!reviewQualified || !lineComposerOpen()) &&
-          !shownHighlighter &&
-          !blocked &&
-          !contentPending &&
-          !contentHold &&
-          hidden === 0 &&
-          shortened === 0 &&
-          deferredSource === source &&
-          paintedModel === builtModel,
+        eligible: viewportEligible,
       }),
     [
       qualification,
@@ -1718,27 +1724,7 @@ function RenderedDiff({
       wordWrap,
       preferFullFile,
       fullContext,
-      scrollerRef,
-      expanded,
-      deferredText,
-      deferredFileContent,
-      presentation.value.blame,
-      presentation.value.gutterOnly,
-      lineWidget,
-      reviewQualified,
-      vendorReviewLocked,
-      lineAnchors,
-      composerHeld,
-      shownHighlighter,
-      blocked,
-      contentPending,
-      contentHold,
-      hidden,
-      shortened,
-      deferredSource,
-      source,
-      paintedModel,
-      builtModel,
+      viewportEligible,
     ],
   );
   const sideKind = oneSidedTextDiff(deferredText);

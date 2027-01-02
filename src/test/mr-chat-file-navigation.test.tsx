@@ -712,9 +712,10 @@ describe("held MR search result uses exact offscreen physical model", () => {
     headSha: HEAD,
     paths: new Map([[path, path]]),
   };
-  function HeldHarness() {
+  function HeldHarness({ beforeLanding }: { beforeLanding: () => void }) {
     useHotkeysListener();
     const available = useAvailableActions();
+    const [minimized, setMinimized] = useState(0);
     const navigation = useMrChatFileNavigation({
       ...SCOPE,
       changedFiles: [{ path }],
@@ -731,6 +732,9 @@ describe("held MR search result uses exact offscreen physical model", () => {
           />
           <PrDiffSearch
             showTrigger={false}
+            onMinimizedSearchesChange={(searches) =>
+              setMinimized(searches.length)
+            }
             sections={new Map([[path, patchText]])}
             enabled
             pending={false}
@@ -738,6 +742,7 @@ describe("held MR search result uses exact offscreen physical model", () => {
             incomplete={false}
             onRetry={() => undefined}
             onSelect={(match) => {
+              beforeLanding();
               void navigation.onOpenFile(
                 `${encodeURIComponent(match.path)}:${match.line}:${match.column}`,
                 match.side,
@@ -745,12 +750,16 @@ describe("held MR search result uses exact offscreen physical model", () => {
             }}
           />
           <div
+            data-minimized-searches={minimized}
             style={{ height: 500, display: "flex", flexDirection: "column" }}
           >
             <PrFilesPane
               files={[{ path, additions: 1, deletions: 1 }]}
               effectivePath={path}
               onSelectPath={() => undefined}
+              // A parent update may supply newly captured discussion handlers
+              // while the exact native pair and zero visible threads remain.
+              onQuote={() => void minimized}
               fileDiff={{
                 filePath: path,
                 text: patchText,
@@ -840,7 +849,32 @@ describe("held MR search result uses exact offscreen physical model", () => {
       }
     };
     try {
-      const ui = render(<HeldHarness />, { wrapper: wrapper() });
+      const landing: {
+        host: HTMLElement | null;
+        mark: string | null | undefined;
+        scrollTop: number | undefined;
+      }[] = [];
+      const ui = render(
+        <HeldHarness
+          beforeLanding={() => {
+            const owner = document.querySelector<HTMLElement>(
+              "[data-mr-review-flow]",
+            );
+            const current =
+              owner?.querySelector<HTMLElement>(
+                "[data-qualified-pair-viewport]",
+              ) ?? null;
+            landing.push({
+              host: current,
+              mark: current
+                ?.querySelector("[data-source-focus-side]")
+                ?.getAttribute("aria-label"),
+              scrollTop: owner?.scrollTop,
+            });
+          }}
+        />,
+        { wrapper: wrapper() },
+      );
       const host = await waitFor(
         () => {
           const node = ui.container.querySelector<HTMLElement>(
@@ -924,7 +958,26 @@ describe("held MR search result uses exact offscreen physical model", () => {
         "[data-mr-review-flow]",
       )!;
       expect(flow.scrollTop).toBeGreaterThan(59000);
+      expect(landing).toHaveLength(1);
+      // Persistent search minimization occurs before the ordinary onSelect
+      // navigation waits for the modal to close. Do not remount the actual
+      // comparison or drop its prior marked physical line at that boundary.
+      expect(landing[0].host === host).toBe(true);
+      expect(landing[0].mark).toBe(
+        "After line 4998, comparison row 4999 of 4999",
+      );
+      expect(landing[0].scrollTop).toBeGreaterThan(98000);
       expect(scrollEvents).not.toContain(0);
+      expect(
+        ui.container.querySelector("[data-minimized-searches]"),
+      ).toHaveAttribute("data-minimized-searches", "1");
+      expect(findSharedViewport(ui.container)?.model === model.model).toBe(
+        true,
+      );
+      expect(
+        ui.container.querySelector("[data-qualified-pair-viewport]") === host,
+      ).toBe(true);
+
       const focused = document.activeElement;
       await act(async () => {
         await new Promise((resolve) =>
