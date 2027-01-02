@@ -47,6 +47,7 @@ class PublishedSmokeTests(unittest.TestCase):
         for bad in ("latest","1.02.3","01.2.3","1.2.3-beta","../1.2.3"):
             with self.assertRaises(ValueError):
                 M["version_tuple"](bad)
+        self.assertEqual((OLD,NEW),("0.15.117","1.7.18"))
         self.assertEqual(set(data),{OLD,NEW})
         self.assertTrue(all(len(x["assets"])==8 for x in data.values()))
         for url in ("http://github.com/asset","https://evil.example/asset","https://github.com@evil.example/",
@@ -122,7 +123,8 @@ class PublishedSmokeTests(unittest.TestCase):
                 self.assertEqual(pair["layer"],"packaged-published-smoke")
                 self.assertIs(pair["candidate"],False)
                 self.assertIs(pair["caseAdmitted"],False)
-                self.assertEqual(pair["releasePins"][NEW]["tag"],"fork-v0.15.113")
+                self.assertEqual(pair["releasePins"][OLD]["tag"],"fork-v0.15.117")
+                self.assertEqual(pair["releasePins"][NEW]["tag"],"fork-v1.7.18")
                 with self.assertRaises(ValueError):
                     M["read_pair"](root,"linux",env,False)
                 changed=root/NEW/M["LAYOUT"]["linux"]
