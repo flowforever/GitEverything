@@ -2,7 +2,7 @@
 //! creates WindowChild in GtkBox; Wry 0.57.0 ignores absolute bounds there.
 //! Preserve actual app menu, put ONLY our three verified WebView widgets in
 //! one GtkFixed. Never use Wry bounds or removal as native lifetime evidence.
-use crate::{embedded_geometry::{Layout,Pane,plan},emit,HOST,A,B,PARENT};
+use crate::{embedded_geometry::{Layout,Pane,plan},emit,HOST,A,B,A2,PARENT};
 use gtk::prelude::*;
 use std::{cell::RefCell,sync::mpsc,thread,time::{Duration,Instant}};
 use tauri::{AppHandle,Manager,Window};
@@ -184,7 +184,7 @@ pub fn verify(app:&AppHandle,parent:&Window,expected:Layout,log:bool)->R<()>{
         let children=s.fixed.children();
         if children.len()!=3{return Err("GtkFixed does not contain exactly three children".into())}
         let mut mismatch=false;
-        for (label,pane) in [HOST,A,B].into_iter().zip(expected.panes){
+        for (label,pane) in [HOST,if s.views.iter().any(|(l,_)|*l==A2){A2}else{A},B].into_iter().zip(expected.panes){
             let widget=&s.views.iter().find(|(l,_)|*l==label).ok_or("GTK child missing")?.1;
             if !children.contains(widget)||widget.parent()!=Some(fixed_widget.clone())||!widget.is_mapped(){
                 return Err("GTK child native owner/mapping changed".into())
@@ -200,4 +200,80 @@ pub fn verify(app:&AppHandle,parent:&Window,expected:Layout,log:bool)->R<()>{
         if mismatch{return Err("native GTK physical rectangles do not exactly tile actual content below menu".into())}
         Ok(())
     }))
+}
+
+#[derive(Clone,Copy)]
+struct DetachReceipt { object:usize, native_signal:bool, parent_absent:bool }
+pub fn retire_a(app:&AppHandle)->R<()>{
+    // Read exact Wry-owned GtkWidget on native main thread and subscribe
+    // before requesting Tauri close. Do not invoke GtkWidget::destroy ourselves.
+    let (destroy_tx,destroy_rx)=mpsc::sync_channel::<usize>(1);
+    let identity=ui(app,move||STATE.with(|slot|{
+        let state=slot.borrow();let s=state.as_ref().ok_or("GTK state missing")?;
+        let widget=&s.views.iter().find(|(l,_)|*l==A).ok_or("missing A")?.1;
+        if widget.parent()!=Some(s.fixed.clone().upcast())||!widget.is_mapped(){
+            return Err("A not exact owned, mapped GtkFixed child".into());
+        }
+        let identity=widget.as_ptr() as usize;
+        widget.connect_destroy(move|actual|{let _=destroy_tx.try_send(actual.as_ptr() as usize);});
+        Ok(identity)
+    }))?;
+    let view=app.get_webview(A).ok_or("missing A for close")?;
+    if view.window().label()!=PARENT {return Err("A parent changed".into())}
+    view.close().map_err(|e|e.to_string())?;
+    // Actual native destroy signal is independent of successful close dispatch.
+    let observed=destroy_rx.recv_timeout(Duration::from_secs(3))
+        .map_err(|_|"A native GtkWidget destroy not observed; replacement blocked".to_string())?;
+    if observed!=identity{return Err("wrong native GTK destruction signal".into())}
+    let receipt=ui(app,move||STATE.with(|slot|{
+        let mut state=slot.borrow_mut();let s=state.as_mut().ok_or("GTK state missing")?;
+        let idx=s.views.iter().position(|(l,w)|*l==A&&w.as_ptr() as usize==identity).ok_or("A capture changed")?;
+        let w=&s.views[idx].1;
+        if w.parent().is_some() || s.fixed.children().contains(w) || w.is_mapped(){
+            return Err("destroyed GTK A still attached or mapped; replacement blocked".into())
+        }
+        // Release our exact fixture-owned strong reference only after observing
+        // actual native destroy+detach; no forced release of Wry-owned object.
+        s.views.remove(idx);
+        if s.fixed.children().len()!=2||s.views.len()!=2||!s.views.iter().all(|(_,w)|s.fixed.children().contains(w)){
+            return Err("peer/shell native ownership changed".into())
+        }
+        Ok(DetachReceipt{object:identity,native_signal:true,parent_absent:true})
+    }))?;
+    if app.get_webview(A).is_some()||app.get_window(PARENT).is_none()||app.get_webview(HOST).is_none()||app.get_webview(B).is_none(){
+        return Err("native registry peers not intact after GTK destruction".into())
+    }
+    emit(&format!("NATIVE_CHILD_DESTROYED platform=gtk exact_object={} destroy_signal={} parent_absent={}",receipt.object,receipt.native_signal,receipt.parent_absent));
+    Ok(())
+}
+pub fn attach_a2(app:&AppHandle,layout:Layout)->R<()>{
+    let view=app.get_webview(A2).ok_or("A2 missing")?;
+    if view.window().label()!=PARENT{return Err("A2 wrong parent".into())}
+    let (tx,rx)=mpsc::sync_channel(1);
+    view.with_webview(move|native|{
+        let widget:gtk::Widget=native.inner().upcast();
+        let result=STATE.with(|slot|{
+            let mut state=slot.borrow_mut();let s=state.as_mut().ok_or("GTK state missing")?;
+            let k=s.expected.ok_or("missing initial native layout")?.scale;
+            let pane=layout.panes[1];
+            if widget.parent()!=Some(s.root.clone().upcast())||s.views.iter().any(|(_,w)|w==&widget)||s.views.len()!=2{
+                return Err("A2 native root or distinct identity mismatch".to_string())
+            }
+            s.root.remove(&widget);
+            widget.set_size_request((pane.width/k as u32) as i32,(pane.height/k as u32) as i32);
+            s.fixed.put(&widget,pane.x/k,pane.y/k);
+            widget.show_all();
+            s.views.push((A2,widget));
+            Ok(())
+        });
+        let _=tx.send(result);
+    }).map_err(|e|e.to_string())?;
+    rx.recv_timeout(Duration::from_secs(3)).map_err(|_|"native GTK A2 attachment deadline".to_string())??;
+    let parent=app.get_window(PARENT).ok_or("parent missing")?;
+    let deadline=Instant::now()+Duration::from_secs(2);
+    loop{
+        if verify(app,&parent,layout,false).is_ok(){return verify(app,&parent,layout,true)}
+        if Instant::now()>=deadline{return verify(app,&parent,layout,true)}
+        thread::sleep(Duration::from_millis(30));
+    }
 }

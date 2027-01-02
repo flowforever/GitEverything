@@ -50,3 +50,28 @@ test("embedded peer input acknowledgement requires armed one-shot trusted focuse
   assert.deepEqual(seen.map(x=>x.kind),["ready","armed","trusted_input"]);
   assert.equal(seen[2].token,777);
 });
+
+test("checkpoint captures actual draft and scroll, restores only fresh state",async()=>{
+  function renderer(){
+    const seen=[],status={textContent:""},draft={value:""},scroller={scrollTop:0};
+    const window={__TAURI__:{core:{invoke:(_cmd,args)=>{seen.push(args);return Promise.resolve();}}}};
+    vm.runInNewContext(source,{window,document:{
+      querySelector:id=>id==="#draft"?draft:id==="#scroll-probe"?scroller:status,
+      addEventListener:()=>{}
+    },performance});
+    return {window,seen,draft,scroller};
+  }
+  const a=renderer();
+  await a.window.fixtureApply(101);
+  await a.window.fixtureSeal(2001);
+  assert.equal(a.seen.at(-1).kind,"sealed");
+  assert.equal(a.seen.at(-1).checkpointText,"synthetic acknowledged text");
+  assert.equal(a.seen.at(-1).checkpointScroll,123);
+  await assert.rejects(a.window.fixtureSeal(2001),/wrong checkpoint/);
+  const a2=renderer();
+  await a2.window.fixtureRestore(2004,a.seen.at(-1).checkpointText,a.seen.at(-1).checkpointScroll);
+  assert.equal(a2.draft.value,"synthetic acknowledged text");
+  assert.equal(a2.scroller.scrollTop,123);
+  assert.equal(a2.seen.at(-1).kind,"restored");
+  await assert.rejects(a2.window.fixtureRestore(2004,"different",0),/not a fresh renderer/);
+});

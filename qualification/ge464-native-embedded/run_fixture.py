@@ -140,7 +140,7 @@ def main():
                 for line in p.stdout:q.put(line)
             finally:q.put(None)
         threading.Thread(target=reader,daemon=True).start()
-        deadline=time.monotonic()+TOTAL_PROCESS_TIMEOUT; seen_key=False;seen_peer_key=False;seen_preflight=False;passed=False
+        deadline=time.monotonic()+TOTAL_PROCESS_TIMEOUT; seen_key=False;seen_peer_key=False;seen_preflight=False;passed=False;seen_restored_key=False;replacement_passed=False;mac_blocked=False;native_destroyed=False
         try:
             with (out/"native.log").open("w",encoding="utf-8") as log:
                 while time.monotonic()<deadline:
@@ -174,10 +174,26 @@ def main():
                         peer_receipt=peer_key(p.pid,binary,mac_script,mac_identity)
                         (out/"peer-input-receipt.txt").write_text(peer_receipt+"\n",encoding="utf-8")
                     if line.startswith("PASS native_gui_same_window_embedded_probe"):passed=True
+                    if line.startswith("NATIVE_CHILD_DESTROYED "):
+                        if sys.platform=="darwin" or not passed or native_destroyed:raise RuntimeError("unexpected native destruction receipt")
+                        native_destroyed=True
+                    if line.startswith("AWAIT_RESTORED_KEY"):
+                        if sys.platform=="darwin" or not passed or not native_destroyed or seen_restored_key:raise RuntimeError("unexpected replacement key request")
+                        seen_restored_key=True
+                        restored_receipt=peer_key(p.pid,binary,mac_script,mac_identity)
+                        (out/"restored-input-receipt.txt").write_text(restored_receipt+"\n",encoding="utf-8")
+                    if line.startswith("PASS native_child_replacement "):
+                        if not passed or not seen_restored_key:raise RuntimeError("replacement without actual restored key")
+                        replacement_passed=True
+                    if line.startswith("NATIVE_CHILD_REPLACEMENT_BLOCKED platform=macos "):mac_blocked=True
             ret=p.wait(timeout=max(.1,deadline-time.monotonic()))
             if ret!=0 or not seen_key or not seen_peer_key or not passed:raise RuntimeError(f"actual qualification failed, exit={ret} native_key={seen_key} peer_key={seen_peer_key} pass={passed}")
+            if sys.platform=="darwin":
+                if not mac_blocked or replacement_passed or seen_restored_key:raise RuntimeError("Mac must explicitly remain lifecycle-blocked")
+            elif not replacement_passed or not seen_restored_key or not native_destroyed:
+                raise RuntimeError("native lifecycle qualification failed; no replacement admission")
             proc_snapshot(out,"after-processes.txt")
-            (out/"result.json").write_text(json.dumps({"platform":platform.platform(),"fixture_pid":p.pid,"native_key_sent":seen_key,"peer_key_sent":seen_peer_key,"actual_pass":passed,"scope":"same native window three embedded child WebViews synthetic fault and trusted input; no child destroy, recovery, process mapping or signed product"},indent=2))
+            (out/"result.json").write_text(json.dumps({"platform":platform.platform(),"fixture_pid":p.pid,"native_key_sent":seen_key,"peer_key_sent":seen_peer_key,"actual_pass":passed,"native_child_replacement_pass":replacement_passed,"native_child_destroyed":native_destroyed,"native_restored_key_sent":seen_restored_key,"mac_lifecycle_blocked":mac_blocked,"scope":"same-window synthetic 5s fault on all platforms; quiescent native child replacement only Linux/Windows; macOS explicitly blocked; no process mapping, memory reclaim or signed product"},indent=2))
         finally:
             if p.poll() is None:
                 # Kill only owned child fixture, not engine-name matches or

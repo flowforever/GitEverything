@@ -5,8 +5,8 @@ let eventSequence = 0;
 let faultEpoch = 0;
 let faultPhase = 0; // 0 = not started, 1 = busy task, 2 = completed
 let faultStarted = 0;
-const report = (kind, token) => invoke("fixture_report", {
-  kind, token, faultEpoch, faultPhase,
+const report = (kind, token, checkpointText = null, checkpointScroll = null) => invoke("fixture_report", {
+  kind, token, faultEpoch, faultPhase, checkpointText, checkpointScroll,
   faultElapsedMs: faultEpoch === 0 ? 0 : Math.floor(performance.now() - faultStarted),
   eventSequence: ++eventSequence,
 });
@@ -29,8 +29,26 @@ window.fixtureFault = (token) => {
   void report("end", token);
 };
 window.fixtureApply = async (token) => {
+  document.querySelector("#draft").value = "synthetic acknowledged text";
+  document.querySelector("#scroll-probe").scrollTop = 123;
   status.textContent = "Host acknowledged synthetic draft v1";
   await report("applied", token);
+};
+let sealed = false;
+window.fixtureSeal = async (token) => {
+  const draft = document.querySelector("#draft");
+  const scroller = document.querySelector("#scroll-probe");
+  if (sealed || draft.value !== "synthetic acknowledged text" || scroller.scrollTop !== 123) throw new Error("wrong checkpoint");
+  sealed = true;
+  await report("sealed", token, draft.value, scroller.scrollTop);
+};
+window.fixtureRestore = async (token, text, scroll) => {
+  const draft = document.querySelector("#draft");
+  const scroller = document.querySelector("#scroll-probe");
+  if (sealed || draft.value !== "" || scroller.scrollTop !== 0) throw new Error("not a fresh renderer");
+  draft.value = text;
+  scroller.scrollTop = scroll;
+  await report("restored", token, draft.value, scroller.scrollTop);
 };
 let armedPeerToken = null;
 window.fixtureArmPeerInput = (token) => {

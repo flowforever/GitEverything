@@ -5,12 +5,14 @@ mod fault_evidence;
 mod embedded_geometry;
 #[cfg(target_os="linux")]
 mod linux_fixed_layout;
+#[cfg(target_os="windows")]
+mod windows_lifetime;
 use embedded_geometry::{Layout,plan};
 use fault_evidence::{FaultEvidence,Stamp};
 use host_registry::*;
 use std::{
     fs::{self, OpenOptions}, io::Write, path::PathBuf,
-    sync::mpsc::{self, Receiver, SyncSender}, thread,
+    sync::{mpsc::{self, Receiver, SyncSender},atomic::{AtomicBool,Ordering}}, thread,
     time::{Duration, Instant},
 };
 use tauri::{AppHandle, Manager, State, Webview, WebviewUrl, Window, PhysicalPosition, PhysicalSize};
@@ -19,6 +21,7 @@ use tauri::menu::{Menu, MenuItem, Submenu};
 
 const HOST: &str = "ge-held-shell";
 const A: &str = "ge-held-content-a1";
+const A2: &str = "ge-held-content-a2";
 const B: &str = "ge-held-content-b1";
 const PARENT: &str = "ge-held-parent";
 const PEER_INPUT: u64 = 777;
@@ -34,23 +37,24 @@ const MAIN_LIMIT: Duration = Duration::from_millis(350);
 
 #[derive(Debug)]
 enum Event {
-    Report { label: String, kind: String, token: u64, received: Instant, stamp: Stamp },
+    Report { label: String, kind: String, token: u64, received: Instant, stamp: Stamp, checkpoint_text:Option<String>, checkpoint_scroll:Option<u32> },
     NativeTick(u64, Instant),
 }
-struct Reports(SyncSender<Event>);
+struct Reports(SyncSender<Event>,AtomicBool);
 
 #[tauri::command]
 fn fixture_report(webview: Webview, reports: State<'_, Reports>,
                   kind: String, token: u64, fault_epoch:u64, fault_phase:u8,
-                  fault_elapsed_ms:u64, event_sequence:u64) -> std::result::Result<(), String> {
+                  fault_elapsed_ms:u64, event_sequence:u64, checkpoint_text:Option<String>,checkpoint_scroll:Option<u32>) -> std::result::Result<(), String> {
     let label = webview.label();
-    if webview.window().label()!=PARENT || ![HOST,A,B].contains(&label)
-        || !["ready","pulse","begin","end","applied","armed","trusted_input"].contains(&kind.as_str()) {
+    if webview.window().label()!=PARENT || ![HOST,A,B,A2].contains(&label)
+        || !["ready","pulse","begin","end","applied","armed","trusted_input","sealed","restored"].contains(&kind.as_str()) {
         return Err("unexpected synthetic source".into());
     }
+    if label==A && reports.1.load(Ordering::Acquire){return Err("old synthetic generation fenced".into())}
     reports.0.try_send(Event::Report {
         label: label.into(), kind, token, received: Instant::now(),
-        stamp:Stamp{epoch:fault_epoch, phase:fault_phase,elapsed_ms:fault_elapsed_ms,sequence:event_sequence}
+        stamp:Stamp{epoch:fault_epoch, phase:fault_phase,elapsed_ms:fault_elapsed_ms,sequence:event_sequence},checkpoint_text,checkpoint_scroll
     }).map_err(|e| e.to_string())
 }
 fn emit(line: &str) {
@@ -95,7 +99,7 @@ fn verify_embedded(app:&AppHandle,expected:Layout,log:bool)->std::result::Result
     if log { emit(&format!("EMBEDDED_CLIENT width={} height={} scale={} expected={expected:?}",actual.width,actual.height,actual.scale)); }
     if actual!=expected {return Err(format!("native client changed: expected={expected:?} actual={actual:?}"))}
     let mut mismatch=false;
-    for (label,pane) in [HOST,A,B].into_iter().zip(expected.panes) {
+    for (label,pane) in [HOST,if app.get_webview(A2).is_some(){A2}else{A},B].into_iter().zip(expected.panes) {
         let view=app.get_webview(label).ok_or("missing child")?;
         if view.window().label()!=PARENT {return Err("child belongs to a different native parent".into())}
         let pos=view.position().map_err(|e|e.to_string())?;
@@ -111,7 +115,7 @@ fn verify_embedded(app:&AppHandle,expected:Layout,log:bool)->std::result::Result
 fn verify_embedded(app:&AppHandle,expected:Layout,log:bool)->std::result::Result<(),String>{
     let parent=app.get_window(PARENT).ok_or("missing native parent")?;
     if app.windows().len()!=1 || app.webviews().len()!=3{return Err("not exactly one parent and three GTK embedded views".into())}
-    for label in [HOST,A,B] {
+    for label in [HOST,if app.get_webview(A2).is_some(){A2}else{A},B] {
         if app.get_webview(label).ok_or("missing GTK view")?.window().label()!=PARENT{
             return Err("GTK Tauri child owner changed".into())
         }
@@ -186,6 +190,96 @@ fn expect_report(rx:&Receiver<Event>,label:&str,kind:&str,token:u64,max:Duration
     });
     result.unwrap()
 }
+
+#[cfg(any(target_os="linux",target_os="windows"))]
+fn qualify_native_replacement(app:&AppHandle,rx:&Receiver<Event>,registry:&mut Registry,a:&Lease,b:&Lease,layout:Layout,root:&PathBuf)->std::result::Result<(),String>{
+    const TEXT:&str="synthetic acknowledged text";
+    const SCROLL:u32=123;
+    // A is quiescent after actual fault end; the synthetic read-only editor
+    // reports actual checkpoint state, not just a token.
+    eval(app,A,"window.fixtureSeal(2001)".into())?;
+    recv_until(rx,Instant::now()+Duration::from_secs(3),|event|match event{
+        Event::Report{label,kind,token,checkpoint_text,checkpoint_scroll,..} if label==A&&kind=="sealed"&&token==2001=>{
+            assert_eq!(checkpoint_text.as_deref(),Some(TEXT));assert_eq!(checkpoint_scroll,Some(SCROLL));true
+        },_=>false
+    });
+    // Native durability for this synthetic viewport state; text and staged
+    // image already have actual synced files and host ownership receipts.
+    let mut file=OpenOptions::new().create_new(true).write(true).open(root.join("viewport.tmp")).map_err(|e|e.to_string())?;
+    file.write_all(SCROLL.to_string().as_bytes()).map_err(|e|e.to_string())?;
+    file.sync_all().map_err(|e|e.to_string())?;drop(file);
+    fs::rename(root.join("viewport.tmp"),root.join("viewport")).map_err(|e|e.to_string())?;
+    #[cfg(unix)] std::fs::File::open(root).unwrap().sync_all().unwrap();
+    registry.seal_checkpoint(a,a.source(),1).unwrap();
+    assert!(matches!(registry.reserve_transition(a.document,TransitionKind::Close),Err(Denied::NativeOwnerStillRunning)));
+    let ticket=registry.reserve_transition(a.document,TransitionKind::Replace).unwrap();
+    let _permit=registry.authorize_native_destroy(&ticket).unwrap();
+    app.state::<Reports>().1.store(true,Ordering::Release);
+    // No native destroyed evidence minted on failure. No replacement when
+    // old close is uncertain; process exits failed synthetic fixture only.
+    #[cfg(target_os="linux")] linux_fixed_layout::retire_a(app)?;
+    #[cfg(target_os="windows")] windows_lifetime::retire_a(app)?;
+    let evidence=NativeDestroyed{document:a.document,generation:a.generation,source:a.source().clone()};
+    registry.native_lost(evidence.clone()).unwrap();
+    assert_eq!(registry.shell_snapshot().selected,Some(b.document));
+    assert_eq!(registry.shell_snapshot().tabs.len(),2);
+    // Genuine host and unchanged peer IPC while A is absent.
+    for (label,token) in [(HOST,2002),(B,2003)]{
+        eval(app,label,format!("window.fixturePulse({token})"))?;
+        expect_report(rx,label,"pulse",token,PEER_LIMIT);
+    }
+    let replacement=registry.finish_replace(&ticket,&evidence,NativeSource::assigned(A2.into(),3).unwrap(),[95;16]).unwrap();
+    assert_eq!(replacement.document,a.document);
+    assert_eq!(replacement.generation,a.generation+1);
+    assert!(matches!(registry.stage_draft_intent(a,a.source(),1,"stale attempt".into(),[96;16]),Err(Denied::StaleOwner)));
+    let parent=app.get_window(PARENT).ok_or("native parent missing before recovery")?;
+    let pane=layout.panes[1];
+    // Actual child created from worker, as required by platform API.
+    parent.add_child(WebviewBuilder::new(A2,WebviewUrl::App("index.html".into())),
+        PhysicalPosition::new(pane.x,pane.y),PhysicalSize::new(pane.width,pane.height)).map_err(|e|e.to_string())?;
+    expect_report(rx,A2,"ready",0,Duration::from_secs(15));
+    #[cfg(target_os="linux")] linux_fixed_layout::attach_a2(app,layout)?;
+    #[cfg(target_os="windows")] {
+        windows_lifetime::verify_recreated(app)?;
+        let view=app.get_webview(A2).ok_or("missing replacement")?;
+        view.set_position(PhysicalPosition::new(pane.x,pane.y)).map_err(|e|e.to_string())?;
+        view.set_size(PhysicalSize::new(pane.width,pane.height)).map_err(|e|e.to_string())?;
+    }
+    let deadline=Instant::now()+Duration::from_secs(2);
+    loop{
+        if verify_embedded(app,layout,false).is_ok(){verify_embedded(app,layout,true)?;break}
+        if Instant::now()>=deadline{return Err("recreated native child geometry did not become exact".into())}
+        thread::sleep(Duration::from_millis(30));
+    }
+    registry.renderer_ready(&replacement,replacement.source()).unwrap();
+    assert_eq!(registry.preview(a.document).unwrap().snapshot.text(),TEXT);
+    assert_eq!(fs::read_to_string(root.join("draft")).unwrap(),TEXT);
+    assert_eq!(fs::read_to_string(root.join("viewport")).unwrap(),"123");
+    assert_eq!(registry.resource_status(a.document).unwrap()[0].binding,Binding::HostOwned);
+    assert_eq!(fs::read(root.join("staged.png")).unwrap().as_slice(),include_bytes!("../icons/icon.png"));
+    eval(app,A2,"window.fixtureRestore(2004,'synthetic acknowledged text',123)".into())?;
+    recv_until(rx,Instant::now()+Duration::from_secs(3),|event|match event{
+        Event::Report{label,kind,token,checkpoint_text,checkpoint_scroll,..} if label==A2&&kind=="restored"&&token==2004=>{
+            assert_eq!(checkpoint_text.as_deref(),Some(TEXT));assert_eq!(checkpoint_scroll,Some(SCROLL));true
+        },_=>false
+    });
+    registry.select(a.document).unwrap();
+    app.get_webview(A2).ok_or("replacement missing at focus")?.set_focus().map_err(|e|e.to_string())?;
+    eval(app,A2,"window.fixtureArmPeerInput(2005)".into())?;
+    expect_report(rx,A2,"armed",2005,Duration::from_secs(3));
+    emit("AWAIT_RESTORED_KEY trusted OS z to exact focused embedded A2");
+    recv_until(rx,Instant::now()+Duration::from_secs(5),|event|match event{
+        Event::Report{label,kind,token,..} if kind=="trusted_input"=>{
+            assert_eq!(label,A2);assert_eq!(token,2005);true
+        },_=>false
+    });
+    eval(app,B,"window.fixturePulse(2006)".into())?;
+    expect_report(rx,B,"pulse",2006,PEER_LIMIT);
+    verify_embedded(app,layout,true)?;
+    emit("PASS native_child_replacement generation=2 actual_destroy_receipt=true draft_scroll_restored=true stale_lease_rejected=true old_source_fenced=true host_resource_retained=true trusted_restored_key=true same_parent=true");
+    Ok(())
+}
+
 fn run(app: AppHandle, rx: Receiver<Event>, controls: NativeControlInbox,
        tx: SyncSender<Event>, root:PathBuf, process_started:Instant, startup_done:SyncSender<()>) -> std::result::Result<(), String> {
     let mut registry=Registry::default();
@@ -251,7 +345,7 @@ fn run(app: AppHandle, rx: Receiver<Event>, controls: NativeControlInbox,
     eval(&app,A,format!("window.fixtureFault({FAULT})"))?;
     let mut fault=None;
     recv_until(&rx,Instant::now()+Duration::from_secs(3),|e| match e {
-        Event::Report{label,kind,token,received,stamp} if label==A && kind=="begin" && token==FAULT=>{
+        Event::Report{label,kind,token,received,stamp,..} if label==A && kind=="begin" && token==FAULT=>{
             fault=Some(FaultEvidence::new(FAULT,received,stamp).expect("invalid fault begin"));
             emit(&format!("FAULT_BEGIN epoch={} sequence={} renderer_ms={}",stamp.epoch,stamp.sequence,stamp.elapsed_ms));
             true
@@ -368,11 +462,11 @@ fn run(app: AppHandle, rx: Receiver<Event>, controls: NativeControlInbox,
                         received.saturating_duration_since(began).as_millis() as u64).unwrap();
                     probe_done=true;if received<qualifying_until {peer_probe_count+=1;}
                 },
-                Event::Report{label,kind,token,received,stamp} if label==A && kind=="end" && token==FAULT=>{
+                Event::Report{label,kind,token,received,stamp,..} if label==A && kind=="end" && token==FAULT=>{
                     emit(&format!("FAULT_END native_ms={} renderer_ms={} sequence={}",received.saturating_duration_since(began).as_millis(),stamp.elapsed_ms,stamp.sequence));
                     fault.observe_end(received,stamp).expect("invalid actual fault end");
                 },
-                Event::Report{label,kind,token,received,stamp} if label==A && kind=="pulse" && token<100=>{
+                Event::Report{label,kind,token,received,stamp,..} if label==A && kind=="pulse" && token<100=>{
                     emit(&format!("FAULT_VIEW_PULSE token={} native_ms={} epoch={} phase={} renderer_ms={} sequence={} end_already_received={}",
                         token,received.saturating_duration_since(began).as_millis(),stamp.epoch,stamp.phase,stamp.elapsed_ms,stamp.sequence,fault.end().is_some()));
                     fault.observe_pulse(received,stamp).expect("fault view pulse failed strict timing/order proof");
@@ -406,14 +500,14 @@ fn run(app: AppHandle, rx: Receiver<Event>, controls: NativeControlInbox,
     assert!(old_pulses>0 || registry.shell_snapshot().tabs.iter().any(|t|t.id==a.document&&t.health==Health::Suspect));
     eval(&app,A,"window.fixturePulse(999)".into())?;
     recv_until(&rx,Instant::now()+Duration::from_secs(3),|e| match e {
-        Event::Report{label,kind,token,received,stamp} if label==A && kind=="pulse" => {
+        Event::Report{label,kind,token,received,stamp,..} if label==A && kind=="pulse" => {
             fault.observe_pulse(received,stamp).expect("post-fault pulse failed strict timing/order proof");
             token==999
         }, _=>false,
     });
-    // Deliberately no close/replace: Tauri WindowEvent::Destroyed belongs
-    // to the parent, not one embedded child. A close() return or removal
-    // from Manager is NOT a native child-destruction/process-lost receipt.
+    // The unsafe pre-checkpoint replacement remains blocked. On Linux/Win
+    // qualify controlled native replacement only after the original liveness
+    // proof, quiescence, actual checkpoint and independent destruction receipt.
     assert_eq!(registry.preview(a.document).unwrap().snapshot.text(),"synthetic acknowledged text");
     assert_eq!(fs::read_to_string(root.join("draft")).unwrap(),"synthetic acknowledged text");
     assert_eq!(fs::read(root.join("staged.png")).unwrap().as_slice(),image);
@@ -425,8 +519,13 @@ fn run(app: AppHandle, rx: Receiver<Event>, controls: NativeControlInbox,
     eval(&app,B,"window.fixturePulse(9997)".into())?;
     expect_report(&rx,B,"pulse",9997,Duration::from_secs(3));
     verify_embedded(&app,layout,true)?;
+    // Preserve original liveness receipt; native lifecycle result is separate.
     emit(&format!("PASS native_gui_same_window_embedded_probe fault_ms={} rounds={} peer_shell_max_ms={} native_main_max_ms={} selected_peer_probe_count={} native_menu=true trusted_peer_key=true same_native_parent=true recovery_blocked=true journal_preserved=true resource_transfer_retained=true child_destroy_not_qualified=true",
         fault_duration.as_millis(),count,peer_max.as_millis(),main_max.as_millis(),peer_probe_count));
+    #[cfg(any(target_os="linux",target_os="windows"))]
+    qualify_native_replacement(&app,&rx,&mut registry,&a,&b,layout,&root)?;
+    #[cfg(target_os="macos")]
+    emit("NATIVE_CHILD_REPLACEMENT_BLOCKED platform=macos reason=Wry_0.57.0_drop_retains_WebView_and_manager; no_destruction_receipt");
     Ok(())
 }
 fn main() {
@@ -435,7 +534,7 @@ fn main() {
     fs::create_dir(&path).expect("journal directory must not already exist");
     let (tx,rx)=mpsc::sync_channel(128);
     let (control_tx,control_rx)=native_control_queue();
-    let reports=Reports(tx.clone());
+    let reports=Reports(tx.clone(),AtomicBool::new(false));
     let process_started=Instant::now();
     emit("FIXTURE_PROCESS_START startup_budget_ms=120000 total_budget_ms=180000 fault_budget_ms=7000");
     let (startup_done,startup_finished)=mpsc::sync_channel::<()>(1);

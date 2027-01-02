@@ -379,3 +379,41 @@ report Linux embedded adapter unsupported and retain separate native-window
 Linux qualification; do not blindly resize. Production GTK layout/lifetime
 and Wayland still separate; direct reparent not a native child destroy or
 process mapping proof.
+
+## Held quiescent native child replacement (Linux and Windows only)
+
+Third actual liveness run passed on all three platforms. This next candidate
+preserves the original fault and exact native input qualification unchanged;
+it adds a separate post-fault gate after a genuine quiescent synthetic
+checkpoint (real textarea value, real scrollTop123, native durable state and
+existing host-owned image). Refuses Close while host-owned image unsettled.
+Native registry reserves replacement and fences old source before requesting
+only A close. Linux observes actual exact GtkWidget destroy signal and native
+detachment from existing GtkFixed, releases our held Widget clone, preserves
+shell/peer/menu and puts new A2 native child into same fixed layout. Windows
+captures WebView2 controller exact WRY_WEBVIEW native parent HWND and checks
+same PID/thread/native parent/unique handle; verifies IsWindow(old)==false
+before creating A2 and preserves host/shell/peer. No direct native destroy,
+unrelated process kill, parent destroy, or claim that close return/map removal
+is a lifecycle receipt. Bounded failure stops synthetic fixture, no retry.
+Then native registry observes loss and finishes replacement generation2,
+rejects old lease; actual A2 ready and exact code scroll/draft restore, genuine
+second OS key to A2, real unchanged B IPC. Driver requires phase-specific
+native receipt, restored input and final successful exit on Linux/Windows.
+Old-source command fence rejects late A command invocation; stale lease check
+is a direct host registry call, not an actual invocation from destroyed A.
+
+macOS explicitly lifecycle-blocked: pinned Wry0.57.0 WKWebView Drop removes
+from superview then retains view and manager. Do not manually release or
+claim deallocation. Preserve original actual liveness gate and record blocked
+result distinctly, not lifecycle pass. Wry0.58.2 PR1960 removes extra retains
+and fixes related ownership issues, but Tauri-runtime-wry2.12.1 currently pins
+0.57-compatible Wry; compatible released update and fresh native qualification
+are separate work. No production dependencies or capability changes.
+
+Actual native view destruction receipt is not actual native process reaping
+or measured memory reclaimed; this candidate is a **single** controlled
+quiescent replacement following a bounded fault, not closure during an
+arbitrary hard hang, repeated dormant cache, or native production App proof.
+Signed App, permissions, real draft/session ownership, process mapping and
+memory/latency/CPU acceptance remain held; initial future independent mode OFF.

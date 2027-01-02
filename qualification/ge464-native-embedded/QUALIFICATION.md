@@ -22,8 +22,10 @@ Linux: xvfb-run -a -s '-screen 0 1280x900x24' sh -c 'openbox >/tmp/ge464-openbox
 macOS or Windows with actual interactive native desktop: python3 run_fixture.py.
 No permission bypass or fallback. Parent host geometry exact, actual OS
 menu and second trusted focus key must reach B during bounded real fault,
-then actual final PASS only. Same-window selected peer proof is distinct
-from native child destroy/recovery and unique renderer process mapping;
-latter two explicitly NOT qualified. Do not count as full native
-recovery or product/signed E2E evidence. No historical admission.
+then actual liveness PASS. Linux/Windows additionally require independently
+observed native child destroy, new generation and actual restored key with
+exact synthetic text/scroll, unchanged peer and retained resource. macOS
+explicitly stays lifecycle-blocked pending compatible upstream fix. Unique
+renderer process mapping, memory reclaim, full native recovery and
+product/signed E2E remain NOT qualified. No historical admission.
 See EMBEDDED_PLAN.md for expected failure/next decisions.
