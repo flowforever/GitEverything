@@ -62,9 +62,22 @@ fn classpath_ok(fields:&BTreeMap<String,String>,tree:&Distribution)->Result<()>{
 }
 fn m2_conf_ok(bytes:&[u8])->bool{
     let Ok(text)=std::str::from_utf8(bytes)else{return false;};
-    let lines:Vec<_>=text.lines().map(str::trim).filter(|s|!s.is_empty()&&!s.starts_with('#')).collect();
+    // Classworlds' official Maven distribution aligns load directives with
+    // horizontal ASCII spaces. Normalize only space/tab between exact tokens;
+    // neither arbitrary whitespace nor an unknown/escaping path is accepted.
+    let mut lines=Vec::new();
+    for line in text.lines(){
+        let line=line.trim_matches([' ','\t']);
+        if line.is_empty()||line.starts_with('#'){continue;}
+        if line.chars().any(|c|c.is_control()&&c!='\t'){return false;}
+        let normalized=line.split([' ','\t']).filter(|s|!s.is_empty()).collect::<Vec<_>>().join(" ");
+        lines.push(normalized);
+    }
     let allowed=["main is org.apache.maven.cli.MavenCli from plexus.core","set maven.conf default ${maven.home}/conf","[plexus.core]","load ${maven.conf}/logging","optionally ${maven.home}/lib/ext/redisson/*.jar","optionally ${maven.home}/lib/ext/hazelcast/*.jar","optionally ${maven.home}/lib/ext/*.jar","load ${maven.home}/lib/*.jar"];
-    lines.iter().all(|l|allowed.contains(l))&&allowed.iter().filter(|l|!l.starts_with("optionally")).all(|l|lines.iter().filter(|v|*v==l).count()==1)
+    lines.iter().all(|l|allowed.contains(&l.as_str()))&&allowed.iter().all(|l|{
+        let count=lines.iter().filter(|v|v.as_str()==*l).count();
+        if l.starts_with("optionally"){count<=1}else{count==1}
+    })
 }
 pub(super) struct JvmTool{root:ExactDirectory,tree:Distribution,launcher:String,agent:Option<String>,version:String,profile:Profile,jdk:ExactDirectory}
 impl JvmTool{
@@ -119,3 +132,34 @@ impl JvmTool{
     }
 }
 #[cfg(test)]mod tests{use super::*;#[test]fn version_and_configuration_profiles_are_closed(){assert!(exact_release("3.9.11","3","9"));assert!(!exact_release("4.0.0","3","9"));assert!(exact_release("8.14.3","8","14"));assert!(!exact_release("8.14.3-rc","8","14"));assert!(!m2_conf_ok(b"main is evil\nload /tmp/a.jar"));assert!(jar_part(b"not a zip","META-INF/MANIFEST.MF").is_err());}}
+
+#[cfg(test)]
+mod official_maven_configuration_tests{
+    use super::*;
+    // Byte-for-byte official apache-maven-3.9.11/bin/m2.conf, independently
+    // observed from the pinned SHA512 distribution.
+    const OFFICIAL:&str=concat!(
+        "main is org.apache.maven.cli.MavenCli from plexus.core\r\n\r\n",
+        "set maven.conf default ${maven.home}/conf\r\n\r\n",
+        "[plexus.core]\r\n",
+        "load       ${maven.conf}/logging\r\n",
+        "optionally ${maven.home}/lib/ext/redisson/*.jar\r\n",
+        "optionally ${maven.home}/lib/ext/hazelcast/*.jar\r\n",
+        "optionally ${maven.home}/lib/ext/*.jar\r\n",
+        "load       ${maven.home}/lib/*.jar\r\n\n");
+    #[test]
+    fn official_horizontal_alignment_keeps_closed_directives(){
+        assert!(m2_conf_ok(OFFICIAL.as_bytes()));
+        assert!(m2_conf_ok(OFFICIAL.replace("load       ","load\t").as_bytes()));
+        for altered in [
+            OFFICIAL.replace("${maven.conf}/logging","${maven.conf}/../logging"),
+            OFFICIAL.replace("${maven.home}/lib/*.jar","/tmp/evil.jar"),
+            OFFICIAL.replace("${maven.home}/lib/*.jar","${maven.home}/lib/*.jar extra"),
+            OFFICIAL.replace("load       ","load\u{b}"),
+            OFFICIAL.replace("load       ","load\u{a0}"),
+            OFFICIAL.to_owned()+"\nload ${maven.home}/lib/*.jar\n",
+            OFFICIAL.to_owned()+"\noptionally ${maven.home}/lib/ext/*.jar\n",
+            OFFICIAL.replace("[plexus.core]","[other.core]"),
+        ]{assert!(!m2_conf_ok(altered.as_bytes()));}
+    }
+}

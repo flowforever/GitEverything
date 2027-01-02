@@ -48,13 +48,13 @@ jobs:
           printf 'EVIDENCE=%s\n' "$EVIDENCE" >> "$GITHUB_ENV"
           mkdir -p "$EVIDENCE"
           : > "$EVIDENCE/source.txt"
-          BASE=c0aa659481cc245fcfceabd803429c1f1a107f7b
-          EXPECTED_BASE_TREE=81342f29a932cbdfa34f3edb2afa5f90759ee31a
+          BASE=8856c235b65e57b8eb2adbaeb08dea64dbc932b5
+          EXPECTED_BASE_TREE=b84f5e07bf291654d4cfceefa32d2b30432603d8
           [[ "$GE_QUAL_EXPECT_COMMIT" =~ ^[0-9a-f]{40}$ ]]
           [[ "$(git rev-parse HEAD)" == "$GE_QUAL_EXPECT_COMMIT" ]]
           [[ "$(git rev-list --parents -n 1 HEAD)" == "$GE_QUAL_EXPECT_COMMIT $BASE" ]]
           [[ "$(git rev-parse "$BASE^{tree}")" == "$EXPECTED_BASE_TREE" ]]
-          [[ "$(git cat-file -p "$BASE" | sed -n '/^$/q; /^parent /p')" == "parent f774ff4128b4725e510a244effb69c46841d3398" ]]
+          [[ "$(git cat-file -p "$BASE" | sed -n '/^$/q; /^parent /p')" == "parent c0aa659481cc245fcfceabd803429c1f1a107f7b" ]]
           [[ -z "$(git status --porcelain --untracked-files=normal)" ]]
           {
             printf 'commit=%s\nparent=%s\nbase_tree=%s\nactual_tree=%s\n' "$GE_QUAL_EXPECT_COMMIT" "$BASE" "$EXPECTED_BASE_TREE" "$(git rev-parse HEAD^{tree})"
@@ -63,7 +63,9 @@ jobs:
           } >> "$EVIDENCE/source.txt"
           cat > "$EVIDENCE/expected-paths.txt" <<'PATHS'
           .github/workflows/ge452-native-tool-qualification.yml
+          scripts/project-task-native-qualification.sh
           src-tauri/src/extensions/broker/project_task_plan/native_qualification.rs
+          src-tauri/src/extensions/broker/project_task_plan/polyglot_plan/jvm.rs
           PATHS
           git diff-tree -r --no-commit-id --no-renames --name-only "$BASE" HEAD | LC_ALL=C sort > "$EVIDENCE/actual-paths.txt"
           LC_ALL=C sort -o "$EVIDENCE/expected-paths.txt" "$EVIDENCE/expected-paths.txt"
@@ -74,16 +76,18 @@ jobs:
             printf '%s %s\n' "$blob" "$file" >> "$EVIDENCE/source.txt"
           done <<'BLOBS'
           25d31568536572691ea7d43e4f2f9cf787c734a6 docs/quality/PROJECT-TASK-NATIVE-QUALIFICATION.md
-          80f4583781548cd0d7aa80de9e06495d52307a0c scripts/project-task-native-qualification.sh
+          682260a5dde24a97543ec7da9f3231a4438103f1 scripts/project-task-native-qualification.sh
           4d8510c688ac341f92d812a1697b9bc44ecd34c5 src-tauri/src/extensions/broker/project_context/native_issuer/polyglot/runner.rs
-          77ed6cf5cac1d34a34ef2d6feaa85a3aef77fedd src-tauri/src/extensions/broker/project_task_plan/native_qualification.rs
+          28d8b9a16dd35bda5c2f21e19dcf1894edbec4c8 src-tauri/src/extensions/broker/project_task_plan/native_qualification.rs
           4d10b50413caa2882941367dbb784696630d8d5d src-tauri/src/extensions/broker/project_task_plan.rs
           f9650a33a5d6600240496e5b4d4b838008af9168 test/e2e/changes/project-task-native-qualification.json
           d207eca791662969c489fdf0ec47f057bf41042a src-tauri/src/forge/commit_associations.rs
           72f2c7b27bd45a781f7740cac1d803c1799a7739 src-tauri/src/extensions/broker/project_task_plan/polyglot_plan.rs
+          f4bb7ca1937801d0c11243bb09f7e15784082be9 src-tauri/src/extensions/broker/project_task_plan/polyglot_plan/jvm.rs
           BLOBS
-          # The parent tree and seven unchanged source blobs are pinned.
-          # Only the reviewed test-only Yarn4 setup and this workflow differ.
+          # Exact parent and nine reviewed source blobs are pinned.
+          # Only two qualification files, this workflow and the minimal Maven
+          # configuration parser correction differ.
           # Record the workflow blob instead of self-referential embedding.
           printf 'workflow_blob=%s\n' "$(git rev-parse HEAD:.github/workflows/ge452-native-tool-qualification.yml)" >> "$EVIDENCE/source.txt"
           cat "$EVIDENCE/source.txt"
@@ -194,8 +198,26 @@ jobs:
                       if dest.stat().st_size!=size: raise ValueError("archive size mismatch")
                       dest.chmod(0o600 | (mode & 0o100))
               if kind=="tar":
+                  # The pinned official Maven3.9.11 tar contains exactly two identical
+                  # zero-byte directory headers for lib/jansi-native. Accept the second
+                  # once only after full TarInfo and PAX metadata equality. No other
+                  # duplicate file, directory, link or unsafe path exception is allowed.
+                  is_maven=archive.name=="maven.archive" and top=="apache-maven-3.9.11"
+                  repeated_path=top+"/lib/jansi-native"
+                  first_dir=None
+                  repeated=False
                   with tarfile.open(archive,"r:gz") as t:
                       for m in t:
+                          if is_maven and m.name==repeated_path:
+                              if not m.isdir() or m.size!=0 or m.linkname: raise ValueError("unexpected Maven directory entry")
+                              metadata=(m.get_info(),dict(m.pax_headers))
+                              if first_dir is None:
+                                  first_dir=metadata
+                              else:
+                                  if repeated or metadata!=first_dir: raise ValueError("different or repeated Maven directory metadata")
+                                  repeated=True
+                                  print("GE_QUAL_ARCHIVE_DUPLICATE verified_exact_directory="+repeated_path,flush=True)
+                                  continue
                           if allow_internal_links and (m.issym() or m.islnk()):
                               p=pathlib.PurePosixPath(m.name)
                               link=m.linkname
@@ -208,6 +230,7 @@ jobs:
                               continue
                           if not (m.isfile() or m.isdir()): raise ValueError("archive contains a link or special file")
                           item(m.name,m.size,m.mode,m.isdir(),None if m.isdir() else t.extractfile(m))
+                  if is_maven and not repeated: raise ValueError("expected pinned Maven directory repetition absent")
               else:
                   with zipfile.ZipFile(archive) as z:
                       for m in z.infolist():
@@ -255,7 +278,6 @@ jobs:
           profiles=[
            ("yarn4","4.9.2","https://registry.npmjs.org/@yarnpkg/cli-dist/-/cli-dist-4.9.2.tgz","sha512-base64","qrMyWzvEnWhaWOflvE1pGxWGiVOPsO/q4XfGCeRPnLU8ECkvhrhJEfCNakcy3s3VHcApBASQ4fmL0sOEw6xtZQ==","tar","package","@yarnpkg/cli-dist","bin/yarn.js"),
            ("maven","3.9.11","https://archive.apache.org/dist/maven/maven-3/3.9.11/binaries/apache-maven-3.9.11-bin.tar.gz","sha512","bcfe4fe305c962ace56ac7b5fc7a08b87d5abd8b7e89027ab251069faebee516b0ded8961445d6d91ec1985dfe30f8153268843c89aa392733d1a3ec956c9978","tar","apache-maven-3.9.11",None,"lib/maven-core-3.9.11.jar"),
-           ("gradle","8.14.3","https://downloads.gradle.org/distributions/gradle-8.14.3-bin.zip","sha256","bd71102213493060956ec229d946beee57158dbd89d0e62b91bca0fa2c5f3531","zip","gradle-8.14.3",None,"lib/gradle-gradle-cli-main-8.14.3.jar")
           ]
           for profile,version,url,algorithm,digest,kind,top,pkg,entry in profiles:
               try:
@@ -276,8 +298,8 @@ jobs:
                   row(profile,"selected",version+" "+algorithm+":"+digest,str(installed))
               except Exception as ex:
                   row(profile,"unavailable",type(ex).__name__+": "+str(ex).replace("\n"," ")[:240],"requested profile will fail")
-          for profile in ("npm","cargo","go","python","pnpm","yarn1"):
-              row(profile,"not_requested","previous independently qualified run53267594239 or 53269161428","not part of this run")
+          for profile in ("npm","cargo","go","python","pnpm","yarn1","gradle"):
+              row(profile,"not_requested","previous independently qualified run53267594239, 53269161428 or 53272191248","not part of this run")
           row("node","selected" if node_ok else "unavailable","Node24.24.0",str(node))
           PY
           [[ -z "$(git status --porcelain --untracked-files=normal)" ]]
@@ -300,7 +322,7 @@ jobs:
           # requested profile as the actual nonroot runner with env -i.
           # Missing tools, failed/zero named tests and unavailable isolation
           # must fail the job. A successful result is NOT signed/native E2E.
-          bash scripts/project-task-native-qualification.sh yarn4 maven gradle 2>&1 | tee "$EVIDENCE/native-execution.log"
+          bash scripts/project-task-native-qualification.sh yarn4 maven 2>&1 | tee "$EVIDENCE/native-execution.log"
 
       - name: Retain source and setup receipts (non-admitting)
         if: ${{ always() && (steps.source.outcome == 'success' || steps.source.outcome == 'failure') }}

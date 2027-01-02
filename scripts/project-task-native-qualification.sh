@@ -81,6 +81,17 @@ fi
 cat "$scratch/receipt.log"
 grep -Eq 'test result: ok\. 1 passed; 0 failed' "$scratch/receipt.log" || { echo "receipt test not executed" >&2; exit 2; }
 
+# Maven's official distribution config parser must admit the genuine aligned
+# directives while still rejecting escaping/unknown/duplicate tokens.
+if [[ -v "seen[maven]" ]]; then
+  maven_config_test="extensions::broker::project_task_plan::polyglot_plan::jvm::official_maven_configuration_tests::official_horizontal_alignment_keeps_closed_directives"
+  if ! run_isolated "$binary" --exact "$maven_config_test" --nocapture --test-threads=1 > "$scratch/maven-config.log" 2>&1; then
+    cat "$scratch/maven-config.log"; echo "Maven exact configuration contract failed or isolation unavailable" >&2; exit 2
+  fi
+  cat "$scratch/maven-config.log"
+  grep -Eq 'test result: ok\. 1 passed; 0 failed' "$scratch/maven-config.log" || { echo "Maven configuration test not executed" >&2; exit 2; }
+fi
+
 run_profile(){
   local profile="$1" test_name keys key
   local -a env_args=()

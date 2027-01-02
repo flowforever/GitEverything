@@ -98,11 +98,18 @@ fn no_late_marker(f:&Fixture){
 
 fn manager_fixture(manager:&str,version:&str)->Fixture{
     let f=Fixture::new();
-    f.write("package.json",serde_json::to_vec(&serde_json::json!({
+    let project=serde_json::json!({
         "name":"ge-native-qualification","version":"0.0.0","private":true,
         "packageManager":format!("{manager}@{version}"),
         "scripts":{"verify":"node fixture.cjs verify","hold":"node fixture.cjs hold"}
-    })).unwrap());
+    });
+    // Berry's legitimate install rewrites compact JSON to two spaces + LF.
+    // Start with the exact observed serialization, keeping the byte-equality
+    // assertion after offline setup rather than relaxing any source check.
+    let bytes=if manager=="yarn"&&version.starts_with("4."){
+        let mut json=serde_json::to_vec_pretty(&project).unwrap();json.push(b'\n');json
+    }else{serde_json::to_vec(&project).unwrap()};
+    f.write("package.json",bytes);
     f.write("fixture.cjs",r#"
 const fs = require("node:fs");
 console.log("GE_QUAL_STDOUT");
