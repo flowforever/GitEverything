@@ -1,0 +1,387 @@
+name: GE458 held native Terminal core qualification
+run-name: GE458 held native PTY qualification (non-admitting)
+
+# One exact owner-created review branch. No production build/installer, signing,
+# release, permission activation, test-only product IPC, or historical admission.
+on:
+  push:
+    branches:
+      - qualification/ge458-native-terminal
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ge458-native-terminal-held-qualification
+  cancel-in-progress: false
+
+jobs:
+  qualification:
+    if: >-
+      github.repository == 'flowforever/GitEverything' &&
+      github.repository_id == '1460836179' &&
+      github.repository_owner_id == '1191872' &&
+      github.actor == 'flowforever' && github.actor_id == '1191872' &&
+      github.triggering_actor == 'flowforever' &&
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/qualification/ge458-native-terminal' &&
+      github.run_attempt == 1
+    runs-on: ubuntu-26.04
+    timeout-minutes: 75
+    env:
+      GE_EXPECTED_PARENT: ffa4988ca29018719184dc95e66ccebc4f542b7f
+      GE_EXPECTED_PARENT_TREE: 4b5c2afafd9cedb8fd8dede7d0e73fcd55a96aa2
+      GE_WORKFLOW_PATH: .github/workflows/e2e-ge458-native-terminal-qualification.yml
+      GE_UBUNTU_IMAGE: ubuntu@sha256:59ece4bf6b7ecc5850550e13c2703fd252715fa4b0108bddb402651f68274c4c
+      GE_UBUNTU_CONFIG: sha256:5460c829cde1fdfeda7739cb11ab3368202f5a8e11767112f818355727bc4a48
+      GE_RUST_VERSION: '1.101.0'
+      GE_RUST_COMMIT: 4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25
+    steps:
+      - name: Guard exact hosted owner branch-creation event
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$(id -u)" -ne 0
+          root="$RUNNER_TEMP/ge458-native-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          test ! -e "$root"
+          mkdir -m 700 "$root"
+          mkdir -m 700 "$root/evidence" "$root/build" "$root/fixture" "$root/program"
+          printf 'GE_QUAL_ROOT=%s\nGE_QUAL_EVIDENCE=%s\n' "$root" "$root/evidence" >> "$GITHUB_ENV"
+          python3 - "$root/evidence/event.json" <<'PY'
+          import json,os,pathlib,re,sys
+          env=os.environ
+          exact={
+              "GITHUB_REPOSITORY":"flowforever/GitEverything",
+              "GITHUB_REPOSITORY_ID":"1460836179",
+              "GITHUB_REPOSITORY_OWNER_ID":"1191872",
+              "GITHUB_ACTOR":"flowforever","GITHUB_ACTOR_ID":"1191872",
+              "GITHUB_TRIGGERING_ACTOR":"flowforever",
+              "GITHUB_EVENT_NAME":"push","GITHUB_REF":"refs/heads/qualification/ge458-native-terminal",
+              "GITHUB_RUN_ATTEMPT":"1","GITHUB_JOB":"qualification",
+              "RUNNER_ENVIRONMENT":"github-hosted","RUNNER_OS":"Linux","RUNNER_ARCH":"X64"
+          }
+          assert all(env.get(k)==v for k,v in exact.items()), "Not exact canonical owner/hosted branch"
+          sha=env["GITHUB_SHA"]
+          assert re.fullmatch(r"[0-9a-f]{40}",sha) and re.fullmatch(r"[1-9][0-9]*",env["GITHUB_RUN_ID"])
+          assert env["GITHUB_WORKFLOW_SHA"]==sha
+          assert env["GITHUB_WORKFLOW_REF"]==f"flowforever/GitEverything/{env['GE_WORKFLOW_PATH']}@{exact['GITHUB_REF']}"
+          payload=json.loads(pathlib.Path(env["GITHUB_EVENT_PATH"]).read_text())
+          assert payload["ref"]==exact["GITHUB_REF"] and payload["after"]==sha and payload["before"]=="0"*40
+          assert payload["created"] is True and payload["deleted"] is False and payload["forced"] is False
+          assert payload["repository"]["id"]==1460836179 and payload["repository"]["full_name"]==exact["GITHUB_REPOSITORY"]
+          assert payload["repository"]["owner"]["id"]==1191872
+          assert payload["sender"]["id"]==1191872 and payload["sender"]["login"]=="flowforever"
+          pathlib.Path(sys.argv[1]).write_text(json.dumps(dict(exact,sourceSha=sha,runId=env["GITHUB_RUN_ID"],
+              workflowSha=env["GITHUB_WORKFLOW_SHA"],branchCreation=True,caseAdmitted=False),indent=2)+"\n")
+          PY
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7, same exact pin as stable release
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+          submodules: false
+
+      - name: Verify exact direct parent, four-path closure and clean source
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = "$GE_EXPECTED_PARENT"
+          test "$(git rev-list --parents -n1 HEAD)" = "$GITHUB_SHA $GE_EXPECTED_PARENT"
+          test "$(git rev-parse "${GE_EXPECTED_PARENT}^{tree}")" = "$GE_EXPECTED_PARENT_TREE"
+          status="$(git status --porcelain)"
+          test -z "$status"
+          python3 - <<'PY'
+          import hashlib,json,os,pathlib,subprocess
+          env=os.environ
+          def git(*args):return subprocess.check_output(["git",*args],text=True).strip()
+          expected={
+              "src-tauri/src/extensions/broker/project_context/native_issuer/terminal.rs":("M","aed3fe40ed7aac07aac07afc665fbf18ceb66b38",47149,"bd55e9dcac629fc2bd7e6dd81aa8ab776229f0566eeaf49e6afd313565ca8b00"),
+              "test/e2e/native-terminal-qualification/run-linux.sh":("A","9a27d782e20838d372a8811ee155b03c0f40bdf4",2340,"e812e2bf8cba64ac31fc723f80363160a86f3f56c361427db3ec3ef35611e354"),
+              "test/e2e/native-terminal-qualification/README.md":("A","507c85640a9dc335a8d7e84a77c33197cd16fa18",6534,"a8c1cf65af95eedb1ee04559e73615c581402a16679ebd14c1299aeb1f6f1ec7")
+          }
+          actual=dict((path,status) for status,path in [line.split("\t") for line in git("diff-tree","--no-commit-id","-r","--name-status","HEAD^","HEAD").splitlines()])
+          assert actual=={**{p:v[0] for p,v in expected.items()},env["GE_WORKFLOW_PATH"]:"A"}, "Unexpected changed path/operation"
+          files={}
+          for path,(_,blob,size,sha) in expected.items():
+              f=pathlib.Path(path);raw=f.read_bytes()
+              assert f.is_file() and not f.is_symlink() and len(raw)==size and hashlib.sha256(raw).hexdigest()==sha
+              assert git("rev-parse","HEAD:"+path)==blob and git("hash-object",path)==blob
+              files[path]={"blob":blob,"bytes":size,"sha256":sha}
+          terminal="src-tauri/src/extensions/broker/project_context/native_issuer/terminal.rs"
+          previous=subprocess.check_output(["git","show","HEAD^:"+terminal])
+          assert git("rev-parse","HEAD^:"+terminal)=="f8390e3cea24e93c78d774339868aefa86c3bded"
+          assert pathlib.Path(terminal).read_bytes().startswith(previous), "Production native issuer changed"
+          locked={
+              "src-tauri/src/pty.rs":"0cb6d1e69c62859abfa7dc4a3ed5db385e34038b",
+              "src-tauri/src/extensions/broker/project_context/native_issuer.rs":"a329f338cd5c444d52bd3f9b8db4c6590a3286fc",
+              "src-tauri/src/extensions/broker/project_context.rs":"e940a332a2e684aadb9c12b843cd6291b0e11226",
+              "src-tauri/Cargo.lock":"79d0d0fb3ae164df0434a3bba999ed2353f9fb89",
+              "scripts/e2e-native-workspace-terminal.mjs":"83a295360f5c41e9906ed22b360a7a6c52fb42e6"
+          }
+          for p,blob in locked.items():assert git("rev-parse","HEAD:"+p)==blob and git("hash-object",p)==blob
+          wf=env["GE_WORKFLOW_PATH"]
+          raw=pathlib.Path(wf).read_bytes();assert git("hash-object",wf)==git("rev-parse","HEAD:"+wf)
+          files[wf]={"blob":git("rev-parse","HEAD:"+wf),"bytes":len(raw),"sha256":hashlib.sha256(raw).hexdigest()}
+          source={"sourceSha":git("rev-parse","HEAD"),"sourceTree":git("rev-parse","HEAD^{tree}"),
+              "parentSha":git("rev-parse","HEAD^"),"parentTree":git("rev-parse",env["GE_EXPECTED_PARENT"]+"^{tree}"),
+              "changedFiles":files,"unchangedCoreBlobs":locked,"cargoLockSha256":hashlib.sha256(pathlib.Path("src-tauri/Cargo.lock").read_bytes()).hexdigest(),
+              "productionPrefixUnchanged":True,"qualificationOnly":True,"caseAdmitted":False,
+              "runId":env["GITHUB_RUN_ID"],"attempt":env["GITHUB_RUN_ATTEMPT"]}
+          pathlib.Path(env["GE_QUAL_EVIDENCE"],"source.json").write_text(json.dumps(source,indent=2)+"\n")
+          PY
+          # No .git/config, persisted credential, runner HOME or credential mounts
+          # are copied into the build container. Only exact tracked public source.
+          mkdir -m 700 "$GE_QUAL_ROOT/build/source"
+          git archive --format=tar HEAD | tar -x -C "$GE_QUAL_ROOT/build/source"
+          cat > "$GE_QUAL_ROOT/verify-source.py" <<'PY'
+          import hashlib,os,pathlib,stat,subprocess,sys
+          source=pathlib.Path(sys.argv[1])
+          roster=subprocess.check_output(["git","ls-tree","-r","-z","HEAD"]).split(b"\0")
+          count=0
+          for record in roster:
+              if not record:continue
+              meta,path=record.split(b"\t",1);mode,kind,blob=meta.split(b" ")
+              assert kind==b"blob" and mode in (b"100644",b"100755",b"120000"),"Unsupported tree object"
+              rel=pathlib.Path(os.fsdecode(path))
+              assert not rel.is_absolute() and ".." not in rel.parts
+              f=source/rel;st=f.lstat()
+              assert all(not (source/pathlib.Path(*rel.parts[:i])).is_symlink() for i in range(1,len(rel.parts)))
+              if mode==b"120000":
+                  assert stat.S_ISLNK(st.st_mode);raw=os.fsencode(os.readlink(f))
+              else:
+                  assert stat.S_ISREG(st.st_mode) and bool(st.st_mode & stat.S_IXUSR)==(mode==b"100755")
+                  raw=f.read_bytes()
+              assert hashlib.sha1(b"blob "+str(len(raw)).encode()+b"\0"+raw).hexdigest().encode()==blob, f"Tracked source mismatch: {rel}"
+              count+=1
+          print(f"Verified {count} exact tracked Git blobs in disposable source copy")
+          PY
+          python3 -B "$GE_QUAL_ROOT/verify-source.py" "$GE_QUAL_ROOT/build/source" | tee "$GE_QUAL_EVIDENCE/source-before-build.txt"
+          # Rust CI uses precisely this inert compile-time embed stub; not an App renderer build.
+          test ! -e "$GE_QUAL_ROOT/build/source/dist"
+          mkdir "$GE_QUAL_ROOT/build/source/dist"
+          printf '<!doctype html>\n' > "$GE_QUAL_ROOT/build/source/dist/index.html"
+          mkdir -m 700 "$GE_QUAL_ROOT/build/home" "$GE_QUAL_ROOT/build/cargo-home" "$GE_QUAL_ROOT/build/target" "$GE_QUAL_ROOT/build/tmp"
+
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # exact stable-workflow action pin
+        with:
+          toolchain: '1.101.0'
+
+      - name: Verify exact compiler and build compatible Linux dependency image only
+        shell: bash
+        run: |
+          set -euo pipefail
+          rustc +1.101.0 -Vv | tee "$GE_QUAL_EVIDENCE/rustc.txt"
+          grep -Fx "release: $GE_RUST_VERSION" "$GE_QUAL_EVIDENCE/rustc.txt"
+          grep -Fx "commit-hash: $GE_RUST_COMMIT" "$GE_QUAL_EVIDENCE/rustc.txt"
+          grep -Fx 'host: x86_64-unknown-linux-gnu' "$GE_QUAL_EVIDENCE/rustc.txt"
+          compiler="$(rustup which --toolchain 1.101.0 rustc)"
+          toolchain="$(dirname "$(dirname "$compiler")")"
+          test -x "$toolchain/bin/cargo" && test -x "$toolchain/bin/rustc" && test -x "$toolchain/bin/rustdoc"
+          "$toolchain/bin/cargo" -V | tee "$GE_QUAL_EVIDENCE/cargo.txt"
+          grep -Fx 'cargo 1.101.0 (6b5fa4792 2026-12-16)' "$GE_QUAL_EVIDENCE/cargo.txt"
+          printf 'GE_QUAL_TOOLCHAIN=%s\n' "$toolchain" >> "$GITHUB_ENV"
+          sha256sum "$toolchain/bin/rustc" "$toolchain/bin/cargo" "$toolchain/bin/rustdoc" > "$GE_QUAL_EVIDENCE/compiler-files.sha256"
+          uname -a > "$GE_QUAL_EVIDENCE/host-uname.txt"
+          python3 --version > "$GE_QUAL_EVIDENCE/python-version.txt"
+          docker version > "$GE_QUAL_EVIDENCE/docker-version.txt"
+          # Public official Ubuntu 26.04 linux/amd64 manifest and config, preverified
+          # from registry-1.docker.io/v2/library/ubuntu/manifests (no credentials).
+          docker pull --platform linux/amd64 "$GE_UBUNTU_IMAGE"
+          test "$(docker image inspect "$GE_UBUNTU_IMAGE" --format '{{.Id}}')" = "$GE_UBUNTU_CONFIG"
+          test "$(docker image inspect "$GE_UBUNTU_IMAGE" --format '{{.Os}}/{{.Architecture}}')" = linux/amd64
+          docker image inspect "$GE_UBUNTU_IMAGE" > "$GE_QUAL_EVIDENCE/ubuntu-base-inspect.json"
+          # Same Tauri Linux dependencies as the existing Rust CI, plus usual
+          # runtime tools. Apt package versions/image ID are retained. Both
+          # compile and runtime consume the SAME local resulting image ID.
+          mkdir -m 700 "$GE_QUAL_ROOT/image-context"
+          cat > "$GE_QUAL_ROOT/image-context/Dockerfile" <<'DOCKER'
+          FROM ubuntu@sha256:59ece4bf6b7ecc5850550e13c2703fd252715fa4b0108bddb402651f68274c4c
+          RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+              libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf build-essential libssl-dev file \
+              pkg-config git ca-certificates python3 bash coreutils procps util-linux \
+              && rm -rf /var/lib/apt/lists/* \
+              && mkdir -p /build /toolchain /qualification /fixture
+          DOCKER
+          cp "$GE_QUAL_ROOT/image-context/Dockerfile" "$GE_QUAL_EVIDENCE/runtime-Dockerfile"
+          tag="ge458-native-qualification:${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          docker build --platform linux/amd64 --pull=false --no-cache -t "$tag" "$GE_QUAL_ROOT/image-context"
+          image="$(docker image inspect "$tag" --format '{{.Id}}')"
+          [[ "$image" =~ ^sha256:[0-9a-f]{64}$ ]]
+          test "$(docker image inspect "$image" --format '{{.Os}}/{{.Architecture}}')" = linux/amd64
+          docker image inspect "$image" > "$GE_QUAL_EVIDENCE/runtime-image-inspect.json"
+          printf 'GE_QUAL_IMAGE=%s\n' "$image" >> "$GITHUB_ENV"
+          docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges --read-only --user "$(id -u):$(id -g)" \
+            --mount "type=bind,src=$toolchain,dst=/toolchain,readonly" \
+            "$image" /usr/bin/env -i PATH=/toolchain/bin:/usr/bin:/bin /toolchain/bin/rustc -Vv > "$GE_QUAL_EVIDENCE/container-rustc.txt"
+          cmp "$GE_QUAL_EVIDENCE/rustc.txt" "$GE_QUAL_EVIDENCE/container-rustc.txt"
+          docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges --read-only --user "$(id -u):$(id -g)" \
+            --mount "type=bind,src=$toolchain,dst=/toolchain,readonly" \
+            "$image" /usr/bin/env -i PATH=/toolchain/bin:/usr/bin:/bin /toolchain/bin/cargo -V > "$GE_QUAL_EVIDENCE/container-cargo.txt"
+          cmp "$GE_QUAL_EVIDENCE/cargo.txt" "$GE_QUAL_EVIDENCE/container-cargo.txt"
+          docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges --read-only "$image" \
+            dpkg-query -W -f='${Package}\t${Version}\n' > "$GE_QUAL_EVIDENCE/system-packages.tsv"
+          test -s "$GE_QUAL_EVIDENCE/system-packages.tsv"
+
+      - name: Fetch locked public Rust dependencies (no App or test execution)
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Only the fresh public source/build directory and the exact Rust
+          # toolchain; no host ~/.cargo, ~/.gitconfig, auth/token or sockets.
+          docker run --rm --init --network bridge --cap-drop ALL --security-opt no-new-privileges \
+            --read-only --tmpfs /tmp:rw,nosuid,nodev,size=1g --user "$(id -u):$(id -g)" \
+            --mount "type=bind,src=$GE_QUAL_ROOT/build,dst=/build" \
+            --mount "type=bind,src=$GE_QUAL_TOOLCHAIN,dst=/toolchain,readonly" --workdir /build/source \
+            "$GE_QUAL_IMAGE" /usr/bin/env -i \
+            PATH=/toolchain/bin:/usr/bin:/bin HOME=/build/home TMPDIR=/build/tmp LANG=C.UTF-8 \
+            CARGO_HOME=/build/cargo-home CARGO_TARGET_DIR=/build/target \
+            RUSTC=/toolchain/bin/rustc RUSTDOC=/toolchain/bin/rustdoc \
+            GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_TERMINAL_PROMPT=0 \
+            /toolchain/bin/cargo fetch --locked --target x86_64-unknown-linux-gnu \
+            --manifest-path /build/source/src-tauri/Cargo.toml 2>&1 | tee "$GE_QUAL_EVIDENCE/cargo-fetch.log"
+
+      - name: Compile exact locked library tests offline (not App or package)
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -B "$GE_QUAL_ROOT/verify-source.py" "$GE_QUAL_ROOT/build/source"
+          docker run --rm --init --network none --cap-drop ALL --security-opt no-new-privileges \
+            --read-only --tmpfs /tmp:rw,nosuid,nodev,size=1g --user "$(id -u):$(id -g)" \
+            --mount "type=bind,src=$GE_QUAL_ROOT/build,dst=/build" \
+            --mount "type=bind,src=$GE_QUAL_TOOLCHAIN,dst=/toolchain,readonly" --workdir /build/source \
+            "$GE_QUAL_IMAGE" /usr/bin/env -i \
+            PATH=/toolchain/bin:/usr/bin:/bin HOME=/build/home TMPDIR=/build/tmp LANG=C.UTF-8 \
+            CARGO_HOME=/build/cargo-home CARGO_TARGET_DIR=/build/target CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 \
+            RUSTC=/toolchain/bin/rustc RUSTDOC=/toolchain/bin/rustdoc \
+            GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_TERMINAL_PROMPT=0 \
+            /toolchain/bin/cargo test --locked --offline --manifest-path /build/source/src-tauri/Cargo.toml \
+            --lib --no-run --message-format=json \
+            > "$GE_QUAL_EVIDENCE/cargo-artifacts.jsonl" 2> >(tee "$GE_QUAL_EVIDENCE/cargo-compile.stderr.log" >&2)
+          python3 -B "$GE_QUAL_ROOT/verify-source.py" "$GE_QUAL_ROOT/build/source" | tee "$GE_QUAL_EVIDENCE/source-after-build.txt"
+          status="$(git status --porcelain)"
+          test -z "$status"
+          python3 - <<'PY'
+          import hashlib,json,os,pathlib,re,shutil,stat
+          env=os.environ;root=pathlib.Path(env["GE_QUAL_ROOT"]);out=root/"evidence"
+          records=[json.loads(line) for line in (out/"cargo-artifacts.jsonl").read_text().splitlines()]
+          finished=[r for r in records if r.get("reason")=="build-finished"]
+          assert len(finished)==1 and finished[0]["success"] is True
+          artifacts=[r for r in records if r.get("reason")=="compiler-artifact" and
+              r.get("target",{}).get("name")=="gitdesktop_lib" and r.get("profile",{}).get("test") is True and r.get("executable")]
+          assert len(artifacts)==1,"Expected exactly one actual libtest ELF"
+          chosen=artifacts[0]
+          assert chosen["target"]["src_path"]=="/build/source/src-tauri/src/lib.rs"
+          path=pathlib.PurePosixPath(chosen["executable"])
+          assert path.parent==pathlib.PurePosixPath("/build/target/debug/deps") and re.fullmatch(r"gitdesktop_lib-[a-f0-9]+",path.name)
+          f=root/"build"/path.relative_to("/build")
+          assert f.is_file() and not f.is_symlink() and f.resolve()==f and f.stat().st_mode & stat.S_IXUSR
+          assert all(not p.is_symlink() for p in [root/"build",root/"build/target",root/"build/target/debug",root/"build/target/debug/deps"])
+          dst=root/"program/terminal-test"
+          assert not dst.exists()
+          shutil.copyfile(f,dst);dst.chmod(0o500)
+          def digest(p):
+              with p.open("rb") as stream:return hashlib.file_digest(stream,"sha256").hexdigest()
+          sha=digest(dst);assert sha==digest(f)
+          with dst.open("rb") as stream:assert stream.read(4)==b"\x7fELF"
+          print("Actual exact held test ELF",sha)
+          source=json.loads((out/"source.json").read_text())
+          receipt={"sourceSha":source["sourceSha"],"sourceTree":source["sourceTree"],"runId":source["runId"],"attempt":source["attempt"],
+              "cargoLockSha256":source["cargoLockSha256"],"target":chosen["target"]["name"],"compiledTestOnly":True,
+              "lockedOfflineCompile":True,"appBuilt":False,"packageBuilt":False,"signedPackageVerified":False,
+              "binarySha256":sha,"binaryBytes":dst.stat().st_size,"runtimeImageId":env["GE_QUAL_IMAGE"],"caseAdmitted":False}
+          (out/"compile-receipt.json").write_text(json.dumps(receipt,indent=2)+"\n")
+          with open(env["GITHUB_ENV"],"a") as f:f.write(f"GE_QUAL_BINARY_SHA256={sha}\n")
+          PY
+
+      - name: Qualify dynamic loader for the exact test binary in same image
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges --read-only --user "$(id -u):$(id -g)" \
+            --mount "type=bind,src=$GE_QUAL_ROOT/program/terminal-test,dst=/qualification/terminal-test,readonly" \
+            "$GE_QUAL_IMAGE" ldd /qualification/terminal-test | tee "$GE_QUAL_EVIDENCE/loader.txt"
+          if grep -qi 'not found' "$GE_QUAL_EVIDENCE/loader.txt"; then
+            echo 'Runtime ABI unavailable; no weaker fallback'
+            exit 1
+          fi
+
+      - name: Actual nonroot network-none native PTY core qualification
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(sha256sum "$GE_QUAL_ROOT/program/terminal-test" | cut -d' ' -f1)" = "$GE_QUAL_BINARY_SHA256"
+          test "$(git hash-object test/e2e/native-terminal-qualification/run-linux.sh)" = 9a27d782e20838d372a8811ee155b03c0f40bdf4
+          name="ge458-native-held-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          if docker container inspect "$name" >/dev/null 2>&1; then
+            echo "Unexpected existing container; no cleanup attempted"
+            exit 1
+          fi
+          cleanup() { docker rm -f "$name" >/dev/null 2>&1 || true; }
+          trap cleanup EXIT
+          # This is the only test execution. Only the exact binary, exact
+          # runner and empty owned fixture are mounted. No source or toolchain,
+          # no credentials, no host network, no extra privileges/devices.
+          timeout --kill-after=10s 200s docker run --rm --name "$name" --init --network none \
+            --cap-drop ALL --security-opt no-new-privileges --read-only --user "$(id -u):$(id -g)" \
+            -e "GE_TERMINAL_TEST_BINARY_SHA256=$GE_QUAL_BINARY_SHA256" \
+            --mount "type=bind,src=$GE_QUAL_ROOT/program/terminal-test,dst=/qualification/terminal-test,readonly" \
+            --mount "type=bind,src=$GITHUB_WORKSPACE/test/e2e/native-terminal-qualification/run-linux.sh,dst=/qualification/run-linux.sh,readonly" \
+            --mount "type=bind,src=$GE_QUAL_ROOT/fixture,dst=/fixture" \
+            "$GE_QUAL_IMAGE" /bin/bash /qualification/run-linux.sh 2>&1 | tee "$GE_QUAL_EVIDENCE/native-runtime.log"
+
+      - name: Validate actual native stage receipts, no historical admission
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json,os,pathlib,re
+          env=os.environ;out=pathlib.Path(env["GE_QUAL_EVIDENCE"])
+          text=(out/"native-runtime.log").read_text()
+          assert f"Held qualification binary SHA256: {env['GE_QUAL_BINARY_SHA256']}" in text
+          assert "GE_NATIVE_TERMINAL_CORE_QUALIFICATION: real Linux PTYs, held checkout proof, independent streamed sessions, resize, exact process identities/reap; UI consent/installed package NOT tested" in text
+          assert "test result: ok. 1 passed; 0 failed; 0 ignored;" in text
+          staged=[json.loads(line.split("GE_NATIVE_TERMINAL_CHECK ",1)[1]) for line in text.splitlines() if "GE_NATIVE_TERMINAL_CHECK " in line]
+          stages=["held-checkout-and-receipt-primitives","native-shell-identities","independent-native-resize","native-reader-continuation","close-owned-running-processes","native-close-reap","native-normal-exit-and-git-integrity"]
+          assert [r["stage"] for r in staged]==stages
+          for r in staged:
+              assert r["layer"]=="native-core-qualification" and r["uiConsentVerified"] is False and r["signedPackageVerified"] is False and r["caseAdmitted"] is False
+          proof={r["stage"]:r["observed"] for r in staged}
+          first=proof[stages[0]]
+          for key in ["commonGitDirMatches","foreignOwnerDenied","staleEpochDenied","retiredPendingDenied","heldDirectoryReplacementDeniedBeforeSpawn"]:assert first[key] is True
+          assert re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}",first["head"])
+          main=pathlib.PurePosixPath(first["main"]);linked=pathlib.PurePosixPath(first["linked"])
+          assert main.name=="Repo" and linked.name=="Worktree" and main.parent==linked.parent and main.parent.parent==pathlib.PurePosixPath("/fixture")
+          assert main.parent.name.startswith("terminal-owned-")
+          a,b=(proof[stages[1]][k] for k in ("a","b"))
+          assert a["cwd"]==str(main) and b["cwd"]==str(linked) and a["pid"]!=b["pid"]
+          for proc in (a,b):assert type(proc["pid"]) is int and proc["pid"]>1 and type(proc["startTicks"]) is int and proc["startTicks"]>0
+          assert proof[stages[2]]=={"aRows":37,"aCols":113,"bRows":25,"bCols":91}
+          reader=proof[stages[3]]
+          assert reader["orderedMarkers"]==[f"GEQ-A-HIDDEN-{i:02}" for i in range(1,9)]
+          assert all(reader[k] is True for k in ("aSamePidAndStartTicks","bResponsiveBeforeACompleted","separateOutput"))
+          assert reader["webviewHideShowVerified"] is False
+          closing=proof[stages[4]]
+          assert closing["aPid"]==a["pid"] and closing["aStartTicks"]==a["startTicks"] and closing["actualOutputWhileClosing"] is True
+          assert type(closing["foregroundChildPid"]) is int and closing["foregroundChildPid"]>1 and closing["foregroundChildPid"] not in (a["pid"],b["pid"])
+          assert type(closing["foregroundChildStartTicks"]) is int and closing["foregroundChildStartTicks"]>0
+          assert proof[stages[5]]=={"aReaped":True,"foregroundChildReaped":True,"exitEventObserved":True}
+          assert proof[stages[6]]=={"bReaped":True,"bExitCode":23,"bothHeadUnchanged":True,"bothClean":True}
+          compile=json.loads((out/"compile-receipt.json").read_text())
+          assert compile["binarySha256"]==env["GE_QUAL_BINARY_SHA256"] and compile["sourceSha"]==env["GITHUB_SHA"] and compile["runtimeImageId"]==env["GE_QUAL_IMAGE"]
+          result={**compile,"actualNativeLinuxCoreVerified":True,"stageReceipts":staged,"nativeTestCount":1,
+              "uiConsentVerified":False,"webviewHideShowVerified":False,"macosVerified":False,"windowsVerified":False,
+              "signedPackageVerified":False,"caseAdmitted":False}
+          (out/"native-core-qualification-result.json").write_text(json.dumps(result,indent=2)+"\n")
+          print("Real Linux native PTY core qualification complete, not signed package/UI or historical admission")
+          PY
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: ge458-native-core-qualification-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: ${{ env.GE_QUAL_EVIDENCE }}
+          if-no-files-found: error
+          retention-days: 14

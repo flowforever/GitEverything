@@ -420,3 +420,398 @@ mod tests{
         assert!(native_key(&format!("{PREFIX}{}",Uuid::nil())).is_err());
     }
 }
+
+// Linux native-core qualification only. Never compiled into the application or
+// invoked by ordinary tests, and never used as a substitute for native UI consent.
+#[cfg(all(test, target_os = "linux"))]
+mod native_terminal_qualification {
+    use super::*;
+    use base64::Engine;
+    use std::os::unix::fs::MetadataExt;
+    use std::process::Command;
+    use tauri::ipc::InvokeResponseBody;
+
+    const ROOT: &str = "/fixture";
+    const EPOCH: u64 = 7;
+    const TIMEOUT: Duration = Duration::from_secs(12);
+
+    fn offline_fixture() -> PathBuf {
+        assert_eq!(std::env::var("GE_TERMINAL_NATIVE_FIXTURE").as_deref(), Ok("offline-owned-v1"));
+        assert_eq!(std::env::var("HOME").as_deref(), Ok("/fixture/home"));
+        assert_eq!(std::env::var("SHELL").as_deref(), Ok("/bin/bash"));
+        assert_eq!(std::env::var("GIT_CONFIG_NOSYSTEM").as_deref(), Ok("1"));
+        assert_eq!(std::env::var("GIT_CONFIG_GLOBAL").as_deref(), Ok("/dev/null"));
+        assert_eq!(std::env::var("GIT_ALLOW_PROTOCOL").as_deref(), Ok("file"));
+        let allowed = ["PATH", "HOME", "SHELL", "LANG", "LC_ALL", "TMPDIR", "XDG_CONFIG_HOME",
+            "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_RUNTIME_DIR", "GIT_CONFIG_NOSYSTEM",
+            "GIT_CONFIG_GLOBAL", "GIT_ALLOW_PROTOCOL", "GIT_TERMINAL_PROMPT", "GE_TERMINAL_NATIVE_FIXTURE"];
+        assert!(std::env::vars_os().all(|(key, _)| allowed.iter().any(|name| key.as_os_str() == std::ffi::OsStr::new(*name))),
+            "unexpected inherited process environment");
+        for (key, path) in [("TMPDIR", "/fixture/tmp"), ("XDG_CONFIG_HOME", "/fixture/config"),
+            ("XDG_DATA_HOME", "/fixture/data"), ("XDG_CACHE_HOME", "/fixture/cache"),
+            ("XDG_RUNTIME_DIR", "/fixture/runtime")] {
+            assert_eq!(std::env::var(key).as_deref(), Ok(path));
+        }
+        // A real non-root isolated network namespace, not merely an env marker.
+        // SAFETY: query the test process credentials; no external principal or user lookup.
+        let (uid, euid, gid, egid) = unsafe { (libc::getuid(), libc::geteuid(), libc::getgid(), libc::getegid()) };
+        assert!(uid != 0 && uid == euid && gid == egid);
+        let interfaces = fs::read_to_string("/proc/net/dev").unwrap();
+        let names: Vec<_> = interfaces.lines().skip(2)
+            .map(|line| line.split_once(':').unwrap().0.trim()).collect();
+        assert_eq!(names, ["lo"], "native qualification requires an offline container");
+        let routes = fs::read_to_string("/proc/net/route").unwrap();
+        assert!(routes.lines().skip(1).all(|line| line.split_whitespace().next() == Some("lo")));
+        // Exact clean fixture only; never point the native shell toward a developer repository.
+        let root = PathBuf::from(ROOT);
+        let meta = fs::symlink_metadata(&root).unwrap();
+        assert!(meta.is_dir() && !meta.file_type().is_symlink() && meta.uid() == uid && meta.gid() == gid);
+        assert_eq!(root.canonicalize().unwrap(), root);
+        for child in ["home", "config", "data", "cache", "runtime", "tmp"] {
+            let p = root.join(child);
+            let meta = fs::symlink_metadata(&p).unwrap();
+            assert!(meta.is_dir() && !meta.file_type().is_symlink() && meta.uid() == uid && meta.gid() == gid);
+            assert_eq!(p.canonicalize().unwrap(), p);
+            assert!(fs::read_dir(&p).unwrap().next().is_none(), "fixture directory not empty");
+        }
+        root
+    }
+
+    fn fixture_git(cwd: &Path, args: &[&str]) -> String {
+        let output = Command::new("/usr/bin/git").current_dir(cwd)
+            .env_clear().env("PATH", "/usr/bin:/bin").env("HOME", "/fixture/home")
+            .env("LANG", "C.UTF-8").env("GIT_CONFIG_NOSYSTEM", "1")
+            .env("GIT_CONFIG_GLOBAL", "/dev/null").env("GIT_ALLOW_PROTOCOL", "file")
+            .args(["-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false",
+                "-c", "user.name=Terminal Qualification", "-c", "user.email=fixture@example.invalid"])
+            .args(args).output().unwrap();
+        assert!(output.status.success(), "synthetic Git fixture failed: {}", String::from_utf8_lossy(&output.stderr));
+        String::from_utf8(output.stdout).unwrap().trim_end().to_owned()
+    }
+
+    async fn prove(cwd: &Path, owner: Uuid) -> VerifiedCheckout {
+        VerifiedCheckout::from_registered(RegisteredSelection {
+            id: Uuid::new_v4(), worktree: Uuid::new_v4(),
+            checkout: ExactDirectory::capture(cwd).unwrap(), window: owner,
+            builtin_id: TERMINAL, builtin_epoch: EPOCH,
+        }).await.expect("actual held checkout/Git mapping")
+    }
+
+    #[derive(Default)]
+    struct Output {
+        bytes: Vec<u8>,
+        exits: Vec<Option<u32>>,
+        invalid: bool,
+    }
+    type Stream = Arc<Mutex<Output>>;
+
+    fn stream() -> (Stream, Channel<PtyEvent>) {
+        let state = Arc::new(Mutex::new(Output::default()));
+        let captured = state.clone();
+        // This is Tauri's real native Channel API, not a fake PTY or fabricated
+        // frontend event. The receiver intentionally exists without a Webview.
+        let channel = Channel::<PtyEvent>::new(move |body| {
+            let mut out = captured.lock().unwrap();
+            let parse = (|| -> Option<()> {
+                let InvokeResponseBody::Json(raw) = body else { return None };
+                let json: serde_json::Value = serde_json::from_str(&raw).ok()?;
+                match json.get("type")?.as_str()? {
+                    "output" => {
+                        let bytes = base64::engine::general_purpose::STANDARD.decode(json.get("data")?.as_str()?).ok()?;
+                        if out.bytes.len() + bytes.len() > 2*1024*1024 { return None }
+                        out.bytes.extend(bytes);
+                    }
+                    "exit" => {
+                        let code = match json.get("code") {
+                            Some(serde_json::Value::Null) => None,
+                            Some(value) => Some(u32::try_from(value.as_u64()?).ok()?),
+                            None => return None,
+                        };
+                        if !out.exits.is_empty() { return None }
+                        out.exits.push(code);
+                    }
+                    _ => return None,
+                }
+                Some(())
+            })();
+            if parse.is_none() { out.invalid = true; }
+            Ok(())
+        });
+        (state, channel)
+    }
+    fn lines(stream: &Stream) -> Vec<String> {
+        let out = stream.lock().unwrap();
+        assert!(!out.invalid, "invalid or oversized actual PTY event");
+        String::from_utf8_lossy(&out.bytes).split(['\r','\n'])
+            .map(str::to_owned).collect()
+    }
+    fn has_line(stream: &Stream, expected: &str) -> bool {
+        lines(stream).iter().any(|line| line == expected)
+    }
+    fn wait_until(label: &str, mut predicate: impl FnMut() -> bool) {
+        let start = Instant::now();
+        while start.elapsed() < TIMEOUT {
+            if predicate() { return }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        panic!("native PTY qualification timed out: {label}");
+    }
+    fn wait_line(stream: &Stream, expected: &str) {
+        wait_until(expected, || has_line(stream, expected));
+        assert_eq!(lines(stream).iter().filter(|line| line.as_str() == expected).count(), 1);
+    }
+    fn unique_prefixed(stream: &Stream, prefix: &str) -> String {
+        wait_until(prefix, || lines(stream).iter().any(|line| line.starts_with(prefix)));
+        let hits: Vec<_> = lines(stream).into_iter().filter(|line| line.starts_with(prefix)).collect();
+        assert_eq!(hits.len(), 1, "duplicate native marker");
+        hits.into_iter().next().unwrap()
+    }
+    fn send(state: &PtyState, id: &str, command: &str) {
+        // Fixed fixture commands only, never interpolate user input/path.
+        pty::write_inner(state, id, format!("{command}\r")).unwrap();
+    }
+
+    #[derive(Debug, Clone)]
+    struct ProcessIdentity { pid: u32, start_ticks: u64 }
+    struct ProcStat { parent: u32, start_ticks: u64, state: String }
+    fn proc_stat(pid: u32) -> Option<ProcStat> {
+        let data = match fs::read_to_string(format!("/proc/{pid}/stat")) {
+            Ok(text) => text,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound || e.raw_os_error() == Some(libc::ESRCH) => return None,
+            Err(e) => panic!("cannot inspect owned PID {pid}: {e}"),
+        };
+        let (_, after) = data.rsplit_once(')').expect("actual proc stat");
+        let fields: Vec<_> = after.split_whitespace().collect();
+        assert!(fields.len() > 19);
+        Some(ProcStat {
+            state: fields[0].to_owned(),
+            parent: fields[1].parse().unwrap(),
+            start_ticks: fields[19].parse().unwrap(),
+        })
+    }
+    fn identify(marker: &str, prefix: &str, cwd: &Path, parent: u32) -> ProcessIdentity {
+        let (_, rest) = marker.split_once(prefix).unwrap();
+        let (raw_pid, actual_cwd) = rest.split_once('|').unwrap();
+        let pid: u32 = raw_pid.parse().unwrap();
+        assert!(pid > 1 && pid != std::process::id() && pid != parent);
+        assert_eq!(Path::new(actual_cwd), cwd);
+        let stat = proc_stat(pid).expect("actual shell process absent");
+        assert_eq!(stat.parent, parent, "shell is not an owned child");
+        assert_ne!(stat.state, "Z");
+        let root = PathBuf::from(format!("/proc/{pid}"));
+        assert_eq!(fs::read_link(root.join("cwd")).unwrap(), cwd);
+        assert_eq!(fs::read_link(root.join("exe")).unwrap(), Path::new("/bin/bash").canonicalize().unwrap());
+        // SAFETY: query the current fixture process real UID only.
+        assert_eq!(fs::metadata(&root).unwrap().uid(), unsafe { libc::getuid() });
+        let after = proc_stat(pid).expect("owned shell exited during identity observation");
+        assert_eq!((after.parent, after.start_ticks), (stat.parent, stat.start_ticks));
+        assert_ne!(after.state, "Z");
+        ProcessIdentity { pid, start_ticks: stat.start_ticks }
+    }
+    fn still_owned(process: &ProcessIdentity) -> bool {
+        proc_stat(process.pid).is_some_and(|s| s.start_ticks == process.start_ticks)
+    }
+    fn require_reaped(process: &ProcessIdentity, label: &str) {
+        // A zombie with the same starttime is not a reaped process. No fake
+        // proof from registry removal, PTY Exit, or PID alone.
+        let start = Instant::now();
+        loop {
+            match proc_stat(process.pid) {
+                None => return,
+                Some(s) if s.start_ticks != process.start_ticks => return,
+                Some(s) if start.elapsed() >= TIMEOUT => panic!(
+                    "{label}: pid={} start_ticks={} state={} parent={}",
+                    process.pid, process.start_ticks, s.state, s.parent),
+                Some(_) => std::thread::sleep(Duration::from_millis(20)),
+            }
+        }
+    }
+    fn receipt(stage: &str, observed: serde_json::Value) {
+        println!("GE_NATIVE_TERMINAL_CHECK {}", serde_json::json!({
+            "stage": stage, "observed": observed, "layer": "native-core-qualification",
+            "uiConsentVerified": false, "signedPackageVerified": false, "caseAdmitted": false
+        }));
+    }
+
+    struct Cleanup { state: PtyState, ids: Vec<String> }
+    impl Drop for Cleanup {
+        fn drop(&mut self) {
+            for id in &self.ids { let _ = pty::close_inner(&self.state, id); }
+            // The outer isolated container is separately bounded and destroyed,
+            // so even a product orphan cannot leak into a developer session.
+        }
+    }
+
+    // Explicit --ignored exact test only. The normal native IPC still requires
+    // a real owner window, picker and dialog confirmation, which are NOT
+    // replaced or credited here. This qualifies the real internal PTY core
+    // and existing checkout/approval primitives on synthetic owned data.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    #[ignore = "requires dedicated non-root network-none native PTY fixture"]
+    async fn real_two_workspace_pty_sessions_qualification() {
+        let root = offline_fixture();
+        let temp = tempfile::Builder::new().prefix("terminal-owned-").tempdir_in(&root).unwrap();
+        let repo = temp.path().join("Repo");
+        let linked = temp.path().join("Worktree");
+        let data = temp.path().join("profile");
+        fs::create_dir(&repo).unwrap();
+        fs::create_dir(&data).unwrap();
+        fixture_git(&repo, &["init", "-b", "main"]);
+        fixture_git(&repo, &["commit", "--allow-empty", "-m", "synthetic terminal fixture"]);
+        fixture_git(&repo, &["worktree", "add", "-b", "fixture-linked", linked.to_str().unwrap()]);
+        let head = fixture_git(&repo, &["rev-parse", "HEAD"]);
+        assert_eq!(fixture_git(&linked, &["rev-parse", "HEAD"]), head);
+        fs::write(data.join("settings.json"), serde_json::to_vec(&serde_json::json!({
+            "settings": {"recentRepos": [{"path": repo.to_str().unwrap()}]}
+        })).unwrap()).unwrap();
+        let owner = Uuid::new_v4();
+        let foreign = Uuid::new_v4();
+        let a = Arc::new(prove(&repo, owner).await);
+        let b = Arc::new(prove(&linked, owner).await);
+        assert_eq!(require_registered(&data, &a).await.unwrap(), repo);
+        assert_eq!(require_registered(&data, &b).await.unwrap(), repo, "linked checkout must have actual registered anchor");
+        assert_eq!(a.common.path(), b.common.path());
+        assert_ne!(a.gitdir.path(), b.gitdir.path());
+        assert!(!same_checkout(&a, &b));
+        assert!(approval_constraint(owner, EPOCH, a.checkout.path(), owner, EPOCH, repo.to_str().unwrap()));
+        assert!(!approval_constraint(owner, EPOCH, a.checkout.path(), foreign, EPOCH, repo.to_str().unwrap()));
+        assert!(!approval_constraint(owner, EPOCH, a.checkout.path(), owner, EPOCH+1, repo.to_str().unwrap()));
+        assert!(!approval_constraint(owner, EPOCH, a.checkout.path(), owner, EPOCH, linked.to_str().unwrap()));
+
+        // Test-owned state only; no AppHandle, native grant IPC or consent bypass.
+        // Retirement uses exactly the same volatile receipt primitive as production.
+        let host = TerminalHost::default();
+        host.approved.lock().unwrap().push(CheckoutApproval { window: owner, epoch: EPOCH, target: a.clone() });
+        forget_path(&host, foreign, repo.to_str().unwrap());
+        assert_eq!(host.approved.lock().unwrap().len(), 1);
+        forget_path(&host, owner, repo.to_str().unwrap());
+        assert!(host.approved.lock().unwrap().is_empty());
+        let request = Uuid::new_v4().to_string();
+        host.pending.lock().unwrap().insert(request.clone(), PendingRequest { owner, expected: repo.to_str().unwrap().to_owned() });
+        let current = PendingTerminal { host: &host, key: request.clone(), owner };
+        let wrong = PendingTerminal { host: &host, key: request.clone(), owner: foreign };
+        assert!(current.live().is_ok()); assert!(wrong.live().is_err());
+        drop(wrong);
+        assert!(current.live().is_ok());
+        host.pending.lock().unwrap().remove(&request);
+        assert!(current.live().is_err());
+        drop(current);
+
+        // Actual held directory replacement fails, and the real PTY validation
+        // callback refuses to spawn before any live handle can be registered.
+        let stale_path = temp.path().join("Stale");
+        fixture_git(&repo, &["worktree", "add", "-b", "fixture-stale", stale_path.to_str().unwrap()]);
+        let stale = prove(&stale_path, owner).await;
+        assert_eq!(require_registered(&data, &stale).await.unwrap(), repo);
+        fs::rename(&stale_path, temp.path().join("Retired")).unwrap();
+        fs::create_dir(&stale_path).unwrap();
+        assert!(stale.verify_local().is_err());
+        let cleanup = Cleanup { state: PtyState::default(), ids: vec![
+            format!("{PREFIX}{}", Uuid::new_v4()),
+            format!("{PREFIX}{}", Uuid::new_v4()),
+            format!("{PREFIX}{}", Uuid::new_v4()),
+        ] };
+        let [id_a, id_b, denied] = cleanup.ids.as_slice() else { unreachable!() };
+        assert!(native_key(id_a).is_ok() && native_key(id_b).is_ok() && native_key(denied).is_ok());
+        assert!(native_key("legacy").is_err());
+        let (denied_stream, denied_channel) = stream();
+        assert!(pty::workspace_shell(&cleanup.state, denied.clone(), &stale_path, "default", 80, 24, denied_channel, || {
+            stale.verify_local().map_err(|message| AppError::Command(message.into()))
+        }).await.is_err());
+        assert!(!pty::has_live_inner(&cleanup.state, denied));
+        assert!(lines(&denied_stream).is_empty() && denied_stream.lock().unwrap().exits.is_empty());
+        receipt("held-checkout-and-receipt-primitives", serde_json::json!({
+            "main":repo, "linked":linked, "head":head, "commonGitDirMatches":true,
+            "foreignOwnerDenied":true, "staleEpochDenied":true, "retiredPendingDenied":true,
+            "heldDirectoryReplacementDeniedBeforeSpawn":true
+        }));
+
+        // Internal real PTY entry only after exact fixture proof; no application
+        // owner window or production authorization is fabricated.
+        let (out_a, channel_a) = stream();
+        let (out_b, channel_b) = stream();
+        for (id, target, channel, cols, rows) in [
+            (id_a, &a, channel_a, 80, 24), (id_b, &b, channel_b, 91, 25)
+        ] {
+            target.verify_git_mapping().await.unwrap();
+            assert_eq!(require_registered(&data, target).await.unwrap(), repo);
+            pty::workspace_shell(&cleanup.state, id.clone(), target.checkout.path(), "default", cols, rows, channel, || {
+                target.verify_local().map_err(|message| AppError::Command(message.into()))
+            }).await.unwrap();
+            assert!(pty::has_live_inner(&cleanup.state, id));
+        }
+        send(&cleanup.state, id_a, r#"stty -echo; printf '%s|%s|%s\n' GEQ-A-ID "$$" "$(pwd -P)""#);
+        send(&cleanup.state, id_b, r#"stty -echo; printf '%s|%s|%s\n' GEQ-B-ID "$$" "$(pwd -P)""#);
+        let proc_a = identify(&unique_prefixed(&out_a, "GEQ-A-ID|"), "GEQ-A-ID|", &repo, std::process::id());
+        let proc_b = identify(&unique_prefixed(&out_b, "GEQ-B-ID|"), "GEQ-B-ID|", &linked, std::process::id());
+        assert_ne!(proc_a.pid, proc_b.pid);
+        assert!(still_owned(&proc_a) && still_owned(&proc_b));
+        receipt("native-shell-identities", serde_json::json!({
+            "a":{"pid":proc_a.pid,"startTicks":proc_a.start_ticks,"cwd":repo},
+            "b":{"pid":proc_b.pid,"startTicks":proc_b.start_ticks,"cwd":linked}
+        }));
+        pty::resize_inner(&cleanup.state, id_a, 113, 37).unwrap();
+        send(&cleanup.state, id_a, r#"printf '%s|%s\n' GEQ-A-SIZE "$(stty size)""#);
+        send(&cleanup.state, id_b, r#"printf '%s|%s\n' GEQ-B-SIZE "$(stty size)""#);
+        wait_line(&out_a, "GEQ-A-SIZE|37 113");
+        wait_line(&out_b, "GEQ-B-SIZE|25 91");
+        receipt("independent-native-resize", serde_json::json!({"aRows":37,"aCols":113,"bRows":25,"bCols":91}));
+
+        // Native reader continuation while A's consumer is not rendering. The
+        // synthetic checkpoint lets B answer before A finishes, deterministically.
+        send(&cleanup.state, id_a, r#"for i in 1 2 3 4; do printf '%s-%02d\n' GEQ-A-HIDDEN "$i"; done; while [ ! -f .ge-qualification-release ]; do /bin/sleep .05; done; for i in 5 6 7 8; do printf '%s-%02d\n' GEQ-A-HIDDEN "$i"; done; printf '%s\n' GEQ-A-FINISH"#);
+        wait_line(&out_a, "GEQ-A-HIDDEN-04");
+        assert!(!has_line(&out_a, "GEQ-A-FINISH"));
+        send(&cleanup.state, id_b, r#"printf '%s|%s|%s\n' GEQ-B-RESPONSIVE "$$" "$(pwd -P)""#);
+        let responsive = identify(&unique_prefixed(&out_b, "GEQ-B-RESPONSIVE|"), "GEQ-B-RESPONSIVE|", &linked, std::process::id());
+        assert_eq!((responsive.pid, responsive.start_ticks), (proc_b.pid, proc_b.start_ticks));
+        assert!(!has_line(&out_a, "GEQ-A-FINISH"));
+        fs::write(repo.join(".ge-qualification-release"), b"release").unwrap();
+        wait_line(&out_a, "GEQ-A-FINISH");
+        fs::remove_file(repo.join(".ge-qualification-release")).unwrap();
+        let expected: Vec<_> = (1..=8).map(|i| format!("GEQ-A-HIDDEN-{i:02}")).collect();
+        let actual: Vec<_> = lines(&out_a).into_iter().filter(|line| line.starts_with("GEQ-A-HIDDEN-")).collect();
+        assert_eq!(actual, expected);
+        send(&cleanup.state, id_a, r#"printf '%s|%s|%s\n' GEQ-A-RETURN "$$" "$(pwd -P)""#);
+        let resumed = identify(&unique_prefixed(&out_a, "GEQ-A-RETURN|"), "GEQ-A-RETURN|", &repo, std::process::id());
+        assert_eq!((resumed.pid, resumed.start_ticks), (proc_a.pid, proc_a.start_ticks));
+        assert!(!lines(&out_a).iter().any(|line| line.starts_with("GEQ-B-")));
+        assert!(!lines(&out_b).iter().any(|line| line.starts_with("GEQ-A-")));
+        receipt("native-reader-continuation", serde_json::json!({
+            "orderedMarkers":actual, "aSamePidAndStartTicks":true, "bResponsiveBeforeACompleted":true,
+            "separateOutput":true, "webviewHideShowVerified":false
+        }));
+
+        // Close a real foreground child under continuous output; independently
+        // verify both old PID identities are gone, including no zombie/reap gap.
+        send(&cleanup.state, id_a, r#"/bin/bash -c 'printf "%s|%s|%s\n" GEQ-A-CHILD "$$" "$(pwd -P)"; while :; do printf "%s\n" GEQ-A-CLOSING; read -r -t .05 ignored || :; done'"#);
+        let child = identify(&unique_prefixed(&out_a, "GEQ-A-CHILD|"), "GEQ-A-CHILD|", &repo, proc_a.pid);
+        wait_until("active close output", || has_line(&out_a, "GEQ-A-CLOSING"));
+        assert!(still_owned(&child));
+        receipt("close-owned-running-processes", serde_json::json!({
+            "aPid":proc_a.pid,"aStartTicks":proc_a.start_ticks,"foregroundChildPid":child.pid,
+            "foregroundChildStartTicks":child.start_ticks,"actualOutputWhileClosing":true
+        }));
+        pty::close_inner(&cleanup.state, id_a).unwrap();
+        assert!(!pty::has_live_inner(&cleanup.state, id_a));
+        require_reaped(&proc_a, "closed A shell still exists (including zombie)");
+        require_reaped(&child, "closed A foreground child still exists");
+        wait_until("actual A Exit event", || out_a.lock().unwrap().exits.len() == 1);
+        assert!(!out_a.lock().unwrap().invalid);
+        receipt("native-close-reap", serde_json::json!({"aReaped":true,"foregroundChildReaped":true,"exitEventObserved":true}));
+        assert!(pty::has_live_inner(&cleanup.state, id_b) && still_owned(&proc_b));
+        send(&cleanup.state, id_b, r#"printf '%s\n' GEQ-B-AFTER-CLOSE"#);
+        wait_line(&out_b, "GEQ-B-AFTER-CLOSE");
+        send(&cleanup.state, id_b, "exit 23");
+        wait_until("actual B clean Exit status", || out_b.lock().unwrap().exits == vec![Some(23)]);
+        assert!(!out_b.lock().unwrap().invalid);
+        require_reaped(&proc_b, "B shell not reaped after normal exit");
+        assert!(!pty::has_live_inner(&cleanup.state, id_b));
+        assert_eq!(fixture_git(&repo, &["rev-parse", "HEAD"]), head);
+        assert_eq!(fixture_git(&linked, &["rev-parse", "HEAD"]), head);
+        assert!(fixture_git(&repo, &["status", "--porcelain"]).is_empty());
+        assert!(fixture_git(&linked, &["status", "--porcelain"]).is_empty());
+        receipt("native-normal-exit-and-git-integrity", serde_json::json!({"bReaped":true,"bExitCode":23,"bothHeadUnchanged":true,"bothClean":true}));
+        println!("GE_NATIVE_TERMINAL_CORE_QUALIFICATION: real Linux PTYs, held checkout proof, independent streamed sessions, resize, exact process identities/reap; UI consent/installed package NOT tested");
+    }
+}
