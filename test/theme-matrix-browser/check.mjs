@@ -427,7 +427,8 @@ try {
       if(chain.at(-1)?.[3]!==255)return {unresolved:true};
       let bg=chain.pop();while(chain.length)bg=composite(chain.pop(),bg);
       const style=getComputedStyle(e),fg=composite(rgba(style.color),bg),l1=lum(fg),l2=lum(bg);
-      return {ratio:Math.round((Math.max(l1,l2)+.05)/(Math.min(l1,l2)+.05)*100)/100,threshold:parseFloat(style.fontSize)>=24||parseFloat(style.fontSize)>=18.66&&parseFloat(style.fontWeight)>=700?3:4.5};
+      const rawRatio=(Math.max(l1,l2)+.05)/(Math.min(l1,l2)+.05);
+      return {ratio:Math.round(rawRatio*100)/100,rawRatio,threshold:parseFloat(style.fontSize)>=24||parseFloat(style.fontSize)>=18.66&&parseFloat(style.fontWeight)>=700?3:4.5};
     };
     const resolveListSurface=list=>{const probe=document.createElement("span");probe.style.cssText="position:absolute;visibility:hidden;pointer-events:none;background:var(--ge-surface,var(--card))";list.appendChild(probe);try{return getComputedStyle(probe).backgroundColor;}finally{probe.remove();}};
     return {
@@ -446,6 +447,7 @@ try {
     heading:document.querySelector('.gd-desktop-content h1')?.textContent.trim(),settingsOuterHeading:!!document.querySelector('.gd-desktop-content .ge-page-heading'),
     chats:[...document.querySelectorAll('.ge-workspace-chat-toggle')].filter(e=>e.getClientRects().length&&e.getBoundingClientRect().width>0).map(e=>{const r=e.getBoundingClientRect();return {label:e.getAttribute('aria-label'),text:e.textContent.trim(),svg:!!e.querySelector('svg'),height:r.height,width:r.width,top:r.top,titlebar:!!e.closest('.work-titlebar-tabs,.gd-workspace-toolbar,.ge-repo-toolbar,.review-workbench-nav')};}),
     oldMyWorkRow:!!document.querySelector('.my-work-design .ge-work-overview-scopes'),
+    worktreeActiveAgentContrast:[...document.querySelectorAll(".ge-worktrees-table button[data-worktree-agent-active]")].filter(e=>e.getClientRects().length&&!e.matches(":disabled,[aria-disabled=true]")).map(e=>({label:e.textContent.trim(),contrast:textContrast(e)})),
     rowActions:document.querySelectorAll('.ge-worktrees-page button[aria-label^="Actions for "]').length,
     oldManage:!![...document.querySelectorAll('.ge-worktrees-page button')].find(e=>e.textContent.trim()==='Manage'),
     topHost:!!document.querySelector('.work-titlebar-workspace-host'),
@@ -724,6 +726,13 @@ try {
           if (name === "05-repo-worktrees") {
             assert.equal(actual.oldManage, false);
             assert.ok(actual.rowActions > 0, "Missing inline row actions");
+            assert.equal(actual.worktreeActiveAgentContrast.length, 2);
+            for (const action of actual.worktreeActiveAgentContrast) {
+              assert.ok(
+                action.contrast?.rawRatio >= 4.5,
+                `Active worktree action contrast: ${JSON.stringify(action)}`,
+              );
+            }
           }
           if (name === "13-settings" || name.includes("-settings-")) {
             assert.equal(actual.heading, selected ?? "Appearance");

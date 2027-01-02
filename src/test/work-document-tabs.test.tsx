@@ -1895,13 +1895,11 @@ describe("workspace visit history controls", () => {
     expect(store().workspaceTabHistory).toBe(original);
     act(() => store().clearWorkDocumentConnection());
     act(() => {
-      void useConfirm
-        .getState()
-        .ask({
-          title: "Check",
-          body: "Verify guard",
-          confirmLabel: "Continue",
-        });
+      void useConfirm.getState().ask({
+        title: "Check",
+        body: "Verify guard",
+        confirmLabel: "Continue",
+      });
     });
     expect(back()).toBeDisabled();
     press(document.body);

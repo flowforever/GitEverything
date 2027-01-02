@@ -215,7 +215,8 @@ export function WorktreeEntry({
         {!!sources.length && !bare && (
           <button
             type="button"
-            className="block max-w-full truncate rounded text-left text-2xs font-medium text-muted-foreground hover:underline focus-visible:outline-ring"
+            data-worktree-agent-active={running || undefined}
+            className={`block max-w-full truncate rounded text-left text-2xs font-medium ${running ? "text-foreground" : "text-muted-foreground"} hover:underline focus-visible:outline-ring`}
             title={sources.join(" + ")}
             onClick={onShowChanges}
             disabled={busy}

@@ -670,9 +670,7 @@ describe("Repository inline worktree operations", () => {
   it("replaces Manage with single row actions, exact rename and lock/unlock, and repo-level repair", async () => {
     const { source, linked, locked } = mountRows();
     await screen.findByText(linked.branch);
-    expect(
-      screen.queryByRole("button", { name: "Manage" }),
-    ).toBeNull();
+    expect(screen.queryByRole("button", { name: "Manage" })).toBeNull();
     expect(screen.getByRole("button", { name: "New worktree" })).toBeVisible();
     const actions = await menu(linked.branch);
     expect(

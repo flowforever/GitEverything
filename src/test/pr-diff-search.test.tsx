@@ -226,7 +226,10 @@ describe("search all MR changes", () => {
   it("honors an explicit Explorer binding when this MR is inactive", async () => {
     const custom = {
       ...DEFAULT_SETTINGS,
-      hotkeys: { ...DEFAULT_SETTINGS.hotkeys, "show-in-explorer": "mod+shift+f" },
+      hotkeys: {
+        ...DEFAULT_SETTINGS.hotkeys,
+        "show-in-explorer": "mod+shift+f",
+      },
     };
     vi.mocked(loadSettings).mockResolvedValue(custom);
     client.setQueryData(settingsKeys.settings, custom);
