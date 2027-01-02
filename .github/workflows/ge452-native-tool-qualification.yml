@@ -48,13 +48,13 @@ jobs:
           printf 'EVIDENCE=%s\n' "$EVIDENCE" >> "$GITHUB_ENV"
           mkdir -p "$EVIDENCE"
           : > "$EVIDENCE/source.txt"
-          BASE=f774ff4128b4725e510a244effb69c46841d3398
-          EXPECTED_BASE_TREE=1795d6e1e1113358cfd458832ff34c71e0b10f8f
+          BASE=c0aa659481cc245fcfceabd803429c1f1a107f7b
+          EXPECTED_BASE_TREE=81342f29a932cbdfa34f3edb2afa5f90759ee31a
           [[ "$GE_QUAL_EXPECT_COMMIT" =~ ^[0-9a-f]{40}$ ]]
           [[ "$(git rev-parse HEAD)" == "$GE_QUAL_EXPECT_COMMIT" ]]
           [[ "$(git rev-list --parents -n 1 HEAD)" == "$GE_QUAL_EXPECT_COMMIT $BASE" ]]
           [[ "$(git rev-parse "$BASE^{tree}")" == "$EXPECTED_BASE_TREE" ]]
-          [[ "$(git cat-file -p "$BASE" | sed -n '/^$/q; /^parent /p')" == "parent 827a65df8053bd13b1396ebc596bcb6289c32cdc" ]]
+          [[ "$(git cat-file -p "$BASE" | sed -n '/^$/q; /^parent /p')" == "parent f774ff4128b4725e510a244effb69c46841d3398" ]]
           [[ -z "$(git status --porcelain --untracked-files=normal)" ]]
           {
             printf 'commit=%s\nparent=%s\nbase_tree=%s\nactual_tree=%s\n' "$GE_QUAL_EXPECT_COMMIT" "$BASE" "$EXPECTED_BASE_TREE" "$(git rev-parse HEAD^{tree})"
@@ -63,6 +63,7 @@ jobs:
           } >> "$EVIDENCE/source.txt"
           cat > "$EVIDENCE/expected-paths.txt" <<'PATHS'
           .github/workflows/ge452-native-tool-qualification.yml
+          src-tauri/src/extensions/broker/project_task_plan/native_qualification.rs
           PATHS
           git diff-tree -r --no-commit-id --no-renames --name-only "$BASE" HEAD | LC_ALL=C sort > "$EVIDENCE/actual-paths.txt"
           LC_ALL=C sort -o "$EVIDENCE/expected-paths.txt" "$EVIDENCE/expected-paths.txt"
@@ -75,14 +76,14 @@ jobs:
           25d31568536572691ea7d43e4f2f9cf787c734a6 docs/quality/PROJECT-TASK-NATIVE-QUALIFICATION.md
           80f4583781548cd0d7aa80de9e06495d52307a0c scripts/project-task-native-qualification.sh
           4d8510c688ac341f92d812a1697b9bc44ecd34c5 src-tauri/src/extensions/broker/project_context/native_issuer/polyglot/runner.rs
-          634fefe03f16cddc9bc526b006030a0307b668b2 src-tauri/src/extensions/broker/project_task_plan/native_qualification.rs
+          77ed6cf5cac1d34a34ef2d6feaa85a3aef77fedd src-tauri/src/extensions/broker/project_task_plan/native_qualification.rs
           4d10b50413caa2882941367dbb784696630d8d5d src-tauri/src/extensions/broker/project_task_plan.rs
           f9650a33a5d6600240496e5b4d4b838008af9168 test/e2e/changes/project-task-native-qualification.json
           d207eca791662969c489fdf0ec47f057bf41042a src-tauri/src/forge/commit_associations.rs
           72f2c7b27bd45a781f7740cac1d803c1799a7739 src-tauri/src/extensions/broker/project_task_plan/polyglot_plan.rs
           BLOBS
-          # The successful held parent tree and eight reviewed source blobs
-          # are pinned. This successor changes only the setup/guard workflow.
+          # The parent tree and seven unchanged source blobs are pinned.
+          # Only the reviewed test-only Yarn4 setup and this workflow differ.
           # Record the workflow blob instead of self-referential embedding.
           printf 'workflow_blob=%s\n' "$(git rev-parse HEAD:.github/workflows/ge452-native-tool-qualification.yml)" >> "$EVIDENCE/source.txt"
           cat "$EVIDENCE/source.txt"
@@ -143,7 +144,7 @@ jobs:
           # No installation scripts, package-manager execution or wrappers;
           # requested tasks run later in isolated nonroot network namespaces.
           python3 - <<'PY'
-          import base64, hashlib, json, os, pathlib, shutil, stat, subprocess, tarfile, zipfile
+          import base64, hashlib, json, os, pathlib, posixpath, shutil, stat, subprocess, tarfile, zipfile
           from pathlib import Path
           evidence=Path(os.environ["EVIDENCE"])
           root=Path(os.environ["RUNNER_TEMP"])/("ge452-pinned-tools-"+os.environ["GITHUB_RUN_ID"]+"-"+os.environ["GITHUB_RUN_ATTEMPT"])
@@ -170,16 +171,11 @@ jobs:
           if node_ok:
               node_ok=subprocess.run([str(node),"--version"],capture_output=True,text=True,check=True).stdout.strip()=="v24.24.0"
           if node_ok: env("NODE",node)
-          jdk=Path("/usr/lib/jvm/temurin-21-jdk-amd64")
-          jdk_ok=os.environ.get("JAVA_HOME_21_X64")==str(jdk) and jdk.resolve()==jdk and all(canonical_file(jdk/"bin"/binary) for binary in ("java","javac"))
-          if jdk_ok:
-              release=(jdk/"release").read_text(encoding="utf-8")
-              jdk_ok='JAVA_VERSION="21.0.13"' in release.splitlines() and any(x.startswith('JAVA_RUNTIME_VERSION="21.0.13+2') or x=='SEMANTIC_VERSION="21.0.13+2"' for x in release.splitlines())
-          if jdk_ok: env("JDK",jdk)
-          def extract(archive,target,top,kind):
+          def extract(archive,target,top,kind,allow_internal_links=False):
               target.mkdir(mode=0o700)
               seen=set()
               total=0
+              links=[]
               def item(name,size,mode,directory,source):
                   nonlocal total
                   p=pathlib.PurePosixPath(name)
@@ -200,6 +196,16 @@ jobs:
               if kind=="tar":
                   with tarfile.open(archive,"r:gz") as t:
                       for m in t:
+                          if allow_internal_links and (m.issym() or m.islnk()):
+                              p=pathlib.PurePosixPath(m.name)
+                              link=m.linkname
+                              if p.is_absolute() or not p.parts or p.parts[0]!=top or any(x in (".","..","") for x in m.name.rstrip("/").split("/")) or "\\" in m.name or p in seen or not link or posixpath.isabs(link) or "\\" in link: raise ValueError("invalid JDK archive link")
+                              resolved=posixpath.normpath(posixpath.join(posixpath.dirname(m.name),link) if m.issym() else link)
+                              if not resolved.startswith(top+"/"): raise ValueError("JDK link escapes archive")
+                              seen.add(p)
+                              if len(seen)>25000: raise ValueError("archive member bounds")
+                              links.append((p,link,resolved,m.issym()))
+                              continue
                           if not (m.isfile() or m.isdir()): raise ValueError("archive contains a link or special file")
                           item(m.name,m.size,m.mode,m.isdir(),None if m.isdir() else t.extractfile(m))
               else:
@@ -208,10 +214,45 @@ jobs:
                           mode=m.external_attr >> 16
                           if stat.S_IFMT(mode) not in (0,stat.S_IFDIR,stat.S_IFREG): raise ValueError("archive contains a link or special file")
                           item(m.filename,m.file_size,mode,m.is_dir(),None if m.is_dir() else z.open(m))
+              # Defer JDK links until after all ordinary files: no archive write may
+              # traverse a symlink. Links stay strictly within the verified top root.
+              for p,link,resolved,symbolic in sorted(links,key=lambda x:x[3]):
+                  dest=target.joinpath(*p.parts)
+                  src=target/resolved
+                  if dest.parent.resolve()!=dest.parent: raise ValueError("JDK link parent is not canonical")
+                  dest.parent.mkdir(parents=True,exist_ok=True,mode=0o700)
+                  if symbolic:
+                      dest.symlink_to(link)
+                  else:
+                      if not src.is_file() or src.resolve()!=src: raise ValueError("invalid JDK hardlink target")
+                      os.link(src,dest)
+              for p,_,_,_ in links:
+                  if not target.joinpath(*p.parts).resolve().is_relative_to(target/top):
+                      raise ValueError("resolved JDK link escapes archive")
               return target/top
+          # JDK was unavailable in the actual prior runner cache. Fetch exactly the
+          # official Adoptium release asset; verified archive, no installer/wrapper.
+          jdk_ok=False
+          jdk=root/"jdk"/"jdk-21.0.13.1+2"
+          try:
+              archive=root/"jdk.archive"
+              url="https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jdk_x64_linux_hotspot_21.0.13.1_2.tar.gz"
+              digest="bb8a93f9ae6e7a693b2b721e85dbeff26ae1a77447985a8d7afcdd9c7cf6222e"
+              subprocess.run(["curl","--fail","--silent","--show-error","--location","--proto","=https","--proto-redir","=https","--connect-timeout","15","--max-time","360","--max-filesize","230686720","--output",str(archive),url],check=True)
+              if archive.stat().st_size!=207869899: raise ValueError("JDK exact archive size mismatch")
+              with archive.open("rb") as f: actual=hashlib.file_digest(f,"sha256").hexdigest()
+              if actual!=digest: raise ValueError("JDK exact official archive digest mismatch")
+              jdk=extract(archive,root/"jdk","jdk-21.0.13.1+2","tar",allow_internal_links=True)
+              if not all(canonical_file(jdk/"bin"/n) for n in ("java","javac")): raise ValueError("JDK canonical executables absent")
+              release=(jdk/"release").read_text(encoding="utf-8").splitlines()
+              if 'JAVA_VERSION="21.0.13.1"' not in release or not any(x.startswith('JAVA_RUNTIME_VERSION="21.0.13.1+2') or x=='SEMANTIC_VERSION="21.0.13.1+2"' for x in release): raise ValueError("JDK exact version metadata mismatch")
+              # Tar extraction used owner-only mode; no other users or shared runtime path.
+              env("JDK",jdk)
+              jdk_ok=True
+              row("jdk","selected","Temurin21.0.13.1+2 sha256:"+digest,str(jdk))
+          except Exception as ex:
+              row("jdk","unavailable",type(ex).__name__+": "+str(ex).replace("\n"," ")[:240],"requested JVM profiles will fail")
           profiles=[
-           ("pnpm","10.28.2","https://registry.npmjs.org/pnpm/-/pnpm-10.28.2.tgz","sha512-base64","QYcvA3rSL3NI47Heu69+hnz9RI8nJtnPdMCPGVB8MdLI56EVJbmD/rwt9kC1Q43uYCPrsfhO1DzC1lTSvDJiZA==","tar","package","pnpm","bin/pnpm.cjs"),
-           ("yarn1","1.22.22","https://registry.npmjs.org/yarn/-/yarn-1.22.22.tgz","sha512-base64","prL3kGtyG7o9Z9Sv8IPfBNrWTDmXB4Qbes8A9rEzt6wkJV8mUvoirjU0Mp3GGAU06Y0XQyA3/2/RQFVuK7MTfg==","tar","package","yarn","bin/yarn.js"),
            ("yarn4","4.9.2","https://registry.npmjs.org/@yarnpkg/cli-dist/-/cli-dist-4.9.2.tgz","sha512-base64","qrMyWzvEnWhaWOflvE1pGxWGiVOPsO/q4XfGCeRPnLU8ECkvhrhJEfCNakcy3s3VHcApBASQ4fmL0sOEw6xtZQ==","tar","package","@yarnpkg/cli-dist","bin/yarn.js"),
            ("maven","3.9.11","https://archive.apache.org/dist/maven/maven-3/3.9.11/binaries/apache-maven-3.9.11-bin.tar.gz","sha512","bcfe4fe305c962ace56ac7b5fc7a08b87d5abd8b7e89027ab251069faebee516b0ded8961445d6d91ec1985dfe30f8153268843c89aa392733d1a3ec956c9978","tar","apache-maven-3.9.11",None,"lib/maven-core-3.9.11.jar"),
            ("gradle","8.14.3","https://downloads.gradle.org/distributions/gradle-8.14.3-bin.zip","sha256","bd71102213493060956ec229d946beee57158dbd89d0e62b91bca0fa2c5f3531","zip","gradle-8.14.3",None,"lib/gradle-gradle-cli-main-8.14.3.jar")
@@ -235,9 +276,8 @@ jobs:
                   row(profile,"selected",version+" "+algorithm+":"+digest,str(installed))
               except Exception as ex:
                   row(profile,"unavailable",type(ex).__name__+": "+str(ex).replace("\n"," ")[:240],"requested profile will fail")
-          for profile in ("npm","cargo","go","python"):
-              row(profile,"not_requested","previous independently qualified run53267594239","not part of this run")
-          row("jdk","selected" if jdk_ok else "unavailable","Temurin21.0.13+2",str(jdk))
+          for profile in ("npm","cargo","go","python","pnpm","yarn1"):
+              row(profile,"not_requested","previous independently qualified run53267594239 or 53269161428","not part of this run")
           row("node","selected" if node_ok else "unavailable","Node24.24.0",str(node))
           PY
           [[ -z "$(git status --porcelain --untracked-files=normal)" ]]
@@ -260,7 +300,7 @@ jobs:
           # requested profile as the actual nonroot runner with env -i.
           # Missing tools, failed/zero named tests and unavailable isolation
           # must fail the job. A successful result is NOT signed/native E2E.
-          bash scripts/project-task-native-qualification.sh pnpm yarn1 yarn4 maven gradle 2>&1 | tee "$EVIDENCE/native-execution.log"
+          bash scripts/project-task-native-qualification.sh yarn4 maven gradle 2>&1 | tee "$EVIDENCE/native-execution.log"
 
       - name: Retain source and setup receipts (non-admitting)
         if: ${{ always() && (steps.source.outcome == 'success' || steps.source.outcome == 'failure') }}

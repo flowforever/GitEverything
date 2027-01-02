@@ -57,7 +57,7 @@ impl Fixture{
     }
     fn path(&self,path:&str)->PathBuf{self.root.path().join(path)}
 }
-/// Every spawn is an actual production supervisor call. The synthetic test
+/// Every tested task spawn is an actual production supervisor call. The synthetic test
 /// ledger never enters any ordinary Tauri/native owner or user data store.
 struct Running{handle:Arc<RunHandle>,worker:Option<thread::JoinHandle<()>>}
 impl Running{
@@ -140,6 +140,30 @@ fn manager_ready(f:&Fixture,proof:&Arc<installation::InstalledProof>,script:&str
     ready
 }
 fn manager_run(ready:ReadyLaunch)->Running{Running::start(move|h|supervisor::run(ready,h,||true))}
+/// Yarn Berry needs an initialized dependency-free project. This is a separate
+/// explicit test-fixture setup step, never a product task or automatic install.
+/// The test entry has already checked nonroot + loopback-only isolation. Use the
+/// real inspected distribution, no inherited environment, no network or scripts.
+fn prepare_yarn4_fixture(f:&Fixture,proof:&Arc<installation::InstalledProof>,record:&TrustedInstallation){
+    let home=tempfile::Builder::new().prefix("ge-qualification-yarn4-home-").tempdir_in("/tmp").unwrap();
+    let original=fs::read(f.path("package.json")).unwrap();
+    proof.verify(&mut ||true).expect("installed Yarn changed before fixture setup");
+    let path=std::env::join_paths([record.node_path.parent().unwrap(),Path::new("/usr/bin"),Path::new("/bin")]).unwrap();
+    let output=std::process::Command::new(&record.node_path).arg(&record.entry_path)
+        .args(["install","--mode=skip-build"]).current_dir(f.root.path()).env_clear()
+        .env("PATH",path).env("HOME",home.path()).env("TMPDIR",home.path())
+        .env("XDG_CONFIG_HOME",home.path()).env("XDG_CACHE_HOME",home.path())
+        .env("LANG","C.UTF-8").env("YARN_IGNORE_PATH","1")
+        .env("YARN_ENABLE_NETWORK","0").env("YARN_ENABLE_SCRIPTS","0")
+        .env("YARN_ENABLE_TELEMETRY","0").env("YARN_ENABLE_IMMUTABLE_INSTALLS","0")
+        .env("YARN_GLOBAL_FOLDER",home.path())
+        .output().expect("launch explicit inert Yarn4 fixture initialization");
+    assert!(output.status.success(),"offline dependency-free fixture setup failed: {} {}",String::from_utf8_lossy(&output.stdout),String::from_utf8_lossy(&output.stderr));
+    assert_eq!(fs::read(f.path("package.json")).unwrap(),original,"setup must not change the selected script manifest");
+    assert!(f.path("yarn.lock").is_file()&&f.path(".yarn/install-state.gz").is_file()&&f.path(".pnp.cjs").is_file(),"expected genuine Yarn4 initialized project state");
+    proof.verify(&mut ||true).expect("installed Yarn changed after fixture setup");
+    println!("GE_NATIVE_QUALIFICATION_FIXTURE_SETUP profile=yarn4 offline_dependency_free=pass no_scripts=1");
+}
 fn qualify_manager(manager:&str,root_key:&str,version_key:&str){
     qualification_enabled();
     let exact_version=std::env::var(version_key).expect("explicit supported installed manager version required");
@@ -154,6 +178,7 @@ fn qualify_manager(manager:&str,root_key:&str,version_key:&str){
     assert_eq!(proof.label(),format!("{manager} {exact_version}"));
     assert!(proof.supports_run());
     let record=proof.clone().record();
+    if manager=="yarn"&&exact_version.starts_with("4."){prepare_yarn4_fixture(&f,&proof,&record);}
     let (node_sha,entry_sha)=(record.node_sha.clone(),record.entry_sha.clone());
     let source_sha=sha(&fs::read(f.path("package.json")).unwrap());
 
