@@ -689,3 +689,7 @@ mod tests{
         assert!(matches!(plans.consume(&root,&identity(),3,id,NativeRunGrant{id},||true),Err(PlanError::Stale)));
     }
 }
+
+// Opt-in native fixture, in the test binary only; no production authority.
+#[cfg(all(test,target_os="linux"))]
+mod native_qualification;

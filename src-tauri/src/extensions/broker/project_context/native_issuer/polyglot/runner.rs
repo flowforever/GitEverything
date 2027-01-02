@@ -146,3 +146,22 @@ pub(crate) fn polyglot_tools_stop(window:WebviewWindow,lease_id:String,scope_id:
     polyglot_owner(&window,false,false)?;let poly=window.app_handle().try_state::<PolyglotToolsHost>().ok_or("language project owner unavailable")?;
     let book=poly.runs.lock().map_err(|_|"language project runs unavailable")?;book.handle(exact_id(&lease_id)?,exact_id(&scope_id)?,exact_id(&run_id)?)?.stop();Ok(())
 }
+
+#[cfg(test)]
+mod receipt_qualification_contract{
+    use super::*;
+    #[test]
+    fn language_run_stop_receipt_is_bound_to_exact_lease_scope_and_run(){
+        let mut book=RunBook::default();
+        let lease=Uuid::new_v4();let scope=Uuid::new_v4();let handle=RunHandle::new();
+        book.run=Some(OwnedRun{lease,scope,handle:handle.clone(),discovery:None});
+        assert!(book.handle(Uuid::new_v4(),scope,handle.id).is_err());
+        assert!(book.handle(lease,Uuid::new_v4(),handle.id).is_err());
+        assert!(book.handle(lease,scope,Uuid::new_v4()).is_err());
+        assert!(!handle.cancelled());
+        let exact=book.handle(lease,scope,handle.id).expect("owned receipt");
+        assert!(Arc::ptr_eq(&exact,&handle));
+        exact.stop();assert!(handle.cancelled());
+        book.retire(lease);assert!(book.handle(lease,scope,handle.id).is_err());
+    }
+}

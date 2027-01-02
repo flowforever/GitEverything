@@ -1,0 +1,8 @@
+{
+  "kind": "internal",
+  "rationale": "Add opt-in Linux source-native qualification of the existing real installed-tool proofs, exact source plan and native process supervisor, with a separately isolated no-network synthetic fixture and distinct signed package acceptance. The production code, ordinary native approval gates and E2E admission do not change.",
+  "fragments": [],
+  "cases": ["GE-APP-008", "GE-SEC-003"],
+  "assertions": [],
+  "internal_no_behavior_change": true
+}

@@ -1,0 +1,256 @@
+name: GE-452 native tools (non-admitting)
+
+# Dedicated owner-pushed qualification branch only. Not release, PR,
+# ordinary Rust CI, signed package E2E, schedule or automatic publication.
+on:
+  push:
+    branches:
+      - qualification/ge452-native-tools
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ge452-native-tools-qualification-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux-native:
+    name: Linux source-native tool qualification (not signed E2E)
+    if: >-
+      github.repository == 'flowforever/GitEverything' &&
+      github.repository_id == '1460836179' &&
+      github.actor == 'flowforever' && github.actor_id == '1191872' &&
+      github.triggering_actor == 'flowforever' &&
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/qualification/ge452-native-tools'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      GE_QUAL_EXPECT_COMMIT: ${{ github.sha }}
+      GE_QUAL_JOBS: "2"
+      RUSTUP_TOOLCHAIN: "1.101.0"
+    steps:
+      # Pinned action revision observed in the existing repo's Ubuntu24 Rust CI.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+          clean: true
+
+      - name: Verify exact owner-approved qualification source
+        id: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          EVIDENCE="$RUNNER_TEMP/ge452-native-qualification-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          printf 'EVIDENCE=%s\n' "$EVIDENCE" >> "$GITHUB_ENV"
+          mkdir -p "$EVIDENCE"
+          : > "$EVIDENCE/source.txt"
+          BASE=4dd542f919fa36256ab7dba09f6b3d56c0cde075
+          EXPECTED_BASE_TREE=ed31ef47765246948ffc41d54c3207cc7ea1cd7e
+          [[ "$GE_QUAL_EXPECT_COMMIT" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$(git rev-parse HEAD)" == "$GE_QUAL_EXPECT_COMMIT" ]]
+          [[ "$(git rev-list --parents -n 1 HEAD)" == "$GE_QUAL_EXPECT_COMMIT $BASE" ]]
+          [[ "$(git rev-parse "$BASE^{tree}")" == "$EXPECTED_BASE_TREE" ]]
+          [[ -z "$(git status --porcelain --untracked-files=normal)" ]]
+          {
+            printf 'commit=%s\nparent=%s\nbase_tree=%s\nactual_tree=%s\n' "$GE_QUAL_EXPECT_COMMIT" "$BASE" "$EXPECTED_BASE_TREE" "$(git rev-parse HEAD^{tree})"
+            printf 'repository=%s\nref=%s\nactor=%s\n' "$GITHUB_REPOSITORY" "$GITHUB_REF" "$GITHUB_ACTOR"
+            printf 'cargo_lock=%s\n' "$(git rev-parse HEAD:src-tauri/Cargo.lock)"
+          } >> "$EVIDENCE/source.txt"
+          cat > "$EVIDENCE/expected-paths.txt" <<'PATHS'
+          .github/workflows/ge452-native-tool-qualification.yml
+          docs/quality/PROJECT-TASK-NATIVE-QUALIFICATION.md
+          scripts/project-task-native-qualification.sh
+          src-tauri/src/extensions/broker/project_context/native_issuer/polyglot/runner.rs
+          src-tauri/src/extensions/broker/project_task_plan.rs
+          src-tauri/src/extensions/broker/project_task_plan/native_qualification.rs
+          test/e2e/changes/project-task-native-qualification.json
+          PATHS
+          git diff-tree -r --no-commit-id --no-renames --name-only "$BASE" HEAD | LC_ALL=C sort > "$EVIDENCE/actual-paths.txt"
+          LC_ALL=C sort -o "$EVIDENCE/expected-paths.txt" "$EVIDENCE/expected-paths.txt"
+          diff -u "$EVIDENCE/expected-paths.txt" "$EVIDENCE/actual-paths.txt"
+          while read -r blob file; do
+            [[ "$(git rev-parse "HEAD:$file")" == "$blob" ]]
+            [[ "$(git ls-tree HEAD -- "$file" | cut -d' ' -f1)" == 100644 ]]
+            printf '%s %s\n' "$blob" "$file" >> "$EVIDENCE/source.txt"
+          done <<'BLOBS'
+          25d31568536572691ea7d43e4f2f9cf787c734a6 docs/quality/PROJECT-TASK-NATIVE-QUALIFICATION.md
+          80f4583781548cd0d7aa80de9e06495d52307a0c scripts/project-task-native-qualification.sh
+          4d8510c688ac341f92d812a1697b9bc44ecd34c5 src-tauri/src/extensions/broker/project_context/native_issuer/polyglot/runner.rs
+          634fefe03f16cddc9bc526b006030a0307b668b2 src-tauri/src/extensions/broker/project_task_plan/native_qualification.rs
+          4d10b50413caa2882941367dbb784696630d8d5d src-tauri/src/extensions/broker/project_task_plan.rs
+          f9650a33a5d6600240496e5b4d4b838008af9168 test/e2e/changes/project-task-native-qualification.json
+          BLOBS
+          # Workflow is itself the seventh exact path in the owner-pushed
+          # immutable commit. Its final blob is recorded, not self-referentially
+          # embedded here. No other executable/source delta can be admitted.
+          printf 'workflow_blob=%s\n' "$(git rev-parse HEAD:.github/workflows/ge452-native-tool-qualification.yml)" >> "$EVIDENCE/source.txt"
+          cat "$EVIDENCE/source.txt"
+
+      # Same canonical trusted actions as ordinary CI, pinned to the observed
+      # Jan 1 CI revisions and exact successful Rust/Node patch versions.
+      # Setup/fetch is outside the native fixture namespace and never a task.
+      - name: Install exact Rust toolchain
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1
+        with:
+          toolchain: "1.101.0"
+
+      - name: Restore existing native dependency cache (no save)
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+        with:
+          workspaces: "./src-tauri -> target"
+          key: ubuntu-24.04
+          save-if: "false"
+
+      - name: Prepare exact Node24 with bundled npm11
+        id: node_setup
+        continue-on-error: true
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: "24.24.0"
+          package-manager-cache: false
+
+      - name: Install existing Rust CI Linux system dependencies and isolation tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev \
+            patchelf \
+            build-essential \
+            libssl-dev \
+            file iproute2 util-linux
+          # System packages are the existing trusted Ubuntu24 runner/apt
+          # layer; record resolved versions rather than claim a frozen image.
+          dpkg-query -W libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf build-essential libssl-dev file iproute2 util-linux > "$EVIDENCE/system-dependencies.tsv"
+          # Existing rust-tests embeds frontendDist at compile time. No
+          # frontend build, no signed application, no package creation.
+          mkdir -p dist
+          printf '<!doctype html>\n' > dist/index.html
+          [[ -z "$(git status --porcelain --untracked-files=normal)" ]]
+
+      - name: Inventory exact installed tools (no fallback, no task)
+        id: inventory
+        shell: bash
+        env:
+          NODE_SETUP_OUTCOME: ${{ steps.node_setup.outcome }}
+        run: |
+          set -euo pipefail
+          : > "$EVIDENCE/tool-inventory.tsv"
+          printf 'profile\tstatus\tversion_or_reason\tpath_or_note\n' >> "$EVIDENCE/tool-inventory.tsv"
+          row(){ printf '%s\t%s\t%s\t%s\n' "$@" | tee -a "$EVIDENCE/tool-inventory.tsv"; }
+          # Clear every selected variable before setting exact verified ones.
+          for key in GE_QUAL_NODE GE_QUAL_NPM_ROOT GE_QUAL_NPM_VERSION GE_QUAL_CARGO GE_QUAL_GO GE_QUAL_PYTHON; do
+            printf '%s=\n' "$key" >> "$GITHUB_ENV"
+          done
+          canonical_file(){
+            [[ -f "$1" && -x "$1" && "$(realpath -e -- "$1")" == "$1" ]]
+          }
+          node_root="$RUNNER_TOOL_CACHE/node/24.24.0/x64"
+          node="$node_root/bin/node"
+          npm_root="$node_root/lib/node_modules/npm"
+          if [[ "$NODE_SETUP_OUTCOME" == success ]] &&
+             canonical_file "$node" &&
+             [[ "$("$node" --version)" == v24.24.0 &&
+                -f "$npm_root/package.json" && -f "$npm_root/bin/npm-cli.js" &&
+                "$(realpath -e -- "$npm_root")" == "$npm_root" ]] &&
+             python3 - "$npm_root/package.json" <<'PY'
+          import json, sys
+          with open(sys.argv[1], encoding="utf-8") as f:
+              metadata = json.load(f)
+          assert metadata["name"] == "npm" and metadata["version"] == "11.21.3"
+          PY
+          then
+            printf 'GE_QUAL_NODE=%s\nGE_QUAL_NPM_ROOT=%s\nGE_QUAL_NPM_VERSION=11.21.3\n' "$node" "$npm_root" >> "$GITHUB_ENV"
+            row npm selected 'Node24.24.0/npm11.21.3' "$npm_root"
+          else
+            row npm unavailable 'exact pinned Node/npm unavailable' 'requested profile will fail'
+          fi
+          cargo="$(rustup which --toolchain 1.101.0 cargo || true)"
+          rustc="$(rustup which --toolchain 1.101.0 rustc || true)"
+          rustdoc="$(rustup which --toolchain 1.101.0 rustdoc || true)"
+          if [[ -n "$cargo" && -n "$rustc" && -n "$rustdoc" ]] &&
+             canonical_file "$cargo" && canonical_file "$rustc" && canonical_file "$rustdoc" &&
+             [[ "$(dirname "$cargo")" == "$(dirname "$rustc")" &&
+                "$(dirname "$cargo")" == "$(dirname "$rustdoc")" &&
+                "$("$cargo" --version)" == "cargo 1.101.0 "* &&
+                "$("$rustc" --version)" == "rustc 1.101.0 "* &&
+                "$("$rustdoc" --version)" == "rustdoc 1.101.0 "* ]]; then
+            printf 'GE_QUAL_CARGO=%s\n' "$cargo" >> "$GITHUB_ENV"
+            row cargo selected 'Rust/Cargo1.101.0' "$cargo"
+          else
+            row cargo unavailable 'actual pinned toolchain binaries unavailable' 'requested profile will fail'
+          fi
+          # Existing known Ubuntu24 runner toolcache inventory only. Do not
+          # fetch a different version or fall back to an unknown PATH/shim.
+          go="$RUNNER_TOOL_CACHE/go/1.26.11/x64/bin/go"
+          if canonical_file "$go" &&
+             [[ "$(GOTOOLCHAIN=local GOENV=off GOWORK=off GOPROXY=off "$go" version)" == 'go version go1.26.11 linux/amd64' &&
+                -d "$RUNNER_TOOL_CACHE/go/1.26.11/x64/src" &&
+                -d "$RUNNER_TOOL_CACHE/go/1.26.11/x64/pkg/tool" ]]; then
+            printf 'GE_QUAL_GO=%s\n' "$go" >> "$GITHUB_ENV"
+            row go selected 1.26.11 "$go"
+          else
+            row go unavailable 'exact existing Go1.26.11 cache unavailable' 'requested profile will fail'
+          fi
+          python="$RUNNER_TOOL_CACHE/Python/3.12.16/x64/bin/python3.12"
+          if canonical_file "$python" &&
+             [[ "$("$python" --version)" == 'Python 3.12.16' ]]; then
+            printf 'GE_QUAL_PYTHON=%s\n' "$python" >> "$GITHUB_ENV"
+            row python selected 3.12.16 "$python"
+          else
+            row python unavailable 'exact existing Python3.12.16 cache unavailable' 'requested profile will fail'
+          fi
+          for omitted in pnpm yarn1 yarn4 maven gradle; do
+            row "$omitted" not_requested 'no independently selected exact distribution in this initial job' 'not a pass'
+          done
+
+      - name: Fetch repository locked Rust dependencies (setup only)
+        id: fetch
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo fetch --locked --manifest-path src-tauri/Cargo.toml --target x86_64-unknown-linux-gnu 2>&1 | tee "$EVIDENCE/locked-fetch.log"
+          [[ -z "$(git status --porcelain --untracked-files=normal)" ]]
+
+      - name: Run exact offline source-native fixtures, isolated nonroot
+        id: qualify
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The script compiles the exact library test binary once, then
+          # creates a separate loopback-only namespace before running each
+          # requested profile as the actual nonroot runner with env -i.
+          # Missing tools, failed/zero named tests and unavailable isolation
+          # must fail the job. A successful result is NOT signed/native E2E.
+          bash scripts/project-task-native-qualification.sh npm cargo go python 2>&1 | tee "$EVIDENCE/native-execution.log"
+
+      - name: Retain source and setup receipts (non-admitting)
+        if: ${{ always() && (steps.source.outcome == 'success' || steps.source.outcome == 'failure') }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: ge452-source-setup-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/ge452-native-qualification-${{ github.run_id }}-${{ github.run_attempt }}/source.txt
+            ${{ runner.temp }}/ge452-native-qualification-${{ github.run_id }}-${{ github.run_attempt }}/expected-paths.txt
+            ${{ runner.temp }}/ge452-native-qualification-${{ github.run_id }}-${{ github.run_attempt }}/actual-paths.txt
+            ${{ runner.temp }}/ge452-native-qualification-${{ github.run_id }}-${{ github.run_attempt }}/system-dependencies.tsv
+            ${{ runner.temp }}/ge452-native-qualification-${{ github.run_id }}-${{ github.run_attempt }}/tool-inventory.tsv
+            ${{ runner.temp }}/ge452-native-qualification-${{ github.run_id }}-${{ github.run_attempt }}/locked-fetch.log
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Retain actual isolated execution log (non-admitting)
+        if: ${{ always() && (steps.qualify.outcome == 'success' || steps.qualify.outcome == 'failure') }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: ge452-native-execution-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ge452-native-qualification-${{ github.run_id }}-${{ github.run_attempt }}/native-execution.log
+          if-no-files-found: error
+          retention-days: 14
