@@ -129,17 +129,22 @@ try {
     if (!request) return;
     pending.delete(message.id);
     clearTimeout(request.timer);
-    if (message.error) request.reject(new Error(JSON.stringify(message.error)));
+    if (message.error)
+      request.reject(
+        new Error(
+          `${request.method}: ${JSON.stringify(message.error)}${request.label ? ` [${request.label}]` : ""}`,
+        ),
+      );
     else request.resolve(message.result);
   });
-  const send = (method, params = {}) =>
+  const send = (method, params = {}, label) =>
     new Promise((resolve, reject) => {
       const id = ++sequence,
         timer = setTimeout(() => {
           pending.delete(id);
           reject(new Error(method + " timed out"));
         }, 45000);
-      pending.set(id, { resolve, reject, timer });
+      pending.set(id, { resolve, reject, timer, method, label });
       socket.send(JSON.stringify({ id, method, params }));
     });
   await send("Page.enable");
@@ -150,12 +155,16 @@ try {
     deviceScaleFactor: 1,
     mobile: false,
   });
-  const evaluate = async (expression) => {
-    const result = await send("Runtime.evaluate", {
-      expression,
-      returnByValue: true,
-      awaitPromise: true,
-    });
+  const evaluate = async (expression, label) => {
+    const result = await send(
+      "Runtime.evaluate",
+      {
+        expression,
+        returnByValue: true,
+        awaitPromise: true,
+      },
+      label ?? expression.slice(0, 160),
+    );
     if (result.exceptionDetails)
       throw new Error(JSON.stringify(result.exceptionDetails));
     return result.result.value;
@@ -462,8 +471,15 @@ try {
   );
   await click(editor);
   await send("Input.insertText", { text: "Unsent browser draft" });
-  await evaluate(
-    `Object.assign(window,{heldOriginalEditor:document.querySelector(${JSON.stringify(editor)})})`,
+  // Keep the exact live DOM object in the browser only. Returning Window
+  // from Object.assign triggers unbounded CDP by-value serialization.
+  // The bounded boolean receipt establishes that the actual editor existed.
+  assert.equal(
+    await evaluate(
+      `(()=>{const element=document.querySelector(${JSON.stringify(editor)});if(!(element instanceof HTMLTextAreaElement))return false;window.heldOriginalEditor=element;return true;})()`,
+      "capture actual MR draft editor identity",
+    ),
+    true,
   );
   const editorPoint = await rect(editor);
   await send("Input.dispatchMouseEvent", {
