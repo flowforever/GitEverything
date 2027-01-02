@@ -24,8 +24,8 @@ jobs:
     runs-on: macos-26-intel
     timeout-minutes: 75
     env:
-      GE_PARENT: 61561a597901e518cc38a2ede3004fedac374c3d
-      GE_PARENT_TREE: beccc325e51422e7c96c73a6362289bcb21233b7
+      GE_PARENT: b768f7120e444a38eeb690c45bee642dd1dbe9c0
+      GE_PARENT_TREE: 71d20428bf0c452d6fd6bab26a46588ac9336e61
       GE_WORKFLOW_PATH: .github/workflows/e2e-ge458-native-terminal-macos-qualification.yml
       GE_TARGET: x86_64-apple-darwin
       GE_RUST_VERSION: '1.101.0'
@@ -90,9 +90,8 @@ jobs:
           runner="test/e2e/native-terminal-qualification/run-macos.py"
           workflow=e["GE_WORKFLOW_PATH"]
           changed={path:status for status,path in (line.split("\t") for line in git("diff-tree","--no-commit-id","-r","--name-status","HEAD^","HEAD").splitlines())}
-          assert changed=={terminal:"M",runner:"M",workflow:"M"}
-          fixed={terminal:("9d880a0a0b525d5b61cd76d53fa77e97c6a43dd4",88123,"a511ca7da391ce22eead6bf4e4e09df9e677fcc47f02265417ce6a0a0110b977"),
-              runner:("f2bc1462920b1aff752692c71e2de84ec983d077",12648,"5c9002dc36d8993182c0935f389ce851f6dfd8c09fdf4cb3a50d696ec7fa5ea6")}
+          assert changed=={runner:"M",workflow:"M"}
+          fixed={runner:("0604bf4e952e4c573f21bbf37a6fab58382cbc4e",12972,"92d3cd1c5260867bef3e91a8818817d4f6bc2f5d4e2138db9d0295c90a2c6809")}
           files={}
           for path,(blob,length,sha) in fixed.items():
               f=pathlib.Path(path); raw=f.read_bytes()
@@ -101,15 +100,16 @@ jobs:
               files[path]={"blob":blob,"bytes":length,"sha256":sha}
           prior=subprocess.check_output(["git","show","HEAD^:"+terminal])
           raw=pathlib.Path(terminal).read_bytes()
-          assert git("rev-parse","HEAD^:"+terminal)=="51319d0308bf89338d08984441568e3970fe4aaf"
-          assert len(prior)==87024 and hashlib.sha256(prior).hexdigest()=="b7f62592dbb3e39f1b0e6bc039d194d486defeefa0410db663bf944789d2d7a7"
-          assert prior[:49685]==raw[:49685] and hashlib.sha256(raw[:49685]).hexdigest()=="70604c87cfc9b62652ded877ef365f2dfce593ba30b985409e7c55e6e9e6a634", "Existing Linux V6 fixture or production prefix changed"
+          assert git("rev-parse","HEAD^:"+terminal)=="9d880a0a0b525d5b61cd76d53fa77e97c6a43dd4"
+          assert git("rev-parse","HEAD:"+terminal)=="9d880a0a0b525d5b61cd76d53fa77e97c6a43dd4" and git("hash-object",terminal)=="9d880a0a0b525d5b61cd76d53fa77e97c6a43dd4"
+          assert prior==raw and len(raw)==88123 and hashlib.sha256(raw).hexdigest()=="a511ca7da391ce22eead6bf4e4e09df9e677fcc47f02265417ce6a0a0110b977"
+          assert hashlib.sha256(raw[:49685]).hexdigest()=="70604c87cfc9b62652ded877ef365f2dfce593ba30b985409e7c55e6e9e6a634", "Existing Linux V6 fixture or production prefix changed"
           prior_runner=subprocess.check_output(["git","show","HEAD^:"+runner])
-          assert git("rev-parse","HEAD^:"+runner)=="9e43badc528b020c8603bcfb59193046751329d9"
-          assert len(prior_runner)==9797 and hashlib.sha256(prior_runner).hexdigest()=="033130257c75682b8bad1c2fb3230855ca727c5c89b1d7668725bc5246beea19"
+          assert git("rev-parse","HEAD^:"+runner)=="f2bc1462920b1aff752692c71e2de84ec983d077"
+          assert len(prior_runner)==12648 and hashlib.sha256(prior_runner).hexdigest()=="5c9002dc36d8993182c0935f389ce851f6dfd8c09fdf4cb3a50d696ec7fa5ea6"
           prefix=raw[:23383]
           assert hashlib.sha1(b"blob "+str(len(prefix)).encode()+b"\x00"+prefix).hexdigest()=="f8390e3cea24e93c78d774339868aefa86c3bded"
-          locked={"src-tauri/src/pty.rs":"0cb6d1e69c62859abfa7dc4a3ed5db385e34038b",
+          locked={terminal:"9d880a0a0b525d5b61cd76d53fa77e97c6a43dd4","src-tauri/src/pty.rs":"0cb6d1e69c62859abfa7dc4a3ed5db385e34038b",
               "src-tauri/src/git/runner.rs":"f8426d23dfc04b0e7b14ce03f1acfa109eb26ffe",
               "src-tauri/src/agent.rs":"ce93cdc30775e2ea7b35b4e921830121579082d9",
               "src-tauri/src/extensions/broker/project_context/native_issuer.rs":"a329f338cd5c444d52bd3f9b8db4c6590a3286fc",
@@ -124,7 +124,7 @@ jobs:
               "scripts/e2e-native-workspace-terminal.mjs":"83a295360f5c41e9906ed22b360a7a6c52fb42e6"}
           for p,blob in locked.items():
               assert git("rev-parse","HEAD^:"+p)==blob and git("rev-parse","HEAD:"+p)==blob and git("hash-object",p)==blob
-          assert git("rev-parse","HEAD^:"+workflow)=="f832c15da5c928562c9c2fdf3cd5e31f7ace44ba"
+          assert git("rev-parse","HEAD^:"+workflow)=="917a139ed8395f20444aef2e6f3fe2748520f36b"
           raw=pathlib.Path(workflow).read_bytes();blob=git("rev-parse","HEAD:"+workflow)
           assert git("hash-object",workflow)==blob
           files[workflow]={"blob":blob,"bytes":len(raw),"sha256":hashlib.sha256(raw).hexdigest()}
@@ -142,7 +142,7 @@ jobs:
           set -euo pipefail
           /usr/bin/sw_vers | tee "$GE_EVIDENCE/sw-vers.txt"
           /usr/bin/uname -a | tee "$GE_EVIDENCE/uname.txt"
-          test "$(git hash-object test/e2e/native-terminal-qualification/run-macos.py)" = f2bc1462920b1aff752692c71e2de84ec983d077
+          test "$(git hash-object test/e2e/native-terminal-qualification/run-macos.py)" = 0604bf4e952e4c573f21bbf37a6fab58382cbc4e
           canonical_temp="$(python3 -c 'import os,pathlib; print(pathlib.Path(os.environ["RUNNER_TEMP"]).resolve(strict=True))')"
           root="$canonical_temp/ge458-macos-native-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-preflight"
           status=0
@@ -302,7 +302,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git hash-object test/e2e/native-terminal-qualification/run-macos.py)" = f2bc1462920b1aff752692c71e2de84ec983d077
+          test "$(git hash-object test/e2e/native-terminal-qualification/run-macos.py)" = 0604bf4e952e4c573f21bbf37a6fab58382cbc4e
           status=0
           python3 -B test/e2e/native-terminal-qualification/run-macos.py --root "$GE_RUNTIME_ROOT" --binary-sha256 "$GE_BINARY_SHA256" \
             2>&1 | tee "$GE_EVIDENCE/native-runtime.log" || status=$?
@@ -328,7 +328,9 @@ jobs:
               return p
           early=proof(pre,True,"sandbox-preflight.sb");runtime=proof(text,False,"sandbox-runtime.sb")
           assert early["probeFixtureRetired"] is True and early["strictFreshNativeFixture"] is False and early["actualNativeProcessSandboxProbe"] is False
+          assert early["probeCacheRosterDiagnosticOnly"] is True and isinstance(early["probeCacheRosterTruncated"],bool)
           assert runtime["probeFixtureRetired"] is False and runtime["strictFreshNativeFixture"] is True and runtime["actualNativeProcessSandboxProbe"] is True and runtime["probeCacheRoster"]==[]
+          assert runtime["probeCacheRosterDiagnosticOnly"] is False and runtime["probeCacheRosterTruncated"] is False
           assert early["fixture"]!=runtime["fixture"]
           assert pathlib.Path(early["fixture"]).parent.name.endswith("-preflight")
           assert pathlib.Path(runtime["fixture"]).parent.name.endswith("-runtime")
@@ -337,7 +339,7 @@ jobs:
           for row in roster:
               assert set(row)=={"path","kind"} and row["kind"] in ("directory","file") and len(row["path"])<=240
               p=pathlib.PurePosixPath(row["path"]);assert not p.is_absolute() and p.as_posix()==row["path"]
-              assert all(part not in (".","..") and re.fullmatch(r"[A-Za-z0-9._ -]+",part) for part in p.parts)
+              assert len(p.parts)<=6 and all(part not in (".","..") and re.fullmatch(r"[A-Za-z0-9._ -]+",part) for part in p.parts)
           assert f"Held macOS qualification binary SHA256: {e['GE_BINARY_SHA256']}" in text
           assert "GE_NATIVE_TERMINAL_MACOS_CORE_QUALIFICATION: real macOS PTYs, held checkout proof, independent streamed sessions, resize, exact process identities/reap; UI consent/installed package NOT tested" in text
           assert "test result: ok. 1 passed; 0 failed; 0 ignored;" in text

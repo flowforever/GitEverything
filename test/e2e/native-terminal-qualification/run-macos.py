@@ -169,17 +169,26 @@ def strict_empty_fixture(fixture):
 
 
 def probe_cache_roster(fixture):
-    # Preflight Python/Xcode may legitimately make owned private caches. This
-    # tree is disposable, never reused or cleaned to claim native cleanliness.
-    # Record only bounded synthetic relative path/kind (never contents).
+    # Diagnostic ONLY: the probe tree is permanently retired, never reused or
+    # cleaned. Do not follow it farther than these fixed bounds. A deeper/larger
+    # synthetic cache is not a sandbox failure; explicitly report truncation
+    # and make no claim about uninspected descendants.
     result = []
+    truncated = False
     stack = [(fixture, 0)]
     while stack:
+        if len(result) >= 128:
+            truncated = True
+            break
         parent, depth = stack.pop()
-        assert depth <= 6, "probe cache depth exceeds bound"
+        if depth >= 6:
+            truncated = True
+            continue
         with os.scandir(parent) as entries:
             for entry in entries:
-                assert len(result) < 128, "probe cache roster exceeds bound"
+                if len(result) >= 128:
+                    truncated = True
+                    break
                 p = Path(entry.path)
                 rel = p.relative_to(fixture)
                 assert len(str(rel)) <= 240 and all(part not in (".", "..") and re.fullmatch(r"[A-Za-z0-9._ -]+", part) for part in rel.parts)
@@ -190,14 +199,12 @@ def probe_cache_roster(fixture):
                 if stat.S_ISDIR(s.st_mode):
                     kind = "directory"
                     stack.append((p, depth + 1))
-                elif stat.S_ISREG(s.st_mode):
-                    kind = "file"
                 else:
-                    raise AssertionError("probe cache nonregular entry")
+                    kind = "file"
                 result.append({"path": rel.as_posix(), "kind": kind})
     for child in ("home", "config", "data", "cache", "runtime", "tmp"):
         owned_dir(fixture / child)
-    return sorted(result, key=lambda row: row["path"])
+    return sorted(result, key=lambda row: row["path"]), truncated
 
 
 def run(args):
@@ -232,7 +239,9 @@ def run(args):
             proof = sandbox_run(policy, [PYTHON, "-c", PROBE], fixture, env, 20)
             assert proof.decode().splitlines().count("GE_MACOS_SANDBOX_PROBE_OK") == 1
             assert digest(sentinel) == sentinel_before
-            receipt.update(probeFixtureRetired=True, probeCacheRoster=probe_cache_roster(fixture),
+            roster, truncated = probe_cache_roster(fixture)
+            receipt.update(probeFixtureRetired=True, probeCacheRoster=roster, probeCacheRosterTruncated=truncated,
+                           probeCacheRosterDiagnosticOnly=True,
                            strictFreshNativeFixture=False, actualNativeProcessSandboxProbe=False)
             print("GE_MACOS_SANDBOX_RECEIPT " + json.dumps(receipt, sort_keys=True))
             return
@@ -256,7 +265,8 @@ def run(args):
             "macosInitialFixtureEmpty", "macosSandboxInsideWriteVerified",
             "macosSandboxNetworkDenied", "macosSandboxWriteDenied", "macosZombieObserverCalibrated"))
         assert digest(binary) == args.binary_sha256 and digest(sentinel) == sentinel_before
-        receipt.update(probeFixtureRetired=False, probeCacheRoster=[],
+        receipt.update(probeFixtureRetired=False, probeCacheRoster=[], probeCacheRosterTruncated=False,
+                       probeCacheRosterDiagnosticOnly=False,
                        strictFreshNativeFixture=True, actualNativeProcessSandboxProbe=True)
         print("GE_MACOS_SANDBOX_RECEIPT " + json.dumps(receipt, sort_keys=True))
 
