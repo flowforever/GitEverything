@@ -45,7 +45,9 @@ import { PrFilesPane } from "@/features/pulls/RemotePrViewParts";
 import { ReviewNavMetadata } from "@/features/pulls/ReviewNavMetadata";
 import { ReviewOpenLocally } from "@/features/pulls/ReviewOpenLocally";
 import { DetachedWindowChrome } from "@/features/review-windows/DetachedWindowChrome";
+import { ReviewScrollScope } from "@/features/review-windows/ReviewScrollScope";
 import { useAvailableActions, useHotkeysListener } from "@/lib/hotkeys/hotkeys";
+import { MrDocumentDraftScope } from "@/lib/pulls/mr-document-drafts";
 import "@/features/pulls/review-workbench.css";
 import {
   branchRulesOptions,
@@ -193,7 +195,8 @@ const heldPermit =
         paths: new Map(heldFiles.map((f) => [f.path, f.path])),
       }
     : null;
-const heldReads: { command: string; path?: string }[] = [];
+const heldReads: { command: string; path?: string; exactRevision?: boolean }[] =
+  [];
 if (heldMrRoute) {
   Object.assign(window, {
     heldPairProbe: {
@@ -394,6 +397,33 @@ installTransport({
           isTruncated: false,
         } as T;
       }
+    }
+    if (heldMrRoute && command === "forge_pr_diff") {
+      const revision = args?.expectedComparison as
+        | {
+            headSha?: string;
+            targetBranch?: string;
+            refs?: { baseSha?: string; startSha?: string; headSha?: string };
+          }
+        | undefined;
+      const exact =
+        args?.repoPath === repoPath &&
+        args?.number === identity.number &&
+        args?.lens === "origin" &&
+        revision?.headSha === headSha &&
+        revision?.targetBranch === "master" &&
+        revision?.refs?.baseSha === heldBase &&
+        revision?.refs?.startSha === "c".repeat(40) &&
+        revision?.refs?.headSha === headSha;
+      heldReads.push({
+        command: "fixture_revision_diff_receipt",
+        exactRevision: exact,
+      });
+      if (!exact)
+        throw new Error(
+          "Held MR retained route refused non-exact revision patch",
+        );
+      return conversationData.get(command) as T;
     }
     if (productionReview && conversationData.has(command))
       return conversationData.get(command) as T;
@@ -1222,15 +1252,33 @@ function mountFixture(shell: HTMLElement) {
             <DetachedReviewFixture />
           ) : (
             <DocumentationFrame
-              renderContent={(host, reviewChatHost) => (
-                <RemotePrView
-                  repoPath={repoPath}
-                  number={identity.number}
-                  titlebarHost={host}
-                  reviewChatHost={reviewChatHost}
-                  retainedDocument={reviewCenter}
-                />
-              )}
+              renderContent={(host, reviewChatHost) => {
+                const ownerId = documentId(identity);
+                const view = (
+                  <RemotePrView
+                    repoPath={repoPath}
+                    number={identity.number}
+                    titlebarHost={host}
+                    reviewChatHost={reviewChatHost}
+                    retainedDocument={reviewCenter || heldMrRoute}
+                    retainedAttachmentHost={
+                      heldMrRoute
+                        ? JSON.stringify([ownerId, repoPath])
+                        : undefined
+                    }
+                  />
+                );
+                // Match the actual ReviewDocumentPanels retained review owner.
+                return heldMrRoute ? (
+                  <ReviewScrollScope id={ownerId}>
+                    <MrDocumentDraftScope id={ownerId}>
+                      {view}
+                    </MrDocumentDraftScope>
+                  </ReviewScrollScope>
+                ) : (
+                  view
+                );
+              }}
             />
           )}
         </HeldMrPairPermitContext.Provider>

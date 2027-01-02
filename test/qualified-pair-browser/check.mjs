@@ -183,7 +183,7 @@ try {
     const describe=e=>{if(!e)return null;const r=e.getBoundingClientRect();const x=r.left+r.width/2,y=r.top+r.height/2;const top=document.elementFromPoint(x,y);return {tag:e.tagName,id:e.id,role:e.getAttribute("role"),slot:e.getAttribute("data-slot"),label:e.getAttribute("aria-label"),className:String(e.className).slice(0,150),rect:{x:r.x,y:r.y,width:r.width,height:r.height},visibility:getComputedStyle(e).visibility,top:top?{tag:top.tagName,slot:top.getAttribute("data-slot"),className:String(top.className).slice(0,150)}:null}};
     const host=document.querySelector(${JSON.stringify(focusHostSelector)});
     const dialog=document.querySelector('[role="dialog"]');
-    return {url:location.href,active:describe(document.activeElement),host:describe(host),hostOwnsFocus:!!host?.contains(document.activeElement),gotoReady:document.querySelector("[data-goto-ready]")?.getAttribute("data-goto-ready"),dialog:describe(dialog),dialogText:dialog?.textContent?.slice(0,240),numericInput:describe(dialog?.querySelector('input[inputmode="numeric"]')),visibleRows:[...(host?.querySelectorAll("tr.diff-line[data-line]")??[])].filter(row=>{const r=row.getBoundingClientRect();return r.bottom>0&&r.top<innerHeight}).slice(0,4).map(row=>({index:row.getAttribute("data-line"),rect:describe(row)?.rect})),probe:window.heldPairProbe};
+    return {url:location.href,active:describe(document.activeElement),host:describe(host),hostOwnsFocus:!!host?.contains(document.activeElement),gotoReady:document.querySelector("[data-goto-ready]")?.getAttribute("data-goto-ready"),dialog:describe(dialog),dialogText:dialog?.textContent?.slice(0,240),numericInput:describe(dialog?.querySelector('input[inputmode="numeric"]')),visibleRows:[...(host?.querySelectorAll("tr.diff-line[data-line]")??[])].filter(row=>{const r=row.getBoundingClientRect();return r.bottom>0&&r.top<innerHeight}).slice(0,4).map(row=>({index:row.getAttribute("data-line"),rect:describe(row)?.rect})),probe:window.heldPairProbe,realMr:window.heldMrProbe?{reads:window.heldMrProbe.reads.slice(-40),copies:window.heldMrProbe.copies.slice(-3),files:window.heldMrProbe.files}:null};
   })()`);
   closeBrowser = () => send("Browser.close");
   const mouse = async ({ x, y }, modifiers = 0) => {
@@ -373,6 +373,13 @@ try {
         );
         const files = await evaluate("window.heldMrProbe.files");
         assert.equal(files.length, 20);
+        await until(
+          () =>
+            evaluate(
+              'window.heldMrProbe.reads.some(r=>r.command==="fixture_revision_diff_receipt"&&r.exactRevision===true)',
+            ),
+          "actual retained MR query exact revision receipt",
+        );
         for (const [index, f] of files.entries()) {
           const started = performance.now();
           await select(f.path);
