@@ -1,0 +1,17 @@
+{
+  "kind": "feature",
+  "rationale": "Optional compiled Terminal plugin. Initial native exact checkout selection/consent, volatile owner/epoch-scoped approval with native Git reproof for subsequent deliberate new tabs, trusted detached registry owner and confirmed document/disable teardown. Real session tabs, drag/keyboard/context menu and separate native project task output; never auto-run. Local synthetic tests only, no native/history admission. Session model tests remain part of the ordinary focused suite; registered contract selectors exercise the actual panel. Native fixture is not yet admitted.",
+  "fragments": [
+    "changelog.d/added-workspace-terminal.md"
+  ],
+  "cases": [
+    "GE-APP-008",
+    "GE-SEC-003"
+  ],
+  "assertions": [
+    "scripts/builtin-plugins.test.mjs",
+    "src/test/extensions-settings.test.tsx",
+    "src/test/workspace-terminal-panel.test.tsx",
+    "scripts/e2e-native-workspace-terminal.mjs"
+  ]
+}

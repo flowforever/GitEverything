@@ -27,6 +27,7 @@ enum Phase {
 
 struct Entry {
     label: String,
+    terminal_owner: uuid::Uuid,
     snapshot: Value,
     phase: Phase,
     parked: bool,
@@ -61,6 +62,34 @@ fn checkout_id(path: &str) -> Result<String, String> {
     Ok(serde_json::json!(["repository", normalized.trim_end_matches('/')]).to_string())
 }
 
+/// Trusted native registration of a detached checkout. The caller still
+/// needs independent exact native folder selection and Git registration proof;
+/// a renderer-provided snapshot is not shell execution authority.
+pub(crate) fn terminal_owner(window:&WebviewWindow)->Result<(uuid::Uuid,String),String>{
+    let state=window.app_handle().try_state::<RepoWindows>().ok_or("Repository window registry unavailable")?;
+    let entries=state.entries()?;
+    let (key,entry)=entries.iter().find(|(_,entry)|entry.label==window.label()&&entry.phase==Phase::Active)
+        .ok_or("Detached repository window is not active")?;
+    let path=entry.snapshot["document"]["repoPath"].as_str().ok_or("Missing checkout identity")?;
+    if &checkout_id(path)?!=key{return Err("Detached checkout identity changed".into())}
+    Ok((entry.terminal_owner,path.to_owned()))
+}
+pub(crate) fn terminal_main_checkout_available(window:&WebviewWindow,path:&str)->Result<bool,String>{
+    require_main(window)?;
+    let state=window.app_handle().try_state::<RepoWindows>().ok_or("Repository window registry unavailable")?;
+    let normalize=|p:&str|->Result<String,String>{
+        #[cfg(windows)] let p=dunce::simplified(std::path::Path::new(p)).to_string_lossy();
+        #[cfg(windows)] let p=p.as_ref();
+        checkout_id(p)
+    };
+    let key=normalize(path)?;
+    let entries=state.entries()?;
+    for entry in entries.values(){
+        let checkout=entry.snapshot["document"]["repoPath"].as_str().ok_or("Missing checkout identity")?;
+        if normalize(checkout)?==key{return Ok(false)}
+    }
+    Ok(true)
+}
 fn snapshot_key(snapshot: &Value) -> Result<String, String> {
     if snapshot.to_string().len() > 4 * 1024 * 1024 {
         return Err("This repository tab is too large to move.".into());
@@ -72,6 +101,10 @@ fn snapshot_key(snapshot: &Value) -> Result<String, String> {
 pub async fn repo_window_open(window: WebviewWindow, snapshot: Value) -> Result<String, String> {
     require_main(&window)?;
     let key = snapshot_key(&snapshot)?;
+    let checkout=snapshot["document"]["repoPath"].as_str().ok_or("Missing repository checkout.")?;
+    if !crate::extensions::broker::project_context::native_issuer::terminal::confirm_document_change(&window,checkout).await?{
+        return Err("Repository move cancelled".into())
+    }
     let title: String = snapshot["document"]["repoName"]
         .as_str().unwrap_or("Repository").chars().filter(|ch| !ch.is_control()).take(200).collect();
     let app = window.app_handle();
@@ -82,7 +115,7 @@ pub async fn repo_window_open(window: WebviewWindow, snapshot: Value) -> Result<
         if entries.contains_key(&key) {
             return Err("This checkout already has a window.".into());
         }
-        entries.insert(key.clone(), Entry { label: label.clone(), snapshot, phase: Phase::Booting, parked: false });
+        entries.insert(key.clone(), Entry { label: label.clone(), terminal_owner: uuid::Uuid::new_v4(), snapshot, phase: Phase::Booting, parked: false });
     }
     let builder = WebviewWindowBuilder::new(app, &label, WebviewUrl::App("index.html".into()))
         .title(title).inner_size(1050.0, 740.0).min_inner_size(640.0, 600.0).visible(false);
@@ -233,6 +266,10 @@ pub async fn repo_window_focus(
 #[tauri::command]
 pub async fn repo_window_return(window: WebviewWindow, snapshot: Value) -> Result<(), String> {
     let key = snapshot_key(&snapshot)?;
+    let checkout=snapshot["document"]["repoPath"].as_str().ok_or("Missing repository checkout.")?;
+    if !crate::extensions::broker::project_context::native_issuer::terminal::confirm_document_change(&window,checkout).await?{
+        return Err("Repository move cancelled".into())
+    }
     let app = window.app_handle();
     let state = app.state::<RepoWindows>();
     {
@@ -317,7 +354,12 @@ pub async fn repo_window_set_parked(window: WebviewWindow, parked: bool) -> Resu
 
 pub fn forget(app: &AppHandle, label: &str) {
     if let Ok(mut entries) = app.state::<RepoWindows>().entries() {
+        let terminal_owner=entries.values().find(|entry|entry.label==label).map(|entry|entry.terminal_owner);
         entries.retain(|_, entry| entry.label != label);
+        // Native window destruction is the independent final cleanup fence.
+        if let Some(owner)=terminal_owner{
+            crate::extensions::broker::project_context::native_issuer::terminal::retire_owner(app,owner);
+        }
         app.state::<crate::state::AppState>()
             .set_parked_repo_writes(entries.values().any(|entry| entry.parked));
     }

@@ -25,6 +25,7 @@ const BUILTINS: &[Descriptor] = &[
     Descriptor { id:"ge.project.ruby", name:"Ruby Project Tools", capabilities:&["project.ruby.discover"] },
     Descriptor { id:"ge.project.cmake", name:"CMake Project Tools", capabilities:&["project.cmake.discover"] },
     Descriptor { id:"ge.project.make", name:"Make Project Tools", capabilities:&["project.make.discover"] },
+    Descriptor { id:"ge.repo-terminal", name:"Terminal", capabilities:&["repo.terminal.interactive"] },
 
 ];
 fn descriptor(id:&str)->Option<Descriptor>{BUILTINS.iter().copied().find(|d|d.id==id)}
@@ -39,6 +40,9 @@ pub struct BuiltinEntry {
 #[serde(rename_all="camelCase",deny_unknown_fields)]
 pub struct BuiltinToggle {
     id:String, version:String, expected_digest:String, expected_epoch:u64,
+}
+impl BuiltinToggle {
+    pub(crate) fn is_terminal(&self)->bool{self.id=="ge.repo-terminal"}
 }
 fn entry(d:Descriptor,r:&Registry,version:&str)->BuiltinEntry {
     // Descriptor identity bound to release, not a binary signature or grant.
@@ -113,7 +117,7 @@ mod tests {
         let path=fs::canonicalize(dir.path()).unwrap();
         let store=Store::new(path.clone(),"0.15.0".into(),"0.15.0".into());
         let default=store.list().unwrap();assert!(!default.developer_mode);
-        let rows=default.built_ins.unwrap();assert_eq!(rows.len(),14);
+        let rows=default.built_ins.unwrap();assert_eq!(rows.len(),15);
         assert!(rows.iter().all(|r|r.enabled));assert_eq!(rows[0].digest.len(),64);
         let disabled=store.set_builtin_enabled(identity(&rows[0]),false).unwrap().built_ins.unwrap();
         assert!(!disabled[0].enabled);assert!(disabled[1].enabled);

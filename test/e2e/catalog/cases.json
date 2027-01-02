@@ -330,7 +330,9 @@
         "src/test/polyglot-project-rail.test.tsx",
         "scripts/native-polyglot-run-contract.test.mjs",
         "scripts/polyglot-project-discovery.test.mjs",
-        "scripts/jvm-project-runner-contract.test.mjs"
+        "scripts/jvm-project-runner-contract.test.mjs",
+        "src/test/workspace-terminal-panel.test.tsx",
+        "scripts/e2e-native-workspace-terminal.mjs"
       ],
       "verified_results": [],
       "gaps": [
@@ -3351,7 +3353,9 @@
         "scripts/polyglot-project-discovery.test.mjs",
         "scripts/jvm-project-runner-contract.test.mjs",
         "scripts/native-node-artifact-contract.test.mjs",
-        "scripts/installed-source-session.test.mjs"
+        "scripts/installed-source-session.test.mjs",
+        "src/test/workspace-terminal-panel.test.tsx",
+        "scripts/e2e-native-workspace-terminal.mjs"
       ],
       "verified_results": [],
       "gaps": [

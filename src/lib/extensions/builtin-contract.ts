@@ -22,6 +22,7 @@ export const BUILTIN_CONTRIBUTIONS = Object.freeze({
   "ge.project.ruby": Object.freeze(["project.ruby.discover"] as const),
   "ge.project.cmake": Object.freeze(["project.cmake.discover"] as const),
   "ge.project.make": Object.freeze(["project.make.discover"] as const),
+  "ge.repo-terminal": Object.freeze(["repo.terminal.interactive"] as const),
 });
 export type BuiltinId = keyof typeof BUILTIN_CONTRIBUTIONS;
 export type BuiltinEntry = {

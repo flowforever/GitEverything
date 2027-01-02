@@ -1947,6 +1947,17 @@ describe("actual Settings built-in controls", () => {
       epoch,
       capabilities: [`project.${id}.discover`],
     })),
+    {
+      id: "ge.repo-terminal",
+      displayName: "Terminal",
+      version: "0.15.1",
+      digest: "e".repeat(64),
+      source: "builtin",
+      builtIn: true,
+      enabled: true,
+      epoch,
+      capabilities: ["repo.terminal.interactive"],
+    },
   ];
   it("toggles one exact compiled row while Developer Mode remains off", async () => {
     const updated = rows.map((row, index) => ({

@@ -20,7 +20,7 @@ const rows = () =>
   }));
 test("built-in entries independently enable navigation and repository tasks", () => {
   const state = rows();
-  assert.equal(builtinEntries(state)?.length, 14);
+  assert.equal(builtinEntries(state)?.length, 15);
   state[0].enabled = false;
   assert.equal(builtinEnabled(state, "ge.code-navigation.typescript"), false);
   assert.equal(builtinEnabled(state, "ge.repo-tasks"), true);
@@ -50,7 +50,7 @@ test("decoded descriptor copies cannot mutate the host contract", () => {
   const state = rows();
   const actual = builtinEntries(state);
   actual[0].capabilities.push("process.launch");
-  assert.equal(builtinEntries(rows()).length, 14);
+  assert.equal(builtinEntries(rows()).length, 15);
   assert.equal(
     BUILTIN_CONTRIBUTIONS["ge.code-navigation.typescript"].length,
     3,
@@ -71,4 +71,20 @@ test("each language built-in toggles independent preference without granting exe
         .every((other) => builtinEnabled(state, other)),
     );
   }
+});
+
+test("Terminal preference is independently revocable and carries no guest command capability", () => {
+  const state = rows().map((row) => ({
+    ...row,
+    enabled: row.id !== "ge.repo-terminal",
+  }));
+  assert.equal(builtinEnabled(state, "ge.repo-terminal"), false);
+  assert.equal(builtinEnabled(state, "ge.repo-tasks"), true);
+  assert.deepEqual(BUILTIN_CONTRIBUTIONS["ge.repo-terminal"], [
+    "repo.terminal.interactive",
+  ]);
+  assert.equal(
+    builtinEntries(rows().filter((row) => row.id !== "ge.repo-terminal")),
+    null,
+  );
 });

@@ -105,6 +105,9 @@ pub async fn extension_install_directory(app:AppHandle,window:tauri::WebviewWind
 #[tauri::command]
 pub async fn extension_set_builtin_enabled(app:AppHandle,window:tauri::WebviewWindow,identity:registry::BuiltinToggle,enabled:bool)->Result<RegistryState>{
     management_window(window.label())?;
+    let _terminal_disable=if identity.is_terminal()&&!enabled{
+        Some(broker::project_context::native_issuer::terminal::confirm_disable(&window).await?)
+    }else{None};
     let result=operation(app.clone(),move |store|store.set_builtin_enabled(identity,enabled)).await;
     broker::project_context::native_issuer::invalidate_app(&app);
     // Re-read native state even if the OS reports a post-commit error.

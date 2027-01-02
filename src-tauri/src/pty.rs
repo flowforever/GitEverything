@@ -530,12 +530,50 @@ pub async fn pty_open(
     opts: PtyOpts,
     on_event: Channel<PtyEvent>,
 ) -> AppResult<()> {
-    let BuiltCommand {
-        mut cmd,
-        tip,
-        cleanup,
-        tree_kill,
-    } = build_command(&opts).await?;
+    reject_workspace_id(&id)?;
+    let built = build_command(&opts).await?;
+    open_built(&state, id, opts.cols, opts.rows, built, on_event)
+}
+
+const WORKSPACE_PTY_PREFIX: &str = "ge-workspace-terminal:";
+fn reject_workspace_id(id: &str) -> AppResult<()> {
+    if id.starts_with(WORKSPACE_PTY_PREFIX) {
+        return Err(AppError::Command("Use the scoped workspace terminal host".into()));
+    }
+    Ok(())
+}
+
+/// Only compiled workspace terminal issuer calls these. The legacy IPC path
+/// cannot impersonate this namespace; external plugins have no PTY capability.
+pub(crate) async fn workspace_shell(
+    state: &PtyState, id: String, cwd: &std::path::Path, profile: &str,
+    cols: u16, rows: u16, on_event: Channel<PtyEvent>,
+    validate: impl FnOnce() -> AppResult<()>,
+) -> AppResult<()> {
+    if !id.starts_with(WORKSPACE_PTY_PREFIX) || cols == 0 || rows == 0 ||
+        cols > 1000 || rows > 1000 {
+        return Err(AppError::Command("Invalid workspace terminal dimensions or identity".into()));
+    }
+    let binary = match profile {
+        "default" => std::path::PathBuf::from(host_shell()),
+        "bash" if !cfg!(windows) => resolve_named(&["bash"], None).await.ok_or_else(|| AppError::Command("Bash not installed".into()))?,
+        "zsh" if !cfg!(windows) => resolve_named(&["zsh"], None).await.ok_or_else(|| AppError::Command("Zsh not installed".into()))?,
+        "fish" if !cfg!(windows) => resolve_named(&["fish"], None).await.ok_or_else(|| AppError::Command("Fish not installed".into()))?,
+        "powershell" if cfg!(windows) => resolve_named(&["pwsh", "powershell"], None).await.ok_or_else(|| AppError::Command("PowerShell not installed".into()))?,
+        "cmd" if cfg!(windows) => resolve_named(&["cmd"], None).await.ok_or_else(|| AppError::Command("Command Prompt unavailable".into()))?,
+        _ => return Err(AppError::Command("Unknown or unsupported shell profile".into())),
+    };
+    let mut cmd = CommandBuilder::new(binary);
+    cmd.cwd(cwd);
+    validate()?;
+    open_built(state, id, cols, rows, BuiltCommand {cmd, tip:None, cleanup:None, tree_kill:true}, on_event)
+}
+
+fn open_built(
+    state: &PtyState, id: String, cols: u16, rows: u16,
+    built: BuiltCommand, on_event: Channel<PtyEvent>,
+) -> AppResult<()> {
+    let BuiltCommand { mut cmd, tip, cleanup, tree_kill } = built;
     // portable-pty's CommandBuilder already inherits the parent environment, so we
     // only apply `sanitize_child_env`'s rewrites (it drops an inherited PWD and the
     // AppImage bundle's paths, which would misdirect host tools run in the terminal,
@@ -548,8 +586,8 @@ pub async fn pty_open(
     let pty_system = native_pty_system();
     let pair = pty_system
         .openpty(PtySize {
-            rows: opts.rows.max(1),
-            cols: opts.cols.max(1),
+            rows: rows.max(1),
+            cols: cols.max(1),
             pixel_width: 0,
             pixel_height: 0,
         })
@@ -693,8 +731,12 @@ pub async fn pty_open(
 /// caller discards write errors anyway, and `Exit` is what reports a dead terminal.
 #[tauri::command]
 pub fn pty_write(state: State<'_, PtyState>, id: String, data: String) -> AppResult<()> {
+    reject_workspace_id(&id)?;
+    write_inner(&state, &id, data)
+}
+pub(crate) fn write_inner(state: &PtyState, id: &str, data: String) -> AppResult<()> {
     let map = state.ptys.lock().unwrap();
-    if let Some(h) = map.get(&id) {
+    if let Some(h) = map.get(id) {
         queue_pty_input(&h.input, &h.queued, data.into_bytes());
     }
     Ok(())
@@ -711,9 +753,13 @@ pub fn pty_write(state: State<'_, PtyState>, id: String, data: String) -> AppRes
 /// owns the handle's child and temp-script halves regardless.
 #[tauri::command]
 pub fn pty_resize(state: State<'_, PtyState>, id: String, cols: u16, rows: u16) -> AppResult<()> {
+    reject_workspace_id(&id)?;
+    resize_inner(&state, &id, cols, rows)
+}
+pub(crate) fn resize_inner(state: &PtyState, id: &str, cols: u16, rows: u16) -> AppResult<()> {
     let master = {
         let map = state.ptys.lock().unwrap();
-        map.get(&id).map(|h| Arc::clone(&h.master))
+        map.get(id).map(|h| Arc::clone(&h.master))
     };
     if let Some(master) = master {
         let _ = master.lock().unwrap().resize(PtySize {
@@ -732,7 +778,15 @@ pub fn pty_resize(state: State<'_, PtyState>, id: String, cols: u16, rows: u16) 
 /// before deleting the temp script, so it runs detached rather than blocking UI.
 #[tauri::command]
 pub fn pty_close(state: State<'_, PtyState>, id: String) -> AppResult<()> {
-    let handle = state.ptys.lock().unwrap().remove(&id);
+    reject_workspace_id(&id)?;
+    close_inner(&state, &id)
+}
+pub(crate) fn has_live_inner(state:&PtyState,id:&str)->bool {
+    // A poisoned registry must never imply that there is no active process.
+    state.ptys.lock().map(|map|map.contains_key(id)).unwrap_or(true)
+}
+pub(crate) fn close_inner(state: &PtyState, id: &str) -> AppResult<()> {
+    let handle = state.ptys.lock().unwrap().remove(id);
     if let Some(h) = handle {
         std::thread::spawn(move || teardown_handle(h));
     }

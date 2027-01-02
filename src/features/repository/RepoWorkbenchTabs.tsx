@@ -235,6 +235,7 @@ export function RepoWorkbenchTabs({
   onSelect,
   showAutomation,
   showExtensions = false,
+  showTerminal = false,
   taskRunning,
   repositoryActions,
   renderHeader,
@@ -245,6 +246,7 @@ export function RepoWorkbenchTabs({
   onSelect: (tab: RepoTab) => void;
   showAutomation: boolean;
   showExtensions?: boolean;
+  showTerminal?: boolean;
   taskRunning: boolean;
   repositoryActions: RepositoryActions;
   renderHeader?: (
@@ -618,6 +620,15 @@ export function RepoWorkbenchTabs({
                 {t(label)}
               </TabsTrigger>
             ))}
+            {showTerminal && (
+              <TabsTrigger
+                value="terminal"
+                className="ge-repo-segment shrink-0 gap-1.5"
+              >
+                <TerminalIcon className="size-4" aria-hidden />
+                {t("Terminal")}
+              </TabsTrigger>
+            )}
             {showExtensions && (
               <TabsTrigger
                 value="extensions"

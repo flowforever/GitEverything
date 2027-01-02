@@ -5,6 +5,7 @@ import {
   interceptRepoWindowOpen,
 } from "@/features/repo-windows/ownership";
 import { focusDetachedReview } from "@/features/review-windows/bridge";
+import { interceptTerminalDocumentClose } from "@/features/terminal/terminal-lifecycle";
 import { recordDiagnostic } from "@/lib/diagnostics";
 import { repoOriginPath, validateRepo } from "@/lib/git/api/repo";
 import { normPath } from "@/lib/git/path";
@@ -97,7 +98,8 @@ export type RepoTab =
   | "code-todos"
   | "tasks"
   | "agent"
-  | "extensions";
+  | "extensions"
+  | "terminal";
 /** Total over {@link RepoTab}, so the runtime check below can't drift from the union. */
 const REPO_TAB_KEYS: Record<RepoTab, true> = {
   changes: true,
@@ -116,6 +118,7 @@ const REPO_TAB_KEYS: Record<RepoTab, true> = {
   tasks: true,
   agent: true,
   extensions: true,
+  terminal: true,
 };
 /** Narrows an untrusted value (a hydrated notification's target) to a real tab. */
 export function isRepoTab(v: unknown): v is RepoTab {
@@ -1323,6 +1326,16 @@ export const useUiStore = create<UiState>()((set, get) => {
     closeWorkDocument: (id) => {
       if (interceptSettingsLeave(() => get().closeWorkDocument(id))) return;
       const state = get();
+      const terminalDoc = state.workDocuments.repositories?.find(
+        (doc) => !doc.sourceSnapshot && repositoryDocumentId(doc) === id,
+      );
+      if (
+        terminalDoc &&
+        interceptTerminalDocumentClose(terminalDoc.repoPath, () =>
+          get().closeWorkDocument(id),
+        )
+      )
+        return;
       const next = closeDocument(state.workDocuments, id);
       if (pendingWorkDocumentConnectionId(state) === id) {
         // The pending connection has no repository view to navigate away from.

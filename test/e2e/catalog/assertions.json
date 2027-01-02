@@ -1047,6 +1047,22 @@
         {
           "path": "src/test/app-background-shell.test.tsx",
           "title": "registers the exact searchable Appearance anchor without indexing local media values"
+        },
+        {
+          "path": "src/test/workspace-terminal-panel.test.tsx",
+          "title": "never starts on mount; explicit clicks start distinct scoped shells, and Activity-style unmount retains them"
+        },
+        {
+          "path": "src/test/workspace-terminal-panel.test.tsx",
+          "title": "drag and keyboard reorder actual session tabs without new shell starts"
+        },
+        {
+          "path": "src/test/workspace-terminal-panel.test.tsx",
+          "title": "session context menu offers explicit rename, split and close actions"
+        },
+        {
+          "path": "src/test/workspace-terminal-panel.test.tsx",
+          "title": "whole-document close cancellation retains running sessions; approval retires through native control"
         }
       ]
     },
@@ -3355,6 +3371,10 @@
         {
           "path": "src/test/builtin-plugin-lifecycle.test.tsx",
           "title": "checks action admission against fresh native state rather than a cached enabled row"
+        },
+        {
+          "path": "src/test/workspace-terminal-panel.test.tsx",
+          "title": "starts no shell in another checkout and does not treat Project tasks as shell input"
         }
       ]
     }

@@ -260,6 +260,7 @@ pub fn run() {
         })
         .on_window_event(|window,event| {
             if window.label() == "main" && matches!(event, tauri::WindowEvent::Destroyed) {
+                extensions::broker::project_context::native_issuer::terminal::retire_all(tauri::Manager::app_handle(window));
                 tauri::Manager::state::<extensions::source_ipc::SourcePreviews>(tauri::Manager::app_handle(window)).clear();
                 if let Some(broker) = tauri::Manager::try_state::<extensions::broker::worker_activation::executable::native_broker::NativeInvocationBroker>(tauri::Manager::app_handle(window)) {
                     broker.retire_context();
@@ -269,6 +270,7 @@ pub fn run() {
         })
         .manage(AppState::default())
         .manage(pty::PtyState::default())
+        .manage(extensions::broker::project_context::native_issuer::terminal::TerminalHost::default())
         .manage(store_lock_commands::StoreLockState::default())
         .manage(extensions::source_ipc::SourcePreviews::default())
         .invoke_handler(tauri::generate_handler![
@@ -502,6 +504,13 @@ pub fn run() {
             agent_sandbox::agent_open_container_shell,
             agent_sandbox::agent_test_container_running,
             agent_sandbox::agent_stop_test_container,
+            extensions::broker::project_context::native_issuer::terminal::workspace_terminal_open,
+            extensions::broker::project_context::native_issuer::terminal::workspace_terminal_write,
+            extensions::broker::project_context::native_issuer::terminal::workspace_terminal_resize,
+            extensions::broker::project_context::native_issuer::terminal::workspace_terminal_close,
+            extensions::broker::project_context::native_issuer::terminal::workspace_terminal_cancel,
+            extensions::broker::project_context::native_issuer::terminal::workspace_terminal_retire_checkout,
+            extensions::broker::project_context::native_issuer::terminal::workspace_terminal_confirm_checkout_close,
             pty::pty_open,
             pty::pty_write,
             pty::pty_resize,

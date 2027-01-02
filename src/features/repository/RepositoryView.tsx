@@ -13,9 +13,11 @@ import {
   ShieldCheckIcon,
   SidebarSimpleIcon,
   TagIcon,
+  TerminalIcon,
   TreeStructureIcon,
 } from "@phosphor-icons/react";
 import { useQueryClient } from "@tanstack/react-query";
+import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
   lazy,
@@ -108,6 +110,7 @@ import { FindingDetailView } from "@/features/security-findings/FindingDetailVie
 import { FindingsPanel } from "@/features/security-findings/FindingsPanel";
 import { TagDetailView } from "@/features/tags/TagDetailView";
 import { TagsPanel } from "@/features/tags/TagsPanel";
+import { retireWorkspaceTerminals } from "@/features/terminal/terminal-lifecycle";
 import { appDisplayName } from "@/lib/app-display-name";
 import { recordDiagnostic } from "@/lib/diagnostics";
 import {
@@ -180,6 +183,11 @@ const APP_TITLE = import.meta.env.DEV
 
 // The Insights board pulls in Recharts; lazy-load it so that chunk stays off
 // the boot path and only loads once the user first opens the Insights tab.
+const WorkspaceTerminal = lazy(() =>
+  import("@/features/terminal/WorkspaceTerminalPanel").then((m) => ({
+    default: m.WorkspaceTerminalPanel,
+  })),
+);
 const InsightsBoard = lazy(() =>
   import("./insights/InsightsBoard").then((m) => ({
     default: m.InsightsBoard,
@@ -476,6 +484,24 @@ export function RepositoryView({
   const scripts = useScripts();
   const { keys: taskRepoKeys, settled: taskKeysSettled } =
     useTaskRepoKeys(repoPath);
+  const terminalStatus = useBuiltinStatus("ge.repo-terminal");
+  const terminalEnabled =
+    isTauri() &&
+    (getCurrentWindow().label === "main" ||
+      getCurrentWindow().label.startsWith("repo-work-")) &&
+    terminalStatus === "enabled" &&
+    !detailOnly &&
+    !actionsOnly;
+  useEffect(() => {
+    if (terminalStatus === "disabled" || terminalStatus === "unavailable")
+      retireWorkspaceTerminals();
+    if (
+      repoTab === "terminal" &&
+      terminalStatus !== "loading" &&
+      !terminalEnabled
+    )
+      setRepoTab("changes");
+  }, [terminalStatus, terminalEnabled, repoTab, setRepoTab]);
   const tasksStatus = useBuiltinStatus("ge.repo-tasks");
   const projectStatus = useBuiltinStatus("ge.project.node");
   const cargoStatus = useBuiltinStatus("ge.project.cargo");
@@ -554,7 +580,8 @@ export function RepositoryView({
     repoTab === "worktrees" ||
     repoTab === "projects" ||
     repoTab === "insights" ||
-    repoTab === "extensions";
+    repoTab === "extensions" ||
+    repoTab === "terminal";
   const hasSidebar = !detailOnly && !fullPanel && !listOnly;
   const canResize = !detailOnly && !fullPanel && !listOnly && !sidebarCollapsed;
   const sidebarRef = useRef<HTMLElement>(null);
@@ -925,6 +952,7 @@ export function RepositoryView({
     projects: [t("Projects"), ListChecksIcon],
     insights: [t("Insights"), ListChecksIcon],
     extensions: [t("Extensions"), PuzzlePieceIcon],
+    terminal: [t("Terminal"), TerminalIcon],
   } as const;
   const [sidebarLabel, sidebarIcon] = sidebarSpecs[repoTab];
   // Tooltip = the action with its effective shortcut appended, e.g. "Collapse
@@ -1051,6 +1079,10 @@ export function RepositoryView({
               showExtensions={
                 hasExtensions ||
                 (repoTab === "extensions" && extensionVerifying)
+              }
+              showTerminal={
+                terminalEnabled ||
+                (repoTab === "terminal" && terminalStatus === "loading")
               }
               taskRunning={taskRunning}
               onSelect={(tab) => {
@@ -1303,7 +1335,9 @@ export function RepositoryView({
             !detailOnly && !fullPanel && "ge-repo-detail-pane",
             (repoTab === "history" ||
               (!detailOnly &&
-                (repoTab === "worktrees" || repoTab === "extensions"))) &&
+                (repoTab === "worktrees" ||
+                  repoTab === "extensions" ||
+                  repoTab === "terminal"))) &&
               "flex min-h-0 flex-col",
             listOnly && "hidden",
           )}
@@ -1346,6 +1380,36 @@ export function RepositoryView({
                 },
               }}
             />
+          </TabPanel>
+          <TabPanel active={repoTab === "terminal" && terminalEnabled}>
+            {repoTab === "terminal" && terminalEnabled && (
+              <Suspense
+                fallback={
+                  <LazyPanelFallback name="terminal" className="flex-1" />
+                }
+              >
+                <WorkspaceTerminal
+                  key={repoPath}
+                  checkout={repoPath}
+                  onOpenTasks={
+                    taskAvailable ? () => changeTab("tasks") : undefined
+                  }
+                  taskOutput={
+                    projectBuiltin || languageTasks ? (
+                      <>
+                        <ProjectTaskRunOutput />
+                        <PolyglotRunOutput />
+                        <p className="px-3 py-2 text-xs text-muted-foreground">
+                          {t(
+                            "Project task output uses the existing Task Runner. Use Project tasks to run or select tasks.",
+                          )}
+                        </p>
+                      </>
+                    ) : undefined
+                  }
+                />
+              </Suspense>
+            )}
           </TabPanel>
           <TabPanel active={repoTab === "worktrees" && !detailOnly}>
             <RepoWorktreesPage key={repoPath} repoPath={repoPath} />
@@ -1613,15 +1677,27 @@ export function RepositoryView({
       {!actionsOnly && (
         <ProjectToolsProvider
           repoPath={repoPath}
-          active={!detailOnly && (repoTab === "changes" || repoTab === "tasks")}
-          onRunStarted={() => setRepoTab("tasks")}
+          active={
+            !detailOnly &&
+            (repoTab === "changes" ||
+              repoTab === "tasks" ||
+              (repoTab === "terminal" && terminalEnabled))
+          }
+          onRunStarted={() => {
+            if (repoTab !== "terminal") setRepoTab("tasks");
+          }}
         >
           <PolyglotToolsProvider
             repoPath={repoPath}
             active={
-              !detailOnly && (repoTab === "changes" || repoTab === "tasks")
+              !detailOnly &&
+              (repoTab === "changes" ||
+                repoTab === "tasks" ||
+                (repoTab === "terminal" && terminalEnabled))
             }
-            onRunStarted={() => setRepoTab("tasks")}
+            onRunStarted={() => {
+              if (repoTab !== "terminal") setRepoTab("tasks");
+            }}
           >
             {workspace()}
           </PolyglotToolsProvider>

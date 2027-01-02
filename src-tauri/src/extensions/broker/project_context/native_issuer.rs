@@ -4,6 +4,7 @@
 //! Agent/companion context is minted.
 use super::*;
 pub(crate) mod polyglot;
+pub(crate) mod terminal;
 pub(crate) use polyglot::PolyglotToolsHost;
 use polyglot::{polyglot_owner,polyglot_enabled};
 mod artifact;
@@ -827,6 +828,7 @@ pub(crate) fn project_tools_forget_checkout(window:WebviewWindow,repo_path:Strin
 pub(crate) fn invalidate_app(app:&tauri::AppHandle){
     if let Some(host)=app.try_state::<ProjectToolsHost>(){host.invalidate()}
     if let Some(poly)=app.try_state::<PolyglotToolsHost>(){poly.invalidate()}
+    terminal::reconcile(app);
 }
 #[cfg(test)]
 mod tests{
