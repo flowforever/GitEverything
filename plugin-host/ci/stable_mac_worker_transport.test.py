@@ -3,7 +3,7 @@ import copy
 import io
 import urllib.error
 import os
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import struct
 import unittest
 from unittest.mock import Mock, patch
@@ -122,6 +122,35 @@ class TransportTests(unittest.TestCase):
         b=payload("x86_64",self.b,"/other/runner/plugin-host")["normal-runtime-tree.txt"]
         self.assertNotEqual(m.sha(a),m.sha(b));self.assertEqual(m.graph_digest(a),m.graph_digest(b))
         with self.assertRaises(ValueError):m.graph_digest(a+b"wasmtime-wasi v52.0.1\n")
+    def test_pinned_graph_ignores_color_environment_but_rejects_changed_bytes(self):
+        arch="x86_64";target=m.stage.TARGETS[("macos",arch)]
+        # This is a macOS graph fixture even when the unit suite runs on Windows.
+        consumer_root=PurePosixPath("/fixture/consumer")
+        files=payload(arch,self.b,str(consumer_root/"plugin-host"))
+        rec=m.verify_payload(files,arch,self.b)
+        plain=files["normal-runtime-tree.txt"].rstrip(b"\n")+b" (*)\n"
+        colored=plain.replace(b" (*)",b" \x1b[2m\x1b[33m(*)\x1b[0m")
+        def run(*args):
+            if args[0]=="rustc":return rec["rustc"]
+            if args[0]=="rustup":return target
+            expected=("cargo","+1.98.0","tree","--color","never","--locked",
+                "--manifest-path","plugin-host/Cargo.toml","--target",target,"--edges","normal")
+            self.assertEqual(args,expected)
+            return plain.decode().rstrip("\n")
+        with patch.dict(os.environ,{"CARGO_TERM_COLOR":"always"}),patch.object(m.stage,"run",side_effect=run),\
+             patch.object(m.stable,"ROOT",consumer_root):
+            self.assertEqual(m.local_toolchain(arch),(rec["rustc"],m.graph_digest(plain)))
+        with self.assertRaisesRegex(ValueError,"invalid Worker graph bytes"):
+            m.graph_digest(colored)
+        with patch.object(m,"local_toolchain",return_value=(rec["rustc"],m.graph_digest(plain))),patch.object(Path,"mkdir") as mkdir:
+            with self.assertRaisesRegex(ValueError,"consumer exact locked graph differs"):
+                m.import_worker(Path("/fixture/consumer"),{},arch,{},files,rec,"")
+            mkdir.assert_not_called()
+        with patch.object(m,"local_toolchain",return_value=(rec["rustc"]+"\nextra",rec["normalizedGraphSha256"])),patch.object(Path,"mkdir") as mkdir:
+            with self.assertRaisesRegex(ValueError,"consumer exact compiler differs"):
+                m.import_worker(Path("/fixture/consumer"),{},arch,{},files,rec,"")
+            mkdir.assert_not_called()
+
     def test_zip_exact_held_bytes_member_bounds_and_traversal(self):
         files=payload("x86_64",self.b);archive=zip_bytes(files)
         meta={"bytes":len(archive),"sha256":m.sha(archive)}
@@ -284,6 +313,9 @@ class TransportTests(unittest.TestCase):
         self.assertNotIn("${{ secrets.",qualify)
         self.assertNotIn("pnpm tauri build",qualify)
         self.assertIn("stable_mac_worker_transport.py qualify",qualify)
+        self.assertIn("CARGO_TERM_COLOR: always\n        run: python -B plugin-host/ci/stable_mac_worker_transport.py consume",qualify)
+        worker_ci=(m.stable.ROOT/".github/workflows/plugin-worker-tests.yml").read_text()
+        self.assertIn("python -B plugin-host/ci/stable_mac_worker_transport.test.py",worker_ci)
         self.assertIn("!inputs.qualify_mac_workers",bundle)
         self.assertIn("!inputs.qualify_mac_workers",mac)
         self.assertIn("environment: fork-stable-signing",bundle)

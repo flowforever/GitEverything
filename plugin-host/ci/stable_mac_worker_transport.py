@@ -77,7 +77,7 @@ def artifact_name(arch,b):
     require(arch in ARCHES,"foreign raw Worker architecture")
     return f"fork-stable-mac-worker-{b['attempt']}-{arch}"
 def graph_digest(raw,root=None):
-    require(0<len(raw)<=GRAPH_MAX and raw.endswith(b"\n"),"invalid Worker graph bytes")
+    require(0<len(raw)<=GRAPH_MAX and raw.endswith(b"\n") and b"\x1b" not in raw,"invalid Worker graph bytes")
     text=raw.decode("utf-8","strict");first,sep,rest=text.partition("\n")
     require(sep=="\n" and re.fullmatch(r"ge-plugin-host v0\.1\.0 \(/[^\r\n()]+/plugin-host\)",first) is not None,
         "unexpected exact Cargo graph root")
@@ -91,8 +91,7 @@ def local_toolchain(arch):
     rust=stage.run("rustc","+1.98.0","-Vv")
     require(rust_ok(rust),"wrong exact consumer Worker compiler")
     require(target in stage.run("rustup","target","list","--toolchain","1.98.0","--installed").splitlines(),"consumer target std missing")
-    graph=(stage.run("cargo","+1.98.0","tree","--locked","--manifest-path","plugin-host/Cargo.toml",
-        "--target",target,"--edges","normal")+"\n").encode()
+    graph=(stable.normal_runtime_graph(target)+"\n").encode()
     return rust,graph_digest(graph,stable.ROOT)
 def strict_json(raw):
     def pairs(items):
@@ -295,7 +294,8 @@ def transport_sha(meta,auth_sha):
     return {"schema":AUTH_SCHEMA,"authReceiptSha256":auth_sha,"artifactId":meta["id"],"archiveSha256":meta["sha256"],"producerJobId":meta["job"]["id"]}
 def import_worker(temp,common,arch,meta,files,rec,auth_sha):
     rust,normal=local_toolchain(arch)
-    require(rust==rec["rustc"] and normal==rec["normalizedGraphSha256"],"consumer exact compiler/locked graph differs")
+    require(rust==rec["rustc"],"consumer exact compiler differs")
+    require(normal==rec["normalizedGraphSha256"],"consumer exact locked graph differs")
     out=stable.output(temp,"macos",arch);out.mkdir(mode=0o700)
     payload=out/"candidate-resources";(payload/"workers").mkdir(parents=True)
     rel=stable.paths("macos",arch);worker=payload/rel[2]
