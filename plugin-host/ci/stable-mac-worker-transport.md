@@ -1,0 +1,32 @@
+# Stable Mac Worker critical-path optimization (#460)
+
+This is a release-pipeline transport optimization, not a plugin runtime change, App packaging relaxation, or cross-release cache.
+
+## Observed cold-path timings
+
+Actual completed signed stable Actions job logs (UTC; measured from first log line for named steps, not guessed from CPU speed):
+
+| Release | Run / Mac job | Worker stage to App build | App build to package inspect | Frontend checks job |
+|---|---|---:|---:|---:|
+| 0.15.112 | 52996629406 / 164096824734 | 19m 59.5s | 60m 32.7s | 8m 06.5s |
+| 0.15.114 | 53060361693 / 164347350340 | 20m 50.6s | 60m 16.8s | 9m 02.6s |
+| 0.15.117 | 53136623561 / 164549045779 | 16m 45.2s | 70m 29.8s | 11m 30.7s |
+
+The old Mac signing job sequences both thin Workers after source verification and then builds the universal App. Since each Worker is independent, the new owner-only producer jobs compile x86_64 and aarch64 separately, in parallel with source verification. Consumer runs only after both producers and the exact-source checks succeed. Windows/Linux signed bundle jobs retain their existing identities/dependency, steps, packaging and verification; they do not wait on Mac producers. The Mac consumer retains the previous displayed job name and uses the exact same protected-signing step sequence via a YAML anchor, not a separate divergent signing recipe. Validate requires both platform bundle jobs; publish rules and signed assets are unchanged.
+
+Potential wall-time reduction depends on runner queue/capacity, each arch's actual cold compile and archive/consumer overhead. For a balanced split, both thin Workers could fit mostly within the historical 8–12 minute verification window, avoiding a large fraction of the measured 17–21 minute serialized Worker stage. The App build's measured 60–71 minutes is unchanged. No actual optimized release timing is claimed yet. This consumes two independent Intel-hosted runner slots concurrently; total Worker compile work is still performed, extra runner startup/archive transfers and consumer graph reproof add cost. If slots are scarce, the measured overlap may be smaller or disappear. Record the actual queue wait, each producer setup/compile/upload, source validation, consumer fetch/import/recheck, App build/inspect/validate/publish; compare whole run elapsed and per-job critical path to the three above, not just summed CPU minutes.
+
+## Transport and trust boundary
+
+- No PR or cross-release cache or cross-attempt artifact. Exact owner-only stable workflow dispatch, checked-out planned source SHA/tree/workflow blob, source version, fixed Worker lock, compiler, target and graph, no signing authority on raw producer.
+- Immutable artifact ID and SHA256 are exact producer step outputs; the consumer authenticates run ID/attempt, dispatch SHA, workflow path, owner/actor/triggering actor, repo/head repo, named successful producer job and runner label/upload step, artifact name/ID/digest/time window. A token is held only by the read-only REST step and is never forwarded to the one-time archive storage redirect. Archive is held and checked by SHA/size, decoded from those verified bytes, exact four allowed entries, strict bounded sizes, no duplicate/symlink/extra/encrypted member.
+- The producer's local generated app metadata is **not** a transferable compile pin: its config hash contains absolute runner-local resource paths. The consumer validates the raw binary and original stage proof, reruns the pinned locked Cargo graph check, validates thin Mach-O header and native lipo roster, writes fresh target-specific identity/manifests and compile pins based on its actual local config, then verifies the import immediately before and after the unchanged protected signed App build. Existing package inspection and publish receipt validations remain mandatory. No imported Worker is executed by this transport.
+- No fallback on a failed producer, missing authenticated artifact, ambiguous or mixed attempt, changed digest or failed reproof. A partial job rerun cannot import an earlier attempt's artifacts; rerun the complete workflow so both producers create same-attempt outputs. The previous cold protected stage implementation remains in the code (still used for Windows/Linux), but Mac does not silently use it on an invalid import. If a real qualification reveals an infrastructure issue, diagnose and review a scoped correction before another run.
+
+## Non-signing qualification (required before adopting optimized production release)
+
+This exact canonical workflow rejects branch/PR substitution. Its owner-only manual **qualify_mac_workers=true** route runs the same source planner, unchanged full frontend source verification, both real cold Mac producers, and same authenticated consumer transport on an independent Intel macOS hosted runner. It uses no signing environment, keys, App build, installer generation or publish. Supply an available valid stable version explicitly, with automatic=false, publish=false and accept_os_signing_status=false; no version is reserved or published. Invalid combinations fail before preparation, and signing jobs, validate and publish are explicitly disabled in qualification mode.
+
+The qualification artifact `fork-stable-mac-worker-qualification-<attempt>` contains exact source/workflow/run/attempt, per-arch raw and local pins, authenticated artifact IDs/archive digests and transport receipt. Verify the real run graph has two independently hosted Mac producer jobs overlapping source checks, both target/compiler/graph receipts and consumer exact recheck succeed, and every signing/App/publish job is skipped. Actual raw transport qualification is not native runtime or signed package inclusion evidence. The next ordinary stable release still has all protected signing and final package/receipt checks, and should measure actual full release elapsed time. Hold automatic full stable dispatch after reviewed merge until exact non-signing qualification succeeds, since the canonical workflow scope is intentionally master-only; do not relax that scope for a review branch.
+
+Pure unit/contract tests `python -B plugin-host/ci/stable_mac_worker_transport.test.py` exercise positive/negative run/job/attempt/owner/archive/graph/architecture/receipt boundaries, actual mocked fetch and token-free redirect flow, consumer-local metadata rebinding and custody, and strict workflow isolation. These are not a hosted compile or transport test. Existing stage, resource, planner and signed validation tests remain active.

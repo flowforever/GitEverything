@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Controlled fork-stable fixed user-mode Worker packaging. No release, App
 or Worker execution, account credentials, detached/protected trust authority.
-Only the existing protected stable bundle job may produce compile inputs.
+The protected stable bundle job retains compile-input and package validation.
+The exact owner-dispatched Mac producers may stage one thin raw Worker each;
+only separately authenticated same-attempt transport can rebind that raw Worker
+into the protected consumer's own exact config/manifests/compile pins.
 """
 import argparse
 import copy
