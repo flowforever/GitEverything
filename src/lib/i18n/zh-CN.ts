@@ -1506,6 +1506,9 @@ export const zhCN = {
   "Focus the filter": "聚焦筛选框",
   "Refresh My Works": "刷新我的工作",
   "Review: Changes": "评审：更改",
+  "Full file queued…": "完整文件排队加载中…",
+  "Open the review and finish posting or remove staged review images before closing this tab.":
+    "请打开评审，完成发布或移除暂存的评审图片后再关闭此标签页。",
   "Full file context is unavailable for this comparison; showing Diff.":
     "当前对比无法安全显示全文，已显示 Diff。",
   "Cancel run": "取消运行",

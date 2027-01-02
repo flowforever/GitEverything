@@ -39,6 +39,7 @@ export function ReviewScrollScope({
     const saved = getReviewScroll(id);
     const pending = new Set(Object.keys(saved));
     const restore = () => {
+      if (pending.size === 0) return;
       for (const [slot, el] of namedViewports(root)) {
         if (!pending.has(slot)) continue;
         const pos = saved[slot];
@@ -53,6 +54,8 @@ export function ReviewScrollScope({
       }
     };
     const onScroll = (event: Event) => {
+      const target = event.target;
+      if (!(target instanceof HTMLElement) || !target.matches(selector)) return;
       for (const [slot, el] of namedViewports(root)) {
         if (event.target === el && !pending.has(slot)) {
           saveReviewScroll(id, slot, {

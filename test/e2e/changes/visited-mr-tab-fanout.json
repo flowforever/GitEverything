@@ -1,0 +1,14 @@
+{
+  "kind": "fix",
+  "rationale": "Reduce visited-MR cache-wide subscription fan-out to one per QueryClient and skip exhausted scroll restoration scans while preserving exact disabled query leases, Activity/draft state and scroll ownership. This does not establish process fault isolation or native runtime evidence.",
+  "fragments": [
+    "changelog.d/fixed-visited-mr-tab-fanout.md"
+  ],
+  "cases": [
+    "GE-APP-004"
+  ],
+  "assertions": [
+    "src/test/review-tab-retention.test.tsx",
+    "src/test/review-retention-reentry.test.ts"
+  ]
+}

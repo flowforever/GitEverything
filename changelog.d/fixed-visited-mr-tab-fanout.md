@@ -1,0 +1,1 @@
+- Reduce background MR tab cache and scroll bookkeeping to keep workspace navigation responsive with many visited review tabs.

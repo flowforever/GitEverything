@@ -50,7 +50,7 @@ activity from Codex and Claude Code.
   Floating vertical navigation, native interface typography, and compact review
   toolbars keep the workbench focused on your code. Customize the top-row
   Tools menu, and use Full file to see context around
-  supported text diffs. The Diff / Full file preference follows compatible files across views and restarts; continuous scrolling loads only nearby file bodies. Repo Changes and MR Changes share continuous and single-file scrolling, with elastic paging that stops a fling at the current file's edge; a new deliberate push and release switches files.
+  supported text diffs. The Diff / Full file preference follows compatible files across views and restarts; continuous scrolling loads only nearby file bodies, and MR Full file comparisons prioritize the active file before preparing nearby ones. Repo Changes and MR Changes share continuous and single-file scrolling, with elastic paging that stops a fling at the current file's edge; a new deliberate push and release switches files.
   Markdown remembers its independent Raw / New / Old / Diff mode, defaulting to side-by-side rendered Diff when both versions are available.
   All Files highlights changed folders with recursively aggregated changed-file counts.
   Right-click unchanged files in All Files, or browse the exact snapshot from Commit Changes.

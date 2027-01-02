@@ -42,6 +42,7 @@ type DiagnosticEvent =
   | "mr_connection_tab_close_started"
   | "mr_connection_tab_closed"
   | "mr_connection_tab_close_cancelled"
+  | "mr_tab_attachment_close_blocked"
   | "mr_local_association_started"
   | "mr_local_association_matched"
   | "mr_local_association_ambiguous"
@@ -386,6 +387,54 @@ function bounded(value: number | undefined, max: number) {
   return typeof value === "number" && Number.isFinite(value)
     ? Math.min(max, Math.max(0, Math.floor(value)))
     : undefined;
+}
+
+const diffRenderLayouts = ["split", "unified", "source"] as const;
+const diffRenderModes = ["diff", "full_file", "source"] as const;
+const diffRenderOutcomes = ["ready", "not_painted"] as const;
+
+/** A local aggregate from a visible large renderer, never source/path or an
+ * arbitrary error. Use coarse row-count buckets instead of source length. */
+export function recordDiffRenderDiagnostic(input: {
+  layout: (typeof diffRenderLayouts)[number];
+  mode: (typeof diffRenderModes)[number];
+  outcome: (typeof diffRenderOutcomes)[number];
+  elapsedMs: number;
+  commitMs: number;
+  rows: number;
+}) {
+  if (!isTauri()) return;
+  const { layout, mode, outcome, rows } = input;
+  if (
+    !diffRenderLayouts.includes(layout) ||
+    !diffRenderModes.includes(mode) ||
+    !diffRenderOutcomes.includes(outcome) ||
+    !Number.isFinite(rows) ||
+    rows < 0
+  )
+    return;
+  const elapsed_ms = bounded(input.elapsedMs, 3_600_000);
+  const commit = bounded(input.commitMs, 3_600_000);
+  if (elapsed_ms === undefined || commit === undefined) return;
+  const size =
+    rows < 1000
+      ? "small"
+      : rows < 5000
+        ? "medium"
+        : rows < 20000
+          ? "large"
+          : "very_large";
+  const diff_render = {
+    layout,
+    mode,
+    outcome,
+    size,
+    elapsed_ms,
+    commit_ms: Math.min(elapsed_ms, commit),
+  };
+  void invoke("record_diagnostic_event", { event: { diff_render } }).catch(
+    () => undefined,
+  );
 }
 
 /**

@@ -1150,7 +1150,12 @@ export function PrFilesPane({
               )}
             </>
           )}
-          renderFile={(row) => {
+          serialFullRow={
+            preferFullFile && comparisonSupported && snapshotReady
+              ? (row) => !row.temporary && compatibleFile(row.path)
+              : undefined
+          }
+          renderFile={(row, allowFull = true) => {
             const active = row.path === shownPath;
             if (row.temporary && blameRev) {
               if (snapshot.data === undefined)
@@ -1186,6 +1191,7 @@ export function PrFilesPane({
             }
             if (
               !row.temporary &&
+              allowFull &&
               (preferFullFile || navigationPath === row.path) &&
               compatibleFile(row.path) &&
               comparisonSupported &&

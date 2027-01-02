@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
+import { usePanelActive } from "@/components/panel-portal";
 import { recordDiagnostic } from "@/lib/diagnostics";
 import {
   hostMarkdownDiff,
@@ -73,11 +74,22 @@ export function setFullFilePreference(full: boolean) {
   }
   write(FILE_VIEW_KEY, full ? "full" : "diff");
 }
+const leaveFullPreferenceUnsubscribed = () => () => undefined;
+
 export function useFullFilePreference() {
-  return [
-    useSyncExternalStore(subscribe, readFull, () => false),
-    setFullFilePreference,
-  ] as const;
+  const active = usePanelActive();
+  // React Activity disconnects hidden effects, but can still render a hidden
+  // subtree at low priority. A fresh storage read there must not expand all
+  // concealed diffs. Retain each previously painted mode until reactivation;
+  // a cold hidden panel starts with the cheaper Diff mode.
+  const live = useSyncExternalStore(
+    active ? subscribe : leaveFullPreferenceUnsubscribed,
+    readFull,
+    () => false,
+  );
+  const [shown, setShown] = useState(() => active && live);
+  if (active && shown !== live) setShown(live);
+  return [shown, setFullFilePreference] as const;
 }
 
 function readMarkdown(): MarkdownDiffView {

@@ -1,5 +1,5 @@
-import { QueryObserver, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { memo, useEffect, useState } from "react";
 import { RemotePrView } from "@/features/pulls/RemotePrView";
 import { TabPanel } from "@/features/repository/TabPanel";
 import { appDisplayName } from "@/lib/app-display-name";
@@ -7,6 +7,7 @@ import { MrDocumentDraftScope } from "@/lib/pulls/mr-document-drafts";
 import { useUiStore } from "@/lib/stores/ui";
 import { documentId, type MrDocument } from "@/lib/stores/work-documents";
 import { ReviewScrollScope } from "./ReviewScrollScope";
+import { retainReviewReads } from "./review-read-retention";
 
 const APP_TITLE = import.meta.env.DEV
   ? `${appDisplayName} (Dev)`
@@ -40,7 +41,7 @@ export function ReviewDocumentPanels({
   });
 }
 
-function ReviewDocumentPanel({
+const ReviewDocumentPanel = memo(function ReviewDocumentPanel({
   active,
   moving,
   titlebarHost,
@@ -76,6 +77,7 @@ function ReviewDocumentPanel({
               number={doc.number}
               windowTitleSuffix={APP_TITLE}
               retainedDocument
+              retainedAttachmentHost={JSON.stringify([id, doc.repoPath])}
               titlebarHost={titlebarHost}
               reviewChatHost={reviewChatHost}
             />
@@ -84,7 +86,7 @@ function ReviewDocumentPanel({
       </div>
     </TabPanel>
   );
-}
+});
 
 // A hidden Activity disconnects the active query observers; without this lease
 // its core reads would expire while the tab was open. Disabled observers keep
@@ -97,45 +99,6 @@ function useRetainReviewReads(
   const client = useQueryClient();
   useEffect(() => {
     if (!visited) return;
-    const cache = client.getQueryCache();
-    const retained = new Map<string, () => void>();
-    const retain = (key: readonly unknown[], hash: string) => {
-      if (
-        key[0] !== "repo" ||
-        key[1] !== repoPath ||
-        key[2] !== "pr" ||
-        key[4] !== number ||
-        !(
-          key.length === 5 ||
-          (key.length === 6 &&
-            (key[5] === "diff" ||
-              key[5] === "review-threads" ||
-              key[5] === "timeline"))
-        ) ||
-        retained.has(hash)
-      )
-        return;
-      const observer = new QueryObserver(client, {
-        queryKey: key,
-        enabled: false,
-        notifyOnChangeProps: [],
-      });
-      retained.set(
-        hash,
-        observer.subscribe(() => undefined),
-      );
-    };
-    for (const query of cache.getAll()) retain(query.queryKey, query.queryHash);
-    const unsubscribe = cache.subscribe(({ type, query }) => {
-      if (type === "added") retain(query.queryKey, query.queryHash);
-      if (type === "removed") {
-        retained.get(query.queryHash)?.();
-        retained.delete(query.queryHash);
-      }
-    });
-    return () => {
-      unsubscribe();
-      for (const release of retained.values()) release();
-    };
+    return retainReviewReads(client, repoPath, number);
   }, [client, number, repoPath, visited]);
 }
