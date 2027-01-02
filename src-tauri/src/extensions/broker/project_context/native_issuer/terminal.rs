@@ -1160,6 +1160,22 @@ mod native_terminal_macos_qualification {
             assert_eq!(p.canonicalize().unwrap(), p);
             assert!(fs::read_dir(&p).unwrap().next().is_none(), "fixture directory not empty");
         }
+        let mut actual_names: Vec<_> = fs::read_dir(&root).unwrap().map(|entry| {
+            entry.unwrap().file_name().into_string().expect("synthetic fixture name")
+        }).collect();
+        actual_names.sort();
+        assert_eq!(actual_names.iter().map(String::as_str).collect::<Vec<_>>(), ["cache", "config", "data", "home", "runtime", "tmp"]);
+        // Positive actual in-fixture write in this native process. The earlier
+        // Python sandbox probe ran in a different disposable tree; never
+        // delete or reuse caches from the probe to manufacture a clean fixture.
+        let positive = root.join("sandbox-positive");
+        {
+            use std::io::Write;
+            let mut file = fs::OpenOptions::new().write(true).create_new(true).open(&positive).unwrap();
+            file.write_all(b"owned synthetic native fixture").unwrap();
+        }
+        assert_eq!(fs::read(&positive).unwrap().as_slice(), b"owned synthetic native fixture");
+        fs::remove_file(&positive).unwrap();
         for (key, child) in [("HOME", "home"), ("TMPDIR", "tmp"), ("XDG_CONFIG_HOME", "config"),
             ("XDG_DATA_HOME", "data"), ("XDG_CACHE_HOME", "cache"), ("XDG_RUNTIME_DIR", "runtime")] {
             assert_eq!(PathBuf::from(std::env::var_os(key).unwrap()), root.join(child));
@@ -1422,7 +1438,8 @@ mod native_terminal_macos_qualification {
             "foreignOwnerDenied":true, "staleEpochDenied":true, "retiredPendingDenied":true,
             "heldDirectoryReplacementDeniedBeforeSpawn":true,
             "preSpawnValidatorInvoked":validated, "preSpawnDenialEventStreamEmpty":true,
-            "macosSandboxNetworkDenied":true, "macosSandboxWriteDenied":true, "macosZombieObserverCalibrated":true
+            "macosSandboxNetworkDenied":true, "macosSandboxWriteDenied":true, "macosZombieObserverCalibrated":true,
+            "macosInitialFixtureEmpty":true, "macosSandboxInsideWriteVerified":true
         }));
 
         // Internal real PTY entry only after exact fixture proof; no application

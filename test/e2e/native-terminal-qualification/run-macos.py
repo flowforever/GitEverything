@@ -159,12 +159,52 @@ def sandbox_run(policy, command, fixture, env, timeout):
     return result.stdout
 
 
+def strict_empty_fixture(fixture):
+    expected = ["cache", "config", "data", "home", "runtime", "tmp"]
+    assert sorted(p.name for p in fixture.iterdir()) == expected
+    for name in expected:
+        child = fixture / name
+        owned_dir(child)
+        assert next(child.iterdir(), None) is None, "native fixture not pristine"
+
+
+def probe_cache_roster(fixture):
+    # Preflight Python/Xcode may legitimately make owned private caches. This
+    # tree is disposable, never reused or cleaned to claim native cleanliness.
+    # Record only bounded synthetic relative path/kind (never contents).
+    result = []
+    stack = [(fixture, 0)]
+    while stack:
+        parent, depth = stack.pop()
+        assert depth <= 6, "probe cache depth exceeds bound"
+        with os.scandir(parent) as entries:
+            for entry in entries:
+                assert len(result) < 128, "probe cache roster exceeds bound"
+                p = Path(entry.path)
+                rel = p.relative_to(fixture)
+                assert len(str(rel)) <= 240 and all(part not in (".", "..") and re.fullmatch(r"[A-Za-z0-9._ -]+", part) for part in rel.parts)
+                s = entry.stat(follow_symlinks=False)
+                assert s.st_uid == os.getuid() and s.st_gid == os.getgid() and not s.st_mode & 0o022
+                assert stat.S_ISDIR(s.st_mode) or stat.S_ISREG(s.st_mode), "probe cache nonregular entry"
+                assert p.resolve(strict=True) == p, "probe cache must not redirect"
+                if stat.S_ISDIR(s.st_mode):
+                    kind = "directory"
+                    stack.append((p, depth + 1))
+                elif stat.S_ISREG(s.st_mode):
+                    kind = "file"
+                else:
+                    raise AssertionError("probe cache nonregular entry")
+                result.append({"path": rel.as_posix(), "kind": kind})
+    for child in ("home", "config", "data", "cache", "runtime", "tmp"):
+        owned_dir(fixture / child)
+    return sorted(result, key=lambda row: row["path"])
+
+
 def run(args):
     os.umask(0o077)
     root, fixture, sentinel, policy = prepare(args)
+    strict_empty_fixture(fixture)
     sentinel_before = digest(sentinel)
-    # Real local-only synthetic listener. Outside positive establishes a valid
-    # port; in-sandbox EPERM/EACCES proves denial, not ECONNREFUSED/timeout.
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:
         listener.bind(("127.0.0.1", 0))
         listener.listen(2)
@@ -175,15 +215,9 @@ def run(args):
             peer, addr = listener.accept()
             with peer:
                 assert addr[0] == "127.0.0.1"
-        # Ordinary parent can open the exact sentinel for writing (no mutation).
         with sentinel.open("r+b"):
             pass
         env = isolate_env(fixture, sentinel, port)
-        proof = sandbox_run(policy, [PYTHON, "-c", PROBE], fixture, env, 20)
-        assert proof.decode().splitlines().count("GE_MACOS_SANDBOX_PROBE_OK") == 1
-        assert digest(sentinel) == sentinel_before
-        assert all(not list((fixture / child).iterdir()) for child in ("home", "config", "data", "cache", "runtime", "tmp"))
-        assert sorted(p.name for p in fixture.iterdir()) == ["cache", "config", "data", "home", "runtime", "tmp"]
         receipt = {
             "actualMacSandboxPreflight": True, "standardUser": True, "networkDenied": True,
             "outsideWriteDenied": True, "insideFixtureWriteVerified": True, "outsideLoopbackListenerVerified": True,
@@ -193,19 +227,38 @@ def run(args):
             "sourceSha": os.environ["GITHUB_SHA"], "preflightOnly": args.preflight_only,
             "caseAdmitted": False,
         }
-        print("GE_MACOS_SANDBOX_RECEIPT " + json.dumps(receipt, sort_keys=True))
         if args.preflight_only:
+            # Only this early disposable tree runs the system Python probe.
+            proof = sandbox_run(policy, [PYTHON, "-c", PROBE], fixture, env, 20)
+            assert proof.decode().splitlines().count("GE_MACOS_SANDBOX_PROBE_OK") == 1
+            assert digest(sentinel) == sentinel_before
+            receipt.update(probeFixtureRetired=True, probeCacheRoster=probe_cache_roster(fixture),
+                           strictFreshNativeFixture=False, actualNativeProcessSandboxProbe=False)
+            print("GE_MACOS_SANDBOX_RECEIPT " + json.dumps(receipt, sort_keys=True))
             return
+        # Deliberately never run Python in the native runtime tree. Rust first
+        # proves entirely pristine fixture, positive own write, and actual
+        # EPERM/EACCES sibling write and loopback denial in its own process.
+        # Same policy template and still-controlled synthetic listener, no
+        # relaxation or cleanup of unknown files.
+        strict_empty_fixture(fixture)
         binary = root / "program" / "terminal-test"
         assert digest(binary) == args.binary_sha256
         print("Held macOS qualification binary SHA256: " + args.binary_sha256, flush=True)
-        # The same sandbox and listener remain active during actual PTY test.
-        # No standalone fake executable is credited to the native test.
         log = sandbox_run(policy, [binary, "--exact", TEST, "--ignored", "--test-threads=1", "--nocapture"],
                           fixture, env, 180)
         text = log.decode()
         assert MARKER in text and "test result: ok. 1 passed; 0 failed; 0 ignored;" in text
+        stages = [json.loads(line.split("GE_NATIVE_TERMINAL_CHECK ", 1)[1])
+                  for line in text.splitlines() if "GE_NATIVE_TERMINAL_CHECK " in line]
+        assert stages and stages[0]["stage"] == "held-checkout-and-receipt-primitives"
+        assert all(stages[0]["observed"][key] is True for key in (
+            "macosInitialFixtureEmpty", "macosSandboxInsideWriteVerified",
+            "macosSandboxNetworkDenied", "macosSandboxWriteDenied", "macosZombieObserverCalibrated"))
         assert digest(binary) == args.binary_sha256 and digest(sentinel) == sentinel_before
+        receipt.update(probeFixtureRetired=False, probeCacheRoster=[],
+                       strictFreshNativeFixture=True, actualNativeProcessSandboxProbe=True)
+        print("GE_MACOS_SANDBOX_RECEIPT " + json.dumps(receipt, sort_keys=True))
 
 
 if __name__ == "__main__":

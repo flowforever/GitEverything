@@ -1,7 +1,7 @@
 name: GE458 held macOS native Terminal core qualification
 run-name: GE458 held macOS Intel PTY qualification (non-admitting)
 
-# Separate first branch creation; Linux proof branch is not changed or triggered.
+# Separate exact held successor; Linux proof branch is not changed or triggered.
 on:
   push:
     branches:
@@ -24,14 +24,14 @@ jobs:
     runs-on: macos-26-intel
     timeout-minutes: 75
     env:
-      GE_PARENT: c666753ece87037d383b98fb330c12498bba86c0
-      GE_PARENT_TREE: 1fe78fe70d66bfa4542a64bae01b8ec369acbea2
+      GE_PARENT: 61561a597901e518cc38a2ede3004fedac374c3d
+      GE_PARENT_TREE: beccc325e51422e7c96c73a6362289bcb21233b7
       GE_WORKFLOW_PATH: .github/workflows/e2e-ge458-native-terminal-macos-qualification.yml
       GE_TARGET: x86_64-apple-darwin
       GE_RUST_VERSION: '1.101.0'
       GE_RUST_COMMIT: 4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25
     steps:
-      - name: Guard exact owner-held macOS branch creation
+      - name: Guard exact owner-held macOS branch successor
         shell: bash
         run: |
           set -euo pipefail
@@ -52,8 +52,8 @@ jobs:
           assert re.fullmatch(r"[0-9a-f]{40}",sha) and re.fullmatch(r"[1-9][0-9]*",run)
           assert e["GITHUB_WORKFLOW_SHA"]==sha and e["GITHUB_WORKFLOW_REF"]==f"flowforever/GitEverything/{e['GE_WORKFLOW_PATH']}@{expected['GITHUB_REF']}"
           payload=json.loads(pathlib.Path(e["GITHUB_EVENT_PATH"]).read_text())
-          assert payload["ref"]==expected["GITHUB_REF"] and payload["after"]==sha and payload["before"]=="0"*40
-          assert payload["created"] is True and payload["deleted"] is False and payload["forced"] is False
+          assert payload["ref"]==expected["GITHUB_REF"] and payload["after"]==sha and payload["before"]==e["GE_PARENT"]
+          assert payload["created"] is False and payload["deleted"] is False and payload["forced"] is False
           assert payload["repository"]["id"]==1460836179 and payload["repository"]["full_name"]==expected["GITHUB_REPOSITORY"]
           assert payload["repository"]["owner"]["id"]==1191872 and payload["sender"]["id"]==1191872 and payload["sender"]["login"]=="flowforever"
           temp=pathlib.Path(e["RUNNER_TEMP"]).resolve(strict=True)
@@ -64,7 +64,7 @@ jobs:
           with open(e["GITHUB_ENV"],"a") as f:
               f.write(f"GE_BUILD_ROOT={build}\nGE_EVIDENCE={evidence}\n")
           (evidence/"event.json").write_text(json.dumps(dict(expected,sourceSha=sha,runId=run,attempt="1",
-              workflowSha=e["GITHUB_WORKFLOW_SHA"],branchCreation=True,caseAdmitted=False),indent=2)+"\n")
+              workflowSha=e["GITHUB_WORKFLOW_SHA"],branchCreation=False,caseAdmitted=False),indent=2)+"\n")
           PY
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -74,7 +74,7 @@ jobs:
           persist-credentials: false
           submodules: false
 
-      - name: Verify exact direct parent and append-only macOS test closure
+      - name: Verify exact direct parent and isolated macOS test-only closure
         shell: bash
         run: |
           set -euo pipefail
@@ -90,9 +90,9 @@ jobs:
           runner="test/e2e/native-terminal-qualification/run-macos.py"
           workflow=e["GE_WORKFLOW_PATH"]
           changed={path:status for status,path in (line.split("\t") for line in git("diff-tree","--no-commit-id","-r","--name-status","HEAD^","HEAD").splitlines())}
-          assert changed=={terminal:"M",runner:"A",workflow:"A"}
-          fixed={terminal:("51319d0308bf89338d08984441568e3970fe4aaf",87024,"b7f62592dbb3e39f1b0e6bc039d194d486defeefa0410db663bf944789d2d7a7"),
-              runner:("9e43badc528b020c8603bcfb59193046751329d9",9797,"033130257c75682b8bad1c2fb3230855ca727c5c89b1d7668725bc5246beea19")}
+          assert changed=={terminal:"M",runner:"M",workflow:"M"}
+          fixed={terminal:("9d880a0a0b525d5b61cd76d53fa77e97c6a43dd4",88123,"a511ca7da391ce22eead6bf4e4e09df9e677fcc47f02265417ce6a0a0110b977"),
+              runner:("f2bc1462920b1aff752692c71e2de84ec983d077",12648,"5c9002dc36d8993182c0935f389ce851f6dfd8c09fdf4cb3a50d696ec7fa5ea6")}
           files={}
           for path,(blob,length,sha) in fixed.items():
               f=pathlib.Path(path); raw=f.read_bytes()
@@ -101,9 +101,12 @@ jobs:
               files[path]={"blob":blob,"bytes":length,"sha256":sha}
           prior=subprocess.check_output(["git","show","HEAD^:"+terminal])
           raw=pathlib.Path(terminal).read_bytes()
-          assert git("rev-parse","HEAD^:"+terminal)=="8956216aa99ee2cd10376f350a8181f9f4e5df6e"
-          assert len(prior)==49685 and hashlib.sha256(prior).hexdigest()=="70604c87cfc9b62652ded877ef365f2dfce593ba30b985409e7c55e6e9e6a634"
-          assert raw.startswith(prior),"Existing Linux V6 fixture or production prefix changed"
+          assert git("rev-parse","HEAD^:"+terminal)=="51319d0308bf89338d08984441568e3970fe4aaf"
+          assert len(prior)==87024 and hashlib.sha256(prior).hexdigest()=="b7f62592dbb3e39f1b0e6bc039d194d486defeefa0410db663bf944789d2d7a7"
+          assert prior[:49685]==raw[:49685] and hashlib.sha256(raw[:49685]).hexdigest()=="70604c87cfc9b62652ded877ef365f2dfce593ba30b985409e7c55e6e9e6a634", "Existing Linux V6 fixture or production prefix changed"
+          prior_runner=subprocess.check_output(["git","show","HEAD^:"+runner])
+          assert git("rev-parse","HEAD^:"+runner)=="9e43badc528b020c8603bcfb59193046751329d9"
+          assert len(prior_runner)==9797 and hashlib.sha256(prior_runner).hexdigest()=="033130257c75682b8bad1c2fb3230855ca727c5c89b1d7668725bc5246beea19"
           prefix=raw[:23383]
           assert hashlib.sha1(b"blob "+str(len(prefix)).encode()+b"\x00"+prefix).hexdigest()=="f8390e3cea24e93c78d774339868aefa86c3bded"
           locked={"src-tauri/src/pty.rs":"0cb6d1e69c62859abfa7dc4a3ed5db385e34038b",
@@ -121,6 +124,7 @@ jobs:
               "scripts/e2e-native-workspace-terminal.mjs":"83a295360f5c41e9906ed22b360a7a6c52fb42e6"}
           for p,blob in locked.items():
               assert git("rev-parse","HEAD^:"+p)==blob and git("rev-parse","HEAD:"+p)==blob and git("hash-object",p)==blob
+          assert git("rev-parse","HEAD^:"+workflow)=="f832c15da5c928562c9c2fdf3cd5e31f7ace44ba"
           raw=pathlib.Path(workflow).read_bytes();blob=git("rev-parse","HEAD:"+workflow)
           assert git("hash-object",workflow)==blob
           files[workflow]={"blob":blob,"bytes":len(raw),"sha256":hashlib.sha256(raw).hexdigest()}
@@ -138,7 +142,7 @@ jobs:
           set -euo pipefail
           /usr/bin/sw_vers | tee "$GE_EVIDENCE/sw-vers.txt"
           /usr/bin/uname -a | tee "$GE_EVIDENCE/uname.txt"
-          test "$(git hash-object test/e2e/native-terminal-qualification/run-macos.py)" = 9e43badc528b020c8603bcfb59193046751329d9
+          test "$(git hash-object test/e2e/native-terminal-qualification/run-macos.py)" = f2bc1462920b1aff752692c71e2de84ec983d077
           canonical_temp="$(python3 -c 'import os,pathlib; print(pathlib.Path(os.environ["RUNNER_TEMP"]).resolve(strict=True))')"
           root="$canonical_temp/ge458-macos-native-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-preflight"
           status=0
@@ -298,7 +302,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git hash-object test/e2e/native-terminal-qualification/run-macos.py)" = 9e43badc528b020c8603bcfb59193046751329d9
+          test "$(git hash-object test/e2e/native-terminal-qualification/run-macos.py)" = f2bc1462920b1aff752692c71e2de84ec983d077
           status=0
           python3 -B test/e2e/native-terminal-qualification/run-macos.py --root "$GE_RUNTIME_ROOT" --binary-sha256 "$GE_BINARY_SHA256" \
             2>&1 | tee "$GE_EVIDENCE/native-runtime.log" || status=$?
@@ -323,6 +327,17 @@ jobs:
               assert p["sandboxSha256"]==hashlib.sha256((out/profile).read_bytes()).hexdigest()
               return p
           early=proof(pre,True,"sandbox-preflight.sb");runtime=proof(text,False,"sandbox-runtime.sb")
+          assert early["probeFixtureRetired"] is True and early["strictFreshNativeFixture"] is False and early["actualNativeProcessSandboxProbe"] is False
+          assert runtime["probeFixtureRetired"] is False and runtime["strictFreshNativeFixture"] is True and runtime["actualNativeProcessSandboxProbe"] is True and runtime["probeCacheRoster"]==[]
+          assert early["fixture"]!=runtime["fixture"]
+          assert pathlib.Path(early["fixture"]).parent.name.endswith("-preflight")
+          assert pathlib.Path(runtime["fixture"]).parent.name.endswith("-runtime")
+          roster=early["probeCacheRoster"];assert isinstance(roster,list) and 6<=len(roster)<=128
+          assert len({row["path"] for row in roster})==len(roster)
+          for row in roster:
+              assert set(row)=={"path","kind"} and row["kind"] in ("directory","file") and len(row["path"])<=240
+              p=pathlib.PurePosixPath(row["path"]);assert not p.is_absolute() and p.as_posix()==row["path"]
+              assert all(part not in (".","..") and re.fullmatch(r"[A-Za-z0-9._ -]+",part) for part in p.parts)
           assert f"Held macOS qualification binary SHA256: {e['GE_BINARY_SHA256']}" in text
           assert "GE_NATIVE_TERMINAL_MACOS_CORE_QUALIFICATION: real macOS PTYs, held checkout proof, independent streamed sessions, resize, exact process identities/reap; UI consent/installed package NOT tested" in text
           assert "test result: ok. 1 passed; 0 failed; 0 ignored;" in text
@@ -334,7 +349,7 @@ jobs:
           a,b,c,d,f,g,h=[s["observed"] for s in stages]
           for k in ["commonGitDirMatches","foreignOwnerDenied","staleEpochDenied","retiredPendingDenied","heldDirectoryReplacementDeniedBeforeSpawn",
                     "coldPrivateBrokerDenied","warmPrivateBrokerTopLevel","preSpawnValidatorInvoked","preSpawnDenialEventStreamEmpty",
-                    "macosSandboxNetworkDenied","macosSandboxWriteDenied","macosZombieObserverCalibrated"]:assert a[k] is True
+                    "macosSandboxNetworkDenied","macosSandboxWriteDenied","macosZombieObserverCalibrated","macosInitialFixtureEmpty","macosSandboxInsideWriteVerified"]:assert a[k] is True
           assert a["ordinaryGitResolverPath"]=="/usr/bin/git" and re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}",a["head"])
           main=pathlib.Path(a["main"]);linked=pathlib.Path(a["linked"])
           assert main.name=="Repo" and linked.name=="Worktree" and main.parent==linked.parent
