@@ -1174,7 +1174,7 @@ export function ConflictFileView({
   return (
     <div
       ref={rootRef}
-      className="ph-no-capture flex h-full flex-col"
+      className="flex h-full flex-col"
       onPointerDownCapture={takeOverLanding}
       onWheelCapture={takeOverLanding}
       onTouchMoveCapture={takeOverLanding}

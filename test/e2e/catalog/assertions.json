@@ -3030,7 +3030,7 @@
         },
         {
           "path": "src/test/analytics-privacy.test.tsx",
-          "title": "keeps exception and console capture off when replay is enabled"
+          "title": "retires opted-in legacy usage and replay data without any network traffic"
         },
         {
           "path": "src/test/analytics-privacy.test.tsx",

@@ -612,7 +612,7 @@ function SearchSession({
         onOpenChangeComplete={closing.onOpenChangeComplete}
       >
         <DialogContent
-          className="ph-no-capture flex max-h-[80vh] min-h-0 flex-col gap-3 sm:max-w-2xl"
+          className="flex max-h-[80vh] min-h-0 flex-col gap-3 sm:max-w-2xl"
           staticPosition
           onKeyDown={navigation}
           initialFocus={inputRef}
@@ -795,7 +795,7 @@ function SearchSession({
             </p>
           )}
           <div
-            className="ph-no-capture min-h-0 overflow-auto border-t"
+            className="min-h-0 overflow-auto border-t"
             aria-label={
               kind ? t("Repository search results") : "MR search results"
             }

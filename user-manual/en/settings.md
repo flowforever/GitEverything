@@ -4,7 +4,7 @@ Open **Settings** from the gear, the command palette, or **⌘,** on macOS / **C
 
 The fixed sidebar groups all sections under **Application**, **Git & tools**, **AI & automation**, and **Help**. If AI features are hidden, the AI group is hidden too. Appearance changes (theme, language, zoom and workspace layout) apply immediately; staged changes such as keyboard bindings show a bottom **Save changes** / **Discard** bar.
 
-![General settings and the settings sidebar](../assets/screenshots/core-settings-general.webp)
+![General settings and the settings sidebar (layout reference)](../assets/screenshots/core-settings-general.webp)
 
 | Module | Where to change it |
 | --- | --- |
@@ -15,6 +15,11 @@ The fixed sidebar groups all sections under **Application**, **Git & tools**, **
 | Notifications, version and diagnostics | **Notifications**, **About**; About checks for updates when opened |
 
 ![In-app keyboard shortcut overlay](../assets/screenshots/shortcuts-readable.webp)
+
+
+## Privacy
+
+GitEverything releases with the analytics removal do not send product usage analytics, session recordings or automatic crash reports. Diagnostics can be exported manually from **About**. Remote operations, update checks, configured AI and service integrations still contact the services they need. **General → Fetch link previews** controls whether hovering or focusing an external link contacts its destination to show a preview. See the [privacy policy](https://github.com/flowforever/GitEverything/blob/master/PRIVACY.md) for details and version scope.
 
 ## Workspace layout
 

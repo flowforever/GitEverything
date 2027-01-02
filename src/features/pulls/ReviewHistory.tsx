@@ -69,8 +69,7 @@ import { ThoughtsDisclosure } from "./ThoughtsDisclosure";
  * The latest completed review per mode is what the next run feeds as soft context, so
  * those rows are **editable** ("trim before re-running"): deleting a false finding here
  * persists, and the trimmed text is what travels next round. Kept partials feed nothing,
- * so they offer no trim. Rows are arrow-key navigable; every text surface is
- * `ph-no-capture` (it quotes the user's source + AI output).
+ * so they offer no trim. Rows are arrow-key navigable.
  */
 export function ReviewHistory({
   repoPath,
@@ -448,7 +447,7 @@ export function ReviewHistory({
                 </div>
 
                 {expanded && (
-                  <div className="ph-no-capture border-t p-2">
+                  <div className="border-t p-2">
                     {editing ? (
                       <div className="space-y-2">
                         <Textarea

@@ -588,7 +588,7 @@ export function PrReviewPanel({
       cliDetect.data?.authed !== "notAuthed",
   );
   return (
-    <div className="review-center ph-no-capture">
+    <div className="review-center">
       <div className="review-center-grid">
         <section className="review-center-card">
           <ReviewQuickRun
@@ -1114,11 +1114,10 @@ export function PrReviewPanel({
             <div className="mt-3 text-xs text-muted-foreground">
               {t("Private result")}
             </div>
-            {/* ph-no-capture: AI review output quotes the user's code — block from replay.
-          overflow-hidden contains the content's natural height (vendored Root is
+            {/* overflow-hidden contains the content's natural height (vendored Root is
           `relative`-only) so long review output can't leak a window scrollbar. */}
             <div
-              className="ph-no-capture min-w-0 overflow-hidden"
+              className="min-w-0 overflow-hidden"
               hidden={Boolean(
                 latest?.workbench &&
                   !generating &&

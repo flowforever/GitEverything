@@ -39,7 +39,6 @@ import type {
   ReviewDeltaState,
   ReviewMode,
 } from "@/lib/ai/types";
-import { track } from "@/lib/analytics";
 import { createRunReads } from "@/lib/automations/run-reads";
 import { recordDiagnostic } from "@/lib/diagnostics";
 import { presentError } from "@/lib/error-summary";
@@ -575,27 +574,6 @@ export async function startReview(
     // measure the same span.
     startedAtMs = Date.now();
     patch({ phase: "running", startedAt: startedAtMs });
-    // Count a review when it actually starts — covers manual runs AND a drained queued
-    // run, and skips a queued-then-dismissed one (which never reaches here).
-    const tierModel = ai.model.toLowerCase();
-    track({
-      name: "ai_review_triggered",
-      properties: {
-        provider: ai.provider,
-        model_tier:
-          tierModel.includes("haiku") ||
-          tierModel.includes("mini") ||
-          tierModel.includes("flash")
-            ? "fast"
-            : tierModel.includes("opus") ||
-                tierModel.includes("gpt-4o") ||
-                tierModel.includes("sonnet-4")
-              ? "powerful"
-              : ai.provider === "ollama"
-                ? "local"
-                : "balanced",
-      },
-    });
     // Agentic run: in repo-aware mode the reviewer explores (what it can
     // actually reach is worked out with the prompt below).
     const agenticRun = Boolean(ai.cliRepoAware);

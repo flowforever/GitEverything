@@ -382,7 +382,7 @@ function DiffRow({
  * lines …" excerpt. Syntax colors code tokens while the +/- characters and
  * row backgrounds distinguish additions and deletions. The height is capped,
  * and it scrolls to the bottom on mount (the anchored
- * line is the hunk's tail). `ph-no-capture` because the Conversation ScrollArea is
+ * line is the hunk's tail). The Conversation ScrollArea is
  * NOT redacted (only the diff pane is) and this shows user code.
  */
 function HunkExcerpt({
@@ -407,7 +407,7 @@ function HunkExcerpt({
   }, [centered]);
   if (!parsed || parsed.length === 0) return null;
   return (
-    <div className="ph-no-capture overflow-hidden rounded border text-xs">
+    <div className="overflow-hidden rounded border text-xs">
       {label && (
         <div className="border-b bg-muted/30 px-2 py-1 font-mono text-muted-foreground">
           {label}
@@ -526,7 +526,7 @@ function SuggestionBlock({
         : null;
 
   return (
-    <div className="ph-no-capture overflow-hidden rounded border text-xs">
+    <div className="overflow-hidden rounded border text-xs">
       <div className="flex items-center gap-2 border-b bg-muted/30 px-2 py-1">
         <span className="font-mono text-muted-foreground">
           Suggested change

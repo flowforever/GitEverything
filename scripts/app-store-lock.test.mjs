@@ -16,7 +16,7 @@
 // migrator is exempt only from the literal lock-file comparison: it pins the same
 // identifier expression at load and lock.
 // The generic plugin-store loader is scanned as a write-free infrastructure module.
-// Exemptions pin these shapes: analytics owns one idempotent `distinct_id` key;
+// Exemptions pin these shapes:
 // plan/research/notifications persist zustand whole-state snapshots; review
 // notes uses Rust commands except for its COLD_START plugin-store fallback.
 
@@ -62,10 +62,10 @@ const ADOPTED = new Set([
   "src/lib/repo-lens/store.ts",
   "src/lib/scripts/store.ts",
   "src/lib/settings/api.ts",
+  "src/lib/settings/retired-tracking-data.ts",
 ]);
 
 const EXEMPT = new Map([
-  ["src/lib/analytics/posthog.ts", "single-key analytics"],
   ["src/features/plan/persistence.ts", "zustand whole-state persistence"],
   ["src/features/research/persistence.ts", "zustand whole-state persistence"],
   ["src/lib/stores/notifications.ts", "zustand whole-state persistence"],
@@ -981,10 +981,6 @@ function exemptionFailure(file, result) {
   const writes = result.writes;
   const functions = result.functions ?? [];
   const expected = {
-    "src/lib/analytics/posthog.ts": {
-      count: 2,
-      functions: ["getDistinctId", "resetAnalyticsId"],
-    },
     "src/features/plan/persistence.ts": {
       count: 1,
       functions: ["savePersistedPlans"],
@@ -1009,18 +1005,6 @@ function exemptionFailure(file, result) {
     new Set(actualFunctions).size !== expected.functions.length
   ) {
     return `${EXEMPT.get(file)} exemption pins exactly ${expected?.count ?? "the expected"} write events and their containing functions`;
-  }
-  if (file === "src/lib/analytics/posthog.ts") {
-    if (
-      writes.length !== 2 ||
-      writes.some(
-        (write) =>
-          write.kind !== "set" ||
-          firstStoreArgument(source, write) !== "distinct_id",
-      )
-    )
-      return "analytics exemption pins exactly two store.set writes, both to distinct_id";
-    return null;
   }
   if (file === "src/lib/review-notes/store.ts") {
     if (!masked.includes("COLD_START") || masked.includes("withAppStoreLock"))
@@ -1442,12 +1426,12 @@ const fake = "store.set('string', 1)";`,
   );
 
   const exemptionExtraWrite = scanSource(
-    'const getStore = memoizedStoreLoader("analytics.json");\nasync function getDistinctId() { const store = await getStore(); await store.set("distinct_id", "a"); }\nasync function resetAnalyticsId() { const store = await getStore(); await store.set("distinct_id", "b"); }\nasync function unexpected() { const store = await getStore(); await store.set("distinct_id", "c"); }',
-    "src/lib/analytics/posthog.ts",
+    'const getStore = memoizedStoreLoader("plans.json");\nasync function savePersistedPlans() { const store = await getStore(); await store.set("plans", []); await store.set("unexpected", []); }',
+    "src/features/plan/persistence.ts",
   );
   assert.match(
-    exemptionFailure("src/lib/analytics/posthog.ts", exemptionExtraWrite),
-    /exactly 2 write events/,
+    exemptionFailure("src/features/plan/persistence.ts", exemptionExtraWrite),
+    /exactly 1 write events/,
   );
 
   const commentedExemptionPresence = scanSource(

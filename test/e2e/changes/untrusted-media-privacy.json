@@ -1,0 +1,16 @@
+{
+  "kind": "fix",
+  "rationale": "Block passive author-controlled remote media and tracking-pixel requests in rendered Markdown and Jira HTML before browser parsing, preserve sanctioned local/forge images and deliberate browser links without hover previews. Authored focused regression assertions and current-source inert parser/DOM sanitizer verification only; no historic or formal native/packaged admission.",
+  "fragments": [
+    "changelog.d/fixed-untrusted-media-privacy.md"
+  ],
+  "cases": [
+    "GE-SEC-001",
+    "GE-SEC-002"
+  ],
+  "assertions": [
+    "src/test/remote-media-guard.test.ts",
+    "src/test/markdown-hosted-images.test.tsx",
+    "src/test/markdown-viewer-shown-candidate.test.tsx"
+  ]
+}

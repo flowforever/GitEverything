@@ -148,7 +148,7 @@ export function FindingRecheck({
     : stored;
   const output = unsaved ? [unsaved, ...rows] : rows;
   return (
-    <div className="mt-2 space-y-2 ph-no-capture">
+    <div className="mt-2 space-y-2">
       <div className="flex flex-wrap items-center gap-2">
         <Button
           size="sm"

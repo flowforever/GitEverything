@@ -60,11 +60,6 @@ vi.mock("@/lib/git/queries/gitlab-work", () => ({
   useGitLabWorkAccounts: () => ({ data: undefined }),
 }));
 vi.mock("@/lib/last-checkout/subscribe", () => ({}));
-vi.mock("@/lib/analytics", async (original) => ({
-  ...(await original<typeof import("@/lib/analytics")>()),
-  syncAnalytics: async () => undefined,
-  track: () => undefined,
-}));
 vi.mock("@/lib/automations/store", async (original) => {
   const actual = await original<typeof import("@/lib/automations/store")>();
   return {
@@ -152,7 +147,6 @@ beforeEach(() => {
   const settings = {
     ...structuredClone(DEFAULT_SETTINGS),
     autoCheckUpdates: true,
-    seenAnalyticsNotice: true,
     seenGuideNudge: true,
     lastSeenVersion: "0.99.0",
     recentRepos: [],
@@ -211,6 +205,45 @@ describe("App Help entry", () => {
     expect(panel).toBeVisible();
     act(() => useUiStore.getState().closeHelp());
     expect(document.getElementById("work-help-panel")).toBeNull();
+  });
+});
+
+describe("App tracking removal", () => {
+  it("opens the actual Privacy settings without tracking controls or an opt-in prompt even with a legacy opt-in", async () => {
+    const user = userEvent.setup();
+    const legacy = {
+      ...DEFAULT_SETTINGS,
+      analyticsEnabled: true,
+      recordReplay: true,
+      seenAnalyticsNotice: false,
+      seenGuideNudge: true,
+      autoCheckUpdates: false,
+      autoFetch: false,
+      recentRepos: [],
+    };
+    vi.mocked(loadSettings).mockResolvedValue(legacy);
+    client.setQueryData(settingsKeys.settings, legacy);
+    const fetchSpy = vi.fn();
+    vi.stubGlobal("fetch", fetchSpy);
+    const mounted = show();
+    await openSettingsFromRepositories(user);
+    const general = await screen.findByRole("button", { name: "General" });
+    await user.click(general);
+    expect(await screen.findByText("Fetch link previews")).toBeVisible();
+    expect(
+      screen.getByText(
+        "GitEverything does not collect usage analytics or session recordings. Diagnostics stay on this device.",
+      ),
+    ).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: "Privacy policy" }),
+    ).toBeVisible();
+    expect(screen.queryByText("Send anonymous usage data")).toBeNull();
+    expect(screen.queryByText("Allow masked session recordings")).toBeNull();
+    expect(screen.queryByText("Reset analytics identity")).toBeNull();
+    expect(screen.queryByText(/sends anonymous usage data/)).toBeNull();
+    expect(fetchSpy).not.toHaveBeenCalled();
+    mounted.unmount();
   });
 });
 

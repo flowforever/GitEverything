@@ -255,7 +255,10 @@ export const capabilities: Capability[] = [
       "Search all history by message or SHA — paste a full or short hash to find its commit",
   },
   { group: "Branches & history", label: "File history & line blame" },
-  { group: "Branches & history", label: "Commit-author avatars in history" },
+  {
+    group: "Branches & history",
+    label: "Local commit-author initials in history",
+  },
   { group: "Branches & history", label: "Unpushed commits flagged in history" },
 
   // — Rewrite & recovery —
@@ -866,7 +869,7 @@ export const capabilities: Capability[] = [
   {
     group: "Admin & settings",
     label:
-      "Anonymous usage analytics with opt-in masked replay; error reports and console output excluded",
+      "No product analytics or session recording; local diagnostics with user-controlled export",
   },
   { group: "Admin & settings", label: "Repo settings & webhooks (admin)" },
   { group: "Admin & settings", label: "Collaborators & invitations (admin)" },

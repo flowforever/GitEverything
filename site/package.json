@@ -4,9 +4,9 @@
   "private": true,
   "version": "0.0.0",
   "scripts": {
-    "dev": "astro dev",
-    "build": "astro build",
-    "preview": "astro preview"
+    "dev": "node scripts/astro-private.mjs dev",
+    "build": "node scripts/astro-private.mjs build",
+    "preview": "node scripts/astro-private.mjs preview"
   },
   "dependencies": {
     "@astrojs/markdown-remark": "^7.3.6",

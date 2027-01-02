@@ -32,6 +32,7 @@ import {
   type DEFAULT_AGENT_IDS,
   type DIFF_VIEW_MODES,
   type EDIT_HISTORY_ORDERS,
+  hasRetiredTrackingSettings,
   healLoadedSettings,
   type MCP_REPO_STATES,
   type MCP_TRANSPORTS,
@@ -40,6 +41,7 @@ import {
   type OUTCOME_CLASSES,
   type OUTCOME_FILTERS,
   type PR_CHECK_SCOPE_FILTERS,
+  withoutRetiredTrackingSettings,
 } from "./heal";
 import { reviewOriginKey } from "./review-checkouts";
 
@@ -385,12 +387,6 @@ export interface AppSettings {
   fetchLinkPreviews: boolean;
   /** First-run nudge toward the user guide; set once the user opens or dismisses it. */
   seenGuideNudge: boolean;
-  /** Send anonymous usage events to PostHog. Default on (opt-out). */
-  analyticsEnabled: boolean;
-  /** Record masked session replays. Default off (opt-in, for GDPR/ePrivacy). */
-  recordReplay: boolean;
-  /** Set once the first-run analytics notice has been dismissed. */
-  seenAnalyticsNotice: boolean;
   /** App version last shown to the user, to drive the "What's new" dialog. */
   lastSeenVersion: string;
   /** Diff syntax highlighting: file extension (no dot, lowercase) → a
@@ -497,13 +493,22 @@ export async function loadSettings(): Promise<AppSettings> {
  * compiler-enforced; the biome `noRestrictedImports` entry stays as the backstop
  * if it is ever re-exported.
  */
-async function saveSettings(settings: AppSettings): Promise<void> {
+async function saveSettings(
+  settings: AppSettings,
+  migrationRaw?: Partial<AppSettings>,
+): Promise<void> {
   // Cache-only: the chain's forced save persists it inside the store lock.
   const store = await getStore();
   // Keep the on-disk writer canonical even if an older window submits a
   // retired built-in theme. Other settings and external theme IDs stay intact.
-  const normalized = { ...settings, ...normalizeThemePreferences(settings) };
-  await store.set("settings", normalized);
+  const normalized = withoutRetiredTrackingSettings({
+    ...settings,
+    ...normalizeThemePreferences(settings),
+  });
+  await store.set(
+    "settings",
+    migrationRaw ? withoutRetiredTrackingSettings(migrationRaw) : normalized,
+  );
   stagedSettings = normalized;
 }
 
@@ -557,23 +562,42 @@ function publishSettingsWritten(): void {
  * depend on another's ordering.
  */
 let recentRepoWrites: Promise<unknown> = Promise.resolve();
-function serializedRecentRepoWrite<T>(fn: () => Promise<T>): Promise<T> {
+function serializedRecentRepoWrite<T>(
+  fn: () => Promise<T>,
+  requireLock = false,
+): Promise<T> {
   const locked = () =>
-    withAppStoreLock("settings.json", async () => {
-      const store = await getStore();
-      await reloadToleratingEmptyStore(store);
-      return writeWithRollback(store, async () => {
-        // A failed entry's staged snapshot never reached disk.
-        stagedSettings = null;
-        const out = await fn();
-        await store.save();
-        publishSettingsWritten();
-        return out;
-      });
-    });
+    withAppStoreLock(
+      "settings.json",
+      async () => {
+        const store = await getStore();
+        await reloadToleratingEmptyStore(store);
+        return writeWithRollback(store, async () => {
+          // A failed entry's staged snapshot never reached disk.
+          stagedSettings = null;
+          const out = await fn();
+          await store.save();
+          publishSettingsWritten();
+          return out;
+        });
+      },
+      requireLock,
+    );
   const run = recentRepoWrites.then(locked, locked);
   recentRepoWrites = run.catch(() => undefined);
   return run;
+}
+
+/** Retire only the obsolete tracking keys from a migrated profile, through
+ * the existing serialized settings writer. No extra write for a clean profile. */
+export async function retireLegacyTrackingSettings(): Promise<void> {
+  const store = await getStore();
+  if (!hasRetiredTrackingSettings(await store.get("settings"))) return;
+  await serializedRecentRepoWrite(async () => {
+    const raw = await store.get<Partial<AppSettings>>("settings");
+    if (!hasRetiredTrackingSettings(raw)) return;
+    if (raw) await saveSettings(healLoadedSettings(raw), raw);
+  }, true);
 }
 
 /** Moves a repo to the top of the recents and resolves to the committed snapshot

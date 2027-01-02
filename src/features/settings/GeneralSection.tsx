@@ -2,10 +2,7 @@ import { WarningIcon } from "@phosphor-icons/react";
 import { useSelector } from "@tanstack/react-store";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { type ReactNode, useId } from "react";
-import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
-import { PRIVACY_POLICY_URL, resetAnalyticsId } from "@/lib/analytics";
 import { useAutomations } from "@/lib/automations/queries";
 import { anyAutomationEnabled } from "@/lib/automations/types";
 import { recordDiagnostic } from "@/lib/diagnostics";
@@ -289,67 +286,23 @@ export const GeneralSection = withForm({
               </ToggleRow>
             )}
           </form.AppField>
-          <form.AppField name="analyticsEnabled">
-            {(field) => (
-              <ToggleRow
-                searchId="analytics"
-                label={t("Send anonymous usage data")}
-                checked={field.state.value}
-                onCheckedChange={field.handleChange}
-                onBlur={field.handleBlur}
-              >
-                <p className="text-xs text-muted-foreground">
-                  Sends anonymous, content-free usage events to PostHog (EU
-                  region) to help improve the app. Error reports and console
-                  output are excluded. Takes effect after saving.
-                </p>
-              </ToggleRow>
-            )}
-          </form.AppField>
-          <form.AppField name="recordReplay">
-            {(field) => (
-              <ToggleRow
-                searchId="record-replay"
-                label={t("Allow masked session recordings")}
-                checked={field.state.value}
-                onCheckedChange={field.handleChange}
-                onBlur={field.handleBlur}
-              >
-                <p className="text-xs text-muted-foreground">
-                  Off by default. Records your interactions to help diagnose
-                  issues — all text is masked and diffs, file content, and
-                  editors are blocked, so recordings never reveal what you're
-                  working on. Requires usage data above.
-                </p>
-              </ToggleRow>
-            )}
-          </form.AppField>
         </SettingsGroup>
-        <div className="flex items-center gap-4 pt-1">
-          {PRIVACY_POLICY_URL && (
-            <button
-              type="button"
-              className="cursor-pointer text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground"
-              onClick={() => openUrl(PRIVACY_POLICY_URL)}
-            >
-              Privacy policy
-            </button>
+        <p className="text-xs text-muted-foreground">
+          {t(
+            "GitEverything does not collect usage analytics or session recordings. Diagnostics stay on this device.",
           )}
-          <Button
-            type="button"
-            variant="outline"
-            size="xs"
-            onClick={async () => {
-              await resetAnalyticsId();
-              toast.success("Analytics identity reset", {
-                description:
-                  "Future events use a new anonymous id, unlinkable from past ones.",
-              });
-            }}
-          >
-            Reset analytics identity
-          </Button>
-        </div>
+        </p>
+        <button
+          type="button"
+          className="cursor-pointer text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground"
+          onClick={() =>
+            openUrl(
+              "https://github.com/flowforever/GitEverything/blob/master/PRIVACY.md",
+            )
+          }
+        >
+          {t("Privacy policy")}
+        </button>
       </section>
     );
   },

@@ -280,7 +280,7 @@ function DefinitionPreview({
       style={result.references ? { width: `min(100%, ${width}px)` } : undefined}
       aria-label={result.references ? "Find References" : "Definition"}
       className={cn(
-        "ph-no-capture absolute inset-y-0 right-0 z-20 flex min-h-0 flex-col bg-background",
+        "absolute inset-y-0 right-0 z-20 flex min-h-0 flex-col bg-background",
         result.references ? "border-l shadow-lg" : "left-0",
       )}
       onFocusCapture={() => setDrawerFocused(true)}

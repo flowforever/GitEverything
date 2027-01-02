@@ -42,7 +42,7 @@ const fail = (message: string): never => {
   throw Error(message);
 };
 const settings = {
-  ...DEFAULT_SETTINGS, hideAi: false, analyticsEnabled: false,
+  ...DEFAULT_SETTINGS, hideAi: false,
   autoCheckUpdates: false, uiLanguage: "en" as const,
   notifications: {
     ...DEFAULT_SETTINGS.notifications,

@@ -21,7 +21,6 @@ const file = "src/main.ts";
 const settings = {
   ...DEFAULT_SETTINGS,
   hideAi: false,
-  analyticsEnabled: false,
   recentRepos: [
     {
       path: root,

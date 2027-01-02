@@ -91,7 +91,6 @@ vi.mock("@/lib/pulls/reviews-history", async (importOriginal) => ({
   saveReview: vi.fn(async () => undefined),
 }));
 vi.mock("@/lib/notifications/emit", () => ({ emitNotification: vi.fn() }));
-vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
 vi.mock("@/lib/git/repo-identity", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/git/repo-identity")>()),
   repoIdentity: async (p: string) => p,

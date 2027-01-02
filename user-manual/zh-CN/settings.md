@@ -4,7 +4,7 @@
 
 左侧固定导航按「应用」「Git 与工具」「AI 与自动化」「帮助」分组。隐藏 AI 功能后，AI 分组也会隐藏。外观设置（主题、界面语言、缩放和工作区布局）立即生效；快捷键等需要保存的更改会在底部显示「保存更改 / 放弃」操作栏。
 
-![General 设置及设置侧栏入口](../assets/screenshots/core-settings-general.webp)
+![General 设置及设置侧栏入口（布局参考）](../assets/screenshots/core-settings-general.webp)
 
 | 模块 | 在哪里调整 |
 | --- | --- |
@@ -15,6 +15,11 @@
 | 通知、版本与诊断 | **Notifications**、**About**；打开 About 会自动检查更新 |
 
 ![应用内快捷键速查面板](../assets/screenshots/shortcuts-readable.webp)
+
+
+## 隐私
+
+已移除分析功能的 GitEverything 正式版本不会向产品分析服务发送使用统计、会话录制或自动崩溃报告。诊断日志可在 **About** 手动导出。远端操作、更新检查、已配置的 AI 和服务集成仍会连接其所需服务。**General → Fetch link previews** 控制悬停或键盘聚焦外部链接时，是否访问该网站以生成预览。具体说明及版本适用范围见[隐私政策](https://github.com/flowforever/GitEverything/blob/master/PRIVACY.md)。
 
 ## 工作区布局
 

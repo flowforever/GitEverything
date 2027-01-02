@@ -1,132 +1,80 @@
 ---
 layout: ../layouts/LegalLayout.astro
-title: "Privacy Policy — GitDesktop"
-description: "The limited, anonymous data GitDesktop collects, what the gitdesktop.app website measures, the third-party services your activity can reach, and your choices."
+title: "Privacy — GitEverything"
+description: "Product privacy, local diagnostics, network requests for connected services and website hosting."
 ---
 
-# Privacy Policy
+# Privacy Policy — GitEverything
 
-_Last updated: 2026-11-19_
+This policy applies to GitEverything releases that incorporate the analytics
+removal in [issue #472](https://github.com/flowforever/GitEverything/issues/472),
+not to earlier releases or the separate upstream GitDesktop product. The
+[GitEverything repository](https://github.com/flowforever/GitEverything) and
+[official user manual](https://flowforever.github.io/GitEverything/) are managed
+separately from the upstream gitdesktop.app website.
 
-GitDesktop is a desktop Git client. This policy explains the limited, anonymous
-data it collects to improve the app, the third-party services your activity can
-reach, what the gitdesktop.app website measures, and your choices. It is not
-legal advice.
+## Product tracking and diagnostics
 
-## Who we are
+GitEverything does not intentionally collect or send product usage analytics,
+session recordings, advertising identifiers, or automatic crash reports to a
+product analytics service. The former analytics controls and tracking client
+have been removed. This change does not delete records already received by a
+third-party service while an earlier version was in use.
 
-GitDesktop's maintainer, theBGuy ("we"), is the data controller for the analytics described here.
-Contact: thebguy.github@gmail.com.
+Settings, workspaces, and diagnostic logs are stored locally. Diagnostic reports
+can be generated, reviewed, copied or saved by you under Settings → About.
+GitEverything does not automatically submit these reports. Only share a report
+you have reviewed.
 
-## What we collect
+## Network requests for features
 
-GitDesktop is built to **never** collect your code, file contents, file names,
-repository paths, branch names, commit message text, secrets, or environment
-variables. It does not read or transmit the contents of your repositories to us.
+GitEverything is not an entirely offline application. Features that need remote
+services can contact those services, which have their own data handling and
+retention policies:
 
-When usage analytics is enabled (see Your choices and rights), we collect:
+- Connected GitHub, GitLab and Bitbucket accounts and Git remotes receive the
+  requests needed for Git and repository operations, review and issue actions,
+  synchronization and configured background refresh. Your authentication is
+  used for those services; content that you explicitly publish is delivered
+  there.
+- Version checks and installer downloads contact GitHub Releases. Background
+  update checks are controlled in Settings → About; opening About also checks
+  for updates. An update request may expose ordinary connection metadata such
+  as your IP address to the release host.
+- Using an AI feature can send prompts, diffs, issue text and other required
+  context to the AI provider you configure. Local CLI agents use their own
+  installation, account, tools and provider settings. Their behavior, data
+  handling and telemetry are governed by the respective providers. A local
+  model can keep inference on the machine; check any configured remote tools
+  and MCP servers separately.
+- Configured Jira, MCP and other service integrations can contact their
+  configured endpoints. Third-party extensions may use the capabilities
+  permitted by their host and user grants; they are not covered by a promise
+  that an independent tool or service never collects data.
+- Untrusted descriptions and Markdown do not automatically load arbitrary
+  external media; eligible repository and forge attachments use the existing
+  scoped loader, and external media is offered as an explicit browser link.
+  User and commit-author avatars use device-local initials rather than sending
+  author identifiers to a public image service. Link previews can contact the
+  linked site on hover or focus when enabled (Settings → General). Explicit
+  external links and package description queries to public registries may expose
+  the destination, package name or ordinary
+  connection information to those services.
 
-- **Anonymous usage events** — content-free signals such as which screen you
-  viewed, that a commit or pull request was created (counts and booleans only,
-  no text), and which features were used.
-- **A random device identifier** — a UUID generated on your device. It is not
-  linked to your name, email, GitHub account, or any personal identifier.
-- **Technical metadata** added by our processor, including your **IP address**
-  (used for coarse, country-level context and abuse prevention) and the app
-  version.
+## Website and documentation
 
-When **session recording** is enabled (off by default, opt-in), we additionally
-collect a recording of your interactions in which **all text is masked** and the
-diff viewer, file content, blame view, AI review output, and text editors are
-**fully blocked** (recorded as blank regions). Recordings are designed so they
-never reveal the content you are working on.
+The GitEverything website and user manual do not include intentional
+product-analytics or advertising-tracking scripts. The public hosting
+provider processes ordinary access data needed to deliver pages. Links to
+third-party websites and downloads are handled by those websites. The
+repository also includes inherited marketing-site source, which looks up public
+release information from GitHub. We do not make any claim about the separate
+upstream site, its hosting account settings, or historical data collected by it.
 
-We do **not** build user profiles and do **not** capture network request
-contents. Error reports and console output are excluded from PostHog, including
-session recordings. Errors are displayed locally in the app.
+## Questions and updates
 
-## How we use it and our legal basis
-
-We use this data solely to understand usage and fix problems, in order to improve
-GitDesktop. Our legal basis is our **legitimate interest** in improving the
-product for anonymous usage analytics, and your **consent** for session recording
-(which is why it is off until you opt in).
-
-## Analytics processor
-
-We use **PostHog** as our analytics processor. Data is stored in PostHog's **EU**
-region under a Data Processing Agreement.
-
-## Third-party services your activity reaches
-
-Some features connect directly to services you choose. These receive data under
-their own privacy policies, not ours:
-
-- **GitHub.** All GitHub features (pull requests, issues, Actions, releases, and
-  so on) run through the GitHub CLI (`gh`) using your own GitHub authentication;
-  the corresponding API requests, and your IP address, reach GitHub. Downloads
-  are fetched from GitHub Releases.
-- **AI providers (only if you enable AI features).** When you use an AI feature,
-  GitDesktop sends the context needed for that action, for example a diff or an
-  issue's text, to the AI provider you have configured (such as Anthropic,
-  OpenAI, or OpenRouter). With a local **Ollama** model, inference stays on your
-  machine. **CLI agents** use their own account and provider configuration and
-  can send prompts, code and tool results to cloud providers. We never receive
-  or store this content; it is governed by your chosen provider's terms.
-
-## The gitdesktop.app website
-
-This site is static. It has no accounts, sets no cookies, and runs no
-advertising or cross-site tracking.
-
-<!-- Web Analytics is enabled account-side (Cloudflare dashboard → Web
-     Analytics, "Automatic setup" on the proxied zone). Cloudflare's proxy
-     injects the beacon into HTML responses at the edge, so it is absent from
-     the Astro source and from any build output. Verify against the live site
-     with `Accept: text/html`: injection is gated on that header, so a default
-     `curl` (Accept: */*) returns a beacon-free page and reads as a false
-     negative. -->
-
-- **Traffic measurement.** The site uses **Cloudflare Web Analytics**:
-  cookie-free, aggregate measurement of page views and referrers, with no
-  cross-site profiles. Cloudflare's proxy adds its measurement script
-  (`static.cloudflareinsights.com/beacon.min.js`) to each page; the script
-  sets no cookies and keeps no state in your browser. It is processed by
-  Cloudflare under
-  [Cloudflare's privacy policy](https://www.cloudflare.com/privacypolicy/).
-- **Hosting.** The site is served by Cloudflare Pages; like any host, Cloudflare
-  processes standard request data (your IP address, user agent) to deliver the
-  pages.
-- **Release lookups.** The homepage and download page ask GitHub's public API
-  for the latest release, from your browser, so the version badge and download
-  buttons stay current; that request (and your IP) goes to GitHub, and the
-  installers themselves download from GitHub Releases.
-
-Fonts and every other asset are served from gitdesktop.app itself. The only
-third-party script is Cloudflare's analytics beacon described above.
-
-## Retention
-
-Analytics data is retained for **12 months**, after which it is deleted or
-further anonymized.
-
-## Your choices and rights
-
-- **Opt out of analytics** at any time in **Settings → General** ("Send anonymous
-  usage data").
-- **Session recording is off by default** ("Allow masked session recordings");
-  enable it only if you choose to.
-- **Reset your identifier** with **"Reset analytics identity"** in Settings, so
-  future data can't be linked to past data.
-- You may request access to or deletion of the data associated with your device
-  identifier by emailing thebguy.github@gmail.com. Because the data is anonymous,
-  we may need that device identifier to locate it.
-
-## Children
-
-GitDesktop is not directed to children under 16.
-
-## Changes
-
-We may update this policy; material changes will be noted in-app or in the
-release notes.
+See the project's [issue tracker](https://github.com/flowforever/GitEverything/issues)
+for questions about product privacy, but do not post credentials, private
+repository data or personal diagnostic information publicly. The policy may
+change as integrations change; consult the source and release notes for the
+version you use.

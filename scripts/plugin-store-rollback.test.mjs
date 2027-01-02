@@ -1119,11 +1119,7 @@ function derivePluginStoreOpeners(files) {
 }
 
 // A floor, not the roster: a scanner that stops recognizing one fails here.
-const OPENERS = [
-  PLUGIN_STORE,
-  "src/lib/repo-data-migration.ts",
-  "src/lib/analytics/posthog.ts",
-];
+const OPENERS = [PLUGIN_STORE, "src/lib/repo-data-migration.ts"];
 
 function assertPluginStoreOpeners(files) {
   const openers = derivePluginStoreOpeners(files);
@@ -1164,7 +1160,6 @@ function* srcFiles() {
 test("the autosave allowlist is exactly the lock ratchet's set-without-save stores", () => {
   assertAutosaveAllowlist();
   assert.deepEqual(parseAutosaveStores(source(PLUGIN_STORE)).sort(), [
-    "analytics.json",
     "notifications.json",
     "plans.json",
     "research.json",
@@ -1563,7 +1558,7 @@ test("canonical helpers over literal, identifier and spread sites pass", () => {
 });
 
 test("mutation control: a real opener rewritten to a type-only import fails the floor", () => {
-  const file = "src/lib/analytics/posthog.ts";
+  const file = "src/lib/repo-data-migration.ts";
   const files = [...srcFiles()];
   const mutant = files.map(([name, text]) => [
     name,
@@ -1577,7 +1572,7 @@ test("mutation control: a real opener rewritten to a type-only import fails the 
   assert.notDeepEqual(mutant, files);
   assert.throws(
     () => assertPluginStoreOpeners(mutant),
-    /OPENERS floor: src\/lib\/analytics\/posthog\.ts is not derived/,
+    /OPENERS floor: src\/lib\/repo-data-migration\.ts is not derived/,
   );
 });
 
@@ -1610,8 +1605,8 @@ test("mutation control: an adopted store moved into EXEMPT drifts the allowlist"
 test("mutation control: a lock-forced-save store on the allowlist fails", () => {
   const text = source(PLUGIN_STORE);
   const mutant = text.replace(
-    '  "analytics.json",\n',
-    '  "analytics.json",\n  "settings.json",\n',
+    '  "notifications.json",\n',
+    '  "notifications.json",\n  "settings.json",\n',
   );
   assert.notEqual(mutant, text);
   assert.throws(
@@ -1689,13 +1684,10 @@ test("mutation control: a store module with zero or two literal openers fails cl
 });
 
 test("mutation control: an autoSave option outside plugin-store.ts fails", () => {
-  const file = "src/lib/analytics/posthog.ts";
+  const file = "src/lib/repo-data-migration.ts";
   const text = source(file);
   for (const options of ["{ autoSave: true }", '{ "autoSave": true }']) {
-    const mutant = text.replace(
-      'storeLoadOptions("analytics.json")',
-      () => options,
-    );
+    const mutant = text.replace("storeLoadOptions(file)", () => options);
     assert.notEqual(mutant, text);
     assert.equal(autoSaveHits([[file, mutant]]).length, 1, options);
   }

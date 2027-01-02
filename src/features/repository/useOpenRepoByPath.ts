@@ -5,7 +5,6 @@ import { toast } from "sonner";
 import { usePlanStore } from "@/features/plan/store";
 import { useMrChatStore } from "@/features/pulls/mr-chat/store";
 import { useResearchStore } from "@/features/research/store";
-import { track } from "@/lib/analytics";
 import { presentError } from "@/lib/error-summary";
 import { validateRepo } from "@/lib/git/api";
 import { normPath } from "@/lib/git/path";
@@ -168,22 +167,6 @@ export function useOpenRepoByPath() {
   const recentRepos = settings.data?.recentRepos;
   const queryClient = useQueryClient();
 
-  // Counted when the switch lands, never at the request: a dirty Settings can
-  // hold it, and Keep editing cancels it.
-  const recordOpenAndTrack = useCallback(
-    (
-      info: RepoInfo,
-      source: "recent" | "picker" | "relocate",
-      stillCurrent: () => boolean,
-      opts?: { recordAs?: RepoInfo },
-    ) =>
-      openRecorded(info, stillCurrent, {
-        ...opts,
-        onApplied: () => track({ name: "repo_opened", properties: { source } }),
-      }),
-    [openRecorded],
-  );
-
   // A recents row whose folder moved: pick the new folder, validate it, repoint
   // the existing row in place (preserving alias + probed metadata), then open.
   const locateAndReopen = useCallback(
@@ -238,7 +221,7 @@ export function useOpenRepoByPath() {
         usePlanStore.getState().relocateRepoPath(oldPath, info.root);
         useResearchStore.getState().relocateRepoPath(oldPath, info.root);
         useMrChatStore.getState().relocateRepoPath(oldPath, info.root);
-        await recordOpenAndTrack(info, "relocate", stillCurrent);
+        await openRecorded(info, stillCurrent);
       } catch (e) {
         if (isAppError(e) && e.kind === "notARepo") {
           // The picked folder isn't a repo — no Locate/Remove actions here (no
@@ -249,7 +232,7 @@ export function useOpenRepoByPath() {
         }
       }
     },
-    [relocate, recordOpenAndTrack, recentRepos, queryClient],
+    [relocate, openRecorded, recentRepos, queryClient],
   );
 
   return useCallback(
@@ -300,12 +283,12 @@ export function useOpenRepoByPath() {
             // clicked main row.
             if (!stillCurrent()) return false;
             if (target)
-              return await recordOpenAndTrack(target, source, stillCurrent, {
+              return await openRecorded(target, stillCurrent, {
                 recordAs: info,
               });
           }
         }
-        return await recordOpenAndTrack(info, source, stillCurrent);
+        return await openRecorded(info, stillCurrent);
       } catch (e) {
         if (isAppError(e) && e.kind === "notARepo") {
           if (source === "picker") {
@@ -340,13 +323,7 @@ export function useOpenRepoByPath() {
         return false;
       }
     },
-    [
-      recordOpenAndTrack,
-      locateAndReopen,
-      removeRecent,
-      recentRepos,
-      queryClient,
-    ],
+    [openRecorded, locateAndReopen, removeRecent, recentRepos, queryClient],
   );
 }
 

@@ -560,8 +560,9 @@ export const zhCN = {
   Dark: "深色",
   Slate: "Slate 蓝灰",
   Settings: "设置",
-  "Allow masked session recordings": "允许脱敏的会话录制",
-  "Send anonymous usage data": "发送匿名使用数据",
+  "GitEverything does not collect usage analytics or session recordings. Diagnostics stay on this device.":
+    "GitEverything 不收集使用分析数据或会话录制。诊断日志保留在本机。",
+  "Privacy policy": "隐私政策",
   "Fetch link previews": "获取链接预览",
   "Create pull requests as drafts": "默认创建草稿拉取请求",
   "Reapply stashed changes after switching branches": "切换分支后恢复暂存改动",

@@ -7,7 +7,7 @@ import { Markdown } from "@/components/markdown/markdown";
  * streamed working narration ("Let me check the call sites…"). The narration is
  * peeled off the review body at settle and shown here so it stays available
  * without polluting the review. Shared by the live review panel and the history
- * rows; both render inside a `ph-no-capture` container, so no capture guard here.
+ * rows; both render within the existing parent container.
  */
 export function ThoughtsDisclosure({ thoughts }: { thoughts: string }) {
   const [open, setOpen] = useState(false);

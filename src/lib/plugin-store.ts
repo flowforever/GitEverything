@@ -11,7 +11,6 @@ import { storeName } from "@/lib/test-mode";
  *  (inside the cross-process lock where they take it) with autosave off, since a
  *  debounce armed by a failed write would fire later, outside that lock. */
 const AUTOSAVE_STORES: ReadonlySet<string> = new Set([
-  "analytics.json",
   "notifications.json",
   "plans.json",
   "research.json",

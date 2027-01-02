@@ -511,7 +511,7 @@ export function ImageComparisonPanes({
       ref={hostRef}
       tabIndex={-1}
       className={cn(
-        "ph-no-capture flex items-start justify-center gap-8 outline-none",
+        "flex items-start justify-center gap-8 outline-none",
         !pending && "p-6",
       )}
     >
@@ -620,8 +620,7 @@ export function ImageDiff({
   revs: ImageRevs;
 }) {
   return (
-    // ph-no-capture: user image content — block from session replay.
-    <div className="ph-no-capture flex h-full flex-col">
+    <div className="flex h-full flex-col">
       <div className="min-h-0 flex-1 overflow-auto">
         <ImagePanes
           repoPath={repoPath}

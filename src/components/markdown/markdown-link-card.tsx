@@ -137,9 +137,7 @@ export function MarkdownInertLinkCard({
 }) {
   const reason = inertReason(variant, href);
   return (
-    // ph-no-capture: the href comes from a third-party body — keep it out of
-    // session replay, the same as the sibling cards.
-    <div className="ph-no-capture flex flex-col gap-1.5">
+    <div className="flex flex-col gap-1.5">
       {href !== "" ? (
         <p className="line-clamp-3 break-all font-medium">{stripBidi(href)}</p>
       ) : null}
@@ -161,9 +159,7 @@ export function MarkdownRepoFileCard({
   provider: ForgeProvider;
 }) {
   return (
-    // ph-no-capture: the path comes from a third-party body — keep it out of
-    // session replay, the same as the external card's content.
-    <div className="ph-no-capture flex flex-col gap-1.5">
+    <div className="flex flex-col gap-1.5">
       <p className="line-clamp-3 break-all font-medium">{stripBidi(href)}</p>
       <p className="text-muted-foreground">
         {`Opens on ${providerLabel(provider)}`}
@@ -201,7 +197,7 @@ export function MarkdownLinkCard({ href }: { href: string }) {
 
   if (!isHttp) {
     return (
-      <div className="ph-no-capture">
+      <div>
         <p className="break-all">{mailAddress(href)}</p>
       </div>
     );
@@ -217,9 +213,7 @@ export function MarkdownLinkCard({ href }: { href: string }) {
     image !== failedImage;
 
   return (
-    // ph-no-capture: third-party page titles, descriptions, and imagery — keep
-    // them out of session replay.
-    <div className="ph-no-capture flex flex-col gap-1.5">
+    <div className="flex flex-col gap-1.5">
       {host ? <p className="truncate font-medium">{host}</p> : null}
       <p className="line-clamp-3 break-all text-muted-foreground">
         {stripBidi(href)}

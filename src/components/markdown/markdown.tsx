@@ -133,6 +133,13 @@ import {
   type MarkdownRefs,
   setActiveMarkdownRefs,
 } from "./markdown-refs";
+import {
+  BLOCKED_MEDIA,
+  blockedMediaTarget,
+  GUARDED_SRC,
+  GUARDED_SRCSET,
+  guardUntrustedHtml,
+} from "./remote-media-guard";
 import { ReviewMrLinkContext } from "./review-link-context";
 import "./markdown-highlight.css";
 
@@ -482,20 +489,9 @@ export interface MarkdownRepoImages {
   refreshKey: number;
 }
 
-/**
- * DOMPurify `afterSanitizeAttributes` hook for a render whose hosted source
- * names `host` (null without one): moves every image URL the render owns
- * (ownsImageUrl: repository-relative, or hosted on `host`) off the attribute
- * the webview would load it from, and removes every
- * other relative URL it would fetch (RELATIVE_URL_ATTRS), which nothing loads.
- * Resolved against the webview's own origin, such a URL loads the app's files,
- * never the repository's; the loader effect reads the moved image values
- * instead. Absolute values stay as DOMPurify left them, so a body without
- * relative URLs and without `data-repo-*` attributes serializes to the
- * identical string.
- * Out of reach by design: CSS fetches (`url()`, `image-set()`) in `style`
- * attributes, `<style>` and SVG presentation attributes need a CSS parser.
- */
+/** Transfer only inert image URLs from the network-free HTML guard to the
+ * existing repo/forge byte loader. Retain the sanitizer's independent
+ * removal of forged loader attributes and relative fetch attributes. */
 function neutralizeImages(
   host: string | null,
   gitlab = false,
@@ -507,20 +503,24 @@ function neutralizeImages(
 function neutralizeImageNode(node: Element, owns: (v: string) => boolean) {
   for (const attr of REPO_IMAGE_ATTRS) node.removeAttribute(attr);
   const tag = node.nodeName;
+  const guardedSrc = node.getAttribute(GUARDED_SRC);
+  const guardedSrcset = node.getAttribute(GUARDED_SRCSET);
+  node.removeAttribute(GUARDED_SRC);
+  node.removeAttribute(GUARDED_SRCSET);
   for (const attr of relativeUrlAttrs(tag)) {
     const value = node.getAttribute(attr);
     if (value !== null && isRepoRelativeImageUrl(value))
       node.removeAttribute(attr);
   }
   if (tag === "IMG") {
-    const src = node.getAttribute("src");
+    const src = guardedSrc;
     if (src !== null && owns(src)) {
       node.setAttribute("data-repo-src", src);
       node.removeAttribute("src");
     }
   }
   if (tag === "IMG" || tag === "SOURCE") {
-    const srcset = node.getAttribute("srcset");
+    const srcset = guardedSrcset;
     if (srcset !== null && parseSrcset(srcset).some((c) => owns(c.url))) {
       node.setAttribute("data-repo-srcset", srcset);
       node.removeAttribute("srcset");
@@ -1226,15 +1226,16 @@ export function Markdown({
     setActiveMarkdownRefs(refs ?? null);
     try {
       const raw = md.parse(children, { async: false }) as string;
-      // A form submit and an image-map area click are both top-level
-      // navigation with no anchor for the dispatch below to claim, and the
-      // webview ships no CSP to fall back on — so the tags that carry them
-      // don't survive sanitization at all.
+      // Parse and neutralize resource URLs before even the sanitizer's browser
+      // DOM parser can see them. Owned repo/forge images are inert markers.
       // DOMPurify's hooks live on the shared instance, so the image hook is
       // installed around this one call and removed with the refs context.
       // DOMPurify removes a hook by identity: both calls take this one closure.
       DOMPurify.addHook("afterSanitizeAttributes", neutralize);
-      const sanitized = DOMPurify.sanitize(raw, {
+      const guarded = guardUntrustedHtml(raw, (url) =>
+        ownsImageUrl(url, hostedHost ?? null, gitlabHosted),
+      );
+      const sanitized = DOMPurify.sanitize(guarded, {
         FORBID_TAGS: ["form", "area", "map"],
       });
       return jiraResolveSite
@@ -1788,6 +1789,7 @@ export function Markdown({
    *  describes the item, not the URL. Every hover and focus route reads this
    *  one answer, so the card opens on the same set of anchors either way. */
   function anyTarget(anchor: HTMLAnchorElement): MarkdownRefTarget | null {
+    if (anchor.hasAttribute(BLOCKED_MEDIA)) return null;
     return refTarget(anchor) ?? linkTarget(anchor, hasRefs);
   }
 
@@ -2015,6 +2017,14 @@ export function Markdown({
      *  the third button would move the view the user meant to leave alone. */
     aux: boolean,
   ) {
+    if (anchor.hasAttribute(BLOCKED_MEDIA)) {
+      e.preventDefault();
+      e.stopPropagation();
+      closeCardNow();
+      const target = blockedMediaTarget(anchor.getAttribute("href") ?? "");
+      if (target) void openUrl(target).catch(toastError);
+      return;
+    }
     const jiraKey = jiraAnchorKey(anchor);
     const site = jiraKey ? jira?.resolveSite(jiraKey) : undefined;
     if (jira && jiraKey && site) {

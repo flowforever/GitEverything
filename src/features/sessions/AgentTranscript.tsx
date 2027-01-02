@@ -240,10 +240,9 @@ function InlineDiff({
         onRetry={failed ? () => void diff.refetch() : undefined}
         className="border-t border-border/60 px-2 py-1"
       />
-      {/* ph-no-capture: the diff is user code/paths — keep it out of session replay. */}
       <div
         ref={paneRef}
-        className="ph-no-capture max-h-96 overflow-auto border-t border-border/60 text-xs"
+        className="max-h-96 overflow-auto border-t border-border/60 text-xs"
       >
         {content}
       </div>

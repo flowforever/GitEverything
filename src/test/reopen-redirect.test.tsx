@@ -4,7 +4,6 @@ import type { ReactNode } from "react";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useOpenRepoByPath } from "@/features/repository/useOpenRepoByPath";
-import { track } from "@/lib/analytics";
 import { IDENTITY_TTL_MS } from "@/lib/git/repo-identity";
 import type { RepoInfo } from "@/lib/git/types";
 import type { UserWorktree } from "@/lib/git/worktree";
@@ -46,10 +45,6 @@ const h = vi.hoisted(() => ({
 vi.mock("sonner", async (importOriginal) => ({
   ...(await importOriginal<typeof import("sonner")>()),
   toast: Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn() }),
-}));
-vi.mock("@/lib/analytics", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/analytics")>()),
-  track: vi.fn(),
 }));
 vi.mock("@/lib/git/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/git/api")>()),
@@ -181,7 +176,6 @@ beforeEach(() => {
   h.warm.mockReset();
   h.warm.mockResolvedValue(undefined);
   h.openRepo.mockReset();
-  vi.mocked(track).mockClear();
   vi.mocked(toast.error).mockClear();
   useUiStore.setState({ repoPath: null, openRepo: h.openRepo });
 });
@@ -202,11 +196,6 @@ describe("recents redirect", () => {
     expect(h.warm.mock.calls.map(([, root]) => root)).toEqual([WT.root]);
     // Only the remembered worktree's identity: no repo was open to compare.
     expect(h.identity.mock.calls.map(([p]) => p)).toEqual([WT_RECORDED]);
-    h.openRepo.mock.calls[0]?.[1]?.onApplied?.();
-    expect(track).toHaveBeenCalledExactlyOnceWith({
-      name: "repo_opened",
-      properties: { source: "recent" },
-    });
   });
 
   it("reopens it from another open repo", async () => {

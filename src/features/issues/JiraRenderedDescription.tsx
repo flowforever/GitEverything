@@ -1,6 +1,7 @@
 import { openUrl } from "@tauri-apps/plugin-opener";
 import DOMPurify from "dompurify";
 import { useMemo } from "react";
+import { guardUntrustedHtml } from "@/components/markdown/remote-media-guard";
 import { toastError } from "@/lib/toast";
 
 // Jira Data Center returns wiki rendering as server-generated HTML. Keep just
@@ -14,7 +15,8 @@ export function JiraRenderedDescription({
   issueUrl: string;
 }) {
   const clean = useMemo(() => {
-    const body = DOMPurify.sanitize(html, {
+    const guarded = guardUntrustedHtml(html, () => false, false);
+    const body = DOMPurify.sanitize(guarded, {
       RETURN_DOM_FRAGMENT: true,
       ALLOWED_TAGS: [
         "a",

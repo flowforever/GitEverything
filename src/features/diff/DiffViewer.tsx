@@ -1958,7 +1958,7 @@ function WorkingTreeDiff({
       <div
         ref={scrollPaneRef}
         data-mr-review-scroller
-        className="ph-no-capture min-h-0 flex-1 overflow-auto"
+        className="min-h-0 flex-1 overflow-auto"
         data-agent-follow-lines={
           freshForFollow && interactive && !kept && !previewOn
             ? followAt

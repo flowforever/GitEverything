@@ -144,7 +144,7 @@ export function ReviewerNotesField({
             hostedImages={hostedImages}
             placeholder={PLACEHOLDER}
             rows={4}
-            textareaClassName="ph-no-capture max-h-48 min-h-20 resize-y font-mono"
+            textareaClassName="max-h-48 min-h-20 resize-y font-mono"
           />
           {seededAt && (
             <div className="flex items-center justify-between gap-2 text-muted-foreground">
