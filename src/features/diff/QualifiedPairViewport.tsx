@@ -1,4 +1,8 @@
-import { defaultRangeExtractor, useVirtualizer } from "@tanstack/react-virtual";
+import {
+  defaultRangeExtractor,
+  observeElementOffset,
+  useVirtualizer,
+} from "@tanstack/react-virtual";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ANCHOR_EDGE_PX } from "./diff-rows";
 import { registerFindSource, type SourceFindRange } from "./text-search";
@@ -73,6 +77,25 @@ function Embedded({ model, scrollerRef, dark, onRequestComment }: Props) {
     count: model.rows.length,
     useFlushSync: false,
     getScrollElement,
+    // Each lazily hydrated continuous card borrows the same outer owner.
+    // TanStack's default listener does not read its current offset until
+    // the first scroll event, then its mount writes initialOffset (zero).
+    // Observe the real position before that write so attaching a neighbor
+    // cannot reset the current file. Keep ordinary local containers on the
+    // stock observer, and preserve the library's axis/RTL interpretation.
+    observeElementOffset: (instance, callback) => {
+      const stop = observeElementOffset(instance, callback);
+      const element = instance.scrollElement;
+      if (element?.matches("[data-mr-review-flow][data-mr-review-scroller]")) {
+        callback(
+          instance.options.horizontal
+            ? element.scrollLeft * (instance.options.isRtl ? -1 : 1)
+            : element.scrollTop,
+          false,
+        );
+      }
+      return stop;
+    },
     estimateSize: () => 20,
     overscan: 12,
     getItemKey: (i) => model.rows[i].vendorIndex,

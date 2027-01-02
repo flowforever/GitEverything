@@ -462,21 +462,39 @@ try {
             const marker=card?.querySelector(${JSON.stringify(`[data-line-new-num="${f.count}"]`)});
             const row=marker?.closest("tr"),r=row?.getBoundingClientRect(),clip=flow?.getBoundingClientRect();
             if(!row||!r||!clip||r.top<Math.max(0,clip.top)-1||r.bottom>Math.min(innerHeight,clip.bottom)+1||!row.textContent.includes(${JSON.stringify(`file-${index} line-${f.count} before`)}))return null;
-            return {scrollTop:flow.scrollTop,logical:row.getAttribute("data-viewport-row"),active:document.activeElement===row,ariaLabel:row.getAttribute("aria-label")};
+            return {scrollTop:flow.scrollTop,logical:row.getAttribute("data-viewport-row"),active:document.activeElement===row,ariaLabel:row.getAttribute("aria-label"),ariaRowIndex:row.getAttribute("aria-rowindex"),ariaRowCount:row.closest("table")?.getAttribute("aria-rowcount")};
           })()`);
+          const exactFocus = (receipt) => {
+            if (!qualified) return true;
+            const logical = Number(receipt.logical);
+            const total = Number(receipt.ariaRowCount);
+            return (
+              receipt.active &&
+              receipt.logical !== null &&
+              Number.isSafeInteger(logical) &&
+              logical >= 0 &&
+              Number.isSafeInteger(total) &&
+              logical < total &&
+              receipt.ariaRowIndex === String(logical + 1) &&
+              receipt.ariaLabel ===
+                `After line ${f.count}, comparison row ${logical + 1} of ${total}`
+            );
+          };
           const settledFinal = await until(
             async () => {
               const initial = await finalReceipt();
-              if (!initial) return null;
+              if (!initial || !exactFocus(initial)) return null;
               await evaluate(
                 "new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(true))))",
               );
               const after = await finalReceipt();
-              return after && Math.abs(after.scrollTop - initial.scrollTop) <= 2
+              return after &&
+                exactFocus(after) &&
+                Math.abs(after.scrollTop - initial.scrollTop) <= 2
                 ? after
                 : null;
             },
-            "actual MR final line remains fully visible with stable scroll after two real frames",
+            "actual MR final line remains fully visible with stable scroll and exact held focus after two real frames",
             5000,
           );
           const rows = await evaluate(

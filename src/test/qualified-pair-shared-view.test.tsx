@@ -1,3 +1,4 @@
+import { DiffFile } from "@git-diff-view/core";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   act,
@@ -8,19 +9,24 @@ import {
   within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useRef } from "react";
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
+import { DiffGoToLine } from "@/features/diff/DiffGoToLine";
 import { captureLineAnchor } from "@/features/diff/diff-rows";
+import { QualifiedPairViewport } from "@/features/diff/QualifiedPairViewport";
 import { findDiffText } from "@/features/diff/text-search";
 import {
   setFullFilePreference,
   setWordWrapPreference,
 } from "@/features/diff/view-preferences";
 import { ViewportQualificationContext } from "@/features/diff/viewport-qualification";
+import { createViewportRowAccess } from "@/features/diff/viewport-row-access";
 import { findSharedViewport } from "@/features/diff/viewport-shared-bridge";
 import { dispatchAction } from "@/lib/hotkeys/handler-registry";
 import { useAvailableActions, useHotkeysListener } from "@/lib/hotkeys/hotkeys";
 import { DEFAULT_SETTINGS } from "@/lib/settings/heal";
 import { settingsKeys } from "@/lib/settings/queries";
+import { useUiStore } from "@/lib/stores/ui";
 import { stubCanvas } from "./canvas-stub";
 
 const { copyText } = vi.hoisted(() => ({
@@ -606,4 +612,351 @@ it("lands and retains exact second split Goto focus at physical 5000 through the
     document.activeElement?.querySelector(".diff-line-new-content")
       ?.textContent,
   ).toBe("line-5000 before");
+});
+
+function delayRealGotoClose() {
+  // jsdom has no actual CSS animations. Use the same Web Animations API
+  // consumed by the installed Base UI modal; release explicitly rather than
+  // simulating or manually overriding its focus restoration.
+  let finish!: () => void;
+  const animation = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  const delayed = {
+    finished: animation,
+    effect: { getTiming: () => ({ duration: 160, iterations: 1 }) },
+  } as unknown as Animation;
+  vi.spyOn(Element.prototype, "getAnimations").mockImplementation(function (
+    this: Element,
+  ) {
+    return this.getAttribute("role") === "dialog" &&
+      this.hasAttribute("data-closed")
+      ? [delayed]
+      : [];
+  });
+  return finish;
+}
+
+it("retains an exact held continuous outer offset when a second real viewport attaches", async () => {
+  const neighborPath = "src/neighbor.txt";
+  function modelFor(filePath: string, source: typeof largeContent) {
+    const patch = text.replaceAll(path, filePath);
+    const file = DiffFile.createInstance({
+      oldFile: { fileName: filePath, fileLang: "text", content: source.old },
+      newFile: { fileName: filePath, fileLang: "text", content: source.new },
+      hunks: [patch],
+    });
+    file.initRaw();
+    file.initSyntax();
+    file.buildSplitDiffLines();
+    file.buildUnifiedDiffLines();
+    file.onAllExpand("split");
+    file.onAllExpand("unified");
+    return createViewportRowAccess({
+      file,
+      patch,
+      oldSource: source.old,
+      newSource: source.new,
+      scope: {
+        comparison: repoPath,
+        path: filePath,
+        generation: 1,
+        oldRevision: oldRev,
+        newRevision: newRev,
+      },
+      layout: "unified",
+      wrap: true,
+      full: true,
+    });
+  }
+  const first = modelFor(path, largeContent);
+  const second = modelFor(neighborPath, fileContent);
+  function Flow({ neighbor }: { neighbor: boolean }) {
+    const outer = useRef<HTMLDivElement>(null);
+    const active = useRef<HTMLDivElement>(null);
+    return (
+      <div
+        ref={outer}
+        data-mr-review-flow
+        data-mr-review-scroller
+        style={{ height: 500, overflow: "auto" }}
+      >
+        <HotkeyProbe />
+        <section data-review-flow-path={path} data-flow-current="true">
+          <div ref={active} data-gd-diff-row-focus tabIndex={0}>
+            <DiffGoToLine contentRef={active} identity={path} />
+            <QualifiedPairViewport
+              model={first}
+              scrollerRef={outer}
+              dark={false}
+            />
+          </div>
+        </section>
+        <section data-review-flow-path={neighborPath} data-flow-current="false">
+          {neighbor && (
+            <QualifiedPairViewport
+              model={second}
+              scrollerRef={outer}
+              dark={false}
+            />
+          )}
+        </section>
+      </div>
+    );
+  }
+  const ui = render(
+    <QueryClientProvider client={query}>
+      <Flow neighbor={false} />
+    </QueryClientProvider>,
+  );
+  const flow = ui.container.querySelector<HTMLElement>(
+    "[data-mr-review-flow]",
+  )!;
+  const card = flow.querySelector<HTMLElement>('[data-flow-current="true"]')!;
+  const host = await waitFor(() => {
+    const el = card.querySelector<HTMLElement>(
+      "[data-qualified-pair-viewport]",
+    );
+    expect(el?.querySelector("tr[data-line]")).toBeTruthy();
+    return el!;
+  });
+  const access = findSharedViewport(host)!;
+  const columns = card.querySelector<HTMLElement>("[data-gd-diff-row-focus]")!;
+  const finish = delayRealGotoClose();
+  await act(async () => columns.focus());
+  await waitFor(() =>
+    expect(ui.container.querySelector("[data-goto-ready]")).toHaveAttribute(
+      "data-goto-ready",
+      "true",
+    ),
+  );
+  fireEvent.keyDown(columns, { key: "g", code: "KeyG", ctrlKey: true });
+  const dialog = await screen.findByRole("dialog");
+  fireEvent.change(
+    within(dialog).getByRole("textbox", { name: "Line number" }),
+    { target: { value: "5000" } },
+  );
+  fireEvent.click(within(dialog).getByRole("button", { name: "Go to line" }));
+  await act(async () => {
+    await new Promise((resolve) =>
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => resolve(undefined)),
+      ),
+    );
+  });
+  expect(dialog.isConnected).toBe(true);
+  await act(async () => finish());
+  await waitFor(() => expect(dialog.isConnected).toBe(false));
+  await waitFor(() => {
+    expect(flow.scrollTop).toBeGreaterThan(98000);
+    expect(access.marked()?.line.line).toBe(5000);
+    const marked = host.querySelector("tr[data-source-focus-side]");
+    expect(marked).toBeTruthy();
+    expect(document.activeElement).toBe(marked);
+  });
+  const offset = flow.scrollTop;
+  const writes: number[] = [];
+  let actual = offset;
+  Object.defineProperty(flow, "scrollTop", {
+    configurable: true,
+    get: () => actual,
+    set: (next: number) => {
+      writes.push(next);
+      actual = next;
+    },
+  });
+  ui.rerender(
+    <QueryClientProvider client={query}>
+      <Flow neighbor />
+    </QueryClientProvider>,
+  );
+  await waitFor(() => {
+    expect(
+      flow.querySelector(
+        '[data-flow-current="false"] [data-qualified-pair-viewport]',
+      ),
+    ).toBeTruthy();
+  });
+  await act(async () => {
+    await new Promise((resolve) =>
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => resolve(undefined)),
+      ),
+    );
+  });
+  expect(flow.scrollTop).toBe(offset);
+  expect(writes).not.toContain(0);
+  expect(findSharedViewport(card)?.model === access.model).toBe(true);
+  expect(access.marked()?.line.line).toBe(5000);
+  expect(document.activeElement).toBe(
+    host.querySelector("tr[data-source-focus-side]"),
+  );
+  expect(findSharedViewport(flow)?.model === access.model).toBe(true);
+});
+
+it("retains the exact Goto row focus after the real modal closing animation and final focus restore", async () => {
+  const ui = render(<Fixture large realHotkeys />);
+  const host = await waitFor(() => {
+    const h = ui.container.querySelector<HTMLElement>(
+      "[data-qualified-pair-viewport]",
+    );
+    expect(h?.querySelector("tr[data-line]")).toBeTruthy();
+    return h!;
+  });
+  const access = findSharedViewport(host)!;
+  const columns = ui.container.querySelector<HTMLElement>(
+    "[data-gd-diff-row-focus]",
+  )!;
+  const finish = delayRealGotoClose();
+  await act(async () => columns.focus());
+  await waitFor(() =>
+    expect(ui.container.querySelector("[data-goto-ready]")).toHaveAttribute(
+      "data-goto-ready",
+      "true",
+    ),
+  );
+  fireEvent.keyDown(columns, { key: "g", code: "KeyG", ctrlKey: true });
+  const dialog = await screen.findByRole("dialog");
+  fireEvent.change(
+    within(dialog).getByRole("textbox", { name: "Line number" }),
+    { target: { value: "4900" } },
+  );
+  fireEvent.click(within(dialog).getByRole("button", { name: "Go to line" }));
+  await act(async () => {
+    await new Promise((resolve) =>
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() =>
+          requestAnimationFrame(() => resolve(undefined)),
+        ),
+      ),
+    );
+  });
+  expect(dialog.isConnected).toBe(true);
+  await act(async () => finish());
+  await waitFor(() => expect(dialog.isConnected).toBe(false));
+  await waitFor(() => {
+    expect(document.activeElement).toHaveAttribute(
+      "aria-label",
+      expect.stringContaining("After line 4900, comparison row "),
+    );
+    expect(access.marked()?.line.line).toBe(4900);
+  });
+  const focus = document.activeElement;
+  await act(async () => {
+    await new Promise((resolve) =>
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => resolve(undefined)),
+      ),
+    );
+  });
+  expect(document.activeElement).toBe(focus);
+});
+
+it("does not land a delayed Goto receipt after the current comparison loses qualification", async () => {
+  const ui = render(<Fixture large realHotkeys />);
+  const host = await waitFor(() => {
+    const h = ui.container.querySelector<HTMLElement>(
+      "[data-qualified-pair-viewport]",
+    );
+    expect(h?.querySelector("tr[data-line]")).toBeTruthy();
+    return h!;
+  });
+  const access = findSharedViewport(host)!;
+  const columns = ui.container.querySelector<HTMLElement>(
+    "[data-gd-diff-row-focus]",
+  )!;
+  const finish = delayRealGotoClose();
+  await act(async () => columns.focus());
+  await waitFor(() =>
+    expect(ui.container.querySelector("[data-goto-ready]")).toHaveAttribute(
+      "data-goto-ready",
+      "true",
+    ),
+  );
+  fireEvent.keyDown(columns, { key: "g", code: "KeyG", ctrlKey: true });
+  const dialog = await screen.findByRole("dialog");
+  fireEvent.change(
+    within(dialog).getByRole("textbox", { name: "Line number" }),
+    { target: { value: "4900" } },
+  );
+  fireEvent.click(within(dialog).getByRole("button", { name: "Go to line" }));
+  await act(async () => {
+    await new Promise((resolve) =>
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => resolve(undefined)),
+      ),
+    );
+  });
+  expect(dialog.isConnected).toBe(true);
+  ui.rerender(<Fixture large realHotkeys foreign />);
+  await waitFor(() => expect(host.isConnected).toBe(false));
+  await act(async () => finish());
+  await waitFor(() => expect(dialog.isConnected).toBe(false));
+  const outside = screen.getByRole("button", { name: "After viewer" });
+  await userEvent.click(outside);
+  await act(async () => {
+    await new Promise((resolve) =>
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => resolve(undefined)),
+      ),
+    );
+  });
+  expect(access.marked()).toBeNull();
+  expect(findSharedViewport(ui.container)).toBeUndefined();
+  expect(document.activeElement).toBe(outside);
+});
+
+it("does not override a newer user interaction while an exact Goto popup is still closing", async () => {
+  const ui = render(<Fixture large realHotkeys />);
+  const host = await waitFor(() => {
+    const h = ui.container.querySelector<HTMLElement>(
+      "[data-qualified-pair-viewport]",
+    );
+    expect(h?.querySelector("tr[data-line]")).toBeTruthy();
+    return h!;
+  });
+  const access = findSharedViewport(host)!;
+  const columns = ui.container.querySelector<HTMLElement>(
+    "[data-gd-diff-row-focus]",
+  )!;
+  const finish = delayRealGotoClose();
+  await act(async () => columns.focus());
+  await waitFor(() =>
+    expect(ui.container.querySelector("[data-goto-ready]")).toHaveAttribute(
+      "data-goto-ready",
+      "true",
+    ),
+  );
+  fireEvent.keyDown(columns, { key: "g", code: "KeyG", ctrlKey: true });
+  const dialog = await screen.findByRole("dialog");
+  fireEvent.change(
+    within(dialog).getByRole("textbox", { name: "Line number" }),
+    { target: { value: "4900" } },
+  );
+  fireEvent.click(within(dialog).getByRole("button", { name: "Go to line" }));
+  await act(async () => {
+    await new Promise((resolve) =>
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => resolve(undefined)),
+      ),
+    );
+  });
+  expect(dialog.isConnected).toBe(true);
+  // The application's shared intent epoch is what an explicit newer
+  // navigation increments. Retain the same exact model to isolate that fence.
+  useUiStore.getState().noteUserInteraction();
+  await act(async () => finish());
+  await waitFor(() => expect(dialog.isConnected).toBe(false));
+  const outside = screen.getByRole("button", { name: "After viewer" });
+  await userEvent.click(outside);
+  await act(async () => {
+    await new Promise((resolve) =>
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => resolve(undefined)),
+      ),
+    );
+  });
+  expect(findSharedViewport(host)?.model === access.model).toBe(true);
+  expect(access.marked()).toBeNull();
+  expect(document.activeElement).toBe(outside);
 });

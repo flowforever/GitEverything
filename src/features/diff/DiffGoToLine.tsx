@@ -15,7 +15,10 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { useCloseSettled } from "@/features/repository/publish-confirm";
 import { useHotkeyAction } from "@/lib/hotkeys/hotkeys";
+import { useUiStore } from "@/lib/stores/ui";
+import { useLatestRef } from "@/lib/use-latest-ref";
 
 import {
   findSharedViewport,
@@ -108,6 +111,9 @@ export function DiffGoToLine({
     panel && focused && !openFor,
   );
   const open = !!openFor && openFor.identity === identity && panel;
+  const closing = useCloseSettled(open);
+  const popup = useRef<HTMLDivElement>(null);
+  const live = useLatestRef({ panel, identity });
   function submit(event: FormEvent) {
     event.preventDefault();
     if (
@@ -130,19 +136,43 @@ export function DiffGoToLine({
         );
         return;
       }
-      landing.current = openFor.host;
+      const owner = openFor.host;
+      const capturedIdentity = openFor.identity;
+      const epoch = useUiStore.getState().interactionEpoch;
+      landing.current = owner;
       setOpenFor(null);
-      const started = performance.now();
-      const land = () => {
-        const registered = sameViewportRegistration(captured);
-        if (!registered || performance.now() - started > 1000) return;
-        if (findSharedViewport(registered.host) === registered) {
-          registered.reveal(receipt, true);
-          return;
-        }
+      // aria-hidden can be removed before the Base UI closing animation
+      // finishes. Revealing then lets the modal's later finalFocus replace
+      // the exact physical row with the broad diff host. Wait for the real
+      // popup completion and retain the original owner and generation.
+      void closing.waitClosed().then(() => {
+        const started = performance.now();
+        const land = () => {
+          const registered = sameViewportRegistration(captured);
+          if (
+            !registered ||
+            performance.now() - started > 1000 ||
+            landing.current !== owner ||
+            contentRef.current !== owner ||
+            !live.current.panel ||
+            live.current.identity !== capturedIdentity ||
+            useUiStore.getState().interactionEpoch !== epoch
+          )
+            return;
+          if (popup.current?.isConnected) {
+            requestAnimationFrame(land);
+            return;
+          }
+          const focused = document.activeElement;
+          if (focused !== document.body && !owner.contains(focused)) return;
+          if (findSharedViewport(registered.host) === registered) {
+            registered.reveal(receipt, true);
+            return;
+          }
+          requestAnimationFrame(land);
+        };
         requestAnimationFrame(land);
-      };
-      requestAnimationFrame(land);
+      });
       return;
     }
     const row = findPaintedSourceLine(openFor.host, side, number);
@@ -169,8 +199,10 @@ export function DiffGoToLine({
       onOpenChange={(next) => {
         if (!next) setOpenFor(null);
       }}
+      onOpenChangeComplete={closing.onOpenChangeComplete}
     >
       <DialogContent
+        ref={popup}
         className="sm:max-w-sm"
         initialFocus={input}
         finalFocus={() => landing.current ?? contentRef.current}
