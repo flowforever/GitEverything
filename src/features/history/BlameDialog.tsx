@@ -41,13 +41,19 @@ import type { BlameLine } from "@/lib/git/types";
 import { createCardLatch } from "@/lib/hover-card-latch";
 import { useUiStore } from "@/lib/stores/ui";
 import { validEpochMs } from "@/lib/time";
+import { toastError } from "@/lib/toast";
 import { isUnknownRevisionError } from "./blame-errors";
+import {
+  historyOid,
+  openDiffHistory,
+  openLiveDiffHistory,
+} from "./diff-history-request";
 
 /** `git blame --porcelain` reports uncommitted lines with an all-zero sha
  *  (author "Not Committed Yet"). Those rows aren't navigable commits, so the
  *  gutter stays a plain, inert label for them. */
 function isRealCommit(hash: string): boolean {
-  return !/^0+$/.test(hash);
+  return historyOid(hash);
 }
 
 /** A row's handle on its own card — `setOpen` is stable for the row's life, so
@@ -74,12 +80,14 @@ export function BlameDialog({
   repoPath,
   path,
   rev,
+  lens = "origin",
   open,
   onOpenChange,
 }: {
   repoPath: string;
   path: string;
   rev?: string;
+  lens?: "origin" | "upstream";
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
@@ -251,7 +259,34 @@ export function BlameDialog({
       scrollEl={scrollEl}
       lines={lines}
       language={lang}
-      onOpenChange={onOpenChange}
+      onGoToHistory={(line) => {
+        if (!historyOid(line.hash)) return;
+        onOpenChange(false);
+        if (historyOid(rev)) {
+          openDiffHistory({
+            repoPath,
+            path,
+            revision: rev,
+            kind: "file",
+            commit: line.hash,
+            line: line.lineNo,
+            lens,
+          });
+        } else if (rev === undefined) {
+          const epoch = useUiStore.getState().interactionEpoch;
+          void openLiveDiffHistory(
+            repoPath,
+            path,
+            "file",
+            { commit: line.hash, line: line.lineNo },
+            () => useUiStore.getState().interactionEpoch === epoch,
+          ).catch(toastError);
+        } else {
+          // Branch/tag alias blame has no immutable source anchor. Preserve
+          // its existing explicit exact-commit action, not a guessed HEAD.
+          useUiStore.getState().openCommit(line.hash);
+        }
+      }}
     />,
   );
 }
@@ -360,14 +395,13 @@ function BlameLines({
   scrollEl,
   lines,
   language,
-  onOpenChange,
+  onGoToHistory,
 }: {
   scrollEl: HTMLDivElement | null;
   lines: BlameLine[];
   language: string | undefined;
-  onOpenChange: (open: boolean) => void;
+  onGoToHistory: (line: BlameLine) => void;
 }) {
-  const openCommit = useUiStore((s) => s.openCommit);
   const virtualizer = useVirtualizer({
     count: lines.length,
     getScrollElement: () => scrollEl,
@@ -401,10 +435,7 @@ function BlameLines({
         // Close the dialog AND navigate in the SAME synchronous handler: from
         // the ChangesPanel host, landing on History conceals this subtree, so a
         // close that lands after it would wait for Changes to be shown again.
-        const goToCommit = () => {
-          onOpenChange(false);
-          openCommit(line.hash);
-        };
+        const goToCommit = () => onGoToHistory(line);
         return (
           <div
             key={vi.key}

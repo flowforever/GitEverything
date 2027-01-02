@@ -6743,6 +6743,9 @@ export function RemotePrView({
             {!filesMissing && (
               <div className="flex min-h-0 flex-1 gap-1">
                 <PrFilesPane
+                  presentationIdentity={
+                    chatIdentity ? documentId(chatIdentity) : undefined
+                  }
                   aiFindings={findingAnnotations}
                   aiFindingCounts={aiFindingCounts}
                   key={visibleComparisonKey}

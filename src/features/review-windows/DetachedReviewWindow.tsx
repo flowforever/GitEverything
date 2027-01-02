@@ -10,6 +10,7 @@ import {
 } from "react";
 import { ConfirmDialogHost } from "@/components/confirm-dialog-host";
 import { Spinner } from "@/components/ui/spinner";
+import { DiffHistoryHost } from "@/features/history/DiffHistoryHost";
 import { RepositoryView } from "@/features/repository/RepositoryView";
 import { recordDiagnostic } from "@/lib/diagnostics";
 import { useCloseReviewTabAction } from "@/lib/hotkeys/close-review-tab";
@@ -309,6 +310,7 @@ export function DetachedReviewWindow() {
         </div>
       )}
       <ConfirmDialogHost />
+      <DiffHistoryHost />
     </div>
   );
 }

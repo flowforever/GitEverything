@@ -17,6 +17,7 @@ import { AutomationHistoryDialogHost } from "@/features/automations/AutomationHi
 import { AutomationResultDialog } from "@/features/automations/AutomationResultDialog";
 import { ExploreScreen } from "@/features/explore/ExploreScreen";
 import { HelpScreen } from "@/features/help/HelpScreen";
+import { DiffHistoryHost } from "@/features/history/DiffHistoryHost";
 import { MyWorkScreen, WorkQueuesFlyout } from "@/features/mywork/MyWorkScreen";
 import { useBrowserMrHandoff } from "@/features/mywork/useBrowserMrHandoff";
 import { useClipboardMergeRequest } from "@/features/mywork/useClipboardMergeRequest";
@@ -739,6 +740,7 @@ function App() {
       <CloneRepoDialog open={cloneOpen} onOpenChange={setCloneOpen} />
       <CreateRepoDialog open={createOpen} onOpenChange={setCreateOpen} />
       <ConfirmDialogHost />
+      <DiffHistoryHost />
       {documentConnection && connectionItem && (
         <ConnectWorkRepoDialog
           item={connectionItem}

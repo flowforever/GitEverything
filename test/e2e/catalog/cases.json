@@ -938,7 +938,9 @@
         "src/test/history-search.test.tsx",
         "src/test/repo-tag-table.test.tsx",
         "src/test/blame-dialog-rev.test.tsx",
-        "test/apple-repo-browser/history-scroll-check.mjs"
+        "test/apple-repo-browser/history-scroll-check.mjs",
+        "src/test/diff-presentation.test.tsx",
+        "src/test/diff-path-history-ui.test.tsx"
       ],
       "verified_results": [],
       "gaps": [
@@ -1601,7 +1603,8 @@
         "src/test/review-workbench.test.ts",
         "src/test/attachment-pr-view.test.tsx",
         "src/test/detached-window-chrome.test.tsx",
-        "src/test/user-mode-actions.test.tsx"
+        "src/test/user-mode-actions.test.tsx",
+        "src/test/diff-path-history-ui.test.tsx"
       ],
       "verified_results": [],
       "gaps": [
@@ -1697,7 +1700,8 @@
         "test/apple-repo-browser/check.mjs",
         "src/test/diff-file-versions.test.tsx",
         "src/test/diff-stat-binary-labels.test.tsx",
-        "src/test/pr-full-file-view.test.tsx"
+        "src/test/pr-full-file-view.test.tsx",
+        "src/test/diff-presentation.test.tsx"
       ],
       "verified_results": [],
       "gaps": [
@@ -1729,7 +1733,8 @@
         "test/apple-review-browser/check-preferences.mjs",
         "src/test/diff-mode-line-anchor.test.tsx",
         "src/test/diff-show-full-focus.test.tsx",
-        "src/test/pr-full-file-view.test.tsx"
+        "src/test/pr-full-file-view.test.tsx",
+        "src/test/diff-presentation.test.tsx"
       ],
       "verified_results": [],
       "gaps": [
@@ -3204,7 +3209,8 @@
         "src/test/review-workbench.test.ts",
         "src/test/review-definition.test.ts",
         "src/test/app-background-preferences.test.ts",
-        "src/test/app-background-shell.test.tsx"
+        "src/test/app-background-shell.test.tsx",
+        "src/test/diff-path-history-ui.test.tsx"
       ],
       "verified_results": [],
       "gaps": [

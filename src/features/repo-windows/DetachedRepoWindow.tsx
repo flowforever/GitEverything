@@ -6,6 +6,7 @@ import { flushSync } from "react-dom";
 import { ConfirmDialogHost } from "@/components/confirm-dialog-host";
 import { Spinner } from "@/components/ui/spinner";
 import { ActivityDock } from "@/features/activity/ActivityDock";
+import { DiffHistoryHost } from "@/features/history/DiffHistoryHost";
 import { RepositoryView } from "@/features/repository/RepositoryView";
 import { DetachedWindowChrome } from "@/features/review-windows/DetachedWindowChrome";
 import { recordDiagnostic } from "@/lib/diagnostics";
@@ -208,6 +209,7 @@ export function DetachedRepoWindow() {
         </div>
       )}
       <ConfirmDialogHost />
+      <DiffHistoryHost />
     </div>
   );
 }

@@ -1283,6 +1283,34 @@
         {
           "path": "src/test/repo-tag-table.test.tsx",
           "title": "displays fetched commit information and keeps row selection and filtering"
+        },
+        {
+          "path": "src/test/diff-presentation.test.tsx",
+          "title": "batches exact old and new blame and opens file history for the clicked full commit"
+        },
+        {
+          "path": "src/test/diff-presentation.test.tsx",
+          "title": "inline blame retains accurate removed and added line identities"
+        },
+        {
+          "path": "src/test/diff-presentation.test.tsx",
+          "title": "rejects native blame response from a different immutable source"
+        },
+        {
+          "path": "src/test/diff-path-history-ui.test.tsx",
+          "title": "rejects mutable/short/zero OID and noncanonical paths; resize clamps on every edge"
+        },
+        {
+          "path": "src/test/diff-path-history-ui.test.tsx",
+          "title": "preselects only the requested full blame commit on a later immutable page; never auto-selects a guessed row"
+        },
+        {
+          "path": "src/test/diff-path-history-ui.test.tsx",
+          "title": "uses a fresh live OID for folder history, and refuses guessed selection if requested commit is absent"
+        },
+        {
+          "path": "src/test/diff-path-history-ui.test.tsx",
+          "title": "renders scoped folder files using only new bounded local APIs; opens the exact selected file"
         }
       ]
     },
@@ -1847,6 +1875,10 @@
         {
           "path": "src/test/pr-full-file-view.test.tsx",
           "title": "does not guess a patch when comparison belongs to an older revision"
+        },
+        {
+          "path": "src/test/diff-presentation.test.tsx",
+          "title": "shows exact opposite removed text at the surviving boundary without inventing an After row"
         }
       ]
     },
@@ -1879,6 +1911,14 @@
         {
           "path": "src/test/pr-full-file-view.test.tsx",
           "title": "offers retry when head preparation fails and leaves Diff reachable"
+        },
+        {
+          "path": "src/test/diff-presentation.test.tsx",
+          "title": "expands per side without a heading, remembers the owning scope and restores unavailable sides"
+        },
+        {
+          "path": "src/test/diff-presentation.test.tsx",
+          "title": "isolates exact MR owners sharing the same local checkout and number"
         }
       ]
     },
@@ -1999,6 +2039,10 @@
         {
           "path": "src/test/diff-row-focus.test.tsx",
           "title": "restores an exact picked line and marks an earlier split change without a full row scan"
+        },
+        {
+          "path": "src/test/diff-row-focus.test.tsx",
+          "title": "focuses a visible single-side deletion boundary without scanning all diff rows"
         }
       ]
     },
@@ -2679,6 +2723,14 @@
         {
           "path": "src/test/attachment-pr-view.test.tsx",
           "title": "restores the persisted Commit selection and reads only its exact patch"
+        },
+        {
+          "path": "src/test/diff-path-history-ui.test.tsx",
+          "title": "accepts only exact association rows and opens one user-chosen verified document"
+        },
+        {
+          "path": "src/test/diff-path-history-ui.test.tsx",
+          "title": "detached associated review forwards exact selector, main re-proves before navigation"
         }
       ]
     },
@@ -3087,6 +3139,18 @@
         {
           "path": "src/test/repo-identity-unmemoized.test.ts",
           "title": "answers from git and never touches the memo"
+        },
+        {
+          "path": "src/test/diff-path-history-ui.test.tsx",
+          "title": "rejects mutable/short/zero OID and noncanonical paths; resize clamps on every edge"
+        },
+        {
+          "path": "src/test/diff-path-history-ui.test.tsx",
+          "title": "accepts only exact association rows and opens one user-chosen verified document"
+        },
+        {
+          "path": "src/test/diff-path-history-ui.test.tsx",
+          "title": "detached associated review forwards exact selector, main re-proves before navigation"
         }
       ]
     },

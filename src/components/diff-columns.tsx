@@ -7,6 +7,14 @@ import {
   useRef,
 } from "react";
 import { ResizeSeparator } from "@/components/resize-separator";
+import { DiffLineDecorations } from "@/features/diff/DiffLineDecorations";
+import {
+  DiffExpandButtons,
+  type PresentationControl,
+} from "@/features/diff/DiffPresentationControls";
+import type { DiffChangeIndex } from "@/features/diff/diff-presentation-model";
+import type { DiffSources } from "@/features/diff/diff-presentation-source";
+import "@/features/diff/diff-presentation.css";
 import { DiffGoToLine } from "@/features/diff/DiffGoToLine";
 import { DiffTextSearch } from "@/features/diff/DiffTextSearch";
 import {
@@ -16,7 +24,6 @@ import {
 import { useRenderedTextCaret } from "@/features/diff/rendered-text-caret";
 import { useDiffRowFocus } from "@/features/diff/row-focus";
 import { useSplitTextSelection } from "@/features/diff/split-text-selection";
-import { useT } from "@/lib/i18n/runtime";
 import { useDiffLayoutStore } from "@/lib/stores/diff-layout";
 import { useContainerWidth } from "@/lib/use-container-width";
 import "./diff-columns.css";
@@ -40,6 +47,7 @@ export function DiffColumns({
   focusIdentity,
   unchanged = false,
   renderProbe,
+  presentation,
 }: {
   mode: "split" | "unified";
   children: ReactNode;
@@ -47,11 +55,28 @@ export function DiffColumns({
   focusIdentity?: string;
   unchanged?: boolean;
   renderProbe?: DiffRenderProbe;
+  presentation?: {
+    control: PresentationControl;
+    model: DiffChangeIndex | null;
+    sources: DiffSources;
+    patch: string;
+    filePath: string;
+    available: boolean;
+    oldExists: boolean;
+    newExists: boolean;
+    active: boolean;
+    disabled?: boolean;
+  };
 }) {
-  const t = useT();
+  const side = presentation?.control.value.side ?? "split";
+  const expanded = side !== "split";
+  const hasSide =
+    side === "old" ? presentation?.oldExists : presentation?.newExists;
+  const unavailable = expanded && (!presentation?.available || !hasSide);
+
   const [measureRef, width] = useContainerWidth<HTMLDivElement>();
   const contentRef = useRef<HTMLDivElement>(null);
-  useDiffRenderProbe(contentRef, mode, renderProbe);
+  useDiffRenderProbe(contentRef, mode, expanded ? undefined : renderProbe);
   useDiffRowFocus(contentRef, mode, focusIdentity);
   useRenderedTextCaret(contentRef, false, focusIdentity);
   useSplitTextSelection(contentRef, mode === "split");
@@ -73,6 +98,12 @@ export function DiffColumns({
       id={id}
       className="gd-diff-columns"
       data-unchanged-split={unchanged && mode === "split" ? "" : undefined}
+      data-ge-expanded={expanded ? side : undefined}
+      data-ge-gutter-only={presentation?.control.value.gutterOnly || undefined}
+      data-ge-blame={presentation?.control.value.blame || undefined}
+      data-ge-expand-controls={
+        (presentation && (expanded || mode === "split")) || undefined
+      }
       style={
         {
           "--gd-diff-old-width": `${percent}%`,
@@ -91,15 +122,12 @@ export function DiffColumns({
       {searchable && !parentSearch && (
         <DiffTextSearch contentRef={contentRef} />
       )}
-      {mode === "split" && !unchanged && (
-        <div className="ge-diff-sides">
-          <span>
-            {t("Before")} · {t("Base version")}
-          </span>
-          <span>
-            {t("After")} · {t("Compared version")}
-          </span>
-        </div>
+      {presentation && (
+        <DiffExpandButtons
+          control={presentation.control}
+          mode={mode}
+          disabled={presentation.disabled || !presentation.active}
+        />
       )}
       <div
         ref={contentRef}
@@ -109,10 +137,33 @@ export function DiffColumns({
         className="relative min-w-0 outline-none"
       >
         <DiffSearchScope value={searchable || parentSearch}>
-          {children}
+          {unavailable ? (
+            <div
+              className="ge-diff-empty-side"
+              data-ge-empty-side
+              role="status"
+            >
+              {hasSide
+                ? "Full file context unavailable for this version. Restore split view to inspect the available diff."
+                : "This file has no version on this side."}
+            </div>
+          ) : (
+            children
+          )}
         </DiffSearchScope>
+        {presentation && (
+          <DiffLineDecorations
+            hostRef={contentRef}
+            value={presentation.control.value}
+            patch={presentation.patch}
+            model={presentation.model}
+            sources={presentation.sources}
+            filePath={presentation.filePath}
+            active={presentation.active}
+          />
+        )}
       </div>
-      {mode === "split" && !unchanged && max > min && (
+      {mode === "split" && !expanded && !unchanged && max > min && (
         <ResizeSeparator
           label="Resize old and new diff panes"
           controls={id}

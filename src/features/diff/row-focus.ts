@@ -36,6 +36,7 @@ function entries(row: HTMLElement, split: boolean): Row[] {
   if (row.dataset.state !== "diff" && row.dataset.state !== "plain") return [];
   const result: Row[] = [];
   for (const cell of row.querySelectorAll<HTMLElement>(GUTTER)) {
+    if (cell.closest("[inert],[data-ge-side-hidden]")) continue;
     const unified = cell.matches(".diff-line-num");
     const sides: Side[] = unified
       ? ["new", "old"]
@@ -49,6 +50,7 @@ function entries(row: HTMLElement, split: boolean): Row[] {
       if (!Number.isSafeInteger(line) || line <= 0) continue;
       const content = cell.nextElementSibling;
       const changed =
+        row.dataset.geBoundarySide === side ||
         content?.querySelector(
           `.diff-line-content-operator[data-operator="${side === "new" ? "+" : "-"}"]`,
         ) != null;
@@ -95,7 +97,7 @@ function findPick(
 
 function firstChanged(host: HTMLElement, split: boolean): Row | undefined {
   function first(side: Side) {
-    const selector = `.diff-line-content-operator[data-operator="${side === "new" ? "+" : "-"}"]`;
+    const selector = `.diff-line-content-operator[data-operator="${side === "new" ? "+" : "-"}"],${ROW}[data-ge-boundary-side="${side}"]`;
     const read = (marker: Element) => {
       const row = ownedRow(host, marker);
       return (
@@ -354,6 +356,9 @@ function installFocus(
       "data-line-new-num",
       "data-line-old-num",
       "data-operator",
+      "data-ge-boundary-side",
+      "data-ge-side-hidden",
+      "inert",
     ],
   });
   host.addEventListener("click", click);

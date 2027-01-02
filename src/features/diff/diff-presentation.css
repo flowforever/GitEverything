@@ -1,0 +1,410 @@
+.ge-diff-presentation-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+.ge-diff-presentation-controls button[aria-pressed="true"] {
+  background: var(--ge-subtle);
+  color: var(--foreground);
+  font-weight: 600;
+}
+.ge-diff-expand-controls {
+  position: sticky;
+  top: 3px;
+  height: 0;
+  z-index: 8;
+  pointer-events: none;
+}
+.ge-diff-expand-control {
+  position: absolute !important;
+  top: 0;
+  right: 7px;
+  width: 26px !important;
+  height: 24px !important;
+  padding: 0 !important;
+  pointer-events: auto;
+  color: var(--muted-foreground);
+  background: color-mix(in srgb, var(--background) 94%, transparent);
+  border: 0;
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--foreground) 8%, transparent);
+}
+.ge-diff-expand-controls[data-mode="split"]
+  .ge-diff-expand-control[data-side="old"] {
+  right: calc(100% - var(--gd-diff-old-width) + 7px);
+}
+.gd-diff-columns[data-ge-expanded] [data-ge-side-hidden] {
+  display: none !important;
+}
+.gd-diff-columns[data-ge-expanded] .split-diff-line {
+  display: none !important;
+}
+.gd-diff-columns[data-ge-expanded="old"]
+  .split-diff-view-normal
+  > .old-diff-table-wrapper,
+.gd-diff-columns[data-ge-expanded="new"]
+  .split-diff-view-normal
+  > .new-diff-table-wrapper {
+  width: 100% !important;
+  flex: 1 1 100% !important;
+  min-width: 0;
+}
+.gd-diff-columns[data-ge-expanded="old"]
+  .split-diff-view-wrap
+  :is(.diff-table-new-num-col, .diff-table-new-content-col),
+.gd-diff-columns[data-ge-expanded="new"]
+  .split-diff-view-wrap
+  :is(.diff-table-old-num-col, .diff-table-old-content-col) {
+  display: none !important;
+  width: 0 !important;
+}
+.gd-diff-columns[data-ge-expanded="old"]
+  .split-diff-view-wrap
+  .diff-table-old-content-col,
+.gd-diff-columns[data-ge-expanded="new"]
+  .split-diff-view-wrap
+  .diff-table-new-content-col {
+  width: calc(100% - var(--diff-aside-width--)) !important;
+}
+.gd-diff-columns[data-ge-expanded] .split-diff-view-wrap .diff-line-new-num {
+  border-inline-start-color: transparent !important;
+}
+.gd-diff-columns[data-ge-expanded]
+  .split-diff-view-wrap
+  .diff-line-new-content {
+  border-inline-start-color: transparent !important;
+}
+.gd-diff-columns[data-ge-expand-controls]
+  :is(td.diff-line-old-content, td.diff-line-new-content) {
+  padding-inline-end: 32px;
+}
+.gd-diff-columns[data-ge-gutter-only] .diff-tailwindcss-wrapper {
+  --diff-add-content--: var(--diff-plain-content--) !important;
+  --diff-del-content--: var(--diff-plain-content--) !important;
+  --diff-add-lineNumber--: var(--diff-plain-lineNumber--) !important;
+  --diff-del-lineNumber--: var(--diff-plain-lineNumber--) !important;
+  --diff-add-content-highlight--: transparent !important;
+  --diff-del-content-highlight--: transparent !important;
+}
+.gd-diff-columns[data-ge-gutter-only] .diff-line-content-operator {
+  visibility: hidden;
+}
+.gd-diff-columns[data-ge-blame] .split-diff-view-wrap .diff-table-old-num-col,
+.gd-diff-columns[data-ge-blame] .split-diff-view-wrap .diff-table-new-num-col {
+  width: 156px !important;
+}
+.gd-diff-columns[data-ge-blame]
+  .split-diff-view-wrap
+  .diff-table-old-content-col {
+  width: calc(var(--gd-diff-old-width-px, 50%) - 156px);
+}
+.gd-diff-columns[data-ge-blame]
+  .split-diff-view-wrap
+  .diff-table-new-content-col {
+  width: calc(var(--gd-diff-new-width-px, 50%) - 156px);
+}
+.gd-diff-columns[data-ge-blame][data-ge-expanded]
+  .split-diff-view-wrap
+  :is(.diff-table-old-content-col, .diff-table-new-content-col) {
+  width: calc(100% - 156px) !important;
+}
+.gd-diff-columns[data-ge-blame]
+  .split-diff-view-normal
+  :is(.diff-line-old-num, .diff-line-new-num) {
+  width: 156px !important;
+  min-width: 156px !important;
+  max-width: 156px !important;
+}
+.gd-diff-columns[data-ge-blame]
+  .unified-diff-view
+  :is(col.unified-diff-table-num-col, td.diff-line-num) {
+  width: 176px !important;
+  min-width: 176px !important;
+}
+.gd-diff-columns[data-ge-blame]
+  .unified-diff-view
+  td.diff-line-num
+  > div:not(.diff-add-widget-wrapper) {
+  margin-inline-start: 116px;
+}
+.ge-diff-blame-line {
+  position: absolute;
+  inset-inline-start: 4px;
+  top: 0;
+  height: 100%;
+  max-width: 112px;
+  width: 112px;
+  border: 0;
+  padding: 0 3px;
+  background: color-mix(in srgb, var(--foreground) 2%, var(--background));
+  text-align: start;
+  font:
+    10px / 1.6 system-ui,
+    sans-serif;
+  color: var(--muted-foreground);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  z-index: 2;
+  cursor: pointer;
+}
+.ge-diff-blame-line code {
+  font:
+    9.5px / 1.6 ui-monospace,
+    monospace;
+}
+.ge-diff-blame-line:not(:disabled):hover,
+.ge-diff-blame-line:focus-visible {
+  color: var(--foreground);
+  background: var(--ge-subtle);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.ge-diff-blame-line:disabled {
+  opacity: 0.7;
+  cursor: default;
+}
+.ge-diff-change-marker {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 9px;
+  min-height: 10px;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+  z-index: 4;
+  color: var(--destructive);
+}
+.ge-diff-change-marker[data-side="new"] {
+  color: var(--success);
+}
+.ge-diff-change-marker::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 3px;
+  border-radius: 1px;
+  background: currentColor;
+}
+.ge-diff-change-marker[data-boundary] {
+  height: 12px;
+  width: 13px;
+  bottom: auto;
+}
+.ge-diff-change-marker[data-boundary="before"] {
+  top: -6px;
+}
+.ge-diff-change-marker[data-boundary="after"] {
+  top: auto;
+  bottom: -6px;
+}
+.ge-diff-change-marker[data-boundary]::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 5px;
+  width: 9px;
+  height: 2px;
+  border-radius: 1px;
+  background: currentColor;
+}
+.ge-diff-detail-popover {
+  position: fixed;
+  z-index: 1000;
+  max-width: calc(100vw - 16px);
+  max-height: calc(100vh - 16px);
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--popover);
+  color: var(--popover-foreground);
+  box-shadow: 0 8px 22px color-mix(in srgb, var(--foreground) 16%, transparent);
+  font:
+    12px / 1.5 system-ui,
+    sans-serif;
+}
+.ge-diff-commit-hover {
+  width: 360px;
+  max-width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 12px;
+}
+.ge-diff-blame-sha {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 5px 7px;
+  background: var(--ge-subtle);
+  border-radius: 5px;
+}
+.ge-diff-blame-sha code {
+  font:
+    10px / 1.5 ui-monospace,
+    Menlo,
+    monospace;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.ge-diff-blame-body {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--muted-foreground);
+  font-size: 11px;
+  margin: 0;
+}
+.ge-diff-change-hover {
+  width: 440px;
+  max-width: 100%;
+  padding: 9px 0;
+}
+.ge-diff-change-hover-header {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 11px 7px;
+}
+.ge-diff-change-hover-header span {
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--destructive) 10%, transparent);
+  color: var(--destructive);
+  font-weight: 650;
+  font-size: 10px;
+}
+.ge-diff-change-hover-header span[data-side="new"] {
+  color: var(--success);
+  background: color-mix(in srgb, var(--success) 10%, transparent);
+}
+.ge-diff-change-hover-header small {
+  margin-inline-start: auto;
+}
+.ge-diff-change-hover small {
+  display: block;
+  padding: 3px 11px;
+  color: var(--muted-foreground);
+  font-size: 10px;
+}
+.ge-diff-change-preview {
+  border-inline-start: 3px solid var(--destructive);
+  background: color-mix(in srgb, var(--destructive) 8%, var(--background));
+  max-height: 280px;
+  overflow: auto;
+}
+.ge-diff-change-preview[data-side="new"] {
+  border-color: var(--success);
+  background: color-mix(in srgb, var(--success) 8%, var(--background));
+}
+.ge-diff-change-preview > div {
+  display: flex;
+  align-items: flex-start;
+  gap: 3px;
+  padding: 3px 5px;
+  font:
+    12px / 1.65 Menlo,
+    Consolas,
+    monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.ge-diff-change-preview > div > span:first-child {
+  width: 35px;
+  flex-shrink: 0;
+  text-align: right;
+  color: var(--muted-foreground);
+}
+
+.ge-diff-change-preview > div > span:last-child {
+  min-width: 0;
+  flex: 1;
+}
+.ge-diff-empty-side {
+  position: relative;
+  min-height: 88px;
+  display: grid;
+  place-items: center;
+  color: var(--muted-foreground);
+  font-size: 12px;
+}
+@media (forced-colors: active) {
+  .ge-diff-change-marker {
+    forced-color-adjust: none;
+    color: Highlight;
+  }
+  .ge-diff-expand-control:focus-visible,
+  .ge-diff-blame-line:focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
+
+@container (max-width: 720px) {
+  .ge-diff-presentation-label {
+    display: none;
+  }
+  .ge-diff-presentation-controls button {
+    inline-size: 26px;
+    padding-inline: 0;
+  }
+}
+.ge-diff-change-marker[data-boundary="start"] {
+  top: 0;
+}
+.ge-diff-change-marker[data-boundary="end"] {
+  top: auto;
+  bottom: 0;
+}
+
+.ge-diff-commit-author {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.ge-diff-commit-author > span {
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--ge-subtle);
+  font-weight: 600;
+}
+.ge-diff-commit-author > div {
+  display: flex;
+  flex-direction: column;
+}
+
+/* The selected side is also painted correctly during a retained/preparing
+ * slot before the active DOM accessibility decoration runs. */
+.gd-diff-columns[data-ge-expanded="old"]
+  .split-diff-view-normal
+  > .new-diff-table-wrapper,
+.gd-diff-columns[data-ge-expanded="new"]
+  .split-diff-view-normal
+  > .old-diff-table-wrapper,
+.gd-diff-columns[data-ge-expanded="old"]
+  .split-diff-view-wrap
+  td[data-side="new"],
+.gd-diff-columns[data-ge-expanded="new"]
+  .split-diff-view-wrap
+  td[data-side="old"],
+.gd-diff-columns[data-ge-expanded="old"]
+  .split-diff-view-wrap
+  tr.diff-line:is([data-state="diff"], [data-state="plain"]):has(
+    td.diff-line-old-placeholder
+  ),
+.gd-diff-columns[data-ge-expanded="new"]
+  .split-diff-view-wrap
+  tr.diff-line:is([data-state="diff"], [data-state="plain"]):has(
+    td.diff-line-new-placeholder
+  ) {
+  display: none !important;
+}

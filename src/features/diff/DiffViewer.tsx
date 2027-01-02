@@ -131,6 +131,7 @@ import {
 import { DiffFilePath } from "./DiffFilePath";
 import { DiffLanguagePicker } from "./DiffLanguagePicker";
 import { DiffPlaceholder } from "./DiffPlaceholder";
+import { DiffPresentationToolbar } from "./DiffPresentationControls";
 import {
   createDiffFile,
   DiffCapFooter,
@@ -160,6 +161,9 @@ import {
   type WhitespaceFlip,
   whitespaceFlipHeld,
 } from "./diff-pane-slots";
+import { contextKey, diffChangeIndex } from "./diff-presentation-model";
+import { type DiffSources, exactDiffSource } from "./diff-presentation-source";
+import { useDiffPresentation } from "./diff-presentation-state";
 import { restingDiffMessage } from "./diff-resting-message";
 import {
   collapseAllContext,
@@ -887,6 +891,10 @@ function WorkingTreeDiff({
 }) {
   const [preferredFull, setPreferredFull] = useFullFilePreference();
   const status = useRepoStatus(repoPath);
+  const historyRevision = status.data?.branch.oid;
+  const presentationScope = contextKey(repoPath, ":0", null);
+  const presentation = useDiffPresentation(presentationScope);
+  const singleSide = presentation.value.side !== "split";
   // `untracked` must follow LIVE status, not the click-time snapshot: once some
   // lines of a new file are staged it becomes a tracked `AM` file, and the
   // unstaged side must switch from the `git diff --no-index` "everything is new"
@@ -903,7 +911,7 @@ function WorkingTreeDiff({
   const workingRevs: DiffContentRevs = untracked
     ? { newRev: null }
     : file.staged
-      ? { oldRev: "HEAD", newRev: ":0" }
+      ? { oldRev: historyRevision ?? "HEAD", newRev: ":0" }
       : { oldRev: ":0", newRev: null };
   const diff = useFileDiff(repoPath, { ...file, untracked });
   const followRead = useRef<number | undefined>(undefined);
@@ -1585,6 +1593,7 @@ function WorkingTreeDiff({
       toast.info(LAYOUT_COMPOSER_HELD);
       return;
     }
+    presentation.change({ side: "split" });
     diffViewMode.write(next);
   }
   useHotkeyAction(
@@ -1680,6 +1689,20 @@ function WorkingTreeDiff({
     else requestAnimationFrame(land);
   });
 
+  const historySources: DiffSources = {
+    old: exactDiffSource(
+      repoPath,
+      shownView?.oldPath ?? diff.data?.oldPath ?? file.path,
+      historyRevision ?? undefined,
+      undefined,
+    ),
+    new: exactDiffSource(
+      repoPath,
+      file.path,
+      historyRevision ?? undefined,
+      undefined,
+    ),
+  };
   const referenceProps = {
     repoPath,
     path: file.path,
@@ -1712,6 +1735,8 @@ function WorkingTreeDiff({
             file.staged ? { old: "HEAD", new: ":0" } : { old: ":0", new: null }
           }
           contentRevs={workingRevs}
+          presentationScope={presentation.key}
+          historyRevision={historyRevision}
           stagingSide={stagingSide}
         />
       </LocalReferenceHost>
@@ -1906,6 +1931,11 @@ function WorkingTreeDiff({
                       }}
                     />
                   </span>
+                  <DiffPresentationToolbar
+                    control={presentation}
+                    sources={historySources}
+                    disabled={!interactive || discard !== null || kept}
+                  />
                   <DiffOptionsSheet
                     mode={diffViewMode.effective}
                     onModeChange={setViewMode}
@@ -1990,53 +2020,66 @@ function WorkingTreeDiff({
           <>
             {/* The drag-the-line-numbers hint is about the staging gutter, so
               it stays out of Preview, which has no line numbers at all. */}
-            {!whitespaceOff && (settings.data?.showLineStageHint ?? true) && (
-              <InfoNote
-                action={
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (!settings.data) return;
-                      // A dismissed hint is cosmetic: a failed write only means
-                      // it shows again next time, which needs no toast.
-                      void saveSettings
-                        .mutateAsync({
-                          ...settings.data,
-                          showLineStageHint: false,
-                        })
-                        .catch(() => undefined);
-                    }}
-                    className="shrink-0 font-medium whitespace-nowrap underline underline-offset-2 hover:no-underline"
-                  >
-                    Don't show again
-                  </button>
-                }
-              >
-                Drag across the line numbers to{" "}
-                {file.staged ? "unstage" : "stage"} just those lines, added and
-                removed alike. Hold Shift while dragging to take one side of a
-                change, or {ADDITIVE_MODIFIER} to add to the selection.
-                {selectionBinding !== null && (
-                  <>
-                    {" "}
-                    Press {formatBinding(selectionBinding)} to{" "}
-                    {file.staged ? "unstage" : "stage"} the selection.
-                  </>
-                )}
+            {singleSide && (
+              <InfoNote>
+                Restore split view to stage or discard changes.
               </InfoNote>
             )}
+            {!singleSide &&
+              !whitespaceOff &&
+              (settings.data?.showLineStageHint ?? true) && (
+                <InfoNote
+                  action={
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!settings.data) return;
+                        // A dismissed hint is cosmetic: a failed write only means
+                        // it shows again next time, which needs no toast.
+                        void saveSettings
+                          .mutateAsync({
+                            ...settings.data,
+                            showLineStageHint: false,
+                          })
+                          .catch(() => undefined);
+                      }}
+                      className="shrink-0 font-medium whitespace-nowrap underline underline-offset-2 hover:no-underline"
+                    >
+                      Don't show again
+                    </button>
+                  }
+                >
+                  Drag across the line numbers to{" "}
+                  {file.staged ? "unstage" : "stage"} just those lines, added
+                  and removed alike. Hold Shift while dragging to take one side
+                  of a change, or {ADDITIVE_MODIFIER} to add to the selection.
+                  {selectionBinding !== null && (
+                    <>
+                      {" "}
+                      Press {formatBinding(selectionBinding)} to{" "}
+                      {file.staged ? "unstage" : "stage"} the selection.
+                    </>
+                  )}
+                </InfoNote>
+              )}
             <StagingDiffView
               repoPath={repoPath}
               filePath={file.path}
               oldPath={shownView.oldPath}
               diffText={shownView.text}
               contentRevs={workingRevs}
+              presentationScope={presentation.key}
+              historyRevision={historyRevision}
               viewMode={diffViewMode.effective}
               isDark={isDark}
               hunks={shownView.hunks}
               staged={file.staged}
-              busy={busy}
-              busyReason={busyReason}
+              busy={busy || singleSide}
+              busyReason={
+                singleSide
+                  ? "Restore split view to stage or discard changes."
+                  : busyReason
+              }
               frozen={kept}
               whitespaceOff={whitespaceOff}
               selection={selection}
@@ -2571,7 +2614,9 @@ function StagingDiffView({
   oldPath,
   diffText,
   contentRevs,
-  viewMode,
+  viewMode: normalViewMode,
+  presentationScope,
+  historyRevision,
   isDark,
   hunks,
   staged,
@@ -2598,6 +2643,8 @@ function StagingDiffView({
   diffText: string;
   contentRevs: DiffContentRevs;
   viewMode: string;
+  presentationScope: string;
+  historyRevision?: string | null;
   isDark: boolean;
   hunks: DiffHunk[];
   staged: boolean;
@@ -2633,6 +2680,11 @@ function StagingDiffView({
   showFullFile?: boolean;
   onFullFile?: (full: boolean) => void;
 }) {
+  const presentation = useDiffPresentation(presentationScope);
+  const singleSide = presentation.value.side !== "split";
+  const viewMode = singleSide ? "split" : normalViewMode;
+  const effectiveFullFile = singleSide || showFullFile;
+
   const toolbar = useContext(DiffPathControlsHost);
   const containerRef = useRef<HTMLDivElement>(null);
   const showFullRef = useRef<HTMLButtonElement>(null);
@@ -2936,12 +2988,12 @@ function StagingDiffView({
     if (
       !diffFile ||
       !canShowFullFile ||
-      showFullFile === undefined ||
-      showFullFile === fullContext
+      effectiveFullFile === undefined ||
+      effectiveFullFile === fullContext
     )
       return;
-    if (showFullFile) {
-      if (activeForBuild.current)
+    if (effectiveFullFile) {
+      if (activeForBuild.current && !singleSide)
         rememberDiffBuildStart(diffFile, performance.now());
       diffFile.onAllExpand("split");
       diffFile.onAllExpand("unified");
@@ -2950,7 +3002,7 @@ function StagingDiffView({
       collapseAllContext(diffFile);
       setFullContextBuild(null);
     }
-  }, [diffFile, canShowFullFile, fullContext, showFullFile]);
+  }, [diffFile, canShowFullFile, fullContext, effectiveFullFile, singleSide]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: a fresh diff starts collapsed
   useEffect(() => setExpanded(false), [diffFile]);
 
@@ -2972,6 +3024,30 @@ function StagingDiffView({
   // same. The parent's `hunks` prop tracks the LIVE text, which can lead the
   // deferred rows, so reusing it would misclassify in that window.
   const changed = useMemo(() => changedLinesOf(shownText), [shownText]);
+  const patchIndex = useMemo(() => diffChangeIndex(shownText), [shownText]);
+  const sideKind = oneSidedTextDiff(shownText);
+  const presentedSources: DiffSources = {
+    old:
+      sideKind === "added"
+        ? undefined
+        : exactDiffSource(
+            repoPath,
+            deferredOldPath,
+            contentRevs.oldRev,
+            content?.old,
+            historyRevision,
+          ),
+    new:
+      sideKind === "deleted"
+        ? undefined
+        : exactDiffSource(
+            repoPath,
+            deferredPath,
+            contentRevs.newRev,
+            content?.new,
+            historyRevision,
+          ),
+  };
 
   // Inline hunk headers ride the library's extend rows. Both props reach its
   // store in a passive effect, so everything a header shows (the hunks, held,
@@ -3027,7 +3103,7 @@ function StagingDiffView({
     const container = containerRef.current;
     if (!container || !diffFile) return;
     // No line selection while whitespace is hidden: nothing could apply it.
-    if (whitespaceOff) {
+    if (whitespaceOff || singleSide) {
       paintLines(container, [], split);
       return;
     }
@@ -3051,6 +3127,15 @@ function StagingDiffView({
     // alongside the additive modifier: mid-drag key changes are ignored.
     let shifted = false;
     const onMouseDownCapture = (e: MouseEvent) => {
+      if (
+        e.target instanceof Element &&
+        e.target.closest(".ge-diff-change-marker,.ge-diff-blame-line")
+      ) {
+        drag = null;
+        pressed = false;
+        e.stopPropagation();
+        return;
+      }
       additiveRef.current = isAdditiveDrag(e);
       shifted = e.shiftKey;
       // A mouseup lost to a focus steal would strand the last drag's anchors;
@@ -3170,7 +3255,7 @@ function StagingDiffView({
       container.removeEventListener("mouseover", onMouseOver);
       manager.destroy();
     };
-  }, [diffFile, split, shownText, changed, whitespaceOff]);
+  }, [diffFile, split, shownText, changed, whitespaceOff, singleSide]);
 
   // Paint the committed selection from state (incl. cleared → []).
   useEffect(() => {
@@ -3496,6 +3581,7 @@ function StagingDiffView({
       !holdBlank &&
       (diffFile === null ||
         !diffRendersRows(diffFile) ||
+        singleSide ||
         anchors.some((a) => a.top >= 0)),
   );
 
@@ -3549,7 +3635,7 @@ function StagingDiffView({
         ? createPortal(
             <DiffFileViewToggle
               full={fullContext}
-              disabled={!interactive || readsBusy}
+              disabled={!interactive || readsBusy || singleSide}
               onChange={(full) => {
                 if (!full) setExpanded(false);
                 onFullFile(full);
@@ -3576,7 +3662,7 @@ function StagingDiffView({
           {!toolbar && canShowFullFile && onFullFile && (
             <DiffFileViewToggle
               full={fullContext}
-              disabled={!interactive || readsBusy}
+              disabled={!interactive || readsBusy || singleSide}
               onChange={(full) => {
                 if (!full) setExpanded(false);
                 onFullFile(full);
@@ -3613,6 +3699,18 @@ function StagingDiffView({
         }}
         focusIdentity={`${filePath}:${staged}`}
         searchable
+        presentation={{
+          control: presentation,
+          model: patchIndex,
+          sources: presentedSources,
+          patch: shownText,
+          filePath: deferredPath,
+          available: !!content && hidden === 0 && shortened === 0 && !readsHold,
+          oldExists: sideKind !== "added",
+          newExists: sideKind !== "deleted",
+          active: interactive && !trailing && !readsHold,
+          disabled: selection !== null || focusHeld || readsHold,
+        }}
       >
         <DiffView<HunkHeaderData>
           diffFile={diffFile}

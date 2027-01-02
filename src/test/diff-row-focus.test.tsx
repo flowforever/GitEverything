@@ -226,6 +226,40 @@ describe("shared diff row focus", () => {
     ).toHaveLength(0);
   });
 
+  it("focuses a visible single-side deletion boundary without scanning all diff rows", async () => {
+    function BoundaryFixture() {
+      const host = useRef<HTMLDivElement>(null);
+      useDiffRowFocus(host, "split", "single-side");
+      return (
+        <div ref={host} data-gd-diff-row-focus data-testid="boundary-focus">
+          <table>
+            <tbody>
+              <tr className="diff-line" data-line="2" data-state="plain">
+                <td className="diff-line-new-num">
+                  <span data-line-num="2">2</span>
+                </td>
+                <td className="diff-line-new-content">surviving source</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      );
+    }
+    const query = vi.spyOn(Element.prototype, "querySelectorAll");
+    render(<BoundaryFixture />);
+    const host = screen.getByTestId("boundary-focus");
+    expect(marker(host)).toBeNull();
+    const row = host.querySelector("tr");
+    if (!row) throw Error("missing surviving row");
+    row.dataset.geBoundarySide = "new";
+    await waitFor(() => expect(content(marker(host))).toBe("surviving source"));
+    expect(
+      query.mock.calls.filter(
+        ([selector]) => selector === "tr.diff-line[data-line]",
+      ),
+    ).toHaveLength(0);
+  });
+
   it("starts Space navigation after the already focused first change, and the arrow returns to it", async () => {
     const original = HTMLElement.prototype.scrollIntoView;
     HTMLElement.prototype.scrollIntoView = vi.fn();

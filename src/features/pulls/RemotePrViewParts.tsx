@@ -45,6 +45,7 @@ import {
   type LineWidget,
 } from "@/features/diff/DiffSurfaceLazy";
 import { useReportPaneSettled } from "@/features/diff/diff-pane-hold";
+import { DiffPresentationOwner } from "@/features/diff/diff-presentation-state";
 import {
   FileSlots,
   keyedPaneView,
@@ -190,6 +191,7 @@ type PrImportWiring = {
  *  the right. Presentational — the parent owns the selection + diff query.
  *  Review threads anchored to the selected file render under their exact line. */
 export function PrFilesPane({
+  presentationIdentity,
   files,
   localWorktree,
   fileRailWidth,
@@ -231,6 +233,7 @@ export function PrFilesPane({
   aiFindings,
   aiFindingCounts,
 }: {
+  presentationIdentity?: string;
   aiFindings?: readonly { finding: ReviewFinding; render: () => ReactNode }[];
   aiFindingCounts?: ReadonlyMap<
     string,
@@ -1293,385 +1296,388 @@ export function PrFilesPane({
   );
 
   return (
-    <DetailRailRow>
-      <PrFilesTree
-        key={`${repoPath ?? ""}:${lens ?? ""}:${number ?? ""}`}
-        files={treeFiles}
-        aiFindingCounts={aiFindingCounts}
-        defaultWidth={fileRailWidth}
-        binaryPaths={binaryPaths}
-        openedFiles={{
-          paths: openedPaths,
-          current: !localEntry && shownSource ? shownPath : null,
-          disabled: !interactionEnabled || composerOpen,
-          onSelect: (path) =>
-            navigateFile({ path, kind: "source", allFiles: true }),
-          onClose: closePreview,
-        }}
-        effectivePath={localEntry ? null : shownPath}
-        extraSections={
-          localWorktree &&
-          (localWorktree.status.entries.length > 0 ? (
-            <MrLocalChangesTree
-              key={localWorktree.path}
-              worktree={localWorktree}
-              selected={localEntry?.path ?? null}
-              onSelect={selectLocalFile}
-              disabled={!interactionEnabled || composerOpen}
-            />
-          ) : (
-            <div className="px-2 pb-1">
-              <MrLocalWorktreeIndicator worktree={localWorktree} />
-            </div>
-          ))
-        }
-        revealRequest={
-          treeReveal?.active &&
-          treeReveal.key === scopeKey &&
-          treeFiles.some(
-            (file) =>
-              file.path === treeReveal.path &&
-              !(file.sourceOnly && file.undecodable),
-          )
-            ? treeReveal
-            : undefined
-        }
-        onSelectPath={selectFile}
-        repoPath={repoPath}
-        blameRev={blameRev}
-        allFiles={scope.allFiles}
-        layout={fileListLayout}
-        sourceLabel={sourceLabel}
-        header={(treeActions) => (
-          <div className="review-workbench-files-toolbar flex min-w-0 flex-1 items-center gap-1">
-            <DisabledReasonButton
-              variant="ghost"
-              size="icon-xs"
-              className="shrink-0 rounded-sm"
-              aria-label={`File scope: ${scope.allFiles ? "All files" : changesLabel}`}
-              aria-pressed={scope.allFiles}
-              title={`${scope.allFiles ? "All files" : changesLabel} · ${scope.allFiles ? `Show ${changesLabel}` : "Show all files"}`}
-              disabled={
-                !interactionEnabled ||
-                composerOpen ||
-                (!snapshotReady && !scope.allFiles)
-              }
-              reason={
-                !interactionEnabled
-                  ? interactionReason
-                  : composerOpen
-                    ? LAYOUT_COMPOSER_HELD
-                    : !snapshotReady
-                      ? "Reload this request to read its complete commit version."
-                      : undefined
-              }
-              onClick={toggleFileScope}
-            >
-              <FileListScopeIcon allFiles={scope.allFiles} />
-            </DisabledReasonButton>
-            <Button
-              size="icon-xs"
-              variant="ghost"
-              aria-label="Quick Open"
-              title={
-                quickOpenBinding
-                  ? `Quick Open (${formatBinding(quickOpenBinding)})`
-                  : "Quick Open"
-              }
-              disabled={!canQuickOpen}
-              onClick={() => setQuickOpenKey(scopeKey)}
-            >
-              <FolderOpenIcon aria-hidden />
-            </Button>
-            <FileListLayoutToggle
-              tree={fileListLayout === "tree"}
-              onToggle={() =>
-                changeFileListLayout(
-                  fileListLayout === "tree" ? "flat" : "tree",
-                )
-              }
-            />
-            {treeActions}
-          </div>
-        )}
-        notice={
-          scope.allFiles && snapshot.data === undefined ? (
-            <div
-              role="status"
-              className="shrink-0 border-b px-3 py-2 text-xs text-muted-foreground"
-            >
-              {snapshot.isError ? (
-                <>
-                  <p>Couldn't load all files.</p>
-                  <Button
-                    variant="ghost"
-                    size="xs"
-                    aria-label="Retry loading all files"
-                    onClick={() => void snapshot.refetch()}
-                  >
-                    {t("Retry")}
-                  </Button>
-                </>
-              ) : snapshot.isPaused ? (
-                "All files will load when you're back online."
-              ) : (
-                <span className="flex items-center gap-1.5">
-                  <Spinner className="size-3" />
-                  Loading all files…
-                </span>
-              )}
-            </div>
-          ) : undefined
-        }
-      />
-      <main className="review-workbench-diff @container/review-diff relative flex min-h-0 min-w-0 flex-1 flex-col">
-        {localEntry && localWorktree ? (
-          <MrLocalFileDiff
-            key={JSON.stringify([localWorktree.path, localEntry.path])}
-            worktree={localWorktree}
-            entry={localEntry}
-            onClose={closeLocalFile}
-          />
-        ) : waitingClosedSelection ? (
-          <DiffPlaceholder message={t("Restoring selected file…")} />
-        ) : (
-          <>
-            {!continuous && shownPath && (
-              <div
-                className="review-workbench-file-controls flex min-w-0 shrink-0 items-center gap-2 border-b px-2.5"
-                data-review-combine-controls={
-                  !continuous && !fullFile ? "" : undefined
+    <DiffPresentationOwner identity={presentationIdentity}>
+      <DetailRailRow>
+        <PrFilesTree
+          key={`${repoPath ?? ""}:${lens ?? ""}:${number ?? ""}`}
+          files={treeFiles}
+          aiFindingCounts={aiFindingCounts}
+          defaultWidth={fileRailWidth}
+          binaryPaths={binaryPaths}
+          openedFiles={{
+            paths: openedPaths,
+            current: !localEntry && shownSource ? shownPath : null,
+            disabled: !interactionEnabled || composerOpen,
+            onSelect: (path) =>
+              navigateFile({ path, kind: "source", allFiles: true }),
+            onClose: closePreview,
+          }}
+          effectivePath={localEntry ? null : shownPath}
+          extraSections={
+            localWorktree &&
+            (localWorktree.status.entries.length > 0 ? (
+              <MrLocalChangesTree
+                key={localWorktree.path}
+                worktree={localWorktree}
+                selected={localEntry?.path ?? null}
+                onSelect={selectLocalFile}
+                disabled={!interactionEnabled || composerOpen}
+              />
+            ) : (
+              <div className="px-2 pb-1">
+                <MrLocalWorktreeIndicator worktree={localWorktree} />
+              </div>
+            ))
+          }
+          revealRequest={
+            treeReveal?.active &&
+            treeReveal.key === scopeKey &&
+            treeFiles.some(
+              (file) =>
+                file.path === treeReveal.path &&
+                !(file.sourceOnly && file.undecodable),
+            )
+              ? treeReveal
+              : undefined
+          }
+          onSelectPath={selectFile}
+          repoPath={repoPath}
+          historyLens={lens}
+          blameRev={blameRev}
+          allFiles={scope.allFiles}
+          layout={fileListLayout}
+          sourceLabel={sourceLabel}
+          header={(treeActions) => (
+            <div className="review-workbench-files-toolbar flex min-w-0 flex-1 items-center gap-1">
+              <DisabledReasonButton
+                variant="ghost"
+                size="icon-xs"
+                className="shrink-0 rounded-sm"
+                aria-label={`File scope: ${scope.allFiles ? "All files" : changesLabel}`}
+                aria-pressed={scope.allFiles}
+                title={`${scope.allFiles ? "All files" : changesLabel} · ${scope.allFiles ? `Show ${changesLabel}` : "Show all files"}`}
+                disabled={
+                  !interactionEnabled ||
+                  composerOpen ||
+                  (!snapshotReady && !scope.allFiles)
                 }
+                reason={
+                  !interactionEnabled
+                    ? interactionReason
+                    : composerOpen
+                      ? LAYOUT_COMPOSER_HELD
+                      : !snapshotReady
+                        ? "Reload this request to read its complete commit version."
+                        : undefined
+                }
+                onClick={toggleFileScope}
               >
-                {fullFile && (
-                  <span
-                    title="Before: MR base · After: MR head"
-                    className="min-w-0 truncate text-xs text-muted-foreground"
-                  >
-                    Before: MR base · After: MR head
+                <FileListScopeIcon allFiles={scope.allFiles} />
+              </DisabledReasonButton>
+              <Button
+                size="icon-xs"
+                variant="ghost"
+                aria-label="Quick Open"
+                title={
+                  quickOpenBinding
+                    ? `Quick Open (${formatBinding(quickOpenBinding)})`
+                    : "Quick Open"
+                }
+                disabled={!canQuickOpen}
+                onClick={() => setQuickOpenKey(scopeKey)}
+              >
+                <FolderOpenIcon aria-hidden />
+              </Button>
+              <FileListLayoutToggle
+                tree={fileListLayout === "tree"}
+                onToggle={() =>
+                  changeFileListLayout(
+                    fileListLayout === "tree" ? "flat" : "tree",
+                  )
+                }
+              />
+              {treeActions}
+            </div>
+          )}
+          notice={
+            scope.allFiles && snapshot.data === undefined ? (
+              <div
+                role="status"
+                className="shrink-0 border-b px-3 py-2 text-xs text-muted-foreground"
+              >
+                {snapshot.isError ? (
+                  <>
+                    <p>Couldn't load all files.</p>
+                    <Button
+                      variant="ghost"
+                      size="xs"
+                      aria-label="Retry loading all files"
+                      onClick={() => void snapshot.refetch()}
+                    >
+                      {t("Retry")}
+                    </Button>
+                  </>
+                ) : snapshot.isPaused ? (
+                  "All files will load when you're back online."
+                ) : (
+                  <span className="flex items-center gap-1.5">
+                    <Spinner className="size-3" />
+                    Loading all files…
                   </span>
                 )}
-                <div className="ml-auto">{fileActions()}</div>
               </div>
-            )}
-            <DefinitionSourceOpenContext.Provider
-              value={{
-                open: (target) => {
-                  if (
-                    !repoPath ||
-                    number === undefined ||
-                    !blameRev ||
-                    !snapshotReady ||
-                    changesIncomplete ||
-                    navigationRequest ||
-                    target.repoPath !== repoPath ||
-                    target.sha !== blameRev ||
-                    changedPaths.has(target.path)
-                  )
-                    return false;
-                  setDefinitionRequest({
-                    id: `definition:${++definitionSequence.current}`,
-                    repoPath,
-                    number,
-                    lens: lens ?? "origin",
-                    headSha: blameRev,
-                    path: target.path,
-                    line: target.line,
-                    kind: "source",
-                    side: "new",
-                  });
-                  return true;
-                },
-              }}
-            >
-              <ReviewDefinitionNavigation
-                contentRef={contentRef}
-                externalImport={externalImport}
-                quickOpen={quickOpenKey === scopeKey}
-                closeQuickOpen={() => setQuickOpenKey(null)}
-                changedPaths={files.map((file) => file.path)}
-                scope={{
-                  repoPath: repoPath ?? "",
-                  number: number ?? 0,
-                  headSha: blameRev ?? "",
-                  lens: lens ?? "origin",
-                  path: shownPath,
-                  // Unchanged source panes settle through their own immutable marker,
-                  // rather than waiting on the selected changed file's patch.
-                  enabled:
-                    interactionEnabled &&
-                    snapshotReady &&
-                    (shownSource || fileReadReady) &&
-                    !composerOpen,
-                  comparisonSupported,
+            ) : undefined
+          }
+        />
+        <main className="review-workbench-diff @container/review-diff relative flex min-h-0 min-w-0 flex-1 flex-col">
+          {localEntry && localWorktree ? (
+            <MrLocalFileDiff
+              key={JSON.stringify([localWorktree.path, localEntry.path])}
+              worktree={localWorktree}
+              entry={localEntry}
+              onClose={closeLocalFile}
+            />
+          ) : waitingClosedSelection ? (
+            <DiffPlaceholder message={t("Restoring selected file…")} />
+          ) : (
+            <>
+              {!continuous && shownPath && (
+                <div
+                  className="review-workbench-file-controls flex min-w-0 shrink-0 items-center gap-2 border-b px-2.5"
+                  data-review-combine-controls={
+                    !continuous && !fullFile ? "" : undefined
+                  }
+                >
+                  {fullFile && (
+                    <span
+                      title="Before: MR base · After: MR head"
+                      className="min-w-0 truncate text-xs text-muted-foreground"
+                    >
+                      Before: MR base · After: MR head
+                    </span>
+                  )}
+                  <div className="ml-auto">{fileActions()}</div>
+                </div>
+              )}
+              <DefinitionSourceOpenContext.Provider
+                value={{
+                  open: (target) => {
+                    if (
+                      !repoPath ||
+                      number === undefined ||
+                      !blameRev ||
+                      !snapshotReady ||
+                      changesIncomplete ||
+                      navigationRequest ||
+                      target.repoPath !== repoPath ||
+                      target.sha !== blameRev ||
+                      changedPaths.has(target.path)
+                    )
+                      return false;
+                    setDefinitionRequest({
+                      id: `definition:${++definitionSequence.current}`,
+                      repoPath,
+                      number,
+                      lens: lens ?? "origin",
+                      headSha: blameRev,
+                      path: target.path,
+                      line: target.line,
+                      kind: "source",
+                      side: "new",
+                    });
+                    return true;
+                  },
                 }}
-              />
-            </DefinitionSourceOpenContext.Provider>
-            {continuous ? (
-              continuousBody
-            ) : (
-              <div
-                ref={contentRef}
-                className="review-workbench-code min-h-0 flex-1"
               >
-                <PrChatFileNavigation
-                  request={effectiveNavigationRequest}
+                <ReviewDefinitionNavigation
+                  contentRef={contentRef}
+                  externalImport={externalImport}
+                  quickOpen={quickOpenKey === scopeKey}
+                  closeQuickOpen={() => setQuickOpenKey(null)}
+                  changedPaths={files.map((file) => file.path)}
                   scope={{
                     repoPath: repoPath ?? "",
                     number: number ?? 0,
-                    lens: lens ?? "origin",
                     headSha: blameRev ?? "",
+                    lens: lens ?? "origin",
+                    path: shownPath,
+                    // Unchanged source panes settle through their own immutable marker,
+                    // rather than waiting on the selected changed file's patch.
+                    enabled:
+                      interactionEnabled &&
+                      snapshotReady &&
+                      (shownSource || fileReadReady) &&
+                      !composerOpen,
+                    comparisonSupported,
                   }}
-                  contentRef={contentRef}
-                  shownPath={shownPath}
-                  kind={view?.kind}
-                  allFiles={scope.allFiles}
-                  enabled={interactionEnabled && !composerOpen}
-                  settled={
-                    !diffSlots.holding &&
-                    !diffSlots.read.loading &&
-                    !diffSlots.read.placeholder
-                  }
-                  canExpandFull={fullFileReason === undefined}
-                  onNavigate={navigateFile}
-                  onExpandFull={() =>
-                    shownPath &&
-                    setNavigationFull({ scope: scopeKey, path: shownPath })
-                  }
-                  onConsumed={consumeNavigation}
                 />
-                <FileSlots
-                  slots={diffSlots}
-                  target={diffTarget}
-                  busy={diffSlots.holding || diffSlots.read.loading}
+              </DefinitionSourceOpenContext.Provider>
+              {continuous ? (
+                continuousBody
+              ) : (
+                <div
+                  ref={contentRef}
+                  className="review-workbench-code min-h-0 flex-1"
                 >
-                  {(view) =>
-                    view.kind === "file" ? (
-                      view.file.kind === "full" ? (
-                        <PrFullFileSlot
-                          repoPath={view.repo}
-                          view={view.file}
-                          discussions={{
-                            threads,
-                            expansion: discussionExpansion,
-                            onQuote,
-                            onReply,
-                            onResolve,
-                            pendingWrites,
-                            provider,
-                            apply,
-                            fileDiffLookup,
-                            mentions,
-                          }}
-                          reportRead={diffSlots.reportRead}
-                          onRetry={onRetry}
-                          onUseDiff={() => setFileMode(false, view.file.path)}
-                          onOpenImport={importLinks.onOpen}
-                          importDisabled={importDisabled}
-                        />
-                      ) : view.file.kind === "source" ? (
-                        snapshot.data === undefined &&
-                        view.repo === repoPath &&
-                        view.file.headSha === blameRev &&
-                        view.file.lens === (lens ?? "origin") ? (
-                          <SourceHeadPreparation
-                            path={view.file.path}
-                            pending={snapshot.isPending}
-                            paused={snapshot.isPaused}
-                            error={snapshot.isError}
+                  <PrChatFileNavigation
+                    request={effectiveNavigationRequest}
+                    scope={{
+                      repoPath: repoPath ?? "",
+                      number: number ?? 0,
+                      lens: lens ?? "origin",
+                      headSha: blameRev ?? "",
+                    }}
+                    contentRef={contentRef}
+                    shownPath={shownPath}
+                    kind={view?.kind}
+                    allFiles={scope.allFiles}
+                    enabled={interactionEnabled && !composerOpen}
+                    settled={
+                      !diffSlots.holding &&
+                      !diffSlots.read.loading &&
+                      !diffSlots.read.placeholder
+                    }
+                    canExpandFull={fullFileReason === undefined}
+                    onNavigate={navigateFile}
+                    onExpandFull={() =>
+                      shownPath &&
+                      setNavigationFull({ scope: scopeKey, path: shownPath })
+                    }
+                    onConsumed={consumeNavigation}
+                  />
+                  <FileSlots
+                    slots={diffSlots}
+                    target={diffTarget}
+                    busy={diffSlots.holding || diffSlots.read.loading}
+                  >
+                    {(view) =>
+                      view.kind === "file" ? (
+                        view.file.kind === "full" ? (
+                          <PrFullFileSlot
+                            repoPath={view.repo}
+                            view={view.file}
+                            discussions={{
+                              threads,
+                              expansion: discussionExpansion,
+                              onQuote,
+                              onReply,
+                              onResolve,
+                              pendingWrites,
+                              provider,
+                              apply,
+                              fileDiffLookup,
+                              mentions,
+                            }}
+                            reportRead={diffSlots.reportRead}
+                            onRetry={onRetry}
+                            onUseDiff={() => setFileMode(false, view.file.path)}
+                            onOpenImport={importLinks.onOpen}
+                            importDisabled={importDisabled}
                           />
-                        ) : (
-                          <Suspense
-                            fallback={
-                              <DiffPlaceholder message="Loading file…" />
-                            }
-                          >
-                            <PrSourceFile
-                              repoPath={view.repo}
+                        ) : view.file.kind === "source" ? (
+                          snapshot.data === undefined &&
+                          view.repo === repoPath &&
+                          view.file.headSha === blameRev &&
+                          view.file.lens === (lens ?? "origin") ? (
+                            <SourceHeadPreparation
                               path={view.file.path}
-                              headSha={view.file.headSha}
-                              lens={view.file.lens}
-                              statusLabel={view.file.statusLabel}
-                              reportRead={diffSlots.reportRead}
-                              onOpenImport={importLinks.onOpen}
-                              importDisabled={importDisabled}
+                              pending={snapshot.isPending}
+                              paused={snapshot.isPaused}
+                              error={snapshot.isError}
                             />
-                          </Suspense>
+                          ) : (
+                            <Suspense
+                              fallback={
+                                <DiffPlaceholder message="Loading file…" />
+                              }
+                            >
+                              <PrSourceFile
+                                repoPath={view.repo}
+                                path={view.file.path}
+                                headSha={view.file.headSha}
+                                lens={view.file.lens}
+                                statusLabel={view.file.statusLabel}
+                                reportRead={diffSlots.reportRead}
+                                onOpenImport={importLinks.onOpen}
+                                importDisabled={importDisabled}
+                              />
+                            </Suspense>
+                          )
+                        ) : (
+                          <PrFileDiffSlot
+                            aiFindings={
+                              view.file.headSha === blameRev &&
+                              view.repo === repoPath
+                                ? aiFindings
+                                : undefined
+                            }
+                            path={view.file.path}
+                            entity={view.entity}
+                            fileDiff={fileDiff}
+                            missingPatch={missingPatchRecovery(
+                              view.file.path,
+                              view.file.path === shownPath &&
+                                view.repo === repoPath &&
+                                view.file.headSha === blameRev,
+                              fileDiffLookup?.(view.file.path) ??
+                                (fileDiff?.filePath === view.file.path
+                                  ? fileDiff.text
+                                  : undefined),
+                            )}
+                            isPending={isPending}
+                            isError={isError}
+                            isPaused={isPaused}
+                            isFetching={isFetching}
+                            onRetry={onRetry}
+                            dataIsPlaceholder={dataIsPlaceholder}
+                            threads={threads}
+                            discussionExpansion={discussionExpansion}
+                            drafts={drafts}
+                            repoPath={view.repo}
+                            lens={view.file.lens}
+                            number={view.file.number}
+                            previewRev={previewRev}
+                            anchorCommit={view.file.headSha}
+                            contextEnabled={
+                              comparisonSupported && interactionEnabled
+                            }
+                            composerOpen={composerOpen}
+                            lineWidget={lineWidget}
+                            onQuote={onQuote}
+                            onReply={onReply}
+                            onResolve={onResolve}
+                            pendingWrites={pendingWrites}
+                            provider={provider}
+                            apply={apply}
+                            fileDiffLookup={fileDiffLookup}
+                            mentions={mentions}
+                            reportRead={diffSlots.reportRead}
+                            onOpenImport={importLinks.onOpen}
+                            getImportSource={importLinks.getSource}
+                            importDisabled={importDisabled}
+                          />
                         )
                       ) : (
-                        <PrFileDiffSlot
-                          aiFindings={
-                            view.file.headSha === blameRev &&
-                            view.repo === repoPath
-                              ? aiFindings
-                              : undefined
-                          }
-                          path={view.file.path}
-                          entity={view.entity}
-                          fileDiff={fileDiff}
-                          missingPatch={missingPatchRecovery(
-                            view.file.path,
-                            view.file.path === shownPath &&
-                              view.repo === repoPath &&
-                              view.file.headSha === blameRev,
-                            fileDiffLookup?.(view.file.path) ??
-                              (fileDiff?.filePath === view.file.path
-                                ? fileDiff.text
-                                : undefined),
-                          )}
-                          isPending={isPending}
-                          isError={isError}
-                          isPaused={isPaused}
-                          isFetching={isFetching}
-                          onRetry={onRetry}
-                          dataIsPlaceholder={dataIsPlaceholder}
-                          threads={threads}
-                          discussionExpansion={discussionExpansion}
-                          drafts={drafts}
-                          repoPath={view.repo}
-                          lens={view.file.lens}
-                          number={view.file.number}
-                          previewRev={previewRev}
-                          anchorCommit={view.file.headSha}
-                          contextEnabled={
-                            comparisonSupported && interactionEnabled
-                          }
-                          composerOpen={composerOpen}
-                          lineWidget={lineWidget}
-                          onQuote={onQuote}
-                          onReply={onReply}
-                          onResolve={onResolve}
-                          pendingWrites={pendingWrites}
-                          provider={provider}
-                          apply={apply}
-                          fileDiffLookup={fileDiffLookup}
-                          mentions={mentions}
-                          reportRead={diffSlots.reportRead}
-                          onOpenImport={importLinks.onOpen}
-                          getImportSource={importLinks.getSource}
-                          importDisabled={importDisabled}
-                        />
+                        <DiffPlaceholder message="Select a file to see its changes" />
                       )
-                    ) : (
-                      <DiffPlaceholder message="Select a file to see its changes" />
-                    )
-                  }
-                </FileSlots>
-              </div>
-            )}
-          </>
+                    }
+                  </FileSlots>
+                </div>
+              )}
+            </>
+          )}
+        </main>
+        {!localEntry && importLinks.choices && (
+          <PrImportTargetPicker
+            key={importLinks.choices.request}
+            specifier={importLinks.choices.specifier}
+            paths={importLinks.choices.paths}
+            onChoose={importLinks.chooseTarget}
+            onClose={importLinks.dismissChoices}
+          />
         )}
-      </main>
-      {!localEntry && importLinks.choices && (
-        <PrImportTargetPicker
-          key={importLinks.choices.request}
-          specifier={importLinks.choices.specifier}
-          paths={importLinks.choices.paths}
-          onChoose={importLinks.chooseTarget}
-          onClose={importLinks.dismissChoices}
-        />
-      )}
-    </DetailRailRow>
+      </DetailRailRow>
+    </DiffPresentationOwner>
   );
 }
 
@@ -2199,6 +2205,12 @@ function PrFileDiffSlot({
           previewRev={previewRev}
           committedImagePreview={committedImagePreview}
           anchorCommit={anchorCommit}
+          presentationScope={
+            repoPath && number !== undefined
+              ? JSON.stringify(["mr", repoPath, lens ?? "origin", number])
+              : undefined
+          }
+          presentationLens={lens}
           fileContent={diffContext?.content}
           lineAnchors={lineAnchors}
           lineWidget={widget}

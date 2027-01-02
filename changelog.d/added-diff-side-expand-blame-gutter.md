@@ -1,0 +1,1 @@
+- Add shared Diff Viewer single-version Expand/Restore, optional verified line Blame, gutter-only change marks, opposite-hunk previews and exact file History navigation.

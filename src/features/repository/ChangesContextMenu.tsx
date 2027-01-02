@@ -97,7 +97,7 @@ export interface ChangesMenuActions {
   resolveWithAi: (path: string) => void;
   discardFile: (entry: FileEntry) => void;
   stashFile: (entry: FileEntry, staged: boolean) => void;
-  viewHistory: (path: string) => void;
+  viewHistory: (path: string, kind?: "file" | "folder") => void;
   blame: (path: string) => void;
   // The three below take what git gets and, separately, what the user reads: a
   // concrete path is glob-escaped while `label` stays the plain path. A
@@ -311,6 +311,11 @@ export function ChangesContextMenuItems({
           onClick={() => copyText(absoluteFolder, "Path copied")}
         >
           Copy folder path
+        </ContextMenuItem>
+        <ContextMenuItem
+          onClick={() => actions.viewHistory(target.path, "folder")}
+        >
+          View folder history…
         </ContextMenuItem>
         <ContextMenuItem
           onClick={() => copyText(target.path, "Relative path copied")}

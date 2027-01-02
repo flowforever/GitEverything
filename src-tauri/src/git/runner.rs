@@ -493,6 +493,9 @@ pub(crate) enum BrokerGitRead<'a> {
     ObjectFormat,
     UserModeStatus,
     Object(&'a str),
+    // Application-native Diff history only; never supplied by a guest/IPC as
+    // raw argv. Its typed command builder validates exact paths/revisions.
+    NativeDiff(super::diff_history::NativeDiffRead<'a>),
 }
 
 /// Private broker reads deliberately use a separate, credential-free command
@@ -506,7 +509,10 @@ pub(crate) async fn run_git_broker_read(
     if output_limit == 0 || output_limit > 256 * 1024 || timeout.is_zero() {
         return Err(AppError::InvalidArgument("Invalid immutable read budget.".into()));
     }
+    let native_diff = matches!(&operation, BrokerGitRead::NativeDiff(_));
     let mut input = None;
+    let native_args;
+    let native_refs;
     let args: &[&str] = match operation {
         BrokerGitRead::TopLevel => &["rev-parse", "--show-toplevel"],
         BrokerGitRead::CommonDir => &["rev-parse", "--path-format=absolute", "--git-common-dir"],
@@ -524,6 +530,13 @@ pub(crate) async fn run_git_broker_read(
             }
             input = Some(format!("{oid}\n"));
             &["cat-file", "--batch"]
+        }
+        BrokerGitRead::NativeDiff(read) => {
+            let (argv, stdin) = read.command()?;
+            native_args = argv;
+            native_refs = native_args.iter().map(String::as_str).collect::<Vec<_>>();
+            input = stdin;
+            &native_refs
         }
     };
     // Only reuse an already-resolved trusted app Git executable. This private
@@ -561,6 +574,9 @@ pub(crate) async fn run_git_broker_read(
         .stdin(if input.is_some() { Stdio::piped() } else { Stdio::null() })
         .stdout(Stdio::piped()).stderr(Stdio::piped())
         .kill_on_drop(true);
+    // History shown in the desktop Diff must reflect raw commit parents,
+    // never a local graft overriding the immutable commit's ancestry.
+    if native_diff {cmd.env("GIT_GRAFT_FILE",null_config);}
     #[cfg(windows)]
     cmd.creation_flags(0x0800_0000);
     #[cfg(unix)]

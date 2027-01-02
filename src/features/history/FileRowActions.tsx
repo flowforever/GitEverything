@@ -10,6 +10,7 @@ import { copyText } from "@/lib/clipboard";
 import { suppressContextMenu } from "@/lib/context-menu";
 import { useT } from "@/lib/i18n/runtime";
 import { BlameDialog } from "./BlameDialog";
+import { historyOid, historyPath } from "./diff-history-request";
 import { FileHistoryDialog } from "./FileHistoryDialog";
 
 /**
@@ -37,6 +38,7 @@ import { FileHistoryDialog } from "./FileHistoryDialog";
 export function FileRowActions({
   repoPath,
   blameRev,
+  historyLens = "origin",
   copyPath = false,
   className,
   onKeyDown,
@@ -45,6 +47,7 @@ export function FileRowActions({
   repoPath?: string;
   /** Revision to pin Blame at (commit sha or branch). Omit to hide Blame. */
   blameRev?: string;
+  historyLens?: "origin" | "upstream";
   /** Copies the Git path; historical files need not exist in the checkout. */
   copyPath?: boolean;
   /** Passed to the wrapped container element. */
@@ -57,15 +60,25 @@ export function FileRowActions({
   const t = useT();
   // The path under the cursor when the menu opened, or null for blank space.
   const [menuPath, setMenuPath] = useState<string | null>(null);
-  const [historyPath, setHistoryPath] = useState<string | null>(null);
+  const [menuFolder, setMenuFolder] = useState(false);
+  const [historyTarget, setHistoryTarget] = useState<{
+    repoPath: string;
+    path: string;
+    kind: "file" | "folder";
+    revision: string;
+    lens: "origin" | "upstream";
+  } | null>(null);
   const [blamePath, setBlamePath] = useState<string | null>(null);
 
   // Capture phase, so it runs before the menu opens and records the hit row.
   function handleContextMenu(e: MouseEvent) {
-    const path = (e.target as HTMLElement)
-      .closest("[data-path]")
-      ?.getAttribute("data-path");
-    if (!path) {
+    const row = (e.target as HTMLElement).closest(
+      "[data-history-folder-path],[data-path]",
+    );
+    const folder = row?.getAttribute("data-history-folder-path");
+    const path = folder ?? row?.getAttribute("data-path");
+    setMenuFolder(!!folder);
+    if (!historyPath(path)) {
       setMenuPath(null);
       suppressContextMenu(e);
       return;
@@ -93,15 +106,25 @@ export function FileRowActions({
               <ContextMenuItem
                 onClick={() => void copyText(menuPath, t("Path copied"))}
               >
-                {t("Copy file path")}
+                {t(menuFolder ? "Copy folder path" : "Copy file path")}
               </ContextMenuItem>
             )}
-            {repoPath && (
-              <ContextMenuItem onClick={() => setHistoryPath(menuPath)}>
-                {t("View file history…")}
+            {repoPath && historyOid(blameRev) && (
+              <ContextMenuItem
+                onClick={() =>
+                  setHistoryTarget({
+                    repoPath,
+                    path: menuPath,
+                    kind: menuFolder ? "folder" : "file",
+                    revision: blameRev,
+                    lens: historyLens,
+                  })
+                }
+              >
+                {t(menuFolder ? "View folder history…" : "View file history…")}
               </ContextMenuItem>
             )}
-            {repoPath && blameRev && (
+            {repoPath && blameRev && !menuFolder && (
               <ContextMenuItem onClick={() => setBlamePath(menuPath)}>
                 Blame…
               </ContextMenuItem>
@@ -110,21 +133,24 @@ export function FileRowActions({
         )}
       </ContextMenu>
 
-      {historyPath && repoPath && (
-        <FileHistoryDialog
-          repoPath={repoPath}
-          path={historyPath}
-          open
-          onOpenChange={(o) => {
-            if (!o) setHistoryPath(null);
-          }}
-        />
-      )}
+      {historyTarget &&
+        historyTarget.repoPath === repoPath &&
+        historyTarget.revision === blameRev &&
+        historyTarget.lens === historyLens && (
+          <FileHistoryDialog
+            {...historyTarget}
+            open
+            onOpenChange={(o) => {
+              if (!o) setHistoryTarget(null);
+            }}
+          />
+        )}
       {blamePath && repoPath && (
         <BlameDialog
           repoPath={repoPath}
           path={blamePath}
           rev={blameRev}
+          lens={historyLens}
           open
           onOpenChange={(o) => {
             if (!o) setBlamePath(null);

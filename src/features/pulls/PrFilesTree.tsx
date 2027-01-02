@@ -106,6 +106,7 @@ export function PrFilesTree({
   className,
   repoPath,
   blameRev,
+  historyLens,
   header,
   notice,
   allFiles = false,
@@ -130,6 +131,7 @@ export function PrFilesTree({
   className?: string;
   repoPath?: string;
   blameRev?: string;
+  historyLens?: "origin" | "upstream";
   header?: ReactNode | ((treeActions: ReactNode) => ReactNode);
   notice?: ReactNode;
   allFiles?: boolean;
@@ -449,6 +451,9 @@ export function PrFilesTree({
                   : undefined
               }
               data-file-tree-key={rowKey(row)}
+              data-history-folder-path={
+                row.kind === "folder" ? row.path : undefined
+              }
               data-path={
                 row.kind === "leaf" && !unreadable ? row.item.path : undefined
               }
@@ -551,9 +556,10 @@ export function PrFilesTree({
   );
   const content = (
     <FileRowActions
-      key={JSON.stringify([repoPath, blameRev, allFiles])}
+      key={JSON.stringify([repoPath, blameRev, historyLens, allFiles])}
       repoPath={repoPath}
       blameRev={blameRev}
+      historyLens={historyLens}
       copyPath
       className={virtual ? "flex min-h-0 flex-1 flex-col" : undefined}
     >

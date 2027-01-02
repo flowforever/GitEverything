@@ -223,7 +223,7 @@ export function AllWorkingFiles({
   onPreview: (path: string) => void;
   onDiff: (entry: FileEntry, staged: boolean) => void;
   onToggle: (entry: FileEntry, staged: boolean) => void;
-  onHistory?: (path: string) => void;
+  onHistory?: (path: string, kind?: "file" | "folder") => void;
   onBlame?: (path: string) => void;
 }) {
   const t = useT();
@@ -685,6 +685,16 @@ export function AllWorkingFiles({
                     {t("Open with default program")}
                   </ContextMenuItem>
                 )}
+              </>
+            )}
+            {menuItem.folder && onHistory && (
+              <>
+                <ContextMenuSeparator />
+                <ContextMenuItem
+                  onClick={() => onHistory(menuItem.path, "folder")}
+                >
+                  {t("View folder history…")}
+                </ContextMenuItem>
               </>
             )}
             {!menuItem.folder && menuItem.tracked && (onHistory || onBlame) && (

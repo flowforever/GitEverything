@@ -1,0 +1,18 @@
+{
+  "kind": "feature",
+  "rationale": "Shared split, inline and single-side Diff Viewer presentation with exact context memory, semantic boundary marks, verified native blame requests and History navigation. Actual component fixtures exercise controls and scoped response rejection; native and compiled renderer proof remain pending, no historical admission. The visible single-side deletion boundary remains focusable with targeted row lookup.",
+  "fragments": [
+    "changelog.d/added-diff-side-expand-blame-gutter.md"
+  ],
+  "cases": [
+    "GE-DIF-001",
+    "GE-DIF-002",
+    "GE-GIT-005",
+    "GE-DIF-007"
+  ],
+  "assertions": [
+    "src/test/diff-presentation.test.tsx",
+    "scripts/diff-presentation-model.test.mjs",
+    "src/test/diff-row-focus.test.tsx"
+  ]
+}

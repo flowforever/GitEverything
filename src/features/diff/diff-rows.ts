@@ -189,13 +189,21 @@ export function numSpanForLine(
 ) {
   const unifiedAttr =
     side === "new" ? "data-line-new-num" : "data-line-old-num";
+  const candidates = [
+    ...(split
+      ? []
+      : Array.from(
+          container.querySelectorAll(`span[${unifiedAttr}="${line}"]`),
+        )),
+    ...Array.from(
+      container.querySelectorAll(
+        `td[data-side="${side}"] span[data-line-num="${line}"],tr[data-side="${side}"] td span[data-line-num="${line}"]`,
+      ),
+    ),
+  ];
   return (
-    (split
-      ? null
-      : container.querySelector(`span[${unifiedAttr}="${line}"]`)) ??
-    container.querySelector(
-      `td[data-side="${side}"] span[data-line-num="${line}"]`,
-    )
+    candidates.find((node) => !node.closest("[inert],[data-ge-side-hidden]")) ??
+    null
   );
 }
 

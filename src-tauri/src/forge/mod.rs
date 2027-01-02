@@ -12,6 +12,7 @@ pub mod background;
 pub mod bitbucket;
 pub mod bitbucket_findings;
 pub mod github;
+pub mod commit_associations;
 pub mod gitlab;
 pub mod gitlab_work;
 pub mod gitlab_findings;

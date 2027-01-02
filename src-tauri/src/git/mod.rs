@@ -8,6 +8,7 @@ pub mod config;
 pub mod conflict;
 pub mod content_merged;
 pub mod diff;
+pub mod diff_history;
 pub mod history;
 pub(crate) mod ignored_guard;
 pub mod ops;

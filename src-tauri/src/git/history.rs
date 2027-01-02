@@ -698,6 +698,40 @@ fn parse_file_log(text: &str, path: &str) -> Vec<FileLogEntry> {
     entries
 }
 
+/// Exact Diff-history walk. A rename can advance the tracked path only when
+/// the returned status row uniquely names that path. No fallback to a directory
+/// child or first arbitrary row. Preserve preceding verified rows as partial.
+pub(crate) fn parse_pinned_file_log(text: &str, path: &str) -> (Vec<FileLogEntry>, bool) {
+    let mut tokens = text.split('\0').peekable();
+    let mut entries = Vec::new();
+    let mut tracked = path.to_owned();
+    while let Some(first) = tokens.next() {
+        let hash = first.trim_start_matches('\n');
+        if hash.is_empty() { continue; }
+        let Some(commit) = parse_commit_record(&mut std::iter::once(hash).chain(tokens.by_ref())) else {
+            return (entries, true);
+        };
+        let Some(status) = tokens.next_if(|t| is_status_token(t)) else {return (entries,true);};
+        let mut matches=Vec::new();
+        let mut status=&status[1..];
+        loop {
+            let (old,new)=read_status_row(status,&mut tokens);
+            if new==Some(tracked.as_str()) && !status.starts_with('C') {
+                if let Some(old)=old {matches.push(old.to_owned());}
+            }
+            match tokens.next_if(|t|is_bare_status_token(t)) {
+                Some(next)=>status=next,
+                None=>break,
+            }
+        }
+        if matches.len()!=1{return (entries,true);}
+        let old=matches.pop().unwrap();
+        entries.push(FileLogEntry{commit,path:tracked});
+        tracked=old;
+    }
+    (entries,false)
+}
+
 /// One `git_file_log` page: the walk of `skip + limit` file commits, parsed
 /// whole, minus its first `skip` entries.
 fn file_log_page(text: &str, path: &str, skip: u32) -> Vec<FileLogEntry> {

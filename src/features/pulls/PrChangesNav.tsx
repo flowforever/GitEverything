@@ -26,6 +26,14 @@ type Changes = {
 };
 
 function sourceAnchor(row: HTMLElement): SourceAnchor | null {
+  const boundarySide = row.dataset.geBoundarySide;
+  const boundaryLine = Number(row.dataset.geBoundaryLine);
+  if (
+    (boundarySide === "old" || boundarySide === "new") &&
+    Number.isSafeInteger(boundaryLine) &&
+    boundaryLine > 0
+  )
+    return { side: boundarySide, line: boundaryLine };
   for (const side of ["old", "new"] as const) {
     const operator = side === "old" ? "-" : "+";
     if (
@@ -37,6 +45,7 @@ function sourceAnchor(row: HTMLElement): SourceAnchor | null {
     const number = row.querySelector(
       `[data-line-${side}-num], .diff-line-${side}-num [data-line-num]`,
     );
+    if (number?.closest("[inert],[data-ge-side-hidden]")) continue;
     const value =
       number?.getAttribute(`data-line-${side}-num`) ??
       number?.getAttribute("data-line-num");
@@ -238,6 +247,8 @@ export function PrChangesNav({
         "data-line-old-num",
         "data-line-new-num",
         "data-gd-focus-kind",
+        "data-ge-boundary-side",
+        "data-ge-boundary-line",
         "data-markdown-nav-current",
         "data-markdown-change",
       ],

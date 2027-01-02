@@ -76,7 +76,7 @@ import {
   typechangeHalves,
 } from "@/lib/git/diff-split";
 import { useFileAtRev } from "@/lib/git/queries";
-import type { FileDiff } from "@/lib/git/types";
+import type { FileDiff, RemoteLens } from "@/lib/git/types";
 import { shortcutAria, shortcutTitle } from "@/lib/hotkeys/hint";
 import { useEffectiveBindings, useHotkeyAction } from "@/lib/hotkeys/hotkeys";
 import { useT } from "@/lib/i18n/runtime";
@@ -111,6 +111,14 @@ import {
   shortenLongLines,
 } from "./cap-diff";
 import { DiffFileViewToggle } from "./DiffFileViewToggle";
+import { DiffPresentationToolbar } from "./DiffPresentationControls";
+import { contextKey, diffChangeIndex } from "./diff-presentation-model";
+import {
+  type DiffSources,
+  exactDiffSource,
+  useExactParentRevision,
+} from "./diff-presentation-source";
+import { useDiffPresentation } from "./diff-presentation-state";
 import {
   useFullFilePreference,
   useMarkdownFileView,
@@ -425,7 +433,13 @@ export function GitDiffView({
   scrollerRef,
   rebuildsOnWhitespace,
   externalChangeNavigation = false,
+  presentationScope,
+  presentationLens,
+  historyRevision,
 }: {
+  presentationScope?: string;
+  presentationLens?: RemoteLens;
+  historyRevision?: string | null;
   filePath: string;
   /** The path the old side's whole-file read uses (a rename's source).
    *  Omitted = `filePath`, for hosts with no old side to read. */
@@ -490,6 +504,9 @@ export function GitDiffView({
           scrollerRef={scrollerRef}
           rebuildsOnWhitespace={rebuildsOnWhitespace}
           externalChangeNavigation={externalChangeNavigation}
+          presentationScope={presentationScope}
+          presentationLens={presentationLens}
+          historyRevision={historyRevision}
         />
       </DiffErrorBoundary>
     </>
@@ -1243,7 +1260,13 @@ function RenderedDiff({
   scrollerRef,
   rebuildsOnWhitespace = false,
   externalChangeNavigation,
+  presentationScope,
+  presentationLens,
+  historyRevision,
 }: {
+  presentationScope?: string;
+  presentationLens?: RemoteLens;
+  historyRevision?: string | null;
   filePath: string;
   oldPath?: string;
   text: string;
@@ -1267,15 +1290,31 @@ function RenderedDiff({
   const settings = useSettings();
   const isDark = useIsDark();
   const composerHeld = useLineComposerOpen();
+  const context = contextKey(
+    repoPath,
+    contentRevs ? contentRevs.oldRev : fileContent?.versions?.before?.revision,
+    contentRevs ? contentRevs.newRev : fileContent?.versions?.after?.revision,
+    presentationScope,
+  );
+  const presentation = useDiffPresentation(context);
+  const expanded = presentation.value.side !== "split";
+  const exactParent = useExactParentRevision(
+    repoPath,
+    contentRevs?.oldRev,
+    contentRevs?.newRev,
+    presentation.value.blame || presentation.value.side === "old",
+  );
   const [wordWrap] = useWordWrapPreference();
   const oneSided = useMemo(() => oneSidedTextDiff(text) !== null, [text]);
   // The narrow-pane override renders unified without ever writing the setting,
   // so widening the pane restores the user's split preference on its own.
-  const viewMode = forceUnified
-    ? "unified"
-    : (layoutOverride ??
-      (oneSided ? "unified" : settings.data?.diffViewMode) ??
-      "unified");
+  const viewMode = expanded
+    ? "split"
+    : forceUnified
+      ? "unified"
+      : (layoutOverride ??
+        (oneSided ? "unified" : settings.data?.diffViewMode) ??
+        "unified");
 
   // Large diffs are capped (the renderer isn't virtualized — see cap-diff.ts);
   // "Show full diff" opts into the whole thing. Reset when the file changes so
@@ -1302,8 +1341,20 @@ function RenderedDiff({
       oldFilePath: sectionOldFilePath(text) ?? oldPath ?? filePath,
       content: fileContent,
       headSha: anchorCommit ?? undefined,
+      sourceOld: contentRevs?.oldRev,
+      sourceNew: contentRevs?.newRev,
+      baseRevision: historyRevision,
     }),
-    [text, filePath, oldPath, fileContent, anchorCommit],
+    [
+      text,
+      filePath,
+      oldPath,
+      fileContent,
+      anchorCommit,
+      contentRevs?.oldRev,
+      contentRevs?.newRev,
+      historyRevision,
+    ],
   );
   const deferredSource = useDeferredValue(source);
   const deferredText = deferredSource.text;
@@ -1450,7 +1501,7 @@ function RenderedDiff({
     // since a new build would drop the user's expanded context.
     file?.buildSplitDiffLines();
     file?.buildUnifiedDiffLines();
-    if (preferFullFile && file?.getExpandEnabled()) {
+    if ((preferFullFile || expanded) && file?.getExpandEnabled()) {
       file.onAllExpand("split");
       file.onAllExpand("unified");
     }
@@ -1468,6 +1519,7 @@ function RenderedDiff({
     contentHold,
     grammarState,
     preferFullFile,
+    expanded,
   ]);
   // Retain the model and provenance through content refreshes. Only verified
   // caller content can name its head; a raw forge patch may outlive that head.
@@ -1493,6 +1545,44 @@ function RenderedDiff({
   );
   const paintedModel = useRetained(builtModel, !contentHold);
   const diffFile = paintedModel.file;
+  const patchIndex = useMemo(
+    () => diffChangeIndex(deferredText),
+    [deferredText],
+  );
+  const presentedSources: DiffSources = {
+    old: exactDiffSource(
+      repoPath,
+      paintedModel.oldPath,
+      paintedModel.versions?.before?.revision ??
+        exactParent ??
+        contentRevs?.oldRev,
+      content?.old,
+      historyRevision,
+      presentationLens,
+    ),
+    new: exactDiffSource(
+      repoPath,
+      paintedModel.path,
+      paintedModel.versions?.after?.revision ?? contentRevs?.newRev,
+      content?.new,
+      historyRevision,
+      presentationLens,
+    ),
+  };
+  const sideKind = oneSidedTextDiff(deferredText);
+  const sideAvailable =
+    !!content &&
+    hidden === 0 &&
+    shortened === 0 &&
+    !blocked &&
+    !contentPending &&
+    !contentHold;
+  const expandedUnavailable =
+    expanded &&
+    (!sideAvailable ||
+      (presentation.value.side === "old"
+        ? sideKind === "added" || deferredFileContent?.old === null
+        : sideKind === "deleted" || deferredFileContent?.new === null));
   const fullFileAvailable =
     !!diffFile?.getExpandEnabled() &&
     content !== null &&
@@ -1786,7 +1876,14 @@ function RenderedDiff({
   useEffect(() => {
     const probe = rowsProbeRef.current;
     const host = probe?.parentElement;
-    if (!probe || !host || !diffFile || !diffRendersRows(diffFile)) return;
+    if (
+      !probe ||
+      !host ||
+      !diffFile ||
+      !diffRendersRows(diffFile) ||
+      expandedUnavailable
+    )
+      return;
     const hasRow = () =>
       probe.nextElementSibling?.querySelector("tr[data-line]") != null;
     if (hasRow()) {
@@ -1800,7 +1897,7 @@ function RenderedDiff({
     });
     mo.observe(host, { childList: true, subtree: true });
     return () => mo.disconnect();
-  }, [diffFile]);
+  }, [diffFile, expandedUnavailable]);
   // A refresh's hold over a paint that never built (a grammar was still
   // loading) has nothing to keep, so it renders nothing too.
   const holdBlank = contentHold && diffFile === null;
@@ -1812,7 +1909,8 @@ function RenderedDiff({
         !holdBlank &&
         (diffFile === null ||
           !diffRendersRows(diffFile) ||
-          rowsFor === diffFile)),
+          rowsFor === diffFile ||
+          expandedUnavailable)),
   );
 
   // Show full diff takes its own button away, as does a same-file refresh that
@@ -1917,6 +2015,11 @@ function RenderedDiff({
     >
       {!externalChangeNavigation && (
         <div className="flex justify-end border-b bg-muted/30 px-1">
+          <DiffPresentationToolbar
+            control={presentation}
+            sources={presentedSources}
+            disabled={!interactive || composerHeld}
+          />
           <PrChangesNav
             contentRef={diffLandingRef}
             disabled={!interactive}
@@ -1943,6 +2046,31 @@ function RenderedDiff({
           paintedModel.versions?.after?.revision,
         ])}
         searchable
+        presentation={{
+          control: presentation,
+          model: patchIndex,
+          sources: presentedSources,
+          patch: deferredText,
+          filePath: paintedModel.path,
+          available:
+            !!content &&
+            hidden === 0 &&
+            shortened === 0 &&
+            !blocked &&
+            !contentPending &&
+            !contentHold,
+          oldExists: sideKind !== "added" && deferredFileContent?.old !== null,
+          newExists:
+            sideKind !== "deleted" && deferredFileContent?.new !== null,
+          active:
+            interactive &&
+            paintedModel.path === filePath &&
+            deferredSource === source &&
+            !contentHold &&
+            !contentPending &&
+            paintedModel === builtModel,
+          disabled: composerHeld,
+        }}
       >
         {lineWidget?.enabled ? (
           // Line-comment mode: the multi-select variant adds clickable line numbers
@@ -2403,7 +2531,13 @@ export function DiffSurface({
   stagingSide,
   anchorCommit,
   externalChangeNavigation,
+  presentationScope,
+  presentationLens,
+  historyRevision,
 }: {
+  presentationScope?: string;
+  presentationLens?: RemoteLens;
+  historyRevision?: string | null;
   filePath: string;
   diff: UseQueryResult<FileDiff>;
   externalChangeNavigation?: boolean;
@@ -2439,6 +2573,9 @@ export function DiffSurface({
       anchorCommit={diff.isPlaceholderData ? undefined : anchorCommit}
       externalChangeNavigation={externalChangeNavigation}
       whitespaceControl
+      presentationScope={presentationScope}
+      presentationLens={presentationLens}
+      historyRevision={historyRevision}
     />
   );
 }
@@ -2470,7 +2607,13 @@ export function DiffContent({
   externalChangeNavigation = false,
   fullContext = false,
   fileContent,
+  presentationScope,
+  presentationLens,
+  historyRevision,
 }: {
+  presentationScope?: string;
+  presentationLens?: RemoteLens;
+  historyRevision?: string | null;
   filePath: string;
   externalChangeNavigation?: boolean;
   /** Absent only when the source query has nothing to show; never an empty
@@ -2616,6 +2759,65 @@ export function DiffContent({
         ? undefined
         : { newRev: previewRev, oldRev: previewOldRev }));
   const mdSide = oneSidedTextDiff(data?.text ?? "");
+  const context = contextKey(
+    repoPath,
+    contentRevs
+      ? contentRevs.oldRev
+      : verifiedPreview?.versions?.before?.revision,
+    contentRevs
+      ? contentRevs.newRev
+      : verifiedPreview?.versions?.after?.revision,
+    presentationScope,
+  );
+  const presentation = useDiffPresentation(context);
+  const headerParent = useExactParentRevision(
+    repoPath,
+    contentRevs?.oldRev,
+    contentRevs?.newRev,
+    presentation.value.blame || presentation.value.side === "old",
+  );
+  const headerSources: DiffSources = {
+    old:
+      mdSide === "added"
+        ? undefined
+        : (exactDiffSource(
+            repoPath,
+            verifiedPreview?.versions?.before?.path ??
+              data?.oldPath ??
+              filePath,
+            headerParent ?? sourcePreviewRevs?.oldRev,
+            undefined,
+            historyRevision,
+            presentationLens,
+          ) ??
+          exactDiffSource(
+            repoPath,
+            data?.oldPath ?? filePath,
+            historyRevision ?? undefined,
+            undefined,
+            undefined,
+            presentationLens,
+          )),
+    new:
+      mdSide === "deleted"
+        ? undefined
+        : (exactDiffSource(
+            repoPath,
+            filePath,
+            sourcePreviewRevs?.newRev,
+            undefined,
+            historyRevision,
+            presentationLens,
+          ) ??
+          exactDiffSource(
+            repoPath,
+            filePath,
+            historyRevision ?? undefined,
+            undefined,
+            undefined,
+            presentationLens,
+          )),
+  };
   const previewRevs =
     mdSide === "added"
       ? { newRev: sourcePreviewRevs?.newRev }
@@ -2803,6 +3005,7 @@ export function DiffContent({
       toast.info(LAYOUT_COMPOSER_HELD);
       return;
     }
+    presentation.change({ side: "split" });
     viewMode.write(next);
   }
   // Offered only while a diff is laid out (the toolbar arm, outside Preview),
@@ -2930,6 +3133,13 @@ export function DiffContent({
             sheet and the focus inside it survive the settle. */}
         {!previewOn && (showsToolbar || whitespaceOnly || modeStale) && (
           <span className="contents" ref={captureHeldRef}>
+            {showsToolbar && (
+              <DiffPresentationToolbar
+                control={presentation}
+                sources={headerSources}
+                disabled={!interactive || fullChoiceHeld || dataIsPlaceholder}
+              />
+            )}
             <DiffOptionsSheet
               mode={viewMode.effective}
               onModeChange={setViewMode}
@@ -3084,6 +3294,9 @@ export function DiffContent({
         <GitDiffView
           externalChangeNavigation
           key="text"
+          presentationScope={presentation.key}
+          presentationLens={presentationLens}
+          historyRevision={historyRevision}
           filePath={filePath}
           oldPath={filePath}
           text={halves.text}
@@ -3228,6 +3441,9 @@ export function DiffContent({
           <>
             <GitDiffView
               externalChangeNavigation
+              presentationScope={presentation.key}
+              presentationLens={presentationLens}
+              historyRevision={historyRevision}
               filePath={filePath}
               oldPath={oldSidePath}
               text={data.text}

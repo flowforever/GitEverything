@@ -297,6 +297,16 @@ export function MrLocalFileDiff({
         <DiffContent
           key={scope}
           filePath={entry.path}
+          repoPath={worktree.path}
+          presentationScope={JSON.stringify(["worktree", worktree.path])}
+          historyRevision={worktree.status.branch.oid}
+          contentRevs={
+            untracked
+              ? { newRev: null }
+              : side === "staged"
+                ? { oldRev: worktree.status.branch.oid ?? "HEAD", newRev: ":0" }
+                : { oldRev: ":0", newRev: null }
+          }
           data={file.isError ? undefined : file.data}
           isPending={file.isPending}
           isError={file.isError}

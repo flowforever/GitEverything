@@ -396,6 +396,8 @@ export function PrFullFileDiff({
         isError={false}
         repoPath={repoPath}
         anchorCommit={headSha}
+        presentationScope={JSON.stringify(["mr", repoPath, lens, number])}
+        presentationLens={lens}
         fullContext={!showRecoveredDiff}
         fileContent={showRecoveredDiff ? undefined : fileContent}
         lineAnchors={lineAnchors}

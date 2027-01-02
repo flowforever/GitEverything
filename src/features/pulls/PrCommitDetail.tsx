@@ -568,6 +568,8 @@ function PrCommitFileDiffSlot({
           : undefined
       }
       anchorCommit={sha}
+      presentationScope={JSON.stringify(["mr-commit", repoPath, lens, sha])}
+      presentationLens={lens}
       lineAnchors={lineAnchors}
       lineWidget={lineWidget}
     />

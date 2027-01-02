@@ -1,0 +1,7 @@
+{
+  "kind": "feature",
+  "rationale": "Actual shared file/folder History dialog with exact anchored native pages and bounded detail/patch reads, resize preference, explicit Blame commit preselection, scoped recursive file details and verified associated MR navigation through the existing review navigator. Detached association handoff revalidates provider proof in main rather than forwarding path/number alone. Focused React tests use synthetic native responses and actual History/CommitOverview/Base UI; native providers, physical window pointer geometry and installed app verification remain outstanding. No historical E2E admission.",
+  "fragments": ["changelog.d/added-exact-file-folder-history-dialog.md"],
+  "cases": ["GE-GIT-005", "GE-MR-008", "GE-SEC-001"],
+  "assertions": ["src/test/diff-path-history-ui.test.tsx"]
+}

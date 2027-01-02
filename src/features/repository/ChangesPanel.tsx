@@ -728,7 +728,13 @@ export function ChangesPanel({
   const [openedExpanded, setOpenedExpanded] = useState(true);
   const [activeKinds, setActiveKinds] = useState<Set<FilterKind>>(new Set());
   const [stashesOpen, setStashesOpen] = useState(false);
-  const [historyPath, setHistoryPath] = useState<string | null>(null);
+  const [historyTarget, setHistoryTarget] = useState<{
+    repoPath: string;
+    path: string;
+    kind: "file" | "folder";
+  } | null>(null);
+  const viewHistory = (path: string, kind: "file" | "folder" = "file") =>
+    setHistoryTarget({ repoPath, path, kind });
   const [blamePath, setBlamePath] = useState<string | null>(null);
   // The one shared context menu acts on whatever was right-clicked.
   const [menuTarget, setMenuTarget] = useState<MenuTarget>(null);
@@ -3473,7 +3479,7 @@ export function ChangesPanel({
               onPreview?.(null);
               handleSelect(entry, staged, { ctrlOrMeta: false, shift: false });
             }}
-            onHistory={setHistoryPath}
+            onHistory={viewHistory}
             onBlame={setBlamePath}
             onToggle={handleToggle}
           />
@@ -3729,7 +3735,7 @@ export function ChangesPanel({
                           ).splitPaths.length > 0,
                       });
                     },
-                    viewHistory: setHistoryPath,
+                    viewHistory,
                     blame: setBlamePath,
                     ignore: (pattern, label) => void ignoreOne(pattern, label),
                     untrack: (pathspec, ignorePattern, label) =>
@@ -3767,13 +3773,14 @@ export function ChangesPanel({
           onOpenChange={setStashesOpen}
         />
 
-        {historyPath && (
+        {historyTarget?.repoPath === repoPath && (
           <FileHistoryDialog
             repoPath={repoPath}
-            path={historyPath}
+            path={historyTarget.path}
+            kind={historyTarget.kind}
             open
             onOpenChange={(o) => {
-              if (!o) setHistoryPath(null);
+              if (!o) setHistoryTarget(null);
             }}
           />
         )}

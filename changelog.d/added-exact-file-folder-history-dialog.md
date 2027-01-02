@@ -1,0 +1,1 @@
+- Add a resizable file and recursive folder History dialog with exact immutable commit paging, Blame commit selection, scoped commit details/diff and verified associated merge requests.
