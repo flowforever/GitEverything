@@ -35,7 +35,7 @@ struct Reports(SyncSender<Event>);
 
 #[tauri::command]
 fn fixture_report(window: WebviewWindow, reports: State<'_, Reports>,
-                  kind: String, token: u64) -> Result<(), String> {
+                  kind: String, token: u64) -> std::result::Result<(), String> {
     let label = window.label();
     if ![HOST,A,B,A2].contains(&label)
         || !["ready","pulse","begin","end","applied"].contains(&kind.as_str()) {
@@ -53,7 +53,7 @@ fn build_window(app: &AppHandle, label: &str, title: &str, x: f64, y: f64) -> ta
     WebviewWindowBuilder::new(app, label, WebviewUrl::App("index.html".into()))
         .title(title).inner_size(380.,250.).position(x,y).visible(true).build()
 }
-fn eval(app: &AppHandle, label: &str, script: String) -> Result<(), String> {
+fn eval(app: &AppHandle, label: &str, script: String) -> std::result::Result<(), String> {
     app.get_webview_window(label).ok_or_else(|| format!("missing {label}"))?
         .eval(script).map_err(|e| e.to_string())
 }
@@ -95,7 +95,7 @@ fn expect_report(rx:&Receiver<Event>,label:&str,kind:&str,token:u64,max:Duration
     result.unwrap()
 }
 fn run(app: AppHandle, rx: Receiver<Event>, controls: NativeControlInbox,
-       tx: SyncSender<Event>, root:PathBuf) -> Result<(),String> {
+       tx: SyncSender<Event>, root:PathBuf) -> std::result::Result<(), String> {
     let mut registry=Registry::default();
     let a=reg(&mut registry,1,A); let b=reg(&mut registry,2,B);
     let mut seats=FixtureSeats::default();

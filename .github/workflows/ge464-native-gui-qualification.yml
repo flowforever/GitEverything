@@ -20,6 +20,11 @@ jobs:
         working-directory: qualification/ge464-native-gui
         shell: bash
     steps:
+      - name: Preserve exact fixture source bytes on Windows before checkout
+        if: runner.os == 'Windows'
+        working-directory: .
+        shell: bash
+        run: git config --global core.autocrlf false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
