@@ -99,11 +99,40 @@ export function PrChatFileNavigation(props: NavigationProps) {
     let ownNavigation = true;
     let qualifiedPaintReady = false;
     let qualifiedFrame = 0;
-    start.onNavigate({
-      path: request.path,
-      kind: request.kind,
-      allFiles: request.kind === "source" || start.allFiles,
-    });
+    // An already-selected exact held Full File owns this physical anchor.
+    // Re-selecting that same path sends an explicit file jump to the paged
+    // owner, which resets its outer scroll independently of the line reveal.
+    // Only skip that redundant navigation when the current, settled immutable
+    // model proves this exact target; all other requests use the normal route.
+    const sameMarker = [
+      ...host.querySelectorAll<HTMLElement>("[data-diff-file-path]"),
+    ].find(
+      (node) =>
+        node.dataset.diffFilePath === request.path &&
+        node.dataset.diffHeadSha?.toLowerCase() ===
+          request.headSha.toLowerCase() &&
+        !node.closest(BLOCKED),
+    );
+    const sameViewport = sameMarker && findSharedViewport(sameMarker);
+    const sameScope = sameViewport?.model.scope;
+    const sameReceipt =
+      request.line && sameViewport?.model.resolve(request.side, request.line);
+    const alreadyOwnsTarget =
+      request.kind === "change" &&
+      start.kind === "full" &&
+      start.shownPath === request.path &&
+      start.settled &&
+      sameScope?.comparison === request.repoPath &&
+      sameScope.path === request.path &&
+      sameScope.newRevision.toLowerCase() === request.headSha.toLowerCase() &&
+      sameReceipt &&
+      sameViewport?.model.owns(sameReceipt);
+    if (!alreadyOwnsTarget)
+      start.onNavigate({
+        path: request.path,
+        kind: request.kind,
+        allFiles: request.kind === "source" || start.allFiles,
+      });
     let epoch = useUiStore.getState().interactionEpoch;
     ownNavigation = false;
     const consume = () => {

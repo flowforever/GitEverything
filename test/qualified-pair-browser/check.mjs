@@ -183,7 +183,7 @@ try {
     const describe=e=>{if(!e)return null;const r=e.getBoundingClientRect();const x=r.left+r.width/2,y=r.top+r.height/2;const top=document.elementFromPoint(x,y);return {tag:e.tagName,id:e.id,role:e.getAttribute("role"),slot:e.getAttribute("data-slot"),label:e.getAttribute("aria-label"),className:String(e.className).slice(0,150),rect:{x:r.x,y:r.y,width:r.width,height:r.height},visibility:getComputedStyle(e).visibility,top:top?{tag:top.tagName,slot:top.getAttribute("data-slot"),className:String(top.className).slice(0,150)}:null}};
     const host=document.querySelector(${JSON.stringify(focusHostSelector)});
     const dialog=document.querySelector('[role="dialog"]');
-    return {url:location.href,active:describe(document.activeElement),host:describe(host),hostOwnsFocus:!!host?.contains(document.activeElement),gotoReady:document.querySelector("[data-goto-ready]")?.getAttribute("data-goto-ready"),searchReady:document.querySelector("[data-search-mr-ready]")?.getAttribute("data-search-mr-ready"),dialog:describe(dialog),dialogText:dialog?.textContent?.slice(0,240),numericInput:describe(dialog?.querySelector('input[inputmode="numeric"]')),visibleRows:[...(host?.querySelectorAll("tr.diff-line[data-line]")??[])].filter(row=>{const r=row.getBoundingClientRect();return r.bottom>0&&r.top<innerHeight}).slice(0,4).map(row=>({index:row.getAttribute("data-line"),rect:describe(row)?.rect})),probe:window.heldPairProbe,realMr:window.heldMrProbe?{reads:window.heldMrProbe.reads.slice(-40),copies:window.heldMrProbe.copies.slice(-3),files:window.heldMrProbe.files}:null};
+    return {url:location.href,active:describe(document.activeElement),host:describe(host),hostOwnsFocus:!!host?.contains(document.activeElement),gotoReady:document.querySelector("[data-goto-ready]")?.getAttribute("data-goto-ready"),searchReady:document.querySelector("[data-search-mr-ready]")?.getAttribute("data-search-mr-ready"),dialog:describe(dialog),dialogText:dialog?.textContent?.slice(0,240),numericInput:describe(dialog?.querySelector('input[inputmode="numeric"]')),visibleRows:[...(host?.querySelectorAll("tr.diff-line[data-line]")??[])].filter(row=>{const r=row.getBoundingClientRect();return r.bottom>0&&r.top<innerHeight}).slice(0,4).map(row=>({index:row.getAttribute("data-line"),rect:describe(row)?.rect})),probe:window.heldPairProbe,realMr:window.heldMrProbe?{reads:window.heldMrProbe.reads.slice(-40),copies:window.heldMrProbe.copies.slice(-3),files:window.heldMrProbe.files,searchTrace:window.heldMrProbe.searchTrace}:null};
   })()`);
   closeBrowser = () => send("Browser.close");
   const mouse = async ({ x, y }, modifiers = 0) => {
@@ -530,8 +530,32 @@ try {
             await send("Input.insertText", { text: "file-0 line-200 changed" });
             const result =
               '[aria-label^="src/held/file-00.txt, After line 200:"]';
+            // Bounded read-only diagnostic: capture real scroll/marked-row
+            // changes through the modal close and owner landing. No interaction
+            // is synthesized by this probe; the trusted click below is unchanged.
+            await evaluate(`(()=>{
+              const probe=window.heldMrProbe, trace=[];
+              probe.searchTrace=trace;
+              let previous="", frames=0;
+              const sample=()=>{
+                const owner=document.querySelector("[data-mr-review-flow][data-mr-review-scroller]");
+                const pane=owner?.querySelector("[data-flow-current=true]");
+                const viewport=pane?.querySelector("[data-qualified-pair-viewport]");
+                const marker=viewport?.closest("[data-diff-file-path]");
+                const marked=viewport?.querySelector("[data-source-focus-side]");
+                const active=document.activeElement;
+                const state={scrollTop:owner?.scrollTop ?? null,path:pane?.getAttribute("data-review-flow-path"),markerPath:marker?.getAttribute("data-diff-file-path"),markerHead:marker?.getAttribute("data-diff-head-sha"),blocked:!!viewport?.closest("[inert],[hidden],[aria-hidden=true],[data-flow-current=false]"),marked:marked?.getAttribute("aria-label"),active:active?.getAttribute("aria-label")??active?.tagName,dialog:!!document.querySelector("[role=dialog]")};
+                const next=JSON.stringify(state);
+                if(next!==previous&&trace.length<80){trace.push(state);previous=next;}
+                if(++frames<300)requestAnimationFrame(sample);
+              };
+              sample();return true;
+            })()`);
             await click(result);
             await visiblePhysical("new", 200, "file-0 line-200 changed");
+            scenario.searchTrace = await evaluate(
+              "window.heldMrProbe.searchTrace",
+            );
             scenario.findExact = true;
             // Real qualified physical selection with existing clipboard owner;
             // window records trusted copy data only, no OS clipboard access.

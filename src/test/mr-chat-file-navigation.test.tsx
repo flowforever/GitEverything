@@ -857,9 +857,30 @@ describe("held MR search result uses exact offscreen physical model", () => {
         "exact searchable held target\n",
       );
       await act(async () => {
-        ui.container
-          .querySelector<HTMLElement>("[data-gd-diff-row-focus]")
-          ?.focus();
+        const last = model.model.resolve("new", 4998)!;
+        expect(model.reveal(last, true)).toBe(true);
+      });
+      const priorFlow = ui.container.querySelector<HTMLElement>(
+        "[data-mr-review-flow]",
+      )!;
+      await waitFor(() => {
+        expect(priorFlow.scrollTop).toBeGreaterThan(98000);
+        expect(document.activeElement).toHaveAttribute(
+          "aria-label",
+          "After line 4998, comparison row 4999 of 4999",
+        );
+      });
+      const scrollEvents: number[] = [];
+      // The paged owner uses direct scrollTop assignment, not scrollTo.
+      // JSDOM does not emit native scroll events for those assignments.
+      let outerOffset = priorFlow.scrollTop;
+      Object.defineProperty(priorFlow, "scrollTop", {
+        configurable: true,
+        get: () => outerOffset,
+        set: (next: number) => {
+          scrollEvents.push(next);
+          outerOffset = next;
+        },
       });
       await waitFor(() =>
         expect(
@@ -903,6 +924,7 @@ describe("held MR search result uses exact offscreen physical model", () => {
         "[data-mr-review-flow]",
       )!;
       expect(flow.scrollTop).toBeGreaterThan(59000);
+      expect(scrollEvents).not.toContain(0);
       const focused = document.activeElement;
       await act(async () => {
         await new Promise((resolve) =>
