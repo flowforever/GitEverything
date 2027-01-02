@@ -1,0 +1,64 @@
+name: GE464 held native lifecycle crossover pilot (non-admitting)
+on:
+  push:
+    branches: [ge464-native-crossover-qualification]
+    paths: ['qualification/ge464-native-crossover/**', '.github/workflows/ge464-native-crossover-qualification.yml']
+permissions:
+  contents: read
+jobs:
+  native-gui:
+    if: github.repository_id == '1460836179' && github.ref == 'refs/heads/ge464-native-crossover-qualification' && github.actor_id == '1191872'
+    name: Mac-only native memory and lifecycle crossover pilot
+    runs-on: macos-15
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: qualification/ge464-native-crossover
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version-file: .node-version
+      - name: Verify held immutable source
+        run: |
+          cmp workflow/ge464-native-crossover-qualification.yml ../../.github/workflows/ge464-native-crossover-qualification.yml
+          python3 verify_manifest.py
+          rustup toolchain install 1.101.0 --profile minimal
+          rustup override set 1.101.0
+          rustc -Vv
+          cargo -V
+      - name: Same-task and checkpoint regression
+        run: node --test fault-task.test.mjs crossover-state.test.mjs
+      - name: POSIX fixture bundle regression
+        run: python3 -m unittest mac_bundle_test process_family_test
+      - name: Verify previously generated exact lock, build one standalone fixture
+        run: |
+          mkdir -p resolution
+          # Real Cargo.lock reused from successful upgraded Mac run; no new resolution.
+          python3 verify_engine.py | tee resolution/engine-lock-receipt.txt
+          cargo metadata --locked --format-version 1 --filter-platform "$(rustc -vV | sed -n 's/^host: //p')" > resolution/cargo-metadata.json
+          cargo tree --locked -d > resolution/duplicate-dependencies.txt
+          cargo test --locked --bin ge464-native-embedded-fixture
+          cargo build --locked --bin ge464-native-embedded-fixture
+      - name: Genuine Mac embedded liveness and upgraded weak lifetime
+        run: python3 run_fixture.py
+      - name: Native repeated lifecycle and sampled crossover pilot
+        run: python3 run_native_crossover.py --pilot
+      - name: Save exact resolver and actual native evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: ge464-native-crossover-pilot
+          path: |
+            qualification/ge464-native-crossover/evidence/**
+            qualification/ge464-native-crossover/crossover-evidence/**
+            qualification/ge464-native-crossover/resolution/**
+            qualification/ge464-native-crossover/Cargo.lock
+          if-no-files-found: warn
+          retention-days: 7
