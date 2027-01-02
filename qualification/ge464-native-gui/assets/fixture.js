@@ -1,20 +1,32 @@
 "use strict";
 const invoke = window.__TAURI__.core.invoke;
 const status = document.querySelector("#status");
-const report = (kind, token) => invoke("fixture_report", {kind, token});
+let eventSequence = 0;
+let faultEpoch = 0;
+let faultPhase = 0; // 0 = not started, 1 = busy task, 2 = completed
+let faultStarted = 0;
+const report = (kind, token) => invoke("fixture_report", {
+  kind, token, faultEpoch, faultPhase,
+  faultElapsedMs: faultEpoch === 0 ? 0 : Math.floor(performance.now() - faultStarted),
+  eventSequence: ++eventSequence,
+});
 window.fixturePulse = async (token) => {
   status.textContent = "Pulse " + token;
   await report("pulse", token);
 };
-window.fixtureFault = async (token) => {
+window.fixtureFault = (token) => {
+  if (faultEpoch !== 0) throw new Error("Synthetic fault already used");
   status.textContent = "Synthetic 5s busy loop";
-  // Native receipt arrives before entering fault; native probes must then
-  // prove they were withheld until the end, not just rely on this report.
-  await report("begin", token);
-  const started = performance.now();
-  while (performance.now() - started < 5000) {}
+  faultEpoch = token;
+  faultPhase = 1;
+  faultStarted = performance.now();
+  // Send the begin IPC, but do NOT yield to its Promise. The whole busy
+  // interval and end report belong to this same synchronous JS task.
+  void report("begin", token);
+  while (performance.now() - faultStarted < 5000) {}
+  faultPhase = 2;
   status.textContent = "Synthetic loop ended";
-  await report("end", token);
+  void report("end", token);
 };
 window.fixtureApply = async (token) => {
   status.textContent = "Host acknowledged synthetic draft v1";

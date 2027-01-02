@@ -1,0 +1,59 @@
+use framework "AppKit"
+use scripting additions
+
+-- This is real OS input, not a direct menu callback. Exact PID, bundle
+-- identity, executable, regular activation policy and host title must be
+-- observed before one Cmd+Option+J. No accessibility settings are altered.
+on run argv
+    if (count argv) is not 3 then error "Expected exact fixture PID, bundle identifier and executable path"
+    set fixturePID to (item 1 of argv) as integer
+    set fixtureBundle to item 2 of argv
+    set fixtureExecutable to item 3 of argv
+    set fixtureApplication to missing value
+    repeat 8 times
+        set fixtureApplication to current application's NSRunningApplication's runningApplicationWithProcessIdentifier:fixturePID
+        if fixtureApplication is not missing value then exit repeat
+        delay 0.05
+    end repeat
+    if fixtureApplication is missing value then error "Exact fixture PID is absent from NSRunningApplication (no Aqua application registration)"
+    if (fixtureApplication's bundleIdentifier() as text) is not fixtureBundle then error "Wrong native fixture bundle identifier"
+    if (fixtureApplication's activationPolicy() as integer) is not 0 then error "Fixture is not a regular foreground application"
+    set executableURL to fixtureApplication's executableURL()
+    if executableURL is missing value then error "Native fixture executable URL unavailable"
+    set resolvedURL to executableURL's URLByResolvingSymlinksInPath()
+    if (resolvedURL's |path|() as text) is not fixtureExecutable then error "Wrong native fixture executable path"
+
+    tell application "System Events"
+        set matchingProcesses to {}
+        repeat 8 times
+            set matchingProcesses to every application process whose unix id is fixturePID
+            if (count matchingProcesses) is 1 then exit repeat
+            delay 0.05
+        end repeat
+        if (count matchingProcesses) is not 1 then error "Exact fixture PID is absent or ambiguous in System Events"
+        set targetProcess to item 1 of matchingProcesses
+        if (unix id of targetProcess) is not fixturePID then error "Wrong native fixture process"
+        set matchingWindows to every window of targetProcess whose name is "GE464 Native Host Fixture"
+        if (count matchingWindows) is not 1 then error "Exact native host window absent or ambiguous"
+        set frontmost of targetProcess to true
+        set targetWindow to item 1 of matchingWindows
+        perform action "AXRaise" of targetWindow
+        set hostIsFront to false
+        repeat 8 times
+            if frontmost of targetProcess is true then
+                if name of front window of targetProcess is "GE464 Native Host Fixture" then
+                    set hostIsFront to true
+                    exit repeat
+                end if
+            end if
+            delay 0.05
+        end repeat
+        if not hostIsFront then error "Exact native fixture host did not become foreground"
+        set frontProcesses to every application process whose frontmost is true
+        if (count frontProcesses) is not 1 then error "Foreground process ambiguous"
+        if (unix id of (item 1 of frontProcesses)) is not fixturePID then error "Wrong foreground process"
+        if name of front window of targetProcess is not "GE464 Native Host Fixture" then error "Wrong foreground host window"
+        keystroke "j" using {command down, option down}
+    end tell
+    return "GE464_MAC_NATIVE_KEY exact_PID=" & fixturePID & " regular_bundle=" & fixtureBundle & " exact_host_title=verified"
+end run

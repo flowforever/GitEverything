@@ -1,6 +1,8 @@
 //! Standalone synthetic native GUI qualification only, never a product target.
 #![allow(dead_code)]
 mod host_registry;
+mod fault_evidence;
+use fault_evidence::{FaultEvidence,Stamp};
 mod tauri_native_controls;
 use host_registry::*;
 use tauri_native_controls::{FixtureSeats, reserve_from_explicit_native_confirmation};
@@ -26,7 +28,7 @@ const MAIN_LIMIT: Duration = Duration::from_millis(350);
 
 #[derive(Debug)]
 enum Event {
-    Report { label: String, kind: String, token: u64, received: Instant },
+    Report { label: String, kind: String, token: u64, received: Instant, stamp: Stamp },
     Destroyed(String),
     Focused(String, Instant),
     NativeTick(u64, Instant),
@@ -35,14 +37,16 @@ struct Reports(SyncSender<Event>);
 
 #[tauri::command]
 fn fixture_report(window: WebviewWindow, reports: State<'_, Reports>,
-                  kind: String, token: u64) -> std::result::Result<(), String> {
+                  kind: String, token: u64, fault_epoch:u64, fault_phase:u8,
+                  fault_elapsed_ms:u64, event_sequence:u64) -> std::result::Result<(), String> {
     let label = window.label();
     if ![HOST,A,B,A2].contains(&label)
         || !["ready","pulse","begin","end","applied"].contains(&kind.as_str()) {
         return Err("unexpected synthetic source".into());
     }
     reports.0.try_send(Event::Report {
-        label: label.into(), kind, token, received: Instant::now()
+        label: label.into(), kind, token, received: Instant::now(),
+        stamp:Stamp{epoch:fault_epoch, phase:fault_phase,elapsed_ms:fault_elapsed_ms,sequence:event_sequence}
     }).map_err(|e| e.to_string())
 }
 fn emit(line: &str) {
@@ -88,7 +92,7 @@ fn recv_until(rx:&Receiver<Event>, deadline:Instant, mut check: impl FnMut(Event
 fn expect_report(rx:&Receiver<Event>,label:&str,kind:&str,token:u64,max:Duration) -> Instant {
     let mut result=None;
     recv_until(rx,Instant::now()+max,|e| match e {
-        Event::Report{label:l,kind:k,token:t,received} if l==label && k==kind && t==token => {
+        Event::Report{label:l,kind:k,token:t,received,..} if l==label && k==kind && t==token => {
             result=Some(received); true
         }, _=>false,
     });
@@ -133,7 +137,16 @@ fn run(app: AppHandle, rx: Receiver<Event>, controls: NativeControlInbox,
         expect_report(&rx,label,"pulse",token,Duration::from_secs(3));
     }
     eval(&app,A,format!("window.fixtureFault({FAULT})"))?;
-    let began=expect_report(&rx,A,"begin",FAULT,Duration::from_secs(3));
+    let mut fault=None;
+    recv_until(&rx,Instant::now()+Duration::from_secs(3),|e| match e {
+        Event::Report{label,kind,token,received,stamp} if label==A && kind=="begin" && token==FAULT=>{
+            fault=Some(FaultEvidence::new(FAULT,received,stamp).expect("invalid fault begin"));
+            emit(&format!("FAULT_BEGIN epoch={} sequence={} renderer_ms={}",stamp.epoch,stamp.sequence,stamp.elapsed_ms));
+            true
+        }, _=>false,
+    });
+    let mut fault=fault.unwrap();
+    let began=fault.begin();
     // Schedule actual renderer work while A is busy. NO eval result is
     // accepted as a renderer response. Only exact IPC reports qualify.
     let mut seq=1000u64;
@@ -146,8 +159,10 @@ fn run(app: AppHandle, rx: Receiver<Event>, controls: NativeControlInbox,
     let mut menu_requested=false;
     let mut old_pulses=0u32;
     let mut peer_probe_count=0u32;
-    let mut ended=None;
     let tick_deadline=began+Duration::from_secs(7);
+    // Do not credit any round or native control after the conservative minimum
+    // real fault interval, even if end IPC delivery happens to lag.
+    let qualifying_until=began+Duration::from_millis(4900);
     // Dedicated bounded host worker, not the content JS or native UI thread.
     // Exercise native GUI event loop separately with actual main-thread closure.
     while Instant::now()<tick_deadline {
@@ -201,45 +216,56 @@ fn run(app: AppHandle, rx: Receiver<Event>, controls: NativeControlInbox,
                     main_max=main_max.max(lag);main=true;
                 },
                 Event::Focused(label,at) if label==B && switch_at.is_some_and(|sw|at>=sw)=>focus_seen=Some(at),
-                Event::Report{label,kind,token,received} if kind=="pulse" && token==seq && [HOST,B].contains(&label.as_str())=>{
+                Event::Report{label,kind,token,received,..} if kind=="pulse" && token==seq && [HOST,B].contains(&label.as_str())=>{
                     latency=latency.max(received.saturating_duration_since(started));
                     if label==HOST {host=true;}else{peer=true;}
                 },
-                Event::Report{label,kind,token,received} if label==B && kind=="pulse" && peer_probe.as_ref().is_some_and(|p|p.sequence==token)=>{
+                Event::Report{label,kind,token,received,..} if label==B && kind=="pulse" && peer_probe.as_ref().is_some_and(|p|p.sequence==token)=>{
                     let p=peer_probe.as_ref().unwrap();
                     registry.acknowledge_probe(&p.lease,b.source(),p.sequence,
                         received.saturating_duration_since(began).as_millis() as u64).unwrap();
-                    probe_done=true;peer_probe_count+=1;
+                    probe_done=true;if received<qualifying_until {peer_probe_count+=1;}
                 },
-                Event::Report{label,kind,token,received} if label==A && kind=="end" && token==FAULT=>ended=Some(received),
-                Event::Report{label,kind,token,..} if label==A && kind=="pulse" && token<100=>{
-                    assert!(ended.is_some(),"fault view responded before loop ended");
+                Event::Report{label,kind,token,received,stamp} if label==A && kind=="end" && token==FAULT=>{
+                    emit(&format!("FAULT_END native_ms={} renderer_ms={} sequence={}",received.saturating_duration_since(began).as_millis(),stamp.elapsed_ms,stamp.sequence));
+                    fault.observe_end(received,stamp).expect("invalid actual fault end");
+                },
+                Event::Report{label,kind,token,received,stamp} if label==A && kind=="pulse" && token<100=>{
+                    emit(&format!("FAULT_VIEW_PULSE token={} native_ms={} epoch={} phase={} renderer_ms={} sequence={} end_already_received={}",
+                        token,received.saturating_duration_since(began).as_millis(),stamp.epoch,stamp.phase,stamp.elapsed_ms,stamp.sequence,fault.end().is_some()));
+                    fault.observe_pulse(received,stamp).expect("fault view pulse failed strict timing/order proof");
                     old_pulses+=1;
                 },
                 _=>{},
             }
             host&&peer&&main&&probe_done
         });
-        if ended.is_some(){break;}
-        count+=1;peer_max=peer_max.max(latency);
+        if fault.end().is_some(){break;}
+        if Instant::now()<qualifying_until { count+=1; }
+        peer_max=peer_max.max(latency);
         assert!(latency<=PEER_LIMIT,"peer/shell render stalled");
         thread::sleep(Duration::from_millis(60));
     }
-    let end=ended.expect("fault did not end with actual receipt");
+    let end=fault.end().expect("fault did not end with actual receipt");
     let fault_duration=end.saturating_duration_since(began);
     assert!(fault_duration>=Duration::from_millis(4900) && fault_duration<=Duration::from_secs(7));
     assert!(offered && count>=12,"insufficient independent rounds during fault");
     let switched=switch_at.expect("no actual native menu input");
-    assert!(switched<end,"native menu delivered only after fault");
+    assert!(switched<end && switched<qualifying_until,"native menu not delivered during qualifying fault interval");
     assert!(peer_probe_count>=3,"insufficient exact selected peer probe receipts");
-    assert!(focus_seen.is_some_and(|at|at<end),"no actual native Focused event for selected peer during fault");
+    assert!(focus_seen.is_some_and(|at|at<end && at<qualifying_until),"no actual native Focused event for selected peer during fault");
     assert!(app.get_webview_window(B).unwrap().is_focused().map_err(|e|e.to_string())?);
     // Actual application did not accept the stuck old renderer for replacement.
     // Loop has now ended; next quiescent checkpoint only after actual JS ACK.
     // Synthetic editor has no edit input or outstanding writes.
     assert!(old_pulses>0 || registry.shell_snapshot().tabs.iter().any(|t|t.id==a.document&&t.health==Health::Suspect));
     eval(&app,A,"window.fixturePulse(999)".into())?;
-    expect_report(&rx,A,"pulse",999,Duration::from_secs(3));
+    recv_until(&rx,Instant::now()+Duration::from_secs(3),|e| match e {
+        Event::Report{label,kind,token,received,stamp} if label==A && kind=="pulse" => {
+            fault.observe_pulse(received,stamp).expect("post-fault pulse failed strict timing/order proof");
+            token==999
+        }, _=>false,
+    });
     registry.seal_checkpoint(&a,a.source(),1).unwrap();
     // Explicitly approved by test invocation only, never a product user action.
     assert_eq!(std::env::var("GE464_SYNTHETIC_DESTROY").as_deref(),Ok("yes"));
@@ -316,6 +342,10 @@ fn main() {
             if let Some(e)=e {if event_tx.try_send(e).is_err(){eprintln!("FAIL native event queue");std::process::exit(1);}}
         })
         .setup(move |app| {
+            // macOS GUI qualification uses a genuine regular .app, never an
+            // agent/background application or a direct synthetic menu event.
+            #[cfg(target_os="macos")]
+            app.set_activation_policy(tauri::ActivationPolicy::Regular);
             let handle=app.handle().clone();
             let shortcut=if cfg!(target_os="macos") {"Cmd+Alt+J"}else{"Ctrl+Alt+J"};
             let next=MenuItem::with_id(&handle,MENU_ID,"Select next fixture document",true,Some(shortcut))?;

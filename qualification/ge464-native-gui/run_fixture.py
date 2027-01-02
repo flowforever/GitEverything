@@ -1,12 +1,36 @@
 """Actual platform-native accelerator; no synthetic renderer/host menu event injection."""
 import os, sys, subprocess, threading, queue, tempfile, time, json, pathlib, platform
+import shutil, plistlib, hashlib
 ROOT = pathlib.Path(__file__).resolve().parent
+MAC_BUNDLE_ID = "test.giteverything.ge464.nativequal"
+def prepare_mac_bundle(binary, fresh_root):
+    # Real isolated .app with the exact existing binary bytes. No App rebuild,
+    # signing, LaunchServices search, user installation or process-name lookup.
+    bundle=fresh_root/"GE464 Native Qualification.app"
+    contents=bundle/"Contents"
+    executable=contents/"MacOS"/binary.name
+    executable.parent.mkdir(parents=True,exist_ok=False)
+    with (contents/"Info.plist").open("xb") as plist:
+        plistlib.dump({"CFBundleIdentifier":MAC_BUNDLE_ID,
+            "CFBundleExecutable":binary.name,
+            "CFBundleName":"GE464 Native Qualification",
+            "CFBundleDisplayName":"GE464 Native Qualification",
+            "CFBundlePackageType":"APPL",
+            "CFBundleVersion":"1",
+            "CFBundleShortVersionString":"0.0.1",
+            "NSHighResolutionCapable":True,
+            "LSUIElement":False,"LSBackgroundOnly":False},plist)
+    shutil.copy2(binary,executable)
+    if hashlib.sha256(binary.read_bytes()).digest()!=hashlib.sha256(executable.read_bytes()).digest():
+        raise RuntimeError("fixture .app executable differs from actual built binary")
+    if not os.access(executable,os.X_OK):raise RuntimeError("fixture .app binary is not executable")
+    return executable.resolve()
 os.chdir(ROOT)
 def run(cmd, timeout=4):
     p=subprocess.run(cmd,capture_output=True,text=True,timeout=timeout)
     if p.returncode != 0: raise RuntimeError(f"{cmd[0]} failed: {p.stderr.strip()}")
     return p.stdout
-def key(pid):
+def key(pid, executable=None, mac_script=None):
     if sys.platform=="linux":
         windows=run(["xdotool","search","--all","--onlyvisible","--pid",str(pid),"--name","^GE464 Native Host Fixture$"]).split()
         if len(windows)!=1: raise RuntimeError(f"expected exact fixture window, got {windows}")
@@ -42,18 +66,14 @@ $w.SendKeys('^%j')
 '''
         run(["powershell","-NoProfile","-NonInteractive","-Command",script],7)
     elif sys.platform=="darwin":
-        # Actual OS event. Runner needs a real active Aqua session and
-        # accessibility/automation permission; failure is not bypassed.
-        run(["osascript","-e",f'''
-tell application "System Events"
- set targetProcess to first application process whose unix id is {pid}
- set frontmost of targetProcess to true
- perform action "AXRaise" of window "GE464 Native Host Fixture" of targetProcess
- if name of front window of targetProcess is not "GE464 Native Host Fixture" then error "Wrong host window"
- if unix id of first application process whose frontmost is true is not {pid} then error "Wrong foreground process"
- keystroke "j" using {{command down, option down}}
-end tell
-'''],5)
+        # Real Aqua/Accessibility verification, then real OS accelerator.
+        # Never synthesize a MenuEvent, bypass TCC or target any other PID.
+        if executable is None or mac_script is None:raise RuntimeError("exact fixture .app executable and compiled input script required")
+        receipt=run(["osascript",str(mac_script),str(pid),MAC_BUNDLE_ID,str(executable.resolve())],3.5).strip()
+        expected=f"GE464_MAC_NATIVE_KEY exact_PID={pid} regular_bundle={MAC_BUNDLE_ID} exact_host_title=verified"
+        if receipt!=expected:raise RuntimeError("missing exact macOS native-input verification receipt")
+        print(receipt,flush=True)
+        return receipt
     else: raise RuntimeError("unsupported actual native input platform")
 def proc_snapshot(out,name):
     # Whole hosted job contains synthetic process data, no personal desktop.
@@ -68,6 +88,13 @@ def main():
     env["GE464_SYNTHETIC_DESTROY"]="yes"
     with tempfile.TemporaryDirectory(prefix="ge464-gui-") as tmp:
         env["GE464_FIXTURE_JOURNAL"]=str(pathlib.Path(tmp)/"fresh-journal")
+        mac_script=None
+        if sys.platform=="darwin":
+            binary=prepare_mac_bundle(binary,pathlib.Path(tmp))
+            # Compile exact AppleScript before the fixture's fault clock starts;
+            # this does not send input or alter any OS permission.
+            mac_script=pathlib.Path(tmp)/"ge464-native-input.scpt"
+            run(["osacompile","-o",str(mac_script),str(ROOT/"mac_native_input.applescript")],10)
         p=subprocess.Popen([str(binary)],stdout=subprocess.PIPE,stderr=subprocess.STDOUT,env=env,text=True,encoding="utf-8",errors="replace",bufsize=1)
         q=queue.Queue()
         def reader():
@@ -86,7 +113,9 @@ def main():
                     if line.startswith("AWAIT_NATIVE_KEY"):
                         if seen_key:raise RuntimeError("duplicate native input request")
                         seen_key=True
-                        key(p.pid)
+                        input_receipt=key(p.pid,binary,mac_script)
+                        if input_receipt:
+                            (out/"mac-input-receipt.txt").write_text(input_receipt+"\n",encoding="utf-8")
                         # Capture separate observational process tree after key,
                         # do not consume actual response deadline from Rust.
                         threading.Thread(target=proc_snapshot,args=(out,"during-processes.txt"),daemon=True).start()

@@ -43,9 +43,19 @@ The separate windows test is a necessary experiment, not final same-window
 native product architecture or signed GUI admission.
 
 A healthy shell, A and B IPC baseline must be observed before starting A.
-A sends a real begin receipt, locally loops for 5000ms, then sends actual
-end report. Its selected owner is probed on actual registry clock; old
-renderer response before end is rejected. After three misses, actual
+A invokes begin IPC without awaiting the Promise, locally loops for 5000ms
+and invokes end IPC within that same synchronous JS task. Every report
+carries a renderer-local epoch/phase, monotonic elapsed ms and incrementing
+sequence; these are synthetic fixture-only, not a production clock or trust
+mechanism. Its selected owner is probed on actual registry clock. A pulse
+received before native minimum 4900ms, or whose same-epoch renderer phase,
+elapsed or sequence does not prove execution after the full loop, rejects.
+A demonstrably post-loop pulse received before end IPC may be buffered as
+evidence; end IPC is still required and must establish lower JS sequence
+and elapsed time than all such pulses. A native receive-order inversion
+does not excuse an early response or substitute for actual end timing.
+Only rounds and native menu/focus evidence before the conservative 4900ms
+native cutoff earn fault-period qualification. After three misses, actual
 registry suspect state and recovery/close refusal prove fail-closed
 while renderer still alive. At least 12 independent native/peer rounds,
 three selected B heartbeat receipts and actual menu event and focus during
@@ -122,3 +132,52 @@ syntax checked. Linux environment lacks Cargo and native development
 headers/display; no new dependency download, native GUI compile or run.
 Hosted test is expected to reveal real platform capability/blockers, not
 guaranteed green. Do not describe as verified native isolation.
+
+### Second hosted round and isolated correction
+Exact predecessor 7cd840695083c3fe0621d9faa07b2afa93d820c7, workflow
+53256714794, Windows job 164926186787 and Linux job 164926187115:
+Tauri compilation and existing 16 registry tests passed, then both GUI
+runs failed "fault view responded before loop ended" before native key.
+No begin/old pulse timing or JS phase was logged, so neither proves
+cross-view freeze nor success. The old fixture awaited begin promise and
+allowed queued probes to execute before busy loop started; alternatively,
+native IPC receipt order could invert after end. New exact same-task JS
+and separate strict Rust fault-evidence checks resolve these ambiguities.
+The 350ms native/peer deadlines, 12 rounds, 3 selected peer heartbeat
+receipts, actual OS event, real window focus/destruction, journal,
+ownership and generation gates remain. The correction additionally counts
+only rounds before the 4900ms conservative boundary.
+Local: unchanged registry 16/16; four pure fault-evidence tests; one actual
+5s JS event-loop test with mocked transport and delayed begin promise.
+Exact predecessor fails that test (yields before loop). Native GUI itself
+still requires genuine hosted execution; no replacement run was made here.
+
+### macOS second-round input blocker and isolated fixture bundle
+The actual macOS arm64 job 164926187083 on the same predecessor compiled
+Tauri and native Rust tests 16/16, reached AWAIT_NATIVE_KEY, but System
+Events failed before input: exact spawned PID 3987 was absent as an
+application process (-1719 Invalid index). This is an observed actual OS
+input blocker; it is not a completed native isolation result.
+
+The Mac-only harness now creates a fresh isolated APPL bundle in its own
+temporary directory, with Info.plist matching the synthetic Tauri bundle
+identifier, CFBundleExecutable, regular application flags, and actual
+already-built native executable copied byte-for-byte (SHA256 checked).
+Tauri explicitly requests Regular activation policy. The harness still
+spawns that exact executable as its own child, preserving PID/exit/kill
+authority; it does not install, sign, search for or launch another app.
+Before the fault starts, osacompile compiles the exact native input script.
+During the actual fault, the bounded native AppleScript verifies
+NSRunningApplication for exact PID, bundle identifier, regular activation
+policy and canonical executable URL, then verifies the same PID and unique
+host window title in System Events, raises it, checks actual foreground
+application/window and sends one OS Cmd+Option+J. A specific native-input
+receipt is recorded separately alongside actual Rust MenuEvent, Focused,
+peer/main-loop evidence. No direct queue/JS event, no permission changes,
+no TCC bypass, no fallback target, no automatic retry of the key.
+If the hosted runner has no Aqua registration or lacks the required
+Accessibility/Automation grant, fail with exact error; the fixture does
+not assume registration merely because an APPL-shaped directory exists.
+Non-macOS native input logic and all clock/receipt/generation gates remain
+unchanged. Local mac_bundle_test.py (two filesystem/plist/executability
+tests) passes; no claim of local AppleScript compile or Mac GUI execution.
