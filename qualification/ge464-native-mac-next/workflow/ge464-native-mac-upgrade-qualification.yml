@@ -1,0 +1,61 @@
+name: GE464 held upgraded Mac native child lifetime (non-admitting)
+on:
+  push:
+    branches: [ge464-native-mac-upgrade-qualification]
+    paths: ['qualification/ge464-native-mac-next/**', '.github/workflows/ge464-native-mac-upgrade-qualification.yml']
+permissions:
+  contents: read
+jobs:
+  native-gui:
+    if: github.repository_id == '1460836179' && github.ref == 'refs/heads/ge464-native-mac-upgrade-qualification' && github.actor_id == '1191872'
+    name: Upgraded Mac-only native weak lifetime
+    runs-on: macos-15
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: qualification/ge464-native-mac-next
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version-file: .node-version
+      - name: Verify held immutable source
+        run: |
+          cmp workflow/ge464-native-mac-upgrade-qualification.yml ../../.github/workflows/ge464-native-mac-upgrade-qualification.yml
+          python3 verify_manifest.py
+          rustup toolchain install 1.101.0 --profile minimal
+          rustup override set 1.101.0
+          rustc -Vv
+          cargo -V
+      - name: Same-task and checkpoint regression
+        run: node --test fault-task.test.mjs
+      - name: POSIX fixture bundle regression
+        run: python3 -m unittest mac_bundle_test
+      - name: Resolve and verify actual published lock, build exact standalone fixture
+        run: |
+          mkdir -p resolution
+          cargo generate-lockfile
+          python3 verify_engine.py | tee resolution/engine-lock-receipt.txt
+          cargo metadata --locked --format-version 1 --filter-platform "$(rustc -vV | sed -n 's/^host: //p')" > resolution/cargo-metadata.json
+          cargo tree --locked -d > resolution/duplicate-dependencies.txt
+          cargo test --locked --bin ge464-native-embedded-fixture
+          cargo build --locked --bin ge464-native-embedded-fixture
+      - name: Genuine Mac embedded liveness and upgraded weak lifetime
+        run: python3 run_fixture.py
+      - name: Save exact resolver and actual native evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: ge464-native-mac-upgrade
+          path: |
+            qualification/ge464-native-mac-next/evidence/**
+            qualification/ge464-native-mac-next/resolution/**
+            qualification/ge464-native-mac-next/Cargo.lock
+          if-no-files-found: warn
+          retention-days: 7
