@@ -183,7 +183,7 @@ try {
     const describe=e=>{if(!e)return null;const r=e.getBoundingClientRect();const x=r.left+r.width/2,y=r.top+r.height/2;const top=document.elementFromPoint(x,y);return {tag:e.tagName,id:e.id,role:e.getAttribute("role"),slot:e.getAttribute("data-slot"),label:e.getAttribute("aria-label"),className:String(e.className).slice(0,150),rect:{x:r.x,y:r.y,width:r.width,height:r.height},visibility:getComputedStyle(e).visibility,top:top?{tag:top.tagName,slot:top.getAttribute("data-slot"),className:String(top.className).slice(0,150)}:null}};
     const host=document.querySelector(${JSON.stringify(focusHostSelector)});
     const dialog=document.querySelector('[role="dialog"]');
-    return {url:location.href,active:describe(document.activeElement),host:describe(host),hostOwnsFocus:!!host?.contains(document.activeElement),gotoReady:document.querySelector("[data-goto-ready]")?.getAttribute("data-goto-ready"),dialog:describe(dialog),dialogText:dialog?.textContent?.slice(0,240),numericInput:describe(dialog?.querySelector('input[inputmode="numeric"]')),visibleRows:[...(host?.querySelectorAll("tr.diff-line[data-line]")??[])].filter(row=>{const r=row.getBoundingClientRect();return r.bottom>0&&r.top<innerHeight}).slice(0,4).map(row=>({index:row.getAttribute("data-line"),rect:describe(row)?.rect})),probe:window.heldPairProbe,realMr:window.heldMrProbe?{reads:window.heldMrProbe.reads.slice(-40),copies:window.heldMrProbe.copies.slice(-3),files:window.heldMrProbe.files}:null};
+    return {url:location.href,active:describe(document.activeElement),host:describe(host),hostOwnsFocus:!!host?.contains(document.activeElement),gotoReady:document.querySelector("[data-goto-ready]")?.getAttribute("data-goto-ready"),searchReady:document.querySelector("[data-search-mr-ready]")?.getAttribute("data-search-mr-ready"),dialog:describe(dialog),dialogText:dialog?.textContent?.slice(0,240),numericInput:describe(dialog?.querySelector('input[inputmode="numeric"]')),visibleRows:[...(host?.querySelectorAll("tr.diff-line[data-line]")??[])].filter(row=>{const r=row.getBoundingClientRect();return r.bottom>0&&r.top<innerHeight}).slice(0,4).map(row=>({index:row.getAttribute("data-line"),rect:describe(row)?.rect})),probe:window.heldPairProbe,realMr:window.heldMrProbe?{reads:window.heldMrProbe.reads.slice(-40),copies:window.heldMrProbe.copies.slice(-3),files:window.heldMrProbe.files}:null};
   })()`);
   closeBrowser = () => send("Browser.close");
   const mouse = async ({ x, y }, modifiers = 0) => {
@@ -452,6 +452,33 @@ try {
             f.count,
             `file-${index} line-${f.count} before`,
           );
+          // A transient pinned last row is not final navigation proof.
+          // Require it still be fully visible after the actual frame/settle
+          // lifecycle; record any focus/offset drift rather than masking it.
+          const finalReceipt = () =>
+            evaluate(`(()=>{
+            const card=document.querySelector(${JSON.stringify(cardSelector)});
+            const flow=card?.closest("[data-mr-review-flow]");
+            const marker=card?.querySelector(${JSON.stringify(`[data-line-new-num="${f.count}"]`)});
+            const row=marker?.closest("tr"),r=row?.getBoundingClientRect(),clip=flow?.getBoundingClientRect();
+            if(!row||!r||!clip||r.top<Math.max(0,clip.top)-1||r.bottom>Math.min(innerHeight,clip.bottom)+1||!row.textContent.includes(${JSON.stringify(`file-${index} line-${f.count} before`)}))return null;
+            return {scrollTop:flow.scrollTop,logical:row.getAttribute("data-viewport-row"),active:document.activeElement===row,ariaLabel:row.getAttribute("aria-label")};
+          })()`);
+          const settledFinal = await until(
+            async () => {
+              const initial = await finalReceipt();
+              if (!initial) return null;
+              await evaluate(
+                "new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(true))))",
+              );
+              const after = await finalReceipt();
+              return after && Math.abs(after.scrollTop - initial.scrollTop) <= 2
+                ? after
+                : null;
+            },
+            "actual MR final line remains fully visible with stable scroll after two real frames",
+            5000,
+          );
           const rows = await evaluate(
             `document.querySelector(${JSON.stringify(cardSelector)})?.querySelectorAll("tr.diff-line").length`,
           );
@@ -462,13 +489,44 @@ try {
             firstVisibleTwoRafMs,
             rows,
             reachedFinal: true,
+            finalReceipt: settledFinal,
           });
           if (index === 0 && qualified) {
-            // Exact real MR query panel result, not a programmatic search.
-            await mouse(await button("Search MR changes"));
+            // RemotePrView intentionally hides the standalone PrDiffSearch
+            // trigger. Invoke its documented real app shortcut (Ctrl+Shift+F
+            // on Linux) on the actual focused diff, not a hidden button or
+            // programmatic dispatch. The live registry and trusted event
+            // receipt establish the actual review action was available.
+            await until(
+              () =>
+                evaluate(
+                  `document.querySelector(${JSON.stringify(focusHostSelector)})?.contains(document.activeElement)&&document.querySelector("[data-search-mr-ready]")?.getAttribute("data-search-mr-ready")==="true"`,
+                ),
+              "actual focused MR search action available",
+            );
+            const priorSearchKeys = await evaluate(
+              "window.heldPairProbe.searchKeys.length",
+            );
+            await key("F", "KeyF", 10);
+            const searchKey = await until(
+              () =>
+                evaluate(
+                  `(()=>{const entry=window.heldPairProbe.searchKeys[${priorSearchKeys}];return entry?.trusted&&entry.consumed&&entry.inDiff&&entry.inReview?entry:null;})()`,
+                ),
+              "actual trusted Ctrl+Shift+F consumed by selected MR owner",
+            );
+            scenario.searchKey = searchKey;
+            await until(
+              () =>
+                evaluate(
+                  'document.querySelector("[role=dialog]")?.textContent?.includes("Search MR changes")',
+                ),
+              "actual Search MR changes dialog title",
+            );
             const searchInput =
               'input[type="search"][aria-label="Search MR changes"]';
             await click(searchInput);
+            await key("a", "KeyA", 2);
             await send("Input.insertText", { text: "file-0 line-200 changed" });
             const result =
               '[aria-label^="src/held/file-00.txt, After line 200:"]';

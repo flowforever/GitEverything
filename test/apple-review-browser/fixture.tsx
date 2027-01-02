@@ -205,6 +205,12 @@ if (heldMrRoute) {
         consumed: boolean;
         inDiff: boolean;
       }[],
+      searchKeys: [] as {
+        trusted: boolean;
+        consumed: boolean;
+        inDiff: boolean;
+        inReview: boolean;
+      }[],
     },
     heldMrProbe: {
       copies: [] as { trusted: boolean; consumed: boolean; text: string }[],
@@ -1195,13 +1201,22 @@ function DetachedReviewFixture() {
 function HeldRouteHotkeys() {
   useHotkeysListener();
   const ready = useAvailableActions();
-  return <span hidden data-goto-ready={String(ready.has("diff-go-to-line"))} />;
+  return (
+    <span
+      hidden
+      data-goto-ready={String(ready.has("diff-go-to-line"))}
+      data-search-mr-ready={String(ready.has("search-pr-changes"))}
+    />
+  );
 }
 if (heldMrRoute)
   document.addEventListener(
     "keydown",
     (event) => {
-      if (!event.ctrlKey || event.key.toLowerCase() !== "g") return;
+      const key = event.key.toLowerCase();
+      const isGoto = event.ctrlKey && !event.shiftKey && key === "g";
+      const isSearch = event.ctrlKey && event.shiftKey && key === "f";
+      if (!isGoto && !isSearch) return;
       const probe = (
         window as unknown as {
           heldPairProbe: {
@@ -1210,6 +1225,12 @@ if (heldMrRoute)
               consumed: boolean;
               inDiff: boolean;
             }[];
+            searchKeys: {
+              trusted: boolean;
+              consumed: boolean;
+              inDiff: boolean;
+              inReview: boolean;
+            }[];
           };
         }
       ).heldPairProbe;
@@ -1217,8 +1238,10 @@ if (heldMrRoute)
         trusted: event.isTrusted,
         consumed: false,
         inDiff: !!document.activeElement?.closest("[data-gd-diff-row-focus]"),
+        inReview: !!document.activeElement?.closest("[data-review-keyboard]"),
       };
-      probe.gotoKeys.push(receipt);
+      if (isGoto) probe.gotoKeys.push(receipt);
+      else probe.searchKeys.push(receipt);
       setTimeout(() => {
         receipt.consumed = event.defaultPrevented;
       }, 0);

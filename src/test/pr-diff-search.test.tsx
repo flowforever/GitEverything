@@ -56,6 +56,7 @@ let client: QueryClient;
 
 function Host({
   enabled = true,
+  showTrigger = true,
   pending = false,
   failed = false,
   incomplete = false,
@@ -70,6 +71,7 @@ function Host({
       <div ref={host}>new needle</div>
       <div>other pane text</div>
       <PrDiffSearch
+        showTrigger={showTrigger}
         selectionHostRef={host}
         key={revision}
         unchangedScope={{ ...scope, headSha: revision }}
@@ -180,6 +182,36 @@ describe("search all MR changes", () => {
         }),
       ),
     );
+  });
+
+  it("retained MR's hidden standalone trigger still opens exact MR results through the real registered keyboard shortcut", async () => {
+    show({ showTrigger: false });
+    expect(
+      screen.queryByRole("button", { name: "Search MR changes" }),
+    ).toBeNull();
+    await open();
+    const dialog = await screen.findByRole("dialog", {
+      name: "Search MR changes",
+    });
+    const input = within(dialog).getByRole("searchbox", {
+      name: "Search MR changes",
+    });
+    await userEvent.type(input, "new needle");
+    const result = await within(dialog).findByRole("button", {
+      name: /src\/first.ts.*After line 20: new needle/,
+    });
+    await userEvent.click(result);
+    await waitFor(() =>
+      expect(onSelect).toHaveBeenCalledWith(
+        expect.objectContaining({
+          path: "src/first.ts",
+          side: "new",
+          line: 20,
+        }),
+      ),
+    );
+    expect(finder).not.toHaveBeenCalled();
+    expect(globalSearch).not.toHaveBeenCalled();
   });
 
   it("matches punctuation literally and supports result navigation with the keyboard", async () => {
