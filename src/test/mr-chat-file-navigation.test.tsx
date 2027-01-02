@@ -11,6 +11,12 @@ import userEvent from "@testing-library/user-event";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { HeldMrPairPermitContext } from "@/features/diff/held-mr-pair-qualification";
+import {
+  setFullFilePreference,
+  setWordWrapPreference,
+} from "@/features/diff/view-preferences";
+import { findSharedViewport } from "@/features/diff/viewport-shared-bridge";
 import { runHostCodeNavigation } from "@/features/pulls/definition/host-code-navigation-provider";
 import {
   parseMrChatFileReference,
@@ -18,12 +24,14 @@ import {
 } from "@/features/pulls/mr-chat/useMrChatFileNavigation";
 import { PrDiffSearch } from "@/features/pulls/PrDiffSearch";
 import { PrFilesPane } from "@/features/pulls/RemotePrViewParts";
+import { ReviewComparisonContext } from "@/features/pulls/review-comparison-context";
 import { gitObjectsPresent } from "@/lib/git/api";
 import {
   gitPrSnapshotComparison,
   gitPrSnapshotFile,
   gitPrSnapshotFiles,
 } from "@/lib/git/api/pr-snapshot";
+import { useAvailableActions, useHotkeysListener } from "@/lib/hotkeys/hotkeys";
 import { DEFAULT_SETTINGS } from "@/lib/settings/heal";
 import { settingsKeys } from "@/lib/settings/queries";
 import { useUiStore } from "@/lib/stores/ui";
@@ -666,4 +674,251 @@ describe("chat navigation through the shared MR file pane", () => {
       "origin",
     );
   });
+});
+
+describe("held MR search result uses exact offscreen physical model", () => {
+  const path = "src/held-search.txt";
+  const line = 3000;
+  const before = Array.from(
+    { length: 4998 },
+    (_, i) => `line-${i + 1} before\n`,
+  );
+  const after = [...before];
+  after[line - 1] = "exact searchable held target\n";
+  const patchText =
+    `diff --git a/${path} b/${path}\n--- a/${path}\n+++ b/${path}\n@@ -${line - 3},7 +${line - 3},7 @@\n` +
+    before
+      .slice(line - 4, line - 1)
+      .map((x) => " " + x)
+      .join("") +
+    "-" +
+    before[line - 1] +
+    "+" +
+    after[line - 1] +
+    before
+      .slice(line, line + 3)
+      .map((x) => " " + x)
+      .join("");
+  const refs = {
+    headSha: HEAD,
+    targetBranch: "main",
+    refs: { baseSha: BASE, startSha: "c".repeat(40), headSha: HEAD },
+  };
+  const permit = {
+    repoPath: SCOPE.repoPath,
+    number: 7,
+    lens: "origin" as const,
+    baseSha: BASE,
+    headSha: HEAD,
+    paths: new Map([[path, path]]),
+  };
+  function HeldHarness() {
+    useHotkeysListener();
+    const available = useAvailableActions();
+    const navigation = useMrChatFileNavigation({
+      ...SCOPE,
+      changedFiles: [{ path }],
+      onNavigate: () => undefined,
+    });
+    return (
+      <ReviewComparisonContext.Provider
+        value={{ comparison: refs, held: false }}
+      >
+        <HeldMrPairPermitContext.Provider value={permit}>
+          <span
+            hidden
+            data-search-ready={String(available.has("search-pr-changes"))}
+          />
+          <PrDiffSearch
+            showTrigger={false}
+            sections={new Map([[path, patchText]])}
+            enabled
+            pending={false}
+            failed={false}
+            incomplete={false}
+            onRetry={() => undefined}
+            onSelect={(match) => {
+              void navigation.onOpenFile(
+                `${encodeURIComponent(match.path)}:${match.line}:${match.column}`,
+                match.side,
+              );
+            }}
+          />
+          <div
+            style={{ height: 500, display: "flex", flexDirection: "column" }}
+          >
+            <PrFilesPane
+              files={[{ path, additions: 1, deletions: 1 }]}
+              effectivePath={path}
+              onSelectPath={() => undefined}
+              fileDiff={{
+                filePath: path,
+                text: patchText,
+                isBinary: false,
+                isTruncated: false,
+              }}
+              fileDiffLookup={() => patchText}
+              isPending={false}
+              isError={false}
+              isFetching={false}
+              repoPath={SCOPE.repoPath}
+              lens="origin"
+              number={7}
+              blameRev={HEAD}
+              provider="gitlab"
+              navigationRequest={navigation.request}
+              onNavigationConsumed={navigation.consume}
+              continuous={{ follow: false, lineWidgetFor: () => undefined }}
+            />
+          </div>
+        </HeldMrPairPermitContext.Provider>
+      </ReviewComparisonContext.Provider>
+    );
+  }
+  it("lands a real MR-wide search result through chat navigation, not a mounted DOM row guess", async () => {
+    setFullFilePreference(true);
+    setWordWrapPreference(true);
+    snapshot.mockResolvedValue([{ path, undecodable: false }]);
+    vi.mocked(gitPrSnapshotComparison).mockResolvedValue({
+      baseSha: BASE,
+      headSha: HEAD,
+      oldPath: path,
+      newPath: path,
+      before: bytes(before.join("")),
+      after: bytes(after.join("")),
+      patch: patchText,
+    });
+    await import("@/features/diff/DiffSurface");
+    // Real virtualizer with deterministic JSDOM viewport geometry.
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(
+      function (this: HTMLElement) {
+        return this.matches("tr") ? 20 : 500;
+      },
+    );
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(1200);
+    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(500);
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(1200);
+    vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockImplementation(
+      function (this: HTMLElement) {
+        return this.matches("[data-mr-review-flow]")
+          ? Number.parseFloat(
+              this.querySelector<HTMLElement>(".ge-qualified-pair table")?.style
+                .height ?? "100000",
+            )
+          : 500;
+      },
+    );
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+      function (this: HTMLElement) {
+        const flow = this.closest<HTMLElement>("[data-mr-review-flow]");
+        const height = this.matches("tr") ? 20 : 500;
+        const top = this.matches("tr")
+          ? Number(
+              this.style.transform.match(/translateY\(([-\d.]+)px\)/)?.[1] ?? 0,
+            ) - (flow?.scrollTop ?? 0)
+          : this.matches(".ge-qualified-pair")
+            ? -(flow?.scrollTop ?? 0)
+            : 0;
+        return {
+          x: 0,
+          y: top,
+          top,
+          bottom: top + height,
+          left: 0,
+          right: 1200,
+          width: 1200,
+          height,
+          toJSON: () => ({}),
+        };
+      },
+    );
+    const originalScrollTo = HTMLElement.prototype.scrollTo;
+    HTMLElement.prototype.scrollTo = function (options) {
+      if (typeof options === "object" && options.top !== undefined) {
+        this.scrollTop = options.top;
+        this.dispatchEvent(new Event("scroll"));
+      }
+    };
+    try {
+      const ui = render(<HeldHarness />, { wrapper: wrapper() });
+      const host = await waitFor(
+        () => {
+          const node = ui.container.querySelector<HTMLElement>(
+            "[data-qualified-pair-viewport]",
+          );
+          expect(node).toBeTruthy();
+          return node!;
+        },
+        { timeout: 10000 },
+      );
+      expect(host.querySelector('[data-line-new-num="3000"]')).toBeNull();
+      const model = findSharedViewport(host)!;
+      expect(model.model.resolve("new", 3000)?.line.raw).toBe(
+        "exact searchable held target\n",
+      );
+      await act(async () => {
+        ui.container
+          .querySelector<HTMLElement>("[data-gd-diff-row-focus]")
+          ?.focus();
+      });
+      await waitFor(() =>
+        expect(
+          ui.container.querySelector("[data-search-ready]"),
+        ).toHaveAttribute("data-search-ready", "true"),
+      );
+      await userEvent.setup().keyboard("{Control>}{Shift>}f{/Shift}{/Control}");
+      const input = await screen.findByRole("searchbox", {
+        name: "Search MR changes",
+      });
+      await userEvent.type(input, "exact searchable held target");
+      await userEvent.click(
+        await screen.findByRole("button", {
+          name: /src\/held-search.txt.*After line 3000/,
+        }),
+      );
+      await waitFor(
+        () => {
+          const active = findSharedViewport(ui.container);
+          expect(active?.marked()?.line).toMatchObject({
+            side: "new",
+            line: 3000,
+            raw: "exact searchable held target\n",
+          });
+          const marker = ui.container.querySelector(
+            '[data-line-new-num="3000"]',
+          );
+          expect(marker).toBeTruthy();
+          const row = marker?.closest("tr");
+          expect(row?.getBoundingClientRect().top).toBeGreaterThanOrEqual(0);
+          expect(row?.getBoundingClientRect().bottom).toBeLessThanOrEqual(500);
+          expect(document.activeElement).toBe(row);
+          expect(row).toHaveAttribute(
+            "aria-label",
+            "After line 3000, comparison row 3001 of 4999",
+          );
+        },
+        { timeout: 5000 },
+      );
+      const flow = ui.container.querySelector<HTMLElement>(
+        "[data-mr-review-flow]",
+      )!;
+      expect(flow.scrollTop).toBeGreaterThan(59000);
+      const focused = document.activeElement;
+      await act(async () => {
+        await new Promise((resolve) =>
+          requestAnimationFrame(() =>
+            requestAnimationFrame(() => resolve(undefined)),
+          ),
+        );
+      });
+      expect(document.activeElement).toBe(focused);
+      expect(toast.info).not.toHaveBeenCalledWith(
+        expect.stringMatching(/Line 3000 is not present/),
+      );
+    } finally {
+      HTMLElement.prototype.scrollTo = originalScrollTo;
+      setFullFilePreference(false);
+      setWordWrapPreference(false);
+    }
+  }, 30000);
 });

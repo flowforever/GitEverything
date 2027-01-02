@@ -1,6 +1,10 @@
 import { type RefObject, useEffect, useRef } from "react";
 import { toast } from "sonner";
 import { requestMarkdownSourceForLine } from "@/features/diff/markdown-preview";
+import {
+  findSharedViewport,
+  VIEWPORT_SELECTOR,
+} from "@/features/diff/viewport-shared-bridge";
 import { lineComposerOpen } from "@/features/diff/whitespace-mode";
 import { useUiStore } from "@/lib/stores/ui";
 import { useLatestRef } from "@/lib/use-latest-ref";
@@ -93,6 +97,8 @@ export function PrChatFileNavigation(props: NavigationProps) {
     let finished = false;
     let expanding = false;
     let ownNavigation = true;
+    let qualifiedPaintReady = false;
+    let qualifiedFrame = 0;
     start.onNavigate({
       path: request.path,
       kind: request.kind,
@@ -172,12 +178,61 @@ export function PrChatFileNavigation(props: NavigationProps) {
         consume();
         return;
       }
-      const row = numberRow(marker, request.side, request.line);
-      if (row) {
-        row.scrollIntoView({ block: "center", inline: "nearest" });
-        marker.focus({ preventScroll: true });
-        consume();
-        return;
+      // A qualified paired renderer deliberately has no DOM row for most
+      // physical lines. Absence from its mounted slice is NOT absence from this
+      // immutable file. Keep the exact current MR/path/head checks above, and
+      // additionally require its own active source receipt before revealing.
+      const hasQualified =
+        marker.matches(VIEWPORT_SELECTOR) ||
+        !!marker.querySelector(VIEWPORT_SELECTOR);
+      if (hasQualified) {
+        // onNavigate queues the real file flow jump. On a same-file search
+        // result, the old mounted pair can answer immediately, before the
+        // paged/continuous owner's layout effect resets its scroll offset.
+        // Let that real navigation commit/paint first, then resolve again from
+        // the current owner and model. No timestamp/DOM-index approximation.
+        if (!qualifiedPaintReady) {
+          if (!qualifiedFrame)
+            qualifiedFrame = requestAnimationFrame(() => {
+              qualifiedFrame = requestAnimationFrame(() => {
+                qualifiedFrame = 0;
+                qualifiedPaintReady = true;
+                land();
+              });
+            });
+          return;
+        }
+        const viewport = findSharedViewport(marker);
+        const identity = viewport?.model.scope;
+        if (
+          !viewport ||
+          !identity ||
+          identity.comparison !== request.repoPath ||
+          identity.path !== request.path ||
+          identity.newRevision.toLowerCase() !== request.headSha.toLowerCase()
+        )
+          return;
+        const receipt = viewport.model.resolve(request.side, request.line);
+        if (receipt) {
+          if (
+            current() &&
+            findSharedViewport(marker) === viewport &&
+            viewport.model.owns(receipt) &&
+            viewport.reveal(receipt, true)
+          )
+            consume();
+          return;
+        }
+        // An exact full model can prove absence; do not fall through to some
+        // retained/recycled DOM row of another comparison or side.
+      } else {
+        const row = numberRow(marker, request.side, request.line);
+        if (row) {
+          row.scrollIntoView({ block: "center", inline: "nearest" });
+          marker.focus({ preventScroll: true });
+          consume();
+          return;
+        }
       }
       if (value.kind === "full") {
         toast.info(
@@ -216,6 +271,7 @@ export function PrChatFileNavigation(props: NavigationProps) {
     land();
     return () => {
       observer.disconnect();
+      cancelAnimationFrame(qualifiedFrame);
       unsubscribe();
       retry.current = null;
       consume();
