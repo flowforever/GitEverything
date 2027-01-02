@@ -9,6 +9,12 @@ export GE_PACKAGE_PAIR="$pair"
 export GE_PACKAGED_PAIR_ROOT=/packages
 export GE_PACKAGED_OLD_VERSION=$(python3 -c 'import json,os; print(json.loads(os.environ["GE_PACKAGE_PAIR"])["oldVersion"])')
 export GE_PACKAGED_NEW_VERSION=$(python3 -c 'import json,os; print(json.loads(os.environ["GE_PACKAGE_PAIR"])["candidateVersion"])')
+export GE_MIGRATION_OFFLINE=false
+if test "$GE_PACKAGED_ROUTE" = published-smoke; then
+  GE_MIGRATION_OFFLINE=$(python3 /migration.py enabled)
+  export GE_MIGRATION_OFFLINE
+  test "$GE_MIGRATION_OFFLINE" = true || test "$GE_MIGRATION_OFFLINE" = false
+fi
 test -d /evidence && test -w /evidence
 test "$(id -u)" -eq 0
 # Abort if the isolated profile could collide with anything.
@@ -31,6 +37,7 @@ p=pathlib.Path(os.environ["GD_SETTINGS_DIR"])/"settings.json"
 p.write_text(json.dumps({"settings":{"recentRepos":[{"path":os.environ["GE_PACKAGED_FIXTURE_REPO"],"name":"FixtureRepo","lastOpenedAt":"2026-12-25T00:00:00Z"}],"analyticsEnabled":False,"recordReplay":False,"seenAnalyticsNotice":True,"autoCheckUpdates":False,"autoFetch":False,"closeToTray":False,"theme":"light","uiLanguage":"en"}}))
 PY
 python3 /profile-fixture.py seed "$root" "$GD_SETTINGS_DIR" "$repo" /evidence
+if test "$GE_MIGRATION_OFFLINE" = true; then python3 /migration.py pre-old; fi
 # Extraction under an exact synthetic root; signed payload is not modified.
 asset=GitDesktop-Flowforever-linux-x86_64.AppImage
 for ver in "$GE_PACKAGED_OLD_VERSION" "$GE_PACKAGED_NEW_VERSION"; do
@@ -54,9 +61,12 @@ dbus-run-session -- xvfb-run -a -s '-screen 0 1440x900x24' bash -c '
     kill "$wm" 2>/dev/null || true
   }
   trap cleanup EXIT
-  for phase in old upgrade rollback; do
-    case "$phase" in old|rollback) ver="$GE_PACKAGED_OLD_VERSION";; upgrade) ver="$GE_PACKAGED_NEW_VERSION";; esac
+  phases=(old upgrade rollback)
+  if test "$GE_MIGRATION_OFFLINE" = true; then phases=(old upgrade relaunch rollback); fi
+  for phase in "${phases[@]}"; do
+    case "$phase" in old|rollback) ver="$GE_PACKAGED_OLD_VERSION";; upgrade|relaunch) ver="$GE_PACKAGED_NEW_VERSION";; esac
     label="$ver"; test "$phase" != rollback || label="rollback-$ver"
+    if test "$phase" = relaunch; then label="relaunch-$ver"; fi
     dir="$GE_PACKAGED_ROOT/$ver/squashfs-root"
     launch_stamp=$(python3 /performance.py stamp)
     setsid "$dir/AppRun" >"/evidence/app-$label.log" 2>&1 & app=$!
@@ -78,7 +88,9 @@ dbus-run-session -- xvfb-run -a -s '-screen 0 1440x900x24' bash -c '
     kill -0 "$app"
     pgrep -g "$app" -f WebKitWebProcess >"/evidence/web-process-$label.txt"
     test -s "/evidence/web-process-$label.txt"
-    python3 /performance.py measure "$pid" "$launch_stamp" "$visible_stamp" "$phase" "$ver" "/evidence/package-performance-$label.json"
+    if test "$phase" != relaunch; then
+      python3 /performance.py measure "$pid" "$launch_stamp" "$visible_stamp" "$phase" "$ver" "/evidence/package-performance-$label.json"
+    fi
     if grep -Eqi "Could not create default EGL display|EGL_BAD_PARAMETER|Failed to create EGL display" "/evidence/app-$label.log"; then echo "EGL failure"; exit 1; fi
     import -window root "/evidence/window-$label.png"
     # Actual native key input to the verified app opens Repositories. OCR
@@ -122,10 +134,15 @@ dbus-run-session -- xvfb-run -a -s '-screen 0 1440x900x24' bash -c '
     }
     xdotool windowactivate --sync "$found"
     verify_active_launch_window
-    if test "$phase" = upgrade; then
+    if test "$phase" = upgrade || test "$phase" = relaunch; then
       capture_upgrade_modal before
       before="/evidence/upgrade-modal-before-$label.txt"
       before250="/evidence/upgrade-modal250-before-$label.txt"
+      if test "$GE_MIGRATION_OFFLINE" = true; then
+        # Mandatory real visible migration modal on both first upgrade and
+        # subsequent launch; actual pending state read only, no profile writes.
+        python3 /migration.py "$phase-before" "$before" "$before250"
+      fi
       if modal_anchor_present "$before" || modal_anchor_present "$before250"; then
         # All exact anchors must agree in one recognition, never combine
         # partial matches from different scales or permissively match versions.
@@ -165,7 +182,12 @@ dbus-run-session -- xvfb-run -a -s '-screen 0 1440x900x24' bash -c '
     kill -KILL -- "-$app" 2>/dev/null || true
     wait "$app" 2>/dev/null || true
     app=""
-    python3 /profile-fixture.py verify "$GE_PACKAGED_ROOT" "$GD_SETTINGS_DIR" "$GE_PACKAGED_FIXTURE_REPO" /evidence "$phase"
+    if test "$phase" != relaunch; then
+      python3 /profile-fixture.py verify "$GE_PACKAGED_ROOT" "$GD_SETTINGS_DIR" "$GE_PACKAGED_FIXTURE_REPO" /evidence "$phase"
+    fi
+    if test "$GE_MIGRATION_OFFLINE" = true; then
+      case "$phase" in old) python3 /migration.py old;; upgrade|relaunch) python3 /migration.py "$phase-after";; esac
+    fi
     python3 - "$label" <<PY
 import json,os,pathlib,sys
 p=pathlib.Path(os.environ["GD_SETTINGS_DIR"])/"settings.json"

@@ -54,6 +54,8 @@ jobs:
               "scripts/e2e-published-smoke-pins.json",
               "scripts/e2e-published-smoke.py",
               "scripts/e2e-published-smoke.test.py",
+              "scripts/e2e-published-migration-offline.py",
+              "scripts/e2e-published-migration-offline.test.py",
               "scripts/e2e-packaged-pair.py",
               "scripts/e2e-packaged-performance.py",
               "scripts/e2e-packaged-linux.sh",
@@ -77,6 +79,7 @@ jobs:
           for cmd in [
               ["-m","pip","install","--disable-pip-version-check","--only-binary=:all:","cryptography==48.0.1"],
               ["scripts/e2e-published-smoke.test.py"],
+              ["scripts/e2e-published-migration-offline.test.py"],
               ["scripts/e2e-packaged-pair.test.py"],
               ["scripts/e2e-packaged-performance.test.py"],
               ["scripts/e2e-packaged-profile.test.py"],
@@ -110,6 +113,7 @@ jobs:
             -v "$GITHUB_WORKSPACE/scripts/e2e-packaged-pair.py:/package-pair.py:ro" \
             -v "$GITHUB_WORKSPACE/scripts/e2e-published-smoke.py:/e2e-published-smoke.py:ro" \
             -v "$GITHUB_WORKSPACE/scripts/e2e-published-smoke-pins.json:/e2e-published-smoke-pins.json:ro" \
+            -v "$GITHUB_WORKSPACE/scripts/e2e-published-migration-offline.py:/migration.py:ro" \
             ge-e2e-package-linux bash /test.sh
       - name: Actual NSIS install, in-place upgrade, launch, rollback and uninstall
         if: matrix.platform == 'windows'
@@ -136,6 +140,19 @@ jobs:
           assert len(evidence["checks"])=={"linux":3,"windows":5,"macos":3}[p]
           assert all(x["result"]=="passed" for x in evidence["checks"])
           print(f"{p}: {len(evidence['checks'])} actual published-package smoke subchecks passed; no historical admission")
+          if p=="linux" and (pair["oldVersion"],pair["candidateVersion"])==("0.15.117","1.7.18"):
+              phases=("pre-old","old","upgrade-before","upgrade-after","relaunch-before","relaunch-after")
+              records={phase:json.loads((out/f"published-migration-{phase}.json").read_text(encoding="utf-8")) for phase in phases}
+              for phase,r in records.items():
+                  assert r["phase"]==phase and r["caseAdmitted"] is False and r["onlineHistoryVerified"] is False and r["acknowledgementVerified"] is False
+              assert records["pre-old"]["legacyLastSeenVersion"] in (None,"") and records["old"]["legacyLastSeenVersion"]=="0.15.117"
+              assert records["pre-old"]["newHistoryAbsent"] is True and records["old"]["newHistoryAbsent"] is True
+              expected={"lastRunVersion":"1.7.18","acknowledgedVersion":None,"pending":{"from":"0.15.117","to":"1.7.18"},"lastAcknowledgedRange":None,"cached":None}
+              for phase in phases[2:]: assert records[phase]["versionHistory"]==expected
+              for phase in ("upgrade-before","relaunch-before"):
+                  r=records[phase]
+                  assert r["visibleOldVersion"]=="0.15.117" and r["visibleNewVersion"]=="1.7.18" and r["visibleLater"] is True and r["visibleIncomplete"] is True
+              print("Exact native offline migration and subsequent relaunch retained unread history; online Continue/acknowledgement unverified")
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
