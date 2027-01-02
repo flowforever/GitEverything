@@ -395,8 +395,9 @@ test("release workflow is dispatch-only and requires exact-source CI for both mo
   assert.match(workflow, /source_sha: \$\{\{ needs\.plan\.outputs\.commit \}\}/);
   // A skipped reusable-workflow job still participates in GitHub's permission validation.
   assert.match(workflow, /verify-source:\n[\s\S]*?permissions:\n      contents: read\n      actions: read\n    uses: \.\/\.github\/workflows\/frontend\.yml/);
-  assert.match(workflow, /if: >-\n\s+\$\{\{ !cancelled\(\) && needs\.plan\.result == 'success' && needs\.plan\.outputs\.release == 'true' &&\n\s+needs\.verify-source\.result == 'success' \}\}/);
+  assert.match(workflow, /if: >-\n\s+\$\{\{ !cancelled\(\) && !inputs\.qualify_mac_workers && needs\.plan\.result == 'success' && needs\.plan\.outputs\.release == 'true' &&\n\s+needs\.verify-source\.result == 'success' \}\}/);
   assert.doesNotMatch(workflow, /needs\.verify-source\.result == 'skipped'/);
+  assert.match(workflow, /bundle-macos:\n[\s\S]*?needs: \[plan, verify-source, mac-worker-x64, mac-worker-arm64\][\s\S]*?needs\.verify-source\.result == 'success'[\s\S]*?needs\.mac-worker-x64\.result == 'success' && needs\.mac-worker-arm64\.result == 'success'/);
   assert.match(workflow, /inputs\.automatic \|\| \(inputs\.publish && inputs\.accept_os_signing_status\)/);
 });
 
@@ -468,4 +469,23 @@ test("stable Worker release keeps one protected App build and separate compile-o
   assert.match(workflow, /linux\) pin "\$GE_USER_WORKER_MANIFEST_SHA256_LINUX_X64"; pin "\$GE_USER_SIDECAR_MANIFEST_SHA256_LINUX_X64"/);
   assert.match(workflow, /stable_user_worker_package\.py inspect[\s\S]*Sign the verified existing universal DMG/);
   assert.doesNotMatch(workflow, /stable_user_worker_package\.py (?:launch|install|publish|execute)/);
+});
+
+
+test("Mac transport qualification uses exact producers and never requests signing or publication", () => {
+  const w = readFileSync(new URL("../workflows/fork-stable-release.yml", import.meta.url), "utf8").replace(/\r\n/g, "\n");
+  const windowsLinux = w.slice(w.indexOf("  bundle:\n"), w.indexOf("  bundle-macos:\n"));
+  const mac = w.slice(w.indexOf("  bundle-macos:\n"), w.indexOf("  mac-worker-qualification:\n"));
+  const qualify = w.slice(w.indexOf("  mac-worker-qualification:\n"), w.indexOf("  validate:\n"));
+  assert.match(windowsLinux, /needs: \[plan, verify-source\]/);
+  assert.doesNotMatch(windowsLinux, /needs\.mac-worker/);
+  assert.match(windowsLinux, /steps: &stable_bundle_steps/);
+  assert.match(mac, /steps: \*stable_bundle_steps/);
+  assert.match(mac, /environment: fork-stable-signing/);
+  assert.match(qualify, /inputs\.qualify_mac_workers && !inputs\.automatic && !inputs\.publish/);
+  assert.match(qualify, /!inputs\.accept_os_signing_status/);
+  assert.doesNotMatch(qualify, /environment:|\$\{\{ secrets\.|pnpm tauri build|signer sign/);
+  assert.match(qualify, /stable_mac_worker_transport\.py fetch[\s\S]*stable_mac_worker_transport\.py consume[\s\S]*stable_mac_worker_transport\.py qualify/);
+  assert.match(w, /validate:\n    needs: \[plan, bundle, bundle-macos\]\n    if: \$\{\{ !inputs\.qualify_mac_workers \}\}/);
+  assert.match(w, /publish:\n    needs: \[plan, validate\]\n    if: \$\{\{ !inputs\.qualify_mac_workers &&/);
 });

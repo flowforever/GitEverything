@@ -1,5 +1,5 @@
 name: fork-stable-release
-run-name: ${{ inputs.automatic && format('Fork stable automatic {0}', inputs.release_slot) || 'Fork stable manual' }}
+run-name: ${{ inputs.qualify_mac_workers && 'Fork stable Mac Worker qualification' || (inputs.automatic && format('Fork stable automatic {0}', inputs.release_slot) || 'Fork stable manual') }}
 
 # An independent timer dispatches the four-hour checks; no GitHub cron.
 # Merges do not trigger a release; the planner skips non-product changes.
@@ -7,6 +7,10 @@ run-name: ${{ inputs.automatic && format('Fork stable automatic {0}', inputs.rel
 on:
   workflow_dispatch:
     inputs:
+      qualify_mac_workers:
+        description: 'Owner-only manual Mac Worker transport qualification; no signing, App build or publish'
+        default: false
+        type: boolean
       automatic:
         description: Use automatic version planning and release notes for the supplied slot
         default: false
@@ -60,6 +64,19 @@ jobs:
       source_tree: ${{ steps.source.outputs.tree }}
       workflow_blob: ${{ steps.source.outputs.workflow_blob }}
     steps:
+      - name: Refuse incompatible non-signing qualification request
+        if: inputs.qualify_mac_workers
+        shell: bash
+        env:
+          QUALIFY_AUTOMATIC: ${{ inputs.automatic }}
+          QUALIFY_PUBLISH: ${{ inputs.publish }}
+          QUALIFY_SIGN: ${{ inputs.accept_os_signing_status }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_ACTOR_ID" = "1191872"
+          test "$QUALIFY_AUTOMATIC" = false
+          test "$QUALIFY_PUBLISH" = false
+          test "$QUALIFY_SIGN" = false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           # Resolve current master when a serialized automatic run starts.
@@ -113,10 +130,132 @@ jobs:
     with:
       source_sha: ${{ needs.plan.outputs.commit }}
 
+  mac-worker-x64:
+    name: mac-worker-x64
+    needs: plan
+    if: needs.plan.outputs.release == 'true'
+    # No signing environment, no signing secrets, no release authority.
+    permissions:
+      contents: read
+    runs-on: macos-26-intel
+    timeout-minutes: 60
+    outputs:
+      artifact_id: ${{ steps.raw.outputs.artifact-id }}
+      artifact_digest: ${{ steps.raw.outputs.artifact-digest }}
+    env:
+      FORK_STABLE_SOURCE_SHA: ${{ needs.plan.outputs.commit }}
+      FORK_STABLE_VERSION: ${{ needs.plan.outputs.version }}
+      FORK_STABLE_BASE_TAG: ${{ needs.plan.outputs.base_tag }}
+      FORK_STABLE_SOURCE_TREE: ${{ needs.plan.outputs.source_tree }}
+      FORK_STABLE_WORKFLOW_BLOB: ${{ needs.plan.outputs.workflow_blob }}
+      GE_STABLE_USER_WORKER_SLOT: macos
+      GE_MAC_WORKER_ARCH: x86_64
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ needs.plan.outputs.commit }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version-file: .node-version
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: "3.12"
+      - name: Exact independent Mac Worker custody guard tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -B plugin-host/ci/preview_worker_package.test.py
+          python -B plugin-host/ci/preview_worker_resources.test.py
+          python -B plugin-host/ci/stable_user_worker_package.test.py
+          python -B plugin-host/ci/stable_mac_worker_transport.test.py
+      - name: Exact pinned independent Worker toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          rustup toolchain install 1.98.0 --profile minimal
+          rustc +1.98.0 -Vv | grep -Fx 'release: 1.98.0'
+          rustc +1.98.0 -Vv | grep -Fx 'commit-hash: 88d9e12ae178fab0fb5cc050a94da85685d449ea'
+          rustup target add --toolchain 1.98.0 x86_64-apple-darwin
+      - name: Prepare canonical producer-only config without signing secrets
+        run: node .github/scripts/fork-stable-release.mjs config macos
+      - name: Build exactly one locked thin Mac Worker without signing secrets
+        run: python -B plugin-host/ci/stable_mac_worker_transport.py produce x86_64
+      - name: Upload exact raw Mac Worker
+        id: raw
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: fork-stable-mac-worker-${{ github.run_attempt }}-x86_64
+          path: ${{ runner.temp }}/fork-stable-mac-worker-x86_64/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  mac-worker-arm64:
+    name: mac-worker-arm64
+    needs: plan
+    if: needs.plan.outputs.release == 'true'
+    # No signing environment, no signing secrets, no release authority.
+    permissions:
+      contents: read
+    runs-on: macos-26-intel
+    timeout-minutes: 60
+    outputs:
+      artifact_id: ${{ steps.raw.outputs.artifact-id }}
+      artifact_digest: ${{ steps.raw.outputs.artifact-digest }}
+    env:
+      FORK_STABLE_SOURCE_SHA: ${{ needs.plan.outputs.commit }}
+      FORK_STABLE_VERSION: ${{ needs.plan.outputs.version }}
+      FORK_STABLE_BASE_TAG: ${{ needs.plan.outputs.base_tag }}
+      FORK_STABLE_SOURCE_TREE: ${{ needs.plan.outputs.source_tree }}
+      FORK_STABLE_WORKFLOW_BLOB: ${{ needs.plan.outputs.workflow_blob }}
+      GE_STABLE_USER_WORKER_SLOT: macos
+      GE_MAC_WORKER_ARCH: aarch64
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ needs.plan.outputs.commit }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version-file: .node-version
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: "3.12"
+      - name: Exact independent Mac Worker custody guard tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -B plugin-host/ci/preview_worker_package.test.py
+          python -B plugin-host/ci/preview_worker_resources.test.py
+          python -B plugin-host/ci/stable_user_worker_package.test.py
+          python -B plugin-host/ci/stable_mac_worker_transport.test.py
+      - name: Exact pinned independent Worker toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          rustup toolchain install 1.98.0 --profile minimal
+          rustc +1.98.0 -Vv | grep -Fx 'release: 1.98.0'
+          rustc +1.98.0 -Vv | grep -Fx 'commit-hash: 88d9e12ae178fab0fb5cc050a94da85685d449ea'
+          rustup target add --toolchain 1.98.0 aarch64-apple-darwin
+      - name: Prepare canonical producer-only config without signing secrets
+        run: node .github/scripts/fork-stable-release.mjs config macos
+      - name: Build exactly one locked thin Mac Worker without signing secrets
+        run: python -B plugin-host/ci/stable_mac_worker_transport.py produce aarch64
+      - name: Upload exact raw Mac Worker
+        id: raw
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: fork-stable-mac-worker-${{ github.run_attempt }}-aarch64
+          path: ${{ runner.temp }}/fork-stable-mac-worker-aarch64/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
   bundle:
     needs: [plan, verify-source]
     if: >-
-      ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.release == 'true' &&
+      ${{ !cancelled() && !inputs.qualify_mac_workers && needs.plan.result == 'success' && needs.plan.outputs.release == 'true' &&
           needs.verify-source.result == 'success' }}
     env:
       FORK_STABLE_SOURCE_SHA: ${{ needs.plan.outputs.commit }}
@@ -128,19 +267,14 @@ jobs:
       GE_RELEASE_PYTHON: ${{ matrix.slot == 'linux' && '/usr/bin/python3' || 'python' }}
     environment: fork-stable-signing
     runs-on: ${{ matrix.os }}
-    # The universal DMG builds both architectures on the Intel host.
-    timeout-minutes: ${{ matrix.slot == 'macos' && 180 || 120 }}
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
         include:
           - { os: ubuntu-24.04, slot: linux, bundle: appimage }
           - { os: windows-2025, slot: windows, bundle: nsis }
-          - os: macos-26-intel
-            slot: macos
-            bundle: dmg
-            targets: aarch64-apple-darwin,x86_64-apple-darwin
-    steps:
+    steps: &stable_bundle_steps
       # The stable Worker lock and App identity bind exact checked-out bytes.
       - name: Preserve exact source bytes on Windows before checkout
         if: runner.os == 'Windows'
@@ -221,7 +355,23 @@ jobs:
       - name: Generate exact canonical stable App config without signing secrets
         run: node .github/scripts/fork-stable-release.mjs config "${{ matrix.slot }}"
       - run: pnpm install --frozen-lockfile
+      - name: Test Mac Worker transport custody without credentials
+        if: matrix.slot == 'macos' && env.GE_MAC_WORKER_ROUTE == 'import'
+        run: python -B plugin-host/ci/stable_mac_worker_transport.test.py
+      - name: Authenticate exact same-attempt Mac Worker producer archives
+        if: matrix.slot == 'macos' && env.GE_MAC_WORKER_ROUTE == 'import'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -B plugin-host/ci/stable_mac_worker_transport.py fetch
+      - name: Import authenticated raw Mac Workers and regenerate local compile pins
+        if: matrix.slot == 'macos' && env.GE_MAC_WORKER_ROUTE == 'import'
+        run: python -B plugin-host/ci/stable_mac_worker_transport.py consume
+      - name: Recheck authenticated Mac Worker custody before signing
+        if: matrix.slot == 'macos' && env.GE_MAC_WORKER_ROUTE == 'import'
+        run: python -B plugin-host/ci/stable_mac_worker_transport.py recheck
       - name: Build and stage exact locked Worker and Linux-only Sidecar without signing secrets
+        if: matrix.slot != 'macos'
         shell: bash
         run: |
           "$GE_RELEASE_PYTHON" -B plugin-host/ci/stable_user_worker_package.py stage "${{ matrix.slot }}"
@@ -249,6 +399,9 @@ jobs:
           args=()
           if [[ "$SLOT" == macos ]]; then args+=(--target universal-apple-darwin); fi
           pnpm tauri build --bundles "$BUNDLE" "${args[@]}" --config "$RUNNER_TEMP/fork-stable-worker-config.json"
+      - name: Recheck authenticated Mac Worker custody after signing build
+        if: matrix.slot == 'macos' && env.GE_MAC_WORKER_ROUTE == 'import'
+        run: python -B plugin-host/ci/stable_mac_worker_transport.py recheck
       - name: Inspect exact native stable package and every compiled Worker or Sidecar resource
         shell: bash
         run: |
@@ -278,8 +431,111 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  bundle-macos:
+    # Preserve the prior displayed Mac job name for release status tracking.
+    name: bundle (macos-26-intel, macos, dmg, aarch64-apple-darwin,x86_64-apple-darwin)
+    needs: [plan, verify-source, mac-worker-x64, mac-worker-arm64]
+    if: >-
+      ${{ !cancelled() && !inputs.qualify_mac_workers && needs.plan.result == 'success' && needs.plan.outputs.release == 'true' &&
+          needs.verify-source.result == 'success' &&
+          needs.mac-worker-x64.result == 'success' && needs.mac-worker-arm64.result == 'success' }}
+    permissions:
+      contents: read
+      actions: read
+    env:
+      FORK_STABLE_SOURCE_SHA: ${{ needs.plan.outputs.commit }}
+      FORK_STABLE_VERSION: ${{ needs.plan.outputs.version }}
+      FORK_STABLE_BASE_TAG: ${{ needs.plan.outputs.base_tag }}
+      FORK_STABLE_SOURCE_TREE: ${{ needs.plan.outputs.source_tree }}
+      FORK_STABLE_WORKFLOW_BLOB: ${{ needs.plan.outputs.workflow_blob }}
+      GE_STABLE_USER_WORKER_SLOT: ${{ matrix.slot }}
+      GE_RELEASE_PYTHON: python
+      GE_MAC_WORKER_ROUTE: import
+      GE_MAC_X64_ARTIFACT_ID: ${{ needs.mac-worker-x64.outputs.artifact_id }}
+      GE_MAC_X64_ARTIFACT_DIGEST: ${{ needs.mac-worker-x64.outputs.artifact_digest }}
+      GE_MAC_ARM64_ARTIFACT_ID: ${{ needs.mac-worker-arm64.outputs.artifact_id }}
+      GE_MAC_ARM64_ARTIFACT_DIGEST: ${{ needs.mac-worker-arm64.outputs.artifact_digest }}
+    environment: fork-stable-signing
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-26-intel
+            slot: macos
+            bundle: dmg
+            targets: aarch64-apple-darwin,x86_64-apple-darwin
+    # The same reviewed step sequence, not a divergent second signing recipe.
+    steps: *stable_bundle_steps
+
+  mac-worker-qualification:
+    # Same exact producer and GitHub archive checks, without any signing
+    # environment, App/installer build or publication. No product release.
+    needs: [plan, verify-source, mac-worker-x64, mac-worker-arm64]
+    if: >-
+      ${{ !cancelled() && inputs.qualify_mac_workers && !inputs.automatic && !inputs.publish &&
+          !inputs.accept_os_signing_status && needs.plan.result == 'success' &&
+          needs.plan.outputs.release == 'true' && needs.verify-source.result == 'success' &&
+          needs.mac-worker-x64.result == 'success' && needs.mac-worker-arm64.result == 'success' }}
+    permissions:
+      contents: read
+      actions: read
+    runs-on: macos-26-intel
+    timeout-minutes: 30
+    env:
+      FORK_STABLE_SOURCE_SHA: ${{ needs.plan.outputs.commit }}
+      FORK_STABLE_VERSION: ${{ needs.plan.outputs.version }}
+      FORK_STABLE_BASE_TAG: ${{ needs.plan.outputs.base_tag }}
+      FORK_STABLE_SOURCE_TREE: ${{ needs.plan.outputs.source_tree }}
+      FORK_STABLE_WORKFLOW_BLOB: ${{ needs.plan.outputs.workflow_blob }}
+      GE_STABLE_USER_WORKER_SLOT: macos
+      GE_MAC_WORKER_ROUTE: qualification
+      GE_MAC_X64_ARTIFACT_ID: ${{ needs.mac-worker-x64.outputs.artifact_id }}
+      GE_MAC_X64_ARTIFACT_DIGEST: ${{ needs.mac-worker-x64.outputs.artifact_digest }}
+      GE_MAC_ARM64_ARTIFACT_ID: ${{ needs.mac-worker-arm64.outputs.artifact_id }}
+      GE_MAC_ARM64_ARTIFACT_DIGEST: ${{ needs.mac-worker-arm64.outputs.artifact_digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ needs.plan.outputs.commit }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version-file: .node-version
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: "3.12"
+      - name: Exact pinned independent Worker toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          rustup toolchain install 1.98.0 --profile minimal
+          rustc +1.98.0 -Vv | grep -Fx 'release: 1.98.0'
+          rustc +1.98.0 -Vv | grep -Fx 'commit-hash: 88d9e12ae178fab0fb5cc050a94da85685d449ea'
+          rustup target add --toolchain 1.98.0 x86_64-apple-darwin aarch64-apple-darwin
+      - name: Prepare canonical consumer config without signing secrets
+        run: node .github/scripts/fork-stable-release.mjs config macos
+      - name: Test Mac Worker transport custody without credentials
+        run: python -B plugin-host/ci/stable_mac_worker_transport.test.py
+      - name: Authenticate exact same-attempt Mac Worker producer archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -B plugin-host/ci/stable_mac_worker_transport.py fetch
+      - name: Import authenticated raw Mac Workers and regenerate local compile pins
+        run: python -B plugin-host/ci/stable_mac_worker_transport.py consume
+      - name: Verify exact non-signing Mac qualification receipt
+        run: python -B plugin-host/ci/stable_mac_worker_transport.py qualify
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: fork-stable-mac-worker-qualification-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/fork-stable-mac-worker-qualification.json
+          if-no-files-found: error
+          retention-days: 7
+
   validate:
-    needs: [plan, bundle]
+    needs: [plan, bundle, bundle-macos]
+    if: ${{ !inputs.qualify_mac_workers }}
     env:
       FORK_STABLE_SOURCE_SHA: ${{ needs.plan.outputs.commit }}
       FORK_STABLE_VERSION: ${{ needs.plan.outputs.version }}
@@ -311,7 +567,7 @@ jobs:
 
   publish:
     needs: [plan, validate]
-    if: inputs.automatic || (inputs.publish && inputs.accept_os_signing_status)
+    if: ${{ !inputs.qualify_mac_workers && (inputs.automatic || (inputs.publish && inputs.accept_os_signing_status)) }}
     env:
       FORK_STABLE_SOURCE_SHA: ${{ needs.plan.outputs.commit }}
       FORK_STABLE_VERSION: ${{ needs.plan.outputs.version }}

@@ -331,7 +331,16 @@ describe("full file comparison loading and identical versions", () => {
           onSelectPath={vi.fn()}
           fileDiff={{
             filePath: PATH,
-            text: "",
+            // A complete header-only mode change has no text hunk to
+            // recover and no nearby-code comparison to prefetch. Starting
+            // from an empty/missing patch would race its automatic native
+            // recovery against the Full file preparation we are testing.
+            text: [
+              `diff --git a/${PATH} b/${PATH}`,
+              "old mode 100644",
+              "new mode 100755",
+              "",
+            ].join("\n"),
             isBinary: false,
             isTruncated: false,
           }}
@@ -346,6 +355,11 @@ describe("full file comparison loading and identical versions", () => {
         />
       </QueryClientProvider>,
     );
+    // Prove the actual Diff mounted before activating Full file. This also
+    // rules out a legitimate pair read from another Diff rendering route.
+    expect(await screen.findByText("File is now executable")).toBeVisible();
+    expect(snapshot).not.toHaveBeenCalled();
+    expect(comparison).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole("button", { name: "Full file" }));
 
     expect(await screen.findByText("Preparing the MR head…")).toBeVisible();
